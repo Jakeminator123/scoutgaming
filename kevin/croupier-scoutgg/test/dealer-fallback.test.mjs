@@ -32,10 +32,21 @@ test('the 2D layer keys him like the shader (the same matte curve) and keys out 
   assert.match(layer, /if \(lo > 165 && hi - lo < 25\) p\[i \+ 3\] = 0;/);
 });
 
-test('HEVC is picked only on Apple devices; elsewhere AV1 in hardware, else H.264', () => {
-  assert.match(format, /const allowed = name => name !== 'hevc' \|\| apple;/);
+test('HEVC is picked only on Apple devices; elsewhere AV1 in hardware, else VP9, else H.264', () => {
+  assert.match(format, /const allowed = name => \(name !== 'hevc' \|\| apple\) && \(name !== 'vp9' \|\| !apple\);/);
+  assert.match(format, /\['vp9', 'video\/mp4; codecs="vp09\.00\.41\.08"'\],\s*\];/, 'VP9 is probed last, after AV1 and HEVC');
+  assert.match(format, /if \(r\?\.supported && \(r\.powerEfficient \|\| \(name === 'vp9' && !mobile\)\)\) return name;/, 'VP9 in software on a computer, never on a phone');
   assert.match(format, /if \(kept && allowed\(kept\)\) return kept;/);
-  assert.match(format, /for \(const \[name, contentType\] of PROBES\) \{\s*if \(!allowed\(name\)\) continue;/);
+  assert.match(format, /PROBES\.filter\(\(\[name\]\) => allowed\(name\)\)/);
+  assert.match(format, /setTimeout\(\(\) => ok\('h264'\), 2000\)/, 'Emil 26 Nov: asked at once, 2 s (the first answer took 0.65 s)');
   // ?format=hevc still forces it by hand (QA)
-  assert.match(format, /if \(\['av1', 'hevc', 'h264', 'orig'\]\.includes\(asked\)\) return asked;/);
+  assert.match(format, /if \(\['av1', 'hevc', 'vp9', 'h264', 'orig'\]\.includes\(asked\)\) return asked;/);
+});
+
+// Emil 27 Nov (4G, croupier-consult/natsim): the phone flashed her start pose at each seek; every layout holds the last
+// picture while the clip on screen has no frame to give, the 2D layer too
+test('a clip with no frame to give keeps the last picture on every layout, in the WebGL and the 2D layer', () => {
+  assert.match(layer, /if \(on && \(on\.readyState < 2 \|\| on\.seeking\) && lastSource && lastSource !== 'still'\) \{ requestAnimationFrame\(draw\); return; \}/);
+  assert.match(layer, /if \(on && \(on\.readyState < 2 \|\| on\.seeking\) && last && last !== 'still'\) \{ requestAnimationFrame\(draw\); return; \}/);
+  assert.doesNotMatch(layer, /if \(desk && on && \(on\.readyState/);
 });

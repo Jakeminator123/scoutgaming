@@ -19,7 +19,7 @@ const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,max
 const signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
-export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},inside=()=>false,voiceReady=()=>true,remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
+export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},connection=null,warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},inside=()=>false,voiceReady=()=>true,remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
   const streak=createWinStreak();let quietTimer=null;
   const cards=createGameCards($('#gameCards'),manifest);
   let state=null,offset=0,sending=false,polling=false,notice='',chip=5,entered=false,entryStep=1,autoEntered=false;
@@ -77,7 +77,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       entered=false;selected.clear();entryStep=1;notice=txt('leftTable');
       $('#gate').classList.remove('off');document.querySelector('.app').classList.remove('seated');
     }
-    if(next.plan?.id!==previous?.plan?.id)warmPlan(next.plan);
+    if(next.plan?.id!==previous?.plan?.id){warmPlan(next.plan);
+      // Emil 27 Nov (4G): a plan that comes after its first card should have started (the line was gone): the player is told
+      // why the cards come without her dealing them (connection-notice.js)
+      const first=next.plan?.steps?.find(s=>s.clip)?.startAt;if(first&&previous)connection?.late(time()-first);}
     // Emil 12 Nov: another player took (or left) a seat: its takes are fetched now, in the background. Before, only the
     // viewer's own seats were, and a card to another player's seat was fetched when the plan came (0.8-0.9 s a take on a
     // good line: it started late, mid-take)
@@ -147,7 +150,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{}),...(inside()?{inne:true}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
       const lost=notice===txt('connectionLost');if(lost)notice='';
       if(b.same&&state){if(b.serverNow>=state.serverNow){offset=clock.add(b.serverNow,sentAt);state.serverNow=b.serverNow;}if(lost)render();}else accept(b,sentAt);
-      $('#reconnectTable').hidden=true;}
+      $('#reconnectTable').hidden=true;connection?.ok();}
     catch{notice=txt('connectionLost');$('#reconnectTable').hidden=false;render();}
     finally{polling=false;}
   }
@@ -158,7 +161,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       let response,sentAt;
       for(let attempt=0;attempt<2;attempt++){try{sentAt=Date.now();response=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});break;}catch(e){if(attempt)throw e;}}
       const body=await response.json();if(!response.ok)throw new Error(body.error||txt('unreachable'));
-      accept(body,sentAt);return true;
+      accept(body,sentAt);connection?.ok();return true;
     } catch(e){notice=e.message||txt('unreachable');audio?.play('error');return false;}
     finally{sending=false;render();}
   }

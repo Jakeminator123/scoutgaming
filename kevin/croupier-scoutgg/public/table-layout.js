@@ -17,7 +17,7 @@ export const TABLE_LAYOUT = Object.freeze({
   table: [20, 1060],
   // Kevin 21 Nov (his screenshot of how the cards should lie): her upcard beside the hole card, so her row reaches 45 px further left
   // ... and Kevin 21 Nov ("lite större"): her cards up to 1.2 times as big (dealers.js cardScale), the row a little wider again
-  zone: [390, 632], zoneLow: 956,                 // her first three cards (x 390-632, down to y 948): players keep below
+  zone: [390, 645], zoneLow: 956,                 // her first three cards (x 390-645, down to y 948): players keep below (Emil 26 Nov: her third card a little further right, its "10" readable)
   dealerTotal: [255, 395], dealerTotalLow: 921,   // her total, left of her cards (it grows leftwards with a soft total)
   hands: [365, 705], shoe: [740, 910], edgeTop: 862,
   rail: 778,
@@ -186,4 +186,270 @@ export function placeTotals(pills, baseY, taken = []) {
     placed.push({ x, y: best, w }); ys.push(best);
   }
   return ys;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Cards that lie flat and lean toward the dealer (Kevin 21-24 Nov: feltDepth, cardScale, a box's lean and turn). Emil 26 Nov
+// ("(a) längs sin egen lutning, symmetriskt på båda sidor"): the table above was made for upright cards and the lean was laid
+// on afterwards, so a long hand at an outer box ran flat into the middle on one side and climbed into the shoe on the other,
+// split ladders lay on each other and totals on a neighbour's cards. Here every box is laid out in its own card's frame M
+// (the face's matrix: card units -> screen px), so the whole hand leans with its cards, the boxes left and right of the
+// middle are mirror images, and neighbours are kept apart by their real outlines, row by row.
+//  - One hand: Kevin's (half a card up and to the right per card, leaned with its box), only kept off everything else. Short of height the steps close up; under `strip` the newer card
+//    also moves half a card sideways, so the top index shows instead.
+//  - A split box: full-size ladders side by side along the card's own width, newest card behind and up its lean.
+export const FLAT_LAYOUT = Object.freeze({
+  step: .47,          // a newer card, card heights up its lean
+  minStep: 18,
+  ladder: 38,         // a split ladder's step: the top strip that holds a newer card's top index
+  ladderMin: 26,
+  colMin: 44,         // ladders side by side: "10" in the top corner, card units
+  colSqueeze: 32,     // ... and when nothing else fits (a split of four at the table's edge): a single-figure index
+  splitGap: { 2: 84, more: 50 },
+  gap: 6,
+  maxShift: 36,
+  table: [50, 1030],  // what the phone shows of the table (its 1.1 zoom), the desktop a little more
+  // her total (left of her upcard): the players' cards may reach as high there as beside the shoe (both sides alike), and
+  // her total moves up out of their way (game-cards.js placeBadges; free up to her left hand at x 406)
+  dealerTotal: [300, 395], dealerTotalLow: 862,
+});
+const F = FLAT_LAYOUT;
+const mul = (M, x, y) => [M[0] * x + M[2] * y, M[1] * x + M[3] * y];
+/** A card's corners on screen: centre (x, y), frame M (a b c d of its face matrix), card size [w, h] in card units. */
+export function cardCorners(M, [w, h], x = 0, y = 0) {
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => { const [a, b] = mul(M, sx * w / 2, sy * h / 2); return [x + a, y + b]; });
+}
+/** The highest a card may reach at x (the table's edge, her hands and shoe, her total, her cards). */
+export function feltTop(x) { return limitAt(x); }
+function limitAt(x) {
+  const inside = ([a, b]) => x > a && x < b;
+  let top = L.rail;
+  if (inside(L.hands) || inside(L.shoe)) top = L.edgeTop;
+  if (inside(F.dealerTotal)) top = Math.max(top, F.dealerTotalLow);
+  if (inside(L.zone)) top = Math.max(top, L.zoneLow);
+  return top;
+}
+/** How far a card (its corners) lies below every limit it passes (negative: it reaches over one by that much). */
+function clearance(poly) {
+  const xs = poly.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let c = Infinity;
+  for (let i = 0; i <= 16; i++) {
+    const x = x0 + (x1 - x0) * i / 16;
+    let top = Infinity;   // the card's highest point on the column x
+    for (let j = 0; j < poly.length; j++) {
+      const [ax, ay] = poly[j], [bx, by] = poly[(j + 1) % poly.length];
+      if ((x < ax && x < bx) || (x > ax && x > bx)) continue;
+      top = Math.min(top, ax === bx ? Math.min(ay, by) : ay + (by - ay) * (x - ax) / (bx - ax));
+    }
+    if (top < Infinity) c = Math.min(c, top - limitAt(x));
+  }
+  return c;
+}
+
+/** The x range of a convex polygon on the row y, or null. */
+function rowRange(poly, y) {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+    if ((y < y1 && y < y2) || (y > y1 && y > y2)) continue;
+    const xs = y1 === y2 ? [x1, x2] : [x1 + (x2 - x1) * (y - y1) / (y2 - y1)];
+    for (const v of xs) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+/** How far right of `left`'s cards `right`'s must start on every row they share: max(left's right edge - right's left edge). */
+function separation(left, right) {
+  const span = ps => [Math.min(...ps.flatMap(p => p.map(q => q[1]))), Math.max(...ps.flatMap(p => p.map(q => q[1])))];
+  const [a0, a1] = span(left), [b0, b1] = span(right), y0 = Math.max(a0, b0), y1 = Math.min(a1, b1);
+  let need = -Infinity;
+  const rows = [...left, ...right].flatMap(p => p.map(q => q[1])).filter(y => y >= y0 && y <= y1);
+  for (let y = y0; y <= y1 + 1e-6; y += Math.max(1, (y1 - y0) / 40)) rows.push(y);
+  for (const y of rows) {
+    let r = -Infinity, l = Infinity;
+    for (const p of left) { const g = rowRange(p, y); if (g) r = Math.max(r, g[1]); }
+    for (const p of right) { const g = rowRange(p, y); if (g) l = Math.min(l, g[0]); }
+    if (r > -Infinity && l < Infinity) need = Math.max(need, r - l);
+  }
+  return need;
+}
+
+/** One hand of n cards: centres (offsets from the anchor, screen px) at compression t (1: as wished, 0: as close as allowed);
+ *  dx is where the hand will lie, for the heights.
+ *  Emil 26 Nov ("gör som det var i Kevins första version men att den inte överlappar andra kort"): Kevin's hand of 21-23 Nov
+ *  as it was, half a card up and to the right per card (diagonal() above, in the card's size as it lies, `size`), then leaned
+ *  with its box (x + y·lean); only the room is new: the steps close up as the table needs, never over a neighbour's cards,
+ *  her hands, the shoe, her cards or the phone's edge. */
+function oneHand(n, anchor, M, card, size, lean, t, dx = 0) {
+  if (n <= 1) return [[0, 0]];
+  const [W, H] = size, wide = Math.round(W * (n <= 4 ? .56 : .38)), tall = Math.round(H * .47);
+  const sxMax = 10 + (wide - 10) * Math.min(1, Math.max(0, (t - .5) * 2));   // closes up first when the table is full (as Kevin's need())
+  const raw = (i, sx, sy) => [sx * i - sy * i * lean - sx * (n - 1) / 2, -sy * i];   // centred as his (on the unleaned steps)
+  // ... and moved in from the table's edge by the hand itself, so its heights are worked out where it will lie
+  const edge = (sx, sy) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < n; i++) { const [px, py] = raw(i, sx, sy); for (const [x] of cardCorners(M, card, anchor.cx + px, anchor.cy + py)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } }
+    return lo < F.table[0] ? F.table[0] - lo : hi > F.table[1] ? F.table[1] - hi : 0;
+  };
+  const at = (i, sx, sy, e = edge(sx, sy)) => { const [x, y] = raw(i, sx, sy); return [x + e, y]; };
+  const dxs = [].concat(dx);   // every place the hand may come to lie (layoutFlat's rounds): it must fit at all of them
+  const fits = (sx, sy) => { const e = edge(sx, sy); for (let i = 1; i < n; i++) { const [px, py] = at(i, sx, sy, e); for (const d of dxs) if (clearance(cardCorners(M, card, anchor.cx + d + px, anchor.cy + py)) < 1) return false; } return true; };
+  // the steps as his where they fit; where a card would reach over her cards, under her hands or the shoe, the pair of steps
+  // (sideways, up) nearest his that fits, both closing up as little as they can together
+  let sx = sxMax, sy = tall;
+  if (!fits(sx, sy)) {
+    let best = null;
+    for (let y = tall; y >= L.minStep - 1e-6; y -= 2) for (let x = sxMax; x >= 10 - 1e-6; x -= Math.max(2, (sxMax - 10) / 10)) {
+      const cost = (1 - y / tall) ** 2 + (1 - x / Math.max(1, sxMax)) ** 2;
+      if (best && cost >= best.cost) continue;
+      if (fits(x, y)) best = { x, y, cost };
+    }
+    ({ x: sx, y: sy } = best ?? { x: 10, y: L.minStep });
+  }
+  const P = i => at(i, sx, sy);
+  return Array.from({ length: n }, (_, i) => P(i));
+}
+
+/** A split box: per hand its card centres (offsets from the anchor). widths: its totals' widths (screen px). */
+function splitHands(counts, anchor, M, card, t, widths = [], dx = 0) {
+  const m = counts.length;
+  const wish = Math.max(m === 2 ? F.splitGap[2] : F.splitGap.more, totalsGap(widths) / Math.max(.2, Math.abs(M[0])));
+  // the ladders keep their width while the single hands give up their drift (t from 1 to .5), then close up; t < 0: squeezed
+  const g = t >= 0 ? F.colMin + (wish - F.colMin) * Math.min(1, t * 2) : F.colMin + (F.colMin - F.colSqueeze) * t;
+  return counts.map((n, j) => {
+    const x = (j - (m - 1) / 2) * g;
+    let s = F.ladder;
+    for (let pass = 0; pass < 4; pass++) {
+      let next = s;
+      for (let i = 1; i < n; i++) for (const d of [].concat(dx)) {
+        const [px, py] = mul(M, x, -i * s), c = clearance(cardCorners(M, card, anchor.cx + d + px, anchor.cy + py));
+        if (c < 1) next = Math.min(next, s + (c - 1) / (i * M[3]));
+      }
+      if (next >= s - 1e-3) break;
+      s = Math.max(F.ladderMin, next);
+    }
+    return Array.from({ length: n }, (_, i) => mul(M, x, -i * s));
+  });
+}
+
+const flatMemo = new Map(), planMemo = new Map(), sepMemo = new Map();
+function remember(memo, key, make) {
+  if (memo.has(key)) return memo.get(key);
+  if (memo.size > 4000) memo.clear();
+  const v = make(); memo.set(key, v); return v;
+}
+/**
+ * The players' side for flat leaning cards. boxes: {seat: [count, …]}, anchors: {seat: {cx, cy}}, card: [w, h] in card
+ * units, frames: {seat: [a, b, c, d]} (the face's matrix), leans: {seat: x per y of its lean}, widths: {seat: [split total
+ * widths]}, size: a card as it lies on screen [w, h] (a single hand's steps, as Kevin's).
+ * -> {seat: [{cards: [{x, y}] offsets from the anchor in screen px (lean included), ladder, row}]}
+ */
+export function layoutFlat(boxes, anchors, card, frames, leans = {}, widths = {}, size = card) {
+  const occupied = Object.fromEntries(Object.entries(boxes).filter(([, c]) => c.length && c.some(n => n > 0)));
+  const ks = Object.keys(occupied).sort((a, b) => anchors[a].cx - anchors[b].cx);
+  const key = JSON.stringify([occupied, card, ks.map(k => [frames[k], leans[k], widths[k], anchors[k]]), size]);
+  if (flatMemo.has(key)) return flatMemo.get(key);
+  // a box's plan, its cards' outlines and two neighbours' distance are remembered (the search tries many compressions, and
+  // the table while a card is dealt differs from the one before it in one box only)
+  const boxKey = Object.fromEntries(ks.map(k => [k, JSON.stringify([k, occupied[k], anchors[k], frames[k], leans[k], widths[k], card, size])]));
+  const plan = (k, t, dx = 0) => {
+    const key = `${boxKey[k]}|${t}|${[].concat(dx).map(v => Math.round(v * 10) / 10)}`;
+    const hands = remember(planMemo, key, () => {
+      const c = occupied[k].map(n => Math.max(0, n));
+      return c.length === 1 ? [oneHand(c[0], anchors[k], frames[k], card, size, leans[k] ?? 0, t, dx)] : splitHands(c, anchors[k], frames[k], card, t, widths[k], dx);
+    });
+    planKey.set(hands, key);
+    return hands;
+  };
+  const planKey = new Map();
+  const outlines = new Map();
+  const polys = (k, hands) => { let o = outlines.get(hands); if (!o) outlines.set(hands, o = hands.flat().map(([x, y]) => cardCorners(frames[k], card, anchors[k].cx + x, anchors[k].cy + y))); return o; };
+  const apart = (i, hands) => remember(sepMemo, `${planKey.get(hands[i])}#${planKey.get(hands[i + 1])}`,
+    () => separation(polys(ks[i], hands[i]), polys(ks[i + 1], hands[i + 1])));
+  // shifts s (screen x) per box: neighbours apart by their outlines, each over its ring, all on the table
+  const shifts = (hands, give = 0, ms = F.maxShift) => {
+    const ps = ks.map((k, i) => polys(k, hands[i])), xs = ps.map(p => p.flat().map(q => q[0]));
+    const D = ks.slice(1).map((_, i) => apart(i, hands) + F.gap - give);
+    // over its ring (maxShift) unless the table's edge says otherwise: the edge is hard, the ring soft
+    const own = xs.map(x => {
+      const tLo = F.table[0] - Math.min(...x), tHi = F.table[1] - Math.max(...x);
+      if (tLo > tHi) return [tLo, tLo];                                           // wider than the table: from its left edge
+      if (tHi < -ms) return [Math.max(tLo, tHi - 2 * ms), tHi];   // the right edge pushes it further in
+      if (tLo > ms) return [tLo, Math.min(tHi, tLo + 2 * ms)];    // the left edge
+      return [Math.max(-ms, tLo), Math.min(ms, tHi)];
+    });
+    const lo = [], hi = [];
+    for (let i = 0; i < ks.length; i++) lo[i] = Math.max(own[i][0], i ? lo[i - 1] + D[i - 1] : -Infinity);
+    for (let i = ks.length - 1; i >= 0; i--) hi[i] = Math.min(own[i][1], i < ks.length - 1 ? hi[i + 1] - D[i] : Infinity);
+    return ks.some((_, i) => lo[i] > hi[i] + 1e-6) ? null : greedy(lo, hi, D);
+  };
+  // left to right: each box as near its ring as its window and its left neighbour allow
+  // packed from the left and from the right, each box as near its ring as allowed, and the two averaged: both are within
+  // the (convex) limits, so their mean is too, and a table that is the same on both sides is packed the same on both sides
+  const greedy = (lo, hi, D) => {
+    const a = [], b = [];
+    for (let i = 0; i < lo.length; i++) a.push(Math.min(Math.max(0, lo[i], i ? a[i - 1] + D[i - 1] : -Infinity), hi[i]));
+    for (let i = lo.length - 1; i >= 0; i--) b[i] = Math.max(Math.min(0, hi[i], i < lo.length - 1 ? b[i + 1] - D[i] : Infinity), lo[i]);
+    return a.map((v, i) => (v + b[i]) / 2);
+  };
+  // nothing fits even at the closest: first the neighbours move further from their rings (a split of four at the table's
+  // edge pushes its neighbour along), then every pair may overlap by the same few px, as few as the table needs
+  const loose = () => {
+    for (const t of [0, -.5, -1]) {
+      const hands = ks.map(k => plan(k, t));
+      for (const ms of [F.maxShift, 48, 64, 80]) { const s = shifts(hands, 0, ms); if (s) return { hands, s, t }; }
+    }
+    const hands = ks.map(k => plan(k, -1));
+    return { hands, s: overlapping(hands), t: -1 };
+  };
+  // the closest that still holds the table's edge: every pair of neighbours overlapping by the same few px
+  const overlapping = hands => {
+    let a = 0, b = 400;
+    if (!shifts(hands, b, 80)) return ks.map(() => 0);
+    for (let i = 0; i < 10; i++) { const mid = (a + b) / 2; if (shifts(hands, mid, 80)) b = mid; else a = mid; }
+    return shifts(hands, b, 80);
+  };
+  const at = t => { const hands = ks.map(k => plan(k, t)); const s = shifts(hands); return s && { hands, s, t }; };
+  let best = at(1);
+  if (!best) {
+    if (at(0)) { let a = 0, b = 1; for (let i = 0; i < 7; i++) { const mid = (a + b) / 2; if (at(mid)) a = mid; else b = mid; } best = at(a); }
+    else best = loose();   // nothing fits: squeezed, neighbours further along, at last overlapping evenly
+  }
+  // the heights again where each hand finally lies (the table's edge is higher or lower beside her hands and the shoe)
+  // (until the heights and the places agree: a hand moved by its neighbours may come under her hands or cards there)
+  // a hand is planned where it lies; one that swings back to a place it had (a cycle) must fit at every place it has had, so
+  // its plan only gets more careful and the rounds end
+  let hands = best.hands;
+  const seen = ks.map(() => []), cyc = ks.map(() => false);
+  let agreed = false;
+  for (let round = 0; round < 8 && !agreed; round++) {
+    if (round === 5) cyc.fill(true);   // still swinging: every hand must fit at every place it has had
+    best.s.forEach((v, i) => { if (seen[i].slice(0, -1).some(d => Math.abs(d - v) < .5)) cyc[i] = true; if (!seen[i].some(d => Math.abs(d - v) < .5)) seen[i].push(v); });
+    const next = ks.map((k, i) => plan(k, best.t, cyc[i] ? [...seen[i]].sort((a, b) => a - b) : best.s[i]));
+    if (next.every((h, i) => h === hands[i] || JSON.stringify(h) === JSON.stringify(hands[i]))) { agreed = true; break; }
+    hands = next;
+    best.s = shifts(hands) ?? shifts(hands, 0, 64) ?? shifts(hands, 0, 80) ?? overlapping(hands);
+  }
+  const out = {};
+  ks.forEach((k, i) => {
+    const ladder = hands[i].length > 1;
+    out[k] = hands[i].map(cs => ({ ladder, row: 0, cards: cs.map(([x, y]) => ({ x: x + best.s[i], y })) }));
+  });
+  if (flatMemo.size > 64) flatMemo.clear();
+  flatMemo.set(key, out);
+  return out;
+}
+
+/** Her cards when they lie flat and bigger (k: the card scale): steps that keep a "10" readable, closing up before a
+ *  player's card in her row. rects: the players' cards [left, right, top] on screen. */
+export function dealerRowFlat(n, anchor, [w, h], rects = [], k = 1) {
+  if (n <= 1) return [{ x: 0, y: 0 }];
+  const steps = [46, 46, 46, 44, 42, 40].map(s => s * k), least = 26 * k;   // a "10" needs 45 card units
+  const natural = [-(w + 6), 0];
+  for (let i = 2, x = 0; i < n; i++) natural.push(x += steps[Math.min(i - 2, steps.length - 1)]);
+  const bottom = anchor.cy + h / 2, right = anchor.cx + natural.at(-1) + w / 2;
+  let limit = right;
+  for (const [l, r, t] of rects) if (t < bottom && r > anchor.cx + w / 2 && l - 2 < limit) limit = l - 2;
+  limit = Math.max(limit, anchor.cx + w / 2 + least * (n - 2));
+  const f = natural.at(-1) > 0 && limit < right ? (limit - w / 2 - anchor.cx) / natural.at(-1) : 1;
+  return natural.map((x, i) => ({ x: i >= 2 ? x * f : x, y: 0 }));
 }

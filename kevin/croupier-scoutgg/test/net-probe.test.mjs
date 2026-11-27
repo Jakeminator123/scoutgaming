@@ -90,13 +90,14 @@ test('the whole measure: ping and loss, then the speed, and what they mean toget
   await assert.rejects(measureLine({ ping: async () => ({ rtt: 50, loss: 0 }), speed: async () => { throw new Error('no speed probe'); } }), /no speed probe/);
 });
 
-test('the loading screen holds the table on the line, the rest of the clips wait for the measure, and the server answers the probe', () => {
+test('the loading screen holds the table on the line, every clip waits for the measure, and the server answers the probe', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   const grind = read('public/gpu-grind.js'), app = read('public/app.js'), server = read('server/server.mjs');
   assert.match(grind, /import \{ GRANS, measureLine \} from "\.\/net-probe\.js";/);
   assert.match(grind, /const natPa = natQ !== "0", natEgen = Number\(natQ\) > 0 \? \{ mbit: Number\(natQ\) \} : \{\};/, '?net=0 skips it, ?net=<n> sets another block limit');
-  // measured when the first clips are down, or when they are not down in time; a probe that fails opens as before
-  assert.match(grind, /if \(!nere && performance\.now\(\) - vantaFran < MEDIA_MAX_MS\) return;/);
+  // Emil 26 Nov: measured first, once the page's own files are in, before any clip; a probe that fails opens as before
+  assert.match(grind, /if \(document\.readyState !== "complete"\) return;/);
+  assert.doesNotMatch(grind, /MEDIA_MAX_MS/);
   assert.match(grind, /\.then\(\(slapp\) => matLinje\(\{ grans \}\)\.finally\(\(\) => slapp\?\.\(\)\)/, 'no clip is fetched while the line is measured, and they go on after it');
   // block closes the table only where the server lets it; warn opens with a notice; every measure is told to the server
   assert.match(grind, /\.then\(\(m\) => \{ rapport\(m\); return m\.utfall === "block" && blockera \? natTrog\(m, slapp\?\.clean === false \? null : m\) : natOk\(m\); \}\)\)\.catch\(\(\) => natOk\(null\)\);/);
@@ -111,7 +112,7 @@ test('the loading screen holds the table on the line, the rest of the clips wait
   for (const t of ['Connection too weak', 'Measure again', 'För svag anslutning', 'Mät igen', 'Din anslutning räcker inte för live-dealern']) assert.ok(grind.includes(`"${t}"`), t);
   // no lip sync on this server (the screen is taken away): nothing waits on the line
   assert.match(grind, /clearInterval\(natTimer\); linjeKlar\(\);/);
-  assert.match(app, /tableMediaReady=true;await grind\?\.linje;const next=/, 'nothing else on the line while it is measured');
+  assert.match(app, /prepareMedia:async\(seats,onProgress,language\)=>\{await grind\?\.linje;const tiers=/, 'nothing else on the line while it is measured: no clip before it');
   assert.match(server, /if \(req\.method === "GET" && route === "speed"\) \{/);
   assert.match(server, /"Cache-Control": "no-store", "Content-Encoding": "identity"/);
   assert.ok(server.indexOf('route === "speed"') < server.indexOf('route.startsWith("lip/")'));

@@ -10,6 +10,13 @@ import { SKORPION_FACE_TRACKS } from './dealer-card-tracks-skorpion.js';
 // leaning ones too (their long sides .78-.94 of their short ones). It was .625 since 21 Nov, the chips' own ellipse.
 const FLAT = .535;
 
+// How flat a card lies on the table of a dealer whose cards the game draws (dealer.feltDepth: its height on screen as a
+// share of its real height). Kevin 23 Nov ("så korten sitter perfekt i bordet ... matchar perfekt", his screenshot 15.21.04
+// measured card by card): a straight card on his example is 1.37 times as wide as it is high (146 x 105 and 136 x 100 px);
+// ours of 78 x 106 lying .625 deep was 1.18, visibly less flat. At .535 all six of his cards have our proportions, the
+// leaning ones too (their long sides .78-.94 of their short ones). It was .625 since 21 Nov, the chips' own ellipse.
+const FLAT = .535;
+
 // Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
 // The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
 // takes and lines stay only as the engine's catalogue (manifest.json), mapped to the chosen dealer's own takes. Dragan,

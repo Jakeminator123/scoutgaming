@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { createVoicePool, SILENT_WAV } from '../public/voice-pool.js';
+import { createVoicePool, SILENT_WAV, STALE_MS } from '../public/voice-pool.js';
 
 // Kevin 20 Oct: no sound on the phone when the dealer spoke (a new Audio per line, started outside the gesture).
 const fakeAudio = () => { const a = { dataset: {}, muted: false, src: '', readyState: 0, duration: NaN, currentTime: 0, loads: 0, plays: 0, listeners: {},
@@ -95,4 +95,16 @@ test('the page gives the element back when a line is shown as words only, and te
   assert.match(src, /warmVoice:t=>\{[^}]*voices\.warm\(url,\{until:voiceUntil\(t\)\}\)/, 'a line known ahead is warmed with its end time');
   assert.match(src, /voiceReady:t=>\{[^}]*voices\.warm\(url,\{until:voiceUntil\(t\)\}\)/, 'and so is one that found no element at first');
   assert.match(src, /release: u => voicePool\.release\(formatUrl\(u, 'h264'\)\)/, 'the same url the element was warmed with');
+});
+
+test('Emil 26 Nov: a line warmed for a talk that never played does not hold its element for good', () => {
+  let clock = 0;
+  const v = createVoicePool({ create: fakeAudio, size: 3, now: () => clock });
+  for (const u of ['/a.m4a', '/b.m4a', '/c.m4a']) assert.ok(v.warm(u), u);
+  assert.equal(v.warm('/d.m4a'), null, 'all three hold a fresh warmed line');
+  clock += STALE_MS + 1;
+  const d = v.warm('/d.m4a');
+  assert.ok(d && d.src === '/d.m4a', 'the oldest stale one is warmed again');
+  assert.ok(v.warm('/e.m4a') && v.warm('/f.m4a'), 'and the other two');
+  assert.equal(v.warm('/g.m4a'), null, 'those are fresh again');
 });

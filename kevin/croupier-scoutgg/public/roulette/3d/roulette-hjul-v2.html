@@ -331,13 +331,17 @@ const bage = (cr, cy, rr, a0, a1, n = 10) => Array.from({ length: n + 1 }, (_, i
 
 const hjul = new THREE.Group(); scene.add(hjul);
 // skålen (står still): samma silhuett som v1
-hjul.add(varv(mjuk([[0.95, -1.2], [0.955, -0.8], [0.962, -0.66], [1.02, -0.62], [1.042, -0.57], [1.036, -0.52], [1.0, -0.492]], 60), M.lack2));
-hjul.add(varv(mjuk([[1.0, -0.492], [0.97, -0.474], [0.962, -0.42], [0.962, -0.24], [0.97, -0.207]], 50), M.lack2));
-hjul.add(varv([...mjuk([[0.97, -0.207], [0.996, -0.19], [1.013, -0.15], [1.022, -0.09], [1.019, -0.045], [1.006, -0.013], [0.985, 0.0]], 60),
+// skal: skålens utsida (spelets vy uppifrån, js/hjul.mjs: hjulet står nedsänkt i bordet, så utsidan under bordsskivan döljs)
+const skal = [];
+skal.push(varv(mjuk([[0.95, -1.2], [0.955, -0.8], [0.962, -0.66], [1.02, -0.62], [1.042, -0.57], [1.036, -0.52], [1.0, -0.492]], 60), M.lack2));
+skal.push(varv(mjuk([[1.0, -0.492], [0.97, -0.474], [0.962, -0.42], [0.962, -0.24], [0.97, -0.207]], 50), M.lack2));
+skal.push(varv([...mjuk([[0.97, -0.207], [0.996, -0.19], [1.013, -0.15], [1.022, -0.09], [1.019, -0.045], [1.006, -0.013], [0.985, 0.0]], 60),
   [0.96, 0.0], [0.93, 0.0], ...bage(0.912, -0.007, 0.007, 90, 180, 6)], M.lack));
+for (const m of skal) hjul.add(m);
 for (const [r, y, t] of [[1.0, -0.49, 0.008], [0.972, -0.207, 0.006], [0.921, 0.0005, 0.0022]]) {          // guldringar och inlägg i kanten
   const ring = new THREE.Mesh(GEO ? new THREE.TorusGeometry(r, t, ...GEO.ring) : new THREE.TorusGeometry(r, t, 24, 512), M.metall); ring.rotation.x = Math.PI / 2; ring.position.y = y;
   ring.castShadow = ring.receiveShadow = true; hjul.add(ring);
+  if (y < -0.1) skal.push(ring);
 }
 // kulbanan: bakvägg och golv (polerat trä), nedre lutningen, inre kant ner mot rotorn
 hjul.add(varv(mjuk([[0.905, -0.007], [0.899, -0.02], [0.894, -0.036], [0.889, -0.05], [0.879, -0.058], [0.865, -0.062]], 30), M.bana));
@@ -431,7 +435,7 @@ const Bakom = {
 };
 if (SPEL) {
   if (bakTex) scene.background = bakTex;
-  window.__hjul = { THREE, scene, cam, renderer, hjul, rotor, boll, polar, rad, KAM, kamera: k, bakTex, miljoTex,
+  window.__hjul = { THREE, scene, cam, renderer, hjul, rotor, boll, skal, polar, rad, KAM, kamera: k, bakTex, miljoTex,
     konst: { WHEEL, STEG, N, BR, R_F0, R_F1, Y_F, R_FICKA: (R_F0 + R_F1) / 2, SPAR_R: 0.866, SPAR_Y: -0.062, AVVISARE_R: 0.815, ytaY } };
   document.body.dataset.ready = "1";
 } else if (GRON) {

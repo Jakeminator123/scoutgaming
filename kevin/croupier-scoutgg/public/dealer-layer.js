@@ -250,6 +250,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     uQuad = ['qa', 'qb', 'qc', 'qd'].map(n => gl.getUniformLocation(prog, n)); uQuadOn = gl.getUniformLocation(prog, 'quadOn');
     gl.uniform1f(gl.getUniformLocation(prog, 'quadGrow'), Number.isFinite(quadGrow) ? quadGrow : 8);
     gl.uniform1f(gl.getUniformLocation(prog, 'S0'), scale);
+    gl.uniform1f(gl.getUniformLocation(prog, 'quadGrow'), Number.isFinite(quadGrow) ? quadGrow : 8);
     gl.uniform1f(gl.getUniformLocation(prog, 'finished'), finished ? 1 : 0);
     // a dealer's mint clothes (dealers.js keyed.mint, Skorpion): kept out of the key inside rect, except past the shoe corner cut
     gl.uniform1f(gl.getUniformLocation(prog, 'mint'), mint ? 1 : 0);
@@ -323,11 +324,11 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // Emil 7 Nov ("it cuts to the start pose and back"): a clip on screen with no frame to give (a seek, a switch still
     // decoding: readyState 1 for 40-200 ms) keeps the last picture drawn, as the roulette's video texture does. Before, the
     // layer drew her still (the start pose) for those frames and then the clip again. Only with no clip on at all (a cut to
-    // rest on purpose) or before any clip was drawn does the still show. The desktop table only (mobile as before).
+    // rest on purpose) or before any clip was drawn does the still show. Emil 27 Nov: the phone too (it flashed the start pose
+    // for up to 0.1 s at each seek, 15 times in a round of 4G play, croupier-consult/natsim).
     const on = videos.find(x => x.classList.contains('on'));
-    const desk = document.documentElement.classList.contains('desk');
-    if (desk && on && (on.readyState < 2 || on.seeking) && lastSource && lastSource !== 'still') { requestAnimationFrame(draw); return; }
-    const v = desk ? (on && on.readyState >= 2 ? on : null) : videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    if (on && (on.readyState < 2 || on.seeking) && lastSource && lastSource !== 'still') { requestAnimationFrame(draw); return; }
+    const v = on && on.readyState >= 2 ? on : null;
     const src = v ?? (img.complete && img.naturalWidth ? img : null);
     // Only redraw when something new is on screen: a new video frame or a switch
     // between clip and still. Uploading 1080x1920 every animation frame is wasteful.
@@ -367,6 +368,8 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // layer's own say either a pause in the line (meant) or a mouth that is missing (with the first few, and why)
     if (lipDebug && v && !lip && lips?.active()) { if (lips.silentNow?.() || lips.pastEnd?.()) lipDebug.paus = (lipDebug.paus ?? 0) + 1; else { lipDebug.saknas = (lipDebug.saknas ?? 0) + 1; if ((lipDebug.saknade ??= []).length < 6) lipDebug.saknade.push(`${name}:${raw} [${lips.why?.(name, raw)}]`); } }
     // ?lipdebug=1: how many drawn frames while he speaks got their mouth, and which take/frame missed (QA only)
+    // Emil 26 Nov ("the mouth and the voice are not in sync"): each drawn mouth's place in her voice, against the clock (QA)
+    if (lipDebug && lip && lip.rostMs != null && (lipDebug.sync ??= []).length < 40000) lipDebug.sync.push([Math.round(performance.timeOrigin + performance.now()), lip.rostMs, lip.dk, lip.talk.slice(0, 8)]);
     if (lipDebug && lips?.active()) { lipDebug.frames++; if (lip) { lipDebug.hits++; const o = lip.ruta == null || rest ? 'vila' : `${raw - lip.ruta}${lip.lant ? ' lånad' : ''}`; (lipDebug.offs ??= {})[o] = (lipDebug.offs[o] ?? 0) + 1; if (!rest && Math.abs(raw - (lip.ruta ?? raw)) >= 3 && (lipDebug.far ??= []).length < 40) lipDebug.far.push(`${name}:${raw}<-${lip.ruta} dk${lip.dk}`); } if (v) { const a = Math.floor(v.currentTime * 24 + 1e-5) - raw; if (vf && raw === 0) (lipDebug.first ??= []).length < 20 && lipDebug.first.push(vf.timestamp); (lipDebug.ahead ??= {})[a] = (lipDebug.ahead[a] ?? 0) + 1; } else if (lips.silentNow?.()) lipDebug.silent = (lipDebug.silent ?? 0) + 1; else if (lipDebug.misses.length < 80) lipDebug.misses.push(`${name ?? 'undefined(' + (v?.dataset.source || v?.currentSrc || '').split('/').pop().split('?')[0] + ')'}:${raw}:${rest ? 'vila' : ''} [${lips.why?.(name, raw)}]`); }   // a clip the layer cannot name (a recorded line, an underscore) shows its file
     const soft = document.documentElement.classList.contains('desk') ? .5 : 0;   // the desktop table only (desk-mode.js)
     if (soft !== lipSoft) { lipSoft = soft; gl.uniform1f(uLipSoft, soft); lastStamp = ''; }
@@ -451,7 +454,11 @@ export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, 
     ALPHA[d + 255] = Math.round(Math.min(1, Math.max(0, (1 - s - .04) / .92)) * 255);
   }
   function draw() {
-    const v = videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    // Emil 27 Nov: a clip on screen with no frame to give (a seek, a switch still decoding) keeps the last picture, as the
+    // WebGL layer does; the still only with no clip on at all, or before any clip was drawn
+    const on = videos.find(x => x.classList.contains('on'));
+    if (on && (on.readyState < 2 || on.seeking) && last && last !== 'still') { requestAnimationFrame(draw); return; }
+    const v = on && on.readyState >= 2 ? on : null;
     const src = v ?? (img.complete && img.naturalWidth ? img : null);
     const stamp = v ? `${v.currentSrc}@${v.currentTime}` : src ? 'still' : '';
     if (src && stamp !== last) {

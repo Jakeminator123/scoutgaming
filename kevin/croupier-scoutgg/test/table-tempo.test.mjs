@@ -84,6 +84,7 @@ test("Astrid 2.0's and Paow's clips are fetched in the visit's format folder; ot
   // Emil 10 Nov: Paow deals at the table's tempo too, from the same three formats
   assert.equal(formatUrl('/media/dealers/paow/v2/pos3.mp4','av1'),'/media/dealers/paow/v2-av1/pos3.mp4');
   assert.equal(formatUrl('/media/dealers/paow/repliker/sv/win_1.mp4','hevc'),'/media/dealers/paow/repliker-hevc/sv/win_1.mp4');
+  assert.equal(formatUrl('/media/dealers/paow/idle-v2/andas.mp4','vp9'),'/media/dealers/paow/idle-v2-vp9/andas.mp4');
   assert.equal(formatUrl('/media/deal/pos3.mp4','av1'),'/media/deal/pos3.mp4');
   assert.equal(formatUrl('/media/dealers/astrid2/v2/vila.png','av1').includes('v2-av1'),true,'a still in the folder is in every format folder too');
   assert.equal(formatUrl('/media/dealers/astrid2/v2/pos3.mp4','orig'),'/media/dealers/astrid2/v2/pos3.mp4');

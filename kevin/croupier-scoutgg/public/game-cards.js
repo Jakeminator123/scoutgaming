@@ -5,7 +5,7 @@ import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace
 // Takes where the hole card itself is on film from rest to rest: her turn of it (flip) and her check of it (kik, SV2-950)
 const FILMED = new Set(['flip', 'kik']);
 import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, feltDepth, cardScale, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
-import { TABLE_LAYOUT, dealerRow, layoutPlayers, placeTotals } from './table-layout.js';
+import { TABLE_LAYOUT, FLAT_LAYOUT, cardCorners, dealerRow, dealerRowFlat, feltTop, layoutFlat, layoutPlayers, placeTotals } from './table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
 import { dealer as chosenDealer } from './dealers.js';
 
@@ -97,6 +97,8 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   // an offset on the table, leaning the same way (a newer card lies further up its own leaning column)
   const turn = (o, sh) => (sh ? { x: o.x + o.y * sh, y: o.y } : o);
   const anchorOf = seat => { const p = positions.get(seat); return { cx: p.cx, cy: p.cy }; };
+  const frameOf = seat => feltMatrix(seat === 'dealer' ? 0 : seatShear(seat)).slice(0, 4);   // a card's face matrix (a b c d)
+  const polyOf = (seat, p) => cardCorners(frameOf(seat), [width, height], p.x, p.y);
   function fixedLayout() {
     const deal = pending && !FILMED.has(pending.track) ? pending : null;
     const lean = deal ? trackLean(deal.track, deal.time) : 1;
@@ -112,8 +114,13 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     const active = Object.fromEntries(Object.entries(seats).map(([k, hs]) => [k, hs.findIndex(h => h.active)]).filter(([, i]) => i >= 0));
     const boxes = without => Object.fromEntries(Object.entries(seats).map(([k, hs]) => [k, hs.map(h => Math.max(0, count(h, without)))]));
     const widths = Object.fromEntries(Object.entries(seats).filter(([, hs]) => hs.length > 1).map(([k, hs]) => [k, hs.map(h => h.badge?.width ?? 58)]));
-    const now = layoutPlayers(boxes(false), anchors, size, active, widths);
-    const before = deal && dealHand && dealHand.seat !== 'dealer' ? layoutPlayers(boxes(true), anchors, size, active, widths) : now;
+    // Emil 26 Nov: flat cards that lean toward the dealer are laid out in their own frame (table-layout.js layoutFlat), the
+    // lean already in the offsets; upright cards (feltDepth 1) as before
+    const flat = feltDepth() !== 1, frames = {}, leans = {};
+    if (flat) for (const k of Object.keys(seats)) { frames[k] = frameOf(k); leans[k] = seatShear(k); }
+    const lay = b => flat ? layoutFlat(b, anchors, [width, height], frames, leans, widths, size) : layoutPlayers(b, anchors, size, active, widths);
+    const now = lay(boxes(false));
+    const before = deal && dealHand && dealHand.seat !== 'dealer' ? lay(boxes(true)) : now;
     const poses = new Map(), rects = [];
     const ease = t => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
     // Kevin 21 Nov: half-card steps make room in bigger moves, so the glide starts and ends softly (smoothstep, never more than
@@ -121,11 +128,17 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     const smooth = t => { const p = Math.max(0, Math.min(1, t)); return p * p * (3 - 2 * p); };
     // Kevin 23 Nov: with a track the hand has made room when the new card is put down (it used to go on for a quarter of a second after)
     const glideEnd = chosenDealer.faceTracks?.[deal?.track] ? downOf(deal) : (deal?.contact ?? 0) + GLIDE_LEAD;
-    const glide = !deal ? 1 : dealHand?.seat === 'dealer' ? lean : smooth((deal.time - glideEnd + GLIDE_SECONDS) / GLIDE_SECONDS);
+    // a longer way to its new place takes longer (Emil 26 Nov: Kevin's half-card steps close up from four cards to five, ~70 px):
+    // never more than about 5 px a frame, from half a second up to one
+    let far = 0;
+    if (deal) for (const [k, hs] of Object.entries(now)) hs.forEach((h, j) => h.cards.forEach((c, i) => { const b = before[k]?.[j]?.cards?.[i]; if (b) far = Math.max(far, Math.hypot(c.x - b.x, c.y - b.y)); }));
+    const glideFor = Math.min(1, Math.max(GLIDE_SECONDS, far * 1.5 / 5 / 24));
+    const glide = !deal ? 1 : dealHand?.seat === 'dealer' ? lean : smooth((deal.time - glideEnd + glideFor) / glideFor);
     const lerp = (b, n) => ({ x: b.x + (n.x - b.x) * glide, y: b.y + (n.y - b.y) * glide });
     const place = (h, offsNow, offsBefore, a) => h.cards.forEach((c, i) => {
       const n = offsNow[i] ?? { x: 0, y: 0 };
-      const o = turn(!deal ? n : c.shoeDraw === deal.draw ? { x: n.x * settle, y: n.y * settle } : lerp(offsBefore?.[i] ?? n, n), seatShear(h.seat));
+      const raw = !deal ? n : c.shoeDraw === deal.draw ? { x: n.x * settle, y: n.y * settle } : lerp(offsBefore?.[i] ?? n, n);
+      const o = flat || h.seat === 'dealer' ? raw : turn(raw, seatShear(h.seat));
       poses.set(c.shoeDraw, { x: a.cx + o.x, y: a.cy + o.y });
     });
     // a hand turned toward the dealer reaches further out with its corners: moved in so its outermost card stays on the table
@@ -139,14 +152,19 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     };
     for (const [k, hs] of Object.entries(seats)) hs.forEach((h, j) => {
       const a = anchors[k], n = now[k]?.[j]?.cards ?? [];
-      for (const o of n) rects.push([a.cx + o.x - width / 2, a.cx + o.x + width / 2, a.cy + o.y - height / 2]);
+      for (const o of n) {
+        if (!flat) { rects.push([a.cx + o.x - width / 2, a.cx + o.x + width / 2, a.cy + o.y - height / 2]); continue; }
+        const q = cardCorners(frames[k], [width, height], a.cx + o.x, a.cy + o.y), xs = q.map(p => p[0]);
+        rects.push([Math.min(...xs), Math.max(...xs), Math.min(...q.map(p => p[1]))]);
+      }
       place(h, n, before[k]?.[j]?.cards, a);
-      keepOnTable(h);
+      if (!flat) keepOnTable(h);
     });
     const dealer = hands.find(h => h.seat === 'dealer');
     if (dealer) {
       const a = anchorOf('dealer'), n = count(dealer);
-      place(dealer, dealerRow(n, a, size, rects), dealHand === dealer ? dealerRow(n - 1, a, size, rects) : null, a);
+      const row = m => flat ? dealerRowFlat(m, a, size, rects, cardScale()) : dealerRow(m, a, size, rects);
+      place(dealer, row(n), dealHand === dealer ? row(n - 1) : null, a);
     }
     return { poses, dealing: Boolean(deal), seats, now };
   }
@@ -157,11 +175,36 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     const { dy, splitDy, h: pillH } = TABLE_LAYOUT.pill, taken = [];
     const at = (b, x, y) => { b.x = x; b.y = y; b.node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`); };
     const first = h => poses.get(h.cards[0]?.shoeDraw);
-    for (const hand of hands) {
+    // Emil 26 Nov: a total never lies on another hand's cards or another total, and stays on what the phone shows
+    const flat = feltDepth() !== 1, [tl, tr] = FLAT_LAYOUT.table;
+    const others = seat => hands.filter(h => h.seat !== seat).flatMap(h => h.cards.map(c => poses.get(c.shoeDraw)).filter(Boolean).map(p => polyOf(h.seat, p)));
+    const inPoly = ([x, y], q) => { let r = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) r = !r; return r; };
+    // how much of a total (its rounded outline, sampled) lies on those cards or on a total already placed
+    const r = pillH / 2, inPill = ([px, py], t) => Math.hypot(Math.max(0, Math.abs(px - t.x) - (t.w / 2 - r)), py - t.y) < r;
+    const clash = (x, y, w, polys) => {   // 2 px around it, every 4 px
+      let n = 0;
+      const W = w + 4, H = pillH + 4, bigger = ([px, py]) => Math.hypot(Math.max(0, Math.abs(px - x) - (W / 2 - H / 2)), py - y) < H / 2;
+      for (let i = 0; i <= Math.ceil(W / 4); i++) for (let j = 0; j <= 13; j++) {
+        const p = [x - W / 2 + W * i / Math.ceil(W / 4), y - H / 2 + H * j / 13];
+        if (!bigger(p)) continue;
+        if (polys.some(q => inPoly(p, q)) || taken.some(t => inPill(p, t))) n++;
+      }
+      return n;
+    };
+    // Emil 26 Nov: with flat cards the split totals (the least free) are placed before the single hands' totals, which move
+    // aside for them; upright cards as before
+    const singles = which => { for (const hand of hands) {
       if (!hand.badge || !first(hand)) continue;
+      if ((which === 'dealer') !== (hand.seat === 'dealer')) continue;
       const { cx, cy } = anchorOf(hand.seat);
       // hers stays where it always was, left of her upcard's slot (table-layout keeps the players' cards below it)
-      if (hand.seat === 'dealer') { at(hand.badge, cx + dealerRow(2, { cx, cy }, size)[0].x - 73 * cardScale() - (hand.badge.width - 76) / 2, cy); continue; }
+      if (hand.seat === 'dealer') {
+        // left of her upcard; when a player's long hand reaches up there (flat cards, Emil 26 Nov) it moves up out of its way
+        const x = cx + dealerRow(2, { cx, cy }, size)[0].x - 73 * cardScale() - (hand.badge.width - 76) / 2, polys = flat ? others('dealer') : [];
+        let best = { y: cy, n: Infinity };
+        for (let dy = 0; dy <= 90; dy += 4) { const n = clash(x, cy - dy, hand.badge.width, polys); if (n < best.n) best = { y: cy - dy, n }; if (!n) break; }
+        at(hand.badge, x, best.y); taken.push({ x: hand.badge.x, y: hand.badge.y, w: hand.badge.width }); continue;
+      }
       if (hand.splitCount > 1) continue;
       // Kevin 23 Nov (his example of how the cards lie, screenshot 15.21.04: nothing lies on the cards): a flat card is lower
       // than an upright one, so the total at its old height lay over the card's lower index. Now it sits just under the first
@@ -170,17 +213,61 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       if (feltDepth() === 1) { at(hand.badge, x, cy + dy); taken.push({ x: hand.badge.x, y: hand.badge.y, w: hand.badge.width }); continue; }
       const m = feltMatrix(seatShear(hand.seat)), end = sx => [p0.x + m[0] * sx * width / 2 + m[2] * height / 2, p0.y + m[1] * sx * width / 2 + m[3] * height / 2];
       const [lx, ly] = end(-1), [rx, ry] = end(1), edge = px => ly + (ry - ly) * Math.min(1, Math.max(0, (px - lx) / (rx - lx)));
-      const flat = hand.badge.width / 2 - pillH / 2;   // the total's straight top; its rounded ends fall away from a sloping edge
-      at(hand.badge, x, Math.max(edge(x - flat), edge(x + flat)) + 1 + pillH / 2);
+      const straight = hand.badge.width / 2 - pillH / 2;   // the total's straight top; its rounded ends fall away from a sloping edge
+      const under = px => Math.max(edge(px - straight), edge(px + straight)) + 1 + pillH / 2;
+      // directly under its first card; if that lies on someone else's cards or total (or off the phone), the nearest place
+      // that does not: sideways along the card's edge first, then lower
+      const bw = hand.badge.width, inside = px => Math.min(Math.max(px, tl + bw / 2), tr - bw / 2), polys = others(hand.seat);
+      let best = null;
+      for (let dy = 0; dy <= 48 && !(best && best.n === 0); dy += 4)
+        for (const dx of [0, -6, 6, -12, 12, -18, 18, -24, 24, -32, 32, -40, 40, -50, 50, -60, 60]) {
+          const px = inside(x + dx), py = under(px) + dy, n = clash(px, py, bw, polys);
+          if (!best || n < best.n) best = { x: px, y: py, n };
+          if (n === 0) break;
+        }
+      at(hand.badge, best.x, best.y);
       taken.push({ x: hand.badge.x, y: hand.badge.y, w: hand.badge.width });
-    }
-    for (const [k, hs] of Object.entries(seats)) {
+    } };
+    const splits = () => { for (const [k, hs] of Object.entries(seats)) {
       const link = links.get(k);
       if (hs.length < 2) continue;
-      const { cx, cy } = anchorOf(k), base = cy + splitDy;
       const front = hs.filter((h, j) => h.badge && first(h) && (now[k]?.[j]?.row ?? 0) === 0);
-      const ys = placeTotals(front.map(h => ({ x: first(h).x, w: h.badge.width })), base, taken);
-      front.forEach((h, i) => { at(h.badge, first(h).x, ys[i]); taken.push({ x: h.badge.x, y: ys[i], w: h.badge.width }); });
+      const { cx, cy } = anchorOf(k);
+      const low = flat ? Math.max(...front.map(h => Math.max(...polyOf(k, first(h)).map(p => p[1])))) + 1 + pillH / 2 : -Infinity;
+      const base = Math.max(cy + splitDy, low);
+      const px = h => flat ? Math.min(Math.max(first(h).x, tl + h.badge.width / 2), tr - h.badge.width / 2) : first(h).x;
+      const ys = placeTotals(front.map(h => ({ x: px(h), w: h.badge.width })), base, taken);
+      // a total on a neighbour's cards goes a little lower (never up into its own hands' indices)
+      const near = flat ? others(k) : [], pills = front.map((h, i) => ({ x: px(h), y: ys[i], w: h.badge.width }));
+      // two totals meet where their rounded outlines do (placeTotals keeps 3 px between them)
+      const meets = (p, y) => [...pills, ...taken].some(q => q !== p && Math.hypot(Math.max(0, Math.abs(p.x - q.x) - (p.w / 2 - pillH / 2) - (q.w / 2 - pillH / 2)), y - q.y) < pillH + 3);
+      // Emil 26 Nov: a total that placeTotals lifts onto the cards (three or four hands, wide totals) hides their indices; with
+      // flat cards it goes above its own hand's newest card instead, where the felt is free (never up into her hands, the
+      // shoe or her cards, never onto anything else)
+      if (flat) pills.forEach((p, i) => {
+        if (p.y >= base - 1) return;
+        const h = front[i], top = Math.min(...h.cards.map(c => poses.get(c.shoeDraw)).filter(Boolean).flatMap(q => polyOf(k, q).map(v => v[1])));
+        const mine = hs.filter(o => o !== h).flatMap(o => o.cards.map(c => poses.get(c.shoeDraw)).filter(Boolean).map(q => polyOf(k, q)));
+        for (let y = top - pillH / 2 - 4; y >= top - pillH / 2 - 64; y -= 4) {
+          if (![p.x - p.w / 2 + 6, p.x, p.x + p.w / 2 - 6].every(x => y - pillH / 2 >= feltTop(x))) break;   // no higher than the felt
+          if (!meets(p, y) && !clash(p.x, y, p.w, [...near, ...mine])) { p.y = y; break; }
+        }
+      });
+      pills.forEach(p => {
+        if (!flat || !clash(p.x, p.y, p.w, near)) return;
+        // lower first, then sideways toward its own ring, then up onto its own hands (split D lifts totals so), on the phone,
+        // never onto the others of its box
+        let best = null;
+        for (const dy of [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, -12, -24, -36, -48, -54, -60]) for (const dx of [0, -6, 6, -12, 12, -18, 18, -24, 24, -30, 30]) {
+          const x = Math.min(Math.max(p.x + dx, tl + p.w / 2), tr - p.w / 2), y = p.y + dy, q = { ...p, x };
+          if (meets(q, y)) continue;
+          const n = clash(x, y, p.w, near), cost = n * 1000 + Math.abs(dy) * (dy < 0 ? 4 : 1) + Math.abs(x - cx) * .2;
+          if (!best || cost < best.cost) best = { x, y, cost };
+          if (!n) break;
+        }
+        if (best) { p.x = best.x; p.y = best.y; }
+      });
+      front.forEach((h, i) => { at(h.badge, pills[i].x, pills[i].y); taken.push({ x: h.badge.x, y: pills[i].y, w: h.badge.width }); });
       hs.forEach(h => {
         if (!h.badge || !first(h) || front.includes(h)) return;
         const top = poses.get(h.cards.at(-1).shoeDraw);
@@ -190,7 +277,9 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       const xs = front.map(h => h.badge.x), lo = Math.min(...xs), hi = Math.max(...xs);
       link.setAttribute('d', `M${lo.toFixed(1)} ${base}H${hi.toFixed(1)}M${Math.min(Math.max(cx, lo), hi).toFixed(1)} ${base}L${cx} ${cy + 78}`
         + front.filter(h => h.badge.y < base).map(h => `M${h.badge.x.toFixed(1)} ${base}V${h.badge.y.toFixed(1)}`).join(''));
-    }
+    } };
+    singles('dealer');
+    if (flat) { splits(); singles('players'); } else { singles('players'); splits(); }
   }
 
   // Kevin 24 Nov ("when he takes the card from the shoe its wierd redner its breaks"): the card he carries before it shows its

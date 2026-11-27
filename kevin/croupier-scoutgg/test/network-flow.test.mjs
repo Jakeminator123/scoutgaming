@@ -137,7 +137,7 @@ test('every recorded line has its sound as a small audio-only file, and a line\'
   const app = pub('app.js');
   assert.ok(app.includes("'/repliker-ljud/$1/$2.m4a'") && app.includes('const lineVoiceUrl = u =>'), 'the line voice is the audio-only file');
   assert.match(app, /: lineVoiceUrl\(dealerLineUrl\(t\.clip\?\.url, lang\)\);/);
-  assert.match(app, /void warmCalls\(language\);/);
+  assert.match(app, /await Promise\.all\(\[prepareAll\(clips,onProgress\),warmVoices\(language\)\]\);tableMediaReady=true;/, 'Emil 26 Nov: every line voice is down before the table opens');
   assert.match(srv('server.mjs'), /"\.m4a": "audio\/mp4"/);
 });
 

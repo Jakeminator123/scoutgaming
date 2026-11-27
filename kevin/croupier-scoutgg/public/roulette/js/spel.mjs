@@ -274,6 +274,12 @@ const S3_CX = Number(Q.get("s3cx")) || (MOBIL ? UTSNITT_CX : 740);
 // helbildens åkning [elev från, till, avstånd från, till, cy]: mobilens fönster är nästan kvadratiskt, så kameran ser hjulet
 // lite mer uppifrån och längre ifrån, och hela hjulet får plats i utsnittet (desktop: 53→51°, 3,3→3,1); ?s3=a,b,c,d,e provar
 const S3V = Q.has("s3") ? Q.get("s3").split(",").map(Number) : MOBIL ? [62, 60, 3.6, 3.45, 490] : [53, 51, 3.3, 3.1, 455];
+// Studion uppifrån (rummets topp, js/hjul.mjs): helbilden är en fast takkamera som zoomar in under snurren (zoom:
+// [fov från, till, cy från, till, cx från, till]); ?topp=0 ger den gamla helbilden mot suddig bakgrund
+// mobilen har kvar sin hjulvy tills den nya är provad där (Emil 26 nov): utan H.topp ritar stallRum den gamla bakgrunden
+if (MOBIL || Q.get("topp") === "0") H.topp = null;
+const TOPP = H.topp ?? null;
+const TZ = TOPP ? (Q.has("tz") ? Q.get("tz").split(",").map(Number) : TOPP.zoom ?? [TOPP.kam.fov, TOPP.kam.fov * 0.55, TOPP.kam.cy, 520]) : null;
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const easeIO = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -309,16 +315,41 @@ function foljKula(P, t, ut) {
   ut.mal.set(x, sy / n, z); ut.th = th;
   return ut;
 }
-const folj = { mal: new THREE.Vector3(), th: 0 };
+const folj = { mal: new THREE.Vector3(), th: 0 }, tmpV = new THREE.Vector3();
+// hjulkameran (Emil 25 nov) står kvar där startbilden togs och bara zoomar och panorerar: samma optiska centrum hela tiden,
+// så studion och Astrid (ett foto från just den kameran) ligger exakt rätt i varje ruta. k = förstoring mot startbilden;
+// punkten med läget p (px i startbilden) hamnar på skärmen i s: bildcentrum c = s − (p − c_ref)·k
+const HEL = TOPP && !MOBIL ? TOPP.hel : null, HK = Q.has("hk") ? Q.get("hk").split(",").map(Number) : HEL?.k ?? [1, 1];
+function toppKam(k, p, s) {
+  const K = TOPP.kam, fov = (2 * Math.atan(Math.tan((K.fov * Math.PI) / 360) / k) * 180) / Math.PI;
+  return { ...K, fov, cx: s[0] - (p[0] - K.cx) * k, cy: s[1] - (p[1] - K.cy) * k, k, sudd: 0 };
+}
 function bild(t, R) {
   const T = R?.T;
   if (!T || t < T.tS3) return { id: "S1", k: KAM.S1 };
-  const s3 = (tt) => { const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3)); return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(S3V[2], S3V[3], u), elev: lerp(S3V[0], S3V[1], u), cx: S3_CX, cy: S3V[4] }; };   // hela hjulet i bild, långsamt närmare
+  const s3 = (tt) => {
+    const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3));
+    if (HEL) { const z = ease((tt - T.tS3) / (HEL.ms ?? 12000)); return toppKam(lerp(HK[0], HK[1], z), HEL.mitt, [HEL.x, HEL.y]); }
+    if (TOPP) { const z = ease(Math.min(1, u * 1.08)); return { ...TOPP.kam, fov: lerp(TZ[0], TZ[1], z), cx: MOBIL ? UTSNITT_CX : lerp(TZ[4] ?? TOPP.kam.cx, TZ[5] ?? TOPP.kam.cx, z), cy: lerp(TZ[2], TZ[3], z) }; }   // takkameran: samma plats, zoomar in
+    return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(S3V[2], S3V[3], u), elev: lerp(S3V[0], S3V[1], u), cx: S3_CX, cy: S3V[4] };
+  };   // hela hjulet i bild, långsamt närmare
   if (t < T.tFolj) return { id: "S3", k: s3(t) };                    // S3 med långsam åkning: lite runt och lite närmare
+  if (t < T.tTillbaka && HEL) {
+    // efter landningen: som i spelet åker kameran in mot fickan med kulan (samma kamera: bara zoom och panorering, så
+    // studion ligger rätt); ?nara=0 = hela hjulet i bild ända tills bilden går tillbaka till Astrid
+    const a = s3(t), N = Q.get("nara") === "0" ? null : TOPP.nara;
+    if (!N) return { id: "S3", namn: "hel", k: a };
+    foljKula(R.plan, t, folj);
+    const K = TOPP.kam, ref = H.topp.ref, p = tmpV.copy(folj.mal).project(ref), px = (p.x + 1) * 960, py = (1 - p.y) * 540;
+    const u = easeIO((t - T.tFolj) / (N.ms ?? 2200)), ka = a.k, k = ka * (( Q.has("nk") ? +Q.get("nk") : N.k) / ka) ** u;
+    const sx = lerp(a.cx + (px - K.cx) * ka, N.x, u), sy = lerp(a.cy + (py - K.cy) * ka, N.y, u);
+    return { id: "S3", namn: "folj", k: toppKam(k, [px, py], [sx, sy]) };
+  }
   if (t < T.tTillbaka) {                                               // åkning från S3 ned till närbilden, som sedan följer kulan
     foljKula(R.plan, t, folj);
-    const u = easeIO((t - T.tFolj) / FOLJ_MS), a = s3(T.tFolj), mal = new THREE.Vector3().copy(folj.mal).multiplyScalar(u);
-    const ut = { fov: 30, mal };
+    // (Emil 19 nov: åkningen ned till närbilden såg datorgjord ut: med studions hjulkamera är närbilden ett rakt klipp)
+    const u = TOPP ? 1 : easeIO((t - T.tFolj) / FOLJ_MS), a = s3(T.tFolj), mal = new THREE.Vector3().copy(folj.mal).multiplyScalar(u);
+    const ut = { fov: lerp(a.fov ?? 30, NARA.fov, u), mal, sudd: TOPP ? Math.min(1, u * 2.4) : 0 };   // studion bakom blir oskarp tidigt i åkningen (kort skärpedjup nära hjulet)
     for (const k of ["elev", "dist", "cx", "cy"]) ut[k] = lerp(a[k], NARA[k], u);
     ut.dist *= lerp(1, 0.94, ease((t - T.tFolj - FOLJ_MS) / 4000));     // och sakta närmare
     ut.az = lerpVinkel(a.az, folj.th - 180, u);
@@ -827,7 +858,7 @@ function klipp() {
 }
 function rita(b) {
   if (MOBIL) klipp();
-  stallRum(H, b.id === "S1" ? "S1" : "hjul");
+  stallRum(H, b.id === "S1" ? "S1" : "hjul", b.k.sudd ?? 0);
   stallKamera(H, b.k);
   renderer.render(scene, cam);
   if (b.id === "S1") { lappNu(); dealer.rita(renderer); }
@@ -905,6 +936,7 @@ const fpsEl = Q.get("fps") === "1" ? Object.assign(document.createElement("div")
 if (fpsEl) scen.append(fpsEl);
 const ftid = [];
 window.__spel = {
+  ritaVy(b) { rita(b); },   // prov: en vy ritad direkt (stillbilder av hjulet utan runda)
   H, ui, dealer, vila, KAM, BORD, handPunkt, bild, ljud, hoppaTillResultat, satKvalitet, pjasBild, kastCfgs, kastKallor, FORMAT,
   get kast() { return kast; }, get kastCfg() { return kastCfg; }, get KONTRAKT() { return KONTRAKT; }, get SP() { return SP; }, get kastNr() { return kastNr; },
   provSlump(n) { const s = sistaKast, ut = Array.from({ length: n }, slumpaKast); sistaKast = s; return ut; },   // prov av klippslumpen (påverkar inte spelet)
@@ -947,6 +979,7 @@ window.__spel = {
     if (R && R.t0 === null && !R.startar && nu >= R.startVid) { R.startar = true; await borjaKast(); }
     vila.uppdatera(nu) && (!R || (R.t0 !== null && R.gjort.has("vilaIgen") && !R.dealerTon)) && dealer.visa(vila.kalla);
     await sokVila(nu);
+    await H.topp?.dealer?.sok?.(nu);                                      // Astrids idle-klipp i hjulvyn (hjul.mjs)
     ruta(nu);
     for (const a of document.getAnimations()) {                          // CSS-animationer följer den egna klockan
       if (a.__v0 === undefined) { a.__v0 = nu; a.pause(); }

@@ -8,7 +8,7 @@
 // the clock says the talk is: a clip that runs late (a slow phone, a decoder catching up) still gets the mouth made for
 // exactly that frame, only a little later against the sound.
 // BORROW: how many body frames away in the same take a patch may be borrowed when the frame on screen has none.
-const FPS = 24, REACH = 48, BORROW = 48, SAME_SOUND = 3;
+const FPS = 24, REACH = 48, BORROW = 48, SAME_SOUND = 3, NUDGE = 3;
 
 /** Splits an Annex B stream into access units at each delimiter (NAL type 9): [{data, key}] in order. */
 export function splitAccessUnits(buf) {
@@ -91,6 +91,7 @@ export function createLipTracks({ settleMs = 0 } = {}) {
   // of plain distance read as 324 ms on level 1). A try that fails comes back at once, and the next one waits twice
   // as long (20 s, 40 s ... 5 min), so a line that really is slow is not tried over and over.
   const samples = [];
+  const CATCHUP_MS = 1000;
   let nat = { q: 0, styck: 0 }, calmSince = 0, onNat = () => {}, climbWait = 20000, climbedAt = -Infinity;
   // pq: the level the piece came in (the server's q): each is counted as what a full piece would take (the levels are ~2.7x
   // and ~7.5x smaller), so a page on a lower level does not climb back only because its smaller pieces are quick, and the
@@ -117,13 +118,13 @@ export function createLipTracks({ settleMs = 0 } = {}) {
   }
 
   // A new map for a talk (the plan changed under it) is a new version: its patches replace older ones, never the reverse.
-  async function piece(t, meta, bytes = null) {
+  async function piece(t, meta, bytes = null, q = 0) {
     const ver = meta.ver ?? 1, seen = `${ver}:${meta.del}`;
     if (t.seen.has(seen) || !supported || ver < t.ver) return;
     t.seen.add(seen); t.ver = Math.max(t.ver, ver);
     try {
       if (!bytes) {   // catching up (joined mid-line, missed a push): fetch it
-        const r = await fetch(`/api/lip/${t.id}/${meta.del}?v=${ver}`);
+        const r = await fetch(`/api/lip/${t.id}/${meta.del}?v=${ver}${q ? `&q=${q}` : ''}`);
         if (!r.ok) throw new Error(r.status);
         bytes = new Uint8Array(await r.arrayBuffer());
       }
@@ -148,15 +149,24 @@ export function createLipTracks({ settleMs = 0 } = {}) {
   }
 
   // A viewer who joins mid-line, or misses a push, catches up from the index until the line is done.
+  // Emil 26 Nov (4G, croupier-consult/natsim): it fetched every piece the index listed at once, in full quality, while the
+  // same piece was already on its way over the WebSocket in this page's level (374 kB of doubles against 557 kB pushed in
+  // one run), and the pushed copy was then thrown away as seen. A piece is fetched only once it has been listed for
+  // CATCHUP_MS without its push arriving, and in this page's level.
   async function catchUp(t) {
     if (t.polling || !supported) return;
     t.polling = true;
+    const listed = t.listed ??= new Map(), key = (meta, ix) => `${meta.ver ?? ix.ver ?? 1}:${meta.del}`;
     try {
       while (talks.has(t.id) && time() < t.endAt + 1000) {
         const r = await fetch(`/api/lip/${t.id}`).catch(() => null);
         const ix = r?.ok ? await r.json() : null;
-        for (const meta of ix?.delar ?? []) piece(t, { ...meta, ver: meta.ver ?? ix.ver });
-        if (ix?.klar || ix?.fel) break;
+        for (const meta of ix?.delar ?? []) {
+          const k = key(meta, ix);
+          if (!listed.has(k)) listed.set(k, time());
+          if (time() - listed.get(k) >= CATCHUP_MS) piece(t, { ...meta, ver: meta.ver ?? ix.ver }, null, nat.q);
+        }
+        if (ix?.fel || (ix?.klar && (ix.delar ?? []).every(meta => t.seen.has(key(meta, ix))))) break;
         await new Promise(res => setTimeout(res, 400));
       }
     } finally { t.polling = false; }
@@ -229,7 +239,13 @@ export function createLipTracks({ settleMs = 0 } = {}) {
         if (!t.lips || n < t.kartaStart || n >= t.endAt + 600) continue;
         const k = Math.floor((n - t.kartaStart) * FPS / 1000);
         const nearest = (key, reach = REACH) => { let b = -1; for (const j of t.index.get(key) ?? []) if (Math.abs(j - k) <= reach && (b < 0 || Math.abs(j - k) < Math.abs(b - k))) b = j; return b; };
-        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, tag: e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };   // tag: the worker's own box (the session log compares the two)
+        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, tag: e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, rostMs: Math.round(j * 1000 / FPS - (t.startAt - t.kartaStart)), talk: t.id, ...extra }; };   // rostMs: where in her voice this mouth is (ms from its start), for ?lipdebug=1; tag: the worker's own box (the session log compares the two)
+        // Emil 27 Nov ("the mouth and the voice must be in sync"): the mouth said at this very moment (map frame k, which her
+        // voice is at) when it was made on the take on screen within NUDGE body frames of the frame shown, drawn at this
+        // frame's place. A body clip a frame or two off the table clock otherwise kept the patch of its own body frame, 40-80
+        // ms off her voice for the whole line (measured on 4G, croupier-consult/natsim synk-spel.cjs).
+        const now = t.frames[k];
+        if (own && now && now.tag.tagning === take && Math.abs(now.tag.ruta - frame) <= NUDGE) return hit(k, own);
         // this very frame's patch
         let best = nearest(`${take}:${frame}`);
         if (best >= 0) return hit(best, own);

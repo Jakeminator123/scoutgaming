@@ -42,11 +42,11 @@
   }
  },
  "wheels": {
-  "champagne": { "namn": "Champagne", "beskrivning": "Cream lacquer, maple and gold", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "champagne" }, "thumb": "/media/roulette/wheels/champagne.jpg" },
+  "champagne": { "namn": "Champagne", "beskrivning": "Cream lacquer, maple and gold", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "champagne" }, "foto": { "fil": "/media/roulette/wheels/champagne_foto_skarp.jpg", "halv": 1.13 }, "thumb": "/media/roulette/wheels/champagne.jpg" },
   "klassisk": { "namn": "Classic Black", "beskrivning": "Black piano lacquer, ebony and chrome", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "klassisk", "torn": "pagod" }, "thumb": "/media/roulette/wheels/klassisk.jpg" }
  },
  "rooms": {
-  "champagne": { "namn": "Champagne", "s1": "/media/roulette/rooms/champagne/s1.jpg", "hjul": "/media/roulette/rooms/champagne/hjul.png", "thumb": "/media/roulette/rooms/champagne/thumb.jpg",
+  "champagne": { "namn": "Champagne", "s1": "/media/roulette/rooms/champagne/s1.jpg", "hjul": "/media/roulette/rooms/champagne/hjul.png", "topp": { "fil": "/media/roulette/rooms/champagne/topp_gron_b2_tom_xl.jpg", "sudd": "/media/roulette/rooms/champagne/topp_gron_b2_tom_xl_sudd.jpg", "dealer": { "ruta": [990, 82, 672, 576], "vila": "/media/roulette/rooms/champagne/topp_dealer/vila.png", "klipp": ["/media/roulette/rooms/champagne/topp_dealer/topp_fingrar_s30101.mp4", "/media/roulette/rooms/champagne/topp_dealer/topp_fingrar_s30102.mp4", "/media/roulette/rooms/champagne/topp_dealer/topp_stol_s30202.mp4", "/media/roulette/rooms/champagne/topp_dealer/topp_stol_s30203.mp4"] }, "kam": { "elev": 52, "dist": 3.2, "az": -3, "fov": 32, "cx": 960, "cy": 700 }, "bild": [0, 0, 2240, 1400], "hel": { "mitt": [960, 800], "x": 740, "y": 548, "k": [1.0, 1.06], "ms": 12000 }, "nara": { "k": 2.6, "x": 960, "y": 610, "ms": 2200 }, "kant": 100 }, "thumb": "/media/roulette/rooms/champagne/thumb.jpg",
    "grad": { "lift": [0.106, 0.047, 0.033], "gain": [1.058, 0.99, 0.925] }, "env": { "S1": 0.5, "hjul": 0.45 } },
   "smaragd": { "namn": "Emerald", "s1": "/media/roulette/rooms/smaragd/s1.jpg", "hjul": "/media/roulette/rooms/smaragd/hjul.png", "thumb": "/media/roulette/rooms/smaragd/thumb.jpg",
    "grad": { "lift": [0.018, 0.039, 0.047], "gain": [0.991, 1.007, 0.956] }, "env": { "S1": 0.5, "hjul": 0.45 } },
