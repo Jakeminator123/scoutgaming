@@ -32,6 +32,7 @@ uniform vec4 shade;
 uniform float pkOn;   // 1: the clip carries its own matte (CorridorKey, script/ck_key.py): see pk() below
 uniform float despillAvg;   // 1: green never above the mean of red and blue anywhere on him (dealers.js keyed.despill 'avg')
 uniform sampler2D lipTex; uniform vec4 lipRect; uniform float lipOn;   // his talking mouth (lip-layer.js): colour above, mask below
+uniform float lipShow;   // ?lipshow=1: the tracked box of his mouth drawn in colour (see the end of main)
 // Emil 28 Oct: the desktop table shows his face near full size, where the patch's server-side sharpening reads as grain
 // (Laplace variance 140 against 84-102 around it); .5 of a 5-tap cross blur brings it to the face's own. 0 on the phone.
 uniform float lipSoft;
@@ -186,6 +187,17 @@ void main(){
     sh = shade.w * step(max(k0.r, k0.b) * 1.3 + .02, k0.g) * smoothstep(.12, .42, 1. - k0.g / own);   // .12: a take's clean screen varies ~5 % from take to take
   }
   gl_FragColor = vec4((lift + c * (gain - lift)) * a, a + (1. - a) * sh);
+  // ?lipshow=1 (Kevin 26 Nov, showing Emil: "jag vill se motion trackingen vi gör live i spelet ... med någon färg"): the
+  // tracked box of the body frame on screen (lapprutor: where his mouth is on every frame of every take) as a frame over
+  // the finished picture. Green while his mouth is only followed; magenta while the generated mouth (MuseTalk) is drawn
+  // in it, with a magenta wash where the patch's own mask lets that mouth through. Nothing of this without the switch.
+  if (lipShow > .5) {
+    vec2 e = min(lu, 1. - lu) * lipRect.zw;   // source pixels to the box's nearest edge, positive inside
+    float inside = step(0., min(e.x, e.y)), band = inside * (1. - step(6., min(e.x, e.y)));
+    vec3 col = lipOn > .5 ? vec3(1., .2, .85) : vec3(.25, 1., .45);
+    float wash = lipOn > .5 ? inside * .3 * clamp(texture2D(lipTex, vec2(lu.x, .5 + lu.y * .5)).r, 0., 1.) : 0.;
+    gl_FragColor = mix(gl_FragColor, vec4(col, 1.), max(band, wash));
+  }
 }`;
 
 // Like the eyedropper on normal skin: median hue and saturation of the pixels the shader calls skin
@@ -233,7 +245,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   // within 3 s, he is drawn on a plain 2D canvas instead (createDealerLayer2D): never an empty seat.
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true });
   if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed, cardOut }); }
-  let uCard, uCardOn, uQuad, uQuadOn, uSkin, uLift, uGain, uLipRect, uLipOn, uLipSoft;
+  let uCard, uCardOn, uQuad, uQuadOn, uSkin, uLift, uGain, uLipRect, uLipOn, uLipSoft, uLipShow;
   let lipSoft = 0, lipKey = '', lastStamp = '', lastSource = '', lost = false, gone = false;
   let skinNow = [.07, .45], gradeNow = null;   // kept here, so a restored context gets them back
   function setupGL() {
@@ -274,6 +286,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     uLipRect = gl.getUniformLocation(prog, 'lipRect'); uLipOn = gl.getUniformLocation(prog, 'lipOn');
     gl.uniform1f(uLipOn, 0);
     uLipSoft = gl.getUniformLocation(prog, 'lipSoft');
+    uLipShow = gl.getUniformLocation(prog, 'lipShow'); gl.uniform1f(uLipShow, 0);
     lipSoft = 0; gl.uniform1f(uLipSoft, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -314,6 +327,14 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   const videos = [...stage.querySelectorAll('video')];
   let useFrames = typeof VideoFrame === 'function';
   let vfSeen = null;   // the last VideoFrame timestamp that was new, and the clip's time then
+  // The tracked box in colour (the shader's last lines) and the generated mouth left out. The address decides (?lipshow=1,
+  // ?lipsync=0) or, while the table runs, the test button (public/lip-test-button.js sets globalThis.LIP_TEST = { show, off };
+  // Kevin 27 Nov: "add a button we simply can remove with lipsync on off and show the tracking with pink like yesterady").
+  const lipShowUrl = /[?&]lipshow=1/.test(location.search), lipOffUrl = /[?&]lipsync=0/.test(location.search);
+  const lipShow = () => globalThis.LIP_TEST?.show ?? lipShowUrl, lipOff = () => globalThis.LIP_TEST?.off ?? lipOffUrl;
+  // ?liptrack=0 (Kevin 26 Nov, the side-by-side for Emil): the SAME mouth without the tracking, for comparison only. Every
+  // patch is then drawn where his face is on the take's first frame and stays there while he moves.
+  const lipFixed = /[?&]liptrack=0/.test(location.search);
   const lipDebug = /[?&]lipdebug=1/.test(location.search) || globalThis.SESSION_LOG ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;   // also for the local session log (session-log.js)
   // the frame each video presented last (requestVideoFrameCallback): what the mouth is chosen for where no VideoFrame is
   // made (below), and the session log's measure of the frame on screen (session-log.js "frame")
@@ -367,6 +388,10 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // the session log's own count (session-log.js): frames of a clip on screen while she speaks that got no mouth, by the lip
     // layer's own say either a pause in the line (meant) or a mouth that is missing (with the first few, and why)
     if (lipDebug && v && !lip && lips?.active()) { if (lips.silentNow?.() || lips.pastEnd?.()) lipDebug.paus = (lipDebug.paus ?? 0) + 1; else { lipDebug.saknas = (lipDebug.saknas ?? 0) + 1; if ((lipDebug.saknade ??= []).length < 6) lipDebug.saknade.push(`${name}:${raw} [${lips.why?.(name, raw)}]`); } }
+    // Kevin 27 Nov ("error logging so ... we catch the mouth missed"): always on, for every visitor. Each drawn frame of a
+    // clip while she speaks goes to the counter (public/lip-miss.js), with or without its mouth; a pause in the line or its
+    // end is not a miss. A stretch of speech with a missed, far-borrowed or off-box mouth is reported to the server's log.
+    if (v && globalThis.__lipMiss && lips?.active()) globalThis.__lipMiss(!lip && !(lips.silentNow?.() || lips.pastEnd?.()), lip, name, raw, lips, rest);
     // ?lipdebug=1: how many drawn frames while he speaks got their mouth, and which take/frame missed (QA only)
     // Emil 26 Nov ("the mouth and the voice are not in sync"): each drawn mouth's place in her voice, against the clock (QA)
     if (lipDebug && lip && lip.rostMs != null && (lipDebug.sync ??= []).length < 40000) lipDebug.sync.push([Math.round(performance.timeOrigin + performance.now()), lip.rostMs, lip.dk, lip.talk.slice(0, 8)]);
@@ -380,8 +405,11 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
         gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lip.bitmap); gl.activeTexture(gl.TEXTURE0);
         lipKey = lip.key;
       }
-      if (lip) gl.uniform4f(uLipRect, ...lip.rect);
-      gl.uniform1f(uLipOn, lip ? 1 : 0);
+      const show = lipShow(), tracked = lip ? lip.rect : show ? lips?.boxAt?.(name, raw, rest) : null;   // shown: his mouth's tracked place also while he is silent
+      const box = lipFixed && tracked && !rest ? (lips?.boxAt?.(name, 0, false) ?? tracked) : tracked;
+      if (box) gl.uniform4f(uLipRect, ...box);
+      gl.uniform1f(uLipOn, lip && !lipOff() ? 1 : 0);   // switched off: the filmed mouth stays, the box (if shown) is green
+      gl.uniform1f(uLipShow, show && box ? 1 : 0);
       if (stamp.split('|')[0] !== lastSource) {
         lastSource = stamp.split('|')[0];
         // a browser whose WebGL does not take a VideoFrame uploads the element, and stops making frames

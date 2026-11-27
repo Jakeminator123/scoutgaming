@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { createErrlog, createErrorAlerts } from "./errlog.mjs";
 import { createSessionLog } from "./session-log.mjs";
+import { createLipMiss } from "./lip-miss.mjs";
 // Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
 // JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
 const errlog = createErrlog({ alerts: createErrorAlerts() });
@@ -94,6 +95,10 @@ const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
 // live session log (session-log.mjs; the page reports through POST /api/sessionlog, public/sessionlog.html shows it). Only
 // where SESSION_LOG=1 (a local .env): never on staging or production. The server's own lip-sync lines join it.
 const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
+// Kevin 27 Nov ("error logging so ... we catch the mouth missed"): every stretch of a spoken line that a page drew with a
+// missing, far-borrowed or off-box mouth (public/lip-miss.js), kept beside the table database and in the error log
+// (lip-miss.mjs). Always on, everywhere; the page sends nothing when nothing was wrong.
+const lipMiss = createLipMiss({ file: path.join(path.dirname(tableDb), "lip-miss.jsonl"), errlog });
 // the newest change time among the page's own code files (public/*.js, *.css, *.html), read at most every two seconds
 let pageCodeRead = 0, pageCodeV = 0;
 function pageCodeVersion() {
@@ -192,6 +197,7 @@ const lappLager = createLappLager(path.join(path.dirname(tableDb), "lapp-lager")
 const lastLive = new Map(), live = dealer => lastLive.set(dealer, Date.now());   // a table of his played (the warm-up waits)
 const makeRorlig = apiKey => new RorligLipsync({
   cache: lappLager,
+  onLine: r => lipMiss.line(r),   // how every lip-synced line went: a line without a mouth or with a late one is kept (lip-miss.mjs)
   alert: alerts,
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
   // Emil 7 Nov (kevin-staging): Astrid on the roulette's serverless endpoint (4090/5090, the GPUs the game will run on),
@@ -826,6 +832,10 @@ async function api(req, res, route) {
   if (sessionLog && route === "sessionlog") {
     if (req.method === "POST") { try { sessionLog.take(await body(req, 400000)); } catch {} return json(res, 200, { ok: true }); }
     return json(res, 200, sessionLog.since(Number(new URL(req.url, "http://x").searchParams.get("after")) || 0));
+  }
+  if (route === "lipmiss") {
+    if (req.method === "POST") { try { lipMiss.take(await body(req, 6000)); } catch {} return json(res, 200, { ok: true }); }
+    if (req.method === "GET" && sessionLog) return json(res, 200, lipMiss.state());   // the sums and the last reports: the local game only
   }
   if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { runpod: runpodNotice.state(null), rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }),
     pod: Boolean(pod), name: pod ? (process.env.LIPSYNC_POD_NAME ?? null) : null, dealers: (process.env.LIPSYNC_POD_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean), voiceWaitMs: VOICE_WAIT_MS,

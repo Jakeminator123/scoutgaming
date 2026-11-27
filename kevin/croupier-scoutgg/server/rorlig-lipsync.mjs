@@ -203,7 +203,7 @@ export function sameMapFrom(old, next, from = 0, slack = SAME_SLACK) {
 export class RorligLipsync {
   #slowSeen = null;   // worker name|gpu -> when its 'too slow' was last logged (#k885c9)
   constructor({ endpointId, apiKey, publicBase, publicDir, dealers = ['paow'], log = console.log, fetchImpl = fetch,
-    onPiece = () => {}, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
+    onPiece = () => {}, onLine = null, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
     podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null, endpoints = {}, noPods = [],
     tableMs = 180_000, maxSessions = 6, surplusMs = 120_000, decodeLine = ffmpegPcm }) {
     // ttlS: one session per ~55 min (the endpoint allows jobs of 1 h). Every renewal can land on a cold or slow machine,
@@ -217,7 +217,7 @@ export class RorligLipsync {
     // podGraceMs: no serverless order while pods are expected (one is connected or left within this, or this server just
     // started and they have not dialed back yet). Kevin 24 Oct: serverless only as the reserve when the pod lane has been
     // gone about 20 s, never next to it
-    Object.assign(this, { endpointId, apiKey, publicBase, publicDir, dealers, log, fetchImpl, onPiece, inactivityMs, ttlS, horizonMs, urgentMs, maxLanes, podGraceMs });
+    Object.assign(this, { endpointId, apiKey, publicBase, publicDir, dealers, log, fetchImpl, onPiece, onLine, inactivityMs, ttlS, horizonMs, urgentMs, maxLanes, podGraceMs });
     this.fixedPodToken = podToken;
     this.decodeLine = decodeLine;   // (file) -> a promise of its sound as PCM; a test gives its own
     // Emil 7 Nov (the roulette's serverless 4090/5090 for Astrid on staging, workers shared between the games):
@@ -437,7 +437,7 @@ export class RorligLipsync {
     const run = (w, map) => new Promise(resolve => {
       const ws = w.ws;
       if (rec !== this.talks.get(talk.id)) return resolve();   // a newer map came while this one waited
-      if (!this.#ok(w) || (!rec.pcm && !base)) { rec.error = 'no worker'; rec.done = true; return resolve(); }
+      if (!this.#ok(w) || (!rec.pcm && !base)) { rec.error = 'no worker'; rec.done = true; try { this.onLine?.({ dealer, room, what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: null, queue: Date.now() - rec.at, first: null, total: 0, spare: null, error: 'no worker', pieces: 0, superseded: false }); } catch {} return resolve(); }
       // timings of the last lines (in /api/lipsync-status): queue = waited behind other lines, first = sent until the
       // first patch, spare = how long before its first frame is on screen the first patch came (negative = late)
       // a two-lane worker may make two versions of one answer at once: each run has its own id, the voice its answer's
@@ -453,6 +453,9 @@ export class RorligLipsync {
           this.log(`läppsynk rörlig [${dealer}]: ${talk.event ?? talk.kind} görs om på en annan arbetare, utan idle-tagningarna`);
           return resolve('retry');
         }
+        // Kevin 27 Nov ("error logging so ... we catch the mouth missed"): how the line went, for the mouth-miss log
+        // (lip-miss.mjs keeps a line without a mouth and one whose mouth came late; a retried line is told once it is over)
+        try { this.onLine?.({ dealer, room, pieces: rec.pieces.length, superseded: rec !== this.talks.get(talk.id), ...tm }); } catch {}
         resolve(); };
       let pending = null;
       const onMsg = (data, isBinary) => {

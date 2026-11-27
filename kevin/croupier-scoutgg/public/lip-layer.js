@@ -271,6 +271,8 @@ export function createLipTracks({ settleMs = 0 } = {}) {
       }
       return null;
     },
+    /** ?lipshow=1 (dealer-layer.js): the tracked place of his mouth on the frame on screen, also while he is silent → [x, y, w, h] or null. */
+    boxAt(take, frame, rest) { return rest ? placeOf('vila', 0) : placeOf(take, frame); },
     /** The avatar's mouth places (lapprutor.json): {pool: [[x, y, w, h]], takes: {take: [pool index per frame]}}. */
     setPlaces(p) { places = p?.pool && p?.takes ? p : null; },
     /** True when the talk is silent at this moment (a pause, its ramp in or out): no mouth patch on purpose. */
