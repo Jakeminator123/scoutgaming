@@ -370,7 +370,10 @@ async function play(item) {
     if (done || token !== playToken) return;
     if(item.timelineTime){
       const target=item.timelineTime();
-      if(target>=item.dur&&!waitChain(item)){finish(true);return;}   // a wait piece plays through (SV2-869)
+      // SV2-878 A: a fitted deal take is cut at the end of its SLOT (slack included, shared-table.mjs takeSlack), not at
+      // its nominal end: one that came up late plays through and ends on 'ended'. A wait piece plays through (SV2-869).
+      const over=item.fit&&item.slot&&item.wallTime?item.wallTime()>=item.slot:target>=item.dur;
+      if(over&&!waitChain(item)){finish(true);return;}
       // Catch up after buffering/backgrounding; never replay the beginning of an expired turn.
       // A take at a table's tempo (Emil 28 Oct) that came up a little late catches up by running a little faster instead of
       // seeking (a seek skipped his reach for the card, and at 2.5x 60 ms late was a seek). The rate is set ONCE, on its
@@ -447,6 +450,7 @@ async function play(item) {
       v.playbackRate = rate; item.dur = v.duration; item.baseRate = rate;
       if (wall) item.timelineTime = () => wall() * rate;
     }
+    if(item.timelineTime&&!item.wallTime)item.wallTime=item.timelineTime;   // wall seconds since the step's startAt (SV2-878 A)
     const offset=item.timelineTime?.()??item.startOffset;
     if(item.timelineTime&&offset>=item.dur){finish(true);return;}
     // a chain clip that comes up late (the switch took a few frames) joins the chain in phase, from the frame the table

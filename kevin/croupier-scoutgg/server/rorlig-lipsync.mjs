@@ -150,7 +150,11 @@ export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250, late
     // before the first card: in the middle of his reach for the shoe (600 ms), which also gives the worker and the viewers'
     // decoders a head start on the round's first line
     const want = prev?.clip ? prev.startAt + .62 * (prev.endAt - prev.startAt) : (next?.startAt ?? end) + 600;
-    const startAt = Math.round(clearOf(Math.max(want, free), t.dur * 1000, blocks, 150)), endAt = Math.round(startAt + t.dur * 1000);
+    // SV2-878 A: not rounded to whole ms. A step's startAt is fractional on the table and whole in the warm-up
+    // (lapp-forvarm.mjs); rounding the line's start to a ms moved it by up to 0.5 ms before the frame grid (alignCall)
+    // snapped it, and on a half-frame edge (a 66-frame take at Fast with its slack) the table and the warm-up landed one
+    // frame apart, so the call's mouth missed the cache. Kept exact, both snap to the same frame.
+    const startAt = clearOf(Math.max(want, free), t.dur * 1000, blocks, 150), endAt = startAt + t.dur * 1000;   // (SV2-950 clearOf kept)
     if (late && late.events.includes(t.event) && startAt - want > late.ms) return [];
     free = endAt + gap;
     return [{ ...t, startAt, endAt, kartaStart: startAt - LJUD_FORE * 1000 }];

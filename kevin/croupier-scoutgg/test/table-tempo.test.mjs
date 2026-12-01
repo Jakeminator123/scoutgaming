@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createSharedTable} from '../server/shared-table.mjs';
+import {createSharedTable,takeSlack} from '../server/shared-table.mjs';
 import {kartaFor} from '../server/rorlig-lipsync.mjs';
 import {formatUrl} from '../public/clip-format.js';
 
@@ -31,12 +31,13 @@ test('a table at tempo T gives each deal take frames/(24*T) of wall time, says t
     for(const x of run){
       assert.equal(x.rate,T);
       assert.equal(x.frames,frames[x.track??x.seat][`-${x.variant}`]);
-      assert.ok(Math.abs((x.endAt-x.startAt)-x.frames/24/T*1000)<1e-6,'the slot is the take at T');
+      assert.ok(Math.abs((x.endAt-x.startAt)-(x.frames/24/T*1000+takeSlack(T)*1000))<1e-6,'the slot is the take at T plus its slack (SV2-878 A)');
+      assert.equal(x.slack,takeSlack(T));
       assert.equal(x.clip.dur,x.frames/24,'the clip keeps its own length (media time)');
     }
     for(let i=1;i<run.length;i++)assert.equal(run[i].startAt,run[i-1].endAt,'the cards still join with no gap');
     // the whole run is its takes at T, back to back
-    assert.ok(Math.abs((run.at(-1).endAt-run[0].startAt)-run.reduce((n,x)=>n+x.frames/24/T*1000,0))<1,`the run at ${T}x`);
+    assert.ok(Math.abs((run.at(-1).endAt-run[0].startAt)-run.reduce((n,x)=>n+x.frames/24/T*1000+takeSlack(T)*1000,0))<1,`the run at ${T}x (takes plus slack)`);
   }
 });
 

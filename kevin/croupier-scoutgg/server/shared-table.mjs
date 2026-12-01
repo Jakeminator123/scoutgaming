@@ -92,6 +92,9 @@ export function callOverWait(t,wait,announced,ready=null){
   const own=ready?idleChain(restTakesFor(ready,announced),wait.from,t.endAt+600,wait.seed):[];
   return own.length?{talk:{...t,idle:own},wait:{...wait,from:own.at(-1).endAt,rest:true}}:{talk:t,wait};
 }
+/** Slack after a dealing take at a table's tempo (s): a late take plays through before the next card (SV2-878 A). */
+export const TAKE_SLACK_S={fast:.24,quick:.16};
+export function takeSlack(tempo=1){return tempo>=2?TAKE_SLACK_S.fast:tempo>1?TAKE_SLACK_S.quick:0;}
 export function readyTimeline(steps,ready,tempo=1,r=null) {
   const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
   // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
@@ -118,7 +121,11 @@ export function readyTimeline(steps,ready,tempo=1,r=null) {
       const t=take(s),rest=s.variant.endsWith('u')&&ready.frames[t]?.[`-${s.variant.slice(0,-1)}v`];
       if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
       const frames=ready.frames[t]?.[`-${s.variant}`];
-      if(frames){s.endAt=at+frames/24/tempo*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;}else s.endAt=at+length;
+      // SV2-878 A (Kevin 18 Nov, Betsson): at a table's tempo the slot was exactly frames/(24*tempo), so a take that came up
+      // a little late could not end before the next one started and was cut mid-motion (measured 18 Nov: 3 of 5 takes at
+      // Fast, 16-21 frames of the hand lost). Each take now gets slack after it (TAKE_SLACK_S): the take still plays at
+      // the tempo (the client fits it to slot - slack), a late one plays through, and the next card starts after it.
+      if(frames){const slack=takeSlack(tempo);s.endAt=at+frames/24/tempo*1000+slack*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;if(slack)s.slack=slack;}else s.endAt=at+length;
     }else if(s.kind==='peek'&&s.frames){s.endAt=at+s.frames/24/tempo*1000;if(tempo!==1)s.rate=tempo;}   // SV2-950: her check of the hole card, rest to rest, at the table's tempo
     else s.endAt=at+length;
     at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
@@ -735,7 +742,10 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       const r=load(id);(r.lastAct??={})[me.id]=now();save(id,r);db.exec('COMMIT');return true;
     }catch(e){db.exec('ROLLBACK');return false;}
   }
-  return{run,tick,readGameState,addTalk,talkUntil,active,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
+  // SV2-878 B: the rooms with someone seated (a restart orders their dealers' lip-sync at once, server.mjs)
+  const activeRooms=()=>{try{return db.prepare('SELECT id, state FROM shared_rooms').all().filter(r=>{try{return (JSON.parse(r.state).owners??[]).some(Boolean);}catch{return false;}}).map(r=>r.id);}catch{return [];}};
+  const recentRoulettePlayerAt=()=>{try{return Number(db.prepare('SELECT max(seen) AS s FROM roulette_players').get()?.s)||0;}catch{return 0;}};
+  return{run,tick,readGameState,addTalk,talkUntil,active,activeRooms,recentRoulettePlayerAt,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
     const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(sessionName(room));
     const r=row?JSON.parse(row.state):null;
     return {room,language:spokenIn(sessionName(room),r),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};
