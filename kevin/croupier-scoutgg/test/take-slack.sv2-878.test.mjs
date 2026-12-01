@@ -50,3 +50,11 @@ test('SV2-878 A corrected (19 Nov, the dealer ahead of the cards on the demo): t
   assert.ok(start < fit && fit < bind, 'wall clock captured before the fit block, wallTime bound from it after');
   assert.match(app, /const over=item\.fit&&item\.slot&&item\.wallTime\?item\.wallTime\(\)>=item\.slot:target>=item\.dur;/, 'a fitted take is cut by WALL time against the slot, never by media time');
 });
+
+test('the deal take keeps its table timing: startOffset and timelineTime are code, not inside the SV2-878 A comment (5556, 1 Dec)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../public/shared-table.js', import.meta.url), 'utf8');
+  const at = src.indexOf('without its slack'), call = src.slice(src.lastIndexOf('playNow(', at), src.indexOf('});', at));
+  const live = (key) => call.split('\n').some((l) => { const p = l.indexOf(key), c = l.indexOf('//'); return p >= 0 && (c < 0 || p < c); });
+  for (const key of ['startOffset:', 'timelineTime:', 'onStart:', 'onFrame:']) assert.ok(live(key), `${key} is live in the playNow call`);
+});
