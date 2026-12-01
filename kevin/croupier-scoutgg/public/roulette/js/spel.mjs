@@ -847,25 +847,72 @@ function handelser(t) {
 
 // ---------- varje bildruta ----------
 const bollTmp = [0, 0, 0];
+// SV2-879 (Antonio, Betsson 18 Nov: "the way the dealer launches the ball feels completely unnatural"): the hand-off from
+// the filmed hand to the rendered ball. Before: the 3D ball popped in at full brightness and glided into the physics' path
+// in 150 ms. Now: it glides over 380 ms (or the clip's own value if longer; ?inkastMs= still wins), fades in over its
+// first 110 ms (the clip's ball is in her fingers there) and carries a short motion-blur trail while it is fast, so the
+// launch reads as one movement out of her hand instead of a cut between film and graphics.
+const INKAST_MS = Q.has("inkastMs") ? +Q.get("inkastMs") : Math.max(380, KS.reduce((a, k) => Math.max(a, k.s?.inkast?.ms ?? 0), 0));
+const TONA_IN_MS = 110;
+// window 2 (SV2-879): the ball shows 80 ms before the release, in her fingers, following the hand's own motion (FORE_MS), and
+// it starts in the hand's shade: dimmer and without the lacquer's gloss, reaching full light and gloss 300 ms after the
+// release (LJUS_MS), so it does not light up as a bright, glossy dot the moment it leaves her hand.
+const FORE_MS = 80, LJUS_MS = 300;
+const BAS = { cc: boll.material.clearcoat ?? 0, col: boll.material.color.clone() }, ljusTmp = new THREE.Color();
+function bollTon(t, sl) {
+  const m = boll.material, a = t < sl - FORE_MS ? 0 : Math.min(1, (t - sl + FORE_MS) / (TONA_IN_MS + FORE_MS));
+  if (a < 1 && !m.transparent) { m.transparent = true; m.needsUpdate = true; }
+  m.opacity = a;
+  if (a >= 1 && m.transparent) { m.transparent = false; m.opacity = 1; m.needsUpdate = true; }
+  const l = t < sl - FORE_MS ? 0 : ease(Math.min(1, (t - sl + FORE_MS) / (LJUS_MS + FORE_MS)));
+  if ("clearcoat" in m) m.clearcoat = BAS.cc * lerp(0.25, 1, l);
+  m.color.copy(ljusTmp.copy(BAS.col).multiplyScalar(lerp(0.82, 1, l)));
+}
+// the trail: four fainter copies of the ball a few ms behind it on its own path, shown only while it moves fast
+const SLADD = [8, 16, 24, 32].map((d, i) => {
+  const s = new THREE.Mesh(boll.geometry, new THREE.MeshBasicMaterial({ color: "#f3efe4", transparent: true, opacity: 0, depthWrite: false }));
+  s.renderOrder = 2; s.visible = false; boll.parent.add(s);
+  return { d, s, a: [0.28, 0.18, 0.11, 0.06][i] };
+});
+const sladdTmp = [0, 0, 0];
+function sladd(t, sl) {
+  const P = R?.plan, pa = P && t >= sl + 40;
+  let fart = 0;
+  if (pa) { const a = bollVid(P, t - 10, [0, 0, 0]), b = bollVid(P, t + 10, [0, 0, 0]); fart = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.02; }
+  const styrka = Math.max(0, Math.min(1, (fart - 0.6) / 1.4));       // m/s: nothing on a slow ball, full on the track
+  for (const g of SLADD) {
+    if (!pa || styrka <= 0) { g.s.visible = false; continue; }
+    bollVid(P, t - g.d, sladdTmp);
+    const u = Math.min(1, (t - sl) / INKAST_MS), h = u < 1 ? handVid(R, t - g.d) : null, e = ease(u);
+    g.s.position.set(h ? lerp(h.x, sladdTmp[0], e) : sladdTmp[0], h ? lerp(h.y, sladdTmp[1], e) : sladdTmp[1], h ? lerp(h.z, sladdTmp[2], e) : sladdTmp[2]);
+    g.s.scale.setScalar(0.96);
+    g.s.material.opacity = g.a * styrka * Math.min(1, (t - sl) / TONA_IN_MS);
+    g.s.visible = true;
+  }
+}
 let forraBild = { id: "S1", k: KAM.S1 };
 function satt(t) {
   if (!R || R.t0 === null) {                                          // mellan rundorna (och medan en gest avslutas)
     ljud.ram(0, 0, 0);
     rotor.rotation.y = -rad(vilaRotor);
-    boll.visible = true; boll.position.set(...vilaBoll);
+    boll.visible = true; boll.position.set(...vilaBoll); bollTon(1, 0);
+    for (const g of SLADD) g.s.visible = false;
     return bild(-1, null);
   }
   const P = R.plan;
   rotor.rotation.y = -rad(rotorVid(P, t) + vrid(t));
   const sl = KONTRAKT.ballReleaseMs;
-  if (t < sl) boll.visible = false;
+  if (t < sl - FORE_MS) boll.visible = false;
+  else if (t < sl) { boll.visible = true; boll.position.copy(handVid(R, t)); }   // (window 2: in her fingers, just before the release)
   else {
     boll.visible = true;
     bollVid(P, t, bollTmp);
-    const u = (t - sl) / SP.inkast.ms;
+    const u = (t - sl) / INKAST_MS;
     if (u < 1) { const e = ease(u), h = handVid(R, t); boll.position.set(lerp(h.x, bollTmp[0], e), lerp(h.y, bollTmp[1], e), lerp(h.z, bollTmp[2], e)); }
     else boll.position.set(...bollTmp);
   }
+  bollTon(t, sl);
+  sladd(t, sl);
   // ljudet: rotorns fart, kulans fart och om den rullar (banan, lutningen) eller studsar
   const rf = (rotorVid(P, t + 20) + vrid(t + 20) - rotorVid(P, t - 20) - vrid(t - 20)) / 0.04;
   let kf = 0, rull = 0;
