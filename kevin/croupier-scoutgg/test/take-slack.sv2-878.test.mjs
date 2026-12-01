@@ -32,3 +32,11 @@ test('a dealing take\'s slot is its frames at the tempo plus the slack; the take
     for (let i = 1; i < fast.length; i++) assert.ok(fast[i].startAt >= fast[i - 1].endAt, 'takes never overlap');
   }
 });
+
+test('the deal take keeps its table timing: startOffset and timelineTime are code, not inside the SV2-878 A comment (5556, 1 Dec)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../public/shared-table.js', import.meta.url), 'utf8');
+  const at = src.indexOf('without its slack'), call = src.slice(src.lastIndexOf('playNow(', at), src.indexOf('});', at));
+  const live = (key) => call.split('\n').some((l) => { const p = l.indexOf(key), c = l.indexOf('//'); return p >= 0 && (c < 0 || p < c); });
+  for (const key of ['startOffset:', 'timelineTime:', 'onStart:', 'onFrame:']) assert.ok(live(key), `${key} is live in the playNow call`);
+});
