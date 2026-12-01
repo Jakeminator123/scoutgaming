@@ -6,7 +6,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+const katalog = JSON.parse(readFileSync(new URL('../public/roulette/katalog.json', import.meta.url), 'utf8'));
 const spel = readFileSync(new URL('../public/roulette/js/spel.mjs', import.meta.url), 'utf8');
+
+test('SV2-893: Astrid throws with the clip that shows a real throw (s36303); the reaching clip (s36301) is out', () => {
+  assert.deepEqual(katalog.dealers.astrid2.kast, ['/media/dealers/astrid2/roulette/kast/kast_v14_s36303.json']);
+});
 
 test('the hand-off: at least 380 ms, a fade-in and a trail', () => {
   assert.match(spel, /const INKAST_MS = Q\.has\("inkastMs"\) \? \+Q\.get\("inkastMs"\) : Math\.max\(380,/);
