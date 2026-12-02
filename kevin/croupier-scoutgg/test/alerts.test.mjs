@@ -65,6 +65,37 @@ test('the lip sync raises them: a refused callback, a worker too slow, the last 
   assert.equal(got.filter(g => g[0] === 'fail' && g[1] === 'worker_for_langsam').length, 1, 'once per ten minutes per lane');
 });
 
+test('one endpoint, one GPU (Support 2 Dec): a 2nd dealer serverless session on a GPU that already serves a working one is taken from 15 frames/s; the first still needs 30', async () => {
+  const got = [], alert = { fail: (t, d, f) => got.push(['fail', t, d, f]), ok: (t, d) => got.push(['ok', t, d]) };
+  const r = new RorligLipsync({ endpointId: 'h3f2', apiKey: 'k', publicBase: () => 'https://x', publicDir: '/tmp', dealers: ['paow', 'skorpionlive', 'betssondam'], endpoints: { skorpionlive: 'h3f2', betssondam: 'h3f2' }, log: () => {}, alert, sessionWaitMs: 1000 });
+  clearInterval(r.timer);
+  const sock = () => { const w = new EventEmitter(); w.readyState = 1; w.sent = []; w.off = w.removeListener; w.send = m => { const j = JSON.parse(m); w.sent.push(j.t); if (j.t === 'start') setTimeout(() => w.emit('message', JSON.stringify({ t: 'done', id: j.id }), false), 5); }; w.close = () => w.emit('close'); return w; };
+  const dial = (dealer, fps) => { const w = sock(); r.adoptWorker(w, new URL(`ws://x/lipsync-rorlig?token=${r.token}&avatar=${dealer}`)); w.emit('message', JSON.stringify({ t: 'pong', gpu: '5090', rutor_per_s: fps, takes: ['pos1'] })); return w; };
+  // alone on the endpoint: 24.8 is too slow, as before
+  const lone = dial('skorpionlive', 24.8);
+  assert.ok(lone.sent.includes('bye')); assert.equal(r.ready('skorpionlive'), false);
+  assert.match(got.find(g => g[1] === 'worker_for_langsam')[3], /at least 30\)$/);
+  // a first session that works (64 frames/s), then the 2nd and 3rd dealer on the same GPU at 24.8 and 17.3: taken, ready
+  const first = dial('paow', 64); assert.equal(r.ready('paow'), true);
+  const second = dial('skorpionlive', 24.8), third = dial('betssondam', 17.3);
+  assert.ok(!second.sent.includes('bye') && !third.sent.includes('bye'), 'not sent away');
+  assert.equal(r.ready('skorpionlive'), true); assert.equal(r.ready('betssondam'), true);
+  // three dealers speaking at once: each line is made on its own dealer's session (the shared GPU), none ends as 'no worker'
+  const now = Date.now(), lines = await Promise.all([['paow', first], ['skorpionlive', second], ['betssondam', third]].map(([d], i) =>
+    r.speak(d, 'rum', { id: `line-${d}`, kartaStart: now + 1000 + i * 100, line: '/a.mp4' }, [])));
+  assert.equal(lines.length, 3);
+  for (const w of [first, second, third]) assert.ok(w.sent.includes('start'), 'each session got its own line to make');
+  // below the shared floor still too slow
+  const crawl = dial('betssondam', 12); assert.ok(crawl.sent.includes('bye'));
+  assert.match(got.filter(g => g[1] === 'worker_for_langsam').at(-1)?.[3] ?? '', /at least 15, shared GPU/);
+  // a dealer on ANOTHER endpoint does not count as sharing
+  const r2 = new RorligLipsync({ endpointId: 'h3f2', apiKey: 'k', publicBase: () => '', publicDir: '/tmp', dealers: ['paow', 'skorpionlive'], endpoints: { skorpionlive: 'pqjjj' }, log: () => {}, alert: { fail() {}, ok() {} }, sessionWaitMs: 1000 });
+  const s1 = sock(); r2.adoptWorker(s1, new URL(`ws://x/lipsync-rorlig?token=${r2.token}&avatar=paow`)); s1.emit('message', JSON.stringify({ t: 'pong', gpu: '5090', rutor_per_s: 64, takes: ['pos1'] }));
+  const s2 = sock(); r2.adoptWorker(s2, new URL(`ws://x/lipsync-rorlig?token=${r2.token}&avatar=skorpionlive`)); s2.emit('message', JSON.stringify({ t: 'pong', gpu: '5090', rutor_per_s: 24.8, takes: ['pos1'] }));
+  assert.ok(s2.sent.includes('bye'), 'its own endpoint: needs 30');
+  for (const w of [first, second, third]) w.emit('close');
+});
+
 test('a flapping worker posts once per 10 min: a failure right after a recovery is logged, not posted, and gets no "återställt"', async () => {
   const { a, posts, logs, step } = rig();
   a.fail('worker_nere', 'dragge', 'gone'); step(5000); a.ok('worker_nere', 'dragge');

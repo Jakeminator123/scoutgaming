@@ -186,6 +186,11 @@ export function alignCall(talk, prev) {
  */
 // A worker slower than this cannot keep ahead of the picture (a healthy 4090 makes 55–63 frames/s)
 const MIN_FPS = 30;
+// Support/2077 2 Dec (one endpoint, max 1 GPU; cab0 01:11Z): a session that dials while another serverless session of the same
+// endpoint is already working shares that GPU, and its speed test at dial measures the shared GPU (17-25 frames/s on a 5090).
+// Sent away under 30 it was ordered again onto the same busy GPU, a loop where no dealer got a mouth. Such a session is taken
+// from SHARED_MIN_FPS; the first one on an endpoint still needs MIN_FPS. A late mouth is still logged ("munnen kom för sent").
+const SHARED_MIN_FPS = 15;
 // The map `next` asks for nothing the version made over `old` lacks, from frame `from` on: every frame of it is the same
 // take and frame as one of `old` at most `slack` frames away (the page finds a patch by its take and frame, so a patch a
 // frame or two off its place is the right mouth 40-80 ms off the voice), but for at most `slack` frames it borrows for.
@@ -251,7 +256,13 @@ export class RorligLipsync {
     return this.apiKey ? createHash('sha256').update(`rorlig-pod:${this.apiKey}`).digest('hex').slice(0, 40) : null;
   }
 
-  #ok(w) { return Boolean(w.ws?.readyState === WebSocket.OPEN && w.info && (w.info.rutor_per_s ?? 0) >= MIN_FPS); }
+  #ok(w) { return Boolean(w.ws?.readyState === WebSocket.OPEN && w.info && (w.info.rutor_per_s ?? 0) >= (w.info.minFps ?? MIN_FPS)); }
+  /** True while another serverless session of this dealer's endpoint is working: a new one on it shares that GPU. */
+  #sharing(dealer) {
+    const ep = d => this.endpoints[d] ?? this.endpointId, mine = ep(dealer);
+    for (const [d, st] of this.s) if (ep(d) === mine && st.workers.some(w => !w.pod && this.#ok(w))) return true;
+    return false;
+  }
   // the takes a worker announced in its pong ("takes": all of them, or "idle": the idle ones); none announced = the deals only
   #announced(w) { const t = w.info?.takes ?? w.info?.idle; return Array.isArray(t) ? t : []; }
   #knows(w, names) { const has = this.#announced(w); return names.every(n => has.includes(n)); }
@@ -620,14 +631,15 @@ export class RorligLipsync {
       if (m.t !== 'pong') { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: expected pong, got ${String(m.t).slice(0, 20)} (${name})`); ws.close(); return; }
       // a slow machine (14.5 frames/s on 13 Oct) must not take over from a working worker: it is sent away (a serverless
       // one is replaced by RunPod and a new session is ordered in ~15 s; a pod measures again and dials back)
-      if ((m.rutor_per_s ?? 0) < MIN_FPS) {
+      const floor = !pod && this.#sharing(dealer) ? SHARED_MIN_FPS : MIN_FPS;
+      if ((m.rutor_per_s ?? 0) < floor) {
         // Kevin #k885c9 (19 Nov): the same slow machine dialing again and again (the e2e lane's RTX 4000 at 17 frames/s:
         // 6 500 lines a day on staging) is logged and alarmed once per ten minutes per lane, not on every dial.
         const slowKey = `${name}|${m.gpu}`, lastSlow = (this.#slowSeen ??= new Map()).get(slowKey) ?? -Infinity;
         if (Date.now() - lastSlow >= 600_000) {
           this.#slowSeen.set(slowKey, Date.now());
           this.log(`läppsynk rörlig [${name}]: arbetaren för långsam (${m.gpu}, ${m.rutor_per_s} rutor/s) — skickas bort${pod ? '' : ', ny beställs'} (nästa rad om 10 min)`);
-          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} frames/s (at least ${MIN_FPS})`);
+          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} frames/s (at least ${floor}${floor < MIN_FPS ? ', shared GPU' : ''})`);
         }
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
         if (!pod) s.askedAt = Date.now() - 225_000;
@@ -648,6 +660,7 @@ export class RorligLipsync {
         s.parked.add(pod); ws.on('close', () => s.parked.delete(pod));
         return;
       }
+      if (floor < MIN_FPS && (m.rutor_per_s ?? 0) < MIN_FPS) { m.minFps = floor; this.log(`läppsynk rörlig [${name}]: delar GPU med en arbetande session (${m.gpu}, ${m.rutor_per_s} rutor/s) — tas emot från ${floor}`); }
       if (!this.addWorker(dealer, ws, m, pod)) return;
       for (const typ of ['worker_nere', 'session_uteblir', 'worker_for_langsam', 'callback_fel']) this.alert.ok(typ, dealer);
       this.log(`läppsynk rörlig [${name}]: arbetare uppkopplad (${m.gpu}, första bit ${m.forsta_bit_ms} ms, ${m.rutor_per_s} rutor/s)`);
