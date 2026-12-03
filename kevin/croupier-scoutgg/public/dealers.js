@@ -1,0 +1,250 @@
+import { isHead } from './idle-chain.js';
+import { PAOW_FACE_TRACKS } from './dealer-card-tracks-paow.js';
+import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
+
+// Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
+// The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
+// takes and lines stay only as the engine's catalogue (manifest.json), mapped to the chosen dealer's own takes. Dragan,
+// Mårten and Adebayor are in the git tag arkiv/blackjack-alla-dealers-2026-11-10. The choice is per viewer and never
+// changes the round, the shoe or what other players see.
+//
+// Paow and Astrid 2.0 are READY-pose dealers (H3's KLARA plates, 2026-10-07): they rest in VILA,
+// lift a hand onto the card in the shoe (REDO) and deal from there, one short take per card.
+// The shared table schedules one take per step, so each take exists in four variants and the
+// client picks by where the step sits in a run of deals (readyVariant below):
+//   pos4.mp4 REDO -> card   pos4-i.mp4 VILA -> in -> card   pos4-u.mp4 card -> ut -> VILA   pos4-iu.mp4 both
+// Built by croupier-dealer-dragge/build_ready_dealer.py (meta.json next to the clips).
+// Media is cached for a day (server.mjs), so rebuilt files get a new version here.
+const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the rotation (dealers.js changes for every phone); bumped 21 Oct: huvud/huvudb were re-rendered under the same names, and the new takes arrived; a phone with a day-old cache fetches them anew
+
+// Frame of the deal take (without the in-transition) from which the filmed card no longer moves (its planar track,
+// review/2026-10-10-card-tracking); until then the game's card follows the track, from there it rests on its seat.
+// 'in' = frames the in-transition adds in front of a -i variant.
+// 'card' = the size (px) their prop card rests at: the game draws its cards at that size for them.
+const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };   // restStart/restEnd: meta.json's (clipTiers)
+// Astrid 2.0 (Emil 13 Oct): Astrid on Paow's green plate, H3 takes with the one-hand technique for 5-7 and the dealer
+// (KLARA_ASTRID, metodik/videoklipp/skript/greenscreen/bygg-spelklipp.py). land = build-tracks.py's printout.
+const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };
+// Emil 11 Nov (idle-v3): every idle of Astrid and Paow is new, made with MiniMax H3 from her rest image to her rest image
+// (FL2V, only a box round the dealer is generated and set back into the untouched VILA, so the green and the shoe never
+// move; metodik/videoklipp/IDLE-H3.md) and chosen by Emil one by one into the three ways the game plays idles. The old
+// ones are kept in the tag arkiv/idle-fore-v3-2026-11-11. Both dealers have the same structure:
+//   vanta*  1 s pieces (22 frames) while the player decides (fas decide, shared-table.mjs: only takes of <= 26 frames
+//           play there, at every tempo, so a hit starts within a second): mostly nearly still (vantastilla), a quick
+//           blink (vantablink), a small breath or finger move (vantaror). Laid in a chain, so the still ones weigh most.
+//   lugn*   calm, head still: between rounds and the only takes under her talk (calmTalk, the mouth goes on them)
+//   huvud*  a tilt of the head, a turn in the chair, a glance: between rounds only, a fifth of the weight (headMovesRarely),
+//           never two close together (idle-chain.js), never under her talk and never in the wait for a decision
+// [name, frames]: the frames are the files' (24 fps), the server reads them again from the files.
+const V3 = '?v=20261111a';   // also her mouth places (lapprutor.json): the new avatar's pool, so a cached old file never pairs with it
+const IDLE_V3 = {
+  astrid2: {
+    vanta: [['vantastilla1', 22], ['vantastilla2', 22], ['vantastilla3', 22], ['vantastilla4', 22], ['vantastilla5', 22],
+      ['vantablink1', 22], ['vantablink2', 22], ['vantablink3', 22],
+      ['vantaror1', 22], ['vantaror2', 22], ['vantaror3', 22], ['vantaror4', 22], ['vantaror5', 22], ['vantaror6', 22], ['vantaror7', 22]],
+    lugn: [['lugn1', 22], ['lugn2', 22], ['lugn3', 22], ['lugn4', 22], ['lugn5', 22], ['lugn6', 107], ['lugn7', 107], ['lugn8', 22]],
+    huvud: [['huvud1', 22], ['huvud2', 27], ['huvud3', 31], ['huvud4', 107], ['huvud5', 107], ['huvud6', 107]],
+  },
+  paow: {
+    vanta: [['vantastilla1', 22], ['vantastilla2', 22], ['vantastilla3', 22], ['vantastilla4', 22], ['vantastilla5', 22],
+      ['vantablink1', 22], ['vantablink2', 22], ['vantablink3', 22],
+      ['vantaror1', 22], ['vantaror2', 22], ['vantaror3', 22], ['vantaror4', 22]],
+    lugn: [['lugn1', 22], ['lugn2', 22], ['lugn3', 22], ['lugn4', 107], ['lugn5', 107], ['lugn6', 107], ['lugn7', 107], ['lugn8', 32]],
+    huvud: [['huvud1', 22], ['huvud2', 29], ['huvud3', 22], ['huvud4', 107], ['huvud5', 107], ['huvud6', 107]],
+  },
+};
+// weights: in the wait the nearly still pieces most, then the small moves, the blink least (one now and then)
+const VANTA_WEIGHT = { vantastilla: 4, vantaror: 2, vantablink: 2 };
+const LUGN_WEIGHT = 6, HUVUD_WEIGHT = 6;
+// Kevin 23 Oct: "his head is moving too much": the head takes (idle-chain.js isHead: huvud*, turns, glances, nods) are weighted
+// down to a fifth of a dealer's idle weight, so the calm ones dominate; idle-chain.js keeps two head takes at least four
+// apart and never in a row. The other takes keep their weights.
+const HEAD_SHARE = .2;
+const headMovesRarely = idles => {
+  const rest = idles.filter(i => !isHead(i.id)).reduce((n, i) => n + i.vikt, 0), head = idles.filter(i => isHead(i.id)).reduce((n, i) => n + i.vikt, 0);
+  if (!rest || !head) return idles;
+  const k = rest * HEAD_SHARE / (1 - HEAD_SHARE) / head;
+  return idles.map(i => !isHead(i.id) ? i : { ...i, head: true, vikt: Math.round(i.vikt * k * 1000) / 1000 });
+};
+const v3Idles = id => {
+  const s = IDLE_V3[id], take = (k, frames, more) => ({ id: k, url: `/media/dealers/${id}/idle-v2/${k}.mp4${V3}`, dur: frames / 24, calm: true, ...more });
+  const between = [...s.lugn.map(([k, n]) => take(k, n, { vikt: LUGN_WEIGHT })), ...s.huvud.map(([k, n]) => take(k, n, { vikt: HUVUD_WEIGHT }))];
+  return headMovesRarely(between).concat(s.vanta.map(([k, n]) => take(k, n, { vikt: VANTA_WEIGHT[k.replace(/\d+$/, '')], fas: 'decide' })));
+};
+const ASTRID2_IDLES = v3Idles('astrid2');
+const PAOW_IDLES = v3Idles('paow');
+
+// serverGreets (Kevin 23 Oct): the server greets the player by nickname in this dealer's own voice (server.mjs welcomeGuest,
+// over his idle takes when the lip-sync worker is warm), so the recorded greet_guest without a name is not played as well:
+// the two met at the table at once. Astrid 2.0 too (e2e 23 Oct: she greeted twice within 0.3 s), and Mårten (Kevin 23 Oct:
+// the server plays his own recorded greeting at once, he has no moving lip sync).
+export const DEALERS = {
+  // Paow speaks with her cloned voice (ElevenLabs: Swedish y1V84kz5yZKaet9DveFF, Kevin 12 Nov; English WZVEBKUreb9jAKojf0QF, her
+  // previous voice, Kevin 17 Nov), lip-synced on her own endpoint.
+  // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
+  paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
+    keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
+    clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
+    // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
+    calmTalk: true,
+    // Emil 11 Nov: her calls ("Too many", "21", "Blackjack") as Astrid's: the page plays the shared chat's rules for her
+    // too (sharedChat, she is in the server's CHAT_DEALERS since 10 Nov): her voice never without her mouth (mouthFirst: a
+    // call whose mouth is not here in time is shown, not heard; her calls are kept and warmed so it is), no still before or
+    // after her talk (the talk holds her idles itself), her idles again once a round is paid out, the wait pieces on until
+    // the hit's take, and the slow-internet levels for her mouth and voice
+    sharedChat: true,
+    // Emil 10 Nov: Paow deals at the table's tempo too (Normal 1.5x, Fast 2x), like Astrid: her hit takes loaded before the
+    // table opens, and her mouth places (lapprutor.json from her avatar paow, metodik lapprutor.py) for the lip sync
+    preloadHits: true, lipPlaces: '/media/dealers/paow/lapprutor.json' + V3 },
+  // sharedChat (Emil 6 Nov): the roulette's shared chat and her own talk at the table (server/blackjack-bordchatt.mjs,
+  // blackjack-prat.mjs), the GPU only for active players (app.js); calmTalk: under her talk only takes that keep her head still
+  // Astrid 2.0: Astrid as a keyed ready dealer, playing like Paow and Dragge. Her voice is the one her recorded lines have
+  // (ElevenLabs Helena, d1PjUBrElTJTH5EkXPZp); her lines are those recordings on her rest image (the moving lip sync
+  // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
+  astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
+    keyed: { still: '/media/dealers/astrid2/v2/vila.webp' + V }, layerScale: 1, ready: ASTRID2_READY,
+    clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V3 },
+};
+
+
+function pick() {
+  try {
+    const q = new URLSearchParams(globalThis.location?.search ?? '');
+    const ok = id => !!DEALERS[id];
+    const asked = RETIRED[q.get('dealer')] ?? q.get('dealer');
+    if (asked && ok(asked)) { globalThis.localStorage?.setItem('dealer', asked); return asked; }
+    const saved = RETIRED[globalThis.localStorage?.getItem('dealer')] ?? globalThis.localStorage?.getItem('dealer');
+    return ok(saved) ? saved : 'astrid2';
+  } catch { return 'astrid2'; }
+}
+// a link or a saved choice of a dealer no longer in the game (server/studio-tables.mjs RETIRED_DEALERS)
+const RETIRED = { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' };
+
+export const dealer = DEALERS[pick()];
+export const isAlternative = dealer.id !== 'astrid';
+
+// Emil's deal clip URL -> the same take for the chosen dealer (in the run variant, for a ready dealer).
+export function dealerClipUrl(url, variant = '') {
+  if (!isAlternative || !url) return url;
+  const m = /\/media\/deal\/([a-z0-9]+)\.mp4/.exec(url);
+  return m ? `${dealer.clips}${m[1]}${dealer.ready && variant ? '-' + variant : ''}.mp4${V}` : url;
+}
+
+// Every run variant of one of a ready dealer's takes (any other URL passes through), for the preloader.
+export function dealerClipVariants(url) {
+  const m = dealer.ready && url?.startsWith(dealer.clips) ? /\/([a-z0-9]+)\.mp4/.exec(url) : null;
+  // Emil 28 Oct: a dealer with preloadHits also has his hit takes (-v, -iv: the card that ends at rest) loaded before the
+  // table opens: fetched when the plan came, a hit on a slow line waited for them (0.7 s lead, 1.3-1.9 MB at crf 16)
+  const hits = dealer.preloadHits && m && dealer.ready.land?.[`${m[1].replace(/^pos/, '')}v`] != null ? ['v', 'iv'] : [];
+  return m ? ['', 'i', 'u', 'iu', ...hits].map(v => `${dealer.clips}${m[1]}${v ? '-' + v : ''}.mp4${V}`) : [url];
+}
+
+// Emil 12 Nov ("it must flow on a worse line too"): which of a take's files a table needs, and when. Every run variant of
+// every take was fetched before the Deal button opened (13 MB for one seat in H.264; at 3 Mbit/s the last clip was down
+// after 87 s). But on a table that times its deals on his takes (a studio table: the server names each step's variant,
+// server/shared-table.mjs readyTimeline) only some of them can ever be named:
+//   a take starts '' (joined to the card before) or 'i' (from rest); a take filmed from rest (flip) only ''
+//   it ends '' (joined to the next card), or at rest: 'v' where he has that take (every seat and his own card), else 'u';
+//   a take that ends at rest on film (hole, flip) only ''
+// so pos3-u and pos3-iu, hole-u, flip-i ... are never played there. And of those that are, the first cards of a round
+// only use the ones that end joined ('' and 'i': the run ends on the hole card); the ones that end at rest are a hit or
+// the dealer drawing, seconds later.
+//   first: what must be down before a round can start (the Deal button waits for these)
+//   next:  right after, in the background, in this order (a hit, his turn of the hole card, his own draw; the lines)
+//   rest:  never named on such a table: not fetched (the preview's event buttons fetch theirs when pressed)
+// On any other table (the server does not name variants: every card is the whole move, -iu) everything is first, as before.
+export function clipTiers(url, timed = Boolean(tableDealer), d = dealer) {
+  const m = d.ready && url?.startsWith(d.clips) ? /\/([a-z0-9]+)\.mp4/.exec(url) : null;
+  if (!m) return /goodluck/.test(url ?? '') || !timed ? { first: [url], next: [], rest: [] } : { first: [], next: [url], rest: [] };
+  const take = m[1].replace(/^pos/, ''), q = url.slice(url.indexOf('.mp4') + 4), file = v => `${d.clips}${m[1]}${v ? '-' + v : ''}.mp4${q}`;
+  const every = ['', 'i', 'u', 'iu', ...(d.ready.land?.[`${take}v`] != null ? ['v', 'iv'] : [])];
+  if (!timed) return { first: every.map(file), next: [], rest: [] };
+  const starts = (d.ready.restStart ?? []).includes(take) ? [''] : ['', 'i'];
+  const ends = (d.ready.restEnd ?? []).includes(take) ? [] : starts.map(s => s + (d.ready.land?.[`${take}v`] != null ? 'v' : 'u'));
+  // his turn of the hole card comes after the players' decisions: never among a round's first cards
+  const first = take === 'flip' ? [] : starts, next = take === 'flip' ? starts : ends;
+  return { first: first.map(file), next: next.map(file), rest: every.filter(v => !first.includes(v) && !next.includes(v)).map(file) };
+}
+
+// Which variant a ready dealer plays for a plan step: 'i' when the step opens a run of deals
+// (he lifts his hand to the shoe first), 'u' when it closes one (he puts it back to rest).
+const dealing = s => s && s.clip && (s.kind === 'deal' || s.kind === 'reveal');
+// On his own studio table the server times the run on his takes and names each step's variant (the cards
+// join REDO to REDO). Elsewhere the slots are timed on Astrid's filmed deals (2.7-3.5 s), so every card is
+// the whole move (-iu: rest, shoe, card, rest) stretched to its slot; a joined take would leave him frozen.
+export function readyVariant(plan, step) {
+  if (!dealer.ready || !dealing(step)) return '';
+  return typeof step.variant === 'string' ? step.variant : 'iu';
+}
+// A studio table (/t/<slug>) has its own dealer, and the server times its deals on his takes: the game keeps him.
+export const tableDealer = (() => { try { const q = new URLSearchParams(globalThis.location?.search ?? ''); return q.has('table') && DEALERS[q.get('dealer')] ? q.get('dealer') : null; } catch { return null; } })();
+// Takes filmed from rest to rest (his turn of the hole card, meta.json restStart): every run variant is the take itself.
+export const REST_TAKES = ['flip'];
+// Seconds the variant's in-transition adds before the deal take itself starts.
+export const variantOffset = (variant, track) => (dealer.ready && variant?.includes('i') && !REST_TAKES.includes(track) ? dealer.ready.in / 24 : 0);
+
+// Saves the choice and reloads with it in the address, so a ?dealer= link
+// never overrides a newer pick.
+// Emil's replik URL (any language) -> the chosen dealer's own take of that line in the
+// table's language, or English when he has none in it. Null when he has no such line.
+export function dealerLineUrl(url, language) {
+  if (!isAlternative || !dealer.lines || !url) return null;
+  const m = /\/media\/repliker(?:-[a-z]+)?\/([a-z0-9]+_\d)(?:_[a-z]+)?\.mp4/.exec(url);
+  if (!m) return null;
+  const lang = dealer.lines.includes(language) ? language : 'en';
+  return `${dealer.linesDir}${lang}/${m[1]}.mp4${dealer.linesV ?? V}`;
+}
+
+// An alternative dealer without recorded lines never fetches Astrid's: they would only be skipped.
+export const unusedLine = url => isAlternative && !dealer.lines && /\/media\/repliker/.test(url ?? '');
+
+// A line only the alternative dealer has (remarks, banter), in the table's language.
+export function dealerExtraLineUrl(id, language) {
+  if (!isAlternative || !dealer.lines) return null;
+  return `${dealer.linesDir}${dealer.lines.includes(language) ? language : 'en'}/${id}.mp4${dealer.linesV ?? V}`;
+}
+
+// The public room has one table per dealer (CH: a player who went to Astrid stayed in the boxes at
+// Dragge's table, because every dealer was only a per-viewer skin over one table). Astrid keeps the
+// original room; a link with ?session= (a studio table, a shared table link) keeps its own table.
+export const dealerRoom = id => (id === 'astrid' ? 'astrid' : id);
+
+export function chooseDealer(id) {
+  try { globalThis.localStorage?.setItem('dealer', id); } catch {}
+  const url = new URL(location.href);
+  // Switching dealer in the public room moves you to his table: leave this one first, so your boxes
+  // free up for the others here (keepalive lets the request finish while the page reloads).
+  if (!url.searchParams.has('session') && dealerRoom(id) !== dealerRoom(dealer.id)) {
+    try {
+      fetch('/api/table', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: dealerRoom(dealer.id), op: 'leave', requestId: 'switch-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }) }).catch(() => {});
+    } catch {}
+  }
+  url.searchParams.set('dealer', id); location.replace(url);
+}
+
+// Rooms behind a keyed dealer. Every room shares Astrid's table pixel for pixel
+// (croupier-dealer-dragge/rooms.py), so only the wall behind him changes.
+// Emil 12 Nov: the rooms' stills and the dealers' rest plates are fetched as WebP (tools/still-webp.py: 0.3 MB for a room
+// and a plate, 2.8 MB as PNG; the PNGs stay beside them as the source). stage-pending.js starts the same two files
+// before this module runs: its V and names must be these, or both are fetched twice (they were: 5.7 MB at the start).
+// Rooms behind a keyed dealer. Every room shares Astrid's table pixel for pixel; rooms-v2 carry
+// the bigger shoe where the KLARA plates draw from (croupier-dealer-dragge/rooms_v2.py).
+export const ROOMS = [
+  // wide: the room widened around the 1080 x 1920 frame for the desktop table (desk.css; greenscreen KLARA_DESKTOP, Emil 16 Oct; the other three
+  // Emil 28 Oct, metodik bredda-rum-gemini.py)
+  { id: 'darkhall', name: 'Dark Hall', still: '/media/dealers/rooms-v2/darkhall.webp' + V, thumb: '/media/dealers/rooms-v2/darkhall-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/darkhall.jpg?v=20261028b' },
+  { id: 'mahogany', name: 'Mahogany Privé', still: '/media/dealers/rooms-v2/mahogany.webp' + V, thumb: '/media/dealers/rooms-v2/mahogany-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/mahogany.jpg?v=20261028b' },
+  { id: 'golden', name: 'Golden Salon', still: '/media/dealers/rooms-v2/golden.webp' + V, thumb: '/media/dealers/rooms-v2/golden-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/golden.jpg?v=20261028b' },
+  { id: 'azure', name: 'Azure Venue', still: '/media/dealers/rooms-v2/azure.webp' + V, thumb: '/media/dealers/rooms-v2/azure-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/azure.jpg?v=20261028b' },
+];
+
+export function savedRoom() {
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('room');   // a Table Studio link picks the room
+  if (ROOMS.some(r => r.id === asked)) { try { globalThis.localStorage?.setItem('room', asked); } catch {} return ROOMS.find(r => r.id === asked); }
+  try { return ROOMS.find(r => r.id === globalThis.localStorage?.getItem('room')) ?? ROOMS[0]; } catch { return ROOMS[0]; }
+}
+
+export function chooseRoom(id) {
+  try { globalThis.localStorage?.setItem('room', id); } catch {}
+}

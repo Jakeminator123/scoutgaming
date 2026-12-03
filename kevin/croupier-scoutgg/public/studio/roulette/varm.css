@@ -1,0 +1,51 @@
+:root { --bg: #f6f3ee; --fg: #1d1a16; --dim: #6b645a; --kant: #ddd5c8; --ruta: #fffdf9; --ok: #2f7d4a; --fel: #b0402e; --knapp: #1d1a16; --varn: #b7791f; --spar: #ebe4d8; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16130f; --fg: #f1e9dc; --dim: #a99f90; --kant: #3a3128; --ruta: #1e1a15; --ok: #6cc28a; --fel: #e8836f; --knapp: #e6c27a; --varn: #e6b25a; --spar: #2a241d; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+h1 { font-size: 22px; margin: 0 0 8px; }
+h2 { font-size: 15px; margin: 24px 0 8px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+.ingress { color: var(--dim); max-width: 70ch; }
+.rad { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+input { width: 70px; padding: 6px 8px; border: 1px solid var(--kant); border-radius: 6px; background: var(--ruta); color: var(--fg); font: inherit; }
+button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--knapp); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer;
+  transition: transform .12s ease, opacity .2s ease, background-color .2s ease; }
+button:active { transform: scale(.96); }
+button.stopp { background: transparent; color: var(--fg); border: 1px solid var(--kant); }
+button:disabled { opacity: .5; cursor: default; }
+.ruta { background: var(--ruta); border: 1px solid var(--kant); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--kant); white-space: nowrap; }
+th { color: var(--dim); font-weight: 500; }
+.ok { color: var(--ok); font-weight: 600; }
+.fel { color: var(--fel); font-weight: 600; }
+.dim { color: var(--dim); }
+
+/* styrningen: start när den är av, nedräkning och mer tid när den är på (Emil 5 nov) */
+.styr { margin: 18px 0 8px; background: var(--ruta); border: 1px solid var(--kant); border-radius: 10px; padding: 16px 18px; }
+.styr-av, .styr-pa { display: none; }
+.styr.laddar .styr-av { display: block; visibility: hidden; }
+.styr.ar-av .styr-av, .styr.ar-pa .styr-pa { display: block; animation: in .28s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.topp { display: flex; align-items: center; gap: 8px; }
+.lampa { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: puls 2s ease-out infinite; }
+@keyframes puls { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.tid { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 16px 0 10px; }
+.kvar { font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; transition: color .4s ease; }
+.styr.snart .kvar { color: var(--varn); }
+.slut b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.plupp { position: absolute; left: 2px; top: -20px; font-weight: 700; color: var(--ok); opacity: 0; pointer-events: none; }
+.plupp.syns { animation: plupp 1.3s ease-out; }
+@keyframes plupp { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: translateY(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+.stapel { height: 6px; border-radius: 3px; background: var(--spar); overflow: hidden; margin-bottom: 14px; }
+.stapel > div { height: 100%; width: 0; border-radius: 3px; background: var(--ok); }
+.styr.snart .stapel > div { background: var(--varn); }
+.mer { display: inline-flex; gap: 6px; }
+.mer button { background: transparent; color: var(--fg); border: 1px solid var(--kant); font-variant-numeric: tabular-nums; }
+.mer button:hover { border-color: var(--ok); color: var(--ok); }
+.mer button.tryckt { animation: tryckt .45s ease-out; }
+@keyframes tryckt { 0% { background: color-mix(in srgb, var(--ok) 22%, transparent); } 100% { background: transparent; } }
+.styr-pa .stopp { margin-left: auto; }
+.svar { color: var(--dim); max-height: 0; opacity: 0; overflow: hidden; transition: max-height .25s ease, opacity .25s ease, margin .25s ease; }
+.svar.syns { max-height: 3em; opacity: 1; margin-top: 10px; }
+.svar.fel { color: var(--fel); }
+@media (max-width: 520px) { .kvar { font-size: 36px; } .styr-pa .stopp { margin-left: 0; } }

@@ -1,0 +1,30 @@
+{
+  "pratmangd": 80,
+  "amnespaus_s": {
+    "min": 10,
+    "max": 18
+  },
+  "repliklangd": {
+    "min": 6,
+    "max": 12
+  },
+  "tillSpelare": 0.4,
+  "tradlangd": {
+    "min": 2,
+    "max": 5
+  },
+  "mix": {
+    "historia": 20,
+    "spelarna": 25,
+    "kvallen": 0,
+    "kuriosa": 15,
+    "skamt": 15,
+    "bordsfraga": 10,
+    "fundering": 15
+  },
+  "fragaVar_s": 90,
+  "svarstid_s": 6,
+  "perRunda": 4,
+  "rundreplik": true,
+  "svepAndning_s": 0.5
+}

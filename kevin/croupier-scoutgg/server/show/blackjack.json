@@ -1,0 +1,29 @@
+{
+  "pratmangd": 60,
+  "amnespaus_s": {
+    "min": 25,
+    "max": 40
+  },
+  "repliklangd": {
+    "min": 8,
+    "max": 18
+  },
+  "tillSpelare": 0.6,
+  "tradlangd": {
+    "min": 2,
+    "max": 4
+  },
+  "mix": {
+    "historia": 20,
+    "spelarna": 25,
+    "kvallen": 10,
+    "kuriosa": 10,
+    "skamt": 15,
+    "bordsfraga": 10,
+    "fundering": 10
+  },
+  "fragaVar_s": 60,
+  "svarstid_s": 6,
+  "tystVidDoldaKortet": true,
+  "rundreplik": true
+}
