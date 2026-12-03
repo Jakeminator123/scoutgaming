@@ -71,7 +71,9 @@ export const TEXTER = { en, sv };
 export function sprak(lang = "en") {
   const T = TEXTER[lang] ?? en;
   const t = new Proxy(T, { get: (o, k) => (k in o ? o[k] : en[k]) });
-  const fmt = (n) => n.toLocaleString(t.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Kevin 3 Dec (customer meeting, "can't see currency"): money in the roulette shows its currency, as the blackjack does
+  // ($1,000.00, game-table.js money): balance, total bet, wins and the top-up all go through fmt
+  const fmt = (n) => `$${n.toLocaleString(t.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const kort = (n) => n.toLocaleString(t.locale, { maximumFractionDigits: 2 });
   // satsningens namn ur motorns katalog (nummer och typ), på bordets språk
   function betNamn(id) {
