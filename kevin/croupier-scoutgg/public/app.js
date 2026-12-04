@@ -139,11 +139,13 @@ function playbackFeedback() {
     : gameTable?.preview ? "Choose a box to preview its deal." : "Shared table connected · recorded dealer voice";
 }
 
+// 2077 4 Dec: null at Normal while someone is seated and no gesture of hers up to NORMAL_GESTURE_S is in this pose: she stays at rest
 function pickIdle(pose = idlePose) {
   // Kevin 21 Oct: all waiting is calm (the betting countdown, between rounds, hit or stand): the random idles come from the
   // calm takes only; the lively ones play only in a chain under speech (restingPool)
   // Kevin 23 Oct: clasped hands while the table bets, in pose order (idle-chain.js bettingIdles)
-  const all = bettingIdles(manifest.idle, pose, gameTable?.quietMs ?? Infinity), longOut = normalPace() && gameTable.seated, short = longOut ? all.filter(c => !(c.dur > NORMAL_GESTURE_S)) : all, pool = short.length ? short : all;
+  const all = bettingIdles(manifest.idle, pose, gameTable?.quietMs ?? Infinity), longOut = normalPace() && gameTable.seated, pool = longOut ? all.filter(c => !(c.dur > NORMAL_GESTURE_S)) : all;
+  if (!pool.length) return null;
   // Emil 6 Nov (the roulette's variety memory, a dealer with the shared chat): the takes played just before the last one
   // weigh less too (a quarter, then a half), so her nine takes go round instead of the two heaviest taking turns
   const cached = pool.filter(c=>videoBuffer.has(c.url)).map(c => { const i = dealer.sharedChat ? recentIdles.indexOf(c.id) : -1; return i > 0 ? { ...c, vikt: (c.vikt ?? 1) * RECENT_WEIGHT[i] } : c; });
@@ -153,7 +155,8 @@ function pickIdle(pose = idlePose) {
   // come (24 s in the test, prova-sent-klipp.mjs). Now any calm take already down that starts and ends in this pose plays
   // meanwhile (the same one again if it is the only one), and the wanted one is fetched ahead of the other idles.
   const down0 = cached.length ? cached : restingPool(manifest.idle).filter(c => !c.fas && (c.from ?? 'vila') === pose && (c.to ?? 'vila') === pose && videoBuffer.has(c.url));
-  const down = longOut && down0.some(c => !(c.dur > NORMAL_GESTURE_S)) ? down0.filter(c => !(c.dur > NORMAL_GESTURE_S)) : down0;
+  // (Isak 4 Dec: never a long one by a fallback either: with none short down, the short one is fetched and she stays at rest)
+  const down = longOut ? down0.filter(c => !(c.dur > NORMAL_GESTURE_S)) : down0;
   if (!cached.length && pool.length) videoBuffer.load(pool[0].url, 4).catch(() => {});
   const c = pickWeighted(down.length ? down : pool.slice(0, 1), down.length === 1 ? null : lastIdle, Math.random, x => x.id, { sinceHead: idleSinceHead });
   lastIdle = c.id; idleSinceHead = c.head ? 0 : idleSinceHead + 1;
@@ -168,6 +171,8 @@ const recentIdles = [], RECENT_WEIGHT = [0, .25, .5];
 const NORMAL_MAX_RATE = 1.25, NORMAL_GESTURE_S = 2.85;
 const normalPace = () => Boolean(dealer.ready && gameTable && gameTable.tempo === 1);
 const hurryCap = () => normalPace() ? NORMAL_MAX_RATE : 2.5;
+// an idle item (prepared or picked) too long to start now: at Normal with someone seated, over NORMAL_GESTURE_S
+const tooLongNow = it => normalPace() && gameTable.seated && (manifest.idle.find(c => c.url === it?.url)?.dur ?? 0) > NORMAL_GESTURE_S;
 
 // Kevin 23 Oct: a plan comes while his hands are clasped (a run of the betting idles, a player pressed ready): he unclasps
 // them now (knapput, faster when the first take is near, at most 2.5x), so the first take starts on VILA instead of
@@ -211,7 +216,7 @@ let nextIdle = null;
 function prepareNextIdle(item) {
   let n = null;
   if (item.chain) { const c = gameTable?.idleChain; if (c?.next && c.talk === item.chain) n = chainItem(c.next); }
-  if (!n && manifest.idle.length && !(dealer.ready && midRound())) n = idleItem(pickIdle(item.chain ? 'vila' : (item.to ?? 'vila')));
+  if (!n && manifest.idle.length && !(dealer.ready && midRound())) { const c = pickIdle(item.chain ? 'vila' : (item.to ?? 'vila')); n = c ? idleItem(c) : null; }
   const at = n ? prepareIn(n.url, 'idle') : null;
   nextIdle = at ? { item: n, video: at.video } : null;
   at?.ready.catch(() => { if (nextIdle?.item === n) nextIdle = null; });
@@ -264,7 +269,10 @@ function next() {
     }
     if (!c) {
       if (!manifest.idle.length || Date.now() < holdUntil || (dealer.ready && midRound())) { running = false; return; }   // står på stillbilden
-      item = prepared && !prepared.chain && (prepared.from ?? 'vila') === idlePose ? prepared : idleItem(pickIdle());
+      const picked = prepared && !prepared.chain && (prepared.from ?? 'vila') === idlePose && !tooLongNow(prepared) ? prepared : pickIdle();
+      // 2077 4 Dec: none short enough at Normal with someone seated (a long one prepared before someone sat down included): at rest, asked again shortly
+      if (!picked) { running = false; setTimeout(() => { if (!running && !loading) next(); }, 250); return; }
+      item = picked === prepared ? prepared : idleItem(picked);
     }
   }
   running = true;

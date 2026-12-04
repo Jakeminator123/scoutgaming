@@ -101,11 +101,45 @@ test('Normal: idles land at most 1.25x, the first card waits 2.4 s, no gesture o
   assert.match(app, /const normalPace = \(\) => Boolean\(dealer\.ready && gameTable && gameTable\.tempo === 1\);/);
   assert.match(app, /const r = Math\.min\(hurryCap\(\), need\);/, 'settleIdleBy');
   assert.match(app, /const cap = hurryCap\(\);\n  if \(left \/ cap > \.8\) return false;/, 'landIdle');
-  assert.match(app, /longOut = normalPace\(\) && gameTable\.seated, short = longOut \? all\.filter\(c => !\(c\.dur > NORMAL_GESTURE_S\)\)/);
+  assert.match(app, /longOut = normalPace\(\) && gameTable\.seated, pool = longOut \? all\.filter\(c => !\(c\.dur > NORMAL_GESTURE_S\)\) : all;\n  if \(!pool\.length\) return null;/);
   assert.doesNotMatch(app.replace(/\/\/[^\n]*/g, ''), /Math\.min\(2\.5, need\)|Math\.min\(2\.5, Math\.max\(1, out/, 'no 2.5x hurry left outside hurryCap');
   assert.match(st, /get tempo\(\)\{return state\?\.tempo\?\?state\?\.plan\?\.tempo\?\?1;\}/);
   assert.match(srv, /\?\(tempo===1\?NORMAL_LEAD_MS:1400\):0;/);
   assert.match(srv, /session:id,\.\.\.\(readyFor\(id\)\?\{tempo:tempoFor\(id\)\}:\{\}\),/);
   assert.match(srv, /export const NORMAL_LEAD_MS=2400;/);
   assert.ok(2.85 / 1.25 + .12 <= 2.4 + 1e-9, 'a 2.85 s gesture lands at 1.25x within the lead');
+});
+
+// Isak 4 Dec (FAIL hf64): the rule must hold through pickIdle's fallbacks too. Run on the page's own pickIdle: at Normal with
+// someone seated, only a 4.46 s gesture down (no short one down) gives the short one (fetched; she waits at rest for it), never
+// the long one, and with no short gesture in the pose at all none (null: she stays at rest); with a short one down, that one; at an empty table or at Fast the long one may play.
+test('pickIdle at Normal with someone seated never starts a gesture over 2.85 s, also when only a long one is down', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = app.slice(app.indexOf('function pickIdle('), app.indexOf('\n}\n', app.indexOf('function pickIdle(')) + 3);
+  const LONG = { id: 'lugn4', url: '/l4.mp4', dur: 107 / 24, from: 'vila', to: 'vila' }, SHORT = { id: 'lugn1', url: '/l1.mp4', dur: 22 / 24, from: 'vila', to: 'vila' };
+  const run = ({ tempo, seated, down, noShort = false }) => {
+    const loads = [];
+    const env = {
+      manifest: { idle: noShort ? [LONG] : [LONG, SHORT] }, gameTable: { tempo, seated, quietMs: Infinity }, dealer: { ready: true, sharedChat: true },
+      videoBuffer: { has: (u) => down.includes(u), load: (u) => { loads.push(u); return Promise.resolve(); } },
+      bettingIdles: (idle) => idle, restingPool: (idle) => idle, pickWeighted: (list) => list[0],
+      liveFlow: () => false, SHORT_IDLE_S: 1.7, NORMAL_GESTURE_S: 2.85, RECENT_WEIGHT: [0, .25, .5], recentIdles: [],
+      lastIdle: '', idleSinceHead: Infinity, idlePose: 'vila',
+    };
+    env.normalPace = () => Boolean(env.dealer.ready && env.gameTable && env.gameTable.tempo === 1);
+    const names = Object.keys(env);
+    const pick = new Function(...names, `${src}; return pickIdle;`)(...names.map((k) => env[k]));
+    return { c: pick('vila'), loads };
+  };
+  const onlyLong = run({ tempo: 1, seated: true, down: ['/l4.mp4'] });
+  assert.equal(onlyLong.c?.id, 'lugn1', 'only the long one down: the short one (fetched, she waits on rest for it), never the long one');
+  assert.ok(onlyLong.loads.includes('/l1.mp4'), 'the short one is fetched');
+  assert.equal(run({ tempo: 1, seated: true, down: ['/l4.mp4'], noShort: true }).c, null, 'no short gesture at all in the pose: none (she stays at rest)');
+  assert.equal(run({ tempo: 1, seated: true, down: ['/l4.mp4', '/l1.mp4'] }).c?.id, 'lugn1');
+  assert.equal(run({ tempo: 1, seated: true, down: [] }).c?.id, 'lugn1', 'nothing down: the short one, fetched (never the long one)');
+  assert.equal(run({ tempo: 1, seated: false, down: ['/l4.mp4'] }).c?.id, 'lugn4', 'an empty table: the long one may play');
+  assert.equal(run({ tempo: 2, seated: true, down: ['/l4.mp4'] }).c?.id, 'lugn4', 'Fast: unchanged');
+  assert.match(app, /const picked = [^\n]*&& !tooLongNow\(prepared\) \? prepared : pickIdle\(\);/, 'a long one prepared before someone sat down is not started');
+  assert.match(app, /n = c \? idleItem\(c\) : null;/);
 });
