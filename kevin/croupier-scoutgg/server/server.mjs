@@ -184,7 +184,7 @@ const makeRorlig = apiKey => new RorligLipsync({
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
 // The warm-up of the dealers' calls (Emil 6 Nov Astrid, 11 Nov Paow too: her "Too many" and "21" came without her mouth
 // while Astrid's were kept): every chat dealer's calls after a hit made ahead, only in the languages she has in the game
-// (DEALER_LANGS: Astrid English, Paow Swedish and English) and at the tempos a table can have (Normal 1.5x, Fast 2x).
+// (DEALER_LANGS: Astrid English, Paow Swedish and English) and at the tempos a table can have (Normal 1x, Fast 2x).
 // It starts once the lip sync is on (a key given later on /studio/lipsync.html too) and works only while no table of a
 // chat dealer has played for 20 s (they share the GPU), one call at a time per dealer.
 const forvarm = new Map();
@@ -1007,7 +1007,7 @@ async function handleHttp(req, res) {
     if(DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
     if(!playLimit(clientAddress(req))){res.writeHead(429,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("Too many tables opened. Try again in a minute.");return;}
     const q=url.searchParams, dealer=q.get("dealer")==="astrid2"?"astrid2":"paow", lang=q.get("lang")==="sv"&&DEALER_LANGS[dealer].includes("sv")?"sv":"en";
-    const t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1.5});
+    const t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1});
     if(!t){res.writeHead(503,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("All demo tables are busy. Try again in a few minutes.");return;}
     res.writeHead(302,{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"});res.end();return;
   }

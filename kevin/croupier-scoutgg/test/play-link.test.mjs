@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createStudioTables, sweepPlayTables, PLAY_TTL_MS, TEMP_MAX } from '../server/studio-tables.mjs';
 
 // John's AI Casino link (Kevin/Support 24 Nov): GET /play gives every visitor a Studio table of their own, in memory only.
-const PLAY = { name: 'Play', dealer: 'paow', room: 'azure', felt: 'prive', lang: 'en', limit: 'prive', logoPos: 'both', layout: 'desk', tempo: 1.5 };
+const PLAY = { name: 'Play', dealer: 'paow', room: 'azure', felt: 'prive', lang: 'en', limit: 'prive', logoPos: 'both', layout: 'desk', tempo: 1 };
 
 test('temp tables: unguessable play- slug, seen by get/limits/tempo/gameUrl, never saved or listed, capped', () => {
   const dir = mkdtempSync(join(tmpdir(), 'play-')), file = join(dir, 't.json');
@@ -17,7 +17,7 @@ test('temp tables: unguessable play- slug, seen by get/limits/tempo/gameUrl, nev
     const a = tables.createTemp(PLAY), b = tables.createTemp(PLAY);
     assert.match(a.slug, /^play-[a-f0-9]{8}$/); assert.notEqual(a.slug, b.slug);
     assert.equal(tables.get(a.slug), a);
-    assert.equal(tables.limitsFor(a.slug).preset, 'prive'); assert.equal(tables.tempoFor(a.slug), 1.5);
+    assert.equal(tables.limitsFor(a.slug).preset, 'prive'); assert.equal(tables.tempoFor(a.slug), 1);
     assert.equal(tables.gameUrl(a), `/?dealer=paow&room=azure&lang=en&session=${a.slug}&table=${a.slug}`);
     assert.equal(existsSync(file), false, 'never persisted');
     tables.create({ ...PLAY, name: 'Saved' }, 'acc');

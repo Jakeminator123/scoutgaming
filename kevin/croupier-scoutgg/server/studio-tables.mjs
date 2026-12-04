@@ -42,10 +42,13 @@ const slugOf = name => name.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g,
 
 // reserved(slug): true when a slug is already a table people play at (e.g. the public "astrid" room),
 // so a studio table never takes over its wallets and bets.
-// The deal tempos a studio table can have (Emil 10 Nov: only these two): Normal 1.5x and Fast 2x. The clips stay the 1x
+// The deal tempos a studio table can have (Emil 10 Nov: only two). The clips stay the 1x
 // originals; the page plays them faster (app.js) and the server lays the round out in frames/(24 x tempo).
-export const TEMPOS = Object.freeze([1.5, 2]);
-export const TEMPO_DEFAULT = 1.5;
+// Kevin 3 Dec ("paulina är på snabb läge även på normal", 2077/Support order 4 Dec, before Emil's list): Normal is the clips'
+// own speed (1x) again and the default, for both Astrid and Paow; Fast stays 2x. A table saved at 1.5x (Normal since 1 Dec)
+// opens at Normal 1x, an old Turbo at Fast.
+export const TEMPOS = Object.freeze([1, 2]);
+export const TEMPO_DEFAULT = 1;
 // A tempo from before 10 Nov (Slow 1x, Turbo 2.5x) or none at all: the nearest of the two.
 export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : TEMPO_DEFAULT; };
 // The table's language when its dealer does not speak the one it was saved with: English.
@@ -84,7 +87,7 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     config.name = input.name.trim();
     // Kevin 20 Oct: a table can open in the phone layout on a computer too (desk-mode.js ?layout=mobile).
     config.layout = input.layout === "mobile" ? "mobile" : "desk";
-    // Emil 28 Oct / 10 Nov: the tempo the dealer deals at, Normal 1.5x or Fast 2x. An old client sends none: Normal.
+    // Emil 28 Oct / Kevin 3 Dec: the tempo the dealer deals at, Normal 1x or Fast 2x. An old client sends none: Normal.
     config.tempo = tempoOf(input.tempo);
     config.custom = /^#[0-9a-f]{6}$/i.test(input.custom ?? "") ? input.custom : null;
     if (input.logo != null && input.logo !== "" && (typeof input.logo !== "string" || input.logo.length > LOGO_MAX || !LOGO.test(input.logo)))
