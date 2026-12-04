@@ -143,7 +143,7 @@ function pickIdle(pose = idlePose) {
   // Kevin 21 Oct: all waiting is calm (the betting countdown, between rounds, hit or stand): the random idles come from the
   // calm takes only; the lively ones play only in a chain under speech (restingPool)
   // Kevin 23 Oct: clasped hands while the table bets, in pose order (idle-chain.js bettingIdles)
-  const pool = bettingIdles(manifest.idle, pose, gameTable?.quietMs ?? Infinity);
+  const all = bettingIdles(manifest.idle, pose, gameTable?.quietMs ?? Infinity), longOut = normalPace() && gameTable.seated, short = longOut ? all.filter(c => !(c.dur > NORMAL_GESTURE_S)) : all, pool = short.length ? short : all;
   // Emil 6 Nov (the roulette's variety memory, a dealer with the shared chat): the takes played just before the last one
   // weigh less too (a quarter, then a half), so her nine takes go round instead of the two heaviest taking turns
   const cached = pool.filter(c=>videoBuffer.has(c.url)).map(c => { const i = dealer.sharedChat ? recentIdles.indexOf(c.id) : -1; return i > 0 ? { ...c, vikt: (c.vikt ?? 1) * RECENT_WEIGHT[i] } : c; });
@@ -152,7 +152,8 @@ function pickIdle(pose = idlePose) {
   // queue behind the deal takes). Before, the first of them was started anyway and she stood on one picture until it had
   // come (24 s in the test, prova-sent-klipp.mjs). Now any calm take already down that starts and ends in this pose plays
   // meanwhile (the same one again if it is the only one), and the wanted one is fetched ahead of the other idles.
-  const down = cached.length ? cached : restingPool(manifest.idle).filter(c => !c.fas && (c.from ?? 'vila') === pose && (c.to ?? 'vila') === pose && videoBuffer.has(c.url));
+  const down0 = cached.length ? cached : restingPool(manifest.idle).filter(c => !c.fas && (c.from ?? 'vila') === pose && (c.to ?? 'vila') === pose && videoBuffer.has(c.url));
+  const down = longOut && down0.some(c => !(c.dur > NORMAL_GESTURE_S)) ? down0.filter(c => !(c.dur > NORMAL_GESTURE_S)) : down0;
   if (!cached.length && pool.length) videoBuffer.load(pool[0].url, 4).catch(() => {});
   const c = pickWeighted(down.length ? down : pool.slice(0, 1), down.length === 1 ? null : lastIdle, Math.random, x => x.id, { sinceHead: idleSinceHead });
   lastIdle = c.id; idleSinceHead = c.head ? 0 : idleSinceHead + 1;
@@ -160,6 +161,13 @@ function pickIdle(pose = idlePose) {
   return c;
 }
 const recentIdles = [], RECENT_WEIGHT = [0, .25, .5];
+// 2077 4 Dec (Kevin: "paulina är på snabb läge även på normal"; Birger: a rest gesture at 2.14x before the deal): at a table's
+// Normal (1x) her idles never run faster than 1.25x to land (Fast: as before, up to 2.5x). The server gives the first card
+// 2.4 s at Normal (shared-table.mjs NORMAL_LEAD_MS), so while someone sits at the table no gesture longer than 2.85 s starts
+// (her 4.5 s ones only at an empty table); one that still cannot land in time is not hurried past 1.25x.
+const NORMAL_MAX_RATE = 1.25, NORMAL_GESTURE_S = 2.85;
+const normalPace = () => Boolean(dealer.ready && gameTable && gameTable.tempo === 1);
+const hurryCap = () => normalPace() ? NORMAL_MAX_RATE : 2.5;
 
 // Kevin 23 Oct: a plan comes while his hands are clasped (a run of the betting idles, a player pressed ready): he unclasps
 // them now (knapput, faster when the first take is near, at most 2.5x), so the first take starts on VILA instead of
@@ -170,7 +178,7 @@ function unclaspFor(plan) {
   const outs = (dealer.idles ?? []).filter(i => i.from === 'knappt' && i.to === 'vila');
   if (!outs.length) return;
   const out = outs[Math.floor(Math.random() * outs.length)], lead = (first - gameTable.clock - 150) / 1000;
-  const item = { ...idleItem(out), rate: Math.min(2.5, Math.max(1, out.dur / Math.max(.3, lead))) };
+  const item = { ...idleItem(out), rate: Math.min(hurryCap(), Math.max(1, out.dur / Math.max(.3, lead))) };
   // the clasped take stays on screen until knapput replaces it (play shows the new layer before it starts): no still between
   finishCurrent?.(true);
   nextIdle = null; running = true; play(item);
@@ -184,7 +192,7 @@ function settleIdleBy(startAt) {
   const left = v.duration - v.currentTime, avail = (startAt - gameTable.clock - 120) / 1000;
   if (left <= 0 || avail <= .1) return;
   const need = left / avail;
-  if (need > v.playbackRate) v.playbackRate = Math.min(2.5, need);
+  if (need > v.playbackRate) { const r = Math.min(hurryCap(), need); if (Math.abs(v.playbackRate - r) > .001) v.playbackRate = r; }
 }
 const idleItem = c => ({ url: c.url, sound: false, kind: "idle", from: c.from ?? 'vila', to: c.to ?? 'vila' });
 // a chain clip is one of the dealer's own idles (dealers.js: Paow's in v2/, Astrid 2.0's in idle-v2/), by its take name
@@ -525,8 +533,9 @@ function landIdle(item) {
   const v = cur;
   if (!smooth() || item !== currentItem || !v || v.paused || v.ended || !Number.isFinite(v.duration)) return false;
   const left = v.duration - v.currentTime;
-  if (left / 2.5 > .8) return false;
-  if (v.playbackRate < 2.5) v.playbackRate = 2.5;
+  const cap = hurryCap();
+  if (left / cap > .8) return false;
+  if (v.playbackRate < cap) v.playbackRate = cap;
   return true;
 }
 function smooth() { return Boolean(dealer.sharedChat) && document.documentElement.classList.contains('desk'); }

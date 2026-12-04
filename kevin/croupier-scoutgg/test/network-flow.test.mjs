@@ -110,7 +110,7 @@ test('a take that is late does not hold the game: the card waits for the take wi
 
 test('she is never left on one picture for a clip still being fetched: a calm take already down plays, a remark is left unsaid', () => {
   const app = pub('app.js');
-  assert.match(app, /const down = cached\.length \? cached : restingPool\(manifest\.idle\)\.filter\(c => !c\.fas && \(c\.from \?\? 'vila'\) === pose && \(c\.to \?\? 'vila'\) === pose && videoBuffer\.has\(c\.url\)\);/);
+  assert.match(app, /const down0 = cached\.length \? cached : restingPool\(manifest\.idle\)\.filter\(c => !c\.fas && \(c\.from \?\? 'vila'\) === pose && \(c\.to \?\? 'vila'\) === pose && videoBuffer\.has\(c\.url\)\);/);
   assert.match(app, /if \(item\.kind === 'remark' && !videoBuffer\.has\(item\.url\)\) \{/);
   assert.match(app, /if \(c && item !== prepared && !videoBuffer\.has\(item\.url\)\) \{/);
 });

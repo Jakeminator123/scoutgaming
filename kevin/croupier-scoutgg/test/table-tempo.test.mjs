@@ -89,3 +89,23 @@ test("Astrid 2.0's and Paow's clips are fetched in the visit's format folder; ot
   assert.equal(formatUrl('/media/dealers/astrid2/v2/vila.png','av1').includes('v2-av1'),true,'a still in the folder is in every format folder too');
   assert.equal(formatUrl('/media/dealers/astrid2/v2/pos3.mp4','orig'),'/media/dealers/astrid2/v2/pos3.mp4');
 });
+
+// 2077 4 Dec (Kevin: "paulina är på snabb läge även på normal"; Birger: a rest gesture of Paow's at 2.14x before the deal):
+// at Normal (1x) her idles land at most 1.25x (Fast as before, 2.5x), the first card waits 2.4 s, and while someone sits at
+// the table no gesture longer than 2.85 s starts (her 4.5 s ones only at an empty table); the page knows the table's tempo
+test('Normal: idles land at most 1.25x, the first card waits 2.4 s, no gesture over 2.85 s while someone is seated', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), st = readFileSync(new URL('../public/shared-table.js', import.meta.url), 'utf8'), srv = readFileSync(new URL('../server/shared-table.mjs', import.meta.url), 'utf8');
+  assert.match(app, /const NORMAL_MAX_RATE = 1\.25, NORMAL_GESTURE_S = 2\.85;/);
+  assert.match(app, /const hurryCap = \(\) => normalPace\(\) \? NORMAL_MAX_RATE : 2\.5;/);
+  assert.match(app, /const normalPace = \(\) => Boolean\(dealer\.ready && gameTable && gameTable\.tempo === 1\);/);
+  assert.match(app, /const r = Math\.min\(hurryCap\(\), need\);/, 'settleIdleBy');
+  assert.match(app, /const cap = hurryCap\(\);\n  if \(left \/ cap > \.8\) return false;/, 'landIdle');
+  assert.match(app, /longOut = normalPace\(\) && gameTable\.seated, short = longOut \? all\.filter\(c => !\(c\.dur > NORMAL_GESTURE_S\)\)/);
+  assert.doesNotMatch(app.replace(/\/\/[^\n]*/g, ''), /Math\.min\(2\.5, need\)|Math\.min\(2\.5, Math\.max\(1, out/, 'no 2.5x hurry left outside hurryCap');
+  assert.match(st, /get tempo\(\)\{return state\?\.tempo\?\?state\?\.plan\?\.tempo\?\?1;\}/);
+  assert.match(srv, /\?\(tempo===1\?NORMAL_LEAD_MS:1400\):0;/);
+  assert.match(srv, /session:id,\.\.\.\(readyFor\(id\)\?\{tempo:tempoFor\(id\)\}:\{\}\),/);
+  assert.match(srv, /export const NORMAL_LEAD_MS=2400;/);
+  assert.ok(2.85 / 1.25 + .12 <= 2.4 + 1e-9, 'a 2.85 s gesture lands at 1.25x within the lead');
+});
