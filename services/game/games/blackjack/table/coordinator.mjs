@@ -751,28 +751,45 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   // returns to skip that room or throws to fail the whole read (B3). Without it, any throws.
   // observeRoom(roomId, {version, presentationVer}) sees the committed versions this read
   // already loaded (F11: another engine instance's commits); it never changes the result.
-  async function dueTicks(at = now(), { onRoomError, observeRoom } = {}) {
+  let idleRooms = new Map();
+  async function dueTicks(at = now(), { onRoomError, observeRoom, onIdle } = {}) {
     const due = [];
-    for (const roomId of await store.read.rooms()) {
-      if (!onRoomError) { await dueForRoom(roomId, at, due, observeRoom); continue; }
+    const scan = onIdle && store.read.schedulingRooms;
+    const rows = scan ? await scan() : (await store.read.rooms()).map(room_id => ({ room_id }));
+    const stillIdle = new Map();
+    for (const { room_id: roomId, stamp, occupied } of rows) {
+      const cached = idleRooms.get(roomId);
+      if (scan && !occupied && cached && cached.stamp === stamp) {
+        stillIdle.set(roomId, cached);
+        observeVersions(observeRoom, roomId, cached.versions);
+        continue;
+      }
       const mark = due.length;
-      try { await dueForRoom(roomId, at, due, observeRoom); }
-      catch (error) { due.length = mark; await onRoomError(roomId, error); }
+      try {
+        const versions = await dueForRoom(roomId, at, due, observeRoom);
+        if (scan && !occupied && versions) stillIdle.set(roomId, { stamp, versions });
+      } catch (error) {
+        if (!onRoomError) throw error;
+        due.length = mark; await onRoomError(roomId, error);
+      }
     }
+    if (scan) { idleRooms = stillIdle; onIdle(stillIdle.size === rows.length); }
     return due;
+  }
+  function observeVersions(observer, roomId, versions) {
+    try { observer?.(roomId, versions); } catch { /* An observer is a hint only. */ }
   }
   async function dueForRoom(roomId, at, due, observeRoom) {
     {
       // A room with no box owners can still have present members. Read only active
       // memberships; historical rows never need presence reads for the scheduler.
       const r = await store.read.room(roomId), seen = {};
-      if (r && observeRoom) {
-        try { observeRoom(roomId, Object.freeze({ version: r.version, presentationVer: r.presentationVer ?? 0, configVersion: r.configVersion ?? null })); }
-        catch { /* An observer is a hint only; it cannot fail a due-check. */ }
-      }
+      const versions = r && Object.freeze({ version: r.version, presentationVer: r.presentationVer ?? 0, configVersion: r.configVersion ?? null });
+      if (versions) observeVersions(observeRoom, roomId, versions);
       const members = await store.read.members(roomId, { activeOnly: true });
       for (const m of members) if (watched(r, m)) seen[m.actorId] = await store.read.presence(roomId, m.actorId);
-      for (const c of candidates(r, members, p => seen[p])) {
+      const scheduled = candidates(r, members, p => seen[p]);
+      for (const c of scheduled) {
         if (c.scheduledAt > at) continue;
         let n = 0, last = await store.read.tick(c.tickId);
         if (!last) { due.push(c); continue; }
@@ -785,6 +802,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
           due.push({ ...c, tickId: `${c.tickId}:retry:${n + 1}`, baseTickId: c.tickId, retry: n + 1,
             blockedPlayers: last.blockedOn.map(b => b.playerId) });
       }
+      return r.phase === 'bets' && members.length === 0 && scheduled.length === 0 ? versions : null;
     }
   }
 

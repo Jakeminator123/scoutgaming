@@ -50,7 +50,7 @@ const byRoom = ([a], [b]) => a < b ? -1 : a > b ? 1 : 0;
 
 export function createPostgresTableRuntime({
   pool, walletMode, clock = { now: Date.now }, random = secureRandom(), sink,
-  intervalMs = 250, onError = error => process.emitWarning(error),
+  intervalMs = 250, hasListeners = () => false, onError = error => process.emitWarning(error),
   lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback, prepareTick, withTickTransaction, onTickCommitted, onRoomObserved,
   roomBackoffMaxMs = 30000, roomBlockAfter = 3, contentionReportMs = 10000,
 } = {}, {
@@ -76,6 +76,7 @@ export function createPostgresTableRuntime({
   const store = createStore({ pool, walletMode, lockTimeoutMs, statementTimeoutMs });
   const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, onBudgetFallback });
   let state = 'stopped', timer = null, starting = null, stopping = null, inFlight = null, background = null;
+  let allIdle = false, wakePending = false;
   let lastSuccessAt = null, lastErrorAt = null, failed = false;
   // roomId -> { failures, since, lastErrorAt, retryAt }; no error details are kept.
   const roomFaults = new Map(), outboxFaults = new Map();
@@ -132,7 +133,7 @@ export function createPostgresTableRuntime({
       return true;
     };
     const tickFault = (roomId, error) => isolate(roomId, error, roomFaults, failedRooms);
-    // F11: every pass already reads each room's committed state. Its versions go to the
+    // F11: every pass checks the committed row stamps and reports room versions to the
     // observer, so a commit made by another engine instance (Render runs the old and the new
     // one side by side for minutes during a deploy or restart) reaches this instance's
     // sockets without a hint, a second query or a poll. Observation never alters the pass.
@@ -140,7 +141,8 @@ export function createPostgresTableRuntime({
     // instance committed is already at the receiver and its own hints have run first.
     // The same read names each room's config version, which prepareTick reads ahead of a tick's transaction.
     const observed = new Map(), configs = new Map();
-    const due = await coordinator.dueTicks(at, { onRoomError(roomId, error) { if (!tickFault(roomId, error)) throw error; },
+    const due = await coordinator.dueTicks(at, { onIdle(value) { allIdle = value; },
+      onRoomError(roomId, error) { if (!tickFault(roomId, error)) throw error; },
       ...(onRoomObserved || prepareTick ? { observeRoom(roomId, versions) {
         const configVersion = typeof versions.configVersion === 'string' ? versions.configVersion : null;
         configs.set(roomId, configVersion);
@@ -231,18 +233,34 @@ export function createPostgresTableRuntime({
     return inFlight;
   }
 
-  function schedule(delay = intervalMs) {
+  function schedule(delay) {
     if (state !== 'running') return;
     timer = setTimer(() => {
       timer = null;
+      // An explicit pump may already be reading a snapshot that predates the wake.
+      wakePending = wakePending && inFlight !== null;
       background = (async () => {
         try { await pump(); }
         catch (error) { await onError(error); }
-      })().finally(() => { background = null; schedule(); });
+      })().finally(() => {
+        background = null;
+        const resting = allIdle && !failed && !outboxFaults.size && !hasListeners();
+        schedule(wakePending ? 0 : resting ? Math.max(intervalMs, 5000) : intervalMs);
+      });
       // A broken observer must not create an unhandled rejection in a timer.
       background.catch(error => process.emitWarning(error));
     }, delay);
     timer?.unref?.();
+  }
+
+  // A local command wakes after commit. If a pass is already reading an older snapshot,
+  // run again after it completes. Other instances are discovered by the bounded idle scan.
+  function wake() {
+    if (state !== 'running' || wakePending) return;
+    wakePending = true;
+    if (background) return;
+    if (timer !== null) clearTimer(timer);
+    schedule(0);
   }
 
   function start() {
@@ -287,5 +305,5 @@ export function createPostgresTableRuntime({
       try { return await work(reader); } finally { open = false; }
     });
   }
-  return { start, stop, pump, health, roomHealth, coordinator, store, withSnapshotRead };
+  return { start, stop, pump, wake, health, roomHealth, coordinator, store, withSnapshotRead };
 }

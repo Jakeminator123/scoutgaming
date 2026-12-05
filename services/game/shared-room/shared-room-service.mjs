@@ -71,6 +71,7 @@ export function createSharedRoomService({
   const planReader = typeof access.readPlanPresentationContextLocked === 'function'
     && typeof repository?.sharedTransaction === 'function';
   const runtime = createRuntime({ pool, walletMode, clock, random, intervalMs, onError,
+    hasListeners: () => channel?.hasConnections?.() === true,
     // The plan budget's line lengths: the filmed-step reader's memory of the config's package, never SQL.
     speechDurations: ({ roomId, configVersion }) => filmedSteps.speechDurations?.(roomId, configVersion) ?? null,
     // Read ahead of a tick's own transaction (the pass knows the room's config version), bounded.
@@ -258,6 +259,7 @@ export function createSharedRoomService({
         // durable version commits. Ordinary state-only changes can notify now.
         // K6: a waiting registration changes no snapshot, so no socket rereads for it.
         const seen = !response.replay && parsed.op !== 'wait';
+        if (seen) runtime.wake?.();
         if (seen && response.snapshot && response.snapshot.presentationVer === admission.presentationVer) notifyRooms.add(roomId);
         // A new presentation reaches the sockets through the pump's delivery, which would wait for its next pass.
         else if (seen && response.snapshot) { try { void Promise.resolve(runtime.pump?.()).catch(() => {}); } catch { /* The scheduled pass delivers it. */ } }
@@ -294,7 +296,7 @@ export function createSharedRoomService({
   const withActiveRoomPresentation=(args={},selectFrozen)=>presentationRead('withActiveRoomPresentation',args,selectFrozen);
   // A clip or layer of the active config; a session's current grant reads its bytes without the room locks.
   const withRoomMedia=(args={})=>presentationRead('withRoomMedia',args,null);
-  channel = createChannel({ origin, now: () => clock.now(), readTimeoutMs,
+  channel = createChannel({ origin, now: () => clock.now(), readTimeoutMs, onAttach: () => runtime.wake?.(),
     ...(typeof onSocketTrace === 'function' ? { onTrace: onSocketTrace } : {}),
     ...(typeof poolPressure?.open === 'function' ? { poolPressure } : {}),
     authorize: (request, { roomId, signal }) => read(active => access.authorize(request, { roomId, signal: active }), signal),
