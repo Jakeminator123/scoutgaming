@@ -73,6 +73,44 @@ function setup({ store = {}, coordinator = {}, options = {} } = {}) {
   return { runtime, timer, calls, errors, store: fakeStore, coordinator: fakeCoordinator };
 }
 
+test('idle rooms reuse committed row stamps; membership, deadlines and socket listeners resume fast checks', async t => {
+  const store = createMemoryTableStore(), timer = timers();
+  const state = { roomId: 'empty', phase: 'bets', version: 1, windowId: 'w', deadline: null, leaving: [] };
+  let stamp = '51', occupied = false, listener = false, bodies = 0, memberReads = 0;
+  const observed = [];
+  store.assertInstalled = async () => {};
+  store.read.schedulingRooms = async () => [{ room_id: state.roomId, stamp, occupied }];
+  store.read.room = async () => { bodies++; return state; };
+  store.read.members = async () => { memberReads++; return []; };
+  const runtime = createPostgresTableRuntime({ walletMode: 'demo', clock: { now: () => 100 },
+    random: deterministicRandom('idle'), hasListeners: () => listener, onRoomObserved: row => observed.push(row.version),
+  }, { createStore: () => store, setTimer: timer.setTimer, clearTimer: timer.clearTimer });
+  t.after(() => runtime.stop()); await runtime.start();
+  async function pass() { timer.fire(); await flush(); }
+  await pass(); await pass();
+  assert.deepEqual([bodies, memberReads, timer.delay()], [1, 1, 5000]);
+  assert.deepEqual(observed, [1, 1]);
+  listener = true; runtime.wake(); runtime.wake(); assert.equal(timer.delay(), 0);
+  await pass(); assert.equal(timer.delay(), 250); assert.equal(bodies, 1);
+  listener = false; occupied = true; await pass();
+  assert.deepEqual([bodies, memberReads, timer.delay()], [2, 2, 250]);
+  occupied = false; await pass(); assert.equal(timer.delay(), 5000);
+  stamp = '52'; state.version++; state.deadline = 500;
+  await pass(); assert.equal(timer.delay(), 250); assert.equal(observed.at(-1), 2);
+  await pass(); assert.equal(bodies, 5, 'an unoccupied room with a future tick stays scheduled');
+});
+
+test('a command that commits during an idle scan schedules a fresh pass before the idle delay', async t => {
+  const gate = deferred();
+  const h = setup({ coordinator: { async dueTicks(_, { onIdle }) {
+    await gate.promise; onIdle(true); return [];
+  } } });
+  t.after(() => h.runtime.stop()); await h.runtime.start();
+  h.timer.fire(); await flush(); h.runtime.wake(); h.runtime.wake(); gate.resolve(); await flush();
+  assert.equal(h.timer.delay(), 0);
+  h.timer.fire(); await flush(); assert.equal(h.timer.delay(), 5000);
+});
+
 test('optional scoped tick transaction owns locks and finishes before committed hints or delivery',async t=>{
   const order=[];let inside=false,failCommit=false;
   const h=setup({coordinator:{async dueTicks(){return [{roomId:'room-a',tickId:'scoped'}];},

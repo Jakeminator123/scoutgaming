@@ -169,7 +169,7 @@ function bounded(work,controller,timeoutMs) {
   // Cleanup follows the race, even when a broken port never settles after abort.
   return Promise.race([task,aborted]).finally(()=>{clearTimeout(timer);controller.signal.removeEventListener('abort',cancel);});
 }
-export function createSharedRoomChannel({origin,authorize,revalidate,readSnapshot,readPresentation,touch,now=Date.now,
+export function createSharedRoomChannel({origin,authorize,revalidate,readSnapshot,readPresentation,touch,now=Date.now,onAttach,
   readTimeoutMs=2000,refreshTimeoutMs=4000,readRetryMs=250,slowReadMs=1000,maxBufferedBytes=256*1024,maxReadAttempts=3,maxConnections=128,consistencyTimeoutMs=10000,
   presenceIntervalMs=10000,observeRetryMs=1000,chatLimit=30,listenerGraceMs=60000,onTrace,poolPressure}={}) {
   let parsed;try{parsed=new URL(origin);}catch{fail();}
@@ -408,10 +408,12 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',lost);socket.on('error',broken);
+        onAttach?.();
       expire();requestRefresh();void beat();for(const entry of chats.get(roomId)??[])chat(entry);return Object.freeze({close});
     }});
   }
   return Object.freeze({prepare,
+    hasConnections: () => connections.size > 0,
     emitCommitted(roomId){if(!id(roomId))fail('shared_room_request_rejected',400);for(const connection of rooms.get(roomId)??[])connection.requestRefresh();},
     // Private invalidation only: every connection rereads its own authorized
     // room through the same before/after revalidation and projection path.

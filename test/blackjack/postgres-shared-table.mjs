@@ -105,7 +105,10 @@ export async function runPostgresSharedTableChecks({ pool, createPool, restart }
 
     await check('shared-table-two-clients-two-rooms-single-debit-and-global-audit', async () => {
       await Promise.all([join('table-first', 3), join('table-second', 4, 'party', other), join('table-third', 2, 'room-11111111-1111-4111-8111-111111111111', other)]);
+      const joined = (await second.read.schedulingRooms()).find(row => row.room_id === 'party');
+      assert.equal(joined.occupied, true);
       await Promise.all([bet('table-first', 3, 25), bet('table-second', 4, 25, 'party', other), bet('table-third', 2, 25, 'room-11111111-1111-4111-8111-111111111111', other)]);
+      assert.notEqual((await second.read.schedulingRooms()).find(row => row.room_id === 'party').stamp, joined.stamp);
       const a = await table.snapshot('party', 'table-first'), b = await other.snapshot('party', 'table-second');
       assert.deepEqual(a.bets, b.bets); assert.deepEqual(a.shoe, b.shoe); assert.equal(a.deadline, b.deadline);
       assert.deepEqual((await table.snapshot('room-11111111-1111-4111-8111-111111111111', 'table-third')).owners.filter(Boolean), ['table-third']);

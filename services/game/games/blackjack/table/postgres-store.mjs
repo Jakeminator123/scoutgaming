@@ -284,6 +284,11 @@ export function createPostgresTableStore({ pool, walletMode, lockTimeoutMs = 500
       // The published head's version only (one query, no body), or null when the room has none.
       configHead: async room => (await first(queryClient, `SELECT version FROM ${schema}.shared_table_config_heads WHERE room_id=$1`, [room]))?.version ?? null,
       rooms: async () => (await queryClient.query(`SELECT room_id FROM ${schema}.shared_table_rooms ORDER BY room_id`)).rows.map(r => r.room_id),
+      // xmin changes on every committed room rewrite, including writes by an older engine.
+      // Membership can change separately, so check the active flag in the same snapshot.
+      schedulingRooms: async () => (await queryClient.query(`SELECT r.room_id, r.xmin::text AS stamp,
+        EXISTS (SELECT 1 FROM ${schema}.shared_table_members m WHERE m.room_id=r.room_id AND m.active) AS occupied
+        FROM ${schema}.shared_table_rooms r ORDER BY r.room_id`)).rows,
       members: (id, options) => members(queryClient, id, options), memberRooms: id => memberRooms(queryClient, id),
       presence: (room, player) => presence(queryClient, room, player), tick: id => readTick(queryClient, id),
       walletGen: id => readWallet().gen(id), reservation: id => readWallet().reservation(id),
