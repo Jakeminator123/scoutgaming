@@ -751,39 +751,52 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   // returns to skip that room or throws to fail the whole read (B3). Without it, any throws.
   // observeRoom(roomId, {version, presentationVer}) sees the committed versions this read
   // already loaded (F11: another engine instance's commits); it never changes the result.
-  let idleRooms = new Map();
+  let roomChecks = new Map();
   async function dueTicks(at = now(), { onRoomError, observeRoom, onIdle } = {}) {
     const due = [];
     const scan = onIdle && store.read.schedulingRooms;
     const rows = scan ? await scan() : (await store.read.rooms()).map(room_id => ({ room_id }));
-    const stillIdle = new Map();
+    const nextChecks = new Map();
+    let idleCount = 0;
     for (const { room_id: roomId, stamp, occupied } of rows) {
-      const cached = idleRooms.get(roomId);
-      if (scan && !occupied && cached && cached.stamp === stamp) {
-        stillIdle.set(roomId, cached);
+      const cached = roomChecks.get(roomId);
+      const unchanged = scan && cached && cached.stamp === stamp;
+      if (unchanged && !occupied && cached.versions) {
+        nextChecks.set(roomId, cached);
+        idleCount++;
         observeVersions(observeRoom, roomId, cached.versions);
         continue;
       }
       const mark = due.length;
       try {
-        const versions = await dueForRoom(roomId, at, due, observeRoom);
-        if (scan && !occupied && versions) stillIdle.set(roomId, { stamp, versions });
+        // The row stamp covers the room body only. Membership, presence, retries and
+        // deadlines are checked on each active pass, even when the body is reused.
+        const room = unchanged && cached.room ? cached.room : await store.read.room(roomId);
+        const versions = await dueForRoom(roomId, room, at, due, observeRoom);
+        if (scan) {
+          if (!occupied && versions) {
+            nextChecks.set(roomId, { stamp, versions });
+            idleCount++;
+          } else {
+            nextChecks.set(roomId, { stamp, room });
+          }
+        }
       } catch (error) {
         if (!onRoomError) throw error;
         due.length = mark; await onRoomError(roomId, error);
       }
     }
-    if (scan) { idleRooms = stillIdle; onIdle(stillIdle.size === rows.length); }
+    if (scan) { roomChecks = nextChecks; onIdle(idleCount === rows.length); }
     return due;
   }
   function observeVersions(observer, roomId, versions) {
     try { observer?.(roomId, versions); } catch { /* An observer is a hint only. */ }
   }
-  async function dueForRoom(roomId, at, due, observeRoom) {
+  async function dueForRoom(roomId, r, at, due, observeRoom) {
     {
       // A room with no box owners can still have present members. Read only active
       // memberships; historical rows never need presence reads for the scheduler.
-      const r = await store.read.room(roomId), seen = {};
+      const seen = {};
       const versions = r && Object.freeze({ version: r.version, presentationVer: r.presentationVer ?? 0, configVersion: r.configVersion ?? null });
       if (versions) observeVersions(observeRoom, roomId, versions);
       const members = await store.read.members(roomId, { activeOnly: true });

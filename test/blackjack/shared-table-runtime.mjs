@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPostgresTableRuntime, isSharedTableSystemFault, isSharedTableContention } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';
+import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 import { runPostgresTransactionOwner } from '../../packages/storage/server/postgres-transaction-context.mjs';
@@ -97,7 +98,31 @@ test('idle rooms reuse committed row stamps; membership, deadlines and socket li
   occupied = false; await pass(); assert.equal(timer.delay(), 5000);
   stamp = '52'; state.version++; state.deadline = 500;
   await pass(); assert.equal(timer.delay(), 250); assert.equal(observed.at(-1), 2);
-  await pass(); assert.equal(bodies, 5, 'an unoccupied room with a future tick stays scheduled');
+  await pass(); assert.deepEqual([bodies, timer.delay()], [3, 250], 'a future tick is checked again using its unchanged room body');
+});
+
+test('occupied checks reuse the room revision while observing fresh membership, presence and deadlines', async () => {
+  const store = createMemoryTableStore();
+  const room = { roomId: 'live', phase: 'bets', version: 1, windowId: 'w', deadline: null, leaving: [], owners: [] };
+  let stamp = '51', actor = 'first', seen = 100, bodyReads = 0, memberReads = 0;
+  store.read.schedulingRooms = async () => [{ room_id: room.roomId, stamp, occupied: true }];
+  store.read.room = async () => { bodyReads++; return structuredClone(room); };
+  store.read.members = async () => { memberReads++; return [{ actorId: actor, active: true, memberGen: 1, joinedAt: 0 }]; };
+  store.read.presence = async () => seen;
+  const coordinator = createTableCoordinator({ store, clock: { now: () => 100 }, random: deterministicRandom('occupied') });
+  const check = at => coordinator.dueTicks(at, { onIdle(value) { assert.equal(value, false); } });
+
+  for (let pass = 0; pass < 100; pass++) assert.deepEqual(await check(100), []);
+  assert.deepEqual([bodyReads, memberReads], [1, 100]);
+  assert.deepEqual((await check(120100)).map(tick => tick.playerId), ['first']);
+  seen = 120100;
+  assert.deepEqual(await check(120101), []);
+  actor = 'second'; seen = 0;
+  assert.deepEqual((await check(120101)).map(tick => tick.playerId), ['second']);
+  assert.equal(bodyReads, 1);
+  stamp = '52'; room.version++; room.deadline = 110; seen = 120101;
+  assert.deepEqual((await check(120101)).map(tick => tick.kind), ['window.close']);
+  assert.equal(bodyReads, 2);
 });
 
 test('a command that commits during an idle scan schedules a fresh pass before the idle delay', async t => {
