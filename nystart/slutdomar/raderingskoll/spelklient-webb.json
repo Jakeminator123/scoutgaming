@@ -1,0 +1,381 @@
+{
+  "id": "spelklient-webb",
+  "omrade": "spelklient-webb",
+  "provade": [
+    {
+      "fil": "apps/web/api/platform-moving-speech-stream.mjs",
+      "haller": true,
+      "bevis": "En rad som öppnar socketen för rörligt tal. Bordskanalen går genom apps/speech/server.mjs, som är IN."
+    },
+    {
+      "fil": "apps/web/app/about/about.css",
+      "haller": true,
+      "bevis": "Stilmall för sidan Om oss, som raderas. Bär ingen regel."
+    },
+    {
+      "fil": "apps/web/app/fonts/bigshoulders-OFL.txt",
+      "haller": true,
+      "bevis": "Typsnittslicens. Samma typsnitt med sin licens hämtas ur casino, enligt slutdomen."
+    },
+    {
+      "fil": "apps/web/app/fonts/cormorantgaramond-OFL.txt",
+      "haller": true,
+      "bevis": "Licens för Cormorant, som bara de dekorativa korten använder. Typsnittet raderas också."
+    },
+    {
+      "fil": "apps/web/app/fonts/inter-OFL.txt",
+      "haller": true,
+      "bevis": "Typsnittslicens. Samma typsnitt med sin licens hämtas ur casino, enligt slutdomen."
+    },
+    {
+      "fil": "apps/web/app/fonts/jetbrainsmono-OFL.txt",
+      "haller": true,
+      "bevis": "Typsnittslicens. Samma typsnitt med sin licens hämtas ur casino, enligt slutdomen."
+    },
+    {
+      "fil": "apps/web/app/fonts/README.md",
+      "haller": true,
+      "bevis": "Källor och hashar för dagens typsnittsfiler. Filerna tas ur casino, så listan behövs inte."
+    },
+    {
+      "fil": "apps/web/app/play/blackjack/route.ts",
+      "haller": true,
+      "bevis": "Skickar en gammal adress vidare till /game med 308. Gamla adresser följer inte med."
+    },
+    {
+      "fil": "apps/web/components/about/about-lounge.tsx",
+      "haller": true,
+      "bevis": "Bild, film och säljtext på sidan Om oss. Inga regler eller villkor."
+    },
+    {
+      "fil": "apps/web/components/landing/card-stream.tsx",
+      "haller": true,
+      "bevis": "Dekorativa kort och marker som flyger över startsidan. Ren dekor."
+    },
+    {
+      "fil": "apps/web/components/landing/casino-card.tsx",
+      "haller": true,
+      "bevis": "Startsidans kort med filmad dealer. Texten 18+ och demo står som krav på entrén (page.tsx, IN)."
+    },
+    {
+      "fil": "apps/web/components/landing/deco.tsx",
+      "haller": true,
+      "bevis": "Ritar dekorativa kort, marker och bollar. Ingen spelkod."
+    },
+    {
+      "fil": "apps/web/components/landing/desktop-effects.tsx",
+      "haller": true,
+      "bevis": "Samlar startsidans effekter för dator. Ren dekor."
+    },
+    {
+      "fil": "apps/web/components/landing/hero-card.tsx",
+      "haller": true,
+      "bevis": "Vändbart kort med reklamfilm och länk till lobbyn. Länken är krav på entrén."
+    },
+    {
+      "fil": "apps/web/components/landing/light-trails.tsx",
+      "haller": true,
+      "bevis": "Animerade ljusstreck i SVG. Ren dekor."
+    },
+    {
+      "fil": "apps/web/components/landing/logo-card.tsx",
+      "haller": true,
+      "bevis": "Loggan som vändbart kort med länk till startsidan. Utseendet kommer från casino."
+    },
+    {
+      "fil": "apps/web/components/landing/logo-laser.tsx",
+      "haller": true,
+      "bevis": "Laseranimation i loggan. Ren dekor."
+    },
+    {
+      "fil": "apps/web/components/landing/parallax-style.ts",
+      "haller": true,
+      "bevis": "Räknar ut en förskjutning för dekor. Inget annat."
+    },
+    {
+      "fil": "apps/web/components/landing/parallax.tsx",
+      "haller": true,
+      "bevis": "Låter dekoren följa pekaren. Stängs av vid minskad rörelse, vilket är krav på entrén."
+    },
+    {
+      "fil": "apps/web/components/landing/perspective-floor.tsx",
+      "haller": true,
+      "bevis": "Dekorativt golv i CSS. Ingen regel."
+    },
+    {
+      "fil": "apps/web/lib/blackjack.ts",
+      "haller": true,
+      "bevis": "Fyra färgsymboler till dekorkorten. Inga spelregler trots namnet."
+    },
+    {
+      "fil": "apps/web/lib/decorative-motion.ts",
+      "haller": true,
+      "bevis": "Stoppar dekorfilm i dold flik och vid minskad rörelse. Dekoren försvinner; entrén ska fungera utan effekter."
+    },
+    {
+      "fil": "apps/web/lib/utils.ts",
+      "haller": true,
+      "bevis": "Hjälpfunktion som slår ihop CSS-klasser. Två rader, inget beteende."
+    },
+    {
+      "fil": "apps/web/public/images/fantasy-card-poster.jpg",
+      "haller": true,
+      "bevis": "Stillbild till reklamfilm för fantasyspel. Mediefil, dömd efter sökväg och grupp."
+    },
+    {
+      "fil": "apps/web/public/images/queen-hearts.jpg",
+      "haller": true,
+      "bevis": "Dekorbild till startsidan. Mediefil, dömd efter sökväg och grupp."
+    },
+    {
+      "fil": "apps/web/public/images/queen-spades.jpg",
+      "haller": true,
+      "bevis": "Dekorbild till startsidan. Mediefil, dömd efter sökväg och grupp."
+    },
+    {
+      "fil": "apps/web/public/videos/queen-hearts.mp4",
+      "haller": true,
+      "bevis": "Dekorfilm till startsidan. Mediefil, dömd efter sökväg och grupp."
+    },
+    {
+      "fil": "apps/web/public/videos/queen-spades.mp4",
+      "haller": true,
+      "bevis": "Dekorfilm till startsidan. Mediefil, dömd efter sökväg och grupp."
+    },
+    {
+      "fil": "apps/web/README.md",
+      "haller": true,
+      "bevis": "Beskriver gamla adresser. Startkredit och kontotak finns i product-schema.sql:7 och async-player-auth.mjs:14, båda IN."
+    },
+    {
+      "fil": "apps/web/test/landing-motion.mjs",
+      "haller": true,
+      "bevis": "Provar dekor och dagens startsida. Lobbylänk utan effekter står som krav på entrén (page.tsx)."
+    },
+    {
+      "fil": "apps/web/test/player-ui-build.mjs",
+      "haller": true,
+      "bevis": "Provar bakningen, som raderas. Serverkod i webbläsaren stoppas av regel 7 i målbildens avsnitt 4."
+    },
+    {
+      "fil": "apps/web/tools/player-ui-landing.html",
+      "haller": true,
+      "bevis": "Mall för en gammal statisk startsida. Bygget som läser den raderas."
+    },
+    {
+      "fil": "apps/web/vercel.json",
+      "haller": true,
+      "bevis": "Tidsgränser för tre talsocketar. Bordskanalens 600 sekunder står i rotens vercel.json, som är IN."
+    },
+    {
+      "fil": "services/game/public/action-placement.mjs",
+      "haller": true,
+      "bevis": "Lägger knappar så att inget kort täcks. Kravet står i skyddsnat.md avsnitt 6.1."
+    },
+    {
+      "fil": "services/game/public/blackjack-bet-controls.mjs",
+      "haller": true,
+      "bevis": "Solobordets insatsutkast. Gränser, sidoinsats kräver huvudinsats och saldo prövas i coordinator.mjs:566-577, IN."
+    },
+    {
+      "fil": "services/game/public/blackjack-table-client.mjs",
+      "haller": true,
+      "bevis": "Solobordets anrop med samma begäran vid omförsök. Regeln finns i shared-room-command-client.mjs, IN."
+    },
+    {
+      "fil": "services/game/public/card-art.mjs",
+      "haller": true,
+      "bevis": "Ritar kortets framsida på en canvas. Korten kommer från casino."
+    },
+    {
+      "fil": "services/game/public/card-presentation/card-face-projection.js",
+      "haller": true,
+      "bevis": "Lägger spelets kort över filmens kort. Hör till film."
+    },
+    {
+      "fil": "services/game/public/card-presentation/card-table-layout.js",
+      "haller": true,
+      "bevis": "Kortens läge efter filmernas landningar, även delade händer. 3D-scenen placerar korten i stället."
+    },
+    {
+      "fil": "services/game/public/card-presentation/dealer-hand-occlusion.js",
+      "haller": true,
+      "bevis": "Klipper fram filmade fingrar framför korten. Hör till film."
+    },
+    {
+      "fil": "services/game/public/card-presentation/dealer-hand-tracks.js",
+      "haller": true,
+      "bevis": "Uppmätta handkonturer för gamla dealerfilmer. Bara data för film."
+    },
+    {
+      "fil": "services/game/public/card-presentation/filmed-table-projection.mjs",
+      "haller": true,
+      "bevis": "Räknar om filmens kortplan till bordets. Hör till film."
+    },
+    {
+      "fil": "services/game/public/card-presentation/package.json",
+      "haller": true,
+      "bevis": "Anger bara modultyp för mappen. Inget värde att bevara."
+    },
+    {
+      "fil": "services/game/public/card-presentation/README.md",
+      "haller": true,
+      "bevis": "Beskriver filmkalibrering och ursprung för modulerna i mappen. Allt den beskriver raderas."
+    },
+    {
+      "fil": "services/game/public/card-presentation/renderer-support.js",
+      "haller": true,
+      "bevis": "SVG-hjälp och mjuk summa som 7/17. Samma summa finns i shared-room-layout.mjs:68-73, IN."
+    },
+    {
+      "fil": "services/game/public/chat-decision-player.mjs",
+      "haller": true,
+      "bevis": "Spelar upp AI-dealerns svar som tal eller text. Chatt och tal är borttagna."
+    },
+    {
+      "fil": "services/game/public/chat-playback-diagnostic.mjs",
+      "haller": true,
+      "bevis": "Kvitto på hur chattens tal spelades. Chatt och tal är borttagna."
+    },
+    {
+      "fil": "services/game/public/chat-presentation-context.mjs",
+      "haller": true,
+      "bevis": "Skickar bolag, rum och paketversion med chattens fråga. Chatten är borttagen."
+    },
+    {
+      "fil": "services/game/public/chat-requests.mjs",
+      "haller": true,
+      "bevis": "Skickar chattens frågor till servern. Chatten är borttagen."
+    },
+    {
+      "fil": "services/game/public/dealer-chat-controls.mjs",
+      "haller": true,
+      "bevis": "Öppnar och stänger chatten och visar oläst. Chatten är borttagen."
+    },
+    {
+      "fil": "services/game/public/dealer-filmed-profiles.mjs",
+      "haller": true,
+      "bevis": "Hämtar dealerns filmade landningar ur det frysta paketet. Film och paket är borttagna."
+    },
+    {
+      "fil": "services/game/public/dealer-rehearsal.mjs",
+      "haller": true,
+      "bevis": "Testpanel som spelar inspelade repliker. Tal och film är borttagna."
+    },
+    {
+      "fil": "services/game/public/filmed-action-controls.mjs",
+      "haller": true,
+      "bevis": "Kopplar solobordets utdelning till filmklipp. Både solobordet och filmen är borttagna."
+    },
+    {
+      "fil": "services/game/public/game-interface.mjs",
+      "haller": true,
+      "bevis": "Placerar solobordets platser och knappar. 44 px och fria kort står i skyddsnat.md avsnitt 6.1."
+    },
+    {
+      "fil": "services/game/public/local-film-player.mjs",
+      "haller": true,
+      "bevis": "Spelar en filmfil bildruta för bildruta. Film är borttagen."
+    },
+    {
+      "fil": "services/game/public/local-presentation.mjs",
+      "haller": true,
+      "bevis": "Väljer, hämtar och spelar dealerfilm. Att bildfel aldrig ändrar spelet är krav på shared-room-app.mjs."
+    },
+    {
+      "fil": "services/game/public/moving-speech-sequence.mjs",
+      "haller": true,
+      "bevis": "Visar kort under en talande utdelningsfilm. Tal och film är borttagna."
+    },
+    {
+      "fil": "services/game/public/native-observation.mjs",
+      "haller": true,
+      "bevis": "Skickar solobordets händelser till labbets fönster. Labbet och solobordet är borttagna."
+    },
+    {
+      "fil": "services/game/public/performance-player.mjs",
+      "haller": true,
+      "bevis": "Förbereder nästa filmklipp. Film är borttagen."
+    },
+    {
+      "fil": "services/game/public/player-chat-controller.mjs",
+      "haller": true,
+      "bevis": "Styr chattens kö och status. Chatten är borttagen."
+    },
+    {
+      "fil": "services/game/public/player-entry-controls.mjs",
+      "haller": true,
+      "bevis": "Solobordets länk till lobbyn. Säkra interna adresser finns i packages/navigation/game-entry.mjs, IN."
+    },
+    {
+      "fil": "services/game/public/README.md",
+      "haller": true,
+      "bevis": "Beskriver dagens klient. Frånvarande spelare och pekytor står som D7 och avsnitt 6.1 i skyddsnat.md."
+    },
+    {
+      "fil": "services/game/public/roulette/app.mjs",
+      "haller": true,
+      "bevis": "Roulettens klient. Roulette är inte med, och osäkra svar hanteras för blackjack i shared-room-command-client.mjs."
+    },
+    {
+      "fil": "services/game/public/roulette/index.html",
+      "haller": true,
+      "bevis": "Roulettens sida med regler och dialoger. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/media.mjs",
+      "haller": true,
+      "bevis": "Pekar ut roulettbordets bild och placering. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/scene.mjs",
+      "haller": true,
+      "bevis": "Visar roulettens publicerade scen ur frysta paket. Roulette och paket är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/style.css",
+      "haller": true,
+      "bevis": "Roulettens stilmall. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/table-layout.mjs",
+      "haller": true,
+      "bevis": "Klickytor mätta på roulettbordets bilder. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/wheel-motion.mjs",
+      "haller": true,
+      "bevis": "Räknar hjulets och kulans rörelse efter serverns utfall. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/roulette/wheel.mjs",
+      "haller": true,
+      "bevis": "Ritar roulettens hjul för en bestämd bordsbild. Roulette är inte med."
+    },
+    {
+      "fil": "services/game/public/shared-room-scene-transitions.mjs",
+      "haller": true,
+      "bevis": "Spelar filmen där dealern går efter 30 sekunder vid tomt bord. Hör till film; målbilden saknar handlingen."
+    },
+    {
+      "fil": "services/game/public/speech-playback.mjs",
+      "haller": true,
+      "bevis": "Spelar ett ljudklipp med tal och tidsgräns. Tal är borttaget."
+    },
+    {
+      "fil": "services/game/public/speech-queue.mjs",
+      "haller": true,
+      "bevis": "Köar dealerns repliker en i taget. Tal är borttaget."
+    },
+    {
+      "fil": "services/game/public/table-audio.mjs",
+      "haller": true,
+      "bevis": "Låser upp ljud vid klick för solobordet. Det delade bordet har inga spelljud i dag."
+    },
+    {
+      "fil": "services/game/public/table-music.mjs",
+      "haller": true,
+      "bevis": "Skapar bordsmusik i webbläsaren. Bordsmusik är inte med; slumpen styr bara musiken."
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+{
+  "id": "regler-dokument",
+  "omrade": "regler-dokument",
+  "provade": [
+    {
+      "fil": ".cursor/rules/scoutgaming.mdc",
+      "haller": true,
+      "bevis": "Pekar bara till START-HERE.md och AGENTS.md, som båda skrivs om. Inget eget faktum."
+    },
+    {
+      "fil": ".windsurf/rules/scoutgaming.md",
+      "haller": true,
+      "bevis": "Pekar bara till START-HERE.md och AGENTS.md, som båda skrivs om. Inget eget faktum."
+    },
+    {
+      "fil": "CLAUDE.md",
+      "haller": true,
+      "bevis": "Pekar till gamla ingången. En ny CLAUDE.md skrivs i stommen, MALBILD.md avsnitt 9."
+    },
+    {
+      "fil": "docs/AI/openclaw/DASHBOARD-SV.md",
+      "haller": true,
+      "bevis": "Handbok för OpenClaws panel. OpenClaw är inte med."
+    },
+    {
+      "fil": "docs/AI/openclaw/DEPLOYMENT.md",
+      "haller": true,
+      "bevis": "Drift av Director och Gateway. Tjänsterna pausas och raderas, nystart/malbild/frysning.md."
+    },
+    {
+      "fil": "docs/AI/openclaw/OPENCLAW-DOCS.md",
+      "haller": true,
+      "bevis": "Källista för OpenClaw. OpenClaw är inte med."
+    },
+    {
+      "fil": "docs/AI/openclaw/PRODUCT-SPEECH-DEPLOYMENT-SV.md",
+      "haller": true,
+      "bevis": "Driftsättning av genererat tal. Tal är inte med. Dolda kort skyddas av S6, nystart/malbild/skyddsnat.md:40."
+    },
+    {
+      "fil": "docs/AI/openclaw/README.md",
+      "haller": true,
+      "bevis": "Beskriver OpenClaws roller och chattreaktioner. Inget av det är med."
+    },
+    {
+      "fil": "docs/AI/README.md",
+      "haller": true,
+      "bevis": "Register över AI-dokument som alla raderas."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-astrid-och-kevin-rester.md",
+      "haller": true,
+      "bevis": "Daterad lista över rester av filmade dealers i gammal kod. Koden raderas."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-kevin-staging-vs-main.md",
+      "haller": true,
+      "bevis": "Daterad jämförelse av hur filmklipp spelas. Film är inte med."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-sa-arbetar-kevin-och-emil.md",
+      "haller": true,
+      "bevis": "Metod för att göra filmklipp. Film är inte med."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-slat-gron-bank-prov.md",
+      "haller": true,
+      "bevis": "Prov av filmbank med grön bakgrund. Film är inte med."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-talhandelser-och-talko.md",
+      "haller": true,
+      "bevis": "Repliker och talkö. Tal är inte med. Att nettoförlust aldrig visas som vinst står i nystart/malbild/skyddsnat.md:260."
+    },
+    {
+      "fil": "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+      "haller": true,
+      "bevis": "Versionsbegrepp i gamla Admin. Nya versioner beskrivs i nystart/malbild/datamodell.md."
+    },
+    {
+      "fil": "docs/findings/2026-11-08-rundgrans-fasnamn.md",
+      "haller": true,
+      "bevis": "Avgränsat fel i raderad klient. Byte vid nästa runda bärs av D6, nystart/malbild/skyddsnat.md:63."
+    },
+    {
+      "fil": "docs/findings/README.md",
+      "haller": true,
+      "bevis": "Register över daterade fynd som alla raderas."
+    },
+    {
+      "fil": "docs/games/blackjack/DEALERBANK.md",
+      "haller": true,
+      "bevis": "Mått och krav för filmade dealerklipp. Film är inte med."
+    },
+    {
+      "fil": "docs/games/KLIPP-OCH-FORMAT.md",
+      "haller": true,
+      "bevis": "Format för filmklipp. Film är inte med."
+    },
+    {
+      "fil": "docs/games/README.md",
+      "haller": true,
+      "bevis": "Register över gamla spelmanualer. Slumpguiden docs/games/RNG.md är IN för sig."
+    },
+    {
+      "fil": "docs/games/roulette/KLIPPKARTA.md",
+      "haller": true,
+      "bevis": "Klippkarta för roulettefilm. Både film och roulette är utanför."
+    },
+    {
+      "fil": "docs/games/roulette/TEKNIK.md",
+      "haller": true,
+      "bevis": "Beskriver roulettens kod, som raderas. Går att läsa i Git-historiken om roulette byggs."
+    },
+    {
+      "fil": "docs/games/roulette/UTFALLSFILMER.md",
+      "haller": true,
+      "bevis": "Krav på filmade rouletteutfall. Både film och roulette är utanför."
+    },
+    {
+      "fil": "docs/incidents/2026-10-31-clean-repository-plan.md",
+      "haller": true,
+      "bevis": "Plan för repobyte som aldrig utfördes. Stora filer nekas av nya repoprovet, verktyg/repo.test.ts i MALBILD.md."
+    },
+    {
+      "fil": "docs/media/DEALERKEDJAN.md",
+      "haller": true,
+      "bevis": "Vägen från foto till filmad dealer. Ersätts av dockor i studion."
+    },
+    {
+      "fil": "docs/media/PAOW-BANK-ACCEPTANCE.template.json",
+      "haller": true,
+      "bevis": "Tom kvittomall för en talbank på GPU. Tal och GPU är inte med."
+    },
+    {
+      "fil": "docs/media/PAOW-BANK-KORNING.md",
+      "haller": true,
+      "bevis": "Körschema för en pausad talbank. Tal och GPU är inte med."
+    },
+    {
+      "fil": "docs/media/PRESENTATION-RUNTIME.md",
+      "haller": true,
+      "bevis": "Mest film och tal. Bordets regler bärs av coordinator.mjs och room-game-config.mjs (IN), Scouts paus av nystart/malbild/datamodell.md:84."
+    },
+    {
+      "fil": "docs/media/RORLIGT-TAL-FELSOKNING.md",
+      "haller": true,
+      "bevis": "Felsökning av rörligt tal. Tal är inte med."
+    },
+    {
+      "fil": "docs/media/TAL-KALLOR.md",
+      "haller": true,
+      "bevis": "Källor och inspelningar för tal. Tal är inte med."
+    },
+    {
+      "fil": "docs/operations/ENV-FILES.md",
+      "haller": true,
+      "bevis": "Var gamla miljöfiler ligger. Hemligheterna listas i nystart/malbild/frysning.md avsnitt 5, ny lista enligt MALBILD.md:360."
+    },
+    {
+      "fil": "docs/operations/IMAGES.md",
+      "haller": false,
+      "beteende": "Listan över RunPods sju mallar och en GPU-plats på ett annat konto försvinner, så städningen i etapp 7 blir ofullständig eller tar bort en image som någon annan använder.",
+      "bevis": "docs/operations/IMAGES.md:20,22,23,25",
+      "forslag": "KRAV",
+      "var": "Driftregistret nystart/drift.md, före raderingen. Platser och mallar på det andra kontot och labbets mall märks: rörs inte."
+    },
+    {
+      "fil": "docs/plans/ADMIN-NY.md",
+      "haller": true,
+      "bevis": "Plan för gamla Admin. Nya Admins sidor beskrivs i MALBILD.md."
+    },
+    {
+      "fil": "docs/plans/ARBETSFÖRDELNING.md",
+      "haller": true,
+      "bevis": "Gammal ansvarsfördelning. Arbetet delas nu enligt nystart/PROTOKOLL.md."
+    },
+    {
+      "fil": "docs/plans/framtida/README.md",
+      "haller": true,
+      "bevis": "Register över gamla framtidsplaner. Inget eget krav."
+    },
+    {
+      "fil": "docs/plans/organisation/F11-DRIFTKVITTO.md",
+      "haller": true,
+      "bevis": "Daterat driftprov av två motorer samtidigt. Kravet bärs av D4, nystart/malbild/skyddsnat.md:61."
+    },
+    {
+      "fil": "docs/plans/organisation/KORPLAN-v2.md",
+      "haller": true,
+      "bevis": "Gammal körplan. Att bolag hålls isär bärs av O2 och O3 i nystart/malbild/skyddsnat.md."
+    },
+    {
+      "fil": "docs/plans/UI-UX.md",
+      "haller": true,
+      "bevis": "Plan för gamla Admins gränssnitt. Regeln för radering av filer står i MALBILD.md:232."
+    },
+    {
+      "fil": "docs/README.md",
+      "haller": true,
+      "bevis": "Register över gamla dokument. Nya docs skrivs från grunden."
+    },
+    {
+      "fil": "docs/TERMINOLOGI.md",
+      "haller": true,
+      "bevis": "Gammal ordlista. Nya ord står i MALBILD.md avsnitt 3, insatsnivåerna i room-game-config.mjs (IN)."
+    },
+    {
+      "fil": "GEMINI.md",
+      "haller": true,
+      "bevis": "Pekar bara till START-HERE.md och AGENTS.md, som båda skrivs om. Inget eget faktum."
+    },
+    {
+      "fil": "README.md",
+      "haller": true,
+      "bevis": "Översikt av gamla repot. En ny README skrivs i stommen."
+    }
+  ]
+}

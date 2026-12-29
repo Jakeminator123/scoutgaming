@@ -1,0 +1,78 @@
+{
+  "id": "dom-1",
+  "domar": [
+    {
+      "fil": "apps/admin/components/admin/scene-editor.tsx",
+      "utfall": "krav",
+      "krav": "När en sparning av en scen nekas för att någon annan har sparat ligger utvecklarens osparade utkast kvar, det senast sparade går att läsa in bredvid, och utvecklaren väljer själv där båda har ändrat.",
+      "var": "ytor/studio/app/4-gra-studio, mot revision i innehall/scener/lagring.ts; skrivs in vid B3 i nystart/malbild/skyddsnat.md",
+      "skal": "Belägget stämmer (rad 99-111, 138 och 148-159). B3 (nystart/malbild/skyddsnat.md:93) kräver bara en vinnare och en konflikt, inte att utkastet finns kvar. Närmaste IN-fil, apps/admin/components/table-card-flow.mjs:36, säger det bara i en feltext för spelets kort."
+    },
+    {
+      "fil": "apps/admin/lib/ai-background-api.mjs",
+      "utfall": "krav",
+      "krav": "En uppladdad bild kodas om så att plats och kamera (EXIF och GPS) försvinner innan den skickas till en leverantör, till exempel Meshy, eller läggs i det publika lagret.",
+      "var": "grund/filer, använd av innehall/personer och innehall/bakgrunder; skrivs in i nystart/malbild/studio-kontrakt.md 1.1 och i nystart/malbild/skyddsnat.md 6.2",
+      "skal": "AI-bakgrunderna är borta, men bilder på personer laddas upp i studions steg 1 och går vidare till Meshy. Belägget stämmer (rad 162-171), den andra filen med regeln raderas också (apps/studio/lib/snabb/photo.ts:1-2), och packages/shared/image-signature.mjs:95 (IN) läser bara bilden. Kravet står inte i målbilden eller skyddsnätet."
+    },
+    {
+      "fil": "apps/admin/lib/studio-jobs-api.mjs",
+      "utfall": "krav",
+      "krav": "En privat fil som lämnas ut på vår adress kan aldrig köras som en sida: svaret har CSP med sandbox, och filtyper som inte är bild, film eller 3D laddas ned som bilaga.",
+      "var": "grund/filer, bredvid U8 i nystart/malbild/skyddsnat.md",
+      "skal": "Belägget stämmer (rad 108-111). IN-filen packages/studio-registry/server/blob-reader.mjs:100 sätter nosniff men varken CSP eller bilaga, och packages/studio-registry/server/private-media-contract.mjs:4 (IN) godtar SVG, som kan bära skript. U8 gäller bara behörighet och sha256."
+    },
+    {
+      "fil": "apps/admin/test/admin/css-focus-ring.test.mjs",
+      "utfall": "krav",
+      "krav": "Menyernas text har minst 4,5:1 i kontrast och den synliga tangentbordsfokusen minst 3:1, i varje färgläge som finns och i tvingade färger.",
+      "var": "visning/utseende, med webbläsarprov av menyerna i ytor/webb",
+      "skal": "Reglerna för fokus följer med i apps/admin/components/portal/portal.css:20-21 och 55 (IN, bind om), men färgerna byts mot casinos och packages/ui/tokens.css raderas. Då följer ingen kontrast med, och nystart/malbild/skyddsnat.md:262-263 gäller bara spelbordet."
+    },
+    {
+      "fil": "apps/admin/test/admin/portal-form-browser.test.mjs",
+      "utfall": "haller",
+      "skal": "Beteendet står i apps/admin/components/portal/form.tsx (IN, flytta): showModal på rad 50 håller fokus inne, rad 53 ger tillbaka fokus, rad 58 tar Esc och rad 68 börjar på Avbryt. Den rullande listan med fasta knappar står i apps/admin/components/portal/form.css:20-23 (IN, bind om). Kravet på det säkra valet står också i nystart/slutdomar/admin-komponenter-ovrigt.json (in_satt, gruppen Portalens skal, primitiver och formulär)."
+    },
+    {
+      "fil": "apps/admin/test/admin/portal-form.test.mjs",
+      "utfall": "haller",
+      "skal": "Låsningen står i apps/admin/components/portal/form.tsx:129-130 (IN, flytta): Avbryt låses av busy, och Bekräfta av busy, checking och confirmDisabled. Kravet är dessutom redan skrivet i nystart/flyttlista/LISTA.md:528 och 533, där den här dialogen blir den enda eftersom den låses."
+    },
+    {
+      "fil": "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+      "utfall": "krav",
+      "krav": "En fil räknas som raderad först när varje utfärdat uppladdningstillstånd för dess sökväg har gått ut och filen sedan är borttagen, så att en raderad persons fil inte kan laddas upp igen.",
+      "var": "grund/filer (tillstånd och radering) och innehall/personer (full radering); skrivs in i nystart/malbild/skyddsnat.md 6.2, raden om samtycke och radering",
+      "skal": "Belägget stämmer (rad 281-293). nystart/MALBILD.md:232 kräver att ingen rad pekar på filen och att raderingen kan återupptas, men säger inget om tillstånd som ännu gäller. Ingen IN-fil utfärdar eller väntar ut ett sådant tillstånd."
+    },
+    {
+      "fil": "apps/admin/test/dealers/dealer-forge.test.mjs",
+      "utfall": "krav",
+      "krav": "Ett jobb som körs när personen eller dockan tas bort får varken spara fil eller rad efteråt: raderingen avbryter personens jobb, och sparningen prövar under lås att personen är aktiv.",
+      "var": "innehall/personer (full radering), innehall/dockor/lagring.ts och tjanster/dealerworker/jobb; skrivs in i nystart/malbild/skyddsnat.md 6.2, raden om samtycke och radering",
+      "skal": "Belägget stämmer (rad 573-591). Kön i services/studio-worker/lib/queue.mjs:201 (IN) prövar bara jobbets egen rad, inte om ägaren finns kvar. nystart/malbild/skyddsnat.md:276 kräver att inget finns kvar efter raderingen men nämner inte ett jobb som redan körs."
+    },
+    {
+      "fil": "apps/admin/test/jobs/talplats-route.test.mjs",
+      "utfall": "krav",
+      "krav": "Ett jobbs resultatrad sparas i samma transaktion som en kontroll av att jobbet fortfarande körs av samma worker i samma försök och att ingen har begärt avbrott; annars sparas ingenting.",
+      "var": "grund/jobb (kontrollen) och innehall/dockor/lagring.ts (raderna i dealer_versions och motion_bakes); skrivs in i nystart/malbild/skyddsnat.md 6.2, raden om workern",
+      "skal": "Delvis täckt: services/studio-worker/lib/queue.mjs:201 och nystart/flyttlista/LISTA.md:557-558 hindrar en worker som tappat jobbet från att skriva över jobbets rad. De gäller inte resultatet i andra tabeller, och services/studio-worker/lib/runner.mjs:82 märker ett avbrott först vid nästa livstecken. Provet på rad 100 visar just den luckan."
+    },
+    {
+      "fil": "apps/admin/test/media/upload/upload-native-video.test.mjs",
+      "utfall": "krav",
+      "krav": "En stor fil går direkt från webbläsaren till det privata lagret med ett kortlivat tillstånd för exakt en sökväg, utan överskrivning, och registreras först när servern i ett eget slutanrop har prövat filen; ett fel eller en avbruten sida registrerar inget.",
+      "var": "grund/filer (tillstånd och registrering) och ytor/studio/app/1-input; skrivs in i nystart/malbild/skyddsnat.md 6.2",
+      "skal": "Belägget stämmer (rad 63-96), och regeln behövs för film och skanning i steg 1. Ingen IN-fil utfärdar ett uppladdningstillstånd; packages/studio-registry/server/blob-reader.mjs:235 (IN) laddar bara upp från servern. Motläsaren skrev redan att kravet saknar bärare (nystart/slutdomar/kontroll-admin-lib-rot.json, om layer-upload-service.mjs)."
+    },
+    {
+      "fil": "packages/presentation/runtime/idle-rotation.mjs",
+      "utfall": "krav",
+      "krav": "I vila spelas bara slingor som har en väg tillbaka till grundvilan, dealern är tillbaka där innan nästa handling börjar, bara lugna slingor går medan spelaren beslutar, och samma slinga kommer inte två gånger i rad när det finns en annan.",
+      "var": "spel/blackjack/klient/valj-rorelse.ts (valet), innehall/rorelsescheman/kontroll.ts (väg in och ut) och spel/blackjack/kontrakt/tider.ts (tiden tillbaka ryms i lead_ms)",
+      "skal": "Koden väljer film och raderas med rätta, men 3D-dealern har 17 vilslingor i två ankare (nystart/malbild/games-delta.md:35) och möter samma fråga. Belägget stämmer (rad 28-31, 51, 53 och 65-69). nystart/MALBILD.md:262-264 har ankare och lead_ms men varken vägen tillbaka till vilan, lugna slingor eller upprepning."
+    }
+  ]
+}

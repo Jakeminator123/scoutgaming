@@ -142,7 +142,7 @@
       "vad": "Slår upp 215 spår med avtryck (bank.json, kallor.json), kortbana, gester, mellanposer, räckvidd.",
       "skick": "halvklart",
       "dom": "TA_IN",
-      "skal": "Koden och registret behövs, men själva spårfilerna ligger bara lokalt i material/bank (1,5 GB inkl. filmer). Utan dem är registret värdelöst. Id och källor bär namnet Danilo och bör döpas neutralt.",
+      "skal": "Koden och registret behövs, men själva spårfilerna ligger bara lokalt i material/bank (1,5 GB inkl. filmer). Utan dem är registret värdelöst. Id och källor bär ett personnamn och bör döpas neutralt.",
       "ny_plats": "packages/motion-bank (kod och register), spårfilerna i Blob",
       "beror_pa": [
         "material/bank (lokalt)",
@@ -240,12 +240,12 @@
         "app/prov",
         "studio/prov",
         "studio/arkiv",
-        "app/api/juliusfilm",
+        "app/api/person-4film",
         "verktyg/armbagsprov"
       ],
       "antal_filer": 30,
       "sprak": "TypeScript, Python",
-      "vad": "Specialprov för Julius, P1, split, anpassning, F0-arkivet och armbågsprovet med 0/5/23 hjälpleder.",
+      "vad": "Specialprov för en person, P1, split, anpassning, F0-arkivet och armbågsprovet med 0/5/23 hjälpleder.",
       "skick": "klart",
       "dom": "LAMNA",
       "skal": "Engångsmätningar bundna till namngivna personer och klipp.",
@@ -279,7 +279,7 @@
       "vad": "Node- och Python-tester; 39 filer i tester/s010 är personfria gråfält. Granskningen 29 dec anger 249 av 249 gröna (inte kört av mig).",
       "skick": "klart",
       "dom": "OSAKER",
-      "skal": "Tester som skyddar rigg, export, beställningsskydd och mätning följer med sin kod. Tester för F0, Julius, P1, klipp och basmapp går med det som lämnas.",
+      "skal": "Tester som skyddar rigg, export, beställningsskydd och mätning följer med sin kod. Tester för F0, en enskild person, P1, klipp och basmapp går med det som lämnas.",
       "ny_plats": "bredvid respektive paket och worker",
       "beror_pa": [
         "delar av testerna kräver lokalt material"
@@ -359,9 +359,9 @@
     },
     {
       "typ": "dealer",
-      "id": "jens (F0, äldre referens med egna filmer)",
+      "id": "person-2 (F0, äldre referens med egna filmer)",
       "var": [
-        "material/dealers/jens",
+        "material/dealers/person-2",
         "studio/arkiv/f0.ts",
         "spel/blackjack/referenser/f0.json"
       ],
@@ -369,27 +369,17 @@
     },
     {
       "typ": "dealer",
-      "id": "julius (godkänd referens för armbågslyft)",
+      "id": "person-4 (godkänd referens för armbågslyft)",
       "var": [
-        "material/dealers/julius",
-        "material/personer/julius",
-        "app/prov/julius"
+        "material/dealers/person-4",
+        "material/personer/person-4",
+        "app/prov/person-4"
       ],
       "lagring": "lokalt"
     },
     {
       "typ": "dealer",
-      "id": "asgar",
-      "var": [
-        "material/personer",
-        "material/personfloden",
-        "material/byggjobb"
-      ],
-      "lagring": "lokalt"
-    },
-    {
-      "typ": "dealer",
-      "id": "hugo",
+      "id": "person-5",
       "var": [
         "material/personer",
         "material/personfloden",
@@ -399,7 +389,7 @@
     },
     {
       "typ": "dealer",
-      "id": "nora",
+      "id": "person-6",
       "var": [
         "material/personer",
         "material/personfloden",
@@ -409,7 +399,17 @@
     },
     {
       "typ": "dealer",
-      "id": "joey",
+      "id": "person-7",
+      "var": [
+        "material/personer",
+        "material/personfloden",
+        "material/byggjobb"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "person-8",
       "var": [
         "material/personer",
         "material/byggjobb"
@@ -418,7 +418,7 @@
     },
     {
       "typ": "dealer",
-      "id": "mira",
+      "id": "person-10",
       "var": [
         "material/personer"
       ],

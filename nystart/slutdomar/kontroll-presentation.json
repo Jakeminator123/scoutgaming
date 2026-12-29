@@ -1,0 +1,185 @@
+{
+ "id": "kontroll-presentation",
+ "omrade": "presentation",
+ "provade": [
+  {
+   "fil": "packages/presentation/server/room-game-publication.mjs",
+   "slutdom": "RADERA",
+   "haller": false,
+   "bevis": "packages/presentation/server/room-game-publication.mjs:226-238 är den enda kod som flyttar pekaren bara om förväntad version stämmer och annars svarar 409; rad 163-169 låser bordet i sorterad ordning. Facit som agenten hänvisar till, packages/operators/server/operator-store.mjs:720-739, anropar bara den här filen, och motorns egen skrivning (services/game/games/blackjack/table/postgres-store.mjs:180) saknar versionsvillkoret."
+  },
+  {
+   "fil": "packages/presentation/server/presentation-package.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "packages/presentation/server/presentation-package.mjs:95-134 är ren kodning av det frysta paketet. Ett krav saknas dock i skälet: bolagets tilldelning får aldrig hamna i den publika datan (rad 255-261 i filen, publicPackageBranding)."
+  },
+  {
+   "fil": "packages/presentation/server/presentation-storage.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "packages/presentation/server/presentation-storage.mjs:20-41 och 102-119 handlar bara om migrering 020 och 026 och paketets storlek; dagens migreringar raderas (beslut 7)."
+  },
+  {
+   "fil": "packages/presentation/contracts/presentation-package-size.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Bara gränser och feltext för paketets storlek; inget annat krav hittades i filen."
+  },
+  {
+   "fil": "packages/presentation/contracts/package-rooms.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "packages/presentation/contracts/package-rooms.mjs:19 kräver att bordet ägs av paketets bolag; datamodell.md 1.5 bär det med operator_id i games och främmande nyckel från game_versions."
+  },
+  {
+   "fil": "packages/presentation/server/package-rooms.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "packages/presentation/server/package-rooms.mjs:13-29 blandar låst paket med dagens läge; det blir tables.game_version och games.status i datamodell.md 1.4 och 1.5."
+  },
+  {
+   "fil": "packages/presentation/server/saved-game-policy.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "ops/cloud/config.mjs:146 prövar redan databasadressen med validateGameConnection; bara kravet på en neon.tech-värd (packages/presentation/server/saved-game-policy.mjs:30) finns enbart här, och agenten säger att den kontrollen ska behållas i config.mjs."
+  },
+  {
+   "fil": "packages/presentation/server/administration-room-projection.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: läser bord ur operator_packages (tabellen försvinner) och stoppar samma bord hos två bolag; i datamodell.md 1.5 är id nyckel i games."
+  },
+  {
+   "fil": "packages/presentation/server/operator-material-merge.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: lägger bolagets egna bilder i dess eget paket; datamodell.md:147 ersätter operator_material_policies med operator_scenes."
+  },
+  {
+   "fil": "packages/presentation/contracts/scene-layout-publication.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: jämför bara 2D-geometri mellan sparad och publicerad lane."
+  },
+  {
+   "fil": "packages/presentation/contracts/presentation-material-game.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: läses av IN bara via packages/presentation/server/package-rooms.mjs, som också raderas. Kravet att en scen passar spelet finns i motion_schedules.game_kind bara för rörelser; nytt prov behövs när roulette kommer."
+  },
+  {
+   "fil": "packages/presentation/server/current-presentation-materials.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: jämför frysta klipp och lager med dagens register; ersätts av fasta versioner och sha256 i assets."
+  },
+  {
+   "fil": "packages/presentation/contracts/appearance-options.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: räknar fram spelarens val av bakgrund och bord (beslut 6). Läsarlistan är dock ofullständig: apps/admin/lib/rooms/table-card.mjs:18 är nu IN och importerar den."
+  },
+  {
+   "fil": "packages/presentation/runtime/player-choices.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: sparar spelarens utseende i webbläsaren och ger aldrig rätt till bord; regeln att ett sparat val inte ger åtkomst bärs av packages/navigation/game-entry.mjs."
+  },
+  {
+   "fil": "packages/presentation/contracts/table-look.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: bara teman och markutseenden (beslut 6). Läsaren apps/admin/lib/rooms/table-card.mjs:20 saknas i agentens lista."
+  },
+  {
+   "fil": "packages/presentation/contracts/material-catalog.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Lista över dagens material (beslut 8). Läsaren apps/admin/lib/rooms/table-card.mjs:19 saknas i agentens lista."
+  },
+  {
+   "fil": "packages/presentation/contracts/game-selection.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad: lane- och utseendeval; rad 10 i filen godtar bara portrait-video."
+  },
+  {
+   "fil": "packages/presentation/public-modules.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "packages/navigation/server/platform-routing.mjs:1 och 60, services/game/server.mjs:60 och 744 och apps/web/proxy.ts:3 och 14 använder den bara för att lämna ut källfiler; med vanligt bygge försvinner behovet. Provet apps/admin/test/navigation/operator-slug-reserved.test.mjs är IN och måste stryka den källan."
+  },
+  {
+   "fil": "packages/presentation/contracts/native-room-game-budget.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "services/game/games/blackjack/table/coordinator.mjs:147-157 låter filmbudgeten fälla en runda, vilket är det kända felet (luckor.json, skyddat 22); tiderna finns i datamodell.md som bet_ms, action_ms och motion_schedules.timing."
+  },
+  {
+   "fil": "packages/presentation/contracts/engine-signals.json",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Listan över publika fält är dokumentation; händelserna skapas i services/game/presentation/partner-presentation.mjs och skickas av services/game/shared-room/shared-room-channel.mjs, båda IN. Läs listan när kontraktet för spelhändelse skrivs."
+  },
+  {
+   "fil": "packages/presentation/contracts/shared-room-replay.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Tolv rader utan import; jämför bara bord och version (rad 4-12). Flytta stämmer."
+  },
+  {
+   "fil": "packages/presentation/contracts/room-game-config.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Ingen import. Bind_om stämmer, men hindret nämner bara storage-contract.mjs:4: utkasten läses också av apps/admin/lib/partner-table-api.mjs:13 och 82 och apps/admin/lib/rooms/room-game-config-api.mjs:12 och 58."
+  },
+  {
+   "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Rad 44-63 bär 404 och 503 som kravet säger; resten är paket och lanes, och sättet skriv_om täcker det."
+  },
+  {
+   "fil": "packages/presentation/runtime/game-overlay-layout.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Rad 19-22, 48-58 och 60 bär 44 px och spridningen; rad 1-3 importerar filmkalibreringen, som skriv_om klipper bort."
+  },
+  {
+   "fil": "packages/presentation/contracts/dealer-identity.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Rad 9-12 bär de reserverade namnen (luckor.json, skyddat 67); de fasta namnlistorna stryks."
+  }
+ ],
+ "andringar": [
+  {
+   "grupp": "Publicering av bordsconfig och spelingång",
+   "filer": [
+    "packages/presentation/server/room-game-publication.mjs"
+   ],
+   "fran": "RADERA",
+   "till": "IN",
+   "skal": "Filen är enda källan till att pekaren bara flyttas från förväntad version, i samma transaktion och under bordets lås (packages/presentation/server/room-game-publication.mjs:163-169 och 226-238), medan operator-store.mjs:720-739 bara anropar den."
+  }
+ ],
+ "satt_andringar": [
+  {
+   "filer": [
+    "packages/presentation/server/room-game-publication.mjs"
+   ],
+   "satt": "skriv_om",
+   "skal": "Bara rad 163-169 (lås i sorterad ordning), 181-185 (rätt bolag på tidigare version) och 226-238 (ny version och villkorad pekare) är facit; låset byts mot datamodell.md:188-193, och allt om paket, film och tal stryks."
+  }
+ ],
+ "formatfel": [
+  "Läsare saknas i radera_med_lasare: apps/admin/lib/rooms/table-card.mjs är nu IN och importerar contracts/appearance-options.mjs (rad 18), contracts/material-catalog.mjs (rad 19) och contracts/table-look.mjs (rad 20) i packages/presentation.",
+  "Skälet för packages/presentation/contracts/game-lane-id.mjs säger fyra IN-filer utanför paketet; importlistan visar tre: packages/navigation/game-entry.mjs, services/game/shared-room/shared-room-access.mjs och services/game/shared-room/shared-room-entry.mjs."
+ ],
+ "allvarligast": [
+  "packages/presentation/server/room-game-publication.mjs bör bli IN med skriv_om: den ensam bär låset på bordet och villkoret att bordets versionspekare bara flyttas från förväntad version, annars 409. Bolagslåset och paketets förväntade version ligger kvar i operator-store.mjs, men raderna 720-739 där är bara anropet hit. Datamodellen har en ny lösning (datamodell.md:184 och 188-193), så det gäller facit, inte att koden flyttas.",
+  "apps/admin/lib/rooms/table-card.mjs är IN men importerar tre filer som raderas här (appearance-options, material-catalog, table-look), och ingen lösning är skriven för den.",
+  "När room-game-config.mjs klipps går tre IN-filer sönder, inte en: förutom storage-contract.mjs även partner-table-api.mjs:82 och room-game-config-api.mjs:58, som läser utkasten med paketrevision."
+ ]
+}

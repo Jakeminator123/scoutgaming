@@ -1,0 +1,26 @@
+{
+  "id": "form",
+  "filer": ["verktyg/form.ts", "verktyg/form.test.ts", "nystart/stomme/form.json"],
+  "gjort": "verktyg/form.ts har funktionen provaForm(rot, installning), som ger ett brott per rad, och går att köra som kommando med slutkod 1 vid brott. Den fäller rutter utan skyddad() eller oppen(), 'use server', delar som saknas eller står fel i vantar, JSON i innehall/ utanför listan, Python på fel plats och paket utan package.json eller LAS-MIG.md. Ruttregeln är strängare än uppdraget: varje metod i en route.ts måste skrivas som export const GET = skyddad(...) eller oppen(...), så att ett skydd på GET inte döljer ett glömt skydd på POST. Vantar prövas också mot stavfel: en rad som inte är en del enligt form är ett brott. Fillistan kommer från repotsFiler i verktyg/repo.ts, så ospårade filer räknas men inte byggen och node_modules. Ingen JavaScript och inga nya beroenden.",
+  "provat": [
+    { "kommando": "node --test verktyg/form.test.ts", "utfall": "11 av 12 gröna. Det sista, som kör kontrollen på repot, faller bara för att granser.json inte fanns än." },
+    { "kommando": "provaForm på repot med inställningen ur uppdraget", "utfall": "Noll brott. En tidigare körning fällde riktigt de två LAS-MIG.md som då saknades." },
+    { "kommando": "node verktyg/form.ts", "utfall": "Slutkod 1 med ENOENT, eftersom granser.json inte fanns än. I ett tillfälligt träd: kod 0 utan brott och kod 1 med brott." },
+    { "kommando": "Fjorton ändringar i en tillfällig kopia som var för sig stänger av en kontroll eller en del av den", "utfall": "Tretton fälldes direkt. Den fjortonde (export * bredvid en skyddad metod) överlevde; provet fick ett fall till och fäller den nu." },
+    { "kommando": "npx tsc och npx oxlint", "utfall": "Slutkod 0 för båda." }
+  ],
+  "till_andra": [
+    "Ledaren: kör node --test verktyg/form.test.ts och npm run form igen när granser.json finns. Det riktiga provet är inte sett grönt.",
+    "granser, granser.json: json_i_innehall är sökvägar från roten där * står för ett helt namn, till exempel innehall/rigg/leder.json. innehall/*/package.json är alltid tillåten och behöver ingen rad. Raderna i vantar är hela sökvägar utan stjärna, till exempel spel/blackjack/klient.",
+    "kedja, verktyg/repo.ts: JSON_I_INNEHALL är en andra lista för samma regel. Låt den läsa json_i_innehall ur granser.json, annars kan listorna gå isär. Den släpper i dag igenom riggens tre filer och innehall/*/tsconfig.json, som form.ts fäller tills de står i granser.json. Behåll själva regeln i repo.ts, eftersom den också prövar varje commit i PR:en.",
+    "Reglerna, AGENTS.md: skriv formen för en rutt, export const GET = skyddad(...) eller oppen(...), en rad per metod."
+  ],
+  "osakert": [
+    "Kommandona i spelserverns kanal (regel 6) prövas inte. Kontrollen kommer i etapp 4 när kanalen finns.",
+    "Bara route-filer under app/ i en Next-app prövas, som uppdraget säger. Sidor som läser data, proxy.ts och den äldre mappen pages/api går förbi.",
+    "Kontrollen ser att orden skyddad och oppen används, inte att de kommer från grund/konton. Det går att kräva i etapp 4 när paketet finns.",
+    "Kommentarer och strängar tas bort med ett sökmönster, inte en riktig tolk. Ovanliga reguljära uttryck med citattecken i en ruttfil kan ge ett falskt brott, och i sällsynta fall dölja ett riktigt.",
+    "'use server' fälls också i en kommentar. verktyg/ och nystart/ är undantagna, eftersom provet självt skriver orden.",
+    "Bara provat på Windows, inte på Linux."
+  ]
+}

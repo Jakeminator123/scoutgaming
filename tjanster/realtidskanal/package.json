@@ -1,0 +1,12 @@
+{
+  "name": "@scout/tjanster-realtidskanal",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bygg": "esbuild start.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/start.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

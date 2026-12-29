@@ -1,0 +1,2804 @@
+{
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "datum_saknas": true,
+ "node": "v24.22.3",
+ "sa_kordes": [
+  "npm --prefix apps/admin ci; npm --prefix services/game|apps/speech|apps/web|apps/studio ci --ignore-scripts",
+  "node .cache/facit/kor.mjs --ut varv1   (Windows; en process per fil med node --test, fyra i taget; med riktig Chrome)",
+  "wsl -- bash /mnt/c/<dev>/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh varv1   (Linux, PostgreSQL 16.16)",
+  "node .cache/facit/fron.mjs   (alla fasta frön)"
+ ],
+ "filer": [
+  {
+   "fil": "apps/admin/client/lobby/components/lobby-provider.test.mjs",
+   "grupp": "admin/catalog",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/catalog.test.mjs",
+   "grupp": "admin/catalog",
+   "utfall": "grön",
+   "antal_prov": 18,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/deletion.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 1.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/economy-journal.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/components/studio-login.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 1.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/cloud-proxy-request.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 0.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/http-guard-cloud.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/http-guard.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 21,
+   "sekunder": 1.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/partner-login.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 9.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 9.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 29,
+   "sekunder": 5.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/partner-set-password.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 1.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 1.8,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-access-policy.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-login-client.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-login-form.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 4.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-native-auth.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 21,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-native-credentials.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 3.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-native-mail.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-native-request.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 28,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/access/studio-proxy-ingress.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/account-actions.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 1.8,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 1.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/admin-companies.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 1.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 25,
+   "sekunder": 1.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 17,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/palette-items.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/studio-admin-api.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 22,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/studio-admin-contract.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/studio-admin-data.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/studio-admin-readouts.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/admin/table-publish.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 43,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/composition/preview/design-preview-catalog-read.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 13.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/composition/preview/design-preview-catalog.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 0.8,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/dealers/dealer-archive-impact.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 16.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 63,
+   "sekunder": 6.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 57.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/dealers/dealer-retirement.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 51.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 112.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/media/registry/admin-media-response.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 2.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 23,
+   "sekunder": 6.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/media/registry/private-media-check.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/lab-url.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 1.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/partner-navigation-guard.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/studio-navigation.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 1.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/workspace-surface-pages.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/navigation/workspace-surfaces.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/admin-assignment.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 44.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/company-allowed-publication.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 70.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/operator-admin-api.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/operator-audit.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 4.8,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/operator-package-api.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 45,
+   "sekunder": 27.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 17,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-assignment-api.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 10.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-game-readout.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 3.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-journal-loader.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-session-actions.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-table-actions.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 75.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-team-api.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 2.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-team-loader.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-team.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 14.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/partner-room-selection.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/presentation-room-api.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 57,
+   "sekunder": 21.6,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/room-game-config-api.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 21,
+   "sekunder": 17,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/room-game-config-client.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 1.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/room-limit-profiles.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/room-release.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 51,
+   "sekunder": 231.8,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 5.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/rooms/table-card.test.mjs",
+   "grupp": "studio-b/studio-tests-b",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "grupp": "studio-a/studio-tests-a",
+   "utfall": "grön",
+   "antal_prov": 20,
+   "sekunder": 2.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/game-entry.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 17,
+   "sekunder": 2.7,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/game-framing.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/platform-ui.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 38,
+   "sekunder": 7.1,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/platform-websocket.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/player-area.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/player-lobby.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/player-profile.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "apps/web/test/table-address.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/child-diagnostics.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 22,
+   "sekunder": 1.3,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/container-entry.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/launch.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/operator-html-ingress.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/runtime.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 29,
+   "sekunder": 7.4,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/shutdown.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/single-origin.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/vercel-ingress.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "ops/cloud/test/version.test.mjs",
+   "grupp": "access/ops-cloud",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "services/studio-worker/test/worker.test.mjs",
+   "grupp": "access/studio-worker",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 1,
+   "fel": null
+  },
+  {
+   "fil": "test/access/account-credentials.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 6.8,
+   "fel": null
+  },
+  {
+   "fil": "test/access/cloud-admin-bootstrap.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 87.2,
+   "fel": null
+  },
+  {
+   "fil": "test/access/craig-login.mjs",
+   "grupp": "access/craig-login",
+   "utfall": "grön",
+   "antal_prov": null,
+   "sekunder": 3.5,
+   "fel": null
+  },
+  {
+   "fil": "test/access/engine-public-routes-http.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 22,
+   "fel": null
+  },
+  {
+   "fil": "test/access/game-entry-auth-http.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 14.9,
+   "fel": null
+  },
+  {
+   "fil": "test/access/game-entry-contract.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/access/game-entry-operator.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "test/access/game-entry-partner.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/access/partner-access-policy.mjs",
+   "grupp": "contracts/partner-access-policy",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/access/partner-launch-http.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 45.1,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-auth-limiter.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 7,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-auth.mjs",
+   "grupp": "access/player-auth",
+   "utfall": "grön",
+   "antal_prov": null,
+   "sekunder": 3.2,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-history.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-password.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 4,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-profile-api.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-registration-browser.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 6.9,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-registration.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 8.8,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-results.mjs",
+   "grupp": "gameplay/player-results",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 4.6,
+   "fel": null
+  },
+  {
+   "fil": "test/access/player-signup.mjs",
+   "grupp": "access/player-accounts",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 3.5,
+   "fel": null
+  },
+  {
+   "fil": "test/access/studio-admin-accounts.mjs",
+   "grupp": "database/studio-game-policy",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "test/access/studio-native-auth-actions.mjs",
+   "grupp": "database/studio-game-policy",
+   "utfall": "grön",
+   "antal_prov": 20,
+   "sekunder": 4.6,
+   "fel": null
+  },
+  {
+   "fil": "test/access/vercel-frontend-origin.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 25.2,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-core.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 36,
+   "sekunder": 5,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 19.8,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-feedback.mjs",
+   "grupp": "gameplay/local-presentation",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-presentation.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 4.8,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-sidebets.mjs",
+   "grupp": "gameplay/fuzz-blackjack",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/blackjack-table.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 43,
+   "sekunder": 10.6,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/fuzz-blackjack.mjs",
+   "grupp": "gameplay/fuzz-blackjack",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 6.8,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/postgres-shared-command.mjs",
+   "grupp": "rigg tools/run-shared-table-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 33.8,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/postgres-shared-table.mjs",
+   "grupp": "rigg tools/run-shared-table-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 33.8,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-postgres-transaction.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-table-client-snapshot.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 24,
+   "sekunder": 11,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-table-command-authority.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-table-full.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 19.4,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-table-runtime.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 24,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/shared-table-settled.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 11,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/split-rules.mjs",
+   "grupp": "policy/split-rules",
+   "utfall": "grön",
+   "antal_prov": 77,
+   "sekunder": 2.5,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/table-http.mjs",
+   "grupp": "rigg tools/run-engine-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 23.3,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/table-limit-profiles.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.6,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/table-player-actions.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 2.2,
+   "fel": null
+  },
+  {
+   "fil": "test/blackjack/table-state-recovery.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/delivery/check-push-target.mjs",
+   "grupp": "contracts/push-target",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 44.1,
+   "fel": null
+  },
+  {
+   "fil": "test/delivery/cloud-config.mjs",
+   "grupp": "access/moving-speech-cloud-config",
+   "utfall": "grön",
+   "antal_prov": 22,
+   "sekunder": 0.8,
+   "fel": null
+  },
+  {
+   "fil": "test/delivery/render-deploy.mjs",
+   "grupp": "contracts/render-deploy",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/delivery/run-engine-qa.mjs",
+   "grupp": "contracts/precommit-checks",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "test/delivery/server-shutdown.mjs",
+   "grupp": "speech/dealer-speech-reference",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 3.4,
+   "fel": null
+  },
+  {
+   "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "grupp": "rigg tools/run-room-game-config-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 14,
+   "fel": null
+  },
+  {
+   "fil": "test/fixtures/shared-wallet-sql-checks.mjs",
+   "grupp": "rigg tools/run-shared-table-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 33.8,
+   "fel": null
+  },
+  {
+   "fil": "test/games/core-boundary.mjs",
+   "grupp": "gameplay/core-boundary",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 2.2,
+   "fel": null
+  },
+  {
+   "fil": "test/games/rng-integration.mjs",
+   "grupp": "gameplay/core-boundary",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 0.9,
+   "fel": null
+  },
+  {
+   "fil": "test/games/rng/game-rng.mjs",
+   "grupp": "gameplay/game-rng",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 2.6,
+   "fel": null
+  },
+  {
+   "fil": "test/games/rng/rng-sample.mjs",
+   "grupp": "gameplay/game-rng",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 3.2,
+   "fel": null
+  },
+  {
+   "fil": "test/media/generation-media.mjs",
+   "grupp": "gameplay/generation-media",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/media/private-media-revalidation.mjs",
+   "grupp": "presentation/managed-media-contract",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/media/runtime-object-retirement.mjs",
+   "grupp": "access/runtime-media-catalog",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 5.1,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/operator-package-reader.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 0.8,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/operator-portal-postgres.mjs",
+   "grupp": "database/operator-portal",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 25.9,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/operator-store.mjs",
+   "grupp": "contracts/partner-access-policy",
+   "utfall": "grön",
+   "antal_prov": 33,
+   "sekunder": 29.9,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/package-room-authority.mjs",
+   "grupp": "database/studio-repository",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 12.6,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/partner-team-postgres.mjs",
+   "grupp": "rigg tools/studio-isolated-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 11,
+   "sekunder": 178.5,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/public-lobby.mjs",
+   "grupp": "admin/catalog",
+   "utfall": "grön",
+   "antal_prov": 13,
+   "sekunder": 7.8,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/public-operator-rooms.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 34,
+   "sekunder": 5.6,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/public-operators.mjs",
+   "grupp": "access/game-lanes",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.7,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/table-address-api.mjs",
+   "grupp": "contracts/operator-appearance-api",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/operators/table-address-postgres.mjs",
+   "grupp": "database/operator-portal",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 8.7,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/layout/action-placement.mjs",
+   "grupp": "gameplay/action-placement",
+   "utfall": "grön",
+   "antal_prov": 16,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/layout/game-overlay-layout.mjs",
+   "grupp": "presentation/card-view",
+   "utfall": "grön",
+   "antal_prov": 30,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/runtime/abort-signals.mjs",
+   "grupp": "gameplay/local-presentation",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "grupp": "rigg tools/run-shared-table-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 8,
+   "sekunder": 33.8,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/runtime/postgres-presentation-receiver.mjs",
+   "grupp": "rigg tools/run-shared-table-qa.mjs",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 33.8,
+   "fel": null
+  },
+  {
+   "fil": "test/presentation/runtime/presentation-package-compression.mjs",
+   "grupp": "presentation/managed-media-contract",
+   "utfall": "grön",
+   "antal_prov": 17,
+   "sekunder": 34.2,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/game-upgrade-dispatcher.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/platform-room-routing.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.8,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/platform-room-socket.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-command-auth.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-access.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 42,
+   "sekunder": 44.9,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-app.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 146,
+   "sekunder": 2.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-browser.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 1,
+   "sekunder": 7.1,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-channel.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 27,
+   "sekunder": 2.7,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-client.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 42,
+   "sekunder": 3.2,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-command-client.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 17,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-command-contract.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-command-service.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 21,
+   "sekunder": 1.5,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-command.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 14,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-http.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 10,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-layout.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 33,
+   "sekunder": 1.1,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-origins.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 0.5,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-overlap.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 6.1,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-service.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 20,
+   "sekunder": 1.2,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-shortcuts.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 0.2,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-upgrade.mjs",
+   "grupp": "presentation/shared-room-channel",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 8,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/shared-room-waiting.mjs",
+   "grupp": "gameplay/shared-blackjack",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/studio-game-authority.mjs",
+   "grupp": "database/studio-game-policy",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/rooms/studio-game-commands.mjs",
+   "grupp": "database/studio-game-policy",
+   "utfall": "grön",
+   "antal_prov": 12,
+   "sekunder": 0.4,
+   "fel": null
+  },
+  {
+   "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "grupp": "access/platform-ui",
+   "utfall": "grön",
+   "antal_prov": 31,
+   "sekunder": 2.5,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/check-migration-readiness.mjs",
+   "grupp": "database/studio-repository",
+   "utfall": "grön",
+   "antal_prov": 15,
+   "sekunder": 5.5,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/database-roles.mjs",
+   "grupp": "database/database-roles",
+   "utfall": "grön",
+   "antal_prov": 19,
+   "sekunder": 29.2,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/db-snapshot.mjs",
+   "grupp": "database/pglite-pool",
+   "utfall": "grön",
+   "antal_prov": 6,
+   "sekunder": 3.9,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/migration-ledgers.mjs",
+   "grupp": "database/migration-ledgers",
+   "utfall": "grön",
+   "antal_prov": 4,
+   "sekunder": 11.2,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/pglite-pool.mjs",
+   "grupp": "database/pglite-pool",
+   "utfall": "grön",
+   "antal_prov": 3,
+   "sekunder": 4.5,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/player-operator-migration.mjs",
+   "grupp": "database/pglite-pool",
+   "utfall": "grön",
+   "antal_prov": 9,
+   "sekunder": 7.9,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/pool-pressure.mjs",
+   "grupp": "database/pglite-pool",
+   "utfall": "grön",
+   "antal_prov": 2,
+   "sekunder": 0.3,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/postgres-native-table.mjs",
+   "grupp": "access/postgres-persistence",
+   "utfall": "grön",
+   "antal_prov": 7,
+   "sekunder": 4,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/postgres-persistence.mjs",
+   "grupp": "access/postgres-persistence",
+   "utfall": "grön",
+   "antal_prov": 21,
+   "sekunder": 7.7,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/studio-migrations.mjs",
+   "grupp": "database/studio-repository",
+   "utfall": "grön",
+   "antal_prov": 52,
+   "sekunder": 11.9,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/studio-repository.mjs",
+   "grupp": "database/studio-repository",
+   "utfall": "grön",
+   "antal_prov": 43,
+   "sekunder": 1.6,
+   "fel": null
+  },
+  {
+   "fil": "test/storage/postgres-persistence.mjs",
+   "grupp": "utanför CI: fallet som CI hoppar över, kört mot egen PostgreSQL",
+   "utfall": "röd",
+   "antal_prov": 1,
+   "sekunder": 42.6,
+   "fel": "ReferenceError: origins is not defined (test/storage/postgres-persistence.mjs:340)"
+  },
+  {
+   "fil": "ops/cloud/test/shutdown.test.mjs",
+   "grupp": "Linux: hela filen, tre fall hoppas över på Windows",
+   "utfall": "grön",
+   "antal_prov": 5,
+   "sekunder": 9,
+   "fel": null
+  }
+ ],
+ "fron": [
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-1",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1797,
+    "saldo": -4085,
+    "skor": 11,
+    "delningar": 160,
+    "dubblingar": 80,
+    "forsakringar": 12,
+    "spar": "49d5d6c2df55b9e7abc309ba48eb28d70df3779d33bf09ab8648cb032d92b103",
+    "slutsko": "b03a8f4d7b5a1bf060f1448b2a9c236bbc5092bbf677123b57b9b3749a2c577c"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-2",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1649,
+    "saldo": -1667.5,
+    "skor": 10,
+    "delningar": 121,
+    "dubblingar": 75,
+    "forsakringar": 23,
+    "spar": "16014da80e093f49cc75bf9e670ab80aea1aa8cf2a48747451add55990c47733",
+    "slutsko": "f73eaaee53b94c0147bf53532cc8d0faee7f7851821460eba972fa1033c5908c"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-3",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1721,
+    "saldo": -4970,
+    "skor": 11,
+    "delningar": 136,
+    "dubblingar": 101,
+    "forsakringar": 23,
+    "spar": "57fc4bc5aede676f3de613f9cf92052041b92d33edb4452898338ee6be722c62",
+    "slutsko": "4841b5c8513eec68b8d8c3127811dfd72b69c920a7cf1908ac4de7be4578ce01"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-4",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1657,
+    "saldo": -1560,
+    "skor": 10,
+    "delningar": 110,
+    "dubblingar": 71,
+    "forsakringar": 22,
+    "spar": "062d4ab4affe63401c90ea459033238c024f7e8d80b573bff740016786ef3603",
+    "slutsko": "4403b412680be3b85875de82b56af16976a0cfc13f79ccf27a3ea3b76e43d2c8"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-5",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1777,
+    "saldo": 2992.5,
+    "skor": 11,
+    "delningar": 158,
+    "dubblingar": 84,
+    "forsakringar": 18,
+    "spar": "ec33c521a32e0a11319bacf8d6b1fb15bee2f2e048b3760235edbb3ce2be67dc",
+    "slutsko": "3a08fb127703a8cff55bf2a4e32cbed3ae7522212bf6695c0f5224d04d414814"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-6",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1683,
+    "saldo": 1310,
+    "skor": 10,
+    "delningar": 132,
+    "dubblingar": 79,
+    "forsakringar": 21,
+    "spar": "4f5d2d88ddec473e2523a9e02871f10ce3966e8b01535fe34f7110ebbdc92ce8",
+    "slutsko": "f41d018deb6a8ef7149880b9cc6c1f8cbf8b9f7047f22bc888ca5ae9168f13e2"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-7",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1675,
+    "saldo": -12562.5,
+    "skor": 10,
+    "delningar": 114,
+    "dubblingar": 79,
+    "forsakringar": 25,
+    "spar": "f10198665081e16120d8b79162b38cb6d9a48cd883aff906db76d865c1e4bf83",
+    "slutsko": "ad71276e18f2c4f44f71cd84950484c8fad45f2e3d90dc737bda462b6b268eb8"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-8",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1733,
+    "saldo": 1125,
+    "skor": 11,
+    "delningar": 148,
+    "dubblingar": 93,
+    "forsakringar": 20,
+    "spar": "160d1cfee4acb2d7e4d1eb047f615ede9d4eebe5d052bd6b8252d9baaa906c38",
+    "slutsko": "65bff99d39cf8b09feb64ea6ffaa8abdaaca6f8af60948cb5c753c0fe07a15c7"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-9",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1750,
+    "saldo": -3047.5,
+    "skor": 10,
+    "delningar": 145,
+    "dubblingar": 85,
+    "forsakringar": 16,
+    "spar": "b3c3f16eddc71a164fa2cd69aefcac0c31531d80bb96075e66bb7fb2e23bfb96",
+    "slutsko": "726f1c77154a3e948ed1987112faab169fadc17d0b8eda7a77636ce73a6d70ff"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-10",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1741,
+    "saldo": -3890,
+    "skor": 11,
+    "delningar": 142,
+    "dubblingar": 91,
+    "forsakringar": 32,
+    "spar": "55b53039ec873eefa37790d19133d445efd7563684067bc885580dd9a28559d2",
+    "slutsko": "22a2534d60adc7e8c7b6e251cfe74d08f5ff2b60c8b5d295e63d161c9a11f10b"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-11",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1682,
+    "saldo": -7280,
+    "skor": 10,
+    "delningar": 131,
+    "dubblingar": 96,
+    "forsakringar": 12,
+    "spar": "0a0a5a92f9268cdc6080c37a59faff127c202d45d0d5eafb5fb22dccc52bafdd",
+    "slutsko": "12b3c3c7472715672672dfd4c3a3e94268c721ea26ad50e1afc6e9dd46bd47d5"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-12",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1699,
+    "saldo": -3980,
+    "skor": 11,
+    "delningar": 122,
+    "dubblingar": 79,
+    "forsakringar": 23,
+    "spar": "6a59567ed0554f4c2692371479b147cf666025fee50ca0f2c7e7ecf39e538c1e",
+    "slutsko": "dc83f180b5e5361859b252a499d5507b866d210f63d999dd474d14497a1a68a5"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-13",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1671,
+    "saldo": 275,
+    "skor": 10,
+    "delningar": 132,
+    "dubblingar": 73,
+    "forsakringar": 25,
+    "spar": "a8c49be6c9ba87031050832f545532bb734a4d649aaa2e3899a42dc1709f7238",
+    "slutsko": "221960f4d8de362a3d176e175ae4345aeae4df0a082448d88d0a2f385bb5619a"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-14",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1590,
+    "saldo": -5820,
+    "skor": 10,
+    "delningar": 96,
+    "dubblingar": 75,
+    "forsakringar": 26,
+    "spar": "0e981fd96babb42f91e24ba1626361bf37e7bb47932ff8958880bebb01f5cb74",
+    "slutsko": "8dec70b551fc6c814726be21e984284a36b4b488d1c6d165b411decce0b6d748"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-15",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1700,
+    "saldo": -5000,
+    "skor": 10,
+    "delningar": 138,
+    "dubblingar": 68,
+    "forsakringar": 23,
+    "spar": "d4b4161b2e0b0d79cc0714f59f5c803319fa9f1592ca2951a13edf99d131b106",
+    "slutsko": "90281a9d53508dca10e67fb62c4ff3c37d19930bdef2f34b0dac8fd58af4d287"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-16",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1660,
+    "saldo": -4312.5,
+    "skor": 10,
+    "delningar": 128,
+    "dubblingar": 79,
+    "forsakringar": 23,
+    "spar": "5249e4af5c4e9c18106877a6b52d9f9e6a3cc71adcc37fe88d6aa66fade3a798",
+    "slutsko": "0b2b387ac3566fe1f41506b2dee26608d69b51448d41c53edb9f6e5d60c0b56e"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-17",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1720,
+    "saldo": -390,
+    "skor": 11,
+    "delningar": 156,
+    "dubblingar": 84,
+    "forsakringar": 24,
+    "spar": "cc9dd48c407791d066d7a3943d80d83f2cae83c4f184883ebc300a6e8caf0472",
+    "slutsko": "91624b27391d71eef7ccb6657f1124ca904bb1edcd25299554f1d46e304e164e"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-18",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1707,
+    "saldo": 5472.5,
+    "skor": 10,
+    "delningar": 152,
+    "dubblingar": 84,
+    "forsakringar": 13,
+    "spar": "ba6a430a60157831e0f212beab31cf0c9b3955c332e46e018ca7c896d3dc6c85",
+    "slutsko": "29f13b88ccaa9654a084edd4b384becba1c73fdeb5eb67cf4d7865ea6a9e4b55"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-19",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1709,
+    "saldo": 2205,
+    "skor": 10,
+    "delningar": 148,
+    "dubblingar": 77,
+    "forsakringar": 31,
+    "spar": "6b9358f29e25e535b43db6acc0ed1700d812fb52692f8f54260ce7077858b3a2",
+    "slutsko": "8874e5d86ba01d6eff8cc285583328546fe62134f756bd9ff6ab021dab4a7d8e"
+   }
+  },
+  {
+   "prov": "regelkärnan core.mjs (.cache/facit/fron.mjs)",
+   "fro": "facit-20",
+   "utfall": {
+    "rundor": 300,
+    "steg": 1666,
+    "saldo": -5505,
+    "skor": 10,
+    "delningar": 130,
+    "dubblingar": 73,
+    "forsakringar": 30,
+    "spar": "0b0b3a63a70d7fc1fc9c1dfe89b466ac7b59c083d0a113b8e8a46f4a9792a91a",
+    "slutsko": "b47524a70668844b38b0eb4e97abadeec77ede65a99fa67c2908171a2e48e30e"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 20260822,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3349 splits=574 dealerBJ=130 naturals=274 shuffles=90 rejects=4324",
+     "RTP 71.91%"
+    ],
+    "kommandon": 13504,
+    "satsat": 494615,
+    "tillbaka": 355672.5,
+    "spar": "488fd3d0eb12660d8db4ddd4d6baef27e705feef10d5c61c4dc1bf11f00b8a45"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 1,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3412 splits=531 dealerBJ=143 naturals=277 shuffles=90 rejects=4274",
+     "RTP 73.86%"
+    ],
+    "kommandon": 13462,
+    "satsat": 499580,
+    "tillbaka": 369002.5,
+    "spar": "f6ddf118a3605c137640ec484b11235659c44ea6f46982eeeb9d089e0971dac6"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 2,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3433 splits=597 dealerBJ=145 naturals=247 shuffles=90 rejects=4232",
+     "RTP 78.02%"
+    ],
+    "kommandon": 13438,
+    "satsat": 501032.5,
+    "tillbaka": 390895,
+    "spar": "6f824a52863f6da16e4e1f3204da5d6ad6e228c3d4c3b7858fe729c138bc0fa3"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 3,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3374 splits=573 dealerBJ=133 naturals=250 shuffles=90 rejects=4379",
+     "RTP 75.76%"
+    ],
+    "kommandon": 13574,
+    "satsat": 501822.5,
+    "tillbaka": 380187.5,
+    "spar": "b5528e82c965f7af79c7194ab8e801f7f7434ad9eb8d7384201df39f04941872"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 4,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3446 splits=554 dealerBJ=112 naturals=267 shuffles=91 rejects=4298",
+     "RTP 77.58%"
+    ],
+    "kommandon": 13560,
+    "satsat": 496062.5,
+    "tillbaka": 384845,
+    "spar": "b105e771ad578b0f008579a6c0547beaacfbd5cfd7a5c86e7c8985404ed567c2"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 5,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3335 splits=549 dealerBJ=134 naturals=255 shuffles=90 rejects=4362",
+     "RTP 74.52%"
+    ],
+    "kommandon": 13519,
+    "satsat": 494112.5,
+    "tillbaka": 368215,
+    "spar": "556f09282d53de62847042aa7daf221f59f534d8f4ef0bc800783742390cc9c5"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 6,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3353 splits=664 dealerBJ=132 naturals=238 shuffles=90 rejects=4443",
+     "RTP 75.49%"
+    ],
+    "kommandon": 13788,
+    "satsat": 506477.5,
+    "tillbaka": 382337.5,
+    "spar": "6882b4ea96207be0b9da67a6af32bbebb1fa282991e467b8f86359901100371d"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 7,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3347 splits=630 dealerBJ=132 naturals=298 shuffles=91 rejects=4374",
+     "RTP 74.00%"
+    ],
+    "kommandon": 13620,
+    "satsat": 492292.5,
+    "tillbaka": 364290,
+    "spar": "13a214d4754a31870225c5e39fb3336e44c7ce9fee759ef923103dc2b42d09dc"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 8,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3285 splits=600 dealerBJ=152 naturals=273 shuffles=89 rejects=4287",
+     "RTP 70.32%"
+    ],
+    "kommandon": 13431,
+    "satsat": 483445,
+    "tillbaka": 339955,
+    "spar": "7312564faae168fb01223e1811fceab0489db4a69f2aa9d8f744453580eed740"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 9,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3368 splits=605 dealerBJ=131 naturals=278 shuffles=89 rejects=4400",
+     "RTP 70.59%"
+    ],
+    "kommandon": 13454,
+    "satsat": 486747.5,
+    "tillbaka": 343617.5,
+    "spar": "1224d43c4422b5c3aca0991ad873b726244b67432de4e48b8137496f35736edc"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 10,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3284 splits=571 dealerBJ=158 naturals=287 shuffles=89 rejects=4291",
+     "RTP 78.66%"
+    ],
+    "kommandon": 13336,
+    "satsat": 494737.5,
+    "tillbaka": 389167.5,
+    "spar": "a2a43bdedb4a66bcb205107250bfecb14b6b5ff508b64b918bde0c98b66dfef8"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 11,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3416 splits=584 dealerBJ=136 naturals=293 shuffles=91 rejects=4299",
+     "RTP 72.95%"
+    ],
+    "kommandon": 13582,
+    "satsat": 505217.5,
+    "tillbaka": 368570,
+    "spar": "67f77d6ecd1249548e8cd6375e969e746f982561435591bb1e3d07fbc4148ddd"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 12,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3329 splits=559 dealerBJ=148 naturals=299 shuffles=90 rejects=4276",
+     "RTP 71.25%"
+    ],
+    "kommandon": 13417,
+    "satsat": 482452.5,
+    "tillbaka": 343767.5,
+    "spar": "f609e974c73179b0f17dfacf59e51cda448817066f65dcf15437b29f87fb13a7"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 13,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3475 splits=611 dealerBJ=138 naturals=265 shuffles=91 rejects=4284",
+     "RTP 73.05%"
+    ],
+    "kommandon": 13607,
+    "satsat": 501512.5,
+    "tillbaka": 366370,
+    "spar": "bcc2d218fa0c2ce02a0d746907c0317d56fd4647206390a1c44ad350e531e869"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 14,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3388 splits=577 dealerBJ=149 naturals=241 shuffles=90 rejects=4378",
+     "RTP 75.99%"
+    ],
+    "kommandon": 13539,
+    "satsat": 496090,
+    "tillbaka": 376960,
+    "spar": "ef4e33522a30421c1106bf4b0aa880c6c07a9dae43699ba6afdf41b3538ff8d6"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 15,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3352 splits=603 dealerBJ=148 naturals=266 shuffles=91 rejects=4330",
+     "RTP 72.57%"
+    ],
+    "kommandon": 13560,
+    "satsat": 495032.5,
+    "tillbaka": 359267.5,
+    "spar": "ac57ee4843bdeef312a856a25d8162d5d624d93d104817f647c76ec6d10bbd07"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 16,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3394 splits=584 dealerBJ=133 naturals=266 shuffles=91 rejects=4379",
+     "RTP 79.40%"
+    ],
+    "kommandon": 13534,
+    "satsat": 483717.5,
+    "tillbaka": 384092.5,
+    "spar": "c00d7c3b22639f0f1ae1f5d90917aded240b50e50f8b1a4ed4e7ce9af92328d2"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 17,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3368 splits=545 dealerBJ=139 naturals=279 shuffles=91 rejects=4380",
+     "RTP 71.88%"
+    ],
+    "kommandon": 13481,
+    "satsat": 496135,
+    "tillbaka": 356625,
+    "spar": "bd56a18f6cf3d5ca2c2d31f6c9fe574724999c2f9b9666be98ac14c44b1c1f18"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 18,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3329 splits=575 dealerBJ=166 naturals=293 shuffles=91 rejects=4328",
+     "RTP 76.66%"
+    ],
+    "kommandon": 13479,
+    "satsat": 494737.5,
+    "tillbaka": 379287.5,
+    "spar": "0cf9ac334805885295cc28494720026757caf5719b7ab7b372b6c37b702b7a4d"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 19,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3402 splits=614 dealerBJ=145 naturals=262 shuffles=91 rejects=4318",
+     "RTP 72.24%"
+    ],
+    "kommandon": 13596,
+    "satsat": 503257.5,
+    "tillbaka": 363542.5,
+    "spar": "eb5542f17c72ecd3731f164fdd7365fdb62f25edef96a8a56d10cfa9fd17a088"
+   }
+  },
+  {
+   "prov": "test/blackjack/fuzz-blackjack.mjs",
+   "fro": 20,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds=3000",
+     "doubles=3430 splits=575 dealerBJ=124 naturals=276 shuffles=91 rejects=4322",
+     "RTP 77.45%"
+    ],
+    "kommandon": 13534,
+    "satsat": 508517.5,
+    "tillbaka": 393845,
+    "spar": "e9bb34c66e5ed4808559cbc297e3a390826d1ae50d04fd0a824052dcf503b01a"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 20260823,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112547  (max 4 on one box)",
+     "splits:            4220  (resplits 440, ace splits 150)",
+     "4-hand cap hit:    48 times (pair held, split correctly withheld)",
+     "doubles:           33831   dealer blackjacks: 2415",
+     "post-split 21s:    553 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 1,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112725  (max 4 on one box)",
+     "splits:            4251  (resplits 489, ace splits 159)",
+     "4-hand cap hit:    40 times (pair held, split correctly withheld)",
+     "doubles:           34054   dealer blackjacks: 2332",
+     "post-split 21s:    575 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 2,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     113245  (max 4 on one box)",
+     "splits:            4285  (resplits 484, ace splits 160)",
+     "4-hand cap hit:    72 times (pair held, split correctly withheld)",
+     "doubles:           34046   dealer blackjacks: 2388",
+     "post-split 21s:    557 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 3,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112479  (max 4 on one box)",
+     "splits:            4174  (resplits 457, ace splits 127)",
+     "4-hand cap hit:    50 times (pair held, split correctly withheld)",
+     "doubles:           33584   dealer blackjacks: 2377",
+     "post-split 21s:    489 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 4,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112229  (max 4 on one box)",
+     "splits:            4163  (resplits 437, ace splits 165)",
+     "4-hand cap hit:    41 times (pair held, split correctly withheld)",
+     "doubles:           33879   dealer blackjacks: 2429",
+     "post-split 21s:    527 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 5,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112582  (max 4 on one box)",
+     "splits:            4345  (resplits 503, ace splits 152)",
+     "4-hand cap hit:    60 times (pair held, split correctly withheld)",
+     "doubles:           33990   dealer blackjacks: 2361",
+     "post-split 21s:    549 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 6,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     113037  (max 4 on one box)",
+     "splits:            4393  (resplits 514, ace splits 156)",
+     "4-hand cap hit:    77 times (pair held, split correctly withheld)",
+     "doubles:           33999   dealer blackjacks: 2402",
+     "post-split 21s:    542 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 7,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112329  (max 4 on one box)",
+     "splits:            4195  (resplits 468, ace splits 153)",
+     "4-hand cap hit:    44 times (pair held, split correctly withheld)",
+     "doubles:           33833   dealer blackjacks: 2374",
+     "post-split 21s:    537 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 8,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112697  (max 4 on one box)",
+     "splits:            4313  (resplits 477, ace splits 158)",
+     "4-hand cap hit:    64 times (pair held, split correctly withheld)",
+     "doubles:           33899   dealer blackjacks: 2495",
+     "post-split 21s:    526 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 9,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     111997  (max 4 on one box)",
+     "splits:            4026  (resplits 437, ace splits 132)",
+     "4-hand cap hit:    45 times (pair held, split correctly withheld)",
+     "doubles:           33690   dealer blackjacks: 2372",
+     "post-split 21s:    522 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 10,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112724  (max 4 on one box)",
+     "splits:            4091  (resplits 416, ace splits 139)",
+     "4-hand cap hit:    49 times (pair held, split correctly withheld)",
+     "doubles:           33785   dealer blackjacks: 2352",
+     "post-split 21s:    534 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 11,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112969  (max 4 on one box)",
+     "splits:            4264  (resplits 460, ace splits 148)",
+     "4-hand cap hit:    60 times (pair held, split correctly withheld)",
+     "doubles:           34298   dealer blackjacks: 2390",
+     "post-split 21s:    530 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 12,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112226  (max 4 on one box)",
+     "splits:            4114  (resplits 417, ace splits 147)",
+     "4-hand cap hit:    62 times (pair held, split correctly withheld)",
+     "doubles:           33877   dealer blackjacks: 2428",
+     "post-split 21s:    508 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 13,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112881  (max 4 on one box)",
+     "splits:            4270  (resplits 460, ace splits 151)",
+     "4-hand cap hit:    55 times (pair held, split correctly withheld)",
+     "doubles:           33824   dealer blackjacks: 2418",
+     "post-split 21s:    532 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 14,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112552  (max 4 on one box)",
+     "splits:            4318  (resplits 490, ace splits 147)",
+     "4-hand cap hit:    51 times (pair held, split correctly withheld)",
+     "doubles:           33872   dealer blackjacks: 2369",
+     "post-split 21s:    572 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 15,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112595  (max 4 on one box)",
+     "splits:            4157  (resplits 434, ace splits 149)",
+     "4-hand cap hit:    40 times (pair held, split correctly withheld)",
+     "doubles:           34008   dealer blackjacks: 2318",
+     "post-split 21s:    532 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 16,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112473  (max 4 on one box)",
+     "splits:            4301  (resplits 435, ace splits 138)",
+     "4-hand cap hit:    50 times (pair held, split correctly withheld)",
+     "doubles:           34024   dealer blackjacks: 2382",
+     "post-split 21s:    549 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 17,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112356  (max 4 on one box)",
+     "splits:            4293  (resplits 455, ace splits 148)",
+     "4-hand cap hit:    57 times (pair held, split correctly withheld)",
+     "doubles:           34030   dealer blackjacks: 2333",
+     "post-split 21s:    536 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 18,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112603  (max 4 on one box)",
+     "splits:            4158  (resplits 456, ace splits 137)",
+     "4-hand cap hit:    53 times (pair held, split correctly withheld)",
+     "doubles:           33902   dealer blackjacks: 2401",
+     "post-split 21s:    549 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 19,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112827  (max 4 on one box)",
+     "splits:            4259  (resplits 467, ace splits 161)",
+     "4-hand cap hit:    67 times (pair held, split correctly withheld)",
+     "doubles:           34199   dealer blackjacks: 2466",
+     "post-split 21s:    547 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "test/blackjack/split-rules.mjs",
+   "fro": 20,
+   "utfall": {
+    "gront": true,
+    "rader": [
+     "rounds:            50000",
+     "hands settled:     112935  (max 4 on one box)",
+     "splits:            4259  (resplits 498, ace splits 131)",
+     "4-hand cap hit:    65 times (pair held, split correctly withheld)",
+     "doubles:           34011   dealer blackjacks: 2337",
+     "post-split 21s:    488 (each checked NOT to pay 3:2)",
+     "sweep violations:  0"
+    ],
+    "resultat": "77 passed, 0 failed"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-1",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "47feff0fb90c4359c7cbc82eaa3e9e44f5b5839eafd450c8157c0575bfc26eaf"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-2",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "84e82c6f62ea0526078e88510ff69158f7b5af2f40e9d58533bf18096dc9c4b2"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-3",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "5e172be4d66c17c33ada25195aaccfb1a16c8e37e92bd4805069cbea42db4a1c"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-4",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "b959ea37a8723075f5097862118f57c3c957ddb246608fe2a44238759aa32a6b"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-5",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "746ca33c16b8ee5d2c12cb556d049051b2345798904f4d206b4e1abe2c93e85d"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-6",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "7ef785575120b0fc7e8bf1ef6c1db882be67a3f3776308e64060c3ebff12e482"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-7",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "04d8f2868f812193097b5623c5b2941ac3d26cb43f096da0c889410c68b222ab"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-8",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "00666d53d9150635c3dcbeb4b36eef9d4dfe770594ba1e9cbb62aa4c0fc0e09a"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-9",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "eab9f52f8d165d3660425d38395650c2e62a0de6379a9350eec248f0295700d3"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-10",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "8ed741011c1aad36b04f454de53e6de9269d2ec96a8c6eb2cc70e739a7190b18"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-11",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "2cde3126fe899184a24901e96da37ca2dc2dab80b2b7fd96280d4d2d3f6518f1"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-12",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "04e44852b11f26f0ff7b87afcc0a49c5d834c93df2a4e76f374854ab902899c1"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-13",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "3c9652084cdda94a5cb13211462aff24a01f9da8a14b8a062bb560f0e36723f3"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-14",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "5e6e14372a7998eb2b355d65db369c319ee376e9173a2b8b8052b98c31e0a627"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-15",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "58b59da5b61e469f6dcf9c83e92eecdbf277d6a9b22f95c8b7bad1615cdd76f9"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-16",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "863c1c56bb1c17ccbf4f00acd67a54ae742a0521134ba6727cbba4aed382338a"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-17",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "5c14daa8f228f293cdee2c5fc4c3a61e2a19aad4ad38ea28ef1329ef7a8e8abd"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-18",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "c8fc44b93de400563710320a7274d77cb535d9b2d6633bdd4553db279b0aabdd"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-19",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "f138062bb9458e5d102f6a45ce2c6b1a8ec6be9ec481e159a6808e121edbd4f8"
+   }
+  },
+  {
+   "prov": "tools/rng-sample.mjs --self-test",
+   "fro": "facit-20",
+   "utfall": {
+    "gront": true,
+    "resultat": "All 10 tests passed.",
+    "spar": "588b5af23a5793bd1bc71f0dd0f0251160898ae39e99a1c68d1e02c1e7151fc2"
+   }
+  }
+ ]
+}

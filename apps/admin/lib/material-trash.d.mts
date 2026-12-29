@@ -1,2 +1,0 @@
-import type {StandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
-export interface MaterialTrashImpact {token:string;id:string;archived:boolean;archiveBlocked?:boolean;label:string;role:'table'|'background'|'background-audio';replacement?:{id:string;label:string};standardAppearance?:StandardAppearance;retainedWindows?:number;compositions:{id:string;label:string}[];rooms:{id:string;name:string;operatorId:string}[];operators:{id:string;name:string}[]}

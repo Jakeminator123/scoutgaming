@@ -1,0 +1,110 @@
+{
+  "granskare": "granskning-regler",
+  "fynd": [
+    {
+      "nr": 1,
+      "allvar": "lucka",
+      "fil": "nystart/drift.md",
+      "rad": "14-25",
+      "pastaende": "Tabellen 'Före merge av stommen' saknar det som stoppar mergen just nu: grenvakten startar inte hos GitHub, så checken Foreign branch guard rapporteras aldrig. Rad 7 säger bara att den kontrolleras på PR:en. Utan åtgärd går stommens PR inte att merga utan att gå förbi en check, vilket AGENTS.md förbjuder.",
+      "bevis": "gh run list --workflow foreign-branch-guard.yml: de två senaste körningarna, 29 december 17:18 och 17:59 UTC, är startup_failure; 15:48 samma dag var success. gh pr view 1336 --json statusCheckRollup listar CI och GitGuardian men ingen Foreign branch guard. Regelsamlingen 24642403 kräver checken (gh api rulesets/24642403). Att orsaken är en saknad Actions-policy har jag från kvittot ci och har inte prövat själv.",
+      "forslag": "Lägg till en rad i tabellen: 'GitHub tillåter pull_request_target för .github/workflows/foreign-branch-guard.yml (Actions-policy)', läge 'Saknas, kräver ägaren'. Lägg till policyn med id i GitHub-tabellen när den finns."
+    },
+    {
+      "nr": 2,
+      "allvar": "lucka",
+      "fil": "nystart/drift.md",
+      "rad": "68-71",
+      "pastaende": "Två roller i Neon croupier-production som källa D nämner saknas i registret. neondb_owner är Neons standardroll och den som skapar de nya rollerna i etapp 4. READONLY_USE är en misstänkt läsroll med för höga rättigheter, som D säger ska tas bort om fyndet bekräftas. Står de inte här missas de när gamla roller och nycklar städas, och neondb_owner kan räknas som en gammal roll.",
+      "bevis": "grep -c 'neondb_owner|READONLY_USE' nystart/drift.md gav 0. git show 09a3002b:docs/operations/DATABASE-ROLES.md rad 15: 'neondb_owner skapar de nya rollerna'. Rad 132-137: har READONLY_USE skrivbara tabeller, write_all eller neon_superuser 'ta bort READONLY_USE'. Om READONLY_USE finns kvar är inte läst mot tjänsten.",
+      "forslag": "Två rader till: neondb_owner (behålls; skapar rollerna i etapp 4; lösenordet används aldrig av en tjänst) och READONLY_USE (kan finnas kvar; läses, sedan bort; etapp 4 till 7; källa D)."
+    },
+    {
+      "nr": 3,
+      "allvar": "lucka",
+      "fil": "nystart/drift.md",
+      "rad": "122",
+      "pastaende": "Registret har bara en av repots åtta miljöer på GitHub. Källan M räknar upp sex inaktuella som ska raderas, och de finns kvar.",
+      "bevis": "gh api repos/{owner}/{repo}/environments ger kretslopp-moln, Preview, Preview – scoutgaming, Production, Production – croupier-frontend, Production – croupier-lab-ui, Production – github-work-vercel-entry och Production – scoutgaming. Bara kretslopp-moln har en hemlighet. git show 09a3002b:docs/plans/MILJOER.md rad 160 (steg 5.7) räknar upp sex av de sju andra och hur de raderas.",
+      "forslag": "En rad i GitHub-tabellen: sju miljöer som Vercel har skapat, utan hemligheter, läst 29 december. Production – scoutgaming behålls, eftersom projektet används. De sex andra raderas i etapp 7 (förslag)."
+    },
+    {
+      "nr": 4,
+      "allvar": "lucka",
+      "fil": "AGENTS.md",
+      "rad": "38",
+      "pastaende": "'Utrullning, radering och ändringar i molnet kräver ägarens ja' säger emot målbilden för Vercel. Varje merge till main är en utrullning av webben och realtidskanalen, och målbilden säger att det bygget inte kräver ett ja. Läst ordagrant får ingen merga en PR utan ägarens ja, och ingen rad i AGENTS.md säger att en merge rullar ut.",
+      "bevis": "nystart/MALBILD.md rad 360, kolumnen 'Kräver Jakobs ja': 'Nej för bygget från main'. Rad 283-284: ytor/webb och realtidskanalen rullas ut 'Av sig själv från main'. vercel.json har deploymentEnabled main: true.",
+      "forslag": "Ersätt raden med: 'En merge till main rullar ut webben och realtidskanalen av sig själv. All annan utrullning, radering och ändring i molnet kräver ägarens ja.'"
+    },
+    {
+      "nr": 5,
+      "allvar": "lucka",
+      "fil": "nystart/MALBILD.md",
+      "rad": "284 och 305",
+      "pastaende": "Målbilden säger att Vercel kör den buntade JavaScript-filen, men stommen pekar ut start.ts, med belagt skäl. AGENTS.md rad 5 säger att målbilden gäller, så nästa agent kan 'rätta' vercel.json till en ingång som inte går att bygga.",
+      "bevis": "MALBILD.md rad 284: 'Buntas till en JavaScript-fil med esbuild', och rad 305: 'den buntade ingången'. vercel.json: \"entrypoint\": \"start.ts\". tjanster/realtidskanal/LAS-MIG.md: 'Ingången är start.ts, inte den buntade filen'. Kvittot webb: vercel build med dist/start.js gav ENTRYPOINT_NOT_FOUND. git diff HEAD -- nystart/MALBILD.md rör inte raderna.",
+      "forslag": "Ändra rad 284 till att Vercel läser start.ts och själv gör JavaScript av den, och att esbuild-bunten är CI:s prov och reservväg. Stryk 'den buntade ingången' på rad 305 och skriv om risk 6 i avsnitt 13 på samma sätt."
+    },
+    {
+      "nr": 6,
+      "allvar": "smasak",
+      "fil": "AGENTS.md",
+      "rad": "35 och 37",
+      "pastaende": "Reglerna säger både hur en PR mergas och att bara repots ägare ändrar main. En agent kan inte utläsa om den får merga med ägarens inloggning.",
+      "bevis": "Rad 35: 'En PR mergas när checkarna CI och Foreign branch guard är gröna, med gh pr merge ...'. Rad 37: 'I nuläget ändrar bara repots ägare main.' Protokollet förklarar beslutet: 'Grenvakten släpper bara in hans konto', alltså kontot och inte personen. Kvittot regler tar upp samma oklarhet.",
+      "forslag": "Skriv rad 37 som grenvakten prövar den: 'I nuläget tas bara PR:er från ägarens konto emot.' Ska ägaren säga ja till varje merge ska det stå uttryckligen; det avgör ledaren."
+    },
+    {
+      "nr": 7,
+      "allvar": "smasak",
+      "fil": "AGENTS.md",
+      "rad": "17",
+      "pastaende": "Regel 6 i målbilden gäller också varje kommando i spelserverns kanal, men AGENTS.md nämner bara rutter. Ingen maskin prövar kommandona än, så halva regeln finns bara i målbilden, som raderas i etapp 8.",
+      "bevis": "MALBILD.md avsnitt 4, regel 6: 'Varje rutt, och varje kommando i spelserverns kanal, är antingen skyddad() eller oppen()'. Kvittot form, osakert: 'Kommandona i spelserverns kanal (regel 6) prövas inte.' Listan 'Nya AGENTS.md' i avsnitt 9 nämner bara rutter, så den är uppfylld.",
+      "forslag": "Börja raden: 'Varje rutt, och varje kommando i spelserverns kanal, är skyddad() eller oppen().'"
+    },
+    {
+      "nr": 8,
+      "allvar": "smasak",
+      "fil": "nystart/drift.md",
+      "rad": "116",
+      "pastaende": "Det äldre grenskyddet på main står som 'kan finnas kvar; inte läst mot tjänsten'. Det finns kvar.",
+      "bevis": "gh api repos/{owner}/{repo}/branches/main/protection svarade med ett skydd: enforce_admins, required_linear_history och allow_force_pushes är alla false. Ett borttaget skydd ger 404.",
+      "forslag": "Skriv 'Finns kvar, läst 29 december. Kräver inget som regelsamlingen inte redan kräver.'"
+    },
+    {
+      "nr": 9,
+      "allvar": "smasak",
+      "fil": "README.md",
+      "rad": "28",
+      "pastaende": "'npm run bygg: Bygger det som ska rullas ut' stämmer för webben men inte för realtidskanalen. Bunten dist/start.js rullas inte ut.",
+      "bevis": "tjanster/realtidskanal/package.json: bygg skriver dist/start.js. vercel.json har ingången start.ts, och kanalens LAS-MIG.md säger att Vercel själv gör om start.ts till JavaScript.",
+      "forslag": "Skriv 'Bygger webben och buntar realtidskanalen, som CI gör'."
+    }
+  ],
+  "provat": [
+    "Läste AGENTS.md, CLAUDE.md, README.md, de tre LAS-MIG.md utanför nystart/ och facits, nystart/drift.md, målbilden i sin helhet, protokollets beslut och logg och de åtta kvittona.",
+    "npm run kontroll i arbetskopian: 69 prov, 68 gröna, 0 röda, 1 överhoppat (commitprovet). npm run prov -- verktyg: 67 prov, 66 gröna, 1 överhoppat. git status visade inga nya filer.",
+    "Alla kommandon i README jämförda med scripts i package.json och ytor/webb/package.json. npm run dev är inte startat.",
+    "Eget sökskript över alla filer utanför nystart/ och drift.md: e-post, lokala sökvägar, nätadresser, anslutningssträngar, nyckelprefix, värdnamn, resurs-id och långa slumpsträngar. Skriptet hittade alla fyra planterade exempel i en fil utanför arbetskopian.",
+    "Personnamn och dealernamn sökta med grep i samma filer. Andra kontons och labbets id:n ur images.json, och den andra Neon-organisationen, sökta i drift.md och i de nya filerna under nystart/.",
+    "Varje id med siffror i drift.md (40 stycken) sökt i de 14 gamla källfilerna på 09a3002b, luckor.json, frysning.md och tomning.md, och åt andra hållet: id:n i källorna som saknas i registret.",
+    "Läsande gh-anrop: körningar, miljöer och deras hemligheters namn, regelsamlingar, grenskydd, repohemligheternas namn och PR 1336. Inget ändrat. Vercel, Render, Neon, Blob och RunPod är inte lästa.",
+    "Tillfälliga filer utanför arbetskopian är borttagna."
+  ],
+  "haller": [
+    "Allt i målbildens lista 'Nya AGENTS.md' finns med: en mapp i taget och LAS-MIG.md, granser.json och AGENTS.md, beroende i egen PR, migreringsnummer, kontrakt före kod, pengar, rutter, inga personnamn, dockor eller spår, arbetskopior utanför projektmappen, jakob/*, granskning per PR och aldrig förbi checkarna.",
+    "Ingen regel i AGENTS.md går emot Jakobs beslut i avsnitt 14. Startkrediten är med som enda undantag för pengar.",
+    "'GitHub stoppar inte ägarens konto' stämmer: regelsamlingen 24642403 har ett ständigt undantag för administratörsrollen.",
+    "Alla kommandon i README finns. 'De fem ovan i tur och ordning, stannar vid första fel' stämmer med kontroll i package.json.",
+    "Trädet nu i README stämmer med det som finns, och trädet som det ska bli har målbildens åtta rotmappar med rätt innehåll.",
+    "verktyg/LAS-MIG.md stämmer med koden, även undantagen för nystart/ i repo.ts och prov.ts.",
+    "Inga nycklar, anslutningssträngar, värden på hemliga miljövariabler, riktiga e-postadresser, lokala sökvägar eller adresser till andra projekt i de nya filerna eller drift.md. Enda personnamnet är grenprefixet jakob/, som grenvakten kräver. Enda e-postadressen är prov@example.invalid i ett prov.",
+    "Inget id för andras resurser står i drift.md. Labbets plats och mall, det andra kontots två platser och tre mallar och den andra Neon-organisationen är beskrivna utan id. Den andra utvecklarens läsroll står utan namn.",
+    "Alla 40 id:n med siffror finns ordagrant i källorna, och store_AqwvebTbBHarOjvG står i START-HERE.md rad 67. Fem egna GPU-platser och tre egna mallar stämmer med images.json och NEXT-AGENT.md, liksom delningen av de sex paketversionerna.",
+    "previewDeploymentsDisabled gäller projektet scoutgaming, som drift.md säger (REN-PRODUKTION.md rad 64), och inte bara scoutgaming-preview.",
+    "Tre gamla flöden går på schema och fyra startar vid push till main, räknat i filerna på 09a3002b.",
+    "Regelsamlingarnas tre id och de två repohemligheterna stämmer med GitHub i dag."
+  ]
+}

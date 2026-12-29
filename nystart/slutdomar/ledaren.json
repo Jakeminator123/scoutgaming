@@ -1,0 +1,22 @@
+{
+  "vad": "Ledarens avgöranden efter slutdomarna och motläsningen. De läggs på sist av sammanstall.mjs.",
+  "andringar": [
+    {
+      "filer": [
+        "apps/admin/lib/studio-game-authority.mjs",
+        "packages/shared/studio-game-command.mjs",
+        "test/rooms/studio-game-authority.mjs"
+      ],
+      "till": "RADERA",
+      "skal": "Målbilden avsnitt 14: webben skapar och spärrar en spelare med två databasfunktioner. De signerade kommandona från Admin till motorn behövs då inte, varken avsändaren, signaturen eller avsändarens prov. Motorns sida (services/game/studio/studio-game-commands.mjs) är kvar som facit för vad en spärr gör, och dess prov binds om mot databasfunktionen."
+    },
+    {
+      "filer": [
+        "services/game/games/blackjack/table/audit-chain.mjs"
+      ],
+      "till": "IN",
+      "satt": "bind_om",
+      "skal": "Flyttkontrollen: filen läser skons regler (rad 6), som hamnar i spel/blackjack/karna, och grund får inte läsa spel. Målbildens flyttabell delar filen: kedjan går till grund/spelbord och skons avslut till spel/blackjack/spelbord. Sättet är därför bind om, inte flytta."
+    }
+  ]
+}

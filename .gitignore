@@ -1,75 +1,22 @@
-# The only .gitignore in the repository. Patterns for a subfolder are written
-# rooted here (/apps/web/...). Docker build contexts keep their own .dockerignore.
-
-# Local secrets, IDE/agent state, agent worktrees and private files.
+# Hemligheter och lokala inställningar
 .env*
-!.env.example
 *.pem
 *.p12
 *.pfx
 .vercel
 .claude/
-/.codex/
-/.worktrees/
+
+# Beroenden, byggen och loggar. node_modules står utan snedstreck, så att också en länk träffas.
+node_modules
+.next/
+dist/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+__pycache__/
+.venv/
+
+# Operativsystemets egna filer
 .DS_Store
 Thumbs.db
 desktop.ini
-# tools/retention-archive.mjs output; recovery material lives outside the checkout.
-/arkiv/
-# Jakob's private folder, kept outside the checkout; never commit it if restored.
-/random-stuff-jakob/
-# Per-checkout inbox identity; account email and local paths stay off GitHub.
-/inbox/local-device.json
-/inbox/local-device.json.*.tmp
-
-# Generated dependencies, build caches and local verification output. node_modules without a slash: a worktree's
-# linked dependencies are a junction on Windows but a symlink elsewhere, which a directory-only pattern misses.
-node_modules
-.next/
-.cache/
-coverage/
-playwright-report/
-test-results/
-__pycache__/
-*.py[cod]
-.venv/
-*.tsbuildinfo
-*.log
-
-# Studio build output (apps/admin/tools/prepare-*.mjs); never source. The retired
-# Scoutguide bundle (public/assistant/, removed 2026-11-07) stays ignored for old local copies.
-/apps/admin/preview-build/
-/apps/admin/design-preview-build/
-/apps/admin/public/assistant/
-# Local Studio data: private migration receipts, local videos and
-# private platform files.
-/apps/admin/data/
-
-# Web build output. apps/web/tools/prepare-platform-ui.mjs writes the player UI
-# into public/ (Next serves it at the site root, so it cannot move) and into
-# runtime-ui/; player-ui-build.mjs writes tools/dist/. Only images/ and videos/
-# under public/ are source; everything else there is generated.
-/apps/web/tools/dist/
-/apps/web/next-env.d.ts
-/apps/web/runtime-ui/
-/apps/web/public/*
-!/apps/web/public/images/
-!/apps/web/public/videos/
-
-# Moving worker: only the reviewed vendor modules (renderer and bank-prep helper) are source; a local
-# MuseTalk checkout and the build folder stay local.
-/services/moving-gpu-worker/vendor/*
-!/services/moving-gpu-worker/vendor/motor.py
-!/services/moving-gpu-worker/vendor/rorlig.py
-!/services/moving-gpu-worker/vendor/preprocessing_mp.py
-/services/moving-gpu-worker/.build/
-
-# Director local state. With LAB_DATA_DIR unset (Render sets it) the Director
-# keeps data, runtime and .env in the repository-level open-claw/lab folder.
-/open-claw/
-/services/openclaw/lab/data/
-/services/openclaw/lab/media/*
-!/services/openclaw/lab/media/README.md
-
-# Återställningsmappen hör hemma bredvid repot (START-HERE, Lokala mappar); en kopia här committas aldrig.
-/scoutgaming-recovery/

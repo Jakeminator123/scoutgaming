@@ -1,0 +1,320 @@
+{
+  "id": "admin-prov-1",
+  "omrade": "admin-prov",
+  "provade": [
+    {
+      "fil": "apps/admin/test/admin/activity-log.test.mjs",
+      "haller": true,
+      "bevis": "Provar en diagnostiklogg i webbläsaren som ingen läser. Att loggar döljer hemligheter står i skyddsnat.md 6.1."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-chart-focus.test.mjs",
+      "haller": true,
+      "bevis": "Mäter fokusring på gamla kitets knapp (kit/kit.tsx), som raderas. Fokuskravet tas upp vid css-focus-ring.test.mjs."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-help.test.mjs",
+      "haller": true,
+      "bevis": "Räknar dealrar utan filmklipp för menyn. Filmkedjan utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-kit-browser.test.mjs",
+      "haller": true,
+      "bevis": "Provar gamla kitets dialog i webbläsare. Koden raderas; samma beteende i portal/form.tsx tas upp vid portal-form-browser.test.mjs."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-look.test.mjs",
+      "haller": true,
+      "bevis": "Läser CSS-text för indrag, filterfärg och dealerbild i gamla Admin. Bara utseende."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-material-ai-browser.test.mjs",
+      "haller": true,
+      "bevis": "Monterar gamla dialoger för AI-bild, ersätt och uppladdning. Betalda AI-bilder och materialbiblioteket utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-material-ai.test.mjs",
+      "haller": true,
+      "bevis": "Ritar gamla knappar för Ersätt och Skapa med AI. Verktygen utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-material-gallery.test.mjs",
+      "haller": true,
+      "bevis": "Dagens materialgalleri. Kontroll före borttagning och skydd av använda filer står i skyddsnat.md U7 och 6.1."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-material-page.test.mjs",
+      "haller": true,
+      "bevis": "Ritar materialsidan med filmbankernas standarder och filversioner. Sidan utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-ny-lists.test.mjs",
+      "haller": true,
+      "bevis": "Listor över filmade dealrar, scener och arkiv. Följd före borttagning står i skyddsnat.md U7."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-ui-kit.test.mjs",
+      "haller": true,
+      "bevis": "Provar knappar i gamla kitet (kit/kit.tsx), som raderas. Bara klassnamn och storlek."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-words.test.mjs",
+      "haller": true,
+      "bevis": "Ordvakt mot gamla ord i dagens Admintexter. Nya ordlistan står i MALBILD.md avsnitt 3."
+    },
+    {
+      "fil": "apps/admin/test/admin/admin-workspace.test.mjs",
+      "haller": true,
+      "bevis": "Gamla bokmärken utgår. Säker returadress och behörighet före läsning provas i studio-login-client.test.mjs och studio-admin-api.test.mjs, båda IN."
+    },
+    {
+      "fil": "apps/admin/test/admin/clip-dealer-flow.test.mjs",
+      "haller": true,
+      "bevis": "Skapar en filmad dealer inför klippuppladdning. Flödet utgår; ny dealer byggs i studions steg 1 och 2."
+    },
+    {
+      "fil": "apps/admin/test/admin/clip-policy.test.mjs",
+      "haller": true,
+      "bevis": "Regler för när filmklipp, vilor och frasstyrda klipp spelas. Film och chatt utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/company-allowed-browser.test.mjs",
+      "haller": true,
+      "bevis": "Provar sidan Får använda med dagens paket. Tilldelning av scener står i skyddsnat.md U4."
+    },
+    {
+      "fil": "apps/admin/test/admin/company-allowed.test.mjs",
+      "haller": true,
+      "bevis": "Tilldelning som paketversion. Urval och revision står i U4 och B3; återkallad scen i datamodell.md 1.5."
+    },
+    {
+      "fil": "apps/admin/test/admin/css-focus-ring.test.mjs",
+      "haller": false,
+      "beteende": "Provet att bolagets meny har läsbar text (kontrast minst 4,5:1) och synlig tangentbordsfokus (minst 3:1) i ljust, mörkt och tvingade färger.",
+      "bevis": "apps/admin/test/admin/css-focus-ring.test.mjs:91 och :114 skyddar apps/admin/components/portal/portal.css:20 och :55 (IN). Inget IN-prov mäter det, och skyddsnat.md:263 gäller bara spelbordet.",
+      "forslag": "KRAV",
+      "var": "visning/utseende, med webbläsarprov av menyerna i ytor/webb"
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-clip-flow-browser.test.mjs",
+      "haller": true,
+      "bevis": "Klickar i klippkartan i webbläsare. Klippkartan utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-clip-rule.test.mjs",
+      "haller": true,
+      "bevis": "Regler för hur ofta ett filmklipp visas i vilan. Film och chattstyrning utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-clips.test.mjs",
+      "haller": true,
+      "bevis": "Ordnar filmklipp i rundans ordning för klippkartan. Den utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-pages-browser.test.mjs",
+      "haller": true,
+      "bevis": "Provar dealerns sidor för klipp, röst och tal. Alla tre utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-release.test.mjs",
+      "haller": true,
+      "bevis": "Publicerar filmad dealer till flera spelbord. Revision och idempotens står i skyddsnat.md U1 till U3 och B3."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-slot-variants.test.mjs",
+      "haller": true,
+      "bevis": "Varianter av filmklipp och deras vikter. Film utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-slot.test.mjs",
+      "haller": true,
+      "bevis": "Tagningar, talgranskning och röstval per klippfack. Film och tal utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-table-flow.test.mjs",
+      "haller": true,
+      "bevis": "Sätter filmad dealer vid bord. Att osäkert svar inte ger två spel täcks av U3."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-tal.test.mjs",
+      "haller": true,
+      "bevis": "Talbank, röster och rörligt tal för en dealer. Tal utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/dealer-uses.test.mjs",
+      "haller": true,
+      "bevis": "Visar var en filmad dealer används. Sidan utgår; följden före borttagning står i U7."
+    },
+    {
+      "fil": "apps/admin/test/admin/demo-link-flow.test.mjs",
+      "haller": true,
+      "bevis": "Demolänk som skapar en API-nyckel. Demolänkar och nycklar utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/admin/integration-keys-2.test.mjs",
+      "haller": true,
+      "bevis": "Byter hemlighet, sätter egen plånbok och fyller på via API-nyckel. Nycklarna utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/admin/integration-keys.test.mjs",
+      "haller": true,
+      "bevis": "Skapar API-nycklar och spellänkar för bolag. De utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/admin/moving-drift-admin.test.mjs",
+      "haller": true,
+      "bevis": "Styr GPU-platser för rörligt tal. Utgår; roll, ursprung och session provas i studio-admin-api.test.mjs, IN."
+    },
+    {
+      "fil": "apps/admin/test/admin/moving-speech-banks.test.mjs",
+      "haller": true,
+      "bevis": "Läser bank för rörligt tal per dealer. Tal utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/page-template.test.mjs",
+      "haller": true,
+      "bevis": "Provar en sidmall utan egen regel. Mallen components/page-template.mjs raderas."
+    },
+    {
+      "fil": "apps/admin/test/admin/portal-form-browser.test.mjs",
+      "haller": false,
+      "beteende": "Provet att en dialog håller tangentbordet inne, stänger med Esc, ger tillbaka fokus, börjar på Avbryt och håller knapparna synliga vid en lång lista.",
+      "bevis": "apps/admin/test/admin/portal-form-browser.test.mjs:66 och :84 skyddar apps/admin/components/portal/form.tsx:42-75 (IN, flytta). Inget prov med domen IN laddar form.tsx, och skyddsnat.md nämner inte dialoger.",
+      "forslag": "KRAV",
+      "var": "visning/utseende, med webbläsarprov av dialogen i ytor/webb"
+    },
+    {
+      "fil": "apps/admin/test/admin/portal-form.test.mjs",
+      "haller": false,
+      "beteende": "Provet att bekräftelsedialogen låser Bekräfta under serverns kontroll och låser både Avbryt och Bekräfta medan åtgärden körs.",
+      "bevis": "apps/admin/test/admin/portal-form.test.mjs:30-38 skyddar apps/admin/components/portal/form.tsx:114-131 (IN, flytta), som apps/admin/components/admin/tools/delete-dialog.tsx använder. Inget IN-prov täcker låsningen.",
+      "forslag": "KRAV",
+      "var": "visning/utseende, med prov av dialogen; radering i ytor/webb använder den"
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-check.test.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar filmens bord, bakgrund och ljus i en gammal scen. Måtten gäller filmkompositören, som utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-clip-choice.test.mjs",
+      "haller": true,
+      "bevis": "Väljer om chattagenten styr klipp per fas. AI-dealern utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-edit.test.mjs",
+      "haller": true,
+      "bevis": "Redigerar gamla scener med filmbank. Samtidig ändring ger konflikt enligt B3 och revision på scenes i datamodell.md 1.7."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-editor-browser.test.mjs",
+      "haller": true,
+      "bevis": "Gamla scensidan efter en krock. Konfliktregeln står i B3, och scenes har revision i datamodell.md 1.7."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-log-api.test.mjs",
+      "haller": true,
+      "bevis": "Sparar logg över filmscenens kontroller i Blob. Loggen utgår; roll och ursprung provas i IN-prov."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-place-browser.test.mjs",
+      "haller": true,
+      "bevis": "Monterar gamla verktyget för bordets plats i filmbilden. Utgår; bordet har fasta mått."
+    },
+    {
+      "fil": "apps/admin/test/admin/scene-place-page.test.mjs",
+      "haller": true,
+      "bevis": "Ritar sidan för bordets plats i filmbilden. Verktyget utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/speech-trial.test.mjs",
+      "haller": true,
+      "bevis": "Provar rörligt tal mot motorn från Admin. Tal utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/system-agents.test.mjs",
+      "haller": true,
+      "bevis": "Ritar modellval för chattagenterna. OpenClaw utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/system-roles.test.mjs",
+      "haller": true,
+      "bevis": "Redigerar chattagenternas rolltexter och verktyg. OpenClaw utgår."
+    },
+    {
+      "fil": "apps/admin/test/admin/table-publish.test.mjs",
+      "haller": true,
+      "bevis": "Publicerar paket från kortet. Dubbelklick täcks av U3, okänt utfall av IN-filen table-card-flow.mjs:119 och skyddsnat.md avsnitt 5."
+    },
+    {
+      "fil": "apps/admin/test/admin/tool-surface.test.mjs",
+      "haller": true,
+      "bevis": "Provar att gamla verktygens CSS inte läcker. Verktygsytan och dess byggsteg utgår."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-background-api.test.mjs",
+      "haller": true,
+      "bevis": "Betalda AI-bakgrunder utgår. Köptak per dygn och köprad före anrop står i datamodell.md 1.7."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-background-client.test.mjs",
+      "haller": true,
+      "bevis": "Klient för AI-bilder till bakgrund och filmat bord. Utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-background-loop-client.test.mjs",
+      "haller": true,
+      "bevis": "Beställer rörlig bakgrund hos Runway. Utgår; ett osäkert köp körs aldrig om enligt datamodell.md 1.7."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-chair.test.mjs",
+      "haller": true,
+      "bevis": "AI-ritad stol efter filmprofilens mått. Utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-material-adoption.test.mjs",
+      "haller": true,
+      "bevis": "Lägger AI-bild i scen och paket i ett steg. Allt eller inget och revision står i U2 och B3."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-motion-loop.test.mjs",
+      "haller": true,
+      "bevis": "Rörlig bakgrund hos Runway utgår. Köp en gång, okänt utfall och dygnstak står i datamodell.md 1.7."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-reference-browser.test.mjs",
+      "haller": true,
+      "bevis": "Förbereder referensbild för AI-bord i webbläsaren. Utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-table-publication.test.mjs",
+      "haller": true,
+      "bevis": "Stoppar AI-ritat bord som inte passar filmens landningar. Film och AI-bord utgår."
+    },
+    {
+      "fil": "apps/admin/test/ai/ai-table-style.test.mjs",
+      "haller": true,
+      "bevis": "Färger och kontrast på AI-ritade bord. Utgår enligt beslut."
+    },
+    {
+      "fil": "apps/admin/test/ai/openclaw-admin.test.mjs",
+      "haller": true,
+      "bevis": "Styr chattagenterna via Director. Utgår; att sessionen läses om provas i studio-native-auth.test.mjs, IN."
+    },
+    {
+      "fil": "apps/admin/test/ai/openclaw-dashboard.test.mjs",
+      "haller": true,
+      "bevis": "Låser adressen till chattagentens kontrollpanel. OpenClaw utgår."
+    },
+    {
+      "fil": "apps/admin/test/ai/studio-replies-api.test.mjs",
+      "haller": true,
+      "bevis": "Bibliotek över inspelade repliker. Tal utgår; privat fil och återkallad behörighet står i U8."
+    },
+    {
+      "fil": "apps/admin/test/ai/studio-replies-query.test.mjs",
+      "haller": true,
+      "bevis": "Adressregler för replikernas API. Repliker utgår; främmande ursprung provas i studio-native-request.test.mjs, IN."
+    }
+  ]
+}

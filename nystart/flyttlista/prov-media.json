@@ -1,0 +1,223 @@
+{
+ "id": "prov-media",
+ "filer": [
+  {
+   "fil": "test/fixtures/blackjack/behavior.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Ligger bredvid sin enda läsare, provet av spelkärnan."
+  },
+  {
+   "fil": "test/fixtures/blackjack/deterministic-random.mjs",
+   "plats": "prov/fixtur",
+   "aven": [
+    "spel/blackjack/prov"
+   ],
+   "etapp": 4,
+   "steg": 2,
+   "not": "deterministicRandom går till prov/fixtur, men capacityShoeFixture (rad 41) läser Round och delas ut till spel/blackjack/prov, så att fixturen inte drar in spelkärnan."
+  },
+  {
+   "fil": "test/fixtures/blackjack/presentation-gate.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Behövs bara så länge utkorgen finns och tas bort med den i etapp 4, steg 8."
+  },
+  {
+   "fil": "test/fixtures/blackjack/regression.json",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Facit för regler och pengar behålls ordagrant; filen är liten JSON och ligger utanför innehall/."
+  },
+  {
+   "fil": "test/fixtures/blackjack/reserve-policy.json",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Facit för skons reserv behålls ordagrant."
+  },
+  {
+   "fil": "test/fixtures/blackjack/table-memory-store.mjs",
+   "plats": "prov/fixtur",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Läser revisionskedjan och bordets portar i grund/spelbord och WalletDenied ur grund/planbok, och ska klara samma kontraktsprov som PostgreSQL-lagret."
+  },
+  {
+   "fil": "test/fixtures/database-url.mjs",
+   "plats": "prov/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Provens databasadress får aldrig bära en riktig inloggning."
+  },
+  {
+   "fil": "test/fixtures/engine-qa.mjs",
+   "plats": "prov/databas",
+   "aven": [
+    "tjanster/spelserver/prov"
+   ],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Steg 1 tar bara databasen per prov (rad 28-111); startEngine och engineBootFailure (rad 169 och 208) går till spelserverns prov i steg 7, Studio-delen (rad 113-167) klipps och ett prov utan databas blir rött."
+  },
+  {
+   "fil": "test/fixtures/game-random.mjs",
+   "plats": "prov/fixtur",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Läser grund/slump; den förutsägbara slumpen finns bara i prov."
+  },
+  {
+   "fil": "test/fixtures/pglite-pool.mjs",
+   "plats": "prov/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Den egna schemalistan (rad 34-40) och tools/prepare-api-key-operator.mjs (rad 7) byts mot grundschemat genom installera.ts."
+  },
+  {
+   "fil": "test/fixtures/pglite-roles.mjs",
+   "plats": "prov/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "PostgreSQL själv prövar varje rolls rättigheter; adressen till pg pekas om från services/game/package.json."
+  },
+  {
+   "fil": "test/fixtures/postgres-shared-table-process.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Barnprocessen startas av provet av bordet mot riktig PostgreSQL, och en process som dör före commit lämnar inga pengaspår."
+  },
+  {
+   "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "plats": "grund/publicering/prov",
+   "aven": [
+    "spel/blackjack/prov"
+   ],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Två samtidiga publiceringar ger en vinnare (rad 131-132) skrivs i steg 5; att rundan behåller sin version (rad 148-165) och skobeviset (rad 251-272) skrivs i spel/blackjack/prov i steg 6."
+  },
+  {
+   "fil": "test/fixtures/shared-wallet-sql-checks.mjs",
+   "plats": "grund/planbok/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Görs om till vanliga test() mot players och ledger, valutabytet på rad 101 blir ett nekat byte, och LockSetExceeded (rad 4) får inte hämtas ur grund/spelbord."
+  },
+  {
+   "fil": "test/fixtures/shutdown-process.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Skrivs som en liten process med en öppen bordsanslutning och ett pågående kommando: arbetet stoppas först, sedan stängs anslutningarna och sist databasen."
+  },
+  {
+   "fil": "test/fixtures/studio-job-queue-sql-checks.mjs",
+   "plats": "grund/jobb/prov",
+   "aven": [],
+   "etapp": 6,
+   "steg": 3,
+   "not": "Två workers får aldrig samma jobb, en worker som tappat jobbet kan inte skriva över det och övergivna jobb köas om; skrivs som vanliga test() mot jobs."
+  },
+  {
+   "fil": "test/media/private-media-revalidation.mjs",
+   "plats": "grund/filer/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "En privat fil återanvänds bara när innehållet är kontrollerat."
+  },
+  {
+   "fil": "test/presentation/runtime/abort-signals.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Flyttas med abort-signals till spel/blackjack/klient."
+  },
+  {
+   "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Filmkontrollerna (rad 99 och 273) och importerna på rad 12-18 och 21 stryks, resten görs om till test(), och leveransdelen skrivs om när utkorgen tas bort i steg 8."
+  },
+  {
+   "fil": "test/presentation/runtime/postgres-presentation-receiver.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Mottagaren bor i grund/spelbord, men provet läser också koordinatorn och översättaren i spel/blackjack/spelbord och kan därför inte ligga i grund/."
+  },
+  {
+   "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "plats": "tjanster/realtidskanal/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Talfallen (rad 113 och 300) stryks, och fallet på rad 289 läser spelklienten genom createSharedRoomClient och väntar till etapp 5, steg 2."
+  },
+  {
+   "fil": "test/storage/database-roles.mjs",
+   "plats": "grund/databas/prov",
+   "aven": [
+    "spel/blackjack/prov"
+   ],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Matrisen skrivs om till de nya rollerna och fallet på rad 524 vänds så att en okänd tabell är stängd; handen genom koordinatorn (rad 445) går till spel/blackjack/prov i steg 6."
+  },
+  {
+   "fil": "test/storage/db-snapshot.mjs",
+   "plats": "grund/databas/prov",
+   "aven": [],
+   "etapp": 7,
+   "steg": 0,
+   "not": "Följer tools/db-snapshot.mjs, som bär SQL och därför bör ligga i grund/databas; schemalistan på rad 18 byts till de fem nya."
+  },
+  {
+   "fil": "test/storage/pglite-pool.mjs",
+   "plats": "prov/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Provar provdatabasen själv; spelarna får ett bolag, och account_epoch, shared_table_rooms och roulette_tables byts mot grundschemat."
+  },
+  {
+   "fil": "test/storage/pool-pressure.mjs",
+   "plats": "grund/databas/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Adressen till pg pekas om från services/game/package.json."
+  },
+  {
+   "fil": "test/storage/postgres-persistence.mjs",
+   "plats": "grund/databas/prov",
+   "aven": [
+    "grund/planbok/prov"
+   ],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Bara fallen på rad 30, 39 och 171 behålls; regeln om hela ören (rad 171) binds till plånboken i steg 3, där kravet på rad 318 om stängd spelare skrivs nytt."
+  }
+ ]
+}

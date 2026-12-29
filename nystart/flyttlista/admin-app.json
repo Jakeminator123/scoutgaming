@@ -1,0 +1,335 @@
+{
+ "id": "admin-app",
+ "filer": [
+  {
+   "fil": "apps/admin/app/admin/accounts/page.tsx",
+   "plats": "ytor/webb/app/chef/konton/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Klipp movedPage och fliken i adressen; en lista som inte gick att läsa visas som fel, och saldot läses ur grund/planbok."
+  },
+  {
+   "fil": "apps/admin/app/admin/accounts/personal/page.tsx",
+   "plats": "ytor/webb/app/chef/konton/personal/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Sessionen prövas på servern, och en lista som inte gick att läsa visas som fel, aldrig som tom."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/[id]/page.tsx",
+   "plats": "ytor/webb/app/chef/bolag/[id]/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Chefen kan öppna, pausa och ta bort bolagets spel men inte ändra bolagets val (U6); demolänk, Nytt spelbord och arkiverade bord klipps."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/[id]/settings/page.tsx",
+   "plats": "ytor/webb/app/chef/bolag/[id]/installningar/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Klipp standardTables och skriv in companyCrumbs här, eftersom company-pages.mjs raderas; journal och borttagning gäller bara det valda bolaget."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/[id]/team/page.tsx",
+   "plats": "ytor/webb/app/chef/bolag/[id]/team/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Ett team som inte går att läsa sägs vara oläst, inte tomt; companyCrumbs skrivs in här."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/error.tsx",
+   "plats": "ytor/webb/app/chef/bolag/error.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Ett läsfel säger att inget har ändrats och laddar om sidan."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/new/page.tsx",
+   "plats": "ytor/webb/app/chef/bolag/nytt/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Texten om vad bolaget får använda byts, eftersom scener tilldelas i studions steg 5."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/not-found.tsx",
+   "plats": "ytor/webb/app/chef/bolag/not-found.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Länken tillbaka pekas om till chefens bolagslista, och ordet arkiverat stryks."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/page.tsx",
+   "plats": "ytor/webb/app/chef/bolag/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Klipp arkiverade bolag och movedPage; listan läses ur grund/bolag och grund/publicering i stället för ur readAdminCatalog."
+  },
+  {
+   "fil": "apps/admin/app/admin/layout.tsx",
+   "plats": "ytor/webb/app/chef/layout.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Varje chefssida kräver session på servern; undantaget för inloggningen faller, eftersom den ligger utanför mappen chef."
+  },
+  {
+   "fil": "apps/admin/app/admin/login/page.tsx",
+   "plats": "ytor/webb/app/logga-in/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Returadressen hålls inom samma ursprung; rollvalet Chef eller Utvecklare är nytt och omvägen för den tekniska värden faller."
+  },
+  {
+   "fil": "apps/admin/app/admin/page.tsx",
+   "plats": "ytor/webb/app/chef/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Varje källa läses för sig, ett oläsbart värde blir aldrig noll och \"Inget väntar\" sägs bara när allt lästs; insats, resultat, rundor och spelare per bolag och valuta är nytt."
+  },
+  {
+   "fil": "apps/admin/app/admin/set-password/page.tsx",
+   "plats": "ytor/webb/app/logga-in/valj-losenord/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Lösenordet sätts bara med en giltig token, och sidan skickar ingen referrer."
+  },
+  {
+   "fil": "apps/admin/app/admin/system/page.tsx",
+   "plats": "ytor/webb/app/chef/spelintegritet/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Beviset hämtas från spelservern, eftersom webben inte får läsa skon, och en öppen sko visar bara åtagandet; Verktyg och Intern lobby klipps."
+  },
+  {
+   "fil": "apps/admin/app/api/admin/[...action]/route.ts",
+   "plats": "ytor/webb/app/api/chef",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Samlingsrutten delas i en rutt per ansvar, och varje rutt är skyddad() och prövar rollen på servern."
+  },
+  {
+   "fil": "apps/admin/app/api/auth/[action]/route.ts",
+   "plats": "ytor/webb/app/api/konto/[action]/route.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Rutten märks oppen(); försökstak, HttpOnly-kaka och samma svar oavsett om kontot finns bor i grund/konton."
+  },
+  {
+   "fil": "apps/admin/app/api/auth/session/route.ts",
+   "plats": "ytor/webb/app/api/konto/session/route.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Hanteraren läses ur grund/konton i stället för ur studio-native-runtime.mjs."
+  },
+  {
+   "fil": "apps/admin/app/api/health/route.ts",
+   "plats": "ytor/webb/app/api/halsa/route.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Svarar utan inloggning och utan hemligheter; assertLocalRequest och det gamla tjänstenamnet bort."
+  },
+  {
+   "fil": "apps/admin/app/api/partner/[...action]/route.ts",
+   "plats": "ytor/webb/app/api/spelbolag",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Rutten skickar bara begäran vidare, så att Nexts andra argument aldrig tas för en konfiguration."
+  },
+  {
+   "fil": "apps/admin/app/error.tsx",
+   "plats": "ytor/webb/app/error.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Visar om servern svarar och en felreferens; byt texterna om Studio och tjänstenamnet samtidigt som hälsoadressen."
+  },
+  {
+   "fil": "apps/admin/app/partner/[[...path]]/page.tsx",
+   "plats": "ytor/webb/app/spelbolag/[[...path]]/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Kräver session på servern, och urvalet room heter spel."
+  },
+  {
+   "fil": "apps/admin/app/partner/login/page.tsx",
+   "plats": "ytor/webb/app/logga-in/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Går upp i den gemensamma inloggningen: bolagets konto kommer till bolagets yta och bara till en säker returadress, och authBase blir en fast adress."
+  },
+  {
+   "fil": "apps/admin/app/partner/set-password/page.tsx",
+   "plats": "ytor/webb/app/logga-in/valj-losenord/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 3,
+   "not": "Går upp i den gemensamma sidan; token får inte läcka genom referrer, och authBase blir en fast adress."
+  },
+  {
+   "fil": "apps/admin/client/lobby/app/page.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/page.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Två steg i Scouts lobby, bolag och spelbord, och ett steg på bolagets egen adress; hjältebild, dealersteg och sidfot klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/catalogue-artwork.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/spelbild.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "En bild som inte går att läsa ersätts av nästa och till sist av en färgton; rouletthjulet och reservbilden klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/header.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/huvud.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Visar stegen som låst, aktuellt och klart, också i mobilmenyn; steg 3 Dealer, staffLobby och HOME_URL klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/lobby-provider.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/lobbyval.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Valet ligger i adressen, ett ogiltigt val sägs vara otillgängligt och ett avbrutet svar skriver aldrig över ett nyare; Nexts router ersätter studio-history.mjs."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/locked-overlay.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/last-steg.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Ett låst steg leder till steget före."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/sections/operators-section.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/bolagslista.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Visas bara i Scouts lobby och har egna lägen för laddning, fel och tom lista; länken till /admin/structure klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/sections/rooms-section.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/spelbordslista.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Laddning, fel, tom lista och förberett bord har egna lägen; dealerantal och roulette klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/selection-ticket.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/ditt-val.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Valt bolag och bord syns hela tiden med en väg till Spela; dealerraden klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/ui/dropdown-menu.tsx",
+   "plats": "ytor/webb/app/(spelare)/lobby/meny.tsx",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Menyn går att styra med tangentbord; utseendet kommer från visning/utseende."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/catalog.d.mts",
+   "plats": "ytor/webb/app/(spelare)/lobby/katalog.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Typerna skrivs in i katalog.ts när den blir TypeScript."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/catalog.mjs",
+   "plats": "ytor/webb/app/(spelare)/lobby/katalog.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Spellänken finns bara för ett öppet spel hos rätt bolag, och okänd status eller trasig data ger ingen spelstart; dealersteget och /admin/_data/catalog klipps."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/catalog.test.mjs",
+   "plats": "ytor/webb/prov/lobbykatalog.test.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Fallen på rad 17, 110, 126, 137, 148, 219 och 237 bärs över mot den neutrala fixturen, och importen av dealer-portraits.mjs på rad 170 stryks."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/lobby-data.ts",
+   "plats": "ytor/webb/app/(spelare)/lobby/katalog.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Bara genitivformen och tvåsiffriga nummer följer med."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/utils.ts",
+   "plats": "visning/utseende/klassnamn.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 1,
+   "not": "Behövs bara om casinos utseende inte redan har samma hjälpare cn."
+  },
+  {
+   "fil": "apps/admin/client/runtime/public-lobby-catalog.mjs",
+   "plats": "ytor/webb/app/(spelare)/lobby/katalog.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Slås ihop med catalog.mjs och läser listan ur grund/publicering; kan ett bolag inte läsas visas ett fel i stället för en halv lista."
+  },
+  {
+   "fil": "apps/admin/next.config.mjs",
+   "plats": "ytor/webb/next.config.ts",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Miljöfiler följer aldrig med i bygget och agentRules är false; basePath, spårningslistor och webpack-inställningen klipps, och typkontrollen fäller ett importfel."
+  },
+  {
+   "fil": "apps/admin/package.json",
+   "plats": "ytor/webb/package.json",
+   "aven": [
+    "package.json"
+   ],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Stommen tar bara det den tomma sidan behöver, och övriga beroenden läggs till när koden kommer; Node 24.22.3 låses i roten."
+  },
+  {
+   "fil": "apps/admin/proxy.ts",
+   "plats": "ytor/webb/proxy.ts",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Fel värd eller väg avvisas, klientens interna rubriker tas bort och chefens sidor får CSP med en nonce per svar; slås ihop med apps/web/proxy.ts."
+  }
+ ]
+}

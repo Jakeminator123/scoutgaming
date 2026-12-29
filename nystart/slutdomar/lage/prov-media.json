@@ -1,0 +1,1665 @@
+{
+ "id": "prov-media",
+ "grupper": [
+  {
+   "namn": "Fixturer för blackjackregler, slump och minnesbord",
+   "dom_fore_granskning": "IN",
+   "skal": "Testkit för spelmotorns regler, sko, slump och bordskoordinator; importeras av ett trettiotal prov i test/blackjack, test/rooms, test/games och test/roulette.",
+   "filer": [
+    {
+     "fil": "test/fixtures/blackjack/behavior.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/blackjack/blackjack-core.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/blackjack/deterministic-random.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 29,
+     "lases_av_in": [
+      "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+      "test/access/player-results.mjs",
+      "test/blackjack/blackjack-core.mjs",
+      "test/blackjack/blackjack-presentation.mjs",
+      "test/blackjack/blackjack-sidebets.mjs",
+      "test/blackjack/blackjack-table.mjs",
+      "test/blackjack/postgres-shared-command.mjs",
+      "test/blackjack/postgres-shared-table.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/blackjack/presentation-gate.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "test/blackjack/blackjack-presentation.mjs",
+      "test/blackjack/blackjack-table.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/blackjack/regression.json",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/blackjack/blackjack-core.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/blackjack/reserve-policy.json",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/blackjack/blackjack-core.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/blackjack/table-memory-store.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 26,
+     "lases_av_in": [
+      "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+      "test/access/player-results.mjs",
+      "test/blackjack/blackjack-presentation.mjs",
+      "test/blackjack/blackjack-table.mjs",
+      "test/blackjack/postgres-shared-command.mjs",
+      "test/blackjack/postgres-shared-table.mjs",
+      "test/blackjack/shared-table-client-snapshot.mjs",
+      "test/blackjack/shared-table-command-authority.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/game-random.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "test/blackjack/blackjack-core.mjs",
+      "test/blackjack/fuzz-blackjack.mjs",
+      "test/fixtures/blackjack/deterministic-random.mjs",
+      "test/games/core-boundary.mjs",
+      "test/games/rng-integration.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Fixturer för delat bord: plånbok och process i PostgreSQL",
+   "dom_fore_granskning": "IN",
+   "skal": "Provar samtidighet mellan processer och plånbokens SQL mot IN-kod och körs via tools/run-shared-table-qa.mjs.",
+   "filer": [
+    {
+     "fil": "test/fixtures/postgres-shared-table-process.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/blackjack/postgres-shared-table.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/shared-wallet-sql-checks.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "tools/run-shared-table-qa.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "PostgreSQL-testkit (PGlite, roller, fejkpool, motor-QA)",
+   "dom_fore_granskning": "IN",
+   "skal": "Gemensam databasrigg för alla pengar-, behörighets- och HTTP-prov; pglite-pool har 68 läsare och engine-qa drivs av tools/run-engine-qa.mjs.",
+   "filer": [
+    {
+     "fil": "test/fixtures/pglite-pool.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 68,
+     "lases_av_in": [
+      "apps/admin/test/access/partner-login.test.mjs",
+      "apps/admin/test/operators/operator-audit.test.mjs",
+      "apps/admin/test/operators/partner-game-readout.test.mjs",
+      "test/access/account-credentials.mjs",
+      "test/access/craig-login.mjs",
+      "test/access/player-auth-limiter.mjs",
+      "test/access/player-auth.mjs",
+      "test/access/player-password.mjs"
+     ],
+     "importerar_ej_in": [
+      "tools/prepare-api-key-operator.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/fixtures/pglite-roles.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "test/storage/database-roles.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/database-url.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 24,
+     "lases_av_in": [
+      "apps/admin/test/access/studio-native-request.test.mjs",
+      "apps/admin/test/storage/studio-native-runtime.test.mjs",
+      "ops/cloud/test/child-diagnostics.test.mjs",
+      "ops/cloud/test/container-entry.test.mjs",
+      "ops/cloud/test/runtime.test.mjs",
+      "ops/cloud/test/single-origin.test.mjs",
+      "test/access/studio-native-auth-actions.mjs",
+      "test/rooms/shared-room-origins.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/statement-db.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3,
+     "lases_av_in": [
+      "test/access/player-profile-api.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/engine-qa.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "test/access/cloud-admin-bootstrap.mjs",
+      "test/access/game-entry-auth-http.mjs",
+      "test/access/vercel-frontend-origin.mjs",
+      "test/blackjack/blackjack-entry-http.mjs",
+      "test/delivery/run-engine-qa.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/studio-registry/server/document-repository.mjs (RADERA)",
+      "test/fixtures/engine-studio-policy-register.mjs (RADERA)",
+      "test/fixtures/engine-studio-policy.mjs (RADERA)",
+      "test/fixtures/published-chat-authority.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/fixtures/engine-studio-policy.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "test/fixtures/engine-qa.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/engine-studio-policy-register.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/fixtures/engine-qa.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/native-table-fake-pool.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 3
+    }
+   ]
+  },
+  {
+   "namn": "Prov av pengar, sparning och transaktioner",
+   "dom_fore_granskning": "IN",
+   "skal": "Provar levande kod i services/game/server.mjs och shared-room-service: atomisk commit av plånbok, sko och liggare, låsordning, partnersession, poolkö och idempotent mottagare efter commit.",
+   "filer": [
+    {
+     "fil": "test/storage/postgres-native-table.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/storage/postgres-persistence.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "importerar_ej_in": [
+      "apps/admin/lib/studio-document-api.mjs (RADERA)",
+      "packages/presentation/contracts/probe-policy.mjs (RADERA)",
+      "packages/studio-registry/server/document-repository.mjs (RADERA)",
+      "services/game/games/blackjack/native/postgres-native-table.mjs (RADERA)",
+      "services/game/games/blackjack/native/shoe-game.mjs (RADERA)",
+      "services/game/storage/async-partner-api.mjs (RADERA)",
+      "services/game/storage/async-player-chat-memory.mjs (RADERA)",
+      "services/game/storage/async-player-probe-store.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/storage/pglite-pool.mjs",
+     "dom": "IN",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/pool-pressure.mjs",
+     "dom": "IN",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/postgres-presentation-receiver.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "tools/run-shared-table-qa.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Prov av databasroller (minsta behörighet)",
+   "dom_fore_granskning": "IN",
+   "skal": "PostgreSQL tvingar att approllen bara får läsa och skriva enligt matrisen; det är behörighet oavsett hur dealrar skapas, men matrisen innehåller även tal- och Studio-tabeller.",
+   "filer": [
+    {
+     "fil": "test/storage/database-roles.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "importerar_ej_in": [
+      "packages/presentation/contracts/probe-policy.mjs (RADERA)",
+      "services/game/games/blackjack/native/postgres-native-table.mjs (RADERA)",
+      "services/game/games/blackjack/native/shoe-game.mjs (RADERA)",
+      "services/game/storage/async-partner-api.mjs (RADERA)",
+      "services/game/storage/async-player-chat-memory.mjs (RADERA)",
+      "services/game/storage/async-player-probe-store.mjs (RADERA)",
+      "tools/prepare-api-key-operator.mjs (RADERA)",
+      "tools/prepare-lissabon-retirement.mjs (RADERA)"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Migrationskedja, liggare och beredskap",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Beslut: fortsätter den nya stommen dagens numrerade migrationskedja i samma Neon-databas, eller får den ett nytt basschema.",
+   "filer": [
+    {
+     "fil": "test/storage/studio-migrations.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/storage/check-migration-readiness.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/storage/migration-ledgers.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Manuell ögonblicksbild av databasen",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "tools/db-snapshot.mjs har bara dokument som läsare; beslut: ska den vara verktyget som bevisar att data överlever ombyggnaden.",
+   "filer": [
+    {
+     "fil": "test/storage/db-snapshot.mjs",
+     "dom": "IN",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Avslutade engångsmigreringar och deras förberedare",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Provar förberedelseskript för migrationerna 011-014 och schemauppgraderingen, det vill säga avslutade engångsplaner (antagande: de är applicerade).",
+   "filer": [
+    {
+     "fil": "test/storage/api-key-operator-migration.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/storage/player-operator-migration.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/storage/prepare-lissabon-retirement.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/prepare-shared-schema.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/shared-schema-upgrade.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "tools/run-shared-table-qa.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Studio-lagret och dess referensskydd",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Dagens dokumentlager för dealrar, media och paket; beslut: behålls det när dealerytan byggs från games.",
+   "filer": [
+    {
+     "fil": "test/storage/studio-repository.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/reachable-package-references.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/studio-revision-cache.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/storage/studio-postgres-integration.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Lagerkontroller i riktig PostgreSQL för Studio, media och GPU-budget",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Hör till Studio, worker, GPU och rumskonfiguration; beslut om dagens kedja för dealrar.",
+   "filer": [
+    {
+     "fil": "test/fixtures/layer-lock-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/runtime-object-fence-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/moving-budget-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/studio-runtime-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/moving-drift-executor-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/studio-job-queue-sql-checks.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 1,
+     "importerar_ej_in": [
+      "apps/admin/test/fixtures/cloud-presentation.mjs (RADERA)",
+      "packages/presentation/contracts/studio-model.mjs (RADERA)",
+      "packages/presentation/server/presentation-package.mjs (RADERA)",
+      "packages/studio-registry/server/document-contract.mjs (RADERA)",
+      "packages/studio-registry/server/document-repository.mjs (RADERA)",
+      "packages/studio-registry/server/runtime-catalog.mjs (RADERA)",
+      "test/fixtures/runtime-media-catalog.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/storage/studio-job-queue.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Radering av Blob-objekt (retirement)",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Operatörsverktyget för säker radering av Blob-objekt; beslut: används det för att tömma dagens innehåll innan det tas bort, och behövs det därefter.",
+   "filer": [
+    {
+     "fil": "test/media/runtime-object-retirement.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/runtime-retirement-runner.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/media/runtime-speech-provenance.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/fixtures/runtime-object-retirement.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-runner.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 5
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-lock-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/runtime-speech-provenance.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/runtime-speech-provenance-sql-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Uppladdning, inspektion och privat leverans av dealermedia",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Lagring, mätning och leverans av media för dagens Studio-kedja; beslut: vilken mediaväg dealerytan från games använder (studio-memory-pool och runtime-media-catalog har även många Admin-läsare).",
+   "filer": [
+    {
+     "fil": "test/media/layer-asset-store.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/layer-media-inspection.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/managed-media-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/private-media-revalidation.mjs",
+     "dom": "IN",
+     "granskad": true
+    },
+    {
+     "fil": "test/media/background-audio.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/studio-media-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/vercel-presentation-video-origin.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/neon-runtime-catalog.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/media-layout.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/clip-fit-measurement.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/media/lobby-media-derivation.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/fixtures/background-audio.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/layer-media.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6,
+     "lases_av_in": [
+      "apps/admin/test/storage/studio-native-runtime.test.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/media-layout-files.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "apps/admin/test/media/registry/cloud-media-store.test.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/studio-memory-pool.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 28,
+     "lases_av_in": [
+      "apps/admin/test/access/partner-session.test.mjs",
+      "apps/admin/test/storage/studio-native-runtime.test.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/runtime-media-catalog.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 22,
+     "lases_av_in": [
+      "test/fixtures/room-game-config-sql-checks.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/synthetic-dealer.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 4
+    }
+   ]
+  },
+  {
+   "namn": "Dagens mediaregister, engångsimport och pensionerade adresser",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Låser vilka rader media/catalog innehåller, en engångsimport från Git till Neon och att pensionerade adresser svarar som borttagna.",
+   "filer": [
+    {
+     "fil": "test/media/runtime-media-catalog.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/runtime-media-import.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/media/generation-media.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Materialkatalog för dagens bord och miljöer",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Katalogen namnger fem levererade bord och tre miljöer, alltså innehåll som ska bort.",
+   "filer": [
+    {
+     "fil": "test/media/material-catalog.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-material-game.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Klippguide och klippsökning för dagens skapandekedja",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Hör till Forge-platser och importkatalog i dagens kedja för att skapa dealrar.",
+   "filer": [
+    {
+     "fil": "test/media/dealer-clip-guide.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/clip-direction.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Kevins filmbanker och klippbundna filmprofiler",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Bundna till de namngivna bankerna Dragan och PAOW med exakta klipphashar och uppmätta spår, alltså innehåll.",
+   "filer": [
+    {
+     "fil": "test/presentation/filmed/filmed-profile.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/standard-bank-filmed-profile.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/studio-filmed-profile.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/factory-filmed-profile.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-coverage.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-sequence.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-selection.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/filmed-table-projection.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Filmad giv: val, varianter och avläsare",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Generell mekanik för förinspelade givklipp; beslut: visas dealern med filmade klipp i den nya produkten.",
+   "filer": [
+    {
+     "fil": "test/presentation/filmed/filmed-action-ownership.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-choices.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-variant.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-variant-publication.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-variant-readers.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/fixtures/native-room-filmed-variants.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 8,
+     "lases_av_in": [
+      "test/rooms/shared-room-service.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Fryst publicering av dealer till spelet",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Publiceringen från Studio till spelet, med bolagsgrindar; beslut: publiceringsmodellen för dealrar från games.",
+   "filer": [
+    {
+     "fil": "test/presentation/filmed/frozen-dealer-events.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-dealer-idle.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-dealer-presentation.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-presentation-capture.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/native-room-game-material.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/silent-gesture-slots.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/scene-transition-slots.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/lobby-media.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Versionerade paketläsare och gamla paketformat",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Låser bakåtkompatibilitet för paketversionerna v29-v55 och gamla gzip-bytes; när innehållet raderas finns inga gamla paket att läsa.",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/presentation-capabilities.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-capability-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-package-compression.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Dealerval, inträde och idle i spelet",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Val och uppspelning av registrerade dealrar; beslut om dealermodellen (testdatan namnger dagens dealrar och skrivs om även om beteendet blir kvar).",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/registered-idle.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/registered-idle-rules.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/registered-cloud-idle.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/registered-cloud-playback.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/dealer-version-switcher.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-select-dealers.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Händelser från motorn till presentation och partner",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Kontrakt mellan motor, dealerpresentation, OpenClaw och externt partner-API; beslut: finns externt partner-API och AI-dealer i målprodukten.",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/engine-signals.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 1,
+     "lases_av_in": [
+      "tools/run-shared-table-qa.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/presentation/contracts/native-room-game-budget.mjs (RADERA)",
+      "packages/presentation/server/native-room-game-material.mjs (RADERA)",
+      "packages/presentation/server/native-room-speech-clips.mjs (RADERA)",
+      "packages/presentation/server/presentation-package.mjs (RADERA)",
+      "packages/studio-registry/server/document-contract.mjs (RADERA)",
+      "services/game/shared-room/shared-room-filmed-steps.mjs (RADERA)",
+      "test/fixtures/native-room-game-material.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/presentation/runtime/native-observation-publisher.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/native-observation.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/native-partner-events.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/fixtures/partner-db.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Idle-rotation för en namngiven dealer",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Fryst till Dragans exakta referens och takes.",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/idle-rotation.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Lokal filmuppspelning i spelklienten med dagens dealrar",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Stort prov bundet till Astrid, Nora och Dragan och till källsträngar i server.mjs; dagens klientuppspelning ersätts.",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/local-presentation.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/fixtures/native-receipts.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    }
+   ]
+  },
+  {
+   "namn": "Klientens hjälpmoduler för avbrott, videobuffert, ljud och musik",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Levande klientmoduler utan pengar eller behörighet; beslut: behålls dagens spelklient eller ersätts den av casinos.",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/abort-signals.mjs",
+     "dom": "IN",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/runtime/verified-video-buffer.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/table-audio.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/table-music.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Dagens bordslayout, kortöverlägg och utseende",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Låser placering, mått och utseende i dagens bordsvy, som ersätts av casinos blackjackbord.",
+   "filer": [
+    {
+     "fil": "test/presentation/layout/action-placement.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/card-view.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/game-overlay-layout.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/local-card-overlay.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/background-backdrop.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Scenkomposition, bakgrundsmotor och klippanpassning",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Lagerkomposition av dealer, bord och bakgrund; beslut: finns sådan komposition när utseendet kommer från casino och dealrar från games (testdatan clip-fit-noise är innehåll och går bort oavsett).",
+   "filer": [
+    {
+     "fil": "test/presentation/layout/background-experience.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/background-pan.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/background-playback-policy.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/background-playback.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/composition-anchors.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/composition-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/dealer-source-fit.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/clip-fit-measure.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/presentation-layers.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/layout/scene-layout-publication.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/runtime/background-zones.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/fixtures/clip-fit-noise.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Studios förhandsmätning av klipp och lobbybild",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Motorns /studio-routes i dagens skapandekedja.",
+   "filer": [
+    {
+     "fil": "test/presentation/preview/studio-clip-fit.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/presentation/preview/studio-lobby-media.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Tema och CSS-kontrakt för dagens gränssnitt",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Låser CSS, markup, kontrastvärden per dagens tema och byggvalideraren för dagens Admin.",
+   "filer": [
+    {
+     "fil": "test/presentation/theme/admin-tailwind.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/theme/ui-tokens.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "test/presentation/theme/ui-motion.mjs",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Dealerchatt, minne och sond (OpenClaw)",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Chatt med AI-dealer är inte nämnd i målprodukten; beslut: ska den finnas.",
+   "filer": [
+    {
+     "fil": "test/speech/chat/chat-decision-player.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/chat-presentation-context.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/chat-response.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/dealer-chat-visibility.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/openclaw-chat-contract.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/player-chat-memory.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/player-probe.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/product-chat-http.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/registered-chat-context.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/registered-chat-memory.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/fixtures/published-chat-authority.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3,
+     "lases_av_in": [
+      "test/fixtures/engine-qa.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Svarsbibliotek för tal",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Sparade talsvar i Neon och Blob, del av talkedjan.",
+   "filer": [
+    {
+     "fil": "test/speech/chat/speech-reply-library.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/chat/speech-reply-repository.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/fixtures/speech-replies.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Genererat tal: leverantörer, ström, journal och relä",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Talkedjan (dagens sätt att skapa talande dealrar); produktbeslut om tal.",
+   "filer": [
+    {
+     "fil": "test/speech/generated/cartesia-source.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/dealer-speech-reference.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/dealer-speech-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/elevenlabs-source.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-chat.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-session.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-stream.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-stream-player.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/lab-speech-bridge.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/platform-native-websocket.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "importerar_ej_in": [
+      "apps/web/api/platform-lipsync-worker.mjs (RADERA)",
+      "apps/web/api/platform-speech-stream.mjs (RADERA)",
+      "services/game/speech/auth.mjs (RADERA)",
+      "services/game/speech/relay.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "test/speech/generated/postgres-speech-journal.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/relay.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/speech-journal-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/generated/speech-startup.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/fixtures/speech-memory-pool.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 6,
+     "lases_av_in": [
+      "test/fixtures/shutdown-process.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/generated-speech-stream-fetch.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2,
+     "lases_av_in": [
+      "test/access/game-entry-auth-http.mjs",
+      "test/blackjack/blackjack-entry-http.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/shutdown-process.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 1,
+     "lases_av_in": [
+      "ops/cloud/test/shutdown.test.mjs"
+     ],
+     "importerar_ej_in": [
+      "services/game/speech/generated/generated-speech-session.mjs (RADERA)",
+      "services/game/speech/generated/speech-journal-runtime.mjs (RADERA)",
+      "services/game/speech/postgres-speech-journal.mjs (RADERA)",
+      "services/game/speech/relay.mjs (RADERA)",
+      "test/fixtures/speech-memory-pool.mjs (RADERA)"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Rörligt tal: bank, plan, GPU-drift och spelare",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "GPU-baserad läppsynk för dagens dealrar; produktbeslut om talkedjan (talbankerna själva är innehåll).",
+   "filer": [
+    {
+     "fil": "test/speech/moving/build-moving-speech-bank.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/dealer-moving-speech-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-controller.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-diagnostics.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-executor.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-observer.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-warm.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-bank-artifacts.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-bank.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-budget.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-capacity.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-deal-integration.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-deal-plan.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-frame-layer.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-idle-plan.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-opening-deal.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-pcm.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-plan.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-platform-callback.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-player.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-registry.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-room-relay.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-room-source.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-runpod.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-session.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-source-frames.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-sources.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-stream-checks.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-transport.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-trial.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/platform-moving-speech.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/moving/postgres-moving-drift.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/moving-capacity.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 7
+    },
+    {
+     "fil": "test/fixtures/moving-source-mp4.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/moving-speech-frame-layer.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/moving-speech-player.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Inspelade repliker och talkö",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Uppspelning av dealerrepliker; produktbeslut om tal.",
+   "filer": [
+    {
+     "fil": "test/speech/playback/recorded-speech-selection.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/playback/recorded-speech.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/playback/speech-playback.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    },
+    {
+     "fil": "test/speech/playback/speech-pose-gate.mjs",
+     "dom": "RADERA",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Fixturer som beskriver dagens dealrar, bord, bakgrunder och klippbanker",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Innehållsfixturer (dagens filmbanker, historiska dealrar, gammal bordsgeometri); OBS IN-provet test/blackjack/blackjack-table.mjs och många Admin-prov importerar dem och måste få syntetiska ersättare.",
+   "filer": [
+    {
+     "fil": "test/fixtures/native-room-game-material.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 44,
+     "lases_av_in": [
+      "test/blackjack/blackjack-table.mjs",
+      "test/presentation/runtime/postgres-presentation-flow.mjs",
+      "test/rooms/shared-room-access.mjs",
+      "test/rooms/shared-room-command-service.mjs",
+      "test/rooms/shared-room-layout.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/filmed-presentation.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 4
+    },
+    {
+     "fil": "test/fixtures/background-experience-full.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 2
+    },
+    {
+     "fil": "test/fixtures/historical-dealer-project.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 3
+    },
+    {
+     "fil": "test/fixtures/portrait-room-entry.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 6,
+     "lases_av_in": [
+      "test/operators/public-operators.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/saved-table-geometry.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 6,
+     "lases_av_in": [
+      "apps/admin/test/access/partner-session.test.mjs",
+      "apps/admin/test/rooms/room-lifecycle.test.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/snabb-delivery.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 4
+    }
+   ]
+  },
+  {
+   "namn": "Avslutad K04-QA för delat rum",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Särskild QA-adapter för en avslutad kontrollpunkt med ett enda prov som läsare.",
+   "filer": [
+    {
+     "fil": "test/fixtures/k04-shared-room-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Fixtur för bolag och publicerade paket",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Bolagsrader och publiceringskedja ihop med dagens paketformat; beslut: publiceringsmodellen per bolag (bolagsisoleringen ska finnas kvar).",
+   "filer": [
+    {
+     "fil": "test/fixtures/admin-publication-chain.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "apps/admin/test/navigation/next-page-navigation.test.mjs"
+     ]
+    },
+    {
+     "fil": "test/fixtures/operator-package-sql.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 3
+    }
+   ]
+  },
+  {
+   "namn": "Hjälpare för OpenClaw- och leveransprov",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Följer sina läsare: OpenClaw-paketering, CI-urval och workflowprov.",
+   "filer": [
+    {
+     "fil": "test/fixtures/copy-openclaw-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 1
+    },
+    {
+     "fil": "test/fixtures/yaml-subset.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    }
+   ]
+  }
+ ]
+}

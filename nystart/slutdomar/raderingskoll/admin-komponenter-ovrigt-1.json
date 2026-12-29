@@ -1,0 +1,291 @@
+{
+  "id": "admin-komponenter-ovrigt-1",
+  "omrade": "admin-komponenter-ovrigt",
+  "provade": [
+    {
+      "fil": "apps/admin/components/admin/kit/confirm-dialog.test.mjs",
+      "haller": true,
+      "bevis": "Provar gamla kitets dialog, som raderas. Kravet står på IN-filen apps/admin/components/portal/form.tsx:114-130 i slutdomen."
+    },
+    {
+      "fil": "apps/admin/components/admin/kit/dialog.tsx",
+      "haller": true,
+      "bevis": "Gammal kopia. Samma lås, fokus och säkra val finns i IN-filen apps/admin/components/portal/form.tsx:42-130."
+    },
+    {
+      "fil": "apps/admin/components/admin/kit/kit.tsx",
+      "haller": true,
+      "bevis": "Bara knappstilar och cn för talets kort. Portalens knappar i portal/ui.tsx är IN."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/admin-client.d.mts",
+      "haller": true,
+      "bevis": "Typer för klippfack, videoregister och dagens katalog. Bär ingen regel."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/admin-client.test.mjs",
+      "haller": true,
+      "bevis": "Provar klippbindning och projektets sparning. Konflikt vid gammal revision är krav B3 i skyddsnat.md."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-background-loop.d.mts",
+      "haller": true,
+      "bevis": "Typer för betald bakgrundsloop hos Runway, som utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-background-loop.mjs",
+      "haller": true,
+      "bevis": "Runway-loop. Regeln att ett osäkert köp aldrig beställs om bärs av purchases, läget unknown (datamodell.md:119)."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-background.d.mts",
+      "haller": true,
+      "bevis": "Typer för AI-bakgrund och AI-bordsgrafik, som utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-background.mjs",
+      "haller": true,
+      "bevis": "Beställer och registrerar AI-bilder mot betalning, passade mot filmade kortlägen. Båda utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-proposal-preview.d.mts",
+      "haller": true,
+      "bevis": "Typer för AI-förslagets förhandsvisning, som utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-proposal-preview.mjs",
+      "haller": true,
+      "bevis": "Ren geometri för AI-förslag över filmad dealer. Utgår med film och AI-bilder."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/ai-proposal-preview.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara AI-förslagets två ramar och varningsmärke. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/blocker-view.d.mts",
+      "haller": true,
+      "bevis": "Typer för paketpubliceringens stoppkoder."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/blocker-view.test.mjs",
+      "haller": true,
+      "bevis": "Låser texter och länkar för paketets och klippens stoppkoder. Paketkedjan utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-fit.d.mts",
+      "haller": true,
+      "bevis": "Typer för mätning av filmklippens passning."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-fit.mjs",
+      "haller": true,
+      "bevis": "Mäter MP4-klipp mot dealerns grundloop. Film utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-fit.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara filmklippens passning. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-layout.d.mts",
+      "haller": true,
+      "bevis": "Typer för klippkartans kort och grupper."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-layout.mjs",
+      "haller": true,
+      "bevis": "Ordnar klippkartans fack och räknar bord som delar klippbank. Klippkartan utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-layout.test.mjs",
+      "haller": true,
+      "bevis": "Provar klippkartans layout och klippens roller. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-policy.d.mts",
+      "haller": true,
+      "bevis": "Typer för klippens körregler."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/clip-policy.mjs",
+      "haller": true,
+      "bevis": "Väljer filmklipp efter vila, spelhändelse, chattfras och OpenClaw. Inget utfall räknas här."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/clip-intake.d.mts",
+      "haller": true,
+      "bevis": "Typer för intag av filmklipp."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/clip-intake.mjs",
+      "haller": true,
+      "bevis": "Sorterar släppta filmfiler till klippfack. Behörigheten prövas inte här utan på servern."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/clip-intake.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara filmintagets listor, sökvägar och fack. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.d.mts",
+      "haller": true,
+      "bevis": "Typer för dealerns filmbank och klippreferenser."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.test.mjs",
+      "haller": true,
+      "bevis": "Provar vem som äger filmklipp och var de används. Filmbanken utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-coverage.d.mts",
+      "haller": true,
+      "bevis": "Typer för filmbankens täckning."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-directory.d.mts",
+      "haller": true,
+      "bevis": "Typer för två hjälpfunktioner i dagens dealerregister."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-directory.test.mjs",
+      "haller": true,
+      "bevis": "Dealer-id ur namn. Reserverade namn finns i IN-filen packages/presentation/contracts/dealer-identity.mjs; unik slug i datamodell.md."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-import.d.mts",
+      "haller": true,
+      "bevis": "Typer för import av filmklipp."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-import.mjs",
+      "haller": true,
+      "bevis": "Klassar filmklipp och registrerar dealer i projektdokumentet. Id-regeln finns i IN-filen dealer-identity.mjs, revisionen i B3."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-import.test.mjs",
+      "haller": true,
+      "bevis": "Provar klippimport och dealerregistrering med revision. Revisionskravet är B3 i skyddsnat.md."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-version-status.d.mts",
+      "haller": true,
+      "bevis": "Typer för tre statusord i dagens filmstudio."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/dealers/dealer-version-status.mjs",
+      "haller": true,
+      "bevis": "Statusord för mätta miljöversioner i dagens filmstudio. Påverkar ingen publicering."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/demo-builder.d.mts",
+      "haller": true,
+      "bevis": "Typer för demolänkar och API-nycklar, som utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/demo-builder.mjs",
+      "haller": true,
+      "bevis": "Skapar demonyckel, länk och påfyllning. Utgår; gränsprofilernas påfyllning finns i IN-filen packages/presentation/contracts/room-game-config.mjs."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/environment-workspace.d.mts",
+      "haller": true,
+      "bevis": "Typer för dagens miljöredigerare. Vakten mot osparat arbete finns i IN-filen use-leave-guard.ts."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/lobby-media.d.mts",
+      "haller": true,
+      "bevis": "Typer för lobbybild ur dealerns filmloop."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/lobby-media.mjs",
+      "haller": true,
+      "bevis": "Skär lobbybild och loop ur filmad grundloop. Scenversionens stillbild ersätter (MALBILD.md:231)."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/lobby-media.test.mjs",
+      "haller": true,
+      "bevis": "Provar lobbybild ur filmloop. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/media-timing.d.mts",
+      "haller": true,
+      "bevis": "Typer för mätning av filmklippens speltid."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/media-timing.mjs",
+      "haller": true,
+      "bevis": "Mäter MP4-klippens längd. Bordets tider kommer i stället ur rörelserna (MALBILD.md:264)."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/media-timing.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara filmklippens tidsmätning. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/pending-deletions.test.mjs",
+      "haller": true,
+      "bevis": "Städning från öppen flik. Att fil raderas först när inget pekar på den är krav (skyddsnat.md:265, MALBILD.md:232)."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/room-quick-create.d.mts",
+      "haller": true,
+      "bevis": "Typer för skapande av bord ur klippbank och paket."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/room-quick-create.test.mjs",
+      "haller": true,
+      "bevis": "Samma nyckel efter osäkert svar är krav U3 och provas i IN-provet apps/admin/test/admin/admin-company-pages.test.mjs:249."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/room-release.d.mts",
+      "haller": true,
+      "bevis": "Typer för paketpubliceringens jämförelse och kvitto."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/room-release.test.mjs",
+      "haller": true,
+      "bevis": "Paketpublicering. Okänt svar läses om i IN-filen apps/admin/components/table-card-flow.mjs:120; revision och transaktion är B3 och U2."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.d.mts",
+      "haller": true,
+      "bevis": "Typer för roulettens filmklipp."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.mjs",
+      "haller": true,
+      "bevis": "Binder filmklipp till roulette. Inga regler för utfall. Film och roulette utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.test.mjs",
+      "haller": true,
+      "bevis": "Provar roulettens klippkoppling. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.d.mts",
+      "haller": true,
+      "bevis": "Typer för scenens förhandsvisning med filmad dealer."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.mjs",
+      "haller": true,
+      "bevis": "Väljer viloklipp, bakgrund och bordsbild till förhandsvisningen. 3D-scenen ersätter."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.test.mjs",
+      "haller": true,
+      "bevis": "Provar valet av viloklipp i förhandsvisningen. Koden utgår."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/scenes/scenes-page.test.mjs",
+      "haller": true,
+      "bevis": "Provar dagens miljöredigerare. Lämna-vakten finns i IN-filen use-leave-guard.ts, sparat utkast mot revision i B3."
+    },
+    {
+      "fil": "apps/admin/components/admin/lib/scenes/table-standard-view.d.mts",
+      "haller": true,
+      "bevis": "Typer för status mot den filmade bankens bordsstandard."
+    }
+  ]
+}

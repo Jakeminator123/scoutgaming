@@ -1,0 +1,202 @@
+{
+ "id": "kontroll-admin-komponenter-ovrigt",
+ "omrade": "admin-komponenter-ovrigt",
+ "provade": [
+  {
+   "fil": "apps/admin/components/partner/views/dealers.jsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "partner/views/dealers.jsx:28-37 läser lobbybild och loop ur det frysta paketet; behörigheten avgörs på servern (workspace-surface-page.tsx:69-73), inte här."
+  },
+  {
+   "fil": "apps/admin/components/portal/dealer-media.tsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Bland filer som blir IN läses den bara av provet partner-workspace-visual.test.mjs, som slutdomen redan tar upp; vyn dealers.jsx:17 raderas."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/deletion.test.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Raderna 48, 68, 100 och 187 bär kravet om kvitto och felord, men 120, 198, 216 och 230 gäller material, klipp och scen. Kravet står i skälet. U7 i skyddsnat.md:120 nämner dock inte att klienten aldrig upprepar en radering."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/pending-deletions.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "pending-deletions.mjs:24-37 samordnar bara städning i samma flik. Regeln om att inget får peka på filen ligger på servern (skyddsnat.md avsnitt 6.1)."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "deletion.mjs:1 använder bara lifecycleMessage. Meningarna i dealer-bank-lifecycle.mjs:43-82 gäller dealer, klipp och media."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/room-release.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Bygger på paketets förhandsvisning. Kravet står i skälet, men hänvisningen till U2 och U3 räcker inte: room-release.test.mjs:252 kräver att ett okänt 5xx inte sägs vara misslyckat, och det står inte i skyddsnat.md:115-116."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/room-quick-create.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "room-quick-create.mjs:4-10 bygger på scenmodell, klipptäckning och mätning. Kravet om samma nyckel vid osäkert svar (room-quick-create.test.mjs:108) täcks av U3."
+  },
+  {
+   "fil": "apps/admin/components/partner-appearance-state.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "appearanceReceipt (rad 24-34) prövar bolagets id men i övrigt paketrevision, utkast och utseende. Kontrollen är överförd till table-card-flow i slutdomen."
+  },
+  {
+   "fil": "apps/admin/components/partner-appearance-loader.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "partner-team-loader.mjs:4 och views/rooms.jsx:8 behöver bara brandingApiBase, tre rader (partner-appearance-loader.mjs:6-8). Slutdomen löser det."
+  },
+  {
+   "fil": "apps/admin/components/partner-preview-media.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "partner-preview-media.mjs:15-27 läser det frysta paketets media. Bara displayLabel och choiceInitials används av IN-filer, och de går att skriva om direkt."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/dealers/dealer-directory.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad. dealer-directory.mjs:9-20 undviker också reserverade och pensionerade namn via isNewDealerId. En unik kolumn (datamodell.md:101) täcker inte reserverade namn, men den regeln ägs av packages/presentation/contracts/dealer-identity.mjs."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/admin-client.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad. Kopplar klipp till fack (admin-client.mjs:14-272). Ingen fil med slutdomen IN importerar den."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/environment-workspace.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad. Läser scener och spärrar navigering under uppladdning (environment-workspace.mjs:44-67). Ingen revision prövas här."
+  },
+  {
+   "fil": "apps/admin/components/admin/tools/scene-publication.tsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad. scene-publication.tsx:87-104 publicerar en placering i paketet via partner/branding."
+  },
+  {
+   "fil": "apps/admin/components/studio-content.test.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, öppnad. De tre proven (raderna 46, 64 och 72) gäller klippfack, visningsnamn och gammal sidväxling."
+  },
+  {
+   "fil": "apps/admin/components/openclaw-workspace.tsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, prövat genom importerna och namnen i openclaw-workspace.test.mjs. Bara OpenClaw-inställningar; page-template.mjs har ingen annan läsare än sitt prov, som också raderas."
+  },
+  {
+   "fil": "apps/admin/components/admin/tool-css/globals.css",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Gruppbeslut, prövat genom läsarna. Laddas bara av admin/tool-surface.tsx:9, som raderas. delete-dialog.tsx använder portalens fm-klasser (rad 28-60)."
+  },
+  {
+   "fil": "apps/admin/components/partner/views/help.jsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Mejlet saknar mottagare (help.jsx:27) och sidan gör inget anrop."
+  },
+  {
+   "fil": "apps/admin/components/partner/views/integration.jsx",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Visar API-nycklar och startadress, som beslut 6 lägger utanför. Bolagsfiltret för nycklar i partner-workspace-context.mjs:11-15 faller med dem."
+  },
+  {
+   "fil": "apps/admin/components/partner/views/report-figures.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Domen IN håller men inte sättet flytta: amountsOf (rad 17) läser staked och returned, och formatMoney (rad 47-50) visar talet som det är. settlements lagrar staked_minor och returned_minor i hela ören (datamodell.md:84)."
+  },
+  {
+   "fil": "apps/admin/components/partner/views/reports.jsx",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Domen håller men inte flytta: reports.jsx:7 hämtar CurrencySwitch ur overview.jsx, som skrivs om."
+  },
+  {
+   "fil": "apps/admin/components/portal/ui.tsx",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Flytta håller, men kravet stämmer inte: ConfirmDialog i ui.tsx:139-152 saknar busy och låsning. Det beteendet finns i form.tsx (ConfirmDialog med busy och initialFocus cancel)."
+  },
+  {
+   "fil": "apps/admin/components/portal/portal-toaster.tsx",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Domen håller men inte flytta: utseendet ligger i command-palette.css:67-74, inte i portal.css eller en egen fil."
+  },
+  {
+   "fil": "apps/admin/components/admin/lib/economy-journal.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Bär skyddet i luckor.json om valutor. Bind_om är rätt: rad 31-33 godtar decimaltal och rad 3-9 har solobordets och roulettes händelser."
+  },
+  {
+   "fil": "apps/admin/components/workspace-surface-page.tsx",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Servern läser data och nekar före rendering (rad 50-61). Importerna leder till filer som i dag är IN."
+  }
+ ],
+ "andringar": [],
+ "satt_andringar": [
+  {
+   "filer": [
+    "apps/admin/components/partner/views/report-figures.mjs"
+   ],
+   "satt": "bind_om",
+   "skal": "Filen räknar i kronor med decimaler (rad 4, 17 och 47-50) medan settlements lagrar hela ören (datamodell.md:84), så flyttad ordagrant kan den visa belopp hundra gånger för stora."
+  },
+  {
+   "filer": [
+    "apps/admin/components/partner/views/reports.jsx"
+   ],
+   "satt": "bind_om",
+   "skal": "Rad 7 importerar CurrencySwitch ur overview.jsx, som skrivs om, och den läser samma belopp som report-figures.mjs."
+  },
+  {
+   "filer": [
+    "apps/admin/components/portal/portal-toaster.tsx"
+   ],
+   "satt": "bind_om",
+   "skal": "Stilen .sg-toaster ligger i command-palette.css:67-74 och måste flyttas ut, annars tappar kvittona sitt utseende om sökpaletten stryks."
+  },
+  {
+   "filer": [
+    "apps/admin/components/portal/charts.tsx",
+    "apps/admin/components/partner/views/overview-visuals.tsx",
+    "apps/admin/components/partner/partner-session-actions.module.css"
+   ],
+   "satt": "bind_om",
+   "skal": "De har --sg-färgerna direkt i koden (charts.tsx:13 och 22, overview-visuals.tsx:50 och 69), och slutdomen byter samma färger i portal.css."
+  },
+  {
+   "filer": [
+    "apps/admin/components/partner/partner-workspace.tsx"
+   ],
+   "satt": "bind_om",
+   "skal": "Den har fasta adresser till /admin-app, /admin och /lobby (rad 15 och 33), samma sorts adresser som slutdomen vill byta i inloggningen."
+  }
+ ],
+ "formatfel": [],
+ "allvarligast": [
+  "report-figures.mjs får inte flyttas ordagrant: den räknar i kronor med decimaler, men settlements lagrar hela ören (datamodell.md:84). Utan omräkning kan bolagets och chefens belopp visas hundra gånger för stora. Sättet ska vara bind_om, med ett prov som börjar i ören.",
+  "Regeln att ett okänt svar aldrig visas som lyckat eller misslyckat, och aldrig skickas om av sig självt, saknar egen rad för publicering och radering i skyddsnat.md. Slutdomen hänvisar till U2, U3 och U7, men de säger bara transaktion, nyckel och kvitto. Lägg till regeln innan room-release.test.mjs och deletion.test.mjs raderas.",
+  "Kravet att bekräftelsedialogen låses medan åtgärden körs gäller bara form.tsx. ConfirmDialog i ui.tsx:139-152 saknar låsning men används av views/team.jsx:131. Välj en dialog i den nya stommen, den i form.tsx."
+ ]
+}

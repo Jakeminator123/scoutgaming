@@ -1,0 +1,179 @@
+{
+ "id": "kontroll-admin-lib-dealers-rum",
+ "omrade": "admin-lib-dealers-rum",
+ "provade": [
+  {
+   "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "slutdom": "RADERA",
+   "haller": false,
+   "bevis": "Rad 55-75 och 392-420 bär det skyddade beteendet i luckor.json (skapa har idempotensnyckel), och skyddsnat.md U3 pekar ut just den här filen som dagens kod. Skälet säger att allt står i U1-U4, men tre delar står inte där: samma nyckel med annat innehåll ger 409 (rad 402-411), en nyckel från ett borttaget bord får inte återanvändas (rad 413-416) och bolagslåset tas före prövningen (rad 396-397)."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-release.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Rad 1-15 och importerna på rad 16-48: allt fryser om och jämför paket, utseendeutkast och klipp. En transaktion, bolagslås (rad 752-758) och läst revision bärs av U2, B3 och packages/operators/server/operator-store.mjs som facit."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/presentation-room-client.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Allt utom omförsöket prövar paketets förhandsvisning och förmågor. Kravet är skärpt i koden: 409 släpper nyckeln, ett osäkert svar behåller den och låser formuläret (createPresentationRoomController, sista catch-blocket); skriv in båda i det nya provet av U3."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "skriv_om är rätt: rad 5-11 importerar film, tal och paket. Men hindret säger att publishNewRoom (rad 159) raderas; den funktionen är källan till att ett nytt spel och dess första inställningar blir en version i samma transaktion och ska läsas som facit. test/fixtures/room-game-config-sql-checks.mjs kör Admins handlers (rad 281) och måste bindas till bolagets väg när Admins skrivväg försvinner."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-game-config-client.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Kvittot prövas mot bolag, bord och värden (receipt och publishedReceipt), och ett brutet svar kastar fel i stället för att räknas som lyckat (send). Läses av apps/admin/components/table-card-flow.mjs:18."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-limit-profiles.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Enda importen är ROOM_LIMIT_PRESETS (rad 1) ur packages/presentation/contracts/room-game-config.mjs, som är IN i området presentation. flytta håller."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/partner-room-selection.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Inga importer. Främmande, dubbla och ogiltiga id ger unavailable (initialPartnerRoomSelection); provet apps/admin/test/rooms/partner-room-selection.test.mjs är IN. Filtret är bara klient; servern skyddar bolagsgränsen."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Fälten för nivå och språk med orsak (settingsField) och stoppet före sändning (tableCardPlan) behövs. Större delen (layerField, ownLook, blockers, roomMaterialDraft) hör till lager och eget tema och ska inte skrivas om. Området admin-komponenter-ovrigt säger också att filen bara är facit."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/table-card.d.mts",
+   "slutdom": "IN",
+   "haller": true,
+   "bevis": "Typerna följer table-card.mjs och går upp i samma TypeScript-fil."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Domen håller: lifecycleProject flyttar repliker, vilolägen och klippolicy. Lösningen för läsaren håller inte: test/rooms/shared-room-access.mjs:390-409 prövar att bordet går att spela när dealern är arkiverad, väntar på radering, raderad eller saknas. Pausat bord ger 403 och prövas redan på rad 380, så bytet tar bort kravet."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-deletion.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Importerar dealer-retirement.mjs och ../studio-media-deletion.mjs, som båda blir RADERA. Kontroll, token och konflikt vid ändring (publicCheck och deleteDealer) bärs av U7. Ta även med att behörigheten prövas igen i transaktionen (stillAuthorized)."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-retirement.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Importerar filmade profiler, uppspelning och fryst infångning (importraderna överst). Regeln om ersättare är en öppen fråga som bara står under viktigast."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Token räknas över projekt, administration, klipp och alla bolags paket (readWithin); dokumenten och paketen försvinner. Principen att token täcker allt som planen läste ska in i U7."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-remains.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Importerar dealer-forge-store.mjs och dealer-archive.mjs. Läsaren apps/admin/lib/admin-pages.ts:6 använder den bara i readAdminDealerStudios, som också försvinner."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-forge-service.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Runwaykedja. purchases i datamodell.md har UNIQUE (job_id, step) och läget unknown, så köpet blir ett. En del saknas där: samma begäran med annat innehåll ger 409 (createJob, sameRequest, forge_request_reused); skriv det i kravet för köp."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-forge-store.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "SQL mot forge_jobs och forge_dealers, som datamodell.md rad 166 stryker. Att två pollare inte sparar samma resultat (updateJob med expectedStatus) hör till de nya jobben."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-forge-api.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Rutterna gäller /api/forge. apps/admin/test/access/studio-native-request.test.mjs bygger API:t på åtta ställen från rad 191 till 305, så hela den delen behöver en ny skyddad rutt, inte ett enda fall."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-forge-images.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Avviker från gruppen: inspectStudioImage (rad 26) är en allmän kontroll av uppladdad stillbild (typ mot innehåll, 64 miljoner bildpunkter, en bild, vridning). Signatur och struktur bärs av packages/shared/image-signature.mjs, som är IN; måttgränsen och avkodningen måste skrivas i studions nya uppladdning."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-lobby-media-api.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Bygger lobbybilden ur filmad grundloop (registered-idle.mjs). Hänvisningen till U8 är fel: U8 gäller utlämning av fil. Kontroll av uppladdat innehåll bärs av packages/shared/image-signature.mjs."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-studio-service.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Importerar filmed-profiles/studio-profile.mjs och table-standard.mjs (rad 7 och 9); scenerna ligger i forge_dealers."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-archive.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Reglerna gäller filmbankens standardbord (STANDARD_TABLES ur filmed-profiles/registry.mjs). Enda läsare utanför området är apps/admin/lib/layer-asset-deletion.mjs, som är RADERA."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-import-model.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "openAiModelConnection läses även av apps/admin/lib/ai-background-api.mjs:10, men den är RADERA enligt beslut 6."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/talbank-bank.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Kontrollerar en talbank mot services/game/speech/moving; tal är inte med (beslut 3)."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/snabb-import-plan.mjs",
+   "slutdom": "RADERA",
+   "haller": true,
+   "bevis": "Läses bara av snabbkedjan: services/studio-worker/kinds/snabb.mjs:29 och pipelines/snabblage/lib/leverans.mjs:10, som båda är RADERA."
+  }
+ ],
+ "andringar": [
+  {
+   "grupp": "Publicering av spelbord med fryst presentationspaket",
+   "filer": [
+    "apps/admin/lib/rooms/presentation-room-api.mjs"
+   ],
+   "fran": "RADERA",
+   "till": "IN",
+   "skal": "Filen är källan till det skyddade beteendet att skapa ett spel exakt en gång (rad 55-75 och 392-420), och tre delar av det står varken i skyddsnat.md U1-U4 eller i datamodell.md."
+  }
+ ],
+ "satt_andringar": [
+  {
+   "filer": [
+    "apps/admin/lib/rooms/presentation-room-api.mjs"
+   ],
+   "satt": "skriv_om",
+   "skal": "Bara facit: läs rad 55-75 och 392-420 om nyckel, lås, omförsök och konflikt; allt om lager, scener, film och paket raderas och ingen import följer med."
+  }
+ ],
+ "formatfel": [
+  "radera_med_lasare för apps/admin/lib/rooms/presentation-room-api.mjs är ofullständig: ruttnamnet presentation-room står också i apps/admin/lib/studio-admin-contract.mjs (rad 28, 32 och 81) och packages/studio-access/studio-access-policy.mjs (rad 45), som båda är IN.",
+  "fragor är tom, men viktigast innehåller två val som ledaren måste göra: ersättare eller paus när en dealer tas bort, och var lobbyns bild sparas."
+ ],
+ "allvarligast": [
+  "Att skapa ett spel saknar skydd mot dubbla klick i det nya schemat: datamodell.md har request_id på game_versions men inte på games, så två utkast kan skapas. presentation-room-api.mjs bör vara facit (IN, skriv_om), och games behöver en egen begäransnyckel.",
+  "Lösningen för test/rooms/shared-room-access.mjs:390-409 tar bort ett krav: bordet ska gå att spela när dealern eller dekoren saknas. Skriv om fallet till en 3D-docka som är raderad eller inte går att ladda, inte till ett pausat spel, som rad 380 redan prövar.",
+  "Vid sammanslagningen: området admin-komponenter-ovrigt har RADERA med tom fillista på gruppen Spelbordskortet, som också innehåller fyra IN-filer (table-card.tsx, table-card.css, table-card-flow.mjs och table-card-flow.d.mts). Tolkas tom lista som hela gruppen raderas de, och då faller skälet för table-card.mjs här. Låt tom lista bara gälla filer som var OSAKER."
+ ]
+}

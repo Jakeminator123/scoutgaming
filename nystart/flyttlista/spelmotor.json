@@ -1,0 +1,334 @@
+{
+ "id": "spelmotor",
+ "filer": [
+  {
+   "fil": "services/game/access/partner-operator.mjs",
+   "plats": "grund/bolag",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Skrivs om till regeln att spelarens bolag är spelets bolag eller Scout och att båda är aktiva; nyckelfunktionerna försvinner, så prövningen i grund/konton (steg 4) får inte läsa filen."
+  },
+  {
+   "fil": "services/game/games/blackjack/core.mjs",
+   "plats": "spel/blackjack/karna/regler.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Importen av slumpen på rad 10 pekas mot grund/slump/kvitto.ts, och samma frö ska ge samma runda som i facit."
+  },
+  {
+   "fil": "services/game/games/blackjack/presentation/outbox-presentation.mjs",
+   "plats": "spel/blackjack/spelbord",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Filmdelen på rad 7 och 28-31 klipps, ett dolt kort får aldrig följa med, och filen tas bort i steg 8."
+  },
+  {
+   "fil": "services/game/games/blackjack/presentation/postgres-receiver.mjs",
+   "plats": "grund/spelbord",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Får översättaren ur outbox-presentation.mjs som argument i stället för import, och tas bort med utkorgen i steg 8."
+  },
+  {
+   "fil": "services/game/games/blackjack/round.mjs",
+   "plats": "spel/blackjack/karna/runda.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": ""
+  },
+  {
+   "fil": "services/game/games/blackjack/shoe-proof.mjs",
+   "plats": "spel/blackjack/karna/skobevis.ts",
+   "aven": [
+    "grund/slump/kvitto.ts"
+   ],
+   "etapp": 4,
+   "steg": 2,
+   "not": "digest på rad 9 flyttas till kvitto.ts, eftersom revisionskedjan i grund/spelbord också läser den; nycklarnas ordning får inte ändras."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/audit-chain.mjs",
+   "plats": "grund/spelbord",
+   "aven": [
+    "spel/blackjack/spelbord/skoavslut.ts"
+   ],
+   "etapp": 4,
+   "steg": 6,
+   "not": "shoeClosingEvidence (rad 32) och SHOE_RESERVE_POLICY (rad 6) går till skoavslut.ts, digest läses ur kvitto.ts, och ett prov visar samma hash som den gamla koden."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/coordinator.mjs",
+   "plats": "spel/blackjack/spelbord/koordinator.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Film och uppspelning klipps enligt målbildens rad, rad 192 blir cfg.leadMs + draws * cfg.cardMs, och WalletDenied och ledgerKey läses ur grund/planbok."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/ports.mjs",
+   "plats": "grund/spelbord",
+   "aven": [
+    "grund/planbok"
+   ],
+   "etapp": 4,
+   "steg": 6,
+   "not": "WalletDenied och ledgerKey tas ut redan i steg 3 till grund/planbok, och resten kommer i steg 6."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/postgres-runtime.mjs",
+   "plats": "grund/spelbord",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Koordinatorn som förval (rad 2 och 57) tas bort och skickas in av spelservern, eftersom grund inte får läsa spel."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/postgres-store.mjs",
+   "plats": "grund/spelbord",
+   "aven": [
+    "spel/blackjack/spelbord"
+   ],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Bara urvalet på rad 197 och tidskontrollen på rad 319 går till spel/blackjack/spelbord; skornas SQL (rad 239-252) stannar."
+  },
+  {
+   "fil": "services/game/games/blackjack/table/postgres-wallet.mjs",
+   "plats": "grund/planbok",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Rad 2 byts mot egna feltyper i grund/planbok, och ett prov per nekat fall visar att koordinatorn känner igen dem."
+  },
+  {
+   "fil": "services/game/games/core-boundary.json",
+   "plats": "granser.json",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Skrivs om till kärnans rader i granser.json; de fyra undantagen och roulette faller, och spelservern i etapp 4 steg 7 räknar coreSha på samma fillista."
+  },
+  {
+   "fil": "services/game/games/secure-random.mjs",
+   "plats": "grund/slump/kalla.ts",
+   "aven": [
+    "grund/slump/kvitto.ts"
+   ],
+   "etapp": 4,
+   "steg": 2,
+   "not": "journaledDraw, RandomPortError och rngReceipt går till kvitto.ts utan process.env, och spärren mot frö i produktion (rad 42) följer kalla.ts."
+  },
+  {
+   "fil": "services/game/graceful-shutdown.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Tiderna på rad 1-5 är räknade på talet och får inte bli längre än värdens 90 sekunder."
+  },
+  {
+   "fil": "services/game/http/game-upgrade-dispatcher.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Vägarna speech och moving på rad 5-6 klipps, och en okänd väg nekas direkt."
+  },
+  {
+   "fil": "services/game/operators/public-operator-rooms.mjs",
+   "plats": "grund/publicering",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "publicLayers (rad 10-13) klipps, och okänt bolag ger 404 medan lagringsfel ger 503."
+  },
+  {
+   "fil": "services/game/operators/public-operators.mjs",
+   "plats": "grund/publicering",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Demobolagen (rad 2 och 19) klipps, och utan databas nekas läsningen."
+  },
+  {
+   "fil": "services/game/operators/table-address-api.mjs",
+   "plats": "grund/publicering",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Slår upp games.address utan att läsa packages/navigation/game-entry.mjs, och alla sätt att saknas ger samma 404."
+  },
+  {
+   "fil": "services/game/package.json",
+   "plats": "tjanster/spelserver/package.json",
+   "aven": [
+    "grund/databas/package.json"
+   ],
+   "etapp": 4,
+   "steg": 1,
+   "not": "pg går till grund/databas som öppnar poolen, ws stannar i spelservern, och volta, @vercel/blob och pglite klipps ur spelserverns paket."
+  },
+  {
+   "fil": "services/game/player/player-history.mjs",
+   "plats": "grund/planbok",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "readGame och currentRound från solobordet (rad 6-9) tas bort eller läses ur det delade bordet utifrån, och interna id:n lämnas aldrig ut."
+  },
+  {
+   "fil": "services/game/player/player-profile.mjs",
+   "plats": "grund/konton",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "readChatDisplayName klipps; visningsnamnet går till accounts, men språket ligger i play.players, där webben inte får skriva."
+  },
+  {
+   "fil": "services/game/player/player-surface.mjs",
+   "plats": "grund/konton",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Grenen för gäst (rad 13-16) klipps, och bolagslistan skickas in som i dag, eftersom konton inte får läsa publicering."
+  },
+  {
+   "fil": "services/game/presentation/partner-presentation.mjs",
+   "plats": "spel/blackjack/kontrakt/handelser.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "withMovingOpening, klippfälten och speak-händelserna klipps, men regeln i settlementLine (rad 9-32) att ett resultat aldrig visas när det är falskt för de flesta händerna ska överleva."
+  },
+  {
+   "fil": "services/game/server.mjs",
+   "plats": "tjanster/spelserver/start.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "En enda process som startar bordet före porten, stänger bordet före databasen, svarar med commit och coreSha, och ger 503 utan detaljer vid fel."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-access.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Läser spel och spelversion i stället för paket, prövar tillträdet igen under lås och kräver samma valuta."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-channel.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [
+    "spel/blackjack/kontrakt/lage.ts",
+    "spel/blackjack/kontrakt/handelser.ts"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Chatt och tal (rad 1-3) klipps, och projectSharedRoomSnapshot går till kontraktet och nås genom spellista.ts tillsammans med provet av det dolda kortet."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-command-contract.mjs",
+   "plats": "spel/blackjack/kontrakt/kommandon.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Svaret får aldrig innehålla journalens id eller andra spelares uppgifter."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-command.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Målbilden säger bind om: kravet på blackjack-table/1 på rad 118 måste bort ur kanalen."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-http.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "chat och film-error på rad 2 och hanterarna på rad 48-55 klipps."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-origins.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Parametern qaOrigin (rad 9-10) klipps, och adressen kommer aldrig ur begäran."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-service.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Ett fel i svaret får inte rulla tillbaka rundan (rad 245-246), och koordinatorn skickas in till grund/spelbord härifrån."
+  },
+  {
+   "fil": "services/game/shared-room/shared-room-upgrade.mjs",
+   "plats": "tjanster/spelserver/kanal",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Frågedelarna för chatt och tal på rad 22 klipps, och ws hämtas ur spelserverns eget paket (rad 17)."
+  },
+  {
+   "fil": "services/game/storage/async-player-auth.mjs",
+   "plats": "grund/konton",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Partnernyckeln, Scoutkopplingen och importerna av bolag och spelarens bolag (rad 5-6) klipps, och försökstaket (rad 67 och 79) flyttas till databasen."
+  },
+  {
+   "fil": "services/game/storage/async-player-results.mjs",
+   "plats": "grund/planbok",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Läser settlements i hela ören, och olika valutor läggs aldrig ihop."
+  },
+  {
+   "fil": "services/game/storage/pool-pressure.mjs",
+   "plats": "grund/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": ""
+  },
+  {
+   "fil": "services/game/storage/postgres-store.mjs",
+   "plats": "grund/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Rad 12 hämtar pg ur grund/databas eget paket, rad 18 slutar läsa product-schema.sql, och TLS-kontrollen och taket på åtta anslutningar överlever."
+  },
+  {
+   "fil": "services/game/storage/shared-command-auth.mjs",
+   "plats": "grund/konton",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Låsordningen och omläsningen under lås är facit, och nyckelgrenen (rad 61-76) och importen av bolag (rad 3) skrivs inte igen."
+  },
+  {
+   "fil": "services/game/studio/studio-game-commands.mjs",
+   "plats": "grund/planbok",
+   "aven": [
+    "grund/databas"
+   ],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Blir databasfunktionen som spärrar en spelare; en stängd spelare öppnas aldrig igen, och pågående sessioner slutar gälla."
+  }
+ ]
+}

@@ -1,0 +1,166 @@
+{
+  "id": "openclaw",
+  "omrade": "openclaw",
+  "provade": [
+    {
+      "fil": "services/openclaw/lab/.dockerignore",
+      "haller": true,
+      "bevis": "Håller hemligheter och media utanför Gateway-imagen. Rotens .dockerignore är IN och skyddar spelets image."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/companion-search-server.test.mjs",
+      "haller": true,
+      "bevis": "Provar betald webbsökning med 5-kronorstak. Köp en gång bärs av purchases och jobs i nystart/malbild/datamodell.md:118-120."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/compose.yaml",
+      "haller": true,
+      "bevis": "Startar Director och Gateway lokalt i Docker. Spelmotorn nämns inte."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/dashboard-handoff.test.mjs",
+      "haller": true,
+      "bevis": "Provar engångsnyckeln till OpenClaws egen panel. Panelen finns inte i den nya produkten."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/director-package.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara att Directors image får rätt filer. Alla lästa filer har domen RADERA."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/Dockerfile.gateway",
+      "haller": true,
+      "bevis": "Bygger OpenClaw Gateway ur en låst extern image. Spelet byggs av ops/cloud/Dockerfile.game (IN)."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/gateway-bootstrap.test.mjs",
+      "haller": true,
+      "bevis": "Provar att root släpps före Gateway-start. Samma krav för spelet: ops/cloud/test/container-entry.test.mjs:18 (IN)."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/gateway-config.mjs",
+      "haller": true,
+      "bevis": "Skapar OpenClaws konfiguration: agentroller, modeller, lösenord och panelens ursprung. Inget rör spel, konto eller bolag."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/gateway-config.test.mjs",
+      "haller": true,
+      "bevis": "Provar bara gateway-config.mjs, render.yaml och .env.example för OpenClaw. Alla tre raderas."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle.test.mjs",
+      "haller": true,
+      "bevis": "Provar att agentrollernas texter skrivs till Gatewayns disk utan att skriva över handtext. Koden raderas."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/knowledge/openclaw-sources.md",
+      "haller": true,
+      "bevis": "Länklista till OpenClaws dokumentation för chattrollen. Inget produktionsfaktum för spelet."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/manifest.json",
+      "haller": true,
+      "bevis": "Säger vilka texter varje agentroll får. Rollerna finns inte i den nya produkten."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/README.md",
+      "haller": true,
+      "bevis": "Beskriver hur agentrollernas texter synkas till Gateway. Gäller bara OpenClaw."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-director.md",
+      "haller": true,
+      "bevis": "Prompt för AI som väljer klipp. Regeln om dolt kort bärs av skyddsnat.md:40 (S6)."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/start-gateway.test.mjs",
+      "haller": true,
+      "bevis": "Provar säkerhetskopia och validering av OpenClaws konfigurationsfil vid start. Koden start-gateway.mjs raderas."
+    },
+    {
+      "fil": "services/openclaw/lab/public/app.mjs",
+      "haller": true,
+      "bevis": "Labbets webbsida för händelser, klippvarianter och chatt. Revisionskrav vid sparning finns som B3 i skyddsnat.md."
+    },
+    {
+      "fil": "services/openclaw/lab/public/index.html",
+      "haller": true,
+      "bevis": "Labbets enda sida: scenario, klippkatalog och OpenClaw-chatt. Ingen lobby, inget spelbord."
+    },
+    {
+      "fil": "services/openclaw/lab/public/styles.css",
+      "haller": true,
+      "bevis": "Stilmall för labbets sida. Används bara av labbets index.html."
+    },
+    {
+      "fil": "services/openclaw/lab/README.md",
+      "haller": true,
+      "bevis": "Beskriver Director och Gateway. Tjänsternas id finns i tools/render-services.json:7-8 (IN)."
+    },
+    {
+      "fil": "services/openclaw/lab/schemas/catalog.schema.json",
+      "haller": true,
+      "bevis": "Format för labbets katalog av händelser, klippvillkor och resurser. Klippval ingår inte i den nya produkten."
+    },
+    {
+      "fil": "services/openclaw/lab/schemas/event.schema.json",
+      "haller": true,
+      "bevis": "Labbets avskalade kopia av bordets händelser, rad 5. Originalet byggs av spelmotorn, inte här."
+    },
+    {
+      "fil": "services/openclaw/lab/schemas/observed-chat.schema.json",
+      "haller": true,
+      "bevis": "Format för chattmeddelanden som skickas till Director. AI-chatten är borta."
+    },
+    {
+      "fil": "services/openclaw/lab/test/chat-clip-conditions.test.mjs",
+      "haller": true,
+      "bevis": "Provar att ord i chatten väljer klipp. Alla tre importerade filer har domen RADERA."
+    },
+    {
+      "fil": "services/openclaw/lab/test/dashboard-proxy.test.mjs",
+      "haller": true,
+      "bevis": "Provar vägen till OpenClaws panel. Spelets ursprung och WebSocket: ops/cloud/gateway.mjs:201-207 (IN), krav D13."
+    },
+    {
+      "fil": "services/openclaw/lab/test/dealer-chat-persona.test.mjs",
+      "haller": true,
+      "bevis": "Provar dealerns persona i AI-chatten. Från IN-filen dealer-identity.mjs används bara id-kontrollen isActiveDealerId."
+    },
+    {
+      "fil": "services/openclaw/lab/test/gateway-rpc.test.mjs",
+      "haller": true,
+      "bevis": "Provar OpenClaws eget RPC-protokoll med parad enhet. Bara agentadministrationen använder det."
+    },
+    {
+      "fil": "services/openclaw/lab/test/product-speech.test.mjs",
+      "haller": true,
+      "bevis": "Provar talbeslut och Directors talväg. Avbrutet betalt anrop bärs för köp av purchases.state unknown i datamodell.md."
+    },
+    {
+      "fil": "services/openclaw/lab/test/speech-routing.test.mjs",
+      "haller": true,
+      "bevis": "Provar valet mellan billig och dyr språkmodell för tal. Båda importerade filer raderas."
+    },
+    {
+      "fil": "services/openclaw/lab/test/studio-admin-roles.test.mjs",
+      "haller": true,
+      "bevis": "Provar ändring av agentrollers filer, verktyg och skills. Gäller bara OpenClaw."
+    },
+    {
+      "fil": "services/openclaw/lab/test/studio-admin.test.mjs",
+      "haller": true,
+      "bevis": "Provar byte av agenternas modell från Admin. Revisionskonflikt för produkten finns som krav B3 i skyddsnat.md."
+    },
+    {
+      "fil": "services/openclaw/lab/test/studio-endpoints.test.mjs",
+      "haller": true,
+      "bevis": "Provar Directors råd och operatörschatt. Dolt kort, rad 184-199, bärs av krav S6 i skyddsnat.md:40."
+    },
+    {
+      "fil": "services/openclaw/README.md",
+      "haller": true,
+      "bevis": "Vägvisare till Director och Gateway. Inga id, gränser eller inställningar som spelet behöver."
+    }
+  ]
+}

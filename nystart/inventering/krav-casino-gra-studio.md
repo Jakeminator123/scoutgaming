@@ -7,7 +7,7 @@ Ingenstans sparas dealer, bord och bakgrund tillsammans på servern, och ingen k
 
 - **Läst version:** casino `main`, commit `27cce132dba884609510728f764db02db092a203` (2026-12-29 13:14). Ocommittade ändringar: 0, vid start och vid slut.
 - **Metod:** kod, README, Git-träd, GLB-innehåll och bilder är lästa. Inga sidor har öppnats i webbläsare och inget har byggts eller testats.
-- Sökvägar är relativa till `C:/Users/jakem/dev/casino`. Färdiggrad i procent är skattningar.
+- Sökvägar är relativa till `<dev>/casino`. Färdiggrad i procent är skattningar.
 
 ## 1. Den gråa studion
 
@@ -47,7 +47,7 @@ Stillbilden är `filmen/efterarbete/plattor/platta-bord-med-sko.png` (1728×972,
 
 ### 3D-dealern på webbens startsida (viktigt fynd)
 
-- `studion/entre/` har två riktiga personmodeller i 3D som spelar: Paow (Paulina V4) vid blackjack och Astrid vid baccarat (`studion/entre/README.md`).
+- `studion/entre/` har två riktiga personmodeller i 3D som spelar: en vid blackjack och en vid baccarat (`studion/entre/README.md`).
 - Blackjack visar film som förval. Knappen "Film | 3D" byter till modellen från nästa hand.
 - `studion/entre/verktyg/rorelser.mjs` räknar om 27 av grunddockans klipp till en annan persons skelett. Det kräver `pipeline/roller/dealer/las-modell.mjs` i repot jakobo-nystart.
 - `studion/entre/verktyg/bord.mjs` gör livebordet lätt: från 35,3 MB till cirka 0,7 MB (borttagna demokort, WebP, meshopt).
@@ -153,7 +153,7 @@ Stillbilden är `filmen/efterarbete/plattor/platta-bord-med-sko.png` (1728×972,
 |---|---|---|
 | Dockstudion med GLB-prov | klar som lokalt verktyg | 85 % |
 | Scenen med rum och sparade utseenden | klar lokalt | 85 % |
-| Filmbordet med Paow på webben | klart; övriga dealrar har ofullständiga klipp | 80 % |
+| Filmbordet med en namngiven dealer på webben | klart; övriga dealrar har ofullständiga klipp | 80 % |
 | 3D-dealer som delar kort, startsidan | fungerar enligt kod och README, ett smakprov | 60 % |
 | Spelbart 3D-bord med grunddockan | lokalt, fast insats, en docka | 50 % |
 | Egen GLB hela vägen till spelbord | bara vila på privat bord | 20 % |
@@ -190,8 +190,8 @@ Stillbilden är `filmen/efterarbete/plattor/platta-bord-med-sko.png` (1728×972,
 ### Ta inte med
 
 - `dealrar/`, `filmen/` (utom `spel/spelordnare.ts` som förlaga), `personen/`, `lagret/`, `live-bj/`, `domen/`, `ankarschema/`.
-- Studions produktionssidor (Karta, Granska, Beslut, Beställningar, Spegla, Skanna), `studion/docker/moln/` och `studion/entre/joey/`.
-- Modeller av verkliga personer utan eget ja: `jakob-spelare.glb`, `malik-spelare.glb` samt Paows och Astrids webbmodeller. Deras ja gäller casinos startsida.
+- Studions produktionssidor (Karta, Granska, Beslut, Beställningar, Spegla, Skanna), `studion/docker/moln/` och `studion/entre/person-8/`.
+- Modeller av verkliga personer utan eget ja: de två spelarmodellerna samt de två webbmodellerna i entrén. Deras ja gäller casinos startsida.
 - `scenen/media/kamera`, och `scenen/media/materials` (54,6 MB) tills ytvalen behövs.
 
 ### Oklart

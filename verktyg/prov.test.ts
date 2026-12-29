@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+
+const GRONT = "import { test } from 'node:test';\ntest('går', () => {});\n";
+const ROTT = "import { test } from 'node:test';\ntest('faller', () => { throw new Error('avsiktligt'); });\n";
+
+function kor(filer: Record<string, string>, ...argument: string[]): { slutkod: number | null; text: string } {
+  const rot = mkdtempSync(join(tmpdir(), 'prov-'));
+  try {
+    writeFileSync(join(rot, 'package.json'), '{"type":"module"}');
+    for (const [fil, innehall] of Object.entries(filer)) {
+      mkdirSync(join(rot, dirname(fil)), { recursive: true });
+      writeFileSync(join(rot, fil), innehall);
+    }
+    // Den här variabeln gör att en node --test inne i ett prov alltid slutar med kod 0.
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+    const svar = spawnSync(process.execPath, [join(import.meta.dirname, 'prov.ts'), ...argument], {
+      cwd: rot,
+      env,
+      encoding: 'utf8',
+    });
+    return { slutkod: svar.status, text: svar.stdout + svar.stderr };
+  } finally {
+    rmSync(rot, { recursive: true, force: true });
+  }
+}
+
+test('noll provfiler är ett fel, också när de finns i mappar som inte räknas', () => {
+  const svar = kor({ 'a/kod.ts': '', 'nystart/x.test.ts': GRONT, 'a/node_modules/x.test.ts': GRONT, 'a/dist/x.test.ts': GRONT });
+  assert.equal(svar.slutkod, 1);
+  assert.match(svar.text, /Hittade inga provfiler/);
+});
+
+test('en prov/ utan provfil är ett fel, fast andra mappar har prov', () => {
+  const svar = kor({ 'a/prov/regler.tset.ts': GRONT, 'b/prov/regler.test.ts': GRONT });
+  assert.equal(svar.slutkod, 1);
+  assert.match(svar.text, /a\/prov\/ har ingen provfil/);
+  assert.doesNotMatch(svar.text, /b\/prov/);
+});
+
+test('slutkoden följer proven, och ett argument begränsar körningen till en mapp', () => {
+  const filer = { 'a/prov/x.test.ts': GRONT, 'b/[bord]/(spelare)/y.test.ts': ROTT };
+  assert.equal(kor(filer, 'a').slutkod, 0);
+  assert.equal(kor(filer, 'b').slutkod, 1);
+  const alla = kor(filer);
+  assert.equal(alla.slutkod, 1);
+  assert.match(alla.text, /går/);
+  assert.match(alla.text, /avsiktligt/);
+  assert.equal(kor(filer, 'finns-inte').slutkod, 1);
+});

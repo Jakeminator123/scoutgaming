@@ -1,0 +1,205 @@
+{
+  "id": "kontroll-paket-ovrigt",
+  "omrade": "paket-ovrigt",
+  "provade": [
+    {
+      "fil": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+      "slutdom": "RADERA",
+      "haller": false,
+      "bevis": "luckor.json skyddat[78] pekar ut filen. Raderna 8-29 låser filens sökväg och nekar en ny referens till en pensionerad fil (409). Skälet säger att främmande nycklar tar över, men malbild/datamodell.md:99 raderar mjukt med assets.deleted_at, och en främmande nyckel stoppar bara DELETE av raden, inte att deleted_at sätts eller att filen tas bort i Blob. scene_versions pekar inte heller direkt på assets (datamodell.md:110)."
+    },
+    {
+      "fil": "packages/studio-registry/server/studio-jobs-contract.mjs",
+      "slutdom": "RADERA",
+      "haller": false,
+      "bevis": "Skälet anger services/studio-worker/lib/queue.mjs som facit, men queue.mjs:7 importerar beteendet härifrån. Regeln att ett betalt jobb har maxAttempts 1 står i raderna 67-72 och i jobbtyperna, prövningen av steg i 415-430 och felkoden till last_error i 432-436. slutdomar/worker-gpu.json säger att fyra hjälpare ur filen skrivs in i nya kön, alltså är den källa."
+    },
+    {
+      "fil": "packages/studio-registry/server/studio-job-blob.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 22-50 skriver och läser bara croupier/jobs/. Ingen läsare har domen IN; skyddet för privata filer finns i blob-reader.mjs, som är IN."
+    },
+    {
+      "fil": "packages/studio-registry/server/runtime-object-contract.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 33-55 prövar listan runtimeObjectRetirements i den gamla mediakatalogen; lägena pending och deleted behövs som krav men inte formatet."
+    },
+    {
+      "fil": "packages/studio-registry/server/presentation-availability.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 15-73 går genom paketets lanes, lager och klipp. Kravet att en scen måste vara tillgänglig vid publicering bärs av operator_scenes och game_versions (malbild/datamodell.md:76-78)."
+    },
+    {
+      "fil": "packages/studio-registry/server/reachable-package-references.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 49-165 räknar pekare i paket, utkast och bordsfönster, som alla försvinner. Kravet är nedskrivet i slutdomar/prov-media.json för test/storage/reachable-package-references.mjs."
+    },
+    {
+      "fil": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 44-60 gäller lagermaterial och layerAssetDeletions i projektdokumentet; de två IN-läsarna (operator-store.mjs och repository.mjs) skrivs om."
+    },
+    {
+      "fil": "packages/studio-registry/server/layer-measurement-authority.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Hela filen är en Symbol på rad 3 för mätta lager."
+    },
+    {
+      "fil": "packages/studio-registry/server/media-layout.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 9-32 och 43-68 översätter gamla mediesökvägar på disk. Ingen läsare har domen IN."
+    },
+    {
+      "fil": "packages/shared/media-file-types.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Domen håller, men skälet är ofullständigt: filen är inte bara en lista, mediaHeaderMatches (rad 5-14) prövar också filens första byte. Alla läsare raderas. Nya studion tar emot film (person_inputs.kind i malbild/datamodell.md:98), så en egen kontroll av filmens innehåll måste skrivas; image-signature.mjs klarar bara bilder."
+    },
+    {
+      "fil": "packages/director/engine.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Exporterna på rad 5-53, 169, 211, 313 och 333 är persona, klippkatalog och klippval. shared-room-service.mjs använder bara personan (rad 1, 94, 141, 380 och 384)."
+    },
+    {
+      "fil": "packages/director/node/settings-reader.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 7-20 läser bara Directors miljöfil."
+    },
+    {
+      "fil": "packages/ui/reveal.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 30-50 är en ren visningseffekt utan IN-läsare."
+    },
+    {
+      "fil": "packages/ui/fonts/README.md",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 11-15 har källa och licens. casino/studion/sidor/app/visningen/fonts har samma tre typsnittsfamiljer och tre OFL-filer, så skyddat[87] har en plats."
+    },
+    {
+      "fil": "packages/operators/server/operator-lifecycle.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Filen är bara ett gzippat format i paketets JSON (rad 30-50). Regeln att ett borttaget bolag aldrig kommer tillbaka ligger i operator-store.mjs:707-714 (IN), men saknas i kravet för den filen, och operators.status har bara active och suspended (malbild/datamodell.md:39)."
+    },
+    {
+      "fil": "packages/operators/contracts/branding.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 5-6 och 16-55 är fält för lane, bord, bakgrund, dealer och färg. Att bolaget bara får välja det tilldelade bärs av partner-assignment.mjs (skyddat[62])."
+    },
+    {
+      "fil": "packages/player-catalog/room-selection.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 4-32 sparar och läser val. Beslut 6 stryker bara valet av bakgrund, men ett spel har en enda scen (game_versions.scene_id), så inget dealerval finns kvar. Återkomsten till bordet efter inloggning ligger i services/game/server.mjs:414, och listan över tillåtna nycklar i game-entry.mjs:33-53."
+    },
+    {
+      "fil": "packages/studio-registry/server/document-contract.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Domen håller, men skälet att IN-koden bara hämtar återexporter är fel. test/rooms/shared-room-access.mjs:10, 32 och 328 använder filens egen validateDocumentValue, och studio-native-runtime.mjs:56, resource-lifecycle-api.mjs:17 och permanent-deletion-api.mjs:40 skickar hela modulen till createSavedGamePolicy, som kräver samma funktion (saved-game-policy.mjs:74-76). Ett byte av import räcker inte i de fyra filerna."
+    },
+    {
+      "fil": "packages/studio-registry/server/document-repository.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 9-17 kopplar bara ihop fem adaptrar; transaktionen ligger i repository.mjs, som är IN."
+    },
+    {
+      "fil": "packages/navigation/admin-workspace-routes.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Raderna 17-131 är gamla adresser. Spärren mot främmande returadress (skyddat[50]) ligger i apps/admin/lib/design-preview-paths.mjs, men filens sista return går genom adminDocumentHref och måste få en ny returrad, inte bara en struken import."
+    },
+    {
+      "fil": "packages/server-transport/paths.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Domen håller men inte sättet flytta: raderna 1-5 och 25-28 är talets och läppsynkens vägar och har fyra IN-läsare (apps/speech/service.mjs:2, platform-routing.mjs:10, node-server.mjs:4 och socket-core.mjs:3)."
+    },
+    {
+      "fil": "packages/server-transport/socket-core.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om håller, men hindret nämner bara node-server.mjs. Här måste också raderna 5, 20-22, 37-67 och 75-77 (tal, läppsynk och workerns nyckel) klippas; bryggan på rad 80-172 bärs över."
+    },
+    {
+      "fil": "packages/shared/image-signature.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "games app/api/personflode/route.ts på commit ef1210e prövar bara fältnamn och att filen inte är tom, plus en total storleksgräns. Jakob väntar en uppdatering av games, så läs om filen innan domen används. stillImageStructure (rad 80-84) nekar JPEG och sidor över 4096 px, så gränserna måste ses över för foton."
+    },
+    {
+      "fil": "packages/shared/studio-game-command.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Raderna 5-7 är ren HMAC utan import av något som raderas; skyddsnat.md I8 kräver den. Datamodell.md:214 föreslår en annan väg, vilket agenten redan har lyft till ledaren."
+    },
+    {
+      "fil": "packages/game-rng/index.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Enda importen är node:crypto (rad 8). Att frö nekas i produktion ligger i services/game/games/secure-random.mjs:42, inte här, så filerna måste flyttas tillsammans."
+    }
+  ],
+  "andringar": [
+    {
+      "grupp": "Spärrar vid radering av material",
+      "filer": [
+        "packages/studio-registry/server/runtime-object-lifecycle.mjs"
+      ],
+      "fran": "RADERA",
+      "till": "IN",
+      "skal": "Filen är utpekad källa till skyddat[78], och raderna 8-29 visar låset som hindrar att en fil raderas medan någon sparar en ny pekare; assets.deleted_at (malbild/datamodell.md:99) skyddas inte av en främmande nyckel."
+    },
+    {
+      "grupp": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU",
+      "filer": [
+        "packages/studio-registry/server/studio-jobs-contract.mjs"
+      ],
+      "fran": "RADERA",
+      "till": "IN",
+      "skal": "queue.mjs:7 och runner.mjs (båda IN) hämtar försöksregeln för betalda jobb (rad 67-72), stegprövningen (rad 415-430) och felkoden (rad 432-436) härifrån, så filen är facit för dem."
+    }
+  ],
+  "satt_andringar": [
+    {
+      "filer": [
+        "packages/studio-registry/server/runtime-object-lifecycle.mjs"
+      ],
+      "satt": "skriv_om",
+      "skal": "Bara regeln är facit: lås raden i assets när en ny pekare sparas och när filen raderas, neka en fil med deleted_at, och låt ett avbrutet raderingssteg återupptas ur jobs."
+    },
+    {
+      "filer": [
+        "packages/studio-registry/server/studio-jobs-contract.mjs"
+      ],
+      "satt": "skriv_om",
+      "skal": "Behåll bara jobbets grundform, maxAttempts 1 för betalda jobb, stegprövningen och felkoden; alla jobbtyper för film, tal och GPU stryks. studioJobErrorText kortar texten men tar inte bort hemligheter ur detail, så det skyddet måste skrivas."
+    },
+    {
+      "filer": [
+        "packages/server-transport/paths.mjs"
+      ],
+      "satt": "bind_om",
+      "skal": "Tre av sex exporter (rad 1-5 och 25-28) är tal och läppsynk, och fyra IN-filer importerar minst en av dem, så läsarna måste bytas i samma ändring."
+    }
+  ],
+  "formatfel": [],
+  "allvarligast": [
+    "Skyddet att en fil raderas först när inget pekar på den tappas: packages/studio-registry/server/runtime-object-lifecycle.mjs raderas med hänvisning till främmande nycklar, men nya modellen raderar mjukt med assets.deleted_at (malbild/datamodell.md:99), och det stoppar ingen främmande nyckel. Domen bör bli IN, skriv_om.",
+    "packages/studio-registry/server/studio-jobs-contract.mjs raderas med queue.mjs som facit, men queue.mjs:7 importerar beteendet därifrån; regeln att ett betalt jobb bara får ett försök står bara i kontraktet (rad 67-72 och jobbtyperna). Domen bör bli IN, skriv_om.",
+    "Skälet för packages/studio-registry/server/document-contract.mjs är fel: fyra IN-filer använder filens egen validateDocumentValue, direkt eller genom createSavedGamePolicy (bland annat test/rooms/shared-room-access.mjs:32 och permanent-deletion-api.mjs:40). RADERA håller, men de fyra måste bindas om på riktigt och inte bara byta import."
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "id": "kontroll-openclaw",
+  "omrade": "openclaw",
+  "provade": [
+    {
+      "fil": "services/openclaw/lab/src/server.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/server.mjs:169-176: alla API-vägar är katalog, klippråd, chatt, tal, prob och agentadministration. Ingen kod utanför området med domen IN importerar filen; services/game/server.mjs:1144 når den bara över HTTP."
+    },
+    {
+      "fil": "services/openclaw/lab/src/settings.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/settings.mjs:7-10: läser bara den gamla mappen open-claw/lab och .env för Director; spelet har en egen läsare i services/game/chat/director-settings.mjs."
+    },
+    {
+      "fil": "services/openclaw/lab/src/store.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/store.mjs:10-45: revisionsspärrad filsparning, men bara av klippkatalogen catalog.json på disk; inget konto, saldo eller spel sparas."
+    },
+    {
+      "fil": "services/openclaw/lab/src/check.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/check.mjs:7-16: kontrollerar bara labbkatalogen; anropas av .github/workflows/croupier.yml:240, som har domen RADERA."
+    },
+    {
+      "fil": "services/openclaw/lab/src/dashboard-proxy.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/dashboard-proxy.mjs:7 och :41-43: äger bara /openclaw. Spelets WebSocket-väg finns för sig i ops/cloud/gateway.mjs:183-219 (IN)."
+    },
+    {
+      "fil": "services/openclaw/lab/src/studio-admin.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/src/studio-admin.mjs:1-9: arbetar bara mot agentroller i Gateway och importerar bara packages/director och gateway-rpc.mjs."
+    },
+    {
+      "fil": "services/openclaw/lab/src/gateway-rpc.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Används bara av services/openclaw/lab/src/studio-admin.mjs:4 och två prov i samma mapp; protokollet är OpenClaws eget."
+    },
+    {
+      "fil": "services/openclaw/lab/package.json",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/package.json:1-14: inga beroenden, bara start, test och check för labbet."
+    },
+    {
+      "fil": "services/openclaw/lab/render.yaml",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/render.yaml:4-107: bara croupier-lab-director och croupier-lab-openclaw. Id finns i tools/render-services.json:7-8 (IN). Filläsarna tools/merge-train.mjs:560 och test/delivery/merge-train.mjs:127 har domen RADERA."
+    },
+    {
+      "fil": "services/openclaw/lab/Dockerfile",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/Dockerfile:6-28: kopierar bara Director, packages/director och tre kontrakt. Spelets image byggs av ops/cloud/Dockerfile.game."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/start-director.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/deploy/start-director.mjs:13-14: startar bara src/server.mjs."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/gateway-bootstrap.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Skyddat beteende (root släpps före start) finns för spelmotorn i ops/cloud/container-entry.mjs:19-24, prövat i ops/cloud/test/container-entry.test.mjs:18; båda är IN. Den här filen rör bara /data/openclaw (rad 4)."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/start-gateway.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/deploy/start-gateway.mjs:7-12: startar /app/openclaw.mjs med rollpaket, sökhjälpare och dashboard; inget av det finns i målprodukten."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/deploy/runtime-bundle.mjs:7: skriver bara de fyra agentrollernas texter. Enda utomstående importören är test/presentation/runtime/engine-signals.mjs:40, som har domen RADERA."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-speech.md",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Prompt för AI-tal (beslut 3). Regeln om dolt kort gäller modellens text; att kortet aldrig lämnar servern bärs av services/game/shared-room/shared-room-channel.mjs enligt skyddsnat.md:40 (S6)."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-operator.md",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: handlar bara om att hjälpa en människa att sköta Gateway, inget annat i gruppen avviker."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/companion-search-server.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Budgetspärren i raderna 48-75 gäller betald webbsökning, inte spelpengar. Importeras utifrån av tools/backup-render-state.mjs:8 och test/delivery/backup-render-state.mjs:11, båda OSAKER i lägesfilerna, ingen IN."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/dashboard-handoff.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/deploy/dashboard-handoff.mjs:7-10: hämtar bara en engångsnyckel till OpenClaws egen panel."
+    },
+    {
+      "fil": "services/openclaw/lab/.env.example",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: bara variabelnamn för Director, Gateway, labb och modellväg; inget namn hör till spel, konto eller databas."
+    },
+    {
+      "fil": "services/openclaw/lab/test/engine.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Närmast ett skyddat krav: rad 79-93 provar att dolt kort, pengar och identitet skalas bort, men bara i packages/director/engine.mjs före modellanrop. Samma krav för spelaren provas i test/rooms/shared-room-channel.mjs:196 enligt skyddsnat.md:40."
+    },
+    {
+      "fil": "services/openclaw/lab/test/server.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Provar createLabServer: Bearer-token, främmande origin, katalogsparning och dubbla modellanrop. Inget prov rör spelmotor, konto eller bolag."
+    },
+    {
+      "fil": "services/openclaw/lab/test/settings.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/openclaw/lab/test/settings.test.mjs:36-88: låser bara Directors inställningsläsare och gamla roten open-claw/lab."
+    },
+    {
+      "fil": "services/openclaw/lab/test/dealer-playback-condition.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Avviker något från gruppen: provar services/game/speech/moving/dealer-playback-condition.mjs (rad 4), men den hör till talade klipp och faller på beslut 2 och 3."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/container/gateway-container.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Provar bara Gateway-imagen (bootstrap på rad 14); spelets containerprov ligger i .github/workflows/product-container-check.yml (IN)."
+    }
+  ],
+  "andringar": [],
+  "satt_andringar": [],
+  "formatfel": [],
+  "allvarligast": [
+    "Ingen dom faller. 62 av 62 filer blir RADERA, 42 av dem ur OSAKER; alla nio gruppnamn finns i lägesfilen och ingen IN-fil importerar något härifrån.",
+    "Ordningen är viktig om diskarna ska sparas: tools/backup-render-state.mjs:8 importerar deploy/companion-search-server.mjs och slutar fungera när området raderas. Ta en kopia av lab-catalog och openclaw-state från den gamla commiten före raderingen, eller besluta att innehållet får gå förlorat.",
+    "Agentens läsarlista saknar tre IN-filer. docs/operations/ENVIRONMENT-RESTORATION.md:14-15 och :187-195 beskriver kopiering av de två diskarna och måste skrivas om. .github/workflows/product-container-check.yml:84 och test/rooms/shared-room-origins.mjs:25 skickar OPENCLAW_PRODUCT_SPEECH_* och ska rensas när ops/cloud/config.mjs klipps."
+  ]
+}

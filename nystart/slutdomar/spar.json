@@ -1,0 +1,83 @@
+{
+ "radera": {
+  "filer": 2264,
+  "provade_var_for_sig": 2264,
+  "bara_gruppbeslut": 0,
+  "stickprov": 165,
+  "slutpost_fil": 209,
+  "slutpost_grupp": 1102,
+  "lasarpost": 451,
+  "provad": 330,
+  "motlast": 1,
+  "ledaren": 3,
+  "raderingskoll": 1484
+ },
+ "per_ursprung": {
+  "grupp_etapp_1": {
+   "filer": 611,
+   "provade_var_for_sig": 611,
+   "bara_gruppbeslut": 0,
+   "stickprov": 62,
+   "slutpost_fil": 0,
+   "slutpost_grupp": 0,
+   "lasarpost": 64,
+   "provad": 44,
+   "motlast": 0,
+   "ledaren": 0,
+   "raderingskoll": 478
+  },
+  "granskning_etapp_1": {
+   "filer": 338,
+   "provade_var_for_sig": 338,
+   "bara_gruppbeslut": 0,
+   "stickprov": 18,
+   "slutpost_fil": 0,
+   "slutpost_grupp": 0,
+   "lasarpost": 54,
+   "provad": 22,
+   "motlast": 0,
+   "ledaren": 0,
+   "raderingskoll": 270
+  },
+  "etapp_2": {
+   "filer": 1315,
+   "provade_var_for_sig": 1315,
+   "bara_gruppbeslut": 0,
+   "stickprov": 85,
+   "slutpost_fil": 209,
+   "slutpost_grupp": 1102,
+   "lasarpost": 333,
+   "provad": 264,
+   "motlast": 1,
+   "ledaren": 3,
+   "raderingskoll": 736
+  }
+ },
+ "raderingskoll_filer": 26,
+ "haller_inte_utan_avgorande": [],
+ "ska_in": [],
+ "krav_skrivs_in": [
+  "apps/admin/components/admin/scene-editor.tsx",
+  "apps/admin/lib/ai-background-api.mjs",
+  "apps/admin/lib/studio-jobs-api.mjs",
+  "apps/admin/test/admin/css-focus-ring.test.mjs",
+  "apps/admin/test/dealers/dealer-forge.test.mjs",
+  "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+  "apps/admin/test/jobs/talplats-route.test.mjs",
+  "apps/admin/test/media/upload/upload-native-video.test.mjs",
+  "apps/studio/lib/storage/keys.mjs",
+  "apps/studio/test/studio-base-path.test.mjs",
+  "docs/operations/IMAGES.md",
+  "packages/presentation/runtime/idle-rotation.mjs",
+  "services/studio-worker/test/repliker.test.mjs",
+  "services/studio-worker/test/snabb.test.mjs",
+  "test/delivery/check-repo-limits.mjs",
+  "test/delivery/merge-train.mjs",
+  "test/fixtures/moving-budget-sql-checks.mjs",
+  "test/presentation/filmed/filmed-deal-coverage.mjs",
+  "test/presentation/theme/ui-tokens.mjs",
+  "tools/merge-train.mjs"
+ ],
+ "bara_gruppbeslut_per_omrade": {},
+ "bara_gruppbeslut": []
+}

@@ -1,0 +1,110 @@
+{
+  "id": "openclaw",
+  "andringar": [
+    {
+      "grupp": "Director-serverns kärna (tal, klippråd, prob, admin, lab-API i samma fil)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: tjänsten svarar bara på tal, AI-chatt, klippråd och agentadministration; spelet når den över HTTP (services/game/server.mjs:889 och :1144) och startar utan den när adressen saknas (ops/cloud/config.mjs:236-240)."
+    },
+    {
+      "grupp": "Director-bygge och Render-blueprint",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: bygger och beskriver bara de två Render-tjänsterna för AI-tal, och tjänste-id:na finns kvar i tools/render-services.json:7-8."
+    },
+    {
+      "grupp": "Gateway: image, start, konfiguration och rolleverans",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: OpenClaw Gateway är bara vägen till modellen för tal och klippråd; root-släppet före start har spelmotorn eget i ops/cloud/container-entry.mjs:19-20."
+    },
+    {
+      "grupp": "Körprompter för produktens två roller och operatörsrollen",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: texterna styr AI-tal, AI-klippval och OpenClaws driftroll, och ingen av dem finns i målprodukten."
+    },
+    {
+      "grupp": "Sökhjälparen (companion web search)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: granskningen höjde filen till OSAKER bara för att deploy/start-gateway.mjs importerar den och bär dashboardens POST /dashboard, och båda raderas nu."
+    },
+    {
+      "grupp": "Native OpenClaw-dashboard genom Director",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: dashboarden är en driftyta för OpenClaw och har ingen plats i målprodukten när OpenClaw är borta."
+    },
+    {
+      "grupp": "Fjärradministration av agentroller (modell, texter, verktyg, skills)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: administrerar bara agentrollernas modell, texter och verktyg; motparten apps/admin/lib/openclaw-admin.mjs hör till samma beslut."
+    },
+    {
+      "grupp": "Prov för Gateway-start, konfiguration och rolleverans",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: provar bara Gateway-kod som raderas; root-släppet provas för spelmotorn i ops/cloud/test/container-entry.test.mjs."
+    },
+    {
+      "grupp": "Prov för dealertal, persona och klippråd",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Beslut 3: provar AI-tal, persona, klippråd och skyddet mot dubbla modellanrop i kod som raderas; ingen fil provar spelregler, pengar eller spelarens konto."
+    }
+  ],
+  "in_satt": [],
+  "radera_med_lasare": [
+    {
+      "fil": "services/openclaw/lab/src/server.mjs",
+      "lasare": [
+        "services/game/server.mjs",
+        "ops/cloud/config.mjs"
+      ],
+      "losning": "Läses bara över HTTP. server.mjs skrivs på nytt utan chatt- och klippråden (rad 33, 889, 1096-1101, 1144); i config.mjs klipps OPENCLAW_* och CROUPIER_PRESENTATION_DIRECTOR_* (rad 236-247, 265-267, 342-347), och fixturerna i ops/cloud/test och test/delivery/cloud-config.mjs följer med."
+    },
+    {
+      "fil": "services/openclaw/lab/render.yaml",
+      "lasare": [
+        "tools/render-services.json",
+        "test/delivery/render-deploy.mjs"
+      ],
+      "losning": "De nämner samma två tjänster med namn och id, inte filen. Behåll raderna i render-services.json tills tjänsterna är stängda på Render, ta sedan bort dem och fallen i provet (rad 10-12, 61, 82, 179)."
+    },
+    {
+      "fil": "services/openclaw/lab/Dockerfile.dockerignore",
+      "lasare": [
+        ".dockerignore"
+      ],
+      "losning": "Bara en kommentar (rad 3) och ignore-raden open-claw (rad 19); båda stryks."
+    },
+    {
+      "fil": "services/openclaw/lab/media/README.md",
+      "lasare": [
+        ".gitignore"
+      ],
+      "losning": "Raderna 67-72 om open-claw och services/openclaw/lab stryks; samma gäller .cursorignore:16-17 och sökvägarna i apps/admin/next.config.mjs:26, som bara pekar på datamappar."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Hela området raderas: 62 av 62 filer, varav 42 var osäkra. Beslut 3 räcker, och ingen produktkod med domen IN importerar något härifrån.",
+    "Tjänsterna slutar inte kosta när filerna raderas: automatisk deploy är av, så croupier-lab-director och croupier-lab-openclaw kör vidare på Render tills de stängs för hand. Deras id finns i tools/render-services.json:7-8; behåll raderna där tills det är gjort.",
+    "Diskarna lab-catalog och openclaw-state försvinner med tjänsterna. docs/operations/ENVIRONMENT-RESTORATION.md:198 säger att ingen extern fullbackup är gjord; innehållet är labbkatalog, agentkonfiguration och sessioner, inte konton eller saldo.",
+    "Området kan inte raderas ensamt utan att filer utanför går sönder: tools/backup-render-state.mjs, test/delivery/backup-render-state.mjs och test/presentation/runtime/engine-signals.mjs importerar härifrån, tools/merge-train.mjs:560 och test/delivery/merge-train.mjs:127 läser render.yaml, och .githooks/pre-commit-full:121,168 och .github/workflows/croupier.yml:240 kör proven. Ingen av dem har domen IN; de ska bort i samma steg.",
+    "packages/director är ett eget område men behöver samma dom. Där finns verkliga importer från IN-filer: services/game/shared-room/shared-room-service.mjs:1, test/rooms/shared-room-service.mjs:8 och test/access/player-results.mjs:4 måste bindas om först.",
+    "Inget skyddat beteende flyttar härifrån. Reglerna om dolt kort, verktygsspärr och dubbel modellbetalning skyddar modellanrop som inte finns i stommen; kommer AI-tal tillbaka måste de skrivas på nytt."
+  ]
+}

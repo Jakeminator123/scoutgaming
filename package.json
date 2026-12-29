@@ -1,0 +1,39 @@
+{
+  "name": "scoutgaming",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.22.3",
+    "npm": "11.19.1"
+  },
+  "workspaces": [
+    "ytor/*",
+    "tjanster/*",
+    "spel/*",
+    "spel/*/klient",
+    "innehall/*",
+    "visning/*",
+    "grund/*",
+    "prov/*"
+  ],
+  "scripts": {
+    "typer": "tsc && npm run typer --workspaces --if-present",
+    "lint": "oxlint",
+    "granser": "node verktyg/granser.ts",
+    "form": "node verktyg/form.ts",
+    "prov": "node verktyg/prov.ts",
+    "kontroll": "npm run typer && npm run lint && npm run granser && npm run form && npm run prov",
+    "bygg": "npm run bygg --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "oxlint": "1.100.0",
+    "typescript": "7.0.2"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}

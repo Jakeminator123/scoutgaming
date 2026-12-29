@@ -1,0 +1,321 @@
+{
+ "id": "drift-rot",
+ "filer": [
+  {
+   "fil": ".cursorignore",
+   "plats": ".cursorignore",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Behåll raderna för .env, nycklar och .vercel, och stryk de gamla mapparna open-claw, services/openclaw, inbox och apps/admin/data."
+  },
+  {
+   "fil": ".dockerignore",
+   "plats": ".dockerignore",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Skriv om till de nya mappnamnen; .env, nycklar, prov och ytor/ får aldrig nå bygget av spelserverns container."
+  },
+  {
+   "fil": ".gitattributes",
+   "plats": ".gitattributes",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Behåll LF för skript och .githooks/, och stryk raderna för media/."
+  },
+  {
+   "fil": ".gitignore",
+   "plats": ".gitignore",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Behåll raderna för .env, nycklar, beroenden och byggfiler, och stryk raderna för apps/, inbox/, services/openclaw och services/moving-gpu-worker."
+  },
+  {
+   "fil": "ops/cloud/access-check.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Proberna för Studio, Admin, Lab och solobordets /api/table byts mot en skyddad väg vid det delade bordet; osignerat och oinloggat ska nekas innan porten öppnas."
+  },
+  {
+   "fil": "ops/cloud/child-diagnostics.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Blir ett loggfilter i den enda processen: bara listade händelser med säkra koder, tal och tider, och ett tak per timme."
+  },
+  {
+   "fil": "ops/cloud/config.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Tal, Director, Blob-krav och childSpecifications faller; kvar är att starten stoppas med variabelns namn men aldrig dess värde."
+  },
+  {
+   "fil": "ops/cloud/container-entry.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Klipp retired-storage; root släpps och TLS krävs, men kravet på en .neon.tech-adress (rad 12) och på Blob (rad 11) måste prövas mot CI och den nya spelservern."
+  },
+  {
+   "fil": "ops/cloud/Dockerfile.game",
+   "plats": "tjanster/spelserver/Dockerfile",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Låst Node och låsfilen i roten, inget ffmpeg och ingen provkod; det som kopieras in jämförs med vad granser.ts räknar fram."
+  },
+  {
+   "fil": "ops/cloud/gateway.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [
+    "grund/ingress"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Proxyn till barnprocessen faller; 421 för osignerat, hälsa, version och tömning av bordets socket stannar i spelservern, och tvätten av förfalskade huvuden (proxyHeaders) går till grund/ingress."
+  },
+  {
+   "fil": "ops/cloud/process-group.mjs",
+   "plats": "tjanster/spelserver",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Bara closeGateway behålls, eftersom spelservern blir en enda process; importen av WEB_PORT och resten faller."
+  },
+  {
+   "fil": "ops/cloud/start.mjs",
+   "plats": "tjanster/spelserver/start.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Slås ihop med services/game/server.mjs; porten öppnas först efter åtkomstprovet, och coreSha får inte läsas ur verktyg/."
+  },
+  {
+   "fil": "ops/cloud/test/child-diagnostics.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Fallen om tal, GPU och barnprocess stryks; raderna 21, 31, 145, 167, 190 och 391 får exempel från bordets socket."
+  },
+  {
+   "fil": "ops/cloud/test/container-entry.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Fallet på rad 35 tappar de gamla nycklarna men behåller kravet på TLS; startfel visar aldrig en adress."
+  },
+  {
+   "fil": "ops/cloud/test/launch.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Fallet på rad 118 stryks; ingen publik port öppnas när åtkomstprovet faller eller avbryts."
+  },
+  {
+   "fil": "ops/cloud/test/runtime.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Fallen om tal, Director, Cartesia och barnprocessen stryks; osignerat nekas och bordets sockets töms vid avstängning."
+  },
+  {
+   "fil": "ops/cloud/test/shutdown.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Talets worker byts mot bordets socket och ett pågående kommando; avstängningen ska rymmas i tidsbudgeten."
+  },
+  {
+   "fil": "ops/cloud/test/single-origin.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Ta med raderna 54–58 ur ops/cloud/test/studio-aliases.test.mjs: ingen start utan signerad ingress."
+  },
+  {
+   "fil": "ops/cloud/test/vercel-ingress.test.mjs",
+   "plats": "grund/ingress/prov",
+   "aven": [
+    "tjanster/spelserver/prov"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Signaturfallen går till grund/ingress och fallen som startar createCloudGateway till spelservern, eftersom grund inte får läsa tjanster."
+  },
+  {
+   "fil": "ops/cloud/test/version.test.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Importen av tools/core-boundary.mjs byts när coreSha flyttar; versionssvaret är fryst vid start och kan inte ändras av en besökare."
+  },
+  {
+   "fil": "ops/cloud/vercel-ingress.mjs",
+   "plats": "grund/ingress",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Klipp talets väg, bokmärken, Lab-sessionen, roulette och HTML-vägen för /blackjack; då faller importerna av operator-slug och game-entry, som grund/ingress inte får läsa."
+  },
+  {
+   "fil": "ops/neon-game/006-player-profile.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Visningsnamnet flyttar till identity.accounts, och gränserna för namn och språk är kvar i databasen."
+  },
+  {
+   "fil": "ops/neon-game/008-shared-wallet.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Triggrarna följer med i sak, och en unik källnyckel stoppar dubbel in- och utbetalning; hela ören på saldo och journal väntar till steg 8."
+  },
+  {
+   "fil": "ops/neon-game/009-shared-blackjack.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Nycklarna som gör omförsök ofarliga behålls; bordets två inställningstabeller ersätts av games och game_versions."
+  },
+  {
+   "fil": "ops/neon-game/010-presentation-receiver.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Mottagarens tabell finns bara tills utkorgen tas bort i steg 8."
+  },
+  {
+   "fil": "ops/neon-game/014-player-operator.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Spelarens bolag blir obligatoriskt och kan inte ändras; efterfyllningen faller."
+  },
+  {
+   "fil": "ops/neon-game/migrations.mjs",
+   "plats": "grund/databas/installera.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Slås ihop med Studios migrations.mjs; planen läser utan att skriva, och en okänd version eller ändrad fil nekas."
+  },
+  {
+   "fil": "ops/neon-game/product-schema.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Epoken höjs av databasen när roll eller lösenord ändras; solobord, chattminne, startlänkar och API-nycklar följer inte med."
+  },
+  {
+   "fil": "ops/neon-game/roles/01-roles.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Sex roller i stället för tre, skapade med SQL utan medlemskap; ta med regeln ur 02-password.sql om aldrig klartextlösenord i SQL."
+  },
+  {
+   "fil": "ops/neon-game/roles/03-grants.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "En rad per tabell och roll enligt målbildens avsnitt 7; låsning kan kräva rätt på en enstaka kolumn."
+  },
+  {
+   "fil": "ops/neon-game/roles/matrix.mjs",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Jämförelsen mellan matrisen och databasens verkliga rättigheter ska överleva, med nya scheman och roller."
+  },
+  {
+   "fil": "ops/neon-game/roles/verify.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Kontrollen av medlemskap, ägande och rättigheter skrivs om för sex roller och fem scheman."
+  },
+  {
+   "fil": "ops/neon-studio/005-operators.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Unikt bolagsnamn i adressen och medlemskap med revision; egna roller och paket följer inte med."
+  },
+  {
+   "fil": "ops/neon-studio/025-studio-jobs.sql",
+   "plats": "grund/databas/schema",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Statusreglerna och taket för försök går till studio.jobs; köns semantik provas nytt i etapp 6, steg 3."
+  },
+  {
+   "fil": "ops/neon-studio/migrations.mjs",
+   "plats": "grund/databas/installera.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Lås, egen transaktion per fil och version i samma transaktion behålls; importen av operator-audit-actions.mjs faller, eftersom grund/databas inte får läsa grund/bolag."
+  },
+  {
+   "fil": "ops/neon-studio/roles/01-grants.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Journal och låsta versioner kan bara läggas till (SELECT och INSERT, rad 66)."
+  },
+  {
+   "fil": "ops/neon-studio/roles/02-worker-role.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Blir rollen dealerworker, skapad med SQL utan medlemskap."
+  },
+  {
+   "fil": "ops/neon-studio/roles/03-worker-grants.sql",
+   "plats": "grund/databas/roller",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Dealerworkern når aldrig konton, pengar eller spel; provet av nekad åtkomst skrivs nytt."
+  },
+  {
+   "fil": "vercel.json",
+   "plats": "vercel.json",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Stommen har bara webb och realtidskanal och bygger bara main; /shared-room/* behåller 600 sekunder, och studion läggs till när den finns."
+  }
+ ]
+}

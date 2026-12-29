@@ -1,0 +1,214 @@
+{
+  "kritiker": "kritik-regler",
+  "fynd": [
+    {
+      "nr": 1,
+      "allvar": "fel",
+      "var": "scenytan.md rad 211, 212 och 215 (vilospel.ts, spelet.ts och spelmarker.ts till visning/scen3d), regel 11 på rad 121",
+      "pastaende": "Tre av filerna läser spelets eget läge: fas, händer, insatser och resultat. I visning/scen3d kräver de en import av spel/blackjack/kontrakt. Det är mot läsriktningen i regel 1, och kontrollen fäller även importer av bara typer.",
+      "bevis": "casino: studion/sidor/lib/vilospel.ts:3, 33-38 (signalen räknas ur fas och insatser). casino: studion/sidor/lib/spelet.ts:4, 117-122, 157-165, 173-174 (netto, dragnummer, när valet öppnar, vilans fas). casino: studion/sidor/lib/spelmarker.ts:14, 47-60 (händer, insatser och uppgörelsen). MALBILD.md:129 (ytor, tjanster, spel, visning, innehall, grund). Stommen: verktyg/granser.ts:384 fäller riktningen, och rad 446-448 prövar varje import oavsett typ.",
+      "forslag": "Dela filerna. vilosignal, vilfasAv, oppnarVid, nettot och markerPaBordet går till spel/blackjack/klient. visning/scen3d får färdiga, neutrala indata: en signal i ord, en lista med staplar och en lista med steg. Skriv delningen i tabellen på rad 204-226."
+    },
+    {
+      "nr": 2,
+      "allvar": "fel",
+      "var": "scenytan.md rad 214 och 215 (kortlager.ts till innehall/filmklipp, insamlingslager.ts och markerspar.ts till visning/scen3d)",
+      "pastaende": "Filerna räknar samma sak i förväg men hamnar på var sin sida om en gräns. Kortlagret läser insamlingslagret, alltså innehall som läser visning. Insamlingslagret och markerspåret läser dessutom disken och hamnar i kod som följer med till webbläsaren (regel 7).",
+      "bevis": "casino: filmen/efterarbete/kortlager.ts:41 importerar ur insamlingslager.ts. casino: studion/server/markerspar.ts:12 importerar kortlagretsTakt ur kortlager.ts. casino: filmen/efterarbete/insamlingslager.ts:27-28 och studion/server/markerspar.ts:11 läser node:fs och node:path. Stommen: granser.json:29-38 nekar node:* i webbläsaren, och verktyg/granser.ts:384 nekar innehall som läser visning.",
+      "forslag": "Lägg allt som räknar spår i förväg (kort, insamling, marker) i innehall/filmklipp. Lägg bara läsningen av det färdiga spåret per ruta i visning/scen3d."
+    },
+    {
+      "nr": 3,
+      "allvar": "fel",
+      "var": "scenytan.md rad 225 (spelgranskning.ts och spelsteg.ts skrivs om som prov och täckning i spel/blackjack/prov), rad 200 och panelen TÄCKNING på rad 30-32",
+      "pastaende": "Täckningen läggs i en provmapp, men studions panel, kontrollen vid intag och spärren vid publicering ska använda den. Kod som inte är prov får inte läsa ett prov.",
+      "bevis": "Stommen: verktyg/granser.ts:380, 'Bara prov läser prov'. scenytan.md:171 (täckning är en kolumn), 200 (täckningen visas i ytor/studio), 256 (spärr för publicering under 100 procent). MALBILD.md:142 säger att appen hämtar handlingarna och låter innehållets kontroll pröva scenen.",
+      "forslag": "Skriv täckningen som en ren funktion i innehall/rorelsescheman/kontroll.ts, med handlingar och klipplista som argument. Studion, publiceringen och provet i spel/blackjack/prov använder samma funktion."
+    },
+    {
+      "nr": 4,
+      "allvar": "fel",
+      "var": "scenytan.md rad 191 (filmklipp står på plats 4 och läser bord, personer och rorelser), rad 197 och rad 289",
+      "pastaende": "Kontrollen av ett filmklipp måste veta vilka ankare och ankarversioner som finns. De ligger i innehall/rorelsescheman, som står på samma plats i ordningen. Den importen nekas. Förslaget säger bara att handlingarna skickas in, inte ankarna.",
+      "bevis": "scenytan.md:197 lägger ankarträdet i rorelsescheman, och rad 156 och 289 kräver ankare med version på varje klipp. MALBILD.md:140 låter ett slag läsa bara dem som står före. Stommen: verktyg/granser.ts:385-387 fäller syskon som saknar rad, och granser.json:17-19 har ingen rad för filmklipp.",
+      "forslag": "Välj ett av två och skriv ut det. Antingen skickar appen in ankarna tillsammans med handlingarna, eller så får filmklipp en egen plats efter rorelsescheman och före scener."
+    },
+    {
+      "nr": 5,
+      "allvar": "fel",
+      "var": "scenytan.md rad 15 ('Inget annat i trädet eller reglerna ändras'), rad 188, avsnitt 8 och avsnitt 9",
+      "pastaende": "Påståendet stämmer inte med förslagets egen ändringslista. Den ändrar läsordningen i avsnitt 4, antalet tabeller, tre rader i trädet och meningen om att trädet inte ändras. Jakob har sagt ja till trädet, men förslaget frågar honom inte. Filen granser.json, som bär reglerna, saknas i listan.",
+      "bevis": "scenytan.md:283-292 och 296 listar ändringarna, bland dem rad 288 (ordningen) och 296 ('Trädet ändras inte' blir 'Trädet får en mapp till'). PROTOKOLL.md:123 (ja till trädet och reglerna). MALBILD.md:272 (trädet, reglerna, stommen och kärnan ändras inte). Avsnitt 8, rad 267-275, saknar frågan. Stommen: granser.json:11-20 och 41 behöver en rad för innehall/filmklipp och ägare för fyra tabeller.",
+      "forslag": "Skriv rakt ut: en mapp till, en ändrad ordning i avsnitt 4 och fyra tabeller till. Lägg mappen först i avsnitt 8 som en fråga med förval. Lägg granser.json i avsnitt 9 med de exakta raderna."
+    },
+    {
+      "nr": 6,
+      "allvar": "fel",
+      "var": "scenytan.md regel 2, rad 107 ('Kärnan sänder redan båda, så den ändras inte')",
+      "pastaende": "Kärnan sänder inte delning och titt. De skrivs i rundans interna logg, som aldrig lämnar kärnan. Utåt går bara en händelse per kommando. Dubbling och avgjord försäkring finns inte ens i den interna loggen. Översättaren gissar i dag ur skillnaden mellan två lägen, precis det som regeln vill bort från.",
+      "bevis": "scoutgaming 09a3002b: services/game/games/blackjack/round.mjs:87 (emit skriver i this.events), 152 och 230 (titt och delning), 201-206 (dubbling ger bara card.dealt), 141-162 (ingen händelse när försäkringen avgörs), 278 (round.settled utan händer). core.mjs:106-107 (loggen projiceras aldrig), 251-253 (det enda som sänds är engine.<kommando> med drag och fas). services/game/presentation/partner-presentation.mjs:35-41 (jämför två lägen).",
+      "forslag": "Bestäm vägen. Antingen lämnar kärnan ut en rensad händelselista, och då ändras kärnan i en egen PR med facit. Eller så räknar översättaren fram händelserna på servern ur läget före och efter, där insured, doubled och splitFrom redan finns. Stryk att kärnan redan sänder dem."
+    },
+    {
+      "nr": 7,
+      "allvar": "fel",
+      "var": "scenytan.md rad 137 (hel hand på studions server 'med karna och ett fast frö', bara öppna händelser)",
+      "pastaende": "Två delar saknar väg. Ett fast frö nekas i produktion, och studion körs i produktion på Vercel. Det är dessutom översättaren i spelbord som gör de öppna händelserna, inte karna. Studion måste då läsa spelbord, vars koordinator läser plånboken, eller skicka ut kärnans råa läge med dolt kort.",
+      "bevis": "scoutgaming 09a3002b: services/game/games/secure-random.mjs:42 (deterministisk slump nekas när NODE_ENV är production). MALBILD.md:399 (spärren följer med till kalla.ts). MALBILD.md:425 (översättaren till spelbord). MALBILD.md:403 (koordinatorn importerar ur grund/planbok). core.mjs:23-27 kräver en slumpport, men round.mjs:70-71 tar en färdig kortföljd som argument.",
+      "forslag": "Låt provrundan ta en fast kortföljd i stället för ett frö, så att spärren står kvar orörd. Lägg översättaren som ren funktion i spel/blackjack/kontrakt/handelser.ts (som MALBILD.md:424), så att studion aldrig läser spelbord. Lägg till ett prov att det dolda kortet inte finns i ruttens svar."
+    },
+    {
+      "nr": 8,
+      "allvar": "fel",
+      "var": "scenytan.md rad 159, 164, 171-172 och 309 (film_clips är 'fast utom rättighet', och en version är 'en låst lista med klipp')",
+      "pastaende": "Formatet säger emot sig självt. Förval, variant, bortvald, lugn och granskning är val som en utvecklare ändrar, men raden får bara ändra rättighet. Ingen tabell eller kolumn säger vilka klipp en version består av. Ett klipp som ska vara med i två versioner måste därför kopieras.",
+      "bevis": "scenytan.md:159-160 (fälten), 164 (låst lista), 168-173 (tabellerna, utan koppling mellan version och klipp), 309 (undantag bara för granskning på versionen och rättighet på klippet). datamodell.md:113-114 visar mönstret för rörelser: ett schema och en rad per plats i listan. datamodell.md:27-30 ('Fast' nekar UPDATE).",
+      "forslag": "Lägg till studio.film_dealer_clips (version, klipp, val, lugn, ordning), fast när versionen låses. Klippet behåller bara det som gäller filen. Då blir det fem nya tabeller, alltså 50, om inte fynd 11 tar bort film_dealers."
+    },
+    {
+      "nr": 9,
+      "allvar": "lucka",
+      "var": "scenytan.md regel 3 och 4, rad 108-109, och rad 111 (hand och kort som egna platser)",
+      "pastaende": "Handens nummer är inte stabilt vid omsplit. När en hand delas skjuts händerna efter den ett steg. En plats som räknas ur handens ordning byter då ägare, och kort som redan ligger på bordet hoppar. Kravet på fyra händer faller på just det.",
+      "bevis": "scoutgaming 09a3002b: services/game/games/blackjack/round.mjs:108-109 ('Indices shift when a box splits'), 214-217 och 229 (den nya handen läggs direkt efter den som delas). casino: filmen/spel/spelordnare.ts:79-83 räknar platsen ur handens nummer.",
+      "forslag": "Ge varje hand ett nummer när den skapas, i kontrakt/handelser.ts, och låt bordets plats följa det numret. Provet ska dela den första handen när två händer redan finns, och kräva att inga liggande kort byter plats."
+    },
+    {
+      "nr": 10,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 171 och 307 (schema på filmdealerns version och på scenversionen)",
+      "pastaende": "En filmscen pekar på rörelseschemat två gånger: direkt och genom filmdealerns version. Inget kräver att de är lika. Schemats rader pekar dessutom på rörelser, aldrig på filmklipp, så kravet på samma schema vilar bara på textkolumnen action.",
+      "bevis": "datamodell.md:118 (scene_versions har schedule_id och schedule_version), 114 (raderna pekar på motion_versions). scenytan.md:171 (film_dealer_versions har schema) och 307 (CHECK kräver bara exakt ett slag). MALBILD.md:322 kräver att båda uppspelarna går på samma schema.",
+      "forslag": "Låt scenversionens främmande nyckel gå mot filmdealerns id, version, schema och schemaversion på en gång, så att databasen nekar en blandning. Skriv ut att täckningen för film räknas på handling och kravs, inte på schemats rörelser."
+    },
+    {
+      "nr": 11,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 170 (studio.film_dealers) och rad 287 (nytt ord filmdealer)",
+      "pastaende": "film_dealers har samma kolumner som dealers. Efteråt betyder tabellen dealers bara docka, medan ordet dealer på skärmen betyder båda. Då betyder ett ord två saker. Personen står dessutom på två ställen, på filmdealern och på klippet, och raderingen måste hitta båda.",
+      "bevis": "datamodell.md:109 (dealers: slug, label, person_id, status, 'Dealern som man väljer den'). scenytan.md:160 och 170 (person på klippet och på filmdealern). MALBILD.md:98 (ett ord betyder samma sak) och 107 (docka är dealers och dealer_versions).",
+      "forslag": "Ge dealers en kolumn för slag och låt filmversionerna hänga på samma rad. Då räcker det med en lista att välja ur, en person per dealer och en väg för radering. Välj annars bort det med ett skäl, och stryk personen på klippet."
+    },
+    {
+      "nr": 12,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 173, 265, 290 och 306-308 (studio.table_props)",
+      "pastaende": "Tre slag i en tabell gör att scenens fält för sko kan peka på en stol. Formen kallas formversion här och table_shape i datamodellen. table_designs får ingen formversion i ändringslistan, så risk 10 kan inte vaktas. Webbens läsrätt nämner klipp men inte de här raderna.",
+      "bevis": "scenytan.md:173 (slag: sko, slask, stol, och formversion), 265 (formversion på bord, sko, slask och klipp), 306 (table_designs tappar bara två kolumner), 307 (shoe_id, discard_id), 290 (webben får läsa klipp). datamodell.md:112-115 (table_shape på rörelse, schema och bord).",
+      "forslag": "Använd table_shape överallt. Låt scenversionens nyckel gå mot id och slag, med slaget låst per kolumn. Lägg table_props i webbens läsrätt för publicerade scener."
+    },
+    {
+      "nr": 13,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 148 och 306 (bakgrundens slag, färg och studio utan fil)",
+      "pastaende": "En bakgrund av slaget färg har ingen kolumn för färgen. Licens och källa är obligatoriska, och utan licens nekas publicering. Den gröna bakgrunden går därför inte att spara utan ett påhittat värde.",
+      "bevis": "datamodell.md:27 (kolumner är NOT NULL om inget annat står) och 116 (licence och source saknar null, och det finns ingen färgkolumn). MALBILD.md:191 (utan licens kan den sparas men inte publiceras). scenytan.md:306 ändrar bara kind och asset_id.",
+      "forslag": "Lägg till en kolumn för färg och en CHECK per slag: färg kräver färgvärde, bild kräver fil, källa och licens. Säg att studions lampor och golv är kod i visning/scen3d som väljs på slaget."
+    },
+    {
+      "nr": 14,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 145-146, 163, 184, 214, 228 och 239 (två storlekar, bild och mask, kortspår, den neutrala filmdealern)",
+      "pastaende": "Ingen del i trädet gör filerna. Förslaget kräver 720p, 1080p, en mask och ett kortspår per klipp, men nämner ingen tjänst, inget jobb och ingen databasroll. Dealerworkern finns först i etapp 6 och får bara lägga till dockor och bakade rörelser. Den neutrala filmen behövs redan i etapp 5, steg 1.",
+      "bevis": "scenytan.md:236 (den neutrala filmdealern i etapp 5, steg 1) och 239. MALBILD.md:36 (dealerworkern gör dockor och bakar rörelser), 84 (verktyg/ har bara det som CI eller en utrullning startar), 206 (rollens rätt), 286 (tjänsten skapas i etapp 6). casino: filmen/efterarbete/kortlager.ts:31 och 38 kör egna processer och Python.",
+      "forslag": "Skriv vem som gör vad. Etapp 5: ett kommando på utvecklarens dator, med plats i trädet, på samma sätt som bakningen (MALBILD.md:443). Etapp 6: ett jobb i dealerworkern med rätt att lägga till filmklipp. Lägg rollen i avsnitt 9."
+    },
+    {
+      "nr": 15,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 151-160 (filmklippets fält)",
+      "pastaende": "Inget fält pekar på den rörelse, version och de dockrutor som klippet följer. Utan dem går kortspåret inte att räkna. Ett uppladdat klipp av en person utan rörelse får alltså inget kortspår och kan inte ge kort. Förslaget säger inte vad som händer då.",
+      "bevis": "casino: filmen/efterarbete/kortlager.ts:19-21 (ett klipp utan rörelsefil görs inte), 52-55 (takten räknas ur dockrutorna) och 73-81 (saknas rörelse eller dockrutor blir svaret null). scenytan.md:214 säger att kortspåret räknas vid intaget.",
+      "forslag": "Lägg till motion_id, motion_version och dockrutor som främmande nyckel. Intaget nekar ett givklipp utan rörelse, eller tar emot ett färdigt kortspår som en egen fil."
+    },
+    {
+      "nr": 16,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 236-237 och 299 (etapp 5 utan sparande, sparande och låsning i etapp 6)",
+      "pastaende": "Etapp 5 ska vara klar när samma hand går med film i spelarens webb. Spelaren möter bara en låst scenversion ur databasen. Då behövs tabellerna, lagring.ts, startinnehållet och läsrätten för film i etapp 5, men förslaget lägger spara, låsa och intag i etapp 6.",
+      "bevis": "scenytan.md:236-237 och 299. PROTOKOLL.md:137 (den publicerade scenversionen avgör). MALBILD.md:444 (startinnehållet läses in med ett kommando i etapp 5) och 447 (etapp 5 är klar när ett bolag publicerar en scen). Regel 9 kräver lagring.ts i varje slag (stommen: granser.json, form.innehallsslag).",
+      "forslag": "Lägg i etapp 5, steg 1: tabellerna i grundschemat, innehall/filmklipp med lagring.ts och start/, och en låst filmscen i startinnehållet. Kvar i etapp 6 är att spara, låsa och ladda upp från ytan."
+    },
+    {
+      "nr": 17,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 61, 67 och 199 (Prova GLB räknar rörelsen i webbläsaren)",
+      "pastaende": "Det är en tredje uppspelare, med figurmodellen och de obakade spåren. Förslaget säger att den aldrig får nå spelaren, men ingen regel vaktar det. Ligger den i visning/scen3d kan den följa med till spelarens telefon utan att kontrollen märker något. Spåren ligger i det privata lagret, och ingen väg till utvecklarens webbläsare är beskriven.",
+      "bevis": "MALBILD.md:266 (rörelser räknas aldrig ut hos spelaren) och 245 (källspår i privat lager). Stommen: granser.json:29-38 listar inte innehall/rigg eller spår, och listan gäller alla klientfiler, även studions (verktyg/granser.ts:516-529). Den kan alltså inte skilja studion från spelet. scenytan.md:246 nämner bara karna.",
+      "forslag": "Lägg live-uppspelaren i ytor/studio, eller bakom en egen dörr i visning/scen3d. Ge granser.json ett förbud per klient: spel/*/klient och ytor/webb når aldrig innehall/rigg/figur. Beskriv en skyddad() rutt som lämnar ut spår till studion."
+    },
+    {
+      "nr": 18,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 247 (provet för regel 8) och rad 135",
+      "pastaende": "Provet kan inte falla. Uppspelaren körs i webbläsaren efter att servern har sparat, så en uppspelare som kastar fel rör aldrig saldo, journal eller kvitto. Provet är grönt även om regeln bryts på ett annat ställe. Förslaget säger inte heller var de tre kvalitetsproven ska ligga.",
+      "bevis": "scenytan.md:106 och 117 (servern sparar först, planen räknas i webbläsaren). MALBILD.md:352 (varje sådant prov ska ses falla en gång) och 320-324 (tre prov med plats). Dagens brott sitter på servern: scoutgaming 09a3002b, coordinator.mjs:149-157 och 172, och kvittot från webbläsaren på rad 449-468.",
+      "forslag": "Pröva servern: en hel hand i prov/hand där klienten aldrig svarar, svarar fel eller kopplar ner mitt i given, med samma saldo, journal och kvitto. Låt klientprovet i spel/blackjack/prov kräva något annat: att alla kort syns och att valet öppnar när uppspelaren kastar fel. Ange plats för alla tre proven."
+    },
+    {
+      "nr": 19,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 236 och 248 (filmspelaren ska provas, och .mp4 och .webm nekas i Git)",
+      "pastaende": "Regel 10 har inget undantag för provmaterial. Ingen film får alltså ligga i prov/fixtur, och CI läser inga hemligheter och kan inte hämta ur ett privat lager. Förslaget säger inte vad filmspelaren provas med på varje PR.",
+      "bevis": "Stommen: verktyg/repo.ts:11-17 (filsluten) och 28 (bara nystart/ är undantagen). MALBILD.md:289 (inget jobb läser hemligheter) och 81 (fixturen är neutral).",
+      "forslag": "Prova väljaren och ordningen med en påhittad uppspelare och påhittade klipprader. Låt webbläsarprovet i etapp 5 göra en liten film med webbläsarens egen kodare när det körs. Skriv det i avsnitt 6."
+    },
+    {
+      "nr": 20,
+      "allvar": "lucka",
+      "var": "scenytan.md rad 197 och 206 (ankarträdet i innehall/rorelsescheman)",
+      "pastaende": "Filen som flyttas innehåller inget träd. Den läser det ur en JSON-katalog på cirka 79 kB, som förslaget inte nämner. JSON i innehall/ nekas utom en kort lista, och katalogen står inte där.",
+      "bevis": "casino: dockan/rorelseschema.ts:1 (läsaren av trädet i dockan/rorelsekatalog.json) och katalogAv(json) i samma fil. Stommen: verktyg/repo.ts:19-23, verktyg/form.ts:61-67 och granser.json, json_i_innehall. MALBILD.md:61 lägger ankarna i standard-1, niva-1 till niva-4.",
+      "forslag": "Skriv ankare och vägar som TypeScript i standard-1, ur games nivåer, och använd casinos katalog som facit. Ta med katalogen i tabellen med domen 'skriv om'."
+    },
+    {
+      "nr": 21,
+      "allvar": "lucka",
+      "var": "scenytan.md regel 5 (rad 110) mot 'krävs: 87 av 87' (rad 31) och 'samma krav' (rad 88)",
+      "pastaende": "Dubblingens kort blir en egen handling, men standard-1 har ingen rörelse för den. Är den kravs är grunddockan inte komplett. Är den inte det säger listan inte vad en dealer måste kunna. Samma fråga gäller delningen, som inte ingår i de 87.",
+      "bevis": "games: spel/blackjack/rorelseschema.json har 215 rader och ingen träff på dubbling (sökt). MALBILD.md:263 (den minsta spelbara dealern är nivå 1 och 15 klipp ur nivå 2) och samma rad (ett prov visar att standard-1 täcker allt).",
+      "forslag": "Skriv listan över handlingar med kravs ja eller nej och reservklipp. Låt dubblingens kort peka på samma klipp som ett vanligt tredje kort tills det finns ett eget. Räkna om 87 efter listan."
+    },
+    {
+      "nr": 22,
+      "allvar": "smasak",
+      "var": "scenytan.md rad 21-24, 85-90, 100, 145, 171 och 287 (orden)",
+      "pastaende": "Fem ord krockar med ordlistan eller med varandra. 'Steg' är både studions fem steg och rundans steg, på samma skärm. 'Klipp' är både bakad rörelse och filmklipp. 'Slag' är innehållsslag, dealerslag, bakgrundens slag och tillbehörets slag. 'Schema' är både rörelseschema och databasens schema. 'Slask' ersätter 'låda', men trädet säger låda.",
+      "bevis": "scenytan.md:21 ('steg 5: lås') och 24 ('steg 4 av 18'). MALBILD.md:98 (ett ord, en betydelse), 63 (låda), 112 och 246 (klipp om rörelser), 196 (fem scheman), 51 (åtta slag). Ordlistan på rad 100-119 har varken klipp, steg eller slask.",
+      "forslag": "Kalla rundans steg för 'moment' eller 'drag' på skärmen. Skriv alltid 'rörelse' för dockan och 'filmklipp' för film. Använd 'dealerslag', och 'tillbehör' för sko, slask och stol. Lägg klipp, moment och slask i ordlistan och byt låda på alla ställen."
+    },
+    {
+      "nr": 23,
+      "allvar": "smasak",
+      "var": "scenytan.md rad 240 och 297-300 (radnummer i målbilden)",
+      "pastaende": "Hänvisningarna från rad 416 och framåt är cirka nio rader fel. Den som följer listan ändrar fel rader.",
+      "bevis": "MALBILD.md:416 är Spel och spelversion; översättaren står på 424-425. Rad 434-435 är avstängning och realtidskanal; etapp 5, steg 1 står på 443-444. Rad 438 och 441 är tomma; kraven för etapp 5 och 6 står på 447 och 450. Riskerna står på 464-472, inte 453-463, och fråga 4 på 525, inte 512.",
+      "forslag": "Hänvisa till avsnitt, etapp och de första orden i raden i stället för radnummer, eller räkna om numren precis innan listan förs in."
+    },
+    {
+      "nr": 24,
+      "allvar": "smasak",
+      "var": "scenytan.md rad 229 (filerna ur games) och rad 246 ('den vägen skrivs in i granser.json')",
+      "pastaende": "Två platser är oklara. GLB-kontrollen ur games har domen flytta men ingen målmapp. Vägen från studion till karna går inte att skriva in: läsriktningen tillåter den redan, och granser.json har inget fält för 'bara på servern'.",
+      "bevis": "scenytan.md:229 saknar plats för rorelser/rigg/glb.ts. Stommen: verktyg/granser.ts:4-8 (de fält som finns) och 384-385 (ett lager längre ner får läsas). Skyddet är i stället granser.json:30, som nekar karna i klientfiler.",
+      "forslag": "Lägg GLB-kontrollen i innehall/rigg, bredvid leder.json som den läser, så att både studion och dealerworkern når den. Skriv att regel 7 hålls av den befintliga listan aldrig_i_webblasaren, och stryk den nya raden."
+    }
+  ],
+  "haller": [
+    "Regel 1, huvudlinjen: spel/blackjack/klient läser visning, och visning läser innehall. Väljaren i visning/scen3d kan läsa ankarträdet i innehall/rorelsescheman (stommen: verktyg/granser.ts:384-385).",
+    "Regel 1: scener får läsa filmklipp utan ny rad, eftersom granser.json:20 släpper in innehall/*.",
+    "Regel 4: varje ny tabell har en enda ägande mapp, och sparandet går genom innehall/scener/lagring.ts.",
+    "Regel 5: provrundan rör varken plånbok eller databas, och inget i förslaget skriver saldo.",
+    "Regel 6: provrutten är skyddad(), och förslaget använder ingen 'use server'.",
+    "Regel 7: karna körs bara på servern. Klippvalet beror aldrig på ett dolt kort, och kortspåret bär dragnummer och hörn, aldrig valör.",
+    "Regel 7: spelordnarens import ur spelmotorn (casino: filmen/spel/spelordnare.ts:35) gäller bara den gissade titten, och den stryks i förslaget.",
+    "Regel 8: planen räknas i webbläsaren efter serverns svar, spelservern läser varken visning eller innehall, och casinos spärr på två händer följer inte med.",
+    "Regel 9: den nya mappen har samma delar som de andra slagen (format, kontroll, lagring, prov, start).",
+    "Regel 10: filsluten .mp4 och .webm nekas redan av stommen (verktyg/repo.ts:15). Personen är ett fält, aldrig ett id. Jag sökte efter personmapparnas namn i förslaget och de fyra läsningarna och fick noll träffar.",
+    "Tabellräkningen stämmer: gruppsumman i MALBILD.md:200-208 är 45, studions grupp 15, och fyra till ger 49 och 19.",
+    "Rättigheten följer målbilden: unclear går på demokrediter, blocked publiceras aldrig (MALBILD.md:223).",
+    "En låst scenversion med exakt ett dealerslag följer Jakobs besked (PROTOKOLL.md:137) och går att vakta med en CHECK.",
+    "Raderingen av en person utökas till film och pausar spelen, som i MALBILD.md:212 och 270.",
+    "Motorns gräns på fyra händer per plats finns redan (scoutgaming 09a3002b: round.mjs:28 och 178)."
+  ]
+}

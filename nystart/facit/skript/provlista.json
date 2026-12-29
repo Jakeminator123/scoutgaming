@@ -1,0 +1,1807 @@
+[
+ {
+  "fil": "apps/admin/client/lobby/components/lobby-provider.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "admin/catalog",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/client/lobby/lib/catalog.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "admin/catalog",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/components/admin/lib/deletion.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/components/admin/lib/economy-journal.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/components/studio-login.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/cloud-proxy-request.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/http-guard-cloud.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/http-guard.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/partner-login.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test",
+  "webblasare": true
+ },
+ {
+  "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/partner-session.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/partner-set-password.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-access-policy.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-login-client.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-login-form.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test",
+  "webblasare": true
+ },
+ {
+  "fil": "apps/admin/test/access/studio-native-auth.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-native-credentials.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-native-mail.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-native-request.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/access/studio-proxy-ingress.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/account-actions.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/admin-companies.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/palette-items.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/studio-admin-api.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/studio-admin-contract.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/studio-admin-data.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/studio-admin-readouts.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/admin/table-publish.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/composition/preview/design-preview-catalog-read.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/composition/preview/design-preview-catalog.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/dealers/dealer-archive-impact.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/dealers/dealer-retirement.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/media/registry/admin-media-response.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/media/registry/private-media-check.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/lab-url.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/partner-navigation-guard.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/studio-navigation.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/workspace-surface-pages.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/navigation/workspace-surfaces.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/admin-assignment.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/company-allowed-publication.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/operator-admin-api.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/operator-audit.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/operator-package-api.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-assignment-api.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-game-readout.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-journal-loader.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-session-actions.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-table-actions.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-team-api.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-team-loader.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-team.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/partner-room-selection.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/presentation-room-api.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/room-game-config-api.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/room-game-config-client.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/room-limit-profiles.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/room-release.test.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/rooms/table-card.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "studio-b/studio-tests-b",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "studio-a/studio-tests-a",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/game-entry.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/game-framing.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/platform-ui.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/platform-websocket.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/player-area.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/player-lobby.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/player-profile.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "apps/web/test/table-address.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/child-diagnostics.test.mjs",
+  "etapp1": "RADERA",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/container-entry.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/launch.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/operator-html-ingress.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/runtime.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/shutdown.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/single-origin.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/vercel-ingress.test.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "ops/cloud/test/version.test.mjs",
+  "etapp1": "RADERA",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/ops-cloud",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "services/studio-worker/test/worker.test.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "access/studio-worker",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/account-credentials.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/cloud-admin-bootstrap.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/access/craig-login.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "skriv_om",
+  "namnd": true,
+  "grupp": "access/craig-login",
+  "satt_korning": "node"
+ },
+ {
+  "fil": "test/access/engine-public-routes-http.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/access/game-entry-auth-http.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/access/game-entry-contract.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/game-entry-operator.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/game-entry-partner.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/partner-access-policy.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "contracts/partner-access-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/partner-launch-http.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/access/player-auth-limiter.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-auth.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/player-auth",
+  "satt_korning": "node"
+ },
+ {
+  "fil": "test/access/player-history.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-password.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-profile-api.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-registration-browser.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test",
+  "webblasare": true
+ },
+ {
+  "fil": "test/access/player-registration.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-results.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/player-results",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/player-signup.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/player-accounts",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/studio-admin-accounts.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "database/studio-game-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/studio-native-auth-actions.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "database/studio-game-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/access/vercel-frontend-origin.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/blackjack/blackjack-core.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/blackjack-entry-http.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/blackjack/blackjack-feedback.mjs",
+  "etapp1": "RADERA",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "gameplay/local-presentation",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/blackjack-presentation.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/blackjack-sidebets.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/fuzz-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/blackjack-table.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/fuzz-blackjack.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/fuzz-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/postgres-shared-command.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/blackjack/postgres-shared-table.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/blackjack/shared-postgres-transaction.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/shared-table-client-snapshot.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/shared-table-command-authority.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/shared-table-full.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/shared-table-runtime.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/shared-table-settled.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/split-rules.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "policy/split-rules",
+  "satt_korning": "node"
+ },
+ {
+  "fil": "test/blackjack/table-http.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "engine/engine-http",
+  "satt_korning": "engine"
+ },
+ {
+  "fil": "test/blackjack/table-limit-profiles.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/table-player-actions.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/blackjack/table-state-recovery.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/delivery/check-push-target.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "contracts/push-target",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/delivery/cloud-config.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/moving-speech-cloud-config",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/delivery/render-deploy.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "contracts/render-deploy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/delivery/run-engine-qa.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "contracts/precommit-checks",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/delivery/server-shutdown.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "speech/dealer-speech-reference",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "skriv_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/fixtures/shared-wallet-sql-checks.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/games/core-boundary.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/core-boundary",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/games/rng-integration.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/core-boundary",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/games/rng/game-rng.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/game-rng",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/games/rng/rng-sample.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "gameplay/game-rng",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/media/generation-media.mjs",
+  "etapp1": "RADERA",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "gameplay/generation-media",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/media/private-media-revalidation.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "presentation/managed-media-contract",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/media/runtime-object-retirement.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "access/runtime-media-catalog",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/operator-package-reader.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/operator-portal-postgres.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "database/operator-portal",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/operator-store.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "contracts/partner-access-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/package-room-authority.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "database/studio-repository",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/partner-team-postgres.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/operators/public-lobby.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "admin/catalog",
+  "satt_korning": "node --test",
+  "webblasare": true
+ },
+ {
+  "fil": "test/operators/public-operator-rooms.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/public-operators.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/game-lanes",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/table-address-api.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "contracts/operator-appearance-api",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/operators/table-address-postgres.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "database/operator-portal",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/presentation/layout/action-placement.mjs",
+  "etapp1": "RADERA",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "gameplay/action-placement",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/presentation/layout/game-overlay-layout.mjs",
+  "etapp1": "RADERA",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "presentation/card-view",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/presentation/runtime/abort-signals.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "gameplay/local-presentation",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/presentation/runtime/postgres-presentation-receiver.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "rigg",
+  "satt_korning": "rigg"
+ },
+ {
+  "fil": "test/presentation/runtime/presentation-package-compression.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "presentation/managed-media-contract",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/game-upgrade-dispatcher.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/platform-room-routing.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/platform-room-socket.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-command-auth.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-access.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-app.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-browser.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test",
+  "webblasare": true
+ },
+ {
+  "fil": "test/rooms/shared-room-channel.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-client.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-command-client.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-command-contract.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-command-service.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-command.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-http.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-layout.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-origins.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-overlap.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-service.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-shortcuts.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-upgrade.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "presentation/shared-room-channel",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/shared-room-waiting.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "gameplay/shared-blackjack",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/studio-game-authority.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "database/studio-game-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/rooms/studio-game-commands.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "database/studio-game-policy",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/speech/generated/platform-native-websocket.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/platform-ui",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/check-migration-readiness.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "database/studio-repository",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/database-roles.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "database/database-roles",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/db-snapshot.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "database/pglite-pool",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/migration-ledgers.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "database/migration-ledgers",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/pglite-pool.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": false,
+  "grupp": "database/pglite-pool",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/player-operator-migration.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "database/pglite-pool",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/pool-pressure.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "flytta",
+  "namnd": false,
+  "grupp": "database/pglite-pool",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/postgres-native-table.mjs",
+  "etapp1": "RADERA",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "access/postgres-persistence",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/postgres-persistence.mjs",
+  "etapp1": "IN",
+  "slut": "IN",
+  "satt": "bind_om",
+  "namnd": true,
+  "grupp": "access/postgres-persistence",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/studio-migrations.mjs",
+  "etapp1": "IN",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": false,
+  "grupp": "database/studio-repository",
+  "satt_korning": "node --test"
+ },
+ {
+  "fil": "test/storage/studio-repository.mjs",
+  "etapp1": "OSAKER",
+  "slut": "RADERA",
+  "satt": null,
+  "namnd": true,
+  "grupp": "database/studio-repository",
+  "satt_korning": "node --test"
+ }
+]

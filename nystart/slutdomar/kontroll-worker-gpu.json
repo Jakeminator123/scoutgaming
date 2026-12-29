@@ -1,0 +1,182 @@
+{
+  "id": "kontroll-worker-gpu",
+  "omrade": "worker-gpu",
+  "provade": [
+    {
+      "fil": "services/studio-worker/kinds/snabblage.mjs",
+      "slutdom": "RADERA",
+      "haller": false,
+      "bevis": "services/studio-worker/kinds/snabblage.mjs:229-233 och 304-359: allmän start av en stegprocess med lista över tillåtna miljövariabler, SIGTERM följt av SIGKILL inom stepKillMs, och stopp av ett betalt steg när journalen inte kan skrivas. Rad 173-190 begränsar trådar efter containerns kvot och minne, efter att containern dog av minnesbrist. runner.mjs (IN) sänder bara avbrottssignalen, och i games ärver Pythonstegen hela miljön (games motor/bygg.py:242-248 på ef1210e)."
+    },
+    {
+      "fil": "services/studio-worker/lib/queue.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/queue.mjs:138-145 (FOR UPDATE SKIP LOCKED) och :73-76 (worker_id och försöksnummer); skriv_om är rätt eftersom rad 7 importerar studio-jobs-contract.mjs, som raderas i paket-ovrigt. Tillägg till kravet: ett köat jobb avbryts när föregående jobb misslyckas (rad 98-106)."
+    },
+    {
+      "fil": "services/studio-worker/lib/runner.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/runner.mjs rad 24 (tre missade livstecken) och finally-delen som tar bort arbetskatalogen; importerar journal.mjs och studio-jobs-contract.mjs, som raderas, så skriv_om är rätt."
+    },
+    {
+      "fil": "services/studio-worker/lib/config.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/config.mjs: SHUTDOWN, workerKey och assertWorkerRole är allmänna; resten är namn för Runway, RunPod och ElevenLabs, så skriv_om är rätt."
+    },
+    {
+      "fil": "services/studio-worker/lib/journal.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/journal.mjs:54-63 skriver PLAN före anropet; malbild/datamodell.md:112 har purchases-raden före anropet och UNIQUE (job_id, step). Enda IN-läsaren runner.mjs skrivs om."
+    },
+    {
+      "fil": "services/studio-worker/lib/http.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/http.mjs:9-36: bara /healthz, /status och /wake för dagens tjänst; malbild/forslag-driften.md:222 har dealerworkern som bakgrundstjänst utan öppen port."
+    },
+    {
+      "fil": "services/studio-worker/lib/log.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/log.mjs:4-5 är en fast fältlista. Kravet står i malbild/skyddsnat.md avsnitt 6.1 (Loggar innehåller aldrig hemligheter eller fri text), och loggfiltret ops/cloud/child-diagnostics.mjs är IN i drift-rot."
+    },
+    {
+      "fil": "services/studio-worker/main.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/main.mjs:8-15 kopplar in jobbtyper som raderas. Rad 30-40 (ett ohanterat fel avslutar det pågående jobbet med felkod innan processen stänger) måste följa med runner.mjs, som bara har crash()-delen."
+    },
+    {
+      "fil": "services/studio-worker/test/worker.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/test/worker.test.mjs:107-222 provar avbrott, tappat jobb, krasch, tre livstecken och stopp. malbild/skyddsnat.md avsnitt 5 har den som krav som skrivs nytt, men räknar bara filen; de enskilda kraven står bara i agentens skäl."
+    },
+    {
+      "fil": "services/studio-worker/test/contract.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/test/contract.test.mjs:41 kräver att en betald jobbtyp har exakt ett försök. Det kravet saknas bland de tre som gruppens skäl för vidare och ska in i det nya provet; UNIQUE (job_id, step) i purchases skyddar delvis."
+    },
+    {
+      "fil": "services/studio-worker/test/shutdown-and-storage.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/test/shutdown-and-storage.test.mjs:104-126 (jobb lämnas tillbaka vid stopp) och :128-150 (gränser per transaktion) står i agentens skäl. Fall 2 på rad 68-102 (journalfel stoppar betalt steg) hör till snabblage.mjs."
+    },
+    {
+      "fil": "services/studio-worker/test/shutdown-budget.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/test/shutdown-budget.test.mjs:19-29 läser render.yaml och main.mjs som text och kan inte flyttas; kravet att omköningen hinner före tvingat avslut står i skälet."
+    },
+    {
+      "fil": "services/studio-worker/test/snabblage.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Filen avviker: services/studio-worker/test/snabblage.test.mjs:86, :115, :132 och :148 provar hemlighetsfri miljö, stoppad process och trådgräns, inte bara filmkedjan. Den kan raderas, men de fyra kraven ska in i ett nytt prov för den omskrivna stegstarten."
+    },
+    {
+      "fil": "services/studio-worker/kinds/snabb-cap.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/kinds/snabb-cap.mjs importerar pipelines/snabblage/lib/tillbord.mjs och räknar bara filmjobb. Regeln att oklart utfall behåller reservationen finns i games motor/forlagor/budget.py:33-35, och taken i malbild/datamodell.md:113."
+    },
+    {
+      "fil": "services/studio-worker/kinds/snabb.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/kinds/snabb.mjs:155-175 (capCheck) läser kedjans journaler och Runway-plan. purchase_limits har bara tak per köp och per dygn, så kravet att neka när summan inte går att läsa ska skrivas in i det nya köpprovet."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/jobb.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Högst ett anrop per köp och okänt utfall som aldrig skickas om finns i malbild/datamodell.md:112 (state unknown); att underlaget måste vara det godkända finns i games motor/forlagor/meshy.py:116."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/beskrivning.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: services/studio-worker/pipelines/snabblage/lib/beskrivning.mjs:1-3 är en ordlista från svenska till engelska prompter för filmkedjan."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/util.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: services/studio-worker/pipelines/snabblage/lib/util.mjs:1-25 är små hjälpare för fil, hash och tid; inget skyddat beteende."
+    },
+    {
+      "fil": "services/studio-worker/dealer-factory/dealer_factory/utils.py",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: services/studio-worker/dealer-factory/dealer_factory/utils.py:23-41 är atomisk JSON-skrivning för fabrikens lokala tillstånd; den nya kedjans läge ligger i databasen."
+    },
+    {
+      "fil": "services/studio-worker/lib/bank.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/lib/bank.mjs:1-10 hämtar bara filmbanker ur croupier/bank/; kontrollen av sha256 har egen rad i malbild/skyddsnat.md avsnitt 6.2 (En version av docka och rigg är låst)."
+    },
+    {
+      "fil": "services/studio-worker/entrypoint.sh",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/entrypoint.sh:8-14 släpper root före start. Samma skydd finns i ops/cloud/container-entry.mjs, som är IN med sättet bind_om i drift-rot; dealerworkerns nya image måste också ha det."
+    },
+    {
+      "fil": "services/studio-worker/kinds/talplats.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "services/studio-worker/kinds/talplats.mjs:1-13 skapar och raderar GPU-platser för tal; platsernas id står i malbild/frysning.md avsnitt 3."
+    },
+    {
+      "fil": "services/moving-gpu-worker/release.json",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: bara filhashar för GPU-imagen. Läsaren apps/admin/lib/moving-drift-admin.mjs:8 är inte IN, och jag hittade ingen läsare med domen IN i git grep."
+    },
+    {
+      "fil": "services/moving-gpu-worker/contracts.py",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: services/moving-gpu-worker/contracts.py:1-6 säger att spelservern äger budget och behörighet; filen kontrollerar bara talsessionens identiteter."
+    },
+    {
+      "fil": "services/moving-gpu-prep/publication.py",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut: services/moving-gpu-prep/publication.py:11-35 kontrollerar bara att GPU-paketet i GHCR är privat innan publicering."
+    }
+  ],
+  "andringar": [
+    {
+      "grupp": "Snabblägets adapter och stegprocess",
+      "filer": [
+        "services/studio-worker/kinds/snabblage.mjs"
+      ],
+      "fran": "RADERA",
+      "till": "IN",
+      "skal": "Raderna 173-233 och 304-359 är enda källan i området till hur ett tungt Pythonsteg startas utan workerns hemligheter, stoppas i tid och hålls inom containerns minne; dealerworkern behöver det, och games motor/bygg.py:242-248 skickar i dag hela miljön vidare."
+    }
+  ],
+  "satt_andringar": [
+    {
+      "filer": [
+        "services/studio-worker/kinds/snabblage.mjs"
+      ],
+      "satt": "skriv_om",
+      "skal": "Bara stegstarten (createStepRunner.run, childEnv, stepThreads och cgroupLimits) är facit; filmbanker, Runway, Dealer Factory och stegen följer inte med, och journalen byts mot purchases och jobs.progress."
+    }
+  ],
+  "formatfel": [],
+  "allvarligast": [
+    "services/studio-worker/kinds/snabblage.mjs raderas trots att den är enda facit för hur ett Pythonsteg körs utan databasadress och nycklar, dödas i tid och hålls inom containerns minne. Agentens skäl för bara vidare hemligheterna, inte stoppet, det betalda stegets stopp vid sparfel eller trådgränsen. Ändra till IN med skriv_om.",
+    "Kravet att en betald jobbtyp har exakt ett försök (services/studio-worker/test/contract.test.mjs:41) saknas i områdets krav till nya prov. Kontraktet packages/studio-registry/server/studio-jobs-contract.mjs raderas också, så regeln måste skrivas in vid jobs och purchases.",
+    "Kraven för den nya kön (tre missade livstecken, krasch, stopp, kedja som avbryts) står inte i malbild/skyddsnat.md, som bara räknar worker.test.mjs, och båda PostgreSQL-proven av kön (test/storage/studio-job-queue.mjs och test/fixtures/studio-job-queue-sql-checks.mjs) är RADERA. De måste skrivas in i skyddsnätet innan filerna tas bort."
+  ]
+}

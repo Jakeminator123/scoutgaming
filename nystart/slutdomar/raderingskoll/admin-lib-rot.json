@@ -1,0 +1,412 @@
+{
+  "id": "admin-lib-rot",
+  "omrade": "admin-lib-rot",
+  "provade": [
+    {
+      "fil": "apps/admin/lib/activity-log.d.mts",
+      "haller": true,
+      "bevis": "Bara typer, och bara prov läser dem."
+    },
+    {
+      "fil": "apps/admin/lib/ai-background-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/ai-background-api.mjs",
+      "haller": false,
+      "beteende": "En uppladdad bild kodas om så att plats och kamera (EXIF och GPS) försvinner innan den lämnar oss.",
+      "bevis": "apps/admin/lib/ai-background-api.mjs:162-171",
+      "forslag": "KRAV",
+      "var": "grund/filer (uppladdning av persons underlag och bakgrunder), som krav i studio-kontrakt.md 1.1 och som prov i skyddsnat.md 6.2"
+    },
+    {
+      "fil": "apps/admin/lib/ai-chair-style.mjs",
+      "haller": true,
+      "bevis": "Stiltexter för AI-ritade stolar; betalda AI-bilder utgår enligt målbilden."
+    },
+    {
+      "fil": "apps/admin/lib/ai-image-contract.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/ai-image-contract.mjs",
+      "haller": true,
+      "bevis": "AI-bordets passning mot filmad placering; både AI-bilder och filmad placering utgår."
+    },
+    {
+      "fil": "apps/admin/lib/ai-motion-loop.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/ai-motion-loop.mjs",
+      "haller": true,
+      "bevis": "Runway-loop för bakgrund. Ny behörighetsprövning och ett enda köp bärs av D3 och tabellen purchases."
+    },
+    {
+      "fil": "apps/admin/lib/ai-table-landing-check.mjs",
+      "haller": true,
+      "bevis": "Mäter landningar mot en AI-ritad bordsbild; i nya scenen ligger korten på ett 3D-bord."
+    },
+    {
+      "fil": "apps/admin/lib/ai-table-style.mjs",
+      "haller": true,
+      "bevis": "Stiltexter för AI-ritade bord; betalda AI-bilder utgår enligt målbilden."
+    },
+    {
+      "fil": "apps/admin/lib/clip-label.mjs",
+      "haller": true,
+      "bevis": "Visningsnamn för filmklipp; klippen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/composition-placement.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/composition-placement.mjs",
+      "haller": true,
+      "bevis": "Flyttar 2D-lager i filmscenen; nya scenen har placering i 3D."
+    },
+    {
+      "fil": "apps/admin/lib/composition-zoom.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/composition-zoom.mjs",
+      "haller": true,
+      "bevis": "Zoom för 2D-lager i filmscenen; nya scenen har kamera."
+    },
+    {
+      "fil": "apps/admin/lib/filmed-chair-template.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/filmed-chair-template.mjs",
+      "haller": true,
+      "bevis": "SVG-mall för stol runt en filmad dealer; filmen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/filmed-table-template.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/filmed-table-template.mjs",
+      "haller": true,
+      "bevis": "SVG-mall för bord efter filmens landningar; filmen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/http-guard.d.mts",
+      "haller": true,
+      "bevis": "Bara typer; kravet på egen adress och storlek bärs av studio-native-request.mjs (IN)."
+    },
+    {
+      "fil": "apps/admin/lib/idle-advice-server.mjs",
+      "haller": true,
+      "bevis": "Lokalt prov av vilorörelser med språkmodell; varken provet eller modellen finns i produkten."
+    },
+    {
+      "fil": "apps/admin/lib/idle-rotation-sources.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/idle-rotation-sources.mjs",
+      "haller": true,
+      "bevis": "Fast lista med vilofilm för en enda dealer; filmen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/idle-video-duration.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/idle-video-duration.mjs",
+      "haller": true,
+      "bevis": "Mäter längden på vilofilm; rörelsernas längd står i motion_versions."
+    },
+    {
+      "fil": "apps/admin/lib/layer-asset-api.mjs",
+      "haller": true,
+      "bevis": "Materialbiblioteket för 2D-lager; bord och bakgrunder får egna register i målbilden."
+    },
+    {
+      "fil": "apps/admin/lib/layer-asset-removal.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/layer-asset-removal.mjs",
+      "haller": true,
+      "bevis": "Hindrar radering av använt lager; främmande nycklar och skyddsnätet 6.1 bär samma regel."
+    },
+    {
+      "fil": "apps/admin/lib/media-alpha-browser.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/media-alpha-browser.mjs",
+      "haller": true,
+      "bevis": "Prövar genomskinlighet i film i webbläsaren; filmen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/media-alpha.mjs",
+      "haller": true,
+      "bevis": "Prövar genomskinlighet i film på servern; filmen utgår."
+    },
+    {
+      "fil": "apps/admin/lib/media-upload-batch.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/media-upload-batch.mjs",
+      "haller": true,
+      "bevis": "Kö för flera klippuppladdningar i webbläsaren; bara prov läser den."
+    },
+    {
+      "fil": "apps/admin/lib/native-media-intake.mjs",
+      "haller": true,
+      "bevis": "Filkontroll före uppladdning av klipp; typ, storlek och sökväg bärs av private-media-contract.mjs (IN)."
+    },
+    {
+      "fil": "apps/admin/lib/native-media-readiness.mjs",
+      "haller": true,
+      "bevis": "Räknar vilka filmklipp dealern saknar; målbilden kräver i stället godkänd rörelse per handling."
+    },
+    {
+      "fil": "apps/admin/lib/neon-project-store.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/neon-video-registry.mjs",
+      "haller": true,
+      "bevis": "Register över filmklipp i Neon; tabellen assets i datamodellen ersätter det."
+    },
+    {
+      "fil": "apps/admin/lib/openclaw-admin.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/openclaw-admin.mjs",
+      "haller": true,
+      "bevis": "Admin för OpenClaws agenter; OpenClaw utgår."
+    },
+    {
+      "fil": "apps/admin/lib/openclaw-dashboard.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/openclaw-dashboard.mjs",
+      "haller": true,
+      "bevis": "Länk till OpenClaws egen panel; OpenClaw utgår."
+    },
+    {
+      "fil": "apps/admin/lib/operator-material-publication.mjs",
+      "haller": true,
+      "bevis": "Släpper frysta material till bolag; paketkedjan utgår, partner-assignment.mjs (IN) bär tilldelningen."
+    },
+    {
+      "fil": "apps/admin/lib/partner-launch-url.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/partner-observer.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/partner-reference.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/partner-reference.mjs",
+      "haller": true,
+      "bevis": "Exempeltext för API-nycklar och startlänkar; båda utgår enligt målbilden."
+    },
+    {
+      "fil": "apps/admin/lib/partner-trace.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/partner-trace.mjs",
+      "haller": true,
+      "bevis": "Spårlogg som bara prov läser. Loggar utan hemligheter står i skyddsnätet 6.1; studio-error-log.mjs är IN."
+    },
+    {
+      "fil": "apps/admin/lib/presentation-decision-http.mjs",
+      "haller": true,
+      "bevis": "HTTP-väg för det lokala presentationsprovet; utgår med provet."
+    },
+    {
+      "fil": "apps/admin/lib/presentation-director.mjs",
+      "haller": true,
+      "bevis": "Språkmodell väljer klipp i lokalt prov; Director utgår."
+    },
+    {
+      "fil": "apps/admin/lib/presentation-selection.mjs",
+      "haller": true,
+      "bevis": "Väljer filmklipp i lokalt prov; rörelseschemat i målbilden ersätter valet."
+    },
+    {
+      "fil": "apps/admin/lib/project-store.mjs",
+      "haller": true,
+      "bevis": "Projektdokument i lokal fil, bara för prov; revision prövas i repository.mjs (IN)."
+    },
+    {
+      "fil": "apps/admin/lib/runway-client.mjs",
+      "haller": true,
+      "bevis": "Runway utgår. Köp med okänt svar skickas inte om: läget unknown i purchases (datamodell.md:119)."
+    },
+    {
+      "fil": "apps/admin/lib/scene-export-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/scene-export-api.mjs",
+      "haller": true,
+      "bevis": "Gör lobbybild ur filmscenen. Stillbild per scenversion är redan krav i målbilden avsnitt 7."
+    },
+    {
+      "fil": "apps/admin/lib/snabb-api.mjs",
+      "haller": true,
+      "bevis": "Köar filmkedjan. Godkännande före köp och tak bärs av purchases och purchase_limits i datamodellen."
+    },
+    {
+      "fil": "apps/admin/lib/snabb-binding.mjs",
+      "haller": true,
+      "bevis": "Kopplar filmkedjans klipp till dess egen dealer; filmkedjan utgår."
+    },
+    {
+      "fil": "apps/admin/lib/snabb-import-route.mjs",
+      "haller": true,
+      "bevis": "Tar emot filmkedjans import. Att ett avbrutet jobb inte får skriva bärs av queue.mjs (IN)."
+    },
+    {
+      "fil": "apps/admin/lib/studio-composition.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-composition.mjs",
+      "haller": true,
+      "bevis": "Väljer lager i 2D-scenen. Uppladdningens sha256 och mål prövas; serverns kvitto är redan flaggat i motläsningen."
+    },
+    {
+      "fil": "apps/admin/lib/studio-dealer-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-dealer-api.mjs",
+      "haller": true,
+      "bevis": "Ändrar persona, röst och landningar i projektdokumentet; delarna utgår, full radering är krav i skyddsnätet."
+    },
+    {
+      "fil": "apps/admin/lib/studio-director.mjs",
+      "haller": true,
+      "bevis": "Koppling till Director i lokalt prov; Director utgår."
+    },
+    {
+      "fil": "apps/admin/lib/studio-document-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-jobs-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-jobs-api.mjs",
+      "haller": false,
+      "beteende": "En fil som en worker har skrivit visas aldrig som aktivt innehåll på vår adress: CSP med sandbox, och arbetsfiler laddas ned som bilaga.",
+      "bevis": "apps/admin/lib/studio-jobs-api.mjs:108-110",
+      "forslag": "KRAV",
+      "var": "grund/filer, där webben lämnar ut privata filer, som krav bredvid U8 i skyddsnat.md"
+    },
+    {
+      "fil": "apps/admin/lib/studio-media-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-media-api.mjs",
+      "haller": true,
+      "bevis": "Klippens mätning, klassning och radering. Privat utlämning bärs av U8, revision och behörighet av andra IN-filer."
+    },
+    {
+      "fil": "apps/admin/lib/studio-render-persistence.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-render-persistence.mjs",
+      "haller": true,
+      "bevis": "Skrivskyddad läsning för ett pensionerat labb på Render; ingen drift behöver den."
+    },
+    {
+      "fil": "apps/admin/lib/studio-replies-api.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/studio-replies-api.mjs",
+      "haller": true,
+      "bevis": "Spelar in och sparar talade repliker; talet utgår."
+    },
+    {
+      "fil": "apps/admin/lib/studio-server.mjs",
+      "haller": true,
+      "bevis": "Lokal server för det gamla labbet; ersätts av studion i webben."
+    },
+    {
+      "fil": "apps/admin/lib/studio-upload-service.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/tal-route.mjs",
+      "haller": true,
+      "bevis": "Köar talbank och repliker för en dealer; talet utgår."
+    },
+    {
+      "fil": "apps/admin/lib/talbank-route.mjs",
+      "haller": true,
+      "bevis": "Köar och tar emot talbanken; talet utgår. Ett jobb per dealer finns i studio-jobs-store.mjs (IN)."
+    },
+    {
+      "fil": "apps/admin/lib/talplats-route.mjs",
+      "haller": true,
+      "bevis": "Skapar och tar bort GPU-plats för tal; både talet och platserna utgår."
+    },
+    {
+      "fil": "apps/admin/lib/theme-mode.d.mts",
+      "haller": true,
+      "bevis": "En rad som skickar vidare typer från packages/ui/theme-mode.mjs; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/upload-native-video.d.mts",
+      "haller": true,
+      "bevis": "Bara typer till en raderad modul; ingen egen regel."
+    },
+    {
+      "fil": "apps/admin/lib/upload-native-video.mjs",
+      "haller": true,
+      "bevis": "Laddar upp filmklipp med sha256 och biljett. Serverns kvitto är redan flaggat på layer-upload-service.mjs i motläsningen."
+    }
+  ]
+}

@@ -5,7 +5,7 @@ Kedjan från bilder till riggad docka med rörelser är byggd och har gett verkl
 - **Läst version:** `ef1210e7b4e256ad465c5b4467e0876b507f4a2f` (main, 2026-12-29 15:41). **Ocommittade ändringar: 0** under läsningen, 7 när filen skrevs klart 16:20 (handstorlek och personkort; de ingår inte här).
 - Repot är två dagar gammalt: 63 commits, 406 spårade filer. Privat `material/` (cirka 25 GB) ligger utanför Git.
 - Underlag: läsning av kod, dokumentation, jobbkvitton och GLB-huvuden. Inga prov, byggen eller GPU-jobb är körda.
-- Sökvägar utan rot gäller `C:/Users/jakem/dev/games`. Bedömningar märkta "skattning" är mina.
+- Sökvägar utan rot gäller `<dev>/games`. Bedömningar märkta "skattning" är mina.
 
 ## 1. Input: skanna, film, media
 
@@ -52,7 +52,7 @@ Stegen är åtta mappar per version (`motor/person.py:12-23`).
 - Standard 12 + 12 + 30 = 54 krediter. Detalj (förval) 12 + 12 + 40 = 64 (`motor/forlagor/meshy.py:19-27, 69-79`).
 - Tak: 100 krediter per köp, 400 per dygn (`motor/forlagor/budget.py:7-8, 40-42`).
 - Köp är avstängda som standard och varje köp kräver ett aktivt medgivande (`flode.py:359-371`). Dubbelköp spärras (`:186-202, 383-385`).
-- Kvitton visar 64 krediter för fyra personer (asgar, hugo, julius, nora). Repot anger inget pris i kronor eller dollar.
+- Kvitton visar 64 krediter för fyra personer. Repot anger inget pris i kronor eller dollar.
 
 **ID och versioner**
 - Person-id: gemener, högst 63 tecken (`gemensamt/person.ts:2-10`).
@@ -104,7 +104,7 @@ En publicerad rigg märks `visuell: "granska"` (`motor/bygg.py:206`). Det teknis
 - Totalt 175 ordinarie klipp och 8 extra.
 - `dokumentation/rorelser/OVERLAMNING.md:3` säger uttryckligen: "Det finns ingen Level 4." Extramaterial är det närmaste.
 - Ordningen är hårdkodad: `spel/blackjack/level-1.ts:48-58`, `inspelning.ts:24-93`, `level-2.ts`, `level-3.ts:10-16, 56-60`.
-- Källbanken har 215 spår, varav 22 med anmärkning (`rorelser/bank.json`, `kallor.json`). De kommer från Casinos gren `rorelser-ankare`: rörelser lyfta ur film med Danilo plus egenritade.
+- Källbanken har 215 spår, varav 22 med anmärkning (`rorelser/bank.json`, `kallor.json`). De kommer från Casinos gren `rorelser-ankare`: inmätta rörelser plus egenritade.
 
 **Format**
 - Ett spår är `rorelse.json`, cirka 125 kB: höft, armar, 21 punkter per hand, huvud, blick, ansikte, kort och bord per bildruta.
@@ -216,4 +216,4 @@ Workern klarar sig på CPU. GPU behövs bara om renderad film eller tunga gransk
 - Räcker huvudporträtt som "skanning", eller ska personens egen kropp och händer med?
 - Ska spelet visa dockan i 3D direkt eller som färdigrenderad film? Det avgör filstorlek, worker och GPU-behov.
 - Var ska nya rörelser komma ifrån när Casinos arkiv inte räcker?
-- Vad kostar en Meshy-kredit i pengar, och finns rätt att använda rörelserna från filmen med Danilo? Inget av detta framgick av det jag läste.
+- Vad kostar en Meshy-kredit i pengar, och är rörelsernas ursprung och rättighet klarlagda? Inget av detta framgick av det jag läste.

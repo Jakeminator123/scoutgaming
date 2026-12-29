@@ -1,0 +1,788 @@
+{
+  "id": "admin-prov",
+  "andringar": [
+    {
+      "grupp": "HTTP-skydd och proxyingång",
+      "filer": [
+        "apps/admin/test/access/http-guard.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar lib/http-guard.mjs som raderas; ursprung och värd provas redan i access/studio-native-request.test.mjs:84 och :166 och JSON-gränsen i admin/studio-admin-api.test.mjs:82, men fallet på rad 131 (verklig storlek räknas trots falsk Content-Length) ska läggas till där."
+    },
+    {
+      "grupp": "HTTP-skydd och proxyingång",
+      "filer": [
+        "apps/admin/test/access/http-guard-cloud.test.mjs",
+        "apps/admin/test/access/cloud-proxy-request.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar lib/http-guard.mjs som raderas; kravet på exakt värd och eget ursprung vid skrivning bärs av access/studio-native-request.test.mjs:84 och :166, och att en ofullständig inställning stoppar bärs av storage/studio-native-runtime.test.mjs:174."
+    },
+    {
+      "grupp": "HTTP-skydd och proxyingång",
+      "filer": [
+        "apps/admin/test/navigation/lab-url.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar monteringen under /admin-app, en lokal undantagsregel i http-guard.mjs och en lista gamla Admin-adresser (rad 36), som försvinner med en enda webbapp; att en främmande returadress nekas bärs av access/studio-login-client.test.mjs:4 och :14."
+    },
+    {
+      "grupp": "Sidskydd, returadresser och nonce",
+      "filer": [
+        "apps/admin/test/navigation/next-page-navigation.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar nästan bara basePath och gamla bokmärken (rad 134-203, 253-553) genom kod som raderas; kravet att 401 leder till inloggning med säker returadress medan andra nej behålls (rad 41, 75) bärs av navigation/workspace-surface-pages.test.mjs:59 och :120."
+    },
+    {
+      "grupp": "Bolag, team och revisionslogg",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Vägen POST request i lib/partner-session.mjs har ingen anropare i komponenterna (granskning-2), och den nya datamodellen har ingen tabell för begäran; bolagsgräns och behörighet provas i partner-permission-matrix.test.mjs:292."
+    },
+    {
+      "grupp": "Bolagets tilldelning och publicering av urval",
+      "filer": [
+        "apps/admin/test/operators/admin-assignment.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Tilldelningen provas som en ny paketversion med dealrar, bakgrunder och bord (rad 73-313), och paketkedjan raderas; kraven blir nytt prov av operator_scenes enligt skyddsnat.md U4: gammal revision och fel bolag nekas (rad 133), och ett journalfel rullar tillbaka allt (rad 145)."
+    },
+    {
+      "grupp": "Bolagets tilldelning och publicering av urval",
+      "filer": [
+        "apps/admin/test/operators/partner-assignment-api.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Läser bolagets frysta paket på PostgreSQL, som raderas; kraven att ett annat bolag nekas utan läcka (rad 114) och att ett bolags trasiga utkast inte fäller ett annat (rad 86) skrivs i det nya provet av operator_scenes (skyddsnat.md U4, O1)."
+    },
+    {
+      "grupp": "Bolagets tilldelning och publicering av urval",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Alla provar paketets publicering, urvalslistor eller klienten till dem, som raderas enligt beslut 5; kraven till det nya publiceringsprovet är scen utanför urvalet nekas (company-allowed-publication.test.mjs:117), gammal revision nekas före skrivning (operator-package-api.test.mjs:568, :702) och bara exakt kvitto räknas (operator-package-client.test.mjs:36), enligt skyddsnat.md U1-U4."
+    },
+    {
+      "grupp": "Spelbordsinställningar och insatsgränser",
+      "filer": [
+        "apps/admin/test/rooms/room-game-config-api.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar publicering av spelinställningar genom fryst film- och talmaterial (rad 113-157, 181-248, 278-325, 363-412) och koden skrivs om (admin-lib-dealers-rum); kraven till det nya publiceringsprovet är roll och bolag före läsning (rad 260), en vinnare vid samtidighet (rad 274) och allt eller inget vid fel (rad 270), enligt skyddsnat.md U1-U3."
+    },
+    {
+      "grupp": "Spelbordsinställningar och insatsgränser",
+      "filer": [
+        "apps/admin/test/rooms/room-game-config-client.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Klienten sparar och publicerar inställningar med paket- och administrationsrevision, som försvinner när hela spelversionen publiceras på en gång; kravet att ett kvitto för ett annat spel avvisas (rad 10, 54) skrivs i det nya provet av publiceringsklienten."
+    },
+    {
+      "grupp": "Skapa och publicera spelbord",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Alla fyra provar publicering av frysta paket, som raderas enligt beslut 5; kraven skrivs nytt enligt skyddsnat.md U1-U3: idempotensnyckel och en vinnare (presentation-room-api.test.mjs:449, :459), samma nyckel med annat innehåll ger 409 (presentation-room-quick-create.test.mjs:213), fel i sista steget rullar tillbaka allt (room-release.test.mjs:718, :888) och okänt utfall sägs ärligt (table-publish.test.mjs:125)."
+    },
+    {
+      "grupp": "Borttagning av bolag och permanent radering",
+      "filer": [],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet går genom dagens material, dealrar, Forge och papperskorg; kraven skrivs nytt enligt skyddsnat.md U7 och B6: ett bolag försvinner i ett steg medan spelare, saldo och historik blir kvar (rad 144, 204), en levande tabells historik blir kvar (rad 276) och en gammal kontroll eller fel roll nekas utan skrivning (rad 328)."
+    },
+    {
+      "grupp": "Spelintegritet, ekonomi och spelstatus",
+      "filer": [
+        "apps/admin/test/admin/studio-admin-readouts.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Den provade läsningen hämtar kortlekarna ur blackjack_tables (lib/studio-admin-readouts.mjs:34), alltså solobordet, som raderas; kraven att trasiga data ger fel och att svaret saknar kort och saldon (rad 13, 24) skrivs i ett nytt prov om chefen ska se det delade bordets status."
+    },
+    {
+      "grupp": "Lobbyns katalog och leverans",
+      "filer": [],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Katalogen byggs ur frysta paket och provet låser paketavkodning, utseendeutkast och banor; kraven skrivs in i lobbyns prov (skyddsnat.md O4): avstängda bolag syns aldrig (design-preview-catalog.test.mjs:149), lagringsfel stoppar (:163), sessionen prövas före varje läsning (design-preview-catalog-read.test.mjs:136) och antalet frågor växer inte med antalet bolag (:61)."
+    },
+    {
+      "grupp": "Lobbyns katalog och leverans",
+      "filer": [
+        "apps/admin/test/composition/preview/design-preview.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "design-preview är inte med i första stommen (beslut 6) och lib/design-preview.mjs är RADERA; kravet att varje fil prövar behörigheten före innehåll (rad 289) står i skyddsnat.md U8."
+    },
+    {
+      "grupp": "Lobbyns katalog och leverans",
+      "filer": [
+        "apps/admin/test/access/lobby-conditional-request.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar en omväg för If-None-Match mellan dagens proxy och lobbyns rutt, där lib/design-preview.mjs är RADERA; kravet att behörigheten går före ett 304-svar (rad 136) skrivs i det nya filprovet enligt skyddsnat.md U8."
+    },
+    {
+      "grupp": "Privat medieleverans ur Blob",
+      "filer": [
+        "apps/admin/test/media/registry/cloud-media-store.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "IN",
+      "skal": "lib/cloud-media-store.mjs är bara ett tunt skal (rad 1-6) runt blob-reader.mjs och private-media-contract.mjs, som båda är IN, och provet är det bredaste skyddet för att en privat fil bara lämnas ut när sha256 stämmer."
+    },
+    {
+      "grupp": "Privat medieleverans ur Blob",
+      "filer": [
+        "apps/admin/test/media/registry/admin-media-response.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar svar för lager- och Forge-filer genom kod som raderas; kraven att behörighet prövas före 304 (rad 63), att en borttagen fil ger 404 utan lagring (rad 75) och att sha256 styr ETag (rad 35) skrivs i ett nytt filprov enligt skyddsnat.md U8."
+    },
+    {
+      "grupp": "Privat medieleverans ur Blob",
+      "filer": [
+        "apps/admin/test/media/registry/captured-media-checks.test.mjs",
+        "apps/admin/test/media/registry/blob-source-routing.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar klippregistret och paketets frysta fångst, som raderas; att okända id:n och främmande ursprung aldrig når privat lagring (blob-source-routing.test.mjs:73) skrivs i det nya filprovet enligt skyddsnat.md U8."
+    },
+    {
+      "grupp": "Testhjälpare för IN-proven",
+      "filer": [
+        "apps/admin/test/fixtures/operator-memory-pool.mjs",
+        "apps/admin/test/fixtures/lifecycle-pool.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Fixturen svarar på påhittad SQL och kan därför inte upptäcka en felaktig fråga; den ersätts av PGlite med det riktiga grundschemat enligt skyddsnat.md 3.2."
+    },
+    {
+      "grupp": "Testhjälpare för IN-proven",
+      "filer": [
+        "apps/admin/test/fixtures/partner-postgres.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Stor del av filen bygger frysta paket med dealrarna dragan och paow och syntetiska klipp (rad 45-88) på dagens schema; upplägget med två bolag, roller och en intern administratör på riktig SQL skrivs in i den neutrala fixturen enligt skyddsnat.md 3.2."
+    },
+    {
+      "grupp": "Testhjälpare för IN-proven",
+      "filer": [
+        "apps/admin/test/fixtures/jsx-require.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Översätter vyer med Nexts interna kompilator inne i provet, ett mönster som enligt ts-kedja-ci.md rad 47 inte följer med; logik provas i .ts och vyer i webbläsare."
+    },
+    {
+      "grupp": "Testhjälpare för IN-proven",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Fixturerna bygger dagens paket, utseendeutkast och scenmodell (cloud-presentation.mjs:1-3), som raderas; de ersätts av den neutrala fixturen enligt skyddsnat.md 3.2."
+    },
+    {
+      "grupp": "Dealerskapande: import, Forge och studioversioner",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Forge, klippimport, snabbimport och dealerversioner hör till den filmade dealerkedjan, som raderas enligt beslut 2; att ett köp eller en registrering aldrig görs två gånger provas nytt i studions jobb och köp (datamodell.md 1.7)."
+    },
+    {
+      "grupp": "Dealerns livscykel och borttagning",
+      "filer": [],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Koden som provas skriver om klipp, repliker och frysta paket och får RADERA i admin-lib-dealers-rum; tre krav skrivs nytt enligt skyddsnat.md U7: ersättare krävs för publicerade spel (dealer-retirement.test.mjs:115), förkontroll med kvitto (dealer-lifecycle.test.mjs:512) och allt i en transaktion (dealer-archive-impact.test.mjs:111)."
+    },
+    {
+      "grupp": "Dealerprofil, persona, röst och uppsättningar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Persona, röst, talprofil, filmprofil och talbank hör till tal och film, som inte är med enligt beslut 2 och 3."
+    },
+    {
+      "grupp": "GPU-jobb, tal och rörlig talbank",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Jobb för talbank, rörligt tal, GPU-platser och snabbimport raderas enligt beslut 2 och 3; kravet att ett jobb bara tas av en worker provas nytt enligt skyddsnat.md 6.2."
+    },
+    {
+      "grupp": "Lobbymedia för dealrar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Lobbyns bild och loop härleds ur den filmade grundloopen, som raderas enligt beslut 2."
+    },
+    {
+      "grupp": "AI-bilder, AI-bord och rörelseloopar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Betald AI-generering av bakgrunder är inte med (beslut 6), och bords- och stolsmallarna är mätta mot filmprofiler som raderas."
+    },
+    {
+      "grupp": "OpenClaw, director och repliker",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "OpenClaw, Director, repliker och AI-råd är inte med enligt beslut 3; att en presentation aldrig ändrar ett utfall provas nytt enligt skyddsnat.md 2.1."
+    },
+    {
+      "grupp": "Admins dealersidor och klippregler",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Proven följer klippfack, klippregler, röst och paketpublicering för den filmade dealern, som raderas enligt beslut 2."
+    },
+    {
+      "grupp": "Studiodokumentet: scenmodell och lagring",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Projektdokumentet med dealrar, banor och klipp ersätts av egna tabeller i studio-schemat; kraven att två samtidiga sparningar ger en vinnare med journalrad (neon-project-store.test.mjs:42, :56) och att behörigheten prövas igen under låset (studio-document-api.test.mjs:139, :155) skrivs i provet av scenutkastet."
+    },
+    {
+      "grupp": "Scener, lager och placering",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Scener är här lagerpaket för film; nya scener sparas i egna tabeller från den grå studion, och kravet att en samtidig ändring aldrig skrivs över tyst (scene-edit.test.mjs:163-200) skrivs i dess prov."
+    },
+    {
+      "grupp": "Bolagets utseendeval och varumärke",
+      "filer": [
+        "apps/admin/test/rooms/table-card.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Nästan alla fall gäller materialutkast, paket och scenens listor (rad 37-249, 294-382), och kortet skrivs om; tre krav går till det nya provet av bolagets spelkort: en paus som Scout satt förklaras (rad 270), ett svar för fel bolag avvisas (rad 283) och ett tappat svar visas aldrig som inte publicerat (rad 249)."
+    },
+    {
+      "grupp": "Bolagets utseendeval och varumärke",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bolagets eget utseende, tema och materialval är inte med (beslut 6) och sparas i paket som raderas; kraven att ett utkast aldrig blir publicerat av sig självt och att återkallad behörighet stoppar (partner-branding-drafts.test.mjs:105, :121) skrivs i publiceringens nya prov enligt skyddsnat.md U1-U5."
+    },
+    {
+      "grupp": "Standarder för bord, inramning och kompositering",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Låser filmbankens bordsmått, inramning och greenscreen, som raderas enligt beslut 2 och 8; bordsmåtten hämtas från casino."
+    },
+    {
+      "grupp": "Klipp- och talval i spelklienten (runtime)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar val av klipp, vila, skoövergångar och inspelat tal, som raderas enligt beslut 2 och 3."
+    },
+    {
+      "grupp": "Kapacitetsförhandling mellan Admin och motor",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Förhandlingen mellan versioner gäller film- och paketförmågor (v11-v50) som raderas, och skyddet mot fel schema blir en lägsta schemaversion vid start enligt datamodell.md avsnitt 5."
+    },
+    {
+      "grupp": "Videoregister och uppladdning",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Registret och uppladdningen klassar filmklipp och raderas enligt beslut 2; kraven att uppladdade bytes kontrolleras innan raden skrivs och att en återkallad session stoppar (studio-upload-service.test.mjs:170, :180, :215) skrivs i provet av studions uppladdning."
+    },
+    {
+      "grupp": "Materialbibliotek, ersätt och papperskorg",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Galleri, ersätt och papperskorg gäller dagens lager och paket, som raderas; kravet att en fil raderas först när inget pekar på den (layer-asset-deletion.test.mjs:118, :164) skrivs nytt enligt skyddsnat.md 6.1."
+    },
+    {
+      "grupp": "Demolänk och partner-API-nycklar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bolagens API-nycklar och demolänkar är inte med i första stommen enligt beslut 6."
+    },
+    {
+      "grupp": "Renderarens leverans och byggspår",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar den delade filmkompositörens förhandsvisning och spårfilerna i dagens Adminbygge, som båda försvinner; att nycklar och privata filer aldrig följer med (check-build-traces.test.mjs:24) skrivs nytt enligt skyddsnat.md 6.1."
+    },
+    {
+      "grupp": "Markup och layout i Partnerportalen",
+      "filer": [
+        "apps/admin/test/operators/partner-team.test.mjs",
+        "apps/admin/test/navigation/studio-navigation.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provar bara ritade JSX-vyer genom jsx-require.mjs, som inte följer med; att andra bolag aldrig visas bärs på servern av access/partner-session.test.mjs:262 och operators/partner-team-api.test.mjs, och att ett anrop går först vid bekräftelse (partner-team.test.mjs:39) skrivs som webbläsarprov."
+    },
+    {
+      "grupp": "Markup i Admins listor, översikt och sök",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar en omväg runt Nexts historik (lib/studio-history.mjs:1-4), och layoutens skript faller med den nya webbappen; frågan före osparat arbete bärs av navigation/partner-navigation-guard.test.mjs, och bakåtknappen behöver ett nytt webbläsarprov."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "HTTP-skydd och proxyingång",
+      "filer": [
+        "apps/admin/test/access/studio-proxy-ingress.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Förfalskade interna rubriker tas bort i ingången, kodade adresser nekas, främmande ursprung döljs aldrig och en engångslänk skickas vidare utan referrer.",
+      "hinder": "Stryk rouletteprovet (rad 23) och fallen för /admin-app, /studio, /control och gamla inloggningsadresser; rikta de övriga mot den nya webbappens ingång."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-native-auth.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Roll, status, lösenord och epok läses om vid varje anrop, och ett databasfel nekar i stället för att släppa in.",
+      "hinder": "Importen av document-contract.mjs (rad 11 och 31) byts; bo_jwt och signer (rad 163, 322) utgår om sessionen blir en rad enligt datamodell.md 1.1."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-native-credentials.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Fel lösenord och en roll som klienten valt ger aldrig en Scout-kaka, den sista administratören blir kvar och en engångslänk gäller en gång.",
+      "hinder": "Alla importer blir kvar; fallen om läsare och personal (rad 230, 250) och den signerade vägen till Render (rad 132) skrivs om när rollerna och databasen är nya."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-native-mail.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Mejl går bara från inställd avsändare med egen länk, och ett osäkert svar skickas aldrig om av sig självt.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-native-request.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Skrivande anrop kräver eget ursprung, rätt värd, https och färsk behörighet.",
+      "hinder": "Stryk fallen för Forge, versioner, arkiv och rumsförberedelse (rad 187-304 och 362) och importerna av admin-workspace-data.mjs och dealer-forge-api.mjs; adressfallen följer den nya webbappens vägar."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-access-policy.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En okänd, ärvd eller omvandlad roll får aldrig Scout-behörighet.",
+      "hinder": "Utökas med vyerna chef och utvecklare enligt skyddsnat.md B5."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-login-client.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Inloggningen går bara tillbaka till kända egna sidor, skickar bara JSON till eget ursprung och återger aldrig serverns fel ordagrant.",
+      "hinder": "Alla importer blir kvar; listorna över gamla Admin-vyer och dealersidor (rad 14, 55, 94, 104) byts mot de nya sidorna."
+    },
+    {
+      "grupp": "Inloggning för Admin och sessioner",
+      "filer": [
+        "apps/admin/test/access/studio-login-form.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett formulär som skickas innan sidan laddat klart läcker aldrig lösenordet i adressen och ger ingen inloggning.",
+      "hinder": "Importen av admin-workspace-routes.mjs klipps; proven som kompilerar vyn med Nexts kompilator (rad 14, 25, 89) ersätts av webbläsarprovet på rad 100, enligt ts-kedja-ci.md rad 47."
+    },
+    {
+      "grupp": "Partnerinloggning och rollmatris",
+      "filer": [
+        "apps/admin/test/access/partner-session.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolagets och Scouts kakor godkänner aldrig varandra, ett annat bolag nekas och behörigheten prövas igen i transaktionen.",
+      "hinder": "Behåll rad 154-262, 639, 665, 696, 702, 768 och 809; stryk utseende, frysta paket och ankare (rad 298-426, 673-691, 707-748, 782-790, 825) och byt cloud-presentation.mjs mot den neutrala fixturen (skyddsnat.md 3.2)."
+    },
+    {
+      "grupp": "Partnerinloggning och rollmatris",
+      "filer": [
+        "apps/admin/test/access/partner-login.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett misslyckat försök avslöjar inte kontots roll, och en lyckad inloggning går bara till ett tillåtet bolag och spel.",
+      "hinder": "Alla importer blir kvar; proven som kompilerar vyer med Nexts kompilator (rad 88, 167) görs om till webbläsarprov."
+    },
+    {
+      "grupp": "Partnerinloggning och rollmatris",
+      "filer": [
+        "apps/admin/test/access/partner-set-password.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En inbjudan används en gång, höjer epoken och aktiverar medlemskapet, och en Scout-länk nekas utan att förbrukas.",
+      "hinder": "Provet som kompilerar sidan (rad 272) görs om till webbläsarprov."
+    },
+    {
+      "grupp": "Partnerinloggning och rollmatris",
+      "filer": [
+        "apps/admin/test/access/partner-permission-matrix.test.mjs",
+        "apps/admin/test/access/partner-view-access.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Varje roll får exakt de läsningar och skrivningar kartan ger på servern, och bolag B nekas utan ledtråd.",
+      "hinder": "operator-memory-pool.mjs och cloud-presentation.mjs byts mot PGlite och den neutrala fixturen (skyddsnat.md 3.2); fallen om integrationsnycklar (partner-view-access.test.mjs:261, :301, :317), utseende och begäran stryks, och kartan följer de roller som målbilden behåller."
+    },
+    {
+      "grupp": "Partnerinloggning och rollmatris",
+      "filer": [
+        "apps/admin/test/operators/partner-session-actions.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Byte av konto stänger båda sessionerna, och en halv utloggning går att göra om säkert.",
+      "hinder": "Alla importer blir kvar; proven som kompilerar vyn (rad 105, 126) görs om till webbläsarprov."
+    },
+    {
+      "grupp": "Sidskydd, returadresser och nonce",
+      "filer": [
+        "apps/admin/test/admin/admin-pages.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Sidorna får en egen nonce som klienten inte kan sätta, och inloggningen går tillbaka till samma sida utan okända fält.",
+      "hinder": "Behåll rad 12, 29, 41, 50, 64 och 124; stryk meny, gamla adresser och byggadress (rad 72-109) med importerna old-links.mjs, admin-old-addresses.mjs, design-preview.mjs och jsx-require.mjs."
+    },
+    {
+      "grupp": "Sidskydd, returadresser och nonce",
+      "filer": [
+        "apps/admin/test/navigation/workspace-surface-pages.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolagets sida prövar behörigheten före innehållet: 401 till inloggning, 403 utan data, 404 för okänt bolag, och serverns session når aldrig klienten.",
+      "hinder": "Sidan laddas i dag med Nexts kompilator (rad 16-21), som inte följer med; lägg valet av svar i en ren TypeScript-funktion och stryk Kevins gamla adresser (rad 98)."
+    },
+    {
+      "grupp": "Sidskydd, returadresser och nonce",
+      "filer": [
+        "apps/admin/test/navigation/operator-slug-reserved.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ingen adress som produkten själv använder kan bli ett bolags adress.",
+      "hinder": "Importen av apps/studio/next.config.mjs och listan över toppadresser byts mot den nya webbappens rutter."
+    },
+    {
+      "grupp": "Admins API-gräns",
+      "filer": [
+        "apps/admin/test/admin/studio-admin-api.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Varje skrivning kräver känd väg, eget ursprung, rätt roll och en session som prövas igen under låset, och fel visar aldrig interna detaljer.",
+      "hinder": "Importen av presentation-runtime-readiness.mjs och fallen om förmågor och banor (rad 234, 272) stryks."
+    },
+    {
+      "grupp": "Admins API-gräns",
+      "filer": [
+        "apps/admin/test/admin/studio-admin-contract.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Listan över metoder och adresser är stängd, och varje post har en uttrycklig rollregel.",
+      "hinder": "Tabellen med dagens adresser byts mot den nya apins; fallet om gamla talgranskningen (rad 81) stryks."
+    },
+    {
+      "grupp": "Bolag, team och revisionslogg",
+      "filer": [
+        "apps/admin/test/operators/operator-admin-api.test.mjs",
+        "apps/admin/test/operators/partner-team-api.test.mjs",
+        "apps/admin/test/operators/operator-audit.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Sista administratören kan inte tas bort, en gammal revision ger 409, och journalraden skrivs i samma transaktion eller så ändras inget.",
+      "hinder": "operator-memory-pool.mjs svarar på påhittad SQL och byts mot PGlite (skyddsnat.md 3.2); fallen om bolagsegna roller (operator-admin-api.test.mjs:189, :206) följer målbildens två fasta roller, och package.publish i journalen heter publicerat spel."
+    },
+    {
+      "grupp": "Bolag, team och revisionslogg",
+      "filer": [
+        "apps/admin/test/operators/partner-admin-workspace.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En Scout-administratör arbetar i rätt bolag med sin riktiga identitet i journalen, och en återkallad session nekas före sparning.",
+      "hinder": "cloud-presentation.mjs och operator-memory-pool.mjs byts mot den neutrala fixturen (skyddsnat.md 3.2) på PGlite; paketutkasten (rad 310, 343) skrivs mot spelversion."
+    },
+    {
+      "grupp": "Bolag, team och revisionslogg",
+      "filer": [
+        "apps/admin/test/operators/partner-team-loader.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Klienten skickar läst revision, tar bort gamla rättigheter efter ett nej och visar aldrig e-post.",
+      "hinder": "jsx-require.mjs raderas: behåll laddarens fall (rad 59, 75, 93, 181, 188, 200) och gör om vyernas (rad 131, 154, 164, 208) till webbläsarprov."
+    },
+    {
+      "grupp": "Bolag, team och revisionslogg",
+      "filer": [
+        "apps/admin/test/operators/partner-journal-loader.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Journalen i klienten avvisar svar för ett annat bolag och trasiga sidor.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Konton: spärra, öppna och stänga",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Inget skickas utan orsak och bekräftelse, dubbla klick ger en begäran, och bara ett bekräftat svar räknas.",
+      "hinder": "jsx-require.mjs raderas: behåll reglerna i account-actions.mjs och gör om de ritade vyerna till webbläsarprov; stryk arkiverade bolag och länken till gamla Admin (admin-arkiv-konto.test.mjs:108-144)."
+    },
+    {
+      "grupp": "Bolagets sida: skapa, team och inställningar",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Skapa bolag, bjud in och byt roll räknas bara när serverns kvitto stämmer, och borttagning visar följden först.",
+      "hinder": "Behåll rad 48-116, 172-209 och 343; stryk Standard för nya spel, Nytt spelbord och arkivet (rad 128, 145, 157, 231-305, 348) med importerna för company-allowed, new-table-flow, room-quick-create, blocker-view, operator-package-client och jsx-require.mjs; company-pages.mjs får RADERA i admin-komponenter-rot."
+    },
+    {
+      "grupp": "Spelbordets livscykel: paus, öppning, arkiv",
+      "filer": [
+        "apps/admin/test/rooms/room-lifecycle.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Paus och öppning rör bara rätt bolags spel, en gammal revision nekas och ett journalfel rullar tillbaka läget.",
+      "hinder": "Behåll rad 87, 106, 121, 127 och 142; stryk arkiv, paket och ankare (rad 68, 133, 150-187) och byt lifecycle-pool.mjs, archived-lifecycle.mjs och cloud-presentation.mjs mot den neutrala fixturen (skyddsnat.md 3.2) på PGlite; förbudet för chefen att ändra bolagets val är ett nytt prov."
+    },
+    {
+      "grupp": "Spelbordets livscykel: paus, öppning, arkiv",
+      "filer": [
+        "apps/admin/test/operators/partner-table-actions.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolaget öppnar aldrig en paus som Scout har satt, och roll och bolag läses om under låset.",
+      "hinder": "Behåll rad 153, 208, 239 och 271; stryk dealer, utseende och migrering 022 (rad 63-89, 276, 308), låt inställningarna (rad 104-142) följa spelversionen och byt partner-postgres.mjs mot den neutrala fixturen (skyddsnat.md 3.2)."
+    },
+    {
+      "grupp": "Spelbordsinställningar och insatsgränser",
+      "filer": [
+        "apps/admin/test/rooms/room-limit-profiles.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Insatsprofilerna i gränssnittet bär exakt motorns tal.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Spelintegritet, ekonomi och spelstatus",
+      "filer": [
+        "apps/admin/test/rooms/shared-table-proof-readout.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En öppen sko avslöjar bara sitt åtagande, och en ändrad eller ofullständig kedja visas aldrig som bevisad.",
+      "hinder": "Alla importer blir kvar; fallen om hela systemets gemensamma kedja (rad 52, 98, 200) ändras om journalkedjan blir en per bord enligt datamodell.md avsnitt 3."
+    },
+    {
+      "grupp": "Spelintegritet, ekonomi och spelstatus",
+      "filer": [
+        "apps/admin/test/operators/partner-game-readout.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Rapporten räknar bara bolagets egna spel, lägger aldrig ihop valutor och säger när perioden är avkortad.",
+      "hinder": "Läsningen byter källa från shared_table_audit till settlements (datamodell.md 1.6), så fallen om journalens seq-golv (rad 86, 127) och inställningar ur paketet (rad 174) skrivs om eller stryks."
+    },
+    {
+      "grupp": "Privat medieleverans ur Blob",
+      "filer": [
+        "apps/admin/test/media/registry/cloud-media-store.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En privat fil lämnas bara ut när storlek, typ och sha256 stämmer, en ändrad fil stoppas mitt i svaret, och varken nyckel eller lagringsadress syns i svar eller fel.",
+      "hinder": "Importera direkt ur packages/studio-registry/server/blob-reader.mjs och private-media-contract.mjs; stryk den publika medielistan (rad 26, media-blob-index.mjs och media-layout-files.mjs) och klippets gravsten (rad 65); lägg till filtypen GLB."
+    },
+    {
+      "grupp": "Privat medieleverans ur Blob",
+      "filer": [
+        "apps/admin/test/media/registry/private-media-check.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Kontrollen före publicering jämför lagringens uppgifter med registret utan att ladda ner, och filcachen håller sitt tak.",
+      "hinder": "Påhittade .mp4-filer i fixturen byts mot en filtyp som finns kvar."
+    },
+    {
+      "grupp": "Driftläge och säker start av Admin-runtime",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Webbens start kräver uttryckligt inställd databas och ursprung, svarar 503 annars och faller aldrig tillbaka till disk eller annan databas; loggen visar aldrig hemligheter.",
+      "hinder": "studio-native-runtime.mjs skrivs på nytt (beslut 11), så provet blir dess facit: behåll rad 62, 101, 139 och 174-221; stryk mediaformat, dokument, banor och tidsmätning (rad 17-47, 115, 154, 226-270) med importerna admin-workspace-data.mjs, preview-files.mjs, studio-document-api.mjs och operator-memory-pool.mjs."
+    },
+    {
+      "grupp": "Studiodokumentet: scenmodell och lagring",
+      "filer": [
+        "apps/admin/test/admin/studio-admin-data.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En ändring sparas med serverns aktör och exakt revision, självändring och ogiltig roll nekas, och ekonomijournalen läser bara pengarader.",
+      "hinder": "Behåll rad 64, 104, 136, 146 och 220; stryk banor, Nora, Dragan och dealerlistan (rad 50, 75, 154-212) med importen av studio-model.mjs."
+    },
+    {
+      "grupp": "Bolagets utseendeval och varumärke",
+      "filer": [
+        "apps/admin/test/rooms/partner-room-selection.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En länk till ett spel öppnar bara bolagets eget spel och byts aldrig tyst mot ett annat.",
+      "hinder": "Behåll rad 21 och reglerna för adress och osparat arbete (rad 132, 149, 179, 196); stryk utseende, historik och paketkvitton (rad 31-39, 101, 115) med partner-appearance-loader.mjs och gör om vyproven som använder jsx-require.mjs till webbläsarprov."
+    },
+    {
+      "grupp": "Gamla adresser och bokmärken",
+      "filer": [
+        "apps/admin/test/navigation/workspace-surfaces.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Varje sida för bolaget har den behörighet servern kontrollerar, och interna sidor eller API-vägar blir aldrig en bolagssida.",
+      "hinder": "Stryk Kevins gamla adresser (rad 33) och /control (rad 88) och byt vylistan mot den nya bolagsytans."
+    },
+    {
+      "grupp": "Markup och layout i Partnerportalen",
+      "filer": [
+        "apps/admin/test/operators/partner-workspace-visual.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolagets översikt visar bara riktiga siffror, jämför bara mot en riktig period, och ögonblicksbilden avvisar främmande adresser.",
+      "hinder": "Behåll räkningen i report-figures.mjs och kontrollen i partner-workspace-context.mjs (rad 137, 164, 334); vyerna ritas med jsx-require.mjs och görs om till webbläsarprov, och dealerkort, loop och hjälp (rad 245-321, 360) stryks."
+    },
+    {
+      "grupp": "Markup och layout i Partnerportalen",
+      "filer": [
+        "apps/admin/test/navigation/partner-navigation-guard.test.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Osparat arbete ger en fråga, en gång, innan sidan lämnas.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Markup i Admins listor, översikt och sök",
+      "filer": [
+        "apps/admin/test/admin/admin-companies.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Öppna och pausa skickar läst revision och godtar bara ett bekräftat läge, och ett okänt eller borttaget bolag öppnas aldrig.",
+      "hinder": "Behåll rad 21, 28, 104 och 110; stryk publiceringskort och ritad markup (rad 36-54, 79, 87) med demo-link-flow.mjs och jsx-require.mjs."
+    },
+    {
+      "grupp": "Markup i Admins listor, översikt och sök",
+      "filer": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett värde som inte går att läsa blir aldrig en nolla, personallistan visar aldrig e-post, och skobeviset visas bara för rätt spelbord.",
+      "hinder": "Behåll rad 15, 62, 69, 104, 134 och 150; stryk klippluckor, solobordets kortlekar, verktygslistan och ordkontrollen (rad 40, 46, 123, 167-182) med dealer-coverage.mjs, studio-model.mjs och sidorna för agenter och integration."
+    },
+    {
+      "grupp": "Markup i Admins listor, översikt och sök",
+      "filer": [
+        "apps/admin/test/admin/palette-items.test.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolagets sökruta visar bara egna spel och bara sidor som rollen har.",
+      "hinder": "Behåll rad 11, 40 och 54; stryk Admins scener, material och genvägar (rad 77-105) med admin-overview-board.mjs."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "apps/admin/test/fixtures/cloud-presentation.mjs",
+      "lasare": [
+        "apps/admin/test/access/partner-session.test.mjs",
+        "apps/admin/test/access/partner-permission-matrix.test.mjs",
+        "apps/admin/test/access/partner-view-access.test.mjs",
+        "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+        "apps/admin/test/rooms/room-lifecycle.test.mjs",
+        "test/operators/operator-store.mjs",
+        "test/rooms/shared-room-access.mjs",
+        "test/rooms/shared-room-service.mjs",
+        "test/fixtures/room-game-config-sql-checks.mjs"
+      ],
+      "losning": "Läsarna binds om till den neutrala fixturen (skyddsnat.md 3.2) innan filen tas bort; de fyra filerna under test/ är IN i lägesfilen för sitt område och måste följa med."
+    },
+    {
+      "fil": "apps/admin/test/fixtures/operator-memory-pool.mjs",
+      "lasare": [
+        "apps/admin/test/access/partner-permission-matrix.test.mjs",
+        "apps/admin/test/access/partner-view-access.test.mjs",
+        "apps/admin/test/operators/operator-admin-api.test.mjs",
+        "apps/admin/test/operators/operator-audit.test.mjs",
+        "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+        "apps/admin/test/operators/partner-team-api.test.mjs",
+        "apps/admin/test/storage/studio-native-runtime.test.mjs"
+      ],
+      "losning": "Läsarna körs mot PGlite med grundschemat och den neutrala fixturen."
+    },
+    {
+      "fil": "apps/admin/test/fixtures/jsx-require.mjs",
+      "lasare": [
+        "apps/admin/test/admin/account-actions.test.mjs",
+        "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+        "apps/admin/test/admin/admin-companies.test.mjs",
+        "apps/admin/test/admin/admin-company-pages.test.mjs",
+        "apps/admin/test/admin/admin-pages.test.mjs",
+        "apps/admin/test/operators/partner-team-loader.test.mjs",
+        "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+        "apps/admin/test/rooms/partner-room-selection.test.mjs"
+      ],
+      "losning": "Läsarna behåller reglerna som ligger i ren kod; ritade vyer provas i webbläsare."
+    },
+    {
+      "fil": "apps/admin/test/fixtures/lifecycle-pool.mjs",
+      "lasare": [
+        "apps/admin/test/rooms/room-lifecycle.test.mjs"
+      ],
+      "losning": "Läsaren körs mot PGlite med grundschemat."
+    },
+    {
+      "fil": "apps/admin/test/fixtures/archived-lifecycle.mjs",
+      "lasare": [
+        "apps/admin/test/rooms/room-lifecycle.test.mjs"
+      ],
+      "losning": "Arkivfallet (rad 68) stryks ur läsaren; läget finns inte i en ny databas."
+    },
+    {
+      "fil": "apps/admin/test/fixtures/partner-postgres.mjs",
+      "lasare": [
+        "apps/admin/test/operators/partner-table-actions.test.mjs"
+      ],
+      "losning": "Läsaren binds om till den neutrala fixturen med två bolag på riktig SQL."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Av områdets 270 filer blir 44 IN (12 flytta och 32 bind om) och 226 RADERA; den enda osäkra fil som blev IN är media/registry/cloud-media-store.test.mjs, eftersom den i själva verket provar blob-reader.mjs och private-media-contract.mjs, som är IN.",
+    "Tjugofyra IN-domar föll: fyra fixturer, fyra prov av dealerns borttagning, prov av paket, katalog och materialval, http-guard-proven och två rena vyprov; varje krav som ska överleva står i skälet med rad.",
+    "Alla fixturer i området raderas, så grundschemat och den neutrala fixturen (skyddsnat.md avsnitt 3) måste finnas innan ett enda av de 32 bind_om-proven flyttas; fyra IN-filer under test/ läser också cloud-presentation.mjs.",
+    "Kortlekarna i Admins driftvy läses ur solobordets tabell blackjack_tables (apps/admin/lib/studio-admin-readouts.mjs:34); modulen är IN i lägesfilen men bör bli RADERA eller skrivas om mot det delade bordet.",
+    "Sex krav saknar prov när de här filerna är borta och bör skrivas först: publicering med idempotensnyckel och full återrullning, bolagets urval av scener, borttagning av bolag med bevarad historik, filutlämning med behörighet före 304, lobbyns katalog och uppladdning som kontrollerar bytes före registrering.",
+    "Provmönstret som ritar vyer med Nexts kompilator följer inte med (ts-kedja-ci.md rad 47); ungefär tio IN-prov behåller därför bara sina regler, och vyerna behöver några få webbläsarprov."
+  ]
+}

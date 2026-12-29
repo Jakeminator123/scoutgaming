@@ -1,0 +1,37 @@
+{
+  "id": "drift",
+  "filer": [
+    "nystart/drift.md",
+    "nystart/stomme/drift.json"
+  ],
+  "gjort": "Driftregistret är skrivet i nystart/drift.md: en tabell per tjänst med id, läge, om den bygger från main, vad som ska hända, etapp och källa. Överst står tio punkter som ska vara sanna före merge av stommen, sist tolv frågor där källorna säger olika och vilken källa registret följer. Krav 10 är uppfyllt: fem egna GPU-platser och tre egna mallar står med id, dessutom en äldre mall som kan vara borta. Ett labbs och ett annat kontos platser och mallar står utan id, märkta rörs inte. Två fynd påverkar besluten: förhandsbygget av stommens gren är spärrat i Vercels panel, och tre av de sex paketversionerna på GitHub används även av ett labb eller ett annat konto. Inget är läst i molnet, och varje rad säger det eller anger vilken dag källan läste tjänsten.",
+  "provat": [
+    {
+      "kommando": "Eget tillfälligt skript: varje id i registret jämfört med de gamla filerna på 09a3002b och luckor.json",
+      "utfall": "Alla id:n med siffror finns i källorna. Skriptet är borttaget."
+    },
+    {
+      "kommando": "Samma skript: sökning efter personnamn, dealernamn, enhetsbokstäver, anslutningssträngar och id:n för andras platser",
+      "utfall": "Inga träffar. Alla tabellrader har rätt antal kolumner, och alla källfiler finns."
+    },
+    {
+      "kommando": "node --test verktyg/repo.test.ts",
+      "utfall": "11 prov: 10 gröna, 0 röda, 1 överhoppat."
+    }
+  ],
+  "till_andra": [
+    "Ledaren, före förhandsbygget: läs previewDeploymentsDisabled och Ignored Build Step i Vercel-projektet scoutgaming. Enligt docs/plans/REN-PRODUKTION.md (läst 5 november) är branchbyggen avstängda i projektet, så det räcker inte att tillåta grenen i vercel.json. Ändringen kräver ägarens ja, och spärrarna sätts tillbaka efter provet.",
+    "Ledaren, före merge: läs i Render att automatiken är av på croupier-v3, croupier-lab-director och croupier-lab-openclaw, och om render.yaml för de två sista är kopplad som Blueprint.",
+    "Ledaren, nystart/MALBILD.md avsnitt 11, raden om Blob: ersätt 'Vilka av de tre som är publika är inte läst.' med 'Två är privata enligt den gamla koden, det tredje är inte läst, så ett publikt lager kan behöva skapas.'",
+    "Ledaren, nystart/MALBILD.md avsnitt 11, raden om GPU-platserna: lägg till att tre av paketets sex versioner används även av ett labb eller ett annat konto och inte får raderas.",
+    "Webb/CI, vercel.json: filen måste peka på mappar som finns i samma PR som raderar de gamla, annars faller bygget och den gamla sidan ligger kvar."
+  ],
+  "osakert": [
+    "Inget är läst mot tjänsterna. GPU-platser och mallar är från 11 november, och det som skapats senare saknas i registret.",
+    "Vilka roller som finns kvar i Neon är inte uppräknat i tomning.md. Gamla roller, QA-roller och en läsroll för en annan utvecklare står som 'kan finnas kvar'.",
+    "Id saknas i källorna för Renders diskar, för RunPods läsnyckel till GitHub-paketet och för leverantörernas konton.",
+    "Målbilden avgör inte vad som händer med domänen croupier-lab-ui.vercel.app, Neon-kopplingen i Vercel, äldre grenskydd på main och vilket Blob-lager som behålls. Där står ett förslag, märkt som förslag.",
+    "Regelsamlingen för namngivna äldre grenar och den andra utvecklarens läsroll har inget beslut; registret säger att ägaren avgör.",
+    "Om någon av de gamla leverantörsnycklarna även används av ett annat projekt är inte kontrollerat. Registret säger att det ska prövas före återkallelse."
+  ]
+}

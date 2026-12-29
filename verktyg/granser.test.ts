@@ -1,0 +1,385 @@
+// Varje förbud i granser.ts har ett eget litet träd. Fallen med importer, slump och nät kommer från den gamla
+// kärngränsens prov, test/games/core-boundary.mjs på 09a3002b.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { type Installning, provaGranser } from './granser.ts';
+
+// Körs proven från en Git-hook pekar GIT_DIR på det riktiga repot, också för det tillfälliga repot nedan.
+for (const namn of Object.keys(process.env)) if (namn.startsWith('GIT_')) delete process.env[namn];
+
+const ROT = join(import.meta.dirname, '..');
+const RIKTIG = JSON.parse(readFileSync(join(ROT, 'granser.json'), 'utf8')) as Installning;
+// Reglerna är de riktiga. Bara tabellerna är påhittade, eftersom stommen inte har några.
+const INSTALLNING: Installning = {
+  ...RIKTIG,
+  tabeller: {
+    'play.tables': { agare: 'grund/spelbord', lasare: ['grund/publicering'] },
+    'play.players': { agare: 'grund/planbok', lasare: [] },
+  },
+};
+
+type Filer = Record<string, string>;
+
+/** Ett paket med alla sina filer öppna: ./karna/regler leder till karna/regler.ts. */
+function paket(mapp: string, beroenden: string[] = [], extra: object = {}): Filer {
+  const namn = (m: string) => `@scout/${m.replaceAll('/', '-')}`;
+  const dependencies = Object.fromEntries(beroenden.map((b) => [/^\w+\//.test(b) ? namn(b) : b, '*']));
+  return { [`${mapp}/package.json`]: JSON.stringify({ name: namn(mapp), exports: { './*': './*.ts' }, dependencies, ...extra }, null, 2) };
+}
+
+const HELT: Filer = {
+  'package.json': '{ "name": "rot" }',
+  ...paket('ytor/webb', ['spel/blackjack', 'spel/blackjack/klient', 'grund/planbok', 'next']),
+  ...paket('tjanster/spelserver', ['spel/blackjack', 'grund/planbok']),
+  ...paket('spel/blackjack', ['grund/slump', 'grund/planbok'], { devDependencies: { '@scout/prov-fixtur': '*', '@scout/spel-blackjack-klient': '*' } }),
+  ...paket('spel/blackjack/klient', ['spel/blackjack', 'visning/scen3d', 'grund/planbok', 'react'], { exports: { './Spelbord': './Spelbord.tsx', './*': './*.ts' } }),
+  ...paket('visning/scen3d', ['innehall/bord', 'three']),
+  ...paket('innehall/bord', ['grund/databas']),
+  ...paket('innehall/rorelser', ['innehall/bord']),
+  ...paket('grund/planbok', ['grund/databas']),
+  ...paket('grund/slump'),
+  ...paket('grund/databas', ['pg']),
+  ...paket('prov/fixtur'),
+  'ytor/webb/app/page.tsx': "import { saldo } from '@scout/grund-planbok/saldo';\nimport { Spelbord } from '@scout/spel-blackjack-klient/Spelbord';\nexport default () => <p>Det är `ditt` saldo // {saldo}<Spelbord /></p>;\n",
+  'ytor/webb/app/knapp.tsx': "'use client';\nimport Link from 'next/link';\nexport const Knapp = () => <Link href=\"/\">Hem</Link>;\n",
+  'tjanster/spelserver/start.ts': "import { createServer } from 'node:http';\nimport { koordinera } from '@scout/spel-blackjack/spelbord/koordinator';\ncreateServer(koordinera).listen(process.env.PORT);\n",
+  'spel/blackjack/kontrakt/lage.ts': 'export type Lage = { runda: number };\nexport const PLATSER = 7;\n',
+  'spel/blackjack/karna/regler.ts': "import { dra } from '@scout/grund-slump/kvitto';\nimport type { Lage } from '../kontrakt/lage.ts';\nexport const ge = (lage: Lage, nu: number) => dra(lage.runda) + new Date(nu).getTime();\n",
+  'spel/blackjack/spelbord/koordinator.ts': "import { saldo } from '@scout/grund-planbok/saldo';\nimport { ge } from '../karna/regler.ts';\nexport const koordinera = () => ge({ runda: saldo }, Date.now());\n",
+  'spel/blackjack/prov/regler.test.ts': "import { test } from 'node:test';\nimport { SCEN } from '@scout/prov-fixtur/scen';\nimport { valj } from '@scout/spel-blackjack-klient/valj-rorelse';\nimport { ge } from '../karna/regler.ts';\ntest('select * from tables', () => valj(ge(SCEN, Math.random())));\n",
+  'spel/blackjack/klient/Spelbord.tsx': "import { useState } from 'react';\nimport type { saldo } from '@scout/grund-planbok/saldo';\nimport { PLATSER } from '@scout/spel-blackjack/kontrakt/lage';\nimport { rita } from '@scout/visning-scen3d/rita';\nexport const Spelbord = (p: { s: typeof saldo }) => <b>{rita(useState(PLATSER), p)}</b>;\n",
+  'spel/blackjack/klient/valj-rorelse.ts': 'export const valj = (n: number) => n;\n',
+  'visning/scen3d/rita.ts': "import { MATT } from '@scout/innehall-bord/matt';\nimport { Scene } from 'three';\nexport const rita = (...x: unknown[]) => [new Scene(), MATT, x];\n",
+  'innehall/bord/matt.ts': 'export const MATT = { bredd: 2 };\n',
+  'innehall/bord/lagring.ts': "import { fraga } from '@scout/grund-databas/pool';\nexport const spara = () => fraga('select 1 from pg_class');\n",
+  'innehall/rorelser/format.ts': "import { MATT } from '@scout/innehall-bord/matt';\nexport const FORMAT = MATT;\n",
+  'grund/planbok/saldo.ts': "import { fraga } from '@scout/grund-databas/pool';\nexport const saldo = fraga(`with nya as (select id from play.players)\n  update play.players p set saldo = ${1} from nya where p.id = nya.id`);\n",
+  'grund/slump/kvitto.ts': "import { createHash as hash } from 'node:crypto';\n// aldrig Math.random() eller fetch()\nexport const dra = (n: number) => structuredClone(n) + hash('sha256').digest().length;\n",
+  'grund/slump/kalla.ts': "import { randomBytes } from 'node:crypto';\nexport const kasta = () => randomBytes(4);\n",
+  'grund/databas/pool.ts': "import { Pool } from 'pg';\nexport const fraga = (sql: string) => new Pool().query(sql);\n",
+  'grund/databas/schema/001-grund.sql': '-- create table play.gammal\ncreate table play.players (id text);\ncreate table if not exists play.tables (id text references play.players);\n',
+  'prov/fixtur/scen.ts': "export const SCEN = { runda: 1 };\nexport const SQL = 'insert into play.tables values (1)';\n",
+  'nystart/skript.mjs': "import '../grund/planbok/saldo.ts';\n",
+};
+
+/** Brotten i det hela trädet med några filer tillagda, som [regel, fil, rad]. */
+function brott(filer: Filer, installning = INSTALLNING): { platser: [number, string, number][]; text: string } {
+  const rot = mkdtempSync(join(tmpdir(), 'granser-'));
+  try {
+    const alla = { ...HELT, ...filer };
+    for (const [fil, innehall] of Object.entries(alla)) {
+      mkdirSync(join(rot, dirname(fil)), { recursive: true });
+      writeFileSync(join(rot, fil), innehall);
+    }
+    const svar = provaGranser(rot, installning, Object.keys(alla));
+    return { platser: svar.map((b) => [b.regel, b.fil, b.rad]), text: svar.map((b) => b.text).join('\n') };
+  } finally {
+    rmSync(rot, { recursive: true, force: true });
+  }
+}
+
+/** Kräver exakt ett brott, på rätt plats. */
+function ettBrott(filer: Filer, regel: number, fil: string, rad: number, monster: RegExp, installning = INSTALLNING): void {
+  const svar = brott(filer, installning);
+  assert.deepEqual(svar.platser, [[regel, fil, rad]], `${Object.values(filer).join('\n---\n')}\n=> ${svar.text}`);
+  assert.match(svar.text, monster);
+}
+const inga = (filer: Filer) => assert.deepEqual(brott(filer).text, '');
+
+test('repot har inga brott', () => assert.deepEqual(provaGranser(ROT, RIKTIG), []));
+
+test('ett riktigt träd går igenom', () => inga({}));
+
+test('regel 1: en import mot läsriktningen', () => {
+  ettBrott(
+    { ...paket('visning/scen3d', ['innehall/bord', 'three'], { devDependencies: { '@scout/spel-blackjack': '*' } }) },
+    1, 'visning/scen3d/package.json', 11, /visning\/scen3d läser spel\/blackjack mot läsriktningen/,
+  );
+  const fil = 'visning/scen3d/kort.ts';
+  const svar = brott({
+    ...paket('visning/scen3d', ['innehall/bord', 'three', 'spel/blackjack']),
+    [fil]: "\nimport type { Lage } from '@scout/spel-blackjack/kontrakt/lage';\nexport type Kort = Lage;\n",
+  });
+  assert.deepEqual(svar.platser, [[1, fil, 2], [1, 'visning/scen3d/package.json', 9]]);
+});
+
+test('regel 1: en tjänst och en sida läser inte varandra', () => {
+  for (const [fran, till] of [['ytor/webb', 'tjanster/spelserver/start.ts'], ['tjanster/spelserver', 'ytor/webb/app/knapp.tsx']] as const) {
+    const svar = brott({ [`${fran}/fel.ts`]: `export {};\nimport '../../${till}';\n` });
+    assert.deepEqual(svar.platser, [[1, `${fran}/fel.ts`, 2], [2, `${fran}/fel.ts`, 2]], svar.text);
+  }
+});
+
+test('regel 1: innehall läser aldrig spel, och planboken läser aldrig spelbordet', () => {
+  const slapptIn: Installning = {
+    ...INSTALLNING,
+    mappar: { ...INSTALLNING.mappar, 'grund/planbok': { ...INSTALLNING.mappar['grund/planbok'], far_lasa: ['grund/spelbord'] } },
+  };
+  for (const [fran, till, riktigt] of [
+    ['innehall/bord', 'spel/blackjack', 'spel/blackjack/kontrakt/lage'],
+    ['grund/planbok', 'grund/spelbord', 'grund/spelbord/port'],
+  ] as const) {
+    const namn = `@scout/${riktigt.split('/').slice(0, 2).join('-')}/${riktigt.split('/').slice(2).join('/')}`;
+    const svar = brott({
+      ...paket('grund/spelbord', ['grund/planbok', 'grund/slump']),
+      'grund/spelbord/port.ts': 'export const port = 1;\n',
+      ...paket(fran, ['grund/databas', till]),
+      [`${fran}/fel.ts`]: `import '${namn}';\n`,
+    }, slapptIn);
+    assert.deepEqual(svar.platser, [[1, `${fran}/fel.ts`, 1], [1, `${fran}/package.json`, 8]], svar.text);
+    assert.match(svar.text, new RegExp(`${fran} läser aldrig ${till}`));
+  }
+});
+
+test('regel 1: inga cirklar, inte ens när granser.json släpper in båda', () => {
+  const svar = brott({
+    ...paket('innehall/bord', ['grund/databas', 'innehall/rorelser']),
+    'innehall/bord/form.ts': "import { FORMAT } from '@scout/innehall-rorelser/format';\nexport const FORM = FORMAT;\n",
+  }, { ...INSTALLNING, mappar: { ...INSTALLNING.mappar, 'innehall/bord': { far_lasa: ['innehall/rorelser'] } } });
+  assert.deepEqual(svar.platser, [[1, 'innehall/bord/form.ts', 1], [1, 'innehall/rorelser/format.ts', 1]]);
+  assert.match(svar.text, /i en cirkel/);
+});
+
+test('regel 1: produktkod läser inga prov', () => {
+  ettBrott({ 'spel/blackjack/spelbord/a.ts': "import { SCEN } from '@scout/prov-fixtur/scen';\nexport const a = SCEN;\n" }, 1, 'spel/blackjack/spelbord/a.ts', 1, /Bara prov läser prov/);
+  ettBrott({ 'grund/planbok/prov/hjalp.ts': 'export const x = 1;\n', 'grund/planbok/a.ts': "export * from './prov/hjalp.ts';\n" }, 1, 'grund/planbok/a.ts', 1, /Bara prov läser prov/);
+  ettBrott({ ...paket('grund/slump', ['prov/fixtur']) }, 1, 'grund/slump/package.json', 7, /prov\/fixtur/);
+});
+
+test('regel 2: en relativ import som lämnar paketet, i varje skrivsätt', () => {
+  const fil = 'innehall/bord/fel.ts';
+  const mal = '../../grund/databas/pool.ts';
+  for (const kod of [
+    `import { fraga } from '${mal}';`,
+    `import{fraga}from'${mal}';`,
+    `import'${mal}';`,
+    `import type { fraga } from "${mal}";`,
+    `import type{fraga}from'${mal}';`,
+    `import type fraga from '${mal}';`,
+    `import type, { fraga } from '${mal}';`,
+    `import standard, * as allt from '${mal}';`,
+    `import fråga from '${mal}';`,
+    `export{fraga}from'${mal}';`,
+    `export*from'${mal}';`,
+    `export type * as databas from '${mal}';`,
+    `export const a = 1; import {\n fraga, // kommentar }\n} from '${mal}';`,
+    `const n = 2 / 1; import { fraga } from '${mal}';`,
+    `const n = tal! / 2; import { fraga } from '${mal}'; const m = 1 / 2;`,
+    `export const las = () => import('${mal}');`,
+    `export const las = () => import(/* 1 */ "${mal}", {});`,
+    `export const las = \`a \${await import('${mal}')} b\`;`,
+    `export const las = /['"\`]/.test('') || import('${mal}');`,
+    `export type Fraga = import('${mal}').fraga;`,
+    "import '../../innehall/bord/../../grund/databas/pool';",
+  ]) ettBrott({ [fil]: `// å\n${kod}\n` }, 2, fil, 2, /lämnar paketet/);
+  ettBrott({ [fil]: "import '../../../utanfor.ts';\n" }, 2, fil, 1, /lämnar paketet/);
+  ettBrott({ 'verktyg/fel.ts': `import '../grund/databas/pool.ts';\n` }, 2, 'verktyg/fel.ts', 1, /lämnar paketet/);
+  const sida = 'ytor/webb/app/fel.tsx';
+  ettBrott({ [sida]: `const A = () => <><b a={1} /><i a={\`\${1}/\${2}\`} /></>; import('../../${mal}');\n` }, 2, sida, 1, /lämnar paketet/);
+  // Samma ord i strängar, mallar, reguljära uttryck och kommentarer är ingen import.
+  inga({ [fil]: `const citat = /['"]/g;\nexport const s = "import x from '${mal}'";\nexport const t = \`export * from '${mal}' \${citat.source}\`; // import y from '${mal}'\n/* import '${mal}' */\n` });
+});
+
+test('regel 2: ett paket som inte står i det egna paketets package.json', () => {
+  const fil = 'grund/slump/fel.ts';
+  for (const [mal, namn] of [['zod', 'zod'], ['@scout/grund-databas/pool', '@scout/grund-databas'], ['pg/lib/x.js', 'pg'], ['@/hjalp', '@/hjalp']] as const) {
+    ettBrott({ [fil]: `\n\nimport x from '${mal}';\nexport default x;\n` }, 2, fil, 3, new RegExp(`Paketet ${namn} står inte i grund/slump/package.json`));
+  }
+  inga({ [fil]: "import { readFileSync } from 'fs';\nexport default readFileSync;\n" });
+});
+
+test('regel 2: paketets dörr', () => {
+  const fil = 'grund/planbok/fel.ts';
+  const kod = { [fil]: "import '@scout/grund-databas/inre/hemligt';\n" };
+  ettBrott(kod, 2, fil, 1, /släpper inte ut/);
+  ettBrott({ ...kod, 'grund/databas/inre/hemligt.ts': '', ...paket('grund/databas', ['pg'], { exports: { './pool': './pool.ts' } }) }, 2, fil, 1, /släpper inte ut/);
+  const utan = brott({ ...paket('grund/slump', [], { exports: undefined }) });
+  assert.deepEqual(utan.platser, [[2, 'spel/blackjack/karna/regler.ts', 1]]);
+  assert.match(utan.text, /saknar exports/);
+});
+
+test('regel 2: paketens beroenden mot granser.json, åt båda håll', () => {
+  ettBrott({ ...paket('innehall/bord', ['grund/databas', 'innehall/rorelser']) }, 9, 'innehall/bord/package.json', 8, /Beroendet @scout\/innehall-rorelser: innehall\/bord läser syskonet/);
+  ettBrott({ ...paket('grund/konton', ['grund/databas']) }, 2, 'grund/planbok/package.json', 1, /granser\.json säger att grund\/planbok läser grund\/konton, men beroendet @scout\/grund-konton saknas/);
+  inga({ ...paket('grund/konton', ['grund/databas']), ...paket('grund/planbok', ['grund/databas', 'grund/konton']) });
+});
+
+test('regel 2: en import som inte går att följa', () => {
+  const fil = 'grund/slump/fel.ts';
+  for (const kod of [
+    'export const las = (namn: string) => import(namn);',
+    "export const las = (namn: string) => import('./' + namn);",
+    'export const las = (namn: string) => import(`./${namn}.ts`);',
+    "export const las = () => require('./kvitto.ts');",
+    "import { createRequire } from 'node:module';",
+    "export const las = () => process.getBuiltinModule('node:http');",
+    'export const las = `aldrig slut;',
+  ]) {
+    const svar = brott({ [fil]: `${kod}\n` });
+    assert.deepEqual(svar.platser, [[2, fil, 1]], kod);
+  }
+  inga({ 'grund/slump/prov/a.test.ts': "import { createRequire } from 'node:module';\nawait import(createRequire(import.meta.url).resolve('x'));\n" });
+  ettBrott({ [fil]: "import './finns-inte.ts';\n" }, 2, fil, 1, /leder inte till någon fil/);
+});
+
+test('regel 3: klocka, slump, nät, miljö och Node-moduler i ren kod', () => {
+  for (const [kod, monster] of [
+    ['export const nu = () => Date.now();', /Date\.now/],
+    ["export const nu = () => Date['now']();", /Date\[/],
+    ['export const nu = () => new Date();', /new Date/],
+    ['export const nu = () => new Date;', /new Date/],
+    ['export const nu = () => Date();', /Date\(\)/],
+    ['export const { now } = Date;', /nytt namn/],
+    ['export const nu = () => performance.now();', /performance/],
+    ['export const vanta = () => setTimeout(() => {}, 1);', /timern/],
+    ['export const n = () => Math.random();', /Math\.random/],
+    ["export const n = () => Math['random']();", /Math\[/],
+    ['export const { random } = Math;', /nytt namn/],
+    ['export const id = () => crypto.randomUUID();', /crypto/],
+    ['export const id = () => crypto.getRandomValues(new Uint32Array(1))[0];', /crypto/],
+    ["export const f = () => fetch('https://example.invalid');", /nätet/],
+    ['export const w = (url: string) => new WebSocket(url);', /nätet/],
+    ['export const m = process.env.NAMN;', /miljön/],
+    ['export const m = globalThis.process;', /globalThis/],
+    ["export const k = (s: string) => eval(s);", /skapas när den körs/],
+    ["import { readFile } from 'node:fs';", /node:fs/],
+    ["import 'fs';", /node:fs/],
+    ["import crypto from 'node:crypto';", /createHash/],
+    ["import * as crypto from 'node:crypto';", /createHash/],
+    ["import { createHash, randomUUID as id } from 'node:crypto';", /createHash/],
+    ["export{randomInt}from'node:crypto';", /createHash/],
+    ["export const las = () => import('./regler.ts');", /import\(\)/],
+  ] as const) {
+    ettBrott({ 'spel/blackjack/karna/fel.ts': `// kommentar\n${kod}\n` }, 3, 'spel/blackjack/karna/fel.ts', 2, monster);
+  }
+  ettBrott({ 'spel/roulette/kontrakt/fel.ts': 'export const nu = Date.now;\n' }, 3, 'spel/roulette/kontrakt/fel.ts', 1, /Date\.now/);
+  // Metodnamn, strängar, en given tid och createHash är tillåtna.
+  inga({
+    'spel/blackjack/karna/ok.ts':
+      "import { createHash as hash } from 'node:crypto';\n// aldrig Math.random()\ntype Tid = Date;\ntype Lager = Record<string, (n: string) => string>;\nexport const ok = (lager: Lager, nu: number, t: Tid) =>\n  [lager.fetch('Date.now() fetch(x)'), new Date(nu), new Date('2026-01-01'), Date.UTC(2026, 1), Math.floor(1), structuredClone(hash), t instanceof Date];\n",
+  });
+});
+
+test('regel 3: det som ren kod drar in ska också vara rent', () => {
+  ettBrott({ 'spel/blackjack/karna/a.ts': "import { kasta } from '@scout/grund-slump/kalla';\nexport const a = kasta;\n" }, 3, 'grund/slump/kalla.ts', 1, /dras in av spel\/blackjack\/karna\/a\.ts/);
+  inga({ 'spel/blackjack/karna/a.ts': "import type { kasta } from '@scout/grund-slump/kalla';\nexport type A = typeof kasta;\n" });
+  inga({ 'spel/blackjack/karna/a.ts': "export * from '@scout/grund-slump/typ';\n", 'grund/slump/typ.ts': "import type { Hash } from 'node:crypto';\nexport type H = Hash;\n" });
+});
+
+test('regel 4: en tabell läses bara av ägaren och de som får, och skrivs bara av ägaren', () => {
+  const fraga = (sql: string) => `import { fraga } from '@scout/grund-databas/pool';\nexport const a = () =>\n  fraga(${sql});\n`;
+  const fil = 'grund/planbok/fel.ts';
+  for (const sql of ["'select id from play.tables'", '`\nselect id\nfrom "play"."tables" where id = ${1}`', "'select 1 ' + ' join play.tables t on true'", '"select id\\nfrom PLAY.TABLES"']) {
+    const svar = brott({ [fil]: fraga(sql) });
+    assert.equal(svar.platser.length, 1, `${sql}\n${svar.text}`);
+    assert.deepEqual(svar.platser[0], [4, fil, sql.startsWith('`') ? 5 : 3]);
+    assert.match(svar.text, /grund\/planbok varken äger eller får läsa play\.tables/);
+  }
+  const lasare = paket('grund/publicering', ['grund/databas']);
+  inga({ ...lasare, 'grund/publicering/lista.ts': fraga("'select id from play.tables for update of play.tables'") });
+  for (const sql of ["'update play.tables set id = $1'", "'insert into play.tables (id) values ($1)'", "'delete from only play.tables'", "'truncate play.tables'"]) {
+    ettBrott({ ...lasare, 'grund/publicering/lista.ts': fraga(sql) }, 4, 'grund/publicering/lista.ts', 3, /Bara grund\/spelbord skriver i play\.tables/);
+  }
+  ettBrott({ 'grund/planbok/fel.sql': 'select 1;\nselect id from play.tables; -- play.players\n' }, 4, 'grund/planbok/fel.sql', 2, /varken äger/);
+});
+
+test('regel 4: ett tabellnamn skrivs ut med schema och har en ägare', () => {
+  const fil = 'grund/planbok/fel.ts';
+  for (const [sql, monster] of [
+    ["'select id from play.rounds'", /play\.rounds saknar ägare/],
+    ["'select id from players'", /players saknar schema/],
+    ["'insert into rounds (id) values (1)'", /rounds saknar schema/],
+    ['`select id from ${tabell}`', /sätts ihop/],
+    ['`select id from play.${tabell}`', /sätts ihop/],
+    ['`play.${tabell}`', /sätts ihop/],
+    ["'play.' + tabell", /sätts ihop/],
+    ["'delete from ' + tabell", /sätts ihop/],
+  ] as const) ettBrott({ [fil]: `const tabell = 'x';\nexport const a = ${sql};\n` }, 4, fil, 2, monster);
+  for (const sql of [
+    'select p.id from play.players p where a is distinct from ${1} and b = play.hash(1)',
+    'select id from play.hash(1)',
+    'with players (id) as (select 1) select id from players',
+    'insert into play.players (id) values (1) on conflict (id) do update set id = 2',
+  ]) inga({ [fil]: `export const a = \`${sql}\`;\n` });
+  ettBrott({ 'grund/databas/schema/002-mer.sql': '\ncreate table play.rounds (id text);\n' }, 4, 'grund/databas/schema/002-mer.sql', 2, /play\.rounds saknar ägare/);
+});
+
+test('regel 4: SQL finns bara i grund, lagring.ts och prov', () => {
+  for (const fil of ['spel/blackjack/spelbord/fel.ts', 'innehall/bord/kontroll.ts', 'ytor/webb/fel.ts', 'verktyg/fel.ts']) {
+    for (const sql of ["'select now() from pg_class'", "'SELECT * FROM x'", '`\n  update x set a = 1`', "'insert into play.players values (1)'", "'select play.skapa($1)'", "'Select * from x'", "'alter table x add y int'", "'CREATE OR REPLACE FUNCTION play.a() returns int'", '`/* a */ select b from x`', "'grant select, insert on play.x to y'"]) {
+      const svar = brott({ [fil]: `export const a =\n  ${sql};\n` });
+      assert.ok(svar.platser.some(([regel, f, rad]) => regel === 4 && f === fil && rad === (sql.startsWith('`\n') ? 3 : 2)), `${fil} ${sql}\n${svar.text}`);
+      assert.match(svar.text, /SQL får bara finnas i/);
+    }
+  }
+  ettBrott({ 'tjanster/spelserver/fel.sql': 'select 1;\n' }, 4, 'tjanster/spelserver/fel.sql', 1, /SQL får bara/);
+  // Vanlig text och namn med punkt är inte SQL.
+  inga({ 'ytor/webb/text.ts': "export const t = ['Select a seat from the list', 'update', 'select', 'Join a table', 'https://studio.example/play.css', 'studio.css'];\n" });
+});
+
+test('regel 7: en klientfil drar aldrig in servern, inte ens genom en mellanfil', () => {
+  const klient = 'ytor/webb/app/fel.tsx';
+  for (const start of ["'use client';", '"use client"', "/* x */ 'use strict';\n'use client';"]) {
+    const rad = start.split('\n').length + 1;
+    ettBrott({ [klient]: `${start}\nimport { saldo } from '@scout/grund-planbok/saldo';\nexport const a = saldo;\n` }, 7, klient, rad, /grund\/planbok\/saldo\.ts får aldrig nå webbläsaren/);
+  }
+  const mellan = 'ytor/webb/app/mellan.ts';
+  for (const kod of ["export * from '@scout/spel-blackjack/karna/regler';", "export const a = () => import('@scout/spel-blackjack/spelbord/koordinator');", "import { type ge } from '@scout/spel-blackjack/karna/regler';", "import type from '@scout/spel-blackjack/karna/regler';", "import typen from '@scout/spel-blackjack/karna/regler';", "import 'node:fs';"]) {
+    ettBrott({ [klient]: "'use client';\nexport * from './mellan';\n", [mellan]: `\n${kod}\n` }, 7, mellan, 2, /dras in av ytor\/webb\/app\/fel\.tsx/);
+    inga({ [mellan]: `\n${kod}\n` });
+  }
+  ettBrott({ 'spel/blackjack/klient/fel.ts': "import '@scout/spel-blackjack/karna/regler';\n" }, 9, 'spel/blackjack/klient/fel.ts', 1, /syskonet/, { ...INSTALLNING, aldrig_i_webblasaren: [] });
+  const direkt = brott({ 'spel/blackjack/klient/fel.ts': "import '@scout/spel-blackjack/karna/regler';\n" });
+  assert.deepEqual(direkt.platser, [[7, 'spel/blackjack/klient/fel.ts', 1], [9, 'spel/blackjack/klient/fel.ts', 1]]);
+  ettBrott({ ...paket('visning/scen3d', ['innehall/bord', 'three']), 'visning/scen3d/rita.ts': "import { spara } from '@scout/innehall-bord/lagring';\nexport const rita = (..._x: unknown[]) => spara;\n" }, 7, 'visning/scen3d/rita.ts', 1, /innehall\/bord\/lagring\.ts/);
+  ettBrott({ 'ytor/webb/instrumentation-client.ts': "import '@scout/grund-planbok/saldo';\n" }, 7, 'ytor/webb/instrumentation-client.ts', 1, /webbläsaren/);
+  ettBrott({ 'innehall/bord/lagring.ts': "'use client';\nexport const spara = 1;\n" }, 7, 'innehall/bord/lagring.ts', 1, /är en klientfil/);
+});
+
+test('regel 8: spelservern når varken visning eller innehall, inte ens för en typ', () => {
+  const server = paket('tjanster/spelserver', ['spel/blackjack', 'grund/planbok', 'visning/scen3d']);
+  ettBrott({ ...server, 'tjanster/spelserver/fel.ts': "\nimport { rita } from '@scout/visning-scen3d/rita';\nexport const a = rita;\n" }, 8, 'tjanster/spelserver/fel.ts', 2, /läser aldrig visning\/scen3d\/rita\.ts/);
+  const spel = paket('spel/blackjack', ['grund/slump', 'grund/planbok', 'innehall/bord'], { devDependencies: { '@scout/prov-fixtur': '*', '@scout/spel-blackjack-klient': '*' } });
+  const mellan = 'spel/blackjack/spelbord/mellan.ts';
+  const filer = { ...spel, [mellan]: "import type { MATT } from '@scout/innehall-bord/matt';\nexport type Matt = typeof MATT;\n" };
+  inga(filer);
+  ettBrott({ ...filer, 'tjanster/spelserver/a.ts': "export type { Matt } from '@scout/spel-blackjack/spelbord/mellan';\n" }, 8, mellan, 1, /dras in av tjanster\/spelserver\/a\.ts/);
+});
+
+test('regel 9: syskon läser inte varandra utan en rad i granser.json', () => {
+  const svar = brott({
+    ...paket('innehall/bakgrunder', ['innehall/bord']),
+    'innehall/bakgrunder/format.ts': "import { MATT } from '@scout/innehall-bord/matt';\nexport const A = MATT;\n",
+  });
+  assert.deepEqual(svar.platser, [[9, 'innehall/bakgrunder/format.ts', 1], [9, 'innehall/bakgrunder/package.json', 7]]);
+  ettBrott({ 'spel/blackjack/karna/a.ts': "export * from '../spelbord/tom.ts';\n", 'spel/blackjack/spelbord/tom.ts': 'export {};\n' }, 9, 'spel/blackjack/karna/a.ts', 1, /spel\/blackjack\/karna läser syskonet spel\/blackjack\/spelbord/);
+  // Stjärnan i en rad är samma speltyp på båda sidor.
+  const roulette = brott({ ...paket('spel/roulette', ['spel/blackjack']), 'spel/roulette/spelbord/a.ts': "import '@scout/spel-blackjack/kontrakt/lage';\n" });
+  assert.deepEqual(roulette.platser, [[9, 'spel/roulette/package.json', 7], [9, 'spel/roulette/spelbord/a.ts', 1]]);
+});
+
+test('ett felstavat fält i granser.json stoppar kontrollen', () => {
+  assert.throws(() => brott({}, { ...INSTALLNING, mappar: { 'ytor/*': { lasar: [] } as object } }), /okända fältet lasar/);
+});
+
+test('som kommando: skriver ut brotten och slutar med kod 1', () => {
+  const rot = mkdtempSync(join(tmpdir(), 'granser-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: rot });
+    mkdirSync(join(rot, 'grund/slump'), { recursive: true });
+    writeFileSync(join(rot, 'granser.json'), JSON.stringify(RIKTIG));
+    writeFileSync(join(rot, 'grund/slump/package.json'), '{ "name": "@scout/grund-slump" }');
+    const kor = () => spawnSync(process.execPath, [join(import.meta.dirname, 'granser.ts'), rot], { encoding: 'utf8' });
+    assert.equal(kor().status, 0);
+    writeFileSync(join(rot, 'grund/slump/a.ts'), "import 'zod';\n");
+    const svar = kor();
+    assert.equal(svar.status, 1);
+    assert.match(svar.stderr, /^grund\/slump\/a\.ts:1: regel 2: Paketet zod/);
+  } finally {
+    rmSync(rot, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,0 @@
-/* Ersätt på materialkortet: LayerAssetManager ger dialogerna och sina besked; rubriken och listan behövs inte på kortet. */
-.admin-tool .material-replace > section > h3 { display: none; }
-.admin-tool .material-replace ul { margin: 0; padding: 0; list-style: none; }
-.admin-tool .material-replace p, .admin-tool .material-replace-note { margin: 6px 0 0; max-width: 36ch; font-size: 13px; color: var(--sg-muted); }
-.admin-tool .material-replace p[role='alert'], .admin-tool .material-replace-note[role='alert'] { color: var(--sg-warn-text); }
