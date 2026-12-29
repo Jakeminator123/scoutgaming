@@ -1,0 +1,40 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-1",
+      "hur": "Stämmer. Planen läser nu katalogen (lasSparrfel i installera.ts) och ger ett hinder för varje avstängd trigger, också databasens egna som bär de främmande nycklarna, varje regel som inte är prövad (convalidated) och varje index som inte är helt (indisvalid och indisready) i de fem schemana. Listan PENGASPARRAR kräver dessutom att sju spärrar finns och gör rätt sak: player_guard, wallet_reservation_guard, wallet_generation, wallet_hand_guard, append_only och append_only_truncate på ledger, och ledger_source_key. Varje rad bär versionen som skapar spärren, så att ett senare steg kan lägga till en utan att stoppa sin egen fil.",
+      "utover_forslaget": "Samma kontroll körs före commit i varje fil. Annars hade en fil som lämnar till exempel en regel med NOT VALID sparats och sedan varit ett hinder för filen som rättar den.",
+      "prov": "Tre nya i installera.test.ts: en spärr för pengar som är avstängd, borta eller utbytt mot en med samma namn; avstängd trigger, avstängd främmande nyckel, oprövad regel och trasigt index; och en fil som lämnar en spärr avstängd, oprövad eller borta sparas inte. Sju mutationer i minnet gav alla rött."
+    },
+    {
+      "id": "beteende:beteende-4",
+      "hur": "Stämmer. kravSchema() läser version och checksum och nekar med saknar_schema när en version kördes från en annan text än den som tjänsten är byggd med. Summorna står i SUMMOR i schemakrav.ts och läses inte från disken: huvuddörren drar med flit inte in schemafilerna, och webben byggs till ett paket utan SQL-filerna. Signaturen i dorrar.md är oförändrad. En version utan rad i SUMMOR ger RangeError.",
+      "prov": "Två nya i schemakrav.test.ts: en ändrad summa nekas som spelserver, och varje schemafil har sin summa i SUMMOR. Det andra provet skriver ut raden som ska stå där. Tre mutationer i minnet gav alla rött."
+    },
+    {
+      "id": "kod:kod-5",
+      "hur": "Stämmer. --kor kör git status --porcelain --untracked-files=all i grund/databas före anslutningen och säger nej med filernas namn om något är ändrat eller nytt. Att visa planen och att skapa kontot kräver ingen ren mapp.",
+      "prov": "Ett nytt i forsta-konto.test.ts: en ändrad fil och en fil som inte finns i commiten nekas, och en ren mapp går vidare. Provet av hela körningen jämför nu också commit_sha. Kommandot läser där ett eget Git-register i en tillfällig mapp, så att provet inte är rött medan någon har ändringar på gång. Utan skyddet gick kommandot vidare till anslutningen."
+    },
+    {
+      "id": "kod:kod-8",
+      "hur": "Stämmer. skapaForstaScoutkonto() tar en Fragare. Båda omvägarna med 'as unknown as Databaspool' i provet är borta, och typkontrollen är grön utan dem."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "SUMMOR i grund/databas/schemakrav.ts gäller 001 och 002 som de låg på disken när kvittot skrevs, med schemarättarens ändringar. Ändras någon av dem igen blir 'varje schemafil har sin kontrollsumma i SUMMOR' rött och skriver ut den rad som ska stå där. Klistra in den.",
+    "Ledaren: varje steg som lägger till eller ändrar en schemafil byter också sin rad i SUMMOR. Två PR:er som båda ändrar baslinjen krockar på den raden. Räkna då om summan, välj inte en av sidorna.",
+    "grund/databas/LAS-MIG.md (inte min fil): 1) Raden 'Kör från en ren utcheckning. Kommandot sparar commiten men ser inte om en fil är ändrad efter den.' stämmer inte längre. Förslag: 'Kör från en ren utcheckning. --kor säger nej om något i mappen inte är committat.' 2) Under 'Lägga till en tabell': 'Skriv filens kontrollsumma i SUMMOR i schemakrav.ts. Provet säger vilken.' 3) Under 'Schemat': 'En fil lämnar ingen trigger avstängd och ingen regel oprövad, annars sparas den inte. Byter den ut en spärr för pengar byts raden i PENGASPARRAR i installera.ts.' 4) Under 'Det mappen aldrig gör': kravSchema() prövar också kontrollsumman.",
+    "grund/databas/typer.ts (inte min fil): kommentaren vid Plan.hinder kan nämna avstängd eller saknad spärr, oprövad regel och trasigt index.",
+    "Regel 4 i granser.ts: första versionen av PENGASPARRAR skrev tabellerna med schema och gav sju brott, som rattning-ovrigt.json nämner. Listan anger nu tabellen utan schema och jämförs med katalogens två kolumner, och granser är grön. Kontrollen ser därför inte att listan nämner planbokens tabeller. Koden läser bara katalogen, aldrig tabellerna. Vill ledaren hellre ha namnen utskrivna: flytta listan till grund/databas/roller, som får nämna alla tabeller.",
+    "Det här fångas inte: en borttagen spärr som inte är med i PENGASPARRAR (till exempel append_only på identity.journal), en ändrad funktionskropp och en borttagen kolumn. Den gamla studions fingeravtryck såg borttagna kolumner, regler och index.",
+    "beteende-3 hör till schemarättaren. När 002 bara räknar Scouts egna konton stämmer inte texten 'Databasen har redan konton', så kommandot säger nu 'Databasen har redan ett Scout-konto. Inget är ändrat.' Slutkoden är fortfarande 0, eftersom inget då återstår.",
+    "beteende-2 hör till transaktionsrättaren och är inte rört här. Ska det första kontot skapas med tidsgränser räcker en rad i kommando() i installera.ts: transaktion(pool, (tx) => skapaForstaScoutkonto(tx, konto)). Funktionen tar redan ett tx.",
+    "Körningen node prov/databas/kor.ts grund/databas gav 196 av 197 gröna. Den röda är 'avslutar en fråga ändå transaktionen fälls den direkt, och nästa fråga körs inte utanför den' i transaktion.test.ts, som nådde gränsen på 300 sekunder. Den filen hör till en annan rättare, som arbetade i den samtidigt. Orsaken är inte undersökt. Kör om när alla är klara."
+  ],
+  "kontroller": [
+    "npm run typer, lint, granser och form: gröna",
+    "installera.test.ts 21, schemakrav.test.ts 6 och forsta-konto.test.ts 9: alla gröna. Provat på Windows, inte på Linux."
+  ]
+}

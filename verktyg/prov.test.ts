@@ -4,11 +4,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { hittaProv } from './prov.ts';
 
+const REPO = join(import.meta.dirname, '..');
+const PROV = join(import.meta.dirname, 'prov.ts');
 const GRONT = "import { test } from 'node:test';\ntest('går', () => {});\n";
 const ROTT = "import { test } from 'node:test';\ntest('faller', () => { throw new Error('avsiktligt'); });\n";
 
-function kor(filer: Record<string, string>, ...argument: string[]): { slutkod: number | null; text: string } {
+const kor = (filer: Record<string, string>, ...argument: string[]) => korFil(PROV, filer, ...argument);
+
+/** Kör ett program i en tillfällig mapp med filerna. */
+function korFil(program: string, filer: Record<string, string>, ...argument: string[]): { slutkod: number | null; text: string } {
   const rot = mkdtempSync(join(tmpdir(), 'prov-'));
   try {
     writeFileSync(join(rot, 'package.json'), '{"type":"module"}');
@@ -18,14 +25,10 @@ function kor(filer: Record<string, string>, ...argument: string[]): { slutkod: n
     }
     // Den här variabeln gör att en node --test inne i ett prov alltid slutar med kod 0.
     const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-    const svar = spawnSync(process.execPath, [join(import.meta.dirname, 'prov.ts'), ...argument], {
-      cwd: rot,
-      env,
-      encoding: 'utf8',
-    });
+    const svar = spawnSync(process.execPath, [program, ...argument], { cwd: rot, env, encoding: 'utf8', timeout: 60_000 });
     return { slutkod: svar.status, text: svar.stdout + svar.stderr };
   } finally {
-    rmSync(rot, { recursive: true, force: true });
+    rmSync(rot, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
@@ -68,6 +71,15 @@ test('en provfil som inte kör något prov är ett fel, fast Node säger att den
     assert.match(svar.text, skal);
     assert.doesNotMatch(svar.text, /b\.test\.ts/);
   }
+});
+
+test('en fil som hänger avbryts och får ett namn', () => {
+  const svar = korFil('start.ts', {
+    'a.test.ts': "import { test } from 'node:test';\ntest('väntar', () => new Promise(() => { setInterval(() => {}, 1000); }));\n",
+    'start.ts': `import { korProv } from ${JSON.stringify(pathToFileURL(PROV).href)};\nconsole.log('FEL', (await korProv(['a.test.ts'], 1000)).join());\n`,
+  });
+  assert.equal(svar.slutkod, 0, svar.text);
+  assert.match(svar.text, /^FEL a\.test\.ts: .*rött/m);
 });
 
 test('ett filter som gömmer proven är ett fel', () => {
@@ -121,6 +133,40 @@ test('slutkoden följer proven, och ett argument begränsar körningen till en m
   assert.match(alla.text, /går/);
   assert.match(alla.text, /avsiktligt/);
   assert.equal(kor(filer, 'finns-inte').slutkod, 1);
+});
+
+const paket = (namn: string, falt = 'x'): string => JSON.stringify({ name: namn, type: 'module', [falt]: { '@scout/prov-databas': '*' } });
+
+test('utan mapp körs inga prov som behöver provdatabasen, men felen i mapparna syns ändå', () => {
+  const filer = {
+    'prov/databas/package.json': paket('@scout/prov-databas'),
+    'prov/databas/kluster.test.ts': ROTT,
+    'grund/a/package.json': paket('@scout/grund-a', 'devDependencies'),
+    'grund/a/prov/djupt/a.test.ts': ROTT,
+    'grund/b/package.json': paket('@scout/grund-b', 'dependencies'),
+    'grund/b/b.test.ts': ROTT,
+    'verktyg/v.test.ts': GRONT,
+  };
+  const svar = kor(filer);
+  assert.equal(svar.slutkod, 0, svar.text);
+  assert.match(svar.text, /3 provfiler .*node prov\/databas\/kor\.ts/);
+  assert.equal(kor(filer, 'grund/a').slutkod, 1, 'en mapp som anges körs alltid');
+  assert.match(kor({ ...filer, 'grund/a/b.spec.ts': GRONT }).text, /grund\/a\/b\.spec\.ts har prov men körs inte/);
+  // Ett paket inne i ett annat svarar för sig: prov/databas/kor.ts tar inte klienten.
+  const klient = { 'grund/a/klient/package.json': paket('@scout/klient'), 'grund/a/klient/k.test.ts': ROTT };
+  assert.match(kor({ ...filer, ...klient }).text, /grund\/a\/klient\/k\.test\.ts: faller: rött/);
+});
+
+test('varje provfil i repot har precis en körare', () => {
+  const rot = REPO.replaceAll('\\', '/');
+  const { filer, egna } = hittaProv(rot);
+  // Körarna ligger i olika paket och läser inte varandra, så den andra får svara själv.
+  const kod = "const { hittaDatabasprov } = await import('./prov/databas/kor.ts');\nconsole.log(JSON.stringify(hittaDatabasprov('.')));";
+  const svar = spawnSync(process.execPath, ['--input-type=module', '-e', kod], { cwd: rot, encoding: 'utf8' });
+  assert.equal(svar.status, 0, svar.stderr);
+  assert.deepEqual(JSON.parse(svar.stdout), egna);
+  // En provfil som bara har hoppats över av båda saknas i den hela listan.
+  assert.deepEqual([...filer, ...egna].sort(), hittaProv(rot, '.').filer);
 });
 
 test('mer än en mapp nekas, i stället för att bara den första körs', () => {

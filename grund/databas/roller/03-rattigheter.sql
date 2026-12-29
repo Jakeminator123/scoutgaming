@@ -1,0 +1,204 @@
+-- Rollerna, fil 3 av 4: alla rättigheter.
+--
+-- Körs av migrator efter varje migrering; installera.ts gör det. Filen kan köras om, och hela filen
+-- gäller eller inget. Den tar först bort alla rättigheter och ger sedan precis det som står här.
+-- En tabell eller en funktion utan rad är därför stängd för alla utom migrator.
+--
+-- Samma rättigheter står i matris.ts, skrivna för sig. Provet fäller en skillnad, så ändra båda.
+-- Varje steg i etapp 4 skriver under sin egen rubrik längst ned.
+--
+-- FOR SHARE och FOR UPDATE kräver UPDATE på minst en kolumn. Därför har den som bara läser konton
+-- och sessioner rätt att skriva last_seen_at och last_used_at.
+DO $rattigheter$
+DECLARE
+  scheman CONSTANT name[] := ARRAY['identity', 'play', 'publish', 'studio', 'ops'];
+  tjanster CONSTANT name[] := ARRAY['spelserver', 'webb', 'studio', 'dealerworker', 'lasning'];
+  schemalista CONSTANT text := array_to_string(scheman, ', ');
+  mottagare text;
+  fel text;
+  forval record;
+BEGIN
+  PERFORM set_config('lock_timeout', '5s', true);
+
+  -- Rätt roll, rätt databas och ett schema som migrator äger ----------------------------------------------------
+  IF current_user <> 'migrator' THEN
+    RAISE EXCEPTION 'rattigheter_kor_som_migrator: kör som migrator, inte %', current_user;
+  END IF;
+  SELECT string_agg(r.namn, ', ' ORDER BY r.namn) INTO fel FROM unnest(tjanster) AS r(namn) WHERE to_regrole(r.namn) IS NULL;
+  IF fel IS NOT NULL THEN
+    RAISE EXCEPTION 'rattigheter_roll_saknas: %', fel USING HINT = 'Kör 01-roller.sql först.';
+  END IF;
+  SELECT pg_get_userbyid(d.datdba) INTO fel FROM pg_database d WHERE d.datname = current_database();
+  IF fel <> 'migrator' THEN
+    RAISE EXCEPTION 'rattigheter_fel_databas: % ägs av %, inte av migrator', current_database(), fel
+      USING HINT = 'Kör 02-overlamning.sql först.';
+  END IF;
+  SELECT string_agg(s.namn, ', ' ORDER BY s.namn) INTO fel
+  FROM unnest(scheman) AS s(namn) LEFT JOIN pg_namespace n ON n.nspname = s.namn AND n.nspowner = 'migrator'::regrole
+  WHERE n.oid IS NULL;
+  IF fel IS NOT NULL THEN
+    RAISE EXCEPTION 'rattigheter_schema_saknas: % saknas eller ägs inte av migrator', fel
+      USING HINT = 'Kör migreringarna som migrator först.';
+  END IF;
+  SELECT string_agg(o.namn, ', ' ORDER BY o.namn) INTO fel
+  FROM (SELECT c.relnamespace AS schema, c.relowner AS agare, c.oid::regclass::text AS namn FROM pg_class c WHERE c.relkind <> 'i'
+        UNION ALL SELECT p.pronamespace, p.proowner, p.oid::regprocedure::text FROM pg_proc p) o
+  JOIN pg_namespace n ON n.oid = o.schema
+  WHERE n.nspname = ANY (scheman) AND o.agare <> 'migrator'::regrole;
+  IF fel IS NOT NULL THEN
+    RAISE EXCEPTION 'rattigheter_fel_agare: % ägs inte av migrator', fel;
+  END IF;
+
+  -- Stäng allt: för PUBLIC, tjänsterna och varje annan roll som har fått något ----------------------------------
+  SELECT string_agg(DISTINCT m.namn, ', ') INTO mottagare
+  FROM (
+    SELECT 'PUBLIC' AS namn
+    UNION ALL SELECT quote_ident(t.namn) FROM unnest(tjanster) AS t(namn)
+    UNION ALL SELECT quote_ident(pg_get_userbyid(a.grantee))
+    FROM (
+      SELECT n.oid AS schema, n.nspacl AS acl FROM pg_namespace n
+      UNION ALL SELECT c.relnamespace, c.relacl FROM pg_class c
+      UNION ALL SELECT c.relnamespace, k.attacl FROM pg_attribute k JOIN pg_class c ON c.oid = k.attrelid
+      UNION ALL SELECT p.pronamespace, p.proacl FROM pg_proc p
+    ) o JOIN pg_namespace n ON n.oid = o.schema CROSS JOIN LATERAL aclexplode(o.acl) a
+    WHERE n.nspname = ANY (scheman) AND a.grantee NOT IN (0, 'migrator'::regrole)
+  ) m;
+  EXECUTE format('REVOKE ALL ON SCHEMA %s FROM %s CASCADE', schemalista, mottagare);
+  EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %s FROM %s CASCADE', schemalista, mottagare);
+  EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %s FROM %s CASCADE', schemalista, mottagare);
+  EXECUTE format('REVOKE ALL ON ALL ROUTINES IN SCHEMA %s FROM %s CASCADE', schemalista, mottagare);
+  EXECUTE format('REVOKE ALL ON SCHEMA public FROM %s CASCADE', mottagare);
+  EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC, %s CASCADE', current_database(), array_to_string(tjanster, ', '));
+
+  -- Det som skapas senare är också stängt. PostgreSQL ger annars EXECUTE på varje ny funktion till PUBLIC.
+  FOR forval IN
+    SELECT DISTINCT n.nspname AS schema, a.grantee AS roll,
+      CASE d.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'ROUTINES'
+        WHEN 'T' THEN 'TYPES' WHEN 'n' THEN 'SCHEMAS' ELSE 'LARGE OBJECTS' END AS slag
+    FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    WHERE d.defaclrole = 'migrator'::regrole AND a.grantee <> 'migrator'::regrole
+  LOOP
+    EXECUTE format('ALTER DEFAULT PRIVILEGES %s REVOKE ALL ON %s FROM %s',
+      CASE WHEN forval.schema IS NOT NULL THEN format('IN SCHEMA %I', forval.schema) END, forval.slag,
+      CASE WHEN forval.roll = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(forval.roll)) END);
+  END LOOP;
+  ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
+
+  -- Databasen och schemana. En roll får ett schema bara om den har en rad i det ---------------------------------
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO %s', current_database(), array_to_string(tjanster, ', '));
+  GRANT USAGE ON SCHEMA identity TO spelserver, webb, studio, lasning;
+  GRANT USAGE ON SCHEMA play TO spelserver, webb, lasning;
+  GRANT USAGE ON SCHEMA publish TO spelserver, webb, studio, lasning;
+  GRANT USAGE ON SCHEMA studio TO webb, studio, dealerworker;
+  GRANT USAGE ON SCHEMA ops TO spelserver, webb, studio, dealerworker, lasning;
+
+  -- ==== Steg 1: baslinjen (001 till 009) =======================================================================
+
+  -- Konton och sessioner. Bara webben når lösenord, inloggningsnamn och engångslänkar.
+  -- Spelservern och studion läser samma kolumner, eftersom sessionen läses om med samma fråga i alla tjänster.
+  GRANT SELECT (id, role, display_name, locale, status, epoch), UPDATE (last_seen_at) ON identity.accounts TO spelserver, studio;
+  GRANT SELECT, INSERT, UPDATE (role, display_name, locale, status, password_salt, password_hash, last_seen_at, closed_at)
+    ON identity.accounts TO webb;
+  GRANT SELECT, INSERT, DELETE ON identity.account_logins, identity.account_tokens TO webb;
+  GRANT SELECT, UPDATE (last_used_at) ON identity.sessions TO spelserver, studio;
+  GRANT SELECT, INSERT, UPDATE (last_used_at), DELETE ON identity.sessions TO webb;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON identity.login_attempts TO webb;
+
+  -- Bolag, medlemskap och journal. Journalen kan bara läggas till.
+  GRANT SELECT ON identity.operators TO spelserver, studio;
+  GRANT SELECT, INSERT, UPDATE (slug, name, status, default_currency, revision) ON identity.operators TO webb;
+  GRANT SELECT, INSERT, UPDATE (role, status, revision) ON identity.operator_memberships TO webb;
+  GRANT SELECT, INSERT ON identity.journal TO webb;
+  GRANT INSERT ON identity.journal TO studio;
+  GRANT SELECT ON identity.journal TO lasning;
+
+  -- Spelare, plånbok och avräkning. Bara spelservern ändrar pengar.
+  GRANT SELECT, UPDATE (balance_minor, wallet_gen) ON play.players TO spelserver;
+  GRANT SELECT, INSERT ON play.ledger, play.settlements TO spelserver;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON play.wallet_reservations TO spelserver;
+  GRANT SELECT, INSERT, DELETE ON play.wallet_hands TO spelserver;
+  GRANT SELECT ON play.players, play.ledger, play.settlements TO webb;
+  GRANT SELECT ON play.settlements TO lasning;
+
+  -- Bord och rundor. Webben ser aldrig bordets state, som innehåller den oöppnade skon.
+  -- Ingen roll skapar ett bord. Databasen gör det när spelet får sin första version, från 040 i steg 6.
+  GRANT SELECT, UPDATE ON play.tables TO spelserver;
+  GRANT SELECT, INSERT, UPDATE ON play.table_members, play.table_presence TO spelserver;
+  GRANT SELECT, INSERT, UPDATE (settled_at) ON play.rounds TO spelserver;
+  GRANT SELECT, INSERT, UPDATE (closed_at, proof) ON play.shoes TO spelserver;
+  GRANT SELECT, INSERT ON play.table_receipts, play.table_ticks, play.table_audit TO spelserver;
+  GRANT SELECT, INSERT, UPDATE (until_at) ON play.player_breaks TO spelserver;
+  GRANT SELECT (id, operator_id, game_id, table_no, game_version, phase, updated_at) ON play.tables TO webb;
+  -- Utkorgen. De tre tabellerna tas bort i steg 8.
+  GRANT SELECT, INSERT, UPDATE ON play.presentation_outbox, play.presentation_delivery, play.presentation_receiver TO spelserver;
+
+  -- Spel och publicering. En version kan bara läggas till.
+  GRANT SELECT ON publish.operator_scenes, publish.games, publish.game_versions TO spelserver, lasning;
+  -- Adressen är webbens sak. Den når aldrig spelservern.
+  GRANT SELECT ON publish.game_addresses TO lasning;
+  GRANT SELECT, INSERT, UPDATE (granted_by, granted_at, revoked_at) ON publish.operator_scenes TO webb, studio;
+  GRANT SELECT, INSERT, UPDATE ON publish.games TO webb, studio;
+  GRANT SELECT, INSERT, UPDATE (state) ON publish.game_addresses TO webb, studio;
+  GRANT SELECT, INSERT ON publish.game_versions TO webb, studio;
+
+  -- Filer. Webben läser vyn, som bara visar filer i en låst scenversion.
+  GRANT SELECT, INSERT, UPDATE (delete_requested_at, deleted_at) ON studio.assets TO studio, dealerworker;
+  GRANT SELECT ON studio.scene_files TO webb, studio;
+
+  -- Personer, samtycken och underlag. Webben når dem aldrig.
+  GRANT SELECT, INSERT, UPDATE (label, status, erased_at) ON studio.persons TO studio;
+  GRANT SELECT, INSERT, UPDATE (withdrawn_at) ON studio.person_consents TO studio;
+  GRANT SELECT, INSERT, UPDATE (selected) ON studio.person_inputs TO studio;
+  GRANT SELECT ON studio.persons, studio.person_consents, studio.person_inputs TO dealerworker;
+
+  -- Dockor och rörelser. Dealerworkern lägger till dockversioner och bakningar.
+  GRANT SELECT, INSERT ON studio.rigs, studio.motion_bakes TO studio;
+  GRANT SELECT, INSERT, UPDATE (label, status) ON studio.dealers TO studio;
+  GRANT SELECT, INSERT, UPDATE (review, reviewed_by, reviewed_at) ON studio.dealer_versions TO studio;
+  GRANT SELECT, INSERT, UPDATE (label) ON studio.motions TO studio;
+  GRANT SELECT, INSERT, UPDATE (rights, remarks) ON studio.motion_versions TO studio;
+  GRANT SELECT, INSERT ON studio.motion_schedules, studio.motion_schedule_items TO studio;
+  GRANT SELECT ON studio.rigs, studio.dealers, studio.motions, studio.motion_versions,
+    studio.motion_schedules, studio.motion_schedule_items TO dealerworker;
+  GRANT SELECT, INSERT ON studio.motion_bakes TO dealerworker;
+  -- Allt utom granskningen. En ny version väntar alltid på att en person godkänner den i studion.
+  GRANT SELECT, INSERT (dealer_id, version, rig_id, source_asset_id, play_desktop_asset_id, play_mobile_asset_id, hand_profile,
+    hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version, created_at)
+    ON studio.dealer_versions TO dealerworker;
+  GRANT SELECT (id, slug, label, status) ON studio.dealers TO webb;
+  GRANT SELECT (dealer_id, version, review) ON studio.dealer_versions TO webb;
+  GRANT SELECT (motion_id, version, rights) ON studio.motion_versions TO webb;
+  GRANT SELECT ON studio.motions, studio.motion_bakes, studio.motion_schedules, studio.motion_schedule_items TO webb;
+
+  -- Bord, bakgrunder och scener. En scenversion kan bara läggas till.
+  GRANT SELECT, INSERT ON studio.table_designs, studio.backgrounds, studio.scene_versions TO studio;
+  GRANT SELECT, INSERT, UPDATE (label, draft, revision, status) ON studio.scenes TO studio;
+  GRANT SELECT ON studio.table_designs, studio.backgrounds TO dealerworker;
+  GRANT SELECT ON studio.table_designs, studio.backgrounds, studio.scene_versions TO webb;
+  GRANT SELECT (id, label, status) ON studio.scenes TO webb;
+
+  -- Jobb och köp. Studion köar och godkänner, dealerworkern för dem framåt.
+  GRANT SELECT, INSERT, UPDATE (cancel_requested_at, cancel_requested_by) ON studio.jobs TO studio;
+  GRANT SELECT, UPDATE (status, attempts, available_at, worker_id, heartbeat_at, progress, last_error, started_at, finished_at)
+    ON studio.jobs TO dealerworker;
+  GRANT SELECT, INSERT ON studio.purchases TO studio;
+  GRANT SELECT, UPDATE (state, credits_charged, provider_task_id, finished_at) ON studio.purchases TO dealerworker;
+  GRANT SELECT, INSERT, UPDATE ON studio.purchase_limits TO studio;
+  GRANT SELECT ON studio.purchase_limits TO dealerworker;
+
+  -- Schemats version. Varje tjänst prövar den vid start.
+  GRANT SELECT ON ops.schema_migrations TO spelserver, webb, studio, dealerworker, lasning;
+
+  -- ==== Steg 3: plånboken (010 till 019) =======================================================================
+
+  -- ==== Steg 4: konton och bolag (020 till 029) ================================================================
+
+  -- ==== Steg 5: publicering och filer (030 till 039) ===========================================================
+
+  -- ==== Steg 6: spelbordet (040 till 049) ======================================================================
+
+  -- ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) =====================================================================
+
+  RAISE NOTICE 'rattigheter_klara: %', current_database();
+END
+$rattigheter$;

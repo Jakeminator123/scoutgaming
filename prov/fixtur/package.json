@@ -1,0 +1,15 @@
+{
+  "name": "@scout/prov-fixtur",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@scout/grund-databas": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0"
+  }
+}

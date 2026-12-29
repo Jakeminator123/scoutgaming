@@ -1,0 +1,375 @@
+// Databasen själv prövar rättigheterna: riktig PostgreSQL 18, med TLS och en inloggning per roll. Allt i matrisen går,
+// allt annat nekas med 42501. Det väntade läses ur matris.ts, och roller-matris.test.ts visar att den är lika med SQL-filen.
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { type Fragare, type Klient, type Roll, skapaPool } from '@scout/grund-databas';
+import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
+import { lasRollfil, MATRIS, type Ratt, ROLLER, scramVerifierare, type Tjansteroll } from '@scout/grund-databas/roller';
+import { nyProvdatabas } from '@scout/prov-databas';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
+
+const NEKAD = '42501';
+const UPPTAGEN = '55P03';
+const TJANSTER = ROLLER.filter((roll): roll is Tjansteroll => roll !== 'migrator');
+const HEX64 = 'ab'.repeat(32);
+
+/** true om satsen går, false om databasen säger att rätten saknas. Varje annat fel fäller provet. */
+async function gar(fragare: Fragare, sql: string): Promise<boolean> {
+  try {
+    await fragare.query(sql);
+    return true;
+  } catch (fel) {
+    if ((fel as { code?: string }).code === NEKAD) return false;
+    throw new Error(`Oväntat fel från: ${sql}`, { cause: fel });
+  }
+}
+
+interface Kolumn extends Record<string, unknown> {
+  tabell: string;
+  vy: boolean;
+  kolumn: string;
+  typ: string;
+}
+
+const lasKolumner = async (admin: Fragare): Promise<Kolumn[]> =>
+  (await admin.query<Kolumn>(
+    `SELECT n.nspname || '.' || c.relname AS tabell, c.relkind = 'v' AS vy, quote_ident(a.attname) AS kolumn, format_type(a.atttypid, a.atttypmod) AS typ
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+     WHERE n.nspname IN ('identity', 'play', 'publish', 'studio', 'ops') AND c.relkind IN ('r', 'v') ORDER BY 1, a.attnum`)).rows;
+
+/** Alla satser för en roll, med svaret som matrisen ger. Rätten prövas innan en rad läses, så ingen sats ändrar något. */
+function satser(roll: Tjansteroll, kolumner: readonly Kolumn[]): { sql: string; vantat: boolean }[] {
+  const omfang = (tabell: string, ratt: Ratt): true | readonly string[] => MATRIS[tabell]?.[roll]?.[ratt] ?? [];
+  const har = (tabell: string, ratt: Ratt, kolumn: string): boolean => {
+    const del = omfang(tabell, ratt);
+    return del === true || del.includes(kolumn);
+  };
+  const perKolumn = kolumner.flatMap(({ tabell, vy, kolumn, typ }) => [
+    { sql: `SELECT ${kolumn} FROM ${tabell} WHERE false`, vantat: har(tabell, 'SELECT', kolumn) },
+    ...(vy ? [] : [
+      { sql: `INSERT INTO ${tabell} (${kolumn}) OVERRIDING SYSTEM VALUE SELECT NULL::${typ} WHERE false`, vantat: har(tabell, 'INSERT', kolumn) },
+      { sql: `UPDATE ${tabell} SET ${kolumn} = DEFAULT WHERE false`, vantat: har(tabell, 'UPDATE', kolumn) },
+    ]),
+  ]);
+  const perTabell = [...new Set(kolumner.filter(({ vy }) => !vy).map(({ tabell }) => tabell))].flatMap((tabell) => {
+    const nagon = (ratt: Ratt): boolean => omfang(tabell, ratt) === true || (omfang(tabell, ratt) as readonly string[]).length > 0;
+    const forsta = kolumner.find((rad) => rad.tabell === tabell && har(tabell, 'SELECT', rad.kolumn))?.kolumn ?? '1';
+    return [
+      { sql: `SELECT * FROM ${tabell} WHERE false`, vantat: omfang(tabell, 'SELECT') === true },
+      { sql: `DELETE FROM ${tabell} WHERE false`, vantat: omfang(tabell, 'DELETE') === true },
+      { sql: `SELECT ${forsta} FROM ${tabell} WHERE false FOR SHARE`, vantat: nagon('SELECT') && nagon('UPDATE') },
+      { sql: `TRUNCATE ${tabell}`, vantat: false },
+    ];
+  });
+  return [...perKolumn, ...perTabell];
+}
+
+const FORBJUDET = [
+  ...['identity', 'play', 'publish', 'studio', 'ops', 'public'].map((schema) => `CREATE TABLE ${schema}.prov (id int)`),
+  'CREATE SCHEMA prov',
+  'CREATE TEMPORARY TABLE prov (id int)',
+  'ALTER TABLE play.players ADD COLUMN prov int',
+  'ALTER TABLE play.ledger DISABLE TRIGGER append_only',
+  'ALTER TABLE studio.assets OWNER TO CURRENT_USER',
+  'DROP TABLE ops.schema_migrations',
+  'DROP VIEW studio.scene_files',
+  'CREATE INDEX prov ON publish.games (name)',
+  // Bordet skapas av databasen. Raden står här också, så att den inte försvinner om SQL-filen och matrisen ändras ihop.
+  'INSERT INTO play.tables (id) SELECT NULL::uuid WHERE false',
+  `SELECT identity.create_first_scout_account('prov', 'Prov', NULL, NULL)`,
+  'CREATE ROLE prov',
+  'ALTER ROLE CURRENT_USER CREATEDB',
+  'GRANT migrator TO CURRENT_USER',
+  'SET ROLE migrator',
+  'SET SESSION AUTHORIZATION migrator',
+  // Hade stängt av triggrarna och nycklarna.
+  'SET session_replication_role = replica',
+];
+
+test('inloggad som var och en av rollerna: allt i matrisen går och allt annat nekas', async (t) => {
+  const db = await nyProvdatabas(t);
+  const kolumner = await lasKolumner(db.admin);
+  assert.ok(new Set(kolumner.map(({ tabell }) => tabell)).size >= 50);
+  for (const roll of TJANSTER) {
+    await t.test(roll, async () => {
+      const klient = await db.som(roll).connect();
+      try {
+        const [vem] = (await klient.query(
+          'SELECT session_user::text AS session, current_user::text AS roll, s.ssl FROM pg_stat_ssl s WHERE s.pid = pg_backend_pid()')).rows;
+        assert.deepEqual(vem, { session: roll, roll, ssl: true });
+        // lasning läser skrivskyddat som förval, men det går att stänga av. Rättigheterna är skyddet.
+        await klient.query('SET default_transaction_read_only = off');
+
+        const fel: string[] = [];
+        const prov = satser(roll, kolumner);
+        assert.ok(prov.some(({ vantat }) => vantat) && prov.some(({ vantat }) => !vantat));
+        for (const { sql, vantat } of prov) {
+          if ((await gar(klient, sql)) !== vantat) fel.push(`${vantat ? 'nekades' : 'gick'}: ${sql}`);
+        }
+        for (const sql of FORBJUDET) if (await gar(klient, sql)) fel.push(`gick: ${sql}`);
+        assert.deepEqual(fel, []);
+      } finally {
+        klient.release(true);
+      }
+    });
+  }
+});
+
+test('lasning läser planen men skriver inget, inte heller genom installationen', async (t) => {
+  const db = await nyProvdatabas(t);
+  const lasning = db.som('lasning');
+  const plan = await planera(lasning);
+  assert.equal(plan.klar, true);
+  assert.equal(plan.mal.roll, 'lasning');
+
+  const rad = `INSERT INTO ops.schema_migrations (version, name, checksum, commit_sha) VALUES (999, 'prov', '${HEX64}', 'prov')`;
+  await assert.rejects(lasning.query(rad), { code: '25006' }, 'skrivskyddat som förval');
+  const klient = await lasning.connect();
+  await klient.query('BEGIN READ WRITE');
+  await assert.rejects(klient.query(rad), { code: NEKAD }, 'förvalet går att gå förbi, rättigheterna inte');
+  klient.release(true);
+  await assert.rejects(lasning.query(await lasRollfil('03-rattigheter')), /rattigheter_kor_som_migrator/);
+  const filer = [...(await lasSchemafiler()), { version: 999, namn: 'prov', kontrollsumma: HEX64, sql: 'CREATE TABLE play.prov (id int)' }];
+  for (const roll of ['lasning', 'migrator']) {
+    await assert.rejects(installera(lasning, { mal: { ...plan.mal, roll }, bekrafta: true, commit: '0'.repeat(40), filer }));
+  }
+  assert.deepEqual(await planera(db.som('lasning')), plan, 'inget ändrades');
+});
+
+// Omläsningen av den som är inloggad: kontot och sedan sessionen, båda delat låsta. Frågan är densamma i alla tjänster
+// med inloggade användare, så ingen av dem får sakna en kolumn.
+const OMLASARE = ['webb', 'studio', 'spelserver'] as const;
+const LASFRAGA = 'SELECT id, role, display_name, locale, status, epoch FROM identity.accounts WHERE id = $1 FOR SHARE';
+const SESSIONSFRAGA = 'SELECT digest, account_id, surface, epoch, expires_at > now() AS galler FROM identity.sessions WHERE account_id = $1 FOR SHARE';
+
+test('delat radlås räcker med rätt på en enda kolumn, och nekas utan den', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  for (const roll of ['spelserver', 'studio'] as const) {
+    const pool = db.som(roll);
+    assert.equal((await pool.query(LASFRAGA, [ID.spelare.a1])).rows.length, 1);
+    await assert.rejects(pool.query('UPDATE identity.accounts SET status = status WHERE id = $1', [ID.spelare.a1]), { code: NEKAD });
+
+    await db.admin.query(`REVOKE UPDATE (last_seen_at) ON identity.accounts FROM ${roll}`);
+    await assert.rejects(pool.query(LASFRAGA, [ID.spelare.a1]), { code: NEKAD }, 'bara SELECT räcker inte');
+    assert.equal((await pool.query(LASFRAGA.replace(' FOR SHARE', ''), [ID.spelare.a1])).rows.length, 1);
+
+    await db.admin.query(`GRANT UPDATE (last_seen_at) ON identity.accounts TO ${roll}`);
+    assert.equal((await pool.query(LASFRAGA, [ID.spelare.a1])).rows.length, 1);
+  }
+});
+
+test('omläsningen går i alla tre tjänsterna och håller webbens ändring tills transaktionen är klar', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const blockerad = { sats: `status = 'blocked'`, efter: { status: 'blocked', epoch: 2 } };
+  // En spelares status ändras i players. Lösenordet byter webben på kontot.
+  const nyttLosenord = { sats: `password_salt = '${'cd'.repeat(16)}', password_hash = '${'cd'.repeat(64)}'`, efter: { epoch: 2 } };
+  const fall = {
+    webb: { konto: ID.konton.aAdmin, yta: 'operator', andring: blockerad },
+    studio: { konto: ID.konton.scout, yta: 'scout', andring: blockerad },
+    spelserver: { konto: ID.spelare.a1, yta: 'player', andring: nyttLosenord },
+  };
+  for (const [nr, roll] of OMLASARE.entries()) {
+    await t.test(roll, async () => {
+      const { konto, yta, andring } = fall[roll];
+      const digest = String(nr).repeat(64);
+      await db.som('webb').query(
+        `INSERT INTO identity.sessions (digest, account_id, surface, epoch, expires_at) VALUES ($1, $2, $3, 1, now() + interval '1 hour')`, [digest, konto, yta]);
+      const [fore] = (await db.admin.query('SELECT id, role, display_name, locale, status, epoch FROM identity.accounts WHERE id = $1', [konto])).rows;
+      assert.equal(fore!['locale'], 'sv');
+
+      const laser = await db.som(roll).connect();
+      const webb = await db.som('webb').connect();
+      const andra = (): Promise<unknown> => webb.query(`UPDATE identity.accounts SET ${andring.sats} WHERE id = $1`, [konto]);
+      const loggaUt = (): Promise<unknown> => webb.query('DELETE FROM identity.sessions WHERE account_id = $1', [konto]);
+      try {
+        await webb.query(`SET lock_timeout = '200ms'`);
+        await laser.query('BEGIN');
+        assert.deepEqual((await laser.query(LASFRAGA, [konto])).rows, [fore]);
+        assert.deepEqual((await laser.query(SESSIONSFRAGA, [konto])).rows, [{ digest, account_id: konto, surface: yta, epoch: 1, galler: true }]);
+        await assert.rejects(andra(), { code: UPPTAGEN });
+        await assert.rejects(loggaUt(), { code: UPPTAGEN });
+        // Två som bara läser väntar inte på varandra.
+        for (const annan of OMLASARE) assert.equal((await db.som(annan).query(LASFRAGA, [konto])).rows.length, 1, annan);
+        await laser.query('COMMIT');
+
+        await andra();
+        await loggaUt();
+        assert.deepEqual((await laser.query(LASFRAGA, [konto])).rows, [{ ...fore, ...andring.efter }]);
+        assert.deepEqual((await laser.query(SESSIONSFRAGA, [konto])).rows, []);
+      } finally {
+        laser.release(true);
+        webb.release(true);
+      }
+    });
+  }
+});
+
+/** Triggrarna kör med anroparens rätt. Saknar en roll läsrätt på det som en spärr läser faller hela skrivningen. */
+test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const iTransaktion = async (roll: Roll, arbete: (tx: Klient) => Promise<void>): Promise<void> => {
+    const tx = await db.som(roll).connect();
+    try {
+      await tx.query('BEGIN');
+      await arbete(tx);
+      await tx.query('COMMIT');
+    } finally {
+      tx.release(true);
+    }
+  };
+
+  await t.test('spelservern: reservation, insats, runda och avräkning', () => iTransaktion('spelserver', async (tx) => {
+    const spelare = ID.spelare.a1, bord = ID.bord.oppet, runda = randomUUID(), sko = randomUUID();
+    const ledger = (slag: string, belopp: number): Promise<unknown> => tx.query(
+      `INSERT INTO play.ledger (player_id, table_id, round_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint)
+       SELECT id, $2, $3, $4, $5, balance_minor, currency, $6, '${HEX64}' FROM play.players WHERE id = $1`,
+      [spelare, bord, runda, slag, belopp, `${runda}:${slag}`]);
+    await tx.query(LASFRAGA, [spelare]);
+    await tx.query('SELECT id FROM play.tables WHERE id = $1 FOR NO KEY UPDATE', [bord]);
+    await tx.query('SELECT balance_minor FROM play.players WHERE id = $1 FOR NO KEY UPDATE', [spelare]);
+    await tx.query(`INSERT INTO play.wallet_reservations (reservation_id, player_id, table_id, kind, amount_minor) VALUES ($1, $2, $3, 'stake', 100)`, [runda, spelare, bord]);
+    await tx.query('UPDATE play.wallet_reservations SET amount_minor = 200 WHERE reservation_id = $1', [runda]);
+    await tx.query('DELETE FROM play.wallet_reservations WHERE reservation_id = $1', [runda]);
+    await tx.query('INSERT INTO play.wallet_hands (table_id, player_id) VALUES ($1, $2)', [bord, spelare]);
+    await tx.query('UPDATE play.players SET balance_minor = balance_minor - 200 WHERE id = $1', [spelare]);
+    await ledger('stake', -200);
+    await tx.query(`INSERT INTO play.shoes (id, table_id, commitment, opened_at) VALUES ($1, $2, '${HEX64}', now())`, [sko, bord]);
+    await tx.query(
+      `INSERT INTO play.rounds (id, table_id, game_id, game_version, shoe_id, started_at)
+       SELECT $1, id, game_id, game_version, $3, now() FROM play.tables WHERE id = $2`, [runda, bord, sko]);
+    await tx.query(`UPDATE play.tables SET phase = 'running', open_round_id = $2, version = version + 1 WHERE id = $1`, [bord, runda]);
+    await tx.query('DELETE FROM play.wallet_hands WHERE table_id = $1 AND player_id = $2', [bord, spelare]);
+    await tx.query('UPDATE play.players SET balance_minor = balance_minor + 400 WHERE id = $1', [spelare]);
+    await ledger('payout', 400);
+    await tx.query('UPDATE play.rounds SET settled_at = now() WHERE id = $1', [runda]);
+    await tx.query(`UPDATE play.shoes SET closed_at = now(), proof = '{}' WHERE id = $1`, [sko]);
+    await tx.query(
+      `INSERT INTO play.settlements (round_id, player_id, game_operator_id, player_operator_id, game_id, table_id, currency, staked_minor, returned_minor, settled_at)
+       SELECT $1, p.id, t.operator_id, p.operator_id, t.game_id, t.id, p.currency, 200, 400, now() FROM play.players p, play.tables t WHERE p.id = $2 AND t.id = $3`,
+      [runda, spelare, bord]);
+    await tx.query(`UPDATE play.tables SET phase = 'open', open_round_id = NULL, version = version + 1 WHERE id = $1`, [bord]);
+  }));
+
+  await t.test('webben: konto, medlemskap, bolag, adress och spel', () => iTransaktion('webb', async (tx) => {
+    const konto = randomUUID();
+    await tx.query(`INSERT INTO identity.accounts (id, role, display_name) VALUES ($1, 'operator', 'Provkonto')`, [konto]);
+    await tx.query(`INSERT INTO identity.account_logins (name_key, account_id, kind) VALUES ('provkonto', $1, 'name')`, [konto]);
+    await tx.query(`UPDATE identity.accounts SET password_salt = $2, password_hash = $3 WHERE id = $1`, [konto, 'ab'.repeat(16), 'ab'.repeat(64)]);
+    await tx.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'member', 'active')`, [ID.bolag.a, konto]);
+    await tx.query(`UPDATE identity.operators SET name = 'Bolag A2', revision = revision + 1 WHERE id = $1`, [ID.bolag.a]);
+    await tx.query(`INSERT INTO identity.journal (operator_id, actor_id, action, subject_kind, subject_id) VALUES ($1, $2, 'member.add', 'account', $3)`, [ID.bolag.a, ID.konton.aAdmin, konto]);
+    await tx.query(`UPDATE publish.game_addresses SET state = 'previous' WHERE game_id = $1 AND state = 'current'`, [ID.spel.oppet]);
+    await tx.query(`INSERT INTO publish.game_addresses (operator_id, address, game_id, state) VALUES ($1, 'nytt-namn', $2, 'current')`, [ID.bolag.a, ID.spel.oppet]);
+    await tx.query(`UPDATE publish.games SET status = 'paused', paused_by = 'operator', revision = revision + 1 WHERE id = $1`, [ID.spel.oppet]);
+  }));
+
+  await t.test('studion: en ny scenversion, en ny spelversion och ett jobb', () => iTransaktion('studio', async (tx) => {
+    await tx.query(
+      `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by)
+       SELECT scene_id, 90, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by
+       FROM studio.scene_versions WHERE scene_id = $1 AND version = 1`, [ID.scener.scen1]);
+    await tx.query(
+      `INSERT INTO publish.game_versions (game_id, version, operator_id, scene_id, scene_version, language, limit_preset, min_minor, max_minor, side_max_minor, refill_minor, chips_minor, bet_ms, action_ms, lead_ms, card_ms, request_id, published_by)
+       SELECT game_id, 90, operator_id, scene_id, 90, language, limit_preset, min_minor, max_minor, side_max_minor, refill_minor, chips_minor, bet_ms, action_ms, lead_ms, card_ms, gen_random_uuid(), published_by
+       FROM publish.game_versions WHERE game_id = $1 AND version = 1`, [ID.spel.oppet]);
+    await tx.query('UPDATE publish.games SET current_version = 90 WHERE id = $1', [ID.spel.oppet]);
+    await tx.query(`INSERT INTO identity.journal (actor_id, action, subject_kind, subject_id) VALUES ($1, 'game.publish', 'game', $2)`, [ID.konton.scout, ID.spel.oppet]);
+    await tx.query(`INSERT INTO studio.jobs (kind, payload, max_attempts, lease_seconds, created_by) VALUES ('bake', '{}', 3, 60, $1)`, [ID.konton.scout]);
+  }));
+
+  await t.test('dealerworkern: hämta jobbet, lägg till en fil, en dockversion och en bakning', () => iTransaktion('dealerworker', async (tx) => {
+    const jobb = await tx.query(
+      `UPDATE studio.jobs SET status = 'running', attempts = attempts + 1, worker_id = 'prov', heartbeat_at = now(), started_at = now()
+       WHERE id = (SELECT id FROM studio.jobs WHERE status = 'queued' ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id`);
+    assert.equal(jobb.rows.length, 1);
+    const fil = randomUUID();
+    await tx.query(`INSERT INTO studio.assets (id, kind, store, path, sha256, bytes, content_type) VALUES ($1, 'rorelser', 'blob', $2, '${HEX64}', 1, 'model/gltf-binary')`, [fil, `prov/${fil}`]);
+    await tx.query(
+      `INSERT INTO studio.dealer_versions (dealer_id, version, rig_id, hand_profile, hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version)
+       SELECT dealer_id, 90, rig_id, hand_profile, hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version
+       FROM studio.dealer_versions ORDER BY dealer_id, version LIMIT 1`);
+    await tx.query(
+      `INSERT INTO studio.motion_bakes (dealer_id, dealer_version, bake_version, motion_id, motion_version, hand_profile, hand_profile_version, scene_height_mm, footrest_mm, profile_revision, code_version, asset_id)
+       SELECT dealer_id, 90, 1, motion_id, motion_version, hand_profile, hand_profile_version, scene_height_mm, footrest_mm, profile_revision, code_version, $1
+       FROM studio.motion_bakes ORDER BY dealer_id, dealer_version, motion_id LIMIT 1`, [fil]);
+    await tx.query(`UPDATE studio.jobs SET status = 'succeeded', finished_at = now() WHERE id = $1`, [jobb.rows[0]!['id']]);
+  }));
+});
+
+test('dealerworkern lägger till en docka men kan inte godkänna den, inte heller i någon annans namn', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const kopia = 'dealer_id, rig_id, hand_profile, hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version';
+  const laggTill = (version: number, granskning = '', varden = ''): Promise<{ rows: Record<string, unknown>[] }> => db.som('dealerworker').query(
+    `INSERT INTO studio.dealer_versions (version, ${kopia}${granskning}) SELECT ${version}, ${kopia}${varden}
+     FROM studio.dealer_versions ORDER BY dealer_id, version LIMIT 1 RETURNING review, reviewed_by, reviewed_at`);
+  const vem = `'${ID.konton.scout}'::uuid`;
+
+  for (const utfall of ['approved', 'rejected']) {
+    await assert.rejects(laggTill(90, ', review, reviewed_by, reviewed_at', `, '${utfall}', ${vem}, now()`), { code: NEKAD }, utfall);
+  }
+  assert.deepEqual((await laggTill(90)).rows, [{ review: 'pending', reviewed_by: null, reviewed_at: null }]);
+
+  const godkann = `UPDATE studio.dealer_versions SET review = 'approved', reviewed_by = ${vem}, reviewed_at = now() WHERE version = 90 RETURNING review`;
+  await assert.rejects(db.som('dealerworker').query(godkann), { code: NEKAD });
+  assert.deepEqual((await db.som('studio').query(godkann)).rows, [{ review: 'approved' }]);
+});
+
+test('en begäran om avbrott står fast: den första gäller, och studion kan inte ta tillbaka den', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const studio = db.som('studio');
+  const { scout, aAdmin } = ID.konton;
+  const [jobb] = (await studio.query(
+    `INSERT INTO studio.jobs (kind, payload, max_attempts, lease_seconds, created_by) VALUES ('bake', '{}', 3, 60, $1) RETURNING id`, [scout])).rows;
+  const andra = (roll: Tjansteroll, sats: string): Promise<unknown> => db.som(roll).query(`UPDATE studio.jobs SET ${sats} WHERE id = $1`, [jobb!['id']]);
+  const las = async (): Promise<unknown> =>
+    (await studio.query('SELECT cancel_requested_at, cancel_requested_by FROM studio.jobs WHERE id = $1', [jobb!['id']])).rows;
+
+  await andra('studio', `cancel_requested_at = now(), cancel_requested_by = '${scout}'`);
+  const forsta = await las();
+  for (const sats of [
+    'cancel_requested_at = NULL, cancel_requested_by = NULL',
+    'cancel_requested_by = NULL',
+    `cancel_requested_at = now() + interval '1 second'`,
+    `cancel_requested_by = '${aAdmin}'`,
+  ]) await assert.rejects(andra('studio', sats), { code: '23514', constraint: 'job_cancel_is_final' }, sats);
+  await andra('dealerworker', `status = 'cancelled', finished_at = now()`);
+  assert.deepEqual(await las(), forsta);
+});
+
+test('ett lösenord som räknats om i förväg sparas precis som det skickas, och går att logga in med', async (t) => {
+  const db = await nyProvdatabas(t);
+  // Rollerna är gemensamma för alla prov i klustret, så provet använder en egen.
+  const roll = `prov_${randomBytes(6).toString('hex')}`;
+  const losenord = randomBytes(24).toString('base64url');
+  const verifierare = scramVerifierare(losenord);
+  assert.match(verifierare, /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{43}=:[A-Za-z0-9+/]{43}=$/);
+  assert.notEqual(scramVerifierare(losenord), verifierare, 'nytt salt varje gång');
+  for (const fel of ['', 'med blanksteg', 'med\nradbrytning', 'lösenord']) assert.throws(() => scramVerifierare(fel), /ASCII/);
+
+  const anslut = async (hemlighet: string): Promise<unknown> => {
+    const adress = new URL(db.adress('lasning'));
+    adress.username = roll;
+    adress.password = hemlighet;
+    const pool = skapaPool({ adress: adress.href, ca: db.ca, max: 1 });
+    try {
+      return (await pool.query('SELECT current_user::text AS roll')).rows;
+    } finally {
+      await pool.end();
+    }
+  };
+  await db.admin.query(`CREATE ROLE ${roll} LOGIN PASSWORD '${verifierare}'; GRANT CONNECT ON DATABASE ${db.namn} TO ${roll}`);
+  try {
+    const [sparat] = (await db.admin.query('SELECT rolpassword AS losenord FROM pg_authid WHERE rolname = $1', [roll])).rows;
+    assert.equal(sparat!['losenord'], verifierare);
+    assert.deepEqual(await anslut(losenord), [{ roll }]);
+    await assert.rejects(anslut(`${losenord}x`), { code: '28P01' });
+  } finally {
+    await db.admin.query(`REVOKE ALL ON DATABASE ${db.namn} FROM ${roll}; DROP ROLE ${roll}`);
+  }
+});

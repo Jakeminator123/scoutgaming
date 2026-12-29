@@ -1,0 +1,40 @@
+{
+  "kontroll": "gron",
+  "prov": { "filer": 29, "fall": 206, "tid_s": 65 },
+  "prov_not": "node prov/databas/kor.ts på Windows, tre gånger i rad efter sista ändringen: 206 av 206 varje gång, 62 till 72 s. npm run kontroll efteråt: 274 gröna, 0 röda, 1 överhoppat (repots historikprov, som kräver en basgren och körs i CI).",
+  "mutationer": [
+    { "fil": "grund/databas/schema/001-baslinje.sql", "andring": "wallet_reservation_guard räknar inte det som redan är reserverat (samma pengar två gånger)", "foll": true, "prov": "samma pengar kan inte reserveras två gånger, inte heller vid ett annat bord" },
+    { "fil": "grund/databas/schema/001-baslinje.sql", "andring": "epoken höjs inte när status ändras (en spärrad användares session lever vidare)", "foll": true, "prov": "epoken höjs när roll, lösenord eller status ändras, och bara då; och fyra till" },
+    { "fil": "grund/databas/schema/001-baslinje.sql", "andring": "skons åtagande (commitment) får ändras i efterhand", "foll": true, "prov": "en sko stängs en gång, och åtagandet ändras aldrig" },
+    { "fil": "grund/databas/schema/001-baslinje.sql", "andring": "play.table_audit är inte längre fast och går att radera", "foll": true, "prov": "fasta tabeller nekar ändring, radering och tömning; och ett till" },
+    { "fil": "grund/databas/pool.ts", "andring": "certifikatet prövas inte (rejectUnauthorized: false)", "foll": true, "prov": "fel utfärdare eller fel värdnamn i certifikatet nekas, också med sslmode=require" },
+    { "fil": "grund/databas/roller/03-rattigheter.sql och matris.ts", "andring": "webb får läsa play.tables.state med den oöppnade skon, i båda filerna", "foll": true, "prov": "före det nya provet bara kontrollfilens prov, genom en utskriven rad; nu också det nya provet" },
+    { "fil": "grund/databas/roller/03-rattigheter.sql och matris.ts", "andring": "webb får ändra balance_minor, i båda filerna", "foll": true, "prov": "före det nya provet bara 'en rättighet som saknas eller är för mycket får ett namn, och nästa körning lagar den'; nu också det nya provet" },
+    { "fil": "grund/databas/roller/03-rattigheter.sql och matris.ts", "andring": "dealerworker får läsa identity.operators, i båda filerna", "foll": true, "prov": "det nya provet och kontrollfilens" },
+    { "fil": "grund/databas/roller/03-rattigheter.sql och matris.ts", "andring": "lasning får skriva i identity.journal, i båda filerna", "foll": true, "prov": "bara det nya provet" }
+  ],
+  "mutationer_not": "Gjorda i arbetskopian en i taget och återställda. Kontrollsummorna för alla filer i grund/ och prov/ är desamma före och efter.",
+  "rattat": [
+    "Nytt prov i roller-matris.test.ts: 'de hårda gränserna gäller även om SQL-filen och matrisen ändras tillsammans'. Matrisprovet jämför bara de två filerna med varandra, och steg 3 till 7 ändrar båda.",
+    "Listan över de fem schemana stod i både installera.ts och jamfor.ts. Den står nu en gång, i roller/matris.ts.",
+    "Redan på plats när den här genomgången började, och kontrollerat: jobbet databas i ci.yml och i needs (ci.test.ts grönt, oförändrat), RADTOLKAR ut genom dörren och ingen egen kopia i tolkar.ts, PROVLOSENORD ut genom fixturens dörr och byggarnas text i de tre LAS-MIG.md.",
+    "Inga 'export declare' är kvar, och ingen exporterad funktion eller konstant används i bara en fil."
+  ],
+  "flyttlistan": "Alla 38 rader har en plats i plan.md avsnitt 2, och filerna finns. Det som hör till senare steg har skäl där.",
+  "kvar": [
+    "Jobbet databas har inte körts i GitHub Actions. Delen provdatabas körde proven på Linux i WSL. Hopsättningen är bara provad på Windows.",
+    "Ett kvitto nämner ett prov som en gång föll på anslutningens tidsgräns (10 s) under tung last, och ett annat en bruten anslutning (ECONNRESET). Orsakerna är inte fastställda. Det gick inte att återskapa: 3 körningar av npm run prov och 6 av verktyg/prov.ts grund/databas, tre åt gången, var alla gröna.",
+    "Delen provdatabas ändrade av misstag de riktiga filerna under några minuter när den lät sina skydd falla. Det kan vara orsaken till den brutna anslutningen, men det är inte visat."
+  ],
+  "till_ledaren": [
+    "verktyg/prov.ts: npm run prov kör databasproven en gång till, med ett kluster per provfil. Den fäller inte heller ett överhoppat prov och har ingen tidsgräns. Minsta exempel: test('x', { skip: true }, () => {}) ger slutkod 0 i prov.ts men 1 i prov/databas/kor.ts. Förslag: hoppa över paket med @scout/prov-databas när prov.ts körs utan mapp, låt npm run kontroll köra kor.ts efteråt, och lägg till --test-timeout=300000.",
+    "Rotens package.json: allowScripts för @embedded-postgres/linux-x64 och windows-x64 tar bort npm:s varning. Riggen klarar sig utan.",
+    "Steg 2 har också skapat prov/fixtur. Behåll package.json och LAS-MIG.md från steg 1, lägg till dörren ./slump och kör npm install efter sammanfogningen.",
+    "Steg 3 till 7: ett nytt undantag från de hårda gränserna i roller-matris.test.ts är ett beslut, inte en rättning av provet. En startkredit till en ny spelare skapas genom en databasfunktion och behöver inget undantag.",
+    "Steg 5: publiceringen måste pröva operator_scenes.revoked_at, eftersom nyckeln släpper igenom en återkallad scen. purchase_limits är tom, och en saknad rad ska betyda nej. studio kan inte läsa tillbaka id:t på en journalrad.",
+    "Steg 6: lås bordets rad innan reservationer och händer skrivs, eftersom table_version_guard läser dem utan eget lås. spelserver kan inte ta FOR SHARE på publish.games eller identity.operators.",
+    "Etapp 6: studio.jobs saknar kolumn för person, som krav 9 i KRAV.md behöver.",
+    "Etapp 7: en äldre guide säger att molnet nekade en färdig SCRAM-verifierare för roller skapade med SQL. Prova det tidigt.",
+    "datamodell.md och tabellantalet i MALBILD.md (45) bör få en rad om publish.games.currency, publish.game_addresses och vyn studio.scene_files. Grundschemat har 49 tabeller och en vy."
+  ]
+}

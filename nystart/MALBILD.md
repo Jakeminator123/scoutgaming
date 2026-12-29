@@ -194,7 +194,15 @@ En ny speltyp är kod, och det är också en ny handling, en ny bordsform och en
 
 ## 7. Databasen
 
-Databasen får 45 tabeller i fem scheman, mot dagens 83 i tre. Under bygget finns också tre utkorgstabeller, som `grund/spelbord` äger tills de tas bort i etapp 4, steg 8. Kolumner, nycklar och spärrar står i [datamodell.md](malbild/datamodell.md). Tabellen här gäller i stället för datamodellens lista över roller.
+Etapp 4 slutar med 47 tabeller i fem scheman, mot dagens 83 i tre. Antalet ändras under bygget:
+
+| Etapp 4 | Tabeller | Vad som händer |
+|---|---:|---|
+| Steg 1 | 49 | Grundschemat: 46 som blir kvar och tre utkorgstabeller, som `grund/spelbord` äger |
+| Steg 5 | 50 | `studio.upload_permits` kommer till |
+| Steg 8 | 47 | Utkorgen tas bort |
+
+Därtill finns en vy, `studio.scene_files`. Scenytans tabeller i avsnitt 8 kommer i etapp 5 och räknas inte här. `granser.json` ger varje tabell en ägare, och ett prov jämför listan med databasen. Kolumner, nycklar och spärrar står i [datamodell.md](malbild/datamodell.md). Tabellen här gäller i stället för datamodellens lista över roller.
 
 | Grupp | Tabeller | Schema | Ägande mapp | Vem skriver | Vem mer läser |
 |---|---:|---|---|---|---|
@@ -202,15 +210,26 @@ Databasen får 45 tabeller i fem scheman, mot dagens 83 i tre. Under bygget finn
 | Bolag, medlemmar, journal | 3 | `identity` | `grund/bolag` | webb; studion skriver journal genom samma funktion | spelserver: bolagets status; studio: namn och status |
 | Spelare, plånbok, avräkning | 5 | `play` | `grund/planbok` | spelserver | webb: saldo, historik och rapport |
 | Bord, rundor, skor, kvitton, kedja, paus | 9 | `play` | `grund/spelbord` | spelserver | webb: bara öppna kolumner om bordet, aldrig `state`, sko eller kedja |
-| Tilldelning, spel, spelversion | 3 | `publish` | `grund/publicering` | webb och studio genom samma funktion | spelserver |
-| Filregister | 1 | `studio` | `grund/filer` | studio, dealerworker | webb: bara filer i publicerade scener |
+| Tilldelning, spel, spelets adresser, spelversion | 4 | `publish` | `grund/publicering` | webb och studio genom samma funktion | spelserver |
+| Filregister, uppladdningens tillstånd | 2 | `studio` | `grund/filer` | studio, dealerworker | webb: bara filer i låsta scener, genom vyn `studio.scene_files` |
 | Studions innehåll | 15 | `studio` | `innehall/<slag>` | studio; dealerworker lägger till dockor och bakade rörelser | webb: scener med status och rättigheter, aldrig personer, samtycken eller underlag |
 | Jobb, köp, köptak | 3 | `studio` | `grund/jobb` | studio köar, dealerworker uppdaterar | – |
 | Schemats version | 1 | `ops` | `grund/databas` | migrator | alla |
 
 **Rollerna** är `migrator`, `spelserver`, `webb`, `studio`, `dealerworker` och `lasning`. `migrator` äger schemat och används aldrig av en tjänst. `lasning` är för felsökning och ser bara schemats version, spel, avräkning och journal. Studion ser aldrig spelare eller saldon, och dealerworkern ser varken konton, pengar eller spel.
 
-**Fyra databasfunktioner** i `grund/databas` är de enda undantagen från rollerna. Den fjärde skapar det första Scout-kontot: `installera.ts` anropar den en enda gång, och den nekar om ett Scout-konto redan finns (ledarens avgörande 29 december, efter stommens granskning). Den första skapar en spelare och ger alltid samma startkredit, så webben kan aldrig välja ett belopp. Den andra spärrar en spelare. Webben kör båda. Den tredje raderar en person och körs av dealerworkern: den pausar först alla spel som visar dockan (`paused_by` får ett tredje värde) och stryker raderna när filerna är borta.
+**Fyra databasfunktioner** i `grund/databas` kör med ägarens rätt. De är de enda undantagen från rollerna, och ett prov har en lista över dem.
+
+| Funktion | Kommer i | Körs av | Vad den gör |
+|---|---|---|---|
+| Skapa spelare | steg 3, `010` | webb | Ger alltid samma startkredit, så webben kan aldrig välja ett belopp. |
+| Spelarens status | steg 3, `011` | webb | Spärrar, öppnar eller stänger en spelare. |
+| Bordets rad | steg 6, `040` | ingen roll, bara en trigger på `publish.games` | Skapar bordet när spelet får sin första version. Webben får aldrig skriva i `play`, och spelservern får inte skapa ett bord. |
+| Radera en person | etapp 6 | dealerworker | Pausar först alla spel som visar dockan (`paused_by` är då `erasure`) och stryker raderna när filerna är borta. |
+
+En femte funktion skapar det första Scout-kontot. Bara installationen kör den, som `migrator`, så den behöver ingen lånad rätt. `installera.ts` anropar den en enda gång, och finns det redan ett konto ändrar den ingenting (ledarens avgörande 29 december, efter stommens granskning).
+
+**Bordets adress** (`/<bolag>/<spel>/<namn>`) når aldrig spelservern. Bordssidan i `ytor/webb` slår upp spelet i `publish.game_addresses`, hämtar bordets id och ansluter med det. Spelservern behöver därför inte känna till adressens form, och den skickas inte heller in till `grund/ingress`, som flyttlistan säger om `platform-routing.mjs`.
 
 **Ändringar mot datamodell.md**
 
@@ -218,6 +237,10 @@ Databasen får 45 tabeller i fem scheman, mot dagens 83 i tre. Under bygget finn
 |---|---|
 | En roll per del som kör, i stället för en gemensam för webb och studio | Ett fel i studion når varken konton eller spelarnas pengar. |
 | Ny tabell `motion_bakes` (namnet är Bedömning): docka, rörelse, handprofil, använd scenhöjd, fotstöd, profilrevision, kodversion och fil. `scene_versions` pekar på bakningens version. | Varje docka får egna bakade rörelser, och en publicerad scen byter aldrig bakning i efterhand. |
+| Ny tabell `publish.game_addresses`: spelets nuvarande och tidigare adresser. Kolumnen `games.address` utgår. | Ett gammalt bordsnamn hålls reserverat, och spelet kan ta tillbaka det. |
+| `publish.games.currency`: spelets valuta, som aldrig ändras | En spelare sätter sig bara vid spel i sin egen valuta. |
+| Vyn `studio.scene_files`: filerna i en låst scenversion, aldrig underlaget | Webben behöver scenens filer men får inte läsa `studio.assets`. |
+| Ny tabell `studio.upload_permits` (`031`, etapp 4 steg 5): vad en uppladdning får innehålla och hur länge tillståndet gäller | En fil som laddas upp prövas mot det som tillståndet sa. |
 | Två lätta varianter på `dealer_versions`, för dator och telefon | Datamodellen har bara en (`play_asset_id`). |
 | Stol i `scene_versions` (pekar på `assets`) och fältet `kravs` på schemats rader | Båda saknas i datamodellen. |
 | `scene_versions.camera` och `motion_schedules.timing` utgår | Kameran är en konstant i `innehall/bord/matt.ts`. Tiderna bor i speltypens kontrakt. |

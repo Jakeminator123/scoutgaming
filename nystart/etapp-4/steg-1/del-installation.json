@@ -1,0 +1,72 @@
+{
+  "filer": [
+    "grund/databas/installera.ts",
+    "grund/databas/schemafiler.ts",
+    "grund/databas/schemakrav.ts",
+    "grund/databas/forsta-konto.ts",
+    "grund/databas/losenord.ts",
+    "grund/databas/prov/installera.test.ts",
+    "grund/databas/prov/schemakrav.test.ts",
+    "grund/databas/prov/forsta-konto.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 4,
+    "nya_fall": 30,
+    "grona": 30,
+    "roda": [],
+    "per_fil": { "installera.test.ts": 18, "schemakrav.test.ts": 4, "forsta-konto.test.ts": 8 },
+    "korning": "node prov/databas/kor.ts grund/databas: 159 gröna i 16 filer, varav 30 är delens. Provat på Windows, inte på Linux."
+  },
+  "sedda_falla": [
+    { "skydd": "Installationens lås (pg_advisory_lock)", "foll": ["två körningar samtidigt: varje fil körs en gång, och båda blir klara", "en körning väntar på den som har låset, och fel värd nekas", "ett förlorat lås stoppar körningen före nästa fil"] },
+    { "skydd": "Kontrollen att låset finns kvar före varje fil", "foll": ["ett förlorat lås stoppar körningen före nästa fil"] },
+    { "skydd": "Kontrollsumman mot databasen", "foll": ["dubbla nummer, en okänd version och en ändrad fil nekas utan att något skrivs"] },
+    { "skydd": "Radslut till LF före summan", "foll": ["CRLF, LF och BOM ger samma summa, och en ändrad text ger en annan"] },
+    { "skydd": "Okänd version nekas", "foll": ["dubbla nummer, en okänd version och en ändrad fil nekas utan att något skrivs"] },
+    { "skydd": "Bekräftelsen", "foll": ["körningen kräver en bekräftelse, en commit och precis rätt mål"] },
+    { "skydd": "Rätt mål", "foll": ["körningen kräver en bekräftelse, en commit och precis rätt mål", "planen skriver inget, varken i en tom eller en färdig databas"] },
+    { "skydd": "Versionens rad i samma transaktion som filen", "foll": ["versionens rad och filen sparas tillsammans: går raden inte att skriva blir filen inte kvar"] },
+    { "skydd": "BEGIN, COMMIT och liknande nekas i en fil", "foll": ["en fil får inte styra transaktionen själv"] },
+    { "skydd": "Rättigheterna läggs efter filerna", "foll": ["planen namnger en rättighet som saknas eller är för mycket, och körningen rättar den", "och fem till"] },
+    { "skydd": "Bara en gång för kontot (EXISTS i 002)", "foll": ["kontot skapas en gång, och en körning till ändrar inget konto", "två samtidiga körningar ger ett konto"] },
+    { "skydd": "Tabellåset i 002", "foll": ["två samtidiga körningar ger ett konto"] },
+    { "skydd": "Säkert fel ur databasen när kontot skapas", "foll": ["ett fel ur databasen bär varken lösenord, salt eller hash"] },
+    { "skydd": "Kravet frågar först om listan finns", "foll": ["en tom databas ger saknar_schema, och anroparens transaktion lever vidare"] }
+  ],
+  "sedda_falla_hur": "Skyddet togs bort i minnet när Node läste filen. Inga filer på disken ändrades, så de andra delarna stördes inte.",
+  "gamla_fall_till_nya": {
+    "svagt eller saknat lösenord nekas": "ett svagt eller saknat lösenord och ett ogiltigt namn nekas, och inget konto skapas; och kommandot med tomt och kort lösenord",
+    "kontot skapas en gång och hemligheten syns inte": "kontot skapas en gång, och en körning till ändrar inget konto; och varje körning av kommandot letar efter lösenordet och adressen i utdata",
+    "ingen administratör utan begäran": "kommandot visar planen, kör den och skapar kontot bara när det begärs",
+    "befintliga konton ändras inte": "kontot skapas en gång, och en körning till ändrar inget konto (hela raderna jämförs)"
+  },
+  "struket": [
+    { "vad": "Inloggning och nekad kalibrering i cloud-admin-bootstrap.mjs", "varfor": "Inloggningen finns först i steg 4, och kalibreringen raderas." },
+    { "vad": "Motorns start i samma prov", "varfor": "Motorn skapar inte längre kontot. Det gör kommandot, och bara på begäran." },
+    { "vad": "Förbudet mot ett visst förvalt användarnamn", "varfor": "Det finns inget förvalt namn längre, och namnet var en persons." },
+    { "vad": "Valfria versioner, --only, --skip och historiska versioner", "varfor": "Datamodellen avsnitt 5: inga valfria versioner. En serie." },
+    { "vad": "Den fasta listan över tillåtna satser och strukturens fingeravtryck i neon-studio/migrations.mjs", "varfor": "De krävde kod per version. Kvar är kontrollsumman, förbudet mot egen transaktion, ägarna och jämförelsen med matrisen." },
+    { "vad": "Kravet att värden slutar på leverantörens domän", "varfor": "Målet anges exakt i stället, och samma kommando ska gå att prova lokalt." },
+    { "vad": "Importen av journalens handlingar", "varfor": "Hör till grund/bolag i steg 4, enligt planen." }
+  ],
+  "avvikelser": [
+    "Dörren installera släpper också ut klassen Installationsfel och typen Installationskod. Felen behövde en egen klass, eftersom Lagringsfel har en låst lista av koder. Texten i felet går alltid att visa.",
+    "--forsta-konto kräver också --vard, --databas och --roll, eftersom det skriver i databasen. Kontot skapas i ett eget kommando och inte tillsammans med --kor.",
+    "Två filer med samma nummer nekas redan av lasSchemafiler() med ett fel. I en lista som skickas in till planera() blir de ett hinder.",
+    "Installationen kontrollerar före varje fil att låset finns kvar. Annars hade en adress genom en pooler gett ett lås som inte skyddar.",
+    "PGlite har ingen värd. Där godtas den värd som anges. I en riktig databas jämförs den med värden som klienten är ansluten till.",
+    "Commiten ska vara 40 hextecken."
+  ],
+  "till_las_mig": [
+    "Installera: SCOUT_MIGRATOR_ADRESS är migrators direkta adress, aldrig en pooler. `node grund/databas/installera.ts` visar planen. `node grund/databas/installera.ts --kor --vard <v> --databas <d> --roll migrator` kör den. Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.",
+    "Första kontot: skicka lösenordet genom ett rör till `node grund/databas/installera.ts --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator`. I PowerShell 7: `Read-Host -MaskInput | node ...` (inte provat; CRLF sist i röret är provat). Lösenordet är 16 till 256 tecken. Användarnamnet är 3 till 64 tecken med gemener.",
+    "En schemafil skriver schemat framför varje namn, eftersom sökvägen bara är pg_catalog. Den har ingen egen BEGIN eller COMMIT. En SQL-funktion skrivs med $$ och inte med BEGIN ATOMIC.",
+    "Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där."
+  ],
+  "till_ledaren": [
+    "Dörrtabellen i grund/databas/LAS-MIG.md behöver Installationsfel på raden för installera, och texten i till_las_mig. Filen är låst för delen.",
+    "Kommandot sparar HEAD som commit men prövar inte om schemafilerna har ändringar som inte är committade. Utrullningen i steg 7 ska köra från en ren utcheckning.",
+    "node verktyg/prov.ts grund/databas startar ett kluster per provfil. Under tung last föll ett prov en gång på anslutningens tidsgräns (10 s) när provdatabasen byggdes, i två samtidiga körningar ger ett konto. Mot det delade klustret i kor.ts är allt grönt. Det stöder planens förslag att låta npm run prov hoppa över databaspaketen.",
+    "Om en annan installation håller låset väntar körningen i 60 sekunder och säger sedan nej med koden upptagen."
+  ]
+}

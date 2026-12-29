@@ -1,0 +1,89 @@
+{
+  "filer": [
+    "grund/databas/fel.ts",
+    "grund/databas/kanonisk.ts",
+    "grund/databas/radtolkar.ts",
+    "grund/databas/pool.ts",
+    "grund/databas/transaktion.ts",
+    "grund/databas/pooltryck.ts",
+    "grund/databas/prov/fel.test.ts",
+    "grund/databas/prov/kanonisk.test.ts",
+    "grund/databas/prov/pool.test.ts",
+    "grund/databas/prov/transaktion.test.ts",
+    "grund/databas/prov/pooltryck.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 4,
+    "nya_fall": 37,
+    "grona": 37,
+    "roda": [],
+    "per_fil": { "fel.test.ts": 4, "kanonisk.test.ts": 6, "pool.test.ts": 8, "transaktion.test.ts": 17, "pooltryck.test.ts": 2 },
+    "korning": "node prov/databas/kor.ts grund/databas och node verktyg/prov.ts grund/databas: 159 gröna i 16 filer, varav 37 är delens. typer, lint, granser och form är gröna. Provat på Windows, inte på Linux."
+  },
+  "gamla_fall_till_nya": {
+    "postgres-persistence rad 30": "värden binds och blir aldrig SQL, och bara transaktionen styr sin start och sitt slut; TLS-kravet: en adress utan TLS-krav eller med en del som saknas nekas utan att visas",
+    "postgres-persistence rad 39": "nästlat arbete delar klient, och ett fel rullar tillbaka allt; ett nästlat fel som fångas rullar ändå tillbaka allt; int8 blir ett säkert tal eller ett fel",
+    "pool-pressure, båda": "pooltryck.test.ts, samma två fall. Det första går nu mot riktig PostgreSQL i stället för en påhittad klient"
+  },
+  "sedda_falla": [
+    { "skydd": "Förgiftningen vid nästlat fel", "foll": ["ett nästlat fel som fångas rullar ändå tillbaka allt, och originalfelet når anroparen", "nästlat arbete får inte vilja ha mer än det yttre tog"] },
+    { "skydd": "Förgiftningen vid ett fel ur databasen", "foll": ["ett fel ur databasen som fångas rullar tillbaka allt, och felet är databasens eget", "en ögonblicksbild nekar skrivning och tar inga globala lås"] },
+    { "skydd": "De globala låsen", "foll": ["två anslutningar och samma lås: den andra väntar, och tidsgränsen ger upptaget", "de globala låsen tas i ordningen spel, studio, och tidsgränserna gäller bara transaktionen"] },
+    { "skydd": "Låsens ordning", "foll": ["de globala låsen tas i ordningen spel, studio, och tidsgränserna gäller bara transaktionen"] },
+    { "skydd": "lock_timeout", "foll": ["två anslutningar och samma lås: den andra väntar, och tidsgränsen ger upptaget", "de globala låsen tas i ordningen spel, studio, och tidsgränserna gäller bara transaktionen"] },
+    { "skydd": "Fel pool nekas", "foll": ["en annan pool inne i transaktionen nekas och fäller den"] },
+    { "skydd": "Låseskaleringen, och skrivning inuti las", "foll": ["nästlat arbete får inte vilja ha mer än det yttre tog"] },
+    { "skydd": "Stängning före COMMIT", "foll": ["arbete som har lämnat transaktionen når inte databasen medan den sparar"] },
+    { "skydd": "Stängning före ROLLBACK, och nästlat arbete som ingen väntar på", "foll": ["nästlat arbete som ingen väntar på sparas inte till hälften"] },
+    { "skydd": "Ett commit som blir rollback är ett fel", "foll": ["ett commit som databasen gör om till rollback är ett fel"] },
+    { "skydd": "REPEATABLE READ", "foll": ["ögonblicksbilden ser en och samma version medan en annan anslutning skriver"] },
+    { "skydd": "READ ONLY", "foll": ["en ögonblicksbild nekar skrivning och tar inga globala lås"] },
+    { "skydd": "BEGIN, COMMIT och ROLLBACK nekas genom tx", "foll": ["värden binds och blir aldrig SQL, och bara transaktionen styr sin start och sitt slut"] },
+    { "skydd": "tx nekas i en annan transaktion", "foll": ["tx som används i en annan transaktion nekas och fäller den transaktion den hör till"] },
+    { "skydd": "En klient som inte gick att rulla tillbaka kastas", "foll": ["en anslutning som bryts mitt i transaktionen kastas, och inget är sparat"] },
+    { "skydd": "TLS-kravet i adressen, och okända inställningar i den", "foll": ["en adress utan TLS-krav eller med en del som saknas nekas utan att visas"] },
+    { "skydd": "Certifikatets utfärdare och värdnamn", "foll": ["fel utfärdare eller fel värdnamn i certifikatet nekas, också med sslmode=require"] },
+    { "skydd": "TLS i poolen (ssl: false)", "foll": ["anslutningen är krypterad, och en inloggning utan TLS nekas", "en server utan TLS får varken roll eller lösenord", "och fyra till"] },
+    { "skydd": "Taket på åtta", "foll": ["högst åtta anslutningar öppnas, och resten väntar på sin tur"] },
+    { "skydd": "int8 som säkert tal", "foll": ["int8 blir ett säkert tal eller ett fel, och numeric blir text"] },
+    { "skydd": "Lyssnarna för en bruten anslutning", "foll": ["en bruten anslutning fäller inte processen, och poolen byter ut den"] },
+    { "skydd": "Kön mäts ett steg senare", "foll": ["fönstret ger flest frågor som väntade på en anslutning, inte de som en ledig klient tar direkt"] },
+    { "skydd": "Bara felkoden följer med som orsak", "foll": ["felet bär varken SQL, värden eller adress, inte ens när det skrivs ut i en logg"] },
+    { "skydd": "Spärrens namn är dolt i JSON", "foll": ["spärrens namn finns på felet men syns varken i JSON eller i texten"] },
+    { "skydd": "Sorterade nycklar", "foll": ["samma innehåll ger samma text oavsett nycklarnas ordning", "hashen är densamma som i den gamla koden för tre fasta värden"] }
+  ],
+  "sedda_falla_hur": "Skyddet byttes ut i minnet när Node läste filen. Inga filer på disken ändrades, så de andra delarna stördes inte.",
+  "struket": [
+    { "vad": "Alias för pooler och ägarspåret i postgres-transaction-context.mjs (rad 7-23, 30-37 och 48-59)", "varfor": "De band ihop två lagringslager med var sin transaktion. Nu finns bara transaktion(), så den yttre är alltid ägaren och poolen är sin egen identitet." },
+    { "vad": "Tabellistan, översättningen från SQLite, två scheman och assertInstalled i postgres-store.mjs", "varfor": "Flyttlistan rad 1. Kravet på installerat schema är kravSchema()." },
+    { "vad": "Jämförelsen med en andra databasadress (zones) i validateGameConnection", "varfor": "Det finns en databas. Installationen kräver i stället exakt mål." },
+    { "vad": "Fallet om översättning från ? till $1 i rad 30", "varfor": "Översättningen raderas. Kvar är att värden binds." },
+    { "vad": "Kontrollen att en pool som är null ger null i pooltrycket", "varfor": "Typen släpper inte in null. En pool utan waitingCount ger fortfarande null." },
+    { "vad": "Studions dokumentslag, aktör, mediekontroll och ögonblicksbilder av dokument i storage-contract.mjs", "varfor": "Flyttlistan rad 4." }
+  ],
+  "avvikelser": [
+    "Ett fel i tx.query() fäller transaktionen även om det fångas, som i den gamla delade klienten. En sparpunkt kan därför ta tillbaka ett nekat steg i koden, men inte ett fel ur databasen.",
+    "SAVEPOINT, ROLLBACK TO och RELEASE är tillåtna genom tx, eftersom steg 6 behöver dem. Den gamla koden nekade dem och gick förbi med den råa klienten.",
+    "Två skydd som den gamla koden saknade: nästlat arbete som ingen väntade på fäller transaktionen, och transaktionen stängs före ROLLBACK, så att en sen fråga inte körs och sparas för sig.",
+    "Studions globala lås hade en nyckel räknad ur miljö och arbetsyta. De finns inte längre, så låset är ett fast nummer. Spelets nummer är det gamla.",
+    "lage 'las' tillsammans med globalaLas nekas med ogiltig_transaktion, som i den gamla koden.",
+    "skapaPool() skickar adressens delar till drivrutinen, inte adressen. Adressen får bara ha sslmode och channel_binding: med till exempel host, ssl eller uselibpqcompat i adressen hade drivrutinen kunnat byta värd eller sluta pröva certifikatet. Lösenord krävs, som förut.",
+    "skapaPool() har egna lyssnare för brutna anslutningar. Utan dem fäller drivrutinen processen när databasen stänger en anslutning, till exempel efter vilotiden i STUDIOGRANSER.",
+    "numeric blir text också i en lista. Drivrutinens förval där är flyttal.",
+    "klonaJson() har kvar den gamla gränsen på 20 000 värden, och kanoniskJson() och innehallshash() den på 100 000. Planen nämner bara 1 MiB och djup 24.",
+    "Lagringsfel.cause är bara felkoden (till exempel 57014 eller ECONNREFUSED), aldrig originalfelet, så att en logg inte får SQL, värden eller adress."
+  ],
+  "till_las_mig": [
+    "Transaktionen: ett fel i tx.query() fäller allt även om det fångas. Vill koden ta tillbaka ett nekat steg använder den en sparpunkt genom tx och kastar inget i ett nästlat transaktion().",
+    "Transaktionen: det yttre arbetets tidsgränser gäller också för det nästlade. En nästlad 'las' i en skrivande transaktion är ingen ögonblicksbild: den ser det som det yttre har skrivit.",
+    "Transaktionen: använd alltid tx i arbetet. pool.query() inne i en transaktion går på en annan anslutning och utanför den.",
+    "Poolen: adressen ska ha sslmode=require, verify-ca eller verify-full, och det blir alltid verify-full. Andra inställningar än channel_binding nekas.",
+    "Felen: Lagringsfel.kod och status är för ytan, regel är för koden och cause är databasens felkod för en logg. Originalfelet loggas aldrig."
+  ],
+  "till_ledaren": [
+    "prov/databas/tolkar.ts har en egen kopia av radtolkarna, eftersom RADTOLKAR inte släpps ut ur dörren. I dag ger de samma svar (provat för int8, numeric och listor av dem), men de kan glida isär. Minsta ändring om du vill ha en källa: export { RADTOLKAR } from './radtolkar.ts' i grund/databas/index.ts, och tolkar.ts bygger sin lista ur den.",
+    "Skrivning i en ögonblicksbild ger databasens kod 25006, som blir otillganglig (503) enligt planens lista. Det är ett fel i koden, inte hos användaren, så jag lät det stå.",
+    "grund/databas/package.json har bara pg som beroende (rad 38 i planen). Ingen ändring behövs.",
+    "Steg 6 ska flytta proven i test/blackjack/shared-postgres-transaction.mjs. Fallen om stängd transaktion, fel pool, eskalering och commit som faller är redan provade här, så bara bordets egna delar återstår."
+  ]
+}
