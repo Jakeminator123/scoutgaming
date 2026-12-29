@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "granser.json",
+      "vad": "Förbudet för dealerworkern gäller bara direkta importer och beroenden. Når den konton, planbok eller publicering genom ett innehållsslag är kontrollen grön. Planen säger att provet faller när pengar eller konton följer med i containern, men det gör det inte för en kedja. Spelservern (regel 8) och spelarens sidor (regel 7) följs genom hela kedjan.",
+      "bevis": "Provat med provaGranser och den riktiga granser.json i ett tillfälligt träd: innehall/scener/lagring.ts exporterar ett värde ur grund/konton, och tjanster/dealerworker importerar @scout/innehall-scener/lagring. Svaret är noll brott. del-granser.json nämner luckan under till_ledaren, men plan.md avsnitt 4, prov 3, lovar mer än regeln gör.",
+      "forslag": "Följ kedjan också för dealerworkern med samma nekaKedjan. Provat: en rad för tjanster/dealerworker i aldrig_i_klient fäller kedjan, och en import av bara typer (Scenprov) går igenom. Fältet bör då ha ett namn som inte säger klient. Lägg till ett prov med en mellanfil. Annars: rätta löftet i plan.md."
+    },
+    {
+      "id": "K2",
+      "allvar": 2,
+      "fil": "granser.json",
+      "vad": "Dealerworkern får läsa speltypens klient och kärna. dorrar-5.md säger att den inte läser något av spel, och den går före förplanen när de skiljer sig. Bara spel/*/spelbord är stängt.",
+      "bevis": "Provat i ett tillfälligt träd med den riktiga granser.json: tjanster/dealerworker importerar @scout/spel-blackjack-klient, @scout/spel-blackjack/karna och @scout/spel-blackjack/kontrakt, med båda beroendena. Svaret är noll brott. Kärnan stoppas bara om paketets exports utelämnar den.",
+      "forslag": "Lägg till spel/*/klient och spel/*/karna i raden och i provet. Lämna kontrakt öppet om startinnehållet behöver handlingar och tider, och låt ledaren skriva det undantaget i dorrar-5.md."
+    },
+    {
+      "id": "K3",
+      "allvar": 2,
+      "fil": "granser.json",
+      "vad": "Förbudet för spelarens sidor täcker bara mappen innehall/rigg/figur och filen baka.ts. Förplanens flyttlista anger både innehall/rigg/ och innehall/rigg/figur/ som mål för figurmodellens filer. Hamnar bordskontakt, armbågslyft eller fingergrepp direkt i innehall/rigg/ når de spelaren utan brott.",
+      "bevis": "plan-5-1.md rad 193. Provat i ett tillfälligt träd: en klientfil i ytor/webb som importerar innehall/rigg/bordskontakt.ts ger noll brott, medan innehall/rigg/figur/m.ts fälls. Proven använder påhittade filer på rätt plats, så de märker inte om F5 lägger filerna någon annanstans. del-granser.json tar upp det som en uppmaning till F5, inte som en spärr.",
+      "forslag": "Skriv i F5:s uppdrag att alla figurmodellens filer ska ligga i innehall/rigg/figur/, och låt F5 lägga till ett prov mot de riktiga filerna. Rätta målet på rad 193 i förplanen."
+    },
+    {
+      "id": "K4",
+      "allvar": 1,
+      "fil": "nystart/MALBILD.md",
+      "vad": "Regel 7 fick det nya förbudet, men kolumnen om hur brott fälls säger fortfarande att kontrollen bara följer det som en klientfil drar in. Webben och bordets klient följs nu från all sin kod, också den som bara servern kör.",
+      "bevis": "MALBILD.md rad 136 jämförd med verktyg/granser.ts rad 605 till 609. Nämns i del-granser.json under till_ledaren.",
+      "forslag": "Lägg till en mening på samma rad: för figurmodellen och bakningen följs all kod i ytor/webb och spel/*/klient."
+    }
+  ]
+}

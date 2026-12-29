@@ -1,0 +1,68 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 4,
+      "fil": "tsconfig.json",
+      "vad": "npm run kontroll är röd: rotens typkontroll kan inte läsa .tsx i visning/utseende. CI kör samma steg, så leveransen kan inte gå in. Kvittot säger det, men det är inte löst.",
+      "bevis": "npm run typer ger 95 fel: 85 TS17004 och 10 TS6142, alla i visning/utseende. npx tsc --jsx react-jsx ger noll fel. Lint, granser, form, prov (102 fall, 101 gröna, 1 överhoppat) och npm run bygg är gröna.",
+      "forslag": "Ledaren ger leveransen raden \"jsx\": \"react-jsx\" i compilerOptions i rotens tsconfig.json. Kör sedan hela npm run kontroll på nytt."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "ytor/webb/app/page.tsx",
+      "vad": "Med stor text på telefonen skärs entrén av till höger, och det går inte att rulla dit. Spalten blir lika bred som ordet blackjack, så även ingressen, knappen Logga in och beskedet kapas. Förplanen kräver att inget försvinner vid 200 % text.",
+      "bevis": "Byggd sida, 390 px bred, rotens textstorlek 32 px: ordet blackjack slutar vid 467 px, ingressen vid 458 och Logga in vid 397. Sidans rullbredd är 390, eftersom Sida har overflow-x-clip. Vid 28 px slutar ordet vid 409. Vid 24 px och mindre ryms det. --text-storrubrik har minst 3.1rem, utan tak mot skärmens bredd.",
+      "forslag": "Ge textspalten min-w-0, låt knapparna få max-w-full och begränsa rubriken mot skärmens bredd, till exempel min(3.1rem, 16vw) som minsta värde. Prova 390 och 320 px med 200 % text."
+    },
+    {
+      "id": "kod-3",
+      "allvar": 3,
+      "fil": "visning/utseende/knapp.tsx",
+      "vad": "En knapp som laddar tappar fokus. Den blir avstängd på riktigt medan den har fokus, och får inte tillbaka det efteråt. Den som använder tangentbord eller skärmläsare hamnar utanför formuläret efter varje Spara. Gäller Knapp och Ikonknapp. Förlagan behöll fokus.",
+      "bevis": "Provsida i Edge: fokus på knappen, Enter, laddar i 600 ms. document.activeElement är BODY både under tiden och efteråt. Orsaken är disabled={disabled || laddar}.",
+      "forslag": "Använd aria-disabled och aria-busy medan den laddar, och stoppa trycket i onClick (även för type=submit) i stället för disabled. Då går det fortfarande inte att skicka två gånger."
+    },
+    {
+      "id": "kod-4",
+      "allvar": 2,
+      "fil": "visning/utseende/stil.css",
+      "vad": "Med tvingade färger syns inte fokus på det aktuella menyvalet. Regeln för aria-current väger tyngre än regeln för :focus-visible, så ramen är densamma med och utan fokus. Kvittot säger att fokus syns med tvingade färger.",
+      "bevis": "Edge med forcedColors active: menyvalet med aria-current har ramen 2px, avstånd -2px, samma färg, både med och utan fokus. Nästa menyval får 3px och 2px. [aria-current]:not([aria-current='false']) har vikten 0,2,0 mot 0,1,0 för :focus-visible.",
+      "forslag": "Skriv den första regeln med :where(...), så att den inte väger något, eller lägg till :not(:focus-visible)."
+    },
+    {
+      "id": "kod-5",
+      "allvar": 2,
+      "fil": "visning/utseende/ordlista.ts",
+      "vad": "Ordlistan missar förbjudna ord som står sist i ett sammansatt ord, vilket är vanligt på svenska.",
+      "bevis": "hittaForbjudnaOrd ger tom lista för 'Din spelsession är slut', 'scenpaketet', 'Bolagskanalen' och 'ljudkanal'. Sökningen kräver att ordet börjar med det förbjudna.",
+      "forslag": "Sök även inuti ord för de långa orden (session, paket, kanal, kommando, revision, databas, tilldelning) och behåll ordets början för korta som lane, slug och rigg. Lägg fallen i ordlista.test.ts."
+    },
+    {
+      "id": "kod-6",
+      "allvar": 2,
+      "fil": "visning/utseende/knapp.tsx",
+      "vad": "Flera svenska ord är fast inskrivna i komponenterna och går inte att byta: Kommer, Arbetar, Meny och 'till startsidan'. Entrén, inloggningen och lobbyn ska finnas på engelska enligt förplanen. Orden provas inte heller mot ordlistan, eftersom provet bara läser ytor/webb/texter.",
+      "bevis": "knapp.tsx rad 65, 90 och 125, valkort.tsx rad 43, skal.tsx rad 33 och 36. Ingen av komponenterna har en egenskap för orden. texter.test.ts läser bara mappen texter/.",
+      "forslag": "Ta emot orden som egenskaper med svenskt förval, eller samla dem i en fil i visning/utseende med sv och en. Prova den filen mot ordlistan. Senast i PR 2, där språkvalet kommer."
+    },
+    {
+      "id": "kod-7",
+      "allvar": 1,
+      "fil": "visning/utseende/knapp.tsx",
+      "vad": "Lankknapp med kommer slänger tyst alla egenskaper utom id, också aria-label och ikonEfter, fast typen tar emot dem.",
+      "bevis": "Provsida: <Lankknapp kommer aria-label=\"Spela blackjack\"> läses upp som 'Spela Kommer'. I koden får knappen bara id={resten.id}.",
+      "forslag": "För vidare aria-label, title och liknande, eller skriv i kommentaren vad som inte följer med."
+    },
+    {
+      "id": "kod-8",
+      "allvar": 1,
+      "fil": "visning/utseende/stil.css",
+      "vad": "Färgen bordsgron används ingenstans. Kommentaren säger att en bild läser den, men bordsbilden har egna gröna färger inskrivna.",
+      "bevis": "Sökning i visning/ och ytor/webb: bordsgron finns bara i stil.css rad 31 och 52. delar/bordsbild.tsx har filtMitt #1f6a50 och filtKant #0d3327.",
+      "forslag": "Låt bordsbilden läsa var(--color-bordsgron), eller ta bort färgen ur stil.css och LAS-MIG.md tills den behövs."
+    }
+  ]
+}

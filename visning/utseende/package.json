@@ -3,13 +3,24 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {},
+  "exports": {
+    ".": "./index.ts",
+    "./belopp": "./belopp.ts",
+    "./klassnamn": "./klassnamn.ts",
+    "./ordlista": "./ordlista.ts",
+    "./ikoner": "./ikoner.ts",
+    "./stil.css": "./stil.css"
+  },
+  "scripts": {
+    "typer": "tsc"
+  },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.1",
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "@fontsource-variable/space-grotesk": "6.0.1",
     "clsx": "2.1.1",
     "lucide-react": "1.96.0",
+    "react": "19.3.0",
     "tailwind-merge": "3.7.3",
     "tailwindcss": "4.3.3"
   }

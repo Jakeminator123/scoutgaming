@@ -1,11 +1,12 @@
 // Vem som får läsa vem: node verktyg/granser.ts
 // Regel 1-4 och 7-9 i avsnittet Gränser i målbilden, prövade mot granser.json. Mapparnas form prövas i form.ts.
 //
-// I granser.json har en rad i "mappar" fyra möjliga fält. En stjärna står för ett helt namn, och samma stjärna
+// I granser.json har en rad i "mappar" tre möjliga fält. En stjärna står för ett helt namn, och samma stjärna
 // i laser, far_lasa och laser_aldrig får samma namn som till vänster.
 //   laser         läser syskonet; paketets package.json måste ha det som beroende
 //   far_lasa      får läsa syskonet
-//   laser_aldrig  går före allt annat
+//   laser_aldrig  går före allt annat; gäller det mappen själv importerar, också typer, och paketets beroenden
+// En rad i "nar_aldrig" säger vad koden i en mapp aldrig når, inte ens genom en annan fil. Importer av bara typer räknas inte.
 import { readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { join, posix, resolve } from 'node:path';
@@ -17,6 +18,8 @@ export type Installning = {
   mappar: Record<string, Rad>;
   rena: string[];
   aldrig_i_webblasaren: string[];
+  /** Per mapp: det som mappens kod aldrig når, inte ens genom en annan fil. */
+  nar_aldrig: Record<string, string[]>;
   spelservern_laser_aldrig: string[];
   scheman: string[];
   tabeller: Record<string, { agare: string; lasare: string[] }>;
@@ -153,6 +156,8 @@ type Import = {
   index: number;
   /** null när sökvägen räknas ut i koden. */
   mal: string | null;
+  /** Hämtad med new URL(..., import.meta.url). Målet kan då vara något annat än kod. */
+  url?: true;
   /** Bara typer: raden finns inte kvar när koden körs. import { type X } räknas inte hit, för den raden blir kvar. */
   typ: boolean;
   dynamisk: boolean;
@@ -167,9 +172,10 @@ const TYP = String.raw`(?:(type)(?![\w$\u00aa-\uffff])(?=\s*[\w$*{\u00aa-\uffff]
 const IMPORT_FRAN = new RegExp(String.raw`\s*${TYP}(?:(?:(?:defer|source)\s+)?(${KLAUSUL})\s*from\s*)?(['"])`, 'y');
 const EXPORT_FRAN = new RegExp(String.raw`\s*${TYP}(\*\s*(?:as\s+(?:${ID}|"[^"]*"|'[^']*')\s*)?|\{[^}]*\})\s*from\s*(['"])`, 'y');
 const DYNAMISK = /\s*\(\s*/y;
-const FIL_SOM_URL = /\bnew\s+URL\s*\(\s*(?=(?:'[^']*'|"[^"]*")\s*,\s*import\s*\.\s*meta\s*\.\s*url\b)/g;
+const NY_URL = /\bnew\s+URL\s*\(\s*/g;
+const MOT_FILEN = /,\s*import\s*\.\s*meta\s*\.\s*url\b/y;
 
-/** Alla statiska importer, alla export ... from, alla import() och kodfiler som hämtas med new URL(..., import.meta.url). */
+/** Alla statiska importer, alla export ... from, alla import() och filer som hämtas med new URL(..., import.meta.url). */
 export function lasImporter(kalla: string): Last & { importer: Import[] } {
   const last = lasKod(kalla);
   const { kod, mask } = last;
@@ -203,11 +209,23 @@ export function lasImporter(kalla: string): Last & { importer: Import[] } {
       namn: namn?.[1]?.split(',').map((del) => del.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean) ?? null,
     });
   }
-  // En Worker får sin fil så här, och paketeraren tar med den som om den vore importerad.
-  for (const traff of mask.matchAll(FIL_SOM_URL)) {
-    const mal = text(traff.index + traff[0].length);
-    if (mal === null || !KOD.test(mal)) continue;
-    importer.push({ index: traff.index, mal: /^(?:[./]|[a-z][a-z\d+.-]*:)/i.test(mal) ? mal : `./${mal}`, typ: false, dynamisk: true, namn: null });
+  // En Worker får sin fil så här. Next tar med den som om den vore importerad, också utan filslut, ur en mall eller när
+  // sökvägen räknas ut (provat med next build).
+  for (const { index, 0: { length } } of mask.matchAll(NY_URL)) {
+    const fran = index + length;
+    let till = fran;
+    for (let djup = 0; till < mask.length && (djup > 0 || !/[,)]/.test(mask[till]!)); till++) {
+      if (/[([{]/.test(mask[till]!)) djup++;
+      else if (/[)\]}]/.test(mask[till]!)) djup--;
+    }
+    MOT_FILEN.lastIndex = till;
+    if (!MOT_FILEN.test(mask)) continue;
+    // Adressen när den är en enda sträng eller mall. `./${namn}.sql` räknas ut, men är säkert något annat än kod.
+    const hel = last.strangar.find((s) => s.index === fran + 1 && s.text.length + 2 === mask.slice(fran, till).trimEnd().length)?.text;
+    const raknas = hel === undefined || /\\|\$\{/.test(hel);
+    if (raknas && /\.\w+$/.test(hel ?? '') && !KOD.test(hel!)) continue;
+    const mal = raknas ? null : hel.replace(/[?#].*$/, '');
+    importer.push({ index, mal: mal === null || /^(?:[./]|[a-z][a-z\d+.-]*:)/i.test(mal) ? mal : `./${mal}`, url: true, typ: false, dynamisk: true, namn: null });
   }
   return { ...last, importer };
 }
@@ -299,7 +317,8 @@ const ORENT: { monster: RegExp; vad: string }[] = [
   { monster: new RegExp(`${GLOBAL}globalThis\\b`), vad: 'globalThis når klockan, nätet och slumpen' },
   { monster: new RegExp(`${GLOBAL}(?:eval|Function)\\s*\\(`), vad: 'kod som skapas när den körs går inte att pröva' },
 ];
-const LADDAR_MODUL = /(?<![\w$.])require\s*\(|\b(?:createRequire|getBuiltinModule)\b/g;
+// Med ett annat namn på import.meta.url syns inte längre vilka filer new URL hämtar.
+const LADDAR_MODUL = /(?<![\w$.])require\s*\(|\b(?:createRequire|getBuiltinModule)\b|(?<![=!<>])=\s*import\s*\.\s*meta\s*\.\s*url\b/g;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Regel 4: SQL
@@ -476,7 +495,9 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     }
     const egnaKanter: Kant[] = [];
     kanter.set(fil, egnaKanter);
-    for (const { index, mal, ...resten } of importer) {
+    for (const { index, mal, url, ...resten } of importer) {
+      // En adress till en bild, en mapp eller nätet är ingen import. Utan filslut kan den leda till kod.
+      if (url && mal !== null && !KOD.test(mal) && !KOD.test(hitta(posix.join(posix.dirname(fil), mal)) ?? '')) continue;
       const rad = radFor(kalla, index);
       const kant: Kant = { fil, rad, mal, ...resten, filer: [], yttre: null };
       egnaKanter.push(kant);
@@ -591,11 +612,20 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
   const klienter = alla.filter(arKlient);
   const aldrig = installning.aldrig_i_webblasaren;
   for (const fil of klienter.filter((k) => nagon(aldrig, k))) fall(7, fil, 1, 'Filen är en klientfil men får aldrig nå webbläsaren.');
-  folj(klienter, false, (kant, start) => {
-    const traffar = [...kant.filer, ...(kant.yttre ? [kant.yttre] : [])].filter((mal) => nagon(aldrig, mal));
-    for (const mal of traffar) fall(7, kant.fil, kant.rad, `${mal} får aldrig nå webbläsaren.${via(kant.fil, start)}`);
-    return traffar.length > 0;
-  });
+  const nekaKedjan = (regel: number, starter: string[], nekas: string[], vem: string): void => {
+    folj(starter, false, (kant, start) => {
+      const traffar = [...kant.filer, ...(kant.yttre ? [kant.yttre] : [])].filter((mal) => nagon(nekas, mal));
+      for (const mal of traffar) fall(regel, kant.fil, kant.rad, `${mal} får aldrig nå ${vem}.${via(kant.fil, start)}`);
+      return traffar.length > 0;
+    });
+  };
+  nekaKedjan(7, klienter, aldrig, 'webbläsaren');
+  // Varje mapp följs för sig, för folj besöker en delad fil en gång och nämner bara den första som drog in den. All kod i
+  // mappen är start: en sida på servern kan visa en klientfil i en annan mapp, och då börjar klientens kedja utanför mappen.
+  // Regel 7 gäller webbläsaren. Når en tjänst något förbjudet är det regel 1, som när den importerar det själv.
+  for (const [mapp, nekas] of Object.entries(installning.nar_aldrig)) {
+    nekaKedjan(mapp.startsWith('tjanster/') ? 1 : 7, alla.filter((fil) => KOD.test(fil) && !arProv(fil) && nagon([mapp], fil)), nekas, mapp);
+  }
 
   // Regel 8: allt som spelservern läser, också typer.
   const servern = alla.filter((fil) => KOD.test(fil) && !arProv(fil) && nagon([SPELSERVERN], fil));

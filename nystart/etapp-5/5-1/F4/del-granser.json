@@ -1,0 +1,106 @@
+{
+  "filer": [
+    "granser.json",
+    "verktyg/granser.ts",
+    "verktyg/granser.test.ts",
+    "verktyg/LAS-MIG.md",
+    "nystart/MALBILD.md"
+  ],
+  "prov": {
+    "fall": 90,
+    "grona": 89,
+    "roda": []
+  },
+  "provet_galler": "node verktyg/prov.ts verktyg. Fem fall är nya. Ett fall hoppas över: det tillåtna undantaget när ingen basgren är känd.",
+  "kontroll": "npm run typer, npm run lint, npm run granser och npm run form: gröna.",
+  "nya_rader_i_granser_json": {
+    "mappar, efter tjanster/spelserver": [
+      "\"tjanster/dealerworker\": {",
+      "  \"laser_aldrig\": [\"grund/konton\", \"grund/bolag\", \"grund/planbok\", \"grund/publicering\", \"grund/spelbord\", \"spel/*/spelbord\"]",
+      "},"
+    ],
+    "mappar, före innehall/scener": [
+      "\"innehall/filmklipp\": {",
+      "  \"far_lasa\": [\"innehall/bord\", \"innehall/bakgrunder\", \"innehall/personer\", \"innehall/rorelser\", \"innehall/rigg\", \"innehall/dockor\", \"innehall/rorelsescheman\"]",
+      "},"
+    ],
+    "nytt fält, efter aldrig_i_webblasaren": [
+      "\"aldrig_i_klient\": {",
+      "  \"spel/*/klient\": [\"innehall/rigg/figur\", \"innehall/rigg/baka.ts\"],",
+      "  \"ytor/webb\": [\"innehall/rigg/figur\", \"innehall/rigg/baka.ts\"]",
+      "},"
+    ],
+    "vantar, 36 rader i stället för en tom lista": [
+      "innehall/bakgrunder/format.ts",
+      "innehall/bakgrunder/kontroll.ts",
+      "innehall/bakgrunder/lagring.ts",
+      "innehall/bakgrunder/prov",
+      "innehall/bord/format.ts",
+      "innehall/bord/kontroll.ts",
+      "innehall/bord/lagring.ts",
+      "innehall/bord/prov",
+      "innehall/dockor/format.ts",
+      "innehall/dockor/kontroll.ts",
+      "innehall/dockor/lagring.ts",
+      "innehall/dockor/prov",
+      "innehall/filmklipp/format.ts",
+      "innehall/filmklipp/kontroll.ts",
+      "innehall/filmklipp/lagring.ts",
+      "innehall/filmklipp/prov",
+      "innehall/personer/format.ts",
+      "innehall/personer/kontroll.ts",
+      "innehall/personer/lagring.ts",
+      "innehall/personer/prov",
+      "innehall/rigg/format.ts",
+      "innehall/rigg/kontroll.ts",
+      "innehall/rigg/lagring.ts",
+      "innehall/rigg/prov",
+      "innehall/rorelser/format.ts",
+      "innehall/rorelser/kontroll.ts",
+      "innehall/rorelser/lagring.ts",
+      "innehall/rorelser/prov",
+      "innehall/rorelsescheman/format.ts",
+      "innehall/rorelsescheman/kontroll.ts",
+      "innehall/rorelsescheman/lagring.ts",
+      "innehall/rorelsescheman/prov",
+      "innehall/scener/format.ts",
+      "innehall/scener/kontroll.ts",
+      "innehall/scener/lagring.ts",
+      "innehall/scener/prov"
+    ]
+  },
+  "proven_kan_falla": [
+    "Före regeln föll fyra av de fem nya proven, eftersom inget nekades. Provet om vantar var grönt, för listan var tom. Det prövar i stället fyra felskrivna listor i provet självt.",
+    "Varje ny rad i granser.json ströks en i taget och lades tillbaka. Efteråt hade filen samma kontrollsumma som före.",
+    "tjanster/dealerworker: hela raden och vart och ett av de sex förbuden fäller provet om dealerworkern (7 av 7).",
+    "innehall/filmklipp: hela raden och vart och ett av de sju slagen fäller provet om de nio slagen (8 av 8). Det faller också om filmklipp får läsa scener, eller dockor får läsa filmklipp.",
+    "aldrig_i_klient: båda raderna och vart och ett av de fyra förbuden fäller provet om spelarens sidor (6 av 6). Stryks en rad eller figurmodellen faller också provet om studion.",
+    "vantar: två delar på samma rad, en dubblett eller fel ordning fäller provet om vantar (3 av 3). En struken rad fäller inget av de fem proven, eftersom mappen inte finns än. Den fälls av formkontrollen när mappen skapas: i ett tillfälligt träd med de nio mapparna gav varje struken rad exakt sitt eget fel (36 av 36).",
+    "Koden bröts på fem sätt: bara filer med use client som start, alla mappar i en kedja, inga yttre paket, importer av bara typer följs, och prov räknas med. Alla fem fälls."
+  ],
+  "avvikelser": [
+    "Felet nämner mappen som den står i granser.json, alltså spel/*/klient för bordets klient. Vilken speltyp det gäller syns på filen som drog in koden.",
+    "Provet om spelarens sidor prövar också en fil i webben som bara servern kör, en provfil (går igenom) och ett yttre paket. Det yttre paketet prövas med en påhittad rad, eftersom de riktiga raderna bara nämner filer i repot.",
+    "Provet om de nio slagen räknar också beroendena i package.json: samma 40 nekas där.",
+    "verktyg/granser.ts: den inledande kommentaren sa att en rad i mappar har fyra möjliga fält. Den räknar upp tre och koden godtar tre, så ordet är rättat.",
+    "verktyg/granser.test.ts: hjälpfunktionen brott() kan läsa filerna i omvänd ordning. Inget äldre prov är ändrat.",
+    "nystart/MALBILD.md: på raden i avsnitt 10 är både kolumnen Prov och kolumnen Plats ändrade, eftersom provet nu ligger på två platser."
+  ],
+  "till_hopsattningen": [
+    "En enda del. Leveransen är de fem filerna, planen och kvittona i nystart/etapp-5/5-1/F4/.",
+    "nystart/etapp-5/plan-5-1.md har en ändring som inte är sparad i Git och inte hör till F4. Den är orörd och ska inte följa med i commiten.",
+    "215 nya rader utan kvitto och plan, varav 144 i proven. Inget nytt beroende, och package-lock.json är orörd."
+  ],
+  "till_ledaren": [
+    "Etapp 4 steg 2 har också en rad för tjanster/dealerworker (grund/slump/kalla.ts). Två rader med samma namn i JSON ger inget fel, den sista gäller. Slå ihop dem till en rad med sju förbud. Glöms det faller provet i den ena av leveranserna.",
+    "Etapp 4 steg 2 lägger två rader sist i vantar, var för sig: spel/blackjack/klient, sedan spel/blackjack/spelbord. Provet fäller listan om de hamnar i fel ordning eller på samma rad.",
+    "F4 går inte in samtidigt som del 0 i ett steg i etapp 4 (dorrar-5.md, del 3).",
+    "F9 stryker nio rader i vantar: format.ts, kontroll.ts och prov för bakgrunder, bord och scener. Provat i ett tillfälligt träd: nio fel med raderna kvar, noll när de är strukna.",
+    "F5: förbudet gäller mappen innehall/rigg/figur/ och filen innehall/rigg/baka.ts. Hjälpfiler om armbågar, fingrar och bordskontakt som läggs direkt i innehall/rigg/ omfattas inte. Lägg dem i figur/. Förbudet nämner en plats och ingen docka, så en ny version av riggen kräver ingen ändring här.",
+    "F10: lägg inte bakningens versionsnummer i baka.ts om lagringen behöver det. All kod i webben följs, också den som bara servern kör. Webben läser lagringen och skulle då fällas.",
+    "dorrar-5.md säger att dealerworkern inte läser spel. Här stängs spel/*/spelbord, som i förplanen. karna stoppas av paketets dörr. kontrakt måste vara öppet om startinnehållet ska pröva scener (Bedömning). Ska också klient stängas är det ett ord till i raden.",
+    "Förbudet för dealerworkern gäller direkta importer och beroenden, som förplanen säger. Läser ett innehållsslag själv konton fälls det inte här.",
+    "Målbildens regel 7 fick en mening om vad som är förbjudet. Kolumnen om hur brott fälls säger fortfarande bara att en klientfil följs, fast webben och bordets klient nu följs från all sin kod. En rättning där ligger utanför de fyra ställen F4 fick.",
+    "Övriga ändringar i målbilden enligt scenytan.md avsnitt 9 (ordlistan, tabellerna, låda blir slask) ingår inte."
+  ]
+}

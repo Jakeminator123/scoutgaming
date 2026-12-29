@@ -1,0 +1,141 @@
+{
+  "filer": [
+    "grund/ingress/index.ts",
+    "grund/ingress/installning.ts",
+    "grund/ingress/vagar.ts",
+    "grund/ingress/signera.ts",
+    "grund/ingress/prova.ts",
+    "grund/ingress/LAS-MIG.md",
+    "grund/ingress/prov/hjalp.ts",
+    "grund/ingress/prov/ingress.test.ts",
+    "grund/ingress/prov/vagar.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 8,
+    "nya_fall": 15,
+    "grona": 23,
+    "roda": [],
+    "gamla_fall_fore": "20: 16 i vercel-ingress och 4 ur andra filer. 11 tas in som 8 fall, 8 stryks och 1 väntar på del E",
+    "var_de_hamnade": {
+      "vercel-ingress 39": "ingress.test.ts: bara rätt hemlighet på exakt de två adresserna kommer in",
+      "vercel-ingress 126": "ingress.test.ts: anslutningen går genom samma ingress utan att ursprung eller uppgradering skrivs om",
+      "vercel-ingress 242": "ingress.test.ts: bordets anrop kräver hela signaturen och bär vidare det som inte är vårt",
+      "vercel-ingress 82, 98, 303, 312": "ingress.test.ts: gamla vägar nekas, signerade eller inte",
+      "player-registration 140": "ingress.test.ts: en webbläsare kan inte förfalska signaturen, och besökarens nätadress går inte vidare",
+      "table-address-api 207": "vagar.test.ts: ett spelbords egen adress nekas, också när den är signerad",
+      "platform-ui 510": "vagar.test.ts: sidor, konton och Admin har ingen väg till spelservern, och bara signaturen byts i huvudena",
+      "public-lobby 435": "vagar.test.ts: kommandot har en enda exakt väg"
+    },
+    "sett_falla": {
+      "hur": "79 avsiktliga brott, ett i taget, i en kopia utanför repot. Alla fälldes, och alla 23 fallen har setts falla. Fallen nedan är de nya",
+      "nya": [
+        {
+          "prov": "inställningen: osatt ger null, och varje fel säger kod och variabel",
+          "foll_nar": "vart och ett av kraven togs bort: tom sträng, saknad, https, origin, egen dator, lika adresser, längd, mellanslag, radbrytning, å"
+        },
+        {
+          "prov": "felet från inställningen bär aldrig värdet",
+          "foll_nar": "värdet skrevs in i texten, och felet från new URL lades i cause"
+        },
+        {
+          "prov": "det signera skapar godtas för alla tre slagen, och varje huvud i signaturen behövs",
+          "foll_nar": "ett huvud i taget slutade jämföras"
+        },
+        {
+          "prov": "en hemlighet med annan längd nekas utan undantag",
+          "foll_nar": "längdkontrollen togs bort"
+        },
+        {
+          "prov": "signera ändrar varken det som skickas in eller host",
+          "foll_nar": "signera skrev i det inskickade, och signera satte host"
+        },
+        {
+          "prov": "ett dubbelt huvud nekas: alla på anslutningen, de skyddade på kommandot och skobeviset",
+          "foll_nar": "räkningen togs bort, sedan varje skyddat namn för sig"
+        },
+        {
+          "prov": "kommandot och skobeviset får inte vara en uppgradering",
+          "foll_nar": "kravet på upgrade togs bort"
+        },
+        {
+          "prov": "anslutningen kräver uppgradering, publikt ursprung och en rimlig kaka, och tar inga andra bevis",
+          "foll_nar": "varje krav i rad 6 togs bort för sig, och kakans tak flyttades ett tecken"
+        },
+        {
+          "prov": "våra egna huvuden från en webbläsare tvättas bort på båda sidor",
+          "foll_nar": "tvätten begränsades till de fyra huvudena, och togs bort på en sida i taget"
+        },
+        {
+          "prov": "anslutningshuvudet: saknas, ett, två och trasigt",
+          "foll_nar": "dubbletten togs som den första, och formen slutade prövas"
+        },
+        {
+          "prov": "prövningen håller för huvuden som Node själv har läst",
+          "foll_nar": "räkningen av dubbletter togs bort"
+        },
+        {
+          "prov": "hälsa och version är öppna på spelserverns egen värd, med rätt metod och utan fråga",
+          "foll_nar": "signaturen prövades före de öppna vägarna, de öppna vägarna före värden, och frågan ströks före jämförelsen"
+        },
+        {
+          "prov": "varje signerad väg har en enda metod, och 405 kräver giltig signatur",
+          "foll_nar": "vägen prövades före signaturen, och fel metod gav 421"
+        },
+        {
+          "prov": "skobeviset har exakt en fråga: skons id",
+          "foll_nar": "uttrycket tappade $ och frågetecknet blev valfritt"
+        },
+        {
+          "prov": "bordets id är ett UUID i små bokstäver, av vilken version som helst",
+          "foll_nar": "uttrycket fick i, och tappade ^ eller $"
+        }
+      ]
+    }
+  },
+  "struket": [
+    {
+      "vad": "vercel-ingress 17, 137, 185, 196, 223, 232",
+      "varfor": "Roulettens bild, film, händelseström och filmens uppgifter finns inte i det nya. Vägarna ingår i fallet att gamla vägar nekas"
+    },
+    {
+      "vad": "vercel-ingress 59",
+      "varfor": "Spelets sida ligger i webben och når aldrig spelservern"
+    },
+    {
+      "vad": "vercel-ingress 321",
+      "varfor": "Labbet är borta. Vägen /__vercel/lab/session nekas i två fall"
+    },
+    {
+      "vad": "Kontrollen av användarnamn och lösenord i adressen, som eget villkor i koden",
+      "varfor": "Överflödig: värdet måste vara exakt adressens origin, och där kan inget av dem finnas. Provat med användarnamn"
+    },
+    {
+      "vad": "x-vercel-forwarded-for i player-registration 140",
+      "varfor": "Fallet prövar nu att x-forwarded-for tas bort, som planen säger. Registreringen sker i webben"
+    }
+  ],
+  "avvikelser": [
+    "En hjälpfil utöver planen, grund/ingress/prov/hjalp.ts: båda proven behöver samma signerade anrop",
+    "Två fall utöver planens lista: signera ändrar inte det inskickade, och prövningen körd genom en riktig Node-server på 127.0.0.1",
+    "provaIngress släpper inte vidare forwarded, men räknar inte två forwarded som en skyddad dubblett på kommandot och skobeviset. Så står det i tabellen i 3.1",
+    "/halsa med ett upgrade-huvud ger ok och slaget halsa, som tabellen säger. LAS-MIG.md säger att spelservern bara tar anslutning på händelsen upgrade"
+  ],
+  "till_ledaren": [
+    "Rad 266 i vercel-ingress väntar på del E: tjanster/spelserver/prov/ingress.test.ts",
+    "Del D: ingressen prövar origin bara för anslutning. Kommandot måste pröva origin i spelservern, och session och rättighet med skyddad. Det står i LAS-MIG.md",
+    "Första utrullningen: se att spelserverns värd inte lägger till en andra rad av något x-forwarded-*-huvud. Då får varje kommando 421. Den gamla koden nekade dubbletter bara på bordets anslutning. Inte provat mot en riktig värd",
+    "Etapp 5: fetch i Node 24.22.3 sätter själv host och bryr sig inte om det som skickas in (provat). Går webben med något annat än fetch måste host tas bort före anropet"
+  ],
+  "kontroller": {
+    "gront": [
+      "typer",
+      "lint",
+      "granser",
+      "form",
+      "prov grund/ingress (23)",
+      "prov tjanster/realtidskanal (51, mot den färdiga ingressen)",
+      "verktyg/repo.test.ts (14 gröna, 1 tillåtet överhoppat)"
+    ],
+    "rott": []
+  }
+}

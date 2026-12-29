@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import './stil.css';
+import { entre } from '../texter/spelare/entre.ts';
+import '@scout/visning-utseende/stil.css';
 
 export const metadata: Metadata = {
-  title: 'Scout Gaming',
-  description: 'Scout Gaming byggs om.',
+  title: entre.titel,
+  description: entre.beskrivning,
   // Sökmotorer släpps in när lobbyn finns.
   robots: { index: false, follow: false },
 };
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="sv">
-      <body>{children}</body>
+      <body className="flex flex-col">{children}</body>
     </html>
   );
 }

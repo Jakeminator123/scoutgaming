@@ -98,6 +98,32 @@ test('bara provet av varje commit får hoppas över', () => {
   assert.equal(kor({ 'verktyg/annan.test.ts': kod }).slutkod, 1);
 });
 
+test('utan mapp körs inte proven i prov/klick/startat, men de nämns och formen prövas ändå', () => {
+  const filer = { 'a/x.test.ts': GRONT, 'prov/klick/y.test.ts': GRONT, 'prov/klick/startat/z.test.ts': ROTT };
+  const svar = kor(filer);
+  assert.equal(svar.slutkod, 0, svar.text);
+  assert.doesNotMatch(svar.text, /faller/);
+  assert.match(svar.text, /prov\/klick\/startat\/ som inte körs här: 1\. De körs med: node verktyg\/prov\.ts prov\/klick\n/);
+  // Resten av prov/klick körs alltid, och en körning där inget blir kvar är inte grön.
+  assert.equal(kor({ ...filer, 'prov/klick/y.test.ts': ROTT }).slutkod, 1);
+  assert.equal(kor({ 'prov/klick/startat/z.test.ts': GRONT }).slutkod, 1);
+  const felstavad = kor({ ...filer, 'prov/klick/startat/z.tset.ts': GRONT });
+  assert.equal(felstavad.slutkod, 1);
+  assert.match(felstavad.text, /prov\/klick\/startat\/z\.tset\.ts har prov men körs inte/);
+  assert.match(kor({ ...filer, 'prov/klick/startat/prov/hjalp.ts': '' }).text, /startat\/prov\/ har ingen provfil/);
+});
+
+test('med mapp körs proven i prov/klick/startat, och ett rött prov ger rött', () => {
+  const filer = { 'prov/klick/y.test.ts': GRONT, 'prov/klick/startat/z.test.ts': ROTT };
+  for (const mapp of ['prov/klick', 'prov/klick/startat', '.']) {
+    const svar = kor(filer, mapp);
+    assert.equal(svar.slutkod, 1, mapp);
+    assert.match(svar.text, /avsiktligt/);
+    assert.doesNotMatch(svar.text, /körs inte här/);
+  }
+  assert.equal(kor({ ...filer, 'prov/klick/startat/z.test.ts': GRONT }, 'prov/klick').slutkod, 0);
+});
+
 test('slutkoden följer proven, och ett argument begränsar körningen till en mapp', () => {
   const filer = { 'a/prov/x.test.ts': GRONT, 'b/[bord]/(spelare)/y.test.ts': ROTT };
   assert.equal(kor(filer, 'a').slutkod, 0);
@@ -141,4 +167,11 @@ test('varje provfil i repot har precis en körare', () => {
   assert.deepEqual(JSON.parse(svar.stdout), egna);
   // En provfil som bara har hoppats över av båda saknas i den hela listan.
   assert.deepEqual([...filer, ...egna].sort(), hittaProv(rot, '.').filer);
+});
+
+test('mer än en mapp nekas, i stället för att bara den första körs', () => {
+  const svar = kor({ 'a/x.test.ts': GRONT, 'b/y.test.ts': ROTT }, 'a', 'b');
+  assert.equal(svar.slutkod, 1);
+  assert.match(svar.text, /högst en mapp/);
+  assert.doesNotMatch(svar.text, /går/);
 });

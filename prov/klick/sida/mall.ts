@@ -1,0 +1,115 @@
+// Sidans HTML, skriven av servern. Valen är vanliga länkar, så att en adress alltid visar samma sak.
+import type { Provscenrad, Provval } from '../kontrakt.ts';
+import { SCENER } from './lista.ts';
+
+/** De enda adresserna provsidan svarar på. */
+export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb' } as const;
+
+const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
+
+type Vald = { scen: Provscenrad; val: Readonly<Record<string, string>>; okanda: readonly string[] };
+
+/** Läser valen ur adressen. Ett okänt värde ger förvalet och en rad som säger det. */
+export function lasVal(sok: URLSearchParams): Vald {
+  const okanda: string[] = [];
+  const valj = <T extends { id: string; namn: string }>(alla: readonly T[], id: string): T => {
+    const [forval] = alla;
+    if (!forval) throw new Error(`Listan har inget att välja för ${id}.`);
+    const onskat = sok.get(id);
+    const hittat = onskat === null ? forval : alla.find((en) => en.id === onskat);
+    if (!hittat) okanda.push(`”${onskat?.slice(0, 40)}” finns inte. Du ser ${forval.namn}.`);
+    return hittat ?? forval;
+  };
+  const scen = valj(SCENER, 'scen');
+  const val = Object.fromEntries(scen.val.map(({ id, svar }) => [id, valj(svar, id).id]));
+  return { scen, val, okanda };
+}
+
+const lankrad = (namn: string, lankar: readonly { till: Record<string, string>; namn: string; vald: boolean }[]): string => `
+      <nav aria-label="${saker(namn)}">
+        <h2>${saker(namn)}</h2>
+        <ul>${lankar
+          .map(
+            ({ till, namn: text, vald }) => `
+          <li><a href="${saker(`${ADRESSER.sida}?${new URLSearchParams(till)}`)}"${vald ? ' aria-current="true"' : ''}>${saker(text)}</a></li>`,
+          )
+          .join('')}
+        </ul>
+      </nav>`;
+
+export function sidansHtml(sok: URLSearchParams): string {
+  const { scen, val, okanda } = lasVal(sok);
+  const scenrad =
+    SCENER.length > 1
+      ? lankrad('Scen', SCENER.map(({ id, namn }) => ({ till: { scen: id }, namn, vald: id === scen.id })))
+      : '';
+  const valrad = ({ id, namn, svar }: Provval): string =>
+    lankrad(namn, svar.map((ett) => ({ till: { scen: scen.id, ...val, [id]: ett.id }, namn: ett.namn, vald: val[id] === ett.id })));
+
+  // Titeln och bildens text säger också vad som är valt. Det syns annars bara på länken.
+  const valt = scen.val.map(({ id, svar }) => svar.find((ett) => ett.id === val[id])?.namn).join(', ');
+  const rubrik = saker(valt ? `${scen.namn}: ${valt}` : scen.namn);
+
+  return `<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${rubrik}</title>
+<link rel="icon" href="data:,">
+<style>${STIL}</style>
+<script type="module" src="${ADRESSER.kod}"></script>
+</head>
+<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}">
+  <main>
+    <header>
+      <h1>${saker(scen.namn)}</h1>
+      <p>${saker(scen.text)}</p>
+      <p class="stilla">Bilden står still, eftersom du har valt mindre rörelse på din enhet.</p>
+    </header>
+    <div class="scen">
+      <canvas id="yta" role="img" aria-label="${rubrik}"></canvas>
+      <p class="laddar">Laddar</p>
+      <p id="fel" role="alert"></p>
+    </div>
+    <div class="val">${okanda.map((rad) => `
+      <p class="okand">${saker(rad)}</p>`).join('')}${scenrad}${scen.val.map(valrad).join('')}
+    </div>
+  </main>
+</body>
+</html>
+`;
+}
+
+const STIL = `
+:root { color-scheme: dark; --black: #0a0b0d; --yta: #121418; --kant: #2a2f37; --text: #f2f1ed; --svag: #a3a59f; --lime: #d6ff3a; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--black); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { display: grid; gap: 20px; padding: 20px 16px 32px; }
+h1 { font-size: clamp(44px, 13vw, 76px); font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--lime); }
+header p { margin-top: 12px; max-width: 34ch; }
+.stilla { display: none; }
+@media (prefers-reduced-motion: reduce) { .stilla { display: block; } }
+.scen { position: relative; height: min(110vw, 56svh); min-height: 260px; overflow: hidden; border: 1px solid var(--kant); border-radius: 6px; }
+canvas { display: block; width: 100%; height: 100%; }
+.laddar, #fel { position: absolute; inset: 0; padding: 20px; background: var(--yta); overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.laddar { color: var(--svag); }
+#fel { display: none; }
+body:not([data-lage="laddar"]) .laddar { display: none; }
+body[data-lage="fel"] #fel { display: block; }
+.val { display: grid; gap: 20px; align-content: start; }
+.okand { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
+h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+a { display: flex; align-items: center; min-height: 48px; padding: 8px 16px; border: 1px solid var(--kant); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
+a:hover { border-color: var(--lime); }
+a[aria-current] { background: var(--lime); border-color: var(--lime); color: var(--black); }
+a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+@media (min-width: 860px) {
+  main { grid-template: auto 1fr / 320px minmax(0, 1fr); gap: 32px; min-height: 100svh; padding: 32px; }
+  h1 { font-size: 56px; }
+  .scen { grid-area: 1 / 2 / 3 / 3; height: auto; min-height: 480px; }
+  canvas { position: absolute; inset: 0; }
+}
+`;

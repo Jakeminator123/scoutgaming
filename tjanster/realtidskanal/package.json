@@ -6,8 +6,15 @@
   "engines": {
     "node": "24.x"
   },
+  "exports": {
+    ".": "./kanal.ts"
+  },
   "scripts": {
-    "bygg": "esbuild start.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/start.js"
+    "bygg": "esbuild start.ts --bundle --platform=node --target=node24 --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/start.js"
+  },
+  "dependencies": {
+    "@scout/grund-ingress": "0.0.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

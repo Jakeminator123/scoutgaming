@@ -1,0 +1,60 @@
+{
+  "fynd": [
+    {
+      "id": "agaren-1",
+      "allvar": 4,
+      "fil": "tsconfig.json",
+      "vad": "Leveransen kan inte mergas som den är, så ägaren får inte se startsidan på webben. Rotens typkontroll är röd. Det är känt i kvittot men inte löst.",
+      "bevis": "npm run typer från roten ger TS17004 i visning/utseende/*.tsx, till exempel valkort.tsx rad 48. Rotens tsconfig.json saknar raden jsx.",
+      "forslag": "Ledaren säger ja till \"jsx\": \"react-jsx\" i rotens tsconfig.json, i den här leveransen eller i en egen PR före den. Kör sedan npm run kontroll på nytt."
+    },
+    {
+      "id": "agaren-2",
+      "allvar": 3,
+      "fil": "nystart/etapp-5/5-0/1/hopsattning.json",
+      "vad": "Jämförelsen med casino är gjord mot en stil som casinos egen startsida inte använder, och med vårt eget bord inklistrat. Den visar alltså inte att entrén liknar det ägaren känner igen. Casinos riktiga startsida har en bild som fyller höger del av första vyn, ett prickmönster bakom texten och en rubrik som växer upp till 148 px. Vår entré har tom svart yta runt ett fristående bord. I 1920 px är innehållet 1232 px brett och rubriken stannar på 97 px. Färger, typsnitt och knappform stämmer.",
+      "bevis": "Klasserna startvy, bordmotiv och vagval finns i casino bara i studion/webb/publik.css, inte i någon .tsx. Startsidan ritas av studion/webb/Entre.tsx med klasserna foaje och valkomst ur portal.css, rad 17 till 31. Kvittot säger att förebilden är ritad ur publik.css med \"vårt bord\" och att casinos egen sida inte är startad. Entrén är sedd i 1440 och 1920 px. Förplanen pekar själv ut publik.css, så felet börjar där.",
+      "forslag": "Ta PR:ens förlagebild från Entre.tsx med portal.css. För entrén närmare den utan person: låt bordet vara större och gå mot högerkanten, lägg prickmönstret bakom texten och låt rubriken växa på breda skärmar. Rätta meningen om förebilden i kvittot."
+    },
+    {
+      "id": "agaren-3",
+      "allvar": 2,
+      "fil": "ytor/webb/app/page.tsx",
+      "vad": "Inget på startsidan leder någonstans, och sidans viktigaste limeknapp är urblekt till olivgrön, så att det första ägaren ser verkar avstängt. Raden \"Snart går det att spela och logga in\" lovar dessutom för mycket: enligt planen kommer spelet sist i etappen, långt efter inloggningen.",
+      "bevis": "Enda länken på sidan går till /. Båda knapparna är avstängda med opacity 0.6 (uppmätt i webbläsaren), vilket ger ungefär #849d28 i stället för #d6ff3a. PLAN-5.md lägger inloggningen på rad 3 och första handen på rad 7. Avstängda knappar står i leveransens plan, så detta är inget brott mot den.",
+      "forslag": "Ge det som kommer ett eget utseende i stället för att tona ned knappen, till exempel lime kant och lime text. Skriv \"Vi bygger om. Först kommer inloggningen, sedan spelet.\" När visningen finns i PR 6a: låt entrén länka dit."
+    },
+    {
+      "id": "agaren-4",
+      "allvar": 2,
+      "fil": "ytor/webb/app/",
+      "vad": "En adress som saknas visar en vit sida på engelska utan märke och utan väg tillbaka. Den ser trasig ut bredvid den mörka entrén. Kvittot säger att den byts i PR 2, men den väntar på etapp 4, medan entrén går ut på webben vid merge.",
+      "bevis": "/finnsinte, /logga-in och /visning svarar 404 med texten \"This page could not be found.\" Sedd i telefonbredd, 390 px: vit bakgrund.",
+      "forslag": "Lägg en liten app/not-found.tsx redan nu med Sidhuvud, rubriken \"Sidan finns inte\" och knappen \"Till startsidan\". Delarna finns i leveransen och sidan behöver inget ur etapp 4."
+    },
+    {
+      "id": "agaren-5",
+      "allvar": 2,
+      "fil": "ytor/webb/app/page.tsx",
+      "vad": "Med dubbel textstorlek på telefon klipps rubriken, texten och knapparna till höger, och det går inte att rulla fram resten. Vid 150 procent får allt plats.",
+      "bevis": "Rotens textstorlek satt till 200 procent i 390 px: rubrik, stycken, knappar och bord slutar 90 px utanför skärmen, och sidan går inte att rulla i sidled. Sida har klassen overflow-x-clip, och knapparna har bredden max-sm:w-56, som växer med textstorleken till 448 px. Det senare är den troliga orsaken; den är läst i koden, inte provad för sig.",
+      "forslag": "Ge rutnätet grid-cols-[minmax(0,1fr)] på telefon och knapparna w-full med max-w-56. Prova 390 px med 200 procent igen."
+    },
+    {
+      "id": "agaren-6",
+      "allvar": 2,
+      "fil": "ytor/webb/app/page.tsx",
+      "vad": "På små telefoner syns nästan inget av bordet i första vyn, och med telefonen på sidan syns varken bordet eller hela knapparna. Bordet i bild är det ägaren ska känna igen. I 390 x 844 syns hela bordet.",
+      "bevis": "Uppmätt: i 360 x 640 börjar bordet på 585 px, i 320 x 568 på 610 px. I 740 x 360 börjar knapparna på 353 px och bordet på 488 px.",
+      "forslag": "Lägg bordet direkt under rubriken på telefon, eller minska luften och knapparnas höjd. Låt text och bord stå bredvid varandra när telefonen ligger."
+    },
+    {
+      "id": "agaren-7",
+      "allvar": 1,
+      "fil": "ytor/webb/delar/bordsbild.tsx",
+      "vad": "Det undre kortet i spelarnas händer visar en avklippt bit av sin stora symbol. Den ser ut som en röd flisa och får korten att se trasiga ut i stor bild.",
+      "bevis": "Syns på 9:an och 10:an i 1440 och 1920 px. Kortbild ritar symbolen till höger om mitten, och nästa kort ligger 34 enheter åt höger och täcker resten av den.",
+      "forslag": "Rita den stora symbolen bara på det översta kortet i handen."
+    }
+  ]
+}

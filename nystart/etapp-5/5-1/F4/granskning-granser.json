@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "granser-01",
+      "allvar": 3,
+      "fil": "verktyg/granser.ts",
+      "vad": "Förbudet i aldrig_i_klient går att gå runt med en mall i new URL. new Worker(new URL(`./figur/modell.ts`, import.meta.url)) ses inte alls av importläsaren (FIL_SOM_URL, rad 173, godtar bara enkla och dubbla citattecken), men Next bygger in filen. Hålet fanns före F4. Det gäller också regel 2 och 9 och det äldre förbudet mot karna i webbläsaren, men det gör att F4:s nya löfte 'aldrig når, inte ens genom en annan fil' inte håller.",
+      "bevis": "Provat i en tillfällig kopia utanför repot: innehall/rigg/starta.ts med raden ovan, visad av en klientfil i ytor/webb. npm run granser var tyst med kod 0. next build gick igenom, och figurmodellens text låg i två filer under ytor/webb/.next/static. Samma rad med vanliga citattecken gav regel 7. En fil i spel/blackjack/klient med new URL(`../karna/regler.ts`, import.meta.url) gav noll brott, och tre brott (regel 2, 7 och 9) med vanliga citattecken.",
+      "forslag": "Låt FIL_SOM_URL också läsa en mall. En mall utan ${} behandlas som en sträng. En mall med ${} fälls under regel 2, som import() med uträknad sökväg redan gör. Lägg till fallet i provet om new URL och i det nya provet om spelarens sidor. Hör det inte till F4 tar ledaren det i en egen liten PR före F5."
+    },
+    {
+      "id": "granser-02",
+      "allvar": 3,
+      "fil": "granser.json",
+      "vad": "Förbudet för dealerworkern gäller bara direkta importer och beroenden. Planens avsnitt 4 säger att prov 3 faller när 'pengar eller konton följer med i containern', men det gör det inte om de kommer genom ett innehållsslag. Vägen är inte påhittad: innehall/scener ska enligt förplanen läsa grund/publicering, först bara för en typ. Provet visar inte heller den vägen, för där är Scenprov skriven direkt i innehall/scener/kontroll.ts och hämtas inte ur publiceringen. Kvittot nämner begränsningen, men planens tabell lovar mer.",
+      "bevis": "Kört med leveransens provaGranser och granser.json: tjanster/dealerworker läser innehall/scener/lagring, som importerar värden ur grund/konton, grund/planbok och grund/publicering. Svaret är 0 brott. Med en rad till i aldrig_i_klient, 'tjanster/dealerworker' med samma sex förbud, blir det 3 brott (regel 7). En import av bara typen ur grund/publicering genom innehall/scener/kontroll går fortfarande igenom (0 brott).",
+      "forslag": "Koden klarar det redan. Lägg raden för tjanster/dealerworker också i fältet som följer kedjan, och prova den genom ett innehållsslag, med typen hämtad ur grund/publicering. Fältets namn passar då sämre, så ledaren kan välja ett annat. De direkta importerna i provet om dealerworkern får då också ett brott mot regel 7. Annars: rätta raden i planens avsnitt 4 så att den säger direkta importer."
+    },
+    {
+      "id": "granser-03",
+      "allvar": 3,
+      "fil": "granser.json",
+      "vad": "Dealerworkern får läsa bordets klient och speltypens kontrakt. dorrar-5.md rad 110 säger att den inte läser något av konton, bolag, pengar, publicering eller spel, och den filen går före förplanen när de skiljer sig. F4 följde förplanens rad, som bara stänger spel/*/spelbord. Det nya provet kräver dessutom att kontraktet är öppet, så den som stänger spel får ett rött prov. Kvittot nämner skillnaden och kallar behovet av kontraktet en bedömning.",
+      "bevis": "Kört: tjanster/dealerworker med beroenden på spel/blackjack och spel/blackjack/klient, och en fil som importerar båda. Svaret är 0 brott. Byts spel/*/spelbord mot spel i raden faller provet om dealerworkern, eftersom det importerar @scout/spel-blackjack/kontrakt/lage som tillåtet. Läggs bara spel/*/klient till är alla prov i granser.test.ts gröna.",
+      "forslag": "Lägg till spel/*/klient i raden nu, med en import i provet. Låt ledaren avgöra kontraktet: behövs det inte i startinnehållet stängs hela spel och importen i provet stryks, annars rättas raden i dorrar-5.md."
+    },
+    {
+      "id": "granser-04",
+      "allvar": 3,
+      "fil": "granser.json",
+      "vad": "Förbudet täcker bara mappen innehall/rigg/figur och filen baka.ts. Förplanens flyttlista (plan-5-1.md rad 193) och scenytan.md rad 233 lägger glb.ts, bordskontakt.ts, armbagslyft.ts, fingergrepp.ts och individuell.ts direkt i innehall/rigg. Den första är kontrollen av en egen GLB, alltså just koden bakom Prova GLB som ägaren har fått löfte om aldrig når spelaren (scenytan.md rad 17). Tre av filerna läser inte figurmodellen alls och två bara dess typer, så kedjan fäller dem inte heller. Varningen till F5 finns bara i F4:s kvitto och plan, inte i förplanen som nästa byggare läser.",
+      "bevis": "Kört: ytor/webb/app/page.tsx som importerar @scout/innehall-rigg/fingergrepp ger 0 brott. Importraderna i de fem källfilerna är lästa i den nya kopian av games: bordskontakt och individuell har import type ur figurmodellen, de andra tre ingen import därifrån. Filerna är tillsammans 644 rader. Kopian har också två nya filer på samma plats, handmatt.ts och sarg.ts.",
+      "forslag": "Ledaren skriver i uppdraget till F5 att alla sju filerna läggs i innehall/rigg/figur/, och rättar rad 193 i förplanen. Ska någon av dem ligga direkt i innehall/rigg får den en egen rad i aldrig_i_klient i samma PR."
+    }
+  ]
+}

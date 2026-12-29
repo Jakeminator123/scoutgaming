@@ -8,10 +8,11 @@
   },
   "scripts": {
     "dev": "next dev",
-    "bygg": "next build",
+    "bygg": "next build && node prov/byggd-css.ts",
     "typer": "next typegen && tsc"
   },
   "dependencies": {
+    "@scout/visning-utseende": "0.0.0",
     "@tailwindcss/postcss": "4.3.3",
     "next": "16.4.6",
     "react": "19.3.0",

@@ -1,0 +1,64 @@
+{
+  "fynd": 12,
+  "atgardade": [
+    {
+      "id": "granser:granser-1",
+      "hur": "Delvis. Hänvisningen är rättad i plan.md, del-provdocka.json och hopsattning.json: förplanen lägger playwright-core i F3, och dorrar-5.md säger att F3 har beroenden men nämner inte paketet. Beroendet ligger kvar i leveransen, se K10 och kvar_for_ledaren."
+    },
+    {
+      "id": "granser:granser-2",
+      "hur": "Fyndet stämmer. verktyg/granser.ts hör till F4, så ändringen är skriven till ledaren nedan. Ingen kod i F3 är ändrad för det."
+    },
+    {
+      "id": "kod:K1",
+      "hur": "provdocka.test.ts jämför nu alla 21 punkter per hand med animationen, och höften, huvudet och blicken i varje ruta. Två nya fall: vridlederna har hälften av handens vridning och hela, och Vila sluter ögonen i mittenrutan när GLB-filen spelas. Fyndets sju ändringar ger nu alla rött."
+    },
+    {
+      "id": "kod:K2",
+      "hur": "Två nya webbläsarprov: handleden flyttar sig utan stall(), och kortets plats i bilden går från mörk till ljus från första rutan till släppet och är ljus i sista rutan. Dolt kort och stillastående tid ger rött."
+    },
+    {
+      "id": "kod:K3",
+      "hur": "start.ts sätter klar bara om läget är laddar. Nytt webbläsarprov kastar ett fel medan dockan hämtas och kräver att felet står kvar. Utan rättningen är det rött."
+    },
+    {
+      "id": "kod:K4",
+      "hur": "startaProvsida svarar med adresserna som servrarna själva säger att de lyssnar på, och provet läser dem. Provet av att porten släpps tar porten igen i stället för att vänta sig tystnad. Grönt med ett annat program på 0.0.0.0:4410, rött om provsidan själv lyssnar på alla adresser eller inte stänger."
+    },
+    {
+      "id": "kod:K5",
+      "hur": "STARTA är typad efter scenernas id, så en scen utan kod fäller typkontrollen, också i CI. Webbläsarprovet på 390 punkter öppnar varje scen och varje svar i SCENER."
+    },
+    {
+      "id": "kod:K6",
+      "hur": "Filerna hämtas och läses innan ritaren startas. stang() frigör nät, material och skelett. Provsida har fått minne(), och globalThis.provsida har fått starta. Nytt prov går igenom varje scen: minnet är noll efter stang(), och scenen startar igen med samma bild. Provet av den trasiga filen kräver att ingen ritare är startad."
+    },
+    {
+      "id": "kod:K7",
+      "hur": "Med mindre rörelse påslaget står scenen still i första rutan, och en rad på sidan säger varför. Provat i samma webbläsarprov som rörelsen."
+    },
+    {
+      "id": "kod:K8",
+      "hur": "Titeln och bildens text har med det valda svaret, till exempel Provdockan: Ge ett kort. Provat för varje svar i listan."
+    },
+    {
+      "id": "kod:K9",
+      "hur": "start.ts lyssnar på webglcontextlost och visar: Bilden försvann. Ladda om sidan. Det gäller alla scener. Nytt webbläsarprov släpper grafiken och kräver texten."
+    }
+  ],
+  "avvisade": [
+    {
+      "id": "kod:K10",
+      "varfor": "Iakttagelsen stämmer, men beroendet är inte utbrutet. Förplanen lägger playwright-core i F3, och uppdraget är en enda commit för leveransen. Hur den delas i PR:er är ledarens beslut."
+    }
+  ],
+  "kvar_for_ledaren": [
+    "Avgör före PR:en: playwright-core 1.66.1 är ett nytt beroende i samma commit som koden, och AGENTS.md vill ha en egen PR. Antingen går prov/klick/package.json (utan exports), LAS-MIG.md och raderna i package-lock.json in i en egen PR först, eller så skrivs undantaget som ledarens beslut i PR:ens text.",
+    "F4: låt arKlient i verktyg/granser.ts räkna prov/klick/sida/ som klientkod, med ett prov. I dag räknas allt under prov/ som prov, så regel 7 prövar inte koden som provsidan skickar till webbläsaren.",
+    "PR 1 och 2: varje ny scen behöver minne(), och stang() måste frigöra allt scenen har tagit. Paus för den som har valt mindre rörelse kommer med knapparna i PR 2.",
+    "Till F12 kör CI inte webbläsarproven. Kör node verktyg/prov.ts prov/klick på en dator med Chrome.",
+    "Punkterna till ledaren i hopsattning.json gäller fortfarande, bland annat konflikten i verktyg/prov.ts med etapp 4 steg 1. Radantalet där är från före rättningen."
+  ],
+  "kontroll": "npm run kontroll: grön. 107 fall, 106 gröna, 0 röda, 1 överhoppat (det tillåtna undantaget när ingen basgren är känd). node verktyg/prov.ts prov/klick: 27 av 27 gröna, tre gånger.",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)."
+}

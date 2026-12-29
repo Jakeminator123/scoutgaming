@@ -1,0 +1,19 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:GR-4",
+      "hur": "Fyndet stämde: arInternt i grund/ingress/signera.ts matchade inte x-vercel-*, så både signera och provaIngress lämnade huvudena vidare. x-vercel- ligger nu i arInternt, som båda sidor använder. Dörrens typer är oförändrade. Nytt prov i grund/ingress/prov/ingress.test.ts: 'molnets egna huvuden följer inte med på någon av sidorna, för där kan en inloggning ligga'. Det prövar fyra x-vercel-huvuden i signera och i provaIngress för alla tre slagen, och att ett vanligt huvud följer med. Provet var rött före ändringen och är grönt efter. LAS-MIG.md är rättad. I den gamla koden läste spelservern x-vercel-forwarded-for bara för registreringen, och den sker nu i webben, så inget på spelserverns sida behöver huvudena."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "nystart/etapp-4/steg-7-a/plan.md, listan 'Till ledaren', säger att signera inte tar bort x-vercel-*. Det gäller inte längre. x-real-ip tvättas fortfarande inte bort, det står i grund/ingress/LAS-MIG.md. Filen ingår inte i mitt uppdrag.",
+    "Beskrivningen av signera i dorrar.md avsnitt 2.13 eller 2.12 kan behöva x-vercel-* i listan över det som kastas. Filen finns inte i arbetskopian, så jag har inte läst den. Typerna är desamma.",
+    "Till etapp 5, inte prövat: kakan skickas vidare hel. Har en skyddad utrullning i Vercel lagt en egen inloggningskaka hos webbläsaren följer den med till spelservern. Webben bör välja ut sina egna kakor när den börjar använda signera, och kanalen skickar i dag också hela kakan."
+  ],
+  "kontroller": {
+    "node verktyg/prov.ts grund/ingress": "24 av 24 gröna",
+    "node --test handslag.test.ts och vagval.test.ts i tjanster/realtidskanal/prov": "36 av 36 gröna",
+    "npm run typer, lint, granser och form": "gröna"
+  }
+}

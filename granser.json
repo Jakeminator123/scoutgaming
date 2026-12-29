@@ -2,7 +2,26 @@
   "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
   "mappar": {
     "ytor/*": { "laser_aldrig": ["tjanster"] },
+    "tjanster/realtidskanal": {
+      "laser_aldrig": [
+        "spel",
+        "visning",
+        "innehall",
+        "grund/databas",
+        "grund/konton",
+        "grund/bolag",
+        "grund/planbok",
+        "grund/publicering",
+        "grund/spelbord",
+        "grund/slump",
+        "grund/filer",
+        "grund/jobb"
+      ]
+    },
     "tjanster/spelserver": { "laser_aldrig": ["visning", "innehall", "spel/*/klient"] },
+    "tjanster/dealerworker": {
+      "laser_aldrig": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
+    },
 
     "spel/*/karna": { "laser": ["spel/*/kontrakt"] },
     "spel/*/spelbord": { "laser": ["spel/*/kontrakt", "spel/*/karna"] },
@@ -18,9 +37,13 @@
     "innehall/rorelsescheman": {
       "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser", "innehall/rigg"]
     },
+    "innehall/filmklipp": {
+      "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser", "innehall/rigg", "innehall/dockor", "innehall/rorelsescheman"]
+    },
     "innehall/scener": { "far_lasa": ["innehall/*"] },
 
     "grund/*": { "far_lasa": ["grund/databas"] },
+    "grund/ingress": { "laser_aldrig": ["grund/databas"] },
     "grund/bolag": { "laser": ["grund/konton"] },
     "grund/planbok": { "far_lasa": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
     "grund/publicering": { "laser": ["grund/bolag"] },
@@ -34,9 +57,15 @@
     "grund/planbok",
     "grund/spelbord",
     "grund/databas",
+    "grund/ingress",
     "pg",
     "node:*"
   ],
+  "nar_aldrig": {
+    "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
+    "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
+    "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
+  },
   "spelservern_laser_aldrig": ["visning", "innehall"],
   "scheman": ["identity", "play", "publish", "studio", "ops"],
   "tabeller": {
@@ -102,7 +131,44 @@
     "speltyp": ["kontrakt", "karna", "spelbord", "klient", "prov"],
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
-  "vantar": [],
+  "vantar": [
+    "innehall/bakgrunder/format.ts",
+    "innehall/bakgrunder/kontroll.ts",
+    "innehall/bakgrunder/lagring.ts",
+    "innehall/bakgrunder/prov",
+    "innehall/bord/format.ts",
+    "innehall/bord/kontroll.ts",
+    "innehall/bord/lagring.ts",
+    "innehall/bord/prov",
+    "innehall/dockor/format.ts",
+    "innehall/dockor/kontroll.ts",
+    "innehall/dockor/lagring.ts",
+    "innehall/dockor/prov",
+    "innehall/filmklipp/format.ts",
+    "innehall/filmklipp/kontroll.ts",
+    "innehall/filmklipp/lagring.ts",
+    "innehall/filmklipp/prov",
+    "innehall/personer/format.ts",
+    "innehall/personer/kontroll.ts",
+    "innehall/personer/lagring.ts",
+    "innehall/personer/prov",
+    "innehall/rigg/format.ts",
+    "innehall/rigg/kontroll.ts",
+    "innehall/rigg/lagring.ts",
+    "innehall/rigg/prov",
+    "innehall/rorelser/format.ts",
+    "innehall/rorelser/kontroll.ts",
+    "innehall/rorelser/lagring.ts",
+    "innehall/rorelser/prov",
+    "innehall/rorelsescheman/format.ts",
+    "innehall/rorelsescheman/kontroll.ts",
+    "innehall/rorelsescheman/lagring.ts",
+    "innehall/rorelsescheman/prov",
+    "innehall/scener/format.ts",
+    "innehall/scener/kontroll.ts",
+    "innehall/scener/lagring.ts",
+    "innehall/scener/prov"
+  ],
   "json_i_innehall": [
     "innehall/*/package.json",
     "innehall/rigg/leder.json",
