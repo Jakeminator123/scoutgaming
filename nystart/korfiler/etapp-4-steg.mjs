@@ -12,14 +12,15 @@ export const meta = {
   ],
 }
 
-// args: { rot, gren, nystart, facit, sha, steg, namn, ledarord?, underlag? }
+// args: { rot, gren, nystart, facit, sha, steg, namn, ledarord?, underlag?, del? }
 //   rot      arbetskopian för steget (skapad av ledaren, npm ci körd)
 //   nystart  mappen nystart/ som underlaget läses ur (kan vara arbetskopians egen)
 //   facit    den gamla koden utcheckad på sha, bara för läsning
 //   underlag valfri mapp med en förplan för steget (plan-<steg>.md) och dorrar.md
+//   del      valfritt namn när bara en del av steget byggs i körningen; kvittona hamnar då i steg-<steg>-<del>
 const A = args
 const N = A.nystart
-const K = `${A.rot}/nystart/etapp-4/steg-${A.steg}`
+const K = `${A.rot}/nystart/etapp-4/steg-${A.steg}${A.del ? `-${A.del}` : ''}`
 const STEG = `steg ${A.steg} (${A.namn})`
 
 const HUVUD = `

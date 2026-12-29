@@ -1,0 +1,165 @@
+{
+  "fynd": [
+    {
+      "id": "B1",
+      "allvar": 5,
+      "var": "plan-5-1.md rad 290-291, 295-296 och 275-276; plan-5-2.md rad 412-413; stommens verktyg/repo.ts (FORBJUDNA_FILSLUT); MALBILD.md rad 289",
+      "vad": "Webbläsarproven av bordet och dockan har ingen fil att visa i CI. Proven i 5.1 PR 1, 2, 5 och 6 och 5.2 PR 6 behöver bordets 3D-fil, den lätta dockan, bakade rörelser och kortens bilder. repo.ts nekar .glb, .bin och bilder i Git, CI får inte läsa hemligheter, och fillagret väntar på ägarens ja. Dockans källa ligger i games material utanför Git (sidoprovet för games). För film är det löst med ett ritat test, för dockan säger ingen plan något. Bakningsprovet på 0,1 mm behöver också spår som inte får ligga i Git.",
+      "forslag": "Ny punkt i 5.1 F3 eller F5: prov/klick gör en liten provdocka, ett bord och tre provspår i kod när provet startar, på samma sätt som filmen. Provdockan ska ha standardens leder. Proven på den riktiga dockan (0,1 mm, 100 000 trianglar, 3 MB) blir ett kommando på utvecklarens dator, med talen i PR:en. Skriv i plan 5.1 avsnitt 5 vilka prov som är vilket."
+    },
+    {
+      "id": "B2",
+      "allvar": 5,
+      "var": "plan-5-0.md rad 281, 318, 343 och 373; dorrar-5.md rad 202, 208 och 247-253; stommens vercel.json (main byggs av sig själv)",
+      "vad": "5.0 PR 2 kan släcka den publika sidan. miljo.ts vägrar starta om något saknas, och listan har spelserverns adress, ingressens hemlighet, mejlets nyckel och filernas värd. PR 2 går in i våg 3, spelservern kommer i steg 7 (våg 8), och mejl och fillager väntar på ägaren. Rad 373 säger dessutom att inloggningen fungerar utan mejl. Tabellen över det som väntar på ägaren nämner inte miljövariablerna. CI-jobbet bygg har heller inga av dem, så next build kan falla om miljo.ts läses vid import (inte provat).",
+      "forslag": "Dela listan i två. Krävs vid start: databasens adress och den publika adressen. Krävs när funktionen används: spelserver, ingress, mejl och filvärd, där sidan säger vad som saknas. Läs värdena i en funktion, aldrig vid import, och låt jobbet bygg gå utan variabler. Lägg nycklarna i Vercel som en rad i dorrar-5.md under 'Det som väntar på ägaren', med 'före 5.0 PR 2'."
+    },
+    {
+      "id": "B3",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 22, 118-119, 294, 334-335 och 349",
+      "vad": "5.1 PR 4 lovar något som byggs i PR 5. Efter PR 4 ska man se egna filmklipp 'dela kort över bordet', och provet kräver att kortet ligger även när play() nekas. Kortlagret (kortlager.ts) och standard-1 med listan över vad som saknas skapas i PR 5. PR 4 kräver bara PR 3 och telefonprovet och ska gå samtidigt med PR 5.",
+      "forslag": "Lägg kortlager.ts med kort, baksida och vändning i en egen liten PR före både 4 och 5. Flytta 'vad som saknas' i filmrutan till PR 5, eller låt PR 4 gå efter PR 5. Rätta kolumnen Kräver och raden Efter 3."
+    },
+    {
+      "id": "B4",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 295 och 371; stommens .github/workflows/ci.yml (timeout-minutes: 10); MALBILD.md rad 289; plan-5-2.md rad 482",
+      "vad": "Provet 'Klicka alla 124 kortplatser' ryms inte i CI. Spelas varje kort i egen takt tar det 124 x 4,4 s = 9,1 minuter (räknat), på datorer där en lätt scen gav 1 till 4 bilder per sekund (mätt i planen). Jobbens gräns är 10 minuter och målet för hela CI är under fem. Spelarens tio flöden är skattade till 4 minuter till.",
+      "forslag": "Pröva alla 124 platser i Node mot en påhittad uppspelare: rätt väg, rätt hörn, inget kastar. Klicka högst tre platser i webbläsaren (plats 1, 4 och 7) med hopp till sista rutan. Sätt ett gemensamt tak för hela webbläsarjobbet i F3, till exempel 5 minuter, och låt provet falla om taket spräcks."
+    },
+    {
+      "id": "B5",
+      "allvar": 4,
+      "var": "dorrar-5.md rad 147; plan-5-0.md rad 323, 344-345; plan-5-1.md rad 248 och 292-297; plan-5-2.md rad 374",
+      "vad": "Ingen startar studion i webbläsarprovet. Startprogrammet får webb och databas av 5.0 PR 3 och spelserver och kanal av 5.2 PR 1. Studion är en egen app och nämns inte. Ändå ska 5.0 PR 4 prova hoppet mellan /studio och inloggningen, och 5.1 PR 3 till 7 kör alla sina prov på /studio/4-gra-studio. Två appar och en kanal på samma adress kräver också en fördelare som gör samma sak som reglerna i vercel.json. Den har ingen ägare.",
+      "forslag": "Ge 5.0 PR 4 raden 'prov/klick startar studion'. Lägg en liten fördelare i 5.0 PR 3 som läser reglerna ur vercel.json, så att samma ordning provas som på webben. Skriv in båda i dorrar-5.md rad 9."
+    },
+    {
+      "id": "B6",
+      "allvar": 4,
+      "var": "plan-5-0.md rad 310 och 315; plan-5-3.md rad 319; plan-5-2.md rad 117; stommens ytor/webb/package.json (Next 16.4.6)",
+      "vad": "Åtkomstprovet står under 'Utan webbläsare' men går inte att köra där. Det ska ge inloggning, 403 eller sidan för varje adress och kontotyp. Sidorna är .tsx, som Node inte läser. sida.ts och proxy.ts läser dessutom Next, och Node hittar inte next/navigation, next/headers eller next/server utan filslut (mätt: ERR_MODULE_NOT_FOUND, Node 24.22.3). Med .js på slutet går de att läsa (mätt).",
+      "forslag": "Dela provet i två. I Node: beslutet som en ren funktion i sida.ts, matad med varje rad i sidor.ts och varje kontotyp, och importer skrivna next/navigation.js. Mot en startad app: ett prov i prov/klick som hämtar varje adress över nätet utan webbläsare. Flytta raden i 5.0 och 5.3 dit och säg vilken PR som skriver det."
+    },
+    {
+      "id": "B7",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 333, 335 och 340; dorrar-5.md rad 240-244 och 264; plan-5-3.md rad 356",
+      "vad": "5.1 PR 3 och PR 5 är för stora och ligger i den längsta kedjan. PR 3 (1 800 rader, skattat) har sidan, valen, åtta rum, sko, slask, stol, egen uppladdning, lagring för tre slag, filkontroll, lokalt fillager och startkommandot. PR 5 (2 200 rader, skattat) har standard-1, kortlagret, rutnätet, täckningen, intaget av 83 rörelser, resten av lagringen och den låsta scenen. Bolagets publicering väntar på hela PR 5 men behöver bara lagringen, provaScen och den låsta scenen.",
+      "forslag": "Dela PR 3 i 3a (lagring, bildform, pekare, startkommando) och 3b (sidan). Dela PR 5 i 5a (standard-1, resten av lagringen, provaScen, en låst och tilldelad scen) och 5b (rutnät, täckning i ytan), och låt intaget av 83 rörelser alltid vara en egen PR. Då kan 3a och 5a börja utan 5.0 PR 4, och 5.3 PR 3 väntar bara på 5a. Granskningen blir också mindre per gång."
+    },
+    {
+      "id": "B8",
+      "allvar": 4,
+      "var": "plan-5-0.md rad 175-176, 343-346; plan-5-3.md rad 109, 362 och 366-367; plan-5-2.md rad 432-436; dorrar-5.md rad 180-192 och 203-204",
+      "vad": "Textfilerna skrivs av flera PR:er samtidigt, och ingen regel tar det. texter/spelare.ts rörs av 5.0 PR 3 och 5.2 PR 2 i samma våg ('Ja, olika mappar'), sedan av 5.0 PR 5 och 5.2 PR 5 i samma våg. texter/chef.ts och texter/spelbolag.ts rörs av 5.3 PR 2, 4 och 5, som ska gå på en gång. Samma sak gäller provtabellen över alla rutter, där varje ny rutt måste få en rad.",
+      "forslag": "En textfil per sida, till exempel texter/spelare/lobby.ts och texter/chef/konton.ts, och en liten samlingsfil som 5.0 PR 2 och 5.3 PR 1 skapar. Låt varje rutt ha sin rad i en egen fil bredvid rutten, som provet samlar in. Lägg raderna i dorrar-5.md under 'Filer som flera PR:er rör'."
+    },
+    {
+      "id": "B9",
+      "allvar": 4,
+      "var": "plan-5-0.md rad 344; dorrar-5.md rad 237-243",
+      "vad": "5.0 PR 3 är flaskhalsen och bär sådant som ingen väntar på. Den har inloggning, rollval, glömt och välj lösenord, utloggning, två skal, skicka.ts, fel.ts, återvägen och startprogrammet för alla webbläsarprov (1 400 rader, skattat). Alla kedjor går genom den.",
+      "forslag": "Dela i två. 3a: inloggning, rollval, utloggning, återväg, skal, skicka.ts och fel.ts. 3b: glömt och välj lösenord, som ändå behöver mejl. Flytta startprogrammet för webb och databas till en egen PR direkt efter 5.0 PR 2, så att 3a redan kan provas med det."
+    },
+    {
+      "id": "B10",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 129, 249, 336 och 375; plan-5-3.md rad 302 och 356; dorrar-5.md rad 207; MALBILD.md rad 264; AGENTS.md ('Ett ändrat kontrakt går in före koden som använder det')",
+      "vad": "Bordets tider byts mitt i en stor PR och för sent. 5.1 PR 6 (1 900 rader, skattat) ändrar kontrakt/tider.ts i samma PR som koden som använder den. Målbilden säger början av etappen. 5.3 PR 3 går in i samma våg och fryser tiderna i varje publicerad version. Ett spel som läggs ut före PR 6 behåller 4,0 och 3,0 s, alltså 52 s för en full giv, tills någon publicerar om.",
+      "forslag": "Byt tiderna i en egen liten PR så snart rörelserna är mätta (efter 5.1 PR 2), med det omskrivna provet, och före både 5.1 PR 6 och 5.3 PR 3. Justeras de senare efter ögonprovet blir det ännu en liten PR. Skriv ordningen i dorrar-5.md, våg 7."
+    },
+    {
+      "id": "B11",
+      "allvar": 4,
+      "var": "plan-5-2.md rad 405, 409, 432-435 och 446; dorrar-5.md rad 203 och 208",
+      "vad": "5.2 PR 2, 3 och 5 har webbläsarprov som inte går att köra när de går in. PR 3 ska visa rutor och sju platser, vilket kräver spelserver och kanal i startprogrammet. Det bygger PR 1, som inte står i kolumnen Beror på och som går samtidigt. PR 2 går in i samma våg som 5.0 PR 3, som skapar startprogrammet för webben. PR 5 ska jämföra saldot med historiken efter en hel hand, men handen kommer tre vågor senare, i PR 4.",
+      "forslag": "Skriv PR 1 som krav för PR 3 och 4. Låt lobbyns klickprov gå in med startprogrammet eller med 5.2 PR 1. PR 5 provar historiken mot fixturens rader, och jämförelsen med en spelad hand läggs i den av PR 4 och 5 som går in sist."
+    },
+    {
+      "id": "B12",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 11, 52-58, 102-104, 172-174 och 403; plan-5-0.md rad 81-117; etapp-4-underlag/dorrar.md avsnitt 2.8; malbild/scenytan.md rad 148",
+      "vad": "Studions rutter saknas i planerna. 5.0 räknar upp webbens rutter men ingen för studion, och 5.1 skriver bara 'dess rutter'. Minst två behövs: provrundan, som ska räknas på servern, och utlämningen av en privat fil. Den 'lokala mappen bakom samma dörr' har inte heller någon ägare: dörren i etapp 4 tar en klient för molnlagret, och publika filer hämtas med en adress. Någon måste skriva den lokala klienten och en rutt som lämnar ut filerna, också till spelarens bord i 5.2 PR 6.",
+      "forslag": "Lägg en tabell i plan 5.1: väg, skydd, dörr och PR. Lägg den lokala klienten i grund/filer med prov (5.1 PR 3 eller 3a) och låt startprogrammet i prov/klick lämna ut mappen på en egen adress, så att varken webben eller studion får en rutt som bara gäller lokalt."
+    },
+    {
+      "id": "B13",
+      "allvar": 3,
+      "var": "plan-5-2.md rad 429-438; plan-5-3.md rad 352-360; dorrar-5.md rad 264",
+      "vad": "5.2 och 5.3 anger storlek i procent utan att säga av vad. Då går det inte att se vilken PR som är för stor. 5.2 PR 4 (22 %) har plats, insats, alla handlingar, försäkring, paus, fullt bord, telefon och tillgänglighet. 5.3 PR 3 (23 %) har två sidor, publiceringen, fem steg i en transaktion och förhandsvisningen.",
+      "forslag": "Byt procent mot rader, inklusive prov, som i 5.0 och 5.1. Sätt gränsen 1 500 rader. Dela 5.2 PR 4 i 'en hand med ta kort och stanna' och 'dela, dubbla, försäkring, paus och fullt bord' om den går över. Den första räcker för första handen."
+    },
+    {
+      "id": "B14",
+      "allvar": 3,
+      "var": "flyttlista/LISTA.md rad 141, 205, 207, 212 och 273; etapp-4-underlag/plan-5.md rad 83 och plan-7.md rad 114 och 486; plan-5-0.md rad 232; plan-5-2.md rad 295-303",
+      "vad": "Fem rader i flyttlistan har en del som skjuts till etapp 5, och ingen av de fyra planerna nämner dem: platformRoute i platform-routing.mjs, omdirigeringen i game-entry.mjs (rad 99-107), ytans del av partner-table-api.mjs, ruttdelen i partner-session.mjs (från rad 773) och sidan för design-preview-catalog.mjs. De 200 raderna i etapp 5 själva har alla en ägare (räknat med skript).",
+      "forslag": "Lägg fem rader i planernas avsnitt 3: de två första till 5.0 PR 2 (proxy.ts och sidor.ts), partner-table-api till 5.3 PR 3, partner-session till 5.3 PR 1 och 2, design-preview-catalog till 5.3 PR 1. Skriv 'utgår' med skäl där inget krav är kvar."
+    },
+    {
+      "id": "B15",
+      "allvar": 3,
+      "var": "plan-5-3.md rad 167-171, 213 och 233; plan-5-2.md rad 282-283; plan-5-0.md rad 187-232",
+      "vad": "Sex rader lämnas till 5.0 utan att 5.0 tar emot dem. 5.3 ger 5.0 admin/layout.tsx, admin-shell.tsx, admin-menu.mjs, admin-pages.ts och economy-journal.test.mjs, och 5.2 ger 5.0 fallen på rad 119 och 148 i game-entry.mjs. Ingen står i 5.0:s lista (sökt). Fallet på rad 510 i platform-ui tas av 5.0, medan 5.2 skickar det till grund/ingress. Den som bygger efter plan 5.0 missar proven av belopp.",
+      "forslag": "För in de sex raderna i plan 5.0 avsnitt 3 med PR: layout, skal, meny och sidskydd i PR 3, economy-journal.test i PR 1, game-entry i PR 3. Låt rad 510 bara höra till grund/ingress i etapp 4 steg 7 och stryk den i 5.0."
+    },
+    {
+      "id": "B16",
+      "allvar": 3,
+      "var": "plan-5-1.md rad 361; dorrar-5.md rad 185; stommens verktyg/form.ts (provaForm, listan vantar)",
+      "vad": "granser.json har två motstridiga regler. dorrar-5.md säger att bara ledaren skriver i filen. Plan 5.1 säger att PR 1 till 8 stryker rader i listan vantar. Grinden tvingar dessutom fram det: finns en del som står i vantar blir CI röd, så raden måste strykas i samma PR som delen. 5.1 PR 2 och 3 går samtidigt, och 4 och 5, och alla fyra ändrar då samma lista.",
+      "forslag": "Skriv i dorrar-5.md att en byggare bara får stryka sin egen rad i vantar, och att F4 lägger en rad per del, en på varje textrad och sorterade. Den som går in sist löser krocken genom att stryka båda."
+    },
+    {
+      "id": "B17",
+      "allvar": 3,
+      "var": "dorrar-5.md rad 188, 200 och 214; plan-5-1.md rad 321 och 346; stommens .github/workflows/ci.yml; verktyg/prov.ts",
+      "vad": "5.1 F3 kan inte börja nu. Vågtabellen säger att den inte kräver något av etapp 4, men tabellen över delade filer säger att den skriver i ci.yml efter jobbet databas i steg 1. F3 skapar också ett paket med provfiler, och npm run prov i jobbet kod kör varje fil som slutar på .test.ts, alltså också webbläsarproven, utan startad app. 'Nio PR:er kan börja nu' stämmer därför inte.",
+      "forslag": "Flytta F3 till våg 2, eller låt den lägga till paketet nu och CI-jobbet efter steg 1. Skriv i F3 att prov.ts hoppar över prov/klick när det körs utan mapp, på samma sätt som steg 1 gör för databasproven, och att slutjobbet CI kräver det nya jobbet."
+    },
+    {
+      "id": "B18",
+      "allvar": 3,
+      "var": "plan-5-0.md rad 342 och 359; dorrar-5.md rad 186; stommens AGENTS.md ('Ett nytt beroende går in i en egen PR')",
+      "vad": "5.0 PR 1 bryter mot regeln om beroenden. Den lägger in åtta nya paket tillsammans med 1 100 rader kod (skattat). Tre av dem (dialog, rullista och tipstext) används först i PR 6. 5.1 gör rätt med F1 till F3. Molnlagrets paket @vercel/blob, som etapp 4 lämnar till en egen PR efter steg 5, finns inte i någon ordning i etapp 5, fast 5.1 PR 3 ska provas mot lagret.",
+      "forslag": "Ny F-PR i 5.0: Tailwind, clsx, tailwind-merge och ikoner. En till före PR 6 med de tre Radix-paketen. Lägg @vercel/blob som egen rad i dorrar-5.md, efter ägarens ja och före provet mot riktigt lager."
+    },
+    {
+      "id": "B19",
+      "allvar": 3,
+      "var": "plan-5-1.md rad 48-58 och 358",
+      "vad": "Sidan för steg 4 har för få platser. Texten säger 'en sida, fem delar' och PR 3 lägger fem platser, men tabellen har sju delar. Rutorna för egna filmklipp (PR 4) och egen docka (PR 7) saknar plats. Valet Film slås på i PR 4, men valj.tsx och scen.tsx ägs av PR 3. PR 4 och 5 går samtidigt och får då båda skriva i page.tsx eller scen.tsx.",
+      "forslag": "Låt PR 3 lägga sju platser med tomma filer och en lista över dealerslag, där PR 4 lägger till film i en egen fil. Skriv vem som äger scen.tsx efter PR 3: PR 5, och PR 4 når den bara genom listan."
+    },
+    {
+      "id": "B20",
+      "allvar": 3,
+      "var": "MALBILD.md rad 25 och avsnitt 6 ('En ny speltyp', punkt 4); plan-5-2.md rad 67 och 239",
+      "vad": "Filen spelklienter.ts i ytor/webb, en rad per speltyp, finns inte i någon plan (sökt, inga träffar). Bordssidan ligger på /[bolag]/[spel]/[spelbord] men importerar blackjackens klient direkt. Då måste sidan byggas om när nästa speltyp kommer, fast målbilden lovar en rad.",
+      "forslag": "Lägg spelklienter.ts i 5.2 PR 3, med en rad för blackjack och ett prov som jämför listan med mapparna spel/*/klient. En okänd speltyp i adressen ger 'Sidan finns inte'."
+    },
+    {
+      "id": "B21",
+      "allvar": 2,
+      "var": "plan-5-1.md rad 246; stommens package.json (kommandot typer); TypeScript 7.0.2",
+      "vad": "Det tomma klientpaketet i 5.1 F6 kan göra CI röd. Paketet får en tsconfig.json men ingen kodfil. Körs tsc på en mapp utan filer blir svaret felet TS18003 och kod 2 (mätt med stommens version). Kommandot typer körs i alla paket som har det.",
+      "forslag": "Lägg en index.ts med dörrens typer i klientpaketet redan i F6, eller vänta med kommandot typer i dess package.json till 5.2 PR 0."
+    },
+    {
+      "id": "B22",
+      "allvar": 2,
+      "var": "plan-5-3.md rad 60, 292 och 354; plan-5-2.md rad 259 och 375",
+      "vad": "5.3 PR 1 använder lobbyns adress och bild men säger inte att den väntar på 5.2 PR 2. Startsidan Spel visar 'Lobbyadress med Kopiera' och en stillbild per spel redan i PR 1. Funktionen lobbyadress och spelbild.tsx byggs av 5.2 PR 2, och planen skriver att de behövs först av PR 3.",
+      "forslag": "Lägg 5.2 PR 2 i kolumnen Beror på för 5.3 PR 1, eller flytta lobbyadress till 5.0 PR 2 tillsammans med sidor.ts."
+    },
+    {
+      "id": "B23",
+      "allvar": 2,
+      "var": "plan-5-0.md rad 205, 208, 343 och 353",
+      "vad": "5.0 PR 1 och 2 kan inte gå samtidigt som planen säger. PR 2 skriver csp.ts i visning/utseende, ett paket som PR 1 skapar, och dess 404-sida ska ha PR 1:s utseende. Den nya regeln i form.ts kräver också ordet oppenSida på entrén, som PR 1 bygger. Kolumnen Kräver för PR 2 nämner inte PR 1.",
+      "forslag": "Skriv PR 1 som krav för PR 2 och stryk raden '1 och 2' under Samtidigt. Vågorna i dorrar-5.md har redan rätt ordning."
+    }
+  ]
+}

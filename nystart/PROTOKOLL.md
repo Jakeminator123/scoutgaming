@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026: 30 % totalt. Etapp 0 till 3 är klara. Stommen ligger på `main` sedan PR #1337: all gammal kod är borta, den publika adressen visar en enkel sida och granskningens 51 fynd är rättade i PR:en efter. Etapp 4 byggs i egna arbetskopior, och etapp 5 är förplanerad.**
+**Läge 29 december 2026, sen kväll: 30 % totalt på `main`. Etapp 0 till 3 är klara: stommen ligger på `main` sedan PR #1337 och granskningens rättningar sedan PR #1338. Etapp 4 och 5 byggs samtidigt i egna arbetskopior. Av kärnan är databasen (steg 1) och spelkärnan (steg 2) byggda och hopsatta, och signeringen med realtidskanalen (steg 7 del a) byggs. Av ytorna byggs två led som inte väntar på kärnan: utseendet med entrén och visningen, och förarbetena till scenen i 3D.**
 
 ## Läge
 
@@ -18,7 +18,7 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 7 | Drift | 7 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
-Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart.
+Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart. Klart räknar bara det som ligger på `main`. Byggt i arbetskopior men inte inne: omkring 30 % av etapp 4 (skattning).
 
 ## Reglage
 
@@ -243,7 +243,7 @@ Ledarens avgöranden 29 december, kväll (etapp 3 och 4 överlappar):
 |---|---|
 | Väntan mellan etapper | Nästa etapp byggs på en ögonblicksbild av den förra medan den granskas, i egna arbetskopior, och läggs om på den slutliga commiten före sin PR. Bara mergen till `main` går i tur och ordning. |
 | Etapp 4, vad som går samtidigt | Steg 1 (databas) och steg 2 (slump och spelkärna) byggs samtidigt. Steg 3 till 7 planeras samtidigt och får en gemensam överenskommelse om paketens dörrar, så att steg 3, 4 och 5 kan byggas samtidigt när steg 1 finns. |
-| Migreringarnas nummer | Baslinjen (steg 1) har 001 till 009 och innehåller hela schemat. Steg 3 har 010 till 019, steg 4 020 till 029, steg 5 030 till 039, steg 6 040 till 049 och steg 7 050 till 059. Kommandot kräver inte obrutna nummer. |
+| Migreringarnas nummer | Baslinjen (steg 1) har 001 till 009 och innehåller hela schemat. Steg 3 har 010 till 019, steg 4 020 till 029, steg 5 030 till 039, steg 6 040 till 049. Steg 7 lägger inga filer, så 050 till 059 används inte, och etapp 5 börjar på 060. Kommandot kräver inte obrutna nummer. |
 | Beroenden i etapp 4 | Ett steg får lägga till de beroenden som målbilden ger steget (till exempel `pg`, PGlite och PostgreSQL 18 för proven i steg 1) i stegets egen PR. Regeln om en egen PR per nytt beroende gäller efter etapp 4. |
 | Scenytan | Underlaget ligger i [malbild/scenytan.md](malbild/scenytan.md). Mappen `innehall/filmklipp`, de fyra nya tabellerna, ändringarna i `dealers`, `backgrounds`, `scene_versions` och `table_designs` och förbudet per klient förs in i trädet, datamodellen och `granser.json` i början av etapp 5. Baslinjen får skrivas om till dess, eftersom den fryses först i etapp 7. Etapp 4 steg 6 tar händelserna för delning, titt, dubbling och försäkring och handens nummer. Telefonprovet av film görs före all annan filmkod. |
 | Stommen i två PR:er | Den första PR:en är stommen så som hopsättningen lämnade den, grön i hela kontrollen och provad på Vercel. Granskningens 51 fynd rättas i PR:en direkt efter. Då syns bytet på `main` utan att vänta på rättningen, och den andra PR:en blir samtidigt första provet av den nya grenvakten, som bara kan köras från `main`. Fynden står i `stomme/granskning-*.json`. Inget av dem rör sidan som rullas ut. |
@@ -252,6 +252,21 @@ Ledarens avgöranden 29 december, kväll (etapp 3 och 4 överlappar):
 | `proxy.ts` i en Next-app | Får skicka vidare och omdirigera men aldrig svara själv. Kontrollen läggs till med den första `proxy.ts` i etapp 5. |
 | Skydd mot uppsåt | Checkarna skyddar mot misstag. Fyra konton utöver ägarens har skrivrätt och kan skapa en check med samma namn. Ledaren har föreslagit ägaren en regelsamling där bara ägaren får uppdatera `main`; tills ägaren svarat ändras ingenting. |
 | Grenvakten | GitHub spärrar sedan 29 december `pull_request_target` i publika repon. Ägaren sa ja samma kväll, och en Actions-policy tillåter nu händelsen för just filen `.github/workflows/foreign-branch-guard.yml`. Byter filen namn måste policyn följa med, annars startar inte checken `Foreign branch guard` och ingen PR går in i `main`. Policyn står i [driftregistret](drift.md). |
+
+Ledarens avgöranden 29 december, natt (etapp 4 och 5 överlappar):
+
+| Sak | Avgörande |
+|---|---|
+| Planerna för etapp 4 och 5 | Slutversionerna ligger i [etapp-4/](etapp-4/PLAN.md) och [etapp-5/](etapp-5/PLAN-5.md). Paketens dörrar står i [etapp-4/dorrar.md](etapp-4/dorrar.md) och [etapp-5/dorrar-5.md](etapp-5/dorrar-5.md), och de gäller före förplanerna. Varje stegs och leverans kvitton hamnar i samma mappar. |
+| Etapp 5 väntar inte på etapp 4 | Ytorna byggs i led med `korfiler/etapp-5-led.mjs`: leveranser som bygger på varandra går i samma arbetskopia, en commit och en PR var. Först går det som inte behöver kärnan: 5.0 (beroenden, utseendet med entrén, visningen) och 5.1 (beroenden, `prov/klick`, gränserna, måtten, sedan bordet, figurmodellen, bakningen, dealern och korten). |
+| Etapp 4, ordningen in i `main` | 1, 2, 3, 4 konton, 5 filer, 4 bolag, 5 publicering, 6, 7, 8. Steg 7 går in i flera delar: del a (signeringen i `grund/ingress` och realtidskanalen) direkt efter steg 1, eftersom inloggningen i etapp 5 behöver signeringen. |
+| Ändringar tillbaka i steg 1 och 2 | Förplanen kräver femton ändringar i steg 1 och fyra i steg 2 ([dorrar.md](etapp-4/dorrar.md), avsnitt 6). De förs in med `korfiler/etapp-4-in.mjs` efter hopsättningen och före granskningen, så att granskarna läser det som går in och steg 3, 4 och 5 kan grenas från det. |
+| Skobeviset | Öppnas också för bolaget, som målbilden säger: ytan `operator` i kanalens krav läggs i etapp 5, med ett prov att ett annat bolags bord nekas. |
+| Påfyllningen av demokronor | Etapp 4 behåller dagens regel. En gräns på antalet tas upp med ägaren när bordet går att spela. |
+| `ws` | Går in med steg 7 del a, som ett eget beroende enligt målbilden. |
+| Casino och games under bygget | Agenterna läser bara frysta kopior utanför repot: casino på commit `27cce132d` och en återläst arbetskopia av games på `ef1210e`. Ägaren arbetar vidare i de levande mapparna, och det nyare tas in som egna uppdrag. |
+| Film med mask | Sidoprovet på dator och på en iPhone säger att formatet håller: bilden blir genomskinlig, filmen startar själv och skarven mellan två klipp är 42 ms på dator och 100 ms på telefonen. Rapporterna ligger i [etapp-5/sidoprov/](etapp-5/sidoprov/telefon-resultat.md). Kvar att mäta: de två mindre formaten, 3D-proven och en enkel Android. |
+| Namn ur games | Åtta klipp-id:n, spårfilnamn och fält i fyra källfiler bär personnamn, och 148 av 215 spår är lyfta från en filmad dealer. Allt tvättas till neutrala beteckningar vid intaget, namnprovet gäller också bakade filer, och ursprunget behålls i tre led. |
 
 ## Så körs körfilerna
 
@@ -272,11 +287,12 @@ Workflow({
 | `etapp-2d-raderingskoll-flyttlista.mjs` | raderingskontroll, flyttlista och två domare | `rot`, `sha`, `omgangar`, `uppdrag` |
 | `etapp-3-stommen.mjs` | kedja, sex delar, hopsättning, fyra granskare och rättning | `rot`, `sha`, `casino` |
 | `underlag-scenytan.mjs` | fyra läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `ut` |
-| `etapp-4-steg.mjs` | ett steg i etapp 4 i en egen arbetskopia: plan, paketskelett, en byggare per del, hopsättning med mutationsprov, tre granskare och rättning | `rot`, `gren`, `nystart`, `facit`, `sha`, `steg`, `namn`, `ledarord`, `underlag` |
+| `etapp-4-steg.mjs` | ett steg i etapp 4 i en egen arbetskopia: plan, paketskelett, en byggare per del, hopsättning med mutationsprov, tre granskare och rättning | `rot`, `gren`, `nystart`, `facit`, `sha`, `steg`, `namn`, `ledarord`, `underlag`, `del` (när ett steg går in i flera delar) |
 | `etapp-4-dorrar.mjs` | förplan för steg 3 till 7: fem planerare, en som jämkar ihop paketens dörrar, två kritiker och slutversion | `nystart`, `facit`, `sha`, `stomme`, `steg1`, `steg2`, `ut` |
-| `etapp-4-in.mjs` | gör byggda steg klara för `main` när ledaren lagt om grenen: en agent per steg för in dörrarnas ändringar och ledarens avgöranden och rättar det stommens kontroller fäller, en annan prövar varje punkt | `nystart`, `underlag`, `steg` (lista med `nr`, `namn`, `rot`, `gren`, `punkter`, `ledarord`, `extra_hog`) |
+| `etapp-4-in.mjs` | gör byggda steg klara för `main` när ledaren lagt om grenen: en agent per steg, eller en per del med åtskilda filer och sedan en som sätter ihop, för in dörrarnas ändringar och ledarens avgöranden och rättar det stommens kontroller fäller, och en annan prövar varje punkt | `nystart`, `underlag`, `steg` (lista med `nr`, `namn`, `rot`, `gren`, `punkter`, `ledarord`, `extra_hog`, `delar`) |
 | `sidoprov-etapp-5.mjs` | två sidoprov utanför repot: provsida för film med mask på telefon, och återläsning av games-kopian med egna prov och en bakad docka; en kontrollant per prov | `arbete`, `nystart`, `casino`, `games`, `telefonprov`, `ut` |
 | `etapp-5-forplan.mjs` | förplan för ytorna: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4, tre kritiker och slutversion | `nystart`, `facit`, `sha`, `casino`, `games`, `stomme`, `e4`, `ut` |
+| `etapp-5-led.mjs` | ett led av leveranser ur en förplan i etapp 5, en i taget i samma arbetskopia: plan, en byggare per del, hopsättning med skärmbilder, granskare (ägarens ögon, gränser, kod), rättning och en lokal commit per leverans. Ledaren öppnar en PR per commit | `rot`, `gren`, `nystart`, `underlag`, `e4`, `casino`, `games`, `facit`, `sha`, `plan`, `port`, `led` (lista med `id`, `namn`, `liten`, `syns`, `extra_hog`, `ord`), `ledarord` |
 
 Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument: `omgangar` skrivs av `node nystart/sparkoll.mjs --omgangar` och `uppdrag` av `node nystart/flyttkoll.mjs --uppdrag`. Formatet på etappens filer står i körfilens uppdragstexter.
 
@@ -322,3 +338,9 @@ node nystart/flyttkoll.mjs
 - 29 dec 2026: **Stommen mergad som PR #1337 klockan 19:44 UTC.** Checkarna var gröna på under en minut (69 prov, bygge, grenvakt). Vercel byggde `main`: den publika adressen visar sidan och `/shared-room/halsa` svarar med mergens commit. Huvudkopian är snabbspolad. PR #1336 (etapp 2) följde med och står som mergad. Jakob har pausat Director och OpenClaw på Render; alla fem tjänster där är pausade.
 - 29 dec 2026: Rättningen av stommens granskning klar: 51 fynd, 47 åtgärdade, 4 avvisade, 10 saker till ledaren (avgjorda under Ledarens avgöranden eller lagda på etapp 4 och 5). Går in som PR:en efter stommen, som också är första provet av den nya grenvakten från `main`. Etapp 3 är klar, 30 % totalt.
 - 29 dec 2026: Huvudkopian städad: de gamla mapparna `apps`, `services`, `tools` och `.cache` innehöll bara installerade paket och byggrester och är borta. Arbetskopiorna för etapp 2 och stommen är borttagna. Förplanen för steg 3 till 7 kräver nio små ändringar i steg 1 och fyra i steg 2; de förs in med `korfiler/etapp-4-in.mjs` när stegen är byggda och omlagda på `main`.
+- 29 dec 2026: Förplanen för steg 3 till 7 klar ([etapp-4/](etapp-4/PLAN.md)): fem planer, en gemensam överenskommelse om dörrarna och två kritiker med 33 fynd, varav 32 åtgärdade och 1 avvisat. Förplanen för ytorna klar ([etapp-5/](etapp-5/PLAN-5.md)): 54 PR:er, varav 36 syns för ägaren, och omkring 41 000 rader med prov (skattat).
+- 29 dec 2026: De två sidoproven före etapp 5 klara ([etapp-5/sidoprov/](etapp-5/sidoprov/filmprov.md)). Kopian av games går att återläsa och baka, och film med mask är genomskinlig i webbläsaren. Ägaren körde filmprovet på en iPhone: allt utom första bilden i det största formatet klarar gränserna.
+- 29 dec 2026: Datorn startades om mitt i fyra arbetsflöden, eftersom systemets kärnminne hade vuxit till 42 av 64 GB efter fem dagars drift. Flödena återupptogs med samma körnings-id och samma argument; bara de fyra avbrutna agenterna kördes om.
+- 29 dec 2026: Rättningen av stommen mergad som PR #1338, första PR:en som den nya grenvakten prövade från `main`. Etapp 3 är klar.
+- 29 dec 2026: Etapp 4 steg 1 hopsatt: 206 databasprov gröna tre gånger i rad, och nio medvetna fel i schemat, rollerna och poolen fälldes alla av proven. Grenen är omlagd på `main` utan krockar, och de femton ändringarna förs in av tre agenter med åtskilda filer. Steg 2 är hopsatt och granskas. Steg 7 del a byggs.
+- 29 dec 2026: Etapp 5 startad med `korfiler/etapp-5-led.mjs` i två arbetskopior: led 5.0 (F1, PR 1, 6a, F2, 6b) och led 5.1 (F1 till F4 och F9).
