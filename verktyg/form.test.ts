@@ -34,6 +34,7 @@ const HELT: Record<string, string> = {
   ),
   'package.json': '{ "engines": { "node": "24.22.3" } }',
   'ytor/webb/package.json': JSON.stringify(YTA),
+  'ytor/webb/tsconfig.json': '{}',
   [RUTT]: `${SKYDD}export const GET = oppen('hälsofråga', () => new Response('ok'));\n`,
 };
 
@@ -191,12 +192,22 @@ test('trädet: det som Vercel bygger säger sin Node-version och har kommandona'
 });
 
 test('trädet: ett paket som rotens tsconfig hoppar över har egna inställningar och eget typer', () => {
-  const rot = { 'tsconfig.json': '{\n  // React.\n  "exclude": ["ytor", "visning/utseende", "nystart", "**/dist"]\n}\n' };
-  const utseende = { ...rot, 'visning/utseende/LAS-MIG.md': '', 'visning/utseende/tsconfig.json': '{}', 'visning/utseende/package.json': JSON.stringify({ scripts: { typer: 'tsc' } }) };
-  assert.deepEqual(brott(rot), []);
-  assert.deepEqual(brott(utseende), []);
-  ettBrott(brott(utseende, ['visning/utseende/tsconfig.json']), /^visning\/utseende\/ står i exclude .* saknar egen tsconfig\.json/);
-  ettBrott(brott({ ...utseende, 'visning/utseende/package.json': '{}' }), /^visning\/utseende\/package\.json: kommandot typer saknas/);
+  const rot = (...poster: string[]) => ({ 'tsconfig.json': `{\n  // React.\n  "exclude": [\n    ${poster.map((post) => JSON.stringify(post)).join(',\n    ')}\n  ]\n}\n` });
+  const utseende = { 'visning/utseende/LAS-MIG.md': '', 'visning/utseende/tsconfig.json': '{}', 'visning/utseende/package.json': JSON.stringify({ scripts: { typer: 'tsc' } }) };
+  const vanlig = rot('**/node_modules', 'visning/utseende', 'nystart', '**/dist');
+  assert.deepEqual(brott(vanlig), []);
+  assert.deepEqual(brott({ ...vanlig, ...utseende }), []);
+  // Varje sätt att skriva mappen gäller, också efter en post med stjärna och när posten är en förälder.
+  for (const post of ['visning/utseende', './visning/utseende', 'visning/utseende/', 'visning/utseende/**', 'visning']) {
+    const trad = { ...rot('**/dist', post), ...utseende };
+    assert.deepEqual(brott(trad), [], post);
+    ettBrott(brott(trad, ['visning/utseende/tsconfig.json']), /^visning\/utseende\/ står i exclude .* saknar egen tsconfig\.json/);
+    ettBrott(brott({ ...trad, 'visning/utseende/package.json': '{}' }), /^visning\/utseende\/package\.json: kommandot typer saknas/);
+  }
+  // Ytorna står i exclude som förälder: varje yta behöver egna inställningar.
+  assert.deepEqual(brott(rot('ytor')), []);
+  ettBrott(brott(rot('ytor'), ['ytor/webb/tsconfig.json']), /^ytor\/webb\/ står i exclude/);
+  ettBrott(brott({ ...rot('visning/*'), ...utseende }), /^tsconfig\.json: posten "visning\/\*" i exclude går inte att pröva/);
 });
 
 test('kommandot skriver ut brotten och slutar med kod 1', () => {

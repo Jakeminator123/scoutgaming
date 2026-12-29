@@ -100,12 +100,19 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
   }
 
   // Paket som rotens tsconfig hoppar över, till exempel de med React. Utan egna inställningar och eget typer prövas de aldrig.
+  // En post är en mapp, med eller utan ./ först och / eller /** sist. **/namn gäller byggda mappar och hoppas över.
   const undantag = filer.has('tsconfig.json') ? (/"exclude"\s*:\s*\[([^\]]*)\]/.exec(readFileSync(join(rot, 'tsconfig.json'), 'utf8'))?.[1] ?? '') : '';
-  for (const [, mapp] of undantag.matchAll(/"([^"*]+)"/g)) {
-    const fil = `${mapp}/package.json`;
-    if (!mapp || !filer.has(fil)) continue;
-    if (!filer.has(`${mapp}/tsconfig.json`)) fel.push(`${mapp}/ står i exclude i rotens tsconfig.json men saknar egen tsconfig.json, så typerna prövas aldrig.`);
-    if (!las(fil).scripts?.typer) fel.push(`${fil}: kommandot typer saknas, så kontrollen hoppar över mappen.`);
+  for (const [, skriven] of undantag.matchAll(/"([^"]*)"/g)) {
+    if (/^\*\*\/[^*/]+$/.test(skriven ?? '')) continue;
+    const post = (skriven ?? '').replace(/^\.\//, '').replace(/\/\*\*$/, '').replace(/\/+$/, '');
+    if (!post || post.includes('*')) {
+      fel.push(`tsconfig.json: posten "${skriven}" i exclude går inte att pröva. Skriv mappens namn utan stjärna.`);
+      continue;
+    }
+    for (const mapp of [...mappar].filter((m) => (m === post || m.startsWith(`${post}/`)) && filer.has(`${m}/package.json`))) {
+      if (!filer.has(`${mapp}/tsconfig.json`)) fel.push(`${mapp}/ står i exclude i rotens tsconfig.json men saknar egen tsconfig.json, så typerna prövas aldrig.`);
+      if (!las(`${mapp}/package.json`).scripts?.typer) fel.push(`${mapp}/package.json: kommandot typer saknas, så kontrollen hoppar över mappen.`);
+    }
   }
 
   // Trädet: varje paket säger vad det är och vad andra får nå.
@@ -115,7 +122,7 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
       if (!filer.has(`${mapp}/${namn}`)) fel.push(`${mapp}/ saknar ${namn}.`);
     }
   }
-  return fel.sort();
+  return [...new Set(fel)].sort();
 }
 
 if (import.meta.main) {
