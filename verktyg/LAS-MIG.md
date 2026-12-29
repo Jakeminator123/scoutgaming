@@ -10,8 +10,9 @@ Här ligger bara det som CI, hooken eller en utrullning startar. Verktygen har i
 | `repo.ts` | Säger vad som får ligga i Git: högst 1 MB per fil, inga dockor, spår, medier eller andra binära filer, inga nyckelfiler, inga brutna länkar i Markdown och ingen ny JavaScript | Hooken, och `repo.test.ts` |
 | `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också | `npm run prov` |
 | `grenvakt.test.ts` | Kör grenvaktens regel ur arbetsflödet med rätt gren, fel gren, fel konto, en push från ett annat konto och en kopia av repot | `npm run prov` |
+| `utrullning.ts` | Rullar ut spelservern på Render, låst till en commit på `main`. Nekar om databasen inte är klar, eller om tjänsten inte heter `spelserver` och är en `web_service`. Miljön ska ha `RENDER_API_KEY`, `RENDER_ARBETSYTA_ID`, `RENDER_SPELSERVER_ID`, `SPELSERVER_ADRESS`, `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` och `SCOUT_MIGRATOR_ADRESS` | `node verktyg/utrullning.ts --tjanst spelserver --commit <sha> --produktion`, efter ägarens ja |
 
-`granser.ts`, `form.ts`, `prov.ts` och `repo.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
+`granser.ts`, `form.ts`, `prov.ts`, `repo.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
 
 ## Lägga till en regel
 

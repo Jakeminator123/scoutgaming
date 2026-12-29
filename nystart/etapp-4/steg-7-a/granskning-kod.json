@@ -1,0 +1,58 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 3,
+      "fil": "verktyg/utrullning.ts",
+      "rad": 181,
+      "vad": "Steg 4 ska pröva att tjänsten hos Render är spelservern, men prövar det inte. id jämförs med samma RENDER_SPELSERVER_ID som anropet gick till, så den raden är alltid sann mot ett riktigt svar. Kvar är arbetsyta, repo och gren, som är lika för alla tjänster i samma repo. Den gamla koden jämförde också tjänstens namn (render-deploy.mjs, checkServiceRecord). Pekar variabeln på till exempel dealerworkern rullas den ut med spelserverns commit. Utan --vanta säger verktyget att allt gick bra, och loggen säger \"Tjänsten hos Render stämmer\". Kvittot för delen nämner risken, men den är inte åtgärdad.",
+      "bevis": "Kört rullaUt med påhittade svar där tjänsten hade name \"dealerworker\", type \"background_worker\" och en annan serviceDetails.url än SPELSERVER_ADRESS. Utfall: \"Tjänsten hos Render stämmer.\" och { resultat: \"skapad\" }. Raderna 181-186 jämför bara id, ownerId, repo och branch.",
+      "forslag": "Pröva något i svaret som skiljer tjänsterna åt före POST: ett fast namn eller en fast typ (web_service) i koden, eller tjänstens egen adress mot SPELSERVER_ADRESS. Lägg till ett nekat prov med en annan tjänst i samma repo."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "tjanster/realtidskanal/package.json",
+      "rad": 17,
+      "vad": "ws 8.22.0 har en känd sårbarhet med hög allvarlighet: minnet fylls av svaren på ping. Kanalen är öppen mot internet. Bryggans egen spärr (vaktaPing) håller i kanalen, men versionen ärvs av spelservern i del D, som inte har spärren. Beroendet ligger dessutom i samma PR som koden, fast AGENTS.md kräver en egen PR för ett nytt beroende. Kräver ledarens beslut, eftersom bara 8.22.0 är godkänt.",
+      "bevis": "npm audit --omit=dev: \"ws 8.0.0 - 8.22.2, Severity: high, GHSA-37g9-w4hg-h9qr\", rättad i 8.23.4. Spärren provad: 24 MB ping från en klient som inte läser gav högst 262 275 byte väntande i kanalen innan den bröts.",
+      "forslag": "Höj till 8.23.4 före merge och kör kanalens prov igen. Behåll vaktaPing. Lägg ws i en egen PR eller skriv ut undantaget."
+    },
+    {
+      "id": "kod-3",
+      "allvar": 2,
+      "fil": "tjanster/realtidskanal/start.ts",
+      "rad": 7,
+      "vad": "Ingen produktionskod anropar server.close(). Stängningen av bryggorna, 503 under stopp och koden 1011 när kanalen stänger körs därför bara i proven. När processen avslutas försvinner anslutningarna utan stängningsram. LAS-MIG.md (raderna 34, 44, 63 och 69) beskriver stoppet som något som händer i drift. Den gamla koden hade samma lucka.",
+      "bevis": "Sökning på \".close(\" och SIGTERM i tjanster/realtidskanal/*.ts: ingen anropare av serverns close utanför prov/. start.ts anropar bara skapaRealtidskanal och listen.",
+      "forslag": "Koppla process.once(\"SIGTERM\") till server.close() i start.ts, med ett prov i en riktig process på Linux. Annars: skriv i LAS-MIG.md att inget anropar stoppet i drift."
+    },
+    {
+      "id": "kod-4",
+      "allvar": 2,
+      "fil": "verktyg/LAS-MIG.md",
+      "rad": 7,
+      "vad": "Tabellen över verktygen saknar utrullning.ts, och meningen om vilka filer som har prov bredvid sig nämner den inte. Miljövariablerna som kommandot kräver står inte i något dokument utanför nystart/. Texten finns färdig i del-utrullning.json.",
+      "bevis": "Sökning på \"utrullning\" i verktyg/LAS-MIG.md ger bara den allmänna meningen på rad 3.",
+      "forslag": "Ledaren lägger in raden ur del-utrullning.json i samma PR."
+    },
+    {
+      "id": "kod-5",
+      "allvar": 2,
+      "fil": "tjanster/realtidskanal/ws.d.ts",
+      "rad": 2,
+      "vad": "Typerna för ws är skrivna för hand, och npm run typer prövar aldrig själva filen: rotens tsconfig har skipLibCheck, som hoppar över alla .d.ts. Ett felstavat typnamn i filen blir tyst any, och då slutar anropen mot ws att prövas. I dag är filen felfri.",
+      "bevis": "tsconfig.json: \"skipLibCheck\": true. Provat i en kopia: send(data: Bufer) i en ws.d.ts och w.send(42) i koden gav inget fel med skipLibCheck, och \"Cannot find name\" utan. npx tsc --skipLibCheck false är grönt på arbetskopian i dag.",
+      "forslag": "Ledaren: kör tsc med skipLibCheck false i typer, eftersom det redan är grönt. Annars @types/ws som beslutat beroende när spelservern ska använda ws."
+    },
+    {
+      "id": "kod-6",
+      "allvar": 1,
+      "fil": "tjanster/realtidskanal/prov/bunt.test.ts",
+      "rad": 41,
+      "vad": "Första fallet prövar nästan samma sak som steget \"Starta den buntade realtidskanalen och fråga hälsoadressen\" i CI-jobbet bygg: bunta start.ts, starta filen och fråga hälsan. Det är det långsammaste av kanalens prov. Det andra fallet i filen fångar också en borttagen createRequire, enligt delens eget kvitto.",
+      "bevis": ".github/workflows/ci.yml, jobbet bygg, kör npm run bygg, startar dist/start.js och söker \"lever\":true. Uppmätt: 3,2 s för fallet, av 5,9 s för alla 97 prov i steget.",
+      "forslag": "Ta bort det första fallet och behåll det andra. Det enda som försvinner är att bunten svarar 503 på bordets väg, och det prövas utan bunt i vagval.test.ts."
+    }
+  ]
+}

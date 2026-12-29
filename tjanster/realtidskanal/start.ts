@@ -1,26 +1,13 @@
 // Realtidskanalen: bordets öppna anslutning mellan webbläsaren och spelservern.
-// Stommen svarar bara på hälsofrågan. Vercel läser in filen och fångar anropet till listen,
-// så servern startar alltid, också när filen inte är den som Node startade.
-import { createServer } from 'node:http';
+// Vercel läser in filen och fångar anropet till listen, så servern startar alltid,
+// också när filen inte är den som Node startade.
 import type { AddressInfo } from 'node:net';
+import { skapaRealtidskanal } from './kanal.ts';
 
-const HALSA = '/shared-room/halsa';
-
-const server = createServer((fraga, svar) => {
-  const vag = fraga.url?.split('?')[0];
-  const lasning = fraga.method === 'GET' || fraga.method === 'HEAD';
-  const [status, innehall] =
-    vag === HALSA && lasning
-      ? [200, { lever: true, commit: process.env.VERCEL_GIT_COMMIT_SHA || null }]
-      : [404, { fel: 'Adressen finns inte.' }];
-  svar.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'private, no-store',
-    'CDN-Cache-Control': 'no-store',
-  });
-  svar.end(JSON.stringify(innehall));
-});
+const server = skapaRealtidskanal({ miljo: process.env, commit: process.env.VERCEL_GIT_COMMIT_SHA || null });
 
 server.listen(Number(process.env.PORT || 3000), () => {
   console.log(`Realtidskanalen lyssnar på port ${(server.address() as AddressInfo).port}.`);
 });
+// Vercel säger till en halv sekund före stoppet. Då hinner båda sidor av varje brygga få sin stängningsram.
+process.once('SIGTERM', () => server.close());

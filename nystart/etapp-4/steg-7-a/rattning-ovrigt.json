@@ -1,0 +1,96 @@
+{
+  "atgardade": [],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "id": "granser:GR-6",
+      "status": "Stämmer. Inte rättat: en egen PR kan bara ledaren göra",
+      "varfor": "Frågan är redan avgjord, men inte i den här arbetskopian. PROTOKOLL.md på main har raden: ws går in i en egen liten PR före realtidskanalen. Raden om att etapp 4 får ta beroenden i stegets egen PR är äldre och allmän. ws finns inte på main än",
+      "till_ledaren": [
+        "Gör PR:en från main med npm install ws@<version> --save-exact -w tjanster/realtidskanal. Provat i en kopia av main med 8.22.0: bara package-lock.json och tjanster/realtidskanal/package.json ändras. ws.d.ts kan följa med koden",
+        "main har en nyare låsfil än den här grenen. Lägg om grenen på main efter PR:en och skapa låsfilen på nytt med npm install"
+      ]
+    },
+    {
+      "id": "kod:kod-2",
+      "status": "Stämmer. Inte rättat: bara 8.22.0 är godkänt, så ledaren väljer versionen",
+      "varfor": "npm audit --omit=dev ger GHSA-37g9-w4hg-h9qr, hög allvarlighet, för ws 8.0.0 till 8.22.2. Med 8.23.4 ger den noll",
+      "till_ledaren": [
+        "Rekommendation: ta 8.23.4 direkt i PR:en för ws. Då byts versionen en gång, och spelservern i del D ärver den rättade",
+        "Provat i en kopia utanför repot med 8.23.4: ingressens och kanalens 52 prov var gröna tre gånger före rättningen av GR-1, och kanalens 54 prov tre gånger med rättarens läge klockan 23.20. Låsfilen ändras bara på raderna för ws",
+        "Mätt lokalt på Windows med tomma pingar i 10 sekunder mot bryggan före rättningen av GR-1. 8.22.0: hälsofrågan väntade som sämst 10 till 11 s, och minnet nådde 280 till 287 MB. 8.23.4: anslutningen bröts inom 0,1 s, hälsofrågan väntade som sämst 0,12 s, och minnet nådde 94 MB. Lika för en klient som läser svaren och en som inte gör det",
+        "Skyddet i 8.23.4 gäller bara när ws svarar själv: den bryter vid 60 svar som väntar. Rättningen av GR-1 sätter autoPong: false mot webbläsaren, så där måste kanalens egen spärr finnas kvar"
+      ]
+    },
+    {
+      "id": "granser:GR-7",
+      "status": "Stämmer. Inte rättat: granser.json har inget fält som säger bara, och verktyg/granser.ts ligger utanför uppdraget",
+      "varfor": "Med dagens verktyg ger en kanal som importerar pg och @scout/grund-nytt noll brott. laser_aldrig prövas bara mot filer i repot, så pg i listan hade inte hjälpt. Alla mappar i grund/ som målbilden har i dag står i raden",
+      "till_ledaren": [
+        "Ändringen nedan är provad i en kopia utanför repot: gränsprovets 26 fall och typerna är gröna, och kopian av trädet har noll brott. Det nya provet är rött med dagens verktyg. Kan gå in i del E",
+        "Platserna i granser.ts: utanfor ligger direkt efter rader. Slingan ligger före raden for (const till of kant.filer), och raderna om beroendet före raden if (!annat || annat === p) continue. Provet ligger före provet om ett felstavat fält",
+        "Raden i granser.json blir: \"tjanster/realtidskanal\": { \"laser_bara\": [\"grund/ingress\", \"ws\"] }"
+      ],
+      "granser_ts": [
+        "-// I granser.json har en rad i \"mappar\" fyra möjliga fält. En stjärna står för ett helt namn, och samma stjärna",
+        "+// I granser.json har en rad i \"mappar\" fem möjliga fält. En stjärna står för ett helt namn, och samma stjärna",
+        "+//   laser_bara    allt annat än det egna paketet, node: och det som står här fälls, också yttre paket",
+        "-type Rad = { laser?: string[]; far_lasa?: string[]; laser_aldrig?: string[] };",
+        "+type Rad = { laser?: string[]; far_lasa?: string[]; laser_aldrig?: string[]; laser_bara?: string[] };",
+        "-    const okant = Object.keys(rad).find((falt) => !['laser', 'far_lasa', 'laser_aldrig'].includes(falt));",
+        "+    const okant = Object.keys(rad).find((falt) => !['laser', 'far_lasa', 'laser_aldrig', 'laser_bara'].includes(falt));",
+        "-  const rader = (sokvag: string, over: boolean): Required<Rad>[] =>",
+        "+  const rader = (sokvag: string, over: boolean): (Required<Omit<Rad, 'laser_bara'>> & Pick<Rad, 'laser_bara'>)[] =>",
+        "-      return [{ laser: fyll(rad.laser), far_lasa: fyll(rad.far_lasa), laser_aldrig: fyll(rad.laser_aldrig) }];",
+        "+      return [{ laser: fyll(rad.laser), far_lasa: fyll(rad.far_lasa), laser_aldrig: fyll(rad.laser_aldrig), laser_bara: rad.laser_bara && fyll(rad.laser_bara) }];",
+        "+  /** Regel 1: det som en rad med laser_bara inte räknar upp. mal är en sökväg i repot eller ett yttre paket. */",
+        "+  const utanfor = (fran: string, mal: string, over = false): string | undefined => {",
+        "+    const bara = rader(fran, over).find((rad) => rad.laser_bara && !nagon(rad.laser_bara, mal, over))?.laser_bara;",
+        "+    return bara && `${del(over ? fran : posix.dirname(fran))} läser bara ${bara.join(' och ')}, inte ${mal}.`;",
+        "+  };",
+        "+",
+        "+      for (const till of [...kant.filer.filter((mal) => agare(mal) !== eget), ...(kant.yttre?.startsWith('node:') === false ? [kant.yttre] : [])]) {",
+        "+        const text = prov ? undefined : utanfor(fil, till);",
+        "+        if (text) fall(1, fil, rad, text);",
+        "+      }",
+        "+      const text = utveckling || annat === p ? undefined : utanfor(p.mapp, annat?.mapp ?? namn, true);",
+        "+      if (text) fall(1, fil, rad, `Beroendet ${namn}: ${text}`);"
+      ],
+      "granser_test_ts": [
+        "+test('regel 1: realtidskanalen läser bara ingressen och ws, också när beroendet står i package.json', () => {",
+        "+  const kanal = (beroenden: string[], kod: string) => ({",
+        "+    ...paket('grund/ingress'), 'grund/ingress/index.ts': 'export {};\\n',",
+        "+    ...paket('grund/nytt'), 'grund/nytt/index.ts': 'export {};\\n',",
+        "+    ...paket('tjanster/realtidskanal', beroenden),",
+        "+    'tjanster/realtidskanal/b.ts': 'export {};\\n',",
+        "+    'tjanster/realtidskanal/a.ts': kod,",
+        "+  });",
+        "+  inga(kanal(['grund/ingress', 'ws'], \"import 'node:http';\\nimport 'ws';\\nimport '@scout/grund-ingress/index';\\nimport './b.ts';\\n\"));",
+        "+  const svar = brott(kanal(['grund/nytt', 'pg', 'planet'], \"import 'pg';\\nimport '@scout/grund-nytt/index';\\nimport type {} from 'planet/x';\\n\"));",
+        "+  assert.deepEqual(svar.platser.map(([regel, fil, rad]) => [regel, fil.replace('tjanster/realtidskanal/', ''), rad]), [",
+        "+    [1, 'a.ts', 1], [1, 'a.ts', 2], [1, 'a.ts', 3], [1, 'package.json', 7], [1, 'package.json', 8], [1, 'package.json', 9],",
+        "+  ], svar.text);",
+        "+});",
+        "+"
+      ]
+    },
+    {
+      "id": "kod:kod-4",
+      "status": "Stämmer. Inte rättat: verktyg/ ligger utanför uppdraget",
+      "varfor": "verktyg/LAS-MIG.md nämner inte utrullning.ts. Texten i del-utrullning.json är för gammal: rättningen av GR-2 och GR-3 gav två nya variabler och ett krav på tjänstens namn. Texten nedan är läst mot koden",
+      "till_ledaren": [
+        "Ny rad sist i tabellen: | `utrullning.ts` | Rullar ut spelservern på Render, låst till en commit på `main`. Nekar om databasen inte är klar, eller om tjänsten inte heter `spelserver` och är en `web_service`. Miljön ska ha `RENDER_API_KEY`, `RENDER_ARBETSYTA_ID`, `RENDER_SPELSERVER_ID`, `SPELSERVER_ADRESS`, `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` och `SCOUT_MIGRATOR_ADRESS` | `node verktyg/utrullning.ts --tjanst spelserver --commit <sha> --produktion`, efter ägarens ja |",
+        "Meningen under tabellen: `granser.ts`, `form.ts`, `prov.ts`, `repo.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`."
+      ]
+    },
+    {
+      "id": "laget klockan 23.20",
+      "status": "Jag har bara skrivit det här kvittot",
+      "varfor": "lint, granser och form är gröna, och proven i grund/ingress (24), tjanster/realtidskanal (54) och verktyg (107, och 1 tillåtet överhoppat) också. npm run typer är röd på två filer som realtidskanalens rättare arbetar i: prov/hjalp.ts rad 146 (allowSynchronousEvents och autoPong saknas) och prov/start.test.ts rad 27 (stdout kan vara null)",
+      "till_slutkontrollen": [
+        "Kör npm run typer igen när realtidskanalens rättare är klar",
+        "Pröva att tjanster/realtidskanal/LAS-MIG.md säger det nya om ping: där står att ws svarar själv, och mot webbläsaren är autoPong nu false"
+      ]
+    }
+  ]
+}

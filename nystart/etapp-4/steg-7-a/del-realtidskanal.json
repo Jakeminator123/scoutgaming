@@ -1,0 +1,59 @@
+{
+  "filer": [
+    "tjanster/realtidskanal/start.ts",
+    "tjanster/realtidskanal/kanal.ts",
+    "tjanster/realtidskanal/handslag.ts",
+    "tjanster/realtidskanal/brygga.ts",
+    "tjanster/realtidskanal/ws.d.ts",
+    "tjanster/realtidskanal/LAS-MIG.md",
+    "tjanster/realtidskanal/prov/hjalp.ts",
+    "tjanster/realtidskanal/prov/buntprov.ts",
+    "tjanster/realtidskanal/prov/brygga.test.ts",
+    "tjanster/realtidskanal/prov/handslag.test.ts",
+    "tjanster/realtidskanal/prov/vagval.test.ts",
+    "tjanster/realtidskanal/prov/bunt.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 37,
+    "nya_fall": 38,
+    "grona": 40,
+    "roda": [],
+    "not": "Fall på toppnivå. 29 gamla fall blev 27, och 11 är nya. De 40 gröna är de 38 och de två i start.test.ts, som är orört. Fördelning: brygga 12, vagval 11, handslag 13, bunt 2, start 2. 24 körningar under last, åtta åt gången, var gröna (utan bunt)."
+  },
+  "sett_falla": [
+    "70 olika brytningar i den färdiga koden provades, en i taget, och 69 fällde minst ett prov. Undantaget är raden 'if (stanger) return;' i brygga.ts: den hindrar bara att nya klockor startas när bryggan redan stänger, och det syns inte utifrån",
+    "Kanalen mot provaIngress: ett extra huvud, och origin borttaget",
+    "Utan inställning: felet från lasIngress fångas inte, värdet skrivs i loggen, och kravet på inställning tas bort",
+    "Anslutningshuvudet: prövningen tas bort, och huvudet skickas inte vidare",
+    "Avbrott medan svaret skrivs: felhanteraren tas bort",
+    "Bunten: raden om createRequire tas bort i provets kopia av kommandot. Då faller båda fallen med 'Dynamic require of \"events\" is not supported'",
+    "Svar på ping: kontrollen tas bort, för var sida",
+    "Vanliga anrop: HEAD, CDN-Cache-Control och 503 vid stängning tas bort, en i taget",
+    "Avbryt: flaggan avbruten och det sista provet av slutet tas bort",
+    "Nekat försök släpper båda: uttaget stängs inte efter svaret",
+    "Ogiltig nyckel: bryggan avbryts inte när uttaget stängs",
+    "Tid och onåbar spelserver: händelsen close och fångsten av kast tas bort"
+  ],
+  "struket": [
+    { "vad": "platform-websocket 62", "varfor": "GPU-workerns bindning är borta" },
+    { "vad": "platform-room-socket 104, 112, 118", "varfor": "Frågetilläggen för chatt och tal är borta. Att alla frågor nekas prövas i vagval.test.ts" },
+    { "vad": "platform-room-socket 183", "varfor": "Talets biljetter och workerns nyckel är borta. De gamla vägarna ger 404 i vagval.test.ts" },
+    { "vad": "platform-native-websocket 113", "varfor": "Webben har inga egna anslutningar längre" },
+    { "vad": "platform-native-websocket 300", "varfor": "Prövar talets ljud mot GPU-workern" },
+    { "vad": "platform-native-websocket 289 (inte struket, väntar)", "varfor": "Kör webbläsarens klient, som kommer i etapp 5, steg 2" }
+  ],
+  "avvikelser": [
+    "Tillägg i bryggan: svaren på motpartens ping räknas in i taket på 256 kB, annars 1013. ws 8.22.0 svarar själv på varje ping utan tak. Uppmätt mot kanalen lokalt med en klient som inte läser: 63 MB väntade efter 65 MB ping utan kontrollen, och 0,26 MB innan anslutningen stängdes med den",
+    "Tillägg i handslaget: en uppgradering till något annat än websocket ger 426 innan spelservern kontaktas, som i den gamla koden. Planens tabell saknar raden",
+    "Tillägg i handslaget: webbläsaren som stänger sin sida före 101 släpper spelserverns anslutning direkt. I den gamla koden låg den kvar tills handslagets tid gick ut",
+    "Tillägg i handslaget: ett nekat försök stänger anslutningen när svaret är skrivet. I den gamla koden kunde webbläsaren hålla den öppen",
+    "Kanalen har ingen egen kontroll av underprotokoll. ws nekar själv ett 101 med underprotokoll när inget är begärt, och det blir 502. Prövat över en riktig anslutning",
+    "ws.d.ts: medlemmen ping är tillagd, och protocol och WebSocketServer.close är borttagna eftersom koden inte använder dem",
+    "Kakans gräns på 16 384 tecken nås inte i praktiken: Node svarar 431 när alla huvuden tillsammans är över 16 kB. Gränsen prövas därför utan nät",
+    "Den gamla bryggans villkor är sammanförda där två rader gjorde samma sak. Koderna och tiderna är desamma"
+  ],
+  "till_ledaren": [
+    "Höj gärna ws till 8.23.4 före merge, enligt förberedelsens fynd. Taket i bryggan stoppar minnesfyllningen också på 8.22.0, så det är inte längre ett hinder i kanalen. Spelserverns egen WebSocket i del D behöver samma skydd eller den nyare versionen",
+    "Inte provat: Vercels eget bygge med ws. Reservvägen står kvar i LAS-MIG.md. vercel.json är orörd"
+  ]
+}
