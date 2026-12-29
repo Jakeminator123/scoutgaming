@@ -99,6 +99,15 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
     }
   }
 
+  // Paket som rotens tsconfig hoppar över, till exempel de med React. Utan egna inställningar och eget typer prövas de aldrig.
+  const undantag = filer.has('tsconfig.json') ? (/"exclude"\s*:\s*\[([^\]]*)\]/.exec(readFileSync(join(rot, 'tsconfig.json'), 'utf8'))?.[1] ?? '') : '';
+  for (const [, mapp] of undantag.matchAll(/"([^"*]+)"/g)) {
+    const fil = `${mapp}/package.json`;
+    if (!mapp || !filer.has(fil)) continue;
+    if (!filer.has(`${mapp}/tsconfig.json`)) fel.push(`${mapp}/ står i exclude i rotens tsconfig.json men saknar egen tsconfig.json, så typerna prövas aldrig.`);
+    if (!las(fil).scripts?.typer) fel.push(`${fil}: kommandot typer saknas, så kontrollen hoppar över mappen.`);
+  }
+
   // Trädet: varje paket säger vad det är och vad andra får nå.
   for (const mapp of mappar) {
     if (!/^(?:(?:ytor|tjanster|innehall|visning|grund|prov)\/[^/]+|spel\/[^/]+(?:\/klient)?)$/.test(mapp)) continue;

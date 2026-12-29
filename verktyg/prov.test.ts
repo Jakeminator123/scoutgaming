@@ -122,3 +122,10 @@ test('slutkoden följer proven, och ett argument begränsar körningen till en m
   assert.match(alla.text, /avsiktligt/);
   assert.equal(kor(filer, 'finns-inte').slutkod, 1);
 });
+
+test('mer än en mapp nekas, i stället för att bara den första körs', () => {
+  const svar = kor({ 'a/x.test.ts': GRONT, 'b/y.test.ts': ROTT }, 'a', 'b');
+  assert.equal(svar.slutkod, 1);
+  assert.match(svar.text, /högst en mapp/);
+  assert.doesNotMatch(svar.text, /går/);
+});

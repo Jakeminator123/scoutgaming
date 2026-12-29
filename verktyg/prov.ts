@@ -75,6 +75,10 @@ async function korProv(filer: string[]): Promise<string[]> {
 }
 
 if (import.meta.main) {
+  if (process.argv.length > 3) {
+    console.error('Ange högst en mapp. Utan mapp körs alla prov.');
+    process.exit(1);
+  }
   const start = (process.argv[2] ?? '.').replaceAll('\\', '/').replace(/\/+$/, '');
   if (!existsSync(start)) {
     console.error(`Mappen ${start} finns inte.`);

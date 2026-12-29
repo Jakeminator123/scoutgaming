@@ -190,6 +190,15 @@ test('trädet: det som Vercel bygger säger sin Node-version och har kommandona'
   }
 });
 
+test('trädet: ett paket som rotens tsconfig hoppar över har egna inställningar och eget typer', () => {
+  const rot = { 'tsconfig.json': '{\n  // React.\n  "exclude": ["ytor", "visning/utseende", "nystart", "**/dist"]\n}\n' };
+  const utseende = { ...rot, 'visning/utseende/LAS-MIG.md': '', 'visning/utseende/tsconfig.json': '{}', 'visning/utseende/package.json': JSON.stringify({ scripts: { typer: 'tsc' } }) };
+  assert.deepEqual(brott(rot), []);
+  assert.deepEqual(brott(utseende), []);
+  ettBrott(brott(utseende, ['visning/utseende/tsconfig.json']), /^visning\/utseende\/ står i exclude .* saknar egen tsconfig\.json/);
+  ettBrott(brott({ ...utseende, 'visning/utseende/package.json': '{}' }), /^visning\/utseende\/package\.json: kommandot typer saknas/);
+});
+
 test('kommandot skriver ut brotten och slutar med kod 1', () => {
   const kor = (till: Record<string, string>) =>
     iTrad({ ...HELT, ...till, 'granser.json': JSON.stringify(INSTALLNING) }, (cwd) =>
