@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 3,
+      "fil": "prov/klick/package.json",
+      "vad": "playwright-core 1.66.1 är ett nytt beroende men går in i samma leverans som koden som använder det. AGENTS.md och ledarens avgörande för ledet säger att ett nytt beroende går in i en egen PR, och protokollets undantag gäller bara etapp 4. Kvittona och planen stöder avsteget på dorrar-5.md, men den nämner inte beroendet. Bara förplanens rad om F3 gör det.",
+      "bevis": "git diff package-lock.json lägger till node_modules/playwright-core, som inte finns i F1 eller F2. En sökning på playwright i dorrar-5.md ger noll träffar. Dess rad 9 säger bara att F3 skapar paketet prov/klick. Ändå står det i plan.md avsnitt 5, del-provdocka.json och hopsattning.json att dorrar-5.md säger så. nystart/PROTOKOLL.md rad 247: regeln om en egen PR gäller efter etapp 4.",
+      "forslag": "Lägg prov/klick/package.json, LAS-MIG.md och låsfilens rader i en egen commit och PR före F3, som F1 och F2 gjorde. Vill ledaren behålla undantaget: skriv det som ledarens beslut i PR:ens text, och rätta hänvisningen till dorrar-5.md i plan.md och de två kvittona."
+    },
+    {
+      "id": "granser-2",
+      "allvar": 2,
+      "fil": "prov/klick/sida/start.ts",
+      "vad": "Koden i prov/klick/sida körs i webbläsaren men prövas inte av regel 7 i granser.ts (det som aldrig får nå webbläsaren), eftersom allt under prov/ räknas som prov. Inget når serverns dörrar i dag: sida/ läser bara three och paketets egna filer. Men paketet ska växa med fler scener och med spelserver och databas i samma paket, och provet i provsida.test.ts fångar bara Node-moduler.",
+      "bevis": "Prövat i en tillfällig kopia: ett påhittat paket grund/planbok utan Node-moduler, tillagt i devDependencies och importerat vid namn i sida/start.ts. npm run granser och npm run form gav inget brott för filen, och esbuild tog med plånbokens kod i webbläsarens fil. Samma import i en fil med 'use client' i ytor/webb gav regel 7. Orsaken är !arProv(fil) i arKlient i verktyg/granser.ts.",
+      "forslag": "Skriv det under till_ledaren: låt arKlient i verktyg/granser.ts också räkna prov/klick/sida/ som klientkod, med ett prov (F4 rör ändå granser.ts). Det gör regeln hårdare och ger noll brott i dag."
+    }
+  ]
+}

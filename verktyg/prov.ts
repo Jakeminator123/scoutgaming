@@ -15,6 +15,12 @@ const FAR_HOPPAS_OVER = new Set([
   'verktyg/repo.test.ts: repot: storlek och filtyper i varje commit i PR:en',
 ]);
 
+/** Mappar vars prov bara körs när en mapp anges. Formen prövas alltid, också där. */
+const BARA_MED_MAPP = [
+  // Proven öppnar en startad sida i datorns Chrome, och den finns inte överallt där hela körningen går.
+  { mapp: 'prov/klick/startat/', kors: 'node verktyg/prov.ts prov/klick' },
+];
+
 /** Sant om filen hämtar något som skapar prov. En hjälpfil får hämta till exempel after. */
 const skaparProv = (kod: string): boolean =>
   lasImporter(kod).importer.some(
@@ -75,7 +81,15 @@ if (import.meta.main) {
     process.exit(1);
   }
   const { filer, fel } = hittaProv(process.cwd().replaceAll('\\', '/'), start);
-  if (fel.length === 0) fel.push(...(await korProv(filer)));
+  let attKora = filer;
+  for (const { mapp, kors } of process.argv[2] === undefined ? BARA_MED_MAPP : []) {
+    const antal = attKora.filter((fil) => fil.startsWith(mapp)).length;
+    if (antal === 0) continue;
+    console.log(`Provfiler i ${mapp} som inte körs här: ${antal}. De körs med: ${kors}`);
+    attKora = attKora.filter((fil) => !fil.startsWith(mapp));
+    if (attKora.length === 0) fel.push('Hittade inga andra provfiler.');
+  }
+  if (fel.length === 0) fel.push(...(await korProv(attKora)));
   if (fel.length > 0) {
     console.error(`\n${fel.join('\n')}`);
     process.exitCode = 1;
