@@ -1,0 +1,522 @@
+{
+  "id": "games",
+  "repo": "games",
+  "sha": "ef1210e7b4e256ad465c5b4467e0876b507f4a2f",
+  "vad": "Games är en lokal Next-studio (localhost:4351) med en Python-motor som bygger en rollneutral 3D-person från foton, film eller webbkamera, sätter blackjackrörelser på dess egen rigg och exporterar GLB eller film. Den har tre delar: Personstudio (motor/), Rörelsestudio (rorelser/, spel/) och Produktion (produktion/, studio/grund). All persondata och alla rörelsefiler ligger utanför git i material/.",
+  "delar": [
+    {
+      "namn": "Personstudions UI och API (intag, urval, förlagor, byggkö, granskning)",
+      "mappar": [
+        "app/personer",
+        "app/api/personer",
+        "app/api/personflode",
+        "app/api/personbygge",
+        "app/api/underlag",
+        "studio/personer",
+        "studio/insamling.ts"
+      ],
+      "antal_filer": 20,
+      "sprak": "TypeScript/TSX, CSS",
+      "vad": "Skapar person, tar emot foton/film/webbkamera, visar fem porträttförslag, styr beställning hos Meshy, lokal riggkö, mimikprov och handstorlek.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "Det här är dealer-ytan som ska byggas. Men rutterna startar lokala Python-processer, skriver i material/ och har bara localhost-kontroll, så API-lagret måste skrivas om mot konton, bolag, jobbkö och blob.",
+      "ny_plats": "apps/dealers (egen yta); API:t lägger jobb i kö i stället för execFile",
+      "beror_pa": [
+        "studio/server",
+        "motor",
+        "gemensamt",
+        "rorelser/rigg"
+      ]
+    },
+    {
+      "namn": "Mätmotor och bildurval",
+      "mappar": [
+        "motor/*.py",
+        "motor/*.html",
+        "motor/README.md"
+      ],
+      "antal_filer": 30,
+      "sprak": "Python",
+      "vad": "Läser kamera/film/foton, mäter med MediaPipe, väljer porträtt och reserver, versionerar personen med SHA-256-kvitton, kö för riggbygget (motor/bygg.py), handprofil.",
+      "skick": "klart",
+      "dom": "TA_IN",
+      "skal": "Första halvan av kedjan 'grundperson'. Arkivimport och F0-hjälpare (importera.py, f0_visning.py, filmreferens.py, rorelsebank.py, bestallning.py-simulering, rapport.html, tagningar.py) kan lämnas efter genomgång.",
+      "ny_plats": "services/dealer-worker (Python)",
+      "beror_pa": [
+        "motor/modeller",
+        "ffmpeg/ffprobe",
+        "mediapipe, numpy, opencv, pillow"
+      ]
+    },
+    {
+      "namn": "MediaPipe-modeller",
+      "mappar": [
+        "motor/modeller"
+      ],
+      "antal_filer": 4,
+      "sprak": "binär + licens",
+      "vad": "face_landmarker (3,8 MB), hand_landmarker (7,8 MB), pose_landmarker_heavy (30,7 MB), Apache 2.0; avtrycken låsta i motor/bygge/lokalt.py.",
+      "skick": "klart",
+      "dom": "TA_IN",
+      "skal": "Krävs för mätning och rigg. Ligger direkt i git utan LFS; bör hämtas in i workerns avbild med kontrollsumma.",
+      "ny_plats": "services/dealer-worker (avbild, inte git)",
+      "beror_pa": []
+    },
+    {
+      "namn": "Förlagor och 3D via Meshy",
+      "mappar": [
+        "motor/forlagor"
+      ],
+      "antal_filer": 11,
+      "sprak": "Python, en .mjs",
+      "vad": "Beställningsjournal med godkännanden, idempotens och dygnsbudget; bildredigering och multi-image-to-3D; kontroll, val och lokal förenkling av GLB.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "Enda vägen från porträtt till 3D-yta. Enligt granskningen 29 dec provat mot simulerade svar, ingen ny betald leverans verifierad. Budgeten (100/400 krediter) är global och filbaserad och måste bli per bolag.",
+      "ny_plats": "services/dealer-worker (orderlogik); journal och budget i Neon",
+      "beror_pa": [
+        "Meshy API",
+        "Blender 5.3",
+        "meshoptimizer"
+      ]
+    },
+    {
+      "namn": "Lokal personrigg (kropp, mun, tal, slutprov)",
+      "mappar": [
+        "motor/bygge"
+      ],
+      "antal_filer": 42,
+      "sprak": "Python (numpy, scipy, Blender-skript)",
+      "vad": "Gör en origgad A-pose-GLB till grundperson.glb: 114 leder, 57 ansiktsformer, hudvikter, blick, mun och talformer, med slutkontroll. Ca 189 s i provet enligt granskningen.",
+      "skick": "klart",
+      "dom": "TA_IN",
+      "skal": "Kärnan och svårast att återskapa. Ca 7 600 rader Python som inte bör skrivas om till TypeScript. CPU-bunden. Visuell acceptans per person krävs fortfarande.",
+      "ny_plats": "services/dealer-worker",
+      "beror_pa": [
+        "Blender 5.3",
+        "riggens egna Python-paket",
+        "gemensamt/rigg/leder.json",
+        "gemensamt/rigg/mimik.json"
+      ]
+    },
+    {
+      "namn": "Gemensamma kontrakt (id, höjd, lednamn, mimik, handprofiler, bildrecept)",
+      "mappar": [
+        "gemensamt"
+      ],
+      "antal_filer": 6,
+      "sprak": "TypeScript, JSON",
+      "vad": "Delas av TS och Python: person-id, referenshöjd 173 cm, 45 obligatoriska leder, 51+6 mimiksignaler, porträttvinklar och modellmål.",
+      "skick": "klart",
+      "dom": "TA_IN",
+      "skal": "Redan uppbyggt som gemensamt paket och gränsen mellan app och worker.",
+      "ny_plats": "packages/dealer-contract",
+      "beror_pa": []
+    },
+    {
+      "namn": "Riggdrivning i three.js",
+      "mappar": [
+        "rorelser/rigg"
+      ],
+      "antal_filer": 16,
+      "sprak": "TypeScript",
+      "vad": "Laddar GLB, kontrollerar leder och vikter, driver kropp, händer, huvud, ansikte och kort; individuell anpassning mot bord, sarg, armbågslyft och fingergrepp.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "Nödvändig för förhandsvisning och export. Härstammar ur Casino (figure-model.ts ca 1 200 rader, table-live.ts) och bär casinobordets mått; bordsmåtten måste brytas ut till en scenprofil.",
+      "ny_plats": "packages/dealer-rig",
+      "beror_pa": [
+        "three 0.180",
+        "gemensamt",
+        "casinobordets geometri (standarden/table-live.ts)"
+      ]
+    },
+    {
+      "namn": "Rörelsebank och gester (register)",
+      "mappar": [
+        "rorelser"
+      ],
+      "antal_filer": 13,
+      "sprak": "TypeScript, JSON",
+      "vad": "Slår upp 215 spår med avtryck (bank.json, kallor.json), kortbana, gester, mellanposer, räckvidd.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "Koden och registret behövs, men själva spårfilerna ligger bara lokalt i material/bank (1,5 GB inkl. filmer). Utan dem är registret värdelöst. Id och källor bär namnet Danilo och bör döpas neutralt.",
+      "ny_plats": "packages/motion-bank (kod och register), spårfilerna i Blob",
+      "beror_pa": [
+        "material/bank (lokalt)",
+        "rorelser/rigg"
+      ]
+    },
+    {
+      "namn": "Blackjacks rörelseplan",
+      "mappar": [
+        "spel/blackjack"
+      ],
+      "antal_filer": 20,
+      "sprak": "TypeScript, JSON",
+      "vad": "Kopplar spelhandling till standardspår: Level 1 (första given), Level 2 (split, dealerkort, insamling), Level 3 (svep, pekningar, försäkring, marker), 7 platser. Ingen spelmotor eller utfall.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "Enda befintliga översättningen från spelhändelse till dealerrörelse. Inte kopplad till någon spelserver. Referensfiler och serier.json kan sannolikt lämnas.",
+      "ny_plats": "packages/dealer-choreography, anropas av blackjackklienten",
+      "beror_pa": [
+        "rorelser",
+        "blackjackserverns händelser"
+      ]
+    },
+    {
+      "namn": "Produktion och uttag (GLB-export, scenprofil, film)",
+      "mappar": [
+        "produktion",
+        "studio/grund",
+        "app/api/uttag",
+        "app/api/grundfilm",
+        "app/api/efterarbete",
+        "app/api/dealerglb",
+        "verktyg/film"
+      ],
+      "antal_filer": 19,
+      "sprak": "TypeScript, Python (efterarbete.py)",
+      "vad": "Bakar Level 1-3 som tre animationer i personens GLB med kvitto; scenhöjd per roll; renderar film i webbläsaren och kodar med FFmpeg.",
+      "skick": "halvklart",
+      "dom": "TA_IN",
+      "skal": "GLB-exporten och scenprofilen är produkten som lämnas till spelet. Filmuttaget bygger på bildrutor från en öppen webbläsare och går inte att köra som serverjobb i nuvarande form.",
+      "ny_plats": "packages/dealer-rig (bakning körs i Node i dealer-worker); filmuttag avgörs efter val 3D eller video",
+      "beror_pa": [
+        "rorelser",
+        "spel/blackjack",
+        "ffmpeg"
+      ]
+    },
+    {
+      "namn": "Rörelsestudio, översikt och 3D-scen",
+      "mappar": [
+        "app/page.tsx",
+        "app/rorelser",
+        "app/granska",
+        "app/api/rorelseklipp",
+        "app/api/media",
+        "app/api/status",
+        "app/api/dealers",
+        "app/studio.css",
+        "app/layout.tsx",
+        "studio/*.ts(x)",
+        "studio/level-1"
+      ],
+      "antal_filer": 34,
+      "sprak": "TypeScript/TSX, CSS",
+      "vad": "Studio.tsx (ca 1 100 rader), spelare, nodkarta, klippgranskning, serier, 3D-bord, översikt och den äldre dealer-registreringen.",
+      "skick": "halvklart",
+      "dom": "OSAKER",
+      "skal": "Scen, spelare och riggjämförelse behövs för att godkänna en dealer. Banköversikt, Level-granskning, serieredigering och gamla dealerposter är utvecklingsverktyg. Bygg ett litet granskningssteg i nya ytan och lämna resten.",
+      "ny_plats": "apps/dealers (granska och godkänn)",
+      "beror_pa": [
+        "studio/server",
+        "rorelser",
+        "spel"
+      ]
+    },
+    {
+      "namn": "Lokal server och fillagring",
+      "mappar": [
+        "studio/server"
+      ],
+      "antal_filer": 19,
+      "sprak": "TypeScript",
+      "vad": "Läser och skriver material/ med kvitton, startar Python, bygger klipp och paket, localhost-spärr.",
+      "skick": "halvklart",
+      "dom": "LAMNA",
+      "skal": "Hela lagrings- och åtkomstmodellen ersätts av Neon, Blob och jobbkö. Skrivreglerna (frysta versioner, SHA-256, atomisk publicering) är värda att ta med som krav.",
+      "ny_plats": "-",
+      "beror_pa": [
+        "material/"
+      ]
+    },
+    {
+      "namn": "Prov, jämförelser och arkivklipp",
+      "mappar": [
+        "app/prov",
+        "studio/prov",
+        "studio/arkiv",
+        "app/api/juliusfilm",
+        "verktyg/armbagsprov"
+      ],
+      "antal_filer": 30,
+      "sprak": "TypeScript, Python",
+      "vad": "Specialprov för Julius, P1, split, anpassning, F0-arkivet och armbågsprovet med 0/5/23 hjälpleder.",
+      "skick": "klart",
+      "dom": "LAMNA",
+      "skal": "Engångsmätningar bundna till namngivna personer och klipp.",
+      "ny_plats": "-",
+      "beror_pa": []
+    },
+    {
+      "namn": "Kommandoradsverktyg",
+      "mappar": [
+        "verktyg"
+      ],
+      "antal_filer": 13,
+      "sprak": "TypeScript, mjs, Python",
+      "vad": "Dealerexport, status, kontroll, pipeline, rörelsebas, Meshy-miljöisolering, personjämförelse.",
+      "skick": "klart",
+      "dom": "OSAKER",
+      "skal": "dealer.ts (exportplan och kvitto), prova-glb.ts och meshy-miljo.mjs:s nyckelisolering är värda att föra över; resten hör till den lokala installationen.",
+      "ny_plats": "dealer-worker (export), övrigt lämnas",
+      "beror_pa": [
+        "studio/server",
+        "produktion"
+      ]
+    },
+    {
+      "namn": "Tester",
+      "mappar": [
+        "tester"
+      ],
+      "antal_filer": 97,
+      "sprak": "TypeScript, Python, testbilder",
+      "vad": "Node- och Python-tester; 39 filer i tester/s010 är personfria gråfält. Granskningen 29 dec anger 249 av 249 gröna (inte kört av mig).",
+      "skick": "klart",
+      "dom": "OSAKER",
+      "skal": "Tester som skyddar rigg, export, beställningsskydd och mätning följer med sin kod. Tester för F0, Julius, P1, klipp och basmapp går med det som lämnas.",
+      "ny_plats": "bredvid respektive paket och worker",
+      "beror_pa": [
+        "delar av testerna kräver lokalt material"
+      ]
+    },
+    {
+      "namn": "Dokumentation",
+      "mappar": [
+        "dokumentation"
+      ],
+      "antal_filer": 22,
+      "sprak": "Markdown, HTML, JS, PDF",
+      "vad": "Arkitektur, kontrakt, personbygge, Meshy-flöde, rörelsebank, material samt arkiv med gamla skisser.",
+      "skick": "klart",
+      "dom": "LAMNA",
+      "skal": "Skrivs om för den nya strukturen. GAMES-KONTRAKT.md, PERSONBYGGE.md och FORLAGOR.md är facit under flytten; arkiv/ lämnas helt.",
+      "ny_plats": "-",
+      "beror_pa": []
+    },
+    {
+      "namn": "Rotfiler",
+      "mappar": [
+        "package.json",
+        "requirements.txt",
+        "next.config.ts",
+        "proxy.ts",
+        "tsconfig.json",
+        "README.md",
+        "AGENTS.md",
+        ".gitignore",
+        ".gitattributes",
+        "package-lock.json"
+      ],
+      "antal_filer": 10,
+      "sprak": "JSON, TS, text",
+      "vad": "Next-app på port 4351, Node 24, Python-krav.",
+      "skick": "klart",
+      "dom": "LAMNA",
+      "skal": "Ersätts av scoutgamings egna. Versionslåsen i requirements följer med till workern.",
+      "ny_plats": "-",
+      "beror_pa": []
+    }
+  ],
+  "bygge": {
+    "ramverk": "Next 16.4 / React 19.3 / three 0.180, Node 24 (>=24.15), TypeScript 5.9; Python 3.13 i två miljöer (.venv mätning: mediapipe 1.2.2, numpy 2.5.4, opencv-contrib 5.0, pillow 13; rigg: numpy 2.4.4, scipy 1.17.1, opencv 4.13, pillow 12.1); Blender 5.3; FFmpeg/ffprobe med zscale och tonemap",
+    "kommandon": [
+      "npm ci",
+      "py -3.13 -m venv .venv + pip install -r requirements.txt",
+      "py -3.13 -m venv .venv-rigg + pip install -r motor/bygge/requirements.txt",
+      "npm run rorelsebas -- <gamla games>",
+      "npm run dev",
+      "npm run kontroll",
+      "npm run dealer -- <person-id> <riggversion>",
+      "python -m motor.bygg ny|kor|nasta|lista",
+      "python -B -m unittest discover -s tester -p test_*.py"
+    ],
+    "ingangar": [
+      "app/page.tsx",
+      "app/personer/page.tsx",
+      "app/rorelser/page.tsx",
+      "motor/__main__.py",
+      "motor/bygg.py",
+      "motor/forlagor/__main__.py",
+      "verktyg/dealer.ts"
+    ]
+  },
+  "innehall": [
+    {
+      "typ": "dealer",
+      "id": "grund (grunddockan, ursprung Casino; referens för alla spår)",
+      "var": [
+        "material/dealers/grund",
+        "material/bas",
+        "studio/bord.ts"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "jens (F0, äldre referens med egna filmer)",
+      "var": [
+        "material/dealers/jens",
+        "studio/arkiv/f0.ts",
+        "spel/blackjack/referenser/f0.json"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "julius (godkänd referens för armbågslyft)",
+      "var": [
+        "material/dealers/julius",
+        "material/personer/julius",
+        "app/prov/julius"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "asgar",
+      "var": [
+        "material/personer",
+        "material/personfloden",
+        "material/byggjobb"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "hugo",
+      "var": [
+        "material/personer",
+        "material/personfloden",
+        "material/byggjobb"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "nora",
+      "var": [
+        "material/personer",
+        "material/personfloden",
+        "material/byggjobb"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "joey",
+      "var": [
+        "material/personer",
+        "material/byggjobb"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "dealer",
+      "id": "mira",
+      "var": [
+        "material/personer"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "prov",
+      "id": "exempel, serietest",
+      "var": [
+        "material/personer"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "klipp",
+      "id": "rörelsebank, 215 spår med dockfilmer",
+      "var": [
+        "material/bank (ca 1,5 GB)",
+        "registret rorelser/bank.json och kallor.json ligger i git"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "klipp",
+      "id": "Level 1-3 och Extramaterial",
+      "var": [
+        "material/bas",
+        "material/uttag (ca 2,6 GB)"
+      ],
+      "lagring": "lokalt"
+    },
+    {
+      "typ": "bord",
+      "id": "referensbord och spelbord (3D i kod)",
+      "var": [
+        "studio/bord.ts",
+        "rorelser/rigg/standarden/table-live.ts"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "modell",
+      "id": "MediaPipe face, hand, pose",
+      "var": [
+        "motor/modeller"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "prov",
+      "id": "S-010 gråfält, ojamn-90.mp4",
+      "var": [
+        "tester/s010",
+        "tester/ojamn-90.mp4"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "prov",
+      "id": "handprov/tagningar ur Casino-klipp",
+      "var": [
+        "dokumentation/arkiv",
+        "spel/blackjack/referenser"
+      ],
+      "lagring": "git"
+    }
+  ],
+  "moln": [
+    {
+      "tjanst": "Meshy API v2",
+      "vad": "Enda externa tjänsten i koden: helfigur och flervyer (gpt-image-2 eller sunburst), multi-image-to-3D (meshy-7.5, textur meshy-7). Ca 54-64 krediter per person utan omtag. Avstängd som förval; bara godkända bilder skickas.",
+      "var": "motor/forlagor/meshy.py, verktyg/meshy-miljo.mjs; miljönamn GAMES_MESHY_API_KEY, MESHY_API_KEY, GAMES_MESHY_LIVE"
+    },
+    {
+      "tjanst": "Ingen driftsättning",
+      "vad": "Ingen Vercel, Neon, Blob, Render eller GPU-tjänst används. Ingen CI-fil i repot.",
+      "var": "proxy.ts, studio/server/lokal.ts (spärr till 127.0.0.1)"
+    }
+  ],
+  "luckor": [
+    "Roll: inget innehåll för roll (klädsel, namn, personlighet, röst); steg 07-08 är manuell filregistrering.",
+    "Inget tal, TTS eller läppsynk mot ljud; bara munformer i riggen.",
+    "Ingen koppling till spelserver eller spelklient; rörelseplanen väljer inget utfall.",
+    "Inga konton, bolag, databas, molnlagring eller jobbkö; lås och budget är lokala filer.",
+    "Kropp uppskattas och händer genereras ur porträtt; full visuell acceptans av rörelser och riggar saknas (22 rörelser markerade för granskning enligt dokumentationen).",
+    "Ny fysisk skanning och ny betald Meshy-leverans är inte verifierade enligt granskningen 29 dec.",
+    "Linuxdrift av riggkedjan är oprövad (skattning); dokumenterad drift är Windows.",
+    "Filmuttaget kräver en webbläsare med 3D-vyn öppen.",
+    "Kommersiella villkor för Meshy-genererade personer och rättigheter/GDPR för skannade ansikten är inte utredda i repot.",
+    "Jag läste inte all källkod; skick bygger på README, dokumentation, filstorlekar och stickprov. Inga tester eller byggen kördes."
+  ],
+  "viktigast": [
+    "Grundperson-kedjan är verklig och sammanhängande: foton/film/kamera, MediaPipe-urval, Meshy (bild och 3D, betalt), lokal rigg i Python och Blender 5.3, frusen grundperson.glb (114 leder, 57 ansiktsformer) och GLB-export med tre blackjackanimationer; 'roll' finns däremot bara som en höjdprofil och manuell filregistrering, och tal/röst saknas helt.",
+    "Kravet att allt skrivs i TypeScript krockar med motorn: ca 14 000 rader Python (ca 7 600 i själva riggen) bygger på numpy, scipy, MediaPipe och Blender, så ledaren bör besluta om ett uttalat Python-undantag för en dealer-worker.",
+    "Rörelsespåren, grunddockans GLB och alla personer finns INTE i git utan bara i games/material (hela mappen 25 GB) på den här datorn; säkerhetskopiera minst material/bank, bas, dealers och personer innan något rensas, annars går rörelserna inte att återskapa.",
+    "Förslag: egen app apps/dealers, en services/dealer-worker (Python 3.13, Blender 5.3, FFmpeg, Node för GLB-bakningen; CPU räcker för huvudkedjan) och paketen dealer-contract, dealer-rig, motion-bank och dealer-choreography; dagens studio-worker och GPU-workers behövs inte för games-kedjan.",
+    "Allt är byggt för en ensam användare på localhost med filer som databas: konton, bolagsisolering, Neon/Blob, jobbkö, budget per bolag och samtycke/radering av biometriskt material (ansikten) måste byggas nytt.",
+    "Games ger 3D (GLB och film renderad ur 3D), inte fotorealistisk video; om blackjackbordet från casino ska visa dealern måste det avgöras tidigt om klienten spelar GLB i realtid eller förrenderade klipp, eftersom rörelserna dessutom är inmätta mot just det bordets mått."
+  ],
+  "hinder": []
+}

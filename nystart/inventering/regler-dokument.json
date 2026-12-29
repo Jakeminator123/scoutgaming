@@ -1,0 +1,1076 @@
+{
+ "id": "regler-dokument",
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "vad": "Området är repots arbetsregler, IDE-ingångar och all dokumentation under docs/. Det styr hur agenter och människor arbetar, beskriver dagens produkt, drift och dealerkedja och bär planer, fynd och överlämning. Några filer läses dessutom av CI, hookar, prov och studio-workern.",
+ "ingangar": [
+  {
+   "fil": ".github/workflows/croupier.yml",
+   "typ": "ci",
+   "vad": "Kör check-environment-variables och check-documentation mot registret och länkarna."
+  },
+  {
+   "fil": ".github/workflows/kretslopp.yml",
+   "typ": "ci",
+   "vad": "Kör check-all med dokumentlänkar, miljövariabler och ordlistan."
+  },
+  {
+   "fil": ".github/workflows/environments.yml",
+   "typ": "ci",
+   "vad": "Miljökontroll som jämför variabelnamn mot docs/environment-variables.json."
+  },
+  {
+   "fil": ".githooks/pre-commit-full",
+   "typ": "hook",
+   "vad": "Länkkontroll, image-inventory och miljöregistret."
+  },
+  {
+   "fil": "tools/check-environment-variables.mjs",
+   "typ": "kommando",
+   "vad": "Läser docs/environment-variables.json."
+  },
+  {
+   "fil": "tools/check-terminology.mjs",
+   "typ": "kommando",
+   "vad": "Läser ordlistan docs/TERMINOLOGI.md."
+  },
+  {
+   "fil": "tools/check-documentation.mjs",
+   "typ": "kommando",
+   "vad": "Kontrollerar länkar och ankare i Markdown."
+  },
+  {
+   "fil": "tools/image-inventory.mjs",
+   "typ": "kommando",
+   "vad": "Läser och skriver images.json och tabellen i IMAGES.md."
+  },
+  {
+   "fil": "services/studio-worker/Dockerfile",
+   "typ": "docker",
+   "vad": "Kopierar docs/operations/images.json in i workern."
+  },
+  {
+   "fil": "services/studio-worker/kinds/talplats.mjs",
+   "typ": "jobb",
+   "vad": "Läser images.json för att välja GPU-image."
+  },
+  {
+   "fil": "test/storage/database-roles.mjs",
+   "typ": "kommando",
+   "vad": "Prov som kör SQL-blocket ur DATABASE-ROLES.md."
+  },
+  {
+   "fil": "test/delivery/toolchain-versions.mjs",
+   "typ": "kommando",
+   "vad": "Prov som läser versionsmatrisen ur START-HERE.md."
+  },
+  {
+   "fil": "test/system-map/test_system_map.py",
+   "typ": "kommando",
+   "vad": "Prov som jämför docs/README.md med Atlas översikt."
+  }
+ ],
+ "grupper": [
+  {
+   "namn": "Arbetsregler för agenter (AGENTS)",
+   "filer": [
+    "AGENTS.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Jakobs uppdrag säger att reglerna skrivs om från grunden; de bärande reglerna står i skyddat.",
+   "lasare": [
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursor/rules/scoutgaming.mdc",
+    ".windsurf/rules/scoutgaming.md",
+    "tools/documentation-paths.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Spelkärnan (regler, slump, sko, kort, utfall) är en ansvarsgräns, inte en låst mapp; regler, slump och utbetalningsmodell ändras aldrig som bieffekt av UI-, städ- eller integrationsarbete.",
+    "Serverauktoritet, behörighet, bolagsisolering och atomiska pengatransaktioner är beteendekrav som överlever varje omskrivning.",
+    "Scopade skrivningar kontrollerar behörighet, ägarskap och revision; ett bords val får inte skriva i en delad mall.",
+    "Ledger, journal och publiceringshistorik raderas aldrig; mediebytes raderas bara via referensgrind (pending, exakt objekt, deleted).",
+    "Tester: behåll prov för behörighet, rums- och bolagsisolering, sparning, samtidighet och spelregler; ta bort källsträngs-, CSS-, markup- och antalslås. Testa aldrig mot riktiga användares databas.",
+    "Tolerant kod, sedan godkänd migrering, sist kravhöjning; en tom tabell eller grön build bevisar inte att produktionsdata kan raderas.",
+    "Varje ändrad miljövariabel förs in i registret i samma leverans, aldrig med värde; hemligheter aldrig i Git eller chatt; inga plattformsnycklar som repository secrets medan repot är publikt.",
+    "Kevins, Emils och Johns grenar och pågående arbete rörs och mergas aldrig; leverans via jakob/*-gren och PR mot main, ingen force-push; merge bara på exakt granskad SHA med grön CI.",
+    "Varje PR granskas en gång, av den som mergar; agenten beslutar själv och rapporterar, frågar bara vid oåterkalleligt, ny kostnad, hemlighet eller smakval utan underlag.",
+    "Ingen SQLite, inga lokala produktregister och inga parallella QA-vägar; Neon är register och Blob bär bytes."
+   ]
+  },
+  {
+   "namn": "Ingång, identiteter och leveransordning (START-HERE)",
+   "filer": [
+    "START-HERE.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens produktväg, mappar och verktyg och ersätts av en ny ingång; drift- och leveransreglerna står i skyddat.",
+   "lasare": [
+    "test/delivery/toolchain-versions.mjs",
+    "test/delivery/check-terminology.mjs",
+    "test/delivery/ci-changes.mjs",
+    "tools/system-map/overview.json",
+    "tools/documentation-paths.mjs",
+    "CLAUDE.md",
+    "README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Publiceringsordning: schema och rättigheter först, merge efter grön CI, spelmotorn deployas manuellt låst till merge-SHA, Admin-publicering sist.",
+    "Produktion (GitHub-repo, Vercel scoutgaming, Render croupier-v3, Neon scoutgaming_main, Blob scoutgaming-main-media) är skild från preview; andra projekts tjänster i samma Render-workspace och Neon-org rörs inte.",
+    "En versionsmatris för alla appar: Node 24.22.2, Next 16.4.5, React 19.3.0, TypeScript 7.0.2, npm med låsfil per paket (provas av toolchain-versions).",
+    "preview mergas aldrig in i main eller jakob/*; preview raderas eller force-pushas aldrig.",
+    "Arbetskopior städas bara när de bevisligen är avslutade; annans arbetskopia tas aldrig bort."
+   ]
+  },
+  {
+   "namn": "Aktuellt läge (NEXT-AGENT)",
+   "filer": [
+    "docs/NEXT-AGENT.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Daterad överlämning (senast 11 november) om dealrar, tal, PR-listor och avslutade vågor.",
+   "lasare": [
+    "CLAUDE.md",
+    "GEMINI.md",
+    "START-HERE.md",
+    ".cursor/rules/scoutgaming.mdc",
+    ".windsurf/rules/scoutgaming.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Talet får aldrig klippas; hellre skjutas upp (gäller om tal behålls).",
+    "Inga nya dealrar kopplas in och ingen publicering av Blankurius utan Jakobs ord (11 november).",
+    "Nya dealrar byggs inte på pressfoton av verkliga, kända personer.",
+    "Astrid tas bort helt; kamera, mikrofon och transkribering är borta (5 november).",
+    "Den väntande raderingen i Blob: återkör aldrig initialapply; 446 objekt väntar med spärrar tills egen granskad återupptagning eller nystart.",
+    "Varje merge till main startar om studio-workern; kontrollera att inget betalt jobb kör före merge (gäller så länge workern finns).",
+    "Öppet hos Jakob: GitGuardian-falsklarm 39804395 att stänga och byte av Admin-lösenord."
+   ]
+  },
+  {
+   "namn": "IDE-ingångsfiler",
+   "filer": [
+    ".cursor/rules/scoutgaming.mdc",
+    ".windsurf/rules/scoutgaming.md",
+    "CLAUDE.md",
+    "GEMINI.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Fyra nästan identiska pekare till START-HERE och AGENTS; de skrivs nytt tillsammans med reglerna.",
+   "lasare": [
+    "test/delivery/check-documentation.mjs",
+    "tools/documentation-paths.mjs",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "En regelkälla för alla IDE:er, inga verktygsspecifika kopior av reglerna.",
+    "Jakobs aktuella instruktioner går före."
+   ]
+  },
+  {
+   "namn": "Repoöversikt (README)",
+   "filer": [
+    "README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens mappar och ytor, inklusive Studio, tal, roulette och GPU.",
+   "lasare": [
+    "tools/documentation-paths.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Produkten är en utvecklingsdemo, inte certifierad RNG/RGS eller riktiga pengar."
+   ]
+  },
+  {
+   "namn": "Dokumentindex",
+   "filer": [
+    "docs/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Index över dokument som till största delen tas bort; låst mot Atlas översikt av ett prov.",
+   "lasare": [
+    "test/system-map/test_system_map.py",
+    "tools/system-map/organization.json",
+    "tools/system-map/overview.json"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Bara nuläge i dokument; historik bärs av Git och PR:er.",
+    "Den som ändrar ett kontrakt uppdaterar sakguiden i samma PR.",
+    "Ingen generell radgräns; filgräns 1 MiB med krympande undantagslista."
+   ]
+  },
+  {
+   "namn": "Ordlistan",
+   "filer": [
+    "docs/TERMINOLOGI.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Ordlista över dagens begrepp (lane, miljöversion, V3, filmbank, Studio, jobb) som inte överlever en ny stomme.",
+   "lasare": [
+    "tools/check-terminology.mjs",
+    "test/delivery/check-terminology.mjs",
+    "tools/system-map/overview.json"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Ett ord per sak i UI, kod och dokument: Bolag, Spelbord, Dealer, Material, Publicera, Konto/team/spelare.",
+    "Tre nivåer: Admin, Partnerportalen, Lobbyn; appen heter Admin.",
+    "Publicering är ett fryst, numrerat paket; en sparning mot äldre version nekas som konflikt; spelet läser bara det publicerade."
+   ]
+  },
+  {
+   "namn": "Blackjackregler och kortreserv",
+   "filer": [
+    "docs/games/blackjack/README.md"
+   ],
+   "dom": "IN",
+   "skal": "Regelkontraktet för spelkärnan som motorn och regelproven redan följer; skrivs om utan dealer-, bords- och solohistorik.",
+   "lasare": [
+    "docs/games/README.md",
+    "docs/README.md",
+    "START-HERE.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "Spelregler (domänen blackjack), intill regelkärnan",
+   "ts": "latt",
+   "skyddat": [
+    "8 lekar, 1 brännkort, cut efter 312; ingen blandning mitt i en runda; dolt hålkort lämnar aldrig servern.",
+    "S17, amerikansk peek, 3:2, försäkring 2:1, högst fyra händer, delade ess får ett kort, ingen surrender; hela marker för nya insatser.",
+    "Sidoinsatser Perfect Pairs 25/12/6 och 21+3 100/40/30/10/5; sju boxar; reservpolicy blackjack-shoe-reserve/1 (80..219 kort).",
+    "Skobevis med commitment och revisionskedja; effekter och plånbok i samma transaktion; idempotenta kommandon."
+   ]
+  },
+  {
+   "namn": "Slumpgeneratorns kontrakt (RNG)",
+   "filer": [
+    "docs/games/RNG.md"
+   ],
+   "dom": "IN",
+   "skal": "Kontrakt och labbunderlag för packages/game-rng, spelets enda slumpkälla.",
+   "lasare": [
+    "docs/games/README.md",
+    "docs/games/blackjack/README.md",
+    "tools/system-map/overview.json",
+    ".githooks/pre-commit-full (kommentar)"
+   ],
+   "beror_pa": [],
+   "ny_plats": "Slump (intill game-rng)",
+   "ts": "latt",
+   "skyddat": [
+    "Bara kryptografisk källa i drift, rejection sampling, Fisher-Yates; seeded och replay nekas i produktion.",
+    "Kvitto och kedja per dragning sparas i samma transaktion som pengarna; utfall kan inte tyst dras om.",
+    "coreSha och importgräns visar vilken kärnkod som kör."
+   ]
+  },
+  {
+   "namn": "Databasroller och rättigheter",
+   "filer": [
+    "docs/operations/DATABASE-ROLES.md"
+   ],
+   "dom": "IN",
+   "skal": "Ett prov läser dokumentets SQL-block och kör rollfilerna; lägsta behörighet för plånboksdatabasen behövs oavsett dealerkedja.",
+   "lasare": [
+    "test/storage/database-roles.mjs",
+    "tools/system-map/overview.json"
+   ],
+   "beror_pa": [],
+   "ny_plats": "Drift: databas",
+   "ts": "latt",
+   "skyddat": [
+    "Skilda roller för migrator, app och läsning; runtime ansluter aldrig som ägare.",
+    "Appen kan inte ändra plånboksjournal, audit eller publicerade paket.",
+    "Rättigheter före kravhöjning; readiness jämför matrisen mot approllen."
+   ]
+  },
+  {
+   "namn": "Partner-API",
+   "filer": [
+    "docs/games/partner-api.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska partnerintegrationen (/api/v1, extern start med nyckel) finnas i målprodukten, där bara Lobbyn nämns.",
+   "lasare": [
+    "docs/games/README.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "En nyckel binder till ett bolag och kan inte flyttas; rotation och återkallelse ogiltigförklarar sessioner.",
+    "Signerade anrop, idempotent requestId; extern wallet är avstängd och faller aldrig tillbaka på demomedel.",
+    "Spelarkonto ska bindas till ett bolag (ännu inte fullt kravhöjt)."
+   ]
+  },
+  {
+   "namn": "Lagring och radering (BLOB-NEON)",
+   "filer": [
+    "docs/storage/BLOB-NEON.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: om medielagring i Neon plus Blob och dagens raderingsgrind följer med, eftersom texten mest gäller klipp och dealermaterial.",
+   "lasare": [
+    "docs/README.md",
+    "AGENTS.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Neon är registret, privat Blob bär bytes; repo-JSON är aldrig runtimereserv.",
+    "Radering: läsande kontroll med token, pending före Blob-anrop, deleted efter; aktiva och publicerade referenser stoppar; SQL och Blob är ingen gemensam transaktion så avbrutet arbete måste kunna återupptas.",
+    "Ledger, journal och spelbevis raderas aldrig."
+   ]
+  },
+  {
+   "namn": "Drift, återställning och env-filer: körbara rutiner",
+   "filer": [
+    "docs/operations/CLOUD-DELIVERY.md",
+    "docs/operations/ENVIRONMENT-RESTORATION.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: behålls Vercel, Render och Neon i samma uppdelning; då behövs rutinerna men omskrivna.",
+   "lasare": [
+    ".github/workflows/environments.yml",
+    "START-HERE.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Backupgren eller dump före schemaändring; schema går inte tillbaka med koden.",
+    "Verifiera körande SHA (/__cloud/version och /health) efter deploy; grön CI är inget kvitto.",
+    "Efter restore öppnas inga bord och inget tal automatiskt.",
+    "En ny tom databas kräver sådda grunddokument (seed-studio-registry) innan motorn startar."
+   ]
+  },
+  {
+   "namn": "Miljövariabelregistret",
+   "filer": [
+    "docs/environment-variables.json",
+    "docs/operations/ENVIRONMENT-VARIABLES.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Levande CI-kontroll, men innehållet listar dagens tjänster, inklusive Studio, worker, GPU och tal; beslut: behålls registerkontrollen i nya stommen.",
+   "lasare": [
+    "tools/check-environment-variables.mjs",
+    "tools/check-environments.mjs",
+    "tools/env-ping.mjs",
+    "test/delivery/check-environment-variables.mjs",
+    "test/delivery/check-environments.mjs",
+    "test/delivery/cloud-config.mjs",
+    "services/studio-worker/test/image.test.mjs",
+    ".github/workflows/croupier.yml",
+    ".githooks/pre-commit-full",
+    "tools/kretslopp-policy.json"
+   ],
+   "beror_pa": [],
+   "ny_plats": "Drift: konfiguration",
+   "ts": "latt",
+   "skyddat": [
+    "Namn, krav och var värdet sätts dokumenteras; aldrig värden.",
+    "CI nekar en läst variabel som saknas i registret."
+   ]
+  },
+  {
+   "namn": "GPU-imagebokföring",
+   "filer": [
+    "docs/operations/IMAGES.md",
+    "docs/operations/images.json"
+   ],
+   "dom": "OSAKER",
+   "skal": "Hör till kedjan för dealrar och tal (GPU-worker); jobbet talplats läser images.json i drift.",
+   "lasare": [
+    "services/studio-worker/kinds/talplats.mjs",
+    "services/studio-worker/Dockerfile",
+    "services/studio-worker/render.yaml",
+    "tools/image-inventory.mjs",
+    "tools/tal-status.mjs",
+    "tools/precommit-checks.mjs",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Image låses med digest och bokförs mot release; radera aldrig en version som en endpoint kör."
+   ]
+  },
+  {
+   "namn": "OpenClaw och AI-dokument",
+   "filer": [
+    "docs/AI/README.md",
+    "docs/AI/openclaw/DASHBOARD-SV.md",
+    "docs/AI/openclaw/DEPLOYMENT.md",
+    "docs/AI/openclaw/OPENCLAW-DOCS.md",
+    "docs/AI/openclaw/PRODUCT-SPEECH-DEPLOYMENT-SV.md",
+    "docs/AI/openclaw/README.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: finns dealerchatt och tal via Director och OpenClaw Gateway i målprodukten.",
+   "lasare": [
+    "tools/system-map/overview.json",
+    "docs/README.md",
+    "AGENTS.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "AI-lagret har ingen skrivväg till kort, sko, utfall eller saldo.",
+    "Bara docs.openclaw.ai och github.com/openclaw/openclaw är auktoritativa; pinnad image uppgraderas inte tyst."
+   ]
+  },
+  {
+   "namn": "Talkedjan: guider",
+   "filer": [
+    "docs/media/TAL-KALLOR.md",
+    "docs/media/RORLIGT-TAL-FELSOKNING.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: behålls rörligt tal (GPU, RunPod, ElevenLabs) i den nya produkten.",
+   "lasare": [
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "En källa per sak för en dealers tal.",
+    "En GPU-session per miljö; ändra aldrig en endpoint medan en session är öppen.",
+    "Talbudget med tak per dealer."
+   ]
+  },
+  {
+   "namn": "Dealerkedjan och uppspelningskontrakt",
+   "filer": [
+    "docs/media/DEALERKEDJAN.md",
+    "docs/media/PRESENTATION-RUNTIME.md",
+    "docs/games/KLIPP-OCH-FORMAT.md",
+    "docs/games/blackjack/DEALERBANK.md",
+    "docs/games/SIGNALER.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: dagens format för klipp, poser, frysta paket och signaler gäller bara om dagens dealerkedja och spelvy behålls; games-ytan kan ge andra format.",
+   "lasare": [
+    "packages/presentation/contracts/engine-signals.json (hänvisar till SIGNALER.md)",
+    "tools/system-map/overview.json",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Signaler skickas efter committat spelsteg och presentationen skriver aldrig tillbaka.",
+    "Publicerad version är fryst; spelet spelar bara den.",
+    "Talets text, ljud, video, frameindex och godkännande hör ihop; ändrade bytes ogiltigförklarar godkännandet.",
+    "Import publicerar aldrig automatiskt."
+   ]
+  },
+  {
+   "namn": "Pausad PAOW-bankkörning",
+   "filer": [
+    "docs/media/PAOW-BANK-KORNING.md",
+    "docs/media/PAOW-BANK-ACCEPTANCE.template.json"
+   ],
+   "dom": "RADERA",
+   "skal": "Pausad handkörning för den namngivna dealern PAOW; mallen är tom och ersatt av Sätt upp tal.",
+   "lasare": [
+    "tools/system-map/overview.json",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Rouletteguider",
+   "filer": [
+    "docs/games/roulette/KLIPPKARTA.md",
+    "docs/games/roulette/README.md",
+    "docs/games/roulette/TEKNIK.md",
+    "docs/games/roulette/UTFALLSFILMER.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: roulette finns och är spelbart men utan dealerbank, medan målet säger ett spel, blackjack.",
+   "lasare": [
+    "docs/games/README.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Om roulette behålls: servern drar via game-rng, saldo och kvitto i samma transaktion, kvitto publiceras aldrig före utfall."
+   ]
+  },
+  {
+   "namn": "Speldokumentindex",
+   "filer": [
+    "docs/games/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Ren länklista.",
+   "lasare": [
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "UI-regler (designguiden)",
+   "filer": [
+    "docs/design/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Utseendet hämtas från casino, så dagens designregler ersätts; beteendereglerna står i skyddat.",
+   "lasare": [
+    "apps/admin/client/lobby/app/globals.css (kommentar)",
+    "apps/admin/components/admin/kit/kit.tsx (kommentar)",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "En knapp visas bara när servern tillåter handlingen; en lämnande eller frånvarande spelare får inga beslutsknappar och bordet väntar inte ut handen.",
+    "Sju insatsrutor i alla format, minst 44 px tryckyta på telefon.",
+    "Destruktiv åtgärd visar konsekvensen före bekräftelse; ingen papperskorg eller ångra.",
+    "Visa inget som inte fungerar; dold meny är ingen behörighet.",
+    "Överlägg täcker aldrig kort, landningar eller dealerns händer; tangentbord, fokus och reducerad rörelse."
+   ]
+  },
+  {
+   "namn": "Designöverlämning /skapa",
+   "filer": [
+    "docs/design/SKAPA-TILL-ADMIN.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Referens för en videostudio som revs 7 november.",
+   "lasare": [
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Plan: enklare bolags- och spelbordsmodell",
+   "filer": [
+    "docs/plans/BOLAG-SCEN-UI.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Vågplan mot dagens kod; modellbeslutet bärs i skyddat.",
+   "lasare": [
+    "docs/NEXT-AGENT.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Jakob 10 november: bolaget tilldelas listor med dealrar, bakgrunder, bord och nivåer plus språk; ett spelbord väljer ur listorna; versioner och bildmått låser inget; gamla och tomma poster går att ta bort.",
+    "Ett bord måste vara uppmätt för dealerns film, annars landar korten fel.",
+    "Bolagsisolering, behörighet, revision och fryst publicering ändras inte.",
+    "Spelets överlägg ska bli TypeScript och React för telefon och dator."
+   ]
+  },
+  {
+   "namn": "Plan: ny Admin i tre steg",
+   "filer": [
+    "docs/plans/ADMIN-NY.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Steg 3 är klart och planen säger själv att den då raderas.",
+   "lasare": [
+    "docs/TERMINOLOGI.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Tre nivåer och målgrupper består; Partnerportalens layout är förlagan.",
+    "En sak och en primär knapp per sida; publicera är ett tydligt eget steg.",
+    "Serverdelen återanvänds, verktyg flyttas hellre än skrivs om; inga broar mellan gammalt och nytt längre än en PR."
+   ]
+  },
+  {
+   "namn": "Plan: motorkärna",
+   "filer": [
+    "docs/plans/MOTORKARNA.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Plan mot dagens services/game; genomförda delar finns i kod och RNG-dokument.",
+   "lasare": [
+    "docs/games/RNG.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Kärnan (slump, regler, spelstate, plånbok, utfallslogg) bakom en importgräns som prövas i CI.",
+    "Kärnan kräver tick-loop, Postgres-transaktion och WebSocket och flyttas inte till Vercel-funktioner.",
+    "Presentationen ska inte kunna rulla tillbaka ett utfall (veto i koordinatorn, öppet fel).",
+    "Öppet: nativebordets framtid, tal, reservtid, partner-API."
+   ]
+  },
+  {
+   "namn": "Körplan och kvarvarande bolagsbindning",
+   "filer": [
+    "docs/plans/organisation/KORPLAN-v2.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Daterad körplan från 2 november med avslutade vågor och gamla datakandidater.",
+   "lasare": [
+    "START-HERE.md",
+    "docs/games/partner-api.md",
+    "docs/storage/BLOB-NEON.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Varje väg som skapar en spelare eller nyckel binder till ett validerat aktivt bolag; fel bolag, förfalskad claim, rotation och återkallelse nekas, även vid återanslutning.",
+    "Extern partnerwallet är inte real-money-accepterad.",
+    "Referensgrinden för radering får inte kringgås."
+   ]
+  },
+  {
+   "namn": "Framtida kommersiell spelväg",
+   "filer": [
+    "docs/plans/framtida/README.md",
+    "docs/plans/framtida/spelkarna/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Uppskjutna, inte beställda bedömningsfrågor.",
+   "lasare": [
+    "docs/README.md",
+    "docs/plans/MOTORKARNA.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Kända möjliga certifieringsgap att ta med i nya kärnan: öresprecision i utbetalningar, avbruten runda med exakt en avräkning, bolags- och rumsbindning, extern wallet med idempotens."
+   ]
+  },
+  {
+   "namn": "Plan: ren produktion",
+   "filer": [
+    "docs/plans/REN-PRODUKTION.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Fas 0-3 klara; resten gäller en nystart som ombyggnaden ersätter.",
+   "lasare": [
+    "START-HERE.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Gamla databasen croupier_game och lagret croupier-media-private raderas inte utan Jakobs ord.",
+    "Varje steg som rör produktionen kräver Jakobs ja och får ett kvitto.",
+    "Spelmotorn i produktion deployas bara manuellt."
+   ]
+  },
+  {
+   "namn": "Plan: tre miljöer",
+   "filer": [
+    "docs/plans/MILJOER.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Parkerad 4 november.",
+   "lasare": [
+    "START-HERE.md",
+    "AGENTS.md",
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Jakobs ja krävs för produktion, DNS, radering, betalda tjänster och databaser.",
+    "RENDER_API_KEY läggs aldrig i GitHub."
+   ]
+  },
+  {
+   "namn": "Övriga avslutade planer och kvitton",
+   "filer": [
+    "docs/plans/ARBETSFÖRDELNING.md",
+    "docs/plans/PRESTANDA-1106.md",
+    "docs/plans/UI-UX.md",
+    "docs/plans/organisation/F11-DRIFTKVITTO.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Arbetsfördelning, mätrapport, överspelad UI-plan och driftkvitto för en äldre release.",
+   "lasare": [
+    "docs/README.md",
+    "START-HERE.md",
+    "docs/NEXT-AGENT.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Arbetsfördelning 5 november: Jakob backend och drift, Emil klipplogik, Kevin gränssnitt; ansvar är samordning, inte lås.",
+    "Prestanda: läsningar ska inte ta samma globala lås som spelets skrivningar (81 procent av databastiden var låsväntan).",
+    "Gamla och nya motorinstansen överlappar vid deploy; pengar och återanslutning måste tåla det.",
+    "Radering enligt Q7 i ett steg; spärra inte på publicerad version utan visa konsekvensen."
+   ]
+  },
+  {
+   "namn": "Env-filer steg för steg",
+   "filer": [
+    "docs/operations/ENV-FILES.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Daterad handledning för Jakobs dator; namnen finns i registret.",
+   "lasare": [
+    "docs/README.md",
+    "docs/media/TAL-KALLOR.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Daterade fynd",
+   "filer": [
+    "docs/findings/2026-11-07-astrid-och-kevin-rester.md",
+    "docs/findings/2026-11-07-kevin-staging-vs-main.md",
+    "docs/findings/2026-11-07-sa-arbetar-kevin-och-emil.md",
+    "docs/findings/2026-11-07-slat-gron-bank-prov.md",
+    "docs/findings/2026-11-07-talhandelser-och-talko.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+    "docs/findings/2026-11-08-ombindning-utan-ommontering.md",
+    "docs/findings/2026-11-08-rundgrans-fasnamn.md",
+    "docs/findings/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Ögonblicksbilder från 7-8 november om Astrid, Kevins staging, tal och V-versioner.",
+   "lasare": [
+    "docs/README.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Fasnamnet för rundgräns vid delat bord är inte verifierat mot serverns faser (bets, round, settled).",
+    "Smal publicering kan lämna grannbord på äldre revision; bind om utan att montera om klienten."
+   ]
+  },
+  {
+   "namn": "Incidentunderlag om Git-historiken",
+   "filer": [
+    "docs/incidents/2026-10-31-clean-repository-plan.md",
+    "docs/incidents/2026-10-31-repository-history.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Fryst underlag för ett repo-byte; uppdraget bygger om i samma repo.",
+   "lasare": [
+    "docs/README.md",
+    "docs/plans/organisation/KORPLAN-v2.md"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "GitGuardians historikskanning var too_large, så noll incidenter bevisar inte att historiken är ren; att radera filer krymper eller rensar inte historiken."
+   ]
+  }
+ ],
+ "innehall": [
+  {
+   "typ": "dealer",
+   "id": "Maud",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/TAL-KALLOR.md",
+    "docs/media/DEALERKEDJAN.md",
+    "docs/media/PRESENTATION-RUNTIME.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Vera",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/TAL-KALLOR.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+    "docs/media/PRESENTATION-RUNTIME.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Blankurius",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/TAL-KALLOR.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Pamela (pamela-v2, ej publicerad)",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/TAL-KALLOR.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Orbit",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+    "docs/media/PRESENTATION-RUNTIME.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Arga Clownen",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+    "docs/media/DEALERKEDJAN.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "Empa",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+    "docs/media/DEALERKEDJAN.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "dealer",
+   "id": "PAOW (paow, borttagen ur produktion 7 november; kvar i texter)",
+   "var": [
+    "docs/media/PAOW-BANK-KORNING.md",
+    "docs/games/blackjack/README.md",
+    "docs/plans/organisation/KORPLAN-v2.md"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "dealer",
+   "id": "Dragan (avveckling pågår)",
+   "var": [
+    "docs/plans/organisation/KORPLAN-v2.md",
+    "docs/NEXT-AGENT.md"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "dealer",
+   "id": "Astrid / astrid-6 (ska bort)",
+   "var": [
+    "AGENTS.md",
+    "docs/TERMINOLOGI.md",
+    "docs/findings/2026-11-07-astrid-och-kevin-rester.md"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "bord",
+   "id": "Bord A",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/TERMINOLOGI.md",
+    "docs/plans/BOLAG-SCEN-UI.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "bord",
+   "id": "Natt",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/plans/BOLAG-SCEN-UI.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "bord",
+   "id": "Gröna bordet",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/plans/BOLAG-SCEN-UI.md",
+    "docs/media/DEALERKEDJAN.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "bord",
+   "id": "Smaragd",
+   "var": [
+    "docs/NEXT-AGENT.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "rum",
+   "id": "johns-bet / Johns Bet-spelbordet",
+   "var": [
+    "docs/plans/organisation/KORPLAN-v2.md",
+    "docs/games/blackjack/README.md",
+    "START-HERE.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "rum",
+   "id": "Pamelas rum i Admin (utkast pamela-saloonen)",
+   "var": [
+    "docs/NEXT-AGENT.md"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "bakgrund",
+   "id": "Saloonen, Entréhallen, Sällskapsrummet, Trädgården, Venedig, Dimskogen",
+   "var": [
+    "docs/NEXT-AGENT.md"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "bakgrund",
+   "id": "Takvåningen, Kasinohallen, Skogen, Vegas, Nordisk, Lounge",
+   "var": [
+    "docs/design/README.md",
+    "docs/NEXT-AGENT.md",
+    "docs/findings/2026-11-07-versioner-for-material-och-dealers.md"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "klipp",
+   "id": "Filmbank astrid2 (Standard 2)",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/DEALERKEDJAN.md",
+    "docs/TERMINOLOGI.md"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "klipp",
+   "id": "Filmbank paow",
+   "var": [
+    "docs/media/DEALERKEDJAN.md",
+    "docs/media/PAOW-BANK-KORNING.md"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "klipp",
+   "id": "Lobbyns och webbens registrerade media under site/runtime (12 objekt)",
+   "var": [
+    "docs/storage/BLOB-NEON.md"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "tal",
+   "id": "Talbanker och repliker för Maud, Vera, Blankurius, Pamela",
+   "var": [
+    "docs/NEXT-AGENT.md",
+    "docs/media/TAL-KALLOR.md"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "prov",
+   "id": "Kvittomall för PAOW-bankkörning",
+   "var": [
+    "docs/media/PAOW-BANK-ACCEPTANCE.template.json"
+   ],
+   "lagring": "git"
+  }
+ ],
+ "moln": [
+  {
+   "tjanst": "vercel",
+   "vad": "Projekten scoutgaming (main) och scoutgaming-preview (preview); tjänsterna web, admin, studio, speech",
+   "var": "START-HERE.md"
+  },
+  {
+   "tjanst": "render",
+   "vad": "Spelmotor croupier-v3 (manuell deploy), Director, OpenClaw Gateway, studio-worker, preview-motor",
+   "var": "START-HERE.md"
+  },
+  {
+   "tjanst": "neon",
+   "vad": "croupier-production / databas scoutgaming_main med schemana croupier_game, croupier_auth, croupier_studio; gamla croupier_game orörd; separat preview-projekt",
+   "var": "docs/operations/DATABASE-ROLES.md"
+  },
+  {
+   "tjanst": "blob",
+   "vad": "scoutgaming-main-media; gamla croupier-media-private kvar; scoutgaming-preview-blob",
+   "var": "START-HERE.md"
+  },
+  {
+   "tjanst": "github",
+   "vad": "Ruleset, CI, teaminbox i Issues, GHCR för GPU-imagen, miljön kretslopp-moln",
+   "var": "docs/operations/CLOUD-DELIVERY.md"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "RunPod, ElevenLabs och Runway för dealerkedjan och talet",
+   "var": "docs/media/TAL-KALLOR.md"
+  }
+ ],
+ "luckor": [
+  "ts gäller inte dokument; alla icke-kodfiler är satta till latt, images-gruppen till svar på grund av Docker-kopieringen.",
+  "Innehållets lagring (neon/blob) bygger på vad dokumenten säger; inget lästes i Neon eller Blob.",
+  "Långa dokument (PRESENTATION-RUNTIME, TERMINOLOGI, miljövariablerna, talguiderna, OpenClaw, miljöplanen, incidentrapporterna) är lästa i urval eller på rubriknivå; regler kan finnas där som inte står i skyddat.",
+  "Läsare i apps, services, packages och tools söktes med git grep på sökvägar; kommentarshänvisningar till raderade dokument finns på många ställen och är inte fullständigt listade.",
+  "Domen för DATABASE-ROLES och RNG som IN förutsätter att dagens Postgres-lagring och packages/game-rng blir IN hos deras läsare."
+ ],
+ "viktigast": [
+  "Av 67 filer är bara tre IN (blackjackreglerna, RNG-kontraktet, databasrollerna); reglerna och besluten som ska överleva ligger i fältet skyddat i respektive grupp och måste skrivas in i nya regler innan filerna tas bort.",
+  "Tre produktbeslut styr de flesta OSAKER: behålls dealerkedjan och talet (inklusive OpenClaw), behålls roulette och Partner-API, och behålls dagens drift (Vercel, Render, Neon, Blob) med miljöregistret.",
+  "Flera dokument har maskinella läsare som går sönder vid radering: START-HERE (toolchain-versions), docs/README (test_system_map), TERMINOLOGI (check-terminology), images.json (studio-workerns Dockerfile och jobbet talplats), miljöregistret (CI och hook) och DATABASE-ROLES (rollprovet).",
+  "Jakobs beslut 10 november om bolagsmodellen (listor med dealrar, bakgrunder, bord och nivåer; inget låses av versioner eller bildmått) finns i BOLAG-SCEN-UI och bör styra den nya Partner- och Admin-domänen.",
+  "Kända öppna fel att inte bygga in igen: presentationen kan rulla tillbaka en skoblandning (veto), spelarkonton binds inte alltid till bolag, öresprecision och avbrutna rundor är obedömda, och spelläsningar tar globalt skrivlås.",
+  "NEXT-AGENT är daterad 11 november, sju veckor gammal; använd den inte som läge för produktionen."
+ ],
+ "hinder": []
+}

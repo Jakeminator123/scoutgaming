@@ -1,0 +1,550 @@
+{
+ "id": "granskning-1",
+ "omraden": [
+  "admin-app",
+  "admin-lib-rot",
+  "admin-lib-dealers-rum"
+ ],
+ "andringar": [
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Gamla adresser och omdirigeringar",
+   "filer": [
+    "apps/admin/lib/design-preview-paths.mjs"
+   ],
+   "fran": "RADERA",
+   "till": "IN",
+   "bevis": "lib/design-preview-paths.mjs:21 designPreviewReturnTo prövar returadressen efter inloggning mot en strikt lista. IN-läsare: lib/studio-login-client.mjs:4,47,63, lib/partner-session-actions.mjs:3,17, lib/lab-url.mjs:1,24 och lib/studio-native-request.mjs:4,31. Behåll bara prövningen för sidor som finns; listan över gamla adresser går bort.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Standardutseende, material- och resursradering",
+   "filer": [
+    "apps/admin/lib/resource-lifecycle-api.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "bevis": "lib/resource-lifecycle-api.mjs:102 setRoomState pausar och öppnar ett spelbord med revisionskontroll. IN-läsare: lib/partner-table-api.mjs:24,183 och components/admin/table-state.mjs:13. Materialdelen (material-replace, materialTrashPlan) följer inte med, och importen på rad 1 av presentation-runtime-readiness.mjs måste klippas.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Standardutseende, material- och resursradering",
+   "filer": [
+    "apps/admin/lib/permanent-deletion-api.mjs",
+    "apps/admin/lib/deletion-contract.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "bevis": "lib/permanent-deletion-api.mjs:287 och :291 är vägarna för kontroll och borttagning av bolag och spelbord, med kvitto över alla revisioner och bolagslås. Läsare: components/admin/lib/deletion.mjs:28 (IN) och lib/studio-native-runtime.mjs:46 (IN); provet test/media/lifecycle/permanent-deletion.test.mjs är redan IN. rad 38 importerar DELETION_KEEPS ur deletion-contract.mjs. Scendelen (composition) och importen på rad 35 följer inte med.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Bolagets utseende och dealerval",
+   "filer": [
+    "apps/admin/lib/design-preview-catalog.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "bevis": "lib/design-preview-catalog.mjs:145 createDesignCatalogReader kopplas i lib/studio-native-runtime.mjs:42,276 (IN) och läses via lib/admin-pages.ts:39 av IN-sidorna app/admin/companies/page.tsx:12, companies/[id]/page.tsx:13, settings/page.tsx:11, team/page.tsx:12 och system/page.tsx:18. Båda proven för filen är redan IN. Delarna om frysta paket (assignmentOf, frozenDealersOf, materiallistor) följer beslutet om spelets lagring.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-lib-dealers-rum",
+   "grupp": "Borttagning och avveckling av dealer",
+   "filer": [],
+   "fran": "IN",
+   "till": "OSAKER",
+   "bevis": "lib/dealers/dealer-retirement.mjs:19,21 och resten av filen skriver om banor, repliker, vilolägen, klipp och frysta paket via presentation-room-api.mjs (OSAKER). Enda levande läsaren av dealer-deletion.mjs är lib/studio-dealer-api.mjs:5 (OSAKER). Proven för dealer-lifecycle och dealer-retirement är OSAKER. Reglerna att bära över: ersättare krävs för publicerade bord, kontroll med kvitto, allt i en transaktion.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "HTTP-svar och felöversättning",
+   "filer": [],
+   "fran": "IN",
+   "till": "RADERA",
+   "bevis": "lib/http-guard.mjs:19,30 är gränsen för det avvecklade moln-labbet; docs/environment-variables.json:454 kallar CROUPIER_LAB_INTERNAL_SECRET \"Not set. Retired cloud-Lab boundary\". rad 3 importerar project-store.mjs (RADERA) och rad 5-6 felklasser ur packages/director. readLocalJson läses bara av idle-advice-server, partner-reference och presentation-decision-http (alla RADERA). IN-rutterna behöver bara jsonResponse/errorResponse, några rader som skrivs om. app/api/health/route.ts:1,3 måste först sluta använda assertLocalRequest.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Läsadapter för inbäddade verktyg och bolagsteam",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "git grep \"admin/workspace\" ger bara prov, kommentarer och tools/system-map. Bolagets teamsida läser direkt via readAdminCompanyTeam i lib/admin-pages.ts (app/admin/companies/[id]/team/page.tsx:6). Biblioteket bakom rutten, lib/admin-workspace-data.mjs, är redan RADERA.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Scenredigering, förhandsvisning och publicering av scen",
+   "filer": [
+    "apps/admin/lib/scene-export-api.mjs",
+    "apps/admin/lib/scene-export-api.d.mts"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "Enda läsaren utanför prov är app/api/layer-assets/scene-export/route.ts:1, som är RADERA (död API-väg utan anropare).",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker",
+   "filer": [
+    "apps/admin/lib/studio-replies-api.mjs",
+    "apps/admin/lib/studio-replies-api.d.mts",
+    "apps/admin/lib/studio-replies-query.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "Enda ingången till API:t är app/api/replies/[[...path]]/route.ts:1, som är RADERA. studio-replies-query.mjs känner bara igen samma döda väg; importerna i lib/studio-native-request.mjs:2 och lib/studio-native-runtime.mjs:38 (IN) måste klippas samtidigt.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Publicering av bolagets paket och tilldelning",
+   "filer": [
+    "apps/admin/lib/operator-material-store.mjs",
+    "apps/admin/lib/operator-material-publication.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "lib/operator-material-store.mjs:209,253,280 (appendMaterial, setPolicy, reserveAiAttempt) anropas bara av prov: apps/admin/test och test/operators/operator-materials-postgres.mjs. Ingen väg i appen kan alltså skapa bolagsmaterial. operator-material-publication.mjs:79 slår bara ihop de raderna i publiceringen. Importerna i partner-session.mjs:19, studio-native-runtime.mjs:41, operator-package-api.mjs:20, partner-branding-api.mjs:17, rooms/presentation-room-api.mjs:30 och rooms/room-release.mjs:45 måste klippas. Om gamla rader finns i Neon är inte kontrollerat.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Dealerns klipp: uppladdning, klassning och radering",
+   "filer": [
+    "apps/admin/lib/presentation-runtime-readiness.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "Filen förhandlar versioner (v29 och uppåt) med motorn för frysta paket. IN-filer importerar den: lib/partner-session.mjs:18, lib/partner-table-api.mjs:21, lib/studio-admin-api.mjs:1,10, lib/studio-native-runtime.mjs:12, och även resource-lifecycle-api.mjs:1 och permanent-deletion-api.mjs:35. Kopplingarna måste klippas först. krav-scout-roller-publicering-ekonomi.md säger att versionsförhandlingen inte behövs i en ren stomme.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Admin: översikt",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "PROTOKOLL.md:55 avgör: chefen ser främst ekonomi och översikter över bolagen. app/admin/page.tsx:28 läser katalog, projekt och videor och visar antal, klippluckor och scenbilder, inga pengar. Bolagslistan och bordens läge finns redan på app/admin/companies/page.tsx och companies/[id]/page.tsx (IN). Chefens översikt blir en ny sida.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Utseende: stilmallar och typsnitt",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "PROTOKOLL.md:48: utseendet hämtas från casino. app/globals.css bär klasser från gamla Studio (.event-tree, .inspector, .stage-panel). Casino har egna Big Shoulders, Inter och JetBrains Mono under studion/sidor/app/visningen/fonts/. Raderas när casinos stil är på plats, inte före.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Lobbyns separata esbuild-bygge och servering",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "client/surface-bundle.mjs byter next/link, next/navigation och next/image mot egna ersättare och skriver om adresser med replaceAll; package.json:9-11 kör ett extra bygge före next build. Lobbyn kan vara en vanlig Next-sida. app/lobby/[[...path]]/route.ts är dagens ingång till /lobby och får tas bort först när den sidan finns.",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-lib-rot",
+   "grupp": "Lobbyns leverans och webbläsarhistorik",
+   "filer": [
+    "apps/admin/lib/design-preview.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "Serverar filerna från lobbyns esbuild-bygge: app/lobby/[[...path]]/route.ts:1 och app/admin/[...path]/route.ts:5. design-preview-catalog.mjs:10 tar bara svarsrubrikerna designPreviewHeaders, som då skrivs in där. Övriga filer i gruppen rörs inte: studio-history.mjs läses av lobby-provider.tsx:5 (IN).",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Lobbyns val-UI",
+   "filer": [
+    "apps/admin/client/lobby/app/page.tsx",
+    "apps/admin/client/lobby/components/header.tsx",
+    "apps/admin/client/lobby/components/sections/operators-section.tsx",
+    "apps/admin/client/lobby/components/sections/rooms-section.tsx",
+    "apps/admin/client/lobby/components/sections/dealers-section.tsx",
+    "apps/admin/client/lobby/components/selection-ticket.tsx",
+    "apps/admin/client/lobby/components/room-choices.tsx",
+    "apps/admin/client/lobby/components/locked-overlay.tsx",
+    "apps/admin/client/lobby/lib/lobby-data.ts"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "bevis": "PROTOKOLL.md:48: UX från scoutgaming behålls. Filerna är stegen bolag, rum, dealer och läser det publicerade urvalet via components/lobby-provider.tsx (IN). Casinos lobby är hårdkodad (studion/webb/Lobby.tsx:11-15 enligt krav-casino-gra-studio.md). app/page.tsx:6,10,11 måste släppa hero, how-it-works och footer (RADERA).",
+   "sakerhet": 4
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Lobbyns val-UI",
+   "filer": [
+    "apps/admin/client/lobby/components/catalogue-artwork.tsx",
+    "apps/admin/client/lobby/components/fade-image.tsx",
+    "apps/admin/client/lobby/components/ui/dialog.tsx",
+    "apps/admin/client/lobby/components/ui/dropdown-menu.tsx",
+    "apps/admin/client/lobby/lib/utils.ts"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "bevis": "Följer val-UI:t genom import: rooms-section.tsx:4 (catalogue-artwork), catalogue-artwork.tsx:2 (fade-image), dealers-section.tsx:6 (dialog), header.tsx:14 (dropdown-menu), header.tsx:18 (utils). Bara importraderna är lästa, inte filerna i sin helhet.",
+   "sakerhet": 3
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Lobbyns val-UI",
+   "filer": [
+    "apps/admin/client/lobby/components/optional-image.tsx"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "Enda läsarna är client/lobby/components/hero-keystone.tsx:3 och sections/hero-section.tsx:3, båda RADERA.",
+   "sakerhet": 5
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Lobbyns val-UI",
+   "filer": [
+    "apps/admin/client/lobby/app/globals.css",
+    "apps/admin/client/lobby/components/scout-logo.tsx"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "bevis": "PROTOKOLL.md:48: utseendet hämtas från casino. globals.css rad 10-40 mappar bara färgnamn till --sg-tokens; scout-logo.tsx är ordmärket \"scout/gaming\". header.tsx:6 importerar märket och behöver casinos i stället.",
+   "sakerhet": 3
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Admin-resurser: katalog, intern lobby och gamla adresser",
+   "filer": [],
+   "fran": "IN",
+   "till": "RADERA",
+   "bevis": "app/admin/[...path]/route.ts:5,26 är omdirigering av gamla adresser, intern lobby via design-preview.mjs och /admin/_data/catalog. lib/admin-pages.ts:39 läser samma katalog på servern. Kvarvarande IN-läsare är sökpaletten i components/admin/admin-shell.tsx:24, som först behöver en egen läsväg.",
+   "sakerhet": 3
+  },
+  {
+   "omrade": "admin-app",
+   "grupp": "Appens paket och byggkonfiguration",
+   "filer": [
+    "apps/admin/next-env.d.ts"
+   ],
+   "fran": "IN",
+   "till": "RADERA",
+   "bevis": "Filen säger själv \"This file should not be edited\" och importerar .next/types; Next skapar den. .gitignore:53 undantar redan samma fil för apps/web. Lägg till apps/admin i .gitignore.",
+   "sakerhet": 4
+  }
+ ],
+ "stickprov": [
+  {
+   "fil": "apps/admin/app/api/admin/workspace/[section]/route.ts",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Ingen anropare utanför prov och kommentarer."
+  },
+  {
+   "fil": "apps/admin/app/admin/[...path]/route.ts",
+   "dom": "IN",
+   "haller": false,
+   "not": "Gamla adresser, intern lobby och katalogdata; bara sökpaletten läser den."
+  },
+  {
+   "fil": "apps/admin/app/api/health/route.ts",
+   "dom": "IN",
+   "haller": true,
+   "not": "Behövs, men assertLocalRequest från det avvecklade labbet ska bort."
+  },
+  {
+   "fil": "apps/admin/app/admin/page.tsx",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Antal och klippluckor, inga pengar."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/page.tsx",
+   "dom": "IN",
+   "haller": true,
+   "not": "Bolagslista ur den publicerade katalogen."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/[id]/page.tsx",
+   "dom": "IN",
+   "haller": true,
+   "not": "Bolagets spelbord med öppet eller pausat."
+  },
+  {
+   "fil": "apps/admin/app/admin/system/page.tsx",
+   "dom": "IN",
+   "haller": true,
+   "not": "Drift och spelintegritet."
+  },
+  {
+   "fil": "apps/admin/app/admin/companies/[id]/urval/page.tsx",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Får använda; följer beslutet om färdig scen eller delar."
+  },
+  {
+   "fil": "apps/admin/app/partner/[[...path]]/page.tsx",
+   "dom": "IN",
+   "haller": true,
+   "not": "Partnerportalens ingång."
+  },
+  {
+   "fil": "apps/admin/app/api/partner/[...action]/route.ts",
+   "dom": "IN",
+   "haller": true,
+   "not": "Enda ingången till partner-session.mjs."
+  },
+  {
+   "fil": "apps/admin/app/lobby/[[...path]]/route.ts",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Levande ingång, men serverar det separata bygget; ersätts av en Next-sida först."
+  },
+  {
+   "fil": "apps/admin/app/admin/dealers/[id]/karta/page.tsx",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Bara omdirigering från en gammal adress."
+  },
+  {
+   "fil": "apps/admin/app/page.tsx",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Gammal rotsida."
+  },
+  {
+   "fil": "apps/admin/start.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Lokal startfil utan läsare i produktionen."
+  },
+  {
+   "fil": "apps/admin/proxy.ts",
+   "dom": "IN",
+   "haller": true,
+   "not": "Sidsäkerhet och routing, används av alla sidor."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/catalog.mjs",
+   "dom": "IN",
+   "haller": true,
+   "not": "Läser det publicerade urvalet och validerar kontraktet."
+  },
+  {
+   "fil": "apps/admin/client/lobby/lib/scroll-motion.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Bara hero-sekvensen läser den."
+  },
+  {
+   "fil": "apps/admin/client/lobby/components/header.tsx",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Val-UI som ska behållas enligt PROTOKOLL.md:48."
+  },
+  {
+   "fil": "apps/admin/next-env.d.ts",
+   "dom": "IN",
+   "haller": false,
+   "not": "Genererad av Next."
+  },
+  {
+   "fil": "apps/admin/lib/design-preview-paths.mjs",
+   "dom": "RADERA",
+   "haller": false,
+   "not": "Prövar returadressen efter inloggning; fyra IN-läsare."
+  },
+  {
+   "fil": "apps/admin/lib/http-guard.mjs",
+   "dom": "IN",
+   "haller": false,
+   "not": "Avvecklad labbgräns och beroende till director."
+  },
+  {
+   "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Pausa och öppna spelbord, används av partnerportalen."
+  },
+  {
+   "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Tar bort bolag och spelbord. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/presentation-runtime-readiness.mjs",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Versionsförhandling för frysta paket. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/operator-material-store.mjs",
+   "dom": "OSAKER",
+   "haller": false,
+   "not": "Skrivfunktionerna anropas bara av prov."
+  },
+  {
+   "fil": "apps/admin/lib/admin-workspace-data.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Enda läsaren är den döda workspace-rutten."
+  },
+  {
+   "fil": "apps/admin/lib/partner-preview-policy.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Bara demolistan används, av operator-package-api.mjs:2,41."
+  },
+  {
+   "fil": "apps/admin/lib/theme-mode.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Ren återexport."
+  },
+  {
+   "fil": "apps/admin/lib/legacy-studio-document.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Lösenordslänkarna går till /admin/set-password och /partner/set-password, inte hit. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/activity-log.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Ingen läsare utanför prov."
+  },
+  {
+   "fil": "apps/admin/lib/partner-observer.mjs",
+   "dom": "RADERA",
+   "haller": true,
+   "not": "Läses bara av partner-reference.mjs:2, som också är RADERA."
+  },
+  {
+   "fil": "apps/admin/lib/admin-reads.ts",
+   "dom": "IN",
+   "haller": true,
+   "not": "Sidornas läsning på servern."
+  },
+  {
+   "fil": "apps/admin/lib/operator-journal.mjs",
+   "dom": "IN",
+   "haller": true,
+   "not": "Loggrad efter skrivning; den varaktiga journalen skrivs i operator-store."
+  },
+  {
+   "fil": "apps/admin/lib/director-settings.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Läses av openclaw-admin.mjs:3 och följer beslutet om AI-regissören. Sökvägen open-claw/lab är gammal."
+  },
+  {
+   "fil": "apps/admin/lib/partner-api-keys.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Följer beslutet om bolagets egen sajt."
+  },
+  {
+   "fil": "apps/admin/lib/studio-history.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Läses av lobby-provider.tsx:5; följer lobbyn."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-deletion.mjs",
+   "dom": "IN",
+   "haller": false,
+   "not": "Enda läsaren är studio-dealer-api.mjs:5, som är OSAKER."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-retirement.mjs",
+   "dom": "IN",
+   "haller": false,
+   "not": "Skriver om frysta paket och klipp. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+   "dom": "IN",
+   "haller": false,
+   "not": "Hänger på presentation-runtime-readiness.mjs. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-remains.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Städar dagens dealermaterial; följer dealerkedjan. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-clip-map.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Enda läsaren är workerns robot-import.mjs:131. Den är dömd RADERA men används av snabblage (OSAKER), så den domen är tveksam. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-persona.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Följer dagens dealerkedja. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/dealers/dealer-archive.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Regler för sparade scener i dealerprofiler; bara inledningen läst."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-limit-profiles.mjs",
+   "dom": "IN",
+   "haller": true,
+   "not": "Läser motorns gränser, även om dagens läsare är OSAKER."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/partner-room-selection.mjs",
+   "dom": "IN",
+   "haller": true,
+   "not": "Bordsval i adressen, används av partnerportalen."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "dom": "IN",
+   "haller": true,
+   "not": "Spelbordets inställningar, används av partner-table-api.mjs:23. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/room-release.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Fryst paket; följer beslutet om spelets lagring. Läst i delar."
+  },
+  {
+   "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "dom": "OSAKER",
+   "haller": true,
+   "not": "Läses av IN-filerna table-card-flow.mjs:19 och table-card.tsx:12; de fyra filerna måste följas åt. Läst i delar."
+  }
+ ],
+ "beslut": [
+  "Ska dagens filmade dealrar (klipp, tal, GPU, Snabb, Forge) sluta användas när GLB-dockan från games finns? Ja: Admins kod för dealrar, klipp, tal, media och jobb raderas, även borttagningskoden. Nej: kedjan flyttas in som ett eget område.",
+  "Ska ett spel sparas som egna versionsrader (scen, spel, spelversion) i stället för dagens frysta paket? Ja: room-release, presentation-room-api, operator-package-api och deras paketkod raderas och en ny, mindre publicering skrivs. Nej: de blir IN tillsammans med presentationspaketen.",
+  "Ska bolaget välja en färdig scen ur en tillåten lista i stället för bakgrund, bord och dealer var för sig? Ja: spelbordskortet, partner-package-view och Får använda ersätts av en lista med scener. Nej: de blir IN.",
+  "Ska ett bolag kunna starta spelet från sin egen sajt med API-nyckel? Ja: nycklar, startlänk och integrationssidan blir IN. Nej: de raderas, även apikeys-delarna i studio-admin-accounts.mjs och studio-admin-data.mjs.",
+  "Ska AI-regissören (OpenClaw) finnas i den nya produkten? Ja: sidan, API:t och inställningarna blir IN. Nej: allt raderas.",
+  "Ska Admin kunna skapa bakgrunder och bord med betald AI-generering? Ja: OpenAI- och Runway-koden skrivs om mot den nya scenmodellen. Nej: den raderas och bakgrunderna hämtas från casino."
+ ],
+ "allvarligast": [
+  "design-preview-paths.mjs stod som RADERA men prövar returadressen efter inloggning för både Admin och partnerportalen. Utan den försvinner skyddet mot främmande adresser, och fyra IN-filer slutar fungera.",
+  "resource-lifecycle-api.mjs och permanent-deletion-api.mjs låg som OSAKER i en materialgrupp. Utan dem går det inte att pausa eller öppna spelbord, eller att ta bort bord och bolag.",
+  "Borttagning av dealer stod som IN men skriver om frysta paket, klipp och filmprofiler. Den hade dragit in hela dagens dealerkedja i den nya stommen.",
+  "http-guard.mjs stod som IN men är det avvecklade moln-labbets gräns och importerar felklasser ur packages/director.",
+  "presentation-runtime-readiness.mjs importeras av fyra IN-filer och drar med sig versionsförhandlingen mot motorn om kopplingen inte klipps först."
+ ]
+}
