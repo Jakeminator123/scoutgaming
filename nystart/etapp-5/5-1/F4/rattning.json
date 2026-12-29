@@ -1,0 +1,66 @@
+{
+  "fynd": 8,
+  "atgardade": [
+    {
+      "id": "granser:granser-01",
+      "hur": "Stämmer, och hålet var större än fyndet. Provat med next build i en tillfällig kopia utanför repot: Next tar med filen i det som skickas till webbläsaren också när adressen i new URL saknar filslut, har en frågedel, sätts ihop med +, ligger i en variabel, står i parentes eller har ett specialtecken, och när import.meta.url har fått ett annat namn. Alla de sätten fälls nu. Går adressen att läsa följs filen som en import. Räknas den ut är det regel 2, som för import(). Ett undantag: en mall som slutar på något annat än kod, till exempel .sql, går igenom, för databasen i etapp 4 steg 1 läser sina rollfiler så. Ett nytt prov har 14 skrivsätt som fälls och 6 som går igenom, och provet om spelarens sidor har fått en Worker med adressen i en mall."
+    },
+    {
+      "id": "granser:granser-02",
+      "hur": "Stämmer. Dealerworkern har fått en rad i fältet som följer hela kedjan, med samma sex förbud som i laser_aldrig. Fältet hette aldrig_i_klient och heter nu nar_aldrig, eftersom det inte längre bara gäller klienter. Brottet räknas till regel 1, för regel 7 handlar om webbläsaren. Ett nytt prov går genom ett innehållsslag, med vanlig import och import(), för var och en av de fem mapparna i grund och för spel. Typen Scenprov hämtas i provet ur grund/publicering och går igenom."
+    },
+    {
+      "id": "granser:granser-03",
+      "hur": "Stämmer. Hela spel är nu stängt för dealerworkern, både direkt och genom kedjan. dorrar-5.md går före förplanen, och dess tabell över dörrar ger inte speltypens kontrakt till startinnehållet någonstans. Enligt målbilden är det appen i ytor/ som hämtar handlingar och tider ur kontraktet. Provet fäller spelbord, karna, kontrakt och klient, och importen av kontraktet som tillåten är struken."
+    },
+    {
+      "id": "granser:granser-04",
+      "hur": "Delvis. Stämmer: en fil direkt i innehall/rigg fälls inte. Filerna finns inte än, och var de ska ligga står i förplanen, som inte är F4:s. Målbildens regel 7 säger nu att figurmodellen med alla sina hjälpfiler ligger i innehall/rigg/figur, och målbilden går före förplanen. Resten står under kvar_for_ledaren."
+    },
+    {
+      "id": "kod:K1",
+      "hur": "Samma som granser-02."
+    },
+    {
+      "id": "kod:K2",
+      "hur": "Samma som granser-03. Hela spel är stängt, alltså också klient och karna."
+    },
+    {
+      "id": "kod:K3",
+      "hur": "Delvis, samma som granser-04."
+    },
+    {
+      "id": "kod:K4",
+      "hur": "Stämmer. Raden om regel 7 i målbilden säger nu att all kod i ytor/webb och spel/*/klient följs för figurmodellen och bakningen, också den som bara servern kör."
+    }
+  ],
+  "avvisade": [],
+  "nya_rader_i_granser_json": {
+    "forklaring": "De här raderna ersätter dem för dealerworkern och aldrig_i_klient i plan.md och del-granser.json. innehall/filmklipp och vantar är oförändrade.",
+    "mappar, efter tjanster/spelserver": [
+      "\"tjanster/dealerworker\": {",
+      "  \"laser_aldrig\": [\"grund/konton\", \"grund/bolag\", \"grund/planbok\", \"grund/publicering\", \"grund/spelbord\", \"spel\"]",
+      "},"
+    ],
+    "nytt fält, efter aldrig_i_webblasaren": [
+      "\"nar_aldrig\": {",
+      "  \"spel/*/klient\": [\"innehall/rigg/figur\", \"innehall/rigg/baka.ts\"],",
+      "  \"ytor/webb\": [\"innehall/rigg/figur\", \"innehall/rigg/baka.ts\"],",
+      "  \"tjanster/dealerworker\": [\"grund/konton\", \"grund/bolag\", \"grund/planbok\", \"grund/publicering\", \"grund/spelbord\", \"spel\"]",
+      "},"
+    ]
+  },
+  "proven_kan_falla": "25 ändringar gjordes en i taget och lades tillbaka: vart och ett av de tolv förbuden för dealerworkern och de fyra för spelarens sidor ströks, spel byttes mot spel/*/spelbord, och koden bröts på åtta sätt. Alla 25 fälldes av minst ett prov. Filerna hade samma kontrollsumma efteråt.",
+  "kvar_for_ledaren": [
+    "F5: lägg alla hjälpfiler från games (glb, bordskontakt, armbagslyft, fingergrepp, individuell och de två nya, handmatt och sarg) i innehall/rigg/figur/. Skriv det i uppdraget, och låt F5 lägga till ett prov mot de riktiga filerna. Rätta också målet i flyttlistan i plan-5-1.md (raden om rorelser/rigg) och raden om glb.ts i malbild/scenytan.md. Ska en av filerna ligga direkt i innehall/rigg behöver den en egen rad i nar_aldrig för ytor/webb och spel/*/klient i samma PR.",
+    "plan-5-1.md, avsnitt 4, har kvar det gamla: fältet heter aldrig_i_klient, och dealerworkern stänger bara spel/*/spelbord. Rätta till nar_aldrig och spel.",
+    "Behöver startinnehållet speltypens kontrakt i 5.1 PR 5a är det ett beslut för ledaren. Då byts spel mot spel/*/karna, spel/*/spelbord och spel/*/klient på båda ställena, och raden i dorrar-5.md ändras.",
+    "5.1 PR 3a: innehall/scener/kontroll.ts måste skriva import type för Scenprov. Med import { type Scenprov } blir raden kvar när koden körs, och då fälls dealerworkern.",
+    "Etapp 4 steg 2 har också en rad för tjanster/dealerworker i mappar (grund/slump/kalla.ts). Slå ihop dem till en rad med sju förbud. nar_aldrig ändras inte. Steg 2 har dessutom ett eget nytt fält på samma ställe i granser.json och i typen Installning; båda ska vara kvar.",
+    "Den nya kontrollen är provad läsande mot arbetskopiorna för etapp 4 steg 1, 2 och 7 och för 5.0 och 5.1 F3. Den ger inget nytt brott i någon av dem.",
+    "plan-5-1.md har ändringar i två rader, om bordets mått och om F9, som inte är gjorda av F4. Någon annan skrev i filen medan F4 rättades. De följer med i commiten som de såg ut då, eftersom uppdraget säger git add -A. Det är tvärtemot vad hopsattning.json och del-granser.json föreslår.",
+    "Punkterna i del-granser.json om F9, F10, vantar och ordningen mot etapp 4 gäller fortfarande."
+  ],
+  "kontroll": "npm run kontroll: grön (typer, lint, gränser, form och prov). 94 fall, 93 gröna, 0 röda, 1 överhoppat. Det överhoppade är det tillåtna undantaget när ingen basgren är känd.",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)."
+}
