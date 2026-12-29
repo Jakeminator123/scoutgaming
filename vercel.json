@@ -12,14 +12,14 @@
       "root": "tjanster/realtidskanal",
       "framework": "node",
       "entrypoint": "start.ts",
-      "installCommand": "npm ci --ignore-scripts",
+      "installCommand": "npm ci --ignore-scripts --include-workspace-root --workspace @scout/ytor-webb --workspace @scout/tjanster-realtidskanal",
       "buildCommand": "npm run bygg",
       "functions": { "start.ts": { "maxDuration": 600 } }
     },
     "webb": {
       "root": "ytor/webb",
       "framework": "nextjs",
-      "installCommand": "npm ci --ignore-scripts --include-workspace-root",
+      "installCommand": "npm ci --ignore-scripts --include-workspace-root --workspace @scout/ytor-webb --workspace @scout/tjanster-realtidskanal",
       "buildCommand": "npm run bygg"
     }
   },
