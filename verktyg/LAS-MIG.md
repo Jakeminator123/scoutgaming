@@ -6,9 +6,9 @@ Här ligger bara det som CI, hooken eller en utrullning startar. Verktygen har i
 |---|---|---|
 | `granser.ts` | Läser alla importer och jämför med `granser.json` i roten: läsriktning, paketens dörrar, ren kod, tabellernas ägare och vad webbläsaren och spelservern når | `npm run granser` |
 | `form.ts` | Prövar det som inte är importer: att varje rutt är `skyddad()` eller `oppen()` ur `grund/konton`, att `'use server'` och Nexts `pages/` inte används, att varje mapp har sina delar och att det som Vercel bygger säger sin Node-version | `npm run form` |
-| `prov.ts` | Kör alla filer som slutar på `.test.ts`. Det är ett fel om en fil inte kör något prov, om ett prov hoppas över, om en `prov/` saknar provfil och om en fil har prov men fel filslut. Undantagen står i `FAR_HOPPAS_OVER` | `npm run prov` |
+| `prov.ts` | Kör alla filer som slutar på `.test.ts`. Det är ett fel om en fil inte kör något prov, om ett prov hoppas över, om en `prov/` saknar provfil och om en fil har prov men fel filslut. Undantagen står i `FAR_HOPPAS_OVER`. Utan mapp hoppar den över paketen i `harEgenKorare`: de som använder `@scout/prov-databas` körs av `prov/databas/kor.ts`. Hela körningen får ta 8 minuter | `npm run prov` |
 | `repo.ts` | Säger vad som får ligga i Git: högst 1 MB per fil, inga dockor, spår, medier eller andra binära filer, inga nyckelfiler, inga brutna länkar i Markdown och ingen ny JavaScript | Hooken, och `repo.test.ts` |
-| `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också | `npm run prov` |
+| `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också. Den prövar även att `npm run kontroll` kör samma kommandon som jobben `kod` och `databas`, och att inget paket får köra sitt installationsskript | `npm run prov` |
 | `grenvakt.test.ts` | Kör grenvaktens regel ur arbetsflödet med rätt gren, fel gren, fel konto, en push från ett annat konto och en kopia av repot | `npm run prov` |
 
 `granser.ts`, `form.ts`, `prov.ts` och `repo.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.

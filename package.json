@@ -23,7 +23,7 @@
     "granser": "node verktyg/granser.ts",
     "form": "node verktyg/form.ts",
     "prov": "node verktyg/prov.ts",
-    "kontroll": "npm run typer && npm run lint && npm run granser && npm run form && npm run prov",
+    "kontroll": "npm run typer && npm run lint && npm run granser && npm run form && npm run prov && node prov/databas/kor.ts",
     "bygg": "npm run bygg --workspaces --if-present"
   },
   "devDependencies": {
@@ -34,6 +34,8 @@
     "typescript": "7.0.2"
   },
   "allowScripts": {
+    "@embedded-postgres/linux-x64": false,
+    "@embedded-postgres/windows-x64": false,
     "esbuild": false
   }
 }

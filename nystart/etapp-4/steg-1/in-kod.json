@@ -1,0 +1,37 @@
+{
+  "rattat": [],
+  "punkter": [
+    {
+      "punkt": "1. Tx och Las, transaktion() ger ett Tx",
+      "var_gjord": false,
+      "hur": "typer.ts har Tx med lage och Las = Fragare. transaktion() och nästlat arbete ger ett Tx, och båda typerna går ut genom huvuddörren. Tillståndets fält skrivskyddad är borta, tx.lage är den enda uppgiften. lage säger hur transaktionen öppnades. En nästlad 'las' i en skrivande transaktion har alltså lage 'skriv', eftersom den inte är någon ögonblicksbild.",
+      "prov": "transaktion.test.ts: 'tx säger hur transaktionen öppnades, också i nästlat arbete' och 'en pool eller en klient går inte att skicka där en transaktion krävs'. Det senare nekas av typkontrollen, med @ts-expect-error. Sett falla: lage alltid 'skriv', nästlat arbete får det läge det bad om, Tx utan krav på lage (npm run typer)."
+    },
+    {
+      "punkt": "2. SakertFel och Lagringsfel extends SakertFel",
+      "var_gjord": false,
+      "hur": "fel.ts har SakertFel(kod, status, { orsak }). Rensningen av orsaken ligger i basklassen, så varje pakets fel får den. Lagringsfel ärver den och har kvar kod, status och regel som förut.",
+      "prov": "fel.test.ts: 'varje fel till en användare är ett SakertFel med kod och status, också databasens', 'ett annat pakets fel är inget databasfel, men följer med som orsak', och läckageprovet prövar nu också SakertFel. Sett falla: Lagringsfel ärver Error (npm run typer), orsaken orensad, SakertFel inte med som orsak, kod utan declare."
+    },
+    {
+      "punkt": "10. Lasbevis, Lasomfang och kravLasbevis i huvuddörren, utfardaLasbevis i ./utfarda",
+      "var_gjord": false,
+      "hur": "Beviset är ett tomt fryst objekt. Omfång, rätt och transaktion står i ett register i lasbevis.ts som ingen dörr släpper ut. Både utfärdandet och prövningen kräver att tx är den öppna transaktion som koden står i (kravOppen i transaktion.ts, inte i dörren). Omfånget kopieras och fryses.",
+      "prov": "lasbevis.test.ts, 7 prov: påhittat bevis, bevis ur en annan transaktion (både en som är slut och en som pågår), fel rätt, omfånget går inte att byta, bevis ges bara i en öppen transaktion, bara ./utfarda utfärdar. 12 ändringar i koden sedda falla, en i taget i en kopia utanför arbetskopian."
+    }
+  ],
+  "ledarord": [
+    { "sak": "Dörren ska stämma exakt med dorrar.md avsnitt 2.1", "hur": "Signaturerna i 2.1 för . och ./utfarda är jämförda med koden av typkontrollen i en tillfällig fil: inga skillnader. Huvuddörren har också det koden redan hade och 2.1 inte nämner: RADTOLKAR och typerna Rad, Adressdelar, Poolval, Losenordshash och Lagringsstatus. Avsnitt 2.2 hör till de andra delarna." }
+  ],
+  "till_hopsattningen": [
+    "grund/databas/prov/installera.test.ts, 'en lucka som fylls i efterhand ger samma schema som en ny installation', var rött i alla fem körningarna med schemadelens ändringar på plats. Orsak: struktur() sorterar med ORDER BY 1, 2, och två regler på identity.operator_memberships får samma namn när det kapas till 63 tecken, så ordningen mellan dem är inte bestämd. ORDER BY 1, 2, 3 gör provet grönt (provat i en kopia). Felet är inte i schemat och inte i den här delen.",
+    "Kör npm run typer efter hopsättningen: två av nekandena i den här delen (pool i stället för Tx, handskrivet bevis) finns bara där.",
+    "grund/databas/LAS-MIG.md: tabellen över nummer säger fortfarande 050–059 för steg 7, men dorrar.md säger att de inte används. Raden är inte ändrad här. Provdelens regel om nummer från 900 för påhittade filer (punkt 11) står inte heller där än."
+  ],
+  "till_ledaren": [
+    "Ett nekat läsbevis är SakertFel('nekad', 403) med en fast text. dorrar.md säger bara att funktionen kastar. En stängd eller främmande tx ger Lagringsfel med ogiltig_transaktion (503).",
+    "Steg 3 till 5: skriv declare readonly kod i de egna felklasserna. dorrar.md skriver fältet utan declare, och så skrivet nekar typkontrollen det (TS2612). Ett exempel står i LAS-MIG.md.",
+    "Steg 4, svar.ts och kanalen: fråga först om felet är ett SakertFel. saktDatabasfel() gör ett annat pakets fel till otillganglig (503), eftersom signaturen lovar ett Lagringsfel.",
+    "Fram till steg 3:s öppning får vilken mapp som helst importera @scout/grund-databas/utfarda. Regeln dorrar i granser.json är det som stoppar det."
+  ]
+}

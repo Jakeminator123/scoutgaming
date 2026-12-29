@@ -1,0 +1,23 @@
+{
+  "name": "@scout/prov-databas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.9",
+    "@scout/grund-databas": "0.0.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "18.6.0-beta.19",
+    "@embedded-postgres/linux-arm64": "18.6.0-beta.19",
+    "@embedded-postgres/linux-x64": "18.6.0-beta.19",
+    "@embedded-postgres/windows-x64": "18.6.0-beta.19"
+  }
+}

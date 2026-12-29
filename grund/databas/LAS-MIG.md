@@ -1,0 +1,117 @@
+# Databasen
+
+Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreSQL går genom den här mappen.
+
+## Dörrarna
+
+| Dörr | Släpper ut | För |
+|---|---|---|
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
+| `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
+| `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
+
+## Schemat
+
+- En fil per version i `schema/`: `NNN-namn.sql`. Ledaren delar ut numren, och luckor är tillåtna. Nummer från 900 hör till proven.
+
+| Steg i etapp 4 | Nummer |
+|---|---|
+| 1 | 001–009 |
+| 3 | 010–019 |
+| 4 | 020–029 |
+| 5 | 030–039 |
+| 6 | 040–049 |
+| 7 | Inga. 050–059 är lediga |
+
+- Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
+- En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
+- En spärr nekar med `23514` och regelns namn, som blir `Lagringsfel.regel`. Spärrarna kör med anroparens rätt, så varje roll som skriver behöver läsrätt på det spärren läser.
+- Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
+- Baslinjen, version 1, får skrivas om tills den fryses i etapp 7. Därefter ändras en körd fil aldrig.
+
+## Lägga till en tabell
+
+1. Skriv den i en ny fil med ett nummer ur stegets serie.
+2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla.
+3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
+4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
+5. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
+
+En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `prov/schema-baslinje.test.ts`. Det är ett beslut som först står i målbilden.
+
+## Installera
+
+Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators direkta adress, aldrig en pooler: låset hör till anslutningen.
+
+| Kommando | Gör |
+|---|---|
+| `node grund/databas/installera.ts` | Visar planen och skriver inget |
+| `... --kor --vard <v> --databas <d> --roll migrator` | Kör filerna som saknas och lägger rättigheterna. Målet måste stämma exakt |
+| `... --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator` | Skapar det första Scout-kontot, en enda gång. Lösenordet, 16 till 256 tecken, skickas in genom ett rör |
+
+- Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.
+- Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.
+- Kör från en ren utcheckning. Kommandot sparar commiten men ser inte om en fil är ändrad efter den.
+
+## Ny databas
+
+1. Skapa en tom databas.
+2. Kör `roller/01-roller.sql` och `roller/02-overlamning.sql` som rollen som skapade den.
+3. Sätt lösenorden, se nedan.
+4. Kör installationen som `migrator`.
+5. Kör `roller/04-kontroll.sql` och jämför varje svar med det som filen säger är väntat.
+
+- Skapa aldrig rollerna i molnets konsol. Där blir de medlemmar i en roll som läser allt, och `01` nekar en sådan roll.
+- Ägare och `CONNECT` följer inte med en kopia av en databas. Kör `02` i varje kopia, men aldrig i två databaser i samma kluster samtidigt.
+
+## Lösenord
+
+- Skriv aldrig ett lösenord i klartext i en SQL-redigerare i webbläsaren: `pg_stat_statements` sparar satsen.
+- Slumpa lösenordet lokalt, räkna om det med `scramVerifierare()` och skicka `ALTER ROLE <roll> PASSWORD '<verifieraren>'`.
+- Nekar servern en verifierare: sätt det slumpade lösenordet från en lokal klient, töm statistiken och kontrollera att noll rader finns kvar.
+- Lösenord sparas bara i lösenordshanteraren och i tjänstens hemligheter.
+
+## Transaktionen
+
+- `Tx` är en öppen transaktion, `Las` är allt som går att fråga: pool, klient eller transaktion. En funktion som skriver eller tar ett lås tar ett `Tx` och öppnar aldrig en egen.
+- `tx.lage` säger hur transaktionen öppnades, `'skriv'` eller `'las'`. Nästlat arbete har det yttres läge, också när det bad om `'las'`.
+- `transaktion()` inne i en pågående `transaktion()` på samma pool delar klient. Ett nästlat fel rullar tillbaka allt, också om det fångas.
+- En annan pool, ett lås som det yttre inte tog och skrivning inuti `'las'` fäller hela transaktionen.
+- Använd alltid `tx` i arbetet. `pool.query()` går på en annan anslutning, utanför transaktionen.
+- Ett fel i `tx.query()` fäller allt, också om det fångas. Ett nekat steg i koden kan tas tillbaka med `SAVEPOINT` och `ROLLBACK TO` genom `tx`.
+- Det yttre arbetets tidsgränser gäller också det nästlade. En nästlad `'las'` i en skrivande transaktion är ingen ögonblicksbild.
+- Efter commit kastar `tx` koden `ogiltig_transaktion`.
+- Originalfelet når anroparen, se nästa rubrik.
+
+## Felen
+
+- Ett fel till en användare är alltid ett `SakertFel`. Ytan skickar `kod` och `status` och inget annat.
+- Ett annat fel går först genom `saktDatabasfel()`. Fråga först om det redan är ett `SakertFel`, annars blir ett eget fel `otillganglig`.
+- `Lagringsfel` är databasens `SakertFel`. `regel` är spärrens namn, för koden. `cause` är databasens felkod, för en logg. Originalfelet loggas aldrig.
+- Ett paket skriver sin egen klass med `declare` framför fältet. Annars skriver fältet över koden med `undefined`, och typkontrollen säger ifrån.
+
+```ts
+export class KontoFel extends SakertFel {
+  override readonly name = 'KontoFel';
+  declare readonly kod: KontoFelKod;
+}
+```
+
+## Läsbeviset
+
+- En funktion som visar pengar eller namn på spelare tar ett `Lasbevis`. Före sin första fråga anropar den `kravLasbevis(tx, bevis, ratter)` och tar bolaget eller spelaren ur svaret, aldrig ur ett eget argument.
+- Bara den som just har prövat rätten i samma `tx` anropar `utfardaLasbevis(tx, omfang, ratt)`.
+- Beviset gäller i en transaktion, för ett omfång och en rätt. Ett påhittat bevis, ett bevis ur en annan transaktion och fel rätt ger `nekad` med status 403.
+- Är `tx` stängd, eller inte den transaktion som koden står i, blir det `ogiltig_transaktion`.
+
+## Poolen
+
+- Adressen har `sslmode=require`, `verify-ca` eller `verify-full`, och certifikatet och värdnamnet prövas alltid. Andra inställningar än `channel_binding` nekas.
+- Högst åtta anslutningar per process.
+
+## Det mappen aldrig gör
+
+- En tjänst installerar aldrig schemat. Den anropar `kravSchema()` med de versioner den behöver och startar inte utan dem.
+- Adresser, lösenord och salt skrivs aldrig ut och ligger aldrig i en fil. Det första kontots lösenord läses från standard in.
+- Mappen innehåller inga regler för pengar, bord eller konton utöver databasens egna spärrar.

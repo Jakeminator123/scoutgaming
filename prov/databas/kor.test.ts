@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { hittaDatabasprov, korProvfiler } from './kor.ts';
+
+const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const GRONT = `import test from 'node:test'; test('grönt', () => {});`;
+
+function trad(t: TestContext, filer: Record<string, string>): string {
+  const rot = mkdtempSync(join(tmpdir(), 'scout-kor-'));
+  t.after(() => rmSync(rot, { recursive: true, force: true, maxRetries: 5 }));
+  for (const [fil, text] of Object.entries(filer)) {
+    mkdirSync(dirname(join(rot, fil)), { recursive: true });
+    writeFileSync(join(rot, fil), text);
+  }
+  return rot;
+}
+const paket = (namn: string, falt?: string): string =>
+  JSON.stringify({ name: namn, ...(falt ? { [falt]: { '@scout/prov-databas': '0.0.0' } } : {}) });
+
+test('utan mapp körs varje paket som använder provdatabasen, och provdatabasen själv', (t) => {
+  const rot = trad(t, {
+    'package.json': paket('roten'),
+    'prov/databas/package.json': paket('@scout/prov-databas'),
+    'prov/databas/a.test.ts': GRONT,
+    'grund/x/package.json': paket('@scout/grund-x', 'devDependencies'),
+    'grund/x/prov/djupt/b.test.ts': GRONT,
+    'grund/x/hjalp.ts': '',
+    'grund/x/node_modules/y/c.test.ts': GRONT,
+    'grund/x/klient/package.json': paket('@scout/klient'),
+    'grund/x/klient/d.test.ts': GRONT,
+    'grund/utan/package.json': paket('@scout/grund-utan'),
+    'grund/utan/e.test.ts': GRONT,
+  });
+  assert.deepEqual(hittaDatabasprov(rot), ['grund/x/prov/djupt/b.test.ts', 'prov/databas/a.test.ts']);
+  assert.deepEqual(hittaDatabasprov(rot, ['grund/x/', 'grund\\x\\prov']), ['grund/x/klient/d.test.ts', 'grund/x/prov/djupt/b.test.ts']);
+});
+
+test('i repot hittar köraren sina egna prov och databasens', () => {
+  const filer = hittaDatabasprov(REPO);
+  assert.equal(new Set(filer).size, filer.length);
+  assert.ok(filer.includes('prov/databas/kor.test.ts'));
+  assert.ok(filer.some((fil) => fil.startsWith('grund/databas/')));
+});
+
+test('en mapp utanför repot, ett val, en okänd mapp och en mapp utan prov nekas', (t) => {
+  const rot = trad(t, { 'grund/x/a.test.ts': GRONT, 'grund/tom/hjalp.ts': '', 'node_modules/y/b.test.ts': GRONT });
+  for (const mapp of ['../annat', 'grund/../../annat', '/grund/x', 'C:\\grund', '--help', '', 'node_modules/y']) {
+    assert.throws(() => hittaDatabasprov(rot, [mapp]), /Ogiltig mapp/, mapp);
+  }
+  assert.throws(() => hittaDatabasprov(rot, ['grund/finns-inte']), /finns inte/);
+  assert.throws(() => hittaDatabasprov(rot, ['grund/x/a.test.ts']), /finns inte/, 'en fil är ingen mapp');
+  assert.throws(() => hittaDatabasprov(rot, ['grund/x', 'grund/tom']), /inga provfiler i grund\/tom/);
+  assert.throws(() => hittaDatabasprov(rot), /Hittade inga databasprov/, 'noll filer är ett fel');
+});
+
+test('en hel körning ger talen, och ett tecken i mappens namn gömmer ingen fil', async (t) => {
+  const rot = trad(t, { 'a/[bord]/a.test.ts': GRONT, 'a/b.test.ts': GRONT });
+  assert.deepEqual(await korProvfiler(rot, ['a/[bord]/a.test.ts', 'a/b.test.ts'], { tyst: true }),
+    { tests: 2, pass: 2, fail: 0, cancelled: 0, skipped: 0, todo: 0 });
+  await assert.rejects(korProvfiler(rot, []), /Inga provfiler/);
+});
+
+test('ett överhoppat, ett todo, ett rött och en fil utan prov fäller en riktig körning', async (t) => {
+  const prov = (rad: string): string => `import test from 'node:test'; test('grönt', () => {}); ${rad}`;
+  const rot = trad(t, {
+    'skip.test.ts': prov(`test('x', { skip: 'ingen databas' }, () => {});`),
+    'todo.test.ts': prov(`test.todo('x');`),
+    'rott.test.ts': prov(`test('x', () => { throw new Error('rött'); });`),
+    'avbrutet.test.ts': prov(`test('x', { timeout: 50 }, () => new Promise((klar) => setTimeout(klar, 5_000)));`),
+    'tom.test.ts': 'export {};',
+  });
+  for (const [fil, fel] of [
+    ['skip.test.ts', /"skipped":1/], ['todo.test.ts', /"todo":1/], ['rott.test.ts', /"fail":1/],
+    ['avbrutet.test.ts', /"cancelled":[1-9]/], ['tom.test.ts', /utan ett enda prov: tom\.test\.ts/],
+  ] as const) {
+    await assert.rejects(korProvfiler(rot, [fil], { tyst: true }), fel, fil);
+  }
+});
+
+test('utan databas blir ett databasprov rött, aldrig överhoppat', async (t) => {
+  const dorr = new URL('./index.ts', import.meta.url).href;
+  const rot = trad(t, {
+    'db.test.ts': `import test from 'node:test'; import { nyProvdatabas } from ${JSON.stringify(dorr)};
+      test('behöver databasen', async (t) => { await nyProvdatabas(t); });`,
+    // En server som inte svarar: porten 1 på den egna datorn.
+    'dott.json': JSON.stringify({ port: 1, ca: '', losenord: { provadmin: 'x', provagare: 'x' } }),
+  });
+  for (const nyckelfil of ['saknas.json', 'dott.json']) {
+    await assert.rejects(
+      korProvfiler(rot, ['db.test.ts'], { tyst: true, miljo: { SCOUT_PROVKLUSTER: join(rot, nyckelfil) } }),
+      /"pass":0,"fail":1,"cancelled":0,"skipped":0/, nyckelfil,
+    );
+  }
+});

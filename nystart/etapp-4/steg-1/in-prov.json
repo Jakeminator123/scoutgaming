@@ -1,0 +1,82 @@
+{
+  "rattat": [
+    {
+      "fel": "installera.test.ts, 'en lucka som fylls i efterhand', var rött ibland. Två regler på identity.operator_memberships får samma namn när det kapas till 63 tecken, och struktur() sorterade bara på tabell och namn.",
+      "hur": "struktur() sorterar också på regelns text (ORDER BY 1, 2, 3)."
+    },
+    {
+      "fel": "npm run prov hade ingen tidsgräns. En provfil som väntade på något som inte kom höll körningen igång tills CI avbröt jobbet, utan att säga vilken fil det var.",
+      "hur": "Hela körningen avbryts efter 8 minuter, och filen som hänger får ett namn. Tidsgränsen per fil i node:test räckte inte: provet blev rött men processen levde kvar."
+    }
+  ],
+  "punkter": [
+    {
+      "punkt": "3. granser.json, raden för steg 1",
+      "var_gjord": false,
+      "hur": "Inga läsare på identity.accounts, play.players, play.wallet_reservations, publish.games och publish.game_versions. studio.scenes får läsaren grund/publicering. Raden far_lasa för grund/planbok fanns redan.",
+      "prov": "schema-baslinje.test.ts: 'konton, pengar och spel har inga läsare utom ägaren, och publiceringen får läsa scenerna'. Sett falla med en läsare på play.players och utan läsaren på studio.scenes."
+    },
+    {
+      "punkt": "7. Proven räknar mot granser.json",
+      "var_gjord": false,
+      "hur": "Talen 49 och 47 är borta. Tabellerna läses ur granser.json, och vyn studio.scene_files står i en egen lista.",
+      "prov": "schema-baslinje.test.ts: 'tabellerna och vyn är precis de som granser.json ger en ägare' och 'Scout är den enda raden som grundschemat lägger in'. Sett falla med en tabell för lite, en för mycket och en rad i en tabell som ska vara tom."
+    },
+    {
+      "punkt": "8. verktyg/prov.ts och jobbet databas",
+      "var_gjord": false,
+      "hur": "Jobbet databas fanns redan. npm run prov utan mapp hoppar över paket som beror på @scout/prov-databas, och npm run kontroll kör node prov/databas/kor.ts efteråt. Undantaget står bara i funktionen harEgenKorare. En mapp som anges körs alltid. Överhoppat prov var redan fel i båda körarna.",
+      "prov": "prov.test.ts: 'utan mapp körs inga prov som behöver provdatabasen, men felen i mapparna syns ändå', 'varje provfil i repot har precis en körare' och 'en fil som hänger avbryts och får ett namn'. ci.test.ts: 'jobbet databas kör databasproven med sin egen körare' och 'npm run kontroll kör samma kontroller som jobben kod och databas, i samma ordning'. Sett falla med sju ändringar."
+    },
+    {
+      "punkt": "9. Målbildens text",
+      "var_gjord": false,
+      "hur": "MALBILD.md avsnitt 7: 49 tabeller i steg 1, 50 i steg 5 och 47 efter steg 8. Fyra funktioner med ägarens rätt i en tabell, och den femte, för det första Scout-kontot, för sig. Bordets adress når aldrig spelservern. datamodell.md har ett andra tillägg överst med det som skiljer schemat från tabellerna, också raderna som in-schema.json och hopsattning.json bad om. Inget beslut i avsnitt 14 är ändrat.",
+      "prov": "Text, inget eget prov. Talen är räknade ur granser.json, och länkarna prövas av npm run prov."
+    },
+    {
+      "punkt": "11. Installationens och funktionernas prov",
+      "var_gjord": false,
+      "hur": "Påhittade filer har nummer från 900, och en riktig fil från 900 nekas. Funktionsproven jämför med FUNKTIONER och med listan MED_AGARENS_RATT, som är tom i steg 1. UTAN_INDEX säger att steget som lägger till en tabell skriver sina rader där. Avvikelse: grunden är hela den riktiga serien, inte bara 001 till 009, se till_ledaren.",
+      "prov": "installera.test.ts: 'serien läses i nummerordning med luckor, och två filer med samma nummer nekas'. roller-matris.test.ts: 'kontrollfilen läser bara, går att köra som lasning och visar inga avvikelser'. schema-baslinje.test.ts: 'varje funktion har fast search_path, och bara de i listan kör med ägarens rätt'. Sett falla med en riktig fil 905, en körrätt utanför FUNKTIONER, SECURITY DEFINER utan rad i listan och en funktion utan search_path."
+    },
+    {
+      "punkt": "allowScripts",
+      "var_gjord": false,
+      "hur": "false för @embedded-postgres/linux-x64 och windows-x64. Riggen går utan skriptet: på Windows har det inga länkar att skapa, och på Linux skapar prov/databas dem själv.",
+      "prov": "ci.test.ts: 'inget paket får köra sitt installationsskript på Linux eller Windows' jämför raderna med package-lock.json. Sett falla med true och utan raden. npm install-scripts ls visar inga oprövade skript."
+    }
+  ],
+  "ledarord": [
+    {
+      "sak": "npm run prov hoppar över databaspaketen utan mapp, npm run kontroll kör kor.ts efteråt",
+      "hur": "Gjort som sagt."
+    },
+    {
+      "sak": "Liten ändring på ett ställe, så att etapp 5 kan lägga till prov/klick",
+      "hur": "En rad i harEgenKorare i verktyg/prov.ts: if (mapp === 'prov/klick') return true; Provet 'varje provfil i repot har precis en körare' ska då också fråga den nya köraren."
+    },
+    {
+      "sak": "Tidsgräns, och överhoppat prov är fel i båda körarna",
+      "hur": "8 minuter i verktyg/prov.ts, 5 per fil och 9 totalt i prov/databas/kor.ts. Båda fäller överhoppade prov."
+    }
+  ],
+  "till_hopsattningen": [
+    "verktyg/LAS-MIG.md, raden om prov.ts: utan mapp hoppas paket som beror på @scout/prov-databas över, hela körningen får ta 8 minuter, och npm run kontroll kör node prov/databas/kor.ts efteråt.",
+    "verktyg/LAS-MIG.md, raden om ci.test.ts: den prövar också att npm run kontroll kör samma kommandon som jobben kod och databas, och att inget paket får köra sitt installationsskript.",
+    "prov/databas/LAS-MIG.md, under Köra proven: npm run prov utan mapp kör inte databasproven, men npm run kontroll gör det.",
+    "grund/databas/LAS-MIG.md, Lägga till en tabell: en främmande nyckel utan index får en rad i UTAN_INDEX med ett skäl. En funktion med ägarens rätt får en rad i MED_AGARENS_RATT. Båda står i prov/schema-baslinje.test.ts. Påhittade filer i prov har nummer från 900.",
+    "grund/databas/LAS-MIG.md, tabellen över nummer: 050–059 används inte enligt dorrar.md (samma sak i in-kod.json).",
+    "grund/databas/roller/04-kontroll.sql, fråga 8: kommentaren säger att kor_som_agaren bara finns på funktioner som en roll eller migrator kör. Bordets rad (040) är en trigger med ägarens rätt som ingen roll kör. Lägg till den i kommentaren nu eller i steg 6.",
+    "Kör hela npm run kontroll. Var för sig är de gröna i arbetskopian: typer, lint, granser, form, npm run prov (92 av 93, ett tillåtet överhoppat) och node prov/databas/kor.ts grund/databas/prov (180 av 180). prov/fixtur och prov/databas är inte omkörda här efter de andra delarnas sista ändringar."
+  ],
+  "till_ledaren": [
+    "AVVIKELSE, punkt 11: grunden i installera.test.ts är hela den riktiga serien, inte bara 001 till 009. installera() kör alltid den riktiga rollfilen, och den faller när en fil saknas. Provat i en kopia med påhittade 010, 031 och 040: med bara 001 till 009 blev det 'Rättigheterna föll (42883): function play.create_player(uuid) does not exist', med hela serien blev det grönt. Målet med punkten, att steg 3 inte blir rött av steg 1:s prov, är nått.",
+    "Steg 3 och 6 skriver sina funktioner i MED_AGARENS_RATT i schema-baslinje.test.ts i samma ändring som SQL-filen: play.create_player, play.set_player_status och funktionen för bordets rad.",
+    "MALBILD.md utanför avsnitt 7 är inte ändrad men stämmer inte längre. Avsnitt 4, regel 4: 'de tre databasfunktionerna' ska vara databasfunktionerna. Avsnitt 8, scenytan: '45 blir 49' ska vara 47 blir 51. Avsnitt 9: jobbet spelserver kommer i steg 7, inte steg 1, och jobbet databas saknas.",
+    "flyttlista/LISTA.md rad 273, NOTER.md rad 173 och paket-ovrigt.json rad 70 säger att bordets adressform skickas in till grund/ingress. MALBILD.md avsnitt 7 säger nu att det inte görs.",
+    "spelserver och lasning har SELECT på publish.game_addresses (03-rattigheter.sql rad 136), fast adressen aldrig når spelservern. Rätten kan tas bort för spelserver. Den är inte ändrad här.",
+    "MALBILD.md säger att raderingen av en person stryker raderna. De fasta tabellerna nekar radering också för migrator (del-schema.json), så raderna för dockans versioner blir kvar. Avgörs i etapp 6.",
+    "Scratchpaden delas av flera steg, och två av dem använde mappen kopia. En annan agents filer kom in i min kopia, och tidigare i kväll kan min spegling ha skrivit över deras. Jag bytte till en egen mapp, körde om alla 18 mutationer där och lämnade kopia orörd. node_modules i den är länkar till nystart-4-1/node_modules: ta bort länkarna först om mappen ska raderas. Ge varje agent ett eget mappnamn."
+  ]
+}

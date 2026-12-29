@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { nyPglite } from '@scout/prov-databas';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import type { Fragare, Rad } from '../typer.ts';
+
+const { scen1, scen2 } = ID.scener;
+const av = ID.konton.scout;
+const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
+const nekas = (constraint: string, code = '23514'): { code: string; constraint: string } => ({ code, constraint });
+
+async function medFixtur(t: TestContext) {
+  const prov = await nyPglite(t);
+  await laggInFixtur(prov.pool);
+  return prov;
+}
+async function laggIn(fragare: Fragare, tabell: string, rad: Rad): Promise<void> {
+  const kolumner = Object.keys(rad);
+  await fragare.query(`INSERT INTO ${tabell} (${kolumner.join(', ')}) VALUES (${kolumner.map((_, nr) => `$${nr + 1}`).join(', ')})`, Object.values(rad));
+}
+
+const jobb = (fragare: Fragare, andrat: Rad = {}): Promise<void> =>
+  laggIn(fragare, 'studio.jobs', { id: nyttId(931), kind: 'prov-steg', payload: {}, max_attempts: 2, lease_seconds: 60, created_by: av, ...andrat });
+const person = (fragare: Fragare, nr = 941): Promise<void> =>
+  laggIn(fragare, 'studio.persons', { id: nyttId(nr), slug: `person-${nr}`, label: `Person ${nr}`, created_by: av });
+const fil = (fragare: Fragare, nr: number, andrat: Rad = {}): Promise<void> =>
+  laggIn(fragare, 'studio.assets', {
+    id: nyttId(nr), kind: 'personer', store: 'blob', path: `prov/fil-${nr}.glb`, sha256: 'a'.repeat(64), bytes: 1, content_type: 'model/gltf-binary', ...andrat,
+  });
+
+test('ett jobb följer sina statusregler', async (t) => {
+  const { pool } = await medFixtur(t);
+  await jobb(pool);
+  const andra = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.jobs SET ${sats}`);
+  const kors = "status = 'running', started_at = now(), heartbeat_at = now(), worker_id = 'worker-1', attempts = 1";
+
+  await assert.rejects(andra("status = 'paused'"), nekas('jobs_status_check'));
+  for (const utan of [kors.replace("worker_id = 'worker-1', ", ''), kors.replace('heartbeat_at = now(), ', ''), kors.replace('attempts = 1', 'attempts = 0')]) {
+    await assert.rejects(andra(utan), nekas('jobs_running_has_worker'), utan);
+  }
+  await andra(kors);
+  await assert.rejects(andra("status = 'succeeded'"), nekas('jobs_finished_at_when_done'));
+  await assert.rejects(andra('finished_at = now()'), nekas('jobs_finished_at_when_done'), 'Ett jobb som körs är inte klart.');
+  await assert.rejects(andra(`cancel_requested_by = '${av}'`), nekas('jobs_cancel_has_time'));
+  await assert.rejects(andra('after_job_id = id'), nekas('jobs_not_after_itself'));
+  await andra("status = 'succeeded', finished_at = now()");
+});
+
+test('ett jobb försöker aldrig fler gånger än sitt tak', async (t) => {
+  const { pool } = await medFixtur(t);
+  await jobb(pool);
+  const andra = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.jobs SET ${sats}`);
+  await andra('attempts = 1');
+  await assert.rejects(andra('attempts = 2'), nekas('jobs_queued_has_attempts_left'), 'Köat utan försök kvar hämtas aldrig.');
+  await assert.rejects(andra("status = 'failed', finished_at = now(), attempts = 3"), nekas('jobs_attempts_within_max'));
+  await andra("status = 'failed', finished_at = now(), attempts = 2");
+  await assert.rejects(andra("status = 'queued', finished_at = NULL"), nekas('jobs_queued_has_attempts_left'));
+  await assert.rejects(jobb(pool, { id: nyttId(932), max_attempts: 21 }), nekas('jobs_max_attempts_check'));
+  await assert.rejects(jobb(pool, { id: nyttId(932), lease_seconds: 29 }), nekas('jobs_lease_seconds_check'));
+});
+
+test('samma steg köps en gång, och ett lyckat köp har ett belopp', async (t) => {
+  const { pool } = await medFixtur(t);
+  await jobb(pool);
+  await jobb(pool, { id: nyttId(932) });
+  await person(pool);
+  const kop = (nr: number, andrat: Rad = {}): Promise<void> =>
+    laggIn(pool, 'studio.purchases', {
+      id: nyttId(nr), job_id: nyttId(931), step: 'steg-1', person_id: nyttId(941), provider: 'leverantor-1', credits_max: 30, approved_by: av, ...andrat,
+    });
+  const andra = (nr: number, sats: string): Promise<unknown> => pool.query(`UPDATE studio.purchases SET ${sats} WHERE id = $1`, [nyttId(nr)]);
+
+  await kop(951);
+  await assert.rejects(kop(952), nekas('purchases_job_step', '23505'));
+  await kop(952, { step: 'steg-2' });
+  await kop(953, { job_id: nyttId(932) });
+  await assert.rejects(kop(954, { step: 'steg-3', credits_max: 0 }), nekas('purchases_credits_max_check'));
+
+  await andra(951, "state = 'submitted', provider_task_id = 'uppgift-1'");
+  await assert.rejects(andra(952, "provider_task_id = 'uppgift-1'"), nekas('purchases_provider_task_id_key', '23505'));
+  await assert.rejects(andra(951, "state = 'succeeded', finished_at = now()"), nekas('purchases_succeeded_has_amount'));
+  await assert.rejects(andra(951, "state = 'succeeded', credits_charged = 30"), nekas('purchases_finished_at_when_done'));
+  await andra(951, "state = 'succeeded', credits_charged = 0, finished_at = now()");
+  // Okänt utfall är inte klart: det väntar på att någon läser av leverantören.
+  await andra(952, "state = 'unknown'");
+  await assert.rejects(andra(952, 'finished_at = now()'), nekas('purchases_finished_at_when_done'));
+});
+
+test('en scen pekar på en bakning som finns för just den dockan', async (t) => {
+  const { pool } = await medFixtur(t);
+  const nyVersion = (andrat: string): Promise<unknown> =>
+    pool.query(
+      `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, '{"version": 3}'::jsonb || $2::jsonb)).*
+       FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+      [scen1, andrat],
+    );
+  await assert.rejects(nyVersion('{"bake_version": 2}'), nekas('scene_bake_exists'));
+  await assert.rejects(nyVersion('{"dealer_version": 2}'), nekas('scene_bake_exists'));
+  await assert.rejects(nyVersion('{"schedule_version": 2}'), nekas('scene_versions_schedule', '23503'));
+
+  // En bakning för den andra dockan räknas inte.
+  await pool.query(
+    `INSERT INTO studio.motion_bakes SELECT (jsonb_populate_record(b, '{"bake_version": 2}')).* FROM studio.motion_bakes b
+     WHERE b.dealer_id = (SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1)`,
+    [scen2],
+  );
+  await assert.rejects(nyVersion('{"bake_version": 2}'), nekas('scene_bake_exists'));
+  await nyVersion('{}');
+});
+
+const iVyn = async (fragare: Fragare, scen: string, version = 1): Promise<string[]> =>
+  (await fragare.query<{ rad: string }>(
+    `SELECT part || ' ' || path AS rad FROM studio.scene_files WHERE scene_id = $1 AND scene_version = $2 ORDER BY 1`,
+    [scen, version],
+  )).rows.map(({ rad }) => rad);
+const SCEN1 = [
+  'background prov/bakgrund-1.webp',
+  'chair prov/stol-1.glb',
+  'dealer_desktop prov/dealer-1/dator.glb',
+  'dealer_mobile prov/dealer-1/telefon.glb',
+  'motion prov/dealer-1/kort-1.glb',
+  'motion prov/dealer-1/vila.glb',
+  'still prov/scen-1.webp',
+];
+
+test('vyn ger scenens filer och inget annat', async (t) => {
+  const { pool } = await medFixtur(t);
+  assert.deepEqual(await iVyn(pool, scen1), SCEN1);
+  assert.deepEqual(await iVyn(pool, scen1, 2), SCEN1.map((rad) => rad.replace('bakgrund-1', 'bakgrund-2')));
+  assert.deepEqual(await iVyn(pool, scen2), SCEN1.map((rad) => rad.replace('dealer-1', 'dealer-2').replace('scen-1', 'scen-2')));
+
+  // En rörelse som är bakad men inte står i scenens schema följer inte med.
+  await fil(pool, 961, { kind: 'rorelser', path: 'prov/extra.json' });
+  await fil(pool, 962, { kind: 'rorelser', path: 'prov/dealer-1/extra.glb' });
+  await laggIn(pool, 'studio.motions', { id: nyttId(963), slug: 'extra', label: 'Extra', action: 'extra' });
+  await pool.query(
+    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, jsonb_build_object('motion_id', $1::uuid, 'asset_id', $2::uuid))).*
+     FROM studio.motion_versions v LIMIT 1`,
+    [nyttId(963), nyttId(961)],
+  );
+  await pool.query(
+    `INSERT INTO studio.motion_bakes SELECT (jsonb_populate_record(b, jsonb_build_object('motion_id', $1::uuid, 'asset_id', $2::uuid))).*
+     FROM studio.motion_bakes b JOIN studio.scene_versions s USING (dealer_id, dealer_version, bake_version) WHERE s.scene_id = $3 AND s.version = 1 LIMIT 1`,
+    [nyttId(963), nyttId(962), scen1],
+  );
+  assert.deepEqual(await iVyn(pool, scen1), SCEN1);
+});
+
+test('vyn visar aldrig ett underlag, inte ens när en scen pekar på det', async (t) => {
+  const { pool } = await medFixtur(t);
+  await person(pool);
+  for (const nr of [971, 972, 973]) await fil(pool, nr, { person_id: nyttId(941) });
+  await laggIn(pool, 'studio.person_inputs', { person_id: nyttId(941), kind: 'scan', asset_id: nyttId(971) });
+  await laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: nyttId(972), given_at: '2026-01-01', recorded_by: av });
+  await pool.query(
+    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, jsonb_build_object('version', 2, 'reference_asset_id', $1::uuid))).*
+     FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila'`,
+    [nyttId(973)],
+  );
+
+  const tung = "(SELECT id FROM studio.assets WHERE path = 'prov/dealer-1/tung.glb')";
+  const spar = "(SELECT id FROM studio.assets WHERE path = 'prov/vila.json')";
+  const underlag = [...[971, 972, 973].map((nr) => `'${nyttId(nr)}'`), tung, spar];
+  for (const [nr, id] of underlag.entries()) {
+    await pool.query(
+      `INSERT INTO studio.scene_versions
+       SELECT (jsonb_populate_record(s, jsonb_build_object('version', $2::int, 'chair_asset_id', ${id}, 'still_asset_id', ${id}))).*
+       FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+      [scen1, 10 + nr],
+    );
+    assert.deepEqual(await iVyn(pool, scen1, 10 + nr), SCEN1.filter((rad) => !/^(chair|still) /.test(rad)), id);
+  }
+});
+
+test('webben läser vyn men aldrig filregistret eller personerna', async (t) => {
+  const { som } = await medFixtur(t);
+  const webb = som('webb');
+  assert.deepEqual(await iVyn(webb, scen1), SCEN1);
+  for (const tabell of ['assets', 'persons', 'person_inputs', 'person_consents', 'dealer_versions']) {
+    await assert.rejects(webb.query(`SELECT * FROM studio.${tabell}`), { code: '42501' }, tabell);
+  }
+});
+
+test('en fil begärs bort innan den är borta, och försvinner då ur vyn', async (t) => {
+  const { pool } = await medFixtur(t);
+  const stol = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.assets SET ${sats} WHERE path = 'prov/stol-1.glb'`);
+  await assert.rejects(stol('deleted_at = now()'), nekas('assets_delete_requested_first'));
+  await stol('delete_requested_at = now()');
+  assert.deepEqual(await iVyn(pool, scen1), SCEN1.filter((rad) => !rad.startsWith('chair')));
+  await stol('deleted_at = now()');
+
+  await assert.rejects(fil(pool, 981, { path: 'prov/stol-1.glb' }), nekas('assets_store_path_key', '23505'), 'En sökväg återanvänds aldrig.');
+  await fil(pool, 981, { path: 'prov/stol-1.glb', store: 'repo' });
+});
+
+test('en fil har ett av de åtta slagen och ligger i ett av de tre lagren', async (t) => {
+  const { pool } = await medFixtur(t);
+  // Samma ord som typen Slag i grund/filer.
+  const slag = ['personer', 'dockor', 'rorelser', 'rigg', 'bord', 'bakgrunder', 'scener', 'filmklipp'];
+  for (const [nr, kind] of slag.entries()) await fil(pool, 910 + nr, { kind });
+  for (const kind of ['rig', 'dealer_play', 'still', 'Bord', '']) await assert.rejects(fil(pool, 920, { kind }), nekas('assets_kind_check'), kind);
+
+  for (const [nr, store] of ['repo', 'blob', 'public'].entries()) await fil(pool, 930 + nr, { store, path: 'prov/samma-sokvag.webp' });
+  for (const store of ['privat', 'Public', '']) await assert.rejects(fil(pool, 940, { store }), nekas('assets_store_check'), store);
+});
+
+test('lobbyns stillbild i det publika lagret syns för webben genom vyn', async (t) => {
+  const { pool, som } = await medFixtur(t);
+  await fil(pool, 951, { kind: 'scener', store: 'public', path: 'prov/publik.webp', content_type: 'image/webp' });
+  await pool.query(
+    `INSERT INTO studio.scene_versions
+     SELECT (jsonb_populate_record(s, jsonb_build_object('version', 3, 'still_asset_id', $2::uuid))).* FROM studio.scene_versions s
+     WHERE s.scene_id = $1 AND s.version = 1`,
+    [scen1, nyttId(951)],
+  );
+  const stillbild = 'SELECT kind, store, path FROM studio.scene_files WHERE scene_id = $1 AND scene_version = 3 AND part = $2';
+  assert.deepEqual((await som('webb').query(stillbild, [scen1, 'still'])).rows, [{ kind: 'scener', store: 'public', path: 'prov/publik.webp' }]);
+});
+
+test('en raderad person har en tidpunkt, och en granskning har en granskare', async (t) => {
+  const { pool } = await medFixtur(t);
+  await person(pool);
+  const andra = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.persons SET ${sats}`);
+  await assert.rejects(andra("status = 'erased'"), nekas('persons_erased_at_when_erased'));
+  await andra("status = 'erasing'");
+  await assert.rejects(andra('erased_at = now()'), nekas('persons_erased_at_when_erased'));
+  await andra("status = 'erased', erased_at = now()");
+
+  const granska = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.dealer_versions SET ${sats}`);
+  await granska("review = 'pending', reviewed_by = NULL, reviewed_at = NULL");
+  await assert.rejects(granska("review = 'approved'"), nekas('dealer_versions_reviewer'));
+  await granska(`review = 'approved', reviewed_by = '${av}', reviewed_at = now()`);
+  await assert.rejects(granska('scene_height_mm = scene_height_mm + 1'), nekas('append_only'), 'Dockan själv är fast.');
+});

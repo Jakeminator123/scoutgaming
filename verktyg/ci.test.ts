@@ -31,6 +31,9 @@ const slutjobb = jobben(CI).filter(([, text]) => /^ {4}name: CI$/m.test(text));
 const stegen = (id: string): string[] =>
   (jobben(CI).find(([namn]) => namn === id)?.[1].split(/^ {4}steps:\n/m)[1] ?? '').trimEnd().split(/\n(?= {6}- )/);
 
+const lasJson = <T>(fil: string): T => JSON.parse(readFileSync(join(import.meta.dirname, '..', fil), 'utf8')) as T;
+const PAKET = lasJson<{ scripts: Record<string, string>; allowScripts: Record<string, boolean> }>('package.json');
+
 const HAMTA_VERSIONER = "      - name: Hämta PR:ens filversioner\n        if: github.event_name == 'pull_request'\n        shell: bash\n";
 const UTAN_INLOGGNING = '          persist-credentials: false';
 
@@ -81,6 +84,28 @@ test('jobbet bygg bygger allt och frågar den buntade realtidskanalen', () => {
   assert.deepEqual(resten.slice(0, 2), ['      - run: npm ci', '      - run: npm run bygg']);
   assert.equal(resten.length, 3);
   assert.match(resten[2] ?? '', /^ {6}- name: [^\n]+\n {8}env:\n {10}PORT: '3210'\n {8}run: \|\n {10}node tjanster\/realtidskanal\/dist\/start\.js &\n {10}curl --fail [^&|;]*"http:\/\/127\.0\.0\.1:\$PORT\/shared-room\/halsa" \| grep -F '"lever":true'$/);
+});
+
+test('jobbet databas kör databasproven med sin egen körare', () => {
+  const [hamta, node, ...resten] = stegen('databas');
+  assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
+  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
+  assert.deepEqual(resten, ['      - run: npm ci', '      - run: node prov/databas/kor.ts']);
+});
+
+test('npm run kontroll kör samma kontroller som jobben kod och databas, i samma ordning', () => {
+  const kommandon = [...stegen('kod'), ...stegen('databas')].flatMap((steg) => /^ {6}- run: (.+)$/.exec(steg)?.[1] ?? []);
+  assert.equal(PAKET.scripts['kontroll'], kommandon.filter((kommando) => kommando !== 'npm ci').join(' && '));
+});
+
+// Utan en rad varnar npm. Med true hade kod ur ett paket fått köra vid varje npm ci, också i CI.
+test('inget paket får köra sitt installationsskript på Linux eller Windows', () => {
+  type Paket = { hasInstallScript?: boolean; os?: string[]; cpu?: string[] };
+  const medSkript = Object.entries(lasJson<{ packages: Record<string, Paket> }>('package-lock.json').packages).filter(
+    ([, { hasInstallScript, os = ['linux'], cpu = ['x64'] }]) =>
+      hasInstallScript && cpu.includes('x64') && (os.includes('linux') || os.includes('win32')),
+  );
+  assert.deepEqual(PAKET.allowScripts, Object.fromEntries(medSkript.map(([plats]) => [plats.split('node_modules/').at(-1), false])));
 });
 
 test('grenvakten hämtar ingen kod och har inga rättigheter', () => {

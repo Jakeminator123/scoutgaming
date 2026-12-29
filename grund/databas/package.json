@@ -1,0 +1,20 @@
+{
+  "name": "@scout/grund-databas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./installera": "./installera.ts",
+    "./roller": "./roller/index.ts",
+    "./utfarda": "./utfarda.ts"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0",
+    "@types/pg": "8.23.1"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}
