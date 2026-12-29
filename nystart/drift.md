@@ -93,20 +93,22 @@ De tre lagren finns kvar och är tomma. Alla ligger hos teamet `scoutgaming` på
 
 ## RunPod
 
+**Ägarens beslut 29 december: `moving-gpu-worker` hålls uppe tills vidare.** Paketet, GPU-platserna som kör det, mallarna, läsnyckeln och nycklarna raderas inte i etapp 7. Inget av det rörs utan ett nytt ord från ägaren.
+
 Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 december, och inga poddar körde (T). Id:na är från 11 november. Platser och mallar som skapats senare saknas här. Där inget annat står ligger platsen på ägarens konto, som scoutgaming använder. Platsernas namn innehåller dealrarnas namn och skrivs därför inte ut.
 
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
-| GPU-plats, dealerplats 1 | `bo8xu23swg5cmr` | Vilar utan kostnad | Nej | Raderas | 7 | I och X, 11 nov; T, 29 dec |
-| Mall till dealerplats 1 | `g6fxpfjog4` | Bokförd till platsen | Nej | Raderas efter platsen | 7 | I, läst 11 nov |
-| GPU-plats, dealerplats 2 | `1pt07624s5iqfg` | Vilar utan kostnad | Nej | Raderas | 7 | I och X, 11 nov; T, 29 dec |
-| Mall till dealerplats 2 | `u9s97qja8c` | Bokförd till platsen | Nej | Raderas efter platsen | 7 | I, läst 11 nov |
-| GPU-plats, dealerplats 3 | `aitw3igocyrcf4` | Vilar utan kostnad. Ingen mall bokförd. | Nej | Raderas | 7 | X, 11 nov; T, 29 dec |
-| GPU-plats, dealerplats 4 | `52zzvr5p1nbi6h` | Vilar utan kostnad. Ingen mall bokförd. | Nej | Raderas | 7 | X, 11 nov; T, 29 dec |
-| GPU-plats, dealerplats 5, äldre | `7rc53e1qr8cefa` | Vilar utan kostnad. Ägarens beslut har varit öppet sedan november. | Nej | Raderas när ägaren har sagt ja till just den | 7 | I och X, 11 nov; T, 29 dec |
-| Mall till dealerplats 5 | `smtrv35r4l` | Bokförd till platsen | Nej | Raderas efter platsen | 7 | I, läst 11 nov |
-| Äldre mall till en plats som raderades 10 november | `5dkkc3wolw` | Saknas i inventeringen 11 november; kan vara borta | Nej | Läses; raderas om den finns | 7 | N, läst 30 okt |
-| Läsnyckeln till GitHub-paketet, sparad hos RunPod | Id saknas i källorna | Används när en plats startar | Nej | Tas bort efter platserna, om inget labb använder den | 7 | I, 11 nov; inte läst mot tjänsten |
+| GPU-plats, dealerplats 1 | `bo8xu23swg5cmr` | Vilar utan kostnad | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I och X, 11 nov; T, 29 dec |
+| Mall till dealerplats 1 | `g6fxpfjog4` | Bokförd till platsen | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I, läst 11 nov |
+| GPU-plats, dealerplats 2 | `1pt07624s5iqfg` | Vilar utan kostnad | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I och X, 11 nov; T, 29 dec |
+| Mall till dealerplats 2 | `u9s97qja8c` | Bokförd till platsen | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I, läst 11 nov |
+| GPU-plats, dealerplats 3 | `aitw3igocyrcf4` | Vilar utan kostnad. Ingen mall bokförd. | Nej | Behålls tills vidare (ägaren, 29 dec) | – | X, 11 nov; T, 29 dec |
+| GPU-plats, dealerplats 4 | `52zzvr5p1nbi6h` | Vilar utan kostnad. Ingen mall bokförd. | Nej | Behålls tills vidare (ägaren, 29 dec) | – | X, 11 nov; T, 29 dec |
+| GPU-plats, dealerplats 5, äldre | `7rc53e1qr8cefa` | Vilar utan kostnad. Ägarens beslut har varit öppet sedan november. | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I och X, 11 nov; T, 29 dec |
+| Mall till dealerplats 5 | `smtrv35r4l` | Bokförd till platsen | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I, läst 11 nov |
+| Äldre mall till en plats som raderades 10 november | `5dkkc3wolw` | Saknas i inventeringen 11 november; kan vara borta | Nej | Läses; behålls tills vidare (ägaren, 29 dec) | – | N, läst 30 okt |
+| Läsnyckeln till GitHub-paketet, sparad hos RunPod | Id saknas i källorna | Används när en plats startar | Nej | Behålls tills vidare (ägaren, 29 dec): platserna behöver den för att starta | – | I, 11 nov; inte läst mot tjänsten |
 | Ett labbs plats och dess mall, **på samma konto** | Utan id; `docs/operations/IMAGES.md` i historiken | **Rörs inte, någonsin** | Nej | Inget. Jämför id innan något på kontot raderas. | – | I och X, 11 nov |
 | Två platser och tre mallar på ett annat konto | Utan id; `docs/operations/IMAGES.md` i historiken | **Rörs inte** | Nej | Inget | – | I, 11 nov |
 
@@ -126,8 +128,8 @@ Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 d
 | Miljön `Production – scoutgaming` | – | Skapad av Vercel, utan hemligheter | Nej | Behålls, eftersom projektet används | – | G, 29 dec |
 | Miljöerna `Preview`, `Preview – scoutgaming`, `Production`, `Production – croupier-frontend`, `Production – croupier-lab-ui` och `Production – github-work-vercel-entry` | – | Skapade av Vercel, utan hemligheter; inaktuella enligt M | Nej | Raderas (förslag) | 7 | G, 29 dec; M, 11 nov |
 | Miljön `kretslopp-moln` med hemligheten `VERCEL_TOKEN` | – | Finns kvar; oanvänd efter stommen | Nej | Hemligheten återkallas hos Vercel, sedan tas miljön bort | 7 | N, 11 nov; inte läst mot tjänsten |
-| Det privata paketet `moving-gpu-worker`, hos repots ägare | Sex versioner, 40,8 GB | Kostnaden är inte kontrollerad | Nej, publiceras för hand | Se de två raderna under. Raderas sist, efter GPU-platserna. | 7 | I, läst 11 nov |
-| Paketversioner som bara scoutgaming använder | `1540392238`, `1537979105`, `1473904119` | De två första är motorns senaste, den tredje gjorde talbanker | Nej | Raderas efter dealerplats 1 till 4 | 7 | I, läst 11 nov |
+| Det privata paketet `moving-gpu-worker`, hos repots ägare | Sex versioner, 40,8 GB | Kostnaden är inte kontrollerad | Nej, publiceras för hand | Behålls tills vidare (ägaren, 29 dec). Se de två raderna under. | – | I, läst 11 nov |
+| Paketversioner som bara scoutgaming använder | `1540392238`, `1537979105`, `1473904119` | De två första är motorns senaste, den tredje gjorde talbanker | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I, läst 11 nov |
 | Paketversioner som även ett labb eller ett annat konto använder | `1517022548`, `1526644668`, `1405718867` | De andras platser kan inte starta om versionen raderas | Nej | **Rörs inte** förrän de andra har slutat använda dem | – | I, läst 11 nov |
 
 **Vad checkarna skyddar mot.** `CI` och `Foreign branch guard` skyddar mot misstag, inte mot uppsåt. Regelsamlingen kräver bara checkarnas namn, och fyra konton utöver ägarens har skrivrätt (G). Den som har skrivrätt kan alltså skapa en egen check med samma namn. Vakten nekar en push från ett annat konto till ägarens PR, men blir grön igen när ägaren pushar efteråt. Då måste ägaren läsa vad som kom emellan. Fullt skydd kräver en inställning hos GitHub: en regelsamling där bara ägaren får uppdatera `main` och `jakob/**`, eller en Actions-policy där bara ägaren får starta flöden. Inget av det är beslutat.
@@ -145,7 +147,7 @@ Källorna har inga konto-id:n för de här tjänsterna. Namnen på alla gamla mi
 | ElevenLabs (`ELEVENLABS_API_KEY`) | – | Sätts i spelmotorerna och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Cartesia (`CARTESIA_API_KEY`) | – | Sätts i spelmotorn; en oanvänd post kan finnas i Vercel | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Runway (`RUNWAY_API_KEY`) | – | Sätts i Vercel och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
-| RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Sätts i spelmotorn; för jobbworkern står nyckeln som inte satt | Nej | Tas bort när GPU-platserna är raderade | 7 | N, 11 nov; inte läst mot tjänsten |
+| RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Sätts i spelmotorn; för jobbworkern står nyckeln som inte satt | Nej | Behålls så länge GPU-platserna står kvar | – | N, 11 nov; inte läst mot tjänsten |
 | GitGuardian | – | Styrs i tjänsten, inte i repot | Söker i varje PR | Behålls | – | P, 29 dec |
 
 Återkalla en nyckel hos leverantören först när inget annat projekt använder den. Det är inte kontrollerat för någon av dem.
@@ -189,6 +191,6 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | Vilka säkerhetskopior fanns i `croupier-production`? | T: sex, utan namn. K har namn på sex, men en av dem skulle försvinna av sig själv 7 november. Minst en av de sex som raderades är alltså okänd till namnet. | T: alla är borta |
 | Hur många mallar finns hos RunPod? | [Krav 10](slutdomar/KRAV.md) säger sju. I har sju, men tre ligger på ett annat konto och en är ett labbs. N har en åttonde, äldre. | Tre egna med id, den äldre som "läses", resten utan id |
 | Vilka GPU-platser är scoutgamings? | I saknar dealerplats 3 och 4. X har dem. L räknar två platser till ur ett annat namn, varav en ligger på ett annat konto. | I och X tillsammans: fem egna |
-| Ska dealerplats 5 raderas? | X och den gamla koden: ägarens beslut är öppet och platsen är skyddad mot radering. B: alla egna platser raderas i etapp 7. | B, men med ett eget ja |
-| Kan hela GPU-paketet på GitHub raderas? | B: ja, efter platserna, utom det som tillhör andra. I: tre av sex versioner används av ett labb eller ett annat konto. | Bara de tre egna versionerna |
+| Ska dealerplats 5 raderas? | X och den gamla koden: ägarens beslut är öppet och platsen är skyddad mot radering. B: alla egna platser raderas i etapp 7. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec) |
+| Kan hela GPU-paketet på GitHub raderas? | B: ja, efter platserna, utom det som tillhör andra. I: tre av sex versioner används av ett labb eller ett annat konto. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec). Om den raderas senare: bara de tre egna versionerna |
 | Vad kostar de tjänster som kör? | F: 57 USD i månaden med workern. T och B: 32 USD utan den. | T och B, plus 0,50 USD för diskarna |

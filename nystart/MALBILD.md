@@ -365,7 +365,7 @@ Den gamla produkten är avstängd och går inte att starta igen, så det finns i
 | Ny spelserver och ny dealerworker på Render | Finns inte | Spelservern skapas i etapp 4, dealerworkern i etapp 6 när minnesbehovet är mätt | Ja, ny kostnad för var och en |
 | Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Pausade; workerns automatiska bygge är av. Workerns disk står i plan för 6,25 USD i månaden; om den kostar under pausen är okänt. | Raderas i etapp 7 | Ja |
 | Render `croupier-lab-director` och `croupier-lab-openclaw` | Kör, 32 USD i månaden i plan och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, se fråga 3 i avsnitt 14 |
-| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Vilar utan kostnad | Raderas i etapp 7, först platserna och sedan imagen, utom det som tillhör andra: tre av imagens sex versioner används också av ett labb eller ett annat konto och får inte raderas | Ja |
+| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Vilar utan kostnad | Behålls tills vidare: ägaren vill hålla `moving-gpu-worker` uppe (29 december). Platserna, mallarna, imagen och nycklarna står kvar. Tre av imagens sex versioner används också av ett labb eller ett annat konto och får aldrig raderas | Ja, för varje radering |
 | Meshy, som gör kroppen i studions steg 2 | Används av games | Egen nyckel i dealerworkern i etapp 6, med köptak. Ett köp har kostat 64 krediter. | Ja, för nyckeln och för köp upp till taket |
 | Hemligheter i GitHub, Vercel och Render | Finns kvar | Nya inställningar får namn utan dagens prefix `CROUPIER_` (Bedömning), och listan skrivs i etapp 4. De gamla tas bort i etapp 7. | Ja |
 
@@ -449,7 +449,7 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 **Etapp 6, studion.** Ordningen är scen och publicering (steg 4 och 5), sedan rörelser (steg 3), sedan dealerworkern med docka och input (steg 2 och 1). Samtycke och full radering är klara före den första uppladdningen. Facit för kön är `services/studio-worker/lib/queue.mjs`, `packages/studio-registry/server/studio-jobs-contract.mjs` och `apps/admin/lib/studio-jobs-store.mjs`: ett betalt jobb startas bara en gång, och två klick ger ett jobb.
 - Klart när: en utvecklare går från underlag till ett utlagt spel utan att ändra kod, ett bolag kan publicera ett eget spel med samma scen, och en person har raderats helt på prov.
 
-**Etapp 7, drift.** Databasen döps om, de gamla tjänsterna, lagren, GPU-platserna och hemligheterna raderas efter Jakobs ja, och en återställning av databasen provas.
+**Etapp 7, drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter Jakobs ja (GPU-workern står kvar tills vidare), och en återställning av databasen provas.
 - Klart när: en hand är spelad online efter raderingen och ingen gammal tjänst kostar något.
 
 **Etapp 8, slutstädning.** Driftregistret flyttas till `tjanster/DRIFT.md`, `nystart/` raderas och undantagen i kontrollerna tas bort.
