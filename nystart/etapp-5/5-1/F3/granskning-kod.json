@@ -1,0 +1,84 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "prov/klick/provdocka/provdocka.test.ts",
+      "vad": "Stora delar av provdockans facit prövas inte. Fingrarnas mellanleder (punkter 2 och 3 i varje finger), blick, hoft, huvud (tål 15 mm fel), vridlederna och ansiktsanimationen kan vara fel utan att något prov faller. F5 och F10 ska bygga på facit.",
+      "bevis": "Sju ändringar, en i taget i en kopia, gav alla 20 prov gröna, också webbläsarproven: fingrarnas led 2 och 3 byter plats i handen(), blick utgår från fel punkt, hoft är [9, 9, 9], huvud är 15 mm fel, ForeArmTwist2 vrids inte alls, Vila blinkar inte, och kanalen weights skrivs aldrig i GLB-filen. Provet av varje ruta jämför bara axel, armbåge, handled, knoge och topp.",
+      "forslag": "Jämför alla 21 punkter med animationen, inte bara knoge och topp. Kräv att huvud är mitten mellan ögonen inom 0,1 mm, att blick ligger på filten i ögonens riktning, att hoft är leden Hips, att vridlederna har hälften och hela handens vridning, och att Vila sluter ögonen i mittenrutan när GLB-filen spelas."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "prov/klick/startat/provsida.test.ts",
+      "vad": "Inget prov ser att sidan spelar rörelsen eller att kortet syns. Det är det ägaren ska få se i Ge ett kort.",
+      "bevis": "I en kopia sattes kort.visible = false, och i en annan stod tiden still i animationsslingan (tid = 0). Alla 20 prov var gröna båda gångerna. Proven anropar stall(), som stänger av slingan innan något mäts, och läser aldrig en bildpunkt där kortet ligger.",
+      "forslag": "Lägg till två fall: läs handledens plats två gånger utan stall() och kräv att den har flyttat sig, och läs färgen där kortet ligger i släppets ruta och kräv att den är ljus."
+    },
+    {
+      "id": "K3",
+      "allvar": 3,
+      "fil": "prov/klick/sida/start.ts",
+      "vad": "Ett fel som kommer medan scenen laddas göms. När scenen sedan är klar skrivs data-lage över från fel till klar, och felrutan försvinner. Webbläsarproven väntar på data-lage och kan då också bli gröna trots felet.",
+      "bevis": "Provat i Chrome: ett fel kastades medan provdocka.glb hämtades. Läget gick fel, fel, klar. Efteråt stod feltexten kvar i #fel men med display: none. Rad 31 till 33 sätter klar utan att se efter om läget redan är fel. I dagens kod finns inget känt sådant fel, men PR 1 och 2 lägger scener i samma start.ts.",
+      "forslag": "Sätt klar bara om läget fortfarande är laddar, och lägg till ett webbläsarprov med ett fel under laddningen."
+    },
+    {
+      "id": "K4",
+      "allvar": 3,
+      "fil": "prov/klick/provsida.test.ts",
+      "vad": "Provet av att sidan bara nås från den egna datorn beror på vad annat som körs. Lyssnar ett annat program på alla adresser på den port provsidan får, blir provet rött fast provsidan är rätt. Provet ingår i npm run kontroll, och portarna 4410 till 4419 delas av flera arbetskopior.",
+      "bevis": "Med en enkel server på 0.0.0.0:4410 i en annan process föll 'utan --telefon når bara den egna datorns adress sidan', eftersom 127.0.0.2:4410 då svarar från den andra servern. Utan den var filen grön. Provsidan får porten ändå, eftersom Windows tillåter båda.",
+      "forslag": "Pröva serverns egen lyssnaradress (server.address()) i stället för att något annat är tyst, eller godkänn bara ett svar från 127.0.0.2 som fel om det är provsidans HTML."
+    },
+    {
+      "id": "K5",
+      "allvar": 2,
+      "fil": "prov/klick/sida/lista.ts",
+      "vad": "En scen i listan som saknar kod i start.ts fäller inget prov. Det syns först när någon öppnar sidan. Planen säger att varje ny scen är en rad i båda filerna, så det är ett troligt misstag i PR 1.",
+      "bevis": "Nyckeln provdockan i STARTA byttes till ett annat namn i en kopia. De 16 prov som körs utan Chrome, alltså också de i CI, var gröna. Webbläsarproven öppnar bara provdockan ur PROVSPAR och går inte igenom SCENER.",
+      "forslag": "Låt ett webbläsarprov öppna varje scen och varje val i SCENER och kräva läget klar. Typa också STARTA efter scenernas id, så att typkontrollen säger ifrån."
+    },
+    {
+      "id": "K6",
+      "allvar": 2,
+      "fil": "prov/klick/sida/provdockan.ts",
+      "vad": "stang() lämnar kvar resurser, och ingen anropar den. Ritaren stängs, men dockans, bordets och kortets nät och material frigörs inte. Går en 3D-fil inte att hämta stängs inte heller ritaren, som redan är startad.",
+      "bevis": "Rad 151 till 156 stänger slingan, lyssnaren, blandaren och ritaren men anropar inte dispose() på någon geometri eller något material. startaRitare() på rad 65 kommer före hämtningen på rad 66, och inget fångar ett fel där. En sökning i sida/ och startat/ hittar inget anrop av scenens stang(). Sidan laddas om vid varje val, så det märks inte i dag, men kontraktet tas över av PR 1 och 2.",
+      "forslag": "Hämta filerna innan ritaren startas. Frigör geometri och material i stang(), och pröva i webbläsaren att ritarens räknare blir noll och att en ny start fungerar."
+    },
+    {
+      "id": "K7",
+      "allvar": 2,
+      "fil": "prov/klick/sida/provdockan.ts",
+      "vad": "Rörelsen går om och om igen utan att gå att stoppa, också för den som har bett datorn om mindre rörelse. Paus kommer först i PR 2.",
+      "bevis": "Med prefers-reduced-motion: reduce i Chrome flyttade sig vänster handled 10 cm på 0,4 sekunder. Inställningen läses ingenstans i sida/, och tangentbordet når bara de tre länkarna.",
+      "forslag": "Stå still i första rutan när inställningen är på. Resten kan vänta på pausknappen i PR 2."
+    },
+    {
+      "id": "K8",
+      "allvar": 1,
+      "fil": "prov/klick/sida/mall.ts",
+      "vad": "Den som använder skärmläsare får inte veta vilken rörelse bilden visar. Titeln och bildens text är Provdockan för alla tre valen.",
+      "bevis": "title och canvas aria-label byggs bara av scen.namn (rad 55 och 67). Uppläst i Chrome efter Handen för lågt: titeln är Provdockan. Bara aria-current på länken skiljer valen åt.",
+      "forslag": "Ta med det valda svaret i titeln och i aria-label, till exempel Provdockan: Ge ett kort."
+    },
+    {
+      "id": "K9",
+      "allvar": 1,
+      "fil": "prov/klick/sida/provdockan.ts",
+      "vad": "Tar webbläsaren tillbaka grafiken medan sidan är öppen säger sidan ingenting. Telefoner gör det när minnet är slut, och sidan ska öppnas på telefon.",
+      "bevis": "Grafiken släpptes med WEBGL_lose_context i Chrome. data-lage stod kvar på klar, ingen text visades och provens fellista var tom. Ingen lyssnar på webglcontextlost.",
+      "forslag": "Lyssna på webglcontextlost och visa ett fel i klartext, till exempel Bilden försvann. Ladda om sidan."
+    },
+    {
+      "id": "K10",
+      "allvar": 2,
+      "fil": "prov/klick/package.json",
+      "vad": "playwright-core är ett nytt beroende i samma leverans som koden som använder det. AGENTS.md och ledarens avgörande för ledet säger egen PR. Kvittot lämnar frågan öppen till före PR:en.",
+      "bevis": "git diff package-lock.json har playwright-core 1.66.1 som nytt paket, och webblasare.ts importerar det. F1 och F2 innehåller det inte. Förplanen och dorrar-5.md lägger det i F3, så underlagen säger emot varandra.",
+      "forslag": "Ledaren avgör före committen: lägg beroendet i en egen liten PR före F3, eller skriv undantaget och skälet i PR:ens text."
+    }
+  ]
+}

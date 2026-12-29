@@ -1,0 +1,47 @@
+# Prov i en riktig webbläsare
+
+Provsidan, provdockan och de prov som öppnar en sida i Chrome. Paketet ligger utanför lagren, byggs aldrig av Vercel och följer aldrig med till spelaren. Därför är alla beroenden utvecklingsberoenden.
+
+## Se provsidan
+
+```
+node prov/klick/provsida.ts
+```
+
+Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Med `--telefon` går sidan också att öppna från en telefon i samma nät. Stäng med Ctrl+C.
+
+## Kör proven
+
+| Kommando | Kör |
+|---|---|
+| `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Ingen webbläsare behövs |
+| `node verktyg/prov.ts prov/klick` | Hela paketet, också webbläsarproven. Kräver Chrome på datorn |
+| `node verktyg/prov.ts prov/klick/startat` | Bara webbläsarproven |
+
+Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
+
+## Var saker ligger
+
+| Fil eller mapp | Innehåll |
+|---|---|
+| `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
+| `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
+| `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
+| `startat/` | Prov som behöver en webbläsare |
+| `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
+
+**Ett nytt prov** som öppnar en sida läggs i `startat/`. Alla andra prov läggs bredvid koden de prövar.
+
+**En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. Webbläsarproven öppnar varje scen och val i listan. De kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
+
+**Senare:** `start.ts`, som startar webben och databasen, kommer med leverans 5.0. `demo.ts`, som fyller den med påhittade bolag, kommer med 5.2.
+
+## Provdockan
+
+Den ersätter den riktiga dealern i prov, eftersom inga dockor får ligga i Git. Måtten är egna och runda.
+
+- Filten är y = 0, +x är dealerns vänstra sida och +z är mot spelarna. Allt är i meter.
+- `skelett.ts` har lederna. `spar.ts` räknar varje ruta ur ledvridningar, så spårets punkter är facit för animationen.
+- *Vila* och *Ge ett kort* är riktiga rörelser. *Handen för lågt* är fel med flit: fingrarna är över filten i ruta 14 och 15 men under den emellan. Bakningen ska rätta det.
+- three.js tar bort punkten i `eye.L` och `eye.R`. Filens namn ligger i `userData.name`.
+- Koden är ren: varken three, Node eller webbläsaren utanför provfilen. Spara aldrig en `.glb` i repot.
