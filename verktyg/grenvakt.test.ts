@@ -20,6 +20,7 @@ const RATT = {
   'github.event.pull_request.head.repo.full_name': 'agaren/repot',
   'github.event.pull_request.user.login': 'agaren',
   'github.event.pull_request.head.ref': 'jakob/uppdrag',
+  'github.event.sender.login': 'agaren',
 };
 
 /** Kör vakten med värdena som GitHub skulle ha satt in i flödets env. Ett okänt uttryck blir tomt, som hos GitHub. */
@@ -51,6 +52,10 @@ test('fel gren nekas', () => {
 
 test('fel konto nekas', () => {
   for (const konto of ['nagon-annan', 'agaren2', '']) nekas({ 'github.event.pull_request.user.login': konto }, /::error::PR:en är inte öppnad/);
+});
+
+test('en push från ett annat konto till ägarens PR nekas', () => {
+  for (const konto of ['nagon-annan', '']) nekas({ 'github.event.sender.login': konto }, /::error::Den senaste ändringen/);
 });
 
 test('en PR från en kopia av repot nekas, också när kopian är raderad', () => {

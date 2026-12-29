@@ -1,7 +1,19 @@
 # Filer som Cursors AI inte ska läsa. Terminalen spärras inte av den här listan.
 .env*
+*.env
 *.pem
 *.p12
 *.pfx
+*.key
+*.jks
+*.keystore
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+.npmrc
+.netrc
+.pgpass
 .vercel/
 .claude/
+.codex/

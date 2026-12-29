@@ -1,10 +1,25 @@
 // Kör alla provfiler: node verktyg/prov.ts [mapp]
-// Noll provfiler är ett fel, och det är också en mapp vars prov/ saknar provfil.
-import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { posix } from 'node:path';
+// Prov räknas, inte bara filer: en provfil utan ett enda kört prov är ett fel, och det är också ett prov som hoppas över.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { posix, relative, resolve } from 'node:path';
+import { run } from 'node:test';
+import { spec } from 'node:test/reporters';
+import { lasImporter } from './granser.ts';
 
 const HOPPA_OVER = new Set(['node_modules', '.next', 'dist', '.git', '.vercel', '.claude']);
+const KOD = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
+
+/** Prov som får hoppas över: fil och namn, med skälet i en kommentar. */
+const FAR_HOPPAS_OVER = new Set([
+  // Utan basgren, alltså lokalt och på main, finns ingen PR att läsa.
+  'verktyg/repo.test.ts: repot: storlek och filtyper i varje commit i PR:en',
+]);
+
+/** Sant om filen hämtar något som skapar prov. En hjälpfil får hämta till exempel after. */
+const skaparProv = (kod: string): boolean =>
+  lasImporter(kod).importer.some(
+    ({ mal, typ, namn }) => mal === 'node:test' && !typ && (!namn || namn.some((n) => ['test', 'it', 'describe', 'suite', 'default'].includes(n))),
+  );
 
 export function hittaProv(rot: string, start = '.'): { filer: string[]; fel: string[] } {
   const filer: string[] = [];
@@ -16,6 +31,9 @@ export function hittaProv(rot: string, start = '.'): { filer: string[]; fel: str
       if (post.isDirectory()) {
         if (!HOPPA_OVER.has(post.name) && sokvag !== 'nystart') las(sokvag);
       } else if (post.name.endsWith('.test.ts')) filer.push(sokvag);
+      else if (KOD.test(post.name) && skaparProv(readFileSync(posix.join(rot, sokvag), 'utf8'))) {
+        fel.push(`${sokvag} har prov men körs inte. En provfil slutar på .test.ts.`);
+      }
     }
     if (posix.basename(mapp) === 'prov' && filer.length === fore) {
       fel.push(`${mapp}/ har ingen provfil. En provfil slutar på .test.ts.`);
@@ -26,6 +44,30 @@ export function hittaProv(rot: string, start = '.'): { filer: string[]; fel: str
   return { filer: filer.sort(), fel };
 }
 
+/** Kör filerna, var och en i en egen process, och ger alla skäl till att körningen inte är godkänd. */
+async function korProv(filer: string[]): Promise<string[]> {
+  const fel: string[] = [];
+  const korda = new Map(filer.map((fil) => [resolve(fil), 0]));
+  const strom = run({ files: [...korda.keys()], concurrency: true });
+  for (const handelse of ['test:pass', 'test:fail'] as const) {
+    strom.on(handelse, ({ name, file = '', skip, todo, details }) => {
+      const fil = resolve(file);
+      const plats = `${relative('.', fil).replaceAll('\\', '/')}: ${name}`;
+      if (skip !== undefined || todo !== undefined) {
+        if (!FAR_HOPPAS_OVER.has(plats)) fel.push(`${plats}: provet hoppas över. Kör det eller ta bort det.`);
+      } else if (handelse === 'test:fail') fel.push(`${plats}: rött.`);
+      // Node lägger till ett eget prov med filens namn när filen inte kör något.
+      else if (details.type !== 'suite' && resolve(name) !== fil) korda.set(fil, (korda.get(fil) ?? 0) + 1);
+    });
+  }
+  strom.compose(spec).pipe(process.stdout);
+  await new Promise((klar, avbruten) => strom.once('end', klar).once('error', avbruten));
+  for (const [fil, antal] of korda) {
+    if (antal === 0) fel.push(`${relative('.', fil).replaceAll('\\', '/')}: inget prov gick igenom. Filen saknar prov, eller så avslutas den för tidigt.`);
+  }
+  return fel;
+}
+
 if (import.meta.main) {
   const start = (process.argv[2] ?? '.').replaceAll('\\', '/').replace(/\/+$/, '');
   if (!existsSync(start)) {
@@ -33,11 +75,9 @@ if (import.meta.main) {
     process.exit(1);
   }
   const { filer, fel } = hittaProv(process.cwd().replaceAll('\\', '/'), start);
+  if (fel.length === 0) fel.push(...(await korProv(filer)));
   if (fel.length > 0) {
-    console.error(fel.join('\n'));
-    process.exit(1);
+    console.error(`\n${fel.join('\n')}`);
+    process.exitCode = 1;
   }
-  // Node läser argumenten som sökmönster. Utan skyddet hoppas ett prov i en mapp som [bord] över utan fel.
-  const ordagrant = filer.map((fil) => fil.replace(/[?*()[\]]/g, '[$&]'));
-  process.exit(spawnSync(process.execPath, ['--test', ...ordagrant], { stdio: 'inherit' }).status ?? 1);
 }

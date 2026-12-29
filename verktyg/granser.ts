@@ -167,8 +167,9 @@ const TYP = String.raw`(?:(type)(?![\w$\u00aa-\uffff])(?=\s*[\w$*{\u00aa-\uffff]
 const IMPORT_FRAN = new RegExp(String.raw`\s*${TYP}(?:(?:(?:defer|source)\s+)?(${KLAUSUL})\s*from\s*)?(['"])`, 'y');
 const EXPORT_FRAN = new RegExp(String.raw`\s*${TYP}(\*\s*(?:as\s+(?:${ID}|"[^"]*"|'[^']*')\s*)?|\{[^}]*\})\s*from\s*(['"])`, 'y');
 const DYNAMISK = /\s*\(\s*/y;
+const FIL_SOM_URL = /\bnew\s+URL\s*\(\s*(?=(?:'[^']*'|"[^"]*")\s*,\s*import\s*\.\s*meta\s*\.\s*url\b)/g;
 
-/** Alla statiska importer, alla export ... from och alla import(). */
+/** Alla statiska importer, alla export ... from, alla import() och kodfiler som hämtas med new URL(..., import.meta.url). */
 export function lasImporter(kalla: string): Last & { importer: Import[] } {
   const last = lasKod(kalla);
   const { kod, mask } = last;
@@ -202,6 +203,12 @@ export function lasImporter(kalla: string): Last & { importer: Import[] } {
       namn: namn?.[1]?.split(',').map((del) => del.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean) ?? null,
     });
   }
+  // En Worker får sin fil så här, och paketeraren tar med den som om den vore importerad.
+  for (const traff of mask.matchAll(FIL_SOM_URL)) {
+    const mal = text(traff.index + traff[0].length);
+    if (mal === null || !KOD.test(mal)) continue;
+    importer.push({ index: traff.index, mal: /^(?:[./]|[a-z][a-z\d+.-]*:)/i.test(mal) ? mal : `./${mal}`, typ: false, dynamisk: true, namn: null });
+  }
   return { ...last, importer };
 }
 
@@ -226,7 +233,7 @@ function passar(monster: string, sokvag: string, over = false): string[] | null 
 const nagon = (monster: string[], sokvag: string, over = false): boolean => monster.some((m) => passar(m, sokvag, over) !== null);
 
 type Beroende = { namn: string; rad: number; utveckling: boolean };
-type Paket = { mapp: string; namn: string; exports: unknown; beroenden: Beroende[] };
+type Paket = { mapp: string; namn: string; exports: unknown; beroenden: Beroende[]; omvagar: { namn: string; rad: number }[] };
 
 const BEROENDEN = ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies'];
 const radFor = (text: string, index: number): number => text.slice(0, Math.max(index, 0)).split('\n').length;
@@ -240,7 +247,14 @@ function lasPaket(sokvag: string, text: string): Paket {
       utveckling: falt === 'devDependencies',
     })),
   );
-  return { mapp: posix.dirname(sokvag), namn: String(data.name ?? ''), exports: data.exports, beroenden };
+  // En version har varken kolon eller snedstreck. file:, npm: och en adress kan ge ett paket ett annat namn än sitt eget.
+  const omvagar: Paket['omvagar'] = [];
+  const las = (varde: unknown, namn: string, falt: string): void => {
+    if (typeof varde === 'object' && varde !== null) for (const [n, v] of Object.entries(varde)) las(v, n, falt);
+    else if (/[:/\\]|^\.|^~$/.test(String(varde))) omvagar.push({ namn, rad: radFor(text, text.indexOf(`"${namn}"`, text.indexOf(`"${falt}"`))) });
+  };
+  for (const falt of [...BEROENDEN, 'overrides']) las(data[falt] ?? {}, falt, falt);
+  return { mapp: posix.dirname(sokvag), namn: String(data.name ?? ''), exports: data.exports, beroenden, omvagar };
 }
 
 /** Filerna som paketets dörr leder till, för alla villkor i exports. */
@@ -265,17 +279,21 @@ function genomDorren(exports: unknown, del: string): string[] {
 // Regel 3: det som gör att samma frö inte ger samma runda. Läses utan innehållet i strängar.
 
 const GLOBAL = String.raw`(?<![\w$.])`;
+const NYTT_NAMN = 'Math, Date, crypto och process får inte skickas vidare, delas upp eller få ett nytt namn';
+// En lista över det tillåtna räcker inte för Date, som också är en typ: { d: Date } ser likadant ut som värde och som typ.
 const ORENT: { monster: RegExp; vad: string }[] = [
-  { monster: /\bDate\s*(?:\?\.|\.)\s*now\b/, vad: 'Date.now läser klockan' },
+  { monster: /\bDate\s*(?:\?\.|\.)\s*(?!UTC\b|parse\b)/, vad: 'Date.now läser klockan, och bara Date.UTC och Date.parse släpps in' },
   { monster: /\bDate\s*\[/, vad: 'Date[...] kan läsa klockan' },
-  { monster: /\bnew\s+Date\b(?!\s*\(\s*[^\s)])/, vad: 'new Date utan argument läser klockan' },
+  { monster: /\bnew\s+Date\b(?!\s*\(\s*(?!\.\.\.)[^\s)])/, vad: 'new Date utan argument läser klockan' },
   { monster: new RegExp(`${GLOBAL}(?<!\\bnew\\s+)Date\\s*\\(`), vad: 'Date() läser klockan' },
+  { monster: new RegExp(`${GLOBAL}Intl\\b`), vad: 'Intl läser klockan och datorns språk' },
   { monster: new RegExp(`${GLOBAL}performance\\b`), vad: 'performance läser klockan' },
   { monster: new RegExp(`${GLOBAL}(?:setTimeout|setInterval|setImmediate)\\b`), vad: 'timern läser klockan' },
   { monster: /\bMath\s*(?:\?\.|\.)\s*random\b/, vad: 'Math.random är egen slump' },
-  { monster: /\bMath\s*\[/, vad: 'Math[...] kan vara egen slump' },
   { monster: new RegExp(`${GLOBAL}crypto\\s*(?:\\?\\.|\\.|\\[)`), vad: 'crypto är egen slump' },
-  { monster: /(?<!\btype\s+\w+\s*)=\s*(?:Math|Date|crypto|process)\b(?!\s*(?:\?\.|[.([|&]))/, vad: 'Math, Date, crypto och process får inte delas upp eller få ett nytt namn' },
+  { monster: new RegExp(`${GLOBAL}Math\\b(?!\\s*(?:\\?\\.|\\.)\\s*[\\w$])`), vad: NYTT_NAMN },
+  { monster: /(?<!\btype\s+\w+\s*)=\s*(?:Date|crypto|process)\b(?!\s*(?:\?\.|[.([|&]))/, vad: NYTT_NAMN },
+  { monster: /(?<=[([{]\s*)(?:Date|crypto|process)(?=\s*[,)\]}])|(?<=,\s*)(?:Date|crypto|process)(?=\s*[)}])|\bDate\s*(?:!|as\b)/, vad: NYTT_NAMN },
   { monster: new RegExp(`${GLOBAL}(?:fetch|WebSocket|EventSource|XMLHttpRequest)\\b`), vad: 'fetch och andra anslutningar når nätet' },
   { monster: new RegExp(`${GLOBAL}process\\s*(?:\\?\\.|\\.|\\[)|\\bimport\\s*\\.\\s*meta\\s*\\.\\s*env\\b`), vad: 'process och process.env läser miljön' },
   { monster: new RegExp(`${GLOBAL}globalThis\\b`), vad: 'globalThis når klockan, nätet och slumpen' },
@@ -295,38 +313,79 @@ const SQL = new RegExp(
     String.raw`\b(?:update|UPDATE)\s+(?:[\w."]+|\$\{[^}]*\})\s+(?:(?:as\s+|AS\s+)?\w+\s+)?(?:set|SET)\b`,
     String.raw`\b(?:truncate|lock|(?:create|alter|drop)(?:\s+or\s+replace)?(?:\s+unique)?)\s+(?:table|index|trigger|function|view|type|schema|role|policy)\s+[\w."$]`,
     String.raw`\b(?:TRUNCATE|LOCK|(?:CREATE|ALTER|DROP)(?:\s+OR\s+REPLACE)?(?:\s+UNIQUE)?)\s+(?:TABLE|INDEX|TRIGGER|FUNCTION|VIEW|TYPE|SCHEMA|ROLE|POLICY)\s+[\w."$]`,
+    String.raw`\b(?:copy|COPY)\s+[\w"]+\.[\w"]+\s*(?:\(|from\b|FROM\b|to\b|TO\b)`,
     String.raw`\b(?:(?:grant|revoke)\s+[\w, ]+\s+on|(?:GRANT|REVOKE)\s+[\w, ]+\s+ON)\s`,
   ].join('|'),
 );
-const TABELLPLATS = String.raw`\b(?:(?<!\bdistinct\s+)from|join|into|update|table|truncate|references)\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*`;
-const FORE_TABELL = new RegExp(`${TABELLPLATS}$`, 'i');
-const FORE_SKRIVNING =
-  /\b(?:insert\s+into|merge\s+into|delete\s+from|update|truncate(?:\s+table)?|(?:create|alter|drop)\s+table(?:\s+if\s+(?:not\s+)?exists)?)\s+(?:only\s+)?$/i;
+// Orden före ett tabellnamn. "is distinct from" och "for update" är inga tabellplatser.
+const BARA = String.raw`\s+(?:if\s+(?:not\s+)?exists\s+|only\s+)*`;
+const UPDATE = String.raw`(?<!\bfor\s+(?:no\s+key\s+)?)update`;
+const LISTPLATS = String.raw`\b(?:(?<!\bdistinct\s+)from|using|table|truncate|lock)${BARA}`;
+const TABELLPLATS = String.raw`(?:${LISTPLATS}|\b(?:join|into|${UPDATE}|references|copy)${BARA})`;
+// Tabeller före ett komma, med eller utan alias: from play.players p, play.tables
+const LISTA = String.raw`(?:${LISTPLATS}(?:[\w."]+(?:\s+(?:as\s+)?\w+)?\s*,\s*(?:only\s+)?)+)`;
+const FORE_TABELL = new RegExp(String.raw`(?:${TABELLPLATS}|${LISTA})$`, 'i');
+const FORE_SKRIVNING = new RegExp(
+  String.raw`(?:\b(?:into|delete\s+from|${UPDATE}|truncate|lock|(?:truncate|lock|create|alter|drop)\s+table)${BARA}` +
+    String.raw`|\b(?:truncate|lock|drop)\s(?:\s*(?:table|if\s+exists)\s)?[\w\s,."]*,\s*(?:only\s+)?` +
+    String.raw`|\b(?:create(?:\s+or\s+replace)?|alter|drop)\s+(?:(?:unique|constraint)\s+)?(?:index|trigger|policy|rule)\b[^;(]*\bon\s+(?:only\s+)?)$`,
+  'i',
+);
+
+/** Blankar kommentarerna i SQL. Tecken inne i citat är ingen kommentar. I TypeScript slutar en rad också med \n. */
+const utanKommentarer = (sql: string, radslut: RegExp): string =>
+  sql.replace(/'[^']*'|--[^\n]*|\/\*[^]*?\*\//g, (del) => {
+    if (del.startsWith("'")) return del;
+    const slut = del.startsWith('--') ? del.search(radslut) : -1;
+    const kommentar = slut < 0 ? del : del.slice(0, slut);
+    return kommentar.replace(/[^\n]/g, ' ') + del.slice(kommentar.length);
+  });
+
+/** Strängarna i Python. Kommentarer hoppas över. */
+const pythonStrangar = (kalla: string): Last['strangar'] =>
+  [...kalla.matchAll(/#[^\n]*|("""|''')([^]*?)\1|(["'])((?:\\.|(?!\3)[^\\\n])*)\3/g)].flatMap(({ index, 1: lang, 2: a, 4: b }) =>
+    a === undefined && b === undefined ? [] : [{ index: index + (lang ? 3 : 1), text: a ?? b ?? '' }],
+  );
 
 /** Tabellerna i en text, och de ställen där ett tabellnamn saknar schema eller sätts ihop. */
-function lasTabeller(text: string, scheman: string[], kanda: Set<string>, sql: boolean) {
+function lasTabeller(text: string, scheman: string[], kanda: Set<string>, sql: boolean, sqlFil: boolean) {
   const svar: { index: number; tabell?: string; skriver?: boolean; fel?: string }[] = [];
   if (scheman.length === 0) return svar;
   const schema = `(?:${scheman.join('|')})`;
   for (const traff of text.matchAll(new RegExp(String.raw`(?<![\w.$/@-])"?(${schema})"?\s*\.\s*"?([a-z_]\w*)"?`, 'gi'))) {
     const tabell = `${traff[1]}.${traff[2]}`.toLowerCase();
-    const fore = text.slice(0, traff.index);
-    const funktion = /\b(?:from|join)\s+$/i.test(fore) && /^\s*\(/.test(text.slice(traff.index + traff[0].length));
-    if (kanda.has(tabell) || (sql && FORE_TABELL.test(fore) && !funktion)) {
-      svar.push({ index: traff.index, tabell, skriver: FORE_SKRIVNING.test(fore) });
-    }
+    const fore = text.slice(Math.max(0, traff.index - 2000), traff.index);
+    const efter = text.slice(traff.index + traff[0].length);
+    const skriver = FORE_SKRIVNING.test(fore) || (/\bcopy\s+$/i.test(fore) && /^\s*(?:\([^)]*\)\s*)?from\b/i.test(efter));
+    const funktion = /^\s*\(/.test(efter) && !skriver && !/\b(?:references|copy)\s+$/i.test(fore);
+    if (kanda.has(tabell) || (sql && !funktion && (skriver || FORE_TABELL.test(fore)))) svar.push({ index: traff.index, tabell, skriver });
   }
-  const ihopsatt = new RegExp(String.raw`${TABELLPLATS}(?:"?${schema}"?\s*\.\s*)?"?(?:\$\{|$)|^"?${schema}"?\."?(?:\$\{[^}]*\}"?)?$`, 'gi');
+  const ihopsatt = new RegExp(
+    [
+      String.raw`${TABELLPLATS}(?:"?${schema}"?\s*\.\s*)?"?(?:\$\{|$)`,
+      String.raw`${TABELLPLATS}"?${schema}\b(?!"?\s*\.)`,
+      String.raw`\b(?:from|join|into|${UPDATE})$`,
+      String.raw`^"?${schema}"?\."?(?:\$\{[^}]*\}"?)?$`,
+    ].join('|'),
+    'gi',
+  );
   for (const traff of text.matchAll(ihopsatt)) {
-    if (sql || /^"?\w+"?\./.test(traff[0])) svar.push({ index: traff.index, fel: 'Tabellnamnet sätts ihop i koden. Skriv ut det med schema.' });
+    if (sql || (sqlFil && /^"?\w+"?\./.test(traff[0]))) svar.push({ index: traff.index, fel: 'Tabellnamnet sätts ihop i koden. Skriv ut det med schema.' });
   }
   if (!sql) return svar;
   const utanSchema = new Set([...kanda].map((tabell) => tabell.split('.')[1]!));
-  for (const traff of text.matchAll(new RegExp(String.raw`(${TABELLPLATS})(?!(?:only|if)\s)"?([a-z_]\w*)"?(?!\w|\s*\.)`, 'gi'))) {
-    const namn = traff[2]!.toLowerCase();
+  const prova = (index: number, namn: string): void => {
+    const skriver = /\b(?:insert\s+into|merge\s+into|delete\s+from)\s+(?:only\s+)?$/i.test(text.slice(Math.max(0, index - 200), index));
     const tillfallig = new RegExp(String.raw`\b${namn}\s*(?:\([^)]*\)\s*)?as\s+(?:(?:not\s+)?materialized\s+)?\(`, 'i').test(text);
-    const skriver = /\b(?:insert\s+into|merge\s+into|delete\s+from)\s+(?:only\s+)?$/i.test(text.slice(0, traff.index + traff[1]!.length));
-    if (!tillfallig && (skriver || utanSchema.has(namn))) svar.push({ index: traff.index, fel: `Tabellen ${namn} saknar schema.` });
+    if (!tillfallig && (skriver || utanSchema.has(namn))) svar.push({ index, fel: `Tabellen ${namn} saknar schema.` });
+  };
+  const EN_TABELL = /(?!(?:only|if|lateral|select)\s)"?([a-z_]\w*)"?(\s*\.\s*"?\w*"?)?(?!\w)(?:\s+(?:as\s+)?\w+)?(\s*,\s*(?:only\s+)?)?/iy;
+  for (const traff of text.matchAll(new RegExp(TABELLPLATS, 'gi'))) {
+    const lista = new RegExp(`^${LISTPLATS}`, 'i').test(traff[0]);
+    EN_TABELL.lastIndex = traff.index + traff[0].length;
+    for (let post = EN_TABELL.exec(text); post; post = lista && post[3] ? EN_TABELL.exec(text) : null) {
+      if (!post[2]) prova(post.index, post[1]!.toLowerCase());
+    }
   }
   return svar;
 }
@@ -409,7 +468,7 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     const eget = agare(fil);
     const prov = arProv(fil);
     const iLager = lager.includes(fil.split('/')[0]!);
-    if (last.trasig) fall(2, fil, 1, 'En mall eller en kommentar tar aldrig slut, så importerna går inte att läsa.');
+    if (last.trasig) fall(2, fil, 1, 'En mall eller en kommentar tar aldrig slut, så importerna går inte att läsa. En ensam grav accent i JSX-text skrivs {\'`\'}.');
     if (iLager && !prov) {
       for (const traff of last.mask.matchAll(LADDAR_MODUL)) {
         fall(2, fil, radFor(kalla, traff.index), 'Koden laddar en modul utan import, och det går inte att pröva.');
@@ -463,6 +522,13 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     fran === till || (!sedda.has(fran) && !!sedda.add(fran) && [...(delar.get(fran)?.keys() ?? [])].some((nasta) => nar(nasta, till, sedda)));
   for (const [a, mal] of delar) {
     for (const [b, kant] of mal) if (nar(b, a)) fall(1, kant.fil, kant.rad, `${a} och ${b} läser varandra i en cirkel.`);
+  }
+
+  // Regel 2: ett beroende heter som sitt paket, annars gäller ingen av reglerna för importen.
+  for (const p of paket) {
+    for (const { namn, rad } of p.omvagar) {
+      fall(2, posix.join(p.mapp, 'package.json'), rad, `Beroendet ${namn} pekar på en mapp, en adress eller ett annat namn. Skriv paketets eget namn och en version.`);
+    }
   }
 
   // Regel 1, 2 och 9: paketens beroenden mot granser.json, åt båda håll.
@@ -541,19 +607,21 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
 
   // Regel 4: SQL på rätt ställe, och varje tabell bara hos ägaren och de som får läsa den.
   const kanda = new Set(Object.keys(installning.tabeller));
-  for (const fil of alla.filter((sokvag) => (KOD.test(sokvag) || sokvag.endsWith('.sql')) && !arProv(sokvag))) {
+  for (const fil of alla.filter((sokvag) => (KOD.test(sokvag) || /\.(?:sql|py)$/.test(sokvag)) && !arProv(sokvag))) {
     const arSql = fil.endsWith('.sql');
-    const blankt = (bit: string): string => bit.replace(/[^\n]/g, ' ');
-    const hel = arSql ? text(fil).replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, blankt) : text(fil);
-    const texter = arSql ? [{ index: 0, text: hel }] : (kallor.get(fil)?.strangar ?? []);
+    const hel = text(fil);
+    const texter = arSql ? [{ index: 0, text: hel }] : fil.endsWith('.py') ? pythonStrangar(hel) : (kallor.get(fil)?.strangar ?? []);
     const fritt = nagon(installning.tabeller_fritt, fil);
+    const sqlFil = nagon(installning.sql, fil);
     for (const { index, text: ra } of texter) {
-      const bit = ra.replace(/\\[nrt]/g, '  ').replace(/\\(?=['"`])/g, ' ').replace(/\/\*[\s\S]*?\*\//g, blankt);
-      const sql = arSql || SQL.test(bit);
-      if (sql && !nagon(installning.sql, fil)) {
-        fall(4, fil, radFor(hel, index + bit.search(/\S/)), `SQL får bara finnas i ${installning.sql.join(', ')} och prov/.`);
+      const bit = arSql ? utanKommentarer(ra, /$/) : utanKommentarer(ra.replace(/\\(?=['"`])/g, ' '), /\\n/).replace(/\\[nrt]/g, '  ');
+      const forst = arSql ? bit.search(/\S/) : bit.search(SQL);
+      const sql = forst >= 0;
+      if (sql && !sqlFil) {
+        const start = forst + Math.max(bit.slice(forst).search(/[^\s;(]/), 0);
+        fall(4, fil, radFor(hel, index + start), `SQL får bara finnas i ${installning.sql.join(', ')} och prov/.`);
       }
-      for (const fynd of lasTabeller(bit, installning.scheman, kanda, sql)) {
+      for (const fynd of lasTabeller(bit, installning.scheman, kanda, sql, sqlFil)) {
         const rad = radFor(hel, index + fynd.index);
         const post = installning.tabeller[fynd.tabell ?? ''];
         if (fynd.fel) {

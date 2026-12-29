@@ -12,9 +12,9 @@ Tills etapp 8 gäller också [protokollet](nystart/PROTOKOLL.md) och [målbilden
 
 ## Koden
 
-- Når du en annan mapp går du genom det som dess `package.json` släpper ut. `granser.json` säger vem som får läsa vem.
+- Når du en annan mapp går du genom det som dess `package.json` släpper ut i `exports`. `granser.json` säger vem som får läsa vem. Läser du ett nytt syskon behövs både ett beroende i `package.json` och en rad i `granser.json`.
 - Pengar ändras bara i `grund/planbok`, och bara av spelservern. Enda undantaget är startkrediten till en ny spelare.
-- Varje rutt är `skyddad()` eller `oppen()`.
+- Varje rutt, och varje kommando i spelserverns kanal, är `skyddad()` eller `oppen()`. I en rutt är det en rad per metod: `export const GET = skyddad(...)`.
 - Ett ändrat kontrakt går in före koden som använder det.
 - Ett nytt beroende går in i en egen PR.
 - Ledaren, den som delar ut arbetet, delar också ut numren på databasens migreringar, så att två PR:er aldrig tar samma nummer.
@@ -34,5 +34,5 @@ Tills etapp 8 gäller också [protokollet](nystart/PROTOKOLL.md) och [målbilden
 - Varje PR får en granskning.
 - En PR mergas när checkarna `CI` och `Foreign branch guard` är gröna, med `gh pr merge <nr> --merge --match-head-commit <sha>`. Då mergas exakt den commit som provades.
 - En agent går aldrig förbi en check: aldrig `--admin`, aldrig `--no-verify` och ingen tvingad push. GitHub stoppar inte ägarens konto, så regeln måste följas av den som kör.
-- I nuläget ändrar bara repots ägare `main`.
-- Utrullning, radering och ändringar i molnet kräver ägarens ja.
+- I nuläget tas bara PR:er emot som är öppnade och pushade från ägarens konto.
+- En merge till `main` rullar ut webben och realtidskanalen av sig själv. All annan utrullning, radering och ändring i molnet kräver ägarens ja.

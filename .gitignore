@@ -1,10 +1,22 @@
 # Hemligheter och lokala inställningar
 .env*
+*.env
 *.pem
 *.p12
 *.pfx
+*.key
+*.jks
+*.keystore
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+.npmrc
+.netrc
+.pgpass
 .vercel
 .claude/
+.codex/
 
 # Beroenden, byggen och loggar. node_modules står utan snedstreck, så att också en länk träffas.
 node_modules

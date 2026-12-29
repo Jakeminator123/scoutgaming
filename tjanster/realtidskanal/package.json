@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "bygg": "esbuild start.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/start.js"
   },

@@ -2,7 +2,8 @@
 // Regel 6, 9 och 10 i avsnittet Gränser, och paketen i trädet. Importerna prövas i granser.ts.
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { repotsFiler } from './repo.ts';
+import { lasImporter } from './granser.ts';
+import { FEL_I_INNEHALL, otillatenIInnehall, passar, repotsFiler } from './repo.ts';
 
 /** De nycklar i granser.json som form.ts läser. */
 export type Installning = {
@@ -13,30 +14,26 @@ export type Installning = {
 
 const KOD = /\.[cm]?[jt]sx?$/i;
 const RUTT = /^ytor\/[^/]+\/(?:src\/)?app\/(?:.+\/)?route\.[cm]?[jt]sx?$/;
-// En stjärna i ett mönster står för ett helt namn i sökvägen.
-const passar = (sokvag: string, monster: string): boolean => {
-  const [a, b] = [sokvag.split('/'), monster.split('/')];
-  return a.length === b.length && b.every((del, i) => del === '*' || del === a[i]);
-};
+const SKYDD = '@scout/grund-konton';
 
-/** Koden utan kommentarer och utan innehållet i strängar. */
-const barKod = (text: string): string =>
-  text.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`|\/\/[^\n]*|\/\*[^]*?\*\//g, (del) =>
-    del.startsWith('/') ? ' ' : '""',
-  );
-
-/** Regel 6: varje metod i en rutt skapas med skyddad() eller oppen(). */
-function provaRutt(sokvag: string, text: string): string[] {
-  const kod = barKod(text);
+/** Regel 6: varje metod i en rutt skapas med skyddad() eller oppen() ur grund/konton. */
+function provaRutt(sokvag: string, { mask: kod, importer }: ReturnType<typeof lasImporter>): string[] {
   const metoder = new Set([...kod.matchAll(/(?<![\w$.])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)(?![\w$])/g)].map(([namn]) => namn));
   const skapade = new Set(
-    [...kod.matchAll(/\bexport\s+const\s+([A-Z]+)\s*(?::[^=;]*)?=\s*(?:skyddad|oppen)\s*[<(]/g)].map((traff) => traff[1]),
+    [...kod.matchAll(/\bexport\s+const\s+([A-Z]+)\s*(?::(?:=>|[^=;])*)?=\s*(?:skyddad|oppen)\s*[<(]/g)].map((traff) => traff[1]),
   );
   const fel = [...metoder].filter((metod) => !skapade.has(metod)).map(
     (metod) => `${sokvag}: ${metod} saknar skydd. Skriv export const ${metod} = skyddad(...) eller oppen(...).`,
   );
   if (metoder.size === 0 || /\bexport\s*\*/.test(kod)) {
     fel.push(`${sokvag}: rutten visar inte sina metoder. Skriv dem i filen med skyddad(...) eller oppen(...).`);
+  }
+  // En egen funktion med samma namn, eller den ena importerad som den andra, är inget skydd.
+  const hamtade = importer.filter(({ mal, typ }) => !typ && (mal === SKYDD || mal?.startsWith(`${SKYDD}/`))).flatMap(({ namn }) => namn ?? []);
+  for (const ord of ['skyddad', 'oppen']) {
+    const anvands = new RegExp(`(?<![\\w$.])${ord}\\s*[<(]`).test(kod);
+    const omdopt = new RegExp(`\\b${ord}\\s+as\\b|\\bas\\s+${ord}\\b`).test(kod);
+    if ((anvands && !hamtade.includes(ord)) || omdopt) fel.push(`${sokvag}: ${ord} ska importeras från ${SKYDD}, utan nytt namn.`);
   }
   return fel;
 }
@@ -46,25 +43,24 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
   const fel: string[] = [];
   const filer = new Set(repotsFiler(rot).map(({ sokvag }) => sokvag));
   const mappar = new Set<string>();
+  const las = (fil: string) => JSON.parse(readFileSync(join(rot, fil), 'utf8')) as { engines?: { node?: string }; scripts?: Record<string, string> };
   for (const sokvag of filer) {
     for (let mapp = posix.dirname(sokvag); mapp !== '.'; mapp = posix.dirname(mapp)) mappar.add(mapp);
   }
 
   for (const sokvag of filer) {
     if (KOD.test(sokvag) && !/^(?:nystart|verktyg)\//.test(sokvag)) {
-      const text = readFileSync(join(rot, sokvag), 'utf8');
-      if (/(['"])use server\1/.test(text)) {
+      const last = lasImporter(readFileSync(join(rot, sokvag), 'utf8'));
+      if (/(['"])use server\1/.test(last.kod)) {
         fel.push(`${sokvag}: 'use server' ger en öppen adress som ingen ser. Skriv en rutt med skyddad(...).`);
       }
-      if (RUTT.test(sokvag)) fel.push(...provaRutt(sokvag, text));
+      if (RUTT.test(sokvag)) fel.push(...provaRutt(sokvag, last));
+      if (/^ytor\/[^/]+\/(?:src\/)?pages\//.test(sokvag)) {
+        fel.push(`${sokvag}: Nexts äldre mapp pages/ går förbi reglerna för rutter och klientfiler. Använd app/.`);
+      }
     }
-    // Regel 10. Ett spår är liten JSON, så varje JSON-fil i innehall/ kräver en rad i listan.
-    if (
-      /^innehall\/.*\.[a-z]*json[a-z\d]*$/i.test(sokvag) &&
-      !['innehall/*/package.json', ...json_i_innehall].some((monster) => passar(sokvag, monster))
-    ) {
-      fel.push(`${sokvag}: JSON i innehall/ kan vara ett spår. Lägg den i Blob, eller i json_i_innehall i granser.json.`);
-    }
+    // Regel 10. repo.ts prövar samma sak i varje commit i PR:en.
+    if (otillatenIInnehall(sokvag, json_i_innehall)) fel.push(`${sokvag}: ${FEL_I_INNEHALL}`);
     if (/\.(?:py[a-z]?|ipynb)$/i.test(sokvag) && !sokvag.startsWith('tjanster/dealerworker/python/')) {
       fel.push(`${sokvag}: Python får bara ligga i tjanster/dealerworker/python/.`);
     }
@@ -87,6 +83,19 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
     if (finns(del)) fel.push(`${del} finns men står i vantar i granser.json. Stryk raden.`);
     else if (!slag.some(({ monster, delar }) => delar.some((namn) => passar(del, `${monster}/${namn}`)))) {
       fel.push(`${del} står i vantar i granser.json men är ingen del enligt form. Rätta raden.`);
+    }
+  }
+
+  // Det som Vercel bygger. Utan engines väljer projektets inställning där Node-version, också huvudversion.
+  // Utan typer hoppas ytan över av typkontrollen, eftersom rotens tsconfig inte läser ytor/.
+  for (const mapp of [...mappar].filter((m) => passar(m, 'ytor/*') || m === 'tjanster/realtidskanal')) {
+    const fil = `${mapp}/package.json`;
+    if (!filer.has(fil)) continue;
+    const paket = las(fil);
+    const node = /^\d+/.exec(las('package.json').engines?.node ?? '')?.[0];
+    if (paket.engines?.node !== `${node}.x`) fel.push(`${fil}: skriv "engines": { "node": "${node}.x" }, samma huvudversion som i roten.`);
+    for (const kommando of mapp.startsWith('ytor/') ? ['typer', 'bygg'] : ['bygg']) {
+      if (!paket.scripts?.[kommando]) fel.push(`${fil}: kommandot ${kommando} saknas, så kontrollen hoppar över mappen.`);
     }
   }
 

@@ -1,11 +1,13 @@
-// Vad som får ligga i Git. Proven som kör reglerna mot repot står i repo.test.ts.
+// Vad som får ligga i Git: node verktyg/repo.ts, som hooken kör. I CI kör repo.test.ts samma regler, också mot varje commit i PR:en.
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-export type Fil = { sokvag: string; byte: number };
+export type Fil = { sokvag: string; byte: number; binar?: boolean };
 
 const STORSTA_FIL = 1024 * 1024;
+// Ett spår är cirka 0,1 MB, och det blir inte kod av att heta .ts.
+const STORSTA_FIL_I_INNEHALL = 100 * 1024;
 
 // Repot är publikt: dockor, spår, bilder, film och ljud ligger i Blob.
 const FORBJUDNA_FILSLUT = new Set(
@@ -13,28 +15,51 @@ const FORBJUDNA_FILSLUT = new Set(
     '.glb .gltf .fbx .obj .blend .bvh .vrm .usd .usdz .dae .stl .ply .bin .npy .npz',
     '.png .jpg .jpeg .webp .gif .avif .bmp .tif .tiff .ico .heic',
     '.mp4 .mov .webm .mkv .avi .m4v .wav .mp3 .m4a .ogg .oga .opus .flac .aac',
+    '.hdr .exr .ktx2 .psd .pdf .c3d .pkl .zip .gz .7z',
   ].flatMap((rad) => rad.split(' ')),
 );
 
-// Ett spår är liten JSON, så JSON i innehall/ kräver en rad här.
-const JSON_I_INNEHALL = [
-  /^innehall\/[^/]+\/(package|tsconfig)\.json$/,
-  /^innehall\/rigg\/(leder|mimik|handprofiler)\.json$/,
-];
+// Samma namn står i .gitignore och .cursorignore.
+const NYCKELFIL = /^(?:\.env.*|.+\.env|.+\.(?:pem|p12|pfx|key|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519).*|\.npmrc|\.netrc|\.pgpass)$/i;
+
+// En stjärna i ett mönster står för ett helt namn i sökvägen.
+export const passar = (sokvag: string, monster: string): boolean => {
+  const [a, b] = [sokvag.split('/'), monster.split('/')];
+  return a.length === b.length && b.every((del, i) => del === '*' || del === a[i]);
+};
+
+/** Ett spår är en liten textfil, så i innehall/ får bara kod och dokument ligga, och JSON som står i json_i_innehall i granser.json. */
+export const otillatenIInnehall = (sokvag: string, tillatna: string[]): boolean =>
+  sokvag.startsWith('innehall/') &&
+  !/\.(?:ts|md)$/.test(sokvag) &&
+  !['innehall/*/package.json', ...tillatna].some((monster) => passar(sokvag, monster));
+export const FEL_I_INNEHALL = 'filen kan vara ett spår. I innehall/ får bara .ts, .md och raderna i json_i_innehall i granser.json ligga. Lägg den i Blob.';
+
+const JSON_I_INNEHALL = (
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'granser.json'), 'utf8')) as { json_i_innehall: string[] }
+).json_i_innehall;
 
 // JavaScript bara där ett verktyg kräver filformen: sökväg och skäl.
 export const TILLATEN_JAVASCRIPT = new Map<string, string>([]);
 
 const undantagen = (sokvag: string): boolean => sokvag.startsWith('nystart/');
 
-function git(rot: string, argument: string[], indata?: string): string {
-  return execFileSync('git', argument, {
-    cwd: rot,
-    input: indata,
-    encoding: 'utf8',
-    stdio: 'pipe',
-    maxBuffer: 256 * 1024 * 1024,
-  });
+function gitByte(rot: string, argument: string[], indata?: string): Buffer {
+  return execFileSync('git', argument, { cwd: rot, input: indata, stdio: 'pipe', maxBuffer: 512 * 1024 * 1024 });
+}
+const git = (rot: string, argument: string[], indata?: string): string => gitByte(rot, argument, indata).toString('utf8');
+
+/** Samma sätt som Git känner igen en binär fil på: en nollbyte bland de första 8 000. */
+const arBinar = (innehall: Buffer): boolean => innehall.subarray(0, 8000).includes(0);
+
+function borjan(sokvag: string): Buffer {
+  const fil = openSync(sokvag, 'r');
+  try {
+    const plats = Buffer.alloc(8000);
+    return plats.subarray(0, readSync(fil, plats));
+  } finally {
+    closeSync(fil);
+  }
 }
 
 /** Alla filer som är spårade eller skulle bli det vid nästa git add. */
@@ -42,24 +67,27 @@ export function repotsFiler(rot: string): Fil[] {
   const namn = git(rot, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean);
   return [...new Set(namn)].flatMap((sokvag) => {
     const post = lstatSync(join(rot, sokvag), { throwIfNoEntry: false });
-    return post && !post.isDirectory() ? [{ sokvag, byte: post.size }] : [];
+    return post && !post.isDirectory() ? [{ sokvag, byte: post.size, binar: post.isFile() && arBinar(borjan(join(rot, sokvag))) }] : [];
   });
 }
 
-/** Regel 1: storlek och filtyp. */
-export function provaFil({ sokvag, byte }: Fil): string[] {
+/** Regel 1: storlek och filtyp. En nyckelfil fälls också i nystart/. */
+export function provaFil({ sokvag, byte, binar }: Fil): string[] {
+  if (NYCKELFIL.test(posix.basename(sokvag))) return [`${sokvag}: filen kan ha hemligheter och får inte ligga i Git.`];
   if (undantagen(sokvag)) return [];
   const fel: string[] = [];
   const filslut = posix.extname(sokvag).toLowerCase();
   if (byte > STORSTA_FIL) fel.push(`${sokvag} är ${(byte / STORSTA_FIL).toFixed(2)} MB. Gränsen är 1 MB.`);
   if (FORBJUDNA_FILSLUT.has(filslut)) fel.push(`${sokvag}: ${filslut} får inte ligga i Git. Lägg filen i Blob.`);
-  if (filslut === '.json' && sokvag.startsWith('innehall/') && !JSON_I_INNEHALL.some((monster) => monster.test(sokvag))) {
-    fel.push(`${sokvag}: JSON i innehall/ kan vara ett spår. Lägg den i Blob, eller i listan i verktyg/repo.ts.`);
+  else if (binar) fel.push(`${sokvag}: binära filer får inte ligga i Git. Lägg filen i Blob.`);
+  else if (otillatenIInnehall(sokvag, JSON_I_INNEHALL)) fel.push(`${sokvag}: ${FEL_I_INNEHALL}`);
+  else if (sokvag.startsWith('innehall/') && filslut === '.ts' && byte > STORSTA_FIL_I_INNEHALL) {
+    fel.push(`${sokvag} är ${Math.ceil(byte / 1024)} kB. Gränsen för kod i innehall/ är 100 kB, eftersom ett spår kan ligga i en .ts-fil.`);
   }
   return fel;
 }
 
-/** Regel 2: relativa länkar i Markdown leder till en fil eller en mapp i repot. */
+/** Regel 2: länkar i Markdown, också i HTML-taggar, leder till en fil eller en mapp i repot. Ett snedstreck först är repots rot. */
 export function brutnaLankar(rot: string, filer: Fil[]): string[] {
   const finns = new Set(['.']);
   for (const { sokvag } of filer) {
@@ -72,12 +100,13 @@ export function brutnaLankar(rot: string, filer: Fil[]): string[] {
     const mal = [
       ...text.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))/g),
       ...text.matchAll(/^ {0,3}\[[^\]\n]+\]:\s*(?:<([^>\n]+)>|(\S+))/gm),
+      ...text.matchAll(/<[a-z][^<>]*?\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi),
     ].map((traff) => traff[1] ?? traff[2] ?? '');
     return mal
       .filter((lank) => !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(lank))
       .filter((lank) => {
         const vag = lank.replace(/[?#].*$/, '').replace(/(?:%[\da-f]{2})+/gi, (kod) => Buffer.from(kod.replaceAll('%', ''), 'hex').toString());
-        return !finns.has(posix.join(posix.dirname(sokvag), vag).replace(/\/$/, ''));
+        return !finns.has(posix.join(vag.startsWith('/') ? '.' : posix.dirname(sokvag), vag).replace(/^\/|\/$/g, '') || '.');
       })
       .map((lank) => `${sokvag}: länken ${lank} leder ingenstans.`);
   });
@@ -114,11 +143,33 @@ export function filerICommits(rot: string, bas: string): Fil[] {
     if (arFil) versioner.push({ sokvag, objekt });
   }
   if (versioner.length === 0) return [];
-  const storlekar = git(rot, ['cat-file', '--batch-check=%(objectsize)'], versioner.map((v) => `${v.objekt}\n`).join(''))
-    .trim().split('\n').map(Number);
-  return versioner.map(({ sokvag }, i) => {
+  const fraga = (lage: string, objekt: string[]) => gitByte(rot, ['cat-file', `--${lage}=%(objectsize)`], objekt.map((o) => `${o}\n`).join(''));
+  const storlekar = fraga('batch-check', versioner.map((v) => v.objekt)).toString().trim().split('\n').map(Number);
+  const filer = versioner.map(({ sokvag, objekt }, i) => {
     const byte = storlekar[i];
     if (byte === undefined || Number.isNaN(byte)) throw new Error(`Kunde inte läsa storleken på ${sokvag}.`);
-    return { sokvag, byte };
+    return { sokvag, byte, objekt };
   });
+  // Innehållet läses bara där det avgör något. Svaret är storleken, en radbrytning, innehållet och en radbrytning, om och om igen.
+  const las = [...new Map(filer.filter((f) => !undantagen(f.sokvag) && f.byte <= STORSTA_FIL).map((f) => [f.objekt, f.byte]))];
+  const svar = las.length > 0 ? fraga('batch', las.map(([objekt]) => objekt)) : Buffer.alloc(0);
+  const binara = new Set<string>();
+  let plats = 0;
+  for (const [objekt, byte] of las) {
+    const start = svar.indexOf('\n', plats) + 1;
+    if (Number(svar.subarray(plats, start)) !== byte) throw new Error(`Kunde inte läsa innehållet i ${objekt}.`);
+    if (arBinar(svar.subarray(start, start + byte))) binara.add(objekt);
+    plats = start + byte + 1;
+  }
+  return filer.map(({ sokvag, byte, objekt }) => ({ sokvag, byte, binar: binara.has(objekt) }));
+}
+
+if (import.meta.main) {
+  const rot = process.cwd();
+  const filer = repotsFiler(rot);
+  const fel = [...filer.flatMap(provaFil), ...brutnaLankar(rot, filer), ...nyJavascript(filer)];
+  if (fel.length > 0) {
+    console.error(fel.join('\n'));
+    process.exitCode = 1;
+  }
 }

@@ -1,6 +1,7 @@
 # Den obligatoriska checken Foreign branch guard: bara repots ägare lägger fram ändringar, från en gren jakob/*.
 # GitHub läser alltid filen från main, så en PR kan inte ändra regeln som prövar den.
 # I ett publikt repo måste en Actions-policy i repots inställningar tillåta pull_request_target för den här filen.
+# Vakten skyddar mot misstag, inte mot uppsåt: den som har skrivrätt kan skapa en egen check med samma namn.
 # Regeln prövas av verktyg/grenvakt.test.ts, som kör skriptet nedan.
 name: Foreign branch guard
 
@@ -22,13 +23,15 @@ jobs:
           FRAN_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           KONTO: ${{ github.event.pull_request.user.login }}
           GREN: ${{ github.event.pull_request.head.ref }}
+          PUSHARE: ${{ github.event.sender.login }}
         shell: node {0}
         run: |
-          const { REPO, AGARE, FRAN_REPO, KONTO, GREN } = process.env;
+          const { REPO, AGARE, FRAN_REPO, KONTO, GREN, PUSHARE } = process.env;
           const fel = [];
           if (!REPO || !AGARE) fel.push('Repots namn eller ägare saknas.');
           if (FRAN_REPO !== REPO) fel.push('PR:en kommer från en kopia av repot.');
           if (KONTO !== AGARE) fel.push('PR:en är inte öppnad av repots ägare.');
+          if (PUSHARE !== AGARE) fel.push('Den senaste ändringen av PR:en kommer inte från repots ägare.');
           if (!GREN || !GREN.startsWith('jakob/')) fel.push('Grenen börjar inte med jakob/.');
           for (const rad of fel) console.log(`::error::${rad}`);
           if (fel.length > 0) process.exit(1);
