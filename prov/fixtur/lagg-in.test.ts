@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { stammerLosenord, type Databaspool, type Rad } from '@scout/grund-databas';
+import { installera } from '@scout/grund-databas/installera';
 import { nyPglite } from '@scout/prov-databas';
 import { ID } from './id.ts';
 import { INLOGGNING, laggInFixtur, laggInRunda, PROVLOSENORD } from './index.ts';
@@ -31,6 +32,30 @@ test('fixturen går in i ett nytt grundschema, en gång', async (t) => {
 
   await assert.rejects(laggInFixtur(pool));
   assert.deepEqual(await antal(), vantat, 'Ett andra försök lämnar inget efter sig.');
+});
+
+test('en databas som inte är provriggens nekas, och inget läggs in', async (t) => {
+  const db = await nyPglite(t, { tom: true });
+  const migrator = db.som('migrator');
+  const [mal] = await las<{ databas: string }>(migrator, 'SELECT current_database()::text AS databas');
+  // Som i drift: samma schemafiler, men en vanlig commit.
+  const plan = await installera(migrator, {
+    mal: { vard: 'localhost', databas: mal!.databas, roll: 'migrator' },
+    bekrafta: true,
+    commit: 'c'.repeat(40),
+  });
+  assert.equal(plan.klar, true);
+  for (const pool of [migrator, db.pool]) await assert.rejects(laggInFixtur(pool), /inte en provdatabas/);
+  assert.deepEqual(await las(db.pool, 'SELECT id FROM identity.accounts'), []);
+});
+
+test('en enda schemafil med en vanlig commit räcker för att neka', async (t) => {
+  const { pool } = await nyPglite(t);
+  await pool.query(
+    `INSERT INTO ops.schema_migrations (version, name, checksum, commit_sha) VALUES (999, 'prov', '${'a'.repeat(64)}', '${'c'.repeat(40)}')`,
+  );
+  await assert.rejects(laggInFixtur(pool), /inte en provdatabas/);
+  assert.deepEqual(await las(pool, 'SELECT id FROM identity.accounts'), []);
 });
 
 test('innehållet är det som LAS-MIG.md lovar', async (t) => {

@@ -127,7 +127,7 @@ export interface Plan {
   mal: Mal;
   korda: readonly { version: number; namn: string }[];
   attKora: readonly { version: number; namn: string; fyllerLucka: boolean }[];
-  /** Okänd version, ändrad fil, fel ägare. Minst en rad betyder att inget får köras. */
+  /** Okänd version, ändrad fil, fel ägare, avstängd eller saknad spärr, oprövad regel, trasigt index. Minst en rad betyder att inget får köras. */
   hinder: readonly string[];
   /** Skillnaden mellan matrisen och databasen, en rad per roll, objekt och rätt. */
   rattigheter: readonly string[];

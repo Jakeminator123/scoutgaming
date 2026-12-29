@@ -7,8 +7,8 @@
 -- 1. Var är jag? Väntat: den databas och den roll du tänkt dig, och version 18.
 SELECT current_database() AS databas, current_user AS roll, current_setting('server_version') AS version;
 
--- 2. Rollerna. Väntat: sex rader med finns och login true, utokade och medlem_i tomma. Bara lasning har en
--- inställning, default_transaction_read_only=on. Lösenord syns inte här.
+-- 2. Rollerna. Väntat: sex rader med finns och login true, utokade och medlem_i tomma. Alla utom migrator har
+-- statement_timeout=15s och lock_timeout=5s. lasning har också default_transaction_read_only=on. Lösenord syns inte här.
 SELECT v.namn AS roll, r.oid IS NOT NULL AS finns, r.rolcanlogin AS login,
   concat_ws(', ', CASE WHEN r.rolsuper THEN 'SUPERUSER' END, CASE WHEN r.rolcreatedb THEN 'CREATEDB' END,
     CASE WHEN r.rolcreaterole THEN 'CREATEROLE' END, CASE WHEN r.rolreplication THEN 'REPLICATION' END,

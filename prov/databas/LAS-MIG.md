@@ -14,7 +14,7 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 
 - `som(roll)` ger en pool som är inloggad som rollen. `admin` ordnar data och läser facit, men bevisar aldrig en rättighet.
 - `{ tom: true }` ger roller och ägare men inget schema, för proven av installationen.
-- Databasen stängs av sig själv när provet är slut.
+- Databasen stängs av sig själv när provet är slut. En klient som inte har lämnats tillbaka med `release()` fäller då provet, både i PGlite och i en riktig databas. Ett prov som håller en klient med flit lämnar den själv.
 - I `nyPglite()` är `pool` superanvändaren, som `admin` i en riktig databas.
 - Ett barn får adressen och certifikatet genom `env`: `{ ADRESS: databas.adress(roll), CA: databas.ca }`.
 
@@ -28,7 +28,9 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 
 - `npm run kontroll` kör köraren sist. `npm run prov` utan mapp kör inte databasproven.
 - Köraren godtar bara en hel körning. Ett överhoppat, avbrutet eller `todo`-märkt prov, noll filer och en fil utan prov är fel.
-- En provfil får ta 5 minuter och hela körningen 9.
+- En provfil avslutar aldrig sig själv med `process.exit()`. Då saknas Nodes summering av filen, och den räknas som röd.
+- Utfallet läses ur Nodes händelser i `utfall.ts`, aldrig ur det som proven skriver ut.
+- Ett prov får ta 5 minuter och hela körningen 9. Felet säger vilka filer som inte blev klara.
 - Dödas en körning städar nästa start klustret som blev kvar.
 
 ## Det mappen aldrig gör

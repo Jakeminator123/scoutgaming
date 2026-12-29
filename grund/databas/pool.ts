@@ -43,7 +43,11 @@ export function provaAdress(adress: string): Adressdelar {
   return { vard, port, databas, roll };
 }
 
-/** verify-full, högst 8 anslutningar, 10 s till anslutning och 30 s vila. */
+/**
+ * verify-full, högst 8 anslutningar, 10 s till anslutning och 30 s vila.
+ * En fråga direkt på poolen får tidsgränserna från rollen, se roller/01-roller.sql. De skickas inte härifrån: molnets
+ * pooler nekar dem som startparametrar, och en gräns som sätts på anslutningen följer inte med genom poolern.
+ */
 export function skapaPool(val: Poolval): Databaspool {
   const { vard, port, databas, roll, losenord } = lasAdress(val.adress);
   const max = val.max ?? MAX_ANSLUTNINGAR;

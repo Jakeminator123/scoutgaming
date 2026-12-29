@@ -1,26 +1,46 @@
-// Tjänsternas fråga vid start: finns de versioner jag behöver? Den installerar aldrig något.
+// Tjänsternas fråga vid start: är de versioner jag behöver körda, och från samma text? Den installerar aldrig något.
 import { Lagringsfel } from './fel.ts';
 import type { Fragare } from './typer.ts';
 
-/** Tjänstens krav vid start. Namnger de nummer som saknas, med koden saknar_schema. Installerar aldrig något. */
+/**
+ * Kontrollsumman för varje fil i schema/. Den står här och läses inte från disken, eftersom webben byggs till ett paket
+ * utan SQL-filerna. En ny eller ändrad fil byter raden här. Provet faller annars och säger vilken summa som gäller.
+ */
+export const SUMMOR: Readonly<Record<number, string>> = {
+  // ==== Steg 1: baslinjen (001 till 009) ====
+  1: 'a3f075dd117fa5aaf2a01a61844ee4a4fc99f91a71c046f95c96c6d2864258cc',
+  2: '888ec0001add0dc5cf38e7ef9860d2d5f8849a888f7bed8d7b48755a2045765e',
+};
+
+const lista = (nummer: readonly number[]): string => nummer.map((ett) => String(ett).padStart(3, '0')).join(', ');
+
+/**
+ * Tjänstens krav vid start. Namnger de versioner som saknas och de som kördes från en annan text än den som tjänsten är
+ * byggd med, med koden saknar_schema. Installerar aldrig något.
+ */
 export async function kravSchema(fragare: Fragare, versioner: readonly number[]): Promise<void> {
-  if (versioner.length === 0 || versioner.some((nummer) => !Number.isInteger(nummer) || nummer < 1 || nummer > 999)) {
-    throw new RangeError('Kravet ska nämna minst ett versionsnummer mellan 1 och 999.');
+  if (versioner.length === 0 || versioner.some((nummer) => !Object.hasOwn(SUMMOR, nummer))) {
+    throw new RangeError('Kravet ska nämna minst en version, och varje version ska ha en rad i SUMMOR.');
   }
   // Frågan om tabellen finns ställs först. En saknad tabell hade annars fällt anroparens transaktion.
-  const [lista] = (
+  const [tabell] = (
     await fragare.query<{ finns: boolean }>(
       `SELECT EXISTS (SELECT FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
          WHERE n.nspname = 'ops' AND t.relname = 'schema_migrations') AS finns`,
     )
   ).rows;
-  const korda = lista?.finns
-    ? (await fragare.query<{ version: number }>('SELECT version FROM ops.schema_migrations')).rows
+  const rader = tabell?.finns
+    ? (await fragare.query<{ version: number; checksum: string }>('SELECT version, checksum FROM ops.schema_migrations')).rows
     : [];
-  const finns = new Set(korda.map(({ version }) => version));
-  const saknas = [...new Set(versioner)].filter((nummer) => !finns.has(nummer)).sort((a, b) => a - b);
-  if (saknas.length === 0) return;
+  const korda = new Map(rader.map(({ version, checksum }) => [version, checksum]));
+  const kravda = [...new Set(versioner)].sort((a, b) => a - b);
+  const saknas = kravda.filter((nummer) => !korda.has(nummer));
+  const andrade = kravda.filter((nummer) => korda.has(nummer) && korda.get(nummer) !== SUMMOR[nummer]);
+  if (saknas.length === 0 && andrade.length === 0) return;
   const fel = new Lagringsfel('saknar_schema');
-  fel.message = `Schemat saknar version ${saknas.map((nummer) => String(nummer).padStart(3, '0')).join(', ')}. Kör installationen.`;
+  fel.message = [
+    ...(saknas.length > 0 ? [`Schemat saknar version ${lista(saknas)}. Kör installationen.`] : []),
+    ...(andrade.length > 0 ? [`Schemat har en annan text i version ${lista(andrade)} än den som tjänsten är byggd med.`] : []),
+  ].join(' ');
   throw fel;
 }

@@ -160,7 +160,11 @@ BEGIN
   GRANT SELECT, INSERT ON studio.motion_schedules, studio.motion_schedule_items TO studio;
   GRANT SELECT ON studio.rigs, studio.dealers, studio.motions, studio.motion_versions,
     studio.motion_schedules, studio.motion_schedule_items TO dealerworker;
-  GRANT SELECT, INSERT ON studio.dealer_versions, studio.motion_bakes TO dealerworker;
+  GRANT SELECT, INSERT ON studio.motion_bakes TO dealerworker;
+  -- Allt utom granskningen. En ny version väntar alltid på att en person godkänner den i studion.
+  GRANT SELECT, INSERT (dealer_id, version, rig_id, source_asset_id, play_desktop_asset_id, play_mobile_asset_id, hand_profile,
+    hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version, created_at)
+    ON studio.dealer_versions TO dealerworker;
   GRANT SELECT (id, slug, label, status) ON studio.dealers TO webb;
   GRANT SELECT (dealer_id, version, review) ON studio.dealer_versions TO webb;
   GRANT SELECT (motion_id, version, rights) ON studio.motion_versions TO webb;

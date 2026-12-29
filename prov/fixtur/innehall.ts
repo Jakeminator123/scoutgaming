@@ -6,7 +6,7 @@ import { ID } from './id.ts';
 import { NU } from './klocka.ts';
 import type { Fixturid } from './typer.ts';
 
-/** Gäller alla konton i fixturen. Bara ett provvärde: det öppnar ingenting utanför en provdatabas. */
+/** Gäller alla konton i fixturen. Bara ett provvärde: laggInFixtur() nekar allt utom en provdatabas. */
 export const PROVLOSENORD = 'fixturens provord 1';
 
 /** Inloggningsnamnet för varje konto, med samma nycklar som ID.konton och ID.spelare. */
@@ -240,7 +240,6 @@ const scenversion = (scene_id: string, version: number, dealer_id: string, still
   chair_asset_id: FIL.stol,
   still_asset_id,
   placement: {},
-  light: {},
   created_by: ID.konton.scout,
   created_at: SKAPAD,
 });

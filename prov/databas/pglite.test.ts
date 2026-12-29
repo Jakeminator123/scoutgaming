@@ -32,18 +32,37 @@ test('grundschemat är installerat och svaren har samma form som från pg', asyn
   }
 });
 
-test('en misslyckad transaktion och ett fel som sväljs rullas tillbaka som i PostgreSQL', async (t) => {
+test('en misslyckad transaktion och ett fel som sväljs rullas tillbaka', async (t) => {
   const { pool, saldo } = await medSpelare(t);
   await assert.rejects(transaktion(pool, async (tx) => {
     await tx.query('UPDATE play.players SET balance_minor = 0');
     throw new Error('arbetet föll');
   }), /arbetet föll/);
-  // Ett fångat fel avbryter transaktionen. COMMIT svarar då ROLLBACK, och det är ett fel.
+  // transaktion() minns felet också när arbetet fångar det. Den skickar aldrig COMMIT, och databasens fel når anroparen.
   await assert.rejects(transaktion(pool, async (tx) => {
     await tx.query('UPDATE play.players SET balance_minor = 1');
     await tx.query('SELECT 1/0').catch(() => {});
-  }));
+  }), { code: '22012' });
   assert.equal(await saldo(), 100000);
+});
+
+test('COMMIT efter ett fel som fångas svarar ROLLBACK, som i PostgreSQL', async (t) => {
+  const { pool, saldo } = await medSpelare(t);
+  const klient = await pool.connect();
+  await klient.query('BEGIN');
+  await klient.query('UPDATE play.players SET balance_minor = 1');
+  await assert.rejects(klient.query('SELECT 1/0'), { code: '22012' });
+  await assert.rejects(klient.query('SELECT 1'), { code: '25P02' }, 'transaktionen är avbruten');
+  assert.equal((await klient.query('COMMIT')).command, 'ROLLBACK');
+  klient.release();
+  assert.equal(await saldo(), 100000);
+});
+
+test('en klient som aldrig lämnas tillbaka fäller provet också här', async () => {
+  const { pool, stang } = await oppnaPglite({ tom: true, vantaMs: 200 });
+  await pool.connect();
+  await assert.rejects(stang(), /lämnades aldrig tillbaka/);
+  await assert.rejects(pool.query('SELECT 1'), /stängd|enda session/, 'databasen är stängd ändå');
 });
 
 test('en session: klienter går i tur och ordning, och en klient inuti en annan faller i stället för att hänga', async (t) => {

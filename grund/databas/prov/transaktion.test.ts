@@ -68,6 +68,19 @@ test('värden binds och blir aldrig SQL, och bara transaktionen styr sin start o
     "PREPARE TRANSACTION 'x'",
     '-- slut\nCOMMIT',
     '/* slut */ COMMIT;',
+    // Utan värden får en text ha flera satser. Styrsatsen kan stå i vilken som helst av dem.
+    'SELECT 1; COMMIT',
+    '; COMMIT',
+    'SELECT 1; ROLLBACK',
+    'INSERT INTO prov.rad (n) VALUES (3); COMMIT',
+    'INSERT INTO prov.rad (n) VALUES (3); /* slut */ end; SELECT 1',
+    // PostgreSQL läser alla de här som en styrsats: vid CR, efter en nästlad kommentar och efter en text eller ett namn.
+    '-- slut\rCOMMIT',
+    'SELECT 1 /* a /* b */ c */; COMMIT',
+    "SELECT 1 /* /* */ ' */; COMMIT; -- '",
+    'SELECT 1 AS a$$; COMMIT; SELECT 1 AS b$$',
+    "SELECT ''''; COMMIT; SELECT ''",
+    "SELECT '\\'; COMMIT; SELECT ''",
   ]) {
     satser.length = 0;
     await assert.rejects(
@@ -81,6 +94,52 @@ test('värden binds och blir aldrig SQL, och bara transaktionen styr sin start o
     assert.deepEqual(satser.slice(2), ['ROLLBACK', 'tillbaka'], `${sats} når aldrig databasen`);
   }
   assert.deepEqual(await rader(), [1]);
+});
+
+test('ett styrord i en text, en kommentar, ett namn eller en funktion är ingen styrsats', async (t) => {
+  const { pool, rader } = await bord(t);
+  await transaktion(pool, async (tx) => {
+    await satt(tx, 1);
+    for (const sats of [
+      "SELECT 'a; COMMIT' AS a, $$; COMMIT;$$ AS b, $x$ $$; ROLLBACK $x$ AS c",
+      "SELECT E'\\'; COMMIT; --' AS a, 'it''s; COMMIT' AS b",
+      'SELECT 1 AS "a; COMMIT" -- ; COMMIT\n /* ; COMMIT */',
+      'SELECT CASE WHEN true THEN 1 END; SELECT 1 AS commit;',
+      'DO $$ BEGIN PERFORM 1; END; $$;',
+      'SAVEPOINT a; ROLLBACK WORK TO a; RELEASE a',
+    ]) {
+      await tx.query(sats);
+    }
+    await satt(tx, 2);
+  });
+  assert.deepEqual(await rader(), [1, 2]);
+});
+
+test('avslutar en fråga ändå transaktionen fälls den direkt, och nästa fråga körs inte utanför den', async (t) => {
+  const db = await nyProvdatabas(t, { tom: true });
+  const [lasare, riktig] = [db.som('migrator'), db.som('migrator')];
+  await lasare.query('CREATE SCHEMA prov; CREATE TABLE prov.rad (n integer PRIMARY KEY)');
+  // Klienten lägger till en styrsats som spärren aldrig såg.
+  const pool: Databaspool = {
+    query: () => Promise.reject(new Error('används inte')),
+    end: () => Promise.resolve(),
+    async connect() {
+      const klient = await riktig.connect();
+      const fraga = klient.query.bind(klient);
+      klient.query = <R extends Rad>(sql: string, varden?: readonly unknown[]) =>
+        fraga<R>(sql === 'SELECT 1' ? 'SELECT 1; COMMIT' : sql, varden);
+      return klient;
+    },
+  };
+  await assert.rejects(
+    transaktion(pool, async (tx) => {
+      await satt(tx, 1);
+      await tx.query('SELECT 1').catch(() => {});
+      await satt(tx, 2).catch(() => {});
+    }),
+    ogiltig,
+  );
+  assert.deepEqual((await lasare.query('SELECT n FROM prov.rad')).rows, [{ n: 1 }]);
 });
 
 test('tx säger hur transaktionen öppnades, också i nästlat arbete', async (t) => {
@@ -269,17 +328,18 @@ test('de globala låsen tas i ordningen spel, studio, och tidsgränserna gäller
 
 test('en stängd transaktion svarar inte, varken för tx eller för nytt nästlat arbete', async (t) => {
   const { pool, rader, satser } = await bord(t);
+  const slut = Promise.withResolvers<void>();
   let kvar: Fragare | undefined;
   let forrymd: Promise<unknown> | undefined;
   await transaktion(pool, async (tx) => {
     kvar = tx;
     // Arbete som ingen väntar på och som vaknar när transaktionen är slut.
-    forrymd = vanta(100).then(() => transaktion(pool, () => assert.fail('får inte köras')));
-    forrymd.catch(() => {});
+    forrymd = slut.promise.then(() => transaktion(pool, () => assert.fail('får inte köras')));
     await satt(tx, 1);
   });
-  await assert.rejects(satt(kvar!, 2), ogiltig);
+  slut.resolve();
   await assert.rejects(forrymd!, ogiltig);
+  await assert.rejects(satt(kvar!, 2), ogiltig);
 
   // Också efter en återrullning: annars hade frågan körts för sig och blivit sparad.
   await assert.rejects(

@@ -10,6 +10,7 @@ const BORD = ID.bord.oppet;
 const RUNDA = '00000000-0000-4000-8000-000000000901';
 const RUNDA_2 = '00000000-0000-4000-8000-000000000902';
 const SKO = '00000000-0000-4000-8000-000000000911';
+const SKO_2 = '00000000-0000-4000-8000-000000000912';
 const AVTRYCK = 'a'.repeat(64);
 const nu = NU.toISOString();
 const senare = (ms: number): string => new Date(NU.getTime() + ms).toISOString();
@@ -154,6 +155,51 @@ test('en paus kan bara förlängas', async (t) => {
   await assert.rejects(paus(senare(1_999)), nekas('player_break_extends'));
   await assert.rejects(pool.query('UPDATE play.player_breaks SET player_id = $1', [scout1]), nekas('player_break_extends'));
   assert.deepEqual(await las(pool, 'SELECT until_at FROM play.player_breaks'), [{ until_at: new Date(senare(2_000)) }]);
+});
+
+const nyRunda = (fragare: Fragare, val: { id?: string; bord?: string; version?: number; sko?: string } = {}): Promise<unknown> =>
+  fragare.query('INSERT INTO play.rounds (id, table_id, game_id, game_version, shoe_id, started_at) VALUES ($1, $2, $3, $4, $5, $6)', [
+    val.id ?? RUNDA, val.bord ?? BORD, ID.spel.oppet, val.version ?? 2, val.sko ?? null, nu,
+  ]);
+const nySko = (fragare: Fragare, bord: string, id = SKO): Promise<unknown> =>
+  fragare.query('INSERT INTO play.shoes (id, table_id, commitment, opened_at) VALUES ($1, $2, $3, $4)', [id, bord, AVTRYCK, nu]);
+
+test('en runda har bordets spelversion när den skrivs och så länge den är öppen', async (t) => {
+  const pool = await medFixtur(t);
+  await assert.rejects(nyRunda(pool, { version: 1 }), nekas('round_version_guard'));
+  await assert.rejects(nyRunda(pool, { bord: RUNDA_2 }), nekas('rounds_table', '23503'), 'Bordet finns inte.');
+  await nyRunda(pool);
+  // Bordet är öppet och får byta version, men då kan rundan inte bli dess öppna runda.
+  await andraBord(pool, 'game_version = 1');
+  const oppna = `phase = 'running', open_round_id = '${RUNDA}'`;
+  await assert.rejects(andraBord(pool, oppna), nekas('tables_open_round', '23503'));
+  await andraBord(pool, 'game_version = 2');
+  await andraBord(pool, oppna);
+  await andraBord(pool, "phase = 'open', open_round_id = NULL, game_version = 1");
+  assert.deepEqual(await las(pool, 'SELECT game_version FROM play.rounds'), [{ game_version: 2 }], 'Den avslutade rundan behåller sin version.');
+  await nyRunda(pool, { id: RUNDA_2, version: 1 });
+});
+
+test('en runda och en rad i kedjan bär aldrig ett annat bords sko eller runda', async (t) => {
+  const pool = await medFixtur(t);
+  await nySko(pool, ID.bord.bOppet, SKO_2);
+  await laggInRunda(pool, { bord: ID.bord.bOppet, id: RUNDA_2 });
+  await assert.rejects(nyRunda(pool, { sko: SKO_2 }), nekas('rounds_shoe', '23503'));
+  let nr = 0;
+  const rad = (fragare: Fragare, runda: string | null, sko: string | null): Promise<unknown> =>
+    fragare.query(
+      `INSERT INTO play.table_audit (table_id, seq, round_id, shoe_id, at_ms, type, payload, previous_hash, hash)
+       VALUES ($1, $2, $3, $4, $5, 'engine.draw', '{}', $6, $6)`,
+      [BORD, ++nr, runda, sko, NU.getTime(), AVTRYCK],
+    );
+  await assert.rejects(rad(pool, RUNDA_2, null), nekas('table_audit_round', '23503'));
+  await assert.rejects(rad(pool, null, SKO_2), nekas('table_audit_shoe', '23503'));
+  // Bordets egna går in, i valfri ordning så länge allt finns vid commit.
+  await transaktion(pool, async (tx) => {
+    await rad(tx, RUNDA, SKO);
+    await nyRunda(tx, { sko: SKO });
+    await nySko(tx, BORD);
+  });
 });
 
 test('den öppna rundan är en runda vid just det bordet', async (t) => {

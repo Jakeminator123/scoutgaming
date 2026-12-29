@@ -46,6 +46,14 @@ BEGIN
       RAISE EXCEPTION 'roller_osaker_roll: % %', roll, problem
         USING HINT = 'Inget ändrades. Använder en tjänst rollen, ta inte bort den utan att fråga ägaren.';
     END IF;
+
+    -- Tidsgränserna för en fråga utanför transaktion(), samma som SPELGRANSER i transaktion.ts. Utan dem håller en
+    -- läsning som väntar på ett lås en av tjänstens åtta anslutningar utan slut. SET LOCAL i en transaktion går före.
+    IF roll <> 'migrator' AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname = roll
+        AND r.rolconfig @> ARRAY['statement_timeout=15s', 'lock_timeout=5s']) THEN
+      EXECUTE format('ALTER ROLE %I SET statement_timeout = ''15s''', roll);
+      EXECUTE format('ALTER ROLE %I SET lock_timeout = ''5s''', roll);
+    END IF;
   END LOOP;
 
   -- Skrivskyddat som förval. Det går att stänga av i en session, så skyddet är rättigheterna.

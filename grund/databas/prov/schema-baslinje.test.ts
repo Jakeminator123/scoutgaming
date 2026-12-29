@@ -221,6 +221,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   scene_versions_still_asset_id_fkey: FILRAD,
   scene_versions_table_design_id_fkey: 'bordens utseenden är fasta',
   scenes_created_by_fkey: ALDRIG_RADERAD,
+  settlements_game_currency: 'settlements_game_settled börjar med game_id',
   settlements_game_operator: 'spel raderas aldrig, och rapporten läses ur settlements_operator_settled',
   settlements_player_currency: 'settlements_player_settled börjar med player_id',
   settlements_player_operator: 'spelare raderas aldrig',

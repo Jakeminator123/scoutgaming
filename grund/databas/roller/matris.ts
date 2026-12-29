@@ -109,7 +109,26 @@ export const MATRIS: Matris = {
   'studio.dealer_versions': {
     webb: { SELECT: ['dealer_id', 'version', 'review'] },
     studio: { SELECT: true, INSERT: true, UPDATE: ['review', 'reviewed_by', 'reviewed_at'] },
-    dealerworker: { SELECT: true, INSERT: true },
+    dealerworker: {
+      SELECT: true,
+      // Aldrig review, reviewed_by eller reviewed_at: en person godkänner dockan i studion.
+      INSERT: [
+        'dealer_id',
+        'version',
+        'rig_id',
+        'source_asset_id',
+        'play_desktop_asset_id',
+        'play_mobile_asset_id',
+        'hand_profile',
+        'hand_profile_version',
+        'source_height_mm',
+        'scene_height_mm',
+        'footrest_mm',
+        'profile_revision',
+        'code_version',
+        'created_at',
+      ],
+    },
   },
   'studio.motions': {
     webb: { SELECT: true },

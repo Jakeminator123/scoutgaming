@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INTE_KOD } from './transaktion.ts';
 import type { Schemafil } from './typer.ts';
 
 export type Installationskod = 'ogiltig_fil' | 'ogiltigt_val' | 'fel_mal' | 'hinder' | 'upptagen' | 'avbruten';
@@ -50,14 +51,8 @@ export function lasSchemafil(filnamn: string, innehall: Uint8Array): Schemafil {
   });
 }
 
-/** Satsernas första ord. Kommentarer, texter, citerade namn och funktionskroppar räknas inte. */
-function forstaOrd(sql: string): string[] {
-  const naken = sql.replace(
-    /--[^\n]*|\/\*[\s\S]*?\*\/|\$([A-Za-z_]\w*)?\$[\s\S]*?\$\1\$|\b[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"/g,
-    ' ',
-  );
-  return naken.split(';').map((sats) => /^\s*([A-Za-z]+)/.exec(sats)?.[1]?.toUpperCase() ?? '');
-}
+/** Satsernas första ord. */
+const forstaOrd = (kod: string): string[] => kod.split(';').map((sats) => /^\s*([A-Za-z]+)/.exec(sats)?.[1]?.toUpperCase() ?? '');
 
 const TRANSAKTIONSORD = new Set(['BEGIN', 'START', 'COMMIT', 'END', 'ROLLBACK', 'ABORT', 'PREPARE', 'SAVEPOINT', 'RELEASE']);
 
@@ -69,7 +64,10 @@ export function seriefel(filer: readonly Schemafil[]): string[] {
     const forra = sedda.get(fil.version);
     if (forra) fel.push(`${versionsnamn(forra)} och ${versionsnamn(fil)} har samma nummer.`);
     sedda.set(fil.version, fil);
-    const ord = forstaOrd(fil.sql).find((ett) => TRANSAKTIONSORD.has(ett));
+    const kod = fil.sql.replace(INTE_KOD, ' ');
+    // Var en kommentar i en kommentar slutar avgörs inte här, så ett styrord efter den hade inte synts.
+    if (kod.includes('/*')) fel.push(`${versionsnamn(fil)} har en kommentar i en kommentar. Skriv om den.`);
+    const ord = forstaOrd(kod).find((ett) => TRANSAKTIONSORD.has(ett));
     if (ord) fel.push(`${versionsnamn(fil)} innehåller ${ord}. Installationen sköter transaktionen.`);
   }
   return fel;

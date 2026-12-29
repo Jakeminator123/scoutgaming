@@ -1,6 +1,6 @@
 // Kör databasproven mot ett gemensamt kluster: node prov/databas/kor.ts [mapp ...]
 // Utan mapp körs varje paket som har @scout/prov-databas bland sina beroenden, och prov/databas själv.
-// Ett överhoppat prov, todo, ett avbrutet prov, en fil utan prov och noll filer är fel.
+// Ett överhoppat prov, todo, ett avbrutet prov, en fil utan prov, en fil som avslutar sig i förtid och noll filer är fel.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -12,13 +12,13 @@ import { loggensFel, startaKluster } from './kluster.ts';
 import { grundlagg } from './mall.ts';
 import { rensadMiljo } from './miljo.ts';
 import { MILJONAMN } from './provdatabas.ts';
-import { filerUtanProv, kravHelKorning, raknaTap, type Utfall } from './tap.ts';
+import { kravHelKorning, type Utfall } from './utfall.ts';
 
 const PAKET = '@scout/prov-databas';
 const HOPPA_OVER = new Set(['node_modules', '.next', 'dist', '.git', '.vercel', '.claude', 'nystart']);
 const LANGSTA_TID = 540_000;
-/** Gäller också en hel fil. Node avbryter annars aldrig ett prov som väntar på något som inte kommer. */
-const LANGSTA_FIL = 300_000;
+/** Gäller varje prov för sig. Node avbryter annars aldrig ett prov som väntar på något som inte kommer. */
+const LANGSTA_PROV = 300_000;
 
 /** Provfilerna i en mapp. Med stopp går sökningen inte in i ett annat paket. */
 function provfilerI(rot: string, mapp: string, stopp = false): string[] {
@@ -68,22 +68,19 @@ export async function korProvfiler(
 ): Promise<Utfall> {
   if (filer.length === 0) throw new Error('Inga provfiler att köra.');
   const mapp = mkdtempSync(join(tmpdir(), 'scout-provrapport-'));
-  const rapport = join(mapp, 'utfall.tap');
+  const rapport = join(mapp, 'utfall');
   // Node läser argumenten som sökmönster. Utan skyddet hoppas ett prov i en mapp som [bord] över utan fel.
   const ordagrant = filer.map((fil) => fil.replace(/[?*()[\]]/g, '[$&]'));
   const barn = spawn(process.execPath, [
-    '--test', `--test-timeout=${LANGSTA_FIL}`,
+    '--test', `--test-timeout=${LANGSTA_PROV}`,
     '--test-reporter=spec', '--test-reporter-destination=stdout',
-    '--test-reporter=tap', `--test-reporter-destination=${rapport}`,
+    `--test-reporter=${new URL('./utfall.ts', import.meta.url).href}`, `--test-reporter-destination=${rapport}`,
     ...ordagrant,
   ], { cwd: rot, env: { ...rensadMiljo(), ...miljo }, stdio: ['ignore', tyst ? 'ignore' : 'inherit', 'inherit'], windowsHide: true });
   const klocka = setTimeout(() => barn.kill('SIGKILL'), LANGSTA_TID);
   try {
     const [kod, signal] = (await once(barn, 'exit')) as [number | null, string | null];
-    const tap = existsSync(rapport) ? readFileSync(rapport, 'utf8') : '';
-    const utfall = kravHelKorning(raknaTap(tap));
-    const utan = filerUtanProv(tap, filer);
-    if (utan.length > 0) throw new Error(`Filer utan ett enda prov: ${utan.join(', ')}`);
+    const utfall = kravHelKorning(existsSync(rapport) ? readFileSync(rapport, 'utf8') : '', filer);
     if (kod !== 0) throw new Error(`node --test slutade med ${signal ?? kod}.`);
     return utfall;
   } finally {

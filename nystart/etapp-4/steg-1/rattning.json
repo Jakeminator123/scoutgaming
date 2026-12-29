@@ -1,0 +1,43 @@
+{
+  "fynd": 23,
+  "atgardade": 22,
+  "atgardade_av": {
+    "rattarna": 20,
+    "slutkontrollen": [
+      "beteende:beteende-2",
+      "beteende:beteende-5"
+    ]
+  },
+  "avvisade": [],
+  "oppna": [
+    {
+      "id": "granser:GR8",
+      "varfor": "Bekräftat. Rättningen ligger i verktyg/, granser.json och nystart/etapp-4/dorrar.md, som slutkontrollen inte får skriva i."
+    }
+  ],
+  "gjort_i_slutkontrollen": [
+    "beteende-2: 15 s för satsen och 5 s för ett lås som förval på alla roller utom migrator (01-roller.sql). Det första kontot skapas i transaktion(). Två nya prov: poolens gränser per roll, och kommandot som svarar upptaget när tabellen är låst.",
+    "beteende-5: triggern job_cancel_is_final i 001-baslinje.sql, med prov som studio och dealerworker. Summan för 001 är omräknad i SUMMOR.",
+    "GR9: ett stående prov att adressen aldrig når spelservern.",
+    "schemafiler.ts använder samma mönster som transaktion.ts för det som inte är kod. En schemafil med en kommentar i en kommentar nekas, och $$ mitt i ett namn döljer inget COMMIT.",
+    "LAS-MIG.md, typer.ts och plan.md stämmer med koden.",
+    "Skydden togs bort ett i taget: rollernas förval, transaktionen kring det första kontot, avbrottets trigger, spärren mot kommentar i kommentar, och adressen öppnad för spelservern i både SQL-fil och matris. Alla fem fällde sitt prov."
+  ],
+  "kvar_for_ledaren": [
+    "GR8, avgör när: regeln dorrar i verktyg/granser.ts och granser.json, och raderna för installera.ts och roller/index.ts i dorrar.md. Färdig text i rattning-ovrigt.json. Till dess stoppar ingen kontroll en tjänst som importerar installera eller utfarda. Regeln måste släppa in alla prov, inte bara prov/.",
+    "verktyg/prov.ts: en provfil med ett grönt prov och sedan process.exit(0) räknas som grön. Färdig ändring och provfall i rattning-provdatabas.json. Köraren för databasproven har redan rättningen.",
+    "Avgör: --forsta-konto svarar slutkod 0 när ett Scout-konto redan finns. Granskaren föreslog 1. Behållet, eftersom 0 betyder att inget återstår och texten säger att inget ändrades.",
+    "MALBILD.md avsnitt 7: \"finns det redan ett konto\" ska vara \"finns det redan ett Scout-konto\".",
+    "datamodell.md: nya spärrar som når koden som Lagringsfel.regel är round_version_guard, ledger_round_has_table, settlements_game_currency, consent_withdrawn_is_final, asset_deletion_is_final, person_erasure_forward och job_cancel_is_final.",
+    "Alla steg med en schemafil: skriv filens summa i SUMMOR i schemakrav.ts. Krockar två PR:er räknas summan om.",
+    "Steg 3, grund/planbok: en rad i ledger med runda måste ha bord. debit() i dorrar.md tar inget bord, så det måste komma ur nyckeln eller låset, eller så ändras signaturen.",
+    "Steg 5, grund/filer: pröva filens slag mot scenens del när scenen låses. Annars försvinner en fil av fel slag tyst ur vyn scene_files.",
+    "Steg 6, grund/spelbord: bordets nya game_version skrivs före rundan i samma transaktion.",
+    "Etapp 6: begäran om avbrott, återkallat samtycke och begärd radering skrivs med WHERE ... IS NULL. Annars ger ett dubbelt klick felet 23514.",
+    "Planen upptäcker inte en borttagen spärr utanför PENGASPARRAR, en ändrad funktionskropp, en borttagen kolumn eller att rollernas tidsgränser saknas. Tidsgränserna syns i 04-kontroll.sql.",
+    "npm run kontroll tog 2 min 37 s på Windows, inte under en minut. Databasproven tar 78 till 111 s av det.",
+    "Inget är kört på Linux än. Det gör CI."
+  ],
+  "kontroll": "gron",
+  "prov": "npm run kontroll grön. Databasproven: 257 gröna av 257 i 30 filer, fyra hela körningar i rad, 0 överhoppade. I npm run prov är ett prov överhoppat: commitprovet, som bara körs i en PR."
+}

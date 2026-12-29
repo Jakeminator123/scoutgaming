@@ -269,8 +269,8 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
 
   await t.test('studion: en ny scenversion, en ny spelversion och ett jobb', () => iTransaktion('studio', async (tx) => {
     await tx.query(
-      `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, light, created_by)
-       SELECT scene_id, 90, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, light, created_by
+      `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by)
+       SELECT scene_id, 90, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by
        FROM studio.scene_versions WHERE scene_id = $1 AND version = 1`, [ID.scener.scen1]);
     await tx.query(
       `INSERT INTO publish.game_versions (game_id, version, operator_id, scene_id, scene_version, language, limit_preset, min_minor, max_minor, side_max_minor, refill_minor, chips_minor, bet_ms, action_ms, lead_ms, card_ms, request_id, published_by)
@@ -298,6 +298,48 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
        FROM studio.motion_bakes ORDER BY dealer_id, dealer_version, motion_id LIMIT 1`, [fil]);
     await tx.query(`UPDATE studio.jobs SET status = 'succeeded', finished_at = now() WHERE id = $1`, [jobb.rows[0]!['id']]);
   }));
+});
+
+test('dealerworkern lägger till en docka men kan inte godkänna den, inte heller i någon annans namn', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const kopia = 'dealer_id, rig_id, hand_profile, hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version';
+  const laggTill = (version: number, granskning = '', varden = ''): Promise<{ rows: Record<string, unknown>[] }> => db.som('dealerworker').query(
+    `INSERT INTO studio.dealer_versions (version, ${kopia}${granskning}) SELECT ${version}, ${kopia}${varden}
+     FROM studio.dealer_versions ORDER BY dealer_id, version LIMIT 1 RETURNING review, reviewed_by, reviewed_at`);
+  const vem = `'${ID.konton.scout}'::uuid`;
+
+  for (const utfall of ['approved', 'rejected']) {
+    await assert.rejects(laggTill(90, ', review, reviewed_by, reviewed_at', `, '${utfall}', ${vem}, now()`), { code: NEKAD }, utfall);
+  }
+  assert.deepEqual((await laggTill(90)).rows, [{ review: 'pending', reviewed_by: null, reviewed_at: null }]);
+
+  const godkann = `UPDATE studio.dealer_versions SET review = 'approved', reviewed_by = ${vem}, reviewed_at = now() WHERE version = 90 RETURNING review`;
+  await assert.rejects(db.som('dealerworker').query(godkann), { code: NEKAD });
+  assert.deepEqual((await db.som('studio').query(godkann)).rows, [{ review: 'approved' }]);
+});
+
+test('en begäran om avbrott står fast: den första gäller, och studion kan inte ta tillbaka den', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const studio = db.som('studio');
+  const { scout, aAdmin } = ID.konton;
+  const [jobb] = (await studio.query(
+    `INSERT INTO studio.jobs (kind, payload, max_attempts, lease_seconds, created_by) VALUES ('bake', '{}', 3, 60, $1) RETURNING id`, [scout])).rows;
+  const andra = (roll: Tjansteroll, sats: string): Promise<unknown> => db.som(roll).query(`UPDATE studio.jobs SET ${sats} WHERE id = $1`, [jobb!['id']]);
+  const las = async (): Promise<unknown> =>
+    (await studio.query('SELECT cancel_requested_at, cancel_requested_by FROM studio.jobs WHERE id = $1', [jobb!['id']])).rows;
+
+  await andra('studio', `cancel_requested_at = now(), cancel_requested_by = '${scout}'`);
+  const forsta = await las();
+  for (const sats of [
+    'cancel_requested_at = NULL, cancel_requested_by = NULL',
+    'cancel_requested_by = NULL',
+    `cancel_requested_at = now() + interval '1 second'`,
+    `cancel_requested_by = '${aAdmin}'`,
+  ]) await assert.rejects(andra('studio', sats), { code: '23514', constraint: 'job_cancel_is_final' }, sats);
+  await andra('dealerworker', `status = 'cancelled', finished_at = now()`);
+  assert.deepEqual(await las(), forsta);
 });
 
 test('ett lösenord som räknats om i förväg sparas precis som det skickas, och går att logga in med', async (t) => {

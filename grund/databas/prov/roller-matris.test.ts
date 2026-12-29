@@ -85,6 +85,10 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual(await vilka(ALLT, "n.nspname = 'identity' AND (a.attname LIKE 'password%' OR c.relname IN ('account_logins', 'account_tokens'))"),
     ['webb'], 'Lösenord, inloggningsnamn och engångslänkar.');
   assert.deepEqual(await vilka(ALLT, "n.nspname = 'studio' AND c.relname LIKE 'person%'"), ['dealerworker', 'studio'], 'Personerna.');
+  assert.deepEqual(await vilka(SKRIVA, "(n.nspname, c.relname) = ('studio', 'dealer_versions') AND a.attname LIKE 'review%'"), ['studio'],
+    'En person godkänner dockan i studion. Dealerworkern lägger till den utan att röra granskningen.');
+  assert.deepEqual(await vilka(ALLT, "(n.nspname, c.relname) = ('publish', 'game_addresses')"), ['lasning', 'studio', 'webb'],
+    'Adressen når aldrig spelservern.');
   assert.deepEqual((await vilka(ALLT, "n.nspname IN ('identity', 'play', 'publish')")).filter((roll) => roll === 'dealerworker'), [],
     'Dealerworkern når varken konton, pengar eller spel.');
   assert.deepEqual((await vilka(SKRIVA, 'true')).filter((roll) => roll === 'lasning'), [], 'lasning skriver aldrig.');
@@ -139,7 +143,8 @@ test('kontrollfilen läser bara, går att köra som lasning och visar inga avvik
   const [, roller, medlemmar, agare, scheman, tabeller, avvikelser, funktioner, forval] = svar.map(({ rows }) => rows);
   assert.deepEqual(roller, ROLLER.map((roll) => ({
     roll, finns: true, login: true, utokade: '', medlem_i: null,
-    installningar: roll === 'lasning' ? 'default_transaction_read_only=on' : null,
+    installningar: roll === 'migrator' ? null
+      : `statement_timeout=15s, lock_timeout=5s${roll === 'lasning' ? ', default_transaction_read_only=on' : ''}`,
   })));
   assert.equal(medlemmar!.length, ROLLER.length);
   for (const rad of medlemmar!) assert.deepEqual([rad['delar_ut'], rad['arver'], rad['kan_bli']], [true, false, false]);

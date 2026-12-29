@@ -26,6 +26,11 @@ function adressTill({ port, losenord }: Klusternyckel, roll: string, databas: st
 const anslut = (nyckel: Klusternyckel, roll: string, databas: string, max?: number): Databaspool =>
   skapaPool({ adress: adressTill(nyckel, roll, databas), ca: nyckel.ca, namn: `prov-${roll}`, ...(max === undefined ? {} : { max }) });
 
+/** Kastar om en klient är ute. En läcka i koden som provas hade annars bara gjort provet långsammare. */
+function kravTillbaka(roller: readonly string[]): void {
+  if (roller.length > 0) throw new Error(`En klient lämnades aldrig tillbaka med release(). Poolens roll: ${roller.join(', ')}.`);
+}
+
 async function medPool<T>(pool: Databaspool, arbete: (pool: Databaspool) => Promise<T>): Promise<T> {
   try {
     return await arbete(pool);
@@ -47,8 +52,9 @@ export async function grundlagg({ port, ca, losenord }: Kluster): Promise<Kluste
   return nyckel;
 }
 
-export function provkluster(nyckel: Klusternyckel): Provkluster & { slappAlla(): Promise<void> } {
-  const oppna = new Set<() => Promise<void>>();
+export function provkluster(nyckel: Klusternyckel, stangMs = STANGTID): Provkluster & { slappAlla(): Promise<void> } {
+  /** Stänger en databas pooler och svarar med rollerna som har en klient ute. */
+  const oppna = new Set<() => Promise<string[]>>();
 
   /** Skapar databasen och lämnar över den, som ägarkontot i molnet gör. */
   async function skapa(namn: string, mall?: string): Promise<void> {
@@ -79,10 +85,10 @@ export function provkluster(nyckel: Klusternyckel): Provkluster & { slappAlla():
     });
   }
 
-  async function taBort(namn: string): Promise<void> {
+  async function taBort(namn: string, vantaMs: number): Promise<void> {
     await medPool(anslut(nyckel, SUPERANVANDARE, 'postgres', 1), async (admin) => {
       // En pool är stängd innan servern har märkt det. Vänta in den, så att FORCE bara träffar det som provet glömde.
-      for (const slut = Date.now() + STANGTID; Date.now() < slut; ) {
+      for (const slut = Date.now() + vantaMs; Date.now() < slut; ) {
         const { rows } = await admin.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1 LIMIT 1', [namn]);
         if (rows.length === 0) break;
         await new Promise((klar) => setTimeout(klar, 20));
@@ -97,19 +103,28 @@ export function provkluster(nyckel: Klusternyckel): Provkluster & { slappAlla():
       if (!val.tom) await byggMall(admin);
       await skapa(namn, val.tom ? undefined : MALL);
     });
-    const pooler: Databaspool[] = [];
+    const pooler = new Map<Databaspool, string>();
     const ny = (roll: string, max?: number): Databaspool => {
       const pool = anslut(nyckel, roll, namn, max);
-      pooler.push(pool);
+      pooler.set(pool, roll);
       return pool;
     };
     /** En pool som provet redan har stängt är klar. En klient som aldrig lämnades tillbaka får inte hänga provet. */
-    const slapp = async (): Promise<void> => {
+    const slapp = async (): Promise<string[]> => {
       oppna.delete(slapp);
+      const kvar = new Map(pooler);
       const klocka = Promise.withResolvers<void>();
-      const vakt = setTimeout(klocka.resolve, STANGTID);
-      await Promise.race([Promise.allSettled(pooler.map((pool) => pool.end())), klocka.promise]);
+      const vakt = setTimeout(klocka.resolve, stangMs);
+      const stangda = [...pooler.keys()].map((pool) => pool.end().catch(() => {}).then(() => kvar.delete(pool)));
+      await Promise.race([Promise.all(stangda), klocka.promise]);
       clearTimeout(vakt);
+      return [...kvar.values()];
+    };
+    const stang = async (): Promise<void> => {
+      const ute = await slapp();
+      // En klient som är ute kommer inte tillbaka, så då finns inget att vänta in.
+      await taBort(namn, ute.length > 0 ? 0 : stangMs);
+      kravTillbaka(ute);
     };
     oppna.add(slapp);
     let stangd: Promise<void> | undefined;
@@ -119,14 +134,14 @@ export function provkluster(nyckel: Klusternyckel): Provkluster & { slappAlla():
       admin: ny(SUPERANVANDARE),
       som: (roll: Roll, { max } = {}) => ny(roll, max),
       adress: (roll: Roll) => adressTill(nyckel, roll, namn),
-      stang: () => (stangd ??= slapp().then(() => taBort(namn))),
+      stang: () => (stangd ??= stang()),
     };
   }
 
   return {
     nyDatabas,
     async slappAlla() {
-      await Promise.all([...oppna].map((slapp) => slapp()));
+      kravTillbaka((await Promise.all([...oppna].map((slapp) => slapp()))).flat());
     },
   };
 }

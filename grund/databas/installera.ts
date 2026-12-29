@@ -13,6 +13,7 @@ import { provaAdress, skapaPool } from './pool.ts';
 import { jamforRattigheter, lasRollfil } from './roller/index.ts';
 import { SCHEMAN } from './roller/matris.ts';
 import { Installationsfel, lasSchemafiler, seriefel, versionsnamn } from './schemafiler.ts';
+import { transaktion } from './transaktion.ts';
 import type { Databaspool, Klient, Korval, Mal, Plan, Planval, Schemafil } from './typer.ts';
 
 export type { ForstaKonto, Korval, Mal, Plan, Planval, Schemafil } from './typer.ts';
@@ -86,6 +87,53 @@ async function lasAgarfel(klient: Klient): Promise<string[]> {
     .sort();
 }
 
+/**
+ * Spärrarna som skyddar pengar: versionen som skapar dem, tabellen i schemat play, namnet och vad de gör. Tas en bort för
+ * hand syns det inte i listan över körda filer. En ny fil som byter ut en spärr byter också raden här. Listan jämförs med
+ * databasens katalog. Tabellerna själva läses aldrig.
+ */
+const PENGASPARRAR: readonly (readonly [version: number, tabell: string, namn: string, gor: string])[] = [
+  [1, 'players', 'player_guard', 'play.player_guard'],
+  [1, 'wallet_reservations', 'wallet_reservation_guard', 'play.wallet_reservation_guard'],
+  [1, 'wallet_reservations', 'wallet_generation', 'play.wallet_generation'],
+  [1, 'wallet_hands', 'wallet_hand_guard', 'play.wallet_hand_guard'],
+  [1, 'ledger', 'append_only', 'ops.append_only'],
+  [1, 'ledger', 'append_only_truncate', 'ops.append_only'],
+  [1, 'ledger', 'ledger_source_key', 'UNIQUE (source_key)'],
+];
+
+/**
+ * Varje trigger ska vara påslagen, varje regel prövad och varje index helt. Databasens egna triggrar räknas med, för de
+ * bär de främmande nycklarna. En spärr för pengar ska dessutom finnas, så snart dess version är körd.
+ */
+async function lasSparrfel(klient: Klient, korda: readonly number[]): Promise<string[]> {
+  const { rows } = await klient.query<{ fel: string; schema: string; tabell: string; namn: string; hel: boolean; gor: string }>(
+    `WITH t AS (
+       SELECT c.oid, n.nspname AS schema, c.relname AS tabell FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = ANY($1::text[])
+     ), s AS (
+       SELECT 'Avstängd spärr' AS fel, schema, tabell, COALESCE(k.conname, g.tgname) AS namn, g.tgenabled = 'O' AS hel,
+           pn.nspname || '.' || p.proname AS gor
+         FROM t JOIN pg_trigger g ON g.tgrelid = t.oid JOIN pg_proc p ON p.oid = g.tgfoid
+           JOIN pg_namespace pn ON pn.oid = p.pronamespace LEFT JOIN pg_constraint k ON k.oid = g.tgconstraint
+       UNION ALL SELECT 'Oprövad regel', schema, tabell, k.conname, k.convalidated, pg_get_constraintdef(k.oid)
+         FROM t JOIN pg_constraint k ON k.conrelid = t.oid
+       UNION ALL SELECT 'Trasigt index', schema, tabell, c.relname, i.indisvalid AND i.indisready, 'index'
+         FROM t JOIN pg_index i ON i.indrelid = t.oid JOIN pg_class c ON c.oid = i.indexrelid
+     )
+     SELECT fel, schema::text, tabell::text, namn::text, hel, gor FROM s WHERE NOT hel OR namn = ANY($2::text[])`,
+    [SCHEMAN, PENGASPARRAR.map(([, , namn]) => namn)],
+  );
+  const trasiga = rows.filter(({ hel }) => !hel).map(({ fel, namn, schema, tabell }) => `${fel}: ${namn} på ${schema}.${tabell}.`);
+  const borta = PENGASPARRAR.filter(
+    ([version, tabell, namn, gor]) =>
+      korda.includes(version) &&
+      !rows.some((rad) => rad.schema === 'play' && rad.tabell === tabell && rad.namn === namn && rad.gor === gor),
+  ).map(([, tabell, namn]) => `Spärr för pengar saknas: ${namn} på play.${tabell}.`);
+  // En främmande nyckel har flera triggrar och ger annars samma rad flera gånger.
+  return [...borta, ...new Set(trasiga)].sort();
+}
+
 interface Kord {
   version: number;
   namn: string;
@@ -118,7 +166,10 @@ async function lasPlan(klient: Klient, filer: readonly Schemafil[], angivet?: Ma
   return iTransaktion(klient, 'las', async () => {
     const { mal, fel: malfel } = await lasMal(klient, angivet);
     const { korda, finns, fel: listfel } = await lasKorda(klient);
-    const hinder = [...malfel, ...seriefel(filer), ...listfel, ...(await lasAgarfel(klient))];
+    const nummer = korda.map(({ version }) => version);
+    const hinder = [
+      ...malfel, ...seriefel(filer), ...listfel, ...(await lasAgarfel(klient)), ...(await lasSparrfel(klient, nummer)),
+    ];
     for (const kord of korda) {
       const samma = filer.filter(({ version }) => version === kord.version);
       if (samma.length === 0) {
@@ -127,10 +178,9 @@ async function lasPlan(klient: Klient, filer: readonly Schemafil[], angivet?: Ma
         hinder.push(`Ändrad fil: ${versionsnamn(kord)} är inte den som kördes. En körd fil ändras aldrig.`);
       }
     }
-    const nummer = new Set(korda.map(({ version }) => version));
     const hogst = Math.max(0, ...nummer);
     const attKora = filer
-      .filter(({ version }) => !nummer.has(version))
+      .filter(({ version }) => !nummer.includes(version))
       .toSorted((a, b) => a.version - b.version)
       .map(({ version, namn }) => ({ version, namn, fyllerLucka: version < hogst }));
     const rattigheter = finns ? await jamforRattigheter(klient) : [];
@@ -212,8 +262,10 @@ export async function installera(pool: Databaspool, val: Korval): Promise<Plan> 
     try {
       const plan = await lasPlan(klient, filer, val.mal);
       if (plan.hinder.length > 0) throw new Installationsfel('hinder', plan.hinder.join('\n'));
+      const korda = plan.korda.map(({ version }) => version);
       for (const { version } of plan.attKora) {
-        await korFil(klient, filer.find((fil) => fil.version === version)!, val.commit);
+        korda.push(version);
+        await korFil(klient, filer.find((fil) => fil.version === version)!, val.commit, korda);
       }
       await iTransaktion(klient, 'skriv', async () => {
         await kravLaset(klient);
@@ -233,8 +285,11 @@ export async function installera(pool: Databaspool, val: Korval): Promise<Plan> 
   }
 }
 
-/** Filen och versionens rad sparas tillsammans eller inte alls. */
-async function korFil(klient: Klient, fil: Schemafil, commit: string): Promise<void> {
+/**
+ * Filen och versionens rad sparas tillsammans eller inte alls. Spärrarna prövas före commit: en fil som lämnar en
+ * avstängd eller oprövad hade annars blivit ett hinder för filen som rättar den.
+ */
+async function korFil(klient: Klient, fil: Schemafil, commit: string, korda: readonly number[]): Promise<void> {
   try {
     await iTransaktion(klient, 'skriv', async () => {
       await kravLaset(klient);
@@ -244,6 +299,8 @@ async function korFil(klient: Klient, fil: Schemafil, commit: string): Promise<v
          VALUES ($1, $2, $3, current_user::text, $4)`,
         [fil.version, fil.namn, fil.kontrollsumma, commit],
       );
+      const fel = await lasSparrfel(klient, korda);
+      if (fel.length > 0) throw new Installationsfel('avbruten', `${versionsnamn(fil)} är inte sparad.\n${fel.join('\n')}`);
     });
   } catch (fel) {
     throw filfel(versionsnamn(fil), fil.sql, fel);
@@ -302,10 +359,18 @@ async function lasLosenord(): Promise<string> {
   }
 }
 
+/** Commiten som sparas i listan. Har mappen en ändring som inte ligger i den pekar listan på en annan SQL än den som kördes. */
 function lasCommit(): string {
-  const { status, stdout } = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' });
-  if (status !== 0) throw new Installationsfel('ogiltigt_val', 'Commiten går inte att läsa. Kör kommandot i repot.');
-  return stdout.trim();
+  const git = (...args: string[]): string => {
+    const { status, stdout } = spawnSync('git', ['--no-optional-locks', ...args], { cwd: import.meta.dirname, encoding: 'utf8' });
+    if (status !== 0) throw new Installationsfel('ogiltigt_val', 'Commiten går inte att läsa. Kör kommandot i repot.');
+    return stdout.trimEnd();
+  };
+  const andrat = git('status', '--porcelain', '--untracked-files=all', '--', '.');
+  if (andrat !== '') {
+    throw new Installationsfel('ogiltigt_val', `Mappen har ändringar som inte är committade. Inget är kört.\n${andrat}`);
+  }
+  return git('rev-parse', 'HEAD');
 }
 
 /** 0 är klart, 1 är att något återstår. Ett fel kastas. */
@@ -345,8 +410,9 @@ async function kommando(args: string[]): Promise<0 | 1> {
     }
     if (plan.hinder.length > 0) throw new Installationsfel('hinder', plan.hinder.join('\n'));
     if (plan.attKora.length > 0) throw new Installationsfel('hinder', 'Schemat är inte klart. Kör installationen först.');
-    const { skapat } = await skapaForstaScoutkonto(pool, { anvandarnamn, visningsnamn, losenord: await lasLosenord() });
-    console.log(skapat ? 'Det första kontot är skapat.' : 'Databasen har redan konton. Inget är ändrat.');
+    const konto = { anvandarnamn, visningsnamn, losenord: await lasLosenord() };
+    const { skapat } = await transaktion(pool, (tx) => skapaForstaScoutkonto(tx, konto));
+    console.log(skapat ? 'Det första kontot är skapat.' : 'Databasen har redan ett Scout-konto. Inget är ändrat.');
     return 0;
   } finally {
     await pool.end();

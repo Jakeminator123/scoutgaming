@@ -347,7 +347,6 @@ CREATE TABLE studio.scene_versions (
   chair_asset_id uuid NOT NULL REFERENCES studio.assets (id),
   still_asset_id uuid NOT NULL REFERENCES studio.assets (id),
   placement jsonb NOT NULL CHECK (jsonb_typeof(placement) = 'object'),
-  light jsonb NOT NULL CHECK (jsonb_typeof(light) = 'object'),
   created_by uuid NOT NULL REFERENCES identity.accounts (id),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (scene_id, version),
@@ -454,6 +453,7 @@ CREATE TABLE publish.games (
   removed_at timestamptz,
   CONSTRAINT games_create_request UNIQUE (create_request_id),
   CONSTRAINT games_operator_id UNIQUE (operator_id, id),
+  CONSTRAINT games_id_currency UNIQUE (id, currency),
   CONSTRAINT games_paused_by_when_paused CHECK ((status = 'paused') = (paused_by IS NOT NULL)),
   CONSTRAINT games_removed_at_when_removed CHECK ((status = 'removed') = (removed_at IS NOT NULL)),
   CONSTRAINT games_playable_has_version CHECK (status IN ('draft', 'removed') OR current_version IS NOT NULL)
@@ -562,28 +562,33 @@ CREATE TABLE play.shoes (
   opened_at timestamptz NOT NULL,
   closed_at timestamptz,
   proof json,
+  CONSTRAINT shoes_id_table UNIQUE (id, table_id),
   CONSTRAINT shoes_proof_when_closed CHECK ((closed_at IS NULL) = (proof IS NULL))
 );
 CREATE INDEX shoes_table ON play.shoes (table_id);
 
--- Nycklar mot rounds och shoes prövas vid commit, så att ordningen inne i en transaktion är fri.
+-- Nycklar mot rounds och shoes prövas vid commit, så att ordningen inne i en transaktion är fri. De bär också bordet, så
+-- att ingen rad blandar två bord.
 CREATE TABLE play.rounds (
   id uuid PRIMARY KEY,
   table_id uuid NOT NULL,
   game_id uuid NOT NULL,
   game_version integer NOT NULL,
-  shoe_id uuid CONSTRAINT rounds_shoe REFERENCES play.shoes (id) DEFERRABLE INITIALLY DEFERRED,
+  shoe_id uuid,
   started_at timestamptz NOT NULL,
   settled_at timestamptz,
+  CONSTRAINT rounds_id_table UNIQUE (id, table_id),
   CONSTRAINT rounds_id_table_game UNIQUE (id, table_id, game_id),
+  CONSTRAINT rounds_id_table_version UNIQUE (id, table_id, game_id, game_version),
+  CONSTRAINT rounds_shoe FOREIGN KEY (shoe_id, table_id) REFERENCES play.shoes (id, table_id) DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT rounds_table FOREIGN KEY (table_id, game_id) REFERENCES play.tables (id, game_id),
   CONSTRAINT rounds_game_version FOREIGN KEY (game_id, game_version) REFERENCES publish.game_versions (game_id, version)
 );
 CREATE INDEX rounds_table_started ON play.rounds (table_id, started_at);
 
--- Bordets öppna runda är en runda vid just det bordet.
-ALTER TABLE play.tables ADD CONSTRAINT tables_open_round FOREIGN KEY (open_round_id, id, game_id)
-  REFERENCES play.rounds (id, table_id, game_id) DEFERRABLE INITIALLY DEFERRED;
+-- Bordets öppna runda är en runda vid just det bordet, med bordets spelversion.
+ALTER TABLE play.tables ADD CONSTRAINT tables_open_round FOREIGN KEY (open_round_id, id, game_id, game_version)
+  REFERENCES play.rounds (id, table_id, game_id, game_version) DEFERRABLE INITIALLY DEFERRED;
 
 -- Scouts spelare får spela vid andra bolags bord. Bordets och spelarens bolag står därför i var sin kolumn, och
 -- ingen spärr kräver att de är lika. Tillträdet prövar spelservern.
@@ -635,15 +640,17 @@ CREATE INDEX table_ticks_table ON play.table_ticks (table_id);
 CREATE TABLE play.table_audit (
   table_id uuid NOT NULL REFERENCES play.tables (id),
   seq bigint NOT NULL CHECK (seq >= 1),
-  round_id uuid CONSTRAINT table_audit_round REFERENCES play.rounds (id) DEFERRABLE INITIALLY DEFERRED,
-  shoe_id uuid CONSTRAINT table_audit_shoe REFERENCES play.shoes (id) DEFERRABLE INITIALLY DEFERRED,
+  round_id uuid,
+  shoe_id uuid,
   at_ms bigint NOT NULL CHECK (at_ms >= 0),
   parent_seq bigint,
   type text NOT NULL CHECK (char_length(type) BETWEEN 1 AND 80),
   payload text NOT NULL,
   previous_hash text NOT NULL CHECK (previous_hash ~ '^(genesis|[0-9a-f]{64})$'),
   hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
-  PRIMARY KEY (table_id, seq)
+  PRIMARY KEY (table_id, seq),
+  CONSTRAINT table_audit_round FOREIGN KEY (round_id, table_id) REFERENCES play.rounds (id, table_id) DEFERRABLE INITIALLY DEFERRED,
+  CONSTRAINT table_audit_shoe FOREIGN KEY (shoe_id, table_id) REFERENCES play.shoes (id, table_id) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE UNIQUE INDEX table_audit_global_seq ON play.table_audit (seq);
 CREATE INDEX table_audit_table_shoe ON play.table_audit (table_id, shoe_id) WHERE shoe_id IS NOT NULL;
@@ -675,12 +682,13 @@ CREATE TABLE play.wallet_hands (
 );
 CREATE INDEX wallet_hands_player ON play.wallet_hands (player_id);
 
--- Varje rörelse på saldot. ledger_source_key stoppar dubbel in- och utbetalning.
+-- Varje rörelse på saldot. ledger_source_key stoppar dubbel in- och utbetalning. En rad med en runda har också bordet:
+-- utan det prövas inte nyckeln mot rundan.
 CREATE TABLE play.ledger (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   player_id uuid NOT NULL,
   table_id uuid REFERENCES play.tables (id),
-  round_id uuid CONSTRAINT ledger_round REFERENCES play.rounds (id) DEFERRABLE INITIALLY DEFERRED,
+  round_id uuid,
   kind text NOT NULL CHECK (kind IN ('start_credit', 'stake', 'insurance', 'double', 'split', 'payout', 'refill')),
   amount_minor bigint NOT NULL CHECK (amount_minor BETWEEN -9007199254740991 AND 9007199254740991),
   balance_after_minor bigint NOT NULL CHECK (balance_after_minor BETWEEN 0 AND 9007199254740991),
@@ -692,12 +700,15 @@ CREATE TABLE play.ledger (
   CONSTRAINT ledger_amount_sign CHECK (
     CASE WHEN kind IN ('stake', 'insurance', 'double', 'split') THEN amount_minor < 0 ELSE amount_minor > 0 END
   ),
+  CONSTRAINT ledger_round_has_table CHECK (round_id IS NULL OR table_id IS NOT NULL),
+  CONSTRAINT ledger_round FOREIGN KEY (round_id, table_id) REFERENCES play.rounds (id, table_id) DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT ledger_player_currency FOREIGN KEY (player_id, currency) REFERENCES play.players (id, currency)
 );
 CREATE INDEX ledger_player ON play.ledger (player_id, id);
 
 -- En rad per spelare och avgjord runda, skriven i samma transaktion som utbetalningen. Rapporten räknas på spelets
--- bolag. Nyckeln mot rundan bär också bord och spel, så att intäkten aldrig hamnar på ett annat spel.
+-- bolag. Nyckeln mot rundan bär också bord och spel, så att intäkten aldrig hamnar på ett annat spel. Valutan är både
+-- spelarens och spelets.
 CREATE TABLE play.settlements (
   round_id uuid NOT NULL,
   player_id uuid NOT NULL,
@@ -714,7 +725,8 @@ CREATE TABLE play.settlements (
     REFERENCES play.rounds (id, table_id, game_id) DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT settlements_game_operator FOREIGN KEY (game_operator_id, game_id) REFERENCES publish.games (operator_id, id),
   CONSTRAINT settlements_player_operator FOREIGN KEY (player_operator_id, player_id) REFERENCES play.players (operator_id, id),
-  CONSTRAINT settlements_player_currency FOREIGN KEY (player_id, currency) REFERENCES play.players (id, currency)
+  CONSTRAINT settlements_player_currency FOREIGN KEY (player_id, currency) REFERENCES play.players (id, currency),
+  CONSTRAINT settlements_game_currency FOREIGN KEY (game_id, currency) REFERENCES publish.games (id, currency)
 );
 CREATE INDEX settlements_operator_settled ON play.settlements (game_operator_id, settled_at);
 CREATE INDEX settlements_game_settled ON play.settlements (game_id, settled_at);
@@ -757,9 +769,10 @@ CREATE TABLE ops.schema_migrations (
 
 -- Vyn över filerna i låsta scener ---------------------------------------------------------------------------------
 
--- Webbens enda väg till filregistret: filerna som en låst scenversion använder. Underlaget visas aldrig: personens
--- filer, samtyckets dokument, den tunga dockan, källspåren och deras referenser. Det gäller också om någon av
--- misstag väljer en sådan fil som stol eller stillbild. En fil som håller på att raderas visas inte heller.
+-- Webbens enda väg till filregistret: filerna som en låst scenversion använder. Varje del visar bara sitt eget slag, så
+-- en persons fil syns aldrig, inte ens innan den har en rad i person_inputs. Underlaget visas inte heller: samtyckets
+-- dokument, den tunga dockan, källspåren och deras referenser. Det gäller också om någon av misstag väljer en sådan fil
+-- som stol eller stillbild. En fil som håller på att raderas visas inte.
 CREATE VIEW studio.scene_files WITH (security_barrier = true) AS
 SELECT f.scene_id, f.scene_version, f.part, f.motion_id, f.motion_version,
   a.id AS asset_id, a.kind, a.store, a.path, a.sha256, a.bytes, a.content_type
@@ -790,6 +803,10 @@ FROM (
 ) AS f
 JOIN studio.assets a ON a.id = f.asset_id
 WHERE a.delete_requested_at IS NULL
+  AND a.kind = CASE f.part
+    WHEN 'dealer_desktop' THEN 'dockor' WHEN 'dealer_mobile' THEN 'dockor' WHEN 'motion' THEN 'rorelser'
+    WHEN 'background' THEN 'bakgrunder' WHEN 'chair' THEN 'bord' WHEN 'still' THEN 'scener'
+  END
   AND NOT EXISTS (SELECT FROM studio.person_inputs u WHERE u.asset_id = a.id)
   AND NOT EXISTS (SELECT FROM studio.person_consents u WHERE u.document_asset_id = a.id)
   AND NOT EXISTS (SELECT FROM studio.dealer_versions u WHERE u.source_asset_id = a.id)
@@ -838,6 +855,39 @@ CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON studio.motion_versions
   FOR EACH ROW EXECUTE FUNCTION ops.append_only('rights', 'remarks');
 CREATE TRIGGER append_only_truncate BEFORE TRUNCATE ON studio.motion_versions
   FOR EACH STATEMENT EXECUTE FUNCTION ops.append_only();
+
+-- Argumenten är kolumner som sätts en gång. Regeln heter som triggern. Ett nytt samtycke är en ny rad, och en begärd
+-- radering av en fil återupptas men ångras aldrig.
+CREATE FUNCTION ops.set_once() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  kolumn text;
+BEGIN
+  FOREACH kolumn IN ARRAY TG_ARGV LOOP
+    IF to_jsonb(OLD) ->> kolumn IS NOT NULL AND to_jsonb(NEW) ->> kolumn IS DISTINCT FROM to_jsonb(OLD) ->> kolumn THEN
+      RAISE EXCEPTION '% sätts en gång', kolumn USING ERRCODE = '23514', CONSTRAINT = TG_NAME;
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER consent_withdrawn_is_final BEFORE UPDATE ON studio.person_consents
+  FOR EACH ROW EXECUTE FUNCTION ops.set_once('withdrawn_at');
+CREATE TRIGGER asset_deletion_is_final BEFORE UPDATE ON studio.assets
+  FOR EACH ROW EXECUTE FUNCTION ops.set_once('delete_requested_at', 'deleted_at');
+-- Den första begäran om avbrott gäller. UPDATE OF: workerns livstecken ska inte prövas.
+CREATE TRIGGER job_cancel_is_final BEFORE UPDATE OF cancel_requested_at, cancel_requested_by ON studio.jobs
+  FOR EACH ROW EXECUTE FUNCTION ops.set_once('cancel_requested_at', 'cancel_requested_by');
+
+-- En person går från active till erasing till erased, aldrig tillbaka: en del av filerna kan redan vara borta.
+CREATE FUNCTION studio.person_erasure_forward() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF NEW.status <> OLD.status AND (OLD.status, NEW.status) NOT IN (('active', 'erasing'), ('erasing', 'erased'))
+      OR OLD.erased_at IS NOT NULL AND NEW.erased_at IS DISTINCT FROM OLD.erased_at THEN
+    RAISE EXCEPTION 'En persons radering går bara framåt' USING ERRCODE = '23514', CONSTRAINT = 'person_erasure_forward';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER person_erasure_forward BEFORE UPDATE ON studio.persons
+  FOR EACH ROW EXECUTE FUNCTION studio.person_erasure_forward();
 
 -- Epoken höjs när roll, lösenord eller status ändras, så att äldre sessioner slutar gälla. Ingen sätter den själv.
 CREATE FUNCTION identity.account_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
@@ -1058,6 +1108,17 @@ BEGIN
 END $$;
 CREATE TRIGGER table_version_guard BEFORE UPDATE OF game_version ON play.tables
   FOR EACH ROW WHEN (NEW.game_version IS DISTINCT FROM OLD.game_version) EXECUTE FUNCTION play.table_version_guard();
+
+-- Rundan får bordets regler när den skrivs, så bordet byter version före rundan och aldrig efter. Sedan håller nyckeln
+-- tables_open_round ihop dem så länge rundan är öppen. Saknas bordet svarar nyckeln rounds_table.
+CREATE FUNCTION play.round_version_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF EXISTS (SELECT FROM play.tables t WHERE t.id = NEW.table_id AND t.game_version <> NEW.game_version) THEN
+    RAISE EXCEPTION 'Rundan har inte bordets spelversion' USING ERRCODE = '23514', CONSTRAINT = 'round_version_guard';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER round_version_guard BEFORE INSERT ON play.rounds FOR EACH ROW EXECUTE FUNCTION play.round_version_guard();
 
 CREATE FUNCTION play.round_settled_once() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN

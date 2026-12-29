@@ -8,7 +8,7 @@ Dörren är `@scout/prov-fixtur`. Bara prov läser den.
 |---|---|
 | `ID` | Fasta id:n för allt i fixturen |
 | `NU`, `fastKlocka()` | En fast tid, och en klocka som bara går när provet stegar den |
-| `laggInFixtur(pool)` | Lägger in allt i en transaktion. Kräver grundschemat och `admin` eller `migrator` |
+| `laggInFixtur(pool)` | Lägger in allt i en transaktion. Kräver en databas från `@scout/prov-databas` med grundschemat, och `admin` eller `migrator`. Alla andra databaser nekas |
 | `laggInRunda(fragare, val)` | En runda vid ett bord |
 | `sparraNat(t)` | Fäller varje anslutning som inte går till 127.0.0.1. Skriv adressen så i provet, inte `localhost` |
 | `PROVLOSENORD` | Lösenordet till alla konton |

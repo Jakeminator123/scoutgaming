@@ -1,0 +1,71 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-3",
+      "hur": "Stämmer. 002 räknar bara konton med rollen admin, chief eller developer, oavsett status. En spelares eller ett bolags konto hindrar inte längre det första Scout-kontot. Prov i schema-konton.test.ts: 'bara ett Scout-konto hindrar det första kontot, aldrig en spelares eller ett bolags'. Slutkoden i installera.ts är inte min fil, se till_slutkontrollen."
+    },
+    {
+      "id": "granser:GR3",
+      "hur": "Stämmer. Vyn studio.scene_files visar i varje del bara delens eget slag: dealer_desktop och dealer_mobile dockor, motion rorelser, background bakgrunder, chair bord och still scener. En okänd del visar inget. Listan är strängare än att bara utesluta personer. De fem villkoren om underlag är kvar. Prov i schema-studio.test.ts: 'varje del av scenen visar bara sitt eget slag av fil' väljer samma fil till alla sex delar, för vart och ett av de åtta slagen, och läser som webb. Provet 'vyn visar aldrig ett underlag' använder nu filer med stolens slag, så att bara raden som underlag kan dölja dem."
+    },
+    {
+      "id": "granser:GR4",
+      "hur": "Stämmer. rounds_shoe, table_audit_round, table_audit_shoe och ledger_round bär nu också bordet, mot shoes_id_table och rounds_id_table. Triggern round_version_guard kräver bordets spelversion när rundan skrivs. Två saker utöver förslaget: tables_open_round bär också game_version, eftersom bordet annars kunde byta version mellan att rundan skrevs och att den öppnades. ledger_round_has_table kräver bordet på varje rad som har en runda, eftersom PostgreSQL inte prövar en sammansatt nyckel där en kolumn är tom. Prov i schema-bord.test.ts: 'en runda har bordets spelversion när den skrivs och så länge den är öppen' och 'en runda och en rad i kedjan bär aldrig ett annat bords sko eller runda'. Prov i schema-planbok.test.ts: 'en bokförd rad med en runda har också rundans bord'."
+    },
+    {
+      "id": "granser:GR5",
+      "hur": "Stämmer. consent_withdrawn_is_final och asset_deletion_is_final använder den nya gemensamma funktionen ops.set_once(kolumner): ett satt värde varken nollas eller skrivs över. person_erasure_forward släpper bara fram active, erasing, erased i den ordningen, och erased_at är sedan fast. En begärd radering av en fil går inte att ångra, bara att återuppta. Tre prov i schema-studio.test.ts, körda som studio och filens prov också som dealerworker. Provet 'en raderad person har en tidpunkt' går nu genom erasing först."
+    },
+    {
+      "id": "granser:GR6",
+      "hur": "Stämmer. settlements_game_currency pekar på games (id, currency), som fick nyckeln games_id_currency. Prov i schema-planbok.test.ts: Scouts spelare i EUR på ett spel i SEK nekas i båda valutorna. I provet av fel bolag pekar fallet 'Fel spel för rundan' nu på ett annat spel i samma valuta, eftersom valutan annars svarar före settlements_round."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "till": "slutkontrollen",
+      "id": "beteende:beteende-5",
+      "vad": "Triggern job_cancel_is_final är inte inlagd. Fyndet låg inte i min lista. Rollernas rättare har skrivit triggern och provet färdiga i rattning-roller.json. ops.set_once() som den bygger på finns i 001-baslinje.sql, direkt före asset_deletion_is_final."
+    },
+    {
+      "till": "slutkontrollen",
+      "id": "beteende:beteende-3",
+      "fil": "grund/databas/installera.ts, kommando()",
+      "vad": "Kommandot svarar fortfarande slutkod 0 när inget konto skapades. Texten säger nu 'Databasen har redan ett Scout-konto', och det stämmer med 002. Fyndet föreslog slutkod 1. Det är inte ändrat, eftersom filen är installationsrättarens."
+    },
+    {
+      "till": "ledaren, nystart/MALBILD.md avsnitt 7",
+      "vad": "Meningen 'finns det redan ett konto ändrar den ingenting' ska vara 'finns det redan ett Scout-konto'."
+    },
+    {
+      "till": "ledaren, nystart/malbild/datamodell.md, det andra tillägget",
+      "vad": "Nya spärrar som når koden som Lagringsfel.regel: round_version_guard, ledger_round_has_table, settlements_game_currency, consent_withdrawn_is_final, asset_deletion_is_final och person_erasure_forward."
+    },
+    {
+      "till": "steg 3, grund/planbok",
+      "vad": "En rad i ledger med round_id måste ha table_id. debit(p, { amount, kind, key, rundaId }) i dorrar.md tar inget bord, så bordet måste komma ur nyckeln (ledgerKey bär roomId) eller ur enhetens lås."
+    },
+    {
+      "till": "steg 5, grund/filer",
+      "vad": "En fil med fel slag försvinner tyst ur scenen. registreraFil och låsningen av en scenversion bör pröva slaget mot delen, så att felet syns när scenen låses och inte först hos spelaren."
+    },
+    {
+      "till": "steg 6, grund/spelbord",
+      "vad": "Bordets nya game_version måste vara skriven innan rundor.oppna körs i samma transaktion. I den gamla koden binds versionen när fönstret öppnas, alltså före rundan, så dagens ordning håller."
+    },
+    {
+      "till": "etapp 6, innehall/personer och grund/filer",
+      "vad": "Skriv en begärd radering och ett återkallat samtycke med WHERE ... IS NULL. Annars blir ett dubbelt klick ett fel (23514) i stället för att den första tiden gäller."
+    },
+    {
+      "till": "slutkontrollen",
+      "vad": "Hela köraren (prov/databas/kor.ts grund/databas prov/fixtur) gav slutkod 1: 214 av 215 prov gröna och 1 avbrutet. Det avbrutna är 'avslutar en fråga ändå transaktionen fälls den direkt' i transaktion.test.ts, som slog i filens tidsgräns på 300 sekunder. Ensamt var det grönt på 17 sekunder. Jag vet inte varför det blev så långsamt. Filen är transaktionsrättarens. Kör om hela köraren när alla är klara."
+    }
+  ],
+  "kontroller": [
+    "De sex filerna schema-*.test.ts: 73 prov, alla gröna.",
+    "typer, lint, granser och form: gröna i den sista körningen.",
+    "I en kopia utanför repot, nu borttagen, togs varje ny spärr och varje villkor i vyn bort en i taget: 25 ändringar, och alla fällde det prov som hör till."
+  ]
+}

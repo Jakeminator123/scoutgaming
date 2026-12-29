@@ -61,7 +61,7 @@ Linux är inte provat. Det gör CI på PR:en.
 | `pglite.ts` | Snabb databas i processen, med samma schemafiler |
 | `pglite-roller.ts` | Kör en fråga som en viss roll i PGlite |
 | `provadress.ts` | En adress som aldrig bär en riktig inloggning |
-| `tap.ts` | Räknar provens utfall. Noll, överhoppat, todo eller avbrutet är fel |
+| `utfall.ts` | Räknar provens utfall ur Nodes händelser. Noll, överhoppat, todo eller avbrutet är fel |
 | `kor.ts` | Startar ett kluster, kör alla databasprov mot det och fäller tyst överhoppning |
 | `*.test.ts` | Riggens egna prov, bredvid filerna |
 
@@ -304,7 +304,7 @@ export function scramVerifierare(losenord: string): string; // SCRAM-SHA-256$409
 | `play.presentation_outbox`, `_delivery`, `_receiver` | S I U | | | | |
 | `publish.operator_scenes` | S | S I U(granted_by, granted_at, revoked_at) | S I U(granted_by, granted_at, revoked_at) | | S |
 | `publish.games` | S | S I U | S I U | | S |
-| `publish.game_addresses` | S | S I U(state) | S I U(state) | | S |
+| `publish.game_addresses` | | S I U(state) | S I U(state) | | S |
 | `publish.game_versions` | S | S I | S I | | S |
 | `studio.assets` | | | S I U(delete_requested_at, deleted_at) | S I U(delete_requested_at, deleted_at) | |
 | `studio.scene_files` (vy) | | S | S | | |
@@ -313,7 +313,7 @@ export function scramVerifierare(losenord: string): string; // SCRAM-SHA-256$409
 | `studio.person_inputs` | | | S I U(selected) | S | |
 | `studio.rigs` | | | S I | S | |
 | `studio.dealers` | | S(id, slug, label, status) | S I U(label, status) | S | |
-| `studio.dealer_versions` | | S(dealer_id, version, review) | S I U(review, reviewed_by, reviewed_at) | S I | |
+| `studio.dealer_versions` | | S(dealer_id, version, review) | S I U(review, reviewed_by, reviewed_at) | S I(allt utom review, reviewed_by, reviewed_at) | |
 | `studio.motions` | | S | S I U(label) | S | |
 | `studio.motion_versions` | | S(motion_id, version, rights) | S I U(rights, remarks) | S | |
 | `studio.motion_bakes` | | S | S I | S I | |

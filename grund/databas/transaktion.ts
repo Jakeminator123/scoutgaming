@@ -35,7 +35,25 @@ function forgifta(orsak: unknown, tillstand: Tillstand): unknown {
 
 /** Start och slut hör till transaktion(). En sparpunkt är tillåten: SAVEPOINT, ROLLBACK TO och RELEASE. */
 const STYRSATS =
-  /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:BEGIN|START|COMMIT|END|ABORT|PREPARE\s+TRANSACTION|ROLLBACK(?!\s+(?:(?:WORK|TRANSACTION)\s+)?TO\b))\b/i;
+  /^(?:BEGIN|START|COMMIT|END|ABORT|PREPARE\s+TRANSACTION|ROLLBACK(?!\s+(?:(?:WORK|TRANSACTION)\s+)?TO\b))\b/i;
+
+/**
+ * Det i en SQL-text som inte är kod: kommentarer, texter, citerade namn och funktionskroppar. Reglerna är PostgreSQL:s:
+ * en radkommentar slutar också vid CR, och $ eller E mitt i ett namn börjar ingen text.
+ */
+export const INTE_KOD =
+  /--[^\n\r]*|\/\*(?:(?!\/\*)[\s\S])*?\*\/|(?<![\w$\u0080-\uffff])(?:\$((?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?)\$[\s\S]*?\$\1\$|[eE]'(?:[^'\\]|\\[\s\S]|'')*')|'(?:[^']|'')*'|"(?:[^"]|"")*"/g;
+
+/** Utan värden får en text ha flera satser, så var och en prövas. */
+function styrTransaktionen(sql: string): boolean {
+  const kod = sql.replace(INTE_KOD, ' ');
+  // Kvar är en kommentar i en kommentar. Var den slutar avgörs inte här, så texten nekas.
+  return kod.includes('/*') || kod.split(';').some((sats) => STYRSATS.test(sats.trim()));
+}
+
+/** Drivrutinen vet efter varje svar om en transaktion pågår. PGlite säger det inte. */
+const utanTransaktion = (klient: Klient): boolean =>
+  (klient as { getTransactionStatus?: () => unknown }).getTransactionStatus?.() === 'I';
 
 function skapaTx(lage: Tx['lage'], tillstand: () => Tillstand): Tx {
   return Object.freeze({
@@ -45,9 +63,12 @@ function skapaTx(lage: Tx['lage'], tillstand: () => Tillstand): Tx {
       if (mitt.stangd) throw new Lagringsfel('ogiltig_transaktion');
       if (mitt.fel) throw mitt.fel.orsak;
       // tx som har lämnat sin transaktion, till exempel in i en annan, eller som styr transaktionen själv.
-      if (pagaende.getStore() !== mitt || STYRSATS.test(sql)) throw forgifta(new Lagringsfel('ogiltig_transaktion'), mitt);
+      if (pagaende.getStore() !== mitt || styrTransaktionen(sql)) throw forgifta(new Lagringsfel('ogiltig_transaktion'), mitt);
       try {
-        return await mitt.klient.query<R>(sql, varden);
+        const svar = await mitt.klient.query<R>(sql, varden);
+        // Har frågan ändå avslutat transaktionen hade nästa sparats för sig.
+        if (utanTransaktion(mitt.klient)) throw new Lagringsfel('ogiltig_transaktion');
+        return svar;
       } catch (fel) {
         throw forgifta(fel, mitt);
       }

@@ -107,13 +107,14 @@ export async function skapaRollpooler(db: PGlite, vantaMs = 5_000): Promise<Roll
     som,
     async stang() {
       if (stangd) return;
-      // En klient som aldrig lämnades tillbaka får inte hänga provet.
-      const vakt = Promise.withResolvers<void>();
-      const klocka = setTimeout(vakt.resolve, vantaMs);
-      await Promise.race([ko, vakt.promise]);
+      // En klient som aldrig lämnades tillbaka får inte hänga provet. Den fäller det, som i en riktig databas.
+      const vakt = Promise.withResolvers<true>();
+      const klocka = setTimeout(() => vakt.resolve(true), vantaMs);
+      const ute = await Promise.race([ko.then(() => false), vakt.promise]);
       clearTimeout(klocka);
       stangd = true;
       await db.close();
+      if (ute) throw new Error('En klient lämnades aldrig tillbaka med release().');
     },
   };
 }

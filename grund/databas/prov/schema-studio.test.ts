@@ -146,29 +146,57 @@ test('vyn ger scenens filer och inget annat', async (t) => {
   assert.deepEqual(await iVyn(pool, scen1), SCEN1);
 });
 
+/** Lägger in en kopia av den första raden i urvalet, med några värden utbytta. */
+const kopiera = (fragare: Fragare, tabell: string, urval: string, andrat: Rad): Promise<unknown> =>
+  fragare.query(`INSERT INTO ${tabell} SELECT (jsonb_populate_record(r, $1::jsonb)).* FROM ${tabell} r WHERE ${urval} LIMIT 1`, [JSON.stringify(andrat)]);
+
+test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
+  const { pool, som } = await medFixtur(t);
+  await person(pool);
+  const { rows: [scen] } = await pool.query<{ dealer_id: string }>('SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [scen1]);
+  const docka = `r.dealer_id = '${scen!.dealer_id}'`;
+  const delar: Record<string, string[]> = {
+    // En persons fil syns aldrig, inte heller innan den har en rad i person_inputs.
+    personer: [],
+    dockor: ['dealer_desktop', 'dealer_mobile'],
+    rorelser: ['motion'],
+    rigg: [],
+    bord: ['chair'],
+    bakgrunder: ['background'],
+    scener: ['still'],
+    filmklipp: [],
+  };
+  for (const [nr, [kind, vantat]] of Object.entries(delar).entries()) {
+    // Samma fil väljs till scenens alla delar.
+    const id = nyttId(910 + nr);
+    await fil(pool, 910 + nr, { kind, person_id: nyttId(941) });
+    await kopiera(pool, 'studio.backgrounds', 'true', { id: nyttId(920 + nr), asset_id: id });
+    await kopiera(pool, 'studio.dealer_versions', `${docka} AND r.version = 1`, { version: 10 + nr, play_desktop_asset_id: id, play_mobile_asset_id: id });
+    await kopiera(pool, 'studio.motion_bakes', `${docka} AND r.dealer_version = 1`, { dealer_version: 10 + nr, asset_id: id });
+    await kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen1}' AND r.version = 1`, {
+      version: 10 + nr, dealer_version: 10 + nr, background_id: nyttId(920 + nr), chair_asset_id: id, still_asset_id: id,
+    });
+    assert.deepEqual(await iVyn(som('webb'), scen1, 10 + nr), vantat.map((del) => `${del} prov/fil-${910 + nr}.glb`), kind);
+  }
+});
+
 test('vyn visar aldrig ett underlag, inte ens när en scen pekar på det', async (t) => {
   const { pool } = await medFixtur(t);
   await person(pool);
-  for (const nr of [971, 972, 973]) await fil(pool, nr, { person_id: nyttId(941) });
+  // Filerna har stolens slag, så att bara deras rad som underlag kan dölja dem.
+  for (const nr of [970, 971, 972, 973, 974, 975]) await fil(pool, nr, { kind: 'bord', person_id: nyttId(941) });
   await laggIn(pool, 'studio.person_inputs', { person_id: nyttId(941), kind: 'scan', asset_id: nyttId(971) });
   await laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: nyttId(972), given_at: '2026-01-01', recorded_by: av });
-  await pool.query(
-    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, jsonb_build_object('version', 2, 'reference_asset_id', $1::uuid))).*
-     FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila'`,
-    [nyttId(973)],
-  );
+  await kopiera(pool, 'studio.motion_versions', 'true', { version: 2, reference_asset_id: nyttId(973) });
+  await kopiera(pool, 'studio.motion_versions', 'true', { version: 3, asset_id: nyttId(974) });
+  await kopiera(pool, 'studio.dealer_versions', 'true', { version: 2, source_asset_id: nyttId(975) });
 
-  const tung = "(SELECT id FROM studio.assets WHERE path = 'prov/dealer-1/tung.glb')";
-  const spar = "(SELECT id FROM studio.assets WHERE path = 'prov/vila.json')";
-  const underlag = [...[971, 972, 973].map((nr) => `'${nyttId(nr)}'`), tung, spar];
-  for (const [nr, id] of underlag.entries()) {
-    await pool.query(
-      `INSERT INTO studio.scene_versions
-       SELECT (jsonb_populate_record(s, jsonb_build_object('version', $2::int, 'chair_asset_id', ${id}, 'still_asset_id', ${id}))).*
-       FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
-      [scen1, 10 + nr],
-    );
-    assert.deepEqual(await iVyn(pool, scen1, 10 + nr), SCEN1.filter((rad) => !/^(chair|still) /.test(rad)), id);
+  const utanStol = SCEN1.filter((rad) => !rad.startsWith('chair '));
+  for (const nr of [970, 971, 972, 973, 974, 975]) {
+    await kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen1}' AND r.version = 1`, { version: nr, chair_asset_id: nyttId(nr) });
+    // Den första filen är inget underlag och syns.
+    const vantat = nr === 970 ? [...utanStol, 'chair prov/fil-970.glb'].sort() : utanStol;
+    assert.deepEqual(await iVyn(pool, scen1, nr), vantat, String(nr));
   }
 });
 
@@ -217,12 +245,58 @@ test('lobbyns stillbild i det publika lagret syns för webben genom vyn', async 
   assert.deepEqual((await som('webb').query(stillbild, [scen1, 'still'])).rows, [{ kind: 'scener', store: 'public', path: 'prov/publik.webp' }]);
 });
 
+test('en persons radering går bara framåt', async (t) => {
+  const { pool, som } = await medFixtur(t);
+  await person(pool);
+  const andra = (sats: string): Promise<unknown> => som('studio').query(`UPDATE studio.persons SET ${sats}`);
+  const nekad = nekas('person_erasure_forward');
+  await assert.rejects(andra("status = 'erased', erased_at = now()"), nekad, 'Raderingen börjar alltid med erasing.');
+  await andra("status = 'erasing'");
+  await assert.rejects(andra("status = 'active'"), nekad);
+  await andra("status = 'erased', erased_at = '2026-01-02'");
+  for (const sats of ["status = 'active', erased_at = NULL", "status = 'erasing', erased_at = NULL", "erased_at = '2026-01-03'"]) {
+    await assert.rejects(andra(sats), nekad, sats);
+  }
+  await andra("label = 'Raderad', status = status, erased_at = erased_at");
+});
+
+test('ett återkallat samtycke förblir återkallat, och ett nytt är en ny rad', async (t) => {
+  const { pool, som } = await medFixtur(t);
+  await person(pool);
+  const studio = som('studio');
+  const samtycke = (): Promise<void> =>
+    laggIn(studio, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', given_at: '2026-01-01', recorded_by: av });
+  const andra = (sats: string): Promise<unknown> => studio.query(`UPDATE studio.person_consents SET ${sats}`);
+  await samtycke();
+  await andra("withdrawn_at = '2026-01-02T00:00:00Z'");
+  for (const sats of ['withdrawn_at = NULL', "withdrawn_at = '2026-01-03'"]) await assert.rejects(andra(sats), nekas('consent_withdrawn_is_final'), sats);
+  await samtycke();
+  const { rows } = await studio.query('SELECT withdrawn_at FROM studio.person_consents ORDER BY withdrawn_at');
+  assert.deepEqual(rows, [{ withdrawn_at: new Date('2026-01-02T00:00:00Z') }, { withdrawn_at: null }]);
+});
+
+test('en begärd radering av en fil tas aldrig tillbaka', async (t) => {
+  const { pool, som } = await medFixtur(t);
+  const nekad = nekas('asset_deletion_is_final');
+  for (const [nr, roll] of (['studio', 'dealerworker'] as const).entries()) {
+    await fil(pool, 991 + nr);
+    const andra = (sats: string): Promise<unknown> => som(roll).query(`UPDATE studio.assets SET ${sats} WHERE id = $1`, [nyttId(991 + nr)]);
+    await andra("delete_requested_at = '2026-01-02'");
+    for (const sats of ['delete_requested_at = NULL', "delete_requested_at = '2026-01-03'"]) await assert.rejects(andra(sats), nekad, `${roll}: ${sats}`);
+    // En avbruten radering återupptas: begäran står kvar tills filen är borta.
+    await andra("deleted_at = '2026-01-04'");
+    for (const sats of ['deleted_at = NULL', 'delete_requested_at = NULL, deleted_at = NULL', "deleted_at = '2026-01-05'"]) {
+      await assert.rejects(andra(sats), nekad, `${roll}: ${sats}`);
+    }
+  }
+});
+
 test('en raderad person har en tidpunkt, och en granskning har en granskare', async (t) => {
   const { pool } = await medFixtur(t);
   await person(pool);
   const andra = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.persons SET ${sats}`);
-  await assert.rejects(andra("status = 'erased'"), nekas('persons_erased_at_when_erased'));
   await andra("status = 'erasing'");
+  await assert.rejects(andra("status = 'erased'"), nekas('persons_erased_at_when_erased'));
   await assert.rejects(andra('erased_at = now()'), nekas('persons_erased_at_when_erased'));
   await andra("status = 'erased', erased_at = now()");
 

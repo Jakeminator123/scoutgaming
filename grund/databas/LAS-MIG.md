@@ -11,6 +11,8 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
 
+De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i [granser.json](../../granser.json) ska vakta det och läggs in i steg 3. Till dess fäller ingen kontroll en import från fel mapp.
+
 ## Schemat
 
 - En fil per version i `schema/`: `NNN-namn.sql`. Ledaren delar ut numren, och luckor är tillåtna. Nummer från 900 hör till proven.
@@ -28,11 +30,13 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
 - En spärr nekar med `23514` och regelns namn, som blir `Lagringsfel.regel`. Spärrarna kör med anroparens rätt, så varje roll som skriver behöver läsrätt på det spärren läser.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
+- En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
+- Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Krockar två PR:er på en rad räknas summan om, provet säger vilken den är.
 - Baslinjen, version 1, får skrivas om tills den fryses i etapp 7. Därefter ändras en körd fil aldrig.
 
 ## Lägga till en tabell
 
-1. Skriv den i en ny fil med ett nummer ur stegets serie.
+1. Skriv den i en ny fil med ett nummer ur stegets serie, och filens kontrollsumma i `SUMMOR`.
 2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla.
 3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
@@ -52,7 +56,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 
 - Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.
 - Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.
-- Kör från en ren utcheckning. Kommandot sparar commiten men ser inte om en fil är ändrad efter den.
+- Kör från en ren utcheckning. `--kor` säger nej om något i mappen inte är committat.
 
 ## Ny databas
 
@@ -80,6 +84,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 - En annan pool, ett lås som det yttre inte tog och skrivning inuti `'las'` fäller hela transaktionen.
 - Använd alltid `tx` i arbetet. `pool.query()` går på en annan anslutning, utanför transaktionen.
 - Ett fel i `tx.query()` fäller allt, också om det fångas. Ett nekat steg i koden kan tas tillbaka med `SAVEPOINT` och `ROLLBACK TO` genom `tx`.
+- `BEGIN`, `COMMIT` och `ROLLBACK` genom `tx` fäller allt, också som en av flera satser i samma text. En kommentar inuti en kommentar nekas också.
 - Det yttre arbetets tidsgränser gäller också det nästlade. En nästlad `'las'` i en skrivande transaktion är ingen ögonblicksbild.
 - Efter commit kastar `tx` koden `ogiltig_transaktion`.
 - Originalfelet når anroparen, se nästa rubrik.
@@ -109,9 +114,10 @@ export class KontoFel extends SakertFel {
 
 - Adressen har `sslmode=require`, `verify-ca` eller `verify-full`, och certifikatet och värdnamnet prövas alltid. Andra inställningar än `channel_binding` nekas.
 - Högst åtta anslutningar per process.
+- En fråga direkt på poolen har 15 s för satsen och 5 s för ett lås. Förvalen står på rollerna i `roller/01-roller.sql`, inte i adressen. `migrator` har inga, och en egen gräns sätts med `transaktion()`.
 
 ## Det mappen aldrig gör
 
-- En tjänst installerar aldrig schemat. Den anropar `kravSchema()` med de versioner den behöver och startar inte utan dem.
+- En tjänst installerar aldrig schemat. Den anropar `kravSchema()` med de versioner den behöver. Den startar inte om en saknas eller kördes från en annan text.
 - Adresser, lösenord och salt skrivs aldrig ut och ligger aldrig i en fil. Det första kontots lösenord läses från standard in.
 - Mappen innehåller inga regler för pengar, bord eller konton utöver databasens egna spärrar.

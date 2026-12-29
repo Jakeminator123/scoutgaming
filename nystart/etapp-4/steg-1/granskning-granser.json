@@ -1,0 +1,85 @@
+{
+  "fynd": [
+    {
+      "id": "GR1",
+      "allvar": 4,
+      "fil": "grund/databas/transaktion.ts",
+      "rad": 38,
+      "vad": "Spärren mot styrsatser (STYRSATS) prövar bara den första satsen i texten. tx.query('SELECT 1; COMMIT') och tx.query('; COMMIT') går igenom. Då sparas det som skrivits hittills, resten av arbetet körs utanför transaktionen, och ett senare fel rullar inte tillbaka det. Blir det inget fel märks ingenting: det avslutande COMMIT svarar COMMIT även när ingen transaktion pågår, så kontrollen på rad 150 ser det inte. Provet 'bara transaktionen styr sin start och sitt slut' täcker bara texter där styrsatsen står först.",
+      "bevis": "Kört som spelserver mot den lokala provdatabasen (PostgreSQL 18) med fixturen: transaktion() drog 5000 från balance_minor, körde 'SELECT 1; COMMIT' och kastade sedan ett fel. Saldot blev 95000 medan summan i play.ledger var kvar på 100000. Samma utfall med '; COMMIT'. 'COMMIT' ensamt nekas med ogiltig_transaktion. Utan fel efteråt svarade transaktion() som om allt hade gått bra. grund/databas/prov/transaktion.test.ts har ingen fråga med flera satser.",
+      "forslag": "Neka fler än en sats i tx.query, eller pröva det första ordet efter varje semikolon utanför strängar och kommentarer, som schemafiler.ts redan gör för SQL-filerna. Pröva dessutom före COMMIT att transaktionen är densamma som vid start, till exempel med pg_current_xact_id_if_assigned(). Lägg till 'SELECT 1; COMMIT', '; COMMIT' och 'SELECT 1; ROLLBACK' i provet."
+    },
+    {
+      "id": "GR2",
+      "allvar": 4,
+      "fil": "grund/databas/roller/03-rattigheter.sql",
+      "rad": 163,
+      "vad": "Dealerworkern kan godkänna sin egen docka. Den har INSERT på alla kolumner i studio.dealer_versions, också review, reviewed_by och reviewed_at, och kan läsa ett konto-id ur studio.jobs.created_by. Målbilden avsnitt 6 kräver att en namngiven person godkänner innan dealern går att välja, och datamodellen avsnitt 4 säger att workern bara lägger till versionen. Att UPDATE nekas hjälper inte, eftersom raden kan läggas in färdigt godkänd i någon annans namn. Samma rätt står i roller/matris.ts rad 112, så inget prov faller.",
+      "bevis": "Kört som dealerworker: INSERT INTO studio.dealer_versions (..., review, reviewed_by, reviewed_at) SELECT ..., 'approved', j.created_by, now() FROM studio.dealer_versions v, studio.jobs j LIMIT 1 RETURNING version, review. Svaret blev version 77, approved. UPDATE av review nekas med 42501.",
+      "forslag": "Ge dealerworker INSERT per kolumn på studio.dealer_versions, utan review, reviewed_by och reviewed_at, i både 03-rattigheter.sql och matris.ts. Förvalet pending gäller då alltid. Lägg regeln i provet av de hårda gränserna i roller-matris.test.ts, så att den håller även om båda filerna ändras tillsammans."
+    },
+    {
+      "id": "GR3",
+      "allvar": 3,
+      "fil": "grund/databas/schema/001-baslinje.sql",
+      "rad": 792,
+      "vad": "Vyn studio.scene_files visar en persons fil för webben om den väljs som stol, stillbild eller bakgrund och ännu inte har en rad i person_inputs eller person_consents. Kommentaren på rad 760 till 762 lovar motsatsen: personens filer visas aldrig, inte ens om någon väljer dem av misstag. Vyn letar bara efter filen i underlagens tabeller och prövar inte filens eget slag, fast kind = 'personer' står på samma rad.",
+      "bevis": "En rad i studio.assets med kind = 'personer' och person_id satt, utan rad i person_inputs, valdes av studio som chair_asset_id i en ny scenversion. SELECT part, kind, path FROM studio.scene_files som webb gav chair, personer och sökvägen till filen. Provet 'vyn visar aldrig ett underlag' i schema-studio.test.ts registrerar alltid filen i person_inputs, person_consents eller motion_versions först och ser därför inte luckan.",
+      "forslag": "Lägg till AND a.kind <> 'personer' i vyns WHERE, eller hellre en lista över de slag som varje part får ha. Nytt prov: en personfil utan rad i person_inputs, vald som stol och som stillbild, syns inte."
+    },
+    {
+      "id": "GR4",
+      "allvar": 3,
+      "fil": "grund/databas/schema/001-baslinje.sql",
+      "rad": 570,
+      "vad": "Databasen binder inte rundan till bordets regler eller sko. play.rounds.game_version får vara en annan version än bordets, och shoe_id får peka på ett annat bords sko. play.ledger och play.table_audit har också bord och runda i var sin nyckel, så en rad kan bära ett bord och en runda från ett annat. Invariant 8 (en pågående runda byter aldrig regler) vaktas på play.tables, men inte när rundan skrivs. Skobeviset kan visas för fel bord.",
+      "bevis": "Kört som spelserver: bordet hade game_version 2. En runda lades in med game_version 1 och en sko från ett annat bolags bord, bordet sattes till running med rundan som open_round_id, och COMMIT gick igenom. En rad i play.ledger med det andra bordets table_id och den här rundans id gick också in. Bara tables_open_round och settlements_round har sammansatta nycklar.",
+      "forslag": "UNIQUE (id, table_id) på play.shoes och nyckeln (shoe_id, table_id) från rounds. UNIQUE (id, table_id) på rounds och nyckeln (round_id, table_id) från ledger och table_audit, samt (shoe_id, table_id) från table_audit. En trigger vid INSERT i rounds som kräver bordets game_version. Allt ryms i baslinjen, som får ändras fram till etapp 7. Ett nekat prov per nyckel."
+    },
+    {
+      "id": "GR5",
+      "allvar": 3,
+      "fil": "grund/databas/schema/001-baslinje.sql",
+      "rad": 154,
+      "vad": "Ett återkallat samtycke, en raderad person och en raderad fil går att ta tillbaka. studio har UPDATE på withdrawn_at, status och erased_at, och studio och dealerworker har det på delete_requested_at och deleted_at. Inget i databasen hindrar att de sätts till NULL igen. Bolag, spel och konton har en spärr för just detta (operator_removed_is_final, game_removed_is_final, account_closed_is_final), men personerna saknar den. Ett återkallat samtycke försvinner då utan spår. Beslutet att 032 utgår, för att rollerna bara får ändra två kolumner, täcker inte att kolumnerna kan nollställas.",
+      "bevis": "Kört som studio: UPDATE studio.persons SET status = 'active', erased_at = NULL på en person med status erased gick igenom. UPDATE studio.person_consents SET withdrawn_at = NULL på ett återkallat samtycke gick igenom. Kört som dealerworker: UPDATE studio.assets SET delete_requested_at = NULL, deleted_at = NULL på en raderad fil gick igenom.",
+      "forslag": "Tre små triggrar i baslinjen, av samma slag som operator_guard: persons går bara active, erasing, erased, withdrawn_at sätts en gång, och delete_requested_at och deleted_at sätts en gång. Ett nytt samtycke är en ny rad. Behöver en radering kunna ångras: tillåt det bara så länge deleted_at är tomt, och skriv in det."
+    },
+    {
+      "id": "GR6",
+      "allvar": 2,
+      "fil": "grund/databas/schema/001-baslinje.sql",
+      "rad": 717,
+      "vad": "Avräkningens valuta är bunden till spelaren men inte till spelet. En rad i play.settlements kan stå i EUR på ett spel i SEK. Målbilden säger att en spelare bara sitter vid spel i sin egen valuta och lägger prövningen på servern, så detta är ett extra skydd som saknas, inte ett brott mot planen. Missar servern prövningen hamnar fel valuta i bolagets rapport, och raden går inte att rätta eftersom tabellen är fast.",
+      "bevis": "Kört som spelserver: en rad i play.settlements för en spelare i EUR på ett spel med currency SEK gick in. settlements_player_currency pekar på players (id, currency), men ingen nyckel eller spärr jämför med publish.games.currency.",
+      "forslag": "UNIQUE (id, currency) på publish.games och nyckeln (game_id, currency) från play.settlements. Spelets valuta är redan fast genom game_guard, så nyckeln kostar ingenting i övrigt."
+    },
+    {
+      "id": "GR7",
+      "allvar": 2,
+      "fil": "prov/fixtur/lagg-in.ts",
+      "rad": 17,
+      "vad": "laggInFixtur tar vilken pool som helst och prövar inte att den går till en provdatabas. Den skapar ett aktivt Scout-konto med rollen admin, vars namn och lösenord står i det publika repot (innehall.ts rad 10 och 14). Kommentaren där säger att lösenordet inte öppnar något utanför en provdatabas, men inget i koden ser till det. Produktkod får inte läsa prov/, så det krävs ett skript eller prov med fel adress. Konton raderas inte av någon roll, så misstaget är svårt att ta tillbaka.",
+      "bevis": "En tom lokal provdatabas installerades med installera() och en vanlig commit (inte 40 nollor), som i drift. laggInFixtur(pool) som migrator gick igenom, och identity.accounts fick kontot scout-admin med role admin, status active och ett lösenord.",
+      "forslag": "Låt laggInFixtur först läsa ops.schema_migrations och kasta om någon commit_sha inte är de 40 nollor som provriggen skriver, eller om databasnamnet inte är provriggens. Ett nekat prov med en vanlig commit."
+    },
+    {
+      "id": "GR8",
+      "allvar": 2,
+      "fil": "grund/databas/package.json",
+      "rad": 8,
+      "vad": "Dörrarna ./installera och ./roller är öppna för alla mappar på servern. installera.ts rad 1 och 2 säger att dörren bara är för kommandot, utrullningen och proven, och att ingen tjänst läser den, men ingen kontroll ser till det. Att ./utfarda är öppen fram till steg 3 är känt. De här två saknas däremot i listan för den kommande regeln dorrar (nystart/etapp-4/dorrar.md avsnitt 5), så luckan blir kvar även efter steg 3. Rollen migrator är skyddet som återstår.",
+      "bevis": "provaGranser() med den riktiga granser.json på ett litet träd, där ytor/webb, tjanster/spelserver och innehall/bord importerar installera, scramVerifierare och utfardaLasbevis ur @scout/grund-databas: inget brott för någon av dem. Bara filen med 'use client' fälldes, av regel 7.",
+      "forslag": "Lägg två rader till i tabellen för dorrar: grund/databas/installera.ts läses bara av verktyg/ och prov, och grund/databas/roller/index.ts bara av prov. Ett nekat prov per rad, som för de andra."
+    },
+    {
+      "id": "GR9",
+      "allvar": 1,
+      "fil": "nystart/etapp-4/steg-1/plan.md",
+      "rad": 307,
+      "vad": "Planens tabell över rättigheter ger spelserver S på publish.game_addresses. Rollfilen och matrisen ger den inte rätten, och målbilden säger att adressen aldrig når spelservern. Koden är rätt och planen gammal, men steg 3 till 7 bygger på tabellen. Kvittot in.json säger också att rätten finns kvar.",
+      "bevis": "plan.md rad 307: | publish.game_addresses | S | S I U(state) | S I U(state) | | S |. 03-rattigheter.sql rad 138: GRANT SELECT ON publish.game_addresses TO lasning, och rad 137 säger att adressen aldrig når spelservern.",
+      "forslag": "Ta bort S för spelserver på raden i plan.md."
+    }
+  ]
+}

@@ -28,12 +28,16 @@ export async function nyProvdatabas(t: TestContext, val?: Databasval): Promise<P
 /** Ett kluster som bara det här provet använder. Krävs för omstart. */
 export async function egetKluster(t: TestContext): Promise<EgetKluster> {
   const kluster = await startaKluster({ fsync: true });
-  t.after(() => kluster.stang());
-  const { nyDatabas, slappAlla } = provkluster(await grundlagg(kluster));
+  let databaser: ReturnType<typeof provkluster> | undefined;
+  // Poolerna först, medan servern svarar. En enda städning: Node kör dem i den ordning de läggs till.
   const stang = async (): Promise<void> => {
-    await slappAlla();
-    await kluster.stang();
+    try {
+      await databaser?.slappAlla();
+    } finally {
+      await kluster.stang();
+    }
   };
   t.after(stang);
-  return { nyDatabas, stang, startaOm: (satt) => kluster.startaOm(satt) };
+  databaser = provkluster(await grundlagg(kluster));
+  return { nyDatabas: databaser.nyDatabas, stang, startaOm: (satt) => kluster.startaOm(satt) };
 }

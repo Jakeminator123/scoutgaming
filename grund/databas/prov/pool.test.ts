@@ -12,7 +12,8 @@ import { nyProvdatabas } from '@scout/prov-databas';
 import type { Provdatabas } from '@scout/prov-databas';
 import { Client } from 'pg';
 import { provaAdress, skapaPool } from '../pool.ts';
-import type { Databaspool, Poolval } from '../typer.ts';
+import { transaktion } from '../transaktion.ts';
+import type { Databaspool, Las, Poolval } from '../typer.ts';
 
 const kod = (vantad: string) => (fel: unknown) => (fel as { code?: unknown }).code === vantad;
 
@@ -152,6 +153,17 @@ test('högst åtta anslutningar öppnas, och resten väntar på sin tur', async 
 
   for (const max of [0, 9, 1.5, Number.NaN]) {
     assert.throws(() => skapaPool({ adress: db.adress('spelserver'), max }), /1 till 8 anslutningar/, String(max));
+  }
+});
+
+test('en fråga direkt på poolen har samma tidsgränser som en transaktion', async (t) => {
+  const db = await nyProvdatabas(t, { tom: true });
+  const granser = async (fragare: Las) =>
+    (await fragare.query("SELECT current_setting('statement_timeout') AS sats, current_setting('lock_timeout') AS las")).rows;
+  // Förvalen står på rollerna i roller/01-roller.sql. Utan dem håller en läsning som väntar på ett lås sin anslutning utan slut.
+  for (const roll of ['spelserver', 'webb', 'studio', 'dealerworker'] as const) {
+    const pool = db.som(roll);
+    assert.deepEqual(await granser(pool), await transaktion(pool, granser), roll);
   }
 });
 

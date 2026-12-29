@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Fragare } from '@scout/grund-databas';
 import { ROLLER } from '@scout/grund-databas/roller';
+import { startaKluster } from './kluster.ts';
+import { grundlagg, provkluster } from './mall.ts';
 import { nyPglite } from './pglite.ts';
-import { nyProvdatabas } from './provdatabas.ts';
+import { egetKluster, nyProvdatabas } from './provdatabas.ts';
 
 test('varje prov får en egen databas som försvinner efteråt', async (t) => {
   const [en, annan] = await Promise.all([nyProvdatabas(t), nyProvdatabas(t)]);
@@ -16,6 +18,35 @@ test('varje prov får en egen databas som försvinner efteråt', async (t) => {
   await en.stang();
   assert.equal(await kvar(), 0);
   await en.stang(); // provets egen städning gör det en gång till
+});
+
+test('en klient som aldrig lämnas tillbaka fäller provet, och databasen tas bort ändå', async (t) => {
+  const kluster = await startaKluster({ fsync: false });
+  t.after(() => kluster.stang());
+  const { nyDatabas, slappAlla } = provkluster(await grundlagg(kluster), 1_000);
+  const lackt = await nyDatabas({ tom: true });
+  await lackt.som('studio').query('SELECT 1');
+  await lackt.som('webb').connect();
+  await assert.rejects(lackt.stang(), /klient .* aldrig .* roll: webb\./);
+
+  const annan = await nyDatabas({ tom: true });
+  const { rows } = await annan.admin.query(`SELECT datname FROM pg_database WHERE datname LIKE 'prov\\_%'`);
+  assert.deepEqual(rows, [{ datname: annan.namn }]);
+  await annan.som('lasning').connect();
+  await assert.rejects(slappAlla(), /klient .* aldrig .* roll: lasning\./, 'ett eget kluster säger också ifrån');
+});
+
+test('ett eget kluster stänger poolerna innan servern stoppas', async (t) => {
+  let svar: unknown;
+  await t.test('ett prov med ett eget kluster', async (inre) => {
+    const { admin } = await (await egetKluster(inre)).nyDatabas({ tom: true });
+    const stang = admin.end.bind(admin);
+    admin.end = async () => {
+      svar = (await admin.query('SELECT 1 AS ett')).rows[0]?.ett;
+      await stang();
+    };
+  });
+  assert.equal(svar, 1, 'servern svarar fortfarande när poolen stängs');
 });
 
 test('varje roll har en riktig inloggning, och ingen av dem är superanvändare', async (t) => {

@@ -1,0 +1,69 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:GR9",
+      "hur": "Stämmer. S för spelserver är borttaget på raden publish.game_addresses i plan.md. Hela tabellen är sedan jämförd med MATRIS av ett skript utanför repot: före ändringen skilde den raden, efter gör den inte det. Samma jämförelse visade att raden studio.dealer_versions blev gammal när rollernas rättare tog bort dealerworkerns rätt att skriva granskningen (GR2). Den är också rättad. Kvar är bara skrivsättet 'allt utom id, epoch, created_at' för identity.accounts, som är samma kolumner.",
+      "prov": "Inget stående prov: planen är ett dokument i nystart/. Ett tillfälligt prov mot PGlite visade att bara lasning, studio och webb når tabellen, och att det ser rätten om den delas ut till spelserver igen. Raden som gör det till ett stående prov står under till_slutkontrollen."
+    }
+  ],
+  "avvisade": [],
+  "bekraftade_men_inte_atgardade": [
+    {
+      "id": "granser:GR8",
+      "varfor": "Stämmer: med dagens granser.ts gav ytor/webb, tjanster/spelserver, innehall/bord och grund/konton noll brott när de importerade installera, roller och utfarda. Rättningen ligger i nystart/etapp-4/dorrar.md och verktyg/, som det här uppdraget inte får skriva i. Luckan är alltså öppen tills ledaren har lagt in raderna och regeln.",
+      "gjort": "grund/databas/LAS-MIG.md säger nu att de tre dörrarna bara är för dem i tabellen, att regeln dorrar ska vakta det från steg 3 och att ingen kontroll gör det till dess.",
+      "varfor_inte_laser_aldrig": "granser.json kan redan i dag neka en enskild fil med laser_aldrig, men det fältet gäller också prov och det egna paketet. En rad för tjanster/* hade fällt provet av MATRIS i steg 7 (plan-7.md rad 441), en rad för grund/* provet av första kontot i steg 4 (plan-4.md rad 561) och databasens egna prov."
+    }
+  ],
+  "till_slutkontrollen": [
+    {
+      "till": "ledaren",
+      "id": "granser:GR8",
+      "fil": "nystart/etapp-4/dorrar.md, avsnitt 5, tabellen för dorrar",
+      "andring": [
+        "| `grund/databas/installera.ts` | `verktyg`, och prov |",
+        "| `grund/databas/roller/index.ts` | Bara prov |"
+      ],
+      "obs": "Texten ovanför tabellen släpper in den egna mappen och prov/. Den måste gälla alla prov (arProv i granser.ts), också grund/konton/prov och tjanster/spelserver/prov. Annars faller de två planerade proven som nämns ovan."
+    },
+    {
+      "till": "ledaren, steg 3:s öppning",
+      "id": "granser:GR8",
+      "fil": "verktyg/granser.ts, granser.json och verktyg/granser.test.ts",
+      "minsta_exempel": "tjanster/spelserver/index.ts med raden import { installera } from '@scout/grund-databas/installera' ger noll brott i dag och ska ge ett.",
+      "granser_json": {
+        "dorrar": {
+          "grund/databas/installera.ts": ["verktyg"],
+          "grund/databas/roller/index.ts": [],
+          "grund/databas/utfarda.ts": ["grund/konton", "grund/bolag"]
+        }
+      },
+      "granser_ts": [
+        "I typen Installning: dorrar?: Record<string, string[]>;",
+        "I slingan 'for (const till of kant.filer)', före riktning():",
+        "const lasare = installning.dorrar?.[till];",
+        "if (lasare && !prov && agare(till) !== eget && !nagon(lasare, fil)) {",
+        "  fall(9, fil, rad, `${till} läses bara av ${[...lasare, 'prov'].join(', ')}.`);",
+        "}"
+      ],
+      "provat": "I en kopia utanför repot, på ett litet träd där sex filer utanför databasen och tre prov importerar alla dörrarna. Med regeln: 13 brott, alla på rätt rad, och inget för grund/databas själv, för prov, för verktyg mot installera eller för grund/konton mot utfarda. Utan de två nya raderna: bara 4, alla för utfarda. Det riktiga repot, 400 filer: 0 brott.",
+      "sedan": "Stryk meningen 'Till dess fäller ingen kontroll en import från fel mapp' och orden om steg 3 i grund/databas/LAS-MIG.md när regeln är inne."
+    },
+    {
+      "till": "rättaren av roller, eller slutkontrollen",
+      "id": "granser:GR9",
+      "fil": "grund/databas/prov/roller-matris.test.ts, provet 'de hårda gränserna gäller även om SQL-filen och matrisen ändras tillsammans'",
+      "andring": "assert.deepEqual(await vilka(ALLT, \"(n.nspname, c.relname) = ('publish', 'game_addresses')\"), ['lasning', 'studio', 'webb'], 'Adressen når aldrig spelservern.');",
+      "varfor": "I dag är inget prov rött om rätten kommer tillbaka i både SQL-filen och matrisen."
+    },
+    {
+      "till": "slutkontrollen",
+      "fil": "grund/databas/installera.ts, listan PENGASPARRAR (rad 93 till 101)",
+      "vad": "npm run granser blev röd av installationsrättarens pågående ändring: sju brott mot regel 4, eftersom listan nämner play.players, play.wallet_reservations, play.wallet_hands och play.ledger. Koden läser inte tabellerna, den nämner dem bara. Är det kvar när alla är klara: flytta listan till en fil i grund/databas/roller eller grund/databas/schema, som redan får nämna alla tabeller. Lägg inte installera.ts i tabeller_fritt, för då prövas inte heller dess riktiga frågor. granser.json är därför inte ändrad."
+    },
+    {
+      "till": "slutkontrollen",
+      "vad": "Kontrollerna är körda medan de andra rättarna skrev. npm run typer, lint och form var gröna, och granser var grön före ändringen ovan. verktyg/repo.test.ts (länkarna) är grön, med det vanliga överhoppade commitprovet. node verktyg/prov.ts grund/databas hade fyra röda, alla i andras pågående ändringar: forsta-konto.test.ts (kommandot nekar fel mål), schema-baslinje.test.ts (främmande nycklar utan index), schema-planbok.test.ts (settlements_game_currency svarar före settlements_round) och schema-studio.test.ts (person_erasure_forward svarar före persons_erased_at_when_erased). Mina filer är bara Markdown och JSON och läses inte av de proven. Kör om när alla är klara."
+    }
+  ]
+}

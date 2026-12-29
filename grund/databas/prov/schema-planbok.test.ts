@@ -42,11 +42,14 @@ interface Planbok extends Rad {
 const planbok = async (fragare: Fragare, spelare = a1): Promise<Planbok> =>
   (await fragare.query<Planbok>('SELECT balance_minor, wallet_gen, status FROM play.players WHERE id = $1', [spelare])).rows[0]!;
 
-const bokfor = (fragare: Fragare, val: { spelare?: string; slag: string; belopp: number | string; valuta?: string; nyckel?: string; runda?: string }): Promise<unknown> =>
+const bokfor = (fragare: Fragare, val: { spelare?: string; slag: string; belopp: number | string; valuta?: string; nyckel?: string; bord?: string; runda?: string }): Promise<unknown> =>
   fragare.query(
-    `INSERT INTO play.ledger (player_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint, round_id)
-     VALUES ($1, $2, $3, 0, $4, $5, $6, $7)`,
-    [val.spelare ?? a1, val.slag, val.belopp, val.valuta ?? 'SEK', val.nyckel ?? `prov:${val.slag}:${val.belopp}`, AVTRYCK, val.runda ?? null],
+    `INSERT INTO play.ledger (player_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint, table_id, round_id)
+     VALUES ($1, $2, $3, 0, $4, $5, $6, $7, $8)`,
+    [
+      val.spelare ?? a1, val.slag, val.belopp, val.valuta ?? 'SEK', val.nyckel ?? `prov:${val.slag}:${val.belopp}`, AVTRYCK,
+      val.bord ?? null, val.runda ?? null,
+    ],
   );
 
 test('reserverade pengar kan inte lämna saldot', async (t) => {
@@ -140,6 +143,16 @@ test('samma källnyckel bokförs en gång, också för en annan spelare', async 
     bokfor(pool, { slag: 'refill', belopp: 900, nyckel: 'runda-1:a1:payout', spelare: scout1 }),
     nekas('ledger_source_key', '23505'),
   );
+});
+
+test('en bokförd rad med en runda har också rundans bord', async (t) => {
+  const pool = await medFixtur(t);
+  const insats = { slag: 'stake', belopp: -500 };
+  await laggInRunda(pool, { bord: ID.bord.oppet, id: RUNDA });
+  await assert.rejects(bokfor(pool, { ...insats, bord: ID.bord.bOppet, runda: RUNDA }), nekas('ledger_round', '23503'));
+  await assert.rejects(bokfor(pool, { ...insats, runda: RUNDA }), nekas('ledger_round_has_table'), 'Utan bord prövas inte rundan.');
+  await bokfor(pool, { ...insats, bord: ID.bord.oppet, runda: RUNDA });
+  await bokfor(pool, { slag: 'refill', belopp: 500, bord: ID.bord.oppet });
 });
 
 test('tecknet på beloppet stämmer med slaget, och beloppet är hela ören', async (t) => {
@@ -287,7 +300,7 @@ test('avräkningen sparar både spelets och spelarens bolag, och fel bolag nekas
   const a2 = { spelare: ID.spelare.a2, spelarbolag: ID.bolag.a };
   await assert.rejects(avrakna(pool, { ...a2, spelarbolag: ID.bolag.scout }), nekas('settlements_player_operator', '23503'));
   await assert.rejects(avrakna(pool, { ...a2, spelbolag: ID.bolag.scout }), nekas('settlements_game_operator', '23503'));
-  await assert.rejects(avrakna(pool, { ...a2, spelbolag: ID.bolag.b, spel: ID.spel.bOppet }), nekas('settlements_round', '23503'), 'Fel spel för rundan.');
+  await assert.rejects(avrakna(pool, { ...a2, spel: ID.spel.pausat }), nekas('settlements_round', '23503'), 'Fel spel för rundan.');
   await assert.rejects(avrakna(pool, { ...a2, bord: ID.bord.bOppet }), nekas('settlements_round', '23503'), 'Fel bord för rundan.');
   await assert.rejects(avrakna(pool, { ...a2, insats: -1 }), nekas('settlements_staked_minor_check'));
   assert.deepEqual(
@@ -296,12 +309,16 @@ test('avräkningen sparar både spelets och spelarens bolag, och fel bolag nekas
   );
 });
 
-test('ledger och avräkning går bara i spelarens valuta', async (t) => {
+test('ledger går bara i spelarens valuta, och avräkningen också bara i spelets', async (t) => {
   const pool = await medFixtur(t);
   await laggInRunda(pool, { bord: ID.bord.oppet, id: RUNDA });
   await assert.rejects(bokfor(pool, { slag: 'payout', belopp: 500, valuta: 'EUR' }), nekas('ledger_player_currency', '23503'));
   await assert.rejects(bokfor(pool, { slag: 'payout', belopp: 500, valuta: 'SEK', spelare: b1 }), nekas('ledger_player_currency', '23503'));
   await assert.rejects(avrakna(pool, { spelare: a1, spelarbolag: ID.bolag.a, valuta: 'EUR' }), nekas('settlements_player_currency', '23503'));
+  // Scouts andra spelare har EUR och spelet går i SEK.
+  const scouts = { spelare: ID.spelare.scout2, spelarbolag: ID.bolag.scout };
+  await assert.rejects(avrakna(pool, { ...scouts, valuta: 'EUR' }), nekas('settlements_game_currency', '23503'));
+  await assert.rejects(avrakna(pool, { ...scouts, valuta: 'SEK' }), nekas('settlements_player_currency', '23503'));
   await bokfor(pool, { slag: 'payout', belopp: 500, valuta: 'EUR', spelare: b1 });
 });
 

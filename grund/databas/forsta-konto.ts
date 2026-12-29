@@ -2,7 +2,7 @@
 import { saktDatabasfel } from './fel.ts';
 import { hashaLosenord } from './losenord.ts';
 import { Installationsfel } from './schemafiler.ts';
-import type { Databaspool, ForstaKonto } from './typer.ts';
+import type { ForstaKonto, Fragare } from './typer.ts';
 
 // eslint-disable-next-line no-control-regex
 const STYRTECKEN = /[\u0000-\u001f\u007f-\u009f]/;
@@ -24,12 +24,12 @@ function provaKonto({ anvandarnamn, visningsnamn, losenord }: ForstaKonto): void
   }
 }
 
-/** Skapar kontot om databasen saknar konton. Finns ett konto ändras ingenting. */
-export async function skapaForstaScoutkonto(pool: Databaspool, konto: ForstaKonto): Promise<{ skapat: boolean }> {
+/** Skapar kontot om databasen saknar ett Scout-konto. Finns ett ändras ingenting. */
+export async function skapaForstaScoutkonto(fragare: Fragare, konto: ForstaKonto): Promise<{ skapat: boolean }> {
   provaKonto(konto);
   const { salt, hash } = await hashaLosenord(konto.losenord);
   try {
-    const { rows } = await pool.query<{ skapat: boolean }>(
+    const { rows } = await fragare.query<{ skapat: boolean }>(
       'SELECT identity.create_first_scout_account($1, $2, $3, $4) AS skapat',
       [konto.anvandarnamn, konto.visningsnamn, salt, hash],
     );

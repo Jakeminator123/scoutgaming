@@ -168,9 +168,11 @@ test('ett bolags namn i adressen är unikt, och ett borttaget bolag kommer inte 
   await assert.rejects(nytt('bolag-c'), nekas('operators_slug_key', '23505'), 'Ett borttaget bolags namn är fortfarande upptaget.');
 });
 
-test('funktionen för det första kontot körs bara av migrator och bara när databasen saknar konton', async (t) => {
+const FORSTA_KONTOT = 'SELECT identity.create_first_scout_account($1, $2, $3, $4) AS skapat';
+
+test('funktionen för det första kontot körs bara av migrator och bara en gång', async (t) => {
   const { pool, som } = await nyPglite(t);
-  const sql = 'SELECT identity.create_first_scout_account($1, $2, $3, $4) AS skapat';
+  const sql = FORSTA_KONTOT;
   const varden = ['forsta', 'Första kontot', SALT, HASH];
   for (const roll of ['spelserver', 'webb', 'studio', 'dealerworker', 'lasning'] as const) {
     await assert.rejects(som(roll).query(sql, varden), { code: '42501' }, roll);
@@ -185,4 +187,20 @@ test('funktionen för det första kontot körs bara av migrator och bara när da
       FROM identity.accounts a LEFT JOIN identity.account_logins l ON l.account_id = a.id LEFT JOIN identity.journal j ON j.actor_id = a.id`)).rows,
     [{ name_key: 'forsta', role: 'admin', status: 'active', password_salt: SALT, action: 'account.create', operator_id: null, eget: true }],
   );
+});
+
+test('bara ett Scout-konto hindrar det första kontot, aldrig en spelares eller ett bolags', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  await laggInFixtur(pool);
+  const skapa = (namn: string): Promise<Rad | undefined> => las(som('migrator'), FORSTA_KONTOT, [namn, 'Första kontot', SALT, HASH]);
+  const scouts = (sats: string): Promise<unknown> => pool.query(`UPDATE identity.accounts SET ${sats} WHERE id = $1`, [ID.konton.scout]);
+  for (const sats of ["role = 'admin'", "role = 'chief'", "role = 'developer'", "status = 'blocked'", "status = 'closed', closed_at = now()"]) {
+    await scouts(sats);
+    assert.deepEqual(await skapa('forsta'), { skapat: false }, sats);
+  }
+  await scouts("role = 'operator'");
+  const kvar = await pool.query('SELECT DISTINCT role FROM identity.accounts ORDER BY role');
+  assert.deepEqual(kvar.rows, [{ role: 'operator' }, { role: 'player' }]);
+  assert.deepEqual(await skapa('forsta'), { skapat: true });
+  assert.deepEqual(await skapa('andra'), { skapat: false });
 });

@@ -68,17 +68,46 @@ test('ett överhoppat, ett todo, ett rött och en fil utan prov fäller en rikti
   const prov = (rad: string): string => `import test from 'node:test'; test('grönt', () => {}); ${rad}`;
   const rot = trad(t, {
     'skip.test.ts': prov(`test('x', { skip: 'ingen databas' }, () => {});`),
+    'svit.test.ts': prov(`test.describe('x', { skip: true }, () => { test('y', () => {}); });`),
     'todo.test.ts': prov(`test.todo('x');`),
     'rott.test.ts': prov(`test('x', () => { throw new Error('rött'); });`),
     'avbrutet.test.ts': prov(`test('x', { timeout: 50 }, () => new Promise((klar) => setTimeout(klar, 5_000)));`),
     'tom.test.ts': 'export {};',
+    'tomsvit.test.ts': `import test from 'node:test'; test.describe('x', () => {});`,
   });
   for (const [fil, fel] of [
-    ['skip.test.ts', /"skipped":1/], ['todo.test.ts', /"todo":1/], ['rott.test.ts', /"fail":1/],
-    ['avbrutet.test.ts', /"cancelled":[1-9]/], ['tom.test.ts', /utan ett enda prov: tom\.test\.ts/],
+    ['skip.test.ts', /"skipped":1/], ['svit.test.ts', /svit\.test\.ts: x hoppas över/], ['todo.test.ts', /"todo":1/],
+    ['rott.test.ts', /"fail":1/], ['avbrutet.test.ts', /"cancelled":[1-9]/],
+    ['tom.test.ts', /tom\.test\.ts: saknar prov/], ['tomsvit.test.ts', /tomsvit\.test\.ts: saknar prov/],
   ] as const) {
     await assert.rejects(korProvfiler(rot, [fil], { tyst: true }), fel, fil);
   }
+});
+
+test('en fil som avslutar sig i förtid är ett fel, fast slutkoden är 0 och ett prov hann bli grönt', async (t) => {
+  const rot = trad(t, {
+    'gront.test.ts': GRONT,
+    'mitt-i.test.ts': `${GRONT} setImmediate(() => process.exit(0));
+      test('hinner aldrig falla', async () => { await new Promise((klar) => setTimeout(klar, 200)); throw new Error('rött'); });`,
+    'i-stadningen.test.ts': `import test, { after } from 'node:test'; test('grönt', () => {}); after(() => process.exit(0));`,
+  });
+  for (const fil of ['mitt-i.test.ts', 'i-stadningen.test.ts']) {
+    await assert.rejects(korProvfiler(rot, ['gront.test.ts', fil], { tyst: true }), (fel: Error) => {
+      assert.match(fel.message, new RegExp(`${fil.replace('.', '\\.')}: .*avslutades innan alla prov var klara`));
+      assert.doesNotMatch(fel.message, /gront\.test\.ts/, 'bara filen som avslutade sig får skulden');
+      return true;
+    }, fil);
+  }
+});
+
+test('det som ett prov skriver ut räknas aldrig som utfallet', async (t) => {
+  const falskt = ['tests 9', 'pass 9', 'fail 0', 'cancelled 0', 'skipped 0', 'todo 0'];
+  const rot = trad(t, {
+    'skriver.test.ts': `import test from 'node:test';
+      console.log(${JSON.stringify([...falskt, ...falskt.map((rad) => `# ${rad}`)].join('\n'))});
+      test('x', { skip: 'ingen databas' }, () => {});`,
+  });
+  await assert.rejects(korProvfiler(rot, ['skriver.test.ts'], { tyst: true }), /"tests":1,"pass":0,.*"skipped":1/);
 });
 
 test('utan databas blir ett databasprov rött, aldrig överhoppat', async (t) => {

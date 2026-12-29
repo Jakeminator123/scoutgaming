@@ -211,6 +211,11 @@ test('en fil får inte styra transaktionen själv', async (t) => {
     const filer = [...grund, fil('910-tio.sql', `CREATE TABLE ops.tio (id integer);\n${sats};\nSELECT 1;`)];
     await assert.rejects(installera(db.migrator, med(db.mal, filer)), nej('hinder', /Installationen sköter transaktionen/), sats);
   }
+  // Två texter som PostgreSQL läser annorlunda än en enkel sökning: en kommentar i en kommentar, och $$ mitt i ett namn.
+  for (const [text, sql] of [
+    [/har en kommentar i en kommentar/, '/* a /* b */ */ COMMIT;'],
+    [/innehåller COMMIT/, 'SELECT 1 AS a$$; COMMIT; SELECT 1 AS b$$;'],
+  ] as const) await assert.rejects(installera(db.migrator, med(db.mal, [...grund, fil('910-tio.sql', sql)])), nej('hinder', text), sql);
   assert.deepEqual(await lista(db.admin), []);
   // Orden får stå i en funktion, en text, ett namn eller en kommentar.
   const ofarlig = fil('910-tio.sql', `-- ; COMMIT;
@@ -248,6 +253,23 @@ test('versionens rad och filen sparas tillsammans: går raden inte att skriva bl
   await assert.rejects(installera(db.migrator, med(db.mal, [...grund, egenRad])), nej('avbruten', /^910-tio föll \(23505\)/));
   assert.deepEqual((await lista(db.admin)).map(({ version }) => version), grund.map(({ version }) => version));
   assert.deepEqual((await db.admin.query(`SELECT to_regclass('ops.tio') AS tio`)).rows, [{ tio: null }]);
+});
+
+test('en fil som lämnar en spärr avstängd, oprövad eller borta sparas inte, och den rättade går att köra', async (t) => {
+  const db = await tom(t);
+  const fall: [RegExp, string][] = [
+    [/Oprövad regel: tio_prov på play\.ledger\./, 'ALTER TABLE play.ledger ADD CONSTRAINT tio_prov CHECK (id > 0) NOT VALID'],
+    [/Avstängd spärr: player_guard på play\.players\./, 'ALTER TABLE play.players DISABLE TRIGGER player_guard'],
+    [/Spärr för pengar saknas: ledger_source_key på play\.ledger\./, 'ALTER TABLE play.ledger DROP CONSTRAINT ledger_source_key'],
+  ];
+  for (const [text, sats] of fall) {
+    await assert.rejects(installera(db.migrator, med(db.mal, [...grund, fil('910-tio.sql', sats)])), nej('avbruten', /^910-tio är inte sparad\./));
+    await assert.rejects(installera(db.migrator, med(db.mal, [...grund, fil('910-tio.sql', sats)])), nej('avbruten', text));
+    assert.deepEqual((await lista(db.admin)).map(({ version }) => version), grund.map(({ version }) => version));
+  }
+  const rattad = fil('910-tio.sql', `ALTER TABLE play.ledger ADD CONSTRAINT tio_prov CHECK (id > 0) NOT VALID;
+    ALTER TABLE play.ledger VALIDATE CONSTRAINT tio_prov;`);
+  assert.equal((await installera(db.migrator, med(db.mal, [...grund, rattad]))).klar, true);
 });
 
 test('ett värde ur en rad syns aldrig i felet', async (t) => {
@@ -297,7 +319,86 @@ test('ett upptaget lås säger det, och en bruten anslutning kastas med det för
   assert.equal((await installera(db.migrator, med(db.mal))).klar, true);
 });
 
-// Rättigheter och ägare --------------------------------------------------------------------------------------------
+// Spärrar, rättigheter och ägare -----------------------------------------------------------------------------------
+
+/** Triggrarna som skyddar pengar, skrivna för sig: tabell och namn. */
+const PENGATRIGGRAR = [
+  ['play.players', 'player_guard'],
+  ['play.wallet_reservations', 'wallet_reservation_guard'],
+  ['play.wallet_reservations', 'wallet_generation'],
+  ['play.wallet_hands', 'wallet_hand_guard'],
+  ['play.ledger', 'append_only'],
+  ['play.ledger', 'append_only_truncate'],
+] as const;
+
+test('en spärr för pengar som är avstängd eller borta är ett hinder, och inget körs', async (t) => {
+  const db = await tom(t);
+  await installera(db.migrator, med(db.mal));
+  /** Skadar databasen, läser planen och lagar den. */
+  const hinder = async (skada: string, laga: string): Promise<readonly string[]> => {
+    await db.admin.query(skada);
+    const plan = await planera(db.som('lasning'));
+    assert.equal(plan.klar, false, skada);
+    await assert.rejects(installera(db.migrator, med(db.mal, [...grund, TIO])), nej('hinder'), skada);
+    await db.admin.query(laga);
+    assert.equal((await planera(db.migrator)).klar, true, laga);
+    return plan.hinder;
+  };
+  for (const [tabell, namn] of PENGATRIGGRAR) {
+    const [rad] = (
+      await db.admin.query<{ sats: string }>(
+        'SELECT pg_get_triggerdef(oid) AS sats FROM pg_trigger WHERE tgrelid = $1::regclass AND tgname = $2', [tabell, namn],
+      )
+    ).rows;
+    const pa = `ALTER TABLE ${tabell} ENABLE TRIGGER ${namn}`;
+    const avstangd = [`Avstängd spärr: ${namn} på ${tabell}.`];
+    assert.deepEqual(await hinder(`ALTER TABLE ${tabell} DISABLE TRIGGER ${namn}`, pa), avstangd);
+    assert.deepEqual(await hinder(`ALTER TABLE ${tabell} ENABLE REPLICA TRIGGER ${namn}`, pa), avstangd);
+    assert.deepEqual(await hinder(`DROP TRIGGER ${namn} ON ${tabell}`, rad!.sats), [`Spärr för pengar saknas: ${namn} på ${tabell}.`]);
+  }
+  const nyckel = 'ADD CONSTRAINT ledger_source_key UNIQUE';
+  const utanNyckel = ['Spärr för pengar saknas: ledger_source_key på play.ledger.'];
+  const bort = 'ALTER TABLE play.ledger DROP CONSTRAINT ledger_source_key';
+  assert.deepEqual(await hinder(bort, `ALTER TABLE play.ledger ${nyckel} (source_key)`), utanNyckel);
+  // Rätt namn räcker inte: spärren ska också göra samma sak.
+  assert.deepEqual(await hinder(`${bort}, ${nyckel} (id, source_key)`, `${bort}, ${nyckel} (source_key)`), utanNyckel);
+  assert.deepEqual(
+    await hinder(
+      'CREATE OR REPLACE TRIGGER player_guard BEFORE UPDATE ON play.players FOR EACH ROW EXECUTE FUNCTION ops.append_only()',
+      'CREATE OR REPLACE TRIGGER player_guard BEFORE UPDATE ON play.players FOR EACH ROW EXECUTE FUNCTION play.player_guard()',
+    ),
+    ['Spärr för pengar saknas: player_guard på play.players.'],
+  );
+});
+
+test('varje avstängd trigger, oprövad regel och trasigt index i de fem schemana är ett hinder', async (t) => {
+  const db = await tom(t);
+  await installera(db.migrator, med(db.mal));
+  const index = (helt: boolean): string => `UPDATE pg_index SET indisvalid = ${helt} WHERE indexrelid = 'studio.assets_sha256'::regclass`;
+  const fall: [skada: string, laga: string, hinder: string[]][] = [
+    [
+      'ALTER TABLE identity.journal DISABLE TRIGGER append_only', 'ALTER TABLE identity.journal ENABLE TRIGGER append_only',
+      ['Avstängd spärr: append_only på identity.journal.'],
+    ],
+    // ALL stänger också databasens egna triggrar, och då prövas inte de främmande nycklarna.
+    [
+      'ALTER TABLE play.player_breaks DISABLE TRIGGER ALL', 'ALTER TABLE play.player_breaks ENABLE TRIGGER ALL',
+      ['Avstängd spärr: player_break_extends på play.player_breaks.', 'Avstängd spärr: player_breaks_player_id_fkey på play.player_breaks.'],
+    ],
+    [
+      'ALTER TABLE publish.games ADD CONSTRAINT games_prov CHECK (revision > 0) NOT VALID', 'ALTER TABLE publish.games DROP CONSTRAINT games_prov',
+      ['Oprövad regel: games_prov på publish.games.'],
+    ],
+    [index(false), index(true), ['Trasigt index: assets_sha256 på studio.assets.']],
+  ];
+  for (const [skada, laga, vantat] of fall) {
+    await db.admin.query(skada);
+    const plan = await planera(db.migrator);
+    assert.deepEqual([plan.hinder, plan.klar], [vantat, false]);
+    await db.admin.query(laga);
+    assert.equal((await planera(db.migrator)).klar, true, laga);
+  }
+});
 
 test('planen namnger en rättighet som saknas eller är för mycket, och körningen rättar den', async (t) => {
   const db = await tom(t);
