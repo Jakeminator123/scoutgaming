@@ -1,0 +1,139 @@
+{
+  "id": "granskning-5",
+  "omraden": ["studio-tal", "worker-gpu", "openclaw"],
+  "andringar": [
+    {
+      "omrade": "openclaw",
+      "grupp": "Sökhjälparen (companion web search)",
+      "filer": ["services/openclaw/lab/deploy/companion-search-server.mjs"],
+      "fran": "RADERA",
+      "till": "OSAKER",
+      "bevis": "services/openclaw/lab/deploy/start-gateway.mjs:9 importerar createSearchServer ur filen och :192 lyssnar på 18790 med den, så Gateway startar inte utan filen. Filens rad 138 tar emot POST /dashboard, och services/openclaw/lab/src/studio-admin.mjs:175 anropar just den porten och vägen. Dockerfile.gateway:5 kopierar filen; tools/backup-render-state.mjs:8 och deploy/dashboard-handoff.test.mjs:8 importerar den. Bara delen /search är död (ingen anropare, prisuppgiften gällde till 2026-10-21). Filen följer beslutet om Gateway och dashboard; provet companion-search-server.test.mjs förblir RADERA.",
+      "sakerhet": 5
+    },
+    {
+      "omrade": "studio-tal",
+      "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)",
+      "filer": [
+        "apps/studio/lib/runway/jobs.mjs",
+        "apps/studio/lib/runway/journal.mjs",
+        "apps/studio/lib/runway/paths.mjs",
+        "apps/studio/lib/runway/errors.mjs",
+        "apps/studio/lib/runway/recipes.mjs",
+        "apps/studio/lib/runway/recipes.d.mts",
+        "apps/studio/lib/runway/references.mjs",
+        "apps/studio/lib/runway/space-local.mjs",
+        "apps/studio/lib/runway/tools.mjs",
+        "apps/studio/lib/env.mjs",
+        "apps/studio/lib/platform.mjs",
+        "apps/studio/lib/platform.d.mts",
+        "apps/studio/test/runway-jobs.test.mjs",
+        "apps/studio/test/env-key.test.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "bevis": "services/studio-worker/pipelines/snabblage/step.mjs:30 laddar bara lib/runway/submit.mjs ur Studio, och submit.mjs importerar bara apps/admin/lib/runway-client.mjs. jobs.mjs laddas av workern bara i pipelines/snabblage/lib/studiojobb.mjs:18, som importeras av bakgrund.mjs:11, loopar.mjs:9 och stol.mjs:8. Alla fyra är redan dömda RADERA i worker-gpu. submit.mjs är alltså den enda filen i gruppen på den levande vägen och förblir OSAKER. Måste ändras samtidigt: STUDIO_APP_FILES i services/studio-worker/kinds/snabblage.mjs:94 kräver att jobs.mjs finns, annars nekas dealersteget; apps/studio/test/v3-manifest.test.mjs:10 importerar readTools ur runway/tools.mjs. Regeln att ett betalt anrop skickas högst en gång, mot en godkänd sha256, bör skrivas in som krav.",
+      "sakerhet": 5
+    },
+    {
+      "omrade": "studio-tal",
+      "grupp": "Klippkartans fack och tidslinje",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "bevis": "Workerns enda laddning är timeline.mjs i services/studio-worker/pipelines/snabblage/lib/scen.mjs:47, och scen.mjs är dömd RADERA. Övriga läsare är recipes.mjs, coordinates/validate.mjs, scen- och exportkoden och gruppens egna prov, alla RADERA efter den här granskningen. Existenskravet på lib/clipmap/timeline.mjs i kinds/snabblage.mjs:94 måste bort samtidigt.",
+      "sakerhet": 5
+    },
+    {
+      "omrade": "studio-tal",
+      "grupp": "Koordinatschema och bordsgeometri",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "bevis": "Workerns enda laddning är validate.mjs i services/studio-worker/pipelines/snabblage/lib/scen.mjs:46, och scen.mjs är dömd RADERA liksom provet snabb-scen.test.mjs:9-10. apps/studio/lib/coordinates/room-contract.mjs:1 säger att filen är en port av Palma Lounges rumskontrakt, alltså dagens innehåll. Existenskraven på lib/coordinates/validate.mjs och scene/geometry.mjs i kinds/snabblage.mjs:94 måste bort samtidigt.",
+      "sakerhet": 5
+    },
+    {
+      "omrade": "studio-tal",
+      "grupp": "Lokalt koordinat- och medielager",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "bevis": "Sökning på alla statiska importer: läsarna är runway/jobs.mjs (rad 15 och 22, RADERA enligt ovan), space-web, webblagret, routes, export, scensidan, medieimporten och prov, alla RADERA. Inget steg i workern laddar lagret utom genom jobs.mjs.",
+      "sakerhet": 5
+    },
+    {
+      "omrade": "worker-gpu",
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/queue.mjs",
+        "services/studio-worker/lib/runner.mjs",
+        "services/studio-worker/lib/journal.mjs",
+        "services/studio-worker/lib/http.mjs",
+        "services/studio-worker/lib/log.mjs",
+        "services/studio-worker/lib/config.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "IN",
+      "bevis": "Bedömning, inte bevisat krav. lib/runner.mjs createStudioWorker tar kö, lager, jobbtyper och definitioner som argument, och lib/queue.mjs (atomisk hämtning med SKIP LOCKED, lease och hantering av övergivna jobb) saknar dealerlogik. nystart/inventering/krav-games-dealerkedja.md:189 kräver jobb och köp i databasen, och tabellen Vad händer med koden där sätter games jobbkö (processminne och fillås) under Skriv om. En hållbar kö behövs alltså oavsett hur dealern skapas. main.mjs, kinds/index.mjs och kinds/echo.mjs förblir OSAKER, eftersom de kopplar in dagens jobbtyper. config.mjs behöver rensas på namnen för Runway, RunPod och ElevenLabs. Följer med om kön tas in, i andra områden: den generella delen av packages/studio-registry/server/studio-jobs-contract.mjs, studio-job-blob.mjs och ops/neon-studio/025-studio-jobs.sql. Faller om ledaren väljer en annan kö.",
+      "sakerhet": 3
+    },
+    {
+      "omrade": "worker-gpu",
+      "grupp": "Prov för jobbmotorn",
+      "filer": ["services/studio-worker/test/worker.test.mjs"],
+      "fran": "OSAKER",
+      "till": "IN",
+      "bevis": "Raderna 13-18 importerar runner, queue, http, config, log och journal: provet gäller beteendet hos de sex filerna ovan och följer deras dom. Rad 19 importerar WORKER_KINDS ur kinds/index.mjs och måste kopplas om. De andra tre proven i gruppen förblir OSAKER; shutdown-and-storage.test.mjs:13-15 blandar in snabblage och filmbanken och behöver delas.",
+      "sakerhet": 3
+    }
+  ],
+  "stickprov": [
+    {"fil": "apps/speech/service.mjs", "dom": "IN", "haller": true, "not": "vercel.json skickar /shared-room/ till tjänsten speech och filen registrerar bordets WebSocket. Utdrag läst."},
+    {"fil": "apps/speech/server.mjs", "dom": "IN", "haller": true, "not": "Ingång till samma tjänst. Utdrag läst."},
+    {"fil": "apps/studio/next.config.mjs", "dom": "RADERA", "haller": true, "not": "Men IN-provet apps/admin/test/navigation/operator-slug-reserved.test.mjs importerar filen och måste ändras samtidigt. vercel.json och apps/admin/lib/studio-login-client.mjs, båda IN, namnger också appen."},
+    {"fil": "apps/studio/lib/snabb/client.mjs", "dom": "RADERA", "haller": true, "not": "Klient för sidan /studio/snabb mot Admins jobbväg. Huvudet läst."},
+    {"fil": "apps/studio/scene/events.mjs", "dom": "RADERA", "haller": true, "not": "Namngiven händelsekatalog för Palma. De första 30 raderna lästa."},
+    {"fil": "apps/studio/lib/runway/submit.mjs", "dom": "OSAKER", "haller": true, "not": "Laddas av step.mjs:30. Enda Runway-filen i Studio på den levande vägen."},
+    {"fil": "apps/studio/lib/v3/manifest.mjs", "dom": "OSAKER", "haller": true, "not": "Laddas av workerns lib/v3.mjs:9-10, som dealersteget använder. measure.mjs likaså."},
+    {"fil": "apps/studio/lib/runway/jobs.mjs", "dom": "OSAKER", "haller": false, "not": "Nås bara genom steg som redan är dömda RADERA. Se ändringen."},
+    {"fil": "apps/studio/lib/clipmap/slots.mjs", "dom": "OSAKER", "haller": false, "not": "Se ändringen för klippkartan."},
+    {"fil": "apps/studio/lib/coordinates/room-contract.mjs", "dom": "OSAKER", "haller": false, "not": "Rad 1: port av Palma Lounges kontrakt."},
+    {"fil": "apps/studio/test/runway-recipes.test.mjs", "dom": "RADERA", "haller": true, "not": "Låser payload och priser. Provnamn och utdrag lästa."},
+    {"fil": "apps/studio/test/export-plan.test.mjs", "dom": "RADERA", "haller": true, "not": "Provar videoexporten, som är RADERA. Bara provnamnen lästa."},
+    {"fil": "services/studio-worker/pipelines/snabblage/lib/studiojobb.mjs", "dom": "RADERA", "haller": true, "not": "Importeras bara av bakgrund, loopar och stol."},
+    {"fil": "services/studio-worker/pipelines/snabblage/lib/scen.mjs", "dom": "RADERA", "haller": true, "not": "Ingår inte i snabbkedjans steg (studio-jobs-contract.mjs:319: plan, portratt, dealer, klippkarta, import). Kan ännu köas genom det generella jobb-API:t."},
+    {"fil": "services/studio-worker/pipelines/snabblage/lib/entreUtgang.mjs", "dom": "RADERA", "haller": true, "not": "Steget kräver studioServer, som är false i workern; test/media.test.mjs visar att det nekas."},
+    {"fil": "services/studio-worker/pipelines/snabblage/mallar/scen-nordisk-vera.scene.json", "dom": "RADERA", "haller": true, "not": "Namngivet innehåll: Vera, nordisk miljö, bord N2. Början läst."},
+    {"fil": "services/studio-worker/tools/upload-bank.mjs", "dom": "RADERA", "haller": true, "not": "Hårdkodade hashar för bankerna paow och astrid2."},
+    {"fil": "services/studio-worker/tools/tal-korare.mjs", "dom": "RADERA", "haller": true, "not": "Lokal körare för en egen GPU. tal-upload.mjs i samma grupp läses av tools/merge-train.mjs:51 (RADERA) och tools/tal-status.mjs (OSAKER); den senare måste kopplas loss om den behålls."},
+    {"fil": "services/studio-worker/test/image.test.mjs", "dom": "RADERA", "haller": true, "not": "Låser COPY-rader och YAML."},
+    {"fil": "services/studio-worker/pipelines/snabblage/lib/paket.mjs", "dom": "OSAKER", "haller": true, "not": "byggKlippkarta används av det levande steget klippkarta."},
+    {"fil": "services/studio-worker/pipelines/snabblage/lib/dealer.mjs", "dom": "OSAKER", "haller": true, "not": "Betalt steg i dagens kedja; följer beslut 1."},
+    {"fil": "services/studio-worker/kinds/talplats.mjs", "dom": "OSAKER", "haller": true, "not": "Köas av Admins väg för talplats; följer beslut 2. Huvudet läst."},
+    {"fil": "services/moving-gpu-worker/serverless.py", "dom": "OSAKER", "haller": true, "not": "Domen håller, men läsarens skäl att rörligt tal är avstängt i produktionen stämmer inte med docs/NEXT-AGENT.md: där har Maud, Vera och Blankurius tal i Sparläge med egna GPU-platser. Uppgiften är från 11 november; produktionen är inte kontrollerad."},
+    {"fil": "services/moving-gpu-worker/vendor/motor.py", "dom": "OSAKER", "haller": true, "not": "source.json anger ingen egen licens för motorn. Bör redas ut innan den tas in."},
+    {"fil": "services/openclaw/lab/deploy/companion-search-server.mjs", "dom": "RADERA", "haller": false, "not": "Gateway startar inte utan filen. Se ändringen."},
+    {"fil": "services/openclaw/lab/src/server.mjs", "dom": "OSAKER", "haller": true, "not": "Levande: /api/product/speech, /api/product/probe och /api/studio/advice. Labbvägarna /api/decide, /api/chat, /api/presentation, /api/catalog och /api/scenarios saknar anropare och kan falla oavsett beslut."},
+    {"fil": "services/openclaw/lab/src/studio-admin.mjs", "dom": "OSAKER", "haller": true, "not": "Följer beslut 4. Rad 175 anropar sökhjälparens /dashboard."},
+    {"fil": "services/openclaw/lab/deploy/start-gateway.mjs", "dom": "OSAKER", "haller": true, "not": "Följer beslut 3 och 4."},
+    {"fil": "services/openclaw/lab/src/store.mjs", "dom": "RADERA", "haller": true, "not": "Sparar bara labbkatalogen. server.mjs måste sluta använda den samtidigt."},
+    {"fil": "services/openclaw/lab/config/catalog.json", "dom": "RADERA", "haller": true, "not": "Labbets redigerbara mappning, revision lab.2026-09-20.1. Början läst."},
+    {"fil": "services/openclaw/lab/fixtures/scenarios.json", "dom": "RADERA", "haller": true, "not": "Läses bara av labbvägarna."},
+    {"fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-chat.md", "dom": "RADERA", "haller": true, "not": "Ingen anropare utanför labbet till chattvägen."},
+    {"fil": "services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md", "dom": "RADERA", "haller": true, "not": "Daterad 2026-09-20. manifest.json lägger in den i operatörsrollen, så manifestet måste ändras samtidigt."},
+    {"fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-speech.md", "dom": "OSAKER", "haller": true, "not": "Rollen bakom dealerns svar; följer beslut 3."},
+    {"fil": "services/openclaw/lab/test/server.test.mjs", "dom": "OSAKER", "haller": true, "not": "Blandar labbprov med prov för säkerhet och mot dubbel betalning; behöver delas om servern behålls."}
+  ],
+  "beslut": [
+    "Ska dagens kedja från foto till film (snabbjobb, Dealer Factory, Runway, filmbanker) bort när dealrar skapas från games? Ja: snabbkedjan, Dealer Factory och resten av apps/studio raderas. Nej: kedjan lever vidare bredvid den nya dealerytan och måste underhållas.",
+    "Ska dealern tala, med inspelade repliker och rörligt tal? Ja: talworkern, talbank, repliker och talplats behålls och anpassas till den nya dockan. Nej: allt det raderas, och GPU-platserna för Maud, Vera, Blankurius och Pamela avvecklas i ett eget steg.",
+    "Ska dealern svara i chatten med AI? Ja: en liten svarstjänst med talrollens regler behålls och resten av labbet faller. Nej: services/openclaw raderas, och även packages/director när läsarna kopplats loss (bland annat shared-room-service.mjs och Admins http-guard.mjs, som båda är IN).",
+    "Ska OpenClaws egen dashboard och agentadministration finnas kvar i Admin? Ja: dashboardvägen behålls och den döda sökdelen skärs bort. Nej: dashboardproxyn, överlämningen, fjärradministrationen och operatörsrollen raderas."
+  ],
+  "allvarligast": [
+    "companion-search-server.mjs var dömd RADERA, men start-gateway.mjs:9 importerar den: utan filen startar inte Gateway, och då försvinner dealerns AI-svar och dashboarden.",
+    "42 filer i Studios bibliotek stod som OSAKER för att workern laddar dem, men de nås bara genom steg som redan är dömda RADERA. Bara runway/submit.mjs och v3-filerna är levande. Listan STUDIO_APP_FILES i kinds/snabblage.mjs:94 måste kortas samtidigt, annars nekas dealersteget.",
+    "Jobbkön i studio-worker var bunden till beslutet om dagens dealerkedja, men är generell och täcker det games saknar (kön ligger där i processminne och fillås). Bedömning med säkerhet 3."
+  ]
+}

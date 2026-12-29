@@ -1,0 +1,1525 @@
+{
+ "id": "spelmotor",
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "vad": "services/game är Node-servern på Render (croupier-v3) som äger blackjack (ensambord och delat bord), roulette, spelarkonton, demoplånbok, partner-API och bolagens publika bordskatalog. Samma process serverar den statiska spelklienten, publicerad media och ett stort tal- och chattlager (OpenClaw, TTS, RunPod-läppsynk) samt några motorjobb åt Admin. Koden är ren JavaScript (.mjs) mot PostgreSQL; bara public/ (utanför detta område) är webbläsarkod.",
+ "ingangar": [
+  {
+   "fil": "services/game/server.mjs",
+   "typ": "docker",
+   "vad": "Startas av ops/cloud/start.mjs i containern ops/cloud/Dockerfile.game och bär alla HTTP- och WebSocket-vägar."
+  },
+  {
+   "fil": "services/game/server.mjs",
+   "typ": "route",
+   "vad": "Spelarvägar: /api/auth/*, /api/player, /api/deposit, /api/currency, /api/history, /api/table, /api/roulette/table, /api/profile, /chat, /api/chat/memory."
+  },
+  {
+   "fil": "services/game/server.mjs",
+   "typ": "route",
+   "vad": "Delat bord och lobby: /api/shared-room/*, WebSocket-uppgradering, /api/operators*, /api/operator/appearance, /{bolag}/{spel}/{spelbord}, /api/presentation/*."
+  },
+  {
+   "fil": "services/game/server.mjs",
+   "typ": "route",
+   "vad": "Maskin- och Admin-vägar: /api/v1/* (partner), /api/studio-game/command, /api/studio-clip-fit, /api/studio-lobby-media, /api/moving-speech-trial, /__cloud/shared-room-health, /api/auth/lab/check."
+  },
+  {
+   "fil": "services/game/package.json",
+   "typ": "ci",
+   "vad": "Installeras av .github/actions/install-dependencies och provas av croupier.yml och product-container-check.yml; har inga skript."
+  },
+  {
+   "fil": "services/game/games/core-boundary.json",
+   "typ": "hook",
+   "vad": "Kontrolleras av .githooks/pre-commit-full (sviten gameplay) via tools/core-boundary.mjs."
+  }
+ ],
+ "grupper": [
+  {
+   "namn": "Blackjack: regelkärna och sko",
+   "filer": [
+    "services/game/games/blackjack/core.mjs",
+    "services/game/games/blackjack/round.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Ren regelkärna utan SQL, nät eller klocka; importeras av det delade bordets koordinator.",
+   "lasare": [
+    "services/game/games/blackjack/native/shoe-game.mjs",
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "services/game/public/blackjack.mjs"
+   ],
+   "beror_pa": [
+    "packages/shared/blackjack-shoe-rules.mjs"
+   ],
+   "ny_plats": "spel/blackjack/kärna",
+   "ts": "latt",
+   "skyddat": [
+    "Servern äger kort, sko, utfall och utbetalning",
+    "S17, 3:2, försäkring 2:1, split till 4 händer, sidoinsatser Perfect Pairs och 21+3, upp till 7 boxar",
+    "Dolda kort röjs inte före avräkning",
+    "Kärnan har ingen egen slumpkälla och ingen reserv"
+   ]
+  },
+  {
+   "namn": "Slumpport för spelen",
+   "filer": [
+    "services/game/games/secure-random.mjs"
+   ],
+   "dom": "IN",
+   "skal": "All spelavgörande slump går genom den, från packages/game-rng i säkert läge.",
+   "lasare": [
+    "services/game/games/blackjack/core.mjs",
+    "services/game/games/blackjack/native/shoe-game.mjs",
+    "services/game/games/blackjack/table/postgres-runtime.mjs",
+    "services/game/games/roulette/index.mjs",
+    "services/game/games/roulette/room.mjs"
+   ],
+   "beror_pa": [
+    "packages/game-rng/index.mjs"
+   ],
+   "ny_plats": "spel/slump",
+   "ts": "latt",
+   "skyddat": [
+    "CSPRNG utan seed i produktion",
+    "Deterministiska lägen vägras i produktion",
+    "Varje dragning har verifierbart journalkvitto",
+    "Fel i slumpkällan rullar tillbaka transaktionen"
+   ]
+  },
+  {
+   "namn": "Skobevis och revisionskedja",
+   "filer": [
+    "services/game/games/blackjack/shoe-proof.mjs",
+    "services/game/games/blackjack/table/audit-chain.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Commit/reveal och hashkedja som både motorn och Admins bevisvy läser.",
+   "lasare": [
+    "apps/admin/lib/shared-table-proof-readout.mjs",
+    "services/game/games/blackjack/core.mjs",
+    "services/game/games/blackjack/native/shoe-game.mjs",
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "services/game/games/blackjack/table/postgres-store.mjs"
+   ],
+   "beror_pa": [
+    "packages/game-rng/index.mjs",
+    "packages/shared/blackjack-shoe-rules.mjs"
+   ],
+   "ny_plats": "spel/blackjack/bevis",
+   "ts": "latt",
+   "skyddat": [
+    "Commit/reveal för skon",
+    "Oföränderlig hashkedja; serialiseringen måste vara bytekompatibel med sparade rader eller så nollställs datan medvetet"
+   ]
+  },
+  {
+   "namn": "Spelkärnans importgräns",
+   "filer": [
+    "services/game/games/core-boundary.json"
+   ],
+   "dom": "IN",
+   "skal": "Manifest som tools/core-boundary.mjs kontrollerar och som ops/cloud/start.mjs hashar till coreSha.",
+   "lasare": [
+    "ops/cloud/start.mjs",
+    "tools/core-boundary.mjs",
+    "tools/merge-train.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "spel/blackjack/kärna (gränsregel, skrivs om för nya sökvägar)",
+   "ts": "latt",
+   "skyddat": [
+    "Kärnan får inte importera presentation, tal eller prov; undantagslistan får bara krympa"
+   ]
+  },
+  {
+   "namn": "Delat bord: koordinator och portar",
+   "filer": [
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "services/game/games/blackjack/table/ports.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Platser, kommandon, ticks, låsplan och avräkning för det delade bordet; 970 rader som måste delas från presentationsberoenden.",
+   "lasare": [
+    "services/game/games/blackjack/presentation/outbox-presentation.mjs",
+    "services/game/games/blackjack/presentation/postgres-receiver.mjs",
+    "services/game/games/blackjack/table/postgres-runtime.mjs",
+    "services/game/games/blackjack/table/postgres-store.mjs",
+    "services/game/games/blackjack/table/postgres-wallet.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/native-room-game-budget.mjs",
+    "packages/shared/blackjack-shoe-rules.mjs"
+   ],
+   "ny_plats": "spel/blackjack/bord",
+   "ts": "svar",
+   "skyddat": [
+    "Idempotenta kommandokvitton med fingeravtryck",
+    "Låsordning global, rum, spelare",
+    "Unik ledger-nyckel per effekt",
+    "Tick-idempotens",
+    "Behörighet prövas per kommando",
+    "Fullt bord, paus (spelpaus 24 h) och frånvaroregler"
+   ]
+  },
+  {
+   "namn": "Delat bord: Postgres-lagring, plånbok och schemaläggare",
+   "filer": [
+    "services/game/games/blackjack/table/postgres-store.mjs",
+    "services/game/games/blackjack/table/postgres-wallet.mjs",
+    "services/game/games/blackjack/table/postgres-runtime.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Atomisk transaktion för bord och pengar, anropad av shared-room-service.",
+   "lasare": [
+    "services/game/shared-room/shared-room-service.mjs"
+   ],
+   "beror_pa": [
+    "packages/storage/server/postgres-transaction-context.mjs"
+   ],
+   "ny_plats": "spel/blackjack/bord/lagring och plånbok",
+   "ts": "latt",
+   "skyddat": [
+    "En transaktion för rumstillstånd, plånbok, kvitto, revision och outbox",
+    "pg_advisory_xact_lock och SELECT FOR UPDATE i sorterad ordning",
+    "Reservationer och tillgängligt saldo",
+    "source_key + fingeravtryck stoppar dubbelbokning",
+    "Belopp räknas i hela ören"
+   ]
+  },
+  {
+   "namn": "Delat bord: händelser till presentation (outbox och mottagare)",
+   "filer": [
+    "services/game/games/blackjack/presentation/outbox-presentation.mjs",
+    "services/game/games/blackjack/presentation/postgres-receiver.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Levererar committade spelhändelser till rummen i versionsordning; importeras av shared-room-service.",
+   "lasare": [
+    "services/game/shared-room/shared-room-service.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/shared-room-replay.mjs",
+    "packages/presentation/runtime/media-family-resolver.mjs",
+    "packages/storage/server/postgres-transaction-context.mjs"
+   ],
+   "ny_plats": "spel/blackjack/bord/händelser",
+   "ts": "svar",
+   "skyddat": [
+    "Leverans först efter COMMIT",
+    "Monoton version per rum; gammal plan appliceras aldrig"
+   ]
+  },
+  {
+   "namn": "Spelhändelser och resultatrepliker",
+   "filer": [
+    "services/game/presentation/partner-presentation.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Koordinatorn bygger varje händelseplan med presentationEvents; repliknamnen bör skiljas ut när talbeslutet är fattat.",
+   "lasare": [
+    "services/game/games/blackjack/native/postgres-native-table.mjs",
+    "services/game/games/blackjack/presentation/outbox-presentation.mjs",
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "services/game/shared-room/shared-room-filmed-steps.mjs",
+    "services/game/storage/async-partner-api.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "spel/blackjack/händelser",
+   "ts": "latt",
+   "skyddat": [
+    "Servern väljer resultatrepliken, aldrig klienten",
+    "En replik sägs inte när den är falsk för flertalet händer",
+    "Kontraktet packages/presentation/contracts/engine-signals.json pekar hit"
+   ]
+  },
+  {
+   "namn": "Ensambordet /api/table (native adapter)",
+   "filer": [
+    "services/game/games/blackjack/native/shoe-game.mjs",
+    "services/game/games/blackjack/native/postgres-native-table.mjs",
+    "services/game/presentation/native-observation-publisher.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Andra blackjackvägen bredvid delade bordet; levande (klienten och partner-API:t anropar den). Beslut: ska ensambordet och partnerrundorna finnas kvar, eller bara delade bordet?",
+   "lasare": [
+    "services/game/public/blackjack-table-client.mjs",
+    "services/game/server.mjs",
+    "services/game/storage/async-partner-api.mjs"
+   ],
+   "beror_pa": [
+    "packages/shared/blackjack-shoe-rules.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Plånbok, sko, kvitto och utfallslogg i samma transaktion",
+    "Spelarraden låses FOR UPDATE",
+    "Publicering efter commit kan aldrig fälla kommandot",
+    "Sparade pågående rundor i blackjack_tables"
+   ]
+  },
+  {
+   "namn": "Roulette",
+   "filer": [
+    "services/game/games/roulette/index.mjs",
+    "services/game/games/roulette/rules.mjs",
+    "services/game/games/roulette/room.mjs",
+    "services/game/games/roulette/access.mjs",
+    "services/game/games/roulette/storage.mjs",
+    "services/game/games/roulette/http.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Levande via /api/roulette/table och /roulette, men målprodukten har ett spel. Beslut: ska roulette bort? Om ja: RADERA hela gruppen.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/player-lobby.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/studio-registry/server/private-media-revalidation.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Serverägt utfall via slumpporten",
+    "Plånbok och spinn i samma transaktion",
+    "Partnersessioner nekas roulette"
+   ]
+  },
+  {
+   "namn": "Roulette: prototypspecifikation och README",
+   "filer": [
+    "services/game/games/roulette/media-specification.json",
+    "services/game/games/roulette/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Ingen kod läser specifikationen (prototypunderlag för en bordsbild) och README är bara en länk till docs.",
+   "lasare": [],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Serverns ingång och HTTP-router",
+   "filer": [
+    "services/game/server.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Entrypunkten i Render-containern; 1313 rader som blandar router, admin-JWT, demoplånbok, chatt, roulette, tal och statiska filer och måste delas upp.",
+   "lasare": [
+    "ops/cloud/Dockerfile.game",
+    "ops/cloud/config.mjs",
+    "test/access/public-layer-assets.mjs",
+    "test/fixtures/engine-qa.mjs",
+    "test/fixtures/engine-studio-policy-register.mjs",
+    "test/operators/table-address-api.mjs",
+    "test/presentation/runtime/local-presentation.mjs",
+    "test/speech/moving/moving-speech-runtime.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/game-entry.mjs",
+    "packages/navigation/operator-entry.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/contracts/chat-response.mjs",
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/game-selection.mjs",
+    "packages/presentation/public-modules.mjs",
+    "packages/presentation/server/clip-fit-measurement.mjs",
+    "packages/presentation/server/frozen-dealer-presentation.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/lobby-media-derivation.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/speech-reply-library.mjs",
+    "packages/presentation/server/speech-reply-repository.mjs",
+    "packages/storage/server/player-administration.mjs",
+    "packages/studio-access/server/account-credentials.mjs",
+    "packages/studio-access/server/bo-auth-epoch.mjs",
+    "packages/studio-access/server/craig-identity.mjs",
+    "packages/studio-access/studio-native-auth.mjs",
+    "services/game/public/game-entry-contract.mjs"
+   ],
+   "ny_plats": "server/http (router, inloggning, plånbok, spelkommandon var för sig)",
+   "ts": "svar",
+   "skyddat": [
+    "Demoplånbokens insättning och valutabyte i transaktion med ledger och FOR UPDATE",
+    "Admin-JWT: signatur, utgång, source_stamp, auth_epoch och aktuell roll prövas varje gång",
+    "Utloggning höjer auth_epoch",
+    "Origin-kontroll på alla spelar-POST och 401 utan session",
+    "Nyckel till bolag prövas före session vid partnerstart",
+    "Databasfel blir 503 utan diagnostik till webbläsaren",
+    "Byte av lösenord/status/nyckel avbryter spelarens sessioner",
+    "Första superadmin bootstrappas bara mot tom användartabell"
+   ]
+  },
+  {
+   "namn": "Avstängning och WebSocket-fördelning",
+   "filer": [
+    "services/game/graceful-shutdown.mjs",
+    "services/game/http/game-upgrade-dispatcher.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Används av servern och ops/cloud för ordnad avstängning och en ägare per upgrade.",
+   "lasare": [
+    "ops/cloud/process-group.mjs",
+    "ops/cloud/start.mjs",
+    "services/game/server.mjs",
+    "services/game/speech/generated/speech-journal-runtime.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "server/livscykel",
+   "ts": "latt",
+   "skyddat": [
+    "Pågående kommandon och journaler sparas innan databasen stängs",
+    "Varje upgrade-ägare prövar själv origin och autentisering"
+   ]
+  },
+  {
+   "namn": "Manifest och lås",
+   "filer": [
+    "services/game/package.json",
+    "services/game/package-lock.json"
+   ],
+   "dom": "IN",
+   "skal": "Containern installerar exakt detta paket (pg, ws, @vercel/blob).",
+   "lasare": [
+    "ops/cloud/Dockerfile.game",
+    ".github/actions/install-dependencies/action.yml",
+    ".github/workflows/product-container-check.yml",
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "server (paketmanifest)",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Pensionerade publika vägar",
+   "filer": [
+    "services/game/http/retired-public-routes.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Bara 410-svar för gamla BO-generatorn och lokala dealrar; en ren stomme har inga gamla adresser att skydda.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Partnerstart till spelet",
+   "filer": [
+    "services/game/http/game-start.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Används bara av ?launch= från partner-API:t. Beslut: ska externa bolag starta spelet med signerad länk?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/game-entry.mjs",
+    "packages/navigation/operator-entry.mjs",
+    "packages/navigation/operator-slug.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Startuppgifter överlever aldrig i adressen",
+    "Landar hos nyckelns bolag"
+   ]
+  },
+  {
+   "namn": "Partner-API v1 (extern integration)",
+   "filer": [
+    "services/game/storage/async-partner-api.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Externa bolags nycklar, plånbok, historik och SSE; målprodukten nämner Partnerportalen men inte detta API. Beslut: ska externt integrations-API finnas?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/studio-access/display-name.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "HMAC-signatur med tidsfönster och IP-lista",
+    "Nyckel bunden till ett bolag",
+    "Rotation/återkallning stänger strömmar",
+    "Externa plånbokskommandon vägras uttryckligt",
+    "Hemlighet visas en gång"
+   ]
+  },
+  {
+   "namn": "Spelarkonton och sessioner",
+   "filer": [
+    "services/game/storage/async-player-auth.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Inloggning, registrering och sessioner för spelaren; skapas av servern och bär partnerbindningen.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/storage/server/player-operator.mjs",
+    "packages/studio-access/server/account-credentials.mjs",
+    "services/game/public/player-account-rules.mjs"
+   ],
+   "ny_plats": "konton/sessioner",
+   "ts": "svar",
+   "skyddat": [
+    "Sessionscookie HttpOnly, sparad som digest",
+    "Registreringsbudget per klientnät",
+    "Kontostatus stoppar session",
+    "Partnersession bär nyckelns bolag och stämpel",
+    "Gamla bo:-sessioner godtas inte"
+   ]
+  },
+  {
+   "namn": "Bolagsbindning och Admin-session",
+   "filer": [
+    "services/game/access/partner-operator.mjs",
+    "services/game/access/administrator-session.mjs",
+    "services/game/storage/shared-command-auth.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Avgör vem som får styra vilket bord; importeras av servern, rumsåtkomsten, uppgraderingen och inloggningen.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-access.mjs",
+    "services/game/shared-room/shared-room-upgrade.mjs",
+    "services/game/storage/async-partner-api.mjs",
+    "services/game/storage/async-player-auth.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/operator-entry.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "konton/behörighet och bolag",
+   "ts": "latt",
+   "skyddat": [
+    "Bolagsisolering: en nyckel öppnar bara sitt bolags bord",
+    "Okänt eller pausat bolag vägras",
+    "Nyckelraden låses mellan spelare och session vid kommando",
+    "Exakt en admin-cookie, aktuell stämpel och epoch"
+   ]
+  },
+  {
+   "namn": "Signerade Admin-kommandon till motorn",
+   "filer": [
+    "services/game/studio/studio-game-commands.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Admin på Vercel styr spelarkonton och partnernycklar här via /api/studio-game/command, trots studio-namnet.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/shared/studio-game-command.mjs",
+    "packages/studio-access/studio-access-policy.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "konton/administrationskommandon",
+   "ts": "latt",
+   "skyddat": [
+    "Signatur med delad ingresshemlighet och timingsäker jämförelse",
+    "Nonce och ändring i samma transaktion så att omspelning inte krediterar två gånger",
+    "Rollkrav per kommando",
+    "Städning efter commit kan inte fälla kommandot"
+   ]
+  },
+  {
+   "namn": "Databaspool och beloppskontroll",
+   "filer": [
+    "services/game/storage/postgres-store.mjs",
+    "services/game/storage/deposit-amount.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Motorns enda väg till Postgres (TLS verify-full, skild från zones) och den gemensamma beloppsvalideringen.",
+   "lasare": [
+    "ops/cloud/config.mjs",
+    "services/game/server.mjs",
+    "services/game/storage/async-partner-api.mjs",
+    "tools/seed-studio-registry.mjs"
+   ],
+   "beror_pa": [
+    "ops/neon-game/product-schema.sql",
+    "packages/storage/server/postgres-store.mjs",
+    "pg"
+   ],
+   "ny_plats": "data/postgres och plånbok",
+   "ts": "latt",
+   "skyddat": [
+    "Certifikatverifiering",
+    "Schema kontrolleras vid start och installeras aldrig av motorn",
+    "Belopp med bråkdelar av ören vägras"
+   ]
+  },
+  {
+   "namn": "Spelarhistorik, resultat och profil",
+   "filer": [
+    "services/game/storage/async-player-results.mjs",
+    "services/game/player/player-history.mjs",
+    "services/game/player/player-profile.mjs",
+    "services/game/player/player-surface.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Lobbyns profil och historik via /api/history och /api/profile.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "spelare/profil och historik",
+   "ts": "latt",
+   "skyddat": [
+    "Endast auktoritativa rundresultat räknas, inte insättningar",
+    "Spelaren ser bara sina egna rader; inga interna id:n i svaret",
+    "Saldo och valuta ägs av servern",
+    "Vid bordet visas bara valt visningsnamn, aldrig inloggningsnamn eller e-post"
+   ]
+  },
+  {
+   "namn": "Gästförhandsvisning",
+   "filer": [
+    "services/game/access/preview-session.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Skapar tillfällig spelare när DEMO_GUEST_ACCESS=1. Beslut: ska gäster kunna spela utan konto?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Endast när flaggan är satt",
+    "Cookie sparad som digest med utgång"
+   ]
+  },
+  {
+   "namn": "Lab-sessionskontroll",
+   "filer": [
+    "services/game/access/studio-lab-session.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Auktoriserar OpenClaw-labbets värd mot Admin-session. Beslut: ska labbet (services/openclaw/lab) finnas kvar?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Endast loopback och exakt värdnamn",
+    "Endast admin/superadmin"
+   ]
+  },
+  {
+   "namn": "Inloggnings- och spelsidans temaresurser",
+   "filer": [
+    "services/game/player/player-page-assets.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Serverar tokens, typsnitt och temaskript till den rena HTML-klienten. Beslut: behålls den statiska klienten eller byggs lobby och inloggning om i Next?",
+   "lasare": [
+    "apps/web/tools/player-ui-build.mjs",
+    "packages/ui/motion.css",
+    "packages/ui/tokens.css",
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/ui/motion.css",
+    "packages/ui/theme-mode.mjs",
+    "packages/ui/tokens.css"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Bolagens publika katalog och spelbordsadress",
+   "filer": [
+    "services/game/operators/public-operators.mjs",
+    "services/game/operators/public-operator-rooms.mjs",
+    "services/game/operators/table-address-api.mjs",
+    "services/game/storage/operator-package-reader.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Lobbyn listar bolag och bord via /api/operators och /{bolag}/{spel}/{spelbord}; demobolagen som importeras ska bort.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/game-entry.mjs",
+    "packages/navigation/operator-entry.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/navigation/table-address.mjs",
+    "packages/operators/contracts/demo-operators.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/operators/server/public-rooms.mjs",
+    "packages/presentation/contracts/operator-rooms-contract.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "bolag/katalog och bordsadresser",
+   "ts": "latt",
+   "skyddat": [
+    "Endast aktiva bolag och spelbara bord visas",
+    "Okänt bolag, okänt bord och lagringsfel ger samma 404",
+    "Bolagsläsning är scopad; lagringsfel visas aldrig för spelaren"
+   ]
+  },
+  {
+   "namn": "Bolagets förhandsbilder, utseende och publicerade lager",
+   "filer": [
+    "services/game/operators/public-operator-preview.mjs",
+    "services/game/operators/operator-appearance-api.mjs",
+    "services/game/storage/published-layer-assets.mjs",
+    "services/game/storage/layer-card-image.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Lobbybilder och utseende läses ur dagens publiceringspaket. Beslut: vilket materialformat ska bord och dealrar från games ha?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/operator-slug.mjs",
+    "packages/operators/server/public-rooms.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/game-lane-id.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/material-catalog.mjs",
+    "packages/presentation/contracts/operator-preview-contract.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/room-environment.mjs",
+    "packages/presentation/server/current-presentation-materials.mjs",
+    "packages/presentation/server/frozen-dealer-idle.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Anonym får bara lager som den publika katalogen publicerar",
+    "Byte verifieras mot sha256 före svar",
+    "Felkroppar röjer inte leverantören"
+   ]
+  },
+  {
+   "namn": "Privat Blob-läsare",
+   "filer": [
+    "services/game/storage/blob-media.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Tunn adapter för privat media med storlek och sha256; behövs för dealermedia oavsett format och läses av flera IN-vägar.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/speech/moving/moving-speech-bank-artifacts.mjs",
+    "services/game/storage/media-blob-index.mjs",
+    "services/game/storage/video-registry.mjs"
+   ],
+   "beror_pa": [
+    "@vercel/blob",
+    "packages/studio-registry/server/blob-reader.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs"
+   ],
+   "ny_plats": "data/media",
+   "ts": "latt",
+   "skyddat": [
+    "Privat lagring; bytes serveras bara efter behörighetskontroll och verifiering"
+   ]
+  },
+  {
+   "namn": "Studios medieregister och policyuppstart",
+   "filer": [
+    "services/game/storage/studio-runtime.mjs",
+    "services/game/storage/studio-media-runtime.mjs",
+    "services/game/storage/video-registry.mjs",
+    "services/game/storage/media-blob-index.mjs",
+    "services/game/storage/studio-revision-cache.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Kopplar motorn till Studios dokument och videoregister; delade bordet startar i dag inte utan dem. Beslut: vilket register ersätter Studio?",
+   "lasare": [
+    "services/game/presentation/presentation-api.mjs",
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "ops/neon-studio/migrations.mjs",
+    "packages/presentation/server/registered-dealer-idle.mjs",
+    "packages/presentation/server/studio-policy-runtime.mjs",
+    "packages/studio-registry/server/local-video-readers.mjs",
+    "packages/studio-registry/server/media-blob-index.mjs",
+    "packages/studio-registry/server/media-runtime.mjs",
+    "packages/studio-registry/server/registry-core.mjs",
+    "packages/studio-registry/server/registry-reader.mjs",
+    "tools/media-layout.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Scope (miljö + arbetsyta) på varje läsning",
+    "Cache ogiltigförklaras av radversion"
+   ]
+  },
+  {
+   "namn": "Webbens mediealias för git-filer",
+   "filer": [
+    "services/game/storage/web-media.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Övergångslösning för dagens git-medier som ändå ska bort.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/studio-registry/web-media-aliases.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Delade rum: tjänst och bolagsbunden rumsåtkomst",
+   "filer": [
+    "services/game/shared-room/shared-room-service.mjs",
+    "services/game/shared-room/shared-room-access.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Håller ihop bord, medlemskap och publicerad bordskonfiguration; tjänsten drar in tal och presentation och måste delas.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-upgrade.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/contracts/background-experience.mjs",
+    "packages/presentation/contracts/frozen-dealer-playback.mjs",
+    "packages/presentation/contracts/game-lane-id.mjs",
+    "packages/presentation/contracts/game-lanes.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/presentation-room.mjs",
+    "packages/presentation/server/current-presentation-materials.mjs",
+    "packages/presentation/server/frozen-presentation-capture.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/package-rooms.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/storage/server/postgres-transaction-context.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "spel/rum",
+   "ts": "svar",
+   "skyddat": [
+    "Bolagsisolering på rum",
+    "Partner från annat bolag vägras",
+    "Rum utan publicerade spelinställningar vägras",
+    "Konfiguration byts bara vid rundgräns",
+    "Flera instanser delar tillstånd via Postgres"
+   ]
+  },
+  {
+   "namn": "Delade rum: kanal, kommandon, HTTP och uppgradering",
+   "filer": [
+    "services/game/shared-room/shared-room-channel.mjs",
+    "services/game/shared-room/shared-room-command.mjs",
+    "services/game/shared-room/shared-room-command-contract.mjs",
+    "services/game/shared-room/shared-room-http.mjs",
+    "services/game/shared-room/shared-room-upgrade.mjs",
+    "services/game/shared-room/shared-room-origins.mjs",
+    "services/game/storage/pool-pressure.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Transporten som spelaren faktiskt använder: WebSocket-snapshots och /api/shared-room-kommandon.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-chat.mjs",
+    "services/game/shared-room/shared-room-opening-line.mjs",
+    "services/game/shared-room/shared-room-service.mjs",
+    "tools/run-f11-preview.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/shared-room-chat-reaction.mjs",
+    "services/game/public/shared-room-opening-speech.mjs",
+    "services/game/public/shared-room-recorded-line.mjs",
+    "ws"
+   ],
+   "ny_plats": "server/rumstransport",
+   "ts": "svar",
+   "skyddat": [
+    "Snapshot släpper bara uttryckligt publika fält",
+    "Rum och aktör väljs av servern, aldrig av klienten",
+    "Exakt origin och värd; storleksgräns på kroppen",
+    "Dolt kort skickas aldrig"
+   ]
+  },
+  {
+   "namn": "Delade rum: medietillstånd och publicerad presentation",
+   "filer": [
+    "services/game/shared-room/shared-room-presentation-access.mjs",
+    "services/game/shared-room/shared-room-presentation-context.mjs",
+    "services/game/shared-room/shared-room-presentation-http.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Ger spelaren tidsbegränsad läsrätt till rummets klipp och lager ur dagens paketformat. Beslut: paketformat för dealrar från games.",
+   "lasare": [
+    "services/game/presentation/presentation-api.mjs",
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-service.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/operator-slug.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/material-availability.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/room-game-config.mjs",
+    "packages/presentation/server/frozen-dealer-presentation.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/storage/server/postgres-transaction-context.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/private-media-revalidation.mjs",
+    "packages/studio-registry/server/storage-contract.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Läsrätt bunden till spelarsession, rum och paketrevision, aldrig längre än sessionen",
+    "Endast det rummet serverar kan läsas"
+   ]
+  },
+  {
+   "namn": "Delade rum: filmval, urval och repliktiming",
+   "filer": [
+    "services/game/shared-room/shared-room-presentation-selection.mjs",
+    "services/game/shared-room/shared-room-filmed-steps.mjs",
+    "services/game/presentation/filmed-deal-selection.mjs",
+    "services/game/presentation/filmed-deal-variant.mjs",
+    "services/game/shared-room/room-playback-condition.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Väljer filmade tagningar och gester för dagens klippbanker; koordinatorn importerar uppspelningsvillkoret. Beslut: hur ser dealerns media ut framöver?",
+   "lasare": [
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "services/game/presentation/presentation-api.mjs",
+    "services/game/shared-room/shared-room-chat-reactions.mjs",
+    "services/game/shared-room/shared-room-service.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/presentation/contracts/chat-clip-conditions.mjs",
+    "packages/presentation/contracts/native-room-filmed-choices.mjs",
+    "packages/presentation/contracts/native-room-filmed-planning.mjs",
+    "packages/presentation/contracts/room-game-config.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/runtime/filmed-deal-sequence.mjs",
+    "packages/presentation/runtime/recorded-speech-selection.mjs",
+    "packages/presentation/runtime/shoe-transitions.mjs",
+    "packages/presentation/server/idle-advice.mjs",
+    "packages/presentation/server/native-room-speech-clips.mjs",
+    "packages/studio-registry/server/storage-contract.mjs",
+    "services/game/public/dealer-filmed-profiles.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Val görs ur serverns committade händelser; dolda kort påverkar inget fält",
+    "Ingen AI eller nätanrop inne i speltransaktionen"
+   ]
+  },
+  {
+   "namn": "Delade rum: chatt, reaktioner och öppningsreplik",
+   "filer": [
+    "services/game/shared-room/shared-room-chat.mjs",
+    "services/game/shared-room/shared-room-chat-reactions.mjs",
+    "services/game/shared-room/shared-room-opening-line.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Dealerchatt och tal vid delat bord. Beslut: ska dealern chatta och tala i målprodukten?",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-service.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/presentation/contracts/budget-line.mjs",
+    "packages/presentation/contracts/chat-response.mjs",
+    "packages/presentation/contracts/shared-room-chat-reaction.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Biljett bara till frågeställaren",
+    "Behörighet prövas före och efter AI-anrop",
+    "Inget SQL-lås hålls över AI-anrop",
+    "Betald generering startar inte för en inaktuell fråga"
+   ]
+  },
+  {
+   "namn": "Filmfelsrapport från klienten",
+   "filer": [
+    "services/game/shared-room/shared-room-film-report.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Loggar uppspelningsfel för dagens filmklient. Beslut: följer det nya mediaformatet med samma klient?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Kräver inloggad spelare, takbegränsad, inga personuppgifter i logg"
+   ]
+  },
+  {
+   "namn": "Val av klient i HTML-sidan",
+   "filer": [
+    "services/game/shared-room/shared-room-entry.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Byter in delade bordets skript i den statiska HTML-sidan. Beslut: ensambord och statisk klient kvar eller inte?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/game-lane-id.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Bara serverns sparade rumsval kan slå på delat bord"
+   ]
+  },
+  {
+   "namn": "QA-kontext för delat bord",
+   "filer": [
+    "services/game/shared-room/shared-room-qa-context.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "registerSharedRoomQaContext anropas bara av prov; produktionskoden har en provkrok utan levande startare.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/studio-access/studio-scope.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Presentations-API, urval och komposition",
+   "filer": [
+    "services/game/presentation/presentation-api.mjs",
+    "services/game/presentation/presentation-selection.mjs",
+    "services/game/presentation/presentation-capabilities.mjs",
+    "services/game/presentation/composition-runtime.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Levande /api/presentation/* men byggt kring dagens Studio-projekt och klippmodell. Beslut: presentationsmodell för dealrar från games.",
+   "lasare": [
+    "ops/cloud/test/vercel-ingress.test.mjs",
+    "services/game/presentation/filmed-deal-variant.mjs",
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-presentation-selection.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/director/openclaw.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/compositor/compositor.js",
+    "packages/presentation/compositor/geometry.js",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/public-modules.mjs",
+    "packages/presentation/runtime/recorded-speech-selection.mjs",
+    "packages/presentation/runtime/registered-idle-policy.mjs",
+    "packages/presentation/server/director-transport.mjs",
+    "packages/presentation/server/idle-advice.mjs",
+    "packages/presentation/server/registered-idle-rules.mjs",
+    "packages/presentation/server/selection.mjs",
+    "packages/studio-registry/server/private-media-revalidation.mjs",
+    "packages/studio-registry/server/storage-contract.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Publicerade rum styr urvalet; spelarens läge kan varken vidga eller smalna",
+    "Privat media kräver session"
+   ]
+  },
+  {
+   "namn": "Studios motorjobb: klippassning och lobbymedia",
+   "filer": [
+    "services/game/studio/studio-clip-fit.mjs",
+    "services/game/studio/studio-lobby-media.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "ffmpeg-jobb för dagens Studio-kedja (Admin anropar /api/studio-clip-fit och /api/studio-lobby-media). Beslut: ersätter games-ytan dem? Då RADERA.",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/clip-fit-measure.mjs",
+    "packages/presentation/contracts/clip-fit-status.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/runtime/registered-idle.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Kräver Admin-session",
+    "Skriver ingenting; Admin sparar med CAS på revision",
+    "Ett jobb i taget, avbryts när anroparen går"
+   ]
+  },
+  {
+   "namn": "Dealerchatt: OpenClaw, ström och kontext",
+   "filer": [
+    "services/game/chat/openclaw-chat.mjs",
+    "services/game/chat/chat-response-stream.mjs",
+    "services/game/chat/director-settings.mjs",
+    "services/game/chat/registered-chat-context.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Ensambordets POST /chat och delade bordets chatt går till OpenClaw. Beslut: ska dealerchatten vara med?",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-chat.mjs",
+    "services/game/speech/moving/moving-speech-trial.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/conversation-memory.mjs",
+    "packages/director/engine.mjs",
+    "packages/director/generated-speech-text.mjs",
+    "packages/director/node/settings-reader.mjs",
+    "packages/director/product-speech.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/game-lane-id.mjs",
+    "packages/presentation/server/frozen-dealer-presentation.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Modellen får bara färskt publikt spelläge, aldrig klientens spelar-id eller påhittad historik",
+    "Dealern måste vara behörig i det publicerade rummet"
+   ]
+  },
+  {
+   "namn": "Chattminne och probe",
+   "filer": [
+    "services/game/storage/async-player-chat-memory.mjs",
+    "services/game/storage/async-player-probe-store.mjs",
+    "services/game/storage/async-probe-runtime.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Historik och faktaminne per spelare, dealer och bolag; probe-initiativen är redan pensionerade men koden bär minnet. Beslut: chattminne eller inte?",
+   "lasare": [
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/conversation-memory.mjs",
+    "packages/director/product-probe.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/probe-policy.mjs",
+    "packages/studio-access/studio-scope.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Minne scopat per spelare, dealer och bolag",
+    "Glöm mig måste vinna över pågående skrivning",
+    "Utgångstid på fakta"
+   ]
+  },
+  {
+   "namn": "Stillbildstal: ström, relä och workerbindning",
+   "filer": [
+    "services/game/speech/generated/generated-speech-stream.mjs",
+    "services/game/speech/generated/generated-speech-session.mjs",
+    "services/game/speech/generated/speech-journal-runtime.mjs",
+    "services/game/speech/relay.mjs",
+    "services/game/speech/auth.mjs",
+    "services/game/speech/worker-binding.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Pausad (STILL_IMAGE_SPEECH_PAUSED = true), inte uttryckligen pensionerad. Beslut: ska stillbildstalet någonsin återupptas? Annars RADERA.",
+   "lasare": [
+    "ops/cloud/test/websocket.test.mjs",
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/default-voice-profile.mjs",
+    "packages/presentation/contracts/speech-journal-constants.mjs",
+    "packages/presentation/server/speech-journal-lease.mjs",
+    "ws"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Kortlivad biljett bunden till ägare",
+    "Betalt GPU-arbete journalförs"
+   ]
+  },
+  {
+   "namn": "Chattsvarets talväg",
+   "filer": [
+    "services/game/speech/generated/generated-speech-chat.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "completeChatWithSpeech bär även textsvaret och ägarkontrollen för båda chattvägarna. Beslut: chatt och tal.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-chat.mjs",
+    "services/game/speech/moving/moving-speech-trial.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Ägare och runda kontrolleras före betald generering och före publicering"
+   ]
+  },
+  {
+   "namn": "Röstkällor och dealerns röstprofil",
+   "filer": [
+    "services/game/speech/pcm-source.mjs",
+    "services/game/speech/cartesia-source.mjs",
+    "services/game/speech/elevenlabs-source.mjs",
+    "services/game/speech/dealer-speech-runtime.mjs",
+    "services/game/speech/dealer-speech-reference.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "TTS-leverantörer och röstspärrar i dagens talkedja. Beslut: dealrarnas tal.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/speech/generated/generated-speech-stream.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/dealer-compositing.mjs",
+    "packages/presentation/contracts/dealer-speech-profile.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "Röst kräver uttryckligt tillstånd på dealern",
+    "Leverantörens felkroppar och nycklar exponeras aldrig"
+   ]
+  },
+  {
+   "namn": "Rörligt tal: talbank och planering",
+   "filer": [
+    "services/game/speech/moving/moving-speech-bank.mjs",
+    "services/game/speech/moving/moving-speech-bank-artifacts.mjs",
+    "services/game/speech/moving/moving-speech-bank-manifest.mjs",
+    "services/game/speech/moving/moving-speech-binding.mjs",
+    "services/game/speech/moving/moving-speech-registry.mjs",
+    "services/game/speech/moving/moving-speech-pcm.mjs",
+    "services/game/speech/moving/moving-speech-plan.mjs",
+    "services/game/speech/moving/moving-speech-timing.mjs",
+    "services/game/speech/moving/moving-speech-limits.mjs",
+    "services/game/speech/moving/moving-speech-deal-plan.mjs",
+    "services/game/speech/moving/moving-speech-idle-plan.mjs",
+    "services/game/speech/moving/moving-speech-evidence.mjs",
+    "services/game/speech/moving/dealer-playback-condition.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Källklippsbanker och tidsplaner för läppsynk; delas med Admin och studio-worker. Beslut: dagens talkedja.",
+   "lasare": [
+    "apps/admin/lib/dealers/talbank-bank.mjs",
+    "apps/admin/lib/dealers/talbank-sources.mjs",
+    "apps/admin/lib/talbank-route.mjs",
+    "ops/neon-studio/runtime-speech-provenance.mjs",
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-opening-line.mjs",
+    "services/game/speech/dealer-speech-runtime.mjs",
+    "services/game/speech/moving-transport.mjs",
+    "services/game/speech/moving/moving-speech-budget.mjs",
+    "services/game/speech/moving/moving-speech-capacity.mjs",
+    "services/game/speech/moving/moving-speech-runpod.mjs",
+    "services/game/speech/moving/moving-speech-runtime.mjs",
+    "services/game/speech/moving/moving-speech-session.mjs",
+    "services/game/speech/moving/moving-speech-transport.mjs",
+    "services/game/speech/moving/speech-startup.mjs",
+    "services/game/speech/postgres-speech-journal.mjs",
+    "services/game/storage/async-player-chat-memory.mjs",
+    "services/studio-worker/kinds/repliker.mjs",
+    "services/studio-worker/kinds/talbank.mjs",
+    "services/studio-worker/kinds/talplats.mjs",
+    "tools/moving-bank-migrate.mjs",
+    "tools/prepare-moving-speech-sources.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/presentation/contracts/chat-clip-conditions.mjs",
+    "packages/presentation/contracts/dealer-speech-profile.mjs",
+    "packages/presentation/contracts/moving-bank-diagnostics.mjs",
+    "packages/presentation/runtime/filmed-deal-sequence.mjs",
+    "packages/presentation/runtime/idle-policy.mjs",
+    "packages/presentation/runtime/registered-idle-policy.mjs",
+    "packages/presentation/runtime/registered-idle.mjs",
+    "packages/presentation/runtime/shoe-transitions.mjs",
+    "packages/presentation/server/moving-speech-bank-record.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "services/game/public/dealer-filmed-profiles.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Bytes verifieras mot sha256 före användning",
+    "Publiceringen kontrolleras på nytt före svar"
+   ]
+  },
+  {
+   "namn": "Rörligt tal: körning, transport och klientvägar",
+   "filer": [
+    "services/game/speech/moving/moving-speech-runtime.mjs",
+    "services/game/speech/moving/moving-speech-session.mjs",
+    "services/game/speech/moving/moving-speech-transport.mjs",
+    "services/game/speech/moving/moving-speech-room-relay.mjs",
+    "services/game/speech/moving/moving-speech-stream-checks.mjs",
+    "services/game/speech/moving/speech-startup.mjs",
+    "services/game/speech/moving/moving-speech-trial.mjs",
+    "services/game/speech/moving-transport.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Lever bara med CROUPIER_MOVING_SPEECH_ENABLED; 1388-raders runtime. Beslut: dagens talkedja.",
+   "lasare": [
+    "services/game/server.mjs",
+    "services/game/speech/moving/moving-drift-executor.mjs",
+    "services/game/speech/moving/moving-drift-observer.mjs",
+    "services/game/speech/moving/moving-speech-capacity.mjs",
+    "services/game/speech/moving/moving-speech-runpod.mjs"
+   ],
+   "beror_pa": [
+    "packages/director/engine.mjs",
+    "packages/director/generated-speech-text.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/presentation/contracts/chat-response.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/game-lane-id.mjs",
+    "packages/presentation/contracts/moving-drift/moving-drift.mjs",
+    "packages/presentation/contracts/speech-journal-constants.mjs",
+    "packages/presentation/server/moving-speech-bank-record.mjs",
+    "packages/presentation/server/moving-speech-endpoints.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/speech-journal-lease.mjs",
+    "packages/shared/studio-error.mjs",
+    "packages/studio-access/studio-scope.mjs",
+    "ws"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Biljett per ägare och session",
+    "Avbrott stoppar jobbet",
+    "Trasig bank ger text, aldrig reservväg"
+   ]
+  },
+  {
+   "namn": "Rörligt tal: GPU-drift, budget och journal",
+   "filer": [
+    "services/game/speech/moving/moving-speech-runpod.mjs",
+    "services/game/speech/moving/moving-drift-controller.mjs",
+    "services/game/speech/moving/moving-drift-executor.mjs",
+    "services/game/speech/moving/moving-drift-observer.mjs",
+    "services/game/speech/moving/moving-drift-warm.mjs",
+    "services/game/speech/moving/moving-speech-warm-policy.mjs",
+    "services/game/speech/moving/moving-speech-capacity.mjs",
+    "services/game/speech/moving/moving-speech-budget.mjs",
+    "services/game/speech/moving/postgres-moving-drift.mjs",
+    "services/game/speech/postgres-speech-journal.mjs",
+    "services/game/moving-drift-diagnostics.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "RunPod-styrning, kostnadstak och journal; delas med Admin, ops/cloud och tools. Beslut: dagens GPU-kedja.",
+   "lasare": [
+    "apps/admin/lib/moving-drift-admin.mjs",
+    "ops/cloud/child-diagnostics.mjs",
+    "ops/cloud/config.mjs",
+    "services/game/server.mjs",
+    "services/game/shared-room/shared-room-service.mjs",
+    "services/game/speech/moving/moving-speech-runtime.mjs",
+    "services/game/speech/moving/moving-speech-session.mjs",
+    "services/game/speech/moving/moving-speech-trial.mjs",
+    "tools/moving-budget-settle.mjs",
+    "tools/tal-budget.mjs",
+    "tools/tal-status.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/moving-drift/moving-drift-warm.mjs",
+    "packages/presentation/contracts/moving-drift/moving-drift.mjs",
+    "packages/presentation/contracts/speech-journal-constants.mjs",
+    "packages/studio-registry/server/document-contract.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "Budgettak och kostnadsjournal före betalt arbete",
+    "Lease så att bara en ägare styr en GPU-endpoint",
+    "Loggar saneras"
+   ]
+  },
+  {
+   "namn": "Motorns README-filer",
+   "filer": [
+    "services/game/README.md",
+    "services/game/storage/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens struktur och skrivs om för den nya.",
+   "lasare": [],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  }
+ ],
+ "innehall": [
+  {
+   "typ": "dealer",
+   "id": "astrid (och vera, amira, mei)",
+   "var": [
+    "services/game/http/retired-public-routes.mjs",
+    "services/game/server.mjs",
+    "services/game/speech/auth.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "dragan (koddealer med filmprofil) och PAOW (filmbank)",
+   "var": [
+    "services/game/presentation/filmed-deal-selection.mjs",
+    "services/game/public/dealer-filmed-profiles.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "Maud, Vera (namn i kommentarer om mätningar; ingen kodsärbehandling funnen)",
+   "var": [
+    "services/game/shared-room",
+    "services/game/speech/moving"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "demobolagen demo-north, demo-south, sg-test",
+   "var": [
+    "packages/operators/contracts/demo-operators.mjs",
+    "services/game/operators/public-operators.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "roulettebordets prototyp (lyxigt_europeiskt_roulettebord)",
+   "var": [
+    "services/game/games/roulette/media-specification.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "publicerade spelbord och rum per bolag",
+   "var": [
+    "services/game/shared-room/shared-room-access.mjs",
+    "services/game/storage/operator-package-reader.mjs"
+   ],
+   "lagring": "neon"
+  },
+  {
+   "typ": "tal",
+   "id": "talbanker för rörligt tal",
+   "var": [
+    "services/game/speech/moving/moving-speech-bank-artifacts.mjs",
+    "services/game/speech/moving/moving-speech-registry.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "klipp",
+   "id": "publicerade dealerklipp och lager",
+   "var": [
+    "services/game/storage/blob-media.mjs",
+    "services/game/storage/published-layer-assets.mjs"
+   ],
+   "lagring": "blob"
+  }
+ ],
+ "moln": [
+  {
+   "tjanst": "render",
+   "vad": "Spelmotorn körs som tjänsten croupier-v3 bakom gatewayn i ops/cloud.",
+   "var": "ops/cloud/Dockerfile.game"
+  },
+  {
+   "tjanst": "vercel",
+   "vad": "Publik ingress med signerad hemlighet och x-vercel-forwarded-for; Admin anropar motorn därifrån.",
+   "var": "services/game/server.mjs"
+  },
+  {
+   "tjanst": "neon",
+   "vad": "Scheman croupier_game, croupier_auth och croupier_studio; separat zones-anslutning kontrolleras.",
+   "var": "services/game/storage/postgres-store.mjs"
+  },
+  {
+   "tjanst": "blob",
+   "vad": "Privat Vercel Blob för all media och talbanker.",
+   "var": "services/game/storage/blob-media.mjs"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "RunPod (GPU för tal och läppsynk).",
+   "var": "services/game/speech/moving/moving-speech-runpod.mjs"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "Cartesia och ElevenLabs (TTS).",
+   "var": "services/game/speech/dealer-speech-runtime.mjs"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "OpenClaw-gateway och Director för chatt och urval.",
+   "var": "services/game/chat/openclaw-chat.mjs"
+  },
+  {
+   "tjanst": "github",
+   "vad": "CI installerar och provar paketet och bygger containern.",
+   "var": ".github/workflows/croupier.yml"
+  }
+ ],
+ "luckor": [
+  "Proven ligger utanför området (test/ i roten, ops/cloud/test, apps/admin/test) och har inte bedömts här.",
+  "Miljövärden i drift lästes inte; om DEMO_GUEST_ACCESS, CROUPIER_MOVING_SPEECH_ENABLED, CROUPIER_SHARED_TABLE_ENABLED och CROUPIER_PLAYER_ACCOUNTS är påslagna är okänt.",
+  "Ingen trafik- eller loggdata lästes, så det är okänt om partner-API:t eller roulette har verkliga användare.",
+  "De stora filerna (coordinator, shared-room-service, moving-speech-*, journalen) lästes i utdrag och via importgraf, inte rad för rad; skyddat-listorna för dem är inte uttömmande.",
+  "lasare och beror_pa är framtagna ur en textbaserad importgraf; anrop över HTTP och strängbyggda sökvägar finns bara med där de hittades för hand."
+ ],
+ "viktigast": [
+  "Domen är 44 filer IN, 7 RADERA och 93 OSAKER av 144; den stora delen OSAKER hänger på fyra beslut: tal och läppsynk, dealerchatt, vilket medie- och paketformat dealrar från games får, och om ensambordet med partner-API:t och roulette ska leva.",
+  "Spelkärnan och det delade bordet (core, round, coordinator, postgres-store, postgres-wallet, audit-chain, secure-random) är väl avgränsade och bör flyttas nästan ordagrant med sina prov; atomisk transaktion, låsordning och idempotent ledger-nyckel får inte skrivas om på fri hand.",
+  "Delade bordet startar i dag inte utan Studios policy- och medieregister (shared_room_postgres_registry_required), och bolag och bord läses ur Studios publiceringspaket, så en ny ersättare för det registret måste finnas innan Studio raderas.",
+  "server.mjs (1313 rader) rymmer demoplånbok, admin-JWT, partnerstart, origin-kontroll och chatt i samma fil; säkerhetskontrollerna där saknar egen modul och måste inventeras rad för rad vid uppdelningen.",
+  "Koordinatorn importerar presentation, repliktiming och uppspelningsvillkor (undantagen i core-boundary.json); de kopplingarna måste klippas för att tal och film ska kunna tas bort utan att röra pengakoden.",
+  "Det finns två blackjackvägar mot samma plånbok (ensambordet /api/table och det delade bordet); bara den delade är säkert IN."
+ ],
+ "hinder": []
+}

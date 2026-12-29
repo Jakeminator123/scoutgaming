@@ -1,0 +1,565 @@
+{
+  "id": "admin-lib-dealers-rum",
+  "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+  "vad": "Admins serverlogik och några rena klientmoduler för dealrar (borttagning, klippfack, Dealer Forge och Dealer Studio, importassistent, snabbimport, lobbymedia, röst och tal) och för spelbord, som i koden heter rum (skapa, spelinställningar, spelbordskort, publicering av fryst presentationspaket). Mappen idle-rotation-sources är en fryst vilosekvens för en namngiven dealer. Alla 52 filer ligger utan egna prov i mappen; proven finns i apps/admin/test och test/.",
+  "ingangar": [
+    { "fil": "apps/admin/app/api/forge/[[...path]]/route.ts", "typ": "route", "vad": "Dealer Forge och Dealer Studio via dealer-forge-api.mjs." },
+    { "fil": "apps/admin/app/api/dealers/import-proposal/route.ts", "typ": "route", "vad": "Importassistentens katalog och förslag via dealer-import-api.mjs." },
+    { "fil": "apps/admin/app/api/dealers/lobby-media/route.ts", "typ": "route", "vad": "Sparar och binder dealerns lobbybild och lobbyloop." },
+    { "fil": "apps/admin/app/api/dealers/lobby-media/auto/route.ts", "typ": "route", "vad": "Härleder lobbymedia automatiskt via spelmotorn." },
+    { "fil": "apps/admin/app/api/dealers/delete/route.ts", "typ": "route", "vad": "Tar bort en dealer via studio-dealer-api.mjs och dealer-deletion.mjs (delete-check likaså)." },
+    { "fil": "apps/admin/app/api/dealers/persona/route.ts", "typ": "route", "vad": "Sparar dealerns persona." },
+    { "fil": "apps/admin/app/api/dealers/voice/route.ts", "typ": "route", "vad": "Sparar dealerns röst." },
+    { "fil": "apps/admin/app/api/dealers/[dealerId]/filmed-profile/route.ts", "typ": "route", "vad": "Läser och ändrar dealerns landningsprofil." },
+    { "fil": "apps/admin/app/api/jobs/[[...path]]/route.ts", "typ": "route", "vad": "Studio-jobb via studio-jobs-api.mjs: snabbimport, talbank, repliker och rörligt tal." },
+    { "fil": "apps/admin/lib/studio-native-runtime.mjs", "typ": "route", "vad": "Sätter ihop presentation-room-api och room-game-config-api bakom Admins och partnerns API; room-release nås via operator-package-api.mjs." },
+    { "fil": "apps/admin/lib/admin-pages.ts", "typ": "route", "vad": "Admins sidor läser Forge-profiler (validateProfile, forge-store, dealer-remains)." },
+    { "fil": "services/studio-worker/Dockerfile", "typ": "docker", "vad": "Kopierar hela apps/admin/lib in i workerns image, så workern kör flera av modulerna." },
+    { "fil": "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs", "typ": "jobb", "vad": "Importerar dealer-filmed-profile, dealer-clip-map och studio-material-versions; körs av snabblägets paketsteg." },
+    { "fil": "tools/lobby-media-auto.mjs", "typ": "kommando", "vad": "Fyller i lobbymedia för befintliga dealrar genom Admins API." }
+  ],
+  "grupper": [
+    {
+      "namn": "Borttagning och avveckling av dealer",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-deletion.mjs",
+        "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+        "apps/admin/lib/dealers/dealer-retirement.mjs",
+        "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+        "apps/admin/lib/dealers/dealer-archive-impact.d.mts"
+      ],
+      "dom": "IN",
+      "skal": "Att ta bort en dealer atomiskt, med ersättare vid publicerade spelbord, behövs oavsett hur dealern skapats, och routen dealers/delete läser koden i dag.",
+      "lasare": [
+        "apps/admin/lib/studio-dealer-api.mjs",
+        "apps/admin/lib/dealers/dealer-filmed-profile.mjs",
+        "apps/admin/lib/layer-asset-deletion.mjs",
+        "apps/admin/lib/studio-media-deletion.mjs",
+        "test/presentation/filmed/frozen-dealer-presentation.mjs",
+        "test/rooms/shared-room-access.mjs",
+        "test/storage/studio-repository.mjs"
+      ],
+      "beror_pa": [
+        "packages/studio-registry/server/document-contract.mjs",
+        "packages/operators/server",
+        "packages/presentation/server",
+        "packages/presentation/contracts",
+        "packages/navigation/control-flow.mjs",
+        "apps/admin/lib/studio-media-deletion.mjs",
+        "apps/admin/lib/deletion-contract.mjs",
+        "apps/admin/lib/rooms/presentation-room-api.mjs",
+        "apps/admin/lib/presentation-runtime-readiness.mjs",
+        "apps/admin/lib/operator-audit-context.mjs"
+      ],
+      "ny_plats": "Domänen dealrar: livscykel (ta bort, ersätta, frikoppla från bord)",
+      "ts": "svar",
+      "skyddat": [
+        "Radering i en transaktion med planens token och revisionskontroll",
+        "Publicerat bord kräver ersättare",
+        "Bolagens tidigare versioner, journal och ledger ändras inte",
+        "Filer raderas aldrig direkt utan bara av referensgrinden"
+      ]
+    },
+    {
+      "namn": "Spelbordets spelinställningar (server)",
+      "filer": ["apps/admin/lib/rooms/room-game-config-api.mjs"],
+      "dom": "IN",
+      "skal": "Språk och insatsnivå per bord med utkast, publicering och bolagsgräns behövs i Partnerportalen och Admin, och studio-native-runtime och partner-table-api anropar den.",
+      "lasare": [
+        "apps/admin/lib/studio-native-runtime.mjs",
+        "apps/admin/lib/partner-table-api.mjs",
+        "apps/admin/lib/studio-admin-api.mjs",
+        "apps/admin/lib/rooms/room-release.mjs"
+      ],
+      "beror_pa": [
+        "packages/operators/server/operator-store.mjs",
+        "packages/studio-access/account-role.mjs",
+        "packages/studio-registry/server",
+        "packages/presentation/server",
+        "packages/presentation/contracts/room-game-config.mjs",
+        "apps/admin/lib/operator-audit-context.mjs",
+        "apps/admin/lib/studio-admin-contract.mjs"
+      ],
+      "ny_plats": "Domänen spelbord: inställningar",
+      "ts": "latt",
+      "skyddat": [
+        "Bolagsisolering",
+        "Revisionskontroll och en transaktion per publicering",
+        "Revisionsspår av aktören",
+        "Materialkontrollen före publicering (kopplad till dagens presentationspaket och måste göras om)"
+      ]
+    },
+    {
+      "namn": "Spelinställningarnas klient",
+      "filer": [
+        "apps/admin/lib/rooms/room-game-config-client.mjs",
+        "apps/admin/lib/rooms/room-game-config-client.d.mts"
+      ],
+      "dom": "IN",
+      "skal": "Admin och Partnerportalen sparar och publicerar bordets språk och nivå genom den.",
+      "lasare": [
+        "apps/admin/components/admin/dealer-table-flow.mjs",
+        "apps/admin/components/admin/lib/room-quick-create.mjs",
+        "apps/admin/components/table-card-flow.mjs"
+      ],
+      "beror_pa": ["apps/admin/lib/lab-url.mjs"],
+      "ny_plats": "Domänen spelbord: klient",
+      "ts": "latt",
+      "skyddat": ["Kvittot prövas innan sparningen räknas", "Partnerns väg visar aldrig administrationens revision"]
+    },
+    {
+      "namn": "Insatsprofiler för visning",
+      "filer": [
+        "apps/admin/lib/rooms/room-limit-profiles.mjs",
+        "apps/admin/lib/rooms/room-limit-profiles.d.mts"
+      ],
+      "dom": "IN",
+      "skal": "Liten modul som läser motorns egna insatsgränser och används när ett bord skapas och väljs.",
+      "lasare": [
+        "apps/admin/components/admin/company-allowed.mjs",
+        "apps/admin/components/admin/lib/room-quick-create.mjs",
+        "apps/admin/components/admin/new-table-flow.mjs",
+        "apps/admin/lib/rooms/table-card.mjs"
+      ],
+      "beror_pa": ["packages/presentation/contracts/room-game-config.mjs"],
+      "ny_plats": "Domänen spelbord: insatsnivåer",
+      "ts": "latt",
+      "skyddat": ["Talen kommer från motorn och kopieras aldrig"]
+    },
+    {
+      "namn": "Partnerportalens bordsval i adressen",
+      "filer": [
+        "apps/admin/lib/rooms/partner-room-selection.mjs",
+        "apps/admin/lib/rooms/partner-room-selection.d.mts"
+      ],
+      "dom": "IN",
+      "skal": "Bolaget får bara öppna sina egna bord och en ogiltig länk blir aldrig ett annat bord.",
+      "lasare": [
+        "apps/admin/components/partner/partner-operator-workspace.jsx",
+        "apps/admin/components/partner/views/dealers.jsx",
+        "apps/admin/components/partner/views/rooms.jsx",
+        "apps/admin/components/portal/palette-items.mjs",
+        "test/fixtures/admin-publication-chain.mjs"
+      ],
+      "beror_pa": [],
+      "ny_plats": "Partnerportalen: bordsnavigering",
+      "ts": "latt",
+      "skyddat": ["Främmande eller arkiverat bord öppnas aldrig", "Dubbletter och tomma parametrar blir inte förval"]
+    },
+    {
+      "namn": "Frysta importkällor från Kevin",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-import-kevin-source.json",
+        "apps/admin/lib/dealers/dealer-import-kevin-source-paow.json",
+        "apps/admin/lib/dealers/dealer-import-sources.mjs"
+      ],
+      "dom": "RADERA",
+      "skal": "Fryst innehåll för namngivna dealrar (dragan och paow) med klipp och repliktexter.",
+      "lasare": [
+        "apps/admin/lib/dealers/dealer-import-api.mjs",
+        "apps/admin/lib/dealers/dealer-import-catalog.mjs",
+        "apps/admin/test/dealers/dealer-import.test.mjs",
+        "test/presentation/filmed/standard-bank-filmed-profile.mjs",
+        ".ignore"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs",
+        "packages/presentation/contracts/filmed-profiles/registry.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Fryst vilosekvens för dragan",
+      "filer": ["apps/admin/lib/idle-rotation-sources/dragan-de31659c.json"],
+      "dom": "RADERA",
+      "skal": "Klippdata för en namngiven dealer.",
+      "lasare": ["apps/admin/lib/idle-rotation-sources.mjs"],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Publicering av spelbord med fryst presentationspaket",
+      "filer": [
+        "apps/admin/lib/rooms/room-release.mjs",
+        "apps/admin/lib/rooms/presentation-room-api.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Beslut behövs om nya bord ska publiceras som ett fryst presentationspaket med lager, filmbanker och talfack eller med en enklare bordsmodell.",
+      "lasare": [
+        "apps/admin/lib/operator-package-api.mjs",
+        "apps/admin/lib/studio-admin-api.mjs",
+        "apps/admin/lib/studio-native-runtime.mjs",
+        "apps/admin/lib/scene-standard-retirement.mjs",
+        "apps/admin/lib/dealers/dealer-retirement.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation",
+        "packages/operators",
+        "packages/studio-registry",
+        "apps/admin/lib/partner-branding-api.mjs",
+        "apps/admin/lib/operator-material-publication.mjs",
+        "apps/admin/lib/ai-material-adoption.mjs",
+        "apps/admin/lib/ai-table-publication-guard.mjs",
+        "apps/admin/lib/presentation-runtime-readiness.mjs"
+      ],
+      "ny_plats": "Domänen spelbord: skapa och publicera",
+      "ts": "svar",
+      "skyddat": [
+        "En SQL-transaktion med bolagslås och CAS på alla revisioner",
+        "Förhandsvisningens token",
+        "Bolagsisolering",
+        "Öppna utseendeutkast går inte förlorade tyst"
+      ]
+    },
+    {
+      "namn": "Skapa spelbord, klient",
+      "filer": [
+        "apps/admin/lib/rooms/presentation-room-client.mjs",
+        "apps/admin/lib/rooms/presentation-room-client.d.mts"
+      ],
+      "dom": "OSAKER",
+      "skal": "Följer samma beslut om presentationspaketet som servern.",
+      "lasare": [
+        "apps/admin/components/admin/lib/room-quick-create.mjs",
+        "test/operators/admin-publication-chain.mjs"
+      ],
+      "beror_pa": [
+        "apps/admin/lib/lab-url.mjs",
+        "packages/navigation/workspace-surfaces.mjs",
+        "packages/presentation"
+      ],
+      "ny_plats": "Domänen spelbord: klient",
+      "ts": "latt",
+      "skyddat": ["Idempotensnyckel vid skapande", "Spellänken bär rätt bolag och bord"]
+    },
+    {
+      "namn": "Spelbordskortets valmodell",
+      "filer": [
+        "apps/admin/lib/rooms/table-card.mjs",
+        "apps/admin/lib/rooms/table-card.d.mts"
+      ],
+      "dom": "OSAKER",
+      "skal": "Beslut behövs om bolaget i nya produkten väljer bakgrund, bord, marker och konsol per spelbord eller bara dealer, nivå och språk.",
+      "lasare": [
+        "apps/admin/components/table-card-flow.mjs",
+        "apps/admin/components/table-card-flow.d.mts",
+        "apps/admin/components/table-card.tsx",
+        "apps/admin/lib/partner-package-view.mjs"
+      ],
+      "beror_pa": [
+        "packages/operators/contracts/branding.mjs",
+        "packages/presentation/contracts",
+        "apps/admin/lib/partner-package-view.mjs"
+      ],
+      "ny_plats": "Domänen spelbord: valbara inställningar",
+      "ts": "latt",
+      "skyddat": ["Ett val som inte går visas med orsak, aldrig tyst", "Servern prövar samma regler igen"]
+    },
+    {
+      "namn": "Dealer Forge: generering ur stillbild",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-forge-api.mjs",
+        "apps/admin/lib/dealers/dealer-forge-catalog.mjs",
+        "apps/admin/lib/dealers/dealer-forge-images.mjs",
+        "apps/admin/lib/dealers/dealer-forge-service.mjs",
+        "apps/admin/lib/dealers/dealer-forge-store.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Dagens kedja för att skapa dealrar (Runway): jag hittade ingen UI-anropare till jobbdelen, men samma routes och tjänst bär Dealer Studio, snabbimporten och bordsstandarden.",
+      "lasare": [
+        "apps/admin/app/api/forge/[[...path]]/route.ts",
+        "apps/admin/lib/dealers/snabb-import.mjs",
+        "apps/admin/lib/studio-jobs-api.mjs",
+        "apps/admin/lib/admin-pages.ts",
+        "apps/admin/lib/layer-asset-deletion.mjs",
+        "apps/admin/lib/dealers/dealer-remains.mjs"
+      ],
+      "beror_pa": [
+        "apps/admin/lib/runway-client.mjs",
+        "apps/admin/lib/cloud-media-store.mjs",
+        "apps/admin/lib/layer-media-inspection.mjs",
+        "apps/admin/lib/snabb-reservation.mjs",
+        "packages/studio-registry",
+        "packages/presentation/contracts",
+        "sharp"
+      ],
+      "ny_plats": "",
+      "ts": "svar",
+      "skyddat": ["Ett betalt providerjobb skickas inte två gånger (status prepared, submitting, submit_unknown)", "Inget genererat publiceras utan granskning"]
+    },
+    {
+      "namn": "Dealer Studio: material, sparade scener och bordsstandard",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-studio-service.mjs",
+        "apps/admin/lib/dealers/dealer-studio-versions.mjs",
+        "apps/admin/lib/dealers/dealer-studio-versions.d.mts",
+        "apps/admin/lib/dealers/studio-material-versions.mjs",
+        "apps/admin/lib/dealers/studio-material-versions.d.mts",
+        "apps/admin/lib/dealers/dealer-archive.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Del av dagens Studio-kedja med filmbankernas uppmätta bordsplats; den nya dealerytan byggs från games men materialets form är inte beslutad.",
+      "lasare": [
+        "apps/admin/lib/dealers/dealer-forge-service.mjs",
+        "apps/admin/lib/dealers/dealer-remains.mjs",
+        "apps/admin/lib/layer-asset-deletion.mjs",
+        "apps/admin/components/admin/material-gallery.mjs",
+        "apps/admin/components/admin/lib/scenes/v3-environments.mjs",
+        "services/studio-worker/pipelines/snabblage/lib/placering.mjs",
+        "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts/table-standard.mjs",
+        "packages/presentation/contracts/filmed-profiles",
+        "packages/presentation/contracts/media-standard-v3.mjs",
+        "apps/admin/lib/admin-media-response.mjs",
+        "apps/admin/lib/cloud-media-store.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "svar",
+      "skyddat": ["Privat material är oföränderligt", "Borttagning av material visar och följer med beroende scener"]
+    },
+    {
+      "namn": "Städning av det som hör till en borttagen dealer",
+      "filer": ["apps/admin/lib/dealers/dealer-remains.mjs"],
+      "dom": "OSAKER",
+      "skal": "Städar lobbymedia och forge_dealers-raden, så koden följer besluten om Forge och lobbymedia trots att IN-borttagningen importerar den.",
+      "lasare": [
+        "apps/admin/lib/dealers/dealer-deletion.mjs",
+        "apps/admin/lib/dealers/dealer-forge-api.mjs",
+        "apps/admin/lib/studio-media-deletion.mjs",
+        "apps/admin/lib/admin-pages.ts"
+      ],
+      "beror_pa": ["apps/admin/lib/layer-asset-removal.mjs", "packages/studio-registry/server/document-contract.mjs"],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": ["Dealerns egna data töms i samma transaktion som dealern tas bort"]
+    },
+    {
+      "namn": "Lobbymedia för dealer",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-lobby-media-api.mjs",
+        "apps/admin/lib/dealers/dealer-lobby-media-api.d.mts",
+        "apps/admin/lib/dealers/lobby-media-engine.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Lobbyn behöver bilder per bord, men koden härleder dem ur dagens grundloop, så beslutet om dealern fortsätter vara videoklipp avgör.",
+      "lasare": [
+        "apps/admin/app/api/dealers/lobby-media/route.ts",
+        "apps/admin/app/api/dealers/lobby-media/auto/route.ts",
+        "apps/admin/app/api/project/route.ts",
+        "apps/admin/app/api/videos/classify/route.ts",
+        "apps/admin/lib/dealers/snabb-import.mjs",
+        "apps/admin/lib/studio-document-api.mjs",
+        "apps/admin/lib/studio-media-api.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts/lobby-media.mjs",
+        "packages/server-transport/configuration.mjs",
+        "apps/admin/lib/cloud-media-store.mjs",
+        "apps/admin/lib/layer-media-inspection.mjs",
+        "packages/studio-registry"
+      ],
+      "ny_plats": "Domänen dealrar: lobbybild",
+      "ts": "svar",
+      "skyddat": ["Bytes kontrolleras på servern före lagring", "Ett befintligt par ersätts aldrig automatiskt"]
+    },
+    {
+      "namn": "Importassistent för klipp",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-import-api.mjs",
+        "apps/admin/lib/dealers/dealer-import-catalog.mjs",
+        "apps/admin/lib/dealers/dealer-import-model.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Placerar uppladdade klipp i dagens klippfack med hjälp av OpenAI; behövs bara om dealrar fortsatt byggs av uppladdade klipp i Admin.",
+      "lasare": [
+        "apps/admin/app/api/dealers/import-proposal/route.ts",
+        "apps/admin/components/admin/dealer-slot.mjs",
+        "apps/admin/lib/dealers/dealer-clip-map.mjs",
+        "apps/admin/lib/ai-background-api.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts",
+        "packages/studio-registry/server/document-contract.mjs",
+        "apps/admin/lib/studio-native-runtime.mjs",
+        "apps/admin/lib/studio-document-api.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": ["Modellsvaret är rådgivande och kan inte skapa dealrar, händelser eller bindningar"]
+    },
+    {
+      "namn": "Klippfack och medieklassning",
+      "filer": ["apps/admin/lib/dealers/dealer-media-library.mjs"],
+      "dom": "OSAKER",
+      "skal": "Modellen för vilka klipp en dealer har (även roulette) används brett men gäller bara om nya dealrar följer samma fack.",
+      "lasare": [
+        "apps/admin/components/admin/lib/admin-client.mjs",
+        "apps/admin/lib/dealers/dealer-clip-map.mjs",
+        "apps/admin/lib/dealers/dealer-forge-catalog.mjs",
+        "apps/admin/lib/dealers/dealer-forge-service.mjs",
+        "apps/admin/lib/dealers/dealer-import-catalog.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts/roulette-media.mjs",
+        "packages/presentation/contracts/video-intake.mjs",
+        "packages/presentation/contracts/policies/studio-contract.json",
+        "apps/admin/lib/clip-label.mjs"
+      ],
+      "ny_plats": "Domänen dealrar: klippkontrakt",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Klippkartans export till workern",
+      "filer": ["apps/admin/lib/dealers/dealer-clip-map.mjs"],
+      "dom": "OSAKER",
+      "skal": "Enda läsaren är snabbkedjans robot-import.mjs.",
+      "lasare": ["services/studio-worker/pipelines/snabblage/skript/robot-import.mjs"],
+      "beror_pa": ["packages/presentation/contracts"],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": ["Exporten bär ingen adress, Blob-nyckel eller hash"]
+    },
+    {
+      "namn": "Landningsprofil för filmade givklipp",
+      "filer": ["apps/admin/lib/dealers/dealer-filmed-profile.mjs"],
+      "dom": "OSAKER",
+      "skal": "Beslut behövs om korten fortsatt ska landa i filmade klipp eller ritas över dealern.",
+      "lasare": [
+        "apps/admin/lib/studio-dealer-api.mjs",
+        "apps/admin/lib/dealers/snabb-import.mjs",
+        "services/studio-worker/kinds/snabblage.mjs",
+        "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs",
+        "tools/miljo-v6/dealer/gor-import.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation/contracts/filmed-profiles",
+        "packages/presentation/runtime/filmed-deal-coverage.mjs",
+        "packages/studio-registry/server/document-contract.mjs",
+        "apps/admin/lib/filmed-table-template.mjs"
+      ],
+      "ny_plats": "Domänen dealrar: uppspelningsprofil",
+      "ts": "svar",
+      "skyddat": ["Klipp binds bara med exakt träff på sha256, aldrig genom gissning"]
+    },
+    {
+      "namn": "Dealerns persona",
+      "filer": ["apps/admin/lib/dealers/dealer-persona.mjs"],
+      "dom": "OSAKER",
+      "skal": "Målprodukten nämner ingen dealerchatt.",
+      "lasare": ["apps/admin/lib/studio-dealer-api.mjs"],
+      "beror_pa": ["packages/presentation/contracts/dealer-chat-persona.mjs", "packages/presentation/contracts/studio-model.mjs"],
+      "ny_plats": "Domänen dealrar: profil",
+      "ts": "latt",
+      "skyddat": ["Publicerade bord ändras först vid ny publicering"]
+    },
+    {
+      "namn": "Röst, talbank och rörligt tal",
+      "filer": [
+        "apps/admin/lib/dealers/dealer-voice.mjs",
+        "apps/admin/lib/dealers/rorligt-tal.mjs",
+        "apps/admin/lib/dealers/talbank-bank.mjs",
+        "apps/admin/lib/dealers/talbank-sources.mjs",
+        "apps/admin/lib/dealers/repliker-intake.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Dagens talkedja (worker, GPU, röstleverantör); beslut behövs om dealern ska tala och hur.",
+      "lasare": [
+        "apps/admin/lib/studio-dealer-api.mjs",
+        "apps/admin/lib/tal-route.mjs",
+        "apps/admin/lib/talbank-route.mjs",
+        "apps/admin/lib/talplats-route.mjs",
+        "apps/admin/components/admin/dealer-voice-tool.tsx",
+        "services/studio-worker/tools/moving-bank-blob.mjs"
+      ],
+      "beror_pa": [
+        "services/game/speech/moving",
+        "packages/studio-registry",
+        "packages/presentation/contracts",
+        "apps/admin/lib/moving-speech-banks.mjs",
+        "apps/admin/lib/talbank-route.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "svar",
+      "skyddat": ["Inget tas på jobbets ord: manifest, kvitto och arkiv kontrolleras på bytes", "Automatiken slår aldrig på ett tal någon har stängt av"]
+    },
+    {
+      "namn": "Repliktexter: när de spelas",
+      "filer": ["apps/admin/lib/dealers/speech-line-use.mjs"],
+      "dom": "OSAKER",
+      "skal": "Förklaringstexter till dagens talrepliker, som följer beslutet om tal.",
+      "lasare": ["apps/admin/components/admin/lib/clip-layout.mjs", "apps/admin/lib/dealers/dealer-import-catalog.mjs"],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Snabbimport av dealerleverans",
+      "filer": [
+        "apps/admin/lib/dealers/snabb-import.mjs",
+        "apps/admin/lib/dealers/snabb-import-plan.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Sista ledet i dagens skapandekedja (/snabb) och delas med workern.",
+      "lasare": [
+        "apps/admin/lib/studio-jobs-api.mjs",
+        "apps/admin/lib/snabb-import-route.mjs",
+        "services/studio-worker/kinds/snabb.mjs",
+        "services/studio-worker/pipelines/snabblage/lib/leverans.mjs",
+        "services/studio-worker/pipelines/snabblage/lib/passning.mjs"
+      ],
+      "beror_pa": [
+        "packages/presentation",
+        "packages/studio-registry",
+        "packages/shared",
+        "apps/admin/lib/cloud-media-store.mjs",
+        "apps/admin/lib/layer-media-inspection.mjs",
+        "apps/admin/lib/native-media-readiness.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "svar",
+      "skyddat": ["Återupptagbar stegvis import", "Importen skriver aldrig över någon annans klipp eller inspelat tal", "Samma vakter som Admins handlers: scope, CAS, mutationslås"]
+    }
+  ],
+  "innehall": [
+    { "typ": "dealer", "id": "dragan (källa dragge)", "var": ["apps/admin/lib/dealers/dealer-import-kevin-source.json", "apps/admin/lib/idle-rotation-sources/dragan-de31659c.json"], "lagring": "git" },
+    { "typ": "dealer", "id": "paow", "var": ["apps/admin/lib/dealers/dealer-import-kevin-source-paow.json", "apps/admin/lib/dealers/dealer-forge-catalog.mjs"], "lagring": "git" },
+    { "typ": "klipp", "id": "kevin-dragge-31f50618 och kevin-paow-c7138759 (filförteckningar och blob-SHA mot grenar)", "var": ["apps/admin/lib/dealers/dealer-import-kevin-source.json", "apps/admin/lib/dealers/dealer-import-kevin-source-paow.json"], "lagring": "git" },
+    { "typ": "klipp", "id": "vilosekvensen dragan de31659c", "var": ["apps/admin/lib/idle-rotation-sources/dragan-de31659c.json"], "lagring": "git" },
+    { "typ": "tal", "id": "repliktexter på flera språk i importkällorna", "var": ["apps/admin/lib/dealers/dealer-import-kevin-source.json", "apps/admin/lib/dealers/dealer-import-kevin-source-paow.json"], "lagring": "git" },
+    { "typ": "bord", "id": "filmbankernas standardbord (sha256 ur filmbanksregistret)", "var": ["apps/admin/lib/dealers/dealer-archive.mjs"], "lagring": "okant" }
+  ],
+  "moln": [
+    { "tjanst": "neon", "vad": "Studions repository och transaktioner: projektdokument, journal, mediaposter, operatörsbutik", "var": "apps/admin/lib/rooms/room-release.mjs" },
+    { "tjanst": "neon", "vad": "Forge-journalen (migration 008) och tabellen forge_dealers", "var": "apps/admin/lib/dealers/dealer-forge-store.mjs" },
+    { "tjanst": "neon", "vad": "Driftläget för rörligt tal (moving_drift_control)", "var": "apps/admin/lib/dealers/rorligt-tal.mjs" },
+    { "tjanst": "blob", "vad": "Privata medier för Forge, lobbymedia, snabbimport och talbank; jobbmappen croupier/jobs/<id>/", "var": "apps/admin/lib/dealers/snabb-import.mjs" },
+    { "tjanst": "annan", "vad": "Runway för generering", "var": "apps/admin/lib/dealers/dealer-forge-service.mjs" },
+    { "tjanst": "annan", "vad": "OpenAI för importförslag (anslutningen delas med AI-bakgrunder)", "var": "apps/admin/lib/dealers/dealer-import-model.mjs" },
+    { "tjanst": "render", "vad": "Spelmotorn härleder lobbymedia (POST /api/studio-lobby-media)", "var": "apps/admin/lib/dealers/lobby-media-engine.mjs" },
+    { "tjanst": "annan", "vad": "GPU-plats för talbank och rörligt tal", "var": "apps/admin/lib/dealers/rorligt-tal.mjs" },
+    { "tjanst": "vercel", "vad": "next.config.mjs spårar in sharp och inspektionsworkern för forge-, dealers-, project- och jobs-routes", "var": "apps/admin/next.config.mjs" }
+  ],
+  "luckor": [
+    "IN för borttagningsgruppen gäller beteendet; koden är tätt bunden till dagens projektdokument, frysta paket och filmbanker, så hur mycket som kan flyttas beror på den nya datamodellen.",
+    "IN-koden importerar OSAKER- eller RADERA-nära kod: dealer-deletion importerar dealer-remains (forge-store, dealer-archive), dealer-retirement importerar presentation-room-api, room-game-config-api läser presentationspaketet.",
+    "Forge-jobbdelen (createJob) saknar UI-anropare i apps/admin/components och app enligt textsökning; strängbyggda adresser och externa anrop kan jag inte utesluta.",
+    "Jag har inte läst alla filer i sin helhet: domarna bygger på filhuvuden, exporter, importer och sökning efter läsare.",
+    "Vad som redan ligger i Neon och Blob (dealrar, rum, forge_dealers, talbanker) har jag inte kontrollerat; bara git är inventerat."
+  ],
+  "viktigast": [
+    "Av 52 filer är 12 IN, 4 RADERA och 36 OSAKER: IN är borttagning av dealer och bordens inställningar, medan hela skapandekedjan hänger på ditt beslut.",
+    "Det största beslutet för rum är om spelbord fortsatt ska publiceras som frysta presentationspaket (room-release.mjs och presentation-room-api.mjs); det avgör också hur borttagningen av dealrar kan flyttas.",
+    "Dealer Forge har ingen UI-anropare för själva genereringen, men dealer-forge-service bär även Dealer Studio, snabbimporten och bordsstandarden och kan därför inte raderas för sig.",
+    "services/studio-worker/Dockerfile kopierar hela apps/admin/lib och workern importerar flera moduler härifrån, så flytt eller radering måste ske tillsammans med workern.",
+    "När de frysta Kevin-källorna raderas måste importerna i dealer-import-api.mjs och dealer-import-catalog.mjs, provet standard-bank-filmed-profile.mjs och raderna i .ignore tas bort samtidigt."
+  ],
+  "hinder": []
+}

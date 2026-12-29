@@ -1,0 +1,803 @@
+{
+ "id": "studio-tal",
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "vad": "apps/studio är Vercel-appen på /studio: startsida och Ny dealer (foto eller beskrivning -> kontroll av kostnad -> Admins jobbkö -> studio-worker -> Granska -> Admin), en lokal videoexport (scen -> MP4 och lobbymedia) och ett bibliotek (Runway-recept och betalda jobb, V3-manifest, klippkarta, koordinater, geometri) som workern laddar med sökväg. Flödena producerar porträtt, referensbild, dealerklipp, klippkarta och en dealer i Admin; lokalt även MP4 och lobbybild/loop. apps/speech genererar inget tal: det är en WebSocket-ingress för det delade bordet och för talets strömmar.",
+ "ingangar": [
+  {
+   "fil": "apps/speech/server.mjs",
+   "typ": "route",
+   "vad": "Vercel-tjänsten speech: WebSocket-ingress för /shared-room/*, /speech-stream, /lipsync-worker, /moving-speech-stream och /lipsync-moving/*."
+  },
+  {
+   "fil": "vercel.json",
+   "typ": "route",
+   "vad": "Tjänsterna speech och studio samt omskrivningarna till dem."
+  },
+  {
+   "fil": "apps/studio/app/page.tsx",
+   "typ": "route",
+   "vad": "/studio: startsida med länk till Ny dealer och Admin."
+  },
+  {
+   "fil": "apps/studio/app/snabb/page.tsx",
+   "typ": "route",
+   "vad": "/studio/snabb: Ny dealer i sex steg mot /admin-app/api/jobs/snabb."
+  },
+  {
+   "fil": "apps/studio/app/scen/page.tsx",
+   "typ": "route",
+   "vad": "/studio/scen?export=1: exportläget, bara lokalt."
+  },
+  {
+   "fil": "apps/studio/app/api/media/[...path]/route.ts",
+   "typ": "route",
+   "vad": "GET/HEAD /studio/api/media/*: mediefiler ur lokalt lager eller Blob."
+  },
+  {
+   "fil": "apps/studio/proxy.ts",
+   "typ": "hook",
+   "vad": "Kräver Admin-session på Vercel och lokalt anrop annars."
+  },
+  {
+   "fil": "apps/studio/scripts/export-video.mjs",
+   "typ": "kommando",
+   "vad": "npm run export:video: scen till MP4 och lobbymedia."
+  },
+  {
+   "fil": "apps/studio/scripts/import-media.mjs",
+   "typ": "kommando",
+   "vad": "npm run media:import: kopierar källmedia till workspace/media."
+  },
+  {
+   "fil": "services/studio-worker/pipelines/snabblage/step.mjs",
+   "typ": "jobb",
+   "vad": "Studio-workerns snabblage-steg laddar apps/studio/lib och scene med sökväg."
+  },
+  {
+   "fil": "services/studio-worker/Dockerfile",
+   "typ": "docker",
+   "vad": "Kopierar apps/studio/lib/ och scene/ in i worker-imagen."
+  },
+  {
+   "fil": ".github/workflows/croupier.yml",
+   "typ": "ci",
+   "vad": "Bygger apps/speech (node --check) och installerar båda apparnas beroenden."
+  },
+  {
+   "fil": ".githooks/pre-commit-full",
+   "typ": "hook",
+   "vad": "Kör Studios prov och typecheck i sviten presentation."
+  },
+  {
+   "fil": ".github/workflows/studio-worker-container.yml",
+   "typ": "ci",
+   "vad": "Kontrollerar att imagen bär Studios lib men inte appen."
+  }
+ ],
+ "grupper": [
+  {
+   "namn": "Realtidsingressen (WebSocket): delat bord och tal",
+   "filer": [
+    "apps/speech/.npmrc",
+    "apps/speech/package.json",
+    "apps/speech/package-lock.json",
+    "apps/speech/server.mjs",
+    "apps/speech/service.mjs"
+   ],
+   "dom": "IN",
+   "skal": "vercel.json skickar /shared-room/* hit (det delade bordets socket), och test/rooms och test/speech importerar createSpeechIngress; samma service.mjs bär även /speech-stream, /lipsync-worker, /moving-speech-stream och /lipsync-moving/*, vars öde följer talbeslutet.",
+   "lasare": [
+    "vercel.json",
+    "test/rooms/platform-room-routing.mjs",
+    "test/rooms/platform-room-socket.mjs",
+    "test/rooms/shared-room-upgrade.mjs",
+    "test/speech/generated/platform-native-websocket.mjs",
+    "test/speech/moving/moving-speech-platform-callback.mjs",
+    "test/speech/moving/platform-moving-speech.mjs",
+    ".github/actions/install-dependencies/action.yml",
+    ".github/workflows/croupier.yml"
+   ],
+   "beror_pa": [
+    "packages/server-transport (paths, node-server)",
+    "ws (via server-transport)"
+   ],
+   "ny_plats": "bordets realtidsingress (spel/transport), inte tal; döps om, talvägarna tas bort om talet utgår",
+   "ts": "svar",
+   "skyddat": [
+    "endast de uttryckliga socketvägarna svarar, annat 404",
+    "Render avgör session och engångsbiljett; 101 uppströms före publik upgrade",
+    "Cache-Control private, no-store",
+    "alla bryggor stängs när servern stängs",
+    ".npmrc install-links=true så att file:-beroendet följer med funktionen"
+   ]
+  },
+  {
+   "namn": "Studioappens skal, startsida och stil",
+   "filer": [
+    "apps/studio/app/layout.tsx",
+    "apps/studio/app/page.tsx",
+    "apps/studio/app/studio-shell.tsx",
+    "apps/studio/app/error.tsx",
+    "apps/studio/app/globals.css",
+    "apps/studio/scene/studio.css",
+    "apps/studio/app/fonts/README.md",
+    "apps/studio/app/fonts/big-shoulders-latin-wght-normal.woff2",
+    "apps/studio/app/fonts/inter-latin-wght-normal.woff2",
+    "apps/studio/app/fonts/jetbrains-mono-latin-wght-normal.woff2"
+   ],
+   "dom": "RADERA",
+   "skal": "Skapandeytan byggs från games och inte från dagens Studio; Admin har egna kopior av typsnitten.",
+   "lasare": [
+    "packages/ui/tokens.css (kommentar)",
+    "apps/web/app/fonts/README.md (hänvisning)"
+   ],
+   "beror_pa": [
+    "packages/ui/tokens.css",
+    "packages/ui/motion.css",
+    "next"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": []
+  },
+  {
+   "namn": "Ny dealer-sidan och dess webbklient",
+   "filer": [
+    "apps/studio/app/snabb/layout.tsx",
+    "apps/studio/app/snabb/page.tsx",
+    "apps/studio/app/snabb/snabb-flow.tsx",
+    "apps/studio/app/snabb/snabb.module.css",
+    "apps/studio/lib/snabb/client.mjs",
+    "apps/studio/lib/snabb/client.d.mts",
+    "apps/studio/lib/snabb/photo.ts",
+    "apps/studio/test/snabb-client.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Ersätts av den nya skapandeytan ur games; OBS det är i dag enda gränssnittet som startar snabbkedjan via /admin-app/api/jobs/snabb, så tidpunkten hänger på kedjebeslutet.",
+   "lasare": [],
+   "beror_pa": [
+    "packages/presentation/contracts/clip-tiers.mjs",
+    "apps/admin/lib/snabb-api.mjs (HTTP)"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": [
+    "för den nya ytan: inget betalt startar före uttrycklig bekräftelse; kostnad visas först; kedjan kan återupptas via id; EXIF tas bort ur fotot"
+   ]
+  },
+  {
+   "namn": "Appkonfiguration, omdirigeringar och basePath",
+   "filer": [
+    "apps/studio/.gitignore",
+    "apps/studio/package.json",
+    "apps/studio/package-lock.json",
+    "apps/studio/tsconfig.json",
+    "apps/studio/next.config.mjs",
+    "apps/studio/lib/base-path.mjs",
+    "apps/studio/lib/base-path.d.mts",
+    "apps/studio/README.md",
+    "apps/studio/test/studio-base-path.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Hör till Studioappen som ersätts; omdirigeringarna gäller pensionerade adresser och README beskriver appen.",
+   "lasare": [
+    "vercel.json (tjänsten studio)",
+    "apps/admin/test/navigation/operator-slug-reserved.test.mjs (importerar next.config.mjs)",
+    "test/delivery/toolchain-versions.mjs",
+    "test/delivery/ci-changes.mjs",
+    ".githooks/pre-commit-full",
+    ".github/actions/install-dependencies/action.yml",
+    ".github/workflows/croupier.yml",
+    "tools/env-ping.mjs"
+   ],
+   "beror_pa": [
+    "next"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "gitignore för workspace/ och studio.local.json: repot är publikt, media får aldrig in i Git"
+   ]
+  },
+  {
+   "namn": "Studios egen sessionsgrind (proxy och anropsskydd)",
+   "filer": [
+    "apps/studio/proxy.ts",
+    "apps/studio/lib/request-guard.mjs",
+    "apps/studio/lib/request-guard.d.mts",
+    "apps/studio/lib/auth/admin-session.mjs",
+    "apps/studio/lib/auth/admin-session.d.mts",
+    "apps/studio/lib/coordinates/local-request.mjs",
+    "apps/studio/lib/coordinates/local-request.d.mts",
+    "apps/studio/test/studio-access.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Skyddar bara Studioappen; inloggning och roller finns i packages/studio-access, som denna bara omsluter.",
+   "lasare": [
+    "tools/system-map/relations.json"
+   ],
+   "beror_pa": [
+    "packages/studio-access",
+    "packages/storage/server/postgres-store.mjs",
+    "@neondatabase/serverless",
+    "next/server"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "mönster att ta med till den nya ytan: roll admin krävs, 503 utan konfiguration, Origin- och sec-fetch-site-kontroll, ingen cache av sessionen"
+   ]
+  },
+  {
+   "namn": "Medievägen och webblagret i privat Blob",
+   "filer": [
+    "apps/studio/app/api/media/[...path]/route.ts",
+    "apps/studio/lib/coordinates/routes.mjs",
+    "apps/studio/lib/coordinates/routes.d.mts",
+    "apps/studio/lib/storage/blob.mjs",
+    "apps/studio/lib/storage/blob.d.mts",
+    "apps/studio/lib/storage/media-stream.mjs",
+    "apps/studio/test/media-stream.test.mjs",
+    "apps/studio/test/studio-storage.test.mjs",
+    "apps/studio/test/studio-private-media.test.mjs",
+    "apps/studio/test/fixtures/memory-storage.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Inget på Vercel skriver längre under croupier/skapa/ och enda anroparen av medievägen är det lokala exportläget, så webbläget är en död väg.",
+   "lasare": [
+    "vercel.json (/studio/api/media/*)",
+    "apps/studio/lib/storage/index.mjs (statisk import av blob.mjs, måste ändras vid radering)",
+    "apps/admin/test/delivery/studio-base-path.test.mjs (rutten)",
+    "tools/check-environments.mjs (räknar prefixet)"
+   ],
+   "beror_pa": [
+    "@vercel/blob",
+    "apps/admin/lib/cloud-media-store.mjs (bara prov)"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "om Blob-media någonsin behövs: storlek mot index före första byten, ifMatch/create vid skrivning; kontrollera att motsvarande finns i Admins medielager"
+   ]
+  },
+  {
+   "namn": "Runway-bibliotekets webbläge och dagstak",
+   "filer": [
+    "apps/studio/lib/runway/space-web.mjs",
+    "apps/studio/lib/runway/web-media.mjs",
+    "apps/studio/lib/runway/budget.mjs",
+    "apps/studio/test/runway-web.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Enligt README §8 och koden kör ingen driftsatt tjänst webbläget: workern har ingen VERCEL och får det lokala läget.",
+   "lasare": [
+    "apps/studio/lib/runway/jobs.mjs (statisk import, måste ändras vid radering)"
+   ],
+   "beror_pa": [
+    "sharp",
+    "mediabunny",
+    "apps/admin/lib/runway-client.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "dagstaket (SKAPA_RUNWAY_DAILY_CREDITS) gäller bara här; workerns kostnadstak ligger separat i kinds/snabb-cap.mjs"
+   ]
+  },
+  {
+   "namn": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)",
+   "filer": [
+    "apps/studio/lib/runway/jobs.mjs",
+    "apps/studio/lib/runway/journal.mjs",
+    "apps/studio/lib/runway/paths.mjs",
+    "apps/studio/lib/runway/errors.mjs",
+    "apps/studio/lib/runway/recipes.mjs",
+    "apps/studio/lib/runway/recipes.d.mts",
+    "apps/studio/lib/runway/references.mjs",
+    "apps/studio/lib/runway/space-local.mjs",
+    "apps/studio/lib/runway/submit.mjs",
+    "apps/studio/lib/runway/tools.mjs",
+    "apps/studio/lib/env.mjs",
+    "apps/studio/lib/platform.mjs",
+    "apps/studio/lib/platform.d.mts",
+    "apps/studio/test/runway-jobs.test.mjs",
+    "apps/studio/test/env-key.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Levande i services/studio-worker (step.mjs, studiojobb.mjs), men hör till dagens skapandekedja: ska workern/Runway-kedjan leva bakom den nya ytan ur games?",
+   "lasare": [
+    "services/studio-worker/pipelines/snabblage/step.mjs",
+    "services/studio-worker/pipelines/snabblage/lib/studiojobb.mjs",
+    "services/studio-worker/kinds/snabblage.mjs",
+    "services/studio-worker/test/snabb-jobb.test.mjs",
+    "services/studio-worker/Dockerfile",
+    "services/studio-worker/render.yaml"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/runway-client.mjs",
+    "packages/presentation/contracts"
+   ],
+   "ny_plats": "dealerskapande / bildleverantör (serverbibliotek eget paket, inte i en app)",
+   "ts": "svar",
+   "skyddat": [
+    "ett betalt POST skickas högst en gång; okänt utfall skickas aldrig om",
+    "godkännandet är sha256 av exakt request.json",
+    "nyckeln skrivs aldrig till journal eller logg; RUNWAY_API_KEY_DESKTOP läses aldrig",
+    "jobb-id och referenser kan inte lämna arbetsytan"
+   ]
+  },
+  {
+   "namn": "Runway-receptprov som låser payload och priser",
+   "filer": [
+    "apps/studio/test/runway-recipes.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Provar mest exakta request-kroppar, promptar, modellnamn och creditsiffror, alltså låsta strängar.",
+   "lasare": [],
+   "beror_pa": [
+    "packages/presentation/contracts/clip-naming.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "om recepten behålls: indatavalidering och REDO/VILA-posekedjan bör skrivas om som beteendeprov"
+   ]
+  },
+  {
+   "namn": "V3-manifest och mediamätning",
+   "filer": [
+    "apps/studio/lib/v3/manifest.mjs",
+    "apps/studio/lib/v3/measure.mjs",
+    "apps/studio/test/v3-manifest.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Laddas av workern (v3.mjs, write_v3_full.mjs) och tools/miljo-v6, alltså hänger den på samma kedjebeslut.",
+   "lasare": [
+    "services/studio-worker/pipelines/snabblage/lib/v3.mjs",
+    "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/write_v3_full.mjs",
+    "services/studio-worker/kinds/snabblage.mjs",
+    "tools/miljo-v6/lib/manifest.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/media-standard-v3.mjs",
+    "ffprobe"
+   ],
+   "ny_plats": "media / mätning och manifest",
+   "ts": "svar",
+   "skyddat": [
+    "manifestet kontrolleras mot exakt den mätning som gjorts av filens bytes",
+    "innehållstyp ur bytes, inte filnamn"
+   ]
+  },
+  {
+   "namn": "Klippkartans fack och tidslinje",
+   "filer": [
+    "apps/studio/lib/clipmap/slots.mjs",
+    "apps/studio/lib/clipmap/slots.d.mts",
+    "apps/studio/lib/clipmap/timeline.mjs",
+    "apps/studio/lib/clipmap/timeline.d.mts",
+    "apps/studio/test/clipmap-blend.test.mjs",
+    "apps/studio/test/clipmap-roles.test.mjs",
+    "apps/studio/test/clipmap-slots.test.mjs",
+    "apps/studio/test/clipmap-timeline.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Workern (scen.mjs) och receptbiblioteket använder dem; fackmodellen hänger på hur dealrar skapas och spelas framöver.",
+   "lasare": [
+    "services/studio-worker/pipelines/snabblage/lib/scen.mjs",
+    "services/studio-worker/kinds/snabblage.mjs",
+    "apps/studio/lib/runway/recipes.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/policies/studio-contract.json",
+    "packages/presentation/contracts/clip-naming.mjs",
+    "packages/presentation/contracts/speech-lines.mjs",
+    "packages/presentation/contracts/native-room-game-budget.mjs",
+    "packages/presentation/contracts/dealer-source-fit.mjs",
+    "apps/admin/lib/clip-label.mjs (bara prov)"
+   ],
+   "ny_plats": "dealermaterial / klippkontrakt, hellre i det delade kontraktspaketet",
+   "ts": "svar",
+   "skyddat": [
+    "deterministiskt klippval ur frö",
+    "poskedjan VILA/REDO; dolt kort slutar i VILA"
+   ]
+  },
+  {
+   "namn": "Koordinatschema och bordsgeometri",
+   "filer": [
+    "apps/studio/lib/coordinates/validate.mjs",
+    "apps/studio/lib/coordinates/validate.d.mts",
+    "apps/studio/lib/coordinates/table-geometry.mjs",
+    "apps/studio/lib/coordinates/table-geometry.d.mts",
+    "apps/studio/lib/coordinates/room-contract.mjs",
+    "apps/studio/lib/coordinates/room-contract.d.mts",
+    "apps/studio/lib/coordinates/types.d.mts",
+    "apps/studio/scene/geometry.mjs",
+    "apps/studio/scene/geometry.d.mts"
+   ],
+   "dom": "OSAKER",
+   "skal": "Workerns scensteg importerar dem; formatet (scen, dealer, bord, rum) tjänar bara dagens kedja och dess exportläge. room-contract är en port av Palma Lounge och bör falla med rumsinnehållet.",
+   "lasare": [
+    "services/studio-worker/pipelines/snabblage/lib/scen.mjs",
+    "services/studio-worker/kinds/snabblage.mjs",
+    "services/studio-worker/test/snabb-scen.test.mjs",
+    "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/stills.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/compositor/geometry.js",
+    "packages/presentation/contracts/dealer-source-fit.mjs",
+    "packages/presentation/contracts/background-pan.mjs"
+   ],
+   "ny_plats": "dealermaterial / placering (geometrin bör konsolideras med presentationens compositor)",
+   "ts": "svar",
+   "skyddat": [
+    "geometrin ska vara samma som spelets compositor",
+    "strikta id och mediasökvägar"
+   ]
+  },
+  {
+   "namn": "Lokalt koordinat- och medielager",
+   "filer": [
+    "apps/studio/lib/coordinates/store.mjs",
+    "apps/studio/lib/coordinates/store.d.mts",
+    "apps/studio/lib/coordinates/media.mjs",
+    "apps/studio/lib/coordinates/media.d.mts",
+    "apps/studio/lib/storage/index.mjs",
+    "apps/studio/lib/storage/index.d.mts",
+    "apps/studio/lib/storage/local.mjs",
+    "apps/studio/lib/storage/local.d.mts",
+    "apps/studio/lib/storage/keys.mjs",
+    "apps/studio/lib/storage/keys.d.mts",
+    "apps/studio/lib/storage/etag.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Importeras statiskt av runway/jobs.mjs som workern laddar, så det kan inte tas bort innan kedjebeslutet (eller en omskrivning av jobs.mjs).",
+   "lasare": [
+    "apps/studio/lib/runway/jobs.mjs",
+    "apps/studio/lib/export/render.mjs",
+    "apps/studio/app/scen/page.tsx"
+   ],
+   "beror_pa": [],
+   "ny_plats": "dealerskapande / lokal arbetsyta",
+   "ts": "svar",
+   "skyddat": [
+    "skydd mot path traversal, även via länk",
+    "skrivning bara av validerade filer; etag-krock ger 409"
+   ]
+  },
+  {
+   "namn": "Scenrendereraren i webbläsaren (exportläget)",
+   "filer": [
+    "apps/studio/app/scen/page.tsx",
+    "apps/studio/scene/BackgroundLoop.tsx",
+    "apps/studio/scene/DealerLayer.tsx",
+    "apps/studio/scene/ExportView.tsx",
+    "apps/studio/scene/PhotoBackground.tsx",
+    "apps/studio/scene/Room3D.tsx",
+    "apps/studio/scene/StudioScene.tsx",
+    "apps/studio/scene/barrier.ts",
+    "apps/studio/scene/model.ts",
+    "apps/studio/scene/clock.mjs",
+    "apps/studio/scene/clock.d.mts",
+    "apps/studio/scene/motion.mjs",
+    "apps/studio/scene/motion.d.mts",
+    "apps/studio/scene/loop.mjs",
+    "apps/studio/scene/loop.d.mts",
+    "apps/studio/scene/pan.mjs",
+    "apps/studio/scene/pan.d.mts",
+    "apps/studio/scene/playback.mjs",
+    "apps/studio/scene/playback.d.mts",
+    "apps/studio/scene/timeline.mjs",
+    "apps/studio/scene/timeline.d.mts",
+    "apps/studio/test/scene-clock.test.mjs",
+    "apps/studio/test/scene-loop.test.mjs",
+    "apps/studio/test/scene-pan.test.mjs",
+    "apps/studio/test/scene-playback.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Rest av den borttagna manuella studion: finns inte på Vercel, och workern nekar stegen som kräver den (studioServer: () => false); dubblerar spelets compositor.",
+   "lasare": [
+    "apps/studio/scripts/export-video.mjs (öppnar sidan i headless Chromium)",
+    "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/stills.mjs",
+    "services/studio-worker/Dockerfile (kopierar scene/ i sin helhet)"
+   ],
+   "beror_pa": [
+    "react",
+    "@react-three/fiber",
+    "three",
+    "packages/presentation/runtime/background-pan.mjs",
+    "packages/presentation/compositor/geometry.js"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": []
+  },
+  {
+   "namn": "Palma-rummets händelsekatalog",
+   "filer": [
+    "apps/studio/scene/events.mjs",
+    "apps/studio/scene/events.d.mts"
+   ],
+   "dom": "RADERA",
+   "skal": "Innehåll: 25 händelser för ett namngivet loungerum (Palma).",
+   "lasare": [
+    "apps/studio/lib/coordinates/validate.mjs (statisk import, måste ändras vid radering)",
+    "apps/studio/scene/clock.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Videoexport, lobbymedia ur export och medieimport",
+   "filer": [
+    "apps/studio/lib/export/lobby.mjs",
+    "apps/studio/lib/export/plan-shared.mjs",
+    "apps/studio/lib/export/plan.mjs",
+    "apps/studio/lib/export/render.mjs",
+    "apps/studio/lib/export/server.mjs",
+    "apps/studio/scripts/export-video.mjs",
+    "apps/studio/scripts/import-media.mjs",
+    "apps/studio/studio.example.json",
+    "apps/studio/test/export-lobby.test.mjs",
+    "apps/studio/test/export-manifest.test.mjs",
+    "apps/studio/test/export-plan.test.mjs",
+    "apps/studio/test/export-render.test.mjs",
+    "apps/studio/test/media-import.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Kräver en körande Studioapp i en lokal worktree och ägarens källmappar; workern kan inte köra det, och lobbymedia härleds redan av Admins automatiska väg.",
+   "lasare": [
+    "services/studio-worker/pipelines/snabblage/lib/lobbymedia.mjs",
+    "services/studio-worker/pipelines/snabblage/lib/entreUtgang.mjs",
+    "services/studio-worker/pipelines/snabblage/lib/scen.mjs (kopierar studio.local.json, kör media:import)",
+    "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/stills.mjs"
+   ],
+   "beror_pa": [
+    "playwright-core",
+    "ffmpeg",
+    "packages/presentation/server/lobby-media-derivation.mjs",
+    "packages/presentation/contracts/lobby-media.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "stegen entre och lobbymedia i snabblage förlorar sin enda implementation; städas i studio-workern samtidigt"
+   ]
+  },
+  {
+   "namn": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar",
+   "filer": [
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/lounge-mobler-v2.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-photo-front-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-react-room-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/rw-bg-loop-a5877b3573-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/chairs/lounge-chair-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/dealers/palma-man.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/scenes/palma-man-boden.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/navy-blackjack-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/olive-blackjack-v1.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/paow-gron-filt-v1.json"
+   ],
+   "dom": "RADERA",
+   "skal": "Fixturer som beskriver dagens namngivna dealer, rum, bord, stol och scen.",
+   "lasare": [
+    "apps/studio/test (export-, scen- och koordinatprov)"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Prov bundna till innehållsfixturerna",
+   "filer": [
+    "apps/studio/test/coordinates-store.test.mjs",
+    "apps/studio/test/coordinates-validate.test.mjs",
+    "apps/studio/test/scene-calibration.test.mjs",
+    "apps/studio/test/scene-geometry.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Läser Palma-/PAOW-fixturerna och låser deras tal; faller med innehållet.",
+   "lasare": [],
+   "beror_pa": [
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/compositor/geometry.js"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "om koordinatbiblioteket behålls: path-säkerhet, strikta id, etag-krock och lokalanropsskydd behöver nya prov med neutral data"
+   ]
+  }
+ ],
+ "innehall": [
+  {
+   "typ": "dealer",
+   "id": "palma-man (Palma-mannen; factory-palma-man-ab356854)",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/dealers/palma-man.json",
+    "apps/studio/test/fixtures/studio-root/coordinates/scenes/palma-man-boden.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "rum",
+   "id": "palma-man-boden (scen)",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/scenes/palma-man-boden.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "rum",
+   "id": "palma-react-room-v1",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-react-room-v1.json",
+    "apps/studio/scene/Room3D.tsx"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "rum",
+   "id": "Palma-loungens händelser och ankare",
+   "var": [
+    "apps/studio/scene/events.mjs",
+    "apps/studio/lib/coordinates/room-contract.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bakgrund",
+   "id": "palma-photo-front-v1",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-photo-front-v1.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bakgrund",
+   "id": "lounge-mobler-v2 (Veras produktionsbakgrund 413b0e37)",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/lounge-mobler-v2.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "klipp",
+   "id": "rw-bg-loop-a5877b3573-v1 (Vera lounge v2 + loop)",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/rw-bg-loop-a5877b3573-v1.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "navy-blackjack-v1",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/navy-blackjack-v1.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "olive-blackjack-v1",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/olive-blackjack-v1.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "paow-gron-filt-v1",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/tables/paow-gron-filt-v1.json",
+    "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "rum",
+   "id": "lounge-chair-v1 (stol, Palma)",
+   "var": [
+    "apps/studio/test/fixtures/studio-root/coordinates/chairs/lounge-chair-v1.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "PAOW-positionerna (DEFAULT_POSITIONS, DEFAULT_CARD)",
+   "var": [
+    "apps/studio/lib/runway/recipes.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "klipp",
+   "id": "filmbanken paow (croupier/bank/paow/, nämns i feltext)",
+   "var": [
+    "apps/studio/lib/snabb/client.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "prov",
+   "id": "Studios utkast croupier/skapa/{media,coordinates,runway}",
+   "var": [
+    "apps/studio/lib/storage/keys.mjs",
+    "tools/check-environments.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "prov",
+   "id": "lokala källmappar barbar/palma/factory/preview/croupier/nydealer",
+   "var": [
+    "apps/studio/studio.example.json"
+   ],
+   "lagring": "okant"
+  }
+ ],
+ "moln": [
+  {
+   "tjanst": "vercel",
+   "vad": "Tjänsten studio (Next, basePath /studio)",
+   "var": "vercel.json"
+  },
+  {
+   "tjanst": "vercel",
+   "vad": "Tjänsten speech (Node-funktion med WebSocket, maxDuration 600)",
+   "var": "vercel.json"
+  },
+  {
+   "tjanst": "render",
+   "vad": "Speech-ingressen vidarebefordrar till spelmotorn (CROUPIER_BACKEND_ORIGIN, ingress-hemlighet)",
+   "var": "packages/server-transport/configuration.mjs"
+  },
+  {
+   "tjanst": "render",
+   "vad": "studio-worker bygger in apps/studio/lib och scene; ändringar där deployar om workern (buildFilter) och kan avbryta betalda jobb",
+   "var": "services/studio-worker/render.yaml"
+  },
+  {
+   "tjanst": "neon",
+   "vad": "Studios sessionskontroll läser konto, roll och epok i spel-databasen",
+   "var": "apps/studio/lib/auth/admin-session.mjs"
+  },
+  {
+   "tjanst": "blob",
+   "vad": "Privat prefix croupier/skapa/ (media, koordinater, Runway-journaler)",
+   "var": "apps/studio/lib/storage/blob.mjs"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "Runway API (betalda anrop) via recept och submit",
+   "var": "apps/studio/lib/runway/submit.mjs"
+  },
+  {
+   "tjanst": "github",
+   "vad": "CI och composite action installerar apps/studio och apps/speech",
+   "var": ".github/actions/install-dependencies/action.yml"
+  }
+ ],
+ "luckor": [
+  "Jag har inte läst i Blob, så om det ligger något under croupier/skapa/ som någon fortfarande vill ha är okänt.",
+  "Om det delade bordet (flera spelare, /shared-room) ingår i målprodukten är inte uttalat; jag har räknat det som IN. Om inte, faller hela apps/speech med talbeslutet.",
+  "Talvägarna i speech-ingressen ligger i samma filer som bordssocketen; de kan inte dömas per fil.",
+  "Om ägaren fortfarande kör videoexporten lokalt via ny-dealer-skripten (entré, utgång) går inte att se i repot; i driften nekar workern stegen.",
+  "Admins loginflöde godtar /studio och /studio/snabb som returnTo (apps/admin/lib/studio-login-client.mjs), utanför mitt område; måste städas om appen tas bort.",
+  "Jag har inte kört prov eller byggen, och större UI-komponenter i scene/ och de flesta koordinatfixturer och prov är bedömda på importer, rubriker och README, inte rad för rad."
+ ],
+ "viktigast": [
+  "apps/speech är inte talgenerering: den bär även det delade bordets WebSocket (/shared-room/*), så den får inte raderas som \"tal\".",
+  "services/studio-worker laddar apps/studio/lib och scene med sökväg och kopierar dem i sin Dockerfile; raderas apps/studio rakt av slutar worker-bygget och de betalda stegen att fungera.",
+  "Studios UI (Ny dealer, skal, grind, exportläge) döms RADERA eftersom den nya ytan byggs från games, men Ny dealer är i dag enda gränssnittet som startar snabbkedjan.",
+  "Biblioteket (Runway-kedja, V3, klippkarta, geometri, lokalt lager) är OSAKER: beslutet är om dagens worker/Runway-kedja lever bakom den nya ytan.",
+  "Regeln att ett betalt Runway-anrop skickas högst en gång och godkänns med request.json:s sha256 bör överleva oavsett beslut.",
+  "Några döda delar (webblagret, Runway-webbläget, Palma-händelserna) importeras statiskt av kod som workern laddar, så radering kräver små kodändringar och inte bara filborttag."
+ ],
+ "hinder": []
+}

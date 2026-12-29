@@ -1,0 +1,2538 @@
+{
+ "id": "admin-prov",
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "vad": "270 filer: Node-prov och delade fixturer för apps/admin (Admin, Partnerportalen, lobbyleveransen och dagens Studio-kedja). De provar inloggning, behörighet, bolag, publicering av spelbord, media, dealerskapande, scener och klippval, mot PGlite eller minnespooler. En mindre del renderar markup, kontrollerar CSS eller bygger komponenter i en riktig webbläsare.",
+ "ingangar": [
+  {
+   "fil": "apps/admin/package.json",
+   "typ": "kommando",
+   "vad": "npm test kör test/**/*.test.mjs och components/**/*.test.mjs med Node, fyra parallella."
+  },
+  {
+   "fil": ".githooks/pre-commit-full",
+   "typ": "hook",
+   "vad": "Kör samma prov i två halvor, studio-a och studio-b, uppräknade per undermapp."
+  },
+  {
+   "fil": ".github/workflows/croupier.yml",
+   "typ": "ci",
+   "vad": "CI installerar apps/admin, bygger och kör regressionsgrupper där studio-halvorna ingår."
+  }
+ ],
+ "grupper": [
+  {
+   "namn": "HTTP-skydd och proxyingång",
+   "filer": [
+    "apps/admin/test/access/http-guard.test.mjs",
+    "apps/admin/test/access/http-guard-cloud.test.mjs",
+    "apps/admin/test/access/cloud-proxy-request.test.mjs",
+    "apps/admin/test/access/studio-proxy-ingress.test.mjs",
+    "apps/admin/test/navigation/lab-url.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Beteendeprov för origin/host-skydd och proxyn som varje route i Admin går genom (lib/http-guard.mjs, proxy.ts).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/http-guard.mjs",
+    "apps/admin/lib/lab-url.mjs",
+    "apps/admin/lib/partner-reference.mjs",
+    "apps/admin/lib/project-store.mjs",
+    "apps/admin/lib/ui-server.ts",
+    "apps/admin/package.json",
+    "esbuild",
+    "next/dist/server/web/spec-extension/request.js",
+    "next/server",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/presentation/contracts/studio-model.mjs"
+   ],
+   "ny_plats": "plattform/http-säkerhet",
+   "ts": "svar",
+   "skyddat": [
+    "same-origin-krav på muterande anrop",
+    "gateway-autenticerade proxyheadrar, ingen offentlig värd vid ofullständig konfiguration",
+    "loopback ger hälsa men inte data"
+   ]
+  },
+  {
+   "namn": "Inloggning för Admin och sessioner",
+   "filer": [
+    "apps/admin/test/access/studio-native-auth.test.mjs",
+    "apps/admin/test/access/studio-native-credentials.test.mjs",
+    "apps/admin/test/access/studio-native-mail.test.mjs",
+    "apps/admin/test/access/studio-native-request.test.mjs",
+    "apps/admin/test/access/studio-access-policy.test.mjs",
+    "apps/admin/test/access/studio-login-client.test.mjs",
+    "apps/admin/test/access/studio-login-form.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar lösenord, sessioner, inbjudan, mejl och rollkrav i den levande auth-kedjan (app/api/auth, packages/studio-access).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/studio-login.tsx",
+    "apps/admin/lib/admin-workspace-data.mjs",
+    "apps/admin/lib/dealers/dealer-forge-api.mjs",
+    "apps/admin/lib/studio-admin-accounts.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-admin-contract.mjs",
+    "apps/admin/lib/studio-admin-data.mjs",
+    "apps/admin/lib/studio-game-authority.mjs",
+    "apps/admin/lib/studio-login-client.mjs",
+    "apps/admin/lib/studio-native-auth-actions.mjs",
+    "apps/admin/lib/studio-native-mail.mjs",
+    "apps/admin/lib/studio-native-request.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "component",
+    "next/dist/build/swc",
+    "next/server.js",
+    "packages/navigation/admin-workspace-routes.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/studio-access/server/account-credentials.mjs",
+    "packages/studio-access/server/craig-identity.mjs",
+    "packages/studio-access/studio-access-policy.mjs",
+    "packages/studio-access/studio-native-auth.mjs",
+    "packages/studio-access/studio-scope.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "react",
+    "services/game/storage/async-player-auth.mjs",
+    "services/game/storage/postgres-store.mjs",
+    "test/fixtures/database-url.mjs"
+   ],
+   "ny_plats": "konton/sessioner",
+   "ts": "svar",
+   "skyddat": [
+    "epoch, roll och lösenordsfingeravtryck ogiltigförklarar sessioner",
+    "klientvald roll nekas",
+    "kollision mellan admin- och spelarnamn nekas",
+    "fail-closed utan konfiguration",
+    "lösenord skickas aldrig via nativt formulär före hydrering"
+   ]
+  },
+  {
+   "namn": "Partnerinloggning och rollmatris",
+   "filer": [
+    "apps/admin/test/access/partner-session.test.mjs",
+    "apps/admin/test/access/partner-login.test.mjs",
+    "apps/admin/test/access/partner-set-password.test.mjs",
+    "apps/admin/test/access/partner-permission-matrix.test.mjs",
+    "apps/admin/test/access/partner-view-access.test.mjs",
+    "apps/admin/test/operators/partner-session-actions.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar partnersessionen, medlemskap, de fjorton behörigheterna och att bolag B nekas (app/api/partner, lib/partner-session.mjs).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/api/partner/[...action]/route.ts",
+    "apps/admin/app/partner/login/page.tsx",
+    "apps/admin/app/partner/set-password/page.tsx",
+    "apps/admin/components/partner/partner-copy.mjs",
+    "apps/admin/components/partner/partner-login.tsx",
+    "apps/admin/components/partner/partner-workspace-context.mjs",
+    "apps/admin/components/studio-login.tsx",
+    "apps/admin/components/workspace-surface-page.tsx",
+    "apps/admin/lib/lab-url.mjs",
+    "apps/admin/lib/next-page-navigation.mjs",
+    "apps/admin/lib/operator-admin-api.mjs",
+    "apps/admin/lib/operator-journal.mjs",
+    "apps/admin/lib/partner-data.mjs",
+    "apps/admin/lib/partner-login-return.mjs",
+    "apps/admin/lib/partner-session-actions.mjs",
+    "apps/admin/lib/partner-session.mjs",
+    "apps/admin/lib/studio-login-client.mjs",
+    "apps/admin/lib/studio-native-auth-actions.mjs",
+    "esbuild",
+    "next/dist/build/swc",
+    "next/dist/client/components/not-found.js",
+    "next/dist/client/components/redirect.js",
+    "packages/navigation/partner-navigation.mjs",
+    "packages/navigation/workspace-surfaces.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/runtime/player-choices.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-access/server/partner-access-policy.mjs",
+    "packages/studio-access/studio-native-auth.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "react",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/saved-table-geometry.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "partnerportal/behörighet",
+   "ts": "svar",
+   "skyddat": [
+    "bolagsisolering 403/404",
+    "partner- och admincookie godkänner inte varandra",
+    "nekad skrivning kräver ingen dold väg",
+    "inloggningsspärr efter upprepade försök"
+   ]
+  },
+  {
+   "namn": "Sidskydd, returadresser och nonce",
+   "filer": [
+    "apps/admin/test/admin/admin-pages.test.mjs",
+    "apps/admin/test/navigation/next-page-navigation.test.mjs",
+    "apps/admin/test/navigation/workspace-surface-pages.test.mjs",
+    "apps/admin/test/navigation/operator-slug-reserved.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar inloggningsvakt, säkra returmål, nonce/CSP och att nekade partnervyer inte når klienten; blandat med prov på gamla bokmärken som ska skäras bort.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/admin/dealers/page.tsx",
+    "apps/admin/components/admin/admin-menu.mjs",
+    "apps/admin/components/admin/old-links.mjs",
+    "apps/admin/lib/admin-old-addresses.mjs",
+    "apps/admin/lib/admin-page-security.mjs",
+    "apps/admin/lib/design-preview-paths.mjs",
+    "apps/admin/lib/design-preview.mjs",
+    "apps/admin/lib/lab-url.mjs",
+    "apps/admin/lib/legacy-studio-document.mjs",
+    "apps/admin/lib/next-page-navigation.mjs",
+    "apps/admin/lib/partner-login-return.mjs",
+    "apps/admin/lib/partner-session-actions.mjs",
+    "apps/admin/lib/partner-session.mjs",
+    "apps/admin/lib/studio-login-client.mjs",
+    "apps/admin/lib/studio-native-request.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "apps/admin/next.config.mjs",
+    "apps/studio/next.config.mjs",
+    "apps/web/next.config.mjs",
+    "next/dist/build/swc",
+    "next/dist/client/components/not-found.js",
+    "next/dist/client/components/redirect.js",
+    "next/dist/shared/lib/router/utils/add-path-prefix.js",
+    "next/server.js",
+    "packages/navigation/admin-workspace-routes.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/navigation/workspace-surfaces.mjs",
+    "packages/presentation/public-modules.mjs",
+    "packages/studio-access/studio-native-auth.mjs",
+    "test/fixtures/admin-publication-chain.mjs"
+   ],
+   "ny_plats": "plattform/routing och sidskydd",
+   "ts": "svar",
+   "skyddat": [
+    "främmande returmål nekas",
+    "klienten kan inte välja nonce",
+    "nekad vy skickas bara som 403-besked",
+    "bolagsslug kan inte ta en produktadress"
+   ]
+  },
+  {
+   "namn": "Admins API-gräns",
+   "filer": [
+    "apps/admin/test/admin/studio-admin-api.test.mjs",
+    "apps/admin/test/admin/studio-admin-contract.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar att varje metod/sökväg har uttrycklig rollpolicy och att skrivningar kräver färsk behörighet (lib/studio-admin-api.mjs, -contract).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-admin-contract.mjs",
+    "packages/studio-access/studio-access-policy.mjs",
+    "packages/studio-access/studio-scope.mjs"
+   ],
+   "ny_plats": "admin/api",
+   "ts": "latt",
+   "skyddat": [
+    "live-behörighet och rollgolv",
+    "spoofad host/origin kan inte skriva",
+    "stängt, uttryckligt route-register"
+   ]
+  },
+  {
+   "namn": "Bolag, team och revisionslogg",
+   "filer": [
+    "apps/admin/test/operators/operator-admin-api.test.mjs",
+    "apps/admin/test/operators/partner-team-api.test.mjs",
+    "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+    "apps/admin/test/operators/operator-audit.test.mjs",
+    "apps/admin/test/operators/partner-team-loader.test.mjs",
+    "apps/admin/test/operators/partner-journal-loader.test.mjs",
+    "apps/admin/test/operators/partner-requests.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar operators-API, teamskrivningar med revision, sista partner-admin, audit i samma transaktion och journalpaginering.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/partner-journal-loader.mjs",
+    "apps/admin/components/partner/partner-operator-workspace.jsx",
+    "apps/admin/components/partner/partner-team-loader.mjs",
+    "apps/admin/lib/operator-admin-api.mjs",
+    "apps/admin/lib/operator-audit-context.mjs",
+    "apps/admin/lib/operator-journal.mjs",
+    "apps/admin/lib/partner-data.mjs",
+    "apps/admin/lib/partner-session.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/package.json",
+    "esbuild",
+    "ops/neon-studio/migrations.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-access/server/partner-access-policy.mjs",
+    "react",
+    "test/fixtures/pglite-pool.mjs"
+   ],
+   "ny_plats": "bolag/team och revision",
+   "ts": "latt",
+   "skyddat": [
+    "auditrad i samma transaktion, annars rollback",
+    "sista aktiva partner-admin kan inte stängas",
+    "revision/CAS vid rolländring",
+    "bolagsisolering i journal och förfrågningar",
+    "högst 20 förfrågningar per bolag och timme"
+   ]
+  },
+  {
+   "namn": "Konton: spärra, öppna och stänga",
+   "filer": [
+    "apps/admin/test/admin/account-actions.test.mjs",
+    "apps/admin/test/admin/admin-arkiv-konto.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar begäran och kvittens för spärr, ny spelare och stängning för gott mot Admins API (components/admin/account-actions.mjs).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/admin/accounts/page.tsx",
+    "apps/admin/components/admin/account-actions.mjs",
+    "apps/admin/components/admin/admin-accounts.mjs",
+    "apps/admin/components/admin/admin-companies.mjs",
+    "apps/admin/components/admin/admin-overview.mjs",
+    "apps/admin/components/admin/company-settings-flow.mjs",
+    "react"
+   ],
+   "ny_plats": "admin/konton",
+   "ts": "latt",
+   "skyddat": [
+    "inget skickas utan orsak och bekräftelse",
+    "bara bekräftat svar räknas",
+    "felmeddelanden återger aldrig hemligheten"
+   ]
+  },
+  {
+   "namn": "Bolagets sida: skapa, team och inställningar",
+   "filer": [
+    "apps/admin/test/admin/admin-company-pages.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar flödesmodulerna bakom bolagssidorna: validering, kvittens, revision och vilka skrivningar som skickas.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/admin-companies.mjs",
+    "apps/admin/components/admin/company-allowed-flow.mjs",
+    "apps/admin/components/admin/company-allowed.mjs",
+    "apps/admin/components/admin/company-create-flow.mjs",
+    "apps/admin/components/admin/company-pages.mjs",
+    "apps/admin/components/admin/company-settings-flow.mjs",
+    "apps/admin/components/admin/company-team-flow.mjs",
+    "apps/admin/components/admin/lib/blocker-view.mjs",
+    "apps/admin/components/admin/lib/room-quick-create.mjs",
+    "apps/admin/components/admin/new-table-flow.mjs",
+    "apps/admin/lib/operator-assignment-client.mjs",
+    "apps/admin/lib/operator-package-client.mjs",
+    "apps/admin/lib/partner-words.mjs",
+    "react"
+   ],
+   "ny_plats": "admin/bolag",
+   "ts": "latt",
+   "skyddat": [
+    "skrivning räknas bara vid matchande kvitto",
+    "rolländring bär läst revision"
+   ]
+  },
+  {
+   "namn": "Bolagets tilldelning och publicering av urval",
+   "filer": [
+    "apps/admin/test/operators/admin-assignment.test.mjs",
+    "apps/admin/test/operators/company-allowed-publication.test.mjs",
+    "apps/admin/test/operators/partner-assignment-api.test.mjs",
+    "apps/admin/test/operators/operator-assignment-client.test.mjs",
+    "apps/admin/test/operators/operator-package-client.test.mjs",
+    "apps/admin/test/operators/operator-package-api.test.mjs",
+    "apps/admin/test/admin/company-allowed.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar att Admins tilldelning till ett bolag publiceras i en SQL-transaktion, med CAS och bolagsavgränsning.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/company-allowed-flow.mjs",
+    "apps/admin/components/admin/company-allowed.mjs",
+    "apps/admin/lib/ai-image-contract.mjs",
+    "apps/admin/lib/design-preview-catalog.mjs",
+    "apps/admin/lib/operator-assignment-client.mjs",
+    "apps/admin/lib/operator-material-publication.mjs",
+    "apps/admin/lib/operator-material-store.mjs",
+    "apps/admin/lib/operator-package-api.mjs",
+    "apps/admin/lib/operator-package-client.mjs",
+    "apps/admin/lib/partner-assignment.mjs",
+    "apps/admin/lib/partner-branding-api.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "ops/neon-studio/migrations.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/package-rooms.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-measurement-authority.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "bolag/tilldelning och publicering",
+   "ts": "latt",
+   "skyddat": [
+    "publicering i en SQL-transaktion",
+    "package_revision som CAS",
+    "query-only-pool nekas (503)",
+    "bolaget kan bara smalna av inom tilldelningen"
+   ]
+  },
+  {
+   "namn": "Spelbordets livscykel: paus, öppning, arkiv",
+   "filer": [
+    "apps/admin/test/rooms/room-lifecycle.test.mjs",
+    "apps/admin/test/operators/partner-table-actions.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar att paus/öppning bara rör bolagets publicerade bord, med journal och rollback (lib/resource-lifecycle-api.mjs).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/partner-assignment.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/resource-lifecycle-api.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "packages/operators/server/operator-lifecycle.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/package-rooms.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "test/fixtures/saved-table-geometry.mjs"
+   ],
+   "ny_plats": "spelbord/livscykel",
+   "ts": "latt",
+   "skyddat": [
+    "pausa bara det egna bolagets bord",
+    "journal- eller paketfel rullar tillbaka bordsläget",
+    "inaktuell revision nekas"
+   ]
+  },
+  {
+   "namn": "Spelbordsinställningar och insatsgränser",
+   "filer": [
+    "apps/admin/test/rooms/room-game-config-api.test.mjs",
+    "apps/admin/test/rooms/room-game-config-client.test.mjs",
+    "apps/admin/test/rooms/room-limit-profiles.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar spara/publicera spelinställningar per bord för Admin och bolag samt insatsprofilernas siffror.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/rooms/room-game-config-api.mjs",
+    "apps/admin/lib/rooms/room-game-config-client.mjs",
+    "apps/admin/lib/rooms/room-limit-profiles.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-admin-contract.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "packages/presentation/contracts/recorded-speech.mjs",
+    "packages/presentation/contracts/room-game-config.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/native-filmed-readiness-context.mjs",
+    "packages/presentation/server/native-room-game-material.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "services/game/shared-room/shared-room-access.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "spelbord/regler och gränser",
+   "ts": "latt",
+   "skyddat": [
+    "exakt administrations- och paketrevision",
+    "bolaget publicerar bara på egen route",
+    "profilerna bär bara motorns insatstal"
+   ]
+  },
+  {
+   "namn": "Skapa och publicera spelbord",
+   "filer": [
+    "apps/admin/test/rooms/presentation-room-api.test.mjs",
+    "apps/admin/test/rooms/presentation-room-quick-create.test.mjs",
+    "apps/admin/test/rooms/room-release.test.mjs",
+    "apps/admin/test/admin/table-publish.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar atomisk skapelse/publicering och idempotens för spelbord; fixturerna och paketformatet bär dagens dealermaterial och måste skrivas om.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/api/admin/[...action]/route.ts",
+    "apps/admin/components/admin/lib/blocker-view.mjs",
+    "apps/admin/components/admin/lib/room-release.mjs",
+    "apps/admin/components/admin/table-publish.mjs",
+    "apps/admin/components/table-card-flow.mjs",
+    "apps/admin/lib/design-preview-catalog.mjs",
+    "apps/admin/lib/operator-audit-context.mjs",
+    "apps/admin/lib/operator-material-store.mjs",
+    "apps/admin/lib/operator-package-api.mjs",
+    "apps/admin/lib/partner-branding-api.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/resource-lifecycle-api.mjs",
+    "apps/admin/lib/rooms/presentation-room-api.mjs",
+    "apps/admin/lib/rooms/room-game-config-api.mjs",
+    "apps/admin/lib/rooms/room-game-config-client.mjs",
+    "apps/admin/lib/rooms/room-release.mjs",
+    "apps/admin/lib/standard-appearance.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-admin-contract.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "ops/neon-studio/migrations.mjs",
+    "packages/director/engine.mjs",
+    "packages/operators/contracts/branding.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/background-experience.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/dealer-voice-profile.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/presentation-package-size.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/native-filmed-readiness-context.mjs",
+    "packages/presentation/server/native-room-game-material.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-measurement-authority.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "react",
+    "test/fixtures/background-experience-full.mjs",
+    "test/fixtures/database-url.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "spelbord/publicering",
+   "ts": "latt",
+   "skyddat": [
+    "samma idempotensnyckel ger omförsök, andra värden avvisas",
+    "spelbord, tilldelning och spelinställningar i en transaktion",
+    "okänt utfall behandlas aldrig som lyckat",
+    "frysta versioner skrivs aldrig om"
+   ]
+  },
+  {
+   "namn": "Borttagning av bolag och permanent radering",
+   "filer": [
+    "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Enda provet för att ett bolag tas bort i ett steg medan spelare, nycklar och historik blir kvar; filens materialdel ska skiljas ut.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/lib/deletion.mjs",
+    "apps/admin/components/admin/material-bulk-removal.mjs",
+    "apps/admin/components/admin/material-gallery.mjs",
+    "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+    "apps/admin/lib/dealers/dealer-deletion.mjs",
+    "apps/admin/lib/dealers/dealer-forge-api.mjs",
+    "apps/admin/lib/dealers/dealer-forge-store.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/dealers/dealer-remains.mjs",
+    "apps/admin/lib/operator-admin-api.mjs",
+    "apps/admin/lib/permanent-deletion-api.mjs",
+    "apps/admin/lib/resource-lifecycle-api.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-media-deletion.mjs",
+    "packages/operators/server/operator-lifecycle.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-measurement-authority.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "bolag/borttagning",
+   "ts": "latt",
+   "skyddat": [
+    "bolaget stängs och försvinner i ett steg",
+    "spelhistorik och konton blir kvar",
+    "återupptagbar permanent radering"
+   ]
+  },
+  {
+   "namn": "Spelintegritet, ekonomi och spelstatus",
+   "filer": [
+    "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+    "apps/admin/test/operators/partner-game-readout.test.mjs",
+    "apps/admin/test/admin/studio-admin-readouts.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar skobevis, penningaggregat per bolag och läsningar utan kort eller saldon, alla med levande läsare i lib och partnerportalen.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/partner-game-readout.mjs",
+    "apps/admin/lib/shared-table-proof-readout.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-admin-readouts.mjs",
+    "packages/shared/blackjack-shoe-rules.mjs",
+    "rows",
+    "services/game/games/blackjack/shoe-proof.mjs",
+    "services/game/games/blackjack/table/audit-chain.mjs",
+    "services/game/games/blackjack/table/coordinator.mjs",
+    "test/fixtures/blackjack/deterministic-random.mjs",
+    "test/fixtures/blackjack/table-memory-store.mjs",
+    "test/fixtures/pglite-pool.mjs"
+   ],
+   "ny_plats": "spel/revision och rapporter",
+   "ts": "latt",
+   "skyddat": [
+    "öppen sko avslöjar aldrig kvarvarande kort",
+    "manipulerad auditkedja ger aldrig verifierad",
+    "valutor summeras aldrig ihop",
+    "aggregatet filtrerar på bolagets rum",
+    "inga kort eller spelaridentiteter i läsningen"
+   ]
+  },
+  {
+   "namn": "Lobbyns katalog och leverans",
+   "filer": [
+    "apps/admin/test/composition/preview/design-preview-catalog.test.mjs",
+    "apps/admin/test/composition/preview/design-preview-catalog-read.test.mjs",
+    "apps/admin/test/composition/preview/design-preview.test.mjs",
+    "apps/admin/test/access/lobby-conditional-request.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar katalogen och de skyddade lobbyadresserna som app/lobby och app/admin serverar, inklusive behörighet före innehåll.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/client/lobby/lib/catalog.mjs",
+    "apps/admin/lib/design-preview-catalog.mjs",
+    "apps/admin/lib/design-preview.mjs",
+    "apps/admin/lib/lobby-conditional-request.mjs",
+    "apps/admin/lib/studio-login-client.mjs",
+    "apps/admin/package.json",
+    "esbuild",
+    "next/server",
+    "ops/neon-studio/migrations.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/operators/server/operator-lifecycle.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/contracts/material-catalog.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/room-environment.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-registry/server/blob-reader.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/media-blob-index.mjs",
+    "packages/studio-registry/server/media-layout.mjs",
+    "packages/studio-registry/server/media-runtime.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/portrait-room-entry.mjs"
+   ],
+   "ny_plats": "lobby/katalog",
+   "ts": "svar",
+   "skyddat": [
+    "behörighet före läsning",
+    "session prövas före varje läsning även med varm cache",
+    "opublicerade bord visas inte för spelare"
+   ]
+  },
+  {
+   "namn": "Privat medieleverans ur Blob",
+   "filer": [
+    "apps/admin/test/media/registry/admin-media-response.test.mjs",
+    "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+    "apps/admin/test/media/registry/private-media-check.test.mjs",
+    "apps/admin/test/media/registry/captured-media-checks.test.mjs",
+    "apps/admin/test/media/registry/blob-source-routing.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Spelet måste leverera privata filer oavsett hur dealrar skapas; provar behörighet, hashbindning, ETag och Range.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/admin-media-response.mjs",
+    "apps/admin/lib/cloud-media-store.mjs",
+    "apps/admin/lib/dealers/dealer-forge-api.mjs",
+    "apps/admin/lib/layer-asset-api.mjs",
+    "apps/admin/lib/lobby-conditional-request.mjs",
+    "apps/admin/lib/media-blob-index.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "apps/admin/package.json",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/server/frozen-presentation-capture.mjs",
+    "packages/studio-registry/server/blob-reader.mjs",
+    "packages/studio-registry/server/registry-reader.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "test/fixtures/layer-media.mjs",
+    "test/fixtures/media-layout-files.mjs"
+   ],
+   "ny_plats": "media/leverans",
+   "ts": "latt",
+   "skyddat": [
+    "behörighet före 304",
+    "filen binds till sha256",
+    "okända id och främmande origin når aldrig Blob",
+    "radering kräver exakt väntande tombstone"
+   ]
+  },
+  {
+   "namn": "Driftläge och säker start av Admin-runtime",
+   "filer": [
+    "apps/admin/test/storage/studio-native-runtime.test.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar att runtime kräver uttrycklig Neon-scope, faller stängt och aldrig till disk eller annan databas (lib/studio-native-runtime.mjs).",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/admin-workspace-data.mjs",
+    "apps/admin/lib/preview-files.mjs",
+    "apps/admin/lib/studio-document-api.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "apps/admin/next.config.mjs",
+    "ops/neon-game/product-schema.sql",
+    "ops/neon-studio/migrations.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "test/fixtures/database-url.mjs",
+    "test/fixtures/layer-media.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "plattform/runtime",
+   "ts": "svar",
+   "skyddat": [
+    "fail-closed utan databas eller schema",
+    "aldrig reservfall till disk eller annan databas",
+    "loggar utan hemligheter"
+   ]
+  },
+  {
+   "namn": "Testhjälpare för IN-proven",
+   "filer": [
+    "apps/admin/test/fixtures/operator-memory-pool.mjs",
+    "apps/admin/test/fixtures/partner-postgres.mjs",
+    "apps/admin/test/fixtures/lifecycle-pool.mjs",
+    "apps/admin/test/fixtures/jsx-require.mjs",
+    "apps/admin/test/fixtures/large-package.mjs",
+    "apps/admin/test/fixtures/branding-draft-store.mjs",
+    "apps/admin/test/fixtures/cloud-presentation.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Neutrala pooler och hjälpare som importeras av prov i IN-grupperna.",
+   "lasare": [
+    "apps/admin/test/access/partner-permission-matrix.test.mjs",
+    "apps/admin/test/access/partner-session.test.mjs",
+    "apps/admin/test/access/partner-view-access.test.mjs",
+    "apps/admin/test/admin/account-actions.test.mjs",
+    "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+    "apps/admin/test/admin/admin-companies.test.mjs",
+    "apps/admin/test/admin/admin-company-pages.test.mjs",
+    "apps/admin/test/admin/admin-material-ai.test.mjs",
+    "apps/admin/test/admin/admin-material-page.test.mjs",
+    "apps/admin/test/admin/admin-ny-lists.test.mjs",
+    "apps/admin/test/admin/admin-pages.test.mjs",
+    "apps/admin/test/admin/css-focus-ring.test.mjs",
+    "apps/admin/test/admin/dealer-clip-rule.test.mjs",
+    "apps/admin/test/admin/dealer-clips.test.mjs",
+    "apps/admin/test/admin/dealer-release.test.mjs",
+    "apps/admin/test/admin/dealer-slot.test.mjs",
+    "apps/admin/test/admin/dealer-uses.test.mjs",
+    "apps/admin/test/admin/portal-form.test.mjs",
+    "apps/admin/test/admin/scene-clip-choice.test.mjs",
+    "apps/admin/test/admin/scene-edit.test.mjs",
+    "apps/admin/test/admin/scene-place-page.test.mjs",
+    "apps/admin/test/admin/system-agents.test.mjs",
+    "apps/admin/test/admin/system-roles.test.mjs",
+    "apps/admin/test/admin/table-publish.test.mjs",
+    "apps/admin/test/admin/tool-surface.test.mjs",
+    "apps/admin/test/dealers/dealer-archive-impact.test.mjs",
+    "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+    "apps/admin/test/dealers/dealer-retirement.test.mjs",
+    "apps/admin/test/fixtures/standard-appearance.mjs",
+    "apps/admin/test/media/appearance-options.test.mjs",
+    "apps/admin/test/media/lifecycle/layer-asset-deletion.test.mjs",
+    "apps/admin/test/media/lifecycle/material-trash.test.mjs",
+    "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs",
+    "apps/admin/test/navigation/studio-navigation.test.mjs",
+    "apps/admin/test/operators/admin-assignment.test.mjs",
+    "apps/admin/test/operators/company-allowed-publication.test.mjs",
+    "apps/admin/test/operators/operator-admin-api.test.mjs",
+    "apps/admin/test/operators/operator-audit.test.mjs",
+    "apps/admin/test/operators/operator-package-api.test.mjs",
+    "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+    "apps/admin/test/operators/partner-assignment-api.test.mjs",
+    "apps/admin/test/operators/partner-branding-api.test.mjs",
+    "apps/admin/test/operators/partner-branding-drafts.test.mjs",
+    "apps/admin/test/operators/partner-presentation-flow.test.mjs",
+    "apps/admin/test/operators/partner-requests.test.mjs",
+    "apps/admin/test/operators/partner-table-actions.test.mjs",
+    "apps/admin/test/operators/partner-team-api.test.mjs",
+    "apps/admin/test/operators/partner-team-loader.test.mjs",
+    "apps/admin/test/operators/partner-team.test.mjs",
+    "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+    "apps/admin/test/operators/portal-shell.test.mjs",
+    "apps/admin/test/presentation/idle-advice-server.test.mjs",
+    "apps/admin/test/presentation/presentation-runtime-readiness.test.mjs",
+    "apps/admin/test/rooms/partner-room-selection.test.mjs",
+    "apps/admin/test/rooms/presentation-room-api.test.mjs",
+    "apps/admin/test/rooms/room-game-config-api.test.mjs",
+    "apps/admin/test/rooms/room-lifecycle.test.mjs",
+    "apps/admin/test/rooms/room-publication-lobby-media.test.mjs",
+    "apps/admin/test/rooms/room-release.test.mjs",
+    "apps/admin/test/storage/studio-native-runtime.test.mjs",
+    "test/access/public-layer-assets.mjs",
+    "test/fixtures/admin-publication-chain.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/portrait-room-entry.mjs",
+    "test/fixtures/published-chat-authority.mjs",
+    "test/fixtures/room-game-config-sql-checks.mjs",
+    "test/media/studio-media-runtime.mjs",
+    "test/operators/operator-store.mjs",
+    "test/operators/partner-branding-postgres.mjs",
+    "test/operators/public-operator-rooms.mjs",
+    "test/presentation/filmed/frozen-dealer-presentation.mjs",
+    "test/presentation/filmed/frozen-presentation-capture.mjs",
+    "test/presentation/layout/background-playback-policy.mjs",
+    "test/presentation/layout/composition-runtime.mjs",
+    "test/presentation/layout/presentation-layers.mjs",
+    "test/rooms/presentation-rooms.mjs",
+    "test/rooms/shared-room-access.mjs",
+    "test/rooms/shared-room-presentation-selection.mjs",
+    "test/rooms/shared-room-service.mjs",
+    "test/rooms/v3-room-dealer-choices.mjs",
+    "test/roulette/roulette-postgres.mjs",
+    "test/roulette/roulette-publication.mjs",
+    "test/roulette/roulette-room-http.mjs",
+    "test/storage/reachable-package-references.mjs"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/operator-admin-api.mjs",
+    "apps/admin/lib/operator-package-api.mjs",
+    "apps/admin/lib/partner-session.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "ops/neon-studio/migrations.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/frozen-presentation-capture.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "services/game/storage/postgres-store.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "test/hjälpare",
+   "ts": "latt",
+   "skyddat": [
+    "PGlite-baserad riktig SQL för transaktions- och isoleringsprov"
+   ]
+  },
+  {
+   "namn": "Dealerskapande: import, Forge och studioversioner",
+   "filer": [
+    "apps/admin/test/dealers/dealer-forge.test.mjs",
+    "apps/admin/test/dealers/dealer-studio-v3.test.mjs",
+    "apps/admin/test/dealers/dealer-archive.test.mjs",
+    "apps/admin/test/dealers/dealer-import.test.mjs",
+    "apps/admin/test/dealers/dealer-import-integration.test.mjs",
+    "apps/admin/test/dealers/snabb-import.test.mjs",
+    "apps/admin/test/dealers/dealer-media-library.test.mjs",
+    "apps/admin/test/dealers/dealer-studio-status.test.mjs",
+    "apps/admin/test/dealers/dealer-video-registration.test.mjs",
+    "apps/admin/test/fixtures/dealer-forge-fixture.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska dagens Studio-kedja för att skapa dealrar ersättas helt av ytan från games?",
+   "lasare": [
+    "apps/admin/test/dealers/dealer-table-standard.test.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/lib/dealers/clip-intake.mjs",
+    "apps/admin/components/admin/lib/dealers/dealer-import.mjs",
+    "apps/admin/components/admin/lib/dealers/dealer-version-status.mjs",
+    "apps/admin/lib/cloud-media-store.mjs",
+    "apps/admin/lib/dealers/dealer-archive.mjs",
+    "apps/admin/lib/dealers/dealer-forge-catalog.mjs",
+    "apps/admin/lib/dealers/dealer-forge-images.mjs",
+    "apps/admin/lib/dealers/dealer-forge-service.mjs",
+    "apps/admin/lib/dealers/dealer-forge-store.mjs",
+    "apps/admin/lib/dealers/dealer-import-api.mjs",
+    "apps/admin/lib/dealers/dealer-import-catalog.mjs",
+    "apps/admin/lib/dealers/dealer-import-model.mjs",
+    "apps/admin/lib/dealers/dealer-import-sources.mjs",
+    "apps/admin/lib/dealers/dealer-media-library.mjs",
+    "apps/admin/lib/dealers/dealer-studio-service.mjs",
+    "apps/admin/lib/dealers/dealer-studio-versions.mjs",
+    "apps/admin/lib/dealers/snabb-import-plan.mjs",
+    "apps/admin/lib/dealers/snabb-import.mjs",
+    "apps/admin/lib/media-upload-batch.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/runway-client.mjs",
+    "apps/admin/lib/studio-document-api.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "apps/admin/lib/studio-media-deletion.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "apps/admin/lib/studio-upload-service.mjs",
+    "apps/admin/lib/upload-native-video.mjs",
+    "ops/neon-studio/migrations.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/clip-fit-status.mjs",
+    "packages/presentation/contracts/dealer-compositing.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/dealer-media-features.mjs",
+    "packages/presentation/contracts/filmed-bank-bindings.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/media-standard-v3.mjs",
+    "packages/presentation/contracts/media-timing.mjs",
+    "packages/presentation/contracts/native-room-game-budget.mjs",
+    "packages/presentation/contracts/recorded-speech.mjs",
+    "packages/presentation/contracts/roulette-media.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/runtime/registered-idle.mjs",
+    "packages/presentation/server/saved-game-policy.mjs",
+    "packages/presentation/server/studio-project-bindings.mjs",
+    "packages/shared/media-file-types.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/managed-media-contract.mjs",
+    "packages/studio-registry/server/storage-contract.mjs",
+    "packages/studio-registry/server/studio-jobs-contract.mjs",
+    "packages/studio-registry/server/video-dealer-registration.mjs",
+    "sharp",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/snabb-delivery.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "CAS och idempotens vid omförsök",
+    "återkallad behörighet kan inte committa efter uppladdning"
+   ]
+  },
+  {
+   "namn": "Dealerns livscykel och borttagning",
+   "filer": [
+    "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+    "apps/admin/test/dealers/dealer-retirement.test.mjs",
+    "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+    "apps/admin/test/dealers/dealer-archive-impact.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: nya produktens dealermodell (vad en dealer är och hur den tas ur bord); beteendet är atomiskt och värt att behålla som krav.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/dealers/dealer-retirement.mjs",
+    "apps/admin/lib/material-active-rounds.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/standard-appearance.mjs",
+    "apps/admin/lib/studio-dealer-api.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "apps/admin/lib/studio-media-deletion.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "packages/operators/server/operator-lifecycle.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/frozen-dealer-playback.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/retained-presentation.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/frozen-presentation-capture.mjs",
+    "packages/presentation/server/native-filmed-readiness-context.mjs",
+    "packages/presentation/server/native-room-game-material.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/presentation/server/saved-game-policy.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/video-dealer-registration.mjs",
+    "services/game/games/blackjack/table/postgres-store.mjs",
+    "services/game/shared-room/shared-room-access.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/runtime-media-catalog.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "atomisk arkivering med exakt en vinnare",
+    "frysta paket och pågående rundor bevaras"
+   ]
+  },
+  {
+   "namn": "Dealerprofil, persona, röst och uppsättningar",
+   "filer": [
+    "apps/admin/test/dealers/dealer-persona.test.mjs",
+    "apps/admin/test/dealers/dealer-voice.test.mjs",
+    "apps/admin/test/dealers/dealer-speech-profile.test.mjs",
+    "apps/admin/test/dealers/dealer-sets.test.mjs",
+    "apps/admin/test/dealers/dealer-filmed-profile.test.mjs",
+    "apps/admin/test/dealers/talbank-publication.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: talar dealern och har den persona i den nya produkten?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/dealers/dealer-filmed-profile.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/neon-project-store.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-dealer-api.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "ops/neon-studio/migrations.mjs",
+    "packages/director/engine.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/dealer-sets.mjs",
+    "packages/presentation/contracts/dealer-speech-profile.mjs",
+    "packages/presentation/contracts/dealer-voice-catalog.mjs",
+    "packages/presentation/contracts/dealer-voice-profile.mjs",
+    "packages/presentation/contracts/filmed-bank-bindings.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/frozen-dealer-idle.mjs",
+    "packages/presentation/server/operator-material-merge.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/studio-project-bindings.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/moving-speech-registration.mjs",
+    "services/game/speech/dealer-speech-runtime.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "CAS per dealer",
+    "läsare och cross-site nekas"
+   ]
+  },
+  {
+   "namn": "GPU-jobb, tal och rörlig talbank",
+   "filer": [
+    "apps/admin/test/jobs/rorligt-tal.test.mjs",
+    "apps/admin/test/jobs/snabb-api.test.mjs",
+    "apps/admin/test/jobs/snabb-import-route.test.mjs",
+    "apps/admin/test/jobs/studio-jobs-api.test.mjs",
+    "apps/admin/test/jobs/tal-route.test.mjs",
+    "apps/admin/test/jobs/talbank-route.test.mjs",
+    "apps/admin/test/jobs/talplats-route.test.mjs",
+    "apps/admin/test/admin/moving-drift-admin.test.mjs",
+    "apps/admin/test/admin/moving-speech-banks.test.mjs",
+    "apps/admin/test/admin/speech-trial.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Studio/worker/GPU/tal-kedjan (app/api/jobs, lib/*-route.mjs) hör till dagens dealerskapande.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/dealer-page.mjs",
+    "apps/admin/components/admin/lib/speech-trial.mjs",
+    "apps/admin/lib/dealers/rorligt-tal.mjs",
+    "apps/admin/lib/dealers/talbank-sources.mjs",
+    "apps/admin/lib/moving-drift-admin.mjs",
+    "apps/admin/lib/moving-speech-banks.mjs",
+    "apps/admin/lib/snabb-api.mjs",
+    "apps/admin/lib/snabb-import-route.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-jobs-api.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "apps/admin/lib/tal-route.mjs",
+    "apps/admin/lib/talbank-route.mjs",
+    "apps/admin/lib/talplats-route.mjs",
+    "packages/presentation/contracts/dealer-speech-profile.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/moving-drift/moving-drift.mjs",
+    "packages/presentation/contracts/recorded-line-texts.mjs",
+    "packages/presentation/contracts/recorded-take-voice.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/moving-speech-endpoints.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/moving-speech-registration.mjs",
+    "packages/studio-registry/server/repliker-contract.mjs",
+    "packages/studio-registry/server/studio-jobs-contract.mjs",
+    "services/game/speech/moving/moving-drift-controller.mjs",
+    "services/game/speech/moving/moving-speech-bank.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "jobbservern använder egen nyckel, sessionen kan inte leverera",
+    "kostnadstak före köade betalda steg"
+   ]
+  },
+  {
+   "namn": "Lobbymedia för dealrar",
+   "filer": [
+    "apps/admin/test/dealers/dealer-lobby-media-api.test.mjs",
+    "apps/admin/test/dealers/lobby-media-engine.test.mjs",
+    "apps/admin/test/delivery/lobby-media-auto.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: hur lobbyns stillbild och loop tas fram när games ersätter Studio.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/dealers/dealer-lobby-media-api.mjs",
+    "apps/admin/lib/dealers/lobby-media-engine.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "tools/lobby-media-auto.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "AI-bilder, AI-bord och rörelseloopar",
+   "filer": [
+    "apps/admin/test/ai/ai-background-api.test.mjs",
+    "apps/admin/test/ai/ai-background-client.test.mjs",
+    "apps/admin/test/ai/ai-background-loop-client.test.mjs",
+    "apps/admin/test/ai/ai-chair.test.mjs",
+    "apps/admin/test/ai/ai-material-adoption.test.mjs",
+    "apps/admin/test/ai/ai-motion-loop.test.mjs",
+    "apps/admin/test/ai/ai-reference-browser.test.mjs",
+    "apps/admin/test/ai/ai-table-publication.test.mjs",
+    "apps/admin/test/ai/ai-table-style.test.mjs",
+    "apps/admin/test/composition/scenes/filmed-table-template.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska generering av bakgrund, bord, stol och loop finnas kvar när dealrar skapas i games?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/lib/ai-background-loop.mjs",
+    "apps/admin/components/admin/lib/ai-background.mjs",
+    "apps/admin/components/admin/tools/ai-background-dialog.tsx",
+    "apps/admin/components/admin/tools/ai-background-loop-dialog.tsx",
+    "apps/admin/components/layer-selectors.tsx",
+    "apps/admin/lib/ai-background-api.mjs",
+    "apps/admin/lib/ai-chair-style.mjs",
+    "apps/admin/lib/ai-image-contract.mjs",
+    "apps/admin/lib/ai-material-adoption.mjs",
+    "apps/admin/lib/ai-motion-loop.mjs",
+    "apps/admin/lib/ai-table-landing-check.mjs",
+    "apps/admin/lib/ai-table-publication-guard.mjs",
+    "apps/admin/lib/ai-table-style.mjs",
+    "apps/admin/lib/dealers/studio-material-versions.mjs",
+    "apps/admin/lib/filmed-chair-template.mjs",
+    "apps/admin/lib/filmed-table-template.mjs",
+    "apps/admin/lib/operator-package-api.mjs",
+    "apps/admin/lib/operator-package-client.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/rooms/room-game-config-api.mjs",
+    "apps/admin/lib/runway-client.mjs",
+    "apps/admin/lib/scene-publication.mjs",
+    "esbuild",
+    "next/dist/build/swc",
+    "ops/neon-studio/migrations.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/compositor/geometry.js",
+    "packages/presentation/contracts/background-animation-profile.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/material-catalog.mjs",
+    "packages/presentation/contracts/media-standard-v3.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-measurement-authority.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "react",
+    "sharp",
+    "test/fixtures/layer-media.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-media-catalog.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "dagligt tak och en enda betald order vid osäkert svar"
+   ]
+  },
+  {
+   "namn": "OpenClaw, director och repliker",
+   "filer": [
+    "apps/admin/test/ai/openclaw-admin.test.mjs",
+    "apps/admin/test/ai/openclaw-dashboard.test.mjs",
+    "apps/admin/test/ai/studio-replies-api.test.mjs",
+    "apps/admin/test/ai/studio-replies-query.test.mjs",
+    "apps/admin/test/admin/system-agents.test.mjs",
+    "apps/admin/test/admin/system-roles.test.mjs",
+    "apps/admin/test/presentation/idle-advice-server.test.mjs",
+    "apps/admin/test/presentation/presentation-director.test.mjs",
+    "apps/admin/test/presentation/studio-server.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: behålls LLM-styrd dealer (OpenClaw/director) och granskning av repliker?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/api/presentation/idle/route.ts",
+    "apps/admin/components/admin/admin-system.mjs",
+    "apps/admin/components/admin/system-agents-tool.tsx",
+    "apps/admin/components/openclaw-workspace.tsx",
+    "apps/admin/lib/director-settings.mjs",
+    "apps/admin/lib/idle-advice-server.mjs",
+    "apps/admin/lib/openclaw-admin.mjs",
+    "apps/admin/lib/openclaw-dashboard.mjs",
+    "apps/admin/lib/presentation-decision-http.mjs",
+    "apps/admin/lib/presentation-director.mjs",
+    "apps/admin/lib/presentation-selection.mjs",
+    "apps/admin/lib/project-store.mjs",
+    "apps/admin/lib/studio-native-request.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "apps/admin/lib/studio-replies-api.mjs",
+    "apps/admin/lib/studio-replies-query.mjs",
+    "apps/admin/lib/studio-server.mjs",
+    "packages/director/engine.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/presentation/contracts/chat-clip-conditions.mjs",
+    "packages/presentation/contracts/dealer-chat-persona.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/runtime/registered-idle-policy.mjs",
+    "packages/studio-access/studio-native-auth.mjs",
+    "react",
+    "test/fixtures/database-url.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "privata värden, pengar och uppgifter når aldrig modellen"
+   ]
+  },
+  {
+   "namn": "Admins dealersidor och klippregler",
+   "filer": [
+    "apps/admin/test/admin/clip-dealer-flow.test.mjs",
+    "apps/admin/test/admin/clip-policy.test.mjs",
+    "apps/admin/test/admin/dealer-clip-rule.test.mjs",
+    "apps/admin/test/admin/dealer-clips.test.mjs",
+    "apps/admin/test/admin/dealer-slot.test.mjs",
+    "apps/admin/test/admin/dealer-slot-variants.test.mjs",
+    "apps/admin/test/admin/dealer-tal.test.mjs",
+    "apps/admin/test/admin/dealer-release.test.mjs",
+    "apps/admin/test/admin/dealer-table-flow.test.mjs",
+    "apps/admin/test/admin/dealer-uses.test.mjs",
+    "apps/admin/test/admin/admin-help.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Proven följer klipp- och tagningsmodellen i dagens dealerkedja.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/clip-dealer-flow.mjs",
+    "apps/admin/components/admin/dealer-clip-rule.mjs",
+    "apps/admin/components/admin/dealer-clips.mjs",
+    "apps/admin/components/admin/dealer-list.mjs",
+    "apps/admin/components/admin/dealer-page.mjs",
+    "apps/admin/components/admin/dealer-release.mjs",
+    "apps/admin/components/admin/dealer-slot-variants.mjs",
+    "apps/admin/components/admin/dealer-slot.mjs",
+    "apps/admin/components/admin/dealer-table-flow.mjs",
+    "apps/admin/components/admin/dealer-tal-view.mjs",
+    "apps/admin/components/admin/dealer-tal.tsx",
+    "apps/admin/components/admin/dealer-uses.mjs",
+    "apps/admin/components/admin/dealer-voice-tool.tsx",
+    "apps/admin/components/admin/dealer-voice.mjs",
+    "apps/admin/components/admin/lib/admin-client.mjs",
+    "apps/admin/components/admin/lib/clip-policy.mjs",
+    "apps/admin/components/admin/lib/dealers/dealer-coverage.mjs",
+    "apps/admin/components/admin/lib/lobby-media.mjs",
+    "apps/admin/components/admin/lib/room-quick-create.mjs",
+    "apps/admin/components/admin/lib/room-release.mjs",
+    "apps/admin/components/admin/old-links.mjs",
+    "apps/admin/components/admin/scene-list.mjs",
+    "apps/admin/components/admin/take-names.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/idle-rotation-sources.mjs",
+    "esbuild",
+    "packages/presentation/contracts/dealer-voice-catalog.mjs",
+    "packages/presentation/contracts/dealer-voice-profile.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/recorded-take-voice.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/runtime/idle-policy.mjs",
+    "react",
+    "services/game/presentation/presentation-selection.mjs",
+    "test/fixtures/native-room-game-material.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Studiodokumentet: scenmodell och lagring",
+   "filer": [
+    "apps/admin/test/storage/neon-project-store.test.mjs",
+    "apps/admin/test/storage/studio-document-api.test.mjs",
+    "apps/admin/test/storage/studio-render-persistence.test.mjs",
+    "apps/admin/test/composition/scenes/studio-model.test.mjs",
+    "apps/admin/test/composition/scenes/studio-contract.test.mjs",
+    "apps/admin/test/composition/scenes/studio-project-bindings.test.mjs",
+    "apps/admin/test/composition/scenes/studio-composition-flow.test.mjs",
+    "apps/admin/test/admin/studio-admin-data.test.mjs",
+    "apps/admin/test/fixtures/video-dealer-project.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: överlever studioprojektet (dealrar, scener, lanes) som dokumentmodell, eller ersätts det av relationsdata?",
+   "lasare": [
+    "apps/admin/test/dealers/dealer-forge.test.mjs",
+    "apps/admin/test/dealers/dealer-import-integration.test.mjs",
+    "apps/admin/test/dealers/dealer-import.test.mjs",
+    "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+    "apps/admin/test/media/registry/neon-video-registry.test.mjs",
+    "apps/admin/test/media/upload/studio-media-api.test.mjs",
+    "apps/admin/test/media/upload/studio-upload-service.test.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/dealers/dealer-lobby-media-api.mjs",
+    "apps/admin/lib/dealers/dealer-media-library.mjs",
+    "apps/admin/lib/neon-project-store.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-admin-contract.mjs",
+    "apps/admin/lib/studio-admin-data.mjs",
+    "apps/admin/lib/studio-composition.mjs",
+    "apps/admin/lib/studio-document-api.mjs",
+    "apps/admin/lib/studio-render-persistence.mjs",
+    "next/server.js",
+    "packages/director/engine.mjs",
+    "packages/presentation/contracts/background-animation-profile.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/policies/project.seed.json",
+    "packages/presentation/contracts/policies/studio-contract.json",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/probe-policy.mjs",
+    "packages/presentation/contracts/roulette-media.mjs",
+    "packages/presentation/contracts/schemas/studio.schema.json",
+    "packages/presentation/contracts/schemas/video.schema.json",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/server/studio-project-bindings.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "test/fixtures/database-url.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "CAS med en vinnare och audit i samma transaktion",
+    "spelare och läsare får aldrig dokumentåtkomst",
+    "saknat dokument initieras aldrig tyst"
+   ]
+  },
+  {
+   "namn": "Scener, lager och placering",
+   "filer": [
+    "apps/admin/test/composition/layers/lane-editor.test.mjs",
+    "apps/admin/test/composition/layers/lane-layers.test.mjs",
+    "apps/admin/test/composition/layers/layer-asset-removal.test.mjs",
+    "apps/admin/test/composition/layers/layer-library-upload.test.mjs",
+    "apps/admin/test/composition/scenes/scene-export-api.test.mjs",
+    "apps/admin/test/composition/scenes/scene-publication.test.mjs",
+    "apps/admin/test/composition/scenes/scene-publication-ui.test.mjs",
+    "apps/admin/test/admin/scene-check.test.mjs",
+    "apps/admin/test/admin/scene-clip-choice.test.mjs",
+    "apps/admin/test/admin/scene-edit.test.mjs",
+    "apps/admin/test/admin/scene-log-api.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: redigeras bord och bakgrund som lager/scener när utseendet kommer från casino?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/dealer-clips.mjs",
+    "apps/admin/components/admin/dealer-table-flow.mjs",
+    "apps/admin/components/admin/lib/admin-client.mjs",
+    "apps/admin/components/admin/material-scene-use.mjs",
+    "apps/admin/components/admin/scene-check.mjs",
+    "apps/admin/components/admin/scene-clip-choice.mjs",
+    "apps/admin/components/admin/scene-edit.mjs",
+    "apps/admin/components/admin/scene-list.mjs",
+    "apps/admin/components/admin/scene-log.mjs",
+    "apps/admin/components/admin/tools/scene-publication.tsx",
+    "apps/admin/components/lane-editor.tsx",
+    "apps/admin/components/layer-library.tsx",
+    "apps/admin/components/partner-appearance-state.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/layer-asset-removal.mjs",
+    "apps/admin/lib/material-trash.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/scene-export-api.mjs",
+    "apps/admin/lib/scene-log-api.mjs",
+    "apps/admin/lib/scene-publication.mjs",
+    "apps/admin/lib/studio-document-api.mjs",
+    "next/dist/build/swc",
+    "ops/neon-studio/migrations.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/compositor/geometry.js",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/layer-upload-errors.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/probe-policy.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/runtime/scene-still.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "react",
+    "sharp",
+    "test/fixtures/pglite-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Bolagets utseendeval och varumärke",
+   "filer": [
+    "apps/admin/test/operators/partner-branding-api.test.mjs",
+    "apps/admin/test/operators/partner-branding-drafts.test.mjs",
+    "apps/admin/test/operators/partner-presentation-flow.test.mjs",
+    "apps/admin/test/operators/partner-package-view.test.mjs",
+    "apps/admin/test/operators/operator-material-publication.test.mjs",
+    "apps/admin/test/operators/partner-appearance.test.mjs",
+    "apps/admin/test/operators/partner-appearance-loader.test.mjs",
+    "apps/admin/test/operators/partner-appearance-preview.test.mjs",
+    "apps/admin/test/operators/partner-appearance-state.test.mjs",
+    "apps/admin/test/rooms/partner-room-selection.test.mjs",
+    "apps/admin/test/rooms/table-card.test.mjs",
+    "apps/admin/test/rooms/room-publication-lobby-media.test.mjs",
+    "apps/admin/test/media/appearance-options.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: får bolaget välja utseende, bakgrund, bord och dealer per spelbord, och i vilken form?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/appearance-choices.tsx",
+    "apps/admin/components/background-experience-controls.tsx",
+    "apps/admin/components/composition-preview.tsx",
+    "apps/admin/components/partner-appearance-loader.mjs",
+    "apps/admin/components/partner-appearance-preview.tsx",
+    "apps/admin/components/partner-appearance-state.mjs",
+    "apps/admin/components/partner-appearance.tsx",
+    "apps/admin/components/partner-preview-media.mjs",
+    "apps/admin/components/partner/partner-copy.mjs",
+    "apps/admin/components/partner/partner-operator-workspace.jsx",
+    "apps/admin/components/table-card-flow.mjs",
+    "apps/admin/lib/material-replacement.mjs",
+    "apps/admin/lib/operator-material-publication.mjs",
+    "apps/admin/lib/partner-assignment.mjs",
+    "apps/admin/lib/partner-branding-api.mjs",
+    "apps/admin/lib/partner-package-view.mjs",
+    "apps/admin/lib/partner-presentation-choices.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/rooms/partner-room-selection.mjs",
+    "apps/admin/lib/rooms/table-card.mjs",
+    "next/dist/build/swc",
+    "packages/navigation/control-flow.mjs",
+    "packages/navigation/workspace-surfaces.mjs",
+    "packages/operators/contracts/branding.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/appearance-options.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+    "packages/presentation/contracts/game-selection.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/operator-preview-contract.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/retained-presentation.mjs",
+    "packages/presentation/contracts/room-game-config.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-look.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/runtime/player-choices.mjs",
+    "packages/presentation/server/frozen-presentation-capture.mjs",
+    "packages/presentation/server/game-entry-selector.mjs",
+    "packages/presentation/server/operator-material-merge.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/studio-access/server/partner-access-policy.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "react",
+    "services/game/public/game-entry-contract.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/saved-table-geometry.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "utkast, granskning och publicering med revision",
+    "främmande kvitto eller bolag avvisas",
+    "val kan bara ligga inom tilldelningen"
+   ]
+  },
+  {
+   "namn": "Standarder för bord, inramning och kompositering",
+   "filer": [
+    "apps/admin/test/media/media-standard-v3.test.mjs",
+    "apps/admin/test/media/table-standard.test.mjs",
+    "apps/admin/test/dealers/dealer-framing.test.mjs",
+    "apps/admin/test/dealers/dealer-table-standard.test.mjs",
+    "apps/admin/test/dealers/dealer-background-ui.test.mjs",
+    "apps/admin/test/fixtures/table-standard-manifests.mjs",
+    "apps/admin/test/fixtures/standard-appearance.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Låser dagens filmbanker, bord A och greenscreen; behovet beror på hur nya dealrar levereras.",
+   "lasare": [
+    "apps/admin/test/admin/admin-ny-lists.test.mjs",
+    "apps/admin/test/admin/company-allowed-browser.test.mjs",
+    "apps/admin/test/admin/company-allowed.test.mjs",
+    "apps/admin/test/admin/dealer-table-flow.test.mjs",
+    "apps/admin/test/admin/scene-check.test.mjs",
+    "apps/admin/test/admin/scene-edit.test.mjs",
+    "apps/admin/test/dealers/dealer-archive-impact.test.mjs",
+    "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+    "apps/admin/test/media/appearance-options.test.mjs",
+    "apps/admin/test/media/lifecycle/material-standard-fallback.test.mjs",
+    "apps/admin/test/media/lifecycle/scene-standard-retirement.test.mjs",
+    "apps/admin/test/operators/admin-assignment.test.mjs",
+    "services/studio-worker/README.md",
+    "services/studio-worker/test/snabb-scen.test.mjs",
+    "tools/miljo-v6/test/manifest.test.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/dealer-video-surface.tsx",
+    "apps/admin/lib/dealers/dealer-forge-api.mjs",
+    "apps/admin/lib/permanent-deletion-api.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/resource-lifecycle-api.mjs",
+    "apps/admin/lib/standard-appearance.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-native-request.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "esbuild",
+    "next/dist/build/swc",
+    "ops/neon-studio/migrations.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/compositor/compositor.js",
+    "packages/presentation/compositor/geometry.js",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-framing.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+    "packages/presentation/contracts/media-standard-v3.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "react",
+    "services/game/shared-room/shared-room-access.mjs",
+    "test/fixtures/database-url.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-media-catalog.mjs",
+    "test/fixtures/saved-table-geometry.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "material binds till exakt sha256"
+   ]
+  },
+  {
+   "namn": "Klipp- och talval i spelklienten (runtime)",
+   "filer": [
+    "apps/admin/test/presentation/clip-label.test.mjs",
+    "apps/admin/test/presentation/clip-naming.test.mjs",
+    "apps/admin/test/presentation/engine-compatibility.test.mjs",
+    "apps/admin/test/presentation/idle-policy.test.mjs",
+    "apps/admin/test/presentation/idle-video-duration.test.mjs",
+    "apps/admin/test/presentation/live-idle.test.mjs",
+    "apps/admin/test/presentation/media-family-policy.test.mjs",
+    "apps/admin/test/presentation/media-family-resolver.test.mjs",
+    "apps/admin/test/presentation/shoe-transitions.test.mjs",
+    "apps/admin/test/presentation/speech-slot-bindings.test.mjs",
+    "apps/admin/test/presentation/speech-slot-selection.test.mjs",
+    "apps/admin/test/presentation/speech-review-api.test.mjs",
+    "apps/admin/test/fixtures/idle-policy.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: spelar den nya klienten förinspelade klipp enligt dagens modell?",
+   "lasare": [
+    "apps/admin/test/composition/scenes/studio-project-bindings.test.mjs",
+    "apps/admin/test/fixtures/legacy-project.mjs",
+    "services/studio-worker/test/snabb-talkropp.test.mjs",
+    "test/presentation/runtime/local-presentation.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/api/videos/speech-review/route.ts",
+    "apps/admin/lib/clip-label.mjs",
+    "apps/admin/lib/dealers/dealer-import-catalog.mjs",
+    "apps/admin/lib/idle-video-duration.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/presentation-selection.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "next/dist/build/swc",
+    "next/dist/server/route-modules/app-route/helpers/auto-implement-methods.js",
+    "packages/director/engine.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/clip-naming.mjs",
+    "packages/presentation/contracts/filmed-profiles/registry.mjs",
+    "packages/presentation/contracts/frozen-dealer-playback.mjs",
+    "packages/presentation/contracts/media-timing.mjs",
+    "packages/presentation/contracts/policies/studio-contract.json",
+    "packages/presentation/contracts/recorded-speech.mjs",
+    "packages/presentation/contracts/schemas/idle-policy.schema.json",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/presentation/runtime/idle-policy.mjs",
+    "packages/presentation/runtime/live-idle.mjs",
+    "packages/presentation/runtime/media-family-policy.mjs",
+    "packages/presentation/runtime/media-family-resolver.mjs",
+    "packages/presentation/runtime/recorded-speech-selection.mjs",
+    "packages/presentation/runtime/registered-idle-policy.mjs",
+    "packages/presentation/runtime/shoe-transitions.mjs",
+    "packages/presentation/server/studio-project-bindings.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "services/game/presentation/partner-presentation.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "dolt kort röjs inte av presentationen",
+    "spelhändelser kommer från servern, klienten väljer bara klipp"
+   ]
+  },
+  {
+   "namn": "Kapacitetsförhandling mellan Admin och motor",
+   "filer": [
+    "apps/admin/test/presentation/presentation-runtime-readiness.test.mjs",
+    "apps/admin/test/presentation/presentation-compression-readiness.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: behövs versionsförhandlingen (v11–v50) när stommen byggs ren och klient och motor släpps tillsammans?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/operator-material-publication.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-media-features.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/native-filmed-readiness-context.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "test/fixtures/filmed-presentation.mjs",
+    "test/fixtures/native-room-filmed-variants.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "nedgradering mitt i en transaktion stoppar skrivningen"
+   ]
+  },
+  {
+   "namn": "Videoregister och uppladdning",
+   "filer": [
+    "apps/admin/test/media/registry/neon-video-registry.test.mjs",
+    "apps/admin/test/media/registry/video-registry.test.mjs",
+    "apps/admin/test/media/upload/cloud-video-upload.test.mjs",
+    "apps/admin/test/media/upload/studio-media-api.test.mjs",
+    "apps/admin/test/media/upload/studio-upload-service.test.mjs",
+    "apps/admin/test/media/upload/upload-native-video.test.mjs",
+    "apps/admin/test/media/upload/video-intake.test.mjs",
+    "apps/admin/test/fixtures/local-video-registry.mjs",
+    "apps/admin/test/fixtures/legacy-video.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Uppladdnings- och klassificeringskedjan bär dagens klipptyper; games-ytan avgör vad som laddas upp.",
+   "lasare": [
+    "apps/admin/test/composition/scenes/studio-contract.test.mjs",
+    "apps/admin/test/dealers/dealer-video-registration.test.mjs",
+    "apps/admin/test/media/registry/blob-source-routing.test.mjs",
+    "test/presentation/runtime/local-presentation.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/api/videos/measure-timing/route.ts",
+    "apps/admin/lib/admin-workspace-data.mjs",
+    "apps/admin/lib/cloud-media-store.mjs",
+    "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/dealers/dealer-lobby-media-api.mjs",
+    "apps/admin/lib/director-settings.mjs",
+    "apps/admin/lib/http-guard.mjs",
+    "apps/admin/lib/lab-url.mjs",
+    "apps/admin/lib/media-alpha-browser.mjs",
+    "apps/admin/lib/media-alpha.mjs",
+    "apps/admin/lib/media-blob-index.mjs",
+    "apps/admin/lib/native-media-intake.mjs",
+    "apps/admin/lib/neon-video-registry.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "apps/admin/lib/studio-roots.mjs",
+    "apps/admin/lib/studio-server.mjs",
+    "apps/admin/lib/studio-upload-service.mjs",
+    "apps/admin/lib/upload-native-video.mjs",
+    "next/dist/build/swc",
+    "next/dist/server/route-modules/app-route/helpers/auto-implement-methods.js",
+    "next/server.js",
+    "packages/director/engine.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/dealer-media-features.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/video-intake.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/local-video-readers.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "packages/studio-registry/server/registry-core.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "packages/studio-registry/server/video-manifest.mjs",
+    "services/game/presentation/presentation-api.mjs",
+    "services/game/storage/video-registry.mjs",
+    "sharp",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "server-verifierad hash före registrering",
+    "anonym spelare når aldrig privat lagring"
+   ]
+  },
+  {
+   "namn": "Materialbibliotek, ersätt och papperskorg",
+   "filer": [
+    "apps/admin/test/media/lifecycle/layer-asset-deletion.test.mjs",
+    "apps/admin/test/media/lifecycle/material-replace-ui.test.mjs",
+    "apps/admin/test/media/lifecycle/material-standard-fallback.test.mjs",
+    "apps/admin/test/media/lifecycle/material-trash.test.mjs",
+    "apps/admin/test/media/lifecycle/scene-standard-retirement.test.mjs",
+    "apps/admin/test/admin/admin-material-gallery.test.mjs",
+    "apps/admin/test/fixtures/archived-lifecycle.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: finns ett delat materialbibliotek med ersätt/återställ i nya produkten?",
+   "lasare": [
+    "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+    "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs",
+    "apps/admin/test/rooms/presentation-room-quick-create.test.mjs",
+    "apps/admin/test/rooms/room-lifecycle.test.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/lib/deletion.mjs",
+    "apps/admin/components/admin/material-bulk-removal.mjs",
+    "apps/admin/components/admin/material-gallery.mjs",
+    "apps/admin/components/layer-asset-manager.tsx",
+    "apps/admin/lib/cloud-media-store.mjs",
+    "apps/admin/lib/dealers/dealer-archive-impact.mjs",
+    "apps/admin/lib/dealers/dealer-forge-store.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/design-preview-catalog.mjs",
+    "apps/admin/lib/layer-asset-deletion.mjs",
+    "apps/admin/lib/layer-upload-service.mjs",
+    "apps/admin/lib/material-replacement.mjs",
+    "apps/admin/lib/material-shown.mjs",
+    "apps/admin/lib/material-trash.mjs",
+    "apps/admin/lib/operator-audit-context.mjs",
+    "apps/admin/lib/operator-material-store.mjs",
+    "apps/admin/lib/permanent-deletion-api.mjs",
+    "apps/admin/lib/presentation-runtime-readiness.mjs",
+    "apps/admin/lib/resource-lifecycle-api.mjs",
+    "apps/admin/lib/studio-admin-api.mjs",
+    "apps/admin/lib/studio-media-api.mjs",
+    "apps/admin/lib/studio-native-runtime.mjs",
+    "next/dist/build/swc",
+    "ops/neon-studio/runtime-media-import.mjs",
+    "packages/operators/server/operator-lifecycle.mjs",
+    "packages/operators/server/operator-store.mjs",
+    "packages/presentation/capability-contract.mjs",
+    "packages/presentation/contracts/background-playback-policy.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/game-lanes.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/presentation-room.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/server/frozen-dealer-presentation.mjs",
+    "packages/presentation/server/native-filmed-readiness-context.mjs",
+    "packages/presentation/server/native-room-game-material.mjs",
+    "packages/presentation/server/package-rooms.mjs",
+    "packages/presentation/server/presentation-package.mjs",
+    "packages/presentation/server/presentation-storage.mjs",
+    "packages/presentation/server/room-game-publication.mjs",
+    "packages/presentation/server/saved-game-policy.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-measurement-authority.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "react",
+    "services/game/shared-room/shared-room-access.mjs",
+    "services/game/shared-room/shared-room-presentation-context.mjs",
+    "test/fixtures/layer-lock-sql-checks.mjs",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/runtime-media-catalog.mjs",
+    "test/fixtures/saved-table-geometry.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "atomisk ersättning med en vinnare",
+    "fryst historik och aktiva bord bevaras"
+   ]
+  },
+  {
+   "namn": "Demolänk och partner-API-nycklar",
+   "filer": [
+    "apps/admin/test/composition/preview/demo-builder.test.mjs",
+    "apps/admin/test/admin/demo-link-flow.test.mjs",
+    "apps/admin/test/admin/integration-keys.test.mjs",
+    "apps/admin/test/admin/integration-keys-2.test.mjs",
+    "apps/admin/test/operators/partner-reference.test.mjs",
+    "apps/admin/test/operators/partner-observer.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska externa bolag integrera via API-nycklar och demolänkar?",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/demo-link-flow.mjs",
+    "apps/admin/components/admin/integration-keys.mjs",
+    "apps/admin/components/admin/lib/demo-builder.mjs",
+    "apps/admin/lib/design-preview-paths.mjs",
+    "apps/admin/lib/partner-launch-url.mjs",
+    "apps/admin/lib/partner-observer.mjs",
+    "apps/admin/lib/partner-reference.mjs",
+    "apps/admin/lib/partner-trace.mjs",
+    "packages/studio-access/studio-access-policy.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "hemlighet visas en gång",
+    "demonyckel får aldrig plånbok",
+    "fasta endpoints, webbläsaren väljer inte origin"
+   ]
+  },
+  {
+   "namn": "Renderarens leverans och byggspår",
+   "filer": [
+    "apps/admin/test/delivery/preview-files.test.mjs",
+    "apps/admin/test/delivery/check-build-traces.test.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut om renderare och byggkedja: skyddar delade renderarmoduler och att privata filer inte följer med bygget.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/preview/[...path]/route.ts",
+    "apps/admin/lib/preview-files.mjs",
+    "apps/admin/lib/studio-roots.mjs",
+    "apps/admin/next.config.mjs",
+    "apps/admin/tools/check-build-traces.mjs",
+    "next/dist/build/swc"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": [
+    "inga traversal-vägar i levererade filer",
+    "inga hemligheter eller lokala identiteter i bygget"
+   ]
+  },
+  {
+   "namn": "Innehållsfixtur: äldre projekt med namngivna dealrar",
+   "filer": [
+    "apps/admin/test/fixtures/legacy-project.json",
+    "apps/admin/test/fixtures/legacy-project.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver Astrid, Vera, Amira och Mei och ett pensionerat dokumentformat.",
+   "lasare": [
+    "apps/admin/test/composition/scenes/studio-model.test.mjs",
+    "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+    "apps/admin/test/media/upload/video-intake.test.mjs",
+    "apps/admin/test/presentation/engine-compatibility.test.mjs",
+    "apps/admin/test/presentation/shoe-transitions.test.mjs",
+    "apps/admin/test/presentation/studio-server.test.mjs",
+    "test/fixtures/portrait-room-entry.mjs",
+    "test/rooms/studio-game-policy.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/probe-policy.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Innehållsfixtur: materialgalleri",
+   "filer": [
+    "apps/admin/test/fixtures/material-gallery.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens material och filmprofiler; används bara av gallerislag som ska bort eller skrivas om.",
+   "lasare": [
+    "apps/admin/test/admin/admin-material-gallery.test.mjs",
+    "apps/admin/test/admin/admin-material-page.test.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/filmed-profiles/registry.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Syntetisk mediefrö",
+   "filer": [
+    "apps/admin/test/fixtures/synthetic-media-seed.mjs",
+    "apps/admin/test/storage/synthetic-media-seed.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Provmaterial i bulk; kvar används den av partner-postgres.mjs, så IN-proven behöver en liten egen seed.",
+   "lasare": [
+    "apps/admin/test/fixtures/partner-postgres.mjs",
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "ops/neon-studio/migrations.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/studio-registry/server/document-contract.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "packages/studio-registry/server/stored-media-types.mjs",
+    "services/game/package.json",
+    "test/fixtures/native-room-game-material.mjs",
+    "test/fixtures/pglite-pool.mjs",
+    "test/fixtures/runtime-object-retirement.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Pensionerade lokala vägar",
+   "filer": [
+    "apps/admin/test/storage/project-store.test.mjs",
+    "apps/admin/test/rooms/k04-shared-room-runtime.test.mjs",
+    "apps/admin/test/delivery/local-start.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Lokal fillagring och K04-fixturläge är ersatta av Neon/Blob; start.mjs-provet låser avvecklade flaggor.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/project-store.mjs",
+    "apps/admin/start.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/studio-registry/server/document-repository.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "packages/studio-registry/server/video-manifest.mjs",
+    "test/fixtures/k04-shared-room-runtime.mjs",
+    "test/fixtures/studio-memory-pool.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Diagnostiklogg utan läsare",
+   "filer": [
+    "apps/admin/test/admin/activity-log.test.mjs",
+    "apps/admin/test/presentation/lissabon-observation.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "git grep hittar ingen produktimport av lib/activity-log.mjs eller lib/partner-trace.mjs.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/lib/activity-log.mjs",
+    "apps/admin/lib/partner-trace.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Gamla adresser och bokmärken",
+   "filer": [
+    "apps/admin/test/navigation/control-flow.test.mjs",
+    "apps/admin/test/navigation/studio-root-redirect.test.mjs",
+    "apps/admin/test/navigation/workspace-surfaces.test.mjs",
+    "apps/admin/test/admin/admin-workspace.test.mjs",
+    "apps/admin/test/dealers/dealer-material-navigation.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser omdirigeringar och adresstabeller för pensionerade vyer.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/page.tsx",
+    "apps/admin/lib/admin-workspace-data.mjs",
+    "apps/admin/lib/design-preview-paths.mjs",
+    "apps/admin/lib/lab-url.mjs",
+    "apps/admin/lib/legacy-studio-document.mjs",
+    "apps/admin/lib/studio-login-client.mjs",
+    "apps/admin/lib/studio-native-request.mjs",
+    "next/dist/build/swc",
+    "next/dist/client/components/redirect.js",
+    "packages/navigation/admin-workspace-routes.mjs",
+    "packages/navigation/control-flow.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/navigation/workspace-surfaces.mjs",
+    "packages/studio-access/server/partner-access-policy.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Namnreserveringar för dagens dealrar",
+   "filer": [
+    "apps/admin/test/dealers/dealer-registration.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser att astrid är spärrat id och att Nora får sina bindningar, alltså innehåll som ska bort.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/components/admin/lib/dealers/dealer-directory.mjs",
+    "apps/admin/lib/dealers/dealer-lifecycle.mjs",
+    "apps/admin/lib/dealers/snabb-import-plan.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/dealer-identity.mjs",
+    "packages/presentation/contracts/studio-model.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "CSS, fokus, ordlista och komponentutseende",
+   "filer": [
+    "apps/admin/test/admin/admin-chart-focus.test.mjs",
+    "apps/admin/test/admin/admin-look.test.mjs",
+    "apps/admin/test/admin/admin-ui-kit.test.mjs",
+    "apps/admin/test/admin/admin-words.test.mjs",
+    "apps/admin/test/admin/css-focus-ring.test.mjs",
+    "apps/admin/test/admin/page-template.test.mjs",
+    "apps/admin/test/admin/portal-form.test.mjs",
+    "apps/admin/test/admin/tool-surface.test.mjs",
+    "apps/admin/test/presentation/idle-policy-layout.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser stilar, klasser, ord och markup, inte affärsbeteende.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "@tailwindcss/postcss",
+    "apps/admin/app/globals.css",
+    "apps/admin/app/scout-theme.css",
+    "apps/admin/components/admin/kit/kit.tsx",
+    "apps/admin/components/admin/tool-css/globals.css",
+    "apps/admin/components/page-template.mjs",
+    "apps/admin/components/partner/partner-operator-workspace.jsx",
+    "apps/admin/components/portal/form.tsx",
+    "apps/admin/components/portal/portal-shell.tsx",
+    "apps/admin/components/portal/portal.css",
+    "apps/admin/package.json",
+    "apps/admin/tools/admin-tool-css.cjs",
+    "esbuild",
+    "next/dist/build/swc",
+    "next/dist/build/webpack/config/blocks/css/plugins.js",
+    "next/dist/shared/lib/modern-browserslist-target",
+    "postcss",
+    "react",
+    "tools/check-admin-build.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Dialogers och webbläsarfokus i UI-kit",
+   "filer": [
+    "apps/admin/test/admin/admin-kit-browser.test.mjs",
+    "apps/admin/test/admin/portal-form-browser.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Provar modalfokus i dagens UI-kit, som inte följer med utan en ny komponentstomme.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/globals.css",
+    "apps/admin/app/scout-theme.css",
+    "apps/admin/components/admin/tool-css/globals.css",
+    "apps/admin/components/portal/form.tsx",
+    "apps/admin/components/portal/portal.css",
+    "apps/admin/lib/studio-history.mjs",
+    "apps/admin/package.json",
+    "apps/admin/tools/admin-tool-css.cjs",
+    "esbuild",
+    "postcss",
+    "react"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Markup och layout i Partnerportalen",
+   "filer": [
+    "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+    "apps/admin/test/operators/partner-workspace-browser.test.mjs",
+    "apps/admin/test/operators/portal-shell.test.mjs",
+    "apps/admin/test/operators/partner-server-graph.test.mjs",
+    "apps/admin/test/operators/partner-team.test.mjs",
+    "apps/admin/test/navigation/studio-navigation.test.mjs",
+    "apps/admin/test/navigation/partner-navigation-guard.test.mjs",
+    "apps/admin/test/fixtures/portal-shell-markup.json"
+   ],
+   "dom": "RADERA",
+   "skal": "Renderad markup, bredder, texter och serverimportgraf; behörigheten provas redan i rollmatrisen.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/globals.css",
+    "apps/admin/app/scout-theme.css",
+    "apps/admin/components/partner/partner-copy.mjs",
+    "apps/admin/components/partner/partner-navigation-guard.mjs",
+    "apps/admin/components/partner/partner-operator-workspace.jsx",
+    "apps/admin/components/partner/partner-workspace-context.mjs",
+    "apps/admin/components/partner/partner-workspace.tsx",
+    "apps/admin/components/partner/views/report-figures.mjs",
+    "apps/admin/components/portal/dealer-media.tsx",
+    "apps/admin/components/portal/portal-shell.tsx",
+    "apps/admin/components/portal/portal.css",
+    "apps/admin/components/table-card.tsx",
+    "apps/admin/lib/operator-admin-api.mjs",
+    "apps/admin/lib/partner-words.mjs",
+    "apps/admin/lib/studio-history.mjs",
+    "esbuild",
+    "next/navigation",
+    "packages/navigation/partner-navigation.mjs",
+    "packages/navigation/workspace-surfaces.mjs",
+    "packages/presentation/contracts/composition-settings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/studio-access/server/partner-access-policy.mjs",
+    "react"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Markup i Admins listor, översikt och sök",
+   "filer": [
+    "apps/admin/test/admin/admin-companies.test.mjs",
+    "apps/admin/test/admin/admin-ny-lists.test.mjs",
+    "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+    "apps/admin/test/admin/palette-items.test.mjs",
+    "apps/admin/test/admin/studio-history.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Listor, räkneord, menysök och sidtexter för dagens Admin-UI.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/admin/system/agenter/page.tsx",
+    "apps/admin/app/admin/system/integration/page.tsx",
+    "apps/admin/app/layout.tsx",
+    "apps/admin/components/admin/admin-accounts.mjs",
+    "apps/admin/components/admin/admin-companies.mjs",
+    "apps/admin/components/admin/admin-list-view.mjs",
+    "apps/admin/components/admin/admin-menu.mjs",
+    "apps/admin/components/admin/admin-overview-board.mjs",
+    "apps/admin/components/admin/admin-overview.mjs",
+    "apps/admin/components/admin/admin-system.mjs",
+    "apps/admin/components/admin/dealer-list.mjs",
+    "apps/admin/components/admin/dealer-page.mjs",
+    "apps/admin/components/admin/demo-link-flow.mjs",
+    "apps/admin/components/admin/lib/dealers/dealer-coverage.mjs",
+    "apps/admin/components/admin/scene-archive.mjs",
+    "apps/admin/components/admin/scene-list.mjs",
+    "apps/admin/components/admin/table-state.mjs",
+    "apps/admin/components/portal/palette-items.mjs",
+    "apps/admin/components/portal/ui.tsx",
+    "apps/admin/lib/dealers/dealer-forge-store.mjs",
+    "apps/admin/lib/studio-history.mjs",
+    "apps/admin/lib/theme-mode.mjs",
+    "esbuild",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "packages/presentation/runtime/scene-still.mjs",
+    "react",
+    "test/fixtures/native-room-game-material.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Monteringsprov för gamla verktyg i nya Admin",
+   "filer": [
+    "apps/admin/test/admin/admin-material-ai.test.mjs",
+    "apps/admin/test/admin/admin-material-ai-browser.test.mjs",
+    "apps/admin/test/admin/admin-material-page.test.mjs",
+    "apps/admin/test/admin/scene-place-page.test.mjs",
+    "apps/admin/test/admin/scene-place-browser.test.mjs",
+    "apps/admin/test/admin/scene-editor-browser.test.mjs",
+    "apps/admin/test/admin/dealer-clip-flow-browser.test.mjs",
+    "apps/admin/test/admin/dealer-pages-browser.test.mjs",
+    "apps/admin/test/admin/company-allowed-browser.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser att gamla dialoger och verktyg monteras oförändrade och ser ut som förut.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/app/globals.css",
+    "apps/admin/app/scout-theme.css",
+    "apps/admin/components/admin/admin-companies.css",
+    "apps/admin/components/admin/admin-overview.css",
+    "apps/admin/components/admin/admin-pages.css",
+    "apps/admin/components/admin/company-allowed-flow.mjs",
+    "apps/admin/components/admin/company-allowed-form.tsx",
+    "apps/admin/components/admin/company-allowed.mjs",
+    "apps/admin/components/admin/dealer-clip-flow.tsx",
+    "apps/admin/components/admin/dealer-clip-overview.tsx",
+    "apps/admin/components/admin/dealer-voice-tool.tsx",
+    "apps/admin/components/admin/material-gallery.mjs",
+    "apps/admin/components/admin/material-replace-tool.tsx",
+    "apps/admin/components/admin/material-scene-use.mjs",
+    "apps/admin/components/admin/material-tools.tsx",
+    "apps/admin/components/admin/old-links.mjs",
+    "apps/admin/components/admin/scene-edit.mjs",
+    "apps/admin/components/admin/scene-editor.tsx",
+    "apps/admin/components/admin/scene-list.mjs",
+    "apps/admin/components/admin/scene-place-tool.tsx",
+    "apps/admin/components/portal/portal-shell.tsx",
+    "apps/admin/components/portal/portal.css",
+    "apps/admin/components/portal/ui.tsx",
+    "apps/admin/lib/studio-history.mjs",
+    "apps/admin/tools/admin-tool-css.cjs",
+    "esbuild",
+    "packages/presentation/contracts/dealer-voice-profile.mjs",
+    "packages/presentation/contracts/layer-asset-contract.mjs",
+    "packages/presentation/contracts/presentation-layers.mjs",
+    "packages/presentation/contracts/speech-slot-bindings.mjs",
+    "packages/presentation/contracts/studio-model.mjs",
+    "packages/presentation/contracts/table-standard.mjs",
+    "postcss",
+    "react"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Bygg-, paketerings- och mappstrukturprov",
+   "filer": [
+    "apps/admin/test/delivery/design-preview-prepare.test.mjs",
+    "apps/admin/test/delivery/preview-prepare.test.mjs",
+    "apps/admin/test/delivery/watch-design-preview.test.mjs",
+    "apps/admin/test/delivery/studio-base-path.test.mjs",
+    "apps/admin/test/delivery/module-basenames.test.mjs",
+    "apps/admin/test/delivery/media-worker-package.test.mjs",
+    "apps/admin/test/media/registry/media-layout-bundle.test.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser dagens byggskript, modulnamn, basePath och bundlingsordning, som den nya stommen ersätter.",
+   "lasare": [
+    "apps/admin/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "apps/admin/client/surface-bundle.mjs",
+    "apps/admin/lib/preview-files.mjs",
+    "apps/admin/lib/studio-media-deletion.mjs",
+    "apps/admin/lib/studio-media-runtime.mjs",
+    "apps/admin/next.config.mjs",
+    "apps/admin/tools/prepare-design-preview.mjs",
+    "apps/admin/tools/prepare-preview.mjs",
+    "apps/admin/tools/watch-design-preview.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/studio-registry/server/private-media-contract.mjs",
+    "packages/studio-registry/server/runtime-catalog.mjs",
+    "test/fixtures/layer-media.mjs",
+    "test/fixtures/runtime-media-catalog.mjs",
+    "tools/media-layout.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "svar",
+   "skyddat": []
+  },
+  {
+   "namn": "Beskrivning av dagens provträd",
+   "filer": [
+    "apps/admin/test/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "README för mappindelningen som försvinner.",
+   "lasare": [],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  }
+ ],
+ "innehall": [
+  {
+   "typ": "dealer",
+   "id": "astrid, vera, amira, mei (äldre projektfixtur)",
+   "var": [
+    "apps/admin/test/fixtures/legacy-project.json"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "astrid- och vera-id i fixturer och prov",
+   "var": [
+    "apps/admin/test/dealers/dealer-registration.test.mjs",
+    "apps/admin/test/fixtures/partner-postgres.mjs",
+    "apps/admin/test/fixtures/standard-appearance.mjs",
+    "apps/admin/test/fixtures/archived-lifecycle.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "Nora (provdealer i registreringsprov)",
+   "var": [
+    "apps/admin/test/dealers/dealer-video-registration.test.mjs",
+    "apps/admin/test/dealers/dealer-registration.test.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "bord",
+   "id": "bord A, bord-3d-v2, J3-borden (mått och placeringar)",
+   "var": [
+    "apps/admin/test/fixtures/table-standard-manifests.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "klipp",
+   "id": "äldre videometadata och syntetisk seed",
+   "var": [
+    "apps/admin/test/fixtures/legacy-video.mjs",
+    "apps/admin/test/fixtures/synthetic-media-seed.mjs"
+   ],
+   "lagring": "git"
+  }
+ ],
+ "moln": [
+  {
+   "tjanst": "github",
+   "vad": "Proven körs som CI-ben via Actions.",
+   "var": ".github/workflows/croupier.yml"
+  },
+  {
+   "tjanst": "neon",
+   "vad": "Proven använder PGlite eller minnespool med Neon-migrationerna, ingen riktig databas (skattning utifrån importerna).",
+   "var": "ops/neon-studio/migrations.mjs"
+  },
+  {
+   "tjanst": "blob",
+   "vad": "Blob-kontraktet provas med falska adaptrar.",
+   "var": "apps/admin/test/media/registry/cloud-media-store.test.mjs"
+  }
+ ],
+ "luckor": [
+  "Domen bygger på importer, testtitlar och stickprov; jag har inte läst varje provkropp, så blandade filer kan innehålla enstaka prov med annan dom.",
+  "Inga prov har körts, så det är inte belagt att alla 270 filer är gröna på 09a3002b0.",
+  "Importer via virtuella esbuild-moduler och strängbyggda sökvägar fångas bara delvis i beror_pa.",
+  "Täckningen för tools/miljo-v6, test/ i roten och services mot fixturerna är sökt på sökvägssträng, inte på alla dynamiska former.",
+  "Om lanes och det gamla composition-verktyget ska räknas som ersatta vägar: de är fortfarande monterade via scene-place-tool och dömdes därför OSAKER."
+ ],
+ "viktigast": [
+  "Fördelning av 270 filer: IN 71, RADERA 57, OSAKER 142; OSAKER hänger i huvudsak på ett enda val, om dagens dealerkedja (Studio, klipp, scener, material, tal, GPU) ska ersättas helt av ytan från games.",
+  "IN betyder att beteendet ska överleva, inte att filen kan flyttas: proven är .mjs mot .mjs-kod, flera bygger paket med dagens dealermaterial och vissa stora filer blandar levande beteende med gamla bokmärken, markup eller materialradering.",
+  "Bolagsisolering, rollmatris, sessioner, audit i samma transaktion, atomisk publicering och CAS är väl provade mot riktig SQL (PGlite) och bör bli acceptanskrav för den nya stommen.",
+  "Bland de 270 filerna hittade jag inga prov av blackjackregler eller plånbokstransaktioner; de måste inventeras under services och test utanför mitt område.",
+  "Tre filer utanför området importerar fixturer härifrån (två prov i services/studio-worker och tools/miljo-v6), och test/ i roten importerar fler, så fixturerna kan inte raderas isolerat."
+ ],
+ "hinder": []
+}

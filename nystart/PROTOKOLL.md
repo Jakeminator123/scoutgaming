@@ -2,14 +2,14 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilen](korfil.mjs) kör agenterna för etappen. Båda uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026: 4 % totalt. Etapp 0 är klar, etapp 1 körs.**
+**Läge 29 december 2026: 13 % totalt. Etapp 0 och 1 är klara. Etapp 2, målbilden, är nästa.**
 
 ## Läge
 
 | Etapp | Vad | Vikt | Klart | Klart när |
 |---|---|---:|---:|---|
 | 0 | Ren arbetsyta | 3 % | 100 % | Lokal klon är lika med GitHubs `main` och kopian på D: är provläst |
-| 1 | Inventering | 10 % | 10 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
+| 1 | Inventering | 10 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
 | 2 | Målbild | 10 % | 0 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 7 % | 0 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 25 % | 0 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
@@ -35,7 +35,7 @@ Jakob ställer Ultracode och sin egen nivå. Ledaren sätter modell och nivå p�
 | 7 Drift | av | hög | Inga svärmar |
 | 8 Slutstädning | av | hög | Inga svärmar |
 
-Ledaren säger till i sin rapport när ett reglage ska ändras. "Dynamic workflow size" i `/config` höjs över 10 inför etapp 1 och kan stå kvar.
+Ledaren säger till i sin rapport när ett reglage ska ändras. Arbetsflödenas storlek är satt till `large` (upp till 50 agenter) med `workflowSizeGuideline` i `.claude/settings.local.json` och kan stå kvar.
 
 ## Beslut
 
@@ -67,17 +67,27 @@ Ledarens val, gäller tills Jakob säger annat:
 - **Ren stomme i samma repo, inget nytt GitHub-repo.** Historiken, PR:erna och kopplingarna till Vercel, Render och GitHub finns kvar.
 - **Standard är att radera.** En fil kommer in i den nya strukturen bara om den har en levande läsare och en plats i målprodukten. Den skrivs i TypeScript när den flyttas in.
 - **Det gamla finns kvar i historiken** på commit `09a3002b` och i säkerhetskopian `Scoutgaming-sakerhetskopia-20261229` på den stationära datorns D:-disk. Ingen mapp med gammal kod ligger kvar i trädet.
-- **Produktionen fryses på dagens bygge från etapp 3 till etapp 7.** Annars visar den publika sajten en tom stomme så fort den hamnar på `main`. Vercels automatiska produktionsbygge stängs av i stommens första ändring och slås på igen i etapp 7. Spelmotorn på Render har redan automatiken avstängd.
+- **Produktionen fryses på dagens bygge från etapp 3 till etapp 7.** Annars visar den publika sajten en tom stomme så fort den hamnar på `main`. Vercels automatiska produktionsbygge stängs av i stommens första ändring och slås på igen i etapp 7. Spelmotorn på Render har redan automatiken avstängd. Jobbworkern `scoutgaming-studio-worker` på Render bygger `main` av sig själv; den automatiken stängs av före stommens merge, efter Jakobs ja.
+- **Stommens första PR behåller checkarna `CI` och `Foreign branch guard`,** som är obligatoriska på `main`, och tar bort de schemalagda flödena som annars blir röda varje natt.
 - **Skyddsnätet behålls.** Prov för spelregler, pengar, behörighet, bolagsisolering, samtidighet och sparning flyttas in med koden de provar. Övriga prov raderas.
 - **Molndata rörs inte.** Rader i Neon och objekt i Blob raderas först efter Jakobs eget ja, i ett eget steg.
 - **Arbetskopior ligger utanför projektmappen** och tas bort när etappens PR är mergad. Dagens hook kräver en arbetskopia för varje commit på `jakob/*`; i den nya stommen försvinner det kravet.
 - **Andras arbete rörs inte.** Öppna PR:er och grenar som inte är Jakobs lämnas, men ägarna behöver veta att stommen byts.
 
+Jakob, 29 december 2026 på kvällen, efter inventeringens första siffror:
+
+- **Dagens dealerkedja raderas helt.** Filmade klipp, Runway, jobbworkern, klippkartan och filmbankerna ersätts av GLB-ytan från games.
+- **Tal, läppsynk och AI-dealerchatt är inte med i stommen.** OpenClaw, Director och talbanken raderas. Tal kan komma tillbaka senare som en egen modul. Det delade bordets realtidskanal, som i dag ligger i `apps/speech`, behålls.
+- **Blackjack först.** Roulette är inte med i första stommen men får sin plats i strukturen.
+- **Solobordet raderas.** Delat bord är enda flödet.
+- **Ett spel per mapp, med samma inre form:** `spel/blackjack`, `spel/roulette` och så vidare. Spelkärnan och spelets övriga logik ligger på samma ställe i varje spel.
+- **Samma tanke för studions innehåll.** Dockor (GLB), rigg, bord och rörelsescheman får var sin fasta plats och sitt fasta format, så att nästa dealer, bord eller rörelse läggs in på samma sätt som den förra.
+
 Avgörs i etapp 2, med inventeringen som underlag:
 
-- Ska roulette med? En annan person har en öppen PR på roulette.
-- Vad av dagens kedja för att skapa dealrar (Studio, worker, GPU, tal) ersätts av den nya dealer-ytan?
-- Ska dagens dealrar, bord och bakgrunder raderas även i Neon och Blob?
+- Mappträdet i detalj, med Jakobs uppdelning per spel och per innehållsslag som grund.
+- Ska dagens dealrar, bord och bakgrunder raderas även i Neon och Blob? Dagens SQL-migreringar går inte att städa mot den befintliga databasen; en ren stomme kräver en ny baslinje på en ny eller tömd databas.
+- Frågorna ur `krav-*.md`: 3D direkt i spelet eller renderad film, en bordsform eller flera, om egen kropp ska skannas, varifrån nya rörelser kommer, om chefen ska spärras från studion och om ett spelbolag får publicera utan Scouts godkännande.
 
 ## Etapper
 
@@ -86,6 +96,21 @@ Avgörs i etapp 2, med inventeringen som underlag:
 **1. Inventering.** Körfilen startar 22 läsare, 6 granskare och ett sista led som letar luckor. De 18 områdena i scoutgaming täcker alla 2 764 spårade filer exakt en gång. Varje fil hamnar i en grupp med domen IN, RADERA eller OSAKER. Fyra kartor beskriver innehållet (dealrar, bord, bakgrunder), casinos frontend, resten av casino och games. Resultatet skrivs till `nystart/inventering/`, en JSON-fil per område. Ledaren räknar sedan om täckningen mot `git ls-files`.
 
 Produktkraven ovan kom medan körfilen gick. Tre djupläsare (Opus, hög) startades därför vid sidan av och skriver `krav-*.md` i samma mapp: kedjan för dealrar i games, den grå studion i casino, och roller, publicering och ekonomi i scoutgaming.
+
+Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
+
+| | IN | RADERA | OSAKER |
+|---|---:|---:|---:|
+| Läsarnas domar | 556 | 647 | 1 561 |
+| Efter motgranskning (250 stickprov, 160 ändringar) | 590 | 978 | 1 196 |
+
+- Alla 2 764 filer har exakt en dom. Domen per fil står i [inventering/domar.json](inventering/domar.json).
+- IN betyder att beteendet ska överleva, inte att filen flyttas som den är. Av 219 IN-filer med kod importerar 102 något som inte är IN.
+- Cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Resten hänger mest på ett val: egna spelversioner i databasen i stället för dagens frysta paket.
+- Fyra filer binder ihop allt annat och skrivs på nytt i stället för att flyttas: `services/game/server.mjs`, `apps/admin/lib/studio-native-runtime.mjs`, `packages/studio-registry/server/repository.mjs` och `packages/operators/server/operator-store.mjs`.
+- Spelkärnan, det delade bordets lagring, plånboken, spelarinloggningen och behörighetspolicyn har inga importer utanför IN och kan flyttas nästan ordagrant.
+- [inventering/luckor.json](inventering/luckor.json) listar det som inte är läst, 30 motsägelser mellan domar, 29 beslut med förslag, 88 beteenden som måste överleva och 26 sökvägar som molntjänsterna låser.
+- Inte gjort i etapp 1: inga prov eller byggen är körda på `09a3002b`, och innehållet i Neon, Blob och Render är inte läst.
 
 **2. Målbild.** Ledaren ritar det nya mappträdet, skriver de nya reglerna och väljer TypeScript-kedja och en liten CI. Jakob får trädet och reglerna att säga ja eller nej till. Utdata: `nystart/MALBILD.md`.
 
@@ -116,3 +141,7 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
 
 - 29 dec 2026: Etapp 0 klar. Lokalt fanns inga opushade commits och inga stashar. En worktree och två gamla överlämningar från november försvann med den gamla kopian; grenen bakom worktreen ligger kvar på GitHub som PR #1319.
 - 29 dec 2026: Etapp 1 startad med körfilen.
+- 29 dec 2026: Sessionen startades om mitt i körningen. Körfilen återupptogs med samma körnings-id; 15 färdiga områden låg kvar i cachen och 7 kördes om. De tre djupläsarna återupptogs och skrev sina `krav-*.md`.
+- 29 dec 2026: Alla 22 läsare klara. Ledarens egen räkning mot `git ls-tree` på `09a3002b`: 2 764 av 2 764 filer i exakt en grupp, inga dubbletter, inga okända sökvägar. Domar före motgranskning: IN 556, RADERA 647, OSAKER 1 561.
+- 29 dec 2026: Jakob sa ja till ledarens fyra val och lade till uppdelningen per spel och per innehållsslag (se Beslut).
+- 29 dec 2026: Etapp 1 klar. 29 agenter, 0 fel. Sex granskare läste 250 stickprov och ändrade 160 domar; två granskare var oense om en fil, som står kvar som OSAKER. Mappen `material` i games (26 GB utanför Git, enda källan till rörelser och dockor) finns i Jakobs kopia på D: från samma dag.

@@ -1,0 +1,1317 @@
+{
+ "id": "spelklient-webb",
+ "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+ "vad": "apps/web är startsidan, om-sidan, spelarens profil och historik samt ingressen (proxy) till motorn, Studio och websocketar på en gemensam origin. services/game/public är den handskrivna spelklienten för blackjack (solobord och delat bord), spelarinloggningen och roulette. Motorn serverar HTML-dokumenten och Vercel-bygget kopierar in klientens moduler i apps/web/public.",
+ "ingangar": [
+  {
+   "fil": "vercel.json",
+   "typ": "ci",
+   "vad": "Tjänsten web: root apps/web, npm ci, npm run build; allt som inte matchar andra rewrites går dit."
+  },
+  {
+   "fil": "apps/web/package.json",
+   "typ": "kommando",
+   "vad": "build = test, prepare-platform-ui.mjs, next build --webpack; test = node --test test/*.mjs."
+  },
+  {
+   "fil": "apps/web/tools/prepare-platform-ui.mjs",
+   "typ": "kommando",
+   "vad": "Bakar in spelklienten i apps/web/public och runtime-ui när backendens origin är satt."
+  },
+  {
+   "fil": "apps/web/proxy.ts",
+   "typ": "route",
+   "vad": "Varje begäran klassas: frontend, backend, studio, socket, redirect."
+  },
+  {
+   "fil": "apps/web/app/page.tsx",
+   "typ": "route",
+   "vad": "/ entrén."
+  },
+  {
+   "fil": "apps/web/app/about/page.tsx",
+   "typ": "route",
+   "vad": "/about."
+  },
+  {
+   "fil": "apps/web/app/game/route.ts",
+   "typ": "route",
+   "vad": "/game: sessionskontroll och proxy av motorns speldokument."
+  },
+  {
+   "fil": "apps/web/app/player-login/route.ts",
+   "typ": "route",
+   "vad": "/player-login: serverar runtime-ui/blackjack.html."
+  },
+  {
+   "fil": "apps/web/app/play/route.ts",
+   "typ": "route",
+   "vad": "/play till lobbyn (308)."
+  },
+  {
+   "fil": "apps/web/app/play/blackjack/route.ts",
+   "typ": "route",
+   "vad": "Pensionerad adress till /game (308)."
+  },
+  {
+   "fil": "apps/web/app/play/profil/page.tsx",
+   "typ": "route",
+   "vad": "Spelarens profil."
+  },
+  {
+   "fil": "apps/web/app/play/historik/page.tsx",
+   "typ": "route",
+   "vad": "Spelarens historik."
+  },
+  {
+   "fil": "apps/web/api/platform-speech-stream.mjs",
+   "typ": "route",
+   "vad": "Vercel-funktion: websocketrelä för tal."
+  },
+  {
+   "fil": "apps/web/api/platform-lipsync-worker.mjs",
+   "typ": "route",
+   "vad": "Websocketrelä för läppsynkworkern."
+  },
+  {
+   "fil": "apps/web/api/platform-moving-speech-stream.mjs",
+   "typ": "route",
+   "vad": "Websocketrelä för rörligt tal."
+  },
+  {
+   "fil": "services/game/server.mjs",
+   "typ": "route",
+   "vad": "Motorn serverar services/game/public: /blackjack och /game ger index.html (med shared-room-app vid rumsbord), /player-login inloggningen, övrigt som statiska filer."
+  },
+  {
+   "fil": "services/game/games/roulette/http.mjs",
+   "typ": "route",
+   "vad": "Serverar rouletteklienten filvis under /play/roulette och /roulette/*."
+  },
+  {
+   "fil": "ops/cloud/Dockerfile.game",
+   "typ": "docker",
+   "vad": "COPY services/game/ tar med hela public-mappen till motorn på Render."
+  },
+  {
+   "fil": ".githooks/pre-commit-full",
+   "typ": "hook",
+   "vad": "Kör webbens prov och typecheck."
+  },
+  {
+   "fil": ".github/workflows/croupier.yml",
+   "typ": "ci",
+   "vad": "Kör websocketproven och webbläsarprov över apps/web/test."
+  }
+ ],
+ "grupper": [
+  {
+   "namn": "Webbappens konfiguration",
+   "filer": [
+    "apps/web/.npmrc",
+    "apps/web/package.json",
+    "apps/web/package-lock.json",
+    "apps/web/tsconfig.json",
+    "apps/web/postcss.config.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Root vercel.json bygger tjänsten web med dessa (npm ci, npm run build).",
+   "lasare": [
+    "vercel.json",
+    ".github/actions/install-dependencies/action.yml",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "packages/server-transport"
+   ],
+   "ny_plats": "webb/konfiguration (ny package.json skrivs; låsfilen genereras om)",
+   "ts": "latt",
+   "skyddat": [
+    "install-links=true så att file:-beroendet kopieras in"
+   ]
+  },
+  {
+   "namn": "Ingress och säkerhetsrubriker",
+   "filer": [
+    "apps/web/proxy.ts",
+    "apps/web/next.config.mjs"
+   ],
+   "dom": "IN",
+   "skal": "proxy.ts körs på varje begäran och väljer backend, studio, socket eller frontend; next.config sätter säkerhetsrubrikerna.",
+   "lasare": [
+    "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+    "apps/web/test/platform-ui.mjs",
+    "apps/web/test/table-address.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/navigation/admin-workspace-routes.mjs",
+    "packages/presentation/public-modules.mjs",
+    "apps/web/lib/web-media.mjs"
+   ],
+   "ny_plats": "webb/ingress",
+   "ts": "redan",
+   "skyddat": [
+    "backendens ingressnyckel når aldrig webbläsaren eller UI-zonen",
+    "ingen rewrite-cache för autentiserade svar",
+    "frame-ancestors self på spelarsidorna",
+    "labb- och /snabb-omdirigeringarna är döda i ny struktur och ska inte följa med"
+   ]
+  },
+  {
+   "namn": "Spelstart och spelarinloggning (serverdel)",
+   "filer": [
+    "apps/web/lib/server-ui.mjs",
+    "apps/web/lib/server-ui.d.mts",
+    "apps/web/app/game/route.ts",
+    "apps/web/app/player-login/route.ts"
+   ],
+   "dom": "IN",
+   "skal": "/game och /player-login går genom platformUiDocument, som kontrollerar session och hämtar spelets HTML från motorn.",
+   "lasare": [
+    "apps/web/next.config.mjs",
+    "apps/web/test/game-entry.mjs",
+    "apps/web/test/game-framing.mjs",
+    "apps/web/test/platform-ui.mjs",
+    "ops/cloud/test/operator-html-ingress.test.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/navigation/game-entry.mjs",
+    "packages/navigation/operator-entry.mjs",
+    "packages/navigation/player-lobby.mjs",
+    "services/game/public/game-entry-contract.mjs"
+   ],
+   "ny_plats": "webb/spelstart",
+   "ts": "latt",
+   "skyddat": [
+    "utan bolag inget spel (302/303 till lobbyn)",
+    "503 i stället för cachat skal när sessionen inte kan läsas",
+    "okänt bolag ger 404",
+    "bara egen origin får rama in spelet",
+    "Location från motorn valideras som relativ sökväg"
+   ]
+  },
+  {
+   "namn": "Entrésidans route",
+   "filer": [
+    "apps/web/app/page.tsx",
+    "apps/web/app/layout.tsx",
+    "apps/web/components/landing/site-nav.tsx"
+   ],
+   "dom": "IN",
+   "skal": "Route / är entrén med länkarna till lobby, inloggning och dealerskapande; utseendet byts mot casinos.",
+   "lasare": [],
+   "beror_pa": [
+    "packages/ui/theme-mode.mjs"
+   ],
+   "ny_plats": "webb/entré (skrivs om med casinos utseende)",
+   "ts": "redan",
+   "skyddat": [
+    "en primär handling: Spela blackjack till /lobby",
+    "Logga in går till /player-login",
+    "18+ och demo utan riktiga pengar",
+    "full sida utan JavaScript-effekter på mobil",
+    "sg-theme sätts före första målningen"
+   ]
+  },
+  {
+   "namn": "Landningens dekor och rörelse",
+   "filer": [
+    "apps/web/components/landing/landing-experience.tsx",
+    "apps/web/components/landing/desktop-effects.tsx",
+    "apps/web/components/landing/card-stream.tsx",
+    "apps/web/components/landing/deco.tsx",
+    "apps/web/components/landing/fantasy-mode.tsx",
+    "apps/web/components/landing/hero-card.tsx",
+    "apps/web/components/landing/casino-card.tsx",
+    "apps/web/components/landing/light-trails.tsx",
+    "apps/web/components/landing/logo-card.tsx",
+    "apps/web/components/landing/logo-laser.tsx",
+    "apps/web/components/landing/parallax.tsx",
+    "apps/web/components/landing/parallax-style.ts",
+    "apps/web/components/landing/perspective-floor.tsx",
+    "apps/web/lib/decorative-motion.ts",
+    "apps/web/lib/blackjack.ts"
+   ],
+   "dom": "RADERA",
+   "skal": "Rent utseende och Scout Fantasy-inslag som casinos entré ersätter; inget spel-, konto- eller pengabeteende.",
+   "lasare": [
+    "apps/web/app/page.tsx",
+    "apps/web/components/landing/site-nav.tsx",
+    "apps/web/test/landing-motion.mjs"
+   ],
+   "beror_pa": [
+    "lucide-react"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": [
+    "page.tsx och site-nav importerar LandingExperience, LandingLogo och useFantasyMode och måste skrivas om samtidigt"
+   ]
+  },
+  {
+   "namn": "Knapp och klasshjälp för dagens utseende",
+   "filer": [
+    "apps/web/components/ui/button.tsx",
+    "apps/web/lib/utils.ts"
+   ],
+   "dom": "RADERA",
+   "skal": "Shadcn-knapp och cn används bara av entréns gamla utseende (page.tsx, site-nav, deco).",
+   "lasare": [
+    "apps/web/app/page.tsx",
+    "apps/web/components/landing/site-nav.tsx",
+    "apps/web/components/landing/deco.tsx"
+   ],
+   "beror_pa": [
+    "@radix-ui/react-slot",
+    "class-variance-authority",
+    "clsx",
+    "tailwind-merge"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": []
+  },
+  {
+   "namn": "Dagens globala stilmall",
+   "filer": [
+    "apps/web/app/globals.css"
+   ],
+   "dom": "RADERA",
+   "skal": "Dagens utseende; entré och spelarsidor får casinos utseende och en ny stilmall.",
+   "lasare": [
+    "apps/web/app/layout.tsx"
+   ],
+   "beror_pa": [
+    "packages/ui/tokens.css",
+    "tailwindcss",
+    "tw-animate-css"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "ljust och mörkt läge om det ska finnas kvar"
+   ]
+  },
+  {
+   "namn": "Typsnitt i webbappen",
+   "filer": [
+    "apps/web/app/fonts/CormorantGaramond-Variable.woff2",
+    "apps/web/app/fonts/cormorantgaramond-OFL.txt"
+   ],
+   "dom": "RADERA",
+   "skal": "Cormorant används bara för de dekorativa spelkorten på landningen.",
+   "lasare": [
+    "apps/web/app/layout.tsx"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Gemensamma typsnitt och deras licenser",
+   "filer": [
+    "apps/web/app/fonts/Inter-Variable.woff2",
+    "apps/web/app/fonts/inter-OFL.txt",
+    "apps/web/app/fonts/big-shoulders-latin-wght-normal.woff2",
+    "apps/web/app/fonts/bigshoulders-OFL.txt",
+    "apps/web/app/fonts/jetbrains-mono-latin-wght-normal.woff2",
+    "apps/web/app/fonts/jetbrainsmono-OFL.txt",
+    "apps/web/app/fonts/README.md"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: casinos typsnitt eller dagens; Big Shoulders och JetBrains Mono finns dessutom redan i packages/ui/fonts.",
+   "lasare": [
+    "apps/web/app/layout.tsx"
+   ],
+   "beror_pa": [],
+   "ny_plats": "delat designpaket (en kopia)",
+   "ts": "latt",
+   "skyddat": [
+    "OFL-licensen följer typsnittsfilen",
+    "bygget hämtar inga typsnitt utifrån"
+   ]
+  },
+  {
+   "namn": "Om oss-sidan",
+   "filer": [
+    "apps/web/app/about/page.tsx",
+    "apps/web/app/about/about.css",
+    "apps/web/components/about/about-lounge.tsx"
+   ],
+   "dom": "RADERA",
+   "skal": "Bolagspresentation med personbild och film; ingår inte i någon yta i målprodukten.",
+   "lasare": [
+    "apps/web/components/landing/site-nav.tsx"
+   ],
+   "beror_pa": [
+    "lucide-react",
+    "next/image"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": []
+  },
+  {
+   "namn": "Privat reklammedia via proxy",
+   "filer": [
+    "apps/web/lib/web-media.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Levererar exakt fyra reklam- och lounge-URL:er som hör till innehåll som ska bort.",
+   "lasare": [
+    "apps/web/proxy.ts",
+    "apps/web/test/platform-ui.mjs"
+   ],
+   "beror_pa": [
+    "packages/studio-registry/web-media-aliases.mjs",
+    "packages/studio-registry/server/private-media-revalidation.mjs",
+    "packages/navigation/server/platform-routing.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "om verifierad privat mediaproxy behövs igen: sha256-etag, inga backendrubriker vidare"
+   ]
+  },
+  {
+   "namn": "Dekorativa bilder och filmer",
+   "filer": [
+    "apps/web/public/images/hero-dealer.webp",
+    "apps/web/public/images/fantasy-card-poster.jpg",
+    "apps/web/public/images/queen-hearts.jpg",
+    "apps/web/public/images/queen-spades.jpg",
+    "apps/web/public/videos/queen-hearts.mp4",
+    "apps/web/public/videos/queen-spades.mp4"
+   ],
+   "dom": "RADERA",
+   "skal": "Dagens innehåll: namngiven dealer (Vera), damkortsfilmer och Fantasy-poster för landningen.",
+   "lasare": [
+    "apps/web/components/landing/casino-card.tsx",
+    "apps/web/components/landing/deco.tsx",
+    "apps/web/components/landing/hero-card.tsx"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Pensionerade speladresser",
+   "filer": [
+    "apps/web/app/play/route.ts",
+    "apps/web/app/play/blackjack/route.ts"
+   ],
+   "dom": "RADERA",
+   "skal": "Tidsbegränsade omdirigeringar för gamla adresser; platformRoute gör dessutom samma sak före routen.",
+   "lasare": [
+    "apps/web/test/platform-ui.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/game-entry.mjs",
+    "packages/navigation/player-lobby.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "redan",
+   "skyddat": []
+  },
+  {
+   "namn": "Spelarens profil och historik",
+   "filer": [
+    "apps/web/app/play/profil/page.tsx",
+    "apps/web/app/play/historik/page.tsx",
+    "apps/web/components/player/player-area-document.tsx",
+    "apps/web/components/player/player-profile-form.tsx",
+    "apps/web/lib/player-area.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Lobbyns spelarprofil: routes /play/profil och /play/historik läser session, saldo och resultat.",
+   "lasare": [
+    "packages/navigation/server/platform-routing.mjs (släpper fram /play/profil och /play/historik)"
+   ],
+   "beror_pa": [
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/navigation/player-lobby.mjs"
+   ],
+   "ny_plats": "lobby/profil",
+   "ts": "latt",
+   "skyddat": [
+    "omdirigering till inloggning utan session",
+    "Admin-kaka ger ingen spelarsession",
+    "backendens feltext visas aldrig",
+    "spelaren ser bara sitt eget underlag (GET /api/history)"
+   ]
+  },
+  {
+   "namn": "Bygget som bakar in spelklienten",
+   "filer": [
+    "apps/web/tools/prepare-platform-ui.mjs",
+    "apps/web/tools/player-ui-build.mjs"
+   ],
+   "dom": "IN",
+   "skal": "npm run build kör dem; de följer importerna från app.mjs, shared-room-app.mjs och blackjack-entry.mjs och skriver klienten till apps/web/public.",
+   "lasare": [
+    "apps/web/package.json",
+    "apps/web/test/platform-ui.mjs",
+    "apps/web/test/player-ui-build.mjs",
+    "test/access/player-signup.mjs",
+    "test/blackjack/blackjack-entry-http.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/public-modules.mjs",
+    "packages/presentation/compositor/compositor.js",
+    "packages/presentation/compositor/geometry.js",
+    "services/game/player/player-page-assets.mjs",
+    "packages/ui/",
+    "packages/navigation/server/platform-routing.mjs"
+   ],
+   "ny_plats": "webb/bygge (ersätts av ett vanligt TypeScript-bygge)",
+   "ts": "svar",
+   "skyddat": [
+    "klientens JavaScript och serverns regler får samma kod för handvärden",
+    "bara tillåtna publika moduler kopieras, aldrig serverkod eller media"
+   ]
+  },
+  {
+   "namn": "Gammal statisk landningsmall",
+   "filer": [
+    "apps/web/tools/player-ui-landing.html"
+   ],
+   "dom": "RADERA",
+   "skal": "build() skriver den till index.html som prepare-platform-ui sedan filtrerar bort (.html publiceras inte).",
+   "lasare": [
+    "apps/web/tools/player-ui-build.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "build() läser filen; ta bort anropet samtidigt"
+   ]
+  },
+  {
+   "namn": "Socketreläer för tal och läppsynk",
+   "filer": [
+    "apps/web/api/platform-speech-stream.mjs",
+    "apps/web/api/platform-lipsync-worker.mjs",
+    "apps/web/api/platform-moving-speech-stream.mjs",
+    "apps/web/vercel.json"
+   ],
+   "dom": "OSAKER",
+   "skal": "Hör till dagens tal- och läppsynkkedja; beslut om dealrar ska tala och hur. apps/web/vercel.json dubblerar dessutom root vercel.json.",
+   "lasare": [
+    "vercel.json",
+    "packages/navigation/server/platform-routing.mjs"
+   ],
+   "beror_pa": [
+    "packages/server-transport"
+   ],
+   "ny_plats": "tal/relä om tal behålls",
+   "ts": "latt",
+   "skyddat": [
+    "första stängningskoden bevaras",
+    "ingen automatisk omsändning"
+   ]
+  },
+  {
+   "namn": "Webbappens README",
+   "filer": [
+    "apps/web/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens adresser och bygge; skrivs om med den nya strukturen.",
+   "lasare": [],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Prov: session, inloggning och inramning",
+   "filer": [
+    "apps/web/test/game-entry.mjs",
+    "apps/web/test/game-framing.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar sessionskontroll, lösenordshantering, bolagskrav och clickjacking-skydd hos IN-kod.",
+   "lasare": [
+    "apps/web/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "services/game/public/blackjack-entry.mjs",
+    "services/game/public/auth-modal.mjs",
+    "packages/navigation/operator-entry.mjs"
+   ],
+   "ny_plats": "prov/behörighet",
+   "ts": "latt",
+   "skyddat": [
+    "ett fåtal fall låser länktexter i menyn och modalen: rensa dem"
+   ]
+  },
+  {
+   "namn": "Prov: routing och ingressgränser",
+   "filer": [
+    "apps/web/test/platform-ui.mjs",
+    "apps/web/test/table-address.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar att bara exakta vägar når motorn, att ingressnyckeln inte läcker och att bolagens bordsadresser avvisar skrivningar.",
+   "lasare": [
+    "apps/web/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "packages/navigation/server/platform-routing.mjs",
+    "packages/presentation/public-modules.mjs",
+    "packages/navigation/table-address.mjs"
+   ],
+   "ny_plats": "prov/routing",
+   "ts": "latt",
+   "skyddat": [
+    "platform-ui blandar detta med web-media-, pensionerade- och byggprov och dealernamn som fixturer: bara beteendefallen följer med"
+   ]
+  },
+  {
+   "namn": "Prov: profil, historik och publicerad katalog",
+   "filer": [
+    "apps/web/test/player-area.mjs",
+    "apps/web/test/player-profile.mjs",
+    "apps/web/test/player-lobby.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Provar session, egen data, sparning av profil och att katalogen är bunden till ett bolag.",
+   "lasare": [
+    "apps/web/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "packages/player-catalog/",
+    "packages/presentation/contracts/operator-rooms-contract.mjs",
+    "packages/presentation/runtime/player-choices.mjs"
+   ],
+   "ny_plats": "prov/lobby",
+   "ts": "latt",
+   "skyddat": [
+    "svar från annat bolag avvisas"
+   ]
+  },
+  {
+   "namn": "Prov: websocketbryggan",
+   "filer": [
+    "apps/web/test/platform-websocket.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Provar reläet för tal och läppsynk; följer beslutet om den kedjan.",
+   "lasare": [
+    ".github/workflows/croupier.yml",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [
+    "packages/server-transport",
+    "services/game/speech/auth.mjs",
+    "ops/cloud/vercel-ingress.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Prov: landningens rörelse och byggets utdata",
+   "filer": [
+    "apps/web/test/landing-motion.mjs",
+    "apps/web/test/player-ui-build.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Låser dekorativ rörelse, markup och exakta byggfiler.",
+   "lasare": [
+    "apps/web/package.json",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Kortbaksidan",
+   "filer": [
+    "apps/web/public/images/cards/back-scout.png"
+   ],
+   "dom": "OSAKER",
+   "skal": "Används av filmkortens rendering; beslut om kortbaksidan ska vara Scouts eller följa casinos bord.",
+   "lasare": [
+    "services/game/public/card-presentation/game-cards.js",
+    "apps/web/test/platform-ui.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "spelklient/kort",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Spelarinloggning i webbläsaren",
+   "filer": [
+    "services/game/public/blackjack-entry.html",
+    "services/game/public/blackjack-entry.mjs",
+    "services/game/public/player-account-rules.mjs"
+   ],
+   "dom": "IN",
+   "skal": "/player-login laddar dem; reglerna importeras också av serverns registrering.",
+   "lasare": [
+    "apps/web/tools/prepare-platform-ui.mjs",
+    "apps/web/tools/player-ui-build.mjs",
+    "services/game/storage/async-player-auth.mjs",
+    "services/game/server.mjs"
+   ],
+   "beror_pa": [
+    "packages/navigation/game-entry.mjs"
+   ],
+   "ny_plats": "konton/klient (reglerna i konton, delade med servern)",
+   "ts": "svar",
+   "skyddat": [
+    "lösenordet töms före sändning",
+    "ingen dubbelsändning",
+    "bara godkända returvägar",
+    "registrering visas bara när servern tillåter den"
+   ]
+  },
+  {
+   "namn": "Inloggningssidans stil",
+   "filer": [
+    "services/game/public/blackjack-entry.css"
+   ],
+   "dom": "RADERA",
+   "skal": "Dagens utseende; casinos utseende ersätter.",
+   "lasare": [
+    "services/game/public/blackjack-entry.html",
+    "apps/web/tools/player-ui-build.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Handvärden i klienten",
+   "filer": [
+    "services/game/public/blackjack.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Återexporterar serverns handValue så att klienten aldrig räknar själv.",
+   "lasare": [
+    "services/game/public/app.mjs",
+    "services/game/public/blackjack-feedback.mjs",
+    "test/blackjack/shoe-game.mjs"
+   ],
+   "beror_pa": [
+    "services/game/games/blackjack/round.mjs"
+   ],
+   "ny_plats": "blackjack/regler (delas direkt)",
+   "ts": "latt",
+   "skyddat": [
+    "klienten blandar, drar och avgör aldrig"
+   ]
+  },
+  {
+   "namn": "Speldokument och startgrind",
+   "filer": [
+    "services/game/public/index.html",
+    "services/game/public/game-entry-contract.mjs",
+    "services/game/public/presentation-startup.mjs",
+    "services/game/public/abort-signals.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Motorn och webben bygger /game av index.html plus kontraktet, och båda klientflödena använder startgrinden.",
+   "lasare": [
+    "services/game/server.mjs",
+    "apps/web/lib/server-ui.mjs",
+    "services/game/public/shared-room-app.mjs",
+    "services/game/shared-room/shared-room-entry.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/",
+    "packages/presentation/runtime/presentation-composition.mjs",
+    "packages/navigation/operator-slug.mjs",
+    "packages/ui/ (sg-tokens, sg-motion, sg-fonts)"
+   ],
+   "ny_plats": "spelklient/dokument (index.html skrivs om: kassan med förifyllt kortnamn, solobordets knappar och engelska texter ska inte med)",
+   "ts": "svar",
+   "skyddat": [
+    "HTML serveras av motorn, inte av webben",
+    "dataattributen bär serverns val, aldrig queryn"
+   ]
+  },
+  {
+   "namn": "Delat bord: transport och tillstånd",
+   "filer": [
+    "services/game/public/shared-room-client.mjs",
+    "services/game/public/shared-room-command-client.mjs",
+    "services/game/public/shared-room-controller.mjs",
+    "services/game/public/shared-room-waiting.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Spelar hand vid bolagets bord: snapshot över WebSocket, avsikter över HTTP; importeras av shared-room-app.",
+   "lasare": [
+    "services/game/public/shared-room-app.mjs",
+    "services/game/shared-room/shared-room-channel.mjs",
+    "services/game/games/blackjack/table/coordinator.mjs (nämner waiting)",
+    "test/rooms/",
+    "test/blackjack/shared-table-full.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/shared-room-replay.mjs",
+    "packages/presentation/contracts/recorded-speech.mjs"
+   ],
+   "ny_plats": "blackjack/bordsklient",
+   "ts": "svar",
+   "skyddat": [
+    "samma request-id vid omförsök",
+    "snapshot med lägre version eller annan spelare avvisas",
+    "servern avgör, klientens can-regler öppnar bara knappar",
+    "shared-room-client importerar talramarna (opening-speech, recorded-line) statiskt: måste kopplas loss"
+   ]
+  },
+  {
+   "namn": "Delat bord: vy och insatslayout",
+   "filer": [
+    "services/game/public/shared-room-view.mjs",
+    "services/game/public/shared-room-layout.mjs",
+    "services/game/public/shared-room-shortcuts.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Bär dagens UX: sju rutor, marker, sidoinsatser, Redo, beslutspanel, försäkring, paus och tangentgenvägar.",
+   "lasare": [
+    "services/game/public/shared-room-app.mjs",
+    "services/game/public/shared-room-controller.mjs",
+    "test/rooms/shared-room-layout.mjs",
+    "tools/check-ui-rules.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/runtime/game-overlay-layout.mjs",
+    "packages/presentation/contracts/card-view.mjs",
+    "packages/presentation/contracts/room-game-config.mjs"
+   ],
+   "ny_plats": "blackjack/bordsvy",
+   "ts": "svar",
+   "skyddat": [
+    "sju rutor, mobil visar tre",
+    "ruta väljs på bordet, ingen dubblerande meny",
+    "24-timmarspaus frågar först och går i alla faser",
+    "skärmläsarutrop och tillgängliga namn",
+    "dagens ruta och aktiv hand styr vyn"
+   ]
+  },
+  {
+   "namn": "Delat bord: entré och bindning",
+   "filer": [
+    "services/game/public/shared-room-app.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Serverns valda entré för rumsbord (withSharedRoomEntry); monterar klient, vy och presentation.",
+   "lasare": [
+    "services/game/shared-room/shared-room-entry.mjs",
+    "apps/web/tools/player-ui-build.mjs",
+    "test/rooms/shared-room-app.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/game-selection.mjs",
+    "packages/presentation/runtime/presentation-composition.mjs",
+    "packages/navigation/game-entry.mjs"
+   ],
+   "ny_plats": "blackjack/bordsklient (dealerpresentationen bakom ett smalt gränssnitt)",
+   "ts": "svar",
+   "skyddat": [
+    "inga kontroller innan servern bekräftat bindningen",
+    "främmande dealer eller rum avvisas (bolagsisolering)",
+    "mediafel ändrar aldrig spelstatus",
+    "importerar chatt och filmpresentation statiskt"
+   ]
+  },
+  {
+   "namn": "Bolagets bordstema",
+   "filer": [
+    "services/game/public/table-look-client.mjs"
+   ],
+   "dom": "IN",
+   "skal": "Lägger bolagets konsoltema och marker på bordet (Partnerportalens val); importeras av vyn.",
+   "lasare": [
+    "services/game/public/shared-room-view.mjs",
+    "services/game/public/shared-room-presentation.mjs",
+    "test/rooms/table-console.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/table-look.mjs"
+   ],
+   "ny_plats": "blackjack/bordsvy",
+   "ts": "latt",
+   "skyddat": [
+    "temat kommer från bolagets publicerade branding"
+   ]
+  },
+  {
+   "namn": "Spelbordets stilmallar och glaseffekt",
+   "filer": [
+    "services/game/public/styles.css",
+    "services/game/public/environment.css",
+    "services/game/public/local-presentation.css",
+    "services/game/public/table-console.css",
+    "services/game/public/table-console-glass.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Dagens utseende; casinos bord ersätter det, medan layoutbeteendet byggs om.",
+   "lasare": [
+    "services/game/public/index.html",
+    "services/game/public/shared-room-view.mjs",
+    "apps/web/tools/player-ui-build.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "dator: en konsolrad; stående telefon: ark med tre rader; 44 px tryckytor; dealerns ansikte fritt",
+    "shared-room-view importerar table-console-glass: ta bort anropet"
+   ]
+  },
+  {
+   "namn": "Bordsmusik",
+   "filer": [
+    "services/game/public/table-music.mjs",
+    "services/game/public/table-music-choices.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska den syntetiserade bordsmusiken räknas till den UX som behålls?",
+   "lasare": [
+    "services/game/public/shared-room-presentation.mjs",
+    "test/presentation/runtime/table-music.mjs",
+    "test/rooms/table-console.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "blackjack/ljud",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Solobordet (app.mjs)",
+   "filer": [
+    "services/game/public/app.mjs",
+    "services/game/public/blackjack-bet-controls.mjs",
+    "services/game/public/blackjack-table-client.mjs",
+    "services/game/public/game-interface.mjs",
+    "services/game/public/action-placement.mjs",
+    "services/game/public/blackjack-feedback.mjs",
+    "services/game/public/card-art.mjs",
+    "services/game/public/player-entry-controls.mjs",
+    "services/game/public/table-audio.mjs",
+    "services/game/public/operator-appearance-boundary.mjs",
+    "services/game/public/auth-modal.mjs",
+    "services/game/public/auth-modal.css",
+    "services/game/public/filmed-action-controls.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska det finnas ett eget enmansbord utanför rum? Lobbyn väljer bord, och det delade bordet är en andra klient för samma spel.",
+   "lasare": [
+    "services/game/public/index.html",
+    "apps/web/tools/player-ui-build.mjs",
+    "test/operators/operator-appearance-integration.mjs",
+    "test/access/player-choices.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/",
+    "packages/presentation/runtime/",
+    "packages/navigation/game-entry.mjs"
+   ],
+   "ny_plats": "utgår om delat bord är enda flödet",
+   "ts": "svar",
+   "skyddat": [
+    "ljud för vinst och marker (blackjack-feedback, table-audio) kan behöva flytta till delade bordet",
+    "tvetydigt startsvar behåller request-id",
+    "filmed-action-controls är knutet till filmkedjan"
+   ]
+  },
+  {
+   "namn": "Demoval och repetition av dealer",
+   "filer": [
+    "services/game/public/dealer-picker.mjs",
+    "services/game/public/dealer-rehearsal.mjs",
+    "services/game/public/dealer-version-switcher.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Demoväljare och repetition av dagens namngivna dealrar.",
+   "lasare": [
+    "services/game/public/app.mjs",
+    "test/access/player-choices.mjs",
+    "test/access/game-entry-contract.mjs",
+    "test/media/runtime-media-catalog.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/dealer-identity.mjs"
+   ],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "app.mjs importerar dem, också dealerVersionPath för utseendebyte"
+   ]
+  },
+  {
+   "namn": "Labbobservatör",
+   "filer": [
+    "services/game/public/native-observation.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "postMessage-observation till det pensionerade labbet (labObserver-parametrar).",
+   "lasare": [
+    "services/game/public/app.mjs",
+    "test/presentation/runtime/native-observation.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Död taluppspelning",
+   "filer": [
+    "services/game/public/speech-playback.mjs"
+   ],
+   "dom": "RADERA",
+   "skal": "Ingen produktkod importerar den, bara ett prov och en hook.",
+   "lasare": [
+    "test/speech/playback/speech-playback.mjs",
+    ".githooks/pre-commit-full"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Dealerns chatt och tal i klienten",
+   "filer": [
+    "services/game/public/shared-room-chat.mjs",
+    "services/game/public/shared-room-chat-reaction.mjs",
+    "services/game/public/shared-room-opening-speech.mjs",
+    "services/game/public/shared-room-recorded-line.mjs",
+    "services/game/public/chat-requests.mjs",
+    "services/game/public/chat-presentation-context.mjs",
+    "services/game/public/chat-decision-player.mjs",
+    "services/game/public/chat-playback-diagnostic.mjs",
+    "services/game/public/player-chat-controller.mjs",
+    "services/game/public/dealer-chat-controls.mjs",
+    "services/game/public/speech-queue.mjs",
+    "services/game/public/moving-speech-sequence.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Produktbeslut: ska dealern chatta och tala, och med vilken kedja (TTS, rörligt tal)?",
+   "lasare": [
+    "services/game/public/shared-room-app.mjs",
+    "services/game/public/shared-room-client.mjs",
+    "services/game/public/app.mjs",
+    "services/game/shared-room/shared-room-channel.mjs",
+    "services/game/shared-room/shared-room-chat.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/chat-response.mjs",
+    "packages/presentation/contracts/shared-room-chat-reaction.mjs",
+    "packages/presentation/contracts/budget-line.mjs"
+   ],
+   "ny_plats": "dealer/chatt",
+   "ts": "latt",
+   "skyddat": [
+    "talet klipps aldrig av given",
+    "budget- och chattfel ändrar aldrig bordet"
+   ]
+  },
+  {
+   "namn": "Dealerns filmuppspelning",
+   "filer": [
+    "services/game/public/shared-room-presentation.mjs",
+    "services/game/public/shared-room-scene-transitions.mjs",
+    "services/game/public/shared-room-film-report.mjs",
+    "services/game/public/local-presentation.mjs",
+    "services/game/public/performance-player.mjs",
+    "services/game/public/local-film-player.mjs",
+    "services/game/public/verified-video-buffer.mjs",
+    "services/game/public/dealer-filmed-profiles.mjs"
+   ],
+   "dom": "OSAKER",
+   "skal": "Beror på hur dealrar skapas framöver: allt förutsätter dagens inspelade klipp, paket och profiler.",
+   "lasare": [
+    "services/game/public/shared-room-app.mjs",
+    "services/game/public/app.mjs",
+    "services/game/presentation/filmed-deal-selection.mjs",
+    "services/game/speech/moving/moving-speech-deal-plan.mjs",
+    "services/game/server.mjs (film-report)"
+   ],
+   "beror_pa": [
+    "packages/presentation/runtime/",
+    "packages/presentation/contracts/filmed-profiles/"
+   ],
+   "ny_plats": "dealer/presentation",
+   "ts": "svar",
+   "skyddat": [
+    "bara sha-verifierade filer visas",
+    "stegtid på serverns bordsklocka: film får aldrig hålla bordet",
+    "filmfel ger renderer none och korten visas ändå",
+    "table-look, musik och glas monteras via denna fil"
+   ]
+  },
+  {
+   "namn": "Kort på filmat bord",
+   "filer": [
+    "services/game/public/local-card-overlay.mjs",
+    "services/game/public/card-presentation/game-cards.js",
+    "services/game/public/card-presentation/card-face-projection.js",
+    "services/game/public/card-presentation/card-table-layout.js",
+    "services/game/public/card-presentation/filmed-table-projection.mjs",
+    "services/game/public/card-presentation/renderer-support.js",
+    "services/game/public/card-presentation/package.json"
+   ],
+   "dom": "OSAKER",
+   "skal": "Kortens placering hänger på om dealern visas som film med kalibrerade landningar.",
+   "lasare": [
+    "services/game/public/shared-room-presentation.mjs",
+    "services/game/public/app.mjs",
+    "packages/presentation/contracts/filmed-profiles/",
+    "test/presentation/layout/local-card-overlay.mjs"
+   ],
+   "beror_pa": [
+    "packages/presentation/contracts/card-view.mjs",
+    "packages/presentation/contracts/filmed-profile.mjs",
+    "packages/presentation/contracts/calibration.mjs"
+   ],
+   "ny_plats": "blackjack/kortvisning",
+   "ts": "svar",
+   "skyddat": [
+    "bara serverns kort ritas",
+    "filmprofiler utanför området importerar card-table-layout och card-face-projection"
+   ]
+  },
+  {
+   "namn": "Kalibreringsspår för dagens dealerfilmer",
+   "filer": [
+    "services/game/public/card-presentation/card-face-tracks.js",
+    "services/game/public/card-presentation/dealer-hand-tracks.js",
+    "services/game/public/card-presentation/dealer-hand-occlusion.js"
+   ],
+   "dom": "RADERA",
+   "skal": "Bildrutekoordinater mätta på dagens klipp (händer och kort), värdelösa utan dem.",
+   "lasare": [
+    "services/game/public/card-presentation/card-face-projection.js",
+    "services/game/public/card-presentation/game-cards.js",
+    "test/presentation/layout/local-card-overlay.mjs"
+   ],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": [
+    "game-cards och card-face-projection importerar dem och måste rensas samtidigt"
+   ]
+  },
+  {
+   "namn": "Klientens README-filer",
+   "filer": [
+    "services/game/public/README.md",
+    "services/game/public/card-presentation/README.md"
+   ],
+   "dom": "RADERA",
+   "skal": "Beskriver dagens klient och härkomst; skrivs om.",
+   "lasare": [],
+   "beror_pa": [],
+   "ny_plats": "",
+   "ts": "latt",
+   "skyddat": []
+  },
+  {
+   "namn": "Roulette i webbläsaren",
+   "filer": [
+    "services/game/public/roulette/index.html",
+    "services/game/public/roulette/app.mjs",
+    "services/game/public/roulette/round-controller.mjs",
+    "services/game/public/roulette/scene.mjs",
+    "services/game/public/roulette/media.mjs",
+    "services/game/public/roulette/wheel.mjs",
+    "services/game/public/roulette/wheel-motion.mjs",
+    "services/game/public/roulette/table-layout.mjs",
+    "services/game/public/roulette/style.css"
+   ],
+   "dom": "OSAKER",
+   "skal": "Målprodukten har bara blackjack; roulette är eget dokument på /play/roulette som motorn serverar. Produktbeslut om det ska bort.",
+   "lasare": [
+    "services/game/games/roulette/http.mjs",
+    "packages/navigation/server/platform-routing.mjs",
+    "services/game/server.mjs",
+    "test/roulette/"
+   ],
+   "beror_pa": [
+    "services/game/games/roulette/rules.mjs",
+    "packages/presentation/runtime/published-scene.mjs",
+    "packages/presentation/contracts/"
+   ],
+   "ny_plats": "spel/roulette om det behålls",
+   "ts": "svar",
+   "skyddat": [
+    "sparat insatskommando skickas aldrig om som ny insats",
+    "utfallet kommer från servern"
+   ]
+  }
+ ],
+ "innehall": [
+  {
+   "typ": "dealer",
+   "id": "Vera (bild på landningen)",
+   "var": [
+    "apps/web/public/images/hero-dealer.webp",
+    "apps/web/components/landing/casino-card.tsx"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "vera-v1 (preview-destination i bygget)",
+   "var": [
+    "apps/web/tools/player-ui-build.mjs",
+    "apps/web/test/player-ui-build.mjs",
+    "apps/web/test/platform-ui.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "dealer",
+   "id": "dragan (kodregistrerad dealerprofil)",
+   "var": [
+    "services/game/public/dealer-filmed-profiles.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "prov",
+   "id": "astrid, maud, paow som fixturnamn",
+   "var": [
+    "apps/web/test/platform-ui.mjs",
+    "apps/web/test/table-address.mjs",
+    "apps/web/test/platform-websocket.mjs",
+    "apps/web/test/player-lobby.mjs",
+    "apps/web/test/player-profile.mjs",
+    "apps/web/test/game-entry.mjs",
+    "apps/web/test/game-framing.mjs"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "klipp",
+   "id": "damkortsfilmer queen-hearts, queen-spades",
+   "var": [
+    "apps/web/public/videos/queen-hearts.mp4",
+    "apps/web/public/videos/queen-spades.mp4",
+    "apps/web/public/images/queen-hearts.jpg",
+    "apps/web/public/images/queen-spades.jpg"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "klipp",
+   "id": "fantasy-card.mp4 och ai-casino-demo.mp4",
+   "var": [
+    "apps/web/components/landing/hero-card.tsx",
+    "packages/studio-registry/web-media-aliases.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "rum",
+   "id": "scout-lounge (bild och film)",
+   "var": [
+    "apps/web/components/about/about-lounge.tsx",
+    "packages/studio-registry/web-media-aliases.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "bord",
+   "id": "roulette-bord.png",
+   "var": [
+    "services/game/public/roulette/media.mjs",
+    "services/game/games/roulette/http.mjs"
+   ],
+   "lagring": "blob"
+  },
+  {
+   "typ": "tal",
+   "id": "sfx/ambience.mp3",
+   "var": [
+    "services/game/public/app.mjs"
+   ],
+   "lagring": "okant"
+  },
+  {
+   "typ": "klipp",
+   "id": "handspår och kortspår för givfilmerna",
+   "var": [
+    "services/game/public/card-presentation/card-face-tracks.js",
+    "services/game/public/card-presentation/dealer-hand-tracks.js",
+    "services/game/public/card-presentation/card-table-layout.js"
+   ],
+   "lagring": "git"
+  },
+  {
+   "typ": "prov",
+   "id": "förifyllt testkortsnamn KEVIN NEGASH i demokassan",
+   "var": [
+    "services/game/public/index.html"
+   ],
+   "lagring": "git"
+  }
+ ],
+ "moln": [
+  {
+   "tjanst": "vercel",
+   "vad": "Tjänsten web i projektet scoutgaming: levererar entré, spelarsidor och spelklientens JavaScript/CSS; proxar /game och API till Render.",
+   "var": "vercel.json"
+  },
+  {
+   "tjanst": "vercel",
+   "vad": "Funktioner med maxDuration för tre websocketreläer (dubblerat i apps/web/vercel.json).",
+   "var": "apps/web/vercel.json"
+  },
+  {
+   "tjanst": "render",
+   "vad": "croupier-v3 serverar spelets HTML och roulettedokumentet; CROUPIER_BACKEND_ORIGIN och ingressnyckel kopplar ihop (värden ej lästa).",
+   "var": "packages/navigation/server/platform-routing.mjs"
+  },
+  {
+   "tjanst": "blob",
+   "vad": "Privat reklammedia och roulettebordets bild läses via motorns register.",
+   "var": "apps/web/lib/web-media.mjs"
+  },
+  {
+   "tjanst": "neon",
+   "vad": "Ingen direkt koppling i området; webben läser bara via motorns API.",
+   "var": "apps/web/lib/player-area.mjs"
+  },
+  {
+   "tjanst": "annan",
+   "vad": "index.html hämtar Space Grotesk från Google Fonts.",
+   "var": "services/game/public/index.html"
+  }
+ ],
+ "luckor": [
+  "Värdet på CROUPIER_SHARED_TABLE_ENABLED i produktionen finns inte i git och är inte avläst; därmed inte bevisat att alla lobbyns bord går till shared-room-app.",
+  "Ingen webbläsare kördes: laddningsordningen är härledd ur HTML, importer och byggskript, inte mätt i nätverksloggen.",
+  "Lobbyn (/lobby) byggs av apps/admin/client och ligger utanför området; flödet därifrån är bara följt till playUrlFor.",
+  "casinos entré verkar ligga i studion/entre och bordet i scenen/; utseendet har inte granskats här.",
+  "Stora moduler (shared-room-presentation, local-presentation, table-music, styles.css, table-console.css, about.css, globals.css) är bedömda utifrån importer, huvuden och README, inte lästa rad för rad.",
+  "apps/web/app/play/profil och historik: hur länken dit visas i lobbyn är inte följt."
+ ],
+ "viktigast": [
+  "Spelklienten kommer från två håll: HTML för /game serveras av motorn (Render) via en proxy i apps/web, medan all JavaScript och CSS bakas in i apps/web/public av prepare-platform-ui.mjs vid Vercel-bygget genom importföljning, filkopiering och strängbyten; runtime-ui/game.html serveras aldrig.",
+  "Laddningsordning /game: index.html, sg-tokens/sg-motion/sg-fonts.css, styles, environment, local-presentation, table-console, auth-modal.css, sedan app.mjs eller (vid rumsbord) /shared-room-app.mjs med statiska importer, och därefter dynamiskt performance-player, local-presentation, local-card-overlay och vid behov talspelaren.",
+  "Dagens UX att behålla: / till /lobby, välj bolagets bord, /game?game=blackjack&operator&table&dealer, utan session /player-login (logga in eller skapa konto med 1 000 USD demo), tillbaka till bordet, tryck på en ruta för att sätta dig, välj mark och tryck igen för att satsa, sidoinsatser i dockan, Redo, Stanna/Dubbla/Dela/Ta kort eller försäkring, Nästa runda, Sluta spela eller Till lobbyn.",
+  "Det finns två blackjackklienter (app.mjs 1 513 rader och det delade bordet); ledaren bör besluta att delat bord är enda flödet, vilket frigör solobordets 13 filer.",
+  "Det delade bordets IN-kärna importerar chatt, talramar och filmpresentation statiskt, så dealerpresentationen måste läggas bakom ett smalt gränssnitt innan OSAKER-delarna kan bytas ut eller raderas.",
+  "Casinos utseende ersätter alla stilmallar och landningskomponenter; det som måste överleva är layoutbeteendet i bordsvyn (sju rutor, tre på mobil, en konsolrad eller trerads ark, beslutspanel, 24-timmarspaus, tillgänglighet)."
+ ],
+ "hinder": []
+}

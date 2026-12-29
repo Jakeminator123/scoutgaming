@@ -1,0 +1,546 @@
+{
+  "id": "openclaw",
+  "sha": "09a3002b042832e3bb091cff7105d17f8653144d",
+  "vad": "Två Render-tjänster: Director (publik HTTP-tjänst som tar emot spelets och Admins begäran om dealertal, klippråd och agentadministration) och en privat OpenClaw Gateway med fyra agentroller framför OpenAI. Området innehåller också ett gammalt testlabb (UI, katalog, scenarier, scheman) och en sökhjälpare utan anropare. OpenClaw påverkar bara presentation, aldrig spelregler eller pengar.",
+  "ingangar": [
+    {
+      "fil": "services/openclaw/lab/deploy/start-director.mjs",
+      "typ": "docker",
+      "vad": "CMD i Director-imagen; startar src/server.mjs."
+    },
+    {
+      "fil": "services/openclaw/lab/src/server.mjs",
+      "typ": "route",
+      "vad": "HTTP-routes /api/product/speech, /api/product/probe, /api/studio/{advice,chat,probe,openclaw/admin}, /api/{status,catalog,scenarios,decide,chat,presentation}, /openclaw-proxy och statiskt labb-UI."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/gateway-bootstrap.mjs",
+      "typ": "docker",
+      "vad": "CMD i Gateway-imagen; släpper root och startar start-gateway.mjs."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/companion-search-server.mjs",
+      "typ": "route",
+      "vad": "Privat port 18790 med /search (utan anropare) och /dashboard."
+    },
+    {
+      "fil": "services/openclaw/lab/render.yaml",
+      "typ": "jobb",
+      "vad": "Render-blueprint för croupier-lab-director och croupier-lab-openclaw."
+    },
+    {
+      "fil": "services/openclaw/lab/deploy/compose.yaml",
+      "typ": "docker",
+      "vad": "Lokal Compose-stack för samma två tjänster."
+    },
+    {
+      "fil": "services/openclaw/lab/src/check.mjs",
+      "typ": "kommando",
+      "vad": "npm run check, körs i .github/workflows/croupier.yml."
+    },
+    {
+      "fil": ".githooks/pre-commit-full",
+      "typ": "hook",
+      "vad": "Kör test/ och deploy/ (access) och containerprovet (container)."
+    },
+    {
+      "fil": ".github/workflows/croupier.yml",
+      "typ": "ci",
+      "vad": "OpenClaw lab check och jobbet gateway-container."
+    }
+  ],
+  "grupper": [
+    {
+      "namn": "Director-serverns kärna (tal, klippråd, prob, admin, lab-API i samma fil)",
+      "filer": [
+        "services/openclaw/lab/src/server.mjs",
+        "services/openclaw/lab/src/settings.mjs",
+        "services/openclaw/lab/deploy/start-director.mjs",
+        "services/openclaw/lab/package.json"
+      ],
+      "dom": "OSAKER",
+      "skal": "Levande väg för dealertal och klippval, men produktbeslut saknas om målprodukten ska ha AI-styrt tal och AI-val av klipp.",
+      "lasare": [
+        "test/presentation/runtime/engine-signals.mjs",
+        "packages/presentation/contracts/engine-signals.json",
+        "services/game/chat/openclaw-chat.mjs",
+        "packages/presentation/server/idle-advice.mjs",
+        "packages/presentation/server/selection.mjs",
+        ".github/workflows/croupier.yml",
+        ".githooks/pre-commit-full"
+      ],
+      "beror_pa": [
+        "packages/director/configuration.mjs",
+        "packages/director/engine.mjs",
+        "packages/director/openclaw.mjs",
+        "packages/director/product-speech.mjs",
+        "packages/director/product-probe.mjs",
+        "packages/director/studio-admin-contract.mjs",
+        "packages/director/node/settings-reader.mjs",
+        "apps/admin/package.json (volta)"
+      ],
+      "ny_plats": "Vid JA: egen tjänst för dealertal (bara /api/product/speech, ev. /api/studio/advice); lab-routerna tas bort ur server.mjs.",
+      "ts": "svar",
+      "skyddat": [
+        "separat speech-token, aldrig samma som API- eller Gateway-token",
+        "indatan projiceras: aldrig pengar, identiteter eller dolt kort",
+        "dubbletter och omförsök betalar inte modellen två gånger",
+        "avbruten begäran stoppar modellanropet",
+        "sen eller felaktig modellsvar ger säker standard",
+        "OpenClaw ändrar aldrig spelutfall"
+      ]
+    },
+    {
+      "namn": "Director-bygge och Render-blueprint",
+      "filer": [
+        "services/openclaw/lab/Dockerfile",
+        "services/openclaw/lab/Dockerfile.dockerignore",
+        "services/openclaw/lab/render.yaml"
+      ],
+      "dom": "OSAKER",
+      "skal": "Driftfiler för två Render-tjänster vars öde följer Director-beslutet.",
+      "lasare": [
+        "test/delivery/merge-train.mjs",
+        "tools/merge-train.mjs",
+        "tools/environments.json",
+        "test/delivery/toolchain-versions.mjs",
+        "tools/ci-changes.mjs"
+      ],
+      "beror_pa": [
+        "packages/director/*.mjs (16 COPY-rader)",
+        "packages/presentation/contracts/dealer-identity.mjs",
+        "packages/presentation/contracts/dealer-chat-persona.mjs",
+        "packages/presentation/contracts/chat-clip-conditions.mjs"
+      ],
+      "ny_plats": "Driftmapp för dealertalstjänsten.",
+      "ts": "svar",
+      "skyddat": [
+        "default-deny byggkontext: inga .env, data eller media i imagen",
+        "autoDeployTrigger off"
+      ]
+    },
+    {
+      "namn": "Gateway: image, start, konfiguration och rolleverans",
+      "filer": [
+        "services/openclaw/lab/deploy/Dockerfile.gateway",
+        "services/openclaw/lab/.dockerignore",
+        "services/openclaw/lab/deploy/gateway-bootstrap.mjs",
+        "services/openclaw/lab/deploy/start-gateway.mjs",
+        "services/openclaw/lab/deploy/gateway-config.mjs",
+        "services/openclaw/lab/deploy/runtime-bundle.mjs",
+        "services/openclaw/lab/deploy/runtime-bundle/manifest.json",
+        "services/openclaw/lab/.env.example"
+      ],
+      "dom": "OSAKER",
+      "skal": "Enda vägen till modellen för dealertal; hänger på om OpenClaw behålls eller ersätts av ett direkt modellanrop.",
+      "lasare": [
+        "tools/environments.json",
+        "tools/ci-changes.mjs",
+        "test/presentation/runtime/engine-signals.mjs",
+        "test/delivery/precommit-ledger.mjs"
+      ],
+      "beror_pa": [
+        "ghcr.io/openclaw/openclaw:2026.9.5",
+        "json5 ur imagens /app"
+      ],
+      "ny_plats": "Vid JA: infrastruktur för dealertal; gamla migreringar (social-roll, legacy-seed) skrivs inte över.",
+      "ts": "svar",
+      "skyddat": [
+        "talrollen har inga verktyg, inget minne, ingen heartbeat och isolerad arbetsyta",
+        "Gateway- och modellnyckel är olika; modellnyckeln finns bara i Gatewayn",
+        "root släpps till uid 1000 innan kod laddas",
+        "sparad konfiguration skrivs aldrig över utan backup och validering"
+      ]
+    },
+    {
+      "namn": "Körprompter för produktens två roller och operatörsrollen",
+      "filer": [
+        "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-speech.md",
+        "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-director.md",
+        "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-operator.md"
+      ],
+      "dom": "OSAKER",
+      "skal": "Kördata trots .md: injiceras som AGENTS.md via manifest.json och styr tal och klippval.",
+      "lasare": [
+        "services/openclaw/lab/deploy/runtime-bundle.mjs",
+        "services/openclaw/lab/deploy/runtime-bundle/manifest.json",
+        "test/delivery/ci-changes.mjs"
+      ],
+      "beror_pa": [],
+      "ny_plats": "Vid JA: prompter bredvid dealertalstjänsten; operatörsrollen kan strykas om native dashboard stryks.",
+      "ts": "latt",
+      "skyddat": [
+        "talrollen får inte gissa dolda kort, ge spelråd eller uppmuntra mer spel",
+        "modellen får bara välja bland angivna varianter",
+        "speltexterna har teckenbudget (4000) som testas"
+      ]
+    },
+    {
+      "namn": "Labbets chattroll och bakade kunskapsfiler",
+      "filer": [
+        "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-chat.md",
+        "services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md",
+        "services/openclaw/lab/deploy/runtime-bundle/knowledge/openclaw-sources.md"
+      ],
+      "dom": "RADERA",
+      "skal": "Beskriver pensionerat labb, en påhittad rollista med verkliga namn och en daterad designbild (fyra dealrar, 2026-09-20).",
+      "lasare": [
+        "services/openclaw/lab/deploy/runtime-bundle/manifest.json",
+        "services/openclaw/lab/deploy/runtime-bundle.mjs"
+      ],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Sökhjälparen (companion web search)",
+      "filer": [
+        "services/openclaw/lab/deploy/companion-search-server.mjs",
+        "services/openclaw/lab/deploy/companion-search-server.test.mjs"
+      ],
+      "dom": "RADERA",
+      "skal": "Ingen anropar /search, och pricingValidUntil 2026-10-21 har passerat så den svarar bara pricing_review_required.",
+      "lasare": [
+        "services/openclaw/lab/deploy/start-gateway.mjs",
+        "tools/backup-render-state.mjs",
+        "test/delivery/backup-render-state.mjs"
+      ],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": [
+        "OBS: samma fil bär POST /dashboard på port 18790; behålls dashboarden måste den delen flyttas först"
+      ]
+    },
+    {
+      "namn": "Native OpenClaw-dashboard genom Director",
+      "filer": [
+        "services/openclaw/lab/src/dashboard-proxy.mjs",
+        "services/openclaw/lab/deploy/dashboard-handoff.mjs",
+        "services/openclaw/lab/test/dashboard-proxy.test.mjs",
+        "services/openclaw/lab/deploy/dashboard-handoff.test.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Driftyta för OpenClaw, inte del av målproduktens tre nivåer; beslut: behövs native-panelen när Admin har egen agentsida?",
+      "lasare": [
+        "apps/admin/lib/openclaw-dashboard.mjs (läses av proxytestet)",
+        "apps/admin/lib/openclaw-admin.mjs"
+      ],
+      "beror_pa": [
+        "services/openclaw/lab/deploy/companion-search-server.mjs"
+      ],
+      "ny_plats": "Sannolikt ingen plats.",
+      "ts": "svar",
+      "skyddat": [
+        "nativ autentisering: serverns nycklar injiceras aldrig",
+        "exakt origin och host, ingen path-traversal",
+        "engångs-handoff, inga gamla lösenord till klienten"
+      ]
+    },
+    {
+      "namn": "Fjärradministration av agentroller (modell, texter, verktyg, skills)",
+      "filer": [
+        "services/openclaw/lab/src/studio-admin.mjs",
+        "services/openclaw/lab/src/gateway-rpc.mjs",
+        "services/openclaw/lab/test/studio-admin.test.mjs",
+        "services/openclaw/lab/test/studio-admin-roles.test.mjs",
+        "services/openclaw/lab/test/gateway-rpc.test.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Levande via Admins /api/openclaw/admin, men målproduktens Admin (bolag och rapporter) nämner inte agentadministration.",
+      "lasare": [
+        "services/openclaw/lab/src/server.mjs",
+        "apps/admin/lib/openclaw-admin.mjs (över HTTP)"
+      ],
+      "beror_pa": [
+        "packages/director/admin-error.mjs",
+        "packages/director/studio-admin-contract.mjs",
+        "packages/director/dashboard-handoff-contract.mjs",
+        "packages/director/openclaw.mjs",
+        "packages/director/configuration.mjs",
+        "services/game/package.json (ws, i test)"
+      ],
+      "ny_plats": "Vid JA: Admin, system.",
+      "ts": "latt",
+      "skyddat": [
+        "skrivning kräver läst hash (CAS), osäker kvittens påstås aldrig lyckad",
+        "separat Gateway-uppgift; vanlig API-token nekas",
+        "inga sökvägar, nycklar eller providers till klienten",
+        "talrollen kan aldrig få verktyg"
+      ]
+    },
+    {
+      "namn": "Prov för Gateway-start, konfiguration och rolleverans",
+      "filer": [
+        "services/openclaw/lab/deploy/gateway-bootstrap.test.mjs",
+        "services/openclaw/lab/deploy/gateway-config.test.mjs",
+        "services/openclaw/lab/deploy/start-gateway.test.mjs",
+        "services/openclaw/lab/deploy/runtime-bundle.test.mjs",
+        "services/openclaw/lab/deploy/container/gateway-container.test.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Provar verkligt säkerhets- och sparningsbeteende hos Gateway-koden och följer dess dom.",
+      "lasare": [
+        ".githooks/pre-commit-full",
+        ".github/workflows/croupier.yml"
+      ],
+      "beror_pa": [
+        "test/fixtures/yaml-subset.mjs"
+      ],
+      "ny_plats": "Med Gatewayn.",
+      "ts": "latt",
+      "skyddat": [
+        "privilegiesläpp",
+        "konfiguration skrivs aldrig över vid konflikt",
+        "talrollens verktygsspärr"
+      ]
+    },
+    {
+      "namn": "Prov för dealertal, persona och klippråd",
+      "filer": [
+        "services/openclaw/lab/test/product-speech.test.mjs",
+        "services/openclaw/lab/test/speech-routing.test.mjs",
+        "services/openclaw/lab/test/dealer-chat-persona.test.mjs",
+        "services/openclaw/lab/test/dealer-playback-condition.test.mjs",
+        "services/openclaw/lab/test/chat-clip-conditions.test.mjs",
+        "services/openclaw/lab/test/studio-endpoints.test.mjs",
+        "services/openclaw/lab/test/engine.test.mjs",
+        "services/openclaw/lab/test/server.test.mjs",
+        "services/openclaw/lab/test/settings.test.mjs"
+      ],
+      "dom": "OSAKER",
+      "skal": "Provar beteende (behörighet, samtidighet, kostnadstak, projektion) hos kod vars plats i produkten inte är beslutad.",
+      "lasare": [
+        ".githooks/pre-commit-full"
+      ],
+      "beror_pa": [
+        "packages/director/*.mjs",
+        "packages/presentation/contracts/dealer-chat-persona.mjs",
+        "packages/presentation/contracts/chat-clip-conditions.mjs",
+        "packages/presentation/contracts/dealer-identity.mjs",
+        "packages/presentation/contracts/studio-model.mjs",
+        "services/game/speech/moving/dealer-playback-condition.mjs",
+        "services/game/presentation/partner-presentation.mjs",
+        "services/game/chat/director-settings.mjs",
+        "apps/admin/lib/director-settings.mjs"
+      ],
+      "ny_plats": "Vid JA: skrivs om med nya fixturer i dealertalsdomänen.",
+      "ts": "latt",
+      "skyddat": [
+        "aldrig dubbel betalning, delad deadline, högst en eskalering",
+        "dolt kort och pengar når aldrig modellen",
+        "OBS: fixturer med astrid, vera, orbit och lab-katalogen måste bytas; settings.test låser gamla roten open-claw/lab"
+      ]
+    },
+    {
+      "namn": "Labbets webbgränssnitt",
+      "filer": [
+        "services/openclaw/lab/public/index.html",
+        "services/openclaw/lab/public/app.mjs",
+        "services/openclaw/lab/public/styles.css"
+      ],
+      "dom": "RADERA",
+      "skal": "Ersatt väg: ett isolerat testlabb med egen katalogredigerare som Admin har tagit över.",
+      "lasare": [
+        "services/openclaw/lab/src/server.mjs",
+        "services/openclaw/lab/Dockerfile",
+        "services/openclaw/lab/Dockerfile.dockerignore",
+        "services/openclaw/lab/deploy/director-package.test.mjs",
+        "services/openclaw/lab/test/server.test.mjs"
+      ],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "svar",
+      "skyddat": []
+    },
+    {
+      "namn": "Labbkatalog, scenarier, katalogsparning, scheman och kontrollskript",
+      "filer": [
+        "services/openclaw/lab/config/catalog.json",
+        "services/openclaw/lab/fixtures/scenarios.json",
+        "services/openclaw/lab/src/store.mjs",
+        "services/openclaw/lab/src/check.mjs",
+        "services/openclaw/lab/schemas/catalog.schema.json",
+        "services/openclaw/lab/schemas/event.schema.json",
+        "services/openclaw/lab/schemas/observed-chat.schema.json"
+      ],
+      "dom": "RADERA",
+      "skal": "Provmaterial och labbets egen lagring; spelet och Admin skickar sin egen katalog med varje /api/studio/*-anrop, och schemana har ingen körtidsläsare.",
+      "lasare": [
+        "services/openclaw/lab/src/server.mjs",
+        "services/openclaw/lab/Dockerfile",
+        "services/openclaw/lab/Dockerfile.dockerignore",
+        ".github/workflows/croupier.yml",
+        "services/openclaw/lab/test/engine.test.mjs",
+        "services/openclaw/lab/test/server.test.mjs",
+        "services/openclaw/lab/test/studio-endpoints.test.mjs"
+      ],
+      "beror_pa": [
+        "packages/director/engine.mjs",
+        "packages/director/openclaw.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": [
+        "OBS: server.mjs läser catalog.json och scenarios.json vid start och importerar store.mjs; måste rensas samtidigt",
+        "CI-steget npm run check måste tas bort"
+      ]
+    },
+    {
+      "namn": "Prov för paketering av Director och lokal Compose",
+      "filer": [
+        "services/openclaw/lab/deploy/director-package.test.mjs",
+        "services/openclaw/lab/deploy/compose.yaml"
+      ],
+      "dom": "RADERA",
+      "skal": "Provet låser COPY-listor, ignore-regler och labb-UI; Compose är den lokala vägen bredvid Render.",
+      "lasare": [],
+      "beror_pa": [
+        "test/fixtures/yaml-subset.mjs"
+      ],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    },
+    {
+      "namn": "Dokumentation och videoregistermall",
+      "filer": [
+        "services/openclaw/README.md",
+        "services/openclaw/lab/README.md",
+        "services/openclaw/lab/media/README.md",
+        "services/openclaw/lab/deploy/runtime-bundle/README.md"
+      ],
+      "dom": "RADERA",
+      "skal": "Ren dokumentation och en plan för videoregister (med astrid-exempel); ingen körkod läser dem.",
+      "lasare": [
+        "tools/documentation-paths.mjs",
+        "tools/system-map/overview.json",
+        "test/delivery/check-documentation.mjs",
+        ".gitignore"
+      ],
+      "beror_pa": [],
+      "ny_plats": "",
+      "ts": "latt",
+      "skyddat": []
+    }
+  ],
+  "innehall": [
+    {
+      "typ": "prov",
+      "id": "lab.2026-09-20.1 (16 händelser, 32 syntetiska tillgångar)",
+      "var": [
+        "services/openclaw/lab/config/catalog.json"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "prov",
+      "id": "22 labbscenarier (round.sequence, example.*, chatt/historik)",
+      "var": [
+        "services/openclaw/lab/fixtures/scenarios.json"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "prov",
+      "id": "ändrad labbkatalog och historik på Render-disken lab-catalog",
+      "var": [
+        "services/openclaw/lab/src/store.mjs",
+        "services/openclaw/lab/render.yaml"
+      ],
+      "lagring": "okant"
+    },
+    {
+      "typ": "dealer",
+      "id": "astrid",
+      "var": [
+        "services/openclaw/lab/media/README.md",
+        "services/openclaw/lab/test/settings.test.mjs",
+        "services/openclaw/lab/test/speech-routing.test.mjs",
+        "services/openclaw/lab/test/dealer-chat-persona.test.mjs",
+        "services/openclaw/lab/deploy/gateway-config.mjs (dödnamn \"Astrid social lab chat\" i migreringen)"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "dealer",
+      "id": "vera, orbit (testfixturer)",
+      "var": [
+        "services/openclaw/lab/test/product-speech.test.mjs",
+        "services/openclaw/lab/test/dealer-chat-persona.test.mjs"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "tal",
+      "id": "humorrollista Jakob, Emil, Kevin, Alex/Alexander, John",
+      "var": [
+        "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-chat.md",
+        "packages/director/companion-personas.mjs (utanför området)"
+      ],
+      "lagring": "git"
+    },
+    {
+      "typ": "tal",
+      "id": "rollarbetsytor, AGENTS-snapshots och sessioner på disken openclaw-state",
+      "var": [
+        "services/openclaw/lab/deploy/runtime-bundle.mjs",
+        "services/openclaw/lab/render.yaml"
+      ],
+      "lagring": "okant"
+    }
+  ],
+  "moln": [
+    {
+      "tjanst": "render",
+      "vad": "Webbtjänst croupier-lab-director (Frankfurt, starter, disk lab-catalog 1 GB)",
+      "var": "services/openclaw/lab/render.yaml"
+    },
+    {
+      "tjanst": "render",
+      "vad": "Privat tjänst croupier-lab-openclaw (Frankfurt, standard, disk openclaw-state 1 GB)",
+      "var": "services/openclaw/lab/render.yaml"
+    },
+    {
+      "tjanst": "annan",
+      "vad": "OpenAI API (modell gpt-6.1-sol m.fl.) via Gatewayns OPENCLAW_MODEL_API_KEY",
+      "var": "services/openclaw/lab/deploy/gateway-config.mjs"
+    },
+    {
+      "tjanst": "annan",
+      "vad": "Basimage ghcr.io/openclaw/openclaw:2026.9.5 låst på digest",
+      "var": "services/openclaw/lab/deploy/Dockerfile.gateway"
+    },
+    {
+      "tjanst": "vercel",
+      "vad": "Admins route /api/openclaw/admin och idle-råd anropar Director",
+      "var": "apps/admin/lib/openclaw-admin.mjs"
+    },
+    {
+      "tjanst": "render",
+      "vad": "Spelservern anropar Director för tal (OPENCLAW_PRODUCT_SPEECH_URL) och klippråd (CROUPIER_PRESENTATION_DIRECTOR_URL)",
+      "var": "services/game/server.mjs"
+    },
+    {
+      "tjanst": "github",
+      "vad": "CI-jobben OpenClaw lab check och Gateway container",
+      "var": ".github/workflows/croupier.yml"
+    }
+  ],
+  "luckor": [
+    "Inte kontrollerat mot Render om tjänsterna kör, vilka miljövariabler som är satta eller hur mycket de används; läsuppdraget gällde repot.",
+    "Vet inte om vilo-/reaktionsråd eller AI-tal faktiskt är påslaget i produktion (styrs av miljö och publicerat urvalsläge).",
+    "Ingen anropare hittades utanför labbet för /api/studio/chat och /api/studio/probe i apps, packages eller services/game; strängbyggda anrop kan inte uteslutas helt.",
+    "gateway-config.mjs, dashboard-proxy.mjs, gateway-rpc.mjs, app.mjs, index.html, styles.css, schemana och testfilerna lästes delvis (utdrag, testnamn och importer), inte rad för rad.",
+    "Utanför området men hör ihop: packages/director styr all logik; dess dom avgör detta områdes dom."
+  ],
+  "viktigast": [
+    "OpenClaw styr aldrig kort, pengar eller utfall: det styr bara dealerns textsvar och tal (spelet -> /api/product/speech -> roll croupier-speech) och valet av vilo-/reaktionsklipp (spel och Admin -> /api/studio/advice -> croupier-director); utan svar används standardvalet.",
+    "Ledaren behöver ett produktbeslut: ska målprodukten ha AI-tal och AI-klippval? Vid nej kan hela området (62 filer) tas bort tillsammans med packages/director och adaptrarna i services/game och apps/admin; vid ja räcker en liten taltjänst, och frågan är då om OpenClaw Gateway alls behövs framför modellen.",
+    "Filer under deploy/runtime-bundle är kördata trots .md: manifest.json pekar ut vilka som injiceras, så radering av croupier-chat.md eller knowledge-filerna kräver att manifestet, versionsnumret och ROLES-listan i runtime-bundle.mjs ändras samtidigt, annars startar inte Gatewayn.",
+    "Kopplingar som måste lösas vid radering: server.mjs läser labbkatalogen och scenarierna vid start, companion-search-server.mjs bär även dashboardens POST /dashboard, och tools/backup-render-state.mjs, test/presentation/runtime/engine-signals.mjs, tools/environments.json och merge-train importerar eller läser härifrån.",
+    "Ingen grupp är dömd IN, enbart för att produktbeslutet saknas; säkerhetsbeteendena i fältet skyddat bör överleva om talet behålls."
+  ],
+  "hinder": []
+}
