@@ -7,7 +7,7 @@
 
 Spelkameran i games är nu densamma som casinos mätkamera. Det tar bort en skillnad.
 
-**Läst läge.** `C:/Users/jakem/dev/games`, jämfört med `ef1210e`.
+**Läst läge.** `<dev>/games`, jämfört med `ef1210e`.
 - **Den nya versionen är `c6391317e78bf2b16e69d414e1fa98388f741383`,** committad 29 december 2026 kl. 17.39. Den rör 61 filer, +597/−208 rader. Arbetskatalogen är ren.
 - Commiten är **inte pushad**: den finns bara på den här datorn.
 - Jag läste ändringarna medan de var köade (17.33–17.39) och kontrollerade sedan omfång, ankare och tagningar mot commiten.

@@ -9,16 +9,18 @@ export const meta = {
 
 // Körfilen för nystarten. Protokollet i PROTOKOLL.md säger vilken etapp som gäller.
 //
-// Körs med Workflow({ scriptPath: '<arbetskopia>/nystart/korfil.mjs', args: { etapp, scout, casino, games, nystart, sha } }).
+// Körs med Workflow({ scriptPath: '<arbetskopia>/nystart/korfiler/etapp-2b-slutdomar.mjs', args: { etapp, scout, casino, games, nystart, sha } }).
 // scout, casino och games är absoluta sökvägar till huvudcheckouterna på den dator som kör.
 // nystart är mappen nystart/ i den arbetskopia som etappen committas från.
 // sha är den commit i scoutgaming som inventeringen gäller.
 //
 // Före körningen: node nystart/importkoll.mjs <scout>, som skriver läget per område till slutdomar/lage/.
+// Lägesfilerna skrivs om varje gång importkontrollen körs. De som ligger i Git visar därför läget efter
+// slutdomarna, inte det läge agenterna läste.
 // Efter körningen: node nystart/sammanstall.mjs <sha>, som räknar om domarna.
 //
 // Filen är vanlig JavaScript eftersom Workflow-verktyget kräver det. Den raderas med mappen i etapp 8.
-// Filen har ett steg inlagt åt gången. Etapp 1 finns på commit c1bea88b1 och etapp 2 på e3aabf839.
+// Varje steg har sin egen körfil i den här mappen. Protokollet säger vilken som gäller.
 
 const a = args || {}
 for (const k of ['etapp', 'scout', 'casino', 'games', 'nystart', 'sha']) {

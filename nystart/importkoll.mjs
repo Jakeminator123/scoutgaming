@@ -3,6 +3,9 @@
 // nystart/inventering/domar.json. Skriver:
 //   nystart/inventering/importer.json   fil -> [filer den importerar], bara träffar inom repot
 //   nystart/slutdomar/lage/<område>.json  läget per område: grupp, fil, dom, vem bland IN som läser filen
+//   nystart/slutdomar/krockar.json      importer från IN-filer till filer som inte är IN, med läsarens sätt,
+//                                       och de relativa importer som inte gick att följa
+// Lägesfilerna skrivs om vid varje körning och visar läget med de domar som gäller då.
 // Skriver också ut krockarna: filer med domen IN som importerar en fil som inte är IN.
 // Bara statiska importer med text i klartext hittas. Sökvägar som byggs i körning, SQL och arbetsflöden
 // hittas inte; de läser områdets agent för hand.
@@ -85,7 +88,7 @@ const MONSTER = [
 
 const importer = {}
 const lasare = {}
-let olosta = 0
+const olosta = []
 for (const fil of alla) {
   if (!KOD.test(fil)) continue
   const full = join(repo, fil)
@@ -96,7 +99,7 @@ for (const fil of alla) {
     for (const t of text.matchAll(m)) {
       const hit = los(fil, t[1])
       if (hit && hit !== fil) mal.add(hit)
-      else if (!hit && (t[1].startsWith('.') || t[1].startsWith('@/'))) olosta += 1
+      else if (!hit && (t[1].startsWith('.') || t[1].startsWith('@/'))) olosta.push({ fil, import: t[1] })
     }
   }
   if (mal.size) importer[fil] = [...mal].sort()
@@ -108,7 +111,7 @@ const ar = (f) => domar[f].dom
 const krockar = []
 for (const [fil, mal] of Object.entries(importer)) {
   if (ar(fil) !== 'IN') continue
-  for (const m of mal) if (ar(m) !== 'IN') krockar.push({ fil, importerar: m, dom: ar(m) })
+  for (const m of mal) if (ar(m) !== 'IN') krockar.push({ fil, satt: domar[fil].satt, importerar: m, dom: ar(m) })
 }
 
 const ut = join('nystart', 'slutdomar', 'lage')
@@ -137,7 +140,14 @@ for (const o of omraden) {
 const per = {}
 for (const k of krockar) per[k.dom] = (per[k.dom] || 0) + 1
 const raderaMedInLasare = alla.filter((f) => ar(f) === 'RADERA' && (lasare[f] || []).some((l) => ar(l) === 'IN'))
-console.log('kodfiler med importer:', Object.keys(importer).length, 'olösta relativa importer:', olosta)
+// Olösta importer: de i filer som raderas spelar ingen roll, de i filer som bärs över ska läsas för hand.
+const olostaPer = { raderas: 0, flytta: 0, bind_om: 0, skriv_om: 0 }
+for (const o of olosta) olostaPer[ar(o.fil) === 'IN' ? domar[o.fil].satt : 'raderas'] += 1
+const olostaIn = olosta.filter((o) => ar(o.fil) === 'IN').map((o) => ({ ...o, satt: domar[o.fil].satt }))
+const lasarePerSatt = {}
+for (const f of new Set(krockar.map((k) => k.fil))) lasarePerSatt[domar[f].satt] = (lasarePerSatt[domar[f].satt] || 0) + 1
+console.log('kodfiler med importer:', Object.keys(importer).length, 'olösta relativa importer:', olosta.length, JSON.stringify(olostaPer))
+console.log('IN-filer som importerar en fil som inte är IN, per sätt:', JSON.stringify(lasarePerSatt))
 console.log('IN-fil importerar fil som inte är IN:', krockar.length, JSON.stringify(per))
 console.log('RADERA-filer som läses av minst en IN-fil:', raderaMedInLasare.length)
-writeFileSync(join('nystart', 'slutdomar', 'krockar.json'), JSON.stringify({ in_importerar_ej_in: krockar, radera_med_in_lasare: raderaMedInLasare }, null, 1) + '\n')
+writeFileSync(join('nystart', 'slutdomar', 'krockar.json'), JSON.stringify({ in_importerar_ej_in: krockar, radera_med_in_lasare: raderaMedInLasare, lasare_per_satt: lasarePerSatt, olosta_importer: { antal: olosta.length, per_satt: olostaPer, i_filer_som_bars_over: olostaIn } }, null, 1) + '\n')

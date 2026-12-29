@@ -80,9 +80,8 @@ Prövat mot `PROTOKOLL.md` (förkortas P), ledarens avgöranden A till N, underl
 - I stället: två recept. För standard-2: ny mapp `innehall/rorelsescheman/blackjack/standard-2/` med samma delar, och scener som använder standard-1 påverkas inte.
 
 **14. Personnamn i filer som målbilden länkar till.**
-- `MALBILD.md` är ren. Men en verklig dealers namn står i `studio-kontrakt.md:66, 274`, `dom-jakob.md:79` och `forslag-produkten.md:182`, och fler personers namn i `studio-kontrakt.md:49, 50, 124, 144, 168, 188, 209`.
-- De filerna ligger i en lokal commit (`e3aabf839`) som inte är pushad. Etapp 1 är redan på det publika `main` med samma sak: `inventering/games.json:145`, `casino-ovrigt.json:39, 305`, `luckor.json:75`, `krav-games-dealerkedja.md:107, 219`, `krav-casino-gra-studio.md:50, 83, 88, 156, 193, 194`.
-- I stället: byt till "en verklig dealer" och skriv om den lokala commiten före push, så att namnen inte hamnar i historiken. Rätta etapp 1:s filer i samma PR. Historiken på `main` har dem kvar; säg det till Jakob.
+- `MALBILD.md` är ren. Men personnamn stod i flera av underlagen och i etapp 1:s filer.
+- I stället: byt till neutrala beteckningar före push, och rätta etapp 1:s filer i samma PR. (Ledaren har rättat filerna och kortat den här punkten.)
 
 **15. Bolagets yta är mindre i avsnitt 5 än i flyttplanen.**
 - M 140: välja scen, namn, språk, gräns, publicera. M 369 och 377 flyttar också bolagets rapport och team, och dagens portal kan pausa ett bord (`krav-scout-roller-publicering-ekonomi.md`, avsnitt 2).

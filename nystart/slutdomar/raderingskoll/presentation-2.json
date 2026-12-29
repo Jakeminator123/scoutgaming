@@ -1,0 +1,364 @@
+{
+  "id": "presentation-2",
+  "omrade": "presentation",
+  "provade": [
+    {
+      "fil": "packages/presentation/contracts/roulette-media.mjs",
+      "haller": true,
+      "bevis": "Fack och poser för filmad roulette. Roulette och film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/roulette-start-contract.d.mts",
+      "haller": true,
+      "bevis": "Typer för roulettens startklipp. Koden de beskriver raderas."
+    },
+    {
+      "fil": "packages/presentation/contracts/roulette-start-contract.mjs",
+      "haller": true,
+      "bevis": "Prövar tider och bild i ett filmat hjulstartsklipp. Inga regler om utfall eller pengar."
+    },
+    {
+      "fil": "packages/presentation/contracts/scene-details.d.mts",
+      "haller": true,
+      "bevis": "Typer för lösa detaljer i 2D-scenen. Skon ligger i bordets mått, studio-kontrakt.md 1.6."
+    },
+    {
+      "fil": "packages/presentation/contracts/scene-standard.d.mts",
+      "haller": true,
+      "bevis": "Typer för 2D-scenens djup, skugga och panorering. Den nya scenen är 3D med låst kamera."
+    },
+    {
+      "fil": "packages/presentation/contracts/scene-transitions.mjs",
+      "haller": true,
+      "bevis": "Namn och format för filmade klipp där dealern kommer in och går ut. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/schemas/idle-policy.schema.json",
+      "haller": true,
+      "bevis": "Schema för filmade viloklipp. Bara form och gränser för klipplistan, ingen egen regel."
+    },
+    {
+      "fil": "packages/presentation/contracts/schemas/probe-policy.schema.json",
+      "haller": true,
+      "bevis": "Schema för när AI-dealern själv börjar prata. AI-dealern är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/schemas/studio.schema.json",
+      "haller": true,
+      "bevis": "Schema för dagens projektdokument med klipp, röster och filmprofiler. Ersätts av tabeller i datamodell.md."
+    },
+    {
+      "fil": "packages/presentation/contracts/schemas/video.schema.json",
+      "haller": true,
+      "bevis": "Schema för märkning av filmklipp och inspelat tal. Film och tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/seed-events.mjs",
+      "haller": true,
+      "bevis": "Läser dagens klippfack ur startprojektet. Handlingarna ägs i stället av kontrakt/handlingar.ts, MALBILD.md:263."
+    },
+    {
+      "fil": "packages/presentation/contracts/speech-journal-constants.mjs",
+      "haller": true,
+      "bevis": "Tidsgränser för GPU-arbetare och tal. Båda är borta."
+    },
+    {
+      "fil": "packages/presentation/contracts/speech-lines.mjs",
+      "haller": true,
+      "bevis": "Engelska standardrepliker för inspelat tal. Tal är inte med, och ingen spelregel finns här."
+    },
+    {
+      "fil": "packages/presentation/contracts/speech-reply-library.mjs",
+      "haller": true,
+      "bevis": "Kategorier för AI-dealerns svarsbank. Chatt och svarsbank är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/speech-slot-bindings.d.mts",
+      "haller": true,
+      "bevis": "Typer för vilket talklipp som fyller vilken replik. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/standard-appearance.d.mts",
+      "haller": true,
+      "bevis": "Typer för pekaren till ett publicerat standardutseende. Paketet den pekar på försvinner."
+    },
+    {
+      "fil": "packages/presentation/contracts/standard-appearance.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar en pekare till paket och bordsversion. Ersätts av främmande nycklar i game_versions, datamodell.md:85."
+    },
+    {
+      "fil": "packages/presentation/contracts/studio-model.d.mts",
+      "haller": true,
+      "bevis": "Typer för dagens projektdokument. Dokumentet ersätts av tabeller, datamodell.md:157."
+    },
+    {
+      "fil": "packages/presentation/contracts/studio-speech.d.mts",
+      "haller": true,
+      "bevis": "Typer för Admins lista över inspelat tal. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/studio-speech.mjs",
+      "haller": true,
+      "bevis": "Listar, grupperar och godkänner inspelade repliker i Admin. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/table-standard.d.mts",
+      "haller": true,
+      "bevis": "Typer för filmbankens standardbord. Filmbanker och dagens bord är borta."
+    },
+    {
+      "fil": "packages/presentation/contracts/table-standard.mjs",
+      "haller": true,
+      "bevis": "Mått för dagens bordsbild och filmbank. Nya bordsmått kommer från casino, MALBILD.md:265."
+    },
+    {
+      "fil": "packages/presentation/contracts/video-intake.d.mts",
+      "haller": true,
+      "bevis": "Typer för intag av filmklipp. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/video-intake.mjs",
+      "haller": true,
+      "bevis": "Regler för namn, poser och grönskärm i filmklipp. Kravet på kända ankare bärs av MALBILD.md:185."
+    },
+    {
+      "fil": "packages/presentation/README.md",
+      "haller": true,
+      "bevis": "Beskriver paketets gamla filer och adresser. Inget id eller gräns som produktionen behöver."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-backdrop.mjs",
+      "haller": true,
+      "bevis": "Suddar och mörkar en 2D-bakgrundsbild. Den nya bakgrunden är en bild med eget ljus, MALBILD.md:64."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-experience-clock.mjs",
+      "haller": true,
+      "bevis": "Klocka för rörliga bakgrundseffekter och ljud. Bara dekoration, inga speltider."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-experience.d.mts",
+      "haller": true,
+      "bevis": "Typer för rörliga bakgrundseffekter i 2D-scenen. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-experience.mjs",
+      "haller": true,
+      "bevis": "Ritar damm, ljus och klipp på 2D-bakgrunden. Rad 6 säger att den bara är dekoration."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-pan.d.mts",
+      "haller": true,
+      "bevis": "Typer för att dra i 2D-bakgrunden. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-pan.mjs",
+      "haller": true,
+      "bevis": "Låter spelaren dra och panorera scenen. Den nya spelkameran är låst, studio-kontrakt.md 1.8."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-playback.d.mts",
+      "haller": true,
+      "bevis": "Typer för schemalagda bakgrundsklipp. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-playback.mjs",
+      "haller": true,
+      "bevis": "Startar tysta bakgrundsklipp med tak per minut. Dekoration utan koppling till utfall eller pengar."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-zones.d.mts",
+      "haller": true,
+      "bevis": "Typer för klickbara ytor i bakgrunden. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/background-zones.mjs",
+      "haller": true,
+      "bevis": "Osynliga knappar för lampor och effekter i 2D-bakgrunden. Rad 8 säger att kort och insatser inte berörs."
+    },
+    {
+      "fil": "packages/presentation/runtime/composition-anchors.d.mts",
+      "haller": true,
+      "bevis": "Typer för placering av lager i 2D-scenen. Platserna räknas nu ur bordets 3D-mått."
+    },
+    {
+      "fil": "packages/presentation/runtime/filmed-deal-coverage.mjs",
+      "haller": true,
+      "bevis": "Räknar upp givar som filmbanken måste täcka. Täckningsprovet för standard-1 finns i MALBILD.md:263, givordningen i round.mjs:95."
+    },
+    {
+      "fil": "packages/presentation/runtime/generated-speech-player.mjs",
+      "haller": true,
+      "bevis": "Spelar genererat tal med läppsynk. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/idle-policy.d.mts",
+      "haller": true,
+      "bevis": "Typer för viloklippens regler. Själva regeln prövas under idle-rotation.mjs."
+    },
+    {
+      "fil": "packages/presentation/runtime/idle-policy.mjs",
+      "haller": true,
+      "bevis": "Prövar och förhandsvisar en lista med viloklipp. Urvalsregeln den använder ligger i idle-rotation.mjs."
+    },
+    {
+      "fil": "packages/presentation/runtime/idle-rotation.mjs",
+      "haller": false,
+      "beteende": "När dealern vilar går varje sidoställning att lämna, hon är tillbaka i grundvilan innan en ny fas börjar, bara lugna slingor går medan spelaren beslutar och samma slinga kommer inte två gånger i rad.",
+      "bevis": "packages/presentation/runtime/idle-rotation.mjs:51 (tillbaka till vila när fasen byts), :28-31 (varje sidoställning måste ha väg in och ut), :53 (lugna slingor vid beslut), :41 och :65-69 (inte samma slinga igen)",
+      "forslag": "KRAV",
+      "var": "Valet i spel/blackjack/klient/valj-rorelse.ts, väg in och ut i innehall/rorelsescheman/kontroll.ts; tiden från A1.2 till A1 måste rymmas i lead_ms i spel/blackjack/kontrakt/tider.ts"
+    },
+    {
+      "fil": "packages/presentation/runtime/lab-speech-bridge.mjs",
+      "haller": true,
+      "bevis": "Brygga för chatt mellan labbet och spelet på en utvecklares dator. Chatten är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/legacy-standard-variants.mjs",
+      "haller": true,
+      "bevis": "Känner igen gamla klippnamn för tre gamla dealrar. De dealrarna är borta."
+    },
+    {
+      "fil": "packages/presentation/runtime/media-family-policy.d.mts",
+      "haller": true,
+      "bevis": "Typer för val mellan filmvarianter. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/media-family-policy.mjs",
+      "haller": true,
+      "bevis": "Väljer filmvariant per händelse efter regler och procent. Filmval är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/moving-speech-player.mjs",
+      "haller": true,
+      "bevis": "Spelar rörligt tal bildruta för bildruta från GPU-arbetare. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/moving-speech-source-frames.mjs",
+      "haller": true,
+      "bevis": "Avkodar MP4-rutor till det rörliga talet. Film och tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/published-scene.mjs",
+      "haller": true,
+      "bevis": "Visar filmad scen i lobby och roulette. Reserv när 3D saknas står i MALBILD.md:269, minskad rörelse i skyddsnat.md:263."
+    },
+    {
+      "fil": "packages/presentation/runtime/recorded-speech-selection.mjs",
+      "haller": true,
+      "bevis": "Släpper bara fram granskat inspelat tal. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/registered-idle-policy.mjs",
+      "haller": true,
+      "bevis": "Knyter viloklipp till rätt dealer. Bakning per docka och scenversion bär det, MALBILD.md:219."
+    },
+    {
+      "fil": "packages/presentation/runtime/registered-idle.mjs",
+      "haller": true,
+      "bevis": "Hittar dealerns sparade viloklipp. Schemats krävda handlingar ersätter det, studio-kontrakt.md 1.5."
+    },
+    {
+      "fil": "packages/presentation/runtime/scene-still.d.mts",
+      "haller": true,
+      "bevis": "Typer för stillbild av 2D-scenen. Koden raderas."
+    },
+    {
+      "fil": "packages/presentation/runtime/scene-still.mjs",
+      "haller": true,
+      "bevis": "Räknar lagrens plats i en stillbild av 2D-scenen. Stillbild per scenversion krävs i MALBILD.md:231."
+    },
+    {
+      "fil": "packages/presentation/runtime/scene-transitions.mjs",
+      "haller": true,
+      "bevis": "Slår upp filmklippen där dealern kommer in och går ut. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/shoe-transitions.mjs",
+      "haller": true,
+      "bevis": "Slår upp filmklippen till och från skon. Handlingarna finns i nivå 1, MALBILD.md:262."
+    },
+    {
+      "fil": "packages/presentation/runtime/speech-pose-gate.mjs",
+      "haller": true,
+      "bevis": "Håller tal tills dealern står i vila. Bara tal använder den, och tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/runtime/speech-stream-client.mjs",
+      "haller": true,
+      "bevis": "Tar emot strömmat tal i webbläsaren. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/server/default-video-bindings.mjs",
+      "haller": true,
+      "bevis": "Kopplar ihop kontrollen av filmbindningar. Tre rader utan egen regel."
+    },
+    {
+      "fil": "packages/presentation/server/director-transport.mjs",
+      "haller": true,
+      "bevis": "Skickar frågor till AI-dealerns Director. Director är inte med."
+    },
+    {
+      "fil": "packages/presentation/server/frozen-dealer-idle.d.mts",
+      "haller": true,
+      "bevis": "Typer för fryst dealerfilm i paketet. Paketkedjan är borta."
+    },
+    {
+      "fil": "packages/presentation/server/frozen-presentation-capture.d.mts",
+      "haller": true,
+      "bevis": "Typer för hur ett fryst paket fångas. Fasta scenversioner ersätter det, datamodell.md:117."
+    },
+    {
+      "fil": "packages/presentation/server/idle-advice.mjs",
+      "haller": true,
+      "bevis": "Låter AI välja viloklipp efter chatt och resultat. Vinst räknat på netto bärs av blackjack-feedback.mjs (IN), roundWin."
+    },
+    {
+      "fil": "packages/presentation/server/moving-speech-endpoints.mjs",
+      "haller": true,
+      "bevis": "Väljer GPU-plats för varje dealers tal. GPU-arbetare och tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/server/refresh-frozen-dealer-idle.mjs",
+      "haller": true,
+      "bevis": "Byter viloklipp i ett fryst paket. En ny scenversion gör det i det nya, MALBILD.md:186."
+    },
+    {
+      "fil": "packages/presentation/server/registered-idle-rules.mjs",
+      "haller": true,
+      "bevis": "Väljer viloklipp efter spelhändelse. Att valet aldrig röjer dolda kort står i skyddsnat.md:40, S6."
+    },
+    {
+      "fil": "packages/presentation/server/selection.mjs",
+      "haller": true,
+      "bevis": "Väljer filmklipp med regler, slump eller AI. Visningen kan aldrig ändra utfall, MALBILD.md:136."
+    },
+    {
+      "fil": "packages/presentation/server/speech-journal-lease.mjs",
+      "haller": true,
+      "bevis": "Lås för betalda talsessioner. Att betalt jobb aldrig startas om bärs av studio-jobs-contract.mjs:94 (IN)."
+    },
+    {
+      "fil": "packages/presentation/server/speech-reply-library.d.mts",
+      "haller": true,
+      "bevis": "Typer för AI-dealerns svarsbank. Svarsbanken är inte med."
+    },
+    {
+      "fil": "packages/presentation/server/studio-policy-runtime.mjs",
+      "haller": true,
+      "bevis": "Startar läsningen av projektdokumentet. Att tjänsten vägrar start utan schema bärs av ops/cloud/config.mjs:279 (IN) och skyddsnat.md:176."
+    },
+    {
+      "fil": "packages/presentation/server/studio-project-bindings.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar att filmklipp finns och hör till rätt dealer. Kontroll före publicering står i studio-kontrakt.md 1.8."
+    },
+    {
+      "fil": "packages/presentation/server/video-bindings.mjs",
+      "haller": true,
+      "bevis": "Prövar filmbindningar mot videoregistret. Främmande nycklar i datamodell.md:117 ersätter det."
+    }
+  ]
+}

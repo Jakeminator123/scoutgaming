@@ -1,0 +1,366 @@
+{
+  "id": "presentation-1",
+  "omrade": "presentation",
+  "provade": [
+    {
+      "fil": "packages/presentation/compositor/compositor.js",
+      "haller": true,
+      "bevis": "Ritar 2D-lager och nycklar bort grönskärm. Reservläge när grafiken tappas står i nystart/malbild/telefonprov.md, under Spelets klient."
+    },
+    {
+      "fil": "packages/presentation/compositor/geometry.js",
+      "haller": true,
+      "bevis": "Räknar 2D-lägen för bakgrund, bord och filmad dealer samt panorering. Ersätts av kamera och bordsmått i 3D."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-animation-profile.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för rörliga bakgrundseffekter. Nya bakgrunden är en bild med ljus; modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-audio.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för mätning av bakgrundsljud. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-audio.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar WAV-filer till 2D-bakgrunder. Bakgrundsljud finns inte i målbildens format för bakgrund."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-experience.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för bakgrund med effekter och ljud. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-materials.mjs",
+      "haller": true,
+      "bevis": "Lista över tre gamla bakgrunder med hash och mått. Dagens bakgrunder följer inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-pan.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för panorering av 2D-bakgrund. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-pan.mjs",
+      "haller": true,
+      "bevis": "Gränser och förval för panorering av 2D-bakgrund. Nya kameran är en konstant i innehall/bord/matt.ts."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-playback-policy.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för när rörliga bakgrunder och bord spelas. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-scene-experience.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för masker, klickeffekter och ljudspår i 2D-bakgrunder. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-scene-experience.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar masker, klickeffekter, dagsljus och ljud i 2D-bakgrunder. Inget om spel, pengar eller behörighet."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-scene-schedule.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för tidsstyrda bakgrundseffekter. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/background-scene-schedule.mjs",
+      "haller": true,
+      "bevis": "Slumpar när en bakgrundseffekt startar. Rör bara utseendet, aldrig spelets slump."
+    },
+    {
+      "fil": "packages/presentation/contracts/budget-line.mjs",
+      "haller": true,
+      "bevis": "Inspelad replik när talbudgeten är slut. Tal är inte med. Köptak för jobb ägs av grund/jobb."
+    },
+    {
+      "fil": "packages/presentation/contracts/chat-clip-conditions.mjs",
+      "haller": true,
+      "bevis": "Matchar ord i chatten mot klipp och prövar kvitton på dealerns tal. Chatt och klipp är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-direction.mjs",
+      "haller": true,
+      "bevis": "Söker filmklipp efter ord som lugn eller snabb. Klippkartan är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-fit-measure.mjs",
+      "haller": true,
+      "bevis": "Mäter hur ett filmklipp ska skalas mot basloopen. Filmmätning är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-fit-status.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för klippens passning. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-fit-status.mjs",
+      "haller": true,
+      "bevis": "Beskriver om ett filmklipps passning saknas eller avviker. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-naming.mjs",
+      "haller": true,
+      "bevis": "Tolkar namn på filmfiler. Handlingar, ankare och nya klippnamn ägs av rörelseschemat i målbildens avsnitt 8."
+    },
+    {
+      "fil": "packages/presentation/contracts/clip-tiers.mjs",
+      "haller": true,
+      "bevis": "Nivåerna Grund och Utökad för filmgenerering. Rörelsestandardens nivåer 1 till 4 och kravs ersätter dem."
+    },
+    {
+      "fil": "packages/presentation/contracts/composition-settings.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för 2D-scenens placering. Sju platser och tryckytor bärs av packages/presentation/runtime/game-overlay-layout.mjs, som är IN."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-chat-persona.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för AI-dealerns persona och svarsstil. AI-chatten är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-clip-guide.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för klippguiden. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-clip-guide.mjs",
+      "haller": true,
+      "bevis": "Hjälptexter om filmklipp i Admin. Säger själv att den inte väljer eller styr något."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-compositing.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för grönskärm och alfa. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-compositing.mjs",
+      "haller": true,
+      "bevis": "Förval och kontroll för grönskärmens nyckling. En 3D-docka behöver ingen."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-framing.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för filmens inramning. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-framing.mjs",
+      "haller": true,
+      "bevis": "Ritar en filmruta i scenen och tar bort grönt. En 3D-docka behöver ingen inramning."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-media-features.mjs",
+      "haller": true,
+      "bevis": "Säger vilka filmfunktioner en mediapost kräver av gamla läsare. Versionsförhandlingen är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-sets.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för namngivna urval av en dealers klipp. Rörelsescheman ersätter dem."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-source-fit.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för klippassning. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-source-fit.mjs",
+      "haller": true,
+      "bevis": "Flyttar och skalar filmrutor mellan klippningar. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-speech-profile.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för dealerns talprofil. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-speech-profile.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar röst och videoreferens för AI-tal. Tal och läppsynk är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-voice-catalog.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för röstkatalogen. Röster är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-voice-catalog.json",
+      "haller": true,
+      "bevis": "Lista över publika röst-id hos en talleverantör. Inga nycklar. Röster är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-voice-catalog.mjs",
+      "haller": true,
+      "bevis": "Formulärhjälp för att välja röst i Admin. Röster är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-voice-profile.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för röstprofil och slumpad röst. Röster är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/dealer-voice-profile.mjs",
+      "haller": true,
+      "bevis": "Sparar och slumpar en dealers röst. Röster är inte med; slumpen här rör aldrig spelet."
+    },
+    {
+      "fil": "packages/presentation/contracts/default-voice-profile.mjs",
+      "haller": true,
+      "bevis": "Förvald röst för chattens tal. Tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/engine-signals.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar signalernas dokumentation. Motorn läser den inte (rad 5-6). Publika fält bärs av services/game/shared-room/shared-room-channel.mjs, som är IN."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-bank-bindings.mjs",
+      "haller": true,
+      "bevis": "Kopplar en filmbank till en dealers händelser. Att allt som krävs finns prövas nu av kravs i rörelseschemat."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profile.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar filmade kortbanor och tidpunkter per bildruta. Kortets bana ligger nu i rörelsespåret."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs",
+      "haller": true,
+      "bevis": "Fryst mätdata för en filmbank: kortbanor, tider och filhashar. Filmbankerna är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
+      "haller": true,
+      "bevis": "Fryst mätdata för reservfilmbanken. Kortplatserna kommer nu ur innehall/bord/matt.ts."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profiles/registry.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för registret över filmbanker. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profiles/studio-profile.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för en dealers egen filmprofil. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar en dealers egna filmlandningar och väljer reservbank. Film är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/game-lanes.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för videovisare per dealer. Spelet pekar nu på en scenversion."
+    },
+    {
+      "fil": "packages/presentation/contracts/layer-asset-contract.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för uppladdade bildlager. Tabellen assets bär sha256, storlek och filtyp."
+    },
+    {
+      "fil": "packages/presentation/contracts/lobby-media.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för lobbyns bild ur filmad vila. Scenversionen får egen stillbild, målbildens avsnitt 7."
+    },
+    {
+      "fil": "packages/presentation/contracts/material-availability.mjs",
+      "haller": true,
+      "bevis": "Byter ut borttaget material i ett paket. Publicerade spel fortsätter enligt målbildens avsnitt 8, låsta scenversioner."
+    },
+    {
+      "fil": "packages/presentation/contracts/material-catalog.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för listan över dagens bord och bakgrunder. Materialet följer inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/media-inventory.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för videoregistret. Tabellen assets och rörelsernas tabeller ersätter det."
+    },
+    {
+      "fil": "packages/presentation/contracts/media-standard-v3.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för V3-manifestet, som placerar ett bord mot en filmbank. Bordets mått gäller nu."
+    },
+    {
+      "fil": "packages/presentation/contracts/moving-drift/moving-drift-admin.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för att starta och stoppa talets GPU. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/moving-drift/moving-drift-warm.mjs",
+      "haller": true,
+      "bevis": "Pris och dagstak för varm GPU till tal. Inte med; köptak för nya jobb finns i målbildens avsnitt 7."
+    },
+    {
+      "fil": "packages/presentation/contracts/native-room-filmed-choices.mjs",
+      "haller": true,
+      "bevis": "Läser ett redan sparat filmval utan nytt val. Servern skickar handlingens id: nystart/malbild/studio-kontrakt.md:87."
+    },
+    {
+      "fil": "packages/presentation/contracts/policies/probe-policy.seed.json",
+      "haller": true,
+      "bevis": "Förval för AI-småprat när spelaren är inaktiv. AI-chatten är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/policies/project.seed.json",
+      "haller": true,
+      "bevis": "Startdokument för gamla Studion med händelser, klippval och en dealer. Tabeller för scener och rörelsescheman ersätter det."
+    },
+    {
+      "fil": "packages/presentation/contracts/policies/studio-contract.json",
+      "haller": true,
+      "bevis": "Ordlista, klippkategorier och filmgränser för gamla Studion. Ny ordlista står i målbildens avsnitt 3."
+    },
+    {
+      "fil": "packages/presentation/contracts/presentation-layers.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för det frysta lagerpaketet. Paketkedjan är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/probe-fixtures.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för påhittade provfall till AI-småprat. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/probe-fixtures.mjs",
+      "haller": true,
+      "bevis": "Påhittade samtal och minnen för att prova AI-småprat. AI-chatten är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/probe-policy.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för småpratets regler. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/recorded-line-texts.mjs",
+      "haller": true,
+      "bevis": "Dealerns repliker på svenska och engelska för inspelning. Inspelat tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/recorded-speech.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för inspelat tal med granskning. Modulen raderas också."
+    },
+    {
+      "fil": "packages/presentation/contracts/recorded-take-voice.mjs",
+      "haller": true,
+      "bevis": "Ser till att inspelade repliker har samma röst. Inspelat tal är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/roulette-idle-contract.d.mts",
+      "haller": true,
+      "bevis": "Bara typer för roulettedealerns filmade vila. Roulette är inte med."
+    },
+    {
+      "fil": "packages/presentation/contracts/roulette-idle-contract.mjs",
+      "haller": true,
+      "bevis": "Kontrollerar roulettedealerns filmade vila och handmask. Inget om rouletteregler eller pengar."
+    }
+  ]
+}

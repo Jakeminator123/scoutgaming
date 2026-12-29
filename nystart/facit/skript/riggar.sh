@@ -1,6 +1,6 @@
 #!/bin/bash
 # Riggproven i Linux (WSL Ubuntu), som CI: node tools/run-*.mjs --postgres-bin <mapp>. Startas från Windows med
-#   wsl -- bash /mnt/c/Users/jakem/dev/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh <namn> [bord|spel|studio|motor|persistens|sigterm ...]
+#   wsl -- bash /mnt/c/<dev>/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh <namn> [bord|spel|studio|motor|persistens|sigterm ...]
 har=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$har/../.." && pwd); cd "$repo" || exit 1
 namn=${1:-linux}; shift; val=${*:-bord spel studio motor persistens sigterm}
 ut="$har/utfall/riggar-$namn"; mkdir -p "$ut"

@@ -1,0 +1,6096 @@
+{
+ "omgangar": [
+  {
+   "id": "admin-app",
+   "omrade": "admin-app",
+   "filer": [
+    {
+     "fil": "apps/admin/app/admin/dealers/[id]/rost/page.tsx",
+     "grupp": "Admin: dealersidor"
+    },
+    {
+     "fil": "apps/admin/app/admin/scenes/[id]/plats/page.tsx",
+     "grupp": "Admin: scener och material"
+    },
+    {
+     "fil": "apps/admin/app/admin/scenes/error.tsx",
+     "grupp": "Admin: scener och material"
+    },
+    {
+     "fil": "apps/admin/app/admin/scenes/not-found.tsx",
+     "grupp": "Admin: scener och material"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/[dealerId]/filmed-profile/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/import-proposal/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/lobby-media/auto/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/lobby-media/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/persona/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/dealers/voice/route.ts",
+     "grupp": "API: dealers (radering, röst, persona, import, filmprofil, lobbymedia)"
+    },
+    {
+     "fil": "apps/admin/app/api/inputs/reference/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/layer-assets/generate/route.ts",
+     "grupp": "API: material, AI-bakgrund och scenlogg"
+    },
+    {
+     "fil": "apps/admin/app/api/layer-assets/motion-loop/route.ts",
+     "grupp": "API: material, AI-bakgrund och scenlogg"
+    },
+    {
+     "fil": "apps/admin/app/api/layer-assets/scene-export/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/openclaw/admin/route.ts",
+     "grupp": "OpenClaw: sida och API"
+    },
+    {
+     "fil": "apps/admin/app/api/presentation/decision/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/presentation/idle/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/replies/[[...path]]/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/classify/route.ts",
+     "grupp": "API: media och klipp"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/measure-timing/route.ts",
+     "grupp": "API: media och klipp"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/rescan/route.ts",
+     "grupp": "Döda API-vägar utan anropare"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/route.ts",
+     "grupp": "API: media och klipp"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/speech-review/route.ts",
+     "grupp": "API: media och klipp"
+    },
+    {
+     "fil": "apps/admin/app/api/videos/upload/route.ts",
+     "grupp": "API: media och klipp"
+    },
+    {
+     "fil": "apps/admin/app/fonts/big-shoulders-latin-wght-normal.woff2",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/app/fonts/inter-latin-wght-normal.woff2",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/app/fonts/jetbrains-mono-latin-wght-normal.woff2",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/app/fonts/README.md",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/app/globals.css",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/app/scout-theme.css",
+     "grupp": "Utseende: stilmallar och typsnitt"
+    },
+    {
+     "fil": "apps/admin/client/build.mjs",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/client/lobby/app/globals.css",
+     "grupp": "Lobbyns val-UI"
+    },
+    {
+     "fil": "apps/admin/client/lobby/components/dealer-portrait.tsx",
+     "grupp": "Lobbyns dealerporträtt och vitnyckling"
+    },
+    {
+     "fil": "apps/admin/client/lobby/components/hero-keystone.tsx",
+     "grupp": "Lobbyns hero, film och marknadssektioner"
+    },
+    {
+     "fil": "apps/admin/client/lobby/components/optional-image.tsx",
+     "grupp": "Lobbyns val-UI"
+    },
+    {
+     "fil": "apps/admin/client/lobby/entry.tsx",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/client/lobby/hooks/use-hero-sequence.ts",
+     "grupp": "Lobbyns hero, film och marknadssektioner"
+    },
+    {
+     "fil": "apps/admin/client/lobby/hooks/use-mobile.ts",
+     "grupp": "Lobbyns hero, film och marknadssektioner"
+    },
+    {
+     "fil": "apps/admin/client/lobby/hooks/use-portrait-video.ts",
+     "grupp": "Lobbyns dealerporträtt och vitnyckling"
+    },
+    {
+     "fil": "apps/admin/client/lobby/lib/dealer-portraits.d.mts",
+     "grupp": "Lobbyns dealerporträtt och vitnyckling"
+    },
+    {
+     "fil": "apps/admin/client/lobby/lib/scroll-motion.d.mts",
+     "grupp": "Lobbyns hero, film och marknadssektioner"
+    },
+    {
+     "fil": "apps/admin/client/lobby/tsconfig.json",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/client/README.md",
+     "grupp": "Dokumentation för dagens app"
+    },
+    {
+     "fil": "apps/admin/client/runtime/admin-routing.d.mts",
+     "grupp": "Navigationsadapter för gamla Admin/Control"
+    },
+    {
+     "fil": "apps/admin/client/runtime/admin-routing.mjs",
+     "grupp": "Navigationsadapter för gamla Admin/Control"
+    },
+    {
+     "fil": "apps/admin/client/runtime/admin-routing.test.mjs",
+     "grupp": "Prov: gammal navigation"
+    },
+    {
+     "fil": "apps/admin/client/runtime/navigation.test.mjs",
+     "grupp": "Prov: gammal navigation"
+    },
+    {
+     "fil": "apps/admin/client/runtime/next.d.ts",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/client/runtime/preview.css",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/client/runtime/styles.d.ts",
+     "grupp": "Lobbyns separata esbuild-bygge och servering"
+    },
+    {
+     "fil": "apps/admin/docs/README.md",
+     "grupp": "Dokumentation för dagens app"
+    },
+    {
+     "fil": "apps/admin/docs/templates/media-take.md",
+     "grupp": "Dokumentation för dagens app"
+    },
+    {
+     "fil": "apps/admin/policies/README.md",
+     "grupp": "Dokumentation för dagens app"
+    },
+    {
+     "fil": "apps/admin/postcss.config.mjs",
+     "grupp": "Verktygens stilmall (gamla Admin)"
+    },
+    {
+     "fil": "apps/admin/README.md",
+     "grupp": "Dokumentation för dagens app"
+    },
+    {
+     "fil": "apps/admin/tools/admin-tool-css.cjs",
+     "grupp": "Verktygens stilmall (gamla Admin)"
+    }
+   ]
+  },
+  {
+   "id": "admin-komponenter-ovrigt-1",
+   "omrade": "admin-komponenter-ovrigt",
+   "filer": [
+    {
+     "fil": "apps/admin/components/admin/kit/confirm-dialog.test.mjs",
+     "grupp": "Gamla Admins kit (dubblett)"
+    },
+    {
+     "fil": "apps/admin/components/admin/kit/dialog.tsx",
+     "grupp": "Gamla Admins kit (dubblett)"
+    },
+    {
+     "fil": "apps/admin/components/admin/kit/kit.tsx",
+     "grupp": "Gamla Admins kit (dubblett)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/admin-client.d.mts",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/admin-client.test.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-background-loop.d.mts",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-background-loop.mjs",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-background.d.mts",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-background.mjs",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-proposal-preview.d.mts",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-proposal-preview.mjs",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/ai-proposal-preview.test.mjs",
+     "grupp": "Prov som låser markup eller källsträngar"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/blocker-view.d.mts",
+     "grupp": "Publicering av bord med presentationspaket"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/blocker-view.test.mjs",
+     "grupp": "Prov som låser markup eller källsträngar"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-fit.d.mts",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-fit.mjs",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-fit.test.mjs",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-layout.d.mts",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-layout.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-layout.test.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-policy.d.mts",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/clip-policy.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/clip-intake.d.mts",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/clip-intake.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/clip-intake.test.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.d.mts",
+     "grupp": "Dealerregister och bankens täckning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.test.mjs",
+     "grupp": "Dealerregister och bankens täckning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-coverage.d.mts",
+     "grupp": "Dealerregister och bankens täckning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-directory.d.mts",
+     "grupp": "Dealerregister och bankens täckning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-directory.test.mjs",
+     "grupp": "Dealerregister och bankens täckning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-import.d.mts",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-import.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-import.test.mjs",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-version-status.d.mts",
+     "grupp": "Dealer Studio-versioner (Miljö V3)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/dealers/dealer-version-status.mjs",
+     "grupp": "Dealer Studio-versioner (Miljö V3)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/demo-builder.d.mts",
+     "grupp": "Partnerns integration, demolänk och API-nycklar"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/demo-builder.mjs",
+     "grupp": "Partnerns integration, demolänk och API-nycklar"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/environment-workspace.d.mts",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/lobby-media.d.mts",
+     "grupp": "Lobbymedia för dealer"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/lobby-media.mjs",
+     "grupp": "Lobbymedia för dealer"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/lobby-media.test.mjs",
+     "grupp": "Lobbymedia för dealer"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/media-timing.d.mts",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/media-timing.mjs",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/media-timing.test.mjs",
+     "grupp": "Klippmätning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/pending-deletions.test.mjs",
+     "grupp": "Materialbibliotek och väntande raderingar"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/room-quick-create.d.mts",
+     "grupp": "Publicering av bord med presentationspaket"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/room-quick-create.test.mjs",
+     "grupp": "Publicering av bord med presentationspaket"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/room-release.d.mts",
+     "grupp": "Publicering av bord med presentationspaket"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/room-release.test.mjs",
+     "grupp": "Publicering av bord med presentationspaket"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.d.mts",
+     "grupp": "Roulette-klippkarta"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.mjs",
+     "grupp": "Roulette-klippkarta"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/roulette/roulette-clip-map.test.mjs",
+     "grupp": "Roulette-klippkarta"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.d.mts",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/scene-preview-media.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/scenes-page.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/table-standard-view.d.mts",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    }
+   ]
+  },
+  {
+   "id": "admin-komponenter-ovrigt-2",
+   "omrade": "admin-komponenter-ovrigt",
+   "filer": [
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/table-standard-view.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/table-standard-view.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/v3-environments.d.mts",
+     "grupp": "Dealer Studio-versioner (Miljö V3)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/v3-environments.mjs",
+     "grupp": "Dealer Studio-versioner (Miljö V3)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/scenes/v3-environments.test.mjs",
+     "grupp": "Dealer Studio-versioner (Miljö V3)"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/speech-trial.d.mts",
+     "grupp": "Dealerns tal, röst och personlighet"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/speech-trial.mjs",
+     "grupp": "Dealerns tal, röst och personlighet"
+    },
+    {
+     "fil": "apps/admin/components/admin/lib/studio-speech.test.mjs",
+     "grupp": "Dealerns tal, röst och personlighet"
+    },
+    {
+     "fil": "apps/admin/components/admin/tool-css/admin.css",
+     "grupp": "Verktygsytans stilmallar"
+    },
+    {
+     "fil": "apps/admin/components/admin/tool-css/base.css",
+     "grupp": "Verktygsytans stilmallar"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/ai-background-dialog.tsx",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/ai-background-loop-dialog.tsx",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/ai-proposal-preview.tsx",
+     "grupp": "AI-bakgrund, AI-bordsgrafik och bakgrundsloop"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/clip-delete-action.tsx",
+     "grupp": "Klippkarta, klippregler och klippintag"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/composition-panel.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/composition-panel.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/dealer-persona-profile.test.mjs",
+     "grupp": "Dealerns tal, röst och personlighet"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/dealer-persona-profile.tsx",
+     "grupp": "Dealerns tal, röst och personlighet"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/environment-workspace.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/material-replace.tsx",
+     "grupp": "Materialbibliotek och väntande raderingar"
+    },
+    {
+     "fil": "apps/admin/components/admin/tools/table-standard-row.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/appearance-choices.tsx",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/background-experience-controls.tsx",
+     "grupp": "Bakgrundens rörelse, klipp och panorering"
+    },
+    {
+     "fil": "apps/admin/components/background-experience-editor.tsx",
+     "grupp": "Bakgrundens rörelse, klipp och panorering"
+    },
+    {
+     "fil": "apps/admin/components/background-pan-fields.test.mjs",
+     "grupp": "Prov som låser markup eller källsträngar"
+    },
+    {
+     "fil": "apps/admin/components/background-pan-fields.tsx",
+     "grupp": "Bakgrundens rörelse, klipp och panorering"
+    },
+    {
+     "fil": "apps/admin/components/background-playback-editor.test.mjs",
+     "grupp": "Bakgrundens rörelse, klipp och panorering"
+    },
+    {
+     "fil": "apps/admin/components/background-playback-editor.tsx",
+     "grupp": "Bakgrundens rörelse, klipp och panorering"
+    },
+    {
+     "fil": "apps/admin/components/blackjack-scene-placement-editor.module.css",
+     "grupp": "Kortens och markernas placering på scenen"
+    },
+    {
+     "fil": "apps/admin/components/blackjack-scene-placement-editor.test.mjs",
+     "grupp": "Kortens och markernas placering på scenen"
+    },
+    {
+     "fil": "apps/admin/components/blackjack-scene-placement-editor.tsx",
+     "grupp": "Kortens och markernas placering på scenen"
+    },
+    {
+     "fil": "apps/admin/components/composition-placement-editor.module.css",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/composition-placement-editor.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/composition-placement-editor.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/composition-preview.test.mjs",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/composition-preview.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/composition-zoom-controls.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/dealer-video-surface.module.css",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/dealer-video-surface.tsx",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/lane-editor.module.css",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/lane-editor.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/layer-asset-manager.tsx",
+     "grupp": "Materialbibliotek och väntande raderingar"
+    },
+    {
+     "fil": "apps/admin/components/layer-library.tsx",
+     "grupp": "Materialbibliotek och väntande raderingar"
+    },
+    {
+     "fil": "apps/admin/components/layer-selectors.tsx",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/openclaw-workspace.module.css",
+     "grupp": "OpenClaw-agenternas inställningar"
+    },
+    {
+     "fil": "apps/admin/components/openclaw-workspace.test.mjs",
+     "grupp": "OpenClaw-agenternas inställningar"
+    },
+    {
+     "fil": "apps/admin/components/page-template.mjs",
+     "grupp": "OpenClaw-agenternas inställningar"
+    },
+    {
+     "fil": "apps/admin/components/partner-appearance.module.css",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/partner-appearance.tsx",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/partner/README.md",
+     "grupp": "Mappguide för dagens struktur"
+    },
+    {
+     "fil": "apps/admin/components/portal/dealer-media.css",
+     "grupp": "Dealerkort med bild"
+    },
+    {
+     "fil": "apps/admin/components/portal/motion.css",
+     "grupp": "Sökpalett och rörelse i skalet"
+    },
+    {
+     "fil": "apps/admin/components/presentation-frame.module.css",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/presentation-frame.tsx",
+     "grupp": "Utseendeeditor och spelarens förhandsvisning"
+    },
+    {
+     "fil": "apps/admin/components/studio-theme.module.css",
+     "grupp": "OpenClaw-agenternas inställningar"
+    },
+    {
+     "fil": "apps/admin/components/studio-types.ts",
+     "grupp": "Scenredigeraren: placering och förhandsvisning"
+    }
+   ]
+  },
+  {
+   "id": "admin-komponenter-rot",
+   "omrade": "admin-komponenter-rot",
+   "filer": [
+    {
+     "fil": "apps/admin/components/admin/admin-cards.tsx",
+     "grupp": "Listkort och scenbild"
+    },
+    {
+     "fil": "apps/admin/components/admin/admin-overview-board.css",
+     "grupp": "Översiktens genvägar och bordstavla med scenbild"
+    },
+    {
+     "fil": "apps/admin/components/admin/admin-overview-board.d.mts",
+     "grupp": "Översiktens genvägar och bordstavla med scenbild"
+    },
+    {
+     "fil": "apps/admin/components/admin/admin-pages.css",
+     "grupp": "Listkort och scenbild"
+    },
+    {
+     "fil": "apps/admin/components/admin/clip-dealer-button.tsx",
+     "grupp": "Ny dealer med egna klipp"
+    },
+    {
+     "fil": "apps/admin/components/admin/clip-dealer-flow.d.mts",
+     "grupp": "Ny dealer med egna klipp"
+    },
+    {
+     "fil": "apps/admin/components/admin/company-allowed-flow.d.mts",
+     "grupp": "Får använda: bolagets urval"
+    },
+    {
+     "fil": "apps/admin/components/admin/company-allowed.d.mts",
+     "grupp": "Får använda: bolagets urval"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clip-flow.tsx",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clip-rule-card.tsx",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clip-rule.css",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clip-rule.d.mts",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clip-rule.mjs",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clips.css",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-clips.mjs",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-list.mjs",
+     "grupp": "Dealerlista, dealersida och papperskorg"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-material-remove.tsx",
+     "grupp": "Arkivet med sparade scener och dealermaterial"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-prova-tal.tsx",
+     "grupp": "Dealerns röst, persona och tal"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-publish.tsx",
+     "grupp": "Spara och publicera dealerändringar"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-release.d.mts",
+     "grupp": "Spara och publicera dealerändringar"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-release.mjs",
+     "grupp": "Spara och publicera dealerändringar"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-remove.tsx",
+     "grupp": "Dealerlista, dealersida och papperskorg"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-rest.tsx",
+     "grupp": "Listkort och scenbild"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-slot-variants-panel.tsx",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-slot-variants.d.mts",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-slot-variants.mjs",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-slot.d.mts",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-table-button.tsx",
+     "grupp": "Sätt dealer vid bord"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-table-flow.d.mts",
+     "grupp": "Sätt dealer vid bord"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-table-flow.mjs",
+     "grupp": "Sätt dealer vid bord"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-tal-view.d.mts",
+     "grupp": "Dealerns röst, persona och tal"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-tool-loader.tsx",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-trash.tsx",
+     "grupp": "Dealerlista, dealersida och papperskorg"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-uses.d.mts",
+     "grupp": "Dealerlista, dealersida och papperskorg"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-uses.mjs",
+     "grupp": "Dealerlista, dealersida och papperskorg"
+    },
+    {
+     "fil": "apps/admin/components/admin/dealer-voice.d.mts",
+     "grupp": "Dealerns röst, persona och tal"
+    },
+    {
+     "fil": "apps/admin/components/admin/demo-link-flow.d.mts",
+     "grupp": "Demolänk"
+    },
+    {
+     "fil": "apps/admin/components/admin/integration-keys.d.mts",
+     "grupp": "Integrationsnycklar för bolagens system"
+    },
+    {
+     "fil": "apps/admin/components/admin/integration-tools.tsx",
+     "grupp": "Integrationsnycklar för bolagens system"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-ai-tool.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-bulk-removal.d.mts",
+     "grupp": "Massborttagning och väntande filraderingar"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-bulk-remove.tsx",
+     "grupp": "Massborttagning och väntande filraderingar"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-gallery-view.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-gallery.css",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-gallery.d.mts",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-replace-tool.css",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-replace-tool.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-scene-dialog.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-scene-use.d.mts",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-scene-use.mjs",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-standards.tsx",
+     "grupp": "Standardrutan för bord A, scenram och filmbank"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-tools.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/material-upload-parts.tsx",
+     "grupp": "Materialgalleri, uppladdning och byte"
+    },
+    {
+     "fil": "apps/admin/components/admin/new-scene-button.tsx",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/new-table-flow.d.mts",
+     "grupp": "Nytt spelbord"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-archive-clear.tsx",
+     "grupp": "Arkivet med sparade scener och dealermaterial"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-archive-remove.tsx",
+     "grupp": "Arkivet med sparade scener och dealermaterial"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-archive.mjs",
+     "grupp": "Arkivet med sparade scener och dealermaterial"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-check-panel.tsx",
+     "grupp": "Scenkontroll och scenlogg"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-check.d.mts",
+     "grupp": "Scenkontroll och scenlogg"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-check.mjs",
+     "grupp": "Scenkontroll och scenlogg"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-clip-choice-card.tsx",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-clip-choice-words.d.mts",
+     "grupp": "Klippvalets ord (delas med Partnerportalen)"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-clip-choice.d.mts",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-clip-choice.mjs",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-edit.d.mts",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-edit.mjs",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-editor.css",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-editor.tsx",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-list.mjs",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-log.d.mts",
+     "grupp": "Scenkontroll och scenlogg"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-log.mjs",
+     "grupp": "Scenkontroll och scenlogg"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-place-loader.tsx",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-place-tool.tsx",
+     "grupp": "Scener: lista, redigering, plats och klippval"
+    },
+    {
+     "fil": "apps/admin/components/admin/scene-reset-all.tsx",
+     "grupp": "Massåterställning av scener till standarden"
+    },
+    {
+     "fil": "apps/admin/components/admin/system-agents-tool.tsx",
+     "grupp": "AI-agenter (OpenClaw-roller)"
+    },
+    {
+     "fil": "apps/admin/components/admin/system-roles-view.tsx",
+     "grupp": "AI-agenter (OpenClaw-roller)"
+    },
+    {
+     "fil": "apps/admin/components/admin/system-tool-loader.tsx",
+     "grupp": "AI-agenter (OpenClaw-roller)"
+    },
+    {
+     "fil": "apps/admin/components/admin/table-publish.d.mts",
+     "grupp": "Publicering av spelbordets version"
+    },
+    {
+     "fil": "apps/admin/components/admin/take-names.mjs",
+     "grupp": "Dealerns klippfack, uppladdning och klippregler"
+    },
+    {
+     "fil": "apps/admin/components/admin/tool-surface.css",
+     "grupp": "Verktygsytan för flyttade Studio-verktyg"
+    }
+   ]
+  },
+  {
+   "id": "admin-lib-dealers-rum",
+   "omrade": "admin-lib-dealers-rum",
+   "filer": [
+    {
+     "fil": "apps/admin/lib/dealers/dealer-archive-impact.d.mts",
+     "grupp": "Borttagning och avveckling av dealer"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-filmed-profile.mjs",
+     "grupp": "Landningsprofil för filmade givklipp"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-import-api.mjs",
+     "grupp": "Importassistent för klipp"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-import-catalog.mjs",
+     "grupp": "Importassistent för klipp"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-import-kevin-source-paow.json",
+     "grupp": "Frysta importkällor från Kevin"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-import-kevin-source.json",
+     "grupp": "Frysta importkällor från Kevin"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-import-sources.mjs",
+     "grupp": "Frysta importkällor från Kevin"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-lobby-media-api.d.mts",
+     "grupp": "Lobbymedia för dealer"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-media-library.mjs",
+     "grupp": "Klippfack och medieklassning"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-studio-versions.d.mts",
+     "grupp": "Dealer Studio: material, sparade scener och bordsstandard"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-studio-versions.mjs",
+     "grupp": "Dealer Studio: material, sparade scener och bordsstandard"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/dealer-voice.mjs",
+     "grupp": "Röst, talbank och rörligt tal"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/lobby-media-engine.mjs",
+     "grupp": "Lobbymedia för dealer"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/repliker-intake.mjs",
+     "grupp": "Röst, talbank och rörligt tal"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/rorligt-tal.mjs",
+     "grupp": "Röst, talbank och rörligt tal"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/speech-line-use.mjs",
+     "grupp": "Repliktexter: när de spelas"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/studio-material-versions.d.mts",
+     "grupp": "Dealer Studio: material, sparade scener och bordsstandard"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/studio-material-versions.mjs",
+     "grupp": "Dealer Studio: material, sparade scener och bordsstandard"
+    },
+    {
+     "fil": "apps/admin/lib/dealers/talbank-sources.mjs",
+     "grupp": "Röst, talbank och rörligt tal"
+    },
+    {
+     "fil": "apps/admin/lib/idle-rotation-sources/dragan-de31659c.json",
+     "grupp": "Fryst vilosekvens för dragan"
+    },
+    {
+     "fil": "apps/admin/lib/rooms/presentation-room-client.d.mts",
+     "grupp": "Skapa spelbord, klient"
+    }
+   ]
+  },
+  {
+   "id": "admin-lib-rot",
+   "omrade": "admin-lib-rot",
+   "filer": [
+    {
+     "fil": "apps/admin/lib/activity-log.d.mts",
+     "grupp": "Loggar och uppladdningshjälp som bara prov läser"
+    },
+    {
+     "fil": "apps/admin/lib/ai-background-api.d.mts",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-background-api.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-chair-style.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-image-contract.d.mts",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-image-contract.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-motion-loop.d.mts",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-motion-loop.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-table-landing-check.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/ai-table-style.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/clip-label.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/composition-placement.d.mts",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/composition-placement.mjs",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/composition-zoom.d.mts",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/composition-zoom.mjs",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/filmed-chair-template.d.mts",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/filmed-chair-template.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/filmed-table-template.d.mts",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/filmed-table-template.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/http-guard.d.mts",
+     "grupp": "HTTP-svar och felöversättning"
+    },
+    {
+     "fil": "apps/admin/lib/idle-advice-server.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/idle-rotation-sources.d.mts",
+     "grupp": "Dragans frysta vilosekvens"
+    },
+    {
+     "fil": "apps/admin/lib/idle-rotation-sources.mjs",
+     "grupp": "Dragans frysta vilosekvens"
+    },
+    {
+     "fil": "apps/admin/lib/idle-video-duration.d.mts",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/idle-video-duration.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/layer-asset-api.mjs",
+     "grupp": "Materialbibliotekets lager: uppladdning, lagring och radering"
+    },
+    {
+     "fil": "apps/admin/lib/layer-asset-removal.d.mts",
+     "grupp": "Materialbibliotekets lager: uppladdning, lagring och radering"
+    },
+    {
+     "fil": "apps/admin/lib/layer-asset-removal.mjs",
+     "grupp": "Materialbibliotekets lager: uppladdning, lagring och radering"
+    },
+    {
+     "fil": "apps/admin/lib/media-alpha-browser.d.mts",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/media-alpha-browser.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/media-alpha.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/media-upload-batch.d.mts",
+     "grupp": "Loggar och uppladdningshjälp som bara prov läser"
+    },
+    {
+     "fil": "apps/admin/lib/media-upload-batch.mjs",
+     "grupp": "Loggar och uppladdningshjälp som bara prov läser"
+    },
+    {
+     "fil": "apps/admin/lib/native-media-intake.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/native-media-readiness.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/neon-project-store.d.mts",
+     "grupp": "Dealerregistret (projektdokumentet)"
+    },
+    {
+     "fil": "apps/admin/lib/neon-video-registry.mjs",
+     "grupp": "Mediainspektion och privat medieleverans"
+    },
+    {
+     "fil": "apps/admin/lib/openclaw-admin.d.mts",
+     "grupp": "OpenClaw/Director-administration"
+    },
+    {
+     "fil": "apps/admin/lib/openclaw-admin.mjs",
+     "grupp": "OpenClaw/Director-administration"
+    },
+    {
+     "fil": "apps/admin/lib/openclaw-dashboard.d.mts",
+     "grupp": "OpenClaw/Director-administration"
+    },
+    {
+     "fil": "apps/admin/lib/openclaw-dashboard.mjs",
+     "grupp": "OpenClaw/Director-administration"
+    },
+    {
+     "fil": "apps/admin/lib/operator-material-publication.mjs",
+     "grupp": "Publicering av bolagets paket och tilldelning"
+    },
+    {
+     "fil": "apps/admin/lib/partner-launch-url.d.mts",
+     "grupp": "Partner-API-nycklar och launch-länk"
+    },
+    {
+     "fil": "apps/admin/lib/partner-observer.d.mts",
+     "grupp": "Lokal partner-API-diagnostik"
+    },
+    {
+     "fil": "apps/admin/lib/partner-reference.d.mts",
+     "grupp": "Lokal partner-API-diagnostik"
+    },
+    {
+     "fil": "apps/admin/lib/partner-reference.mjs",
+     "grupp": "Lokal partner-API-diagnostik"
+    },
+    {
+     "fil": "apps/admin/lib/partner-trace.d.mts",
+     "grupp": "Loggar och uppladdningshjälp som bara prov läser"
+    },
+    {
+     "fil": "apps/admin/lib/partner-trace.mjs",
+     "grupp": "Loggar och uppladdningshjälp som bara prov läser"
+    },
+    {
+     "fil": "apps/admin/lib/presentation-decision-http.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/presentation-director.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/presentation-selection.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/project-store.mjs",
+     "grupp": "Lokal projektfil-adapter"
+    },
+    {
+     "fil": "apps/admin/lib/runway-client.mjs",
+     "grupp": "AI-genererade bakgrunder, bordsgrafik, stolar och loopar"
+    },
+    {
+     "fil": "apps/admin/lib/scene-export-api.d.mts",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/scene-export-api.mjs",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/snabb-api.mjs",
+     "grupp": "Snabbjobb och jobbkö (ny dealer från foto)"
+    },
+    {
+     "fil": "apps/admin/lib/snabb-binding.mjs",
+     "grupp": "Snabbjobb och jobbkö (ny dealer från foto)"
+    },
+    {
+     "fil": "apps/admin/lib/snabb-import-route.mjs",
+     "grupp": "Snabbjobb och jobbkö (ny dealer från foto)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-composition.d.mts",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/studio-composition.mjs",
+     "grupp": "Scenredigering, förhandsvisning och publicering av scen"
+    },
+    {
+     "fil": "apps/admin/lib/studio-dealer-api.d.mts",
+     "grupp": "Dealerregistret (projektdokumentet)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-dealer-api.mjs",
+     "grupp": "Dealerregistret (projektdokumentet)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-director.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-document-api.d.mts",
+     "grupp": "Dealerregistret (projektdokumentet)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-jobs-api.d.mts",
+     "grupp": "Snabbjobb och jobbkö (ny dealer från foto)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-jobs-api.mjs",
+     "grupp": "Snabbjobb och jobbkö (ny dealer från foto)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-media-api.d.mts",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/studio-media-api.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/studio-render-persistence.d.mts",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-render-persistence.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-replies-api.d.mts",
+     "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker"
+    },
+    {
+     "fil": "apps/admin/lib/studio-replies-api.mjs",
+     "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker"
+    },
+    {
+     "fil": "apps/admin/lib/studio-server.mjs",
+     "grupp": "Lokalt presentationsprov (beslut och viloråd)"
+    },
+    {
+     "fil": "apps/admin/lib/studio-upload-service.d.mts",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/tal-route.mjs",
+     "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker"
+    },
+    {
+     "fil": "apps/admin/lib/talbank-route.mjs",
+     "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker"
+    },
+    {
+     "fil": "apps/admin/lib/talplats-route.mjs",
+     "grupp": "Tal: talbank, GPU-plats, rörlig läppsynk och repliker"
+    },
+    {
+     "fil": "apps/admin/lib/theme-mode.d.mts",
+     "grupp": "Temaval som återexport"
+    },
+    {
+     "fil": "apps/admin/lib/upload-native-video.d.mts",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    },
+    {
+     "fil": "apps/admin/lib/upload-native-video.mjs",
+     "grupp": "Dealerns klipp: uppladdning, klassning och radering"
+    }
+   ]
+  },
+  {
+   "id": "admin-prov-1",
+   "omrade": "admin-prov",
+   "filer": [
+    {
+     "fil": "apps/admin/test/admin/activity-log.test.mjs",
+     "grupp": "Diagnostiklogg utan läsare"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-chart-focus.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-help.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-kit-browser.test.mjs",
+     "grupp": "Dialogers och webbläsarfokus i UI-kit"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-look.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-material-ai-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-material-ai.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-material-gallery.test.mjs",
+     "grupp": "Materialbibliotek, ersätt och papperskorg"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-material-page.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-ny-lists.test.mjs",
+     "grupp": "Markup i Admins listor, översikt och sök"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-ui-kit.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-words.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/admin-workspace.test.mjs",
+     "grupp": "Gamla adresser och bokmärken"
+    },
+    {
+     "fil": "apps/admin/test/admin/clip-dealer-flow.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/clip-policy.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/company-allowed-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/company-allowed.test.mjs",
+     "grupp": "Bolagets tilldelning och publicering av urval"
+    },
+    {
+     "fil": "apps/admin/test/admin/css-focus-ring.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-clip-flow-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-clip-rule.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-clips.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-pages-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-release.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-slot-variants.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-slot.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-table-flow.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-tal.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/dealer-uses.test.mjs",
+     "grupp": "Admins dealersidor och klippregler"
+    },
+    {
+     "fil": "apps/admin/test/admin/demo-link-flow.test.mjs",
+     "grupp": "Demolänk och partner-API-nycklar"
+    },
+    {
+     "fil": "apps/admin/test/admin/integration-keys-2.test.mjs",
+     "grupp": "Demolänk och partner-API-nycklar"
+    },
+    {
+     "fil": "apps/admin/test/admin/integration-keys.test.mjs",
+     "grupp": "Demolänk och partner-API-nycklar"
+    },
+    {
+     "fil": "apps/admin/test/admin/moving-drift-admin.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/admin/moving-speech-banks.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/admin/page-template.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/portal-form-browser.test.mjs",
+     "grupp": "Dialogers och webbläsarfokus i UI-kit"
+    },
+    {
+     "fil": "apps/admin/test/admin/portal-form.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-check.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-clip-choice.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-edit.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-editor-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-log-api.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-place-browser.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/scene-place-page.test.mjs",
+     "grupp": "Monteringsprov för gamla verktyg i nya Admin"
+    },
+    {
+     "fil": "apps/admin/test/admin/speech-trial.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/admin/system-agents.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/admin/system-roles.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/admin/table-publish.test.mjs",
+     "grupp": "Skapa och publicera spelbord"
+    },
+    {
+     "fil": "apps/admin/test/admin/tool-surface.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-background-api.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-background-client.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-background-loop-client.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-chair.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-material-adoption.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-motion-loop.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-reference-browser.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-table-publication.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/ai-table-style.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/ai/openclaw-admin.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/ai/openclaw-dashboard.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/ai/studio-replies-api.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/ai/studio-replies-query.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    }
+   ]
+  },
+  {
+   "id": "admin-prov-2",
+   "omrade": "admin-prov",
+   "filer": [
+    {
+     "fil": "apps/admin/test/composition/layers/lane-editor.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/layers/lane-layers.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/layers/layer-asset-removal.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/layers/layer-library-upload.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/preview/demo-builder.test.mjs",
+     "grupp": "Demolänk och partner-API-nycklar"
+    },
+    {
+     "fil": "apps/admin/test/composition/preview/design-preview-catalog-read.test.mjs",
+     "grupp": "Lobbyns katalog och leverans"
+    },
+    {
+     "fil": "apps/admin/test/composition/preview/design-preview-catalog.test.mjs",
+     "grupp": "Lobbyns katalog och leverans"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/filmed-table-template.test.mjs",
+     "grupp": "AI-bilder, AI-bord och rörelseloopar"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/scene-export-api.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/scene-publication-ui.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/scene-publication.test.mjs",
+     "grupp": "Scener, lager och placering"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/studio-composition-flow.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/studio-contract.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/studio-model.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/composition/scenes/studio-project-bindings.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-archive-impact.test.mjs",
+     "grupp": "Dealerns livscykel och borttagning"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-archive.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-background-ui.test.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-filmed-profile.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-forge.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-framing.test.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-import-integration.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-import.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-lifecycle.test.mjs",
+     "grupp": "Dealerns livscykel och borttagning"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-lobby-media-api.test.mjs",
+     "grupp": "Lobbymedia för dealrar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-material-navigation.test.mjs",
+     "grupp": "Gamla adresser och bokmärken"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-media-library.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-persona.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-retirement-sql.test.mjs",
+     "grupp": "Dealerns livscykel och borttagning"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-retirement.test.mjs",
+     "grupp": "Dealerns livscykel och borttagning"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-sets.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-speech-profile.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-studio-status.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-studio-v3.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-table-standard.test.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-video-registration.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/dealer-voice.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/lobby-media-engine.test.mjs",
+     "grupp": "Lobbymedia för dealrar"
+    },
+    {
+     "fil": "apps/admin/test/dealers/snabb-import.test.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/dealers/talbank-publication.test.mjs",
+     "grupp": "Dealerprofil, persona, röst och uppsättningar"
+    },
+    {
+     "fil": "apps/admin/test/delivery/design-preview-prepare.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/delivery/local-start.test.mjs",
+     "grupp": "Pensionerade lokala vägar"
+    },
+    {
+     "fil": "apps/admin/test/delivery/media-worker-package.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/delivery/module-basenames.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/delivery/preview-files.test.mjs",
+     "grupp": "Renderarens leverans och byggspår"
+    },
+    {
+     "fil": "apps/admin/test/delivery/preview-prepare.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/delivery/studio-base-path.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/delivery/watch-design-preview.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/dealer-forge-fixture.mjs",
+     "grupp": "Dealerskapande: import, Forge och studioversioner"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/idle-policy.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/legacy-project.json",
+     "grupp": "Innehållsfixtur: äldre projekt med namngivna dealrar"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/legacy-project.mjs",
+     "grupp": "Innehållsfixtur: äldre projekt med namngivna dealrar"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/legacy-video.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/local-video-registry.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/material-gallery.mjs",
+     "grupp": "Innehållsfixtur: materialgalleri"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/portal-shell-markup.json",
+     "grupp": "Markup och layout i Partnerportalen"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/standard-appearance.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/synthetic-media-seed.mjs",
+     "grupp": "Syntetisk mediefrö"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/table-standard-manifests.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/fixtures/video-dealer-project.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/jobs/rorligt-tal.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    }
+   ]
+  },
+  {
+   "id": "admin-prov-3",
+   "omrade": "admin-prov",
+   "filer": [
+    {
+     "fil": "apps/admin/test/jobs/snabb-api.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/jobs/snabb-import-route.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/jobs/tal-route.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/jobs/talbank-route.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/jobs/talplats-route.test.mjs",
+     "grupp": "GPU-jobb, tal och rörlig talbank"
+    },
+    {
+     "fil": "apps/admin/test/media/appearance-options.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/media/lifecycle/material-replace-ui.test.mjs",
+     "grupp": "Materialbibliotek, ersätt och papperskorg"
+    },
+    {
+     "fil": "apps/admin/test/media/lifecycle/material-standard-fallback.test.mjs",
+     "grupp": "Materialbibliotek, ersätt och papperskorg"
+    },
+    {
+     "fil": "apps/admin/test/media/lifecycle/material-trash.test.mjs",
+     "grupp": "Materialbibliotek, ersätt och papperskorg"
+    },
+    {
+     "fil": "apps/admin/test/media/lifecycle/scene-standard-retirement.test.mjs",
+     "grupp": "Materialbibliotek, ersätt och papperskorg"
+    },
+    {
+     "fil": "apps/admin/test/media/media-standard-v3.test.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/media/registry/media-layout-bundle.test.mjs",
+     "grupp": "Bygg-, paketerings- och mappstrukturprov"
+    },
+    {
+     "fil": "apps/admin/test/media/registry/neon-video-registry.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/media/registry/video-registry.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/media/table-standard.test.mjs",
+     "grupp": "Standarder för bord, inramning och kompositering"
+    },
+    {
+     "fil": "apps/admin/test/media/upload/cloud-video-upload.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/media/upload/studio-media-api.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/media/upload/upload-native-video.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/media/upload/video-intake.test.mjs",
+     "grupp": "Videoregister och uppladdning"
+    },
+    {
+     "fil": "apps/admin/test/navigation/control-flow.test.mjs",
+     "grupp": "Gamla adresser och bokmärken"
+    },
+    {
+     "fil": "apps/admin/test/navigation/studio-root-redirect.test.mjs",
+     "grupp": "Gamla adresser och bokmärken"
+    },
+    {
+     "fil": "apps/admin/test/operators/operator-assignment-client.test.mjs",
+     "grupp": "Bolagets tilldelning och publicering av urval"
+    },
+    {
+     "fil": "apps/admin/test/operators/operator-material-publication.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/operator-package-api.test.mjs",
+     "grupp": "Bolagets tilldelning och publicering av urval"
+    },
+    {
+     "fil": "apps/admin/test/operators/operator-package-client.test.mjs",
+     "grupp": "Bolagets tilldelning och publicering av urval"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-appearance-loader.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-appearance-preview.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-appearance-state.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-appearance.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-branding-api.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-branding-drafts.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-observer.test.mjs",
+     "grupp": "Demolänk och partner-API-nycklar"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-package-view.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-presentation-flow.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/operators/partner-workspace-browser.test.mjs",
+     "grupp": "Markup och layout i Partnerportalen"
+    },
+    {
+     "fil": "apps/admin/test/operators/portal-shell.test.mjs",
+     "grupp": "Markup och layout i Partnerportalen"
+    },
+    {
+     "fil": "apps/admin/test/presentation/clip-label.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/clip-naming.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/idle-policy-layout.test.mjs",
+     "grupp": "CSS, fokus, ordlista och komponentutseende"
+    },
+    {
+     "fil": "apps/admin/test/presentation/idle-policy.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/idle-video-duration.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/lissabon-observation.test.mjs",
+     "grupp": "Diagnostiklogg utan läsare"
+    },
+    {
+     "fil": "apps/admin/test/presentation/live-idle.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/media-family-policy.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/media-family-resolver.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/presentation-compression-readiness.test.mjs",
+     "grupp": "Kapacitetsförhandling mellan Admin och motor"
+    },
+    {
+     "fil": "apps/admin/test/presentation/presentation-director.test.mjs",
+     "grupp": "OpenClaw, director och repliker"
+    },
+    {
+     "fil": "apps/admin/test/presentation/presentation-runtime-readiness.test.mjs",
+     "grupp": "Kapacitetsförhandling mellan Admin och motor"
+    },
+    {
+     "fil": "apps/admin/test/presentation/shoe-transitions.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/speech-review-api.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/speech-slot-bindings.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/presentation/speech-slot-selection.test.mjs",
+     "grupp": "Klipp- och talval i spelklienten (runtime)"
+    },
+    {
+     "fil": "apps/admin/test/README.md",
+     "grupp": "Beskrivning av dagens provträd"
+    },
+    {
+     "fil": "apps/admin/test/rooms/k04-shared-room-runtime.test.mjs",
+     "grupp": "Pensionerade lokala vägar"
+    },
+    {
+     "fil": "apps/admin/test/rooms/presentation-room-quick-create.test.mjs",
+     "grupp": "Skapa och publicera spelbord"
+    },
+    {
+     "fil": "apps/admin/test/rooms/room-publication-lobby-media.test.mjs",
+     "grupp": "Bolagets utseendeval och varumärke"
+    },
+    {
+     "fil": "apps/admin/test/storage/neon-project-store.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/storage/project-store.test.mjs",
+     "grupp": "Pensionerade lokala vägar"
+    },
+    {
+     "fil": "apps/admin/test/storage/studio-render-persistence.test.mjs",
+     "grupp": "Studiodokumentet: scenmodell och lagring"
+    },
+    {
+     "fil": "apps/admin/test/storage/synthetic-media-seed.test.mjs",
+     "grupp": "Syntetisk mediefrö"
+    }
+   ]
+  },
+  {
+   "id": "drift-rot",
+   "omrade": "drift-rot",
+   "filer": [
+    {
+     "fil": ".ignore",
+     "grupp": "Sökbrus och tom skannerkonfiguration"
+    },
+    {
+     "fil": "inbox/devices.json",
+     "grupp": "Teaminbox och personregister"
+    },
+    {
+     "fil": "inbox/README.md",
+     "grupp": "Teaminbox och personregister"
+    },
+    {
+     "fil": "media/game/runtime/audio/ambience.mp3",
+     "grupp": "Spelskalets kortbaksida och ljudmatta"
+    },
+    {
+     "fil": "ops/cloud/CONTAINER-CONTEXT.md",
+     "grupp": "Driftdokument för motorn"
+    },
+    {
+     "fil": "ops/cloud/README.md",
+     "grupp": "Driftdokument för motorn"
+    },
+    {
+     "fil": "ops/cloud/RENDER-V3.md",
+     "grupp": "Driftdokument för motorn"
+    },
+    {
+     "fil": "ops/cloud/test/lab-session-check.test.mjs",
+     "grupp": "Prov: åtkomst, ingress och containerns säkerhet"
+    },
+    {
+     "fil": "ops/cloud/test/moving-ingress.test.mjs",
+     "grupp": "Prov: tal genom gatewayn"
+    },
+    {
+     "fil": "ops/neon-studio/runtime-media-import-run.mjs",
+     "grupp": "Import av mediakatalog från Git-filer"
+    },
+    {
+     "fil": "ops/neon-studio/runtime-object-retirement-snapshot.mjs",
+     "grupp": "Engångsavveckling av runtimeobjekt"
+    },
+    {
+     "fil": "ops/neon-studio/runtime-speech-provenance.mjs",
+     "grupp": "Engångsavveckling av runtimeobjekt"
+    }
+   ]
+  },
+  {
+   "id": "openclaw",
+   "omrade": "openclaw",
+   "filer": [
+    {
+     "fil": "services/openclaw/lab/.dockerignore",
+     "grupp": "Gateway: image, start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/companion-search-server.test.mjs",
+     "grupp": "Sökhjälparen (companion web search)"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/compose.yaml",
+     "grupp": "Prov för paketering av Director och lokal Compose"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/dashboard-handoff.test.mjs",
+     "grupp": "Native OpenClaw-dashboard genom Director"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/director-package.test.mjs",
+     "grupp": "Prov för paketering av Director och lokal Compose"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/Dockerfile.gateway",
+     "grupp": "Gateway: image, start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/gateway-bootstrap.test.mjs",
+     "grupp": "Prov för Gateway-start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/gateway-config.mjs",
+     "grupp": "Gateway: image, start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/gateway-config.test.mjs",
+     "grupp": "Prov för Gateway-start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/runtime-bundle.test.mjs",
+     "grupp": "Prov för Gateway-start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/runtime-bundle/knowledge/openclaw-sources.md",
+     "grupp": "Labbets chattroll och bakade kunskapsfiler"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/runtime-bundle/manifest.json",
+     "grupp": "Gateway: image, start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/runtime-bundle/README.md",
+     "grupp": "Dokumentation och videoregistermall"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/runtime-bundle/roles/croupier-director.md",
+     "grupp": "Körprompter för produktens två roller och operatörsrollen"
+    },
+    {
+     "fil": "services/openclaw/lab/deploy/start-gateway.test.mjs",
+     "grupp": "Prov för Gateway-start, konfiguration och rolleverans"
+    },
+    {
+     "fil": "services/openclaw/lab/public/app.mjs",
+     "grupp": "Labbets webbgränssnitt"
+    },
+    {
+     "fil": "services/openclaw/lab/public/index.html",
+     "grupp": "Labbets webbgränssnitt"
+    },
+    {
+     "fil": "services/openclaw/lab/public/styles.css",
+     "grupp": "Labbets webbgränssnitt"
+    },
+    {
+     "fil": "services/openclaw/lab/README.md",
+     "grupp": "Dokumentation och videoregistermall"
+    },
+    {
+     "fil": "services/openclaw/lab/schemas/catalog.schema.json",
+     "grupp": "Labbkatalog, scenarier, katalogsparning, scheman och kontrollskript"
+    },
+    {
+     "fil": "services/openclaw/lab/schemas/event.schema.json",
+     "grupp": "Labbkatalog, scenarier, katalogsparning, scheman och kontrollskript"
+    },
+    {
+     "fil": "services/openclaw/lab/schemas/observed-chat.schema.json",
+     "grupp": "Labbkatalog, scenarier, katalogsparning, scheman och kontrollskript"
+    },
+    {
+     "fil": "services/openclaw/lab/test/chat-clip-conditions.test.mjs",
+     "grupp": "Prov för dealertal, persona och klippråd"
+    },
+    {
+     "fil": "services/openclaw/lab/test/dashboard-proxy.test.mjs",
+     "grupp": "Native OpenClaw-dashboard genom Director"
+    },
+    {
+     "fil": "services/openclaw/lab/test/dealer-chat-persona.test.mjs",
+     "grupp": "Prov för dealertal, persona och klippråd"
+    },
+    {
+     "fil": "services/openclaw/lab/test/gateway-rpc.test.mjs",
+     "grupp": "Fjärradministration av agentroller (modell, texter, verktyg, skills)"
+    },
+    {
+     "fil": "services/openclaw/lab/test/product-speech.test.mjs",
+     "grupp": "Prov för dealertal, persona och klippråd"
+    },
+    {
+     "fil": "services/openclaw/lab/test/speech-routing.test.mjs",
+     "grupp": "Prov för dealertal, persona och klippråd"
+    },
+    {
+     "fil": "services/openclaw/lab/test/studio-admin-roles.test.mjs",
+     "grupp": "Fjärradministration av agentroller (modell, texter, verktyg, skills)"
+    },
+    {
+     "fil": "services/openclaw/lab/test/studio-admin.test.mjs",
+     "grupp": "Fjärradministration av agentroller (modell, texter, verktyg, skills)"
+    },
+    {
+     "fil": "services/openclaw/lab/test/studio-endpoints.test.mjs",
+     "grupp": "Prov för dealertal, persona och klippråd"
+    },
+    {
+     "fil": "services/openclaw/README.md",
+     "grupp": "Dokumentation och videoregistermall"
+    }
+   ]
+  },
+  {
+   "id": "paket-ovrigt",
+   "omrade": "paket-ovrigt",
+   "filer": [
+    {
+     "fil": "packages/director/admin-error.mjs",
+     "grupp": "OpenClaw: agentadministration i Admin"
+    },
+    {
+     "fil": "packages/director/companion-personas.mjs",
+     "grupp": "Påhittade teamkaraktärer och dikter"
+    },
+    {
+     "fil": "packages/director/configuration.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/conversation-memory.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/dashboard-handoff-contract.mjs",
+     "grupp": "OpenClaw: agentadministration i Admin"
+    },
+    {
+     "fil": "packages/director/generated-speech-text.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/openclaw.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/product-probe.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/speech-routing.mjs",
+     "grupp": "OpenClaw: tal, chatt, minne och prober"
+    },
+    {
+     "fil": "packages/director/studio-admin-contract.mjs",
+     "grupp": "OpenClaw: agentadministration i Admin"
+    },
+    {
+     "fil": "packages/operators/README.md",
+     "grupp": "Paketens README-filer"
+    },
+    {
+     "fil": "packages/storage/README.md",
+     "grupp": "Paketens README-filer"
+    },
+    {
+     "fil": "packages/studio-access/README.md",
+     "grupp": "Paketens README-filer"
+    },
+    {
+     "fil": "packages/studio-registry/README.md",
+     "grupp": "Paketens README-filer"
+    },
+    {
+     "fil": "packages/studio-registry/server/local-project-reader.mjs",
+     "grupp": "Lokala authoring- och fixturläsare"
+    },
+    {
+     "fil": "packages/studio-registry/server/managed-media-contract.d.mts",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/studio-registry/server/media-blob-index.mjs",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/studio-registry/server/moving-speech-registration.mjs",
+     "grupp": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU"
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-core.d.mts",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-core.mjs",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-reader.mjs",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/studio-registry/server/repliker-contract.mjs",
+     "grupp": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU"
+    },
+    {
+     "fil": "packages/studio-registry/server/snabb-omgor.mjs",
+     "grupp": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU"
+    },
+    {
+     "fil": "packages/studio-registry/server/video-manifest.mjs",
+     "grupp": "Körtidskatalog över media"
+    },
+    {
+     "fil": "packages/ui/fonts/big-shoulders-latin-wght-normal.woff2",
+     "grupp": "Spelklientens typsnitt och licenser"
+    },
+    {
+     "fil": "packages/ui/fonts/bigshoulders-OFL.txt",
+     "grupp": "Spelklientens typsnitt och licenser"
+    },
+    {
+     "fil": "packages/ui/fonts/inter-OFL.txt",
+     "grupp": "Spelklientens typsnitt och licenser"
+    },
+    {
+     "fil": "packages/ui/fonts/jetbrains-mono-latin-wght-normal.woff2",
+     "grupp": "Spelklientens typsnitt och licenser"
+    },
+    {
+     "fil": "packages/ui/fonts/jetbrainsmono-OFL.txt",
+     "grupp": "Spelklientens typsnitt och licenser"
+    },
+    {
+     "fil": "packages/ui/reveal.d.mts",
+     "grupp": "Designsystem: tokens, rörelse och temaval"
+    },
+    {
+     "fil": "packages/ui/theme-mode.d.mts",
+     "grupp": "Designsystem: tokens, rörelse och temaval"
+    }
+   ]
+  },
+  {
+   "id": "presentation-1",
+   "omrade": "presentation",
+   "filer": [
+    {
+     "fil": "packages/presentation/compositor/compositor.js",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/compositor/geometry.js",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-animation-profile.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-audio.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-audio.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-experience.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-materials.mjs",
+     "grupp": "Namngivet bords- och bakgrundsmaterial"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-pan.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-pan.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-playback-policy.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-scene-experience.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-scene-experience.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-scene-schedule.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/background-scene-schedule.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/contracts/budget-line.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/chat-clip-conditions.mjs",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-direction.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-fit-measure.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-fit-status.d.mts",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-fit-status.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-naming.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/clip-tiers.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/composition-settings.d.mts",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-chat-persona.d.mts",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-clip-guide.d.mts",
+     "grupp": "Klippguide för visning"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-clip-guide.mjs",
+     "grupp": "Klippguide för visning"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-compositing.d.mts",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-compositing.mjs",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-framing.d.mts",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-framing.mjs",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-media-features.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-sets.d.mts",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-source-fit.d.mts",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-source-fit.mjs",
+     "grupp": "Dealerlagrets ritning ur grönskärmsfilm"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-speech-profile.d.mts",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-speech-profile.mjs",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-voice-catalog.d.mts",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-voice-catalog.json",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-voice-catalog.mjs",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-voice-profile.d.mts",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/dealer-voice-profile.mjs",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/default-voice-profile.mjs",
+     "grupp": "Röstprofil och röstkatalog"
+    },
+    {
+     "fil": "packages/presentation/contracts/engine-signals.mjs",
+     "grupp": "Signalkontrakt som dokumentation"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-bank-bindings.mjs",
+     "grupp": "Filmat material: täckning och serverkontroll"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profile.mjs",
+     "grupp": "Filmat givformat i klienten"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profiles/kevin-astrid2-99d6447b.mjs",
+     "grupp": "Filmbanker (Kevins inbäddade profiler)"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
+     "grupp": "Filmbanker (Kevins inbäddade profiler)"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profiles/registry.d.mts",
+     "grupp": "Filmbanksregister"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profiles/studio-profile.d.mts",
+     "grupp": "Filmat givformat i klienten"
+    },
+    {
+     "fil": "packages/presentation/contracts/filmed-profiles/studio-profile.mjs",
+     "grupp": "Filmat givformat i klienten"
+    },
+    {
+     "fil": "packages/presentation/contracts/game-lanes.d.mts",
+     "grupp": "Scenens lane-begrepp och spelval"
+    },
+    {
+     "fil": "packages/presentation/contracts/layer-asset-contract.d.mts",
+     "grupp": "Materialfilers kontrakt och uppladdningsfel"
+    },
+    {
+     "fil": "packages/presentation/contracts/lobby-media.d.mts",
+     "grupp": "Lobbymedia för dealern"
+    },
+    {
+     "fil": "packages/presentation/contracts/material-availability.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/material-catalog.d.mts",
+     "grupp": "Namngivet bords- och bakgrundsmaterial"
+    },
+    {
+     "fil": "packages/presentation/contracts/media-inventory.d.mts",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/media-standard-v3.d.mts",
+     "grupp": "Bordsstandard och V3-manifest"
+    },
+    {
+     "fil": "packages/presentation/contracts/moving-drift/moving-drift-admin.d.mts",
+     "grupp": "Talets drift: GPU-banker och kostnadsjournal"
+    },
+    {
+     "fil": "packages/presentation/contracts/moving-drift/moving-drift-warm.mjs",
+     "grupp": "Talets drift: GPU-banker och kostnadsjournal"
+    },
+    {
+     "fil": "packages/presentation/contracts/native-room-filmed-choices.mjs",
+     "grupp": "Filmat givformat i klienten"
+    },
+    {
+     "fil": "packages/presentation/contracts/policies/probe-policy.seed.json",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/contracts/policies/project.seed.json",
+     "grupp": "Studions seedprojekt"
+    },
+    {
+     "fil": "packages/presentation/contracts/policies/studio-contract.json",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/contracts/presentation-layers.d.mts",
+     "grupp": "Fryst lagerpaket (scen och dealer i publiceringen)"
+    },
+    {
+     "fil": "packages/presentation/contracts/probe-fixtures.d.mts",
+     "grupp": "Fiktiva provdata"
+    },
+    {
+     "fil": "packages/presentation/contracts/probe-fixtures.mjs",
+     "grupp": "Fiktiva provdata"
+    },
+    {
+     "fil": "packages/presentation/contracts/probe-policy.d.mts",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/contracts/recorded-line-texts.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/recorded-speech.d.mts",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/recorded-take-voice.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/roulette-idle-contract.d.mts",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "packages/presentation/contracts/roulette-idle-contract.mjs",
+     "grupp": "Roulette"
+    }
+   ]
+  },
+  {
+   "id": "presentation-2",
+   "omrade": "presentation",
+   "filer": [
+    {
+     "fil": "packages/presentation/contracts/roulette-media.mjs",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "packages/presentation/contracts/roulette-start-contract.d.mts",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "packages/presentation/contracts/roulette-start-contract.mjs",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "packages/presentation/contracts/scene-details.d.mts",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/contracts/scene-standard.d.mts",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/contracts/scene-transitions.mjs",
+     "grupp": "Sko- och entréövergångar"
+    },
+    {
+     "fil": "packages/presentation/contracts/schemas/idle-policy.schema.json",
+     "grupp": "Scheman utan körande läsare"
+    },
+    {
+     "fil": "packages/presentation/contracts/schemas/probe-policy.schema.json",
+     "grupp": "Scheman utan körande läsare"
+    },
+    {
+     "fil": "packages/presentation/contracts/schemas/studio.schema.json",
+     "grupp": "Scheman utan körande läsare"
+    },
+    {
+     "fil": "packages/presentation/contracts/schemas/video.schema.json",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/seed-events.mjs",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/contracts/speech-journal-constants.mjs",
+     "grupp": "Talets drift: GPU-banker och kostnadsjournal"
+    },
+    {
+     "fil": "packages/presentation/contracts/speech-lines.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/speech-reply-library.mjs",
+     "grupp": "Svarsbank för tal"
+    },
+    {
+     "fil": "packages/presentation/contracts/speech-slot-bindings.d.mts",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/standard-appearance.d.mts",
+     "grupp": "Spelarens val av bord och bakgrund"
+    },
+    {
+     "fil": "packages/presentation/contracts/standard-appearance.mjs",
+     "grupp": "Spelarens val av bord och bakgrund"
+    },
+    {
+     "fil": "packages/presentation/contracts/studio-model.d.mts",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/contracts/studio-speech.d.mts",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/studio-speech.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/contracts/table-standard.d.mts",
+     "grupp": "Bordsstandard och V3-manifest"
+    },
+    {
+     "fil": "packages/presentation/contracts/table-standard.mjs",
+     "grupp": "Bordsstandard och V3-manifest"
+    },
+    {
+     "fil": "packages/presentation/contracts/video-intake.d.mts",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/contracts/video-intake.mjs",
+     "grupp": "Klippintag, namngivning och klippassning"
+    },
+    {
+     "fil": "packages/presentation/README.md",
+     "grupp": "Paketets README"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-backdrop.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-experience-clock.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-experience.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-experience.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-pan.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-pan.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-playback.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-playback.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-zones.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/background-zones.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/composition-anchors.d.mts",
+     "grupp": "Scenkompositor (lagerscenen vid bordet)"
+    },
+    {
+     "fil": "packages/presentation/runtime/filmed-deal-coverage.mjs",
+     "grupp": "Filmat material: täckning och serverkontroll"
+    },
+    {
+     "fil": "packages/presentation/runtime/generated-speech-player.mjs",
+     "grupp": "Genererat och rörligt tal i klienten"
+    },
+    {
+     "fil": "packages/presentation/runtime/idle-policy.d.mts",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/runtime/idle-policy.mjs",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/runtime/idle-rotation.mjs",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/runtime/lab-speech-bridge.mjs",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/runtime/legacy-standard-variants.mjs",
+     "grupp": "Pensionerade klippreferenser"
+    },
+    {
+     "fil": "packages/presentation/runtime/media-family-policy.d.mts",
+     "grupp": "Videoval per händelse och mediafamiljer"
+    },
+    {
+     "fil": "packages/presentation/runtime/media-family-policy.mjs",
+     "grupp": "Videoval per händelse och mediafamiljer"
+    },
+    {
+     "fil": "packages/presentation/runtime/moving-speech-player.mjs",
+     "grupp": "Genererat och rörligt tal i klienten"
+    },
+    {
+     "fil": "packages/presentation/runtime/moving-speech-source-frames.mjs",
+     "grupp": "Genererat och rörligt tal i klienten"
+    },
+    {
+     "fil": "packages/presentation/runtime/published-scene.mjs",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "packages/presentation/runtime/recorded-speech-selection.mjs",
+     "grupp": "Inspelat tal och repliker"
+    },
+    {
+     "fil": "packages/presentation/runtime/registered-idle-policy.mjs",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/runtime/registered-idle.mjs",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/runtime/scene-still.d.mts",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/scene-still.mjs",
+     "grupp": "Levande och panorerbara bakgrunder"
+    },
+    {
+     "fil": "packages/presentation/runtime/scene-transitions.mjs",
+     "grupp": "Sko- och entréövergångar"
+    },
+    {
+     "fil": "packages/presentation/runtime/shoe-transitions.mjs",
+     "grupp": "Sko- och entréövergångar"
+    },
+    {
+     "fil": "packages/presentation/runtime/speech-pose-gate.mjs",
+     "grupp": "Genererat och rörligt tal i klienten"
+    },
+    {
+     "fil": "packages/presentation/runtime/speech-stream-client.mjs",
+     "grupp": "Genererat och rörligt tal i klienten"
+    },
+    {
+     "fil": "packages/presentation/server/default-video-bindings.mjs",
+     "grupp": "Videoval per händelse och mediafamiljer"
+    },
+    {
+     "fil": "packages/presentation/server/director-transport.mjs",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/server/frozen-dealer-idle.d.mts",
+     "grupp": "Fryst lagerpaket (scen och dealer i publiceringen)"
+    },
+    {
+     "fil": "packages/presentation/server/frozen-presentation-capture.d.mts",
+     "grupp": "Fryst lagerpaket (scen och dealer i publiceringen)"
+    },
+    {
+     "fil": "packages/presentation/server/idle-advice.mjs",
+     "grupp": "Chatt, persona och OpenClaw/Director"
+    },
+    {
+     "fil": "packages/presentation/server/moving-speech-endpoints.mjs",
+     "grupp": "Talets drift: GPU-banker och kostnadsjournal"
+    },
+    {
+     "fil": "packages/presentation/server/refresh-frozen-dealer-idle.mjs",
+     "grupp": "Fryst lagerpaket (scen och dealer i publiceringen)"
+    },
+    {
+     "fil": "packages/presentation/server/registered-idle-rules.mjs",
+     "grupp": "Viloklipp (idle)"
+    },
+    {
+     "fil": "packages/presentation/server/selection.mjs",
+     "grupp": "Videoval per händelse och mediafamiljer"
+    },
+    {
+     "fil": "packages/presentation/server/speech-journal-lease.mjs",
+     "grupp": "Talets drift: GPU-banker och kostnadsjournal"
+    },
+    {
+     "fil": "packages/presentation/server/speech-reply-library.d.mts",
+     "grupp": "Svarsbank för tal"
+    },
+    {
+     "fil": "packages/presentation/server/studio-policy-runtime.mjs",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/server/studio-project-bindings.mjs",
+     "grupp": "Studions projektdokument och spelpolicy"
+    },
+    {
+     "fil": "packages/presentation/server/video-bindings.mjs",
+     "grupp": "Videoval per händelse och mediafamiljer"
+    }
+   ]
+  },
+  {
+   "id": "prov-media-1",
+   "omrade": "prov-media",
+   "filer": [
+    {
+     "fil": "test/fixtures/background-audio.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/fixtures/clip-fit-noise.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/fixtures/copy-openclaw-runtime.mjs",
+     "grupp": "Hjälpare för OpenClaw- och leveransprov"
+    },
+    {
+     "fil": "test/fixtures/k04-shared-room-runtime.mjs",
+     "grupp": "Avslutad K04-QA för delat rum"
+    },
+    {
+     "fil": "test/fixtures/moving-budget-sql-checks.mjs",
+     "grupp": "Lagerkontroller i riktig PostgreSQL för Studio, media och GPU-budget"
+    },
+    {
+     "fil": "test/fixtures/moving-capacity.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/fixtures/moving-drift-executor-sql-checks.mjs",
+     "grupp": "Lagerkontroller i riktig PostgreSQL för Studio, media och GPU-budget"
+    },
+    {
+     "fil": "test/fixtures/moving-source-mp4.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/fixtures/moving-speech-frame-layer.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/fixtures/moving-speech-player.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/fixtures/native-receipts.mjs",
+     "grupp": "Lokal filmuppspelning i spelklienten med dagens dealrar"
+    },
+    {
+     "fil": "test/fixtures/native-table-fake-pool.mjs",
+     "grupp": "PostgreSQL-testkit (PGlite, roller, fejkpool, motor-QA)"
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-lock-sql-checks.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-runner.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/fixtures/runtime-retirement-sql-checks.mjs",
+     "grupp": "Lagerkontroller i riktig PostgreSQL för Studio, media och GPU-budget"
+    },
+    {
+     "fil": "test/fixtures/runtime-speech-provenance-sql-checks.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/fixtures/runtime-speech-provenance.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/fixtures/snabb-delivery.mjs",
+     "grupp": "Fixturer som beskriver dagens dealrar, bord, bakgrunder och klippbanker"
+    },
+    {
+     "fil": "test/fixtures/speech-replies.mjs",
+     "grupp": "Svarsbibliotek för tal"
+    },
+    {
+     "fil": "test/fixtures/synthetic-dealer.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/media/background-audio.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/media/clip-fit-measurement.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/media/dealer-clip-guide.mjs",
+     "grupp": "Klippguide och klippsökning för dagens skapandekedja"
+    },
+    {
+     "fil": "test/media/lobby-media-derivation.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/media/material-catalog.mjs",
+     "grupp": "Materialkatalog för dagens bord och miljöer"
+    },
+    {
+     "fil": "test/media/neon-runtime-catalog.mjs",
+     "grupp": "Uppladdning, inspektion och privat leverans av dealermedia"
+    },
+    {
+     "fil": "test/media/runtime-media-catalog.mjs",
+     "grupp": "Dagens mediaregister, engångsimport och pensionerade adresser"
+    },
+    {
+     "fil": "test/media/runtime-media-import.mjs",
+     "grupp": "Dagens mediaregister, engångsimport och pensionerade adresser"
+    },
+    {
+     "fil": "test/media/runtime-retirement-runner.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/media/runtime-speech-provenance.mjs",
+     "grupp": "Radering av Blob-objekt (retirement)"
+    },
+    {
+     "fil": "test/presentation/filmed/factory-filmed-profile.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-action-ownership.mjs",
+     "grupp": "Filmad giv: val, varianter och avläsare"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-choices.mjs",
+     "grupp": "Filmad giv: val, varianter och avläsare"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-coverage.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-selection.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-sequence.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-deal-variant.mjs",
+     "grupp": "Filmad giv: val, varianter och avläsare"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-profile.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-variant-publication.mjs",
+     "grupp": "Filmad giv: val, varianter och avläsare"
+    },
+    {
+     "fil": "test/presentation/filmed/filmed-variant-readers.mjs",
+     "grupp": "Filmad giv: val, varianter och avläsare"
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-dealer-events.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-dealer-idle.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/filmed/frozen-presentation-capture.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/filmed/standard-bank-filmed-profile.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/filmed/studio-filmed-profile.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/layout/background-backdrop.mjs",
+     "grupp": "Dagens bordslayout, kortöverlägg och utseende"
+    },
+    {
+     "fil": "test/presentation/layout/background-experience.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/background-pan.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/background-playback-policy.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/background-playback.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/card-view.mjs",
+     "grupp": "Dagens bordslayout, kortöverlägg och utseende"
+    },
+    {
+     "fil": "test/presentation/layout/clip-fit-measure.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/composition-anchors.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/dealer-source-fit.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/layout/filmed-table-projection.mjs",
+     "grupp": "Kevins filmbanker och klippbundna filmprofiler"
+    },
+    {
+     "fil": "test/presentation/layout/scene-layout-publication.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/preview/studio-clip-fit.mjs",
+     "grupp": "Studios förhandsmätning av klipp och lobbybild"
+    },
+    {
+     "fil": "test/presentation/preview/studio-lobby-media.mjs",
+     "grupp": "Studios förhandsmätning av klipp och lobbybild"
+    },
+    {
+     "fil": "test/presentation/runtime/background-zones.mjs",
+     "grupp": "Scenkomposition, bakgrundsmotor och klippanpassning"
+    },
+    {
+     "fil": "test/presentation/runtime/clip-direction.mjs",
+     "grupp": "Klippguide och klippsökning för dagens skapandekedja"
+    },
+    {
+     "fil": "test/presentation/runtime/dealer-version-switcher.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/engine-signals.mjs",
+     "grupp": "Händelser från motorn till presentation och partner"
+    },
+    {
+     "fil": "test/presentation/runtime/idle-rotation.mjs",
+     "grupp": "Idle-rotation för en namngiven dealer"
+    },
+    {
+     "fil": "test/presentation/runtime/lobby-media.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/native-observation-publisher.mjs",
+     "grupp": "Händelser från motorn till presentation och partner"
+    },
+    {
+     "fil": "test/presentation/runtime/native-observation.mjs",
+     "grupp": "Händelser från motorn till presentation och partner"
+    },
+    {
+     "fil": "test/presentation/runtime/native-room-game-material.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-capabilities.mjs",
+     "grupp": "Versionerade paketläsare och gamla paketformat"
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-capability-contract.mjs",
+     "grupp": "Versionerade paketläsare och gamla paketformat"
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-material-game.mjs",
+     "grupp": "Materialkatalog för dagens bord och miljöer"
+    },
+    {
+     "fil": "test/presentation/runtime/presentation-select-dealers.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/registered-cloud-idle.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/registered-cloud-playback.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    }
+   ]
+  },
+  {
+   "id": "prov-media-2",
+   "omrade": "prov-media",
+   "filer": [
+    {
+     "fil": "test/presentation/runtime/registered-idle-rules.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/registered-idle.mjs",
+     "grupp": "Dealerval, inträde och idle i spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/scene-transition-slots.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/silent-gesture-slots.mjs",
+     "grupp": "Fryst publicering av dealer till spelet"
+    },
+    {
+     "fil": "test/presentation/runtime/table-music.mjs",
+     "grupp": "Klientens hjälpmoduler för avbrott, videobuffert, ljud och musik"
+    },
+    {
+     "fil": "test/presentation/theme/admin-tailwind.mjs",
+     "grupp": "Tema och CSS-kontrakt för dagens gränssnitt"
+    },
+    {
+     "fil": "test/presentation/theme/ui-motion.mjs",
+     "grupp": "Tema och CSS-kontrakt för dagens gränssnitt"
+    },
+    {
+     "fil": "test/presentation/theme/ui-tokens.mjs",
+     "grupp": "Tema och CSS-kontrakt för dagens gränssnitt"
+    },
+    {
+     "fil": "test/speech/chat/chat-decision-player.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/chat-presentation-context.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/chat-response.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/dealer-chat-visibility.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/openclaw-chat-contract.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/player-chat-memory.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/player-probe.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/product-chat-http.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/registered-chat-context.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/registered-chat-memory.mjs",
+     "grupp": "Dealerchatt, minne och sond (OpenClaw)"
+    },
+    {
+     "fil": "test/speech/chat/speech-reply-library.mjs",
+     "grupp": "Svarsbibliotek för tal"
+    },
+    {
+     "fil": "test/speech/chat/speech-reply-repository.mjs",
+     "grupp": "Svarsbibliotek för tal"
+    },
+    {
+     "fil": "test/speech/generated/cartesia-source.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/dealer-speech-reference.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/dealer-speech-runtime.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/elevenlabs-source.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-chat.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-session.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-stream-player.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/generated-speech-stream.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/lab-speech-bridge.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/postgres-speech-journal.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/relay.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/speech-journal-runtime.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/generated/speech-startup.mjs",
+     "grupp": "Genererat tal: leverantörer, ström, journal och relä"
+    },
+    {
+     "fil": "test/speech/moving/build-moving-speech-bank.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/dealer-moving-speech-runtime.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-controller.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-diagnostics.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-executor.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-observer.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-drift-warm.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-bank-artifacts.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-bank.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-budget.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-capacity.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-deal-integration.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-deal-plan.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-frame-layer.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-idle-plan.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-opening-deal.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-pcm.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-plan.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-platform-callback.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-player.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-registry.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-room-relay.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-room-source.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-runpod.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-runtime.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-session.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-source-frames.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-sources.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-stream-checks.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-transport.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/moving-speech-trial.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/platform-moving-speech.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/moving/postgres-moving-drift.mjs",
+     "grupp": "Rörligt tal: bank, plan, GPU-drift och spelare"
+    },
+    {
+     "fil": "test/speech/playback/recorded-speech-selection.mjs",
+     "grupp": "Inspelade repliker och talkö"
+    },
+    {
+     "fil": "test/speech/playback/recorded-speech.mjs",
+     "grupp": "Inspelade repliker och talkö"
+    },
+    {
+     "fil": "test/speech/playback/speech-playback.mjs",
+     "grupp": "Inspelade repliker och talkö"
+    },
+    {
+     "fil": "test/speech/playback/speech-pose-gate.mjs",
+     "grupp": "Inspelade repliker och talkö"
+    },
+    {
+     "fil": "test/storage/prepare-lissabon-retirement.mjs",
+     "grupp": "Avslutade engångsmigreringar och deras förberedare"
+    },
+    {
+     "fil": "test/storage/prepare-shared-schema.mjs",
+     "grupp": "Avslutade engångsmigreringar och deras förberedare"
+    }
+   ]
+  },
+  {
+   "id": "prov-ovrigt",
+   "omrade": "prov-ovrigt",
+   "filer": [
+    {
+     "fil": "test/blackjack/blackjack-feedback.mjs",
+     "grupp": "Utfallsordning, avräkningstext och utdata från bordet"
+    },
+    {
+     "fil": "test/delivery/auto-clean.mjs",
+     "grupp": "Worktrees och överlämningar"
+    },
+    {
+     "fil": "test/delivery/browser-runtime-bindings.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-admin-imports.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-all.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-documentation.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-environment-variables.mjs",
+     "grupp": "Miljöer, deploy och molnkonfiguration"
+    },
+    {
+     "fil": "test/delivery/check-no-sqlite.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-orphan-tests.mjs",
+     "grupp": "Commit-hookar och svitkörning"
+    },
+    {
+     "fil": "test/delivery/check-repo-limits.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-terminology.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-test-locks.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/check-ui-rules.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/ci-changes.mjs",
+     "grupp": "Git-, merge- och PR-flödet"
+    },
+    {
+     "fil": "test/delivery/clean-worktrees.mjs",
+     "grupp": "Worktrees och överlämningar"
+    },
+    {
+     "fil": "test/delivery/gitguardian-read.mjs",
+     "grupp": "Hemlighets- och säkerhetsavläsning"
+    },
+    {
+     "fil": "test/delivery/github-workflow.mjs",
+     "grupp": "Git-, merge- och PR-flödet"
+    },
+    {
+     "fil": "test/delivery/image-inventory.mjs",
+     "grupp": "Talkedjans drift: budget, logg, status och GPU-images"
+    },
+    {
+     "fil": "test/delivery/inbox.mjs",
+     "grupp": "Git-, merge- och PR-flödet"
+    },
+    {
+     "fil": "test/delivery/merge-train.mjs",
+     "grupp": "Git-, merge- och PR-flödet"
+    },
+    {
+     "fil": "test/delivery/portable-workflows.mjs",
+     "grupp": "Worktrees och överlämningar"
+    },
+    {
+     "fil": "test/delivery/precommit-checks.mjs",
+     "grupp": "Commit-hookar och svitkörning"
+    },
+    {
+     "fil": "test/delivery/precommit-ledger.mjs",
+     "grupp": "Commit-hookar och svitkörning"
+    },
+    {
+     "fil": "test/delivery/provider-profile.mjs",
+     "grupp": "Leverantörskonton och nycklar"
+    },
+    {
+     "fil": "test/delivery/qa-process-guard.mjs",
+     "grupp": "Isolerad PostgreSQL-provrigg"
+    },
+    {
+     "fil": "test/delivery/regression-group.mjs",
+     "grupp": "Commit-hookar och svitkörning"
+    },
+    {
+     "fil": "test/delivery/repository-files.mjs",
+     "grupp": "Commit-hookar och svitkörning"
+    },
+    {
+     "fil": "test/delivery/retention-archive.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/security-status.mjs",
+     "grupp": "Hemlighets- och säkerhetsavläsning"
+    },
+    {
+     "fil": "test/delivery/tal-budget.mjs",
+     "grupp": "Talkedjans drift: budget, logg, status och GPU-images"
+    },
+    {
+     "fil": "test/delivery/tal-logg.mjs",
+     "grupp": "Talkedjans drift: budget, logg, status och GPU-images"
+    },
+    {
+     "fil": "test/delivery/tal-status.mjs",
+     "grupp": "Talkedjans drift: budget, logg, status och GPU-images"
+    },
+    {
+     "fil": "test/delivery/toolchain-versions.mjs",
+     "grupp": "Regel- och städkontroller för dagens repo"
+    },
+    {
+     "fil": "test/delivery/worktree-deps.mjs",
+     "grupp": "Worktrees och överlämningar"
+    },
+    {
+     "fil": "test/operators/republish-rooms.mjs",
+     "grupp": "Engångskörning: republicera rum"
+    },
+    {
+     "fil": "test/README.md",
+     "grupp": "Provguiden"
+    },
+    {
+     "fil": "test/rooms/dealer-playback-condition.mjs",
+     "grupp": "Dealerchatt och personaval i rummet"
+    },
+    {
+     "fil": "test/rooms/shared-room-chat.mjs",
+     "grupp": "Dealerchatt och personaval i rummet"
+    },
+    {
+     "fil": "test/rooms/shared-room-filmed-steps.mjs",
+     "grupp": "Filmpresentation och mediabehörighet i rummet"
+    },
+    {
+     "fil": "test/rooms/shared-room-opening-line.mjs",
+     "grupp": "Talade repliker vid bordet"
+    },
+    {
+     "fil": "test/rooms/shared-room-opening-speech.mjs",
+     "grupp": "Talade repliker vid bordet"
+    },
+    {
+     "fil": "test/rooms/shared-room-presentation-selection.mjs",
+     "grupp": "Dealerchatt och personaval i rummet"
+    },
+    {
+     "fil": "test/rooms/shared-room-presentation-speech.mjs",
+     "grupp": "Talade repliker vid bordet"
+    },
+    {
+     "fil": "test/rooms/shared-room-qa-context.mjs",
+     "grupp": "F11-acceptansens observatör"
+    },
+    {
+     "fil": "test/rooms/shared-room-scene-transitions.mjs",
+     "grupp": "Layout, markup och tema för dagens bordsklient"
+    },
+    {
+     "fil": "test/rooms/studio-lab-session.mjs",
+     "grupp": "Studios labbsession mot motorn"
+    },
+    {
+     "fil": "test/rooms/table-console.mjs",
+     "grupp": "Layout, markup och tema för dagens bordsklient"
+    },
+    {
+     "fil": "test/system-map/fixtures/observation-export.mjs",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/fixtures/ui.cjs",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_atlas.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_catalogue_versions.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_environments.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_kretslopp.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_observation_export.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_shared_coverage.py",
+     "grupp": "Atlas systemkartan"
+    },
+    {
+     "fil": "test/system-map/test_system_map.py",
+     "grupp": "Atlas systemkartan"
+    }
+   ]
+  },
+  {
+   "id": "regler-dokument",
+   "omrade": "regler-dokument",
+   "filer": [
+    {
+     "fil": ".cursor/rules/scoutgaming.mdc",
+     "grupp": "IDE-ingångsfiler"
+    },
+    {
+     "fil": ".windsurf/rules/scoutgaming.md",
+     "grupp": "IDE-ingångsfiler"
+    },
+    {
+     "fil": "CLAUDE.md",
+     "grupp": "IDE-ingångsfiler"
+    },
+    {
+     "fil": "docs/AI/openclaw/DASHBOARD-SV.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/AI/openclaw/DEPLOYMENT.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/AI/openclaw/OPENCLAW-DOCS.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/AI/openclaw/PRODUCT-SPEECH-DEPLOYMENT-SV.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/AI/openclaw/README.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/AI/README.md",
+     "grupp": "OpenClaw och AI-dokument"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-astrid-och-kevin-rester.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-kevin-staging-vs-main.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-sa-arbetar-kevin-och-emil.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-slat-gron-bank-prov.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-talhandelser-och-talko.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-07-versioner-for-material-och-dealers.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/2026-11-08-rundgrans-fasnamn.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/findings/README.md",
+     "grupp": "Daterade fynd"
+    },
+    {
+     "fil": "docs/games/blackjack/DEALERBANK.md",
+     "grupp": "Dealerkedjan och uppspelningskontrakt"
+    },
+    {
+     "fil": "docs/games/KLIPP-OCH-FORMAT.md",
+     "grupp": "Dealerkedjan och uppspelningskontrakt"
+    },
+    {
+     "fil": "docs/games/README.md",
+     "grupp": "Speldokumentindex"
+    },
+    {
+     "fil": "docs/games/roulette/KLIPPKARTA.md",
+     "grupp": "Rouletteguider"
+    },
+    {
+     "fil": "docs/games/roulette/TEKNIK.md",
+     "grupp": "Rouletteguider"
+    },
+    {
+     "fil": "docs/games/roulette/UTFALLSFILMER.md",
+     "grupp": "Rouletteguider"
+    },
+    {
+     "fil": "docs/incidents/2026-10-31-clean-repository-plan.md",
+     "grupp": "Incidentunderlag om Git-historiken"
+    },
+    {
+     "fil": "docs/media/DEALERKEDJAN.md",
+     "grupp": "Dealerkedjan och uppspelningskontrakt"
+    },
+    {
+     "fil": "docs/media/PAOW-BANK-ACCEPTANCE.template.json",
+     "grupp": "Pausad PAOW-bankkörning"
+    },
+    {
+     "fil": "docs/media/PAOW-BANK-KORNING.md",
+     "grupp": "Pausad PAOW-bankkörning"
+    },
+    {
+     "fil": "docs/media/PRESENTATION-RUNTIME.md",
+     "grupp": "Dealerkedjan och uppspelningskontrakt"
+    },
+    {
+     "fil": "docs/media/RORLIGT-TAL-FELSOKNING.md",
+     "grupp": "Talkedjan: guider"
+    },
+    {
+     "fil": "docs/media/TAL-KALLOR.md",
+     "grupp": "Talkedjan: guider"
+    },
+    {
+     "fil": "docs/operations/ENV-FILES.md",
+     "grupp": "Env-filer steg för steg"
+    },
+    {
+     "fil": "docs/operations/IMAGES.md",
+     "grupp": "GPU-imagebokföring"
+    },
+    {
+     "fil": "docs/plans/ADMIN-NY.md",
+     "grupp": "Plan: ny Admin i tre steg"
+    },
+    {
+     "fil": "docs/plans/ARBETSFÖRDELNING.md",
+     "grupp": "Övriga avslutade planer och kvitton"
+    },
+    {
+     "fil": "docs/plans/framtida/README.md",
+     "grupp": "Framtida kommersiell spelväg"
+    },
+    {
+     "fil": "docs/plans/organisation/F11-DRIFTKVITTO.md",
+     "grupp": "Övriga avslutade planer och kvitton"
+    },
+    {
+     "fil": "docs/plans/organisation/KORPLAN-v2.md",
+     "grupp": "Körplan och kvarvarande bolagsbindning"
+    },
+    {
+     "fil": "docs/plans/UI-UX.md",
+     "grupp": "Övriga avslutade planer och kvitton"
+    },
+    {
+     "fil": "docs/README.md",
+     "grupp": "Dokumentindex"
+    },
+    {
+     "fil": "docs/TERMINOLOGI.md",
+     "grupp": "Ordlistan"
+    },
+    {
+     "fil": "GEMINI.md",
+     "grupp": "IDE-ingångsfiler"
+    },
+    {
+     "fil": "README.md",
+     "grupp": "Repoöversikt (README)"
+    }
+   ]
+  },
+  {
+   "id": "spelklient-webb",
+   "omrade": "spelklient-webb",
+   "filer": [
+    {
+     "fil": "apps/web/api/platform-moving-speech-stream.mjs",
+     "grupp": "Socketreläer för tal och läppsynk"
+    },
+    {
+     "fil": "apps/web/app/about/about.css",
+     "grupp": "Om oss-sidan"
+    },
+    {
+     "fil": "apps/web/app/fonts/bigshoulders-OFL.txt",
+     "grupp": "Gemensamma typsnitt och deras licenser"
+    },
+    {
+     "fil": "apps/web/app/fonts/cormorantgaramond-OFL.txt",
+     "grupp": "Typsnitt i webbappen"
+    },
+    {
+     "fil": "apps/web/app/fonts/inter-OFL.txt",
+     "grupp": "Gemensamma typsnitt och deras licenser"
+    },
+    {
+     "fil": "apps/web/app/fonts/jetbrainsmono-OFL.txt",
+     "grupp": "Gemensamma typsnitt och deras licenser"
+    },
+    {
+     "fil": "apps/web/app/fonts/README.md",
+     "grupp": "Gemensamma typsnitt och deras licenser"
+    },
+    {
+     "fil": "apps/web/app/play/blackjack/route.ts",
+     "grupp": "Pensionerade speladresser"
+    },
+    {
+     "fil": "apps/web/components/about/about-lounge.tsx",
+     "grupp": "Om oss-sidan"
+    },
+    {
+     "fil": "apps/web/components/landing/card-stream.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/casino-card.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/deco.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/desktop-effects.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/hero-card.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/light-trails.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/logo-card.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/logo-laser.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/parallax-style.ts",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/parallax.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/components/landing/perspective-floor.tsx",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/lib/blackjack.ts",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/lib/decorative-motion.ts",
+     "grupp": "Landningens dekor och rörelse"
+    },
+    {
+     "fil": "apps/web/lib/utils.ts",
+     "grupp": "Knapp och klasshjälp för dagens utseende"
+    },
+    {
+     "fil": "apps/web/public/images/fantasy-card-poster.jpg",
+     "grupp": "Dekorativa bilder och filmer"
+    },
+    {
+     "fil": "apps/web/public/images/queen-hearts.jpg",
+     "grupp": "Dekorativa bilder och filmer"
+    },
+    {
+     "fil": "apps/web/public/images/queen-spades.jpg",
+     "grupp": "Dekorativa bilder och filmer"
+    },
+    {
+     "fil": "apps/web/public/videos/queen-hearts.mp4",
+     "grupp": "Dekorativa bilder och filmer"
+    },
+    {
+     "fil": "apps/web/public/videos/queen-spades.mp4",
+     "grupp": "Dekorativa bilder och filmer"
+    },
+    {
+     "fil": "apps/web/README.md",
+     "grupp": "Webbappens README"
+    },
+    {
+     "fil": "apps/web/test/landing-motion.mjs",
+     "grupp": "Prov: landningens rörelse och byggets utdata"
+    },
+    {
+     "fil": "apps/web/test/player-ui-build.mjs",
+     "grupp": "Prov: landningens rörelse och byggets utdata"
+    },
+    {
+     "fil": "apps/web/tools/player-ui-landing.html",
+     "grupp": "Gammal statisk landningsmall"
+    },
+    {
+     "fil": "apps/web/vercel.json",
+     "grupp": "Socketreläer för tal och läppsynk"
+    },
+    {
+     "fil": "services/game/public/action-placement.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/blackjack-bet-controls.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/blackjack-table-client.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/card-art.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/card-presentation/card-face-projection.js",
+     "grupp": "Kort på filmat bord"
+    },
+    {
+     "fil": "services/game/public/card-presentation/card-table-layout.js",
+     "grupp": "Kort på filmat bord"
+    },
+    {
+     "fil": "services/game/public/card-presentation/dealer-hand-occlusion.js",
+     "grupp": "Kalibreringsspår för dagens dealerfilmer"
+    },
+    {
+     "fil": "services/game/public/card-presentation/dealer-hand-tracks.js",
+     "grupp": "Kalibreringsspår för dagens dealerfilmer"
+    },
+    {
+     "fil": "services/game/public/card-presentation/filmed-table-projection.mjs",
+     "grupp": "Kort på filmat bord"
+    },
+    {
+     "fil": "services/game/public/card-presentation/package.json",
+     "grupp": "Kort på filmat bord"
+    },
+    {
+     "fil": "services/game/public/card-presentation/README.md",
+     "grupp": "Klientens README-filer"
+    },
+    {
+     "fil": "services/game/public/card-presentation/renderer-support.js",
+     "grupp": "Kort på filmat bord"
+    },
+    {
+     "fil": "services/game/public/chat-decision-player.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/chat-playback-diagnostic.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/chat-presentation-context.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/chat-requests.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/dealer-chat-controls.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/dealer-filmed-profiles.mjs",
+     "grupp": "Dealerns filmuppspelning"
+    },
+    {
+     "fil": "services/game/public/dealer-rehearsal.mjs",
+     "grupp": "Demoval och repetition av dealer"
+    },
+    {
+     "fil": "services/game/public/filmed-action-controls.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/game-interface.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/local-film-player.mjs",
+     "grupp": "Dealerns filmuppspelning"
+    },
+    {
+     "fil": "services/game/public/local-presentation.mjs",
+     "grupp": "Dealerns filmuppspelning"
+    },
+    {
+     "fil": "services/game/public/moving-speech-sequence.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/native-observation.mjs",
+     "grupp": "Labbobservatör"
+    },
+    {
+     "fil": "services/game/public/performance-player.mjs",
+     "grupp": "Dealerns filmuppspelning"
+    },
+    {
+     "fil": "services/game/public/player-chat-controller.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/player-entry-controls.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/README.md",
+     "grupp": "Klientens README-filer"
+    },
+    {
+     "fil": "services/game/public/roulette/app.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/index.html",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/media.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/scene.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/style.css",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/table-layout.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/wheel-motion.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/roulette/wheel.mjs",
+     "grupp": "Roulette i webbläsaren"
+    },
+    {
+     "fil": "services/game/public/shared-room-scene-transitions.mjs",
+     "grupp": "Dealerns filmuppspelning"
+    },
+    {
+     "fil": "services/game/public/speech-playback.mjs",
+     "grupp": "Död taluppspelning"
+    },
+    {
+     "fil": "services/game/public/speech-queue.mjs",
+     "grupp": "Dealerns chatt och tal i klienten"
+    },
+    {
+     "fil": "services/game/public/table-audio.mjs",
+     "grupp": "Solobordet (app.mjs)"
+    },
+    {
+     "fil": "services/game/public/table-music.mjs",
+     "grupp": "Bordsmusik"
+    }
+   ]
+  },
+  {
+   "id": "spelmotor",
+   "omrade": "spelmotor",
+   "filer": [
+    {
+     "fil": "services/game/games/roulette/media-specification.json",
+     "grupp": "Roulette: prototypspecifikation och README"
+    },
+    {
+     "fil": "services/game/games/roulette/README.md",
+     "grupp": "Roulette: prototypspecifikation och README"
+    },
+    {
+     "fil": "services/game/games/roulette/rules.mjs",
+     "grupp": "Roulette"
+    },
+    {
+     "fil": "services/game/presentation/filmed-deal-selection.mjs",
+     "grupp": "Delade rum: filmval, urval och repliktiming"
+    },
+    {
+     "fil": "services/game/README.md",
+     "grupp": "Motorns README-filer"
+    },
+    {
+     "fil": "services/game/shared-room/shared-room-presentation-selection.mjs",
+     "grupp": "Delade rum: filmval, urval och repliktiming"
+    },
+    {
+     "fil": "services/game/speech/cartesia-source.mjs",
+     "grupp": "Röstkällor och dealerns röstprofil"
+    },
+    {
+     "fil": "services/game/speech/elevenlabs-source.mjs",
+     "grupp": "Röstkällor och dealerns röstprofil"
+    },
+    {
+     "fil": "services/game/speech/moving-transport.mjs",
+     "grupp": "Rörligt tal: körning, transport och klientvägar"
+    },
+    {
+     "fil": "services/game/speech/moving/dealer-playback-condition.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-drift-controller.mjs",
+     "grupp": "Rörligt tal: GPU-drift, budget och journal"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-drift-observer.mjs",
+     "grupp": "Rörligt tal: GPU-drift, budget och journal"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-drift-warm.mjs",
+     "grupp": "Rörligt tal: GPU-drift, budget och journal"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-bank-manifest.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-bank.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-binding.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-capacity.mjs",
+     "grupp": "Rörligt tal: GPU-drift, budget och journal"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-deal-plan.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-idle-plan.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-limits.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-pcm.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-registry.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-room-relay.mjs",
+     "grupp": "Rörligt tal: körning, transport och klientvägar"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-session.mjs",
+     "grupp": "Rörligt tal: körning, transport och klientvägar"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-stream-checks.mjs",
+     "grupp": "Rörligt tal: körning, transport och klientvägar"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-timing.mjs",
+     "grupp": "Rörligt tal: talbank och planering"
+    },
+    {
+     "fil": "services/game/speech/moving/moving-speech-transport.mjs",
+     "grupp": "Rörligt tal: körning, transport och klientvägar"
+    },
+    {
+     "fil": "services/game/speech/moving/postgres-moving-drift.mjs",
+     "grupp": "Rörligt tal: GPU-drift, budget och journal"
+    },
+    {
+     "fil": "services/game/speech/pcm-source.mjs",
+     "grupp": "Röstkällor och dealerns röstprofil"
+    },
+    {
+     "fil": "services/game/speech/worker-binding.mjs",
+     "grupp": "Stillbildstal: ström, relä och workerbindning"
+    },
+    {
+     "fil": "services/game/storage/media-blob-index.mjs",
+     "grupp": "Studios medieregister och policyuppstart"
+    },
+    {
+     "fil": "services/game/storage/README.md",
+     "grupp": "Motorns README-filer"
+    },
+    {
+     "fil": "services/game/storage/video-registry.mjs",
+     "grupp": "Studios medieregister och policyuppstart"
+    }
+   ]
+  },
+  {
+   "id": "studio-tal-1",
+   "omrade": "studio-tal",
+   "filer": [
+    {
+     "fil": "apps/studio/.gitignore",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    },
+    {
+     "fil": "apps/studio/app/error.tsx",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/fonts/big-shoulders-latin-wght-normal.woff2",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/fonts/inter-latin-wght-normal.woff2",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/fonts/jetbrains-mono-latin-wght-normal.woff2",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/fonts/README.md",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/globals.css",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/layout.tsx",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/app/scen/page.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/app/snabb/layout.tsx",
+     "grupp": "Ny dealer-sidan och dess webbklient"
+    },
+    {
+     "fil": "apps/studio/app/snabb/snabb-flow.tsx",
+     "grupp": "Ny dealer-sidan och dess webbklient"
+    },
+    {
+     "fil": "apps/studio/app/snabb/snabb.module.css",
+     "grupp": "Ny dealer-sidan och dess webbklient"
+    },
+    {
+     "fil": "apps/studio/app/studio-shell.tsx",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/lib/auth/admin-session.d.mts",
+     "grupp": "Studios egen sessionsgrind (proxy och anropsskydd)"
+    },
+    {
+     "fil": "apps/studio/lib/base-path.d.mts",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    },
+    {
+     "fil": "apps/studio/lib/base-path.mjs",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    },
+    {
+     "fil": "apps/studio/lib/clipmap/slots.d.mts",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/lib/clipmap/timeline.d.mts",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/lib/clipmap/timeline.mjs",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/local-request.d.mts",
+     "grupp": "Studios egen sessionsgrind (proxy och anropsskydd)"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/local-request.mjs",
+     "grupp": "Studios egen sessionsgrind (proxy och anropsskydd)"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/media.d.mts",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/media.mjs",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/room-contract.d.mts",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/routes.d.mts",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/routes.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/store.d.mts",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/table-geometry.d.mts",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/table-geometry.mjs",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/types.d.mts",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/validate.d.mts",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/coordinates/validate.mjs",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/lib/export/lobby.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/lib/export/plan-shared.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/lib/export/plan.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/lib/export/render.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/lib/export/server.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/lib/platform.d.mts",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/platform.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/request-guard.d.mts",
+     "grupp": "Studios egen sessionsgrind (proxy och anropsskydd)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/errors.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/paths.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/recipes.d.mts",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/recipes.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/references.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/space-local.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/tools.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/lib/runway/web-media.mjs",
+     "grupp": "Runway-bibliotekets webbläge och dagstak"
+    },
+    {
+     "fil": "apps/studio/lib/snabb/client.d.mts",
+     "grupp": "Ny dealer-sidan och dess webbklient"
+    },
+    {
+     "fil": "apps/studio/lib/storage/blob.d.mts",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/lib/storage/etag.mjs",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/index.d.mts",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/index.mjs",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/keys.d.mts",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/keys.mjs",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/local.d.mts",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/local.mjs",
+     "grupp": "Lokalt koordinat- och medielager"
+    },
+    {
+     "fil": "apps/studio/lib/storage/media-stream.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/README.md",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    },
+    {
+     "fil": "apps/studio/scene/BackgroundLoop.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/barrier.ts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    }
+   ]
+  },
+  {
+   "id": "studio-tal-2",
+   "omrade": "studio-tal",
+   "filer": [
+    {
+     "fil": "apps/studio/scene/clock.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/clock.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/DealerLayer.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/events.d.mts",
+     "grupp": "Palma-rummets händelsekatalog"
+    },
+    {
+     "fil": "apps/studio/scene/ExportView.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/geometry.d.mts",
+     "grupp": "Koordinatschema och bordsgeometri"
+    },
+    {
+     "fil": "apps/studio/scene/loop.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/loop.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/model.ts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/motion.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/motion.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/pan.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/pan.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/PhotoBackground.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/playback.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/playback.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/Room3D.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/studio.css",
+     "grupp": "Studioappens skal, startsida och stil"
+    },
+    {
+     "fil": "apps/studio/scene/StudioScene.tsx",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/timeline.d.mts",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scene/timeline.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/scripts/export-video.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/scripts/import-media.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/studio.example.json",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/test/clipmap-blend.test.mjs",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/test/clipmap-roles.test.mjs",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/test/clipmap-slots.test.mjs",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/test/clipmap-timeline.test.mjs",
+     "grupp": "Klippkartans fack och tidslinje"
+    },
+    {
+     "fil": "apps/studio/test/coordinates-store.test.mjs",
+     "grupp": "Prov bundna till innehållsfixturerna"
+    },
+    {
+     "fil": "apps/studio/test/coordinates-validate.test.mjs",
+     "grupp": "Prov bundna till innehållsfixturerna"
+    },
+    {
+     "fil": "apps/studio/test/env-key.test.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/test/export-lobby.test.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/test/export-manifest.test.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/test/export-render.test.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/memory-storage.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/lounge-mobler-v2.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-photo-front-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/palma-react-room-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/backgrounds/rw-bg-loop-a5877b3573-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/chairs/lounge-chair-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/dealers/palma-man.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/scenes/palma-man-boden.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/tables/navy-blackjack-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/tables/olive-blackjack-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/fixtures/studio-root/coordinates/tables/paow-gron-filt-v1.json",
+     "grupp": "Koordinatfixturer: Palma, Vera, PAOW och bordsmallar"
+    },
+    {
+     "fil": "apps/studio/test/media-import.test.mjs",
+     "grupp": "Videoexport, lobbymedia ur export och medieimport"
+    },
+    {
+     "fil": "apps/studio/test/media-stream.test.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/test/runway-jobs.test.mjs",
+     "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)"
+    },
+    {
+     "fil": "apps/studio/test/runway-web.test.mjs",
+     "grupp": "Runway-bibliotekets webbläge och dagstak"
+    },
+    {
+     "fil": "apps/studio/test/scene-calibration.test.mjs",
+     "grupp": "Prov bundna till innehållsfixturerna"
+    },
+    {
+     "fil": "apps/studio/test/scene-clock.test.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/test/scene-geometry.test.mjs",
+     "grupp": "Prov bundna till innehållsfixturerna"
+    },
+    {
+     "fil": "apps/studio/test/scene-loop.test.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/test/scene-pan.test.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/test/scene-playback.test.mjs",
+     "grupp": "Scenrendereraren i webbläsaren (exportläget)"
+    },
+    {
+     "fil": "apps/studio/test/snabb-client.test.mjs",
+     "grupp": "Ny dealer-sidan och dess webbklient"
+    },
+    {
+     "fil": "apps/studio/test/studio-base-path.test.mjs",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    },
+    {
+     "fil": "apps/studio/test/studio-private-media.test.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/test/studio-storage.test.mjs",
+     "grupp": "Medievägen och webblagret i privat Blob"
+    },
+    {
+     "fil": "apps/studio/tsconfig.json",
+     "grupp": "Appkonfiguration, omdirigeringar och basePath"
+    }
+   ]
+  },
+  {
+   "id": "verktyg-leverans-1",
+   "omrade": "verktyg-leverans",
+   "filer": [
+    {
+     "fil": ".githooks/post-checkout",
+     "grupp": "Arbetskopior och huvudcheckout"
+    },
+    {
+     "fil": ".githooks/pre-commit",
+     "grupp": "Lokala hookar och provregister"
+    },
+    {
+     "fil": ".githooks/pre-push",
+     "grupp": "Lokala hookar och provregister"
+    },
+    {
+     "fil": ".github/actions/install-dependencies/action.yml",
+     "grupp": "CI-cache för paketträd"
+    },
+    {
+     "fil": ".github/actions/setup-ffmpeg/action.yml",
+     "grupp": "FFmpeg i CI"
+    },
+    {
+     "fil": ".github/copilot-instructions.md",
+     "grupp": "PR-mall och Copilot-instruktion"
+    },
+    {
+     "fil": ".github/pull_request_template.md",
+     "grupp": "PR-mall och Copilot-instruktion"
+    },
+    {
+     "fil": ".github/workflows/kretslopp.yml",
+     "grupp": "Kretsloppet"
+    },
+    {
+     "fil": ".github/workflows/moving-gpu-build.yml",
+     "grupp": "GPU-images: bokföring och byggen"
+    },
+    {
+     "fil": ".github/workflows/moving-gpu-prep-build.yml",
+     "grupp": "GPU-images: bokföring och byggen"
+    },
+    {
+     "fil": ".github/workflows/moving-gpu-prep-publish.yml",
+     "grupp": "GPU-images: bokföring och byggen"
+    },
+    {
+     "fil": ".github/workflows/moving-gpu-publish.yml",
+     "grupp": "GPU-images: bokföring och byggen"
+    },
+    {
+     "fil": ".github/workflows/studio-worker-container.yml",
+     "grupp": "Studio-workerns containerbygge"
+    },
+    {
+     "fil": "tools/atlas.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/auto-clean.mjs",
+     "grupp": "Arbetskopior och huvudcheckout"
+    },
+    {
+     "fil": "tools/build-moving-speech-bank.py",
+     "grupp": "Talkedjan: talbankens byggare och källor"
+    },
+    {
+     "fil": "tools/build-runtime-media-catalog.mjs",
+     "grupp": "Katalog över dagens medier"
+    },
+    {
+     "fil": "tools/check-admin-build.mjs",
+     "grupp": "Tillfälliga byggvakter"
+    },
+    {
+     "fil": "tools/check-admin-imports.mjs",
+     "grupp": "Tillfälliga byggvakter"
+    },
+    {
+     "fil": "tools/check-all.mjs",
+     "grupp": "Kretsloppet"
+    },
+    {
+     "fil": "tools/check-orphan-tests.mjs",
+     "grupp": "Vakter över prov"
+    },
+    {
+     "fil": "tools/check-provider-profile.mjs",
+     "grupp": "Engångsjobb mot befintligt innehåll"
+    },
+    {
+     "fil": "tools/check-terminology.mjs",
+     "grupp": "Dokument-, språk- och designkontroller"
+    },
+    {
+     "fil": "tools/check-test-locks.mjs",
+     "grupp": "Vakter över prov"
+    },
+    {
+     "fil": "tools/check-ui-rules.mjs",
+     "grupp": "Dokument-, språk- och designkontroller"
+    },
+    {
+     "fil": "tools/ci-changes.mjs",
+     "grupp": "Dagens CI-arbetsflöde och urval av sviter"
+    },
+    {
+     "fil": "tools/ci-install-ffmpeg.sh",
+     "grupp": "FFmpeg i CI"
+    },
+    {
+     "fil": "tools/clean-worktrees.mjs",
+     "grupp": "Arbetskopior och huvudcheckout"
+    },
+    {
+     "fil": "tools/f11-preview-ports.mjs",
+     "grupp": "F11-bevis mot preview och oanvänd processvakt"
+    },
+    {
+     "fil": "tools/gitguardian-read.mjs",
+     "grupp": "Merge-tåg, pushomslag och GitGuardian-läsning"
+    },
+    {
+     "fil": "tools/image-inventory.mjs",
+     "grupp": "GPU-images: bokföring och byggen"
+    },
+    {
+     "fil": "tools/inbox.mjs",
+     "grupp": "Lagpost och överlämningar mellan agenter"
+    },
+    {
+     "fil": "tools/kretslopp-policy.json",
+     "grupp": "Kretsloppet"
+    },
+    {
+     "fil": "tools/lobby-media-auto.mjs",
+     "grupp": "Engångsjobb mot befintligt innehåll"
+    },
+    {
+     "fil": "tools/main-checkout.mjs",
+     "grupp": "Arbetskopior och huvudcheckout"
+    },
+    {
+     "fil": "tools/merge-train.mjs",
+     "grupp": "Merge-tåg, pushomslag och GitGuardian-läsning"
+    },
+    {
+     "fil": "tools/miljo-v5/lib/geometri.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/lib/kontroll.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/lib/placering.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/README.md",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/recept/la.json",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/recept/skog-nara.json",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/recept/skog.json",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/recept/vegas.json",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/render.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/test/geometri.test.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/web/effekter.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/web/index.html",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v5/web/scene.mjs",
+     "grupp": "Miljö v5: bord och rum ur recept"
+    },
+    {
+     "fil": "tools/miljo-v6/admin.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/bord.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    }
+   ]
+  },
+  {
+   "id": "verktyg-leverans-2",
+   "omrade": "verktyg-leverans",
+   "filer": [
+    {
+     "fil": "tools/miljo-v6/dealer/bygg-leverans.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/dealer/gor-import.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/generera.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/bord.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/kontroll.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/kontur.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/recept.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/runway.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/tryck.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/lib/verktyg.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/material.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/matt-bakgrund.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/README.md",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/test/kontur.test.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/test/manifest.test.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/miljo-v6/test/verktyg.test.mjs",
+     "grupp": "Miljö v6: Kasinohallen, borden och Astrid"
+    },
+    {
+     "fil": "tools/moving-budget-settle.mjs",
+     "grupp": "Talkedjan: budget, status och logg"
+    },
+    {
+     "fil": "tools/orphan-tests-exceptions.json",
+     "grupp": "Vakter över prov"
+    },
+    {
+     "fil": "tools/portable-workflows.mjs",
+     "grupp": "Lagpost och överlämningar mellan agenter"
+    },
+    {
+     "fil": "tools/precommit-checks.mjs",
+     "grupp": "Lokala hookar och provregister"
+    },
+    {
+     "fil": "tools/prepare-moving-speech-sources.mjs",
+     "grupp": "Talkedjan: talbankens byggare och källor"
+    },
+    {
+     "fil": "tools/push-github-work.mjs",
+     "grupp": "Merge-tåg, pushomslag och GitGuardian-läsning"
+    },
+    {
+     "fil": "tools/regression-group.mjs",
+     "grupp": "Dagens CI-arbetsflöde och urval av sviter"
+    },
+    {
+     "fil": "tools/repository-files.mjs",
+     "grupp": "Kretsloppet"
+    },
+    {
+     "fil": "tools/retention-archive.mjs",
+     "grupp": "Rotation av lokala ögonblicksbilder"
+    },
+    {
+     "fil": "tools/retention-policy.json",
+     "grupp": "Rotation av lokala ögonblicksbilder"
+    },
+    {
+     "fil": "tools/run-f11-preview.mjs",
+     "grupp": "F11-bevis mot preview och oanvänd processvakt"
+    },
+    {
+     "fil": "tools/saldo.mjs",
+     "grupp": "Nycklar och saldo"
+    },
+    {
+     "fil": "tools/security-status.mjs",
+     "grupp": "Merge-tåg, pushomslag och GitGuardian-läsning"
+    },
+    {
+     "fil": "tools/system-map.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/app.js",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/catalogue.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/controls.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/environments.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/export-observation.mjs",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/graph.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/kretslopp.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/observation-export.mjs",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/organization.json",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/organization.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/overview.json",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/README.md",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/relations.json",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/style.css",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/template.html",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/system-map/versions.py",
+     "grupp": "Atlas"
+    },
+    {
+     "fil": "tools/tal-budget.mjs",
+     "grupp": "Talkedjan: budget, status och logg"
+    },
+    {
+     "fil": "tools/tal-logg.mjs",
+     "grupp": "Talkedjan: budget, status och logg"
+    },
+    {
+     "fil": "tools/tal-status.mjs",
+     "grupp": "Talkedjan: budget, status och logg"
+    },
+    {
+     "fil": "tools/test-locks-exceptions.json",
+     "grupp": "Vakter över prov"
+    },
+    {
+     "fil": "tools/worktree-deps.mjs",
+     "grupp": "Arbetskopior och huvudcheckout"
+    }
+   ]
+  },
+  {
+   "id": "worker-gpu-1",
+   "omrade": "worker-gpu",
+   "filer": [
+    {
+     "fil": "services/moving-gpu-prep/.dockerignore",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/.gitattributes",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/build.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/contracts.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/Dockerfile",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/models.lock.json",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/models.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/README.md",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/release.json",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/requirements.lock",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/sources.lock.json",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/sources/preprocessing_mp.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/tests/test_integrity.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/tests/test_publication.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/verify_runtime.py",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-prep/wheels.lock",
+     "grupp": "Separat bankförberedelse-image (ersatt av op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/.dockerignore",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/.gitattributes",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/bake.py",
+     "grupp": "Bakade talklipp (op bake)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/bank_download.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/build-contract.json",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/build.py",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/diagnostics.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/Dockerfile",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/engine_cache.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/engine.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/entrypoint.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/fetch_models.py",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/frame_contract.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/lock_wheels.py",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/models.lock.json",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep-models.lock.json",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep-requirements.lock",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep-sources.lock.json",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep-wheels.lock",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep.py",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/prep/build-moving-speech-bank.py",
+     "grupp": "Bankförberedelse på GPU (op prep)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/README.md",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/requirements-serverless.lock",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/requirements.lock",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/seal_release.py",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/serverless-wheels.lock",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/session.py",
+     "grupp": "Strömmat rörligt tal (live-session på GPU)"
+    },
+    {
+     "fil": "services/moving-gpu-worker/source.json",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_bake.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_bank_download.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_contracts.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_diagnostics.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_engine_cache.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_engine.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_entrypoint.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_frame_contract.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_prep.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_renderer_cpu.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_serverless.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/tests/test_session.py",
+     "grupp": "Prov för talworkern"
+    },
+    {
+     "fil": "services/moving-gpu-worker/wheels.lock",
+     "grupp": "Image, låsfiler och release för talworkern"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/cli.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/constraints.txt",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/__init__.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/admin_export.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/bank_runpod.py",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/bank.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/config.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/media.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/pipeline.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/profile.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/runpod_bake.py",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/runway_dev.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/speech_series.py",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/speech.py",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/dealer_factory/voice.py",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/requirements.txt",
+     "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export"
+    },
+    {
+     "fil": "services/studio-worker/dealer-factory/SOURCE.md",
+     "grupp": "Kopieringsanteckningar (SOURCE.md)"
+    },
+    {
+     "fil": "services/studio-worker/Dockerfile.dockerignore",
+     "grupp": "Workerns image och Render-underlag"
+    },
+    {
+     "fil": "services/studio-worker/kinds/echo.mjs",
+     "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa"
+    },
+    {
+     "fil": "services/studio-worker/kinds/index.mjs",
+     "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa"
+    },
+    {
+     "fil": "services/studio-worker/kinds/repliker.mjs",
+     "grupp": "Molnets talkedja: talbank och repliker"
+    },
+    {
+     "fil": "services/studio-worker/kinds/talbank.mjs",
+     "grupp": "Molnets talkedja: talbank och repliker"
+    },
+    {
+     "fil": "services/studio-worker/lib/talbas.mjs",
+     "grupp": "Molnets talkedja: talbank och repliker"
+    }
+   ]
+  },
+  {
+   "id": "worker-gpu-2",
+   "omrade": "worker-gpu",
+   "filer": [
+    {
+     "fil": "services/studio-worker/package-lock.json",
+     "grupp": "Workerns image och Render-underlag"
+    },
+    {
+     "fil": "services/studio-worker/package.json",
+     "grupp": "Workerns image och Render-underlag"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/ankare.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/bakgrund.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/bord.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/gronenhet.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/helfigur.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/index.mjs",
+     "grupp": "Snabblägets adapter och stegprocess"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/inramning.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/klippkontroll.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/kostnad.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/leverans.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/lobbymedia.mjs",
+     "grupp": "Entré/utgång och lobbymedia-steget (kan inte köras i workern)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/loopar.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/matning.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/nyckelbilder.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/passning.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/placering.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/planera.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/portratt.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/py/gron_enhet.py",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/py/stol_frilagg.py",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/stol.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/talkropp.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/tillbord.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/lib/v3.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/mallar/bord-3d-v2-n2.table.json",
+     "grupp": "Namngivna scen-, bords- och stolsmallar"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/mallar/stol-sn4.chair.json",
+     "grupp": "Namngivna scen-, bords- och stolsmallar"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/requirements.txt",
+     "grupp": "Snabblägets adapter och stegprocess"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs",
+     "grupp": "Manuell robotimport till produktionen"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/add_roles.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/add_scene.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/build_klippkarta_robot.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/export_admin.py",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/reencode_bf0.py",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/scan_key.py",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/timing_check.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/verify-admin-import.scratch.mjs",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/finish.py",
+     "grupp": "Entré/utgång och lobbymedia-steget (kan inte köras i workern)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/prep.py",
+     "grupp": "Entré/utgång och lobbymedia-steget (kan inte köras i workern)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/stills.mjs",
+     "grupp": "Entré/utgång och lobbymedia-steget (kan inte köras i workern)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/write_v3_full.mjs",
+     "grupp": "Entré/utgång och lobbymedia-steget (kan inte köras i workern)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/SOURCE.md",
+     "grupp": "Kopieringsanteckningar (SOURCE.md)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/skript/vera-stopp2/patch_floor.py",
+     "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/SOURCE.md",
+     "grupp": "Kopieringsanteckningar (SOURCE.md)"
+    },
+    {
+     "fil": "services/studio-worker/pipelines/snabblage/step.mjs",
+     "grupp": "Snabblägets adapter och stegprocess"
+    },
+    {
+     "fil": "services/studio-worker/test/fixtures/filmbank-planer.mjs",
+     "grupp": "Fixtur med filmbankernas blockplaner"
+    },
+    {
+     "fil": "services/studio-worker/test/media.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/moving-bank-blob.test.mjs",
+     "grupp": "Prov för molnets talkedja och GPU-plats"
+    },
+    {
+     "fil": "services/studio-worker/test/python/declaration_sample.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/normalize_sample.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/test_bank_runpod.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/test_runpod_bake.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/test_speech_series.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/test_talkropp.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/python/test_voice.py",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/repliker.test.mjs",
+     "grupp": "Prov för molnets talkedja och GPU-plats"
+    },
+    {
+     "fil": "services/studio-worker/test/runpod-bake.test.mjs",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-ankare.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-filmbank.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-gron-enhet.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-inramning.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-jobb.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-klippkontroll.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-nivaer.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-nyckelbilder.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-omgor.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-passning.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-referenskorrigering.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-scen.test.mjs",
+     "grupp": "Rums-, bord-, stols- och sceneneratorerna i snabbläget"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-talkropp.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb-tillbord.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/snabb.test.mjs",
+     "grupp": "Prov för dealerkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/tal-korare.test.mjs",
+     "grupp": "Prov för den lokala talkedjan"
+    },
+    {
+     "fil": "services/studio-worker/test/talbank.test.mjs",
+     "grupp": "Prov för molnets talkedja och GPU-plats"
+    },
+    {
+     "fil": "services/studio-worker/test/talplats.test.mjs",
+     "grupp": "Prov för molnets talkedja och GPU-plats"
+    },
+    {
+     "fil": "services/studio-worker/tools/moving-bank-blob.mjs",
+     "grupp": "Molnets talkedja: talbank och repliker"
+    },
+    {
+     "fil": "services/studio-worker/tools/tal-jobb.mjs",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    },
+    {
+     "fil": "services/studio-worker/tools/tal-upload.mjs",
+     "grupp": "Lokal talkedja (talköraren på egen GPU) och Dealer Factorys talbakning"
+    }
+   ]
+  }
+ ]
+}

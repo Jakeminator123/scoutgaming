@@ -1,8 +1,8 @@
 # Nystart: protokoll
 
-Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilen](korfil.mjs) kör agenterna för etappen. Båda uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
+Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026: 22 % totalt. Etapp 0 och 1 är klara. Etapp 2 är skriven: [MALBILD.md](MALBILD.md) väntar på Jakobs ja till trädet och reglerna. Därefter kommer etapp 3, stommen.**
+**Läge 29 december 2026: 22,5 % totalt. Etapp 0 och 1 är klara. Etapp 2 är skriven och kontrollerad: [MALBILD.md](MALBILD.md) väntar på Jakobs ja till trädet (avsnitt 2) och reglerna (avsnitt 4). Ett ja betyder också att etapp 3 raderar all gammal kod från `main`.**
 
 ## Läge
 
@@ -10,7 +10,7 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 |---|---|---:|---:|---|
 | 0 | Ren arbetsyta | 3 % | 100 % | Lokal klon är lika med GitHubs `main` och kopian på D: är provläst |
 | 1 | Inventering | 10 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
-| 2 | Målbild | 10 % | 90 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
+| 2 | Målbild | 10 % | 95 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 7 % | 0 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 25 % | 0 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
 | 5 | Ytorna in | 25 % | 0 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
@@ -120,7 +120,7 @@ Jakob, samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall."
 
 En utomstående granskning av PR #1335, som Jakob skickade vidare samma kväll, lade till tre saker. Alla tre förs in i målbilden:
 
-- **Raderingsdomar som kom genom gruppbeslut kontrolleras före radering.** 363 filer har en granskad RADERA-dom; 242 av dem har ingen egen post hos någon granskare (ledarens räkning; granskaren räknade 339 med en annan avgränsning). Kontrollen görs med maskin: ingen fil som ska in får importera eller läsa en fil som raderas.
+- **Raderingsdomar som kom genom gruppbeslut kontrolleras före radering.** Gjort i etapp 2d: efter slutdomarna vilade 1 484 av de 2 264 raderingsdomarna bara på ett gruppbeslut, och varje sådan fil öppnades (se Etapper, 2d).
 - **Det delade bordets beroende av filmens tidsberäkning löses innan filmkedjan raderas.** `services/game/games/blackjack/table/coordinator.mjs:12` läser i dag `native-room-game-budget.mjs`.
 - *(Överspelad 29 december, se [målbilden](MALBILD.md) avsnitt 14.)* **Frysningen provas innan stommen mergas,** på en ofarlig merge, och en fungerande återgång behålls till etapp 7.
 
@@ -159,15 +159,41 @@ Slutdomarna, räknade av [sammanstall.mjs](sammanstall.mjs):
 | Efter motgranskningen i etapp 1 | 590 | 978 | 1 196 |
 | Efter slutdomarna | 500 | 2 264 | 0 |
 
-- Av de 500 som går in flyttas 85 nästan ordagrant, 262 binds om och 153 skrivs på nytt med den gamla filen som facit. 160 av de 500 är prov.
+- Av de 500 som går in flyttas 84 nästan ordagrant, 263 binds om och 153 skrivs på nytt med den gamla filen som facit. 144 av de 500 är provfiler och 16 är fixturer till proven.
 - 1 179 osäkra filer fick RADERA och 17 fick IN. 112 filer som stod som IN fick RADERA, de flesta för att deras uppgift hör till film, tal, solobordet eller paketkedjan. 5 gick från RADERA till IN.
-- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA ([slutdomar/ledaren.json](slutdomar/ledaren.json)): de signerade kommandona från Admin till motorn ersätts av databasfunktioner.
-- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin.
+- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA ([slutdomar/ledaren.json](slutdomar/ledaren.json)): de signerade kommandona från Admin till motorn ersätts av databasfunktioner. Ledaren bytte också sätt på 1 fil från flytta till bind om: revisionskedjan läser skons regler, som hör till spelet och inte till grunden.
+- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om. De 57 står i [slutdomar/krockar.json](slutdomar/krockar.json) och löses när filen tas in.
+- Lägesfilerna i `slutdomar/lage/` skrivs om varje gång importkontrollen körs. De visar därför läget efter slutdomarna, inte det läge som agenterna läste.
 
 Etapp 2c, målbilden: ett eget arbetsflöde skrev [MALBILD.md](MALBILD.md). En skribent fick förslagen, underlagen, domarna och ledarens avgöranden, en läsare tog fram vad som ändrats i games ([malbild/games-delta.md](malbild/games-delta.md)), och fyra kritiker prövade utkastet mot koden, mot Jakobs beslut, mot byggbarheten och mot underlagen (`malbild/kritik-*.md`). De lämnade 75 fynd, och 126 prövade påståenden höll. Skribenten förde in nästan alla, avvisade sex delar med skäl och lämnade femton punkter till ledaren, bland dem personnamnen, som ledaren rättade. Ledaren förde sedan in Jakobs tre sista besked, de slutliga antalen och svaren på granskarens tre punkter.
 
-- **Namn på verkliga personer** ur casino och games är bytta mot neutrala beteckningar i underlagen och i etapp 1:s filer. Historiken på `main` har kvar förnamnen från etapp 1 (PR #1335); de går inte att ta bort utan att skriva om historiken.
+- **Namn på verkliga personer** ur casino och games är bytta mot neutrala beteckningar i underlagen och i etapp 1:s filer.
 - **Ledarens avgöranden** står i målbildens avsnitt 14, med vem som sa annat. Där målbilden och det här protokollet säger olika gäller målbilden.
+
+En fristående granskning av etapp 2 (Opus, hög) lämnade 15 fynd: 4 fel, 6 luckor och 5 småsaker. Alla 15 är åtgärdade. De tyngsta var att svaret om raderingsdomarna lovade mer än som var gjort, att ingen lista sa var varje fil hamnar, och att två underlag sa emot beslutet om Scouts spelare.
+
+Etapp 2d, raderingskontrollen och flyttlistan, kom ur de fynden:
+
+- [sparkoll.mjs](sparkoll.mjs) räknar hur varje raderingsdom har prövats och skriver [slutdomar/spar.json](slutdomar/spar.json). Före etapp 2d var 780 av 2 264 prövade var för sig, och 1 484 vilade bara på ett gruppbeslut.
+- Körfilen delade de 1 484 i 26 omgångar ([slutdomar/omgangar.json](slutdomar/omgangar.json)), och en agent per omgång öppnade varje fil. 22 raderingar fälldes. Två domare avgjorde dem: ingen fil ska in, 2 raderingar håller som de är, och 20 filer bar ett krav som inte fanns någon annanstans.
+- De 20 kraven står i [slutdomar/KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas. Det som agenterna såg men som inte är krav står i [slutdomar/raderingskoll/IAKTTAGELSER.md](slutdomar/raderingskoll/IAKTTAGELSER.md).
+- Tolv agenter skrev flyttlistan: ny plats, etapp och steg för var och en av de 500 filerna ([flyttlista/LISTA.md](flyttlista/LISTA.md)). [flyttkoll.mjs](flyttkoll.mjs) kontrollerar att varje fil står exakt en gång, att platsen finns i trädet, att läsriktningen följer reglerna och att ingen fil tas in före det den läser.
+- Kontrollen fann 59 importer som går åt fel håll på de nya platserna och 37 där ordningen är fel. Alla står i filer som binds om eller skrivs om, så importen byts när filen tas in. Ingen fil som flyttas oförändrad berörs.
+- Agenternas 212 noter står i [flyttlista/NOTER.md](flyttlista/NOTER.md) och läses av den som tar in uppdragets filer.
+
+Ledarens avgöranden efter flyttlistan:
+
+| Fråga | Avgörande |
+|---|---|
+| `.gitguardian.yaml` står i stommens lista men har domen RADERA | Raderas. Filen är tom, och GitGuardian styrs i tjänsten. Den är struken ur listan. |
+| `.githooks/pre-commit` står i stommens lista men har domen RADERA | Domen står. Stommen skriver en ny hook. |
+| De 16 filer som flyttlistan lägger i etapp 3 | De är facit för stommens egna filer. Inget flyttas i etapp 3. |
+| `apps/web/postcss.config.mjs` flyttas, men ny JavaScript är förbjuden | Filen blir `postcss.config.json` i etapp 5, steg 1. |
+| Spelarens språk ligger i `play.players`, där webben inte får skriva | Språket flyttas till `accounts`, bredvid visningsnamnet. Saldot läses som förut ur `grund/planbok`. |
+| Sidskyddet används av både webben och studion | Det läggs i `grund/konton`, och varje yta har sitt eget prov. |
+| Ett eller två inloggningsformulär | Två formulär på samma sida. Bolagets formulär ger aldrig Scouts personal en session. |
+| Undermapparna under `ytor/webb/app/chef` | `konton`, `bolag` och `drift`, samma namn i alla uppdrag. |
+| RunPods mallar och GPU-platser saknas i underlagen till driftregistret | De skrivs in i `nystart/drift.md` ur `docs/operations/IMAGES.md` före raderingen (krav 10). |
 
 **3. Ny stomme på `main`.** En PR ersätter trädet med stommen: nya regler, ny CI, verktyg och en enkel sida. Inget fryses, eftersom den gamla produkten redan är tömd. Ordningen för etapp 3 till 8 står i [målbilden](MALBILD.md), avsnitt 12.
 
@@ -181,16 +207,34 @@ Etapp 2c, målbilden: ett eget arbetsflöde skrev [MALBILD.md](MALBILD.md). En s
 
 **8. Slutstädning.** `nystart/` raderas. Reglerna och dokumenten får sin slutliga form.
 
-## Så körs körfilen
+## Så körs körfilerna
 
 ```
 Workflow({
-  scriptPath: "<arbetskopia>/nystart/korfil.mjs",
-  args: { etapp: 2, scout: "<repo>", casino: "<casino>", games: "<games>", nystart: "<arbetskopia>/nystart", sha: "<fryst commit>", ut: "<arbetskopia>/nystart/malbild" }
+  scriptPath: "<arbetskopia>/nystart/korfiler/<fil>",
+  args: { ... }
 })
 ```
 
-Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten, som står på `main`, och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen har en etapp inlagd åt gången; nästa läggs in när den föregående är klar. Etapp 1 finns i historiken på commit `c1bea88b1`. Formatet på etappens filer står i körfilens uppdragstexter.
+| Körfil | Gör | Argument |
+|---|---|---|
+| `etapp-1-inventering.mjs` | 22 läsare, 6 granskare och ett sista led | `etapp`, `scout`, `casino`, `games`, `sha`, `ut` |
+| `etapp-2a-underlag.mjs` | 3 förslag, 5 underlag och 3 domare | `etapp`, `scout`, `casino`, `games`, `nystart`, `sha`, `ut` |
+| `etapp-2b-slutdomar.mjs` | en slutdom och en motläsare per område | `etapp` (`'2b'`), `scout`, `casino`, `games`, `nystart`, `sha` |
+| `etapp-2c-malbild.mjs` | skribent, läsare av games, fyra kritiker och slutversion | `scout`, `casino`, `games`, `nystart`, `sha` |
+| `etapp-2c-sidoprov.mjs` | facit och telefonprov | `scout`, `casino`, `games`, `nystart`, `sha`, `arbete` |
+| `etapp-2d-raderingskoll-flyttlista.mjs` | raderingskontroll, flyttlista och två domare | `rot`, `sha`, `omgangar`, `uppdrag` |
+
+Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument: `omgangar` skrivs av `node nystart/sparkoll.mjs --omgangar` och `uppdrag` av `node nystart/flyttkoll.mjs --uppdrag`. Formatet på etappens filer står i körfilens uppdragstexter.
+
+Efter en körning räknar ledaren om med fyra skript, i den här ordningen, från arbetskopians rot:
+
+```
+node nystart/sammanstall.mjs <fryst commit>
+node nystart/importkoll.mjs <arbetskopians rot>
+node nystart/sparkoll.mjs
+node nystart/flyttkoll.mjs
+```
 
 ## Logg
 
@@ -212,3 +256,5 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
 - 29 dec 2026: Målbilden skriven. Arbetsflödet körde 7 agenter utan fel: utkast, läsning av games, fyra kritiker och en slutversion. Ledaren läste hela målbilden, förde in Jakobs besked (Scouts spelare vid andra bolags bord, bara Jakob ändrar `main`, games ur kopian på D:) och räknade om domarna: IN 500, RADERA 2 264.
 - 29 dec 2026: Games-agenten meddelade genom Jakob att `c639131` är pushad och att ännu en ändring ligger lokalt. Målbilden står kvar vid kopian på D: (`ef1210e`); det nyare tas in som egna uppdrag.
 - 29 dec 2026: De två sidoproven klara. Facit: 200 provfiler körda på `09a3002b`, alla gröna, 82 körningar med fasta frön identiska två gånger; ett fall som CI alltid hoppar över är rött (en stängd spelare som inte ska kunna öppnas igen har aldrig provats). Resultat och skript i [facit/](facit/LAS-MIG.md). Telefonprovet: 60 bilder per sekund med processorn strypt sex gånger och 2,1 MB hämtning, men grafikkortet ströps inte och en riktig telefon är omätt ([malbild/telefonprov.md](malbild/telefonprov.md)).
+- 29 dec 2026: En fristående granskning av etapp 2 gav 15 fynd, alla åtgärdade. Körfilerna för etapp 1 till 2d ligger nu i `korfiler/`.
+- 29 dec 2026: Etapp 2d klar: 40 agenter, 0 fel. 1 484 raderingsdomar öppnade, 22 fällda, 0 filer tillbaka och 20 krav sparade. Flyttlistan täcker alla 500 filer. Slutliga tal: IN 500 (flytta 84, bind om 263, skriv om 153), RADERA 2 264. Etapp 2 står på 95 % och väntar på Jakobs ja.

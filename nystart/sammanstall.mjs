@@ -84,7 +84,7 @@ for (const rad of domar.values()) efter[rad.dom] += 1
 // Slutdomarna från etapp 2b.
 const slutmapp = join('nystart', 'slutdomar')
 const SATT = ['flytta', 'bind_om', 'skriv_om']
-const slut = { omraden: [], motlasta: [], flyttar: {}, motlasaren_andrade: 0, ledaren_andrade: 0, fragor: [] }
+const slut = { omraden: [], motlasta: [], flyttar: {}, motlasaren_andrade: 0, ledaren_andrade: 0, ledaren_bytte_satt: 0, fragor: [] }
 const lasSlut = (namn) => {
   try {
     return JSON.parse(readFileSync(join(slutmapp, namn), 'utf8'))
@@ -122,6 +122,8 @@ for (const o of existsSync(slutmapp) ? omraden : []) {
         fel.push('slutdomar/' + o + ' ändrar en fil utanför området: ' + p)
         continue
       }
+      // En post med sökväg ska utgå från filens verkliga dom före slutdomarna.
+      if (fore.get(p) !== a.fran) fel.push('slutdomar/' + o + ': ' + p + ' var ' + fore.get(p) + ', slutdomen utgick från ' + a.fran)
       rad.dom = a.till
       rad.slutdom = true
     }
@@ -136,6 +138,7 @@ for (const o of existsSync(slutmapp) ? omraden : []) {
       for (const p of berorda) {
         const rad = domar.get(p)
         if (!rad) fel.push('slutdomar/' + o + ': sätt för en fil utan dom: ' + p)
+        else if (rad.omrade !== o) fel.push('slutdomar/' + o + ': sätt för en fil utanför området: ' + p)
         else if (rad.dom === 'IN') rad.satt = s.satt
       }
     }
@@ -156,6 +159,8 @@ for (const o of existsSync(slutmapp) ? omraden : []) {
             fel.push('kontroll-' + o + ' ändrar en fil utanför området: ' + p)
             continue
           }
+          // Motläsaren ska utgå från områdets slutdom.
+          if (a.fran && rad.dom !== a.fran && rad.dom !== a.till) fel.push('kontroll-' + o + ': ' + p + ' var ' + rad.dom + ', motläsaren utgick från ' + a.fran)
           if (rad.dom !== a.till) {
             slut.motlasaren_andrade += 1
             rad.dom = a.till
@@ -185,6 +190,7 @@ if (existsSync(join(slutmapp, 'ledaren.json'))) {
         continue
       }
       if (rad.dom !== a.till) slut.ledaren_andrade += 1
+      else if (SATT.includes(a.satt) && rad.satt !== a.satt) slut.ledaren_bytte_satt += 1
       rad.dom = a.till
       rad.ledaren = true
       if (a.till === 'RADERA') delete rad.satt
@@ -231,6 +237,7 @@ const ut = {
     flyttar: slut.flyttar,
     motlasaren_andrade: slut.motlasaren_andrade,
     ledaren_andrade: slut.ledaren_andrade,
+    ledaren_bytte_satt: slut.ledaren_bytte_satt,
     in_per_satt: perSatt,
     fragor: slut.fragor,
   },
@@ -248,7 +255,7 @@ console.log('efter granskning', JSON.stringify(efter))
 console.log('flyttar', JSON.stringify(flyttar), 'stickprov', stickprov)
 if (slut.omraden.length) {
   console.log('efter slutdomar', JSON.stringify(efterSlut), 'områden', slut.omraden.length, 'motlästa', slut.motlasta.length)
-  console.log('slutdomarnas flyttar', JSON.stringify(slut.flyttar), 'motläsaren ändrade', slut.motlasaren_andrade, 'ledaren ändrade', slut.ledaren_andrade, 'sätt', JSON.stringify(perSatt))
+  console.log('slutdomarnas flyttar', JSON.stringify(slut.flyttar), 'motläsaren ändrade', slut.motlasaren_andrade, 'ledaren ändrade', slut.ledaren_andrade, 'och bytte sätt på', slut.ledaren_bytte_satt, 'sätt', JSON.stringify(perSatt))
 }
 console.table(perOmrade)
 if (oeniga.length) console.log('granskare oense, dom OSAKER:', oeniga)

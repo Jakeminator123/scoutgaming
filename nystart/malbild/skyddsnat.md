@@ -100,7 +100,7 @@ Slutsats: isoleringen ska provas i tre lager: policy, SQL-frågor och databasens
 | Nr | Beteende | Dagens kod | Dagens prov | Åtgärd |
 |---|---|---|---|---|
 | O1 | Varje läsning och skrivning är avgränsad till bolaget, och fel bolag får nej utan ledtråd. | `packages/operators/server/operator-store.mjs` | `T/access/partner-access-policy.mjs:31`, `T/operators/operator-store.mjs:263,295`, `T/operators/operator-portal-postgres.mjs:154` | Flytta / nytt / bind om |
-| O2 | En spelare släpps bara in i sitt eget bolags spel, även vid återanslutning och under lås. | `services/game/access/partner-operator.mjs`, `ROOM/shared-room-access.mjs` | `T/rooms/shared-room-access.mjs:574,586,612,624` | Bind om |
+| O2 | En spelare släpps bara in i ett spel hos sitt eget bolag. Scouts spelare släpps in hos alla aktiva bolag. Ett annat bolags spelare får nej, även vid återanslutning och under lås. (Ändrat av ledaren efter Jakobs beslut 29 december. Underlaget sa bara eget bolag.) | `services/game/access/partner-operator.mjs`, `ROOM/shared-room-access.mjs` | `T/rooms/shared-room-access.mjs:574,586,612,624` | Bind om |
 | O3 | En spelare tillhör exakt ett bolag, Scout inräknat, och ett felaktigt värde godtas aldrig. | `packages/storage/server/player-operator.mjs` | `T/storage/player-operator-migration.mjs:247` | Nytt som databasregel |
 | O4 | Lobbyn visar bara aktiva bolags öppna spel, och trasig data ger tom lista. | `services/game/operators/public-operators.mjs`, `packages/operators/server/public-rooms.mjs` | `T/operators/public-operators.mjs:11,83,110,137` | Bind om |
 | O5 | Okänt bolag, okänt spel och lagringsfel ger samma svar till en utomstående. | `services/game/operators/table-address-api.mjs` | `T/operators/table-address-api.mjs:93,136` | Bind om |

@@ -23,11 +23,11 @@ Skripten, databasen och Linux-versionen av Node ligger i arbetskopian, i den ign
 **Tas arbetskopian bort försvinner de utan varning från Git.** Skripten är därför sparade i [skript/](skript/) (tillagt av ledaren). Kopiera dem till `.cache/facit/` i en arbetskopia på `09a3002b` för att köra om. Databasen och Linux-versionen av Node hämtas på nytt. Den lagade kopian av persistensprovet är inte sparad.
 
 ```bash
-cd C:/Users/jakem/dev/scoutgaming-arbete/facit-09a3002b
+cd <dev>/scoutgaming-arbete/facit-09a3002b
 npm --prefix apps/admin ci
 for d in services/game apps/speech apps/web apps/studio; do npm --prefix $d ci --ignore-scripts; done
 node .cache/facit/kor.mjs --ut varv3            # 186 filer; --bara <regex> väljer ut några
-wsl -- bash /mnt/c/Users/jakem/dev/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh varv3   # i Git Bash: MSYS_NO_PATHCONV=1 först
+wsl -- bash /mnt/c/<dev>/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh varv3   # i Git Bash: MSYS_NO_PATHCONV=1 först
 node .cache/facit/fron.mjs --ut fron-ny.json    # alla fasta frön
 ```
 

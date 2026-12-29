@@ -1,0 +1,407 @@
+{
+  "id": "worker-gpu-2",
+  "omrade": "worker-gpu",
+  "provade": [
+    {
+      "fil": "services/studio-worker/package-lock.json",
+      "haller": true,
+      "bevis": "Låsfil för gamla jobbworkern. Dealerworkern får egna beroenden och en ny låsfil."
+    },
+    {
+      "fil": "services/studio-worker/package.json",
+      "haller": true,
+      "bevis": "Fyra beroenden och startkommando för gamla workern. Versionslåset för zod finns också i apps/admin/package.json:61."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/ankare.mjs",
+      "haller": true,
+      "bevis": "Tonar filmklippens första och sista rutor mot en ankarbild. Film utgår; rörelsernas ankare har egen version i MALBILD.md avsnitt 8."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/bakgrund.mjs",
+      "haller": true,
+      "bevis": "Köper och väljer AI-bakgrunder hos Runway. Betalda AI-bakgrunder är inte med."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/bord.mjs",
+      "haller": true,
+      "bevis": "Hämtar filmbankens bordsbild på sha256. Bordet blir 3D med casinos mått, MALBILD.md avsnitt 8."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/gronenhet.mjs",
+      "haller": true,
+      "bevis": "Rensar grönt i filmade klipp före nyckeln. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/helfigur.mjs",
+      "haller": true,
+      "bevis": "Köper helkroppsbild för filmad in- och utgång. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/index.mjs",
+      "haller": true,
+      "bevis": "Samlar filmkedjans steg i en tabell. Alla stegen utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/inramning.mjs",
+      "haller": true,
+      "bevis": "Mäter och rättar bordskant och sko i filmade klipp. Ingen regel om pengar eller behörighet."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/klippkontroll.mjs",
+      "haller": true,
+      "bevis": "Underkänner filmklipp på bakgrund, glidning och skala. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/kostnad.mjs",
+      "haller": true,
+      "bevis": "Runways priser och filmbankernas blockpriser. Runway utgår; nya tak står i datamodell.md:120."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/leverans.mjs",
+      "haller": true,
+      "bevis": "Listar klippfiler till importen i Admin och provar dem mot dess plan. Klippkartan utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/lobbymedia.mjs",
+      "haller": true,
+      "bevis": "Exporterar lobbyfilm ur gamla Studio. Lobbyn får stillbild per scenversion, MALBILD.md avsnitt 7."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/loopar.mjs",
+      "haller": true,
+      "bevis": "Köper rörliga bakgrundsslingor hos Runway och väljer bland dem. Utgår med filmen."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/matning.mjs",
+      "haller": true,
+      "bevis": "Bildmätning för filmklipp: färg, siluett och nyckel. Inget skyddat beteende."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/nyckelbilder.mjs",
+      "haller": true,
+      "bevis": "Räknar nyckelbilder till Runways videomodell ur filmbankens plan. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/passning.mjs",
+      "haller": true,
+      "bevis": "Mäter varje klipps passning mot grundslingan. Klippassning utgår med filmen."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/placering.mjs",
+      "haller": true,
+      "bevis": "Lägger bord, stol och kort i 2D-scenens koordinater. Ersätts av bordsmåtten i innehall/bord/matt.ts."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/planera.mjs",
+      "haller": true,
+      "bevis": "Räknar filmkedjans köp och pris före start. Godkänt högsta pris per köp finns i datamodell.md:119."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/portratt.mjs",
+      "haller": true,
+      "bevis": "Köper porträtt hos Runway och väljer bland dem. Utgår med filmkedjan."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/py/gron_enhet.py",
+      "haller": true,
+      "bevis": "Pixelräkning som rensar grönt i filmklipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/py/stol_frilagg.py",
+      "haller": true,
+      "bevis": "Frilägger en stolsbild från grönt. Stolen blir 3D-fil i assets."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/stol.mjs",
+      "haller": true,
+      "bevis": "Köper stolsbilder hos Runway och väljer en. Utgår med 2D-scenen."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/talkropp.mjs",
+      "haller": true,
+      "bevis": "Köper filmat underlag för bakat tal. Tal och film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/tillbord.mjs",
+      "haller": true,
+      "bevis": "Gör filmade klipp där dealern kommer och går. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/lib/v3.mjs",
+      "haller": true,
+      "bevis": "Skriver manifest för filmmedier med gamla Studions kod. Filregistret assets tar över med sha256."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/mallar/bord-3d-v2-n2.table.json",
+      "haller": true,
+      "bevis": "Koordinater för ett gammalt 2D-bord. Alla dagens bord utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/mallar/stol-sn4.chair.json",
+      "haller": true,
+      "bevis": "Läge och ursprung för en gammal stolsbild. Dagens scener och medier utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/requirements.txt",
+      "haller": true,
+      "bevis": "Tre Pythonversioner för filmkedjans skript. Dealerworkern får egna versioner från games."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot-import.mjs",
+      "haller": true,
+      "bevis": "Engångsimport av en filmad dealer genom Admins API. Uppladdning och publicering prövas på servern, inte här."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/add_roles.mjs",
+      "haller": true,
+      "bevis": "Skriver standard eller variant på klippkartans rader. Klippkartan utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/add_scene.mjs",
+      "haller": true,
+      "bevis": "Lägger in- och utgångsklipp i klippkartan. Klippkartan utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/build_klippkarta_robot.mjs",
+      "haller": true,
+      "bevis": "Bygger klippkarta ur filnamn och export. Klippkartan utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/export_admin.py",
+      "haller": true,
+      "bevis": "Elva rader som startar Dealer Factorys export. Fabriken utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/reencode_bf0.py",
+      "haller": true,
+      "bevis": "Kodar om filmklipp utan B-rutor. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/scan_key.py",
+      "haller": true,
+      "bevis": "Mäter rester av grönt i filmklipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/timing_check.mjs",
+      "haller": true,
+      "bevis": "Kör MP4-läsaren på en mapp med klipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/robot/skript/verify-admin-import.scratch.mjs",
+      "haller": true,
+      "bevis": "Lokal förkontroll av filmklipp mot den gamla importen. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/finish.py",
+      "haller": true,
+      "bevis": "Gör färdig filmad in- och utgång och mäter den. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/prep.py",
+      "haller": true,
+      "bevis": "Gör bild av tom scen till filmad in- och utgång. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/stills.mjs",
+      "haller": true,
+      "bevis": "Tar stillbilder ur gamla Studion för in- och utgångsklipp. Studion utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/skript/entre-utgang/write_v3_full.mjs",
+      "haller": true,
+      "bevis": "Skriver mediemanifest för helscensklipp och bord. Formatet utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/SOURCE.md",
+      "haller": true,
+      "bevis": "Kopieringsanteckning med kontrollsummor för filmskripten. Inget som produktionen behöver."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/skript/vera-stopp2/patch_floor.py",
+      "haller": true,
+      "bevis": "Lagar gröna golvrester i filmklipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/SOURCE.md",
+      "haller": true,
+      "bevis": "Kopieringsanteckning med kontrollsummor för filmbiblioteket. Inget som produktionen behöver."
+    },
+    {
+      "fil": "services/studio-worker/pipelines/snabblage/step.mjs",
+      "haller": true,
+      "bevis": "Kör ett filmsteg i egen process. Minimal miljö och stopp i tid bärs av services/studio-worker/kinds/snabblage.mjs, som är IN."
+    },
+    {
+      "fil": "services/studio-worker/test/fixtures/filmbank-planer.mjs",
+      "haller": true,
+      "bevis": "Blockplaner ur två filmbanker som provdata. Filmbankerna utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/media.test.mjs",
+      "haller": true,
+      "bevis": "Provar uppladdning av filmbanker och förberedelse av filmsteg. Filkontroll med sha256 står i skyddsnat.md avsnitt 6.2."
+    },
+    {
+      "fil": "services/studio-worker/test/moving-bank-blob.test.mjs",
+      "haller": true,
+      "bevis": "Provar talbankens filer i Blob. Samma städregel efter fel är anmäld vid repliker.test.mjs; tillstånd per sökväg i admin-prov-3."
+    },
+    {
+      "fil": "services/studio-worker/test/python/declaration_sample.py",
+      "haller": true,
+      "bevis": "Skriver en taldeklaration till ett annat prov. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/python/normalize_sample.py",
+      "haller": true,
+      "bevis": "Skriver ett konstgjort talklipp till ett annat prov. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/python/test_bank_runpod.py",
+      "haller": true,
+      "bevis": "Provar talbankens GPU-jobb. Att ett okänt utfall aldrig skickas om står i datamodell.md:119."
+    },
+    {
+      "fil": "services/studio-worker/test/python/test_runpod_bake.py",
+      "haller": true,
+      "bevis": "Provar bakning av talklipp mot GPU-workern. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/python/test_speech_series.py",
+      "haller": true,
+      "bevis": "Provar talserien med ElevenLabs. Okänt utfall som aldrig skickas om står i datamodell.md:119."
+    },
+    {
+      "fil": "services/studio-worker/test/python/test_talkropp.py",
+      "haller": true,
+      "bevis": "Provar talets bildunderlag mot GPU-workern. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/python/test_voice.py",
+      "haller": true,
+      "bevis": "Provar val av dealerns röst. Röster utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/repliker.test.mjs",
+      "haller": false,
+      "beteende": "Ett jobb som avbryts eller misslyckas tar bort de filer det själv laddat upp men aldrig registrerat, och rör aldrig filer som kan vara registrerade; annars ligger en persons filer kvar utan rad och full radering hittar dem inte.",
+      "bevis": "services/studio-worker/test/repliker.test.mjs:315-334 (avbrutet jobb raderar bara egna klipp; efter överlämning raderas inget). Full radering går på assets.person_id (datamodell.md:106) och ser bara filer med rad. Närmaste IN-fil, packages/studio-registry/server/blob-reader.mjs:255, gäller en enda nekad uppladdning.",
+      "forslag": "KRAV",
+      "var": "tjanster/dealerworker/jobb och grund/filer: raden i assets skrivs före uppladdningen eller jobbet städar sina egna filer, också efter en krasch; skrivs in i skyddsnat.md 6.2, raden om samtycke och radering"
+    },
+    {
+      "fil": "services/studio-worker/test/runpod-bake.test.mjs",
+      "haller": true,
+      "bevis": "Startar Pythonproven för tal och mäter ett talklipp. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-ankare.test.mjs",
+      "haller": true,
+      "bevis": "Provar toning av filmklipp mot ankarbilder. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-filmbank.test.mjs",
+      "haller": true,
+      "bevis": "Provar att en kedja behåller sin filmbank. Filmbankerna utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-gron-enhet.test.mjs",
+      "haller": true,
+      "bevis": "Provar rensning av grönt i filmklipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-inramning.test.mjs",
+      "haller": true,
+      "bevis": "Provar mätning av bordskant och sko i film. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-jobb.test.mjs",
+      "haller": true,
+      "bevis": "Provar anropen till Runway. Ett skickat köp skickas aldrig igen: datamodell.md:119, UNIQUE på jobb och steg."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-klippkontroll.test.mjs",
+      "haller": true,
+      "bevis": "Provar underkännande av filmklipp. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-nivaer.test.mjs",
+      "haller": true,
+      "bevis": "Provar filmkedjans klippnivåer och priser. Nya nivåer står i MALBILD.md avsnitt 8."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-nyckelbilder.test.mjs",
+      "haller": true,
+      "bevis": "Provar nyckelbilder till Runways videomodell. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-omgor.test.mjs",
+      "haller": true,
+      "bevis": "Provar att enskilda filmklipp görs om. Film utgår; dubbla köp stoppas i datamodell.md:119."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-passning.test.mjs",
+      "haller": true,
+      "bevis": "Provar klippens passning mot grundslingan. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-referenskorrigering.test.mjs",
+      "haller": true,
+      "bevis": "Provar rättning av filmkedjans referensbild. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-scen.test.mjs",
+      "haller": true,
+      "bevis": "Provar 2D-scenens bordsfil. Formatet ersätts av 3D-bordet."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-talkropp.test.mjs",
+      "haller": true,
+      "bevis": "Provar val av filmat underlag för tal. Tal och film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb-tillbord.test.mjs",
+      "haller": true,
+      "bevis": "Provar filmad in- och utgång. Film utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/snabb.test.mjs",
+      "haller": false,
+      "beteende": "Ett köp med okänt belopp eller okänt utfall räknas mot köptaket med sitt högsta pris, aldrig som 0, och går tidigare köp inte att läsa startar inget nytt köp.",
+      "bevis": "services/studio-worker/test/snabb.test.mjs:183 (utan läsbara köp startar inget) och :185-191 (okänt belopp är aldrig 0). datamodell.md:119-120 har unknown, credits_max och credits_charged null, men säger inte hur de räknas mot per_day. Ingen IN-fil räknar köp mot ett tak. Regeln finns bara i games: motor/forlagor/budget.py, som läser lokala filer.",
+      "forslag": "KRAV",
+      "var": "grund/jobb: summeringen mot purchase_limits, som krav i datamodell.md avsnittet om purchases och som prov tillsammans med kravet om två samtidiga köp"
+    },
+    {
+      "fil": "services/studio-worker/test/tal-korare.test.mjs",
+      "haller": true,
+      "bevis": "Provar den lokala talkedjan och dess röster. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/talbank.test.mjs",
+      "haller": true,
+      "bevis": "Provar jobbtypen talbank på GPU. Talbanken utgår."
+    },
+    {
+      "fil": "services/studio-worker/test/talplats.test.mjs",
+      "haller": true,
+      "bevis": "Provar att GPU-platser för tal skapas och raderas säkert. Skyddade id:n står i malbild/frysning.md."
+    },
+    {
+      "fil": "services/studio-worker/tools/moving-bank-blob.mjs",
+      "haller": true,
+      "bevis": "Flyttar talbankens filer i Blob och kontrollerar sha256. Talbanken utgår; städregeln är anmäld vid repliker.test.mjs."
+    },
+    {
+      "fil": "services/studio-worker/tools/tal-jobb.mjs",
+      "haller": true,
+      "bevis": "Kör talserien lokalt med dealerns röst. Tal utgår."
+    },
+    {
+      "fil": "services/studio-worker/tools/tal-upload.mjs",
+      "haller": true,
+      "bevis": "Laddar upp talklipp till Admin och väljer standard. Tal utgår."
+    }
+  ]
+}

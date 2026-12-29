@@ -12,7 +12,7 @@
       "fil": "docs/operations/images.json",
       "slutdom": "RADERA",
       "haller": false,
-      "bevis": "Rad 108 bär GPU-platsen e5wtxltr3yjtuk (paow) på Kevins RunPod-konto; id:t finns annars bara i docs/operations/IMAGES.md:25 och saknas i listan malbild/frysning.md:122-130. RADERA kan stå kvar när id:t är infört där; på samma sätt som Kevins andra plats (rad 129) bör den stå som Kevins och inte röras."
+      "bevis": "Rad 108 bär en GPU-plats på ett annat RunPod-konto; id:t finns annars bara i docs/operations/IMAGES.md:25 och saknas i listan malbild/frysning.md:122-130. RADERA kan stå kvar när platsen är införd där; på samma sätt som det kontots andra plats (rad 129) bör den stå som någon annans och inte röras."
     },
     {
       "fil": "docs/operations/ENVIRONMENT-RESTORATION.md",
@@ -152,7 +152,7 @@
   "formatfel": [],
   "allvarligast": [
     "BLOB-NEON.md kan inte raderas på agentens skäl ännu: test/delivery/blob-mirror.mjs:450 läser den och saknas bland läsarna, och kravet att en avbruten radering går att återuppta (luckor.json:160) hittades inte i målbilden. Lös provet och skriv in kravet, sedan kan RADERA stå kvar.",
-    "Städlistan för molnet blir ofullständig: GPU-platsen e5wtxltr3yjtuk på Kevins konto saknas i frysning.md:122-130, och listan över gamla Neon-grenar, roller och databaser (ENVIRONMENT-RESTORATION.md:247-252) stryks när guiden skrivs om. Spara dem i driftregistret före raderingen, tillsammans med Neon-orgarna, ögonblicksbilden och store-id:t som agenten flaggat. Listan är från oktober och måste läsas om mot Neon innan något raderas.",
+    "Städlistan för molnet blir ofullständig: en GPU-plats på ett annat konto (id i docs/operations/IMAGES.md) saknas i frysning.md:122-130, och listan över gamla Neon-grenar, roller och databaser (ENVIRONMENT-RESTORATION.md:247-252) stryks när guiden skrivs om. Spara dem i driftregistret före raderingen, tillsammans med Neon-orgarna, ögonblicksbilden och store-id:t som agenten flaggat. Listan är från oktober och måste läsas om mot Neon innan något raderas.",
     "Två drifttexter får inte ärvas som de är: återställningen är inte omprovad med rollerna i scoutgaming_main (ENVIRONMENT-RESTORATION.md:46) och måste provas i den nya databasen, och 01-roles.sql:10 hänvisar till ett sätt att sätta lösenord som DATABASE-ROLES.md säger att Neon nekar."
   ]
 }

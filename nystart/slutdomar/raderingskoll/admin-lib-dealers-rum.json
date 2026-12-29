@@ -1,0 +1,27 @@
+{
+  "id": "admin-lib-dealers-rum",
+  "omrade": "admin-lib-dealers-rum",
+  "provade": [
+    { "fil": "apps/admin/lib/dealers/dealer-archive-impact.d.mts", "haller": true, "bevis": "Bara typer för följden när en dealer arkiveras. Förkontroll med kvitto står i skyddsnat.md U7." },
+    { "fil": "apps/admin/lib/dealers/dealer-filmed-profile.mjs", "haller": true, "bevis": "Binder filmade givklipp till landningar. Revision och behörighet i transaktionen bärs av B3 och B4. Film är inte med." },
+    { "fil": "apps/admin/lib/dealers/dealer-import-api.mjs", "haller": true, "bevis": "AI-förslag för klippfack. Taket ligger bara i minnet och skyddar AI-anropet. Ursprungskontrollen bärs av I6." },
+    { "fil": "apps/admin/lib/dealers/dealer-import-catalog.mjs", "haller": true, "bevis": "Tolkar filnamn och föreslår klippfack för film och tal. Inga regler om pengar, bolag eller spel." },
+    { "fil": "apps/admin/lib/dealers/dealer-import-kevin-source-paow.json", "haller": true, "bevis": "Fryst fillista med talmanus och poser för en gammal filmad dealer. Läses bara av importassistenten, som raderas." },
+    { "fil": "apps/admin/lib/dealers/dealer-import-kevin-source.json", "haller": true, "bevis": "Fryst fillista med talmanus och poser för en gammal filmad dealer. Läses bara av importassistenten, som raderas." },
+    { "fil": "apps/admin/lib/dealers/dealer-import-sources.mjs", "haller": true, "bevis": "Känner igen de frysta klippen på namn och storlek och föreslår fack. Gäller bara gamla filmdealrar." },
+    { "fil": "apps/admin/lib/dealers/dealer-lobby-media-api.d.mts", "haller": true, "bevis": "Bara typer för lobbybilden ur den filmade grundloopen. Modulen den beskriver är också RADERA." },
+    { "fil": "apps/admin/lib/dealers/dealer-media-library.mjs", "haller": true, "bevis": "Klippfack, status och sidindelning för filmklipp. Rörelserna får ett eget schema i studions nya kontrakt." },
+    { "fil": "apps/admin/lib/dealers/dealer-studio-versions.d.mts", "haller": true, "bevis": "Bara typer för gamla studioversioner med stillbild eller film. Ersätts av tabellen scene_versions i datamodell.md." },
+    { "fil": "apps/admin/lib/dealers/dealer-studio-versions.mjs", "haller": true, "bevis": "Prövar gamla studioversioner med film och lager. Att versioner aldrig ändras bärs av U1 och tabellen scene_versions." },
+    { "fil": "apps/admin/lib/dealers/dealer-voice.mjs", "haller": true, "bevis": "Sparar dealerns röst i projektdokumentet. Röster är inte med. Läst revision bärs av skyddsnat.md B3." },
+    { "fil": "apps/admin/lib/dealers/lobby-media-engine.mjs", "haller": true, "bevis": "Ber motorn klippa lobbybild ur film. Den skyddade vägen till motorn bärs av packages/server-transport/configuration.mjs, som är IN." },
+    { "fil": "apps/admin/lib/dealers/repliker-intake.mjs", "haller": true, "bevis": "Tar emot inspelade repliker från workern. Tal är inte med. Kön och omförsöken har egna filer med domen IN." },
+    { "fil": "apps/admin/lib/dealers/rorligt-tal.mjs", "haller": true, "bevis": "Slår på och av rörligt tal med GPU-plats per dealer. Tal, läppsynk och GPU-arbetare är inte med." },
+    { "fil": "apps/admin/lib/dealers/speech-line-use.mjs", "haller": true, "bevis": "Hjälptexter om när repliker spelas. Regeln för bordets resultat finns i services/game/presentation/partner-presentation.mjs:19, som är IN." },
+    { "fil": "apps/admin/lib/dealers/studio-material-versions.d.mts", "haller": true, "bevis": "Bara typer för gamla materialversioner. Ersätts av tabellerna assets och backgrounds i datamodell.md." },
+    { "fil": "apps/admin/lib/dealers/studio-material-versions.mjs", "haller": true, "bevis": "Prövar uppgifter om gamla materialbilder. Kontroll av själva bilden och dess mått finns i packages/shared/image-signature.mjs, som är IN." },
+    { "fil": "apps/admin/lib/dealers/talbank-sources.mjs", "haller": true, "bevis": "Väljer filmklipp till dealerns talbank. Både talbank och filmklipp är borttagna enligt beslut." },
+    { "fil": "apps/admin/lib/idle-rotation-sources/dragan-de31659c.json", "haller": true, "bevis": "Fryst lista med viloklipp och vikter för en gammal filmad dealer. Läsaren idle-rotation-sources.mjs är också RADERA." },
+    { "fil": "apps/admin/lib/rooms/presentation-room-client.d.mts", "haller": true, "bevis": "Bara typer för klienten som skapar spelbord. Nyckel och omförsök bärs av U3 och presentation-room-api.mjs, som är IN." }
+  ]
+}

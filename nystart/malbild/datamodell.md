@@ -10,6 +10,14 @@ Underlaget är scoutgaming på commit `09a3002b`, games och casino. Allt är lä
 
 `bord/` är kort för `services/game/games/blackjack/table/`.
 
+**Tillägg från ledaren, 29 december kväll.** Jakob har svarat ja på fråga 1 i avsnitt 6: Scouts spelare får spela vid andra bolags bord. [MALBILD.md](../MALBILD.md) avsnitt 7 gäller före den här filen, och fyra ställen här ändras:
+
+- `table_members` och `settlements` får spelarens bolag och spelets bolag i var sin kolumn, utan krav på att de är lika. Varje kolumn har sin egen främmande nyckel, mot `players` och mot `tables` eller `games`. Kolumnnamnen bestäms när grundschemat skrivs.
+- Databasen nekar inte längre en spelare vid ett annat bolags bord. Spelservern prövar tillträdet: spelarens bolag är spelets bolag eller Scout, båda bolagen är aktiva och spelet går i spelarens valuta. Det nya provet i avsnitt 3 blir därför ett prov av spelservern: Scouts spelare släpps in, ett annat bolags spelare får nej.
+- Låsordningens steg 1 gäller båda bolagen när de är olika: delat lås på vart och ett, sorterade på id.
+- Chefens och bolagets rapport räknas på spelets bolag.
+- Efter flyttlistan: spelarens språk (`locale`) flyttas från `players` till `accounts`, bredvid visningsnamnet. Webben äger kontot och får skriva där, men inte i plånbokens tabell. Saldot läses som förut ur `grund/planbok`.
+
 ## 1. Tabellerna
 
 **Slutsats.** Schemat följer ägaren: `identity` (konton och bolag), `play` (pengar och bord), `publish` (spel), `studio` (innehåll) och `ops` (schemats version). Motorn skriver pengar och bord, webben skriver konton, bolag och spel, och workern skriver studions resultat.
@@ -59,7 +67,7 @@ Läsregler för tabellerna nedan:
 | `tables` | `id`, `operator_id`, `game_id`, `table_no integer`, `game_version integer`, `phase text`, `open_round_id uuid null`, `version bigint`, `state json`, `presentation jsonb null`, `presentation_ver bigint`, `due_at null`, `updated_at` | UNIQUE (`game_id`, `table_no`) och (`operator_id`, `id`). (`operator_id`, `game_id`) → `games`. (`game_id`, `game_version`) → `game_versions`. `phase` är open, running eller settled, och `open_round_id` är tomt bara i open. Index `due_at` där det är satt. Trigger enligt avsnitt 3, rad 8. | Det delade bordet. `state` är spelets eget tillstånd och innehåller den oöppnade skon, så bara motorn får läsa kolumnen. `due_at` är nästa klockstyrda händelse, så att motorn bara frågar efter bord som har något att göra. |
 | `rounds` | `id uuid`, `table_id`, `game_id`, `game_version integer`, `shoe_id uuid null`, `started_at`, `settled_at null` | PK `id`. (`game_id`, `game_version`) → `game_versions`. Index (`table_id`, `started_at`). Bara `settled_at` får skrivas efteråt, en gång. | Vilka regler rundan spelades med. |
 | `shoes` | `id uuid`, `table_id`, `commitment text`, `opened_at`, `closed_at null`, `proof json null` | PK `id`. Index `table_id`. `commitment` ändras aldrig. `proof` skrivs bara när skon stängs. | Beviset att skon var blandad före spelet. |
-| `table_members` | `table_id`, `player_id`, `operator_id`, `generation bigint`, `active boolean`, `joined_at`, `left_at null` | PK (`table_id`, `player_id`). (`operator_id`, `table_id`) → `tables` och (`operator_id`, `player_id`) → `players`. Partiellt index på aktiva per spelare. | Vem som sitter. De två nycklarna gör att en spelare bara kan sitta vid sitt eget bolags bord. |
+| `table_members` | `table_id`, `player_id`, `operator_id`, `generation bigint`, `active boolean`, `joined_at`, `left_at null` | PK (`table_id`, `player_id`). (`operator_id`, `table_id`) → `tables` och (`operator_id`, `player_id`) → `players`. Partiellt index på aktiva per spelare. | Vem som sitter. De två nycklarna gör att en spelare bara kan sitta vid sitt eget bolags bord. **Ändrat, se tillägget överst:** spelarens och spelets bolag står i var sin kolumn. |
 | `table_presence` | `table_id`, `player_id`, `seen_at` | PK (`table_id`, `player_id`). | Senast sedd. Skrivs utanför spelets transaktion, som i dag. |
 | `table_receipts` | `table_id`, `player_id`, `command_id uuid`, `input_fingerprint text`, `response json`, `at` | PK (`table_id`, `player_id`, `command_id`). Fast. | Samma kommando två gånger ger samma svar och ingen andra effekt. |
 | `table_ticks` | `tick_id text`, `table_id`, `outcome text`, `body jsonb`, `at` | PK `tick_id`. Index `table_id`. Fast. | Samma sak för klockstyrda händelser. |
@@ -195,7 +203,7 @@ Dagens bordstabeller lagrar allt i en textkolumn (`body`). I det nya schemat bli
 - Två av dagens lås utgår. Det globala låset beskrivs i koden som tillfälligt (`packages/storage/server/postgres-store.mjs:107-109`), och varje kommando och klockhändelse tar det (`services/game/shared-room/shared-room-service.mjs:81, 257`). Den 5 november mättes 81 % av approllens databastid som väntan på lås. Det mesta var läsningar, som sedan dess har en egen väg utan lås (`bord/postgres-store.mjs:130-134`). Skrivningarna väntar fortfarande på varandra.
 - Journalkedjan blir en per bord i stället för en för hela systemet. Bordets lås räcker då för att numrera raderna utan lucka. Priset är att en helt raderad kedja inte märks i andra bords kedjor. Skyddet är att ingen tjänst får radera.
 - Prov som måste skrivas om: låsordningen (`shared-postgres-transaction.mjs:73, 151`), den globala kedjan (`blackjack-table.mjs:371, 948`) och utkorgen (`blackjack-table.mjs:761, 789`).
-- Nya prov som behövs: saldot är summan av ledgern, avräkningen stämmer med ledgern per runda, triggern i rad 8, och att en spelare nekas vid ett annat bolags bord av databasen själv.
+- Nya prov som behövs: saldot är summan av ledgern, avräkningen stämmer med ledgern per runda, triggern i rad 8, och att en spelare nekas vid ett annat bolags bord av databasen själv (**ändrat, se tillägget överst:** spelservern prövar tillträdet).
 - Prov med två samtidiga anslutningar kräver riktig PostgreSQL. I dag startar `tools/run-shared-table-qa.mjs` en egen lokal server.
 
 ## 4. Rättigheter i databasen
@@ -241,12 +249,12 @@ Var mappen ligger bestäms av mappträdet. Innehållet är tre delar: migreringa
 
 | # | Fråga | Mitt förslag tills någon säger annat |
 |---|---|---|
-| 1 | Får Scouts spelare spela vid andra bolags bord? I dag kan en vanlig spelare gå in i alla bolags rum (`inventering/krav-scout-roller-publicering-ekonomi.md`, avsnitt 2). | Nej. Spelaren ser och spelar vid sitt eget bolags bord, och databasen vaktar det. Säger Jakob ja behöver `table_members` och `settlements` både bordets och spelarens bolag, vilket är en större ändring senare än nu. |
+| 1 | Får Scouts spelare spela vid andra bolags bord? I dag kan en vanlig spelare gå in i alla bolags rum (`inventering/krav-scout-roller-publicering-ekonomi.md`, avsnitt 2). | **Jakob svarade ja 29 december; se tillägget överst.** Förslaget var: Nej. Spelaren ser och spelar vid sitt eget bolags bord, och databasen vaktar det. Säger Jakob ja behöver `table_members` och `settlements` både bordets och spelarens bolag, vilket är en större ändring senare än nu. |
 | 2 | Hur får ett bolags spelare ett konto när startlänkar och nycklar inte är med? | Spelaren registrerar sig på bolagets egen lobbyadress och får det bolaget. |
 | 3 | Scenversioner ändras aldrig, men en person ska kunna raderas helt. Vad gäller? | Raderingen går före. Dealerns filer och fotounderlag tas bort, versionsraden blir kvar utan fil, och spel som använder dealern pausas. Det är enda gången något redan publicerat ändras i efterhand. |
 | 4 | Har ett bolag en eller flera valutor? | En förvald valuta per bolag, som nya spelare får. Schemat tillåter flera. |
 | 5 | Hur länge sparas kvitton, klockhändelser och speljournal? | Allt sparas i första versionen. Ledger och avräkning raderas aldrig. |
-| 6 | Får rörelser lyfta ur film av verkliga dealrar användas? | `rights` står på unclear tills Jakob svarat. Ett spel med sådana klipp kan byggas men inte publiceras. |
+| 6 | Får rörelser vars ursprung och rättighet inte är klarlagda användas? | `rights` står på unclear tills Jakob svarat. Ett spel med sådana klipp kan byggas men inte publiceras. |
 | 7 | Vem loggar in spelaren, webben eller motorn? | Webben. Motorn läser bara sessionen. |
 
 **Det jag inte kunde avgöra**

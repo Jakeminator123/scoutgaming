@@ -3,7 +3,7 @@
 **Slutsats.** Delarna finns, men jag har inte hittat något prov där hela kedjan har körts. Games kan göra en riggad docka och ge den hela rörelsebanken. Casino kan visa en lätt docka i webbläsaren. Jag har inte hittat något prov av dagens Games-export i Casinos lätta väg, och ingen mätning av en 3D-dealer på en telefon. Målbilden bör därför bygga på en enda regel: **tunga original i studion, frysta lätta filer till spelaren, och ett bakjobb i TypeScript emellan.**
 
 Så läses texten:
-- `games/`, `casino/` och `jakobo-nystart/` är repona under `C:/Users/jakem/dev/`. Läst vid commit `ef1210e` (games), `27cce132d` (casino) och `852af92` (jakobo-nystart).
+- `games/`, `casino/` och `jakobo-nystart/` är repona under `<dev>/`. Läst vid commit `ef1210e` (games), `27cce132d` (casino) och `852af92` (jakobo-nystart).
 - Games arbetskopia hade 32 ändrade eller nya filer som inte var committade. Radnummer där kan flytta sig.
 - "Mätt" betyder att jag har läst talet ur filen eller kört en läsande mätning på den här datorn.
 - Ordet *bakning* betyder att rörelsen räknas om till färdiga ledvridningar för en viss docka.
@@ -63,7 +63,7 @@ Gemensamma regler (förslag):
 - Varje ruta har axel, armbåge, handled och 21 handpunkter per arm, huvud, blickmål, ansikte och kortets läge. Typen finns i `games/rorelser/spar.ts`.
 - Mätt: 215 spår, 13 754 rutor och 23,2 MB JSON. Banken listas i `games/rorelser/bank.json`.
 - Bakad fil: dockversion + rörelseversion + kodversion → ledvridningar, ansikte och kortbana per ruta.
-- Fältet **rättighet** är nytt och nödvändigt: omkring 159 av 215 spår bygger på en verklig dealers film (`games/rorelser/kallor.json`). Rätten att använda dem i skarp drift är inte klarlagd.
+- Fältet **rättighet** är nytt och nödvändigt: för omkring 159 av 215 spår är ursprung och rättighet inte klarlagda (`games/rorelser/kallor.json`), och de får inte användas i skarp drift förrän det är gjort.
 
 ### 1.5 Rörelseschema
 **Schemat säger vad ett spel kräver av en dealer. Det ska vara data, inte kod.**
@@ -271,7 +271,7 @@ I fallande ordning. Risken är min skattning, 1 till 5.
 | Nr | Risk | Poäng | Så prövas den |
 |---|---|---|---|
 | 1 | En 3D-dealer är för tung för en enkel telefon. Jag har inte hittat någon mätning | 5 | Lätt Games-docka med nivå 1 på en riktig telefon före annat studioarbete |
-| 2 | Rätten till rörelserna från en verklig dealers film är oklar. Den gäller ca 159 av 215 spår och grunden i nivå 1–3 | 5 | Jakob avgör; annars måste ersättningsrörelser göras |
+| 2 | Ursprung och rättighet är inte klarlagda för ca 159 av 215 spår, som är grunden i nivå 1–3 | 5 | Jakob avgör; annars måste ersättningsrörelser göras |
 | 3 | Kedjan Games-docka → lätt docka → bakade rörelser är oprovad som helhet | 4 | En persondocka genom hela vägen; jämför händer och kort mot den tunga |
 | 4 | Samtycke och full radering saknas, fast materialet är ansikten | 4 | Bygg före den första uppladdningen i nya systemet |
 | 5 | Nya rörelser går inte att göra utan utvecklarskript | 4 | Bestäm att version ett tar uppladdade spår och justeringar |

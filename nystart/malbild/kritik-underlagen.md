@@ -13,8 +13,8 @@ Läst 29 december 2026: `MALBILD.md` (radnummer nedan utan filnamn), alla underl
 - **Förslag:** etapp 5 använder bara den neutrala grunddockan. Skriv en rad om startinnehållet, vilket kommando som lägger in det och att ingen docka av en person laddas upp före etapp 6.
 
 ### 2. Lucka: ett personnamn följer med underlagen till det publika repot
-- Regel 10 (rad 127) förbjuder personnamn i Git. Målbilden länkar till fyra rader som namnger en verklig dealer: `studio-kontrakt.md:66, 274`, `forslag-produkten.md:182` och `dom-jakob.md:79`. Fyra filer i `nystart/inventering/` på `main` har redan namnet.
-- **Förslag:** byt till "en verklig dealer" före commit, rätta de fyra filerna på `main` och säg i avsnitt 11 att historiken har kvar namnet.
+- Regel 10 (rad 127) förbjuder personnamn i Git. Målbilden länkade till rader i underlagen som hade ett personnamn.
+- **Förslag:** byt till neutrala beteckningar före commit. (Ledaren har rättat filerna och kortat den här punkten.)
 
 ### 3. Lucka: ingen säger var bordets fasta tider kommer ifrån
 - Rad 208 och 468 kopierar `lead_ms` och `card_ms` från spelets kontrakt. I dag räknas båda fram ur de filmade klippens längd (`packages/presentation/server/native-room-game-material.mjs:172-174`), som raderas.

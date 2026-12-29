@@ -39,9 +39,10 @@
   },
   "motlasaren_andrade": 15,
   "ledaren_andrade": 3,
+  "ledaren_bytte_satt": 1,
   "in_per_satt": {
-   "flytta": 85,
-   "bind_om": 262,
+   "flytta": 84,
+   "bind_om": 263,
    "skriv_om": 153,
    "saknas": 0
   },
@@ -10983,7 +10984,8 @@
    "grupp": "Skobevis och revisionskedja",
    "dom": "IN",
    "granskad": false,
-   "satt": "flytta"
+   "satt": "bind_om",
+   "ledaren": true
   },
   "services/game/games/blackjack/table/coordinator.mjs": {
    "omrade": "spelmotor",

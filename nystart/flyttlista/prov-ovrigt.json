@@ -1,0 +1,582 @@
+{
+ "id": "prov-ovrigt",
+ "filer": [
+  {
+   "fil": "test/access/account-credentials.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Behåll fallen på rad 54 och 71 och att ett lösenordsbyte stänger just det kontots sessioner; stryk administrator-session, bo_jwt och överlämningarna."
+  },
+  {
+   "fil": "test/access/cloud-admin-bootstrap.mjs",
+   "plats": "grund/databas/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Provas mot installera.ts i stället för motorns start: svagt lösenord nekas, hemligheten loggas aldrig och en andra körning ändrar inget konto."
+  },
+  {
+   "fil": "test/access/craig-login.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Skrivs som nya test(): samma svar för fel lösenord och konto utan lösenord, och bytt lösenord eller raderat konto stänger sessionen direkt."
+  },
+  {
+   "fil": "test/access/game-entry-auth-http.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Behåll att allt utom öppna vägar ger 401 och att en chefssession aldrig blir en spelarsession; stryk tal, lager och de gamla överlämningarna."
+  },
+  {
+   "fil": "test/access/game-entry-contract.mjs",
+   "plats": "ytor/webb/prov",
+   "aven": [
+    "spel/blackjack/prov"
+   ],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Behåll rad 8, 27, 40, 183 och 195; kravet i fallen på rad 131 och 142, att bordet öppnar när dealern inte kan visas, följer presentation-startup.mjs till blackjackklientens prov."
+  },
+  {
+   "fil": "test/access/partner-access-policy.mjs",
+   "plats": "grund/bolag/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "De fall som skapar egna roller byts mot de två fasta rollerna admin och member."
+  },
+  {
+   "fil": "test/access/player-auth-limiter.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Byt craigIdentity och users mot accounts; namn och e-post för samma konto delar tak och andra konton spärras inte."
+  },
+  {
+   "fil": "test/access/player-auth.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Filen saknar test() och får det; stryk raderna om partnersessioner."
+  },
+  {
+   "fil": "test/access/player-history.mjs",
+   "plats": "grund/planbok/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Byt solobordets rader (rad 36-40) mot rader i settlements."
+  },
+  {
+   "fil": "test/access/player-password.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Lösenordet hör till kontot; att saldo och runda är orörda läses med SQL i provet, eftersom konton inte får läsa planbok."
+  },
+  {
+   "fil": "test/access/player-profile-api.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Byt statement-db.mjs mot provdatabasen; 401 utan session, 422 för fel värde och nej för främmande ursprung ska överleva."
+  },
+  {
+   "fil": "test/access/player-registration.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [
+    "grund/ingress/prov",
+    "ytor/webb/prov"
+   ],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Delas: rad 140 om den signerade adressen följer ingressen i steg 7, och rad 191-252 om inloggningssidan följer webben i etapp 5, steg 2."
+  },
+  {
+   "fil": "test/access/player-results.mjs",
+   "plats": "grund/planbok/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "Fallet på rad 69 spelar genom koordinatorn och byts mot rader i settlements ur fixturen; stryk talet på rad 139 och 155."
+  },
+  {
+   "fil": "test/access/player-signup.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Stryk fallet på rad 48 med player-ui-build.mjs och frågan mot craig_player_links på rad 37."
+  },
+  {
+   "fil": "test/access/studio-admin-accounts.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Behåll inbjudan på rad 46-102 och prova funktionerna direkt; stryk partner- och demonycklarna och delegeringen till Render på rad 243."
+  },
+  {
+   "fil": "test/access/studio-native-auth-actions.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Kör inte längre genom studio-native-runtime.mjs, som löses upp; stryk överlämningsfallen på rad 188 och 224."
+  },
+  {
+   "fil": "test/access/vercel-frontend-origin.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [
+    "grund/konton/prov"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Byt /api/table mot bordets kommando; kravet att kakan är HttpOnly, Secure och bunden till värden följer inloggningen till konton."
+  },
+  {
+   "fil": "test/blackjack/blackjack-core.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Bara importerna ändras."
+  },
+  {
+   "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [
+    "ytor/webb/prov"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Behåll att konto och saldo överlever omstart och att ett uppgivet id ignoreras; säker returadress (rad 79) följer inloggningssidan i etapp 5, steg 2."
+  },
+  {
+   "fil": "test/blackjack/blackjack-presentation.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Stryk rad 256, 287, 317 och 397; dolda kort (rad 130 och 172) och att visningen aldrig ändrar utfallet (rad 347) ska överleva; läser shared-room-replay.mjs (rad 12), som då behövs redan i steg 6."
+  },
+  {
+   "fil": "test/blackjack/blackjack-sidebets.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Läser gränserna ur kontrakt/granser.ts, som kommer i samma steg."
+  },
+  {
+   "fil": "test/blackjack/blackjack-table.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Fallen på rad 306, 321, 333 och 1037 vänds i samma PR som koordinatorn, och filmbudgeten stryks; läser shared-room-replay.mjs (rad 19), som då behövs redan i steg 6."
+  },
+  {
+   "fil": "test/blackjack/fuzz-blackjack.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Byt NativeRound (rad 17) mot kärnans funktioner och en liten plånboksmodell; behåll frö och 3 000 rundor."
+  },
+  {
+   "fil": "test/blackjack/postgres-shared-command.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Filen saknar test() och får det; väntar på shared-room-command-contract.mjs (rad 15), och filmåtkomst och Studios dokument stryks."
+  },
+  {
+   "fil": "test/blackjack/postgres-shared-table.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Filen saknar test() och får det; SQL skrivs mot grundschemat och varje spelare får bolag och valuta ur fixturen."
+  },
+  {
+   "fil": "test/blackjack/shared-postgres-transaction.mjs",
+   "plats": "grund/spelbord/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Byt Studios lås i document-repository.mjs (rad 8); låsfallen på rad 73 och 151 skrivs om i steg 8 när låsordningen byts."
+  },
+  {
+   "fil": "test/blackjack/shared-table-client-snapshot.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Fallet på rad 257, som använder projectSharedRoomSnapshot, tas in i steg 7 med kontrakt/lage.ts; byt createStudioRepository mot fixturen."
+  },
+  {
+   "fil": "test/blackjack/shared-table-command-authority.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Den påhittade databasens frågor (rad 178-183) byts mot de nya tabellerna, så att lås före läsning fortfarande prövas."
+  },
+  {
+   "fil": "test/blackjack/shared-table-full.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [
+    "prov/hand"
+   ],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Fallet på rad 333 går genom kanalen och klienten och flyttas till prov/hand i etapp 5, steg 2; varje spelare får bolag."
+  },
+  {
+   "fil": "test/blackjack/shared-table-runtime.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "Prövar körningen i grund/spelbord men med den riktiga koordinatorn, som grund inte får läsa."
+  },
+  {
+   "fil": "test/blackjack/shared-table-settled.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": "SQL på rad 61-63 skrivs mot grundschemat och varje spelare får bolag."
+  },
+  {
+   "fil": "test/blackjack/split-rules.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Byt NativeRound (rad 37) mot Round och gör kontrollerna till vanliga test()."
+  },
+  {
+   "fil": "test/blackjack/table-limit-profiles.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": ""
+  },
+  {
+   "fil": "test/blackjack/table-player-actions.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": ""
+  },
+  {
+   "fil": "test/blackjack/table-state-recovery.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 6,
+   "not": ""
+  },
+  {
+   "fil": "test/delivery/cloud-config.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Behåll att servern vägrar starta utan spel, databas eller ingång (rad 402 och 413); stryk tal och moving-drift."
+  },
+  {
+   "fil": "test/delivery/render-deploy.mjs",
+   "plats": "verktyg/utrullning.test.ts",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Följer utrullningen av den nya spelservern; tjänsterna (från rad 56) byts mot de nya och previewfallen stryks."
+  },
+  {
+   "fil": "test/delivery/run-engine-qa.mjs",
+   "plats": "prov/databas",
+   "aven": [],
+   "etapp": 4,
+   "steg": 1,
+   "not": "Behåll att ett överhoppat prov räknas som fel (rad 42) och att databasprogram aldrig gissas (rad 62); stryk SQLite-kontrollen och rad 51 och 68."
+  },
+  {
+   "fil": "test/delivery/server-shutdown.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Namnet speech:cancel byts mot bordets eget steg."
+  },
+  {
+   "fil": "test/games/core-boundary.mjs",
+   "plats": "verktyg/granser.test.ts",
+   "aven": [],
+   "etapp": 3,
+   "steg": 0,
+   "not": "Fallen med påhittat träd (rad 68-193) ger stommens prov per förbud; de två första, som läser den riktiga kärnan, skrivs mot nya mappen i etapp 4, steg 2."
+  },
+  {
+   "fil": "test/games/rng-integration.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Stryk solobord och roulette (rad 12-14); fallet på rad 148 läser koordinatorn och revisionskedjan och tas in i steg 6."
+  },
+  {
+   "fil": "test/games/rng/game-rng.mjs",
+   "plats": "grund/slump/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Läser chiSquare ur tools/rng-sample.mjs (rad 10), som måste komma i samma steg."
+  },
+  {
+   "fil": "test/games/rng/rng-sample.mjs",
+   "plats": "grund/slump/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 2,
+   "not": "Följer tools/rng-sample.mjs; anropet av verktyget pekas mot dess nya plats."
+  },
+  {
+   "fil": "test/operators/operator-portal-postgres.mjs",
+   "plats": "grund/publicering/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Behåll adressfallen (rad 115-172, 236 och 263) på grundschemat; stryk logga, accentfärg och migrering 028."
+  },
+  {
+   "fil": "test/operators/partner-team-postgres.mjs",
+   "plats": "grund/bolag/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Filen har bara ett test() som hoppas över utan rigg (rad 247); körs i den nya provdatabasen med två samtidiga ändringar."
+  },
+  {
+   "fil": "test/operators/public-lobby.mjs",
+   "plats": "ytor/webb/prov",
+   "aven": [
+    "grund/ingress/prov"
+   ],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Behåll rad 41, 131, 158 och 176; den signerade kommandovägen på rad 435 följer backendPlatformPath till ingressen i etapp 4, steg 7."
+  },
+  {
+   "fil": "test/operators/public-operators.mjs",
+   "plats": "grund/publicering/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Byt portrait-room-entry.mjs (rad 5) mot den neutrala fixturen."
+  },
+  {
+   "fil": "test/operators/table-address-api.mjs",
+   "plats": "grund/publicering/prov",
+   "aven": [
+    "grund/ingress/prov"
+   ],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Behåll samma 404 och inga främmande mål; fallen genom motorn och ingressen (rad 186 och 207) hör till steg 7, och rad 144 stryks."
+  },
+  {
+   "fil": "test/operators/table-address-postgres.mjs",
+   "plats": "grund/publicering/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 5,
+   "not": "Adressen läses ur spelets rad; fallet om saknad migrering 028 på rad 122 stryks."
+  },
+  {
+   "fil": "test/rooms/game-upgrade-dispatcher.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk talets dörrar (rad 16-19 och 32-33); exakt väg och nej under stängning ska överleva."
+  },
+  {
+   "fil": "test/rooms/platform-room-routing.mjs",
+   "plats": "prov/hand",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Går genom realtidskanalen, ingressen och spelservern och hör därför inte till en enda mapp."
+  },
+  {
+   "fil": "test/rooms/platform-room-socket.mjs",
+   "plats": "tjanster/realtidskanal/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk tillvalen på rad 104, 112 och 118 och talbiljetterna på rad 183; rad 64 läser den nya vercel.json."
+  },
+  {
+   "fil": "test/rooms/shared-command-auth.mjs",
+   "plats": "grund/konton/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 4,
+   "not": "Stryk partnernycklar och överlämningar på rad 106, 171, 255 och 265; en återkallad session får aldrig ge ett kommando."
+  },
+  {
+   "fil": "test/rooms/shared-room-access.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk film, lager, tal och nycklar; lägg till att Scouts spelare släpps in hos andra bolag och att ett annat bolags spelare får nej."
+  },
+  {
+   "fil": "test/rooms/shared-room-app.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Stryk film-, dealer- och chattfallen och bind resten till den nya vyn med 3D-dealern."
+  },
+  {
+   "fil": "test/rooms/shared-room-channel.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [
+    "spel/blackjack/prov"
+   ],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Provet av det dolda kortet (rad 196) följer projectSharedRoomSnapshot till blackjacks kontrakt; stryk reaktioner, chatt och tal."
+  },
+  {
+   "fil": "test/rooms/shared-room-client.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Stryk film, reaktioner, repliker, chatt och tal på rad 68, 78, 90, 583, 633 och 651."
+  },
+  {
+   "fil": "test/rooms/shared-room-command-client.mjs",
+   "plats": "prov/hand",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Kör klienten mot spelserverns riktiga kommandoväg (rad 5-7), och det får inte ett prov i spel/ göra."
+  },
+  {
+   "fil": "test/rooms/shared-room-command-contract.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Följer shared-room-command-contract.mjs till blackjacks kontrakt."
+  },
+  {
+   "fil": "test/rooms/shared-room-command-service.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Byt paket, filmbudget och talklipp mot den neutrala fixturen och stryk rad 344 och 361."
+  },
+  {
+   "fil": "test/rooms/shared-room-command.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": ""
+  },
+  {
+   "fil": "test/rooms/shared-room-http.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk filmrapporten på rad 214 och dess import."
+  },
+  {
+   "fil": "test/rooms/shared-room-layout.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Paus med bekräftelse, rätt valuta, nedräkning efter serverns tid och synligt avbrott ska överleva; stryk geometri och filmens platser."
+  },
+  {
+   "fil": "test/rooms/shared-room-origins.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk importen av shared-room-presentation-http.mjs."
+  },
+  {
+   "fil": "test/rooms/shared-room-overlap.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Byt F11_MONEY_SQL ur tools/shared-room-f11-observer.mjs mot en egen fråga; två servrar får aldrig ge dubbla pengar."
+  },
+  {
+   "fil": "test/rooms/shared-room-service.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk persona, chatt, uppspelning och tal; ordnad start och stängning och inga interna fel ska överleva."
+  },
+  {
+   "fil": "test/rooms/shared-room-shortcuts.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Kommentaren på rad 3 om webbläsarprovet stryks."
+  },
+  {
+   "fil": "test/rooms/shared-room-upgrade.mjs",
+   "plats": "tjanster/spelserver/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 7,
+   "not": "Stryk reaktioner och öppningstal (rad 69-82) och byt nyckelkoderna (rad 332-349) mot koden för fel bolag."
+  },
+  {
+   "fil": "test/rooms/shared-room-waiting.mjs",
+   "plats": "spel/blackjack/prov",
+   "aven": [],
+   "etapp": 5,
+   "steg": 2,
+   "not": "Läser FULL_TABLE och WAIT_WRITE_AFTER_MS ur koordinatorn (rad 4)."
+  },
+  {
+   "fil": "test/rooms/studio-game-commands.mjs",
+   "plats": "grund/planbok/prov",
+   "aven": [],
+   "etapp": 4,
+   "steg": 3,
+   "not": "De signerade kommandona ersätts av databasfunktioner; kvar är att en omspelning aldrig krediterar två gånger och att ett avbrott rullas tillbaka helt."
+  }
+ ]
+}

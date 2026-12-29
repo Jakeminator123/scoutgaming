@@ -1,0 +1,377 @@
+{
+  "id": "prov-media-1",
+  "omrade": "prov-media",
+  "provade": [
+    {
+      "fil": "test/fixtures/background-audio.mjs",
+      "haller": true,
+      "bevis": "Gör syntetisk WAV för provet av bakgrundsljud. Ljudet i miljöbilderna utgår, och ingen IN-fil läser hjälparen."
+    },
+    {
+      "fil": "test/fixtures/clip-fit-noise.mjs",
+      "haller": true,
+      "bevis": "Uppmätta kroppsmått ur tre filmade dealrars klipp. Bara provet av klippanpassning läser dem."
+    },
+    {
+      "fil": "test/fixtures/copy-openclaw-runtime.mjs",
+      "haller": true,
+      "bevis": "Kopierar AI-dealerns filer till en tillfällig mapp. Att följa importer görs av verktyg/granser.ts, MALBILD.md:143."
+    },
+    {
+      "fil": "test/fixtures/k04-shared-room-runtime.mjs",
+      "haller": true,
+      "bevis": "Läsande QA-adapter för film ur gamla mediakatalogen. Kravet på kontrollerad sha256 står som U8 i skyddsnätet."
+    },
+    {
+      "fil": "test/fixtures/moving-budget-sql-checks.mjs",
+      "haller": false,
+      "beteende": "Två samtidiga betalda beställningar kan inte tillsammans gå över kostnadstaket; bara en av dem reserveras.",
+      "bevis": "test/fixtures/moving-budget-sql-checks.mjs:275",
+      "forslag": "KRAV",
+      "var": "grund/jobb: köptaket i purchase_limits prövas och köpet i purchases reserveras i samma låsta transaktion, provat med två anslutningar i prov/databas."
+    },
+    {
+      "fil": "test/fixtures/moving-capacity.mjs",
+      "haller": true,
+      "bevis": "Påhittat svar om GPU-platsens kapacitet för rörligt tal. GPU-arbetarna utgår."
+    },
+    {
+      "fil": "test/fixtures/moving-drift-executor-sql-checks.mjs",
+      "haller": true,
+      "bevis": "SQL-kontroll av på- och avslag för GPU-drift mot taljournalen. Både GPU och tal utgår."
+    },
+    {
+      "fil": "test/fixtures/moving-source-mp4.mjs",
+      "haller": true,
+      "bevis": "Bygger en liten H.264-fil för rörligt tal. Film och tal utgår."
+    },
+    {
+      "fil": "test/fixtures/moving-speech-frame-layer.mjs",
+      "haller": true,
+      "bevis": "Webbläsarhjälp som ritar munlagret över dealerfilmen. Rörligt tal utgår."
+    },
+    {
+      "fil": "test/fixtures/moving-speech-player.mjs",
+      "haller": true,
+      "bevis": "Webbläsarhjälp som spelar genererat tal över filmen. Tal utgår."
+    },
+    {
+      "fil": "test/fixtures/native-receipts.mjs",
+      "haller": true,
+      "bevis": "Svarar på en enda SQL-text mot solobordets tabell native_presentations. Solobordet utgår."
+    },
+    {
+      "fil": "test/fixtures/native-table-fake-pool.mjs",
+      "haller": true,
+      "bevis": "Fejkad databas för solobordets kommando. Riktig PostgreSQL och PGlite ersätter den enligt skyddsnat.md 3.2 och 4."
+    },
+    {
+      "fil": "test/fixtures/runtime-retirement-lock-sql-checks.mjs",
+      "haller": true,
+      "bevis": "Prövar kapplöpning mellan ny referens och radering. Regeln bärs av runtime-object-lifecycle.mjs (IN), med lås enligt kontroll-paket-ovrigt.json:182."
+    },
+    {
+      "fil": "test/fixtures/runtime-retirement-runner.mjs",
+      "haller": true,
+      "bevis": "Felmodell för radering ur gamla mediakatalogen. Läses bara av raderade prov; avbruten radering står i MALBILD.md:232."
+    },
+    {
+      "fil": "test/fixtures/runtime-retirement-sql-checks.mjs",
+      "haller": true,
+      "bevis": "SQL-prov av radering ur mediakatalogen. Referensspärren bärs av runtime-object-lifecycle.mjs (IN), återupptagen radering av MALBILD.md:232."
+    },
+    {
+      "fil": "test/fixtures/runtime-speech-provenance-sql-checks.mjs",
+      "haller": true,
+      "bevis": "Prövar radering av filer som talbanker använder, mot taljournalens lås. Tal och talbank utgår."
+    },
+    {
+      "fil": "test/fixtures/runtime-speech-provenance.mjs",
+      "haller": true,
+      "bevis": "Bygger en påhittad talbank med manifest och GPU-session. Tal utgår."
+    },
+    {
+      "fil": "test/fixtures/snabb-delivery.mjs",
+      "haller": true,
+      "bevis": "Bygger en påhittad leverans av filmklipp från jobbworkern. Filmkedjan och klippkartan utgår."
+    },
+    {
+      "fil": "test/fixtures/speech-replies.mjs",
+      "haller": true,
+      "bevis": "Minneslager för svarsbiblioteket med tal. Repliker och röster utgår."
+    },
+    {
+      "fil": "test/fixtures/synthetic-dealer.mjs",
+      "haller": true,
+      "bevis": "Ritar en dealer på grön bakgrund för mätning av filmklipp. Mätning av film utgår."
+    },
+    {
+      "fil": "test/media/background-audio.mjs",
+      "haller": true,
+      "bevis": "Mäter WAV-filer till miljöernas ljud. Ljudlager utgår; kontroll av uppladdade bytes finns som krav i prov-media.json."
+    },
+    {
+      "fil": "test/media/clip-fit-measurement.mjs",
+      "haller": true,
+      "bevis": "Mäter filmklipp mot vilan med ffmpeg. Mätning av film utgår."
+    },
+    {
+      "fil": "test/media/dealer-clip-guide.mjs",
+      "haller": true,
+      "bevis": "Klippguide för filmade klipp och roulette. Båda utgår."
+    },
+    {
+      "fil": "test/media/lobby-media-derivation.mjs",
+      "haller": true,
+      "bevis": "Skär fram lobbybild ur grönskärmsfilm. Lobbyns stillbild kommer ur scenversionen enligt MALBILD.md:231."
+    },
+    {
+      "fil": "test/media/material-catalog.mjs",
+      "haller": true,
+      "bevis": "Låser namn och avtryck för dagens fem bord och tre miljöer. Alla dagens bord och bakgrunder utgår."
+    },
+    {
+      "fil": "test/media/neon-runtime-catalog.mjs",
+      "haller": true,
+      "bevis": "Provar mediakatalogens revision och omfång i Neon. Tabellen finns inte i datamodellen; assets tar över."
+    },
+    {
+      "fil": "test/media/runtime-media-catalog.mjs",
+      "haller": true,
+      "bevis": "Jämför incheckade medieregister med klientens filer. Registren utgår, och ny kod nekar medier i Git."
+    },
+    {
+      "fil": "test/media/runtime-media-import.mjs",
+      "haller": true,
+      "bevis": "Engångsimport av mediakatalogen. Plan, bekräftelse, kontrollsumma och återrullning står som krav för nya migreraren i prov-media.json."
+    },
+    {
+      "fil": "test/media/runtime-retirement-runner.mjs",
+      "haller": true,
+      "bevis": "Radering i steg ur mediakatalogen. Kraven om referenser, okänt underlag och återupptagning står i prov-media.json och MALBILD.md:232."
+    },
+    {
+      "fil": "test/media/runtime-speech-provenance.mjs",
+      "haller": true,
+      "bevis": "Kopplar talbankens filer till raderingen. Tal utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/factory-filmed-profile.mjs",
+      "haller": true,
+      "bevis": "Prövar tider och kortspår i filmade dealrars klipp. Filmprofiler utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-action-ownership.mjs",
+      "haller": true,
+      "bevis": "Prövar att kortfilmen inte avbryts av chattens städning i soloklienten. Film, chatt och solobord utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-deal-choices.mjs",
+      "haller": true,
+      "bevis": "Låst val av filmvariant per händelse. Att val aldrig ändrar händelsen täcks av S6 och P6 i skyddsnätet."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-deal-coverage.mjs",
+      "haller": false,
+      "beteende": "En laglig runda kan ge dealern tolv kort, och varje kort måste gå att visa; nya standarden har bara rörelser för kort 1 till 7.",
+      "bevis": "test/presentation/filmed/filmed-deal-coverage.mjs:212",
+      "forslag": "KRAV",
+      "var": "spel/blackjack/kontrakt/handlingar.ts och provet i spel/blackjack/prov: kort 8 och uppåt har en utpekad rörelse eller läggs ut utan rörelse, för dealer och spelare."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-deal-selection.mjs",
+      "haller": true,
+      "bevis": "Väljer rätt film ur sparat projekt och paket. Film och frysta paket utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-deal-sequence.mjs",
+      "haller": true,
+      "bevis": "Ordnar och tidsätter filmklipp. Ordningen mellan spelarkort, avslöjande och dealerkort provas i test/blackjack/blackjack-presentation.mjs:98 (IN)."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-deal-variant.mjs",
+      "haller": true,
+      "bevis": "Regelstyrt val av filmvariant. Film och regelmotorn för klipp utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-profile.mjs",
+      "haller": true,
+      "bevis": "Låser 35 filmklipps avtryck och 17 kortspår. Filmbanken utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-variant-publication.mjs",
+      "haller": true,
+      "bevis": "Sparar och fryser filmvarianter i paket. Filmprofiler och paketkedjan utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/filmed-variant-readers.mjs",
+      "haller": true,
+      "bevis": "Läsare av låst filmval i kanal och klient. Samma svar vid omförsök täcks av D2 och D9."
+    },
+    {
+      "fil": "test/presentation/filmed/frozen-dealer-events.mjs",
+      "haller": true,
+      "bevis": "Fryser klipp, persona och tal i paket. Låst version står som U1, behörig filleverans som U8."
+    },
+    {
+      "fil": "test/presentation/filmed/frozen-dealer-idle.mjs",
+      "haller": true,
+      "bevis": "Fryser vilofilm och roulettefilm i paket. Oföränderlig version efter publicering täcks av U1."
+    },
+    {
+      "fil": "test/presentation/filmed/frozen-presentation-capture.mjs",
+      "haller": true,
+      "bevis": "Paketformat v1 och v3 med film. Paketkedjan utgår; låsta scenversioner täcks av U1 och U2."
+    },
+    {
+      "fil": "test/presentation/filmed/standard-bank-filmed-profile.mjs",
+      "haller": true,
+      "bevis": "Binder 35 klipp ur standardfilmbanken till en dealer. Filmbankerna utgår."
+    },
+    {
+      "fil": "test/presentation/filmed/studio-filmed-profile.mjs",
+      "haller": true,
+      "bevis": "Kopierar filmbankens geometri till en ny filmad dealer. Filmprofiler utgår."
+    },
+    {
+      "fil": "test/presentation/layout/background-backdrop.mjs",
+      "haller": true,
+      "bevis": "Förstorar och mjukar bakgrundsbild i 2D-kompositionen. Bakgrunden ritas i 3D-scenen i stället."
+    },
+    {
+      "fil": "test/presentation/layout/background-experience.mjs",
+      "haller": true,
+      "bevis": "Rörliga miljöer med ljud och zoner. Utgår; reducerad rörelse står som krav i skyddsnat.md 6.1."
+    },
+    {
+      "fil": "test/presentation/layout/background-pan.mjs",
+      "haller": true,
+      "bevis": "Panorering av 2D-bakgrund med drag och tangenter. Kameran är fast enligt MALBILD.md:222."
+    },
+    {
+      "fil": "test/presentation/layout/background-playback-policy.mjs",
+      "haller": true,
+      "bevis": "Regler för när bakgrundsfilm spelas, frysta i paket. Film och paket utgår."
+    },
+    {
+      "fil": "test/presentation/layout/background-playback.mjs",
+      "haller": true,
+      "bevis": "Spelar film i bakgrund och bord ihop med rösten. Film och tal utgår."
+    },
+    {
+      "fil": "test/presentation/layout/card-view.mjs",
+      "haller": true,
+      "bevis": "Sparat val mellan liggande och resta kort i 2D. Korten är 3D i visning/scen3d."
+    },
+    {
+      "fil": "test/presentation/layout/clip-fit-measure.mjs",
+      "haller": true,
+      "bevis": "Räknar skala och klipp i filmade dealerbilder. Mätning av film utgår."
+    },
+    {
+      "fil": "test/presentation/layout/composition-anchors.mjs",
+      "haller": true,
+      "bevis": "Flyttar 2D-lager för dealer, bord och marker. Lägen räknas ur bordets 3D-mått i nya trädet."
+    },
+    {
+      "fil": "test/presentation/layout/dealer-source-fit.mjs",
+      "haller": true,
+      "bevis": "Lägger filmad dealer rätt per bildruta. Film utgår."
+    },
+    {
+      "fil": "test/presentation/layout/filmed-table-projection.mjs",
+      "haller": true,
+      "bevis": "Lägger spelkort över filmad hand. Kort följer rörelsespåret i 3D i stället."
+    },
+    {
+      "fil": "test/presentation/layout/scene-layout-publication.mjs",
+      "haller": true,
+      "bevis": "Kopierar 2D-layout och bordsgeometri till paket. Låsta scenversioner ersätter, krav U1."
+    },
+    {
+      "fil": "test/presentation/preview/studio-clip-fit.mjs",
+      "haller": true,
+      "bevis": "Motorns adress för mätning av filmklipp. Kravet på eget ursprung och rätt roll står som I6 och B5."
+    },
+    {
+      "fil": "test/presentation/preview/studio-lobby-media.mjs",
+      "haller": true,
+      "bevis": "Motorns adress för lobbybild ur film. Kravet på eget ursprung och rätt roll står som I6 och B5."
+    },
+    {
+      "fil": "test/presentation/runtime/background-zones.mjs",
+      "haller": true,
+      "bevis": "Klickbara zoner i rörlig miljö. Miljöeffekterna utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/clip-direction.mjs",
+      "haller": true,
+      "bevis": "Söker filmklipp efter beskrivande ord. Klippkartan utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/dealer-version-switcher.mjs",
+      "haller": true,
+      "bevis": "Dealerbyte och genomspelning av klipp i soloklienten. Båda utgår; dealern kommer ur scenversionen."
+    },
+    {
+      "fil": "test/presentation/runtime/engine-signals.mjs",
+      "haller": true,
+      "bevis": "Binder händelser till film, tal och AI-dealer. Publika fält skyddas av S6, MALBILD.md:135 och test/rooms/shared-room-channel.mjs (IN)."
+    },
+    {
+      "fil": "test/presentation/runtime/idle-rotation.mjs",
+      "haller": true,
+      "bevis": "Rotation av vilofilm med vikter och chattklipp för en namngiven dealer. Filmvalet utgår; vilans slingor ligger i rörelseschemat."
+    },
+    {
+      "fil": "test/presentation/runtime/lobby-media.mjs",
+      "haller": true,
+      "bevis": "Binder lobbybild ur film till dealer och paket. Strikt lobbyformat bärs av operator-rooms-contract.mjs (IN)."
+    },
+    {
+      "fil": "test/presentation/runtime/native-observation-publisher.mjs",
+      "haller": true,
+      "bevis": "Skickar solobordets händelser till tal och bolag. Att fel där aldrig stoppar rundan täcks av P6 och D5."
+    },
+    {
+      "fil": "test/presentation/runtime/native-observation.mjs",
+      "haller": true,
+      "bevis": "Soloklientens spårning för QA. Att dolt kort aldrig lämnar servern täcks av S6 och MALBILD.md:135."
+    },
+    {
+      "fil": "test/presentation/runtime/native-room-game-material.mjs",
+      "haller": true,
+      "bevis": "Räknar bordets tider ur filmklipp och tal. Nya tider mäts ur rörelserna enligt MALBILD.md:264."
+    },
+    {
+      "fil": "test/presentation/runtime/presentation-capabilities.mjs",
+      "haller": true,
+      "bevis": "Versionsförhandling av paketläsare, version 2 till 51. Paketformaten utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/presentation-capability-contract.mjs",
+      "haller": true,
+      "bevis": "Kontrakt för paketläsarens versioner till 59. Paketformaten utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/presentation-material-game.mjs",
+      "haller": true,
+      "bevis": "Hindrar blackjackbord i roulette via bildavtryck. Scenen prövas mot speltypens kontrakt vid publicering, MALBILD.md:142."
+    },
+    {
+      "fil": "test/presentation/runtime/presentation-select-dealers.mjs",
+      "haller": true,
+      "bevis": "Val av filmklipp för registrerade dealrar i soloflödet. Film och solobord utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/registered-cloud-idle.mjs",
+      "haller": true,
+      "bevis": "Hämtar vilofilm per namngiven dealer. Film utgår."
+    },
+    {
+      "fil": "test/presentation/runtime/registered-cloud-playback.mjs",
+      "haller": true,
+      "bevis": "Dealerval ur sparade banor. Nej utan publicerat spel bärs av game-entry-selector.mjs (IN) med kravtext i presentation.json."
+    }
+  ]
+}

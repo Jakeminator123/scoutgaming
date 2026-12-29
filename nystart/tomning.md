@@ -27,12 +27,12 @@ Jakob sa samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall."
 |---|---|
 | Neon `croupier-production` | Grenen `main`, databasen `scoutgaming_main` utan tabeller, vyer och funktioner. Rollerna finns kvar. |
 | Neon `scoutgaming-preview` | Grenen `main`, databasen `neondb`. Dess innehåll är inte läst; ingen adress till den finns lokalt. |
-| Blob | De tre lagren finns kvar, tomma. Nycklarna gäller fortfarande. |
+| Blob | De tre lagren finns kvar, tomma. |
 | www.scoutgaming.tech | Sidan svarar, men inloggning och spel fungerar inte. |
 
 ## Inte rört
 
-- Andra projekts data på samma konton: Blob-lagret `casino-filer` och Neon-projekten `dg97-members`, `kontorshotellkartan-db`, `neon-green-village` och `content-online-registry`.
+- Andra projekts data på samma konton: ett Blob-lager och fyra Neon-projekt som inte hör till scoutgaming. De namnges inte här, eftersom repot är publikt. Driftregistret i etapp 3 listar scoutgamings egna resurser, och allt annat på kontona lämnas orört.
 - Render-tjänsterna `croupier-lab-director` och `croupier-lab-openclaw` kör fortfarande. De kostar 32 USD i månaden i plan enligt repots prislista och har inget att göra utan spelmotorn.
 - GPU-platserna hos RunPod finns kvar men kostar inget i vila.
 - Själva Neon-projekten, Blob-lagren och Render-tjänsterna raderas i etapp 7, när den nya driften står.

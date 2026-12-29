@@ -262,5 +262,5 @@ Ingen av de tjugo förutsättningarna är fel i sak, och trädet följer alla. F
 
 1. **Punkt 13 och 14 säger scenversion och färdig scen, punkt 2 säger konfiguration.** Det är samma sak med två namn, och just sådant gjorde dagens repo svårt att hitta i. Jag föreslår att konfiguration vinner överallt, även i tabellnamnet.
 2. **Punkt 11, 3D direkt i spelet, är obevisad i telefon.** Ingen docka från games har provats där. Casinos förlaga är cirka 5,2 MB modell och 3,4 MB rörelser (`krav-casino-gra-studio.md`, avsnitt 1). Gör ett prov med en lätt docka före etapp 5. Faller det ändras `innehall/visning`, `spel/blackjack/klient` och workerns export.
-3. **Rätten till rörelserna saknas i listan.** Beslut 25 i `luckor.json` frågar om rörelser lyfta ur film av verkliga dealrar får användas i produkten. Nivå 1 till 3 bygger till stor del på dem, och `innehall/startpaket` kan inte fyllas utan ett svar.
+3. **Rätten till rörelserna saknas i listan.** Beslut 25 i `luckor.json` frågar om rörelser vars ursprung och rättighet inte är klarlagda får användas i produkten. Nivå 1 till 3 bygger till stor del på dem, och `innehall/startpaket` kan inte fyllas utan ett svar.
 4. **Punkt 16 lämnar en regel öppen.** Den säger inte om Scouts egna spelare får spela hos andra bolag. I dag får de det. Trädet klarar båda, men lobbyns katalog och chefens siffror behöver svaret före etapp 5.

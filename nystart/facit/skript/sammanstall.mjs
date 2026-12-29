@@ -16,7 +16,7 @@ const fron=las(H+'fron.json');
 const ut={sha:'09a3002b042832e3bb091cff7105d17f8653144d',datum_saknas:true,node:'v24.22.3',sa_kordes:[
  'npm --prefix apps/admin ci; npm --prefix services/game|apps/speech|apps/web|apps/studio ci --ignore-scripts',
  'node .cache/facit/kor.mjs --ut varv1   (Windows; en process per fil med node --test, fyra i taget; med riktig Chrome)',
- 'wsl -- bash /mnt/c/Users/jakem/dev/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh varv1   (Linux, PostgreSQL 16.16)',
+ 'wsl -- bash /mnt/c/<dev>/scoutgaming-arbete/facit-09a3002b/.cache/facit/riggar.sh varv1   (Linux, PostgreSQL 16.16)',
  'node .cache/facit/fron.mjs   (alla fasta frön)'],filer,fron};
 fs.writeFileSync(process.argv[2],JSON.stringify(ut,null,1));
 const c={};for(const f of filer.slice(0,200))c[f.utfall]=(c[f.utfall]||0)+1;

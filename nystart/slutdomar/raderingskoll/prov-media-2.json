@@ -1,0 +1,369 @@
+{
+  "id": "prov-media-2",
+  "omrade": "prov-media",
+  "provade": [
+    {
+      "fil": "test/presentation/runtime/registered-idle-rules.mjs",
+      "haller": true,
+      "bevis": "Provar val av filmad vila och AI-reaktioner. Att dolda kort inte styr rörelser står i skyddsnat.md:40 (S6)."
+    },
+    {
+      "fil": "test/presentation/runtime/registered-idle.mjs",
+      "haller": true,
+      "bevis": "Provar att en filmad dealers egna viloklipp väljs exakt ur klippregistret. Film är inte med i den nya produkten."
+    },
+    {
+      "fil": "test/presentation/runtime/scene-transition-slots.mjs",
+      "haller": true,
+      "bevis": "Provar filmklipp där dealern kommer in och går ut. Gäller klippregister och frysta paket, som båda försvinner."
+    },
+    {
+      "fil": "test/presentation/runtime/silent-gesture-slots.mjs",
+      "haller": true,
+      "bevis": "Provar tysta filmade gester i talets platser och filmbudgeten. Bordets tider kommer ur kontraktet, MALBILD.md:264."
+    },
+    {
+      "fil": "test/presentation/runtime/table-music.mjs",
+      "haller": true,
+      "bevis": "Provar bordsmusiken i webbläsaren: låtlista, volym och övertoning. Bordsmusik är inte med, MALBILD.md:13."
+    },
+    {
+      "fil": "test/presentation/theme/admin-tailwind.mjs",
+      "haller": true,
+      "bevis": "Provar byggkontrollen av gamla Admins CSS. Kravet att stilen verkligen byggs står i MALBILD.md:277."
+    },
+    {
+      "fil": "test/presentation/theme/ui-motion.mjs",
+      "haller": true,
+      "bevis": "Provar motion.css och reveal.mjs, som raderas. Reducerad rörelse vid bordet står i skyddsnat.md:263; portal.css:349 (IN) har egen regel."
+    },
+    {
+      "fil": "test/presentation/theme/ui-tokens.mjs",
+      "haller": false,
+      "beteende": "Provet att lobbyns text går att läsa (kontrast minst 4,5:1) och att markeringar syns (minst 3:1), även etiketter ovanpå bilder.",
+      "bevis": "test/presentation/theme/ui-tokens.mjs:160 och :226 mäter lobbyns texter, valda kort och bildetiketter, som rooms-section.tsx:34-40 i apps/admin/client/lobby/components/sections (IN) visar. Inget IN-prov mäter lobbyns kontrast (test/rooms/shared-room-layout.mjs:633 gäller bara bordets panel). MALBILD.md och skyddsnat.md nämner den inte; bara nystart/inventering/prov-media.json:812 gör det.",
+      "forslag": "KRAV",
+      "var": "visning/utseende, med webbläsarprov av lobbyn i ytor/webb. Samma krav som för bolagets meny i raderingskoll/admin-prov-1.json (css-focus-ring.test.mjs); skriv ett gemensamt."
+    },
+    {
+      "fil": "test/speech/chat/chat-decision-player.mjs",
+      "haller": true,
+      "bevis": "Provar hur ett chattsvar från AI-dealern visas och spelas upp. AI-dealerchatt är inte med."
+    },
+    {
+      "fil": "test/speech/chat/chat-presentation-context.mjs",
+      "haller": true,
+      "bevis": "Ett enda fall: vilket paket en chattfråga hör till. Chatt och paket försvinner."
+    },
+    {
+      "fil": "test/speech/chat/chat-response.mjs",
+      "haller": true,
+      "bevis": "Provar dealerchattens svarsström, tidsgränser och felkoder. Chatten är inte med."
+    },
+    {
+      "fil": "test/speech/chat/dealer-chat-visibility.mjs",
+      "haller": true,
+      "bevis": "Provar att chattrutan öppnas, stängs och visar oläst. Chatten är inte med."
+    },
+    {
+      "fil": "test/speech/chat/openclaw-chat-contract.mjs",
+      "haller": true,
+      "bevis": "Provar OpenClaws kontrakt och vad modellen får veta. Skyddet av dolt kort finns i test/blackjack/blackjack-core.mjs:225 (IN)."
+    },
+    {
+      "fil": "test/speech/chat/player-chat-memory.mjs",
+      "haller": true,
+      "bevis": "Provar chattminnet per spelare, dealer och bolag. Tabellerna försvinner; bolagsgränsen för spel står i skyddsnat.md:102 (O1)."
+    },
+    {
+      "fil": "test/speech/chat/player-probe.mjs",
+      "haller": true,
+      "bevis": "Provar minnesfakta och AI-dealerns egna initiativ i chatten. Inget av det är med."
+    },
+    {
+      "fil": "test/speech/chat/product-chat-http.mjs",
+      "haller": true,
+      "bevis": "Provar chatten över HTTP på solobordet. Fallet om hela ören, rad 453, täcks av test/storage/postgres-persistence.mjs:171 (IN)."
+    },
+    {
+      "fil": "test/speech/chat/registered-chat-context.mjs",
+      "haller": true,
+      "bevis": "Provar att chatten kräver ett publicerat paket. Återkallad rätt under pågående kommando står i skyddsnat.md:60 (D3)."
+    },
+    {
+      "fil": "test/speech/chat/registered-chat-memory.mjs",
+      "haller": true,
+      "bevis": "Provar chattminnet mot en påhittad databas och pensionerade dealrar. Chattminnet är inte med."
+    },
+    {
+      "fil": "test/speech/chat/speech-reply-library.mjs",
+      "haller": true,
+      "bevis": "Provar biblioteket med sparade talsvar i Neon och Blob. Privata filers skydd står i skyddsnat.md:121 (U8)."
+    },
+    {
+      "fil": "test/speech/chat/speech-reply-repository.mjs",
+      "haller": true,
+      "bevis": "Provar kategorier och sidor för sparade talsvar. Tal är inte med; revision vid ändring står i skyddsnat.md:93 (B3)."
+    },
+    {
+      "fil": "test/speech/generated/cartesia-source.mjs",
+      "haller": true,
+      "bevis": "Provar ljudströmmen från en röstleverantör. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/generated/dealer-speech-reference.mjs",
+      "haller": true,
+      "bevis": "Provar stillbilden ur film som läppsynken utgår från. Film och läppsynk är inte med."
+    },
+    {
+      "fil": "test/speech/generated/dealer-speech-runtime.mjs",
+      "haller": true,
+      "bevis": "Provar röstprofil och GPU-arbetarens intyg före tal. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/generated/elevenlabs-source.mjs",
+      "haller": true,
+      "bevis": "Provar ljudströmmen från en andra röstleverantör. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/generated/generated-speech-chat.mjs",
+      "haller": true,
+      "bevis": "Provar ordningen mellan chattsvar och betalt tal. Båda försvinner."
+    },
+    {
+      "fil": "test/speech/generated/generated-speech-session.mjs",
+      "haller": true,
+      "bevis": "Provar GPU-session, dagstak och lås för tal. Köptak och engångsköp finns i datamodell.md:119-120."
+    },
+    {
+      "fil": "test/speech/generated/generated-speech-stream-player.mjs",
+      "haller": true,
+      "bevis": "Provar webbläsarens uppspelning av genererat tal. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/generated/generated-speech-stream.mjs",
+      "haller": true,
+      "bevis": "Provar biljett, förberedelse och avbrott av talströmmen. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/generated/lab-speech-bridge.mjs",
+      "haller": true,
+      "bevis": "Provar en lokal brygga mellan labbsida och talchatt. Varken labbet eller talet är med."
+    },
+    {
+      "fil": "test/speech/generated/postgres-speech-journal.mjs",
+      "haller": true,
+      "bevis": "Provar taljournalen: ett betalt anrop per nyckel, tak och lås. Samma krav på köp står i datamodell.md:119-120 och MALBILD.md:437."
+    },
+    {
+      "fil": "test/speech/generated/relay.mjs",
+      "haller": true,
+      "bevis": "Provar talreläet mellan spelare och GPU-arbetare. Realtidskanalens dörrvakt provas i platform-native-websocket.mjs (IN)."
+    },
+    {
+      "fil": "test/speech/generated/speech-journal-runtime.mjs",
+      "haller": true,
+      "bevis": "Provar talets GPU-start och omstart utan dubbelt köp. Oklart köp körs aldrig om, datamodell.md:119."
+    },
+    {
+      "fil": "test/speech/generated/speech-startup.mjs",
+      "haller": true,
+      "bevis": "Provar att talbankerna läses vid start utan att stoppa spelet. Spelservern läser aldrig innehåll, MALBILD.md:136."
+    },
+    {
+      "fil": "test/speech/moving/build-moving-speech-bank.mjs",
+      "haller": true,
+      "bevis": "Provar verktyget som packar talbanker. Talbanker är inte med."
+    },
+    {
+      "fil": "test/speech/moving/dealer-moving-speech-runtime.mjs",
+      "haller": true,
+      "bevis": "Provar röstkontroll och källklipp för rörligt tal. Tal och film är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-drift-controller.mjs",
+      "haller": true,
+      "bevis": "Provar av, spar och varm för talets GPU-drift. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-drift-diagnostics.mjs",
+      "haller": true,
+      "bevis": "Provar felkoder för talets GPU-drift. Loggar utan hemligheter står i skyddsnat.md:264."
+    },
+    {
+      "fil": "test/speech/moving/moving-drift-executor.mjs",
+      "haller": true,
+      "bevis": "Provar processen som styr och mäter talets GPU-platser. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-drift-observer.mjs",
+      "haller": true,
+      "bevis": "Provar tolkningen av GPU-leverantörens status. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-drift-warm.mjs",
+      "haller": true,
+      "bevis": "Provar hur en GPU hålls varm inom ett kostnadstak. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-bank-artifacts.mjs",
+      "haller": true,
+      "bevis": "Provar tillfällig hämtning av talbankens privata filer. Privat fil efter behörighet står i skyddsnat.md:121 (U8)."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-bank.mjs",
+      "haller": true,
+      "bevis": "Provar talbankens källklipp och kvitto. Talbanker är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-budget.mjs",
+      "haller": true,
+      "bevis": "Provar budget, godkända belopp och efterräkning för tal. Köptak står som rader i datamodell.md:120."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-capacity.mjs",
+      "haller": true,
+      "bevis": "Provar när en GPU-plats räknas som ledig. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-deal-integration.mjs",
+      "haller": true,
+      "bevis": "Provar tal under given på solobordet. Att visningen inte ändrar saldo står i skyddsnat.md:51 (P6)."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-deal-plan.mjs",
+      "haller": true,
+      "bevis": "Provar planen för tal över filmade givklipp på solobordet. Allt detta försvinner."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-frame-layer.mjs",
+      "haller": true,
+      "bevis": "Provar hur munbilder läggs ovanpå filmen. Läppsynk är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-idle-plan.mjs",
+      "haller": true,
+      "bevis": "Provar talplan över ett filmat viloklipp. Film och tal är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-opening-deal.mjs",
+      "haller": true,
+      "bevis": "Provar öppningsrepliken över filmade givklipp. Repliker och film är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-pcm.mjs",
+      "haller": true,
+      "bevis": "Provar ljudformat och längd för läppsynken. Läppsynk är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-plan.mjs",
+      "haller": true,
+      "bevis": "Provar kopplingen mellan ljud, filmruta och munbild. Läppsynk är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-platform-callback.mjs",
+      "haller": true,
+      "bevis": "Provar GPU-arbetarens anslutning genom realtidskanalen. Bordets egen väg provas i test/rooms/platform-room-socket.mjs (IN)."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-player.mjs",
+      "haller": true,
+      "bevis": "Provar webbläsarens uppspelning av tal med munbilder. Läppsynk är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-registry.mjs",
+      "haller": true,
+      "bevis": "Provar vilka talbanker och GPU-platser som är i drift. Inget av det är med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-room-relay.mjs",
+      "haller": true,
+      "bevis": "Provar utskick av tal till alla vid bordet. Kanalens bufferttak finns i shared-room-channel.mjs:265 och socket-core.mjs:113 (IN)."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-room-source.mjs",
+      "haller": true,
+      "bevis": "Provar talets källklipp mot ett äldre paket. Rundans låsta version står i skyddsnat.md:270."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-runpod.mjs",
+      "haller": true,
+      "bevis": "Provar anropen till GPU-leverantören och tolkningen av svaren. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-runtime.mjs",
+      "haller": true,
+      "bevis": "Provar hela talkedjan från fråga till munbilder, även förladdning. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-session.mjs",
+      "haller": true,
+      "bevis": "Provar betalda GPU-jobb: ett anrop, inget omförsök vid tappat svar. Samma krav på köp står i datamodell.md:119."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-source-frames.mjs",
+      "haller": true,
+      "bevis": "Provar avkodning av filmrutor i webbläsaren. Filmuppspelning är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-sources.mjs",
+      "haller": true,
+      "bevis": "Provar verktyget som hämtar källklipp till en talbank. Talbanker är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-stream-checks.mjs",
+      "haller": true,
+      "bevis": "Provar takten på kontroller under en talström. Tal är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-transport.mjs",
+      "haller": true,
+      "bevis": "Provar överföringen av ljud och bilder till GPU-arbetaren. GPU-arbetarna är inte med."
+    },
+    {
+      "fil": "test/speech/moving/moving-speech-trial.mjs",
+      "haller": true,
+      "bevis": "Provar knappen Prova talet i Admin. Tal är inte med; ursprungskontroll för skrivningar står i skyddsnat.md:83 (I6)."
+    },
+    {
+      "fil": "test/speech/moving/platform-moving-speech.mjs",
+      "haller": true,
+      "bevis": "Provar talets vägar genom webben och kanalen. Signering, förfalskade huvuden och kakor provas i apps/web/test/platform-websocket.mjs:23 (IN)."
+    },
+    {
+      "fil": "test/speech/moving/postgres-moving-drift.mjs",
+      "haller": true,
+      "bevis": "Provar talets driftläge i PostgreSQL. Samtidig ändring och indragen session står i skyddsnat.md:78 (I1) och :93 (B3)."
+    },
+    {
+      "fil": "test/speech/playback/recorded-speech-selection.mjs",
+      "haller": true,
+      "bevis": "Provar valet av godkänd inspelad replik. Repliker och talklipp är inte med."
+    },
+    {
+      "fil": "test/speech/playback/recorded-speech.mjs",
+      "haller": true,
+      "bevis": "Provar kontraktet för inspelade repliker i filmklipp. Repliker är inte med."
+    },
+    {
+      "fil": "test/speech/playback/speech-playback.mjs",
+      "haller": true,
+      "bevis": "Provar talkön i webbläsaren. Att spelet fungerar utan visning står i skyddsnat.md:275."
+    },
+    {
+      "fil": "test/speech/playback/speech-pose-gate.mjs",
+      "haller": true,
+      "bevis": "Provar när en replik får börja mellan filmklipp. Tal och film är inte med."
+    },
+    {
+      "fil": "test/storage/prepare-lissabon-retirement.mjs",
+      "haller": true,
+      "bevis": "Provar ett engångsskript som avvecklade ett gammalt spel. Skriptet raderas och databasen är tom."
+    },
+    {
+      "fil": "test/storage/prepare-shared-schema.mjs",
+      "haller": true,
+      "bevis": "Provar ett engångsskript för dagens schema. Plan, kontrollsumma och bekräftelse står i skyddsnat.md:175."
+    }
+  ]
+}

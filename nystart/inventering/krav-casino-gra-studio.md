@@ -7,7 +7,7 @@ Ingenstans sparas dealer, bord och bakgrund tillsammans på servern, och ingen k
 
 - **Läst version:** casino `main`, commit `27cce132dba884609510728f764db02db092a203` (2026-12-29 13:14). Ocommittade ändringar: 0, vid start och vid slut.
 - **Metod:** kod, README, Git-träd, GLB-innehåll och bilder är lästa. Inga sidor har öppnats i webbläsare och inget har byggts eller testats.
-- Sökvägar är relativa till `C:/Users/jakem/dev/casino`. Färdiggrad i procent är skattningar.
+- Sökvägar är relativa till `<dev>/casino`. Färdiggrad i procent är skattningar.
 
 ## 1. Den gråa studion
 

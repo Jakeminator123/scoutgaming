@@ -2,3336 +2,4003 @@
  "in_importerar_ej_in": [
   {
    "fil": "apps/admin/app/admin/accounts/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-overview.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/accounts/personal/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-overview.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/[id]/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/demo-link-button.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/[id]/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/demo-link-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/[id]/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/new-table-button.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/[id]/settings/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/company-pages.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/[id]/team/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/company-pages.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/companies/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/archived-company-remove.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/admin-cards.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/admin-overview-board.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/admin-overview-board.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/admin-overview.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/lib/dealers/dealer-coverage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/portal/motion.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/admin/system/page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-overview.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/api/health/route.ts",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/http-guard.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/app/error.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/dealer-key-filter.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/sections/dealers-section.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/sections/footer-section.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/sections/hero-section.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/sections/how-it-works-section.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/components/catalogue-artwork.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/fade-image.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/components/header.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/client/lobby/components/scout-logo.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/components/lobby-provider.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-history.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/components/lobby-provider.tsx",
+   "satt": "skriv_om",
    "importerar": "packages/player-catalog/room-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/lib/catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/room-environment.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/client/lobby/lib/catalog.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/client/lobby/lib/dealer-portraits.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/account-actions.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/admin-accounts.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/old-links.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/admin-companies.d.mts",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/old-links.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/admin-companies.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/old-links.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/admin-shell.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/pending-deletions.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/admin-system.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/old-links.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/company-new-form.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-companies.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/company-settings-cards.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-companies.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/company-settings-flow.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/table-publish.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/company-team-panel.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-companies.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/lib/deletion.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/lib/dealers/dealer-bank-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/lib/deletion.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/lib/pending-deletions.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/table-card-controls.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/table-publish-card.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/table-card-controls.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/tool-surface.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/table-state.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/admin/tools/delete-dialog.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/lib/pending-deletions.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-copy.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/theme-mode.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-operator-workspace.jsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner/views/dealers.jsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-operator-workspace.jsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner/views/help.jsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-operator-workspace.jsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner/views/integration.jsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-operator-workspace.jsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner/views/players.jsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-operator-workspace.jsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-history.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/partner-team-loader.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner-appearance-loader.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/views/overview.jsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-preview-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/views/rooms.jsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-appearance-loader.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/views/rooms.jsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-preview-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/views/rooms.jsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-package-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/partner/views/rooms.jsx",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/command-palette.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/portal/motion.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/palette-items.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/admin/admin-list-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/palette-items.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-preview-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/palette-items.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/lobby-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/palette-items.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/room-environment.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/portal/portal-shell.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/portal/motion.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card-flow.d.mts",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-appearance-state.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card-flow.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-appearance-state.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card-flow.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-appearance-preview.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-appearance-state.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/admin/components/partner-preview-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/table-card.tsx",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/operator-preview-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/components/workspace-surface-page.tsx",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/admin-pages.ts",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-list-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/admin-pages.ts",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-forge-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/admin-pages.ts",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-forge-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/admin-pages.ts",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-remains.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/company-assignment-publication.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/design-preview.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/material-shown.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-branding-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/server/operator-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/room-environment.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-catalog.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/design-preview-paths.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/operator-admin-api.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/operator-admin-api.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-package-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-package-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/appearance-options.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/material-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-assignment.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-api-keys.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/operator-material-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-branding-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-session.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-table-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-team-api.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/partner-workspace-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/scene-standard-retirement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/navigation/control-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/server/operator-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/saved-game-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/permanent-deletion-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/material-trash.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/server/operator-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/saved-game-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/resource-lifecycle-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/operator-material-publication.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/standard-appearance.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/capability-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/background-experience.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/frozen-dealer-playback.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/lobby-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/presentation-layers.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/presentation-material-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/presentation-package-size.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-dealer-idle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/operator-material-merge.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/saved-game-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/presentation-room-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/frozen-dealer-playback.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/speech-slot-bindings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/runtime-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/room-game-config-client.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/partner-package-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/appearance-options.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/material-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/rooms/table-card.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/table-look.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/shared-table-proof-readout.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-accounts.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/ai-material-adoption.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/ai-table-publication-guard.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/rooms/room-release.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/standard-appearance.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/moving-drift/moving-drift-admin.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/presentation-package-size.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-api.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-contract.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/moving-drift/moving-drift.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-admin-data.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-jobs-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-login-client.mjs",
+   "satt": "bind_om",
    "importerar": "packages/navigation/control-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-auth-actions.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-request.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-replies-query.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.d.mts",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/media-timing.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.d.mts",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/media-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/layer-asset-deletion.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/layer-media-inspection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/layer-upload-service.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/material-trash.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/moving-drift-admin.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/moving-speech-banks.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/operator-material-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/operator-package-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/scene-standard-retirement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/standard-appearance.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-admin-readouts.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-game-authority.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-media-deletion.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-media-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-replies-query.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-roots.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/studio-upload-service.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/capability-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/layer-upload-errors.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/registered-dealer-idle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/saved-game-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/speech-reply-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/lib/studio-native-runtime.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/stored-media-types.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/proxy.ts",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/legacy-studio-document.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/proxy.ts",
+   "satt": "skriv_om",
    "importerar": "apps/admin/lib/lobby-conditional-request.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-login.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-permission-matrix.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/capability-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/presentation-layers.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/player-choices.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/saved-table-geometry.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-session.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/studio-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/partner-view-access.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/studio-login-form.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/studio-native-auth.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/studio-native-credentials.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-game-authority.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/studio-native-request.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/admin-workspace-data.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/access/studio-native-request.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-forge-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/account-actions.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-companies.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/demo-link-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-companies.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/company-allowed-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/company-allowed.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/company-pages.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/lib/blocker-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/lib/room-quick-create.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/new-table-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-assignment-client.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-package-client.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-company-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/app/admin/system/agenter/page.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/app/admin/system/integration/page.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/lib/dealers/dealer-coverage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-ny-sidor.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/app/admin/dealers/page.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/old-links.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/admin-old-addresses.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/design-preview.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/palette-items.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/admin/admin-overview-board.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/studio-admin-api.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/admin/studio-admin-data.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/cloud-media-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/media-blob-index.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/media/registry/cloud-media-store.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/media-layout-files.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/design-preview.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/legacy-studio-document.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/next-page-navigation.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/admin-publication-chain.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/studio/next.config.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/public-modules.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/navigation/workspace-surface-pages.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/lab-url.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/operator-admin-api.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/operator-admin-api.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/operator-audit.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-admin-workspace.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-table-actions.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-table-actions.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/partner-postgres.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-table-actions.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-team-api.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-team-api.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-team-loader.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/portal/dealer-media.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/operators/partner-workspace-visual.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/partner-room-selection.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/components/partner-appearance-loader.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/partner-room-selection.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/jsx-require.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/presentation-runtime-readiness.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/archived-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/lifecycle-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/operators/server/operator-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/capability-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/layer-asset-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/presentation-layers.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/rooms/room-lifecycle.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/saved-table-geometry.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/admin-workspace-data.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/preview-files.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-document-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/operator-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/layer-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/studio-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/app/layout.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/app/globals.css",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/app/layout.tsx",
+   "satt": "skriv_om",
    "importerar": "packages/ui/theme-mode.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/landing/fantasy-mode.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/landing/landing-experience.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/app/page.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/ui/button.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/components/landing/site-nav.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/landing/fantasy-mode.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/components/landing/site-nav.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/landing/landing-experience.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/components/landing/site-nav.tsx",
+   "satt": "skriv_om",
    "importerar": "apps/web/components/ui/button.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/lib/server-ui.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/game-entry-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/next.config.mjs",
+   "satt": "bind_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/proxy.ts",
+   "satt": "bind_om",
    "importerar": "apps/web/lib/web-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/proxy.ts",
+   "satt": "bind_om",
    "importerar": "packages/presentation/public-modules.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/game-entry.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/tools/prepare-platform-ui.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/game-entry.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/auth-modal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-ui.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/lib/web-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-ui.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/public/images/cards/back-scout.png",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-ui.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/tools/prepare-platform-ui.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-ui.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/public-modules.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-ui.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/web-media-aliases.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/platform-websocket.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/speech/auth.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/player-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "packages/player-catalog/room-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "apps/web/test/player-profile.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/player-choices.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/child-diagnostics.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/moving-drift-diagnostics.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/config.mjs",
+   "satt": "skriv_om",
    "importerar": "ops/cloud/retired-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/config.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/moving-drift/moving-drift.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/config.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/moving-speech-bank-record.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/config.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/saved-game-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/config.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/container-entry.mjs",
+   "satt": "bind_om",
    "importerar": "ops/cloud/retired-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/gateway.mjs",
+   "satt": "bind_om",
    "importerar": "ops/cloud/lab-session-check.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/gateway.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/moving-bank-diagnostics.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/test/child-diagnostics.test.mjs",
+   "satt": "bind_om",
    "importerar": "packages/director/product-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/test/container-entry.test.mjs",
+   "satt": "bind_om",
    "importerar": "ops/cloud/retired-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/test/runtime.test.mjs",
+   "satt": "bind_om",
    "importerar": "ops/cloud/retired-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/cloud/test/vercel-ingress.test.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/presentation/presentation-capabilities.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/neon-studio/migrations.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/neon-studio/migrations.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "ops/neon-studio/migrations.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/navigation/server/platform-routing.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/navigation/admin-workspace-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/navigation/server/platform-routing.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/navigation/control-flow.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/navigation/server/platform-routing.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/public-modules.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/navigation/server/platform-routing.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/web-media-aliases.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/server/operator-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/operator-store.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/presentation-availability.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/background-playback-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/room-environment.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/runtime/player-choices.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/runtime/presentation-composition.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/operators/server/public-rooms.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/runtime/game-overlay-layout.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/calibration.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/runtime/game-overlay-layout.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/card-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/runtime/game-overlay-layout.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/background-experience.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/material-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/scene-details.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-dealer-idle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/game-entry-selector.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/operators/contracts/branding.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/frozen-dealer-playback.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/native-room-filmed-planning.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/retained-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/speech-slot-bindings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/native-filmed-readiness-context.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/presentation/server/room-game-publication.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/media-timing.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/recorded-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/layer-measurement-authority.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/presentation-availability.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/reachable-package-references.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/repository.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/runtime-object-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/runtime-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/runtime-object-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/storage-contract.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/media-timing.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/storage-contract.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/managed-media-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "packages/studio-registry/server/studio-jobs-contract.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/snabb-omgor.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/games/blackjack/presentation/outbox-presentation.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/media-family-resolver.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/games/blackjack/table/coordinator.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/native-room-game-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/games/blackjack/table/coordinator.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/room-playback-condition.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/operators/public-operators.mjs",
+   "satt": "bind_om",
    "importerar": "packages/operators/contracts/demo-operators.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/blackjack-feedback.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/blackjack.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-app.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-app.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/runtime/presentation-composition.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-app.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/shared-room-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-app.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/shared-room-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-client.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/recorded-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-client.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/shared-room-chat-reaction.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-client.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-opening-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-client.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-recorded-line.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/calibration.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/card-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-view.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/table-console-glass.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/public/shared-room-view.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/table-look-client.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/chat-response.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/dealer-chat-persona.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/public-modules.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/clip-fit-measurement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-dealer-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/lobby-media-derivation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/speech-reply-library.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/speech-reply-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/access/administrator-session.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/access/preview-session.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/access/studio-lab-session.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/chat/chat-response-stream.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/chat/director-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/chat/openclaw-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/chat/registered-chat-context.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/games/blackjack/native/postgres-native-table.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/games/roulette/access.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/games/roulette/http.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/games/roulette/storage.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/http/game-start.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/http/retired-public-routes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/operators/operator-appearance-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/operators/public-operator-preview.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/player/player-page-assets.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/composition-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/native-observation-publisher.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/presentation-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/presentation-capabilities.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/presentation-selection.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/public/game-entry-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-chat-reactions.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-entry.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-film-report.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-opening-line.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-presentation-http.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-qa-context.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/dealer-speech-reference.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/dealer-speech-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/generated/generated-speech-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/generated/generated-speech-stream.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-drift-executor.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-bank-artifacts.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-evidence.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-runpod.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-trial.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/speech-startup.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/postgres-speech-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/async-partner-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/async-player-chat-memory.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/async-player-probe-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/async-probe-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/blob-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/deposit-amount.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/operator-package-reader.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/published-layer-assets.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/studio-media-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/studio-revision-cache.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/studio-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/storage/web-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/studio/studio-clip-fit.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/server.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/studio/studio-lobby-media.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/background-experience.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/game-lanes.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/presentation-layers.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/current-presentation-materials.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/frozen-presentation-capture.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/package-rooms.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-access.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-channel.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/shared-room-chat-reaction.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-channel.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-opening-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-channel.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-recorded-line.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/director/engine.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/frozen-dealer-playback.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/presentation/filmed-deal-variant.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/room-playback-condition.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-filmed-steps.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-presentation-access.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/shared-room/shared-room-presentation-context.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/shared-room/shared-room-service.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/moving/moving-speech-warm-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/storage/shared-command-auth.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/studio/studio-game-commands.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/shared/studio-game-command.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/game/studio/studio-game-commands.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/studio-worker/kinds/snabblage.mjs",
+   "satt": "skriv_om",
    "importerar": "services/studio-worker/pipelines/snabblage/lib/kostnad.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "services/studio-worker/lib/runner.mjs",
+   "satt": "skriv_om",
    "importerar": "services/studio-worker/lib/journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/account-credentials.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/access/administrator-session.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/game-entry-auth-http.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/generated-speech-stream-fetch.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/game-entry-contract.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/http/game-start.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/game-entry-contract.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/dealer-version-switcher.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/game-entry-contract.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/game-entry-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/player-profile-api.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/statement-db.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/player-results.mjs",
+   "satt": "bind_om",
    "importerar": "packages/director/product-speech.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/player-results.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/chat/openclaw-chat.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/access/player-signup.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/tools/player-ui-build.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/tools/player-ui-build.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "satt": "bind_om",
    "importerar": "packages/ui/fonts/inter-latin-wght-normal.woff2",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "satt": "bind_om",
    "importerar": "packages/ui/theme-mode.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "satt": "bind_om",
    "importerar": "packages/ui/tokens.css",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-entry-http.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/generated-speech-stream-fetch.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-presentation.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/filmed-deal-sequence.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-presentation.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/live-idle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-presentation.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/moving-speech-frame-layer.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-presentation.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/speech/moving/moving-speech-plan.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-table.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/native-room-filmed-planning.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-table.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/native-room-game-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-table.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/filmed-deal-timeline.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-table.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/blackjack-table.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/fuzz-blackjack.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/postgres-shared-command.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/postgres-shared-command.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/postgres-shared-command.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/shared-room-presentation-access.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/shared-postgres-transaction.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/shared-table-client-snapshot.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/blackjack/split-rules.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/delivery/cloud-config.mjs",
+   "satt": "bind_om",
    "importerar": "docs/environment-variables.json",
    "dom": "RADERA"
   },
   {
    "fil": "test/delivery/cloud-config.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/moving-drift/moving-drift.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/delivery/run-engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "tools/check-no-sqlite.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/delivery/run-engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "tools/run-room-game-config-qa.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/engine-studio-policy-register.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/engine-studio-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/engine-qa.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/published-chat-authority.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/pglite-pool.mjs",
+   "satt": "bind_om",
    "importerar": "tools/prepare-api-key-operator.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "packages/studio-registry/server/runtime-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/room-game-config-sql-checks.mjs",
+   "satt": "skriv_om",
    "importerar": "test/fixtures/runtime-media-catalog.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/shutdown-process.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/generated/generated-speech-session.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/shutdown-process.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/generated/speech-journal-runtime.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/shutdown-process.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/postgres-speech-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/shutdown-process.mjs",
+   "satt": "skriv_om",
    "importerar": "services/game/speech/relay.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/fixtures/shutdown-process.mjs",
+   "satt": "skriv_om",
    "importerar": "test/fixtures/speech-memory-pool.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/games/core-boundary.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/blackjack.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/games/rng-integration.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/games/rng-integration.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/roulette/index.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/games/rng-integration.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/roulette/room.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/operator-portal-postgres.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/partner-team-postgres.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/operator-journal.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/client/lobby/lib/scroll-motion.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/client/runtime/image.ts",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/client/runtime/navigation.tsx",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/client/surface-bundle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-lobby.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/design-preview.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/operators/public-operators.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/portrait-room-entry.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/native-room-game-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-speech-clips.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/shared-room-filmed-steps.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/presentation/runtime/postgres-presentation-flow.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/dealers/dealer-lifecycle.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/material-replacement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/material-trash.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/presentation-layers.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/retained-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/shared-room-presentation-context.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-access.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-app.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-app.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/shared-room-chat-reaction.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-app.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-chat-reaction.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-app.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-client.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-film-report.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/native-room-game-budget.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-speech-clips.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-contract.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-command-service.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-http.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/shared-room-film-report.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/calibration.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/card-view.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/composition-settings.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/filmed-profiles/registry.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/runtime/composition-anchors.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/shared-room-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/public/table-console-glass.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-layout.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-game-material.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-origins.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/shared-room-presentation-http.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-overlap.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-overlap.mjs",
+   "satt": "bind_om",
    "importerar": "tools/shared-room-f11-observer.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/test/fixtures/cloud-presentation.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/director/engine.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/dealer-chat-persona.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/studio-model.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/server/presentation-package.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/shared-room/room-playback-condition.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/shared-room-service.mjs",
+   "satt": "bind_om",
    "importerar": "test/fixtures/native-room-filmed-variants.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/studio-game-commands.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-game-authority.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/studio-game-commands.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-chat-memory.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/rooms/studio-game-commands.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-probe-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/api/platform-lipsync-worker.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "satt": "bind_om",
    "importerar": "apps/web/api/platform-speech-stream.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/speech/auth.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/speech/generated/platform-native-websocket.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/speech/relay.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/probe-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/postgres-native-table.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-partner-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-chat-memory.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-probe-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "tools/prepare-api-key-operator.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/database-roles.mjs",
+   "satt": "bind_om",
    "importerar": "tools/prepare-lissabon-retirement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "apps/admin/lib/studio-document-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "packages/presentation/contracts/probe-policy.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "packages/studio-registry/server/document-repository.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/postgres-native-table.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/games/blackjack/native/shoe-game.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-partner-api.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-chat-memory.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/async-player-probe-store.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "test/storage/postgres-persistence.mjs",
+   "satt": "bind_om",
    "importerar": "services/game/storage/deposit-amount.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "tools/check-documentation.mjs",
+   "satt": "skriv_om",
    "importerar": "tools/documentation-paths.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "tools/run-shared-table-qa.mjs",
+   "satt": "skriv_om",
    "importerar": "test/delivery/lissabon-retirement.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "tools/run-shared-table-qa.mjs",
+   "satt": "skriv_om",
    "importerar": "test/storage/shared-schema-upgrade.mjs",
    "dom": "RADERA"
   },
   {
    "fil": "tools/run-shared-table-qa.mjs",
+   "satt": "skriv_om",
    "importerar": "tools/shared-room-f11-observer.mjs",
    "dom": "RADERA"
   }
@@ -3652,5 +4319,305 @@
   "tools/prepare-lissabon-retirement.mjs",
   "tools/run-room-game-config-qa.mjs",
   "tools/shared-room-f11-observer.mjs"
- ]
+ ],
+ "lasare_per_satt": {
+  "bind_om": 120,
+  "skriv_om": 69
+ },
+ "olosta_importer": {
+  "antal": 274,
+  "per_satt": {
+   "raderas": 217,
+   "flytta": 0,
+   "bind_om": 55,
+   "skriv_om": 2
+  },
+  "i_filer_som_bars_over": [
+   {
+    "fil": "apps/admin/test/access/partner-login.test.mjs",
+    "import": "./components/partner/partner-login",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/access/partner-login.test.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/access/partner-login.test.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/access/studio-native-auth.test.mjs",
+    "import": "../../../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/admin/admin-pages.test.mjs",
+    "import": "../../app/admin/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+    "import": "../../../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+    "import": "../../../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/admin/test/storage/studio-native-runtime.test.mjs",
+    "import": "../../../../ops/neon-studio/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/next.config.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/test/game-framing.mjs",
+    "import": "../next.config.mjs?game-framing",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/test/platform-ui.mjs",
+    "import": "../next.config.mjs?return-navigation",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/test/platform-ui.mjs",
+    "import": "../app/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/test/platform-ui.mjs",
+    "import": "../app/play/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "apps/web/test/platform-ui.mjs",
+    "import": "../lib/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "services/game/server.mjs",
+    "import": ".",
+    "satt": "skriv_om"
+   },
+   {
+    "fil": "test/access/cloud-admin-bootstrap.mjs",
+    "import": "../../services/game/public/calibration.css",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/delivery/cloud-config.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/fixtures/engine-qa.mjs",
+    "import": "../../services/game/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../packages/game-rng/index.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../../packages/shared/rules.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../secure-random.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../../packages/shared/rules.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../view/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../../packages/game-rng/index.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../packages/game-rng/index.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "./games/secure-random.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../../../packages/shared/rules.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../presentation/screen.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../test/x.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "./other.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/games/core-boundary.mjs",
+    "import": "../../services/game/public/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/header.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/lobby-provider.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/lobby-provider.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/sections/dealers-section.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/sections/rooms-section.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "./components/header.tsx",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "../../apps/admin/client/lobby/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "../../apps/admin/client/lobby/components/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/operators/public-lobby.mjs",
+    "import": "../../apps/admin/client/lobby/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/speech/generated/platform-native-websocket.mjs",
+    "import": "./service.mjs",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/speech/generated/platform-native-websocket.mjs",
+    "import": "../../../apps/speech/",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/speech/generated/platform-native-websocket.mjs",
+    "import": "../../../apps/web/node_modules",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "test/storage/database-roles.mjs",
+    "import": "../../",
+    "satt": "bind_om"
+   },
+   {
+    "fil": "tools/check-repo-limits.mjs",
+    "import": "..",
+    "satt": "skriv_om"
+   }
+  ]
+ }
 }

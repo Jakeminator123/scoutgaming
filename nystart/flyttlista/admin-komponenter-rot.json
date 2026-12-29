@@ -1,0 +1,213 @@
+{
+  "id": "admin-komponenter-rot",
+  "filer": [
+    {
+      "fil": "apps/admin/components/admin/account-actions.mjs",
+      "plats": "ytor/webb/app/chef/konton",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "labUrl byts mot den nya kontovägen och en ny spelare får ett bolag; ett osäkert svar skickas aldrig två gånger och ett stängt konto får ingen knapp för att öppnas."
+    },
+    {
+      "fil": "apps/admin/components/admin/account-tools.tsx",
+      "plats": "ytor/webb/app/chef/konton",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Formuläret Ny spelare får val av bolag, och varje spärr och stängning kräver en orsak."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-accounts.mjs",
+      "plats": "ytor/webb/app/chef/konton",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp movedPage på rad 68; en lista som inte går att läsa ger null och får aldrig se ut som en tom lista."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-companies.d.mts",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Typerna går in i samma TypeScript-fil som admin-companies.mjs, och AdminOperator och AdminRoom byts mot nya kontrakt."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-companies.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Bolagets status läses ur databasen i stället för fast Aktivt (rad 23), borttagna spel sorteras bort och ett trasigt bolags-id ger att sidan inte finns."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-menu.mjs",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp sceneHref och gruppen Studio, och byt basadressen till chefens yta."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-overview.mjs",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Lägena blir paused och removed, clipGaps och materialraderna faller, och wholeNumber behålls så att ett oläsbart värde aldrig blir noll."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-search.tsx",
+      "plats": "ytor/webb/app/chef/konton",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Läser searchHref ur admin-accounts.mjs, som tas in i samma steg."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-shell.tsx",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp CleanupRunner och länken till Partnerportalen, och ge sökpaletten en ny läsväg eftersom /admin/_data/catalog raderas (rad 24)."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-system.mjs",
+      "plats": "ytor/webb/app/chef/drift",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp AGENTS, systemTools och movedPage; beviset läses från spelservern, och en öppen sko visar bara sitt åtagande."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-tabs.tsx",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Flikarna är vanliga länkar som visar vilken sida man är på."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-create-flow.d.mts",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Typerna går in i samma TypeScript-fil som company-create-flow.mjs."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-create-flow.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Läser isOperatorSlug genom en ren dörr i grund/bolag, och kvittot måste gälla exakt det namn och den adress som skickades."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-new-form.tsx",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Byt adressen efter skapandet (rad 24), eftersom sidan urval raderas, och ta bort importen av admin-companies.css."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-rules.d.mts",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Typerna går in i samma TypeScript-fil som company-rules.mjs, och OperatorDirectoryEntry hämtas ur grund/bolag."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-rules.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp kravet på missingRoles (rad 13) och OLD_WORDS tillsammans med anropen av plainText i company-settings-flow.mjs."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-settings-cards.tsx",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp StandardCard och admin-companies.css; journalen och borttagningen är kvar."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-settings-flow.d.mts",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Typerna går in i samma TypeScript-fil som company-settings-flow.mjs, utan createStandardChoice."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-settings-flow.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp createStandardChoice och publishWords; borttagning kräver serverns förkontroll med kvitto och visar följden först."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-team-flow.d.mts",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Typerna går in i samma TypeScript-fil som company-team-flow.mjs, och typerna ur studio-native-runtime.mjs byts."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-team-flow.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Rollerna blir admin och member och restoreRoles stryks; efter ett osäkert svar står skrivningarna stilla tills teamet lästs om."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-team-panel.tsx",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Klipp admin-companies.css och byt typerna ur studio-native-runtime.mjs mot dem i grund/bolag."
+    },
+    {
+      "fil": "apps/admin/components/admin/leave-guard.tsx",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Slås ihop med use-leave-guard.ts till en vakt; härifrån kommer frisläppningen före en egen sidväxling (rad 16)."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-card-controls.tsx",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Bara TableState och TableRemove är facit; chefen öppnar, pausar och tar bort ett spel men ändrar inte bolagets val (U6)."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-state.mjs",
+      "plats": "ytor/webb/app/chef/bolag",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "labUrl byts, pending blir paused och de två revisionerna blir spelets enda; bolag och spel måste höra ihop och kvittot kontrolleras."
+    },
+    {
+      "fil": "apps/admin/components/admin/use-leave-guard.ts",
+      "plats": "ytor/webb/app/chef",
+      "aven": [],
+      "etapp": 5,
+      "steg": 3,
+      "not": "Slås ihop med leave-guard.tsx; härifrån kommer frågan vid klick på en länk (rad 13-18), som next/link kräver."
+    }
+  ]
+}

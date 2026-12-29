@@ -102,7 +102,7 @@ Sätt också `agentRules: false` i Next-konfigurationen, som i dag. Annars skriv
 
 | Fil | Varför | Till när |
 |---|---|---|
-| `nystart/korfil.mjs` och andra Workflow-skript | Workflow-verktyget kör ren JavaScript | Etapp 8 |
+| `nystart/korfiler/` och andra Workflow-skript | Workflow-verktyget kör ren JavaScript | Etapp 8 |
 | `postcss.config.mjs` | Casino har den så i två appar. Om verktyget kan läsa TypeScript är okänt att kontrollera | Tills det är provat |
 | Bygg- eller workerfiler från tredje part, till exempel avkodare till three.js | Levereras färdiga | Så länge biblioteket kräver det |
 

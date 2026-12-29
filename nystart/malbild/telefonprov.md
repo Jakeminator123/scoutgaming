@@ -119,7 +119,7 @@ Kontroller:
 Telefonen ska vara på samma nät som datorn. Kör i PowerShell:
 
 ```powershell
-cd C:\Users\jakem\dev\scoutgaming-arbete\telefonprov
+cd <dev>\scoutgaming-arbete\telefonprov
 node verktyg/server.mjs --telefon
 ```
 
