@@ -1,0 +1,21 @@
+{
+  "name": "@scout/spel-blackjack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./kontrakt/lage": "./kontrakt/lage.ts",
+    "./kontrakt/granser": "./kontrakt/granser.ts",
+    "./kontrakt/gransnivaer": "./kontrakt/gransnivaer.ts",
+    "./kontrakt/tider": "./kontrakt/tider.ts"
+  },
+  "scripts": {
+    "typer": "tsc -p tsconfig.ren.json"
+  },
+  "dependencies": {
+    "@scout/grund-slump": "*"
+  },
+  "devDependencies": {
+    "@scout/prov-fixtur": "*"
+  }
+}

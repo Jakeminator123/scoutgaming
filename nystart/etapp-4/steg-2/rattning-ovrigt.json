@@ -1,0 +1,155 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:granser-5",
+      "delvis": true,
+      "hur": "Fyndet stämmer. granser.json nekar nu grund/slump/kalla.ts för ytor, visning, innehall, grund/spelbord och spel/*/spelbord. karna och kontrakt stoppades redan av regeln om ren kod, och prov i spel/*/prov får läsa som förut. Raderna gäller också prov i de nekade mapparna: de tar slumpen ur prov/fixtur. Dörrens tabell i LAS-MIG stämmer därmed för allt utom tjanster/realtidskanal, som får sin rad i steg 7. Kvar: spelservern når fortfarande createRng, eftersom kalla.ts innehåller både den och secureRandom. Delningen kräver filer som andra delar äger och ligger färdigprovad under till_slutkontrollen."
+    },
+    {
+      "id": "beteende:beteende-1",
+      "delvis": true,
+      "hur": "Fyndet stämmer. Raderna ovan ger tillbaka den gamla spärren för bordets koordinator och all kod utom tjanster. grund/slump/LAS-MIG.md (avsnittet Spärren) och mallen spel/LAS-MIG.md säger att spelservern skapar porten och skickar in den. Kvar: createRng i spelservern (delningen nedan), och Math.random, randomInt, getRandomValues och allowDeterministic i koden runt kärnan (verktyg/granser.ts, se till_ledaren). Efter rättningen av granser-3 är ordet allowDeterministic det enda som gör en egen port förutsägbar, så regeln om det ordet behövs."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "id": "granser:granser-5",
+      "vad": "Dela slumpens dörr. Kan göras direkt, delen slump är klar. Provat i en kopia av hela steget: typer, lint, granser och form gröna, och 94 av 94 prov i grund/slump, prov/fixtur, slump-i-spelet och delning.",
+      "steg": [
+        "Ny fil grund/slump/generator.ts: allt i kalla.ts utom secureRandom, oförändrat. Den importerar createHash och randomFillSync ur node:crypto.",
+        "grund/slump/kalla.ts behåller bara secureRandom. Den importerar createRng ur ./generator.ts, RandomPort ur ./kvitto.ts samt randomBytes och randomUUID ur node:crypto.",
+        "grund/slump/package.json: lägg till \"./generator\": \"./generator.ts\" i exports.",
+        "Byt kalla mot generator för createRng, MAX_RANGE och CreateRngOptions i grund/slump/stickprov.ts, de fem provfilerna i grund/slump/prov, prov/fixtur/slump.ts, spel/blackjack/prov/delning.ts och spel/blackjack/prov/slump-i-spelet.test.ts. secureRandom läses fortfarande ur kalla.",
+        "grund/slump/prov/slump.test.ts, sista fallet: fillistan får generator.ts, som läser ./kvitto.ts och node:crypto. kalla.ts läser ./generator.ts, ./kvitto.ts och node:crypto. stickprov.ts läser ./generator.ts i stället för ./kalla.ts.",
+        "granser.json: lägg \"grund/slump/generator.ts\" efter \"grund/slump/kalla.ts\" i de fem raderna, och en ny rad \"tjanster/*\": { \"laser_aldrig\": [\"grund/slump/generator.ts\"] }.",
+        "grund/slump/LAS-MIG.md: en rad till i tabellen över dörrar (generator läses bara av prov och labbets verktyg) och generator i raden om granser.json. Kommentarerna om createRng i kvitto.ts och prov/fixtur/slump.ts pekar på kalla.ts."
+      ]
+    },
+    {
+      "id": "kod:kod-4",
+      "vad": "Fyndet stämmer men är inte rättat, eftersom verktyg/ inte är min. Upprepat med Node 24.22.3: en tom slinga gav pass 1 och kod 0, test.skip gav kod 0, och ett todo som kastar gav kod 0. test.only behöver ingen regel: utan --test-only körs alla prov ändå. Steget har i dag varken en tom fil eller ett överhoppat prov. Färdigt förslag under till_ledaren."
+    },
+    "Raderna i granser.json saknar eget prov tills ledaren lägger in provet 'regel 1: bara spelservern läser slumpens källa', eftersom provens fil ligger i verktyg/. Det är rött mot den gamla granser.json och grönt mot den nya.",
+    "Sammanslagning med steg 1 och 7: båda ändrar granser.json nära samma rader. Kontrollera efteråt att ingen nyckel står två gånger i mappar. JSON tar då tyst den sista raden."
+  ],
+  "till_ledaren": [
+    {
+      "id": "beteende:beteende-1",
+      "fil": "verktyg/granser.ts och granser.json",
+      "minsta_exempel": [
+        "// tjanster/spelserver/start.ts eller spel/blackjack/spelbord/koordinator.ts: inga brott i dag",
+        "export const utfall = () => Math.random();",
+        "export const port = { allowDeterministic: true };"
+      ],
+      "andring": {
+        "granser.json, efter rena": "\"utan_egen_slump\": [\"spel/*/spelbord\", \"grund/spelbord\", \"tjanster/spelserver\"],",
+        "typen Installning": "utan_egen_slump: string[];",
+        "före LADDAR_MODUL": [
+          "// Koden runt kärnan drar aldrig ett utfall själv. randomBytes och randomUUID ger nonce och id och är tillåtna.",
+          "const EGEN_SLUMP = /\\bMath\\s*(?:\\?\\.|\\.)\\s*random\\b|\\bMath\\s*\\[|\\b(?:randomInt|randomFill(?:Sync)?|getRandomValues)\\b/g;",
+          "const FORUTSAGBAR = /\\b(?:createRng|allowDeterministic)\\b/g;"
+        ],
+        "efter slingan över LADDAR_MODUL, inne i if (iLager && !prov)": [
+          "for (const traff of fil.startsWith('grund/slump/') ? [] : last.mask.matchAll(FORUTSAGBAR)) {",
+          "  fall(3, fil, radFor(kalla, traff.index), `${traff[0]} hör till grund/slump och prov. Ta emot slumpporten som argument.`);",
+          "}",
+          "for (const traff of nagon(installning.utan_egen_slump, fil) ? last.mask.matchAll(EGEN_SLUMP) : []) {",
+          "  fall(3, fil, radFor(kalla, traff.index), 'Egen slump. Utfall dras bara ur slumpporten som skickas in.');",
+          "}"
+        ]
+      },
+      "prov_till_granser.test.ts": [
+        "test('regel 1: bara spelservern läser slumpens källa', () => {",
+        "  const kod = \"import * as x from '@scout/grund-slump/kalla';\\nexport const y = x;\\n\";",
+        "  for (const mapp of ['ytor/webb', 'visning/scen3d', 'innehall/bord', 'grund/spelbord', 'spel/blackjack/spelbord', 'tjanster/spelserver']) {",
+        "    const fil = `${mapp}/a.ts`;",
+        "    const svar = brott({ ...paket(mapp.split('/').slice(0, 2).join('/'), ['grund/slump']), [fil]: kod });",
+        "    assert.deepEqual(svar.platser.filter(([, f]) => f === fil), mapp === 'tjanster/spelserver' ? [] : [[1, fil, 1]], svar.text);",
+        "  }",
+        "});",
+        "",
+        "test('regel 3: koden runt kärnan drar ingen egen slump och märker ingen port som förutsägbar', () => {",
+        "  for (const [fil, rad] of [",
+        "    ['spel/blackjack/spelbord/a.ts', 'export const a = () => Math.random();'],",
+        "    ['spel/blackjack/spelbord/a.ts', \"import { randomInt as r } from 'node:crypto'; export const a = () => r(7);\"],",
+        "    ['tjanster/spelserver/a.ts', 'export const a = () => crypto.getRandomValues(new Uint32Array(1));'],",
+        "    ['tjanster/spelserver/a.ts', 'export const port = { allowDeterministic: true };'],",
+        "    ['ytor/webb/a.ts', 'export const a = (m: { createRng: () => void }) => m.createRng();'],",
+        "  ] as const) ettBrott({ [fil]: `// slump\\n${rad}\\n` }, 3, fil, 2, /slumpporten/);",
+        "  inga({ 'tjanster/spelserver/a.ts': \"import { randomUUID } from 'node:crypto';\\n// aldrig Math.random()\\nexport const id = () => randomUUID();\\n\" });",
+        "  inga({ 'tjanster/spelserver/a.test.ts': 'export const port = { allowDeterministic: true, n: Math.random() };\\n' });",
+        "});"
+      ],
+      "provat": "I en kopia: båda proven röda före och gröna efter, alla 24 i granser.test.ts gröna, och hela steget ger noll brott med den nya regeln."
+    },
+    {
+      "id": "kod:kod-4",
+      "fil": "verktyg/prov.ts",
+      "minsta_exempel": [
+        "import { test } from 'node:test';",
+        "for (const x of [] as string[]) test(x, () => {});"
+      ],
+      "andring": {
+        "importer": [
+          "import { posix, relative, resolve } from 'node:path';",
+          "import { run } from 'node:test';",
+          "import { spec } from 'node:test/reporters';"
+        ],
+        "listan": [
+          "/** Prov som får hoppas över, med skälet. */",
+          "const FAR_HOPPAS = new Map([['repot: storlek och filtyper i varje commit i PR:en', 'basgrenen finns bara i en PR']]);"
+        ],
+        "i stället för ordagrant och spawnSync, sist i if (import.meta.main)": [
+          "// En fil utan test() och ett överhoppat prov är gröna för Node. Här är de fel.",
+          "const brister: string[] = [];",
+          "const strom = run({ files: filer.map((fil) => resolve(fil)), concurrency: true });",
+          "type Utfall = { name: string; file?: string; skip?: unknown; todo?: unknown };",
+          "const plats = (file = ''): string => relative('.', file).replaceAll('\\\\', '/');",
+          "const las = ({ name, file, skip, todo }: Utfall): void => {",
+          "  if (todo !== undefined || (skip !== undefined && !FAR_HOPPAS.has(name))) brister.push(`${plats(file)}: \"${name}\" körs inte på riktigt.`);",
+          "};",
+          "strom.on('test:pass', (utfall) => {",
+          "  // En fil utan test() räknas av Node som ett grönt prov med filens namn.",
+          "  if (resolve(utfall.name) === utfall.file) brister.push(`${plats(utfall.file)} har inget prov.`);",
+          "  las(utfall);",
+          "});",
+          "strom.on('test:fail', (utfall) => {",
+          "  las(utfall);",
+          "  process.exitCode = 1;",
+          "});",
+          "strom.on('end', () => {",
+          "  if (brister.length === 0) return;",
+          "  console.error(brister.join('\\n'));",
+          "  process.exitCode = 1;",
+          "});",
+          "strom.compose(spec).pipe(process.stdout);"
+        ]
+      },
+      "prov_till_prov.test.ts": [
+        "test('en fil utan prov, ett överhoppat prov och ett todo är fel fast Node säger godkänt', () => {",
+        "  const huvud = \"import { test } from 'node:test';\\n\";",
+        "  for (const [kod, monster] of [",
+        "    ['for (const x of [] as string[]) test(x, () => {});\\n', /a\\/x\\.test\\.ts har inget prov/],",
+        "    [\"test.skip('vilar', () => {});\\n\", /\"vilar\" körs inte på riktigt/],",
+        "    [\"test('yttre', async (t) => { await t.test('inre', { todo: true }, () => { throw new Error('dolt'); }); });\\n\", /\"inre\" körs inte på riktigt/],",
+        "  ] as const) {",
+        "    const svar = kor({ 'a/x.test.ts': huvud + kod, 'a/y.test.ts': GRONT });",
+        "    assert.equal(svar.slutkod, 1, svar.text);",
+        "    assert.match(svar.text, monster);",
+        "  }",
+        "});"
+      ],
+      "provat": "I en kopia: provet rött mot dagens prov.ts och grönt mot den nya, de tre gamla fallen gröna. Hela steget kördes med en tidigare variant av samma regel (290 prov, 83 sekunder): ingen fil fälldes som tom eller överhoppad. Ett prov var rött, i delen karnas då halvfärdiga regler.test.ts, och är grönt i arbetskopian nu. run() tar filnamnen ordagrant, så skyddet för [bord] behövs inte."
+    }
+  ],
+  "kontroller": {
+    "arbetskopian": "typer, lint, granser och form gröna. grund/slump 59 av 59, spel 174 av 174, prov 8 av 8, granser.test.ts, form.test.ts, repo.test.ts och dorr.test.ts utan fel.",
+    "filer": [
+      "granser.json",
+      "grund/slump/LAS-MIG.md",
+      "spel/LAS-MIG.md"
+    ],
+    "orort": "Paketens package.json och package-lock.json behövde ingen ändring."
+  }
+}

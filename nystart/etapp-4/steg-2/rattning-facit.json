@@ -1,0 +1,24 @@
+{
+  "atgardade": [
+    {
+      "id": "kod:kod-3",
+      "hur": "Numren är borta ur provfilerna. facitdel(sort, import.meta.url) tar filens plats i listan över mappens facit-<sort>-<n>.test.ts och delar fröna jämnt på de filer som finns. Raderas eller tillkommer en fil delas alla frön om, och en fil som inte står i listan ger fel. Kommentaren vid facitrader säger nu bara det den håller: antalet rader i facit.json är låst. Nya prov i slumprundor.test.ts, ett per sort: varje frö körs i exakt en fil, också om en fil tillkommer, varje fil kör hela sin del, och ett okänt filnamn nekas. Sett falla på fyra ändringar: fel plats, fast antal i stället för filernas antal, borttagen kontroll av filnamnet och en fil som hoppar över ett frö."
+    },
+    {
+      "id": "kod:kod-6",
+      "hur": "Snabbläge i slumprundor.ts (utanHistorik) för de 20 fröna med granska: false: skobevisets ord och gamla drag töms mellan kommandona. Beviset självt finns kvar, så kärnan går samma väg som i spelet, till skillnad från förslaget i del-facit.json som tog bort hela beviset. Alla 20 frön ger samma avtryck som facit. Frö 5, mätt två gånger: 19 till 22 sekunder processortid blev 8 till 10. Två ändringar i koden sågs falla också i snabbläget: elva spel före bordet i stället för tolv, och reserven räknas inte vid skobyte. Hela spel/blackjack: 174 av 174 gröna på 85 sekunder med 76 % last på datorn. Med tre filer samtidigt, som på en CI-dator med fyra kärnor: 144 sekunder med 90 % last. CI är inte mätt."
+    },
+    {
+      "id": "kod:kod-7",
+      "hur": "GRANSKAT_FRO = 20260822 i facit.ts. facitdel hoppar över det, och slumprundor.test.ts kör det med full granskning mot samma facit. Provet om exakt en provfil räknar med undantaget bara för slumprundor. Facit har fortfarande 62 frön och alla körs en gång."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "Tiden: npm run kontroll tar fortfarande över en minut. Proven i spel/blackjack kostar cirka 300 sekunder processortid, varav de tre facit-slumprundor cirka 180. Mät i första CI-körningen.",
+    "Behövs mer fart lokalt: kopiera facit-slumprundor-1.test.ts till -4 och -5. Fröna delas om av sig själva och inget mer behöver ändras. Jag fick inte skapa nya filer. På CI med fyra kärnor hjälper det knappt, där är det den samlade processortiden som styr.",
+    "Resten av tiden är att step kopierar hela läget två gånger per kommando via JSON (load och result i karna/regler.ts). Det är kärnans fil och inget fel, så jag har inte rört det.",
+    "Kärnan kräver nu gränser i varje anrop. facit.ts och slumprundor.ts skickar därför FACITGRANSER ur prov/beteende.ts, som ägs av den som rättar kärnan. Flyttas eller byter den namn faller mina filer i npm run typer.",
+    "spel/blackjack/LAS-MIG.md rad 64 säger att 5, 2 000 och 2 000 gäller utan gränser. Det stämmer inte längre: kärnan nekar med INVALID_CONFIG. Raden kan redan vara på väg att rättas av den som äger filen."
+  ]
+}

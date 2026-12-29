@@ -1,7 +1,9 @@
 {
   "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
   "mappar": {
-    "ytor/*": { "laser_aldrig": ["tjanster"] },
+    "ytor/*": { "laser_aldrig": ["tjanster", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
+
+    "tjanster/*": { "laser_aldrig": ["grund/slump/generator.ts"] },
     "tjanster/realtidskanal": {
       "laser_aldrig": [
         "spel",
@@ -24,11 +26,13 @@
     },
 
     "spel/*/karna": { "laser": ["spel/*/kontrakt"] },
-    "spel/*/spelbord": { "laser": ["spel/*/kontrakt", "spel/*/karna"] },
+    "spel/*/spelbord": { "laser": ["spel/*/kontrakt", "spel/*/karna"], "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "spel/*/klient": { "laser": ["spel/*/kontrakt"] },
     "spel/*/prov": { "far_lasa": ["spel/*/kontrakt", "spel/*/karna", "spel/*/spelbord", "spel/*/klient"] },
 
-    "innehall/*": { "laser_aldrig": ["spel"] },
+    "visning/*": { "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] },
+
+    "innehall/*": { "laser_aldrig": ["spel", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "innehall/rorelser": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer"] },
     "innehall/rigg": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser"] },
     "innehall/dockor": {
@@ -47,7 +51,7 @@
     "grund/bolag": { "laser": ["grund/konton"] },
     "grund/planbok": { "far_lasa": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
     "grund/publicering": { "laser": ["grund/bolag"] },
-    "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"] }
+    "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"], "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] }
   },
   "rena": ["spel/*/karna", "spel/*/kontrakt"],
   "aldrig_i_webblasaren": [
@@ -167,7 +171,9 @@
     "innehall/scener/format.ts",
     "innehall/scener/kontroll.ts",
     "innehall/scener/lagring.ts",
-    "innehall/scener/prov"
+    "innehall/scener/prov",
+    "spel/blackjack/spelbord",
+    "spel/blackjack/klient"
   ],
   "json_i_innehall": [
     "innehall/*/package.json",

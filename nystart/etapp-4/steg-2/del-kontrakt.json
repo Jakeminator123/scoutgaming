@@ -1,0 +1,66 @@
+{
+  "filer": [
+    "spel/blackjack/kontrakt/granser.ts",
+    "spel/blackjack/kontrakt/gransnivaer.ts",
+    "spel/blackjack/kontrakt/tider.ts",
+    "spel/blackjack/prov/granser.test.ts",
+    "spel/blackjack/LAS-MIG.md",
+    "spel/LAS-MIG.md"
+  ],
+  "rader_ur_flyttlistan": {
+    "14": "apps/admin/lib/rooms/room-limit-profiles.d.mts: typen ligger i gransnivaer.ts",
+    "15": "apps/admin/lib/rooms/room-limit-profiles.mjs: gransnivaer.ts, talen läses ur granser.ts",
+    "16": "packages/presentation/contracts/room-game-config.mjs rad 1-14: granser.ts och tider.ts"
+  },
+  "prov": {
+    "gamla_fall": 1,
+    "nya_fall": 11,
+    "grona": 11,
+    "roda": []
+  },
+  "sedda_falla": {
+    "hur": "19 ändringar, en i taget, i en kopia utanför repot. Alla 19 gjorde granser.test.ts rött. Repots filer ändrades aldrig.",
+    "granser.ts": [
+      "max 2000 blir 20000",
+      "sideMax 50 blir 5000",
+      "en markerlista utan Object.freeze",
+      "antalet fält prövas inte",
+      "fälten får vara ärvda",
+      "nivån behöver inte vara text",
+      "nivån prövas med in i stället för Object.hasOwn",
+      "språket prövas inte",
+      "null prövas inte",
+      "en lista godtas som objekt",
+      "statusCode 422 blir 400",
+      "svaret är samma objekt som kom in"
+    ],
+    "gransnivaer.ts": ["markerlistan delas i stället för att kopieras", "sv-SE blir en-US", "Privé blir Prive"],
+    "tider.ts": ["betMs 20000 blir 2000", "leadMs 4000 blir 3700", "cardMs 3000 blir 2900.5", "ordet PROVTAL stryks"]
+  },
+  "struket": [
+    {
+      "vad": "validateRoomGameDrafts (room-game-config.mjs rad 15-26)",
+      "varfor": "Utkast och revision hör till steg 5, enligt planen."
+    },
+    {
+      "vad": "validateRoomGameMaterial (från rad 29)",
+      "varfor": "Filmmaterialet följer inte med. Flyttlistan tar bara rad 1-14."
+    },
+    {
+      "vad": "Filtret i roomLimitProfiles som tyst hoppade över en nivå utan namn",
+      "varfor": "Namnen är typade som Record<Gransniva, string>, så en nivå utan namn är nu ett typfel. En nivå kan därför inte försvinna ur listan utan att någon ser det."
+    }
+  ],
+  "avvikelser": [
+    "validateRoomGameConfig kräver att limitPreset är text. Den gamla godtog listan [\"prive\"], eftersom Object.hasOwn gör om den till nyckeln prive, och svaret bar då en lista. Allt annat som godtas eller nekas är lika.",
+    "Svaret från validateRoomGameConfig är ett nytt objekt med exakt language och limitPreset, i den ordningen. Den gamla kopierade objektet som kom in och behöll dess ordning på fälten.",
+    "Provet kräver också att markerna står i stigande ordning, att ingen marker är över max, att den minsta markern ryms i en sidoinsats och att en påfyllning räcker till en insats. Det går längre än raden Gränser i planen och gäller redan för alla tre nivåerna."
+  ],
+  "till_ledaren": [
+    "Dörren släpper ut typen Sprak men ingen lista över språken. Den gamla partner-assignment.mjs (rad 25) kopierade listan. Behöver steg 5 eller studions val av språk en lista: exportera den ur granser.ts i stället för att skriva den en gång till.",
+    "Kärnan faller tillbaka på gränserna 5, 2 000 och 2 000 när step får inga gränser. sideMax blir då tio gånger högre än på nivån prive. Koordinatorn i steg 6 ska alltid skicka spelversionens gränser, och ett prov bör visa det.",
+    "Den gamla koden nekade leadMs utanför 0-60 000 och cardMs utanför 1-60 000 (validateRoomGameMaterial). Prövningen följer inte med. Steg 5 kan lägga samma gränser som villkor på lead_ms och card_ms i game_versions.",
+    "Fallet i apps/admin/test/rooms/room-limit-profiles.test.mjs är flyttat hit. Flyttlistan har filen i etapp 5 steg 3 (ytor/webb/prov). Den raden kan bockas av.",
+    "spel/LAS-MIG.md säger att spelbord får en rad i exports när spelservern ska köra speltypen. Då måste också prov/dorr.test.ts ändras, som i dag bara godtar de fyra kontraktsfilerna."
+  ]
+}

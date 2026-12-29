@@ -1,0 +1,37 @@
+{
+  "source": "facit ur den gamla spelkärnan, commit 5aa7ed1",
+  "seed": "blackjack-regression-v1",
+  "nonce": "abababababababababababababababababababababababababababababababab",
+  "rounds": 67,
+  "steps": 381,
+  "net": -390,
+  "actions": [
+    "double",
+    "hit",
+    "split",
+    "stand"
+  ],
+  "insuranceOffers": 4,
+  "trace": "2da07a9861d7e642d476bea36362d1497487015b09910f04c0d404f6aac142fb",
+  "proofs": [
+    {
+      "commitment": "d6fcd9b5754f014fd528a3414e3c58e8d9aaf12b61c6596b0bceb29594d9e96e",
+      "digest": "9d31bf6fc7b8195b7ed01c751d9c8beaed47599f561aeb8dd6bdc3e02354c28a",
+      "draws": 319
+    },
+    {
+      "commitment": "ef6a917c4a164c4bac5b826ffc1583f5a2e9fae1f0137279726754a1e89160e3",
+      "digest": "062953ab45ab5054c81752d70d7c9f004060dbe0a6811d952e6f9346e58e2081",
+      "draws": 323
+    }
+  ],
+  "sourceBlobs": {
+    "shoe-game.mjs": "b59177421de2a6fe203e4e0bdf0676a4bb9b25ef",
+    "public/blackjack.mjs": "5ce0fe431186bd11c2a893766a2ce6c63b1cc6dc",
+    "shoe-proof.mjs": "54e9737a3d89fe763d907f20282bd298480b7f35"
+  },
+  "capture": "SHA-256 of newline-separated JSON {round,paid,shoe:cards,dealt,delta} after every command; separate fixed shoe UUIDs, nonce, uint32 seed; split first, double on 9-11, hit below 17, otherwise stand; alternating insurance boxes [0,3]/[]",
+  "behaviorTrace": "ce3cd184fb92ae1141c918692da5b8a2e0f19c7613916f7b3262d2d07a57241d",
+  "moneyTrace": "ce8b16bda3c8cfa0fc473df1f8fc3a619484e36802a662fdf8ce82cd8545ee8f",
+  "behaviorCapture": "Derived only from the three sourceBlobs, after reproducing trace, summaries and proof digests above. Apply behaviorObservation/moneyObservation from blackjack-behavior.mjs after each command. Mock global crypto uint32/UUID and node:crypto randomBytes with this seed, sequential shoe UUIDs and nonce. Wallet effects use historical pre-command hands and the coordinator funding contract; their sum must equal the original command delta. The legacy trace is provenance only, not a current state-layout requirement."
+}

@@ -1,0 +1,49 @@
+{
+  "fynd": [
+    {
+      "id": "beteende-1",
+      "allvar": 3,
+      "fil": "verktyg/granser.ts",
+      "rad": 275,
+      "vad": "Spärren mot egna generatorer utanför slumpporten är borta. Den gamla gränskontrollen nekade produktkod runt kärnan som importerade game-rng direkt eller använde createRng eller allowDeterministic, och nekade Math.random och randomInt i bordets koordinator. Nu släpper @scout/grund-slump/kalla ut createRng till den som får läsa grund/slump, och npm run granser har ingen regel för det. Slumpreglerna på rad 275-281 gäller bara karna och kontrakt. Det var den enda av de tre gamla spärrarna för S2 som inte hängde på NODE_ENV. Startas spelservern utan NODE_ENV=production finns nu inget som stoppar en förutsägbar generator. Varken plan.md eller hopsattning.json nämner förlusten. Ingen drift är inkopplad än, så felet slår först i steg 6 och 7.",
+      "bevis": "Gammalt: tools/core-boundary.mjs rad 21, 278 och 293, och docs/games/RNG.md rad 157 (tre spärrar). Körning i en kopia: tjanster/spelserver/start.ts med createRng({ mode: 'seeded', seed: 'x', allowDeterministic: true }) och spel/blackjack/spelbord/koordinator.ts med createRng i replay, randomInt och Math.random() gav brott: [] från provaGranser. Den gamla checkCoreBoundary gav 5 fel på motsvarande filer. hopsattning.json rad 26 säger bara att de två fallen som läser den riktiga kärnan täcks.",
+      "forslag": "Låt granser.ts neka createRng och allowDeterministic utanför grund/slump och prov, och egen slump (Math.random, randomInt, getRandomValues) i spel/*/spelbord och i spelservern. Alternativt: flytta createRng till en egen dörr som bara prov får läsa, så att ./kalla bara ger secureRandom. Lägg ett fall i granser.test.ts. Gör det före steg 6."
+    },
+    {
+      "id": "beteende-2",
+      "allvar": 2,
+      "fil": "grund/slump/kvitto.ts",
+      "rad": 149,
+      "vad": "journaledDraw nekar inte längre en förutsägbar generator i produktion. Den gamla nekade varje läge utom secure när NODE_ENV var production, oavsett vem som byggt generatorn. Nu ligger spärren bara i createRng, så en port med en egen generator som ärligt säger replay eller seeded godtas och får ett giltigt kvitto. Ändringen är redovisad i plan.md avsnitt 9 och hopsattning.json, men grund/slump/LAS-MIG.md rad 15 lovar fortfarande att en förutsägbar generator aldrig släpps fram i produktion.",
+      "bevis": "Gammalt: services/game/games/secure-random.mjs rad 42. Körning med NODE_ENV=production och en egen port i läget replay: den gamla kärnan nekar med INVALID_INPUT 'Deterministic game-rng modes are refused in production', den nya godtar och skriver läget replay i kvittot.",
+      "forslag": "Skriv begränsningen i LAS-MIG.md och vid journaledDraw. Låt sedan spelbordet i steg 6 neka en sko vars proof.rng.mode inte är secure i drift, med ett prov som faller utan kontrollen. Då behöver kvitto.ts inte läsa miljön."
+    },
+    {
+      "id": "beteende-3",
+      "allvar": 2,
+      "fil": "spel/blackjack/karna/skobevis.ts",
+      "rad": 72,
+      "vad": "Flera villkor i skobeviset (S4) kan tas bort utan att något prov faller. I verifyShoe gäller det: stängd sko med känd orsak (rad 72), känd policy (75), reservens minimum, för få kort kvar och före skärkortet (84), skärkortet nått och ingen reservuppgift vid cut-card (85), unika kort (86) och kvittots size, sequence och words (93-94). I openProof och replayShuffle gäller det nonce, policy, längdgränsen, ogiltiga ord och oanvända ord (38, 39, 50, 55, 58). Samma lucka fanns i de gamla proven för kärnan, så inget är försvagat. Men steget flyttar kontrollerna, och ett bortfall här skulle inte synas.",
+      "bevis": "Varje villkor togs bort för sig i minnet. Då var kalla, kvitto, slump, regler, sidoinsatser, slump-i-spelet, facit-regler-1 och -2 och slumpens facit gröna. De gamla proven blackjack-core, blackjack-sidebets, rng-integration och game-rng var också gröna. slumprundor och delning kördes bara med de två ändringarna i openProof och var gröna. De anropar inte verifyShoe. Villkoret om unika kort (86) följer troligen redan av kontrollerna på rad 77 och av ordningen, så det är minst viktigt.",
+      "forslag": "Lägg till fall i regler.test.ts: utgå från ett giltigt stängt bevis, ändra ett fält i taget (reason, closed, policy, reserve.minimum, reserve vid cut-card, för tidig cut-card, rng.words, rng.size) med omräknat åtagande där det behövs, och kräv status failed och rätt kontrollnamn. Lägg till ett kort fall för openProof och replayShuffle med ogiltig nonce, okänd policy, för många ord och ett ord över."
+    },
+    {
+      "id": "beteende-4",
+      "allvar": 1,
+      "fil": "grund/slump/prov/kalla.test.ts",
+      "rad": 75,
+      "vad": "Provet 'utanför produktion går förutsägbara generatorer med flaggan' lämnar NODE_ENV ändrad. medMiljo anropas tre gånger i samma prov, och t.after körs i den ordning de registrerades. Sist återställs därför värdet från varvet innan (test) och inte det ursprungliga. Inget senare prov i filen påverkas i dag.",
+      "bevis": "Med NODE_ENV osatt före start läste ett prov som lades sist i filen (i en kopia) NODE_ENV = test.",
+      "forslag": "Spara det ursprungliga värdet en gång före loopen, eller återställ i ett finally efter varje varv."
+    },
+    {
+      "id": "beteende-5",
+      "allvar": 1,
+      "fil": "grund/slump/LAS-MIG.md",
+      "rad": 73,
+      "vad": "Regeln P6 saknas i texten som ersätter RNG.md. Slutdomen för RNG.md kräver att P6 skrivs in (presentationen får inte rulla tillbaka ett utfall) i stället för vetot. Den nya texten säger bara att en dragning i en transaktion som rullas tillbaka inte lämnar någon post, inte att ett visningsfel aldrig får orsaka det.",
+      "bevis": "nystart/slutdomar/regler-dokument.json rad 67 och nystart/malbild/skyddsnat.md rad 51. Sökning efter P6, presentation, visning och film i grund/slump/LAS-MIG.md och spel/blackjack/LAS-MIG.md ger inga träffar. Den gamla texten står i docs/games/RNG.md rad 66 och 161.",
+      "forslag": "Lägg till en mening efter 'Kedjans räckvidd': Ett fel i visningen får aldrig stoppa eller rulla tillbaka ett utfall (P6), eftersom en kasserad dragning inte lämnar något spår."
+    }
+  ]
+}

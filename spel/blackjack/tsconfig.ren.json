@@ -1,0 +1,12 @@
+{
+  // Ren kod: inga typer för Node eller webbläsare, så process, fetch och setTimeout finns inte.
+  "extends": "../../tsconfig.bas.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2024",
+    "lib": ["es2024"],
+    "types": [],
+    "paths": { "node:crypto": ["./node-crypto.d.ts"] }
+  },
+  "include": ["karna", "kontrakt"]
+}

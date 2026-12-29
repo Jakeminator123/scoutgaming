@@ -1,0 +1,51 @@
+{
+  "filer": [
+    "grund/slump/package.json",
+    "grund/slump/LAS-MIG.md",
+    "grund/slump/kvitto.ts",
+    "grund/slump/kalla.ts",
+    "prov/fixtur/package.json",
+    "prov/fixtur/LAS-MIG.md",
+    "prov/fixtur/slump.ts",
+    "spel/blackjack/package.json",
+    "spel/blackjack/LAS-MIG.md",
+    "spel/blackjack/tsconfig.ren.json",
+    "spel/blackjack/node-crypto.d.ts",
+    "spel/blackjack/kontrakt/lage.ts",
+    "spel/blackjack/kontrakt/granser.ts",
+    "spel/blackjack/kontrakt/gransnivaer.ts",
+    "spel/blackjack/kontrakt/tider.ts",
+    "spel/blackjack/karna/sko.ts",
+    "spel/blackjack/karna/runda.ts",
+    "spel/blackjack/karna/skobevis.ts",
+    "spel/blackjack/karna/regler.ts",
+    "spel/blackjack/prov/dorr.test.ts",
+    "granser.json",
+    "package-lock.json"
+  ],
+  "beroenden": [
+    "Inga externa paket. Tre arbetsytor är länkade i låsfilen.",
+    "@scout/prov-fixtur läser @scout/grund-slump (*)",
+    "@scout/spel-blackjack läser @scout/grund-slump (*), och @scout/prov-fixtur (*) under devDependencies"
+  ],
+  "granser": [
+    "vantar: spel/blackjack/spelbord (stryks i steg 6) och spel/blackjack/klient (stryks i etapp 5)"
+  ],
+  "kontroller": {
+    "typer": "grön",
+    "lint": "grön",
+    "granser": "grön",
+    "form": "grön",
+    "dorr.test.ts": "2 av 2 gröna; faller när karna/regler läggs till i exports",
+    "typprofilen": "faller på process, fetch och setTimeout i karna; godtar createHash och importen av kvitto",
+    "npm ci --dry-run": "går igenom",
+    "npm run prov": "rött: prov/ har ingen provfil. Väntat tills delen slump lägger prov/fixtur/slump.test.ts"
+  },
+  "till_ledaren": [
+    "Spel är ett enda paket, @scout/spel-blackjack, med kontrakt och karna inuti. Det följer planen och målbilden avsnitt 2, inte uppdragets ord om ett paket per mapp.",
+    "Signaturfilerna har export declare i stället för kroppar. npm run typer är därför grön även om en del glömmer en funktion. Sök efter 'export declare' i grund, prov och spel innan steget tas emot; bara node-crypto.d.ts får ha en signatur utan kropp.",
+    "kontrakt/tider.ts har redan talen ur planen, eftersom de är konstanter. Delen kontrakt äger filen och skriver proven.",
+    "Signaturen för shoe.closed säger att proof är ett Skobevis. Den gamla kärnan har också en gren för en sko utan bevis (legacy: true). Delen karna äger regler.ts och avgör typen när koden flyttas; beteendet ska vara orört. Väljer den att vidga typen ska det stå i kvittot, eftersom steg 6 läser den.",
+    "Steg 1 skapar också prov/fixtur/package.json och LAS-MIG.md. Slå ihop exports, dependencies och tabellen över dörrar, och kör om npm install."
+  ]
+}

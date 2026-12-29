@@ -1,8 +1,15 @@
 # Fixturen
 
-Samma neutrala bolag, konton, spelare, scener och spel för alla prov, med fasta id:n och en fast klocka.
+Samma neutrala bolag, konton, spelare, scener och spel för alla prov, med fasta id:n och en fast klocka. Här ligger också slumpportar som går att upprepa.
 
-Dörren är `@scout/prov-fixtur`. Bara prov läser den.
+Paketet har två dörrar. Bara prov läser dem.
+
+| Dörr | Släpper ut |
+|---|---|
+| `@scout/prov-fixtur` | Fixturens innehåll: id:n, klockan och det som läggs in i databasen |
+| `@scout/prov-fixtur/slump` | Förutsägbara slumpportar: samma frö ger samma dragningar |
+
+## Innehållet
 
 | Namn | Gör |
 |---|---|
@@ -16,8 +23,24 @@ Dörren är `@scout/prov-fixtur`. Bara prov läser den.
 
 Innehållet är Scout, Bolag A, Bolag B och ett avstängt bolag, två spelare per bolag och valutorna SEK och EUR. Bolag A har ett öppet, ett pausat och ett borttaget spel och Bolag B har ett öppet. Varje spel har ett bord som ingen har öppnat, och dess `state` är JSON-värdet `null`. Belopp är hela ören. En ny beteckning skrivs också in i listan i `innehall.test.ts`, så att någon ser att den är neutral.
 
+## Slumpportarna
+
+Alla har samma form som `secureRandom()` i `grund/slump`: `rng`, `nonce` och `uuid`.
+
+| Port | Välj den när |
+|---|---|
+| `seededRandom(frö)` | Provet behöver en slump som går att upprepa. Förvalet |
+| `replayRandom(nästa)` | Provet bestämmer orden själv, eller spelar upp en inspelad sko |
+| `deterministicRandom(frö)` | Provet jämför med gamla utfall. Ord, nonce och id tas ur en och samma ström, så anropens ordning avgör utfallet |
+| `streamRng(peek, consume)` | Provet har en egen ström av ord. Varje dragning förbrukar exakt sina ord. Ger bara `rng` |
+
+- Varje kvitto säger `seeded` eller `replay`, aldrig `secure`.
+- De tre färdiga portarna bär `allowDeterministic: true`. Utan den nekar `journaledDraw` dem i alla miljöer. Bygger ett prov en egen port, till exempel av `streamRng`, sätter det den själv.
+- Med `NODE_ENV=production` kastar portarna `RandomPortError`, eftersom de bygger på `createRng`.
+- Ändra aldrig ordningen i `deterministicRandom`. Facit i `spel/blackjack/prov` bygger på den.
+
 ## Det mappen aldrig gör
 
 - Den innehåller inga personnamn, riktiga bolag eller mediefiler. Beteckningarna är neutrala, till exempel "Spelare A1".
-- Den läser inte datorns klocka och slumpar inga id:n.
+- Den läser inte datorns klocka och slumpar inga id:n. Slumpportarna räknar fram allt ur ett frö.
 - Den startar ingen databas. Det gör `@scout/prov-databas`.
