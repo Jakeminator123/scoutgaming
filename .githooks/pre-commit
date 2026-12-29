@@ -1,7 +1,7 @@
 #!/bin/sh
-# Keep this hook LF-only; .gitattributes enforces it on Windows checkouts.
+# Snabb kontroll före varje commit: inga prov, inget bygge och inget nät. CI provar resten.
 set -eu
-# Self-cleaning (tools/auto-clean.mjs): at most every 6 hours per machine it starts clean-worktrees --apply --auto
-# in the background; it never blocks or fails the commit. Off with SCOUTGAMING_AUTO_CLEAN=0.
-if [ -f tools/auto-clean.mjs ]; then node tools/auto-clean.mjs || true; fi
-exec node tools/precommit-checks.mjs "$@"
+export npm_config_update_notifier=false
+for steg in typer lint granser form; do
+  npm run --silent "$steg"
+done

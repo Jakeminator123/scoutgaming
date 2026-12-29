@@ -1,0 +1,12 @@
+{
+  // All kod som Node kör direkt. Sidorna i ytor/ har egna inställningar, eftersom Next bygger dem.
+  "extends": "./tsconfig.bas.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2024",
+    "lib": ["es2024"],
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "exclude": ["ytor", "nystart", "**/node_modules", "**/dist"]
+}

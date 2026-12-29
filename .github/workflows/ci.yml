@@ -1,0 +1,77 @@
+# Den obligatoriska checken CI. Reglerna för filen prövas av verktyg/ci.test.ts.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kod:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Hela historiken men inte dess filer: med filerna är den flera GB.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      # Repokontrollen läser storleken på varje filversion i PR:en. Utan steget hämtar Git dem en i taget.
+      - name: Hämta PR:ens filversioner
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git rev-list --objects --missing=print "origin/$GITHUB_BASE_REF..HEAD" | sed -n 's/^?//p' |
+            git fetch --quiet --no-tags --no-write-fetch-head --filter=blob:none --stdin origin
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: npm run typer
+      - run: npm run lint
+      - run: npm run granser
+      - run: npm run form
+      # GitHub sätter GITHUB_BASE_REF till basgrenen i en PR. Då prövas också varje commit.
+      - run: npm run prov
+
+  bygg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: npm run bygg
+      - name: Starta den buntade realtidskanalen och fråga hälsoadressen
+        env:
+          PORT: '3210'
+        run: |
+          node tjanster/realtidskanal/dist/start.js &
+          curl --fail --silent --show-error --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
+            "http://127.0.0.1:$PORT/shared-room/halsa" | grep -F '"lever":true'
+
+  # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
+  slut:
+    name: CI
+    needs: [kod, bygg]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Kräv att alla jobb lyckades
+        env:
+          JOBB: ${{ toJSON(needs) }}
+        shell: node {0}
+        run: |
+          const jobb = Object.entries(JSON.parse(process.env.JOBB));
+          for (const [namn, { result }] of jobb) console.log(`${namn}: ${result}`);
+          if (jobb.length === 0 || jobb.some(([, { result }]) => result !== 'success')) process.exit(1);

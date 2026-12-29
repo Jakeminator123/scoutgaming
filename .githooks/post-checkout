@@ -1,6 +1,0 @@
-#!/bin/sh
-# Keep this hook LF-only; .gitattributes enforces it on Windows checkouts.
-# Warns loudly when the main checkout leaves main (tools/main-checkout.mjs). A checkout is never blocked
-# or undone here; the pre-commit hook refuses commits in a main checkout that left main.
-node tools/main-checkout.mjs post-checkout "$@" || true
-exit 0

@@ -1,0 +1,87 @@
+{
+  "id": "kedja",
+  "filer": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.bas.json",
+    "tsconfig.json",
+    "oxlint.config.ts",
+    "verktyg/prov.ts",
+    "verktyg/prov.test.ts",
+    "verktyg/repo.ts",
+    "verktyg/repo.test.ts",
+    ".gitignore",
+    ".gitattributes",
+    ".cursorignore",
+    ".githooks/pre-commit",
+    "ytor/webb/package.json",
+    "tjanster/realtidskanal/package.json",
+    "nystart/stomme/kedja.json"
+  ],
+  "gjort": "Kedjan är installerad och låst med exakta versioner; alla begärda versioner finns på npm. Typpaketen är @types/node 24.19.5, @types/react 19.3.4 och @types/react-dom 19.3.0. Node och npm låses bara i rotens package.json: CI läser engines.node (24.22.3) genom node-version-file: package.json, och engines.npm (11.19.1) är den npm som följer med den Node-versionen. Oxlint läser oxlint.config.ts och fäller cirklar, oanvända importer, hookfel i React, tillgänglighetsfel och klocka, slump, nät, miljö och Node-moduler i spel/*/karna och spel/*/kontrakt. verktyg/prov.ts vägrar noll provfiler och en prov/ utan provfil. verktyg/repo.ts har de fyra reglerna för vad som får ligga i Git, och verktyg/repo.test.ts kör dem mot repot och visar att varje förbud fäller.",
+  "provat": [
+    {
+      "kommando": "npm view <paket>@<version> för de sex begärda versionerna",
+      "utfall": "Alla finns."
+    },
+    {
+      "kommando": "npm install",
+      "utfall": "34 paket, 0 sårbarheter. Mönstren för spel, innehall, visning, grund och prov träffar ingen mapp än och gav inget fel."
+    },
+    {
+      "kommando": "npm ci",
+      "utfall": "Slutkod 0, cirka 30 sekunder."
+    },
+    {
+      "kommando": "npm run typer",
+      "utfall": "Slutkod 0. Med en tillfällig fil med typfel och enum: slutkod 1, TS2322 och TS1294."
+    },
+    {
+      "kommando": "npm run lint",
+      "utfall": "Slutkod 0. I en tillfällig mapp gav regelbrotten slutkod 1, och nystart/ lästes inte."
+    },
+    {
+      "kommando": "npm run prov",
+      "utfall": "Slutkod 0: 14 prov, 13 gröna och 1 överhoppat (commitprovet, eftersom ingen basgren är känd lokalt)."
+    },
+    {
+      "kommando": "GITHUB_BASE_REF=main npm run prov",
+      "utfall": "14 av 14 gröna, inget överhoppat; commitprovet läste grenens commits mot origin/main."
+    },
+    {
+      "kommando": "npm run bygg",
+      "utfall": "Slutkod 0; ingen arbetsyta har kommandot bygg än."
+    },
+    {
+      "kommando": "npm run <kommando> --workspaces --if-present i en tillfällig mapp där en arbetsyta faller och en saknar kommandot",
+      "utfall": "Den andra arbetsytan kördes ändå, och slutkoden blev inte 0."
+    },
+    {
+      "kommando": "sh .githooks/pre-commit i Git Bash",
+      "utfall": "typer och lint gick igenom. Hooken stannade på granser, vars fil saknas än. 2,0 sekunder dit."
+    },
+    {
+      "kommando": "esbuild --version och en liten TypeScript-rad; next --version i ytor/webb",
+      "utfall": "0.28.2 och 16.4.6. esbuild fungerar utan sitt installationsskript."
+    }
+  ],
+  "till_andra": [
+    "Ledaren, .githooks/pre-commit: lägg till filen med git add --chmod=+x .githooks/pre-commit. Windows sparar annars inte körbiten, och då hoppar Git på Linux över hooken.",
+    "CI, .github/workflows/ci.yml: actions/setup-node med node-version-file: package.json, och actions/checkout med fetch-depth: 0 i jobbet som kör npm run prov. Utan hela historiken faller commitprovet med flit. GITHUB_BASE_REF sätts av GitHub vid pull_request, men inte vid push; då hoppas commitprovet över.",
+    "webb, ytor/webb och tjanster/realtidskanal: lägg byggda filer i dist/ eller .next/. Bara de mapparna är undantagna i .gitignore, tsconfig.json och verktyg/prov.ts.",
+    "webb, ytor/webb: använd icon.svg som ikon. Provet fäller .ico, .png och andra bilder i hela repot utom nystart/.",
+    "webb, ytor/webb/package.json och tjanster/realtidskanal/package.json: ge arbetsytan kommandona typer och bygg; roten kör dem av sig själv. tjanster/realtidskanal ingår redan i rotens typkontroll och behöver inget eget typer.",
+    "Den som måste ha en JavaScript-fil: lägg en rad med sökväg och skäl i TILLATEN_JAVASCRIPT i verktyg/repo.ts. Listan är tom.",
+    "granser och form: repotsFiler(rot) i verktyg/repo.ts ger spårade och ospårade filer med storlek och går att återanvända.",
+    "README.md: skriv att en ny klon sätter hooken med git config core.hooksPath .githooks."
+  ],
+  "osakert": [
+    "Inget är kört på Linux. Låsfilen har Linuxpaketen för TypeScript, Oxlint, esbuild och Next, men CI är första provet.",
+    "Att Vercel godtar en exakt version i engines.node är inte provat. Vercel väljer bara huvudversion, så bygget där kan få en annan 24-version, och npm varnar då utan att stoppa.",
+    "Bilder är förbjudna i Git utom i nystart/. Uppdraget nämner medier, och flyttlistan säger inga medier i hela repot; svg är tillåtet.",
+    "JSON i innehall/ fälls utanför en kort lista (package.json, tsconfig.json och riggens tre filer), enligt regel 10 i målbilden. Rörelseschemats filer behöver en rad i etapp 5 om de blir JSON.",
+    "Oxlints cirkelregel räknar inte cirklar som bara består av typimporter.",
+    "esbuilds installationsskript är avstängt i fältet allowScripts i package.json, annars varnar npm vid varje installation.",
+    "verktyg/prov.ts räknar provfiler, inte prov. En fil som slutar på .test.ts men saknar test() räknas av Node som ett grönt prov."
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "webb",
+  "filer": [
+    "ytor/webb/package.json",
+    "ytor/webb/next.config.ts",
+    "ytor/webb/tsconfig.json",
+    "ytor/webb/app/layout.tsx",
+    "ytor/webb/app/page.tsx",
+    "ytor/webb/app/stil.css",
+    "ytor/webb/LAS-MIG.md",
+    "tjanster/realtidskanal/package.json",
+    "tjanster/realtidskanal/start.ts",
+    "tjanster/realtidskanal/prov/start.test.ts",
+    "tjanster/realtidskanal/LAS-MIG.md",
+    "vercel.json",
+    "nystart/stomme/webb.json"
+  ],
+  "gjort": "Webben är en enda svensk sida som säger att Scout Gaming byggs om, stängd för sökmotorer med robots i layout.tsx. Realtidskanalen svarar på GET /shared-room/halsa med {lever, commit} och ger 404 på allt annat; commit läses ur VERCEL_GIT_COMMIT_SHA. vercel.json bygger bara main och har två tjänster. Avvikelse från målbilden: ingången är start.ts, inte den buntade filen, eftersom Vercel letar efter ingången före bygget och dist/start.js inte finns då; Vercel gör själv om start.ts och de paket den importerar till JavaScript. Webbens installation har --include-workspace-root, eftersom npm annars bara tar webbens egna paket och bygget saknar TypeScript. Av de gamla rubrikerna behölls X-Content-Type-Options, Referrer-Policy, Strict-Transport-Security och Permissions-Policy; Content-Security-Policy frame-ancestors och X-Frame-Options ströks, eftersom de bara gällde /play-sidorna med knappar och formulär, och LAS-MIG.md säger när de ska tillbaka.",
+  "provat": [
+    {
+      "kommando": "npm run typer -w @scout/ytor-webb, utan .next och next-env.d.ts",
+      "utfall": "Slutkod 0, cirka 1 sekund. Kommandot är next typegen && tsc."
+    },
+    {
+      "kommando": "npm run bygg -w @scout/ytor-webb",
+      "utfall": "Slutkod 0 med Turbopack; / och /_not-found är statiska. Next ändrade inte tsconfig.json."
+    },
+    {
+      "kommando": "npm run bygg -w @scout/tjanster-realtidskanal",
+      "utfall": "Slutkod 0, dist/start.js på 760 byte."
+    },
+    {
+      "kommando": "node tjanster/realtidskanal/dist/start.js med PORT och VERCEL_GIT_COMMIT_SHA satta, sedan curl",
+      "utfall": "200 och {\"lever\":true,\"commit\":\"abc\"} på /shared-room/halsa; 404 på /x."
+    },
+    {
+      "kommando": "node verktyg/prov.ts tjanster/realtidskanal",
+      "utfall": "2 av 2 gröna."
+    },
+    {
+      "kommando": "npm run typer i roten; oxlint ytor tjanster",
+      "utfall": "Slutkod 0 för båda."
+    },
+    {
+      "kommando": "npm run prov och npm run form, sista körningen",
+      "utfall": "Proven: 27 gröna, 0 röda, 1 överhoppat. Formkontrollen: slutkod 0."
+    },
+    {
+      "kommando": "next dev, curl och skärmbild i telefonstorlek",
+      "utfall": "200, de fyra rubrikerna finns, sidan ser rätt ut och ingen AGENTS.md skrevs i ytor/webb. Ett 404 i konsolen (troligen webbläsarikonen, som inte finns)."
+    },
+    {
+      "kommando": "vercel build (CLI 64.5.0) lokalt i en tillfällig kopia, utan inloggning och med påhittat projekt-id; npm ci med --dry-run",
+      "utfall": "Med ingången dist/start.js: ENTRYPOINT_NOT_FOUND. Med start.ts: slutkod 0, båda tjänsterna byggda, maxDuration 600 kom med och den byggda kanalen svarade på hälsofrågan när den lästes in som modul. Ett påhittat arbetsytepaket i TypeScript blev JavaScript och följde med. Inget laddades upp."
+    },
+    {
+      "kommando": "npm ci --dry-run --ignore-scripts från ytor/webb och tjanster/realtidskanal i en ren kopia",
+      "utfall": "npm hittade låsfilen i roten från båda mapparna. Utan --include-workspace-root saknades typescript och @types/* för webben; med flaggan fanns de."
+    }
+  ],
+  "till_andra": [
+    "Ledaren, nystart/MALBILD.md avsnitt 9, raden tjanster/realtidskanal i tabellen: skriv att Vercel läser start.ts och själv gör JavaScript av den, att ingången måste finnas före bygget, och att esbuild-bunten är CI:s prov och reservväg. Risk 6 i avsnitt 13: skriv att ett lokalt vercel build har gått igenom och att själva installationen i molnet återstår.",
+    "CI, .github/workflows/ci.yml, jobbet bygg: hälsoadressen är /shared-room/halsa. Starta node tjanster/realtidskanal/dist/start.js med PORT satt och kräv status 200 och \"lever\":true.",
+    "Granser: verktyg/granser.ts fanns inte än när jag var klar, så npm run granser är inte körd mot mina filer. ytor/webb och tjanster/realtidskanal läser inga andra paket.",
+    "Ledaren: efter förhandsbygget, kontrollera att commit i hälsosvaret inte är null. Är den det är projektets inställning för Vercels systemvariabler avstängd. En utrullning med CLI kan också sakna uppgiften."
+  ],
+  "osakert": [
+    "En riktig npm ci hos Vercel är inte provad, bara --dry-run lokalt på Windows. Reservvägen (cd ../.. && npm ci --ignore-scripts) står i ytor/webb/LAS-MIG.md och är inte körd.",
+    "Båda tjänsterna installerar i samma node_modules i roten. Lokalt kördes de efter varandra, och då är det ofarligt. Skulle Vercel köra dem samtidigt kan de störa varandra; att det inte sker är inte bekräftat i dokumentationen.",
+    "Att Vercel accepterar en ingång i TypeScript är bara provat med CLI:t lokalt. Reservvägen med ingang.ts och den buntade filen står i kanalens LAS-MIG.md; samma lösning byggde i det lokala provet.",
+    "esbuild-bunten används alltså inte av Vercel i dag. Vill ledaren göra stommen mindre går esbuild och kommandot bygg att ta bort när förhandsbygget är grönt.",
+    "Målbilden ger hälsofrågan inget namn; halsa är mitt val.",
+    "Begränsningen till fyra byggprocesser på Windows, bildinställningen, omdirigeringarna och spårningslistorna i den gamla konfigurationen följde inte med; en enda sida behöver dem inte."
+  ]
+}

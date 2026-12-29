@@ -1,0 +1,160 @@
+{
+  "granskare": "granskning-kedja",
+  "fynd": [
+    {
+      "nr": 1,
+      "allvar": "fel",
+      "fil": "ytor/webb/package.json, tjanster/realtidskanal/package.json",
+      "rad": "ytor/webb/package.json:1-16, tjanster/realtidskanal/package.json:1-12",
+      "pastaende": "Node-versionen i rotens package.json gäller inte på Vercel. Tjänsterna har ingen egen engines, så projektets inställning i Vercel avgör versionen, även huvudversionen. De gamla tjänsterna hade engines node 24.x var för sig.",
+      "bevis": "vercel build --prod (CLI 64.5.0) i en kopia med projektinställningen nodeVersion 22.x: .vc-config.json för båda tjänsterna fick runtime nodejs22.x, trots 24.22.3 i roten. Med \"engines\": { \"node\": \"24.x\" } i de två tjänsternas package.json blev båda nodejs24.x. getNodeVersion i @vercel/build-utils läser den package.json som ligger närmast tjänsten. Enligt Vercels dokumentation är 26.x förvalet för nya projekt. Vad projektet står på i dag har jag inte läst.",
+      "forslag": "Lägg \"engines\": { \"node\": \"24.x\" } i ytor/webb/package.json och tjanster/realtidskanal/package.json och uppdatera låsfilen. Låt form.ts eller repo.test.ts kräva fältet i varje paket i ytor/ och för realtidskanalen."
+    },
+    {
+      "nr": 2,
+      "allvar": "lucka",
+      "fil": "verktyg/prov.ts",
+      "rad": "20-25, 42",
+      "pastaende": "npm run prov blir grönt med noll prov. Målbilden avsnitt 9 säger att noll körda prov ska ge rött, räknat per jobb och per mapp med prov/. prov.ts räknar filer, och Node räknar en fil utan test() som ett godkänt prov.",
+      "bevis": "I kopian byttes innehållet i alla sju provfiler mot 'export {};'. npm run prov: tests 7, pass 7, slutkod 0. npm run kontroll: slutkod 0. En tom fil, en fil med bara test.skip och en fil med ett fallande test.todo gav också slutkod 0. Kvittot hopsattning nämner luckan under osakert, men den är inte löst.",
+      "forslag": "Kör node --test med en egen rapportör i TypeScript som räknar godkända prov per fil och bortser från Nodes egen rad för filen. Fäll en fil med noll körda prov. Hoppade prov ska bara godtas med ett skäl, som commitprovet har i dag."
+    },
+    {
+      "nr": 3,
+      "allvar": "lucka",
+      "fil": "verktyg/prov.ts",
+      "rad": "18-22",
+      "pastaende": "Ett felstavat prov hittas bara om hela prov/ saknar rätt stavade provfiler. Ligger det bredvid ett rätt stavat prov, eller bredvid koden som i verktyg/, försvinner det utan fel. Det gäller även .test.tsx, .test.mts och .spec.ts.",
+      "bevis": "git mv verktyg/ci.test.ts verktyg/ci.tset.ts: npm run kontroll gav slutkod 0 med 55 prov i stället för 69. a/prov/y.tset.ts, y.test.mts, y.test.tsx, y.spec.ts, y.tests.ts och Y.Test.ts med ett fallande prov, bredvid en grön x.test.ts: slutkod 0 och tests 1 varje gång.",
+      "forslag": "Fäll varje kodfil utanför nystart/ som importerar node:test men inte slutar på .test.ts. Det täcker alla fallen ovan med en regel."
+    },
+    {
+      "nr": 4,
+      "allvar": "lucka",
+      "fil": "verktyg/repo.ts",
+      "rad": "11-17, 59-69",
+      "pastaende": "En docka eller film på upp till 1 MB går igenom om filslutet inte står i listan. Listan saknar format som ligger nära produkten: .hdr och .exr (ljus till bakgrunder), .ktx2, .glb.gz, .zip, .mpg och filer utan filslut.",
+      "bevis": "30 binära filer på 900 000 byte lades i innehall/t/ och provaFil kördes på dem. Alla 30 släpptes igenom, bland dem docka.glb.gz, docka.zip, docka.ktx2, docka (utan filslut), himmel.hdr, himmel.exr, film.mpg, film.wmv, bild.jfif, bild.psd, ljud.aiff och modell.onnx.",
+      "forslag": "Fäll filer utanför nystart/ med en nollbyte i de första 8 000 byten, samma sätt som Git använder för att känna igen binärt. Ge typsnitt (.woff2) en rad i en undantagslista om de behövs. Gör det också för filversionerna i filerICommits, eller lägg minst till de vanligaste filsluten."
+    },
+    {
+      "nr": 5,
+      "allvar": "lucka",
+      "fil": ".gitignore, verktyg/repo.ts",
+      "rad": ".gitignore:2-5, repo.ts:59-69",
+      "pastaende": "En miljöfil eller nyckel kan checkas in utan att någon egen kontroll säger ifrån. .gitignore släpper prod.env, webb.env, *.key, id_rsa och .npmrc, och repokontrollen har ingen regel för sådana filer.",
+      "bevis": "git check-ignore: prod.env, webb.env, hemlig.key, id_rsa, .npmrc, .netrc, .pgpass, x.jks och secrets.json ignoreras inte. git add -f av .env och x/nyckel.pem i kopian: lint, granser, form och prov gav alla slutkod 0. Kvar är bara GitGuardian, som körs efter push till ett publikt repo.",
+      "forslag": "Lägg *.env, *.key, *.jks, *.keystore, id_rsa*, id_ed25519* och .npmrc i .gitignore och .cursorignore. Låt provaFil fälla samma namn, med ett prov. Då prövas de också i varje commit i PR:en."
+    },
+    {
+      "nr": 6,
+      "allvar": "lucka",
+      "fil": ".githooks/pre-commit",
+      "rad": "1",
+      "pastaende": "Hooken blir inte körbar på Linux om den läggs till på vanligt sätt från Windows, och ingen kontroll märker det. Git hoppar då över den.",
+      "bevis": "Arbetskopian har core.fileMode=false. git add -A i kopian gav läget 100644 (git ls-files -s). I WSL gav en hook med 644 texten 'hook was ignored because it's not set as executable', och commiten gick igenom. Med 755 kördes hooken och stoppade commiten. Den gamla hooken hade 100755.",
+      "forslag": "Ledaren kör git add --chmod=+x .githooks/pre-commit, som kvittona säger. Lägg dessutom ett prov i repo.test.ts som kräver 100755 i git ls-files -s för varje fil i .githooks/, när filen är spårad."
+    },
+    {
+      "nr": 7,
+      "allvar": "lucka",
+      "fil": "package.json",
+      "rad": "21, 27",
+      "pastaende": "En ny yta utan kommandona typer och bygg hoppas över i tysthet. Rotens tsconfig undantar ytor/, och --if-present gör ett saknat kommando grönt. Det drabbar ytor/studio när den skapas.",
+      "bevis": "ytor/studio med package.json utan scripts, LAS-MIG.md och app/fel.ts med 'export const s: number = \"x\";': typer, lint, granser, form och bygg gav alla slutkod 0. När bara typer togs bort ur ytor/webb gav typer 0, men bygg 1, eftersom Next också kontrollerar typer.",
+      "forslag": "Låt form.ts kräva kommandona typer och bygg i varje ytor/*/package.json."
+    },
+    {
+      "nr": 8,
+      "allvar": "lucka",
+      "fil": "oxlint.config.ts",
+      "rad": "8-13",
+      "pastaende": "En rad i en fil stänger av hela typkontrollen för den filen, och ingen kontroll säger ifrån.",
+      "bevis": "verktyg/tyst.ts med '// @ts-nocheck' och 'export const s: number = \"x\";': npm run typer gav 0 och npm run lint gav 0. Med regeln 'typescript/ban-ts-comment': 'error' i kopian gav lint 1 på filen och 0 på resten av repot.",
+      "forslag": "Lägg till 'typescript/ban-ts-comment': 'error'. Byt då @ts-ignore i reservvägen i tjanster/realtidskanal/LAS-MIG.md, rad 21, mot @ts-expect-error med skäl, eller ge den raden ett uttalat undantag."
+    },
+    {
+      "nr": 9,
+      "allvar": "smasak",
+      "fil": "package.json",
+      "rad": "22",
+      "pastaende": "En oxlint.config.ts i en undermapp ersätter rotens regler där.",
+      "bevis": "verktyg/oxlint.config.ts med no-unused-vars avstängd och en fil med en oanvänd variabel: npm run lint gav 0. oxlint --disable-nested-config på samma filer gav 1.",
+      "forslag": "Ändra kommandot till oxlint --disable-nested-config."
+    },
+    {
+      "nr": 10,
+      "allvar": "smasak",
+      "fil": "oxlint.config.ts, verktyg/granser.ts",
+      "rad": "oxlint.config.ts:24",
+      "pastaende": "Ren kod i karna kan läsa klockan genom Intl.",
+      "bevis": "spel/x/karna/i.ts med 'export const a = new Intl.DateTimeFormat(\"sv\").format();': lint 0 och granser 0. De andra sätten jag provade att nå klocka, slump, nät och miljö fälldes av minst en av dem.",
+      "forslag": "Lägg Intl i listan över förbjudna namn för ren kod i granser.ts eller i no-restricted-globals."
+    },
+    {
+      "nr": 11,
+      "allvar": "smasak",
+      "fil": ".gitignore",
+      "rad": "9-17",
+      "pastaende": "Några mappar med bygg- och provresultat som den gamla listan hade är inte ignorerade längre.",
+      "bevis": "git check-ignore: coverage/, playwright-report/, test-results/, .cache/, .codex/, .worktrees/, *.pyc, ytor/webb/out/ och build/ släpps igenom. De sju första stod i den gamla .gitignore, *.pyc som *.py[cod].",
+      "forslag": "Lägg tillbaka .codex/ nu, eftersom den kan ha lokala uppgifter. Ta provmapparna när webbläsarprovet kommer i etapp 5 och *.py[cod] med Python i etapp 6."
+    },
+    {
+      "nr": 12,
+      "allvar": "smasak",
+      "fil": "verktyg/repo.ts",
+      "rad": "81-90",
+      "pastaende": "Länkkontrollen missar HTML-länkar och fäller en giltig länk från repots rot när den står i en undermapp.",
+      "bevis": "I x/a.md hittades inte <a href=\"borta4.md\"> och <img src=\"borta5.png\">. Länken [6](/README.md) fälldes, fast README.md finns i roten och GitHub läser ett inledande snedstreck från roten.",
+      "forslag": "Låt en sökväg som börjar med / utgå från roten. Läs också href och src, eller säg i verktyg/LAS-MIG.md att bara Markdownlänkar prövas."
+    },
+    {
+      "nr": 13,
+      "allvar": "smasak",
+      "fil": "ytor/webb/next.config.ts",
+      "rad": "4-22",
+      "pastaende": "Webben svarar med X-Powered-By: Next.js. Gamla Admin stängde av den rubriken, och webben tar nu över Admins sidor.",
+      "bevis": "next start i kopian: både / och en 404-sida har X-Powered-By: Next.js. apps/admin/next.config.mjs på 09a3002b har poweredByHeader: false. apps/web hade den inte.",
+      "forslag": "Lägg till poweredByHeader: false."
+    },
+    {
+      "nr": 14,
+      "allvar": "smasak",
+      "fil": ".githooks/pre-commit",
+      "rad": "5-7",
+      "pastaende": "Hooken prövar arbetsytan, inte det som committas. Ett fel som är tillagt men rättat efteråt följer med. Den prövar inte heller filtyper och storlek.",
+      "bevis": "verktyg/ko.ts med typfel lades till med git add och rättades sedan i arbetsytan: commiten gick igenom och HEAD har felet. a.glb gick också igenom hooken. CI fäller båda, men då är filen redan pushad till ett publikt repo.",
+      "forslag": "Kör repots prov för storlek och filtyp i hooken också, som ett litet eget kommando. Låt resten vara; CI tar det."
+    }
+  ],
+  "provat": [
+    "Jämförelse av de tre package.json, package-lock.json och node_modules: alla nio beroenden är exakt låsta och samma på alla tre ställen.",
+    "npm run kontroll i en ren kopia på Windows: slutkod 0, 69 prov, 68 gröna och 1 överhoppat, 47 sekunder.",
+    "npm run bygg i kopian: slutkod 0. next start och curl på / och en 404-sida.",
+    "Tillfälliga filer med brott mot typreglerna i tjanster/ och ytor/webb/app: varje regel gav fel.",
+    "Tillfälliga filer med brott mot lintreglerna i ytor/webb/app, och 18 filer i spel/x/karna mot både lint och granser.",
+    "verktyg/prov.ts mot tomma filer, skip, todo, sex felstavade namn, tretton mappnamn med specialtecken, dist/ och två miljövariabler.",
+    "verktyg/repo.ts mot 30 binära filer, 10 sorters skriptfiler och 25 länkar, och filerICommits mot en fil som flyttas ut ur nystart/ och tas bort.",
+    "git check-ignore på 42 sökvägar utan global ignoreringslista.",
+    "Hooken genom riktiga commits i Git på Windows: 5,2, 5,0, 4,7 och 4,6 sekunder, den sista utan .next. sh -n utan fel. Körbiten provad i WSL.",
+    "vercel build --prod med CLI 64.5.0 i kopian, tre gånger, med påhittat projekt-id och installationen utbytt mot node -v. Inget laddades upp.",
+    "vercel.json mot det publicerade schemat och mot Vercels sidor om Git-inställningar, tjänster och Node-versioner.",
+    "npm ci är inte kört, eftersom uppdraget inte tillåter det. Installationen hos Vercel är alltså fortfarande oprovad. Kedjan är inte heller körd på Linux.",
+    "Kopian och de tillfälliga filerna är borttagna. Arbetskopian är orörd utom det här kvittot."
+  ],
+  "haller": [
+    "Versionerna är exakta, låsfilen stämmer och varje paket har kontrollsumma och kommer från npm. Låsfilen har Linuxpaketen för TypeScript, Oxlint, esbuild och Next.",
+    "Alla sex typregler ur underlaget verkar: strict, erasableSyntaxOnly, verbatimModuleSyntax, noUncheckedIndexedAccess, filslut i importer och inga webbläsartyper i Node-kod. noEmit gäller.",
+    "Lintreglerna körs: cirklar, oanvända variabler, hookregler, tillgänglighet, Next-regler och onödiga avstängningar gav alla fel. Fetch, process, Math.random, Date.now och node:-moduler fälls i karna. granser.ts tar det lint missar, till exempel globalThis.fetch, new Date() och import från 'fs'.",
+    "Noll provfiler och en prov/ utan provfil ger slutkod 1. Mappar som [...slug], (grupp), {a}, !x och å ä körs. Bara ett namn som {a,b} hoppas över, och det är orealistiskt i trädet.",
+    "En fil som läggs till och tas bort i samma PR fälls, också när den först flyttas ut ur nystart/ och när namnet har å.",
+    "Av 25 länkar i olika former fälldes alla brutna Markdownlänkar, även med titel, parentes, referens på nästa rad och länk till en ignorerad fil.",
+    ".env, .env.local, .env.production.local, .envrc, .vercel, .next, dist och node_modules ignoreras i alla mappar. En .env i roten och en i ytor/webb följde inte med i Vercels utdata.",
+    "Hooken går på under tio sekunder på Windows, stoppar ett typfel, fungerar från en undermapp och har LF. Skriptet är ren sh.",
+    "Alla nycklar i vercel.json finns i schemat eller i dokumentationen, och vercel build tog filen. Kanalen fick maxDuration 600.",
+    "Bara main byggs av sig själv: mönstren följer minimatch, ** täcker jakob/*, och main är den enda regeln som är true. Ett grennamn kan inte ha en del som börjar med punkt, så inget namn faller utanför mönstren.",
+    "Realtidskanalen byggs av Vercels CLI också när TypeScript och @types saknas i node_modules, alltså utan --include-workspace-root.",
+    "De fyra säkerhetsrubrikerna har samma värden som i gamla apps/web/next.config.mjs och kommer på både / och 404. frame-ancestors och X-Frame-Options gällde bara /play/profil och /play/historik, och LAS-MIG.md säger när de ska tillbaka."
+  ]
+}

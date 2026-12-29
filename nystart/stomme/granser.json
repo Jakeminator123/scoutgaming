@@ -1,0 +1,52 @@
+{
+  "id": "granser",
+  "filer": [
+    "granser.json",
+    "verktyg/granser.ts",
+    "verktyg/granser.test.ts",
+    "nystart/stomme/granser.json"
+  ],
+  "gjort": "granser.json har de avtalade nycklarna och tre nya: scheman, tabeller_fritt och sql. Raderna i mappar har fälten far_lasa och laser_aldrig bredvid laser. laser betyder att mappen läser syskonet, och då måste beroendet stå i package.json; far_lasa betyder att den får men inte måste, och används för ordningen i innehall/ och för grund/databas. En stjärna i en rad får samma namn på båda sidor, så blackjacks klient når bara blackjacks kontrakt. verktyg/granser.ts prövar regel 1 till 4 och 7 till 9 med fil, rad och regelnummer, och följer kedjan av importer genom paketens exports, mellanfiler, re-export och import(). Ren kod får bara dra in kod som själv är ren, så grund/slump/kvitto går igenom men inte kalla. Importläsaren är den gamla kärngränsens, utökad med TypeScript, typimporter och JSX. Utöver uppdraget fälls också cirklar mellan mappar, produktkod som läser prov, import() med uträknad sökväg, require och paket utan exports, eftersom kedjan annars går att gå runt.",
+  "provat": [
+    {
+      "kommando": "node --test verktyg/granser.test.ts",
+      "utfall": "22 av 22 gröna, cirka 8 sekunder. Sista kontrollen mot det riktiga repot ger noll brott."
+    },
+    {
+      "kommando": "node verktyg/granser.ts",
+      "utfall": "Slutkod 0 på repot. Provet kör samma kommando på ett tillfälligt repo med ett brott: slutkod 1 och raden fil:rad: regel 2."
+    },
+    {
+      "kommando": "npx tsc och npx oxlint i roten",
+      "utfall": "Inga fel."
+    },
+    {
+      "kommando": "I en tillfällig kopia: 55 ändringar, en i taget, som stänger av en kontroll eller försvagar ett mönster, och proven efter varje",
+      "utfall": "Proven blev röda för alla 55. Villkoret för instrumentation-client ingick inte i körningen, men har ett eget prov."
+    },
+    {
+      "kommando": "I en tillfällig kopia: importläsaren mot esbuild på 2 068 filer ur den gamla koden (09a3002b)",
+      "utfall": "Samma importer i alla 2 066 filer som esbuild kunde läsa ensamma. Jämförelsen hittade ett fel i läsningen av JSX, som är rättat och har ett prov."
+    },
+    {
+      "kommando": "I en tillfällig kopia: SQL-mönstret mot strängarna i den gamla koden",
+      "utfall": "Hittade SQL i 221 filer och ingen falsk träff i de 7 filer utanför server- och verktygsmappar som jag läste. 9 strängar missades. Jag läste 7 av dem: alla låg i prov och var GRANT, REVOKE, namn på rättigheter eller en INSERT efter en annan sats. Mönstret för GRANT och REVOKE lades till efteråt."
+    }
+  ],
+  "till_andra": [
+    "kedja, verktyg/repo.ts: listan JSON_I_INNEHALL dubblerar json_i_innehall i granser.json, som verktyg/form.ts redan prövar. Stryk listan och villkoret som använder den i provaFil, och provet 'JSON i innehall/ fälls utanför listan' i verktyg/repo.test.ts. Annars finns två sanningar. repo.ts tillåter dessutom innehall/*/tsconfig.json, men det gör inte granser.json.",
+    "dokument, AGENTS.md eller README.md: skriv att varje paket som någon importerar behöver exports i sin package.json, och att ett beroende till ett syskon kräver en rad i granser.json."
+  ],
+  "osakert": [
+    "Jämförelsen mellan vad spelservern når och vad dess Dockerfile kopierar in är inte byggd. Den kommer i etapp 4.",
+    "Åt båda håll tolkar jag så här: varje beroende i package.json måste vara tillåtet, och varje rad i fältet laser måste finnas som beroende så snart båda paketen finns. När grund/konton kommer i etapp 4, steg 4, blir CI därför röd tills grund/planbok har beroendet eller raden stryks. Regel 1:s ordning i innehall/ är far_lasa och kräver inget beroende.",
+    "Målbilden säger att ytor/ och tjanster/ ligger på samma nivå, medan listan lager ger ytor/ rätt att läsa tjanster/. Raden ytor/* i mappar förbjuder det, så målbilden gäller.",
+    "Raderna för grund/konton, bolag, planbok, publicering och spelbord bygger på målbildens Bedömning och är inte provade mot riktig kod.",
+    "tabeller är tom, så regel 4 är bara provad med påhittade tabeller. grund/databas/schema och grund/databas/roller är undantagna från ägarkravet, eftersom de måste nämna alla tabeller; de tre databasfunktionerna måste ligga i någon av de mapparna. En tabell som skapas där utan ägare i granser.json fälls ändå.",
+    "En ren typimport räknas i regel 1, 2, 8 och 9 men inte i regel 7, eftersom den inte följer med till webbläsaren. import { type X } räknas som en vanlig import.",
+    "pg och node:* står också i aldrig_i_webblasaren, vilket är mer än målbilden nämner.",
+    "Kontrollen ser inte en fil som hämtas med new URL(..., import.meta.url), till exempel en Worker, och inte SQL som inte liknar SQL i en enskild sträng, till exempel när en sats delas i korta bitar. Två grava accenter i löpande JSX-text döljer det som står mellan dem. Ren kod känns igen på namn, så en egen funktion som heter fetch fälls.",
+    "Genvägar som @/ stöds inte och fälls i regel 2. ytor/webb använder inga i dag.",
+    "Inget är kört på Linux."
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@scout/ytor-webb",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "bygg": "next build",
+    "typer": "next typegen && tsc"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

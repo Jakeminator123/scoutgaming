@@ -1,0 +1,55 @@
+{
+  "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
+  "mappar": {
+    "ytor/*": { "laser_aldrig": ["tjanster"] },
+
+    "spel/*/karna": { "laser": ["spel/*/kontrakt"] },
+    "spel/*/spelbord": { "laser": ["spel/*/kontrakt", "spel/*/karna"] },
+    "spel/*/klient": { "laser": ["spel/*/kontrakt"] },
+    "spel/*/prov": { "far_lasa": ["spel/*/kontrakt", "spel/*/karna", "spel/*/spelbord", "spel/*/klient"] },
+
+    "innehall/*": { "laser_aldrig": ["spel"] },
+    "innehall/rorelser": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer"] },
+    "innehall/rigg": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser"] },
+    "innehall/dockor": {
+      "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser", "innehall/rigg"]
+    },
+    "innehall/rorelsescheman": {
+      "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser", "innehall/rigg"]
+    },
+    "innehall/scener": { "far_lasa": ["innehall/*"] },
+
+    "grund/*": { "far_lasa": ["grund/databas"] },
+    "grund/bolag": { "laser": ["grund/konton"] },
+    "grund/planbok": { "laser": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
+    "grund/publicering": { "laser": ["grund/bolag"] },
+    "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"] }
+  },
+  "rena": ["spel/*/karna", "spel/*/kontrakt"],
+  "aldrig_i_webblasaren": [
+    "spel/*/karna",
+    "spel/*/spelbord",
+    "innehall/*/lagring.ts",
+    "grund/planbok",
+    "grund/spelbord",
+    "grund/databas",
+    "pg",
+    "node:*"
+  ],
+  "spelservern_laser_aldrig": ["visning", "innehall"],
+  "scheman": ["identity", "play", "publish", "studio", "ops"],
+  "tabeller": {},
+  "tabeller_fritt": ["grund/databas/schema", "grund/databas/roller"],
+  "sql": ["grund", "innehall/*/lagring.ts"],
+  "form": {
+    "speltyp": ["kontrakt", "karna", "spelbord", "klient", "prov"],
+    "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
+  },
+  "vantar": [],
+  "json_i_innehall": [
+    "innehall/*/package.json",
+    "innehall/rigg/leder.json",
+    "innehall/rigg/mimik.json",
+    "innehall/rigg/handprofiler.json"
+  ]
+}

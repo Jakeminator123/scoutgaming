@@ -6,12 +6,12 @@ Skriven 29 december 2026. Dagens kod är läst på commit `09a3002b` och casino 
 
 ## 1. Slutsats
 
-- **Det här byggs:** en blackjackplattform där spelaren möter en dealer i 3D i webbläsaren, spelbolaget publicerar egna spel, chefen ser ekonomin och utvecklaren bygger dealrar och scener i en studio.
+- **Det här byggs:** en blackjackplattform där spelaren möter en dealer i webbläsaren, i 3D eller som filmklipp (se tillägget sist i avsnitt 8), spelbolaget publicerar egna spel, chefen ser ekonomin och utvecklaren bygger dealrar och scener i en studio.
 - **Trädet i en mening:** det man ser ligger i `ytor/`, det som kör utan sida i `tjanster/`, varje speltyp i `spel/`, varje slags innehåll i `innehall/`, 3D-koden i `visning/`, konton, pengar och databas i `grund/`, och proven och kontrollerna i `prov/` och `verktyg/`.
-- **Det här bärs över:** spelreglerna, skon, slumpen, plånboken, det delade bordet, inloggningen och bolagsgränserna, tillsammans med sina prov. Film, tal, AI-dealer, paketkedjan och solobordet raderas.
+- **Det här bärs över:** spelreglerna, skon, slumpen, plånboken, det delade bordet, inloggningen och bolagsgränserna, tillsammans med sina prov. Den gamla filmkedjan, tal, AI-dealer, paketkedjan och solobordet raderas.
 - **Störst risk:** ingen har mätt en 3D-dealer på en riktig telefon. Provet på en dator med strypt processor höll ([telefonprov.md](malbild/telefonprov.md)), men grafikkortet ströps inte, och där ligger risken kvar. En enkel telefon skattas till mellan 9 och 27 bilder per sekund med skugga, och behöver därför läget utan skugga. Faller telefonen ändras visningen och dockans format, men inte mapparna.
 - **Inte med i första versionen:** spelarens val av bakgrund, bordsmusik, valutabyte, bolagens eget tema, API-nycklar, startlänkar och demolänkar, AI-gjorda bakgrunder mot betalning, roulette och previewmiljön. Jakob ville bygga ut bakgrundsvalet i november. Det kan komma tillbaka när stommen står.
-- **Jakob säger ja eller nej till:** trädet i avsnitt 2 och de tio reglerna i avsnitt 4. Ett ja betyder också att etapp 3 tar bort all gammal kod från `main`: 2 764 filer, varav 500 bärs över till den nya strukturen i etapp 4 till 6. Allt finns kvar i historiken på `09a3002b` och i kopian på D:. Kostnader och raderingar i molnet får egna frågor när det är dags (avsnitt 11).
+- **Jakob sa ja 29 december** till trädet i avsnitt 2 och de tio reglerna i avsnitt 4. Ett ja betyder också att etapp 3 tar bort all gammal kod från `main`: 2 764 filer, varav 500 bärs över till den nya strukturen i etapp 4 till 6. Allt finns kvar i historiken på `09a3002b` och i kopian på D:. Kostnader och raderingar i molnet får egna frågor när det är dags (avsnitt 11).
 
 ## 2. Trädet
 
@@ -269,6 +269,8 @@ Alla delar finns, men ingen har kört hela vägen från underlag till en dealer 
 - **Gränser för telefonens docka (Bedömning ur telefonprovet):** högst 100 000 trianglar, en färgbild på 2048 gånger 2048 punkter och 3 MB. Publiceringen nekar en docka över gränsen. Visningen har två lägen från början, *telefon* och *enkel* utan skuggor och med lägre upplösning, och byter efter uppmätt bildtid. Startar inte 3D alls fortsätter spelet med kort på bordet och en stillbild av dealern.
 - **Full radering går före låsta versioner.** Raderas en person helt pausas de spel som visar dockan. Underlag, dockor, bakade filer och det som ligger hos Meshy tas bort. Tas en dealer bara ur listan fortsätter publicerade spel (Bedömning).
 - **Standarden är neutral.** I `games: spel/blackjack/rorelseschema.json` står ett personnamn i 9 av 215 id:n och i 148 av 215 värden i fältet `standard`, och i `rorelser/bank.json` på 148 rader. Intaget ger nya namn i alla fält och filer. Ett lokalt prov med en namnlista utanför Git kräver noll träffar. Filen med källor (`games: rorelser/kallor.json`) går inte in i repot.
+- **Scenytan (tillägg efter Jakobs besked 29 december, sent).** Det här avsnittet är skrivet för en dealer i 3D. Jakob vill att steg 4 också spelar filmklipp, satta ihop efter kortens logik som i casino i dag, och att utvecklaren kan sätta in sin GLB i samma scen. Scenen får därför ett fält som säger vilket slag av dealer den har, filmklipp eller docka, och den publicerade scenversionen avgör vilket spelaren möter. Båda slagen går på samma spelhändelser, samma kortlogik, samma rörelseschema och samma ankare; bara uppspelaren och filerna skiljer. Bakgrund, bord, sko och slask väljs var för sig. Filmklippens format, kortlagret och väljaren hämtas ur casino (`casino: filmen/spel/spelordnare.ts`, `filmen/spel/vagvaljare.ts`, `studion/sidor/components/spelet/SpelView.tsx`, `scenen/`). Underlaget är [malbild/scenytan.md](malbild/scenytan.md): ytan, de två uppspelarna bakom ett gränssnitt, kortens femton regler, formaten, vad som läggs i Blob och hur regel 8 hålls, så att visningen aldrig stoppar ett utfall. Det ändrar tre saker som förs in i början av etapp 5: trädet får mappen `innehall/filmklipp`, databasen får fyra tabeller till (45 blir 49) och `granser.json` får ett förbud per klient, så att koden bakom *Prova GLB* aldrig når spelaren. Stommen och kärnan ändras inte. Etapp 4 steg 6 ger händelserna för delning, titt, dubbling och försäkring och handens nummer sin form.
+- **Rörelsernas ursprung i tre led (Jakob 29 december, sent).** Rörelserna är bearbetade data på en egen docka. Målet är att inga ursprungliga filmsekvenser, röster, igenkännliga utseenden eller personliga ansiktsuttryck återges. Formatet för en rörelse håller därför isär tre led: referensmaterialet, de bearbetade rörelsedata och det egna slutresultatet. Ursprunget sparas för spårbarhet men ligger aldrig i Git. Det bromsar inte bygget; kommersiella rättigheter bedöms för sig inför skarp publicering.
 
 ## 9. TypeScript, bygge och CI
 
@@ -279,7 +281,7 @@ Kedjan är liten: npm med en låsfil, TypeScript som Node kör direkt, och två 
 | Del som kör | Var | Hur den byggs | Hur den rullas ut |
 |---|---|---|---|
 | `ytor/webb` och `ytor/studio` | Vercel, samma projekt; studion under `/studio` | `next build` | Av sig själv från `main` |
-| `tjanster/realtidskanal` | Vercel, samma projekt, under `/shared-room/*` | Buntas till en JavaScript-fil med esbuild, eftersom Node inte kör `.ts` ur kopierade paket. Det är oprovat: i dag pekar Vercel på en incheckad fil. | Av sig själv från `main` |
+| `tjanster/realtidskanal` | Vercel, samma projekt, under `/shared-room/*` | Vercel läser `start.ts` och gör själv JavaScript av den och av paketen den importerar. Ingången måste finnas före bygget, så en buntad fil går inte att peka ut. Bunten med esbuild är CI:s prov och reservväg. Provat med ett förhandsbygge 29 december. | Av sig själv från `main` |
 | `tjanster/spelserver` | Render, ny tjänst i etapp 4 | Container med en enda process; Node kör `start.ts` direkt | För hand, låst till en commit på `main` |
 | `tjanster/dealerworker` | Render, ny tjänst i etapp 6 | Container med Node, två Python-miljöer och Blender | För hand, låst till en commit |
 | Databasen | Neon, PostgreSQL 18 | `grund/databas/installera.ts` visar planen och kör efter bekräftelse | För hand |
@@ -289,7 +291,7 @@ Kedjan är liten: npm med en låsfil, TypeScript som Node kör direkt, och två 
 - `databas` från etapp 4, i samma PR som provdatabasen: proven mot en riktig PostgreSQL 18 som `prov/databas` själv startar, med TLS, riktiga roller och omstart. GitHubs maskin har version 16 i dag (`.github/workflows/croupier.yml:266`), så version 18 måste installeras först.
 - `bygg` från etapp 3 och `spelserver` från etapp 4, steg 1: bygger apparna och containern och frågar hälsoadressen. Från etapp 5 går ett webbläsarprov från entrén till en spelad runda (Bedömning), och i etapp 6 kommer Pythonproven.
 - `CI`: slutjobbet, med `if: always()`. Ett jobb som föll, avbröts eller hoppades över gör det rött. Det gör också noll körda prov, räknat per jobb och per mapp som har en `prov/`-del.
-- `Foreign branch guard` ligger i ett eget flöde med regeln direkt i filen: PR:en kommer från samma repo, från Jakobs konto och från en gren `jakob/*`. Det kör `pull_request_target` utan att hämta PR:ens kod, som i dag, så att en PR inte kan ändra regeln som prövar den. Ett prov i `verktyg/` kör villkoret med rätt gren, fel gren och fel konto. Den nya vakten körs första gången i PR:en efter stommen, eftersom flödet läses från `main`. Är den trasig då kan ingen PR laga den. Då rättar Jakob själv, som ägare av grenskyddet; en agent går aldrig förbi en check. Inga flöden körs på schema.
+- `Foreign branch guard` ligger i ett eget flöde med regeln direkt i filen: PR:en kommer från samma repo, från Jakobs konto och från en gren `jakob/*`. Det kör `pull_request_target` utan att hämta PR:ens kod, som i dag, så att en PR inte kan ändra regeln som prövar den. Ett prov i `verktyg/` kör villkoret med rätt gren, fel gren och fel konto. GitHub spärrar sedan 29 december `pull_request_target` i publika repon. En Actions-policy i repot släpper fram just den filen och den händelsen (Jakob sa ja 29 december); utan den startar vakten inte. Den nya vakten körs första gången i PR:en efter stommen, eftersom flödet läses från `main`, och den går därför inte att prova mot en provgren. Är den trasig då kan ingen PR laga den. Då rättar Jakob själv, som ägare av grenskyddet; en agent går aldrig förbi en check. Inga flöden körs på schema.
 
 **Stommens första innehåll.** De här filerna gör en tom stomme grön:
 
@@ -300,7 +302,7 @@ Kedjan är liten: npm med en låsfil, TypeScript som Node kör direkt, och två 
 | `granser.json`, `verktyg/granser.ts`, `verktyg/form.ts` och deras prov | Reglerna i avsnitt 4, med ett prov per förbud. Importläsaren utgår från `tools/core-boundary.mjs:108-206`. |
 | `verktyg/prov.ts`, `verktyg/repo.test.ts` | Provkommandot som vägrar noll prov; filstorlek, filtyper (även `.glb`), länkar och förbud mot ny JavaScript. `nystart/` undantas. |
 | `.github/workflows/ci.yml`, `.github/workflows/foreign-branch-guard.yml` | De två obligatoriska checkarna, med samma namn som i dag |
-| `ytor/webb/` med en enda sida, `tjanster/realtidskanal/` med en hälsofråga, och `vercel.json` | En enkel sida på den publika adressen, och ett tidigt prov av låsfilen i roten och den buntade ingången. Bara `main` byggs, utom ett förhandsbygge före merge. |
+| `ytor/webb/` med en enda sida, `tjanster/realtidskanal/` med en hälsofråga, och `vercel.json` | En enkel sida på den publika adressen, och ett tidigt prov av låsfilen i roten och ingången `start.ts`. Bara `main` byggs, utom ett förhandsbygge före merge. |
 | `AGENTS.md`, `CLAUDE.md`, `README.md` | Reglerna på en sida, en hänvisning dit, och trädet med startkommandon |
 | `.githooks/pre-commit`, `.gitignore`, `.gitattributes`, `.cursorignore` | Snabb lokal kontroll, radslut och skydd mot att nycklar och byggen följer med. Hooken skrivs ny. `.gitguardian.yaml` raderas: den är tom, och GitGuardian styrs i tjänsten. |
 | `nystart/`, med driftregistret `nystart/drift.md` | Protokollet och alla id:n i molnet, till etapp 8 |
@@ -312,6 +314,14 @@ Stommen är klar när ett avsiktligt typfel, en förbjuden import och en provfil
 ## 10. Skyddsnätet
 
 Slutdomarna bär över 144 provfiler och 16 fixturfiler. Av proven flyttas 25, 118 binds om och 1 skrivs om. Övriga prov raderas som filer, och de krav de bar skrivs i nya prov. Sättet per fil står i [domar.json](inventering/domar.json) och platsen i [flyttlistan](flyttlista/LISTA.md). Raderingskontrollen fann 20 krav till i filer som raderas; de står i [KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas.
+
+**Jakobs kvalitetskrav (29 december, sent).** Tre prov ska finnas innan en scen med filmklipp eller GLB läggs ut:
+
+| Krav | Prov | Plats |
+|---|---|---|
+| Film och GLB går på samma rörelseschema | Samma schema och samma rad av spelhändelser körs genom båda uppspelarna, och båda får ett klipp för varje handling som krävs | `innehall/rorelsescheman/prov`, `visning/scen3d` |
+| Omsplit till fyra händer per spelarplats | En runda där en plats delar tre gånger: reglerna (dagens gräns är fyra händer, `BJ/round.mjs:28`), avräkningen och visningen av fyra händer på en plats | `spel/blackjack/prov`, `spel/blackjack/klient` |
+| En rörelse som saknas påverkar aldrig utfall eller saldo | Klippväljaren kastar fel eller hittar inget klipp mitt i en runda, och saldo, journal och kvitto blir ändå desamma (regel 8) | `spel/blackjack/prov`, `prov/hand` |
 
 Tabellen nedan är skyddsnätets egen räkning, gjord före slutdomarna, och visar var kraven hör hemma. Av de 739 provfiler som skyddsnätet räknade bar 189 ett krav: 63 skulle flyttas, 70 bindas om och 56 bli krav i nya prov. Tabellen visar 170 av dem. De andra 19 raderas som filer, men deras krav skrivs in i nya prov, bland annat för publicering, isolering och radering. Alla krav, med rad i dagens kod, står i [skyddsnat.md](malbild/skyddsnat.md), och de 19 i dess avsnitt 5.
 
@@ -351,11 +361,11 @@ Den gamla produkten är avstängd och går inte att starta igen, så det finns i
 | Vercel, projektet `scoutgaming-preview` med egen domän, och Git-grenen `preview` med egen regelsamling | Används inte av den nya produkten | Raderas i etapp 7 | Ja |
 | Neon `croupier-production` | Databasen `scoutgaming_main` är tom, rollerna finns kvar | Får grundschema och nya roller i etapp 4 och döps om i etapp 7. Roller skapas med SQL, aldrig i Neons konsol, som gör dem till höga användare. | Ja för roller och nycklar |
 | Neon `scoutgaming-preview` | En databas kvar, innehållet är inte läst | Raderas i etapp 7 | Ja |
-| Blob, tre lager | Tomma | Ett privat och ett publikt lager behövs från etapp 5. Vilka av de tre som är publika är inte läst. Övriga raderas i etapp 7. | Ja |
+| Blob, tre lager | Tomma | Ett privat och ett publikt lager behövs från etapp 5. Två är privata enligt den gamla koden, det tredje är inte läst, så ett publikt lager kan behöva skapas. Övriga raderas i etapp 7. | Ja |
 | Ny spelserver och ny dealerworker på Render | Finns inte | Spelservern skapas i etapp 4, dealerworkern i etapp 6 när minnesbehovet är mätt | Ja, ny kostnad för var och en |
 | Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Pausade; workerns automatiska bygge är av. Workerns disk står i plan för 6,25 USD i månaden; om den kostar under pausen är okänt. | Raderas i etapp 7 | Ja |
 | Render `croupier-lab-director` och `croupier-lab-openclaw` | Kör, 32 USD i månaden i plan och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, se fråga 3 i avsnitt 14 |
-| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Vilar utan kostnad | Raderas i etapp 7, först platserna och sedan imagen, utom det som tillhör andra | Ja |
+| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Vilar utan kostnad | Raderas i etapp 7, först platserna och sedan imagen, utom det som tillhör andra: tre av imagens sex versioner används också av ett labb eller ett annat konto och får inte raderas | Ja |
 | Meshy, som gör kroppen i studions steg 2 | Används av games | Egen nyckel i dealerworkern i etapp 6, med köptak. Ett köp har kostat 64 krediter. | Ja, för nyckeln och för köp upp till taket |
 | Hemligheter i GitHub, Vercel och Render | Finns kvar | Nya inställningar får namn utan dagens prefix `CROUPIER_` (Bedömning), och listan skrivs i etapp 4. De gamla tas bort i etapp 7. | Ja |
 
@@ -370,7 +380,7 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 **Gjort vid sidan av:** *telefonprovet* (en lätt, bakad docka i en webbläsare med telefonens skärm och strypt processor; en riktig telefon är kvar) och *facit* (dagens skyddsprov körda på den gamla koden, alla gröna). Telefonprovet läste games på `c639131`. Det bakade en gång till efter den commiten och fick exakt samma fil. Ingenting är bakat ur kopian på D: (`ef1210e`), som intaget utgår från; det görs först i etapp 5.
 
 **Etapp 3, stommen.** En PR raderar allt gammalt och lägger in filerna i avsnitt 9. Inget flyttas. De 16 filer som [flyttlistan](flyttlista/LISTA.md) lägger i etapp 3 är facit för stommens egna filer.
-- Före merge: driftregistret är skrivet, slutdomarna är klara, facit är sparat och båda checkarna är gröna.
+- Före merge: driftregistret är skrivet, slutdomarna är klara, facit är sparat, båda checkarna är gröna och ett isolerat prov på Vercel har byggt stommen utan att röra den publika adressen (Jakob 29 december).
 - Klart när: www visar den enkla sidan, en liten prov-PR får båda checkarna gröna och inget schemalagt flöde startar nästa natt.
 - **Slutliga domar** för de 2 764 filerna på `09a3002b` ([domar.json](inventering/domar.json)): 2 264 raderas och 500 bärs över. Av de 500 flyttas 84, 263 binds om och 153 skrivs om; 144 av dem är provfiler och 16 fixturer till proven. Ingen fil är osäker. Varje område har en slutdom och en fristående motläsare, som ändrade 15 filer. Ledaren ändrade 3 domar och bytte sätt på 1 fil ([ledaren.json](slutdomar/ledaren.json)).
 - **Importkontrollen** ([importkoll.mjs](importkoll.mjs), utfallet i [krockar.json](slutdomar/krockar.json)): ingen av de 84 filer som flyttas oförändrade läser en fil som raderas. 315 filer som raderas läses av en fil som bärs över, i 667 importer. Läsarna är 120 filer som binds om och 69 som skrivs om, och där byts importen när filen tas in. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om, ingen i en fil som flyttas. De 57 i filer som bärs över står i [krockar.json](slutdomar/krockar.json) och löses när filen tas in.
@@ -452,11 +462,11 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 | Nr | Risk | Sannolikhet | Följd | Det här görs |
 |---|---|---:|---:|---|
 | 1 | En 3D-dealer är för tung för en vanlig telefon | 3 | 5 | En dator med strypt processor klarade 60 bilder per sekund, men grafikkortet ströps inte ([telefonprov.md](malbild/telefonprov.md)). En enkel telefon skattas till 9 till 27 bilder per sekund med skugga och över 30 utan. En riktig telefon provas före spelbordets klient. Reserven är läget utan skuggor och med lägre upplösning, och sist en stillbild av dealern. |
-| 2 | Rörelser vars ursprung och rättighet inte är klarlagda får inte användas i skarp drift. Det gäller cirka 159 av 215 spår. | 3 | 5 | Oklara rörelser visas bara så länge allt är demokrediter, och bolaget ser märkningen (avsnitt 7). Fråga 2 till Jakob. |
+| 2 | Rörelser och filmklipp används i skarp drift innan de kommersiella rättigheterna är bedömda. Det gäller cirka 159 av 215 spår. | 2 | 5 | Ursprunget sparas i tre led: referensmaterial, bearbetade rörelsedata och eget slutresultat (avsnitt 8). Bedömningen görs för sig inför skarp publicering och bromsar inte bygget (Jakob 29 december). Tills dess är allt demokrediter. |
 | 3 | Pengakoden ändras mer än planerat: tabellnamn, kolumner och ören | 3 | 5 | Facit först, en ändring per PR, riktig PostgreSQL på varje PR och prov som setts falla. |
 | 4 | Kedjan docka, lätt docka och bakade rörelser håller inte ihop. Händer och kort hamnar fel. Riggningen kan dessutom placera fingerleder fel på en ny person ([games-delta](malbild/games-delta.md), avsnitt 5). | 3 | 4 | En docka körs hela vägen i början av etapp 5, och händerna jämförs med den tunga. I studions steg 2 prövar en kontroll ledernas lägen, och en människa godkänner händerna innan dockan bakas. |
 | 5 | Ett skyddat beteende raderas utan att någon märker det | 3 | 4 | Importkontrollen, motläsningen i [slutdomar/](slutdomar/), raderingskontrollen som öppnade varje fil som raderas genom ett gruppbeslut, och kravlistorna i skyddsnätet och [KRAV.md](slutdomar/KRAV.md). |
-| 6 | Vercel hittar inte låsfilen i roten, eller tar inte emot den buntade realtidskanalen | 3 | 3 | Båda provas i etapp 3 med ett förhandsbygge av stommen före merge. Reserven är att installationen körs från roten med ett eget kommando. |
+| 6 | Vercel hittar inte låsfilen i roten, eller tar inte emot realtidskanalen | 1 | 3 | Provat 29 december: ett förhandsbygge av stommen byggde båda tjänsterna, sidan svarade och hälsoadressen gav 200. Kvar att se efter första bygget från `main`: att hälsosvaret har commit. Reserven är att installationen körs från roten med ett eget kommando. |
 | 7 | Riggkedjan fungerar inte på Linux: Blender, MediaPipe och två Python-miljöer | 4 | 3 | Containern byggs som ett eget prov redan under etapp 5. Tills dess görs dockor lokalt. |
 | 8 | Ansikten hamnar i det publika repot, eller går inte att radera | 2 | 5 | Privat lager, spärr mot filtyper, samtycke före uppladdning och radering som eget prov. |
 | 9 | Games ändras medan vi flyttar. Ändringen efter kopian rörde 61 filer: ny viloställning, nya handprofiler och en fjärde animation. | 4 | 3 | Intaget låses till kopian på D: (`ef1210e`). Formaten har redan fälten som den nyare versionen behöver, och det Jakob gör efter kopian tas in som egna uppdrag. Kopian saknar alltså dagens sista ändringar tills han säger till. |
@@ -469,7 +479,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 - Scoutgaming är huvudplattformen; casino och games är källor. Allt arbete går till `main`.
 - Inloggningen väljer chef eller utvecklare. Studion bygger en dealer i fem steg. Bolaget har en enklare yta, där det loggar in och publicerar ett spel för sina spelare.
 - UX kommer från scoutgaming och utseendet från casino. TypeScript är standard.
-- Film, tal och AI-dealer är inte med. Solobordet raderas och delat bord är enda flödet. Blackjack byggs först.
+- Tal och AI-dealer är inte med, och scoutgamings gamla filmkedja raderas. Filmklipp kommer tillbaka på casinos sätt, i scenytan (se sista punkten). Solobordet raderas och delat bord är enda flödet. Blackjack byggs först.
 - En speltyp per mapp och ett innehållsslag per mapp, alla med samma inre form.
 - Nästan alla prov och hela CI görs om. Alla regler skrivs om från grunden.
 - Rörelsestandarden är nivåerna. Den är neutral till namnet, och fler standarder kan komma.
@@ -477,6 +487,12 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 - Scouts spelare får spela vid andra bolags bord.
 - Bara Jakob ändrar `main` i nuläget.
 - Games tas ur kopian på D:. Det Jakob förbättrar i games efter den läggs in senare.
+- Ja till trädet i avsnitt 2 och de tio reglerna i avsnitt 4 (29 december, sent).
+- Steg 4 i studion blir en yta som binder ihop casinos studio med scenen. Där väljs bakgrunder (även den gröna och studions), bord, sko och slask. Där spelas filmklipp som sätts ihop efter kortens logik, som byggs ut, och där kan utvecklaren sätta in sin GLB och spela den. Ledaren har fria händer i utformningen. Jakobs ord och ledarens tolkning står i [protokollet](PROTOKOLL.md).
+- Den publicerade scenversionen avgör om spelaren möter film eller GLB. Båda går på samma spelhändelser, kortlogik, rörelseschema och ankare.
+- Rörelsernas ursprung sparas för spårbarhet i tre led: referensmaterial, bearbetade rörelsedata och eget slutresultat. Kommersiella rättigheter bedöms för sig inför skarp publicering.
+- Git-historiken skrivs inte om i det här skedet. Den nya namnstandarden gäller framåt.
+- Tre kvalitetskrav gäller scenen (avsnitt 10), och ett isolerat prov på Vercel görs före stommens merge.
 
 **Ledarens avgöranden**
 
@@ -504,8 +520,9 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 
 **Frågor till Jakob.** Ingen av dem stoppar arbetet.
 1. Ska Scout godkänna ett bolags spel innan spelare ser det? Vi bygger för nej: Scout tilldelar scenen, bolaget publicerar själv och chefen kan pausa.
-2. För större delen av rörelserna är ursprung och rättighet inte klarlagda. Får de användas när riktiga pengar är med? Tills du svarar används de bara med demokrediter och är märkta som oklara.
+2. Besvarad 29 december: rörelserna används under bygget, ursprunget sparas i tre led, och kommersiella rättigheter bedöms för sig inför skarp publicering.
 3. Ska Director och OpenClaw stängas nu i stället för i etapp 7? De har inget att göra och kostar 32 USD i månaden.
+4. Besvarad 29 december: den publicerade scenversionen avgör om spelaren möter film eller GLB.
 
 **Svar på den utomstående granskarens tre punkter**
 

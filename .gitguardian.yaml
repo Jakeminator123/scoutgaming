@@ -1,4 +1,0 @@
-# ggshield v2 configuration; the hosted dashboard keeps its own exclusions.
-version: 2
-secret:
-  ignored_paths: []

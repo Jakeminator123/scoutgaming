@@ -1,0 +1,60 @@
+{
+  "id": "ci",
+  "filer": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/foreign-branch-guard.yml",
+    "verktyg/ci.test.ts",
+    "verktyg/grenvakt.test.ts",
+    "nystart/stomme/ci.json"
+  ],
+  "gjort": "VIKTIGAST: GitHub stoppar sedan i eftermiddag pull_request_target i det här publika repot, så checken Foreign branch guard rapporteras inte och ingen PR till main kan bli godkänd förrän ägaren lägger till en Actions-policy (se till_andra). ci.yml har jobben kod, bygg och slutjobbet CI, som kräver success av båda; Node läses ur engines.node i package.json. Jobbet kod hämtar hela historiken utan filinnehåll och sedan PR:ens filversioner i en omgång, eftersom en full hämtning är 2,7 GB. Grenvakten har regeln som ett Node-skript i flödet, utan checkout, action eller rättigheter, och ägaren läses ur github.repository_owner. grenvakt.test.ts plockar ut skriptet och miljöraderna ur filen och kör dem, så ett förväxlat fält fälls också. ci.test.ts prövar alla krav i uppdraget och kör dessutom slutjobbets skript med failure, cancelled och skipped.",
+  "provat": [
+    {
+      "kommando": "node --test verktyg/ci.test.ts verktyg/grenvakt.test.ts",
+      "utfall": "19 av 19 gröna på Windows med Node 24.22.3 och i Ubuntu (WSL) med Node 22.22.0."
+    },
+    {
+      "kommando": "Samma prov mot 24 avsiktligt trasiga versioner av flödena, i en tillfällig mapp",
+      "utfall": "Alla 24 blev röda, bland annat fel checknamn, utan always, jobb utanför needs, schema, sökvägsfilter, hemlighet, olåst action, checkout i vakten och uttryck i skript. Den oförändrade versionen var grön."
+    },
+    {
+      "kommando": "actionlint 1.7.12 på de två flödena",
+      "utfall": "Inga fel. shellcheck fanns inte, så skalskripten är inte lintade."
+    },
+    {
+      "kommando": "GITHUB_BASE_REF=main npm run prov",
+      "utfall": "47 av 47 gröna, inget överhoppat. När jag körde om senare hade verktyg/granser.test.ts, som en annan agent skriver på samtidigt, två röda prov; mina var gröna."
+    },
+    {
+      "kommando": "npx tsc, npm run lint, npm run granser, npm run form",
+      "utfall": "Inga fel."
+    },
+    {
+      "kommando": "Hälsosteget: starta dist/start.js och kör samma curl-rad i Git Bash",
+      "utfall": "Svarade {\"lever\":true,\"commit\":null}, slutkod 0. Bygget hade en annan agent redan kört; jag körde inte npm run bygg."
+    },
+    {
+      "kommando": "Klon utan filinnehåll av PR 1336, stegets git-rader och sedan filerICommits med hämtning av saknade filer avstängd",
+      "utfall": "Klon 4 s, 31 saknade filversioner på 2 s, kontrollen läste 184 filversioner på 0,4 s. En full klon med alla filer under 1 MB tog 2 minuter här."
+    },
+    {
+      "kommando": "gh run view på grenvaktens två senaste körningar",
+      "utfall": "Båda startup_failure, 29 december 17:18 och 17:59 UTC, med texten att GitHub begränsar pull_request_target i publika repon och kräver en Actions-policy. Körningen 15:48 samma dag var grön."
+    }
+  ],
+  "till_andra": [
+    "Ledaren, till repots ägare, FÖRE stommens merge: GitHub blockerar pull_request_target i publika repon när ingen policy tillåter det. Lägg till en under Settings, Actions, Policies: status Active, bara filen .github/workflows/foreign-branch-guard.yml, tillåten händelse pull_request_target. Sökvägen är densamma före och efter stommen, så policyn bör gälla både den gamla och den nya vakten. Jag har inte ändrat någon inställning; repot har noll policyer nu. PR 1336 är stoppad av samma sak och behöver en ny körning efteråt.",
+    "Ledaren, provet av vakten före merge: en PR mot en provgren räcker inte, eftersom GitHub läser pull_request_target-flöden från main oavsett basgren. Byt i stället pull_request_target mot pull_request i en tillfällig commit på en provgren och öppna en PR därifrån; pull_request läser flödet ur PR:en. Då provas YAML, miljö och skript på riktigt. Den commiten får inte följa med till main, och ci.test.ts fäller den.",
+    "Drift, nystart/drift.md, tabellen med regelsamlingarna (runt rad 115): lägg till en rad om Actions-policyn för grenvakten när den finns, med dess id.",
+    "Ledaren, nystart/MALBILD.md avsnitt 9, raden om Foreign branch guard: lägg till att en Actions-policy krävs och att vakten inte går att prova mot en provgren."
+  ],
+  "osakert": [
+    "Flödena är inte körda hos GitHub. shell: node {0} är dokumenterad form och stämmer med körarens källkod, men första riktiga provet är en PR.",
+    "Att policyn räcker för att vakten ska starta har jag läst i GitHubs dokumentation, inte provat.",
+    "Vakten använder den Node som följer med ubuntu-24.04, för att slippa en action. Skriptet är provat med Node 22 och 24.",
+    "Git hämtar saknade filversioner utan inloggning, eftersom checkout inte sparar någon nyckel. Blir repot privat måste persist-credentials: false tas bort i jobbet kod.",
+    "Vid push till main och vid körning för hand finns ingen basgren. Då hoppas provet av varje commit över, men resten av repokontrollen körs.",
+    "ci.test.ts läser text med stränga mönster. Ett steg som stängs av med ett eget if fångas inte; där behövs granskaren.",
+    "Tidsåtgången hos GitHub är inte mätt."
+  ]
+}

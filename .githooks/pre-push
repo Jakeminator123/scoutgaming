@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-# Git supplies all ref updates on stdin. Every guard must receive the same batch.
-updates=$(cat)
-printf '%s\n' "$updates" | node tools/check-push-target.mjs "$@"
-printf '%s\n' "$updates" | node tools/check-repo-limits.mjs --push "$@"
-# Every pushed commit was checked by pre-commit, or is checked here now (git commit --no-verify is caught).
-printf '%s\n' "$updates" | node tools/precommit-checks.mjs --push "$@"

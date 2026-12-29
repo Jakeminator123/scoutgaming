@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026: 22,5 % totalt. Etapp 0 och 1 är klara. Etapp 2 är skriven och kontrollerad: [MALBILD.md](MALBILD.md) väntar på Jakobs ja till trädet (avsnitt 2) och reglerna (avsnitt 4). Ett ja betyder också att etapp 3 raderar all gammal kod från `main`.**
+**Läge 29 december 2026: 29 % totalt när stommen är mergad. Etapp 0, 1 och 2 är klara: Jakob har sagt ja till trädet och de tio reglerna i [MALBILD.md](MALBILD.md). Etapp 3, stommen, går in i `main` i två PR:er: den första raderar all gammal kod och lägger in stommen, den andra rättar granskningens 51 fynd. Etapp 4 byggs redan i egna arbetskopior.**
 
 ## Läge
 
@@ -10,8 +10,8 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 |---|---|---:|---:|---|
 | 0 | Ren arbetsyta | 3 % | 100 % | Lokal klon är lika med GitHubs `main` och kopian på D: är provläst |
 | 1 | Inventering | 10 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
-| 2 | Målbild | 10 % | 95 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
-| 3 | Ny stomme på `main` | 7 % | 0 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
+| 2 | Målbild | 10 % | 100 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
+| 3 | Ny stomme på `main` | 7 % | 80 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 25 % | 0 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
 | 5 | Ytorna in | 25 % | 0 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
 | 6 | Studion | 10 % | 0 % | En dealer kan skapas från input till publicerat spel i den nya studion |
@@ -86,7 +86,7 @@ Jakob, 29 december 2026 på kvällen, efter inventeringens första siffror:
 
 Ledarens val inför målbilden, 29 december 2026 på kvällen. De svarar på frågorna ur `krav-*.md` och gäller tills Jakob säger annat:
 
-- **Dealern visas i 3D direkt i spelarens webbläsare, inte som film.** Det kräver en lätt spelvariant av dockan; dagens väger 54 till 81 MB.
+- **Dealern visas i 3D direkt i spelarens webbläsare, inte som film.** Det kräver en lätt spelvariant av dockan; dagens väger 54 till 81 MB. *Överspelat sent 29 december: scenen stöder både docka och filmklipp, och den publicerade scenversionen avgör.*
 - **Den grå studion är casinos dockstudio i 3D.** En bordsform; valen gäller filt, yta, sko och låda. Start med casinos grå studiobord, dealerstolen och de åtta rum webben redan använder.
 - **Ett publicerat spel sparas som egna versioner i databasen** (scenversion, spel, spelversion) i stället för dagens frysta paket per bolag. Hela paketkedjan raderas. En pågående runda byter aldrig regler.
 - **Spelbolaget väljer en färdig scen ur en lista det tilldelats** och anger namn, språk och gräns. Det publicerar utan att Scout godkänner varje spel. Chefen kan öppna, pausa och ta bort ett bolags spel, inte ändra dem. Det går emot Jakobs ord 10 november om att bolag väljer ur listor i Admin bara till en del; han får säga nej.
@@ -117,6 +117,36 @@ Jakob, samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall."
 - **Games hämtas ur kopian på D:,** `Games-sakerhetskopior\Games-20261229-ef1210e\games` (commit `ef1210e`, med mappen `material`). Det är samma commit som kartan och kravrapporten lästes på. Jakob arbetar vidare med småförbättringar i games, och de läggs in efteråt. Ingen arbetar i kopian; den läses bara.
 - **Bara Jakob ändrar `main`** i nuläget. Grenvakten släpper bara in hans konto.
 - **Scouts spelare får spela vid andra bolags bord.** Scouts lobby är den gemensamma. Ledarens tolkning, tills Jakob säger annat: ett bolags egna spelare spelar bara hos sitt bolag, avräkningen sparar både spelarens och spelets bolag, och chefens siffror räknas på spelets bolag.
+
+Jakob, sent samma kväll, på listan över det som väntade på honom: "ja", "ja", "ja".
+
+- **Ja till trädet och de tio reglerna** i målbildens avsnitt 2 och 4. Etapp 2 är klar, och etapp 3 raderar all gammal kod från `main`.
+- De två andra ja:na gäller sådant som redan är gjort: Neon och Blob är tömda, och Render-workern bygger inte längre av sig själv.
+- **En yta som binder ihop studion med scenen.** Jakobs ord: "en yta som sammanbinder typ som det som är 'studio' i casino idag, men med det som typ är 'scenen'. Men du får ganska fria händer faktiskt." I ytan ska man kunna lägga in den gröna bordsbakgrunden, studiobakgrunden och alla andra bakgrunder, och på samma sätt bord, sko och slask. "Framförallt vill jag att man ska kunna spela videoklipp som sätts samman såklart enligt det som idag har med eller som heter 'korten', som ska få en utökad logik. Men att kunna sätta in sin glb som spelas där skulle vara väldigt bra om man är utvecklare på Scoutgaming, utan tvekan."
+
+Ledarens tolkning av det sista, tills Jakob säger annat:
+
+- Ytan är steg 4 i studion, den grå studion. Den byggs ur casinos `studion/` och `scenen/`: bakgrund, bord, sko och slask väljs var för sig, och en runda kan spelas upp i scenen.
+- Scenen spelar två slags dealer. Den ena är filmklipp som sätts ihop efter kortens logik, som i casino i dag: spelets händelser blir steg mellan ankare, en väljare tar personens klipp, och korten ritas som ett eget lager under filmen, så att handen täcker kortet (`casino: filmen/spel/spelordnare.ts`, `filmen/spel/vagvaljare.ts`, `studion/sidor/components/spelet/SpelView.tsx`). Den andra är utvecklarens GLB-docka med sina rörelser.
+- Frågan om dealern visas som 3D direkt eller som film får alltså svaret båda. Scenen säger vilket slag den har.
+- Beslutet att film inte är med ändras så här: scoutgamings gamla filmkedja raderas som planerat, men filmklipp kommer tillbaka på casinos sätt. Tal och AI-dealer är fortfarande inte med.
+- Stommen och kärnan ändras inte. Målbildens avsnitt 8 har fått ett tillägg, och ett eget underlag om scenytan skrivs före etapp 5.
+
+Jakob, senare samma kväll, efter att ha läst tolkningen:
+
+- **Tolkningen av scenytan är rätt.** Bakgrund, bord, sko och slask väljs var för sig. Scenen stöder både filmklipp och GLB. **Den publicerade scenversionen avgör vilket format spelaren möter.** Båda formaten använder samma spelhändelser, kortlogik, rörelseschema och ankare. Scoutgamings gamla filmkedja raderas fortfarande.
+- **Rörelser och rättigheter.** Rörelserna är bearbetade data på en egen docka. Målet är att inga ursprungliga filmsekvenser, röster, igenkännliga utseenden eller personliga ansiktsuttryck återges. Ursprunget sparas för spårbarhet, i tre led som hålls isär: referensmaterial, bearbetade rörelsedata och det egna slutresultatet. Det här ska inte bromsa bygget. Kommersiella rättigheter bedöms för sig inför skarp publicering.
+- **Git-historiken skrivs inte om** i det här skedet. Den nya namnstandarden gäller framåt.
+- **Kvalitetskrav:** film och GLB ska gå på samma rörelseschema. Omsplit till fyra händer per spelarplats ska provas. En rörelse som saknas får aldrig påverka spelets utfall eller saldot.
+- **Ett isolerat prov på Vercel görs före stommens merge,** eftersom strukturen ändras så mycket.
+- Arbetssätt, etapper och ledarens självständighet står kvar.
+
+Jakob, 29 december kväll, medan stommen granskades:
+
+- **"Det går segt i mellanlägena."** Ledaren lät därför etapp 4 börja på en ögonblicksbild av stommen medan stommen granskas (se Ledarens avgöranden under Etapper).
+- **Ja till en Actions-policy för grenvakten.** GitHub spärrar `pull_request_target` i publika repon. Policyn släpper fram bara filen `.github/workflows/foreign-branch-guard.yml` och bara den händelsen. Inlagd och provad samma kväll: vakten blev grön på PR #1336.
+- **CI och tester får lösas upp så som ledaren vill, så att arbetet inte segas ned.** Ledarens tillämpning: provgrenen hos GitHub med tre avsiktliga fel stryks, eftersom felen redan fälls lokalt och 24 trasiga versioner av arbetsflödena fälls av provet. CI har två snabba jobb och grenvakten. En PR får en granskningsomgång. Tre granskare och mutationsprov används bara där det rör pengar, spelutfall och behörighet, och de skydden behålls.
+- Jakob frågade vad Director och OpenClaw är. Svaret: de bär bara chatt och tal, som inte finns i första versionen. Ledaren rekommenderade att pausa båda nu; Jakob har inte svarat.
 
 En utomstående granskning av PR #1335, som Jakob skickade vidare samma kväll, lade till tre saker. Alla tre förs in i målbilden:
 
@@ -207,6 +237,18 @@ Ledarens avgöranden efter flyttlistan:
 
 **8. Slutstädning.** `nystart/` raderas. Reglerna och dokumenten får sin slutliga form.
 
+Ledarens avgöranden 29 december, kväll (etapp 3 och 4 överlappar):
+
+| Sak | Avgörande |
+|---|---|
+| Väntan mellan etapper | Nästa etapp byggs på en ögonblicksbild av den förra medan den granskas, i egna arbetskopior, och läggs om på den slutliga commiten före sin PR. Bara mergen till `main` går i tur och ordning. |
+| Etapp 4, vad som går samtidigt | Steg 1 (databas) och steg 2 (slump och spelkärna) byggs samtidigt. Steg 3 till 7 planeras samtidigt och får en gemensam överenskommelse om paketens dörrar, så att steg 3, 4 och 5 kan byggas samtidigt när steg 1 finns. |
+| Migreringarnas nummer | Baslinjen (steg 1) har 001 till 009 och innehåller hela schemat. Steg 3 har 010 till 019, steg 4 020 till 029, steg 5 030 till 039, steg 6 040 till 049 och steg 7 050 till 059. Kommandot kräver inte obrutna nummer. |
+| Beroenden i etapp 4 | Ett steg får lägga till de beroenden som målbilden ger steget (till exempel `pg`, PGlite och PostgreSQL 18 för proven i steg 1) i stegets egen PR. Regeln om en egen PR per nytt beroende gäller efter etapp 4. |
+| Scenytan | Underlaget ligger i [malbild/scenytan.md](malbild/scenytan.md). Mappen `innehall/filmklipp`, de fyra nya tabellerna, ändringarna i `dealers`, `backgrounds`, `scene_versions` och `table_designs` och förbudet per klient förs in i trädet, datamodellen och `granser.json` i början av etapp 5. Baslinjen får skrivas om till dess, eftersom den fryses först i etapp 7. Etapp 4 steg 6 tar händelserna för delning, titt, dubbling och försäkring och handens nummer. Telefonprovet av film görs före all annan filmkod. |
+| Stommen i två PR:er | Den första PR:en är stommen så som hopsättningen lämnade den, grön i hela kontrollen och provad på Vercel. Granskningens 51 fynd rättas i PR:en direkt efter. Då syns bytet på `main` utan att vänta på rättningen, och den andra PR:en blir samtidigt första provet av den nya grenvakten, som bara kan köras från `main`. Fynden står i `stomme/granskning-*.json`. Inget av dem rör sidan som rullas ut. |
+| Grenvakten | GitHub spärrar sedan 29 december `pull_request_target` i publika repon. Checken `Foreign branch guard` startar därför inte, och ingen PR kan gå in i `main` förrän repots ägare har lagt till en Actions-policy som tillåter händelsen för filen `.github/workflows/foreign-branch-guard.yml`. Ledaren ändrar inte inställningen utan ägarens ord. |
+
 ## Så körs körfilerna
 
 ```
@@ -224,6 +266,12 @@ Workflow({
 | `etapp-2c-malbild.mjs` | skribent, läsare av games, fyra kritiker och slutversion | `scout`, `casino`, `games`, `nystart`, `sha` |
 | `etapp-2c-sidoprov.mjs` | facit och telefonprov | `scout`, `casino`, `games`, `nystart`, `sha`, `arbete` |
 | `etapp-2d-raderingskoll-flyttlista.mjs` | raderingskontroll, flyttlista och två domare | `rot`, `sha`, `omgangar`, `uppdrag` |
+| `etapp-3-stommen.mjs` | kedja, sex delar, hopsättning, fyra granskare och rättning | `rot`, `sha`, `casino` |
+| `underlag-scenytan.mjs` | fyra läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `ut` |
+| `etapp-4-steg.mjs` | ett steg i etapp 4 i en egen arbetskopia: plan, paketskelett, en byggare per del, hopsättning med mutationsprov, tre granskare och rättning | `rot`, `gren`, `nystart`, `facit`, `sha`, `steg`, `namn`, `ledarord`, `underlag` |
+| `etapp-4-dorrar.mjs` | förplan för steg 3 till 7: fem planerare, en som jämkar ihop paketens dörrar, två kritiker och slutversion | `nystart`, `facit`, `sha`, `stomme`, `steg1`, `steg2`, `ut` |
+| `sidoprov-etapp-5.mjs` | två sidoprov utanför repot: provsida för film med mask på telefon, och återläsning av games-kopian med egna prov och en bakad docka; en kontrollant per prov | `arbete`, `nystart`, `casino`, `games`, `telefonprov`, `ut` |
+| `etapp-5-forplan.mjs` | förplan för ytorna: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4, tre kritiker och slutversion | `nystart`, `facit`, `sha`, `casino`, `games`, `stomme`, `e4`, `ut` |
 
 Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument: `omgangar` skrivs av `node nystart/sparkoll.mjs --omgangar` och `uppdrag` av `node nystart/flyttkoll.mjs --uppdrag`. Formatet på etappens filer står i körfilens uppdragstexter.
 
@@ -258,3 +306,11 @@ node nystart/flyttkoll.mjs
 - 29 dec 2026: De två sidoproven klara. Facit: 200 provfiler körda på `09a3002b`, alla gröna, 82 körningar med fasta frön identiska två gånger; ett fall som CI alltid hoppar över är rött (en stängd spelare som inte ska kunna öppnas igen har aldrig provats). Resultat och skript i [facit/](facit/LAS-MIG.md). Telefonprovet: 60 bilder per sekund med processorn strypt sex gånger och 2,1 MB hämtning, men grafikkortet ströps inte och en riktig telefon är omätt ([malbild/telefonprov.md](malbild/telefonprov.md)).
 - 29 dec 2026: En fristående granskning av etapp 2 gav 15 fynd, alla åtgärdade. Körfilerna för etapp 1 till 2d ligger nu i `korfiler/`.
 - 29 dec 2026: Etapp 2d klar: 40 agenter, 0 fel. 1 484 raderingsdomar öppnade, 22 fällda, 0 filer tillbaka och 20 krav sparade. Flyttlistan täcker alla 500 filer. Slutliga tal: IN 500 (flytta 84, bind om 263, skriv om 153), RADERA 2 264. Etapp 2 står på 95 % och väntar på Jakobs ja.
+- 29 dec 2026: Jakob sa ja till trädet och de tio reglerna, och beskrev ytan som binder ihop studion med scenen (se Beslut). Etapp 2 är klar, 23 % totalt. Etapp 3 startad med körfilen `korfiler/etapp-3-stommen.mjs` i arbetskopian `scoutgaming-arbete/nystart-etapp-3`, där allt gammalt utom `nystart/` är borttaget.
+- 29 dec 2026: Jakob bekräftade tolkningen av scenytan och lade till: den publicerade scenversionen avgör film eller GLB, rörelsernas ursprung sparas i tre led, historiken skrivs inte om, tre kvalitetskrav och ett isolerat prov på Vercel före stommens merge (se Beslut).
+- 29 dec 2026: Underlaget om scenytan klart (9 agenter, 54 fynd från tre kritiker, inget avvisat i sin helhet) och infört som [malbild/scenytan.md](malbild/scenytan.md).
+- 29 dec 2026: Stommens hopsättning grön. Granskaren av CI fann att GitHub spärrar `pull_request_target` i publika repon; ledaren bekräftade det på körningens sida och bad Jakob om en Actions-policy.
+- 29 dec 2026: Etapp 4 startad i förväg på en ögonblicksbild av stommen: steg 1 och 2 byggs i var sin arbetskopia med `korfiler/etapp-4-steg.mjs`, och steg 3 till 7 planeras med `korfiler/etapp-4-dorrar.mjs`.
+- 29 dec 2026: Jakob sa ja till Actions-policyn; den är inlagd och grenvakten startar igen. Det isolerade provet på Vercel är gjort: ett förhandsbygge av stommen i projektet `scoutgaming` byggde båda tjänsterna, sidan svarade och `/shared-room/halsa` gav 200. Den publika adressen rördes inte.
+- 29 dec 2026: Två sidoprov före etapp 5 startade (`korfiler/sidoprov-etapp-5.mjs`) och förplanen för ytorna (`korfiler/etapp-5-forplan.mjs`). Sex arbetsflöden går samtidigt: stommens rättning, etapp 4 steg 1 och 2, förplanen för steg 3 till 7, sidoproven och förplanen för etapp 5.
+- 29 dec 2026: Stommen delad i två PR:er, så att `main` byts utan att vänta på rättningen av de 51 fynden (se Ledarens avgöranden).
