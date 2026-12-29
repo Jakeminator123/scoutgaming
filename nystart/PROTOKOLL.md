@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026, sen kväll: 30 % totalt på `main`. Etapp 0 till 3 är klara: stommen ligger på `main` sedan PR #1337 och granskningens rättningar sedan PR #1338. Etapp 4 och 5 byggs samtidigt i egna arbetskopior. Av kärnan är databasen (steg 1) och spelkärnan (steg 2) byggda och hopsatta, och signeringen och realtidskanalen (steg 7 del 0a, B och C) byggs. Av ytorna byggs två led som inte väntar på kärnan: utseendet med entrén och visningen, och förarbetena till scenen i 3D.**
+**Läge 29 december 2026, natt: 31 % totalt på `main`. Etapp 0 till 3 är klara. Etapp 4 och 5 byggs samtidigt i egna arbetskopior. Av kärnan är databasen (steg 1) och spelkärnan (steg 2) byggda, granskade eller under granskning, och omlagda på `main`; dörrarnas ändringar förs in innan de går in. Signeringen och realtidskanalen (steg 7 del 0a, B och C) är byggda och granskas. Av ytorna ligger tre av 54 PR:er på `main` (beroendena för scenen i 3D och för utseendet), och tre led byggs: utseendet med entrén, provsidan, och gränserna med måtten. Före etapp 6 är ett underlag klart, om studion och korten, och ett skrivs, om hur klippen tillverkas.**
 
 ## Läge
 
@@ -13,12 +13,12 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 2 | Målbild | 10 % | 100 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 7 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 25 % | 0 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
-| 5 | Ytorna in | 25 % | 0 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
+| 5 | Ytorna in | 25 % | 6 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
 | 6 | Studion | 10 % | 0 % | En dealer kan skapas från input till publicerat spel i den nya studion |
 | 7 | Drift | 7 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
-Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart. Klart räknar bara det som ligger på `main`. Byggt i arbetskopior men inte inne: omkring 30 % av etapp 4 (skattning).
+Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart. Klart räknar bara det som ligger på `main`. Etapp 5 räknas i PR:er: 3 av 54 är inne. Byggt i arbetskopior men inte inne: omkring 40 % av etapp 4 (skattning).
 
 ## Reglage
 
@@ -114,7 +114,7 @@ Jakob, samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall."
 
 - **Neon och Blob är tömda.** Kvittot står i [tomning.md](tomning.md). Spelmotorn på Render är pausad. Den gamla produkten går inte att starta igen; koden finns i historiken och i kopian på D:.
 - **Följd för frysningen:** det finns ingen fungerande gammal sajt att skydda längre. Stommen kan därför visa en enkel sida på den publika adressen från etapp 3, och den nya databasen läggs i den tömda `scoutgaming_main`.
-- **Games hämtas ur kopian på D:,** `Games-sakerhetskopior\Games-20261229-ef1210e\games` (commit `ef1210e`, med mappen `material`). Det är samma commit som kartan och kravrapporten lästes på. Jakob arbetar vidare med småförbättringar i games, och de läggs in efteråt. Ingen arbetar i kopian; den läses bara.
+- *(Ändrad 29 december sen natt, se längre ned: koden läses nu ur en ny fryst kopia på `4819a13`, och `material/` ur den här kopian.)* **Games hämtas ur kopian på D:,** `Games-sakerhetskopior\Games-20261229-ef1210e\games` (commit `ef1210e`, med mappen `material`). Det är samma commit som kartan och kravrapporten lästes på. Jakob arbetar vidare med småförbättringar i games, och de läggs in efteråt. Ingen arbetar i kopian; den läses bara.
 - **Bara Jakob ändrar `main`** i nuläget. Grenvakten släpper bara in hans konto.
 - **Scouts spelare får spela vid andra bolags bord.** Scouts lobby är den gemensamma. Ledarens tolkning, tills Jakob säger annat: ett bolags egna spelare spelar bara hos sitt bolag, avräkningen sparar både spelarens och spelets bolag, och chefens siffror räknas på spelets bolag.
 
@@ -153,6 +153,27 @@ En utomstående granskning av PR #1335, som Jakob skickade vidare samma kväll, 
 - **Raderingsdomar som kom genom gruppbeslut kontrolleras före radering.** Gjort i etapp 2d: efter slutdomarna vilade 1 484 av de 2 264 raderingsdomarna bara på ett gruppbeslut, och varje sådan fil öppnades (se Etapper, 2d).
 - **Det delade bordets beroende av filmens tidsberäkning löses innan filmkedjan raderas.** `services/game/games/blackjack/table/coordinator.mjs:12` läser i dag `native-room-game-budget.mjs`.
 - *(Överspelad 29 december, se [målbilden](MALBILD.md) avsnitt 14.)* **Frysningen provas innan stommen mergas,** på en ofarlig merge, och en fungerande återgång behålls till etapp 7.
+
+Jakob, 29 december natt, på listan över det som behöver hans ja i molnet, och med tankar om studion:
+
+- **"Det du föreslår låter rimligt och bra."** Ledarens tillämpning: ja till ett eget Vercel-projekt för studion, till provkonton och två demospel i molndatabasen, till två fillager och till ett konto hos en mejltjänst. Var och en görs först när en leverans behöver den, och ledaren säger till då. Spelservern på Render väntar tills han har sett månadskostnaden.
+- **Två ytor som hänger ihop.** Han kallar det själv en tanke och inget beslut: studion som ett eget projekt i en undermapp, och en yta till där en dealer skapas som GLB eller 3D-docka. Steg 1 och 2 i games ska aldrig bygga sitt tänkta steg 3. Den färdiga dockan kommer in i studion. Först där väljer man nivåer eller klippsekvenser, kvalitet och metod (till exempel ankarbilder och 3D-docka), finlirar och publicerar.
+- **Den interna vyn ska bli mycket snyggare** än gamla `/admin`. Det här och nästa punkt är enligt honom "bra att ta fasta på".
+- **Korten.** Klipp ska kunna läggas i kort på ett smart och logiskt sätt. Varje klipp har tydliga direktiv: ankaret det går från och slutar vid, stadiet, och ofta en läsbar sträng. Klipp ska kunna raderas och på sikt punktbeställas, också som varianter som slumpas in eller styrs av en regissör utifrån.
+
+Ledarens tillämpning: ett underlag skrivs med `korfiler/underlag-studio-kort.mjs` och förs in i målbilden när det är klart. Mycket finns redan i [scenytan](malbild/scenytan.md): ankare med version, förval, variant och bortvald, och trappan när ett klipp saknas. Inget som byggs just nu ändras. Klippets fält och kartan hör till leveranser i 5.1 som inte är påbörjade, och beställningen av klipp hör till etapp 6.
+
+Jakob, 29 december sen natt, om hur klippen tillverkas och om GPU-workern. Om klippen säger han själv att det är rörligt och inte hugget i sten:
+
+- **Nivåerna är grunden.** Nivå 1, 2 och 3 i games innehåller ungefär alla klipp som behövs för en standard där allt flyter. Fler varianter kommer längs vägen. Han arbetar själv vidare i games och säger att det är rörligt.
+- **Inte casinos grunddocka som måttstock.** Den är bra, men nya dockor blir konstigt anpassade efter den. Han vill kanske hellre utgå från rörelsefilerna i games, som numera kanske bättre motsvarar det som får dealern att röra sig.
+- **Metoden, som han minns den.** En grunddealer som GLB ställs i 10 till 15 ankare. Tre bilder av personen ger verklighetstrogna ankarbilder, som sparas. Sedan spelas hela sekvenser in med dockan, så att ingen tagning stannar mitt i en giv, och klippen kapas vid ankarna. Han är inte säker på hur ankarpassagerna märks. Given till första kortet på plats 1 till 7 spelas in, och övriga kort görs genom efterarbete där kortet hamnar lite högre upp. Split kräver en egen inspelad rörelse. Det första utdelningsklippet ska kunna bli förlaga för en hel ny uppsättning. "Gräv djupt i detta utan att göra det onödigt komplicerat."
+- **Var logiken finns.** I games, och i en mapp hos honom med ett bra klipp och allt som gjorde det.
+- **`moving-gpu-worker` raderas inte.** Den hålls uppe tills vidare, eftersom den kan komma att användas.
+
+Ledarens tillämpning: games är fryst på nytt vid `4819a13` (fem commits efter `ef1210e`, i riggen, händerna och måtten). Koden läses ur den kopian från och med nu, och `material/`, som ligger utanför Git, ur kopian på `ef1210e`. Det ändrar beslutet ovan om att games tas ur kopian på D:, och grunden är hans ord om var logiken finns. Han arbetar vidare i games; nästa frysning görs när han säger till eller när ett underlag kräver det. Ledaren har läst mappen med det bra klippet: det gjordes med casinos filmkedja, i en tagning på 11 sekunder med tio bilder och dockans film som förlaga, och kapades vid ankarna till tio klipp. Ett underlag om metoden skrivs med `korfiler/underlag-klippmetod.mjs` och förs in i målbilden tillsammans med underlaget om studion och korten. Figurmodellen och bakningen (5.1 F5 och F10) väntar på underlaget, och måtten (F9) byggs mot den nya kopian. GPU-workern: paketet, GPU-platserna som kör det, deras mallar, läsnyckeln och nycklarna till RunPod står kvar. Han nämnde bara workern; att resten räknas dit är ledarens tolkning. Platserna har 0 som högsta antal arbetare, så de står kvar men kör inget förrän talet höjs. Paketets kostnad är inte kontrollerad. [Driftregistret](drift.md) och målbildens avsnitt 11 är ändrade. Inget av det raderas utan ett nytt ord från honom.
+
+Underlaget om studion och korten blev klart samma natt: [studio-och-kort](malbild/studio-och-kort.md). Tre kritiker prövade det; 65 av deras fynd är införda och 1 är avvisat. Förslaget i korthet: en app för utvecklaren med två avdelningar, *Skapa dealer* och *Studion*. En godkänd docka lämnas över, och bakningen av rörelser flyttar till studion. Rutan heter *klippkort* och ytan *kartan*. Den läsbara raden byggs alltid ur klippets fält. Ett klipp kan inte raderas så länge ett spel använder det. Det är ett underlag och inget beslut: ändringarna i målbilden och planerna förs in i en egen PR tillsammans med klippmetoden, och dess sex frågor ställs till Jakob då. En sak är redan införd, eftersom den byggs nu: kortplatser skrivs alltid med hand, till exempel `P2H1C1`, i måtten (5.1 F9).
 
 ## Etapper
 
@@ -233,7 +254,7 @@ Ledarens avgöranden efter flyttlistan:
 
 **6. Studion.** Utvecklarens yta byggs från games och casinos grå studio: input, GLB-docka, rigg, rörelser, val av bord och bakgrund, sparad konfiguration och publicering som spel.
 
-**7. Drift.** Databasen döps om, de gamla tjänsterna, lagren, GPU-platserna och hemligheterna raderas efter Jakobs ja, och en hand spelas online.
+**7. Drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter Jakobs ja (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en hand spelas online.
 
 **8. Slutstädning.** `nystart/` raderas. Reglerna och dokumenten får sin slutliga form.
 
@@ -264,7 +285,7 @@ Ledarens avgöranden 29 december, natt (etapp 4 och 5 överlappar):
 | Skobeviset | Öppnas också för bolaget, som målbilden säger: ytan `operator` i kanalens krav läggs i etapp 5 (5.3 PR 7), med ett prov att ett annat bolags bord nekas. Planen för 5.3 och dörrarna är rättade efter det. |
 | Påfyllningen av demokronor | Etapp 4 behåller dagens regel. En gräns på antalet tas upp med ägaren när bordet går att spela. |
 | `ws` | Går in i en egen liten PR före realtidskanalen (steg 7 del C), enligt regeln om nya beroenden. |
-| Casino och games under bygget | Agenterna läser bara frysta kopior utanför repot: casino på commit `27cce132d` och en återläst arbetskopia av games på `ef1210e`. Ägaren arbetar vidare i de levande mapparna, och det nyare tas in som egna uppdrag. |
+| Casino och games under bygget | Agenterna läser bara frysta kopior utanför repot: casino på commit `27cce132d` och games på `4819a13` (det som är spårat i Git; `material/` läses ur den återlästa kopian på `ef1210e`). Ägaren arbetar vidare i de levande mapparna, och det nyare tas in som egna uppdrag. |
 | Film med mask | Sidoprovet på dator och på en iPhone säger att formatet håller: bilden blir genomskinlig, filmen startar själv och skarven mellan två klipp är 42 ms på dator och 100 ms på telefonen. Rapporterna ligger i [etapp-5/sidoprov/](etapp-5/sidoprov/telefon-resultat.md). Kvar att mäta: de två mindre formaten, 3D-proven och en enkel Android. |
 | Namn ur games | 148 av de 215 spårens id:n bär ett personnamn (8 av de 72 klippen i nivå 1), eftersom spåren är lyfta från en filmad dealer. Namn finns också i spårfilnamn, som fält i en källfil och i kommentarer i tre till. Allt tvättas till neutrala beteckningar vid intaget, namnprovet gäller också bakade filer, och ursprunget behålls i tre led. |
 
@@ -292,6 +313,8 @@ Workflow({
 | `etapp-4-in.mjs` | gör byggda steg klara för `main` när ledaren lagt om grenen: en agent per steg, eller en per del med åtskilda filer och sedan en som sätter ihop, för in dörrarnas ändringar och ledarens avgöranden och rättar det stommens kontroller fäller, och en annan prövar varje punkt | `nystart`, `underlag`, `steg` (lista med `nr`, `namn`, `rot`, `gren`, `punkter`, `ledarord`, `extra_hog`, `delar`) |
 | `sidoprov-etapp-5.mjs` | två sidoprov utanför repot: provsida för film med mask på telefon, och återläsning av games-kopian med egna prov och en bakad docka; en kontrollant per prov | `arbete`, `nystart`, `casino`, `games`, `telefonprov`, `ut` |
 | `etapp-5-forplan.mjs` | förplan för ytorna: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4, tre kritiker och slutversion | `nystart`, `facit`, `sha`, `casino`, `games`, `stomme`, `e4`, `ut` |
+| `underlag-studio-kort.mjs` | underlag före etapp 6 om hur dealerbygget lämnar över till studion och hur klipp läggs i kort, raderas, beställs och styrs: sex läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `facit`, `ut` |
+| `underlag-klippmetod.mjs` | underlag före etapp 6 om hur en dealers klipp tillverkas: ankare, ankarbilder, hela sekvenser, kapning, och vad som spelas in och vad som härleds. Sju läsare, metod, tre kritiker och slutversion | `nystart`, `casino`, `games`, `gamesGammal`, `forlaga`, `studiokort`, `ut` |
 | `etapp-5-led.mjs` | ett led av leveranser ur en förplan i etapp 5, en i taget i samma arbetskopia: plan, en byggare per del, hopsättning med skärmbilder, granskare (ägarens ögon, gränser, kod), rättning och en lokal commit per leverans. Ledaren öppnar en PR per commit | `rot`, `gren`, `nystart`, `underlag`, `e4`, `casino`, `games`, `facit`, `sha`, `plan`, `port`, `led` (lista med `id`, `namn`, `liten`, `syns`, `extra_hog`, `ord`), `ledarord`, `namnkoll` (ledarens lokala kontroll av namn och sökvägar, utanför repot) |
 
 Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument: `omgangar` skrivs av `node nystart/sparkoll.mjs --omgangar` och `uppdrag` av `node nystart/flyttkoll.mjs --uppdrag`. Formatet på etappens filer står i körfilens uppdragstexter.
@@ -345,3 +368,7 @@ node nystart/flyttkoll.mjs
 - 29 dec 2026: Etapp 4 steg 1 hopsatt: 206 databasprov gröna tre gånger i rad, och nio medvetna fel i schemat, rollerna och poolen fälldes alla av proven. Grenen är omlagd på `main` utan krockar, och de femton ändringarna förs in av tre agenter med åtskilda filer. Steg 2 är hopsatt och granskas. Steg 7 del 0a, B och C byggs.
 - 29 dec 2026: Etapp 5 startad med `korfiler/etapp-5-led.mjs` i två arbetskopior: led 5.0 (F1, PR 1, 6a, F2, 6b) och led 5.1 (F1 till F4 och F9).
 - 29 dec 2026: En fristående granskning av PR:en med planerna gav 9 fynd, inget som stoppade. Rättat i samma PR: tre fel i `korfiler/etapp-5-led.mjs` (namnsökningen läste bara diffen och missade nya filer, en gammal commit kunde tas för en ny, och en leverans kunde committas ogranskad), fyra oklarheter i protokollet, skobeviset i planen för 5.3, och ett fullständigt personnamn som låg i inventeringen sedan etapp 1.
+- 29 dec 2026: PR #1339 mergad: planerna för etapp 4 och 5, körfilerna och protokollet ligger på `main`. Jakob sa ja till listan över det som behöver göras i molnet och lämnade tankar om studion, den interna vyn och korten (se Beslut). Underlaget om studion och korten startat med `korfiler/underlag-studio-kort.mjs`.
+- 29 dec 2026: PR #1340 och #1341 mergade: beroendena för scenen i 3D (5.1 F1 och F2). Etapp 4 steg 2 är byggt, granskat och rättat (310 prov, 309 gröna, 0 röda, 1 överhoppat; mutationsprovet fällde alla ändringar) och omlagt på `main`, och dörrarnas ändringar förs in.
+- 29 dec 2026: Jakob beskrev hur klippen ska tillverkas och sa att `moving-gpu-worker` ska stå kvar (se Beslut). Games fryst på nytt vid `4819a13`. Underlaget om metoden startat med `korfiler/underlag-klippmetod.mjs`.
+- 29 dec 2026: PR #1342 mergad: beroendena för utseendet (5.0 F1), den tredje av 54 PR:er i etapp 5. Underlaget om studion och korten klart (se Beslut). Etapp 4 steg 1: de femton ändringarna ur dörrarna är införda och prövade (19 av 19 punkter, 228 databasprov gröna). En fristående granskning av ledarens PR gav 13 fynd, alla rättade i samma PR.
