@@ -48,7 +48,7 @@ scoutgaming/
 │     ├─ spelbord/             koordinator.ts, avrakning.ts, skoavslut.ts; når databasen bara genom portar
 │     ├─ klient/               Spelbord.tsx, anslutning.ts, valj-rorelse.ts; ett eget npm-paket
 │     └─ prov/
-├─ innehall/                   Åtta slag. Alla har format.ts, kontroll.ts, lagring.ts, prov/ och start/ vid behov.
+├─ innehall/                   Nio slag. Alla har format.ts, kontroll.ts, lagring.ts, prov/ och start/ vid behov.
 │  ├─ personer/                Samtycke, underlag och full radering
 │  ├─ dockor/                  Tung källa och två lätta varianter
 │  │  └─ latt.ts               Gör den lätta dockan
@@ -62,6 +62,7 @@ scoutgaming/
 │  ├─ bord/
 │  │  └─ matt.ts               Bordets mått; dessutom val av filt, yta, sko, låda och stol
 │  ├─ bakgrunder/              Bild, ljus, horisont, källa och licens
+│  ├─ filmklipp/               Filmklipp och kortspår, med släppruta, ursprung och rättighet
 │  └─ scener/                  Dealer, bord, bakgrund och rörelseschema i låsta versioner
 ├─ visning/                    Används av både studion och spelet
 │  ├─ scen3d/                  Kamera, ljus, uppspelning, kort och marker i three.js
@@ -132,12 +133,12 @@ Tio regler håller isär delarna. En maskin fäller brotten, så att ingen grans
 | 4 | Varje tabell har en ägande mapp, och bara ägaren skriver i den. En annan mapp får läsa den om `granser.json` säger det. SQL finns bara i `grund/`, `innehall/*/lagring.ts` och `prov/`. | Två delar ändrar inte samma rad på olika sätt. | Tabellnamn skrivs alltid ut med schema (`play.tables`) och sätts aldrig ihop i koden, som i dag (`BJ/table/postgres-store.mjs:99`). Kontrollen jämför dem med `granser.json`. Undantag: `prov/` och de tre databasfunktionerna i avsnitt 7. |
 | 5 | Bara spelservern ändrar saldo och avräkning, och bara med kod ur `grund/planbok`. Enda undantaget är startkrediten till en ny spelare (avsnitt 7). | I dag ändras saldot i fem filer ([dom-flytten](malbild/dom-flytten.md), avsnitt 2). | Databasen nekar alla andra roller. Ett prov loggar in som varje roll och kräver nej. |
 | 6 | Varje rutt, och varje kommando i spelserverns kanal, är antingen `skyddad()` eller `oppen()`. Båda ligger i `grund/konton`. Bolagets data kräver en prövad aktör. | Ett glömt skydd ska synas direkt. | `verktyg/form.ts` fäller en rutt utan något av de två orden. Den fäller också `'use server'`, som annars ger en öppen adress som ingen ser. Ett prov per läsväg visar att fel bolag får nej. |
-| 7 | Webbläsaren får aldrig med `karna`, `spelbord`, `lagring`, plånbok eller databas. Ett dolt kort lämnar aldrig servern. | Skon och det dolda kortet är hemliga tills de visas. | Importkontrollen följer allt som en klientfil drar in. Ett prov läser det som skickas till spelaren. |
+| 7 | Webbläsaren får aldrig med `karna`, `spelbord`, `lagring`, plånbok eller databas. Figurmodellen med alla sina hjälpfiler (`innehall/rigg/figur`) och bakningen (`innehall/rigg/baka.ts`) når aldrig spelarens webb eller bordets klient. Ett dolt kort lämnar aldrig servern. | Skon och det dolda kortet är hemliga tills de visas. | Importkontrollen följer allt som en klientfil drar in. För figurmodellen och bakningen följs all kod i `ytor/webb` och `spel/*/klient`, också den som bara servern kör. Ett prov läser det som skickas till spelaren. |
 | 8 | Visningen kan aldrig stoppa ett utfall. Spelservern läser varken `visning` eller `innehall`. | I dag rullar ett filmfel tillbaka hela rundan (`BJ/table/coordinator.mjs:147-157`). | Importkontrollen, och ett prov där rörelsevalet kastar fel medan saldo, journal och kvitto blir desamma. |
 | 9 | Alla speltyper har samma delar, och det har alla innehållsslag också. Syskon läser inte varandra, om inte `granser.json` säger det. | Nästa dealer eller speltyp görs på samma sätt som den förra. | `verktyg/form.ts` fäller en mapp som saknar en del. Under bygget står de delar som väntar i `granser.json`. Listan måste stämma åt båda håll och vara tom efter etapp 6. |
 | 10 | Innehåll är data. Inga dockor, spår, medier eller personnamn i Git. Python finns bara i `tjanster/dealerworker/python`. | Repot är publikt, och ansikten ska gå att radera helt. | Ett prov nekar filtyper och stora filer. Det nekar också all JSON i `innehall/` utom en kort lista, eftersom ett spår är JSON på bara cirka 0,1 MB. Namn kan ingen maskin fälla utan en namnlista, och den får inte ligga i Git; där behövs granskaren. |
 
-- **Inne i `innehall/`** läser ett slag bara dem som står före det i ordningen: 1 `bord`, `bakgrunder` och `personer`; 2 `rorelser`; 3 `rigg`; 4 `dockor` och `rorelsescheman`; 5 `scener`. `rorelser/format.ts` äger spårets form, som i dag hämtas ur figurmodellen (`games: rorelser/spar.ts:1`). `rigg/baka.ts` läser aldrig `dockor`, utan får dockans fil och mått som argument, som i dag (`games: produktion/dealerglb.ts:18`).
+- **Inne i `innehall/`** läser ett slag bara dem som står före det i ordningen: 1 `bord`, `bakgrunder` och `personer`; 2 `rorelser`; 3 `rigg`; 4 `dockor` och `rorelsescheman`; 5 `filmklipp`; 6 `scener`. `rorelser/format.ts` äger spårets form, som i dag hämtas ur figurmodellen (`games: rorelser/spar.ts:1`). `rigg/baka.ts` läser aldrig `dockor`, utan får dockans fil och mått som argument, som i dag (`games: produktion/dealerglb.ts:18`).
 - **Inne i `grund/`** (Bedömning) får alla läsa `databas`. `bolag` och `planbok` läser `konton`, `publicering` läser `bolag`, och `spelbord` läser `planbok`, `publicering` och `slump`. `slump`, `filer`, `ingress` och `jobb` läser inga andra.
 - **Så möts speltyp, innehåll och publicering:** appen i `ytor/` hämtar gränser, tider och handlingar ur speltypens kontrakt, låter `innehall/scener/kontroll.ts` pröva scenen mot dem och lämnar svaret till `grund/publicering`. Allt sker i en transaktion. Därför behöver varken `innehall` eller `grund` läsa `spel`.
 - **En sanning.** Raderna i `granser.json` gäller undermappar, till exempel `spel/blackjack/karna`. Paketens beroenden i `package.json` jämförs med dem. `granser.ts` räknar också ut allt som spelservern når och jämför med vad dess Dockerfile kopierar in.
@@ -319,7 +320,7 @@ Slutdomarna bär över 144 provfiler och 16 fixturfiler. Av proven flyttas 25, 1
 
 | Krav | Prov | Plats |
 |---|---|---|
-| Film och GLB går på samma rörelseschema | Samma schema och samma rad av spelhändelser körs genom båda uppspelarna, och båda får ett klipp för varje handling som krävs | `visning/scen3d/prov`. Provet ligger i visningen, eftersom regel 1 inte låter `innehall` läsa `visning`. |
+| Film och GLB går på samma rörelseschema | Provet är delat. Samma schema och samma rad av spelhändelser ger samma moment för film och GLB. Färdiga moment körs genom båda uppspelarna, och båda får ett klipp för varje handling som krävs | Händelserna i `spel/blackjack/klient/prov`, uppspelarna i `visning/scen3d/prov`. Regel 1 låter inte `visning` läsa `spel`, och inte `innehall` läsa `visning`. |
 | Omsplit till fyra händer per spelarplats | En runda där en plats delar tre gånger: reglerna (dagens gräns är fyra händer, `BJ/round.mjs:28`), avräkningen och visningen av fyra händer på en plats | `spel/blackjack/prov`, `spel/blackjack/klient` |
 | En rörelse som saknas påverkar aldrig utfall eller saldo | Klippväljaren kastar fel eller hittar inget klipp mitt i en runda, och saldo, journal och kvitto blir ändå desamma (regel 8) | `spel/blackjack/prov`, `prov/hand` |
 

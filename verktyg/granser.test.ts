@@ -12,7 +12,8 @@ import { type Installning, provaGranser } from './granser.ts';
 for (const namn of Object.keys(process.env)) if (namn.startsWith('GIT_')) delete process.env[namn];
 
 const ROT = join(import.meta.dirname, '..');
-const RIKTIG = JSON.parse(readFileSync(join(ROT, 'granser.json'), 'utf8')) as Installning;
+const RADER = readFileSync(join(ROT, 'granser.json'), 'utf8');
+const RIKTIG = JSON.parse(RADER) as Installning;
 // Reglerna är de riktiga. Bara tabellerna är påhittade, eftersom stommen inte har några.
 const INSTALLNING: Installning = {
   ...RIKTIG,
@@ -66,8 +67,8 @@ const HELT: Filer = {
   'nystart/skript.mjs': "import '../grund/planbok/saldo.ts';\n",
 };
 
-/** Brotten i det hela trädet med några filer tillagda, som [regel, fil, rad]. */
-function brott(filer: Filer, installning = INSTALLNING): { platser: [number, string, number][]; text: string } {
+/** Brotten i det hela trädet med några filer tillagda, som [regel, fil, rad]. Med baklanges läses filerna i omvänd ordning. */
+function brott(filer: Filer, installning = INSTALLNING, baklanges = false): { platser: [number, string, number][]; text: string } {
   const rot = mkdtempSync(join(tmpdir(), 'granser-'));
   try {
     const alla = { ...HELT, ...filer };
@@ -75,7 +76,8 @@ function brott(filer: Filer, installning = INSTALLNING): { platser: [number, str
       mkdirSync(join(rot, dirname(fil)), { recursive: true });
       writeFileSync(join(rot, fil), innehall);
     }
-    const svar = provaGranser(rot, installning, Object.keys(alla));
+    const ordning = baklanges ? Object.keys(alla).reverse() : Object.keys(alla);
+    const svar = provaGranser(rot, installning, ordning);
     return { platser: svar.map((b) => [b.regel, b.fil, b.rad]), text: svar.map((b) => b.text).join('\n') };
   } finally {
     rmSync(rot, { recursive: true, force: true });
@@ -141,6 +143,78 @@ test('regel 1: spelservern läser aldrig speltypens klient, varken i koden eller
     'tjanster/spelserver/fel.ts': "import '@scout/spel-blackjack-klient/valj-rorelse';\n",
   });
   assert.deepEqual(svar.platser, [[1, 'tjanster/spelserver/fel.ts', 1], [1, 'tjanster/spelserver/package.json', 8]], svar.text);
+});
+
+// Mapparna som dealerworkern inte får nå, och ett innehållsslag som den läser. Typen Scenprov kommer ur publiceringen.
+const NEKADE = ['grund/konton', 'grund/bolag', 'grund/planbok', 'grund/publicering', 'grund/spelbord'];
+const DEALERWORKERN: Filer = {
+  ...paket('grund/konton', ['grund/databas']),
+  ...paket('grund/bolag', ['grund/databas', 'grund/konton']),
+  ...paket('grund/publicering', ['grund/databas', 'grund/bolag']),
+  ...paket('grund/spelbord', ['grund/databas', 'grund/planbok', 'grund/publicering', 'grund/slump']),
+  ...paket('grund/filer', ['grund/databas']),
+  ...paket('innehall/scener', ['grund/databas', 'grund/publicering']),
+  ...paket('tjanster/dealerworker', ['grund/databas', 'grund/filer', 'innehall/bord', 'innehall/scener']),
+  ...Object.fromEntries([...NEKADE, 'grund/filer'].map((mapp) => [`${mapp}/dorr.ts`, 'export type Dorr = number;\nexport const dorr = 1;\n'])),
+  'innehall/scener/kontroll.ts': "import type { Dorr } from '@scout/grund-publicering/dorr';\nexport type Scenprov = { tider: Dorr[] };\nexport const provaScen = (p: Scenprov) => p.tider.length;\n",
+};
+
+test('regel 1: dealerworkern läser aldrig konton, bolag, pengar, publicering eller spel', () => {
+  const [fil, beroenden] = ['tjanster/dealerworker/jobb/fel.ts', 'tjanster/dealerworker/package.json'];
+  const svar = brott({
+    ...DEALERWORKERN,
+    ...paket('tjanster/dealerworker', [...NEKADE, 'spel/blackjack', 'spel/blackjack/klient']),
+    [fil]: [
+      "import { dorr } from '@scout/grund-konton/dorr';",
+      "import type { Dorr as bolag } from '@scout/grund-bolag/dorr';",
+      "export const saldo = () => import('@scout/grund-planbok/saldo');",
+      "export * from '@scout/grund-publicering/dorr';",
+      "import '@scout/grund-spelbord/dorr';",
+      "import { koordinera } from '@scout/spel-blackjack/spelbord/koordinator';",
+      "import type { ge } from '@scout/spel-blackjack/karna/regler';",
+      "import type { Lage } from '@scout/spel-blackjack/kontrakt/lage';",
+      "import { valj } from '@scout/spel-blackjack-klient/valj-rorelse';",
+      'export type A = [bolag, typeof ge, Lage];\nexport const a = [dorr, koordinera, valj];\n',
+    ].join('\n'),
+  });
+  // Utan 'får aldrig nå', som är nästa provs regel, är svaret exakt ett brott per import och beroende. Typer räknas med.
+  const direkt = svar.platser.filter((_, i) => svar.text.split('\n')[i]!.includes(' läser aldrig '));
+  assert.deepEqual(direkt, [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((rad) => [1, fil, rad]), ...[7, 8, 9, 10, 11, 12, 13].map((rad) => [1, beroenden, rad])], svar.text);
+  assert.ok(svar.platser.every(([regel]) => regel === 1), svar.text);
+  for (const mapp of [...NEKADE, 'spel/blackjack', ...['spelbord', 'karna', 'kontrakt', 'klient'].map((del) => `spel/blackjack/${del}`)]) {
+    assert.match(svar.text, new RegExp(`tjanster/dealerworker läser aldrig ${mapp}\\.`));
+  }
+  // Databasen, filerna och innehållet behövs när startinnehållet läses in.
+  inga({
+    ...DEALERWORKERN,
+    'tjanster/dealerworker/jobb/start.ts': [
+      "import { fraga } from '@scout/grund-databas/pool';",
+      "import { dorr } from '@scout/grund-filer/dorr';",
+      "import { spara } from '@scout/innehall-bord/lagring';",
+      "import { type Scenprov, provaScen } from '@scout/innehall-scener/kontroll';",
+      'const prov: Scenprov = { tider: [dorr] };\nexport const start = [fraga, spara, provaScen(prov)];\n',
+    ].join('\n'),
+  });
+});
+
+test('regel 1: dealerworkern når inte konton, pengar eller spel genom ett innehållsslag heller', () => {
+  const [start, mellan] = ['tjanster/dealerworker/jobb/start.ts', 'innehall/scener/lagring.ts'];
+  const trad = (rad: string): Filer => ({
+    ...DEALERWORKERN,
+    ...paket('innehall/scener', ['grund/databas', ...NEKADE]),
+    [start]: "import '@scout/innehall-scener/lagring';\n",
+    [mellan]: `import { fraga } from '@scout/grund-databas/pool';\n${rad}\nexport const las = fraga;\n`,
+  });
+  for (const mapp of NEKADE) {
+    const mal = `@scout/${mapp.replace('/', '-')}/dorr`;
+    const fel = new RegExp(`^${mapp}/dorr\\.ts får aldrig nå tjanster/dealerworker\\. Filen dras in av ${start}\\.$`);
+    for (const rad of [`export { dorr } from '${mal}';`, `export const hamta = () => import('${mal}');`]) ettBrott(trad(rad), 1, mellan, 2, fel);
+    inga(trad(`export type { Dorr } from '${mal}';`));
+    // Slaget får läsa mappen själv, bara inte ta med den till dealerworkern.
+    inga({ ...trad(`export { dorr } from '${mal}';`), [start]: 'export {};\n' });
+  }
+  const spel = brott(trad("export { PLATSER } from '@scout/spel-blackjack/kontrakt/lage';"));
+  assert.match(spel.text, /^spel\/blackjack\/kontrakt\/lage\.ts får aldrig nå tjanster\/dealerworker\./m);
 });
 
 test('regel 1: inga cirklar, inte ens när granser.json släpper in båda', () => {
@@ -238,6 +312,27 @@ test('regel 2 och 7: en kodfil som hämtas med new URL räknas som en import', (
   const arbetare = 'ytor/webb/app/arbetare.ts';
   ettBrott({ [klient]: kod('arbetare.ts'), [arbetare]: "import '@scout/grund-planbok/saldo';\n" }, 7, arbetare, 1, /dras in av ytor\/webb\/app\/fel\.tsx/);
   inga({ [klient]: "'use client';\nexport const a = [new URL('./bild.svg', import.meta.url), new URL('/a.ts', location.href), `new URL('./x.ts', import.meta.url)`];\n" });
+});
+
+test('regel 2 och 7: varje sätt att skriva adressen i new URL som Next tar med i bygget', () => {
+  const [klient, arbetare] = ['ytor/webb/app/fel.tsx', 'ytor/webb/app/arbetare.ts'];
+  const kod = (adress: string, fore = '') => `'use client';\nexport const w = (n: string) => { ${fore}new Worker(new URL(${adress})); };\n`;
+  const saldo = { [arbetare]: "import '@scout/grund-planbok/saldo';\n" };
+  // Målet går att läsa: filen följs som en import.
+  for (const adress of ['`./arbetare.ts`', '`arbetare.ts`', '"./arbetare"', "'./arbetare.ts?x'", "/* a, b */ './arbetare.ts' , import.meta.url,"]) {
+    const hel = adress.includes('meta') ? adress : `${adress}, import.meta.url`;
+    ettBrott({ ...saldo, [klient]: kod(hel) }, 7, arbetare, 1, /dras in av ytor\/webb\/app\/fel\.tsx/);
+  }
+  // Målet räknas ut: adressen ska skrivas ut.
+  for (const adress of ['`./${n}.ts`', '`./${n}`', '`./${[n, `)`].join(",")}.ts`', "'./arbetare' + '.ts'", 'n', "('./arbetare.ts')", "n ? './arbetare.ts' : './bild.svg'", "'./arb\\u0065tare.ts'"]) {
+    ettBrott({ ...saldo, [klient]: kod(`${adress}, import.meta.url`) }, 2, klient, 2, /räknas ut i koden/);
+  }
+  ettBrott({ ...saldo, [klient]: kod("'./arbetare.ts', bas", 'const bas = import.meta.url; ') }, 2, klient, 2, /laddar en modul utan import/);
+  // En datafil, en mapp och en adress på nätet är ingen kod.
+  inga({
+    'grund/databas/las.ts': "export const las = (n: string) => [new URL(`./roller/${n}.sql`, import.meta.url), new URL('./schema/', import.meta.url), new URL(n), new URL(n, 'https://example.invalid')];\nexport const start = (n: string) => n === import.meta.url;\n",
+    'grund/databas/prov/a.test.ts': "export const las = (n: string) => new URL(n, import.meta.url);\n",
+  });
 });
 
 test('regel 2: en import som inte går att följa', () => {
@@ -419,6 +514,67 @@ test('regel 7: en klientfil drar aldrig in servern, inte ens genom en mellanfil'
   ettBrott({ 'innehall/bord/lagring.ts': "'use client';\nexport const spara = 1;\n" }, 7, 'innehall/bord/lagring.ts', 1, /är en klientfil/);
 });
 
+// Dockans räkning ligger i innehall/rigg. Filerna i visning/scen3d delas av studion, som får räkna, och spelaren, som aldrig får.
+const RIGG: Filer = {
+  ...paket('innehall/rigg'),
+  'innehall/rigg/figur/modell.ts': 'export type Led = number;\nexport const stall = (n: Led) => n;\n',
+  'innehall/rigg/baka.ts': 'export type Bakning = number;\nexport const baka = (n: Bakning) => n;\n',
+  ...paket('visning/scen3d', ['innehall/bord', 'innehall/rigg', 'three']),
+  ...paket('ytor/webb', ['spel/blackjack', 'spel/blackjack/klient', 'visning/scen3d', 'innehall/rigg', 'grund/planbok', 'next']),
+  ...paket('ytor/studio', ['visning/scen3d', 'innehall/rigg']),
+};
+const DELAD = 'visning/scen3d/docka.ts';
+
+test('regel 7: spelarens sidor når aldrig figurmodellen eller bakningen, inte ens genom en delad fil', () => {
+  for (const [mal, namn] of [['figur/modell', 'stall'], ['baka', 'baka']] as const) {
+    const [paketet, vag] = ['@scout/innehall-rigg', `innehall/rigg/${mal}.ts`];
+    for (const [mapp, start, sida] of [
+      ['spel/*/klient', 'spel/blackjack/klient/docka.ts', "export * from '@scout/visning-scen3d/docka';\n"],
+      ['ytor/webb', 'ytor/webb/app/docka.tsx', "'use client';\nexport * from '@scout/visning-scen3d/docka';\n"],
+      // En sida på servern som visar en klientfil. Kedjan börjar då utanför ytor/webb om bara 'use client' följs.
+      ['ytor/webb', 'ytor/webb/app/docka/page.tsx', "import { las } from '@scout/visning-scen3d/docka';\nexport default () => <p>{String(las)}</p>;\n"],
+    ] as const) {
+      const klient = { ...RIGG, [start]: sida };
+      const fel = new RegExp(`^${vag} får aldrig nå ${mapp.replace('*', '\\*')}\\. Filen dras in av ${start}\\.$`);
+      for (const las of [`import { ${namn} } from '${paketet}/${mal}';\nexport const las = ${namn};`, `export const las = () => import('${paketet}/${mal}');`]) {
+        ettBrott({ ...klient, [DELAD]: `'use client';\n${las}\n` }, 7, DELAD, 2, fel);
+      }
+      inga({ ...klient, [DELAD]: `'use client';\nimport type * as rakning from '${paketet}/${mal}';\nexport const las = 1 as unknown as typeof rakning;\n` });
+    }
+    // En Worker i riggen, med adressen i en mall. Next tar med filen i det som skickas till spelaren.
+    const arbetare = 'innehall/rigg/starta.ts';
+    ettBrott({
+      ...RIGG, [arbetare]: `export const las = () => new Worker(new URL(\`./${mal}.ts\`, import.meta.url));\n`,
+      'ytor/webb/app/docka.tsx': `'use client';\nexport * from '${paketet}/starta';\n`,
+    }, 7, arbetare, 1, new RegExp(`^${vag} får aldrig nå ytor/webb\\. Filen dras in av ytor/webb/app/docka\\.tsx\\.$`));
+    // Utan mellanfil, också i en fil som bara servern kör.
+    ettBrott({ ...RIGG, 'ytor/webb/app/rakna.ts': `import '${paketet}/${mal}';\n` }, 7, 'ytor/webb/app/rakna.ts', 1, /^innehall\/rigg\/\S+ får aldrig nå ytor\/webb\.$/);
+    inga({ ...RIGG, 'ytor/webb/app/rakna.test.ts': `import '${paketet}/${mal}';\n` });
+  }
+  // Fältet gäller också paket som inte ligger i repot.
+  const medThree: Installning = { ...INSTALLNING, nar_aldrig: { 'ytor/webb': ['three'] } };
+  ettBrott({}, 7, 'visning/scen3d/rita.ts', 2, /^three får aldrig nå ytor\/webb\. Filen dras in av ytor\/webb\/app\/page\.tsx\.$/, medThree);
+});
+
+test('regel 7: studion får räkna dockan, och varje sida hos spelaren som når samma fil fälls för sig', () => {
+  const kod = "export * from '@scout/visning-scen3d/docka';\n";
+  const studion: Filer = { ...RIGG, [DELAD]: "export { stall } from '@scout/innehall-rigg/figur/modell';\n", 'ytor/studio/app/docka.tsx': `'use client';\n${kod}` };
+  const [webb, klient] = ['ytor/webb/app/docka.tsx', 'spel/blackjack/klient/docka.ts'];
+  const fel = (mapp: string, start: string): string => `innehall/rigg/figur/modell.ts får aldrig nå ${mapp}. Filen dras in av ${start}.`;
+  for (const baklanges of [false, true]) {
+    for (const [sidor, vantade] of [
+      [{}, []],
+      [{ [webb]: `'use client';\n${kod}` }, [fel('ytor/webb', webb)]],
+      [{ [klient]: kod }, [fel('spel/*/klient', klient)]],
+      [{ [webb]: `'use client';\n${kod}`, [klient]: kod }, [fel('spel/*/klient', klient), fel('ytor/webb', webb)]],
+    ] as [Filer, string[]][]) {
+      const svar = brott({ ...studion, ...sidor }, INSTALLNING, baklanges);
+      assert.deepEqual(svar.platser, vantade.map(() => [7, DELAD, 1]), svar.text);
+      assert.deepEqual(svar.text.split('\n').filter(Boolean).sort(), vantade);
+    }
+  }
+});
+
 test('regel 8: spelservern når varken visning eller innehall, inte ens för en typ', () => {
   const server = paket('tjanster/spelserver', ['spel/blackjack', 'grund/planbok', 'visning/scen3d']);
   const direkt = brott({ ...server, 'tjanster/spelserver/fel.ts': "\nimport { rita } from '@scout/visning-scen3d/rita';\nexport const a = rita;\n" });
@@ -446,6 +602,45 @@ test('regel 9: syskon läser inte varandra utan en rad i granser.json', () => {
   // Stjärnan i en rad är samma speltyp på båda sidor.
   const roulette = brott({ ...paket('spel/roulette', ['spel/blackjack']), 'spel/roulette/spelbord/a.ts': "import '@scout/spel-blackjack/kontrakt/lage';\n" });
   assert.deepEqual(roulette.platser, [[9, 'spel/roulette/package.json', 7], [9, 'spel/roulette/spelbord/a.ts', 1]]);
+});
+
+test('regel 9: ett innehållsslag läser bara slagen före sig i ordningen', () => {
+  const ordning = [
+    ['innehall/bord', 'innehall/bakgrunder', 'innehall/personer'],
+    ['innehall/rorelser'],
+    ['innehall/rigg'],
+    ['innehall/dockor', 'innehall/rorelsescheman'],
+    ['innehall/filmklipp'],
+    ['innehall/scener'],
+  ];
+  const slag = ordning.flat();
+  const steg = (mapp: string): number => ordning.findIndex((plats) => plats.includes(mapp));
+  const par = slag.flatMap((fran) => slag.filter((till) => till !== fran).map((till) => ({ fran, till, fil: `${fran}/laser-${till.split('/')[1]}.ts` })));
+  const nekade = par.filter(({ fran, till }) => steg(till) >= steg(fran));
+  assert.deepEqual([par.length, nekade.length], [72, 40]);
+  const svar = brott(Object.assign(
+    {},
+    ...slag.map((mapp) => ({ ...paket(mapp, ['grund/databas', ...slag.filter((annat) => annat !== mapp)]), [`${mapp}/dorr.ts`]: 'export const dorr = 1;\n' })),
+    ...par.map(({ till, fil }) => ({ [fil]: `export * from '@scout/${till.replace('/', '-')}/dorr';\n` })),
+  ) as Filer);
+  assert.deepEqual(svar.platser.filter(([, fil]) => fil.endsWith('.ts')), nekade.map(({ fil }) => [9, fil, 1]).sort((a, b) => String(a[1]).localeCompare(String(b[1]))), svar.text);
+  // Beroendena i package.json får samma svar som importerna.
+  assert.equal(svar.platser.filter(([regel, fil]) => regel === 9 && fil.endsWith('/package.json')).length, nekade.length);
+  assert.equal(svar.platser.length, 2 * nekade.length);
+});
+
+// Flera PR:er stryker var sin rad i vantar. Git slår ihop dem bara om varje del har en egen textrad.
+test('vantar i granser.json har en del per textrad, i ordning och utan dubbletter', () => {
+  const lista = (delar: string[]): string => (delar.length ? `[\n${delar.map((del) => `    "${del}"`).join(',\n')}\n  ]` : '[]');
+  const prova = (text: string): void => {
+    const vantar = /^ {2}"vantar": (\[[^\]]*\])/m.exec(text)?.[1] ?? 'saknas';
+    assert.equal(vantar, lista([...new Set(JSON.parse(vantar) as string[])].sort()));
+  };
+  const med = (vantar: string): string => `{\n  "form": {},\n  "vantar": ${vantar},\n  "sql": []\n}\n`;
+  prova(RADER);
+  prova(med('[]'));
+  prova(med(lista(['a/b', 'a/c'])));
+  for (const fel of ['["a/b", "a/c"]', '[\n    "a/b", "a/c"\n  ]', lista(['a/c', 'a/b']), lista(['a/b', 'a/b'])]) assert.throws(() => prova(med(fel)), assert.AssertionError, fel);
 });
 
 test('ett felstavat fält i granser.json stoppar kontrollen', () => {
