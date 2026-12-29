@@ -1,0 +1,51 @@
+{
+  "filer": [
+    "package-lock.json",
+    "prov/klick/package.json",
+    "prov/klick/LAS-MIG.md",
+    "prov/klick/kontrakt.ts",
+    "prov/klick/provdocka/typer.ts",
+    "prov/klick/provdocka/vektor.ts",
+    "prov/klick/provdocka/skelett.ts",
+    "prov/klick/provdocka/spar.ts",
+    "prov/klick/provdocka/glb.ts",
+    "prov/klick/provdocka/kloss.ts",
+    "prov/klick/provdocka/docka.ts",
+    "prov/klick/provdocka/bord.ts",
+    "prov/klick/provdocka/index.ts",
+    "prov/klick/provdocka/provdocka.test.ts"
+  ],
+  "prov": { "fall": 10, "grona": 10, "roda": [] },
+  "avvikelser": [
+    "Omkring 960 rader kod och prov i stället för omkring 800. bord.ts är redan liten (30 rader), så inget flyttades. Proven är 241 rader.",
+    "Två filer utöver planen: vektor.ts (räkning med punkter och vridningar) och kloss.ts (en låda, delad av dockan och bordet).",
+    "typer.ts har exakt planens typer. Bara kommentarer är tillagda: plats är ledens plats i världen i grundläget, huvud är mitt emellan ögonen, och slapp är den sista rutan med kort.",
+    "Nyckelläget för en hand räknas bakåt från handleden till ledvridningar. Spårets punkter räknas sedan framåt ur vridningarna, så facit är detsamma för spåret och animationen.",
+    "I ge-kort är det vänster hand som hämtar kortet, eftersom skon står på dealerns vänstra sida. lag-hand är höger hand.",
+    "lag-hand kröker fingrarna 35 grader på en ruta. En första variant vippade hela handen, men games figurmodell begränsar handledens vinkel och flyttade då pekfingret upp till 159 mm. Den nya varianten följs av figurmodellen."
+  ],
+  "matt": {
+    "docka": "346 852 byte, 1 392 hörn, 696 trianglar, 56 leder, fem ansiktsformer, tre animationer",
+    "bord": "4 160 byte",
+    "lagsta_hud_over_filten_mm": { "vila": 5.1, "ge-kort": 3.1, "lag-hand_i_rutorna": 2.8, "lag-hand_mellan_ruta_14_och_15": -5.5 }
+  },
+  "prov_som_fallts": "Koden bröts på 14 sätt i en tillfällig kopia, och varje av de tio fallen blev rött minst en gång. Exempel: fel ledkedja, hudvikter som inte blir ett, yttre adress, fel bildtakt, för låg hand, kort en ruta för länge och höjd filt.",
+  "prov_mot_games": {
+    "hudkontrollen": "Godkänd: 56 leder, en yta, fem ansiktsformer.",
+    "figurmodellen": "Läser dockan, hittar händernas alla leder, vridlederna, ögonen och ansiktsformerna och ställer alla 138 rutor i de tre spåren. Med provdockans armlängd (0,54 m) ligger handleden och pekfingrets yttersta led 0,0 mm från spåret i alla spår.",
+    "avvikelse": "Armbågen ligger 6 till 7 mm från spåret i mitten och högst 9 mm, eftersom figurmodellen väljer armbågens läge själv. Med games egen armlängd skalas dockan till 0,983, och då är pekfingret 2,6 mm och armbågen högst 14 mm ifrån.",
+    "hur": "Kört en gång från ett skript utanför repot. Inget ändrades i läskopian."
+  },
+  "till_hopsattningen": [
+    "Dealern står vid z = -1,75 och bordet går från z = -1,55 till z = -0,65. Rikta kameran mot ungefär [0, 0.15, -1.6].",
+    "Kortet ingår inte i GLB-filen. Det ritas ur rutans kort: 63 gånger 88 mm, med långsidan längs langs. Efter släppet är kort null, och då ligger kortet kvar där det var i rutan slapp.",
+    "Sista rutan i en animation blir den första om klippet får börja om. Sätt spelningen på paus och ställ tiden direkt, som i provdocka.test.ts.",
+    "three tar bort punkten i eye.L och eye.R. Slå upp leder på userData.name.",
+    "Alla leder har en kanal i alla tre klippen, så inget ligger kvar när man byter klipp."
+  ],
+  "till_ledaren": [
+    "playwright-core 1.66.1 är nytt i låsfilen, som annars bara fick raderna för prov/klick. three, @types/three och esbuild bytte inte version. AGENTS.md vill ha nya beroenden i en egen PR, men leveransen följer förplanen. dorrar-5.md säger att F3 har beroenden men nämner inte playwright-core.",
+    "F10 ska jämföra bakningen mot handled och fingrar, inte mot armbågen. Figurmodellen flyttar armbågen några millimeter.",
+    "prov/klick/provdocka/typer.ts och spar.ts är provdockans egna. F10 bestämmer det riktiga formatet för spår."
+  ]
+}
