@@ -7,7 +7,7 @@ const stil = readFileSync(new URL('../stil.css', import.meta.url), 'utf8');
 const storlekar = [...stil.matchAll(/^\s*--text-([a-z0-9]+):/gm)].map((traff) => traff[1]);
 
 test('en färg och en storlek slår inte ut varandra, för varje storlek i stil.css', () => {
-  assert.equal(storlekar.length, 10);
+  assert.equal(storlekar.length, 11);
   for (const storlek of storlekar) {
     assert.equal(klassnamn(`text-${storlek}`, 'text-skrift'), `text-${storlek} text-skrift`);
     assert.equal(klassnamn('text-skrift', `text-${storlek}`), `text-skrift text-${storlek}`);

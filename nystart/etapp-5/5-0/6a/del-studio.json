@@ -1,0 +1,45 @@
+{
+  "filer": [
+    "ytor/webb/app/visning/studio/layout.tsx",
+    "ytor/webb/app/visning/studio/page.tsx",
+    "ytor/webb/app/visning/studio/[steg]/page.tsx",
+    "ytor/webb/app/visning/studio/steg.ts",
+    "ytor/webb/app/visning/studio/karta.ts",
+    "ytor/webb/app/visning/studio/meny.tsx",
+    "ytor/webb/app/visning/studio/bockruta.tsx",
+    "ytor/webb/app/visning/studio/scenkort.tsx",
+    "ytor/webb/app/visning/studio/input.tsx",
+    "ytor/webb/app/visning/studio/docka.tsx",
+    "ytor/webb/app/visning/studio/dockbild.tsx",
+    "ytor/webb/app/visning/studio/karta.tsx",
+    "ytor/webb/app/visning/studio/gra-studio.tsx",
+    "ytor/webb/app/visning/studio/lagg-ut.tsx",
+    "ytor/webb/app/visning/studio/prov/steg.test.ts",
+    "ytor/webb/app/visning/studio/prov/karta.test.ts",
+    "ytor/webb/texter/visning/studio.ts"
+  ],
+  "prov": { "fall": 6, "grona": 6, "roda": [] },
+  "avvikelser": [
+    "Delen är 1 010 rader med prov, mot skattade omkring 480 i planen. Hela leveransen går därför över 1 500 rader.",
+    "Klippkort har tre fält till: namn, fran och till. Raden byggs då helt ur fälten, och samma kod klarar alla stadier. stadium är en lista med sex värden i stället för fri text.",
+    "steg.ts släpper också ut stegadress, scenfraga, scennamn och avdelningar. Ett sjätte prov gäller scenens namn.",
+    "Scenens namn skrivs inte, det räknas ut: rummets namn, och bordet bara när det är bytt, till exempel Salongen med blått bord. Ett val mindre, och namnet är samma i steg 4 och 5 utan att ligga i adressen.",
+    "Dealern i steg 4 är dockan från steg 2 och visas som ifylld. Man väljer bakgrund och bord.",
+    "Är en del av adressen okänd blir hela scenen den första, aldrig en blandning.",
+    "Jag har redan en docka: valet byter källa och nollställer granskningen. Att lämna in filen är märkt Kommer.",
+    "Steg 5 läser förvalen för språk och gräns ur nytt-spel/spelval.ts, så att de två sidorna aldrig säger olika.",
+    "En vald ruta i kartan är fylld med lime, så som ägaren har bett om, och har dessutom en ring utanför. Finns har en bock och saknas har streckad kant."
+  ],
+  "till_hopsattningen": [
+    "Provat i utvecklingsläge i 390, 320 och 1366 px: hela vägen från steg 1 till utlagd scen är klickad, ingen sidledes rullning, inga fel i konsolen, tryckytor minst 44 px. Okänt steg ger 404. En scen i adressen finns redan i sidans första svar.",
+    "typer, lint, granser, form och npm run bygg är gröna.",
+    "Inte provat: 200 procent text, tvingade färger, och tangentbord hela vägen.",
+    "Fyra brytningar i koden fällde rätt prov: hål tappas ur rutnätet, handen saknas i raden, ett ärvt namn godtas i adressen, steg 3 i fel avdelning. Vid första försöket misslyckades återställningen. De är sedan borttagna för hand, och proven, kontrollerna och bygget är körda igen efteråt.",
+    "Delen går att lyfta ut till en egen PR: ta med app/visning/studio och texter/visning/studio.ts. Då ska startsidans rad, rollvalets kort Utvecklare och knapparna Till studion och Vidare till studion säga Kommer, och visning.test.ts kräver i dag att studion finns."
+  ],
+  "till_ledaren": [
+    "Avgör om studion blir en egen PR direkt efter, eftersom taket på 1 500 rader passeras.",
+    "En egen scen från steg 4 syns inte i Nytt spel, som bara har de tre exempelscenerna. Beskedet i steg 5 säger att det är ett exempel. På riktigt ska scenen ligga först i bolagets lista.",
+    "Kartans stadier och klippkort är påhittade och ligger sist i karta.ts. När ägaren har bestämt listan byts bara de."
+  ]
+}

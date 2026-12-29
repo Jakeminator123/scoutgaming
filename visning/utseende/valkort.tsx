@@ -5,8 +5,9 @@ import { klassnamn } from './klassnamn.ts';
 import { ord } from './ord.ts';
 import { Marke } from './rad.tsx';
 
+// Raden bryts när texten inte ryms bredvid ikonen, till exempel med dubbel textstorlek på en telefon.
 const BAS =
-  'group flex min-h-24 w-full min-w-0 items-center gap-4 rounded-xl border border-faltkant bg-dampad p-5 text-left text-skrift ' +
+  'group flex min-h-24 flex-wrap w-full min-w-0 items-center gap-4 rounded-xl border border-faltkant bg-dampad p-5 text-left text-skrift ' +
   'transition-[background-color,border-color] duration-200 not-disabled:hover:border-accent not-disabled:hover:bg-upphojd ' +
   'disabled:cursor-not-allowed disabled:border-linje disabled:text-svag sm:gap-5 sm:p-7';
 
@@ -32,7 +33,7 @@ export function Valkort({
           {ikon}
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 wrap-break-word">
+      <span className="min-w-0 flex-1 basis-28 wrap-break-word">
         <span className="block font-rubrik text-xl font-medium sm:text-2xl">{rubrik}</span>
         {rad ? <span className="mt-1 block text-base text-svag">{rad}</span> : null}
       </span>

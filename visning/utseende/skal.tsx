@@ -3,7 +3,8 @@ import type { Sprak } from './belopp.ts';
 import { klassnamn } from './klassnamn.ts';
 import { ord } from './ord.ts';
 
-export type Menyval = { namn: string; href: string; aktuell?: boolean };
+/** Med kommer finns sidan inte än: då ritas namnet med ordet Kommer i stället för en länk. */
+export type Menyval = { namn: string; href: string; aktuell?: boolean; kommer?: boolean };
 
 // En bred sida går ut mot fönstrets kanter: entrén och senare lobbyn. Arbetssidorna är högst 1280 px.
 const BREDD = { vanlig: 'mx-auto w-full max-w-7xl px-4 sm:px-6', bred: 'w-full px-kant' } as const;
@@ -52,18 +53,24 @@ export function Sidhuvud({
           <nav aria-label={ord[sprak].meny} className="order-last w-full md:order-none md:w-auto">
             <ul className="-mx-3 flex flex-wrap gap-1 md:mx-0">
               {meny.map((val) => (
-                <li key={val.href}>
-                  <a
-                    href={val.href}
-                    aria-current={val.aktuell ? 'page' : undefined}
-                    className={
-                      'inline-flex min-h-11 items-center rounded-md px-3 text-md text-svag underline-offset-8 transition-colors duration-150 ' +
-                      'hover:bg-upphojd hover:text-skrift aria-[current=page]:text-skrift aria-[current=page]:underline ' +
-                      'aria-[current=page]:decoration-accent aria-[current=page]:decoration-2'
-                    }
-                  >
-                    {val.namn}
-                  </a>
+                <li key={val.namn}>
+                  {val.kommer ? (
+                    <span className="inline-flex min-h-11 items-center gap-1.5 px-3 text-md text-svag">
+                      {val.namn} <span className="rounded-full border border-faltkant px-1.5 text-2xs">{ord[sprak].kommer}</span>
+                    </span>
+                  ) : (
+                    <a
+                      href={val.href}
+                      aria-current={val.aktuell ? 'page' : undefined}
+                      className={
+                        'inline-flex min-h-11 items-center rounded-md px-3 text-md text-svag underline-offset-8 transition-colors duration-150 ' +
+                        'hover:bg-upphojd hover:text-skrift aria-[current=page]:text-skrift aria-[current=page]:underline ' +
+                        'aria-[current=page]:decoration-accent aria-[current=page]:decoration-2'
+                      }
+                    >
+                      {val.namn}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>

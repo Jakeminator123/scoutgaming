@@ -1,0 +1,44 @@
+{
+  "fynd": [
+    {
+      "id": "agaren-1",
+      "allvar": 4,
+      "fil": "ytor/webb/app/visning/nytt-spel/formular.tsx",
+      "vad": "Kedjan mellan studion och bolaget bryts just där ägaren ska förstå den. Steg 5 säger att den egna scenen är utlagd och att bolaget nu väljer den i Nytt spel. Knappen Se Nytt spel leder till en sida där scenen inte finns. Sidan säger inte heller vilket bolag man är hos.",
+      "bevis": "Klickat i 390 px: Grönt rum och Blått bord i steg 4, Scout och Bolag A i steg 5. Beskedet blev: Gröna rummet med blått bord finns nu hos Scout och Bolag A. Se Nytt spel leder till /visning/nytt-spel utan scenen i adressen, och listan är Salongen, Blå studion och Gröna rummet (med vinrött bord). Länken i studio/lagg-ut.tsx är fast, och formular.tsx läser bara exempel.scener. Kvittot nämner det bara under kvar.",
+      "forslag": "Skicka med scenen i länken, som mellan steg 4 och 5. Visa den först och förvald i Nytt spel, med samma namn och bild. Skriv bolagets namn på sidan, till exempel Bolag A."
+    },
+    {
+      "id": "agaren-2",
+      "allvar": 3,
+      "fil": "ytor/webb/texter/visning/studio.ts",
+      "vad": "Det går inte att förstå vem som gör spelet. Studion lovar ett färdigt spel i fem steg, men efter steg 5 finns inget spel: bolaget ska välja scenen och publicera. Steg 5 visar dessutom språk och gräns som redan ifyllda, och bolaget får samma val en gång till. Länken Ändra scenen under listan ändrar varken språk eller gräns.",
+      "bevis": "start.ts: Från underlag till färdigt spel i fem steg. studio.ts: rubriken Från underlag till spel, och efter Lägg ut: Nu väljer bolaget scenen i Nytt spel och publicerar. Steg 5 visar Språk Svenska och Gräns 5 till 2 000 kr, och Nytt spel visar samma två val. Ändra scenen leder till steg 4, som bara har bakgrund och bord.",
+      "forslag": "Låt steg 5 bara handla om scenen: namn, bild och bolag. Skriv Från underlag till färdig scen. Ska språk och gräns stå kvar: kalla dem Förslag till bolaget."
+    },
+    {
+      "id": "agaren-3",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/gra-studio.tsx",
+      "vad": "Steg 4 saknar det ägaren själv har beslutat ska finnas där: val av sko och slask, och att spela upp en runda. Inget på sidan säger att det kommer, så det ser glömt ut.",
+      "bevis": "Målbilden avsnitt 14: i steg 4 väljs bakgrunder, bord, sko och slask, och där spelas filmklipp. Sidan i 390 och 1366 px har bara Bakgrund, Bord och Till Lägg ut. Planens egen regel är att det som inte går att trycka på märks Kommer. Att sko och slask är uppskjutna står bara i plan.md.",
+      "forslag": "Lägg till Spela en runda med märket Kommer under bilden, och en rad: Sko och slask kommer. Inga nya val behövs nu."
+    },
+    {
+      "id": "agaren-4",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/nytt-spel/formular.tsx",
+      "vad": "När bolaget har publicerat är den enda fyllda knappen Vidare till studion. Studion är utvecklarens, och ett bolag når den aldrig. Det blandar ihop rollerna, och den som kom från steg 5 skickas tillbaka till början.",
+      "bevis": "Klickat i 390 px: Publicera ger Spelet är ute med knapparna Vidare till studion och Ändra spelet. Den fyllda leder till /visning/studio. Bolagets meny är Spel, Rapport och Team.",
+      "forslag": "Byt den fyllda knappen mot något bolaget gör, till exempel Nytt spel till. Vägen vidare i visningen finns redan i bandet: Till start."
+    },
+    {
+      "id": "agaren-5",
+      "allvar": 3,
+      "fil": "ytor/webb/delar/scenbild.tsx",
+      "vad": "Dealern är samma figur i alla scener, fast korten säger Dealer A, Dealer B och Dealer C. Dockan som godkänns i steg 2 är grå och utan hår, men i steg 4 står en mörk figur med hår och utan ansikte bredvid texten Dockan från steg 2. En scen ska vara dealer, bord och bakgrund, men bilden visar bara att två av delarna byts.",
+      "bevis": "Skärmbilder av nytt-spel, 2-docka och 4-gra-studio i 390 och 1366 px. Scenbild tar bara bakgrund, bord och namn, och ritar alltid samma Dealer.",
+      "forslag": "Ge Scenbild en dealer med tre enkla varianter, till exempel hår och kläder, en per Dealer A, B och C. Låt dockan i steg 2 ha samma hår och kläder som Dealer A."
+    }
+  ]
+}

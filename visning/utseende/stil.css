@@ -72,6 +72,10 @@
   --text-2xl: 1.625rem;
   --text-2xl--line-height: 1.15;
 
+  /* 36 till 48 px. Som storrubriken ryms den när läsaren har dubbel textstorlek. */
+  --text-nyckeltal: clamp(min(2.25rem, 16vw), 1.6rem + 2.4vw, 3rem);
+  --text-nyckeltal--line-height: 1;
+
   /* 40 till 56 px, och 50 till 148 px. Den stora ryms alltid på skärmen, också när läsaren har dubbel textstorlek. */
   --text-sidrubrik: clamp(2.5rem, 1.75rem + 3vw, 3.5rem);
   --text-sidrubrik--line-height: 1;
@@ -168,7 +172,7 @@
 /* Tvingade färger tar bort bakgrunderna. Det valda får en ram i systemets färg, och fokus likaså. */
 @media (forced-colors: active) {
   /* :where väger inget, så fokus nedan vinner också på det valda. */
-  :where([aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-selected='true']) {
+  :where([aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-selected='true'], [type='radio']:checked) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
