@@ -1258,7 +1258,7 @@
   },
   {
    "typ": "prov",
-   "id": "förifyllt testkortsnamn KEVIN NEGASH i demokassan",
+   "id": "förifyllt testkortsnamn (ett personnamn) i demokassan",
    "var": [
     "services/game/public/index.html"
    ],

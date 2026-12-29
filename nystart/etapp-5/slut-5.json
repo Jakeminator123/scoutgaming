@@ -1,0 +1,521 @@
+{
+  "atgardade": [
+    {
+      "id": "J1",
+      "allvar": 5,
+      "delvis": true,
+      "rattning": "Klickbar visning på /visning i 5.0 PR 6a, direkt efter entrén: rollval, chefens översikt, Nytt spel och studions fem steg. Provsidan går att öppna från en telefon i samma nät.",
+      "plan": "5.0, 5.1"
+    },
+    {
+      "id": "J2",
+      "allvar": 5,
+      "delvis": false,
+      "rattning": "Inställningarna är delade i krav och tillval. Entrén, 404 och hälsan fungerar utan båda. Det som väntar på ägaren står i en tabell med PR.",
+      "plan": "5.0, dorrar-5 del 4"
+    },
+    {
+      "id": "J3",
+      "allvar": 5,
+      "delvis": true,
+      "rattning": "Demokommandot (5.2 PR 2b) lägger ut ett spel hos provbolaget och ett hos Scout, med en låst scen av slaget stillbild ur 5.1 PR 3a.",
+      "plan": "5.1, 5.2"
+    },
+    {
+      "id": "J4",
+      "allvar": 5,
+      "delvis": false,
+      "rattning": "Film, egen docka och filmdealern får bara strykas av ägaren. Faller telefonprovet väljs ett annat format.",
+      "plan": "5.1, 5.2, dorrar-5"
+    },
+    {
+      "id": "J5",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Varje steg i studion har en egen sida från 5.0 PR 4, med avstängda knappar och ordet Kommer.",
+      "plan": "5.0"
+    },
+    {
+      "id": "J6",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Provkonton för Scout och bolaget i 5.0 PR 2b och en provspelare i 5.2 PR 2b. Klickprovet i 5.3 går utan mejl.",
+      "plan": "5.0, 5.2, 5.3"
+    },
+    {
+      "id": "J7",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Två rubrikstorlekar, runda knappar och bilder som i casino. Varje PR med en sida har två skärmbilder bredvid varandra.",
+      "plan": "5.0, 5.2"
+    },
+    {
+      "id": "J8",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Grön och Studio är egna val, först i listan. Alla casinos rum tas in, åtta visas och resten ligger under Visa alla.",
+      "plan": "5.1"
+    },
+    {
+      "id": "J9",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "5.0 PR 4 går in direkt efter 3a. Chefens översikt har rutor med streck från 3a.",
+      "plan": "5.0, 5.3, dorrar-5"
+    },
+    {
+      "id": "J10",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Valen i steg 4 ligger i adressen. Provet är vänt.",
+      "plan": "5.1"
+    },
+    {
+      "id": "J11",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Fem val och en stor knapp syns, resten ligger under Visa mer. Stol är inget val och ljuset följer bakgrunden.",
+      "plan": "5.1"
+    },
+    {
+      "id": "J12",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Avgörande 10 gäller. Tabellen över bordets lägen är rättad.",
+      "plan": "5.2"
+    },
+    {
+      "id": "J13",
+      "allvar": 3,
+      "delvis": true,
+      "rattning": "Drift är en rad och skobeviset heter Kontrollera kortleken, med svar i klartext. En gemensam ordlista som ett prov läser.",
+      "plan": "5.0, 5.1, 5.3"
+    },
+    {
+      "id": "J14",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Rättat efter driftregistret: båda är pausade, bara diskarna kan kosta. Tre meningar i klartext om vad de är.",
+      "plan": "5.3, dorrar-5"
+    },
+    {
+      "id": "J15",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Tre låsta scener med olika rum och filt i 5.1 PR 5a. Filmdealern blir den fjärde.",
+      "plan": "5.1, 5.3"
+    },
+    {
+      "id": "J16",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Bolagets provkonto är medlem i både Scout och provbolaget. Demokommandot lägger ut ett spel åt Scout. Studions steg 5 tar över i etapp 6.",
+      "plan": "5.0, 5.2, 5.3"
+    },
+    {
+      "id": "J17",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Huvudet med namn, saldo och meny ligger i 5.2 PR 2. Samma meny finns under Mer vid bordet, med ett eget klickprov.",
+      "plan": "5.2"
+    },
+    {
+      "id": "J18",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "Bolaget ser märket Demo. Chefen ser hela meningen där scenen tilldelas. Spärren i publiceringen är kvar.",
+      "plan": "5.3"
+    },
+    {
+      "id": "J19",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "Skälet är rättat till att ägaren vill ha det. Dealerbilden byggs så att bakgrunden går att byta senare.",
+      "plan": "5.2, PLAN-5"
+    },
+    {
+      "id": "B1",
+      "allvar": 5,
+      "delvis": false,
+      "rattning": "5.1 F3 gör en provdocka, ett bord och tre provspår i kod. Prov på den riktiga dockan är ett kommando på utvecklarens dator.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B2",
+      "allvar": 5,
+      "delvis": false,
+      "rattning": "Samma rättning som J2. Värdena läses i en funktion, så bygget går utan dem.",
+      "plan": "5.0, dorrar-5"
+    },
+    {
+      "id": "B3",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Kortlagret är en egen PR (5.1 PR 2b), före filmen och rutnätet.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B4",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Alla 124 platser provas i Node, tre i webbläsaren. Taket för hela jobbet är 5 minuter.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B5",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "5.0 PR 4 startar studion i prov/klick, och fördelaren ur 5.0 PR 2b läser vercel.json.",
+      "plan": "5.0, dorrar-5"
+    },
+    {
+      "id": "B6",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Åtkomstprovet är delat: beslutet i Node, varje adress mot varje kontotyp i prov/klick.",
+      "plan": "5.0, 5.3"
+    },
+    {
+      "id": "B7",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "5.1 PR 3 är 3a och 3b. PR 5 är 5a, 5b och 5c.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B8",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "En textfil per sida, en fil per område för felkoder, och rutt.ts bredvid varje rutt.",
+      "plan": "5.0, 5.2, 5.3, dorrar-5"
+    },
+    {
+      "id": "B9",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "5.0 PR 3 är 3a och 3b. Startprogrammet är en egen PR (2b).",
+      "plan": "5.0"
+    },
+    {
+      "id": "B10",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Bordets tider byts i en egen PR (5.1 F8), före 5.1 PR 6a och 5.3 PR 3a.",
+      "plan": "5.1, 5.2, 5.3"
+    },
+    {
+      "id": "B11",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "5.2 PR 1 är krav för PR 3. Historiken provas mot fixturens rader.",
+      "plan": "5.2"
+    },
+    {
+      "id": "B12",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Tabell över studions rutter. Den lokala filklienten ligger i grund/filer (5.1 PR 3a), och prov/klick lämnar ut mappen.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B13",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Rader i stället för procent, gräns 1 500. 5.2 PR 4 och 5.3 PR 3 är delade.",
+      "plan": "5.2, 5.3"
+    },
+    {
+      "id": "B14",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "De fem raderna har ägare: två i 5.0 och tre i 5.3.",
+      "plan": "5.0, 5.3"
+    },
+    {
+      "id": "B15",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "5.0 tar emot de sex raderna. Rad 510 hör bara till etapp 4 steg 7.",
+      "plan": "5.0, 5.2, 5.3"
+    },
+    {
+      "id": "B16",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "En byggare får stryka sin egen rad i vantar. F4 lägger en rad per del.",
+      "plan": "5.1, dorrar-5"
+    },
+    {
+      "id": "B17",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "F3 lägger paketet nu. CI-jobbet är en egen PR (F12) efter etapp 4 steg 1.",
+      "plan": "5.1, dorrar-5"
+    },
+    {
+      "id": "B18",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Beroenden ligger i egna PR:er: 5.0 F1 och F2, 5.1 F1, F2 och F11.",
+      "plan": "5.0, 5.1"
+    },
+    {
+      "id": "B19",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Sidan för steg 4 har sju platser och en lista över dealerslag. Ägare per fil.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B20",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "spelklienter.ts ligger i 5.2 PR 3, med ett prov mot mapparna.",
+      "plan": "5.2"
+    },
+    {
+      "id": "B21",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "5.1 F6 lägger en index.ts i klientpaketet.",
+      "plan": "5.1"
+    },
+    {
+      "id": "B22",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "5.2 PR 2 är krav för 5.3 PR 1.",
+      "plan": "5.3"
+    },
+    {
+      "id": "B23",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "5.0 PR 1 är krav för PR 2.",
+      "plan": "5.0"
+    },
+    {
+      "id": "R1",
+      "allvar": 5,
+      "delvis": false,
+      "rattning": "Scenen läses i en egen transaktion efter prövningen. Provet tar bort läsrätten på riktigt.",
+      "plan": "5.0, 5.2"
+    },
+    {
+      "id": "R2",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Namntvätt före första committen i varje berörd PR. Lokal namnlista mot ändringen och de bakade filerna. Granskaren intygar.",
+      "plan": "5.1"
+    },
+    {
+      "id": "R3",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "Ingen layout läser uppgifter. form.ts nekar det, och skalet får allt av sidan.",
+      "plan": "5.0, 5.3"
+    },
+    {
+      "id": "R4",
+      "allvar": 4,
+      "delvis": false,
+      "rattning": "vy och ratt skrivs ut på varje Scoutsida. Beställt som krav i provaSida av steg 4.",
+      "plan": "5.0, dorrar-5 rad 5"
+    },
+    {
+      "id": "R5",
+      "allvar": 4,
+      "delvis": true,
+      "rattning": "medBolag prövar bolaget först och lämnar ut läsbeviset. Meningen om sessionen är rättad. Provet kör bolag A mot bolag B.",
+      "plan": "5.3"
+    },
+    {
+      "id": "R6",
+      "allvar": 4,
+      "delvis": true,
+      "rattning": "Startinnehållet kör bara rollen studio. Dealerworkern får laser_aldrig för konton, bolag, pengar, publicering och spel.",
+      "plan": "5.1, 5.2, dorrar-5"
+    },
+    {
+      "id": "R7",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Varje källa på översikten läses i egen transaktion med eget läsbevis. Provet tar bort en läsrätt.",
+      "plan": "5.0, 5.3"
+    },
+    {
+      "id": "R8",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Två dörrar: lasScenval för bolaget och lasAllaScener för chefen.",
+      "plan": "5.1, 5.3"
+    },
+    {
+      "id": "R9",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Tabell över studions rutter, med samma prov av kontotyper. Provrundans svar byggs av synligtLage.",
+      "plan": "5.1"
+    },
+    {
+      "id": "R10",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "Provsidan ligger i prov/klick och byggs aldrig av Vercel. Bilder är artefakter från CI.",
+      "plan": "5.1"
+    },
+    {
+      "id": "R11",
+      "allvar": 3,
+      "delvis": false,
+      "rattning": "5.2 PR 6 kör samma hand två gånger, en gång med trasigt klippval, och jämför pengarna rad för rad.",
+      "plan": "5.2"
+    },
+    {
+      "id": "R12",
+      "allvar": 3,
+      "delvis": true,
+      "rattning": "Studion är ett eget projekt från början.",
+      "plan": "5.0, 5.1, dorrar-5"
+    },
+    {
+      "id": "R13",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "Scenens rutt prövar som bordssidan. PR 7 står på alla raderna i dorrar-5.",
+      "plan": "5.0, dorrar-5"
+    },
+    {
+      "id": "R14",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "De nya serverfilerna får rader i granser.json i den PR som skapar dem. Förbuden följer hela kedjan av importer, med prov.",
+      "plan": "5.0, 5.1"
+    },
+    {
+      "id": "R15",
+      "allvar": 2,
+      "delvis": false,
+      "rattning": "Provens plats står på varje rad. Målbildens rad rättas i 5.1 F4.",
+      "plan": "5.1"
+    }
+  ],
+  "avvisade": [
+    {
+      "id": "J1",
+      "del": "Lägg provsidan med bordet på webben",
+      "skal": "Dockans 3D-fil får inte ligga i Git, och det publika fillagret väntar på ägarens ja. Sidan går att öppna från en telefon i samma nät."
+    },
+    {
+      "id": "J3",
+      "del": "Demospelet redan med 5.1 F7, i samma våg som lobbyn",
+      "skal": "Scenen kräver lagringen i 5.1 PR 3a, och etapp 4 släpper inte in en publicering utan provaRegler. Därför är provaRegler beställd först i steg 6."
+    },
+    {
+      "id": "J13",
+      "del": "Texten Spelet svarar inte sedan 14.20",
+      "skal": "Hälsosvaret säger inte sedan när. Raden säger i stället när det kontrollerades."
+    },
+    {
+      "id": "R5",
+      "del": "Egna ord för bolagets sidor och rutter, och en regel i form.ts",
+      "skal": "Etapp 4 kräver nu ett läsbevis som bara fås när bolaget är prövat, så en glömd prövning blir ett typfel. Rutternas form (export const GET = skyddad) behålls, och medBolag ligger inuti."
+    },
+    {
+      "id": "R6",
+      "del": "Tilldelning bara med chefens knapp och fixturen",
+      "skal": "Då är lobbyn tom på webben tills 5.3 PR 2. Demokommandot går genom samma dörrar, ligger i prov/klick och följer aldrig med i en container."
+    },
+    {
+      "id": "R12",
+      "del": "Ett förhandsbygge som prov av miljövariablerna",
+      "skal": "Vercels dokumentation svarar: tjänster i samma projekt delar miljövariabler. Provet hade kostat ett bygge utan att ändra valet."
+    }
+  ],
+  "till_ledaren": [
+    {
+      "nr": 1,
+      "vad": "Beställningarna till etapp 4",
+      "detalj": "Elva rader i dorrar-5.md, del 2. Tre stoppar annars: spelarkonto i steg 3 (bordssidan kan inte släppa in någon), provaRegler först i steg 6 som egen PR (inget spel går att lägga ut), och steg 7 del B direkt efter steg 1 (inloggningen).",
+      "forval": "Beställ alla elva",
+      "fore": "Steg 3 öppnas"
+    },
+    {
+      "nr": 2,
+      "vad": "Studion som eget Vercel-projekt",
+      "detalj": "Avviker från målbilden, som säger två appar i samma projekt. Ägaren måste säga ja.",
+      "forval": "Eget projekt",
+      "fore": "5.0 PR 4"
+    },
+    {
+      "nr": 3,
+      "vad": "Realtidskanalen delar webbens miljövariabler",
+      "detalj": "Den ligger i webbens projekt och har därmed databasens adress i sin miljö, fast den aldrig läser den.",
+      "forval": "Låt den ligga kvar. Risken är S2 och P4 (skattat)",
+      "fore": "5.0 PR 2"
+    },
+    {
+      "nr": 4,
+      "vad": "Skobeviset: bara chefen, eller också bolaget",
+      "detalj": "Målbilden rad 426 säger båda. Etapp 4 lämnar frågan öppen (dess avsnitt 6, fråga 6).",
+      "forval": "Bara chefen. Målbilden rättas",
+      "fore": "Etapp 4 steg 7 del D"
+    },
+    {
+      "nr": 5,
+      "vad": "De fyra PR:erna med bara beroenden",
+      "detalj": "5.0 F1 och F2, 5.1 F1 och F2. Samlade blir det 51 PR:er i stället för 54.",
+      "forval": "Samla dem i en",
+      "fore": "Etapp 5 startar"
+    },
+    {
+      "nr": 6,
+      "vad": "Den lokala namnlistan",
+      "detalj": "Ligger utanför Git. Någon måste köra den mot varje ändring och de bakade filerna i 5.1 F5, F9, F10, 1, 2, 3a, 3b och 5a.",
+      "forval": "Ledaren kör den, granskaren intygar",
+      "fore": "5.1 F9"
+    },
+    {
+      "nr": 7,
+      "vad": "Rätta målbilden och protokollet",
+      "detalj": "Målbilden rad 367 och avsnitt 14 fråga 3 säger att Director och OpenClaw kör för 32 USD i månaden, men de är pausade. Protokollet rad 149 likaså. Målbilden rad 283 och 503 (studions projekt), 322 (provens plats) och 426 (skobeviset). Nionde slaget filmklipp i trädet.",
+      "forval": "En textändring i 5.1 F4",
+      "fore": "5.1 F4"
+    },
+    {
+      "nr": 8,
+      "vad": "Etapp 4:s dörrar kan ändras igen",
+      "detalj": "dorrar.md ändrades två gånger medan planerna rättades. Dörrarna här är stämda mot 21.44.",
+      "forval": "Kör om namnjämförelsen",
+      "fore": "5.0 PR 2 och 5.2 PR 0"
+    },
+    {
+      "nr": 9,
+      "vad": "Första uppladdningen flyttar till etapp 6",
+      "detalj": "Etapp 4 lägger förarbetet före skyddad och tre gamla fall (studio-admin-api rad 285, 302 och 316) i etapp 5 steg 1. Etapp 5 laddar inte upp något.",
+      "forval": "Flytta raderna",
+      "fore": "Etapp 5 steg 1"
+    },
+    {
+      "nr": 10,
+      "vad": "Rättigheterna till rörelserna",
+      "detalj": "159 av 215 spår är oklara (148 mätt, 11 räknat). Spärren stoppar skarp drift, inte demo.",
+      "forval": "Inget nu. Tas före riktiga pengar",
+      "fore": "Etapp 7"
+    },
+    {
+      "nr": 11,
+      "vad": "Avvikelser från flyttlistan att godkänna",
+      "detalj": "5.0 avgörande 5 och 13. 5.2 avgörande 1 och 6. 5.3 avgörande 1, 2, 5, 6, 9, 12 och 13.",
+      "forval": "Godkänn",
+      "fore": "Etapp 5 startar"
+    },
+    {
+      "nr": 12,
+      "vad": "Sju frågor till ägaren",
+      "detalj": "Står i PLAN-5.md med förval. Fråga 1, 2 och 4 behövs först.",
+      "forval": "Se PLAN-5.md",
+      "fore": "5.0 PR 3a"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "fynd": [
+    {
+      "id": "R1",
+      "allvar": 5,
+      "var": "plan-5-2.md rad 91-96 (steg 6); plan-5-0.md rad 254 och 270; etapp 4:s dorrar.md rad 85 och 450-452; stommens grund/databas/transaktion.ts (skapaTx och slutet av transaktion())",
+      "vad": "Regel 8. Bordssidan läser scenen sist och lovar att bordet öppnar platt om det inte går. Läses scenen i samma ögonblicksbild som prövningen (argumentet las i provaSida) går löftet inte att hålla: ett databasfel förgiftar transaktionen även om det fångas, och transaktion() kastar originalfelet på slutet. Då blir hela sidan ett fel, och spelaren når inte sin pågående hand för att en bild inte gick att läsa. Utfallet på servern påverkas inte, men beslut kan gå på tid. Läst i koden, inte kört.",
+      "forslag": "Skriv i 5.2 PR 3 att scenen läses i en egen transaktion efter provaSida, aldrig i dess las, och att ett fel där ger scen: null. Prov som ska ses falla: rollen webb saknar läsrätt på studio.scene_versions, och bordssidan svarar ändå med ett platt bord och bordets id."
+    },
+    {
+      "id": "R2",
+      "allvar": 4,
+      "var": "plan-5-1.md rad 155, 323 (F5) och 284; plan-5-1.md rad 88, 113, 117 och 119; MALBILD.md rad 138 och 271; games-kopian rorelser/rigg; casino scenen/rum.json",
+      "vad": "Regel 10. F5 flyttar figurmodellen med sina prov 'utan nytt beteende', men filerna bär ett verkligt förnamn i kommentarerna, ofta med ordagranna citat. En sökning på nio namn gav träffar på 27 rader i 5 av de 16 filerna i mappen (mätt, skiftläge spelar ingen roll). Av de 27 träffarna är 16 ägarens förnamn och 11 namnet på en äldre källa som bygger på förnamnet. Casinos förlagor har samma sak: sko-och-lada.ts 11, rum.json 20 och scen.mjs 10 träffar, de sista ett dealernamn (mätt). rum.json bär också leverantörens uppdrags-id:n i sex fält. Planen räknar upp 'Inget personnamn' som ett prov, men målbilden säger att ingen maskin i repot kan fälla namn. Repot är publikt och historiken skrivs inte om.",
+      "forslag": "Lägg ett steg först i F5, PR 1, PR 2 och PR 3: tvätta kommentarer, prov och id:n innan första committen. Kör målbildens lokala namnlista utanför Git mot hela diffen, med noll träffar som krav, och låt granskaren intyga det i PR:en. Stryk raden som automatiskt prov. Ur rum.json följer bara bildens källa, licens, ljus och horisont med, aldrig fälten task och filmTask."
+    },
+    {
+      "id": "R3",
+      "allvar": 4,
+      "var": "plan-5-0.md rad 41, 287 och 309; plan-5-3.md rad 136, 139 och 168; stommens verktyg/form.ts rad 15 (RUTT)",
+      "vad": "Regel 6. Den nya regeln i form.ts prövar bara page.tsx. Bolagets layout.tsx ska ändå göra 'Session på servern', byte av bolag och nekad vy, alltså läsa bolagets namn och roll. En layout som läser data utan prövning går igenom grinden. Next kör dessutom inte om en layout vid varje byte av sida, så ett skydd där räcker inte. Samma lucka gäller andra filer i app/ som ger ett svar eller läser data, till exempel error, not-found och bild- eller metadatafiler.",
+      "forslag": "Låt form.ts neka att layout.tsx, template.tsx, loading.tsx, error.tsx, not-found.tsx och default.tsx importerar en grund-dörr som inte är ren, eller sida.ts. Bolagets namn, roll och meny skickas in av sidan, som är skyddadSida, till ett skal i delar/. Neka metadatafiler som svarar själva (sitemap, manifest, opengraph-image) tills någon behövs. Ett prov per fall i form.test.ts."
+    },
+    {
+      "id": "R4",
+      "allvar": 4,
+      "var": "dorrar-5.md rad 116 (rad 4 i del 2); plan-5-0.md rad 254 och 271; etapp 4:s dorrar.md rad 437 och 451",
+      "vad": "Regel 6. I provaSida är vy frivillig, och beslutet är att utelämnad vy betyder kontots första vy. Glömmer någon vy på en chefssida släpps ett konto med bara vyn Utvecklare in till ekonomi, saldon och spelare. Inget larmar: ordet skyddadSida finns, så grinden är grön. I dag delas bara rollen admin ut, så luckan blir verklig först när chief och developer delas ut. Rutternas Krav har redan rätt form, där vy måste skrivas ut. Sidorna saknar också ratt, som rutterna kräver.",
+      "forslag": "Gör vy obligatorisk för ytan scout också i provaSida och skyddadSida, med samma värden som i Krav: chef, utvecklare eller valfri. Bara rollvalet skriver valfri. Ta med ratt på samma sätt. Beställ det i steg 4 del B i stället för raden i LAS-MIG, och låt provet per kontotyp ha en developer mot varje /chef-adress."
+    },
+    {
+      "id": "R5",
+      "allvar": 4,
+      "var": "etapp 4:s dorrar.md rad 335-356 (bolagsrapport, spelarlista, pengajournal, antalSpelare) och rad 482; plan-5-3.md rad 256 och 382; MALBILD.md rad 134; dorrar-5.md rad 117",
+      "vad": "Regel 6 kräver en prövad aktör för bolagets data. Rapportens dörrar tar ett bolagId men ingen aktör: bolagsrapport, spelarlista, antalSpelare och pengajournal. Detsamma gäller nya lasSpelnamn. Planen säger att läsningarna 'alltid tar bolaget ur sessionen', men bolaget står i adressen (/spelbolag/[bolag]), och det är bara ett eget anrop till bolagBakom som binder ihop dem. En rapportsida som är skyddadSida men glömmer bolagBakom visar ett annat bolags pengar, och grinden ser det inte. Bara provtabellen över rutter fångar det.",
+      "forslag": "Bygg skyddadBolagssida(ratt, las) och skyddadBolagsrutt(ratt, gor) i 5.3 PR 1. De kör bolagBakom först och lämnar ut det prövade bolaget. Låt form.ts kräva dem för varje page.tsx under app/spelbolag/[bolag]/ och varje rutt under app/api/spelbolag/[bolag]/. Rätta meningen på rad 382. Provet: bolag A mot bolag B:s rapport ger samma svar som ett okänt bolag."
+    },
+    {
+      "id": "R6",
+      "allvar": 4,
+      "var": "dorrar-5.md rad 119 och 176; plan-5-1.md rad 175, 333 och 359; MALBILD.md rad 210 och 443; etapp 4:s dorrar.md rad 457",
+      "vad": "Dealerworkern ska enligt målbilden varken se konton, pengar eller spel. Planen lägger startkommandot i tjanster/dealerworker/jobb och ger paketet grund-konton och grund-publicering, plus en anslutning som rollen webb. Den koden och beroendena följer sedan med i containern i etapp 6, och ingen grind säger ifrån. Dörren stämmer inte heller: loggaIn ligger i grund-konton, inte i ./kanal, som är det enda dorrar-5 släpper in.",
+      "forslag": "Dela kommandot. Startinnehållet läses in med bara rollen studio och stannar i dealerworkern. Tilldelningen till Scout och provbolaget görs med chefens knapp (5.3 PR 2), och i proven och lokalt med fixturen. Stryk rad 7:s tillägg för dealerworkern i dorrar-5 och lägg laser_aldrig för grund/konton, grund/bolag, grund/planbok, grund/publicering, grund/spelbord och spel/*/spelbord på tjanster/dealerworker i granser.json."
+    },
+    {
+      "id": "R7",
+      "allvar": 3,
+      "var": "plan-5-3.md rad 169, 189, 324 och 330; plan-5-0.md rad 270; etapp 4:s dorrar.md rad 85",
+      "vad": "Samma fel som R1 på chefens översikt. Planen säger att varje källa läses för sig och att delar/las.ts gör en misslyckad läsning till null, medan resten visas. Ligger läsningarna i skyddadSidas ögonblicksbild faller alla läsningar efter det första databasfelet, och sedan hela sidan. Då kan Kunde inte läsas aldrig visas på en enskild rad. Provet i planen kastar ett fel ur en läsning och kan bli grönt utan att pröva ett riktigt databasfel.",
+      "forslag": "Bestäm i 5.0 PR 2 en regel för sida.ts: det som måste stämma ihop läses i las, det som får saknas läses i en egen transaktion per källa efter prövningen. Låt provet i 5.3 PR 4 ta bort läsrätten på en tabell i provdatabasen i stället för att kasta ett påhittat fel."
+    },
+    {
+      "id": "R8",
+      "allvar": 3,
+      "var": "plan-5-1.md rad 221-222; plan-5-3.md rad 288",
+      "vad": "lasValbaraScener(db, sceneIds | null) ger alla scener när argumentet är null, och tar ingen aktör. Bolagets sida och chefens sida använder samma dörr. Skickar bolagets sida null, till exempel för att listan över tilldelade inte gick att läsa och blev null (delar/las.ts gör just det), får bolaget se namn, rättighet och stillbild för varje scen, också andras och osläppta.",
+      "forslag": "Dela dörren i två: lasScenval(db, sceneIds), där en tom lista ger tomt svar, och lasAllaScener(db), som bara chefens sidor får anropa. Prov: bolagets sida med en oläst tilldelning visar Kunde inte läsas och ingen scen."
+    },
+    {
+      "id": "R9",
+      "allvar": 3,
+      "var": "plan-5-1.md rad 34, 172 och 266-299; plan-5-0.md rad 81-117 och 310; scenytan.md rad 148 och 255; MALBILD.md rad 134",
+      "vad": "Regel 6. Planen säger att den lägger in sidan för steg 4 'och dess rutter', men ingen plan räknar upp studions rutter. Webbens tolv rutter har en tabell med skydd och dörr, studion har ingen. Minst två behövs enligt scenytan.md: spåren till Prova egen docka och provrundan. Planen har bara ett exempel på krav, för läsning, och inget prov visar att spelare, bolag och ett konto med bara vyn Chef får nej från dem. Spåren ligger i det privata lagret, så ett glömt skydd lämnar ut dem.",
+      "forslag": "Lägg en tabell i plan 5.1 som den i 5.0: väg, metod, skydd, rätt, indata, dörr. Kör provet varje adress mot varje kontotyp också mot studions rutter, i PR 3 för filerna och i PR 6 för provrundan. Provrundans svar byggs av synligtLage eller en egen tillåten lista, så att det dolda kortet inte kan följa med ett nytt fält."
+    },
+    {
+      "id": "R10",
+      "allvar": 3,
+      "var": "plan-5-1.md rad 19, 20, 28 och 331; plan-5-0.md rad 41",
+      "vad": "Provsidan har ingen plats. Läggs den som en sida i ytor/studio eller ytor/webb byggs den med och ligger öppen på den publika adressen, eftersom appen byggs av sig själv från main. Den visar dockan och rörelserna. Läggs den i visning/scen3d blir den en del av paketet som spelaren laddar. Planen säger också att bilden 'ligger i varje PR', utan att säga hur. En .png i Git fälls av verktyg/repo.ts.",
+      "forslag": "Lägg sidan i prov/klick, som ligger utanför lagren och aldrig byggs av Vercel, och starta den med ett kommando på localhost. Skriv att bilderna är artefakter från CI-jobbet och aldrig filer i Git."
+    },
+    {
+      "id": "R11",
+      "allvar": 3,
+      "var": "plan-5-2.md rad 386 och 399; plan-5-1.md rad 279; MALBILD.md rad 136 och 324",
+      "vad": "Regel 8 har ett bestämt prov: klippväljaren kastar fel eller hittar inget klipp mitt i en runda, och saldo, journal och kvitto blir ändå desamma. Det är ett av de tre kvalitetskraven som ska finnas innan en scen läggs ut. Planerna provar att knappar och kort följer klockan när uppspelaren krånglar, och att saldot stämmer när nätet bryts. Ingen rad för ihop de två: valj-rorelse som kastar mot den riktiga spelservern.",
+      "forslag": "Lägg en rad i 5.2 PR 6, i prov/hand: samma hand med samma frö körs två gånger, en gång med fungerande klippval och en gång där momentUr och uppspelaren kastar vid varje moment. Saldo, journal, avräkning och kvitto jämförs rad för rad. Provet ska ses falla genom att klientens kommando får vänta på klippet."
+    },
+    {
+      "id": "R12",
+      "allvar": 3,
+      "var": "plan-5-0.md rad 281, 282, 369 och 379; MALBILD.md rad 218 och 283",
+      "vad": "Skyddet mellan studion och pengarna vilar på att varje app har sin egen databasroll. Planen vet inte om miljövariabler delas mellan tjänsterna i samma Vercel-projekt, och kontrollerar det först i 5.0 PR 4. Då ligger webbens databasadress och ingressens hemlighet redan i projektet sedan PR 2. Att studion 'bara läser sina egna namn' är ingen gräns: ett fel i studion når det som ligger i processens miljö. Realtidskanalen ligger i samma projekt och har samma fråga.",
+      "forslag": "Flytta kontrollen till före 5.0 PR 2: ett förhandsbygge där en ofarlig variabel sätts för webben, och studion och kanalen svarar om de ser namnet, aldrig värdet. Delas de blir studion ett eget projekt från början. Då behöver sidkartan inte ändras, bara omskrivningen av /studio."
+    },
+    {
+      "id": "R13",
+      "allvar": 2,
+      "var": "plan-5-0.md rad 94; dorrar-5.md rad 49, 60 och 61; etapp 4:s dorrar.md rad 589-594 och 710-715",
+      "vad": "Rutten GET /api/spelare/scen räknar upp lasSpelversion, provaSpelartilltrade och lasPublikScen. Tillträdet kräver spelets läge, spelarens bolag, valuta och status, och inget av det finns i Spelversion. Med de dörrar som står på raden går prövningen bara att göra med ett inskrivet läge. dorrar-5 säger dessutom att lasAktuellVersion bara används i PR 3.",
+      "forslag": "Skriv rutten som bordssidans steg 4: spelet ur lasAktuellVersion, bolagen ur lasBolag, spelaren ur hamtaSpelare med id ur sessionen, sedan provaSpelartilltrade och sist scenen i en egen läsning (R1). Neka en version som är högre än den aktuella. Lägg till PR 7 på raderna i dorrar-5."
+    },
+    {
+      "id": "R14",
+      "allvar": 2,
+      "var": "plan-5-0.md rad 288; plan-5-1.md rad 139, 140 och 258; stommens granser.json rad 29-38 och verktyg/granser.ts rad 377-391 och 518-532; etapp 4:s dorrar.md rad 1143",
+      "vad": "Två luckor i det som ska fälla brott mot regel 7. (1) aldrig_i_webblasaren räknar upp filer med namn. Etapp 5 lägger nya serverfiler bredvid: grund/filer/pekare.ts, innehall/dockor/latt.ts och verktygspaketet sharp. F4 ändrar bara förbudet mot figurmodellen, inte mot bakningen (innehall/rigg/baka.ts). (2) Regeln att studion inte läser grund/planbok prövas bara på direkta importer. Drar en annan dörr in planboken märks det inte, till exempel om provhand börjar läsa koordinatorn.",
+      "forslag": "Lägg de tre i aldrig_i_webblasaren i den PR som skapar filen, och baka.ts bredvid figurmodellen i F4:s förbud per klient, eftersom studion får räkna rörelser i fliken men spelaren aldrig. grund/filer/bildform.ts får en egen ren dörr, eftersom Lägg till körs i fliken. Låt granser.ts följa hela kedjan för ytor/studio på samma sätt som för spelservern, med ett prov där provhand läser planboken genom en mellanfil."
+    },
+    {
+      "id": "R15",
+      "allvar": 2,
+      "var": "plan-5-1.md rad 277, 278 och 280; MALBILD.md rad 322; scenytan.md rad 249; stommens verktyg/granser.ts rad 377-391",
+      "vad": "Regel 1. Provens plats saknas i planen, och de äldre underlagen pekar fel. Täckningen jämför standard-1 med spelets handlingar, och provet av docka mot film börjar i spelets händelser. Målbilden lägger det senare i visning/scen3d/prov och scenytan i innehall/rorelsescheman/prov. Ingen av de mapparna får läsa spel, och grinden gör inget undantag för prov som läser uppåt.",
+      "forslag": "Skriv platsen på varje rad i planen: täckningen i spel/blackjack/prov, och samma händelser genom båda uppspelarna i spel/blackjack/klient/prov. I visning/scen3d/prov ligger bara prov som börjar i färdiga Moment. Rätta målbildens rad 322 i samma PR."
+    }
+  ]
+}
