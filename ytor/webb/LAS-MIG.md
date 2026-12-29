@@ -9,6 +9,7 @@ Spelarens, bolagets och chefens sidor. Stommen har en enda sida, som säger att 
 | `npm run bygg` | Bygger sidan med Turbopack |
 
 - Säkerhetsrubrikerna står i `next.config.ts`. En sida med knappar eller formulär ska dessutom neka att visas i en ram på en annan sajt (`frame-ancestors 'self'`). Lägg till den rubriken med den första sådana sidan.
+- `@tailwindcss/postcss` är inlagt men används inte än. Det slås på med stilfilen i [utseendet](../../visning/utseende/LAS-MIG.md), och de två ska ha samma version av Tailwind.
 - `next build` kan skriva i `tsconfig.json` om något som Next kräver saknas. Checka in ändringen i så fall.
 
 ## Vercel
