@@ -1,0 +1,22 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "allt:F1-1",
+      "hur": "Stämmer. En jämförelse av package-lock.json mot förra commiten visar att @types/react och csstype gick från dev till devOptional och att detect-libc inte längre är optional. del-allt.json är rättad. Inget prov, eftersom felet bara fanns i kvittots text."
+    }
+  ],
+  "avvisade": [
+    {
+      "id": "allt:TILL-LEDAREN-1",
+      "varfor": "Gäller inte leveransen. Ingen fil i den är berörd. Punkten är lämnad till ledaren utanför repot."
+    }
+  ],
+  "kvar_for_ledaren": [
+    "PR 1 behöver raden \"jsx\": \"react-jsx\" i rotens tsconfig.json, annars faller .tsx-filer i visning/ i typkontrollen.",
+    "PR 1: lägg @scout/visning-utseende 0.0.0 i ytor/webb och react 19.3.0 i visning/utseende, och fyll exports.",
+    "package-lock.json: den gren som går in sist kör npm install på nytt."
+  ],
+  "kontroll": "grön: npm run kontroll, 87 prov, 86 gröna, 0 röda, 1 överhoppat (provet av varje commit, som kräver en basgren)",
+  "bygg": "grön: npm run bygg bygger webben och realtidskanalen"
+}

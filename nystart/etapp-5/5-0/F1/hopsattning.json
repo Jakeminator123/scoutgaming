@@ -1,0 +1,18 @@
+{
+  "kontroll": "grön: typer, lint, granser, form och prov. Leveransen har inga egna prov. Hela repots prov kördes tre gånger med samma svar: 7 filer, 87 prov, 86 gröna, 0 röda, 1 överhoppat (provet av varje commit, som kräver en basgren)",
+  "bygg": "grön: npm run bygg bygger webben och realtidskanalen",
+  "prov": { "filer": 0, "fall": 0 },
+  "rader": 76,
+  "syns": "Inget. Startsidan är oförändrad. Dörren prövades i en tillfällig kopia som är borttagen: webben läste en knapp och en stilfil ur @scout/visning-utseende, med ikon, sammansatta klasser och de tre typsnitten. Installationen ur vercel.json och bygget gick igenom, rätt klass hamnade i sidan och tre latinska typsnittsfiler följde med.",
+  "rattat": [],
+  "kvar": [
+    "Nästa leverans (PR 1): lägg @scout/visning-utseende 0.0.0 i ytor/webb och react 19.3.0 i visning/utseende, fyll exports, skapa postcss-inställningen och kör npm install. Prövat i kopian. Utan react fäller granser importen.",
+    "Bygget är bara kört på Windows. Låsfilen har också Linuxpaketen för Tailwind och lightningcss, men de är inte körda."
+  ],
+  "till_ledaren": [
+    "PR 1 behöver en rad i rotens tsconfig.json: \"jsx\": \"react-jsx\". Rotens typkontroll läser visning/, och utan raden faller varje .tsx-fil där med TS17004. Med raden gick kontrollen igenom i kopian. Förplanen ger inte PR 1 den filen, så den behöver ett uttryckligt ja.",
+    "granser.json är inte ändrad.",
+    "package-lock.json: 47 nya poster, inga borttagna och inga ändrade versioner. Tre befintliga poster fick ändrade flaggor: @types/react och csstype gick från dev till devOptional, och detect-libc är inte längre optional. Posten för ytor/webb fick beroendet. Alla nya paket kommer från npm-registret och inget har installationsskript.",
+    "Licenser att känna till: typsnitten har OFL-1.1 och lightningcss, som bara används vid bygget, har MPL-2.0."
+  ]
+}
