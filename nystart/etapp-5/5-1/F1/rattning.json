@@ -1,0 +1,11 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Granskningen gav inga fynd, så inget i leveransen är ändrat efter hopsättningen. Punkterna till ledaren i hopsattning.json och del-allt.json gäller fortfarande.",
+    "Leveransen har inga egna prov, eftersom den inte har någon kod. Det första provet kommer med PR 1."
+  ],
+  "kontroll": "npm run kontroll: grön. 87 fall, 86 gröna, 0 röda, 1 överhoppat (det tillåtna undantaget när ingen basgren är känd).",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)"
+}
