@@ -17,6 +17,7 @@ export type Installning = {
   lager: string[];
   mappar: Record<string, Rad>;
   rena: string[];
+  utan_egen_slump: string[];
   aldrig_i_webblasaren: string[];
   /** Per mapp: det som mappens kod aldrig når, inte ens genom en annan fil. */
   nar_aldrig: Record<string, string[]>;
@@ -317,6 +318,12 @@ const ORENT: { monster: RegExp; vad: string }[] = [
   { monster: new RegExp(`${GLOBAL}globalThis\\b`), vad: 'globalThis når klockan, nätet och slumpen' },
   { monster: new RegExp(`${GLOBAL}(?:eval|Function)\\s*\\(`), vad: 'kod som skapas när den körs går inte att pröva' },
 ];
+
+// Koden runt kärnan är inte ren, men den drar aldrig ett utfall själv. randomBytes och randomUUID ger engångstal och id
+// och är tillåtna. Namnen söks också i strängar, så att crypto['randomInt'] fälls. Math är bara tillåtet med en utskriven medlem.
+const EGEN_SLUMP = [/\bMath\s*(?:\?\.|\.)\s*random\b|\bMath\b(?!\s*(?:\?\.|\.)\s*[\w$])/g, /\b(?:randomInt|randomFill(?:Sync)?|getRandomValues)\b/g] as const;
+// Det som gör en port förutsägbar. Bara grund/slump och prov får använda orden.
+const FORUTSAGBAR = /\b(?:createRng|allowDeterministic)\b/g;
 // Med ett annat namn på import.meta.url syns inte längre vilka filer new URL hämtar.
 const LADDAR_MODUL = /(?<![\w$.])require\s*\(|\b(?:createRequire|getBuiltinModule)\b|(?<![=!<>])=\s*import\s*\.\s*meta\s*\.\s*url\b/g;
 
@@ -457,7 +464,9 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     if (plats(fran) < 0) return undefined;
     const [a, b] = [fran, till].map((sokvag) => del(over ? sokvag : posix.dirname(sokvag))) as [string, string];
     const egna = rader(fran, over);
-    if (egna.some((rad) => nagon(rad.laser_aldrig, till))) return { regel: 1, text: `${a} läser aldrig ${b}.` };
+    const forbud = egna.flatMap((rad) => rad.laser_aldrig).filter((monster) => passar(monster, till));
+    // Gäller förbudet en enda fil är resten av mappen tillåten. Då ska felet peka ut filen.
+    if (forbud.length > 0) return { regel: 1, text: `${a} läser aldrig ${forbud.every((monster) => KOD.test(monster)) ? till : b}.` };
     if (!prov && !over && arProv(till)) return { regel: 1, text: `${a} läser ett prov, ${till}. Bara prov läser prov.` };
     if (plats(till) < 0) {
       return prov && till.startsWith('prov/') ? undefined : { regel: 1, text: `${a} läser ${till}, som ligger utanför lagren.` };
@@ -491,6 +500,14 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     if (iLager && !prov) {
       for (const traff of last.mask.matchAll(LADDAR_MODUL)) {
         fall(2, fil, radFor(kalla, traff.index), 'Koden laddar en modul utan import, och det går inte att pröva.');
+      }
+      for (const traff of fil.startsWith('grund/slump/') ? [] : last.kod.matchAll(FORUTSAGBAR)) {
+        fall(3, fil, radFor(kalla, traff.index), `${traff[0]} hör till grund/slump och prov. Ta emot slumpporten som argument.`);
+      }
+      if (nagon(installning.utan_egen_slump, fil)) {
+        for (const traff of [...last.mask.matchAll(EGEN_SLUMP[0]), ...last.kod.matchAll(EGEN_SLUMP[1])]) {
+          fall(3, fil, radFor(kalla, traff.index), 'Egen slump. Utfall dras bara ur slumpporten som skickas in.');
+        }
       }
     }
     const egnaKanter: Kant[] = [];

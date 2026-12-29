@@ -1,17 +1,18 @@
 // Insatsnivåerna, prövningen av spelets val och bordets tider.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { deterministicRandom } from '@scout/prov-fixtur/slump';
 import { newGame, step } from '../karna/regler.ts';
-import { ROOM_LIMIT_PRESETS, validateRoomGameConfig } from '../kontrakt/granser.ts';
-import type { Insatsgranser } from '../kontrakt/granser.ts';
+import { ROOM_LIMIT_PRESETS, spelgranser, validateRoomGameConfig } from '../kontrakt/granser.ts';
+import type { Gransniva, Insatsgranser, Spelgranser } from '../kontrakt/granser.ts';
 import * as nivamodulen from '../kontrakt/gransnivaer.ts';
 import type { Farg, Valor } from '../kontrakt/lage.ts';
-import { ROOM_GAME_TIMERS, RORELSETIDER } from '../kontrakt/tider.ts';
+import { ROOM_GAME_TIMERS, RORELSETIDER, speltider } from '../kontrakt/tider.ts';
 
 const { formatAmount, roomLimitProfileNote, roomLimitProfiles } = nivamodulen;
 const NIVAER = Object.entries(ROOM_LIMIT_PRESETS);
+const NIVANAMN = Object.keys(ROOM_LIMIT_PRESETS) as Gransniva[];
 const NEKAD = { message: 'studio_invalid_room_game_config', code: 'studio_invalid_room_game_config', statusCode: 422 };
 
 test('de tre nivåerna har exakt de här talen, i den här ordningen', () => {
@@ -59,18 +60,57 @@ function belopp(limits: { min: number; max: number; sideMax: number }, main: num
   return steg.flatMap((utfall) => utfall.effects.map((effekt) => effekt.amount));
 }
 
-test('nivåerna och kärnan räknar i marker: en udda insats ger halva marker, som är hela ören först efter gånger 100', () => {
+test('spelgranser ger varje nivå i hela ören, med spelversionens namn', () => {
+  // Skrivet för hand, aldrig räknat ur ROOM_LIMIT_PRESETS: en faktor hundra åt något håll ska fälla en rad här.
+  const facit: Spelgranser[] = [
+    { forval: 'casual', minMinor: 100, maxMinor: 50_000, sidoMaxMinor: 5_000, pafyllningMinor: 50_000, markerMinor: [100, 500, 1_000, 2_500, 5_000, 10_000] },
+    { forval: 'prive', minMinor: 500, maxMinor: 200_000, sidoMaxMinor: 20_000, pafyllningMinor: 100_000, markerMinor: [500, 1_000, 2_500, 5_000, 10_000, 50_000] },
+    { forval: 'high', minMinor: 10_000, maxMinor: 2_500_000, sidoMaxMinor: 100_000, pafyllningMinor: 5_000_000, markerMinor: [10_000, 50_000, 100_000, 500_000, 1_000_000, 2_500_000] },
+  ];
+  assert.deepEqual(NIVANAMN.map(spelgranser), facit);
+});
+
+test('spelgranser nekar en okänd nivå, och en ändrad kopia når aldrig kontraktet', () => {
+  for (const niva of ['custom', '', '__proto__', 'constructor', 'Låg', ['prive'], null, undefined]) {
+    assert.throws(() => spelgranser(niva as never), NEKAD, String(niva));
+  }
+  (spelgranser('casual').markerMinor as number[]).push(1);
+  assert.equal(spelgranser('casual').markerMinor.length, 6);
+  assert.equal(ROOM_LIMIT_PRESETS.casual.chips.length, 6);
+});
+
+test('marker räknas om till ören på exakt ett ställe', () => {
+  const rot = new URL('../', import.meta.url);
+  const OMRAKNING = /[*/]\s*(?:100n?|1e2|0\.01)\b|\b(?:100n?|1e2|0\.01)\s*[*/]/g;
+  const stallen = ['kontrakt', 'karna', 'spelbord'].flatMap((mapp) => {
+    const plats = new URL(`${mapp}/`, rot);
+    if (!existsSync(plats)) return [];
+    return readdirSync(plats, { recursive: true, encoding: 'utf8' }).filter((namn) => namn.endsWith('.ts')).flatMap((namn) => {
+      const kod = readFileSync(new URL(namn.replaceAll('\\', '/'), plats), 'utf8').replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, '');
+      return (kod.match(OMRAKNING) ?? []).map(() => `${mapp}/${namn}`);
+    });
+  });
+  assert.deepEqual(stallen, ['kontrakt/granser.ts']);
+});
+
+test('kärnan i ören: varje marker ger hela ören i försäkring och blackjack', () => {
   const FORSAKRING: [Valor, Farg][] = [['9', '♠'], ['A', '♦'], ['8', '♣'], ['K', '♥']];
   const BLACKJACK: [Valor, Farg][] = [['A', '♠'], ['9', '♦'], ['K', '♣'], ['8', '♥']];
-  for (const [namn, { min, max, sideMax }] of NIVAER) {
-    const udda = min % 2 ? min : min + 1;
-    const marker = [...belopp({ min, max, sideMax }, udda, FORSAKRING), ...belopp({ min, max, sideMax }, udda, BLACKJACK)];
-    assert.deepEqual(marker, [udda, udda * 0.5, udda * 1.5, udda, udda * 2.5], namn);
-    for (const tal of marker) assert.ok(Number.isSafeInteger(tal * 100), `${namn}: ${tal} marker är inte hela ören`);
-    // Spelversionens gränser är i ören. Skickas de in som de är blir samma rundor halva ören, och dem nekar plånboken.
-    const oren = { min: min * 100, max: max * 100, sideMax: sideMax * 100 };
-    const fel = [...belopp(oren, oren.min + 1, FORSAKRING), ...belopp(oren, oren.min + 1, BLACKJACK)];
-    assert.equal(fel.filter((tal) => !Number.isInteger(tal)).length, 3, `${namn}: försäkringen och båda utbetalningarna`);
+  for (const niva of NIVANAMN) {
+    const { minMinor, maxMinor, sidoMaxMinor, markerMinor } = spelgranser(niva);
+    const limits = { min: minMinor, max: maxMinor, sideMax: sidoMaxMinor };
+    for (const insats of new Set([minMinor, ...markerMinor, maxMinor])) {
+      const oren = [...belopp(limits, insats, FORSAKRING), ...belopp(limits, insats, BLACKJACK)];
+      assert.deepEqual(oren, [insats, insats * 0.5, insats * 1.5, insats, insats * 2.5], niva);
+      for (const tal of oren) assert.ok(Number.isSafeInteger(tal), `${niva}: ${tal} är inte hela ören`);
+    }
+    // En insats som någon räknat i marker når inte gränsen, och en som räknats om två gånger går över den.
+    for (const fel of [minMinor / 100, maxMinor * 100]) {
+      assert.throws(() => belopp(limits, fel, BLACKJACK), { code: 'INVALID_STAKE' }, `${niva}: ${fel}`);
+    }
+    // Kärnan nekar inte ett udda antal ören, fast försäkringen och utbetalningarna då blir halva. Det gör spelbordet.
+    const udda = [...belopp(limits, minMinor + 1, FORSAKRING), ...belopp(limits, minMinor + 1, BLACKJACK)];
+    assert.equal(udda.filter((tal) => !Number.isInteger(tal)).length, 3, `${niva}: försäkringen och båda utbetalningarna`);
   }
 });
 
@@ -119,7 +159,7 @@ test('ett val som inte är exakt språk och nivå nekas med 422', () => {
 // Det gamla fallet ur room-limit-profiles.test.mjs.
 test('de tre nivåerna visar kontraktets tal och bara insatser: ingen plats och ingen bild', () => {
   const nivaer = roomLimitProfiles();
-  assert.deepEqual(nivaer.map((rad) => [rad.id, rad.label]), [['casual', 'Casual'], ['prive', 'Privé'], ['high', 'High']]);
+  assert.deepEqual(nivaer.map((rad) => [rad.id, rad.label]), [['casual', 'Låg'], ['prive', 'Mellan'], ['high', 'Hög']]);
   for (const rad of nivaer) {
     const niva = ROOM_LIMIT_PRESETS[rad.id];
     assert.deepEqual([rad.min, rad.max, rad.sideMax, rad.chips, rad.refill], [niva.min, niva.max, niva.sideMax, [...niva.chips], niva.refill]);
@@ -142,6 +182,11 @@ test('insatserna skrivs på svenska, och en ändrad kopia når aldrig kontraktet
 
 test('spelaren har 20 sekunder att satsa och 15 att välja', () => {
   assert.deepEqual(ROOM_GAME_TIMERS, { betMs: 20000, actionMs: 15000 });
+});
+
+test('speltider ger spelversionens fyra tider, var och en ur sitt eget tal', () => {
+  assert.deepEqual(speltider(), { insatsMs: 20000, beslutMs: 15000, ledMs: RORELSETIDER.leadMs, kortMs: RORELSETIDER.cardMs });
+  assert.notEqual(RORELSETIDER.leadMs, RORELSETIDER.cardMs, 'är talen lika syns inte om de byter plats');
 });
 
 test('rörelsernas tider rymmer vändningen och det längsta givklippet, och är märkta som provtal', () => {

@@ -217,6 +217,37 @@ test('regel 1: dealerworkern når inte konton, pengar eller spel genom ett inneh
   assert.match(spel.text, /^spel\/blackjack\/kontrakt\/lage\.ts får aldrig nå tjanster\/dealerworker\./m);
 });
 
+test('regel 1: bara spelservern läser slumpens källa, och ingen utanför prov läser generatorn', () => {
+  const nekade = ['ytor/webb', 'visning/scen3d', 'innehall/bord', 'grund/spelbord', 'spel/blackjack/spelbord', 'tjanster/realtidskanal', 'tjanster/dealerworker'];
+  const mappar = [...nekade, 'tjanster/spelserver'];
+  const fall: [string, string[]][] = [['kalla', nekade], ['generator', mappar], ['kvitto', []]];
+  for (const [dorr, nekas] of fall) {
+    const svar = brott({
+      ...Object.assign({}, ...mappar.map((mapp) => paket(mapp.split('/').slice(0, 2).join('/'), ['grund/slump']))),
+      'grund/slump/generator.ts': 'export const dra = 1;\n',
+      ...Object.fromEntries(mappar.map((mapp) => [`${mapp}/a.ts`, `import * as x from '@scout/grund-slump/${dorr}';\nexport const y = x;\n`])),
+    });
+    const texter = svar.text.split('\n');
+    for (const mapp of mappar) {
+      const egna = svar.platser.flatMap(([regel, fil, rad], i) => (fil === `${mapp}/a.ts` ? [`${regel} ${rad} ${texter[i]}`] : []));
+      // Felet pekar ut filen, för resten av grund/slump är tillåten.
+      assert.deepEqual(egna, nekas.includes(mapp) ? [`1 1 ${mapp} läser aldrig grund/slump/${dorr}.ts.`] : [], svar.text);
+    }
+  }
+});
+
+test('regel 1: spelserverns egen rad gäller bredvid raden för alla tjänster', () => {
+  const fil = 'tjanster/spelserver/a.ts';
+  for (const [paketet, extra, beroende] of [
+    ['visning/scen3d', 'rita', 'visning-scen3d'], ['innehall/bord', 'matt', 'innehall-bord'], ['spel/blackjack/klient', 'valj-rorelse', 'spel-blackjack-klient'],
+  ] as const) {
+    const svar = brott({ ...paket('tjanster/spelserver', ['spel/blackjack', 'grund/slump', paketet]), [fil]: `import '@scout/${beroende}/${extra}';\nimport '@scout/grund-slump/kalla';\n` });
+    assert.ok(svar.platser.some(([regel, f, rad]) => regel === 1 && f === fil && rad === 1), svar.text);
+    assert.match(svar.text, new RegExp(`tjanster/spelserver läser aldrig ${paketet}\\.`));
+    assert.ok(!svar.platser.some(([, f, rad]) => f === fil && rad === 2), svar.text);
+  }
+});
+
 test('regel 1: inga cirklar, inte ens när granser.json släpper in båda', () => {
   const svar = brott({
     ...paket('innehall/bord', ['grund/databas', 'innehall/rorelser']),
@@ -403,6 +434,58 @@ test('regel 3: klocka, slump, nät, miljö och Node-moduler i ren kod', () => {
   inga({
     'spel/blackjack/karna/ok.ts':
       "import { createHash as hash } from 'node:crypto';\n// aldrig Math.random()\ntype Tid = Date;\ntype Lager = Record<string, (n: string) => string>;\nexport const ok = (lager: Lager, nu: number, t: Tid) =>\n  [lager.fetch('Date.now() fetch(x)'), new Date(nu), new Date('2026-01-01'), Date.UTC(2026, 1), Math.floor(1), structuredClone(hash), t instanceof Date];\n",
+  });
+});
+
+test('regel 3: kontraktet är lika rent som kärnan', () => {
+  for (const mapp of ['spel/blackjack/karna', 'spel/blackjack/kontrakt']) {
+    for (const kod of ['export const nu = () => Date.now();', "import { readFileSync } from 'node:fs';", 'export const m = () => process.env.NAMN;', "export const f = () => fetch('/x');"]) {
+      ettBrott({ [`${mapp}/fel.ts`]: `// kommentar\n${kod}\n` }, 3, `${mapp}/fel.ts`, 2, /Ren kod/);
+    }
+  }
+});
+
+test('regel 3: koden runt kärnan drar ingen egen slump', () => {
+  const fel = [
+    'export const a = () => Math.random();',
+    "export const a = () => Math['random']();",
+    'export const { random } = Math;',
+    'export const m = globalThis.Math;',
+    "import { randomInt as r } from 'node:crypto'; export const a = () => r(7);",
+    "import * as c from 'node:crypto'; export const a = () => c['randomInt'](7);",
+    "import { randomFillSync } from 'node:crypto';",
+    'export const a = () => crypto.getRandomValues(new Uint32Array(1));',
+  ];
+  for (const mapp of ['spel/blackjack/spelbord', 'grund/spelbord', 'tjanster/spelserver']) {
+    const fil = `${mapp}/a.ts`;
+    const egna = mapp === 'grund/spelbord' ? paket(mapp, ['grund/planbok', 'grund/slump']) : {};
+    const svar = brott({ ...egna, [fil]: `${fel.join('\n')}\n` });
+    assert.deepEqual(svar.platser, fel.map((_, i) => [3, fil, i + 1]), svar.text);
+    for (const text of svar.text.split('\n')) assert.match(text, /^Egen slump\. .*slumpporten/);
+    // Engångstal, id och vanlig matematik är inga utfall, och prov får slumpa.
+    inga({
+      ...egna,
+      [fil]: "import { randomBytes, randomUUID } from 'node:crypto';\n// aldrig Math.random() eller randomInt\nexport const id = () => [randomUUID(), randomBytes(32), Math.floor(1.5), 'Math.random'];\n",
+      [`${mapp}/a.test.ts`]: 'export const n = Math.random();\n',
+    });
+  }
+});
+
+test('regel 3: ingen utanför grund/slump och prov gör en slumpport förutsägbar', () => {
+  const fel = [
+    'export const port = { allowDeterministic: true };',
+    "export const port = { 'allowDeterministic': true };",
+    'export const a = (m: { createRng: () => void }) => m.createRng;',
+  ];
+  for (const fil of ['spel/blackjack/spelbord/a.ts', 'tjanster/spelserver/a.ts', 'grund/planbok/a.ts', 'ytor/webb/a.ts']) {
+    const svar = brott({ [fil]: `${fel.join('\n')}\n` });
+    assert.deepEqual(svar.platser, fel.map((_, i) => [3, fil, i + 1]), svar.text);
+    assert.match(svar.text, /allowDeterministic hör till grund\/slump och prov/);
+  }
+  inga({
+    'grund/slump/generator.ts': 'export const createRng = (val: { allowDeterministic?: true }) => val;\n',
+    'tjanster/spelserver/a.test.ts': 'export const port = { allowDeterministic: true };\n',
+    'prov/fixtur/slump.ts': 'export const port = { allowDeterministic: true };\n',
   });
 });
 

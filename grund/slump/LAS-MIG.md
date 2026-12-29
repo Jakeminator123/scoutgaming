@@ -38,11 +38,13 @@ All slump som avgör ett spelutfall dras här, på servern, och varje dragning f
 |---|---|---|
 | `createRng` | `seeded` och `replay`, också med flaggan | När `NODE_ENV` är `production` |
 | `journaledDraw` | Varje generator som inte är `secure`, vem som än byggt den, om porten inte bär `allowDeterministic: true` | Alltid. `kvitto.ts` är ren och läser aldrig miljön |
-| `granser.json` | Att `kalla` eller `generator` läses av `ytor`, `visning`, `innehall`, `grund/spelbord` eller en speltyps `spelbord`, och att `generator` läses av `tjanster` | I `npm run granser`. `karna` och `kontrakt` stoppas av regeln om ren kod |
+| `granser.json`, raderna i `mappar` | Att `kalla` läses av någon annan än spelservern: `ytor`, `visning`, `innehall`, `grund/spelbord`, en speltyps `spelbord`, realtidskanalen och dealerworkern. `generator` nekas dem och alla tjänster | I `npm run granser`. `karna` och `kontrakt` stoppas av regeln om ren kod |
+| `granser.json`, listan `utan_egen_slump` | `Math.random`, `randomInt`, `randomFill` och `getRandomValues` i spelservern, `grund/spelbord` och en speltyps `spelbord` | I `npm run granser` |
+| `verktyg/granser.ts` | Orden `createRng` och `allowDeterministic` i all kod utom den här mappen och prov | I `npm run granser` |
 
 - De två första kastar `RandomPortError`, och kärnan svarar `INVALID_INPUT`.
 - Bara prov sätter `allowDeterministic` på en port. De färdiga portarna i `prov/fixtur` har den, och ett prov som bygger en egen port sätter den själv.
-- **Det spärren inte ser:** en egen generator som ljuger och säger `secure`, eller en egen port som märker sig själv och inte använder `createRng`. Därför kopplar spelservern bara in `secureRandom()`.
+- **Det spärren inte ser:** en egen generator som ljuger och säger `secure`, till exempel en som räknar fram tal ur `randomBytes`. Därför kopplar spelservern bara in `secureRandom()`.
 
 ## Skalning
 

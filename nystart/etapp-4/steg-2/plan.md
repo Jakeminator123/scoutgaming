@@ -276,8 +276,11 @@ export type Spelvy = { version: number; roundId: string | null; turnSeq: number;
 export type Gransniva = 'casual' | 'prive' | 'high';
 export type Sprak = 'en' | 'sv';
 export type Insatsgranser = { min: number; max: number; sideMax: number; chips: readonly number[]; refill: number };
-/** Hela marker, inte ören. Omräkningen till minor görs där spelversionen skrivs, i steg 5. */
+/** Hela marker, inte ören. Bara för den som visar nivåerna. */
 export const ROOM_LIMIT_PRESETS: Readonly<Record<Gransniva, Readonly<Insatsgranser>>>;
+export type Spelgranser = { forval: Gransniva; minMinor: number; maxMinor: number; sidoMaxMinor: number; pafyllningMinor: number; markerMinor: readonly number[] };
+/** Den enda omräkningen från marker till ören. Okänd nivå kastar samma fel som validateRoomGameConfig. */
+export function spelgranser(niva: Gransniva): Spelgranser;
 export type Spelval = { language: Sprak; limitPreset: Gransniva };
 /** Kastar { code: 'studio_invalid_room_game_config', statusCode: 422 }. */
 export function validateRoomGameConfig(value: unknown): Spelval;
@@ -305,6 +308,8 @@ export const ROOM_GAME_TIMERS = Object.freeze({ betMs: 20000, actionMs: 15000 })
  * leadMs rymmer dealerns vändning (3,8 s) och cardMs det längsta givklippet (2,93 s).
  */
 export const RORELSETIDER = Object.freeze({ leadMs: 4000, cardMs: 3000 });
+export type Speltider = { insatsMs: number; beslutMs: number; ledMs: number; kortMs: number };
+export function speltider(): Speltider;
 ```
 
 ### `spel/blackjack/karna`: öppen inom paketet, stängd utåt
@@ -378,7 +383,7 @@ export type Kommando =
   | { op: 'insurance'; roundId: string; take: boolean; takeBoxes?: undefined }
   | { op: 'insurance'; roundId: string; take?: undefined; takeBoxes: readonly number[] }
   | { op: 'collect'; roundId: string };
-/** Hela marker. Saknas ett tal nekas starten med INVALID_CONFIG. */
+/** I drift spelversionens hela ören. Saknas ett tal nekas starten med INVALID_CONFIG. */
 export type Spelinstallning = { limits: { min: number; max: number; sideMax: number } };
 /** Läses på servern ur plånboken. Nyckeln i reserved är platsens nummer. */
 export type Tackning = {
@@ -605,7 +610,7 @@ Klart för steget: `npm run kontroll` är grön, 82 av 82 frön är lika, och kv
 |---|---|
 | Kvittot i revisionskedjan (fall 6), `shoeClosingEvidence`, att ett fel i slumpen rullar tillbaka hela transaktionen, `leadMs + draws * cardMs`. `spelbord` läser `SHOE_RESERVE_POLICY` och `verifyShoe` relativt ur `karna` | 6 |
 | `kommandon.ts` och `handelser.ts` | 6 och 7 |
-| Omräkning av insatsnivåerna till minor och frysning i spelversionen, `validateRoomGameDrafts` | 5 |
+| Frysning av gränserna i spelversionen och `validateRoomGameDrafts`. Omräkningen till ören är `spelgranser()` i kontraktet | 5 |
 | Spelserverns inkoppling av `secureRandom()` och `coreSha` | 7 |
 | `handlingar.ts`, mätta tal i `tider.ts`, KRAV 11 och klippen för tolv dealerkort | etapp 5 |
 | Klienten behöver handens summa. I dag importerar den `handValue` ur kärnan, och det går inte längre. Flytta funktionen till `kontrakt/` och låt `runda.ts` läsa den därifrån. Skriv ingen andra version | etapp 5 |

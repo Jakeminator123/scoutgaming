@@ -42,16 +42,16 @@ export type Kommando =
   | { op: 'insurance'; roundId: string; take: boolean; takeBoxes?: undefined }
   | { op: 'insurance'; roundId: string; take?: undefined; takeBoxes: readonly number[] }
   | { op: 'collect'; roundId: string };
-/** Insatsgränserna i hela marker, aldrig spelversionens ören. */
+/** Insatsgränserna. Kärnan räknar i den enhet de har, i drift spelversionens hela ören, och räknar aldrig om den. */
 export type Granser = { min: number; max: number; sideMax: number };
 /** Spelversionens frysta gränser. Saknas ett av talen nekas starten: kärnan fyller aldrig i ett eget. */
 export type Spelinstallning = { limits: Granser };
-/** Läses på servern ur plånboken och räknas om till marker. Nyckeln i reserved är platsens nummer. */
+/** Läses på servern ur plånboken, i samma enhet som gränserna. Nyckeln i reserved är platsens nummer. */
 export type Tackning = {
   available: number;
   reserved: { stake: Record<number, number>; insurance: Record<number, number> };
 };
-/** amount är marker. Försäkring och utbetalning kan vara halva. */
+/** amount är i samma enhet som insatsen. Försäkring och utbetalning är hela när insatsen är jämn, och det är den alltid i drift. */
 export type Effekt =
   | { kind: 'stake'; direction: 'debit'; source: 'reservation'; box: number; amount: number }
   | { kind: 'insurance'; direction: 'debit'; source: 'reservation'; box: number; hand: number; amount: number }
@@ -248,7 +248,7 @@ export function step(
     if (!Array.isArray(command.bets) || b.length !== 7 || !b.some(x => x?.main > 0)) fail('INVALID_BETS', 'Place a main bet');
     const cap = (key: keyof Insats): number => key === 'main' ? limits.max : limits.sideMax;
     for (const x of b) {
-      // Insatser är hela marker. Försäkring och utbetalning kan fortfarande bli halva.
+      // Insatser är hela tal. Ur en udda insats blir försäkring och utbetalning halva, och det hindrar spelbordet.
       for (const key of ['main', 'pp', 'tp'] as const) if (!Number.isInteger(x?.[key]) || x[key] < 0 || x[key] > cap(key)) fail('INVALID_STAKE', 'Invalid stake');
       if ((x.main > 0 && x.main < limits.min) || (!x.main && (x.pp || x.tp))) fail('INVALID_STAKE', `Side bets require a main bet of at least ${limits.min}`);
     }

@@ -26,7 +26,7 @@ Spelbordet kan bara driva en kärna som håller det här:
 - Spelservern skapar slumpporten med `secureRandom()` och skickar in den i `spelbord`. `granser.json` nekar `spelbord` att läsa `@scout/grund-slump/kalla` och `@scout/grund-slump/generator`.
 - Kvittot står i `events`. Spelaren får det först när det inte längre kan avslöja något, i blackjack när skon är stängd. Det som är dolt finns varken i `publicEvents` eller i `view`.
 - Kärnan ändrar aldrig ett saldo. Den lämnar debiteringar och krediteringar i `effects`.
-- Kärnan räknar i marker, spelversionen och plånboken i hela ören. `spelbord` räknar om gränser och täckning till marker och varje effekt till ören. Speltypens `LAS-MIG.md` säger om kärnan kan lämna delar av en marker, som [blackjack](blackjack/LAS-MIG.md#enheten).
+- Kärnan räknar i den enhet som gränserna har och räknar aldrig om den. I drift är allt hela ören: spelversionen, bordet, kärnan och plånboken. Nivåerna står i marker, och `spelgranser()` i `kontrakt/granser.ts` är det enda stället som gör dem till ören. Se [Enheten](blackjack/LAS-MIG.md#enheten) i blackjack.
 
 ## Paketet och dörren
 
@@ -55,7 +55,7 @@ Spelbordet kan bara driva en kärna som håller det här:
 
 ## Typprofilen
 
-Kopiera `tsconfig.ren.json` och `node-crypto.d.ts` från blackjack. De prövar `karna` och `kontrakt` utan typer för Node och webbläsare, så att `process`, `fetch`, `setTimeout` och `node:fs` blir typfel. Skriptet `typer` ovan gör att `npm run typer` i roten kör profilen. Klockan och `Math.random` hör till språket och fälls i stället av `npm run granser`.
+Kopiera `tsconfig.ren.json` och `node-crypto.d.ts` från blackjack. De prövar `karna` och `kontrakt` utan typer för Node och webbläsare, så att `process`, `fetch`, `setTimeout` och `node:fs` blir typfel. Skriptet `typer` ovan gör att `npm run typer` i roten kör profilen, och `prov/typprofil.test.ts` visar det. Kopiera det också. Klockan och `Math.random` hör till språket och fälls i stället av `npm run granser`.
 
 ## Raderna utanför mappen
 

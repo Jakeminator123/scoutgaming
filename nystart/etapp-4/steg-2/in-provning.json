@@ -1,0 +1,86 @@
+{
+  "godkant": true,
+  "kontroll": "Grön. npm run kontroll: kod 0 på 91 s. 340 prov, 339 gröna, 0 röda, 1 överhoppat (repot: storlek och filtyper i varje commit i PR:en, som bara körs i en PR). Kört mot basen b03180c42, inte mot dagens main.",
+  "bygg": "Grönt. npm run bygg: kod 0. npm ci --dry-run: kod 0, så låsfilen stämmer med paketen.",
+  "punkter": [
+    {
+      "punkt": "2. spelgranser(niva) och speltider()",
+      "gjord": true,
+      "belagg": "spel/blackjack/kontrakt/granser.ts rad 37-44: \"const oren = (marker: number): number => marker * 100;\". kontrakt/tider.ts rad 15: speltider(). Fälten är de i dorrar.md 2.4. Provat genom att ändra koden: marker * 1, marker * 100 * 100, bara sidinsatsen i marker, bara påfyllningen i marker, två tider som byter plats och en andra omräkning i karna/sko.ts gav alla rött i prov/granser.test.ts. Filerna är återställda byte för byte."
+    },
+    {
+      "punkt": "3. Kommentaren om omräkningen till minor stryks",
+      "gjord": true,
+      "belagg": "Borta i kontrakt/granser.ts och plan.md, sökt i hela steget. Kommentarerna i lage.ts och karna/regler.ts och texten i spel/LAS-MIG.md och spel/blackjack/LAS-MIG.md säger samma sak: allt utom ROOM_LIMIT_PRESETS är hela ören. I karna/ är bara kommentarer ändrade."
+    },
+    {
+      "punkt": "4. prov/dorr.test.ts",
+      "gjord": true,
+      "belagg": "Rad 6-8: KONTRAKT är kvar, och kommentaren nämner steg 6:s fyra kontraktsfiler och ./spelbord. Provet 'ingen fil i kärnan går att nå genom dörren' läser mappen karna/. De övriga vägarna nekas i ett eget prov. Rött när ./karna/runda lades till i exports."
+    },
+    {
+      "punkt": "Förberedelsen för punkt 1 (själva hopslagningen gör ledaren)",
+      "gjord": true,
+      "belagg": "prov/fixtur/package.json har \"./slump\": \"./slump.ts\" och version 0.0.0. Raderna för package.json och LAS-MIG.md står i in.json under till_ledaren."
+    },
+    {
+      "punkt": "Raderna tjanster/* och tjanster/spelserver gäller båda",
+      "gjord": true,
+      "belagg": "granser.json: \"tjanster/*\": { \"laser_aldrig\": [\"grund/slump/generator.ts\"] } bredvid \"tjanster/spelserver\": { \"laser_aldrig\": [\"visning\", \"innehall\", \"spel/*/klient\"] }. Ingen nyckel i mappar står två gånger. Var och en av raderna borttagen: rött. Proven visar också att spelservern får läsa kalla och kvitto."
+    },
+    {
+      "punkt": "Nivåerna heter Låg, Mellan och Hög",
+      "gjord": true,
+      "belagg": "kontrakt/gransnivaer.ts rad 12: { casual: 'Låg', prive: 'Mellan', high: 'Hög' }. Rött när Mellan blev Privé."
+    },
+    {
+      "punkt": "Typprofilen för ren kod körs från roten",
+      "gjord": true,
+      "belagg": "package.json: \"typer\": \"tsc && npm run typer --workspaces --if-present\", och spel/blackjack/package.json: \"tsc -p tsconfig.ren.json\". prov/typprofil.test.ts blev rött när profilen fick Nodes typer. En provfil i kontrakt/ med node:fs, Date.now och document fälldes i det riktiga trädet: document av typerna, de andra två av npm run granser. Provfilen är borttagen."
+    },
+    {
+      "punkt": "(a) Regel mot egen slump",
+      "gjord": true,
+      "belagg": "granser.json: \"utan_egen_slump\": [\"spel/*/spelbord\", \"grund/spelbord\", \"tjanster/spelserver\"], och EGEN_SLUMP och FORUTSAGBAR i verktyg/granser.ts. Rött när spelservern eller spelbordet togs ur listan, och när sökningen efter createRng och allowDeterministic togs bort. De två orden fälls i all kod i lagren utom grund/slump och prov, alltså bredare än beställt."
+    },
+    {
+      "punkt": "(b) Felet nämner filen",
+      "gjord": true,
+      "belagg": "verktyg/granser.ts: \"forbud.every((monster) => KOD.test(monster)) ? till : b\". Samma förbud som förut, bara texten är ny. Rött med den gamla texten."
+    },
+    {
+      "punkt": "(c) Provet av slumpens källa har ett varv för generator",
+      "gjord": true,
+      "belagg": "verktyg/granser.test.ts, 'regel 1: bara spelservern läser slumpens källa, och ingen utanför prov läser generatorn': kalla, generator och kvitto i åtta mappar, de sex beställda och de två tjänsterna."
+    },
+    {
+      "punkt": "Realtidskanalen och dealerworkern läser aldrig kalla",
+      "gjord": true,
+      "belagg": "Två rader intill varandra i granser.json, ordagrant i in.json. Rött när någon av dem togs bort."
+    },
+    {
+      "punkt": "Lappen till verktyg/prov.ts",
+      "gjord": true,
+      "belagg": "prov.ts är orörd. Lappen mot mer än en mapp är provad i en kopia utanför repot: 1 av 8 rött före, 8 av 8 gröna efter. Den andra lappen behövs inte: korProv i prov.ts fäller redan tomma provfiler, skip och todo."
+    },
+    {
+      "punkt": "Alla 82 körningar med fasta frön är kvar, och tiden är mätt",
+      "gjord": true,
+      "belagg": "Räknat i utskriften: 20 självtest, 20 regelkärnan, 21 slumprundor och 21 delning. Facit och frölistor är orörda och det finns inget snabbläge. Proven tog 86 s i den här körningen, 107 s enligt in.json. CI är inte mätt."
+    },
+    {
+      "punkt": "Ingen regel, inget prov och ingen rättighet är försvagad",
+      "gjord": true,
+      "belagg": "git diff mot b03180c42: verktyg/granser.test.ts har bara tillagda rader. .github/, rotens package.json, tsconfig, oxlint.config.ts och verktyg/prov.ts är orörda. I granser.json är varje ändrad rad i mappar hårdare. Det enda som släpper efter är vantar, som får spel/blackjack/spelbord och klient enligt tabellen för steg 2 i dorrar.md. package-lock.json har bara fått de tre nya paketen."
+    }
+  ],
+  "kvar": [
+    "Ledaren: main har gått vidare till 330609b5c (PR 1342), och arbetskopian står på b03180c42. Enda krocken är package-lock.json: ta mains fil och kör npm install. Kör sedan om kontrollen, för den är inte körd mot nya main.",
+    "Ledaren: punkt 1, slå ihop prov/fixtur/package.json och LAS-MIG.md när steg 1 är inne. Raderna står i in.json.",
+    "Ledaren: när steg 7 går in ersätter dess rad för tjanster/realtidskanal den här. Ingen nyckel får stå två gånger i mappar.",
+    "Ledaren, ingen brist i dag: en ny tjänst utöver de tre får läsa grund/slump/kalla.ts tills den får en egen rad, eftersom tjanster/* bara nekar generator. Lägg till raden när tjänsten skapas.",
+    "Steg 6: kärnan nekar inte en insats som inte är delbar med 100. Spelbordet måste göra det, annars blir försäkringen och 3:2 halva ören.",
+    "Steg 7: regeln mot egen slump ser inte tal som räknas fram ur randomBytes. Provet att spelservern bara kopplar in secureRandom() behövs fortfarande."
+  ],
+  "rattat_i_provningen": []
+}

@@ -1,8 +1,10 @@
 // Paketets dörr: bara kontraktet släpps ut. Kärnan känner skons ordning och får aldrig nås utifrån.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
+// Steg 6 lägger till kontraktsfilerna ateranslutning, handelser, kommandon och skoredovisning, och dörren ./spelbord för
+// spelservern. Raderna i exports och i listan ändras då i samma commit. Kärnan får aldrig en rad.
 const KONTRAKT = ['granser', 'gransnivaer', 'lage', 'tider'];
 const paket = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   name: string;
@@ -18,8 +20,16 @@ test('paketet släpper ut de fyra kontraktsfilerna och inget annat', () => {
   }
 });
 
-test('kärnan går inte att nå genom dörren', () => {
-  for (const vag of ['', '/karna/regler', '/karna/regler.ts', '/karna/skobevis', '/kontrakt/lage.ts', '/package.json']) {
-    assert.throws(() => import.meta.resolve(paket.name + vag), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }, vag);
-  }
+const nekas = (vag: string): void =>
+  assert.throws(() => import.meta.resolve(paket.name + vag), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }, vag);
+
+test('ingen fil i kärnan går att nå genom dörren', () => {
+  const filer = readdirSync(new URL('../karna/', import.meta.url)).filter((namn) => namn.endsWith('.ts'));
+  assert.ok(filer.includes('regler.ts') && filer.includes('skobevis.ts'), 'kärnan hittades inte');
+  for (const fil of filer) for (const vag of [`/karna/${fil}`, `/karna/${fil.replace(/\.ts$/, '')}`]) nekas(vag);
+  nekas('/karna');
+});
+
+test('dörren har ingen huvudingång, inga filslut och ingen package.json', () => {
+  for (const vag of ['', '/kontrakt/lage.ts', '/package.json']) nekas(vag);
 });
