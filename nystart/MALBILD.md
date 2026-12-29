@@ -2,7 +2,7 @@
 
 **Jakob behöver bara läsa avsnitt 1, 2, 3, 5, 6, 8 och 14.** Resten är för den som bygger.
 
-Skriven 29 december 2026. Dagens kod är läst på commit `09a3002b` och casino på `27cce132d`. **Games tas ur kopian på D: (`ef1210e`), som Jakob bestämde samma kväll.** Han arbetar vidare i games, och det som kommit efter kopian (`c639131` och senare) tas in som egna uppdrag när han säger till. Skillnaden står i [games-delta.md](malbild/games-delta.md). Radnummer i games gäller `c639131`, den version som lästes sist; där något bara finns i den står det utskrivet. Fyra saker är körda eller mätta: dagens skyddsprov på den gamla koden ([facit](facit/LAS-MIG.md)), en 3D-docka i en strypt webbläsare ([telefonprov](malbild/telefonprov.md)), räknetiden per bildruta för en tung docka ([studio-kontrakt](malbild/studio-kontrakt.md), avsnitt 2.3) och paketens dörrar i ett litet exempel ([ts-kedja-ci](malbild/ts-kedja-ci.md), avsnitt 2). Allt annat bygger på läsning. Sökvägar utan annat repo gäller scoutgaming. `BJ/` betyder `services/game/games/blackjack/` och `ROOM/` betyder `services/game/shared-room/`. Radnumren gäller den gamla koden, som efter etapp 3 läses med `git show 09a3002b:<sökväg>`. **Bedömning** är ett eget omdöme och **skattning** ett tal som inte är mätt.
+Skriven 29 december 2026. Dagens kod är läst på commit `09a3002b` och casino på `27cce132d`. **Games tas ur kopian på D: (`ef1210e`), som Jakob bestämde samma kväll.** *Ändrat 29 december sen natt: koden läses ur en ny fryst kopia på `4819a13`, och `material/` ur kopian på `ef1210e` (se protokollets Beslut).* Han arbetar vidare i games, och det som kommit efter kopian (`c639131` och senare) tas in som egna uppdrag när han säger till. Skillnaden står i [games-delta.md](malbild/games-delta.md). Radnummer i games gäller `c639131`, den version som lästes sist; där något bara finns i den står det utskrivet. Fyra saker är körda eller mätta: dagens skyddsprov på den gamla koden ([facit](facit/LAS-MIG.md)), en 3D-docka i en strypt webbläsare ([telefonprov](malbild/telefonprov.md)), räknetiden per bildruta för en tung docka ([studio-kontrakt](malbild/studio-kontrakt.md), avsnitt 2.3) och paketens dörrar i ett litet exempel ([ts-kedja-ci](malbild/ts-kedja-ci.md), avsnitt 2). Allt annat bygger på läsning. Sökvägar utan annat repo gäller scoutgaming. `BJ/` betyder `services/game/games/blackjack/` och `ROOM/` betyder `services/game/shared-room/`. Radnumren gäller den gamla koden, som efter etapp 3 läses med `git show 09a3002b:<sökväg>`. **Bedömning** är ett eget omdöme och **skattning** ett tal som inte är mätt.
 
 ## 1. Slutsats
 
@@ -364,10 +364,10 @@ Den gamla produkten är avstängd och går inte att starta igen, så det finns i
 | Blob, tre lager | Tomma | Ett privat och ett publikt lager behövs från etapp 5. Två är privata enligt den gamla koden, det tredje är inte läst, så ett publikt lager kan behöva skapas. Övriga raderas i etapp 7. | Ja |
 | Ny spelserver och ny dealerworker på Render | Finns inte | Spelservern skapas i etapp 4, dealerworkern i etapp 6 när minnesbehovet är mätt | Ja, ny kostnad för var och en |
 | Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Pausade; workerns automatiska bygge är av. Workerns disk står i plan för 6,25 USD i månaden; om den kostar under pausen är okänt. | Raderas i etapp 7 | Ja |
-| Render `croupier-lab-director` och `croupier-lab-openclaw` | Kör, 32 USD i månaden i plan och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, se fråga 3 i avsnitt 14 |
-| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Vilar utan kostnad | Behålls tills vidare: ägaren vill hålla `moving-gpu-worker` uppe (29 december). Platserna, mallarna, imagen och nycklarna står kvar. Tre av imagens sex versioner används också av ett labb eller ett annat konto och får aldrig raderas | Ja, för varje radering |
+| Render `croupier-lab-director` och `croupier-lab-openclaw` | Pausade av ägaren 29 december (se [driftregistret](drift.md)). I plan 32 USD i månaden och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, se fråga 3 i avsnitt 14 |
+| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Platserna vilar utan kostnad. Paketets kostnad är inte kontrollerad | Behålls tills vidare: ägaren vill hålla `moving-gpu-worker` uppe (29 december). Platserna, mallarna, imagen och nycklarna står kvar. Tre av imagens sex versioner används också av ett labb eller ett annat konto och rörs inte förrän de andra har slutat använda dem | Ja, för varje radering |
 | Meshy, som gör kroppen i studions steg 2 | Används av games | Egen nyckel i dealerworkern i etapp 6, med köptak. Ett köp har kostat 64 krediter. | Ja, för nyckeln och för köp upp till taket |
-| Hemligheter i GitHub, Vercel och Render | Finns kvar | Nya inställningar får namn utan dagens prefix `CROUPIER_` (Bedömning), och listan skrivs i etapp 4. De gamla tas bort i etapp 7. | Ja |
+| Hemligheter i GitHub, Vercel och Render | Finns kvar | Nya inställningar får namn utan dagens prefix `CROUPIER_` (Bedömning), och listan skrivs i etapp 4. De gamla tas bort i etapp 7, utom nycklarna till RunPod. | Ja |
 
 - **Driftregistret skrivs i stommens PR,** före raderingen. Det tar med scoutgamings egna tjänster, projekt, lager, GPU-platser och databasgrenar. Allt annat på samma konton tillhör andra projekt och får aldrig röras. Det räknas inte upp, eftersom repot är publikt. Listan i [frysning.md](malbild/frysning.md) avsnitt 3 är inte komplett: motläsarna fann en GPU-plats och flera Neon-uppgifter till.
 - **Stommens PR** ska komma från en gren `jakob/*`, eftersom den gamla grenvakten prövar den. Den mergas med `gh pr merge --merge --match-head-commit <sha>`, eftersom dagens merge-verktyg kräver den gamla CI:n.
@@ -440,7 +440,7 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 - Klart när: ett skript spelar en hel hand mot den nya spelservern på Render, handen finns kvar efter en omstart, och alla prov av pengar, samtidighet och bolagsgränser är gröna. Webbens sidor finns inte än. Skriptet använder därför koden i `grund/` med rollerna `webb` och `studio`, skapar ett provbolag med konto, scen och spel, signerar sina anrop själv och stänger bolaget efteråt (Bedömning).
 
 **Etapp 5, ytorna.**
-1. Först återläses kopian av games på D: (`ef1210e`) till en egen arbetsmapp, och games egna prov körs där. Sedan bakas en docka ur kopian, eftersom det aldrig har gjorts på den versionen. Ingen arbetar i själva kopian. Spåren hämtas ur kopians `material/`, som ligger utanför Git. Sedan byggs formaten i `innehall/` och `visning/scen3d`, lätt docka och bakning, mätta på telefon. Bakningen körs som ett kommando på utvecklarens dator tills dealerworkern finns (Bedömning).
+1. Först återläses kopian av games på D: (`ef1210e`) till en egen arbetsmapp, och games egna prov körs där. Sedan bakas en docka ur kopian, eftersom det aldrig har gjorts på den versionen. Ingen arbetar i själva kopian. Spåren hämtas ur kopians `material/`, som ligger utanför Git. Koden läses sedan 29 december ur en nyare fryst kopia (`4819a13`). Sedan byggs formaten i `innehall/` och `visning/scen3d`, lätt docka och bakning, mätta på telefon. Bakningen körs som ett kommando på utvecklarens dator tills dealerworkern finns (Bedömning).
    - Ett kommando läser in startinnehållet: den neutrala grunddockan, casinos grå studiobord och dealerstol, de åtta rummen, standard-1 och en scen som tilldelas Scout och ett provbolag. Ett rum läses bara in om dess källa och licens är kända; det är inte kontrollerat för alla åtta. Ingen docka av en verklig person laddas upp före etapp 6.
 2. Spelarens webb: inloggning, entré, lobby och spelbordets klient. I `services/game/public/` binds `shared-room-{client,controller,layout}.mjs`, `blackjack-entry.mjs` och `presentation-startup.mjs` om, `shared-room-{command-client,shortcuts,waiting}.mjs` och `abort-signals.mjs` flyttas, och `shared-room-{app,view}.mjs` skrivs om, alla till `spel/blackjack/klient`. Av `packages/navigation/` går bara omdirigeringen mellan sidor till `ytor/webb`; resten flyttades i etapp 4.
 3. Bolagets yta, sedan chefens översikt. Facit för bolagets yta är `apps/admin/components/{partner,portal}/` och `apps/admin/lib/{partner-data,partner-table-api}.mjs`, och för chefens `apps/admin/components/admin/` (med `lib/economy-journal.mjs`) och `apps/admin/app/admin/`. Sättet per fil står i [slutdomarna](slutdomar/).
@@ -449,8 +449,8 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 **Etapp 6, studion.** Ordningen är scen och publicering (steg 4 och 5), sedan rörelser (steg 3), sedan dealerworkern med docka och input (steg 2 och 1). Samtycke och full radering är klara före den första uppladdningen. Facit för kön är `services/studio-worker/lib/queue.mjs`, `packages/studio-registry/server/studio-jobs-contract.mjs` och `apps/admin/lib/studio-jobs-store.mjs`: ett betalt jobb startas bara en gång, och två klick ger ett jobb.
 - Klart när: en utvecklare går från underlag till ett utlagt spel utan att ändra kod, ett bolag kan publicera ett eget spel med samma scen, och en person har raderats helt på prov.
 
-**Etapp 7, drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter Jakobs ja (GPU-workern står kvar tills vidare), och en återställning av databasen provas.
-- Klart när: en hand är spelad online efter raderingen och ingen gammal tjänst kostar något.
+**Etapp 7, drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter Jakobs ja (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en återställning av databasen provas.
+- Klart när: en hand är spelad online efter raderingen och ingen gammal tjänst kostar något, utom GPU-workern, som ägaren behåller.
 
 **Etapp 8, slutstädning.** Driftregistret flyttas till `tjanster/DRIFT.md`, `nystart/` raderas och undantagen i kontrollerna tas bort.
 - Klart när: `verktyg/` inte har några undantag kvar och README beskriver trädet som det blev.
@@ -469,7 +469,7 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 | 6 | Vercel hittar inte låsfilen i roten, eller tar inte emot realtidskanalen | 1 | 3 | Avklarad 29 december: förhandsbygget byggde båda tjänsterna, och efter mergen visar den publika adressen sidan och hälsosvaret har rätt commit. |
 | 7 | Riggkedjan fungerar inte på Linux: Blender, MediaPipe och två Python-miljöer | 4 | 3 | Containern byggs som ett eget prov redan under etapp 5. Tills dess görs dockor lokalt. |
 | 8 | Ansikten hamnar i det publika repot, eller går inte att radera | 2 | 5 | Privat lager, spärr mot filtyper, samtycke före uppladdning och radering som eget prov. |
-| 9 | Games ändras medan vi flyttar. Ändringen efter kopian rörde 61 filer: ny viloställning, nya handprofiler och en fjärde animation. | 4 | 3 | Intaget låses till kopian på D: (`ef1210e`). Formaten har redan fälten som den nyare versionen behöver, och det Jakob gör efter kopian tas in som egna uppdrag. Kopian saknar alltså dagens sista ändringar tills han säger till. |
+| 9 | Games ändras medan vi flyttar. Ändringen efter kopian rörde 61 filer: ny viloställning, nya handprofiler och en fjärde animation. | 4 | 3 | Intaget låses till kopian på D: (`ef1210e`). Formaten har redan fälten som den nyare versionen behöver, och det Jakob gör efter kopian tas in som egna uppdrag. Kopian saknar alltså dagens sista ändringar tills han säger till. *Sedan 29 december sen natt läses koden ur `4819a13`.* |
 
 ## 14. Beslut
 
@@ -486,7 +486,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 - Ny, tom databas. Neon och Blob är tömda. Inga arbetskopior i projektmappen.
 - Scouts spelare får spela vid andra bolags bord.
 - Bara Jakob ändrar `main` i nuläget.
-- Games tas ur kopian på D:. Det Jakob förbättrar i games efter den läggs in senare.
+- Games tas ur kopian på D:. Det Jakob förbättrar i games efter den läggs in senare. *Ändrat 29 december sen natt: han pekade på games för den bästa logiken om klippen, och koden läses nu ur en ny fryst kopia på `4819a13`. `material/` läses ur kopian på D:.*
 - Ja till trädet i avsnitt 2 och de tio reglerna i avsnitt 4 (29 december, sent).
 - Steg 4 i studion blir en yta som binder ihop casinos studio med scenen. Där väljs bakgrunder (även den gröna och studions), bord, sko och slask. Där spelas filmklipp som sätts ihop efter kortens logik, som byggs ut, och där kan utvecklaren sätta in sin GLB och spela den. Ledaren har fria händer i utformningen. Jakobs ord och ledarens tolkning står i [protokollet](PROTOKOLL.md).
 - Den publicerade scenversionen avgör om spelaren möter film eller GLB. Båda går på samma spelhändelser, kortlogik, rörelseschema och ankare.
@@ -521,7 +521,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 **Frågor till Jakob.** Ingen av dem stoppar arbetet.
 1. Ska Scout godkänna ett bolags spel innan spelare ser det? Vi bygger för nej: Scout tilldelar scenen, bolaget publicerar själv och chefen kan pausa.
 2. Besvarad 29 december: rörelserna används under bygget, ursprunget sparas i tre led, och kommersiella rättigheter bedöms för sig inför skarp publicering.
-3. Ska Director och OpenClaw stängas nu i stället för i etapp 7? De har inget att göra och kostar 32 USD i månaden.
+3. *(Besvarad 29 december: ägaren har pausat dem.)* Ska Director och OpenClaw stängas nu i stället för i etapp 7? De har inget att göra och kostar 32 USD i månaden.
 4. Besvarad 29 december: den publicerade scenversionen avgör om spelaren möter film eller GLB.
 
 **Svar på den utomstående granskarens tre punkter**

@@ -1,5 +1,5 @@
 # Studion och korten: förslag
-Läst 29 december 2026, rättat efter tre granskningar. *Schemat* och *rättigheterna* är databasfilerna i arbetskopian för etapp 4 steg 1 (`grund/databas/schema/001-baslinje.sql` och `grund/databas/roller/03-rattigheter.sql`). De ligger inte på `main` än, så radnumren kan flytta sig. Filer utan prefix ligger i `nystart/`. Inget är provkört.
+Läst 29 december 2026, rättat efter tre granskningar. *Schemat* och *rättigheterna* är databasfilerna i arbetskopian för etapp 4 steg 1 (`grund/databas/schema/001-baslinje.sql` och `grund/databas/roller/03-rattigheter.sql`). De ligger inte på `main` än, så radnumren kan flytta sig. Filer utan prefix ligger i `nystart/`. Inget är provkört. **Inget här är beslutat förrän det står i målbilden.** Sökvägar i det nya trädet, till exempel `innehall/dockor/latt.ts`, finns inte än.
 
 ## 1. Slutsats
 **En app med två avdelningar: *Skapa dealer* och *Studion*.** Games steg 1 blir *Skapa dealer*. Games steg 2, rörelserna, flyttar till *Studion*. Games steg 3 byggs aldrig där.
@@ -22,7 +22,7 @@ Läst 29 december 2026, rättat efter tre granskningar. *Schemat* och *rättighe
 ### Valet: en app med två avdelningar
 | | En app, två avdelningar (**förval**) | Två projekt |
 |---|---|---|
-| Molnprojekt hos Vercel | Ett för studion. **Det väntar på ditt ja** (etapp-5/plan-5-0.md:52). Målbilden säger samma projekt som webben (MALBILD.md:283) | Ett till |
+| Molnprojekt hos Vercel | Ett för studion. Ditt ja finns sedan 29 december (PROTOKOLL.md, Beslut), och projektet skapas när 5.0 PR 4 behöver det. Målbilden säger samma projekt som webben (MALBILD.md:283) | Ett till |
 | Databasroll | `studio`, som aldrig ser saldon (MALBILD.md:210) | En roll till, med egna prov |
 | Extra arbete | Cirka 50 rader i 5.0 PR 4 (skattning) | 3–5 PR:er (skattning) |
 | Mot det som är bestämt | Ryms i trädet | Ändrar trädet. "Två appar" är ledarens avgörande (MALBILD.md:503), inte ditt |
@@ -165,7 +165,7 @@ MÅL          P1–P7 H1–H4 C1 och uppåt  ·  DC1 och uppåt  ·  P1–P7  ·
 - **Det som skiljer från din sträng (fråga 3):** stadiet står först, och båda ankarna är A2M i stället för A2.3. Vid överlapp är handen redan i handbytet med nästa kort när klippet slutar, inte vid skon. Därför börjar också nästa giv där.
 - **Överlapp gäller bara när ett kort läggs och klippet slutar i A2M.** Nästan alla givar till spelarna har det, så märket visas bara i högerrutan.
 - **Raden byggs alltid ur fälten.** Den skrivs aldrig för hand och används aldrig som nyckel, för två vilor kan få samma rad. Klippkortets namn står alltid bredvid. Provet kräver bara att radens egna fält går fram och tillbaka.
-- **Handen skrivs alltid ut**, också hand 1. Casino skriver bara hand 2–4 (casino: dockan/rorelseschema.ts:54-58). Casinos A1S finns bara för äldre filmer och skrivs A1 (casino: dockan/README.md:247, dockan/rorelseschema.ts:16).
+- **Handen skrivs alltid ut**, också hand 1. Casino skriver bara hand 2–4 (casino: dockan/rorelseschema.ts:54-58). Casinos A1S finns bara för äldre filmer och skrivs A1 (casino: dockan/README.md:247, casino: dockan/rorelseschema.ts:16).
 
 ### Så ritas kartan
 Kartan bor i steg 3, `/studio/3-rorelser`, och är samma för docka och film. Skissen räknar klippkort som krävs: 87 klipp blir 72 klippkort, för vilans 17 slingor är varianter på två av dem (min räkning). Hålen är påhittade.
@@ -276,7 +276,7 @@ Den kan vara OpenClaw, "Sprites 2" eller något annat. "Sprites 2" finns inte i 
 ### Dokumenten (en PR, 62 rader)
 | Fil och rad | Ändring, alla NU | Rader |
 |---|---|---:|
-| MALBILD.md:27-29, :96-119, :153, :283, :503, :517 | Trädet: de två avdelningarna, och studions molnprojekt när du sagt ja. Ordlistan: *klippkort*, *kartan*, *stadium*, *beställning*. Handlingen är bara "ge kort" | 13 |
+| MALBILD.md:27-29, :96-119, :153, :283, :503, :517 | Trädet: de två avdelningarna, och studions molnprojekt, som har ditt ja. Ordlistan: *klippkort*, *kartan*, *stadium*, *beställning*. Handlingen är bara "ge kort" | 13 |
 | MALBILD.md:178-186, :251-260, :449 | Bakningen i studion, rörelseprovet, *Ta emot en färdig docka*, filmdealer utan docka. Tabellen i avsnitt 2 och listan för etapp 6 | 23 |
 | MALBILD.md:232, :270 | Regeln för radering. Full radering omfattar också filmleverantören | 5 |
 | malbild/datamodell.md:111, :114 | De nya fälten på rörelser och på schemats rader | 3 |
@@ -330,12 +330,13 @@ Summa 17 900 rader, varav 6 800 nya. Därefter kommer varianter vid en händelse
 ## 9. Frågor till dig
 | Nr | Fråga | Byggs om du inte svarar |
 |---:|---|---|
-| 1 | Räcker en app med två tydliga avdelningar, eller vill du ha två skilda projekt? | En app. Den går att dela senare. Studions eget molnprojekt väntar ändå på ditt ja |
+| 1 | Räcker en app med två tydliga avdelningar, eller vill du ha två skilda projekt? | En app. Den går att dela senare. Studions eget molnprojekt har redan ditt ja |
 | 2 | Du strök köpt film den 29 december, och samma natt ville du kunna välja ankarbilder som metod. Ska köpt film tillbaka? | Fälten läggs in nu. Köpet byggs sist, och bara efter ditt ja |
 | 3 | Är skrivsättet `GIV A2M-P2H1C1-A2M` rätt? | Ja. Det går att ändra utan att röra klippen, för raden räknas ur fälten |
 | 4 | Är visningen snygg nog, och vad är fulast? | Chefens sidor väntar. Allt annat byggs |
 | 5 | Ska ett klipp gå att radera medan ett spel använder det? | Nej. Du ser vilka spel, och byter klippet först |
 | 6 | Vad är "Sprites 2"? | En neutral dörr. Inget kopplas in |
+| 7 | Bakningen av rörelser flyttar från *Skapa dealer* till *Studion*, efter ditt val av klipp. Är det rätt? | Ja. Dockan godkänns efter ett kort rörelseprov, och resten bakas i studion |
 
 ## Avvisad kritik
 | Fynd | Vad kritikern ville | Varför texten står kvar |

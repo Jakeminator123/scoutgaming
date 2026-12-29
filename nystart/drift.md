@@ -93,7 +93,7 @@ De tre lagren finns kvar och är tomma. Alla ligger hos teamet `scoutgaming` på
 
 ## RunPod
 
-**Ägarens beslut 29 december: `moving-gpu-worker` hålls uppe tills vidare.** Paketet, GPU-platserna som kör det, mallarna, läsnyckeln och nycklarna raderas inte i etapp 7. Inget av det rörs utan ett nytt ord från ägaren.
+**Ägarens beslut 29 december: `moving-gpu-worker` raderas inte, och hålls uppe tills vidare.** Paketet, GPU-platserna som kör det, mallarna, läsnyckeln och nycklarna raderas inte i etapp 7. Ägaren nämnde bara workern; att mallarna, läsnyckeln, nycklarna och den äldre platsen räknas dit är ledarens tolkning. Platserna har 0 som högsta antal arbetare: de står kvar, men kör inget förrän talet höjs. Inget av det rörs utan ett nytt ord från ägaren.
 
 Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 december, och inga poddar körde (T). Id:na är från 11 november. Platser och mallar som skapats senare saknas här. Där inget annat står ligger platsen på ägarens konto, som scoutgaming använder. Platsernas namn innehåller dealrarnas namn och skrivs därför inte ut.
 
@@ -140,14 +140,14 @@ Källorna har inga konto-id:n för de här tjänsterna. Namnen på alla gamla mi
 
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
-| Miljövariabler i Vercel och Render | – | Finns kvar | Nej. I Render kan en ändring starta en deploy. | De nya får namn utan `CROUPIER_`; de gamla tas bort | 4 och 7 | B, 29 dec |
+| Miljövariabler i Vercel och Render | – | Finns kvar | Nej. I Render kan en ändring starta en deploy. | De nya får namn utan `CROUPIER_`; de gamla tas bort, utom nycklarna till RunPod | 4 och 7 | B, 29 dec |
 | Meshy | – | Används av games | Nej | Egen nyckel i dealerworkern, med köptak | 6 | B, 29 dec |
 | Resend, mejl (`RESEND_API_KEY`) | – | Nyckeln sätts i Vercel | Nej | Behövs i den nya produkten | 4 | N, 11 nov; F, 29 dec; inte läst mot tjänsten |
 | OpenAI (`OPENAI_API_KEY`, `OPENCLAW_MODEL_API_KEY`) | – | Sätts i Vercel och `croupier-lab-openclaw` | Nej | Nycklarna tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | ElevenLabs (`ELEVENLABS_API_KEY`) | – | Sätts i spelmotorerna och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Cartesia (`CARTESIA_API_KEY`) | – | Sätts i spelmotorn; en oanvänd post kan finnas i Vercel | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Runway (`RUNWAY_API_KEY`) | – | Sätts i Vercel och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
-| RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Sätts i spelmotorn; för jobbworkern står nyckeln som inte satt | Nej | Behålls så länge GPU-platserna står kvar | – | N, 11 nov; inte läst mot tjänsten |
+| RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Sätts i spelmotorn; för jobbworkern står nyckeln som inte satt | Nej | Behålls så länge GPU-platserna står kvar. De sätts i dag i den gamla spelmotorn, som raderas i etapp 7: nyckeln flyttas då till den tjänst som ska anropa workern, eller skapas ny när den behövs | – | N, 11 nov; inte läst mot tjänsten |
 | GitGuardian | – | Styrs i tjänsten, inte i repot | Söker i varje PR | Behålls | – | P, 29 dec |
 
 Återkalla en nyckel hos leverantören först när inget annat projekt använder den. Det är inte kontrollerat för någon av dem.
@@ -191,6 +191,6 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | Vilka säkerhetskopior fanns i `croupier-production`? | T: sex, utan namn. K har namn på sex, men en av dem skulle försvinna av sig själv 7 november. Minst en av de sex som raderades är alltså okänd till namnet. | T: alla är borta |
 | Hur många mallar finns hos RunPod? | [Krav 10](slutdomar/KRAV.md) säger sju. I har sju, men tre ligger på ett annat konto och en är ett labbs. N har en åttonde, äldre. | Tre egna med id, den äldre som "läses", resten utan id |
 | Vilka GPU-platser är scoutgamings? | I saknar dealerplats 3 och 4. X har dem. L räknar två platser till ur ett annat namn, varav en ligger på ett annat konto. | I och X tillsammans: fem egna |
-| Ska dealerplats 5 raderas? | X och den gamla koden: ägarens beslut är öppet och platsen är skyddad mot radering. B: alla egna platser raderas i etapp 7. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec) |
-| Kan hela GPU-paketet på GitHub raderas? | B: ja, efter platserna, utom det som tillhör andra. I: tre av sex versioner används av ett labb eller ett annat konto. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec). Om den raderas senare: bara de tre egna versionerna |
+| Ska dealerplats 5 raderas? | X och den gamla koden: ägarens beslut är öppet och platsen är skyddad mot radering. B sa före 29 december: alla egna platser raderas i etapp 7. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec) |
+| Kan hela GPU-paketet på GitHub raderas? | B sa före 29 december: ja, efter platserna, utom det som tillhör andra. I: tre av sex versioner används av ett labb eller ett annat konto. | Nej, inte nu: ägaren håller GPU-workern uppe (29 dec). Om den raderas senare: bara de tre egna versionerna |
 | Vad kostar de tjänster som kör? | F: 57 USD i månaden med workern. T och B: 32 USD utan den. | T och B, plus 0,50 USD för diskarna |

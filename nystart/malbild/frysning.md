@@ -123,11 +123,13 @@ Workern, Director och Gateway kostar alltså 57 USD i månaden i planer och 6,75
 
 | Plats | Id | Åtgärd |
 |---|---|---|
-| Maud, Vera, Blankurius | `bo8xu23swg5cmr`, `1pt07624s5iqfg`, `aitw3igocyrcf4` | Stäng av i Admin nu. Radera efter etapp 7. |
-| Pamela | `52zzvr5p1nbi6h` | Talet är redan av. Kan raderas när Jakob säger ja. |
-| `kevin-v3` på Jakobs konto | `7rc53e1qr8cefa` | Jakobs beslut är öppet sedan november. |
-| `kevin-v3` på ett annat konto | står i `docs/operations/images.json` | Inte scoutgamings. Rörs inte. |
+| Dealerplats 1, 2 och 3 | `bo8xu23swg5cmr`, `1pt07624s5iqfg`, `aitw3igocyrcf4` | Stäng av i Admin nu. Radera efter etapp 7. |
+| Dealerplats 4 | `52zzvr5p1nbi6h` | Talet är redan av. Kan raderas när Jakob säger ja. |
+| Dealerplats 5, äldre, på ägarens konto | `7rc53e1qr8cefa` | Jakobs beslut är öppet sedan november. |
+| En plats med samma namn på ett annat konto | står i `docs/operations/images.json` | Inte scoutgamings. Rörs inte. |
 | Ett labbs plats | står i `docs/operations/images.json` | **Får aldrig röras.** |
+
+*29 december sen natt: ägaren behåller GPU-workern och platserna tills vidare, se [driftregistret](../drift.md).*
 
 Knappen Ta bort GPU-plats körs av workern och nekar dessutom Mauds och Veras platser (`packages/studio-registry/server/studio-jobs-contract.mjs:271, 295`). När workern är pausad raderas platserna direkt hos RunPod.
 
