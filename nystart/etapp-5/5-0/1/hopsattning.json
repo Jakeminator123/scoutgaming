@@ -1,0 +1,29 @@
+{
+  "kontroll": "RÖD, av en enda orsak: npm run typer ger TS17004 (85) och TS6142 (10) i visning/utseende/*.tsx, eftersom rotens tsconfig.json saknar \"jsx\": \"react-jsx\". Filen är inte leveransens, så den är orörd och väntar på ledarens ja. Med raden given på kommandoraden, npx tsc --jsx react-jsx, är typkontrollen grön. Körda var för sig är paketens egen typkontroll, lint, granser, form och prov gröna",
+  "bygg": "grön: npm run bygg bygger webben och realtidskanalen, och alla 42 klasser som bara finns i utseendet är med i stilfilen",
+  "prov": { "filer": 5, "fall": 15 },
+  "rader": 1357,
+  "syns": "Kör npm ci, sedan npm run dev --workspace @scout/ytor-webb -- --port 4400 från repots rot, och öppna http://localhost:4400. Då syns entrén: märket, Live blackjack med andra raden i lime, bordet i bild, och Spela och Logga in som är avstängda och märkta Kommer. Det är den enda sidan i leveransen. Knapparna, korten och fälten syns först i PR 6a",
+  "rattat": [],
+  "provat": [
+    "Leveransens 15 fall är körda tre gånger med samma svar. Hela repots prov: 102 fall, 101 gröna, 0 röda, 1 överhoppat (provet av varje commit, som kräver en basgren)",
+    "Entrén i 1920, 1440, 1024, 844, 768, 390 och 320 px, både med npm run dev och som byggd sida: inget sticker ut åt sidan, inget överlapp, konsolen är tom och fokus syns i lime",
+    "Alla komponenter ritade på en tillfällig sida, som är borttagen, i 1440, 390 och 320 px: ingen text klipps, tryckytorna är minst 44 px, och knapp och valkort svarar på tryck",
+    "Tvingade färger, simulerat i webbläsaren: alla knappar har kant och fokus syns. Provet på riktigt görs i 6b",
+    "Förebilden var fel vald: publik.css används inte av casinos startsida, som ritas av Entre.tsx med portal.css. Jämförelsen är gjord om i rättningen, se rattning.json. Första jämförelsen: publik.css ritad med samma ord och vårt bord. Rubrikens storlek, spalterna, limefärgen och bordets skugga stämmer. Casinos egen sida är inte startad, eftersom kopian saknar sina paket",
+    "Diffen är genomsökt efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser och hemligheter: inga träffar"
+  ],
+  "kvar": [
+    "npm run kontroll är röd tills raden i tsconfig.json finns. Leveransen ska inte committas som grön före det",
+    "Casinos bild bakom bordet, med en person, är medvetet inte med. Därför är entrén lugnare än förebilden",
+    "En adress som saknas visar Nexts egen sida på engelska. Den byts i PR 2",
+    "PR:en ska ha förlagan och den nya sidan bredvid varandra i dator- och telefonbredd. Bilderna är tagna men ligger utanför repot"
+  ],
+  "till_ledaren": [
+    "Kräver ja: lägg \"jsx\": \"react-jsx\" i compilerOptions i rotens tsconfig.json. 5.1 behöver samma rad för sina .tsx",
+    "En merge gör entrén till startsidan på webben, med båda knapparna avstängda tills 5.0 PR 3a och 5.2 PR 2 öppnar dem",
+    "granser.json är inte ändrad. package-lock.json har två nya rader: react 19.3.0 i posten visning/utseende och @scout/visning-utseende 0.0.0 i posten ytor/webb",
+    "verktyg/prov.ts läser bara den första mappen man anger. Två mappar på samma rad ger grönt utan att den andra körs. Den bör läsa alla eller säga ifrån",
+    "rader räknar tillagda och borttagna rader utan låsfilen och utan kvittona i nystart/"
+  ]
+}

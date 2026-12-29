@@ -1,0 +1,32 @@
+{
+  "filer": [
+    "visning/utseende/index.ts",
+    "visning/utseende/knapp.tsx",
+    "visning/utseende/falt.tsx",
+    "visning/utseende/kort.tsx",
+    "visning/utseende/valkort.tsx",
+    "visning/utseende/rad.tsx",
+    "visning/utseende/lagen.tsx",
+    "visning/utseende/skal.tsx"
+  ],
+  "prov": { "fall": 13, "grona": 13, "roda": [] },
+  "avvikelser": [
+    "Alla signaturer följer planens avsnitt 3. Inga egna prov: Node kör inte .tsx. De 13 fallen är delen grunds. Provet 'ingen komponent skriver en färg direkt' läser komponenterna och föll när en färg skrevs in i kort.tsx (återställt).",
+    "Medan en knapp laddar är den avstängd på riktigt. I förlagan stoppades bara musen, så Enter kunde skicka en gång till.",
+    "Valkort med Kommer tonas inte ned med genomskinlighet, eftersom ordet Kommer då blev för svagt. Texten blir svag och ramen mörkare.",
+    "Falt visar både hjälpen och felet. Förlagan bytte ut hjälpen mot felet.",
+    "Fältets text är 17 px på telefon och 15 px annars, eftersom iPhone zoomar in under 16 px.",
+    "Sidhuvudet ligger inte fast överst när man rullar. På telefon hade en meny på två rader täckt för mycket.",
+    "Listrad är en <li> och måste ligga i en <ul>. Förlagan var en div med roll."
+  ],
+  "till_hopsattningen": [
+    "Komponenterna är ritade på en tillfällig sida utanför repot i 1440, 390 och 320 px: ingen rullning i sidled, alla tryckytor minst 44 px (länken i Listrad täcker hela raden), inga fel i konsolen. Skärmbilden med tvingade färger visade ramarna, men webbläsaren bytte inte ut färgerna, så det läget är inte prövat på riktigt. Det görs i 6b.",
+    "Sida är <main> med flex-1. Sidfoten hamnar längst ned bara om <body> är en flex-kolumn med minst fönstrets höjd.",
+    "En Sida utan rubrik har ingen <h1>. Sidan skriver då sin egen.",
+    "className hamnar alltid på det yttersta elementet, också i Falt.",
+    "Valkort med vald tar emot onClick och används därför från en fil med 'use client'. Inget i utseendet har 'use client' självt."
+  ],
+  "till_ledaren": [
+    "Rotens npm run typer är röd på .tsx i visning/ (TS17004 och TS6142) tills tsconfig.json får \"jsx\": \"react-jsx\". Med raden given på kommandoraden, npx tsc --jsx react-jsx, är den grön. npm run typer --workspace @scout/ytor-webb, lint, granser och form är gröna."
+  ]
+}
