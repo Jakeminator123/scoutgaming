@@ -2,7 +2,7 @@
 
 **Jakob behöver bara läsa avsnitt 1, 2, 3, 5, 6, 8 och 14.** Resten är för den som bygger.
 
-Skriven 29 december 2026. Dagens kod är läst på commit `09a3002b` och casino på `27cce132d`. **Games tas ur kopian på D: (`ef1210e`), som Jakob bestämde samma kväll.** Han arbetar vidare i games, och det som kommit efter kopian (`c639131` och senare) tas in som egna uppdrag när han säger till. Skillnaden står i [games-delta.md](malbild/games-delta.md). Radnummer i games gäller `c639131`, den version som lästes sist; där något bara finns i den står det utskrivet. Sökvägar utan annat repo gäller scoutgaming. `BJ/` betyder `services/game/games/blackjack/` och `ROOM/` betyder `services/game/shared-room/`. Radnumren gäller den gamla koden, som efter etapp 3 läses med `git show 09a3002b:<sökväg>`. **Bedömning** är ett eget omdöme och **skattning** ett tal som inte är mätt.
+Skriven 29 december 2026. Dagens kod är läst på commit `09a3002b` och casino på `27cce132d`. **Games tas ur kopian på D: (`ef1210e`), som Jakob bestämde samma kväll.** Han arbetar vidare i games, och det som kommit efter kopian (`c639131` och senare) tas in som egna uppdrag när han säger till. Skillnaden står i [games-delta.md](malbild/games-delta.md). Radnummer i games gäller `c639131`, den version som lästes sist; där något bara finns i den står det utskrivet. Två saker är körda: dagens skyddsprov på den gamla koden ([facit](facit/LAS-MIG.md)) och en 3D-docka i en strypt webbläsare ([telefonprov](malbild/telefonprov.md)). Allt annat bygger på läsning. Sökvägar utan annat repo gäller scoutgaming. `BJ/` betyder `services/game/games/blackjack/` och `ROOM/` betyder `services/game/shared-room/`. Radnumren gäller den gamla koden, som efter etapp 3 läses med `git show 09a3002b:<sökväg>`. **Bedömning** är ett eget omdöme och **skattning** ett tal som inte är mätt.
 
 ## 1. Slutsats
 
@@ -329,9 +329,10 @@ Av dagens 739 provfiler bär 189 ett krav: 63 flyttas, 70 binds om och 56 blir k
 - Ytterligare nitton beteenden har inget användbart prov och får nya. De som rör pengar och utfall skrivs först. Dit hör regeln att en nettoförlust aldrig firas som vinst.
 - Tre prov till är nya (Bedömning). Två kommer från motläsarna: spel går bara hos aktiva bolag, och ett resultat visas aldrig innan det är sant. Det tredje följer av Jakobs beslut: Scouts spelare släpps in hos ett annat bolag och avräknas med båda bolagen sparade, medan ett annat bolags spelare får nej.
 - De starkaste databasproven ser gröna ut utan att pröva något, eftersom filerna saknar `test()`. De skrivs om till vanliga prov när de flyttas.
+- Facit hittade ett krav som aldrig har provats: att en stängd spelare inte kan öppnas igen. Fallet hoppas alltid över i CI och faller när det körs (`test/storage/postgres-persistence.mjs:318`). Det skrivs nytt i etapp 4, steg 3.
 
 **Innan den första koden flyttas ska fyra saker finnas:**
-1. **Facit.** Dagens skyddsprov är körda på den gamla koden, och utfallen är sparade per frö.
+1. **Facit.** Klart ([facit/](facit/LAS-MIG.md)): 200 provfiler är körda på `09a3002b` och alla är gröna, också de sju databasfilerna genom sina riktiga startprogram. 82 körningar med fasta frön gav samma utfall två gånger och är sparade per frö. Det är inte provat att proven faller när skyddet tas bort.
 2. **Grundschemat.** Provdatabasen och produktionen läser samma filer.
 3. **Den neutrala fixturen** med Scout, Bolag A, Bolag B och ett avstängt bolag, konton och medlemskap, två spelare per bolag, två valutor och en fast klocka. Den har två scener i två versioner med hela kedjan (fil, rigg, dealer, bord, bakgrund och rörelseschema) och tilldelning, ett öppet spel i två versioner, ett pausat och ett borttaget.
 4. **Provdatabasen** med riktig PostgreSQL 18, omstart, en dödad process och två spelservrar samtidigt. Den ersätter dagens fyra startprogram. Saknas databasen faller provet.
@@ -364,7 +365,7 @@ Den gamla produkten är avstängd och går inte att starta igen, så det finns i
 
 Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med något som går att prova på den riktiga adressen.
 
-**Vid sidan av, redan nu:** *telefonprovet* (en lätt, bakad docka i en telefons webbläsare; gjort på en strypt dator, kvar på en riktig telefon) och *facit* (dagens skyddsprov körda på den gamla koden). Båda svaren behövs innan etapp 4 och 5 låser sina format.
+**Gjort vid sidan av:** *telefonprovet* (en lätt, bakad docka i en webbläsare med telefonens skärm och strypt processor; en riktig telefon är kvar) och *facit* (dagens skyddsprov körda på den gamla koden, alla gröna). Telefonprovet läste games på `c639131`. Det bakade en gång till efter den commiten och fick exakt samma fil.
 
 **Etapp 3, stommen.** En PR raderar allt gammalt och lägger in filerna i avsnitt 9. Inget flyttas.
 - Före merge: driftregistret är skrivet, slutdomarna är klara, facit är sparat och båda checkarna är gröna.
