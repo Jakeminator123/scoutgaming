@@ -85,6 +85,7 @@ Uppströms går bara `cookie`, `origin` och de fyra huvudena ur ingressens `sign
 ## Vercel
 
 - Ingången i [vercel.json](../../vercel.json) är `start.ts`, inte den buntade filen. Vercel letar efter ingången före bygget, och `dist/start.js` finns inte då. Vercel gör själv om `start.ts` och paketen den importerar till JavaScript.
+- Vercel packar kanalen först när alla tjänster är byggda, och läser då `ws` och ingressen ur `node_modules` i roten. Därför har båda tjänsterna samma `installCommand`, se [webben](../../ytor/webb/LAS-MIG.md).
 - Vercel fångar anropet till `listen`. Därför ska servern starta så fort filen läses in, utan villkor.
 - `bygg` lägger en rad med `createRequire` först i den buntade filen. Utan den faller `ws` vid start.
 - **Reservväg för ingången.** Klarar Vercel inte `start.ts`, lägg till `ingang.ts` med de tre raderna nedan och peka `entrypoint` och `functions` dit. Då körs den buntade filen.

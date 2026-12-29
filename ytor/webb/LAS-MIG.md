@@ -25,7 +25,9 @@ Knappar, sidhuvud, färger och typsnitt kommer från [utseendet](../../visning/u
 
 [vercel.json](../../vercel.json) i roten har två tjänster: webben och [realtidskanalen](../../tjanster/realtidskanal/LAS-MIG.md). Bara `main` byggs. Först väljs `/shared-room/`, och allt annat går till webben.
 
-Vercel kör installationen i tjänstens mapp, medan låsfilen ligger i roten. npm letar sig upp till roten och installerar då bara tjänstens egna paket. Webben behöver också rotens TypeScript, därav `--include-workspace-root`.
+Vercel kör installationen i tjänstens mapp, medan låsfilen ligger i roten. npm letar sig upp till roten. Webben behöver också rotens TypeScript, därav `--include-workspace-root`.
+
+**Båda tjänsterna har samma `installCommand`, med båda paketens namn efter `--workspace`.** Tjänsterna byggs efter varandra i samma kopia och delar `node_modules` i roten, och `npm ci` tömmer den mappen. Installerar den sista tjänsten bara sitt eget försvinner den förstas paket innan Vercel packar den. Felet kommer efter bygget och ser ut så här: `ENOENT ... node_modules/@scout/grund-ingress`. En ny tjänst läggs till i kommandot på alla tjänster.
 
 **Reservväg.** Hittar installationen inte låsfilen, byt båda tjänsternas `installCommand` till:
 
