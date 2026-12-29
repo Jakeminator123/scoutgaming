@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 3,
+      "fil": "tsconfig.json",
+      "vad": "Leveransen kan inte bli grön i CI som den är. Rotens typkontroll läser visning/utseende/*.tsx men saknar inställningen för JSX, så jobbet kod faller på npm run typer och den obligatoriska checken CI blir röd. Det är känt och står i planens avsnitt 5 och i kvittona, men är inte löst.",
+      "bevis": "npm run typer i roten ger TS17004 och TS6142 i visning/utseende/*.tsx. I en ren kopia av leveransen, med \"jsx\": \"react-jsx\" i rotens compilerOptions, är npm run typer grön för roten och webben utan någon annan ändring.",
+      "forslag": "Ledaren säger ja till raden \"jsx\": \"react-jsx\" i rotens tsconfig.json, och den går in i samma PR. Undanta inte visning/ från typkontrollen och ändra inte komponenterna."
+    }
+  ]
+}

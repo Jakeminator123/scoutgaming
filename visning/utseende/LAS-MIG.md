@@ -1,14 +1,65 @@
 # Utseendet
 
-Det gemensamma utseendet för webben, studion och spelbordets klient: färger, typsnitt, knappar och kort. Än så länge finns bara beroendena. Koden kommer i nästa PR, och tills dess släpper `exports` inte ut något.
+Det gemensamma utseendet för webben, studion och spelbordets klient: färger, typsnitt, knappar och kort. Bara mörkt läge.
 
-| Beroende | Till |
+## Så använder en sida det
+
+1. Appen har `@scout/visning-utseende` som beroende och slår på Tailwind med `{ "plugins": { "@tailwindcss/postcss": {} } }` i `postcss.config.json`.
+2. Appens yttersta layout läser stilfilen en gång: `import '@scout/visning-utseende/stil.css'`.
+3. Sidan tar komponenterna ur `@scout/visning-utseende` och skriver klasser med namnen nedan.
+
+| Dörr | Ger |
 |---|---|
-| `tailwindcss` | Stilfilen läser in den. Samma version som `@tailwindcss/postcss` i [webben](../../ytor/webb/LAS-MIG.md) |
-| `clsx`, `tailwind-merge` | Sätter ihop klassnamn, så att den sista av två klasser som krockar vinner |
-| `lucide-react` | Ikoner |
-| `@fontsource-variable/space-grotesk` | Typsnitt för rubriker |
-| `@fontsource-variable/inter` | Typsnitt för text |
-| `@fontsource-variable/jetbrains-mono` | Typsnitt för tal |
+| `.` | Komponenterna |
+| `./belopp` | `belopp(oren, valuta, sprak)` och `antal(tal, sprak)`. Den enda formateraren av belopp. Tar hela ören. Det som inte går att läsa blir ett streck, aldrig 0 |
+| `./klassnamn` | `klassnamn(...)` sätter ihop klasser. Krockar två vinner den sista |
+| `./ordlista` | `hittaForbjudnaOrd(text)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den |
+| `./ikoner` | Ikonerna, med svenska namn. En ny ikon läggs till här |
+| `./stil.css` | Tailwind, färger, storlekar, typsnitt och fokus |
 
-Typsnitten hämtas som npm-paket, eftersom binära filer inte får ligga i Git. Licensen är OFL-1.1. Ladda bara den latinska delen.
+De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov läser alltså `./belopp`, aldrig `.`.
+
+## Komponenter
+
+| Komponent | Till |
+|---|---|
+| `Knapp`, `Lankknapp`, `Ikonknapp` | Det man trycker på. `slag`: `primar`, `sekundar`, `tyst`, `fara`. `rund` på entré, lobby och rollval. `kommer` på en länk vars sida inte finns än. `laddar` stoppar ett andra tryck men behåller fokus |
+| `knappklass()` | Knappens klasser, till en egen länk, till exempel Nexts |
+| `Falt` | Fält med etikett, hjälp och fel |
+| `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik |
+| `Valkort` | Ett stort kort att välja, som länk eller knapp |
+| `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista |
+| `Tomt`, `Fel`, `Vantar` | Sidans lägen när det inte finns något att visa |
+| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px |
+
+## Namnen i klasserna
+
+| Slag | Namn |
+|---|---|
+| Ytor | `bakgrund`, `yta`, `upphojd`, `dampad` |
+| Text | `skrift`, `svag`, och `pa-accent` på lime |
+| Kanter | `linje` är prydnad. Ett fält har `faltkant`, som syns nog för den som ser dåligt |
+| Mening | `accent` (lime: valt, eller nästa steg), `godkant`, `varning`, `fel` |
+| Bild | `bordsgron`, bara i bord och bilder |
+| Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
+| Typsnitt | `font-rubrik`, `font-text`, `font-tal` |
+| Hörn | `rounded-sm` 6, `md` 8, `lg` 12, `xl` 16 px, och `full` |
+
+Tailwinds egna färger och storlekar är avstängda, så `text-white` och `text-3xl` gör ingenting.
+
+En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan av en bred sida, och `prickar` är mönstret bakom entréns text.
+
+## Regler
+
+- En fylld knapp per vy. Tryckytan är minst 44 px.
+- En komponent skriver aldrig en färg direkt. En ny färg läggs i `stil.css`, och `prov/farger.test.ts` räknar kontrasten.
+- En ny textstorlek läggs i `stil.css`. Har den ett eget namn, som `sidrubrik`, läggs den också i `klassnamn.ts`.
+- Fokus, mindre rörelse och tvingade färger sköts av `stil.css`. En knapp utan synlig ram behöver en genomskinlig (`border border-transparent`), så att den syns med tvingade färger.
+- Ord som en komponent själv skriver ligger i `ord.ts`, på svenska och engelska. Komponenten tar `sprak`, annars blir det svenska.
+- Nya ord i ordlistan läggs i `OVERALLT` om de aldrig ryms i ett vanligt ord, annars i `I_BORJAN`.
+- `.tsx` ritar bara. Det som går att räkna ut ligger i `.ts` och har prov.
+- Raden `@source` i `stil.css` gör att klasserna härifrån kommer med i appens stilfil. Webbens bygge faller om de saknas.
+
+## Beroenden
+
+`tailwindcss` ska ha samma version som `@tailwindcss/postcss` i [webben](../../ytor/webb/LAS-MIG.md). Typsnitten är npm-paket med licensen OFL-1.1, eftersom binära filer inte får ligga i Git. `stil.css` läser bara den latinska delen av dem.

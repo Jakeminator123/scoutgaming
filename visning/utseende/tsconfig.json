@@ -1,0 +1,15 @@
+{
+  // Paketet har React-komponenter, som rotens inställningar inte läser. Här typkontrolleras de för sig, med samma val som webben som bygger dem.
+  "extends": "../../tsconfig.bas.json",
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["dom", "dom.iterable", "es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["node", "react", "react-dom"],
+    "skipLibCheck": true
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules"]
+}
