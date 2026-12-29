@@ -308,7 +308,7 @@ Två regler ur etapp 4 som är lätta att missa i en rutt:
 | D12 | 6, 7 | **Ny:** listan över bordets skor i svaret: `Skobevissvar = { skor: readonly { skoId; commitment; oppnad; stangd }[]; vald: Skoredovisning \| null }`. Utan `?sko=` är `vald` `null`. `tolkaSkoredovisning` prövar hela svaret | **Saknas.** Rutten kräver en skos id, och bara spelservern får läsa `play.shoes`, så ytan kan aldrig få veta vilka skor som finns. Gamla svaret hade listan. `lasSkounderlag` läser den redan. Annars stryks kontrollen av kortleken ur PR 7 | 7 |
 | D13 | 6 | **Ny:** `provaRegler` går in först i steg 6, i en egen liten PR med kontraktets typer (samma beställning som B10 i förplan 5.2) | Står i steg 6 del D. Annars väntar hela *Nytt spel* på spelbordet | 3a |
 
-**Skobeviset bara för chefen.** Målbilden (rad 426) säger "för chef och bolag", och etapp 4 lämnar frågan öppen. Planen håller sig till chefen: bolaget får en enklare yta, och bara chefens vy har rätten i dag. Målbilden rättas. Ledaren avgör före steg 7 del D.
+**Skobeviset för chef och bolag.** Ledaren avgjorde 29 december att målbilden (rad 426) gäller: bolaget får läsa skobeviset för sina egna bord, genom ytan `operator` i kanalens krav. Chefens vy byggs först. Bolagets läsning läggs i samma PR, med ett prov att ett annat bolags bord nekas. Där planen nedan säger bara chefen gäller det här stycket.
 
 ### Av andra delar i etapp 5
 

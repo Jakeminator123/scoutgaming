@@ -90,7 +90,7 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `spel-blackjack/kontrakt/ateranslutning` | `reconnectPresentation` | Bordets klient | 5.2 PR 3 | 6 del 0 | Finns | – |
 | `spel-blackjack/kontrakt/granser`, `/tider` | `spelgranser`, `speltider` | Bolaget | 5.3 PR 3a | 2 | Beställd | Etapp 4:s `dorrar.md`, avsnitt 6. Ytan läser bara gränserna, för att visa dem |
 | `spel-blackjack/kontrakt/gransnivaer` | `roomLimitProfiles` | Bolaget | 5.3 PR 3a | 2 | Finns, ska ändras | Namnen *Låg*, *Mellan*, *Hög* (rad 1 i del 2) |
-| `spel-blackjack/kontrakt/skoredovisning` | `tolkaSkoredovisning` | Chefen | 5.3 PR 7 | 7 | Finns, ska ändras | Listan över skor saknas (rad 10 i del 2) |
+| `spel-blackjack/kontrakt/skoredovisning` | `tolkaSkoredovisning` | Chefen, och bolaget för egna bord (ledarens avgörande 29 december) | 5.3 PR 7 | 7 | Finns, ska ändras | Listan över skor saknas (rad 10 i del 2) |
 | `spel-blackjack/spelbord` | `provaRegler` | Bolaget, demokommandot | 5.2 PR 2b, 5.3 PR 3a | 6 | Finns, ska ändras | Bara på servern. Ska in tidigare (rad 8 i del 2) |
 | `spel-blackjack/kontrakt/handlingar`, `/hand` | två filer | Bordets klient, Bolaget, Studion | 5.1 F6 | – | Byggs i etapp 5 | Listan över dealerns handlingar, och handens summa |
 | `spel-blackjack/spelbord/provhand` | en fil | Studion | 5.1 PR 6a | – | Byggs i etapp 5 | Provrundan |
@@ -103,7 +103,7 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 |---|---|---|---|---|
 | `POST /api/shared-room/<bord>/command` | Bordets klient | 5.2 PR 4a | 7 | Finns |
 | `GET /shared-room/<bord>` med uppgradering | Bordets klient | 5.2 PR 3 | 7 | Finns |
-| `GET /api/shared-room/<bord>/skobevis?sko=<id>` | Chefen | 5.3 PR 7 | 7 | Finns för en sko. Listan **saknas** (rad 10 i del 2) |
+| `GET /api/shared-room/<bord>/skobevis?sko=<id>` | Chefen, och bolaget för egna bord | 5.3 PR 7 | 7 | Finns för en sko. Listan **saknas** (rad 10 i del 2) |
 | `GET /halsa` hos spelservern | Chefen, *Drift* | 5.3 PR 7 | 7 | Finns |
 | `GET /shared-room/halsa` hos kanalen | Chefen, *Drift* | 5.3 PR 7 | – | Finns redan i stommen |
 
@@ -285,6 +285,6 @@ Räknat efter våg 1, med förarbetena.
 | Sak | Varför |
 |---|---|
 | Etapp 4 kan ändra ett namn när stegen byggs | Bara steg 1 och 2 har kod, och filen ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.0 PR 2 och innan 5.2 PR 0 |
-| Om film med mask går på en iPhone | Provet är klart på dator och ser bra ut. Faller det på telefon väljs ett annat format, och *Prova egna filmklipp* byggs ändå. Ingenting av filmen stryks utan ägaren |
+| Om film med mask går på telefon | Provet är klart på dator, och på en iPhone i det största formatet: bilden är genomskinlig och filmen startar själv ([sidoprov/telefon-resultat.md](sidoprov/telefon-resultat.md)). Kvar att mäta: de två mindre formaten och en enkel Android. Faller det väljs ett annat format, och *Prova egna filmklipp* byggs ändå. Ingenting av filmen stryks utan ägaren |
 | Dockans väg | Sidoprovet är klart: den neutrala dockan går att baka och spela, efter fyra utbytta uttryck. 5.1 F10 gör ändringen |
 | Raderna | Skattade. En PR som växer över 1 500 delas av ledaren |

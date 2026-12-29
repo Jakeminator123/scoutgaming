@@ -54,7 +54,7 @@ Sannolikhet (S) och påverkan (P), 1 till 5, skattat.
 | Risk | S | P | Så tas den |
 |---|---:|---:|---|
 | En vanlig telefon orkar inte med dockan i 3D | 3 | 5 | Första handen går att spela helt utan 3D. Telefonen får en lättare bild, eller en stillbild |
-| Film med genomskinlig bakgrund fungerar inte på iPhone. På dator gör den det (mätt) | 3 | 5 | Prov på två telefoner innan filmkoden skrivs. Faller det väljs ett annat format. Filmen stryks inte utan ditt ord |
+| Film med genomskinlig bakgrund fungerar inte på telefon. På dator och på en iPhone gör den det (mätt 29 december, största formatet) | 2 | 5 | Kvar att mäta innan filmkoden skrivs: de två mindre formaten och en enkel Android. Faller det väljs ett annat format. Filmen stryks inte utan ditt ord |
 | Ett svar försvinner när servern redan har sparat, och spelaren satsar igen | 3 | 5 | Samma nummer på samma tryck, så att pengar aldrig dras två gånger. Eget prov |
 | Ett verkligt personnamn följer med från de gamla repona till det publika | 3 | 5 | Namnen tvättas före första sparningen, och en lokal namnlista körs mot varje ändring |
 | Inloggningen blir sen, eller en dörr i etapp 4 ändras. 24 PR:er väntar på inloggningen (räknat) | 3 | 4 | Egen byggare, före allt annat. Namnen jämförs på nytt innan bygget börjar |

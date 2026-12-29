@@ -57,7 +57,7 @@ Allt är mätt. Ingen nod för kortet finns i filen, som rapporten säger. Filen
 
 1. **Avgör om rörelser och mått från de två filmdealrarna får användas** i en publik produkt. Provet svarar inte på vilken rätt som finns. "Neutral docka" betyder här att ingen går att känna igen, inte att underlaget saknar personer.
 2. **Byt namn vid intaget på fler ställen än rapporten säger:** klippens id, spårfilernas namn och id, animationsnamnen i GLB-filen, fältet `kalla` i lätta formatet och fälten i `table-live.ts`. Kör namnprovet även på **bakade filer**, inte bara på koden.
-3. **Arbetskopian är okrypterad.** Materialfilerna på D: som prövades är krypterade av Windows (5 av 5). Alla 723 materialfiler i `games-ef1210e` på C: saknar kryptering. Radera mappen när etapp 5 har hämtat sitt, eller kryptera den.
+3. **Arbetskopian är okrypterad.** Materialfilerna i säkerhetskopian som prövades är krypterade av Windows (5 av 5). Alla 723 materialfiler i arbetskopian `games-ef1210e` saknade kryptering när kontrollen gjordes. Ledaren krypterade mappen samma kväll, och den raderas när etapp 5 har hämtat sitt.
 4. **Rätta `DC1` ruta 5 till 6** i intaget, och låt bakningen pröva mellan rutorna. Ett ringfinger vrids 39 grader på en ruta just där (mätt), det största steget i hela nivå 1.
 5. **De bakade GLB-filerna saknar handkontakt.** Rättningen finns bara i det lätta formatet. Använd inte GLB-filen som facit för händerna mot filten.
 6. **Bakningen är upprepbar** på den här datorn: samma indata gav samma SHA-256. Det kan bli ett prov i etapp 5. Linux är oprövat.

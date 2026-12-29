@@ -19,10 +19,15 @@ export const meta = {
 //   plan      förplanens nummer, till exempel "5-0"
 //   port      första porten som ledets provservrar får använda (ledet har tio portar)
 //   led       leveranserna i den ordning de byggs; liten = ingen egen plan och en granskare; syns = ägaren ska kunna se den
+//   namnkoll  valfri sökväg till ledarens lokala kontroll utanför repot (personnamn, lokala sökvägar, adresser)
 const A = args
 const N = A.nystart
 const U = A.underlag
 const RUBRIK = 'Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
+// git diff visar inte nya, ospårade filer, och nästan allt i en leverans är nytt. Därför söks filerna, inte diffen.
+const NAMNKOLL = A.namnkoll
+  ? `Kör ledarens lokala kontroll: node ${A.namnkoll} ${A.rot}. Den läser alla ändrade, nya (också ospårade) och committade filer och slutar med kod 1 vid en hård träff. En hård träff i leveransens filer eller kvitton rättas. En träff i en fil som leveransen inte har rört skrivs till ledaren.`
+  : 'Sök i filerna själva, också de nya och ospårade (git ls-files -mo --exclude-standard), inte bara i git diff.'
 
 const huvud = (L, K) => `
 Du arbetar i ombyggnaden "Nystart" av ett publikt repo: etapp 5 (ytorna), leveransen ${L.id} (${L.namn}) ur förplan ${A.plan}.
@@ -45,6 +50,7 @@ Fasta regler:
 - Text som en användare läser: enkla svenska ord, få val, inga tekniska ord. Ordlistan i förplanen säger vilka ord som inte får synas.
 - Prov är filer som slutar på .test.ts och körs med node --test. Ett prov som inte kan falla är värdelöst. Hoppa aldrig över ett prov för att bli grön.
 - Repot är publikt. Källorna har namn på verkliga personer i filnamn, id:n, kommentarer och data: inget av dem får följa med. Byt till neutrala beteckningar överallt. Inga id:n för molnresurser, inga lokala sökvägar med användarmapp, inga hemligheter. Läs aldrig .env-filer.
+- Kvittona committas och blir publika. Citera aldrig ett personnamn i ett kvitto, ett fynd eller ett commit-meddelande: skriv "ett personnamn" med fil och rad.
 - Inga dockor, spår, filmer eller andra medier i Git, och ingen fil över 1 MB. Det som behövs för ett prov skrivs i kod eller som en liten fil.
 - Rör aldrig molnet (Neon, Vercel, Render, Blob) och kör ingenting mot en databas på nätet. Sidor provas på den egna datorn.
 - Git: bara läsning (git show, git log, git diff, git status). Ingen push, inget grenbyte, ingen stash. Bara den som gör slutkontrollen committar, lokalt.
@@ -115,6 +121,7 @@ const SLUT_SCHEMA = {
 }
 
 const utfall = []
+let forra = ''
 for (const L of A.led) {
   const K = `${A.rot}/nystart/etapp-5/${A.plan}/${L.id}`
   const H = huvud(L, K)
@@ -167,7 +174,7 @@ DITT UPPDRAG: sätt ihop leveransen ${L.id}. Byggarna är klara. Läs kvittona i
 2. Kör leveransens prov tre gånger. Ett prov som svajar är ett fel.
 ${L.syns ? `3. Ägaren ska kunna se den här leveransen. Starta det som behövs på den egna datorn, öppna varje sida eller läge som förplanen lovar, och ta skärmbilder i datorns bredd och i telefonens (390 punkter). Titta på bilderna. Jämför med förebilden i casino (${U}/las-utseende.md säger var den ligger) och med förplanens avsnitt 2. Rätta det som är trasigt: överlapp, text som inte får plats, fel färg, en knapp som inte gör något, en sida som är tom. Skriv i kvittot exakt hur ägaren öppnar det (kommando och adress).` : '3. Leveransen syns inte för ägaren. Pröva i stället dörren: skriv ett litet anrop utifrån, så som nästa leverans kommer att använda den.'}
 4. Läs git diff --stat mot föregående commit. Räkna raderna utan package-lock.json. Ligger något i diffen som inte hör till leveransen: ta bort det.
-5. Sök i diffen efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser och hemligheter. Finns något: ta bort det.
+5. Leta efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser och hemligheter i leveransens filer och i kvittona. ${NAMNKOLL} Finns något: ta bort det.
 Skriv kvittot ${K}/hopsattning.json: { "kontroll": "...", "bygg": "...", "prov": { "filer": n, "fall": n }, "rader": n, "syns": "...", "rattat": [...], "kvar": [...], "till_ledaren": [...] }.
 Svara med högst sex rader.`,
     { label: `hopsättning:${A.plan}:${L.id}`, phase: 'Hopsattning', model: 'opus', effort: 'high' },
@@ -202,20 +209,30 @@ Svara med högst sex rader.`,
           uppdrag: `Leta efter fel i koden och proven. Kör npm run kontroll och npm run bygg själv. Leta efter: prov som inte kan falla eller som beror på klockan eller på varandra, any och as-kast som döljer ett fel, undantag som sväljs, resurser och lyssnare som inte stängs, det som inte fungerar med tangentbord eller skärmläsare, package.json och LAS-MIG.md som inte stämmer med koden, döda filer, och beteende ur de gamla repona som förplanen säger ska följa med men som tappats.`,
         },
       ]
-  const granskning = await parallel(
-    GRANSKARE.map((g) => () =>
-      agent(
-        `${H}
+  const granska = (g) =>
+    agent(
+      `${H}
 DITT UPPDRAG: granska leveransen ${L.id} som en utomstående som försöker fälla den. Du ändrar ingenting.
 ${g.uppdrag}
-Läs ${L.liten ? '' : `${K}/plan.md och `}kvittona i ${K}/ för att veta vad som påstås, och pröva påståendena. Leveransen är det som skiljer arbetskopian från senaste commit (git status, git diff).
+Läs ${L.liten ? '' : `${K}/plan.md och `}kvittona i ${K}/ för att veta vad som påstås, och pröva påståendena. Leveransen är det som skiljer arbetskopian från senaste commit (git status, git diff, och de nya filerna i git ls-files -o --exclude-standard).
 ${FYND}
 Fil: ${K}/granskning-${g.id}.json med formen { "fynd": [...] }.`,
-        { label: `granska:${A.plan}:${L.id}:${g.id}`, phase: 'Granskning', model: 'opus', effort: g.effort, schema: FYND_SCHEMA },
-      ),
-    ),
-  )
-  const fynd = granskning.flatMap((g, i) => (g ? g.fynd.map((x) => ({ ...x, id: `${GRANSKARE[i].id}:${x.id}` })) : []))
+      { label: `granska:${A.plan}:${L.id}:${g.id}`, phase: 'Granskning', model: 'opus', effort: g.effort, schema: FYND_SCHEMA },
+    )
+  let granskning = await parallel(GRANSKARE.map((g) => () => granska(g)))
+  // En granskare utan svar körs om en gång. Saknas svaret ändå committas inget: en ogranskad leverans går inte in.
+  const saknas = GRANSKARE.filter((_, i) => !granskning[i])
+  if (saknas.length > 0) {
+    log(`${A.plan} ${L.id}: ${saknas.length} granskare utan svar, körs om en gång.`)
+    const om = await parallel(saknas.map((g) => () => granska(g)))
+    granskning = granskning.map((g, i) => g || om[saknas.indexOf(GRANSKARE[i])] || null)
+  }
+  if (granskning.some((g) => !g)) {
+    utfall.push({ id: L.id, commit: '', kontroll: 'ogranskad', bygg: '', kvar: ['en granskare lämnade inget svar, och leveransen är inte committad'] })
+    log(`${A.plan}: ledet stannar vid ${L.id}, eftersom en granskare saknar svar. Arbetet ligger ocommittat i arbetskopian.`)
+    break
+  }
+  const fynd = granskning.flatMap((g, i) => g.fynd.map((x) => ({ ...x, id: `${GRANSKARE[i].id}:${x.id}` })))
   log(`${A.plan} ${L.id}: ${fynd.length} fynd från ${granskning.filter(Boolean).length} granskare.`)
 
   const slut = await agent(
@@ -224,19 +241,21 @@ DITT UPPDRAG: rätta granskningens fynd i leveransen ${L.id}, gör slutkontrolle
 1. Pröva varje fynd mot koden. Stämmer det: rätta det, och skriv ett prov som hade fångat det där det går. Stämmer det inte: avvisa det med skälet.
 2. Kör npm run kontroll och npm run bygg. Båda ska vara gröna. ${L.syns ? 'Ta nya skärmbilder av det du ändrat i det som syns, och titta på dem.' : ''}
 3. Skriv kvittot ${K}/rattning.json: { "fynd": ${fynd.length}, "atgardade": [{ "id": "...", "hur": "..." }], "avvisade": [{ "id": "...", "varfor": "..." }], "kvar_for_ledaren": [...], "kontroll": "...", "bygg": "..." }.
-4. Sök en sista gång i git status och git diff efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser, hemligheter och filer över 1 MB. Committa inte om något finns kvar.
+4. Leta en sista gång efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser, hemligheter och filer över 1 MB, i leveransens filer och i kvittona. ${NAMNKOLL} Committa inte om något finns kvar.
 5. Committa lokalt, bara om kontrollen och bygget är gröna: git add -A och git commit med ett meddelande i en fil. Första raden: "Nystart etapp 5: ${A.plan.replace('-', '.')} ${L.id}, <vad leveransen är, högst sex ord>". Sedan en tom rad, två till fem korta rader om vad som går in, en tom rad och sist raden "${RUBRIK}". Commit-hooken ska gå igenom. Använd aldrig --no-verify, pusha inte och ändra inte tidigare commits. Går hooken inte igenom: rätta felet och försök igen; går det inte, lämna ocommittat och skriv varför.
 Fynden (JSON):
 ${JSON.stringify(fynd)}
-Svara med commitens hash (git rev-parse HEAD), utfallet av kontrollen och bygget, antal tillagda rader utan package-lock.json, hur ägaren öppnar det som syns, och det som är kvar.`,
+Svara med hashen för den commit du just gjorde (git rev-parse HEAD efter commiten), eller en tom sträng om du inte committade. Svara aldrig med en äldre commits hash. Svara också med utfallet av kontrollen och bygget, antal tillagda rader utan package-lock.json, hur ägaren öppnar det som syns, och det som är kvar.`,
     { label: `slut:${A.plan}:${L.id}`, phase: 'Rattning', model: 'opus', effort: hog, schema: SLUT_SCHEMA },
   )
   utfall.push({ id: L.id, ...(slut || { commit: '', kontroll: 'ingen slutkontroll', bygg: '', kvar: ['slutkontrollen lämnade inget svar'] }) })
   log(`${A.plan} ${L.id}: commit ${slut && slut.commit ? slut.commit.slice(0, 9) : 'saknas'}, kontroll ${slut ? slut.kontroll : '?'}, kvar ${slut ? slut.kvar.length : '?'}.`)
-  if (!slut || !slut.commit) {
+  // Samma hash som förra leveransen betyder att ingen ny commit gjordes.
+  if (!slut || !slut.commit || slut.commit === forra) {
     log(`${A.plan}: ledet stannar efter ${L.id}, eftersom nästa leverans bygger på en commit som inte finns.`)
     break
   }
+  forra = slut.commit
 }
 
 // Ingen return på toppnivå: filen ska gå igenom node --check. Kvittona ligger i nystart/etapp-5/<plan>/<leverans>/.
