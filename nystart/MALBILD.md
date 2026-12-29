@@ -209,7 +209,7 @@ Databasen får 45 tabeller i fem scheman, mot dagens 83 i tre. Under bygget finn
 
 **Rollerna** är `migrator`, `spelserver`, `webb`, `studio`, `dealerworker` och `lasning`. `migrator` äger schemat och används aldrig av en tjänst. `lasning` är för felsökning och ser bara schemats version, spel, avräkning och journal. Studion ser aldrig spelare eller saldon, och dealerworkern ser varken konton, pengar eller spel.
 
-**Tre databasfunktioner** i `grund/databas` är de enda undantagen från rollerna. Den första skapar en spelare och ger alltid samma startkredit, så webben kan aldrig välja ett belopp. Den andra spärrar en spelare. Webben kör båda. Den tredje raderar en person och körs av dealerworkern: den pausar först alla spel som visar dockan (`paused_by` får ett tredje värde) och stryker raderna när filerna är borta.
+**Fyra databasfunktioner** i `grund/databas` är de enda undantagen från rollerna. Den fjärde skapar det första Scout-kontot: `installera.ts` anropar den en enda gång, och den nekar om ett Scout-konto redan finns (ledarens avgörande 29 december, efter stommens granskning). Den första skapar en spelare och ger alltid samma startkredit, så webben kan aldrig välja ett belopp. Den andra spärrar en spelare. Webben kör båda. Den tredje raderar en person och körs av dealerworkern: den pausar först alla spel som visar dockan (`paused_by` får ett tredje värde) och stryker raderna när filerna är borta.
 
 **Ändringar mot datamodell.md**
 
@@ -319,7 +319,7 @@ Slutdomarna bär över 144 provfiler och 16 fixturfiler. Av proven flyttas 25, 1
 
 | Krav | Prov | Plats |
 |---|---|---|
-| Film och GLB går på samma rörelseschema | Samma schema och samma rad av spelhändelser körs genom båda uppspelarna, och båda får ett klipp för varje handling som krävs | `innehall/rorelsescheman/prov`, `visning/scen3d` |
+| Film och GLB går på samma rörelseschema | Samma schema och samma rad av spelhändelser körs genom båda uppspelarna, och båda får ett klipp för varje handling som krävs | `visning/scen3d/prov`. Provet ligger i visningen, eftersom regel 1 inte låter `innehall` läsa `visning`. |
 | Omsplit till fyra händer per spelarplats | En runda där en plats delar tre gånger: reglerna (dagens gräns är fyra händer, `BJ/round.mjs:28`), avräkningen och visningen av fyra händer på en plats | `spel/blackjack/prov`, `spel/blackjack/klient` |
 | En rörelse som saknas påverkar aldrig utfall eller saldo | Klippväljaren kastar fel eller hittar inget klipp mitt i en runda, och saldo, journal och kvitto blir ändå desamma (regel 8) | `spel/blackjack/prov`, `prov/hand` |
 
@@ -466,7 +466,7 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 | 3 | Pengakoden ändras mer än planerat: tabellnamn, kolumner och ören | 3 | 5 | Facit först, en ändring per PR, riktig PostgreSQL på varje PR och prov som setts falla. |
 | 4 | Kedjan docka, lätt docka och bakade rörelser håller inte ihop. Händer och kort hamnar fel. Riggningen kan dessutom placera fingerleder fel på en ny person ([games-delta](malbild/games-delta.md), avsnitt 5). | 3 | 4 | En docka körs hela vägen i början av etapp 5, och händerna jämförs med den tunga. I studions steg 2 prövar en kontroll ledernas lägen, och en människa godkänner händerna innan dockan bakas. |
 | 5 | Ett skyddat beteende raderas utan att någon märker det | 3 | 4 | Importkontrollen, motläsningen i [slutdomar/](slutdomar/), raderingskontrollen som öppnade varje fil som raderas genom ett gruppbeslut, och kravlistorna i skyddsnätet och [KRAV.md](slutdomar/KRAV.md). |
-| 6 | Vercel hittar inte låsfilen i roten, eller tar inte emot realtidskanalen | 1 | 3 | Provat 29 december: ett förhandsbygge av stommen byggde båda tjänsterna, sidan svarade och hälsoadressen gav 200. Kvar att se efter första bygget från `main`: att hälsosvaret har commit. Reserven är att installationen körs från roten med ett eget kommando. |
+| 6 | Vercel hittar inte låsfilen i roten, eller tar inte emot realtidskanalen | 1 | 3 | Avklarad 29 december: förhandsbygget byggde båda tjänsterna, och efter mergen visar den publika adressen sidan och hälsosvaret har rätt commit. |
 | 7 | Riggkedjan fungerar inte på Linux: Blender, MediaPipe och två Python-miljöer | 4 | 3 | Containern byggs som ett eget prov redan under etapp 5. Tills dess görs dockor lokalt. |
 | 8 | Ansikten hamnar i det publika repot, eller går inte att radera | 2 | 5 | Privat lager, spärr mot filtyper, samtycke före uppladdning och radering som eget prov. |
 | 9 | Games ändras medan vi flyttar. Ändringen efter kopian rörde 61 filer: ny viloställning, nya handprofiler och en fjärde animation. | 4 | 3 | Intaget låses till kopian på D: (`ef1210e`). Formaten har redan fälten som den nyare versionen behöver, och det Jakob gör efter kopian tas in som egna uppdrag. Kopian saknar alltså dagens sista ändringar tills han säger till. |

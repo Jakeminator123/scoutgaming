@@ -4,6 +4,7 @@ import type { NextConfig } from 'next';
 const konfiguration: NextConfig = {
   // Annars skriver next dev en egen AGENTS.md här.
   agentRules: false,
+  poweredByHeader: false,
   // Låsfilen och de delade paketen ligger i repots rot.
   outputFileTracingRoot: join(import.meta.dirname, '../..'),
   // Lokala miljöfiler får aldrig följa med i bygget.

@@ -4,7 +4,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 
 **Så läses registret**
 
-- Registret är skrivet ur filer. Ingen tjänst lästes när det skrevs. Kolumnen Källa har filens beteckning (tabellen näst sist) och den dag uppgiften gäller.
+- Registret är skrivet ur filer. Ingen tjänst lästes när det skrevs, utom raderna med G i källan: de är lästa mot GitHub 29 december, efter granskningen. Kolumnen Källa har filens beteckning (tabellen näst sist) och den dag uppgiften gäller.
 - **Läst** betyder att filen säger att tjänsten lästes den dagen. **Inte läst mot tjänsten** betyder att uppgiften bara står i ett dokument eller en inställningsfil. Läs tjänsten innan något raderas.
 - Allt annat på samma konton hör till andra och står utan id, märkt **rörs inte**.
 - Radering, ny kostnad, ändrade nycklar och roller kräver ägarens ja, per resurs.
@@ -13,8 +13,8 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 
 | Nr | Det här måste vara sant | Läge |
 |---:|---|---|
-| 1 | **Vercel `scoutgaming` bygger `main` av sig själv, och det ska den göra.** Stommens `vercel.json` måste därför peka på mappar som finns, i samma PR som raderar de gamla. Pekar den fel faller bygget, och den gamla sidan ligger kvar. | Prövas med ett förhandsbygge |
-| 2 | **Förhandsbygget är spärrat i panelen.** Projektet har `previewDeploymentsDisabled: true` och ett Ignored Build Step som bara släpper igenom `main` (R, läst 5 november). Det räcker alltså inte att tillåta grenen i `vercel.json`. | Kräver ägarens ja; spärrarna sätts tillbaka efter provet |
+| 1 | **Vercel `scoutgaming` bygger `main` av sig själv, och det ska den göra.** Stommens `vercel.json` måste därför peka på mappar som finns, i samma PR som raderar de gamla. Pekar den fel faller bygget, och den gamla sidan ligger kvar. | Klart 29 december: förhandsbygget byggde båda tjänsterna, och efter mergen av stommen visar den publika adressen sidan och hälsosvaret har rätt commit |
+| 2 | **Förhandsbygget är spärrat i panelen.** Projektet har `previewDeploymentsDisabled: true` och ett Ignored Build Step som bara släpper igenom `main` (R, läst 5 november). Det räcker alltså inte att tillåta grenen i `vercel.json`. | Behövdes inte: ett förhandsbygge från kommandoraden gick igenom utan att någon spärr ändrades (29 december). Spärrarna för grenar står kvar. |
 | 3 | **Render `scoutgaming-studio-worker` bygger inte längre från `main`.** Annars hade den försökt bygga en raderad Dockerfile. | Klart: automatiken av och läst tillbaka 29 december, tjänsten pausad (P) |
 | 4 | **Render `croupier-v3` bygger inte från `main`.** | Pausad 29 december (T). Att automatiken är av står i V (8 november) men är inte läst mot tjänsten sedan dess. Är den på faller bygget, eftersom Dockerfilen är borta. |
 | 5 | **Render `croupier-lab-director` och `croupier-lab-openclaw` bygger inte från `main`.** De kör vidare på sin gamla image. En manuell deploy, eller en ändrad miljövariabel som startar en deploy, faller efter mergen. | Automatiken är `off` i O; inte läst mot tjänsten. Är filen kopplad som Blueprint kan synken klaga när den försvinner. |
@@ -23,6 +23,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 | 8 | **Stommens PR raderar de gamla arbetsflödena.** Tre av dem går på schema och blir annars röda: `croupier.yml`, `environments.yml` och `kretslopp.yml`. | Kontrolleras på PR:en |
 | 9 | **Den nya CI:n läser inga hemligheter.** De gamla ligger kvar oanvända till etapp 7. | Kontrolleras på PR:en |
 | 10 | **Inget betalt jobb kör.** | Klart: workern är pausad och jobbkön raderad med databasen (P, T) |
+| 11 | **GitHub tillåter `pull_request_target` för `.github/workflows/foreign-branch-guard.yml`.** Annars startar grenvakten inte, och ingen PR till `main` går att merga. | Klart: Actions-policyn finns, och vakten var grön på PR #1336 klockan 19:07 UTC 29 december (G) |
 
 Öppna PR #1319, #1333 och #1334 går inte att merga efter stommen. Ägaren har sagt att inget besked behövs om de två sista (P).
 
@@ -48,8 +49,8 @@ Alla tjänster ligger i Frankfurt utom `scoutgaming-preview-engine`, vars region
 | `scoutgaming-studio-worker`, gamla jobbworkern | `srv-dbmgohdbedkc73e2lc90` | Pausad | Nej, läst tillbaka 29 dec | Raderas | 7 | P, 29 dec |
 | Disken `studio-worker-data`, 25 GB | Id saknas i källorna | 6,25 USD i månaden i plan; om den kostar under pausen är okänt | Nej | Försvinner med tjänsten | 7 | W, 11 nov; inte läst mot tjänsten |
 | `scoutgaming-preview-engine` | `srv-dbf61l0m7kps73ft7mk0` | Pausad | Nej, följer grenen `preview` | Raderas | 7 | P, 29 dec; J, 6 nov |
-| `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | **Kör och kostar:** 7 USD i månaden och 0,25 USD för disken | Nej, enligt filen | Raderas. Ägaren har frågan om det ska ske nu (målbilden, avsnitt 14). | senast 7 | T, 29 dec; F och O för pris och disk |
-| `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | **Kör och kostar:** 25 USD i månaden och 0,25 USD för disken | Nej, enligt filen | Raderas samtidigt som `croupier-lab-director` | senast 7 | T, 29 dec; F och O för pris och disk |
+| `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas. | senast 7 | T, 29 dec; F och O för pris och disk |
+| `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas samtidigt som `croupier-lab-director` | senast 7 | T, 29 dec; F och O för pris och disk |
 | Ny spelserver | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas; ny kostnad | 4 | B, 29 dec |
 | Ny dealerworker | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när minnesbehovet är mätt; ny kostnad | 6 | B, 29 dec |
 
@@ -68,6 +69,8 @@ Neon läser inte GitHub, så inget här byggs från `main`.
 | Rollerna `scoutgaming_main_migrator`, `_app`, `_readonly` och `_worker` | – | Rollerna finns kvar; vilka är inte uppräknat | Nej | Ersätts av nya roller, skapade med SQL. De gamla tas bort. | 4 och 7 | T, 29 dec; D, 9 nov |
 | Rollerna `croupier_game`, `croupier_game_app` och `croupier_game_readonly` | – | Hörde till den raderade databasen `croupier_game`; kan finnas kvar | Nej | Läses, sedan bort | 4 till 7 | D, 9 nov; inte läst mot tjänsten |
 | QA-rollerna `croupier_game_qa` och `croupier_studio_qa_abc92154cb15` | – | Stod på gallringslistan; kan finnas kvar | Nej | Läses, sedan bort | 4 till 7 | K, 29 okt; inte läst mot tjänsten |
+| Rollen `neondb_owner`, Neons standardroll | – | Används för att skapa de nya rollerna | Nej | Behålls. Ingen tjänst använder den. | 4 | D, 9 nov; inte läst mot tjänsten |
+| Rollen `READONLY_USE` | – | Misstänks ha högre rättigheter än en läsroll; kan finnas kvar | Nej | Läses, sedan bort | 4 till 7 | D, 9 nov; inte läst mot tjänsten |
 | En läsroll för en annan utvecklare | Namnet står i S, stycket under tabellen Identiteter | Avsiktlig; undantagen från gallringslistan; kan finnas kvar | Nej | Ägaren avgör om den ska finnas i den nya databasen | 4 | S, 18 nov; K, 7 nov; inte läst mot tjänsten |
 | Projekt `scoutgaming-preview` | `red-violet-36066351` | Kvar. Staging-databaserna är raderade. | Nej | Raderas | 7 | E, 7 nov; T, 29 dec |
 | Grenen `main` i `scoutgaming-preview` | `br-plain-voice-b9yu49xi` | Kvar | Nej | Raderas med projektet | 7 | E, 7 nov; T, 29 dec |
@@ -113,16 +116,21 @@ Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 d
 |---|---|---|---|---|---|---|
 | Repot `scoutgaming`, publikt | `1380630440` | Används | Kör arbetsflöden vid push till `main` | Behålls | – | S, 18 nov |
 | Regelsamlingen för `main` | `24642403` | Kräver PR, `CI` och `Foreign branch guard` | Nej | Behålls | – | L, läst 29 dec |
-| Äldre grenskydd på `main`, utanför regelsamlingen | – | Skulle tas bort enligt M; kan finnas kvar | Nej | Läses; tas bort om det finns | 7 (förslag) | M, 11 nov; inte läst mot tjänsten |
+| Actions-policyn `Grenvakten: pull_request_target` | `43593` | Aktiv. Gäller bara `.github/workflows/foreign-branch-guard.yml` och tillåter bara `pull_request_target`. | Nej | Behålls. Byter filen namn måste policyn ändras först. | – | G, 29 dec |
+| Äldre grenskydd på `main`, utanför regelsamlingen | – | Finns kvar. Kräver inget som regelsamlingen inte redan kräver. | Nej | Tas bort | 7 (förslag) | G, 29 dec; M, 11 nov |
 | Regelsamlingen för `preview` | `26090808` | Förbjuder radering och force-push | Nej | Tas bort före grenen | 7 | S, 18 nov |
 | Grenen `preview` | – | Används inte av den nya produkten | Nej | Raderas | 7 | S, 18 nov; B, 29 dec |
 | Regelsamlingen för namngivna äldre grenar | `25556822` | Skyddar andras och äldre grenar mot radering | Nej | Inget beslutat; ägaren avgör | – | L, 29 dec |
 | Gamla arbetsflöden i `.github/workflows` | – | Tre går på schema och fyra startar vid push till `main` | Ja, till mergen | Raderas med stommen | 3 | F, 29 dec |
 | Hemligheterna `CROUPIER_GAME_DATABASE_URL` och `CROUPIER_PREVIEW_DATABASE_URL` | – | Finns kvar; oanvända efter stommen | Nej | Tas bort | 7 | L, 29 dec; N, 11 nov |
+| Miljön `Production – scoutgaming` | – | Skapad av Vercel, utan hemligheter | Nej | Behålls, eftersom projektet används | – | G, 29 dec |
+| Miljöerna `Preview`, `Preview – scoutgaming`, `Production`, `Production – croupier-frontend`, `Production – croupier-lab-ui` och `Production – github-work-vercel-entry` | – | Skapade av Vercel, utan hemligheter; inaktuella enligt M | Nej | Raderas (förslag) | 7 | G, 29 dec; M, 11 nov |
 | Miljön `kretslopp-moln` med hemligheten `VERCEL_TOKEN` | – | Finns kvar; oanvänd efter stommen | Nej | Hemligheten återkallas hos Vercel, sedan tas miljön bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Det privata paketet `moving-gpu-worker`, hos repots ägare | Sex versioner, 40,8 GB | Kostnaden är inte kontrollerad | Nej, publiceras för hand | Se de två raderna under. Raderas sist, efter GPU-platserna. | 7 | I, läst 11 nov |
 | Paketversioner som bara scoutgaming använder | `1540392238`, `1537979105`, `1473904119` | De två första är motorns senaste, den tredje gjorde talbanker | Nej | Raderas efter dealerplats 1 till 4 | 7 | I, läst 11 nov |
 | Paketversioner som även ett labb eller ett annat konto använder | `1517022548`, `1526644668`, `1405718867` | De andras platser kan inte starta om versionen raderas | Nej | **Rörs inte** förrän de andra har slutat använda dem | – | I, läst 11 nov |
+
+**Vad checkarna skyddar mot.** `CI` och `Foreign branch guard` skyddar mot misstag, inte mot uppsåt. Regelsamlingen kräver bara checkarnas namn, och fyra konton utöver ägarens har skrivrätt (G). Den som har skrivrätt kan alltså skapa en egen check med samma namn. Vakten nekar en push från ett annat konto till ägarens PR, men blir grön igen när ägaren pushar efteråt. Då måste ägaren läsa vad som kom emellan. Fullt skydd kräver en inställning hos GitHub: en regelsamling där bara ägaren får uppdatera `main` och `jakob/**`, eller en Actions-policy där bara ägaren får starta flöden. Inget av det är beslutat.
 
 ## Övriga
 
@@ -152,6 +160,7 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | D | `docs/operations/DATABASE-ROLES.md` | 9 november |
 | E | `tools/environments.json` | 7 november |
 | F | `nystart/malbild/frysning.md` | 29 december |
+| G | GitHub, läst med `gh api` | 29 december |
 | I | `docs/operations/IMAGES.md` och `images.json` | 11 november |
 | J | `tools/render-services.json` | 6 november |
 | K | `docs/operations/ENVIRONMENT-RESTORATION.md`, rad 44 och 241 till 252 | 7 november |

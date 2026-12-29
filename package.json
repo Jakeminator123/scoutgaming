@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "typer": "tsc && npm run typer --workspaces --if-present",
-    "lint": "oxlint",
+    "lint": "oxlint --disable-nested-config",
     "granser": "node verktyg/granser.ts",
     "form": "node verktyg/form.ts",
     "prov": "node verktyg/prov.ts",

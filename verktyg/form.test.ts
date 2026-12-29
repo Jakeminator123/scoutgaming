@@ -10,17 +10,18 @@ import { type Installning, provaForm } from './form.ts';
 for (const namn of Object.keys(process.env)) if (namn.startsWith('GIT_')) delete process.env[namn];
 
 const ROT = join(import.meta.dirname, '..');
+const RIKTIG = JSON.parse(readFileSync(join(ROT, 'granser.json'), 'utf8')) as Installning;
+// Delarna är de riktiga, så att en struken del i granser.json märks här.
 const INSTALLNING: Installning = {
-  form: {
-    speltyp: ['kontrakt', 'karna', 'spelbord', 'klient', 'prov'],
-    innehallsslag: ['format.ts', 'kontroll.ts', 'lagring.ts', 'prov'],
-  },
+  form: RIKTIG.form,
   vantar: [],
   json_i_innehall: ['innehall/rigg/leder.json'],
 };
 
 const paket = (...mappar: string[]) => mappar.flatMap((mapp) => [`${mapp}/package.json`, `${mapp}/LAS-MIG.md`]);
 const RUTT = 'ytor/webb/app/api/halsa/route.ts';
+const SKYDD = "import { oppen, skyddad } from '@scout/grund-konton';\n";
+const YTA = { engines: { node: '24.x' }, scripts: { typer: 'tsc', bygg: 'next build' } };
 const HELT: Record<string, string> = {
   ...Object.fromEntries(
     [
@@ -31,7 +32,9 @@ const HELT: Record<string, string> = {
       'tjanster/dealerworker/python/rigg.py',
     ].map((fil) => [fil, '']),
   ),
-  [RUTT]: "export const GET = oppen('hälsofråga', () => new Response('ok'));\n",
+  'package.json': '{ "engines": { "node": "24.22.3" } }',
+  'ytor/webb/package.json': JSON.stringify(YTA),
+  [RUTT]: `${SKYDD}export const GET = oppen('hälsofråga', () => new Response('ok'));\n`,
 };
 
 function iTrad<T>(filer: Record<string, string>, kor: (rot: string) => T): T {
@@ -72,16 +75,20 @@ test('regel 6: en rutt utan skyddad() eller oppen() fälls', () => {
     '// GET = skyddad()\nexport const GET = hamta;',
     'export const GET = /* skyddad() */ hamta;',
     "export const GET = hamta; const ord = 'export const GET = skyddad()';",
+    'export const GET = medLogg(hamta);',
+    // Ett citattecken i ett reguljärt uttryck döljer inte det som kommer efter.
+    'const a = /`/;\nexport const GET = hamta;\nconst b = /`/;',
+    "const a = /'/; export const GET = hamta; const b = /'/;",
   ]) {
     ettBrott(brott({ [RUTT]: text }), saknar);
   }
-  const oppnar = "export const GET = oppen('hälsa', hamta);\nexport * from './spara.ts';";
+  const oppnar = SKYDD + "export const GET = oppen('hälsa', hamta);\nexport * from './spara.ts';";
   for (const text of ['', "export * from './hamta.ts';", oppnar]) ettBrott(brott({ [RUTT]: text }), /visar inte sina metoder/);
   ettBrott(brott({ 'ytor/webb/app/route.tsx': '' }), /^ytor\/webb\/app\/route\.tsx: /);
 });
 
 test('regel 6: ett skydd på en metod räcker inte för nästa', () => {
-  const text = "export const GET = skyddad('lasa', hamta);\nexport const POST = spara;\n";
+  const text = `${SKYDD}export const GET = skyddad('lasa', hamta);\nexport const POST = spara;\n`;
   ettBrott(brott({ [RUTT]: text }), /POST saknar skydd/);
 });
 
@@ -91,8 +98,31 @@ test('regel 6: skyddade rutter går igenom', () => {
     '// GET hämtar och POST sparar',
     "export const GET = skyddad('lasa', async (fraga: Request) => svar(fraga.method === 'DELETE'));",
     "export const POST: Rutt = skyddad<Kropp>('skriva', spara);",
+    "export const PUT: (fraga: Request) => Promise<Response> = skyddad('skriva', spara);",
   ].join('\n');
   assert.deepEqual(brott({ 'ytor/webb/app/(spelare)/bord/[id]/route.ts': text }), []);
+});
+
+test('regel 6: skyddad och oppen kommer från grund/konton, under sina egna namn', () => {
+  const rutt = "export const GET = skyddad('lasa', hamta);\n";
+  for (const fore of [
+    'const skyddad = (_: string, f: unknown) => f;',
+    "import { skyddad } from './hjalp.ts';",
+    "import type { skyddad } from '@scout/grund-konton';",
+    "import { oppen as skyddad } from '@scout/grund-konton';",
+    "import { skyddad as oppen, oppen as skyddad } from '@scout/grund-konton';",
+  ]) {
+    const fel = brott({ [RUTT]: `${fore}\n${rutt}` });
+    assert.ok(fel.some((rad) => rad.includes('skyddad ska importeras från @scout/grund-konton, utan nytt namn')), `${fore}\n${fel.join('\n')}`);
+  }
+  assert.deepEqual(brott({ [RUTT]: `import { skyddad } from '@scout/grund-konton/skydd';\n${rutt}` }), []);
+});
+
+test('regel 6 och 7: Nexts äldre mapp pages/ används inte', () => {
+  for (const fil of ['ytor/webb/pages/api/spara.ts', 'ytor/webb/src/pages/api/spara.ts', 'ytor/webb/pages/index.tsx']) {
+    ettBrott(brott({ [fil]: 'export default function h() {}\n' }), /Använd app\//);
+  }
+  assert.deepEqual(brott({ 'ytor/webb/app/pages/page.tsx': 'export default function h() {}\n' }), []);
 });
 
 test("regel 6: 'use server' fälls i all kod", () => {
@@ -103,13 +133,15 @@ test("regel 6: 'use server' fälls i all kod", () => {
   ] as const) {
     ettBrott(brott({ [fil]: text }), /'use server' ger en öppen adress/);
   }
-  assert.deepEqual(brott({ 'ytor/webb/app/Knapp.tsx': "'use client';\n" }), []);
+  assert.deepEqual(brott({ 'ytor/webb/app/Knapp.tsx': "'use client';\n// 'use server' används aldrig här\n" }), []);
 });
 
 test('regel 9: en speltyp eller ett innehållsslag som saknar en del fälls', () => {
-  ettBrott(brott({}, ['spel/blackjack/karna/regler.ts']), /^spel\/blackjack\/karna saknas/);
-  ettBrott(brott({}, ['innehall/rigg/lagring.ts']), /^innehall\/rigg\/lagring\.ts saknas/);
-  ettBrott(brott({}, ['innehall/rigg/prov/format.test.ts']), /^innehall\/rigg\/prov saknas/);
+  const delar = { 'spel/blackjack': ['kontrakt/lage.ts', 'karna/regler.ts', 'spelbord/koordinator.ts', 'prov/regler.test.ts'], 'innehall/rigg': ['format.ts', 'kontroll.ts', 'lagring.ts', 'prov/format.test.ts'] };
+  for (const [mapp, filer] of Object.entries(delar)) {
+    for (const fil of filer) ettBrott(brott({}, [`${mapp}/${fil}`]), new RegExp(`^${mapp}/${fil.split('/')[0]} saknas`));
+  }
+  assert.match(brott({}, ['spel/blackjack/klient/package.json', 'spel/blackjack/klient/LAS-MIG.md']).join(), /^spel\/blackjack\/klient saknas/);
 });
 
 test('regel 9: en del får vänta, men listan ska stämma åt båda håll', () => {
@@ -119,9 +151,9 @@ test('regel 9: en del får vänta, men listan ska stämma åt båda håll', () =
   ettBrott(brott({}, [], { vantar: ['spel/blackjack/kärna'] }), /är ingen del enligt form/);
 });
 
-test('regel 10: JSON i innehall/ utanför listan fälls', () => {
-  for (const fil of ['innehall/rigg/start/vila.json', 'innehall/rigg/vila.JSON', 'innehall/rigg/vila.jsonl', 'innehall/vila.json']) {
-    ettBrott(brott({ [fil]: '{}' }), /JSON i innehall\/ kan vara ett spår/);
+test('regel 10: i innehall/ ligger bara kod, dokument och JSON ur listan', () => {
+  for (const fil of ['start/vila.json', 'vila.JSON', 'vila.jsonl', 'vila.txt', 'vila.csv', 'vila.json.gz', 'vila.spar', 'vila']) {
+    ettBrott(brott({ [`innehall/rigg/${fil}`]: '{}' }), /kan vara ett spår/);
   }
   assert.deepEqual(brott({ 'innehall/rigg/mimik.json': '{}' }, [], { json_i_innehall: ['innehall/rigg/*'] }), []);
 });
@@ -135,12 +167,26 @@ test('regel 10: Python utanför dealerworkerns mapp fälls', () => {
 test('trädet: ett paket utan package.json eller LAS-MIG.md fälls', () => {
   for (const lager of ['ytor', 'tjanster', 'visning', 'grund', 'prov']) {
     const mapp = `${lager}/ny`;
-    ettBrott(brott({ [`${mapp}/package.json`]: '{}' }), new RegExp(`^${mapp}/ saknar LAS-MIG.md`));
+    ettBrott(brott({ [`${mapp}/package.json`]: JSON.stringify(YTA) }), new RegExp(`^${mapp}/ saknar LAS-MIG.md`));
     ettBrott(brott({ [`${mapp}/LAS-MIG.md`]: '' }), new RegExp(`^${mapp}/ saknar package.json`));
   }
   for (const mapp of ['innehall/rigg', 'spel/blackjack', 'spel/blackjack/klient']) {
     ettBrott(brott({}, [`${mapp}/LAS-MIG.md`]), new RegExp(`^${mapp}/ saknar LAS-MIG.md`));
     ettBrott(brott({}, [`${mapp}/package.json`]), new RegExp(`^${mapp}/ saknar package.json`));
+  }
+});
+
+test('trädet: det som Vercel bygger säger sin Node-version och har kommandona', () => {
+  const kanal = { 'tjanster/realtidskanal/LAS-MIG.md': '', 'tjanster/realtidskanal/package.json': JSON.stringify({ engines: { node: '24.x' }, scripts: { bygg: 'esbuild' } }) };
+  assert.deepEqual(brott(kanal), []);
+  for (const engines of [undefined, { node: '22.x' }, { node: '>=24' }]) {
+    for (const mapp of ['ytor/webb', 'tjanster/realtidskanal']) {
+      ettBrott(brott({ ...kanal, [`${mapp}/package.json`]: JSON.stringify({ ...YTA, engines }) }), new RegExp(`^${mapp}/package.json: skriv "engines"`));
+    }
+  }
+  for (const kommando of ['typer', 'bygg'] as const) {
+    const { [kommando]: _, ...scripts } = YTA.scripts;
+    ettBrott(brott({ 'ytor/webb/package.json': JSON.stringify({ ...YTA, scripts }) }), new RegExp(`kommandot ${kommando} saknas`));
   }
 });
 
@@ -156,5 +202,5 @@ test('kommandot skriver ut brotten och slutar med kod 1', () => {
 });
 
 test('repot följer formen', () => {
-  assert.deepEqual(provaForm(ROT, JSON.parse(readFileSync(join(ROT, 'granser.json'), 'utf8')) as Installning), []);
+  assert.deepEqual(provaForm(ROT, RIKTIG), []);
 });

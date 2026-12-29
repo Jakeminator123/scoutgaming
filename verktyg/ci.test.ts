@@ -27,6 +27,13 @@ const skripten = (text: string): string[] =>
 
 const slutjobb = jobben(CI).filter(([, text]) => /^ {4}name: CI$/m.test(text));
 
+/** Jobbets steg i ordning, var och ett utan sista radbrytningen. */
+const stegen = (id: string): string[] =>
+  (jobben(CI).find(([namn]) => namn === id)?.[1].split(/^ {4}steps:\n/m)[1] ?? '').trimEnd().split(/\n(?= {6}- )/);
+
+const HAMTA_VERSIONER = "      - name: Hämta PR:ens filversioner\n        if: github.event_name == 'pull_request'\n        shell: bash\n";
+const UTAN_INLOGGNING = '          persist-credentials: false';
+
 test('de två obligatoriska checknamnen finns på exakt ett jobb var', () => {
   const namn = FLODEN.flatMap(({ text }) => jobben(text)).map(([id, text]) => /^ {4}name: (.+)$/m.exec(text)?.[1] ?? id);
   for (const check of ['CI', 'Foreign branch guard']) assert.equal(namn.filter((n) => n === check).length, 1, check);
@@ -35,7 +42,7 @@ test('de två obligatoriska checknamnen finns på exakt ett jobb var', () => {
 });
 
 test('CI körs på varje PR, på push till main och för hand, och vakten på varje PR', () => {
-  assert.equal(block(CI, 'on'), '  pull_request:\n  push:\n    branches: [main]\n  workflow_dispatch:\n');
+  assert.equal(block(CI, 'on'), '  pull_request:\n    types: [opened, synchronize, reopened, edited]\n  push:\n    branches: [main]\n  workflow_dispatch:\n');
   assert.equal(block(VAKT, 'on'), '  pull_request_target:\n');
 });
 
@@ -58,12 +65,22 @@ test('slutjobbet godkänner bara om alla jobb lyckades', () => {
   assert.equal(kor({}), 1);
 });
 
+// Stegen jämförs ordagrant. Ett if, ett eget skal eller en miljövariabel på ett steg skulle annars kunna stänga av det.
 test('jobbet kod har hela historiken och kör alla kontroller', () => {
-  const kod = jobben(CI).find(([id]) => id === 'kod')?.[1] ?? '';
-  assert.match(kod, /^ {10}fetch-depth: 0$/m);
-  for (const kommando of ['ci', 'run typer', 'run lint', 'run granser', 'run form', 'run prov']) {
-    assert.match(kod, new RegExp(`^ {6}- run: npm ${kommando}$`, 'm'), kommando);
-  }
+  const [hamta, versioner, node, ...kontroller] = stegen('kod');
+  assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false$/);
+  assert.ok(versioner?.startsWith(`${HAMTA_VERSIONER}        run: |\n`));
+  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
+  assert.deepEqual(kontroller, ['npm ci', 'npm run typer', 'npm run lint', 'npm run granser', 'npm run form', 'npm run prov'].map((k) => `      - run: ${k}`));
+});
+
+test('jobbet bygg bygger allt och frågar den buntade realtidskanalen', () => {
+  const [hamta, node, ...resten] = stegen('bygg');
+  assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
+  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
+  assert.deepEqual(resten.slice(0, 2), ['      - run: npm ci', '      - run: npm run bygg']);
+  assert.equal(resten.length, 3);
+  assert.match(resten[2] ?? '', /^ {6}- name: [^\n]+\n {8}env:\n {10}PORT: '3210'\n {8}run: \|\n {10}node tjanster\/realtidskanal\/dist\/start\.js &\n {10}curl --fail [^&|;]*"http:\/\/127\.0\.0\.1:\$PORT\/shared-room\/halsa" \| grep -F '"lever":true'$/);
 });
 
 test('grenvakten hämtar ingen kod och har inga rättigheter', () => {
@@ -88,6 +105,25 @@ for (const { fil, text } of FLODEN) {
     for (const rad of text.split('\n').filter((r) => r.includes('${{'))) assert.match(rad, /^ {10}[A-Z_]+: \$\{\{ [\w.()]+ \}\}$/);
     assert.ok(skripten(text).length > 0);
     for (const skript of skripten(text)) assert.doesNotMatch(skript, /\$\{\{/);
+  });
+
+  test(`${fil}: inget går att stänga av och ingen nyckel går att gömma`, () => {
+    const utanSkript = text.replace(/^( *)- /gm, '$1  ').replace(/^( *)run: *\|\n(?:\1 .*\n|\n)*/gm, '');
+    for (const rad of utanSkript.split('\n').filter((r) => r.trim() !== '')) {
+      // Bara enkla nycklar, så att "if", { if: false } och liknande skrivsätt inte går förbi raderna nedan.
+      assert.match(rad, /^ *[\w-]+:(?: [^{&*!|>].*)?$|^permissions: \{\}$/, rad);
+    }
+    const varden = (nyckel: string) => [...utanSkript.matchAll(new RegExp(`^ *${nyckel}: *(.*)$`, 'gm'))].map((traff) => traff[1]);
+    assert.deepEqual(varden('if'), fil === 'ci.yml' ? ["github.event_name == 'pull_request'", 'always()'] : []);
+    for (const skal of varden('shell')) assert.ok(skal === 'bash' || skal === 'node {0}', skal);
+    for (const nyckel of ['defaults', 'container', 'strategy', 'working-directory']) assert.deepEqual(varden(nyckel), [], nyckel);
+    for (const namn of [...utanSkript.matchAll(/^( *)env:\n((?:\1 {2}.*\n)*)/gm)].flatMap(([, , rader = '']) => [...rader.matchAll(/^ *(\w+):/gm)].map((t) => t[1] ?? ''))) {
+      assert.match(namn, /^(?:PORT|JOBB|REPO|AGARE|FRAN_REPO|KONTO|GREN|PUSHARE)$/);
+    }
+    // Ett namn inom citattecken eller med en kommentar efter är samma namn hos GitHub men ser olika ut här.
+    for (const [id, jobb] of jobben(text)) assert.match(/^ {4}name: (.+)$/m.exec(jobb)?.[1] ?? id, /^[\p{L}\d]+(?:[ -][\p{L}\d]+)*$/u);
+    // Utan raden ligger jobbets inloggning kvar för kod ur PR:en.
+    for (const steg of text.split(/^(?= *- )/m).filter((s) => s.includes('actions/checkout@'))) assert.ok(steg.includes(UTAN_INLOGGNING), steg);
   });
 
   test(`${fil}: varje jobb har en tidsgräns på högst tio minuter, och inget fel går att svälja`, () => {

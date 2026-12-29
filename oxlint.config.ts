@@ -10,6 +10,8 @@ export default defineConfig({
     'no-unused-vars': 'error',
     'react/rules-of-hooks': 'error',
     'react/exhaustive-deps': 'error',
+    // @ts-nocheck stänger av typkontrollen för en hel fil. @ts-expect-error med ett skäl går bra.
+    'typescript/ban-ts-comment': 'error',
   },
   overrides: [
     {
@@ -21,7 +23,7 @@ export default defineConfig({
           { object: 'Math', property: 'random', message: 'Slumpen skickas in som argument.' },
           { object: 'Date', property: 'now', message: 'Klockan skickas in som argument.' },
         ],
-        'no-restricted-globals': ['error', 'fetch', 'process', 'setTimeout', 'setInterval'],
+        'no-restricted-globals': ['error', 'fetch', 'process', 'setTimeout', 'setInterval', 'Intl'],
         'no-restricted-imports': [
           'error',
           { patterns: [{ group: ['node:*', '!node:crypto'], message: 'Ren kod läser inga Node-moduler utom createHash.' }] },

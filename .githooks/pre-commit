@@ -5,3 +5,5 @@ export npm_config_update_notifier=false
 for steg in typer lint granser form; do
   npm run --silent "$steg"
 done
+# Storlek, filtyper och länkar. En docka eller nyckel som väl är pushad ligger öppet, även om CI fäller den.
+node verktyg/repo.ts

@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 29 december 2026: 29 % totalt när stommen är mergad. Etapp 0, 1 och 2 är klara: Jakob har sagt ja till trädet och de tio reglerna i [MALBILD.md](MALBILD.md). Etapp 3, stommen, går in i `main` i två PR:er: den första raderar all gammal kod och lägger in stommen, den andra rättar granskningens 51 fynd. Etapp 4 byggs redan i egna arbetskopior.**
+**Läge 29 december 2026: 30 % totalt. Etapp 0 till 3 är klara. Stommen ligger på `main` sedan PR #1337: all gammal kod är borta, den publika adressen visar en enkel sida och granskningens 51 fynd är rättade i PR:en efter. Etapp 4 byggs i egna arbetskopior, och etapp 5 är förplanerad.**
 
 ## Läge
 
@@ -11,7 +11,7 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 0 | Ren arbetsyta | 3 % | 100 % | Lokal klon är lika med GitHubs `main` och kopian på D: är provläst |
 | 1 | Inventering | 10 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
 | 2 | Målbild | 10 % | 100 % | Jakob har sett det nya mappträdet och de nya reglerna och sagt ja |
-| 3 | Ny stomme på `main` | 7 % | 80 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
+| 3 | Ny stomme på `main` | 7 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 25 % | 0 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
 | 5 | Ytorna in | 25 % | 0 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
 | 6 | Studion | 10 % | 0 % | En dealer kan skapas från input till publicerat spel i den nya studion |
@@ -247,7 +247,11 @@ Ledarens avgöranden 29 december, kväll (etapp 3 och 4 överlappar):
 | Beroenden i etapp 4 | Ett steg får lägga till de beroenden som målbilden ger steget (till exempel `pg`, PGlite och PostgreSQL 18 för proven i steg 1) i stegets egen PR. Regeln om en egen PR per nytt beroende gäller efter etapp 4. |
 | Scenytan | Underlaget ligger i [malbild/scenytan.md](malbild/scenytan.md). Mappen `innehall/filmklipp`, de fyra nya tabellerna, ändringarna i `dealers`, `backgrounds`, `scene_versions` och `table_designs` och förbudet per klient förs in i trädet, datamodellen och `granser.json` i början av etapp 5. Baslinjen får skrivas om till dess, eftersom den fryses först i etapp 7. Etapp 4 steg 6 tar händelserna för delning, titt, dubbling och försäkring och handens nummer. Telefonprovet av film görs före all annan filmkod. |
 | Stommen i två PR:er | Den första PR:en är stommen så som hopsättningen lämnade den, grön i hela kontrollen och provad på Vercel. Granskningens 51 fynd rättas i PR:en direkt efter. Då syns bytet på `main` utan att vänta på rättningen, och den andra PR:en blir samtidigt första provet av den nya grenvakten, som bara kan köras från `main`. Fynden står i `stomme/granskning-*.json`. Inget av dem rör sidan som rullas ut. |
-| Grenvakten | GitHub spärrar sedan 29 december `pull_request_target` i publika repon. Checken `Foreign branch guard` startar därför inte, och ingen PR kan gå in i `main` förrän repots ägare har lagt till en Actions-policy som tillåter händelsen för filen `.github/workflows/foreign-branch-guard.yml`. Ledaren ändrar inte inställningen utan ägarens ord. |
+| Det första Scout-kontot | Skapas av en databasfunktion i `grund/databas/schema` som `installera.ts` anropar en enda gång. Den är det fjärde undantaget från rollerna i målbildens avsnitt 7. |
+| Ren kod får en egen typprofil | Den läggs i samma PR som första filen i `spel/*/karna` (etapp 4 steg 2): `lib` es2024, tom `types` och en liten typfil för det kärnan får använda. Stommen kunde inte bära den, eftersom en profil utan filer nekas. |
+| `proxy.ts` i en Next-app | Får skicka vidare och omdirigera men aldrig svara själv. Kontrollen läggs till med den första `proxy.ts` i etapp 5. |
+| Skydd mot uppsåt | Checkarna skyddar mot misstag. Fyra konton utöver ägarens har skrivrätt och kan skapa en check med samma namn. Ledaren har föreslagit ägaren en regelsamling där bara ägaren får uppdatera `main`; tills ägaren svarat ändras ingenting. |
+| Grenvakten | GitHub spärrar sedan 29 december `pull_request_target` i publika repon. Ägaren sa ja samma kväll, och en Actions-policy tillåter nu händelsen för just filen `.github/workflows/foreign-branch-guard.yml`. Byter filen namn måste policyn följa med, annars startar inte checken `Foreign branch guard` och ingen PR går in i `main`. Policyn står i [driftregistret](drift.md). |
 
 ## Så körs körfilerna
 
@@ -270,6 +274,7 @@ Workflow({
 | `underlag-scenytan.mjs` | fyra läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `ut` |
 | `etapp-4-steg.mjs` | ett steg i etapp 4 i en egen arbetskopia: plan, paketskelett, en byggare per del, hopsättning med mutationsprov, tre granskare och rättning | `rot`, `gren`, `nystart`, `facit`, `sha`, `steg`, `namn`, `ledarord`, `underlag` |
 | `etapp-4-dorrar.mjs` | förplan för steg 3 till 7: fem planerare, en som jämkar ihop paketens dörrar, två kritiker och slutversion | `nystart`, `facit`, `sha`, `stomme`, `steg1`, `steg2`, `ut` |
+| `etapp-4-in.mjs` | gör byggda steg klara för `main` när ledaren lagt om grenen: en agent per steg för in dörrarnas ändringar och ledarens avgöranden och rättar det stommens kontroller fäller, en annan prövar varje punkt | `nystart`, `underlag`, `steg` (lista med `nr`, `namn`, `rot`, `gren`, `punkter`, `ledarord`, `extra_hog`) |
 | `sidoprov-etapp-5.mjs` | två sidoprov utanför repot: provsida för film med mask på telefon, och återläsning av games-kopian med egna prov och en bakad docka; en kontrollant per prov | `arbete`, `nystart`, `casino`, `games`, `telefonprov`, `ut` |
 | `etapp-5-forplan.mjs` | förplan för ytorna: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4, tre kritiker och slutversion | `nystart`, `facit`, `sha`, `casino`, `games`, `stomme`, `e4`, `ut` |
 
@@ -314,3 +319,6 @@ node nystart/flyttkoll.mjs
 - 29 dec 2026: Jakob sa ja till Actions-policyn; den är inlagd och grenvakten startar igen. Det isolerade provet på Vercel är gjort: ett förhandsbygge av stommen i projektet `scoutgaming` byggde båda tjänsterna, sidan svarade och `/shared-room/halsa` gav 200. Den publika adressen rördes inte.
 - 29 dec 2026: Två sidoprov före etapp 5 startade (`korfiler/sidoprov-etapp-5.mjs`) och förplanen för ytorna (`korfiler/etapp-5-forplan.mjs`). Sex arbetsflöden går samtidigt: stommens rättning, etapp 4 steg 1 och 2, förplanen för steg 3 till 7, sidoproven och förplanen för etapp 5.
 - 29 dec 2026: Stommen delad i två PR:er, så att `main` byts utan att vänta på rättningen av de 51 fynden (se Ledarens avgöranden).
+- 29 dec 2026: **Stommen mergad som PR #1337 klockan 19:44 UTC.** Checkarna var gröna på under en minut (69 prov, bygge, grenvakt). Vercel byggde `main`: den publika adressen visar sidan och `/shared-room/halsa` svarar med mergens commit. Huvudkopian är snabbspolad. PR #1336 (etapp 2) följde med och står som mergad. Jakob har pausat Director och OpenClaw på Render; alla fem tjänster där är pausade.
+- 29 dec 2026: Rättningen av stommens granskning klar: 51 fynd, 47 åtgärdade, 4 avvisade, 10 saker till ledaren (avgjorda under Ledarens avgöranden eller lagda på etapp 4 och 5). Går in som PR:en efter stommen, som också är första provet av den nya grenvakten från `main`. Etapp 3 är klar, 30 % totalt.
+- 29 dec 2026: Huvudkopian städad: de gamla mapparna `apps`, `services`, `tools` och `.cache` innehöll bara installerade paket och byggrester och är borta. Arbetskopiorna för etapp 2 och stommen är borttagna. Förplanen för steg 3 till 7 kräver nio små ändringar i steg 1 och fyra i steg 2; de förs in med `korfiler/etapp-4-in.mjs` när stegen är byggda och omlagda på `main`.

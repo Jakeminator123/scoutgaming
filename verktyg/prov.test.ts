@@ -42,6 +42,50 @@ test('en prov/ utan provfil är ett fel, fast andra mappar har prov', () => {
   assert.doesNotMatch(svar.text, /b\/prov/);
 });
 
+test('en felstavad provfil är ett fel, också bredvid koden och bredvid ett rätt stavat prov', () => {
+  for (const namn of ['kassa.tset.ts', 'kassa.tests.ts', 'kassa.spec.ts', 'kassa.test.mts', 'kassa.test.tsx', 'kassa.Test.ts', 'kassa.ts']) {
+    const svar = kor({ 'a/regler.test.ts': GRONT, [`a/${namn}`]: ROTT });
+    assert.equal(svar.slutkod, 1, namn);
+    assert.ok(svar.text.includes(`a/${namn} har prov men körs inte`), svar.text);
+  }
+  // En hjälpfil får städa efter sig utan att vara ett prov.
+  const hjalp = "import { after, type TestContext } from 'node:test';\nexport const stada = (_: TestContext) => after(() => {});\n";
+  assert.equal(kor({ 'a/regler.test.ts': GRONT, 'a/hjalp.ts': hjalp }).slutkod, 0);
+});
+
+test('en provfil som inte kör något prov är ett fel, fast Node säger att den är grön', () => {
+  const importen = "import { describe, test } from 'node:test';\n";
+  for (const [kod, skal] of [
+    ['export {};\n', /a\.test\.ts: inget prov gick igenom/],
+    [`${importen}process.exit(0);\ntest('når aldrig hit', () => {});\n`, /a\.test\.ts: inget prov gick igenom/],
+    [`${importen}describe('tom svit', () => {});\n`, /a\.test\.ts: inget prov gick igenom/],
+    [`${GRONT}test.skip('hoppas', () => {});\n`, /a\.test\.ts: hoppas: provet hoppas över/],
+    [`${GRONT}test('hoppas', { skip: 'skäl' }, () => {});\n`, /a\.test\.ts: hoppas: provet hoppas över/],
+    [`${GRONT}test.todo('senare', () => { throw new Error(); });\n`, /a\.test\.ts: senare: provet hoppas över/],
+  ] as const) {
+    const svar = kor({ 'a.test.ts': kod, 'b.test.ts': GRONT });
+    assert.equal(svar.slutkod, 1, kod);
+    assert.match(svar.text, skal);
+    assert.doesNotMatch(svar.text, /b\.test\.ts/);
+  }
+});
+
+test('ett filter som gömmer proven är ett fel', () => {
+  process.env.NODE_OPTIONS = '--test-name-pattern=finnsinte';
+  try {
+    assert.equal(kor({ 'a.test.ts': GRONT }).slutkod, 1);
+  } finally {
+    delete process.env.NODE_OPTIONS;
+  }
+});
+
+test('bara provet av varje commit får hoppas över', () => {
+  const namn = 'repot: storlek och filtyper i varje commit i PR:en';
+  const kod = `${GRONT}test('${namn}', { skip: 'ingen basgren är känd' }, () => {});\n`;
+  assert.equal(kor({ 'verktyg/repo.test.ts': kod }).slutkod, 0);
+  assert.equal(kor({ 'verktyg/annan.test.ts': kod }).slutkod, 1);
+});
+
 test('slutkoden följer proven, och ett argument begränsar körningen till en mapp', () => {
   const filer = { 'a/prov/x.test.ts': GRONT, 'b/[bord]/(spelare)/y.test.ts': ROTT };
   assert.equal(kor(filer, 'a').slutkod, 0);

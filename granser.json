@@ -2,6 +2,7 @@
   "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
   "mappar": {
     "ytor/*": { "laser_aldrig": ["tjanster"] },
+    "tjanster/spelserver": { "laser_aldrig": ["visning", "innehall", "spel/*/klient"] },
 
     "spel/*/karna": { "laser": ["spel/*/kontrakt"] },
     "spel/*/spelbord": { "laser": ["spel/*/kontrakt", "spel/*/karna"] },
@@ -21,7 +22,7 @@
 
     "grund/*": { "far_lasa": ["grund/databas"] },
     "grund/bolag": { "laser": ["grund/konton"] },
-    "grund/planbok": { "laser": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
+    "grund/planbok": { "far_lasa": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
     "grund/publicering": { "laser": ["grund/bolag"] },
     "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"] }
   },

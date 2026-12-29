@@ -14,10 +14,11 @@ Bordets öppna anslutning mellan webbläsaren och spelservern. Den körs på Ver
 
 - Ingången i [vercel.json](../../vercel.json) är `start.ts`, inte den buntade filen. Vercel letar efter ingången före bygget, och `dist/start.js` finns inte då. Vercel gör själv om `start.ts` och paketen den importerar till JavaScript.
 - Vercel fångar anropet till `listen`. Därför ska servern starta så fort filen läses in, utan villkor.
-- **Reservväg för ingången.** Klarar Vercel inte `start.ts`, lägg till `ingang.ts` med de två raderna nedan och peka `entrypoint` och `functions` dit. Då körs den buntade filen.
+- **Reservväg för ingången.** Klarar Vercel inte `start.ts`, lägg till `ingang.ts` med de tre raderna nedan och peka `entrypoint` och `functions` dit. Då körs den buntade filen.
 - Reservvägen för installationen står i [webbens LAS-MIG](../../ytor/webb/LAS-MIG.md).
 
 ```ts
-// @ts-ignore: filen finns först efter bygget.
+// oxlint-disable-next-line typescript/ban-ts-comment -- filen finns bara efter bygget, så @ts-expect-error fungerar inte
+// @ts-ignore
 import './dist/start.js';
 ```

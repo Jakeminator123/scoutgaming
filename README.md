@@ -25,7 +25,7 @@ Den andra raden slår på den snabba kontrollen före varje commit och behövs e
 | `npm run form` | Prövar att mappar och rutter har rätt form |
 | `npm run prov` | Kör alla prov; `npm run prov -- verktyg` kör bara en mapp |
 | `npm run kontroll` | De fem ovan i tur och ordning, stannar vid första fel |
-| `npm run bygg` | Bygger det som ska rullas ut |
+| `npm run bygg` | Bygger webben och buntar realtidskanalen, som CI gör |
 
 ## Trädet nu
 
