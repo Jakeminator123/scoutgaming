@@ -1,0 +1,1372 @@
+{
+ "id": "paket-ovrigt",
+ "grupper": [
+  {
+   "namn": "Spelslump (RNG med kvitton)",
+   "dom_fore_granskning": "IN",
+   "skal": "Skon blandas i services/game/games via secure-random.mjs och shoe-proof.mjs; servern äger slumpen.",
+   "filer": [
+    {
+     "fil": "packages/game-rng/index.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 13,
+     "lases_av_in": [
+      "services/game/games/blackjack/shoe-proof.mjs",
+      "services/game/games/secure-random.mjs",
+      "test/blackjack/split-rules.mjs",
+      "test/fixtures/game-random.mjs",
+      "test/games/core-boundary.mjs",
+      "test/games/rng-integration.mjs",
+      "test/games/rng/game-rng.mjs",
+      "test/games/rng/rng-sample.mjs"
+     ]
+    },
+    {
+     "fil": "packages/game-rng/index.d.mts",
+     "dom": "IN",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Blackjackskons regler",
+   "dom_fore_granskning": "IN",
+   "skal": "Importeras av blackjackkärnan, bordskoordinatorn och revisionskedjan.",
+   "filer": [
+    {
+     "fil": "packages/shared/blackjack-shoe-rules.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 13,
+     "lases_av_in": [
+      "apps/admin/test/rooms/shared-table-proof-readout.test.mjs",
+      "services/game/games/blackjack/core.mjs",
+      "services/game/games/blackjack/shoe-proof.mjs",
+      "services/game/games/blackjack/table/audit-chain.mjs",
+      "services/game/games/blackjack/table/coordinator.mjs",
+      "test/blackjack/blackjack-core.mjs",
+      "test/blackjack/fuzz-blackjack.mjs",
+      "test/blackjack/split-rules.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "PostgreSQL-lager och delad transaktion",
+   "dom_fore_granskning": "IN",
+   "skal": "Spelservern, bordsruntimen och Admin läser och skriver pengar och session genom detta lager.",
+   "filer": [
+    {
+     "fil": "packages/storage/server/postgres-store.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 16,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/studio-native-runtime.mjs",
+      "ops/cloud/config.mjs",
+      "services/game/storage/postgres-store.mjs",
+      "test/access/player-results.mjs",
+      "test/blackjack/postgres-shared-command.mjs",
+      "test/blackjack/shared-postgres-transaction.mjs",
+      "test/blackjack/shared-table-client-snapshot.mjs"
+     ]
+    },
+    {
+     "fil": "packages/storage/server/postgres-transaction-context.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "packages/storage/server/postgres-store.mjs",
+      "packages/studio-registry/server/repository.mjs",
+      "services/game/games/blackjack/presentation/postgres-receiver.mjs",
+      "services/game/games/blackjack/table/postgres-runtime.mjs",
+      "services/game/games/blackjack/table/postgres-store.mjs",
+      "services/game/shared-room/shared-room-service.mjs",
+      "test/blackjack/shared-table-runtime.mjs",
+      "test/rooms/shared-room-command-service.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Spelarkonton och bolagstillhörighet",
+   "dom_fore_granskning": "IN",
+   "skal": "services/game och apps/admin/lib/studio-admin-data.mjs importerar skapande, status, lösenord och bolagskoppling.",
+   "filer": [
+    {
+     "fil": "packages/storage/server/player-administration.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/admin/lib/studio-admin-data.mjs",
+      "services/game/server.mjs",
+      "test/access/player-password.mjs",
+      "test/rooms/studio-game-commands.mjs",
+      "test/storage/database-roles.mjs",
+      "test/storage/postgres-persistence.mjs"
+     ]
+    },
+    {
+     "fil": "packages/storage/server/player-operator.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 3,
+     "lases_av_in": [
+      "apps/admin/lib/studio-admin-data.mjs",
+      "services/game/storage/async-player-auth.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Inloggning, konton och roller",
+   "dom_fore_granskning": "IN",
+   "skal": "Spelservern, apps/admin och apps/studio importerar dem för inloggning och session.",
+   "filer": [
+    {
+     "fil": "packages/studio-access/account-role.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 10,
+     "lases_av_in": [
+      "apps/admin/lib/rooms/room-game-config-api.mjs",
+      "apps/admin/lib/shared-table-proof-readout.mjs",
+      "apps/admin/lib/studio-admin-accounts.mjs",
+      "apps/admin/lib/studio-native-auth-actions.mjs",
+      "apps/admin/lib/studio-native-mail.mjs",
+      "packages/operators/server/operator-store.mjs",
+      "packages/studio-access/server/account-credentials.mjs",
+      "packages/studio-access/studio-access-policy.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/display-name.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 5,
+     "lases_av_in": [
+      "apps/admin/lib/studio-admin-accounts.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/server/account-credentials.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/studio-native-auth-actions.mjs",
+      "apps/admin/test/access/studio-native-credentials.test.mjs",
+      "services/game/server.mjs",
+      "services/game/storage/async-player-auth.mjs",
+      "test/access/account-credentials.mjs",
+      "test/access/player-password.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/server/bo-auth-epoch.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/studio-native-auth-actions.mjs",
+      "services/game/server.mjs",
+      "test/access/account-credentials.mjs",
+      "test/storage/database-roles.mjs",
+      "test/storage/postgres-persistence.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/server/craig-identity.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 10,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/studio-native-auth-actions.mjs",
+      "apps/admin/test/access/studio-native-credentials.test.mjs",
+      "services/game/server.mjs",
+      "test/access/account-credentials.mjs",
+      "test/access/craig-login.mjs",
+      "test/access/player-auth-limiter.mjs",
+      "test/storage/database-roles.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/studio-native-auth.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 21,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/studio-native-auth-actions.d.mts",
+      "apps/admin/lib/studio-native-runtime.d.mts",
+      "apps/admin/lib/studio-native-runtime.mjs",
+      "apps/admin/test/access/partner-session.test.mjs",
+      "apps/admin/test/access/studio-native-auth.test.mjs",
+      "apps/admin/test/access/studio-native-credentials.test.mjs",
+      "apps/admin/test/navigation/next-page-navigation.test.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/studio-native-auth.d.mts",
+     "dom": "IN",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Behörighetspolicy och scope",
+   "dom_fore_granskning": "IN",
+   "skal": "Partnerportalens rättigheter, Admins åtgärdsregler och tenant-scope i all lagring läses härifrån.",
+   "filer": [
+    {
+     "fil": "packages/studio-access/server/partner-access-policy.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 17,
+     "lases_av_in": [
+      "apps/admin/components/partner/partner-copy.mjs",
+      "apps/admin/lib/operator-admin-api.mjs",
+      "apps/admin/lib/partner-data.mjs",
+      "apps/admin/lib/partner-team-api.mjs",
+      "apps/admin/lib/partner-workspace-access.mjs",
+      "apps/admin/test/access/partner-permission-matrix.test.mjs",
+      "apps/admin/test/access/partner-view-access.test.mjs",
+      "apps/admin/test/navigation/workspace-surfaces.test.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/studio-access-policy.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 21,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/permanent-deletion-api.mjs",
+      "apps/admin/lib/resource-lifecycle-api.mjs",
+      "apps/admin/lib/studio-admin-accounts.mjs",
+      "apps/admin/lib/studio-admin-api.d.mts",
+      "apps/admin/lib/studio-admin-api.mjs",
+      "apps/admin/lib/studio-admin-contract.d.mts",
+      "apps/admin/lib/studio-admin-contract.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-access/studio-access-policy.d.mts",
+     "dom": "IN",
+     "granskad": false
+    },
+    {
+     "fil": "packages/studio-access/studio-scope.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 19,
+     "lases_av_in": [
+      "apps/admin/lib/studio-admin-accounts.mjs",
+      "apps/admin/lib/studio-admin-api.mjs",
+      "apps/admin/lib/studio-native-runtime.mjs",
+      "apps/admin/test/access/studio-native-auth.test.mjs",
+      "apps/admin/test/admin/studio-admin-api.test.mjs",
+      "packages/storage/server/postgres-store.mjs",
+      "packages/studio-access/server/partner-access-policy.mjs",
+      "packages/studio-access/studio-native-auth.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Bolagslager: roller, medlemskap, portal och audit",
+   "dom_fore_granskning": "IN",
+   "skal": "Admin, Partnerportalen och spelservern läser bolag, medlemskap och publicerade bord härifrån.",
+   "filer": [
+    {
+     "fil": "packages/operators/server/operator-store.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 68,
+     "lases_av_in": [
+      "apps/admin/lib/design-preview-catalog.mjs",
+      "apps/admin/lib/partner-data.mjs",
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/partner-table-api.mjs",
+      "apps/admin/lib/permanent-deletion-api.mjs",
+      "apps/admin/lib/resource-lifecycle-api.mjs",
+      "apps/admin/lib/rooms/presentation-room-api.mjs",
+      "apps/admin/lib/rooms/room-game-config-api.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/operators/contracts/branding.mjs (RADERA)",
+      "packages/operators/server/operator-lifecycle.mjs (RADERA)",
+      "packages/presentation/contracts/package-rooms.mjs (RADERA)",
+      "packages/presentation/server/presentation-package.mjs (RADERA)",
+      "packages/presentation/server/presentation-storage.mjs (RADERA)",
+      "packages/studio-registry/server/layer-asset-lifecycle.mjs (RADERA)",
+      "packages/studio-registry/server/presentation-availability.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "packages/operators/server/operator-portal-store.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "packages/operators/server/operator-store.mjs",
+      "test/operators/operator-portal-postgres.mjs"
+     ]
+    },
+    {
+     "fil": "packages/operators/server/operator-audit-actions.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 5,
+     "lases_av_in": [
+      "ops/neon-studio/migrations.mjs",
+      "packages/operators/server/operator-portal-store.mjs",
+      "packages/operators/server/operator-store.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Bolagets livscykel (arkivera och ta bort)",
+   "dom_fore_granskning": "IN",
+   "skal": "Används av operator-store och Admins arkiv- och raderingsvägar.",
+   "filer": [
+    {
+     "fil": "packages/operators/server/operator-lifecycle.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 19,
+     "lases_av_in": [
+      "apps/admin/lib/design-preview-catalog.mjs",
+      "apps/admin/lib/permanent-deletion-api.mjs",
+      "apps/admin/lib/resource-lifecycle-api.mjs",
+      "apps/admin/test/rooms/room-lifecycle.test.mjs",
+      "packages/operators/server/operator-store.mjs"
+     ]
+    },
+    {
+     "fil": "packages/operators/contracts/operator-lifecycle-key.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Lobbyns bolag och spelbord ur det publicerade",
+   "dom_fore_granskning": "IN",
+   "skal": "services/game/operators (publika routes) bygger lobbyns bord härifrån.",
+   "filer": [
+    {
+     "fil": "packages/operators/server/public-rooms.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/admin/lib/design-preview-catalog.mjs",
+      "services/game/operators/public-operator-rooms.mjs",
+      "services/game/operators/public-operators.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/presentation/contracts/background-playback-policy.mjs (RADERA)",
+      "packages/presentation/contracts/room-environment.mjs (RADERA)",
+      "packages/presentation/runtime/player-choices.mjs (RADERA)",
+      "packages/presentation/runtime/presentation-composition.mjs (RADERA)",
+      "packages/presentation/server/package-rooms.mjs (RADERA)",
+      "packages/presentation/server/presentation-package.mjs (RADERA)"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Partnerns bordsbranding",
+   "dom_fore_granskning": "IN",
+   "skal": "operator-store och Partnerportalens materialval använder reglerna för vad en partner får ändra.",
+   "filer": [
+    {
+     "fil": "packages/operators/contracts/branding.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 24,
+     "lases_av_in": [
+      "apps/admin/components/partner/views/rooms.jsx",
+      "apps/admin/components/table-card-flow.mjs",
+      "apps/admin/lib/partner-assignment.mjs",
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/rooms/presentation-room-api.mjs",
+      "apps/admin/lib/rooms/table-card.mjs",
+      "packages/operators/server/operator-store.mjs",
+      "packages/presentation/server/game-entry-selector.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Demobolag",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Syntetiska demobolag (Demo North, Demo South, sg-test) är provinnehåll.",
+   "filer": [
+    {
+     "fil": "packages/operators/contracts/demo-operators.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "services/game/operators/public-operators.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Lobbyns katalogläsare och bordsval",
+   "dom_fore_granskning": "IN",
+   "skal": "apps/admin/client/lobby importerar dem för att lista bolag och bord och starta spelet.",
+   "filer": [
+    {
+     "fil": "packages/player-catalog/index.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "apps/admin/client/runtime/public-lobby-catalog.mjs",
+      "apps/web/test/player-lobby.mjs"
+     ]
+    },
+    {
+     "fil": "packages/player-catalog/room-selection.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "apps/admin/client/lobby/components/lobby-provider.tsx",
+      "apps/web/test/player-lobby.mjs"
+     ]
+    },
+    {
+     "fil": "packages/player-catalog/room-selection.d.mts",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Spelstart, bolagsadress och bordsadress",
+   "dom_fore_granskning": "IN",
+   "skal": "apps/web, spelservern och ingressen styr spelstart och bolagets adresser med dem.",
+   "filer": [
+    {
+     "fil": "packages/navigation/game-entry.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 21,
+     "lases_av_in": [
+      "apps/admin/client/lobby/lib/catalog.mjs",
+      "apps/admin/lib/partner-data.mjs",
+      "apps/web/lib/server-ui.mjs",
+      "apps/web/test/game-entry.mjs",
+      "ops/cloud/vercel-ingress.mjs",
+      "packages/navigation/server/platform-routing.mjs",
+      "packages/navigation/table-address.mjs",
+      "services/game/operators/table-address-api.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/operator-entry.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 11,
+     "lases_av_in": [
+      "apps/web/lib/server-ui.mjs",
+      "apps/web/test/game-entry.mjs",
+      "packages/navigation/server/platform-routing.mjs",
+      "packages/presentation/server/game-entry-selector.mjs",
+      "services/game/access/partner-operator.mjs",
+      "services/game/operators/table-address-api.mjs",
+      "services/game/server.mjs",
+      "test/operators/table-address-api.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/operator-slug.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 34,
+     "lases_av_in": [
+      "apps/admin/client/runtime/public-lobby-catalog.mjs",
+      "apps/admin/components/admin/company-create-flow.mjs",
+      "apps/admin/lib/operator-admin-api.mjs",
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/test/access/studio-login-form.test.mjs",
+      "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+      "apps/web/test/player-lobby.mjs",
+      "apps/web/test/table-address.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/player-lobby.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/web/lib/player-area.mjs",
+      "apps/web/lib/server-ui.mjs",
+      "apps/web/test/player-lobby.mjs",
+      "packages/navigation/game-entry.mjs",
+      "packages/navigation/server/platform-routing.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/table-address.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 5,
+     "lases_av_in": [
+      "apps/web/test/table-address.mjs",
+      "packages/navigation/server/platform-routing.mjs",
+      "services/game/operators/table-address-api.mjs"
+     ]
+    },
+    {
+     "fil": "packages/shared/table-address-name.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "packages/navigation/table-address.mjs",
+      "packages/operators/server/operator-portal-store.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Plattformsrouting Vercel till motor",
+   "dom_fore_granskning": "IN",
+   "skal": "apps/web/proxy.ts, apps/admin/proxy.ts och ops/cloud/vercel-ingress.mjs använder den för varje anrop.",
+   "filer": [
+    {
+     "fil": "packages/navigation/server/platform-routing.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 34,
+     "lases_av_in": [
+      "apps/admin/proxy.ts",
+      "apps/admin/test/access/studio-proxy-ingress.test.mjs",
+      "apps/admin/test/navigation/next-page-navigation.test.mjs",
+      "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+      "apps/web/lib/player-area.mjs",
+      "apps/web/lib/server-ui.mjs",
+      "apps/web/proxy.ts",
+      "apps/web/test/game-entry.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/navigation/admin-workspace-routes.mjs (RADERA)",
+      "packages/navigation/control-flow.mjs (RADERA)",
+      "packages/presentation/public-modules.mjs (RADERA)",
+      "packages/studio-registry/web-media-aliases.mjs (RADERA)"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Portalernas vyer och menyer",
+   "dom_fore_granskning": "IN",
+   "skal": "Partnerportalens komponenter och apps/admin/lib läser vy-id och meny härifrån.",
+   "filer": [
+    {
+     "fil": "packages/navigation/partner-navigation.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 4,
+     "lases_av_in": [
+      "apps/admin/components/partner/partner-copy.mjs",
+      "apps/admin/test/access/partner-permission-matrix.test.mjs",
+      "apps/admin/test/operators/partner-workspace-visual.test.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/workspace-surfaces.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 24,
+     "lases_av_in": [
+      "apps/admin/components/partner/partner-operator-workspace.jsx",
+      "apps/admin/components/partner/partner-workspace.tsx",
+      "apps/admin/components/partner/views/overview.jsx",
+      "apps/admin/components/partner/views/rooms.jsx",
+      "apps/admin/components/workspace-surface-page.tsx",
+      "apps/admin/lib/operator-admin-api.mjs",
+      "apps/admin/lib/partner-data.mjs",
+      "apps/admin/lib/partner-login-return.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Omskrivning av gamla adresser",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Huvuddelen är kartor från pensionerade /control-, lab- och studio-adresser till nya; det är ersatta vägar.",
+   "filer": [
+    {
+     "fil": "packages/navigation/control-flow.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 14,
+     "lases_av_in": [
+      "apps/admin/lib/permanent-deletion-api.mjs",
+      "apps/admin/lib/studio-login-client.mjs",
+      "packages/navigation/server/platform-routing.mjs"
+     ]
+    },
+    {
+     "fil": "packages/navigation/admin-workspace-routes.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 15,
+     "lases_av_in": [
+      "apps/admin/lib/design-preview-paths.mjs",
+      "apps/admin/test/access/studio-login-form.test.mjs",
+      "apps/admin/test/admin/admin-pages.test.mjs",
+      "apps/admin/test/navigation/next-page-navigation.test.mjs",
+      "apps/web/next.config.mjs",
+      "packages/navigation/server/platform-routing.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Plattformens sökvägar och origin-konfiguration",
+   "dom_fore_granskning": "IN",
+   "skal": "platform-routing, ops/cloud/gateway.mjs och vercel-ingress.mjs använder delad bordssocket och origin-kontroll.",
+   "filer": [
+    {
+     "fil": "packages/server-transport/paths.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 8,
+     "lases_av_in": [
+      "apps/speech/service.mjs",
+      "ops/cloud/gateway.mjs",
+      "ops/cloud/vercel-ingress.mjs",
+      "packages/navigation/server/platform-routing.mjs",
+      "packages/server-transport/node-server.mjs",
+      "packages/server-transport/socket-core.mjs",
+      "test/rooms/shared-room-upgrade.mjs",
+      "test/speech/generated/platform-native-websocket.mjs"
+     ]
+    },
+    {
+     "fil": "packages/server-transport/configuration.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 4,
+     "lases_av_in": [
+      "packages/navigation/server/platform-routing.mjs",
+      "packages/server-transport/node-server.mjs",
+      "test/speech/generated/platform-native-websocket.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "WebSocket-brygga för tal och läppsynk",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Enda läsarna är talströmmarna (apps/speech, apps/web/api/platform-*-stream), så domen hänger på om tal och rörlig läppsynk överlever nya dealerkedjan.",
+   "filer": [
+    {
+     "fil": "packages/server-transport/node-server.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 6,
+     "lases_av_in": [
+      "apps/speech/service.mjs",
+      "apps/web/test/platform-websocket.mjs",
+      "test/rooms/shared-room-upgrade.mjs"
+     ]
+    },
+    {
+     "fil": "packages/server-transport/socket-core.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 2,
+     "lases_av_in": [
+      "apps/web/test/platform-websocket.mjs",
+      "packages/server-transport/node-server.mjs"
+     ]
+    },
+    {
+     "fil": "packages/server-transport/package.json",
+     "dom": "IN",
+     "granskad": true
+    }
+   ]
+  },
+  {
+   "namn": "Signatur för Admins spelkommandon",
+   "dom_fore_granskning": "IN",
+   "skal": "apps/admin/lib/studio-game-authority.mjs signerar och services/game/studio verifierar kommandon till motorn.",
+   "filer": [
+    {
+     "fil": "packages/shared/studio-game-command.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3,
+     "lases_av_in": [
+      "services/game/studio/studio-game-commands.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Felklass och bildsignatur",
+   "dom_fore_granskning": "IN",
+   "skal": "Bolagets logotypuppladdning kontrollerar bildstruktur och flera server-moduler delar felklassen.",
+   "filer": [
+    {
+     "fil": "packages/shared/studio-error.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 13,
+     "lases_av_in": [
+      "packages/studio-registry/server/blob-reader.mjs",
+      "packages/studio-registry/server/private-media-contract.mjs"
+     ]
+    },
+    {
+     "fil": "packages/shared/image-signature.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 5,
+     "lases_av_in": [
+      "packages/operators/server/operator-portal-store.mjs",
+      "test/operators/operator-portal-postgres.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Godkända medietyper",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Läsarna är dagens dealer-intag och medieregister; listan hänger på hur dealrar skapas och lagras.",
+   "filer": [
+    {
+     "fil": "packages/shared/media-file-types.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 10
+    }
+   ]
+  },
+  {
+   "namn": "E-postmallar (förhandsvisning)",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Bara förhandsvisningstext med casinoinnehåll (insättning, turnering) utan sändväg.",
+   "filer": [
+    {
+     "fil": "packages/shared/email-templates.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Kontrakt för versionerad JSON-lagring",
+   "dom_fore_granskning": "IN",
+   "skal": "operator-store, portal-store och livscykeln använder dess kanoniska JSON, scope och felklass.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/storage-contract.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 32,
+     "lases_av_in": [
+      "packages/operators/server/operator-portal-store.mjs",
+      "packages/operators/server/operator-store.mjs",
+      "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+      "test/operators/table-address-postgres.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/presentation/contracts/media-timing.mjs (RADERA)",
+      "packages/studio-registry/server/managed-media-contract.mjs (RADERA)"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Privat mediaarkiv i Blob",
+   "dom_fore_granskning": "IN",
+   "skal": "Spelserverns och Admins medialäsning går hit, och dealerns film måste serveras privat oavsett hur den skapas.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/private-media-contract.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 28,
+     "lases_av_in": [
+      "packages/studio-registry/server/blob-reader.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/blob-reader.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "apps/admin/test/media/registry/private-media-check.test.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/private-media-revalidation.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "test/media/private-media-revalidation.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Studions dokumentlager (projekt, administration, media)",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Lagrar gamla Studios projektdokument men också rumsadministrationen; domen hänger på om bord och dealrar får en egen datamodell.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/repository.mjs",
+     "dom": "IN",
+     "granskad": true,
+     "lases_av": 1,
+     "importerar_ej_in": [
+      "packages/presentation/contracts/media-timing.mjs (RADERA)",
+      "packages/presentation/contracts/recorded-speech.mjs (RADERA)",
+      "packages/studio-registry/server/layer-asset-lifecycle.mjs (RADERA)",
+      "packages/studio-registry/server/layer-measurement-authority.mjs (RADERA)",
+      "packages/studio-registry/server/presentation-availability.mjs (RADERA)",
+      "packages/studio-registry/server/reachable-package-references.mjs (RADERA)",
+      "packages/studio-registry/server/runtime-object-contract.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/document-repository.mjs",
+     "dom": "RADERA",
+     "granskad": true,
+     "lases_av": 79,
+     "lases_av_in": [
+      "apps/admin/lib/partner-data.mjs",
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/partner-table-api.mjs",
+      "apps/admin/lib/studio-native-runtime.mjs",
+      "apps/admin/test/access/partner-session.test.mjs",
+      "apps/admin/test/rooms/room-lifecycle.test.mjs",
+      "test/blackjack/postgres-shared-command.mjs",
+      "test/blackjack/shared-postgres-transaction.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/document-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 159,
+     "lases_av_in": [
+      "apps/admin/lib/partner-session.mjs",
+      "apps/admin/lib/partner-table-api.mjs",
+      "apps/admin/lib/partner-workspace-access.mjs",
+      "apps/admin/lib/permanent-deletion-api.mjs",
+      "apps/admin/lib/resource-lifecycle-api.mjs",
+      "apps/admin/lib/rooms/presentation-room-api.mjs",
+      "apps/admin/lib/rooms/room-game-config-api.mjs",
+      "apps/admin/lib/shared-table-proof-readout.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Körtidskatalog över media",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Spelservern och Admin läser klipp genom den, men formatet är dagens dealerkedja och beslutet om nytt dealerformat saknas.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/media-blob-index.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 8
+    },
+    {
+     "fil": "packages/studio-registry/server/media-layout.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 8
+    },
+    {
+     "fil": "packages/studio-registry/server/media-runtime.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "apps/admin/lib/studio-native-runtime.d.mts"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/runtime-catalog.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 41,
+     "lases_av_in": [
+      "apps/admin/lib/rooms/room-game-config-api.mjs",
+      "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+      "test/fixtures/room-game-config-sql-checks.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-core.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 8
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-core.d.mts",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/studio-registry/server/registry-reader.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 5
+    },
+    {
+     "fil": "packages/studio-registry/server/video-manifest.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 8
+    },
+    {
+     "fil": "packages/studio-registry/server/managed-media-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 7,
+     "lases_av_in": [
+      "packages/studio-registry/server/storage-contract.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/managed-media-contract.d.mts",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/studio-registry/server/stored-media-types.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 5,
+     "lases_av_in": [
+      "apps/admin/lib/studio-native-runtime.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Lokala authoring- och fixturläsare",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Lokala filvägar vid sidan av Neon är ersatta; produktionen kräver Neon.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/local-project-reader.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    },
+    {
+     "fil": "packages/studio-registry/server/local-video-readers.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Tillfälliga alias för webbens videor",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Övergångsrouting för fyra gamla webbfiler.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/web-media-aliases.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6,
+     "lases_av_in": [
+      "apps/web/test/platform-ui.mjs",
+      "packages/navigation/server/platform-routing.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Spärrar vid radering av material",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Skyddar publicerade bord mot borttaget lagermaterial; behövs bara om lager- och paketmodellen överlever.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 11,
+     "lases_av_in": [
+      "packages/operators/server/operator-store.mjs",
+      "packages/studio-registry/server/repository.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/layer-measurement-authority.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 14,
+     "lases_av_in": [
+      "packages/studio-registry/server/repository.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/runtime-object-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6,
+     "lases_av_in": [
+      "packages/studio-registry/server/repository.mjs",
+      "packages/studio-registry/server/runtime-object-lifecycle.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 2,
+     "importerar_ej_in": [
+      "packages/studio-registry/server/runtime-catalog.mjs (RADERA)",
+      "packages/studio-registry/server/runtime-object-contract.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/presentation-availability.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3,
+     "lases_av_in": [
+      "packages/operators/server/operator-store.mjs",
+      "packages/studio-registry/server/repository.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/reachable-package-references.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2,
+     "lases_av_in": [
+      "packages/studio-registry/server/repository.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Kontrakten mellan Studio, services/studio-worker och GPU; games ska ge den nya ytan, så ödet är ett produktbeslut.",
+   "filer": [
+    {
+     "fil": "packages/studio-registry/server/studio-jobs-contract.mjs",
+     "dom": "IN",
+     "granskad": false,
+     "lases_av": 41,
+     "lases_av_in": [
+      "apps/admin/lib/studio-jobs-store.mjs",
+      "services/studio-worker/lib/queue.mjs",
+      "services/studio-worker/lib/runner.mjs"
+     ],
+     "importerar_ej_in": [
+      "packages/studio-registry/server/snabb-omgor.mjs (RADERA)"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/studio-job-blob.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 5
+    },
+    {
+     "fil": "packages/studio-registry/server/snabb-chain.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6
+    },
+    {
+     "fil": "packages/studio-registry/server/snabb-omgor.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 13,
+     "lases_av_in": [
+      "packages/studio-registry/server/studio-jobs-contract.mjs"
+     ]
+    },
+    {
+     "fil": "packages/studio-registry/server/repliker-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 5
+    },
+    {
+     "fil": "packages/studio-registry/server/moving-speech-registration.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 10
+    },
+    {
+     "fil": "packages/studio-registry/server/video-dealer-registration.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6
+    }
+   ]
+  },
+  {
+   "namn": "OpenClaw: dealerns beslutsmotor och persona",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Styr dealerns klipp, repliker och persona; spelservern och Admins http-guard importerar den, så den kan inte raderas utan att de kopplas loss.",
+   "filer": [
+    {
+     "fil": "packages/director/engine.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 42,
+     "lases_av_in": [
+      "services/game/shared-room/shared-room-service.mjs",
+      "test/rooms/shared-room-service.mjs"
+     ]
+    }
+   ]
+  },
+  {
+   "namn": "OpenClaw: tal, chatt, minne och prober",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Tillhör dagens talkedja (services/openclaw på Render) och hänger på om dealern ska kunna prata.",
+   "filer": [
+    {
+     "fil": "packages/director/openclaw.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 14
+    },
+    {
+     "fil": "packages/director/product-speech.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "ops/cloud/test/child-diagnostics.test.mjs",
+      "test/access/player-results.mjs"
+     ]
+    },
+    {
+     "fil": "packages/director/product-probe.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    },
+    {
+     "fil": "packages/director/speech-routing.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    },
+    {
+     "fil": "packages/director/conversation-memory.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 4
+    },
+    {
+     "fil": "packages/director/generated-speech-text.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    },
+    {
+     "fil": "packages/director/configuration.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 7
+    },
+    {
+     "fil": "packages/director/node/settings-reader.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    }
+   ]
+  },
+  {
+   "namn": "OpenClaw: agentadministration i Admin",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Admins roll- och agentflik mot OpenClaw; faller med OpenClaw.",
+   "filer": [
+    {
+     "fil": "packages/director/studio-admin-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 6
+    },
+    {
+     "fil": "packages/director/admin-error.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 3
+    },
+    {
+     "fil": "packages/director/dashboard-handoff-contract.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    }
+   ]
+  },
+  {
+   "namn": "Påhittade teamkaraktärer och dikter",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Namngivna internskämt (Jakob, Emil, Kevin, Alex, John) i operatörschatten.",
+   "filer": [
+    {
+     "fil": "packages/director/companion-personas.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    }
+   ]
+  },
+  {
+   "namn": "Designsystem: tokens, rörelse och temaval",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Alla appar importerar dem i dag, men utseendet för entré och bord ska tas från casino; beslut behövs om dagens lime/ink behålls för Admin och portal.",
+   "filer": [
+    {
+     "fil": "packages/ui/tokens.css",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 4,
+     "lases_av_in": [
+      "test/blackjack/blackjack-entry-http.mjs"
+     ]
+    },
+    {
+     "fil": "packages/ui/motion.css",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1
+    },
+    {
+     "fil": "packages/ui/reveal.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 2
+    },
+    {
+     "fil": "packages/ui/reveal.d.mts",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/theme-mode.mjs",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 9,
+     "lases_av_in": [
+      "apps/web/app/layout.tsx",
+      "test/blackjack/blackjack-entry-http.mjs"
+     ]
+    },
+    {
+     "fil": "packages/ui/theme-mode.d.mts",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Spelklientens typsnitt och licenser",
+   "dom_fore_granskning": "OSAKER",
+   "skal": "Serveras till dagens spelklient och är byte-lika med apparnas app/fonts; behovet följer utseendevalet från casino.",
+   "filer": [
+    {
+     "fil": "packages/ui/fonts/README.md",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/fonts/big-shoulders-latin-wght-normal.woff2",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/fonts/inter-latin-wght-normal.woff2",
+     "dom": "RADERA",
+     "granskad": false,
+     "lases_av": 1,
+     "lases_av_in": [
+      "test/blackjack/blackjack-entry-http.mjs"
+     ]
+    },
+    {
+     "fil": "packages/ui/fonts/jetbrains-mono-latin-wght-normal.woff2",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/fonts/bigshoulders-OFL.txt",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/fonts/inter-OFL.txt",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/ui/fonts/jetbrainsmono-OFL.txt",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  },
+  {
+   "namn": "Paketens README-filer",
+   "dom_fore_granskning": "RADERA",
+   "skal": "Beskriver dagens struktur och har ingen läsare i kod; nya stommen skriver egna.",
+   "filer": [
+    {
+     "fil": "packages/operators/README.md",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/storage/README.md",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/studio-access/README.md",
+     "dom": "RADERA",
+     "granskad": false
+    },
+    {
+     "fil": "packages/studio-registry/README.md",
+     "dom": "RADERA",
+     "granskad": false
+    }
+   ]
+  }
+ ]
+}

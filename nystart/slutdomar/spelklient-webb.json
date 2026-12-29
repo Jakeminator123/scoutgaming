@@ -1,0 +1,657 @@
+{
+  "id": "spelklient-webb",
+  "andringar": [
+    {
+      "grupp": "Gemensamma typsnitt och deras licenser",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Samma typsnitts- och licensfiler (lika git-summa) finns redan i casino under visningen/app/fonts, som är källan till det nya utseendet; de tas därifrån med sina OFL-filer."
+    },
+    {
+      "grupp": "Kortbaksidan",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Enda läsaren i produkten är services/game/public/card-presentation/game-cards.js, som raderas, och casinos kortmodell har en egen baksida."
+    },
+    {
+      "grupp": "Spelbordets stilmallar och glaseffekt",
+      "filer": [
+        "services/game/public/table-console.css"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Utseendet kommer från casino (beslut 12); konsolens beteende (en rad på dator, tre rader på stående telefon, 44 px, dealerns ansikte fritt) står som krav på shared-room-view.mjs."
+    },
+    {
+      "grupp": "Bordsmusik",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bordsmusik är inte med i första stommen (beslut 6), och enda läsaren är shared-room-presentation.mjs, som också raderas."
+    },
+    {
+      "grupp": "Dealerns chatt och tal i klienten",
+      "filer": [
+        "services/game/public/shared-room-chat.mjs",
+        "services/game/public/shared-room-chat-reaction.mjs",
+        "services/game/public/shared-room-opening-speech.mjs",
+        "services/game/public/shared-room-recorded-line.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Tal, läppsynk och AI-chatt byggs inte (beslut 3); filerna gör inget annat än att visa chatten och ta emot dealerns repliker."
+    },
+    {
+      "grupp": "Dealerns filmuppspelning",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Allt som väljer, mäter och spelar film går bort (beslut 2); regeln att korten följer serverns bordsklocka och att bilden aldrig håller bordet står som krav på shared-room-app.mjs."
+    },
+    {
+      "grupp": "Kort på filmat bord",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Korten placeras efter var de landar i dealerfilmerna, vilket 3D-dealern ersätter; att bara serverns kort visas och att skärmläsaren får hand och summa står som krav på shared-room-view.mjs."
+    },
+    {
+      "grupp": "Roulette i webbläsaren",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod i nya stommen (beslut 4), och inget i det delade blackjackbordet läser mappen."
+    },
+    {
+      "grupp": "Webbappens konfiguration",
+      "filer": [
+        "apps/web/.npmrc"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Filen finns bara för install-links till fil-beroendet server-transport, som blir ett vanligt paket i ett npm-workspace."
+    },
+    {
+      "grupp": "Webbappens konfiguration",
+      "filer": [
+        "apps/web/package-lock.json"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Nya stommen har en enda låsfil i roten, som skapas på nytt."
+    },
+    {
+      "grupp": "Spelstart och spelarinloggning (serverdel)",
+      "filer": [
+        "apps/web/lib/server-ui.d.mts"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Typerna följer med när server-ui skrivs i TypeScript (beslut 11), så en separat typfil behövs inte."
+    },
+    {
+      "grupp": "Bygget som bakar in spelklienten",
+      "filer": [],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Filerna kopierar bara den handskrivna klienten till webbens public-mapp; i nya stommen paketerar Next klienten, och spärren mot serverkod i webbläsaren blir ett prov av importgränserna."
+    },
+    {
+      "grupp": "Prov: routing och ingressgränser",
+      "filer": [
+        "apps/web/test/platform-ui.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet är byggt kring bakningen, roulette och reklammedia; kravet skrivs som nytt prov: bara exakta kända sökvägar når motorn, ingressnyckeln når aldrig webbläsaren eller gränssnittszonen, okända sökvägar nekas och omskrivna svar cachas aldrig."
+    },
+    {
+      "grupp": "Speldokument och startgrind",
+      "filer": [
+        "services/game/public/game-entry-contract.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Den skriver dealer, paketversion, bolagstema och val som html-attribut, vilket försvinner med paketkedjan (beslut 5); regeln att servern och aldrig adressraden väljer bord står som krav på server-ui.mjs."
+    },
+    {
+      "grupp": "Bolagets bordstema",
+      "filer": [],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Bolagets eget tema är inte med i första stommen (beslut 6), och filen sätter bara två temaattribut för panel och marker."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Webbappens konfiguration",
+      "filer": [
+        "apps/web/package.json",
+        "apps/web/tsconfig.json"
+      ],
+      "satt": "skriv_om",
+      "krav": "Webbappen ska gå att bygga och typkontrollera för sig i det gemensamma workspacet, med strikt TypeScript.",
+      "hinder": "Byggskriptet kör prov och bakningen, lint anropar eslint som inte är installerat och server-transport hämtas som fil-beroende."
+    },
+    {
+      "grupp": "Webbappens konfiguration",
+      "filer": [
+        "apps/web/postcss.config.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Tailwind ska köras i bygget som i dag.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Ingress och säkerhetsrubriker",
+      "filer": [
+        "apps/web/proxy.ts"
+      ],
+      "satt": "bind_om",
+      "krav": "Ingressnyckeln når aldrig webbläsaren eller gränssnittszonen, bara exakta kända sökvägar når motorn och omskrivna svar cachas aldrig.",
+      "hinder": "Importerar web-media.mjs och presentationens publika modullista, och har grenar för roulette och talsocketar som ska bort."
+    },
+    {
+      "grupp": "Ingress och säkerhetsrubriker",
+      "filer": [
+        "apps/web/next.config.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Säkerhetsrubrikerna nosniff, HSTS, Permissions-Policy och frame-ancestors ska gälla alla sidor som i dag.",
+      "hinder": "Alla gamla omdirigeringar, importen av admin-workspace-routes.mjs och spårningen av runtime-ui ska bort."
+    },
+    {
+      "grupp": "Spelstart och spelarinloggning (serverdel)",
+      "filer": [
+        "apps/web/lib/server-ui.mjs",
+        "apps/web/app/game/route.ts",
+        "apps/web/app/player-login/route.ts"
+      ],
+      "satt": "skriv_om",
+      "krav": "Utan session går spelaren till inloggningen med säker returadress, utan bolag till lobbyn, okänt bolag ger 404, oläsbar session ger 503 som aldrig cachas, bara egen origin får rama in bordet och servern, aldrig adressraden, väljer bord och version.",
+      "hinder": "Bygger på game-entry-contract.mjs, bakade html-filer, roulette och startlänkar, som alla försvinner."
+    },
+    {
+      "grupp": "Entrésidans route",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Entrén har ett tydligt huvudval till lobbyn och en väg till inloggningen, säger 18+ och demo utan riktiga pengar, och fungerar utan rörelse och effekter.",
+      "hinder": "Bygger på landningens dekor, button.tsx, globals.css och typsnitt som raderas, och länkar till /snabb och /about."
+    },
+    {
+      "grupp": "Spelarens profil och historik",
+      "filer": [
+        "apps/web/app/play/profil/page.tsx",
+        "apps/web/app/play/historik/page.tsx",
+        "apps/web/lib/player-area.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Utan spelarsession går sidan till inloggningen, en Admin-inloggning ger ingen spelarsession, spelaren ser bara egna uppgifter, serverns feltext visas aldrig och valutor summeras aldrig ihop.",
+      "hinder": "player-area.mjs bär kontotypen för partnerstart, en andra html-rendering av samma sida, roulettetexter och lobbydata som ska bort."
+    },
+    {
+      "grupp": "Spelarens profil och historik",
+      "filer": [
+        "apps/web/components/player/player-area-document.tsx",
+        "apps/web/components/player/player-profile-form.tsx"
+      ],
+      "satt": "skriv_om",
+      "krav": "Spelaren ser profil, saldo och historik och kan spara visningsnamn (2–40 tecken) och språk, med tydligt besked vid fel, utloggad session och sparat.",
+      "hinder": "Dagens utseende byts mot casinos."
+    },
+    {
+      "grupp": "Prov: session, inloggning och inramning",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Provar inloggningens returväg, att en oläsbar session aldrig ger ett spelbart skal och att bara egen origin får rama in bordet.",
+      "hinder": "game-entry.mjs importerar prepare-platform-ui.mjs och auth-modal.mjs; fallen för modalen, startlänkar, bakningen och gamla menytexter ska bort."
+    },
+    {
+      "grupp": "Prov: routing och ingressgränser",
+      "filer": [
+        "apps/web/test/table-address.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Provar att bordets adress går genom den riktiga proxyn med ingressnyckel mot motorn och utan cache.",
+      "hinder": "Fallen för roulette, startlänkar och /about ska bort."
+    },
+    {
+      "grupp": "Prov: profil, historik och publicerad katalog",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Provar att spelaren bara ser egna uppgifter, att valutor hålls isär och att lobbyn bara visar publicerade bord.",
+      "hinder": "Fallen för spelarens val av dealer och bakgrund ska bort, och testdatan får inte bygga på paketversioner."
+    },
+    {
+      "grupp": "Prov: websocketbryggan",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Provar att websocketbryggan bara släpper fram en giltig spelare och stänger med rätt kod.",
+      "hinder": "Importen av services/game/speech/auth.mjs (rad 9), fallet för läppsynkens worker och talets adresser måste bytas mot bordskanalen."
+    },
+    {
+      "grupp": "Spelarinloggning i webbläsaren",
+      "filer": [
+        "services/game/public/blackjack-entry.html"
+      ],
+      "satt": "skriv_om",
+      "krav": "Inloggning och registrering med synliga etiketter, statusrad som skärmläsaren hör och registrering bara när servern tillåter den.",
+      "hinder": "Länkar blackjack-entry.css, som raderas, och får casinos utseende."
+    },
+    {
+      "grupp": "Spelarinloggning i webbläsaren",
+      "filer": [
+        "services/game/public/blackjack-entry.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Lösenordet töms ur fältet före sändning, dubbla klick skickar en gång, bara godkända interna returadresser används och ett konto räknas som skapat först när servern bekräftat det.",
+      "hinder": "Roulettens returväg ska bort, och proven laddar filen som text från dagens plats."
+    },
+    {
+      "grupp": "Spelarinloggning i webbläsaren",
+      "filer": [
+        "services/game/public/player-account-rules.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Samma regler för användarnamn och lösenord gäller i webbläsaren och i motorns inloggning.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Speldokument och startgrind",
+      "filer": [
+        "services/game/public/index.html"
+      ],
+      "satt": "skriv_om",
+      "krav": "Bordssidan bär bordets delar och upplysningen om AI-dealer och demo utan riktiga pengar.",
+      "hinder": "Innehåller solobordet, chatt, dealerval, en kassa med förifyllt personnamn och testkort och Google Fonts, som inte får följa med."
+    },
+    {
+      "grupp": "Speldokument och startgrind",
+      "filer": [
+        "services/game/public/presentation-startup.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bordet öppnar även när dealern inte kan visas, och startskärmen säger vad som väntar.",
+      "hinder": "Väntan på klick för film och kravet på ett dealer-id ska bort."
+    },
+    {
+      "grupp": "Speldokument och startgrind",
+      "filer": [
+        "services/game/public/abort-signals.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Avbrott och tidsgräns ska fungera också i webbläsare som saknar de inbyggda funktionerna.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Delat bord: transport och tillstånd",
+      "filer": [
+        "services/game/public/shared-room-client.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Klienten avvisar äldre eller främmande tillstånd, återansluter inom sin budget och spelar aldrig upp det som redan visats.",
+      "hinder": "Rad 2–5 importerar chatt, öppningstal och inspelade repliker, och tidsgränsen för visning är räknad på film."
+    },
+    {
+      "grupp": "Delat bord: transport och tillstånd",
+      "filer": [
+        "services/game/public/shared-room-command-client.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett osäkert svar skickas om med exakt samma kommando-id och innehåll, och inga nya kommandon går i väg under tiden.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Delat bord: transport och tillstånd",
+      "filer": [
+        "services/game/public/shared-room-controller.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Knapparna öppnas först när servern bekräftat läget, tiden räknas på serverns klocka och pausen på 24 timmar går alltid att nå.",
+      "hinder": "Nekanden från partnerstart ska bort, och hjälpfunktionerna för layout kommer från shared-room-layout.mjs."
+    },
+    {
+      "grupp": "Delat bord: transport och tillstånd",
+      "filer": [
+        "services/game/public/shared-room-waiting.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En åskådare vid ett fullt bord förnyar sin plats i kön utan att låsa sina egna knappar.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Delat bord: vy och insatslayout",
+      "filer": [
+        "services/game/public/shared-room-view.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Sju boxar med sidoinsatser, Redo, beslut, försäkring från serverns tur och 24-timmarspaus, med pekytor på 44 px, bevarat fokus, minskad rörelse, dealerns ansikte fritt och skärmläsartext för läget och varje hand med summa, där bara serverns kort visas.",
+      "hinder": "Importerar table-look-client.mjs och table-console-glass.mjs, mäter filmens kortlager och bär platser för musik och utseende."
+    },
+    {
+      "grupp": "Delat bord: vy och insatslayout",
+      "filer": [
+        "services/game/public/shared-room-layout.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Insatsval, utfall per box och markerstaplar räknas som i dag, och en nettoförlust firas aldrig som vinst (boxOutcomes).",
+      "hinder": "Importerna av kalibrering, kortvy och komposition samt platserna efter dealerfilmen ska bort."
+    },
+    {
+      "grupp": "Delat bord: vy och insatslayout",
+      "filer": [
+        "services/game/public/shared-room-shortcuts.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Kortkommandon får bara trycka på knappar som redan är öppna.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Delat bord: entré och bindning",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Inga knappar öppnas innan servern bekräftat bolag, bord och version, främmande bord nekas, bildfel ändrar aldrig spelet och korten följer serverns klocka: alla kort i planen syns senast när spelarens tur öppnar, en nyare plan ersätter den gamla och återanslutning visar korten utan repris.",
+      "hinder": "Importerar shared-room-presentation.mjs, shared-room-chat.mjs, komposition och spelval ur packages/presentation, och bindningen bär paketversion, bolagstema och spelarval."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "apps/web/components/landing/landing-experience.tsx",
+      "lasare": [
+        "apps/web/app/page.tsx",
+        "apps/web/components/landing/site-nav.tsx"
+      ],
+      "losning": "Entrén och menyn skrivs om utan den och använder den nya gemensamma knappen och casinos utseende."
+    },
+    {
+      "fil": "apps/web/components/landing/fantasy-mode.tsx",
+      "lasare": [
+        "apps/web/app/page.tsx",
+        "apps/web/components/landing/site-nav.tsx"
+      ],
+      "losning": "Entrén och menyn skrivs om utan den och använder den nya gemensamma knappen och casinos utseende."
+    },
+    {
+      "fil": "apps/web/components/ui/button.tsx",
+      "lasare": [
+        "apps/web/app/page.tsx",
+        "apps/web/components/landing/site-nav.tsx"
+      ],
+      "losning": "Entrén och menyn skrivs om utan den och använder den nya gemensamma knappen och casinos utseende."
+    },
+    {
+      "fil": "apps/web/app/globals.css",
+      "lasare": [
+        "apps/web/app/layout.tsx"
+      ],
+      "losning": "Den nya layouten läser stommens nya globala stilmall."
+    },
+    {
+      "fil": "apps/web/app/fonts/CormorantGaramond-Variable.woff2",
+      "lasare": [
+        "apps/web/app/layout.tsx"
+      ],
+      "losning": "Typsnittet används inte i det nya utseendet; layouten slutar läsa det."
+    },
+    {
+      "fil": "apps/web/app/fonts/Inter-Variable.woff2",
+      "lasare": [
+        "apps/web/app/layout.tsx"
+      ],
+      "losning": "Layouten läser samma typsnitt från det nya gemensamma utseendet, hämtat från casino med licensfilen."
+    },
+    {
+      "fil": "apps/web/app/fonts/big-shoulders-latin-wght-normal.woff2",
+      "lasare": [
+        "apps/web/app/layout.tsx"
+      ],
+      "losning": "Layouten läser samma typsnitt från det nya gemensamma utseendet, hämtat från casino med licensfilen."
+    },
+    {
+      "fil": "apps/web/app/fonts/jetbrains-mono-latin-wght-normal.woff2",
+      "lasare": [
+        "apps/web/app/layout.tsx"
+      ],
+      "losning": "Layouten läser samma typsnitt från det nya gemensamma utseendet, hämtat från casino med licensfilen."
+    },
+    {
+      "fil": "apps/web/app/about/page.tsx",
+      "lasare": [
+        "apps/web/components/landing/site-nav.tsx"
+      ],
+      "losning": "Länken till /about tas bort när menyn skrivs om."
+    },
+    {
+      "fil": "apps/web/lib/web-media.mjs",
+      "lasare": [
+        "apps/web/proxy.ts"
+      ],
+      "losning": "Importen och grenen för reklammedia tas bort ur proxyn."
+    },
+    {
+      "fil": "apps/web/public/images/hero-dealer.webp",
+      "lasare": [
+        "apps/admin/components/studio-login.module.css"
+      ],
+      "losning": "Adminens inloggning får en bakgrund i det nya utseendet; bilden visar en dealer som raderas (beslut 8)."
+    },
+    {
+      "fil": "apps/web/package-lock.json",
+      "lasare": [
+        "apps/web/package.json"
+      ],
+      "losning": "Beroendena låses i rotens enda låsfil."
+    },
+    {
+      "fil": "apps/web/.npmrc",
+      "lasare": [
+        "apps/web/package.json"
+      ],
+      "losning": "server-transport blir ett workspacepaket, så inställningen behövs inte."
+    },
+    {
+      "fil": "apps/web/lib/server-ui.d.mts",
+      "lasare": [
+        "apps/web/app/game/route.ts",
+        "apps/web/app/player-login/route.ts"
+      ],
+      "losning": "Typerna kommer direkt ur den nya TypeScript-filen."
+    },
+    {
+      "fil": "apps/web/api/platform-speech-stream.mjs",
+      "lasare": [
+        "test/speech/generated/platform-native-websocket.mjs"
+      ],
+      "losning": "Provets krav på dörrvakt och stängningskoder provas mot bordskanalen i stället för talets relä."
+    },
+    {
+      "fil": "apps/web/api/platform-lipsync-worker.mjs",
+      "lasare": [
+        "test/speech/generated/platform-native-websocket.mjs"
+      ],
+      "losning": "Provets krav på dörrvakt och stängningskoder provas mot bordskanalen i stället för talets relä."
+    },
+    {
+      "fil": "apps/web/tools/prepare-platform-ui.mjs",
+      "lasare": [
+        "apps/web/test/game-entry.mjs",
+        "apps/web/package.json"
+      ],
+      "losning": "Fallen om bakningen stryks ur provet och steget stryks ur byggskriptet."
+    },
+    {
+      "fil": "apps/web/tools/player-ui-build.mjs",
+      "lasare": [
+        "test/access/player-signup.mjs",
+        "test/blackjack/blackjack-entry-http.mjs",
+        "test/rooms/fixtures/shared-room-layout-page.mjs",
+        "test/rooms/shared-room-browser.mjs"
+      ],
+      "losning": "Proven öppnar den riktiga webbappens sidor i stället för en särskilt byggd kopia."
+    },
+    {
+      "fil": "services/game/public/blackjack-entry.css",
+      "lasare": [
+        "services/game/public/blackjack-entry.html",
+        "test/access/player-registration-browser.mjs"
+      ],
+      "losning": "Inloggningssidan får den nya stilmallen och provet öppnar den nya sidan."
+    },
+    {
+      "fil": "services/game/public/blackjack.mjs",
+      "lasare": [
+        "test/games/core-boundary.mjs"
+      ],
+      "losning": "Regeln att klienten aldrig drar kort eller importerar spelkärnan provas mot den nya klientmappen."
+    },
+    {
+      "fil": "services/game/public/game-entry-contract.mjs",
+      "lasare": [
+        "apps/web/lib/server-ui.mjs",
+        "services/game/server.mjs",
+        "test/access/game-entry-contract.mjs",
+        "test/access/game-entry-operator.mjs",
+        "test/access/player-registration-browser.mjs",
+        "test/rooms/fixtures/shared-room-layout-page.mjs"
+      ],
+      "losning": "Webbappen levererar bordssidan själv och får bord och version ur serverns svar; proven binds till den nya sidan."
+    },
+    {
+      "fil": "services/game/public/table-look-client.mjs",
+      "lasare": [
+        "services/game/public/shared-room-view.mjs"
+      ],
+      "losning": "Vyn skrivs om med ett fast utseende."
+    },
+    {
+      "fil": "services/game/public/table-console-glass.mjs",
+      "lasare": [
+        "services/game/public/shared-room-view.mjs",
+        "test/rooms/shared-room-layout.mjs"
+      ],
+      "losning": "Vyn skrivs om utan glaseffekten och provets fall om den stryks."
+    },
+    {
+      "fil": "services/game/public/table-console.css",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Den nya bordssidan får casinos stilmall med konsolens layoutkrav kvar."
+    },
+    {
+      "fil": "services/game/public/styles.css",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Bordssidan skrivs om och länkar bara den nya stilmallen."
+    },
+    {
+      "fil": "services/game/public/environment.css",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Bordssidan skrivs om och länkar bara den nya stilmallen."
+    },
+    {
+      "fil": "services/game/public/local-presentation.css",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Bordssidan skrivs om och länkar bara den nya stilmallen."
+    },
+    {
+      "fil": "services/game/public/auth-modal.css",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Bordssidan skrivs om och länkar bara den nya stilmallen."
+    },
+    {
+      "fil": "services/game/public/app.mjs",
+      "lasare": [
+        "services/game/public/index.html"
+      ],
+      "losning": "Solobordet raderas; den nya bordssidan startar bara det delade bordet."
+    },
+    {
+      "fil": "services/game/public/auth-modal.mjs",
+      "lasare": [
+        "apps/web/test/game-entry.mjs"
+      ],
+      "losning": "Fallen om inloggningsrutan stryks; inloggningen sker på sin egen sida."
+    },
+    {
+      "fil": "services/game/public/dealer-version-switcher.mjs",
+      "lasare": [
+        "test/access/game-entry-contract.mjs"
+      ],
+      "losning": "Fallet om dealerversioner stryks."
+    },
+    {
+      "fil": "services/game/public/shared-room-chat.mjs",
+      "lasare": [
+        "services/game/public/shared-room-app.mjs"
+      ],
+      "losning": "Appen skrivs om utan chatt."
+    },
+    {
+      "fil": "services/game/public/shared-room-chat-reaction.mjs",
+      "lasare": [
+        "test/rooms/shared-room-app.mjs"
+      ],
+      "losning": "Fallen om chattreaktioner stryks (importen på rad 2133)."
+    },
+    {
+      "fil": "services/game/public/shared-room-opening-speech.mjs",
+      "lasare": [
+        "services/game/public/shared-room-client.mjs",
+        "services/game/shared-room/shared-room-channel.mjs"
+      ],
+      "losning": "Importen, frågeparametern och meddelandetypen tas bort i klienten och kanalen samtidigt."
+    },
+    {
+      "fil": "services/game/public/shared-room-recorded-line.mjs",
+      "lasare": [
+        "services/game/public/shared-room-client.mjs",
+        "services/game/shared-room/shared-room-channel.mjs"
+      ],
+      "losning": "Importen, frågeparametern och meddelandetypen tas bort i klienten och kanalen samtidigt."
+    },
+    {
+      "fil": "services/game/public/shared-room-presentation.mjs",
+      "lasare": [
+        "services/game/public/shared-room-app.mjs",
+        "test/rooms/shared-room-app.mjs",
+        "test/rooms/shared-room-layout.mjs",
+        "test/rooms/fixtures/shared-room-layout-page.mjs",
+        "test/rooms/shared-room-browser.mjs"
+      ],
+      "losning": "En smal ny visningsdel för 3D-dealern tar dess plats i appen; filmfallen stryks och fallen om serverns klocka, sena kort och återanslutning provas mot den nya delen."
+    },
+    {
+      "fil": "services/game/public/local-card-overlay.mjs",
+      "lasare": [
+        "test/rooms/fixtures/shared-room-layout-page.mjs"
+      ],
+      "losning": "Provsidan visar den nya bordssidans kort i stället (importen på rad 114)."
+    },
+    {
+      "fil": "services/game/public/shared-room-film-report.mjs",
+      "lasare": [
+        "test/rooms/shared-room-client.mjs"
+      ],
+      "losning": "Fallen om filmfel stryks tillsammans med adressen film-error."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Alla 39 osäkra filer raderas och ytterligare 8 filer går från IN till RADERA; 37 filer är kvar som IN.",
+    "Webbappen levererar bordssidan själv och Next paketerar klienten, så bakningen, dess två byggskript och game-entry-contract.mjs behövs inte.",
+    "Det delade bordets kärna importerar i dag film, chatt och tal direkt, så en smal visningsdel för 3D-dealern måste finnas innan de filerna tas bort.",
+    "shared-room-presentation.mjs raderas men bär en regel som måste skrivas på nytt med prov: korten följer serverns klocka och bilden får aldrig hålla bordet.",
+    "Skärmläsarens text för varje hand och summa finns i dag i kortfilen game-cards.js och måste få en ny plats i vyn när korten blir 3D.",
+    "index.html har en kassa med förifyllt personnamn och testkort, som inte får följa med till nya repot."
+  ]
+}

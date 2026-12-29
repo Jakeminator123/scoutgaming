@@ -1,0 +1,435 @@
+{
+ "id": "verktyg-leverans",
+ "andringar": [
+  {
+   "grupp": "Riktiga PostgreSQL-prov för motor och delat bord",
+   "filer": [
+    "tools/run-room-game-config-qa.mjs"
+   ],
+   "fran": "IN",
+   "till": "RADERA",
+   "skal": "Filen är bara en startare på 28 rader med en egen lista av nio gamla SQL-filer (rad 15-18); kraven på samtidig publicering, återrullning och omstart ligger i test/fixtures/room-game-config-sql-checks.mjs, som ska köras av den nya gemensamma riggen."
+  },
+  {
+   "grupp": "Kodägare",
+   "filer": [],
+   "fran": "IN",
+   "till": "RADERA",
+   "skal": "Regelsamlingen i GitHub kräver noll godkännanden, så filen har ingen verkan i dag (malbild/ts-kedja-ci.md avsnitt 5); att bara Jakob levererar vaktas av checken Foreign branch guard."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [
+    ".github/workflows/foreign-branch-guard.yml"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "skal": "Jobbnamnet Foreign branch guard är en obligatorisk check i GitHubs regelsamling (rad 25), och utan jobbet går ingen PR att merga."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [
+    "tools/foreign-branch-guard.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Regeln (rätt konto, rätt gren) skrivs direkt i arbetsflödet utan checkout enligt malbild/ts-kedja-ci.md avsnitt 5, så skriptet får ingen läsare."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [
+    "tools/check-push-target.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Lokal pushvakt som bara hookar, mergeverktyg och merge-tåg läser; kravet att bara jakob/* når main tas av checken Foreign branch guard och att ingen pushar till andras grenar skrivs som regel i nya AGENTS.md."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [
+    "tools/merge-pr.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Verktyget kräver att CI kommer från flödet Croupier GitHub checks (rad 48) och kan inte merga stommen; kravet att merga exakt den provade commiten tas av gh pr merge --match-head-commit som regel i nya AGENTS.md."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [
+    "tools/repository-policy.json"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Läses bara av verktyg som raderas och av grenvaktens skript; enda faktum som bara finns här och i prov är GitGuardians arbetsyta 795524 och källa 30689542 (rad 9), som skrivs in i driftregistret."
+  },
+  {
+   "grupp": "Studio- och partnerprov mot riktig databas",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Riggen kör Studio-dokument, varumärke, roulette, rörligt tal och jobbkö som raderas; det enda som bärs över är test/operators/partner-team-postgres.mjs, som ska köras med omstart i den nya gemensamma riggen, och att två arbetare aldrig får samma jobb får ett nytt prov."
+  },
+  {
+   "grupp": "Grunddokument i tom databas",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Sår dokumenten project och administration för Studios dokumentregister och paketkedjans policy (rad 23-24), som inte finns i den nya datamodellen; mönstret torrkörning först och bara det som saknas skrivs in i det nya startinnehållet."
+  },
+  {
+   "grupp": "Miljöjämförelse mot molnet",
+   "filer": [
+    "tools/environments.json"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "skal": "Filen är enda samlade källan till projekt-id, databas-id, lager-id och domäner för Vercel, Neon och Blob, som ska in i det nya driftregistret innan filen tas bort (malbild/frysning.md punkt 11)."
+  },
+  {
+   "grupp": "Miljöjämförelse mot molnet",
+   "filer": [
+    "tools/check-environments.mjs",
+    ".github/workflows/environments.yml"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Nattlig jämförelse mot en previewmiljö och ett variabelregister som försvinner; under frysningen körs verktyget från den låsta klonen (malbild/frysning.md steg 3)."
+  },
+  {
+   "grupp": "Nycklar och saldo",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Provar nycklar och saldo hos leverantörer för film, tal och GPU som raderas, och ingen produktkod läser filerna; under frysningen körs saldo från den låsta klonen."
+  },
+  {
+   "grupp": "Spegling av Blob-lager",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Engångsverktyg för en kontrollerad kopia av de gamla lagren innan de töms; det behövs inte i stommen men måste köras från den låsta klonen först."
+  },
+  {
+   "grupp": "Export av Render-disk",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Kopierar bara diskarna för Director och Gateway, och OpenClaw är inte med (beslut 3); vill någon spara diskarna körs verktyget från den låsta klonen."
+  },
+  {
+   "grupp": "Medielayout ur Git",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Läser media/layout.json (rad 18), en lista över medier som raderas; nya filer slås upp i databasen och hämtas ur Blob med sparad sha256, och kravet att aldrig läsa utanför sin mapp eller via symlänk får ett nytt prov (malbild/skyddsnat.md 6.1)."
+  },
+  {
+   "grupp": "Talkedjan: talbankens byggare och källor",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Bygger talbanken för den filmade dealern, som är borta enligt beslut 2 och 3."
+  },
+  {
+   "grupp": "Talkedjan: budget, status och logg",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Sköter budget och status för rörligt tal, som inte är med (beslut 3); tal-status körs från den låsta klonen tills GPU-platserna är avstängda."
+  },
+  {
+   "grupp": "GPU-images: bokföring och byggen",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Bygger, publicerar och bokför GPU-avbilder för rörligt tal, och tjänsterna de bygger raderas enligt beslut 2."
+  },
+  {
+   "grupp": "Studio-workerns containerbygge",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Bygger avbilden för dagens dealerfabrik, som raderas; den nya riggarbetaren får ett eget manuellt flöde (malbild/ts-kedja-ci.md avsnitt 3)."
+  },
+  {
+   "grupp": "FFmpeg i CI",
+   "filer": [],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Används bara av croupier.yml (rad 186 och 220) för prov som renderar film och tal, och de proven raderas."
+  },
+  {
+   "grupp": "Dagens CI-arbetsflöde och urval av sviter",
+   "filer": [
+    "tools/documentation-paths.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Uppräkning av dagens regel- och dokumentfiler för CI-urval och merge-vakt; den nya länkkontrollen läser alla Markdown-filer och behöver ingen lista."
+  },
+  {
+   "grupp": "Dokument-, språk- och designkontroller",
+   "filer": [
+    "tools/check-documentation.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "IN",
+   "skal": "Kravet att relativa länkar i Markdown leder till en fil behålls som ett kort prov i stommen (malbild/ts-kedja-ci.md avsnitt 5), och den här filen är facit."
+  },
+  {
+   "grupp": "Renderade engångsmigreringar",
+   "filer": [
+    "tools/prepare-api-key-operator.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Renderar engångsmigrering 012 för bolagens API-nycklar, som inte är med (beslut 6), och databasen börjar om med ett grundschema (beslut 7)."
+  },
+  {
+   "grupp": "Renderade engångsmigreringar",
+   "filer": [
+    "tools/prepare-player-operator.mjs"
+   ],
+   "fran": "OSAKER",
+   "till": "RADERA",
+   "skal": "Renderar engångsmigrering 014; regeln att varje spelare hör till exakt ett bolag skrivs som databasregel i grundschemat och får ett nytt prov (krav O3 i malbild/skyddsnat.md)."
+  }
+ ],
+ "in_satt": [
+  {
+   "grupp": "Spelkärnans gräns och coreSha",
+   "filer": [],
+   "satt": "bind_om",
+   "krav": "Spelkärnan importerar varken yta, nät, presentation eller egen slump, och samma filer ger samma coreSha på Windows och Linux.",
+   "hinder": "Dela filen: coreSha (rad 94-99) flyttar in i spelpaketet och läses där av ops/cloud/start.mjs, importläsaren (rad 108-206) blir grunden för gränskontrollen av hela repot. Den måste lära sig import type och .ts. services/game/games/core-boundary.json skrivs om: fyra undantag för presentation och solobord och två utestängda roulettefiler ska bort."
+  },
+  {
+   "grupp": "Slumpprov för certifiering",
+   "filer": [],
+   "satt": "flytta",
+   "krav": "Råströmmar och självtest går att ge till ett labb, skarpt läge används i drift och frö bara i prov.",
+   "hinder": "Bara sökvägar till slumppaketet och docs/games/RNG.md byts. Självtestet snurrar rouletteSpin; stryks den ur slumppaketet stryks det fallet också."
+  },
+  {
+   "grupp": "Migreringsläge före merge",
+   "filer": [],
+   "satt": "skriv_om",
+   "krav": "Ny kod rullas inte ut före sin migrering eller sina rättigheter: saknad version och saknad rättighet namnges, planen skriver inget, körning kräver uttrycklig bekräftelse och anslutningssträngen skrivs aldrig ut.",
+   "hinder": "Kontrollen flyttar från CI till migrerings- och deploykommandot, eftersom nya CI inte får läsa produktionens databas. Två migreringslistor blir en, valfria versioner (--only, --skip) och räkningen av paket utan rum stryks. Läses av test/storage/database-roles.mjs rad 22."
+  },
+  {
+   "grupp": "Motorns deploy till Render",
+   "filer": [
+    "tools/render-deploy.mjs"
+   ],
+   "satt": "bind_om",
+   "krav": "Bara en exakt commit som finns i tjänstens gren rullas ut, produktion kräver egen flagga, tjänsteposten måste stämma, ett osäkert svar skickas aldrig om och nyckeln skrivs aldrig ut.",
+   "hinder": "Sökvägen till registret, grenen preview (rad 35) och adresserna /__cloud/version och /__cloud/health byts mot de nya. Gamla croupier-v3 får bara rullas ut från den låsta klonen."
+  },
+  {
+   "grupp": "Motorns deploy till Render",
+   "filer": [
+    "tools/render-services.json"
+   ],
+   "satt": "skriv_om",
+   "krav": "Tjänste-id, gren och adress för varje Render-tjänst finns på ett enda ställe som deployen kontrollerar mot.",
+   "hinder": "Blir del av ett enda driftregister. De fem gamla tjänsterna står kvar som gamla tills de raderats i etapp 7; Director, Gateway, jobbworker och previewmotor förs inte in som nya."
+  },
+  {
+   "grupp": "Spelmotorns containerbygge i CI",
+   "filer": [],
+   "satt": "skriv_om",
+   "krav": "CI bygger spelserverns avbild, startar den utan nät och underkänner den om prov, fixturer, medier eller annan apps kod följt med.",
+   "hinder": "Filen tas bort i stommens PR och kommer tillbaka som jobbet spelserver i ci.yml i etapp 4. Den ska köras på PR och räknas i checken CI; i dag är den bara rådgivande och körs vid push till main. Talets miljövariabler stryks."
+  },
+  {
+   "grupp": "Riktiga PostgreSQL-prov för motor och delat bord",
+   "filer": [
+    "tools/run-engine-qa.mjs"
+   ],
+   "satt": "bind_om",
+   "krav": "Proven körs mot en egen PostgreSQL med TLS och riktiga roller, miljön rensas från hemligheter, ett överhoppat prov räknas som fel och en server som kanske lever får aldrig sin datamapp raderad.",
+   "hinder": "Listan över prov läses ur .githooks/pre-commit-full (rad 42-49), som raderas; byt till en mapp och vägra vid noll filer. PostgreSQL 16 är hårdkodat i nedladdningen men produktionen kör 18. Blir grunden för den enda riggen."
+  },
+  {
+   "grupp": "Riktiga PostgreSQL-prov för motor och delat bord",
+   "filer": [
+    "tools/run-shared-table-qa.mjs"
+   ],
+   "satt": "skriv_om",
+   "krav": "Den nya riggen kan starta om databasen mitt i ett prov och ge flera anslutningar som slåss om lås, för plånbok, delat bord, mottagare och kommandon.",
+   "hinder": "Slås ihop med run-engine-qa. Klipp --f11, --schema-upgrade och --lissabon-retirement (rad 133-148), återläsningspunkten för Lissabon och listan över gamla SQL-filer. Kontrollerna den kör saknar test() och måste göras om till vanliga prov."
+  },
+  {
+   "grupp": "Ögonblicksbild för återställning av databas",
+   "filer": [],
+   "satt": "bind_om",
+   "krav": "En återställd databas kan bevisas lika med källan tabell för tabell i en skrivskyddad transaktion, utan att någon rad lämnar databasen.",
+   "hinder": "Listan över scheman (rad 29) byts till den nya databasens. Behövs inte i första stommen utan i etapp 7, tillsammans med återställningsrutinen i docs/operations/ENVIRONMENT-RESTORATION.md."
+  },
+  {
+   "grupp": "Gräns för repots storlek",
+   "filer": [],
+   "satt": "skriv_om",
+   "krav": "Ingen fil över 1 MB och ingen ny film, bild- eller ljudfil kommer in i Git.",
+   "hinder": "Blir ett kort prov utan undantagslista. Dagens lista över medietyper saknar .glb (rad 32) och mediaregeln gäller bara mappen media/ (rad 38-39); båda måste vidgas, eftersom dealern nu är en GLB. Kortbaksida och kortbilder som behålls måste få passera."
+  },
+  {
+   "grupp": "Skydd mot andras grenar och merge-vakt",
+   "filer": [],
+   "satt": "skriv_om",
+   "krav": "Checken heter exakt Foreign branch guard och släpper bara in PR:er som Jakobs konto öppnat från en egen gren jakob/* i samma repo, och regeln läses från main och inte från PR:en.",
+   "hinder": "Regeln skrivs direkt i filen utan checkout. Den måste ligga i samma PR som raderar tools/, inbox/people.json och apps/admin/package.json, annars stannar alla senare merges (rad 33-45). Grenen preview stryks."
+  },
+  {
+   "grupp": "Miljöjämförelse mot molnet",
+   "filer": [
+    "tools/environments.json"
+   ],
+   "satt": "skriv_om",
+   "krav": "Id för Vercels team och projekt, Neons projekt och grenar, Blob-lagren och domänerna är sparade tills de gamla resurserna är raderade.",
+   "hinder": "Slås ihop med tools/render-services.json till ett enda driftregister. Lägg dit GPU-platserna i malbild/frysning.md avsnitt 3 och GitGuardians id ur tools/repository-policy.json. Previewmiljön står bara kvar som något som ska stängas."
+  },
+  {
+   "grupp": "Dokument-, språk- och designkontroller",
+   "filer": [
+    "tools/check-documentation.mjs"
+   ],
+   "satt": "skriv_om",
+   "krav": "En relativ länk i en Markdown-fil som inte leder till en fil gör CI röd.",
+   "hinder": "Blir ett kort prov som läser alla spårade Markdown-filer; importen av tools/documentation-paths.mjs (rad 5) stryks. Mappen nystart/ kan behöva undantas tills den tas bort."
+  }
+ ],
+ "radera_med_lasare": [
+  {
+   "fil": ".githooks/pre-commit-full",
+   "lasare": [
+    "tools/run-engine-qa.mjs"
+   ],
+   "losning": "Riggen läser sin provlista ur hooken (rad 42); den nya riggen kör en mapp med prov och vägrar vid noll filer."
+  },
+  {
+   "fil": "tools/run-room-game-config-qa.mjs",
+   "lasare": [
+    "test/delivery/run-engine-qa.mjs"
+   ],
+   "losning": "Fallet på rad 51-61 stryks; test/fixtures/room-game-config-sql-checks.mjs körs av den gemensamma riggen, annars tystnar de proven."
+  },
+  {
+   "fil": "tools/check-no-sqlite.mjs",
+   "lasare": [
+    "test/delivery/run-engine-qa.mjs"
+   ],
+   "losning": "Importen på rad 8 och kontrollen på rad 22 stryks; ingen SQLite finns i den nya stommen."
+  },
+  {
+   "fil": "tools/shared-room-f11-observer.mjs",
+   "lasare": [
+    "test/rooms/shared-room-overlap.mjs",
+    "tools/run-shared-table-qa.mjs"
+   ],
+   "losning": "Provet får sin egen SQL-fråga för pengaraderna (F11_MONEY_SQL, rad 14) eller stryker mätningen; flaggan --f11 i riggen (rad 134) tas bort."
+  },
+  {
+   "fil": "tools/prepare-api-key-operator.mjs",
+   "lasare": [
+    "test/fixtures/pglite-pool.mjs",
+    "test/storage/database-roles.mjs"
+   ],
+   "losning": "Båda binds om till grundschemat före raderingen; annars faller alla prov som använder pglite-pool.mjs samtidigt."
+  },
+  {
+   "fil": "tools/prepare-lissabon-retirement.mjs",
+   "lasare": [
+    "test/storage/database-roles.mjs"
+   ],
+   "losning": "Importen på rad 25 tas bort när provet byggs på grundschemat, som inte har några Lissabon-tabeller."
+  },
+  {
+   "fil": "tools/prepare-ledger-backfill.mjs",
+   "lasare": [
+    "test/storage/migration-ledgers.mjs"
+   ],
+   "losning": "Provet raderas i området prov-media; kravet på låst kontrollsumma per schemafil skrivs i den nya migrerarens prov."
+  },
+  {
+   "fil": "tools/prepare-shared-schema.mjs",
+   "lasare": [
+    "test/storage/migration-ledgers.mjs"
+   ],
+   "losning": "Provet raderas i området prov-media. ops/neon-game/migrations.mjs:23 nämner bara verktyget i en kommentar."
+  },
+  {
+   "fil": "tools/prepare-player-operator.mjs",
+   "lasare": [
+    "test/storage/player-operator-migration.mjs"
+   ],
+   "losning": "Provet raderas i området prov-media; regeln om exakt ett bolag per spelare blir databasregel och nytt prov."
+  },
+  {
+   "fil": "tools/republish-rooms.mjs",
+   "lasare": [
+    "test/storage/database-roles.mjs"
+   ],
+   "losning": "Provet läser filens SQL via sökvägen på rad 675; stryk den ur listan RUNTIME när provet binds om."
+  },
+  {
+   "fil": "tools/media-layout.mjs",
+   "lasare": [
+    "ops/cloud/Dockerfile.game"
+   ],
+   "losning": "COPY-raden 17 stryks när avbilden skrivs om. De andra läsarna, services/game/storage/media-blob-index.mjs, services/game/storage/studio-media-runtime.mjs, apps/admin/lib/media-blob-index.mjs och apps/admin/lib/studio-media-runtime.mjs, är osäkra i sina områden och måste raderas eller läsa filer ur databasen."
+  },
+  {
+   "fil": "tools/repo-limits-allowlist.json",
+   "lasare": [
+    "tools/check-repo-limits.mjs"
+   ],
+   "losning": "Listan är tom och läsningen (rad 30) tas bort när kontrollen skrivs om till ett prov."
+  },
+  {
+   "fil": "tools/documentation-paths.mjs",
+   "lasare": [
+    "tools/check-documentation.mjs"
+   ],
+   "losning": "Länkprovet läser alla spårade Markdown-filer i stället för en lista."
+  },
+  {
+   "fil": "tools/foreign-branch-guard.mjs",
+   "lasare": [
+    ".github/workflows/foreign-branch-guard.yml"
+   ],
+   "losning": "Flödet kör skriptet på rad 45; regeln skrivs direkt i flödet i samma PR som raderar skriptet."
+  },
+  {
+   "fil": "tools/check-push-target.mjs",
+   "lasare": [
+    ".github/workflows/foreign-branch-guard.yml"
+   ],
+   "losning": "Laddas av grenvaktens skript från main; försvinner i samma PR som den nya vakten."
+  },
+  {
+   "fil": "tools/merge-pr.mjs",
+   "lasare": [
+    ".github/workflows/foreign-branch-guard.yml"
+   ],
+   "losning": "Laddas av grenvaktens skript från main; försvinner i samma PR som den nya vakten."
+  },
+  {
+   "fil": "tools/repository-policy.json",
+   "lasare": [
+    ".github/workflows/foreign-branch-guard.yml"
+   ],
+   "losning": "Läses av grenvaktens skript; den nya regeln behöver bara ägarens konto och mönstret jakob/*, som står i flödet."
+  }
+ ],
+ "fragor": [],
+ "viktigast": [
+  "Grenvakten är den farligaste punkten: checken Foreign branch guard kör i dag skript från main, så den nya filen utan checkout måste ligga i samma PR som raderar tools/ och inbox/people.json. Annars kan ingen PR mergas efteråt.",
+  "Grundschemat måste finnas och test/fixtures/pglite-pool.mjs vara ombunden innan tools/prepare-api-key-operator.mjs raderas. Annars faller alla PGlite-prov på en gång.",
+  "Den låsta klonen i malbild/frysning.md steg 3 behöver två verktyg till än dem som står där: tools/blob-mirror.mjs för en kontrollerad kopia innan Blob töms, och tools/db-snapshot.mjs om den gamla databasen ska sparas.",
+  "Målbilden säger två olika saker om databasproven i CI: ts-kedja-ci.md vill ha en tjänstecontainer med PostgreSQL 18, skyddsnat.md en rigg som själv startar om databasen och använder TLS. Ledaren måste välja; domen här följer skyddsnat.md, eftersom en tjänstecontainer inte ger proven kontroll över omstart och certifikat utan extra arbete.",
+  "Dagens storleksgräns känner inte igen .glb och stoppar bara medier under media/. Den måste vidgas i stommen, annars kan dockor under 1 MB hamna i det publika repot.",
+  "tools/environments.json och tools/render-services.json är IN bara som källor: deras id ska in i ett enda driftregister innan filerna tas bort."
+ ]
+}

@@ -1,0 +1,504 @@
+{
+  "id": "admin-komponenter-rot",
+  "andringar": [
+    {
+      "grupp": "Bolagslista och bolagssida (vylogik)",
+      "filer": [
+        "apps/admin/components/admin/admin-companies.css"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Filen är bara utseende och nästan bara för Får använda och publiceringskortet (.allowed-*, .pick-*, .table-publish-*); utseendet hämtas från casino."
+    },
+    {
+      "grupp": "Bolagslista och bolagssida (vylogik)",
+      "filer": [
+        "apps/admin/components/admin/company-pages.mjs",
+        "apps/admin/components/admin/company-pages.d.mts"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Två av tre funktioner hör till det som raderas (sceneName för gamla scennamn, standardTables för Standard för nya spel); kvar är en rad brödsmulor, companyCrumbs på rad 12, som skrivs in i den nya bolagssidan."
+    },
+    {
+      "grupp": "Admins små delade byggstenar och stil",
+      "filer": [
+        "apps/admin/components/admin/admin-overview.css"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Bara utseende: rad 11-37 är dealerns publicering, tal och röst, och resten (flikar, sökfält) får casinos utseende."
+    },
+    {
+      "grupp": "Admins små delade byggstenar och stil",
+      "filer": [
+        "apps/admin/components/admin/admin-list-view.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Modulen hör till dagens material och dealerprofiler (layerAssetImage, backgroundSizeGap, dealerStudioStates); det enda allmänna är sortering på namn, en rad som skrivs om hos läsaren."
+    },
+    {
+      "grupp": "Admins små delade byggstenar och stil",
+      "filer": [
+        "apps/admin/components/admin/use-leave-guard.ts"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Läses bara av dealer-clip-overview.tsx och dealer-voice-tool.tsx, som raderas; formulären som går in använder leave-guard.tsx, men frågan vid klick på en länk (rad 15-19) ska med i den nya vakten."
+    },
+    {
+      "grupp": "Publicering av spelbordets version",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Kortet jämför och publicerar bolagets frysta paket (lib/room-release.mjs), och paketkedjan raderas; en transaktion, förväntad version och idempotensnyckel blir nya prov enligt skyddsnat.md U1-U3, och okänt utfall ska även i nya formuläret läsas om i stället för att skickas igen."
+    },
+    {
+      "grupp": "Nytt spelbord",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Kedjan binder bordet till en gammal scen och publicerar ett paket (new-table-flow.mjs:9-11); nya spel skapas i bolagets yta och studions steg Lägg ut, och att dubbla klick ger ett enda spel blir ett nytt prov enligt skyddsnat.md U3."
+    },
+    {
+      "grupp": "Får använda: bolagets urval",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Urvalet gäller dagens dealrar, bakgrunder och bord och skrivs som paket; tilldelning blir nya tabellen operator_scenes, och att bolaget bara får sitt urval bärs av skyddsnat.md U4 på servern."
+    },
+    {
+      "grupp": "Översiktens genvägar och bordstavla med scenbild",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Genvägarna går till Ny dealer och bakgrundsuppladdning och tavlans bilder räknas ur scene-list.mjs; enda sidan som ritar dem, app/admin/page.tsx, är RADERA, och bord per bolag finns kvar i tableCards i admin-companies.mjs."
+    },
+    {
+      "grupp": "AI-agenter (OpenClaw-roller)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "OpenClaw och Director är inte med i produkten."
+    },
+    {
+      "grupp": "Integrationsnycklar för bolagens system",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bolagens API-nycklar är inte med i första stommen; skyddet att en hemlighet visas en gång faller med nycklarna."
+    },
+    {
+      "grupp": "Demolänk",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Demolänkar är inte med i första stommen och bygger på API-nycklarna som raderas."
+    },
+    {
+      "grupp": "Listkort och scenbild",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Korten ritar dealerns lobbybild och en filmruta nycklad ur grundloopen (dealer-rest.tsx:3-7), alltså dagens filmkedja."
+    },
+    {
+      "grupp": "Verktygsytan för flyttade Studio-verktyg",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ytan är bara en brygga som gav gamla Admins verktyg deras stilmall (tool-surface.tsx:1-5), och verktygen raderas."
+    },
+    {
+      "grupp": "Dealerlista, dealersida och papperskorg",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Sidorna visar filmade dealrar, klipptäckning och prov av tal; nya studions bibliotek ersätter dem, och kontrollen före borttagning bärs av skyddsnat.md U7."
+    },
+    {
+      "grupp": "Ny dealer med egna klipp",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Skapar en filmad dealer i projektdokumentet; att ett andra försök aldrig skapar en andra dealer blir ett krav på nya studions prov för att spara en docka."
+    },
+    {
+      "grupp": "Dealerns klippfack, uppladdning och klippregler",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Hela gruppen väljer, laddar upp och styr filmade klipp, som raderas."
+    },
+    {
+      "grupp": "Dealerns röst, persona och tal",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Tal, röster och talbank är inte med; att betalda steg bara startas på uttryckligt klick blir ett krav på nya studions köpsteg."
+    },
+    {
+      "grupp": "Spara och publicera dealerändringar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Gör om lobbybild ur grundloopen och publicerar ett paket per bolag (dealer-release.mjs:4-8); båda kedjorna raderas."
+    },
+    {
+      "grupp": "Sätt dealer vid bord",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Gör en Standard 4-scen av en filmad dealer och går genom samma paketkedja som Nytt spelbord."
+    },
+    {
+      "grupp": "Scener: lista, redigering, plats och klippval",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Scenen är här lagerpaket för film i projektdokumentet; nya scener byggs i den grå studion från games och casino och sparas i egna tabeller."
+    },
+    {
+      "grupp": "Klippvalets ord (delas med Partnerportalen)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Orden beskriver hur OpenClaw och spelet väljer filmade klipp; enda läsaren utanför gruppen är components/partner-appearance.tsx, vars klippvalsdel faller med dem."
+    },
+    {
+      "grupp": "Scenkontroll och scenlogg",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Mäter dagens filmscener mot bord A och Standard 4, som raderas."
+    },
+    {
+      "grupp": "Materialgalleri, uppladdning och byte",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Galleriet gäller dagens bakgrunder, bord och betalda AI-bilder; nya bibliotek byggs i studion från casino, med 3D-bord och 360-gradersbakgrunder."
+    },
+    {
+      "grupp": "Massborttagning och väntande filraderingar",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Slutför radering av dagens material- och klippfiler i webbläsaren; i nya stommen hör filradering till servern, och ordningen kontroll, kvitto och radering bärs av skyddsnat.md U7."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Spelarkonton och personalkonton",
+      "filer": [
+        "apps/admin/components/admin/admin-accounts.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Spelar- och personallistorna med sökning finns kvar, och en lista som inte går att läsa ser aldrig ut som en tom lista.",
+      "hinder": "Ta bort rad 67-68 (movedPage ur old-links.mjs) och byt bas i admin-menu.mjs till chefens adress."
+    },
+    {
+      "grupp": "Spelarkonton och personalkonton",
+      "filer": [],
+      "satt": "flytta",
+      "krav": "Ett stängt spelarkonto öppnas aldrig igen, lösenord är 12-128 tecken, ett osäkert svar skickas inte två gånger och varje spärr kräver en orsak.",
+      "hinder": "API-adresserna under labUrl och texterna om inbjudan följer de nya kontovägarna."
+    },
+    {
+      "grupp": "Bolagslista och bolagssida (vylogik)",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Bolagslistan, bolagets spelbord och att ett okänt eller trasigt bolags-id ger sidan finns inte.",
+      "hinder": "Klipp movedPage, archivedCompanies, archivedTables, länken Får använda och tablePublishHint; byt laneId och materialWarning mot nya spelfält och typerna AdminOperator och AdminRoom mot nya kontrakt."
+    },
+    {
+      "grupp": "Skapa bolag",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Kvittot måste gälla exakt det namn och den adress som skickades, och ett klick är ett försök.",
+      "hinder": "Typerna hämtas ur lib/studio-native-runtime.mjs, som skrivs om; admin-companies.css och ordlistan OLD_WORDS i company-rules.mjs faller bort; new är upptaget som adressnamn bara om sidan heter så."
+    },
+    {
+      "grupp": "Bolagets team och roller",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Ändring kräver förväntad revision, svaret måste gälla rätt bolag, och efter ett osäkert svar står skrivningarna stilla tills teamet lästs om.",
+      "hinder": "Byt typerna ur lib/studio-native-runtime.mjs, stryk restoreRoles och missingRoles eftersom nya rollerna bara är admin och member, och ta bort admin-companies.css."
+    },
+    {
+      "grupp": "Bolagets inställningar, journal och borttagning",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Borttagning kräver serverns förkontroll med kvitto och visar följden först, och journalen läses bara för rätt bolag.",
+      "hinder": "Klipp createStandardChoice och StandardCard (namnger Jakob och Paow), publishWords ur table-publish.mjs, paketorden i JOURNAL_WORDS och REMOVAL_PHRASES samt admin-companies.css."
+    },
+    {
+      "grupp": "Öppna och pausa spelbord",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Läget läses direkt före skrivning, bolag och bord måste höra ihop och kvittot kontrolleras.",
+      "hinder": "Två revisioner (administration och paket) blir spelets enda revision, och felet om att spelmotorn behöver uppdateras försvinner."
+    },
+    {
+      "grupp": "Spelbordets kort med materialval",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Chefen kan öppna, pausa och ta bort ett spel med bekräftelse men inte ändra bolagets val (skyddsnat.md U6).",
+      "hinder": "Bara TableState och TableRemove är facit; AdminTableCard, TablePublish, ToolSurface och laneId klipps."
+    },
+    {
+      "grupp": "Översiktens siffror och väntelista",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Ett oläsbart värde visas aldrig som noll, och arkiverade bord och inaktiva bolag räknas inte.",
+      "hinder": "Klipp clipGaps, räkningen av dealers och raderna om material, klipp och Får använda (packageRevision); published och settingsMissing läses ur nya speltabellen."
+    },
+    {
+      "grupp": "Drift: spelstatus, kortlekar och spelintegritet",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "En öppen sko visar bara sitt åtagande, beviset måste gälla valt bord och en ofullständig kedja skiljs från en bruten.",
+      "hinder": "Klipp AGENTS, agentWords, systemTools, länken till interna lobbyn och movedPage; texten WINDOW_ONLY måste följa den nya kedjan per bord."
+    },
+    {
+      "grupp": "Admins skal och meny",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Alla sidor delar skal, menyn visar var man är, och varje sidas behörighet prövas på servern.",
+      "hinder": "Klipp CleanupRunner, gruppen Studio, sceneHref, länken till Partnerportalen och palettens läsning av /admin-app/api/project; menyn får chefens nya sidor."
+    },
+    {
+      "grupp": "Admins små delade byggstenar och stil",
+      "filer": [],
+      "satt": "flytta",
+      "krav": "Osparade ändringar varnar före sidbyte, och flikar är vanliga länkar som visar vilken sida man är på.",
+      "hinder": "leave-guard.tsx fångar bara sidladdning; byter nya appen sida utan omladdning måste vakten också fråga vid klick på länk."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "apps/admin/components/admin/admin-companies.css",
+      "lasare": [
+        "apps/admin/components/admin/company-new-form.tsx",
+        "apps/admin/components/admin/company-settings-cards.tsx",
+        "apps/admin/components/admin/company-team-panel.tsx"
+      ],
+      "losning": "Importen tas bort och komponenterna får casinos utseende."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-pages.mjs",
+      "lasare": [
+        "apps/admin/app/admin/companies/[id]/settings/page.tsx",
+        "apps/admin/app/admin/companies/[id]/team/page.tsx",
+        "apps/admin/test/admin/admin-company-pages.test.mjs"
+      ],
+      "losning": "Sidorna skriver brödsmulorna själva, standardTables försvinner med kortet Standard och provets rader om scennamn stryks."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-overview.css",
+      "lasare": [
+        "apps/admin/app/admin/accounts/page.tsx",
+        "apps/admin/app/admin/accounts/personal/page.tsx",
+        "apps/admin/app/admin/system/page.tsx",
+        "apps/admin/test/admin/account-actions.test.mjs"
+      ],
+      "losning": "Importen tas bort, flikar och sökfält får casinos utseende och provets ersättning av filen stryks."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-list-view.mjs",
+      "lasare": [
+        "apps/admin/components/portal/palette-items.mjs",
+        "apps/admin/lib/admin-pages.ts"
+      ],
+      "losning": "Paletten tappar materialbilderna och visar namnet som det är; admin-pages.ts tappar dealerStudioStates."
+    },
+    {
+      "fil": "apps/admin/components/admin/archived-company-remove.tsx",
+      "lasare": [
+        "apps/admin/app/admin/companies/page.tsx",
+        "apps/admin/test/admin/admin-arkiv-konto.test.mjs",
+        "apps/admin/test/admin/admin-companies.test.mjs"
+      ],
+      "losning": "Avsnittet med arkiverade bolag tas bort ur sidan och provfallen stryks; nya databasen har inga sådana bolag."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-publish.mjs",
+      "lasare": [
+        "apps/admin/components/admin/company-settings-flow.mjs"
+      ],
+      "losning": "Importen av publishWords klipps; den översatte gamla ord ur paketkedjan."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-publish-card.tsx",
+      "lasare": [
+        "apps/admin/components/admin/table-card-controls.tsx"
+      ],
+      "losning": "Kortet skrivs om utan publicering."
+    },
+    {
+      "fil": "apps/admin/components/admin/new-table-button.tsx",
+      "lasare": [
+        "apps/admin/app/admin/companies/[id]/page.tsx",
+        "apps/admin/test/admin/admin-companies.test.mjs"
+      ],
+      "losning": "Knappen tas bort ur chefens bolagssida; nya spel skapas av bolaget eller i studion."
+    },
+    {
+      "fil": "apps/admin/components/admin/new-table-flow.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-company-pages.test.mjs"
+      ],
+      "losning": "Provfallen om kedjan stryks; kravet på ett enda spel vid dubbla klick blir ett nytt prov (skyddsnat.md U3)."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-allowed-form.tsx",
+      "lasare": [
+        "apps/admin/test/admin/admin-company-pages.test.mjs"
+      ],
+      "losning": "Provfallen om sidan Får använda stryks; bolagets urval prövas på servern i nytt prov (skyddsnat.md U4)."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-allowed-flow.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-company-pages.test.mjs"
+      ],
+      "losning": "Provfallen om sidan Får använda stryks; bolagets urval prövas på servern i nytt prov (skyddsnat.md U4)."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-allowed.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-company-pages.test.mjs"
+      ],
+      "losning": "Provfallen om sidan Får använda stryks; bolagets urval prövas på servern i nytt prov (skyddsnat.md U4)."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-overview-board.mjs",
+      "lasare": [
+        "apps/admin/test/admin/palette-items.test.mjs",
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Fallet om Översiktens lägesbild (palette-items rad 105 och framåt) och sökvägen på rad 184 i admin-ny-sidor stryks."
+    },
+    {
+      "fil": "apps/admin/components/admin/demo-link-button.tsx",
+      "lasare": [
+        "apps/admin/app/admin/companies/[id]/page.tsx",
+        "apps/admin/test/admin/admin-companies.test.mjs"
+      ],
+      "losning": "Knappen och provets ersättning av den tas bort."
+    },
+    {
+      "fil": "apps/admin/components/admin/demo-link-flow.mjs",
+      "lasare": [
+        "apps/admin/app/admin/companies/[id]/page.tsx",
+        "apps/admin/test/admin/admin-companies.test.mjs"
+      ],
+      "losning": "Importen och provfallen om demolänk tas bort."
+    },
+    {
+      "fil": "apps/admin/components/admin/old-links.mjs",
+      "lasare": [
+        "apps/admin/components/admin/admin-accounts.mjs",
+        "apps/admin/components/admin/admin-companies.mjs",
+        "apps/admin/components/admin/admin-companies.d.mts",
+        "apps/admin/components/admin/admin-system.mjs",
+        "apps/admin/test/admin/admin-pages.test.mjs"
+      ],
+      "losning": "Vidareexporten movedPage och dess anrop i sidorna konton, bolag och system tas bort, och provets rad 110-121 stryks."
+    },
+    {
+      "fil": "apps/admin/components/admin/tool-surface.tsx",
+      "lasare": [
+        "apps/admin/components/admin/table-card-controls.tsx"
+      ],
+      "losning": "Ta bort-knappen ritas direkt med nya dialogen, utan ytan runt."
+    },
+    {
+      "fil": "apps/admin/components/admin/pending-deletions.tsx",
+      "lasare": [
+        "apps/admin/components/admin/admin-shell.tsx"
+      ],
+      "losning": "CleanupRunner tas bort ur skalet."
+    },
+    {
+      "fil": "apps/admin/components/admin/material-gallery.mjs",
+      "lasare": [
+        "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs"
+      ],
+      "losning": "Provet släpper importen på rad 32; bara fallen om bolag och spelbord är facit för nytt prov (skyddsnat.md U7)."
+    },
+    {
+      "fil": "apps/admin/components/admin/material-bulk-removal.mjs",
+      "lasare": [
+        "apps/admin/test/media/lifecycle/permanent-deletion.test.mjs"
+      ],
+      "losning": "Provet släpper importen på rad 33 och fallet runt rad 493 om flera material stryks."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-page.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-clip-overview.tsx",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-slot-panel.tsx",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-slot.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-voice-tool.tsx",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-voice.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-tal-view.mjs",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    },
+    {
+      "fil": "apps/admin/components/admin/dealer-tal.tsx",
+      "lasare": [
+        "apps/admin/test/admin/admin-ny-sidor.test.mjs"
+      ],
+      "losning": "Källistan på rad 184-186 läser filen som text; stryk sökvägen när provet binds om."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Kvar som källa blir 25 av 140 filer: konton, bolag (lista, skapa, team, journal, ta bort), öppna och pausa spel, översiktens siffror, drift med skobevis, skal och små byggstenar.",
+    "Alla 102 osäkra filer raderas: de hör till film, tal, agenter, nycklar, demolänkar, paketkedjan eller dagens material och scener.",
+    "Fem filer gick från IN till RADERA: två stilmallar, company-pages.mjs med typfil och admin-list-view.mjs; det användbara i dem är en rad brödsmulor och en rad sortering.",
+    "Området har ingen källa för att skapa och publicera ett spel eller tilldela en scen till ett bolag; de flödena skrivs nya, med kraven i skyddsnat.md U1-U4.",
+    "20 av de 25 filerna måste klippas eller skrivas om innan de går in; störst är spelbordets kort, där bara öppna, pausa och ta bort är facit.",
+    "Provet admin-ny-sidor.test.mjs läser åtta raderade dealerfiler som text på rad 184-186 och går rött om listan inte stryks samtidigt."
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "id": "kontroll-spelmotor",
+  "omrade": "spelmotor",
+  "provade": [
+    {
+      "fil": "services/game/access/administrator-session.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Prövar bara kakan bo_jwt (rad 3-10) och anropas bara vid utloggning i services/game/server.mjs:379; samma regler provas i apps/admin/test/access/studio-native-auth.test.mjs:132, 139 och 145."
+    },
+    {
+      "fil": "services/game/storage/operator-package-reader.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Läser fryst paket med getCurrentPackage (rad 39). Regeln \"bara aktivt bolag\" (rad 38) står som krav på packages/presentation/server/game-entry-selector.mjs i presentation.json, men finns inte i den filens kod: den prövar bara \"suspended\" när ett bord är angivet (rad 58)."
+    },
+    {
+      "fil": "services/game/http/retired-public-routes.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Bär ett skyddat beteende enligt luckor.json (rad 7-10), men den nya spelservern lämnar inte ut filer; vägar med %, bakstreck eller .. nekas i packages/server-transport/paths.mjs:7-13, som är IN."
+    },
+    {
+      "fil": "services/game/storage/blob-media.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Sex rader som kopplar in @vercel/blob; behörighet och sha256 ligger i packages/studio-registry/server/blob-reader.mjs och private-media-contract.mjs, båda IN."
+    },
+    {
+      "fil": "services/game/shared-room/shared-room-entry.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Byter bara skriptet app.mjs mot shared-room-app.mjs i en statisk sida (rad 13-19); app.mjs är RADERA."
+    },
+    {
+      "fil": "services/game/package-lock.json",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "En låsfil i roten ersätter den (ts-kedja-ci.md, \"en låsfil i stället för fem\"), och services/game/package.json har exakta versioner av pg, ws och @vercel/blob. Två läsare saknas i agentens lista, se formatfel."
+    },
+    {
+      "fil": "services/game/games/blackjack/native/shoe-game.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Reglerna kommer från round.mjs (rad 6 och 13); resten är solobordets kvitto, saldo och utfallslogg. Provet av frö i produktion (test/games/rng-integration.mjs:254) har fått en ny bindning i agentens lösning."
+    },
+    {
+      "fil": "services/game/games/blackjack/native/postgres-native-table.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Transaktionen (rad 14-58) skriver bara blackjack_tables och native_presentations, som datamodell.md avsnitt 2 tar bort; det delade bordets transaktion ligger i table/postgres-store.mjs."
+    },
+    {
+      "fil": "services/game/storage/async-partner-api.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Hela filen kräver API-nyckel (rad 112 och 153). Dess spärr mot dubbla kommandon, partner_idem (rad 195 och 221), har en motsvarighet i den unika nyckeln source_key i table/postgres-wallet.mjs."
+    },
+    {
+      "fil": "services/game/http/game-start.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Bygger bara startadresser (rad 9-32); listan över godtagna parametrar ligger i packages/navigation/game-entry.mjs, som är IN."
+    },
+    {
+      "fil": "services/game/shared-room/shared-room-presentation-access.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Ger 60 sekunders läsrätt till klipp och lager (rad 23-44) och ändrar enligt egen text varken rum, plånbok eller runda."
+    },
+    {
+      "fil": "services/game/shared-room/shared-room-presentation-http.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Bara vägar för klipp, lager och paketets presentation (rad 11 och 37-50)."
+    },
+    {
+      "fil": "services/game/storage/published-layer-assets.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Skiljer sig genom att den släpper in oinloggade till publika bilder (rad 80-86); kravet är skrivet i agentens skäl som nytt prov (U8)."
+    },
+    {
+      "fil": "services/game/storage/layer-card-image.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Ritar lobbykortets lilla bild med ffmpeg (rad 1-4), inte spelkort, så undantaget för kortbilder i beslut 8 gäller inte."
+    },
+    {
+      "fil": "services/game/chat/registered-chat-context.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. cancelPlayerChats (rad 66-73) avbryter bara chatten när en spelare stängs. Bordets kanal prövar sessionen vid varje läsning och stänger med 1008 (shared-room/shared-room-channel.mjs:271-273 och 374). Agentens lösning säger att servern stänger bordsanslutningarna, men det gör dagens kod bara den vägen (server.mjs:514-526)."
+    },
+    {
+      "fil": "services/game/games/roulette/access.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Bolagsspärren (rad 20-21) gäller bara roulettens rum; blackjacks spärr ligger i shared-room/shared-room-access.mjs."
+    },
+    {
+      "fil": "services/game/storage/studio-revision-cache.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslut. Minne för talets kontroller (rad 1-6), inget skydd för sparning."
+    },
+    {
+      "fil": "services/game/shared-room/room-playback-condition.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Läses av coordinator.mjs:13, men gäller bara om ett filmat klipp har spelats upp (rad 7-25); importen finns med i agentens klipplista."
+    },
+    {
+      "fil": "services/game/storage/deposit-amount.mjs",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Båda läsarna i drift försvinner: insättningen i server.mjs:262-269 och partner-API:et (async-partner-api.mjs:11). Bordets påfyllning går genom tx.wallet.credit (table/coordinator.mjs:540) med ett fast belopp ur konfigurationen, och samma regel finns redan i table/postgres-wallet.mjs:7-12."
+    },
+    {
+      "fil": "services/game/storage/shared-command-auth.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Domen håller men inte sättet bind_om: alla SQL-frågor på rad 54-90 går mot tabeller eller kolumner som datamodell.md ersätter med accounts, players och sessions."
+    },
+    {
+      "fil": "services/game/presentation/partner-presentation.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Domen håller, men settlementLine (rad 9-32) bär det skyddade beteendet att ett resultat aldrig sägs när det är falskt för de flesta händerna, och det saknas i kravet."
+    },
+    {
+      "fil": "services/game/shared-room/shared-room-command.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Flytta stämmer: enda importen är shared-room-command-contract.mjs (rad 1), som är IN."
+    },
+    {
+      "fil": "services/game/games/blackjack/table/ports.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Flytta stämmer: enda importen är node:crypto (rad 50) och filen har varken film eller tal."
+    },
+    {
+      "fil": "services/game/graceful-shutdown.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Flytta stämmer: filen har inga importer; bara tiderna på rad 1-5 är räknade på talet."
+    },
+    {
+      "fil": "services/game/storage/pool-pressure.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Flytta stämmer: inga importer, och kanalen använder den fortfarande (shared-room/shared-room-channel.mjs:195)."
+    }
+  ],
+  "andringar": [
+    {
+      "grupp": "Databaspool och beloppskontroll",
+      "filer": [
+        "services/game/storage/deposit-amount.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Insättningen (services/game/server.mjs:262-269) och partner-API:et försvinner, och regeln om hela ören bärs redan av cents i services/game/games/blackjack/table/postgres-wallet.mjs:7-12; fallen på rad 171-179 i test/storage/postgres-persistence.mjs binds om till plånbokens credit, och fallet från rad 181 om partnerns insättning stryks."
+    }
+  ],
+  "satt_andringar": [
+    {
+      "filer": [
+        "services/game/storage/shared-command-auth.mjs"
+      ],
+      "satt": "skriv_om",
+      "skal": "Frågorna på rad 54-90 använder player_accounts, api_keys, craig_player_links och source_stamp, som datamodell.md byter mot accounts, sessions och epok; bara låsordningen, omläsningen under lås och kravet på aktiv spelare är facit."
+    },
+    {
+      "filer": [
+        "services/game/shared-room/shared-room-command.mjs",
+        "services/game/shared-room/shared-room-command-contract.mjs",
+        "services/game/storage/pool-pressure.mjs"
+      ],
+      "satt": "flytta",
+      "skal": "Samma sätt som agenten menar, men med uttryckliga sökvägar så att den tomma listan inte också träffar de fyra filer i gruppen som har bind_om."
+    }
+  ],
+  "formatfel": [
+    "in_satt, sista posten (gruppen \"Delade rum: kanal, kommandon, HTTP och uppgradering\") har tom fillista med sättet flytta. En tom lista betyder hela gruppen, så shared-room-channel.mjs, shared-room-http.mjs, shared-room-upgrade.mjs och shared-room-origins.mjs får både bind_om och flytta. Rättat i satt_andringar.",
+    "radera_med_lasare saknar services/game/package-lock.json. ops/cloud/Dockerfile.game:12 kopierar filen och .github/workflows/product-container-check.yml nämner den; båda är IN och måste ändras i samma PR.",
+    "radera_med_lasare saknar läsaren test/games/core-boundary.mjs (IN), som kräver att native/shoe-game.mjs, roulette/index.mjs och storage/async-partner-api.mjs finns (rad 16-17 och 22). Lösningen står bara i prov-ovrigt.json.",
+    "Skälet för services/game/storage/operator-package-reader.mjs pekar på rad 43-51, som är cachen; paketet läses på rad 34-42."
+  ],
+  "allvarligast": [
+    "services/game/storage/deposit-amount.mjs bör raderas i stället för att flyttas: ingen läsare i drift blir kvar, och plånboken har redan samma regel om hela ören (table/postgres-wallet.mjs:7-12). Provet på rad 171 i test/storage/postgres-persistence.mjs måste bindas om till plånboken i samma PR, annars försvinner provet av regeln.",
+    "services/game/storage/shared-command-auth.mjs ska skrivas om, inte bindas om: nästan varje fråga går mot tabeller som inte finns i det nya schemat. Filen avgör om en indragen session kan spela, så det nya provet behöver visa både ändrad epok och stängt konto under lås.",
+    "Två skyddade beteenden riskerar att tappas i tysthet: \"bara aktivt bolag\" när operator-package-reader.mjs raderas (game-entry-selector.mjs:58 prövar det inte utan angivet bord), och regeln i partner-presentation.mjs:9-32 att ett resultat aldrig sägs när det är falskt för de flesta händerna. Båda bör stå som krav med egna prov."
+  ]
+}

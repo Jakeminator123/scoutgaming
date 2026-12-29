@@ -1,0 +1,1083 @@
+{
+  "id": "prov-ovrigt",
+  "andringar": [
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/access/engine-public-routes-http.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "De två fallen prövar pensionerade adresser (rad 13) och en partnernyckels start och kredit (rad 77), och API-nycklar är inte med (beslut 6)."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/access/partner-launch-http.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Startlänkar är inte med (beslut 6); kravet på rad 129, att motorn vägrar starta utan giltig publik adress innan den rör lagringen, skrivs i ett nytt startprov för spelservern."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/preview-session-cookie.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller bara den tillfälliga spelaren i previewmiljön, som inte är med (beslut 6); att kakan är Secure bakom TLS bärs av player-auth.mjs och vercel-frontend-origin.mjs."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/studio-partner-epoch.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Alla sju fallen gäller partnernycklarnas stämpel, startlänkar och partnerhändelser (rad 43-114), och API-nycklar är inte med (beslut 6)."
+    },
+    {
+      "grupp": "Partnerbehörighet, partnernycklar och partnerstart",
+      "filer": [
+        "test/access/partner-key-operator.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Alla fall binder partnernycklar och demonycklar till bolag (rad 75-252), och nycklar och demolänkar är inte med (beslut 6)."
+    },
+    {
+      "grupp": "Partnerbehörighet, partnernycklar och partnerstart",
+      "filer": [
+        "test/access/partner-launch-route.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Startlänken är inte med (beslut 6); regeln för visningsnamn på rad 9 gäller packages/studio-access/display-name.mjs och skrivs in i provet av spelarens profil."
+    },
+    {
+      "grupp": "Partnerbehörighet, partnernycklar och partnerstart",
+      "filer": [
+        "test/access/game-entry-partner.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Partnerstarten är inte med (beslut 6); kravet på rad 71 och 82, att en produktion utan spelserverns adress stoppas i stället för att ge 404 på bordet, skrivs i ett nytt prov av webbappens adresser."
+    },
+    {
+      "grupp": "Spelstartens adress, dealerval och banor",
+      "filer": [
+        "test/access/game-lanes.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Banor och dealerval hör till paketkedjan som raderas (beslut 5), och kravet på strikt adress bärs av test/access/game-entry-contract.mjs."
+    },
+    {
+      "grupp": "Spelarens val i dagens spelklient",
+      "filer": [
+        "test/access/player-choices.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Spelarens eget val av bakgrund, bord och dealer är inte med (beslut 6), och alla fall gäller den menyn."
+    },
+    {
+      "grupp": "Anonym läsning av publicerade lager",
+      "filer": [
+        "test/access/public-layer-assets.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Lager och paket raderas (beslut 5); kravet på rad 46, 68 och 86, att bara filer i ett publicerat spel lämnas ut utan inloggning och att en indragen version slutar gälla direkt, skrivs i ett nytt prov för scenfiler."
+    },
+    {
+      "grupp": "Paketpublicering, rum och varumärke",
+      "filer": [
+        "test/operators/admin-publication-chain.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Paketkedjan raderas (beslut 5); kravet på rad 221 och 573, att publicering är allt eller inget, att fel revision ger konflikt, att en bolagssession nekas hos Scout och att andra bolag är orörda, skrivs i ett nytt publiceringsprov."
+    },
+    {
+      "grupp": "Paketpublicering, rum och varumärke",
+      "filer": [
+        "test/operators/package-room-authority.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Paket och administrationsdokument raderas (beslut 5); kravet på rad 47 och 83, att bolaget inte kan häva Scouts paus och att en paus inte rör andra bord, skrivs i ett nytt prov mot spelets rad."
+    },
+    {
+      "grupp": "Paketpublicering, rum och varumärke",
+      "filer": [
+        "test/operators/partner-branding-postgres.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller bolagstemat, som inte är med (beslut 6), och teamdelen finns i partner-team-postgres.mjs."
+    },
+    {
+      "grupp": "Bolagets utseende vid rundgräns",
+      "filer": [
+        "test/operators/operator-appearance-api.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Adressen svarar med bolagstemats revision, och bolagstema är inte med (beslut 6)."
+    },
+    {
+      "grupp": "Bolagets utseende vid rundgräns",
+      "filer": [
+        "test/operators/operator-appearance-boundary.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller temabyte i solobordets klient (beslut 4 och 6); kravet på rad 9, att en pågående runda aldrig byter version, skrivs i det nya provet av spelversioner."
+    },
+    {
+      "grupp": "Bolagets utseende vid rundgräns",
+      "filer": [
+        "test/operators/operator-appearance-integration.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet kör solobordets klient mot bolagstemat (rad 106-150), och båda raderas (beslut 4 och 6)."
+    },
+    {
+      "grupp": "Publika rum och förhandsvisning av material",
+      "filer": [
+        "test/operators/public-operator-rooms.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Listan byggs ur paket, lager och filmade dealrar; kravet på rad 279, 286 och 303, att varje läsning prövar bolag, version och status på nytt och att fel aldrig visar rådata, skrivs i ett nytt prov av lobbyns lista."
+    },
+    {
+      "grupp": "Publika rum och förhandsvisning av material",
+      "filer": [
+        "test/operators/public-operator-preview.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Förhandsvisningen gäller filmad dealer och lager ur paket; kravet på rad 214, att ett indraget spel eller bolag nekas innan filen läses, skrivs i provet för scenfiler."
+    },
+    {
+      "grupp": "Partners materialuppladdning och AI-tak",
+      "filer": [
+        "test/operators/operator-materials-postgres.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bolagets eget material och AI-bakgrunder är inte med (beslut 6), och tabellen operator_materials finns inte i grundschemat."
+    },
+    {
+      "grupp": "Filmpresentation och mediabehörighet i rummet",
+      "filer": [
+        "test/rooms/shared-room-media-grants.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller rätten att hämta filmklipp och lager vid bordet, och filmkedjan raderas (beslut 2)."
+    },
+    {
+      "grupp": "Filmpresentation och mediabehörighet i rummet",
+      "filer": [
+        "test/rooms/shared-room-presentation-access.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller filmurval; kravet på rad 108, 150 och 323, att indragen behörighet stoppar före läsning, att dolda kort aldrig når valet av rörelse och att ett öppet insatsfönster behåller sin version, skrivs i nya prov av bordet och spelversionen."
+    },
+    {
+      "grupp": "Filmpresentation och mediabehörighet i rummet",
+      "filer": [
+        "test/rooms/shared-room-presentation-api.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller adresserna för filmurval och filmmaterial, som raderas (beslut 2)."
+    },
+    {
+      "grupp": "Sparad spelpolicy, rumsval och materiallåsning",
+      "filer": [
+        "test/rooms/studio-game-policy.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Spelpolicyn läses ur Studios dokument och banor, som ersätts av rader i games och game_versions (beslut 5 och 7); kravet på rad 185, att samtidiga sparningar ger en vinnare och en historikrad, skrivs i det nya publiceringsprovet."
+    },
+    {
+      "grupp": "Sparad spelpolicy, rumsval och materiallåsning",
+      "filer": [
+        "test/rooms/presentation-rooms.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Rummen läses ur paket som raderas (beslut 5); kravet på rad 89, att ett angivet bord aldrig faller tillbaka på ett annat, skrivs i det nya provet av spelstarten."
+    },
+    {
+      "grupp": "Sparad spelpolicy, rumsval och materiallåsning",
+      "filer": [
+        "test/rooms/room-environment.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet väljer rummets bakgrundsbild ur filmdealerns lager för lobbyns kort, och både lagren och bilderna raderas (beslut 2 och 8)."
+    },
+    {
+      "grupp": "Sparad spelpolicy, rumsval och materiallåsning",
+      "filer": [
+        "test/rooms/v3-room-dealer-choices.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller byte mellan filmade dealrar i ett fryst paket (rad 64-174), som raderas (beslut 2 och 5)."
+    },
+    {
+      "grupp": "Admininloggning och Studiosparning på riktig SQL",
+      "filer": [
+        "test/rooms/studio-cutover-integration.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet kör gamla Studios sparning och startas bara av tools/studio-isolated-qa.mjs:159, som raderas; kravet att chefens API ger 401 utan session, att samtidiga sparningar ger en vinnare och att behörigheten överlever omstart skrivs i den nya riggen."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4); reglernas prov finns kvar i historiken på 09a3002b tills roulette byggs."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-room.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4); bordets regler återanvänds från det delade blackjackbordet den dag roulette byggs."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-room-http.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4), så adresserna som provet anropar försvinner."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-postgres.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4), och provet startas bara av tools/studio-isolated-qa.mjs, som raderas."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-publication.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4), och publiceringen går genom paketkedjan som raderas (beslut 5)."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-wheel.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4), och hjulet ritas i dagens klient som byts ut."
+    },
+    {
+      "grupp": "Roulette",
+      "filer": [
+        "test/roulette/roulette-start-contract.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Ingen roulettekod finns i första stommen (beslut 4), så startavtalet för rouletterummet har ingen läsare."
+    },
+    {
+      "grupp": "Git-, merge- och PR-flödet",
+      "filer": [
+        "test/delivery/check-push-target.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Hooken före push raderas (malbild/ts-kedja-ci.md); regeln att unikt arbete aldrig raderas skrivs i nya AGENTS.md."
+    },
+    {
+      "grupp": "Git-, merge- och PR-flödet",
+      "filer": [
+        "test/delivery/merge-pr.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Mergeverktyget raderas (malbild/ts-kedja-ci.md); kravet på rad 976 och 1124, att andras grenar inte kan mergas till main, bärs av själva arbetsflödet Foreign branch guard."
+    },
+    {
+      "grupp": "Isolerad PostgreSQL-provrigg",
+      "filer": [
+        "test/delivery/studio-isolated-partner-qa.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Verktyget tools/studio-isolated-qa.mjs och partnerdelen raderas; kravet på rad 42 och 49, att en använd databas vägras och att saknat bevis aldrig räknas som godkänt, skrivs i den nya riggens prov."
+    },
+    {
+      "grupp": "Miljöer, deploy och molnkonfiguration",
+      "filer": [
+        "test/delivery/check-environments.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "tools/check-environments.mjs är dömd RADERA och jämför dagens miljöregister mot molnet; det nya driftregistret får ett eget kort prov i etapp 7."
+    },
+    {
+      "grupp": "Databasseed för Studio-registret",
+      "filer": [
+        "test/delivery/seed-studio-registry.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Studios dokument finns inte i grundschemat (beslut 7); kravet på rad 120 och 162, att installationen aldrig skriver över och inte skriver något när schemat saknas, skrivs i provet av grundschemats installation."
+    },
+    {
+      "grupp": "Leverantörskonton och nycklar",
+      "filer": [
+        "test/delivery/saldo.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet läser saldon hos leverantörer av film, tal och GPU, som tas bort (beslut 2 och 3); verktyget finns i den låsta klonen enligt malbild/frysning.md."
+    },
+    {
+      "grupp": "Leverantörskonton och nycklar",
+      "filer": [
+        "test/delivery/env-ping.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provet gäller kontroll av leverantörsnycklar för film, tal och chatt, som tas bort (beslut 2 och 3)."
+    },
+    {
+      "grupp": "Säkerhetskopia av Blob och Render-disk",
+      "filer": [
+        "test/delivery/blob-mirror.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Blob töms (beslut 7); vill någon ta en sista kopia finns verktyget och provet i den låsta klonen på 09a3002b."
+    },
+    {
+      "grupp": "Säkerhetskopia av Blob och Render-disk",
+      "filer": [
+        "test/delivery/backup-render-state.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Diskarna hos Director och Gateway raderas med AI-chatten (beslut 3); vill någon ta en sista kopia finns verktyget i den låsta klonen på 09a3002b."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/blackjack/table-http.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet spelar bara solobordet genom /api/table (rad 26-27), som raderas (beslut 4); kravet skrivs i ett nytt prov över HTTP och websocket mot det delade bordet: insats, omförsök, omstart, avräkning, skobyte och inget dolt kort i svaret."
+    },
+    {
+      "grupp": "Partnerbehörighet, partnernycklar och partnerstart",
+      "filer": [
+        "test/access/game-entry-operator.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet vilar på paketläsare, spelpolicy, banor och studio-model, som alla raderas; kravet att okänt, avstängt eller oklart bolag aldrig når ett annat bolags spel och att oläsbar lagring ger 503 skrivs i det nya provet av spelstarten."
+    },
+    {
+      "grupp": "Inloggningssidan i Chrome",
+      "filer": [
+        "test/access/player-registration-browser.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet öppnar sidan som motorn serverar i dag, och entrén flyttar till webbappen (beslut 12); kravet att en ny spelare skapar konto och landar vid bordet hen kom från skrivs i det nya webbläsarprovet."
+    },
+    {
+      "grupp": "Bolag, medlemskap och bordsadresser",
+      "filer": [
+        "test/operators/operator-store.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet kör mot påhittad SQL (memorySql, rad 28) och de flesta fall gäller paket; malbild/skyddsnat.md B3, O1 och U1 vill ha nytt prov i PostgreSQL för isolering (rad 263), revisionskonflikt (rad 295 och 563), sista administratören (rad 425 och 600), återrullad publicering (rad 885) och en vinnare vid samtidig publicering (rad 898)."
+    },
+    {
+      "grupp": "Paketpublicering, rum och varumärke",
+      "filer": [
+        "test/operators/operator-package-reader.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Paketen raderas (beslut 5); kravet på rad 34, 46 och 62, att okänt eller avstängt bolag inte ger något och att ett läsfel aldrig ger ett annat bolags spel, skrivs i provet av spelläsaren."
+    },
+    {
+      "grupp": "Layout, markup och tema för dagens bordsklient",
+      "filer": [
+        "test/rooms/shared-room-browser.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Provet bygger dagens index.html med filmens delar; kravet på rad 76, omförsök med samma id, återställning före visning och städning vid stängning, skrivs i det nya webbläsarprovet."
+    },
+    {
+      "grupp": "Layout, markup och tema för dagens bordsklient",
+      "filer": [
+        "test/rooms/fixtures/shared-room-layout-page.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Fixturen läses bara av fyra webbläsarprov som alla är RADERA, och den bygger dagens sida med filmprofil och V3-manifest."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Blackjackregler, sko, slump och sidoinsatser",
+      "filer": [
+        "test/blackjack/blackjack-core.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Reglerna, skon och avräkningen ger samma resultat som i dag.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Blackjackregler, sko, slump och sidoinsatser",
+      "filer": [
+        "test/blackjack/blackjack-sidebets.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Perfect Pairs, 21+3 och försäkring betalar enligt dagens tabeller.",
+      "hinder": "sidebets läser room-game-config ur packages/presentation, så det smala avtalet för bordets inställningar måste finnas först."
+    },
+    {
+      "grupp": "Blackjackregler, sko, slump och sidoinsatser",
+      "filer": [
+        "test/blackjack/fuzz-blackjack.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Frö och 3 000 slumpade rundor behålls, och pengarna stämmer efter varje runda.",
+      "hinder": "Byt NativeRound ur solobordet (rad 17) mot spelkärnans egna funktioner och en liten plånboksmodell."
+    },
+    {
+      "grupp": "Blackjackregler, sko, slump och sidoinsatser",
+      "filer": [
+        "test/blackjack/split-rules.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Delning följer dagens regler för antal händer, ess och dubbling.",
+      "hinder": "Byt NativeRound (rad 37) mot Round i spelkärnan och gör kontrollerna till vanliga test(), eftersom filen saknar test() i dag."
+    },
+    {
+      "grupp": "Blackjackregler, sko, slump och sidoinsatser",
+      "filer": [
+        "test/games/rng-integration.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Skon blandas av slumppaketet, varje dragning går att spela upp igen och ingen annan slump används.",
+      "hinder": "Stryk solobordet och roulette (rad 12-14); fallen på rad 88, 169, 180 och 236 binds till det delade bordet eller stryks."
+    },
+    {
+      "grupp": "Delat blackjackbord: koordinator, bordsgränser och pengar",
+      "filer": [
+        "test/blackjack/blackjack-table.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Insats, beslut, tidsgräns, avräkning och omförsök vid det delade bordet ger rätt pengar exakt en gång.",
+      "hinder": "Stryk filmbudgeten och dess fem importer; fallen på rad 306, 321, 333 och 1037 vänds, eftersom ett fel i visningen aldrig får rulla tillbaka en runda, och koordinatorn måste först sluta läsa native-room-game-budget (coordinator.mjs:12)."
+    },
+    {
+      "grupp": "Delat blackjackbord: koordinator, bordsgränser och pengar",
+      "filer": [
+        "test/blackjack/shared-table-command-authority.mjs",
+        "test/blackjack/shared-table-runtime.mjs",
+        "test/blackjack/shared-table-full.mjs",
+        "test/blackjack/shared-table-settled.mjs",
+        "test/blackjack/table-limit-profiles.mjs",
+        "test/blackjack/table-player-actions.mjs",
+        "test/blackjack/table-state-recovery.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Rätt spelare på rätt plats, bordets gränser, fullt bord, avräknat bord och återställning efter omstart fungerar som i dag.",
+      "hinder": "Byts låsordning och journal enligt malbild/datamodell.md i en egen PR måste minnesbordet i test/fixtures följa med."
+    },
+    {
+      "grupp": "PostgreSQL: transaktioner och samtidighet för bordet",
+      "filer": [
+        "test/blackjack/postgres-shared-table.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Flera anslutningar som slåss om samma bord ger en vinnare och inga dubbla pengar, också när databasen startar om.",
+      "hinder": "Filen saknar test() och körs bara av tools/run-shared-table-qa.mjs:106, så kontrollerna måste in i den nya riggen som vanliga prov."
+    },
+    {
+      "grupp": "PostgreSQL: transaktioner och samtidighet för bordet",
+      "filer": [
+        "test/blackjack/shared-postgres-transaction.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Lås tas alltid i samma ordning och ett avbrott mitt i en transaktion lämnar inga spår.",
+      "hinder": "Byt Studios lås i document-repository.mjs (rad 8 och 66) och skriv om fallen på rad 73 och 151 till ordningen bolag, bord, spelare, konto."
+    },
+    {
+      "grupp": "PostgreSQL: transaktioner och samtidighet för bordet",
+      "filer": [
+        "test/blackjack/shared-table-client-snapshot.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Spelarens ögonblicksbild är sammanhängande och visar aldrig dolda kort eller andras pengar.",
+      "hinder": "Byt createStudioRepository (rad 162) mot det nya grundschemat och den neutrala fixturen."
+    },
+    {
+      "grupp": "PostgreSQL: transaktioner och samtidighet för bordet",
+      "filer": [
+        "test/blackjack/postgres-shared-command.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett kommando som skickas flera gånger samtidigt utförs en gång i riktig PostgreSQL.",
+      "hinder": "Stryk importerna av filmåtkomst och Studios dokument; filen saknar test() och körs bara av tools/run-shared-table-qa.mjs:119, så den måste in i den nya riggen."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/blackjack/blackjack-entry-http.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Återvändsadressen är säker, konto och saldo överlever omstart och en spelare kan inte uppge någon annans id.",
+      "hinder": "Stryk talfixturen (rad 108), solobordets /api/table, roulette och sidbygget player-ui-build.mjs; sidan flyttar till webbappen."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/access/game-entry-auth-http.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Allt under /api/ kräver inloggning och en chefskaka blir aldrig en spelarsession.",
+      "hinder": "Stryk talfixturen (rad 20), kakan bo_jwt, de pensionerade överlämningarna och lageradresserna i listan med 401."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/access/cloud-admin-bootstrap.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Den första administratören skapas bara med starkt lösenord, hemligheten loggas aldrig och kontot överlever omstart.",
+      "hinder": "Stryk gästfallet (rad 107), namnfallet (rad 121) och kalibreringssidan."
+    },
+    {
+      "grupp": "Motorn över HTTP: konto, bord och partnerstart",
+      "filer": [
+        "test/access/vercel-frontend-origin.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bara rätt ursprung och värdnamn får skriva, och kakan är HttpOnly, Secure och bunden till värden.",
+      "hinder": "Byt /api/table mot en adress som finns kvar innan solobordet raderas och stryk fallet på rad 82."
+    },
+    {
+      "grupp": "Utfallsordning, avräkningstext och utdata från bordet",
+      "filer": [
+        "test/blackjack/blackjack-presentation.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Dolda kort lämnar aldrig servern (rad 130 och 172), och en nettoförlust firas aldrig.",
+      "hinder": "Stryk film- och talfallen (rad 256, 287, 317 och 397) med deras importer; kravet om nettoförlust hämtas ur blackjack-feedback.mjs:20 och 32, som raderas."
+    },
+    {
+      "grupp": "Slumppaketet",
+      "filer": [
+        "test/games/rng/game-rng.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Slumpen är jämn, går att spela upp från kvittot och stoppar vid fel i källan.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Statistikverktyget för slump",
+      "filer": [
+        "test/games/rng/rng-sample.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Provströmmarna till ett labb är rätt formade och självtestet hittar en skev slump.",
+      "hinder": "Följer tools/rng-sample.mjs; stryks rouletteSpin ur slumppaketet stryks det fallet också."
+    },
+    {
+      "grupp": "Importgräns för spelkärnan",
+      "filer": [
+        "test/games/core-boundary.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Spelkärnan importerar varken yta, nät, visning eller egen slump, och klienten importerar aldrig spelkärnan.",
+      "hinder": "De två första fallen namnger solobordet, roulette, partner-API:et och public/blackjack.mjs; listan byts mot den nya mappen när coreSha flyttar till spelpaketet."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/player-auth-limiter.mjs",
+        "test/access/player-password.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Upprepade fel spärrar inloggningen, och lösenord hashas och jämförs på samma sätt som i dag.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/player-signup.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett konto överlever omstart, kan inte ta någon annans id, och utloggning eller nytt lösenord avslutar sessionen.",
+      "hinder": "Stryk fallet på rad 48 med importen av apps/web/tools/player-ui-build.mjs (rad 6) och frågan mot craig_player_links (rad 37)."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/account-credentials.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett lösenordsbyte avslutar alla gamla sessioner för just det kontot.",
+      "hinder": "Stryk bo_jwt, craig_player_links, partnernycklar och överlämningsfallen på rad 148 och 189."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/craig-login.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En inloggning ger rätt spelare och aldrig någon annans plånbok.",
+      "hinder": "Filen saknar test(); kopplingen craig_player_links ersätts av ett enda konto i grundschemat."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/player-auth.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Sessionen är en rad i databasen, kakan är skyddad och en utgången eller återkallad session nekas.",
+      "hinder": "Filen saknar test(); stryk raderna om partnersessioner."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/player-registration.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Registreringen prövar namn och lösenord på servern och ger begripliga fel.",
+      "hinder": "Fallen på rad 191-252 kör services/game/public/blackjack-entry.mjs; sidan flyttar till webbappen."
+    },
+    {
+      "grupp": "Konton, inloggning, sessioner och registrering",
+      "filer": [
+        "test/access/studio-native-auth-actions.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Inloggning, utloggning och lösenordsbyte för chefer kräver rätt ursprung och avslutar sessioner.",
+      "hinder": "Kör genom knutfilen studio-native-runtime.mjs som skrivs om; stryk överlämningsfallen på rad 188 och 224."
+    },
+    {
+      "grupp": "Adminkonton och inbjudningar",
+      "filer": [
+        "test/access/studio-admin-accounts.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En inbjudan kan skickas, skickas om och användas en gång, och mejlet går först när databasen har sparat (rad 46-102).",
+      "hinder": "Stryk fallen om partner- och demonycklar på rad 119, 134, 154, 168, 191, 223 och 255."
+    },
+    {
+      "grupp": "Partnerbehörighet, partnernycklar och partnerstart",
+      "filer": [
+        "test/access/partner-access-policy.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Varje läsning och ändring är avgränsad till bolaget, och ingen kan ge sig själv högre rätt.",
+      "hinder": "Egna roller per bolag blir två fasta roller enligt malbild/datamodell.md; de fall som skapar egna roller stryks då."
+    },
+    {
+      "grupp": "Spelarens profil, historik och resultat",
+      "filer": [
+        "test/access/player-history.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Spelaren ser bara sin egen historik och sina egna belopp.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Spelarens profil, historik och resultat",
+      "filer": [
+        "test/access/player-profile-api.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Profilen ger 401 utan session, 422 för fel värde och nekar främmande ursprung (rad 48 och 85).",
+      "hinder": "Byt test/fixtures/statement-db.mjs (rad 4), som raderas, mot PGlite med grundschemat; stryk fallet om saknade kolumner (rad 71) och namnet till dealerchatten (rad 94)."
+    },
+    {
+      "grupp": "Spelarens profil, historik och resultat",
+      "filer": [
+        "test/access/player-results.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Resultat och summor räknas ur bokförda rundor.",
+      "hinder": "Stryk talet och chatten (importerna på rad 4-5 och fallen på rad 139 och 155) och solobordets historik."
+    },
+    {
+      "grupp": "Spelstartens adress, dealerval och banor",
+      "filer": [
+        "test/access/game-entry-contract.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Adressen till ett bord tolkas strikt och en okänd parameter ändrar aldrig spelet (rad 8, 27, 40, 183 och 195).",
+      "hinder": "Stryk pensionerade dealrar (rad 51-88) och starten med dealerfilm (rad 100-163)."
+    },
+    {
+      "grupp": "Bolag, medlemskap och bordsadresser",
+      "filer": [
+        "test/operators/operator-portal-postgres.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bolagets adress är unik, bolag ser aldrig varandra (rad 154) och varje ändring får en journalrad (rad 172).",
+      "hinder": "Stryk logga och accentfärg (rad 195, 313 och 350) och fallet om migrering 028; bygg på grundschemat."
+    },
+    {
+      "grupp": "Bolag, medlemskap och bordsadresser",
+      "filer": [
+        "test/operators/table-address-postgres.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Två spel i samma bolag kan aldrig få samma adress, och en ändrad adress sparas rätt.",
+      "hinder": "Adressen flyttar till spelets rad (games.address); fallet på rad 122 om saknad migrering stryks."
+    },
+    {
+      "grupp": "Bolag, medlemskap och bordsadresser",
+      "filer": [
+        "test/operators/table-address-api.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Alla skäl till att ett bord saknas ger samma 404, och en adress kan aldrig skicka spelaren till en annan webbplats.",
+      "hinder": "Byt läsningen av paket mot spelets rad och stryk fallet på rad 144 om gamla paket."
+    },
+    {
+      "grupp": "Bolag, medlemskap och bordsadresser",
+      "filer": [
+        "test/operators/public-operators.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Den publika listan visar bara aktiva bolag och bara deras publika fält.",
+      "hinder": "Byt test/fixtures/portrait-room-entry.mjs (rad 5), som raderas, mot den neutrala fixturen."
+    },
+    {
+      "grupp": "Partnerteamets SQL-acceptans",
+      "filer": [
+        "test/operators/partner-team-postgres.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Den sista administratören kan aldrig tas bort, inte ens när två ändringar sker samtidigt.",
+      "hinder": "Filen saknar test() och startas av tools/studio-isolated-qa.mjs:162, som raderas; den måste in i den nya riggen och på grundschemat i stället för ops/neon-studio/migrations.mjs."
+    },
+    {
+      "grupp": "Publik lobby och anonym åtkomst",
+      "filer": [
+        "test/operators/public-lobby.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Lobbyn går att läsa utan inloggning, visar bara publicerade spel och leder till rätt bord (rad 41, 158, 176 och 435), och den anonyma läsningen på rad 131 öppnar inget annat.",
+      "hinder": "Stryk design-preview, surface-bundle, scroll-motion och egna bild- och navigationsdelar; lobbyn flyttar in i webbappen."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-upgrade.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Anslutningen till bordet kräver session, rätt ursprung och rätt bolag innan något skickas.",
+      "hinder": "Stryk reaktionsvalet på rad 69; nekandet på rad 331 och 357 gäller i dag nyckelns bolag och blir det vanliga nekandet av fel bolag."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/game-upgrade-dispatcher.mjs",
+        "test/rooms/shared-room-command.mjs",
+        "test/rooms/shared-room-command-contract.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Varje kommando har en strikt form och ett eget id, och en okänd adress eller ett okänt fält nekas.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-channel.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Alla vid bordet får samma läge i rätt ordning, och en långsam anslutning stängs utan att stoppa andra.",
+      "hinder": "Stryk fallen om film, tal och reaktioner på rad 44, 57, 459, 482, 497 och 523."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-origins.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bara tillåtna ursprung når bordets adresser.",
+      "hinder": "Stryk importen av shared-room-presentation-http.mjs, som bara gäller film."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-http.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bordets adresser kräver session, begränsar storlek och metod och läcker inga interna fel.",
+      "hinder": "Stryk filmrapporten på rad 214 och dess import."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-command-service.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett kommando prövas mot session, bolag och bord i samma transaktion som pengarna, och ett omförsök ger samma svar.",
+      "hinder": "Byt fixturerna för paket, filmbudget och talklipp mot den neutrala fixturen och stryk fallen på rad 344 och 361."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-command-auth.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En återkallad eller utgången session kan inte skicka ett kommando.",
+      "hinder": "Stryk partnernycklar och överlämningar på rad 106, 171, 255 och 265; kontotabellerna byts mot grundschemats."
+    },
+    {
+      "grupp": "Bordets realtidsanslutning och kommandon",
+      "filer": [
+        "test/rooms/shared-room-overlap.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Två servrar som överlappar vid utrullning ger varken dubbla rundor eller dubbla pengar.",
+      "hinder": "Byt SQL-frågan ur tools/shared-room-f11-observer.mjs, som raderas, mot en egen fråga i provet och byt document-repository.mjs mot grundschemat."
+    },
+    {
+      "grupp": "Sammansättning av bordstjänsten och rumsåtkomst",
+      "filer": [
+        "test/rooms/shared-room-service.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Tjänsten startar och stänger i rätt ordning, släpper inte in någon under stängning och visar inga interna fel (rad 174-266, 321 och 329).",
+      "hinder": "Stryk persona, chatt, uppspelning och tal på rad 13, 34, 145, 156, 274, 300, 338, 351, 362 och 391 med deras importer."
+    },
+    {
+      "grupp": "Sammansättning av bordstjänsten och rumsåtkomst",
+      "filer": [
+        "test/rooms/shared-room-access.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Session, återkallelse, pausat bord och fel bolag prövas på nytt vid varje åtkomst (rad 228, 379, 441-528 och 574-624).",
+      "hinder": "Stryk film, lager, tal och nycklar; fallet om arkiverad dealer (rad 394) byts mot ett pausat eller borttaget spel, och paketfixturen mot den neutrala."
+    },
+    {
+      "grupp": "Websocket genom speech-tjänsten och gateway",
+      "filer": [
+        "test/rooms/platform-room-routing.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Bordets anslutning skickas till rätt tjänst och bara dit.",
+      "hinder": "Tjänsten apps/speech får ett nytt namn när talet tas bort, så sökvägarna ändras."
+    },
+    {
+      "grupp": "Websocket genom speech-tjänsten och gateway",
+      "filer": [
+        "test/rooms/platform-room-socket.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Anslutningen genom den publika adressen bär sessionen vidare, nekar fel ursprung och stängs rent.",
+      "hinder": "Stryk tillvalen på rad 104, 112 och 118 och talbiljetterna på rad 183; rad 64 läser dagens vercel.json och följer den nya."
+    },
+    {
+      "grupp": "Klientens protokoll mot bordet",
+      "filer": [
+        "test/rooms/shared-room-command-client.mjs",
+        "test/rooms/shared-room-waiting.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Klienten skickar om med samma id tills servern svarat och visar rätt väntläge under tiden.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Klientens protokoll mot bordet",
+      "filer": [
+        "test/rooms/shared-room-client.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Klienten återansluter, kastar gamla lägen och visar aldrig ett läge från ett annat bord.",
+      "hinder": "Stryk filmrapporten, reaktioner, inspelade repliker, chatt och tal på rad 68, 78, 90, 583, 633 och 651."
+    },
+    {
+      "grupp": "Admin till motorn: signerade spelkommandon",
+      "filer": [
+        "test/rooms/studio-game-authority.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett kommando från chefens sida är signerat, tidsbegränsat och kan inte återanvändas.",
+      "hinder": "Ledaren måste först välja: malbild/skyddsnat.md I8 behåller signerade kommandon, malbild/datamodell.md avsnitt 4 ersätter dem med databasfunktioner."
+    },
+    {
+      "grupp": "Admin till motorn: signerade spelkommandon",
+      "filer": [
+        "test/rooms/studio-game-commands.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Omspelning krediterar aldrig två gånger, och ett avbrutet kommando rullas tillbaka helt (rad 44, 51, 63, 75 och 88).",
+      "hinder": "Stryk chattminnet och mätsonden med fallet på rad 158; samma val som för studio-game-authority.mjs måste vara gjort."
+    },
+    {
+      "grupp": "Dagens bordsklient",
+      "filer": [
+        "test/rooms/shared-room-app.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Appen visar serverns läge och saldo, skickar rätt kommando, återställer efter avbrott och följer serverns klocka (rad 68, 79, 101, 111, 174, 186, 651, 693, 713, 735, 838, 845, 1890, 1909 och 1964).",
+      "hinder": "Filmprofilen, chattreaktionerna och shared-room-presentation.mjs raderas; stryk film-, dealer- och chattfallen (ungefär rad 218-309, 1004-1884 och 2092-2257) och bind resten till den nya visningsdelen för 3D-dealern."
+    },
+    {
+      "grupp": "Dagens bordsklient",
+      "filer": [
+        "test/rooms/shared-room-shortcuts.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Kortkommandon verkar bara när beslutspanelen har fokus och beslutet är tillåtet.",
+      "hinder": "Kommentaren på rad 3 om webbläsarprovet stryks."
+    },
+    {
+      "grupp": "Layout, markup och tema för dagens bordsklient",
+      "filer": [
+        "test/rooms/shared-room-layout.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Paus kräver bekräftelse (rad 432), belopp visas i rätt valuta (rad 449, 476 och 505), nedräkningen följer serverns tid (rad 521 och 646) och spelaren ser avbrott och varför inget beslut finns (rad 207 och 384).",
+      "hinder": "Stryk geometri, glas, marker och filmens platser med importerna ur packages/presentation, och bind resten till bordets nya vy."
+    },
+    {
+      "grupp": "Ordnad nedstängning av servern",
+      "filer": [
+        "test/delivery/server-shutdown.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Vid nedstängning stoppas arbetet först, sedan anslutningarna och sist databasen, en gång och inom tidsgränsen.",
+      "hinder": "Bara namnet speech:cancel i provets lista byts mot bordets eget steg."
+    },
+    {
+      "grupp": "Isolerad PostgreSQL-provrigg",
+      "filer": [
+        "test/delivery/run-engine-qa.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Ett överhoppat eller avbrutet prov räknas som fel (rad 42), riggen gissar aldrig databasprogram (rad 62) och tar bara emot riktiga provfiler (rad 26).",
+      "hinder": "Listan läses ur .githooks/pre-commit-full och byts mot en mapp; stryk SQLite-kontrollen (rad 8 och 22), fallet på rad 51-61 och fallet som godkänner tyst överhoppning utan rigg."
+    },
+    {
+      "grupp": "Miljöer, deploy och molnkonfiguration",
+      "filer": [
+        "test/delivery/cloud-config.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Servern vägrar starta när inställning för spel, databas eller ingång saknas, och hemligheter skickas inte vidare (rad 270, 402 och 413).",
+      "hinder": "Stryk talets fall, moving-drift och docs/environment-variables.json, och de gamla panelnamnen på rad 56."
+    },
+    {
+      "grupp": "Miljöer, deploy och molnkonfiguration",
+      "filer": [
+        "test/delivery/render-deploy.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Deployen kräver exakt commit och uttrycklig flagga för produktion och skriver aldrig ut hemligheter.",
+      "hinder": "Tjänsterna i provet (från rad 56) byts mot det nya driftregistret i etapp 7 och previewfallen stryks; de gamla tjänsternas id står kvar tills tjänsterna är raderade."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "test/delivery/lissabon-retirement.mjs",
+      "lasare": [
+        "tools/run-shared-table-qa.mjs"
+      ],
+      "losning": "Riggen stryker flaggan --lissabon-retirement och importen på rad 146 när den slås ihop med den nya riggen."
+    },
+    {
+      "fil": "test/blackjack/table-http.mjs",
+      "lasare": [
+        "tools/run-engine-qa.mjs"
+      ],
+      "losning": "Riggen kör filen genom listan i .githooks/pre-commit-full:166 och läser i stället en provmapp; det nya provet mot det delade bordet tar platsen."
+    },
+    {
+      "fil": "test/access/engine-public-routes-http.mjs",
+      "lasare": [
+        "tools/run-engine-qa.mjs"
+      ],
+      "losning": "Samma lista i .githooks/pre-commit-full:166; filen försvinner ur sviten när riggen läser en provmapp."
+    },
+    {
+      "fil": "test/access/partner-launch-http.mjs",
+      "lasare": [
+        "tools/run-engine-qa.mjs"
+      ],
+      "losning": "Samma lista i .githooks/pre-commit-full:166; det nya startprovet tar platsen."
+    },
+    {
+      "fil": "test/access/partner-key-operator.mjs",
+      "lasare": [
+        "apps/admin/test/access/partner-view-access.test.mjs"
+      ],
+      "losning": "Bara en kommentar på rad 254; den stryks."
+    },
+    {
+      "fil": "test/access/public-layer-assets.mjs",
+      "lasare": [
+        "test/access/game-entry-auth-http.mjs"
+      ],
+      "losning": "Bara en kommentar på rad 35 och lageradresser i listan med 401; de byts mot adresser som finns i den nya stommen."
+    },
+    {
+      "fil": "test/rooms/shared-room-layout-browser.mjs",
+      "lasare": [
+        "test/rooms/shared-room-layout.mjs"
+      ],
+      "losning": "Bara en kommentar på rad 3; den stryks."
+    },
+    {
+      "fil": "test/rooms/shared-room-shortcuts-browser.mjs",
+      "lasare": [
+        "test/rooms/shared-room-shortcuts.mjs"
+      ],
+      "losning": "Bara en kommentar på rad 3; den stryks."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Av 186 filer blir 71 kvar: 26 flyttas nästan som de är och 45 måste bindas om. Alla 43 osäkra och sju som var IN raderas, och deras krav står i skälet när de ska in i ett nytt prov.",
+    "Underlaget säger emot sig självt om signerade kommandon: malbild/skyddsnat.md I8 behåller dem, malbild/datamodell.md avsnitt 4 ersätter dem med databasfunktioner. studio-game-authority.mjs och studio-game-commands.mjs är IN tills ledaren har valt.",
+    "Sex prov saknar test(): split-rules, postgres-shared-table, postgres-shared-command, partner-team-postgres, craig-login och player-auth. De tre postgres-filerna är gröna utan att pröva något om ingen rigg startar dem, och riggen som startar partner-team-postgres (tools/studio-isolated-qa.mjs:162) raderas.",
+    "Grundschemat, den neutrala fixturen och den nya riggen måste finnas innan proven flyttas, eftersom test/fixtures/pglite-pool.mjs:7 läser ett engångsskript som raderas.",
+    "Innan solobordet raderas måste blackjack-entry-http.mjs och vercel-frontend-origin.mjs sluta använda /api/table, och det delade bordet behöver ett nytt prov över HTTP och websocket. Fyra fall i blackjack-table.mjs (rad 306, 321, 333 och 1037) kräver i dag motsatsen till den nya regeln att fel i visningen aldrig stoppar en runda.",
+    "Ett nytt webbläsarprov (entré, lobby, spelad runda) måste finnas innan de gamla webbläsarproven tas bort. services/game/shared-room/shared-room-entry.mjs står som IN i spelmotorns lägesfil men väljer bara mellan två klienter (server.mjs:1050) och bör raderas där."
+  ]
+}

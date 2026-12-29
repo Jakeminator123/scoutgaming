@@ -1,0 +1,250 @@
+{
+  "id": "worker-gpu",
+  "andringar": [
+    {
+      "grupp": "Strömmat rörligt tal (live-session på GPU)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Tal och läppsynk är inte med (beslut 3), och de enda anroparna är spelmotorns talmoduler under services/game/speech/moving."
+    },
+    {
+      "grupp": "Renderaren (MuseTalk-motorn, vendor)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "MuseTalk-motorn gör bara läppsynk på film, som går bort med beslut 2 och 3."
+    },
+    {
+      "grupp": "Bakade talklipp (op bake)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bakar talklipp åt jobbtypen repliker, som raderas med talet (beslut 3)."
+    },
+    {
+      "grupp": "Bankförberedelse på GPU (op prep)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bygger talbanken ur filmade klipp åt jobbtypen talbank; både film och talbank går bort (beslut 2 och 3)."
+    },
+    {
+      "grupp": "Image, låsfiler och release för talworkern",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Bygger och förseglar GPU-imagen för tal; GPU-arbetarna raderas (beslut 2), och release.json läses inte av någon fil med domen IN."
+    },
+    {
+      "grupp": "Prov för talworkern",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar bara GPU-koden för tal, som raderas (beslut 2 och 3)."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/journal.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Ersatt av purchases-raden före varje köp (UNIQUE job_id och step, malbild/datamodell.md:112) och jobs.progress; kravet att ett misslyckat sparande stoppar steget innan något betalas förs över dit."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/http.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "46 rader hälsokontroll och två styrvägar för dagens Render-tjänst; hälsokontroll med token skrivs ny med dealerworkern om den får en öppen port."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/log.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "30 rader logg för dagens jobbfält; kravet att loggen bara har fasta fält och aldrig payload, nycklar eller feltext står redan i skyddsnat.md avsnitt 6.1 och ska gälla även dealerworkern."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "main.mjs och kinds/index.mjs kopplar bara in dagens film- och taljobb, och echo är ett rökprov för samma tjänst; dealerworkern får egen start och egna jobbtyper."
+    },
+    {
+      "grupp": "Prov för jobbmotorn",
+      "filer": [
+        "services/studio-worker/test/worker.test.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Kraven skrivs i nya prov enligt skyddsnat.md avsnitt 5 och 6.2: avbrott, tappat jobb, tre missade livstecken, krasch, tidsgräns och omköning vid stopp; filen är bunden till journal, http, log, echo och dagens miljönamn."
+    },
+    {
+      "grupp": "Prov för jobbmotorn",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar främst snabbläget, filmbanken och Render-filen; tre krav förs till nya prov: ett jobb som hämtas under stopp lämnas tillbaka, omköning hinner före tvingat avslut, och tidsgränser sätts per transaktion på Neons pooler medan en trasig anslutning kastas."
+    },
+    {
+      "grupp": "Workerns image och Render-underlag",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Driver jobbworkern som raderas (beslut 2); tjänstens id srv-dbmgohdbedkc73e2lc90 finns kvar i tools/render-services.json:9 och malbild/frysning.md:14, och dealerworkern får egen Dockerfile (frysning.md:167)."
+    },
+    {
+      "grupp": "Molnets talkedja: talbank och repliker",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Skapar talbank och inspelade repliker med RunPod och ElevenLabs, som inte är med (beslut 3)."
+    },
+    {
+      "grupp": "GPU-plats hos RunPod (talplats)",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Skapar och raderar GPU-platser för tal (beslut 3); platsernas id står i malbild/frysning.md avsnitt 3, och de stängs direkt hos RunPod."
+    },
+    {
+      "grupp": "Prov för molnets talkedja och GPU-plats",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar bara jobbtyperna talbank, repliker och talplats, som raderas (beslut 3)."
+    },
+    {
+      "grupp": "Snabbjobbet: kedjan från foto eller beskrivning till dealer i Admin",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Kedjan gör filmade klipp hos Runway och ersätts av 3D-dockan (beslut 2); kostnadstaket får sin plats i tabellen purchase_limits."
+    },
+    {
+      "grupp": "Snabblägets adapter och stegprocess",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Kör filmkedjans steg och läser filmbankerna (beslut 2); kravet att en stegprocess aldrig får databasadress eller lagringsnyckel förs till dealerworkerns start av Python."
+    },
+    {
+      "grupp": "Dealergenerering: klipp, inramning, kontroller och leverans",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Väljer, mäter, skär och beställer filmklipp hos Runway (beslut 2); regeln i jobb.mjs att ett anrop med okänt utfall aldrig skickas om finns i purchases.state unknown."
+    },
+    {
+      "grupp": "Dealer Factory (Python): bilder, videoblock och Admin-export",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Gör bilder, videoblock och talklipp för filmkedjan (beslut 2 och 3); den nya dockan byggs av Python från games."
+    },
+    {
+      "grupp": "Prov för dealerkedjan",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Provar bara filmkedjans mätningar, klipp och Runway-jobb, som raderas (beslut 2)."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/queue.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Ett jobb hämtas av högst en worker (FOR UPDATE SKIP LOCKED), har livstecken, köas om eller avslutas när workern dör, och en worker som tappat jobbet kan aldrig skriva över det (worker_id och försöksnummer i varje sats).",
+      "hinder": "Skrivs mot nya tabellen jobs: payload.efter blir after_job_id, studio_job_cancellations blir cancel_requested_at, chainJobs och setJournalUrl tas bort, scope för miljö och arbetsyta faller, och de fyra hjälparna ur packages/studio-registry/server/studio-jobs-contract.mjs (rad 7) skrivs in i den nya kön."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/runner.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Slingan kör ett jobb i taget, avbryter det vid begärt avbrott, tidsgräns, tappat jobb eller tre missade livstecken, och köar om det vid stopp, men bara när jobbtypen har försök kvar så att ett betalt anrop aldrig görs två gånger.",
+      "hinder": "Byt journal.mjs mot jobs.progress och purchases, och STUDIO_JOB_KINDS (rad 14) mot dealerworkerns egna jobbtyper."
+    },
+    {
+      "grupp": "Jobbmotorn: kö, slinga, journal, start och hälsa",
+      "filer": [
+        "services/studio-worker/lib/config.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Workern startar bara som sin egen databasroll (assertWorkerRole), har ett id som överlever omstart (workerKey) så att övergivna jobb känns igen, och omköningen hinner före tvingat avslut (SHUTDOWN).",
+      "hinder": "Rensa namnen för Runway, RunPod, ElevenLabs och Admins importnyckel, byt WORKER_ROLES mot den nya databasens rollnamn och ta stepKillMs från Pythonstegets tidsgräns."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "services/studio-worker/lib/journal.mjs",
+      "lasare": [
+        "services/studio-worker/lib/runner.mjs"
+      ],
+      "losning": "runner.mjs skrivs om och sparar steg i jobs.progress och köp i purchases i stället för journal.json och PAKET.md i Blob."
+    },
+    {
+      "fil": "services/moving-gpu-worker/vendor/motor.py",
+      "lasare": [
+        ".gitignore"
+      ],
+      "losning": ".gitignore rad 61-65 (undantag för vendor-filerna och .build) stryks i samma ändring; det är text, ingen import."
+    },
+    {
+      "fil": "services/moving-gpu-worker/vendor/rorlig.py",
+      "lasare": [
+        ".gitignore"
+      ],
+      "losning": ".gitignore rad 61-65 (undantag för vendor-filerna och .build) stryks i samma ändring; det är text, ingen import."
+    },
+    {
+      "fil": "services/moving-gpu-worker/vendor/preprocessing_mp.py",
+      "lasare": [
+        ".gitignore"
+      ],
+      "losning": ".gitignore rad 61-65 (undantag för vendor-filerna och .build) stryks i samma ändring; det är text, ingen import."
+    },
+    {
+      "fil": "services/studio-worker/render.yaml",
+      "lasare": [
+        "tools/render-services.json",
+        "test/delivery/render-deploy.mjs"
+      ],
+      "losning": "Ingen av dem öppnar filen, men registret har tjänsten på rad 9 och provet låser den på rad 62; båda byts när tjänsten raderas i etapp 7, och id:t behålls till dess."
+    },
+    {
+      "fil": "services/studio-worker/Dockerfile",
+      "lasare": [
+        "packages/shared/table-address-name.mjs"
+      ],
+      "losning": "Bara en kommentar (rad 3-5) som motiverar filens plats med workerns image; kommentaren skrivs om vid flytten."
+    },
+    {
+      "fil": "services/studio-worker/README.md",
+      "lasare": [
+        "docs/operations/DATABASE-ROLES.md"
+      ],
+      "losning": "Länken på rad 59 stryks och rolldelen skrivs om efter malbild/datamodell.md avsnitt 4."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Hela området raderas utom tre filer: queue.mjs, runner.mjs och config.mjs i services/studio-worker/lib är facit för den nya jobbkön och skrivs om; ingen av dem flyttas.",
+    "Det går inte emot beslutet att jobbworkern raderas: tjänsten och alla jobbtyper går bort, men datamodellen har tabellen jobs och alla tre mappförslagen har en kö till dealerworkern, som byggs i etapp 6. Vill ledaren ha noll IN här räcker det att läsa filerna på 09a3002b0.",
+    "journal.mjs, http.mjs, log.mjs och worker.test.mjs ändras från IN till RADERA; kraven står i skälen och ska in i nya prov för kön och köpen.",
+    "De enda proven av kön mot riktig PostgreSQL, test/storage/studio-job-queue.mjs och test/fixtures/studio-job-queue-sql-checks.mjs, har domen RADERA i området prov-media; kraven om hämtningsordning, omköning, avbrott och försöksspärr måste skrivas i ett nytt prov med två samtidiga workers.",
+    "ops/cloud/config.mjs (IN) kräver på rad 189 GPU-imagens adress när rörligt tal är på, och test/delivery/cloud-config.mjs (IN) låser det; den delen måste klippas i områdena drift-rot och prov-ovrigt.",
+    "Koden släcker inget i molnet: Render-tjänsten med disk, GPU-platserna hos RunPod, imagen i GHCR och bankerna i Blob stängs i egna steg enligt malbild/frysning.md, och platslistan där måste sparas innan koden raderas."
+  ]
+}

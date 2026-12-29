@@ -1,0 +1,158 @@
+{
+  "id": "kontroll-studio-tal",
+  "omrade": "studio-tal",
+  "provade": [
+    {
+      "fil": "apps/studio/lib/runway/submit.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/runway/submit.mjs:18 släpper bara Runways fyra betalda vägar. Kravet i luckor.json rad 162 finns i games/motor/forlagor/flode.py, metoden anrop: posten sparas som okänd före anropet, ett steg som redan finns nekas, och kostnaden måste godkännas. Provas i games/tester/test_flode.py och får plats i datamodell.md rad 112. Läses bara av filer med domen RADERA."
+    },
+    {
+      "fil": "apps/studio/lib/runway/budget.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/runway/budget.mjs:1-15: dagstak för Runway på webben. Taket per köp och per dygn finns i games/motor/forlagor/budget.py och i tabellen purchase_limits (datamodell.md rad 113)."
+    },
+    {
+      "fil": "apps/studio/lib/runway/space-web.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/runway/space-web.mjs:1-15: journal för Runway-jobb i Blob under croupier/skapa/runway/. Ingen läsare med domen IN i lägesfilen."
+    },
+    {
+      "fil": "apps/studio/lib/runway/journal.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/runway/journal.mjs:1-7 och 17-18: samma regel som submit.mjs (ett avbrutet anrop räknas som okänt), men i filer på disk. Bärs vidare av state i purchases (datamodell.md rad 112)."
+    },
+    {
+      "fil": "apps/studio/lib/env.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/env.mjs:1-12: läser bara Runway-nyckeln."
+    },
+    {
+      "fil": "apps/studio/lib/v3/manifest.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Gruppbeslut med tom lista, filen öppnad. manifest.mjs:9 godtar bara dealer-reference, dealer-video, background, table och chair. Läses av services/studio-worker/pipelines/snabblage/lib/v3.mjs, write_v3_full.mjs och tools/miljo-v6/lib/manifest.mjs, alla RADERA."
+    },
+    {
+      "fil": "apps/studio/lib/v3/measure.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Gruppbeslut med tom lista, filen öppnad. sniffContentType läser filtypen ur innehållet, men filen används bara av film- och Runway-kedjan. Skälet i slutdomen för över kravet till den nya uppladdningen."
+    },
+    {
+      "fil": "apps/studio/test/v3-manifest.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Gruppbeslut med tom lista, filen öppnad. Rad 10-13 importerar presentationspaketets mediestandard, Runway-verktygen och V3-filerna, som alla raderas. Inget skyddat beteende."
+    },
+    {
+      "fil": "apps/studio/lib/request-guard.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/request-guard.mjs:40-53: skrivning kräver eget ursprung och JSON. Samma skydd finns i apps/admin/lib/studio-native-request.mjs (IN, bind_om i admin-lib-rot.json)."
+    },
+    {
+      "fil": "apps/studio/lib/auth/admin-session.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/auth/admin-session.mjs:8-11: omsluter bara packages/studio-access/studio-native-auth.mjs och postgres-store.mjs. Kontrollen av roll och session bor där och skyddas av I1 i skyddsnat.md."
+    },
+    {
+      "fil": "apps/studio/proxy.ts",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/proxy.ts:2-13: anropar bara proxyDecision i request-guard.mjs. Kravet på roll per sida står under viktigast i slutdomarna."
+    },
+    {
+      "fil": "apps/studio/test/studio-access.test.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Provar Studioappens egna omslag. Kontots roll, epok och utgång provas i apps/admin/test/access/studio-native-auth.test.mjs enligt skyddsnat.md I1."
+    },
+    {
+      "fil": "apps/studio/lib/storage/blob.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/storage/blob.mjs:1-18: skriver villkorat med etag, men bara utkast under croupier/skapa/. Privata filer skyddas av packages/studio-registry/server/private-media-contract.mjs (skyddsnat.md U8)."
+    },
+    {
+      "fil": "apps/studio/lib/coordinates/store.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/coordinates/store.mjs:1-7: villkorad sparning av koordinatfiler för dagens dealerkedja. Nya scener får versioner i databasen (scenes och scene_versions i datamodell.md)."
+    },
+    {
+      "fil": "apps/studio/lib/clipmap/slots.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/clipmap/slots.mjs:1-15: klippkartans fack för film och tal. Inga spelregler eller pengar."
+    },
+    {
+      "fil": "apps/studio/scene/geometry.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/scene/geometry.mjs:4-6 importerar kompositorn och dealer-source-fit. Läses utanför området bara av workern (RADERA)."
+    },
+    {
+      "fil": "apps/studio/lib/snabb/photo.ts",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/studio/lib/snabb/photo.ts:1-2 tar bort plats och kamera ur fotot genom omkodning. Domen håller eftersom studion byggs från games, men kravet står bara under viktigast och har ingen mottagare; se allvarligast."
+    },
+    {
+      "fil": "apps/studio/next.config.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Läses av apps/admin/test/navigation/operator-slug-reserved.test.mjs:9, 98 och 99 (IN). Lösningen i radera_med_lasare räcker: importen tas bort och adresserna hämtas från de nya apparna."
+    },
+    {
+      "fil": "apps/studio/app/snabb/page.tsx",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Fler IN-filer än de tre som nämns länkar till /snabb: apps/web/app/page.tsx:50, apps/web/components/landing/site-nav.tsx:55 och 81 och apps/admin/components/portal/palette-items.mjs:85. Länkarna stryks redan enligt spelklient-webb.json och admin-komponenter-ovrigt.json."
+    },
+    {
+      "fil": "apps/speech/package-lock.json",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "ts-kedja-ci.md rad 51 och 56: en låsfil i roten, och npm ci i en undermapp hittar den. spelklient-webb.json dömer apps/web/package-lock.json likadant. Att Vercel klarar det är inte provat, så filen får tas bort först när rotens låsfil finns."
+    },
+    {
+      "fil": "apps/speech/.npmrc",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "apps/speech/.npmrc:1 har install-links=true, som ger kopierade paket där Node vägrar köra .ts (dom-agenterna.md rad 78). apps/web/.npmrc har samma dom i spelklient-webb.json."
+    },
+    {
+      "fil": "apps/speech/service.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om är rätt sätt: rad 2, 8, 10 och 11 bygger även talets fyra vägar. Hindret är ofullständigt: samma konstanter läses av packages/navigation/server/platform-routing.mjs:10, 11, 86, 169 och 170 och packages/server-transport/socket-core.mjs:3 och 20."
+    },
+    {
+      "fil": "apps/speech/server.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "flytta är rätt: enda importen är ./service.mjs (rad 1), och listen() anropas på rad 6."
+    },
+    {
+      "fil": "apps/speech/package.json",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om är rätt: rad 2 ärver från apps/admin/package.json och beroendet är file:../../packages/server-transport. Även test/speech/generated/platform-native-websocket.mjs:61 läser mappen, utöver de tre prov som nämns."
+    }
+  ],
+  "andringar": [],
+  "satt_andringar": [],
+  "formatfel": [],
+  "allvarligast": [
+    "Realtidskanalen kan ta ned webbappen när talets vägar klipps. packages/navigation/server/platform-routing.mjs:10-11 (IN) importerar PLATFORM_SOCKET_ENDPOINTS och movingWorkerSocketPath ur packages/server-transport/paths.mjs, och apps/web/proxy.ts:2 importerar platform-routing.mjs. Varken studio-tal.json eller paket-ovrigt.json nämner det. Ta bort användningen på rad 10, 11, 86, 169 och 170 och i socket-core.mjs:3 och 20 i samma ändring.",
+    "Frågetilläggen för chatt och tal finns på fler ställen än i packages/server-transport/paths.mjs:20. Motorn har ett eget mönster i services/game/shared-room/shared-room-upgrade.mjs:22 och läser dem i services/game/shared-room/shared-room-channel.mjs:220-226, och klienten skickar dem i services/game/public/shared-room-client.mjs:339. Klipps bara kanalen nekas klientens första försök; den backar ett steg per misslyckat försök (rad 211), så bordet ansluter sent. Ändra kanal, motor och klient samtidigt.",
+    "Skyddet som tar bort plats och kamera ur foton försvinner med apps/studio/lib/snabb/photo.ts:1-2, och games har det inte: games/motor/serie.py:28 och 128 kopierar originalfotot byte för byte till personens mapp. Skriv in kravet i den nya studions uppladdning (studio-kontrakt.md nämner det inte)."
+  ]
+}

@@ -1,0 +1,206 @@
+{
+  "id": "kontroll-admin-komponenter-rot",
+  "omrade": "admin-komponenter-rot",
+  "provade": [
+    {
+      "fil": "apps/admin/components/admin/account-actions.mjs",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Domen IN står, men sättet flytta håller inte: apps/admin/components/admin/account-actions.mjs:4 och :18 använder labUrl ur apps/admin/lib/lab-url.mjs, som är RADERA i slutdomar/admin-lib-rot.json. Rad 46 skapar en spelare utan bolag och rad 73 låser personalrollen till admin, medan malbild/datamodell.md:49 kräver operator_id och :29 har rollerna admin, chief och developer."
+    },
+    {
+      "fil": "apps/admin/components/admin/account-tools.tsx",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Domen IN står, men sättet flytta håller inte: formuläret Ny spelare (apps/admin/components/admin/account-tools.tsx:38 och :47-54) saknar val av bolag, som malbild/datamodell.md:49 kräver, och inbjudan (:105) kan bara ge administratör."
+    },
+    {
+      "fil": "apps/admin/components/admin/use-leave-guard.ts",
+      "slutdom": "RADERA",
+      "haller": false,
+      "bevis": "Agentens eget skäl säger att rad 15-19 ska med i den nya vakten, och då är filen källa. apps/admin/components/admin/leave-guard.tsx:11-14 fångar bara sidladdning. Filen importerar bara apps/admin/components/partner/partner-navigation-guard.mjs (rad 6), som är IN, och inget i den hör till film eller tal."
+    },
+    {
+      "fil": "apps/admin/components/admin/leave-guard.tsx",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Domen IN står, men flytta räcker inte: rad 6 bygger på att alla länkar är vanliga <a href>, och casinos sidor använder next/link, som byter sida utan att beforeunload körs. De två vakterna har samma namn, useLeaveGuard, och ska bli en."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-companies.mjs",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Domen IN står, men bind_om är för svagt: companyStatus (rad 23) svarar alltid Aktivt, och companyList (rad 27) och companyFor (rad 58) sorterar bara bort archivedAt. Nya operators har ingen sådan kolumn, bara status active eller suspended (malbild/datamodell.md:39), så ett avstängt bolag skulle visas som aktivt. tableCards (rad 79) sorterar inte heller bort spel med status removed (datamodell.md:77)."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-overview.mjs",
+      "slutdom": "IN",
+      "haller": false,
+      "bevis": "Domen IN står, men bind_om är för svagt: rad 6 räknar allt utom archived som öppna bord och rad 53 letar efter pending, men nya games.status är draft, live, paused och removed (malbild/datamodell.md:77). Oändrat räknas borttagna spel med och pausade syns aldrig. Tre av sex sorters rader (rad 44-46, 50-52, 56-58) faller också."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-state.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Bolag och bord prövas ihop på rad 16 och kvittot på rad 23, så bind_om räcker. Två hinder saknas hos agenten: labUrl (rad 3) raderas, och läget heter pending på rad 9 men paused i malbild/datamodell.md:77, där även paused_by ska sättas."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-new-form.tsx",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om räcker, men ett hinder saknas: rad 24 skickar vidare till sidan urval när bolaget skapats, och den sidan är RADERA i slutdomar/admin-app.json. Texten på rad 38 lovar samma steg. Byts inte adressen slutar varje nytt bolag på en sida som inte finns."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-rules.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om räcker, men två hinder saknas: plainText (rad 39) läses av apps/admin/components/admin/company-settings-flow.mjs:102 och :110, så ordlistan OLD_WORDS kan inte bara tas bort utan att de anropen ändras, och isCompanyTeam (rad 13) kräver missingRoles. Slutar servern skicka fältet blir varje sparad teamändring ett obekräftat svar."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-settings-flow.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "Journal (rad 71-85) och borttagning med kontroll först (rad 106-129) är rätt källa. createStandardChoice (rad 23-55) och publishWords (rad 4 och 94) ska klippas, som agenten skriver."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-shell.tsx",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "bind_om räcker, men ett hinder saknas: rad 24-25 läser också /admin/_data/catalog och kastar fel när den saknas. Rutten är RADERA (apps/admin/app/admin/[...path]/route.ts), så hela sökpaletten slutar fungera, inte bara bilderna."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-system.mjs",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "shoeProof (rad 113-123) och proofStatus (rad 82-94) bär skyddet att en öppen sko bara visar åtagandet och att en ofullständig kedja skiljs från en bruten. Lägg till att archived på rad 44 och 72 blir removed."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-card-controls.tsx",
+      "slutdom": "IN",
+      "haller": true,
+      "bevis": "skriv_om är rätt: apps/admin/components/admin/table-card-controls.tsx:11 och :13 importerar filer som är RADERA, och bara TableState (rad 15) och TableRemove (rad 35) behövs."
+    },
+    {
+      "fil": "apps/admin/components/admin/table-publish.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Läser och publicerar dagens paket genom rad 1-2. Skyddet vid okänt utfall (rad 102-103 och 148) finns som krav på apps/admin/components/table-card-flow.mjs, som är IN, och på nya prov i malbild/skyddsnat.md:115-116."
+    },
+    {
+      "fil": "apps/admin/components/admin/new-table-flow.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Rad 9-11 binder bordet till en äldre scen och publicerar paket. Att dubbla klick ger ett enda spel bärs av malbild/skyddsnat.md:116 (U3)."
+    },
+    {
+      "fil": "apps/admin/components/admin/new-table-button.tsx",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Pick på rad 14 lånas av sju filer, och alla sju är RADERA. Enda IN-läsaren är apps/admin/app/admin/companies/[id]/page.tsx:6, och den finns i agentens lista."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-allowed.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Räknar lösa dealrar, bakgrunder och bord ur dagens materialkatalog. Bolagets urval blir tabellen operator_scenes (malbild/datamodell.md:76) och prövas på servern enligt malbild/skyddsnat.md:117 (U4)."
+    },
+    {
+      "fil": "apps/admin/components/admin/company-pages.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Bara companyCrumbs (rad 12) behövs. Den läses av två IN-sidor, settings och team, och agenten har skrivit lösningen för båda."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-list-view.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "IN-läsarna är apps/admin/components/portal/palette-items.mjs:6 och apps/admin/lib/admin-pages.ts:3. Den ena använder materialbilder och städning av gamla namn, den andra dealerStudioStates på rad 72; båda delarna raderas."
+    },
+    {
+      "fil": "apps/admin/components/admin/admin-overview-board.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Genvägarna går till /snabb och bakgrundsuppladdning (rad 21 och 24) och bilderna kommer ur scene-list.mjs (rad 2). Domen står även om apps/admin/app/admin/page.tsx blir IN enligt kontroll-admin-app.json, men sidan läser filen och måste då tappa importen."
+    },
+    {
+      "fil": "apps/admin/components/admin/pending-deletions.tsx",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Städningen körs ur en öppen flik (rad 14-37 i CleanupRunner). Observera att även packages/studio-registry/server/runtime-object-lifecycle.mjs är RADERA i slutdomar/paket-ovrigt.json, så kravet att en fil raderas först när inget pekar på den finns bara kvar som nytt prov."
+    },
+    {
+      "fil": "apps/admin/components/admin/scene-draft.tsx",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Skiljer sig från gruppen: reconcileSceneDraft (rad 22-38) slår ihop två personers ändringar av samma scen, och isRevisionConflict (rad 41) känner igen konflikten. Den hör till dagens scenmodell och servern äger skyddet (malbild/skyddsnat.md:93, B3), så RADERA står. Skriv in kravet att ett osparat utkast överlever en konflikt i nya studion, för scenes får både draft och revision (malbild/datamodell.md:109)."
+    },
+    {
+      "fil": "apps/admin/components/admin/clip-dealer-flow.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslutet: skapar en dealer i projektdokumentet. Skyddet vid osäkert svar (reconcile och pending) är samma krav som agenten redan skrivit in för nya studion."
+    },
+    {
+      "fil": "apps/admin/components/admin/scene-clip-choice-words.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Domen står, men skälet är fel på en punkt: även apps/admin/components/admin/scene-clip-choice.mjs, i en annan grupp, läser filen, inte bara partner-appearance.tsx. Alla läsare är RADERA."
+    },
+    {
+      "fil": "apps/admin/components/admin/material-bulk-removal.mjs",
+      "slutdom": "RADERA",
+      "haller": true,
+      "bevis": "Öppnad ur gruppbeslutet: consequenceKey och removeMaterials stoppar resten när följden ändrats mellan kontroll och radering. Bara material och scener använder det; kravet på kontroll med kvitto bärs av malbild/skyddsnat.md:120 (U7)."
+    }
+  ],
+  "andringar": [
+    {
+      "grupp": "Admins små delade byggstenar och stil",
+      "filer": [
+        "apps/admin/components/admin/use-leave-guard.ts"
+      ],
+      "fran": "RADERA",
+      "till": "IN",
+      "skal": "Det är enda färdiga React-vakten i området som frågar vid klick på en länk (rad 12-19), agenten kräver själv att den delen följer med, och enda importen är partner-navigation-guard.mjs, som är IN."
+    }
+  ],
+  "satt_andringar": [
+    {
+      "filer": [
+        "apps/admin/components/admin/use-leave-guard.ts",
+        "apps/admin/components/admin/leave-guard.tsx"
+      ],
+      "satt": "skriv_om",
+      "skal": "De två vakterna slås ihop till en: klickfrågan ur use-leave-guard.ts:13-18 och frisläppningen före egen sidväxling ur leave-guard.tsx:16."
+    },
+    {
+      "filer": [
+        "apps/admin/components/admin/account-actions.mjs",
+        "apps/admin/components/admin/account-tools.tsx"
+      ],
+      "satt": "bind_om",
+      "skal": "labUrl raderas (slutdomar/admin-lib-rot.json), en ny spelare måste få ett bolag och personal måste kunna vara chef eller utvecklare (malbild/datamodell.md:29 och 49)."
+    },
+    {
+      "filer": [
+        "apps/admin/components/admin/admin-companies.mjs",
+        "apps/admin/components/admin/admin-companies.d.mts"
+      ],
+      "satt": "skriv_om",
+      "skal": "Bolagets status är fast Aktivt på rad 23 och listorna bygger på archivedAt, som inte finns i nya databasen; bara adresserna, sorteringen och skyddet mot trasigt bolags-id i companyFor (rad 55-59) är facit."
+    },
+    {
+      "filer": [
+        "apps/admin/components/admin/admin-overview.mjs"
+      ],
+      "satt": "skriv_om",
+      "skal": "Räkningen och väntelistan bygger på lägena archived och pending, som blir removed och paused; wholeNumber och plural (rad 9-16) kan tas som de är."
+    }
+  ],
+  "formatfel": [],
+  "allvarligast": [
+    "Bolag och spel får fel läge om koden bara binds om: apps/admin/components/admin/admin-companies.mjs:23, :27 och :58 visar ett avstängt bolag som Aktivt, och apps/admin/components/admin/admin-overview.mjs:6 räknar borttagna spel som öppna bord, eftersom nya databasen har andra lägen (malbild/datamodell.md:39 och 77). Båda ska skrivas om.",
+    "Kontofilerna kan inte flyttas som de är: apps/admin/components/admin/account-actions.mjs:4 importerar lab-url.mjs, som raderas, och en ny spelare skapas utan bolag (rad 46) fast nya tabellen players kräver ett.",
+    "Tre brott saknas i agentens hinder: apps/admin/components/admin/company-new-form.tsx:24 skickar varje nytt bolag till den raderade sidan urval, apps/admin/components/admin/admin-shell.tsx:24 läser en raderad katalogadress så att sökningen slutar fungera, och plainText i apps/admin/components/admin/company-rules.mjs:39 används fortfarande av company-settings-flow.mjs."
+  ]
+}

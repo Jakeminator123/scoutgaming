@@ -24,7 +24,7 @@
       "vad": "Helskärmsscen bakom stora vänsterställda rubriker (clamp 40-76 px, spärrning -0,035em), mörka slöjor över bilden, fast sidhuvud, en vy per 100svh, inloggningsdialog.",
       "skick": "klart",
       "dom": "TA_IN",
-      "skal": "Ta layouten och stilreglerna. Texten handlar om Paow, Astrid, roulette, baccarat och skanning och måste skrivas om för blackjack. mall.mjs är en HTML-sträng och sida.mjs imperativ DOM-kod; skriv dem som React/TSX.",
+      "skal": "Ta layouten och stilreglerna. Texten handlar om två namngivna dealrar, roulette, baccarat och skanning och måste skrivas om för blackjack. mall.mjs är en HTML-sträng och sida.mjs imperativ DOM-kod; skriv dem som React/TSX.",
       "ny_plats": "apps/web (startsidan och inloggningen)",
       "beror_pa": ["Designspråk, typsnitt och märke", "scoutgamings player-login och partner/login"]
     },
@@ -72,7 +72,7 @@
       "vad": "Three.js-scen med dealer, bord, kort och kameraflygningar som följer rullningen; förberedda 3D-rörelser och film.",
       "skick": "klart",
       "dom": "OSAKER",
-      "skal": "Ger entréns wow-känsla men kräver en namngiven dealers 3D-modell och film (Paow, Astrid), som målprodukten tar bort. Utan figur återstår bord, kort och kamera. Jakob behöver välja: ny figur från dealerverktyget, tomt bord, eller bara layouten.",
+      "skal": "Ger entréns wow-känsla men kräver en namngiven dealers 3D-modell och film (entréns två personmodeller), som målprodukten tar bort. Utan figur återstår bord, kort och kamera. Jakob behöver välja: ny figur från dealerverktyget, tomt bord, eller bara layouten.",
       "ny_plats": "apps/web (entré), i så fall omskriven i TypeScript",
       "beror_pa": ["three 0.180", "scenen/media/entre/levande", "spelmotorn/round.ts för provhanden"]
     },
@@ -143,16 +143,16 @@
     "ingangar": ["studion/webb/page.tsx", "studion/webb/layout.tsx", "studion/entre/sida.mjs", "studion/entre/bygg.mjs", "studion/sidor/components/spelet/SpelView.tsx", "studion/webb/spel.cjs", "studion/server/server.ts"]
   },
   "innehall": [
-    {"typ": "dealer", "id": "paow/paulina", "var": ["scenen/media/entre", "scenen/media/entre/levande", "dealrar/paulina", "studion/entre/mall.mjs", "studion/webb/Privatbord.tsx"], "lagring": "git"},
-    {"typ": "dealer", "id": "astrid", "var": ["scenen/media/entre/astrid", "studion/entre/mall.mjs"], "lagring": "git"},
-    {"typ": "dealer", "id": "joey (skämtspel, inte dealer vid bordet)", "var": ["studion/entre/joey", "scenen/media/entre/joey"], "lagring": "git"},
-    {"typ": "dealer", "id": "jens", "var": ["dealrar/jens", "visningen/public/bilder"], "lagring": "git"},
-    {"typ": "dealer", "id": "linh-nguyen", "var": ["dealrar/linh-nguyen", "visningen/public/bilder"], "lagring": "git"},
+    {"typ": "dealer", "id": "dealer-a/person-1", "var": ["scenen/media/entre", "scenen/media/entre/levande", "dealrar/person-1", "studion/entre/mall.mjs", "studion/webb/Privatbord.tsx"], "lagring": "git"},
+    {"typ": "dealer", "id": "dealer-b", "var": ["scenen/media/entre/dealer-b", "studion/entre/mall.mjs"], "lagring": "git"},
+    {"typ": "dealer", "id": "person-8 (skämtspel, inte dealer vid bordet)", "var": ["studion/entre/person-8", "scenen/media/entre/person-8"], "lagring": "git"},
+    {"typ": "dealer", "id": "person-2", "var": ["dealrar/person-2", "visningen/public/bilder"], "lagring": "git"},
+    {"typ": "dealer", "id": "person-3", "var": ["dealrar/person-3", "visningen/public/bilder"], "lagring": "git"},
     {"typ": "rum", "id": "malat-rum, takvaning, brasrum, akvarium, monaco-natt, spelhalan, venedig, dimskog, studio", "var": ["studion/sidor/lib/webbscen.ts", "scenen/media/rooms"], "lagring": "git"},
     {"typ": "bord", "id": "standardbord_live; filtar smaragd #057451, safir #23568e, vin #90374b, grafit #404653", "var": ["dockan/bygge/modeller/bord", "scenen/media/entre/levande", "studion/sidor/lib/webbscen.ts"], "lagring": "git"},
     {"typ": "klipp", "id": "entréns filmer (start, forvandling, film, giv)", "var": ["scenen/media/entre"], "lagring": "git"},
     {"typ": "klipp", "id": "spelbara dealerserier för filmbordet", "var": ["Render-arbetarens register, privat Blob"], "lagring": "blob"},
-    {"typ": "tal", "id": "Joeys hälsning (halsning.mp3, tal.json)", "var": ["scenen/media/entre/joey"], "lagring": "git"}
+    {"typ": "tal", "id": "En persons hälsning (halsning.mp3, tal.json)", "var": ["scenen/media/entre/person-8"], "lagring": "git"}
   ],
   "moln": [
     {"tjanst": "Vercel", "vad": "Statiskt webbpaket och funktionerna studiosession, filmspel, scout, halsning", "var": "projektet casino, team scoutgaming, scout-casino.vercel.app"},
@@ -178,7 +178,7 @@
     "Spelvyns motor, casinos spelserver och allt filmmaterial ska lämnas: SpelView är knuten till /api/spel och klippregistret, så en ny TypeScript-adapter mot shared-room behöver skrivas mellan scoutgamings klient och det nya skalet.",
     "Fem kontrakt skiljer sig: kommandon, polling mot WebSocket, platsnummer (casino seat = 7 - box, bara 1, 4, 7 öppna), servertider med nedräkning och sidoinsatser som casinos yta helt saknar.",
     "Utan dealerfilm blir bordsbilden tom: en neutral bordsbild, koordinater för ringar och kort och en ny givanimation måste göras, eftersom casinos kortrörelse kommer ur klippens spår.",
-    "Jakob behöver besluta om 3D-entrén: den bygger på Paows och Astrids modeller, som målprodukten tar bort.",
+    "Jakob behöver besluta om 3D-entrén: den bygger på två personmodeller, som målprodukten tar bort.",
     "Casinos kundwebb har inget vanligt bygge (skript/vercel.ts sätter ihop en tillfällig Next-app) och stora delar är .mjs; flytta komponenter in i scoutgamings apps/web, inte byggkedjan."
   ],
   "hinder": []

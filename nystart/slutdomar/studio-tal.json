@@ -1,0 +1,131 @@
+{
+  "id": "studio-tal",
+  "andringar": [
+    {
+      "grupp": "Runway-kedjan som workern kör (plan, ett skick, hämtning, journal)",
+      "filer": [
+        "apps/studio/lib/runway/submit.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Filen skickar bara betalda Runway-anrop för bild och film (PAID_ENDPOINTS på rad 18), och beslut 2 tar bort Runway; kravet att ett betalt anrop skickas högst en gång och inte görs om vid okänt svar finns redan i games/motor/forlagor/flode.py (metoden anrop sparar posten före anropet) och får sin plats i tabellen purchases i nystart/malbild/datamodell.md rad 112."
+    },
+    {
+      "grupp": "V3-manifest och mediamätning",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Manifestet och mätningen följer dagens mediestandard V3 för dealerfilm, bakgrund, bord och stol och laddas bara av dealerkedjans services/studio-worker/pipelines/snabblage/lib/v3.mjs, av write_v3_full.mjs och av tools/miljo-v6/lib/manifest.mjs; beslut 2 och 8 tar bort både kedjan och materialet; att filtypen avgörs av innehållet och inte av namnet skrivs som krav på den nya studions uppladdning."
+    },
+    {
+      "grupp": "Realtidsingressen (WebSocket): delat bord och tal",
+      "filer": [
+        "apps/speech/.npmrc",
+        "apps/speech/package-lock.json"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Målbilden har npm med arbetsytor och en enda låsfil i roten (nystart/malbild/ts-kedja-ci.md rad 51), och install-links=true ger kopierade paket där Node vägrar köra .ts; kravet att det delade paketet följer med funktionen flyttar till att realtidskanalen buntas till en fil."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Realtidsingressen (WebSocket): delat bord och tal",
+      "filer": [
+        "apps/speech/service.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bara exakt /shared-room/<rum> släpps in, allt annat får 404 utan cache, och alla bryggor stängs när servern stängs.",
+      "hinder": "Raderna 2, 8 och 11 bygger också upp /speech-stream, /lipsync-worker, /moving-speech-stream och /lipsync-moving/*; ta bort dem samtidigt som PLATFORM_SOCKET_ENDPOINTS, MOVING_WORKER_SOCKET och movingWorkerSocketPath klipps ur packages/server-transport/paths.mjs och node-server.mjs. Frågetillägget chat-reactions, opening-speech och recorded-lines i sharedRoomSocketPath (paths.mjs rad 20) hör till chatt och tal och ska också bort, tillsammans med klienten som skickar det."
+    },
+    {
+      "grupp": "Realtidsingressen (WebSocket): delat bord och tal",
+      "filer": [
+        "apps/speech/server.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En egen ingång som själv anropar listen(), eftersom Vercel annars utelämnar socketvägen (kommentaren på rad 3-4).",
+      "hinder": "Byt tjänstens namn och sökväg i vercel.json samtidigt; det är inte provat att Vercel godtar en .ts-fil som ingång, så reserven är att bunta till en JavaScript-fil."
+    },
+    {
+      "grupp": "Realtidsingressen (WebSocket): delat bord och tal",
+      "filer": [
+        "apps/speech/package.json"
+      ],
+      "satt": "bind_om",
+      "krav": "Realtidskanalen är en egen tjänst som bara beror på transportpaketet, inte på motorn eller webben.",
+      "hinder": "Byt namnet croupier-speech-ingress, peka om volta.extends (rad 2, i dag ../admin/package.json) och byt file:-beroendet mot arbetsytan. Proven test/rooms/platform-room-routing.mjs, test/rooms/platform-room-socket.mjs och test/rooms/shared-room-upgrade.mjs hämtar ws genom den här filens sökväg."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "apps/studio/next.config.mjs",
+      "lasare": [
+        "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+        "vercel.json"
+      ],
+      "losning": "Provet binds om: ta bort importen av studioConfig och läs adresserna ur den nya webbappens och den nya studions konfiguration; vercel.json tappar tjänsten studio och vägarna /studio/* och /skapa/* tills den nya studion har sin egen tjänst. Orden studio, skapa och snabb kan stå kvar som spärrade bolagsnamn."
+    },
+    {
+      "fil": "apps/studio/package.json",
+      "lasare": [
+        "vercel.json"
+      ],
+      "losning": "Tjänsten studio (rad 31-36) installerar och bygger med den här filen; ta bort eller peka om tjänsten i samma ändring."
+    },
+    {
+      "fil": "apps/studio/package-lock.json",
+      "lasare": [
+        "vercel.json"
+      ],
+      "losning": "Tjänsten studio kör npm ci mot låsfilen; den nya studion använder rotens enda låsfil."
+    },
+    {
+      "fil": "apps/studio/app/api/media/[...path]/route.ts",
+      "lasare": [
+        "vercel.json"
+      ],
+      "losning": "Ta bort omskrivningen /studio/api/media/* och undantaget för media i mönstret under tjänsten admin; ingen IN-klient anropar vägen."
+    },
+    {
+      "fil": "apps/studio/app/page.tsx",
+      "lasare": [
+        "apps/admin/lib/studio-login-client.mjs",
+        "apps/admin/test/access/studio-login-client.test.mjs"
+      ],
+      "losning": "Inloggningen godtar /studio som returadress (rad 12); byt listan mot den nya studions adresser och behåll regeln att bara kända adresser godtas."
+    },
+    {
+      "fil": "apps/studio/app/snabb/page.tsx",
+      "lasare": [
+        "apps/admin/lib/studio-login-client.mjs",
+        "apps/admin/test/access/studio-login-client.test.mjs",
+        "apps/web/next.config.mjs"
+      ],
+      "losning": "Ta bort /studio/snabb och ?kedja= ur returadresserna och provet, och omdirigeringen /snabb i apps/web/next.config.mjs rad 25."
+    },
+    {
+      "fil": "apps/speech/package-lock.json",
+      "lasare": [
+        "vercel.json"
+      ],
+      "losning": "Tjänsten speech kör npm ci i sin egen mapp; npm använder rotens låsfil när den bara finns där. Raderas först när rotens låsfil finns, och provas på Vercel i etapp 3."
+    },
+    {
+      "fil": "apps/speech/.npmrc",
+      "lasare": [
+        "apps/speech/package.json"
+      ],
+      "losning": "install-links styr hur file:-beroendet i package.json installeras; när beroendet är en arbetsyta och tjänsten buntas behövs raden inte."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Hela apps/studio raderas och inget i den blir källa till den nya studion; av apps/speech är tre filer kvar: server.mjs, service.mjs och package.json.",
+    "Realtidskanalen får inte raderas med talet: den bär det delade bordets anslutning. Klipp bort talets fyra vägar i apps/speech och packages/server-transport i samma ändring, annars startar inte tjänsten.",
+    "Jag ändrade apps/speech/.npmrc och apps/speech/package-lock.json från IN till RADERA eftersom målbilden har en enda låsfil. Samma fråga gäller apps/web/.npmrc och låsfilerna i apps/admin, apps/web och services/game, som ligger i andra områden och bör få samma dom. Att Vercel hittar en gemensam låsfil är inte provat.",
+    "Kravet att ett betalt anrop skickas högst en gång försvinner inte med submit.mjs: games/motor/forlagor/flode.py sparar beställningen som okänd före anropet och kräver avstämning innan en ny. Provet test_flode.py ska följa med därifrån när databasens köptabell tar över.",
+    "Fyra IN-filer namnger den raderade Studioappen: vercel.json, apps/web/next.config.mjs, apps/admin/lib/studio-login-client.mjs och provet operator-slug-reserved.test.mjs (det importerar next.config.mjs och faller direkt). Kommandon i dagens CI och Dockerfile pekar också på mappen.",
+    "Den nya studion måste få tre skydd som Studioappen har i dag: rätt roll krävs på servern för varje sida och anrop, skrivningar godtas bara från egen adress (finns i apps/admin/lib/studio-native-request.mjs, IN), och uppgifter om plats och kamera tas bort ur foton före sparning. Det sista har jag inte hittat i games."
+  ]
+}

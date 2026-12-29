@@ -1,0 +1,735 @@
+{
+  "id": "paket-ovrigt",
+  "andringar": [
+    {
+      "grupp": "Studions dokumentlager (projekt, administration, media)",
+      "filer": [
+        "packages/studio-registry/server/document-repository.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Filen är 17 rader som bara kopplar ihop klippkategorier, bordsprojektion och media med repository.mjs; själva transaktionen ligger i repository.mjs:67-107, och bordslistan läses ur games i nya databasen."
+    },
+    {
+      "grupp": "Bolagets livscykel (arkivera och ta bort)",
+      "filer": [
+        "packages/operators/server/operator-lifecycle.mjs",
+        "packages/operators/contracts/operator-lifecycle-key.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Arkivläget sparas gzippat i spelpaketets JSON (operator-lifecycle.mjs:33-60), och paketkedjan raderas (beslut 5); beteendet flyttar till operators.status, games.removed_at och journal i datamodell.md."
+    },
+    {
+      "grupp": "Partnerns bordsbranding",
+      "filer": [
+        "packages/operators/contracts/branding.mjs"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Fälten lane, bord, bakgrund, dealer, färg, konsol och marker per spelbord (branding.mjs:5-6) ersätts av att bolaget väljer en tilldelad scen (operator_scenes, game_versions), och bolagets eget tema är struket (beslut 6)."
+    },
+    {
+      "grupp": "Lobbyns katalogläsare och bordsval",
+      "filer": [
+        "packages/player-catalog/room-selection.mjs",
+        "packages/player-catalog/room-selection.d.mts"
+      ],
+      "fran": "IN",
+      "till": "RADERA",
+      "skal": "Filen sparar spelarens val av dealer, bord och bakgrund (room-selection.mjs:4-16), och det valet är struket (beslut 6); länken till spelet byggs redan av gameStartPath i packages/navigation/game-entry.mjs:61."
+    },
+    {
+      "grupp": "Godkända medietyper",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Listan över filändelser läses bara av intaget för film och filmad dealer, inget IN läser den, och hela dealerkedjan går bort (beslut 2)."
+    },
+    {
+      "grupp": "Studions dokumentlager (projekt, administration, media)",
+      "filer": [
+        "packages/studio-registry/server/document-contract.mjs"
+      ],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Eget innehåll är validering av studioprojekt och delningsbilder; allt IN-koden hämtar här är återexport ur storage-contract.mjs, som blir kvar."
+    },
+    {
+      "grupp": "Körtidskatalog över media",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Katalogen räknar upp filmklipp och banker ur Blob, och de går bort (beslut 2); kravet att en trasig eller saknad katalog aldrig blir en tom bank tas över av tabellen assets med sha256 och främmande nycklar."
+    },
+    {
+      "grupp": "Spärrar vid radering av material",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Spärrarna räknar pekare inne i paket och lager som inte finns kvar (beslut 5); kravet att en fil raderas först när inget pekar på den, och att ett avbrutet steg går att återuppta, tas över av främmande nycklar från scene_versions, assets.deleted_at och ett nytt prov (skyddsnat.md 6.1)."
+    },
+    {
+      "grupp": "Dealerkedjan: jobbkö, snabbdealer, tal och GPU",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Alla jobbtyper gäller film, tal eller GPU (beslut 2 och 3); kraven att ett betalt jobb aldrig startas om av sig självt och att felet visas utan hemligheter tas över av tabellerna jobs och purchases med services/studio-worker/lib/queue.mjs som facit."
+    },
+    {
+      "grupp": "OpenClaw: dealerns beslutsmotor och persona",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Motorn väljer klipp och persona åt den filmade dealern och AI-chatten (beslut 2 och 3); 3D-dealerns rörelser styrs av spelets händelser."
+    },
+    {
+      "grupp": "OpenClaw: tal, chatt, minne och prober",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Tal, chatt, minne och modellprober ingår inte (beslut 3), och ingen produktkod med domen IN importerar filerna."
+    },
+    {
+      "grupp": "OpenClaw: agentadministration i Admin",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Administrerar bara OpenClaws agentroller (beslut 3); den fasta adressen till tjänsten croupier-lab-director står redan i malbild/frysning.md."
+    },
+    {
+      "grupp": "Designsystem: tokens, rörelse och temaval",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Utseendet kommer från casino (beslut 12), som har egna färger och egen rörelse, så dessa variabler och ljust/mörkt-valet får ingen plats i stommen."
+    },
+    {
+      "grupp": "Spelklientens typsnitt och licenser",
+      "filer": [],
+      "fran": "OSAKER",
+      "till": "RADERA",
+      "skal": "Filerna är kopior av apparnas egna typsnitt (packages/ui/fonts/README.md), och casino har samma tre typsnitt med OFL-licens i studion/sidor/app/visningen/fonts; kravet att licensen följer med och att inget typsnitt hämtas utifrån gäller den mappen."
+    }
+  ],
+  "in_satt": [
+    {
+      "grupp": "Spelslump (RNG med kvitton)",
+      "filer": [],
+      "satt": "flytta",
+      "krav": "Varje dragning ger ett kvitto med samma algoritm och utan skevhet, och ett fel i slumpkällan stoppar dragningen.",
+      "hinder": "Stryk rouletteSpin (index.mjs:210) och låt typfilen gå upp i TypeScript-filen; services/game/games/core-boundary.json och .githooks/pre-commit-full:152 namnger mappen."
+    },
+    {
+      "grupp": "Blackjackskons regler",
+      "filer": [],
+      "satt": "flytta",
+      "krav": "JSON-texten SHOE_RULES måste vara byte för byte densamma, annars går gamla skobevis inte att räkna om.",
+      "hinder": ""
+    },
+    {
+      "grupp": "PostgreSQL-lager och delad transaktion",
+      "filer": [
+        "packages/storage/server/postgres-store.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "TLS krävs, tal som inte ryms säkert nekas, tidsgränser sätts per transaktion och ett fel gör hela transaktionen oanvändbar.",
+      "hinder": "Bort med listan TABLES och SQLite-översättningen av frågetecken (rad 8-12) och det globala låset (rad 112); låset ersätts av radlås per spelare och bord."
+    },
+    {
+      "grupp": "PostgreSQL-lager och delad transaktion",
+      "filer": [
+        "packages/storage/server/postgres-transaction-context.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett enda ägarskap per transaktion: ett nästlat steg som misslyckas gör att allt rullas tillbaka.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Spelarkonton och bolagstillhörighet",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Ett stängt konto öppnas aldrig igen, varje ändring loggas med vem som gjorde den, och en spelare hör till exakt ett bolag.",
+      "hinder": "SQL:en går mot blackjack_tables, preview_sessions, bo_game_handoffs och craig_player_links, som försvinner; bolaget blir en obligatorisk främmande nyckel i accounts."
+    },
+    {
+      "grupp": "Inloggning, konton och roller",
+      "filer": [
+        "packages/studio-access/display-name.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Visningsnamn prövas och städas likadant överallt.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Inloggning, konton och roller",
+      "filer": [
+        "packages/studio-access/server/account-credentials.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Lösenord hashas, jämförs i konstant tid, och en inbjudan som inte är klar kan aldrig logga in.",
+      "hinder": "Byt dagens tabeller mot accounts och account_logins."
+    },
+    {
+      "grupp": "Inloggning, konton och roller",
+      "filer": [
+        "packages/studio-access/account-role.mjs",
+        "packages/studio-access/server/bo-auth-epoch.mjs",
+        "packages/studio-access/server/craig-identity.mjs",
+        "packages/studio-access/studio-native-auth.mjs",
+        "packages/studio-access/studio-native-auth.d.mts"
+      ],
+      "satt": "skriv_om",
+      "krav": "Rollen läses ur databasen vid varje anrop, en höjd epok stänger alla sessioner direkt, och en inloggning som passar två konton nekas.",
+      "hinder": "Kakan bo_jwt och hemligheten i tabellen meta ersätts av tabellen sessions; rollerna blir de som står i accounts.role (datamodell.md:29)."
+    },
+    {
+      "grupp": "Behörighetspolicy och scope",
+      "filer": [
+        "packages/studio-access/server/partner-access-policy.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Meny, vy och API läser samma behörighetskarta, en okänd behörighet nekas, och bolaget hämtas ur databasen och aldrig ur anropet.",
+      "hinder": "Tabellen operator_roles ersätts av två fasta roller (admin och member), jämförelsen av scope och behörigheterna för integration och material (rad 24-25) går bort."
+    },
+    {
+      "grupp": "Behörighetspolicy och scope",
+      "filer": [
+        "packages/studio-access/studio-access-policy.mjs",
+        "packages/studio-access/studio-access-policy.d.mts"
+      ],
+      "satt": "skriv_om",
+      "krav": "En sluten lista över åtgärder per roll, där en okänd åtgärd alltid nekas och aldrig får ett förval.",
+      "hinder": "Stryk åtgärderna för API-nycklar, material, scener i paket, OpenClaw och room-release (rad 46); chefen får ingen åtgärd som ändrar bolagets val."
+    },
+    {
+      "grupp": "Behörighetspolicy och scope",
+      "filer": [
+        "packages/studio-access/studio-scope.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Bara felklassen med säkra felkoder blir kvar; den visar aldrig databasens egen text utåt.",
+      "hinder": "validateStudioScope faller när environment_id och workspace_id inte finns i nya databasen; 19 filer importerar den i dag."
+    },
+    {
+      "grupp": "Bolagslager: roller, medlemskap, portal och audit",
+      "filer": [
+        "packages/operators/server/operator-store.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Lås per bolag, sista administratören kan inte tas bort, en gammal revision nekas, och journalen skrivs i samma transaktion som ändringen.",
+      "hinder": "Klipp paket, lager, branding, livscykel och importerna från packages/presentation; publiceringen skrivs mot games och game_versions."
+    },
+    {
+      "grupp": "Bolagslager: roller, medlemskap, portal och audit",
+      "filer": [
+        "packages/operators/server/operator-portal-store.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Bara spelbordets adress blir kvar: unik per bolag, och ett gammalt namn leder vidare till samma bord (rad 9 och 147-170).",
+      "hinder": "Accentfärg, logga och inbäddning stryks (beslut 6); games.address har ingen plats för gamla namn, se viktigast."
+    },
+    {
+      "grupp": "Bolagslager: roller, medlemskap, portal och audit",
+      "filer": [
+        "packages/operators/server/operator-audit-actions.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "En sluten lista över journalåtgärder, så att en okänd åtgärd aldrig kan skrivas.",
+      "hinder": "Listan är bunden till migreringarna 006, 022 och 028; den nya binds till tabellen journal."
+    },
+    {
+      "grupp": "Lobbyns bolag och spelbord ur det publicerade",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Lobbyn visar bara aktiva bolags öppna spel, och trasiga uppgifter ger aldrig öppen åtkomst.",
+      "hinder": "Importerna av packages/presentation måste bort, både de vanliga (rad 2-5) och de fem dynamiska (rad 103-104), som först märks när koden körs."
+    },
+    {
+      "grupp": "Lobbyns katalogläsare och bordsval",
+      "filer": [
+        "packages/player-catalog/index.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Lobbyns svar prövas strikt innan det visas, och ett svar i fel form blir unavailable i stället för en tom lista.",
+      "hinder": "Kontrollen validatePublicOperatorRooms skickas in utifrån och byts mot lobbyns nya TypeScript-kontrakt."
+    },
+    {
+      "grupp": "Spelstart, bolagsadress och bordsadress",
+      "filer": [
+        "packages/navigation/game-entry.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Bara godkända värden följer med till spelet, vart och ett högst en gång, och en främmande adress släpps aldrig igenom.",
+      "hinder": "Klipp importerna av dealer-identity och game-lane-id (rad 1-2), parametrarna dealer, lane, presentation, rehearsal, launch och labObserver (rad 12 och 37-49), rouletten (rad 71-79) och gamla startvägar."
+    },
+    {
+      "grupp": "Spelstart, bolagsadress och bordsadress",
+      "filer": [
+        "packages/navigation/operator-entry.mjs",
+        "packages/navigation/table-address.mjs",
+        "packages/shared/table-address-name.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Bolagets och bordets adress tolkas likadant i webbappen och motorn, och ett ogiltigt namn ger inget svar.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Spelstart, bolagsadress och bordsadress",
+      "filer": [
+        "packages/navigation/operator-slug.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett bolag kan aldrig ta ett namn som är en egen sida.",
+      "hinder": "RESERVED_TOP_LEVEL (rad 8) görs om för nya adresser och provas mot webbappens verkliga sidor."
+    },
+    {
+      "grupp": "Spelstart, bolagsadress och bordsadress",
+      "filer": [
+        "packages/navigation/player-lobby.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Lobbyns adress bär bolag och spel och inget annat.",
+      "hinder": "Stryk dealer, tableAsset och background ur listan på rad 9."
+    },
+    {
+      "grupp": "Plattformsrouting Vercel till motor",
+      "filer": [],
+      "satt": "skriv_om",
+      "krav": "Bara en exakt lista av vägar når motorn, och inkommande x-croupier-huvuden tas alltid bort.",
+      "hinder": "Klipp public-modules, web-media-aliases, admin-workspace-routes och control-flow (rad 1, 2, 6 och 7) samt vägarna för roulette, chatt, tal, media, /api/v1 och /bo."
+    },
+    {
+      "grupp": "Portalernas vyer och menyer",
+      "filer": [
+        "packages/navigation/partner-navigation.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En okänd vy öppnas aldrig, och menyn styrs av samma behörighet som servern.",
+      "hinder": "Stryk Integration (rad 24) och låt flikarna följa de nya sidorna."
+    },
+    {
+      "grupp": "Portalernas vyer och menyer",
+      "filer": [
+        "packages/navigation/workspace-surfaces.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "Adressen avgör vilken yta som visas, och bara kända vyer godtas.",
+      "hinder": "Stryk bokmärkena under /control och deras alias (rad 22-34 och 56-65); studion är en egen app."
+    },
+    {
+      "grupp": "Plattformens sökvägar och origin-konfiguration",
+      "filer": [
+        "packages/server-transport/paths.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Bara /shared-room/ med ett giltigt rums-id godtas som socket, och en adress med konstiga tecken nekas.",
+      "hinder": "Stryk de tre talvägarna (rad 2-4), MOVING_WORKER_SOCKET (rad 25-27) och frågetilläggen för tal (rad 20) i samma ändring som apps/speech/service.mjs."
+    },
+    {
+      "grupp": "Plattformens sökvägar och origin-konfiguration",
+      "filer": [
+        "packages/server-transport/configuration.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Webbens och motorns adresser måste vara exakta https-adresser och olika, hemligheten är minst 32 tecken, och ett produktionsbygge utan motorns adress stoppas.",
+      "hinder": ""
+    },
+    {
+      "grupp": "WebSocket-brygga för tal och läppsynk",
+      "filer": [
+        "packages/server-transport/node-server.mjs",
+        "packages/server-transport/socket-core.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "Tak för meddelande och buffert, första stängningskoden gäller, livstid och ping, och ett dubblerat huvud nekas.",
+      "hinder": "Klipp grenarna för tal och läppsynk (node-server.mjs:53-58 och 105-106)."
+    },
+    {
+      "grupp": "WebSocket-brygga för tal och läppsynk",
+      "filer": [
+        "packages/server-transport/package.json"
+      ],
+      "satt": "skriv_om",
+      "krav": "Versionen av ws är låst.",
+      "hinder": "Paketet blir en del av det gemensamma workspacet; apps/speech/package.json, apps/web/package.json och .github/actions/install-dependencies/action.yml pekar på mappen, och Volta-raden ärver från apps/admin/package.json."
+    },
+    {
+      "grupp": "Signatur för Admins spelkommandon",
+      "filer": [],
+      "satt": "flytta",
+      "krav": "Kommandot är signerat med tid och engångsnyckel, så att en omspelning aldrig krediterar två gånger (skyddsnat.md I8).",
+      "hinder": "Filen faller om ledaren väljer de två databasfunktionerna i datamodell.md:214; båda vägarna ska inte byggas."
+    },
+    {
+      "grupp": "Felklass och bildsignatur",
+      "filer": [
+        "packages/shared/studio-error.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Ett fel har en säker kod och en status, och aldrig databasens text.",
+      "hinder": ""
+    },
+    {
+      "grupp": "Felklass och bildsignatur",
+      "filer": [
+        "packages/shared/image-signature.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "En uppladdad bild prövas på sitt innehåll, inte på filnamnet; det behövs för fotona i nya studion, eftersom vägen som tar emot dem i games (app/api/personflode/route.ts:41-59, commit ef1210e) bara prövar fältnamn och storlek.",
+      "hinder": "Dagens IN-läsare är bara bolagets logga i operator-portal-store.mjs:23 och dess prov, och den försvinner; filen ska i stället läsas av studions uppladdning."
+    },
+    {
+      "grupp": "Kontrakt för versionerad JSON-lagring",
+      "filer": [],
+      "satt": "bind_om",
+      "krav": "Samma innehåll ger samma text och samma hash, storlek och djup har tak, och en krock ger 409.",
+      "hinder": "Klipp importerna av room-game-config, managed-media-contract och media-timing (rad 4-6) samt studions dokumentslag; validateStudioScope på rad 1 går bort."
+    },
+    {
+      "grupp": "Privat mediaarkiv i Blob",
+      "filer": [
+        "packages/studio-registry/server/private-media-contract.mjs",
+        "packages/studio-registry/server/blob-reader.mjs"
+      ],
+      "satt": "bind_om",
+      "krav": "En privat fil lämnas bara ut på en exakt sökväg och bara om storlek och sha256 stämmer.",
+      "hinder": "Nytt prefix i Blob för modeller och scener, och importen av dealer-identity (private-media-contract.mjs:2) bort."
+    },
+    {
+      "grupp": "Privat mediaarkiv i Blob",
+      "filer": [
+        "packages/studio-registry/server/private-media-revalidation.mjs"
+      ],
+      "satt": "flytta",
+      "krav": "Svaret 304 ges bara när filens sha256 stämmer, fel sparas aldrig i cache, och den som anropar prövar behörigheten först.",
+      "hinder": "Den enda IN-läsaren i dag är dess prov; den nya läsaren blir vägen som lämnar ut dealerns GLB-fil."
+    },
+    {
+      "grupp": "Studions dokumentlager (projekt, administration, media)",
+      "filer": [
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "satt": "skriv_om",
+      "krav": "En transaktion där ett fel gör resten oanvändbart, ett läsläge som inte kan skriva, och kontroll av förväntad revision.",
+      "hinder": "Bara transaktionsdelen (rad 60-107) är facit; de två låsen på rad 88-89, klipp, lager, media och scope går bort."
+    }
+  ],
+  "radera_med_lasare": [
+    {
+      "fil": "packages/operators/server/operator-lifecycle.mjs",
+      "lasare": [
+        "apps/admin/lib/design-preview-catalog.mjs",
+        "apps/admin/lib/permanent-deletion-api.mjs",
+        "apps/admin/lib/resource-lifecycle-api.mjs",
+        "apps/admin/test/rooms/room-lifecycle.test.mjs",
+        "packages/operators/server/operator-store.mjs",
+        "test/operators/operator-store.mjs"
+      ],
+      "losning": "Läsarna frågar operators.status och games.removed_at i stället; design-preview-catalog.mjs mister arkivgrenen, och room-lifecycle.test.mjs behåller bara fallen om paus och öppning."
+    },
+    {
+      "fil": "packages/operators/contracts/operator-lifecycle-key.mjs",
+      "lasare": [
+        "packages/operators/server/operator-lifecycle.mjs",
+        "packages/presentation/server/presentation-package.mjs"
+      ],
+      "losning": "Båda läsarna får själva slutdomen RADERA (här och i presentation.json), så inget behöver bindas om."
+    },
+    {
+      "fil": "packages/operators/contracts/branding.mjs",
+      "lasare": [
+        "apps/admin/components/partner/views/rooms.jsx",
+        "apps/admin/components/table-card-flow.mjs",
+        "apps/admin/lib/partner-assignment.mjs",
+        "apps/admin/lib/partner-session.mjs",
+        "apps/admin/lib/rooms/table-card.mjs",
+        "packages/operators/server/operator-store.mjs",
+        "packages/presentation/server/game-entry-selector.mjs",
+        "test/operators/operator-store.mjs"
+      ],
+      "losning": "Läsarna visar och sparar vald scen, språk och gräns ur game_versions; isRoomMaterialChange och ärvda fält försvinner, och publiceringen provas enligt skyddsnat.md U1-U5."
+    },
+    {
+      "fil": "packages/operators/contracts/demo-operators.mjs",
+      "lasare": [
+        "services/game/operators/public-operators.mjs"
+      ],
+      "losning": "public-operators.mjs:2 stryker reservlistan; saknas databasen ska svaret vara ett fel och aldrig påhittade bolag."
+    },
+    {
+      "fil": "packages/player-catalog/room-selection.mjs",
+      "lasare": [
+        "apps/admin/client/lobby/components/lobby-provider.tsx",
+        "apps/web/test/player-lobby.mjs"
+      ],
+      "losning": "lobby-provider.tsx klipper dealersteget och använder gameStartPath direkt, och player-lobby.mjs stryker fallen om sparade val (rad 49-92)."
+    },
+    {
+      "fil": "packages/player-catalog/room-selection.d.mts",
+      "lasare": [
+        "apps/admin/client/lobby/components/lobby-provider.tsx"
+      ],
+      "losning": "Typerna går bort tillsammans med room-selection.mjs; lobby-provider.tsx rad 6 stryker importen."
+    },
+    {
+      "fil": "packages/navigation/control-flow.mjs",
+      "lasare": [
+        "apps/admin/lib/permanent-deletion-api.mjs",
+        "apps/admin/lib/studio-login-client.mjs",
+        "packages/navigation/server/platform-routing.mjs"
+      ],
+      "losning": "platform-routing.mjs:7 och studio-login-client.mjs:3 slutar skriva om gamla adresser, och permanent-deletion-api.mjs:34 stryker compositionLabel med spelversionerna av film."
+    },
+    {
+      "fil": "packages/navigation/admin-workspace-routes.mjs",
+      "lasare": [
+        "apps/admin/lib/design-preview-paths.mjs",
+        "apps/admin/lib/lab-url.mjs",
+        "apps/admin/test/access/studio-login-form.test.mjs",
+        "apps/admin/test/admin/admin-pages.test.mjs",
+        "apps/web/next.config.mjs",
+        "packages/navigation/server/platform-routing.mjs"
+      ],
+      "losning": "Gamla Admin-adresser får ingen omskrivning i nya webbappen, så importerna i next.config.mjs:2, platform-routing.mjs:6, lab-url.mjs:2 och design-preview-paths.mjs:1 stryks, och de två proven byter till nya adresser."
+    },
+    {
+      "fil": "packages/shared/email-templates.mjs",
+      "lasare": [
+        "apps/admin/lib/studio-admin-readouts.mjs"
+      ],
+      "losning": "studio-admin-readouts.mjs:2 stryker läsningen av mejlmallar; inga mejl skickas härifrån."
+    },
+    {
+      "fil": "packages/studio-registry/server/document-repository.mjs",
+      "lasare": [
+        "apps/admin/lib/partner-data.mjs",
+        "apps/admin/lib/partner-session.mjs",
+        "apps/admin/lib/partner-table-api.mjs",
+        "apps/admin/lib/studio-native-runtime.mjs",
+        "apps/admin/test/access/partner-session.test.mjs",
+        "apps/admin/test/rooms/room-lifecycle.test.mjs",
+        "test/access/game-entry-operator.mjs",
+        "test/blackjack/postgres-shared-command.mjs",
+        "test/blackjack/shared-postgres-transaction.mjs",
+        "test/blackjack/shared-table-client-snapshot.mjs",
+        "test/fixtures/engine-qa.mjs",
+        "test/fixtures/room-game-config-sql-checks.mjs",
+        "test/rooms/shared-room-access.mjs",
+        "test/rooms/shared-room-overlap.mjs",
+        "test/storage/postgres-persistence.mjs"
+      ],
+      "losning": "Appkoden får en pool med nya transaktionshjälpen ur repository.mjs, och proven bygger databasen ur grundschemat och den neutrala fixturen (skyddsnat.md avsnitt 3)."
+    },
+    {
+      "fil": "packages/studio-registry/server/document-contract.mjs",
+      "lasare": [
+        "apps/admin/lib/partner-session.mjs",
+        "apps/admin/lib/partner-table-api.mjs",
+        "apps/admin/lib/partner-workspace-access.mjs",
+        "apps/admin/lib/permanent-deletion-api.mjs",
+        "apps/admin/lib/resource-lifecycle-api.mjs",
+        "apps/admin/lib/rooms/room-game-config-api.mjs",
+        "apps/admin/lib/shared-table-proof-readout.mjs",
+        "apps/admin/lib/studio-admin-accounts.mjs",
+        "apps/admin/lib/studio-admin-api.mjs",
+        "apps/admin/lib/studio-admin-data.mjs",
+        "apps/admin/lib/studio-admin-readouts.mjs",
+        "apps/admin/lib/studio-game-authority.mjs",
+        "apps/admin/lib/studio-native-auth-actions.mjs",
+        "apps/admin/lib/studio-native-runtime.mjs",
+        "apps/admin/test/access/partner-session.test.mjs",
+        "apps/admin/test/access/studio-native-auth.test.mjs",
+        "apps/admin/test/storage/studio-native-runtime.test.mjs",
+        "ops/neon-studio/migrations.mjs",
+        "services/game/shared-room/shared-room-access.mjs",
+        "services/game/storage/operator-package-reader.mjs",
+        "services/game/storage/shared-command-auth.mjs",
+        "services/game/studio/studio-game-commands.mjs",
+        "test/access/game-entry-operator.mjs",
+        "test/blackjack/postgres-shared-command.mjs",
+        "test/fixtures/room-game-config-sql-checks.mjs",
+        "test/operators/operator-portal-postgres.mjs",
+        "test/operators/operator-store.mjs",
+        "test/presentation/runtime/postgres-presentation-flow.mjs",
+        "test/rooms/shared-room-access.mjs",
+        "test/rooms/shared-room-command-service.mjs"
+      ],
+      "losning": "Läsarna importerar samma namn direkt ur filen som ersätter storage-contract.mjs; validateStudioScope och mediavalideringen försvinner helt."
+    },
+    {
+      "fil": "packages/studio-registry/server/media-runtime.mjs",
+      "lasare": [
+        "apps/admin/lib/studio-native-runtime.d.mts"
+      ],
+      "losning": "Typen PublicMediaResponse på studio-native-runtime.d.mts:3 går bort när filen skrivs om i TypeScript."
+    },
+    {
+      "fil": "packages/studio-registry/server/runtime-catalog.mjs",
+      "lasare": [
+        "apps/admin/lib/rooms/room-game-config-api.mjs",
+        "test/fixtures/room-game-config-sql-checks.mjs"
+      ],
+      "losning": "room-game-config-api.mjs slutar pröva klipp mot katalogen, och fixturen använder en scen ur den neutrala fixturen."
+    },
+    {
+      "fil": "packages/studio-registry/server/managed-media-contract.mjs",
+      "lasare": [
+        "packages/studio-registry/server/storage-contract.mjs"
+      ],
+      "losning": "storage-contract.mjs:5 stryker importen; en fils storlek, typ och sha256 prövas när raden läggs i assets."
+    },
+    {
+      "fil": "packages/studio-registry/server/stored-media-types.mjs",
+      "lasare": [
+        "apps/admin/lib/studio-native-runtime.mjs"
+      ],
+      "losning": "studio-native-runtime.mjs skrivs om och läser filtypen ur assets."
+    },
+    {
+      "fil": "packages/studio-registry/web-media-aliases.mjs",
+      "lasare": [
+        "apps/admin/test/navigation/operator-slug-reserved.test.mjs",
+        "packages/navigation/server/platform-routing.mjs"
+      ],
+      "losning": "platform-routing.mjs:2 stryker uppslaget, och operator-slug-reserved.test.mjs:72 tar bort filen ur sin lista."
+    },
+    {
+      "fil": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+      "lasare": [
+        "packages/operators/server/operator-store.mjs",
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "losning": "operator-store.mjs och repository.mjs skrivs om utan lager; främmande nycklar nekar radering av en fil som används."
+    },
+    {
+      "fil": "packages/studio-registry/server/layer-measurement-authority.mjs",
+      "lasare": [
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "losning": "repository.mjs skrivs om utan mätta lager."
+    },
+    {
+      "fil": "packages/studio-registry/server/runtime-object-contract.mjs",
+      "lasare": [
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "losning": "repository.mjs skrivs om; borttagning av en fil i Blob blir ett steg i jobs som går att återuppta."
+    },
+    {
+      "fil": "packages/studio-registry/server/presentation-availability.mjs",
+      "lasare": [
+        "packages/operators/server/operator-store.mjs",
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "losning": "operator-store.mjs och repository.mjs skrivs om; en publicerad version pekar på en låst scenversion vars filer inte kan raderas."
+    },
+    {
+      "fil": "packages/studio-registry/server/reachable-package-references.mjs",
+      "lasare": [
+        "packages/studio-registry/server/repository.mjs"
+      ],
+      "losning": "repository.mjs skrivs om; pekare följs av främmande nycklar i stället för genom paketens JSON."
+    },
+    {
+      "fil": "packages/studio-registry/server/studio-jobs-contract.mjs",
+      "lasare": [
+        "ops/neon-studio/025-studio-jobs.sql",
+        "services/studio-worker/lib/queue.mjs",
+        "services/studio-worker/lib/runner.mjs"
+      ],
+      "losning": "queue.mjs och runner.mjs skrivs om mot tabellen jobs och får en egen kort lista av jobbtyper; kommentaren i 025-studio-jobs.sql:10 följer med som facit."
+    },
+    {
+      "fil": "packages/studio-registry/server/studio-job-blob.mjs",
+      "lasare": [
+        "services/studio-worker/test/worker.test.mjs"
+      ],
+      "losning": "Provet får själv RADERA i worker-gpu.json, så inget behöver bindas om."
+    },
+    {
+      "fil": "packages/studio-registry/server/snabb-chain.mjs",
+      "lasare": [
+        "services/studio-worker/lib/queue.mjs"
+      ],
+      "losning": "Bara en kommentar i queue.mjs:12; regeln att ett jobb väntar på ett annat finns i kön själv."
+    },
+    {
+      "fil": "packages/studio-registry/server/video-dealer-registration.mjs",
+      "lasare": [
+        "apps/admin/test/dealers/dealer-lifecycle.test.mjs"
+      ],
+      "losning": "Provet får själv RADERA i admin-prov.json, så inget behöver bindas om."
+    },
+    {
+      "fil": "packages/director/engine.mjs",
+      "lasare": [
+        "services/game/shared-room/shared-room-service.mjs",
+        "test/rooms/shared-room-service.mjs"
+      ],
+      "losning": "shared-room-service.mjs:1 stryker personan på rad 94, 141, 380 och 384 tillsammans med talet, och provet tar bort fallen om persona."
+    },
+    {
+      "fil": "packages/director/product-speech.mjs",
+      "lasare": [
+        "ops/cloud/child-diagnostics.mjs",
+        "test/access/player-results.mjs"
+      ],
+      "losning": "test/access/player-results.mjs stryker fallen om tal (rad 139 och 155), och kommentaren i child-diagnostics.mjs:70 går bort med loggraderna för tal."
+    },
+    {
+      "fil": "packages/ui/tokens.css",
+      "lasare": [
+        "apps/admin/components/portal/charts.tsx",
+        "apps/admin/components/portal/command-palette.css",
+        "apps/admin/components/portal/form.css",
+        "apps/admin/components/portal/form.tsx",
+        "apps/admin/components/portal/portal-shell.tsx",
+        "apps/admin/components/portal/portal.css",
+        "apps/admin/components/portal/ui.tsx",
+        "apps/admin/components/studio-login.module.css",
+        "apps/web/test/game-entry.mjs",
+        "services/game/public/blackjack-entry.html",
+        "services/game/public/index.html",
+        "test/blackjack/blackjack-entry-http.mjs"
+      ],
+      "losning": "Vyerna byter variablerna --sg-* mot casinos färger och typsnitt när de flyttas, HTML-sidorna ersätts av webbappens sidor, och proven stryker kontrollen av /sg-tokens.css."
+    },
+    {
+      "fil": "packages/ui/motion.css",
+      "lasare": [
+        "apps/admin/client/lobby/components/sections/operators-section.tsx",
+        "apps/admin/client/lobby/components/sections/rooms-section.tsx",
+        "apps/admin/components/portal/portal-shell.tsx",
+        "apps/admin/components/portal/portal.css",
+        "apps/web/components/landing/site-nav.tsx",
+        "services/game/public/index.html"
+      ],
+      "losning": "portal-shell.tsx, portal.css, startsidan och lobbyn tappar kortvändningen och lyftet och får casinos rörelse; index.html:15 går bort med den gamla sidan."
+    },
+    {
+      "fil": "packages/ui/theme-mode.mjs",
+      "lasare": [
+        "apps/web/app/layout.tsx",
+        "test/blackjack/blackjack-entry-http.mjs"
+      ],
+      "losning": "apps/web/app/layout.tsx:4 stryker temaskriptet, eftersom casinos sidor bara är mörka (studion/sidor/app/globals.css:162), och HTTP-provet stryker /theme-mode.js."
+    },
+    {
+      "fil": "packages/ui/fonts/inter-latin-wght-normal.woff2",
+      "lasare": [
+        "test/blackjack/blackjack-entry-http.mjs"
+      ],
+      "losning": "HTTP-provet stryker jämförelsen på rad 177; webbappen paketerar sina egna typsnitt."
+    }
+  ],
+  "fragor": [],
+  "viktigast": [
+    "Alla 51 osäkra filer raderas och sex filer går från IN till RADERA (bolagets livscykel, bordsbranding, spelarens val av dealer och bakgrund, document-repository.mjs); 45 filer blir kvar som IN: 16 flytta, 10 bind om och 19 skriv om.",
+    "Spärren som nekar att vissa GPU-platser hos RunPod tas bort ligger i koden (packages/studio-registry/server/studio-jobs-contract.mjs:295) och försvinner med filen. Id:na finns redan i malbild/frysning.md:126-130, där xdtgzndix4mcyb aldrig får röras; därför ska workern vara pausad och platserna tas bort för hand innan mappen raderas.",
+    "Två underlag säger emot varandra om hur chefen skapar en spelare: skyddsnat.md I8 behåller signerade kommandon till motorn, datamodell.md:214 ersätter dem med två databasfunktioner. Jag har satt packages/shared/studio-game-command.mjs till IN enligt skyddsnätet; ledaren måste välja en väg.",
+    "Datamodellen saknar två saker som koden har i dag: operators.status har inget läge för ett borttaget bolag (operator-lifecycle.mjs:16-19), och games.address har ingen plats för gamla adresser som leder vidare eller hålls reserverade (operator-portal-store.mjs:9 och 147-170).",
+    "packages/operators/server/public-rooms.mjs hämtar fem moduler ur packages/presentation med dynamisk import (rad 103-104); tas de bort först faller lobbyn när den används och inte när tjänsten startar, så filen skrivs om innan packages/presentation raderas.",
+    "Paketmapparna kopieras av namn i services/studio-worker/Dockerfile:27-31 och services/openclaw/lab/Dockerfile, och .github/workflows/studio-worker-container.yml:14-16 startar på dem; de tre filerna måste bort i samma steg som packages/director och packages/studio-registry."
+  ]
+}
