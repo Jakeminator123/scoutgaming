@@ -1,0 +1,39 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-1-tjanstens-namn",
+      "hur": "Stämmer. provaTjanst kräver nu att tjänsten hos Render heter spelserver (fast namn i koden) och har typen web_service, före varje anrop som skriver. Provet 'en tjänst hos Render som inte stämmer' har fall för fel namn, saknat namn och fel typ, med noll skrivande anrop. serviceDetails.url jämförs inte med SPELSERVER_ADRESS: en egen domän skulle då nekas."
+    },
+    {
+      "id": "granser:GR-2",
+      "hur": "Samma fel och samma rättning som beteende-1."
+    },
+    {
+      "id": "kod:kod-1",
+      "hur": "Samma fel och samma rättning som beteende-1."
+    },
+    {
+      "id": "granser:GR-3",
+      "hur": "Stämmer. Miljön ska ha två nya namn, SPELSERVER_DATABAS_VARD och SPELSERVER_DATABAS_NAMN. Saknas en eller har den fel form nekas utrullningen före Git och nätet. Kommandot startas med --vard, --databas och --roll migrator, aldrig --kor, så det svarar nej om databasen är en annan. Loggen säger nu 'Databasen som miljön anger är klar för commiten'. Proven prövar målet hela vägen till argumenten. Steg 1:s kommando är startat för hand med samma flaggor men utan adress: det godtog flaggorna och slutade på den saknade adressen. Ingen databas nåddes."
+    },
+    {
+      "id": "granser:GR-8",
+      "hur": "Stämmer. skapaKor tar programmet och miljön och tar bort RENDER_API_KEY, SCOUT_MIGRATOR_ADRESS, SPELSERVER_DATABAS_URL och INGRESS_HEMLIGHET, också skrivna med små bokstäver. Git får ingen av dem, databasens kommando får bara SCOUT_MIGRATOR_ADRESS. Ett nytt prov startar Node och läser vilken miljö programmet ser."
+    }
+  ],
+  "avvisade": [],
+  "kontroller": {
+    "gront": ["typer", "lint", "granser", "form", "prov verktyg (107 gröna, 1 tillåtet överhoppat som fanns förut)"],
+    "utrullningens_prov": 23,
+    "sett_falla": "13 tillfälliga brott mot de nya raderna, ett i taget i en kopia utanför repot. Alla gjorde provet rött.",
+    "inte_provat": "Kopplingen sist i filen (vilket program som får vilken miljö) körs inte av något prov. skapaKor döljer alla fyra om inget annat anges."
+  },
+  "till_slutkontrollen": [
+    "Signaturen är ändrad mot plan.md avsnitt 3.4: databasenKlar tar { vard, databas }, och miljön har sex namn i stället för fyra. plan.md är inte ändrad.",
+    "verktyg/LAS-MIG.md: raden för utrullning.ts i del-utrullning.json ska också nämna SPELSERVER_DATABAS_VARD och SPELSERVER_DATABAS_NAMN, och att tjänsten hos Render ska heta spelserver.",
+    "Till ledaren: när tjänsten skapas hos Render ska den heta exakt spelserver och vara en web_service. Annars nekas utrullningen (fel_tjanst: namn eller typ). Ska den heta något annat ändras konstanten TJANSTENS_NAMN, som också är värdet på --tjanst.",
+    "Till ledaren och steg 1: SPELSERVER_DATABAS_VARD ska vara samma värd som i SCOUT_MIGRATOR_ADRESS, alltså den direkta adressen och inte en pooler. Steg 1 äger flaggorna --vard, --databas och --roll; byter de namn nekas varje utrullning.",
+    "Kvar av GR-3: verktyget vet inte vilken databas den körande spelservern har i sin egen miljö. Det prövas av startkontrollen i del E.",
+    "Rättat i samma rad som GR-8: ett program som inte startade gav ett negativt tal i stället för null som slutkod. Typen Kor lovar null."
+  ]
+}

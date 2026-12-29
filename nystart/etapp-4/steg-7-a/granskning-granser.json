@@ -1,0 +1,76 @@
+{
+  "fynd": [
+    {
+      "id": "GR-1",
+      "allvar": 3,
+      "fil": "tjanster/realtidskanal/brygga.ts",
+      "rad": 115,
+      "vad": "En enda ansluten spelare kan låsa hela kanalprocessen, och därmed alla bord i den, med tomma ping-ramar. Taket på svaren räknar byte (256 kB), inte antal. Ett svar på en tom ping är 2 byte, så över 100 000 svar ryms under taket, och varje ping kostar en skrivning. En klient som läser svaren når aldrig taket och stoppas inte alls av det. Kvittot (del-realtidskanal.json) säger att 0,26 MB väntade innan anslutningen stängdes och att ws 8.22.0 därför inte är ett hinder. Det gäller bara pingar med innehåll.",
+      "bevis": "Mätt lokalt på Windows mot startaKanal ur prov/hjalp.ts med ett uttag som skriver 0x89 0x80 och fyra maskbyte. En klient som inte läser: 1013 först efter 22,9 s och 2,46 miljoner pingar (cirka 15 MB in), topp 113 MB heap före skräpsamling. Under tiden svarade GET /shared-room/halsa som sämst efter 22 till 26 s (1 ms i median utan flod). En klient som läser: ett svar tog 78,8 s. Med 125 byte per ping: 1013 efter 1,3 s och 11 MB. Inte provat genom Vercels eget lager eller på Linux.",
+      "forslag": "Begränsa antalet, inte bara byten. En webbläsare kan inte skicka ping från en sida, så räkna pingar från webblasaren och stäng med 1008 efter ett fåtal per 25 sekunder. Sätt autoPong: false på servern mot webbläsaren och svara själv under taket (kräver autoPong och pong i ws.d.ts). Lägg till ett prov med tomma pingar. Höj ws till den rättade versionen också, men lita inte på att den tar bort processortiden: mät om."
+    },
+    {
+      "id": "GR-2",
+      "allvar": 3,
+      "fil": "verktyg/utrullning.ts",
+      "rad": 180,
+      "vad": "Kontrollen av tjänstens namn hos Render är borttagen, så --tjanst spelserver rullar ut vilken tjänst som helst i samma arbetsyta, repo och gren. Det gamla verktyget krävde rätt namn och hade id:n i ett granskat register. Nu kommer id:t bara ur miljön, och ingenting binder det till spelserverns adress. Med fel id startas till exempel dealerworkern om mitt i ett betalt jobb (KRAV 15 och 16), och utan --vanta slutar verktyget med 0. Kvittot nämner risken men lämnar den öppen.",
+      "bevis": "facit tools/render-deploy.mjs, checkServiceRecord: data?.name !== entry.name nekar. Nya provaTjanst (rad 180 till 193) prövar id, ownerId, repo och branch. Körd med påhittade svar där tjänsten är { name: 'dealerworker', type: 'background_worker', serviceDetails.url: en annan adress }: loggen säger 'Tjänsten hos Render stämmer.', POST /deploys görs och resultatet är 'skapad'.",
+      "forslag": "Lägg tillbaka namnet i provaTjanst mot en konstant i koden (ett tjänstenamn är inget id), och kräv att typen är web_service. Eller jämför serviceDetails.url med SPELSERVER_ADRESS. Ett nekat prov för fel namn."
+    },
+    {
+      "id": "GR-3",
+      "allvar": 2,
+      "fil": "verktyg/utrullning.ts",
+      "rad": 329,
+      "vad": "Utrullningen säger 'Databasen är klar för commiten' utan att veta vilken databas som prövades. installera.ts startas utan mål, så varje databas som SCOUT_MIGRATOR_ADRESS råkar peka på duger, till exempel en provdatabas. Raden där kommandot skriver ut värd och databas kastas, så den som kör ser det inte heller. Planen har det som risk 5 och hänvisar till en startkontroll i del E, som inte finns än.",
+      "bevis": "skapaDatabasfraga kör kor([fil]) och läser bara slutkoden. I steg 1:s installera.ts blir mal då undefined och lasMal jämför ingenting. Samma kommando tar --vard, --databas och --roll utan --kor och slutar med 1 om målet är ett annat (kommando(), rad 312 till 344 i steg 1:s arbetskopia).",
+      "forslag": "Skicka med --vard, --databas och --roll migrator ur två nya namn i miljön, och neka när de saknas. Då är det maskinen som jämför målet. Skriv till ledaren om namnen, eftersom steg 1 äger kommandot."
+    },
+    {
+      "id": "GR-4",
+      "allvar": 2,
+      "fil": "grund/ingress/signera.ts",
+      "rad": 5,
+      "vad": "signera skickar vidare x-vercel-* från det inkomna anropet. Dit hör x-vercel-oidc-token, som Vercel lägger på anrop till en funktion när OIDC är påslaget, och som är en inloggning till molnet. Webben ska använda signera på webbläsarens anrop i etapp 5, och då går den till spelservern hos en annan leverantör. provaIngress lämnar den också vidare i huvuden. LAS-MIG.md nämner att x-vercel-* går igenom men inte att en hemlighet kan ligga där. Realtidskanalen berörs inte: den skickar bara sex huvuden.",
+      "bevis": "signera(new Headers({ 'x-vercel-oidc-token': 'prov-token', 'x-vercel-protection-bypass': 'prov', 'x-vercel-proxy-signature': 'prov', ... }), ingress) ger tillbaka alla tre. arInternt matchar bara x-scout-, x-forwarded- och forwarded. Om OIDC är påslaget i projektet är inte läst.",
+      "forslag": "Lägg till x-vercel- i arInternt. Då tvättas de på båda sidor, dörrens typer är oförändrade, och inget i spelservern behöver dem. Ett fall i provet om våra egna huvuden, och rätta raden i LAS-MIG.md."
+    },
+    {
+      "id": "GR-5",
+      "allvar": 2,
+      "fil": "tjanster/realtidskanal/prov/handslag.test.ts",
+      "rad": 186,
+      "vad": "Ett förnamn, namnet på en dealer i den gamla produkten, står i proven som namn på ett underprotokoll. Repot är publikt, och regel 10 förbjuder personnamn. Det är de enda träffarna utanför nystart/, så namnet förs in på nytt efter att stommen rensades.",
+      "bevis": "Sökning efter den gamla kodens dealernamn i ny kod ger tre rader: prov/handslag.test.ts:186, prov/vagval.test.ts:135 och prov/vagval.test.ts:239. Namnet kommer från det gamla talprotokollet i packages/server-transport.",
+      "forslag": "Byt till ett neutralt namn på de tre raderna, till exempel prov-v1. Provet mäter detsamma, eftersom varje underprotokoll nekas."
+    },
+    {
+      "id": "GR-6",
+      "allvar": 2,
+      "fil": "tjanster/realtidskanal/package.json",
+      "rad": 17,
+      "vad": "ws läggs till i samma ändring som koden som använder det. AGENTS.md säger att ett nytt beroende går in i en egen PR. Ledarens avgörande tillåter beroendet men säger inget om undantag från den regeln. Hopsättningen har skrivit samma sak till ledaren, men det är inte avgjort. Versionen har enligt förberedelsens kvitto dessutom en känd sårbarhet i just svaren på ping, och GR-1 visar att taket i bryggan inte täcker hela den.",
+      "bevis": "git diff package-lock.json tjanster/realtidskanal/package.json visar ws 8.22.0, och brygga.ts, handslag.ts och ws.d.ts ligger ospårade i samma arbetskopia. AGENTS.md, avsnittet Koden. Sårbarheten är läst i kvittona, inte kontrollerad mot nätet av granskaren.",
+      "forslag": "Lägg ws, låsfilen och ws.d.ts i en egen PR före koden, med den rättade versionen om ledaren godkänner den. Annars skriver ledaren undantaget i PR:en."
+    },
+    {
+      "id": "GR-7",
+      "allvar": 1,
+      "fil": "granser.json",
+      "rad": 5,
+      "vad": "Raden för realtidskanalen är en lista över förbud, så den fäller inte pg och inte en ny mapp i grund/. LAS-MIG.md och dorrar.md säger att kanalen bara läser grund/ingress. Skyddet i dag är att beroendet måste stå i package.json, och att SQL i text fälls av regel 4.",
+      "bevis": "provaGranser på ett litet träd med den riktiga granser.json: en kanal som importerar pg och @scout/grund-nytt, med båda som beroenden, ger noll brott. planbok, konton, databas, SQL i kanalen, ingressen i en klientfil och webben mot kanalen fälls som de ska.",
+      "forslag": "Till ledaren: ett fält laser_bara i verktyg/granser.ts som också gäller yttre paket, med raden { \"laser_bara\": [\"grund/ingress\", \"ws\"] }. Kan vänta till del E, som ändå ändrar granser.ts."
+    },
+    {
+      "id": "GR-8",
+      "allvar": 1,
+      "fil": "verktyg/utrullning.ts",
+      "rad": 341,
+      "vad": "Bara RENDER_API_KEY tas bort ur miljön för de program som startas. Git får därför migratorns databasadress med lösenord, och ingressens hemlighet om den är satt, fast Git inte behöver någon av dem. git fetch startar egna program: inloggningshjälpare, ssh och krokar.",
+      "bevis": "Rad 341: env = { ...process.env, RENDER_API_KEY: undefined, GIT_TERMINAL_PROMPT: '0' } används av korMed('git') på rad 352 och av databasens kommando på rad 353. Det senare kräver att SCOUT_MIGRATOR_ADRESS finns i samma miljö.",
+      "forslag": "Ge korMed miljön som argument. Till Git tas också SCOUT_MIGRATOR_ADRESS och INGRESS_HEMLIGHET bort."
+    }
+  ]
+}

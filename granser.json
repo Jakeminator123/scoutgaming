@@ -2,6 +2,22 @@
   "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
   "mappar": {
     "ytor/*": { "laser_aldrig": ["tjanster"] },
+    "tjanster/realtidskanal": {
+      "laser_aldrig": [
+        "spel",
+        "visning",
+        "innehall",
+        "grund/databas",
+        "grund/konton",
+        "grund/bolag",
+        "grund/planbok",
+        "grund/publicering",
+        "grund/spelbord",
+        "grund/slump",
+        "grund/filer",
+        "grund/jobb"
+      ]
+    },
     "tjanster/spelserver": { "laser_aldrig": ["visning", "innehall", "spel/*/klient"] },
     "tjanster/dealerworker": {
       "laser_aldrig": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
@@ -27,6 +43,7 @@
     "innehall/scener": { "far_lasa": ["innehall/*"] },
 
     "grund/*": { "far_lasa": ["grund/databas"] },
+    "grund/ingress": { "laser_aldrig": ["grund/databas"] },
     "grund/bolag": { "laser": ["grund/konton"] },
     "grund/planbok": { "far_lasa": ["grund/konton"], "laser_aldrig": ["grund/spelbord"] },
     "grund/publicering": { "laser": ["grund/bolag"] },
@@ -40,6 +57,7 @@
     "grund/planbok",
     "grund/spelbord",
     "grund/databas",
+    "grund/ingress",
     "pg",
     "node:*"
   ],
