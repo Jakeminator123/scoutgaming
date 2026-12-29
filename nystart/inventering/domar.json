@@ -12,11 +12,11 @@
   "OSAKER": 1196
  },
  "flyttade_av_granskning": {
-  "RADERA -> IN": 16,
-  "OSAKER -> IN": 65,
   "IN -> OSAKER": 36,
   "IN -> RADERA": 11,
   "OSAKER -> RADERA": 352,
+  "RADERA -> IN": 16,
+  "OSAKER -> IN": 65,
   "RADERA -> OSAKER": 16
  },
  "stickprov": 250,

@@ -102,14 +102,15 @@ Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
 | | IN | RADERA | OSAKER |
 |---|---:|---:|---:|
 | Läsarnas domar | 556 | 647 | 1 561 |
-| Efter motgranskning (250 stickprov, 160 ändringar) | 590 | 978 | 1 196 |
+| Efter motgranskning | 590 | 978 | 1 196 |
 
-- Alla 2 764 filer har exakt en dom. Domen per fil står i [inventering/domar.json](inventering/domar.json).
-- IN betyder att beteendet ska överleva, inte att filen flyttas som den är. Av 219 IN-filer med kod importerar 102 något som inte är IN.
+- Alla 2 764 filer har exakt en dom. Domen per fil står i [inventering/domar.json](inventering/domar.json), som är facit.
+- Granskarna läste 250 stickprov. 78 av dem (31 %) höll inte, och 160 ändringsposter ändrade domen på 496 filer (18 %). Stickproven var riktade mot det som såg osäkert ut, men domar som ingen granskat ska läsas med det i minnet.
+- IN betyder att beteendet ska överleva, inte att filen flyttas som den är. Av 219 IN-filer med kod och importer, prov borträknade, importerar 102 något som inte är IN.
 - Cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Resten hänger mest på ett val: egna spelversioner i databasen i stället för dagens frysta paket.
 - Fyra filer binder ihop allt annat och skrivs på nytt i stället för att flyttas: `services/game/server.mjs`, `apps/admin/lib/studio-native-runtime.mjs`, `packages/studio-registry/server/repository.mjs` och `packages/operators/server/operator-store.mjs`.
 - Spelkärnan, det delade bordets lagring, plånboken, spelarinloggningen och behörighetspolicyn har inga importer utanför IN och kan flyttas nästan ordagrant.
-- [inventering/luckor.json](inventering/luckor.json) listar det som inte är läst, 30 motsägelser mellan domar, 29 beslut med förslag, 88 beteenden som måste överleva och 26 sökvägar som molntjänsterna låser.
+- [inventering/luckor.json](inventering/luckor.json) listar det som inte är läst, 30 motsägelser mellan domar, 29 beslut med förslag, 88 beteenden som måste överleva och 26 sökvägar och namn som molntjänsterna låser.
 - Inte gjort i etapp 1: inga prov eller byggen är körda på `09a3002b`, och innehållet i Neon, Blob och Render är inte läst.
 
 **2. Målbild.** Ledaren ritar det nya mappträdet, skriver de nya reglerna och väljer TypeScript-kedja och en liten CI. Jakob får trädet och reglerna att säga ja eller nej till. Utdata: `nystart/MALBILD.md`.
@@ -144,4 +145,4 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
 - 29 dec 2026: Sessionen startades om mitt i körningen. Körfilen återupptogs med samma körnings-id; 15 färdiga områden låg kvar i cachen och 7 kördes om. De tre djupläsarna återupptogs och skrev sina `krav-*.md`.
 - 29 dec 2026: Alla 22 läsare klara. Ledarens egen räkning mot `git ls-tree` på `09a3002b`: 2 764 av 2 764 filer i exakt en grupp, inga dubbletter, inga okända sökvägar. Domar före motgranskning: IN 556, RADERA 647, OSAKER 1 561.
 - 29 dec 2026: Jakob sa ja till ledarens fyra val och lade till uppdelningen per spel och per innehållsslag (se Beslut).
-- 29 dec 2026: Etapp 1 klar. 29 agenter, 0 fel. Sex granskare läste 250 stickprov och ändrade 160 domar; två granskare var oense om en fil, som står kvar som OSAKER. Mappen `material` i games (26 GB utanför Git, enda källan till rörelser och dockor) finns i Jakobs kopia på D: från samma dag.
+- 29 dec 2026: Etapp 1 klar. 29 agenter, 0 fel. Sex granskare läste 250 stickprov och ändrade domen på 496 filer; två granskare var oense om en fil, som står kvar som OSAKER. En fristående granskning av PR:en räknade om alla domar med eget skript och fick samma svar. Mappen `material` i games (26 GB utanför Git, enda källan till rörelser och dockor) finns i Jakobs kopia på D: från samma dag.

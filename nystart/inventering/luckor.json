@@ -1,6 +1,6 @@
 {
   "otackt": [
-    { "repo": "scoutgaming", "vad": "Alla 2 764 spårade filer har exakt en dom, men de flesta är dömda på filhuvud, export och importgraf. Granskarna läste 250 stickprov, cirka 9 procent. Domar efter granskning: IN 590, RADERA 979, OSAKER 1 195.", "varfor_det_spelar_roll": "Täckningen gäller vem som äger filen, inte att allt beteende i den är känt. Läs filen rad för rad när den flyttas." },
+    { "repo": "scoutgaming", "vad": "Alla 2 764 spårade filer har exakt en dom, men de flesta är dömda på filhuvud, export och importgraf. Granskarna läste 250 stickprov, cirka 9 procent. Domar efter granskning: IN 590, RADERA 978, OSAKER 1 196.", "varfor_det_spelar_roll": "Täckningen gäller vem som äger filen, inte att allt beteende i den är känt. Läs filen rad för rad när den flyttas." },
     { "repo": "scoutgaming", "vad": "De stora kärnfilerna är lästa i utdrag: services/game/server.mjs (1 313 rader), games/blackjack/table/coordinator.mjs, shared-room/shared-room-service.mjs, packages/operators/server/operator-store.mjs, packages/studio-registry/server/repository.mjs och apps/admin/lib/studio-native-runtime.mjs.", "varfor_det_spelar_roll": "Här ligger pengar, behörighet och bolagsisolering. Listan skyddat kan sakna regler som bara syns i dessa filer. De behöver en full läsning först i etapp 4." },
     { "repo": "scoutgaming", "vad": "Inga prov eller byggen är körda på 09a3002b0.", "varfor_det_spelar_roll": "Det är inte belagt att proven som ska flyttas in är gröna i dag. Kör databasriggarna en gång på 09a3002b0 innan stommen läggs, så finns ett facit." },
     { "repo": "scoutgaming", "vad": "Innehållet i Neon, Blob, Render, RunPod, GHCR och miljövariablerna är inte läst. Listan över dealrar, bord och rum bygger på kod och på docs/NEXT-AGENT.md från 11 november.", "varfor_det_spelar_roll": "Ingen vet säkert vilka bolag, konton, migreringar och påslagna flaggor som finns i produktionen. Det behövs före besluten om ny databas och radering i molnet." },
@@ -197,7 +197,7 @@
     { "tjanst": "RunPod", "sokvag_eller_namn": "GPU-platser per dealer: Maud, Vera, Blankurius, Pamela och två av Kevins", "var_det_star": "packages/studio-registry/server/studio-jobs-contract.mjs, talprofilerna i miljövariablerna och docs/NEXT-AGENT.md. Raderas koden finns ingen lista kvar över vad som ska stängas; spara id:na först." }
   ],
   "insikter": [
-    "Räkna om OSAKER innan mappträdet ritas. Av 1 195 filer hänger cirka 700 på frågor Jakob redan har svarat på: dealerkedjan, talet, solobordet och roulette (skattning ur gruppnamnen). Kvar är cirka 500, och de flesta avgörs av ett enda beslut: egna spelversioner i stället för frysta paket.",
+    "Räkna om OSAKER innan mappträdet ritas. Av 1 196 filer hänger cirka 700 på frågor Jakob redan har svarat på: dealerkedjan, talet, solobordet och roulette (skattning ur gruppnamnen). Kvar är cirka 500, och de flesta avgörs av ett enda beslut: egna spelversioner i stället för frysta paket.",
     "Kärnan är mindre och renare än inventeringen ser ut. core, round, bordets postgres-store, plånboken, spelarinloggningen, behörighetspolicyn och apps/speech har inga importer utanför IN. De kan flyttas nästan ordagrant som spel/blackjack, konton och plånbok.",
     "Fyra filer binder ihop allt annat: services/game/server.mjs, studio-native-runtime.mjs, repository.mjs och operator-store.mjs. Flyttas de hela följer mellan 78 och 260 filer med. Skriv dem på nytt och hämta reglerna ur dem.",
     "Av 219 IN-filer med kod och importer (prov borträknade) har 102 minst en import till något som inte är IN. IN bör därför läsas som att beteendet ska överleva, inte att filen ska flyttas.",
@@ -207,7 +207,7 @@
     "Lägg entré, lobby och bord i samma webbapp. I dag går spelaren genom web, admin, web och motorn, och klienten bakas in med ett eget bygge. En app tar bort lobbybygget, HTML-omskrivningen och de flesta gamla adresserna. Realtidskanalen byter namn från speech till det den gör."
   ],
   "viktigast": [
-    "Alla 2 764 filer i scoutgaming har exakt en dom. Efter granskningen är läget IN 590, RADERA 979 och OSAKER 1 195, men cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Uppdatera domarna innan trädet ritas.",
+    "Alla 2 764 filer i scoutgaming har exakt en dom. Efter granskningen är läget IN 590, RADERA 978 och OSAKER 1 196, men cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Uppdatera domarna innan trädet ritas.",
     "Tre beslut formar mappträdet mest: 3D direkt eller film i spelet, egna spelversioner i stället för frysta paket, och om bolaget väljer ur listor eller färdiga scener. Det sista förslaget går emot vad Jakob sa 10 november.",
     "Stäng av den automatiska deployen för scoutgaming-studio-worker på Render innan stommen mergas. Protokollets frysning nämner bara Vercel och motorn, och workern bygger main av sig själv.",
     "Stommens första PR måste behålla checkarna CI och Foreign branch guard, som är obligatoriska på main, och ta bort de schemalagda flödena som annars blir röda varje natt.",
