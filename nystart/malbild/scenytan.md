@@ -17,7 +17,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 - **Tre saker i det du sa ja till ändras.** Trädet får mappen `innehall/filmklipp`, med en egen plats i läsordningen. Databasen får fyra tabeller till. Kontrollen av reglerna får ett förbud till, så att koden bakom *Prova GLB* aldrig når spelaren. Säg nej om du inte vill.
 - **Casinos fyra filmdealrar är ojämna.** En har klipp i registret för alla 146 grundsteg, alltså en runda utan delning och försäkring, men ingen hel runda är provad. En har en egen serie för givarna och spelar på webben, men är inte mätt mot kraven. De två andra har 12 och 18 % av grundstegen. Ingen har klipp till hand 3 och 4 eller försäkring.
 - **En ny filmdealer kräver ett filmklipp för varje handling som krävs.** Det är 87 i games vid frysningen, och talet räknas om vid nästa intag. Klippen görs i casino som i dag och laddas upp färdiga i studion. Från etapp 6 kan de också beställas i studion ([studio-och-kort](studio-och-kort.md), avsnitt 3). Filmdealern som vi gör av den neutrala dockan ur games är till för prov.
-- **Dockan står bättre till.** Dockan och rörelserna kommer ur games, nivå 1 till 3 (ägarens svar 30 december). Casinos 83 rörelser till hand 3 och 4 är gjorda på casinos grunddocka och tas inte in. De 69 givarna dit räknas fram med `harled.ts`. Hur de 14 delningarna får sin rörelse är inte avgjort, och till dess gäller trappan (avsnitt 4, regel 9).
+- **Dockan står bättre till.** Dockan och rörelserna kommer ur games, nivå 1 till 3 (ägarens svar 30 december). Casinos 83 rörelser till hand 3 och 4 är gjorda på casinos grunddocka och tas inte in. Om de 69 givarna dit räknas fram med `harled.ts` eller kommer i ett senare rörelsepaket är fråga 13 i målbilden, och hur de 14 delningarna får sin rörelse är inte avgjort. Till dess gäller trappan (avsnitt 4, regel 9).
 
 ## 2. Ytan, sedd av utvecklaren
 ```
@@ -122,7 +122,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | 14 | **Hämta tidigt, ställ fram sent.** Under ett val hämtas det som kan komma: handens nästa kort, vägen till skon, delningen och dealerns vändning. Nästa klipp ställs fram i det bakre elementet. Extra klipp kommer sist, och minnet har ett tak. | Casino förbereder ett enda klipp (`SpelView.tsx:512-523`), och utan det fryser bilden 50 till 220 ms (kommentar, rad 508). Efter ett val är planen tom, och där märks väntan mest. | `visning/scen3d` |
 | 15 | **Klockan lägger kortet, inte filmen.** Varje moment har en sluttid. Passeras den ligger kortet på plats, klippet avbryts, och nästa moment börjar från vilan. | I casino är filmens slut det enda slutet, och ett nekat `play()` sväljs (`SpelView.tsx:562, 590`). I strömsparläge kan bordet då bli stående. Entrén har en vakt på tre sekunder (`giv.mjs:51`). | `visning/scen3d` |
 
-**Handlingarna och kraven.** Samma lista mäter film och docka. 87 är målbildens tal (avsnitt 8, 72 och 15). De andra antalen är räknade i `games: spel/blackjack/rorelseschema.json`, som har 215 rader. Resten, mest direktvägar till nästa kort, är extra. Alla antal i avsnittet gäller games och casino vid frysningen och räknas om vid nästa intag: nivå 1 till 3 i games är grunden, fler nivåer och klipp är öppet och ägarens att se över (ägarens svar 30 december), och planer och prov räknar mot listan som tas in.
+**Handlingarna och kraven.** Samma lista mäter film och docka. 87 är talet vid frysningen (72 i nivå 1 och 15 ur nivå 2). De andra antalen är räknade i `games: spel/blackjack/rorelseschema.json`, som har 215 rader. Resten, mest direktvägar till nästa kort, är extra. Alla antal i avsnittet gäller games och casino vid frysningen och räknas om vid nästa intag: nivå 1 till 3 i games är grunden, fler nivåer och klipp är öppet och ägarens att se över (ägarens svar 30 december), och planer och prov räknar mot listan som tas in.
 
 | Handling | Antal | `kravs` | Reserv |
 |---|---:|---|---|
@@ -136,7 +136,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | Del | Läge |
 |---|---|
 | Kortplatser | Räknade för en spelare i taget: 124 platser, varav 83 för hand 3 och 4 (`casino: standarden/table-live.ts:262, 428-501`). Koden räknar inte grannens delade händer som hinder (rad 435). 28 av de 83 täcker en annan plats egna kort, 19 av dem mer än halva kortet (räknat). |
-| Rörelser | Hand 2 finns i games, 41 av 41. Hand 3 och 4 finns i casino, 83 av 83, men på casinos grunddocka (`dockan/rorelser/lyft-grund-{dela,bytet}-p<plats>h<hand>….json`), och de tas inte in (ägarens svar 30 december). De 69 givarna räknas fram med `harled.ts`. Hur de 14 delningarna får sin rörelse är inte avgjort; till dess tar de trappan. |
+| Rörelser | Hand 2 finns i games, 41 av 41. Hand 3 och 4 finns i casino, 83 av 83, men på casinos grunddocka (`dockan/rorelser/lyft-grund-{dela,bytet}-p<plats>h<hand>….json`), och de tas inte in (ägarens svar 30 december). De 69 givarna är fråga 13 i målbilden, och hur de 14 delningarna får sin rörelse är inte avgjort. Till dess tar båda trappan. |
 | En lucka kvar | Casinos rörelser delar alltid från handen före: hand 3 ur hand 2, hand 4 ur hand 3 (räknat i filernas fält `from`). Motorn kan också dela hand 1 sist (`round.mjs:166, 214-229`). 21 sådana delningar saknar rörelse också i casino och tar trappans sista steg, eftersom kasten bara gäller nya kort. |
 
 **Tiden för öppningsgiven: högst 25 s för ett fullt bord, för en dealer med överlapp** (förslag, skattning), och farten räknas baklänges. Överlapp betyder att nästa kort dras på hemvägen. Det är ett snabbspår och inget krav (ledarens avgörande 30 december). Utan överlapp tar ett fullt bord omkring 34 s (räknat, [klippmetoden](klippmetoden.md) avsnitt 3). Budgeten är start plus antal kort gånger tid per kort (`BJ/table/coordinator.mjs:192`). Filmens medianer behöver då cirka 1,3 gånger farten. Dockan har rörelser som går direkt till nästa kort och ger nio kort på cirka 17 s (`games: spel/blackjack/level-1.ts:30-58`, räknat), alltså omkring 30 s för sexton (skattning). Gester utan kort får ingen egen tid och spelas bara när tiden räcker. Utan taket blir det så här, i sekunder (räknat):
@@ -165,7 +165,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 |---|---|
 | Vad | handling, plats, hand, kort, riktning. Stadiet läses ur handlingen och har inget eget fält. |
 | Fog och förlaga | startankare och slutankare med version, första och sista rutan, rörelsen med version och dockrutor, och *handbytets ruta* för hela givar |
-| Tillkomst | dealer, metod, kvalitet, beställning, tagningen klippet är kapat ur, granskning och *gjord ur*: källklippet och sättet, flyttat kort eller baklänges. Tomt betyder inspelat. |
+| Tillkomst | dealer, metod, kvalitet, beställning, tagningen klippet är kapat ur, granskning och *gjord ur*: källklippet och sättet, flyttat kort eller baklänges. Tomt betyder inspelat, eller att källan inte säger hur klippet kom till, som i rörelsepaketet. |
 | Kort | släppruta, kortspår med dragnummer och fyra hörn per ruta, aldrig valör |
 | Bild | rutor, bildtakt, kamera, `table_shape`, **utsnitt**, sätt för genomskinlighet, generation |
 | Spårbarhet | referensmaterial, bearbetning och resultat var för sig, rättighet |
@@ -214,7 +214,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | Fil i casino | Rader | Dom | Till |
 |---|---:|---|---|
 | `dockan/rorelseschema.ts`, `rorelsekatalog.json` | 266 och 79 kB | bind om läsaren (läser JSON i dag, rad 1); skriv trädet i TypeScript, eftersom JSON nekas i `innehall/`, med casinos katalog som facit | `innehall/rorelsescheman`, trädet i `blackjack/standard-1` |
-| 83 rörelsefiler till hand 3 och 4 | – | tas inte in: de är gjorda på casinos grunddocka (ägarens svar 30 december). De 69 givarna räknas fram med `harled.ts`. Delningarnas rörelse är inte avgjord | – |
+| 83 rörelsefiler till hand 3 och 4 | – | tas inte in: de är gjorda på casinos grunddocka (ägarens svar 30 december). De 69 givarna är fråga 13 i målbilden, och delningarnas rörelse är inte avgjord | – |
 | `filmen/spel/spelordnare.ts`, `studion/server/spel-routes.ts` | 1 175 | bind om den första, delad i tre och utan gissningar; ur den andra bara ordningen i `planAv` (385-552) | `spel/blackjack/klient` |
 | `filmen/spel/{vagvaljare,serieval,viloschema}.ts`, `dockan/kropp/vilval.ts` | 407 | bind om; namntabellen bort, klippen som argument; den sista flyttas | `visning/scen3d` |
 | `lagret/filmregister.ts` | 1 200 | hämta bara fälten | `innehall/filmklipp/format.ts` |
@@ -242,7 +242,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 |---|---|---|
 | 4 | Händelserna i regel 2 och handens nummer får sin form när översättaren binds om | En delad och dubblad hand ger rätt händelser i provet |
 | 5, steg 1 A | **Telefonprov av film**, före all annan filmkod: casinos färdiga fil med mask, två videoelement, bakgrund, bord och kort i 20 s på en iPhone och en enkel Android, lokalt | Filmen syns genomskinlig och flyter. Annars väljs ett annat format. |
-| 5, steg 1 B | Ett skal av `ytor/studio` med inloggning. Logiken, båda uppspelarna, kortlagret och ytan utan sparande, med *Prova GLB*, *Prova filmklipp* och *Lägg till* i fliken. De fyra tabellerna och `innehall/filmklipp`. De 69 givarna till hand 3 och 4 räknas fram med `harled.ts`; casinos rörelser dit tas inte in. | Samma kort ger samma moment med docka och film. Rundan går klart med alla klipp borttagna. Spelbordets klient (steg 2) får börja. |
+| 5, steg 1 B | Ett skal av `ytor/studio` med inloggning. Logiken, båda uppspelarna, kortlagret och ytan utan sparande, med *Prova GLB*, *Prova filmklipp* och *Lägg till* i fliken. De fyra tabellerna och `innehall/filmklipp`. Hand 3 och 4 tar trappan tills fråga 13 i målbilden är besvarad; casinos rörelser dit tas inte in. | Samma kort ger samma moment med docka och film. Rundan går klart med alla klipp borttagna. Spelbordets klient (steg 2) får börja. |
 | 5, steg 1 C | *Filma docka*, först på en hel tagning (T1 i [klippmetoden](klippmetoden.md)). Den neutrala filmdealern och en låst filmscen i startinnehållet. Ingen film av en person laddas upp före etapp 6. | Samma hand går med film i spelarens webb |
 | 6 | Spara, låsa, *Lägg till* i biblioteket, uppladdning av film, *Bygg som docka*, samtycke och radering för film. Klipp beställs i studion, och en uppladdad tagning kapas vid ankarna. Dealerworkern får rätt att lägga till filmklipp. | En utvecklare lägger ut en scen av varje slag utan att ändra kod |
 
@@ -276,7 +276,7 @@ Sannolikhet (S) och påverkan (P) är skattningar från 1 till 5. Listan är sor
 | 8 | Ytan växer och försenar etapp 5 | 4 | 3 | 12 | Tre leveranser. Klienten väntar bara på B. |
 | 9 | Bred film i en stående telefon: dealern blir liten eller beskuren | 4 | 3 | 12 | Ett fast utsnitt runt dealer och egen plats, provat i A |
 | 10 | En persons film hamnar i det publika repot eller går inte att radera | 2 | 5 | 10 | Provet för regel 10, person på dealern, radering som omfattar film |
-| 11 | Hand 3 och 4 saknar rörelse: casinos tas inte in, givarna räknas fram, och delningen är inte avgjord | 3 | 3 | 9 | Givarna räknas fram med `harled.ts`. Reserven är trappan. |
+| 11 | Hand 3 och 4 saknar rörelse: casinos tas inte in, givarna är fråga 13 i målbilden, och delningen är inte avgjord | 3 | 3 | 9 | Trappan. Givarna kan räknas fram med `harled.ts` om svaret blir det. |
 | 12 | Ny form på bord eller sko, eller klipp av olika generation, gör filmerna felaktiga | 2 | 4 | 8 | `table_shape` på bord, sko, slask och klipp. Kontrollen nekar en blandning. |
 
 ## 8. Frågor till Jakob
@@ -301,7 +301,7 @@ Ställena anges med avsnitt och radens första ord, eftersom radnumren flyttar s
 | 6, "Scen och spel", "Bord", "Bakgrund" | Välj dealerslag, sko och slask. Färg behöver ingen bild. Nytt stycke, **En ny filmdealer**: samtycke om det är en person, klipp med handling, rörelse och ankare, täckning, granskning. |
 | 7, tabellen och rollerna | 47 blir 51, och studions 15 blir 19. Webben läser filmklipp och tillbehör i publicerade scener, aldrig personen. Dealerworkern får lägga till filmklipp. Raderingen av en person omfattar film. |
 | 8, formaten och stegen | Nya rader för filmklipp, sko, slask och stol. I steg 1 skapas en filmdealer utan docka (namn, person och samtycke), klippen läggs in i *Studion*, och steg 4 får valen och proven i avsnitt 2. |
-| 8, "Nivåerna i standard-1" | Delningen gäller hand 2. Casinos rörelser till hand 3 och 4 tas inte in. De 69 givarna dit räknas fram med `harled.ts`, och delningarnas rörelse är inte avgjord. |
+| 8, "Nivåerna i standard-1" | Delningen gäller hand 2. Casinos rörelser till hand 3 och 4 tas inte in. De 69 givarna dit är fråga 13, och delningarnas rörelse är inte avgjord. Till dess gäller trappan. |
 | 8, "Bordets tider", "Gränser för telefonens docka" | Samma två tal gäller film. Tak för öppningsgiven. Film: högst 8 704 makroblock med masken. |
 | 8, "Scenytan (tillägg)" | Ersätts av en länk hit. "Trädet, reglerna, stommen och kärnan ändras inte" blir "Trädet får en mapp. Reglerna får en plats i läsordningen och ett förbud per klient. Kärnan ändras inte." |
 | 12, etapp 4 steg 6, "Spelhändelserna" | Översättaren räknar fram delning, titt, dubbling, försäkring och handens nummer. Numret sparas i bordets läge. |

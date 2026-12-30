@@ -1,15 +1,15 @@
 # Klippmetoden: från tre bilder till klipp i korten
-Läst 29 december 2026: games `4819a13`, casino `27cce132d`, gamla `09a3002b` och mappen med det bra klippet (förlagan). Rättad efter tre granskningar. Införd 30 december med ledarens avgöranden och dina svar samma dag. Inget är beställt. Av följderna i avsnitt 9 ligger en på `main`: F9 (måtten, #1353). **Så läses talen:** *uppmätt* står i ett kvitto eller en mätning. *Räknat* är en skattning som är uträknad ur källornas filer. Alla andra tal om tid, krediter, pengar, rader, avstånd och risk är *skattning*. **Antal klipp, klippkort och givar gäller games vid frysningen (`4819a13`) och räknas om vid nästa intag.** Filer utan prefix ligger i `nystart/`, med radnummer från commit `b03180c42`. Studion och klippkorten står i [studio-och-kort](studio-och-kort.md), och hur en scen läggs ut till ett bolag i [scen-och-bolag](scen-och-bolag.md).
+Läst 29 december 2026: games `4819a13`, casino `27cce132d`, gamla `09a3002b` och mappen med det bra klippet (förlagan). Rättad efter tre granskningar. Införd 30 december med ledarens avgöranden och dina svar samma dag. Inget är beställt. Av följderna i avsnitt 9 ligger F5, F6, F9 och F13 på `main`. **Ditt rörelsepaket från 30 december har ersatt en del:** dockans rörelser kommer ur paketet, det har vägen hem till skon och egna rörelser för korten till hand 1 och 2, och ankarna läses ur dess lista. Säger ett stycke här annat gäller paketet ([rorelsepaketet](../etapp-5/rorelsepaketet.md)). **Så läses talen:** *uppmätt* står i ett kvitto eller en mätning. *Räknat* är en skattning som är uträknad ur källornas filer. Alla andra tal om tid, krediter, pengar, rader, avstånd och risk är *skattning*. **Antal klipp, klippkort och givar gäller games vid frysningen (`4819a13`) och räknas om vid nästa intag.** Filer utan prefix ligger i `nystart/`, med radnummer från commit `b03180c42`. Studion och klippkorten står i [studio-och-kort](studio-och-kort.md), och hur en scen läggs ut till ett bolag i [scen-och-bolag](scen-och-bolag.md).
 
 ## 1. Slutsats för ägaren
 1. **Din idé håller.** Nästan exakt så gjordes ditt bra klipp.
 2. **Nivå 1–3 i games är grunden** (ditt svar 30 december). Ingen grunddocka tas från casino: dockan och rörelserna kommer ur games. Fler nivåer och klipp är öppet och ditt att se över.
 3. **Dockan spelar först alla rörelser i 3D.** Det kostar inget. Där tittar du och säger ja.
-4. **Tre bilder av personen blir tretton verklighetstrogna ankarbilder.** De sparas och används varje gång.
+4. **Tre bilder av personen blir verklighetstrogna ankarbilder.** Tretton, räknat före rörelsepaketet. De sparas och används varje gång.
 5. **Hela sekvenser filmas, aldrig halva givar.** Datorn räknar fram var varje klipp ska kapas, och du ser snittet.
 6. **Första kortet till varje plats filmas. Kort 2–7 görs ur det.** Handen måste flyttas med kortet, annars släpper den på fel ställe. I film är det visat för en enda dealer.
 7. **Split filmas för sig:** en rörelse och ett kort per plats.
-8. **En sak saknas i nivåerna:** vägen hem till skon när inget nytt kort ska delas. Utan den hoppar dealern så fort en spelare tar ett kort. Den läggs till.
+8. **Vägen hem till skon** när inget nytt kort ska delas saknades i nivåerna. Utan den hoppar dealern så fort en spelare tar ett kort. Den finns i ditt rörelsepaket.
 9. **En filmad person kostar cirka 45–56 USD i 1080p** (skattning). Rörelserna till en 3D-docka kostar 0, och själva dockan 1–2 USD (skattning). **Köpt film är en metod bland andra:** något förbud har aldrig funnits (ditt svar 30 december). Varje köp kräver ditt ja när det är dags, med skattad kostnad. Fälten för metod läggs in nu, och köpen kommer sist i etapp 6. Först ser du metoden på den neutrala dockan i etapp 5.
 10. **Säg till om något är fel.** Du låste games till en äldre kopia, och 29 december sen natt sa du att den bästa logiken finns i games. Ledaren läser det som ett byte till den nyare kopian (`4819a13`) och dess kortplatser. Det är en tolkning (målbilden avsnitt 14, fråga 8). Ditt bra klipp är förlaga för metoden men kan inte blandas med de nya klippen: handen vid skon står 16 cm bort (uppmätt, games: rorelser/README.md:43).
 
@@ -19,8 +19,8 @@ Dina svar och ledarens avgöranden 30 december. Två frågor är öppna (avsnitt
 | Sak | Så gäller det |
 |---|---|
 | Nivåerna | Nivå 1–3 i games är grunden (ditt svar). Fler nivåer och klipp är öppet: vilka de blir och hur de sätts samman ser du över |
-| Antal | Inga fasta antal. Planer och prov räknar mot listan som tas in från games som data, inte mot ett utskrivet tal |
-| Kort 2–7 | Logiken som räknar fram klipp ur redan filmade klipp ska vara med (ditt svar, avsnitt 7). Regeln med båda vägarna hem, `harled.ts`, är 5.1 F13: efter F9, bredvid F5 och före F10. Cirka 250 rader (skattning) |
+| Antal | Inga fasta antal. Planer och prov räknar mot den intagna listan, som nu är rörelsepaketets, inte mot ett utskrivet tal |
+| Kort 2–7 | Logiken som räknar fram klipp ur redan filmade klipp ska vara med (ditt svar, avsnitt 7). Regeln med båda vägarna hem, `harled.ts`, är 5.1 F13 (inne). För dockan behövs den bara för kort som rörelsepaketet saknar, först hand 3 och 4 |
 | Casinos grunddocka | Tas inte in (ditt svar). Dockan och rörelserna kommer ur games. Ur casino tas utseendet, bordet med kameran och ringarna, och filmspelaren |
 | Bakningen | Körs som jobb från Studion, inte i games (ditt ja) |
 | Skrivsättet | `<STADIUM> <ingångsankare>-<placering>-<utgångsankare>[-<ord>]`, ledarens avgörande efter ditt förslag (avsnitt 4) |
@@ -52,7 +52,7 @@ Dina svar och ledarens avgöranden 30 december. Två frågor är öppna (avsnitt
 ### Din bild mot hur förlagan gjordes
 | Du sa | Svar | Så är det |
 |---|---|---|
-| Nivå 1, 2 och 3 innehåller ungefär alla klipp som behövs | Ja, nästan | Bara vägen hem till skon saknas (avsnitt 3) |
+| Nivå 1, 2 och 3 innehåller ungefär alla klipp som behövs | Ja, nästan | Vägen hem till skon saknades. Den finns i rörelsepaketet (avsnitt 3) |
 | "Här kanske jag i stället vill använda rörelsefilerna" | Ja | Nio rörelsefiler i följd styrde dockan i förlagan (förlagan: 8-kvitton/planen.json) |
 | Vi spelar in 3D-klipp och märker exakt när de passerar ankarna | Nästan | Ingen märker. Sista rutan i varje rörelse *är* ankaret, och datorn lägger ihop längderna |
 | Dockan ställs vid 10–15 ankarbilder | Ja, nästan | Dockan spelar en kort 3D-film förbi ankarna, och rutorna tas ur den. Fyra av förlagans sex bilder gjordes så |
@@ -66,7 +66,7 @@ Dina svar och ledarens avgöranden 30 december. Två frågor är öppna (avsnitt
 ### Bra att veta om förlagan
 - **Pris:** filmen kostade 724 krediter, med bilder 805 och med ett första prov 1 077 (uppmätt, förlagan: 8-kvitton/bestallningar-och-krediter.json). Den är i 4K. Ledarens förval är 1080p, och du får jämföra samma sekund i båda först.
 - **Filmen vet inte när ankaret kommer.** Den får bara bildernas ordning. Rutan räknas efteråt, och alla låg inom 2 rutor (uppmätt, grovt och på en enda film).
-- **Den klipptes också vid kortet.** Sex av tio klipp börjar eller slutar där. Nya klipp kapas som hela givar, så att ingen skarv hamnar när handen ligger på kortet.
+- **Den klipptes också vid kortet.** Sex av tio klipp börjar eller slutar där. Ny köpt film kapas som hela givar, så att ingen skarv hamnar när handen ligger på kortet.
 
 ## 3. Grunden: nivåerna och rörelserna
 - **Rörelserna är grunden, inte dockan.** Du såg rätt: vaden på person A är 5,8 cm kortare än grunddockans och höften 3,9 cm lägre (räknat). Rörelsen bar grunddockans mått.
@@ -77,14 +77,14 @@ Dina svar och ledarens avgöranden 30 december. Två frågor är öppna (avsnitt
 
 | Ur games | Rader (räknat) | Blir | Leverans |
 |---|---:|---|---|
-| Rörelserna: `rorelser/bank.json` och spåren | 215 st | Rörelser i databasen och fillagret | PR 5a |
-| Listorna: `spel/blackjack/level-1.ts`, `level-2.ts`, `level-3.ts` | 269 | `standard-1.ts` | PR 5a |
-| Kortens platser: `placering.ts`, `kortlagen.ts`, dealerns rad i `level-2.ts:47-57` | 163 | `innehall/bord/matt.ts` | F9 |
-| Kort 2–7 ur kort 1: `studio/level-1/giv.ts` | 143 | `innehall/rorelser/harled.ts`, cirka 250 rader (skattning) med vägen hem | **F13**, före F10 |
-| Kroppen: figurmodellen, `handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts` | 2 640 | `innehall/rigg/` | F5 |
+| Rörelserna: ditt rörelsepaket, i stället för `rorelser/bank.json` | – | En lista och ett kvitto i `innehall/rorelser/paket/`. Filmer och spår stannar utanför Git | F14 (inne) |
+| Listorna: paketets lista, i stället för `level-1.ts`, `level-2.ts` och `level-3.ts` | – | `standard-1.ts` | PR 5a |
+| Kortens platser: `placering.ts`, `kortlagen.ts`, dealerns rad i `level-2.ts:47-57` | 163 | `innehall/bord/matt.ts` | F9 (inne) |
+| Kort 2–7 ur kort 1: `studio/level-1/giv.ts` | 143 | `innehall/rorelser/harled.ts`, med vägen hem | **F13** (inne) |
+| Kroppen: figurmodellen, `handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts` | 2 640 | `innehall/rigg/` | F5 (inne) |
 
 ### Vad nivåerna täcker
-Antalen gäller games vid frysningen (räknat). Maskinen räknar dem ur listan, så de ändras när du ändrar i nivåerna och räknas om vid nästa intag.
+Antalen gäller games vid frysningen, före rörelsepaketet (räknat). Maskinen räknar dem ur paketets lista, så de ändras när du lämnar ett nytt paket.
 
 | Händelse | Nivå | Klipp i games | Klipp i standarden | Krävs |
 |---|---:|---:|---:|---:|
@@ -104,21 +104,21 @@ Antalen gäller games vid frysningen (räknat). Maskinen räknar dem ur listan, 
 
 - **Vid frysningen är kravet 87 klipp på 72 klippkort**, som förut. Det nya är att de 49 korten slutar vid skon. En filmad dealer klarar kravet med 73 klipp: tre viloslingor räcker, och de andra 14 är varianter.
 - **Därför måste vägen hem in.** Motorn ger ett kort i taget när spelaren tar kort (gamla: services/game/games/blackjack/round.mjs:192-211). Då får inget nytt kort ligga i handen medan dealern väntar.
-- **Games vet om det:** "Saknas besked går dealern till redo vid skon" (games: rorelser/README.md:29). Banken har 89 hela givar från skon till skon (räknat), men de lägger kortet på casinos platser. Vägen hem för kort 2–7 på games platser är **varken skriven eller provad**.
+- **Games vet om det:** "Saknas besked går dealern till redo vid skon" (games: rorelser/README.md:29). Banken har 89 hela givar från skon till skon (räknat), men de lägger kortet på casinos platser. Rörelsepaketet har vägen hem på games platser, för varje givet kort till hand 1 och 2.
 - **Överlapp är ett snabbspår, inget krav.** Det väljs när nästa kort är säkert och sparar 0,8 s per kort: cirka 11 s vid fullt bord, knappt 2 s för en spelare (räknat). Utan det tar fullt bord cirka 34 s (räknat). Förslaget om högst 25 s (malbild/scenytan.md:140) gäller dealrar med överlapp.
-- **Hand 3 och 4:** dockan får givarna dit i etapp 5 (PR 5c), framräknade med F13. Casinos rörelser till hand 3 och 4 är gjorda på casinos grunddocka och tas inte in. Hur delningen dit får sin rörelse är inte avgjort, och till dess gäller trappan (malbild/scenytan.md, avsnitt 4, regel 9). Den tar också 21 ovanliga delningar, som saknar rörelse även i casino. En filmad dealer delar till två händer, och sedan tonas korten fram. De 14 delningarna i film kostar minst 12 USD till (skattning) och ingår inte i priset. **Saknas också:** kort 8 och senare (tonas fram), insamling av delade händer (inte läst) och blandning (inget klipp). Dubbling är ett vanligt nästa kort.
+- **Hand 3 och 4** saknas i rörelsepaketet. Om givarna dit räknas fram med F13 (PR 5c) eller kommer i ett senare paket är fråga 13 i målbilden. Casinos rörelser till hand 3 och 4 är gjorda på casinos grunddocka och tas inte in. Hur delningen dit får sin rörelse är inte avgjort, och till dess gäller trappan (malbild/scenytan.md, avsnitt 4, regel 9). Den tar också 21 ovanliga delningar, som saknar rörelse även i casino. En filmad dealer delar till två händer, och sedan tonas korten fram. De 14 delningarna i film kostar minst 12 USD till (skattning) och ingår inte i priset. **Saknas också:** kort 8 och senare (tonas fram), insamling av delade händer (inte läst) och blandning (inget klipp). Dubbling är ett vanligt nästa kort.
 
 ### Så tas det in medan games rör sig
 1. **Frys en commit.** Kroppen speglas med ett kommando: samma filnamn, inga personnamn, kvitto med avtryck. Dina nyare ändringar tas in med samma kommando, när du säger till.
-2. **Rörelserna tas som färdiga resultat.** Vila, tempo och gester räknas in en gång (MALBILD.md:268). Bara regeln för kort 2–7 flyttas som kod.
-3. **Listan över nivåer och klipp tas in som data.** Antalen räknas ur den vid varje intag.
+2. **Rörelserna tas in som ett paket av färdiga resultat**, med ett kommando (F14, inne). Vila, tempo och gester är redan inräknade. Bara regeln för kort 2–7 är flyttad som kod.
+3. **Paketets lista är listan över nivåer och klipp.** Antalen räknas ur den vid varje intag.
 
-**Så lägger du till ett klipp:** 1. Gör rörelsen i games. 2. Låt den börja och sluta i ett ankare som finns. 3. Ge den en rad i nivån. 4. Vill du ha den i film: en egen tagning från vila till vila. Ett nytt klipp ändrar aldrig en scen som redan är utlagd: det kommer med i en ny version under huven nästa gång du trycker *Lägg ut* (avsnitt 8).
+**Så lägger du till ett klipp:** 1. Gör rörelsen i games. 2. Låt den börja och sluta i ett ankare som finns. 3. Låt den följa med i nästa rörelsepaket. Har den ett nytt slags id får det en rad i `paket/tolka.ts`, annars kommer den in utan handling. 4. Vill du ha den i film: en egen tagning från vila till vila. Ett nytt klipp ändrar aldrig en scen som redan är utlagd: det kommer med i en ny version under huven nästa gång du trycker *Lägg ut* (avsnitt 8).
 
 **Köp ingen film av en nivå förrän du säger att dess rörelser är klara.** Ändras vilan eller skon efteråt görs bilder och film om, upp till hela priset i avsnitt 6.
 
 ## 4. Ankarna
-**Fem ankare där klipp möts, och åtta landningar där kortet just har lagts.** Det blir 13 bilder. Games lista gäller, för där prövas både namn och ställning (games: spel/blackjack/schema.ts:117-119).
+**Fem ankare där klipp möts, och en landning, A3, för varje kort som ges till en spelare.** Rörelsepaketets lista gäller (ditt ord 30 december): den har 96 skarvposer, de fem och 91 landningar (räknat vid intaget). Antalet är inte låst, och ett nytt paket kan ha andra ankare.
 
 | Namn | Ställning | Sort | Bär plats, hand, kort |
 |---|---|---|---|
@@ -127,23 +127,23 @@ Antalen gäller games vid frysningen (räknat). Maskinen räknar dem ur listan, 
 | A2.3 | Redo vid skon | Ankare | Nej |
 | A2M | Handbytet, ett kort i händerna | Ankare | Nej |
 | S1 | Mellan två platser i insamlingen | Ankare | Nej |
-| A3P1C1–A3P7C1 (7 st) | Första kortet ligger på platsen | Landning | Plats, alltid hand 1 och kort 1 |
-| A3DC1 | Dealerns första kort ligger | Landning | Dealern, kort 1 |
+| A3 | Ett kort till en spelare har just lagts | Landning | Plats, hand och kort |
 
-- **Kort 2–7, hand 2–4 och dealerns kort 2–7 är inga egna ankare.** De är lägen på bordet och får ingen egen bild.
+- **Landningen heter A3 och bär kortet som mål.** Paketet har den för korten till hand 1 och 2. Hand 2:s kort 1 läggs av delningen och har ingen egen landning där, och det har inte dealerns kort heller.
+- **Ankarbilderna till köpt film** var räknade till 13 före paketet: de fem, första kortet på varje plats och dealerns första kort. Avsnitt 2, 5 och 6 räknar med dem. Antalet räknas om när köpet planeras (6.8).
 - **Bort:** A1S, A1V, A4D, A4Pn, och tecknen `:` och `@`. De beskriver äldre filmer eller vems rörelse som härmats.
-- **A2.3 är games version.** Klipp med casinos A2.3 får aldrig blandas in. Därför görs alla ankarbilder om. **Versionen räknas ur ställningen.** Ändras ställningen blir det en ny version, och studion visar vilka klipp som berörs.
+- **A2.3 är games version.** Klipp med casinos A2.3 får aldrig blandas in. Därför görs alla ankarbilder om. **Versionen räknas ur ställningen**, vid intaget. Ändras ställningen blir det en ny version, och studion visar vilka klipp som berörs.
 
 ### Stadierna och vägarna
-Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hemvägen ingår i given. **Det ändrar ditt beslut 2 december**, då ett klipp fick börja och sluta vid kortet (casino: dockan/rorelsekatalog.json:6, :10). Därför står stadiet och sådana klipp kvar tills du har svarat på frågan om TILLBAKA (målbilden avsnitt 14, fråga 7). Metoden gör inga nya.
+Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hemvägen ingår i given. **Det ändrar ditt beslut 2 december**, då ett klipp fick börja och sluta vid kortet (casino: dockan/rorelsekatalog.json:6, :10). Därför står stadiet och sådana klipp kvar tills du har svarat på frågan om TILLBAKA (målbilden avsnitt 14, fråga 7). Metoden gör inga nya i köpt film. Rörelsepaketet har sådana klipp.
 
 | Stadium | Tillåtna vägar |
 |---|---|
 | VILA | A1–A1, A1–A1.2, A1.2–A1.2, A1.2–A1 |
-| REDO | A1–A2.3, A2.3–A1 |
+| REDO | A1–A2.3, A1.2–A2.3, A2.3–A1 |
 | INSATSER | A1–A2.3 (svepet) |
-| GIV | **A2.3–kort–A2.3 (hel giv)**. A2M–kort–A2M (överlapp). A2.3–A2M (dra, bara före ett överlapp). A1–A1 (titta) |
-| TILLBAKA | Efter en giv som slutar vid kortet: från landningen hem till A2.3, A2M eller A1, eller kvar vid samma landning för att rätta kortet. Så står stadiet i casinos katalog, med fyra rörelser (räknat, casino: dockan/rorelsekatalog.json). Båda står kvar tills fråga 7 i målbilden är besvarad |
+| GIV | **A2.3–kort–A2.3 (hel giv)**. A2M–kort–A2M (överlapp). A2.3–A2M (dra). A1–A1 (titta). I rörelsepaketet är ett kort till en spelare en kedja: A2.3–A2M (dra), A2M–kort, och hem till A2.3, A2M eller A1. Dealerns kort 3–7 går A2M–kort–A1, förbi skon |
+| TILLBAKA | Efter en giv som slutar vid kortet: från landningen hem till A2.3, A2M eller A1, eller kvar vid samma landning för att rätta kortet. Så står stadiet i casinos katalog, med fyra rörelser (räknat, casino: dockan/rorelsekatalog.json). Rörelsepaketet har de tre vägarna hem från varje givet kort till hand 1 och 2. Båda står kvar tills fråga 7 i målbilden är besvarad |
 | DELNING | A1–hand 2, 3 eller 4–A2.3 |
 | SPELARENS TUR | A1–plats–A1 (peka) |
 | FÖRSÄKRING | A1–A1 (erbjuda), A1–plats–A1 ut eller in |
@@ -151,7 +151,7 @@ Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hem
 | AVSLUT | A1–S1, S1–plats–S1, S1–A1. A1–plats–A1 ut eller in (marker) |
 
 - **Efter ett överlapp börjar nästa hela giv mitt i, vid handbytet.** Så gör casino (casino: studion/tester/givflode.test.ts:381). Klippet bär därför handbytets ruta.
-- **Dealerns kort 3–7** går i games från handbytet ända hem till vilan (games: spel/blackjack/level-2.ts:58-69). Vid intaget läggs draget framför och klippet kapas vid skon. Hemgången finns redan som eget klipp.
+- **Dealerns kort 3–7** går i games från handbytet ända hem till vilan (games: spel/blackjack/level-2.ts:58-69). När `standard-1` byggs (PR 5a) läggs draget framför och klippet kapas vid skon. Hemgången finns redan som eget klipp. Intaget kapar inget: listan säger var skarvarna är.
 
 ### Strängen
 `<STADIUM> <ingångsankare>-<placering>-<utgångsankare>[-<ord>]`. Skrivsättet är ledarens avgörande 30 december, efter ditt förslag: stadium, ingångsankare, placering, utgångsankare och vid behov bindestreck och ett ord. **Din sträng gäller som ett helt klipp.** Du skrev `A2.3-P2H1C1-A2.3overlapp`. Med överlapp är handen redan i handbytet när klippet slutar, så båda ankarna blir A2M, och ordet *överlapp* skrivs inte ut.
@@ -203,7 +203,7 @@ Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hem
 | T17, T18 | Försäkring ut och marker ut, plats 1–7, var sin | 3 | 22,0 s | 22 s | 622 | 1 448 |
 | | **18 tagningar** | | **123 s** | **129 s** | **3 643** | **8 499** |
 
-**Uträkningen:** hela sekunder gånger 28,2 eller 65,8 krediter. Kontroll: 11 s i 4K blir 724, samma som förlagans kvitto. Allt är räknat i nivå 1:s tempo. Tempot på vägen hem är antaget, för den finns inte i nivån. Tagningarna följer listan vid frysningen och planeras om när listan ändras.
+**Uträkningen:** hela sekunder gånger 28,2 eller 65,8 krediter. Kontroll: 11 s i 4K blir 724, samma som förlagans kvitto. Allt är räknat i nivå 1:s tempo. Tempot på vägen hem är antaget, för den fanns inte i nivån vid frysningen. Tagningarna följer listan vid frysningen och planeras om när listan ändras.
 
 | Per dealer (skattning) | 1080p | 4K |
 |---|---:|---:|
@@ -246,10 +246,10 @@ Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hem
 | Försäkring och marker | 28 | 14 | – | 14 | Markerna ja, du sa "Bra" |
 | **Summa** | **189** | **74** | **87** | **14** | 14 väntar |
 
-- **Härledningen ska vara med** (ditt svar 30 december), och den är leveransen 5.1 F13 (`harled.ts`). Utan försäkring och marker har standarden 161 klipp vid frysningen: 60 filmas och 87 räknas fram, 54 % (räknat ur tabellen). För försäkring och marker är *in* samma klipp som *ut* baklänges.
+- **Härledningen ska vara med** (ditt svar 30 december), och den är leveransen 5.1 F13 (`harled.ts`). Utan försäkring och marker har standarden 161 klipp vid frysningen: 60 filmas och 87 räknas fram, 54 % (räknat ur tabellen). Det var före rörelsepaketet, som har egna rörelser för korten till hand 1 och 2. För dockan behövs härledningen därför bara för det paketet saknar, medan tabellen gäller köpt film. För försäkring och marker är *in* samma klipp som *ut* baklänges.
 - **Docka:** hand och kort flyttas ihop i 3D. Koden sköter armen och vägen runt insatsringen (games: studio/level-1/giv.ts:88-121). Dockan görs först, för den är enklast och gratis.
 - **Köpt film:** hand och kort flyttas ihop i bilden, och flytten tonas ut längs ärmen. Casinos kod gör det på film med kortet i bilden, och `kortfoljd.ts` följer därför med från casino. Games kod kräver en person utan kort (games: verktyg/film/efterarbete.py:264).
-- **Vägen hem är ny kod.** Games regel tonar bort flytten till handbytet, inte till skon (giv.ts:88). Därför har `harled.ts` ett eget prov med båda vägarna.
+- **Vägen hem för ett framräknat kort är ny kod.** Games regel tonar bort flytten till handbytet, inte till skon (giv.ts:88). Därför har `harled.ts` ett eget prov med båda vägarna.
 - **Åt vilket håll:** på plats 3–5 flyttas varje kort mot dealern och lite i sidled. På plats 1, 2, 6 och 7 går kort 2 och 3 först snett åt sidan. Steget är 13–20 mm (räknat, games: spel/blackjack/placering.ts:10-24, :42-48).
 - **Gränsen 145 bildpunkter i 4K är ett val, ingen mätning av vad ögat ser.** Games kortar stegen tills de ryms (games: spel/blackjack/kortlagen.ts:42-46). Titta därför först på kort 5–7 på plats 3–5, där flytten är störst: 98–144 (räknat).
 - **Dealerns kort:** 1, 2, 3 och 6 filmas. 4 räknas ur 3, och 5 och 7 ur 6. Då är flytten högst 93 bildpunkter (räknat). Dockan räknar fram alla.
@@ -271,9 +271,9 @@ Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hem
 
 | Fält i klippet | Ändring |
 |---|---|
-| Från- och tillankare | Nya klipp: bara A1, A1.2, A2.3, A2M eller S1, och kortet står i målet. En landning som från eller till står kvar som tillåten tills fråga 7 i målbilden är besvarad |
+| Från- och tillankare | Ny köpt film: bara A1, A1.2, A2.3, A2M eller S1, och kortet står i målet. En landning som från eller till står kvar som tillåten tills fråga 7 i målbilden är besvarad, och rörelsepaketet har sådana klipp |
 | Första och sista ruta | Finns. I köpt film är det de rutor du har sett, inte de framräknade |
-| **Gjord ur** | **Nytt.** Källklippet och sättet: *flyttat kort* eller *baklänges*. Tomt betyder inspelat |
+| **Gjord ur** | **Nytt.** Källklippet och sättet: *flyttat kort* eller *baklänges*. Tomt betyder inspelat, eller att källan inte säger hur klippet kom till, som i rörelsepaketet |
 | **Handbytets ruta** | **Nytt**, bara för hela givar. Där börjar klippet efter ett överlapp |
 | **Metod** | **Nytt**, läggs in nu, också för köpt film (studio-och-kort.md, *Klippets direktiv, fält för fält*) |
 | **Slutord** | **Nytt**, bara på en variant. Strängen räknas ur fälten, så ordet står i ett eget fält. Var fältet bor är inte bestämt |
@@ -290,14 +290,14 @@ För byggaren. **NU** = före leveransen som bygger formatet. **E5** och **E6** 
 | **F9, mest brådskande.** Hand 1 och 2 ur games `spel/blackjack/placering.ts` och `kortlagen.ts`, dealerns rad ur `level-2.ts:47-57`. **Inte `LIVE.cards` i games `table-live.ts`:** det är casinos platser. Hand 3 och 4 räknas om med casinos sökregel (casino: standarden/table-live.ts:430-496), för annars krockar 13 av 83 lägen (räknat). Prov: utskrivna tal, och inget kort ligger på ett annat | etapp-5/plan-5-1.md:117, :381 | +120 | **NU** |
 | **F5:** `4819a13`, fyra filer till (`handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts`), kommando för intag | :193, :382 | +200 | **NU** |
 | **F13**, efter F9, bredvid F5 och före F10: `innehall/rorelser/harled.ts`. Får platser och rörelse som argument och läser inget ur `spel` (MALBILD.md:140-142). Båda vägarna hem, med prov | – | +250 | **NU** |
-| **F10:** två lägen, docka och person. Första provet är en hel giv och ett framräknat kort 2. Fyller `motion_bakes` | :196-199, :383 | +150 | **NU** |
+| **F10:** två lägen, docka och person. Källan är rörelsepaketet. Första provet är kedjan dra kort, ge kort och hem till skon, för ett kort 1 och ett kort 2. Fyller `motion_bakes` | :196-199, :383 | +150 | **NU** |
 | **F6:** *gjord ur*, *handbytets ruta* och variantens slutord. Fälten för metod, också för köpt film. Kravet att en låst scenversion pekar på en fast uppsättning klipp (avsnitt 8). TILLBAKA står kvar tills fråga 7 i målbilden är besvarad | :305, :385 | +20 | **NU** |
 | **Dokumenten:** games version, kortplatserna, insamlingen 8,8 s och inte 6,3. Tre referensbilder, 13 bilder, strängen, stadierna, pris per hel tagning. De nya fälten. Casinos `kortfoljd.ts` följer med. Antal som gäller frysningen, inte som bestämda tal | MALBILD.md:5, :264-265, :443, :472, :489. PROTOKOLL.md:267. studio-och-kort.md (infört 30 december). malbild/datamodell.md:111-114. malbild/scenytan.md:19, :91, :127, :140, :160-168, :232 | 50 | **NU** |
 | **F8:** hel giv 2,0–2,5 s, överlapp 1,2–1,7 s (räknat) | :387 | +10 | E5 |
-| **PR 2:** neka två klipp med olika ankarversion. **PR 4:** de nya fälten i filmklippets format | plan-5-1.md:395, :399 | +80 | E5 |
-| **PR 5a:** alla klipp i listan (189). **Provet spelar hela rundor**, för att bara räkna handlingar visar inte att dealern hoppar | :52, :400 | +100 | E5 |
-| **PR 5c:** givarna till hand 3 och 4 räknas fram med F13 (69). Casinos rörelser tas inte in, och hur delningen dit får sin rörelse är inte avgjort; till dess gäller trappan | :402 | +120 (inte omräknat) | E5 |
-| **PR 5b:** två vägar i samma ruta. **PR 6a:** överlapp bara när nästa kort är säkert, annars hel giv. **PR 7:** beskedet *handprofil saknas*. Dockan får då visas stilla men inte dela, och scenen går inte att låsa | :401, :403, :405 | +110 | E5 |
+| **PR 2:** neka två klipp med olika ankarversion. **PR 4b:** de nya fälten i filmklippets format | plan-5-1.md:395, :399 | +80 | E5 |
+| **PR 5a:** `standard-1` ur rörelsepaketets lista. **Provet spelar hela rundor**, för att bara räkna handlingar visar inte att dealern hoppar | :52, :400 | +100 | E5 |
+| **PR 5c:** givarna till hand 3 och 4 räknas fram med F13, om de inte kommer i ett senare paket (fråga 13 i målbilden). Casinos rörelser tas inte in, och hur delningen dit får sin rörelse är inte avgjort; till dess gäller trappan | :402 | +120 (inte omräknat) | E5 |
+| **PR 5b:** flera vägar i samma ruta. **PR 6a:** överlapp bara när nästa kort är säkert, annars hel giv. **PR 7:** beskedet *handprofil saknas*. Dockan får då visas stilla men inte dela, och scenen går inte att låsa | :401, :403, :405 | +110 | E5 |
 | **PR 8:** filma T1 i ett svep och kapa den, i stället för fem lösa klipp | :406 | +100 | E5 |
 | 6.5: kort 2–7 ur köpt film med casinos `filmen/efterarbete/` och `filmen/giv/`. `kortfoljd.ts` följer med | studio-och-kort.md, listan för etapp 6 | 600 | E6 |
 | 6.3: referensbilderna i överlämningen. 6.8: tabellerna, vyn där bild och docka växlar, köp i hela sekvenser | studio-och-kort.md, listan för etapp 6 | 350 | E6 |
@@ -313,12 +313,12 @@ Skala 1–5 (skattning).
 | Handen är fel vid skon mitt i en film. Ett prov missade med 3 cm (uppmätt, casino: .claude/skills/runway/SKILL.md:131-136) | 3 | 5 | Egen bild av skon varje gång. T1 är provet. Annars ett kort stopp vid skon |
 | Dealern hoppar mellan två tagningar | 4 | 4 | Ankarbilden ur din första godkända film. Mätt gräns och kort toning |
 | Två listor med kortplatser byggs in | 5 till F9 rättas, sedan 1 | 5 | En lista i `innehall/bord/matt.ts`, med prov |
-| Vägen hem ser fel ut, för den är ny | 3 | 4 | Provas på dockan i `harled.ts`, innan något köps |
+| Vägen hem ser fel ut. Rörelsepaketet har den för hand 1 och 2, men för ett framräknat kort är den ny | 3 | 4 | Provas på dockan, innan något köps |
 | Ärm eller skugga avslöjar framräknade kort | 3 | 3 | Kort 5–7 på plats 3–5 granskas först. Annars filmas de, 3 s styck |
 | Handbytet ritas fel, en till fyra rutor (casino: filmen/METODEN.md:300) | 4 | 3 | Hela givar har ingen skarv där. Egen bild av A2M |
 | En person ser ändå konstigt anpassad ut | 3 | 4 | Provet i avsnitt 3, gratis och före köp |
 | Games ändras efter att filmen är köpt | 4 | 4 | Köp först när du säger att nivån är klar |
-| Listan från games ändras, och planer med utskrivna tal slutar stämma | 4 | 2 | Listan tas in som data. Prov och planer räknar mot den |
+| Listan ur rörelsepaketet ändras, och planer med utskrivna tal slutar stämma | 4 | 2 | Listan tas in som data. Prov och planer räknar mot den |
 | Ursprung och rättighet är inte klarlagda | 4 | 5 | Märks i tre led. Bedöms före skarp publicering |
 | Ett personnamn följer med i ett filnamn eller id | 3 | 5 | Namntvätt i intaget, med prov som fäller |
 
@@ -327,7 +327,7 @@ Två frågor är öppna, och ingen av dem stoppar arbetet. Förvalet byggs tills
 
 | Nr | Fråga | Byggs om du inte svarar |
 |---:|---|---|
-| 7 | Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar ditt beslut 2 december. Förslaget är ja: då syns ingen skarv när handen ligger på kortet | De står kvar. Nya klipp görs ändå som hela givar |
+| 7 | Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar ditt beslut 2 december. Förslaget är ja: då syns ingen skarv när handen ligger på kortet. Ditt rörelsepaket från 30 december använder båda | De står kvar. Ny köpt film görs ändå som hela givar |
 | 8 | Läste ledaren dig rätt: ska vi byta från den låsta kopian av games till den nyare (`4819a13`)? Bytet är en tolkning av dina ord om var logiken finns | Ja, från F5. Kortplatserna är lika i båda |
 
 Tre saker som bara stod här är inga frågor till dig längre. De är ledarens förval, står i målbildens tabell *Ledarens förval*, och du kan ändra dem:
