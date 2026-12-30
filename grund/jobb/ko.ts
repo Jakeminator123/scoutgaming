@@ -65,31 +65,35 @@ export async function livstecken(
 ): Promise<'kvar' | 'avbryt' | 'forlorat'> {
   const nytt = framsteg === null ? null : JSON.stringify(provaFramsteg(framsteg));
   // Ett försenat livstecken flyttar aldrig tiden bakåt.
-  const { rows: [rad] } = await db.query<{ avbryt: boolean }>(
+  const { rows: [rad] } = await db.query<{ begart: boolean }>(
     `UPDATE studio.jobs j SET heartbeat_at = greatest(j.heartbeat_at, $5), progress = coalesce($6::jsonb, j.progress)
-     WHERE ${MITT} RETURNING j.cancel_requested_at IS NOT NULL AND NOT ${SKICKAT} AS avbryt`,
+     WHERE ${MITT} RETURNING j.cancel_requested_at IS NOT NULL AS begart`,
     [...mitt(hamtat), nu, nytt],
   );
   if (!rad) return 'forlorat';
-  return rad.avbryt ? 'avbryt' : 'kvar';
+  if (!rad.begart) return 'kvar';
+  // En egen fråga, så att den ser köpet som skickades medan satsen väntade på raden. Ett skickat köp förblir skickat.
+  const { rows: skickade } = await db.query(`SELECT FROM studio.jobs j WHERE j.id = $1 AND ${SKICKAT}`, [hamtat.id]);
+  return skickade.length > 0 ? 'kvar' : 'avbryt';
 }
 
 /**
  * Lämnar tillbaka jobbet till en viss tid, utan att försöket räknas. Är avbrott begärt stänger nästa städning det.
  * Ett betalt jobb går inte att lämna tillbaka: det är ett fel i jobbets kod och ger felformad.
  */
-export async function vanta(db: Las, hamtat: Hamtat, till: Date): Promise<void> {
-  const { rows: [rad] } = await db.query<{ betalt: boolean }>(
-    `WITH mitt AS (SELECT j.id, ${betalt('$6')} AS betalt FROM studio.jobs j WHERE ${MITT} FOR UPDATE OF j),
-     lamnat AS (
-       UPDATE studio.jobs j SET status = 'queued', attempts = j.attempts - 1, available_at = $5
-       FROM mitt WHERE j.id = mitt.id AND NOT mitt.betalt
-     )
-     SELECT betalt FROM mitt`,
-    [...mitt(hamtat), till, KOSTNADSFRIA],
-  );
-  if (!rad) throw new JobbFel('forlorat');
-  if (rad.betalt) throw new JobbFel('felformad', { falt: 'betalt' });
+export async function vanta(db: Databaspool, hamtat: Hamtat, till: Date): Promise<void> {
+  await transaktion(db, async (tx) => {
+    // FOR UPDATE väntar också på ett köp som håller på att sparas. Det gör inte en UPDATE utan låset före.
+    const { rows } = await tx.query(`SELECT FROM studio.jobs j WHERE ${MITT} FOR UPDATE`, mitt(hamtat));
+    if (rows.length === 0) throw new JobbFel('forlorat');
+    // En egen fråga efter låset, som i klart.
+    const { rowCount } = await tx.query(
+      `UPDATE studio.jobs j SET status = 'queued', attempts = j.attempts - 1, available_at = $2
+       WHERE j.id = $1 AND NOT ${betalt('$3')}`,
+      [hamtat.id, till, KOSTNADSFRIA],
+    );
+    if (rowCount === 0) throw new JobbFel('felformad', { falt: 'betalt' });
+  });
 }
 
 /** Läget som utfallet ger, och koden som sparas. Kastar när utfallet inte får sparas. avbryt är falskt när köpet är skickat. */

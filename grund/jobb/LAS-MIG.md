@@ -21,6 +21,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 - **`bestall` prövar inte att beviset är dealerns person.** Rutten ska ge rätt bevis: en beställning med fel person sparas och går inte att rätta. `koa` nekar sedan dess jobb med `fel_person` om jobbets person inte är dealerns.
 - **Ett begärt avbrott är slutgiltigt.** `klart` nekar då med `avbrutet`, och resultatets rader rullas tillbaka. Undantaget är ett jobb vars köp är skickat: det är betalt, så `livstecken` svarar `kvar`, resultatet sparas och `avbrutet` nekas.
 - **Ett betalt jobb köas aldrig om.** Betalt är en typ med `betald`, en typ som koden inte känner, eller ett jobb med en köprad. `vanta` på ett sådant ger `felformad`.
+- **Lås först, läs köpet sedan, i två frågor.** En sats som väntar på jobbets rad ser köpen som de var före väntan. Det gäller också en `UPDATE` med `RETURNING`. Låset hålls i en transaktion, därför tar `vanta` en pool och inte en `Las`.
 - **Personen är ett bevis, inte ett id.** Beviset gäller en person, ett ändamål och en transaktion. `null` betyder att dealern inte har någon person.
 - **Bara id:n, avtryck, tal och koder** i payload, recept och framsteg. `provaKoder` nekar resten. En kod får bara stå i ett fält ur `KODFALT`. Den enda fria texten är beställningens notering.
 - **Tiden skickas in** som `nu`. Mappen läser aldrig en egen klocka.

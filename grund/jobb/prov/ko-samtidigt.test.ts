@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { NU } from '@scout/prov-fixtur';
-import { hamta, klart, livstecken } from '../ko.ts';
+import { hamta, klart, livstecken, vanta } from '../ko.ts';
 import type { Hamtat, Jobblage, Utfall } from '../typer.ts';
 import { begarForbi, efter, laggInJobb, laggInKop, laggInUnderlag, medHallen, medKod, nyttId, radenFor, TALIG, vantarPaRad } from './hjalp.ts';
 
@@ -148,6 +148,50 @@ test('ett köp som sparas medan klart väntar gör jobbet betalt', async (t) => 
       const [avslutat] = await somVantar(v, avsluta(v.ett, hamtat, { lage: 'misslyckat', kod: 'databas', omtag: true }));
       await slut(hur);
       assert.equal(await avslutat, hur === 'spara' ? 'failed' : 'queued');
+    });
+  }
+});
+
+test('vanta mot ett köp som sparas: sparas köpet först köas jobbet inte om, annars väntar köpet på vanta', async (t) => {
+  const v = await varld(t);
+  const laget = async (id: string): Promise<unknown[]> => {
+    const { status, attempts } = await radenFor(v.admin, id);
+    return [status, attempts];
+  };
+  for (const [nr, hur] of HUR.entries()) {
+    const kopForst = await nyttHamtat(v, 841 + nr);
+    await medHallen(v.admin, (tx) => laggInKop(tx, 881 + nr, kopForst.id), async (_, slut) => {
+      const [lamnat] = await somVantar(v, transaktion(v.tva, () => vanta(v.tva, kopForst, efter(NU, 60)), { granser: TALIG }));
+      await slut(hur);
+      if (hur === 'spara') await assert.rejects(lamnat!, medKod('felformad'));
+      else await lamnat;
+    });
+    assert.deepEqual(await laget(kopForst.id), hur === 'spara' ? ['running', 1] : ['queued', 0]);
+
+    const vantaForst = await nyttHamtat(v, 851 + nr);
+    await medHallen(v.ett, () => vanta(v.ett, vantaForst, efter(NU, 60)), async (_, slut) => {
+      const [kopet] = await somVantar(v, laggInKop(v.admin, 891 + nr, vantaForst.id));
+      await slut(hur);
+      await kopet;
+    });
+    assert.deepEqual(await laget(vantaForst.id), hur === 'spara' ? ['queued', 0] : ['running', 1]);
+  }
+});
+
+test('ett köp som skickas medan livstecken väntar: arbetaren får kvar, fast avbrott är begärt', async (t) => {
+  const v = await varld(t);
+  for (const [nr, hur] of HUR.entries()) {
+    const hamtat = await nyttHamtat(v, 841 + nr);
+    await laggInKop(v.admin, 881 + nr, hamtat.id, 'approved');
+    await begarForbi(v.studio, hamtat.id);
+    // Jobbets rad först, sedan köpets, som den som skickar köpet gör.
+    await medHallen(v.admin, async (tx) => {
+      await tx.query('SELECT FROM studio.jobs WHERE id = $1 FOR UPDATE', [hamtat.id]);
+      await tx.query("UPDATE studio.purchases SET state = 'submitted' WHERE job_id = $1", [hamtat.id]);
+    }, async (_, slut) => {
+      const [svar] = await somVantar(v, transaktion(v.tva, (tx) => livstecken(tx, hamtat, { framsteg: null, nu: NU }), { granser: TALIG }));
+      await slut(hur);
+      assert.equal(await svar, hur === 'spara' ? 'kvar' : 'avbryt');
     });
   }
 });
