@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { studio } from '../../texter/studio.ts';
 import { skapaUtloggning } from '../utloggning.ts';
@@ -53,6 +55,13 @@ test('ett dubbelklick ger ett anrop, och efter ett fel går det att försöka ig
   await loggaUt();
   assert.deepEqual(adresser, ['/']);
   assert.deepEqual(lagen, ['arbetar', 'fel', 'arbetar'], 'felet ska försvinna vid nästa försök');
+});
+
+test('Något gick fel och Du har inte tillgång har alltid Logga ut: inloggningen skickar tillbaka till studion', () => {
+  for (const fil of ['error.tsx', 'forbidden.tsx']) {
+    // På en egen rad: varken i en kommentar eller bakom ett villkor.
+    assert.match(readFileSync(join(import.meta.dirname, '../../app', fil), 'utf8'), /^\s*<Utloggning stor \/>$/m, fil);
+  }
 });
 
 test('felet säger att utfallet är okänt, och påstår aldrig att man är inloggad', () => {

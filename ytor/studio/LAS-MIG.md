@@ -36,6 +36,8 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 | Scoutkonto utan vyn | *Du har inte tillgång*, 403, med *Logga ut* |
 | Alla andra | Webbens `/logga-in?till=/studio/…`, och tillbaka till samma sida efteråt |
 
+*Något gick fel* har också *Logga ut*. Den som bara har vyn *Utvecklare* skickas hit av både inloggningen och rollvalet, och hittar annars ingen utloggning när studion är trasig.
+
 **Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför skriver `publikaHuvuden` om värd och protokoll före prövningen. Värdprövningen skyddar alltså inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. En kommande rutt i studion måste gå genom `publikaHuvuden` den också.
 
 ## Inställningar

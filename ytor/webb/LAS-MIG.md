@@ -71,7 +71,7 @@ Studion, `/studio`, är [ett eget projekt](../studio/LAS-MIG.md) under webbens a
 - **Öppen är den när `STUDIO_ADRESS` finns** och är en annan adress än `PUBLIK_ADRESS`. Annars är kortet *Utvecklare* märkt *Kommer*, länken *Till studion* på `/chef` är borta och `/studio` ger *Sidan finns inte*.
 - `proxy.ts` skickar `/studio` och allt under dit. Webben svarar aldrig själv, och sätter ingen säkerhetsregel på svaret. Bara Scouts kaka följer med. Sidorna sparas aldrig på vägen, men de färdiga filerna under `/studio/_next/static/` får sparas.
 - `app/logga-in/tillbaka.ts` godtar `/studio` och led av små bokstäver, siffror och bindestreck, utan sökfråga, och bara för den som har vyn *Utvecklare*. Studion prövar själv om sidan finns och om kontot får se den.
-- Webbläsaren får veta om studion är öppen, aldrig var den ligger.
+- Studions adress är ingen hemlighet och skyddar inget. Den syns i huvudet `x-middleware-rewrite` på varje svar under `/studio`, också för den som är utloggad. Skyddet är studions egen prövning av varje sida.
 - **Stegen i `/visning/studio` står kvar** tills respektive steg är byggt i studion. Studions egna sidor säger bara vad steget ska göra, och på webben finns de först när `STUDIO_ADRESS` är satt.
 
 ## Rutter

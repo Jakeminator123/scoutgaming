@@ -212,8 +212,17 @@ test('en ny dealers karta har samma rutor, men inget spel använder den', () => 
   assert.ok(klippen.length > 0 && klippen.every(({ spel, lage: ett }) => spel.length === 0 && (ett === 'godkant' || ett === 'nytt')));
 });
 
+/** Koden utan fältet stadium och typen Stadium. Texter och kommentarer läses hela, så där fälls ordet som alla andra. */
+const utanFaltet = (kod: string): string =>
+  kod.replace(/\/\/.*|\/\*[^]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\b[Ss]tadium\b/g, (del) => (/^stadium$/i.test(del) ? '' : del));
+
 test('de påhittade uppgifterna har inga tekniska ord', () => {
-  // Filen läses som kod, och där heter ett fält och en typ stadium. Inget annat ord ur listan går bra.
-  const orden = hittaForbjudnaOrd(readFileSync(join(import.meta.dirname, '../pahittat.ts'), 'utf8'));
-  assert.deepEqual(orden.filter((ord) => ord.toLowerCase() !== 'stadium'), []);
+  const orden = (kod: string) => hittaForbjudnaOrd(utanFaltet(kod));
+  const kod = readFileSync(join(import.meta.dirname, '../pahittat.ts'), 'utf8');
+  assert.deepEqual(orden(kod), []);
+  // Fältet och typen går bra, men aldrig ordet i en text som visas, i ett annat namn eller i en kommentar.
+  assert.deepEqual(orden("type A = { stadium: Stadium }; const a = ({ stadium, namn }: A) => ({ stadium, namn });"), []);
+  for (const text of ["'Välj stadium: vila'", '"Stadium, och sedan kort"', '`Ett stadium för ${namn}`', 'stadiumnamn', '// Ett stadium, och ett till']) {
+    assert.equal(orden(`${kod}\nconst text = ${text}`).length, 1, text);
+  }
 });

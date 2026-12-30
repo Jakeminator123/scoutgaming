@@ -160,6 +160,8 @@ test('studion får sina egna sidor, filer och anrop, med bara Scouts kaka och ut
     assert.ok([...svar.values()].every((varde) => !varde.includes(hemlighet) && !varde.includes('egen')), vag);
   }
   assert.equal(vidare(kor('/studio', { headers: { cookie: 'annan=1; __Host-spelare=a' } }), 'cookie'), null);
+  // Också den som är utloggad ser studions adress i svaret. Den skyddar inget: det gör studions egen prövning.
+  assert.equal(kor('/studio/4-gra-studio').get('x-middleware-rewrite'), `${STUDIO}/studio/4-gra-studio`);
 });
 
 test('studions sidor och anrop sparas aldrig, men de färdiga filerna får sparas', () => {

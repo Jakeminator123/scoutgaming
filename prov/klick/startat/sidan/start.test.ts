@@ -228,9 +228,9 @@ async function framme(sida: Page, vag: string, bas = adress): Promise<void> {
   if (!gick) throw new Error(`Sidan kom inte till ${vag}. Den blev kvar på ${new URL(sida.url()).pathname}.`);
 }
 const sidrubrik = (sida: Page): Promise<string> => sida.getByRole('heading', { level: 1 }).innerText();
-const loggaUt = async (sida: Page, till = '/'): Promise<void> => {
+const loggaUt = async (sida: Page, till = '/', bas = adress): Promise<void> => {
   await sida.getByRole('button', { name: 'Logga ut' }).click();
-  await framme(sida, till);
+  await framme(sida, till, bas);
 };
 /** Utan det som webbläsaren själv avbryter när sidan byts, som ikonen och förhämtade sidor. Frågan i en adress skrivs aldrig ut. */
 const riktiga = (fel: readonly string[]): string[] =>
@@ -445,6 +445,29 @@ test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /st
     for (const vag of [STUDION, `${STUDION}/1-input`]) assert.equal((await oppna(vag, cookie, utan)).utfall, '404', vag);
     // Till dess går alla fem stegen att klicka igenom i visningen, utan konto.
     for (const vag of ['', ...STEGEN.map((steg) => `/${steg}`)]) assert.equal((await oppna(`/visning/studio${vag}`, '', utan)).utfall, '200', vag);
+  } finally {
+    for (const ett of attStanga.toReversed()) await ett();
+  }
+});
+
+test('når studion inte sin databas kan den som bara har studion logga ut på felsidan', async () => {
+  const attStanga: (() => Promise<void>)[] = [];
+  try {
+    // Webben fungerar, och skickar till en studio som saknar sin inställning.
+    const { adress: trasig } = await oppnaWebben({ webb: databas.webb, studio: '', ca: databas.ca }, attStanga);
+    // Både inloggningen och rollvalet leder tillbaka till felsidan, så knappen måste finnas där.
+    const cookie = await kakaFor(extra('developer'), scout.losenord);
+    for (const vag of ['/logga-in', '/logga-in/roll']) assert.equal((await oppna(vag, cookie, trasig)).utfall, `307 ${STUDION}`, vag);
+    assert.equal((await oppna(STUDION, cookie, trasig)).utfall, '500');
+
+    chrome ??= await oppnaSida('about:blank');
+    const { sida, stang: stangFonster } = await chrome.nytt(`${trasig}/logga-in`, { sprak: 'sv-SE' });
+    await fyllOchSkicka(sida, extra('developer'), scout.losenord);
+    await framme(sida, STUDION, trasig);
+    assert.match(await sidrubrik(sida), /Något\s+gick fel/);
+    await loggaUt(sida, '/', trasig);
+    assert.deepEqual(await kaknamn(sida), []);
+    await stangFonster();
   } finally {
     for (const ett of attStanga.toReversed()) await ett();
   }
