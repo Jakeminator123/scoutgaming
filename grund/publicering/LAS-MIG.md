@@ -37,7 +37,9 @@ await transaktion(pool, async (tx) => {
 - **Spelbart är ett enda villkor,** `SPELBART` i `lagring/spelbart.ts`. Lobbyn, uppslaget, spelstarten, `oppet` och chefens lista läser samma text.
 - **Versionen går bara framåt.** Databasfil `030` nekar pekaren bakåt, och en version ändras aldrig.
 - **Bolaget väljer bakgrund och bord för sig** (`032`). Tomt betyder scenens egen.
-- **En återkallad eller avvecklad scen stoppar bara nya val.** Ett spel som redan använder den fortsätter, men en ny version av scenen får inte ge spelet en ny dealer, bakgrund eller ett nytt bord.
+- **En återkallad eller avvecklad scen stoppar bara nya val.** Ett spel som redan använder den fortsätter, men en ny version av scenen får inte ge spelet en ny dealer, bakgrund eller ett nytt bord. En stillbild har ingen dealer, så där räknas scenen själv som den.
+- **Dealerns slag i `Scenprov` prövas mot scenens rad.** Säger de olika blir svaret `ogiltigt`.
+- **Dealerns status prövas inte** (`draft`, `ready` eller `retired` i `studio.dealers`). Villkoret att bara en dealer med status `ready` är ett nytt val läggs i `lasBolagsval` och i dörren i samma leverans (5.3 PR 3a).
 - **Ett gammalt namn är upptaget för alltid,** också ett borttaget spels.
 - **Ett bolag vars adress en sida har tagit över** (`UPPTAGNA`) är inte med i den publika listan.
 - **Taken står i `tak.ts`:** 1000 bolag, 128 spel per bolag, 256 KB till lobbyn, 2 MB för chefens lista och tio gamla namn. För mycket är ett fel.

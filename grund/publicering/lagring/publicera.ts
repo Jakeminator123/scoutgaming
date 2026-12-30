@@ -118,6 +118,9 @@ type Innehall = { dealerId: string; backgroundId: string; tableDesignId: string 
 /** Scenerna som bolaget får välja ur. En avvecklad scen räknas som en återkallad. */
 const VALBAR = "t.revoked_at IS NULL AND c.status = 'active'";
 
+/** Dockan eller filmdealern. En stillbild har ingen, och då står scenen själv för den. Tom bara när scenversionen saknas. */
+const DEALER = 'coalesce(s.dealer_id, s.film_dealer_id, s.scene_id)';
+
 /**
  * Dealern, bakgrunden och bordet, var för sig: de ska finnas i en scen som bolaget får välja nu, eller redan visas av
  * spelets nuvarande version. En återkallad scen stoppar alltså bara nya val, men också när valet är null eller en senare
@@ -125,16 +128,16 @@ const VALBAR = "t.revoked_at IS NULL AND c.status = 'active'";
  */
 async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval): Promise<void> {
   const { rows: [nu] } = await tx.query<{ sceneId: string } & Innehall>(
-    `SELECT n.scene_id AS "sceneId", s.dealer_id AS "dealerId", coalesce(n.background_id, s.background_id) AS "backgroundId",
+    `SELECT n.scene_id AS "sceneId", ${DEALER} AS "dealerId", coalesce(n.background_id, s.background_id) AS "backgroundId",
        coalesce(n.table_design_id, s.table_design_id) AS "tableDesignId"
      FROM publish.game_versions n JOIN studio.scene_versions s ON s.scene_id = n.scene_id AND s.version = n.scene_version
      WHERE n.game_id = $1 AND n.version = $2`,
     [spel.id, spel.version],
   );
-  // Som text, för ett val med fel form är inget uuid. dealerId är tom bara när scenversionen saknas.
-  const { rows: [vald] } = await tx.query<{ valbar: boolean; dealerId: string | null } & Omit<Innehall, 'dealerId'>>(
-    `SELECT ${VALBAR} AS valbar, s.dealer_id AS "dealerId", coalesce($4, s.background_id::text) AS "backgroundId",
-       coalesce($5, s.table_design_id::text) AS "tableDesignId"
+  // Som text, för ett val med fel form är inget uuid.
+  const { rows: [vald] } = await tx.query<{ valbar: boolean; slag: string; dealerId: string | null } & Omit<Innehall, 'dealerId'>>(
+    `SELECT ${VALBAR} AS valbar, s.dealer_kind AS slag, ${DEALER} AS "dealerId",
+       coalesce($4, s.background_id::text) AS "backgroundId", coalesce($5, s.table_design_id::text) AS "tableDesignId"
      FROM publish.operator_scenes t JOIN studio.scenes c ON c.id = t.scene_id
      LEFT JOIN studio.scene_versions s ON s.scene_id = t.scene_id AND s.version = $3
      WHERE t.operator_id = $1 AND t.scene_id = $2`,
@@ -142,10 +145,12 @@ async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval):
   );
   if (!vald || (!vald.valbar && nu?.sceneId !== scen.sceneId)) throw new PubliceringsFel('scen_ej_tilldelad');
   if (vald.dealerId === null) throw new PubliceringsFel('scen_ej_godkand');
+  // Beviset säger ett annat slag än raden. Då är beviset fel, inte scenen, och kravBordsform har prövat fel slag.
+  if (vald.slag !== scen.dealer) throw new PubliceringsFel('ogiltigt');
 
   // bool_or är tom när bolaget inte har någon scen kvar att välja ur.
   const { rows: [fritt] } = await tx.query<Record<'dealer' | 'bakgrund' | 'bord', boolean | null>>(
-    `SELECT bool_or(s.dealer_id::text = $2) AS dealer, bool_or(s.background_id::text = $3) AS bakgrund,
+    `SELECT bool_or(${DEALER}::text = $2) AS dealer, bool_or(s.background_id::text = $3) AS bakgrund,
        bool_or(s.table_design_id::text = $4) AS bord
      FROM publish.operator_scenes t JOIN studio.scenes c ON c.id = t.scene_id JOIN studio.scene_versions s ON s.scene_id = t.scene_id
      WHERE t.operator_id = $1 AND ${VALBAR}`,

@@ -164,15 +164,17 @@ export function scenprov(andrat: Partial<Scenprov> = {}): Scenprov {
 
 /**
  * En egen scen med egen bakgrund och eget bord, inlagd som admin och tilldelad de bolag som anges. Resten är som i
- * fixturens första scen.
+ * fixturens första scen, med samma docka. Med film får scenen en egen filmdealer, godkänd och gjord för scenens bord men
+ * utan klipp: varken databasen eller publiceringen frågar efter dem. En stillbild har ingen dealer.
  */
 export async function egenScen(
   v: Varld,
-  u: { bolag?: readonly string[]; bordsform?: string } = {},
+  u: { bolag?: readonly string[]; bordsform?: string; dealer?: Scenprov['dealer'] } = {},
 ): Promise<{ sceneId: string; sceneVersion: number; backgroundId: string; tableDesignId: string }> {
   const nyRad = async (sql: string, varden: readonly unknown[]): Promise<string> =>
     (await v.admin.query<{ id: string }>(`${sql} RETURNING id`, varden)).rows[0]!.id;
   const { scen1 } = ID.scener;
+  const { bordsform = 'form-1', dealer = 'docka' } = u;
   // Kopian tar alla kolumner ur raden som fixturens första scen pekar på, och byter bara det som står i andrat.
   // En ny kolumn i tabellen fäller då inte hjälpen.
   const kopia = (tabell: string, pekare: string, andrat: string): string =>
@@ -185,16 +187,17 @@ export async function egenScen(
   );
   const tableDesignId = await nyRad(
     kopia('studio.table_designs', 'table_design_id', "jsonb_build_object('label', 'Eget bord', 'table_shape', $2::text)"),
-    [scen1, u.bordsform ?? 'form-1'],
+    [scen1, bordsform],
   );
   const sceneId = await nyRad("INSERT INTO studio.scenes (label, created_by) VALUES ('Egen scen', $1)", [ID.konton.scout]);
+  const utanDocka: Rad = { dealer_kind: dealer, dealer_id: null, dealer_version: null, bake_version: null };
+  let slaget: Rad = {};
+  if (dealer === 'film') slaget = { ...utanDocka, film_dealer_id: await nyFilmdealer(v, bordsform), film_dealer_version: 1 };
+  if (dealer === 'stillbild') slaget = { ...utanDocka, schedule_id: null, schedule_version: null };
   await v.admin.query(
-    `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id,
-       background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by)
-     SELECT $2::uuid, 1, s.dealer_id, s.dealer_version, s.bake_version, $3::uuid, $4::uuid, s.schedule_id, s.schedule_version,
-       s.chair_asset_id, s.still_asset_id, s.placement, s.created_by
-     FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
-    [scen1, sceneId, tableDesignId, backgroundId],
+    `INSERT INTO studio.scene_versions
+     SELECT (jsonb_populate_record(s, $2::jsonb)).* FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+    [scen1, JSON.stringify({ scene_id: sceneId, table_design_id: tableDesignId, background_id: backgroundId, ...slaget })],
   );
   for (const bolag of u.bolag ?? []) {
     await v.admin.query('INSERT INTO publish.operator_scenes (operator_id, scene_id, granted_by) VALUES ($1, $2, $3)', [
@@ -202,6 +205,20 @@ export async function egenScen(
     ]);
   }
   return { sceneId, sceneVersion: 1, backgroundId, tableDesignId };
+}
+
+/** En egen filmdealer med en godkänd version och samma schema som fixturens första scen. Fixturen har ingen att kopiera. */
+async function nyFilmdealer(v: Varld, bordsform: string): Promise<string> {
+  const { rows } = await v.admin.query<{ dealer_id: string }>(
+    `WITH d AS (
+       INSERT INTO studio.dealers (kind, slug, label) VALUES ('film', 'film-' || gen_random_uuid(), 'Egen filmdealer') RETURNING id
+     )
+     INSERT INTO studio.film_dealer_versions (dealer_id, version, table_shape, camera, schedule_id, schedule_version, review, reviewed_by, reviewed_at)
+     SELECT d.id, 1, $2, 'kamera-1', s.schedule_id, s.schedule_version, 'approved', $3, now()
+     FROM d, studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1 RETURNING dealer_id`,
+    [ID.scener.scen1, bordsform, ID.konton.scout],
+  );
+  return rows[0]!.dealer_id;
 }
 
 // Behörighetsraderna ---------------------------------------------------------------------------------------------

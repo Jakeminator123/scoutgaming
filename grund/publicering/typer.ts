@@ -44,7 +44,7 @@ export type Scenprov = {
   sceneVersion: number;
   godkand: boolean;
   rattighet: 'cleared' | 'unclear' | 'blocked';
-  /** Scenens dealerslag. */
+  /** Scenens dealerslag. Dörren prövar det mot scenens rad. */
   dealer: 'docka' | 'film' | 'stillbild';
   /** Formen på scenens eget bord. */
   bordsform: string;

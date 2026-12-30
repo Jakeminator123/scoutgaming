@@ -45,15 +45,17 @@ const lamnaTillbaka = (v: Varld, sceneId: string): Promise<unknown> =>
 const sattStatus = (v: Varld, sceneId: string, status: 'active' | 'retired'): Promise<unknown> =>
   v.admin.query('UPDATE studio.scenes SET status = $2 WHERE id = $1', [sceneId, status]);
 
-/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur. */
+/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur, med slag och schema. */
 async function nyScenversion(
   v: Varld, sceneId: string, version: number, andrat: { dealerUr?: string; backgroundId?: string; tableDesignId?: string } = {},
 ): Promise<void> {
   const { rows } = await v.admin.query(
-    `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id, background_id,
-       schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by)
-     SELECT s.scene_id, $2::int, d.dealer_id, d.dealer_version, d.bake_version, coalesce($4::uuid, s.table_design_id),
-       coalesce($5::uuid, s.background_id), s.schedule_id, s.schedule_version, s.chair_asset_id, s.still_asset_id, s.placement, s.created_by
+    `INSERT INTO studio.scene_versions
+     SELECT (jsonb_populate_record(s, jsonb_build_object(
+       'version', $2::int, 'table_design_id', coalesce($4::uuid, s.table_design_id), 'background_id', coalesce($5::uuid, s.background_id),
+       'dealer_kind', d.dealer_kind, 'dealer_id', d.dealer_id, 'dealer_version', d.dealer_version, 'bake_version', d.bake_version,
+       'film_dealer_id', d.film_dealer_id, 'film_dealer_version', d.film_dealer_version,
+       'schedule_id', d.schedule_id, 'schedule_version', d.schedule_version))).*
      FROM studio.scene_versions s JOIN studio.scene_versions d ON d.scene_id = coalesce($3::uuid, s.scene_id) AND d.version = 1
      WHERE s.scene_id = $1 AND s.version = 1 RETURNING version`,
     [sceneId, version, andrat.dealerUr ?? null, andrat.tableDesignId ?? null, andrat.backgroundId ?? null],
@@ -433,19 +435,92 @@ test('en avvecklad scen stoppar nya val precis som en återkallad', async (t) =>
   await publicera(v, aktor, { ...iScenen, gameId: spel.id });
 });
 
+test('en filmscen och en stillbildsscen går att publicera, men bara i bolaget som har dem', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  for (const [nr, dealer] of (['film', 'stillbild'] as const).entries()) {
+    const [{ sceneId }, utanfor] = [await egenScen(v, { bolag: [A], dealer }), await egenScen(v, { bolag: [B], dealer })];
+    const expectedRevision = nr + 1;
+    await nekas(v, aktor, 'scen_ej_tilldelad', { scenprov: scenprov({ sceneId: utanfor.sceneId, dealer }), expectedRevision }, dealer);
+    const { version } = await publicera(v, aktor, { scenprov: scenprov({ sceneId, dealer }), expectedRevision });
+    assert.equal((await versionen(v, oppet, version)).scene_id, sceneId, dealer);
+  }
+});
+
+test('en återkallad filmscen: spelet behåller filmdealern, men en ny version ger ingen ny', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const [egen, annan] = [await egenScen(v, { bolag: [A], dealer: 'film' }), await egenScen(v, { bolag: [A], dealer: 'film' })];
+  const scenversion = (sceneVersion: number, expectedRevision: number): Andrat =>
+    ({ scenprov: scenprov({ sceneId: egen.sceneId, sceneVersion, dealer: 'film' }), expectedRevision });
+  await publicera(v, aktor, scenversion(1, 1));
+  for (const { sceneId } of [egen, annan]) await aterkalla(v, sceneId);
+  await nyScenversion(v, egen.sceneId, 2, { dealerUr: annan.sceneId });
+  await nyScenversion(v, egen.sceneId, 3);
+  await nekas(v, aktor, 'scen_ej_tilldelad', scenversion(2, 2), 'en annan filmdealer');
+  await publicera(v, aktor, scenversion(3, 2));
+  await nekas(v, aktor, 'scen_ej_tilldelad', { ...scenversion(3, 1), gameId: pausat }, 'ett spel med en annan scen');
+
+  // Filmdealern går när den också finns i en scen som bolaget har.
+  await lamnaTillbaka(v, annan.sceneId);
+  await publicera(v, aktor, scenversion(2, 3));
+});
+
+test('en återkallad stillbildsscen: scenen står för dealern, så samma scen går men ingen annan och ingen docka', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const [egen, annan] = [await egenScen(v, { bolag: [A], dealer: 'stillbild' }), await egenScen(v, { bolag: [A], dealer: 'stillbild' })];
+  const stillbild = (sceneId: string, sceneVersion: number, expectedRevision: number): Andrat =>
+    ({ scenprov: scenprov({ sceneId, sceneVersion, dealer: 'stillbild' }), expectedRevision });
+  await publicera(v, aktor, stillbild(egen.sceneId, 1, 1));
+  for (const sceneId of [egen.sceneId, annan.sceneId, scen1]) await aterkalla(v, sceneId);
+  await nyScenversion(v, egen.sceneId, 2);
+  await nyScenversion(v, egen.sceneId, 3, { dealerUr: scen2 });
+  await nyScenversion(v, scen1, 3, { dealerUr: egen.sceneId });
+  await nekas(v, aktor, 'scen_ej_tilldelad', stillbild(annan.sceneId, 1, 2), 'en annan stillbildsscen');
+  await publicera(v, aktor, stillbild(egen.sceneId, 2, 2));
+  await nekas(v, aktor, 'scen_ej_tilldelad', {
+    scenprov: scenprov({ sceneId: egen.sceneId, sceneVersion: 3 }), expectedRevision: 3,
+  }, 'en docka i stället för stillbilden');
+
+  await lamnaTillbaka(v, annan.sceneId);
+  // Stillbilden i en annan scen gör inte den här fri.
+  await nekas(v, aktor, 'scen_ej_tilldelad', { ...stillbild(scen1, 3, 1), gameId: pausat }, 'en stillbild i stället för dockan');
+  await publicera(v, aktor, stillbild(annan.sceneId, 1, 3));
+});
+
+test('beviset ska säga samma dealerslag som scenens rad, åt alla håll', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const { tableDesignId } = await egenScen(v, { bolag: [A], bordsform: 'form-2' });
+  const slagen = ['docka', 'film', 'stillbild'] as const;
+  for (const slag of slagen) {
+    const { sceneId } = await egenScen(v, { bolag: [A], dealer: slag });
+    for (const dealer of slagen.filter((ett) => ett !== slag)) {
+      await nekas(v, aktor, 'ogiltigt', { scenprov: scenprov({ sceneId, dealer }) }, `${slag} som ${dealer}`);
+      if (slag !== 'film') continue;
+      // Annars går kravet på bordets form att komma förbi.
+      await nekas(v, aktor, 'ogiltigt', { tableDesignId, scenprov: scenprov({ sceneId, dealer, valtBordsform: 'form-2' }) }, `film som ${dealer}, annan form`);
+    }
+  }
+});
+
 test('bordets form: formen och valet hör ihop, och en filmad dealer behöver samma form', async (t) => {
   const v = await varld(t);
   const aktor = await v.aktor('aAdmin');
   const { tableDesignId } = await egenScen(v, { bolag: [A], bordsform: 'form-2' });
+  const { sceneId: film } = await egenScen(v, { bolag: [A], dealer: 'film' });
+  const { sceneId: filmForm2 } = await egenScen(v, { bolag: [A], dealer: 'film', bordsform: 'form-2' });
+  const { sceneId: stillbild } = await egenScen(v, { bolag: [A], dealer: 'stillbild' });
   await nekas(v, aktor, 'ogiltigt', { tableDesignId }, 'ett valt bord utan form');
   await nekas(v, aktor, 'ogiltigt', { scenprov: scenprov({ valtBordsform: 'form-1' }) }, 'en form utan valt bord');
-  await nekas(v, aktor, 'ogiltigt', { tableDesignId, scenprov: scenprov({ dealer: 'film', valtBordsform: 'form-2' }) }, 'film med en annan form');
+  await nekas(v, aktor, 'ogiltigt', { tableDesignId, scenprov: scenprov({ sceneId: film, dealer: 'film', valtBordsform: 'form-2' }) }, 'film med en annan form');
 
   const gar: readonly Andrat[] = [
-    { tableDesignId, scenprov: scenprov({ dealer: 'film', bordsform: 'form-2', valtBordsform: 'form-2' }) },
+    { tableDesignId, scenprov: scenprov({ sceneId: filmForm2, dealer: 'film', bordsform: 'form-2', valtBordsform: 'form-2' }) },
     { tableDesignId, scenprov: scenprov({ dealer: 'docka', valtBordsform: 'form-2' }) },
-    { tableDesignId, scenprov: scenprov({ dealer: 'stillbild', valtBordsform: 'form-2' }) },
-    { scenprov: scenprov({ dealer: 'film' }) },
+    { tableDesignId, scenprov: scenprov({ sceneId: stillbild, dealer: 'stillbild', valtBordsform: 'form-2' }) },
+    { scenprov: scenprov({ sceneId: film, dealer: 'film' }) },
   ];
   for (const [nr, andrat] of gar.entries()) assert.equal((await publicera(v, aktor, { ...andrat, expectedRevision: nr + 1 })).version, nr + 3);
 });
