@@ -236,6 +236,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   tables_game: 'tables_game_table_no börjar med game_id',
   tables_game_version: 'tables_game_table_no börjar med game_id',
   tables_open_round: 'primärnyckeln är id',
+  upload_permits_created_by_fkey: ALDRIG_RADERAD,
 };
 
 test('varje främmande nyckel har ett index eller ett skrivet skäl', async (t) => {

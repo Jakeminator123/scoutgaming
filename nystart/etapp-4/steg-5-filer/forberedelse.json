@@ -1,0 +1,78 @@
+{
+  "filer": [
+    "grund/filer/package.json",
+    "grund/filer/LAS-MIG.md",
+    "grund/filer/index.ts",
+    "grund/filer/typer.ts",
+    "grund/filer/fel.ts (färdig)",
+    "grund/filer/format.ts (färdig)",
+    "grund/filer/prov/format.test.ts (9 prov)",
+    "grund/filer/lager.ts (bara signatur)",
+    "grund/filer/publikt.ts (bara signatur)",
+    "grund/filer/aterprov.ts (bara signatur)",
+    "grund/filer/lokal.ts (bara signatur)",
+    "grund/filer/register.ts (bara signaturer)",
+    "grund/filer/tillstand.ts (bara signaturer)",
+    "grund/databas/schema/031-uppladdningar.sql",
+    "grund/databas/roller/03-rattigheter.sql",
+    "grund/databas/roller/matris.ts",
+    "grund/databas/prov/schema-baslinje.test.ts",
+    "granser.json",
+    "package-lock.json"
+  ],
+  "beroenden": [
+    "Inga externa paket.",
+    "@scout/grund-filer läser @scout/grund-databas 0.0.0, och @scout/prov-databas 0.0.0 och @scout/prov-fixtur 0.0.0 under devDependencies.",
+    "package-lock.json: bara posterna grund/filer och node_modules/@scout/grund-filer är nya."
+  ],
+  "granser": [
+    "rena: \"grund/filer/format.ts\" sist i listan",
+    "aldrig_i_webblasaren, efter \"grund/databas\": \"grund/filer/index.ts\", \"grund/filer/lager.ts\", \"grund/filer/register.ts\", \"grund/filer/tillstand.ts\", \"grund/filer/publikt.ts\"",
+    "tabeller, efter studio.scene_files: \"studio.upload_permits\": { \"agare\": \"grund/filer\", \"lasare\": [] }"
+  ],
+  "andrade_rader_i_grund_databas": {
+    "roller/03-rattigheter.sql, under rubriken Steg 5": [
+      "  -- Tillstånden stryks aldrig av en tjänst: raderingen räknar också de använda och utgångna.",
+      "  GRANT SELECT, INSERT, UPDATE (finished_at) ON studio.upload_permits TO studio;",
+      "  GRANT SELECT ON studio.upload_permits TO dealerworker;"
+    ],
+    "roller/matris.ts, MATRIS, under rubriken Steg 5": [
+      "  'studio.upload_permits': {",
+      "    studio: { SELECT: true, INSERT: true, UPDATE: ['finished_at'] },",
+      "    dealerworker: { SELECT: true },",
+      "  },"
+    ],
+    "prov/schema-baslinje.test.ts, sist i UTAN_INDEX": [
+      "  upload_permits_created_by_fkey: ALDRIG_RADERAD,"
+    ]
+  },
+  "kontroller": {
+    "grona": [
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node prov/databas/kor.ts grund/filer (9 av 9)"
+    ],
+    "roda": [
+      "node prov/databas/kor.ts grund/databas: 178 av 180. Två prov i prov/schema-studio.test.ts faller på den nya spärren assets_person_private, se till_ledaren."
+    ],
+    "dessutom": [
+      "Provat i en tillfällig fil: TypeScript nekar en Fil till lamnaUt och ett påhittat Filprov."
+    ]
+  },
+  "till_byggarna": [
+    "Signaturerna är export declare utan kropp. Delen som äger filen ersätter dem med riktig kod.",
+    "index.ts går att typkontrollera direkt men att ladda först när ingen declare finns kvar. Importera filerna med relativ sökväg i egna prov så länge.",
+    "fel.ts, format.ts, typer.ts och index.ts är klara att använda. Behöver del B en ändring där skrivs den i kvittot.",
+    "Del A skapar cache.ts, utlamning.ts och leverantor.ts själv.",
+    "provaFilpost ger null utan skäl. Den som ska svara for_stor, fel_typ eller felformad prövar storlek och typ för sig, före filsokvag.",
+    "Kör inte npm install."
+  ],
+  "till_ledaren": [
+    "Behövs för grönt i grund/databas: hjälpen fil() i grund/databas/prov/schema-studio.test.ts, rad 28, har slaget 'personer' som förval och lägger sådana filer i repo och public. Det nekar 031 numera. Byt på den raden kind: 'personer' mot kind: 'bakgrunder'. Provat i en tillfällig kopia: 11 av 11 gröna. Jag har inte ändrat filen, eftersom steg 1 rättas i en annan arbetskopia.",
+    "Avvikelse från plan.md avsnitt 7 punkt 5: skalen kastar inte FilFel('lagring') utan är export declare, eftersom uppdraget säger bara typen och ingen påhittad kropp. Samma sätt som i steg 1 och 2. Hopsättningen söker efter 'export declare' i grund/filer, och noll träffar ska finnas kvar.",
+    "UTAN_INDEX står i grund/databas/prov/schema-baslinje.test.ts, inte i roller/matris.ts som avgörandet säger. Raden är inlagd där.",
+    "Vid krock i package-lock.json: ta mains fil och kör npm install."
+  ]
+}

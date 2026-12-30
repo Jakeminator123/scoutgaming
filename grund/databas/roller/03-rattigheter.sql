@@ -195,6 +195,10 @@ BEGIN
 
   -- ==== Steg 5: publicering och filer (030 till 039) ===========================================================
 
+  -- Tillstånden stryks aldrig av en tjänst: raderingen räknar också de använda och utgångna.
+  GRANT SELECT, INSERT, UPDATE (finished_at) ON studio.upload_permits TO studio;
+  GRANT SELECT ON studio.upload_permits TO dealerworker;
+
   -- ==== Steg 6: spelbordet (040 till 049) ======================================================================
 
   -- ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) =====================================================================

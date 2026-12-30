@@ -53,7 +53,7 @@
     "grund/publicering": { "laser": ["grund/bolag"] },
     "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"], "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] }
   },
-  "rena": ["spel/*/karna", "spel/*/kontrakt"],
+  "rena": ["spel/*/karna", "spel/*/kontrakt", "grund/filer/format.ts"],
   "utan_egen_slump": ["spel/*/spelbord", "grund/spelbord", "tjanster/spelserver"],
   "aldrig_i_webblasaren": [
     "spel/*/karna",
@@ -62,6 +62,11 @@
     "grund/planbok",
     "grund/spelbord",
     "grund/databas",
+    "grund/filer/index.ts",
+    "grund/filer/lager.ts",
+    "grund/filer/register.ts",
+    "grund/filer/tillstand.ts",
+    "grund/filer/publikt.ts",
     "grund/ingress",
     "pg",
     "node:*"
@@ -109,6 +114,7 @@
 
     "studio.assets": { "agare": "grund/filer", "lasare": ["innehall/*"] },
     "studio.scene_files": { "agare": "grund/filer", "lasare": ["grund/publicering"] },
+    "studio.upload_permits": { "agare": "grund/filer", "lasare": [] },
     "studio.persons": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_inputs": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
