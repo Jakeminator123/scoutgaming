@@ -37,10 +37,13 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 | Domän `croupier-lab-ui.vercel.app` | – | Gammal adress, kvar i `scoutgaming` | Följer projektet | Tas bort (förslag; målbilden nämner den inte) | 7 | N, 11 nov; panelen läst 29 okt |
 | Projekt `scoutgaming-preview` | `prj_7dgyvW5zakx1qJ8YaH5pueVTVi14` | Används inte av den nya produkten | Nej, bara från grenen `preview` | Raderas | 7 | E, 7 nov; S, 18 nov; inte läst mot tjänsten |
 | Domän `preview.scoutgaming.tech` | – | Enda domänen i `scoutgaming-preview` | Nej | Raderas med projektet | 7 | R, läst 4 nov |
+| Nytt projekt för studion (`ytor/studio`) | Finns inte än | – | Ska vara ja, från `main` | Skapas när 5.0 PR 4 behöver det, och ledaren säger till då. Har ägarens ja (29 dec). Egna miljövariabler, så studion aldrig läser webbens nycklar | 5 | P, 30 dec |
+
+**Utrullningen föll en gång, 30 december, och är rättad.** Efter #1349 (etapp 4 steg 7, del 0a, B och C) tömde webbens `npm ci` mappen `node_modules` efter kanalens installation, och bygget föll med `ENOENT` på ett arbetsytepaket. Produktionen låg kvar på förra commiten. #1351 rättade det: båda tjänsterna i `vercel.json` har samma `installCommand`. Efter #1351, #1344 och #1352 är utrullningen grön, och `/shared-room/halsa` visar rätt commit (läst mot Vercel efter mergen; P, 30 dec). Ett prov för de två installationerna byggs som formregel i `verktyg/form.ts`, i en egen PR.
 
 ## Render
 
-Alla tjänster ligger i Frankfurt utom `scoutgaming-preview-engine`, vars region inte står i källorna.
+Alla tjänster ligger i Frankfurt utom `scoutgaming-preview-engine`, vars region inte står i källorna. Ägaren har sagt att han själv har stängt några gamla tjänster (P, 30 dec). Vilka det är är inte läst mot Render, så lägena i tabellen är de som källorna ger.
 
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
@@ -51,8 +54,8 @@ Alla tjänster ligger i Frankfurt utom `scoutgaming-preview-engine`, vars region
 | `scoutgaming-preview-engine` | `srv-dbf61l0m7kps73ft7mk0` | Pausad | Nej, följer grenen `preview` | Raderas | 7 | P, 29 dec; J, 6 nov |
 | `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas. | senast 7 | T, 29 dec; F och O för pris och disk |
 | `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas samtidigt som `croupier-lab-director` | senast 7 | T, 29 dec; F och O för pris och disk |
-| Ny spelserver | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas; ny kostnad | 4 | B, 29 dec |
-| Ny dealerworker | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när minnesbehovet är mätt; ny kostnad | 6 | B, 29 dec |
+| Ny spelserver, `spelserver`, en web service | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när steg 7 rullas ut, och ledaren säger till innan. Ny kostnad. Ägarens ja (30 dec) täcker tjänsten, dess miljövariabler och den första utrullningen, som en åtgärd. Senare ändringar kräver nytt ja | 4, steg 7 | B, 29 dec; P, 30 dec |
+| Ny dealerworker | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när minnesbehovet är mätt. Ny kostnad: ägarens ord om kostnaden (30 dec) gäller Render i stort, också den här tjänsten, men att skapa den kräver hans ja då | 6 | B, 29 dec; P, 30 dec |
 
 ## Neon
 
@@ -93,7 +96,7 @@ De tre lagren finns kvar och är tomma. Alla ligger hos teamet `scoutgaming` på
 
 ## RunPod
 
-**Ägarens beslut 29 december: `moving-gpu-worker` raderas inte, och hålls uppe tills vidare.** Paketet, GPU-platserna som kör det, mallarna, läsnyckeln och nycklarna raderas inte i etapp 7. Ägaren nämnde bara workern; att mallarna, läsnyckeln, nycklarna och den äldre platsen räknas dit är ledarens tolkning. Platserna har 0 som högsta antal arbetare: de står kvar, men kör inget förrän talet höjs. Inget av det rörs utan ett nytt ord från ägaren.
+**Ägarens beslut 29 december: `moving-gpu-worker` raderas inte, och hålls uppe tills vidare.** Paketet, GPU-platserna som kör det, mallarna, läsnyckeln och nycklarna raderas inte i etapp 7. Ägaren nämnde bara workern; att mallarna, läsnyckeln, nycklarna och den äldre platsen räknas dit är ledarens tolkning. Platserna har 0 som högsta antal arbetare: de står kvar, men kör inget förrän talet höjs. Ledarens avgörande 30 december: hela GPU-kedjan behålls tills ägaren säger annat, också platsen där munrörelserna provas. Inget av det rörs utan ett nytt ord från ägaren.
 
 Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 december, och inga poddar körde (T). Id:na är från 11 november. Platser och mallar som skapats senare saknas här. Där inget annat står ligger platsen på ägarens konto, som scoutgaming använder. Platsernas namn innehåller dealrarnas namn och skrivs därför inte ut.
 
@@ -109,6 +112,7 @@ Alla scoutgamings platser hade 0 varma arbetare och 0 som högsta antal den 29 d
 | Mall till dealerplats 5 | `smtrv35r4l` | Bokförd till platsen | Nej | Behålls tills vidare (ägaren, 29 dec) | – | I, läst 11 nov |
 | Äldre mall till en plats som raderades 10 november | `5dkkc3wolw` | Saknas i inventeringen 11 november; kan vara borta | Nej | Läses; behålls tills vidare (ägaren, 29 dec) | – | N, läst 30 okt |
 | Läsnyckeln till GitHub-paketet, sparad hos RunPod | Id saknas i källorna | Används när en plats startar | Nej | Behålls tills vidare (ägaren, 29 dec): platserna behöver den för att starta | – | I, 11 nov; inte läst mot tjänsten |
+| GPU-plats där munrörelserna provas | Id saknas i källorna | Finns, enligt ägaren | Nej | Behålls: inget raderas utan ägarens nya ord (ledarens avgörande 30 dec) | – | P, 30 dec; inte läst mot tjänsten |
 | Ett labbs plats och dess mall, **på samma konto** | Utan id; `docs/operations/IMAGES.md` i historiken | **Rörs inte, någonsin** | Nej | Inget. Jämför id innan något på kontot raderas. | – | I och X, 11 nov |
 | Två platser och tre mallar på ett annat konto | Utan id; `docs/operations/IMAGES.md` i historiken | **Rörs inte** | Nej | Inget | – | I, 11 nov |
 
@@ -142,19 +146,19 @@ Källorna har inga konto-id:n för de här tjänsterna. Namnen på alla gamla mi
 |---|---|---|---|---|---|---|
 | Miljövariabler i Vercel och Render | – | Finns kvar | Nej. I Render kan en ändring starta en deploy. | De nya får namn utan `CROUPIER_`; de gamla tas bort, utom nycklarna till RunPod | 4 och 7 | B, 29 dec |
 | Meshy | – | Används av games | Nej | Egen nyckel i dealerworkern, med köptak | 6 | B, 29 dec |
-| Resend, mejl (`RESEND_API_KEY`) | – | Nyckeln sätts i Vercel | Nej | Behövs i den nya produkten | 4 | N, 11 nov; F, 29 dec; inte läst mot tjänsten |
+| Resend, mejl (`RESEND_API_KEY`) | – | Nyckeln sätts i Vercel. Mejlen går troligen genom Resend, enligt ägaren (30 dec). Det är inte läst mot tjänsten | Nej | Behövs i den nya produkten. Inget nytt konto. Kontot läses mot tjänsten före 5.0 PR 3b | 4 | N, 11 nov; F, 29 dec; P, 30 dec; inte läst mot tjänsten |
 | OpenAI (`OPENAI_API_KEY`, `OPENCLAW_MODEL_API_KEY`) | – | Sätts i Vercel och `croupier-lab-openclaw` | Nej | Nycklarna tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | ElevenLabs (`ELEVENLABS_API_KEY`) | – | Sätts i spelmotorerna och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Cartesia (`CARTESIA_API_KEY`) | – | Sätts i spelmotorn; en oanvänd post kan finnas i Vercel | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | Runway (`RUNWAY_API_KEY`) | – | Sätts i Vercel och jobbworkern | Nej | Nyckeln tas bort | 7 | N, 11 nov; inte läst mot tjänsten |
 | RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Sätts i spelmotorn; för jobbworkern står nyckeln som inte satt | Nej | Behålls så länge GPU-platserna står kvar. De sätts i dag i den gamla spelmotorn, som raderas i etapp 7: nyckeln flyttas då till den tjänst som ska anropa workern, eller skapas ny när den behövs | – | N, 11 nov; inte läst mot tjänsten |
-| GitGuardian | – | Styrs i tjänsten, inte i repot | Söker i varje PR | Behålls | – | P, 29 dec |
+| GitGuardian | – | Styrs i tjänsten, inte i repot. Ingen obligatorisk check, stoppar ingen merge. Om den redan är bortkopplad är inte läst | Nej. Söker i varje PR tills den är bortkopplad | Kopplas bort (ägaren, 30 dec). Blir den röd till dess läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts` | – | P, 30 dec; inte läst mot tjänsten |
 
 Återkalla en nyckel hos leverantören först när inget annat projekt använder den. Det är inte kontrollerat för någon av dem.
 
 ## Källor
 
-Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senaste ändring. Alla filer lästes 29 december 2026.
+Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senaste ändring. Alla filer lästes 29 december 2026, och P lästes om 30 december.
 
 | Beteckning | Fil | Ändrad |
 |---|---|---|
@@ -170,7 +174,7 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | M | `docs/plans/MILJOER.md` | 11 november |
 | N | `docs/operations/ENVIRONMENT-VARIABLES.md` | 11 november |
 | O | `services/openclaw/lab/render.yaml` | 31 oktober |
-| P | `nystart/PROTOKOLL.md` | 29 december |
+| P | `nystart/PROTOKOLL.md` | 30 december |
 | R | `docs/plans/REN-PRODUKTION.md` | 7 november |
 | S | `START-HERE.md` | 18 november |
 | T | `nystart/tomning.md`, kvittot på tömningen | 29 december |

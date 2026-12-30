@@ -7,7 +7,7 @@
 **Slutsats.** Steget blir ett paket, `grund/planbok`, med fem dörrar och två databasfunktioner. Reglerna i dagens plånbok flyttas i sak, men beloppen är hela ören från början och varje utbetalning går genom en enda metod som också skriver avräkningen. Allt som inte rör databasen kan byggas nu; alla prov mot databasen väntar på steg 1.
 
 - Skriven mot facit på commit `09a3002b`, `MALBILD.md`, `malbild/datamodell.md`, `malbild/skyddsnat.md` och `flyttlista/LISTA.md`.
-- Koden är läst. Inget prov är kört.
+- Koden är läst. Inget prov var kört när planen skrevs. Steget byggs sedan 30 december, mot steg 1:s arbetskopia.
 - Dörrarna i steg 1 och 2 är avstämda i `dorrar.md`. Grundschemat är läst.
 - Databastyperna är steg 1:s: `Tx`, `Las`, `transaktion`, `saktDatabasfel`.
 - `bord/` är kort för `services/game/games/blackjack/table/`.
@@ -205,7 +205,7 @@ export type SpelarkontoKod =
   | "stangt"          // 409, stängt konto öppnas aldrig
   | "pagaende_spel"   // 409
   | "nekad";          // 403, aktören är inte ett aktivt Scout-konto med rätt roll
-export class SpelarkontoFel extends SakertFel { readonly kod: SpelarkontoKod }   // basklassen ur grund/databas
+export class SpelarkontoFel extends SakertFel { declare readonly kod: SpelarkontoKod }   // basklassen ur grund/databas
 ```
 
 - Databasfunktionerna kastar `23505` eller `23514` med ett namn i `CONSTRAINT`. `konto.ts` läser namnet i `saktDatabasfel(fel).regel`. Ett `RAISE` utan felkod blir P0001 och därmed 503.
@@ -284,11 +284,11 @@ Den används av proven i steg 3, 6 och 7 och av driftkontrollen i etapp 7. En dr
 | Baslinjen | Triggrarna kastar `23514` med namngivna spärrar: `wallet_balance_guard`, `wallet_account_guard`, `wallet_reservation_guard`, `wallet_hand_guard`, `account_closed_is_final`, `player_identity_guard`. Nyckeln i ledgern heter `ledger_source_key` och ger `23505`. | A, B |
 | Baslinjen | Statusbyte på `players` följer med till `accounts` och höjer `epoch` | B |
 | `prov/databas` (steg 1) | `nyProvdatabas(t)` med `.som(roll)`, som ger en ny pool varje gång, och `.admin`. `nyPglite(t)` räcker där inget lås provas | A–D |
-| `prov/fixtur` (steg 1) | Scout, två bolag, ett avstängt bolag, två spelare per bolag, två valutor, ett spel per bolag, ett bord och en runda, fast klocka | A–D |
+| `prov/fixtur` (steg 1) | Scout, två bolag, ett avstängt bolag, två spelare per bolag, två valutor, ett spel per bolag, ett bord och en runda, fast klocka. Ett prov som behöver ett eget bord lägger in det som `.admin`, eftersom ingen tjänsteroll kan skapa bord före `040`. | A–D |
 | `grund/slump`, spelkärnan (steg 2) | Behövs inte | – |
 | `grund/konton`, `grund/bolag` (steg 4) | Behövs inte. Funktionerna läser kontot och bolaget i databasen. | – |
 
-Punkterna 1, 2, 3, 6, 10, 11 och 14 i `dorrar.md`, avsnitt 6, måste vara inne före det här steget. Utan punkt 11 blir steg 1:s egna prov röda så fort `010` finns.
+Punkterna 1, 2, 3, 6, 10, 11 och 14 i `dorrar.md`, avsnitt 6, som steget behöver, är gjorda i steg 1:s bygge. Punkt 11: installationens prov använder hela den riktiga serien som grund, så steg 1:s egna prov håller när `010` finns.
 
 ### Rättigheter som rollmatrisen måste ge
 
@@ -303,6 +303,8 @@ Punkterna 1, 2, 3, 6, 10, 11 och 14 i `dorrar.md`, avsnitt 6, måste vara inne f
 - En reservation byter aldrig spelare, bord eller slag. Det håller triggern `wallet_reservation_guard` ("Reservationens identitet är fast"), och steg 1 har redan provet. Därför räcker rätten på hela raden.
 - `webb` läser inte reservationerna. Målbilden nämner bara saldo, ledger och avräkning, och rollfilen i steg 1 följer den. Fältet `reserverat` i spelarlistan utgår därför.
 - Tabellen finns redan i `03-rattigheter.sql`. Steget lägger bara till körrätten för de två funktionerna, i den filen och i `FUNKTIONER` i `matris.ts`, under rubriken steg 3. Ledaren gör det i samma commit som `010` och `011`.
+- De två funktionerna skrivs också i `MED_AGARENS_RATT` i `schema-baslinje.test.ts`, i samma ändring som SQL-filen. Annars fäller steg 1:s prov dem.
+- Ett nytt undantag från de hårda gränserna i `roller-matris.test.ts` är ett beslut för ledaren, inte en rättning av provet. Startkrediten skapas av `create_player` och behöver inget undantag.
 
 ## 4. Proven
 

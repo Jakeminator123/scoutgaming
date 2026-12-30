@@ -270,7 +270,7 @@ Var varje fil som bärs över hamnar, och i vilket steg. Skriven av [flyttkoll.m
 | `.github/workflows/product-container-check.yml` | `.github/workflows/ci.yml` | skriv om | Blir jobbet spelserver i ci.yml, körs på varje PR och räknas i CI; avbilden startas utan nät och underkänns om prov, fixturer eller medier följt med. |
 | `services/game/access/partner-operator.mjs` | `grund/bolag` | skriv om | Skrivs om till regeln att spelarens bolag är spelets bolag eller Scout och att båda är aktiva; nyckelfunktionerna försvinner, så prövningen i grund/konton (steg 4) får inte läsa filen. |
 | `ops/cloud/vercel-ingress.mjs` | `grund/ingress` | bind om | Klipp talets väg, bokmärken, Lab-sessionen, roulette och HTML-vägen för /blackjack; då faller importerna av operator-slug och game-entry, som grund/ingress inte får läsa. |
-| `packages/navigation/server/platform-routing.mjs` | `grund/ingress`, `ytor/webb` | skriv om | Bara backendPlatformPath och platformBackendHeaders hör hit; sidornas omdirigering (platformRoute) går till ytor/webb i etapp 5, steg 2, och spelbordets adressform skickas in utifrån. |
+| `packages/navigation/server/platform-routing.mjs` | `grund/ingress`, `ytor/webb` | skriv om | Bara backendPlatformPath och platformBackendHeaders hör hit; sidornas omdirigering (platformRoute) går till ytor/webb i etapp 5, steg 2. Spelbordets adressform skickas inte in: bordets adress når aldrig spelservern, och ingressen känner bara bordets id. |
 | `packages/server-transport/configuration.mjs` | `grund/ingress` | flytta | Hemligheten är minst 32 tecken och de två adresserna är exakta och olika; namnen på inställningarna tappar prefixet CROUPIER_. |
 | `packages/server-transport/paths.mjs` | `grund/ingress` | bind om | Talets och läppsynkens vägar (rad 1-5 och 25-28) och frågetilläggen för tal (rad 19) stryks samtidigt i alla läsare. |
 | `ops/cloud/test/vercel-ingress.test.mjs` | `grund/ingress/prov`, `tjanster/spelserver/prov` | bind om | Signaturfallen går till grund/ingress och fallen som startar createCloudGateway till spelservern, eftersom grund inte får läsa tjanster. |
@@ -552,8 +552,8 @@ Var varje fil som bärs över hamnar, och i vilket steg. Skriven av [flyttkoll.m
 
 | Dagens fil | Ny plats | Sätt | Not |
 |---|---|---|---|
-| `apps/admin/lib/studio-jobs-store.mjs` | `grund/jobb` | skriv om | Facit är enqueue, enqueueMany, get, list och requestCancel; två samtidiga klick ger ett jobb, och snabbkedja, tal och GPU-platser stryks. |
-| `packages/studio-registry/server/studio-jobs-contract.mjs` | `grund/jobb` | skriv om | Ett betalt jobb har ett enda försök; jobbtyperna för film, tal och GPU stryks, och hemligheter måste tas bort ur feltexten. |
+| `apps/admin/lib/studio-jobs-store.mjs` | `grund/jobb` | skriv om | Facit är enqueue, enqueueMany, get, list och requestCancel; två samtidiga klick ger ett jobb, och snabbkedja, tal och GPU-platser stryks. Strykningen av GPU-platserna väntar på ägarens ord: GPU-kedjan behålls tills han säger annat. |
+| `packages/studio-registry/server/studio-jobs-contract.mjs` | `grund/jobb` | skriv om | Ett betalt jobb har ett enda försök; jobbtyperna för film, tal och GPU stryks, och hemligheter måste tas bort ur feltexten. Strykningen av jobbtyperna väntar på ägarens ord: GPU-kedjan behålls tills han säger annat. |
 | `services/studio-worker/lib/queue.mjs` | `grund/jobb` | skriv om | Ett jobb hämtas av högst en worker, och en worker som tappat jobbet kan aldrig skriva över det (worker_id och försöksnummer). |
 | `test/fixtures/studio-job-queue-sql-checks.mjs` | `grund/jobb/prov` | skriv om | Två workers får aldrig samma jobb, en worker som tappat jobbet kan inte skriva över det och övergivna jobb köas om; skrivs som vanliga test() mot jobs. |
 | `services/studio-worker/lib/config.mjs` | `tjanster/dealerworker`, `grund/databas` | skriv om | SHUTDOWN, workerKey och rollkontrollen vid start överlever; rollfrågan (rad 101-106) är SQL och måste ligga i grund/databas. |

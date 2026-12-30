@@ -1,6 +1,6 @@
 # Etapp 5, steg 2: spelarens webb och spelbordets klient (förplan)
 
-**Slutsats.** Bygg ett platt bord först: kort, marker och knappar utan 3D. Då går spelet att spela innan dockan finns, och kravet "spelbart med 3D-filen blockerad" är uppfyllt från första handen i stället för att bli en reserv på slutet. Dockan och filmen läggs sedan ovanpå samma läge och kan aldrig hålla kvar en knapp eller ett kort. Nio PR:er och ett förarbete. Ett demospel ligger i lobbyn på webben redan efter PR 2b, och den första handen går att spela där efter PR 4a. Ingen av dem väntar på dockan.
+**Slutsats.** Bygg ett platt bord först: kort, marker och knappar utan 3D. Då går spelet att spela innan dockan finns, och kravet "spelbart med 3D-filen blockerad" är uppfyllt från första handen i stället för att bli en reserv på slutet. Dockan och filmen läggs sedan ovanpå samma läge och kan aldrig hålla kvar en knapp eller ett kort. Tio PR:er och ett förarbete. Ett demospel ligger i lobbyn på webben redan efter PR 2b, och den första handen går att spela där efter PR 4a. Ingen av dem väntar på dockan.
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
@@ -10,7 +10,7 @@
 | Varav förplan 5.0 bygger (inloggning, entré, ingång) | – | 35, och en delad | räknat |
 | Steg i Scouts lobby | 3 | 2 | läst / räknat |
 | Steg i bolagets lobby | 3 | 1 | läst / räknat |
-| Moduler i bordets klient | 19 filer, 3 641 rader | 17 filer, omkring 2 400 rader | räknat / skattat |
+| Moduler i bordets klient | 19 filer, 3 641 rader | 17 filer, omkring 2 400 rader, och två filer till med PR 6b | räknat / skattat |
 | Saker som kan låsa en knapp | klockan, servern, filmen, bindningen | klockan och servern | läst / räknat |
 
 Skriven 29 december 2026 mot commit `09a3002b`, flyttlistan, läsarnas underlag, `scenytan.md`, förplanerna för etapp 4 (steg 3 till 7) och förplanerna 5.0 och 5.3. Koden är läst, inte körd. Planen för steg 1 (`plan-5-1.md`) kom samtidigt, och texten är stämd mot den. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
@@ -23,8 +23,8 @@ Förkortningar: `G/` = `services/game/public/`, `L/` = `apps/admin/client/lobby/
 |---|---|
 | Scouts lobby | Välja spelbolag, sedan spelbord. Se insatsgräns och språk utan konto. Inloggad ser namn, saldo och en meny med *Profil*, *Historik* och *Logga ut* |
 | Bolagets lobby | Välja spelbord direkt. Inget annat bolag syns |
-| Bordet | Ta plats, satsa, spela alla handlingar, se utfallet, lämna. På dator och telefon |
-| Dealern | Se en neutral docka i 3D eller en neutral filmdealer dela samma kort |
+| Bordet | Ta plats, satsa, spela alla handlingar, se utfallet, lämna. På dator och telefon. Byta bakgrund och bord under *Mer* (PR 6b) |
+| Dealern | Se en neutral docka i 3D eller en neutral filmdealer dela samma kort. Dealern är bordets och byts aldrig av spelaren |
 | Profil och historik | Byta visningsnamn och språk, se saldo och rundor, logga ut |
 
 **Klickprovet när allt är inne**
@@ -50,12 +50,14 @@ Förkortningar: `G/` = `services/game/public/`, `L/` = `apps/admin/client/lobby/
 | 7 | Ett omförsök av ett osäkert svar görs automatiskt en gång, med samma kommando-id. Sedan *Försök igen*. | Spelservern svarar 503 om läsningen faller efter att kommandot sparats. Samma id ger det sparade svaret och drar aldrig pengar två gånger. |
 | 8 | Ett okänt meddelande hoppas över. | I dag avslutar det klienten för gott (`G/shared-room-client.mjs:317-318`). Då kan servern aldrig lägga till något. Ett trasigt *känt* läge kastas och hämtas på nytt. |
 | 9 | Bordets utskick prövas en gång till i webbläsaren med `synligtLage` och `synligPresentation`. | Samma rena kod som servern använder. Ett läge för fel bord eller med dealerns dolda kort visas aldrig. |
-| 10 | Få val vid bordet: marker och *Redo* syns. *Ångra* kommer när något är satsat, *Upprepa* bara när det finns en förra insats och inget är satsat. *Rensa*, *Dubbla insatsen*, *Alla mina rutor* och *Sidoinsats* ligger under en enda knapp, *Fler val*. Paus, påfyllning, ljud, *Profil*, *Historik* och *Lämna bordet* ligger under *Mer*. | Dagens bord har sex knappar i insatsläget utöver marker och sidoinsatser (räknat ur läsarens underlag). |
+| 10 | Få val vid bordet: marker och *Redo* syns. *Ångra* kommer när något är satsat, *Upprepa* bara när det finns en förra insats och inget är satsat. *Rensa*, *Dubbla insatsen*, *Alla mina rutor* och *Sidoinsats* ligger under en enda knapp, *Fler val*. Paus, påfyllning, ljud, *Bakgrund och bord* (från PR 6b), *Profil*, *Historik* och *Lämna bordet* ligger under *Mer*. | Dagens bord har sex knappar i insatsläget utöver marker och sidoinsatser (räknat ur läsarens underlag). |
 | 11 | Språket vid bordet är spelversionens, överallt annars spelarens. | Som i förplan 5.0. |
 | 12 | Tangenterna H, S, D och P behålls. | Casinos K, S, D och L är nya för spelaren och krockar med engelska. |
 | 13 | Scenen läses i en egen transaktion, efter att sidan har prövat spelaren. | Ett databasfel förgiftar hela sin transaktion även när det fångas (läst i `grund/databas/transaktion.ts`). Låg scenen i samma läsning som prövningen hade en bild som inte går att läsa fällt hela sidan, och spelaren hade inte nått sin pågående hand (regel 8). |
 | 14 | Bordssidan hittar klienten genom `spelklienter.ts`, en rad per speltyp. | Målbilden lovar att nästa speltyp är en rad. En okänd speltyp ger *Sidan finns inte*. |
 | 15 | Ett demospel läggs ut av ett kommando innan bolagets yta finns. | Annars är lobbyn tom på webben tills 5.3 PR 3a, en lång väg senare. |
+| 16 | **Spelaren får byta bakgrund och bord i spelets meny**, bland det som finns i de scener som spelets bolag har tilldelats. **Förvalet är det bolaget valde för spelet.** Valet sparas i webbläsaren, inte i profilen. Finns det sparade valet inte hos bolaget gäller bolagets val för spelet. Med en filmdealer går bara bord i samma form att välja. | Regel 5 om scen och bolag, med ny lydelse efter ägarens svar 30 december. Ägaren vill ha valet. Valen läses med samma läsning som *Nytt spel* (5.1 F7), så de räknas ur en enda källa och ingen bockar i något. Ingen ny tabell: bolagets val ligger i två kolumner i spelversionen (etapp 4 steg 5), och spelarens val sparas inte på servern. Underlag: [scen-och-bolag](../malbild/scen-och-bolag.md) |
+| 17 | Inga versioner, id:n eller filnamn syns för spelaren. | Regel 6. Adressen bildas ur namnet, och ordet *version* läggs i ordlistan av 5.0 PR 2 |
 
 ## 2. Skärmar eller format
 
@@ -143,6 +145,7 @@ All logik ligger i `.ts`. Node läser inte `.tsx` (provat med 24.22.3: `ERR_UNKN
 | `vanta.ts`, `genvagar.ts` | Köplats vid fullt bord. Tangenter | 0 |
 | `netto.ts` | Netto med sidoinsatser och försäkring, ur `me.lastSettlement` | 0 |
 | `valj-rorelse.ts`, `moment.ts`, `vilosignal.ts` | Händelser till moment, variant, komma ikapp, vilans signal. Skrivs av förplan 5.1 | 5.1 PR 6a, kopplas i 6 |
+| `utseendeval.ts`, `Utseende.tsx` | Spelarens val av bakgrund och bord. Läser och sparar i webbläsaren, och faller tillbaka på bolagets val för spelet. `.tsx` ritar menyvalet | 6b |
 | `Spelbord.tsx`, `PlattBord.tsx`, `Konsol.tsx`, `Dealerbild.tsx` | Ritar | 3, 4a, 4b, 6 |
 
 **Klientens dörr mot webben**
@@ -156,7 +159,7 @@ export function Spelbord(p: {
 }): ReactElement;
 ```
 
-`hamtaScen` läser `GET /api/spelare/scen`, som PR 7 lägger till. Till dess behåller bordet den scen som sidan öppnades med.
+`hamtaScen` läser `GET /api/spelare/scen`, som PR 7 lägger till. Till dess behåller bordet den scen som sidan öppnades med. PR 6b lägger till ett fält med bakgrunderna och borden i bolagets tilldelade scener, lästa med samma läsning som *Nytt spel* (5.1 F7), och med bolagets val för spelet som förval. En tom lista döljer menyvalet.
 
 **Så kan bilden aldrig stoppa ett utfall**
 
@@ -177,8 +180,12 @@ export function Spelbord(p: {
 | Planen är slut (`endAt` har passerat) | Utfallet visas direkt |
 | Fliken har legat i bakgrunden | Samma som halvvägs |
 | Ny `configVersion` | Ny scen från nästa runda. Hämtas bakom den spelbara bilden |
+| Scenen har ändrats i studion | Alla spel som visar den följer med vid nästa runda, och bolaget trycker inte en gång till. Ett spel kan då gå från 3D till film. När scenen får en ny version skriver samma transaktion en ny spelversion per spel: en kopia med den nya scenversionen, där bolagets val följer med (ledarens avgörande 30 december). Klienten behöver inget nytt, för den byter redan scen vid ny `configVersion`. Koden kommer i etapp 6, tillsammans med *Lägg ut* (omkring 80 rader med prov, skattat), för etapp 5 sparar inga scener |
+| Spelaren har ett eget val av bakgrund eller bord (PR 6b) | Valet läggs ovanpå scenen, också efter ett scenbyte. Finns det inte längre hos bolaget gäller bolagets val för spelet |
 
-Varianten av en rörelse sås ur rundans id och momentet, aldrig ur ett dolt kort. Alla vid bordet ser samma.
+Varianten av en rörelse räknas ur spelversion, rundans id, sändningens nummer och ordningen i den, aldrig ur ett dolt kort, ett belopp, ett saldo eller ett namn (förplan 5.1 PR 6a). Alla vid bordet ser samma, också den som ansluter sent. Varianten väljs alltid bland den låsta scenversionens klipp.
+
+**Sömmen för en regissör utifrån.** Valet av variant är en funktion med slumpen som förval. Mer byggs inte i etapp 5. En regissör väljer bara bland varianterna i den låsta scenversionen, påverkar aldrig utfall eller saldo och ser aldrig skon. Saknas den, eller är den långsam, försenas aldrig rundan: då slumpas varianten. Dörren och minnet byggs efter etapp 6 (ledarens avgörande 30 december).
 
 ### Telefonen
 
@@ -327,7 +334,7 @@ Ny fil och sätt står i förplan 5.0. Här står bara vad spelarens del kräver
 | `cas/studion/server/spel-routes.ts:385-552` (ordningen i `planAv`) | `klient/moment.ts` | skriv om. Räknas i webbläsaren, efter svaret | 5.1 PR 6a |
 | `cas/studion/sidor/lib/{vilospel,spelet,spelmarker}.ts` | `klient/{vilosignal,klocka,regler}.ts` | dela: vilans signal (33-38), fas (115-119, 157-174), marker (47-64) | 5.1 PR 6a, 0, 0 |
 
-Flyttas inte: chatt, tal, solobord, kortfält i kassan, meny för utseende och musik, partnernyckel, roulette och dealerval.
+Flyttas inte: chatt, tal, solobord, kortfält i kassan, musik, partnernyckel, roulette och dealerval. Den gamla menyn för utseende flyttas inte heller. PR 6b skriver en ny, med bara bakgrund och bord.
 
 ## 4. Vad delen behöver av andra
 
@@ -385,6 +392,8 @@ Spelets namn i listan hämtas med `lasSpelnamn(tx, bevis, ids)`, som förplan 5.
 | 5.1 PR 6a | `klient/valj-rorelse.ts` med `momentUr(presentation, lage)`. Studions provrunda behöver den först, och spelet ska räkna samma moment. En ägare | 6 |
 | 5.1 PR 6a, `visning/scen3d` | `skapaUppspelare({ element, scen, niva, farger, fel }): Uppspelare` med `klar`, `forbered`, `spela`, `kort`, `lagg`, `vidPlatser`, `avbryt`, `paus`, `stang`, samma för docka och film. `vidPlatser(cb)` ger de sju platsernas läge på skärmen, så att HTML-rutorna följer kameran | 6 |
 | 5.1 PR 5a | En neutral docka under telefonens gräns (100 000 trianglar, 3 MB) i en låst scen | 6 |
+| 5.1 PR 3a | Bakgrunderna, borden och de låsta scenernas filer i lagringen. Webben får redan läsa dem | 6b |
+| 5.1 F7, `innehall/scener/lagring.ts` | Läsningen av valen, bredvid `lasPublikScen`: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (ledarens avgörande 30 december). Samma läsning som *Nytt spel* använder (5.3 PR 3a). Spelets meny tar bara bakgrunder och bord ur den. Namn och argument sätts i F7 | 6b |
 | 5.1 A och PR 8 | Telefonprovet av film (klart på dator, återstår på telefon), sedan den neutrala filmdealern | 7 |
 
 ### Det den här delen ger andra
@@ -405,7 +414,7 @@ Spelets namn i listan hämtas med `lasSpelnamn(tx, bevis, ids)`, som förplan 5.
 | Tilldelar scenerna till Scout och provbolaget | `tilldelaScen` |
 | Lägger ut ett spel hos provbolaget och ett hos Scout, med nivån *Mellan* | `skapaSpel`, `provaRegler`, `provaScen`, `publiceraVersion`, `sattLage` |
 
-Lösenord skrivs in vid körningen, aldrig i en fil eller ett argument. Kommandot kan köras om utan att något läggs dubbelt. När 5.1 PR 5a är inne körs det igen och spelen får de riktiga scenerna. **Att köra det mot databasen i molnet kräver ägarens ja.**
+Lösenord skrivs in vid körningen, aldrig i en fil eller ett argument. Kommandot kan köras om utan att något läggs dubbelt. När 5.1 PR 5a är inne körs det igen och spelen får de riktiga scenerna. Ägaren har sagt ja till provkonton och två demospel i molnets databas (29 december). Ledaren säger till när det körs.
 
 ## 5. Prov
 
@@ -429,6 +438,8 @@ Lösenord skrivs in vid körningen, aldrig i en fil eller ett argument. Kommando
 | Bordssidan | Okänt, flyttat, pausat, fel bolag, utloggad. Id och version i adressen ändrar inget |
 | Scenen går inte att läsa | **S** Rollen `webb` förlorar läsrätten på `studio.scene_versions` i provdatabasen. Bordssidan svarar ändå, med bordets id och ett platt bord |
 | Speltyper | `spelklienter.ts` mot mapparna `spel/*/klient`, åt båda håll |
+| Spelarens val (PR 6b) | **S** Listan innehåller bara bakgrunder och bord ur scener som spelets bolag har tilldelats, aldrig ett annat bolags. Utan sparat val visas det bolaget valde för spelet, och ett sparat val som inte finns i listan ger samma sak. Med en filmdealer finns bara bord i samma form. Dealern finns aldrig i listan. Valet ändrar inget läge, ingen knapp och inget utfall |
+| Bygget (PR 4a) | **S** Med `VERCEL_ENV=production` och utan spelserverns inställningar stannar webbens bygge. I alla andra lägen går det |
 | Texter | Varje felkod har text på två språk. Typen fäller en som saknas |
 | Riktig server (`prov/hand`) | De 17 kommandofallen. En hel hand med två klienter där en tappar nätet mitt i given. Saldo, journal och kvitto stämmer |
 | **En rörelse ändrar aldrig pengar** (`prov/hand`, PR 6) | **S** Samma hand med samma frö körs två gånger mot den riktiga spelservern: en gång med fungerande klippval, en gång där `momentUr` och uppspelaren kastar vid varje moment. Saldo, journal, avräkning och kvitto jämförs rad för rad. Provet ses falla genom att klientens kommando får vänta på klippet |
@@ -449,6 +460,7 @@ Lösenord skrivs in vid körningen, aldrig i en fil eller ett argument. Kommando
 | Kontrast 4,5:1 och 3:1, tvingade färger, mindre rörelse, 200 % text | 4b |
 | Konsolen är tom under CSP, med 3D och film igång | 6, 7 |
 | Samma hand med docka och film. Filmen görs av webbläsarens egen kodare i provet | 7 |
+| Byt bakgrund och bord under *Mer*, ladda om, och valet ligger kvar. Handen går klart under bytet | 6b |
 
 ### Kräver en riktig telefon
 
@@ -473,15 +485,18 @@ Rader med prov, skattade. Gränsen är 1 500 rader per PR.
 | 2 | Lobbyn | Välj bolag och bord utan konto. Bolagets egen lobby på `/<bolag>`. Huvudet med namn, saldo och meny | 5.0 PR 2b, etapp 4 steg 5 | 1 100 |
 | 2b | Demospelet | Ett riktigt spelbord i lobbyn, hos provbolaget och hos Scout. En provspelare att logga in som | 5.0 PR 2b, 5.1 PR 3a, etapp 4 steg 3 och 5, och `provaRegler` (B10) | 500 |
 | 3 | Bordet syns | Öppna ett bord och se rutor, kort, summor och klocka när andra spelar. Kommer ikapp och ansluter igen. `spelklienter.ts` | 0, **1**, 5.0 PR 3a, 5.1 F7, etapp 4 steg 6 och 7 | 1 500 |
-| 4a | **Första handen** | Ta plats, satsa, ta kort, stanna, se utfallet och lämna, på dator och telefon, helt utan 3D | 3 | 950 |
+| 4a | **Första handen** | Ta plats, satsa, ta kort, stanna, se utfallet och lämna, på dator och telefon, helt utan 3D. Webbens produktionsbygge stannar när `VERCEL_ENV` är `production` och spelserverns inställningar saknas | 3 | 980 |
 | 4b | Hela spelet | Dela, dubbla, försäkra, sidoinsats, paus och fullt bord | 4a, 5.0 PR 6b | 700 |
 | 5 | Profil och historik | Se saldo och rundor, byta namn och språk, logga ut | 5.0 PR 3a, 6a och 6b, etapp 4 steg 3 (B7, B9) och 5 (D9) | 600 |
-| 6 | Dockan delar | Neutral docka i 3D vid samma bord. Faller den blir bordet platt | 4a, 5.1 PR 6a | 900 |
+| 6 | Dockan delar | Neutral docka i 3D vid samma bord. Faller den blir bordet platt. `Dealerbild` byggs så att bakgrund och bord kan bytas utan ny scenversion | 4a, 5.1 PR 6a | 900 |
+| 6b | Bakgrund och bord | Spelaren byter bakgrund och bord under *Mer*, bland det som finns i bolagets tilldelade scener. Förvalet är det bolaget valde för spelet. Listan läses med samma läsning som *Nytt spel* (5.1 F7). Valet ligger kvar i webbläsaren. Ingen ny tabell | 6, 5.1 F7 | 350 |
 | 7 | Filmen delar | Samma hand med filmdealer. Ny scen byter vid nästa runda | 6, 5.1 PR 8 | 700 |
 
-Summa omkring 8 000 rader (skattat). Går PR 3 över 1 500 läggs bordssidan på servern för sig och klienten för sig.
+Summa omkring 8 400 rader (skattat). Går PR 3 över 1 500 läggs bordssidan på servern för sig och klienten för sig.
 
-**Första handen på webben** kräver att spelservern finns på Render, och det kräver ägarens ja. Lokalt går den att spela ändå.
+**Byggspärren i PR 4a** är godkänd (ledarens avgörande 30 december) och gäller spelserverns två inställningar, `SPELSERVER_ADRESS` och `INGRESS_HEMLIGHET`. Den gamla koden stoppade produktionsbygget när spelserverns adress saknades, och etapp 4 steg 7 a lämnade spärren hit. Den går in med första handen, för från den leveransen tar bordet insatser. De två krävs då i produktionen, tillsammans med `PUBLIK_ADRESS`, som redan krävs. Stannar bygget ligger den förra utläggningen kvar. Ledaren ser att inställningarna är satta i webbens projekt före mergen. Omkring 30 rader med prov (skattat).
+
+**Första handen på webben** kräver att spelservern finns på Render. Ägarens ja (30 december) täcker tjänsten `spelserver`, som är en webbtjänst, dess miljövariabler och den första utrullningen, som en åtgärd. Ledaren säger till innan, när etapp 4 steg 7 rullas ut. Senare ändringar kräver ett nytt ja. Lokalt går handen att spela ändå.
 
 **Samtidigt**
 
@@ -491,10 +506,12 @@ Summa omkring 8 000 rader (skattat). Går PR 3 över 1 500 läggs bordssidan på
 | Efter 5.0 PR 2b | 2. Sedan 2b, när `provaRegler` finns |
 | Efter 5.0 PR 3a | 1 och 5. Sedan 3 efter 1 |
 | Efter 4a | 4b och 6. Olika filer |
+| Efter 6 | 6b och 7. Olika filer |
 
 **Så krockar de inte**
 - PR 2 äger `delar/spelkort.tsx`, `delar/spelbild.tsx` och `delar/spelarhuvud.tsx`. PR 3 äger `[bolag]/[spel]/[spelbord]/` och `spelklienter.ts`.
 - PR 3 lägger tomma `Konsol.tsx` och `Dealerbild.tsx`. PR 4a fyller den första och 4b lägger sina delar i `Delning.tsx`, `Forsakring.tsx` och `Mer.tsx`. PR 6 fyller den andra. `Spelbord.tsx` ändras då inte.
+- PR 6b lägger sitt menyval i egna filer, `utseendeval.ts` och `Utseende.tsx`, och läser listan i en egen fil bredvid bordssidan. `Mer.tsx` och `Dealerbild.tsx` ändras bara på raden som tar emot valet.
 - Nya sidor lägger en rad var i `sidor.ts`, som 5.0 äger. Varje sida har sin egen textfil.
 
 **Etappens "klart när"**
@@ -506,8 +523,9 @@ Summa omkring 8 000 rader (skattat). Går PR 3 över 1 500 läggs bordssidan på
 | Spelbart med 3D-filen blockerad | 4a, provat igen i 6 |
 | En rörelse som saknas ändrar aldrig utfall eller saldo | 6 |
 | Chefen ser rätt belopp | 4a och förplan 5.3 PR 4 |
+| Spelaren byter bakgrund och bord, och dealern är densamma | 6b |
 
-**Kan strykas utan att etappen faller:** scenens byte mitt i ett besök, och *Alla mina rutor*. **Bara ägaren kan stryka** filmen vid spelarens bord (PR 7), eftersom han bad om den.
+**Kan strykas utan att etappen faller:** scenens byte mitt i ett besök, och *Alla mina rutor*. **Bara ägaren kan stryka** filmen vid spelarens bord (PR 7) och valet av bakgrund och bord (PR 6b), eftersom han bad om dem.
 
 ## 7. Risker, och det som lämnas till etapp 6
 
@@ -527,6 +545,7 @@ Sannolikhet (S) och påverkan (P) är skattningar, 1 till 5. Sorterat efter prod
 | En dörr i etapp 4 byggs annorlunda än förplanen: handens nummer, händelserna eller felkoderna | 2 | 4 | 8 | PR 0 byggs mot typerna så snart steg 6 del 0 finns, och märker det innan steg 6 går in |
 | Klockan i telefonen går fel, och knappen öppnar för sent | 2 | 4 | 8 | Bara skillnaden mot serverns tid används, aldrig telefonens klocka |
 | Vägen tillbaka efter inloggning leder till fel ställe | 2 | 4 | 8 | En funktion och en fast lista (5.0) |
+| Spelaren väljer ett bord i en annan form bakom en filmdealer, och filmen passar inte | 2 | 3 | 6 | Listan tar bara med bord i samma form när dealern är film. Eget prov i PR 6b |
 | Webbläsarprovet blir långsamt eller opålitligt | 3 | 2 | 6 | Gemensamt tak på 5 minuter för hela jobbet, också studions prov. Resten i Node |
 
 **Inte kontrollerat:** att kanalen släpper igenom en anslutning i en förhandsversion av webben, att en webbläsare i CI ritar 3D utan grafikkort, och att bygget går med `postcss.config.json`. Provas i PR 1.
@@ -537,6 +556,8 @@ Sannolikhet (S) och påverkan (P) är skattningar, 1 till 5. Sorterat efter prod
 |---|---|
 | Riktiga dealrar, i docka och på film | Kräver samtycke och studions steg 1 till 3 |
 | Spara, låsa och byta scen från studion | Studions egen etapp |
+| En ändrad scen följer med i alla spel vid nästa runda | Samma transaktion som ger scenen en ny version skriver en ny spelversion per spel. Byggs med *Lägg ut*, omkring 80 rader med prov (skattat). Etapp 5 sparar inga scener, så inget kan ändras än |
+| Bolaget skapar en egen dealer | Senare, inte i etapp 5 (ägarens svar 30 december). *Skapa dealer* öppnas för bolagets utvecklare, och en egen dealer är en scen som bara det bolaget är tilldelat. Kommer efter 6.8 |
 | Egna tider per scen för `lead_ms` och `card_ms` | Förplan 5.1 F8 byter kontraktets provtal mot räknade tal, och det räcker för etapp 5 |
 
 **Senare, utan etapp**
@@ -544,7 +565,6 @@ Sannolikhet (S) och påverkan (P) är skattningar, 1 till 5. Sorterat efter prod
 | Vad | Skäl |
 |---|---|
 | Glömt lösenord för spelare | Spelaren har ingen e-post. Chefen sätter ett nytt |
-| Spelarens eget val av bakgrund | **Ägaren vill ha det**, och målbilden säger att det kan komma tillbaka när stommen står. Tas upp med honom när bordet är spelat. Det kräver att spelaren väljer bland bakgrunderna i bolagets tilldelade scener, och att valet sparas i profilen. PR 6 bygger därför `Dealerbild` så att bakgrunden kan bytas utan ny scenversion |
 | Musik | Ingen har bett om den |
 | Skobevis för spelaren | Chefen har det |
 | Chatt, tal, roulette | Egna moduler om de kommer tillbaka |
