@@ -23,5 +23,5 @@ export { hashaLosenord, stammerLosenord } from './losenord.ts';
 export { provaAdress, skapaPool } from './pool.ts';
 export { skapaPooltryck } from './pooltryck.ts';
 export { RADTOLKAR } from './radtolkar.ts';
-export { kravSchema } from './schemakrav.ts';
+export { kravSchema, SUMMOR } from './schemakrav.ts';
 export { SPELGRANSER, STUDIOGRANSER, transaktion } from './transaktion.ts';
