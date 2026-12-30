@@ -7,7 +7,9 @@
     "./kontrakt/lage": "./kontrakt/lage.ts",
     "./kontrakt/granser": "./kontrakt/granser.ts",
     "./kontrakt/gransnivaer": "./kontrakt/gransnivaer.ts",
-    "./kontrakt/tider": "./kontrakt/tider.ts"
+    "./kontrakt/tider": "./kontrakt/tider.ts",
+    "./kontrakt/hand": "./kontrakt/hand.ts",
+    "./kontrakt/handlingar": "./kontrakt/handlingar.ts"
   },
   "scripts": {
     "typer": "tsc -p tsconfig.ren.json"

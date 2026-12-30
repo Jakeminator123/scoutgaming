@@ -22,7 +22,7 @@ Paketet har tre dörrar. Bara prov läser dem.
 | `PROVLOSENORD` | Lösenordet till alla konton |
 | `INLOGGNING` | Inloggningsnamnet för varje konto och spelare, med samma nycklar som i `ID` |
 
-Innehållet är Scout, Bolag A, Bolag B och ett avstängt bolag, två spelare per bolag och valutorna SEK och EUR. Bolag A har ett öppet, ett pausat och ett borttaget spel och Bolag B har ett öppet. Varje spel har ett bord som ingen har öppnat, och dess `state` är JSON-värdet `null`. Belopp är hela ören. En ny beteckning skrivs också in i listan i `innehall.test.ts`, så att någon ser att den är neutral.
+Innehållet är Scout, Bolag A, Bolag B och ett avstängt bolag, två spelare per bolag och valutorna SEK och EUR. Bolag A har ett öppet, ett pausat och ett borttaget spel och Bolag B har ett öppet. Varje spel har ett bord som ingen har öppnat, och dess `state` är JSON-värdet `null`. Belopp är hela ören. Bordet, skon, slasken och bakgrunderna går genom formatet i `innehall/bord` och `innehall/bakgrunder`, och `format.test.ts` prövar det. En ny beteckning skrivs också in i listan i `innehall.test.ts`, så att någon ser att den är neutral.
 
 ## Slumpportarna
 

@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { seededRandom } from '@scout/prov-fixtur/slump';
 import type { Effekt } from '../karna/regler.ts';
-import { handValue } from '../karna/runda.ts';
 import type { Round } from '../karna/runda.ts';
+import { handsumma } from '../kontrakt/hand.ts';
 import type { Atgard, Hand, Kort } from '../kontrakt/lage.ts';
 import { korDelningar, lagdRunda } from './delning.ts';
 import { korttext } from './facit.ts';
@@ -14,7 +14,7 @@ import { aktivHand, drag, laggSko, nekas, oppenRunda, platser, skapaBord, skicka
 import type { Bord } from './slumprundor.ts';
 
 const skriv = (kort: readonly Kort[]): string => kort.map(korttext).join(' ');
-const summa = (kort: readonly Kort[]): number => handValue(kort).total;
+const summa = (kort: readonly Kort[]): number => handsumma(kort).total;
 const kort = (r: Round): string[] => r.live().map((h) => skriv(h.cards));
 const insatt = (r: Round): number => r.live().reduce((s, h) => s + h.stake, 0);
 const pa = (r: Round, plats: number): Hand[] => r.live().filter((h) => h.box === plats);

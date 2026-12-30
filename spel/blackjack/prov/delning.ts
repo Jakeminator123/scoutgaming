@@ -1,7 +1,8 @@
 // Delade händer direkt mot Round: rundor med lagd sko och ett svep av slumpade rundor.
 import { createRng } from '@scout/grund-slump/generator';
-import { RANKS, Round, SUITS, handValue } from '../karna/runda.ts';
+import { RANKS, Round, SUITS } from '../karna/runda.ts';
 import { roundCardReserve } from '../karna/sko.ts';
+import { handsumma } from '../kontrakt/hand.ts';
 import type { Hand, Insats, Kort } from '../kontrakt/lage.ts';
 import { kort, korttext, styrning } from './facit.ts';
 
@@ -119,7 +120,7 @@ export function korDelningar(fro: number, rundor: number): { rader: string[]; br
       continue;
     }
 
-    const d = handValue(r.dealer).total;
+    const d = handsumma(r.dealer).total;
     const dealerBJ = r.dealer.length === 2 && d === 21;
     if (dealerBJ) antal.dealerBJ++;
     let insattTotalt = 0;
@@ -137,7 +138,7 @@ export function korDelningar(fro: number, rundor: number): { rader: string[]; br
         if (h.pp || h.tp || h.sideReturn || h.sideLabels.length || h.insured) fel('en delad hand bär platsens sidopengar', h);
         if (h.splitFrom === null) fel('en delad hand saknar splitFrom');
       }
-      const p = handValue(h.cards).total;
+      const p = handsumma(h.cards).total;
       const naturlig = h.splitFrom === null && h.cards.length === 2 && p === 21;
       if (p <= 21 && !naturlig) kanFaBetalt = true;
       let vantat = h.insured && dealerBJ ? h.insured * 3 : 0;
@@ -166,7 +167,7 @@ export function korDelningar(fro: number, rundor: number): { rader: string[]; br
     if (kanFaBetalt && !dealerBJ) {
       if (d < 17) fel(`dealern stannade på ${d} med en hand kvar att betala`);
       for (let k = 2; k < r.dealer.length; k++) {
-        if (handValue(r.dealer.slice(0, k)).total >= 17) fel('dealern drog på 17 eller mer');
+        if (handsumma(r.dealer.slice(0, k)).total >= 17) fel('dealern drog på 17 eller mer');
       }
     }
     antal.rundor++;

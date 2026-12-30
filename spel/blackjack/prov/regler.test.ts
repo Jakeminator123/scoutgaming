@@ -7,10 +7,10 @@ import { secureRandom } from '@scout/grund-slump/kalla';
 import { chainOf, digest, genesisOf, receiptOf } from '@scout/grund-slump/kvitto';
 import type { RandomPort } from '@scout/grund-slump/kvitto';
 import { REPLAY_WINDOW, deterministicRandom, streamRng } from '@scout/prov-fixtur/slump';
+import { handsumma } from '../kontrakt/hand.ts';
 import type { Atgard, Farg, Insats, Kort, Spelvy, Valor } from '../kontrakt/lage.ts';
 import { BlackjackCoreError, CONTRACT_VERSION, SHOE_RULES, newGame, publicView, step } from '../karna/regler.ts';
 import type { Felkod, Handelse, Kommando, OppenHandelse, Rundlage, Sko, Spelinstallning, Spellage, Tackning, Utfall } from '../karna/regler.ts';
-import { handValue } from '../karna/runda.ts';
 import { openProof, replayShuffle, verifyShoe } from '../karna/skobevis.ts';
 import type { Skobevis, Skodrag, Stangningsbevis } from '../karna/skobevis.ts';
 import { SHOE_RESERVE_POLICY, roundCardReserve } from '../karna/sko.ts';
@@ -273,7 +273,7 @@ test('hidden hole card and future cards never reach the public view or public ev
       assert.equal(view.round!.holeDraw, hole.shoeDraw, 'only the draw position of the hole card is public');
       assert.ok(serials(t.publicLog.at(-1)).every((s) => !privateSerials.has(s)), 'engine draws are hidden until settlement');
       if (t.round.phase === 'insurance') t.send({ op: 'insurance', take: round % 2 === 0, roundId: t.state.roundId });
-      else t.act(handValue(t.round.hands[t.round.active]!.cards).total < 13 ? 'hit' : 'stand');
+      else t.act(handsumma(t.round.hands[t.round.active]!.cards).total < 13 ? 'hit' : 'stand');
     }
     // När rundan är avgjord hör det dolda kortet till dealerns hand.
     assert.ok(serials(t.round.dealer).includes(t.round.holeCard!.serial!));
@@ -589,7 +589,7 @@ function migrationRun(decorate: (out: Utfall) => void = () => {}): Korning {
         send({ op: 'insurance', takeBoxes: offers++ % 2 ? [] : [0, 3], roundId });
         continue;
       }
-      const h = r.hands[r.active]!, legal = publicView(state).round!.legalActions, { total } = handValue(h.cards);
+      const h = r.hands[r.active]!, legal = publicView(state).round!.legalActions, { total } = handsumma(h.cards);
       const action = legal.includes('split') ? 'split' : legal.includes('double') && total >= 9 && total <= 11 ? 'double' : total < 17 ? 'hit' : 'stand';
       send({ op: 'act', action, roundId, turnSeq: state.turnSeq, handIndex: r.active, box: h.box });
     }
@@ -688,8 +688,8 @@ test('dealern kan få tolv kort innan handen når 17, och rundan avräknas som v
   const visade = out.view.round!.dealer;
   assert.deepEqual(visade.map((c) => c.r), dealer);
   assert.deepEqual(visade.map((c) => c.shoeDraw), [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'varje kort har en egen plats i skon');
-  assert.deepEqual(handValue(visade), { total: 17, soft: false });
-  assert.equal(handValue(visade.slice(0, 11)).total, 16, 'dealern måste ta det tolfte kortet');
+  assert.deepEqual(handsumma(visade), { total: 17, soft: false });
+  assert.equal(handsumma(visade.slice(0, 11)).total, 16, 'dealern måste ta det tolfte kortet');
   const synliga = out.publicEvents.at(-1)!.payload.draws as Skodrag[];
   assert.equal(synliga.length, 10, 'dealerns tio sista kort står öppet i händelsen som avgör rundan');
   assert.deepEqual(t.complete().effects, [{ kind: 'payout', direction: 'credit', box: 0, hand: 0, amount: 10 }], '19 slår 17');

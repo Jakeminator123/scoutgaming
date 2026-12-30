@@ -5,24 +5,14 @@
 // dubbla efter delning, inget uppgivande och högst sju platser.
 // Sidoinsatserna avgörs vid given. Perfect Pairs: samma färg och valör 25:1, samma kulör 12:1, blandat 6:1.
 // 21+3: triss i färg 100:1, färgstege 40:1, triss 30:1, stege 10:1, färg 5:1.
+import { arBlackjack, handsumma } from '../kontrakt/hand.ts';
 import type { Atgard, Farg, Fas, Hand, Insats, Kort, Valor } from '../kontrakt/lage.ts';
 
 export const RANKS: readonly Valor[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 export const SUITS: readonly Farg[] = ['♠', '♥', '♦', '♣'];
 
-export function handValue(cards: readonly Kort[]): { total: number; soft: boolean } {
-  let total = 0, aces = 0;
-  for (const c of cards) {
-    if (c.r === 'A') { aces++; total += 11; }
-    else total += ['J', 'Q', 'K', '10'].includes(c.r) ? 10 : Number(c.r);
-  }
-  while (total > 21 && aces > 0) { total -= 10; aces--; }
-  const soft = aces > 0;
-  return { total, soft };
-}
-const isBJ = (cards: readonly Kort[]): boolean => cards.length === 2 && handValue(cards).total === 21;
 // Blackjack betalar 3:2. En hand som kommer ur en delning och får 21 på två kort är en vanlig 21 och betalar 1:1.
-const isNatural = (hand: Hand): boolean => hand.splitFrom === null && isBJ(hand.cards);
+const isNatural = (hand: Hand): boolean => hand.splitFrom === null && arBlackjack(hand.cards);
 const MAX_HANDS_PER_BOX = 4; // tre delningar
 const tenVal = (c: Kort): boolean => ['10', 'J', 'Q', 'K'].includes(c.r);
 const isRed = (c: Kort): boolean => c.s === '♥' || c.s === '♦';
@@ -160,7 +150,7 @@ export class Round {
     const up = this.dealer[0]!;
     if (up.r === 'A' || tenVal(up)) {
       this.emit('dealer.peek');
-      if (isBJ([up, this.holeCard!])) {
+      if (arBlackjack([up, this.holeCard!])) {
         this.dealer.push(this.holeCard!);
         this.emit('dealer.blackjack');
         this.settle();
@@ -176,7 +166,7 @@ export class Round {
     this.active = hands.findLastIndex(b => !b.done);
     if (this.active === -1) { this.dealerPlay(); return; }
     const b = hands[this.active]!;
-    if (handValue(b.cards).total >= 21) { b.done = true; this.advance(); return; }
+    if (handsumma(b.cards).total >= 21) { b.done = true; this.advance(); return; }
     this.emit('hand.thinking', { box: this.active });
   }
 
@@ -204,7 +194,7 @@ export class Round {
     if (action === 'hit') {
       b.cards.push(this.draw());
       this.emit('card.dealt', { box: this.active, card: b.cards.at(-1) });
-      const tot = handValue(b.cards).total;
+      const tot = handsumma(b.cards).total;
       if (tot >= 21) b.done = true;
       if (tot > 21) b.busted = true;
     } else if (action === 'double') {
@@ -212,7 +202,7 @@ export class Round {
       b.cards.push(this.draw());
       this.emit('card.dealt', { box: this.active, card: b.cards.at(-1) });
       b.done = true;
-      if (handValue(b.cards).total > 21) b.busted = true;
+      if (handsumma(b.cards).total > 21) b.busted = true;
     } else if (action === 'split') {
       this.split(b);
       return;
@@ -249,10 +239,10 @@ export class Round {
     this.dealer.push(this.holeCard!);
     this.emit('dealer.reveal');
     // Sant när dealerns kort fortfarande kan avgöra någon hand.
-    const anyLive = this.live().some(b => !b.busted && handValue(b.cards).total <= 21 && !isNatural(b));
+    const anyLive = this.live().some(b => !b.busted && handsumma(b.cards).total <= 21 && !isNatural(b));
     if (anyLive) {
       // Dealern stannar på alla 17, också mjuka.
-      while (handValue(this.dealer).total < 17) {
+      while (handsumma(this.dealer).total < 17) {
         this.dealer.push(this.draw());
         this.emit('dealer.draw', { card: this.dealer.at(-1) });
       }
@@ -262,10 +252,10 @@ export class Round {
 
   private settle(): void {
     this.phase = 'settled';
-    const d = handValue(this.dealer).total;
-    const dealerBJ = isBJ(this.dealer);
+    const d = handsumma(this.dealer).total;
+    const dealerBJ = arBlackjack(this.dealer);
     for (const b of this.live()) {
-      const p = handValue(b.cards).total;
+      const p = handsumma(b.cards).total;
       let payout = 0; // allt som går tillbaka till spelaren, med insatsen inräknad vid vinst och lika
       if (b.insured) payout += dealerBJ ? b.insured * 3 : 0;
       // En tjock hand får aldrig tillbaka huvudinsatsen, inte heller när dealern också blir tjock.

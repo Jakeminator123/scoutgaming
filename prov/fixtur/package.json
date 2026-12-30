@@ -14,6 +14,8 @@
     "@scout/grund-slump": "0.0.0"
   },
   "devDependencies": {
+    "@scout/innehall-bakgrunder": "0.0.0",
+    "@scout/innehall-bord": "0.0.0",
     "@scout/prov-databas": "0.0.0"
   }
 }

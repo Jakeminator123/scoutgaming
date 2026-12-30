@@ -1,0 +1,16 @@
+{
+  "name": "@scout/spel-blackjack-klient",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typer": "tsc"
+  },
+  "dependencies": {
+    "@scout/innehall-rorelsescheman": "0.0.0",
+    "@scout/spel-blackjack": "0.0.0"
+  }
+}

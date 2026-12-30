@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { seededRandom } from '@scout/prov-fixtur/slump';
 import type { Rundlage } from '../karna/regler.ts';
-import { handValue } from '../karna/runda.ts';
+import { handsumma as kontraktets } from '../kontrakt/hand.ts';
 import type { Insats, Rundvy } from '../kontrakt/lage.ts';
 import { GRANSKAT_FRO, facitdel, facitfiler, facitrader, handsumma, kort } from './facit.ts';
 import { korSlumprundor, nekadeForsok, nekas, platser, skapaBord, spelaRunda } from './slumprundor.ts';
@@ -17,7 +17,7 @@ test('handsumman räknas lika av provet och av kärnan', () => {
   ] as const) {
     const kortlista = hand.split(' ').map((r) => kort(`${r}♠`));
     assert.deepEqual(handsumma(kortlista), { total, soft }, hand);
-    assert.deepEqual(handValue(kortlista), { total, soft }, hand);
+    assert.deepEqual(kontraktets(kortlista), { total, soft }, hand);
   }
 });
 

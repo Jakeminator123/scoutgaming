@@ -208,6 +208,22 @@ BEGIN
 
   -- ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) =====================================================================
 
+  -- ==== Etapp 5: scenytan (060) ================================================================================
+
+  -- Studion lägger in och granskar. Dealerworkern läser bara. Webben läser raderna, också de som ingen låst scen
+  -- använder och de som är bortvalda, som för rörelserna och schemat. Den som visar en scen går därför från scenversionen.
+  -- Webben ser aldrig original, förlagor, anmärkning eller granskare. Filerna läser den bara genom vyn scene_files.
+  GRANT SELECT, INSERT ON studio.table_props, studio.film_dealer_clips TO studio;
+  GRANT SELECT, INSERT, UPDATE (review, reviewed_by, reviewed_at) ON studio.film_dealer_versions TO studio;
+  GRANT SELECT, INSERT, UPDATE (rights, remarks, review, reviewed_by, reviewed_at) ON studio.film_clips TO studio;
+  GRANT SELECT ON studio.table_props, studio.film_dealer_versions, studio.film_clips, studio.film_dealer_clips TO dealerworker;
+  GRANT SELECT ON studio.table_props, studio.film_dealer_clips TO webb;
+  GRANT SELECT (dealer_id, version, table_shape, camera, schedule_id, schedule_version, review)
+    ON studio.film_dealer_versions TO webb;
+  GRANT SELECT (id, dealer_id, action, seat, hand, card, direction, start_anchor, start_anchor_version, end_anchor,
+    end_anchor_version, handover_frame, release_frame, frames, fps, camera, table_shape, crop, transparency, generation,
+    rights, review) ON studio.film_clips TO webb;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

@@ -15,8 +15,9 @@ const BETECKNINGAR = {
   ],
   spel: ['Spel A1', 'Spel A2', 'Spel A3', 'Spel B1', 'spel-a1', 'spel-a2', 'spel-a3', 'spel-b1'],
   studio: [
-    'rigg-1', 'Dealer 1', 'Dealer 2', 'dealer-1', 'dealer-2', 'hand-1', 'kod-1', 'Vila', 'vila', 'vila-1', 'Kort 1', 'kort-1', 'Standard 1',
-    'Bord 1', 'form-1', 'filt-1', 'yta-1', 'sko-1', 'lada-1', 'Bakgrund 1', 'Bakgrund 2', 'licens-1', 'källa-1', 'scen-1', 'scen-2',
+    'rigg-1', 'Dealer 1', 'Dealer 2', 'dealer-1', 'dealer-2', 'hand-1', 'kod-1', 'Vila', 'vila', 'vila-1', 'Kort 1', 'kort-1', 'Standard 1', 'ge-kort',
+    'Bord 1', 'halvcirkel', '#0f5540', '#e9dcb4', '#5a5f63', 'Sko 1', 'Slask 1', 'kamera-1', 'Bakgrund 1', 'Bakgrund 2', 'licens-1', 'källa-1',
+    'scen-1', 'scen-2',
   ],
   filer: [
     'prov/rigg-1.json', 'prov/vila.json', 'prov/kort-1.json', 'prov/stol-1.glb', 'prov/scen-1.webp', 'prov/scen-2.webp',
@@ -27,6 +28,7 @@ const BETECKNINGAR = {
     'SEK', 'EUR', 'sv', 'en', 'admin', 'operator', 'player', 'member', 'name', 'active', 'suspended', 'start_credit',
     'blob', 'public', 'repo', 'rigg', 'dockor', 'rorelser', 'bakgrunder', 'bord', 'scener',
     'model/gltf-binary', 'application/json', 'image/webp', 'ready', 'approved', 'drawn', 'cleared',
+    'docka', 'sko', 'slask', 'rum',
     'blackjack', 'live', 'paused', 'removed', 'current', 'previous', 'casual', 'prive', 'open', 'null',
   ],
 };
