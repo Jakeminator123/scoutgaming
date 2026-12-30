@@ -173,8 +173,8 @@
     "innehall/scener/kontroll.ts",
     "innehall/scener/lagring.ts",
     "innehall/scener/prov",
-    "spel/blackjack/spelbord",
-    "spel/blackjack/klient"
+    "spel/blackjack/klient",
+    "spel/blackjack/spelbord"
   ],
   "json_i_innehall": [
     "innehall/*/package.json",

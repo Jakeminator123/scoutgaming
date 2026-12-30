@@ -230,8 +230,10 @@ test('regel 1: bara spelservern läser slumpens källa, och ingen utanför prov 
     const texter = svar.text.split('\n');
     for (const mapp of mappar) {
       const egna = svar.platser.flatMap(([regel, fil, rad], i) => (fil === `${mapp}/a.ts` ? [`${regel} ${rad} ${texter[i]}`] : []));
-      // Felet pekar ut filen, för resten av grund/slump är tillåten.
-      assert.deepEqual(egna, nekas.includes(mapp) ? [`1 1 ${mapp} läser aldrig grund/slump/${dorr}.ts.`] : [], svar.text);
+      // Felet pekar ut filen, för resten av grund/slump är tillåten. Realtidskanalen når ingenting i paketet.
+      const helt = mapp === 'tjanster/realtidskanal';
+      const vantat = helt ? [`1 1 ${mapp} läser aldrig grund/slump.`] : nekas.includes(mapp) ? [`1 1 ${mapp} läser aldrig grund/slump/${dorr}.ts.`] : [];
+      assert.deepEqual(egna, vantat, svar.text);
     }
   }
 });
