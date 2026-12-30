@@ -8,7 +8,7 @@ import '@scout/visning-utseende/stil.css';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { titel, beskrivning } = entre[valjSprak(await headers())];
-  // Sökmotorer släpps in när lobbyn finns.
+  // Stängd för sökmotorer tills ägaren öppnar den.
   return { title: titel, description: beskrivning, robots: { index: false, follow: false } };
 }
 
