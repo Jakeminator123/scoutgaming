@@ -9,7 +9,7 @@ import type { Kvitto } from '../paket/format.ts';
 import { lasPaket } from '../paket/las.ts';
 import { raderUr } from '../paket/rader.ts';
 import { lasSpar } from '../paket/spar.ts';
-import { FILMER, minipaket, type Andring } from './minipaket.ts';
+import { FILMER, minipaket, type Andring, type Kalla, type Kallfilm } from './minipaket.ts';
 
 const NY = { id: 'prov-kort', version: 1, namn: 'Provkortet' };
 
@@ -93,6 +93,139 @@ test('ett kort till dealern som läggs utan eget drag har inget handbyte', async
   assert.deepEqual(provaRorelse(giv), []);
 });
 
+const DEALERKORT = 'L2/prov/film-12.mp4';
+/** Bilderna som proven bygger egna filmer av: vid skon, kortet hem till skon, och därifrån till vilan. `landar` är rutan i `hemat`. */
+const delarna = ({ filmer, poser }: Kalla) => {
+  const bilder = (namn: keyof typeof FILMER): number[] => filmer.find(({ fil }) => fil === FILMER[namn])!.bilder;
+  return { skon: poser['A2.3']!, hemat: bilder('tillSkon'), vidare: bilder('vantan').slice(0, -1).reverse(), landar: bilder('giv').length - 2 };
+};
+/** Ett kort till dealern som läggs från handbytet, går förbi skon och slutar i vilan. `gor` ändrar filmen innan den skrivs. */
+const medDealerkort =
+  (gor: (film: Kallfilm, delar: ReturnType<typeof delarna>) => void = () => {}) =>
+  (kalla: Kalla): void => {
+    const delar = delarna(kalla);
+    const film: Kallfilm = { fil: DEALERKORT, kategori: 'klipp', id: 'DC3', fran: 'A2M', till: 'A1', bilder: [...delar.hemat, ...delar.vidare] };
+    gor(film, delar);
+    kalla.filmer.push(film);
+  };
+async function medKort(t: TestContext, gor?: Parameters<typeof medDealerkort>[0], mer: (kalla: Kalla) => void = () => {}) {
+  const oppnat = await oppna(t, {
+    kalla: (kalla) => {
+      medDealerkort(gor)(kalla);
+      mer(kalla);
+    },
+  });
+  const kortet = oppnat.paket.filmer.find(({ fil }) => fil === DEALERKORT)!.sha256;
+  return { ...oppnat, kortet, rad: oppnat.lista.rader.find(({ avtryck }) => avtryck === kortet)! };
+}
+const HEL_GIV = /^En hel giv börjar och slutar vid skon\.$/;
+
+test('dealerns kort som går förbi skon till vilan blir en giv som slutar vid skon', async (t) => {
+  const { lista, avtryck, spar, kortet, rad } = await medKort(t);
+  assert.deepEqual([rad.fran, rad.till, rad.mal], ['A2M', 'A1', { kort: 3 }]);
+  const giv = spar.helGiv([avtryck('drag'), kortet], NY);
+  // Samma väg som en spelares kort hem till skon. Bara målet är ett annat.
+  assert.deepEqual(giv, { ...spar.helGiv([avtryck('drag'), avtryck('tillSkon')], NY), plats: null, hand: null, kort: 3 });
+  assert.equal(giv.handbyte, spar.klipp(avtryck('drag')).frames.length - 1);
+  assert.deepEqual(giv.till, { namn: 'A2.3', version: lista.poser['A2.3']!.version });
+  assert.deepEqual(provaRorelse(giv), []);
+});
+
+test('står filmen still vid skon slutar given i den första av rutorna', async (t) => {
+  const { avtryck, spar, kortet, rad } = await medKort(t, (film, { skon, hemat, vidare }) => {
+    film.bilder = [...hemat, skon, skon, ...vidare];
+  });
+  const vidSkon = rad.skarvar!.find(([, , pos]) => pos === 'A2.3')!;
+  assert.equal(vidSkon[1] - vidSkon[0], 2);
+  const giv = spar.helGiv([avtryck('drag'), kortet], NY);
+  assert.deepEqual(giv.spar, spar.helGiv([avtryck('drag'), avtryck('tillSkon')], NY).spar);
+});
+
+test('en skarv vid skon före landningen kapar inte', async (t) => {
+  // Handen går först till vilan. Dealerns kort börjar där, går till skon, drar, lägger och går förbi skon en gång till.
+  const TILL_VILAN = 'L2/prov/film-13.mp4';
+  const { paket, avtryck, spar, kortet, rad } = await medKort(t, undefined, ({ filmer }) => {
+    const bilder = (namn: keyof typeof FILMER) => filmer.find(({ fil }) => fil === FILMER[namn])!.bilder;
+    const hemat = bilder('vantan').toReversed();
+    filmer.push({ fil: TILL_VILAN, kategori: 'klipp', id: 'hem', fran: 'A2.3', till: 'A1', bilder: hemat });
+    const film = filmer.find(({ fil }) => fil === DEALERKORT)!;
+    film.fran = 'A1';
+    film.bilder = [...bilder('vantan'), ...bilder('serie').slice(1), ...hemat.slice(1)];
+  });
+  assert.equal(rad.skarvar!.filter(([, , pos]) => pos === 'A2.3').length, 2);
+  const giv = spar.helGiv([paket.filmer.find(({ fil }) => fil === TILL_VILAN)!.sha256, kortet], NY);
+  const [vag, serie] = [spar.klipp(avtryck('vantan')).frames.length - 1, spar.klipp(avtryck('serie'))];
+  assert.deepEqual(giv.spar.frames.slice(2 * vag), serie.frames);
+  assert.equal(giv.landning, 2 * vag + serie.rests!);
+  assert.deepEqual(provaRorelse(giv), []);
+});
+
+test('kapningen följer bilden vid skon, också när bilden har ett annat namn', async (t) => {
+  const { lista, avtryck, spar, kortet, rad } = await medKort(t, undefined, (kalla) => {
+    // Namnet står först både i filen och i namnordning.
+    kalla.poser = { 'A2.1': kalla.poser['A2.3']!, ...kalla.poser };
+  });
+  assert.ok(rad.skarvar!.some(([, , pos]) => pos === 'A2.1') && !rad.skarvar!.some(([, , pos]) => pos === 'A2.3'));
+  const giv = spar.helGiv([avtryck('drag'), kortet], NY);
+  assert.deepEqual(giv.till, { namn: 'A2.3', version: lista.poser['A2.3']!.version });
+  assert.deepEqual(giv.spar.frames, spar.klipp(avtryck('serie')).frames);
+});
+
+test('ett sista klipp efter kortet kapas också vid skon, men inget klipp mitt i kedjan och inte det första', async (t) => {
+  const [HEMAT, TILLBAKA, ENSAM, RAKT] = ['L2/prov/film-13.mp4', 'L2/prov/film-14.mp4', 'L2/prov/film-15.mp4', 'L2/prov/film-16.mp4'] as const;
+  const { paket, avtryck, spar, kortet } = await medKort(t, undefined, (kalla) => {
+    const { skon, hemat, vidare, landar } = delarna(kalla);
+    const film = (fil: string) => kalla.filmer.find((en) => en.fil === fil)!;
+    kalla.filmer.push(
+      // Handen från det lagda kortet, förbi skon, till vilan.
+      { fil: HEMAT, kategori: 'klipp', id: 'hem', fran: 'A3P2C1', till: 'A1', bilder: [...hemat.slice(landar + 1), ...vidare] },
+      { fil: TILLBAKA, kategori: 'klipp', id: 'till-skon', fran: 'A1', till: 'A2.3', bilder: film(FILMER.vantan).bilder },
+      { fil: ENSAM, kategori: 'klipp', id: 'DC4', fran: 'A2.3', till: 'A1', bilder: [...film(FILMER.serie).bilder, ...vidare] },
+      // Når skon i en tidigare ruta än den där kortklippet landar. Landningen räknas bara i sitt eget klipp.
+      { fil: RAKT, kategori: 'klipp', id: 'hem', fran: 'A3P2C1', till: 'A1', bilder: [hemat[landar + 1]!, skon, ...vidare] },
+    );
+  });
+  const med = (fil: string) => paket.filmer.find((en) => en.fil === fil)!.sha256;
+  assert.deepEqual(spar.helGiv([avtryck('drag'), avtryck('giv'), med(HEMAT)], NY), spar.helGiv([avtryck('drag'), avtryck('tillSkon')], NY));
+  const rakt = spar.helGiv([avtryck('drag'), avtryck('giv'), med(RAKT)], NY);
+  assert.equal(rakt.spar.frames.length, spar.klipp(avtryck('drag')).frames.length + spar.klipp(avtryck('giv')).frames.length);
+
+  const lang = spar.helGiv([avtryck('drag'), kortet, med(TILLBAKA)], NY);
+  const rutor = [avtryck('drag'), kortet, med(TILLBAKA)].map((en) => spar.klipp(en).frames.length);
+  assert.equal(lang.spar.frames.length, rutor.reduce((a, b) => a + b) - 2);
+  assert.throws(() => spar.helGiv([med(ENSAM)], NY), { message: HEL_GIV });
+});
+
+test('en kedja från handbyte till handbyte nekas, också för dealerns kort, och ett klipp som aldrig når skon', async (t) => {
+  const { avtryck, spar, kortet } = await medKort(t, (film, { hemat }) => {
+    film.till = 'A2M';
+    film.bilder = [...hemat, hemat[0]!];
+  });
+  assert.throws(() => spar.helGiv([kortet], NY), { message: HEL_GIV });
+  assert.throws(() => spar.helGiv([avtryck('kort')], NY), { message: HEL_GIV });
+  // Med draget före går samma kort förbi skon på väg till handbytet, och kapas där.
+  assert.deepEqual(provaRorelse(spar.helGiv([avtryck('drag'), kortet], NY)), []);
+
+  const utan = await medKort(t, (film, { hemat, vidare }) => {
+    film.bilder = [...hemat.slice(0, -1), ...vidare];
+  });
+  assert.throws(() => utan.spar.helGiv([utan.avtryck('drag'), utan.kortet], NY), { message: HEL_GIV });
+});
+
+test('ett paket utan ställningen vid skon har ingen hel giv', async (t) => {
+  const { avtryck, spar } = await oppna(t, {
+    kalla: (kalla) => {
+      const { 'A2.3': skon, ...andra } = kalla.poser;
+      kalla.poser = { ...andra, 'A2.1': skon! };
+      for (const film of kalla.filmer) {
+        if (film.fran === 'A2.3') film.fran = 'A2.1';
+        if (film.till === 'A2.3') film.till = 'A2.1';
+      }
+    },
+  });
+  assert.throws(() => spar.helGiv([avtryck('drag'), avtryck('tillSkon')], NY), { name: 'Paketfel', message: 'Paketet saknar ställningen vid skon.' });
+});
+
 test('en mapp med ett annat paket nekas, i manifestet eller i underlaget', async (t) => {
   const { mapp, lista, kvitto } = await oppna(t);
   const annat = /Mappen har ett annat paket/;
@@ -105,16 +238,20 @@ test('en mapp med ett annat paket nekas, i manifestet eller i underlaget', async
 });
 
 test('en kedja som inte är en hel giv nekas, och felet nämner varken id eller filnamn', async (t) => {
-  const { avtryck, spar } = await oppna(t);
+  const { avtryck, spar } = await oppna(t, {
+    kalla: ({ filmer }) => {
+      filmer.find(({ fil }) => fil === FILMER.serie)!.id = 'P2H1C1';
+    },
+  });
   const nekas = (kedja: readonly string[], mening: RegExp) =>
     assert.throws(
       () => spar.helGiv(kedja, NY),
       (fel: Error) => mening.test(fel.message) && !/P2H1C1|\.mp4|Kapat|prov-?\d|prov\//.test(fel.message),
     );
   nekas([avtryck('drag'), avtryck('hem')], new RegExp(`^Filmen ${avtryck('hem').slice(0, 12)}: klippet börjar inte i samma bild`));
-  nekas([avtryck('drag'), avtryck('kort')], /slutar i samma bild/);
-  nekas([], /slutar i samma bild/);
-  nekas([avtryck('kort')], /behöver draget/);
+  nekas([avtryck('drag'), avtryck('kort')], HEL_GIV);
+  nekas([], HEL_GIV);
+  nekas([avtryck('serie')], /behöver draget/);
   nekas([avtryck('drag'), avtryck('kort'), avtryck('tillSkon')], /varken fler eller färre/);
   nekas([avtryck('parkerad')], /varken fler eller färre/);
   nekas([avtryck('drag'), 'finns-inte'], /finns inte i paketet/);

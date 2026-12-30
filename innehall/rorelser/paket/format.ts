@@ -54,6 +54,9 @@ export type Lista = {
   readonly rader: readonly Rad[];
 };
 
+/** Vad ett värde är när vi inte vet vad det betyder. `tal` är negativt, har decimaler eller är för stort, och `tomt` är null. */
+export type Slag = 'tal' | 'text' | 'ja-nej' | 'lista' | 'post' | 'tomt';
+
 /** Vilket paket listan är gjord ur, och vad intaget räknade och jämförde. */
 export type Kvitto = {
   /** SHA-256 av paketets manifest, som bär varje films avtryck. Det är paketets identitet. */
@@ -73,6 +76,8 @@ export type Kvitto = {
   readonly otolkade: number;
   /** Paketets egna antal, avskrivna. */
   readonly uppgivet: Readonly<Record<string, number>>;
+  /** Paketets antal som inte är ett heltal från 0: hur många de är, och varje nyckel med värdets slag. Värdet skrivs aldrig. */
+  readonly uppgivetOtolkat: { readonly antal: number; readonly slag: Readonly<Record<string, Slag>> };
   /** `utanFilm` är poster som ingen film visar. Fälten räknas i antal poster som bär dem. */
   readonly spar: {
     readonly poster: number;
@@ -85,6 +90,8 @@ export type Kvitto = {
     /** Vilka mått och vilka kortplatser korten är jämförda med: `MATT.version` och `PLATSVERSION`. */
     readonly matt: string;
     readonly platser: string;
+    /** `bordsavtryck` i rader.ts: de tal ur måtten och de kortplatser som jämförelsen använde. */
+    readonly avtryck: string;
     readonly kort: number;
     readonly utanfor: number;
     readonly storstaMm: number;

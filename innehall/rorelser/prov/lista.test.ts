@@ -8,6 +8,7 @@ import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { foljerTeckenregeln, type Rad } from '../paket/format.ts';
 import { KVITTO } from '../paket/kvitto.ts';
 import { LISTA } from '../paket/lista.ts';
+import { bordsavtryck } from '../paket/rader.ts';
 import { KVITTOFIL, kvittotext, LISTFIL, listtext, STORSTA_LISTA } from '../ta-in.ts';
 
 const { poser, rader } = LISTA;
@@ -67,6 +68,23 @@ test('varje film börjar, slutar och skarvas i en ställning som listan har', ()
   }
 });
 
+test('varje film med mål lägger kortet på målets plats, och ett givet kort läggs precis en gång', () => {
+  const lagda = rader.flatMap((rad) => (rad.kort ?? []).flatMap(({ lagger }) => (rad.mal && lagger ? [{ rad, mal: rad.mal, lagger }] : [])));
+  assert.ok(lagda.length > 0, 'ingen film med mål lägger ett kort');
+  for (const { rad, mal, lagger } of lagda) {
+    const [hand = '', kort] = lagger.split('C');
+    const ligger = { plats: hand === 'D' ? undefined : Number(hand[1]), hand: hand === 'D' ? undefined : Number(hand[3]), kort: Number(kort) };
+    // Ett mål utan plats och hand är dealerns: då ska kortet ligga i dealerns rad.
+    if (mal.plats === undefined && mal.hand === undefined) assert.equal(hand, 'D', `${film(rad)} lägger dealerns kort hos en spelare`);
+    for (const falt of ['plats', 'hand', 'kort'] as const) {
+      if (mal[falt] !== undefined) assert.equal(ligger[falt], mal[falt], `${film(rad)} lägger kortet på en annan plats än målets`);
+    }
+  }
+  for (const rad of rader.filter(({ handling }) => handling === 'ge-kort')) {
+    assert.equal(rad.kort?.filter(({ lagger }) => lagger).length, 1, `${film(rad)} lägger inte precis ett kort`);
+  }
+});
+
 test('varje del är kapad ur en film i listan, och möter den i samma ställningar', () => {
   for (const rad of rader) {
     assert.equal(rad.ur === undefined, rad.start === undefined, film(rad));
@@ -88,6 +106,10 @@ test('kvittots antal är listans', () => {
   assert.equal(KVITTO.bilderPerSekund, LISTA.bilderPerSekund);
   assert.deepEqual(KVITTO.bild, LISTA.bild);
   assert.match(KVITTO.paket, /^[0-9a-f]{64}$/);
+});
+
+test('kvittot är räknat mot bordets tal som de är nu, också när versionen inte är höjd', () => {
+  assert.equal(KVITTO.bordet.avtryck, bordsavtryck(), 'bordets kamera eller kortplatser är ändrade sedan paketet jämfördes: kör ta-in.ts igen');
 });
 
 test('paketet och bordet är överens, och namnlistan är körd', () => {

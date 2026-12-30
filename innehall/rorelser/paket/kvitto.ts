@@ -52,6 +52,10 @@ export const KVITTO: Kvitto = {
     "skarvposer": 96,
     "slask": 23
   },
+  "uppgivetOtolkat": {
+    "antal": 0,
+    "slag": {}
+  },
   "spar": {
     "poster": 10114,
     "utanFilm": 227,
@@ -99,6 +103,7 @@ export const KVITTO: Kvitto = {
   "bordet": {
     "matt": "bord-1",
     "platser": "giv-2-ccf75a79",
+    "avtryck": "2de9a5d0cc452913",
     "kort": 130,
     "utanfor": 0,
     "storstaMm": 0.07,

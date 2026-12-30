@@ -5,9 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { kortplats } from '@scout/innehall-bord/platser';
 import type { Kvitto, Lista } from '../paket/format.ts';
 import { KVITTOFIL, lasNamnlista, lasOrd, LISTFIL, taIn } from '../ta-in.ts';
-import { FILMER, minipaket, type Andring, type Kalla } from './minipaket.ts';
+import { FILMER, minipaket, type Andring, type Filer, type Kalla } from './minipaket.ts';
 
 /** Ett påhittat ord som spelar namnet ingen får se. */
 const NAMN = 'Zorblax';
@@ -32,6 +33,7 @@ function mal(t: TestContext, namnrader = ['# ett påhittat namn', '', NAMN.toLow
 
 const filmen = (kalla: Kalla, fil: string) => kalla.filmer.find((film) => film.fil === fil)!;
 const avtryckAv = (paket: string, fil: string) => createHash('sha256').update(readFileSync(join(paket, fil))).digest('hex');
+const UTAN_LISTA = { rader: ['Inget är skrivet: --skriv kräver --namnlista <fil utanför Git>, så att inget namn kommer in i repot.'], kod: 2 };
 const utanNamn = (text: string) => assert.doesNotMatch(text, new RegExp(NAMN, 'i'));
 
 test('hela vägen: visar, skriver, och säger sedan att inget skiljer', async (t) => {
@@ -62,11 +64,19 @@ test('hela vägen: visar, skriver, och säger sedan att inget skiljer', async (t
   assert.equal(kvitto.spar.utanFilm, 1, 'kontrollbilden');
   assert.deepEqual([kvitto.bordet.utanfor, kvitto.bordet.kamerafalt, kvitto.namnlista], [0, [], true]);
 
-  for (const val of [m.filer, { ...m.filer, namnlista: m.namnlista }, { ...m.filer, skriv: true }]) {
+  for (const val of [m.filer, { ...m.filer, namnlista: m.namnlista }, { ...m.filer, namnlista: m.namnlista, skriv: true }]) {
     assert.deepEqual(await taIn(paket, val), { rader: ['Inget skiljer.'], kod: 0 });
   }
+  assert.deepEqual(await taIn(paket, { ...m.filer, skriv: true }), UTAN_LISTA, 'nekas också när inget skiljer');
   assert.equal(m.kvitto().namnlista, true, 'en körning utan namnlista tar inte bort uppgiften när inget skiljer');
   assert.deepEqual(readdirSync(paket, { recursive: true }), fore);
+});
+
+test('--skriv utan namnlista nekar före allt annat, och inget skrivs', async (t) => {
+  const m = mal(t);
+  assert.deepEqual(await taIn(minipaket(t), { ...m.filer, skriv: true }), UTAN_LISTA);
+  assert.deepEqual(m.skrivna(), []);
+  assert.deepEqual(await taIn(join(m.mapp, 'finns-inte'), { ...m.filer, skriv: true }), UTAN_LISTA);
 });
 
 test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räknas upp', async (t) => {
@@ -86,7 +96,7 @@ test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räk
       kalla.poster.find((post) => post.id === kalla.poser['A1'])!.f.h[1]! += 0.01;
     },
   });
-  const { rader, kod } = await taIn(annat, { ...m.filer, skriv: true });
+  const { rader, kod } = await taIn(annat, { ...m.filer, namnlista: m.namnlista, skriv: true });
   assert.equal(kod, 0, rader.join('\n'));
   const text = rader.join('\n');
   // Bildfrekvensen byter varje films avtryck, så vägarna som är kvar är ändrade, och serien är en ny film.
@@ -95,7 +105,6 @@ test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räk
   assert.match(text, /^ {2}Borttagen: dela P2H2, från A1 till A2\.3$/m);
   assert.match(text, /^Ankarversioner: tillkomna 1, borttagna 0, ändrade 1\.\n {2}Tillkommen: B7\n {2}Ändrad: A1$/m);
   assert.match(text, /^Kvittot skiljer i: paket, .*bilderPerSekund, bild, .*uppgivet/m);
-  assert.match(text, /Namnlistan är inte körd/);
 
   const lista = m.lista();
   assert.deepEqual([lista.bilderPerSekund, lista.bild], [25, { bredd: 1280, hojd: 720 }]);
@@ -103,7 +112,7 @@ test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räk
   const ny = lista.rader.find((rad) => rad.kategori === 'nysort')!;
   assert.deepEqual([ny.mapp, ny.niva, ny.handling, ny.till], ['Extra', undefined, undefined, 'B7']);
   assert.equal(m.kvitto().uppgivet['nytt-antal'], 5);
-  assert.equal(m.kvitto().namnlista, false);
+  assert.deepEqual(m.kvitto().uppgivetOtolkat, { antal: 0, slag: {} });
 });
 
 /** Ett namn i id och filnamn, som i paketets parkerade filmer. */
@@ -139,6 +148,7 @@ test('en träff på namnlistan nekar, säger fältet men inte texten, och skrive
     ['listan.rader.kategori', (kalla) => { filmen(kalla, FILMER.okand).kategori = `x_${NAMN}2`; }],
     ['listan.rader.mapp', (kalla) => { filmen(kalla, FILMER.okand).fil = `${NAMN}/a.mp4`; }],
     ['kvittot.uppgivet (en nyckel)', (kalla) => { kalla.antal[NAMN] = 1; }],
+    ['kvittot.uppgivetOtolkat.slag (en nyckel)', (kalla) => { (kalla.antal as Record<string, unknown>)[NAMN] = null; }],
     ['kvittot.spar.utanMottagare (en nyckel)', (kalla) => { kalla.poster[0]!.f[NAMN] = 1; }],
     ['listan.poser (en nyckel)', (kalla) => {
       kalla.poser[NAMN] = kalla.poser['A1.2']!;
@@ -152,6 +162,17 @@ test('en träff på namnlistan nekar, säger fältet men inte texten, och skrive
     assert.equal(kod, 2, falt);
     assert.ok(rader.includes(`Namnlistan träffar fältet ${falt}.`), `${falt}: ${rader.length} rader`);
     utanNamn(rader.join('\n'));
+    assert.deepEqual(m.skrivna(), []);
+  }
+});
+
+test('ett namn med å, ä och ö i listan träffar också när det står utan prickar', async (t) => {
+  const paket = minipaket(t, { kalla: (kalla) => { filmen(kalla, FILMER.okand).kategori = 'x_azorblax2'; } });
+  for (const form of ['NFC', 'NFD']) {
+    const m = mal(t, [String.raw`\bÅzörbläx\b`.normalize(form)]);
+    const { rader, kod } = await taIn(paket, { ...m.filer, namnlista: m.namnlista, skriv: true });
+    assert.deepEqual([kod, rader[0]], [2, 'Namnlistan träffar fältet listan.rader.kategori.'], form);
+    assert.doesNotMatch(rader.join('\n'), /azorblax|åzörbläx/i);
     assert.deepEqual(m.skrivna(), []);
   }
 });
@@ -171,10 +192,12 @@ test('ett fel pekar ut filmen, men bara med tolv tecken när namnlistan träffar
 });
 
 test('namnlistan: kommentarer hoppas över, och en trasig eller tom lista nekas utan att visas', async (t) => {
-  assert.deepEqual(lasNamnlista('\uFEFF# a\r\n\r\n  ett \r\ntvå|tre'), [/ett/i, /två|tre/i]);
+  assert.deepEqual(lasNamnlista('\uFEFF# a\r\n\r\n  ett \r\ntvå|tre'), [/ett/i, /två|tre/i, /tva|tre/i], 'också utan prickar');
   const fall: [rader: string[], svar: string][] = [
     [['ett', '# två', `(${NAMN}`], 'Rad 3 i namnlistan är inget uttryck som går att använda.'],
     [['ett', `${NAMN}|`], 'Rad 2 i namnlistan är inget uttryck som går att använda.'],
+    // Går att läsa som den står, men inte utan prickar: då går intervallet baklänges.
+    [['ett', `${NAMN}[z-ö]`], 'Rad 2 i namnlistan är inget uttryck som går att använda.'],
     [['# bara en kommentar'], 'Namnlistan är tom.'],
   ];
   const paket = minipaket(t);
@@ -205,13 +228,13 @@ test('en trasig manifestfil och ett oväntat fel visar varken text, sökväg ell
 test('en kamera som inte är bordets stoppar inte, men syns i kvittot och utskriften', async (t) => {
   const m = mal(t);
   const paket = minipaket(t, { filer: ({ profiler }) => { profiler.kamera.focalPx += 1; } });
-  const { rader, kod } = await taIn(paket, { ...m.filer, skriv: true });
+  const { rader, kod } = await taIn(paket, { ...m.filer, namnlista: m.namnlista, skriv: true });
   assert.equal(kod, 0, rader.join('\n'));
   assert.deepEqual(m.kvitto().bordet.kamerafalt, ['brannvidd']);
   assert.match(rader.join('\n'), /^Paketet och bordet är inte överens: 0 av \d+ kort ligger fel, .* 1 av kamerans fält skiljer\.$/m);
 });
 
-test('kommandots ord, och slutkoden från en riktig körning', () => {
+test('kommandots ord, och slutkoden från en riktig körning', (t) => {
   assert.deepEqual(lasOrd(['a', '--namnlista', 'n', '--skriv']), { mapp: 'a', val: { skriv: true, namnlista: 'n' } });
   assert.deepEqual(lasOrd(['--skriv', 'a']), { mapp: 'a', val: { skriv: true } });
   for (const ord of [[], ['a', 'b'], ['a', '--tvinga'], ['a', '--namnlista'], ['a', '--namnlista', '--skriv']]) assert.equal(lasOrd(ord), null, ord.join(' '));
@@ -219,7 +242,92 @@ test('kommandots ord, och slutkoden från en riktig körning', () => {
   const fore = [LISTFIL, KVITTOFIL].map((fil) => readFileSync(fil, 'utf8'));
   const kor = (...ord: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'ta-in.ts'), ...ord], { encoding: 'utf8' });
   assert.equal(kor().status, 2);
-  const { status, stdout, stderr } = kor(join(tmpdir(), NAMN, 'finns-inte'), '--skriv');
-  assert.deepEqual([status, stdout, stderr], [2, '', 'Mappen med paketet finns inte.\n']);
+  const saknas = join(tmpdir(), NAMN, 'finns-inte');
+  for (const [ord, svar] of [
+    [['--skriv'], UTAN_LISTA.rader[0]],
+    [['--skriv', '--namnlista', mal(t).namnlista], 'Mappen med paketet finns inte.'],
+  ] as const) {
+    const { status, stdout, stderr } = kor(saknas, ...ord);
+    assert.deepEqual([status, stdout, stderr], [2, '', `${svar}\n`]);
+  }
   assert.deepEqual([LISTFIL, KVITTOFIL].map((fil) => readFileSync(fil, 'utf8')), fore);
+});
+
+/** Samma värde med nycklarna i omvänd ordning, på alla nivåer. Listornas ordning är kvar. */
+const omvanda = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(omvanda)
+  : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).toReversed().map(([k, x]) => [k, omvanda(x)]))
+  : v;
+
+/** Samma paket skrivet bakifrån: filmerna, ställningarna, antalen, underlagets listor, nycklarna och spårets rader. */
+function bakifran(filer: Filer): void {
+  filer.manifest.filmer.reverse();
+  filer.manifest.bilder.reverse();
+  filer.rorelser.filmer.reverse();
+  filer.delar.reverse();
+  filer.spar.reverse();
+  Object.assign(filer, omvanda({ ...filer }));
+}
+
+const TVA_NAMN = (kalla: Kalla): void => { kalla.poser['A1.3'] = kalla.poser['A1.2']!; };
+for (const [vad, kalla] of [['', () => {}], [', också med två namn på en bild', TVA_NAMN]] as const) {
+  test(`samma paket i en annan ordning ger samma lista, byte för byte${vad}`, async (t) => {
+    const [ett, tva] = [mal(t), mal(t)];
+    const paket = [minipaket(t, { kalla }), minipaket(t, { kalla, filer: bakifran })];
+    assert.notEqual(avtryckAv(paket[0]!, 'manifest.json'), avtryckAv(paket[1]!, 'manifest.json'));
+    for (const [i, m] of [ett, tva].entries()) {
+      const { rader, kod } = await taIn(paket[i]!, { ...m.filer, namnlista: m.namnlista, skriv: true });
+      assert.equal(kod, 0, rader.join('\n'));
+    }
+    assert.ok(readFileSync(ett.filer.listfil).equals(readFileSync(tva.filer.listfil)), 'listan skiljer');
+    assert.deepEqual(ett.lista().rader.find((rad) => rad.avtryck === avtryckAv(paket[0]!, FILMER.vantan))!.skarvar, [[2, 4, 'A1.2']]);
+    // Avtrycken av paketets egna filer ska skilja. Resten av kvittot är detsamma, också ordningen.
+    const resten = (kvitto: Kvitto): string => JSON.stringify({ ...kvitto, paket: '', underlag: {} });
+    assert.equal(resten(tva.kvitto()), resten(ett.kvitto()));
+  });
+}
+
+test('en ställning med ett av dealerns kort kommer in som den är', async (t) => {
+  const m = mal(t);
+  const paket = minipaket(t, {
+    kalla: (kalla) => {
+      const { A2M: fran, A3P2C1: forebild } = kalla.poser;
+      const ny = kalla.poster.at(-1)!.id + 1;
+      for (const [i, synlig] of [true, false].entries()) {
+        const post = structuredClone(kalla.poster.find(({ id }) => id === forebild)!);
+        const [x, , z] = kortplats('DC1').mitt;
+        post.f.card!.c = [x, post.f.card!.c[1]!, z];
+        kalla.poster.push({ ...post, id: ny + i, synlig });
+      }
+      kalla.poser['A3DC1'] = ny + 1;
+      kalla.filmer.push({ fil: 'L1/prov/film-12.mp4', kategori: 'klipp', id: 'DC1', fran: 'A2M', till: 'A3DC1', bilder: [fran!, ny, ny + 1] });
+    },
+    filer: ({ rorelser }) => { rorelser.a3s['A3DC1'] = { kort: 1 }; },
+  });
+  const { rader, kod } = await taIn(paket, { ...m.filer, namnlista: m.namnlista, skriv: true });
+  assert.equal(kod, 0, rader.join('\n'));
+  assert.ok(rader.includes('  Tillkommen: ge-kort C1, från A2M till A3 C1'), rader.join('\n'));
+  const { ankare, mal: malet } = m.lista().poser['A3DC1']!;
+  assert.deepEqual([ankare, malet], ['A3', { kort: 1 }]);
+  const rad = m.lista().rader.find(({ till }) => till === 'A3DC1')!;
+  assert.deepEqual([rad.handling, rad.mal, rad.kort!.at(-1)!.lagger], ['ge-kort', { kort: 1 }, 'DC1']);
+  assert.equal(m.kvitto().bordet.utanfor, 0);
+});
+
+test('ett värde i antal som inte är ett antal stoppar inte: kvittot säger nyckeln och slaget, aldrig värdet', async (t) => {
+  const m = mal(t);
+  const nya = {
+    'z-minus': -73_911, 'b-del': 0.73911, 'c-text': NAMN, 'd-svar': true, 'e-lista': [NAMN, 73_911], 'f-post': { [NAMN]: 73_911 }, 'a-tomt': null, 'g-antal': 3,
+  };
+  const { rader, kod } = await taIn(minipaket(t, { filer: ({ manifest }) => { Object.assign(manifest.antal, nya); } }), { ...m.filer, namnlista: m.namnlista, skriv: true });
+  assert.equal(kod, 0, rader.join('\n'));
+  const { uppgivet, uppgivetOtolkat } = m.kvitto();
+  assert.equal(
+    JSON.stringify(uppgivetOtolkat),
+    JSON.stringify({ antal: 7, slag: { 'a-tomt': 'tomt', 'b-del': 'tal', 'c-text': 'text', 'd-svar': 'ja-nej', 'e-lista': 'lista', 'f-post': 'post', 'z-minus': 'tal' } }),
+  );
+  assert.deepEqual(Object.keys(nya).filter((nyckel) => Object.hasOwn(uppgivet, nyckel)), ['g-antal']);
+  const allt = m.text() + rader.join('\n');
+  utanNamn(allt);
+  assert.ok(!allt.includes('73911'), 'värdet står i filerna eller i utskriften');
 });

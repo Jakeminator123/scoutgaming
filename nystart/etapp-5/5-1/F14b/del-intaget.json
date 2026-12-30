@@ -1,0 +1,57 @@
+{
+  "filer": [
+    "innehall/rorelser/paket/format.ts",
+    "innehall/rorelser/paket/las.ts",
+    "innehall/rorelser/ta-in.ts",
+    "innehall/rorelser/LAS-MIG.md",
+    "innehall/rorelser/prov/ta-in.test.ts",
+    "innehall/rorelser/prov/paketformat.test.ts"
+  ],
+  "prov": {
+    "fall": 29,
+    "grona": 29,
+    "roda": []
+  },
+  "kommandon": [
+    "npm run typer: ett fel, i paket/kvitto.ts, som saknar de nya fälten tills hopsättningen kör kommandot",
+    "npm run lint: inga fel",
+    "npm run granser: inga fel",
+    "npm run form: inga fel",
+    "node verktyg/repo.ts: skrev inget",
+    "node verktyg/prov.ts innehall/rorelser: 154 fall, 153 gröna. Det röda är i lista.test.ts (kvittots avtryck av bordet), som väntar på kommandot",
+    "node innehall/rorelser/ta-in.ts <mapp med uppackat paket> --namnlista <fil utanför Git>: slutkod 1. Bara kvittots fält uppgivetOtolkat och bordet skiljer, inget i listan"
+  ],
+  "provat_att_falla": {
+    "hur": "Rättningen togs bort i minnet när modulen laddades. Filerna på disken rördes inte. Varje brott fällde minst ett fall.",
+    "fynd 1, --skriv utan namnlista släpps": ["hela vägen", "--skriv utan namnlista nekar före allt annat", "kommandots ord, och slutkoden från en riktig körning"],
+    "fynd 2, bara raden som den står": ["ett namn med å, ä och ö i listan träffar också utan prickar", "namnlistan: kommentarer hoppas över"],
+    "fynd 4, ingen radgräns": ["en för lång rad i spåret nekas", "gränserna i varjeRad"],
+    "fynd 4, radgränsen prövar bara rader med radslut": ["en för lång rad i spåret nekas", "gränserna i varjeRad"],
+    "fynd 4, ingen storleksgräns": ["gränserna i varjeRad", "ett för stort spår nekas av den riktiga gränsen"],
+    "fynd 4, storleken räknad i tecken och inte i byte": ["gränserna i varjeRad"],
+    "fynd 5, dealerns kort nekas som förut": ["en ställning med ett av dealerns kort kommer in som den är", "uppgifter som inte går ihop"],
+    "fynd 5, bara plats eller bara hand släpps": ["uppgifter som inte går ihop"],
+    "fynd 5, varje okänt värde i antal nekas": ["en träff på namnlistan nekar", "ett värde i antal som inte är ett antal stoppar inte"],
+    "fynd 5, fel värde för en lista som finns släpps": ["uppgifter som inte går ihop"],
+    "fynd 5, värdet skrivs i stället för slaget": ["ett värde i antal som inte är ett antal stoppar inte"],
+    "fynd 5, slagen skrivs osorterade": ["ett värde i antal som inte är ett antal stoppar inte"],
+    "fynd 5, slag är inte en fri nyckel": ["en träff på namnlistan nekar"],
+    "fynd 6, raderna osorterade, avtrycket borta ur sorteringen, eller ställningarna osorterade": ["båda fallen om samma paket i en annan ordning, för vart och ett av de tre brotten"],
+    "fynd 6, ställningarna läses i filens ordning (rader.ts)": ["samma paket i en annan ordning, också med två namn på en bild"]
+  },
+  "avvikelser": [
+    "Spåret packas upp i bitar om 256 KiB i stället för 16 KiB. Varje bit är en väntan, och på en belastad dator tog 256 MiB över en minut. Gränserna prövas fortfarande för varje bit.",
+    "Slaget tal gäller också ett heltal som är för stort för att räknas exakt. Kommentaren vid typen säger det.",
+    "Ett lagt kort där både plats och hand är null räknas som dealerns, som när de saknas.",
+    "Kommandots hjälprad visar nu att --skriv hör ihop med --namnlista."
+  ],
+  "till_hopsattningen": [
+    "Kör kommandot med --namnlista och --skriv. Väntat: bara kvitto.ts ändras (uppgivetOtolkat, som är tomt för dagens paket, och bordet.avtryck). Då blir typerna och lista.test.ts gröna.",
+    "Den längsta raden i det riktiga spåret är omkring 7 procent av radgränsen, och hela spåret omkring 12 procent av storleksgränsen.",
+    "Provet mot den riktiga storleksgränsen packar upp 256 MiB. Det tog 2 till 15 sekunder under last."
+  ],
+  "till_ledaren": [
+    "Namnlistan läses som UTF-8. En lista som är sparad i en annan teckenkodning får sina å, ä och ö förstörda, och de raderna träffar då inget utan att det märks. Det är inte rättat här.",
+    "Bokstäver som ø och æ har ingen form utan prickar. Sådana namn måste stå i listan i båda formerna, och LAS-MIG säger det."
+  ]
+}
