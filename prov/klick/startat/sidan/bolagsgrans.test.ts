@@ -1,0 +1,261 @@
+// Gränsen mellan bolagen, mot en riktig databas och som rollen webb: node --test prov/klick/startat/sidan/bolagsgrans.test.ts
+// Inloggningarna är riktiga, och det som körs är sidornas egna läsningar. Bara databasen startas, varken webben eller Chrome.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import type { Bolag, BolagsAktor, Ratt, ScoutAktor } from '@scout/grund-bolag';
+import { type Databaspool, type Lasbevis, SakertFel, skapaPool, transaktion, type Tx } from '@scout/grund-databas';
+import { type Aktor, type AktorFor, provaSida, type Sidkrav, skapaApp, skyddad, svar, type Yta } from '@scout/grund-konton';
+import { type Fixturid, ID, INLOGGNING, laggInFixtur, laggInRunda, NU, PROVLOSENORD } from '@scout/prov-fixtur';
+import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
+import { medPool } from '../../startprogram/konton.ts';
+import { loggaInMed, provapp } from '../../startprogram/spelen.ts';
+
+// Webben är inget paket som andra läser. Därför laddas filerna, och dörrarna står här en gång till. --------------
+
+type Bolagslage = { tx: Tx; aktor: BolagsAktor; bolag: Bolag; bevis: Lasbevis };
+type Arbete<T> = (p: Bolagslage) => Promise<T>;
+type Skyddet = { medBolag<T>(ratt: Ratt, gor: Arbete<T>): (tx: Tx, aktor: BolagsAktor, p: { delar: Record<string, string> }) => Promise<T> };
+type Lasningen = { lasKalla<T extends {}>(namn: string, las: (tx: Tx) => Promise<T>, hamtaPool: () => Promise<Databaspool>): Promise<T | null> };
+type Spelen = readonly { id: string; namn: string }[];
+type Summor = readonly { valuta: string; rundor: number; netto: number }[];
+type Bolagets = {
+  lasSpelsidan: Arbete<{ bolag: Bolag; harFlera: boolean; spelen: Spelen }>;
+  lasRundor(nu: Date): Arbete<ReadonlyMap<string, number>>;
+};
+type Chefens = {
+  lasBolaget(tx: Tx, aktor: ScoutAktor, slug: string): Promise<{ bolag: Bolag; spelen: Spelen } | null>;
+  lasVeckan(tx: Tx, aktor: ScoutAktor, bolagId: string, nu: Date): Promise<Summor>;
+};
+type Listan = {
+  lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly { bolag: Bolag; oppna: number }[]>;
+  lasResultaten(tx: Tx, aktor: ScoutAktor, nu: Date): Promise<ReadonlyMap<string, Summor>>;
+};
+type Sidlistan = { SIDOR: readonly { vag: string; sok: readonly string[]; skydd: unknown }[] };
+
+const webbens = async <T>(fil: string): Promise<T> =>
+  (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
+const { medBolag } = await webbens<Skyddet>('delar/med-bolag.ts');
+const { lasKalla } = await webbens<Lasningen>('delar/las.ts');
+const { lasSpelsidan, lasRundor } = await webbens<Bolagets>('app/spelbolag/[bolag]/spelen.ts');
+const { lasBolaget, lasVeckan } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
+const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
+const { SIDOR } = await webbens<Sidlistan>('sidor.ts');
+
+// Databasen, kontona och rundorna --------------------------------------------------------------------------------
+
+const DYGN = 24 * 60 * 60 * 1000;
+const forNu = (dygn: number): Date => new Date(NU.getTime() - dygn * DYGN);
+const { bolag: BOLAG, spel: SPEL, bord: BORD, spelare: SPELARE, konton: KONTON } = ID;
+
+const databas = await startaDatabas();
+after(databas.stang);
+const somMigrator = (arbete: (pool: Databaspool) => Promise<void>): Promise<void> => medPool(databas.migrator, databas.ca, arbete);
+
+await somMigrator(async (pool) => {
+  await laggInFixtur(pool);
+  // Med i det avstängda bolaget, så att det är bolagets läge som prövas och inte ett medlemskap som saknas.
+  await pool.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active')`, [
+    BOLAG.avstangt, KONTON.aAdmin,
+  ]);
+  const rundor = [
+    { bord: BORD.oppet, spelare: SPELARE.a1, insats: 10_000, ater: 2_500, vid: forNu(1) },
+    { bord: BORD.oppet, spelare: SPELARE.a2, insats: 5_000, ater: 10_000, vid: forNu(6) },
+    // Äldre än sju dygn, så den räknas inte.
+    { bord: BORD.oppet, spelare: SPELARE.a1, insats: 70_000, ater: 0, vid: forNu(8) },
+    { bord: BORD.bOppet, spelare: SPELARE.b1, insats: 33_300, ater: 0, vid: forNu(1) },
+  ];
+  for (const { bord, spelare, insats, ater, vid } of rundor) {
+    const id = randomUUID();
+    await transaktion(pool, async (tx) => {
+      await laggInRunda(tx, { bord, id, avgjord: true });
+      await tx.query(
+        `INSERT INTO play.settlements (round_id, player_id, game_operator_id, player_operator_id, game_id, table_id, currency,
+           staked_minor, returned_minor, settled_at)
+         SELECT $1::uuid, p.id, b.operator_id, p.operator_id, b.game_id, b.id, p.currency, $4::bigint, $5::bigint, $6::timestamptz
+         FROM play.tables b, play.players p WHERE b.id = $2::uuid AND p.id = $3::uuid`,
+        [id, bord, spelare, insats, ater, vid.toISOString()],
+      );
+    });
+  }
+});
+
+const pool = skapaPool({ adress: kravEgenDator(databas.webb), ca: databas.ca, max: 2, namn: 'webb' });
+after(() => pool.end());
+const hamtaPool = async (): Promise<Databaspool> => pool;
+
+const URSPRUNG = 'http://localhost';
+const inloggningen = provapp(URSPRUNG, pool);
+/** Webbens egna sidor, så att varje adress prövas mot listan som i webben. */
+const app = skapaApp({
+  ursprung: URSPRUNG, pool: hamtaPool, mejl: null, lankvag: '/logga-in/valj-losenord', sidor: SIDOR, klientadress: () => null, logg: () => {},
+});
+
+type Person = keyof Fixturid['konton'] | keyof Fixturid['spelare'];
+const kakor = new Map<Person, Promise<Headers>>();
+/** En inloggning per person. Kakan stannar i minnet. */
+const som = (vem: Person, yta: Yta): Promise<Headers> => {
+  const inne = kakor.get(vem) ?? loggaInMed(inloggningen, { namn: INLOGGNING[vem], losenord: PROVLOSENORD }, yta)
+    .then((svaret) => new Headers({ cookie: svaret.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ') }));
+  kakor.set(vem, inne);
+  return inne;
+};
+
+/** Sidan i listan, med dess eget skydd, som skyddadSida kör den. */
+const oppna = <Y extends Yta, T>(vag: string, slug: string, huvuden: Headers, las: (tx: Tx, aktor: AktorFor<Y>) => Promise<T>) => {
+  const rad = SIDOR.find((en) => en.vag === vag) ?? assert.fail(vag);
+  return provaSida<Y, T>(app, rad.skydd as Sidkrav<Y>, { huvuden, vag: vag.replace('[bolag]', slug) }, las);
+};
+const bolagets = <T>(huvuden: Headers, slug: string, ratt: Ratt, gor: Arbete<T>) =>
+  oppna<'operator', T>('/spelbolag/[bolag]', slug, huvuden, (tx, aktor) => medBolag(ratt, gor)(tx, aktor, { delar: { bolag: slug } }));
+
+/** Som en rutt under [bolag]: status och koden. */
+async function rutt<T>(huvuden: Headers, slug: string, ratt: Ratt, gor: Arbete<T>): Promise<{ status: number; kod: unknown; text: string }> {
+  const kor = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+    await medBolag(ratt, gor)(tx, aktor, { delar });
+    return svar(200, { ok: true });
+  });
+  const svaret = await kor(new Request(`${URSPRUNG}/api/prov`, { headers: huvuden }), { params: Promise.resolve({ bolag: slug }) });
+  const { begaran: _, ...kropp } = (await svaret.json()) as Record<string, unknown>;
+  return { status: svaret.status, kod: kropp.kod, text: JSON.stringify(kropp) };
+}
+
+const data = <T>(utfall: { data: T } | { nej: string }): T => ('data' in utfall ? utfall.data : assert.fail(`Sidan sa ${utfall.nej}`));
+const namnen = (spelen: Spelen): string[] => spelen.map(({ namn }) => namn).sort();
+/** Allt som hade avslöjat något om bolag B eller C. */
+const AVSLOJAR = ['Bolag B', 'Bolag C', 'bolag-b', 'bolag-c', 'Spel B', 'EUR', BOLAG.b, BOLAG.avstangt, SPEL.bOppet];
+
+test('bolagets administratör och läsare får bolagets egna spel och rundor, aldrig ett annat bolags eller ett borttaget', async () => {
+  for (const vem of ['aAdmin', 'aLasare'] as const) {
+    const huvuden = await som(vem, 'operator');
+    const sidan = data(await bolagets(huvuden, 'bolag-a', 'spel.lasa', lasSpelsidan));
+    assert.deepEqual([sidan.bolag.namn, sidan.harFlera], ['Bolag A', false], vem);
+    assert.deepEqual(namnen(sidan.spelen), ['Spel A1', 'Spel A2'], vem);
+    // Två rundor de senaste sju dygnen. Den äldre och bolag B:s står inte med.
+    assert.deepEqual([...data(await bolagets(huvuden, 'bolag-a', 'rapport.lasa', lasRundor(NU)))], [[SPEL.oppet, 2]], vem);
+    for (const ord of AVSLOJAR) assert.ok(!JSON.stringify(sidan).includes(ord), `${vem}: ${ord}`);
+  }
+  const b = data(await bolagets(await som('bLasare', 'operator'), 'bolag-b', 'spel.lasa', lasSpelsidan));
+  assert.deepEqual(namnen(b.spelen), ['Spel B1']);
+});
+
+test('ett annat bolag, ett okänt, ett avstängt och ett avstängt medlemskap ger samma svar, utan något om bolaget', async () => {
+  const fall: [Person, string][] = [
+    ['aAdmin', 'finns-inte'], ['aAdmin', 'bolag-b'], ['aAdmin', 'bolag-c'], ['aAdmin', 'scout'], ['aAdmin', 'Bolag-A'],
+    ['aLasare', 'bolag-b'], ['bAdmin', 'bolag-a'], ['avstangtMedlemskap', 'bolag-a'],
+  ];
+  let korda = 0;
+  const gor = async (p: Bolagslage) => {
+    korda += 1;
+    return lasSpelsidan(p);
+  };
+  for (const [vem, slug] of fall) {
+    const huvuden = await som(vem, 'operator');
+    assert.deepEqual(await bolagets(huvuden, slug, 'spel.lasa', gor), { nej: 'nekad' }, `${vem} ${slug}`);
+    assert.deepEqual(await rutt(huvuden, slug, 'spel.lasa', gor), { status: 404, kod: 'saknas', text: '{"kod":"saknas"}' }, `${vem} ${slug}`);
+    // Pengarna läses för sig, och prövas därför en gång till.
+    assert.deepEqual(await bolagets(huvuden, slug, 'rapport.lasa', lasRundor(NU)), { nej: 'nekad' }, `${vem} ${slug}`);
+  }
+  assert.equal(korda, 0);
+});
+
+test('ett Scoutkonto, en spelare och en utloggad når aldrig arbetet i bolagets yta', async () => {
+  let korda = 0;
+  const gor = async () => {
+    korda += 1;
+    return true;
+  };
+  const [scout, spelaren] = [await som('scout', 'scout'), await som('a1', 'player')];
+  for (const huvuden of [scout, spelaren, new Headers()]) {
+    assert.deepEqual(await bolagets(huvuden, 'bolag-a', 'spel.lasa', gor), { nej: 'logga_in' });
+    assert.equal((await rutt(huvuden, 'bolag-a', 'spel.lasa', gor)).status, 401);
+  }
+  // En sida som av misstag säger fel yta: medBolag nekar själv, fast chefen har rätten i sin egen vy.
+  const fel = async <Y extends Yta>(krav: Sidkrav<Y>, vag: string, huvuden: Headers) => {
+    let kod: unknown;
+    const utfall = await provaSida<Y, true>(app, krav, { huvuden, vag }, async (tx, aktor: Aktor) => {
+      try {
+        return (await medBolag('spel.lasa', gor)(tx, aktor as BolagsAktor, { delar: { bolag: 'bolag-a' } })) as true;
+      } catch (orsak) {
+        kod = orsak instanceof SakertFel ? orsak.kod : 'okant';
+        throw orsak;
+      }
+    });
+    assert.deepEqual([utfall, kod], [{ nej: 'nekad' }, 'nekad'], vag);
+  };
+  await fel<'scout'>({ yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' }, '/chef/bolag/bolag-a', scout);
+  await fel<'player'>({ yta: 'player' }, '/lobby', spelaren);
+  assert.equal(korda, 0);
+});
+
+test('en läsare får nej till det som bara administratören får, och arbetet körs inte', async () => {
+  const korda: string[] = [];
+  const gor = async ({ aktor }: Bolagslage) => korda.push(aktor.kontoId);
+  for (const ratt of ['spel.skapa', 'spel.publicera', 'spel.lage', 'team.bjud_in'] as const) {
+    korda.length = 0;
+    const lasaren = await som('aLasare', 'operator');
+    assert.deepEqual(await bolagets(lasaren, 'bolag-a', ratt, gor), { nej: 'nekad' }, ratt);
+    const nej = await rutt(lasaren, 'bolag-a', ratt, gor);
+    assert.deepEqual([nej.status, nej.kod], [403, 'nekad'], ratt);
+    assert.deepEqual(korda, [], ratt);
+    assert.equal((await rutt(await som('aAdmin', 'operator'), 'bolag-a', ratt, gor)).status, 200, ratt);
+    assert.deepEqual(korda, [KONTON.aAdmin], ratt);
+  }
+});
+
+test('ett läsbevis för en annan rätt, eller från en stängd transaktion, ger inga pengar', async () => {
+  const huvuden = await som('aAdmin', 'operator');
+  const nekad = (fel: unknown) => fel instanceof SakertFel && fel.kod === 'nekad';
+  assert.deepEqual(await bolagets(huvuden, 'bolag-a', 'spel.lasa', lasRundor(NU)), { nej: 'nekad' });
+  const gammal = data(await bolagets(huvuden, 'bolag-a', 'rapport.lasa', async (p) => p));
+  await assert.rejects(lasRundor(NU)(gammal), (fel) => fel instanceof SakertFel && fel.kod === 'ogiltig_transaktion');
+  const prova = bolagets(huvuden, 'bolag-a', 'rapport.lasa', async (p) => {
+    // I en ny transaktion gäller bara det nya beviset.
+    await assert.rejects(lasRundor(NU)({ ...p, bevis: gammal.bevis }), nekad);
+    return (await lasRundor(NU)(p)).size;
+  });
+  assert.equal(data(await prova), 1);
+});
+
+test('går pengarna inte att läsa blir de null, och spelen och bolagen står kvar', async (t) => {
+  const { mock } = t.mock.method(console, 'error', () => {});
+  const [chefen, a] = [await som('scout', 'scout'), await som('aAdmin', 'operator')];
+  const las = async () => {
+    const listan = await oppna<'scout', Awaited<ReturnType<typeof lasBolagslistan>>>('/chef/bolag', '', chefen, lasBolagslistan);
+    const bolaget = await oppna<'scout', Awaited<ReturnType<typeof lasBolaget>>>('/chef/bolag/[bolag]', 'bolag-a', chefen, (tx, aktor) => lasBolaget(tx, aktor, 'bolag-a'));
+    const sidan = await bolagets(a, 'bolag-a', 'spel.lasa', lasSpelsidan);
+    if (!('aktor' in listan) || !('aktor' in sidan)) assert.fail('En sida gick inte att läsa');
+    return {
+      // Det som sidan kräver.
+      bolagen: listan.data.map(({ bolag, oppna: antal }) => [bolag.namn, bolag.lage, antal]),
+      chefens: namnen(data(bolaget)?.spelen ?? []),
+      spelen: namnen(sidan.data.spelen),
+      // Det som läses för sig, som sidorna gör det.
+      resultaten: await lasKalla('Resultaten', (tx) => lasResultaten(tx, listan.aktor, NU), hamtaPool),
+      veckan: await lasKalla('Veckan', (tx) => lasVeckan(tx, listan.aktor, BOLAG.a, NU), hamtaPool),
+      rundor: await lasKalla('Rundorna', (tx) => medBolag('rapport.lasa', lasRundor(NU))(tx, sidan.aktor, { delar: { bolag: 'bolag-a' } }), hamtaPool),
+    };
+  };
+
+  const fore = await las();
+  assert.deepEqual(fore.bolagen.slice(1), [['Bolag A', 'active', 1], ['Bolag B', 'active', 1], ['Bolag C', 'suspended', 0]]);
+  assert.deepEqual([fore.chefens, fore.spelen], [['Spel A1', 'Spel A2'], ['Spel A1', 'Spel A2']]);
+  assert.deepEqual(fore.veckan, [{ valuta: 'SEK', rundor: 2, insats: 15_000, ater: 12_500, netto: 2_500 }]);
+  assert.deepEqual(fore.resultaten, new Map([
+    [BOLAG.a, fore.veckan], [BOLAG.b, [{ valuta: 'EUR', rundor: 1, insats: 33_300, ater: 0, netto: 33_300 }]],
+  ]));
+  assert.deepEqual(fore.rundor, new Map([[SPEL.oppet, 2]]));
+  assert.equal(mock.callCount(), 0);
+
+  await somMigrator(async (admin) => void (await admin.query('REVOKE SELECT ON play.settlements FROM webb')));
+  try {
+    assert.deepEqual(await las(), { ...fore, resultaten: null, veckan: null, rundor: null });
+  } finally {
+    await somMigrator(async (admin) => void (await admin.query('GRANT SELECT ON play.settlements TO webb')));
+  }
+  // Bara källans ord och koden, aldrig frågan eller tabellen.
+  assert.deepEqual(mock.calls.map(({ arguments: rad }) => rad), ['Resultaten', 'Veckan', 'Rundorna'].map((namn) => [`${namn} kunde inte läsas: otillganglig 42501`]));
+  assert.deepEqual(await las(), fore);
+});

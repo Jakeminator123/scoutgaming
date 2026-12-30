@@ -18,6 +18,7 @@ const YTOR = join(import.meta.dirname, '../../../ytor');
 /** Ett tredje bolag, som inget av kontona är med i. */
 export const ANNAT_BOLAG = 'annat-bolag';
 const ROLLVALET = '/logga-in/roll';
+const REGISTRERINGEN = '/logga-in/registrera';
 export const STUDION = '/studio';
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
 /** Ett riktigt värde för varje platshållare i en adress. */
@@ -59,6 +60,8 @@ export function vantadSida({ vag, skydd }: Sidrad, { roll, medlem }: Slag, sidor
   const forsta = roll && startFor(roll, sidor);
   // Startsidan har ingen utloggning, så den som bara har den får formuläret.
   if (vag === '/logga-in') return forsta === null || forsta === '/' ? '200' : `307 ${forsta}`;
+  // En spelare har redan ett konto. Bolagets och Scouts konton får formuläret: där blir man spelare också.
+  if (vag === REGISTRERINGEN && yta === 'player' && forsta !== '/') return `307 ${forsta}`;
   if (skydd === 'oppen') return '200';
   if (yta !== skydd.yta) return `307 /logga-in?${new URLSearchParams({ till: adressFor(vag) })}`;
   if (skydd.yta === 'operator') return medlem ? '200' : '403';

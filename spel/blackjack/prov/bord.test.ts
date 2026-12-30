@@ -512,12 +512,12 @@ test('en nekad dragning: val och reservationer står kvar, inget försök i en s
 
 type Andring = (rader: Map<string, Reservation>, id: string) => void;
 const borta: Andring = (rader, id) => void rader.delete(id);
-const forLiten = (amount: number): Andring => (rader, id) => void rader.set(id, { ...rader.get(id)!, amount });
+const medBelopp = (amount: number): Andring => (rader, id) => void rader.set(id, { ...rader.get(id)!, amount });
 /** Samma reservation med en ny generation. */
 const tillbaka = ({ reservationId, ...rad }: Reservation & { reservationId: string }) =>
   (rader: Map<string, Reservation>): void => void rader.set(reservationId, { ...rad, gen: String(Number(rad.gen) + 1) });
 
-for (const [vad, andra] of [['saknas', borta], ['är för liten', forLiten(5000)]] as const) {
+for (const [vad, andra] of [['saknas', borta], ['är för liten', medBelopp(5000)], ['är för stor', medBelopp(15_000)]] as const) {
   test(`insatsens reservation ${vad} när fönstret stängs: stopp utan effekt eller slinga, och ett försök när den är hel`, async () => {
     const bord = nyttBord();
     await bord.anslut(ett, [3]);
@@ -622,7 +622,7 @@ async function sistaSvaretNekas(bord: Provbord, id: string): Promise<void> {
   assert.deepEqual(reservationen(bord, id), reservation);
 }
 
-for (const [vad, andra] of [['saknas', borta], ['är för liten', forLiten(200)]] as const) {
+for (const [vad, andra] of [['saknas', borta], ['är för liten', medBelopp(200)], ['är för stor', medBelopp(700)]] as const) {
   test(`försäkringens reservation ${vad}: det sista svaret nekas, klockan stoppar utan effekt, och fasen avgörs en gång`, async () => {
     const { bord, id, effekter } = await forsakringsrunda();
     const sparad = reservationen(bord, id)!;
@@ -740,6 +740,37 @@ test('paus gäller genast vid varje bord, kan inte vara inaktuell, förlängs in
   const andra = (await bord.skicka(ett, 'pause', {}, lounge)).result as { pausedUntil: number };
   assert.equal(andra.pausedUntil, bord.tid + 86_400_000, 'en ny paus är den längsta av de två');
   await nekas(bord.anslut(ett, [6]), 'PAUSED');
+});
+
+test('pausen tar bort fönstrets tid när ingen insats är kvar, men aldrig medan en annans insats ligger', async () => {
+  const bord = nyttBord();
+  await bord.anslut(ett, [3]);
+  await bord.anslut(tva, [4]);
+  await bord.satsa(ett, 3, 1000);
+  await bord.satsa(tva, 4, 1000);
+  const deadline = (await bord.lage()).deadline!, tidenAttSatsa = deadline - bord.tid;
+  await bord.skicka(ett, 'pause');
+  assert.equal((await bord.lage()).deadline, deadline, 'den andra har kvar sin insats och sin tid');
+  await bord.skicka(tva, 'pause');
+  assert.equal((await bord.lage()).deadline, null);
+  bord.tid = deadline;
+  assert.deepEqual(await kommer(bord), [], 'inget fönster att stänga');
+  await bord.anslut(tre, [5]);
+  await bord.satsa(tre, 5, 1000);
+  assert.equal((await bord.lage(tre)).deadline, deadline + tidenAttSatsa, 'nästa insats i samma fönster får hela sin tid');
+});
+
+test('pausen tömmer ångra: ingen insats från före pausen går att få tillbaka', async () => {
+  const bord = nyttBord();
+  await bord.anslut(ett, [3]);
+  await bord.satsa(ett, 3, 1000);
+  await bord.satsa(ett, 3, 500);
+  const { windowId } = await bord.lage();
+  const { pausedUntil } = (await bord.skicka(ett, 'pause')).result as { pausedUntil: number };
+  bord.tid = pausedUntil; // klockan körs inte, så platsen och fönstret är desamma när pausen är slut
+  await bord.koordinator.seen(BORD, ett);
+  const { snapshot, result } = await bord.skicka(ett, 'undo', { windowId });
+  assert.deepEqual([snapshot.bets[3]!.main, (result as { reserved: number }).reserved, snapshot.me.available], [0, 0, 100_000]);
 });
 
 // Utkorgen --------------------------------------------------------------------------------------------------------

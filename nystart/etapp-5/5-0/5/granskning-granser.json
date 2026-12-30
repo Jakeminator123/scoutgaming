@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "ytor/webb/app/logga-in/registrera/page.tsx",
+      "vad": "Går databasen inte att nå kastar sidan drivrutinens råa fel vidare till Next. Då skrivs databasens värdnamn, som är en molnresurs id, i serverns logg, och besökaren får felsidan med status 500. Alla andra öppna sidor och rutten fångar felet och loggar bara en kod. AGENTS.md förbjuder id:n för molnresurser också i loggar.",
+      "bevis": "Raden med Promise.all väntar på lasRegistreringsbolag(db, begart) utan att fånga något, och hittaBolag frågar direkt på poolen. Provat: den byggda webben startad med en påhittad databasadress på en .invalid-domän. GET /logga-in/registrera, med och utan bolag, gav 500 och loggraderna 'Error: getaddrinfo ENOTFOUND <värdnamnet>' och 'hostname: <värdnamnet>'. I samma körning gav /lobby 200 och 'Lobbyn kunde inte läsas: lagring', /logga-in gav 200, och POST /api/konto/registrera gav 503 med en loggrad utan värdnamn. Inget prov täcker läget: startprovet kör utan databasens adress, aldrig med en som inte svarar.",
+      "forslag": "Fånga felet runt läsningen på sidan, logga bara koden (SakertFel.kod, annars okänt) som app/lobby/katalog.ts gör, och visa beskedet stangt som redan finns. Lägg ett prov som ger en läsning som kastar ett fel med ett värdnamn, och kräver beskedet och en logg utan värdnamnet. Låt bolaget.ts fortsätta kasta, så att rutten svarar 503."
+    },
+    {
+      "id": "G2",
+      "allvar": 3,
+      "fil": "ytor/webb/app/logga-in/registrera/skicka.ts",
+      "vad": "Ett omförsök efter ett avbrott leder spelaren till ett andra konto med en egen startkredit. Har svaret tappats och spelaren trycker igen med samma namn, säger sidan 'Namnet är upptaget. Välj ett annat.' om spelarens eget nya konto. Samma sak efter 503 lagring: bryts anslutningen vid COMMIT kan kontot vara sparat, men sidan säger att det inte går att skapa konto just nu och ber om ett nytt försök. Det går emot planens regel att ett oklart svar alltid säger att kontot kan vara skapat. Samma namn ger aldrig två startkrediter, men sidans egna ord skickar spelaren till ett nytt namn.",
+      "bevis": "skapaRegistrering minns inget om förra försöket. Provat med samma namn två gånger och ett påhittat svar: tappat svar och sedan 409 gav först 'Kontot kan redan vara skapat. Prova att logga in.' och sedan 'Namnet är upptaget. Välj ett annat.'. 503 lagring och sedan 409 gav 'Det går inte att skapa konto just nu. Försök igen om en stund.' och sedan samma 'Välj ett annat.'. transaktion() i grund/databas kastar vidare ett fel från COMMIT, och sakert() i grund/konton/svar.ts gör ett fel från en bruten anslutning till 503 lagring. Klickprovet av det brutna svaret trycker aldrig en gång till.",
+      "forslag": "Minns i skicka.ts det normaliserade namnet när ett försök slutade med okant eller lagring. Kommer upptaget för samma namn efteråt, visa felet som okant, med länken till Logga in. Det avslöjar inget nytt, för bara den egna sidan vet om försöket. Lägg två fall i prov/skicka.test.ts: tappat svar följt av upptaget, och lagring följt av upptaget. Ett annat namn ska fortfarande ge upptaget."
+    }
+  ]
+}

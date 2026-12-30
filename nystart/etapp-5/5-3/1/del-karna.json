@@ -1,0 +1,71 @@
+{
+  "filer": [
+    "ytor/webb/sidor.ts",
+    "ytor/webb/delar/med-bolag.ts",
+    "ytor/webb/delar/las.ts",
+    "ytor/webb/delar/veckan.ts",
+    "ytor/webb/delar/spellage.ts",
+    "ytor/webb/delar/lobbylank.ts",
+    "ytor/webb/delar/felmening.ts",
+    "ytor/webb/delar/skicka.ts",
+    "ytor/webb/delar/prov/las.test.ts",
+    "ytor/webb/delar/prov/veckan.test.ts",
+    "ytor/webb/delar/prov/spellage.test.ts",
+    "ytor/webb/delar/prov/skicka.test.ts",
+    "ytor/webb/delar/prov/meny.test.ts",
+    "ytor/webb/texter/fel/bolag.ts",
+    "ytor/webb/texter/fel/publicering.ts",
+    "ytor/webb/texter/fel/spelarkonto.ts",
+    "ytor/webb/prov/feltext-ytorna.test.ts",
+    "ytor/webb/prov/spelbolag-atkomst.test.ts",
+    "ytor/webb/LAS-MIG.md",
+    "prov/klick/startat/sidan/bolagsgrans.test.ts"
+  ],
+  "prov": {
+    "fall": 207,
+    "grona": 205,
+    "roda": [
+      "ytor/webb/app/logga-in/prov/tillbaka.test.ts: återvägen till studion kräver vyn Utvecklare, en ren adress och att studion är öppen",
+      "ytor/webb/app/logga-in/prov/tillbaka.test.ts: allt annat ger kontots start, vem som än loggar in"
+    ],
+    "kommandon": [
+      "npm run typer: inga fel",
+      "npm run lint: inga fel",
+      "npm run granser: inga brott",
+      "npm run form: inga brott",
+      "node verktyg/repo.ts: inga brott",
+      "node verktyg/prov.ts ytor/webb: 201 fall, 199 gröna, de två röda ovan",
+      "node --test prov/klick/startat/sidan/bolagsgrans.test.ts: 6 fall, alla gröna, omkring 25 sekunder"
+    ],
+    "ej_korda": "npm run kontroll, npm run bygg, databasproven i prov/databas/kor.ts och resten av prov/klick är inte körda",
+    "sedda_falla": [
+      "bolagsgrans fall 2 och 4: medBolag släppte in ett bolag som finns utan att pröva medlemskapet",
+      "bolagsgrans fall 3: medBolag prövade inte att aktören är bolagets",
+      "bolagsgrans fall 4: medBolag prövade alltid spel.lasa i stället för den begärda rätten",
+      "bolagsgrans fall 6: lasKalla gav en tom lista i stället för null",
+      "feltext-ytorna och skicka: en kod ströks ur KODER",
+      "las: felets egen text gick till loggen",
+      "veckan: två valutor lades ihop",
+      "spellage: Scouts paus blev bolagets",
+      "spelbolag-atkomst: en annan fil än med-bolag.ts hämtade bolagBakom"
+    ]
+  },
+  "avvikelser": [
+    "Filen bolagsgrans.test.ts bygger en egen app med webbens SIDOR för sidorna, eftersom provapp bara känner sidan för lösenordet. Inloggningarna går genom provapp och loggaInMed, som planen säger.",
+    "bolagsgrans.test.ts kör också medBolag i en skyddad rutt, så att svaret 404 med bara koden saknas är prövat innan PR 2 skriver den första riktiga rutten.",
+    "Kontot som prövas mot det avstängda bolaget är med i det, inlagt av provet. Annars hade det varit medlemskapet som gav nejet.",
+    "delar/meny.ts är oförändrad. En undersida märker Bolag genom att skicka in /chef/bolag till menyFor, och meny.test.ts läser det ur varje sida hos chefen.",
+    "Loggraden från lasKalla har också databasens korta felkod när det finns en, till exempel otillganglig 42501. Aldrig feltext, fråga eller tabell.",
+    "perValuta stoppar ett tal som inte är hela ören eller en summa som inte ryms, i stället för att visa ett avrundat belopp."
+  ],
+  "till_hopsattningen": [
+    "ytor/webb/app/logga-in/prov/tillbaka.test.ts rad 59 måste ändras: stryk '/chef/bolag' ur listan ONDA. Raden räknar sidan som en som kommer, och nu finns den. Filen hör inte till någon del. Med strykningen är alla 9 fall gröna, provat i minnet utan att filen ändrades.",
+    "Ändrade rader i delade filer: sidor.ts, raden /chef/bolag förlorade kommer, och raden /chef/bolag/[bolag] är ny sist bland chefens. skicka.ts, typerna Kandkod och Felkod, två nya rader sist i KODER och typen i funktionen nej. meny.test.ts, två importer, konstanten APP, raden Bolag och ett nytt fall. skicka.test.ts, två rader i fallet om kända koder.",
+    "spelbolag-atkomst.test.ts kräver att sidans tredje argument är medBolag(...) på en egen rad, som sidan Era spel har det."
+  ],
+  "till_ledaren": [
+    "Ingen dörr saknas i grund/.",
+    "En ny fil i prov/klick/startat/sidan flyttar filerna mellan de två klickjobben i CI. Den här tar omkring 25 sekunder på en lastad dator och startar ingen Chrome.",
+    "Meningen för radering_paus säger att dealern är borttagen och att spelet inte går att öppna igen. Det stämmer med sattLage i dag. Ändras regeln ska meningen ändras."
+  ]
+}

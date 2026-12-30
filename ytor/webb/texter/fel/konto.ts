@@ -66,3 +66,25 @@ export function inloggningsfel(nej: Nej, sprak: Sprak): string {
   if (nej.kod === 'ej_inloggad' || nej.kod === 'ogiltigt') return inloggningsnej[sprak].uppgifter;
   return nej.kod === 'nekad' || nej.kod === 'lagring' ? inloggningsnej[sprak].stangt : feltext(nej, sprak);
 }
+
+/** Vid registreringen. okant: kontot kan finnas fast svaret eller databasens anslutning bröts, så här står aldrig att det misslyckades. */
+export const registreringsnej: Tvasprakig<{ stangt: string; saknas: string; okant: string }> = {
+  sv: {
+    stangt: 'Det går inte att skapa konto just nu. Försök igen om en stund.',
+    saknas: 'Det går inte att skapa konto här.',
+    okant: 'Vi fick inget tydligt svar. Kontot kan redan vara skapat. Prova att logga in.',
+  },
+  en: {
+    stangt: 'You cannot create an account right now. Try again in a while.',
+    saknas: 'You cannot create an account here.',
+    okant: 'We did not get a clear answer. Your account may already be created. Try logging in.',
+  },
+};
+
+/** Som feltext, men kontot finns inte än. nekad är då adressen, och saknas är bolaget. lagring och en okänd kod är oklara svar. */
+export function registreringsfel(nej: Nej, sprak: Sprak): string {
+  const { stangt, saknas, okant } = registreringsnej[sprak];
+  if (nej.kod === 'nekad') return stangt;
+  if (nej.kod === 'saknas') return saknas;
+  return nej.kod === 'okant' || nej.kod === 'lagring' || !Object.hasOwn(kontofel[sprak], nej.kod) ? okant : feltext(nej, sprak);
+}

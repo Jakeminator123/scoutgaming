@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "A1",
+      "allvar": 3,
+      "fil": "ytor/webb/texter/fel/konto.ts",
+      "vad": "När databasens anslutning bryts vid sparandet kan kontot och startkrediten redan finnas, men sidan säger: Det går inte att skapa konto just nu. Försök igen om en stund. Spelaren försöker igen, får Namnet är upptaget. Välj ett annat, och kan då skapa ett andra konto med en egen startkredit. Planen lovar att ett oklart svar säger att kontot kan vara skapat, med en länk till Logga in. Det gäller i dag bara koden okant, inte lagring.",
+      "bevis": "registreringsfel (rad 85 till 90) ger texten stangt för lagring. Kört med de riktiga transaktion, felsvar, skicka och registreringsfel och en påhittad klient som sparar och sedan tappar anslutningen vid COMMIT: Connection terminated unexpectedly och ECONNRESET ger 503 lagring och texten Det går inte att skapa konto just nu. Felkoden 57P01 ger däremot rätt text. prov/feltext.test.ts låser felet genom att kräva samma text för nekad och lagring. Att samma namn en gång till ger Namnet är upptaget är sett på sidan, efter ett svar som bröts när servern redan hade sparat.",
+      "forslag": "Låt lagring ge samma besked som okant i registreringsfel, och låt formular.tsx visa länken Logga in och flytta fokus dit också för lagring. nekad behåller stangt. Ändra raden i prov/feltext.test.ts, och lägg till ett fall där lagring aldrig säger att det misslyckades. Saknade inställningar har redan ett eget besked på sidan, så inget går förlorat."
+    }
+  ]
+}

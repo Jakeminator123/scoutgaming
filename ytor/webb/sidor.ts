@@ -31,8 +31,9 @@ export const SIDOR = [
   { vag: '/logga-in/roll', sok: [], skydd: { yta: 'scout', vy: 'valfri', ratt: 'bolag.lasa' } },
 
   { vag: '/chef', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
-  { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' }, kommer: true },
+  { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/chef/konton', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, kommer: true },
+  { vag: '/chef/bolag/[bolag]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/rapport', sok: [], skydd: { yta: 'operator' }, kommer: true },
@@ -50,6 +51,7 @@ export const SIDOR = [
   // Ett bolag är ett eget första led. Next väljer alltid en sida med fast namn före det.
   { vag: '/[bolag]', sok: ['bord'], skydd: 'oppen' },
   { vag: '/[bolag]/[spel]/[spelbord]', sok: [], skydd: { yta: 'player' }, kommer: true },
+  { vag: '/logga-in/registrera', sok: ['bolag', 'till'], skydd: 'oppen' },
 ] as const satisfies readonly Sidrad[];
 
 const RADER: readonly Sidrad[] = SIDOR;

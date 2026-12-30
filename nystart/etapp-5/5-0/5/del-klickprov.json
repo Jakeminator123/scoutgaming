@@ -1,0 +1,54 @@
+{
+  "filer": [
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/startat/sidan/registreringen.ts",
+    "prov/klick/startprogram/matris.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 32,
+    "grona": 32,
+    "roda": []
+  },
+  "nya_fall": 8,
+  "kommandon": [
+    "node --test prov/klick/startat/sidan/start.test.ts: 32 av 32 gröna, två gånger. 137 sekunder första gången och 260 den andra, med bygget, på en fullt lastad dator",
+    "npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts: gröna",
+    "node verktyg/prov.ts prov/klick/startprogram: 13 av 13 gröna"
+  ],
+  "inte_kort": [
+    "npm run kontroll, databasproven i prov/databas/kor.ts, webbens rena prov och resten av prov/klick. CI kör dem på PR:en"
+  ],
+  "provat_att_det_faller": [
+    "Koden bröts i en tillfällig kopia utanför arbetskopian, så att de andra delarnas filer aldrig rördes. Kopian är borttagen",
+    "Sidan skickar inte vidare en inloggad spelare: matrisen faller",
+    "Ett okänt bolag blir Scout: fallet om stängda bolag faller",
+    "Rutten sparar alltid svenska: det engelska fallet faller",
+    "Ett omförsök av sig självt efter ett oklart svar: fallet om det brutna svaret faller (två anrop)",
+    "Lösenorden töms inte före anropet: samma fall faller",
+    "Utan spärren mot dubbelt tryck: Chrome-fallet från bolagets lobby faller (två anrop)",
+    "Ett upptaget namn loggas in i stället för att nekas: fallen om samtidiga anrop, tappat svar och upptaget namn faller",
+    "Länken i lobbyns huvud görs för bred: föll INTE först, eftersom lobbyn klipper det som sticker ut. Provet mäter nu också att varje länk, knapp och fält ligger inom skärmen, och faller"
+  ],
+  "inte_provat": [
+    "En startkredit för mycket har inte brutits fram, för beloppet och raden sätts i databasens fil i grund. Kravet på exakt en rad och exakt saldo står i fallen, och grund/planbok har egna prov"
+  ],
+  "andrade_rader_i_delade_filer": [
+    "prov/klick/startat/sidan/start.test.ts: en import av randomBytes och en av hjälpen, mönstret i provet Logga in beter sig likadant (allt under /logga-in räknas som förut, utom /logga-in/registrera), och åtta fall före provet utan databasens adress",
+    "prov/klick/startprogram/matris.ts: konstanten REGISTRERINGEN och en rad i vantadSida med kommentar",
+    "prov/klick/LAS-MIG.md: en rad i adresslistan, två punkter om proven, en rad i fillistan och ett ord i raden för startat/sidan"
+  ],
+  "avvikelser": [
+    "Det engelska fallet börjar i /lobby med Provbolaget valt, inte i den tomma lobbyn. Det är där kontot kan hamna hos fel bolag",
+    "Databasen släpper aldrig tillbaka ett borttaget bolag. För att ställa tillbaka provets extra bolag stängs den spärren av i en transaktion, som migrator, bara i provets egen databas",
+    "Det tappade svaret över nätet är ett svar som provet inte läser. Ett svar som verkligen bryts prövas i Chrome",
+    "Stängda bolag prövas också med ett felskrivet och ett tomt värde, och sidan prövas i samma fall som rutten"
+  ],
+  "till_hopsattningen": [
+    "Ändras orden Skapa konto, Upprepa lösenordet, Repeat the password, at every casino eller Kontot kan redan vara skapat måste start.test.ts följa med"
+  ],
+  "till_ledaren": [
+    "CI-jobbet klick-sidan-1, som kör filen, tog 81 till 108 sekunder i de tre senaste körningarna på main. De nya fallen tog omkring 25 sekunder lokalt, så taket på fyra minuter bör räcka. Se tiden på PR:en",
+    "Startprogrammet har fasta portar, 4440 till 4444, så provet kördes på dem och inte på ledets egna"
+  ]
+}
