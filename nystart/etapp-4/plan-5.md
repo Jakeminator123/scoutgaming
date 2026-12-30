@@ -341,7 +341,7 @@ Andra steg som läser steg 5: `grund/spelbord` (steg 6) läser `lasSpelversion` 
 | `table-address-postgres.mjs` | 4 | 3 (rad 56, 84, 98) | `prov/uppslag.test.ts` |
 | `apps/web/test/table-address.mjs` | – | första fallet, adressens form | `prov/adress.test.ts` |
 
-Delproven på rad 104, 128, 142 och 271 gäller i dag flaggor per bolag (`allow`) och utkast. De finns inte i datamodellen. Kravet blir: inget nytt spel går att publicera utanför tilldelningen, och en roll utan rätt får inte pausa.
+Delproven på rad 104, 128, 142 och 271 gäller i dag flaggor per bolag (`allow`) och utkast. De finns inte i datamodellen. Kravet blir: inget nytt spel går att publicera utanför tilldelningen, och en roll utan rätt får inte pausa. Listorna `limitPresets` och `languages` per bolag är strukna: bolaget väljer fritt bland nivåerna i `provaRegler` och språken `en` och `sv`. Det är ledarens förval 30 december, och ägaren kan ändra det: en spärr per bolag kräver då en plats i databasen.
 
 `cloud-media-store`, de tre som inte tas in nu:
 - Rad 26, publika alias: stryks.
@@ -481,7 +481,7 @@ Baslinjen har alla tabeller, främmande nycklar, UNIQUE, spärrar på belopp, `c
 | Behörighet, bolagslås och journal på riktigt | `grund/bolag` i steg 4 |
 | Riktig leverantör av filer | En egen PR med `@vercel/blob` 2.8.0, och en privat och en publik lagringsplats. De har ägarens ja (29 december) och skapas när PR:en behöver dem; ledaren säger till då. Nya miljövariabler kräver fortfarande hans ja |
 | Merge av D, E och F | Att steg 4 är inne på `main` |
-| Provet av bordets form i del D | Ledarens avgörande om hur dörren får veta dealerns slag och bordets form (`dorrar.md`, avsnitt 6) |
+| – | Provet av bordets form i del D väntar inte längre: `Scenprov` bär dealerns slag och bordens form (`dorrar.md`, avsnitt 6 rad 7, avgjort 30 december) |
 
 Steg 1 ligger på `main`, så SQL, rollproven och proven mot databas väntar inte längre på baslinjen. Steg 3 (plånboken) behövs inte alls. Steg 5 och 3 kan gå samtidigt.
 

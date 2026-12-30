@@ -16,7 +16,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   10: '43791d9f189e203679d31db0b8ba4ca716dcb6a988bdbb18b2b02dbcc0fe10e9',
   11: '450afef72366f0eff941f53fedcb9008e461cc31ebaa797cc6e1b87755acd91e',
   // ==== Steg 5: publicering och filer (030 till 039) ====
+  30: '00f8723852b9aeb07e5d383744e0cecc58a7ecb4e994555f16177ac73270ea70',
   31: '3893d6c07ac4bd8d6ffc79baf5f551c1fd5625bc7ba8399a45057bca8d279b0c',
+  32: 'f39f116035930326223fe7cfbaa28ee855512b8af39e57502d6e8c098cf59cb0',
 
   // ==== Etapp 5: scenytan (060) ====
   60: '5c317fcb5bfffb49c2e4aff85d8390fcf536794dd1eb51b84eb71fd26a496d5b',

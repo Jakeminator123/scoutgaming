@@ -721,7 +721,10 @@ export type FelKod =
   | 'adress_upptagen' | 'fel_namn'                                 // 409
   | 'scen_ej_tilldelad' | 'scen_ej_godkand' | 'for_manga_namn' | 'ogiltigt'   // 422
   | 'lagring';          // 503
-export class PubliceringsFel extends SakertFel { declare readonly kod: FelKod }   // SakertFel ur grund/databas
+export class PubliceringsFel extends SakertFel {   // SakertFel ur grund/databas
+  declare readonly kod: FelKod;
+  constructor(kod: FelKod, val?: { orsak?: unknown });   // statusen följer av koden och går inte att välja
+}
 
 export type Spel = { id: string; operatorId: string; spel: Speltyp; namn: string; adress: string;
   valuta: string; lage: Spellage; pausadAv: 'scout' | 'operator' | 'erasure' | null;   // samma ord som i databasen
@@ -738,13 +741,17 @@ export type Granser = { forval: string; minMinor: number; maxMinor: number; sido
   pafyllningMinor: number; markerMinor: readonly number[] };             // hela ören, och varje tal delbart med 100
 export type Tider = { insatsMs: number; beslutMs: number; ledMs: number; kortMs: number };
 export type Scenprov = { sceneId: string; sceneVersion: number; godkand: boolean;
-  rattighet: 'cleared' | 'unclear' | 'blocked' };
+  rattighet: 'cleared' | 'unclear' | 'blocked';
+  dealer: 'docka' | 'film' | 'stillbild';   // scenens dealerslag, samma ord som Scendealer.slag
+  bordsform: string;                         // formen på scenens eget bord
+  valtBordsform: string | null };            // formen på bordet bolaget valde. null när tableDesignId är null
 /** Beviset att talen kommer ur speltypens egna tabeller. Byggs bara av provaRegler i spel/<typ>/spelbord. */
 declare const regelprov: unique symbol;
 export type Regelprov = { readonly [regelprov]: true; readonly spel: Speltyp; readonly sprak: 'en' | 'sv';
   readonly granser: Granser; readonly tider: Tider };
 export function publiceraVersion(tx: Tx, aktor: Aktor, begaran: { operatorId: string; gameId: string;
   expectedRevision: number; regelprov: Regelprov; scenprov: Scenprov;
+  backgroundId: string | null; tableDesignId: string | null;   // bolagets val. null är scenens egen
   requestId: string }): Promise<{ spel: Spel; version: number; upprepad: boolean }>;
 
 export function sattLage(tx: Tx, aktor: Aktor, begaran: { operatorId: string; gameId: string;
@@ -775,7 +782,9 @@ export function lasBolagslobby(db: Las, slug: string): Promise<Bolagslobby>;
 export function slaUppAdress(db: Las, sokvag: string):
   Promise<{ traff: 'spel'; gameId: string } | { traff: 'flyttad'; adress: string }>;   // annars 'saknas'
 export type Spelversion = { gameId: string; operatorId: string; spel: Speltyp; valuta: string; version: number;
-  sprak: 'en' | 'sv'; sceneId: string; sceneVersion: number; granser: Granser; tider: Tider };
+  sprak: 'en' | 'sv'; sceneId: string; sceneVersion: number;
+  backgroundId: string | null; tableDesignId: string | null;   // bolagets val
+  granser: Granser; tider: Tider };
 export function lasSpelstart(db: Las, gameId: string): Promise<Spelversion>;                    // spelbart nu, för bordssidan
 export function lasSpelversion(db: Las, gameId: string, version: number): Promise<Spelversion>; // en fryst version, även pausat spel
 /** Pekarens version oavsett läge. null: spelet finns inte eller saknar version. Bordet och tillträdet läser den.
@@ -785,7 +794,8 @@ export function lasChefensSpel(tx: Tx, aktor: Aktor): Promise<readonly { bolag: 
   namn: string }; spel: readonly (Spel & { spelbart: boolean })[] }[]>;
 /** Bolagets egen lista, också pausade spel och utkast. */
 export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promise<readonly (Spel & { publicerat:
-  { sceneId: string; sceneVersion: number; sprak: 'en' | 'sv'; granser: Granser; vid: Date } | null })[]>;
+  { sceneId: string; sceneVersion: number; backgroundId: string | null; tableDesignId: string | null;   // bolagets val
+    sprak: 'en' | 'sv'; granser: Granser; vid: Date } | null })[]>;
 ```
 
 - Ytan anropar i ordning: `provaRegler({ sprak, forval })` ur `./spelbord`, sin egen prövning av scenen (`innehall/scener`), och sedan `publiceraVersion` i samma transaktion. Ytan skickar aldrig ett belopp eller en tid.
@@ -794,6 +804,12 @@ export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promi
 - `lasSpelstart` kastar när spelet inte är spelbart och är till för bordssidan. Spelbordet och tillträdet läser `lasAktuellVersion`.
 - **Ett bolag tas bort så här:** ytan öppnar transaktionen, `provaBolagsborttagning` visar följden och ger kvittot. `taBortBolagMedSpel` tar bolagslåset, prövar kvittot, sätter varje spel som `removed` med journalrad och anropar `taBortBolag`. Insatser som redan ligger släpps av spelbordets klocka (2.10).
 - När scenen får uppmätta tider i etapp 5 får `provaRegler` dem som ett eget argument, prövat mot scenens rad. Till dess gäller `speltider()`.
+- **Rättat när steget byggdes** (30 december):
+  - `publiceraVersion` nekar `sidoMaxMinor` noll med `ogiltigt`. Databasen godtar noll, men steg 6 nekar det när rundan startar, och ett sådant spel hade gått att publicera men aldrig att spela.
+  - `skapaSpel` nekar bolagets spel nummer 129 med `ogiltigt`. Annars kan ett bolag stänga sin egen lobby, som har taket 128 spel.
+  - `tilldelaScen` nekar en tom lista, fler än 1000 bolag och en avvecklad scen.
+  - `slaUppAdress` ger `saknas` också vid ett lagringsfel. Orsaken finns i felet.
+  - `provaBorttagning` ger `paverkar: ['oppet']` när spelet är spelbart nu, och kvittot binder den följden. Ett kvitto som togs medan bolaget var avstängt gäller alltså inte när bolaget har öppnats igen. `provaBolagsborttagning` ger bara spelens namn: ytan visar varje spels läge ur `lasChefensSpel`.
 
 **Scen och bolag** (sex regler från 30 december, med regel 3 och 5 i ny lydelse efter ägarens svar samma dag):
 
@@ -802,10 +818,10 @@ export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promi
 - **Rätten `scen.tilldela` finns i vyn Utvecklare och i vyn Chef.** Chefens lista visar tilldelningarna, tar bort dem med `aterkallaScen` och har *Lägg till* tills studions steg 5 finns (etapp 6). Utan knappen kan inget nytt bolag publicera i etapp 5. Chefens vy behåller rätten för *Lägg till* och för återkallandet.
 - **Bolaget väljer dealer, bakgrund och bord var för sig (regel 3).** Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras. Valen räknas ur de scener som bolaget har tilldelats. Scout godkänner inte spelet först: bolaget publicerar direkt, och Scout kan pausa.
 - **Valet står i två kolumner.** `publish.game_versions` får `background_id` och `table_design_id`, som båda får vara tomma, i databasfil `032` (steg 5 del D). Tomt betyder scenens egen. `scene_id` och `scene_version` står kvar och bär dealern, rörelseschemat och placeringen. Inga nya tabeller.
-- **Del D lägger valet i dörren.** Signaturerna ovan saknar det, och starten för steg 5, som byggs nu, levererar dem som de står. Tillsammans med `032` får begäran till `publiceraVersion` två fält som får vara `null`, `backgroundId` och `tableDesignId`. `Spelversion` och `publicerat` i `lasBolagetsSpel` får samma två, så att bordssidan och bolagets lista ser valet.
-- **Dörren prövar valet under låset.** Bakgrunden och bordet ska finnas i någon scen som bolaget är tilldelat och som inte är återkallad, annars nekar `publiceraVersion` med `scen_ej_tilldelad`. Ett spel som redan använder dem får behålla dem. Dörren prövar också samma villkor för bordets form som regel 5 har för spelarens val: med filmdealer går bara bord i samma form. Hur dörren får veta dealerns slag och bordets form är inte avgjort, se avsnitt 6.
+- **Valet ligger i dörren.** Begäran till `publiceraVersion` har två fält som får vara `null`, `backgroundId` och `tableDesignId`. `Spelversion` och `publicerat` i `lasBolagetsSpel` har samma två, så att bordssidan och bolagets lista ser valet.
+- **Dörren prövar valet under låset.** Bakgrunden och bordet ska finnas i någon scen som bolaget är tilldelat och som inte är återkallad, annars nekar `publiceraVersion` med `scen_ej_tilldelad`. Ett spel som redan använder dem får behålla dem. Dörren prövar också samma villkor för bordets form som regel 5 har för spelarens val: med filmdealer går bara bord i samma form. Dörren får veta dealerns slag och bordens form av `Scenprov` (avgjort 30 december, avsnitt 6 rad 7): `innehall/scener` gör läsningen i etapp 5, och dörren läser inte `studio.table_designs`. Dörren nekar med `ogiltigt` när `valtBordsform` saknas fast `tableDesignId` är satt, när den är satt fast `tableDesignId` är `null`, och när dealern är film och `valtBordsform` skiljer sig från `bordsform`.
 - **Läsningen som räknar upp valen ligger inte här.** Dealers, bakgrunder och bord ur bolagets tilldelade scener räknas upp av en ny läsning bredvid `lasPublikScen` i `innehall/scener/lagring.ts` (etapp 5, 5.1 F7). Samma läsning tjänar *Nytt spel* (5.3) och spelets meny (5.2 PR 6b). `lasTilldelade` räknar bara upp scenerna.
-- **En återkallad scen stoppar bara nya val.** Publiceringen nekar ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. Ett spel som redan använder dem fortsätter och kan få nya versioner, till exempel ny gräns eller nytt språk. Den främmande nyckeln släpper igenom en återkallad rad, så `revoked_at` prövas i koden, under låset.
+- **En återkallad scen stoppar bara nya val.** Publiceringen nekar ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. Ett spel som redan använder dem fortsätter och kan få nya versioner, till exempel ny gräns eller nytt språk. Den främmande nyckeln släpper igenom en återkallad rad, så `revoked_at` prövas i koden, under låset. Det gäller också en ny version av en återkallad scen, och scenens egen bakgrund och eget bord när valet är `null`: dealern, bakgrunden och bordet prövas var för sig. En avvecklad scen (`studio.scenes.status`) räknas som en återkallad. Följd för etapp 5: när spelets scen är återkallad eller avvecklad byggs `Scenprov` med den scenversion som spelet redan använder, inte den senaste. Annars nekas också en ny gräns med `scen_ej_tilldelad`.
 - **En ändrad scen ger en ny spelversion per spel (regel 4).** När scenen får en ny version (*Lägg ut* igen) skriver samma transaktion en ny spelversion för varje spel som använder scenen: en kopia av spelets nuvarande version med den nya scenversionen. Bolagets egna val (bakgrund, bord, namn, språk och gränser) följer med oförändrade, och varje spel får en journalrad. Bolaget publicerar inte om, och ingen trycker en gång till. Bordet byter vid nästa runda, som för varje ny spelversion (steg 6, N20). Följd: ett spel kan gå från 3D till film vid nästa runda utan att bolaget har tryckt.
 - **Regel 4 ändrar inga dörrar i etapp 4.** Spelversionen är fortfarande fryst och pekar på en exakt scenversion. Invariant 8 i datamodellen och raden `game_versions` ändras därför inte av regeln, och det går alltid att se vilken scenversion en runda spelades med. Koden byggs i etapp 6 tillsammans med *Lägg ut* (80 rader med prov, skattning).
 - **Spelaren byter bakgrund och bord i spelets meny (regel 5),** bland det som finns i bolagets tilldelade scener. Förvalet är det bolaget valde för spelet, alltså de två kolumnerna. Dealern är bordets och byts aldrig där.
@@ -1380,7 +1396,7 @@ Punkt 16 gick in med steg 1. Punkt 17 är inne (#1361).
 | 4 | **Påfyllningen.** Avgjort 29 december: etapp 4 behåller dagens regel (N31). Spelaren får nya demokronor med varje nytt kommando, utan gräns på antalet. Beloppet är låst till nivån (P4), och en spärrad eller pausad spelare nekas. En gräns på antalet tas upp med ägaren när bordet går att spela. | Avgjort |
 | 5 | Kontrollera avsnitt 7: varje nummer i skyddsnätet har en ägare | Före varje stegs merge |
 | 6 | **`spelserver` och `publish.game_addresses`.** På `main` har `spelserver` ingen rätt på tabellen: adressen är webbens sak, och `roller-matris.test.ts` låser det. Ingen plan för steg 3 till 7 läser adressen. Avgjort 30 december: läser steg 6 adressen läggs rätten till, med skälet i matrisen. | I steg 6, bara om adressen läses |
-| 7 | **Hur publiceringens dörr får veta dealerns slag och bordets form** (2.9). Baslinjen har inget fält som säger att en dealer är film, och `grund/publicering` läser inte `studio.table_designs`. Förslag: `Scenprov` bär det dörren behöver, så att `innehall/scener` gör läsningen i etapp 5. | Före steg 5 del D |
+| 7 | **Hur publiceringens dörr får veta dealerns slag och bordets form** (2.9). Baslinjen har inget fält som säger att en dealer är film, och `grund/publicering` läser inte `studio.table_designs`. Avgjort 30 december: `Scenprov` bär det dörren behöver (`dealer`, `bordsform` och `valtBordsform`, se 2.9), och `innehall/scener` gör läsningen i etapp 5. Ytans prövning bygger `Scenprov`, och ett prov i etapp 5 visar att fälten kommer ur scenens rader och inte ur begäran. | Avgjort |
 | 8 | Rubriken för steg 7 i `03-rattigheter.sql` och `matris.ts` nämner 050 till 059. Numren används inte. Stryk dem ur rubriken. | När det passar |
 
 ## 7. Skyddsnätets nummer
