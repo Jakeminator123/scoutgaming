@@ -13,6 +13,7 @@ test('varje ord i listan hittas, också böjt och med versaler', () => {
 
 test('ett långt ord hittas också sist och mitt i ett sammansatt ord', () => {
   assert.deepEqual(hittaForbjudnaOrd('Din spelsession är slut'), ['spelsession']);
+  assert.deepEqual(hittaForbjudnaOrd('Välj version. Scenversionen är ny'), ['version', 'Scenversionen']);
   assert.deepEqual(hittaForbjudnaOrd('scenpaketet, Bolagskanalen, ljudkanal'), ['scenpaketet', 'Bolagskanalen', 'ljudkanal']);
 });
 

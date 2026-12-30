@@ -1,4 +1,5 @@
 import { Lankknapp, Sida, Sidfot, Sidhuvud } from '@scout/visning-utseende';
+import Link from 'next/link';
 import { Bordsbild } from '../delar/bordsbild.tsx';
 import { entre } from '../texter/spelare/entre.ts';
 
@@ -46,6 +47,12 @@ export default function Entre() {
               </Lankknapp>
             </div>
             <p className="mt-5 text-md text-skrift liggande:mt-3 liggande:text-sm">{entre.besked}</p>
+            <Link
+              href="/visning"
+              className="mt-2 inline-flex min-h-11 items-center text-md text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent liggande:mt-0"
+            >
+              {entre.visningen}
+            </Link>
           </div>
         </div>
       </Sida>

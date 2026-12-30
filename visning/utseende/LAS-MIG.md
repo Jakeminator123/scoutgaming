@@ -28,9 +28,17 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Falt` | Fält med etikett, hjälp och fel |
 | `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik |
 | `Valkort` | Ett stort kort att välja, som länk eller knapp |
+| `Bildkort` | En sak med bild: läget i hörnet, namnet och högst en knapp |
+| `Bildval` | Samma kort att välja. Korten med samma `grupp` hör ihop och ligger i ett `<fieldset>` med `<legend>` |
+| `Segment` | Ett val av två till fyra |
+| `Nyckeltal` | Ett stort tal med ett ord under. Talet kommer färdigt, till exempel ur `antal()` |
+| `Stegrad` | Numrerade steg i namngivna avdelningar, som en meny. Ryms i 320 px |
 | `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista |
 | `Tomt`, `Fel`, `Vantar` | Sidans lägen när det inte finns något att visa |
-| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px |
+| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer* |
+
+- `Segment` och `Bildval` är vanliga radioknappar, så piltangenterna fungerar utan skript. De ligger i en fil med `'use client'`.
+- Flera nyckeltal ligger i `grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]`: två i bredd på en telefon, och en spalt när talen inte ryms.
 
 ## Namnen i klasserna
 
@@ -41,7 +49,7 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | Kanter | `linje` är prydnad. Ett fält har `faltkant`, som syns nog för den som ser dåligt |
 | Mening | `accent` (lime: valt, eller nästa steg), `godkant`, `varning`, `fel` |
 | Bild | `bordsgron`, bara i bord och bilder |
-| Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
+| Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `nyckeltal` 36 till 48, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
 | Typsnitt | `font-rubrik`, `font-text`, `font-tal` |
 | Hörn | `rounded-sm` 6, `md` 8, `lg` 12, `xl` 16 px, och `full` |
 

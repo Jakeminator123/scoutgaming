@@ -11,6 +11,7 @@ const OVERALLT = [
   'åtagande',
   'moment',
   'täckning',
+  'version',
 ];
 
 // Fälls bara i ordets början, eftersom de ryms i vanliga ord: "planera", "tankar" och "triggar".

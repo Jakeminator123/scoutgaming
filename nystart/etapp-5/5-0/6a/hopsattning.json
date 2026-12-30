@@ -1,0 +1,36 @@
+{
+  "kontroll": "grön: npm run kontroll, 146 fall, 145 gröna, 0 röda, 1 överhoppat (provet av varje commit, som kräver en känd basgren). Det var överhoppat före leveransen också",
+  "bygg": "grön: npm run bygg bygger webben med alla sidor under /visning, och realtidskanalen",
+  "prov": { "filer": 13, "fall": 39 },
+  "rader": 2177,
+  "syns": "Kör npm ci, sedan npm run dev --workspace @scout/ytor-webb -- --port 4400 från repots rot, och öppna http://localhost:4400/visning. För en telefon på samma nät: npm run bygg --workspace @scout/ytor-webb, sedan npm exec --workspace @scout/ytor-webb -- next start --port 4400, och öppna samma adress med datorns adress på nätet i stället för localhost. Från entrén leder länken Titta på förhandsvisningen dit. Sidor: /visning, /visning/roll, /visning/chef, /visning/nytt-spel, /visning/studio och under den 1-input, 2-docka, 3-rorelser, 4-gra-studio och 5-lagg-ut",
+  "rattat": [
+    "Rollvalet på dator: rubriken låg över dealerns bröst. Bilden är mindre och tonar ut ovanför rubriken. På en telefon på tvären visas bara valen",
+    "Chefens översikt stack ut 46 px åt sidan i 320 px med 200 procent text. Spelkorten har nu en spalt som får krympa",
+    "Valkort (från leverans 1) bröt texten bokstav för bokstav med 200 procent text i 390 px. Raden bryts nu i stället",
+    "Bandet Exempel: länken Till start låg över texten med 200 procent text. Den lägger sig nu under",
+    "Nytt spel sa inte att gränsen är i kronor. Nu står det i etiketten och på kortet i lobbyn",
+    "7 dagarna bryts inte längre mellan talet och ordet, och en text som ingen läste (overrad) är borttagen"
+  ],
+  "provat": [
+    "Leveransens två paket är körda tre gånger med samma svar: 39 fall gröna. 17 av dem är nya filer i visningen",
+    "Alla tio sidor och entrén i 390, 320 och 1366 px på den byggda sidan: inget sticker ut åt sidan, en fylld knapp per vy, och bilderna är tittade på",
+    "Hela vägen är klickad i 390 och 1366 px: entrén, rollval, pausa och öppna, Nytt spel med tomt namn och med eget namn, alla fem stegen med egen scen till utlagd. Ett okänt steg ger 404. Konsolen är i övrigt tom",
+    "200 procent text i 390 och 320 px. Med Tab syns fokus på varje stopp på alla sidor",
+    "Tvingade färger är bara simulerade i webbläsaren: på de tre studiosidor som provades syns det valda. På Nytt spel byttes bakgrunden till ljus men inte texten, så den bilden säger inget säkert",
+    "Förebilden är jämförd i kod, inte sida vid sida: casinos rollval har samma upplägg (två kort, rund ikon, stor text, rad och pil), och färger och typsnitt är desamma",
+    "Filerna, också de nya, och kvittona är genomsökta efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser och hemligheter: inga träffar"
+  ],
+  "kvar": [
+    "Leveransen är 2 177 rader utan låsfilen och utan kvittona, över taket på 1 500. Studiodelen är 1 010 av dem",
+    "Inte provat på en riktig telefon, och inte med riktiga tvingade färger i Windows",
+    "Med 200 procent text i 320 px bryts långa rubriker mitt i ordet, till exempel Översikt. Inget försvinner"
+  ],
+  "till_ledaren": [
+    "Avgör storleken: en PR över taket, eller studion som egen PR direkt efter. Delas den måste raderna till studion säga Kommer så länge, se del-studio.json",
+    "granser.json, package.json, package-lock.json och rotens tsconfig.json är inte ändrade, och inget beroende är tillagt",
+    "visning/utseende/valkort.tsx hör till leverans 1 men är rättad här, eftersom felet syntes i rollvalet",
+    "En merge gör /visning öppen för alla som har adressen, med länk från entrén. Den är stängd för sökmotorer",
+    "En egen scen från steg 4 syns inte i Nytt spel, som bara har de tre exempelscenerna. På riktigt ska den ligga först i bolagets lista"
+  ]
+}

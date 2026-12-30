@@ -7,6 +7,7 @@ export const entre = {
   spela: 'Spela',
   loggaIn: 'Logga in',
   besked: 'Vi bygger om. Först kommer inloggningen, sedan spelet.',
+  visningen: 'Titta på förhandsvisningen',
   bild: 'Ett blackjackbord med sju platser, kort och marker.',
   tryck: 'BLACKJACK BETALAR 3 TILL 2',
   sidfot: '18+ · Demo utan riktiga pengar',

@@ -1,0 +1,36 @@
+{
+  "filer": [
+    "visning/utseende/nyckeltal.tsx, segment.tsx, stegrad.tsx, bildkort.tsx (nya)",
+    "visning/utseende/skal.tsx (menyval med kommer), ikoner.ts (sju nya), index.ts, klassnamn.ts, stil.css, ordlista.ts, LAS-MIG.md",
+    "visning/utseende/prov/ordlista.test.ts, prov/klassnamn.test.ts",
+    "ytor/webb/delar/scenbild.tsx (ny)",
+    "ytor/webb/texter/visning/exempel.ts (ny)",
+    "ytor/webb/app/visning/prov/exempel.test.ts (ny)"
+  ],
+  "prov": { "fall": 23, "grona": 23, "roda": [] },
+  "provat": [
+    "npm run typer, npm run lint, npm run granser och npm run form är gröna",
+    "Proven är de 20 i visning/utseende och de 3 i exempel.test.ts",
+    "Sju fel lades in ett i taget i en kopia utanför repot, och alla gav rött: fel summa, okänd scen, okänt bolag, en dealer och ett bolag med annat namn, inget pausat spel, och ordet version borta ur listan",
+    "Komponenterna och de nio scenbilderna är ritade på en provsida utanför repot i 390, 320 och 1280 px, och i 390 och 320 px med 200 procent text. Inget sticker ut åt sidan, och allt man trycker på är minst 44 px",
+    "Med tvingade färger får det valda en ram i Segment, Bildval, Stegrad och menyn"
+  ],
+  "avvikelser": [
+    "Inga signaturer är ändrade",
+    "Scenbild är 250 rader i stället för 115. Tre rum som syns tydligt olika krävde egna former",
+    "prov/klassnamn.test.ts räknar nu 11 textstorlekar i stället för 10, eftersom nyckeltal är en ny storlek i stil.css",
+    "Nyckeltal har en linje över sig i stället för en ruta, så att två tal ryms i bredd i 390 px. Med 200 procent text är talet högst 16 procent av skärmens bredd",
+    "Det ligger ett spel per bolag i exemplet för Bolag A och Bolag B, och två för Scout. Bolag B har ett minus, så att det också syns"
+  ],
+  "till_hopsattningen": [
+    "Nyckeltal ska ligga i grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]. Med grid-cols-2 blir det inte en spalt med 200 procent text",
+    "Bildval ligger i ett fieldset med legend, med samma grupp på alla kort",
+    "Segment och Bildval kräver 'use client' i filen som använder dem",
+    "Piltangenterna flyttar valet i Segment och Bildval, provat på provsidan. onByt och onVal är inte provade i en riktig sida än. Ett klickprov hittar korten med getByRole('radio'), eftersom radioknappen ligger över texten",
+    "npm run bygg är inte körd av den här delen"
+  ],
+  "till_ledaren": [
+    "granser.json, package-lock.json och rotens tsconfig.json är inte ändrade, och inget beroende är tillagt",
+    "Leveransen går troligen över 1 500 rader, eftersom scenbilden blev större än skattat"
+  ]
+}
