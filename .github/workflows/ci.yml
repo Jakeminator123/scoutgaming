@@ -38,7 +38,7 @@ jobs:
       - run: npm run lint
       - run: npm run granser
       - run: npm run form
-      # GitHub sätter GITHUB_BASE_REF till basgrenen i en PR. Då prövas också varje commit. Databasproven kör jobbet databas.
+      # GitHub sätter GITHUB_BASE_REF till basgrenen i en PR. Då prövas också varje commit. Databasproven kör jobben databas-1 till databas-4.
       - run: npm run prov
 
   bygg:
@@ -61,54 +61,118 @@ jobs:
           curl --fail --silent --show-error --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
             "http://127.0.0.1:$PORT/shared-room/halsa" | grep -F '"lever":true'
 
+  # De tunga jobben nedan börjar med verktyg/bara-dokument.ts. Ändrar en PR bara filer under nystart/ körs inte proven
+  # i dem, och jobbet blir grönt på några sekunder. På main, för hand och vid minsta tvekan körs allt. Jobben hämtar två
+  # commits: GitHubs sammanslagning av PR:en och dess föräldrar, som programmet läser skillnaden ur.
+
   # Databasproven mot ett gemensamt kluster: en riktig PostgreSQL 18 med TLS och riktiga roller. Den kommer ur
-  # npm-paketet och startas av köraren. Ett överhoppat prov är ett fel.
-  databas:
+  # npm-paketet och startas av köraren. Ett överhoppat prov är ett fel. Proven är delade på 4 jobb som går samtidigt:
+  # --del 2/4 kör var fjärde fil, och delarna tar tillsammans varje fil en gång (provet i verktyg/ci.test.ts håller det).
+  databas-1:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node prov/databas/kor.ts
+      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 1/4
+
+  databas-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 2/4
+
+  databas-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 3/4
+
+  databas-4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 4/4
 
   # Webbläsarproven av bordet och korten. Chrome är den som maskinen har: den fria varianten kan inte spela H.264.
-  # Saknas den blir proven röda. Proven är delade på två jobb, eftersom de tillsammans inte ryms under fem minuter.
+  # Saknas den blir proven röda. Proven är delade på tre jobb, eftersom de tillsammans inte ryms under fem minuter.
   klick-bordet:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/bordet
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/bordet
 
-  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas.
-  klick-sidan:
+  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas. Två jobb med varannan fil.
+  klick-sidan-1:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 1/2
+
+  klick-sidan-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 2/2
 
   # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
   slut:
     name: CI
-    needs: [kod, bygg, databas, klick-bordet, klick-sidan]
+    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

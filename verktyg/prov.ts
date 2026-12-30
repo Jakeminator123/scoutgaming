@@ -1,4 +1,5 @@
-// Kör alla provfiler: node verktyg/prov.ts [mapp]
+// Kör alla provfiler: node verktyg/prov.ts [mapp] [--del 1/2]
+// Med --del körs varannan (eller var n:te) fil i mappen, så att CI kan dela en mapp på flera jobb.
 // Utan mapp hoppas paketen med en egen körare över, se harEgenKorare.
 // Prov räknas, inte bara filer: en provfil utan ett enda kört prov är ett fel, och det är också ett prov som hoppas över.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -79,6 +80,16 @@ export function hittaProv(rot: string, start?: string): { filer: string[]; egna:
   return { filer: filer.sort(), egna: egna.sort(), fel };
 }
 
+/**
+ * Del i av n: var n:te fil ur den sorterade listan, från plats i. Delarna 1 till n tar tillsammans varje fil precis en
+ * gång. Null för en del som inte går att läsa.
+ */
+export function valjDel(filer: readonly string[], del: string): string[] | null {
+  const [, i, n] = /^([1-9]\d?)\/([1-9]\d?)$/.exec(del)?.map(Number) ?? [];
+  if (i === undefined || n === undefined || i > n) return null;
+  return filer.filter((_, plats) => plats % n === i - 1);
+}
+
 /** Kör filerna, var och en i en egen process, och ger alla skäl till att körningen inte är godkänd. */
 export async function korProv(filer: string[], tid = langstaTid(Boolean(process.env.CI), false)): Promise<string[]> {
   const fel: string[] = [];
@@ -104,11 +115,12 @@ export async function korProv(filer: string[], tid = langstaTid(Boolean(process.
 }
 
 if (import.meta.main) {
-  if (process.argv.length > 3) {
-    console.error('Ange högst en mapp. Utan mapp körs alla prov.');
+  const [vald, flagga, del, ...fler] = process.argv.slice(2);
+  if (fler.length > 0 || (flagga !== undefined && (flagga !== '--del' || del === undefined)) || vald?.startsWith('--')) {
+    console.error('Ange högst en mapp, och efter den högst --del 1/2. Utan mapp körs alla prov.');
     process.exit(1);
   }
-  const start = process.argv[2]?.replaceAll('\\', '/').replace(/\/+$/, '');
+  const start = vald?.replaceAll('\\', '/').replace(/\/+$/, '');
   if (start !== undefined && !existsSync(start)) {
     console.error(`Mappen ${start} finns inte.`);
     process.exit(1);
@@ -122,6 +134,12 @@ if (import.meta.main) {
     console.log(`Provfiler i ${mapp} som inte körs här: ${antal}. De körs med: ${kors}`);
     attKora = attKora.filter((fil) => !fil.startsWith(mapp));
     if (attKora.length === 0) fel.push('Hittade inga andra provfiler.');
+  }
+  if (del !== undefined && fel.length === 0) {
+    const valda = valjDel(attKora, del);
+    if (valda === null || valda.length === 0) fel.push(valda === null ? `Ogiltig del: ${del}. Skriv till exempel --del 1/2.` : `Del ${del} har inga provfiler.`);
+    else console.log(`Del ${del}: ${valda.length} av ${attKora.length} provfiler.`);
+    attKora = valda ?? [];
   }
   if (fel.length === 0) fel.push(...(await korProv(attKora, langstaTid(Boolean(process.env.CI), start !== undefined))));
   if (fel.length > 0) {

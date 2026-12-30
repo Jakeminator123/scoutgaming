@@ -37,6 +37,19 @@ const PAKET = lasJson<{ scripts: Record<string, string>; allowScripts: Record<st
 
 const HAMTA_VERSIONER = "      - name: Hämta PR:ens filversioner\n        if: github.event_name == 'pull_request'\n        shell: bash\n";
 const UTAN_INLOGGNING = '          persist-credentials: false';
+/** Början på varje tungt jobb: två commits, så att bara-dokument.ts kan läsa vad PR:en ändrar. */
+const TVA_COMMITS = /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 2\n {10}persist-credentials: false$/;
+const NODE = /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/;
+/** Genvägen för en PR som bara ändrar dokument. Utan den i precis den här formen räknas steget inte som ett provsteg. */
+const GENVAG = 'node verktyg/bara-dokument.ts || ';
+/** De tunga jobben och det de kör. Delarna av samma kommando ska tillsammans ta varje fil en gång. */
+const DATABASJOBB = ['databas-1', 'databas-2', 'databas-3', 'databas-4'];
+const TUNGA: Record<string, string> = {
+  ...Object.fromEntries(DATABASJOBB.map((id, i) => [id, `node prov/databas/kor.ts --del ${i + 1}/${DATABASJOBB.length}`])),
+  'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
+  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/2',
+  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/2',
+};
 
 test('de två obligatoriska checknamnen finns på exakt ett jobb var', () => {
   const namn = FLODEN.flatMap(({ text }) => jobben(text)).map(([id, text]) => /^ {4}name: (.+)$/m.exec(text)?.[1] ?? id);
@@ -87,18 +100,46 @@ test('jobbet bygg bygger allt och frågar den buntade realtidskanalen', () => {
   assert.match(resten[2] ?? '', /^ {6}- name: [^\n]+\n {8}env:\n {10}PORT: '3210'\n {8}run: \|\n {10}node tjanster\/realtidskanal\/dist\/start\.js &\n {10}curl --fail [^&|;]*"http:\/\/127\.0\.0\.1:\$PORT\/shared-room\/halsa" \| grep -F '"lever":true'$/);
 });
 
-test('jobbet databas kör databasproven med sin egen körare', () => {
-  const [hamta, node, ...resten] = stegen('databas');
-  assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
-  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
-  assert.deepEqual(resten, ['      - run: npm ci', '      - run: node prov/databas/kor.ts']);
+// Stegen jämförs ordagrant också här. Ett jobb som saknas i listan fäller provet av slutjobbet längre ned.
+for (const [id, kommando] of Object.entries(TUNGA)) {
+  test(`jobbet ${id} kör sina prov bakom genvägen för dokument, och inget annat`, () => {
+    const jobb = jobben(CI).find(([namn]) => namn === id)?.[1] ?? assert.fail(`Jobbet ${id} saknas.`);
+    const minuter = id.startsWith('klick-') ? 5 : 10;
+    assert.equal(jobb.split(/^ {6}/m)[0], `  ${id}:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${minuter}\n    steps:\n`);
+    const [hamta, node, ...resten] = stegen(id);
+    assert.match(hamta ?? '', TVA_COMMITS);
+    assert.match(node ?? '', NODE);
+    assert.deepEqual(resten, ['      - run: npm ci', `      - run: ${GENVAG}${kommando}`]);
+  });
+}
+
+test('de tunga jobben är precis de som står i listan, och bara de har genvägen', () => {
+  const medGenvag = jobben(CI).filter(([, text]) => text.includes('bara-dokument')).map(([id]) => id);
+  assert.deepEqual(medGenvag.sort(), Object.keys(TUNGA).sort());
+  assert.equal(CI.match(/bara-dokument/g)?.length, medGenvag.length);
+  // Jobbet kod prövar dokumenten själva (form, repo och commitprovet), så det har aldrig genvägen.
+  assert.ok(!medGenvag.includes('kod') && !medGenvag.includes('bygg'));
+});
+
+// Delarna väljs med plats modulo antal i en sorterad lista. Finns varje del 1 till n precis en gång körs varje fil en gång.
+test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () => {
+  const perKommando = new Map<string, string[]>();
+  for (const kommando of Object.values(TUNGA)) {
+    const [, grund, del] = /^(.+?)(?: --del (\d+\/\d+))?$/.exec(kommando) ?? [];
+    perKommando.set(grund ?? '', [...(perKommando.get(grund ?? '') ?? []), del ?? 'hel']);
+  }
+  for (const [grund, delar] of perKommando) {
+    if (delar.includes('hel')) assert.deepEqual(delar, ['hel'], grund);
+    else assert.deepEqual(delar.toSorted(), delar.map((_, i) => `${i + 1}/${delar.length}`), grund);
+  }
+  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/sidan']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
 test('körarens längsta tid är kortare än taket för jobbet som kör den, med en minut åt hämtningen och npm ci', () => {
   let antal = 0;
   for (const [id, jobb] of jobben(CI)) {
-    const medMapp = /^ {6}- run: node verktyg\/prov\.ts \S+$/m.test(jobb);
+    const medMapp = /^ {6}- run: node verktyg\/bara-dokument\.ts \|\| node verktyg\/prov\.ts \S+(?: --del \d\/\d)?$/m.test(jobb);
     if (!medMapp && !/^ {6}- run: npm run prov$/m.test(jobb)) continue;
     antal += 1;
     const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
@@ -111,34 +152,23 @@ test('körarens längsta tid är kortare än taket för jobbet som kör den, med
   assert.equal(langstaTid(false, true), langstaTid(false, false));
 });
 
-// npm run kontroll kör inte proven i Chrome. Stryks de här finns ingen annan som märker det.
-const KLICK = { 'klick-bordet': 'prov/klick/startat/bordet', 'klick-sidan': 'prov/klick/startat/sidan' };
-
-for (const [id, mapp] of Object.entries(KLICK)) {
-  test(`jobbet ${id} kör webbläsarproven i sin mapp, med taket 5 minuter`, () => {
-    const jobb = jobben(CI).find(([namn]) => namn === id)?.[1] ?? assert.fail(`Jobbet ${id} saknas.`);
-    assert.equal(jobb.split(/^ {6}/m)[0], `  ${id}:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n`);
-    const [hamta, node, ...resten] = stegen(id);
-    assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
-    assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
-    assert.deepEqual([hamta, node], stegen('bygg').slice(0, 2));
-    assert.deepEqual(resten, ['      - run: npm ci', `      - run: node verktyg/prov.ts ${mapp}`]);
-  });
-}
+// npm run kontroll kör inte proven i Chrome. Stryks klickjobben finns ingen annan som märker det.
+const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan'];
 
 // Jobbet kod hoppar över hela startat/, så en fil utanför jobbens mappar hade aldrig körts i CI.
 test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
   const { filer } = hittaProv(join(import.meta.dirname, '..').replaceAll('\\', '/'), 'prov/klick/startat');
   assert.ok(filer.length > 0);
+  for (const mapp of KLICK) assert.ok(Object.values(TUNGA).some((kommando) => kommando.startsWith(`node verktyg/prov.ts ${mapp}`)), mapp);
   for (const fil of filer) {
-    const kors = Object.values(KLICK).filter((mapp) => fil.startsWith(`${mapp}/`));
-    assert.equal(kors.length, 1, `${fil} körs av ${kors.length} jobb. Lägg den i ${Object.values(KLICK).join(' eller ')}.`);
+    const kors = KLICK.filter((mapp) => fil.startsWith(`${mapp}/`));
+    assert.equal(kors.length, 1, `${fil} körs av ${kors.length} jobb. Lägg den i ${KLICK.join(' eller ')}.`);
   }
 });
 
-test('npm run kontroll kör samma kontroller som jobben kod och databas, i samma ordning', () => {
-  const kommandon = [...stegen('kod'), ...stegen('databas')].flatMap((steg) => /^ {6}- run: (.+)$/.exec(steg)?.[1] ?? []);
-  assert.equal(PAKET.scripts['kontroll'], kommandon.filter((kommando) => kommando !== 'npm ci').join(' && '));
+test('npm run kontroll kör samma kontroller som jobbet kod och databasjobben, i samma ordning och utan delning', () => {
+  const kommandon = stegen('kod').flatMap((steg) => /^ {6}- run: (.+)$/.exec(steg)?.[1] ?? []).filter((kommando) => kommando !== 'npm ci');
+  assert.equal(PAKET.scripts['kontroll'], [...kommandon, 'node prov/databas/kor.ts'].join(' && '));
 });
 
 // Utan en rad varnar npm. Med true hade kod ur ett paket fått köra vid varje npm ci, också i CI.
