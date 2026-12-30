@@ -4,9 +4,8 @@
 import type { Punkt } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
-import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { Bone, Group, type Material, Matrix4, Mesh, type Object3D, Quaternion, SkinnedMesh, Texture, Vector3 } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { lasModell } from './modell.ts';
 import { type Arm, type Lyft, raknaLyft, skapaOvergang } from './overgang.ts';
 import type { LaddaDocka } from './typer.ts';
 
@@ -19,21 +18,6 @@ const RIKTNINGAR = 64;
 const FLEST_SPARADE = 32;
 /** Skiljer sig inget tal mer än så här är det samma ställning. Samma ankare i två bakade filer är nästan lika men inte exakt. */
 const LIKA = 1e-4;
-
-async function hamta(adress: string): Promise<Group> {
-  let svar: Response;
-  try {
-    svar = await fetch(adress);
-  } catch (fel) {
-    throw new Error('Dockans 3D-fil gick inte att hämta. Kontrollera nätet och försök igen.', { cause: fel });
-  }
-  if (!svar.ok) throw new Error(`Dockans 3D-fil gick inte att hämta. Servern svarade ${svar.status}.`);
-  try {
-    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await svar.arrayBuffer(), '')).scene;
-  } catch (fel) {
-    throw new Error('Dockans 3D-fil är trasig.', { cause: fel });
-  }
-}
 
 function slappDockan(rot: Object3D, nat: readonly Mesh[]): void {
   rot.removeFromParent();
@@ -117,9 +101,9 @@ const overFilten = (x: number, z: number): boolean => {
   return z >= bakkant && (x - mitt[0]) ** 2 + (z - mitt[2]) ** 2 <= radie ** 2;
 };
 
-export const laddaDocka: LaddaDocka = async (scen, adress) => {
+export const laddaDocka: LaddaDocka = async (scen, adress, avbryt) => {
   const rot = new Group();
-  rot.add(await hamta(adress));
+  rot.add(await lasModell('Dockans 3D-fil', adress, avbryt));
   // I sin 3D-fil står hon mellan kameran och bordet. Därför syns hon först när hon har ställts.
   rot.visible = false;
   const nat: Mesh[] = [];

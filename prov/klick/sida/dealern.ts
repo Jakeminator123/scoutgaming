@@ -35,6 +35,12 @@ function bordetFore(lagda: readonly KortId[], nya: readonly KortId[]): readonly 
   return [...andra, ...Array.from({ length: nr - 1 }, (_, i) => `${hand}${i + 1}` as KortId)];
 }
 
+/**
+ * Så länge får en bakad fil hämtas, svaret och innehållet tillsammans, i ms. Servern är den egna datorn eller en i samma nät, så
+ * en fil som inte är framme då hänger, och räknas som trasig. Lika länge väntar scenen på en film.
+ */
+const LANGSTA_HAMTNING = 15_000;
+
 const UTAN_VILA = 'Dealerns vila gick inte att läsa. Dealern syns när du spelar en rörelse, och stannar sedan där rörelsen började.';
 
 const text = (fel: unknown): string => (fel instanceof Error ? fel.message : String(fel));
@@ -60,11 +66,11 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
 
   const bordet = await startaBordet(yta, { ...val, bakgrund: 'studio' });
   const lasta = new Map<number, Bakning>();
-  /** Null när filen saknas eller är trasig. Den hämtas då igen nästa gång. */
+  /** Null när filen saknas, är trasig eller hänger. Den hämtas då igen nästa gång. */
   const hamta = async (nr: number): Promise<Bakning | null> => {
     try {
       const bakning = lasta.get(nr) ?? (await matt('rörelsen', async () => {
-        const svar = await fetch(bakadAdress(nr));
+        const svar = await fetch(bakadAdress(nr), { signal: AbortSignal.timeout(LANGSTA_HAMTNING) });
         if (!svar.ok) throw new Error(`Servern svarade ${svar.status}.`);
         return lasBakning(new Uint8Array(await svar.arrayBuffer()));
       }));
@@ -85,7 +91,7 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
   let spelad: number | null = null;
   let pausad = false;
   let lagda: readonly KortId[] = [];
-  /** Räknas upp för varje val, så att en långsam hämtning inte går före ett senare val. */
+  /** Räknas upp för varje tryck, så att en långsam hämtning inte går före ett senare tryck. */
   let senaste = 0;
 
   const visaRutan = (): void => {
@@ -123,6 +129,7 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
   };
 
   const stall = (ruta: number): void => {
+    senaste++;
     if (!docka) return bordet.stall(ruta);
     docka.stall(ruta);
     pausad = true;
@@ -133,7 +140,11 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
   const stega = async (steg: 1 | -1): Promise<void> => {
     const nr = vald();
     const ny = nr !== spelad;
-    if (ny) await spela(nr);
+    if (ny) {
+      const mitt = senaste + 1;
+      await spela(nr);
+      if (mitt !== senaste) return;
+    }
     if (!docka || stangd || spelad !== nr) return;
     const nu = steg > 0 ? Math.floor(docka.ruta()) : Math.ceil(docka.ruta());
     stall(ny ? 0 : Math.min(docka.rutor() - 1, Math.max(0, nu + steg)));
@@ -142,12 +153,14 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
     spela() {
       const nr = vald();
       if (!docka || !pausad || nr !== spelad || docka.ruta() >= docka.rutor() - 1) return void spela(nr);
+      senaste++;
       docka.fortsatt();
       pausad = false;
       visaRutan();
     },
     pausa() {
-      if (!docka || spelad === null) return;
+      senaste++;
+      if (!docka) return;
       docka.pausa();
       pausad = true;
       visaRutan();
@@ -157,7 +170,10 @@ export async function startaDealern(yta: unknown, val: Readonly<Record<string, s
   };
 
   try {
-    for (const nr of vilor) if ((vilan = await hamta(nr))) break;
+    const [forsta, ...andra] = vilor;
+    if (forsta !== undefined) vilan = await hamta(forsta);
+    // Alla på en gång, så att flera filer som hänger inte tar mer tid än en.
+    vilan ??= (await Promise.all(andra.map(hamta))).find((en) => en !== null) ?? null;
     docka = await matt('dockan', () => bordet.docka({ fil: ADRESSER.dealer, vila: vilan }));
     visa('besked', vilan ? '' : UTAN_VILA);
     visaRutan();

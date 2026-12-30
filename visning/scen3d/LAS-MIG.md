@@ -8,14 +8,14 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 
 - **Sidan äger ytan.** Den bestämmer storleken med sin stil. Scenen följer med när storleken ändras.
 - **Bord och bakgrund byts var för sig** med `bytBord` och `bytBakgrund`. Scenen byggs aldrig om.
-- **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en bakgrund som inte finns än eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa nekar `klar`.
+- **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en bakgrund som inte finns än eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa, eller inte har kommit på 30 s, nekar `klar`.
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
 - **`docka`** ställer dealern vid bordet. Se Dockan.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
-- **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen.
+- **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen. Hämtas bordet eller dockan nekas löftet genast.
 
 | Nivå | Skugga | Bildpunkter per CSS-punkt | Dockan i rörelse |
 |---|---|---|---|
@@ -57,14 +57,14 @@ Dockan är densamma på alla tre nivåerna.
 
 - **`spela(led, { bord, klar })`** spelar bakade rörelser efter varandra och går sedan till vilan. `lagger` är kortet som ledet lägger. `bord` är korten som ligger från början. Utelämnas den ligger de som redan är lagda.
 - **Läs filerna** med `lasBakning` ur `@scout/innehall-rigg/bakfil`. Gick det inte: skicka ledet med `bakning: null`.
-- **Rutorna** räknas från 0 till `rutor() - 1`, 30 per sekund, med övergångarna medräknade. `stall` stannar på en ruta, också mellan två hela, och `fortsatt` går vidare därifrån. `klar` körs när hon själv har gått till slutet, aldrig av `stall`.
+- **Rutorna** räknas från 0 till `rutor() - 1`, 30 per sekund, med övergångarna medräknade. `stall` stannar på en ruta, också mellan två hela, och `fortsatt` går vidare därifrån. `klar` körs när hon själv har gått till slutet, aldrig av `stall`. En paus skjuter bara upp det, också före den första bilden.
 - **Ställningen kommer alltid ur `stallningVid`.** Räkna aldrig själv mellan två rutor: bakningen har prövat handen mot filten med just den.
 - **Två led i följd måste mötas**, med samma ankarnamn och samma version. Annars kastar `spela` en mening som går att visa. Det gör den också för ett kort som inte går att lägga och en rörelse för en annan docka. Inget har då ändrats, och hon fortsätter med det hon gjorde.
 - **Övergången** tar 0,6 s och går bara mellan ankare som inte möts: från och till vilan, efter ett avbrott och efter ett led utan bakning. Den räknas en gång, när `spela` körs, och sidan står still så länge. Inget kort syns i handen då.
 - **`forbered(led)`** räknar samma övergångar i förväg, från och till vilan. Kör den medan något ändå laddar eller står stilla. Ett avbrott mitt i en rörelse går inte att förbereda: det tar 10 till 30 ms på en dator, och flera gånger så länge på en långsam telefon.
 - **Kortet i handen** följer bakningens kortspår som `losa` fram till landningens ruta. Från den ligger det i kortlagret. Ett draget kort har redan i skon framsidan från det led som lägger det. Vet ingen valören är `motiv` null.
 - **Kortens hörn:** spårets långsida pekar oftast mot spelaren och inte mot kortets överkant. `dockspelare.ts` vänder dem efter platsen, annars står valören upp och ner tills kortet landar. Kortet lyfts över filten och över kort som ligger.
-- **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt. Går hennes 3D-fil inte att läsa nekas `docka`, och sidan lägger korten med `lagg`.
+- **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt. Går hennes 3D-fil inte att läsa, eller har den inte kommit på 30 s, nekas `docka`, och sidan lägger korten med `lagg`.
 - **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
 - **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
 
@@ -76,7 +76,8 @@ Dockan är densamma på alla tre nivåerna.
 | `typer.ts` | Dörrens typer, delarnas signaturer och de få av webbläsarens typer som koden behöver |
 | `scen.ts` | Ritaren, kameran, nivåerna, tappad grafik och städningen |
 | `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, och var en punkt på bordet syns |
-| `bord.ts`, `tryck.ts` | Läser bordets 3D-fil, färgar den och lägger trycket på filten |
+| `modell.ts` | Hämtar och läser en 3D-fil, bordets eller dockans, med en tidsgräns |
+| `bord.ts`, `tryck.ts` | Färgar bordets 3D-fil och lägger trycket på filten |
 | `kortlager.ts` | Alla kort som ett nät: framsida, baksida och kant med rundade hörn |
 | `kortbild.ts` | Ritar de 52 framsidorna, baksidan och papperskanten i en bild, och säger var varje motiv står |
 | `kortbana.ts` | Ren räkning: kortets hörn under en vändning, och korten under insamlingen |
@@ -84,7 +85,7 @@ Dockan är densamma på alla tre nivåerna.
 | `filmkalla.ts` | Huvudet med ett videoelement. Filmen hämtas hel och spelas ur minnet |
 | `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna i grafikkortet |
 | `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus och steg. Tiden skickas in |
-| `docka.ts` | Läser dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
+| `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
@@ -117,4 +118,4 @@ Dockan är densamma på alla tre nivåerna.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. Dörren prövas med en påhittad ritare när en hämtning hänger. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

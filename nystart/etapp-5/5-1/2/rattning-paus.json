@@ -1,0 +1,72 @@
+{
+  "kalla": "Utomstående prövning av paus under första laddningen och av hämtningar som hänger, på PR:ens första commit. Fyra fynd med allvar 3. Alla är rättade. Spelutfall och saldo berörs inte: dockan är bara bild.",
+  "fynd": [
+    {
+      "id": "paus-1",
+      "vad": "Pausa, ett steg eller Fortsätt medan en rörelse hämtades gällde inte: rörelsen började ändå när filen kom.",
+      "rattning": "prov/klick/sida/dealern.ts: varje tryck räknar upp senaste, också Pausa, ett steg och att fortsätta en pausad rad. Pausa skriver om rutan även när inget har spelats än. Ett steg i en ny rad stannar bara den rörelse som det själv startade. Annars hade ett gammalt steg, vars hämtning svarar sist, stannat en senare Spela.",
+      "prov": "dealern.test.ts: det senaste trycket gäller, fast rörelsen som valdes före det hämtas klart efteråt",
+      "faller_nar": [
+        "pausa inte räknar upp",
+        "pausa vänder när inget har spelats",
+        "stall inte räknar upp",
+        "fortsatt inte räknar upp",
+        "steget inte prövar om det är det senaste trycket"
+      ]
+    },
+    {
+      "id": "paus-2",
+      "vad": "klar kom aldrig när dockan pausades före den första bilden och inget led hade en bakning.",
+      "rattning": "visning/scen3d/dockspelare.ts skiljer på att stå på sista rutan och att ha gått klart. En paus skjuter bara upp klar. stall till sista rutan är fortfarande slutet utan klar.",
+      "prov": "dockspelare.test.ts: en paus före den första bilden skjuter bara upp klar, och stall till sista rutan är slutet utan klar",
+      "faller_nar": [
+        "fortsatt prövar rutan i stället för om hon har gått klart",
+        "stall inte sätter om hon är klar"
+      ]
+    },
+    {
+      "id": "paus-3",
+      "vad": "Hämtningen av dockans 3D-fil hade ingen tidsgräns, och den som väntade fick inget svar när scenen stängdes. Bordets 3D-fil hade samma lucka.",
+      "rattning": "visning/scen3d/modell.ts är ny och hämtar båda filerna. De två nästan lika hämtningarna i docka.ts och bord.ts är borta. LANGSTA_HAMTNING är 30 s för svaret och innehållet tillsammans: dockan får vara högst 3 MB, och den hinner fram också med 1 Mbit/s. Filmens 15 s hade nekat den på ett sådant nät. Därefter nekas löftet med en mening som går att visa. stang() i index.ts avbryter hämtningen, och den som väntar får svar genast.",
+      "prov": "docka.test.ts: en hämtning som hänger nekas när tiden är ute, för dockan och för bordet (utan svar, och med svar utan innehåll). dorren.test.ts, ny: stängs scenen medan bordet eller dockan hämtas får den som väntar svar genast",
+      "faller_nar": [
+        "klockan tas bort",
+        "klockan bara gäller svaret och inte innehållet",
+        "stang() inte avbryter",
+        "bordet inte får signalen",
+        "dockan inte får signalen"
+      ]
+    },
+    {
+      "id": "paus-4",
+      "vad": "Hämtningen av en bakad fil hade ingen tidsgräns, så sidan kunde stå på Gör sig redo eller Laddar för alltid.",
+      "rattning": "prov/klick/sida/dealern.ts: LANGSTA_HAMTNING är 15 s. Därefter räknas filen som trasig, och reserven som redan fanns tar vid. Går den första vilan inte att läsa hämtas alla andra på en gång, så att flera som hänger inte tar 15 s var.",
+      "prov": "dealern.test.ts: hänger filerna när sidan laddar används en annan vila, och sidan blir klar. Hänger en av radens filer ger sidan upp, säger det och lägger kortet ändå",
+      "faller_nar": [
+        "tidsgränsen tas bort",
+        "bara den första vilan prövas"
+      ]
+    }
+  ],
+  "hur_det_provades": "Varje rad i faller_nar är körd: regeln togs bort, provet blev rött, och regeln sattes tillbaka. Proven väntar aldrig på en riktig klocka. I Node är klockan påhittad, och i Chrome går sidans tidsgräns ut när provet säger det.",
+  "kommandon": [
+    {
+      "kommando": "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, var för sig",
+      "utfall": "slutkod 0"
+    },
+    {
+      "kommando": "node verktyg/prov.ts visning/scen3d",
+      "utfall": "107 av 107"
+    },
+    {
+      "kommando": "node --test prov/klick/startat/bordet/dealern.test.ts",
+      "utfall": "10 av 10, två gånger, på 39 och 30 s på en lastad dator"
+    }
+  ],
+  "inte_kort": "npm run kontroll, npm run bygg, databasproven och resten av prov/klick, på ledarens besked. Scenerna Bordet och Korten läser också bordets fil genom modell.ts. Deras prov körs i CI.",
+  "kvar": [
+    "Provdockan har bara två rörelser som slutar i vilan. Att de andra vilorna hämtas på en gång har därför inget eget prov.",
+    "Tidsgränserna är räknade, inte mätta på en riktig telefon.",
+    "Provfilen dealern.test.ts startar scenen Enkel en gång till. Följ tiden i jobbet klick-bordet, som har taket fem minuter."
+  ]
+}

@@ -240,6 +240,35 @@ test('hon slutar i vilan, och paus, steg och en dold flik flyttar henne inte fö
   assert.equal(stallda.at(-1), lasX(slutet(vilan).stallning));
 });
 
+test('en paus före den första bilden skjuter bara upp klar, också när inget led har en bakning', () => {
+  for (const bakning of [null, ge]) {
+    const { spelare, kort, ga, klar, klara } = uppstallning();
+    spelare.spela([{ bakning, lagger: ESS }], { klar });
+    spelare.pausa();
+    ga(3000);
+    assert.equal(klara(), 0);
+    spelare.fortsatt();
+    ga(3000);
+    assert.deepEqual([klara(), kort()], [1, [ESS.id]]);
+    spelare.fortsatt();
+    assert.equal(spelare.gar(), false);
+  }
+});
+
+test('stall till sista rutan är slutet utan klar, och från en tidigare ruta går hon vidare, också när hon har varit klar', () => {
+  const { spelare, ga, klar, klara } = uppstallning();
+  spelare.spela([{ bakning: ge, lagger: ESS }], { klar });
+  spelare.stall(1e9);
+  spelare.fortsatt();
+  assert.deepEqual([spelare.gar(), klara()], [false, 0]);
+  for (const antal of [1, 2]) {
+    spelare.stall(0);
+    spelare.fortsatt();
+    ga(3000);
+    assert.equal(klara(), antal);
+  }
+});
+
 test('utan vila syns hon först när en rörelse börjar, och bordet får sina kort ändå', () => {
   const { spelare, syns, stallda, kort, ga } = uppstallning({ kort: [] }, { vila: null });
   assert.equal(syns(), false);

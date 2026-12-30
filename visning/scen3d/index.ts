@@ -95,6 +95,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   let bord = val.scen.bord;
   let bordet: Awaited<ReturnType<typeof laddaBord>> | null = null;
   let stangd = false;
+  /** Stoppar det som hämtas när scenen stängs, så att den som väntar får svar genast. */
+  const stangning = new AbortController();
 
   let sparad: Bordsbild | null = null;
   let kortbild: ReturnType<typeof ritaKortbild> | null = null;
@@ -111,7 +113,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     ligger = bild;
   };
 
-  const klar = laddaBord(grund.scen, val.filer.bord, bord).then((del) => {
+  const klar = laddaBord(grund.scen, val.filer.bord, bord, stangning.signal).then((del) => {
     if (stangd) {
       del.slapp();
       throw new Error('Scenen stängdes innan bordet var klart.');
@@ -130,7 +132,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   let dockvarv = 0;
   const stallFram = async ({ fil, vila }: Dockval): Promise<Docka> => {
     const varv = ++dockvarv;
-    const figur = await laddaDocka(grund.scen, fil);
+    const figur = await laddaDocka(grund.scen, fil, stangning.signal);
     if (stangd || varv !== dockvarv) {
       figur.slapp();
       throw new Error(stangd ? 'Scenen stängdes innan dockan var klar.' : 'En annan docka ställdes fram.');
@@ -324,6 +326,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       lyssnare.clear();
       // Den som stänger väntar inte längre på bordet, så nekandet ska inte bli ett fel som ingen fångar.
       klar.catch(() => {});
+      stangning.abort(new Error('Scenen stängdes innan allt var hämtat.'));
       kortlager?.slapp();
       kortbild?.dispose();
       bordet?.slapp();

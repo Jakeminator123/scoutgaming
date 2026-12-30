@@ -12,7 +12,7 @@ import { provmapp } from '../../dockmappen.ts';
 import type { Dealersida } from '../../kontrakt.ts';
 import { startaProvsida } from '../../provsida.ts';
 import { bakadAdress } from '../../sida/mall.ts';
-import { oppnaSida, type OppenSida } from '../../webblasare.ts';
+import { oppnaSida, type OppenSida, utanSidbytet } from '../../webblasare.ts';
 
 type Sidan = { provsida: { klar: Promise<Dealersida>; starta(): Promise<Dealersida> } };
 type Farg = readonly [number, number, number];
@@ -56,7 +56,7 @@ function pa({ sida }: OppenSida) {
         return { ruta: scen.ruta(), rutor: scen.rutor, hojd: scen.handhojd(), huvud: scen.punkt('eye.L'), hand: scen.punkt('RightHand') };
       }),
     ritning: () => sida.evaluate(async () => (await (globalThis as unknown as Sidan).provsida.klar).ritning()),
-    spela: () => sida.evaluate(async (nr) => (await (globalThis as unknown as Sidan).provsida.klar).spela(nr), RADEN),
+    spela: (rad = RADEN) => sida.evaluate(async (nr) => (await (globalThis as unknown as Sidan).provsida.klar).spela(nr), rad),
     stall: (ruta: number) => sida.evaluate(async (nr) => (await (globalThis as unknown as Sidan).provsida.klar).stall(nr), ruta),
     beskedet: () => sida.innerText('#besked'),
     async kortetLigger() {
@@ -266,4 +266,121 @@ test('kortet syns i handen på vägen, skuggan följer med, och Dator har skugga
   const iEnkel = await pa(enkel).ritning();
   assert.ok(iEnkel.ritanrop < iDator.ritanrop, `Enkel har ${iEnkel.ritanrop} ritanrop, och Dator ${iDator.ritanrop}.`);
   assert.deepEqual(dator.fel, []);
+});
+
+// De tre sista proven håller inne hämtningar på sidan Enkel. En avbruten hämtning syns bland felen, så de går sist.
+
+/** Given i mitten av RADEN. Sidan får den aldrig hel här, så den hämtas om varje gång. */
+const GIVEN = `**${bakadAdress(LEDEN[1]!.nr)}`;
+
+/** Sidans tidsgränser går ut när provet säger det, så att inget prov väntar på en riktig klocka. */
+const styrTiden = (): Promise<void> =>
+  enkel.sida.evaluate(() => {
+    const vantar: AbortController[] = [];
+    AbortSignal.timeout = () => {
+      const en = new AbortController();
+      vantar.push(en);
+      return en.signal;
+    };
+    Object.assign(globalThis, { tidenArUte: () => vantar.splice(0).map((en) => en.abort()).length });
+  });
+const tidenArUte = async (): Promise<void> => {
+  const antal = await enkel.sida.evaluate(() => (globalThis as unknown as { tidenArUte(): number }).tidenArUte());
+  assert.ok(antal > 0, 'Hämtningen har ingen tidsgräns.');
+};
+
+test('hänger filerna när sidan laddar används en annan vila, och sidan blir klar', async () => {
+  const { sida, laget, beskedet } = pa(enkel);
+  const vilans = `**${bakadAdress(vilor[0]!)}`;
+  await styrTiden();
+  for (const adress of [vilans, GIVEN]) await sida.route(adress, () => {});
+  let fraga = sida.waitForRequest(vilans);
+  await sida.evaluate(async () => {
+    const { provsida } = globalThis as unknown as Sidan;
+    (await provsida.klar).stang();
+    provsida.klar = provsida.starta();
+  });
+  await fraga;
+  // Den första radens filer hämtas i förväg, när dealern står på plats.
+  fraga = sida.waitForRequest(GIVEN);
+  await tidenArUte();
+  await fraga;
+  await tidenArUte();
+  const { rutor, hand } = await laget();
+  assert.deepEqual([await beskedet(), rutor], ['', 1]);
+  assert.ok(Math.hypot(...hand.map((x, i) => x - vilan.hand[i]!)) < 0.0005, 'Dealern står inte i vilan.');
+  for (const adress of [vilans, GIVEN]) await sida.unroute(adress);
+});
+
+test('det senaste trycket gäller, fast rörelsen som valdes före det hämtas klart efteråt', async () => {
+  const { sida, laget, stall, spela } = pa(enkel);
+  const rutan = sida.locator('#rutan');
+  const visar = async () => [(await laget()).rutor, await rutan.innerText()];
+  const HEMMET = rader.findIndex(({ led }) => led.length === 1 && led[0]!.nr === LEDEN[2]!.nr);
+  /** Hämtningarna av given svarar en och en, när provet säger det. */
+  const svar = Array.from({ length: 5 }, () => Promise.withResolvers<void>());
+  let nr = 0;
+  await sida.route(GIVEN, async (vag) => {
+    await svar[nr++]!.promise;
+    await vag.fulfill({ body: 'trasig' });
+  });
+  /** Väljer RADEN, trycker medan den hämtas och låter sedan hämtningen svara. */
+  const tryckUnder = async (hamtning: number, knapp: string): Promise<void> => {
+    const fraga = sida.waitForRequest(GIVEN);
+    const forra = spela();
+    await fraga;
+    await sida.click(knapp);
+    svar[hamtning]!.resolve();
+    await forra;
+  };
+
+  // Innan någon rörelse har spelats.
+  await tryckUnder(0, '#pausa');
+  assert.deepEqual(await visar(), [1, 'Ruta 1 av 1']);
+
+  // Ett steg i en annan rad, som står stilla.
+  await sida.selectOption('#rorelse', String(HEMMET));
+  await spela(HEMMET);
+  await stall(5);
+  const [hemmets] = await visar();
+  await tryckUnder(1, '#fram');
+  assert.deepEqual(await visar(), [hemmets, `Ruta 7 av ${hemmets}`]);
+
+  // Den raden får gå vidare.
+  await tryckUnder(2, '#spela');
+  await rutan.filter({ hasText: /^Ruta/ }).waitFor();
+  assert.deepEqual(await visar(), [hemmets, `Ruta ${hemmets} av ${hemmets}`]);
+
+  // Ett steg i en ny rad och sedan Spela, där stegets hämtning svarar sist.
+  await sida.selectOption('#rorelse', String(RADEN));
+  for (const knapp of ['#fram', '#spela']) {
+    const fraga = sida.waitForRequest(GIVEN);
+    await sida.click(knapp);
+    await fraga;
+  }
+  svar[4]!.resolve();
+  await rutan.filter({ hasText: /^Spelar$/ }).waitFor();
+  svar[3]!.resolve();
+  await rutan.filter({ hasText: /^Ruta/ }).waitFor();
+  const [radens, texten] = await visar();
+  assert.equal(texten, `Ruta ${radens} av ${radens}`);
+  await sida.unroute(GIVEN);
+});
+
+test('hänger en av radens filer ger sidan upp, säger det och lägger kortet ändå', async () => {
+  const { sida, laget, stall, spela, beskedet, kortetLigger } = pa(enkel);
+  await sida.route(GIVEN, () => {});
+  const fraga = sida.waitForRequest(GIVEN);
+  const spelar = spela();
+  await fraga;
+  assert.equal(await sida.innerText('#rutan'), 'Gör sig redo');
+  await tidenArUte();
+  await spelar;
+  assert.match(await beskedet(), /gick inte att läsa/);
+  await stall(0);
+  assert.ok(!(await kortetLigger()));
+  await stall((await laget()).rutor - 1);
+  assert.ok(await kortetLigger(), 'Kortet lades inte.');
+  await sida.unroute(GIVEN);
+  assert.deepEqual(utanSidbytet(enkel.fel), []);
 });

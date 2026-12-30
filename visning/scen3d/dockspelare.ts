@@ -177,6 +177,8 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
   let ruta = 0;
   let gar = false;
   let slut = false;
+  /** Hon har gått till slutet, eller ställts där. Ett förlopp på en enda ruta är framme från början men inte klart. */
+  let klart = true;
   let forra: number | null = null;
   let ritad = -Infinity;
   /** Det som ligger på bordet efter den förra bilden. Null när hela bilden ska skickas igen. */
@@ -215,7 +217,7 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
         throw fel;
       }
       [forlopp, vila, bas, laggs, vidSlutet] = [nytt, nyVila, nyBas, nyaKort, val.klar];
-      [ruta, gar, forra, lagda] = [0, true, null, null];
+      [ruta, gar, klart, forra, lagda] = [0, true, false, null, null];
       visa();
     },
     forbered(led) {
@@ -225,13 +227,14 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
       gar = false;
     },
     fortsatt() {
-      if (slut || gar || framme()) return;
+      if (slut || gar || klart) return;
       [gar, forra] = [true, null];
     },
     stall(ny) {
       if (slut) return;
       gar = false;
       ruta = Math.min(forlopp.rutor - 1, Math.max(0, ny));
+      klart = framme();
       visa();
     },
     ruta: () => ruta,
@@ -243,9 +246,10 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
       ruta = Math.min(forlopp.rutor - 1, ruta + (steg * PER_SEKUND) / 1000);
       if (!framme() && nu - ritad < glesast) return;
       ritad = nu;
-      gar = !framme();
+      klart = framme();
+      gar = !klart;
       visa();
-      if (!gar) vidSlutet?.();
+      if (klart) vidSlutet?.();
     },
     gar: () => gar,
     stang() {

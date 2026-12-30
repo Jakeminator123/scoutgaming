@@ -1,10 +1,13 @@
 // Dockan i scenen och övergången, på provdockan som byggs i kod. Bilden och grafikminnet prövas i Chrome av prov/klick.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
 import { provdocka, PROVSPAR, type SparId } from '@scout/prov-klick/provdocka';
 import { type Mesh, type Object3D, Scene, SkinnedMesh, Vector3 } from 'three';
+import { laddaBord } from '../bord.ts';
 import { laddaDocka } from '../docka.ts';
+import { LANGSTA_HAMTNING } from '../modell.ts';
 import { skapaOvergang } from '../overgang.ts';
 import type { Overgang } from '../typer.ts';
 
@@ -141,6 +144,40 @@ test('en fil som inte går att hämta eller läsa nekas i klartext, och scenen �
   await assert.rejects(laddaDocka(scen, '/docka.glb'), /gick inte att hämta\. Servern svarade 404\./);
   hamtning.mock.mockImplementation(() => Promise.reject(new TypeError('nätet')));
   await assert.rejects(laddaDocka(scen, '/docka.glb'), /Kontrollera nätet/);
+  assert.equal(scen.children.length, 0);
+});
+
+test('en hämtning som hänger nekas när tiden är ute, för dockan och för bordet, och scenen är orörd', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const scen = new Scene();
+  const filer = {
+    Dockans: () => laddaDocka(scen, '/docka.glb'),
+    Bordets: () => laddaBord(scen, '/bord.glb', BORDEN[0]),
+  };
+  /** Som nätet när det hänger: inget händer förrän den som frågade avbryter. */
+  const avbrott = (signal: AbortSignal | null | undefined) =>
+    new Promise<never>((_, neka) => signal?.addEventListener('abort', () => neka(new DOMException('avbruten', 'AbortError'))));
+  const hanger: Record<string, typeof fetch> = {
+    'inget svar': (_, val) => avbrott(val?.signal),
+    'svar utan innehåll': async (_, val) => new Response(new ReadableStream({ start: (strom) => void avbrott(val?.signal).catch((fel) => strom.error(fel)) })),
+  };
+  for (const [hur, svara] of Object.entries(hanger)) {
+    const hamtning = t.mock.method(globalThis, 'fetch', svara);
+    for (const [vems, ladda] of Object.entries(filer)) {
+      let svaret = 'väntar';
+      ladda().then(() => (svaret = 'klar'), (fel: Error) => (svaret = fel.message));
+      const ga = async (ms: number): Promise<void> => {
+        await new Promise(setImmediate);
+        t.mock.timers.tick(ms);
+        await new Promise(setImmediate);
+      };
+      await ga(LANGSTA_HAMTNING - 1);
+      assert.equal(svaret, 'väntar', hur);
+      await ga(1);
+      assert.equal(svaret, `${vems} 3D-fil tog för lång tid att hämta. Kontrollera nätet och försök igen.`, hur);
+    }
+    hamtning.mock.restore();
+  }
   assert.equal(scen.children.length, 0);
 });
 

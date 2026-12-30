@@ -168,7 +168,8 @@ Titta på:
 - **Listan** görs ur filernas huvud: hela kort i tre delar (dra, ge, hem), hela kort i ett svep, dealerns kort med draget, och sist vägarna hem. En kedja finns bara när ankarna möts, med samma namn och version. En del som börjar eller slutar med kortet i handen står bara för sig när den saknas i de längre raderna.
 - **Utan `--docka`** visas provdockan med *Ge ett kort* delad i tre, och sidan säger det. Så körs scenen i proven och i CI. `provbakning.ts` lägger om kortets väg så att det landar på plats 4.
 - **Mappen** ska ha precis en 3D-fil och hur många `.bakad` som helst. Den läses en gång vid starten, så starta om sidan när en fil är gjord på nytt.
-- **En trasig fil** stoppar inget. Den finns inte i listan, och sidan säger hur många som inte gick att läsa.
+- **En trasig fil** stoppar inget. Den finns inte i listan, och sidan säger hur många som inte gick att läsa. En rörelse som inte har kommit på 15 s räknas också som trasig: kortet läggs ändå, och nästa *Spela* hämtar den igen.
+- **Det senaste trycket gäller.** *Pausa*, ett steg eller en annan rad medan en rörelse hämtas gör att den inte börjar.
 - **Vilan** är slutet på den första rörelse som går att läsa och som slutar i vilan. Går ingen att läsa syns bara bordet tills en rörelse spelas, och sidan säger det.
 - **Första raden** räknas i förväg medan sidan laddar, så att *Spela* svarar genast. Ett avbrott mitt i en rörelse räknar en ny övergång.
 - **Adresserna** är `/dealer/docka.glb` och `/dealer/<löpnummer>.bakad`. Bara nummer ur listan svarar. Inget filnamn, ingen sökväg och ingen nyckel syns på sidan, i en adress eller i ett fel.

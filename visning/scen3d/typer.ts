@@ -80,10 +80,11 @@ export type Scendel = { slapp(): void };
 // Delarnas signaturer. index.ts sätter ihop dem och ritar om efter varje anrop, så delarna ritar aldrig själva.
 
 /**
- * bord.ts. Löftet nekas med en mening som går att visa om filen inte går att hämta eller läsa. Bordet läggs i scenen när
- * det är helt klart. Nät som ska ge skugga har `castShadow` satt innan löftet är klart.
+ * bord.ts. Löftet nekas med en mening som går att visa om filen inte går att hämta i tid eller läsa. Avbryts `avbryt` nekas det
+ * genast, med dess skäl. Bordet läggs i scenen när det är helt klart. Nät som ska ge skugga har `castShadow` satt innan löftet är
+ * klart.
  */
-export type LaddaBord = (scen: Scene, adress: string, bord: Bord) => Promise<Scendel & { byt(bord: Bord): void }>;
+export type LaddaBord = (scen: Scene, adress: string, bord: Bord, avbryt?: AbortSignal) => Promise<Scendel & { byt(bord: Bord): void }>;
 
 /**
  * studio.ts. Lamporna och omgivningsljuset gäller alltid. `visa` slår bara av och på fonden och golvet. `skugga` är
@@ -262,8 +263,8 @@ export type Figur = Scendel & {
   overgang(fran: Stallning, till: Stallning): Overgang;
 };
 
-/** docka.ts. Löftet nekas med en mening som går att visa. Dockan läggs i scenen när den är hel, och `castShadow` är då satt. */
-export type LaddaDocka = (scen: Scene, adress: string) => Promise<Figur>;
+/** docka.ts. Löftet nekas som i `LaddaBord`. Dockan läggs i scenen när den är hel, och `castShadow` är då satt. */
+export type LaddaDocka = (scen: Scene, adress: string, avbryt?: AbortSignal) => Promise<Figur>;
 
 /** dockspelare.ts. Allt som syns i en ruta: ställningen, kortet i handen och de kort som leden har lagt. */
 export type Forlopp = {
