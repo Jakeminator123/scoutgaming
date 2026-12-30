@@ -170,7 +170,8 @@ function las(nr: string, commit: string): Lage {
 const MINUT = 60_000;
 /** Så länge väntar programmet som mest, så länge väntar det innan det själv ber om en granskning, och så ofta läser det. */
 const TAK = 30 * MINUT;
-const BE_EFTER = 3 * MINUT;
+// Granskningen begärs tidigt, samtidigt som checkarna går: granskaren behöver inte vänta på dem.
+const BE_EFTER = 45_000;
 const PAUS = 20_000;
 
 async function main([nr = '', commit = '', ...fler]: string[]): Promise<number> {
