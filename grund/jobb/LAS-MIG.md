@@ -8,6 +8,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 |---|---|---|
 | `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasBestallningar` | Studion |
 | samma | `hamta`, `livstecken`, `vanta`, `klart`, `farRullasUt` | Dealerworkern och utrullningen |
+| samma | `oppnaMapp`, `svaraTom`, `lasOppnaMappar` | Dealerworkern, för mapparna på dess disk |
 | samma | `JobbFel`, typerna `Personbevis` och `Andamal`, och allt i `./typer` | Servern |
 | `@scout/grund-jobb/typer` | Typerna och listorna över jobbtyper, sätt, lägen och felkoder. Ren kod | Alla, också skärmen |
 | `@scout/grund-jobb/utfarda` | `utfardaPersonbevis` | Bara `innehall/personer`. `granser.json` nekar andra |
@@ -27,6 +28,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 - **Bara id:n, avtryck, tal och koder** i payload, recept och framsteg. `provaKoder` nekar resten. En kod får bara stå i ett fält ur `KODFALT`. Den enda fria texten är beställningens notering.
 - **Tiden skickas in** som `nu`. Mappen läser aldrig en egen klocka.
 - Mappens egna nej är `JobbFel` med en fast kod, se `fel.ts`. De kan nämna ett fält, aldrig ett värde. Nekar databasen en ny beställning eller ett nytt jobb av ett annat skäl blir det ett `Lagringsfel`, också utan värden. Andra fel ur databasen går vidare orörda: logga dem bara genom `saktDatabasfel`.
+- **En öppen rad i `studio.job_workdirs` betyder att filer kan ligga kvar** på arbetarens disk. `oppnaMapp` sparas innan den första filen skrivs, med samma bevis som resten av kön: är jobbet inte arbetarens blir det `forlorat`. `svaraTom` anropas först när mappen är läst och tom, och går också när jobbet är förlorat. Mappen här vet aldrig vad som ligger på disken.
 - **Utrullningen** får nej av `farRullasUt` när ett betalt jobb pågår eller väntar. Ett som väntar går att avbryta, och då stoppar det inte.
 
 ## Göra klart ett jobb

@@ -11,8 +11,8 @@ import type { Felkod, Framsteg, Hamtat, Jobblage, Jobbtyp, Koder, Utfall } from 
 const ARBETARE = /^[A-Za-z0-9._:-]{1,128}$/;
 
 /** Beviset för att jobbet är arbetarens. Starttiden behövs: vanta räknar ned försöket, så numret kan komma igen. */
-const MITT = `j.id = $1 AND j.worker_id = $2 AND j.attempts = $3 AND j.started_at = $4 AND j.status = 'running'`;
-const mitt = ({ id, arbetare, forsok, startad }: Hamtat): unknown[] => [id, arbetare, forsok, startad];
+export const MITT = `j.id = $1 AND j.worker_id = $2 AND j.attempts = $3 AND j.started_at = $4 AND j.status = 'running'`;
+export const mitt = ({ id, arbetare, forsok, startad }: Hamtat): unknown[] => [id, arbetare, forsok, startad];
 
 type Hamtrad = {
   id: string; kind: Jobbtyp; payload: Koder; target_key: string | null; order_id: string | null; person_id: string | null;

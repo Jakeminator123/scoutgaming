@@ -97,6 +97,7 @@
     "grund/jobb/personbevis.ts",
     "grund/jobb/stada.ts",
     "grund/jobb/utfarda.ts",
+    "grund/jobb/mappar.ts",
     "pg",
     "sharp",
     "node:*",
