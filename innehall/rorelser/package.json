@@ -6,7 +6,11 @@
   "exports": {
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",
-    "./harled": "./harled.ts"
+    "./harled": "./harled.ts",
+    "./paket/format": "./paket/format.ts",
+    "./paket/lista": "./paket/lista.ts",
+    "./paket/kvitto": "./paket/kvitto.ts",
+    "./paket/spar": "./paket/spar.ts"
   },
   "dependencies": {
     "@scout/innehall-bord": "0.0.0"

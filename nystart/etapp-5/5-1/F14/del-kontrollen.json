@@ -1,0 +1,27 @@
+{
+  "filer": [
+    "innehall/rorelser/paket/mp4.ts",
+    "innehall/rorelser/paket/kontroll.ts",
+    "innehall/rorelser/paket/tolka.ts",
+    "innehall/rorelser/prov/paketkontroll.test.ts",
+    "innehall/rorelser/prov/tolka.test.ts"
+  ],
+  "prov": { "fall": 32, "grona": 32, "roda": [] },
+  "kommandon": [
+    "node verktyg/prov.ts innehall/rorelser: 109 av 112 gröna. De tre röda är i lista.test.ts och väntar på att hopsättningen kör kommandot",
+    "npm run typer, npm run lint, npm run granser och npm run form: gröna"
+  ],
+  "brutna_regler": "30 regler bröts en i taget i en kopia, och minst ett prov föll för varje. Två överlevde först (första och sista bilden i underlaget) och fick egna fall. Regeln om två moov-lådor och den om lådstorlek prövas direkt på lådläsaren",
+  "avvikelser": [
+    "Teckenregeln, två filmer med samma avtryck, källans utsnitt, posernas poster och antalet rutor i underlaget prövas i las.ts när paketet läses. De upprepas inte i kontroll.ts. Proven i paketkontroll.test.ts kör läsningen och prövningen i följd, så reglerna är täckta",
+    "En film med fler spår än bildspåret nekas. Underlaget säger inget om det",
+    "Säger ett korts id ett annat kort än ställningen filmen börjar eller slutar i blir filmen otolkad. Underlaget kräver att de är lika men säger inte vad som händer annars, och tolkningen får aldrig neka",
+    "Ett id med plats utanför 1 till 7, hand utanför 1 till 4 eller kort utanför 1 till 99 är okänt, eftersom formatet inte har målet",
+    "paket/mp4.ts är 159 rader mot skattade 80, och proven 279 rader"
+  ],
+  "till_hopsattningen": [
+    "Provat på det riktiga paketet, bara läsning: provaPaket går igenom, High nivå 4.0 och BT.709 med begränsat omfång. Tolkningen ger 16 otolkade parkerade och 9 serier utan handling, som underlaget",
+    "Uppmätt medan andra byggen körde: läsningen 26 s, prövningen 115 s, 213 MB minne efteråt"
+  ],
+  "till_ledaren": []
+}

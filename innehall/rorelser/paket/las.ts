@@ -1,0 +1,339 @@
+// Läser ett uppackat rörelsepaket till minnet: manifestet, underlaget och spåret. Filmerna öppnas inte här.
+//
+// `Paket` bär paketets egna id:n, sökvägar och bildnummer. Därför når ingenting härifrån en dörr i package.json, och inget
+// av det får skrivas ut. Fel från JSON.parse och filsystemet bär text ur källan och görs alltid om till ett Paketfel.
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile, realpath } from 'node:fs/promises';
+import { join, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
+import type { HandNr, Plats } from '@scout/innehall-bord/format';
+import type { Ruta } from '../format.ts';
+import { foljerTeckenregeln, rutaUr, type Sedda } from './format.ts';
+
+/** Det som behövs för att peka ut en film i ett fel. */
+export type Filmpekare = { readonly sha256: string; readonly kategori: string; readonly fran: string; readonly till: string };
+
+/**
+ * Paketet går inte att ta in. Felet är en mening som går att visa som den är: den har ingen text ur paketet, och en film
+ * pekas ut med de tolv första tecknen i sitt avtryck. Kategorin och ställningarna finns i `film`, för den som har prövat dem
+ * mot namnlistan.
+ */
+export class Paketfel extends Error {
+  readonly film: Filmpekare | undefined;
+  constructor(mening: string, film?: Filmpekare) {
+    super(film ? `Filmen ${film.sha256.slice(0, 12)}: ${mening}` : mening);
+    this.name = 'Paketfel';
+    // Bara de fyra fälten: den som anropar kan lämna en hel Paketfilm, som bär sökvägen och id:t.
+    this.film = film && { sha256: film.sha256, kategori: film.kategori, fran: film.fran, till: film.till };
+  }
+}
+
+export type Paketfilm = Filmpekare & {
+  /** Sökvägen i paketet, och hela sökvägen på datorn. Skrivs aldrig ut. */
+  readonly fil: string;
+  readonly sokvag: string;
+  readonly id?: string;
+  /** Första ledet i `fil`. En del har källans mapp. */
+  readonly mapp: string;
+  readonly rutor: number;
+  /** Manifestets uppgift om första och sista bilden. Att den stämmer med `bilder` och med posen prövas i kontroll.ts. */
+  readonly franId: number;
+  readonly tillId: number;
+  /** Bildens nummer i spåret, ett per ruta. */
+  readonly bilder: readonly number[];
+  /** För en del: avtrycket av filmen den är kapad ur, och rutan där den börjar. */
+  readonly ur?: string;
+  readonly start?: number;
+};
+
+/** `mal` finns när ställningen är ett lagt kort. */
+export type Paketpos = { readonly bild: number; readonly mal?: { readonly plats: Plats; readonly hand: HandNr; readonly kort: number } };
+
+export type Paketpost = { readonly ruta: Ruta; readonly synlig: boolean };
+
+export type Paket = {
+  /** SHA-256 av manifest.json. */
+  readonly avtryck: string;
+  readonly schema: number;
+  readonly version: string;
+  readonly bilderPerSekund: number;
+  readonly bild: { readonly bredd: number; readonly hojd: number };
+  /** Manifestets `antal`, och längden på varje lista i manifestet. */
+  readonly antal: Readonly<Record<string, number>>;
+  readonly langder: Readonly<Record<string, number>>;
+  /** I manifestets ordning. */
+  readonly filmer: readonly Paketfilm[];
+  readonly poser: ReadonlyMap<string, Paketpos>;
+  /** Spåret, med bildens nummer som nyckel. */
+  readonly spar: ReadonlyMap<number, Paketpost>;
+  readonly hoft: readonly number[];
+  readonly poster: { readonly uppgivet: number; readonly raknat: number };
+  /** Hur många poster som bär varje fält: de som formatet tar emot, och de som lämnas. */
+  readonly falt: { readonly medMottagare: Readonly<Record<string, number>>; readonly utanMottagare: Readonly<Record<string, number>> };
+  /** `lutning` och `roll` i radianer, som paketet har dem. `ovriga` är kamerans fält som bordets mått inte har. */
+  readonly kamera: {
+    readonly brannvidd: number;
+    readonly lutning: number;
+    readonly roll: number;
+    readonly hojd: number;
+    readonly mitt: { readonly x: number; readonly y: number };
+    readonly bild: { readonly bredd: number; readonly hojd: number };
+    readonly ovriga: readonly string[];
+  };
+  readonly basdocka: string;
+  /** SHA-256 av varje fil i underlaget, med filens namn som nyckel. */
+  readonly underlag: Readonly<Record<string, string>>;
+};
+
+type Post = Readonly<Record<string, unknown>>;
+
+const arHash = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const arHeltal = (v: unknown, minst = 0): v is number => Number.isSafeInteger(v) && (v as number) >= minst;
+const arTal = (v: unknown): v is number => Number.isFinite(v);
+
+function post(v: unknown, vad: string): Post {
+  if (typeof v === 'object' && v !== null && !Array.isArray(v)) return v as Post;
+  throw new Paketfel(`${vad} saknas eller har fel form.`);
+}
+function rad(v: unknown, vad: string): readonly unknown[] {
+  if (Array.isArray(v)) return v;
+  throw new Paketfel(`${vad} saknas eller har fel form.`);
+}
+function krav<T>(v: unknown, prov: (v: unknown) => v is T, vad: string): T {
+  if (prov(v)) return v;
+  throw new Paketfel(`${vad} saknas eller har fel form.`);
+}
+const antalet = (v: unknown, vad: string): number => krav(v, arHeltal, vad);
+const minstEtt = (v: unknown, vad: string): number => krav(v, (x): x is number => arHeltal(x, 1), vad);
+const talet = (v: unknown, vad: string): number => krav(v, arTal, vad);
+/** Kommer med i listan eller kvittot, så det lyder under teckenregeln. */
+const kod = (v: unknown, vad: string): string => krav(v, foljerTeckenregeln, vad);
+
+/** SHA-256 av en fil. Den läses i bitar, så storleken spelar ingen roll. */
+export async function filavtryck(sokvag: string): Promise<string> {
+  const hash = createHash('sha256');
+  try {
+    await pipeline(createReadStream(sokvag), hash);
+  } catch {
+    throw new Paketfel('En fil i paketet går inte att läsa.');
+  }
+  return hash.digest('hex');
+}
+
+/** Hela sökvägen till en fil i paketet. Null när den saknas eller leder ut ur mappen, också genom en länk. */
+async function hittaFil(rot: string, fil: string): Promise<string | null> {
+  if (/[\\:\0]/.test(fil) || fil.split('/').some((led) => led === '' || led === '.' || led === '..')) return null;
+  const sokvag = await realpath(join(rot, fil)).catch(() => null);
+  return sokvag?.startsWith(rot.endsWith(sep) ? rot : rot + sep) ? sokvag : null;
+}
+
+async function lasJson(rot: string, fil: string): Promise<{ innehall: unknown; avtryck: string }> {
+  const sokvag = await hittaFil(rot, fil);
+  const bytes = sokvag === null ? null : await readFile(sokvag).catch(() => null);
+  if (bytes === null) throw new Paketfel(`${fil} saknas i mappen.`);
+  try {
+    return { innehall: JSON.parse(bytes.toString('utf8')), avtryck: createHash('sha256').update(bytes).digest('hex') };
+  } catch {
+    throw new Paketfel(`${fil} är inte giltig JSON.`);
+  }
+}
+
+/** Raderna i en packad textfil, en i taget. Pipeline gör att ett fel i läsningen eller uppackningen når den som anropar. */
+async function varjeRad(sokvag: string, gor: (rad: string) => void): Promise<void> {
+  const packaUpp = createGunzip();
+  packaUpp.setEncoding('utf8');
+  await pipeline(createReadStream(sokvag), packaUpp, async (text: AsyncIterable<string>) => {
+    let rest = '';
+    for await (const bit of text) {
+      const rader = (rest + bit).split('\n');
+      rest = rader.pop()!;
+      rader.forEach(gor);
+    }
+    gor(rest);
+  });
+}
+
+async function lasSparet(rot: string, fil: string): Promise<Pick<Paket, 'spar' | 'falt'> & { raknat: number; avtryck: string }> {
+  const sokvag = await hittaFil(rot, fil);
+  if (sokvag === null) throw new Paketfel(`${fil} saknas i mappen.`);
+  const spar = new Map<number, Paketpost>();
+  const med = new Map<string, number>();
+  const utan = new Map<string, number>();
+  const rakna = (antal: Map<string, number>, falt: Iterable<string>): void => {
+    for (const namn of falt) antal.set(namn, (antal.get(namn) ?? 0) + 1);
+  };
+  let nr = 0;
+  const lasRad = (text: string): void => {
+    nr += 1;
+    if (text.trim() === '') return;
+    const vad = `Rad ${nr} i spåret`;
+    let v: unknown;
+    try {
+      v = JSON.parse(text);
+    } catch {
+      throw new Paketfel(`${vad} är inte giltig JSON.`);
+    }
+    const { id, f, synlig, ...resten } = post(v, vad);
+    const bild = antalet(id, `${vad}: bildens nummer`);
+    if (spar.has(bild)) throw new Paketfel(`${vad}: bilden har redan en post.`);
+    if (typeof synlig !== 'boolean') throw new Paketfel(`${vad}: uppgiften om kortet syns saknas eller har fel form.`);
+    const sedda: Sedda = { med: new Set(['synlig']), utan: new Set(Object.keys(resten).map((namn) => (foljerTeckenregeln(namn) ? namn : 'annat'))) };
+    try {
+      spar.set(bild, { ruta: rutaUr(f, sedda), synlig });
+    } catch (fel) {
+      // Felet kommer ur rutaUr och nämner bara formatets egna fält.
+      throw new Paketfel(`${vad}: ${fel instanceof TypeError ? fel.message : 'rutan har fel form.'}`);
+    }
+    rakna(med, sedda.med);
+    rakna(utan, sedda.utan);
+  };
+  try {
+    await varjeRad(sokvag, lasRad);
+  } catch (fel) {
+    throw fel instanceof Paketfel ? fel : new Paketfel('Spåret går inte att packa upp.');
+  }
+  const iOrdning = (antal: Map<string, number>) => Object.fromEntries([...antal].sort(([a], [b]) => (a < b ? -1 : 1)));
+  return { spar, falt: { medMottagare: iOrdning(med), utanMottagare: iOrdning(utan) }, raknat: spar.size, avtryck: await filavtryck(sokvag) };
+}
+
+function lasPoser(poses: unknown, a3s: unknown, spar: Paket['spar']): Paket['poser'] {
+  const poser = new Map<string, Paketpos>();
+  const lagda = new Map(Object.entries(post(a3s, 'Listan över lagda kort')));
+  for (const [namn, bild] of Object.entries(post(poses, 'Listan över ställningar'))) {
+    const vad = `Ställning ${poser.size + 1}`;
+    kod(namn, `${vad}: namnet`);
+    if (!spar.has(antalet(bild, `${vad}: bildens nummer`))) throw new Paketfel(`${vad} saknar post i spåret.`);
+    const lagt = lagda.get(namn);
+    lagda.delete(namn);
+    if (lagt === undefined) {
+      poser.set(namn, { bild: bild as number });
+      continue;
+    }
+    const { plats, hand, kort } = post(lagt, `${vad}: kortet`);
+    if (minstEtt(plats, `${vad}: platsen`) > 7 || minstEtt(hand, `${vad}: handen`) > 4) throw new Paketfel(`${vad}: platsen eller handen finns inte på bordet.`);
+    poser.set(namn, { bild: bild as number, mal: { plats: plats as Plats, hand: hand as HandNr, kort: minstEtt(kort, `${vad}: kortets nummer`) } });
+  }
+  if (lagda.size > 0) throw new Paketfel('Ett lagt kort hör till en ställning som inte finns.');
+  return poser;
+}
+
+/** Bildnumren per film: hela filmer ur rorelser.json och delar ur delar.json. */
+function lasBilder(...listor: readonly unknown[]): ReadonlyMap<unknown, unknown> {
+  return new Map(
+    listor.flatMap((v) => rad(v, 'Underlagets lista över filmer')).map((v) => {
+      const { path, ids } = post(v, 'En film i underlaget');
+      return [path, ids];
+    }),
+  );
+}
+
+/** Manifestets rad för en film, prövad för sig. `kalla` är sökvägen till filmen en del är kapad ur. */
+async function lasFilm(v: unknown, vad: string, rot: string, bildnummer: ReadonlyMap<unknown, unknown>) {
+  const { fil, id, kategori, fran, till, rutor, franId, tillId, sha256, kalla, start } = post(v, vad);
+  const film: Filmpekare = {
+    sha256: krav(sha256, arHash, `${vad}: avtrycket`),
+    kategori: kod(kategori, `${vad}: kategorin`),
+    fran: kod(fran, `${vad}: ställningen i början`),
+    till: kod(till, `${vad}: ställningen i slutet`),
+  };
+  const nej = (mening: string): never => {
+    throw new Paketfel(mening, film);
+  };
+  if (typeof fil !== 'string') return nej('sökvägen saknas.');
+  const [mapp, ...under] = fil.split('/');
+  // Utan den här regeln blir filnamnet en mapp i listan.
+  if (under.length === 0 || !foljerTeckenregeln(mapp)) return nej('filen ligger inte i en mapp med ett giltigt namn.');
+  const sokvag = (await hittaFil(rot, fil)) ?? nej('filen saknas, eller så leder sökvägen ut ur mappen.');
+  const bilder = bildnummer.get(fil);
+  if (!Array.isArray(bilder) || !bilder.every((bild) => arHeltal(bild))) return nej('bildernas nummer saknas i underlaget.');
+  if (!arHeltal(rutor, 1) || rutor !== bilder.length) return nej('antalet rutor är inte detsamma i manifestet och underlaget.');
+  if (!arHeltal(franId) || !arHeltal(tillId)) return nej('numret på första eller sista bilden saknas.');
+  if (kalla !== undefined && (typeof kalla !== 'string' || !arHeltal(start))) return nej('uppgiften om var delen är kapad har fel form.');
+  return {
+    film: { ...film, fil, sokvag, ...(typeof id === 'string' ? { id } : {}), mapp, rutor, franId, tillId, bilder } as Paketfilm,
+    kalla: kalla as string | undefined,
+    start: start as number,
+  };
+}
+
+async function lasFilmer(v: unknown, rot: string, bildnummer: ReadonlyMap<unknown, unknown>, poser: Paket['poser']): Promise<readonly Paketfilm[]> {
+  const lasta: Awaited<ReturnType<typeof lasFilm>>[] = [];
+  for (const [i, film] of rad(v, 'Manifestets lista över filmer').entries()) lasta.push(await lasFilm(film, `Film ${i + 1} i manifestet`, rot, bildnummer));
+  const perFil = new Map(lasta.map((last) => [last.film.fil, last]));
+  const avtryck = new Set<string>();
+  return lasta.map(({ film, kalla, start }) => {
+    if (avtryck.has(film.sha256)) throw new Paketfel('en annan film i manifestet har samma avtryck.', film);
+    avtryck.add(film.sha256);
+    if (perFil.get(film.fil)!.film !== film) throw new Paketfel('en annan film i manifestet har samma sökväg.', film);
+    if (!poser.has(film.fran) || !poser.has(film.till)) throw new Paketfel('ställningen i början eller slutet finns inte i underlaget.', film);
+    if (kalla === undefined) return film;
+    const ur = perFil.get(kalla);
+    if (!ur || ur.kalla !== undefined) throw new Paketfel('filmen som delen är kapad ur finns inte, eller är själv en del.', film);
+    if (!film.bilder.every((bild, n) => bild === ur.film.bilder[start + n])) throw new Paketfel('delen har andra bilder än filmen den är kapad ur.', film);
+    return { ...film, mapp: ur.film.mapp, ur: ur.film.sha256, start };
+  });
+}
+
+function lasKamera(v: unknown): Paket['kamera'] {
+  const { focalPx, pitch, roll, height, centre, film, ...ovriga } = post(v, 'Kameran');
+  const mitt = post(centre, 'Kamerans mitt');
+  const bild = post(film, 'Kamerans bild');
+  return {
+    brannvidd: talet(focalPx, 'Kamerans brännvidd'),
+    lutning: talet(pitch, 'Kamerans lutning'),
+    roll: talet(roll, 'Kamerans roll'),
+    hojd: talet(height, 'Kamerans höjd'),
+    mitt: { x: talet(mitt['x'], 'Kamerans mitt'), y: talet(mitt['y'], 'Kamerans mitt') },
+    bild: { bredd: minstEtt(bild['width'], 'Kamerans bildbredd'), hojd: minstEtt(bild['height'], 'Kamerans bildhöjd') },
+    ovriga: Object.keys(ovriga).map((namn) => (foljerTeckenregeln(namn) ? namn : 'annat')),
+  };
+}
+
+type Manifest = { readonly innehall: Post; readonly avtryck: string };
+
+async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest): Promise<Paket> {
+  const [hela, delar, profiler] = await Promise.all(['rorelser.json', 'delar.json', 'profiler.json'].map((fil) => lasJson(rot, `underlag/${fil}`)));
+  const { poses, a3s, hip, antal, filmer } = post(hela!.innehall, 'Underlagets rorelser.json');
+  const { kamera, grundmodellSha256 } = post(profiler!.innehall, 'Underlagets profiler.json');
+  const { raknat, avtryck: sparetsAvtryck, ...sparet } = await lasSparet(rot, 'underlag/rorelser.ndjson.gz');
+  const poser = lasPoser(poses, a3s, sparet.spar);
+  return {
+    avtryck,
+    schema: 1,
+    version: krav(manifest['version'], (v): v is string => typeof v === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(v), 'Manifestets version'),
+    bilderPerSekund: minstEtt(manifest['fps'], 'Manifestets bildfrekvens'),
+    bild: { bredd: minstEtt(manifest['bredd'], 'Manifestets bildbredd'), hojd: minstEtt(manifest['hojd'], 'Manifestets bildhöjd') },
+    antal: Object.fromEntries(
+      Object.entries(post(manifest['antal'], 'Manifestets antal')).map(([namn, n]) => [kod(namn, 'Ett namn i manifestets antal'), antalet(n, 'Ett tal i manifestets antal')]),
+    ),
+    langder: Object.fromEntries(Object.entries(manifest).flatMap(([namn, v]) => (Array.isArray(v) ? [[namn, v.length] as const] : []))),
+    filmer: await lasFilmer(manifest['filmer'], rot, lasBilder(filmer, delar!.innehall), poser),
+    poser,
+    ...sparet,
+    hoft: krav(hip, (v): v is number[] => Array.isArray(v) && v.length === 3 && v.every(arTal), 'Höftens punkt'),
+    poster: { uppgivet: antalet(antal, 'Spårets uppgivna antal poster'), raknat },
+    kamera: lasKamera(kamera),
+    basdocka: krav(grundmodellSha256, arHash, 'Basdockans avtryck'),
+    underlag: {
+      'delar.json': delar!.avtryck,
+      'profiler.json': profiler!.avtryck,
+      'rorelser.json': hela!.avtryck,
+      'rorelser.ndjson.gz': sparetsAvtryck,
+    },
+  };
+}
+
+/** En läsare per värde i manifestets `schema`. Ett nytt schema får en ny rad här. */
+const LASARE: ReadonlyMap<unknown, (rot: string, manifest: Manifest) => Promise<Paket>> = new Map([[1, lasSchema1]]);
+
+export async function lasPaket(mapp: string): Promise<Paket> {
+  const rot = await realpath(mapp).catch(() => null);
+  if (rot === null) throw new Paketfel('Mappen med paketet finns inte.');
+  const { innehall, avtryck } = await lasJson(rot, 'manifest.json');
+  const manifest = post(innehall, 'Manifestet');
+  const las = LASARE.get(manifest['schema']);
+  if (!las) throw new Paketfel('Manifestets schema är okänt. Det behöver en ny läsare i paket/las.ts.');
+  return las(rot, { innehall: manifest, avtryck });
+}

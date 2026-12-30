@@ -1,0 +1,47 @@
+{
+  "kontroll": "npm run kontroll är inte körd, enligt ledarens avgörande om last. Körda, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts och node verktyg/prov.ts innehall/rorelser. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte körd, enligt samma avgörande. Leveransen rör inget som byggs.",
+  "prov": { "filer": 7, "fall": 74 },
+  "provkorningar": "node verktyg/prov.ts innehall/rorelser tre gånger efter sista ändringen i proven: 112 av 112 varje gång, inga överhoppade. 74 av fallen är leveransens, i 7 nya provfiler. De andra 38 är F13:s.",
+  "rader": 2818,
+  "raderna": "Kod och dokument i innehall/rorelser: tillagda rader utan package-lock.json, utan kvittomappen och utan de två filer som kommandot skriver (lista.json 815 rader och 242 kB, kvitto.ts 107 rader). Ungefär hälften är prov.",
+  "syns": "Ingenting för ägaren än. Dörren är prövad utifrån med paketnamnen: ./paket/lista, ./paket/kvitto, ./paket/format och ./paket/spar går att läsa, och paket/las, paket/tolka och ta-in är stängda.",
+  "intaget": {
+    "kommandon": [
+      "node innehall/rorelser/ta-in.ts <mapp med uppackat paket> --namnlista <fil utanför Git> --skriv: slutkod 0, listan och kvittot är omskrivna",
+      "node innehall/rorelser/ta-in.ts <mapp med uppackat paket>: slutkod 0, Inget skiljer.",
+      "samma kommando med --namnlista: slutkod 0, Inget skiljer."
+    ],
+    "tid": "17 sekunder när datorn var ledig, 223 sekunder när andra byggen körde. Läsning genom lasSpar och alla hela givar tog 26 sekunder och 379 MB."
+  },
+  "avstamning": [
+    "Lika med underlagets avsnitt 1 till 3: 711 rader, 364 delar, kategorier 133, 455, 91, 9 och 23, mappar 354, 319, 15 och 23.",
+    "Lika: 16 otolkade utanför serierna, alla parkerade, och 9 serier. 686 tolkade rader på 686 vägar. 14 handlingar har film, och ratta-kort har bara parkerade.",
+    "Lika: 398 inre skarvar i 287 filmer. 96 ställningar med 96 versioner. 92 segment finns i flera hela filmer. Målet är lika i 364 av 364 ändar i A3.",
+    "Lika: 289 av 289 landningar och 9 av 9 övertaganden i huvudklipp och returer får en kortplats. 0 kort utanför gränsen, största avstånd 0,07 mm, inget kamerafält skiljer.",
+    "Skiljer: kvittot har 130 jämförda kort, underlaget 105. Kvittot räknar varje bild av ett liggande kort: underlagets 105 (91 spelarkort, dealerns 7, delningens 7), 2 kort som läggs tillbaka i vändningen och kontrollen, 9 övertagna, och 14 i parkerade klipp (7 lagda och 7 övertagna). Koden är inte ändrad."
+  ],
+  "pa_riktiga_paketet": [
+    "Hela givar ur drag och kort: 91 av 91 spelarkort godtas av provaRorelse. Tre delar ger samma giv som två hela filmer i 91 av 91.",
+    "flyttaKort från kort 1 till kort 2 till 7 på hand 1: 42 av 42 godtas.",
+    "Varje klipp ur lasSpar börjar och slutar i en ruta med listans ankarversion: 711 av 711.",
+    "Ett okänt klipp, en kedja som inte är en hel giv och ett kvitto för ett annat paket nekas, med en mening utan text ur paketet."
+  ],
+  "provat_att_falla": "Det incheckade kvittot ändrat för hand, en sak i taget: ett kort utanför gränsen, ett kamerafält som skiljer, namnlistan inte körd och fel antal otolkade. lista.test.ts föll varje gång. Kvittot är återställt.",
+  "sekretess": "Ledarens lokala namnkoll: 0 hårda och 0 mjuka träffar. Inga lokala sökvägar, inga id:n för molnresurser och inga hemligheter i leveransens filer. Ingen hel sökväg ur paketet finns i leveransens filer.",
+  "rattat": [
+    "Listan och kvittot är skrivna av kommandot. De tre prov som väntade på det är gröna.",
+    "Minipaketets sökvägar var lika med verkliga filmers i nio fall. Alla är nu påhittade, och bara första ledet betyder något.",
+    "Några id:n i tolka.test.ts, ta-in.test.ts och minipaketet är bytta mot påhittade som följer samma mönster."
+  ],
+  "kvar": [
+    "Proven använder de fasta orden och mönstren i tolkningstabellen, som underlaget redan har publicerat. Några sådana id:n, som ett kort på en plats, finns därför också i paketet. De går inte att byta utan att tabellen blir oprövad."
+  ],
+  "till_ledaren": [
+    "Leveransen är större än planens gräns på 1 500 rader. Jämförelsen väg för väg är ändå kvar i kommandot: den är omkring 50 rader, är prövad och behövs när nästa paket tas in. Säg till om den hellre ska ligga i F15.",
+    "Dealerns kort 3 till 7 blir ingen hel giv, eftersom helGiv tar hela klipp och de korten går genom ställningen vid skon. Behöver F10 eller 5a dem får helGiv kapa vid listans skarvar i en egen leverans.",
+    "gjordUr är null för givar ur paketet, eftersom flyttaKort kräver det. LAS-MIG.md i innehall/rorelser säger att tomt betyder inspelad, men här betyder det att paketet inte säger det.",
+    "Kvittot säger vilken version av måtten korten är jämförda med, men inte vilken version av kortplatserna. Flyttas en kortplats i innehall/bord efter intaget märker inget prov det.",
+    "Inget behövs i granser.json, och F13:s filer är orörda."
+  ]
+}
