@@ -1,19 +1,26 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
+import { Sidsprak } from '../delar/sidsprak.tsx';
 import { entre } from '../texter/spelare/entre.ts';
+import { valjSprak, webbsprak } from '../texter/sprak.ts';
 import '@scout/visning-utseende/stil.css';
 
-export const metadata: Metadata = {
-  title: entre.titel,
-  description: entre.beskrivning,
+export async function generateMetadata(): Promise<Metadata> {
+  const { titel, beskrivning } = entre[valjSprak(await headers())];
   // Sökmotorer släpps in när lobbyn finns.
-  robots: { index: false, follow: false },
-};
+  return { title: titel, description: beskrivning, robots: { index: false, follow: false } };
+}
 
-export default function Layout({ children }: { children: ReactNode }) {
+/** Läser huvuden, så att varje sida ritas per anrop, också 404. Annars passar inte sidans skript ihop med säkerhetsreglerna från proxy.ts. */
+export default async function Layout({ children }: { children: ReactNode }) {
+  const huvuden = await headers();
   return (
-    <html lang="sv">
-      <body className="flex flex-col">{children}</body>
+    <html lang={valjSprak(huvuden)}>
+      <body className="flex flex-col">
+        <Sidsprak onskat={webbsprak(huvuden)} />
+        {children}
+      </body>
     </html>
   );
 }

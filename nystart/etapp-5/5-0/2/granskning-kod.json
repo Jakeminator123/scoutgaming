@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 3,
+      "fil": "ytor/webb/app/api/halsa/route.ts",
+      "vad": "Hälsan svarar 403 i stället för 200 med klar: false när PUBLIK_ADRESS saknas eller är fel och värden är en annan än den gissade. Loggen säger då inte heller vad som saknas. oppen() prövar värden mot appens ursprung innan hälsans egen kod körs. Det är just läget efter mergen om produktionen saknar PUBLIK_ADRESS och nås på en annan adress än VERCEL_PROJECT_PRODUCTION_URL, eller om systemvariablerna inte är synliga, och det gäller alltid förhandsbyggen. Förplanen säger att hälsan inte läser någon inställning och alltid fungerar. LAS-MIG.md och kommentaren i rutten säger att den alltid svarar 200. Tabellen i LAS-MIG.md säger också att en saknad PUBLIK_ADRESS bara ger klar: false, men pool() i miljo.ts kastar då, så varje inloggad får Något gick fel också med rätt databasadress.",
+      "bevis": "Byggt program utan inställningar: GET http://localhost:4447/api/halsa ger 200, samma server på http://127.0.0.1:4447/api/halsa ger 403. Med PUBLIK_ADRESS satt till en annan värd ger http://localhost:4448/api/halsa 403 med koden nekad, och loggen har ingen rad om det. ytor/webb/LAS-MIG.md: 'GET /api/halsa svarar alltid 200 med klar'. nystart/etapp-5/plan-5-0.md rad 311: 'Entrén, 404 och hälsan läser inget av det och fungerar alltid.' prov/halsa.test.ts provar bara den gissade värden, localhost:3000. miljo.ts: pool() kastar när saknade() inte är tom, och den listan har PUBLIK_ADRESS.",
+      "forslag": "Låt hälsan svara på varje värd, till exempel med en egen App vars ursprung är begärans eget, eller skriv till ledaren att oppen() behöver ett val för det. Lägg ett prov med en annan värd än den inställda. Går det inte i den här leveransen: skriv i LAS-MIG.md och i kommentaren att en annan värd får 403, och rätta raden om PUBLIK_ADRESS i tabellen."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "ytor/webb/app/layout.tsx",
+      "vad": "Med en engelsk webbläsare läser en skärmläsare visningens svenska dialog och rullista med engelskt uttal. Layouten sätter nu lang efter webbläsaren, och de svenska sidorna märks med en div lang=sv, men dialogen, rullistan och tipstexten ritas i body utanför den. Före leveransen var html alltid lang=sv, så det är en försämring av något som redan ligger ute. Samma sak drabbar varje dialog på chefens och bolagets sidor i PR 3a. Kvittot hopsattning.json nämner felet under kvar, men det är inte rättat.",
+      "bevis": "Byggt program, webbläsare med en-US, /visning/chef: närmaste element med lang är HTML med en både för den öppna rullistan ('Alla bolag') och för frågan 'Pausa Salongen? Spelet försvinner ur lobbyn.'. git diff ytor/webb/app/layout.tsx: <html lang=\"sv\"> byttes mot valjSprak(await headers()).",
+      "forslag": "Låt <html lang> följa sidan: proxyn sätter redan x-scout-vag, så layouten kan ge sv för /visning, /chef och /spelbolag och webbläsarens språk för resten. Då behövs ingen div med lang. Eller sätt lang på innehållet i portalerna i visning/utseende."
+    }
+  ]
+}

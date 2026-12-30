@@ -1,0 +1,81 @@
+{
+  "filer": [
+    "verktyg/form.ts",
+    "verktyg/form.test.ts",
+    "verktyg/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 4,
+    "grona": 4,
+    "roda": []
+  },
+  "avvikelser": [
+    "Två befintliga prov fick nya exempelfiler, inte nya krav. app/pages/page.tsx i provet om pages/ skapas nu med oppenSida, och exemplet med 'use server' ligger i formular.tsx i stället för page.tsx. Annars hade de fällts också av den nya regeln om sidor.",
+    "Regel 4 fäller också NextResponse as ..., eftersom ett nytt namn annars döljer svaret.",
+    "Regel 3 fäller också namn med en siffra sist, till exempel icon2.tsx. Next gör adresser av dem också.",
+    "import { type X } räknas som en vanlig import, som i granser.ts. Skriv import type { X }."
+  ],
+  "till_hopsattningen": [
+    "Alla fyra proven föll innan reglerna skrevs. Sju tillfälliga ändringar i en kopia av form.ts gjorde rätt prov rött varje gång.",
+    "node verktyg/prov.ts verktyg: 134 prov, 133 gröna, 1 överhoppat. Det överhoppade var överhoppat före ändringen också.",
+    "npm run form, typer, lint och granser var gröna mot arbetskopian som den såg ut då, också provet Repot följer formen. Kör dem igen när alla delar är klara.",
+    "Reglerna ser det som filen själv importerar. En layout som når miljo.ts genom en annan fil i ytan fälls inte."
+  ],
+  "till_ledaren": [
+    "Sammanslagningen: de nya raderna i form.ts är ett anrop i provaForm, direkt före raden om pages/, och ett eget stycke mellan provaForm och import.meta.main. Inga befintliga rader är ändrade (0 borttagna).",
+    "generateMetadata i en sida körs utanför skyddadSida. Ingen av de fyra reglerna fäller en sida som läser data där. Det blir viktigt när en skyddad sida får en rubrik ur databasen (3a eller senare)."
+  ],
+  "tillagda_rader_i_form_ts": [
+    "      fel.push(...provaYtansFil(sokvag, last));",
+    "// ---------------------------------------------------------------------------------------------------------------",
+    "// Ytans filer: det som Next kör av sig självt och som annars går förbi skyddet i sida.ts.",
+    "",
+    "type Last = ReturnType<typeof lasImporter>;",
+    "const APPFIL = /^ytor\\/[^/]+\\/(?:src\\/)?app\\/(?:.+\\/)?([^/]+)\\.[cm]?[jt]sx?$/;",
+    "const RAM = /^(?:layout|template|loading|default|error|global-error|not-found|global-not-found|forbidden|unauthorized)$/;",
+    "const SVARAR_SJALV = /^(?:sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image)\\d?$/;",
+    "",
+    "/** Leder importen till ytans egen fil med något av namnen? */",
+    "const tillYtansFil = (sokvag: string, mal: string | null, namn: string): boolean =>",
+    "  !!mal?.startsWith('.') && new RegExp(`^ytor/[^/]+/(?:src/)?(?:${namn})(?:\\\\.[cm]?[jt]sx?)?$`).test(posix.join(posix.dirname(sokvag), mal));",
+    "",
+    "/** Varje sida skapas med skyddadSida() eller oppenSida() ur ytans sida.ts. */",
+    "function provaSida(sokvag: string, { mask: kod, importer }: Last): string[] {",
+    "  const ord = /\\bexport\\s+default\\s+(skyddadSida|oppenSida)\\s*[<(]/.exec(kod)?.[1];",
+    "  if (!ord) return [`${sokvag}: sidan saknar skydd. Skriv export default skyddadSida(...) eller oppenSida(...).`];",
+    "  const hamtad = importer.some(({ mal, typ, namn }) => !typ && tillYtansFil(sokvag, mal, 'sida') && namn?.includes(ord));",
+    "  const omdopt = new RegExp(`\\\\b${ord}\\\\s+as\\\\b|\\\\bas\\\\s+${ord}\\\\b`).test(kod);",
+    "  return hamtad && !omdopt ? [] : [`${sokvag}: ${ord} ska importeras från ytans sida.ts, utan nytt namn.`];",
+    "}",
+    "",
+    "/** En ram eller felsida ritas utan att sidans skydd har svarat, så den når varken skyddet, miljön eller grunden. */",
+    "function provaRam(sokvag: string, { importer }: Last): string[] {",
+    "  return importer",
+    "    .filter(({ mal, typ }) => !typ && (mal?.startsWith('@scout/grund-') || tillYtansFil(sokvag, mal, 'sida|miljo')))",
+    "    .map(({ mal }) => `${sokvag}: filen ritas utan sidans skydd och får inte läsa ${mal}. Läs det i sidan med skyddadSida(...). En typ hämtas med import type.`);",
+    "}",
+    "",
+    "/** Next gör en egen adress av filen, och den går förbi skyddadSida() och skyddad(). */",
+    "function provaSvararSjalv(sokvag: string): string[] {",
+    "  return [`${sokvag}: koden svarar själv, utan skydd. Lägg en fast fil där, till exempel icon.svg eller robots.txt, eller skriv en rutt med oppen(...).`];",
+    "}",
+    "",
+    "/** Proxyn skickar bara vidare. Ett eget svar går förbi skyddet i sidorna och rutterna. */",
+    "function provaProxy(sokvag: string, namn: string, { mask: kod }: Last): string[] {",
+    "  if (namn === 'middleware') return [`${sokvag}: filen heter proxy.ts i den Next vi använder. Flytta koden dit.`];",
+    "  // Ett nytt namn på NextResponse skulle dölja svaret.",
+    "  const svarar = /\\bnew\\s+(?:[\\w$]+\\s*\\.\\s*)*(?:Next)?Response\\b|\\b(?:Next)?Response\\s*\\??\\.\\s*json\\b|\\bNextResponse\\s+as\\b/.test(kod);",
+    "  return svarar ? [`${sokvag}: proxyn svarar aldrig själv, och NextResponse får inget nytt namn. Skicka vidare med NextResponse.next(...) eller rewrite(...), och svara i en rutt.`] : [];",
+    "}",
+    "",
+    "/** De fyra reglerna för ytans filer. Vilken som gäller avgörs av filens namn. */",
+    "function provaYtansFil(sokvag: string, last: Last): string[] {",
+    "  const rotfil = /^ytor\\/[^/]+\\/(?:src\\/)?(proxy|middleware)\\.[cm]?[jt]sx?$/.exec(sokvag)?.[1];",
+    "  if (rotfil) return provaProxy(sokvag, rotfil, last);",
+    "  const namn = APPFIL.exec(sokvag)?.[1] ?? '';",
+    "  if (namn === 'page') return provaSida(sokvag, last);",
+    "  if (RAM.test(namn)) return provaRam(sokvag, last);",
+    "  return SVARAR_SJALV.test(namn) ? provaSvararSjalv(sokvag) : [];",
+    "}"
+  ]
+}

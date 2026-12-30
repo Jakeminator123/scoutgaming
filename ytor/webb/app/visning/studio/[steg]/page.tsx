@@ -2,6 +2,7 @@ import { Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ComponentType } from 'react';
+import { oppenSida } from '../../../../sida.ts';
 import { studio } from '../../../../texter/visning/studio.ts';
 import { Docka } from '../docka.tsx';
 import { GraStudio } from '../gra-studio.tsx';
@@ -21,18 +22,15 @@ const INNEHALL: Record<Stegid, ComponentType> = {
 
 type Adress = { params: Promise<{ steg: string }> };
 
-const hitta = async ({ params }: Adress) => {
-  const { steg } = await params;
-  return STEG.find(({ id }) => id === steg);
-};
+const hitta = (id: string | undefined) => STEG.find((ett) => ett.id === id);
 
-export async function generateMetadata(adress: Adress): Promise<Metadata> {
-  const steg = await hitta(adress);
+export async function generateMetadata({ params }: Adress): Promise<Metadata> {
+  const steg = hitta((await params).steg);
   return steg ? { title: studio.steg[steg.id].namn } : {};
 }
 
-export default async function Stegsida(adress: Adress) {
-  const steg = await hitta(adress);
+export default oppenSida('/visning/studio/[steg]', ({ delar }) => {
+  const steg = hitta(delar.steg);
   if (!steg) notFound();
   const Innehall = INNEHALL[steg.id];
   return (
@@ -43,4 +41,4 @@ export default async function Stegsida(adress: Adress) {
       </Sida>
     </>
   );
-}
+});

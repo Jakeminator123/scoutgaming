@@ -1,0 +1,67 @@
+// Körs före varje sida och rutt. Den svarar aldrig själv: den sätter säkerhetsregeln, tvättar huvuden och skickar vidare.
+// Den läser inte miljo.ts, för då följer databasen med in i varje anrop.
+import { randomBytes } from 'node:crypto';
+import { IngressFel, lasIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
+import { csp } from '@scout/visning-utseende/csp';
+import { NextResponse, type NextRequest } from 'next/server.js';
+import { egnaKakor } from './kakor.ts';
+
+/** Bara proxyn får sätta de här. Next läser sin nonce ur säkerhetsregeln på begäran. */
+const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-security-policy)/.test(namn);
+
+function tvattade(huvuden: Headers): Headers {
+  const rena = new Headers(huvuden);
+  for (const namn of huvuden.keys()) if (arVart(namn)) rena.delete(namn);
+  return rena;
+}
+
+/** null: spelet är inte kopplat, eller fel kopplat. Då går anropet vidare till vår egen 404. */
+function ingress(): Ingress | null {
+  try {
+    return lasIngress(process.env);
+  } catch (fel) {
+    if (!(fel instanceof IngressFel)) throw fel;
+    // Bara variabelns namn, aldrig värdet.
+    console.error(`Spelservern är inte kopplad: ${fel.kod} ${fel.variabel}`);
+    return null;
+  }
+}
+
+/** De två vägarna som går till spelservern, med bara webbens egna kakor. null för allt annat. */
+function tillSpelservern(metod: string, vag: string, huvuden: Headers): NextResponse | null {
+  const slag = signeradVag(metod, vag);
+  // Anslutningen signeras av realtidskanalen, aldrig här.
+  if (slag !== 'kommando' && slag !== 'skobevis') return null;
+  const uppgifter = ingress();
+  if (!uppgifter) return null;
+
+  const signerade = signera(egnaKakor(huvuden), uppgifter);
+  // Spelaren är kakan. Adressen har spelservern ingen användning för.
+  signerade.delete('x-real-ip');
+  // host står kvar: Next skriver x-forwarded-host ur den, och byter den själv mot spelserverns.
+  const svar = NextResponse.rewrite(new URL(vag, uppgifter.spelserverAdress), { request: { headers: signerade } });
+  svar.headers.set('x-vercel-enable-rewrite-caching', '0');
+  svar.headers.set('CDN-Cache-Control', 'no-store');
+  return svar;
+}
+
+export function proxy(fraga: NextRequest): NextResponse {
+  const vag = fraga.nextUrl.pathname + fraga.nextUrl.search;
+  const huvuden = tvattade(fraga.headers);
+  const nonce = randomBytes(16).toString('base64');
+  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development' });
+
+  let svar = tillSpelservern(fraga.method, vag, huvuden);
+  if (!svar) {
+    huvuden.set('x-nonce', nonce);
+    huvuden.set('Content-Security-Policy', regel);
+    // Sidans adress, som sida.ts prövar rätten mot.
+    huvuden.set('x-scout-vag', vag);
+    svar = NextResponse.next({ request: { headers: huvuden } });
+  }
+  svar.headers.set('Content-Security-Policy', regel);
+  return svar;
+}
+
+// Allt utom de färdiga filerna. Förhämtningar ska med: också de behöver sidans adress.
+export const config = { matcher: ['/((?!_next/static/|_next/image$|icon\\.svg$).*)'] };

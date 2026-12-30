@@ -5,6 +5,8 @@ const konfiguration: NextConfig = {
   // Annars skriver next dev en egen AGENTS.md här.
   agentRules: false,
   poweredByHeader: false,
+  // Ger forbidden(), som svarar 403 med app/forbidden.tsx.
+  experimental: { authInterrupts: true },
   // Låsfilen och de delade paketen ligger i repots rot.
   outputFileTracingRoot: join(import.meta.dirname, '../..'),
   // Lokala miljöfiler får aldrig följa med i bygget.
@@ -13,8 +15,7 @@ const konfiguration: NextConfig = {
     {
       source: '/:path*',
       headers: [
-        // Knapparna får inte ligga i en ram på en annan sajt.
-        { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+        // Content-Security-Policy sätts i proxy.ts, eftersom den är ny för varje svar.
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Strict-Transport-Security', value: 'max-age=63072000' },

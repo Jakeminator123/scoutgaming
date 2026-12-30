@@ -2,13 +2,14 @@ import { Sida, Sidhuvud, Valkort } from '@scout/visning-utseende';
 import { Chefsikon, Utvecklarikon } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
 import { Scenbild } from '../../../delar/scenbild.tsx';
+import { oppenSida } from '../../../sida.ts';
 import { exempel } from '../../../texter/visning/exempel.ts';
 import { roll } from '../../../texter/visning/roll.ts';
 
 export const metadata: Metadata = { title: roll.titel };
 
 // Bilden ligger överst och tonar ut ovanför rubriken, så att de två valen är det man ser. En telefon på tvären visar bara valen.
-export default function Rollval() {
+export default oppenSida('/visning/roll', () => {
   const [scen] = exempel.scener;
   return (
     <>
@@ -28,4 +29,4 @@ export default function Rollval() {
       </Sida>
     </>
   );
-}
+});

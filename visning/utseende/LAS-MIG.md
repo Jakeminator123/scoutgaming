@@ -15,6 +15,7 @@ Det gemensamma utseendet för webben, studion och spelbordets klient: färger, t
 | `./klassnamn` | `klassnamn(...)` sätter ihop klasser. Krockar två vinner den sista |
 | `./ordlista` | `hittaForbjudnaOrd(text)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den |
 | `./ikoner` | Ikonerna, med svenska namn. En ny ikon läggs till här |
+| `./csp` | `csp(val)`: säkerhetsregeln som `proxy.ts` i varje app sätter på sina svar. En sida som behöver 3D, bordets kanal eller lagrets filer ber om det med ett val. `unsafe-inline` för skript finns aldrig |
 | `./stil.css` | Tailwind, färger, storlekar, typsnitt och fokus |
 
 De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov läser alltså `./belopp`, aldrig `.`.
