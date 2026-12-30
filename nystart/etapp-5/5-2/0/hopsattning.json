@@ -1,0 +1,40 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda i stället, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts. node verktyg/prov.ts spel/blackjack är inte kört som ett kommando, för det tar med databasproven. Dess delar utan databas är körda, se prov.",
+  "bygg": "npm run bygg är inte kört, enligt ledarens avgörande. CI bygger på PR:en",
+  "prov": {
+    "filer": 7,
+    "fall": 60,
+    "kommandon": [
+      "node verktyg/prov.ts spel/blackjack/klient, tre gånger: 60 av 60 gröna varje gång, under en sekund per körning",
+      "node --test spel/blackjack/klient/prov/kommandon.test.ts, 15 gånger till med taket 60 sekunder: ingen föll och ingen hängde. Hängningen som delen regler såg medan filen skrevs har inte kommit tillbaka. Orsaken är inte utredd",
+      "node --test på de 36 provfilerna i spel/blackjack/prov som inte har databas i namnet: 493 av 493 gröna. Körda två gånger, men bara den andra körningens utfall är läst"
+    ],
+    "inte_kort": "Databasproven i spel/blackjack/prov, prov/klick och resten av repots prov. CI kör dem"
+  },
+  "rader": 1502,
+  "rader_not": "Tillagda rader, en borttagen: 548 kod, 933 prov med prov/lage.ts och 21 i LAS-MIG.md. Kvittomappen är inte medräknad. package-lock.json är inte ändrad.",
+  "syns": "Inget på skärmen. node verktyg/prov.ts spel/blackjack/klient kör proven.",
+  "dorren": {
+    "hur": "En engångskörning utanför repot, borttagen efteråt: klientens filer mot den riktiga koordinatorn och minneslagret, med svaren som JSON. En spelare tog en plats, satsade, blev klar, stannade med tangenten S, såg resultatet och öppnade nästa fönster.",
+    "utfall": [
+      "Sex händer gick hela vägen: tre med alla svar framme, och samma tre där varje kommandos första svar försvann efter att servern hade gjort det",
+      "18 svar försvann. 15 av kommandona var godkända och kom tillbaka som repris med samma nummer. De 3 andra var medvetna otillåtna drag och blev NOT_YOUR_TURN",
+      "Saldot minskade med exakt en insats, och saldot efter handen var startsaldot plus rundansNetto varje gång. Före planens slut var nettot null",
+      "Fyra vinster och två lika. En förlust, sidoinsatser, delning, försäkring och vanta är inte prövade så, bara i proven"
+    ],
+    "begransning": "Felkoderna var påhittade: varje nej gavs som 409. Den riktiga rutten och dess statuskoder prövas i PR 4a"
+  },
+  "rattat": [],
+  "kvar": [
+    "Filerna har ingen dörr i exports än. Bara PR 3 och 4a i samma paket läser dem, som planen säger",
+    "Efter ett 401 eller 403 på ett osäkert nummer står läget kvar på 'osaker'. PR 4a behöver en väg ut för spelaren",
+    "PR 3 måste låta varje nytt läge gå genom behallRundan, annars försvinner händerna när rundan är betald"
+  ],
+  "till_ledaren": [
+    "Nytt fynd till PR 4a: settings.chips kan ha marker under bordets lägsta insats. I provbordet är minsta markern 100 och lägsta insatsen 500, och en ensam marker på 100 på huvudinsatsen får LIMITS. Konsolen behöver stänga marker som inte räcker, eller så höjer spelversionen den minsta markern. mojligaKnappar prövar det inte",
+    "Leveransen är 1 502 tillagda rader utan kvitton, två över planens gräns på 1 500. Delplanen säger att genvagar.ts då flyttas till PR 4a. Den är kvar, eftersom överdraget är två rader och filen är klar med prov. Avgör om den ska flyttas",
+    "Inga delade filer är ändrade: varken granser.json eller någon package.json",
+    "Fält och typer som saknas i kontraktet står ordagrant i del-kommandon.json och del-regler.json: FELKODER, VANTETIDER, kanUpprepa, leadMs, cardMs och round som ligger kvar till nästa fönster",
+    "Namnkontrollen gav inga träffar"
+  ]
+}

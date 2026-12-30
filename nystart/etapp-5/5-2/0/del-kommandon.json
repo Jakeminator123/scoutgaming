@@ -1,0 +1,54 @@
+{
+  "filer": [
+    "spel/blackjack/klient/avbryt.ts",
+    "spel/blackjack/klient/kommandon.ts",
+    "spel/blackjack/klient/vanta.ts",
+    "spel/blackjack/klient/prov/avbryt.test.ts",
+    "spel/blackjack/klient/prov/kommandon.test.ts",
+    "spel/blackjack/klient/prov/vanta.test.ts"
+  ],
+  "prov": { "fall": 29, "grona": 29, "roda": [] },
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/prov.ts spel/blackjack/klient", "utfall": "60 av 60 gröna. 29 hör till den här delen (avbryt 4, kommandon 17, vanta 8), resten till delen regler, som byggdes samtidigt" }
+  ],
+  "inte_kort": "npm run kontroll, npm run bygg, databasproven och prov/klick. CI kör dem på PR:en",
+  "sett_falla": [
+    "Koden bröts på 17 sätt, ett i taget, och återställdes. Varje brott fällde minst ett prov:",
+    "Nytt nummer vid omförsök: provet om samma nummer och byte, och provet med servern som sparar kvitton (insatsen dras fler gånger)",
+    "Nytt nummer i forsokIgen: provet med kvittona, och provet om att bara forsokIgen skickar samma byte",
+    "Låset på trycket borttaget, och läget ledig under pausen: provet om två snabba tryck",
+    "Ett sent svar får släppa läget, och kapplöpningen mot tidsgränsen borttagen: provet om svaret på försök 1 som kommer efter försök 2 och efter ett nytt tryck",
+    "Ett 401 eller 403 släpper alltid numret, och forsokIgen glömmer att numret varit osäkert: provet om 401 och 403",
+    "Fel bord, 429 och 5xx godtas: provet om svar som inte går att lita på",
+    "Hela avsikten skickas i stället för kommandots fält: provet om de 15 kommandona",
+    "Avbrottet prövas inte före anropet: proven om avbrott och om stoppa",
+    "Väntan läser bara 'nekat', och en osäker klient byts inte ut: två prov i vanta",
+    "slapp lämnar timern, och avbrottet lämnar lyssnare: proven i avbryt"
+  ],
+  "avvikelser": [
+    "forsokIgen utan ett osäkert tryck svarar 'upptagen'. Planens typ har inget eget ord för det, och inget skickas",
+    "forsokIgen gör ett enda försök. Det automatiska omförsöket hör bara till ett nytt tryck",
+    "En avsikt med ett fält som saknas eller ett ogiltigt chip kastar TypeError innan numret skapas. Extra fält tas bort i stället för att nekas, som i förlagan",
+    "nyttId måste ge ett uuid, som kontraktet säger. Annars kastas TypeError och läget är fortfarande ledig",
+    "Är signalen redan avbruten vid trycket blir det 'osakert' utan anrop, som i förlagan. Numret är kvar till forsokIgen",
+    "5xx och 429 är osäkra också om koden skulle stå i felkoder med den statusen",
+    "Förnyelsen väntar aldrig längre än 10 sekunder, också om klockan som skickas in går bakåt",
+    "vanta.test.ts bygger sitt lilla läge själv, eftersom prov/lage.ts inte fanns när provet skrevs",
+    "Delen blev 813 rader med prov, mot skattade 600. Skillnaden är pengaproven"
+  ],
+  "till_hopsattningen": [
+    "Inget i package.json eller index.ts är ändrat. Filerna har ingen dörr än, som planen säger",
+    "Efter ett 401 eller 403 på ett osäkert nummer står läget kvar på 'osaker' tills forsokIgen får ett säkert svar eller klienten byts ut. PR 4a behöver en väg ut för spelaren, till exempel att ladda om bordet"
+  ],
+  "till_ledaren": [
+    "FELKODER saknas i kontrakt/kommandon.ts. felkoder skickas in tills steg 7 del A är inne. Klienten räknar bara 400 till 499 utom 429 som ett nej, så en kod med 5xx i listan får ingen verkan",
+    "synligtSvar måste behålla result.op, result.version (result.pausedUntil för pause), replay och snapshot.roomId. Tas något av dem bort blir varje svar osäkert",
+    "Väntans tider (30 000 och 5 000 ms) står i spelbordets koordinator. Provet bär dem som konstanter och märker inte om bordet ändras. Önskas i kontrakt/tider.ts: VANTETIDER = { gallerMs: 30_000, skrivsEfterMs: 5_000 }",
+    "Hinner omförsöket före ett första försök som fortfarande står i kö på servern kan ett 409 på omförsöket följas av att det första försöket går igenom. Insatsen dras högst en gång, och läget från anslutningen visar den. Inte prövat mot den riktiga servern: det hör till PR 4a"
+  ]
+}
