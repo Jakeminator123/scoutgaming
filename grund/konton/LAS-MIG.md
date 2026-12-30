@@ -12,7 +12,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till 
 
 ## Regler
 
-- **Varje rutt och sida svarar bara på appens egen adress.** Enda undantaget är en öppen läsande rutt med valet `varjeVard`, som svarar på varje värd. Det är till för hälsan: rutten läser ingen kaka och svarar aldrig med något hemligt. `skyddad()` och skrivande rutter tar aldrig valet.
+- **Varje rutt, och varje sida som går genom `provaSida`, svarar bara på appens egen adress.** Enda undantaget är en öppen läsande rutt med valet `varjeVard`, som svarar på varje värd. Det är till för hälsan: rutten läser ingen kaka och svarar aldrig med något hemligt. `skyddad()` och skrivande rutter tar aldrig valet.
 - **Rutten väljer ytan, inte kakan.** En rutt läser bara sin egen ytas kaka. För Scout säger den också vy och rätt.
 - **En aktör kommer bara ur en session.** Ingen bygger en aktör för hand, och en kropp bär aldrig aktör, roll eller session.
 - **En skrivning läser om aktören.** `skyddad()` öppnar transaktionen, och domänens funktion anropar `lasOmAktor()` efter sina egna lås. Glöms det rullas allt tillbaka och svaret är 503.

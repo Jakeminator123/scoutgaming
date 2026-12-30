@@ -24,7 +24,7 @@ test('hälsan svarar på varje adress, också en som webben inte känner till, o
     assert.equal(svar.status, 200, vard);
     assert.deepEqual(await svar.json(), { tjanst: 'webb', version: '0.0.0', commit: null, klar: false }, vard);
   }
-  // Resten av prövningen gäller som förut: okända sökfrågor, skrivande metoder och en hämtning från en annan sajt.
+  // Resten av prövningen gäller som förut: okända sökfrågor och en hämtning från en annan sajt.
   assert.equal((await fraga('?visa=allt', '127.0.0.1:3000')).status, 400);
   const annan = await GET(
     new Request('http://127.0.0.1:3000/api/halsa', { headers: { 'sec-fetch-site': 'cross-site' } }),
