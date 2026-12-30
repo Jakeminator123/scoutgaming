@@ -54,7 +54,7 @@
     "grund/publicering": { "laser": ["grund/bolag"] },
     "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"], "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] }
   },
-  "rena": ["spel/*/karna", "spel/*/kontrakt", "grund/planbok/regler.ts", "grund/filer/format.ts", "grund/konton/regler.ts", "grund/bolag/slug.ts", "grund/bolag/behorighet.ts", "grund/publicering/adress.ts", "grund/publicering/lobbyform.ts"],
+  "rena": ["spel/*/karna", "spel/*/kontrakt", "grund/spelbord/portar.ts", "grund/planbok/regler.ts", "grund/filer/format.ts", "grund/konton/regler.ts", "grund/bolag/slug.ts", "grund/bolag/behorighet.ts", "grund/publicering/adress.ts", "grund/publicering/lobbyform.ts"],
   "dorrar": {
     "grund/planbok/index.ts": ["grund/spelbord", "tjanster/spelserver"],
     "grund/planbok/bocker.ts": [],
