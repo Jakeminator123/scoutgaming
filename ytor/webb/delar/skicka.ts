@@ -1,12 +1,19 @@
 // Ett försök per klick mot en egen rutt. Bara ett svar med rätt status och rätt form är lyckat. Serverns text når aldrig sidan.
+import type { BolagsFelKod } from '@scout/grund-bolag';
 import type { KontoFelKod } from '@scout/grund-konton';
+import type { SpelarkontoKod } from '@scout/grund-planbok/konto';
+import type { FelKod as PubliceringsFelKod } from '@scout/grund-publicering';
 
-export type Utfall<T> = { ok: true; data: T } | { ok: false; kod: KontoFelKod | 'okant'; vanta?: number };
+type Kandkod = KontoFelKod | BolagsFelKod | PubliceringsFelKod | SpelarkontoKod;
+export type Felkod = Kandkod | 'okant';
+export type Utfall<T> = { ok: true; data: T } | { ok: false; kod: Felkod; vanta?: number };
 
-/** En ny kod i grund/konton utan rad här är ett typfel. */
-const KODER: Readonly<Record<KontoFelKod, true>> = {
+/** En ny kod i grund/ utan rad här är ett typfel. Meningarna står i texter/fel/. */
+const KODER: Readonly<Record<Kandkod, true>> = {
   felformad: true, ej_inloggad: true, nekad: true, saknas: true, fel_metod: true, inaktuell: true, upptaget: true,
   sista_admin: true, stangt: true, for_stor: true, fel_typ: true, ogiltigt: true, for_manga: true, lagring: true,
+  finns: true, adress_upptagen: true, borttaget: true, nyckel_anvand: true, scout_paus: true, radering_paus: true, opublicerat: true,
+  fel_namn: true, scen_ej_tilldelad: true, scen_ej_godkand: true, for_manga_namn: true, pagaende_spel: true,
 };
 const TIDSGRANS = 20_000;
 
@@ -51,5 +58,5 @@ function nej(ra: unknown, huvuden: Headers): Utfall<never> {
   const kod = typeof ra === 'object' && ra !== null && 'kod' in ra ? ra.kod : undefined;
   if (typeof kod !== 'string' || !Object.hasOwn(KODER, kod)) return { ok: false, kod: 'okant' };
   const vanta = huvuden.get('retry-after') ?? '';
-  return { ok: false, kod: kod as KontoFelKod, ...(/^[1-9]\d{0,5}$/.test(vanta) ? { vanta: Number(vanta) } : {}) };
+  return { ok: false, kod: kod as Kandkod, ...(/^[1-9]\d{0,5}$/.test(vanta) ? { vanta: Number(vanta) } : {}) };
 }

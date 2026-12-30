@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Bolagetsspel } from '../../../delar/spellage.ts';
+import { start } from '../../../texter/spelbolag/start.ts';
+import { kortet, type Spelkortet } from '../[bolag]/spelen.ts';
+
+const spel = (andrat: Partial<Bolagetsspel> = {}): Bolagetsspel => ({
+  id: 'spel-1', operatorId: 'bolag-1', spel: 'blackjack', namn: 'Kvällsbordet', adress: 'kvallsbordet', valuta: 'SEK',
+  lage: 'live', pausadAv: null, version: 1, revision: 1,
+  publicerat: {
+    sceneId: 'scen-1', sceneVersion: 1, backgroundId: null, tableDesignId: null, ownTableDesignId: null, sprak: 'en',
+    granser: { forval: 'casual', minMinor: 2_000, maxMinor: 70_000, sidoMaxMinor: 5_000, pafyllningMinor: 50_000, markerMinor: [5_000] },
+    // Strax efter midnatt i Sverige, men dagen före i UTC.
+    vid: new Date('2026-06-30T22:30:00Z'),
+  },
+  ...andrat,
+});
+const BOLAGET = { slug: 'bolag-a', hus: false };
+const varde = ({ fakta }: Spelkortet, namn: string): string | undefined => fakta.find((rad) => rad.namn === namn)?.varde.replaceAll(/\s/g, ' ');
+
+test('rundor som inte gick att läsa säger det, och ett spel utan rundor visar 0', () => {
+  const rundor = (karta: ReadonlyMap<string, number> | null) => varde(kortet(spel(), BOLAGET, karta), start.kort.rundor);
+  assert.equal(rundor(null), 'Kunde inte läsas');
+  assert.equal(rundor(new Map([['spel-2', 7]])), '0');
+  assert.equal(rundor(new Map([['spel-1', 1_204]])), '1 204');
+});
+
+test('bara ett öppet spel är en länk, till sitt eget kort i bolagets lobby', () => {
+  assert.equal(kortet(spel(), BOLAGET, null).href, '/bolag-a?bord=kvallsbordet');
+  assert.equal(kortet(spel(), { slug: 'scout', hus: true }, null).href, '/lobby?bolag=scout&bord=kvallsbordet');
+  for (const andrat of [
+    { lage: 'paused', pausadAv: 'operator' }, { lage: 'paused', pausadAv: 'scout' }, { lage: 'paused', pausadAv: 'erasure' }, { lage: 'draft' },
+  ] as const) {
+    const { href, lage } = kortet(spel(andrat), BOLAGET, null);
+    assert.equal(href, null, lage);
+    assert.notEqual(start.lage[lage], start.lage.oppet);
+  }
+});
+
+test('gräns, språk och dag kommer ur det som är publicerat, och utan det visas inget påhittat', () => {
+  const klart = kortet(spel(), BOLAGET, null);
+  assert.equal(varde(klart, start.kort.grans), '20,00 kr till 700,00 kr');
+  assert.equal(varde(klart, start.kort.sprak), 'Engelska');
+  assert.equal(varde(klart, start.kort.publicerat), '1 juli 2026');
+
+  const utkast = kortet(spel({ lage: 'draft', version: null, publicerat: null }), BOLAGET, new Map());
+  assert.deepEqual(utkast.fakta.map(({ varde: ett }) => ett), ['0', 'Inte än']);
+});

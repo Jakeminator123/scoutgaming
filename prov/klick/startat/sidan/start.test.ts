@@ -17,6 +17,7 @@ import {
 } from '../../startprogram/matris.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
 import { type OppenSida, oppnaSida } from '../../webblasare.ts';
+import { provaChefensBolag, provaEraSpel, provaNekade, provaOkantBolag } from './bolagen.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
@@ -568,6 +569,8 @@ test('utan utlagda spel är lobbyn tom på båda adresserna, och ett okänt bola
     assert.ok(html.includes(ord), `${vag}: ${ord}`);
     assert.equal(html.includes(TOMT), status === 200, vag);
   }
+  const hosBolaget = await oppna(`/spelbolag/${PROVBOLAG.slug}`, await kakaFor(bolagets.namn, bolagets.losenord));
+  assert.match(hosBolaget.html, /Inga spel än</);
 });
 
 test('Logga in beter sig likadant på startsidan och i båda lobbyerna', async () => {
@@ -925,6 +928,26 @@ test('svarar inte databasen visar registreringen ett lugnt besked, inte felsidan
   } finally {
     for (const ett of attStanga.toReversed()) await ett();
   }
+});
+
+test('bolaget ser sina spel och sin lobbyadress, och ett annat bolag ger samma nej som ett som inte finns', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/logga-in`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, '/spelbolag');
+  await provaEraSpel(sida, adress);
+  assert.deepEqual(utanAvbrutna(fel), []);
+  await provaNekade(sida, adress);
+});
+
+test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt bolag ger 404', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaChefensBolag(sida, adress);
+  assert.deepEqual(utanAvbrutna(fel), []);
+  await provaOkantBolag(sida, adress);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion och databasen borta, och mapparna', async () => {
