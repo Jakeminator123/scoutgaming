@@ -21,6 +21,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   32: 'f39f116035930326223fe7cfbaa28ee855512b8af39e57502d6e8c098cf59cb0',
   33: 'c1f69b39e0dceb20d23f090d027ee1219515aac55fbe428631393740f107101b',
 
+  // ==== Steg 6: spelbordet (040 till 049) ====
+  40: '7e4e0dcb8758d788d0b1838ef9d9d318b3c638ab15831652612b13a492bc798c',
+
   // ==== Etapp 5: scenytan (060) ====
   60: '5c317fcb5bfffb49c2e4aff85d8390fcf536794dd1eb51b84eb71fd26a496d5b',
 

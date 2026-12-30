@@ -83,6 +83,12 @@ export function kravOppen(tx: Tx): void {
   if (mitt.fel) throw mitt.fel.orsak;
 }
 
+/** Sant när koden står i en öppen transaktion på just den poolen. Frågar aldrig databasen, kastar aldrig, ändrar inget. */
+export function pagar(pool: Databaspool): boolean {
+  const yttre = pagaende.getStore();
+  return yttre !== undefined && !yttre.stangd && yttre.pool === pool;
+}
+
 /** Transaktionen som koden redan står i, om det finns en. En annan pool hade gett en andra transaktion bredvid. */
 function pagaendeFor(pool: Databaspool): Tillstand | null {
   const yttre = pagaende.getStore();
