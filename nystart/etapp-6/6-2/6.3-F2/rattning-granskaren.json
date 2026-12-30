@@ -17,6 +17,16 @@
       "prov": "grund/filer/prov/radering.test.ts: dockans fil blir source_asset_id i en ny dockversion, och en bakad rörelse blir asset_id i en ny rörelseversion. Båda ger anvands utan ändrad raderingstid. grund/databas/prov/schema-raderingssparr.test.ts: vyn mot scene_files i alla tolv delar, det bortvalda, och nio sätt att dölja en fil plus fel slag."
     }
   ],
+  "provningen": [
+    {
+      "id": "provare-1",
+      "fil": "tjanster/dealerworker/jobb/startinnehall.ts",
+      "fel": "Stämmer. frysStillbild läser vyn ur 066, men kommandot krävde bara version 1 och 60. Mot en databas installerad till och med 061 släppte kravSchema igenom det, och det föll sedan med 'Det gick inte: saknar_tabell, 42P01'. Inget sparades halvt.",
+      "hur": "Kravet är nu 1, 60 och 66. Kommandot svarar 'Schemat saknar version 066. Kör installationen.' innan det skriver. innehall/scener/LAS-MIG.md säger att en tjänst som anropar frysStillbild har 66 i sitt krav.",
+      "prov": "tjanster/dealerworker/jobb/startinnehall.test.ts: den riktiga kommandoraden mot en riktig databas utan vyn och utan raden 66. Med det gamla kravet föll provet med svaret ovan.",
+      "andra_anropare": "Ingen. Utanför proven anropas frysStillbild bara av startinnehållet, och begarRadering av ingen än. Webben (grund/konton/app.ts) kräver version 1 och anropar ingen av dem."
+    }
+  ],
   "provat_att_proven_faller": [
     "Varje rad är en ändring som togs tillbaka efteråt. Minst ett prov föll för var och en.",
     "frysStillbild utan lasScenensFiler: de tre proven i skrivning-samtidigt.test.ts.",
@@ -30,16 +40,17 @@
     { "kommando": "node prov/databas/kor.ts grund/filer innehall/scener grund/databas", "utfall": "496 av 496 i 46 filer, kod 0, inget överhoppat. Kört två gånger, den sista på den färdiga koden" },
     { "kommando": "node verktyg/prov.ts grund/filer", "utfall": "Första gången föll ett äldre prov i radering-samtidigt.test.ts: provets databas hann inte ansluta. Omkört en gång: 142 av 142, kod 0" },
     { "kommando": "node verktyg/prov.ts innehall/scener", "utfall": "80 av 80, kod 0" },
-    { "kommando": "node verktyg/prov.ts grund/databas", "utfall": "274 av 274, kod 0" }
+    { "kommando": "node verktyg/prov.ts grund/databas", "utfall": "274 av 274, kod 0" },
+    { "kommando": "Efter prövningen: node verktyg/prov.ts tjanster/dealerworker", "utfall": "17 av 17, kod 0. Proven i de tre andra mapparna är inte omkörda: där ändrades bara en mening i en LAS-MIG.md" }
   ],
-  "inte_korda": "Hela npm run kontroll, bygget, klickproven och databasproven i andra mappar, enligt uppdraget. Startinnehållet i tjanster/dealerworker anropar frysStillbild och är bara läst: det går som rollen studio, och scenen har inga filer. CI kör dess prov.",
+  "inte_korda": "Hela npm run kontroll, bygget, klickproven och databasproven i andra mappar, enligt uppdraget. Startinnehållet i tjanster/dealerworker anropar frysStillbild och var bara läst i den första rättningen. Därför syntes inte att dess schemakrav hade blivit för lågt, se provningen. Dess prov är nu körda.",
   "andra_som_laser_scene_files": [
     "grund/publicering/lagring/lobby.ts: stillbilden i lobbyn. Blir filen underlag försvinner bilden ur lobbyn. Den raderas inte.",
     "innehall/scener/lagring.ts: lasPublikScen, listorna och lasScenunderlag. Blir bakgrunden eller dockans fil för dator underlag svarar lasPublikScen null, och spelet visar reservbilden. lasScenunderlag säger att delen är borta, så scenen går inte att lägga ut på nytt.",
     "Ingen av dem avgör en radering. Luckan där är att en låst scen kan tappa en fil ur bild när någon återanvänder den som underlag. Den stängs av förslag B i rattning.json: en spärr som nekar att en fil är både underlag och del av en scen."
   ],
   "kvar_for_ledaren": [
-    "066 måste vara körd innan kod som låser en stillbild eller begär bort en fil körs. Annars svarar databasen att vyn saknas. Inget är kört i molnet härifrån.",
+    "066 måste vara körd innan kod som låser en stillbild eller begär bort en fil körs. Annars svarar databasen att vyn saknas. Startinnehållet säger själv ifrån. Varje ny tjänst som anropar någon av dem tar med 66 i sitt kravSchema(). Inget är kört i molnet härifrån.",
     "6.3-F1: vyn räknar också en persons fil som en låst scen pekar på, även med fel slag. begarRadering nekar den, också när den redan är begärd. En persons radering behöver därför den egna väg som rattning.json beskriver.",
     "6.2-F1 och andra som ersätter scene_files med en ny del: samma del ska in i locked_scene_assets, i samma databasfil. Provet av de två vyerna faller tills provets rader har delen, och jämför sedan vyerna.",
     "5.1 PR 5a, dockscenen: samma anrop till lasScenensFiler. Där tar scenversionen transaktionslåsen 5, 6 eller 7 före filernas rader, tvärtemot ordningen i dorrar.md avsnitt 3.3. Pröva det med två anslutningar.",
