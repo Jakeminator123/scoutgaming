@@ -22,7 +22,7 @@ export type Filmbild = {
 };
 
 export type Filmspelare = {
-  /** Ställer fram de två första leden och visar båda, det första sist. */
+  /** Ställer fram de två första leden och visar båda, det första sist. Faller det första bort syns inte heller det andra. */
   forbered(): void | Promise<void>;
   /** Från början. Före `forbered` är klar väntar starten på den. */
   spela(): void;
@@ -148,8 +148,10 @@ export function skapaFilmspelare(led: readonly Filmled[], huvuden: readonly [Fil
         if (slut) return;
         beredd = true;
         if (varv === mitt) {
-          if (tva.fram.lage === 'framme') bilden.visa(1, sist, borjan(sist));
-          bilden.visa(ena.fram.lage === 'framme' ? 0 : null, 0, borjan(0));
+          const forsta = ena.fram.lage === 'framme';
+          // Utan det första skulle det andra stå kvar som bild till korten i det första. Ett enda led är samma film på båda.
+          if (tva.fram.lage === 'framme' && (forsta || sist === 0)) bilden.visa(1, sist, borjan(sist));
+          bilden.visa(forsta ? 0 : null, 0, borjan(0));
         }
         if (startaSen) borja();
       };
