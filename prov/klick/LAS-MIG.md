@@ -2,7 +2,7 @@
 
 Startprogrammet, provsidan, provdockan och de prov som behöver något startat. Paketet ligger utanför lagren, byggs aldrig av Vercel och följer aldrig med till spelaren. Därför är alla beroenden utvecklingsberoenden.
 
-## Starta webben med en databas
+## Starta webben och studion med en databas
 
 ```
 npm ci
@@ -23,27 +23,29 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/api/halsa` | Säger `klar: true` |
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
-| `/logga-in/roll` | Scouts konto väljer *Chef*. *Utvecklare* säger *Kommer* |
+| `/logga-in/roll` | Scouts konto väljer *Chef* eller *Utvecklare* |
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
+| `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets sida, bara för den som är med i bolaget |
 | `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
 
 | Konto | Är | Når |
 |---|---|---|
-| `scout-prov` | Scout, med chefens och utvecklarens vy | `/logga-in/roll` och `/chef` |
+| `scout-prov` | Scout, med chefens och utvecklarens vy | `/logga-in/roll`, `/chef` och `/studio` |
 | `bolag-prov@provbolaget.test` | Administratör i två bolag: Scouts eget och Provbolaget, med adressen `provbolaget` | `/spelbolag` och båda bolagens sidor |
 
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
 - **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
-- **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern.
+- **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern eller en annan studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
-- Webben och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
+- **Studion har en egen databasadress,** för rollen `studio`, och vet webbens adress men aldrig webbens databas eller hemligheten till spelservern. Webben vet bara var studion ligger. `startprogram/webben.test.ts` prövar det.
+- Webben, studion och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
-- Webben körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren.
+- Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
 
-**En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten.
+**En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
 ## Se provsidan
 
@@ -58,6 +60,7 @@ Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
 | `--telefon` | Sidan går också att öppna från en telefon i samma nät |
 | `--filer <mapp>` | Visar bordets riktiga fil, `bord.glb` i mappen |
 | `--paket <mapp>` | Scenen Paketfilmen visar rörelsepaketets riktiga filmer |
+| `--gammal <mapp>` | Scenen Gammalt och nytt visar riktiga filmer. Kräver också `--paket` |
 | `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
 
 ## Bordets fil
@@ -113,13 +116,43 @@ node prov/klick/mat-gront.ts --paket <mapp med uppackat paket> --port 4520
 
 Den skriver nivån, avvikelsen från den första filmen och om det gröna ryms i toleransen, aldrig vilken film det var. Den kräver paketet och körs därför bara på en egen dator, aldrig i CI. Slutkod 1 betyder att något är utanför.
 
+## Scenen Gammalt och nytt
+
+Samma giv två gånger: ur en äldre kopia av games till vänster och ur rörelsepaketet till höger. I telefonens bredd ligger de över varandra. Båda sidor visar alltid samma ruta.
+
+```
+node prov/klick/provsida.ts --paket <mapp med uppackat paket> --gammal <mapp med äldre games> --port 4520
+```
+
+Öppna `http://127.0.0.1:4520/?scen=jamfor`. Spåren läses in i bakgrunden från starten, oftast på under en minut. Så länge står sidan på *Laddar*.
+
+Titta på fem saker:
+
+1. Greppet när kortet är i luften.
+2. Tummen när kortet landar.
+3. Om kortet ligger rakt och på sin plats när det landar: ruta 38 för *Plats 2, kort 1* och ruta 34 för *Dealerns kort 3*.
+4. Handens väg hem för *Dealerns kort 3*.
+5. Bordets och skons utseende.
+
+- **Avståndet** går från den närmaste fingertoppen, på någon av händerna, till kortets yta. Det räknas ur spåret, aldrig ur bilden. Punkten sitter mitt i fingret, så några millimeter betyder att de rör vid varandra. När kortet har landat mäts det mot kortet där det ligger.
+- **När handen släpper** syns inget kort: filmerna slutar visa det i rutan efter landningen. Ramen ritas i landningens läge och ligger därför alltid still. Om kortet rör sig när handen släpper går alltså inte att se här.
+- **Dockans fingrar** anpassas efter spåret när filmen görs. Ett glapp som syns men inte mäts kommer därifrån.
+- **Samma ruta:** draget ur skon och given börjar samtidigt på båda sidor. Är ett led kortare på en sida väntar den i sin sista ruta. Skiljer takten räknas rutan om i tid.
+- **Samma skala:** de gamla filmerna är tagna längre ifrån. Varje sida har sin egen kamera, och lika många centimeter av bordet syns på båda.
+- **Samma giv** hittas utan namn ur mapparna: klippen går mellan samma ställningar, och kortet landar inom en millimeter från samma kortplats. Finns ingen sådan giv säger felet i terminalen det.
+- **Den gamla mappen** måste ha färdiga filmer, spår och registret som pekar ut dem. En kopia med bara kod nekas vid starten. Ingen kod i mappen körs.
+- **Filmerna** svarar på samma adress som paketets, bara när de står i registret och har rätt avtryck. Givarna svarar på `/giv/`, kortets id och `.json`, bara för valen i `sida/lista.ts`.
+- **Utan båda mapparna** visas en giv som är byggd i kod, med ritade bilder, och sidan säger det. Så körs scenen i proven och i CI.
+- **En giv till** är en rad i `sida/lista.ts`, med kortets id. Dealerns kort 2 går inte att välja, eftersom det saknar eget drag.
+- **Med `--telefon`** når alla i samma nät också de gamla filmerna.
+
 ## Kör proven
 
 | Kommando | Kör |
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
 | `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, och `start.test.ts` som bygger webben och startar allt en gång |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
@@ -127,14 +160,16 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
 ## Provet av hela webben
 
-`startat/sidan/start.test.ts` bygger och startar allt en gång, och har en enda Chrome. **Allt som startar webben ligger i den filen:** två filer som bygger webben samtidigt förstör för varandra.
+`startat/sidan/start.test.ts` bygger och startar allt en gång, och har en enda Chrome. **Allt som startar webben ligger i den filen:** två filer som bygger samma yta samtidigt förstör för varandra.
 
-- **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `ytor/webb/sidor.ts` och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
+- **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
 - **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
-- **Utan databasens adress** startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`.
-- **Stängningen** prövas på det egna: fördelaren, webbens process, databasen och mappen. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+- **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
+- **Studions steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
+- **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
+- **Stängningen** prövas på det egna: fördelaren, webbens och studions process, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 
 ## Klickjobben i CI
 
@@ -159,10 +194,12 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona, spelen och fördelaren framför dem. `matris.ts` är bara till provet |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, kontona, spelen och fördelaren framför dem. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
+| `gammalt.ts` | Registret, filmerna, spåren och kamerorna i den äldre kopian av games |
+| `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |

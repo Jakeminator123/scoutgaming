@@ -26,6 +26,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   // ==== Etapp 6: beställningen (061) ====
   61: 'dae0503098fa54c305c3bed98bb4b80da60b34707d0a0a38f4c70877e044e4e3',
 
+  // ==== Etapp 6: studion (063) ====
+  63: 'f0dfbc8cc4dd95dd930f7eac982fb63a1e53a04b5162c16c538789a4e7991472',
+
   // ==== Etapp 6: raderingens spärr (066) ====
   66: '2172a119fe33262d46c390973d208d59c9b1b518c4b91e8cf4ea94d3140ba144',
 };

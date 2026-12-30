@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "en-1",
+      "allvar": 4,
+      "fil": "ytor/webb/app/visning/studio/steg.ts",
+      "vad": "Leveransen stryker visningens start, steg 1 och steg 2. På main har 6.7-0 (den klickbara visningen av studion, ägarens första titt i etapp 6) just byggt ut samma sidor. Tas leveransen in som den är försvinner Skapa dealer ur visningen, och studions egna steg 1 och 2 är bara text. På webben finns stegen då ingenstans, för studion har ingen adress där än.",
+      "bevis": "Commit 03a9c10e6 på main skriver om docka.tsx, dockbild.tsx och input.tsx, som leveransen tar bort, och lägger till skapa.ts, minne.tsx, bygge.tsx, dealrar.tsx, underlag.tsx och prov/skapa.test.ts, som bygger på steg 1 och 2. En provad sammanslagning med main (f70bb5de7) i en tillfällig klon ger krock i docka.tsx och input.tsx. Men page.tsx (starten), raden /visning/studio i sidor.ts, STEG i steg.ts, menyn och de två raderna i [steg]/page.tsx stryks utan krock, och dockbild.tsx räknas som flyttad till ytor/studio. plan-6-4.md säger om 6.7-0: Stryks när de riktiga sidorna finns. Startat utan studions adress, som i produktionen: /visning/studio, /visning/studio/1-input och /visning/studio/2-docka ger 404, /studio ger 404 och /visning/studio/3-rorelser ger 200. Inget kvitto nämner 6.7-0, för basen är äldre.",
+      "forslag": "Stryk inget i visningen i den här leveransen. Återställ ytor/webb/app/visning/studio, texter/visning, raden i sidor.ts, länkarna och proven till det som ligger på main. Låt den leverans som bygger steget på riktigt stryka sin visningssida: 6.7-1 och 6.7-2 för steg 1 och 2, 5.1 PR 5d för steg 3 och 5.1 PR 3b för steg 4. Rätta också raderna om visningen i LAS-MIG.md i ytor/webb och ytor/studio."
+    },
+    {
+      "id": "en-2",
+      "allvar": 3,
+      "fil": "ytor/studio/delar/stegsida.tsx",
+      "vad": "De tre korten till vänster i varje steg ser ut som val men gör ingenting. De ser exakt ut som raderna på studions första sida, som går att trycka på. Värst är steg 1: Skanna huvudet, Ladda upp film och Ladda upp bilder har ikon och ram och läses som tre knappar. Uppdraget säger: inga knappar som ser ut att fungera men inte gör något.",
+      "bevis": "Uppmätt i den startade sidan, i telefonens bredd: raderna på /studio och raderna i alla fem stegen har samma bakgrund, ram, hörn, luft och skugga. Bara de på /studio har en länk. Den enda skillnaden är när muspekaren ligger över, och det finns inte på en telefon. Ett tryck på Ladda upp film gör ingenting. Provet i start.test.ts letar bara efter button, input, select och textarea och ser därför inte det här.",
+      "forslag": "Rita delarna som text och inte som kort: en punktlista utan ram och fyllning, eller rubrik och rad med en tunn linje emellan. Behåll Listrad för rader som leder någonstans."
+    },
+    {
+      "id": "en-3",
+      "allvar": 3,
+      "fil": "ytor/studio/texter/studio.ts",
+      "vad": "Stegen är inte ritade som de ska se ut. Alla fem är samma textmall, och bara steg 2 har en bild. Steg 5 saknar valet av bolag och de ifyllda fälten. Steg 1 saknar visningens råd i tre steg för varje sätt, och steg 2 valet av en egen docka och rutorna att bocka av. Steg 4 visar ingen scen. Ägaren kan klicka sig igenom, men inte se hur ett steg blir och säga till.",
+      "bevis": "plan-5-0.md, avsnitt 2: Ett steg som inte är byggt har en riktig sida, ritad som den ska se ut, med avstängda knappar och ordet Kommer. Ledaren: den riktiga sidan ska se likadan ut som visningen. Räknat i den startade sidan: ingen bild i steg 1, 3, 4 och 5. Visningens steg 4 har scenen med dealer och bord, steg 5 bolagen och steg 3 kartan. För steg 3 och 4 godtar planens tabell en enkel sida tills 5.1 bygger dem, men inte för 1, 2 och 5. hopsattning.json säger om steg 3 att meny, rubrik, spalter och knappar är desamma, men inte att kartan saknas.",
+      "forslag": "Rita steg 1, 2 och 5 efter visningen, med valen avstängda och märkta Kommer. Ge steg 4 en bild av en färdig scen, så att dealern och bordet syns. Blir det för stort: låt visningen stå kvar (en-1), och skriv i kvittot att stegen i studion är enklare än förlagan och vilken leverans som ritar dem."
+    },
+    {
+      "id": "en-4",
+      "allvar": 3,
+      "fil": "prov/klick/startat/sidan/start.test.ts",
+      "vad": "Proven med tvingade färger och 200 % text saknas, och inget kvitto säger det. De flyttades från 3a till den här leveransen. Med 200 % text går studions sidor att rulla i sidled på en smal telefon, för knappen Till chefens sidor får inte plats.",
+      "bevis": "3a/plan.md lägger återvägen, länkarna och prov med tvingade färger och 200 % text i PR 4. 4/plan.md flyttar dem till PR 5 bara om leveransen blir över 1 500 rader. Den blev 2 037, länkarna är med, men proven nämns varken som gjorda eller som flyttade i hopsattning.json. En sökning i prov/klick efter forcedColors och textstorlek ger ingen träff. Mätt i den startade sidan med 200 % text och 320 punkters bredd: /studio, steg 1 och steg 4 är 376 breda, medan /chef är 320. I 390 sticker knappen ut utanför sidans kant, och kontots namn får bredden 0. Med tvingade färger försvinner inget på studions första sida. De andra sidorna är inte säkert prövade.",
+      "forslag": "Låt raden med namnet och knappen i ytor/studio/delar/skal.tsx bryta till två rader (flex-wrap, och utan shrink-0 på knappen). Lägg till ett fall som öppnar /studio och ett steg med 200 % text i 320 och 390 och med tvingade färger, eller skriv i kvittot att proven flyttas till PR 5."
+    }
+  ]
+}

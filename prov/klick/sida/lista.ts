@@ -72,6 +72,29 @@ export const SCENER = [
     text: 'En hel runda med en spelare på plats 2. Korten på bordet är våra.',
     val: FILMENS_VAL,
   },
+  {
+    id: 'jamfor',
+    namn: 'Gammalt och nytt',
+    text: 'Samma giv två gånger. Stega och jämför hur långt det är mellan hand och kort.',
+    val: [
+      {
+        id: 'giv',
+        namn: 'Giv',
+        svar: [
+          { id: 'P2H1C1', namn: 'Plats 2, kort 1' },
+          { id: 'DC3', namn: 'Dealerns kort 3' },
+        ],
+      },
+      {
+        id: 'visa',
+        namn: 'Visa',
+        svar: [
+          { id: 'nara', namn: 'Nära handen' },
+          { id: 'hela', namn: 'Hela bordet' },
+        ],
+      },
+    ],
+  },
 ] as const satisfies readonly [Provscenrad, ...Provscenrad[]];
 
 export type ScenId = (typeof SCENER)[number]['id'];

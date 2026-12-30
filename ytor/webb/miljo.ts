@@ -3,15 +3,9 @@ import { isIP } from 'node:net';
 import { type Databaspool, provaAdress, skapaPool } from '@scout/grund-databas';
 import { type App, skapaApp } from '@scout/grund-konton';
 import { LANKVAG, SIDOR } from './sidor.ts';
+import { ursprung } from './ursprung.ts';
 
 export type Miljo = Readonly<Record<string, string | undefined>>;
-
-/** Adressens origin, eller null när värdet inte går att använda. http går bara för den egna datorn. */
-function ursprung(varde: string | undefined): string | null {
-  const url = URL.parse(varde ?? '');
-  const duger = url?.protocol === 'https:' || (url?.protocol === 'http:' && url.hostname === 'localhost');
-  return url && duger && url.origin === varde ? varde : null;
-}
 
 /** Databasens adress måste vara rollen webb. En annan roll får för mycket eller för litet. */
 function databasadress(varde: string | undefined): string | null {

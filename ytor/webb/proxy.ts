@@ -4,7 +4,9 @@ import { randomBytes } from 'node:crypto';
 import { IngressFel, lasIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
 import { csp } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
+import { arStudions } from './adress.ts';
 import { egnaKakor } from './kakor.ts';
+import { studionsAdress } from './studion.ts';
 
 /** Bara proxyn får sätta de här. Next läser sin nonce ur säkerhetsregeln på begäran. */
 const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-security-policy)/.test(namn);
@@ -40,6 +42,20 @@ function tillSpelservern(metod: string, vag: string, huvuden: Headers): NextResp
   signerade.delete('x-real-ip');
   // host står kvar: Next skriver x-forwarded-host ur den, och byter den själv mot spelserverns.
   const svar = NextResponse.rewrite(new URL(vag, uppgifter.spelserverAdress), { request: { headers: signerade } });
+  return osparat(svar);
+}
+
+/** Studion är ett eget projekt, och får bara Scouts kaka. null när den inte är öppen: då blir det vår egen 404. */
+function skickaTillStudion({ pathname, search }: Pick<URL, 'pathname' | 'search'>, huvuden: Headers): NextResponse | null {
+  const adress = arStudions(pathname) ? studionsAdress() : null;
+  if (!adress) return null;
+  const svar = NextResponse.rewrite(new URL(pathname + search, adress), { request: { headers: egnaKakor(huvuden, ['scout']) } });
+  // Bara de färdiga filerna är lika för alla.
+  return pathname.startsWith('/studio/_next/static/') ? svar : osparat(svar);
+}
+
+/** Plattformen får inte spara svaret från den andra servern. */
+function osparat(svar: NextResponse): NextResponse {
   svar.headers.set('x-vercel-enable-rewrite-caching', '0');
   svar.headers.set('CDN-Cache-Control', 'no-store');
   return svar;
@@ -48,6 +64,10 @@ function tillSpelservern(metod: string, vag: string, huvuden: Headers): NextResp
 export function proxy(fraga: NextRequest): NextResponse {
   const vag = fraga.nextUrl.pathname + fraga.nextUrl.search;
   const huvuden = tvattade(fraga.headers);
+  // Studion sätter sin egen säkerhetsregel. Två regler på samma svar hade stoppat dess skript.
+  const studion = skickaTillStudion(fraga.nextUrl, huvuden);
+  if (studion) return studion;
+
   const nonce = randomBytes(16).toString('base64');
   const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development' });
 

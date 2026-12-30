@@ -1,10 +1,10 @@
 # Rörelser
 
-En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur inspelade. De är ren räkning och går att köra i webbläsaren. I `paket/` ligger listan över ägarens filmade rörelser och koden som tar in dem.
+En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur dem som finns. De är ren räkning och går att köra i webbläsaren. I `paket/` ligger listan över ägarens filmade rörelser och koden som tar in dem.
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna `Rorelse` och `Spar` |
+| `./format` | Typerna `Rorelse` och `Spar`, och `Andring`, en ändring i ett recept |
 | `./kontroll` | `provaRorelse` svarar med en lista med brister. En tom lista betyder godkänt |
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
@@ -36,9 +36,21 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 
 Baklänges är rutorna i omvänd ordning, med ankarna och riktningen omvända. Bara en rörelse *ut* går att spela baklänges.
 
-Går det inte kastar koden ett fel i klartext: källan är själv framräknad eller saknar landning, målet är vridet åt ett annat håll, ingen omväg räcker, handen går för nära skon eller vänster hand, eller så saknas handbytet i en hel giv. Hellre stopp än en hand som släpper fel.
+Går det inte kastar koden ett fel i klartext: källan får inte användas (se nedan) eller saknar landning, målet är vridet åt ett annat håll, ingen omväg räcker, handen går för nära skon eller vänster hand, eller så saknas handbytet i en hel giv. Hellre stopp än en hand som släpper fel.
 
 En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder att det inte är angivet: ett klipp ur paketet kan vara framräknat utan att paketet säger det.
+
+**Källor som tas:** `flyttaKort` tar en inspelad och en justerad rörelse. `baklanges` tar bara en inspelad. Ett flyttat kort och en rörelse baklänges nekas av båda. Kort ur en justerad källa pekar på den, och receptet ligger kvar där.
+
+## Receptet i en justerad rörelse
+
+En rörelse med sättet `justerad` bär sina ändringar i `gjordUr.andringar`, så att den går att räkna om från källan. `provaRorelse` prövar receptet, men inte att rutorna är ändrade som det säger.
+
+- Minst en ändring. Vid de andra sätten får `andringar` inte finnas.
+- `sida` är R eller L för `hand` och `armbage`, och null för `blick`. Bara blicken får ha `huvud` sant.
+- `tid` är sekunder från rörelsens början, från 0 till sista rutan. `varar` är över 0.
+- `flytt` är tre tal, i meter och bordets riktningar.
+- En brist säger ändringens nummer, räknat från 1.
 
 ## Så går vägarna mellan filmerna
 

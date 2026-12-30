@@ -48,7 +48,7 @@ Rubriken är på engelska för att den automatiska granskaren ska hitta den. Reg
 - **Spelutfall:** servern avgör utfallet. En film, en rörelse eller en bild som saknas eller kommer sent får aldrig ändra utfall eller saldo.
 - **Behörighet:** varje rutt och sida prövar kontot på servern, och ett bolag når aldrig ett annat bolags data. Pröva svaret för ett konto som saknar rätten.
 - **Utlagda versioner:** det som är utlagt eller låst ändras aldrig i efterhand. En ändring blir en ny version, och en fil som något pekar på går inte att radera.
-- **Databasen:** en ny databasfil har högst nummer, och en fil som redan är körd ändras aldrig.
+- **Databasen:** en databasfil som redan är körd ändras aldrig. En ändring blir en ny fil, med ett nummer som ledaren har delat ut. Numren går i serier med luckor, så en ny fil behöver inte ha det högsta numret.
 - **Scenen:** följ film, kort och hand tillsammans. Pröva en utebliven första bild, en hämtning som hänger och en exakt skarvruta.
 - **Publikt repo:** inga hemligheter, personnamn, lokala sökvägar eller id:n för molnresurser, inte heller i prov, loggar och felmeddelanden.
 - Filerna under `nystart/` är planer och kvitton. Granska dem bara där de säger emot koden.

@@ -17,7 +17,7 @@ for (const handelse of ['disconnect', 'SIGINT', 'SIGTERM'] as const) process.on(
 try {
   const { adress, ca } = await provkluster(await grundlagg(await startaKluster({ fsync: false }))).nyDatabas();
   // Har mottagaren försvunnit under starten går meddelandet inte fram. Då är slut redan löst.
-  process.send?.({ migrator: adress('migrator'), webb: adress('webb'), ca }, () => {});
+  process.send?.({ migrator: adress('migrator'), webb: adress('webb'), studio: adress('studio'), ca }, () => {});
 } catch (fel) {
   console.error(`Databasen startade inte: ${(fel as Error).message}`);
   process.exit(1);

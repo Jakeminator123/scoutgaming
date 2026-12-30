@@ -14,6 +14,29 @@ export type Filmpaket = (tecken: string) => Promise<Uint8Array | null>;
 
 const avtryck = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+/** Filens riktiga sökväg, eller null när den saknas eller ligger utanför mappen. `rot` har gått genom realpath. */
+export async function inneIMappen(rot: string, fil: string | undefined): Promise<string | null> {
+  const sokvag = fil === undefined ? null : await realpath(join(rot, fil)).catch(() => null);
+  // Efter realpath: både ".." och en länk kan annars leda ut ur mappen.
+  return sokvag?.startsWith(rot.endsWith(sep) ? rot : rot + sep) ? sokvag : null;
+}
+
+/** Byten i en fil som en lista pekar ut med sitt avtryck. Orden står i felen, som `Filmen 0123456789ab finns inte i paketets mapp.` */
+export async function lasUtpekad(
+  rot: string,
+  fil: string | undefined,
+  helt: string,
+  { vad, plats, sedan }: { vad: string; plats: string; sedan: string },
+): Promise<Uint8Array> {
+  const namn = `${vad} ${helt.slice(0, 12)}`;
+  const sokvag = await inneIMappen(rot, fil);
+  if (sokvag === null) throw new Error(`${namn} finns inte i ${plats}.`);
+  const bytes = await readFile(sokvag).catch(() => null);
+  if (bytes === null) throw new Error(`${namn} går inte att läsa.`);
+  if (avtryck(bytes) !== helt) throw new Error(`${namn} har ändrats sedan ${sedan}.`);
+  return bytes;
+}
+
 export async function oppnaPaket(
   mapp: string,
   { rader }: { rader: readonly Pick<Lista['rader'][number], 'avtryck'>[] } = LISTA,
@@ -31,13 +54,6 @@ export async function oppnaPaket(
   return async (tecken) => {
     const helt = hela.get(tecken);
     if (helt === undefined) return null;
-    const fil = filer.get(helt);
-    const sokvag = fil === undefined ? null : await realpath(join(rot, fil)).catch(() => null);
-    // Efter realpath: både ".." och en länk kan annars leda ut ur mappen.
-    if (!sokvag?.startsWith(rot.endsWith(sep) ? rot : rot + sep)) throw new Error(`Filmen ${tecken} finns inte i paketets mapp.`);
-    const bytes = await readFile(sokvag).catch(() => null);
-    if (bytes === null) throw new Error(`Filmen ${tecken} går inte att läsa.`);
-    if (avtryck(bytes) !== helt) throw new Error(`Filmen ${tecken} har ändrats sedan listan gjordes.`);
-    return bytes;
+    return lasUtpekad(rot, filer.get(helt), helt, { vad: 'Filmen', plats: 'paketets mapp', sedan: 'listan gjordes' });
   };
 }

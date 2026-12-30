@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, mock, test } from 'node:test';
 import { inspect } from 'node:util';
+import { GIVAR } from './given.ts';
+import type { Givpar } from './kontrakt.ts';
 import { oppnaPaket } from './paketet.ts';
 import { byggKod, kodEllerFel, lasFlaggor, skapaSvar, startaProvsida, taPort } from './provsida.ts';
 import { SCENER } from './sida/lista.ts';
-import { ADRESSER, FILMADRESS, sidansHtml } from './sida/mall.ts';
+import { ADRESSER, FILMADRESS, GIVADRESS, sidansHtml } from './sida/mall.ts';
 
 const sidan = await startaProvsida();
 after(() => sidan.stang());
@@ -185,10 +187,59 @@ test('ett klick på Paketfilmen i listan ger bakgrunden Studio, och Grön går a
   assert.deepEqual(valda(await hamta(lanken(filmen, 'Grön'))), ['Paketfilmen', 'Grafit', 'Grön']);
 });
 
+test('givens adress svarar bara för givarna i listan, och de gamla filmerna svarar som paketets', async () => {
+  const [forsta = 'DC1', ...fler] = GIVAR;
+  assert.ok(fler.length > 0, 'sidan har för få givar för provet');
+  const [ny, gammal] = ['0123456789ab', 'ba9876543210'] as const;
+  const ur = (tecken: string, namn: string) => async (fraga: string) => (fraga === tecken ? Buffer.from(namn) : null);
+  const par = { gammal: { landning: 1 }, ny: { landning: 2 } } as unknown as Givpar;
+  const giv = async (kort: string): Promise<Givpar | null> => {
+    if (kort === fler[0]) throw new Error('Den gamla mappen har ingen giv.');
+    return kort === forsta ? par : null;
+  };
+  const { port, stang } = await taPort(skapaSvar(undefined, ur(ny, 'ny'), { film: ur(gammal, 'gammal'), giv }), ['127.0.0.1']);
+  const adress = `http://127.0.0.1:${port}`;
+  const skrivet = mock.method(console, 'error', () => {});
+  try {
+    const svar = await fetch(`${adress}${GIVADRESS}${forsta}.json`);
+    assert.deepEqual([svar.status, svar.headers.get('content-type'), await svar.json()], [200, 'application/json; charset=utf-8', par]);
+    for (const [tecken, namn] of [[ny, 'ny'], [gammal, 'gammal']] as const) {
+      assert.equal(await (await fetch(`${adress}${FILMADRESS}${tecken}.mp4`)).text(), namn);
+    }
+    for (const fel of [GIVADRESS, `${GIVADRESS}.json`, `${GIVADRESS}${forsta}`, `${GIVADRESS}P9H1C1.json`, `${GIVADRESS}../${forsta}.json`, `${GIVADRESS}${forsta}.json/`, `/x${GIVADRESS}${forsta}.json`, `${FILMADRESS}${ny}.json`]) {
+      assert.equal(await status(fel, 'GET', adress), 404, fel);
+    }
+    assert.equal(await status(`${GIVADRESS}${forsta}.json`, 'POST', adress), 404);
+    // En giv som inte går att räkna fram fäller frågan, inte servern.
+    assert.equal(await status(`${GIVADRESS}${fler[0]}.json`, 'GET', adress), 500);
+    assert.match(await hamta('?scen=jamfor', adress), /<body [^>]*data-gammal="ja"/);
+  } finally {
+    skrivet.mock.restore();
+    await stang();
+  }
+  assert.equal(await status(`${GIVADRESS}${forsta}.json`), 404);
+  assert.doesNotMatch(await hamta('?scen=jamfor'), /data-gammal/);
+});
+
+test('--gammal utan --paket nekas med hela kommandot, också när sidan startas från kod', async () => {
+  assert.throws(() => lasFlaggor(['--gammal', 'en mapp']), /^Error: --gammal behöver också --paket\. Skriv: node prov\/klick\/provsida\.ts .*--paket <mapp> \[--gammal <mapp>\]/);
+  assert.deepEqual({ ...lasFlaggor(['--paket', 'en mapp', '--gammal', 'en annan']) }, { paket: 'en mapp', gammal: 'en annan', port: undefined });
+  // Den som startar från kod får samma nej, i stället för en sida med ritade bilder. Startar den ändå stängs den, annars hänger provet.
+  await assert.rejects(startaProvsida({ gammal: 'en mapp' }).then((startad) => startad.stang()), /--gammal behöver också --paket/);
+});
+
+test('Gammalt och nytt säger att bilderna är ritade när mapparna saknas', () => {
+  const html = (scen: string, gammal: boolean): string => sidansHtml(new URLSearchParams({ scen }), { provbord: true, paket: true, gammal });
+  assert.match(html('jamfor', false), /Bilderna är ritade, eftersom filmerna saknas/);
+  assert.match(html('jamfor', true), /Bilderna är filmade.*slutar visa kortet när det har landat/);
+  assert.doesNotMatch(html('jamfor', true), /är ritade/);
+  assert.doesNotMatch(html('korten', false), /Bilderna är ritade/);
+});
+
 test('flaggorna läses, och en som är fel säger hela kommandot', () => {
   assert.deepEqual({ ...lasFlaggor([]) }, { port: undefined });
   assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--paket', 'en annan', '--port', '4420']) }, { telefon: true, filer: 'en mapp', paket: 'en annan', port: 4420 });
-  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--paket'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
+  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--paket'], ['--gammal'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
     assert.throws(() => lasFlaggor(fel), /Skriv: node prov\/klick\/provsida\.ts/, fel.join(' '));
   }
 });

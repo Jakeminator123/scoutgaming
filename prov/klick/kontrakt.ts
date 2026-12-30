@@ -1,5 +1,5 @@
 // Typerna mellan provsidan, scenerna och webbläsarproven. Bara inne i paketet.
-import type { KortId } from '@scout/innehall-bord/format';
+import type { Kamera, KortId } from '@scout/innehall-bord/format';
 import type { Gronmatt, Uppspelare } from '@scout/visning-scen3d';
 import type { Punkt } from './provdocka/typer.ts';
 
@@ -61,3 +61,38 @@ export type StartaScen = (yta: unknown, val: Readonly<Record<string, string>>) =
 
 /** Det proven når på sidan. `starta` startar scenen en gång till på samma yta, efter stang(). */
 export type Sidansprov = { klar: Promise<Provsida>; starta(): Promise<Provsida> };
+
+/** En ruta i ett spår: båda händernas 21 punkter, handleden först, och kortet på väg. `lang` och `fram` är kortets långsida och framsida. */
+export type Givruta = {
+  readonly hoger: readonly Punkt[];
+  readonly vanster: readonly Punkt[];
+  readonly kort: { readonly mitt: Punkt; readonly lang: Punkt; readonly fram: Punkt } | null;
+};
+
+/** En giv ur en av de två mapparna. */
+export type Givsida = {
+  readonly bilderPerSekund: number;
+  /** `bakat` är hur många meter kameran är flyttad bakåt längs siktlinjen. */
+  readonly kamera: Kamera & { readonly bakat: number };
+  /** Filmerna i följd, med de tolv första tecknen i avtrycket. */
+  readonly led: readonly { readonly avtryck: string; readonly rutor: number }[];
+  /** Ledens rutor i följd. Rutan där två led möts står en gång. */
+  readonly rutor: readonly Givruta[];
+  /** Rutan där kortet ligger på sin plats. */
+  readonly landning: number;
+};
+
+export type Givpar = { readonly gammal: Givsida; readonly ny: Givsida };
+
+export type Matning = { readonly mm: number; readonly hand: 'höger' | 'vänster' };
+
+/** Scenen Gammalt och nytt. `stall` är klar genast när bilderna är ritade. */
+export type Jamforsida = Omit<Provsida, 'stall'> & {
+  stall(ruta: number): void | Promise<void>;
+  spela(): void;
+  pausa(): void;
+  /** En per ruta på sidan. `skiljer` är hur långt händerna är från varandra, i mm. */
+  readonly matt: readonly { readonly gammal: Matning; readonly ny: Matning; readonly skiljer: number }[];
+  /** Rutan i given som varje sida visar nu. */
+  visar(): { readonly gammal: number; readonly ny: number };
+};

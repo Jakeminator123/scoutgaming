@@ -33,14 +33,14 @@ export function kravEgenDator(adress: string): string {
 
 /** Meddelandet från databasens process. Varje adress prövas innan något ansluter. */
 export function lasBesked(ra: unknown): Adresser {
-  const { migrator, webb, ca } = (ra ?? {}) as Record<string, unknown>;
-  if (typeof migrator !== 'string' || typeof webb !== 'string' || typeof ca !== 'string' || ca === '') {
+  const { migrator, webb, studio, ca } = (ra ?? {}) as Record<string, unknown>;
+  if (typeof migrator !== 'string' || typeof webb !== 'string' || typeof studio !== 'string' || typeof ca !== 'string' || ca === '') {
     throw new Error('Databasens besked saknar en adress eller certifikatet.');
   }
-  for (const [roll, adress] of Object.entries({ migrator, webb })) {
+  for (const [roll, adress] of Object.entries({ migrator, webb, studio })) {
     if (provaAdress(kravEgenDator(adress)).roll !== roll) throw new Error(`Databasens adress till ${roll} har en annan roll.`);
   }
-  return { migrator, webb, ca };
+  return { migrator, webb, studio, ca };
 }
 
 /**

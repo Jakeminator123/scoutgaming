@@ -7,7 +7,8 @@ const HEMLIG = ['bara', 'ett', 'prov'].join('-');
 const adress = (roll: string, vard: string): string =>
   `${['postgresql', '//'].join(':')}${[[roll, HEMLIG].join(':'), vard].join('@')}:5432/prov?sslmode=verify-full`;
 const besked = (byt: Record<string, unknown> = {}): unknown => ({
-  migrator: adress('migrator', '127.0.0.1'), webb: adress('webb', '127.0.0.1'), ca: 'ett certifikat', ...byt,
+  migrator: adress('migrator', '127.0.0.1'), webb: adress('webb', '127.0.0.1'), studio: adress('studio', '127.0.0.1'),
+  ca: 'ett certifikat', ...byt,
 });
 
 /** Felet får varken bära lösenordet eller värden. */
@@ -35,13 +36,15 @@ test('beskedet har en adress per roll, och var och en ligger på den egna datorn
   assert.deepEqual(lasBesked(besked({ mer: 1 })), besked());
   nekas(() => lasBesked(besked({ webb: adress('migrator', '127.0.0.1') })), '127.0.0.1', /webb har en annan roll/);
   nekas(() => lasBesked(besked({ migrator: adress('webb', '127.0.0.1') })), '127.0.0.1', /migrator har en annan roll/);
-  for (const roll of ['migrator', 'webb']) {
+  // Webbens adress i studions process hade gett studion mer än den får.
+  nekas(() => lasBesked(besked({ studio: adress('webb', '127.0.0.1') })), '127.0.0.1', /studio har en annan roll/);
+  for (const roll of ['migrator', 'webb', 'studio']) {
     nekas(() => lasBesked(besked({ [roll]: adress(roll, 'db.example.test') })), 'db.example.test', /egna datorn/);
   }
 });
 
 test('ett besked med fel form nekas', () => {
-  for (const ra of [undefined, null, 'klar', [], {}, besked({ migrator: undefined }), besked({ webb: 1 }), besked({ ca: '' })]) {
+  for (const ra of [undefined, null, 'klar', [], {}, besked({ migrator: undefined }), besked({ webb: 1 }), besked({ studio: undefined }), besked({ ca: '' })]) {
     assert.throws(() => lasBesked(ra), /saknar en adress eller certifikatet/);
   }
 });
