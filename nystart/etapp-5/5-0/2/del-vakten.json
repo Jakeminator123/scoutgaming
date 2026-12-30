@@ -1,0 +1,40 @@
+{
+  "filer": [
+    "ytor/webb/proxy.ts",
+    "ytor/webb/next.config.ts",
+    "ytor/webb/prov/proxy.test.ts",
+    "visning/utseende/csp.ts",
+    "visning/utseende/package.json",
+    "visning/utseende/LAS-MIG.md",
+    "visning/utseende/prov/csp.test.ts"
+  ],
+  "prov": { "fall": 15, "grona": 15, "roda": [] },
+  "provat_i_byggt_program": {
+    "kommando": "npm run bygg --workspace @scout/ytor-webb, sedan next start på port 4442 utan inställningar",
+    "resultat": [
+      "Exakt en CSP-rubrik på /, /visning, /visning/nytt-spel, /logga-in, /chef (307), /finns-inte (404), /studio (404), /api/halsa och /_next/saknas. Varje skript på sidorna har svarets nonce, och inkommen x-nonce och x-scout-vag ändrar inget.",
+      "Tom konsol på /, /visning, rollvalet, chefens översikt, Nytt spel, studions fem steg och /logga-in, med dialogen och rullistan öppnade, typsnitten laddade och en klickad länk mellan två sidor.",
+      "/chef med påhittad kaka ger 500 och felsidan. Konsolen har då bara sidans eget fel, inget blockerat.",
+      "Kommando till bordet utan kopplat spel ger 404.",
+      "Ingen sida är statisk i bygget, bara icon.svg.",
+      "next dev på en sida: tom konsol."
+    ],
+    "prov_som_brots": "Sju ändringar i en kopia fällde var sitt prov: utan egnaKakor, anslutning signeras, fast nonce, otvättade huvuden, IngressFel som kastas vidare, förhämtningar hoppas över, CSP kvar i next.config.ts."
+  },
+  "avvikelser": [
+    "matcher är exaktare än planen: '/((?!_next/static/|_next/image$|icon\\\\.svg$).*)'. Annars hade till exempel /icon.svgx gått förbi proxyn utan säkerhetsregel och utan x-scout-vag.",
+    "x-real-ip tas bort på det signerade anropet, som i realtidskanalen. På vägen till våra egna sidor står det kvar.",
+    "Det signerade anropet bär varken x-nonce, CSP eller x-scout-vag. Svaret får CSP som alla andra.",
+    "csp.ts kastar om nonce, bord eller lager har fel form, så att ett värde inte kan lägga till en egen regel.",
+    "lager ger bara bilder. Tillsammans med tredimension ger det också film och hämtning, eftersom lobbyn bara behöver bilder enligt förplanen."
+  ],
+  "till_hopsattningen": [
+    "Bygg inte medan en annan del bygger: next build tömmer .next, och då faller prov/byggd-css.ts med ENOENT eller en startad server med 404.",
+    "Svar under /_next/static/ och icon.svg har ingen CSP-rubrik, eftersom proxyn inte körs där. Det gäller också Nexts egen 308 från en adress med avslutande snedstreck.",
+    "ytor/webb/LAS-MIG.md, raden om proxy.ts i tabellen: signeringen går till spelservern, inte till realtidskanalen."
+  ],
+  "till_ledaren": [
+    "Det signerade vidareskicket är provat som funktion, inte mot en spelserver och inte på Vercel. Det görs i 5.2 PR 1.",
+    "Är spelet halvt kopplat skrivs en rad i loggen för varje kommando och skobevis tills det är rättat."
+  ]
+}

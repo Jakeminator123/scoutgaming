@@ -1,10 +1,11 @@
 import { Lankknapp, Listrad, Sida, Sidhuvud } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
 import { Scenbild } from '../../delar/scenbild.tsx';
+import { oppenSida } from '../../sida.ts';
 import { exempel } from '../../texter/visning/exempel.ts';
 import { start } from '../../texter/visning/start.ts';
 
-export default function Visningsstart() {
+export default oppenSida('/visning', () => {
   const [forsta, andra] = start.rubrik;
   const [scen] = exempel.scener;
   return (
@@ -34,4 +35,4 @@ export default function Visningsstart() {
       </Sida>
     </>
   );
-}
+});

@@ -1,0 +1,49 @@
+{
+  "del": "karna",
+  "filer": [
+    "ytor/webb/package.json",
+    "package-lock.json",
+    "ytor/webb/sidor.ts",
+    "ytor/webb/sida.ts",
+    "ytor/webb/miljo.ts",
+    "ytor/webb/kakor.ts",
+    "ytor/webb/texter/sprak.ts",
+    "ytor/webb/app/api/halsa/route.ts",
+    "ytor/webb/prov/sidor.test.ts",
+    "ytor/webb/prov/sida.test.ts",
+    "ytor/webb/prov/miljo.test.ts",
+    "ytor/webb/prov/halsa.test.ts",
+    "ytor/webb/prov/kakor.test.ts",
+    "ytor/webb/prov/sprak.test.ts",
+    "ytor/webb/prov/miljohjalp.ts"
+  ],
+  "prov": { "fall": 20, "grona": 20, "roda": [] },
+  "provat_att_provet_kan_falla": "Tio tillfälliga fel i koden, alla fällda av sitt prov: x-forwarded-for i klientadress, plattformens huvud utanför plattformen, fel databasroll, ingen kakprövning, främmande adress i till, 403 som blir inloggning, rätt som en utvecklare har, fel kaknamn, fel språkordning, fel klar.",
+  "det_byggda_programmet": "npm run bygg och next start på port 4441 utan inställningar: /, /logga-in, /visning och dess sidor 200. /chef och /spelbolag 307 till /logga-in?till=. /finns-inte och okänt steg 404. /chef med påhittad kaka 500, och med okänd sökfråga 403. /api/halsa 200 med klar false, och namnen bara i loggen. En inkommen x-scout-vag ändrade inget. Alla sidor är märkta som ritade per anrop.",
+  "flyttade_fall": {
+    "operator-slug-reserved": "1 av 2, till prov/sidor.test.ts. Det andra väntar på bolagen",
+    "next-page-navigation, rad 41 och 75": "till prov/sida.test.ts: trasig eller främmande adress når aldrig till, och ett nej eller fel blir aldrig inloggning",
+    "workspace-surface-pages, rad 59 och 120": "till prov/sida.test.ts: exakt adress tillbaka, och fel går vidare utan att bli inloggning",
+    "platform-ui, rad 393": "till prov/sida.test.ts: ett fel visar aldrig innehåll"
+  },
+  "avvikelser": [
+    "avgor tar { vag, sok, yta } som krav. Då prövar den också att x-scout-vag är sidans egen adress. Är den en annan sidas blir svaret nekad, saknas den blir det fel.",
+    "Okända eller dubbla sökfrågor följer inte med i till, så att en nyckel i en adress aldrig hamnar i inloggningens adress. oppenSida och skyddadSida ger sidan bara frågorna som står i sidor.ts.",
+    "WEBB_DATABAS_URL måste ha rollen webb. En annan roll räknas som fel värde.",
+    "miljo.ts släpper också ut publikAdress(miljo), för provet.",
+    "Hälsan loggar det som saknas en gång per ändring och process, inte vid varje anrop.",
+    "prov/miljohjalp.ts är en extra fil: proven för miljön och hälsan delar den.",
+    "Vidareskicket, forbidden() och kastet i skyddadSida är provade i det byggda programmet, inte i node --test. De kräver Nexts egen begäran."
+  ],
+  "till_hopsattningen": [
+    "Provet Ingen text på sidorna har ett tekniskt ord är rött: ordet moment i ytor/webb/texter/spelare/fel.ts, i den engelska ingressen. Det hör till delen sidorna: byt ordet.",
+    "Inga skärmbilder är tagna här. Vänta tills servern svarar innan sidorna läses: första anropet kan ta flera sekunder.",
+    "Bygg inte från två håll samtidigt: båda skriver i ytor/webb/.next, och då saknas filer."
+  ],
+  "till_ledaren": [
+    "Sätt PUBLIK_ADRESS i webbens projekt. Till dess tar appen adressen ur VERCEL_PROJECT_PRODUCTION_URL, och /api/halsa svarar 403 på varje annan värd, till exempel förhandsbyggen.",
+    "VERCEL måste vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak vid inloggningen.",
+    "Vercels dokumentation om begärans huvuden (läst 30 december): x-vercel-forwarded-for är samma adress som plattformens x-forwarded-for, men den senare kan skrivas över av en proxy framför. Därför läses bara x-vercel-forwarded-for.",
+    "package-lock.json ändras bara i posten ytor/webb: tre rader under dependencies (@scout/grund-databas, @scout/grund-ingress, @scout/grund-konton) och devDependencies med @scout/grund-bolag, alla 0.0.0. granser.json är inte ändrad."
+  ]
+}

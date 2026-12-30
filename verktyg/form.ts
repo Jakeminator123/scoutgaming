@@ -61,6 +61,7 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
         fel.push(`${sokvag}: 'use server' ger en öppen adress som ingen ser. Skriv en rutt med skyddad(...).`);
       }
       if (RUTT.test(sokvag)) fel.push(...provaRutt(sokvag, last));
+      fel.push(...provaYtansFil(sokvag, last));
       if (/^ytor\/[^/]+\/(?:src\/)?pages\//.test(sokvag)) {
         fel.push(`${sokvag}: Nexts äldre mapp pages/ går förbi reglerna för rutter och klientfiler. Använd app/.`);
       }
@@ -161,6 +162,56 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
   return [...new Set(fel)].sort();
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Ytans filer: det som Next kör av sig självt och som annars går förbi skyddet i sida.ts.
+
+type Last = ReturnType<typeof lasImporter>;
+const APPFIL = /^ytor\/[^/]+\/(?:src\/)?app\/(?:.+\/)?([^/]+)\.[cm]?[jt]sx?$/;
+const RAM = /^(?:layout|template|loading|default|error|global-error|not-found|global-not-found|forbidden|unauthorized)$/;
+const SVARAR_SJALV = /^(?:sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image)\d?$/;
+
+/** Leder importen till ytans egen fil med något av namnen? */
+const tillYtansFil = (sokvag: string, mal: string | null, namn: string): boolean =>
+  !!mal?.startsWith('.') && new RegExp(`^ytor/[^/]+/(?:src/)?(?:${namn})(?:\\.[cm]?[jt]sx?)?$`).test(posix.join(posix.dirname(sokvag), mal));
+
+/** Varje sida skapas med skyddadSida() eller oppenSida() ur ytans sida.ts. */
+function provaSida(sokvag: string, { mask: kod, importer }: Last): string[] {
+  const ord = /\bexport\s+default\s+(skyddadSida|oppenSida)\s*[<(]/.exec(kod)?.[1];
+  if (!ord) return [`${sokvag}: sidan saknar skydd. Skriv export default skyddadSida(...) eller oppenSida(...).`];
+  const hamtad = importer.some(({ mal, typ, namn }) => !typ && tillYtansFil(sokvag, mal, 'sida') && namn?.includes(ord));
+  const omdopt = new RegExp(`\\b${ord}\\s+as\\b|\\bas\\s+${ord}\\b`).test(kod);
+  return hamtad && !omdopt ? [] : [`${sokvag}: ${ord} ska importeras från ytans sida.ts, utan nytt namn.`];
+}
+
+/** En ram eller felsida ritas utan att sidans skydd har svarat, så den når varken skyddet, miljön eller grunden. */
+function provaRam(sokvag: string, { importer }: Last): string[] {
+  return importer
+    .filter(({ mal, typ }) => !typ && (mal?.startsWith('@scout/grund-') || tillYtansFil(sokvag, mal, 'sida|miljo')))
+    .map(({ mal }) => `${sokvag}: filen ritas utan sidans skydd och får inte läsa ${mal}. Läs det i sidan med skyddadSida(...). En typ hämtas med import type.`);
+}
+
+/** Next gör en egen adress av filen, och den går förbi skyddadSida() och skyddad(). */
+function provaSvararSjalv(sokvag: string): string[] {
+  return [`${sokvag}: koden svarar själv, utan skydd. Lägg en fast fil där, till exempel icon.svg eller robots.txt, eller skriv en rutt med oppen(...).`];
+}
+
+/** Proxyn skickar bara vidare. Ett eget svar går förbi skyddet i sidorna och rutterna. */
+function provaProxy(sokvag: string, namn: string, { mask: kod }: Last): string[] {
+  if (namn === 'middleware') return [`${sokvag}: filen heter proxy.ts i den Next vi använder. Flytta koden dit.`];
+  // Ett nytt namn på NextResponse skulle dölja svaret.
+  const svarar = /\bnew\s+(?:[\w$]+\s*\.\s*)*(?:Next)?Response\b|\b(?:Next)?Response\s*\??\.\s*json\b|\bNextResponse\s+as\b/.test(kod);
+  return svarar ? [`${sokvag}: proxyn svarar aldrig själv, och NextResponse får inget nytt namn. Skicka vidare med NextResponse.next(...) eller rewrite(...), och svara i en rutt.`] : [];
+}
+
+/** De fyra reglerna för ytans filer. Vilken som gäller avgörs av filens namn. */
+function provaYtansFil(sokvag: string, last: Last): string[] {
+  const rotfil = /^ytor\/[^/]+\/(?:src\/)?(proxy|middleware)\.[cm]?[jt]sx?$/.exec(sokvag)?.[1];
+  if (rotfil) return provaProxy(sokvag, rotfil, last);
+  const namn = APPFIL.exec(sokvag)?.[1] ?? '';
+  if (namn === 'page') return provaSida(sokvag, last);
+  if (RAM.test(namn)) return provaRam(sokvag, last);
+  return SVARAR_SJALV.test(namn) ? provaSvararSjalv(sokvag) : [];
+}
 if (import.meta.main) {
   const rot = process.cwd();
   const fel = provaForm(rot, JSON.parse(readFileSync(join(rot, 'granser.json'), 'utf8')) as Installning);

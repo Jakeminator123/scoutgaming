@@ -1,9 +1,10 @@
 import { Lankknapp, Listrad, Sektion, Sida } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
+import { oppenSida } from '../../../sida.ts';
 import { studio } from '../../../texter/visning/studio.ts';
 import { avdelningar, stegadress } from './steg.ts';
 
-export default function Studio() {
+export default oppenSida('/visning/studio', () => {
   return (
     <Sida rubrik={studio.rubrik} ingress={studio.ingress}>
       <div className="grid gap-10 md:grid-cols-2 md:gap-8">
@@ -30,4 +31,4 @@ export default function Studio() {
       </div>
     </Sida>
   );
-}
+});

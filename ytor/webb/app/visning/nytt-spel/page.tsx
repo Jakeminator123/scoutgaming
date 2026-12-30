@@ -1,5 +1,6 @@
 import { Sidhuvud } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import { oppenSida } from '../../../sida.ts';
 import { nyttSpel } from '../../../texter/visning/nytt-spel.ts';
 import { bolagUrAdress, scenerUrAdress } from '../scen.ts';
 import { Formular } from './formular.tsx';
@@ -12,15 +13,10 @@ const MENY = [
   { namn: nyttSpel.meny.team, href: '/visning/nytt-spel/team', kommer: true },
 ];
 
-type Adress = { searchParams: Promise<Record<string, string | string[] | undefined>> };
-
 /** Scenen och bolaget följer med i adressen från studions steg 5. Utan dem visas exemplen hos Bolag A. */
-export default async function NyttSpel({ searchParams }: Adress) {
-  const fraga = new URLSearchParams(Object.entries(await searchParams).flatMap(([namn, varde]) => (typeof varde === 'string' ? [[namn, varde]] : [])));
-  return (
-    <>
-      <Sidhuvud hem="/visning" meny={MENY} />
-      <Formular key={fraga.toString()} scener={scenerUrAdress(fraga)} bolag={bolagUrAdress(fraga).namn} />
-    </>
-  );
-}
+export default oppenSida('/visning/nytt-spel', ({ sok }) => (
+  <>
+    <Sidhuvud hem="/visning" meny={MENY} />
+    <Formular key={sok.toString()} scener={scenerUrAdress(sok)} bolag={bolagUrAdress(sok).namn} />
+  </>
+));

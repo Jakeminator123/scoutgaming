@@ -1,6 +1,7 @@
 import { Lankknapp, Listrad, Nyckeltal, Sektion, Sida, Sidhuvud } from '@scout/visning-utseende';
 import { antal } from '@scout/visning-utseende/belopp';
 import type { Metadata } from 'next';
+import { oppenSida } from '../../../sida.ts';
 import { chef } from '../../../texter/visning/chef.ts';
 import { exempel } from '../../../texter/visning/exempel.ts';
 import { Spelen } from './spelkort.tsx';
@@ -14,7 +15,7 @@ const MENY = [
   { namn: chef.meny.konton, href: '/visning/chef/konton', kommer: true },
 ];
 
-export default function Chefsoversikt() {
+export default oppenSida('/visning/chef', () => {
   const tal = summa(exempel.bolag);
   return (
     <>
@@ -46,4 +47,4 @@ export default function Chefsoversikt() {
       </Sida>
     </>
   );
-}
+});

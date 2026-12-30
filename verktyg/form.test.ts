@@ -21,6 +21,7 @@ const INSTALLNING: Installning = {
 const paket = (...mappar: string[]) => mappar.flatMap((mapp) => [`${mapp}/package.json`, `${mapp}/LAS-MIG.md`]);
 const RUTT = 'ytor/webb/app/api/halsa/route.ts';
 const SKYDD = "import { oppen, skyddad } from '@scout/grund-konton';\n";
+const SIDA = "import { oppenSida } from '../../sida.ts';\nexport default oppenSida('/pages', rita);\n";
 const YTA = { engines: { node: '24.x' }, scripts: { typer: 'tsc', bygg: 'next build' } };
 const HELT: Record<string, string> = {
   ...Object.fromEntries(
@@ -123,13 +124,13 @@ test('regel 6 och 7: Nexts äldre mapp pages/ används inte', () => {
   for (const fil of ['ytor/webb/pages/api/spara.ts', 'ytor/webb/src/pages/api/spara.ts', 'ytor/webb/pages/index.tsx']) {
     ettBrott(brott({ [fil]: 'export default function h() {}\n' }), /Använd app\//);
   }
-  assert.deepEqual(brott({ 'ytor/webb/app/pages/page.tsx': 'export default function h() {}\n' }), []);
+  assert.deepEqual(brott({ 'ytor/webb/app/pages/page.tsx': SIDA }), []);
 });
 
 test("regel 6: 'use server' fälls i all kod", () => {
   for (const [fil, text] of [
     ['ytor/webb/app/spara.ts', "'use server';\n"],
-    ['ytor/webb/app/page.tsx', 'async function spara() {\n  "use server"\n}\n'],
+    ['ytor/webb/app/formular.tsx', 'async function spara() {\n  "use server"\n}\n'],
     ['grund/konton/spara.ts', "'use server'\n"],
   ] as const) {
     ettBrott(brott({ [fil]: text }), /'use server' ger en öppen adress/);
@@ -262,6 +263,111 @@ test('trädet: ett paket som rotens tsconfig hoppar över har egna inställninga
   ettBrott(brott({ ...rot('visning/*'), ...utseende }), /^tsconfig\.json: posten "visning\/\*" i exclude går inte att pröva/);
 });
 
+// Ytans filer: sidor, ramar, kod som svarar själv och proxyn.
+
+/** Varje fil ger exakt ett brott som börjar med filens namn och har orden i felet. Alla ligger i samma träd, för farten. */
+function ettBrottVar(filer: Record<string, string>, ord: string): void {
+  const fel = brott(filer);
+  for (const [fil, text] of Object.entries(filer)) {
+    const egna = fel.filter((rad) => rad.startsWith(`${fil}: `));
+    assert.ok(egna.length === 1 && egna[0]?.includes(ord), `${fil}\n${text}\n${egna.join('\n')}`);
+  }
+  assert.equal(fel.length, Object.keys(filer).length, fel.join('\n'));
+}
+/** Texterna som var sin fil. */
+const varSin = (texter: string[], fil: (nummer: number) => string) => Object.fromEntries(texter.map((text, nummer) => [fil(nummer), text]));
+
+test('ytan: varje sida är skyddadSida() eller oppenSida() ur appens sida.ts', () => {
+  const fil = (nummer: number) => `ytor/webb/app/s${nummer}/page.tsx`;
+  const hamtar = "import { oppenSida, skyddadSida } from '../../sida.ts';\n";
+  const utan = [
+    'export default function Sida() {}',
+    `${hamtar}export default Sida;`,
+    `${hamtar}export default medLogg(skyddadSida('/chef', rita));`,
+    `${hamtar}const Sida = skyddadSida('/chef', rita);\nexport { Sida as default };`,
+    "export { default } from './annan.tsx';",
+    `${hamtar}// export default skyddadSida('/chef', rita)\nexport default Sida;`,
+    `${hamtar}const ord = "export default skyddadSida('/chef')";\nexport default Sida;`,
+  ];
+  ettBrottVar(varSin(utan, fil), 'sidan saknar skydd. Skriv export default skyddadSida(...) eller oppenSida(...).');
+  const sida = "export default skyddadSida('/chef', rita);\n";
+  const fel = [
+    'const skyddadSida = (_: string, f: unknown) => f;',
+    "import { skyddadSida } from './sida.ts';",
+    "import { skyddadSida } from '../../hjalp.ts';",
+    "import type { skyddadSida } from '../../sida.ts';",
+    "import { oppenSida as skyddadSida } from '../../sida.ts';",
+    "import { skyddadSida as oppenSida, oppenSida as skyddadSida } from '../../sida.ts';",
+    "// import { skyddadSida } from '../../sida.ts';",
+  ];
+  ettBrottVar(varSin(fel.map((fore) => `${fore}\n${sida}`), fil), 'skyddadSida ska importeras från ytans sida.ts, utan nytt namn.');
+  assert.deepEqual(
+    brott({
+      [fil(0)]: `${hamtar}${sida}`,
+      'ytor/webb/app/(spelare)/bord/[id]/page.tsx': "import { skyddadSida } from '../../../../sida.ts';\nexport default skyddadSida<'/bord', Bord>('/bord', rita, las);\n",
+      'ytor/webb/app/page.tsx': "import { oppenSida } from '../sida.ts';\nexport default oppenSida('/', rita);\n",
+      'ytor/webb/delar/page.tsx': 'export default function Del() {}\n',
+    }),
+    [],
+  );
+});
+
+test('ytan: en ram eller felsida läser aldrig sida.ts, miljo.ts eller grund/', () => {
+  const namn = ['layout', 'template', 'loading', 'default', 'error', 'global-error', 'not-found', 'global-not-found', 'forbidden', 'unauthorized'];
+  ettBrottVar(
+    Object.fromEntries(namn.map((del) => [`ytor/webb/app/${del}.tsx`, "import { app } from '../miljo.ts';\n"])),
+    'filen ritas utan sidans skydd och får inte läsa ../miljo.ts. Läs det i sidan',
+  );
+  const texter = [
+    "import { skyddadSida } from '../../sida.ts';",
+    "import { app as ram } from '../../miljo';",
+    "import * as konton from '@scout/grund-konton';",
+    "import { type Aktor } from '@scout/grund-konton/skydd';",
+    "export { app } from '../../miljo.ts';",
+    "const las = () => import('@scout/grund-databas');",
+  ];
+  ettBrottVar(varSin(texter, (nummer) => `ytor/webb/app/s${nummer}/layout.tsx`), 'får inte läsa');
+  const lov = [
+    "import type { Aktor } from '@scout/grund-konton';",
+    "import type { Sidindata } from '../../sida.ts';",
+    "import { Knapp } from '@scout/visning-utseende';",
+    "import { ord } from '../../texter/sida.ts';",
+    "// import { app } from '../../miljo.ts';",
+    `const ord2 = "import { app } from '../../miljo.ts'";`,
+  ].join('\n');
+  assert.deepEqual(brott({ 'ytor/webb/app/chef/layout.tsx': lov, 'ytor/webb/delar/layout.tsx': "import { app } from '../miljo.ts';\n" }), []);
+});
+
+test('ytan: kod som svarar själv nekas, en fast fil går bra', () => {
+  const filer = ['sitemap.ts', 'robots.ts', 'manifest.ts', 'icon.tsx', 'icon2.tsx', 'chef/apple-icon.tsx', 'opengraph-image.tsx', '(spelare)/twitter-image.jsx'];
+  // Namnet på filen avgör. Ett omdöpt importnamn eller en kommentar om skydd ändrar inget.
+  const text = "import { skyddad as svara } from '@scout/grund-konton';\n// skyddad()\nexport default svara('lasa', rita);\n";
+  ettBrottVar(Object.fromEntries(filer.map((fil) => [`ytor/webb/app/${fil}`, text])), 'koden svarar själv, utan skydd. Lägg en fast fil där');
+  assert.deepEqual(brott({ 'ytor/webb/app/icon.svg': '<svg/>', 'ytor/webb/app/robots.txt': '', 'ytor/webb/app/icons.tsx': '', 'ytor/webb/delar/icon.tsx': '' }), []);
+});
+
+test('ytan: proxy.ts svarar aldrig själv, och middleware.ts används inte', () => {
+  const hamtar = "import { NextResponse } from 'next/server';\n";
+  const texter = [
+    "export const proxy = () => new Response('nej');",
+    `${hamtar}export const proxy = () => new NextResponse<string>(null, { status: 403 });`,
+    'export const proxy = () => new globalThis.Response();',
+    'export const proxy = () => Response.json({});',
+    `${hamtar}export const proxy = () => NextResponse\n  .json({});`,
+    "import { NextResponse as Svar } from 'next/server';\nexport const proxy = () => new Svar();",
+  ];
+  // En yta har en enda proxy.ts, så varje fall får en egen yta. Hälften ligger i src/.
+  const proxy = varSin(texter, (nummer) => `ytor/y${nummer}/${nummer % 2 ? 'src/' : ''}proxy.ts`);
+  const ytor = Object.fromEntries(texter.flatMap((_, nummer) => [[`ytor/y${nummer}/package.json`, JSON.stringify(YTA)], [`ytor/y${nummer}/LAS-MIG.md`, '']]));
+  const fel = brott({ ...ytor, ...proxy });
+  assert.equal(fel.length, texter.length, fel.join('\n'));
+  for (const fil of Object.keys(proxy)) {
+    assert.ok(fel.some((rad) => rad.startsWith(`${fil}: proxyn svarar aldrig själv`) && rad.includes('Skicka vidare med NextResponse.next(...)')), fil);
+  }
+  const lov = `${hamtar}// new Response() och NextResponse.json() används aldrig här\nconst ord = 'new NextResponse()';\nexport const proxy = (): Response => NextResponse.next();\n`;
+  assert.deepEqual(brott({ 'ytor/webb/proxy.ts': lov, 'ytor/webb/delar/proxy.ts': 'export const a = new Response();\n' }), []);
+  ettBrottVar({ 'ytor/webb/middleware.ts': hamtar, 'ytor/webb/src/middleware.js': hamtar }, 'filen heter proxy.ts');
+});
 test('kommandot skriver ut brotten och slutar med kod 1', () => {
   const kor = (till: Record<string, string>) =>
     iTrad({ ...HELT, ...till, 'granser.json': JSON.stringify(INSTALLNING) }, (cwd) =>

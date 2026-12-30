@@ -1,15 +1,57 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, *Sidan finns inte* och förhandsvisningen, `/visning`. På entrén är Spela och Logga in avstängda och märkta *Kommer* tills sidorna finns: ta då bort `kommer` på knappen i `app/page.tsx` och ändra raden under den. Webben är stängd för sökmotorer tills lobbyn finns (`robots` i `app/layout.tsx`).
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, förhandsvisningen, `/visning`, och de första riktiga adresserna: `/logga-in` utan formulär, och `/chef` och `/spelbolag` som bara säger *Kommer*. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. På entrén är Spela och Logga in avstängda och märkta *Kommer* tills sidorna finns: ta då bort `kommer` på knappen i `app/page.tsx` och ändra raden under den, på båda språken. Webben är stängd för sökmotorer tills lobbyn finns (`robots` i `app/layout.tsx`).
 
 | Mapp | Innehåll |
 |---|---|
 | `app/` | Sidorna. De ritar bara |
-| `delar/` | Det som flera sidor i webben ritar. `bordsbild.tsx` är spelbordet som bild, `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat |
-| `texter/` | Orden på sidorna, en fil per sida |
+| `sidor.ts` | Enda listan över sidor: adress, sökfrågor och vem som får se dem |
+| `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem |
+| `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
+| `kakor.ts` | Namnen på webbens tre kakor |
+| `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress och signering till spelservern |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt |
+| `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
 Knappar, sidhuvud, färger och typsnitt kommer från [utseendet](../../visning/utseende/LAS-MIG.md).
+
+## Lägg till en sida
+
+1. Lägg en rad i `SIDOR` i `sidor.ts`: adressen, sökfrågorna som sidan läser, och skyddet. En sökfråga som inte står där når aldrig sidan. `kommer: true` betyder att filen inte finns än.
+2. Skriv orden i `texter/`. En fil för spelaren har typen `Tvasprakig`, så att typkontrollen fäller ett språk som saknas.
+3. Skriv `app/<adress>/page.tsx`:
+
+```tsx
+export default oppenSida('/logga-in', ({ sprak, sok }) => …);
+export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las(tx, aktor));
+```
+
+- Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Det hoppas över på en sida utan uppgifter.
+- Utan inloggning går `skyddadSida` till `/logga-in?till=<adress>`. Utan rätt till sidan ritas `app/forbidden.tsx` med 403. Går något sönder ritas `app/error.tsx` med 500.
+- `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`: de ska fungera när inget annat gör det. `npm run form` fäller det.
+- `error.tsx` körs i webbläsaren, visar aldrig felets egen text och läser språket ur `<html lang>`.
+- `<html lang>` följer sidan: svenska under `/visning`, `/chef` och `/spelbolag`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
+
+## Inställningar
+
+| Namn | Till | Om det saknas |
+|---|---|---|
+| `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | En inloggad får *Något gick fel*. Resten fungerar |
+| `PUBLIK_ADRESS` | Webbens egen adress | En inloggad får *Något gick fel*. Hälsan säger `klar: false`, eller 403 på en adress som webben inte känner till |
+| `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Bara spelet saknas |
+
+- Inget av dem behövs för att bygga eller starta. Öppna sidor läser dem aldrig.
+- `GET /api/halsa` svarar 200 med `klar`, också utan inställningar. Namnet på det som saknas står bara i loggen.
+- Hälsan svarar bara på webbens egen adress: `PUBLIK_ADRESS`, annars plattformens adress för produktionen, annars `localhost`. På en annan adress, till exempel ett förhandsbygge eller `127.0.0.1`, blir svaret 403 och inget loggas.
+- `klientadress` i `miljo.ts` tar adressen bara ur det huvud som plattformen själv sätter, aldrig ur `x-forwarded-for`. Annars är den okänd.
+
+## Säkerhetsregler för skript
+
+- `proxy.ts` sätter `Content-Security-Policy` på varje svar, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
+- Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
+- Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
+- `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.
 
 ## Osparat arbete
 
@@ -44,7 +86,6 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 | `npm run typer` | Typkontroll; behöver inget bygge först |
 | `npm run bygg` | Bygger sidan med Turbopack och prövar att utseendets klasser kom med |
 
-- Säkerhetsrubrikerna står i `next.config.ts` och gäller alla sidor. `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.
 - Tailwind slås på i `postcss.config.json`. Stilfilen ligger i utseendet och läses i `app/layout.tsx`. `@tailwindcss/postcss` här och `tailwindcss` där ska ha samma version.
 - `next build` kan skriva i `tsconfig.json` om något som Next kräver saknas. Checka in ändringen i så fall.
 

@@ -1,0 +1,21 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "kod:kod-1",
+      "hur": "Fyndet stämmer. Koden går inte att rätta i den här leveransen: oppen() i grund/konton prövar värden mot ett fast ursprung innan hälsans kod körs, grund/ får inte ändras här, och formregeln kräver att GET är oppen(...) direkt. Därför är fyndets andra väg vald. ytor/webb/LAS-MIG.md och kommentaren i rutten säger nu att en annan adress får 403 och att inget då loggas, och raden om PUBLIK_ADRESS säger att en inloggad får Något gick fel. Två prov är nya: prov/halsa.test.ts låser 403 på en annan adress utan att svaret säger vad som saknas, och prov/miljo.test.ts visar att databasen inte öppnas utan PUBLIK_ADRESS fast databasadressen är rätt. Själva önskemålet, att hälsan svarar på varje adress, står under kvar_for_ledaren."
+    },
+    {
+      "id": "kod:kod-2",
+      "hur": "Rättat. <html lang> följer nu sidan: svenska under /visning, /chef och /spelbolag, annars webbläsarens språk. Regeln ligger i texter/sprak.ts, och valjSprak använder den, så att också Sidan finns inte, Du har inte tillgång och Något gick fel är på svenska där. Layouten ritas inte om när en länk byter sida, så delar/sidsprak.tsx byter språket då. De tre div med lang är borta. Två nya prov i prov/sprak.test.ts. Provat i det byggda programmet med en engelsk webbläsare i 1366 och 390 punkter: rullistan och dialogen på /visning/chef har svenska som närmaste språk, länken från startsidan till visningen byter till svenska, och bakåt byter till engelska."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Hälsan svarar 403 på en annan adress än webbens egen, fast förplanen säger att den alltid fungerar. Det kräver ett val i oppen() i grund/konton, till exempel att en läsande rutt får svara på varje värd. När det finns: slå på det i ytor/webb/app/api/halsa/route.ts, och ändra provet och de två raderna i ytor/webb/LAS-MIG.md.",
+    "Sätt PUBLIK_ADRESS i webbens projekt innan hälsan används för övervakning. Till dess svarar den bara på plattformens adress för produktionen.",
+    "Raden om språket i skärmläsaren under kvar i hopsattning.json är löst här."
+  ],
+  "kontroll": "Grön i en enda körning: npm run kontroll slutade med kod 0. Databasproven: 554 av 554 i 62 filer. ytor/webb: 67 av 67.",
+  "bygg": "Grön: npm run bygg slutade med kod 0, utan inställningar. Startsidan, /visning och /visning/chef har tom konsol i det byggda programmet, också med rullistan och dialogen öppna."
+}

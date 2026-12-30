@@ -9,6 +9,7 @@
     "./klassnamn": "./klassnamn.ts",
     "./ordlista": "./ordlista.ts",
     "./ikoner": "./ikoner.ts",
+    "./csp": "./csp.ts",
     "./stil.css": "./stil.css"
   },
   "scripts": {
