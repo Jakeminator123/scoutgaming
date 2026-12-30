@@ -24,7 +24,29 @@ export type Pensel = {
 };
 export type Duk = { width: number; height: number; getContext(slag: '2d', val: { willReadFrequently: boolean }): Pensel | null };
 
-type Del = { textContent: string | null; addEventListener(namn: string, svara: () => void): void };
+/** Det Gammalt och nytt ritar med utöver det. */
+export type Ritpenna = Pensel & {
+  strokeStyle: string;
+  lineWidth: number;
+  font: string;
+  textBaseline: 'top';
+  save(): void;
+  restore(): void;
+  beginPath(): void;
+  rect(x: number, y: number, bredd: number, hojd: number): void;
+  clip(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number): void;
+  measureText(text: string): { readonly width: number };
+};
+
+type Del = {
+  textContent: string | null;
+  addEventListener(namn: string, svara: () => void): void;
+  removeEventListener(namn: string, svara: () => void): void;
+};
 
 export type Webbfonster = {
   readonly devicePixelRatio: number;

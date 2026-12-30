@@ -58,6 +58,7 @@ Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
 | `--telefon` | Sidan går också att öppna från en telefon i samma nät |
 | `--filer <mapp>` | Visar bordets riktiga fil, `bord.glb` i mappen |
 | `--paket <mapp>` | Scenen Paketfilmen visar rörelsepaketets riktiga filmer |
+| `--gammal <mapp>` | Scenen Gammalt och nytt visar riktiga filmer. Kräver också `--paket` |
 | `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
 
 ## Bordets fil
@@ -113,6 +114,36 @@ node prov/klick/mat-gront.ts --paket <mapp med uppackat paket> --port 4520
 
 Den skriver nivån, avvikelsen från den första filmen och om det gröna ryms i toleransen, aldrig vilken film det var. Den kräver paketet och körs därför bara på en egen dator, aldrig i CI. Slutkod 1 betyder att något är utanför.
 
+## Scenen Gammalt och nytt
+
+Samma giv två gånger: ur en äldre kopia av games till vänster och ur rörelsepaketet till höger. I telefonens bredd ligger de över varandra. Båda sidor visar alltid samma ruta.
+
+```
+node prov/klick/provsida.ts --paket <mapp med uppackat paket> --gammal <mapp med äldre games> --port 4520
+```
+
+Öppna `http://127.0.0.1:4520/?scen=jamfor`. Spåren läses in i bakgrunden från starten, oftast på under en minut. Så länge står sidan på *Laddar*.
+
+Titta på fem saker:
+
+1. Greppet när kortet är i luften.
+2. Tummen när kortet landar.
+3. Om kortet ligger rakt och på sin plats när det landar: ruta 38 för *Plats 2, kort 1* och ruta 34 för *Dealerns kort 3*.
+4. Handens väg hem för *Dealerns kort 3*.
+5. Bordets och skons utseende.
+
+- **Avståndet** går från den närmaste fingertoppen, på någon av händerna, till kortets yta. Det räknas ur spåret, aldrig ur bilden. Punkten sitter mitt i fingret, så några millimeter betyder att de rör vid varandra. När kortet har landat mäts det mot kortet där det ligger.
+- **När handen släpper** syns inget kort: filmerna slutar visa det i rutan efter landningen. Ramen ritas i landningens läge och ligger därför alltid still. Om kortet rör sig när handen släpper går alltså inte att se här.
+- **Dockans fingrar** anpassas efter spåret när filmen görs. Ett glapp som syns men inte mäts kommer därifrån.
+- **Samma ruta:** draget ur skon och given börjar samtidigt på båda sidor. Är ett led kortare på en sida väntar den i sin sista ruta. Skiljer takten räknas rutan om i tid.
+- **Samma skala:** de gamla filmerna är tagna längre ifrån. Varje sida har sin egen kamera, och lika många centimeter av bordet syns på båda.
+- **Samma giv** hittas utan namn ur mapparna: klippen går mellan samma ställningar, och kortet landar inom en millimeter från samma kortplats. Finns ingen sådan giv säger felet i terminalen det.
+- **Den gamla mappen** måste ha färdiga filmer, spår och registret som pekar ut dem. En kopia med bara kod nekas vid starten. Ingen kod i mappen körs.
+- **Filmerna** svarar på samma adress som paketets, bara när de står i registret och har rätt avtryck. Givarna svarar på `/giv/`, kortets id och `.json`, bara för valen i `sida/lista.ts`.
+- **Utan båda mapparna** visas en giv som är byggd i kod, med ritade bilder, och sidan säger det. Så körs scenen i proven och i CI.
+- **En giv till** är en rad i `sida/lista.ts`, med kortets id. Dealerns kort 2 går inte att välja, eftersom det saknar eget drag.
+- **Med `--telefon`** når alla i samma nät också de gamla filmerna.
+
 ## Kör proven
 
 | Kommando | Kör |
@@ -163,6 +194,8 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
+| `gammalt.ts` | Registret, filmerna, spåren och kamerorna i den äldre kopian av games |
+| `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |

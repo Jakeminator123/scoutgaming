@@ -8,6 +8,9 @@ export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bo
 /** Före de tolv första tecknen i en films avtryck och .mp4. Svarar bara när servern har ett paket. */
 export const FILMADRESS = '/film/';
 
+/** Före kortets id och .json: samma giv ur båda mapparna. Svarar bara när servern har dem. */
+export const GIVADRESS = '/giv/';
+
 const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
 
@@ -67,8 +70,14 @@ const fargrad = ({ id, egenFarg = '' }: Provval, resten: Readonly<Record<string,
           <button>${saker(egenFarg)}</button>
         </form>`;
 
-/** `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. `paket` säger att servern har rörelsepaketets filmer. */
-export function sidansHtml(sok: URLSearchParams, { provbord, paket }: { provbord: boolean; paket: boolean }): string {
+/**
+ * `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. `paket` säger att servern har
+ * rörelsepaketets filmer, och `gammal` att den dessutom har den äldre mappen.
+ */
+export function sidansHtml(
+  sok: URLSearchParams,
+  { provbord, paket, gammal = false }: { provbord: boolean; paket: boolean; gammal?: boolean },
+): string {
   const { scen, val, okanda } = lasVal(sok);
   const scenrad =
     SCENER.length > 1
@@ -99,12 +108,12 @@ export function sidansHtml(sok: URLSearchParams, { provbord, paket }: { provbord
 <style>${STIL}</style>
 <script type="module" src="${ADRESSER.kod}"></script>
 </head>
-<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}>
+<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}${gammal ? ' data-gammal="ja"' : ''}>
   <main>
     <header>
       <h1>${saker(scen.namn)}</h1>
       <p>${saker(scen.text)}</p>${
-        provbord && scen.id !== 'provdockan'
+        provbord && scen.id !== 'provdockan' && scen.id !== 'jamfor'
           ? `
       <p class="provbord">Ett enkelt provbord visas, eftersom bordets fil saknas.</p>`
           : ''
@@ -117,15 +126,24 @@ export function sidansHtml(sok: URLSearchParams, { provbord, paket }: { provbord
           : 'Dealern är en ritad fyrkant, eftersom filmerna saknas.'
       }</p>`
           : ''
+      }${
+        scen.id === 'jamfor'
+          ? `
+      <p class="filmen">${
+        gammal
+          ? 'Bilderna är filmade, den gamla längre ifrån men visad i samma skala. De slutar visa kortet när det har landat.'
+          : 'Bilderna är ritade, eftersom filmerna saknas.'
+      } Avståndet mäts från fingertoppens mitt, så några millimeter är kontakt. Ramen visar var det lagda kortet ligger.</p>`
+          : `
+      <p class="stilla">Bilden står still, eftersom du har valt mindre rörelse på din enhet.</p>`
       }
-      <p class="stilla">Bilden står still, eftersom du har valt mindre rörelse på din enhet.</p>
     </header>
     <div class="scen">
       <canvas id="yta" role="img" aria-label="${rubrik}"></canvas>
       <p class="laddar">Laddar</p>
       <p id="fel" role="alert"></p>
     </div>
-    <div class="val">${okanda.map((rad) => `
+    <div class="val">${scen.id === 'jamfor' ? JAMFOR : ''}${okanda.map((rad) => `
       <p class="okand">${saker(rad)}</p>`).join('')}${scenrad}${scen.val.map(valrad).join('')}
     </div>
   </main>
@@ -133,6 +151,20 @@ export function sidansHtml(sok: URLSearchParams, { provbord, paket }: { provbord
 </html>
 `;
 }
+
+/** Knapparna och talen i Gammalt och nytt. Scenen fyller i dem. */
+const JAMFOR = `
+      <div class="stega">
+        <button type="button" id="spela">Spela</button>
+        <button type="button" id="bakat">En ruta bakåt</button>
+        <button type="button" id="framat">En ruta framåt</button>
+      </div>
+      <dl>
+        <dt>Ruta</dt><dd id="tal-ruta"></dd>
+        <dt>Gammal, hand till kort</dt><dd id="tal-gammal"></dd>
+        <dt>Ny, hand till kort</dt><dd id="tal-ny"></dd>
+        <dt>Händerna skiljer som mest</dt><dd id="tal-skiljer"></dd>
+      </dl>`;
 
 const STIL = `
 :root { color-scheme: dark; --black: #0a0b0d; --yta: #121418; --kant: #2a2f37; --text: #f2f1ed; --svag: #a3a59f; --lime: #d6ff3a; }
@@ -157,6 +189,11 @@ ul { display: grid; gap: 8px; padding: 0; list-style: none; }
 form { display: grid; gap: 8px; margin-top: 8px; }
 label { justify-content: space-between; }
 button { background: none; font: inherit; cursor: pointer; }
+.stega { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#spela { grid-column: 1 / -1; background: var(--lime); border-color: var(--lime); color: var(--black); }
+#spela:hover { border-color: var(--text); }
+dt { color: var(--svag); }
+dd { min-height: 24px; margin-bottom: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 input[type="color"] { width: 72px; height: 32px; padding: 0; border: 0; background: none; }
 a, label, button { display: flex; align-items: center; min-height: 48px; padding: 8px 16px; border: 1px solid var(--kant); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
 a:hover, button:hover { border-color: var(--lime); }
