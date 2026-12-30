@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hittaProv } from './prov.ts';
+import { hittaProv, langstaTid } from './prov.ts';
 
 const MAPP = join(import.meta.dirname, '../.github/workflows');
 // Kommentarer på egen rad tas bort, så att de varken uppfyller eller bryter en regel.
@@ -92,6 +92,21 @@ test('jobbet databas kör databasproven med sin egen körare', () => {
   assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
   assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
   assert.deepEqual(resten, ['      - run: npm ci', '      - run: node prov/databas/kor.ts']);
+});
+
+// Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
+test('körarens längsta tid är kortare än taket för jobbet som kör den, med en minut åt hämtningen och npm ci', () => {
+  let antal = 0;
+  for (const [id, jobb] of jobben(CI)) {
+    const medMapp = /^ {6}- run: node verktyg\/prov\.ts \S+$/m.test(jobb);
+    if (!medMapp && !/^ {6}- run: npm run prov$/m.test(jobb)) continue;
+    antal += 1;
+    const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
+    assert.ok(langstaTid(true, medMapp) <= (minuter - 1) * 60_000, id);
+  }
+  assert.equal(antal, 3);
+  assert.ok(langstaTid(false, false) > langstaTid(true, false));
+  assert.equal(langstaTid(false, true), langstaTid(false, false));
 });
 
 // npm run kontroll kör inte proven i Chrome. Stryks de här finns ingen annan som märker det.
