@@ -363,4 +363,6 @@ export const MED_AGARENS_RATT: readonly string[] = [
   // ==== Steg 3: plånboken (010 till 019) ====
   'play.create_player',
   'play.set_player_status',
+  // ==== Steg 6: spelbordet (040 till 049) ====
+  'play.create_first_table',
 ];

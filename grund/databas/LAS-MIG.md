@@ -6,7 +6,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `MED_AGARENS_RATT`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
@@ -102,6 +102,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 - `Tx` är en öppen transaktion, `Las` är allt som går att fråga: pool, klient eller transaktion. En funktion som skriver eller tar ett lås tar ett `Tx` och öppnar aldrig en egen.
 - `tx.lage` säger hur transaktionen öppnades, `'skriv'` eller `'las'`. Nästlat arbete har det yttres läge, också när det bad om `'las'`.
 - `transaktion()` inne i en pågående `transaktion()` på samma pool delar klient. Ett nästlat fel rullar tillbaka allt, också om det fångas.
+- `pagar(pool)` säger om koden redan står i en öppen transaktion på den poolen. Den är sann också när transaktionen har fått ett fel och bara kan rullas tillbaka. Den frågar aldrig databasen och ändrar inget.
 - En annan pool, ett lås som det yttre inte tog och skrivning inuti `'las'` fäller hela transaktionen.
 - Använd alltid `tx` i arbetet. `pool.query()` går på en annan anslutning, utanför transaktionen.
 - Ett fel i `tx.query()` fäller allt, också om det fångas. Ett nekat steg i koden kan tas tillbaka med `SAVEPOINT` och `ROLLBACK TO` genom `tx`.
