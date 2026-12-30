@@ -36,3 +36,18 @@ Tills etapp 8 gäller också [protokollet](nystart/PROTOKOLL.md) och [målbilden
 - En agent går aldrig förbi en check: aldrig `--admin`, aldrig `--no-verify` och ingen tvingad push. GitHub stoppar inte ägarens konto, så regeln måste följas av den som kör.
 - I nuläget tas bara PR:er emot som är öppnade och pushade från ägarens konto.
 - En merge till `main` rullar ut webben och realtidskanalen av sig själv. All annan utrullning, radering och ändring i molnet kräver ägarens ja.
+
+## Code Review Rules
+
+Rubriken är på engelska för att den automatiska granskaren ska hitta den. Reglerna gäller alla som granskar en PR.
+
+- Rapportera fel som ändrar vad koden gör, med fil och rad, en kort väg att återskapa felet och det prov som skulle fånga det. Stil, namn och det som `npm run kontroll` redan fäller rapporteras inte.
+- Högst allvar har fel i pengar, spelutfall, behörighet och det som kan förstöra eller blanda ihop bolagens data.
+- **Pengar:** saldo ändras bara i `grund/planbok`, och bara av spelservern. Samma händelse får aldrig ge två ändringar: pröva omförsök, dubbla tryck och ett avbrott mitt i en runda.
+- **Spelutfall:** servern avgör utfallet. En film, en rörelse eller en bild som saknas eller kommer sent får aldrig ändra utfall eller saldo.
+- **Behörighet:** varje rutt och sida prövar kontot på servern, och ett bolag når aldrig ett annat bolags data. Pröva svaret för ett konto som saknar rätten.
+- **Utlagda versioner:** det som är utlagt eller låst ändras aldrig i efterhand. En ändring blir en ny version, och en fil som något pekar på går inte att radera.
+- **Databasen:** en ny databasfil har högst nummer, och en fil som redan är körd ändras aldrig.
+- **Scenen:** följ film, kort och hand tillsammans. Pröva en utebliven första bild, en hämtning som hänger och en exakt skarvruta.
+- **Publikt repo:** inga hemligheter, personnamn, lokala sökvägar eller id:n för molnresurser, inte heller i prov, loggar och felmeddelanden.
+- Filerna under `nystart/` är planer och kvitton. Granska dem bara där de säger emot koden.
