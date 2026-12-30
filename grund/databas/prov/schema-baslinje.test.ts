@@ -5,6 +5,7 @@ import { MED_AGARENS_RATT } from '@scout/grund-databas/roller';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur, laggInRunda, NU } from '@scout/prov-fixtur';
 import type { Databaspool, Rad } from '../typer.ts';
+import { laggInFilm } from './hjalp-film.ts';
 
 const EGNA = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'";
 const HASH = 'a'.repeat(64);
@@ -38,6 +39,9 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'publish.game_versions': [],
   'studio.backgrounds': [],
   'studio.dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
+  'studio.film_clips': ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'],
+  'studio.film_dealer_clips': [],
+  'studio.film_dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
   'studio.motion_bakes': [],
   'studio.motion_schedule_items': [],
   'studio.motion_schedules': [],
@@ -45,6 +49,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'studio.rigs': [],
   'studio.scene_versions': [],
   'studio.table_designs': [],
+  'studio.table_props': [],
   // De två har dessutom en egen spärr för det som skrivs en gång efteråt. Den provas i schema-bord.test.ts.
   'play.rounds': ['settled_at'],
   'play.shoes': ['closed_at', 'proof'],
@@ -53,6 +58,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
 /** Rader i de fasta tabeller som fixturen lämnar tomma. */
 async function fyllResten(pool: Databaspool): Promise<void> {
   const nu = NU.toISOString();
+  await laggInFilm(pool);
   await laggInRunda(pool, { bord: ID.bord.oppet, id: RUNDA });
   await pool.query('INSERT INTO play.shoes (id, table_id, commitment, opened_at) VALUES ($1, $2, $3, $4)', [SKO, ID.bord.oppet, HASH, nu]);
   await pool.query(
@@ -91,9 +97,11 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   for (const tabell of ['identity.accounts', 'play.players', 'play.wallet_reservations', 'publish.games', 'publish.game_versions']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, [], tabell);
   }
-  for (const tabell of ['studio.scenes', 'studio.scene_versions', 'studio.scene_files', 'identity.operators']) {
+  for (const tabell of ['studio.scenes', 'studio.scene_versions', 'identity.operators']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering'], tabell);
   }
+  // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn.
+  assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener']);
 });
 
 test('Scout är den enda raden som grundschemat lägger in', async (t) => {
@@ -151,6 +159,11 @@ test('fasta tabeller nekar ändring, radering och tömning', async (t) => {
 test('där en kolumn får ändras är alla andra kolumner fasta', async (t) => {
   const { pool } = await nyPglite(t);
   await laggInFixtur(pool);
+  await laggInFilm(pool);
+  await pool.query("UPDATE studio.film_clips SET rights = 'blocked', remarks = 'ingen källa'");
+  for (const tabell of ['film_clips', 'film_dealer_versions']) {
+    await pool.query(`UPDATE studio.${tabell} SET review = 'approved', reviewed_by = $1, reviewed_at = now()`, [ID.konton.scout]);
+  }
   await pool.query("UPDATE studio.dealer_versions SET review = 'pending', reviewed_by = NULL, reviewed_at = NULL");
   await pool.query("UPDATE studio.motion_versions SET rights = 'blocked', remarks = 'ingen källa'");
   const andra = [
@@ -159,6 +172,10 @@ test('där en kolumn får ändras är alla andra kolumner fasta', async (t) => {
     ['studio.dealer_versions', "code_version = 'kod-2'"],
     ['studio.motion_versions', "frames = 91, rights = 'cleared'"],
     ['studio.motion_versions', 'reference_asset_id = asset_id'],
+    ['studio.motion_versions', 'handover_frame = 0'],
+    ['studio.film_clips', "film_asset_id = original_asset_id, rights = 'cleared'"],
+    ['studio.film_clips', 'card = 7'],
+    ['studio.film_dealer_versions', "camera = 'kamera-2', review = 'rejected'"],
   ];
   for (const [tabell, satt] of andra) await assert.rejects(pool.query(`UPDATE ${tabell} SET ${satt}`), fast, satt);
   assert.deepEqual(await las(pool, 'SELECT DISTINCT review, scene_height_mm FROM studio.dealer_versions'), [
@@ -173,12 +190,26 @@ const FILRAD = 'filens rad märks som raderad men ligger kvar';
 const UTAN_INDEX: Readonly<Record<string, string>> = {
   account_tokens_created_by_fkey: ALDRIG_RADERAD,
   backgrounds_asset_id_fkey: FILRAD,
+  backgrounds_mobile_asset_id_fkey: FILRAD,
   backgrounds_replaces_id_fkey: ALDRIG_RADERAD,
+  dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',
   dealer_versions_play_desktop_asset_id_fkey: FILRAD,
   dealer_versions_play_mobile_asset_id_fkey: FILRAD,
   dealer_versions_reviewed_by_fkey: ALDRIG_RADERAD,
   dealer_versions_rig_id_fkey: ALDRIG_RADERAD,
   dealer_versions_source_asset_id_fkey: FILRAD,
+  film_clips_derived: 'klipp raderas aldrig',
+  film_clips_film_asset_id_fkey: FILRAD,
+  film_clips_motion_version: 'rörelseversioner är fasta',
+  film_clips_original_asset_id_fkey: FILRAD,
+  film_clips_processed_asset_id_fkey: FILRAD,
+  film_clips_reference_asset_id_fkey: FILRAD,
+  film_clips_reviewed_by_fkey: ALDRIG_RADERAD,
+  film_clips_track_asset_id_fkey: FILRAD,
+  film_dealer_clips_clip: 'klipp raderas aldrig, och en versions klipp läses ur primärnyckeln',
+  film_dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',
+  film_dealer_versions_reviewed_by_fkey: ALDRIG_RADERAD,
+  film_dealer_versions_schedule: 'scheman är fasta',
   game_addresses_game: 'spel raderas aldrig, och ett bolags adresser läses ur primärnyckeln',
   game_versions_game: 'primärnyckeln börjar med game_id',
   game_versions_operator_scene: 'tilldelningar återkallas men raderas aldrig',
@@ -196,6 +227,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   motion_bakes_motion_version: 'rörelseversioner är fasta',
   motion_schedule_items_motion_version: 'rörelseversioner är fasta',
   motion_versions_asset_id_fkey: FILRAD,
+  motion_versions_derived: 'rörelseversioner är fasta',
   motion_versions_reference_asset_id_fkey: FILRAD,
   operator_scenes_granted_by_fkey: ALDRIG_RADERAD,
   person_consents_document_asset_id_fkey: FILRAD,
@@ -211,6 +243,8 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   scene_versions_background_id_fkey: 'bakgrunder är fasta',
   scene_versions_chair_asset_id_fkey: FILRAD,
   scene_versions_created_by_fkey: ALDRIG_RADERAD,
+  scene_versions_discard: 'tillbehören är fasta',
+  scene_versions_shoe: 'tillbehören är fasta',
   scene_versions_still_asset_id_fkey: FILRAD,
   scene_versions_table_design_id_fkey: 'bordens utseenden är fasta',
   scenes_created_by_fkey: ALDRIG_RADERAD,
@@ -221,10 +255,13 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   settlements_round: 'primärnyckeln börjar med round_id',
   table_audit_round: 'rundor raderas aldrig',
   table_audit_shoe: 'skor raderas aldrig, och skons rader läses per bord',
+  table_designs_asset_id_fkey: FILRAD,
   table_designs_replaces_id_fkey: ALDRIG_RADERAD,
   table_members_player_operator: 'spelare raderas aldrig, och aktiva platser läses ur table_members_active_player',
   table_members_table_operator: 'primärnyckeln börjar med table_id',
   table_presence_player_id_fkey: 'spelare raderas aldrig',
+  table_props_asset_id_fkey: FILRAD,
+  table_props_replaces_id_fkey: ALDRIG_RADERAD,
   table_receipts_player_id_fkey: 'spelare raderas aldrig',
   tables_game: 'tables_game_table_no börjar med game_id',
   tables_game_version: 'tables_game_table_no börjar med game_id',
@@ -255,7 +292,8 @@ test('belopp, tider och hashat innehåll har rätt typ', async (t) => {
   assert.deepEqual(fel(/(_at|\.at)$/, /^timestamp with time zone$/), []);
   assert.deepEqual(fel(/currency$/, /^character\(3\)$/), []);
   const medTyp = (typ: RegExp): string[] => kolumner.filter((kolumn) => typ.test(kolumn.typ)).map((kolumn) => kolumn.namn);
-  assert.deepEqual(medTyp(/^(numeric|double|real|money)/), ['studio.backgrounds.horizon']);
+  // Bara bakgrundens mått får vara decimaltal, aldrig ett belopp.
+  assert.deepEqual(medTyp(/^(numeric|double|real|money)/).sort(), ['blur', 'brightness', 'horizon', 'rotation'].map((namn) => `studio.backgrounds.${namn}`));
   // jsonb sorterar om fälten, och då stämmer inte det som är hashat.
   assert.deepEqual(medTyp(/^json$/).sort(), ['play.shoes.proof', 'play.table_receipts.response', 'play.tables.state']);
   assert.deepEqual(fel(/(table_audit\.payload|presentation_\w+\.body)$/, /^text$/), []);

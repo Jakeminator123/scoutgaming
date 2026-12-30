@@ -1,0 +1,93 @@
+{
+  "filer": [
+    "spel/blackjack/kontrakt/hand.ts",
+    "spel/blackjack/kontrakt/handlingar.ts",
+    "spel/blackjack/karna/runda.ts",
+    "spel/blackjack/package.json",
+    "spel/blackjack/LAS-MIG.md",
+    "spel/blackjack/prov/hand.test.ts",
+    "spel/blackjack/prov/handlingar.test.ts",
+    "spel/blackjack/prov/klipplista.ts",
+    "spel/blackjack/prov/klipplista.json",
+    "spel/blackjack/prov/dorr.test.ts",
+    "spel/blackjack/prov/delning.ts",
+    "spel/blackjack/prov/delning.test.ts",
+    "spel/blackjack/prov/regler.test.ts",
+    "spel/blackjack/prov/slumprundor.test.ts",
+    "spel/blackjack/klient/package.json",
+    "spel/blackjack/klient/tsconfig.json",
+    "spel/blackjack/klient/index.ts",
+    "spel/blackjack/klient/LAS-MIG.md",
+    "innehall/rorelsescheman/package.json",
+    "innehall/rorelsescheman/format.ts",
+    "innehall/rorelsescheman/LAS-MIG.md",
+    "tsconfig.json",
+    "package-lock.json"
+  ],
+  "prov": { "fall": 188, "grona": 188, "roda": [] },
+  "prov_kommentar": "node verktyg/prov.ts spel/blackjack. Sju av fallen är nya: två i hand.test.ts och fem i handlingar.test.ts. npm run typer, lint, granser och form är gröna. Hela npm run kontroll och databasens prov är inte körda av den här delen.",
+  "provat_att_falla": [
+    "Nio tillfälliga fel fällde vart och ett minst ett prov: dra-kort i fel stadium, samla-in utan kravs, inget klipp för peka, okänd handling i listan, plats 8 i listan, källans id i skriptets fel, ess som alltid är 11, mjuk hand fast esset är 1, och blackjack på tre kort. Återställt.",
+    "Ett moment med en okänd handling och ett okänt ankare gav två typfel i klientpaketet. Filen är borttagen."
+  ],
+  "rader_ordagrant": {
+    "spel/blackjack/package.json, i exports": [
+      "    \"./kontrakt/tider\": \"./kontrakt/tider.ts\",",
+      "    \"./kontrakt/hand\": \"./kontrakt/hand.ts\",",
+      "    \"./kontrakt/handlingar\": \"./kontrakt/handlingar.ts\""
+    ],
+    "spel/blackjack/prov/dorr.test.ts": [
+      "const KONTRAKT = ['granser', 'gransnivaer', 'lage', 'tider', 'hand', 'handlingar'];",
+      "test('paketet släpper ut kontraktsfilerna och inget annat', () => {"
+    ],
+    "tsconfig.json": [
+      "  \"exclude\": [\"ytor\", \"visning/utseende\", \"spel/blackjack/klient\", \"nystart\", \"**/node_modules\", \"**/dist\"]"
+    ],
+    "package-lock.json, bara tillagda rader": [
+      "    \"innehall/rorelsescheman\": {",
+      "      \"name\": \"@scout/innehall-rorelsescheman\",",
+      "      \"version\": \"0.0.0\"",
+      "    },",
+      "    \"node_modules/@scout/innehall-rorelsescheman\": {",
+      "      \"resolved\": \"innehall/rorelsescheman\",",
+      "      \"link\": true",
+      "    },",
+      "    \"node_modules/@scout/spel-blackjack-klient\": {",
+      "      \"resolved\": \"spel/blackjack/klient\",",
+      "      \"link\": true",
+      "    },",
+      "        \"@scout/innehall-bakgrunder\": \"0.0.0\",",
+      "        \"@scout/innehall-bord\": \"0.0.0\",",
+      "    \"spel/blackjack/klient\": {",
+      "      \"name\": \"@scout/spel-blackjack-klient\",",
+      "      \"version\": \"0.0.0\",",
+      "      \"dependencies\": {",
+      "        \"@scout/innehall-rorelsescheman\": \"0.0.0\",",
+      "        \"@scout/spel-blackjack\": \"0.0.0\"",
+      "      }",
+      "    },"
+    ]
+  },
+  "avvikelser": [
+    "Källan skriver aldrig ut hand 1 och skriver dealern som plats 0. Listan skriver hand 1 för ett kort till en plats, och ingen plats för dealern. Då finns bara ett sätt att skriva ett mål, och det passar den läsbara raden.",
+    "Källans överlapp, handens väg från ett lagt kort till handbytet, är hand-hem. Målet är kortet som handen lämnar. Casino lägger samma rörelse i TILLBAKA.",
+    "Kraven på målen stod inte i planen utom som typ. Valt: ge-kort, hand-hem och ratta-kort måste ha kort och får ha plats och hand. dela måste ha plats och hand. peka måste ha plats och får ha hand. forsakring och marker måste ha plats och riktning. samla-in får ha plats, för games nivå 2 samlar in plats för plats. Övriga har inget mål.",
+    "Att en hand kräver en plats, och att en delning går till hand 2 eller högre, ryms inte i typen Krav. Det står i kommentaren och prövas i handlingar.test.ts.",
+    "dra-kort har inget eget klipp i listan, bara en rörelse hos casino. Handlingen krävs inte, och stadiet GIV har klipp ändå.",
+    "Facit för casinos rörelser har casinos egna id:n, som är ord för rörelsen och utan personnamn. Alla rörelser i katalogen är med, utom de som katalogen själv kallar äldre.",
+    "handlingar.test.ts prövar också klipplistans skript med påhittade rader: inget id eller etikett följer med, inte ens i ett fel.",
+    "Klientpaketets tsconfig.json saknar jsx. Den läggs till med React i 5.2.",
+    "Provets namn i dorr.test.ts räknar inte längre filerna, så att steg 6 bara behöver ändra listan.",
+    "npm kördes utan nät och utan skript. Raderna för prov/fixtur skrevs för hand i låsfilen, innan paketfilen var ändrad. En omkörning efteråt lämnade låsfilen oförändrad."
+  ],
+  "till_hopsattningen": [
+    "Kommentaren på rad 89 i spel/blackjack/prov/facit.ts nämner handValue, som inte finns längre. Filen är inte ändrad, enligt uppdraget. Rätt ord är handsumma i kontraktet.",
+    "Delen är omkring 480 tillagda rader, varav 107 i klipplista.json. Går F6 över 1 500 rader tas klipplista.json, klipplista.ts och tre av proven i handlingar.test.ts bort: listans rader, listans täckning och skriptet. Provet mot casinos rörelser stannar.",
+    "Gränserna för målet är desamma i provet som i 060: plats 1 till 7, hand 1 till 4, kort från 1 och riktning ut eller in."
+  ],
+  "till_ledaren": [
+    "till-skon har kravs falskt, enligt planen och uppdraget. malbild/scenytan.md räknar skon till det som krävs. Utan till-skon når dealern skon bara med svepet före given, inte efter en spelares val. Avgör före PR 5a, som räknar täckningen, om raden ska bli sann. Det är ett ord i handlingar.ts och ett i handlingar.test.ts.",
+    "Steg 6 i etapp 4 ändrar samma lista i dorr.test.ts och samma exports. Behåll bådas rader. Ordningen spelar ingen roll.",
+    "Steg 6 räknar handens summa själv i kontrakt/handelser.ts. Den bör läsa handsumma ur kontrakt/hand.ts."
+  ]
+}

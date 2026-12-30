@@ -8,6 +8,7 @@ import { installera, lasSchemafiler, planera } from '@scout/grund-databas/instal
 import { lasRollfil, MATRIS, type Ratt, ROLLER, scramVerifierare, type Tjansteroll } from '@scout/grund-databas/roller';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import { FILMDEALER, iVersion, KLIPP, laggIn, laggInFilm, nyttKlipp, nyVersion, scenversion, SOM_STILLBILD, somFilm } from './hjalp-film.ts';
 
 const NEKAD = '42501';
 const UPPTAGEN = '55P03';
@@ -289,6 +290,23 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     await tx.query(`INSERT INTO identity.journal (actor_id, action, subject_kind, subject_id) VALUES ($1, 'game.publish', 'game', $2)`, [ID.konton.scout, ID.spel.oppet]);
     await tx.query(`INSERT INTO studio.jobs (kind, payload, max_attempts, lease_seconds, created_by) VALUES ('bake', '{}', 3, 60, $1)`, [ID.konton.scout]);
   }));
+
+  await t.test('studion: en filmdealer med ett klipp, granskningen, en sko, en filmscen och en stillbild', async () => {
+    await laggInFilm(db.admin);
+    await iTransaktion('studio', async (tx) => {
+      const sko = randomUUID();
+      const vem = `review = 'approved', reviewed_by = '${ID.konton.scout}', reviewed_at = now()`;
+      await laggIn(tx, 'studio.table_props', { id: sko, kind: 'sko', label: 'Sko 2', table_shape: 'halvcirkel', cameras: ['kamera-1'] });
+      await nyttKlipp(tx, randomUUID(), { derived_clip_id: KLIPP.forsta, derived_by: 'flyttat-kort', card: 3 });
+      await nyVersion(tx, 2);
+      await iVersion(tx, 2, 1, KLIPP.forsta);
+      await iVersion(tx, 2, 2, KLIPP.andra, { choice: 'variant', frequency: 'ibland' });
+      await tx.query(`UPDATE studio.film_clips SET rights = 'cleared', remarks = 'prov', ${vem} WHERE id = $1`, [KLIPP.forsta]);
+      await tx.query(`UPDATE studio.film_dealer_versions SET ${vem} WHERE dealer_id = $1 AND version = 2`, [FILMDEALER]);
+      await scenversion(tx, 91, { ...somFilm(2), shoe_id: sko });
+      await scenversion(tx, 92, SOM_STILLBILD);
+    });
+  });
 
   await t.test('dealerworkern: hämta jobbet, lägg till en fil, en dockversion och en bakning', () => iTransaktion('dealerworker', async (tx) => {
     const jobb = await tx.query(

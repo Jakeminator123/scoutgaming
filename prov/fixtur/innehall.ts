@@ -1,4 +1,4 @@
-// Raderna i fixturen, i den ordning de läggs in. Kolumnerna heter som i grund/databas/schema/001-baslinje.sql.
+// Raderna i fixturen, i den ordning de läggs in. Kolumnerna heter som i grund/databas/schema.
 // Beloppen är hela ören. Alla beteckningar är neutrala, och en ny ska in i listan i innehall.test.ts.
 import { createHash } from 'node:crypto';
 import type { Losenordshash, Rad } from '@scout/grund-databas';
@@ -66,6 +66,13 @@ const RORELSE = { vila: del(704), kort: del(705) };
 const SCHEMA = del(706);
 const BORDSUTSEENDE = del(707);
 const BAKGRUND = { b1: del(708), b2: del(709) };
+const TILLBEHOR = { sko: del(710), slask: del(711) };
+
+/** Bordets form i innehall/bord/matt.ts. format.test.ts prövar att det är samma. */
+const BORDSFORM = 'halvcirkel';
+
+/** Rörelsen som ger det första kortet till plats 1. Schemats rad har samma handling och mål. */
+const GE_KORT = { action: 'ge-kort', seat: 1, hand: 1, card: 1 };
 
 /** En påhittad fil: raden finns i registret, men ingen fil finns någonstans. */
 function fil(id: string, kind: string, path: string, content_type: string, store = 'blob'): Rad {
@@ -204,7 +211,7 @@ const rorelseversion = (motion_id: string, asset_id: string, frames: number): Ra
   start_anchor_version: 'vila-1',
   end_anchor: 'vila',
   end_anchor_version: 'vila-1',
-  table_shape: 'form-1',
+  table_shape: BORDSFORM,
   source: 'drawn',
   rights: 'cleared',
   created_at: SKAPAD,
@@ -230,6 +237,7 @@ const bakning = (dealer_id: string, motion_id: string, asset_id: string): Rad =>
 const scenversion = (scene_id: string, version: number, dealer_id: string, still_asset_id: string): Rad => ({
   scene_id,
   version,
+  dealer_kind: 'docka',
   dealer_id,
   dealer_version: 1,
   bake_version: 1,
@@ -237,6 +245,8 @@ const scenversion = (scene_id: string, version: number, dealer_id: string, still
   background_id: version === 1 ? BAKGRUND.b1 : BAKGRUND.b2,
   schedule_id: SCHEMA,
   schedule_version: 1,
+  shoe_id: TILLBEHOR.sko,
+  discard_id: TILLBEHOR.slask,
   chair_asset_id: FIL.stol,
   still_asset_id,
   placement: {},
@@ -272,8 +282,8 @@ const STUDIORADER: readonly Tabellrader[] = [
   {
     tabell: 'studio.dealers',
     rader: [
-      { id: DEALER.d1, slug: 'dealer-1', label: 'Dealer 1', status: 'ready', created_at: SKAPAD },
-      { id: DEALER.d2, slug: 'dealer-2', label: 'Dealer 2', status: 'ready', created_at: SKAPAD },
+      { id: DEALER.d1, kind: 'docka', slug: 'dealer-1', label: 'Dealer 1', status: 'ready', created_at: SKAPAD },
+      { id: DEALER.d2, kind: 'docka', slug: 'dealer-2', label: 'Dealer 2', status: 'ready', created_at: SKAPAD },
     ],
   },
   {
@@ -287,7 +297,7 @@ const STUDIORADER: readonly Tabellrader[] = [
     tabell: 'studio.motions',
     rader: [
       { id: RORELSE.vila, slug: 'vila', label: 'Vila', action: 'vila' },
-      { id: RORELSE.kort, slug: 'kort-1', label: 'Kort 1', action: 'kort-1' },
+      { id: RORELSE.kort, slug: 'kort-1', label: 'Kort 1', ...GE_KORT },
     ],
   },
   { tabell: 'studio.motion_versions', rader: [rorelseversion(RORELSE.vila, FIL.sparVila, 90), rorelseversion(RORELSE.kort, FIL.sparKort, 45)] },
@@ -302,13 +312,13 @@ const STUDIORADER: readonly Tabellrader[] = [
   },
   {
     tabell: 'studio.motion_schedules',
-    rader: [{ id: SCHEMA, version: 1, game_kind: 'blackjack', label: 'Standard 1', table_shape: 'form-1', created_at: SKAPAD }],
+    rader: [{ id: SCHEMA, version: 1, game_kind: 'blackjack', label: 'Standard 1', table_shape: BORDSFORM, created_at: SKAPAD }],
   },
   {
     tabell: 'studio.motion_schedule_items',
     rader: [
       { schedule_id: SCHEMA, schedule_version: 1, position: 1, level: 1, action: 'vila', required: true, motion_id: RORELSE.vila, motion_version: 1 },
-      { schedule_id: SCHEMA, schedule_version: 1, position: 2, level: 1, action: 'kort-1', required: true, motion_id: RORELSE.kort, motion_version: 1 },
+      { schedule_id: SCHEMA, schedule_version: 1, position: 2, level: 1, ...GE_KORT, required: true, motion_id: RORELSE.kort, motion_version: 1 },
     ],
   },
   {
@@ -317,21 +327,56 @@ const STUDIORADER: readonly Tabellrader[] = [
       {
         id: BORDSUTSEENDE,
         label: 'Bord 1',
-        table_shape: 'form-1',
-        felt: 'filt-1',
-        surface: 'yta-1',
-        shoe: 'sko-1',
-        drawer: 'lada-1',
+        table_shape: BORDSFORM,
+        felt: '#0f5540',
+        print: '#e9dcb4',
+        surface: '#5a5f63',
         measures: {},
         created_at: SKAPAD,
       },
     ],
   },
   {
+    tabell: 'studio.table_props',
+    rader: [
+      { id: TILLBEHOR.sko, kind: 'sko', label: 'Sko 1', table_shape: BORDSFORM, cameras: ['kamera-1'], created_at: SKAPAD },
+      { id: TILLBEHOR.slask, kind: 'slask', label: 'Slask 1', table_shape: BORDSFORM, cameras: ['kamera-1'], created_at: SKAPAD },
+    ],
+  },
+  {
+    // Bakgrund 2 har ett eget tal i varje fält, så att den som läser raderna kan se om två fält har bytt plats.
     tabell: 'studio.backgrounds',
     rader: [
-      { id: BAKGRUND.b1, label: 'Bakgrund 1', asset_id: FIL.bakgrund1, licence: 'licens-1', source: 'källa-1', light: {}, created_at: SKAPAD },
-      { id: BAKGRUND.b2, label: 'Bakgrund 2', asset_id: FIL.bakgrund2, licence: 'licens-1', source: 'källa-1', light: {}, created_at: SKAPAD },
+      {
+        id: BAKGRUND.b1,
+        label: 'Bakgrund 1',
+        kind: 'rum',
+        asset_id: FIL.bakgrund1,
+        licence: 'licens-1',
+        source: 'källa-1',
+        light: null,
+        horizon: 0,
+        brightness: 1,
+        blur: 0,
+        rotation: 0,
+        mirrored: false,
+        created_at: SKAPAD,
+      },
+      {
+        id: BAKGRUND.b2,
+        label: 'Bakgrund 2',
+        kind: 'rum',
+        asset_id: FIL.bakgrund2,
+        licence: 'licens-1',
+        source: 'källa-1',
+        light: null,
+        horizon: -5,
+        brightness: 2,
+        blur: 4,
+        rotation: 90,
+        mirrored: true,
+        created_at: SKAPAD,
+      },
     ],
   },
   {

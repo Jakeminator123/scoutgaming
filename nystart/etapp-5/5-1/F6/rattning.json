@@ -1,0 +1,41 @@
+{
+  "fynd": 5,
+  "atgardade": [
+    { "id": "granser:granser-1", "hur": "Kommentaren i 03-rattigheter.sql och LAS-MIG.md säger nu vad rätten ger: webben läser raderna för klipp, filmdealerversioner, klipplistor och tillbehör också när ingen låst scen använder dem, och de bortvalda. Rörelserna och schemat i baslinjen har samma vida läsrätt. Avvikelsen från förplanens rad om rättigheter står här och under kvar_for_ledaren. Provet visar båda sidorna: webben ser två klipp utan scen, men ingen av deras filer. Rättigheterna är inte ändrade." },
+    { "id": "kod:K1", "hur": "till-skon krävs nu, och listan i handlingar.test.ts är ändrad. dra-kort krävs inte, och skälet står i filen: en hel giv börjar vid skon och drar kortet själv. Att dra till handbytet sker bara före ett överlapp, som inte är något krav. Listan ur games har dessutom inget eget klipp för det, så ett krav där hade fällt standardens täckning." },
+    { "id": "kod:K2", "hur": "Databasen nekar en fil som är både underlag och något klipps film eller kortspår, åt båda håll och i samma klipp (film_clip_files_apart). Ett lås per fil, klass 9, gör att två samtidiga skrivningar inte slinker förbi, och därför nekas ett nytt klipp i en ögonblicksbild. Nya prov: alla sex kombinationerna åt båda håll mot en låst scen, vars filer är oförändrade efteråt, och två anslutningar. Provet om underlag i vyn använder nu stillbilden, eftersom filmen inte längre kan bli underlag." },
+    { "id": "kod:K3", "hur": "dealer_versions har fått dealer_kind, som alltid är docka, och en nyckel mot dealers (id, kind). En filmdealer kan inte få en dockversion, och då inte heller en bakning eller en dockscen. Nytt negativt prov. Provet med gamla rader visar att de får värdet docka." },
+    { "id": "kod:K4", "hur": "En ny spärr på film_dealer_clips nekar ett klipp med en annan kamera eller bordsform än versionens (film_clip_fits_version). Nytt negativt prov för båda, och ett klipp för en annan kamera går in i en version för den kameran." }
+  ],
+  "avvisade": [],
+  "andrat_mot_planen": [
+    "060 har två spärrar till, film_clip_files_apart och film_clip_fits_version, och kolumnen dealer_versions.dealer_kind.",
+    "Låsklass 9 är ny. Klass 8 är upptagen på main av kontots lås (etapp 4 steg 4)."
+  ],
+  "rader_ordagrant": {
+    "ersätter": "Raderna nedan ersätter samma rader i del-databasen.json och del-kontraktet.json. Övriga rader där gäller.",
+    "grund/databas/schemakrav.ts": [
+      "  60: '5c317fcb5bfffb49c2e4aff85d8390fcf536794dd1eb51b84eb71fd26a496d5b',"
+    ],
+    "grund/databas/roller/03-rattigheter.sql": [
+      "  -- Studion lägger in och granskar. Dealerworkern läser bara. Webben läser raderna, också de som ingen låst scen",
+      "  -- använder och de som är bortvalda, som för rörelserna och schemat. Den som visar en scen går därför från scenversionen.",
+      "  -- Webben ser aldrig original, förlagor, anmärkning eller granskare. Filerna läser den bara genom vyn scene_files."
+    ],
+    "grund/databas/prov/schema-baslinje.test.ts, en ny rad i UTAN_INDEX": [
+      "  dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',"
+    ]
+  },
+  "kvar_for_ledaren": [
+    "Beslut: ska databasen hålla löftet att webben bara läser klipp och tillbehör i låsta scener? Då behövs en vy som scene_files. Till dess ska F7 alltid gå från en låst scenversion till klippen, med ett prov där ett klipp utan scen inte kommer med.",
+    "Spärren mot underlag gäller filmer och kortspår. En stillbild, bakgrund eller annan fil i en låst scen försvinner fortfarande ur vyn om den görs till underlag. Ett intag ska lägga in en egen fil som underlag.",
+    "Klipp ur samma tagning väntar på varandra medan de sparas, eftersom låset är per fil. Lägg in dem i samma transaktion eller ett i taget (PR 4).",
+    "Låslistan i etapp 4:s dorrar.md behöver klass 7 (filmdealerns version) och klass 9 (en fil i ett filmklipp).",
+    "main har gått vidare med steg 4 (bolagen) sedan grenen skapades. Slå ihop main före PR:en och behåll bådas rader.",
+    "PR 5a: standard-1 måste ha en väg för till-skon, eftersom den nu krävs.",
+    "060 är inte körd i molnet. Det kräver ägarens ja."
+  ],
+  "prov_som_kan_falla": "Sex tillfälliga fel i 060, ett i taget: låset borta, kortspåret inte prövat, samma klipp inte prövat, bordsformen inte prövad, dockversionens slag inte prövat och referensen kvar i vyn. Alla fällde sitt prov. Filen är återställd och har summan ovan.",
+  "kontroll": "npm run kontroll: grön, slutkod 0. Databasproven: 725 prov i 82 filer. Inget prov kördes om.",
+  "bygg": "npm run bygg: grön, slutkod 0."
+}

@@ -140,7 +140,8 @@ test('samma bakgrund visas i scener hos två bolag utan en ny fil', async (t) =>
   const bakgrund = await registrera(studio, nyFil());
   const filer = await antalFiler(pool);
   const { rows } = await pool.query(
-    "INSERT INTO studio.backgrounds (label, asset_id, licence, source, light) VALUES ('Bakgrund 3', $1, 'licens-1', 'källa-1', '{}') RETURNING id",
+    `INSERT INTO studio.backgrounds (label, kind, asset_id, licence, source, horizon, rotation, mirrored, blur, brightness)
+     VALUES ('Bakgrund 3', 'rum', $1, 'licens-1', 'källa-1', 0, 0, false, 0, 1) RETURNING id`,
     [bakgrund.id],
   );
   const { scen1, scen2 } = ID.scener;

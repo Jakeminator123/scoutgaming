@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Fragare, Rad } from '../typer.ts';
+import { iVersion, laggInFilm, nyttKlipp, nyVersion, scenversion, somFilm } from './hjalp-film.ts';
 
 const { scen1, scen2 } = ID.scener;
 const av = ID.konton.scout;
@@ -169,22 +170,37 @@ test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
     dockor: ['dealer_desktop', 'dealer_mobile'],
     rorelser: ['motion'],
     rigg: [],
-    bord: ['chair'],
-    bakgrunder: ['background'],
+    bord: ['chair', 'discard', 'shoe', 'table'],
+    bakgrunder: ['background', 'background_mobile'],
     scener: ['still'],
-    filmklipp: [],
+    filmklipp: ['card_track', 'film'],
   };
+  /** Filmscenen har filmens delar i stället för dockans. Rummets delar är desamma i båda. */
+  const DOCKANS = ['dealer_desktop', 'dealer_mobile', 'motion'];
+  const FILMENS = ['card_track', 'film'];
+  await laggInFilm(pool);
   for (const [nr, [kind, vantat]] of Object.entries(delar).entries()) {
     // Samma fil väljs till scenens alla delar.
     const id = nyttId(910 + nr);
     await fil(pool, 910 + nr, { kind, person_id: nyttId(941) });
-    await kopiera(pool, 'studio.backgrounds', 'true', { id: nyttId(920 + nr), asset_id: id });
+    await kopiera(pool, 'studio.backgrounds', 'true', { id: nyttId(920 + nr), asset_id: id, mobile_asset_id: id });
+    await kopiera(pool, 'studio.table_designs', 'true', { id: nyttId(930 + nr), asset_id: id });
+    await kopiera(pool, 'studio.table_props', "r.kind = 'sko'", { id: nyttId(950 + nr), asset_id: id });
+    await kopiera(pool, 'studio.table_props', "r.kind = 'slask'", { id: nyttId(960 + nr), asset_id: id });
     await kopiera(pool, 'studio.dealer_versions', `${docka} AND r.version = 1`, { version: 10 + nr, play_desktop_asset_id: id, play_mobile_asset_id: id });
     await kopiera(pool, 'studio.motion_bakes', `${docka} AND r.dealer_version = 1`, { dealer_version: 10 + nr, asset_id: id });
-    await kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen1}' AND r.version = 1`, {
-      version: 10 + nr, dealer_version: 10 + nr, background_id: nyttId(920 + nr), chair_asset_id: id, still_asset_id: id,
-    });
-    assert.deepEqual(await iVyn(som('webb'), scen1, 10 + nr), vantat.map((del) => `${del} prov/fil-${910 + nr}.glb`), kind);
+    const rummet = {
+      background_id: nyttId(920 + nr), table_design_id: nyttId(930 + nr), shoe_id: nyttId(950 + nr), discard_id: nyttId(960 + nr), chair_asset_id: id, still_asset_id: id,
+    };
+    await scenversion(pool, 10 + nr, { ...rummet, dealer_version: 10 + nr });
+    await nyttKlipp(pool, nyttId(980 + nr), { film_asset_id: id, track_asset_id: id });
+    await nyVersion(pool, 10 + nr);
+    await iVersion(pool, 10 + nr, 1, nyttId(980 + nr));
+    await scenversion(pool, 30 + nr, { ...rummet, ...somFilm(10 + nr) });
+    for (const [version, utan] of [[10 + nr, FILMENS], [30 + nr, DOCKANS]] as const) {
+      const syns = vantat.filter((del) => !utan.includes(del)).map((del) => `${del} prov/fil-${910 + nr}.glb`);
+      assert.deepEqual(await iVyn(som('webb'), scen1, version), syns, `${kind} i version ${version}`);
+    }
   }
 });
 

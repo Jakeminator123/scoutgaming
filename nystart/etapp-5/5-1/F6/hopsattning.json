@@ -1,0 +1,28 @@
+{
+  "kontroll": "Grön. Stegen i npm run kontroll kördes ett och ett i samma ordning: typer, lint, granser och form utan fel, prov 726 gröna av 727 med ett tillåtet överhoppat, och alla databasprov 721 av 721 i 82 filer.",
+  "bygg": "Grön: npm run bygg slutade med kod 0.",
+  "prov": { "filer": 52, "fall": 531 },
+  "prov_kommentar": "Tre körningar i rad, samma svar varje gång: node prov/databas/kor.ts grund/databas prov/fixtur grund/filer (343 fall i 35 filer) och node verktyg/prov.ts spel/blackjack (188 fall). Inget prov föll och inget kördes om.",
+  "rader": 1844,
+  "rader_kommentar": "Tillagda rader utan package-lock.json och kvitton: 1 565 i nya filer och 279 i ändrade. 111 rader är strukna.",
+  "syns": "Inget syns på en sida. Dörren är prövad med ett tillfälligt program utanför repot, som bara använde paketens dörrar. Som rollen webb lästes fixturens två scener, i alla versioner, till scenens format, och provaBordsscen hittade inga brister. Riggens version och versionerna av mått och platser sattes av programmet, se till_ledaren. Bakgrund, bord och dealer gick att läsa var för sig ur ett bolags tilldelade scener. Webben nekades dealerns slag och filmklippens original och anmärkning. Klientpaketets Moment tog en riktig handling, och typkontrollen nekade en okänd handling och ett okänt ankare.",
+  "rattat": [
+    "Kommentaren i spel/blackjack/prov/facit.ts, rad 89, nämnde handValue i kärnan. Den säger nu handsumma i kontraktet."
+  ],
+  "kontrollerat": [
+    "Ledarens namnkoll: 46 filer, inga hårda och inga mjuka träffar, före det här kvittot. Den kördes igen med kvittot på plats.",
+    "En egen sökning efter lokala sökvägar, personnamn, adresser till databaser och nycklar gav inget.",
+    "Alla filer i diffen hör till leveransen. Summan för 060 i schemakrav.ts är filens."
+  ],
+  "kvar": [
+    "Leveransen är över planens gräns på 1 500 rader. Klipplistan, skriptet och dess prov är ändå kvar: utan dem vore den fortfarande över gränsen, och förplanen kräver att listan prövas mot alla klipp."
+  ],
+  "till_ledaren": [
+    "F7: scenens format kräver riggversion, mattversion och platsversion, men ingen kolumn har dem så att webben kan läsa dem. scene_versions.placement är ett fritt objekt som webben får läsa och kan bära dem. Fixturen har ett tomt objekt där, så F7 behöver bestämma nycklarna och fylla fixturen.",
+    "F7: stolen har bara en fil i scenversionen, men formatet vill ha id, namn och form. Se del-databasen.json.",
+    "malbild/scenytan.md, regel 5, säger att listan över handlingar har kravs och reserv. Förplanen ger F6 bara stadium, mål och kravs, så reserven är inte byggd. Den hör ihop med reservtrappan i PR 6a.",
+    "Avgör före PR 5a om till-skon ska krävas. Förplanen för F6 säger nej, malbild/scenytan.md räknar skon till det som krävs. Se del-kontraktet.json.",
+    "Etapp 4 steg 6 ändrar samma rader i spel/blackjack/package.json, prov/dorr.test.ts, granser.json, matris.ts, 03-rattigheter.sql, schemakrav.ts och package-lock.json. Behåll bådas rader. F6:s står ordagrant i del-databasen.json, del-fixturen.json och del-kontraktet.json.",
+    "060 är inte körd i molnet. Det kräver ägarens ja, och filen ska köras före kod som läser de nya kolumnerna."
+  ]
+}

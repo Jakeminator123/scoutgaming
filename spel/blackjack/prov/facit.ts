@@ -86,7 +86,7 @@ const RUNDOR = 300;
 const INSATSER = [5, 10, 25, 50, 100] as const;
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** Handens summa, räknad skilt från handValue i kärnan så att ett fel där syns. */
+/** Handens summa, räknad skilt från handsumma i kontraktet så att ett fel där syns. */
 export function handsumma(hand: readonly Kort[]): { total: number; soft: boolean } {
   let summa = 0;
   let ess = 0;

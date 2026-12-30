@@ -220,6 +220,56 @@ export const MATRIS: Matris = {
   // ==== Steg 6: spelbordet (040 till 049) ====
 
   // ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) ====
+
+  // ==== Etapp 5: scenytan (060) ====
+
+  'studio.table_props': {
+    webb: { SELECT: true },
+    studio: { SELECT: true, INSERT: true },
+    dealerworker: { SELECT: true },
+  },
+  'studio.film_dealer_versions': {
+    // Aldrig vem som granskade.
+    webb: { SELECT: ['dealer_id', 'version', 'table_shape', 'camera', 'schedule_id', 'schedule_version', 'review'] },
+    studio: { SELECT: true, INSERT: true, UPDATE: ['review', 'reviewed_by', 'reviewed_at'] },
+    dealerworker: { SELECT: true },
+  },
+  'studio.film_clips': {
+    // Aldrig original, förlagor, anmärkning eller granskare. Filmen och kortspåret läses genom vyn scene_files.
+    webb: {
+      SELECT: [
+        'id',
+        'dealer_id',
+        'action',
+        'seat',
+        'hand',
+        'card',
+        'direction',
+        'start_anchor',
+        'start_anchor_version',
+        'end_anchor',
+        'end_anchor_version',
+        'handover_frame',
+        'release_frame',
+        'frames',
+        'fps',
+        'camera',
+        'table_shape',
+        'crop',
+        'transparency',
+        'generation',
+        'rights',
+        'review',
+      ],
+    },
+    studio: { SELECT: true, INSERT: true, UPDATE: ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'] },
+    dealerworker: { SELECT: true },
+  },
+  'studio.film_dealer_clips': {
+    webb: { SELECT: true },
+    studio: { SELECT: true, INSERT: true },
+    dealerworker: { SELECT: true },
+  },
 };
 
 /** Databasens funktioner. EXECUTE är borttaget från PUBLIC, så en funktion utan rad är stängd. En tom lista säger det rent ut. */

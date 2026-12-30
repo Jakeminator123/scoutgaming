@@ -5,10 +5,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { setTimeout as vanta } from 'node:timers/promises';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Databaspool, Fragare, Klient, Rad } from '../typer.ts';
+import { medOppna, utfall, vantarPa } from './hjalp-las.ts';
 
 const { scen1 } = ID.scener;
 const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
@@ -223,36 +223,6 @@ test('spärrarna prövar inte innehållet: den som låser läser det i samma tra
 
 // Två anslutningar -----------------------------------------------------------------------------------------------
 
-/** Hur en skrivning slutade: sparad, eller databasens kod och regel. Löftet faller aldrig, så svaret kan läsas senare. */
-const utfall = (skrivning: Promise<unknown>): Promise<unknown> =>
-  skrivning.then(() => 'sparad', (fel: { code?: string; constraint?: string }) => ({ code: fel.code, constraint: fel.constraint }));
-
-/** Väntar tills någon i den här databasen står i kö på ett lås i klassen. Klustret delas med andra prov. */
-async function vantarPa(admin: Fragare, klass: number): Promise<void> {
-  for (let forsok = 0; ; forsok += 1) {
-    const { rows } = await admin.query(
-      `SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = $1::oid AND objsubid = 2
-         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, [klass]);
-    if (rows.length > 0) return;
-    assert.ok(forsok < 1200, `ingen väntade på ett lås i klass ${klass}`);
-    await vanta(25);
-  }
-}
-
-/** Egna anslutningar med var sin öppna transaktion. De stängs när arbetet är slut, också om det faller. */
-async function medOppna(pooler: readonly Databaspool[], arbete: (...tx: Klient[]) => Promise<void>): Promise<void> {
-  const klienter: Klient[] = [];
-  try {
-    for (const pool of pooler) {
-      klienter.push(await pool.connect());
-      await klienter.at(-1)!.query('BEGIN');
-    }
-    await arbete(...klienter);
-  } finally {
-    for (const klient of klienter) klient.release(true);
-  }
-}
-
 async function riktig(t: TestContext) {
   const db = await nyProvdatabas(t);
   await laggInFixtur(db.admin);
@@ -401,7 +371,9 @@ test('COPY går genom samma spärr', async (t) => {
     const fil = join(mapp, `rader-${version}.csv`).replaceAll('\\', '/');
     await writeFile(fil, `${schema},${version},3,4,extra,f,${EXTRA},1\n`);
     // Bara superanvändaren läser en fil på servern. Spärren är densamma för alla.
-    return db.admin.query(`COPY studio.motion_schedule_items FROM '${fil.replaceAll("'", "''")}' WITH (FORMAT csv)`);
+    return db.admin.query(
+      `COPY studio.motion_schedule_items (schedule_id, schedule_version, position, level, action, required, motion_id, motion_version)
+         FROM '${fil.replaceAll("'", "''")}' WITH (FORMAT csv)`);
   };
   await assert.rejects(franFil(1), LAST_SCHEMA);
   await franFil(2);

@@ -8,13 +8,15 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 | `kontrakt/granser.ts` | De tre insatsnivåerna i hela marker, `spelgranser()` som ger dem i ören, och prövningen av språk och nivå | ja |
 | `kontrakt/gransnivaer.ts` | Nivåernas namn (Låg, Mellan och Hög) och text. Talen läses ur `granser.ts` | ja |
 | `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är provtal till etapp 5 | ja |
+| `kontrakt/hand.ts` | `handsumma()` och `arBlackjack()`. Kärnan och klienten räknar med samma kod | ja |
+| `kontrakt/handlingar.ts` | Det en dealer ska kunna göra: stadium, vilket mål som ska finnas och om en runda kräver det | ja |
 | `karna/sko.ts` | Skons regler och hur många kort som måste finnas kvar före en runda | nej |
 | `karna/runda.ts` | Handens och rundans regler | nej |
 | `karna/skobevis.ts` | Beviset för att skons ordning låstes före första kortet och inte ändrades | nej |
 | `karna/regler.ts` | `newGame`, `step` och `publicView`: kommando in, nytt läge, händelser och effekter ut | nej |
 | `prov/` | Proven för båda delarna | nej |
 
-`spelbord/` och `klient/` kommer senare och står i `vantar` i [granser.json](../../granser.json).
+`klient/` är ett [eget paket](klient/LAS-MIG.md). `spelbord/` kommer senare och står i `vantar` i [granser.json](../../granser.json).
 
 ## Reglerna
 
@@ -83,6 +85,14 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 3. **Skriv regeln på ett ställe:** handen i `runda.ts`, skon i `sko.ts`, och kommandon, debiteringar och händelser i `regler.ts`.
 4. **Kan en hand nu ta fler kort?** Räkna om `roundCardReserve` och ge `SHOE_RESERVE_POLICY` ett nytt nummer. Texten i `SHOE_RULES` är en del av varje sparat skobevis, så en ändring där kräver att gamla bevis fortfarande går att pröva.
 5. **Kör `npm run prov -- spel`.** Blir ett utfall med fast frö rött har regeln ändrat spelet. Rätta aldrig utfallet för att bli grön. Är ändringen beslutad byts utfallen, och PR:en säger vilken regel som ändrade dem.
+
+## Dealerns handlingar
+
+- Listan är densamma för dockan och filmen. Stadiet läses ur handlingen och sparas aldrig för sig.
+- Målet är plats 1 till 7, hand 1 till 4, kortets nummer i handen och riktning. Utan plats gäller klippet dealern eller hela bordet. Ett kort till en plats säger alltid vilken hand, också hand 1.
+- `hand-hem` är handens väg hem från ett lagt kort, och målet är det kortet. Den och `ratta-kort` ligger i stadiet TILLBAKA, som står kvar tills ägaren har svarat på fråga 7 i målbilden.
+- **En ny handling** skrivs i `kontrakt/handlingar.ts`. Typkontrollen kräver då dess rad, och `prov/handlingar.test.ts` att den står i facit.
+- **`prov/klipplista.json`** är games lista med bara handling och mål. Skriv om den när games har fått nya klipp, från repots rot: `node spel/blackjack/prov/klipplista.ts <mappen med games>`. Ändra den aldrig för hand. Antalet klipp är inte låst, så inget prov räknar dem.
 
 ## Ändra en insatsnivå
 
