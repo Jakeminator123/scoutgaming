@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "agaren-1",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/chef/spelkort.tsx",
+      "vad": "Två kvitton som säger emot varandra syns samtidigt. Den som prövar Pausa och sedan Öppna på samma spel, det första man gör på sidan, ser både Salongen är pausat och Salongen är öppet, båda med grön bock. Efter Öppna alla står det Salongen är pausat och Alla spel är öppna.",
+      "bevis": "Kört på utvecklingsservern i 390 px med tryck, och i 320 och 1366 px med mus. Pausa Salongen, Pausa spelet och Öppna 1,2 sekunder senare gav listan [Salongen är pausat, Salongen är öppet]. I 390 px täcker de två tillsammans namnet och knappen på nästa kort. laggTill i kvittolista.ts lägger alltid till och ersätter aldrig. Hopsättningens kvitto nämner det under kvar.",
+      "forslag": "Ge Kvittoval en valfri nyckel, så att ett nytt kvitto ersätter ett godkänt med samma nyckel. Chefens sida kan använda en enda nyckel för läget på spelen. Lägg ett fall i kvittolista.test.ts."
+    },
+    {
+      "id": "agaren-2",
+      "allvar": 3,
+      "fil": "ytor/webb/delar/osparat.ts",
+      "vad": "Menyvalet Spel på Nytt spel går runt den egna frågan. Det är en vanlig länk till samma sida, så sidan laddas om och det man har skrivit försvinner. Bara webbläsarens egen ruta kan stoppa det, inte Lämna utan att publicera?. En webbläsare som inte visar den rutan tömmer formuläret utan fråga.",
+      "bevis": "Kört i 390 px: namnet byttes till Mitt namn, sedan ett tryck på Spel i menyn. Ingen egen fråga kom, webbläsarens beforeunload kom, och efter ja till den stod namnet på Salongen igen. lamnarSidan ger falskt när adressen har samma sökväg, och länken i skal.tsx är en vanlig a. Att Safari på iPhone inte visar rutan är allmänt känt men inte provat här.",
+      "forslag": "Låt lamnarSidan räkna en länk till samma sökväg som att lämna sidan, om den inte bara byter det som står efter #. Då kommer den egna frågan. Ändra provfallet om samma sida och raden i LAS-MIG.md efter det."
+    }
+  ]
+}

@@ -26,6 +26,11 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Knapp`, `Lankknapp`, `Ikonknapp` | Det man trycker på. `slag`: `primar`, `sekundar`, `tyst`, `fara`. `rund` på entré, lobby och rollval. `kommer` på en länk vars sida inte finns än. `laddar` stoppar ett andra tryck men behåller fokus |
 | `knappklass()` | Knappens klasser, till en egen länk, till exempel Nexts |
 | `Falt` | Fält med etikett, hjälp och fel |
+| `Rullista` | Ett val av fem eller fler, eller ett filter. Samma etikett, hjälp och fel som `Falt` |
+| `Bekrafta` | En fråga innan något händer: rubrik, följderna rad för rad och två knappar. Börjar på *Avbryt*. Medan `arbetar` är sant går den inte att stänga. `fara` är bara för det som inte går att ångra |
+| `Dialog` | En ruta över sidan med eget innehåll. Nederst på telefon, mitt på sidan på dator |
+| `Kvittoplats`, `useKvitto` | Ett kort besked nederst när något har hänt. Platsen ligger en gång i appens layout, runt sidorna. Ett godkänt kvitto går efter 5 sekunder, ett fel ligger kvar. Kan två besked säga emot varandra, som *pausat* och *öppet*: ge dem samma `sak`, så ersätter det nya det förra |
+| `Tipstext` | En kort text vid pekare och fokus. Syns inte vid tryck på telefon, så inget viktigt får stå bara där |
 | `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik |
 | `Valkort` | Ett stort kort att välja, som länk eller knapp |
 | `Bildkort` | En sak med bild: läget i hörnet, namnet och högst en knapp |
@@ -38,6 +43,8 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer* |
 
 - `Segment` och `Bildval` är vanliga radioknappar, så piltangenterna fungerar utan skript. De ligger i en fil med `'use client'`.
+- `Dialog` och `Bekrafta` ger tillbaka fokus till det som hade det när de öppnades. Försvinner den knappen flyttar sidan själv fokus.
+- Kvittot läses upp av skärmläsaren. Lägg inte `aria-live` på samma besked på sidan också.
 - Flera nyckeltal ligger i `grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]`: två i bredd på en telefon, och en spalt när talen inte ryms.
 
 ## Namnen i klasserna
@@ -60,6 +67,7 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 ## Regler
 
 - En fylld knapp per vy. Tryckytan är minst 44 px.
+- En scen, dealer, bakgrund eller ett bord väljs på bild, med `Bildval`, aldrig i en rullista.
 - En komponent skriver aldrig en färg direkt. En ny färg läggs i `stil.css`, och `prov/farger.test.ts` räknar kontrasten.
 - En ny textstorlek läggs i `stil.css`. Har den ett eget namn, som `sidrubrik`, läggs den också i `klassnamn.ts`.
 - Fokus, mindre rörelse och tvingade färger sköts av `stil.css`. En knapp utan synlig ram behöver en genomskinlig (`border border-transparent`), så att den syns med tvingade färger.
@@ -72,4 +80,4 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 
 `tailwindcss` ska ha samma version som `@tailwindcss/postcss` i [webben](../../ytor/webb/LAS-MIG.md). Typsnitten är npm-paket med licensen OFL-1.1, eftersom binära filer inte får ligga i Git. `stil.css` läser bara den latinska delen av dem.
 
-`@radix-ui/react-dialog`, `react-select` och `react-tooltip` är grunden för dialogen, rullistan och tipstexten. De sköter fokus, tangenter och skärmläsare, och har inget eget utseende. Ingen komponent använder dem än. Höj de tre tillsammans, eftersom de delar underpaket. De kräver `react-dom`, som ska ha samma version som i webben: annars väljer npm en nyare och installationen faller.
+`@radix-ui/react-dialog`, `react-select` och `react-tooltip` är grunden för dialogen, rullistan och tipstexten. De sköter fokus, tangenter och skärmläsare, och har inget eget utseende. Bara `dialog.tsx`, `rullista.tsx` och `tipstext.tsx` läser dem. Höj de tre tillsammans, eftersom de delar underpaket. De kräver `react-dom`, som ska ha samma version som i webben: annars väljer npm en nyare och installationen faller.

@@ -5,11 +5,28 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, *Sidan finns inte
 | Mapp | Innehåll |
 |---|---|
 | `app/` | Sidorna. De ritar bara |
-| `delar/` | Det som flera sidor i webben ritar. `bordsbild.tsx` är spelbordet som bild, `scenbild.tsx` en scen med dealer, bord och bakgrund |
+| `delar/` | Det som flera sidor i webben ritar. `bordsbild.tsx` är spelbordet som bild, `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat |
 | `texter/` | Orden på sidorna, en fil per sida |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
 Knappar, sidhuvud, färger och typsnitt kommer från [utseendet](../../visning/utseende/LAS-MIG.md).
+
+## Osparat arbete
+
+En sida där man kan ändra något frågar en gång innan man lämnar den. `delar/osparat.ts` håller reda på när, och sidan ritar frågan med `Bekrafta`:
+
+```tsx
+const { fragar, lamna, stanna } = useOsparat(andrat);
+<Bekrafta oppen={fragar} onJa={lamna} onAvbryt={stanna} … />
+```
+
+- Länkar fångas av sig själva, också Nexts egna och menyns länk till sidan man står på. Ett hopp till en plats på sidan (`#`) ger ingen fråga. Stängs fliken eller laddas sidan om frågar webbläsaren med sin egen ruta.
+- En knapp som lämnar sidan, till exempel *Logga ut*, frågar själv: `if (provaLamna(loggaUt)) loggaUt();`
+- Byter sidan själv adress efter att ha sparat: anropa `slapp()` först.
+- Ligger sidan kvar efter *Lämna* eller `slapp()`, till exempel för att utloggningen misslyckades: anropa `aterstall()`. Annars är vakten avstängd.
+- Webbläsarens bakåtknapp fångas bara när den laddar om sidan.
+
+`app/visning/nytt-spel/formular.tsx` är förlagan.
 
 ## Förhandsvisningen
 

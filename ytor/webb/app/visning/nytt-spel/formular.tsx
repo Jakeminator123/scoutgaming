@@ -1,13 +1,14 @@
 'use client';
 
-import { Bildkort, Bildval, Falt, Knapp, Segment, Sida } from '@scout/visning-utseende';
+import { Bekrafta, Bildkort, Bildval, Falt, Knapp, Segment, Sida } from '@scout/visning-utseende';
 import { antal } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { useOsparat } from '../../../delar/osparat.ts';
 import { Scenbild } from '../../../delar/scenbild.tsx';
 import type { Exempelscen } from '../../../texter/visning/exempel.ts';
 import { nyttSpel as ord } from '../../../texter/visning/nytt-spel.ts';
-import { bytScen, forval, GRANSER, namnfel } from './spelval.ts';
+import { andrat, bytScen, forval, GRANSER, namnfel } from './spelval.ts';
 
 const SPRAK = (['sv', 'en'] as const).map((varde) => ({ varde, namn: ord.sprak[varde] }));
 const gransrad = (grans: keyof typeof GRANSER) => ord.grans.fran(antal(GRANSER[grans].minst), antal(GRANSER[grans].mest));
@@ -16,11 +17,13 @@ const NIVAER = (['lag', 'mellan', 'hog'] as const).map((varde) => ({ varde, namn
 /** Fyra val med förval, och kortet som spelaren får se. Publicera visar det färdiga spelet, men sparar inget. */
 export function Formular({ scener, bolag }: { scener: readonly [Exempelscen, ...Exempelscen[]]; bolag: string }) {
   const [val, setVal] = useState(() => forval(scener));
+  const [sparat, setSparat] = useState(val);
   const [fel, setFel] = useState(false);
   const [klart, setKlart] = useState(false);
   const rubrik = useRef<HTMLSpanElement>(null);
   const namnfalt = useRef<HTMLInputElement>(null);
   const bytt = useRef(false);
+  const { fragar, lamna, stanna } = useOsparat(andrat(val, sparat));
   const scen = scener.find(({ id }) => id === val.scen) ?? scener[0];
 
   // Sidan byter innehåll utan att laddas om. Då flyttas fokus till rubriken, som också rullar upp sidan.
@@ -40,6 +43,7 @@ export function Formular({ scener, bolag }: { scener: readonly [Exempelscen, ...
       setFel(true);
       namnfalt.current?.focus();
     } else {
+      setSparat(val);
       visa(true);
     }
   }
@@ -66,7 +70,9 @@ export function Formular({ scener, bolag }: { scener: readonly [Exempelscen, ...
           <Knapp
             slag="primar"
             onClick={() => {
-              setVal(forval(scener));
+              const nytt = forval(scener);
+              setVal(nytt);
+              setSparat(nytt);
               visa(false);
             }}
             className="max-sm:w-full"
@@ -130,6 +136,16 @@ export function Formular({ scener, bolag }: { scener: readonly [Exempelscen, ...
           </Knapp>
         </aside>
       </form>
+      <Bekrafta
+        oppen={fragar}
+        slag="fara"
+        rubrik={ord.lamna.rubrik}
+        foljder={[ord.lamna.foljd]}
+        knapp={ord.lamna.knapp}
+        avbryt={ord.lamna.stanna}
+        onJa={lamna}
+        onAvbryt={stanna}
+      />
     </Sida>
   );
 }

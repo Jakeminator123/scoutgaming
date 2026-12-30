@@ -1,0 +1,34 @@
+{
+  "kontroll": "grön: npm run kontroll, 165 fall, 164 gröna, 0 röda, 1 överhoppat (det var överhoppat före leveransen också)",
+  "bygg": "grön: npm run bygg bygger webben med alla sidor under /visning, och realtidskanalen",
+  "prov": { "filer": 6, "fall": 23 },
+  "rader": 942,
+  "syns": "Kör npm ci, sedan npm run dev --workspace @scout/ytor-webb -- --port 4400 från repots rot, och öppna http://localhost:4400/visning. För en telefon på samma nät: npm run bygg --workspace @scout/ytor-webb, sedan npm exec --workspace @scout/ytor-webb -- next start --port 4400, och öppna samma adress med datorns adress på nätet i stället för localhost. Nytt att prova: på /visning/chef trycker man på Pausa, Öppna, Öppna spelet och Visa spel hos. På /visning/nytt-spel byter man namnet och trycker på Till start",
+  "rattat": [
+    "npm run bygg föll: kontrollen av stilfilen kan inte läsa en klass med ett värde inom hakparentes. Dialogens bredd på dator är nu skriven utan en sådan, med samma mått",
+    "En lång fråga öppnades nedrullad till slutet, så att rubriken inte syntes. Nu öppnas den överst, och Page Down och End rullar den. Rättelsen är sedd på utvecklingsservern i 390 px"
+  ],
+  "provat": [
+    "rader är tillagda rader utan låsfilen och utan kvittona. 51 rader är borttagna",
+    "prov räknar de sex provfiler som är nya eller ändrade. De två paketens alla prov är körda tre gånger med samma svar, alla gröna",
+    "Den byggda sidan, före rättelsen av den långa frågan, i 390, 320 och 1366 px, med bilderna tittade på: pausa och öppna med fråga och kvitto, rullistan med tangentbord, Nytt spel med Stanna kvar, Lämna och Publicera. Frågan börjar på Avbryt, Tab stannar i den, och Escape ger tillbaka fokus till samma knapp. Utan ändring kommer ingen fråga. Webbläsarens egen ruta kom aldrig samtidigt. Konsolen var tom",
+    "Alla sidor under /visning svarar och inget sticker ut åt sidan i de tre bredderna",
+    "Lägen som inte används i visningen är sedda på en tillfällig sida som är borttagen: Dialog med kryss, Bekrafta med arbetar och med fel, och kvittot för ett fel. De är sedda på utvecklingsservern i 390 och 1366 px",
+    "Tipstexten på steg 3 syns vid fokus med tangentbordet",
+    "200 procent text och tvingade färger på chefens sida i 390 och 1366 px. Båda är simulerade i webbläsaren",
+    "Filerna, också de nya, och kvittona är genomsökta efter personnamn ur källorna, lokala sökvägar, id:n för molnresurser och hemligheter: inga träffar"
+  ],
+  "kvar": [
+    "Pausar man och öppnar inom fem sekunder står Salongen är pausat och Alla spel är öppna samtidigt, fast bara det nedre stämmer. Ett kvitto kan inte ersätta ett äldre om samma sak än",
+    "Inte provat på en riktig telefon, med en skärmläsare eller med riktiga tvingade färger i Windows",
+    "Inte jämfört med förebilden sida vid sida. Leveransen använder färgerna och typsnitten från leverans 1",
+    "Dialog används inte på någon sida än"
+  ],
+  "till_ledaren": [
+    "ytor/webb/prov/byggd-css.ts ger falskt larm för en klass med villkor och hakparentes, till exempel sm:w-[…]. Den är inte ändrad här. Rätta mönstret i en egen PR om någon behöver en sådan klass",
+    "Tabell och Flikar har ingen ägare. Planen föreslår en liten PR 6c direkt efter den här",
+    "Kan dialogens prov av fokus i en riktig webbläsare läggas i 5.0 PR 2b? Inget prov utan webbläsare fäller fel fokus eller en fråga som öppnas nedrullad",
+    "Följden vid paus, att en påbörjad hand spelas klart, ska stämmas av mot etapp 4 innan den riktiga sidan byggs i 5.3 PR 6",
+    "Inga beroenden är tillagda. granser.json, package.json, package-lock.json och rotens tsconfig.json är inte ändrade"
+  ]
+}

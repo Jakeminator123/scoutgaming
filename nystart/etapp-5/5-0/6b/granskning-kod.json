@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 3,
+      "fil": "visning/utseende/kvittolista.ts",
+      "vad": "Pausar man ett spel och öppnar det inom fem sekunder ligger två kvitton som säger emot varandra på skärmen samtidigt. Ett nytt kvitto kan inte ersätta ett äldre om samma sak. Det är det första man gör när man provar Pausa på chefens sida, och på telefon täcker de två kvittona dessutom knappen på nästa kort.",
+      "bevis": "Byggda sidan, 390 x 844 med tryck: Pausa Salongen, Pausa spelet, Öppna Salongen. Kvittoplatsen innehåller då både Salongen är pausat och Salongen är öppet. laggTill lägger alltid till och jämför aldrig med det som redan ligger där. Hopsättningens kvitto nämner det under kvar, men det är inte rättat.",
+      "forslag": "Ge Kvittoval ett frivilligt fält, till exempel om: string. laggTill tar bort ett äldre godkänt kvitto med samma värde. Chefens sida skickar spelets id, och Öppna alla ersätter alla. Lägg ett fall i kvittolista.test.ts. Rätta samtidigt böjningen: Salongen är pausat är inte rätt svenska, men Salongen: pausat eller Spelet Salongen är pausat är det."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "ytor/webb/delar/osparat.ts",
+      "vad": "Efter Lämna eller slapp() är vakten avstängd tills webbläsaren skickar pageshow. Blir det ingen sidväxling, till exempel för att utloggningen misslyckas, ligger sidan kvar utan vakt: nästa länk och en stängd flik tar det osparade utan fråga. useOsparat släpper inte ut aterstall, så sidan kan inte slå på vakten igen. Gamla portalens vakt frågade ändå vid nästa länk, eftersom svaret där bara gällde webbläsarens egen ruta. Visningen drabbas inte i dag, men filen ska leva kvar och LAS-MIG.md visar just mönstret med Logga ut.",
+      "bevis": "Körd mot skapaVakt: provaLamna med en utloggning som inte lämnar sidan, lamna(), och sedan en ny ändring. En fråga ställdes, nästa provaLamna ger true och foreStangning stoppar inte. slappt sätts bara tillbaka i aterstall, som bara anropas av pageshow.",
+      "forslag": "Släpp ut aterstall ur useOsparat och skriv i LAS-MIG.md att sidan anropar den när utloggningen eller sparandet misslyckas. Eller slå på vakten igen av sig själv när andrat går från falskt till sant. Lägg ett fall i osparat.test.ts."
+    }
+  ]
+}

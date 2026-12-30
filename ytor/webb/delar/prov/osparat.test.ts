@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { lamnarSidan, skapaVakt, useOsparat } from '../osparat.ts';
+
+/** En vakt med det som hänt: om frågan syns, och hur många gånger man har gått vidare. */
+function provvakt() {
+  const lage = { andrat: true, fragar: false, gick: 0 };
+  const vakt = skapaVakt({ arAndrat: () => lage.andrat, onFraga: (fragar) => void (lage.fragar = fragar) });
+  const stoppasStangning = () => {
+    const handelse = { stoppad: false, returnValue: 'orörd', preventDefault: () => void (handelse.stoppad = true) };
+    vakt.foreStangning(handelse);
+    assert.equal(handelse.returnValue, handelse.stoppad ? '' : 'orörd');
+    return handelse.stoppad;
+  };
+  return { lage, vakt, stoppasStangning, prova: () => vakt.provaLamna(() => void lage.gick++) };
+}
+
+// De tre första är gamla portalens prov av lämna-vakten, delat efter det som händer.
+test('något ändrat: frågan ställs, och fliken stängs inte utan fråga', () => {
+  const { lage, stoppasStangning, prova } = provvakt();
+  assert.equal(prova(), false);
+  assert.deepEqual(lage, { andrat: true, fragar: true, gick: 0 });
+  assert.equal(stoppasStangning(), true);
+});
+
+test('lämna går vidare en gång, utan en fråga till, tills sidan visas igen', () => {
+  const { lage, vakt, stoppasStangning, prova } = provvakt();
+  prova();
+  vakt.lamna();
+  vakt.lamna();
+  assert.deepEqual(lage, { andrat: true, fragar: false, gick: 1 });
+  assert.equal(prova(), true);
+  assert.equal(stoppasStangning(), false);
+  vakt.aterstall();
+  assert.equal(stoppasStangning(), true);
+  assert.equal(prova(), false);
+});
+
+test('inget ändrat: ingen fråga', () => {
+  const { lage, stoppasStangning, prova } = provvakt();
+  lage.andrat = false;
+  assert.equal(prova(), true);
+  assert.equal(lage.fragar, false);
+  assert.equal(stoppasStangning(), false);
+});
+
+test('stanna kvar går inte vidare, och nästa försök frågar igen', () => {
+  const { lage, vakt, stoppasStangning, prova } = provvakt();
+  prova();
+  vakt.stanna();
+  vakt.lamna();
+  assert.deepEqual(lage, { andrat: true, fragar: false, gick: 0 });
+  assert.equal(stoppasStangning(), true);
+  assert.equal(prova(), false);
+});
+
+test('slapp släpper igenom sidans egen växling', () => {
+  const { lage, vakt, stoppasStangning, prova } = provvakt();
+  vakt.slapp();
+  assert.equal(prova(), true);
+  assert.equal(lage.fragar, false);
+  assert.equal(stoppasStangning(), false);
+});
+
+test('en sida som ligger kvar efter lämna kan slå på vakten igen', () => {
+  const sidor: ReturnType<typeof useOsparat>[] = [];
+  renderToStaticMarkup(createElement(() => (sidor.push(useOsparat(true)), null)));
+  const [sida] = sidor;
+  assert.ok(sida);
+  const loggaUtMisslyckas = () => undefined;
+  assert.equal(sida.provaLamna(loggaUtMisslyckas), false);
+  sida.lamna();
+  assert.equal(sida.provaLamna(loggaUtMisslyckas), true);
+  sida.aterstall();
+  assert.equal(sida.provaLamna(loggaUtMisslyckas), false);
+});
+
+test('bara ett vanligt klick på en länk som byter eller laddar om sidan lämnar sidan', () => {
+  const har = 'https://exempel.test/spel?sida=1';
+  const klick = { button: 0, defaultPrevented: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  const lank = { href: 'https://exempel.test/start', target: '', laddarNer: false };
+  assert.equal(lamnarSidan(klick, lank, har), true);
+  assert.equal(lamnarSidan(klick, { ...lank, target: '_self' }, har), true);
+  assert.equal(lamnarSidan(klick, { ...lank, href: 'https://annan.test/spel' }, har), true);
+  // Menyns länk till sidan man står på laddar om den, och då försvinner det osparade.
+  for (const href of [har, 'https://exempel.test/spel', 'https://exempel.test/spel?sida=2#gransen']) {
+    assert.equal(lamnarSidan(klick, { ...lank, href }, har), true, href);
+  }
+
+  const andraKlick = [{ button: 1 }, { defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }];
+  for (const annat of andraKlick) assert.equal(lamnarSidan({ ...klick, ...annat }, lank, har), false, JSON.stringify(annat));
+  const andraLankar = [
+    { target: '_blank' },
+    { laddarNer: true },
+    { href: 'https://exempel.test/spel?sida=1#gransen' },
+    { href: 'https://exempel.test/spel?sida=1#' },
+    { href: 'mailto:hjalp@exempel.test' },
+  ];
+  for (const annat of andraLankar) assert.equal(lamnarSidan(klick, { ...lank, ...annat }, har), false, JSON.stringify(annat));
+});

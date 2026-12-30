@@ -91,6 +91,23 @@
   /* Luften vid sidan av en bred sida. Över 2300 px växer den, så att innehållet inte gör det. */
   --spacing-kant: max(clamp(1rem, 5.6vw, 7.5rem), calc(50vw - 72rem));
 
+  /* Dialogen, kvittot och listan rör sig in. Ut går de direkt. */
+  --animate-tona-in: tona-in 150ms ease-out;
+  --animate-upp-in: upp-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes tona-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes upp-in {
+    from {
+      opacity: 0;
+      translate: 0 1rem;
+    }
+  }
+
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
@@ -171,8 +188,14 @@
 
 /* Tvingade färger tar bort bakgrunderna. Det valda får en ram i systemets färg, och fokus likaså. */
 @media (forced-colors: active) {
-  /* :where väger inget, så fokus nedan vinner också på det valda. */
-  :where([aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-selected='true'], [type='radio']:checked) {
+  /* :where väger inget, så fokus nedan vinner också på det valda. data-highlighted är raden man står på i en rullista. */
+  :where(
+    [aria-current]:not([aria-current='false']),
+    [aria-pressed='true'],
+    [aria-selected='true'],
+    [data-highlighted],
+    [type='radio']:checked
+  ) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

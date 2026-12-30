@@ -1,0 +1,18 @@
+{
+  "fynd": 4,
+  "atgardade": [
+    { "id": "agaren:agaren-1", "hur": "Stämde. Ett kvitto kan nu säga vad det handlar om, med fältet sak. Ett nytt om samma sak ersätter det förra godkända. Chefens sida har en enda sak för spelens läge, så bara det senaste syns, också efter Öppna alla. Ett fel ligger alltid kvar tills man stänger det. Nytt fall i kvittolista.test.ts" },
+    { "id": "kod:kod-1", "hur": "Samma fel som agaren-1, samma rättning. En sak för alla spel i stället för en per spel: då behövs ingen egen regel för Öppna alla, och högst ett kvitto täcker sidan på telefon. Böjningen är rättad: Spelet Salongen är pausat" },
+    { "id": "agaren:agaren-2", "hur": "Stämde. En länk till samma sida räknas nu som att lämna den, så menyvalet Spel ger den egna frågan. Bara ett hopp till en plats på sidan (#) går utan fråga. Provfallet och LAS-MIG.md är ändrade" },
+    { "id": "kod:kod-2", "hur": "Stämde. useOsparat släpper ut aterstall, och LAS-MIG.md säger att sidan anropar den när den ligger kvar efter Lämna eller slapp(). Nytt fall i osparat.test.ts kör useOsparat: en utloggning som misslyckas, och frågan kommer igen" }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Vakten slår inte på sig själv igen om utloggningen misslyckas: den riktiga sidan måste anropa aterstall. Kontrollera det i granskningen av den första sida som har Logga ut",
+    "hopsattning.json och plan.md beskriver läget före rättningen. Punkten om två kvitton samtidigt under kvar är löst här",
+    "Inte provat på en riktig telefon eller i Safari"
+  ],
+  "provat": "Den byggda sidan i 390, 320 och 1366 px: Pausa, Öppna och Öppna alla ger ett kvitto i taget, och det går efter fem sekunder. Menyvalet Spel med ett ändrat namn ger Lämna utan att publicera?. Stanna kvar behåller namnet, Lämna laddar om sidan, och webbläsarens egen ruta kom aldrig. Konsolen var tom. Avsiktliga brott i koden fällde de tre nya eller ändrade provfallen",
+  "kontroll": "grön: npm run kontroll, 167 fall, 166 gröna, 0 röda, 1 överhoppat (överhoppat också före leveransen)",
+  "bygg": "grön: npm run bygg, webben med alla sidor under /visning och realtidskanalen"
+}

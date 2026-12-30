@@ -1,0 +1,37 @@
+{
+  "filer": [
+    "visning/utseende/dialog.tsx",
+    "visning/utseende/dialoglage.ts",
+    "visning/utseende/kvitto.tsx",
+    "visning/utseende/kvittolista.ts",
+    "visning/utseende/rullista.tsx",
+    "visning/utseende/tipstext.tsx",
+    "visning/utseende/falt.tsx",
+    "visning/utseende/stil.css",
+    "visning/utseende/ord.ts",
+    "visning/utseende/ikoner.ts",
+    "visning/utseende/index.ts",
+    "visning/utseende/LAS-MIG.md",
+    "visning/utseende/prov/dialoglage.test.ts",
+    "visning/utseende/prov/kvittolista.test.ts",
+    "visning/utseende/prov/farger.test.ts"
+  ],
+  "prov": { "fall": 26, "grona": 26, "roda": [] },
+  "avvikelser": [
+    "Signaturerna i avsnitt 3 är oförändrade. De skrevs färdiga direkt, utan enkla mellansteg.",
+    "falt.tsx ändrades: etikett, hjälp och fel ligger nu i Faltram, som Falt och Rullista delar. Falt ser ut och fungerar som förut.",
+    "I dialogen rullar hela rutan, också rubriken, och bara knapparna ligger fast. Då går en lång text att rulla med piltangenterna när fokus står på Avbryt.",
+    "Kvittoplatsen är sticky, inte fixed. Kvittot ligger över sidan nederst på skärmen men har egen plats sist på sidan, så att det som ligger bakom alltid går att rulla fram.",
+    "Finns det redan tre fel visas inte ett nytt godkänt kvitto. Det följer av reglerna högst tre och att ett fel aldrig trängs ut av ett godkänt.",
+    "Kvittots 5 sekunder börjar om när pekaren eller fokus lämnar det.",
+    "Ett befintligt fall i farger.test.ts tillåter nu radbryt i listan över det valda, eftersom listan bryts på flera rader. Det prövar samma sak som förut.",
+    "Provat i webbläsare på utvecklingsservern i 390, 320 och 1366 px, på chefens sida: fokus, Tab, Escape, tryck bredvid, lång text, kvittots tid och kryss, piltangenter i rullistan, tvingade färger och 200 procent text. Sex avsiktliga brott i koden fällde vart och ett minst ett prov."
+  ],
+  "till_hopsattningen": [
+    "Dialog med kryss används inte på någon sida än och är bara typkontrollerad, inte sedd. Den delar ruta med Bekrafta, som är sedd.",
+    "Lägena arbetar, stoppad och fel i Bekrafta används inte i visningen. arbetar har prov i dialoglage.test.ts, men utseendet är inte sett i webbläsare.",
+    "Kvittots fel och Tipstext är inte sedda i webbläsare av den här delen.",
+    "Den byggda sidan är inte provad här, bara utvecklingsservern. npm run bygg är inte kört."
+  ],
+  "till_ledaren": []
+}

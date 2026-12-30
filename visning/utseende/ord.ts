@@ -8,6 +8,8 @@ const sv = {
   gickInte: 'Det gick inte',
   meny: 'Meny',
   tillStartsidan: 'till startsidan',
+  avbryt: 'Avbryt',
+  stang: 'Stäng',
 };
 
 export const ord: Record<Sprak, typeof sv> = {
@@ -19,5 +21,7 @@ export const ord: Record<Sprak, typeof sv> = {
     gickInte: 'Something went wrong',
     meny: 'Menu',
     tillStartsidan: 'to the start page',
+    avbryt: 'Cancel',
+    stang: 'Close',
   },
 };

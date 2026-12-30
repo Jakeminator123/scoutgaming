@@ -24,3 +24,8 @@ export function bytScen(val: Spelval, till: Exempelscen, scener: readonly Exempe
 export function namnfel(namn: string): 'saknas' | null {
   return namn.trim() === '' ? 'saknas' : null;
 }
+
+/** Om något skulle gå förlorat. Sparat är förvalen, eller det som senast publicerades. */
+export function andrat(val: Spelval, sparat: Spelval): boolean {
+  return val.scen !== sparat.scen || val.namn.trim() !== sparat.namn.trim() || val.sprak !== sparat.sprak || val.grans !== sparat.grans;
+}

@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Marke } from '@scout/visning-utseende';
+import { Kvittoplats, Marke } from '@scout/visning-utseende';
 import { start } from '../../texter/visning/start.ts';
 
 export const metadata: Metadata = { title: start.titel };
 
-/** Bandet står överst på varje sida i visningen. Vägen tillbaka göms på själva starten, som har id visningens-start. */
+/** Bandet står överst på varje sida i visningen, och kvittona nederst. Vägen tillbaka göms på själva starten, som har id visningens-start. */
 export default function Visningslayout({ children }: { children: ReactNode }) {
   return (
     <>
@@ -22,7 +22,7 @@ export default function Visningslayout({ children }: { children: ReactNode }) {
           </Link>
         </div>
       </div>
-      {children}
+      <Kvittoplats>{children}</Kvittoplats>
     </>
   );
 }
