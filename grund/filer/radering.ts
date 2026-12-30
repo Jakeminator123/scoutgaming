@@ -19,7 +19,8 @@ function kravSkriv(tx: Tx): void {
 /**
  * Går inte att ångra. Prövar bara om filen används, aldrig vems den är: den som anropar prövar kontots rätt till varje fil
  * först. Körs som rollen studio och sist i transaktionen. En okänd fil ger saknas, en fil i repot ogiltigt, och en fil som
- * någon låst scen visar ger anvands. Nekas en fil får ingen fil i anropet en tid. En redan begärd fil ändras inte.
+ * någon låst scen pekar på ger anvands, också när den är underlag någonstans. Nekas en fil får ingen fil i anropet en tid.
+ * En redan begärd fil ändras inte.
  */
 export async function begarRadering(tx: Tx, { ids }: { ids: readonly string[] }): Promise<void> {
   kravSkriv(tx);
@@ -35,10 +36,10 @@ export async function begarRadering(tx: Tx, { ids }: { ids: readonly string[] })
   if (rows.length !== unika.length) throw new FilFel('saknas');
   if (rows.some(({ store }) => store === 'repo')) throw new FilFel('ogiltigt');
 
-  // 2. Sök, i en egen fråga: bara den ser det som sparades medan låset väntade. Och före tiden: vyn döljer en begärd fil.
-  // Vyn döljer också en fil som är underlag någonstans, även när en låst scen pekar på den. Se LAS-MIG.md.
+  // 2. Sök, i en egen fråga: bara den ser det som sparades medan låset väntade. Aldrig i studio.scene_files: den döljer en
+  // fil som är underlag någonstans, även när en låst scen pekar på den.
   const { rows: anvanda } = await tx.query(
-    'SELECT 1 FROM studio.scene_files WHERE asset_id = ANY($1::uuid[]) LIMIT 1',
+    'SELECT 1 FROM studio.locked_scene_assets WHERE asset_id = ANY($1::uuid[]) LIMIT 1',
     [unika],
   );
   if (anvanda.length > 0) throw new FilFel('anvands');

@@ -114,6 +114,33 @@ test('en fil som ingen låst scen visar är fri: en bakgrund utan scen och docka
   assert.deepEqual(andrade(fore, await lagen(pool)).sort(), [fil.id, underlag.id].sort());
 });
 
+test('en fil som en låst scen pekar på ligger kvar när den också blir underlag: dockans fil och en bakad rörelse', async (t) => {
+  const { pool, studio } = await medUnderlag(t);
+  const scen = { sceneId: ID.scener.scen1, version: 1 };
+  for (const [del, tabell, falt] of [
+    ['dealer_desktop', 'dealer_versions', 'source_asset_id'],
+    ['motion', 'motion_versions', 'asset_id'],
+  ] as const) {
+    const visas = async (): Promise<string[]> =>
+      (await studio.query<{ id: string }>(
+        'SELECT asset_id AS id FROM studio.scene_files WHERE scene_id = $1 AND scene_version = $2 AND part = $3 ORDER BY 1', [scen.sceneId, scen.version, del],
+      )).rows.map(({ id }) => id);
+    const [fil] = await visas();
+    assert.ok(fil);
+    await nekas(pool, studio, [fil], 'anvands', `${del}, bara i scenen`);
+
+    // Samma fil blir underlag till en ny version. Då döljer scenernas vy den, fast den låsta scenen pekar på den som förut.
+    await studio.query(
+      `INSERT INTO studio.${tabell} SELECT (jsonb_populate_record(r, $1::jsonb)).* FROM studio.${tabell} r WHERE r.version = 1 LIMIT 1`,
+      [JSON.stringify({ version: 2, [falt]: fil })],
+    );
+    assert.ok(!(await visas()).includes(fil));
+    await nekas(pool, studio, [fil], 'anvands', `${del}, också underlag`);
+    const lasta = await transaktion(studio, (tx) => lasScenensFiler(tx, scen));
+    assert.ok(lasta.some(({ id }) => id === fil), `${del}: den som låser scenen låser också filen`);
+  }
+});
+
 test('det som är kvar att radera är begärt men inte borta, äldst först, med tiden då tillståndet går ut', async (t) => {
   const { pool, studio } = await medUnderlag(t);
   const { lager, laggUpp } = pahittatLager();

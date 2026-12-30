@@ -27,6 +27,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | 7 | Inga. 050–059 är lediga |
 | Etapp 5, scenytan | 060 |
 | Etapp 6, beställningen | 061 |
+| Etapp 6, raderingens spärr | 066 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -40,6 +41,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Webben får läsa klippens, tillbehörens och rörelsernas rader också när ingen låst scen använder dem. Den som visar något för en spelare går från scenversionen till raderna, aldrig tvärtom.
 - Spärrarna gör innehållet fast, de prövar det inte. Den som låser en scen läser innehållet efter att scenversionen är skriven, i samma transaktion, och rullar tillbaka om något saknas.
 - Löftet gäller raderna, inte filerna de pekar på. En fil faller fortfarande ur `studio.scene_files` när den begärs bort eller görs till underlag. Tagningen, referensen och bearbetningen bakom ett filmklipp är underlag. Databasen nekar en fil som är både underlag och något klipps film eller kortspår (`film_clip_files_apart`), men inte att en stillbild eller en bakgrund görs till underlag.
+- `studio.locked_scene_assets` (`066`) har alla filer som låsta scener pekar på, också dem som `studio.scene_files` döljer. Raderingen söker i den, så en fil som har blivit underlag går ändå inte att begära bort. Får `scene_files` en ny del ska den vyn få samma.
 - En beställning är fast (`061`). Bara `note` går att ändra, så att raderingen av en person kan tömma den. Numret kan ha luckor. Samma `request_key` ger aldrig två rader: den som köar skriver `ON CONFLICT` och läser den första.
 - Två jobb av samma slag med samma `target_key` är aldrig köade eller igång samtidigt (`jobs_active_target`). Ett jobb utan mål prövas inte.
 - `studio.job_workdirs` har en rad per jobb och arbetare. Tar samma arbetare om jobbet töms `cleared_at` igen, och `opened_at` är kvar som första gången.

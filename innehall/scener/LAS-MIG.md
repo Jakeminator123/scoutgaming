@@ -64,7 +64,8 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `skapaScen` | En scen utan version. Samma namn en gång till ger `fanns`, ett annat ger `inaktuell` (409) |
 | `frysStillbild` | En låst version av slaget stillbild. Samma innehåll en gång till ger `fanns`, annat innehåll ger `inaktuell` |
 
-- `frysStillbild` låser stolens och stillbildens filer, skriver raden och prövar den sedan i samma transaktion. En raderad fil ger `saknas` (404), och en scen med en brist ger `ogiltigt` (422). Scenen prövas också när den fanns.
+- `frysStillbild` låser stolens och stillbildens filer, skriver raden, låser scenens alla filer och prövar den sedan, i samma transaktion. En raderad fil ger `saknas` (404), och en scen med en brist ger `ogiltigt` (422). Scenen prövas också när den fanns.
+- En scen och en begäran att radera en av dess filer går aldrig igenom båda. Den som kommer sist väntar och nekas: begäran med `anvands`, scenen med `saknas`. Fastnar de i varandra avbryter databasen en av dem (`40P01`), och anropet går att göra om. Låset är `lasScenensFiler` i `grund/filer`, och varje ny väg som låser en scen tar det.
 - `mattversion` och `platsversion` tas ur `innehall/bord`. Höjs någon av dem är startscenen inte längre samma innehåll: höj då versionen i `startscen.ts`.
 - Vem som skapade scenen räknas inte som innehåll.
 

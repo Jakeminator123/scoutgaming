@@ -12,7 +12,7 @@ export type FilFelKod =
   | 'avbruten'
   /** Storlek, typ eller avtryck stämmer inte, eller tillståndet har gått ut. 409 */
   | 'inaktuell'
-  /** Filen visas i en låst scen, eller så gäller ett tillstånd att ladda upp den. 409 */
+  /** En låst scen pekar på filen, eller så gäller ett tillstånd att ladda upp den. 409 */
   | 'anvands'
   /** Över STORSTA_FIL. 413 */
   | 'for_stor'

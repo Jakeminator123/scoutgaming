@@ -26,15 +26,17 @@ export async function lasFilerForPekare(tx: Tx, filer: readonly { id: string; sl
 }
 
 /**
- * Låser filerna i en låst scen, åt den som skriver scenversionen: efter att raden är skriven och i samma transaktion. En
- * fil som just begärs bort ger saknas. Var den redan begärd när frågan ställdes visar vyn den inte, så den som anropar
- * prövar efteråt att scenen har alla sina filer. En scen utan filer ger en tom lista.
+ * Låser filerna i en låst scen, åt den som skriver scenversionen: efter att raden är skriven och i samma transaktion. Det
+ * är samma filer som begarRadering söker bland, också de som är underlag. En fil som just begärs bort ger saknas. Var den
+ * redan begärd när frågan ställdes hoppas den över, så den som anropar prövar efteråt att scenen har alla sina filer. En
+ * scen utan filer ger en tom lista.
  */
 export async function lasScenensFiler(tx: Tx, { sceneId, version }: { sceneId: string; version: number }): Promise<readonly Fil[]> {
   if (tx.lage !== 'skriv') throw new FilFel('ogiltigt');
   kravId(sceneId);
   const { rows } = await tx.query<{ id: string; slag: Slag }>(
-    'SELECT DISTINCT asset_id AS id, kind AS slag FROM studio.scene_files WHERE scene_id = $1 AND scene_version = $2 ORDER BY 1',
+    `SELECT DISTINCT a.id, a.kind AS slag FROM studio.locked_scene_assets s JOIN studio.assets a ON a.id = s.asset_id
+     WHERE s.scene_id = $1 AND s.scene_version = $2 AND a.delete_requested_at IS NULL ORDER BY 1`,
     [sceneId, version],
   );
   return lasFilerForPekare(tx, rows);

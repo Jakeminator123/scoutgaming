@@ -4,7 +4,7 @@
 // Varje läsning är en enda fråga, så att svaret aldrig blandar två lägen. Filer läses bara genom vyn studio.scene_files: den
 // visar bara det som en låst scenversion får visa, och aldrig ett underlag eller en fil på väg bort.
 import { type Las, SakertFel, type Tx } from '@scout/grund-databas';
-import { lasFilerForPekare } from '@scout/grund-filer/pekare';
+import { lasFilerForPekare, lasScenensFiler } from '@scout/grund-filer/pekare';
 import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
@@ -221,6 +221,8 @@ export async function frysStillbild(
     );
     if (!finns?.lika) throw new SakertFel('inaktuell', 409);
   }
+  // Bakgrundens, bordets, skons och slaskens filer registrerades tidigare. Utan låset kan en av dem begäras bort just nu.
+  await lasScenensFiler(tx, { sceneId, version });
   if (scenbrister(await lasScenunderlag(tx, sceneId, version, null)).length > 0) throw new SakertFel('ogiltigt', 422);
   return nya.length > 0 ? 'ny' : 'fanns';
 }
