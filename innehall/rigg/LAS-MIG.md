@@ -1,20 +1,22 @@
 # Riggen
 
-Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i en pose vid bordet. Koden är speglad ur games. Här finns också dockans ledlista, mimik och händernas mått.
+Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i en pose vid bordet. Koden är speglad ur games. Här bakas också rörelserna: de räknas om till ledvridningar för en docka, så att spelarens telefon slipper räkna. Och här finns dockans ledlista, mimik och händernas mått.
 
 | Dörr | Gör | Får läsas av webbläsaren |
 |---|---|---|
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
 | `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
 | `./figur` | Laddar en docka och ställer den i en pose | Nej. Spelarens sidor och bordets klient når den aldrig |
+| `./baka` | Bakar rörelser för en docka | Nej. Samma regel som för `./figur` |
+| `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
 
-`./format` och `./kontroll` når varken `three` eller `figur/`. Det ska förbli så.
+`./format`, `./kontroll` och `./bakfil` når varken `three` eller `figur/`. Det ska förbli så.
 
 ## Skrivet för hand och speglat
 
 | Filer | Ändras |
 |---|---|
-| `format.ts`, `kontroll.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
+| `format.ts`, `kontroll.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
 | `leder.json`, `mimik.json`, `handprofiler.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
 | Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
 
@@ -27,6 +29,26 @@ De speglade filerna har inga förklaringar, eftersom källans kommentarer tas bo
 `figur/bordet.ts` ger de speglade filerna bordets mått med de namn som games använder. Talen kommer ur `@scout/innehall-bord`. Två tal är riggens egna och står bara där: sitsens höjd över golvet, och punkten mitt emellan axlarna, som är ett medelvärde. Lägg aldrig in en enskild persons mått.
 
 Läser en ny version av games ett fält som saknas i `bordet.ts` stannar intaget med ett typfel. Lägg då till fältet, med talet ur `@scout/innehall-bord`.
+
+## Baka en rörelse
+
+1. Hämta rörelsen ur paketet med `lasSpar` i `@scout/innehall-rorelser/paket/spar`, eller räkna fram den med `flyttaKort`. Pröva den med `provaRorelse`. Byt sedan `id` till `baknyckel(filmens avtryck, rörelsen)`: `bakad` nekar annat. Gör det i den ordningen, eftersom `provaRorelse` inte godtar nyckeln som id.
+2. `skapaBakare(docka)` laddar basdockan en gång. Den nekar en docka med ett annat avtryck än det du skickar in, och det ska vara `basdocka` i paketets kvitto.
+3. `bakad(rorelse)` ger bakningen, raden till `studio.motion_bakes` och måtten.
+4. `packaBakning(bakning)` ger filen. Den ligger aldrig i Git.
+
+`innehall/dockor/prova-docka.ts` gör allt detta med den riktiga dockan och mäter resultatet.
+
+Det här gäller filen:
+
+- **Läs den bara genom dörren**: `lasBakning`, och sedan `stallningVid` med en tid räknad i källans rutor. Ingen räknar en egen övergång mellan två rutor. Bakningen har prövat handen mot filten med just den.
+- **Tiderna har inte alltid lika avstånd.** Bakningen kan lägga in extra rutor mellan två av källans, högst sju. `landning` och `handbyte` är källans rutnummer, så slå upp dem i `tider`.
+- **Kortet byts i en ruta.** Hoppar kortet mer än 15 cm på ett steg är det nästa kort ur skon. Då ligger det förra kvar tills steget är slut.
+- **Nyckeln räcker inte som filnamn.** Två framräknade kort ur samma film får samma nyckel. Lägg till platsen och kortets nummer.
+- **Inga namn i filen.** Den bär nyckeln, handlingen, ankarna och tal. Rörelsens `namn` följer aldrig med.
+- **Ändras formen** får `form` ett nytt nummer, och alla rörelser bakas om. En äldre form nekas vid läsningen.
+
+Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Varje kanal har 16 bitar i sitt eget spann, och talen ligger som skillnader mellan rutorna.
 
 ## Ta in games på nytt
 

@@ -67,6 +67,7 @@
     "spel/*/karna",
     "spel/*/spelbord",
     "innehall/*/lagring.ts",
+    "innehall/dockor/latt.ts",
     "grund/planbok",
     "grund/spelbord",
     "grund/databas",
@@ -83,6 +84,7 @@
     "grund/publicering/lagring",
     "grund/ingress",
     "pg",
+    "sharp",
     "node:*"
   ],
   "nar_aldrig": {
@@ -166,7 +168,6 @@
     "innehall/dockor/format.ts",
     "innehall/dockor/kontroll.ts",
     "innehall/dockor/lagring.ts",
-    "innehall/dockor/prov",
     "innehall/filmklipp/format.ts",
     "innehall/filmklipp/kontroll.ts",
     "innehall/filmklipp/lagring.ts",

@@ -1,0 +1,96 @@
+{
+  "del": "kommandot",
+  "filer": ["innehall/dockor/prova-docka.ts", "innehall/dockor/prov/prova-docka.test.ts"],
+  "prov": {
+    "fall": 4,
+    "grona": 4,
+    "roda": []
+  },
+  "kommandon": [
+    "npm run typer: inga fel",
+    "npm run lint: inga fel",
+    "npm run granser: inga fel",
+    "npm run form: inga fel",
+    "node verktyg/repo.ts: inga fel",
+    "node verktyg/prov.ts innehall/dockor: 11 av 11 gröna, varav 4 i den här delen",
+    "node innehall/dockor/prova-docka.ts <basdockans 3D-fil> <mapp med uppackat paket> <mapp för utdata> --namnlista <fil utanför Git>: slutkod 1, för en rad: dealerns kort 1 (se over_gransen)",
+    "samma kommando med en egen namnlista som träffar en handling: slutkod 2, inget skrivet"
+  ],
+  "matt_pa_den_riktiga_dockan": {
+    "over_gransen": "Dealerns kort 1 är 0,015 mm under filten vid tiden 25,03, och 0,019 mm på den lätta dockan. Bakningens gräns är 0,01 mm, men den prövar inte det läget. Kommandot svarar därför med slutkod 1. Allt annat är inom gränserna.",
+    "vad": "Basdockan med kvittots avtryck. Femton filer, skrivna, lästa igen och ställda på figurmodellens docka och på den lätta dockan. Mått i mm. Handen mäts i åtta lägen per ruta, och i 128 lägen i steget med den lägsta höjden och i varje steg med en extra ruta. Bakningen prövar tre.",
+    "kolumner": ["bakad fil", "källans rutor", "extra rutor", "rutor med figurmodellens hand under filten", "lyfta rutor", "största lyft i källans rutor", "största lyft i extra rutor", "handens lägsta höjd i rutorna", "mellan rutorna", "största avstånd till figurmodellen i orörda rutor", "byte per ruta", "uppackad och läst på ms"],
+    "rader": [
+      ["Plats 1, kort 1", 67, 0, 0, 0, 0.0, 0.0, 0.26, 0.12, 0.009, 455, 3.32],
+      ["Plats 1, kort 2, framräknat", 67, 0, 0, 0, 0.0, 0.0, 0.26, 0.12, 0.006, 454, 3.36],
+      ["Ge kort, plats 1", 18, 0, 0, 0, 0.0, 0.0, 1.51, 1.51, 0.005, 788, 1.54],
+      ["Hem till skon, plats 1", 30, 0, 0, 0, 0.0, 0.0, 1.54, 1.54, 0.007, 489, 1.6],
+      ["Plats 4, kort 1", 63, 0, 0, 0, 0.0, 0.0, 0.26, 0.12, 0.006, 468, 2.97],
+      ["Plats 4, kort 2, framräknat", 63, 0, 0, 0, 0.0, 0.0, 0.26, 0.12, 0.006, 468, 3.01],
+      ["Ge kort, plats 4", 18, 0, 0, 0, 0.0, 0.0, 1.57, 1.57, 0.003, 777, 1.41],
+      ["Hem till skon, plats 4", 26, 0, 0, 0, 0.0, 0.0, 1.62, 1.62, 0.005, 532, 1.42],
+      ["Plats 7, kort 1", 69, 0, 8, 8, 0.28, 0.0, 0.02, 0.02, 0.008, 457, 3.22],
+      ["Plats 7, kort 2, framräknat", 69, 0, 8, 8, 0.31, 0.0, 0.0, 0.0, 0.01, 457, 3.28],
+      ["Ge kort, plats 7", 28, 0, 6, 6, 0.26, 0.0, 0.02, 0.02, 0.007, 625, 1.78],
+      ["Hem till skon, plats 7", 22, 0, 3, 3, 0.28, 0.0, 0.05, 0.05, 0.004, 577, 1.34],
+      ["Dealerns kort 1", 42, 3, 0, 0, 0.0, 2.65, 0.05, -0.02, 0.004, 611, 2.28],
+      ["Dealerns kort 2", 38, 0, 0, 0, 0.0, 0.0, 0.06, 0.06, 0.003, 485, 1.94],
+      ["Dra kort", 21, 0, 0, 0, 0.0, 0.0, 0.26, 0.12, 0.003, 769, 1.38]
+    ],
+    "utan_lyft_och_extra_rutor": "Med den första raka vägen: plats 7 var som mest 0,26 mm under filten, och dealerns kort 1 var 9,65 mm under mellan ruta 25 och 26 i hela given.",
+    "hem_till_skon": "Vägen hem ur paketet, bakad för sig, och vägen hem i det framräknade kort 2 håller båda. Handen är aldrig under filten, heller inte mellan rutorna. Bara plats 7 behöver lyft, som mest 0,31 mm. Det säger inget om hur rörelsen ser ut: ingen har tittat på den.",
+    "skarvar_mm": {
+      "A2.3, 20 ändar": 0.007,
+      "A2M, 4 ändar": 0.002,
+      "A3 plats 1": 0.002,
+      "A3 plats 4": 0.002,
+      "A3 plats 7": 0.003
+    },
+    "ankare": "Första och sista rutan i varje fil har den version som listan säger, och ställningen där är inom avståndet till figurmodellen ovan. Kortet ligger 0,07 mm från skons mynning i första och sista rutan i alla hela givar.",
+    "latta_dockan": {
+      "byte": 407388,
+      "trianglar": 28772,
+      "leder": 81,
+      "former": 51,
+      "storsta_bild": 0,
+      "ledernas_avstand_mm": "under 0,001",
+      "handen_i_rutorna_och_mellan_mm": {
+        "Plats 1, kort 1": [0.26, 0.12],
+        "Plats 1, kort 2, framräknat": [0.26, 0.12],
+        "Ge kort, plats 1": [1.51, 1.51],
+        "Hem till skon, plats 1": [1.54, 1.54],
+        "Plats 4, kort 1": [0.26, 0.12],
+        "Plats 4, kort 2, framräknat": [0.26, 0.12],
+        "Ge kort, plats 4": [1.57, 1.57],
+        "Hem till skon, plats 4": [1.62, 1.62],
+        "Plats 7, kort 1": [0.03, 0.03],
+        "Plats 7, kort 2, framräknat": [0.01, 0.01],
+        "Ge kort, plats 7": [0.03, 0.03],
+        "Hem till skon, plats 7": [0.06, 0.06],
+        "Dealerns kort 1": [0.05, -0.02],
+        "Dealerns kort 2": [0.06, 0.06],
+        "Dra kort": [0.26, 0.12]
+      }
+    },
+    "uppackningen": "1,34 till 3,36 ms per fil i Node: det snabbaste av 50 varv, och hela läsningen till färdiga tal. Datorn körde andra byggen samtidigt, så tiderna svänger.",
+    "namnlistan": "Noll träffar i de femton uppackade filerna, i filnamnen och i den lätta dockan. Annars hade inget skrivits."
+  },
+  "prov_som_foll_nar_koden_brots": "Femton tillfälliga brott, alla återställda. Fjorton fällde provet: parkerade filmer, målet, kortets vridning och läge vid skon, .git som fil, siffror intill ett namn, uppackningen, filnamnet, avståndet, höjden mellan rutorna, kortet, ankarets version, fel docka och skarven. Ett gav inget utslag: kravet att ett fel från datorn inte visas prövas två gånger i koden, på felets kod och på snedstrecket i sökvägen.",
+  "avvikelser": [
+    "prova-docka.ts är 513 rader mot planens 200, och provet 152. Mätningen räknar själv ut handens höjd ur de lästa filerna i stället för att lita på bakningens tal. Den mäter också kortet mot spåret, och ändarna i varje ankare mot varandra.",
+    "Handen räknas som under filten först vid 0,01 mm, samma gräns som i bakningen och figurmodellen.",
+    "Orörda rutor avgörs av figurmodellen: där dess hand inte är under filten ska avståndet vara högst 0,1 mm. Antalet rutor under filten är detsamma som bakningens antal lyfta i alla femton filer.",
+    "Nyckeln ur baknyckel sätts sist, efter provaRorelse. Kontrollen släpper bara igenom små bokstäver, siffror och bindestreck i ett id, och nyckeln har ankarnas namn med stora bokstäver och punkt.",
+    "Läsningen av namnlistan finns nu två gånger, här och i innehall/rorelser/ta-in.ts, eftersom den inte är någon dörr där.",
+    "En utmapp eller namnlista i vilken arbetskopia som helst nekas, inte bara i den här, och en utmapp inne i paketet nekas också.",
+    "Ansiktsformernas värden jämförs inte."
+  ],
+  "till_hopsattningen": [
+    "Kommandot är rött på en rad, och det rättas i innehall/rigg/baka.ts: dealerns kort 1 är 0,015 mm under filten vid tiden 25,03, mellan lägena som PROVLAGEN prövar. Pröva tätare i ett steg där en ruta har lagts till, eller lyft extrarutan lite högre. Avståndet är troligen för litet för att synas, men gränsen i kommandot är inte höjd för att bli grön.",
+    "Filerna och den lätta dockan ligger i <mapp för utdata>. Undermappen togs bort en gång mellan två körningar, utan att innehållet listades först. Hade en annan del lagt något där ligger det inte kvar.",
+    "Kvar av planens punkter för den riktiga dockan: långfingrets gräns, och tiden att packa upp i en webbläsare.",
+    "Ändras baka.ts, kontakt.ts, bakfil.ts eller latt.ts efter det här kvittot körs kommandot igen.",
+    "Kommandot tar omkring en och en halv minut."
+  ],
+  "till_ledaren": ["baknyckel ger ett id som provaRorelse i innehall/rorelser nekar. Den som sparar en bakning behöver hålla isär rörelsens id och filens nyckel, eller så ändras den ena regeln.", "helGiv i innehall/rorelser prövar inte att kedjan börjar vid skon. Kommandot prövar det själv, med gränsen 1 mm.", "Namnlistans läsning bör bli en dörr, så att den bara finns på ett ställe."]
+}

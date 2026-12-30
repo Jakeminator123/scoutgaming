@@ -1,0 +1,55 @@
+{
+  "kontroll": "npm run kontroll är inte körd, enligt ledarens avgörande om last. Körda, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, och node verktyg/prov.ts för innehall/rigg, innehall/dockor, innehall/rorelser och verktyg, ett kommando per mapp. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte körd, enligt samma avgörande.",
+  "prov": { "filer": 6, "fall": 33 },
+  "provkorningar": "Tre varv efter sista ändringen i koden: innehall/rigg 74 av 74 och innehall/dockor 11 av 11 varje gång, inga överhoppade. En gång: innehall/rorelser 114 av 114, och verktyg 140 gröna och 1 överhoppat av 141. Av fallen är 33 leveransens: 21 i rigg, 11 i dockor och 1 i verktyg.",
+  "rader": 2497,
+  "raderna": "Tillagda rader utan package-lock.json och utan kvittomappen. 838 är prov och deras hjälpfil.",
+  "syns": "Ingenting för ägaren än. Dörren är prövad utifrån med paketnamnen, på plats 2 som kommandot inte bakar: kort 1 ur paketet och ett framräknat kort 2 blev omkring 29 500 byte var och gick att läsa igen, med handen som lägst 0,12 mm över filten mellan rutorna. En annan docka och ett id som inte är en nyckel nekas. kontakt.ts, figurmodellens egna filer och kommandot är stängda utifrån.",
+  "matt_pa_den_riktiga_dockan": {
+    "kommando": "node innehall/dockor/prova-docka.ts <basdockans 3D-fil> <mapp med uppackat paket> <mapp för utdata> --namnlista <fil utanför Git>: slutkod 0, Allt är inom gränserna. 154 sekunder",
+    "vad": "Femton bakade filer, lästa igen. Tabellen per fil står i del-kommandot.json och är oförändrad utom raden dealerns kort 1.",
+    "handen_over_filten_mm": "Aldrig under, i någon ruta eller mellan rutorna. Lägst 0,00, för dealerns kort 1 mellan rutorna och för det framräknade kort 2 på plats 7",
+    "fran_figurmodellen_mm": "Högst 0,010 i rutor som inte är lyfta. Gränsen är 0,1",
+    "skarvar_mm": "Högst 0,007, mellan 20 ändar i A2.3. A2M 0,002 och A3 högst 0,003",
+    "dealerns_kort_1": "Tre extra rutor, och handen lyft 2,78 mm i dem. Före rättningen 2,65 mm, och då 0,015 mm under filten",
+    "hem_till_skon": "Handen är aldrig under filten, heller inte i det framräknade kort 2. Plats 1 och 4: som lägst 1,54 och 1,62 mm över, utan lyft. Plats 7: lyft högst 0,28 mm, och 0,31 mm i det framräknade kort 2. Ingen har tittat på hur rörelsen ser ut",
+    "latta_dockan": "407 388 byte, 28 772 trianglar, 81 leder, 51 former, inga bilder. Lederna är på samma plats, och handen är inte under filten i någon av de femton filerna"
+  },
+  "packningen": {
+    "storlek": "12 686 till 31 567 byte per fil. En hel giv till en spelare är omkring 30 kB, 454 till 468 byte per ruta",
+    "webblasaren": "Edge utan fönster på den här datorn, 60 läsningar per fil: median 1,3 till 3,3 ms, första läsningen 1,3 till 4,5 ms och en gång 20 ms. Med processorn bromsad fyra gånger: median 5 till 25 ms, första läsningen högst 37 ms. En ställning tar 0,1 till 0,3 ms, bromsad 0,6 till 1,7 ms",
+    "node": "1,4 till 5,3 ms per fil, det snabbaste av 50 varv",
+    "slutsats": "Valet att packa i bakningen och packa upp med webbläsarens egen funktion håller. En riktig telefon är inte mätt."
+  },
+  "langfingrets_grans": {
+    "hur": "Tillfälligt skript, borttaget. Den neutrala dockan med provpersonens påhittade uppgifter i minnet, läget person, fem hela givar: kort 1 till plats 1, 4 och 7 och dealerns kort 1 och 2.",
+    "utfall": "Gränsen nås. 14 grader i stället för 24 flyttar fingret högst 9,3 mm, 23 och 25 grader flyttar det 0,95 mm.",
+    "racker_inte": "På plats 4 vill fingret böjas till mellan 35 och 40 grader. Vid 24 stannar det omkring 10,7 mm från dit. Det gäller den neutrala dockans händer, inte en persons.",
+    "skar_fingrarna_varandra": "Nej, varken vid 24 eller 14 grader, i varannan ruta av de fem givarna. Minst 1,2 mm mellan långfinger och ringfinger, och 4,0 mm mellan pekfinger och långfinger. Mätningen är prövad: ett pekfinger som vreds in i långfingret hittades.",
+    "laget_docka": "Den neutrala dockan i sitt eget läge använder inte gränsen."
+  },
+  "sekretess": "Ledarens lokala namnkoll: 0 hårda och 0 mjuka träffar. Namnlistan mot de uppackade bakade filerna, filnamnen och den lätta dockan: 0 träffar. Inga lokala sökvägar, id:n för molnresurser eller hemligheter i leveransens filer. Inget filnamn ur paketet med siffra eller bindestreck finns i dem.",
+  "rattat": [
+    "baka.ts: dealerns kort 1 var 0,015 mm under filten mellan de tre lägen som bakningen prövade. Intill en extra ruta prövas nu 31 lägen per steg, och lyftet tas högst fyra gånger större per försök.",
+    "baka.test.ts: ett nytt fall mäter 129 lägen i ett steg med extra rutor. Med de tre gamla lägena faller det, med handen 0,108 mm under.",
+    "innehall/rigg/LAS-MIG.md: i vilken ordning provaRorelse och baknyckel används, och att nyckeln inte räcker som filnamn."
+  ],
+  "kvar": [
+    "Filerna och den lätta dockan ligger kvar i <mapp för utdata>. Allt annat tillfälligt är borttaget.",
+    "Insamlingens rutor har fält som ingen fryst kod läser. De jämförs inte.",
+    "Läget person är bara prövat på provdockan och på den neutrala dockan.",
+    "Marginalen är liten: det framräknade kort 2 på plats 7 och dealerns kort 1 ligger mindre än 0,01 mm över filten som lägst."
+  ],
+  "till_ledaren": [
+    "Leveransen är 2 497 rader. Planen säger att läget person i latt.ts går till en senare leverans över 1 500 rader. Det är inte gjort: läget är färdigt och prövat, och att ta bort det sparar bara en mindre del. Säg till om det ska ut.",
+    "Under hopsättningen skrev ett sökkommando ut filnamn ur paketet i agentens egen logg, också några ur den parkerade mappen. Inget av det finns i arbetskopian, i kvittona eller i utmappen. Loggen ligger bara på den här datorn.",
+    "Långfingrets gräns på 24 grader stoppar fingret innan det når kortet på den neutrala dockan. Titta på greppet vid skon när den första persondockan bakas.",
+    "Raden i motion_bakes har ingen skrivande dörr. bakad lämnar fälten som ett värde, och 5a sparar dem i innehall/dockor/lagring.ts.",
+    "provaRorelse nekar nyckeln som bakad kräver som id. Den som sparar en bakning prövar först och byter sedan id. En egen plats för nyckeln vore enklare.",
+    "helGiv prövar inte att kedjan börjar vid skon. Kommandot prövar det själv, men bakad gör det inte.",
+    "Namnlistans läsning finns nu både här och i innehall/rorelser/ta-in.ts. Den bör bli en dörr.",
+    "PR 2 läser @scout/innehall-rigg/bakfil och använder stallningVid. En egen övergång mellan rutorna gör mätningen mellan dem ogiltig. Titta där på dealerns kort 1, där handen lyfts 2,78 mm.",
+    "Omflyttningen av bildens delar och borttagningen av mörka streck behöver en egen leverans innan den första persondockan görs lätt."
+  ]
+}

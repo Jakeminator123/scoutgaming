@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "F10-G1",
+      "allvar": 4,
+      "fil": "innehall/rigg/baka.ts",
+      "vad": "Bakningen nekar alla kort som dealern drar själv: kort 3, 4, 5, 6 och 7. Varje runda där dealern tar ett kort till saknar alltså en bakad rörelse. Taket för lyftet i de extra rutorna (HOGSTA_HOJNING, 5 mm) räcker till dealerns kort 1 men inte till dem. Det står inte i något kvitto. Planen skjuter bara upp dem som hel giv, och kommandot bakar bara dealerns kort 1 och 2, så ledaren får inte veta att klippen inte går att baka.",
+      "bevis": "Alla 315 hela, tolkade klipp i paketet utom de parkerade bakades på den neutrala dockan med skapaBakare och bakad. 310 gick igenom och 5 nekades, alla ge-kort från A2M till A1 med dealerns kort 3 till 7: ff9476f28eb6, 845104bbaf86, f424f5e03441, cd8827832760 och 87c192a5c933. Felet är detsamma varje gång: \"Handen går under filten mellan ruta 8 och 9, och två omgångar extra rutor räcker inte.\" Paketet har inget annat klipp för de korten. Mätt på kort 3: 13,3 mm under filten utan extra rutor och 5,3 mm med dem. Lyftet som behövs är 5,36 mm. Med taket 6 mm går kort 3 igenom, och med en omgång rutor till (KORTAST_STEG 0,125) går det igenom med 3,76 mm lyft och dealerns kort 1 med 0,37 mm i stället för 2,79. De 364 delarna och framräknade kort 2 till 7 på alla sju platser går igenom.",
+      "forslag": "Tillåt en tredje omgång extra rutor (KORTAST_STEG 0,125) i stället för att höja taket: då blir lyftet mindre också för dealerns kort 1. Rätta meningen i felet och provet som väntar på den. Lägg dealerns kort 3 till 7 i valjProv i innehall/dockor/prova-docka.ts, bakade som egna klipp från A2M till A1, kör kommandot igen och skriv talen i kvittot. Görs det inte här ska det stå under till_ledaren att de fem klippen nekas."
+    },
+    {
+      "id": "F10-G2",
+      "allvar": 3,
+      "fil": "innehall/rigg/prov/baka.test.ts",
+      "vad": "Provet \"person: varje led är inom 0,1 mm från figurmodellen\" prövar inte det som skiljer läget person från läget docka. Fotstödet, armbågens lyft och ärmens väg över sargen är alla noll i provets tre spår och med längden 173 cm, så de kan försvinna ur bakningen utan att något prov blir rött. Planen säger att läget person prövas på provdockan. Också kolumnen footrest_mm prövas bara med värdet noll.",
+      "bevis": "fotstod(173) är 0, och lyftkurva och planeraSarg ger högst 0 för vila, ge-kort och lag-hand. Fem ändringar i baka.ts, en i taget och bara i minnet, gav noll röda fall i baka.test.ts, bakfil.test.ts och bakrad.test.ts: fotstödet satt till 0, sargRad struket, lyftet satt till noll, alla tre på en gång, och footrest_mm räknat med 1000 i stället för 10. Koden i sig är rätt för fotstödet och lyftet: med längden 160 cm och vänster hand vid skon mitt i klippet var lyftet 4 cm, fotstödet 91 mm och avståndet till figurmodellen 0,003 mm.",
+      "forslag": "Kör personfallet också med en längd som ger fotstöd, till exempel 160 cm, och med ett spår där vänster hand är vid skon mitt i klippet och en handled går fort över sargen. Kräv först att fotstödet, det största lyftet och den största sargvinkeln inte är noll, så att provet inte kan bli tomt igen. Pröva footrest_mm mot fotstödet i millimeter för samma längd i bakrad.test.ts."
+    }
+  ]
+}
