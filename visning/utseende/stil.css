@@ -205,3 +205,61 @@
     outline-offset: 2px;
   }
 }
+
+/* Spåret, fyllningen och handtaget i Reglage, som sätter --andel (0 till 1). Hela fältet är 44 px att trycka på.
+   Med tvingade färger syns webbläsarens eget reglage. */
+@utility reglage {
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  border-radius: var(--radius-sm);
+  accent-color: var(--color-accent);
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+
+  @media (forced-colors: none) {
+    --handtag: 1.25rem;
+    /* Handtagets mitt går från en halv handtagsbredd in till en halv före slutet. */
+    --fyllt: calc(var(--handtag) / 2 + var(--andel, 0) * (100% - var(--handtag)));
+    appearance: none;
+    background: transparent;
+
+    &::-webkit-slider-runnable-track {
+      height: 0.25rem;
+      border-radius: 999px;
+      background: linear-gradient(to right, var(--color-accent) var(--fyllt), var(--color-faltkant) var(--fyllt));
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: var(--handtag);
+      height: var(--handtag);
+      margin-top: calc((0.25rem - var(--handtag)) / 2);
+      border-radius: 999px;
+      background: var(--color-skrift);
+    }
+
+    &::-moz-range-track {
+      height: 0.25rem;
+      border-radius: 999px;
+      background: var(--color-faltkant);
+    }
+
+    &::-moz-range-progress {
+      height: 0.25rem;
+      border-radius: 999px;
+      background: var(--color-accent);
+    }
+
+    &::-moz-range-thumb {
+      width: var(--handtag);
+      height: var(--handtag);
+      border: 0;
+      border-radius: 999px;
+      background: var(--color-skrift);
+    }
+  }
+}

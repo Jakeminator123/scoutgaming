@@ -1,0 +1,22 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "en:en-1",
+      "hur": "Köpvalet har ett obligatoriskt fält plan: planens avtryck, som inte syns. Det räknas med i avtryck(), så krysset faller när planen byts, också om ord och pris är desamma. Provet har ett fall med samma ord och pris men en ny plan, och det föll när fältet togs bort ur avtryck(). LAS-MIG.md säger vad fältet är till för."
+    },
+    {
+      "id": "en:en-2",
+      "hur": "Provet av ritningen kräver att Knapp får laddar={kop.laddar} och att ett ja som har fallit töms. Raderna togs bort en i taget ur prisruta.tsx, och provet föll båda gångerna. prov_som_faller i del-delarna.json är rättad."
+    }
+  ],
+  "avvisade": [],
+  "provat_for_hand": "Tillfällig sida på port 4610 i Edge, 1280 och 390 px breda: ett ja för en dealer föll vid byte till en annan med samma ord och pris, och kom inte tillbaka vid byte tillbaka. Tre tryck gav ett köp. Inga konsolfel. Sidan är raderad.",
+  "kvar_for_ledaren": [
+    "Den som använder Prisruta (6.4-5, 6.7-6 och 6.8-4) skickar planens avtryck ur planera som plan, samma avtryck som köpet skickar till servern. Typen i plan.md avsnitt 3 är från före rättningen och saknar fältet.",
+    "Proven av ritningen läser källtexten, inte en webbläsare. Att ett andra tryck stoppas är provat för hand.",
+    "Det som står under till_ledaren i del-delarna.json och hopsattning.json gäller fortfarande."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Gröna var för sig efter rättningen: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts och node verktyg/prov.ts visning/utseende (42 av 42). npm run typer föll en gång, på en genererad fil om den raderade provsidan. Den genererade mappen togs bort, och omkörningen var grön. node verktyg/prov.ts ytor/webb är inte körd, eftersom inget där är ändrat.",
+  "bygg": "npm run bygg kördes en gång efter rättningen: grönt."
+}
