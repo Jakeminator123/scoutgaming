@@ -1,6 +1,6 @@
 # Etapp 4, steg 3 till 7: samlad plan
 
-**Slutsats: planerna går att bygga efter, och 62 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: bolagen och spelbordet byggs i arbetskopior.
+**Slutsats: planerna går att bygga efter, och 69 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: publiceringen och spelbordet byggs i arbetskopior.
 
 - Detaljerna står i [dorrar.md](dorrar.md) och `plan-3.md` till `plan-7.md`. Säger de olika gäller `dorrar.md`. Svaret på varje fynd står i `slut.json`.
 - Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-5-filer/` och `steg-7-a/`.
@@ -20,7 +20,7 @@
 | **6 Spelbordet** | 15 | Del 0, A till D och F byggs mot minneslagret i en arbetskopia. Proven som behöver ett utlagt spel, och stegets PR, väntar på publiceringen. |
 | Resten av **7** | 6 av 10 | Inte påbörjat. |
 
-- **62 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, 8 av steg 4:s 15 (konton), 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
+- **69 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, steg 4, 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
 - **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361) och steg 3 (#1364).
 - **En röd hemlighetskontroll stoppar inte längre en merge.** Ägaren 30 december: "Koppla bort gitguardian". GitGuardian är ingen obligatorisk check. Blir den röd läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts`. Det som fälldes i steg 1 var kod utan hemligheter: två tilldelningar till `username` och `password` efter varandra, och en nyckel `password` med en variabel som värde.
 
@@ -70,9 +70,7 @@ Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje r
 | Steg 3 | Steg 6 och 7 | Tillträdet (steg 7) prövar spelarens valuta mot spelets före första insatsen, och steg 6 har ett prov av det. Plånboken prövar inte valutan när insatsen dras, så utan prövningen faller avräkningen på `settlements_game_currency`. |
 | Steg 3 | Steg 6 | Alla spelare i en runda avräknas i samma transaktion, och steg 6 behåller den egna frågan i N21. Annars ger `kontrolleraBocker` fel mitt i en runda. |
 | Steg 3 | Etapp 7 | Står spelservern still mer än ett dygn mitt i en runda ger `kontrolleraBocker` slaget `insats_utan_avrakning` tills rundan är avräknad. Det är avsiktligt, och larmet ställs efter det. |
-| Steg 4 konton | Före utdelningen av `chief` | `chief` har rätten `konto.bjud_in`, och den enda roll som går att bjuda in är `admin`. En chief kan alltså skapa en administratör. I dag delas rollen inte ut. |
-| Steg 4 konton | Steg 4 bolag | En stulen session kan fördröja sin egen återkallelse (allvar 2). Mäts igen när bolagens kommandon finns. |
-| Steg 4 konton | Etapp 5 (5.0 PR 2) | `klientadress` ger plattformens egen adress, aldrig första värdet i en rå `x-forwarded-for`. |
+| Steg 4 bolag | Steg 8 | Spelarens utloggning låser bara sessionens rad och är inte mätt med många kommandon igång. Scouts och bolagets folk är mätta: med kontots lås tar utloggningen 17 ms i stället för 15 s. Mäts för spelaren när spelserverns kommandon finns. |
 | Steg 4 konton | Etapp 5 (5.0 PR 3b) | `begarNyttLosenord` svarar långsammare när kontot finns, eftersom svaret väntar på mejlet (allvar 2). |
 | Steg 4 konton | Etapp 5 | En rutt som skickar mejl efter commit fångar själv ett fel och svarar att ändringen är sparad. Annars blir svaret 503 fast ändringen finns. |
 | Steg 4 konton | Steg 6 | `lasOmAktor` anropas inte efter en sparpunkt som kan rullas tillbaka. |
@@ -82,7 +80,8 @@ Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje r
 | Steg 5 filer | Etapp 6 steg 3 | En fil som laddades upp men aldrig registrerades syns bara i `studio.upload_permits`. Raderingen av en person läser också de raderna, och det behöver en ny funktion i dörren. Ett tillstånd som gavs före raderingen väntas in eller nekas. |
 | Databasfil `003` | Etapp 5 (`provaScen`, 5.1 PR 3a och 5a) | Databasen prövar inte innehållet i en scen. `provaScen` läser det efter skrivningen, i samma transaktion, och rullar tillbaka om något saknas. |
 | Databasfil `003` | Egen lapp | En fil som en låst scen visar kan falla ur `studio.scene_files`. Installationsplanen upptäcker inte en borttagen trigger för `scene_locks_*`. |
-| Databasfil `003` | Etapp 5 F6 | En scen av slaget stillbild har tomt schema och tom bakning. Det ska gå ihop med låsen och med `scene_bake_exists`, som kräver att bakningen finns. |
+| Databasfil `060` (5.1 F6) | Egen lapp | En stillbild, en bakgrund eller en annan fil i en låst scen faller ur `studio.scene_files` om den görs till underlag. Ett intag ska lägga in en egen fil som underlag. |
+| Hälsan (#1371) | Etapp 5 (5.0 PR 3a) | Hälsan svarar på varje adress, så ett 200 därifrån visar inte att `PUBLIK_ADRESS` är rätt. Första vanliga rutten får ett prov genom Next av det. |
 
 ## De fem största riskerna
 

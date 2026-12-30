@@ -414,7 +414,7 @@ Sannolikhet (S) och påverkan (P) 1–5, **skattat**.
 
 | Risk | S | P | Åtgärd |
 |---|---:|---:|---|
-| Etapp 4 är byggd till 62 % (steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och delar av steg 7 ligger på `main`, 30 december), och en dörr i resten kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
+| Etapp 4 är byggd till 69 % (steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och delar av steg 7 ligger på `main`, 30 december), och en dörr i resten kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
 | Två Next-appar på samma domän: fel adress vid vidareskick eller sidor som krockar | 3 | 4 | Vidareskick till inloggningen använder full adress ur `PUBLIK_ADRESS`. Webbläsarprov i PR 4 |
 | Realtidskanalen ligger i webbens projekt och har också webbens databasadress i sin miljö | 2 | 4 | Kanalen läser den aldrig, och den behöver ingressens hemlighet ändå. Ledaren avgör om den ska flyttas |
 | CSP stoppar film, 3D eller scenytans motor | 4 | 3 | Regeln bor i en funktion, behoven står samlade i avsnitt 4, och varje PR som använder ett av dem provar det |
