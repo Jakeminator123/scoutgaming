@@ -1,0 +1,41 @@
+{
+  "kontroll": "npm run kontroll: grön, slutkod 0 (744 prov, varav 743 gröna och 1 tillåtet överhoppat: storlek per commit, som kräver en basgren. 696 databasprov i 79 filer). Efteråt är bara två meningar i LAS-MIG.md ändrade, och npm run form, granser och lint är körda igen: gröna.",
+  "bygg": "npm run bygg: grön, slutkod 0.",
+  "prov": {
+    "filer": 3,
+    "fall": 30,
+    "korningar": 3,
+    "not": "node verktyg/prov.ts innehall/rorelser: 30 av 30 gröna tre gånger i rad, inga överhoppade, 21 till 26 sekunder medan hela kontrollen gick samtidigt."
+  },
+  "rader": 1304,
+  "rader_not": "Tillagda rader utan package-lock.json (11) och kvittona: 549 rader kod, paketfil och LAS-MIG.md, och 755 rader prov med provspår. 3 rader är borttagna, alla i granser.json.",
+  "syns": "Inget på en sida. Från repots rot: node verktyg/prov.ts innehall/rorelser",
+  "dorren_provad": [
+    "Ett anrop från repots rot, bara genom paketens namn, så som F10 ska använda dem. Källan var provens påhittade spår. Kort 2 på plats 1, 2, 4 och 7 räknades fram med båda vägarna hem, och marker in ur marker ut. provaRorelse gav inga brister.",
+    "Varje rörelse gick sedan ruta för ruta genom figurmodellen på provdockan: poseOfFrame, lyftkurva och planeraSarg. Alla tal är ändliga och båda handlederna ligger på sina mål i varje ruta. Handens största steg i ett framräknat kort 2 var 37 mm per ruta, på plats 7.",
+    "Typerna Spar i rorelser och i rigg/figur går att lämna åt båda hållen, och poseOfFrame tar emot rutorna utan omvandling. Prövat med npx tsc i en tillfällig fil som är borttagen.",
+    "omvag.ts och provspåren går inte att nå utifrån."
+  ],
+  "rattat": [
+    "LAS-MIG.md: två regler som bara stod i ett kvitto. Kortet behåller källans höjd, och en källa där vänster hand lägger kortet får aldrig användas."
+  ],
+  "kontrollerat": [
+    "npm install är kört och länken till paketet finns. package-lock.json ändrades inte av det.",
+    "Byggarnas punkter: LAS-MIG.md stämmer med harled.ts och omvag.ts, och provaRorelse körs redan på varje framräknad rörelse i harled.test.ts.",
+    "Kontrollen av namn: 0 hårda och 0 mjuka träffar. Sökning efter lokala sökvägar, adresser, id:n och hemligheter: inget.",
+    "Diffen har bara innehall/rorelser, tre rader i granser.json, det egna paketet i package-lock.json och kvittona."
+  ],
+  "kvar": [
+    "Vägen hem till skon är räknad och ställd på provdockan med påhittade spår, men ingen har sett den på en riktig docka. Det är första provet i F10.",
+    "Proven är bara körda på Windows. Linux provas första gången i CI.",
+    "npm run lint svarade en gång med slutkod 1 efter ändringen i LAS-MIG.md. Utskriften var inte sparad, så orsaken är okänd. De elva körningarna direkt efter var gröna utan att något ändrats. Troligen datorns last."
+  ],
+  "till_ledaren": [
+    "granser.json, tre rader strukna ur vantar och inget annat: \"innehall/rorelser/format.ts\", \"innehall/rorelser/kontroll.ts\", \"innehall/rorelser/prov\".",
+    "package-lock.json, 11 rader tillagda och inga andra ändrade: paketet innehall/rorelser och länken node_modules/@scout/innehall-rorelser. De står ordagrant i del-formatet.json. Inget nytt paket.",
+    "F10 behöver games spår, och de ligger inte i den frysta kopian. Lägg dem i en mapp utanför repot före F10. De har personnamn i id:n och filnamn.",
+    "F10 tittar först på plats 1 hand 4 kort 7: där går handen fortast, upp till 78 mm per ruta i games tempo.",
+    "5a stryker de fält i games spår som formatet inte känner till. Listan står i del-formatet.json. F10 måste göra samma sak om den läser spåren före 5a, annars nekar provaRorelse dem.",
+    "Den som väljer källor (F10 och 5a) får aldrig ta dealerns kort 2, som läggs med vänster hand. Koden flyttar alltid höger hand och märker det inte."
+  ]
+}

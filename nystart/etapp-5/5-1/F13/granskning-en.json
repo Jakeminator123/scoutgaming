@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "F13-1",
+      "allvar": 3,
+      "fil": "innehall/rorelser/omvag.ts",
+      "vad": "Omvägen kan ha sin topp två rutor före landningen (TOPPAR på rad 15 börjar på 2), och valet på rad 120 ser bara till högsta farten, inte till hur tvärt handen stannar. På riktiga spår ligger kortet då på filten nära 9 cm fel två rutor före släppet, rycks i sidled in på sin plats med full fart och stannar tvärt. Axlarna rycks med lika fort. Det gäller vanliga delningar: hand 2 på plats 1, 2 och 6. I games bromsar samma omväg in mot målet, och det beteendet har tappats. Kvittot redovisar bara högsta farten (61 mm per ruta), och där syns det inte.",
+      "bevis": "Körd utanför repot mot games riktiga spår (avtrycken stämmer med den frysta listan), hel giv ur platsens kort 1. Kortets steg de fyra sista rutorna, i mm: P2H2C1 21, 17, 44, 45 och sedan stilla. Games styrpunkter i giv.ts ger 45, 45, 19, 8 för samma mål, och källans sista steg är 5. P1H2C1: 31, 26, 50, 48, mot games 49, 45, 40, 19 och källans 12. Kortet är 0,1 mm över filten hela tiden. Axeln flyttar sig 42 och 43 mm per ruta de två sista rutorna till P2H2C1, mot högst 20 i källan. Sista steget är 20 mm eller mer i 14 av 196 lägen. Proven kan inte se det: harled.test.ts rad 102 tillåter 0,75 gånger omvägen i en enda ruta, och med provspåren blir sista steget aldrig mer än 8 mm.",
+      "forslag": "Låt TOPPAR börja på 4. Prövat i en tillfällig kopia mot samma spår: alla 196 lägen går fortfarande, sista steget blir högst 20 mm (P1H2C1 18), och högsta farten är oförändrad, 61 mm. Med 5 som minst blir det högst 18 mm. Lägg ett prov i omvag.test.ts som kräver att omvägens sista steg före landningen är en liten del av dess största, så att det faller med 2 och 3."
+    },
+    {
+      "id": "F13-2",
+      "allvar": 3,
+      "fil": "innehall/rorelser/harled.ts",
+      "vad": "Den nya vägen hem till skon för höger hand genom skon och genom vänster hand för alla sju kort till plats 1 hand 4. Flytten tonas bort så långsamt (rad 89) att handen fortfarande är långt ute åt skons håll när den passerar den. Inget nekas och provaRorelse godkänner alla sju. Varken planen eller kvittona nämner händerna mot varandra eller mot skon: det som lämnas till F10 är grepp, armbåge, hand mot filt och andra kort. Kvittot säger att alla 392 lägen går.",
+      "bevis": "Körd utanför repot mot games riktiga spår, hel giv ur plats 1 kort 1, landning i ruta 36. Minsta avståndet mellan händernas fingerben efter landningen är 1 till 8 mm för P1H4C1 till C7, under 20 mm i 3 till 7 rutor var. Källan har 108 mm. Höger hands punkter ligger inne i skons mått ur matt.ts i ruta 48 till 52 för P1H4C7, upp till 29 mm djupt, och i minst en ruta för vart och ett av de sju korten. Källan och alla andra lägen på plats 1 till 3 har 0. Överlappet till samma plats går fritt från skon. Provspåren visar det inte: där är händerna som närmast 53 mm från varandra och ingen punkt är i skon.",
+      "forslag": "Pröva vägen hem mot skons mått (de finns redan i argumentet matt) och mot vänster hands punkter. Går handen för nära: tona bort flytten fortare eller lyft handen över, och neka i klartext om inget räcker. Lägg ett prov med en källa vars hemväg går nära skon. Görs det inte här: skriv P1H4 i hel giv i LAS-MIG.md och under till_ledaren, så att F10 och 5c inte bakar de sju klippen."
+    },
+    {
+      "id": "F13-3",
+      "allvar": 3,
+      "fil": "innehall/rorelser/harled.ts",
+      "vad": "En hel giv utan handbyte godtas tyst och räknas som ett överlapp (rad 81: handbyte ?? 0). Då flyttas kortet redan i skon, medan vänster hand håller i det, och glider ur handen. Samma sak händer med dealerns kort 2, som läggs med vänster hand och därför saknar handbyte: LAS-MIG.md säger att koden inte ser skillnaden. provaRorelse godkänner både källan och den felaktiga rörelsen. Planen säger att en hel giv bär handbytets ruta, och hellre stopp än en hand som släpper fel. Rörelsens fält fylls i för hand vid intaget i F10 och 5a, så felet är lätt att göra och syns först på dockan.",
+      "bevis": "Riktigt spår, plats 1 kort 1 med handbyte null, flyttat till P1H2C1: kortet är 78 mm fel i ruta 13, där det lämnar skon, och 151 mm fel i handbytet, medan vänster hand inte har flyttats alls. provaRorelse svarar med en tom lista för båda. Samma sak med provspåret helGiv: 88 mm. Dealerns kort 2 som källa till DC4: kortet glider 163 mm ur vänster hand, och till DC7 307 mm, också det utan en enda brist.",
+      "forslag": "Spåret säger redan vilket det är: leavesShoe kommer före landningen i en hel giv och efter den i ett överlapp. I alla riktiga givar jag läste, också dealerns kort 2, finns fältet. Neka i flyttaKort när leavesShoe är mindre än landning och handbyte är null, och lägg samma brist i kontroll.ts för kort. Det stoppar båda fallen. Lägg ett prov för vart och ett, och ändra meningen i LAS-MIG.md om att koden inte ser skillnaden."
+    }
+  ]
+}
