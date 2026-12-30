@@ -29,6 +29,12 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
 - En spärr nekar med `23514` och regelns namn, som blir `Lagringsfel.regel`. Spärrarna kör med anroparens rätt, så varje roll som skriver behöver läsrätt på det spärren läser.
+- Det en scenversion pekar på är fast, också mot nya rader (`003`). En rad till i `studio.motion_schedule_items` eller `studio.motion_bakes` nekas när en scenversion pekar på versionen. Fler klipp eller bakade rörelser skrivs som en ny version av schemat eller bakningen, och en ny scenversion.
+- De raderna och scenversionen skrivs i READ COMMITTED, som `transaktion()` gör. I en ögonblicksbild (REPEATABLE READ, SERIALIZABLE) nekas de alltid med `scene_lock_read_committed`, eftersom den inte ser det som sparades efter att den togs.
+- Spärrarna i `003` tar transaktionslås: klass 5 är rörelseschemats version och klass 6 bakningens. Klass 1 till 4 står i [dörrarna](../../nystart/etapp-4/dorrar.md), avsnitt 3.3.
+- En transaktion skriver i låsens ordning: schemats rader, sedan bakningar, sist scenversionen. I en annan ordning kan två transaktioner vänta på varandra. Databasen fäller då den ena med `40P01`, och den försöks om.
+- Spärrarna i `003` gör innehållet fast, de prövar det inte. Den som låser en scen läser innehållet efter att scenversionen är skriven, i samma transaktion, och rullar tillbaka om något saknas.
+- Löftet gäller raderna, inte filerna de pekar på. En fil faller fortfarande ur `studio.scene_files` när den begärs bort eller görs till underlag.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
 - Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Krockar två PR:er på en rad räknas summan om, provet säger vilken den är.

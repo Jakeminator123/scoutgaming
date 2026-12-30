@@ -161,6 +161,8 @@ BEGIN
   GRANT SELECT ON studio.rigs, studio.dealers, studio.motions, studio.motion_versions,
     studio.motion_schedules, studio.motion_schedule_items TO dealerworker;
   GRANT SELECT, INSERT ON studio.motion_bakes TO dealerworker;
+  -- Spärren scene_locks_bake läser kolumnerna när dealerworkern lägger till en bakning.
+  GRANT SELECT (dealer_id, dealer_version, bake_version) ON studio.scene_versions TO dealerworker;
   -- Allt utom granskningen. En ny version väntar alltid på att en person godkänner den i studion.
   GRANT SELECT, INSERT (dealer_id, version, rig_id, source_asset_id, play_desktop_asset_id, play_mobile_asset_id, hand_profile,
     hand_profile_version, source_height_mm, scene_height_mm, footrest_mm, profile_revision, code_version, created_at)

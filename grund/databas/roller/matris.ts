@@ -169,7 +169,12 @@ export const MATRIS: Matris = {
     webb: { SELECT: ['id', 'label', 'status'] },
     studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'draft', 'revision', 'status'] },
   },
-  'studio.scene_versions': { webb: { SELECT: true }, studio: { SELECT: true, INSERT: true } },
+  'studio.scene_versions': {
+    webb: { SELECT: true },
+    studio: { SELECT: true, INSERT: true },
+    // Spärren scene_locks_bake läser kolumnerna när dealerworkern lägger till en bakning.
+    dealerworker: { SELECT: ['dealer_id', 'dealer_version', 'bake_version'] },
+  },
   'studio.jobs': {
     studio: { SELECT: true, INSERT: true, UPDATE: ['cancel_requested_at', 'cancel_requested_by'] },
     dealerworker: {

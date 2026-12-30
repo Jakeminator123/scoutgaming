@@ -129,7 +129,8 @@ test('vyn ger scenens filer och inget annat', async (t) => {
   assert.deepEqual(await iVyn(pool, scen1, 2), SCEN1.map((rad) => rad.replace('bakgrund-1', 'bakgrund-2')));
   assert.deepEqual(await iVyn(pool, scen2), SCEN1.map((rad) => rad.replace('dealer-1', 'dealer-2').replace('scen-1', 'scen-2')));
 
-  // En rörelse som är bakad men inte står i scenens schema följer inte med.
+  // En rörelse som är bakad men inte står i scenens schema följer inte med. Bakningen är en ny version, eftersom den
+  // som en låst scen pekar på inte tar emot fler rader.
   await fil(pool, 961, { kind: 'rorelser', path: 'prov/extra.json' });
   await fil(pool, 962, { kind: 'rorelser', path: 'prov/dealer-1/extra.glb' });
   await laggIn(pool, 'studio.motions', { id: nyttId(963), slug: 'extra', label: 'Extra', action: 'extra' });
@@ -138,12 +139,19 @@ test('vyn ger scenens filer och inget annat', async (t) => {
      FROM studio.motion_versions v LIMIT 1`,
     [nyttId(963), nyttId(961)],
   );
+  const scenens = 'FROM studio.motion_bakes b JOIN studio.scene_versions s USING (dealer_id, dealer_version, bake_version) WHERE s.scene_id = $1 AND s.version = 1';
+  await pool.query(`INSERT INTO studio.motion_bakes SELECT (jsonb_populate_record(b, '{"bake_version": 2}')).* ${scenens}`, [scen1]);
   await pool.query(
-    `INSERT INTO studio.motion_bakes SELECT (jsonb_populate_record(b, jsonb_build_object('motion_id', $1::uuid, 'asset_id', $2::uuid))).*
-     FROM studio.motion_bakes b JOIN studio.scene_versions s USING (dealer_id, dealer_version, bake_version) WHERE s.scene_id = $3 AND s.version = 1 LIMIT 1`,
-    [nyttId(963), nyttId(962), scen1],
+    `INSERT INTO studio.motion_bakes
+     SELECT (jsonb_populate_record(b, jsonb_build_object('bake_version', 2, 'motion_id', $2::uuid, 'asset_id', $3::uuid))).* ${scenens} LIMIT 1`,
+    [scen1, nyttId(963), nyttId(962)],
   );
-  assert.deepEqual(await iVyn(pool, scen1), SCEN1);
+  await pool.query(
+    `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, '{"version": 3, "bake_version": 2}')).*
+     FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+    [scen1],
+  );
+  assert.deepEqual(await iVyn(pool, scen1, 3), SCEN1);
 });
 
 /** Lägger in en kopia av den första raden i urvalet, med några värden utbytta. */

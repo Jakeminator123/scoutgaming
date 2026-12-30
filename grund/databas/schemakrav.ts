@@ -10,6 +10,7 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   // ==== Steg 1: baslinjen (001 till 009) ====
   1: 'a3f075dd117fa5aaf2a01a61844ee4a4fc99f91a71c046f95c96c6d2864258cc',
   2: '888ec0001add0dc5cf38e7ef9860d2d5f8849a888f7bed8d7b48755a2045765e',
+  3: '8367350d671a1f6ddb190260785cdaec56c677cc8d471adcb167a72163a1f65d',
 
   // ==== Steg 5: publicering och filer (030 till 039) ====
   31: '3893d6c07ac4bd8d6ffc79baf5f551c1fd5625bc7ba8399a45057bca8d279b0c',
