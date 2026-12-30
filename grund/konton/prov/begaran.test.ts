@@ -140,6 +140,31 @@ test('en sökfråga går bara till rutten som har den, och bara från den egna s
   }
 });
 
+test('med varjeVard svarar en läsning på varje värd, men resten av prövningen gäller', () => {
+  const krav: Begaranskrav = { ursprung: URSPRUNG, slag: 'las', varjeVard: true };
+  const annan = 'http://127.0.0.1:3000';
+  // Samma begäran nekas utan valet. Annars hade raderna under inte visat något.
+  assert.throws(() => provaBegaran(new Request(`${annan}/api/halsa`), { ...krav, varjeVard: false }), nej('nekad'));
+  for (const [adress, headers] of [
+    [`${annan}/api/halsa`, {}],
+    [`${FRAMMANDE}/api/halsa`, { host: 'annan.exempel.invalid', 'x-forwarded-host': 'tredje.exempel.invalid', 'x-forwarded-proto': 'http' }],
+    [`${URSPRUNG}/api/halsa`, { origin: FRAMMANDE, 'sec-fetch-site': 'same-site' }],
+  ] as const) {
+    assert.equal(provaBegaran(new Request(adress, { headers }), krav).vag, '/api/halsa', adress);
+  }
+  for (const [adress, val, init, kod] of [
+    [`${annan}/api/halsa`, {}, { headers: { 'sec-fetch-site': 'cross-site' } }, 'nekad'],
+    [`${annan}/api/halsa`, {}, { headers: { 'next-action': 'prov' } }, 'nekad'],
+    [`${annan}/api/halsa?visa=allt`, {}, {}, 'felformad'],
+    [`${annan}/api//halsa`, {}, {}, 'saknas'],
+    [`${annan}/api/halsa`, {}, { method: 'POST' }, 'fel_metod'],
+    // En skrivning får aldrig valet: den prövas mot appens egen adress som vanligt.
+    [`${annan}/api/halsa`, { slag: 'skriv' }, { method: 'POST' }, 'nekad'],
+  ] as const) {
+    assert.throws(() => provaBegaran(new Request(adress, init), { ...krav, ...val } as Begaranskrav), nej(kod), `${adress} ${JSON.stringify([val, init])}`);
+  }
+});
+
 test('prövningen rör varken kroppen, kakan eller de andra huvudena', async () => {
   const begaran = new Request(`${URSPRUNG}/api/chef/konton?sida=2`, {
     method: 'POST', headers: { ...EGNA, 'content-type': 'application/json' }, body: '{"steg":3}',

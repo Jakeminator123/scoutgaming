@@ -37,15 +37,21 @@ const franAnnanSajt = (huvuden: Headers): boolean => ![null, 'same-origin', 'non
 export function provaBegaran(begaran: Request, krav: Begaranskrav): { vag: string; sok: URLSearchParams } {
   const url = new URL(begaran.url);
   const { headers: huvuden } = begaran;
-  if (url.origin !== krav.ursprung) throw new KontoFel('nekad');
-  provaVard(huvuden, krav.ursprung);
+  // Med varjeVard prövas varken värd eller ursprung. Resten gäller som vanligt: metod, väg, sökfrågor och en annan sajt.
+  const egen = krav.varjeVard !== true || krav.slag !== 'las';
+  if (egen) {
+    if (url.origin !== krav.ursprung) throw new KontoFel('nekad');
+    provaVard(huvuden, krav.ursprung);
+  } else if (huvuden.has('next-action')) {
+    throw new KontoFel('nekad');
+  }
   provaVag(url.pathname);
   if (url.username || url.password || url.hash) throw new KontoFel('saknas');
   if (!METODER[krav.slag].includes(begaran.method)) throw new KontoFel('fel_metod');
 
   const strangt = krav.slag === 'skriv' || krav.egetUrsprung === true;
   const ursprung = huvuden.get('origin');
-  if (ursprung === null ? strangt : ursprung !== krav.ursprung) throw new KontoFel('nekad');
+  if (egen && (ursprung === null ? strangt : ursprung !== krav.ursprung)) throw new KontoFel('nekad');
   if (strangt ? franAnnanSajt(huvuden) : huvuden.get('sec-fetch-site') === 'cross-site') throw new KontoFel('nekad');
   provaSok(url.searchParams, krav.sok ?? []);
   return { vag: url.pathname, sok: url.searchParams };
