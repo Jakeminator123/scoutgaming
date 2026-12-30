@@ -1,12 +1,14 @@
 # Dealerworkern
 
-Jobb som gör filer och rader till scenen. Än så länge finns två kommandon, som körs för hand på den egna datorn. Inget annat paket når något härifrån: `exports` är tom.
+Jobb som gör filer och rader till scenen. Än så länge finns två kommandon, som körs för hand på den egna datorn, och det som jobben startar program med. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
 
 | Fil | Gör |
 |---|---|
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, och en låst stillbildsscen |
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na och `rad.ts` raderna som skrivs ut |
+| `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
+| `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
 
 ## Bordets fil
 
@@ -45,3 +47,29 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
 - Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInStartinnehall`.
 - Kommandot tilldelar ingen scen och lägger inte ut något spel. Vägen dit provas i `innehall/scener/prov/hela-vagen.test.ts`.
+
+## Starta ett program
+
+Alla program startas med `korProgram`, `textUr` eller `raderUr` i `steg.ts`, aldrig med `spawn` direkt.
+
+- **Miljön är tom** så när som på det programmet behöver för att starta. Workerns adresser och nycklar följer inte med. Behöver programmet något mer skrivs det i `miljo`.
+- **`mapp` är jobbets egen mapp.** Den är också programmets hemmapp och dess plats för tillfälliga filer, så att allt försvinner med jobbet.
+- **`tid` skrivs alltid ut.** Tar tiden slut, eller avbryts jobbet, dödas programmet och allt det har startat.
+- **`textUr` är för korta svar,** högst 1 MB. Växer svaret med filen tar du `raderUr`: den ger en rad i taget, och du skriver själv ut taket. Över taket är skälet `for_manga_rader`.
+- **Ett fel är ett `Stegfel`** med ett skäl. `logg` är det sista programmet skrev. Där kan filnamn stå: spara det aldrig i databasen.
+
+## Filmer
+
+| Funktion | Gör |
+|---|---|
+| `lasFilm` | Mått som filmen visas, antalet rutor, takten, om den är jämn, och om filmen har ljud. Läser hela filmen |
+| `medRutor` | Ger rutorna från och med den första till och med den sista, räknat från 0. En bit är en ruta |
+| `skrivFilm` | Skriver en H.264-film av rutor, utan ljud och utan uppgifter ur källan |
+
+- **Rutor räknas, aldrig sekunder.** Därför stämmer de också i en film med ojämn takt. En ruta långt in tar längre tid att nå.
+- **`lasFilm` tar långa filmer,** upp till omkring sju timmar med 60 rutor per sekund.
+- **`medRutor` skalar** till det mått du ger. Ta måtten ur `lasFilm`, så blir det filmens egna.
+- **Kommer det färre rutor kastar strömmen,** innan mottagaren är klar. Skriv därför alltid resultatet inne i `gor`.
+- **Bara MP4, MOV, MKV och WebM från disken.** En spellista nekas, vad den än heter.
+- **`skrivFilm` ger filen dess namn sist.** Finns filen är den hel.
+- **Flaggorna ska finnas i både FFmpeg 6.1 och 9.0.** CI har 6.1.1. Proven ligger i `prov/klick/startat/film` och kräver `ffmpeg` och `ffprobe` på datorn.

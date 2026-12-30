@@ -4,7 +4,7 @@ import type { TestContext } from 'node:test';
 import { setImmediate as steg, setTimeout as vanta } from 'node:timers/promises';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { saktDatabasfel } from '../fel.ts';
-import { SPELGRANSER, STUDIOGRANSER, transaktion } from '../transaktion.ts';
+import { pagar, SPELGRANSER, STUDIOGRANSER, transaktion } from '../transaktion.ts';
 import type { Databaspool, Fragare, Klient, Las, Rad, Transaktionsval, Tx } from '../typer.ts';
 
 const ogiltig = { name: 'Lagringsfel', kod: 'ogiltig_transaktion' };
@@ -255,6 +255,81 @@ test('en annan pool inne i transaktionen nekas och fäller den', async (t) => {
   );
   assert.equal(annan.anslutningar(), 0);
   assert.deepEqual(await rader(), []);
+});
+
+test('pagar är sant bara i arbetet, också nästlat, i en ögonblicksbild och efter en väntan', async (t) => {
+  const { pool, satser } = await bord(t);
+  assert.equal(pagar(pool), false);
+  const lofte = transaktion(pool, async (tx) => {
+    assert.equal(pagar(pool), true);
+    await satt(tx, 1);
+    await steg();
+    assert.equal(pagar(pool), true);
+    await transaktion(pool, async () => assert.equal(pagar(pool), true));
+    assert.equal(pagar(pool), true, 'det nästlade är klart, men inte det yttre');
+  });
+  assert.equal(pagar(pool), false, 'den som anropar står inte i arbetet');
+  await lofte;
+  assert.equal(pagar(pool), false);
+  assert.deepEqual(satser.slice(1), ['INSERT INTO prov.rad (n) VALUES ($1)', 'COMMIT', 'tillbaka'], 'inget av svaren frågar databasen');
+  await transaktion(pool, async () => assert.equal(pagar(pool), true), { lage: 'las' });
+});
+
+test('pagar är falskt för en annan pool, och frågan fäller inte transaktionen', async (t) => {
+  const { pool, rader } = await bord(t);
+  const annan = avlyssna(pool);
+  await transaktion(pool, async (tx) => {
+    assert.equal(pagar(annan.pool), false);
+    await satt(tx, 1);
+  });
+  assert.equal(annan.anslutningar(), 0);
+  assert.deepEqual(await rader(), [1]);
+});
+
+test('pagar är sant efter ett fångat fel: transaktionen är öppen men kan bara rullas tillbaka', async (t) => {
+  const { pool, rader } = await bord(t);
+  const felet = new Error('fel i det nästlade');
+  await assert.rejects(
+    transaktion(pool, async (tx) => {
+      await satt(tx, 1);
+      await transaktion(pool, () => Promise.reject(felet)).catch(() => {});
+      assert.equal(pagar(pool), true);
+      assert.equal(pagar(avlyssna(pool).pool), false);
+    }),
+    (fel) => fel === felet,
+  );
+  assert.equal(pagar(pool), false);
+  assert.deepEqual(await rader(), []);
+});
+
+test('pagar är falskt i arbete som lever kvar efter transaktionen, både medan den sparar och efteråt', async (t) => {
+  const sparar = Promise.withResolvers<void>();
+  const slut = Promise.withResolvers<void>();
+  let medan: Promise<boolean> | undefined;
+  let efter: Promise<boolean> | undefined;
+  const { pool, rader } = await bord(t, async () => {
+    sparar.resolve();
+    assert.equal(await medan, false);
+  });
+  await transaktion(pool, async (tx) => {
+    await satt(tx, 1);
+    medan = sparar.promise.then(() => pagar(pool));
+    efter = slut.promise.then(() => pagar(pool));
+  });
+  slut.resolve();
+  assert.equal(await efter, false);
+  assert.deepEqual(await rader(), [1]);
+
+  const tillbaka = Promise.withResolvers<void>();
+  await assert.rejects(
+    transaktion(pool, async () => {
+      efter = tillbaka.promise.then(() => pagar(pool));
+      throw new Error('avbryt');
+    }),
+    /avbryt/,
+  );
+  tillbaka.resolve();
+  assert.equal(await efter, false);
 });
 
 test('nästlat arbete får inte vilja ha mer än det yttre tog', async (t) => {

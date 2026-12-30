@@ -1,0 +1,35 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:granser-3",
+      "hur": "runLocked i grund/spelbord/enhet.ts kastar 'Ett kommando körs aldrig i en yttre transaktion.' när slaget är kommando och arbetet är nästlat. Det sker före sparpunkten, låsen och behörigheten. Felet kastas inne i det nästlade arbetet, så den yttre transaktionen rullas tillbaka även om felet fångas. Klockans enhet får fortfarande vara nästlad.",
+      "prov": "Nytt fall i grund/spelbord/prov/delad-transaktion.test.ts: 'ett kommando i en yttre transaktion nekas innan något lås tas, och felet fäller det yttre även om det fångas'. Tre lägen: ensamt, efter en klockenhet som redan håller låsen, och inne i en öppen enhet. I alla tre är ROLLBACK den enda satsen efter försöket, och inget är sparat. Med spärren borttagen faller fallet, och de andra 14 är gröna.",
+      "andra_andringar_i_provet": "De nästlade rundorna i filen är nu av slaget klocka, med nycklar av slaget tick. Kommandot provas utan yttre transaktion i fallen om ett commit som faller och om att ingen sparpunkt tas. Inget fall är struket: 14 blev 15."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "fil": "grund/spelbord/LAS-MIG.md",
+      "vad": "Regeln om en yttre transaktion stämmer, men säger inte att koden nu nekar. Filen ingick inte i uppdraget.",
+      "stryk": "- Kör aldrig ett kommando i en yttre transaktion. `LockSetExceeded` ska rulla tillbaka allt, och det kan den inte göra där.",
+      "lagg_till": "- Kör aldrig ett kommando i en yttre transaktion: `runLocked` kastar, och den yttre rullas tillbaka. Klockans enhet får köras där."
+    },
+    {
+      "fil": "nystart/etapp-4/steg-6-minne/del-lagret.json",
+      "vad": "Två uppgifter är inaktuella: raden om att ett kommando i en yttre transaktion går om sparpunkten är lagrets egen, och antalet 14 för delad-transaktion, som nu är 15."
+    },
+    {
+      "fil": "prov/fixtur/bordslager.ts",
+      "vad": "Ingen ändring behövs. Minneslagret har inga yttre transaktioner, så spärren finns bara i lagret mot PostgreSQL och provas bara där."
+    }
+  ],
+  "kontroller": {
+    "node prov/databas/kor.ts grund/spelbord prov/fixtur": "143 prov i 19 filer, alla gröna",
+    "npm run typer": "grön",
+    "npm run lint": "grön",
+    "npm run granser": "grön",
+    "npm run form": "grön",
+    "inte_kort": "npm run kontroll, som hör till slutkontrollen, och proven i spel/blackjack, som andra ändrar i samtidigt"
+  }
+}

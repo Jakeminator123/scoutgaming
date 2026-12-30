@@ -50,7 +50,7 @@ const HELT: Filer = {
   'tjanster/spelserver/start.ts': "import { createServer } from 'node:http';\nimport { koordinera } from '@scout/spel-blackjack/spelbord/koordinator';\ncreateServer(koordinera).listen(process.env.PORT);\n",
   'spel/blackjack/kontrakt/lage.ts': 'export type Lage = { runda: number };\nexport const PLATSER = 7;\n',
   'spel/blackjack/karna/regler.ts': "import { dra } from '@scout/grund-slump/kvitto';\nimport type { Lage } from '../kontrakt/lage.ts';\nexport const ge = (lage: Lage, nu: number) => dra(lage.runda) + new Date(nu).getTime();\n",
-  'spel/blackjack/spelbord/koordinator.ts': "import { saldo } from '@scout/grund-planbok/saldo';\nimport { ge } from '../karna/regler.ts';\nexport const koordinera = () => ge({ runda: saldo }, Date.now());\n",
+  'spel/blackjack/spelbord/koordinator.ts': "import type { saldo } from '@scout/grund-planbok/saldo';\nimport { ge } from '../karna/regler.ts';\nexport const koordinera = (runda: typeof saldo, nu: () => number) => ge({ runda }, nu());\n",
   'spel/blackjack/prov/regler.test.ts': "import { test } from 'node:test';\nimport { SCEN } from '@scout/prov-fixtur/scen';\nimport { valj } from '@scout/spel-blackjack-klient/valj-rorelse';\nimport { ge } from '../karna/regler.ts';\ntest('select * from tables', () => valj(ge(SCEN, Math.random())));\n",
   'spel/blackjack/klient/Spelbord.tsx': "import { useState } from 'react';\nimport type { saldo } from '@scout/grund-planbok/saldo';\nimport { PLATSER } from '@scout/spel-blackjack/kontrakt/lage';\nimport { rita } from '@scout/visning-scen3d/rita';\nexport const Spelbord = (p: { s: typeof saldo }) => <b>{rita(useState(PLATSER), p)}</b>;\n",
   'spel/blackjack/klient/valj-rorelse.ts': 'export const valj = (n: number) => n;\n',
@@ -467,6 +467,7 @@ test('regel 3: klocka, slump, nät, miljö och Node-moduler i ren kod', () => {
     ettBrott({ ...spel, 'spel/blackjack/karna/fel.ts': `// kommentar\n${kod}\n` }, 3, 'spel/blackjack/karna/fel.ts', 2, monster);
   }
   ettBrott({ 'spel/roulette/kontrakt/fel.ts': 'export const nu = Date.now;\n' }, 3, 'spel/roulette/kontrakt/fel.ts', 1, /Date\.now/);
+  ettBrott({ 'spel/blackjack/spelbord/fel.ts': 'export const nu = Date.now;\n' }, 3, 'spel/blackjack/spelbord/fel.ts', 1, /Date\.now/);
   // Metodnamn, strängar, en given tid och createHash är tillåtna.
   inga({
     'spel/blackjack/karna/ok.ts':
@@ -493,7 +494,7 @@ test('regel 3: koden runt kärnan drar ingen egen slump', () => {
     "import { randomFillSync } from 'node:crypto';",
     'export const a = () => crypto.getRandomValues(new Uint32Array(1));',
   ];
-  for (const mapp of ['spel/blackjack/spelbord', 'grund/spelbord', 'tjanster/spelserver']) {
+  for (const mapp of ['grund/spelbord', 'tjanster/spelserver']) {
     const fil = `${mapp}/a.ts`;
     const egna = mapp === 'grund/spelbord' ? paket(mapp, ['grund/planbok', 'grund/slump']) : {};
     const svar = brott({ ...egna, [fil]: `${fel.join('\n')}\n` });

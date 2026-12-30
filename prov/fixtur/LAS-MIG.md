@@ -2,12 +2,13 @@
 
 Samma neutrala bolag, konton, spelare, scener och spel för alla prov, med fasta id:n och en fast klocka. Här ligger också slumpportar som går att upprepa.
 
-Paketet har tre dörrar. Bara prov läser dem.
+Paketet har fyra dörrar. Bara prov läser dem.
 
 | Dörr | Släpper ut |
 |---|---|
 | `@scout/prov-fixtur` | Fixturens innehåll: id:n, klockan och det som läggs in i databasen |
 | `@scout/prov-fixtur/aktor` | `provaktor`: loggar in en av fixturens personer på riktigt och ger aktören och kakan |
+| `@scout/prov-fixtur/bordslager` | `skapaMinneslager`: spelbordets lager i minnet, och `provversion`, en spelversion som går att spela |
 | `@scout/prov-fixtur/slump` | Förutsägbara slumpportar: samma frö ger samma dragningar |
 
 ## Innehållet
@@ -39,6 +40,16 @@ Alla har samma form som `secureRandom()` i `grund/slump`: `rng`, `nonce` och `uu
 - De tre färdiga portarna bär `allowDeterministic: true`. Utan den nekar `journaledDraw` dem i alla miljöer. Bygger ett prov en egen port, till exempel av `streamRng`, sätter det den själv.
 - Med `NODE_ENV=production` kastar portarna `RandomPortError`, eftersom de bygger på `createRng`.
 - Ändra aldrig ordningen i `deterministicRandom`. Facit i `spel/blackjack/prov` bygger på den.
+
+## Minneslagret
+
+`skapaMinneslager()` har samma portar som lagret mot PostgreSQL i `grund/spelbord`, så att speltypens koordinator går att prova utan databas. Utan val finns det öppna bordet och fyra spelare med 100 000 ören var.
+
+- **Det är med flit lika strängt som databasen.** Ett id är ett uuid med små bokstäver, ett lås utanför planen ger `LockSetExceeded`, och en rad som pekar på en runda som inte finns nekas när enheten sparas. Mjuka aldrig upp en regel för att få ett prov grönt.
+- **Ett fel som databasen hade gett fäller hela enheten**, också efter en sparpunkt och också när koden fångar det. Ett nej från plånboken gör det inte.
+- `provkontroll` ordnar och läser vid sidan av portarna: `failOnce` fäller ett anrop, `publish` lägger till en version och `mutateRoom` ändrar bordets tillstånd. Ändringar av det sparade nekas medan en enhet är öppen.
+- `fund` lägger till pengar utan rad i ledgern.
+- Ändras en port ändras den i båda lagren.
 
 ## Det mappen aldrig gör
 

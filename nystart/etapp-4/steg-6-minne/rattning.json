@@ -1,0 +1,42 @@
+{
+  "fynd": 9,
+  "atgardade": 9,
+  "avvisade": [],
+  "anmarkning": "Räknat ur rättarnas kvitton: koordinatorn 5, körningen 2, lagret 1, övrigt 1. beteende-2 och granser-4 är samma fel med samma rättning. granser-6 är åtgärdat med text och prov: beteendet är kvar med flit.",
+  "gjort_i_slutkontrollen": [
+    "spel/blackjack/prov/stangt-spel.test.ts: det färdiga provet ur rattning-ovrigt.json är inlagt sist ('join och insatsen prövar inte om spelet är stängt ...').",
+    "grund/spelbord/LAS-MIG.md: ett kommando i en yttre transaktion nekas av runLocked, och pumpa sparar alltid för sig.",
+    "spel/blackjack/LAS-MIG.md: tre rader under Spelbordet, om svaret på ett kommando, kedjans fält och ett tomt bord i ett stängt spel.",
+    "grund/spelbord/typer.ts: kommentaren om oppet säger nu att join och insatserna inte prövar det.",
+    "plan.md: SpelversionFel har den fjärde koden spel_ogiltigt. del-lagret.json och del-korningen.json: de inaktuella uppgifterna är rättade.",
+    "Ingen produktkod är ändrad i slutkontrollen, bara kommentaren i typer.ts."
+  ],
+  "kvar_for_ledaren": [
+    {
+      "MÅSTE GÖRAS före PR:en": "verktyg/granser.test.ts, de fyra ändrade raderna som står ordagrant i hopsattning.json under till_ledaren, punkt 1. Utan dem är npm run kontroll och CI röda. Provat i en kopia utanför repot med just de raderna: 38 av 38 gröna."
+    },
+    {
+      "nystart/etapp-4/dorrar.md rad 987, ny rad": "export class SpelversionFel extends Error { readonly kod: 'spel_ogiltigt' | 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }"
+    },
+    {
+      "Beslut om next (granser-6)": "En spelare som aldrig har suttit vid bordet får öppna nästa fönster, som i den gamla koden. Resultatet kan då stängas högst 4 sekunder för tidigt, aldrig innan rundan har visats klart, och inga pengar ändras. Ska bara medlemmar få det: skriv om fyra överflyttade fall i avgjort-bord.test.ts och spela in bordsfacit på nytt. Förslag: behåll."
+    },
+    {
+      "Till steg 7": [
+        "Tillträdet är den enda spärren mot join och insatser på ett stängt spel. Det behöver ett nekat prov för båda, med spelet pausat, borttaget och hos ett bolag som inte är aktivt.",
+        "synligtSvar tar bort spelarens eget ledgerId, startedSeq och waitingOn.",
+        "Innan en andra speltyp läggs in: ett bord lämnas bara till sin egen speltyps koordinator, i klockan och i kommandona.",
+        "Vänta aldrig in pumpa inne i en transaktion på en pool med en enda anslutning, som PGlite i proven: den hänger."
+      ]
+    },
+    "Besluten i hopsattning.json, till_ledaren punkt 6, är fortfarande öppna. Raderna för publiceringen (punkt 2) och listan över prov som väntar (kvar) gäller oförändrade."
+  ],
+  "kontroll": "RÖD av ett enda känt skäl: 32 av 38 prov i verktyg/granser.test.ts, som bara ledaren får ändra. npm run kontroll stannar därför vid npm run prov.",
+  "kontroll_delar": {
+    "typer, lint, granser, form": "gröna, i npm run kontroll",
+    "npm run prov": "914 prov: 881 gröna, 32 röda (alla i verktyg/granser.test.ts), 1 överhoppat",
+    "node prov/databas/kor.ts": "grön, 810 prov i 92 filer. Körd för sig, eftersom kontrollen stannar före den",
+    "stegets prov två gånger till": "spel/blackjack 456 av 456, grund/spelbord 111 av 111 och prov/fixtur 32 av 32, båda gångerna. Inget svajade och inget överhoppat",
+    "inte kört": "npm run bygg. Det ingår inte i kontrollen"
+  }
+}

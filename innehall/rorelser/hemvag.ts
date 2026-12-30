@@ -1,14 +1,14 @@
 // Söker hur länge handen får bära med sig flytten på vägen hem, utan att gå genom skon eller vänster hand. Intern: används
-// bara av harled.ts.
+// av harled.ts, och måtten också av handgrans.ts.
 import type { Bordsmatt } from '@scout/innehall-bord/format';
 import { skomynning } from '@scout/innehall-bord/geometri';
 import type { Ruta } from './format.ts';
 import { mjuk } from './omvag.ts';
 
 /** Minst så här långt mellan händernas ben, i meter. Ett finger är knappt 2 cm tjockt, så då är det 1 cm luft. */
-const MELLAN_HANDERNA = 0.03;
-/** Minst så här långt från höger hands ben till skons yta. Då är det omkring 1 cm luft. */
-const FRAN_SKON = 0.02;
+export const MELLAN_HANDERNA = 0.03;
+/** Minst så här långt från handens ben till skons yta. Då är det omkring 1 cm luft. */
+export const FRAN_SKON = 0.02;
 /** Flytten får inte tonas bort på färre rutor än så här. Då rycker handen. */
 const KORTAST = 8;
 
@@ -36,7 +36,8 @@ export function mellanBen(a: Vektor, b: Vektor, c: Vektor, d: Vektor): number {
   return Math.hypot(...ca.map((x, i) => x + ab[i]! * u - cd[i]! * v));
 }
 
-const mellanHanderna = (R: readonly Vektor[], L: readonly Vektor[]): number =>
+/** Kortaste vägen mellan händernas ben. */
+export const mellanHanderna = (R: readonly Vektor[], L: readonly Vektor[]): number =>
   Math.min(...BEN.flatMap(([a, b]) => BEN.map(([c, d]) => mellanBen(R[a]!, R[b]!, L[c]!, L[d]!))));
 
 /** Hur långt utanför skon en punkt är. Aldrig mer än det riktiga avståndet, och mindre än noll inne i skon. */
@@ -55,6 +56,10 @@ export function utanforSkon(matt: Bordsmatt): (p: Vektor) => number {
   };
 }
 
+/** Hur nära skon handens ben går. Benens mitt prövas också, så att skons hörn inte går in mellan två punkter. */
+export const franSkon = (p: readonly Vektor[], utanfor: (p: Vektor) => number): number =>
+  Math.min(...BEN.flatMap(([a, b]) => [utanfor(p[b]!), utanfor(p[a]!.map((x, i) => (x + p[b]![i]!) / 2))]), utanfor(p[0]!));
+
 /** Hur stor del av flytten som är kvar i en ruta efter landningen. Den är borta i rutan `hemma`. */
 export const kvarHem = (n: number, landning: number, hemma: number): number => 1 - mjuk(n, landning + 1, hemma);
 
@@ -64,18 +69,15 @@ export const kvarHem = (n: number, landning: number, hemma: number): number => 1
  */
 export function sokHemvag(frames: readonly Ruta[], flytt: Vektor, landning: number, senast: number, matt: Bordsmatt): number | null {
   const utanfor = utanforSkon(matt);
-  // Benens mitt prövas också, så att skons hörn inte går in mellan två punkter.
-  const franSkon = (R: readonly Vektor[]): number =>
-    Math.min(...BEN.flatMap(([a, b]) => [utanfor(R[b]!), utanfor(R[a]!.map((x, i) => (x + R[b]![i]!) / 2))]), utanfor(R[0]!));
   const krav = frames.map(({ R, L }, n) =>
-    n <= landning || n >= senast ? null : ([Math.min(MELLAN_HANDERNA, mellanHanderna(R.p, L.p)), Math.min(FRAN_SKON, franSkon(R.p))] as const),
+    n <= landning || n >= senast ? null : ([Math.min(MELLAN_HANDERNA, mellanHanderna(R.p, L.p)), Math.min(FRAN_SKON, franSkon(R.p, utanfor))] as const),
   );
   const fri = (hemma: number): boolean =>
     krav.every((k, n) => {
       if (!k || n >= hemma) return true;
       const kvar = kvarHem(n, landning, hemma);
       const R = frames[n]!.R.p.map((p) => p.map((x, i) => x + flytt[i]! * kvar));
-      return franSkon(R) >= k[1] && mellanHanderna(R, frames[n]!.L.p) >= k[0];
+      return franSkon(R, utanfor) >= k[1] && mellanHanderna(R, frames[n]!.L.p) >= k[0];
     });
   for (let hemma = senast; hemma >= Math.min(senast, landning + 1 + KORTAST); hemma--) if (fri(hemma)) return hemma;
   return null;

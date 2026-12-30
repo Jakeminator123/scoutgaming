@@ -45,6 +45,17 @@ test('två klick på Publicera samtidigt ger en version och samma svar', async (
   assert.equal(await antal('identity.journal WHERE request_id', requestId(11)), 1);
 });
 
+test('två klick på Publicera med oppna samtidigt ger en version och ett öppnande', async () => {
+  const spel = await nyttSpel();
+  const klick = publiceraA({ gameId: spel.id, requestId: requestId(18), oppna: true });
+  const [ett, tva] = await iFoljd(v, klick, klick);
+  assert.deepEqual([ett.kod, tva.kod], ['ja', 'ja']);
+  assert.deepEqual([ett.svar!.spel.lage, tva.svar], ['live', { ...ett.svar!, upprepad: true }]);
+  assert.equal(await versioner(spel.id), 1);
+  assert.deepEqual((await journalen(v)).filter((rad) => rad.request_id === requestId(18)).map(({ action }) => action), ['game.published', 'game.opened']);
+  assert.deepEqual(await laget(spel.id), ['live', 1, 3]);
+});
+
 // room-game-config-sql-checks.mjs:93 och 129
 test('två publicerar från samma revision: en vinner, den andra är inaktuell, och det blir en ny version', async () => {
   const spel = await nyttSpel();

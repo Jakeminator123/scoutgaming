@@ -1,0 +1,26 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om lasten. Körda med slutkod 0, efter den sista ändringen i koden: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts.",
+  "bygg": "npm run bygg: slutkod 0.",
+  "prov": { "filer": 2, "fall": 40 },
+  "provat": [
+    "node --test på leveransens två provfiler, innehall/rorelser/prov/justera.test.ts och innehall/rigg/prov/matjustering.test.ts: 40 av 40 gröna, tre gånger",
+    "node verktyg/prov.ts innehall/rorelser: 181 av 181 gröna. Slutkod 0 i tre körningar till, där antalet inte lästes av",
+    "node verktyg/prov.ts innehall/rigg: 103 av 103 gröna. Slutkod 0 i tre körningar till, där antalet inte lästes av",
+    "Inga databasprov är körda. Leveransen rör ingen databasfil"
+  ],
+  "rader": 1285,
+  "syns": "Inget för ägaren. Dörrarna är prövade med ett litet anrop från en ytas mapp, genom paketens exports och med sidornas typkontroll: en påhittad giv fick en hand och en blick justerade, provaRorelse var tom, källan var orörd, och dockan gjorde 100 och 99 procent av det begärda. En redan justerad rörelse nekas med en mening, och typerna nekar en ändring utan sida. Anropet är borttaget.",
+  "rattat": [
+    "Provet hela vägen från justera till matJustering är tillagt i innehall/rigg/prov/matjustering.test.ts, som byggarna lämnade åt hopsättningen: handen uppåt gör hela vägen, handen nedåt stannar vid filten och mätningen säger det, och en ändring i en fast ruta får ett utfall som inte räcker."
+  ],
+  "kvar": [
+    "rader är tillagda rader i kod, prov, package.json och LAS-MIG.md, utan kvittona. 46 rader är borttagna. Av de tillagda är 699 prov.",
+    "Alla mätningar är gjorda på påhittade rörelser och provdockan. Riktiga dockor mäts i 6.6-F2."
+  ],
+  "till_ledaren": [
+    "Leveransen är 1 285 rader mot förplanens 750. Mer än hälften är prov.",
+    "Bakningens nyckel har stora bokstäver och punkter och duger inte som id i en rörelse. Justera därför först, och byt id med baknyckel när rörelsen bakas. 6.6-2 behöver den ordningen.",
+    "Ändrade delade filer: en rad sist i exports i innehall/rorelser/package.json (./justera) och i innehall/rigg/package.json (./matjustering), och kommat på raden före. Ingen ändring i granser.json, inga nya beroenden.",
+    "Byggarnas punkter till ledaren i del-rorelsen.json och del-riggen.json gäller fortfarande: de 8 centimetrarna för axlarna är skattade, och bakningens tillägg för en persons docka behövs i 6.6-1."
+  ]
+}

@@ -33,6 +33,8 @@ type Publicerat = {
   sceneVersion: number;
   backgroundId: string | null;
   tableDesignId: string | null;
+  /** Bolagets eget bord när scenens används i stället. */
+  ownTableDesignId: string | null;
   sprak: 'en' | 'sv';
   granser: Granser;
   vid: Date;
@@ -49,7 +51,8 @@ export async function lasBolagetsSpel(
   const { rows } = await tx.query<Spel & { publicerat: Omit<Publicerat, 'vid'> | null; vid: Date }>(
     `SELECT ${SPELKOLUMNER}, v.published_at AS vid, CASE WHEN v.version IS NOT NULL THEN json_build_object(
          'sceneId', v.scene_id, 'sceneVersion', v.scene_version, 'backgroundId', v.background_id,
-         'tableDesignId', v.table_design_id, 'sprak', v.language, 'granser', ${GRANSER}) END AS publicerat
+         'tableDesignId', v.table_design_id, 'ownTableDesignId', v.own_table_design_id, 'sprak', v.language,
+         'granser', ${GRANSER}) END AS publicerat
      ${SPELKALLA}
      LEFT JOIN publish.game_versions v ON v.game_id = g.id AND v.version = g.current_version
      WHERE g.operator_id = $1 AND g.status <> 'removed'`,

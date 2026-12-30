@@ -766,8 +766,21 @@ export type Regelprov = { readonly [regelprov]: true; readonly spel: Speltyp; re
   readonly granser: Granser; readonly tider: Tider };
 export function publiceraVersion(tx: Tx, aktor: Aktor, begaran: { operatorId: string; gameId: string;
   expectedRevision: number; regelprov: Regelprov; scenprov: Scenprov;
-  backgroundId: string | null; tableDesignId: string | null;   // bolagets val. null är scenens egen
+  backgroundId: string | null; tableDesignId: string | null;   // bolagets val. null visar scenens egen, men släpper inte ett sparat bord
+  oppna?: boolean;                                             // öppnar spelet om det aldrig har varit öppet eller pausat
   requestId: string }): Promise<{ spel: Spel; version: number; upprepad: boolean }>;
+
+export type SpelMedScen = { bolag: { id: string; slug: string; namn: string }; spel: Spel; sceneVersion: number;
+  tableDesignId: string | null; ownTableDesignId: string | null };
+/** Spelen vars nuvarande version visar scenen, i alla bolag, också utkast, pausade och ett avstängt bolags. Aldrig borttagna. */
+export function lasSpelMedScen(tx: Tx, aktor: Aktor, sceneId: string): Promise<readonly SpelMedScen[]>;
+/** Formen per bord-id i gemener. Bär varje spels ownTableDesignId ?? tableDesignId. Läses bara när dealern är film. */
+export type Bordsformer = Readonly<Record<string, string>>;
+/** bordBytt: scenens bord används, och bolagets eget är sparat. */
+export type Foljt = { spel: Spel; version: number; bordBytt: boolean };
+/** En ny spelversion per spel som använder scenen, med bolagets val kvar. */
+export function foljScenen(tx: Tx, aktor: Aktor, begaran: { sceneId: string; scenprov: Scenprov;
+  bordsformer: Bordsformer; requestId: string }): Promise<{ foljda: readonly Foljt[]; upprepad: boolean }>;
 
 export function sattLage(tx: Tx, aktor: Aktor, begaran: { operatorId: string; gameId: string;
   lage: 'live' | 'paused'; expectedRevision: number; requestId: string }): Promise<Spel>;
@@ -799,6 +812,7 @@ export function slaUppAdress(db: Las, sokvag: string):
 export type Spelversion = { gameId: string; operatorId: string; spel: Speltyp; valuta: string; version: number;
   sprak: 'en' | 'sv'; sceneId: string; sceneVersion: number;
   backgroundId: string | null; tableDesignId: string | null;   // bolagets val
+  ownTableDesignId: string | null;   // bolagets eget bord när scenens används i stället. null när tableDesignId är satt
   granser: Granser; tider: Tider };
 export function lasSpelstart(db: Las, gameId: string): Promise<Spelversion>;                    // spelbart nu, för bordssidan
 export function lasSpelversion(db: Las, gameId: string, version: number): Promise<Spelversion>; // en fryst version, även pausat spel
@@ -810,6 +824,7 @@ export function lasChefensSpel(tx: Tx, aktor: Aktor): Promise<readonly { bolag: 
 /** Bolagets egen lista, också pausade spel och utkast. */
 export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promise<readonly (Spel & { publicerat:
   { sceneId: string; sceneVersion: number; backgroundId: string | null; tableDesignId: string | null;   // bolagets val
+    ownTableDesignId: string | null;                                                                     // som i Spelversion
     sprak: 'en' | 'sv'; granser: Granser; vid: Date } | null })[]>;
 ```
 
@@ -845,6 +860,27 @@ export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promi
 - **Spelaren byter bakgrund och bord i spelets meny (regel 5),** bland det som finns i bolagets tilldelade scener. Förvalet är det bolaget valde för spelet, alltså de två kolumnerna. Dealern är bordets och byts aldrig där.
 - **Det låsta är fast.** Det en låst scenversion pekar på är fast, också raderna i dess rörelseschema och i dess bakning. Databasfil `003` nekar en ny rad i ett schema eller en bakning som en scenversion redan pekar på. Den som vill utöka ett schema med fler rörelser eller klipp, eller baka fler rörelser, får en ny version av schemat eller bakningen och en ny scenversion. *Lägg ut* gör det av sig självt, ingen ser versionerna, och spelen följer med vid nästa runda. Att scheman växer är alltså inte hindrat. Samma sak gäller filmens klipp, som ett krav i etapp 5 (5.1 F6).
 - **Inga versioner, id:n eller filnamn visas** för bolaget, chefen eller spelaren (regel 6). Fälten `version` och `sceneVersion` i dörren är till för ytans kod, inte för skärmen. Adressen bildas ur namnet (`adress: null`).
+
+**Spelen följer scenen** (ändrat kontrakt i etapp 6, 6.1-F3, databasfil `033`):
+
+| Kod | `foljScenen` | `lasSpelMedScen` |
+|---|---|---|
+| `nekad` 403 | Alla utom Scout i vyn Utvecklare | Alla utom Scout (`spel.lasa_alla`, båda vyerna) |
+| `saknas` 404 | Okänd scen, eller ett id med fel form | Samma |
+| `ogiltigt` 422 | Fel form, `valtBordsform` satt, en annan scen i beviset, fel slag | – |
+| `scen_ej_godkand` 422 | Inte godkänd, spärrad eller okänt scennummer | – |
+| `inaktuell` 409 | Ett bolag vars lås anroparen inte har tagit, ett bord utan form i `bordsformer`, eller ett spel med ett högre scennummer. Ytan läser om och försöker en gång till | – |
+| `nyckel_anvand` 409 | Samma nyckel med ett annat scennummer, eller med en annan scen när något av spelen har haft båda scenerna | – |
+| `lagring` 503 | Fel i koden | För stort svar |
+
+- `publiceraVersion` får ett nytt fall av `nekad`: Scout med `oppna` i ett annat bolag än sitt eget, vilket läge spelet än har och också när det inte finns. De andra koderna är oförändrade.
+- **`oppna` öppnar bara ett utkast.** Rätten är `spel.publicera`. Ett pausat, öppet eller borttaget spel får samma svar som utan `oppna`, och `spel.lage` i svaret säger hur det blev. Samma nyckel igen öppnar aldrig något.
+- **Det sparade bordet** står i `own_table_design_id`. Kräver filmen en annan form än bolagets bord används scenens, och bolagets kommer tillbaka när formen passar igen. Publicerar bolaget samma scen med `tableDesignId: null` ligger det kvar: null betyder *inget nytt val*, och bolagets bord kan komma tillbaka vid nästa utläggning. Bara ett bord som väljs med id, också scenens eget, eller en annan scen tömmer det. Scenens bord valt med id är sedan bolagets val och följer inte med när scenen byter bord.
+- **`foljScenen` prövar beviset men inte tilldelningen.** Ett spel som använder scenen följer med också när den är återkallad eller avvecklad, och i ett avstängt bolag. Spelets läge ändras inte.
+- **Samma nyckel i `foljScenen`** ger samma spel och versioner och skriver inget nytt. En begäran som inte gav något spel en ny version lämnar inget spår: skickas den igen prövas den som ny. En nyckel hör till en scen. Används den för en annan scen med andra spel räknas det som en ny begäran.
+- **Låsen:** bolagen i id-ordning, sedan dealern, sist aktörens konto (avsnitt 3.3). Dealerlåset byggs i 5.1 PR 5a. *Lägg ut* tar det ensamt efter bolagens lås och före scenversionen, alltså före `foljScenen`.
+- **Anroparen låser alla bolag eller inget.** *Lägg ut* låser bolagen med `lasBolagEnsam`, tar dealerlåset, läser om `lasSpelMedScen` och börjar om i en ny transaktion om ett bolag har tillkommit. Har transaktionen redan ett bolags eller ett kontos lås men inte alla som behövs svarar `foljScenen` `inaktuell` i stället för att ta ett lås i fel ordning.
+- **`lasSpelMedScen` läses i en läsande transaktion, eller efter bolagens lås.** Den tar inga bolagslås men läser om aktören, och det låser kontot i en skrivande transaktion.
 
 ### 2.10 `@scout/grund-spelbord` (steg 6)
 
@@ -1005,6 +1041,20 @@ export function lasSkounderlag(db: Las, bordId: string, skoId?: string): Promise
 
 **Fel i en runda som är dragen.** I `round.settle`, `turn.autostand` och `insurance.timeout` är varje fel ett driftfel, utom `WalletDenied` i försäkringen, som blir `blocked`. Allt rullas tillbaka, inget utfall skrivs, bordet syns i bordshälsan, `vidFel` larmar, och händelsen försöks igen med vila från 250 millisekunder till 30 sekunder. `rejected` finns bara kvar för `window.close` och platsernas händelser, där spelaren själv kan ta tillbaka sin insats. I den gamla koden skrevs `rejected` också på en avräkning, och då lades den aldrig ut igen: rundan låste sig och ingen fick betalt.
 
+Tillägg ur stegets första körning, planens avsnitt 3.6. Rad 1 upphörde i den andra körningen.
+
+| # | Vad | Skäl |
+|---:|---|---|
+| 1 | `skapaBordslager` och `skapaBordskorning` tar `versioner: Versionslasning` | Bara i den här körningen. Den andra körningen stryker argumentet och läser publiceringen direkt i `enhet.ts` och `las.ts`. |
+| 2 | `skapaBordskorning` tar ett andra argument, `Korningsdelar` | Provet av körningen ligger i `spel/blackjack/prov` och når bara dörren. Den gamla koden hade samma argument. Ingen tjänst får använda det. |
+| 3 | `observeRoom` bär `spelversion` | `vidObservation` lovar den redan. |
+| 4 | `deliverOutbox` tar `onRoomError(bordId, fel)` | Vilan per bord kräver att körningen vet vilket bord som föll. |
+| 5 | `tickAnchor` och `TICK_OUTCOMES` släpps ut ur `./portar` | Koordinatorn bygger ankaret. `tickIdOf` tar det färdigt. |
+| 6 | `BordskorningsFel` med koderna `inte_igang` och `bordet_vilar` | Steg 7 svarar 503 på båda. |
+| 7 | En ny kod i `TableError`: `WRONG_CURRENCY` | Tillträdet prövar spelarens valuta. Steg 7 lägger in den bland `FELKODER` med 409. Bordet har alltså 29 koder. |
+| 8 | Speltypen får publiceringens typer genom `@scout/grund-spelbord/portar` | `spel/blackjack` behöver då aldrig ett eget beroende på publiceringen, och bytet i den andra körningen rör en enda rad. |
+| 9 | Gränsprovet heter `bordsgranser`, och `bordsfacit.json` ligger i `spel/blackjack/prov` | Se tabellen överst. |
+
 ### 2.11 `@scout/spel-blackjack/spelbord` (steg 6, ren kod)
 
 ```ts
@@ -1020,7 +1070,7 @@ export type Bordsregler = { configVersion: number; language: 'en' | 'sv';
 export function regler(version: Spelversion): Bordsregler;
 /** Vid publicering. Hämtar själv talen ur spelgranser(forval) och speltider(), så att inget tal kommer utifrån. Okänd nivå kastar. */
 export function provaRegler(u: { sprak: Sprak; forval: string }): Regelprov;
-export class SpelversionFel extends Error { readonly kod: 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }
+export class SpelversionFel extends Error { readonly kod: 'spel_ogiltigt' | 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }
 
 export function avrakningsrader(i: { hander: readonly Hand[]; agare: readonly (string | null)[];
   utbetalningar: readonly { box: number; amount: number }[] }):

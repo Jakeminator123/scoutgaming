@@ -151,10 +151,13 @@ Titta på fem saker:
 | Kommando | Kör |
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
-| `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
+
+Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*, och kommandot slutar ändå med ett fel. I CI hoppas de aldrig över.
 
 `npm run kontroll` kör inte `startat/`. Har du ändrat något som syns på provsidan eller i startprogrammet: kör också `node verktyg/prov.ts prov/klick`.
 
@@ -178,8 +181,9 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 | `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
 | `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/2` |
 | `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
+| `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett får ta 5 minuter, och checken `CI` kräver alla tre. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla fyra. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -204,9 +208,10 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
+| `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
-**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
+**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
 **Bara en fil får starta allt.** Två starter samtidigt bygger webben två gånger i samma mapp. Ett prov som behöver den startade webben är därför ett fall i `start.test.ts`, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
 

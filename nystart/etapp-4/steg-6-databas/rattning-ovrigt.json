@@ -1,0 +1,66 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-2",
+      "hur": [
+        "Stämmer. Koden var rätt men inget prov vaktade den, varken i PostgreSQL eller i minneslagret.",
+        "grund/spelbord/prov/lagerkontrakt.test.ts, fallet 'utkorgen läses i ordning och kvitteras en gång', som körs mot båda lagren: rad 3 kvitteras, sedan rad 2 och sist rad 4, alla som delivered. deliveredVer ska då vara 3, 3 och 4.",
+        "las.ts är oförändrad."
+      ]
+    },
+    {
+      "id": "granser:granser-1",
+      "hur": [
+        "Stämmer. Varken sattBolagslage eller borttagningen rör spelarnas konton. Kvar finns två ställen i en annan rättares fil, se till_slutkontrollen punkt 1.",
+        "spel/blackjack/prov/databashjalp.ts: kommentaren till sattBolaget säger nu att spelarnas konton inte rörs, och att tillträdet i steg 7 ska pröva spelarens bolag.",
+        "spel/blackjack/prov/databashjalp.test.ts: kommentaren om Scouts spelare är rättad. Fallet 'egna tal, paus, borttagning och ett stängt bolag når bordet' kräver nu att kontot, epoken och spelaren hos bolaget är oförändrade när bolaget är avstängt och när det är borttaget.",
+        "plan.md rad 304 är rättad.",
+        "grund/spelbord/LAS-MIG.md, under Klockan: en ny punkt säger att den som släpper in spelaren måste pröva att både spelarens och spelets bolag är aktiva."
+      ]
+    },
+    {
+      "id": "granser:granser-2",
+      "hur": [
+        "Stämmer. Förslagets första väg är vald: beteendet är kvar, som i den gamla koden, och står nu i klartext.",
+        "grund/spelbord/korning.ts, bara kommentaren till skapaBordskorning: varvet och stoppa() väntar på vidCommit och vidFel utan tidsgräns, ett löfte som aldrig blir klart stannar klockan för alla bord, och hälsan visar det inte. Lyssnaren ska svara direkt.",
+        "grund/spelbord/LAS-MIG.md, under Klockan: samma regel.",
+        "grund/spelbord/prov/korning.test.ts, nytt fall: 'varvet och stoppet väntar på vidCommit och vidFel, för alla bord, men aldrig på vidObservation'. Det låser det som texten säger. Det hindrar inte en lyssnare i steg 7 från att hänga."
+      ]
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "1. granser-1, resten: spel/blackjack/prov/stangt-spel-databas.test.ts, inte min fil och inte ändrad av versioner": {
+        "rad 12, till": "/** Scouts spelare och en av bolag A:s egna, i spelets valuta. Ett stängt bolag rör inte spelarnas konton: det är tillträdet i steg 7 som ska pröva spelarens bolag. */",
+        "rad 57, till": "const spelare = [scouts, bolagets];",
+        "foljd": "Fältet bolaget i Stangning, i STANGNINGAR och i slingan används då inte längre och stryks.",
+        "provat": "Bara rad 57 ändrad, i en kopia: 5 av 5 gröna."
+      }
+    },
+    {
+      "2. Till ledaren, inför steg 7": "Lyssnaren i spelservern får inte lämna tillbaka ett löfte som väntar på nätet, databasen eller en klient. Ska koden skydda mot det i stället är det ett ändrat beteende: då väntar stoppa() inte längre in larmet, och fallet 'ett fel i ett schemalagt varv når vidFel, och stoppet väntar in larmet' i spel/blackjack/prov/korning.test.ts måste skrivas om."
+    },
+    {
+      "3. Var jag skrev": "Uppdraget räknar upp package.json, LAS-MIG.md, granser.json och package-lock.json. Fynden gäller andra filer som ingen del äger, så jag skrev också i korning.ts (bara en kommentar), lagerkontrakt.test.ts, korning.test.ts, databashjalp.ts (bara en kommentar), databashjalp.test.ts och plan.md. package.json, granser.json och package-lock.json är orörda."
+    },
+    {
+      "4. Mutationer, ett skydd i taget i en kopia som nu är borttagen": [
+        "las.ts utan greatest: provet faller mot PostgreSQL. DO NOTHING i stället: faller",
+        "minneslagret utan Math.max: provet faller mot minnet",
+        "korning.ts utan await på vidCommit, och på vidFel: det nya fallet och det om lyssnare som kastar faller",
+        "korning.ts med await på vidObservation: det nya fallet faller. I den första versionen hängde provet i stället, så det skrevs om",
+        "sattBolagslage höjer också spelarnas epok: fallet i databashjalp.test.ts faller"
+      ]
+    },
+    {
+      "5. Kontroller": [
+        "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0. typer var röd en gång på spelversion-databas.test.ts, som versioner då arbetade i",
+        "node verktyg/prov.ts spel/blackjack: kod 0, 549 av 549, 260 s",
+        "node verktyg/prov.ts grund/spelbord: först kod 1, 108 av 111, medan spel/blackjack kördes samtidigt. Omkört ensamt: kod 0, 111 av 111, 91 s",
+        "De tre röda var i mottagare, skounderlag och sparrar. Alla föll efter 94 till 95 s med att det egna klustret inte gick att stoppa. Det ser ut som svajet i hopsattning.json, till_ledaren punkt 1, men initdb är inte bekräftat som orsak här",
+        "Inte kört: node prov/databas/kor.ts och npm run kontroll"
+      ]
+    }
+  ]
+}
