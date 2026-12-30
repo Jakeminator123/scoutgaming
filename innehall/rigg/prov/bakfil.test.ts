@@ -94,6 +94,31 @@ test('kortet glider mellan rutorna, men byts och försvinner i en ruta', () => {
   assert.deepEqual([0, 0.5, 1, 1.5, 1.99, 2, 2.5, 3, 3.5, 4].map(x), [0, 0.04, 0.08, 0.08, 0.08, 0.9, 0.9, null, null, 0.9]);
 });
 
+test('böjningen är rutans egen på en exakt ruta, och tonas mot ett plant kort när bara den ena rutan har den', async () => {
+  const B = [0.125, 0.25];
+  const bojningar = async (tider: readonly number[], b: readonly (number[] | undefined)[], vid: readonly number[], x = b.map((_, i) => i / 100)) => {
+    const rutor = b.map((bojning, i) => stalld(RAK, { ...lagd(x[i]!), ...(bojning ? { b: bojning } : {}) }));
+    const bakning = await lasBakning(await packaBakning(bakningUr(huvud(tider), rutor)));
+    return vid.map((tid) => stallningVid(bakning, tid).kort!.b);
+  };
+  const halv = [0.0625, 0.125];
+  // Mitt i klippet, åt båda hållen. Rutorna utan böjning har fortfarande ingen.
+  assert.deepEqual(await bojningar([0, 1, 2], [undefined, B, undefined], [0, 0.5, 1, 1.5, 2]), [undefined, halv, B, halv, undefined]);
+  // Första och sista rutan, och utanför klippet.
+  assert.deepEqual(await bojningar([0, 1, 2], [B, undefined, B], [-1, 0, 0.5, 1, 1.5, 2, 9]), [B, B, halv, undefined, halv, B, B]);
+  // Tätt intill rutan är böjningen nästan rutans egen. Den försvinner alltså inte i ett ryck.
+  const [intill] = await bojningar([0, 1], [B, undefined], [0.001]);
+  assert.ok(intill!.every((tal, i) => Math.abs(tal - B[i]!) < 1e-3));
+  // En extra ruta ligger inte på ett heltal.
+  assert.deepEqual(await bojningar([0, 0.5, 1], [undefined, B, undefined], [0.25, 0.5, 0.75]), [halv, B, halv]);
+  // Har ingen av rutorna en böjning finns det ingen på vägen heller, och har båda glider den mellan dem.
+  assert.deepEqual(await bojningar([0, 1], [undefined, undefined], [0, 0.5, 1]), [undefined, undefined, undefined]);
+  assert.deepEqual(await bojningar([0, 1], [B, [0.375, 0.75]], [0, 0.5, 1]), [B, [0.25, 0.5], [0.375, 0.75]]);
+  // Nästa ruta är ett annat kort: det förra behåller sin böjning tills det byts.
+  assert.deepEqual(await bojningar([0, 1], [B, undefined], [0, 0.5, 1], [0, 0.9]), [B, B, undefined]);
+  assert.deepEqual(await bojningar([0, 1], [undefined, B], [0, 0.5, 1], [0, 0.9]), [undefined, undefined, B]);
+});
+
 test('en okänd form, en avklippt fil och en fil med fel antal tal nekas', async () => {
   const fil = await packaBakning(bakningUr(huvud(TIDER), KLIPP));
   const hel = gunzipSync(fil);
