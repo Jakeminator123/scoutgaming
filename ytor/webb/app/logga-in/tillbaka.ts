@@ -36,8 +36,8 @@ export function avgorLage({ klar, till, inne }: { klar: boolean; till: string | 
   if (!klar) return { slag: 'stangt' };
   const mal = lasMal(till);
   // Sidan hör till en yta: bara en inloggning där räknas. Annars visas formuläret, så att den som har två konton kan byta.
-  const skydd = mal?.skydd ?? 'oppen';
-  const vem = skydd === 'oppen' ? inne[0] : inne.find(({ yta }) => yta === skydd.yta);
+  const sidans = mal && ytanFor(mal);
+  const vem = sidans ? inne.find(({ yta }) => yta === sidans) : inne[0];
   const vidare = vem && landning(vem, till);
   // Startsidan har varken namn eller Logga ut. Där hade den inloggade fastnat, så ingen skickas dit.
   return vidare && vidare !== '/' ? { slag: 'vidare', till: vidare } : { slag: 'formular' };
@@ -66,6 +66,12 @@ function lasMal(till: string | null): Mal | null {
   const { rad, adress } = sida;
   const bolag = rad.vag.split('/').indexOf('[bolag]');
   return bolag >= 0 && !arBolagsslug(stig.split('/')[bolag]) ? null : { vag: rad.vag, skydd: rad.skydd, adress };
+}
+
+/** Ytan som återvägen hör till. En öppen sida dit farGa släpper en spelare, som lobbyerna, är spelarens. null: ingen ytas. */
+function ytanFor(mal: Mal): Yta | null {
+  if (mal.skydd !== 'oppen') return mal.skydd.yta;
+  return farGa({ yta: 'player', vyer: [] }, mal) ? 'player' : null;
 }
 
 function farGa({ yta, vyer }: Inloggad, { vag, skydd }: Mal): boolean {

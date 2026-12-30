@@ -26,7 +26,10 @@ const SKYDDET = 'sida.ts';
 const BARA_OPPEN = /import\s*\{\s*oppenSida\s*\}\s*from\s*'(?:\.\.\/)+sida\.ts'/g;
 /** Logga ut på Du har inte tillgång, och listan som avgör om knappen visas. Bara en skyddad sida leder dit, och provet längre ned kräver det. */
 const NEKAD = 'app/forbidden.tsx';
-const BARA_NEKAD: readonly string[] = ['adress.ts', 'delar/utloggning.tsx'];
+const UTLOGGNINGEN = 'delar/utloggning.tsx';
+/** Känner igen adressen mot listan. Filen följs som alla andra. Listan läser kärnan: bara den nekade får nå den. */
+const IGENKANNING = 'adress.ts';
+const LISTAN = 'sidor.ts';
 
 /** Filerna och allt i webben som de läser, i alla led. Bara sida.ts följs inte, och det som bara den nekade ser. */
 function medImporter(fran: readonly string[], lasFil: (fil: string) => string = las): string[] {
@@ -34,7 +37,9 @@ function medImporter(fran: readonly string[], lasFil: (fil: string) => string = 
   for (const fil of alla) {
     for (const [, till = ''] of lasFil(fil).matchAll(IMPORT)) {
       const mal = posix.join(posix.dirname(fil), till);
-      if (mal !== SKYDDET && !(fil === NEKAD && BARA_NEKAD.includes(mal))) alla.add(mal);
+      if (mal === SKYDDET || (fil === NEKAD && mal === UTLOGGNINGEN) || (fil === IGENKANNING && mal === LISTAN)) continue;
+      alla.add(mal);
+      if (mal === IGENKANNING && fil !== NEKAD) alla.add(LISTAN);
     }
   }
   return [...alla];
@@ -102,11 +107,16 @@ test('en fil i visningen som når anropen, utloggningen eller sidans skydd fäll
   assert.match(brottMed("import { app } from '../../../miljo.ts';").join(), /miljo\.ts: @scout\/grund-/);
   assert.match(brottMed("import { skyddadSida } from '../../../sida.ts';").join(), /mer än oppenSida/);
   assert.match(brottMed("import { oppenSida, inloggade } from '../../../sida.ts';").join(), /mer än oppenSida/);
+  // Listan över sidor läser kärnan. Bara den nekade får nå den, och ett anrop i filen däremellan syns ändå.
+  assert.match(brottMed("import { hittaSida } from '../../../adress.ts';").join(), /sidor\.ts: @scout\/grund-/);
+  assert.match(brottMed('', { 'adress.ts': `${las('adress.ts')}\nexport const w = () => fetch('/api/x');` }).join(), /^adress\.ts: fetch$/);
   assert.deepEqual(brottMed("import type { Utfall } from '../../../delar/skicka.ts';"), []);
 });
 
 test('Logga ut på Du har inte tillgång visas bara på en skyddad sida, och varje sida i visningen är öppen', () => {
   assert.match(las(NEKAD), /\{skydd === 'oppen' \? null : <Utloggning /);
+  // En adress som inte står i listan räknas som öppen.
+  assert.match(las(NEKAD), /\?\.rad\.skydd \?\? 'oppen';/);
   const visningens = SIDOR.filter(({ vag }) => vag === '/visning' || vag.startsWith('/visning/'));
   assert.ok(visningens.length > 0);
   for (const { vag, skydd } of visningens) assert.equal(skydd, 'oppen', vag);

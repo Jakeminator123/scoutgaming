@@ -28,6 +28,12 @@ test('ett klick loggar ut från den egna ytan, och sidan byts efter ett säkert 
   }
 });
 
+test('med ett eget mål går ett säkert ja dit, och aldrig till startsidan', async () => {
+  const adresser: string[] = [];
+  await skapaUtloggning({ yta: 'player', till: '/provbolaget', visa: () => {}, gaTill: (adress) => adresser.push(adress), hamta: json({ ok: true }) })();
+  assert.deepEqual(adresser, ['/provbolaget']);
+});
+
 test('ett nej, ett okänt svar eller ett avbrott byter aldrig sida och görs aldrig om av sig självt', async () => {
   const svaren = {
     'nej från servern': json({ kod: 'lagring' }, 503),

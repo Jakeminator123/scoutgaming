@@ -10,11 +10,11 @@ import { skapaUtloggning, type Utloggningslage } from './utloggning.ts';
 const BESKED =
   'absolute top-full right-0 z-10 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-fel/50 bg-upphojd p-4 text-base text-pretty text-fel';
 
-/** Knappen Logga ut. stor är för en sida med bara ett besked, där knappen står i innehållet och inte i sidhuvudet. */
-export function Utloggning({ yta, sprak = 'sv', stor = false }: { yta: Yta; sprak?: Sprak; stor?: boolean }) {
+/** Knappen Logga ut. till är sidan efteråt, annars startsidan. stor är för en sida med bara ett besked, där knappen står i innehållet och inte i sidhuvudet. */
+export function Utloggning({ yta, till, sprak = 'sv', stor = false }: { yta: Yta; till?: string; sprak?: Sprak; stor?: boolean }) {
   const [lage, setLage] = useState<Utloggningslage>('redo');
   // En hel sidladdning, så att inget av det inloggade ligger kvar i minnet.
-  const [loggaUt] = useState(() => skapaUtloggning({ yta, visa: setLage, gaTill: (adress) => location.assign(adress) }));
+  const [loggaUt] = useState(() => skapaUtloggning({ yta, till, visa: setLage, gaTill: (adress) => location.assign(adress) }));
 
   // Bakåtknappen kan visa sidan som den var före utloggningen. Då läses den om, och servern avgör.
   useEffect(() => {

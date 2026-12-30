@@ -45,7 +45,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 
 - **Menyn** räknas ur `sidor.ts` av `menyFor` i `delar/meny.ts`. En rad med `kommer` blir ordet *Kommer* i menyn. När sidan byggs räcker det att ta bort `kommer`. En ny huvudsida under `/chef` eller `/spelbolag/[bolag]` kräver också ett menyval, och `delar/prov/meny.test.ts` fäller den som glöms.
 - **`vem`** är personen hos Scout och bolaget hos ett spelbolag. Alla inbjudna heter likadant tills de kan byta namn. På telefon, stående och på tvären, står `vem` och `hoger` på en egen rad ovanför rubriken. De finns därför två gånger i sidans kod men syns bara en gång.
-- **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut.
+- **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut. Efteråt visas startsidan. I ett bolags egen lobby är man kvar i lobbyn: `efterUtloggning` i `app/lobby/lobbyval.ts` räknar adressen ur bolaget som servern läste. Skicka aldrig in något ur begäran som `till`.
 - **`skicka`** i `delar/skicka.ts` är enda vägen till våra egna rutter från en knapp: ett försök per klick, och ett svar som inte går att läsa är aldrig lyckat. Meningen till felet kommer ur `texter/fel/`.
 
 **Vem som kommer vart**
@@ -57,7 +57,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 | Bolag | `/spelbolag`: ett bolag går direkt till `/spelbolag/<bolag>`, flera ger en lista, och inget ger *Du har inte tillgång* |
 | Spelare | Lobbyn. Där står namnet, saldot och *Logga ut* |
 
-- Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan och spelbordens adresser.
+- Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan och spelbordens adresser. Lobbyerna räknas som spelarens: den som är inne med ett annat konto får formuläret, och kan logga in som spelare också.
 - **Medlemskapet prövas på servern vid varje sidladdning.** `/spelbolag` läser `minaBolag`, och `/spelbolag/[bolag]` läser `bolagBakom` i `skyddadSida`s tredje argument. Varje ny sida under `[bolag]` gör likadant, med rätten som sidan kräver. Ett bolag som inte finns och ett som är någon annans ger samma svar. Bygg aldrig en egen prövning.
 - **`valfri`** står på en enda rad i `sidor.ts`, rollvalets. Rollvalet är ingen behörighet: varje sida prövar sin egen vy.
 - *Du har inte tillgång* har också *Logga ut* när adressen är en skyddad sida. Annars går det inte att byta konto därifrån.

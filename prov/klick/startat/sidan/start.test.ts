@@ -210,9 +210,9 @@ async function framme(sida: Page, vag: string): Promise<void> {
   if (!gick) throw new Error(`Sidan kom inte till ${vag}. Den blev kvar på ${new URL(sida.url()).pathname}.`);
 }
 const sidrubrik = (sida: Page): Promise<string> => sida.getByRole('heading', { level: 1 }).innerText();
-const loggaUt = async (sida: Page): Promise<void> => {
+const loggaUt = async (sida: Page, till = '/'): Promise<void> => {
   await sida.getByRole('button', { name: 'Logga ut' }).click();
-  await framme(sida, '/');
+  await framme(sida, till);
 };
 /** Utan det som webbläsaren själv avbryter när sidan byts, som ikonen och förhämtade sidor. Frågan i en adress skrivs aldrig ut. */
 const riktiga = (fel: readonly string[]): string[] =>
@@ -455,6 +455,24 @@ test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som i
   assert.doesNotMatch(await sida.content(), /Profil|Historik/);
   await loggaUt(sida);
   assert.deepEqual(await kaknamn(sida), []);
+  assert.deepEqual(utanAvbrutna(fel), []);
+});
+
+test('med bolagets konto inne loggar en spelare in från bolagets egen lobby, och är kvar där efter Logga ut', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/logga-in`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, '/spelbolag');
+  // Med ett valt spelbord är adressen en annan än den som utloggningen går till. Annars syns det inte att sidan byts.
+  const vald = `/${PROVBOLAG.slug}?bord=${PROVSPEL[0].adress}`;
+  await sida.goto(`${adress}${vald}`);
+  const loggaIn = sida.getByRole('banner').getByRole('link', { name: 'Logga in' });
+  await loggaIn.click();
+  await fyllOchSkicka(sida, extra('spelare'), scout.losenord);
+  await framme(sida, vald);
+  await loggaUt(sida, `/${PROVBOLAG.slug}`);
+  await loggaIn.waitFor();
+  assert.deepEqual(await kaknamn(sida), ['__Host-bolag']);
   assert.deepEqual(utanAvbrutna(fel), []);
 });
 

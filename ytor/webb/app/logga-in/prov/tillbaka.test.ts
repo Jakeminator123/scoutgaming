@@ -102,6 +102,17 @@ test('den som är inloggad går vidare, men på en annan ytas sida visas formul�
   // Startsidan har ingen utloggning: en spelare utan lobby får formuläret, och kan byta konto.
   assert.deepEqual(lage(null, 'player'), SPELARENS === '/' ? { slag: 'formular' } : { slag: 'vidare', till: SPELARENS });
   assert.deepEqual(lage('/provbolaget/blackjack/kvallsbordet', 'player'), { slag: 'vidare', till: '/provbolaget/blackjack/kvallsbordet' });
-  // En adress som inte duger säger inget om ytan.
-  assert.deepEqual(lage('//ond.exempel.invalid/chef', 'operator'), { slag: 'vidare', till: '/spelbolag' });
+  // En adress som inte duger, eller en öppen sida som ingen går tillbaka till, säger inget om ytan.
+  for (const till of ['//ond.exempel.invalid/chef', '/', '/logga-in', '/visning']) assert.deepEqual(lage(till, 'operator'), { slag: 'vidare', till: '/spelbolag' }, till);
+});
+
+test('lobbyerna är spelarens: ett annat konto får formuläret, och en spelare som redan är inne kommer tillbaka dit', () => {
+  const lage = (till: string, ...roller: Roll[]) => avgorLage({ klar: true, till, inne: roller.map(konto) });
+  for (const till of ['/lobby', '/lobby?bolag=provbolaget&bord=kvallsbordet', '/provbolaget', '/provbolaget?bord=kvallsbordet']) {
+    for (const roll of ROLLER.filter((en) => en !== 'player')) {
+      assert.deepEqual(lage(till, roll), { slag: 'formular' }, `${roll} ${till}`);
+      assert.deepEqual(lage(till, roll, 'player'), { slag: 'vidare', till }, `${roll} och spelare ${till}`);
+    }
+    assert.deepEqual(lage(till, 'admin', 'operator'), { slag: 'formular' }, till);
+  }
 });
