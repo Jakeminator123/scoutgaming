@@ -1,0 +1,60 @@
+{
+  "kontroll": "npm run kontroll: grön på 12,5 minuter (721 prov, varav 1 får hoppas över utan PR, och 698 databasprov i 80 filer). Därefter ändrades bara en rad i prov/klick/LAS-MIG.md. Lint, form och node verktyg/prov.ts verktyg kördes om: gröna.",
+  "bygg": "npm run bygg: grön, 57 s.",
+  "prov": {
+    "filer": 2,
+    "fall": 3,
+    "not": "Nya filer och nya fall. Två fall till är flyttade oförändrade. node verktyg/prov.ts prov/klick: 61 av 61 gröna, 0 överhoppade, tre gånger av tre. node verktyg/prov.ts verktyg: 136 av 137 gröna och 1 som får hoppas över, tre gånger av tre. Inget prov svajade."
+  },
+  "rader": 178,
+  "rader_not": "178 tillagda och 59 borttagna, utan package-lock.json (oförändrad) och kvittona. 54 av de borttagna är de två flyttade proven.",
+  "syns": "Inget på webben. I PR:en står en rad till bland checkarna: klick.",
+  "dorren": "En ny provfil lades tillfälligt i prov/klick/startat, så som nästa leverans gör. Samma körare som i jobbet hittade och körde den utan någon annan ändring. När provet gjordes rött slutade köraren med kod 1. Filen är borttagen.",
+  "tid": {
+    "maskin": "Den egna datorn, 8 kärnor och 16 trådar, belastad av andra byggen.",
+    "hela_prov_klick": [
+      {
+        "klocka_s": 260,
+        "processortid_s": 1492
+      },
+      {
+        "klocka_s": 409,
+        "processortid_s": 1588,
+        "not": "CI satt, begränsad till 4 trådar"
+      },
+      {
+        "klocka_s": 283,
+        "processortid_s": 1331,
+        "not": "CI satt, begränsad till 4 trådar, mindre last"
+      }
+    ],
+    "not": "Processortiden är alla processer ihop, också Chrome. Chrome höll sig inte helt till de 4 trådarna: i den sista körningen användes 4,7 i snitt. Klocktiderna är därför hellre för korta än för långa jämfört med en maskin som bara har 4.",
+    "processortid_s_per_fil_ensam": {
+      "scenlistan.test.ts": 493,
+      "korten.test.ts": 417,
+      "bordet.test.ts": 262,
+      "provsida.test.ts": 155,
+      "start.test.ts": 30,
+      "webblasare.test.ts": 10
+    },
+    "en_start": "En start av bordet eller korten tar 12 till 14 s processortid i Chromes grafikprocess. Omkring 9 av dem är omgivningsljuset (PMREMGenerator i visning/scen3d/studio.ts), som räknas om vid varje start. Mätt för sig: 9,0 s i dag, 1,6 s med storleken 128 och 0,6 s med 64."
+  },
+  "rattat": [
+    "prov/klick/LAS-MIG.md: rådet när jobbet avbryts sa att fler filer hjälper. Mätningen visar att den samlade processortiden avgör på en maskin med fyra trådar. Raden säger nu att proven ska göras lättare eller jobbet delas."
+  ],
+  "kvar": [
+    "Jobbet har aldrig körts på Linux. PR:ens egen CI-körning är beviset.",
+    "Taket på 5 minuter håller troligen inte som proven ser ut nu, se till_ledaren."
+  ],
+  "till_ledaren": [
+    "TAKET, VIKTIGAST: räkna med att klick avbryts efter 5 minuter i första körningen. Den minsta uppmätta processortiden, 1331 s, delad på fyra trådar är 333 s, och då är npm ci inte med. Det gäller om GitHubs trådar är lika snabba som datorns här. Planens skattning på 1,5 till 3 minuter byggde på 17 s processortid för 24 starter. Den stämmer inte: en enda start tar 12 s. Taket är inte höjt.",
+    "ÅTGÄRD 1, billigast: gör omgivningsljuset lättare i visning/scen3d/studio.ts, till exempel storleken 128 i fromScene. Det sparar omkring 7 s av 12 vid varje start, och hela körningen hamnar på ungefär hälften (skattning). Spelarens telefon får också mindre att räkna vid starten. Bilden kan ändras något, så den ska jämföras före och efter. Mappen ligger utanför leveransen.",
+    "ÅTGÄRD 2, delning av jobbet: flytta bordet.test.ts och korten.test.ts till en egen mapp under prov/klick/startat, och resten av startat till en annan. Två jobb kör var sin mapp med node verktyg/prov.ts <mapp>. Delarna blir 679 och 688 s processortid, alltså omkring 170 s var på fyra trådar. Resten av prov/klick körs redan i jobbet kod. verktyg/prov.ts behöver inte ändras, men ci.yml och provet av jobbet i verktyg/ci.test.ts gör det.",
+    "START-PROVET är inte problemet: 30 s processortid. Att flytta ut bara det räcker inte. Att bygga sidans kod en gång per fil, som del-cijobb.json föreslår först, räcker inte heller: nästan all tid ligger i Chromes grafikprocess.",
+    "LÄS I FÖRSTA KÖRNINGEN: 1) att klick står i slutjobbets lista och med vilket utfall, 2) raden Chrome följd av versionen (här 159.0.8154.113), 3) tests 61, pass 61, skipped 0, 4) tiden för provsteget och för hela jobbet.",
+    "TROLIGA FEL och rättningar står i del-cijobb.json och i plan.md, avsnitt 5. Troligast är avbrottet efter 5 minuter, sedan Timeout 60000ms exceeded av samma skäl. Rättningen är åtgärd 1 eller 2, inte längre gränser.",
+    "verktyg/prov.ts avbryter i CI först efter 480 s, så i klick dör jobbet före köraren och loggen säger inte vilken fil som hängde. Förslaget på en rad står i del-cijobb.json. Kommentaren vid LANGSTA_TID nämner bara jobbets tio minuter och bör ändras samtidigt.",
+    "Jobbet databas: 189 till 268 s av 600 enligt planen. Databasproven tog 445 s här. Det bör delas i en egen leverans.",
+    "granser.json, package.json och package-lock.json är oförändrade. Namnkontrollen: 0 hårda och 0 mjuka träffar."
+  ]
+}

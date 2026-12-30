@@ -9,9 +9,9 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { HANDER, kortplats } from '@scout/innehall-bord/platser';
 import type { Bordskort } from '@scout/visning-scen3d';
 import type { Page } from 'playwright-core';
-import type { Kortsida } from '../kontrakt.ts';
-import { startaProvsida } from '../provsida.ts';
-import { oppnaSida } from '../webblasare.ts';
+import type { Kortsida } from '../../kontrakt.ts';
+import { startaProvsida } from '../../provsida.ts';
+import { oppnaSida } from '../../webblasare.ts';
 
 type Sidan = { provsida: { klar: Promise<Kortsida> } };
 type Farg = readonly [number, number, number];

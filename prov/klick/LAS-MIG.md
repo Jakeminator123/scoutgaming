@@ -78,6 +78,25 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
+`npm run kontroll` kör inte `startat/`. Har du ändrat något som syns på provsidan eller i startprogrammet: kör också `node verktyg/prov.ts prov/klick`.
+
+## Klickjobben i CI
+
+| Jobb | Kör |
+|---|---|
+| `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
+| `klick-sidan` | `node verktyg/prov.ts prov/klick/startat/sidan` |
+
+De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett får ta 5 minuter, och checken `CI` kräver båda. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+
+När ett jobb är rött:
+
+1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
+2. Är det grönt där: läs raden med Chromes version i loggen för `klick-sidan`. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
+3. Avbröts jobbet efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den. Kör mappen på den egna datorn för att se det. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
+
+En gräns i ett prov ändras bara med ett uppmätt skäl.
+
 ## Var saker ligger
 
 | Fil eller mapp | Innehåll |
@@ -86,12 +105,13 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontot och fördelaren framför dem |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
-| `startat/` | Prov som behöver en webbläsare eller hela startprogrammet |
+| `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
-**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/`. Alla andra prov läggs bredvid koden de prövar.
+**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
-**En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. Webbläsarproven öppnar varje scen och val i listan. De kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
+**En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 
 **Senare:** `demo.ts`, som fyller databasen med påhittade bolag, kommer med 5.2.
 

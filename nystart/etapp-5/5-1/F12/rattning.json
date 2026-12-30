@@ -1,0 +1,26 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "EN-1",
+      "hur": "Stämmer. Jobbet klick är delat i två, med taket 5 minuter var och båda i needs: klick-bordet kör prov/klick/startat/bordet (bordet och korten), klick-sidan kör prov/klick/startat/sidan (provsidan, scenlistan, startprovet och webbläsaren). verktyg/ci.test.ts kräver båda jobben ordagrant och att varje provfil i startat körs av precis ett av dem. Provat att falla: fel mapp, ett jobb borta ur needs, || true efter kommandot och en provfil direkt i startat. De sju dubbla starterna av förvalen i scenlistan.test.ts är borta. Att länken till förvalet ger webbläsaren samma val prövas redan utan Chrome i prov/klick/provsida.test.ts."
+    },
+    {
+      "id": "EN-2",
+      "hur": "Stämmer, men är bara delvis åtgärdat. prov/klick/LAS-MIG.md säger nu att ett avbrutet jobb varken visar vilken fil som var långsam eller alla röda prov, och vad man gör då. Körarens gräns i verktyg/prov.ts är inte ändrad: filen ligger utanför leveransen, och fyndets förslag förutsätter ledarens ja. Ändringen står färdig under kvar_for_ledaren."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "BESLUT, resten av EN-2: får verktyg/prov.ts ändras? Förslag, sist i filen: korProv(attKora, process.env.CI && start !== undefined ? 240_000 : LANGSTA_TID). I CI är det bara klickjobben som anger en mapp. Samtidigt: kommentaren vid LANGSTA_TID, raden om 8 minuter i verktyg/LAS-MIG.md, punkt 3 i prov/klick/LAS-MIG.md och ett prov som kräver att gränsen är kortare än jobbens tak. npm ci och checkout måste rymmas i de sista 60 sekunderna. Till dess kan ett avbrutet klickjobb dölja röda prov.",
+    "INTE PROVAT: jobben har aldrig körts på Linux. Beviset är PR:ens egen CI-körning.",
+    "LÄS I FÖRSTA KÖRNINGEN: klick-bordet och klick-sidan med success i slutjobbets lista, tests 9 i det första och tests 18 i det andra, skipped 0, Chromes version i klick-sidan, och tiden för varje jobb. Detta ersätter raderna om jobbet klick och 61 prov i del-cijobb.json, hopsattning.json och plan.md. De troliga felen och rättningarna där gäller fortfarande.",
+    "TID HÄR, med CI satt och node låst till fyra trådar på en belastad dator: bordet 76 s, sidan 106 s, en körning var. Chrome håller sig inte säkert till de fyra trådarna, så på GitHub kan det ta längre tid. Räknat ur processortiden i hopsattning.json blir det omkring 170 s per jobb, före checkout och npm ci.",
+    "ANDRA LED: en ny provfil direkt i prov/klick/startat gör verktyg/ci.test.ts röd. Lägg den i startat/bordet eller startat/sidan. En gren som ändrar en flyttad fil får en konflikt eller en flytt att följa.",
+    "klick-sidan växer med varje nytt val på provsidan. Närmar det sig taket: ett lättare omgivningsljus i visning/scen3d/studio.ts, i en egen leverans med bilden jämförd före och efter.",
+    "Jobbet databas: 189 till 268 s av 600 enligt planen. Det bör delas i en egen leverans.",
+    "granser.json, package.json och package-lock.json är oförändrade."
+  ],
+  "kontroll": "Grön i en enda körning: npm run kontroll slutade med kod 0. 723 prov, varav 722 gröna, 0 röda och 1 som får hoppas över utan PR, och 698 av 698 databasprov i 80 filer. Dessutom webbläsarproven: startat/bordet 9 av 9 och startat/sidan 18 av 18.",
+  "bygg": "Grön: npm run bygg slutade med kod 0."
+}

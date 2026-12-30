@@ -1,0 +1,75 @@
+{
+  "filer": [
+    ".github/workflows/ci.yml",
+    "verktyg/ci.test.ts",
+    "verktyg/LAS-MIG.md",
+    "prov/klick/webblasare.ts",
+    "prov/klick/LAS-MIG.md",
+    "prov/klick/startat/webblasare.test.ts",
+    "prov/klick/startat/scenlistan.test.ts",
+    "prov/klick/startat/provsida.test.ts"
+  ],
+  "prov": {
+    "fall": 198,
+    "grona": 197,
+    "roda": [],
+    "not": "prov/klick: 61 av 61 gröna, 0 överhoppade (59 före, och två nya). verktyg: 136 av 137 gröna. Det sista är provet av PR:ens commiter, som får hoppas över när ingen basgren finns.",
+    "kommandon": [
+      "node verktyg/prov.ts verktyg: slutkod 0",
+      "node verktyg/prov.ts prov/klick: slutkod 0, en körning",
+      "npm run typer, npm run lint, npm run granser, npm run form: gröna"
+    ],
+    "provade_att_falla": [
+      "Provet av jobbet var rött innan jobbet fanns.",
+      "Jobbet borttaget: rött, både med och utan klick kvar i needs",
+      "Borttaget bara ur needs: rött (slutjobbet beror på alla andra jobb)",
+      "if: false på jobbet och på steget: rött",
+      "Taket 10: rött",
+      "continue-on-error: true på jobbet och på steget: rött",
+      "Ett annat kommando, och samma kommando med || true: rött",
+      "Webbläsaren utan flaggorna för grafik: provet av SwiftShader rött",
+      "Ett format som inte finns i stället för avc1.42E01E: provet av H.264 rött"
+    ]
+  },
+  "tid": {
+    "var": "Den egna datorn 30 december, belastad av andra byggen, 16 trådar",
+    "hela_prov_klick_sekunder": 213,
+    "startat_sekunder_per_fil": {
+      "provsida.test.ts": 212,
+      "start.test.ts": 199,
+      "korten.test.ts": 187,
+      "scenlistan.test.ts": 182,
+      "bordet.test.ts": 154,
+      "webblasare.test.ts": 29
+    },
+    "ovriga_filer": "provsida.test.ts utanför startat 26 s, de andra högst 2 s var",
+    "not": "Filerna körs bredvid varandra och delar på datorn, så tiderna går inte att lägga ihop. Före flytten tog hela körningen 364 s en annan gång samma dag. Lasten var inte densamma, så skillnaden är inget mått på vad flytten ger."
+  },
+  "avvikelser": [
+    "Sandlådan: vägen är chromiumSandbox: false. playwright-core startar redan Chrome med --no-sandbox när ingen säger annat (läst i koden). Därför kan AppArmor och användarnamnrymder på Ubuntu 24.04 inte stoppa starten. Värdet är utskrivet så att en ny version inte ändrar det i tysthet. Det är godtagbart eftersom proven bara öppnar våra egna sidor på 127.0.0.1. Att öppna maskinens spärr hade krävt sudo.",
+    "Chrome hittas utan ändring: playwright-core letar på /opt/google/chrome/chrome på Linux (läst i koden).",
+    "Provet av jobbet kräver också att checkout och setup-node är ordagrant samma steg som i bygg. Annars hade en annan låst version i klick gått igenom.",
+    "verktyg/LAS-MIG.md har fått en tabell över jobben. Raden om prov.ts sa att körningen får ta 8 minuter. Det gäller bara i CI, och på en egen dator är det 25. Det är rättat.",
+    "När formatet byttes för hand visade den första körningen bara ett av filens två prov i summeringen. Den var röd som den skulle. Nio nya körningar av samma ändring visade båda proven. Orsaken är okänd."
+  ],
+  "till_hopsattningen": [
+    "De två flyttade proven är ordagrant lika de gamla (jämfört mot förra commiten). Hjälparna oppna och laget finns nu i både provsida.test.ts och scenlistan.test.ts, som i de andra filerna i startat.",
+    "npm run kontroll är inte körd här. Den kör inte prov/klick/startat, så kör också node verktyg/prov.ts prov/klick.",
+    "granser.json, package.json, package-lock.json och verktyg/prov.ts är inte ändrade."
+  ],
+  "till_ledaren": [
+    "INTE PROVAT: jobbet har aldrig körts på Linux. Beviset är PR:ens egen CI-körning.",
+    "LÄS I FÖRSTA KÖRNINGEN: 1) klick: success i slutjobbets lista. 2) Raden Chrome följd av versionen. 3) tests 61, pass 61, skipped 0. 4) Tiden för steget och för hela jobbet. Tar jobbet över 3,5 minuter: gör åtgärderna under LÅNGSAMT innan fler scener läggs till.",
+    "TAKET: hela prov/klick tog 213 s här, på en belastad dator med 16 trådar. Planen skattar jobbet till 1,5 till 3 minuter på GitHubs maskin, som har 4 trådar men inget annat att göra. Skattningen är inte bevisad. Startprovet tog 199 s bredvid de andra filerna och är inte ensamt långsammast, så det delas inte ut nu. Taket är inte höjt.",
+    "TROLIGT FEL, Webbläsarproven behöver Google Chrome: GitHub har flyttat den. Se maskinens lista och ge sökvägen i prov/klick/webblasare.ts. Byt inte till den fria varianten.",
+    "TROLIGT FEL, No usable sandbox: chromiumSandbox: false når inte fram till starten.",
+    "TROLIGT FEL, en färg utanför gränsen: jämför värdet i felet med loggen härifrån. Skiljer Linux några steg: ändra punkten som läses eller scenen. Höj gränsen bara med ett uppmätt skäl.",
+    "TROLIGT FEL, element utanför 390 punkter i scenlistan.test.ts: ett annat teckensnitt är bredare. Rätta stilen i prov/klick/sida/mall.ts.",
+    "TROLIGT FEL, en okänd rad som börjar med Konsolen: kommer den ur Chrome själv läggs exakt den raden bredvid PUNKTLASNING i webblasare.ts, med skäl. Annars är det ett fel på sidan.",
+    "TROLIGT FEL, Timeout 60000ms exceeded: maskinen hinner inte. Se LÅNGSAMT.",
+    "TROLIGT FEL, Webben gick inte att bygga, eller blev inte klar i tid: byggets utdata står i felet. Jämför med jobbet bygg.",
+    "GRÄNSEN I verktyg/prov.ts: den avbryter först efter 480 s i CI, men jobbet dör efter 300 s. Hänger en fil säger loggen då inte vilken. Checken blir röd ändå. Förslag, en rad i anropet sist i filen: korProv(attKora, process.env.CI && start !== undefined ? 240_000 : LANGSTA_TID). I CI är det bara klick som anger en mapp. Filen ligger utanför leveransen.",
+    "LÅNGSAMT, i den här ordningen: 1) Bygg sidans kod en gång per provfil i stället för vid varje start, omkring 40 procent av processortiden enligt planens mätning. 2) Starta inte förvalet en gång till per val, 7 av 24 starter. 3) Lägg startprovet i en egen mapp och ett eget jobb.",
+    "JOBBET databas: enligt planen tog det 189 till 268 s av 600 i de sex senaste körningarna. Det bör delas i en egen leverans."
+  ]
+}

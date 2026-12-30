@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { after, test, type TestContext } from 'node:test';
 import type { Page } from 'playwright-core';
-import type { Sidansprov } from '../kontrakt.ts';
-import { PROVSPAR, type Punkt } from '../provdocka/index.ts';
-import { startaProvsida } from '../provsida.ts';
-import { SCENER } from '../sida/lista.ts';
-import { oppnaSida } from '../webblasare.ts';
+import type { Sidansprov } from '../../kontrakt.ts';
+import { PROVSPAR, type Punkt } from '../../provdocka/index.ts';
+import { startaProvsida } from '../../provsida.ts';
+import { SCENER } from '../../sida/lista.ts';
+import { oppnaSida } from '../../webblasare.ts';
 
 type Sidan = { provsida: Sidansprov };
 
@@ -28,11 +28,6 @@ async function laget(sida: Page): Promise<{ lage: string | null; text: string }>
 }
 
 const rorelsen = (id: string): string => `${server.adress}/?scen=provdockan&rorelse=${id}`;
-/** Varje scen i listan, med varje svar på varje val. En scen utan val ger en adress. */
-const ALLA = SCENER.flatMap(({ id: scen, val }) => [
-  `${server.adress}/?scen=${scen}`,
-  ...val.flatMap(({ id, svar }) => svar.map((ett) => `${server.adress}/?scen=${scen}&${id}=${ett.id}`)),
-]);
 const avstand = (a: Punkt, b: Punkt): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 test('handlederna följer spåret i första, mittersta och sista rutan av varje rörelse', async (t) => {
@@ -192,55 +187,6 @@ test('tar webbläsaren tillbaka grafiken säger sidan det', async (t) => {
   });
   await sida.waitForSelector('body[data-lage="fel"]');
   assert.deepEqual(await laget(sida), { lage: 'fel', text: 'Bilden försvann. Ladda om sidan.' });
-});
-
-test('varje scen lämnar tillbaka allt den tar och går att starta igen', async (t) => {
-  const { sida, fel } = await oppna(t, 'about:blank');
-  for (const { id } of SCENER) {
-    await sida.goto(`${server.adress}/?scen=${id}`);
-    assert.equal((await laget(sida)).lage, 'klar', fel.join('\n'));
-    const svar = await sida.evaluate(async () => {
-      const { provsida } = globalThis as unknown as Sidan;
-      const forsta = await provsida.klar;
-      forsta.stall(0);
-      const matt = [{ minne: forsta.minne(), farg: forsta.farg(0.5, 0.35) }];
-      forsta.stang();
-      const efter = [forsta.minne()];
-      const andra = await provsida.starta();
-      andra.stall(0);
-      matt.push({ minne: andra.minne(), farg: andra.farg(0.5, 0.35) });
-      andra.stang();
-      efter.push(andra.minne());
-      return { matt, efter };
-    });
-    assert.ok(svar.matt[0]!.minne > 0, id);
-    assert.deepEqual(svar.matt[1], svar.matt[0], `${id}: den andra starten ser inte ut som den första`);
-    assert.deepEqual(svar.efter, [0, 0], `${id}: något ligger kvar i grafikminnet`);
-  }
-  assert.deepEqual(fel, []);
-});
-
-test('varje scen och val i listan startar, med tom konsol och utan att rulla i sidled på 390 punkter', async (t) => {
-  const { sida, fel } = await oppna(t, 'about:blank', { bredd: 390, hojd: 844 });
-  for (const adress of [...ALLA, rorelsen('finns-inte')]) {
-    await sida.goto(adress);
-    assert.equal((await laget(sida)).lage, 'klar', fel.join('\n'));
-    const matt = await sida.evaluate(async () => {
-      type Del = { tagName: string; scrollWidth: number; getBoundingClientRect(): { left: number; right: number } };
-      const { document, innerWidth, provsida } = globalThis as unknown as Sidan & {
-        innerWidth: number;
-        document: { documentElement: Del; querySelectorAll(vad: string): Iterable<Del> };
-      };
-      (await provsida.klar).stall(0);
-      const utanfor = [...document.querySelectorAll('body *')].filter((del) => {
-        const { left, right } = del.getBoundingClientRect();
-        return left < 0 || right > innerWidth;
-      });
-      return { fonster: innerWidth, sidan: document.documentElement.scrollWidth, utanfor: utanfor.map((del) => del.tagName) };
-    });
-    assert.deepEqual(matt, { fonster: 390, sidan: 390, utanfor: [] }, adress);
-  }
-  assert.deepEqual(fel, []);
 });
 
 test('på en dator syns hela scenen utan att rulla, och den står kvar när valen rullas', async (t) => {
