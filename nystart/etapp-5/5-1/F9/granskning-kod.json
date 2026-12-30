@@ -1,0 +1,44 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "innehall/bakgrunder/format.ts",
+      "vad": "Ett rum tappar tre saker som casino visar det med: hur bilden är vriden, om den är spegelvänd och ljuset som hör till bilden. Formatet har bara horisont och ljusstyrka, och kontrollen nekar alla andra fält. Förplanen (rad 21) säger att ljus och horisont följer med ur rum.json, och målbilden (rad 192 och 249) att en bakgrund har ljus. plan.md lämnar ljuset i 3D till PR 1, men varken den eller kvittona säger att bakgrundens format saknar ljus, vridning och spegling. PR 1 bygger bakgrunderna på formatet.",
+      "bevis": "Räknat i casinos scenen/rum.json: av 20 rum har 6 en vridning som inte är 0 (-15, -25, -25, -35, -115 och 140 grader), 3 är spegelvända, 16 har oskärpa och alla 20 har grundljus. Utan vridningen hamnar en annan del av rummet bakom dealern. Databasens tabell för bakgrunder har redan kolumnen light, som är obligatorisk. del-scenen.json nämner bara horisont och ljusstyrka.",
+      "forslag": "Lägg till vridning (grader, -180 till 180) och ljus i rum, med prov. Eller bestäm att bilden vrids och speglas när den tas in, och att ljuset räknas ur bilden, och skriv det i format.ts, i LAS-MIG.md och under till_ledaren. Säg också vad som händer med oskärpan."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "innehall/bord/delade-hander.ts",
+      "vad": "Sökningen för hand 3 och 4 har tappat casinos regel att ett kort håller 3 mm fritt till andra rader, skon, slasken och skärkortet (cardRule.clear). Här räcker det att korten inte ligger på varandra. Förplanen säger att hand 3 och 4 räknas om med casinos sökregel, och avvikelsen står inte i kvittot. Kortens hörn är uppritade utan luft, så två händer på samma plats kan se ut som en hand.",
+      "bevis": "Uppmätt minsta avstånd mellan två rader: P4H3C11 till P4H4C1 0,47 mm, P7H2C5 till P7H3C1 0,55 mm (och 0,55 till 0,63 mm mot nästan hela hand 2), P7H3C11 till P7H4C1 0,64 mm. kortHorn har argumentet luft, men ingen kod utom provet använder det. Provat i en kopia utanför repot: med 3 mm fritt mellan raderna och 1,5 mm till skon, slasken och skärkortet ryms alla 14 händer med skalan 0,6 i stället för 0,65, och sökningen tar omkring en sekund.",
+      "forslag": "Sök med luft, till exempel 1,5 mm runt varje kort, och pröva avståndet i platser.test.ts för hand 3 och 4. Är 0,65 utan luft ett medvetet val: skriv det som en avvikelse med talen, så att ägaren kan ta ställning i PR 2b."
+    },
+    {
+      "id": "K3",
+      "allvar": 2,
+      "fil": "innehall/bord/prov/ta-in.test.ts",
+      "vad": "Flera grenar i ta-in.ts är inte provade, fast kvittot beskriver dem. Det gäller kommandot självt (slutkoden och flaggan --skriv), och raderna om ändrad vridning, ändrad skala, ändrad version och fel platser i games. Tas de bort är alla prov gröna. En ändrad vridning i games kan alltså sluta visas utan att något prov faller.",
+      "bevis": "I en kopia utanför repot, ett fel i taget, förblev proven för innehall/bord gröna när: if (skiljer) process.exitCode = 1 togs bort, process.argv.includes('--skriv') blev true, jämförelsen av vridning stängdes av, jämförelsen av skala stängdes av, jämförelsen av version stängdes av, och provet av att platserna är 1 till 7 stängdes av. Provets övriga fel, till exempel ett flyttat kort och ett ändrat mått, fälls som de ska.",
+      "forslag": "Lägg till ett prov som vrider en rad i den påhittade källan, ett där en plats saknas, och ett som startar kommandot med och utan --skriv mot en kopia och läser slutkoden."
+    },
+    {
+      "id": "K4",
+      "allvar": 1,
+      "fil": "innehall/bord/ta-in.ts",
+      "vad": "En felstavad flagga sväljs. Skriver man --skirv körs kommandot som om ingen flagga gavs. En mapp som inte finns ger Nodes råa felutskrift i stället för en mening.",
+      "bevis": "node innehall/bord/ta-in.ts --skirv <mapp med games> svarar Inget skiljer. och slutar med kod 0. node innehall/bord/ta-in.ts <mapp som inte finns> skriver en stackspårning med ENOENT.",
+      "forslag": "Neka okända flaggor med samma mening som när mappen saknas, och säg att mappen inte finns eller inte är games."
+    },
+    {
+      "id": "K5",
+      "allvar": 1,
+      "fil": "innehall/bord/kontroll.ts",
+      "vad": "Provbordet i etapp 4:s fixtur går inte igenom formatet, och det står inte under till_ledaren. F7 ska provas mot fixturens två scener.",
+      "bevis": "På grenen för etapp 4 steg 1 har fixturens bord (prov/fixtur/innehall.ts) felt: 'filt-1' och table_shape: 'form-1'. provaBord kräver en färg som #1a7f4b, och MATT.form är halvcirkel. Bakgrundernas light är ett tomt objekt.",
+      "forslag": "Skriv under till_ledaren att fixturens bord och bakgrunder ska få riktiga färger och formen halvcirkel i samma leverans som databasfilen 060."
+    }
+  ]
+}

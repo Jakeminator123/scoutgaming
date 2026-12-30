@@ -1,0 +1,40 @@
+{
+  "filer": [
+    "innehall/bord/platser.ts",
+    "innehall/bord/delade-hander.ts",
+    "innehall/bord/ta-in.ts",
+    "innehall/bord/prov/platser.test.ts",
+    "innehall/bord/prov/delade-hander.test.ts",
+    "innehall/bord/prov/ta-in.test.ts"
+  ],
+  "prov": { "fall": 22, "grona": 22, "roda": [] },
+  "utfall": {
+    "intag": "node innehall/bord/ta-in.ts <mapp med games på 4819a13> --skriv, och sedan utan --skriv: Inget skiljer. Både måtten i matt.ts och lägena är lika. Lägena heter giv-2-f3fa120e.",
+    "lagen": "208 utskrivna. 28 händer med elva kort och dealern med tolv ligger ute samtidigt utan att krocka med en annan rad, skon, glidplattan, slasken, skärkortet, en ring eller filtens kant.",
+    "hand_3_och_4": "Skala 0,65 på alla platser. Avståndet från det första kortet till den egna ringen är 60 till 287 mm. Hela intaget tar några sekunder.",
+    "avstand_till_ringen_mm": {
+      "P1H3": 131, "P1H4": 154, "P2H3": 235, "P2H4": 287, "P3H3": 253, "P3H4": 286, "P4H3": 248,
+      "P4H4": 281, "P5H3": 60, "P5H4": 68, "P6H3": 128, "P6H4": 170, "P7H3": 154, "P7H4": 218
+    },
+    "prov_som_kan_falla": "Tolv tillfälliga fel i koden, ett i taget, gav alla minst ett rött prov: steget för kort 8, taket på elva kort, ett läge ändrat för hand, för många siffror i ett id, sökning utan krockprov, utan kravet på egen ring, utan hinder, svar när inget ryms, kopian inte städad, fel mått läst, skrivning utan --skriv och läsning av dealernas mått. Allt är återställt."
+  },
+  "avvikelser": [
+    "Skalan för hand 3 och 4 blev 0,65 och inte planens 0,7. Kraven är hårdare än i planens sökning: korten håller måttens hela fria radie på 39 mm från ringarna (planen räknade med 20,5 mm), hand 1 och 2 räknas med elva kort i stället för sju, och alla sju utskrivna kort i raden ligger närmast den egna ringen, inte bara det första. Med 20,5 mm blev skalan också 0,65 med samma rutnät.",
+    "platser.ts släpper även ut Rad, HANDER, DEALERN och radkort, eftersom sökningen, intaget och proven läser dem. Övrig kod ska använda kortplats.",
+    "PLATSVERSION är games egen version av lägena plus ett kort avtryck av talen. Den ändras därför alltid när ett läge ändras, och ett prov fäller en ändring för hand.",
+    "ta-in.ts skriver bara om raderna mellan BÖRJAN och SLUT i platser.ts, så att koden i filen är vanlig kod med typkontroll.",
+    "ta-in.ts läser platser.ts som text, eftersom gränsregeln inte tillåter en import med uträknad sökväg.",
+    "Kortens mitt har y = 0. Games har 0,1 mm (0,3 mm för dealerns andra kort), som är kortets tjocklek och hör till scenen. x och z är avrundade till 0,1 mm och vridningen till 0,1 grad.",
+    "Steget i hand 3 och 4 söks med 15,2 mm gånger skalan, så att det är minst 15 mm också efter avrundningen.",
+    "Kommandot slutar med kod 1 när något skiljer, så att det går att använda i ett skript."
+  ],
+  "till_hopsattningen": [
+    "Ändras matt.ts (ringar, hinder, filt, kort) måste ta-in.ts köras igen med --skriv, eftersom hand 3 och 4 söks på måtten.",
+    "Proven för ta-in.ts startar Node i en egen tillfällig mapp och behöver inte games. De tar omkring sex sekunder."
+  ],
+  "till_ledaren": [
+    "Korten i hand 3 och 4 blir 0,65 av full storlek. Ägaren bör få se det i PR 2b. En delad hand ligger upp till 29 cm från sin ring på plats 2 och 3.",
+    "Lägena förutsätter ingen docka. Om dealern når alla lägen för hand 3 och 4 är inte prövat och hör till 5c.",
+    "0,7 gick att nå i en sökning med tätare riktningar, flera försök i olika ordning och 20,5 mm till ringen. Den låter korten ligga på den ritade ringen, så den valdes bort."
+  ]
+}
