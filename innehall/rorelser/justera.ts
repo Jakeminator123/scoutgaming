@@ -84,7 +84,7 @@ export function justera(kalla: Rorelse, andringar: readonly Andring[], ny: NyRor
   const { bar, fri } = greppen(kalla, matt);
   // Kortet på väg till sin plats går aldrig över platsens egen ring. Nästa kort ur skon hör till en annan plats.
   const egen = (n: number): number | null => (kort !== null && plats !== null && landning !== null && n <= landning ? plats - 1 : null);
-  const gar = handgrans(frames, egen, matt);
+  const gar = handgrans(spar, egen, matt);
 
   /** Rutan med ändringarna på: summan för varje arm och för blicken, och sedan en enda flytt av varje. */
   const stalld = (n: number, lagda: readonly Lagd[]): Ruta => {

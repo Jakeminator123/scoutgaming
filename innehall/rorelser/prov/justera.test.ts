@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import type { Bordsmatt } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
-import type { Andring, Arm, Rorelse, Ruta } from '../format.ts';
+import type { Andring, Arm, Rorelse, Ruta, Spelkort } from '../format.ts';
 import { greppen } from '../grepp.ts';
+import { handgrans } from '../handgrans.ts';
 import { baklanges, flyttaKort } from '../harled.ts';
 import { franSkon as benTillSkon, mellanHanderna, utanforSkon } from '../hemvag.ts';
 import { justera, toning } from '../justera.ts';
@@ -223,6 +224,12 @@ test('en hand som dröjer vid det lagda kortet ligger fast, också när spåret 
   const { R } = greppen(kvar, MATT).fri;
   for (let n = landar; n <= 30; n++) assert.equal(R[n], 0, `ruta ${n}`);
   assert.ok(R[34]! > 0);
+  // Det ligger kvar också när bara nästa kort är dolt. Syntes det inte när det landade håller det ingen hand.
+  const syns = (till: number): Rorelse => ({ ...kvar, spar: { ...kvar.spar, synligt: rutor(kvar).map((_, n) => n <= till) } });
+  assert.equal(greppen(syns(landar), MATT).fri.R[28], 0);
+  const dolt = greppen(syns(-1), MATT).fri;
+  assert.deepEqual(dolt, greppen(medRutor(kvar, (r) => ({ ...r, card: null })), MATT).fri);
+  assert.ok(dolt.R[28]! > 0);
 });
 
 test('handen rycker aldrig: steget mellan två rutor är högst källans plus toningens', () => {
@@ -369,6 +376,45 @@ test('kortet går inte ned i filten, också när fingrarna är högre än gräns
   const kallans = Math.min(0, ...rutor(ovan).slice(23, 44).map((r) => skugga(r.card!, 1, MATT).lagst));
   assert.ok(golv >= kallans - 2e-6 && vagen(ovan, ny, 'R')[33]! > 0.005, `${golv}`);
   assert.ok(Math.min(...rutor(ny).slice(30, 37).map((r) => lagst(r, 'R'))) > 0.01);
+});
+
+/** Källan med kortet dolt i rutorna, och `card` kvar i dem. */
+const medDolt = (kalla: Rorelse, fran: number, till: number, card: Spelkort | null): Rorelse => {
+  const dolt = (n: number) => n >= fran && n <= till;
+  const { spar } = medRutor(kalla, (r, n) => (dolt(n) ? { ...r, card } : r));
+  return fryst({ ...kalla, spar: { ...spar, synligt: spar.frames.map((_, n) => !dolt(n)) } });
+};
+
+test('ett kort som inte syns stoppar inget: justeringen blir densamma som när kortet saknas', () => {
+  const [x, , z] = MATT.ringar.mitt[3]!;
+  const platt = { l: [0, 0, 1], n: [0, 1, 0] };
+  const kvar: [string, Spelkort, Tre][] = [
+    ['under filten', { c: [0, -0.1, -1.2], ...platt }, [0, -0.01, 0]],
+    ['bredvid ringen', { c: [x, 0.005, z - 0.09], ...platt }, [0, 0, 0.02]],
+  ];
+  for (const [vad, card, flytt] of kvar) {
+    for (const [kalla, sida] of [[GIV, 'R'], [TVA, 'L']] as const) {
+      const [dolt, saknas] = [card, null].map((c) => medDolt(kalla, 27, 39, c)) as [Rorelse, Rorelse];
+      const [ny, facit] = [dolt, saknas].map((k) => gor(k, vid(33, flytt, { sida }))) as [Rorelse, Rorelse];
+      const utanKort = (r: Rorelse) => rutor(r).map(({ card: _card, ...resten }) => resten);
+      nara(vagen(saknas, facit, sida)[33]!, Math.hypot(...flytt), `${vad}, ${sida}`);
+      assert.deepEqual(utanKort(ny), utanKort(facit), `${vad}, ${sida}`);
+      assert.deepEqual(rutor(ny).map((r) => r.card), rutor(dolt).map((r) => r.card), `${vad}, ${sida}: kortet står kvar`);
+      assert.deepEqual(provaRorelse(ny), []);
+      // Gränserna för sig, med ett kort som ändå har flyttats.
+      const flyttat = { ...rutor(dolt)[33]!, card: { ...card, c: plus(card.c, flytt) } };
+      const gar = ({ spar }: Rorelse) => handgrans(spar, () => 3, MATT)(33, flyttat);
+      assert.ok(gar(dolt) && !gar({ ...dolt, spar: { ...dolt.spar, synligt: undefined } }), `${vad}, ${sida}: gränsen`);
+    }
+  }
+});
+
+test('det lagda kortet ligger kvar i spåret när handen flyttas med ett nästa kort som inte syns', () => {
+  const landar = OVER.landning!;
+  const kalla = medDolt(OVER, landar + 1, rutor(OVER).length - 1, rutor(OVER)[landar]!.card!);
+  const ny = gor(kalla, vid(39, [0, 0.03, 0], { sida: 'L' }));
+  assert.ok(vagen(kalla, ny, 'L')[39]! > 0.02);
+  assert.deepEqual(provaRorelse(ny), []);
 });
 
 test('en källa som är närmare än gränsen får vara kvar, men inte gå närmare', () => {

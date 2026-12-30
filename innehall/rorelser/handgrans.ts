@@ -1,10 +1,11 @@
 // Prövar en flyttad ruta mot källans: filten, skon, den andra handen, insatsringarna, axlarna och armbågen. Intern:
 // används bara av justera.ts.
 //
-// Går källan själv närmare än gränsen gäller källans värde: en ändring får aldrig göra det värre.
+// Går källan själv närmare än gränsen gäller källans värde: en ändring får aldrig göra det värre. Ett kort som spåret säger
+// inte syns räknas som borta, också när rutan har kvar det.
 import type { Bordsmatt } from '@scout/innehall-bord/format';
 import { avstand, mellan, plus, type Tre } from './flytt.ts';
-import type { Arm, Ruta } from './format.ts';
+import type { Arm, Ruta, Spar } from './format.ts';
 import { FRAN_SKON, MELLAN_HANDERNA, franSkon, mellanHanderna, utanforSkon } from './hemvag.ts';
 import { MARGINAL, OVER_INSATSEN, franForm, skugga } from './omvag.ts';
 
@@ -55,7 +56,7 @@ function isar(R: readonly Vektor[], L: readonly Vektor[]): number {
 }
 
 /** `egen` är ringen, räknat från 0, som rutans kort aldrig får gå över. Svaret prövar en flyttad ruta `n`. */
-export function handgrans(frames: readonly Ruta[], egen: (n: number) => number | null, matt: Bordsmatt): (n: number, ny: Ruta) => boolean {
+export function handgrans({ frames, synligt }: Spar, egen: (n: number) => number | null, matt: Bordsmatt): (n: number, ny: Ruta) => boolean {
   const utanfor = utanforSkon(matt);
   const { mitt, radie, bakkant } = matt.filt;
   const overFilten = ([x, , z]: Vektor): boolean => z! >= bakkant && Math.hypot(x! - mitt[0], z! - mitt[2]) <= radie;
@@ -69,7 +70,8 @@ export function handgrans(frames: readonly Ruta[], egen: (n: number) => number |
 
   /** Rutans mått i samma ordning som gränserna. Större är alltid bättre. */
   const mat = (ruta: Ruta, n: number): readonly number[] => {
-    const { card, R, L } = ruta;
+    const { R, L } = ruta;
+    const card = synligt?.[n] === false ? null : ruta.card;
     const skuggan = card ? skugga(card, 1, matt) : null;
     return [
       ...ARMAR.flatMap((sida) => {

@@ -15,7 +15,7 @@ type Vektor = readonly number[];
 type Bar = { readonly sida: Sida; readonly fran: number; readonly till: number };
 
 export type Grepp = {
-  /** Om handen bär kortet i rutan. Då följer kortet med när handen flyttas. */
+  /** Om handen bär kortet i rutan. Då följer kortet med när handen flyttas. Ett kort som inte syns bär ingen. */
   bar(sida: Sida, n: number): boolean;
   /** Per ruta, från 0 där källan gäller till 1 där det går att flytta helt. */
   readonly fri: Readonly<Record<Sida | 'blick', readonly number[]>>;
@@ -63,8 +63,11 @@ export function greppen(rorelse: Rorelse, matt: Bordsmatt): Grepp {
   const { kort, landning, handbyte, bilderPerSekund, spar } = rorelse;
   const { frames, synligt } = spar;
   const bararna = barandet(rorelse);
-  const bar = (sida: Sida, n: number): boolean => bararna.some((b) => b.sida === sida && n >= b.fran && n <= b.till);
-  const lagt = kort !== null && landning !== null ? frames[landning]!.card : null;
+  // Ett kort som spåret säger inte syns räknas som borta, också när rutan har kvar det.
+  const syns = (n: number): boolean => synligt?.[n] !== false;
+  const kortet = (n: number): Spelkort | null | undefined => (syns(n) ? frames[n]!.card : null);
+  const bar = (sida: Sida, n: number): boolean => syns(n) && bararna.some((b) => b.sida === sida && n >= b.fran && n <= b.till);
+  const lagt = kort !== null && landning !== null ? kortet(landning) : null;
   const alltid = (n: number): boolean => n === 0 || n === frames.length - 1 || n === handbyte;
 
   const ror = (sida: Sida, n: number, sak: Spelkort | null | undefined): boolean =>
@@ -72,10 +75,9 @@ export function greppen(rorelse: Rorelse, matt: Bordsmatt): Grepp {
   const fastArm = (sida: Sida) => (n: number): boolean => {
     const annan = sida === 'R' ? 'L' : 'R';
     if (alltid(n) || bararna.some((b) => b.sida === sida && (n === b.fran || n === b.till))) return true;
-    const { card, bord = [], [sida]: arm } = frames[n]!;
-    const synligtKort = synligt?.[n] === false ? null : card;
+    const { bord = [], [sida]: arm } = frames[n]!;
     // Den som bär kortet är fri, om inte den andra handen också rör det.
-    if (ror(bar(sida, n) ? annan : sida, n, synligtKort)) return true;
+    if (ror(bar(sida, n) ? annan : sida, n, kortet(n))) return true;
     // Det lagda kortet ligger kvar också när spåret har gått över till nästa kort.
     if (landning !== null && n > landning && ror(sida, n, lagt)) return true;
     return bord.some((sak) => arm.p.some((p) => tillSak(p, sak, matt) <= ROR));
