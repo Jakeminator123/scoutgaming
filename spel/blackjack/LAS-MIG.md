@@ -89,10 +89,11 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 ## Dealerns handlingar
 
 - Listan är densamma för dockan och filmen. Stadiet läses ur handlingen och sparas aldrig för sig.
-- Målet är plats 1 till 7, hand 1 till 4, kortets nummer i handen och riktning. Utan plats gäller klippet dealern eller hela bordet. Ett kort till en plats säger alltid vilken hand, också hand 1.
+- Målet är plats 1 till 7, hand 1 till 4, kortets nummer i handen och riktning. Utan plats gäller klippet dealern eller hela bordet. Ett kort till en plats säger alltid vilken hand, också hand 1. Undantaget är `ratta-kort`, där paketet inte säger handen.
 - `hand-hem` är handens väg hem från ett lagt kort, och målet är det kortet. Den och `ratta-kort` ligger i stadiet TILLBAKA, som står kvar tills ägaren har svarat på fråga 7 i målbilden.
 - **En ny handling** skrivs i `kontrakt/handlingar.ts`. Typkontrollen kräver då dess rad, och `prov/handlingar.test.ts` att den står i facit.
-- **`prov/klipplista.json`** är games lista med bara handling och mål. Skriv om den när games har fått nya klipp, från repots rot: `node spel/blackjack/prov/klipplista.ts <mappen med games>`. Ändra den aldrig för hand. Antalet klipp är inte låst, så inget prov räknar dem.
+- **`kravs`** betyder att en runda inte går att spela utan handlingen. `prov/handlingar.test.ts` har facit, och kräver att listan har en film med nivå för var och en. En film utan nivå är parkerad och räknas inte.
+- **Klippen** läser provet ur rörelsepaketets lista, `@scout/innehall-rorelser/paket/lista`. Så skrivs den om: [innehall/rorelser](../../innehall/rorelser/LAS-MIG.md). Antalet klipp är inte låst, så inget prov räknar dem. En film utan handling hoppas över här och räknas i listans kvitto.
 
 ## Ändra en insatsnivå
 

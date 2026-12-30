@@ -167,7 +167,7 @@ export function provaRorelse(v: unknown): readonly string[] {
     ...provaPost(resten, 'Rörelsen', RORELSE),
     ...provaPost(fran, 'Ankaret i början', ANKARE),
     ...provaPost(till, 'Ankaret i slutet', ANKARE),
-    // Utelämnat är inte samma sak som inspelat: då är det null.
+    // Fältet får inte utelämnas. Är ursprunget inte angivet är det null.
     ...(gjordUr === null ? [] : provaPost(gjordUr, 'Ursprunget', URSPRUNG)),
   ];
   if (!arPost(spar)) return [...brister, ...provaPost(spar, 'Spåret', {})];

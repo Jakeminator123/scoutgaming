@@ -37,7 +37,7 @@ Baklänges är rutorna i omvänd ordning, med ankarna och riktningen omvända. B
 
 Går det inte kastar koden ett fel i klartext: källan är själv framräknad eller saknar landning, målet är vridet åt ett annat håll, ingen omväg räcker, handen går för nära skon eller vänster hand, eller så saknas handbytet i en hel giv. Hellre stopp än en hand som släpper fel.
 
-En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder inspelad.
+En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder att det inte är angivet: ett klipp ur paketet kan vara framräknat utan att paketet säger det.
 
 ## Så tas ett nytt paket in
 

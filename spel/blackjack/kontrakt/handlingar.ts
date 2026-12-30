@@ -28,8 +28,8 @@ export const HANDLINGAR: Readonly<Record<Handling, Handlingsrad>> = Object.freez
   'till-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
   'fran-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
   'vanta-vid-skon': { ...UTAN_MAL, stadium: 'redo', kravs: false },
-  // Kortet ur skon till handbytet, före ett överlapp. Det krävs inte, för en hel giv börjar vid skon och drar kortet själv.
-  'dra-kort': { ...UTAN_MAL, stadium: 'giv', kravs: false },
+  // Kortet ur skon till handbytet. Givarna börjar där, så rundans första kort kräver draget. Ett överlapp drar nästa kort själv.
+  'dra-kort': { ...UTAN_MAL, stadium: 'giv', kravs: true },
   'ge-kort': { ...UTAN_MAL, stadium: 'giv', plats: 'far', hand: 'far', kort: 'maste', kravs: true },
   titta: { ...UTAN_MAL, stadium: 'giv', kravs: false },
   // Målet är kortet som handen kommer ifrån. Stadiet TILLBAKA står kvar tills ägaren har svarat på fråga 7 i målbilden.
