@@ -267,10 +267,19 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     await tx.query(`UPDATE publish.games SET status = 'paused', paused_by = 'operator', revision = revision + 1 WHERE id = $1`, [ID.spel.oppet]);
   }));
 
-  await t.test('studion: en ny scenversion, en ny spelversion och ett jobb', () => iTransaktion('studio', async (tx) => {
+  await t.test('studion: ett nytt schema, en ny bakning, en ny scenversion, en ny spelversion och ett jobb', () => iTransaktion('studio', async (tx) => {
+    // Raderna först, sedan scenversionen som låser dem. Allt i samma transaktion.
+    await tx.query(`INSERT INTO studio.motion_schedules (id, version, game_kind, label, table_shape) SELECT id, 90, game_kind, label, table_shape FROM studio.motion_schedules`);
+    await tx.query(
+      `INSERT INTO studio.motion_schedule_items (schedule_id, schedule_version, position, level, action, required, motion_id, motion_version)
+       SELECT schedule_id, 90, position, level, action, required, motion_id, motion_version FROM studio.motion_schedule_items WHERE schedule_version = 1`);
+    await tx.query(
+      `INSERT INTO studio.motion_bakes (dealer_id, dealer_version, bake_version, motion_id, motion_version, hand_profile, hand_profile_version, scene_height_mm, footrest_mm, profile_revision, code_version, asset_id)
+       SELECT dealer_id, dealer_version, 90, motion_id, motion_version, hand_profile, hand_profile_version, scene_height_mm, footrest_mm, profile_revision, code_version, asset_id
+       FROM studio.motion_bakes WHERE bake_version = 1`);
     await tx.query(
       `INSERT INTO studio.scene_versions (scene_id, version, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by)
-       SELECT scene_id, 90, dealer_id, dealer_version, bake_version, table_design_id, background_id, schedule_id, schedule_version, chair_asset_id, still_asset_id, placement, created_by
+       SELECT scene_id, 90, dealer_id, dealer_version, 90, table_design_id, background_id, schedule_id, 90, chair_asset_id, still_asset_id, placement, created_by
        FROM studio.scene_versions WHERE scene_id = $1 AND version = 1`, [ID.scener.scen1]);
     await tx.query(
       `INSERT INTO publish.game_versions (game_id, version, operator_id, scene_id, scene_version, language, limit_preset, min_minor, max_minor, side_max_minor, refill_minor, chips_minor, bet_ms, action_ms, lead_ms, card_ms, request_id, published_by)

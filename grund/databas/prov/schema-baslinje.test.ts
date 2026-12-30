@@ -216,8 +216,6 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   scene_versions_background_id_fkey: 'bakgrunder är fasta',
   scene_versions_chair_asset_id_fkey: FILRAD,
   scene_versions_created_by_fkey: ALDRIG_RADERAD,
-  scene_versions_dealer_version: 'dockversioner är fasta',
-  scene_versions_schedule: 'rörelsescheman är fasta',
   scene_versions_still_asset_id_fkey: FILRAD,
   scene_versions_table_design_id_fkey: 'bordens utseenden är fasta',
   scenes_created_by_fkey: ALDRIG_RADERAD,

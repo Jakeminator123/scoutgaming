@@ -1186,6 +1186,7 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | 6 | Revisionskedjan | Transaktionslås, klass 3 | Spelbordet, till steg 8 |
 | 7 | Eget konto, sedan egen session | Delat på raden, `FOR SHARE` | `provaUnderLas`, `lasOmAktor` |
 | 8 | Målkonto, medlemsrad | Ensamt på raden, `FOR NO KEY UPDATE` | Konton, bolag, `set_player_status` |
+| 9 | Rörelseschemats version, sedan bakningens | Transaktionslås, klass 5 och 6, delat för en ny rad och ensamt för scenversionen. Tas av triggrarna i databasfil `003` | Scheman, bakningar och scener. Bolagslåset (klass 1) tas innan scenversionen skrivs, aldrig efter |
 
 - **`FOR NO KEY UPDATE` på bord och spelare** stoppar två samtidiga ändringar men inte en ny rad som pekar dit. Med `FOR UPDATE` hade en spelares första närvarorad väntat på en hel runda.
 - **`set_player_status`** tar spelaren, sedan aktörens konto delat och sist spelarens konto ensamt. Det är samma ordning som när lösenordet byts, så att samma administratör kan göra båda samtidigt. Sessionen låses delat efteråt av `lasOmAktor`. Det är det enda undantaget från ordningen. Det är ofarligt så länge ingen låser en session och sedan väntar på ett konto, och därför gäller det som regel.
