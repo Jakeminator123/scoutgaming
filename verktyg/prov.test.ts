@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { hittaProv } from './prov.ts';
+import { hittaProv, valjDel } from './prov.ts';
 
 const REPO = join(import.meta.dirname, '..');
 const PROV = join(import.meta.dirname, 'prov.ts');
@@ -174,4 +174,26 @@ test('mer än en mapp nekas, i stället för att bara den första körs', () => 
   assert.equal(svar.slutkod, 1);
   assert.match(svar.text, /högst en mapp/);
   assert.doesNotMatch(svar.text, /går/);
+});
+
+test('med --del körs var n:te fil i mappen, och delarna tar tillsammans varje fil en gång', () => {
+  const filer = { 'a/x.test.ts': GRONT, 'a/y.test.ts': ROTT, 'a/z.test.ts': GRONT };
+  const forsta = kor(filer, 'a', '--del', '1/2');
+  assert.equal(forsta.slutkod, 0, forsta.text);
+  assert.match(forsta.text, /Del 1\/2: 2 av 3 provfiler/);
+  const andra = kor(filer, 'a', '--del', '2/2');
+  assert.equal(andra.slutkod, 1);
+  assert.match(andra.text, /avsiktligt/);
+  const namn = ['a', 'b', 'c', 'd', 'e'];
+  for (const n of [1, 2, 3, 5]) assert.deepEqual(Array.from({ length: n }, (_, i) => valjDel(namn, `${i + 1}/${n}`) ?? []).flat().sort(), namn);
+});
+
+test('en trasig del, en tom del och en flagga utan mapp nekas, i stället för att allt eller inget körs', () => {
+  const filer = { 'a/x.test.ts': GRONT };
+  for (const argument of [['a', '--del'], ['a', '--del', '0/2'], ['a', '--del', '3/2'], ['a', '--del', '2/2'], ['a', '--annat', '1/2'], ['--del', '1/2'], ['a', '--del', '1/2', 'b']]) {
+    const svar = kor(filer, ...argument);
+    assert.equal(svar.slutkod, 1, argument.join(' '));
+    assert.doesNotMatch(svar.text, /går/, argument.join(' '));
+  }
+  for (const del of ['', '0/2', '3/2', '1', 'a/b']) assert.equal(valjDel(['a'], del), null, del);
 });

@@ -1,5 +1,6 @@
-// Kör databasproven mot ett gemensamt kluster: node prov/databas/kor.ts [mapp ...]
+// Kör databasproven mot ett gemensamt kluster: node prov/databas/kor.ts [--del 2/4] [mapp ...]
 // Utan mapp körs varje paket som har @scout/prov-databas bland sina beroenden, och prov/databas själv.
+// Med --del körs var n:te fil, så att CI kan dela proven på flera jobb: delarna tar tillsammans varje fil en gång.
 // Ett överhoppat prov, todo, ett avbrutet prov, en fil utan prov, en fil som avslutar sig i förtid och noll filer är fel.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -64,6 +65,18 @@ export function hittaDatabasprov(rot: string, mappar: readonly string[] = []): s
   return [...filer].sort();
 }
 
+/**
+ * Del i av n: var n:te fil ur den sorterade listan, från plats i. Delarna 1 till n tar tillsammans varje fil precis en
+ * gång. En del utan filer är ett fel: en tom körning ser annars grön ut.
+ */
+export function valjDel(filer: readonly string[], del: string): string[] {
+  const [, i, n] = /^([1-9]\d?)\/([1-9]\d?)$/.exec(del)?.map(Number) ?? [];
+  if (i === undefined || n === undefined || i > n) throw new Error(`Ogiltig del: ${del}. Skriv till exempel --del 2/4.`);
+  const valda = filer.filter((_, plats) => plats % n === i - 1);
+  if (valda.length === 0) throw new Error(`Del ${del} har inga provfiler.`);
+  return valda;
+}
+
 /** Kör filerna med node --test i rensad miljö och kräver att varje prov kördes och blev grönt. */
 export async function korProvfiler(
   rot: string,
@@ -93,9 +106,12 @@ export async function korProvfiler(
   }
 }
 
-async function main(mappar: readonly string[]): Promise<void> {
+async function main(argument: readonly string[]): Promise<void> {
   const rot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-  const filer = hittaDatabasprov(rot, mappar);
+  const medDel = argument[0] === '--del';
+  const alla = hittaDatabasprov(rot, argument.slice(medDel ? 2 : 0));
+  const filer = medDel ? valjDel(alla, argument[1] ?? '') : alla;
+  if (medDel) console.log(`Del ${argument[1]}: ${filer.length} av ${alla.length} provfiler.`);
   // Ett avbrott med Ctrl+C ska gå genom process.exit(), så att klustret städas.
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
   const kluster = await startaKluster({ fsync: false });

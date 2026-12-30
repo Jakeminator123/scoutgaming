@@ -126,14 +126,15 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 | Jobb | Kör |
 |---|---|
 | `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
-| `klick-sidan` | `node verktyg/prov.ts prov/klick/startat/sidan` |
+| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/2` |
+| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett får ta 5 minuter, och checken `CI` kräver båda. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett får ta 5 minuter, och checken `CI` kräver alla tre. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
 1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
-2. Är det grönt där: läs raden med Chromes version i loggen för `klick-sidan`. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
+2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
 3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
 
 En gräns i ett prov ändras bara med ett uppmätt skäl.

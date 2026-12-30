@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hittaDatabasprov, korProvfiler } from './kor.ts';
+import { hittaDatabasprov, korProvfiler, valjDel } from './kor.ts';
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const GRONT = `import test from 'node:test'; test('grönt', () => {});`;
@@ -124,4 +124,15 @@ test('utan databas blir ett databasprov rött, aldrig överhoppat', async (t) =>
       /"pass":0,"fail":1,"cancelled":0,"skipped":0/, nyckelfil,
     );
   }
+});
+
+test('delarna tar tillsammans varje fil precis en gång, och en trasig eller tom del är ett fel', () => {
+  const filer = hittaDatabasprov(REPO);
+  for (const n of [1, 2, 3, 4, 7]) {
+    const delar = Array.from({ length: n }, (_, i) => valjDel(filer, `${i + 1}/${n}`));
+    assert.deepEqual(delar.flat().sort(), filer, `${n} delar`);
+    assert.ok(Math.max(...delar.map((del) => del.length)) - Math.min(...delar.map((del) => del.length)) <= 1, `${n} delar`);
+  }
+  for (const del of ['', '0/4', '5/4', '1/0', '1', '1/4/2', ' 1/4', '-1/4', '1/100', 'a/b']) assert.throws(() => valjDel(filer, del), /Ogiltig del/, del);
+  assert.throws(() => valjDel(['a.test.ts'], '2/2'), /har inga provfiler/);
 });

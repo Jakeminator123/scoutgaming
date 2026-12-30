@@ -22,8 +22,9 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 
 | Kommando | Gör |
 |---|---|
-| `node prov/databas/kor.ts` | Kör alla databasprov mot ett gemensamt kluster, som jobbet `databas` i CI. Paketen hittas på att de har `@scout/prov-databas` bland sina beroenden |
+| `node prov/databas/kor.ts` | Kör alla databasprov mot ett gemensamt kluster, som databasjobben i CI gör tillsammans. Paketen hittas på att de har `@scout/prov-databas` bland sina beroenden |
 | `node prov/databas/kor.ts <mapp ...>` | Samma sak för några mappar |
+| `node prov/databas/kor.ts --del 2/4` | Var fjärde provfil, från den andra. CI kör delarna i var sitt jobb, och tillsammans tar de varje fil en gång |
 | `node verktyg/prov.ts <mapp>` | Kör en mapp utan köraren. Då startar varje provfil med riktig PostgreSQL ett eget kluster, vilket är långsammare |
 
 - `npm run kontroll` kör köraren sist. `npm run prov` utan mapp kör inte databasproven.
