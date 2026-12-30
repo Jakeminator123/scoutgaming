@@ -82,7 +82,8 @@ test('den aktuella versionen läses direkt på poolen, utan transaktion, skrivni
   const { granser, tider } = provaRegler({ sprak: 'en', forval: 'prive' });
   assert.deepEqual(version, {
     gameId: spel.spelId, operatorId: ID.bolag.a, spel: 'blackjack', valuta: 'SEK', version: 2, sprak: 'en',
-    sceneId: ID.scener.scen1, sceneVersion: 1, backgroundId: null, tableDesignId: null, granser, tider,
+    sceneId: ID.scener.scen1, sceneVersion: 1, backgroundId: null, tableDesignId: null, ownTableDesignId: null,
+    granser, tider,
   });
   assert.deepEqual(await allt(bas), fore);
 });
