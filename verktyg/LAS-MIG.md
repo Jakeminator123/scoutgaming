@@ -1,6 +1,6 @@
 # Verktyg
 
-Här ligger bara det som CI, hooken eller en utrullning startar. Verktygen har inga egna beroenden och körs direkt av Node.
+Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Verktygen har inga egna beroenden och körs direkt av Node.
 
 | Fil | Gör | Startas med |
 |---|---|---|
@@ -11,9 +11,10 @@ Här ligger bara det som CI, hooken eller en utrullning startar. Verktygen har i
 | `repo.ts` | Säger vad som får ligga i Git: högst 1 MB per fil, inga dockor, spår, medier eller andra binära filer, inga nyckelfiler, inga brutna länkar i Markdown och ingen ny JavaScript | Hooken, och `repo.test.ts` |
 | `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också. Den prövar även att `npm run kontroll` kör samma kommandon som jobbet `kod` och databasjobben, att de tunga jobben är precis de i listan `TUNGA` och att delarna av samma kommando tillsammans tar varje fil en gång, att klickjobben har taket 5 minuter, och att inget paket får köra sitt installationsskript | `npm run prov` |
 | `grenvakt.test.ts` | Kör grenvaktens regel ur arbetsflödet med rätt gren, fel gren, fel konto, en push från ett annat konto och en kopia av repot | `npm run prov` |
+| `merga.ts` | Mergar en PR när checkarna `CI` och `Foreign branch guard` är gröna och den automatiska granskaren har granskat just den commiten utan olösta fynd. Väntar i upp till 30 minuter, och ber själv om en granskning med `@codex review` om ingen har kommit efter tre. Slutkod 0: mergad. 1: röd check, ny commit, krock eller stängd PR. 2: olösta fynd. 3: tiden tog slut | `node verktyg/merga.ts <nr> <hela commit-id:t>` |
 | `utrullning.ts` | Rullar ut spelservern på Render, låst till en commit på `main`. Nekar om databasen inte är klar, eller om tjänsten inte heter `spelserver` och är en `web_service`. Miljön ska ha `RENDER_API_KEY`, `RENDER_ARBETSYTA_ID`, `RENDER_SPELSERVER_ID`, `SPELSERVER_ADRESS`, `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` och `SCOUT_MIGRATOR_ADRESS` | `node verktyg/utrullning.ts --tjanst spelserver --commit <sha> --produktion`, efter ägarens ja |
 
-`granser.ts`, `form.ts`, `prov.ts`, `bara-dokument.ts`, `repo.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
+`granser.ts`, `form.ts`, `prov.ts`, `bara-dokument.ts`, `repo.ts`, `merga.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
 
 ## Jobben i CI
 
