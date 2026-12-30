@@ -1,0 +1,59 @@
+{
+  "underlag": "Den automatiska granskarens fynd på PR #1419, commit 8164dbddc. Ett fynd, P2.",
+  "fynd": [
+    {
+      "id": "codex-1",
+      "vad": "vanta låste jobbets rad och läste köpet i samma sats. Väntade låset lästes köpet ur ögonblicksbilden från före väntan, så ett jobb med ett nyss sparat köp köades om.",
+      "stammer": true,
+      "bevis": "Provet skrevs först och kördes mot den gamla koden: vanta nekade inte, fast köpet var sparat.",
+      "hur": "vanta är nu en transaktion: lås raden, och köa sedan om jobbet i en egen sats som bara träffar ett kostnadsfritt jobb. Annars felformad, som förut. vanta tar därför en Databaspool som hamta, inte en Las: genom en pool hade låset släppts mellan satserna. Ingen annan kod anropar vanta än."
+    },
+    {
+      "id": "samma-monster-livstecken",
+      "vad": "livstecken läste köpet i RETURNING i satsen som väntar på raden. Skickades köpet under väntan, och avbrott var begärt, blev svaret avbryt i stället för kvar. Då kastar arbetaren ett betalt resultat.",
+      "stammer": true,
+      "bevis": "Provet mot den gamla koden gav avbryt i stället för kvar. Läget kräver ett skickat köp och ett begärt avbrott på samma jobb. Det ska köpspärren i 6.4-F5 hindra, men regeln i LAS-MIG.md gäller ändå.",
+      "hur": "Satsen svarar bara om avbrott är begärt. Är det begärt läses köpet i en egen fråga efteråt. Ett vanligt livstecken är fortfarande en enda sats. Ingen transaktion behövs: ett begärt avbrott och ett skickat köp går aldrig tillbaka."
+    }
+  ],
+  "provade_stallen_utan_andring": {
+    "klart": "Låser först och läser avbrott och köp i en egen fråga efteråt. Har redan ett prov med två anslutningar.",
+    "stada": "Alla lås är SKIP LOCKED, så ingen sats väntar. För tysta jobb är låset och beslutet redan två frågor. De två andra satserna läser inga köp.",
+    "hamta": "SKIP LOCKED, väntar aldrig. Läser inga köp, och ett föregående jobb som har lyckats ändras aldrig tillbaka.",
+    "begarAvbrott": "Låser först och läser köpet i en egen fråga. Har redan ett prov med två anslutningar.",
+    "koa": "Väntar i sin INSERT på samma mål. Det som finns läses om i egna frågor efteråt. Läser inga köp.",
+    "bestall": "Väntar i sin INSERT på samma nyckel och läser raden i en egen fråga efteråt.",
+    "farRullasUt": "Tar inget lås och väntar aldrig. Svaret gäller ögonblicket, se kvar.",
+    "lasJobb och lasBestallningar": "Tar inga lås."
+  },
+  "prov": [
+    "ko-samtidigt.test.ts: vanta mot ett köp som sparas, åt båda hållen, och den första sparar eller ångrar.",
+    "ko-samtidigt.test.ts: ett köp som skickas medan livstecken väntar, sparat och ångrat.",
+    "Båda väntar in låset genom vantarPaRad (pg_locks), aldrig en fast tid, och med de långa gränserna i TALIG."
+  ],
+  "provat_att_de_faller": {
+    "den gamla koden": "Båda proven föll, 69 av 71 gröna.",
+    "vanta läser köpet i låsets sats": "Provet av vanta föll.",
+    "vanta utan FOR UPDATE": "Provet av vanta föll: ingen väntade på raden.",
+    "vanta utan transaktion": "Provet av vanta föll: köpet väntade inte.",
+    "livstecken läser köpet i satsen som väntar": "Provet av livstecken föll.",
+    "ordning": "Raden utan transaktion kördes med det färdiga provet. De andra kördes innan provet av vanta fick sitt andra håll, och första hållet är oförändrat sedan dess."
+  },
+  "dokument": "LAS-MIG.md har fått regeln: lås först, läs köpet sedan, i två frågor.",
+  "kommandon": {
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "slutkod 0",
+    "node verktyg/prov.ts grund/jobb": "71 av 71",
+    "node prov/databas/kor.ts grund/jobb": "71 av 71 i 7 filer, i en riktig PostgreSQL"
+  },
+  "inte_kort": "Hela npm run kontroll, bygget och databasproven för andra mappar är inte körda.",
+  "kvar_for_ledaren": [
+    "plan.md, avsnitt 3, skriver vanta med db: Las. Koden tar nu en Databaspool. Den som bygger dealerworkern ger den poolen.",
+    "Punkten i del-kon.json om att vanta är en enda sats och inte ser ett samtidigt köp gäller inte längre.",
+    "Till 6.4-F5: ett köp som väntade på vanta sparas på ett jobb som nu är köat, för databasen prövar inte jobbets läge. Köpspärren ska låsa jobbets rad och pröva läget innan köpet skrivs.",
+    "Till 6.4-F4: farRullasUt ser inte ett köp som sparas i samma ögonblick. Utrullningen ska sluta hämta jobb innan den frågar, som rattning.json redan säger."
+  ]
+}

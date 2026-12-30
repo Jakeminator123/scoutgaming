@@ -1,0 +1,49 @@
+{
+  "underlag": "Ägarens beställda prövning av återanvändningen av jobb i kön (PR #1419), commit f0c71c91f. Ett fynd och tre anmärkningar under gränsen för fynd.",
+  "fynd": [
+    {
+      "id": "ateranvandning-1",
+      "vad": "Utan beställning gav koa tillbaka jobbet på målet utan att jämföra vilket jobb det väntar på. Ett klick på två steg kunde få ett nytt steg ett och det gamla steg två, som då kördes för tidigt eller aldrig.",
+      "stammer": true,
+      "bevis": "Proven skrevs först och kördes mot den gamla koden. Med två anslutningar blev svaret ett nytt steg ett och det gamla steg två, utan fel.",
+      "hur": "koa läser också om jobbet i vägen väntar på samma jobb som det som köas (IS NOT DISTINCT FROM, så att inget före är lika med inget före). Skiljer det sig blir det pagar_redan, och hela klicket rullas tillbaka, också det nya steg ett. Beställningens eget jobb jämförs fortfarande bara på payloaden."
+    }
+  ],
+  "anmarkningar": {
+    "a": "Stämmer. LAS-MIG.md säger nu att bara payloaden jämförs i samma beställning, och att ett sent klick med ett bevis för en annan person får beställningens jobb. Koden är oförändrad, men har fått ett prov.",
+    "b": "Delvis gjort. provaMal nekar nu en inledande nolla och båda skiljetecknen i samma mål. Kvar är två skrivsätt: samma mål med bara / och med bara : är två mål. Att bara godta ett av tecknen fäller två prov som redan fanns (prövat), så det är lämnat till ledaren.",
+    "c": "Skrivet i LAS-MIG.md under Det som väntar, till 6.4-F5."
+  },
+  "prov": [
+    "tva-klick.test.ts: steg ett blir misslyckat, klart eller ångrat medan klicket väntar. Väntar in låset genom vantarPaRad, aldrig en fast tid.",
+    "koa.test.ts: samma mål och payload med ett annat jobb före: inget och sedan ett, ett och sedan inget, ett och sedan ett annat. Samma jobb före ger jobbet tillbaka.",
+    "koa.test.ts: beställningens eget jobb ges tillbaka också med en annan person och med ett annat jobb före.",
+    "koder.test.ts: fyra nya mål som nekas och ett som godtas, i provet av målet."
+  ],
+  "provat_att_de_faller": {
+    "hur": "En ändring åt gången i arbetskopian. Filen lades tillbaka efter varje och jämfördes byte för byte.",
+    "efter jämförs inte": "2 av 74 röda: provet i tva-klick.test.ts och det första i koa.test.ts.",
+    "efter jämförs med = i stället för IS NOT DISTINCT FROM": "4 av 20 röda i koa.test.ts.",
+    "beställningens eget jobb jämför personen": "1 av 20 rött i koa.test.ts: beställningens eget jobb.",
+    "beställningens eget jobb jämför jobbet före": "1 av 20 rött i koa.test.ts: samma prov.",
+    "inledande nollor godtas": "1 av 9 rött i koder.test.ts: provet av målet.",
+    "båda skiljetecknen godtas i samma mål": "1 av 9 rött i koder.test.ts: samma prov.",
+    "bara / godtas": "Prövat för anmärkning b. Fäller provet av målet i koder.test.ts och raderingens urval i koa.test.ts, som båda godtar mål med :."
+  },
+  "kommandon": {
+    "node prov/databas/kor.ts grund/jobb, de nya proven mot den gamla koden": "71 av 74. Två röda var fyndet. Det tredje var ett fel i det nya provet av beställningens eget jobb, som lade in ett jobb från en andra session i PGlite. Det är rättat.",
+    "node prov/databas/kor.ts grund/jobb": "74 av 74 i 7 filer, i en riktig PostgreSQL. Efter den ändrades bara LAS-MIG.md och det här kvittot",
+    "node verktyg/prov.ts grund/jobb": "74 av 74",
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "slutkod 0"
+  },
+  "inte_kort": "Hela npm run kontroll, bygget och databasproven för andra mappar är inte körda.",
+  "kvar_for_ledaren": [
+    "Avgör om målet bara ska få skrivas med /. Då ändras två prov och regeln i LAS-MIG.md. Tills dess ska en jobbtyp alltid skriva sitt mål på samma sätt.",
+    "Till den som köar flera steg utan beställning: är det förra steg ett slut medan steg två står kvar blir svaret pagar_redan tills steg två är klart eller stängt. Med en egen beställning gäller samma sak för en ny nyckel, och den gamla nyckeln ger de gamla stegen tillbaka.",
+    "Till 6.4-F5: de två raderna under Det som väntar i LAS-MIG.md."
+  ]
+}
