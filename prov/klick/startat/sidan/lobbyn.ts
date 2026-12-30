@@ -5,8 +5,8 @@ import { medPool } from '../../startprogram/konton.ts';
 import { type Igang, loggaInMed, provapp } from '../../startprogram/spelen.ts';
 
 /**
- * Loggar in fixturens första spelare hos Bolag A i Chrome. Sidan för inloggning finns inte än. Inloggningen körs därför
- * i provet, mot samma databas, och Chrome får svarets kakor som om de kom från webben. Kräver laggUtSpelen.
+ * Loggar in fixturens första spelare hos Bolag A i Chrome, förbi formuläret, som har egna prov. Inloggningen körs i
+ * provet, mot samma databas, och Chrome får svarets kakor som om de kom från webben. Kräver laggUtSpelen.
  */
 export async function loggaInSpelaren(sida: Page, { adress, databas }: Igang): Promise<void> {
   await medPool(databas.webb, databas.ca, async (pool) => {

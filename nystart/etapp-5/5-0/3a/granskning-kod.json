@@ -1,0 +1,52 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 2,
+      "fil": "ytor/webb/app/logga-in/tillbaka.ts",
+      "vad": "En inloggad spelare fastnar på startsidan. Starten är / tills lobbyn finns, och /logga-in skickar tillbaka dit. Startsidan har ingen Logga ut och säger inte att man är inloggad, så spelaren kan varken logga ut eller byta konto. Inloggningen ser ut att ha misslyckats.",
+      "bevis": "Provat i det byggda programmet med provets spelarkonto: efter inloggningen /, sedan klick på Logga in: fortfarande /, 0 formulär och 0 knappar Logga ut. Raderna 23 och 39 till 40. Matrisen i klickprovet väntar sig just 307 / och fäller det därför inte. Inga spelarkonton går att skapa på webben än, så ingen drabbas i dag.",
+      "forslag": "Visa formuläret, eller ett kort besked med Logga ut, när kontots start är en öppen sida. Annars: skriv i kvittot att lobbyn ska vara inne innan något spelarkonto finns, och lägg ett prov på det."
+    },
+    {
+      "id": "K2",
+      "allvar": 2,
+      "fil": "ytor/webb/texter/spelare/utloggning.ts",
+      "vad": "När svaret på utloggningen tappas står det Du är fortfarande inloggad, fast servern kan ha loggat ut. Texten påstår något som sidan inte vet. Gamla scoutgaming sa att utloggningen inte kunde bekräftas och att man är kvar på sidan.",
+      "bevis": "Provat i Chrome: anropet gick fram men svaret bröts. Sidan visade Det gick inte att logga ut. Du är fortfarande inloggad. Försök igen. Samma kaka mot /chef gav då 307 till /logga-in. delar/utloggning.ts rad 23 visar samma text för okant som för ett säkert nej. delar/prov/utloggning.test.ts rad 63 låser fast ordalydelsen.",
+      "forslag": "Skriv till exempel Vi vet inte om du är utloggad. Försök igen. på båda språken, eller använd den texten bara för okant. Ändra provet så att det kräver den osäkra ordalydelsen."
+    },
+    {
+      "id": "K3",
+      "allvar": 2,
+      "fil": "prov/klick/startat/sidan/start.test.ts",
+      "vad": "Det sista provet räknar alla mappar scout-startprogram- i datorns gemensamma temp-mapp och alla portar 4440 till 4449. Startar eller stannar ett annat startprogram under körningen blir provet rött utan att något är fel. Raderna fanns före leveransen, men filen kör nu mycket längre och risken har vuxit.",
+      "bevis": "node verktyg/prov.ts prov/klick/startat/sidan: 25 av 26, rött på rad 376 med 2 !== 1. Omkörning av bara start.test.ts: 13 av 13. En logg av temp-mappen under omkörningen visade en främmande mapp som kom och försvann inom sju sekunder. Vid den röda körningen loggades inte mapparna, så orsaken där är en slutsats. I CI är maskinen ensam.",
+      "forslag": "Pröva bara det egna: låt webbens stängning eller Startat lämna ut mappens namn och porten, och kräv att just de är borta. Räkna aldrig antal i en delad mapp."
+    },
+    {
+      "id": "K4",
+      "allvar": 2,
+      "fil": "ytor/webb/app/logga-in/formular.tsx",
+      "vad": "Efter ett fel flyttas fokus till lösenordet, men fältet är inte kopplat till felet. Fokusbytet kommer samtidigt som role=alert och kan avbryta uppläsningen, och då hör den som använder skärmläsare bara Lösenord.",
+      "bevis": "Provat i Chrome efter fel lösenord: fokus ligger på fältet losenord, och både aria-invalid och aria-describedby är null. Raderna 36 till 38 och 60 till 66. Falt i utseendet tar redan emot aria-describedby och aria-invalid. Inte provat med en riktig skärmläsare.",
+      "forslag": "Ge felrutan ett id med useId, och sätt aria-describedby till det på lösenordsfältet när fel finns. Pröva kopplingen i klickprovet."
+    },
+    {
+      "id": "K5",
+      "allvar": 1,
+      "fil": "prov/klick/startat/sidan/start.test.ts",
+      "vad": "Några beteenden som kvittona nämner har inget prov: Byt bolag för den som har flera bolag, fokus till lösenordet efter ett fel, och att sidan läses om när bakåtknappen visar en sparad kopia. De kan tas bort utan att något blir rött.",
+      "bevis": "Sökning efter Byt bolag, bytBolag, focus och document.activeElement i start.test.ts och i webbens prov gav noll träffar. harFlera i app/spelbolag/[bolag]/page.tsx rad 40 läses inte av något prov. del-klickprov.json säger att omläsningen vid bakåt bara är provad för hand.",
+      "forslag": "Lägg två rader i de klickprov som redan finns: klicka Byt bolag i provet av bolagets konto, och kräv att lösenordet har fokus efter fel uppgifter. Skriv i kvittot att bakåtkopian bara är provad för hand."
+    },
+    {
+      "id": "K6",
+      "allvar": 1,
+      "fil": "ytor/webb/delar/skal.tsx",
+      "vad": "Kommentaren och LAS-MIG.md säger att namnet och hoger står på en egen rad på telefon. Det gäller bara en sida med både meny och vem. På rollvalet syns namnet inte alls på telefon, och en sida utan meny som skickar in hoger tappar den knappen utan varning.",
+      "bevis": "Rad 30 döljer raden under sm, och rad 38 kräver meny && vem. Provat i 390x844 på /logga-in/roll: texten Scout prov finns i sidan men är inte synlig.",
+      "forslag": "Rita telefonraden när vem eller hoger finns, eller skriv undantaget i kommentaren och i LAS-MIG.md. PR 4 lägger länkar i hoger, så rätta det före dess."
+    }
+  ]
+}

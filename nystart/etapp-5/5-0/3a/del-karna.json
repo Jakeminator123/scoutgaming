@@ -1,0 +1,78 @@
+{
+  "filer": [
+    "package-lock.json",
+    "ytor/webb/package.json",
+    "ytor/webb/sidor.ts",
+    "ytor/webb/adress.ts",
+    "ytor/webb/sida.ts",
+    "ytor/webb/delar/skicka.ts",
+    "ytor/webb/delar/prov/skicka.test.ts",
+    "ytor/webb/app/logga-in/tillbaka.ts",
+    "ytor/webb/app/logga-in/prov/tillbaka.test.ts",
+    "ytor/webb/app/api/halsa/rutt.ts",
+    "ytor/webb/app/api/konto/indata.ts",
+    "ytor/webb/app/api/konto/logga-in/route.ts",
+    "ytor/webb/app/api/konto/logga-in/rutt.ts",
+    "ytor/webb/app/api/konto/logga-ut/route.ts",
+    "ytor/webb/app/api/konto/logga-ut/rutt.ts",
+    "ytor/webb/prov/sidor.test.ts",
+    "ytor/webb/prov/sida.test.ts",
+    "ytor/webb/prov/rutter.test.ts"
+  ],
+  "prov": { "fall": 33, "grona": 33, "roda": [] },
+  "kommandon": {
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "inga fel",
+    "node verktyg/prov.ts ytor/webb": "113 av 113, med de andra delarnas filer som de såg ut då. 33 av fallen ligger i de fem provfilerna här",
+    "inte_kort": "npm run kontroll, npm run bygg, klickproven och proven mot en databas"
+  },
+  "delade_filer": {
+    "ytor/webb/sidor.ts": [
+      "ny typ Ruttrad efter Sidrad",
+      "ny rad /logga-in/roll: scout, vy valfri, ratt bolag.lasa, med en kommentar ovanför",
+      "ny rad /chef/bolag: scout, vy chef, ratt bolag.lasa, kommer",
+      "ny rad /chef/konton: scout, vy chef, ratt konto.lasa, kommer",
+      "ny rad /spelbolag/[bolag]: operator",
+      "ny rad /spelbolag/[bolag]/rapport: operator, kommer",
+      "ny rad /spelbolag/[bolag]/team: operator, kommer",
+      "struken rad /visning/roll"
+    ],
+    "ytor/webb/package.json": [
+      "dependencies: @scout/grund-bolag 0.0.0, flyttad från devDependencies",
+      "dependencies: @scout/grund-publicering 0.0.0, ny",
+      "devDependencies: borttagen, den blev tom"
+    ],
+    "package-lock.json": ["Samma tre ändringar i posten ytor/webb. Inget annat i filen är ändrat."]
+  },
+  "provat_att_provet_kan_falla": "47 tillfälliga fel, ett i taget, i en kopia utanför repot. 45 fälldes. De två andra: (1) den extra spärren mot \\, %, // och blanktecken i tillbaka.ts gjorde ingen skillnad, för sökvägen jämförs redan ordagrant mot listan. Den är borttagen, och samma onda adresser är fortfarande gröna i provet. (2) Att / aldrig är en återväg går inte att skilja från spelarens start förrän /lobby är byggd.",
+  "ur_gamla_scoutgaming": {
+    "studio-login-client": "Återvägen och anropet, i tillbaka.test.ts och skicka.test.ts. Nyckeln i länken går till PR 3b.",
+    "partner-login": "Raderna 83, 88 och 112, i tillbaka.test.ts: bara riktiga adresser, inga dubbla frågor, och tillbaka till bolaget.",
+    "game-entry": "Rad 119 och 148: ingen slinga för den som redan är inloggad, ett anrop vid dubbelklick och aldrig serverns text. Det tömda lösenordsfältet hör till delen inloggning.",
+    "blackjack-entry-http": "Rad 79: alla dess osäkra adresser finns med i tillbaka.test.ts.",
+    "workspace-surface-pages och workspace-surfaces": "Rad 85, 184, 291 och 343, och rad 57, 70 och 103: okända och kodade adresser, till med exakt en fråga, dubbla frågor nekas. I sida.test.ts och tillbaka.test.ts."
+  },
+  "avvikelser": [
+    "start(): Scout går direkt till vyn bara när kontot har en enda vy och den är byggd. En administratör har två vyer och får rollvalet, fast bara Chef är byggd. Så säger avsnitt 2 i planen.",
+    "En okänd sökfråga i återvägen tvättas bort och sidan godtas. En dubbel sökfråga gör hela återvägen ogiltig.",
+    "avgorLage() visar formuläret också när till är /logga-in/roll och besökaren bara är inloggad som bolag: sidan är Scouts. Efter inloggningen gäller kontots start.",
+    "Ett spelbords adress räknas som spelarens sida innan raden finns i sidlistan. Tills 5.2 har byggt den får spelaren Sidan finns inte.",
+    "hittaSida() har en valfri andra parameter, listan, och inloggade() en valfri andra parameter, prövningen. Bara proven använder dem.",
+    "En kodad eller ogiltig adress under /spelbolag/ ger nu 403 också för den som är utloggad. Förut gick den till inloggningen.",
+    "Rutternas nej bär koden och begärans nummer, som alla svar ur grund/konton. Inget annat."
+  ],
+  "till_hopsattningen": [
+    "ytor/webb/LAS-MIG.md ägs av delen skalen. Där behövs: adress.ts och rutt.ts i tabellen, och att en ny rutt får en rutt.ts bredvid route.ts med vägen, metoden och skyddet.",
+    "skyddadSida med data behöver typerna utskrivna, skyddadSida<'/spelbolag', Data>(...), när sidan läser data. TypeScript bestämmer typen vid det andra argumentet, före läsningen i det tredje.",
+    "rutter.test.ts kräver en metod per route.ts. Den första rutt som har två metoder får göra RUTT till en lista.",
+    "Provet som prövar varje rutt mot varje konto kan läsa RUTT ur varje rutt.ts."
+  ],
+  "till_ledaren": [
+    "Lobbyledet ändrar också sidor.ts. start() för spelaren blir /lobby av sig själv när raden /lobby finns utan kommer, och proven håller både före och efter.",
+    "PR 4: VYNS_SIDA i app/logga-in/tillbaka.ts säger /studio för utvecklaren. Studion är en egen app och står inte i webbens sidlista, så PR 4 måste säga hur den räknas som byggd.",
+    "Inget saknas i grund/."
+  ]
+}

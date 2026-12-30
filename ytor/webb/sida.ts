@@ -1,10 +1,12 @@
 // Varje page.tsx går genom oppenSida eller skyddadSida. Båda läser huvudena, så att sidan ritas per anrop.
 import type { Tx } from '@scout/grund-databas';
-import { type AktorFor, provaSida, type Sidkrav } from '@scout/grund-konton';
-import type { Yta } from '@scout/grund-konton/regler';
+import { type Aktor, type AktorFor, provaSida, type Sidkrav } from '@scout/grund-konton';
+import { vyerFor, type Yta } from '@scout/grund-konton/regler';
 import { headers } from 'next/headers.js';
 import { forbidden, redirect } from 'next/navigation.js';
 import type { ReactNode } from 'react';
+import { egenAdress, egnaFragor } from './adress.ts';
+import type { Inloggad } from './app/logga-in/tillbaka.ts';
 import { harKaka } from './kakor.ts';
 import { app } from './miljo.ts';
 import { type Oppenvag, SIDOR, type Sidrad, type Skyddadvag, type YtaFor } from './sidor.ts';
@@ -65,7 +67,25 @@ export async function avgor<Y extends Yta, T>(
   return utfall.nej === 'logga_in' ? { till } : { nej: utfall.nej };
 }
 
+/** Raden bär kravet för Scout, så att valfri bara står i sidlistan. */
+const ROLLVAL = SIDOR.find((rad) => rad.vag === '/logga-in/roll')!;
+const KRAVEN = [ROLLVAL.skydd, { yta: 'operator' }, { yta: 'player' }] as const;
+type Provsida = (krav: (typeof KRAVEN)[number], huvuden: Headers) => Promise<{ aktor: Aktor } | { nej: string }>;
+
+/**
+ * Ytorna där besökarens session gäller, till /logga-in. Bara en yta vars kaka finns frågar databasen.
+ * Ett nej eller ett fel räknas som utloggad: då visas formuläret, och ingen skickas runt mellan två sidor.
+ */
+export async function inloggade(huvuden: Headers, prova: Provsida = provaYta): Promise<readonly Inloggad[]> {
+  const svaren = await Promise.all(KRAVEN.filter(({ yta }) => harKaka(huvuden, yta)).map((krav) => prova(krav, huvuden).catch(() => null)));
+  return svaren.flatMap((svar) =>
+    svar && 'aktor' in svar ? [{ yta: svar.aktor.slag, vyer: svar.aktor.slag === 'scout' ? vyerFor(svar.aktor.roll) : [] }] : []);
+}
+
 // Inre -----------------------------------------------------------------------------------------------------------
+
+/** Adressen är alltid /logga-in: frågan i den riktiga hör inte till prövningen av kontot. */
+const provaYta: Provsida = async (krav, huvuden) => provaSida(app(), krav, { huvuden, vag: '/logga-in' });
 
 function radFor(vag: string): Sidrad {
   const rad = SIDOR.find((en) => en.vag === vag);
@@ -73,26 +93,7 @@ function radFor(vag: string): Sidrad {
   return rad;
 }
 
-/** Bara sidans egna sökfrågor, och bara dem som står en gång. */
-function egnaFragor(sok: URLSearchParams, namn: readonly string[]): URLSearchParams {
-  return new URLSearchParams(namn.flatMap((ett) => {
-    const [varde, fler] = sok.getAll(ett);
-    return varde !== undefined && fler === undefined ? [[ett, varde]] : [];
-  }));
-}
-
 async function indata({ sok: namn }: Sidrad, { params, searchParams }: Sidval, huvuden: Headers): Promise<Sidindata> {
   const sok = new URLSearchParams(Object.entries(await searchParams).flatMap(([ett, varde]) => [varde ?? []].flat().map((v) => [ett, v])));
   return { delar: Object.freeze({ ...(await params) }), sok: egnaFragor(sok, namn), sprak: valjSprak(huvuden) };
-}
-
-/** Adressen som inloggningen får skicka tillbaka till: alltid sidans egen, utan okända sökfrågor. null: adressen är en annan sidas. */
-function egenAdress({ vag, sok }: { vag: string; sok: readonly string[] }, adress: string): string | null {
-  const [stig = '', ...fraga] = adress.split('?');
-  const led = stig.split('/');
-  const monster = vag.split('/');
-  const passar = monster.length === led.length && monster.every((del, nr) => (del.startsWith('[') ? led[nr] !== '' : del === led[nr]));
-  if (!passar) return null;
-  const kvar = egnaFragor(new URLSearchParams(fraga.join('?')), sok);
-  return kvar.size > 0 ? `${stig}?${kvar}` : stig;
 }

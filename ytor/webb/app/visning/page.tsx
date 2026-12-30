@@ -1,4 +1,4 @@
-import { Lankknapp, Listrad, Sida, Sidhuvud } from '@scout/visning-utseende';
+import { Listrad, Sida, Sidhuvud } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
 import { Scenbild } from '../../delar/scenbild.tsx';
 import { oppenSida } from '../../sida.ts';
@@ -19,14 +19,11 @@ export default oppenSida('/visning', () => {
               {forsta} <span className="text-accent">{andra}</span>
             </h1>
             <p className="mt-4 max-w-lg text-lg text-pretty text-svag">{start.ingress}</p>
-            <Lankknapp href="/visning/roll" slag="primar" storlek="stor" rund ikonEfter={<PilHoger aria-hidden />} className="mt-6 max-sm:w-full">
-              {start.borja}
-            </Lankknapp>
           </div>
         </div>
         <section>
           <h2 className="mb-4 text-xl">{start.delar}</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3 lg:grid-cols-3">
             {start.rader.map(({ namn, rad, href }) => (
               <Listrad key={href} rubrik={namn} rad={rad} href={href} atgarder={<PilHoger aria-hidden className="size-5 text-accent" />} />
             ))}

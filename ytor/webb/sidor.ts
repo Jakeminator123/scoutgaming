@@ -13,6 +13,12 @@ export type Sidrad = {
   /** Filen finns inte än. */
   kommer?: true;
 };
+/** En rutts egen rad, RUTT i rutt.ts bredvid route.ts. Den säger samma skydd som koden, till provet av varje rutt. */
+export type Ruttrad = {
+  vag: `/api/${string}`;
+  metod: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  skydd: Skydd;
+};
 
 /** Sidan dit länken i ett mejl går. grund/konton kräver raden redan innan sidan finns. */
 export const LANKVAG = '/logga-in/valj-losenord';
@@ -21,12 +27,18 @@ export const SIDOR = [
   { vag: '/', sok: [], skydd: 'oppen' },
   { vag: '/logga-in', sok: ['till'], skydd: 'oppen' },
   { vag: LANKVAG, sok: ['t'], skydd: 'oppen', kommer: true },
+  // Den enda raden med valfri: båda vyerna har rätten bolag.lasa.
+  { vag: '/logga-in/roll', sok: [], skydd: { yta: 'scout', vy: 'valfri', ratt: 'bolag.lasa' } },
 
   { vag: '/chef', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
+  { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' }, kommer: true },
+  { vag: '/chef/konton', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, kommer: true },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]/rapport', sok: [], skydd: { yta: 'operator' }, kommer: true },
+  { vag: '/spelbolag/[bolag]/team', sok: [], skydd: { yta: 'operator' }, kommer: true },
 
   { vag: '/visning', sok: [], skydd: 'oppen' },
-  { vag: '/visning/roll', sok: [], skydd: 'oppen' },
   { vag: '/visning/chef', sok: [], skydd: 'oppen' },
   { vag: '/visning/nytt-spel', sok: ['bakgrund', 'bord', 'bolag'], skydd: 'oppen' },
   { vag: '/visning/studio', sok: [], skydd: 'oppen' },

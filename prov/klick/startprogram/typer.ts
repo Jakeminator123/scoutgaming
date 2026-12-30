@@ -16,6 +16,8 @@ export type Adresser = Pick<Databas, 'migrator' | 'webb' | 'ca'>;
 
 export type Webb = {
   port: number;
+  /** Processens egen tillfälliga mapp. Borta när den är stängd. */
+  mapp: string;
   /** Blir klar när processen har avslutats, vem som än avslutade den. */
   slut: Promise<void>;
   stang(): Promise<void>;
@@ -25,6 +27,7 @@ export type Startat = {
   adress: string;
   konton: readonly Provkonto[];
   databas: Adresser;
+  webb: Pick<Webb, 'mapp' | 'slut'>;
   /** Blir klar när webben eller databasen har avslutats. */
   slut: Promise<void>;
   stang(): Promise<void>;

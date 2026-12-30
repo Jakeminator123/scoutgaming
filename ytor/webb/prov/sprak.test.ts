@@ -26,15 +26,15 @@ test('profilens språk går före webbläsarens', () => {
 
 test('där bara svenska finns är språket svenska, också för en engelsk webbläsare eller profil', () => {
   const pa = (vag: string) => new Headers({ 'accept-language': 'en', [VAGHUVUD]: vag });
-  for (const vag of ['/visning', '/visning/chef', '/visning/studio/input?bord=a', '/visning/finns-inte', '/chef', '/chef?a=1', '/spelbolag/nord']) {
+  for (const vag of ['/visning', '/visning/chef', '/visning/studio/input?bord=a', '/visning/finns-inte', '/chef', '/chef?a=1', '/spelbolag/nord', '/logga-in/roll']) {
     assert.equal(valjSprak(pa(vag)), 'sv', vag);
     assert.equal(valjSprak(pa(vag), 'en'), 'sv', vag);
   }
-  for (const vag of ['/', '/logga-in?till=/chef', '/chefen', '/finns-inte']) assert.equal(valjSprak(pa(vag)), 'en', vag);
+  for (const vag of ['/', '/logga-in', '/logga-in?till=/chef', '/logga-in/rollen', '/chefen', '/finns-inte']) assert.equal(valjSprak(pa(vag)), 'en', vag);
 });
 
 test('webbläsarens språk finns kvar när en länk leder från en svensk sida', () => {
   const onskat = webbsprak(new Headers({ 'accept-language': 'en', [VAGHUVUD]: '/visning' }));
-  assert.equal(sprakFor('/visning/roll', onskat), 'sv');
+  assert.equal(sprakFor('/visning/chef', onskat), 'sv');
   assert.equal(sprakFor('/', onskat), 'en');
 });

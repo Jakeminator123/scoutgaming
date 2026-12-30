@@ -1,21 +1,22 @@
-// Hela startprogrammet och lobbyn, med en enda start: node verktyg/prov.ts prov/klick/startat/sidan
+// Hela startprogrammet och lobbyn, en enda start och en enda Chrome: node verktyg/prov.ts prov/klick/startat/sidan
+// Allt som startar webben ligger här. Två filer som bygger webben samtidigt förstör för varandra.
+// Lösenorden finns bara i minnet. Inget fel får visa dem, inte heller ett fel från Playwright.
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
+import process from 'node:process';
 import { after, test, type TestContext } from 'node:test';
-import type { Locator } from 'playwright-core';
-import { bolagBakom, minaBolag, skapaBolag } from '@scout/grund-bolag';
+import { setTimeout as vila } from 'node:timers/promises';
 import { skapaPool } from '@scout/grund-databas';
-import { loggaIn, oppen, provaSida, skapaApp, skyddad, svar } from '@scout/grund-konton';
-import { startaAllt } from '../../start.ts';
+import type { Locator, Page } from 'playwright-core';
+import { oppnaWebben, startaAllt } from '../../start.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
+import {
+  adressFor, ANNAT_BOLAG, byggdaSidor, EXTRAKONTON, laggInExtra, rutterna, sattMedlemskap, type Slag, vantadRutt, vantadSida,
+} from '../../startprogram/matris.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
-import type { Provkonto } from '../../startprogram/typer.ts';
-import { oppnaSida } from '../../webblasare.ts';
+import { type OppenSida, oppnaSida } from '../../webblasare.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
-
-const PORTAR = Array.from({ length: 10 }, (_, i) => 4440 + i);
 
 const svarar = (port: number): Promise<boolean> =>
   new Promise((klar) => {
@@ -24,55 +25,56 @@ const svarar = (port: number): Promise<boolean> =>
       klar(true);
     }).once('error', () => klar(false));
   });
-/** Portarna som någon lyssnar på. */
-const upptagna = async (portar: readonly number[]): Promise<number[]> => {
-  const lyssnar = await Promise.all(portar.map(svarar));
-  return portar.filter((_, nr) => lyssnar[nr]);
-};
-const mappar = (): string[] => readdirSync(tmpdir()).filter((namn) => namn.startsWith('scout-startprogram-'));
 
-const [portarFore, mapparFore] = [await upptagna(PORTAR), mappar()];
 const igang = await startaAllt();
-const { adress, konton, databas, stang } = igang;
+const { adress, konton, databas, webb, stang } = igang;
 after(stang);
 const [scout, bolagets] = konton;
 assert.ok(scout && bolagets);
 
-const pool = skapaPool({ adress: databas.webb, ca: databas.ca, max: 2 });
+const pool = skapaPool({ adress: databas.migrator, ca: databas.ca, max: 2 });
 let poolOppen = true;
 const stangPool = async (): Promise<void> => {
   if (poolOppen) await pool.end();
   poolOppen = false;
 };
 after(stangPool);
+await laggInExtra(pool, scout.namn);
 
-/** Sidan för inloggning finns inte än. Samma inloggning körs därför här, mot samma databas som webben använder. */
-const LANKVAG = '/logga-in/valj-losenord';
-const app = skapaApp({
-  ursprung: adress,
-  pool: async () => pool,
-  mejl: null,
-  lankvag: LANKVAG,
-  sidor: [{ vag: LANKVAG, sok: ['t'] }, { vag: '/spelbolag', sok: [] }],
-  klientadress: () => null,
-});
-const skicka = (huvuden: Record<string, string> = {}): Request =>
-  new Request(`${adress}/prov`, { method: 'POST', headers: { origin: adress, ...huvuden } });
-const loggaInMed = ({ namn }: Provkonto, losenord: string): Promise<Response> => {
-  const rutt = oppen(app, { slag: 'skriv' }, ({ begaran }) => loggaIn(app, { namn, losenord, ytor: ['scout', 'operator'], begaran }));
-  return rutt(skicka(), { params: Promise.resolve({}) });
-};
-const kakaFor = async (konto: Provkonto): Promise<string> => {
-  const inne = await loggaInMed(konto, konto.losenord);
-  assert.equal(inne.status, 200);
+const extra = (slag: (typeof EXTRAKONTON)[number]['slag']): string => EXTRAKONTON.find((konto) => konto.slag === slag)!.namn;
+/** Alla sju. Kontona som provet har lagt till har samma lösenord som Scouts. */
+const SLAG: readonly (Slag & { namn?: string; losenord?: string })[] = [
+  { slag: 'ingen', roll: null },
+  { slag: 'bolag', roll: 'operator', medlem: true, namn: bolagets.namn, losenord: bolagets.losenord },
+  { slag: 'admin', roll: 'admin', namn: scout.namn, losenord: scout.losenord },
+  ...EXTRAKONTON.map((konto) => ({ ...konto, losenord: scout.losenord })),
+];
+
+// Över nätet, genom fördelaren -----------------------------------------------------------------------------------
+
+const skicka = (vag: string, kropp: object, huvuden: Record<string, string> = {}, metod = 'POST'): Promise<Response> =>
+  fetch(`${adress}${vag}`, {
+    method: metod,
+    redirect: 'manual',
+    headers: { origin: adress, 'content-type': 'application/json', ...huvuden },
+    ...(metod !== 'GET' && { body: JSON.stringify(kropp) }),
+  });
+const loggaInMed = (namn: string, losenord: string): Promise<Response> => skicka('/api/konto/logga-in', { namn, losenord });
+const kakaFor = async (namn: string, losenord: string): Promise<string> => {
+  const inne = await loggaInMed(namn, losenord);
+  assert.equal(inne.status, 200, `inloggningen av ${namn}`);
   return inne.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ');
 };
-/** Sidan genom fördelaren: status, vart den skickar och rubriken. */
-const oppna = async (vag: string, cookie: string): Promise<{ status: number; till: string | null; rubrik: string | undefined }> => {
+/** Bara namnen på kakorna i ett svar: värdet är en hemlighet, och ett rött prov skriver ut det som jämförs. */
+const satta = (svaret: Response): string[] => svaret.headers.getSetCookie().map((kaka) => kaka.split('=')[0]!);
+/** 200, 403, eller 307 och vart. En annan värd skrivs ut hel. */
+const oppna = async (vag: string, cookie = ''): Promise<{ utfall: string; html: string; sparas: string | null }> => {
   const svaret = await fetch(`${adress}${vag}`, { redirect: 'manual', headers: { cookie } });
-  const rubrik = /<h1[^>]*>([^<]*)</.exec(await svaret.text())?.[1];
-  return { status: svaret.status, till: svaret.headers.get('location'), rubrik };
+  const till = svaret.headers.get('location');
+  const html = await svaret.text();
+  return { utfall: till === null ? String(svaret.status) : `${svaret.status} ${new URL(till, adress).href.replace(adress, '')}`, html, sparas: svaret.headers.get('cache-control') };
 };
+const rubrik = (html: string): string | undefined => /<h1[^>]*>([^<]*)</.exec(html)?.[1]?.trim();
 
 test('hälsan säger klar: true genom fördelaren', async () => {
   const halsan = await fetch(`${adress}/api/halsa`);
@@ -80,56 +82,287 @@ test('hälsan säger klar: true genom fördelaren', async () => {
   assert.equal(((await halsan.json()) as { klar: unknown }).klar, true);
 });
 
-test('chefens sida utan inloggning skickar till inloggningen', async () => {
-  const utan = await fetch(`${adress}/chef`, { redirect: 'manual' });
-  assert.equal(utan.status, 307);
-  assert.equal(new URL(utan.headers.get('location') ?? '', adress).href, `${adress}/logga-in?till=%2Fchef`);
-});
+test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare eller svaret', async (t) => {
+  const [sidor, rutter] = [await byggdaSidor(), await rutterna()];
+  assert.equal(SLAG.length, 7);
+  assert.ok(sidor.length >= 10 && rutter.length >= 3, `${sidor.length} sidor och ${rutter.length} rutter`);
 
-test('Scouts konto kommer in på chefens sida, men inte på spelbolagets', async () => {
-  const cookie = await kakaFor(scout);
-  assert.deepEqual(await oppna('/chef', cookie), { status: 200, till: null, rubrik: 'Översikt' });
-  const nekad = await oppna('/spelbolag', cookie);
-  assert.deepEqual([nekad.status, nekad.till], [307, '/logga-in?till=%2Fspelbolag']);
-});
+  const korda = await Promise.all(SLAG.map(async (konto) => {
+    const cookie = konto.namn && konto.losenord ? await kakaFor(konto.namn, konto.losenord) : '';
+    const fick: Record<string, string> = {};
+    const vantat: Record<string, string> = {};
+    for (const rad of sidor) {
+      vantat[rad.vag] = vantadSida(rad, konto, sidor);
+      fick[rad.vag] = (await oppna(adressFor(rad.vag), cookie)).utfall;
+    }
+    for (const rutt of rutter) {
+      const namn = `${rutt.metod} ${rutt.vag}`;
+      // Kroppen är tom: en skrivande rutt som släpper in kontot svarar 422 och ändrar ingenting.
+      const { status } = await skicka(adressFor(rutt.vag), {}, { cookie }, rutt.metod);
+      vantat[namn] = vantadRutt(rutt, konto);
+      if (rutt.skydd === 'oppen') vantat[namn] += rutt.metod === 'GET' ? ' 200' : ' 422';
+      const nekas = status === 401 || status === 403 || (rutt.skydd !== 'oppen' && status === 404);
+      fick[namn] = `${nekas ? 'nej' : 'ja'}${rutt.skydd === 'oppen' ? ` ${status}` : ''}`;
+    }
+    return { slag: konto.slag, fick, vantat };
+  }));
+  const tabell = (del: 'fick' | 'vantat') => Object.fromEntries(korda.map((rad) => [rad.slag, rad[del]]));
+  assert.deepEqual(tabell('fick'), tabell('vantat'));
+  t.diagnostic(`${sidor.length + rutter.length} adresser mot ${SLAG.length} konton`);
 
-test('bolagets konto kommer in på spelbolagets sida, som administratör i Scout och provbolaget och ingen annanstans', async () => {
-  const cookie = await kakaFor(bolagets);
-  assert.deepEqual(await oppna('/spelbolag', cookie), { status: 200, till: null, rubrik: 'Era spel' });
-  const nekad = await oppna('/chef', cookie);
-  assert.deepEqual([nekad.status, nekad.till], [307, '/logga-in?till=%2Fchef']);
-
-  // Sidan har inget innehåll än och frågar inte efter medlemskapet. Därför prövas det här med dörrarna den ska använda.
-  const sida = { huvuden: new Headers({ cookie, host: new URL(adress).host }), vag: '/spelbolag' };
-  const mina = await provaSida(app, { yta: 'operator' }, sida, minaBolag);
-  assert.ok('data' in mina, JSON.stringify(mina));
-  assert.deepEqual(mina.data.map(({ slug, hus, roll }) => [slug, hus, roll]), [[PROVBOLAG.slug, false, 'admin'], ['scout', true, 'admin']]);
-
-  const skapa = skyddad(app, { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'bolag.skapa' }, async ({ tx, aktor, begaran }) => {
-    await skapaBolag(tx, aktor, { slug: 'annat-bolag', namn: 'Annat bolag', valuta: 'SEK', requestId: begaran });
-    return svar(200, { ok: true });
-  });
-  assert.equal((await skapa(skicka({ cookie: await kakaFor(scout) }), { params: Promise.resolve({}) })).status, 200);
-  const bakom = async (slug: string): Promise<string> => {
-    const utfall = await provaSida(app, { yta: 'operator' }, sida, (tx, aktor) => bolagBakom(tx, aktor, slug, 'spel.skapa'));
-    return 'nej' in utfall ? utfall.nej : utfall.data.bolag.namn;
-  };
-  assert.deepEqual([await bakom(PROVBOLAG.slug), await bakom('annat-bolag')], [PROVBOLAG.namn, 'nekad']);
-});
-
-test('fel lösenord ger 401 och ingen kaka', async () => {
-  for (const konto of konton) {
-    const nekad = await loggaInMed(konto, [...konto.losenord].toReversed().join(''));
-    assert.equal(nekad.status, 401);
-    assert.deepEqual(nekad.headers.getSetCookie(), []);
+  // Raderna som aldrig får räknas fel, skrivna för hand.
+  const fick = tabell('fick');
+  const chefens = sidor.filter(({ vag }) => vag === '/chef' || vag.startsWith('/chef/'));
+  assert.ok(chefens.length > 0);
+  for (const { vag } of chefens) assert.equal(fick.developer?.[vag], '403', `en utvecklare når ${vag}`);
+  const RADER = { '/chef': 'chef', '/spelbolag': 'spelbolag', '/spelbolag/[bolag]': `spelbolag/${PROVBOLAG.slug}` } as const;
+  const inloggningen = (vag: keyof typeof RADER) => `307 /logga-in?till=%2F${RADER[vag].replace('/', '%2F')}`;
+  for (const slag of ['ingen', 'spelare', 'bolag', 'bolag utan medlemskap']) assert.equal(fick[slag]?.['/chef'], inloggningen('/chef'), slag);
+  for (const vag of ['/spelbolag', '/spelbolag/[bolag]'] as const) {
+    assert.equal(fick['bolag utan medlemskap']?.[vag], '403', vag);
+    assert.equal(fick.bolag?.[vag], '200', vag);
+    for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
 });
 
-/** En sida i Chrome på svenska, stängd efter provet. */
-async function iChrome(t: TestContext): ReturnType<typeof oppnaSida> {
-  const oppen = await oppnaSida('about:blank');
+test('Scouts konto kommer in på chefens sida, men inte på spelbolagets', async () => {
+  const cookie = await kakaFor(scout.namn, scout.losenord);
+  const chefens = await oppna('/chef', cookie);
+  assert.deepEqual([chefens.utfall, rubrik(chefens.html)], ['200', 'Översikt']);
+  // Annars kan bakåtknappen visa sidan ur webbläsarens minne efter utloggningen.
+  assert.match(chefens.sparas ?? '', /no-store/);
+  assert.equal((await oppna('/spelbolag', cookie)).utfall, '307 /logga-in?till=%2Fspelbolag');
+});
+
+test('bolagets konto ser Scout och provbolaget i sin lista, och kommer inte in någon annanstans', async () => {
+  const cookie = await kakaFor(bolagets.namn, bolagets.losenord);
+  const { utfall, html } = await oppna('/spelbolag', cookie);
+  assert.equal(utfall, '200');
+  assert.deepEqual([...html.matchAll(/href="\/spelbolag\/([^"/]+)"/g)].map(([, slug]) => slug), [PROVBOLAG.slug, 'scout']);
+  assert.equal(html.split('Du är administratör</').length - 1, 2);
+  assert.equal((await oppna('/chef', cookie)).utfall, '307 /logga-in?till=%2Fchef');
+
+  for (const slug of [PROVBOLAG.slug, 'scout']) assert.equal((await oppna(`/spelbolag/${slug}`, cookie)).utfall, '200', slug);
+  // Ett bolag som finns och ett som inte finns ger samma svar. Annars syns det vilka bolag Scout har.
+  const [annat, inget] = [await oppna(`/spelbolag/${ANNAT_BOLAG}`, cookie), await oppna('/spelbolag/finns-inte', cookie)];
+  assert.deepEqual([annat.utfall, inget.utfall], ['403', '403']);
+  assert.ok(!annat.html.includes('Annat bolag'));
+});
+
+test('medlemskapet avgör, i samma inloggning: inget, ett och ett avstängt', async () => {
+  const namn = extra('bolag utan medlemskap');
+  const cookie = await kakaFor(namn, scout.losenord);
+  const egen = `/spelbolag/${PROVBOLAG.slug}`;
+  const bada = async (): Promise<string[]> => [(await oppna('/spelbolag', cookie)).utfall, (await oppna(egen, cookie)).utfall];
+  assert.deepEqual(await bada(), ['403', '403']);
+  try {
+    await sattMedlemskap(pool, namn, 'active');
+    // Med ett enda bolag finns inget att välja.
+    assert.deepEqual(await bada(), [`307 ${egen}`, '200']);
+    assert.equal((await oppna('/spelbolag/scout', cookie)).utfall, '403');
+    await sattMedlemskap(pool, namn, 'suspended');
+    assert.deepEqual(await bada(), ['403', '403']);
+  } finally {
+    await sattMedlemskap(pool, namn, null);
+  }
+});
+
+test('fel lösenord och ett namn som inte finns ger samma 401 och ingen kaka, och en annan sajt nekas', async () => {
+  const nej = async (svaret: Response) => {
+    const { begaran, ...kropp } = (await svaret.json()) as { begaran?: unknown };
+    assert.equal(typeof begaran, 'string');
+    return { status: svaret.status, kropp, kakor: satta(svaret) };
+  };
+  for (const { namn, losenord } of [...konton, { namn: 'finns-inte-prov', losenord: scout.losenord }]) {
+    const fel = await loggaInMed(namn, `${losenord.slice(1)}${losenord[0] === 'x' ? 'y' : 'x'}`);
+    assert.deepEqual(await nej(fel), { status: 401, kropp: { kod: 'ej_inloggad' }, kakor: [] });
+  }
+  const utifran = await skicka('/api/konto/logga-in', { namn: scout.namn, losenord: scout.losenord }, { origin: 'https://annan.example' });
+  assert.deepEqual(await nej(utifran), { status: 403, kropp: { kod: 'nekad' }, kakor: [] });
+});
+
+// I Chrome, genom sidan ------------------------------------------------------------------------------------------
+
+let chrome: OppenSida | undefined;
+after(() => chrome?.stang());
+/** Ett eget fönster per prov, i samma Chrome. */
+const fonster = async (vag: string, skript = true): Promise<OppenSida> => {
+  chrome ??= await oppnaSida('about:blank');
+  const nytt = await chrome.nytt(`${adress}${vag}`, { sprak: 'sv-SE', skript });
+  // Här räknas ingen 3D-bild, så ett prov som väntar förgäves behöver inte ta en hel minut av jobbets fyra.
+  nytt.sida.setDefaultTimeout(30_000);
+  return nytt;
+};
+
+/** Playwright skriver ut det ifyllda när något går fel. Därför kastas ett eget fel, utan orsaken. */
+async function fyllHemligt(falt: Locator, varde: string): Promise<void> {
+  const gick = await falt.fill(varde).then(() => true, () => false);
+  if (!gick) throw new Error('Fältet för lösenordet gick inte att fylla i.');
+}
+async function fyllOchSkicka(sida: Page, namn: string, losenord: string): Promise<void> {
+  await sida.getByLabel('Användarnamn eller e-post').fill(namn);
+  await fyllHemligt(sida.getByLabel('Lösenord'), losenord);
+  await sida.getByRole('button', { name: 'Logga in' }).click();
+}
+/** Med eget fel, av samma skäl: Playwright skriver ut hela adressen, och den kan ha fel innehåll. */
+async function framme(sida: Page, vag: string): Promise<void> {
+  const gick = await sida.waitForURL(`${adress}${vag}`).then(() => true, () => false);
+  if (!gick) throw new Error(`Sidan kom inte till ${vag}. Den blev kvar på ${new URL(sida.url()).pathname}.`);
+}
+const sidrubrik = (sida: Page): Promise<string> => sida.getByRole('heading', { level: 1 }).innerText();
+const loggaUt = async (sida: Page): Promise<void> => {
+  await sida.getByRole('button', { name: 'Logga ut' }).click();
+  await framme(sida, '/');
+};
+/** Utan det som webbläsaren själv avbryter när sidan byts, som ikonen och förhämtade sidor. Frågan i en adress skrivs aldrig ut. */
+const riktiga = (fel: readonly string[]): string[] =>
+  fel.filter((rad) => !rad.endsWith('net::ERR_ABORTED')).map((rad) => rad.replace(/\?\S+/g, '?…'));
+/** Bara namnen: värdet är en hemlighet. */
+const kaknamn = async (sida: Page): Promise<string[]> => (await sida.context().cookies()).map(({ name }) => name).sort();
+
+test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och efter utloggningen visar bakåt den inte', async () => {
+  const { sida, fel, stang: stangFonster } = await fonster('/chef');
+  assert.equal(sida.url(), `${adress}/logga-in?till=%2Fchef`);
+  const besked = sida.getByRole('main').getByRole('alert');
+  for (const namn of [scout.namn, 'finns-inte-prov']) {
+    const svaret = sida.waitForResponse(`${adress}/api/konto/logga-in`);
+    await fyllOchSkicka(sida, namn, 'fel-losenord-prov');
+    assert.equal((await svaret).status(), 401);
+    await sida.getByRole('button', { name: 'Logga in' }).and(sida.locator(':enabled')).waitFor();
+    assert.equal(await besked.innerText(), 'Fel användarnamn eller lösenord. Försök igen.', namn);
+    const falt = sida.getByLabel('Lösenord');
+    assert.equal(await falt.inputValue(), '');
+    // Fokus ligger i fältet, och felet är fältets beskrivning. Annars hör den som använder skärmläsare bara Lösenord.
+    const ruta = await besked.getAttribute('id');
+    assert.ok(ruta);
+    assert.equal(await falt.and(sida.locator(':focus')).getAttribute('aria-describedby', { timeout: 5_000 }), ruta);
+  }
+  // Chrome skriver en egen rad för varje svar över 399.
+  const nekade = riktiga(fel);
+  assert.equal(nekade.length, 4, nekade.join('\n'));
+  assert.ok(nekade.every((rad) => /401/.test(rad)), nekade.join('\n'));
+
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  assert.equal(await sidrubrik(sida), 'Översikt');
+  const menyn = await sida.getByRole('navigation').first().innerText();
+  assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
+  assert.equal(await sida.getByRole('main').getByText('—', { exact: true }).count(), 4);
+
+  const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
+  await loggaUt(sida);
+  assert.deepEqual(await kaknamn(sida), []);
+  // Den som har kopierat kakan är också ute.
+  assert.equal((await oppna('/chef', gammal)).utfall, '307 /logga-in?till=%2Fchef');
+  await sida.goBack();
+  await framme(sida, '/logga-in?till=%2Fchef');
+  await sida.getByLabel('Lösenord').waitFor();
+  assert.equal(await sida.getByRole('heading', { name: 'Översikt' }).count(), 0);
+  assert.deepEqual(riktiga(fel), nekade);
+  await stangFonster();
+});
+
+test('Scouts konto väljer roll, och en främmande adress i till leder aldrig dit', async () => {
+  for (const till of ['https://annan.example/chef', '//annan.example/chef', '/\\annan.example']) {
+    const { sida, fel, stang: stangFonster } = await fonster(`/logga-in?${new URLSearchParams({ till })}`);
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    assert.equal(await sidrubrik(sida), 'Vad ska du göra?', till);
+    // Den som redan är inne går samma väg, utan formulär.
+    await sida.goto(`${adress}/logga-in?${new URLSearchParams({ till })}`);
+    assert.equal(sida.url(), `${adress}/logga-in/roll`);
+
+    // Vem som är inloggad syns också på en telefon, där sidan inte har någon meny.
+    for (const width of [1280, 390]) {
+      await sida.setViewportSize({ width, height: 800 });
+      assert.equal(await sida.getByText('Scout prov', { exact: true }).filter({ visible: true }).count(), 1, String(width));
+    }
+
+    const innehall = sida.getByRole('main');
+    assert.equal(await innehall.getByRole('link', { name: /Utvecklare/ }).count(), 0);
+    assert.match(await innehall.innerText(), /Utvecklare[^]*Kommer/);
+    await innehall.getByRole('link', { name: /Chef/ }).click();
+    await framme(sida, '/chef');
+    assert.deepEqual(riktiga(fel), []);
+    await stangFonster();
+  }
+});
+
+test('bolagets konto går från startsidan till sitt bolag, bredvid Scouts, och loggar bara ut sig självt', async () => {
+  const { sida, fel, stang: stangFonster } = await fonster('/');
+  const synliga = (text: string) => sida.getByText(text, { exact: true }).filter({ visible: true }).count();
+  await sida.getByRole('link', { name: 'Logga in' }).click();
+  await framme(sida, '/logga-in');
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, '/spelbolag');
+  assert.equal(await sidrubrik(sida), 'Vilket bolag?');
+  await sida.getByRole('link', { name: new RegExp(PROVBOLAG.namn) }).click();
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  assert.equal(await sidrubrik(sida), 'Era spel');
+  assert.match(await sida.getByRole('navigation').first().innerText(), /Spel[^]*Rapport[^]*Team/);
+  // Namnet och Byt bolag syns en gång på varje skärm, och på en telefon på tvären är sidhuvudet en enda rad.
+  for (const [width, height] of [[1280, 800], [390, 844], [844, 390]] as const) {
+    await sida.setViewportSize({ width, height });
+    assert.deepEqual([await synliga(PROVBOLAG.namn), await synliga('Byt bolag')], [1, 1], `${width}x${height}`);
+  }
+  assert.ok((await sida.getByRole('banner').boundingBox())!.height < 80);
+  await sida.getByRole('link', { name: 'Byt bolag' }).click();
+  await framme(sida, '/spelbolag');
+  await sida.getByRole('link', { name: new RegExp(PROVBOLAG.namn) }).click();
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await loggaUt(sida);
+
+  // Samma fönster, nu med Scout först. Bolagets sida frågar ändå efter bolagets konto, och leder tillbaka dit.
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  assert.equal(sida.url(), `${adress}/logga-in?till=%2Fspelbolag%2F${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  assert.deepEqual(await kaknamn(sida), ['__Host-bolag', '__Host-scout']);
+  await loggaUt(sida);
+  assert.deepEqual(await kaknamn(sida), ['__Host-scout']);
+  await sida.goto(`${adress}/chef`);
+  assert.equal(await sidrubrik(sida), 'Översikt');
+  assert.deepEqual(riktiga(fel), []);
+  await stangFonster();
+});
+
+test('ett konto utan bolag får ett besked på svenska, och kan logga ut därifrån', async () => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  await fyllOchSkicka(sida, extra('bolag utan medlemskap'), scout.losenord);
+  await framme(sida, '/spelbolag');
+  assert.match(await sidrubrik(sida), /Du har inte\s+tillgång/);
+  await loggaUt(sida);
+  assert.deepEqual(await kaknamn(sida), []);
+  assert.ok(riktiga(fel).length > 0 && riktiga(fel).every((rad) => /403/.test(rad)), riktiga(fel).join('\n'));
+  await stangFonster();
+});
+
+test('med avstängda skript skickar Enter ingenting, och inget av det ifyllda hamnar i adressen', async () => {
+  const { sida, stang: stangFonster } = await fonster('/logga-in?till=%2Fchef', false);
+  const skickat: string[] = [];
+  sida.on('request', (fraga) => {
+    if (fraga.isNavigationRequest() || fraga.method() !== 'GET') skickat.push(`${fraga.method()} ${fraga.url()}`);
+  });
+  await sida.getByLabel('Användarnamn eller e-post').fill('namn-prov');
+  await sida.getByLabel('Lösenord').fill('losenord-prov');
+  await sida.getByLabel('Lösenord').press('Enter');
+  await sida.waitForTimeout(500);
+  assert.deepEqual(skickat, []);
+  assert.equal(sida.url(), `${adress}/logga-in?till=%2Fchef`);
+  // Skulle knappen öppnas ändå går uppgifterna i kroppen, aldrig i adressen.
+  assert.equal(await sida.locator('form').getAttribute('method'), 'post');
+  await stangFonster();
+});
+
+// Lobbyn ----------------------------------------------------------------------------------------------------------
+
+/** Ett eget fönster på startsidan, stängt efter provet. */
+async function iChrome(t: TestContext): Promise<OppenSida> {
+  const oppen = await fonster('/');
   t.after(oppen.stang);
-  await oppen.sida.setExtraHTTPHeaders({ 'accept-language': 'sv' });
   return oppen;
 }
 /** Den synliga texten på en rad. Beloppen har hårda mellanslag. */
@@ -223,14 +456,46 @@ test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som i
   assert.deepEqual(utanAvbrutna(fel), []);
 });
 
-test('efter stängningen svarar ingen port, och ingen tillfällig mapp är kvar', async () => {
-  const databasport = Number(new URL(databas.webb).port);
-  const vara = (await upptagna(PORTAR)).filter((port) => !portarFore.includes(port));
-  assert.ok(vara.length >= 2 && vara.includes(Number(new URL(adress).port)), `fördelaren och webben: ${vara}`);
-  assert.ok(await svarar(databasport));
-  assert.equal(mappar().length, mapparFore.length + 1);
+test('utan databasens adress lever webben: startsidan och hälsan svarar, och inloggningen visar ett lugnt besked', async () => {
+  const attStanga: (() => Promise<void>)[] = [];
+  try {
+    const { adress: tom } = await oppnaWebben({ webb: '', ca: databas.ca }, attStanga);
+    const halsan = await fetch(`${tom}/api/halsa`);
+    assert.deepEqual([halsan.status, ((await halsan.json()) as { klar: unknown }).klar], [200, false]);
+
+    const { sida, fel, stang: stangFonster } = await (chrome ??= await oppnaSida('about:blank')).nytt(tom, { sprak: 'sv-SE' });
+    assert.match(await sidrubrik(sida), /Live\s+blackjack/);
+    const inloggningen = await sida.goto(`${tom}/logga-in?till=%2Fchef`);
+    assert.equal(inloggningen?.status(), 200);
+    assert.match(await sida.getByRole('main').innerText(), /Det går inte att logga in just nu/);
+    assert.equal(await sida.locator('form, input').count(), 0);
+    assert.equal(await sida.getByRole('main').getByRole('link').getAttribute('href'), '/');
+    assert.doesNotMatch(await sida.content(), /DATABAS|PUBLIK_ADRESS|postgres/);
+    assert.deepEqual(riktiga(fel), []);
+    await stangFonster();
+
+    const nej = await fetch(`${tom}/api/konto/logga-in`, {
+      method: 'POST',
+      headers: { origin: tom, 'content-type': 'application/json' },
+      body: JSON.stringify({ namn: 'namn-prov', losenord: 'losenord-prov' }),
+    });
+    const { begaran, ...kropp } = (await nej.json()) as { begaran?: unknown };
+    assert.deepEqual([nej.status, kropp, typeof begaran, satta(nej)], [503, { kod: 'lagring' }, 'string', []]);
+  } finally {
+    for (const ett of attStanga.toReversed()) await ett();
+  }
+});
+
+test('efter stängningen är fördelaren, webben och databasen borta, och webbens tillfälliga mapp', async () => {
+  // Bara det egna. Ett annat startprogram på samma dator kan ta porten 4440 direkt när den blir ledig.
+  const kvar = async () => ({
+    fordelaren: process.getActiveResourcesInfo().includes('TCPServerWrap'),
+    webben: await Promise.race([webb.slut.then(() => false), vila(500, true)]),
+    databasen: await svarar(Number(new URL(databas.webb).port)),
+    mappen: existsSync(webb.mapp),
+  });
+  assert.deepEqual(await kvar(), { fordelaren: true, webben: true, databasen: true, mappen: true });
   await stangPool();
   await stang();
-  assert.deepEqual(await upptagna([...vara, databasport]), []);
-  assert.deepEqual(mappar().filter((namn) => !mapparFore.includes(namn)), []);
+  assert.deepEqual(await kvar(), { fordelaren: false, webben: false, databasen: false, mappen: false });
 });

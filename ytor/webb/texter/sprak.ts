@@ -13,7 +13,7 @@ const vikt = (del: string | undefined): number => {
 };
 
 /** Allt under de här adresserna finns bara på svenska, också besked som Sidan finns inte. */
-const BARA_SVENSKA = ['/visning', '/chef', '/spelbolag'];
+const BARA_SVENSKA = ['/visning', '/chef', '/spelbolag', '/logga-in/roll'];
 
 /** Svenska där bara svenska finns, annars det önskade språket. */
 export function sprakFor(vag: string, onskat: Sprak): Sprak {
