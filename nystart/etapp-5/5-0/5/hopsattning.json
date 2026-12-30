@@ -1,0 +1,37 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, efter ledarens avgörande. Körda var för sig, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts ytor/webb (200 av 200) och node verktyg/prov.ts prov/klick/startprogram (13 av 13). CI kör resten, bland dem databasproven",
+  "bygg": "npm run bygg är inte kört som eget kommando. Startprovet bygger webben och studion med next build, och det gick tre gånger",
+  "prov": {
+    "filer": 6,
+    "fall": 60
+  },
+  "prov_tre_ganger": {
+    "node verktyg/prov.ts ytor/webb": "200 av 200 alla tre gångerna. Leveransens fem filer där har 28 fall: vag 4, bolaget 5, skicka 9, rutter 4 och feltext 6",
+    "node --test prov/klick/startat/sidan/start.test.ts": "32 av 32 alla tre gångerna, mot en riktig databas på den egna datorn. 256, 276 och 316 sekunder med bygget, på en fullt lastad dator. Åtta av fallen är nya",
+    "omkorningar": "Inget prov föll, så inget kördes om"
+  },
+  "rader": 1055,
+  "rader_forklaring": "Tillagda rader utan kvitton och plan: 328 i filer som fanns och 727 i nya filer. 434 är kod och ord, 606 är prov och deras hjälp, och 15 är LAS-MIG.md. 19 rader är borttagna. package-lock.json är orörd",
+  "syns": "node prov/klick/start.ts --med-spel. Öppna adressen som skrivs ut, oftast http://localhost:4440/provbolaget, välj ett spelbord och tryck Skapa konto. Efteråt är man tillbaka vid samma val med namn och 1 000,00 kr i huvudet. Från /lobby gäller kontot hos alla spelbolag. /logga-in/registrera?bolag=finns-inte ger nejet. Med webbläsaren på engelska är allt på engelska",
+  "skarmbilder": {
+    "hur": "Startprogrammets egna delar på portarna 4680 och 4681, med ett skript utanför repot, eftersom startprogrammet har fasta portar. Webben var byggd av startprovet. 1366 och 390 punkter, svenska och engelska, 36 bilder. Allt som startades är stängt",
+    "lagen": "Bolagets lobby med valt spelbord, tomt formulär, fel namn, olika lösenord, upptaget namn, tillbaka i lobbyn, nejet, kontot hos alla spelbolag, och inloggningen med Skapa konto",
+    "utfall": "Ingen sidrullning och ingen tryckyta under 44 i de sex första lägena, som mättes. Inga fel i konsolen utom det väntade 409 för det upptagna namnet. Den som redan är inne skickas till /lobby",
+    "forebilden": "Samma tvådelade rubrik i vitt och lime, helrunda knappar, kort och fält som inloggningen, som redan följer casino. Ingen egen dekoration"
+  },
+  "rattat": [
+    "del-sidan.json: raden om var skärmbilderna ligger är kortad",
+    "Ingen kod behövde ändras i hopsättningen"
+  ],
+  "kvar": [
+    "Skapa konto från ett spelbord: 5.2 PR 3, enligt planen",
+    "Ett pausat och ett borttaget bolag är prövade i startprovet, inte tittade på som bild. De ger samma sida som ett okänt bolag"
+  ],
+  "till_ledaren": [
+    "Namnkollen: 0 hårda och 0 mjuka träffar",
+    "Leveransen är större än förplanens omkring 400 rader: 434 rader kod och ord, och 606 rader prov",
+    "Ändrade rader i delade filer står i de tre delarnas kvitton. granser.json och alla package.json är orörda, liksom grund/, spel/, tjanster/ och innehall/",
+    "Startprovet tar 4 till 5 minuter på en fullt lastad dator. Jobbet klick-sidan-1 har taket 5 minuter: se tiden på PR:en",
+    "På 320 och 390 punkter hamnar Logga in och Skapa konto på en egen rad under märket i /lobby. Hos Provbolaget ryms de på samma rad i 390. Inget är trasigt"
+  ]
+}

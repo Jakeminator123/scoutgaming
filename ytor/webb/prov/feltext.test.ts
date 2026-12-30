@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { KontoFelKod } from '@scout/grund-konton';
-import { feltext, inloggningsfel, kontofel } from '../texter/fel/konto.ts';
+import { feltext, inloggningsfel, kontofel, registreringsfel } from '../texter/fel/konto.ts';
 import type { Sprak } from '../texter/sprak.ts';
 
 /** Koderna skrivna en gång till. Typen fäller en kod som saknas här, och provet en som saknas bland texterna. */
@@ -50,5 +50,27 @@ test('vid inloggningen ser fel namn och fel lösenord lika ut, och skiljer sig f
     for (const kod of KODER.filter((en) => en !== 'ej_inloggad' && en !== 'ogiltigt')) assert.notEqual(inloggningsfel({ kod }, sprak), fel, kod);
     // Den som inte har loggat in har inget konto att skylla på.
     assert.equal(inloggningsfel({ kod: 'nekad' }, sprak), inloggningsfel({ kod: 'lagring' }, sprak));
+  }
+});
+
+test('vid registreringen har varje kod en mening på båda språken, och de som gäller fälten är kvar som de är', () => {
+  for (const sprak of SPRAK) {
+    for (const kod of KODER) assert.match(registreringsfel({ kod }, sprak), /^\p{Lu}.{10,}\.$/u, kod);
+    for (const kod of ['upptaget', 'ogiltigt', 'for_manga']) assert.equal(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
+    // Den som skapar ett konto har inget att skylla på, och bolaget är inte något hen letar efter.
+    for (const kod of ['nekad', 'lagring', 'saknas', 'okant']) assert.notEqual(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
+    assert.equal(new Set(['nekad', 'saknas', 'okant', 'upptaget', 'ogiltigt'].map((kod) => registreringsfel({ kod }, sprak))).size, 5);
+  }
+  for (const kod of KODER) assert.notEqual(registreringsfel({ kod }, 'sv'), registreringsfel({ kod }, 'en'), kod);
+  assert.match(registreringsfel({ kod: 'for_manga', vanta: 900 }, 'sv'), /ungefär 15 minuter /);
+});
+
+test('ett oklart svar vid registreringen säger att kontot kan finnas, aldrig att det misslyckades', () => {
+  // lagring: anslutningen till databasen kan brytas när kontot redan är sparat.
+  for (const kod of ['okant', 'lagring', '', 'PRIVAT TEXT', 'toString', '__proto__']) {
+    const [sv, en] = [registreringsfel({ kod }, 'sv'), registreringsfel({ kod }, 'en')];
+    assert.match(sv, /kan redan vara skapat\. Prova att logga in\./, kod);
+    assert.match(en, /may already be created\. Try logging in\./, kod);
+    assert.doesNotMatch(`${sv} ${en}`, /går inte|misslyck|försök igen|cannot|failed|try again/i, kod);
   }
 });

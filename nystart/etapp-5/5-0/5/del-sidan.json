@@ -1,0 +1,69 @@
+{
+  "filer": [
+    "ytor/webb/app/logga-in/registrera/page.tsx",
+    "ytor/webb/app/logga-in/registrera/formular.tsx",
+    "ytor/webb/app/logga-in/registrera/skicka.ts",
+    "ytor/webb/app/logga-in/registrera/prov/skicka.test.ts",
+    "ytor/webb/app/logga-in/page.tsx",
+    "ytor/webb/texter/spelare/registrera.ts",
+    "ytor/webb/texter/spelare/logga-in.ts",
+    "ytor/webb/texter/spelare/huvud.ts",
+    "ytor/webb/delar/spelarhuvud.tsx",
+    "ytor/webb/LAS-MIG.md"
+  ],
+  "prov": { "fall": 9, "grona": 9, "roda": [] },
+  "kommandon": {
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "inga fel",
+    "node verktyg/prov.ts ytor/webb": "200 av 200, med de andra delarnas filer som de såg ut då. 9 av fallen är den här delens",
+    "inte_kort": "npm run kontroll, npm run bygg som eget kommando, klickproven och proven mot en databas"
+  },
+  "provat_att_provet_kan_falla": "14 tillfälliga fel i skicka.ts, ett i taget: provet föll för alla 14. Koden är återställd",
+  "provat_i_webblasare": {
+    "hur": "Webben byggd och startad på den egna datorn med startprogrammets delar, på portarna 4681 och 4682, med ett skript utanför repot. Allt är stängt",
+    "utfall": [
+      "Från bolagets lobby med valt spelbord: dubbelt tryck gav ett anrop, och spelaren kom tillbaka till exakt samma adress",
+      "Fel namn, för kort lösenord och olika lösenord gav inget anrop, och fokus hamnade i rätt fält. Upptaget namn visades vid namnfältet",
+      "Svaret brutet efter att servern svarat: ett anrop, beskedet att kontot kan vara skapat, och fokus på länken till inloggningen",
+      "Okänt, tomt och felskrivet bolag gav samma nej utan formulär. Utan inställningar: Nya konton är stängda",
+      "En främmande återväg blev /lobby. Den som redan var inne som spelare skickades vidare",
+      "320, 390 och 844 punkter på svenska och engelska, och 390 punkter med 200 % text: ingen sidrullning och ingen tryckyta under 44"
+    ],
+    "inte_provat": "Ett pausat och ett borttaget bolag, en inloggad på en annan yta, och en sida ur bakåtknappens minne"
+  },
+  "delade_filer": {
+    "ytor/webb/delar/spelarhuvud.tsx": [
+      "ny import av registreringsvag efter raden för ReactNode",
+      "kommentaren på tillbaka: tillägget 'och ur den räknas var ett nytt konto gäller'",
+      "registreringen räknas först i Spelarhuvud, med en kommentar",
+      "Lankknapp Skapa konto direkt efter Logga in, bara för den som är utloggad. Logga in är oförändrad"
+    ],
+    "ytor/webb/texter/spelare/huvud.ts": ["skapaKonto sist i sv och i en"],
+    "ytor/webb/texter/spelare/logga-in.ts": ["nySpelare { fraga, skapa } sist i sv, med en kommentar, och sist i en"],
+    "ytor/webb/app/logga-in/page.tsx": [
+      "ny import av registreringsvag",
+      "const registreringen före det sista return",
+      "stycket Är du ny här? Skapa konto under Formular"
+    ],
+    "ytor/webb/LAS-MIG.md": ["registreringen i första stycket", "nytt avsnitt Registreringen före Studion"]
+  },
+  "avvikelser": [
+    "Fälten har ingen maxLength, till skillnad från inloggningen. Annars kapas ett långt lösenord som klistras in utan ett ord, och då går det inte att logga in med det efteråt. Regeln under fältet och felet säger gränsen i stället.",
+    "Vid en brist före anropet står lösenorden kvar i fälten, eftersom inget har skickats. De töms alltid före ett anrop.",
+    "Återvägen prövas redan på servern med landning() för en spelare, så att formuläret och länken till Logga in bara får en adress som en spelare får se. En oduglig återväg blir /lobby, också när bolaget är ett annat än Scout.",
+    "Vid ett oklart svar går fokus till länken Logga in, inte till lösenordet: det är nästa steg.",
+    "Beskedet när inställningar saknas har egna ord, Nya konton är stängda, så att det inte ser ut som inloggningens."
+  ],
+  "till_hopsattningen": [
+    "Vid ett oklart svar finns två länkar med namnet Logga in: en i felrutan (role=alert) och en under knappen. Ett klickprov måste säga vilken.",
+    "Fältens etiketter är Användarnamn, Lösenord och Upprepa lösenordet, på engelska Username, Password och Repeat the password. Knappen heter Skapa konto, på engelska Create account. Upprepningen har inget name.",
+    "ytor/webb/.next har ett bygge kvar från skärmbilderna. Det är inte med i Git, och klickprovet bygger om."
+  ],
+  "till_ledaren": [
+    "På 320 och 390 punkter ryms inte märket och båda knapparna på en rad i lobbyns huvud. Knapparna hamnar på en egen rad under, utan sidrullning.",
+    "Skärmbilderna ligger utanför repot."
+  ]
+}

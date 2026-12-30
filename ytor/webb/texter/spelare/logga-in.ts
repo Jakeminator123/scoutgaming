@@ -13,6 +13,8 @@ const sv = {
     ingress: 'Det går inte att logga in just nu. Försök igen senare.',
     hem: 'Till startsidan',
   },
+  // Under formuläret, bara för den som kom från en lobby.
+  nySpelare: { fraga: 'Är du ny här?', skapa: 'Skapa konto' },
 };
 
 // Sidan för inloggningen: formuläret, och beskedet när inloggningen inte är på.
@@ -30,5 +32,6 @@ export const loggaIn: Tvasprakig<typeof sv> = {
       ingress: 'You cannot log in right now. Try again later.',
       hem: 'To the start page',
     },
+    nySpelare: { fraga: 'New here?', skapa: 'Create account' },
   },
 };

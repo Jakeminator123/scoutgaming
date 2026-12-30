@@ -3,6 +3,7 @@ import { Lankknapp, Varumarke } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { registreringsvag } from '../app/logga-in/registrera/vag.ts';
 import { finns, lobbyadress } from '../sidor.ts';
 import { huvud } from '../texter/spelare/huvud.ts';
 import type { Sprak } from '../texter/sprak.ts';
@@ -12,7 +13,7 @@ import { spelarmeny } from './spelarmeny.ts';
 type Val = {
   sprak: Sprak;
   spelare: Huvudlage;
-  /** Sidans egen adress med sina val. Dit kommer spelaren tillbaka efter inloggningen. */
+  /** Sidans egen adress med sina val. Dit kommer spelaren tillbaka efter inloggningen, och ur den räknas var ett nytt konto gäller. */
   tillbaka: string;
   /** Bolagets egen lobby har bolagets namn. Utan bolag är det Scouts märke. */
   bolag?: Bolagslobby['bolag'];
@@ -25,6 +26,8 @@ const HEM = 'inline-flex min-h-11 min-w-0 max-w-full items-center rounded-md';
 /** Spelarens huvud. Det är genomskinligt, så att bilden bakom lobbyn når skärmens kant. */
 export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
   const ord = huvud[sprak];
+  // Aldrig ur bolag: den saknas när lobbyn visar ett fel, och då hade kontot hamnat hos Scout.
+  const registreringen = spelare.lage === 'utloggad' ? registreringsvag(tillbaka) : null;
   return (
     <header className="relative z-10 flex min-h-16 w-full flex-wrap items-center gap-x-1.5 gap-y-1 px-kant py-2 sm:gap-x-4">
       {bolag ? (
@@ -41,6 +44,11 @@ export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
         {spelare.lage === 'utloggad' ? (
           <Lankknapp href={`/logga-in?${new URLSearchParams({ till: tillbaka })}`} rund className="bg-bakgrund/70 backdrop-blur max-sm:px-2.5">
             {ord.loggaIn}
+          </Lankknapp>
+        ) : null}
+        {registreringen ? (
+          <Lankknapp href={registreringen} rund className="bg-bakgrund/70 backdrop-blur max-sm:px-2.5">
+            {ord.skapaKonto}
           </Lankknapp>
         ) : null}
         {spelare.lage === 'fel' ? <p className="text-sm text-svag">{ord.fel}</p> : null}
