@@ -242,3 +242,22 @@ test('varje scen och val i listan startar, med tom konsol och utan att rulla i s
   }
   assert.deepEqual(fel, []);
 });
+
+test('på en dator syns hela scenen utan att rulla, och den står kvar när valen rullas', async (t) => {
+  const { sida } = await oppna(t, 'about:blank', { bredd: 1280, hojd: 800 });
+  // Bara sidans form prövas, så scenerna behöver inte starta.
+  await sida.route('**/kod.js', (fraga) => fraga.fulfill({ contentType: 'text/javascript', body: '' }));
+  for (const { id } of SCENER) {
+    await sida.goto(`${server.adress}/?scen=${id}`);
+    const lagen = await sida.evaluate(() => {
+      type Fonster = { scrollTo(x: number, y: number): void; document: { querySelector(vad: string): { getBoundingClientRect(): { top: number; bottom: number } } } };
+      const fonster = globalThis as unknown as Fonster;
+      return [0, 10_000].map((y) => {
+        fonster.scrollTo(0, y);
+        const { top, bottom } = fonster.document.querySelector('.scen').getBoundingClientRect();
+        return { top, bottom };
+      });
+    });
+    for (const { top, bottom } of lagen) assert.ok(top >= 0 && bottom <= 800, `${id}: scenen går från ${top} till ${bottom} i ett fönster på 800 punkter`);
+  }
+});

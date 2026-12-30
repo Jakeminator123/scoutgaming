@@ -5,14 +5,43 @@ import type { Provscenrad, Provval } from '../kontrakt.ts';
 
 const svaren = (poster: readonly { id: string; namn: string }[]): Provval['svar'] => poster.map(({ id, namn }) => ({ id, namn }));
 
+/** Bordet och Korten har samma val för filt och bakgrund. */
+const BORDETS_VAL = [
+  { id: 'filt', namn: 'Filt', svar: svaren(BORDEN) },
+  { id: 'bakgrund', namn: 'Bakgrund', svar: svaren(FASTA), egenFarg: 'Visa färgen' },
+] as const satisfies readonly Provval[];
+
 export const SCENER = [
   {
     id: 'bordet',
     namn: 'Bordet',
     text: 'Bordet från spelarnas sida. Välj filt och bakgrund.',
+    val: BORDETS_VAL,
+  },
+  {
+    id: 'korten',
+    namn: 'Korten',
+    text: 'Korten på bordet. Välj hur många de är och vad som händer med dem.',
     val: [
-      { id: 'filt', namn: 'Filt', svar: svaren(BORDEN) },
-      { id: 'bakgrund', namn: 'Bakgrund', svar: svaren(FASTA), egenFarg: 'Visa färgen' },
+      {
+        id: 'kort',
+        namn: 'Kort',
+        svar: [
+          { id: 'tva', namn: 'Två kort var' },
+          { id: 'delat', namn: 'Delat till fyra' },
+          { id: 'manga', namn: 'Många kort' },
+        ],
+      },
+      {
+        id: 'visa',
+        namn: 'Visa',
+        svar: [
+          { id: 'ligger', namn: 'Ligger' },
+          { id: 'vands', namn: 'Vänds' },
+          { id: 'samlas', namn: 'Samlas in' },
+        ],
+      },
+      ...BORDETS_VAL,
     ],
   },
   {

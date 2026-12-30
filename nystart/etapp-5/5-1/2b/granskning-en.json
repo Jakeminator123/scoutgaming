@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "2b-1",
+      "allvar": 4,
+      "fil": "visning/scen3d/kortbild.ts",
+      "vad": "Det första kortets valör går inte att läsa i en vanlig hand med två kort på plats 3, 4 och 5, inte heller på en dator. Det syns redan i förvalet, Två kort var. Valören är 23 mm hög, men nästa kort lämnar bara en remsa på omkring 13 mm. Därför syns bara den nedersta halvan av tecknet: en 3:a ser ut som en båge som lika gärna kan vara en 5:a eller ett J, och en 8:a ser ut som ett o. Regel 4 i scenytan.md säger att valören syns. Provet fångar det inte, eftersom det kräver 35 procent av tecknets yta och inte att tecknet går att läsa.",
+      "bevis": "Sett på ?scen=korten i 1366 x 768 och 390 x 844. Plats 4 visar en hel 6:a och under den bara en röd båge (kortet är en 3:a). Plats 5 visar J och under det ett o (kortet är en 8:a). Räknat med platser.ts och VALORHORN, första kortet av två, i det hörn där mest syns: P4H1 50 procent, P5H1 50, P4H2 43, P3H2 43, P2H2 45. I 18 av 28 händer syns under 70 procent. Gränsen 0.35 står i visning/scen3d/prov/kortbild.test.ts.",
+      "forslag": "Gör valören lägre, så att den ryms i remsan. Räknat på samma sätt ger 16 x 10,5 mm i samma två hörn minst 73 procent på varje kort i alla 28 händer med 2 till 7 kort, och 11 x 13 mm ger minst 75. Höj gränsen i provet till minst 70 procent. Jämför på skärmen i datorns och telefonens bredd innan storleken väljs, eftersom en lägre valör också blir mindre på det översta kortet."
+    },
+    {
+      "id": "2b-2",
+      "allvar": 3,
+      "fil": "visning/scen3d/platser.ts",
+      "vad": "På en telefon är de yttersta händerna avskurna i Delat till fyra, den bild ägaren ska ta ställning till. Planen säger att valet visar alla 28 händer på en gång. Ytan är inpassad efter ringarna, inte efter korten. Webbläsarprovet av de 28 händerna körs bara i 1280 x 800 och ser det därför inte. Kvittot nämner felet under kvar, men sidan säger inget.",
+      "bevis": "Sett på ?scen=korten&kort=delat i 390 x 844: korten längst till vänster och höger är kapade av ytans kant. Räknat med tillSkarm för ytan 356 x 427: P1H2 sticker ut 13 av 34 punkter, P1H4 9 av 19, P7H2 12 av 34 och P7H3 6 av 19. På en yta som är 734 eller 948 punkter bred ryms allt.",
+      "forslag": "Låt ringarnasBredd i platser.ts också räkna med hörnen på korten i HANDER, så att allt som kan ligga på bordet ryms. Kvittot räknar med att bordet då blir omkring 7 procent mindre på telefonen. Kör provet av de 28 händerna också i 390 punkters bredd. Ska bordet hellre behålla sin storlek: låt ledaren avgöra det innan ägaren får länken, och skriv det i LAS-MIG.md."
+    }
+  ]
+}

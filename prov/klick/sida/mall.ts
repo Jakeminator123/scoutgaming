@@ -101,7 +101,7 @@ export function sidansHtml(sok: URLSearchParams, { provbord }: { provbord: boole
     <header>
       <h1>${saker(scen.namn)}</h1>
       <p>${saker(scen.text)}</p>${
-        provbord && scen.id === 'bordet'
+        provbord && scen.id !== 'provdockan'
           ? `
       <p class="provbord">Ett enkelt provbord visas, eftersom bordets fil saknas.</p>`
           : ''
@@ -153,7 +153,7 @@ a[aria-current], label:has([aria-current]) { background: var(--lime); border-col
 @media (min-width: 860px) {
   main { grid-template: auto 1fr / 320px minmax(0, 1fr); gap: 32px; min-height: 100svh; padding: 32px; }
   h1 { font-size: 56px; }
-  .scen { grid-area: 1 / 2 / 3 / 3; height: auto; min-height: 480px; }
+  .scen { grid-area: 1 / 2 / 3 / 3; position: sticky; top: 32px; align-self: start; height: calc(100svh - 64px); min-height: 480px; }
   canvas { position: absolute; inset: 0; }
 }
 `;

@@ -1,8 +1,9 @@
 // Ren räkning mellan bordet och skärmen: hur mycket av kamerans bild som ryms på en yta, och var en punkt på bordet hamnar.
 // Varken three eller webbläsaren, så att sidan kan lägga knappar över ringarna med samma tal som scenen ritas med.
 import type { Kamera, Punkt } from '@scout/innehall-bord/format';
-import { tillBild } from '@scout/innehall-bord/geometri';
+import { kortHorn, tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
+import { HANDER, radkort } from '@scout/innehall-bord/platser';
 
 /** Ytans mått i CSS-punkter. */
 export type Ytmatt = { readonly bredd: number; readonly hojd: number };
@@ -10,21 +11,33 @@ export type Ytmatt = { readonly bredd: number; readonly hojd: number };
 /** Upp till den här bredden räknas ytan som en telefon, i CSS-punkter. */
 const TELEFON = 600;
 
-/** Så mycket luft får de yttersta ringarna till ytans kant på en smal yta, i andel av bredden mellan dem. */
-const LUFT = 0.04;
+/** Så mycket luft får det yttersta på bordet till ytans kant på en smal yta, i andel av bredden. */
+const LUFT = 0.01;
 
-/** Hur bred del av kamerans bild som måste synas för att alla ringar ska synas hela, i bildens punkter. */
-function ringarnasBredd(k: Kamera): number {
+/** Alla kort en spelare kan få. Från det elfte ligger de på varandra. */
+const SPELARENS_KORT = Array.from({ length: 11 }, (_, i) => i + 1);
+
+/** Räknas en gång per kamera, eftersom det är över tusen hörn och svaret alltid är detsamma. */
+const bredder = new WeakMap<Kamera, number>();
+
+/** Hur bred del av kamerans bild som måste synas för att alla ringar och alla händers kort ska synas hela, i bildens punkter. */
+function bordetsBredd(k: Kamera): number {
+  const kand = bredder.get(k);
+  if (kand !== undefined) return kand;
   const { friRadie, mitt } = MATT.ringar;
-  const utat = mitt.flatMap(([x, y, z]) =>
-    [-friRadie, friRadie].map((steg) => Math.abs((tillBild([x + steg, y, z], k)?.x ?? k.mitt.x) - k.mitt.x)),
-  );
-  return Math.min(k.bild.bredd, 2 * Math.max(...utat) * (1 + LUFT));
+  const punkter = [
+    ...mitt.flatMap(([x, y, z]): Punkt[] => [[x - friRadie, y, z], [x + friRadie, y, z]]),
+    ...Object.values(HANDER).flatMap((rad) => SPELARENS_KORT.flatMap((nr) => kortHorn(radkort(rad, nr)))),
+  ];
+  const utat = punkter.map((punkt) => Math.abs((tillBild(punkt, k)?.x ?? k.mitt.x) - k.mitt.x));
+  const bredd = Math.min(k.bild.bredd, 2 * Math.max(...utat) * (1 + LUFT));
+  bredder.set(k, bredd);
+  return bredd;
 }
 
 /**
- * Hur kamerans bild läggs på ytan. Bildens mitt hamnar i ytans mitt. På en telefon fyller de sju ringarna bredden, och
- * bildens sidor beskärs. På en bredare yta är bordet minst så stort som på den bredaste telefonen, och mer av sidorna syns
+ * Hur kamerans bild läggs på ytan. Bildens mitt hamnar i ytans mitt. På en telefon fyller de sju platserna bredden,
+ * med korten i alla fyra händer, och bildens sidor beskärs. På en bredare yta är bordet minst så stort som på den bredaste telefonen, och mer av sidorna syns
  * tills hela bilden ryms. Bilden är aldrig högre än ytan, och är den lägre syns mer av rummet över och under.
  *
  * Ytans form avgör ingenting, bara måtten. Därför byter bordet aldrig storlek i ett steg när ytan ändras lite.
@@ -32,7 +45,7 @@ function ringarnasBredd(k: Kamera): number {
  * `synfalt` är kamerans synfält på höjden i grader, och `skala` är antalet CSS-punkter per punkt i bilden.
  */
 export function utsnitt({ bredd, hojd }: Ytmatt, k: Kamera): { synfalt: number; skala: number } {
-  const franBredden = Math.max(bredd / k.bild.bredd, Math.min(bredd, TELEFON) / ringarnasBredd(k));
+  const franBredden = Math.max(bredd / k.bild.bredd, Math.min(bredd, TELEFON) / bordetsBredd(k));
   const skala = Math.min(hojd / k.bild.hojd, franBredden);
   return { synfalt: (2 * Math.atan(hojd / 2 / (skala * k.brannvidd)) * 180) / Math.PI, skala };
 }

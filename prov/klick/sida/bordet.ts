@@ -1,10 +1,11 @@
 // Scenen Bordet: det tomma bordet med vald filt och bakgrund, ritat av samma scen som spelaren får.
+// Korten startar härifrån och lägger sina kort på samma bord.
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { type Rityta, skapaUppspelare, type Uppspelarval } from '@scout/visning-scen3d';
-import type { Bordssida } from '../kontrakt.ts';
+import type { Kortsida } from '../kontrakt.ts';
 import { ADRESSER } from './mall.ts';
 import { fonster, type Ritkontext } from './webbtyper.ts';
 
@@ -30,7 +31,7 @@ function scenen(val: Readonly<Record<string, string>>): Uppspelarval['scen'] {
   };
 }
 
-export async function startaBordet(yta: unknown, val: Readonly<Record<string, string>>): Promise<Bordssida> {
+export async function startaBordet(yta: unknown, val: Readonly<Record<string, string>>): Promise<Kortsida> {
   const ritytan = yta as Rityta & { getContext(slag: 'webgl2'): Ritkontext };
   const uppspelare = skapaUppspelare({
     yta: ritytan,
@@ -47,10 +48,11 @@ export async function startaBordet(yta: unknown, val: Readonly<Record<string, st
     throw fel;
   }
 
-  const { bytBord, bytBakgrund, vidPlatser, minne, stang } = uppspelare;
+  const { bytBord, bytBakgrund, lagg, vidPlatser, minne, stang } = uppspelare;
   return {
     bytBord,
     bytBakgrund,
+    lagg,
     vidPlatser,
     minne,
     stang,

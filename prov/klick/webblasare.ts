@@ -26,6 +26,8 @@ export async function oppnaSida(adress: string, val: { bredd?: number; hojd?: nu
   const chrome = await startaChrome();
   try {
     const sida = await chrome.newPage({ viewport: { width: val.bredd ?? 1280, height: val.hojd ?? 800 } });
+    // Bilden räknas av processorn, så en dator som gör annat samtidigt behöver mer än de vanliga 30 sekunderna.
+    sida.setDefaultTimeout(60_000);
     const fel: string[] = [];
     sida.on('console', (rad) => {
       if ((rad.type() === 'error' || rad.type() === 'warning') && !PUNKTLASNING.test(rad.text())) fel.push(`Konsolen: ${rad.text()}`);

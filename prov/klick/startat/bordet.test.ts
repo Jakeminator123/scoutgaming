@@ -22,8 +22,6 @@ after(() => server.stang());
 async function oppna(t: TestContext): Promise<{ sida: Page; fel: readonly string[] }> {
   const { sida, fel, stang } = await oppnaSida('about:blank');
   t.after(stang);
-  // Bilden räknas av processorn, så en dator som gör annat samtidigt behöver mer än de vanliga 30 sekunderna.
-  sida.setDefaultTimeout(60_000);
   return { sida, fel };
 }
 

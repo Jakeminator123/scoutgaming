@@ -26,6 +26,9 @@ export type Webbfonster = {
   };
   addEventListener(namn: string, svara: (handelse: { error?: unknown; reason?: unknown }) => void): void;
   removeEventListener(namn: string, svara: () => void): void;
+  /** Kör `svara` strax innan nästa bild visas. `nu` är tiden i millisekunder. */
+  requestAnimationFrame(svara: (nu: number) => void): number;
+  cancelAnimationFrame(nr: number): void;
   /** Skickar ett fel till fönstret, som om ingen hade fångat det. */
   reportError(fel: unknown): void;
 };
