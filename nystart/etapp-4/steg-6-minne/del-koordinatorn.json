@@ -1,0 +1,70 @@
+{
+  "filer": [
+    "ny: spel/blackjack/spelbord/spelversion.ts",
+    "ny: spel/blackjack/spelbord/avrakning.ts",
+    "ny: spel/blackjack/spelbord/koordinator.ts",
+    "spel/blackjack/prov/bordshjalp.ts",
+    "ny: spel/blackjack/prov/bord.test.ts",
+    "ny: spel/blackjack/prov/lasning.test.ts",
+    "ny: spel/blackjack/prov/spelarhandlingar.test.ts",
+    "ny: spel/blackjack/prov/fullt-bord.test.ts",
+    "ny: spel/blackjack/prov/avgjort-bord.test.ts",
+    "ny: spel/blackjack/prov/aterhamtning.test.ts",
+    "ny: spel/blackjack/prov/behorighet.test.ts",
+    "ny: nystart/etapp-4/steg-6-minne/del-koordinatorn.json"
+  ],
+  "prov": {
+    "gamla_fall": 100,
+    "nya_fall": 9,
+    "grona": 109,
+    "roda": [],
+    "per_fil": {
+      "bord": "41: 38 gamla, kvittot för blandningen ur rng-integration rad 148, N16 2",
+      "lasning": "16: 13 gamla, N19 1, N27 2",
+      "spelarhandlingar": "23: 19 gamla, N31 4",
+      "fullt-bord": "10 gamla",
+      "avgjort-bord": "11 gamla",
+      "aterhamtning": "1 gammalt",
+      "behorighet": "7 gamla"
+    },
+    "hela_mappen": "node verktyg/prov.ts spel/blackjack: 451 av 451. typer, lint, granser och form är gröna. Bara minneslagret: ingenting här är provat mot PostgreSQL.",
+    "setts_falla": [
+      "Koden bröts i minnet med en laddningskrok, ett brott i taget. Filerna på disk ändrades aldrig. 26 brott, och varje brott fällde till slut minst ett prov.",
+      "Behörigheten: allt som är sant godtas, listan är inte fryst, frågan ställs efter kvittot. Kvittot: det sparas inte, och närvaron skrivs vid en upprepning.",
+      "Pengar: valutan, hela kronor, halv dragning vid delning, delade händer utan rad, sidoinsats och försäkring utanför insatsen, den som förlorar allt utan rad, fel spel i avräkningen, påfyllning med fast belopp, med kommandots belopp, under paus, två gånger på samma id och när versionen har 0.",
+      "Övrigt: handens nummer efter en delning, läsfel efter commit som sväljs, kvittots insats i läget, avsked mitt i en runda, nästa för fel runda, väntan som skrivs varje gång, antalet platser när en sko stängs.",
+      "Två brott gav först inget rött, och proven skärptes: minneslagret gör själv om svaret till exakt true, så behorighet låter nu lagret säga ja och prövar koordinatorn, och skoprovet spelar sex platser i stället för sju."
+    ]
+  },
+  "struket": [
+    { "vad": "bord: rad 306, 321, 333 och 1037", "varfor": "De krävde att ett fel i visningen stoppar rundan. Kravet är vänt och provas i visning-stoppar-aldrig." },
+    { "vad": "bord: rad 153 och 220 är ett fall", "varfor": "De provade samma sak, som planen säger." },
+    { "vad": "lasning: rad 134, 144, 158, 177 och varianterna mot databasen", "varfor": "Väntar på den andra körningen." },
+    { "vad": "lasning: rad 257, två fall", "varfor": "Hör till steg 7." },
+    { "vad": "behorighet: rad 164", "varfor": "Frågornas ordning på en riktig anslutning. Väntar på den andra körningen." },
+    { "vad": "fullt-bord: rad 333", "varfor": "Går genom kanal och klient. Hör till etapp 5." },
+    { "vad": "Delkontroller av valutabyte, namnbyte, skons verdict och packageRevision", "varfor": "Valutan är fast per konto, namnet sparas inte i bordet, och de två fälten finns inte längre." },
+    { "vad": "behorighet: att konstruktorn nekar något som inte är en funktion, och att prövningen kan läsa version och saldo", "varfor": "Prövningen kommer nu ur lagret och får bara frågan. Provet kräver i stället att ett kommando inte kan ta med sin egen." }
+  ],
+  "avvikelser": [
+    "koordinator.ts är 1172 rader. Planen skattade omkring 750.",
+    "Ett stopp utan nytt kort tar nu versionens ledtid innan nästa beslut öppnar. Det gamla provet på rad 274 krävde att det öppnade genast. Spelaren har fortfarande hela sin beslutstid.",
+    "Klockans händelse svarar not_due i stället för superseded när spelet har öppnats eller stängts sedan den lästes.",
+    "WAIT_WRITE_AFTER_MS och RESULT_HOLD_MS släpps ut utöver planens lista, så att proven läser samma tal.",
+    "avrakningsrader är generisk, så att handens nummer följer med till spelarens kvitto.",
+    "Ett nej från plånboken i ett kommando blir ett TableError med samma kod.",
+    "Skoavslutet prövas med verifyShoe och inte med shoeClosingEvidence. Skälet står i skobevisets kvitto.",
+    "Spelarens kvitto i klientens läge bär inte händerna. Proven läser dem ur det sparade tillståndet.",
+    "Rättat efter bordsprovens kvitto: en version med påfyllning 0 ger nu REFILL_REFUSED i stället för ett TypeError. Provat."
+  ],
+  "till_ledaren": [
+    "Mitt fel: ett felskrivet brottprov startade alla repots prov i arbetskopian, klockan 05:53 till 06:05 den 30 december. Körningen stoppades. Den startade tillfälliga lokala provkluster och belastade datorn, så ett prov som föll på tid i någon arbetskopia då bör köras om. Ett kluster och dess mapp låg kvar, från provet 'ett kvarlämnat kluster städas' i prov/databas. Jag stoppade klustret med repots egen stadaDoda och tog bort mappen, efter att tiderna visat att den var min. Inga filer i arbetskopian ändrades.",
+    "Det provet föll i den körningen för att ett barn inte svarade på 90 sekunder under last. När körningen avbryts där blir klustret kvar: stadaDoda söker bara i datorns tillfälliga mapp och inte i provets egen undermapp.",
+    "Granskningen: filerna rör pengar och ska läsas av någon annan än den som skrev dem. Börja med satsa, agera, avgorForsakring och avrakna i koordinator.ts.",
+    "Den andra körningen: koordinatorn har aldrig mött PostgreSQL-lagret. N33 är första gången.",
+    "Provversionen i prov/fixtur/bordslager.ts har minsta insats 500 och en marker på 100. Databasens spärr game_versions_smallest_chip kräver att ingen marker är mindre än minsta insatsen, så versionen går inte att lägga in i databasen som den är. regler prövar inte spärren av samma skäl.",
+    "regler nekar högsta sidoinsats 0, fast databasen tillåter det, för att kärnan annars nekar varje start.",
+    "verktyg/granser.test.ts har 32 röda av 38. De fanns redan enligt förberedelsen och rör inte den här delens filer.",
+    "Hjälparen för den riktiga bordskörningen, som nekat och spelversion har var sin kopia av, kan flyttas till bordshjalp.ts vid hopsättningen."
+  ]
+}
