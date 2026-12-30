@@ -1,0 +1,61 @@
+{
+  "filer": [
+    "prov/databas/starta.ts",
+    "prov/databas/starta.test.ts",
+    "prov/databas/LAS-MIG.md",
+    "prov/klick/start.ts",
+    "prov/klick/startprogram/ytan.ts",
+    "prov/klick/startprogram/studion.ts",
+    "prov/klick/startprogram/webben.ts",
+    "prov/klick/startprogram/webben.test.ts",
+    "prov/klick/startprogram/databasen.ts",
+    "prov/klick/startprogram/databasen.test.ts",
+    "prov/klick/startprogram/typer.ts",
+    "prov/klick/startprogram/matris.ts",
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": { "fall": 30, "grona": 30, "roda": [] },
+  "kommandon": {
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "slutkod 0",
+    "node verktyg/prov.ts prov/klick/startat/sidan": "30 av 30, varav 17 i start.test.ts",
+    "node --test på startprogram/*.test.ts och provsida.test.ts": "alla gröna",
+    "node --test prov/databas/starta.test.ts": "2 av 2",
+    "node prov/klick/start.ts --utan-bygge": "adressen och två konton skrivs ut, /studio/4-gra-studio skickar till inloggningen. När studions process dödades stängdes allt, med slutkod 1",
+    "inte_kort": "npm run kontroll, npm run bygg, resten av prov/databas och prov/klick/startat/bordet"
+  },
+  "tid": {
+    "node verktyg/prov.ts prov/klick/startat/sidan": "215 sekunder på en dator som gjorde annat samtidigt, båda byggena inräknade. Gränsen i CI är 240 sekunder för körningen och 5 minuter för jobbet. Inte mätt på GitHubs maskin",
+    "start.test.ts för sig": "124 sekunder, båda byggena inräknade",
+    "byggena": "samtidigt 14 till 50 sekunder, efter varandra 56 (studion 39 och webben 17). De körs samtidigt"
+  },
+  "matrisen": "16 sidor och 3 rutter mot 7 konton. Studions sex sidor läses ur ytor/studio/sidor.ts. De prövas dessutom mot svar som är skrivna för hand: admin och developer 200, chief 403, och ingen, spelare och bolag till inloggningen.",
+  "provat_att_provet_kan_falla": [
+    "Webben fick en adress till studion fast den inte var startad: provet utan studions adress föll",
+    "Startprogrammet väntade inte på studions process: provet av stängningen föll",
+    "Studion fick webbens databasadress: matrisen, säkerhetsregeln, stegen och återvägen föll",
+    "Allt är återställt. Proven av vidareskicket och säkerhetsregeln är inte visade röda genom ett ändrat fel i ytorna, eftersom de filerna hör till andra delar"
+  ],
+  "avvikelser": [
+    "Bygget och processen låg i webben.ts. De är flyttade till startprogram/ytan.ts, som webben och studion delar. webben.ts och studion.ts säger bara vilken miljö var och en får.",
+    "Webben och studion byggs samtidigt, inte studion först. Studion startas före webben, som planen säger.",
+    "Studions process får utöver planens två inställningar NODE_ENV, NEXT_TELEMETRY_DISABLED och filen med databasens certifikat, som webben.",
+    "Ytans process ställer sig i ytans mapp. Annars hittar Nexts egen server inte steg.ts, som studions next.config.ts läser.",
+    "Startat har fått listan ytor i stället för webb, och oppnaWebben startar studion bara när den får dess databasadress.",
+    "Provet där Utvecklare säger Kommer är flyttat till starten utan studion. I den vanliga starten är båda korten öppna.",
+    "Första körningen var röd: studions process hittade inte steg.ts, se ovan. Inget prov har fallit bara under last."
+  ],
+  "till_hopsattningen": [
+    "Provet hittade inget fel i de andra delarna.",
+    "Klickprovet kräver att inget i studions innehåll är en öppen knapp eller ett fält, och att varje sida ryms på bredden i 1280 och 390.",
+    "Skärmbilderna är inte tagna här."
+  ],
+  "till_ledaren": [
+    "Jobbet klick-sidan ligger nära gränsen: 215 av 240 sekunder på en belastad dator. Blir det rött på tiden i CI behöver start.test.ts ett eget jobb i .github/, i en egen mapp under prov/klick/startat.",
+    "Den leverans som ger ett steg i studion en knapp som gör något ändrar kravet i provaSidan i start.test.ts och prövar knappen."
+  ]
+}

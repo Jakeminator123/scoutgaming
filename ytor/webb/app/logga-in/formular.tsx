@@ -12,13 +12,13 @@ import { type Formularlage, skapaInloggning } from './skicka.ts';
 const ingenAndring = () => () => {};
 
 /** Fälten är öppna hela tiden, så att lösenordshanteraren kan fylla i dem. Knappen öppnas när sidan är levande: dessförinnan skickar inte heller Enter. */
-export function Formular({ sprak, till }: { sprak: Sprak; till: string | null }) {
+export function Formular({ sprak, till, studion }: { sprak: Sprak; till: string | null; studion: boolean }) {
   const ord = texter[sprak];
   const levande = useSyncExternalStore(ingenAndring, () => true, () => false);
   const [{ laddar, fel }, setLage] = useState<Formularlage>({ laddar: false, fel: null });
   const felruta = useId();
   const losenord = useRef<HTMLInputElement>(null);
-  const [inloggning] = useState(() => skapaInloggning({ visa: setLage, ga: (adress) => window.location.replace(adress) }));
+  const [inloggning] = useState(() => skapaInloggning({ visa: setLage, studion, ga: (adress) => window.location.replace(adress) }));
 
   useEffect(() => {
     const lamna = inloggning.oppna();

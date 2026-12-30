@@ -2,6 +2,7 @@
   "lager": ["ytor", "tjanster", "spel", "visning", "innehall", "grund"],
   "mappar": {
     "ytor/*": { "laser_aldrig": ["tjanster", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
+    "ytor/studio": { "laser_aldrig": ["grund/planbok", "grund/ingress"] },
 
     "tjanster/*": { "laser_aldrig": ["grund/slump/generator.ts"] },
     "tjanster/realtidskanal": {
@@ -92,6 +93,7 @@
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
     "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
+    "ytor/studio": ["grund/planbok", "grund/ingress"],
     "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
   },
   "spelservern_laser_aldrig": ["visning", "innehall"],

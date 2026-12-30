@@ -12,7 +12,7 @@ import type { Locator, Page } from 'playwright-core';
 import { oppnaWebben, startaAllt } from '../../start.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import {
-  adressFor, ANNAT_BOLAG, byggdaSidor, EXTRAKONTON, laggInExtra, rutterna, sattMedlemskap, type Slag, vantadRutt, vantadSida,
+  adressFor, ANNAT_BOLAG, byggdaSidor, EXTRAKONTON, laggInExtra, rutterna, sattMedlemskap, type Slag, STUDION, vantadRutt, vantadSida,
 } from '../../startprogram/matris.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
 import { type OppenSida, oppnaSida } from '../../webblasare.ts';
@@ -27,7 +27,7 @@ const svarar = (port: number): Promise<boolean> =>
   });
 
 const igang = await startaAllt();
-const { adress, konton, databas, webb, stang } = igang;
+const { adress, konton, databas, ytor, slut, stang } = igang;
 after(stang);
 const [scout, bolagets] = konton;
 assert.ok(scout && bolagets);
@@ -68,11 +68,11 @@ const kakaFor = async (namn: string, losenord: string): Promise<string> => {
 /** Bara namnen på kakorna i ett svar: värdet är en hemlighet, och ett rött prov skriver ut det som jämförs. */
 const satta = (svaret: Response): string[] => svaret.headers.getSetCookie().map((kaka) => kaka.split('=')[0]!);
 /** 200, 403, eller 307 och vart. En annan värd skrivs ut hel. */
-const oppna = async (vag: string, cookie = ''): Promise<{ utfall: string; html: string; sparas: string | null }> => {
-  const svaret = await fetch(`${adress}${vag}`, { redirect: 'manual', headers: { cookie } });
+const oppna = async (vag: string, cookie = '', bas = adress): Promise<{ utfall: string; html: string; sparas: string | null }> => {
+  const svaret = await fetch(`${bas}${vag}`, { redirect: 'manual', headers: { cookie } });
   const till = svaret.headers.get('location');
   const html = await svaret.text();
-  return { utfall: till === null ? String(svaret.status) : `${svaret.status} ${new URL(till, adress).href.replace(adress, '')}`, html, sparas: svaret.headers.get('cache-control') };
+  return { utfall: till === null ? String(svaret.status) : `${svaret.status} ${new URL(till, bas).href.replace(bas, '')}`, html, sparas: svaret.headers.get('cache-control') };
 };
 const rubrik = (html: string): string | undefined => /<h1[^>]*>([^<]*)</.exec(html)?.[1]?.trim();
 
@@ -123,6 +123,24 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     assert.equal(fick.bolag?.[vag], '200', vag);
     for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
+  const studions = sidor.filter(({ vag }) => vag === STUDION || vag.startsWith(`${STUDION}/`)).map(({ vag }) => vag);
+  assert.equal(studions.length, 6);
+  for (const vag of studions) {
+    for (const slag of ['admin', 'developer']) assert.equal(fick[slag]?.[vag], '200', `${slag} ${vag}`);
+    assert.equal(fick.chief?.[vag], '403', `en chef når ${vag}`);
+    for (const slag of ['ingen', 'spelare', 'bolag']) assert.equal(fick[slag]?.[vag], `307 /logga-in?till=${encodeURIComponent(vag)}`, `${slag} ${vag}`);
+  }
+});
+
+test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404', async () => {
+  const cookie = await kakaFor(scout.namn, scout.losenord);
+  const svaret = await fetch(`${adress}${STUDION}`, { headers: { cookie } });
+  assert.equal(svaret.status, 200);
+  assert.match(svaret.headers.get('cache-control') ?? '', /no-store/);
+  // Två regler på samma svar läses som en lista med komma emellan, och då stoppas studions skript.
+  assert.match(svaret.headers.get('content-security-policy') ?? '', /^[^,]*'nonce-[^,]*$/);
+  await svaret.body?.cancel();
+  for (const vag of [`${STUDION}/finns-inte`, '/studion']) assert.equal((await oppna(vag, cookie)).utfall, '404', vag);
 });
 
 test('Scouts konto kommer in på chefens sida, men inte på spelbolagets', async () => {
@@ -205,8 +223,8 @@ async function fyllOchSkicka(sida: Page, namn: string, losenord: string): Promis
   await sida.getByRole('button', { name: 'Logga in' }).click();
 }
 /** Med eget fel, av samma skäl: Playwright skriver ut hela adressen, och den kan ha fel innehåll. */
-async function framme(sida: Page, vag: string): Promise<void> {
-  const gick = await sida.waitForURL(`${adress}${vag}`).then(() => true, () => false);
+async function framme(sida: Page, vag: string, bas = adress): Promise<void> {
+  const gick = await sida.waitForURL(`${bas}${vag}`).then(() => true, () => false);
   if (!gick) throw new Error(`Sidan kom inte till ${vag}. Den blev kvar på ${new URL(sida.url()).pathname}.`);
 }
 const sidrubrik = (sida: Page): Promise<string> => sida.getByRole('heading', { level: 1 }).innerText();
@@ -279,12 +297,156 @@ test('Scouts konto väljer roll, och en främmande adress i till leder aldrig di
     }
 
     const innehall = sida.getByRole('main');
-    assert.equal(await innehall.getByRole('link', { name: /Utvecklare/ }).count(), 0);
-    assert.match(await innehall.innerText(), /Utvecklare[^]*Kommer/);
+    assert.equal(await innehall.getByRole('link').count(), 2);
+    assert.doesNotMatch(await innehall.innerText(), /Kommer/);
     await innehall.getByRole('link', { name: /Chef/ }).click();
     await framme(sida, '/chef');
     assert.deepEqual(riktiga(fel), []);
     await stangFonster();
+  }
+});
+
+const STEGEN = ['1-input', '2-docka', '3-rorelser', '4-gra-studio', '5-lagg-ut'] as const;
+
+test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd', async () => {
+  for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+    await sida.setViewportSize({ width, height });
+    const innehall = sida.getByRole('main');
+    /** Sidan får plats på bredden, och allt som går att klicka i innehållet leder någonstans. */
+    const provaSidan = async (vag: string): Promise<void> => {
+      await framme(sida, vag);
+      const bredd = await sida.evaluate<number>('document.documentElement.scrollWidth');
+      assert.ok(bredd <= width, `${vag} är ${bredd} bred på en skärm som är ${width}`);
+      assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 0, `${vag} har en knapp eller ett fält som inget gör`);
+      // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
+      const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
+        rad.ownerDocument.defaultView!.getComputedStyle(rad).borderLeftWidth !== '0px' && rad.querySelector('a') === null).map((rad) => rad.textContent));
+      assert.deepEqual(utanLank, [], `${vag} har rader som ser ut att gå att trycka på`);
+    };
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    await innehall.getByRole('link', { name: /Utvecklare/ }).click();
+
+    await provaSidan(STUDION);
+    const forsta = await innehall.innerText();
+    assert.match(forsta, /Skapa dealer[^]*Input[^]*Docka[^]*Studion[^]*Rörelser[^]*Grå studio[^]*Lägg ut/);
+    await innehall.getByRole('link', { name: /^Börja/ }).click();
+    const rubriker: string[] = [];
+    for (const [plats, steg] of STEGEN.entries()) {
+      await provaSidan(`${STUDION}/${steg}`);
+      rubriker.push(await sidrubrik(sida));
+      // Steg 1 är tre sätt att börja. De andra visar en bild av hur steget ska se ut.
+      assert.equal(await innehall.getByRole('img').count(), plats === 0 ? 0 : 1, steg);
+      const vidare = innehall.getByRole('link', { name: /^Nästa/ });
+      if (plats < STEGEN.length - 1) await vidare.click();
+      else assert.equal(await vidare.count(), 0);
+    }
+    assert.deepEqual(rubriker, ['Input', 'Docka', 'Rörelser', 'Grå studio', 'Lägg ut']);
+
+    await sida.getByRole('link', { name: 'Till chefens sidor' }).filter({ visible: true }).click();
+    await framme(sida, '/chef');
+    assert.equal(await sidrubrik(sida), 'Översikt');
+    const tillStudion = sida.getByRole('link', { name: 'Till studion' }).filter({ visible: true });
+    const [knappen, rubriken] = [await tillStudion.boundingBox(), await sida.getByRole('heading', { level: 1 }).boundingBox()];
+    const luft = rubriken!.y - knappen!.y - knappen!.height;
+    assert.ok(luft >= 24, `${luft} punkter mellan knappen och rubriken i bredden ${width}`);
+    await tillStudion.click();
+    await framme(sida, STUDION);
+    await loggaUt(sida);
+    assert.deepEqual(await kaknamn(sida), []);
+    assert.deepEqual(riktiga(fel), []);
+    await stangFonster();
+  }
+});
+
+test('studion ryms med dubbel textstorlek på en telefon, och knapparna syns med tvingade färger', async () => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  for (const vag of [STUDION, ...STEGEN.map((steg) => `${STUDION}/${steg}`), '/chef']) {
+    // Då försvinner alla fyllningar, och ramen är det enda som visar att det är en knapp.
+    await sida.emulateMedia({ forcedColors: 'active' });
+    await sida.goto(`${adress}${vag}`);
+    const ramar = await sida.locator('a.select-none, button').evaluateAll((knappar) =>
+      knappar.map((knapp) => ({ namn: knapp.textContent, ram: knapp.ownerDocument.defaultView!.getComputedStyle(knapp).borderLeftWidth })));
+    assert.ok(ramar.length >= 2, `${vag}: ${ramar.length} knappar`);
+    assert.deepEqual(ramar.filter(({ ram }) => ram === '0px'), [], vag);
+    await sida.emulateMedia({ forcedColors: 'none' });
+
+    await sida.evaluate("document.documentElement.style.fontSize = '200%'");
+    for (const width of [320, 390]) {
+      await sida.setViewportSize({ width, height: 844 });
+      const bredd = await sida.evaluate<number>('document.documentElement.scrollWidth');
+      assert.ok(bredd <= width, `${vag} är ${bredd} bred på en skärm som är ${width}`);
+      // Namnet får inte klämmas bort av knappen bredvid.
+      const namnet = await sida.getByText('Scout prov', { exact: true }).filter({ visible: true }).boundingBox();
+      assert.ok(namnet && namnet.width > 100, `${vag}: namnet är ${namnet?.width ?? 0} brett`);
+    }
+  }
+  assert.deepEqual(riktiga(fel), []);
+  await stangFonster();
+});
+
+test('utloggad på ett av studions steg: ett vidareskick till inloggningen, och ett tillbaka till steget', async () => {
+  const steg4 = `${STUDION}/4-gra-studio`;
+  const inloggningen = `/logga-in?till=${encodeURIComponent(steg4)}`;
+  const { sida, fel, stang: stangFonster } = await fonster('/');
+  /** Varje adress som fönstret hämtar som sida, också de som bara skickar vidare. */
+  let besokta: string[] = [];
+  sida.on('request', (fraga) => {
+    if (fraga.isNavigationRequest()) besokta.push(fraga.url().replace(adress, ''));
+  });
+  await sida.goto(`${adress}${steg4}`);
+  assert.deepEqual(besokta, [steg4, inloggningen]);
+  besokta = [];
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, steg4);
+  assert.equal(await sidrubrik(sida), 'Grå studio');
+  assert.deepEqual(besokta, [steg4]);
+
+  // En kaka som inte gäller längre finns kvar hos den som har kopierat den. Den får formuläret, och skickas inte runt.
+  const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
+  await loggaUt(sida);
+  assert.equal((await oppna(steg4, gammal)).utfall, `307 ${inloggningen}`);
+  assert.equal((await oppna(inloggningen, gammal)).utfall, '200');
+  await sida.goBack();
+  await framme(sida, inloggningen);
+  assert.equal(await sida.getByRole('heading', { name: 'Grå studio' }).count(), 0);
+  assert.deepEqual(riktiga(fel), []);
+  await stangFonster();
+});
+
+test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {
+  const attStanga: (() => Promise<void>)[] = [];
+  try {
+    // Samma bygge och samma databas, som webben i produktionen innan studion finns där.
+    const { adress: utan, ytor: bara } = await oppnaWebben({ webb: databas.webb, ca: databas.ca }, attStanga);
+    assert.equal(bara.length, 1);
+    chrome ??= await oppnaSida('about:blank');
+    const { sida, fel, stang: stangFonster } = await chrome.nytt(`${utan}/logga-in?${new URLSearchParams({ till: STUDION })}`, { sprak: 'sv-SE' });
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll', utan);
+    const innehall = sida.getByRole('main');
+    assert.match(await innehall.innerText(), /Utvecklare[^]*Kommer/);
+    assert.deepEqual(await innehall.getByRole('link').evaluateAll((lankar) => lankar.map((lank) => lank.getAttribute('href'))), ['/chef']);
+    await innehall.getByRole('link', { name: /Chef/ }).click();
+    await framme(sida, '/chef', utan);
+    assert.equal(await sida.getByRole('link', { name: 'Till studion' }).count(), 0);
+    assert.deepEqual(riktiga(fel), []);
+    await stangFonster();
+
+    // Den som bara har studion stannar i rollvalet, och skickas inte till en sida som inte finns.
+    const cookie = await kakaFor(extra('developer'), scout.losenord);
+    assert.equal((await oppna('/logga-in', cookie, utan)).utfall, '307 /logga-in/roll');
+    const rollvalet = await oppna('/logga-in/roll', cookie, utan);
+    assert.equal(rollvalet.utfall, '200');
+    assert.doesNotMatch(rollvalet.html, /href="\/studio/);
+    for (const vag of [STUDION, `${STUDION}/1-input`]) assert.equal((await oppna(vag, cookie, utan)).utfall, '404', vag);
+    // Till dess går alla fem stegen att klicka igenom i visningen, utan konto.
+    for (const vag of ['', ...STEGEN.map((steg) => `/${steg}`)]) assert.equal((await oppna(`/visning/studio${vag}`, '', utan)).utfall, '200', vag);
+  } finally {
+    for (const ett of attStanga.toReversed()) await ett();
   }
 });
 
@@ -506,16 +668,19 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
   }
 });
 
-test('efter stängningen är fördelaren, webben och databasen borta, och webbens tillfälliga mapp', async () => {
+test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion och databasen borta, och mapparna', async () => {
   // Bara det egna. Ett annat startprogram på samma dator kan ta porten 4440 direkt när den blir ledig.
   const kvar = async () => ({
     fordelaren: process.getActiveResourcesInfo().includes('TCPServerWrap'),
-    webben: await Promise.race([webb.slut.then(() => false), vila(500, true)]),
+    ytorna: await Promise.all(ytor.map((yta) => Promise.race([yta.slut.then(() => false), vila(500, true)]))),
     databasen: await svarar(Number(new URL(databas.webb).port)),
-    mappen: existsSync(webb.mapp),
+    mapparna: ytor.map(({ mapp }) => existsSync(mapp)),
   });
-  assert.deepEqual(await kvar(), { fordelaren: true, webben: true, databasen: true, mappen: true });
+  assert.deepEqual(await kvar(), { fordelaren: true, ytorna: [true, true], databasen: true, mapparna: [true, true] });
   await stangPool();
+  // Studion startas först. slut är det som startprogrammet väntar på innan det stänger resten.
+  await ytor[0]!.stang();
+  assert.equal(await Promise.race([slut.then(() => 'slut'), vila(5_000, 'igång')]), 'slut');
   await stang();
-  assert.deepEqual(await kvar(), { fordelaren: false, webben: false, databasen: false, mappen: false });
+  assert.deepEqual(await kvar(), { fordelaren: false, ytorna: [false, false], databasen: false, mapparna: [false, false] });
 });

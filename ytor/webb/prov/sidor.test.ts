@@ -67,7 +67,9 @@ test('inget bolag kan heta som en adress som webben redan har', () => {
   const mappar = readdirSync(APP, { withFileTypes: true }).filter((del) => del.isDirectory() && !/^[([_@]/.test(del.name)).map(({ name }) => name);
   const forsta = RADER.map(({ vag }) => vag.split('/')[1]!).filter((led) => led !== '' && !led.startsWith('['));
   assert.ok(mappar.includes('api') && forsta.includes('chef'));
-  for (const led of new Set([...mappar, ...forsta])) assert.ok(UPPTAGNA.includes(led), `${led} saknas i UPPTAGNA`);
+  // Studion är ett eget projekt under samma adress, så här finns varken rad eller mapp.
+  assert.ok(![...mappar, ...forsta].includes('studio'));
+  for (const led of new Set([...mappar, ...forsta, 'studio'])) assert.ok(UPPTAGNA.includes(led), `${led} saknas i UPPTAGNA`);
 });
 
 test('bolagets lobby är ett eget första led, aldrig en sida som webben redan har eller en trasig adress', () => {

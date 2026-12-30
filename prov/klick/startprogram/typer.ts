@@ -6,14 +6,16 @@ export type Provkonto = { namn: string; losenord: string; /** Vem kontot är, so
 export type Databas = {
   migrator: string;
   webb: string;
+  studio: string;
   ca: string;
   /** Blir klar när processen har avslutats, vem som än avslutade den. */
   slut: Promise<void>;
   stang(): Promise<void>;
 };
 
-export type Adresser = Pick<Databas, 'migrator' | 'webb' | 'ca'>;
+export type Adresser = Pick<Databas, 'migrator' | 'webb' | 'studio' | 'ca'>;
 
+/** Webben eller studion, som egen process. */
 export type Webb = {
   port: number;
   /** Processens egen tillfälliga mapp. Borta när den är stängd. */
@@ -27,8 +29,9 @@ export type Startat = {
   adress: string;
   konton: readonly Provkonto[];
   databas: Adresser;
-  webb: Pick<Webb, 'mapp' | 'slut'>;
-  /** Blir klar när webben eller databasen har avslutats. */
+  /** Studion och webben, i den ordning de startades. */
+  ytor: readonly Webb[];
+  /** Blir klar när webben, studion eller databasen har avslutats. */
   slut: Promise<void>;
   stang(): Promise<void>;
 };

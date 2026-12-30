@@ -8,9 +8,11 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `sidor.ts` | Enda listan över sidor: adress, sökfrågor och vem som får se dem |
 | `adress.ts` | Känner igen en adress mot listan och bygger om den, med bara sidans egna sökfrågor. Ren kod |
 | `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem. `inloggade` säger på vilka ytor besökaren redan är inne |
+| `studion.ts` | Var studion finns, och om den är öppen. Ren kod |
+| `ursprung.ts` | Prövar en adress ur inställningarna. Ren kod |
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
-| `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress och signering till spelservern |
+| `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
 | `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `snart.tsx` är kortet på en första sida som inte har sitt innehåll än. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, se nedan |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
@@ -52,15 +54,25 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 
 | Konto | Efter inloggningen |
 |---|---|
-| Scout med flera vyer | `/logga-in/roll`. Kortet *Utvecklare* är märkt *Kommer* tills studion finns |
-| Scout med en vy | Direkt till vyn om den är byggd, annars rollvalet med ett enda kort |
+| Scout med flera vyer | `/logga-in/roll`. Kortet *Utvecklare* leder till studion, och är märkt *Kommer* när den inte är öppen |
+| Scout med en vy | Direkt till vyn om den finns, annars rollvalet med ett enda kort |
 | Bolag | `/spelbolag`: ett bolag går direkt till `/spelbolag/<bolag>`, flera ger en lista, och inget ger *Du har inte tillgång* |
 | Spelare | Lobbyn. Där står namnet, saldot och *Logga ut* |
 
-- Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan och spelbordens adresser. Lobbyerna räknas som spelarens: den som är inne med ett annat konto får formuläret, och kan logga in som spelare också.
+- Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan, spelbordens adresser och studions. Lobbyerna räknas som spelarens: den som är inne med ett annat konto får formuläret, och kan logga in som spelare också.
 - **Medlemskapet prövas på servern vid varje sidladdning.** `/spelbolag` läser `minaBolag`, och `/spelbolag/[bolag]` läser `bolagBakom` i `skyddadSida`s tredje argument. Varje ny sida under `[bolag]` gör likadant, med rätten som sidan kräver. Ett bolag som inte finns och ett som är någon annans ger samma svar. Bygg aldrig en egen prövning.
 - **`valfri`** står på en enda rad i `sidor.ts`, rollvalets. Rollvalet är ingen behörighet: varje sida prövar sin egen vy.
 - *Du har inte tillgång* har också *Logga ut* när adressen är en skyddad sida. Annars går det inte att byta konto därifrån.
+
+## Studion
+
+Studion, `/studio`, är [ett eget projekt](../studio/LAS-MIG.md) under webbens adress. Den har egna sidor, en egen sidlista och en egen säkerhetsregel. Här finns bara vägen dit:
+
+- **Öppen är den när `STUDIO_ADRESS` finns** och är en annan adress än `PUBLIK_ADRESS`. Annars är kortet *Utvecklare* märkt *Kommer*, länken *Till studion* på `/chef` är borta och `/studio` ger *Sidan finns inte*.
+- `proxy.ts` skickar `/studio` och allt under dit. Webben svarar aldrig själv, och sätter ingen säkerhetsregel på svaret. Bara Scouts kaka följer med. Sidorna sparas aldrig på vägen, men de färdiga filerna under `/studio/_next/static/` får sparas.
+- `app/logga-in/tillbaka.ts` godtar `/studio` och led av små bokstäver, siffror och bindestreck, utan sökfråga, och bara för den som har vyn *Utvecklare*. Studion prövar själv om sidan finns och om kontot får se den.
+- Webbläsaren får veta om studion är öppen, aldrig var den ligger.
+- **Stegen i `/visning/studio` står kvar** tills respektive steg är byggt i studion. Studions egna sidor säger bara vad steget ska göra, och på webben finns de först när `STUDIO_ADRESS` är satt.
 
 ## Rutter
 
@@ -93,6 +105,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | `/logga-in` säger *Inloggningen är stängd*, `/lobby` är *inte öppen än*, och inget bolag har en egen lobby. En inloggad får *Något gick fel*. Resten fungerar |
 | `PUBLIK_ADRESS` | Webbens egen adress | Som ovan, och hälsan säger `klar: false` |
 | `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Bara spelet saknas |
+| `STUDIO_ADRESS` | Studions egen adress, med `https://` och utan snedstreck sist. Sätts sist, när studion svarar | Studion är inte öppen. Resten fungerar |
 
 - **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
 - På Vercel ska `VERCEL` vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak för antalet försök.
@@ -103,7 +116,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 
 ## Säkerhetsregler för skript
 
-- `proxy.ts` sätter `Content-Security-Policy` på varje svar, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
+- `proxy.ts` sätter `Content-Security-Policy` på varje svar utom studions, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
 - Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
 - Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
 - `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.

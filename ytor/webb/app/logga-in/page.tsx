@@ -6,6 +6,7 @@ import { Beskedsida } from '../../delar/beskedsida.tsx';
 import { Bordsbild } from '../../delar/bordsbild.tsx';
 import { saknade } from '../../miljo.ts';
 import { inloggade, oppenSida } from '../../sida.ts';
+import { studionsAdress } from '../../studion.ts';
 import { entre } from '../../texter/spelare/entre.ts';
 import { loggaIn } from '../../texter/spelare/logga-in.ts';
 import { valjSprak } from '../../texter/sprak.ts';
@@ -21,7 +22,8 @@ export default oppenSida('/logga-in', async ({ sprak, sok }) => {
   const ord = loggaIn[sprak];
   const till = sok.get('till');
   const klar = saknade().length === 0;
-  const lage = avgorLage({ klar, till, inne: klar ? await inloggade(await headers()) : [] });
+  const studion = studionsAdress() !== null;
+  const lage = avgorLage({ klar, till, inne: klar ? await inloggade(await headers()) : [], studion });
   if (lage.slag === 'vidare') redirect(lage.till);
   if (lage.slag === 'stangt') {
     return (
@@ -49,7 +51,7 @@ export default oppenSida('/logga-in', async ({ sprak, sok }) => {
             <p className="mt-4 max-w-md text-lg text-pretty text-svag lg:mt-8">{ord.ingress}</p>
           </div>
           <div className="w-full max-w-md lg:max-w-none">
-            <Formular sprak={sprak} till={till} />
+            <Formular sprak={sprak} till={till} studion={studion} />
           </div>
         </div>
       </Sida>

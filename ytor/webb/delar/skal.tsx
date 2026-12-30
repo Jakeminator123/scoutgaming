@@ -1,5 +1,6 @@
 import type { Yta } from '@scout/grund-konton/regler';
 import { type Menyval, Sidhuvud } from '@scout/visning-utseende';
+import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import type { ReactNode } from 'react';
 import { Utloggning } from './utloggning.tsx';
 
@@ -37,9 +38,10 @@ export function Skal({ hem, vem, yta, meny, hoger, children }: Val) {
         }
       />
       {vem || hoger ? (
-        <div className="-mb-6 hidden min-h-11 items-center gap-4 px-4 pt-4 max-sm:flex sm:px-6 liggande:flex">
-          {vem ? <p className="min-w-0 truncate text-md text-svag">{vem}</p> : null}
-          {hoger ? <div className="ml-auto shrink-0">{hoger}</div> : null}
+        // Ett namn ligger tätt över rubriken. En knapp behöver luft under sig, och en egen rad när texten är stor.
+        <div className={klassnamn('hidden min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 max-sm:flex sm:px-6 liggande:flex', !hoger && '-mb-6')}>
+          {vem ? <p className="max-w-full truncate text-md text-svag">{vem}</p> : null}
+          {hoger ? <div className="ml-auto min-w-0">{hoger}</div> : null}
         </div>
       ) : null}
       {children}

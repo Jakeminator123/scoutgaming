@@ -14,6 +14,8 @@ test('kakorna heter som i grund/konton, och bara de tre följer med', () => {
   const nya = egnaKakor(inkomna);
   assert.equal(nya.get('cookie'), `${KAKNAMN.player}=a=b; ${KAKNAMN.scout} =c`);
   assert.equal(nya.get('accept'), 'text/html');
+  assert.equal(egnaKakor(inkomna, ['player']).get('cookie'), `${KAKNAMN.player}=a=b`);
+  assert.equal(egnaKakor(inkomna, ['operator']).has('cookie'), false);
   assert.ok(inkomna.get('cookie')?.startsWith('annan=1'), 'de inkomna huvudena är orörda');
   assert.equal(egnaKakor(new Headers({ cookie: 'annan=1' })).has('cookie'), false);
 });

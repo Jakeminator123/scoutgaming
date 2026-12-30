@@ -28,6 +28,9 @@ export function egenAdress({ vag, sok }: Pick<Sidrad, 'vag' | 'sok'>, adress: st
   return kvar.size > 0 ? `${egen}?${kvar}` : egen;
 }
 
+/** Studion är ett eget projekt under /studio, så dess sidor står inte i listan. /studion är inte studion. */
+export const arStudions = (stig: string): boolean => stig === '/studio' || stig.startsWith('/studio/');
+
 /** Bara sidans egna sökfrågor, och bara dem som står en gång. */
 export function egnaFragor(sok: URLSearchParams, namn: readonly string[]): URLSearchParams {
   return new URLSearchParams(namn.flatMap((ett) => {

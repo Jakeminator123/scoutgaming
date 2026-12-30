@@ -14,10 +14,16 @@ const STARTER: Readonly<Record<Roll, string>> = {
   admin: '/logga-in/roll', chief: '/chef', developer: '/logga-in/roll', operator: '/spelbolag', player: SPELARENS,
 };
 
+const OPPEN = { studion: true };
+const STANGD = { studion: false };
+/** Utvecklaren har bara en vy, och går direkt till studion när den är öppen. */
+const MED_STUDION: Readonly<Record<Roll, string>> = { ...STARTER, developer: '/studio' };
+
 test('varje kontotyp har sin egen start, och en vy som inte är byggd ger rollvalet', () => {
-  for (const roll of ROLLER) assert.equal(start(konto(roll)), STARTER[roll], roll);
+  for (const roll of ROLLER) assert.equal(start(konto(roll), STANGD), STARTER[roll], roll);
+  for (const roll of ROLLER) assert.equal(start(konto(roll), OPPEN), MED_STUDION[roll], roll);
   // Ett Scoutkonto utan en enda vy får aldrig chefens sida.
-  assert.equal(start({ yta: 'scout', vyer: [] }), '/logga-in/roll');
+  for (const oppet of [OPPEN, STANGD]) assert.equal(start({ yta: 'scout', vyer: [] }, oppet), '/logga-in/roll');
 });
 
 test('återvägen går till sidan som kontot får se, byggd ur listan', () => {
@@ -33,7 +39,7 @@ test('återvägen går till sidan som kontot får se, byggd ur listan', () => {
     ['player', '/lobby?bolag=provbolaget&bord=kvallsbordet', '/lobby?bolag=provbolaget&bord=kvallsbordet'],
     ['player', '/provbolaget?bord=kvallsbordet&nyckel=x', '/provbolaget?bord=kvallsbordet'],
   ];
-  for (const [roll, till, vantat] of fall) assert.equal(landning(konto(roll), till), vantat, `${roll} ${till}`);
+  for (const [roll, till, vantat] of fall) assert.equal(landning(konto(roll), till, STANGD), vantat, `${roll} ${till}`);
 });
 
 const ONDA: readonly (string | null)[] = [
@@ -58,11 +64,45 @@ const ONDA: readonly (string | null)[] = [
   '/chef/blackjack/kvallsbordet', '/provbolaget/okant/kvallsbordet', '/provbolaget/blackjack/Bord', '/provbolaget/blackjack/kvallsbordet/',
 ];
 
+// Allt som inte är ett rent steg i studion.
+const ONDA_I_STUDION = [
+  '/studio/', '/studio//', '/studio//ond.exempel.invalid', '//studio', '/studio/4-gra-studio/', '/studio//4-gra-studio',
+  '/studio/..', '/studio/../chef', '/studio/.', '/studio/%2e%2e', '/studio/%34-gra-studio', '/studio/a%2Fb', '/studio\\ond.exempel.invalid', '/studio/a\\b',
+  '/studio?', '/studio?a=1', '/studio/4-gra-studio?till=//ond.exempel.invalid', '/studio/4-gra-studio#del', '/studio/4-Gra', '/Studio', '/studio/grå', '/studio/a_b', '/studio/a.js',
+  '/studio/a b', ' /studio', '/studio ', '/studio\n', '/studio/a\n', '/studio\t', '/studio/a\u0000', 'studio', '/studio@ond.exempel.invalid', `/studio/${'a'.repeat(1000)}`,
+];
+
+test('återvägen till studion kräver vyn Utvecklare, en ren adress och att studion är öppen', () => {
+  for (const till of ['/studio', '/studio/4-gra-studio', '/studio/bibliotek/rorelser-2']) {
+    for (const roll of ROLLER) {
+      const far = roll === 'admin' || roll === 'developer';
+      assert.equal(landning(konto(roll), till, OPPEN), far ? till : STARTER[roll], `${roll} ${till}`);
+      assert.equal(landning(konto(roll), till, STANGD), STARTER[roll], `${roll} ${till}`);
+    }
+  }
+  for (const roll of ROLLER) {
+    for (const till of [...ONDA_I_STUDION, ...ONDA]) assert.equal(landning(konto(roll), till, OPPEN), MED_STUDION[roll], `${roll} ${JSON.stringify(till)}`);
+    // Inte studion, utan ett namn som ett bolags egen lobby kan ha.
+    assert.equal(landning(konto(roll), '/studion', OPPEN), roll === 'player' ? '/studion' : MED_STUDION[roll], roll);
+  }
+});
+
+test('utloggad på väg till studion får formuläret, och den som är inne som Scout går vidare', () => {
+  const lage = (till: string | null, studion: boolean, ...roller: Roll[]) => avgorLage({ klar: true, till, inne: roller.map(konto), studion });
+  const steg = '/studio/4-gra-studio';
+  assert.deepEqual(lage(steg, true), { slag: 'formular' });
+  assert.deepEqual(lage(steg, true, 'operator'), { slag: 'formular' });
+  assert.deepEqual(lage(steg, true, 'operator', 'admin'), { slag: 'vidare', till: steg });
+  assert.deepEqual(lage(steg, true, 'chief'), { slag: 'vidare', till: '/chef' });
+  assert.deepEqual(lage(null, true, 'developer'), { slag: 'vidare', till: '/studio' });
+  assert.deepEqual(lage(steg, false, 'developer'), { slag: 'vidare', till: '/logga-in/roll' });
+});
+
 test('allt annat ger kontots start, vem som än loggar in', () => {
   for (const roll of ROLLER) {
     for (const till of ONDA) {
-      assert.equal(landning(konto(roll), till), STARTER[roll], `${roll} ${JSON.stringify(till)}`);
-      const lage = avgorLage({ klar: true, till, inne: [konto(roll)] });
+      assert.equal(landning(konto(roll), till, STANGD), STARTER[roll], `${roll} ${JSON.stringify(till)}`);
+      const lage = avgorLage({ studion: false, klar: true, till, inne: [konto(roll)] });
       if (lage.slag !== 'formular') assert.deepEqual(lage, { slag: 'vidare', till: STARTER[roll] }, `${roll} ${JSON.stringify(till)}`);
     }
   }
@@ -78,18 +118,18 @@ test('en annan ytas sida, eller en vy som kontot saknar, ger kontots start', () 
     ['/provbolaget', ['player']],
   ];
   for (const [till, far] of sidor) {
-    for (const roll of ROLLER) assert.equal(landning(konto(roll), till), far.includes(roll) ? till : STARTER[roll], `${roll} ${till}`);
+    for (const roll of ROLLER) assert.equal(landning(konto(roll), till, STANGD), far.includes(roll) ? till : STARTER[roll], `${roll} ${till}`);
   }
 });
 
 test('utan inställningar är sidan stängd, och utan giltig session visas formuläret', () => {
-  assert.deepEqual(avgorLage({ klar: false, till: '/chef', inne: [konto('chief')] }), { slag: 'stangt' });
-  assert.deepEqual(avgorLage({ klar: false, till: null, inne: [] }), { slag: 'stangt' });
-  for (const till of [null, '/chef', '//ond.exempel.invalid']) assert.deepEqual(avgorLage({ klar: true, till, inne: [] }), { slag: 'formular' });
+  assert.deepEqual(avgorLage({ studion: false, klar: false, till: '/chef', inne: [konto('chief')] }), { slag: 'stangt' });
+  assert.deepEqual(avgorLage({ studion: false, klar: false, till: null, inne: [] }), { slag: 'stangt' });
+  for (const till of [null, '/chef', '//ond.exempel.invalid']) assert.deepEqual(avgorLage({ studion: false, klar: true, till, inne: [] }), { slag: 'formular' });
 });
 
 test('den som är inloggad går vidare, men på en annan ytas sida visas formuläret', () => {
-  const lage = (till: string | null, ...roller: Roll[]) => avgorLage({ klar: true, till, inne: roller.map(konto) });
+  const lage = (till: string | null, ...roller: Roll[]) => avgorLage({ studion: false, klar: true, till, inne: roller.map(konto) });
   assert.deepEqual(lage('/chef', 'chief'), { slag: 'vidare', till: '/chef' });
   assert.deepEqual(lage('/chef', 'chief', 'operator'), { slag: 'vidare', till: '/chef' });
   // Den andra inloggningen räknas när sidan är dess.
@@ -107,12 +147,14 @@ test('den som är inloggad går vidare, men på en annan ytas sida visas formul�
 });
 
 test('lobbyerna är spelarens: ett annat konto får formuläret, och en spelare som redan är inne kommer tillbaka dit', () => {
-  const lage = (till: string, ...roller: Roll[]) => avgorLage({ klar: true, till, inne: roller.map(konto) });
-  for (const till of ['/lobby', '/lobby?bolag=provbolaget&bord=kvallsbordet', '/provbolaget', '/provbolaget?bord=kvallsbordet']) {
-    for (const roll of ROLLER.filter((en) => en !== 'player')) {
-      assert.deepEqual(lage(till, roll), { slag: 'formular' }, `${roll} ${till}`);
-      assert.deepEqual(lage(till, roll, 'player'), { slag: 'vidare', till }, `${roll} och spelare ${till}`);
+  for (const { studion } of [OPPEN, STANGD]) {
+    const lage = (till: string, ...roller: Roll[]) => avgorLage({ klar: true, till, inne: roller.map(konto), studion });
+    for (const till of ['/lobby', '/lobby?bolag=provbolaget&bord=kvallsbordet', '/provbolaget', '/provbolaget?bord=kvallsbordet']) {
+      for (const roll of ROLLER.filter((en) => en !== 'player')) {
+        assert.deepEqual(lage(till, roll), { slag: 'formular' }, `${roll} ${till}`);
+        assert.deepEqual(lage(till, roll, 'player'), { slag: 'vidare', till }, `${roll} och spelare ${till}`);
+      }
+      assert.deepEqual(lage(till, 'admin', 'operator'), { slag: 'formular' }, till);
     }
-    assert.deepEqual(lage(till, 'admin', 'operator'), { slag: 'formular' }, till);
   }
 });

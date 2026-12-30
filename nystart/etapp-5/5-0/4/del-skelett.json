@@ -1,0 +1,42 @@
+{
+  "filer": [
+    "ytor/studio/package.json", "ytor/studio/tsconfig.json", "ytor/studio/next.config.ts", "ytor/studio/postcss.config.json", "ytor/studio/vercel.json", "ytor/studio/LAS-MIG.md",
+    "ytor/studio/steg.ts", "ytor/studio/sidor.ts", "ytor/studio/miljo.ts", "ytor/studio/sida.ts", "ytor/studio/proxy.ts",
+    "ytor/studio/prov/steg.test.ts", "ytor/studio/prov/sidor.test.ts", "ytor/studio/prov/miljo.test.ts", "ytor/studio/prov/miljohjalp.ts", "ytor/studio/prov/sida.test.ts", "ytor/studio/prov/proxy.test.ts", "ytor/studio/prov/texter.test.ts",
+    "package-lock.json", "granser.json"
+  ],
+  "prov": { "fall": 26, "grona": 26, "roda": [] },
+  "kommandon": [
+    "node verktyg/prov.ts ytor/studio: 30 av 30, varav 4 fall för utloggningen hör till delen stegen",
+    "npm run typer: grön",
+    "npm run lint: grön",
+    "npm run granser: grön",
+    "npm run form: grön",
+    "node verktyg/repo.ts: grön"
+  ],
+  "provat_att_provet_kan_falla": [
+    "Åtta tillfälliga fel i koden gav alla rött: matcher utan första sidan, väg utan /studio, ingen tvätt av huvuden, origin borttagen, relativ adress till inloggningen, fel databasroll, fel rätt och fel basväg. Alla är återställda.",
+    "En tillfällig fil i ytor/studio som importerade grund/planbok och grund/ingress gav regel 1 (laser_aldrig), regel 2 och regel 7 (nar_aldrig) för båda i npm run granser. Filen är borttagen.",
+    "next dev i studion, utan databas: utloggad får 307 till hela adressen ur PUBLIK_ADRESS med rätt till, okänd sida 404, påhittad kaka 500 med bara variabelns namn i loggen, främmande origin 403. Servern är stängd."
+  ],
+  "delade_filer": [
+    "granser.json: en rad ytor/studio under mappar (laser_aldrig) och en under nar_aldrig, båda med grund/planbok och grund/ingress",
+    "package-lock.json: länken node_modules/@scout/ytor-studio och paketet ytor/studio. Inga andra rader och inga nya paket utifrån"
+  ],
+  "avvikelser": [
+    "publikAdress kastar när PUBLIK_ADRESS saknas, i stället för webbens reserv med plattformens adress. Plattformens adress är här studions egen, och där finns ingen inloggning. Varje sida säger då Något gick fel.",
+    "Proxyns matcher har två rader. Med basePath träffar webbens enda rad inte /studio, bara det som ligger under.",
+    "Av visningens två fall i steg.test.ts är det första flyttat. Det andra gäller scenen i adressen, som studion inte har än. Det hör kvar i visningen så länge steg 3 till 5 finns där, och flyttar med leveransen som bygger scenvalet.",
+    "steg.ts har också BAS, som next.config.ts läser, så att /studio bara skrivs på ett ställe."
+  ],
+  "till_hopsattningen": [
+    "npm run bygg är inte kört här. Next dev är kört, men inte genom webbens vidareskick.",
+    "Vanliga länkar i studion får hela vägen genom studioadress(). Används Nexts Link någon gång ska vägen skrivas utan /studio.",
+    "Bygget i studion har ingen motsvarighet till webbens prov/byggd-css.ts, så skärmbilderna får visa att utseendets klasser kom med."
+  ],
+  "till_ledaren": [
+    "Studion i produktionen kräver ägarens ja till ett eget projekt hos Vercel med roten ytor/studio. Inställningarna är STUDIO_DATABAS_URL (rollen studio) och PUBLIK_ADRESS där, och STUDIO_ADRESS i webbens projekt, som sätts sist.",
+    "vercel.json i ytor/studio är inte prövad i molnet. Den installerar bara studions paket och bygger bara main.",
+    "Vill ledaren ha provet av den byggda stilfilen också i studion bör webbens prov/byggd-css.ts flyttas till en delad plats i en egen PR, i stället för att kopieras."
+  ]
+}

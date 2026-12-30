@@ -1,5 +1,6 @@
 // Hjälp till provet av varje adress mot varje slags konto. Bara startat/sidan/start.test.ts läser filen.
-// Vad som väntas räknas ur sidlistan och rollerna, så att en ny rad i ytor/webb/sidor.ts prövas av sig själv.
+// Vad som väntas räknas ur sidlistan och rollerna, så att en ny rad i sidor.ts, i webben eller i studion,
+// prövas av sig själv.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,28 +14,31 @@ export type Ruttrad = { vag: string; metod: string; skydd: Skydd };
 /** roll null är den som inte är inloggad. medlem gäller bara bolagets konton. */
 export type Slag = { slag: string; roll: Roll | null; medlem?: boolean };
 
-const WEBBEN = join(import.meta.dirname, '../../../ytor/webb');
+const YTOR = join(import.meta.dirname, '../../../ytor');
 /** Ett tredje bolag, som inget av kontona är med i. */
 export const ANNAT_BOLAG = 'annat-bolag';
 const ROLLVALET = '/logga-in/roll';
-const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: '/studio' };
+export const STUDION = '/studio';
+const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
 /** Ett riktigt värde för varje platshållare i en adress. */
 const EXEMPEL: Readonly<Record<string, string>> = { '[bolag]': PROVBOLAG.slug, '[steg]': '1-input' };
 
 // Listorna -------------------------------------------------------------------------------------------------------
 
-/** Webben är inget paket som andra läser. Provet läser därför filerna, som startprogrammet läser webbens Next. */
-const lasFil = async <T>(...del: string[]): Promise<T> => (await import(pathToFileURL(join(WEBBEN, ...del)).href)) as T;
+/** Webben och studion är inga paket som andra läser. Provet läser därför filerna, som startprogrammet läser deras Next. */
+const lasSidor = async (yta: 'webb' | 'studio'): Promise<readonly Sidrad[]> =>
+  ((await import(pathToFileURL(join(YTOR, yta, 'sidor.ts')).href)) as { SIDOR: readonly Sidrad[] }).SIDOR;
 
-/** Varje rad i sidor.ts som har en sida. */
+/** Varje rad i de två listorna som har en sida. Studions lista säger vägen utan /studio. */
 export async function byggdaSidor(): Promise<readonly Sidrad[]> {
-  const { SIDOR } = await lasFil<{ SIDOR: readonly Sidrad[] }>('sidor.ts');
-  return SIDOR.filter(({ kommer }) => !kommer);
+  const [webbens, studions] = await Promise.all([lasSidor('webb'), lasSidor('studio')]);
+  const under = studions.map((rad): Sidrad => ({ ...rad, vag: rad.vag === '/' ? STUDION : `${STUDION}${rad.vag}` }));
+  return [...webbens, ...under].filter(({ kommer }) => !kommer);
 }
 
 /** Raden i rutt.ts bredvid varje route.ts. Saknas filen går provet inte att köra. */
 export async function rutterna(): Promise<readonly Ruttrad[]> {
-  const mappar = readdirSync(join(WEBBEN, 'app'), { recursive: true, withFileTypes: true })
+  const mappar = readdirSync(join(YTOR, 'webb/app'), { recursive: true, withFileTypes: true })
     .filter((del) => del.isFile() && del.name === 'route.ts')
     .map(({ parentPath }) => parentPath);
   return Promise.all(mappar.map(async (mapp) => (await import(pathToFileURL(join(mapp, 'rutt.ts')).href) as { RUTT: Ruttrad }).RUTT));

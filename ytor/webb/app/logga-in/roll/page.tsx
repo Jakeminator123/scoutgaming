@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { Scenbild } from '../../../delar/scenbild.tsx';
 import { Skal } from '../../../delar/skal.tsx';
 import { skyddadSida } from '../../../sida.ts';
+import { studionsAdress } from '../../../studion.ts';
 import { roll } from '../../../texter/chef/roll.ts';
 import { start } from '../tillbaka.ts';
 
@@ -13,9 +14,8 @@ export const metadata: Metadata = { title: roll.titel };
 
 const HAR = '/logga-in/roll';
 const KORT = {
-  chef: { ...roll.chef, href: '/chef', kommer: false, ikon: <Chefsikon aria-hidden /> },
-  // Öppnas när studion finns på webben.
-  utvecklare: { ...roll.utvecklare, href: '/studio', kommer: true, ikon: <Utvecklarikon aria-hidden /> },
+  chef: { ...roll.chef, href: '/chef', ikon: <Chefsikon aria-hidden /> },
+  utvecklare: { ...roll.utvecklare, href: '/studio', ikon: <Utvecklarikon aria-hidden /> },
 } as const;
 
 // Bilden ligger överst och tonar ut ovanför rubriken, så att valen är det man ser. På telefon börjar den under namnet,
@@ -23,9 +23,10 @@ const KORT = {
 export default skyddadSida('/logga-in/roll', ({ aktor }) => {
   const vyer = vyerFor(aktor.roll);
   // Den som bara har en del, och den är byggd, har inget att välja.
-  const till = start({ yta: 'scout', vyer });
+  const studion = studionsAdress() !== null;
+  const till = start({ yta: 'scout', vyer }, { studion });
   if (till !== HAR) redirect(till);
-  const kort = vyer.map((vy) => KORT[vy]);
+  const kort = vyer.map((vy) => ({ ...KORT[vy], kommer: vy === 'utvecklare' && !studion }));
   const flera = kort.length > 1;
   return (
     <Skal hem="/" vem={aktor.namn} yta="scout">
