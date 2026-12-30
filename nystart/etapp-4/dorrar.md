@@ -1245,14 +1245,14 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | Omgång | Vad | Väntar på |
 |---|---|---|
 | Inne | Steg 1, steg 2 och steg 7 del 0a, B (`grund/ingress`) och C (`realtidskanal`), med `verktyg/utrullning.ts` | På `main` |
-| A, samtidigt | Steg 3 hela. Steg 4 konton (del 0, A, B, C). Steg 5 filer (del A, B). Byggs nu, i arbetskopior. | Inget: steg 1 och steg 2 är inne. Läggs om på `main` före sin PR. |
+| A | Steg 3 hela. Steg 4 konton (del 0, A, B, C). Steg 5 filer (del A, B). | På `main` (#1364, #1359 och #1356) |
 | B | Steg 4 bolag (del D, E). Steg 5 publicering (del C, D, E, F): koden kan skrivas så snart steg 4 del 0 finns, proven väntar på bolag. | Steg 4 konton |
 | B, vid sidan av | Steg 6 del 0, minneslagret, C, D och F mot minneslagret. De blir inte klara här: fallen som läser SQL, spelversionen eller bordshälsan ligger i del E. | Steg 2 inne. Steg 3:s öppning och typerna `Spelversion` och `Regelprov`. |
 | C | Steg 6 del A mot PostgreSQL, B, E, och F:s prov mot databasen | Steg 3 och steg 5 publicering inne. Steg 4 för `provaktor`, bara i proven. |
 | C, vid sidan av | Steg 7 del A | Steg 6 del 0 |
 | D | Steg 7 del 0b, D, E, F | Steg 6 inne, steg 4 hela |
 
-**In i `main`:** inne är steg 7 del 0a, B och C, steg 1 och steg 2, i den ordningen. Kvar, i den här ordningen: 3, 4 konton, 5 filer, 4 bolag, 5 publicering, 6, resten av 7, 8. Steg 3, 4 konton och 5 filer får byta plats med varandra.
+**In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, 5 filer, 4 konton och steg 3, i den ordningen. Kvar, i den här ordningen: 4 bolag, 5 publicering, 6, resten av 7, 8.
 
 - Steg 3 och 4 möts bara i provet av registreringen. Den som går in sist tar provet.
 - Steg 7 går in i flera PR:er. Del 0 är delad: **0a** är paketen och raderna för `grund/ingress` och `tjanster/realtidskanal`. Den är inne, tillsammans med del B och C. **0b** är `tjanster/spelserver` och `prov/hand`. Dess typer kommer ur steg 4, 5 och 6, så den går in efter steg 6.
@@ -1272,7 +1272,7 @@ Regel: bara ledaren ändrar filerna i tabellen, ett steg i taget, i samma ordnin
 | `package-lock.json` | Aldrig för hand och aldrig sammanslagen. Vid krock: ta `main`:s fil och kör `npm install`. |
 | `grund/databas/roller/03-rattigheter.sql`, `matris.ts` | Varje steg under sin egen rubrik. Alltid båda filerna i samma commit. Ett nytt undantag från de hårda gränserna i `roller-matris.test.ts` är ett beslut för ledaren, inte en rättning av provet. Startkrediten till en ny spelare skapas av en databasfunktion och behöver inget undantag. |
 | `grund/databas/schema/001-baslinje.sql` | Bara ledaren. Får ändras fram till etapp 7. |
-| `grund/databas/schema/003` | Bara ledaren, i en egen PR (punkt 17 i avsnitt 6) |
+| `grund/databas/schema/003` | Inne på `main` (#1361, punkt 17 i avsnitt 6) |
 | `grund/databas/schema/010`–`059` | Bara steget som äger numret |
 | `prov/fixtur/package.json` | Steg 1 skapar `.`, steg 2 `./slump`. Steg 4 del 0: `./aktor` med beroendet `@scout/grund-konton`. Steg 6 del 0: `./bordslager` med `@scout/grund-planbok` och `@scout/grund-spelbord`. |
 | `prov/fixtur/{id,innehall}.ts` | Bara steg 1. Senare tillägg går genom ledaren, eftersom alla prov delar raderna. |
@@ -1323,7 +1323,7 @@ I steg 7 skriver del E `ci.yml`, `granser.ts` och `form.ts` själv. Den är ensa
 
 ## 6. Tillbaka till steg 1 och steg 2
 
-Punkt 1 till 16 i steg 1 och alla fyra i steg 2 är gjorda och ligger på `main`. Kvittona är `steg-1/in.json`, `steg-1/in-provning.json` och `steg-2/in.json`. Punkt 11 gjordes annorlunda än texten sa och är rättad här. Punkt 17 är ny efter den externa granskningen 30 december och kommer i en egen PR.
+Punkt 1 till 16 i steg 1 och alla fyra i steg 2 är gjorda och ligger på `main`. Kvittona är `steg-1/in.json`, `steg-1/in-provning.json` och `steg-2/in.json`. Punkt 11 gjordes annorlunda än texten sa och är rättad här. Punkt 17 är ny efter den externa granskningen 30 december och är inne (#1361).
 
 ### Steg 1
 
@@ -1345,7 +1345,7 @@ Punkt 1 till 16 i steg 1 och alla fyra i steg 2 är gjorda och ligger på `main`
 | 14 | `FOR NO KEY UPDATE` i stället för `FOR UPDATE` på spelarens rad | `001-baslinje.sql` rad 973, 980, 1023 och 1026 | En ny närvarorad väntar på en hel runda (bygge-15) |
 | 15 | `studio.assets.kind` tar bara de åtta orden i `Slag` (2.8). Fixturen byter: `rig` till `rigg`, `dealer_source` och `dealer_play` till `dockor`, `motion` och `motion_bake` till `rorelser`, `background` till `bakgrunder`, `chair` till `bord`, `still` till `scener`. | `001-baslinje.sql` rad 135, `prov/fixtur/innehall.ts` | `lasFil` ger värden som typen inte har (bygge-16) |
 | 16 | Kolumnen `light` på `studio.scene_versions` utgår. Ljuset står bara på bakgrunden, i `studio.backgrounds.light`. Fixturens rader och proven som nämner kolumnen följer med. | `001-baslinje.sql`, `prov/fixtur/innehall.ts` | Ljuset står på två ställen och kan säga olika |
-| 17 | En ny rad nekas i ett rörelseschema eller en bakning som en scenversion redan pekar på. Den som vill utöka får en ny version av schemat eller bakningen och en ny scenversion (2.9). Reglernas namn skrivs in här när PR:en är klar. | Databasfil `003` | En låst scen kan ändras i efterhand, genom att rörelser eller bakningar läggs till i samma version |
+| 17 | En ny rad nekas i ett rörelseschema eller en bakning som en scenversion redan pekar på. Den som vill utöka får en ny version av schemat eller bakningen och en ny scenversion (2.9). Reglerna heter `scene_locks_schedule`, `scene_locks_bake` och `scene_lock_read_committed` (#1361). | Databasfil `003` | En låst scen kan ändras i efterhand, genom att rörelser eller bakningar läggs till i samma version |
 
 Punkt 12, provad i PGlite mot båda nivåerna i fixturen (godtas) och fyra trasiga versioner (nekas):
 
@@ -1355,7 +1355,7 @@ CONSTRAINT game_versions_whole CHECK (min_minor % 100 = 0 AND max_minor % 100 = 
 CONSTRAINT game_versions_smallest_chip CHECK (min_minor <= ALL (chips_minor))
 ```
 
-Punkt 16 gick in med steg 1. Punkt 17 gör ledaren, i en egen PR.
+Punkt 16 gick in med steg 1. Punkt 17 är inne (#1361).
 
 ### Steg 2
 
@@ -1370,7 +1370,7 @@ Punkt 16 gick in med steg 1. Punkt 17 gör ledaren, i en egen PR.
 
 | # | Vad | När |
 |---:|---|---|
-| 1 | Databasfil `003` (punkt 17), i en egen PR | Nu |
+| 1 | Databasfil `003` (punkt 17) | Inne (#1361) |
 | 2 | Säga till ägaren före spelserverns första utrullning. Ja:et till Render (30 december) täcker tjänsten, dess miljövariabler och den första utrullningen som en åtgärd. Senare ändringar kräver ett nytt ja. Fillagringens två platser har hans ja (29 december): de skapas när `@vercel/blob` behöver dem, och ledaren säger till då. Nya miljövariabler i Vercel kräver fortfarande hans ja. | Före `@vercel/blob` och före steg 8 |
 | 3 | **Skobeviset för bolaget.** Avgjort 29 december: bolaget läser skobeviset för sina egna bord genom ytan `operator` i `Kanalkrav`. Det byggs i etapp 5 (5.3 PR 7), med ett prov att ett annat bolags bord nekas. Etapp 4 bygger rutten för chefen. | Avgjort |
 | 4 | **Påfyllningen.** Avgjort 29 december: etapp 4 behåller dagens regel (N31). Spelaren får nya demokronor med varje nytt kommando, utan gräns på antalet. Beloppet är låst till nivån (P4), och en spärrad eller pausad spelare nekas. En gräns på antalet tas upp med ägaren när bordet går att spela. | Avgjort |

@@ -8,7 +8,7 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**10 av 58 PR:er ligger på `main` (17 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, och 5.1 F1 till F4 och F9. 5.1 PR 1 och 2b (bordet och korten på provsidan) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **58 PR:er, varav 39 syns och 19 är förarbeten** (räknat). Det är fyra fler än förut. Omkring 44 400 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**11 av 58 PR:er ligger på `main` (19 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, och 5.1 F1 till F4, F9 och PR 1. 5.1 PR 2b (korten på provsidan) och 5.0 PR 2 och 2b (sidorna med vakten, och startprogrammet) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **58 PR:er, varav 39 syns och 19 är förarbeten** (räknat). Det är fyra fler än förut. Omkring 44 400 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
 **Antalen klipp är inte låsta.** Nivå 1 till 3 i games är grunden (ditt svar 30 december). Fler nivåer och klipp är öppet, och du ser över vilka de blir och hur de sätts samman. Tal som 183 klipp och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Inga fasta antal står i planer och prov.
 
@@ -61,7 +61,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 6 | `provaRegler` först, i en egen liten PR | **Inget spel går att lägga ut förrän hela steg 6 är klart** |
 | 6 | Bord också åt spel som redan är utlagda | Demospelen får läggas ut på nytt |
 
-Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2 och de delarna av steg 7 på `main`, och steg 3, 4 och 5 byggs. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
+Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och de delarna av steg 7 på `main`. Bolagen och spelbordet byggs, och publiceringen återstår. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
 
 ## De fem största riskerna
 
