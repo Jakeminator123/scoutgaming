@@ -1,0 +1,44 @@
+{
+  "filer": [
+    "prov/fixtur/innehall.ts",
+    "prov/fixtur/innehall.test.ts",
+    "prov/fixtur/format.test.ts",
+    "prov/fixtur/package.json",
+    "prov/fixtur/LAS-MIG.md",
+    "innehall/scener/prov/hjalp.ts",
+    "innehall/scener/prov/publik-scen.test.ts",
+    "innehall/scener/prov/scenval.test.ts",
+    "innehall/scener/prov/bolagsval.test.ts"
+  ],
+  "prov": { "fall": 88, "grona": 88, "roda": [] },
+  "korningar": [
+    "node prov/databas/kor.ts innehall/scener prov/fixtur: 88 prov i 12 filer, alla gröna. 31 av dem är de nya databasproven, 35 är fixturens och resten är de andra i innehall/scener/prov.",
+    "node prov/databas/kor.ts grund/databas grund/filer: 313 prov i 28 filer, alla gröna med den nya fixturen.",
+    "npm run typer, lint, granser och form: gröna. Hela npm run kontroll är inte körd här."
+  ],
+  "provat_att_provet_kan_falla": [
+    "36 tillfälliga fel, ett i taget, i en kopia av innehall/scener utanför repot (26 i lagring.ts och 10 i ur-rad.ts). Varje fel fäller minst ett av de 31 nya databasproven.",
+    "Ett fel överlevde först: en version som saknas gav nästa högre version. Provet för null fick därför en okänd version före den senaste, och faller nu.",
+    "Felen gäller bland annat ombytta fält, bortvalda klipp, granskningen, rättigheten, bolagets id, återkallelsen, pensionerade scener, ordningen, dubbletter och kontrollen av scenen."
+  ],
+  "avvikelser": [
+    "Proven och hjalp.ts är 675 rader. Planen skattade 370.",
+    "hjalp.ts ger rollen webb som en egen pool bredvid superanvändarens. Superanvändaren lägger bara in data och läser facit (id:n ur raderna).",
+    "Fall utöver planens tabell: varje slag av bakgrund med ljus och telefonbild, ordningen i listorna, scener som tilldelats samtidigt, en pensionerad scen i bolagets val, och att valen byter när en ny version godkänns.",
+    "BORDSFORM står kvar som en konstant i fixturen, trots att MATT nu läses där. format.test.ts prövar att den är MATT.form.",
+    "I innehall.test.ts står de två versionerna av måtten och platserna som MATT.version och PLATSVERSION, inte som text, så att listan följer med vid nästa intag."
+  ],
+  "till_hopsattningen": [
+    "npm run granser godkänner att prov/fixtur läser innehall/bord. Versionerna läses därför direkt, utan konstanter.",
+    "prov/fixtur/package.json: \"@scout/innehall-bord\": \"0.0.0\" flyttad från devDependencies till sist i dependencies. Låsfilen har samma ändring (delen lagringen).",
+    "prov/fixtur/innehall.ts, importer: import { MATT } from '@scout/innehall-bord/matt'; och import { PLATSVERSION } from '@scout/innehall-bord/platser';",
+    "prov/fixtur/innehall.ts: const TILLBEHOR = { sko: del(710), slask: del(711), stol: del(712) }; och const RIGGVERSION = 'rigg-1'; som också är riggens name.",
+    "prov/fixtur/innehall.ts, scenversion: placement: { riggversion: RIGGVERSION, mattversion: MATT.version, platsversion: PLATSVERSION },",
+    "prov/fixtur/innehall.ts, studio.table_props: { id: TILLBEHOR.stol, kind: 'stol', label: 'Stol 1', table_shape: BORDSFORM, cameras: ['kamera-1'], asset_id: FIL.stol, created_at: SKAPAD },",
+    "prov/fixtur/innehall.test.ts, nya beteckningar: 'Stol 1', 'stol', MATT.version och PLATSVERSION.",
+    "Inget fel hittades i lagring.ts, ur-rad.ts eller format.ts."
+  ],
+  "till_ledaren": [
+    "Fixturens id som slutar på 712 är nu stolens. Ett annat led som lägger en rad i fixturen tar nästa nummer."
+  ]
+}

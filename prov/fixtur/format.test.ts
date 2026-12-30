@@ -4,6 +4,7 @@ import type { Rad } from '@scout/grund-databas';
 import { provaBakgrund } from '@scout/innehall-bakgrunder/kontroll';
 import { provaBord, provaTillbehor } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
+import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { fixturrader } from './innehall.ts';
 
 const TABELLER = fixturrader({ salt: '', hash: '' });
@@ -26,12 +27,12 @@ test('bordet går genom formatet', () => {
   }
 });
 
-test('skon och slasken går genom formatet', () => {
+test('skon, slasken och stolen går genom formatet', () => {
   const tillbehor = rader('studio.table_props');
   for (const { id, label, kind, table_shape } of tillbehor) {
     assert.deepEqual(provaTillbehor({ id, namn: label, slag: kind, form: table_shape }), []);
   }
-  assert.deepEqual(tillbehor.map(({ kind }) => kind).sort(), ['sko', 'slask']);
+  assert.deepEqual(tillbehor.map(({ kind }) => kind).sort(), ['sko', 'slask', 'stol']);
 });
 
 test('bakgrunderna går genom formatet', () => {
@@ -57,9 +58,20 @@ test('allt med en bordsform har formen i måtten', () => {
   assert.deepEqual([...new Set(former)].sort(), tabeller.map((namn) => `studio.${namn}: ${MATT.form}`).sort());
 });
 
-test('varje scen har en sko och en slask', () => {
-  const slag = new Map(rader('studio.table_props').map(({ id, kind }) => [id, kind]));
-  for (const { shoe_id, discard_id } of rader('studio.scene_versions')) {
+test('varje scen har en sko, en slask och en stol', () => {
+  const tillbehor = rader('studio.table_props');
+  const slag = new Map(tillbehor.map(({ id, kind }) => [id, kind]));
+  for (const { shoe_id, discard_id, chair_asset_id } of rader('studio.scene_versions')) {
     assert.deepEqual([slag.get(shoe_id), slag.get(discard_id)], ['sko', 'slask']);
+    // Scenen pekar på stolens fil, och exakt ett tillbehör har den.
+    assert.deepEqual(tillbehor.filter(({ asset_id }) => asset_id === chair_asset_id).map(({ kind }) => kind), ['stol']);
+  }
+});
+
+test('varje scen är gjord för måtten och platserna i innehall/bord, och för sin dockas rigg', () => {
+  const riggar = new Map(rader('studio.rigs').map(({ id, name }) => [id, name]));
+  const dockor = new Map(rader('studio.dealer_versions').map(({ dealer_id, rig_id }) => [dealer_id, riggar.get(rig_id)]));
+  for (const { dealer_id, placement } of rader('studio.scene_versions')) {
+    assert.deepEqual(placement, { riggversion: dockor.get(dealer_id), mattversion: MATT.version, platsversion: PLATSVERSION });
   }
 });

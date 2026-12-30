@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "E1",
+      "allvar": 3,
+      "fil": "innehall/scener/ur-rad.ts",
+      "vad": "Bordets bild i bolagsvalUr tas alltid ur den första scenen med bordet, också när den scenens dealer är spärrad och därför har strukits ur valen. Bilden är scenens stillbild och visar hela scenen med dealern. Ett bolag, och sedan spelaren i spelets meny, kan alltså se en spärrad dealer som bild på bordet, fast en annan tilldelad scen har samma bord och en bild som får användas. Saknar den första scenen stillbild blir bordets bild tom, fast en senare scen har en. Detsamma gäller dealerns bild. Regel 3 lovar val med bild, och målbilden säger att en spärrad rättighet aldrig publiceras. Planen för F7 säger 'den första scenen med bordet' men tar inte upp något av de två fallen.",
+      "bevis": "ur-rad.ts rad 126 sätter bordets bild före villkoret på rad 127 som hoppar över en spärrad dealer. Kört med två scener som delar bord: 'spärrad först' gav dealers [dealer-2, /scen-2.webp] men bord [bord-1, /scen-1.webp], alltså den spärrade scenens bild. 'Utan stillbild först' gav bord [bord-1, null] fast scen 2 har en bild. Samma dealer i båda scenerna gav på samma sätt dealers [dealer-1, null]. Proven låser båda: bolagsval.test.ts rad 186 väntar sig bordet med den spärrade scenens bild, och rad 123 väntar sig bild: null för en dealer vars andra scen har en bild.",
+      "forslag": "Välj bild för sig: den första scenen med bordet som har en stillbild och vars dealer inte är spärrad, annars null. Gör likadant för dealerns bild (första scenen med en stillbild) och låt sceneId, version och förval vara kvar från den första scenen. Lägg till ett prov med en spärrad scen före en klar med samma bord, och ett där den första scenen saknar stillbild. Rätta meningen om bild i format.ts och i LAS-MIG.md."
+    }
+  ]
+}

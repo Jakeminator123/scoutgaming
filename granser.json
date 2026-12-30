@@ -119,7 +119,7 @@
     "play.presentation_delivery": { "agare": "grund/spelbord", "lasare": [] },
     "play.presentation_receiver": { "agare": "grund/spelbord", "lasare": [] },
 
-    "publish.operator_scenes": { "agare": "grund/publicering", "lasare": [] },
+    "publish.operator_scenes": { "agare": "grund/publicering", "lasare": ["innehall/scener/lagring.ts"] },
     "publish.games": { "agare": "grund/publicering", "lasare": [] },
     "publish.game_addresses": { "agare": "grund/publicering", "lasare": [] },
     "publish.game_versions": { "agare": "grund/publicering", "lasare": [] },
@@ -178,7 +178,6 @@
     "innehall/rorelsescheman/kontroll.ts",
     "innehall/rorelsescheman/lagring.ts",
     "innehall/rorelsescheman/prov",
-    "innehall/scener/lagring.ts",
     "spel/blackjack/spelbord"
   ],
   "json_i_innehall": [

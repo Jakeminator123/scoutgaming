@@ -1,0 +1,54 @@
+{
+  "filer": [
+    "innehall/scener/lagring.ts",
+    "innehall/scener/ur-rad.ts",
+    "innehall/scener/format.ts",
+    "innehall/scener/package.json",
+    "innehall/scener/LAS-MIG.md",
+    "innehall/scener/prov/ur-rad.test.ts",
+    "granser.json",
+    "package-lock.json"
+  ],
+  "prov": { "fall": 53, "grona": 53, "roda": [] },
+  "prov_kommentar": "node prov/databas/kor.ts innehall/scener: 53 fall i fem filer, varav 12 i ur-rad.test.ts. Resten är den andra delens och de äldre proven i kontroll.test.ts. npm run typer, lint, granser och form är gröna. Hela npm run kontroll är inte körd av den här delen.",
+  "provat_att_falla": [
+    "Tjugo tillfälliga fel, ett i taget, i en egen kopia utanför arbetskopian som sedan togs bort. Arton fällde minst ett fall.",
+    "Felen i ur-rad.ts: telefonbilden inte vald, versionerna av mått och platser bytta, spärrad dealer kvar, scenen inte prövad, samma dealer två gånger, namnen utan ordning efter tal.",
+    "Felen i lagring.ts: återkallad scen kvar, bolaget inte prövat, pensionerad scen kvar, granskningen inte prövad (docka och film), bortvalda räknade (docka och film), två fält bytta i bakgrunden och i bordet, ordning efter id, spärrad rätt bara när alla är spärrade, filer ur en annan version.",
+    "Två fel märktes inte. Villkoret att en bakgrund bara läggs in en gång var överflödigt och är struket ur koden. Stolens slag i frågan saknar prov, se till_hopsattningen."
+  ],
+  "rader_ordagrant": {
+    "granser.json, ny rad": [
+      "    \"publish.operator_scenes\": { \"agare\": \"grund/publicering\", \"lasare\": [\"innehall/scener/lagring.ts\"] },"
+    ],
+    "granser.json, strukna rader": [
+      "    \"publish.operator_scenes\": { \"agare\": \"grund/publicering\", \"lasare\": [] },",
+      "    \"innehall/scener/lagring.ts\","
+    ],
+    "package-lock.json, innehall/scener": [
+      "        \"@scout/grund-databas\": \"0.0.0\",",
+      "      \"devDependencies\": {",
+      "        \"@scout/prov-databas\": \"0.0.0\",",
+      "        \"@scout/prov-fixtur\": \"0.0.0\"",
+      "      }"
+    ],
+    "package-lock.json, prov/fixtur": [
+      "        \"@scout/innehall-bord\": \"0.0.0\" (flyttad från devDependencies till dependencies)"
+    ]
+  },
+  "avvikelser": [
+    "Typen Filadress står i ur-rad.ts och släpps ut ur lagring.ts. Annars hade de två filerna läst varandra. Dörren är densamma.",
+    "En spärrad scen är inte med i dealerns lista scener. Är bara den första scenen med dealern spärrad gäller nästa. Planen säger alla bolagets scener med dealern, men en spärrad går inte att publicera.",
+    "Listorna med scener ordnas i koden och inte i frågan: svensk ordning, och Scen 2 före Scen 10. Databasens egen ordning beror på hur den är installerad.",
+    "Ett id som inte har databasens form ger ett fel och inget tomt svar. Det står i LAS-MIG.md."
+  ],
+  "till_hopsattningen": [
+    "Stolens slag i frågan (p.kind = 'stol') saknar prov: lägg ett tillbehör av slaget sko med samma fil som stolen, äldre än stolen, och pröva att scenen fortfarande får sin stol. Provet hör hemma i publik-scen.test.ts.",
+    "package-lock.json är provad: npm install --package-lock-only i en egen kopia gav exakt samma fil.",
+    "package.json i innehall/scener har fått dörren ./lagring, beroendet @scout/grund-databas och utvecklingsberoendena @scout/prov-databas och @scout/prov-fixtur."
+  ],
+  "till_ledaren": [
+    "Läsningen av valen prövar scenens status och dockans granskning, men inte dealerns egen status (studio.dealers.status). En pensionerad dealer går alltså att välja så länge scenen är aktiv. Ska den försvinna pensionerar chefen scenen, eller så läggs ett villkor till här och i publiceringens dörr samtidigt.",
+    "Den som skriver scener (3a) måste skriva placement och lägga en rad i studio.table_props för stolen. Utan placement går scenen inte att visa."
+  ]
+}

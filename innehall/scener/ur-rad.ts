@@ -1,0 +1,147 @@
+// Gör databasens rader till scener och till bolagets val. Ren kod utan SQL: frågorna står i lagring.ts.
+import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
+import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
+import type { Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Placering, Rattighet, Scenval } from './format.ts';
+import { provaBordsscen } from './kontroll.ts';
+
+type Fil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
+
+/** Adressen till en fil, eller null när den inte får visas. */
+export type Filadress = (fil: Fil) => string | null;
+
+/** Bakgrundens tal och färg som de står i databasen. Det som inte hör till slaget är null. */
+type Bakgrundsrad = {
+  readonly slag: Bakgrundsvisning['slag'];
+  readonly farg: string | null;
+  readonly horisont: number | null;
+  readonly ljusstyrka: number | null;
+  readonly oskarpa: number | null;
+  readonly ljus: unknown;
+  readonly vridning: number | null;
+  readonly speglad: boolean | null;
+};
+
+/** En låst scenversion. `filer` är null när ingen av filerna får visas. */
+export type Scenrad = {
+  readonly scene_id: string;
+  readonly version: number;
+  readonly slag: Dealerslag;
+  /** Dockans eller filmdealerns. */
+  readonly dealer_id: string | null;
+  readonly dealer_version: number | null;
+  readonly placement: Readonly<Record<string, unknown>>;
+  readonly bord: Bord;
+  readonly bakgrund: Bakgrundsrad;
+  readonly sko: Tillbehor | null;
+  readonly slask: Tillbehor | null;
+  readonly stol: Tillbehor | null;
+  readonly filer: { readonly [del in 'dealer_desktop' | 'background' | 'background_mobile' | 'still']?: Fil } | null;
+};
+
+/** En scen i en lista. */
+export type Listrad = {
+  readonly scene_id: string;
+  readonly version: number;
+  readonly namn: string;
+  readonly slag: Dealerslag;
+  readonly rattighet: Rattighet;
+  readonly stillbild: Fil | null;
+};
+
+/** En scen som bolaget har fått. */
+export type Valrad = Scenrad & {
+  readonly namn: string;
+  readonly dealernamn: string | null;
+  readonly rattighet: Rattighet;
+  readonly bakgrund_id: string;
+  readonly bakgrundsnamn: string;
+};
+
+/** Slaget avgör vilka fält som följer med. En bild eller ett tal som saknas nekas sedan av kontrollen. */
+function visningUr(rad: Bakgrundsrad, bild: string | null, telefonbild: string | null): unknown {
+  const { slag, farg, horisont, ljusstyrka, oskarpa, ljus, vridning, speglad } = rad;
+  if (slag === 'farg') return { slag, farg };
+  if (slag === 'studio') return { slag };
+  const platt = { slag, bild, telefonbild, horisont, ljusstyrka, oskarpa, ljus };
+  return slag === 'platt' ? platt : { ...platt, vridning, speglad };
+}
+
+/** Scenen som spelaren får den, eller null när den inte går att visa. */
+export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
+  const adressTill = (fil: Fil | undefined): string | null => (fil ? adress(fil) : null);
+  const { slag, dealer_id, dealer_version: version, filer } = rad;
+  // Bara de här tre nycklarna får följa med ut ur placement.
+  const { mattversion, platsversion, riggversion }: { readonly [nyckel in keyof Placering]?: unknown } = rad.placement;
+  const dealer = {
+    docka: { slag, docka: dealer_id, version, riggversion, fil: adressTill(filer?.dealer_desktop) },
+    film: { slag, filmdealer: dealer_id, version },
+    stillbild: { slag },
+  }[slag];
+  const scen: unknown = {
+    sceneId: rad.scene_id,
+    version: rad.version,
+    dealer,
+    bord: rad.bord,
+    mattversion,
+    platsversion,
+    bakgrund: visningUr(rad.bakgrund, adressTill(filer?.background), adressTill(filer?.background_mobile)),
+    sko: rad.sko,
+    slask: rad.slask,
+    stol: rad.stol,
+    stillbild: adressTill(filer?.still),
+  };
+  return provaBordsscen(scen).length === 0 ? (scen as Bordsscen) : null;
+}
+
+/** Listan i namnens ordning, så att Scen 2 står före Scen 10. */
+export function scenvalUr(rader: readonly Listrad[], adress: Filadress): readonly Scenval[] {
+  return rader
+    .map(({ scene_id, version, namn, slag, rattighet, stillbild }): Scenval => ({
+      sceneId: scene_id,
+      version,
+      namn,
+      slag,
+      stillbild: stillbild && adress(stillbild),
+      rattighet,
+    }))
+    .toSorted((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }) || (a.sceneId < b.sceneId ? -1 : 1));
+}
+
+/**
+ * Bolagets val. Raderna står i den ordning bolaget fick scenerna, och den första scenen med en dealer, en bakgrund eller ett
+ * bord gäller. En scen som inte går att visa ger inga val. En spärrad scen ger bakgrund och bord men ingen dealer.
+ *
+ * Bilden väljs för sig: den första som finns. Stillbilden visar hela scenen med dealern, så en spärrad scens bild tas aldrig.
+ */
+export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolagsval {
+  const dealers = new Map<string, Dealerval>();
+  const bakgrunder = new Map<string, Bakgrundsval>();
+  const bord = new Map<string, Bordsval>();
+  for (const rad of rader) {
+    const scen = scenUr(rad, adress);
+    if (!scen) continue;
+    const { sceneId, version, bakgrund: visning, stillbild: bild } = scen;
+    const { slag, rattighet, bakgrund_id: bakgrund } = rad;
+    // Samma bakgrund är lika i alla scener och behåller sin första plats i listan.
+    const egen = 'bild' in visning ? (visning.telefonbild ?? visning.bild) : null;
+    bakgrunder.set(bakgrund, { id: bakgrund, namn: rad.bakgrundsnamn, bild: egen, visning });
+    const sparrad = rattighet === 'blocked';
+    bord.set(scen.bord.id, { bild: bord.get(scen.bord.id)?.bild ?? (sparrad ? null : bild), bord: scen.bord });
+    if (sparrad) continue;
+    const id = rad.dealer_id ?? sceneId;
+    const forst = dealers.get(id) ?? {
+      id,
+      namn: rad.dealernamn ?? rad.namn,
+      slag,
+      bild,
+      rattighet,
+      sceneId,
+      version,
+      scener: [],
+      form: scen.bord.form,
+      forval: { bakgrund, bord: scen.bord.id },
+    };
+    dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId] });
+  }
+  return { dealers: [...dealers.values()], bakgrunder: [...bakgrunder.values()], bord: [...bord.values()] };
+}
