@@ -28,7 +28,7 @@ export const HANDLINGAR: Readonly<Record<Handling, Handlingsrad>> = Object.freez
   'till-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
   'fran-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
   'vanta-vid-skon': { ...UTAN_MAL, stadium: 'redo', kravs: false },
-  // Kortet ur skon till handbytet. Givarna börjar där, så rundans första kort kräver draget. Ett överlapp drar nästa kort själv.
+  // Kortet ur skon till handbytet. Givarna till spelarna börjar där, så rundans första kort kräver draget. Ett överlapp drar nästa kort själv.
   'dra-kort': { ...UTAN_MAL, stadium: 'giv', kravs: true },
   'ge-kort': { ...UTAN_MAL, stadium: 'giv', plats: 'far', hand: 'far', kort: 'maste', kravs: true },
   titta: { ...UTAN_MAL, stadium: 'giv', kravs: false },
