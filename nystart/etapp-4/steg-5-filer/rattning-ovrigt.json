@@ -1,0 +1,42 @@
+{
+  "atgardade": [],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "id": "en:filer-1",
+      "lage": "Fyndet stämmer men är INTE rättat. Filen ligger i grund/databas, som varken mitt uppdrag eller ledarens avgörande låter mig ändra. npm run kontroll är röd i arbetskopian tills ledaren gör ändringen.",
+      "fil": "grund/databas/prov/schema-studio.test.ts",
+      "rad": 28,
+      "fran": "    id: nyttId(nr), kind: 'personer', store: 'blob', path: `prov/fil-${nr}.glb`, sha256: 'a'.repeat(64), bytes: 1, content_type: 'model/gltf-binary', ...andrat,",
+      "till": "    id: nyttId(nr), kind: 'bakgrunder', store: 'blob', path: `prov/fil-${nr}.glb`, sha256: 'a'.repeat(64), bytes: 1, content_type: 'model/gltf-binary', ...andrat,",
+      "prov": "Inget nytt prov behövs: de två röda proven fångar felet, och spärren har egna prov i grund/filer/prov/register.test.ts."
+    },
+    {
+      "id": "en:filer-2",
+      "lage": "Fyndet stämmer men är INTE rättat. SUMMOR finns inte i arbetskopian förrän steget ligger på dagens main, och det kräver ett git-steg som bara ledaren gör. Filen ligger dessutom i grund/databas.",
+      "fil": "grund/databas/schemakrav.ts, sist i SUMMOR på main",
+      "lagg_till": [
+        "",
+        "  // ==== Steg 5: publicering och filer (030 till 039) ====",
+        "  31: '3893d6c07ac4bd8d6ffc79baf5f551c1fd5625bc7ba8399a45057bca8d279b0c',"
+      ],
+      "obs": "Summan gäller 031-uppladdningar.sql som den ligger nu. Ändras filen räknas summan om, och provet säger vilken den blir.",
+      "prov": "Inget nytt prov behövs: 'varje schemafil har sin kontrollsumma i SUMMOR' på main faller utan raden."
+    },
+    {
+      "id": "bevis",
+      "vad": "Provat i en tillfällig kopia av main (b528ee249) med stegets ändringar ovanpå, nu borttagen. Bara Windows.",
+      "fore": "node prov/databas/kor.ts grund/databas: 197 av 200. Röda är de två proven i en:filer-1 och SUMMOR-provet i en:filer-2, inget annat.",
+      "efter": "Med de två ändringarna: node prov/databas/kor.ts, alla paket, 343 av 343. Lint, gränser och form utan anmärkning. Typerna utan fel utanför prov/klick, som inte gick att pröva eftersom playwright-core inte är installerat i arbetskopian.",
+      "inte_kort": "npm run prov på main med steget ovanpå. Kör hela npm run kontroll när steget är omlagt."
+    },
+    {
+      "id": "omlaggning-pa-main",
+      "vad": "En krock i granser.json: main har \"grund/ingress\" efter \"grund/databas\" i aldrig_i_webblasaren. Behåll båda, med stegets fem rader mellan dem. Övriga delade filer går ihop. I package-lock.json hamnar grund/filer efter grund/ingress: ta mains fil och kör npm install."
+    },
+    {
+      "id": "arbetskopian-nu",
+      "vad": "Ingen fil utom det här kvittot är ändrad. npm run typer, lint, granser och form är gröna, och node prov/databas/kor.ts grund/filer ger 78 av 78."
+    }
+  ]
+}

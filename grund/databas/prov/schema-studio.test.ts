@@ -25,7 +25,7 @@ const person = (fragare: Fragare, nr = 941): Promise<void> =>
   laggIn(fragare, 'studio.persons', { id: nyttId(nr), slug: `person-${nr}`, label: `Person ${nr}`, created_by: av });
 const fil = (fragare: Fragare, nr: number, andrat: Rad = {}): Promise<void> =>
   laggIn(fragare, 'studio.assets', {
-    id: nyttId(nr), kind: 'personer', store: 'blob', path: `prov/fil-${nr}.glb`, sha256: 'a'.repeat(64), bytes: 1, content_type: 'model/gltf-binary', ...andrat,
+    id: nyttId(nr), kind: 'bakgrunder', store: 'blob', path: `prov/fil-${nr}.glb`, sha256: 'a'.repeat(64), bytes: 1, content_type: 'model/gltf-binary', ...andrat,
   });
 
 test('ett jobb följer sina statusregler', async (t) => {

@@ -207,6 +207,11 @@ export const MATRIS: Matris = {
 
   // ==== Steg 5: publicering och filer (030 till 039) ====
 
+  'studio.upload_permits': {
+    studio: { SELECT: true, INSERT: true, UPDATE: ['finished_at'] },
+    dealerworker: { SELECT: true },
+  },
+
   // ==== Steg 6: spelbordet (040 till 049) ====
 
   // ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) ====
