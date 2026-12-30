@@ -1,0 +1,13 @@
+{
+  "fynd": [
+    {
+      "id": "EN-1",
+      "allvar": 4,
+      "fil": "grund/konton/aktor.ts",
+      "rad": 80,
+      "vad": "Spelarens eget läsbevis bär en rätt som plånboken nekar. egetBevis utfärdar egen.lasa, men steg 3:s historik.ts godtar bara egna_pengar.lasa. När båda stegen är inne får ingen spelare läsa saldo, historik eller rundor. spelarkonto avgör också tillträdet till ett bord. Varje anrop blir 403 nekad.",
+      "bevis": "Körde egetBevis för fixturens spelare a1 i en riktig transaktion som webb. kravLasbevis med listan ['egen.lasa'] ger omfånget spelare, med ['egna_pengar.lasa'] kastar det nekad 403. I steg 3:s arbetskopia står EGEN_RATT = 'egna_pengar.lasa' i grund/planbok/historik.ts rad 7, och spelareUr (spelarhistorik, spelarrundor, spelarkonto) godtar bara den. Båda stegens kvitton säger till ledaren att det andra steget ska rätta sig efter just deras ord: steg 4 i plan.md rad 596 och hopsattning.json, steg 3 i plan.md rad 337, 591 och 600. Inget prov hittar det: steg 4 provar mot sitt eget ord (aktor.test.ts rad 420), steg 3 utfärdar beviset för hand i sina prov, och inget av de två textproven till plånboken anropar egetBevis.",
+      "forslag": "Välj ett ord innan något av stegen går in. Enklast är egna_pengar.lasa, som plånbokens kod och prov redan har: byt i grund/konton/aktor.ts rad 76 och 80, i prov/aktor.test.ts rad 411, 420 och 427 och i steg 4:s plan och kvitto. Lägg också till ett fall i planbok-registrering.test.ts.txt: efter registreringen läses aktören, och spelarkonto(tx, egetBevis(tx, aktor)) ger saldot 100000. Då faller provet om orden skiljer sig igen."
+    }
+  ]
+}

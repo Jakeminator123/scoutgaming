@@ -1,0 +1,67 @@
+{
+  "filer": [
+    "grund/konton/regler.ts",
+    "grund/konton/visningsnamn.ts",
+    "grund/konton/begaran.ts",
+    "grund/konton/kropp.ts",
+    "grund/konton/svar.ts",
+    "grund/konton/fellogg.ts",
+    "grund/konton/app.ts",
+    "grund/konton/skydd.ts",
+    "grund/konton/prov/roller.test.ts",
+    "grund/konton/prov/regler.test.ts",
+    "grund/konton/prov/begaran.test.ts",
+    "grund/konton/prov/svar.test.ts",
+    "grund/konton/prov/app.test.ts",
+    "grund/konton/prov/skydd.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 39,
+    "nya_fall": 26,
+    "grona": 65,
+    "roda": []
+  },
+  "skydd_som_setts_falla": {
+    "hur": "Raden byttes i minnet med en laddkrok medan provet kördes. Ingen fil i arbetskopian ändrades. 54 borttagna skydd gav 54 fällda prov, och en körning utan ändring var grön. 21 av dem kördes om, eftersom krokfilen försvann ur den delade tillfälliga mappen under första körningen.",
+    "roller": "scoutHarRatt utan vyn, utan rätten och med ärvda nycklar. chief med båda vyerna. Chef med spel.publicera.",
+    "begaran": "Varje led för sig: adressens ursprung, host, x-forwarded-host, x-forwarded-proto, next-action, vägens form, fragment, metod, origin saknas, främmande origin, sec-fetch-site i skrivning och i läsning, egetUrsprung, dubbel och okänd sökfråga, sidans origin och ramen från en annan sajt.",
+    "svar": "Tvätten av texten, regeln att ett fel med felkod loggas utan text, stacken utan felets text, och att svaret bara har kod och begäran.",
+    "skydd_provaSida": "scoutHarRatt i slappIn. Läsningen i samma transaktion som prövningen, provad med två anslutningar.",
+    "skydd_utan_omlasning": "kravOmlast före commit i skyddad.",
+    "skydd_aterkallad_session": "sammaSession och sammaKonto i lasOmAktor (aktor.ts, del A), var för sig.",
+    "skydd_efter_commit": "Att funktionen körs först efter transaktionen, och lamnaTillbaka när inget sparades."
+  },
+  "struket": [
+    {
+      "vad": "Signeringssteget i det gamla fallet app 139",
+      "varfor": "Appen har ingen signerare. Resten av fallet finns kvar: utan databas svarar en skrivning 503."
+    },
+    {
+      "vad": "Prövning av sökfrågans värde (tomt, ../) i begaran",
+      "varfor": "provaBegaran prövar namnen. Värdet hör till rutten som läser det."
+    },
+    {
+      "vad": "Identitet i egna huvuden från den gamla studion",
+      "varfor": "Aktören kommer bara ur sessionen. Planen stryker huvudena."
+    }
+  ],
+  "avvikelser": [
+    "En skrivning utan sec-fetch-site släpps in när origin är rätt. Tabellen i planen säger så, för äldre telefoner. De gamla fallen nekade den.",
+    "filsvar behåller filens egen Cache-Control när den är private. Annars laddas varje film om varje gång, och grund/filer sätter redan en privat regel. Allt annat blir private, no-store.",
+    "Poolen används igen när schemat inte stämde vid starten. Den gamla koden stängde den och hämtade en ny.",
+    "Faller funktionen efter commit räknas försöket ändå, eftersom något är sparat.",
+    "Fältet roll i kroppen nekas inte för alla rutter: bjudInScout och bytRoll har det på riktigt. Ruttens indata avgör och ger 422. aktor, session och __proto__ ger alltid 400.",
+    "En kropp till en skrivande rutt utan indata ger 400. Funktionen kravTomKropp i kropp.ts finns bara för det och är inte utsläppt.",
+    "En läsande rutt med indata eller tak kastar när den skapas. Det är ett fel i koden, inte hos användaren.",
+    "405 har inget huvud Allow. Next svarar själv för metoder som en rutt inte har.",
+    "normaliseraNamn ger tom text för det som inte är text. losenordDuger nekar styrtecken.",
+    "Ett fel med en felkod loggas utan text: databasens och nätets texter har värden och adresser i sig. Koden och stacken räcker."
+  ],
+  "till_ledaren": [
+    "skydd.ts läses rad för rad. Börja med skyddad(): ordningen aktör, kropp, försök, transaktion, omläsning, commit, efterarbete.",
+    "En sparad ändring kan ge 503 när mejlet efter commit fallerar. Rutter med mejl ska fånga det själva och svara att ändringen är sparad.",
+    "Hela grund/konton är grönt med del A och C på plats: 204 prov. typer, lint, granser och form är gröna.",
+    "Inget behövs i index.ts, typer.ts, fel.ts, roller.ts eller package.json. Dörren är oförändrad, så LAS-MIG.md är inte rörd.",
+    "Bakgrund till bord: scen.tilldela finns i båda Scouts vyer, så skyddet står inte i vägen för en enklare koppling i steg 5."
+  ]
+}

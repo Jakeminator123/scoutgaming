@@ -1,0 +1,18 @@
+{
+  "name": "@scout/grund-konton",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./regler": "./regler.ts",
+    "./kanal": "./kanal.ts"
+  },
+  "dependencies": {
+    "@scout/grund-databas": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
+  }
+}

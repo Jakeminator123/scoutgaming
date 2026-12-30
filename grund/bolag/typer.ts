@@ -1,0 +1,53 @@
+// Typerna som paketets filer delar.
+import type { Bolagsroll, Teamhandling } from './behorighet.ts';
+
+export type BolagsFelKod =
+  | 'nekad' // 403
+  | 'saknas' // 404
+  | 'inaktuell' | 'sista_admin' | 'finns' | 'adress_upptagen' | 'borttaget' // 409
+  | 'ogiltigt' // 422
+  | 'lagring'; // 503
+
+/** hus är sant för Scouts egen rad. */
+export type Bolag = {
+  id: string;
+  slug: string;
+  namn: string;
+  lage: 'active' | 'suspended' | 'removed';
+  hus: boolean;
+  valuta: string;
+  revision: number;
+};
+
+export type Medlem = {
+  kontoId: string;
+  visningsnamn: string;
+  roll: Bolagsroll;
+  lage: 'invited' | 'active' | 'suspended';
+  revision: number;
+  /** Det som den som läser listan får göra med medlemmen. */
+  far: readonly Teamhandling[];
+};
+export type Medlemsval = { operatorId: string; kontoId: string; expectedRevision: number; requestId: string };
+
+/** Engelska, som övriga värden i databasen. */
+export type Handling =
+  | 'operator.created' | 'operator.updated' | 'operator.suspended' | 'operator.activated' | 'operator.removed'
+  | 'member.invited' | 'member.added' | 'member.role' | 'member.suspended' | 'member.reactivated' | 'member.activated'
+  | 'account.create' | 'account.invited' | 'account.link_sent' | 'account.role' | 'account.removed'
+  | 'player.created' | 'player.blocked' | 'player.unblocked' | 'player.closed' | 'player.password'
+  | 'game.created' | 'game.published' | 'game.opened' | 'game.paused' | 'game.address' | 'game.renamed' | 'game.removed'
+  | 'scene.assigned' | 'scene.revoked' | 'person.erased';
+
+export type Journalpost = {
+  nr: number;
+  vid: Date;
+  operatorId: string | null;
+  aktorId: string;
+  handling: Handling;
+  slag: string;
+  id: string;
+  fore: number | null;
+  efter: number | null;
+  detalj: object;
+};
