@@ -2,6 +2,8 @@
 // Beloppen är hela ören. Alla beteckningar är neutrala, och en ny ska in i listan i innehall.test.ts.
 import { createHash } from 'node:crypto';
 import type { Losenordshash, Rad } from '@scout/grund-databas';
+import { MATT } from '@scout/innehall-bord/matt';
+import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { ID } from './id.ts';
 import { NU } from './klocka.ts';
 import type { Fixturid } from './typer.ts';
@@ -66,7 +68,10 @@ const RORELSE = { vila: del(704), kort: del(705) };
 const SCHEMA = del(706);
 const BORDSUTSEENDE = del(707);
 const BAKGRUND = { b1: del(708), b2: del(709) };
-const TILLBEHOR = { sko: del(710), slask: del(711) };
+const TILLBEHOR = { sko: del(710), slask: del(711), stol: del(712) };
+
+/** Riggens namn, som också är versionen som scenerna bär. */
+const RIGGVERSION = 'rigg-1';
 
 /** Bordets form i innehall/bord/matt.ts. format.test.ts prövar att det är samma. */
 const BORDSFORM = 'halvcirkel';
@@ -249,7 +254,8 @@ const scenversion = (scene_id: string, version: number, dealer_id: string, still
   discard_id: TILLBEHOR.slask,
   chair_asset_id: FIL.stol,
   still_asset_id,
-  placement: {},
+  // Måtten och kortens platser läses ur innehall/bord, så att de följer med när ett nytt bord tas in.
+  placement: { riggversion: RIGGVERSION, mattversion: MATT.version, platsversion: PLATSVERSION },
   created_by: ID.konton.scout,
   created_at: SKAPAD,
 });
@@ -278,7 +284,7 @@ const STUDIORADER: readonly Tabellrader[] = [
       fil(FIL.stillbild2, 'scener', 'prov/scen-2.webp', BILD, 'public'),
     ],
   },
-  { tabell: 'studio.rigs', rader: [{ id: RIGG, name: 'rigg-1', joints: 114, morphs: 57, definition_asset_id: FIL.rigg, created_at: SKAPAD }] },
+  { tabell: 'studio.rigs', rader: [{ id: RIGG, name: RIGGVERSION, joints: 114, morphs: 57, definition_asset_id: FIL.rigg, created_at: SKAPAD }] },
   {
     tabell: 'studio.dealers',
     rader: [
@@ -341,6 +347,8 @@ const STUDIORADER: readonly Tabellrader[] = [
     rader: [
       { id: TILLBEHOR.sko, kind: 'sko', label: 'Sko 1', table_shape: BORDSFORM, cameras: ['kamera-1'], created_at: SKAPAD },
       { id: TILLBEHOR.slask, kind: 'slask', label: 'Slask 1', table_shape: BORDSFORM, cameras: ['kamera-1'], created_at: SKAPAD },
+      // Samma fil som scenernas stol: det är så den som läser scenen hittar raden.
+      { id: TILLBEHOR.stol, kind: 'stol', label: 'Stol 1', table_shape: BORDSFORM, cameras: ['kamera-1'], asset_id: FIL.stol, created_at: SKAPAD },
     ],
   },
   {

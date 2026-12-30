@@ -32,3 +32,57 @@ export type Bordsscen = {
   /** Bilden som visas innan scenen är klar, eller när den inte kan ritas. Null tills den är tagen. */
   readonly stillbild: string | null;
 };
+
+export type Dealerslag = Scendealer['slag'];
+
+/** Rätten till rörelserna eller klippen i en scen: klar, oklar eller spärrad. */
+export type Rattighet = 'cleared' | 'unclear' | 'blocked';
+
+/** Det scenversionen bär i kolumnen placement. `riggversion` finns bara när scenen har en docka. */
+export type Placering = { readonly mattversion: string; readonly platsversion: string; readonly riggversion?: string };
+
+/** En scen i en lista, i sin senaste godkända version. */
+export type Scenval = {
+  readonly sceneId: string;
+  readonly version: number;
+  readonly namn: string;
+  readonly slag: Dealerslag;
+  readonly stillbild: string | null;
+  readonly rattighet: Rattighet;
+};
+
+/**
+ * `id` är dealerns, eller scenens när den saknar dealer. `sceneId` är den scen bolaget fick först med dealern, och `scener`
+ * är alla bolagets scener med den, `sceneId` först. `form` är bordets form i den första scenen. `bild` är stillbilden ur den
+ * första av scenerna som har en.
+ */
+export type Dealerval = {
+  readonly id: string;
+  readonly namn: string;
+  readonly slag: Dealerslag;
+  readonly bild: string | null;
+  readonly rattighet: Rattighet;
+  readonly sceneId: string;
+  readonly version: number;
+  readonly scener: readonly string[];
+  readonly form: string;
+  readonly forval: { readonly bakgrund: string; readonly bord: string };
+};
+
+/** `bild` är telefonens bild om den finns. Den är null för färg och studio, som ritas ur `visning`. */
+export type Bakgrundsval = {
+  readonly id: string;
+  readonly namn: string;
+  readonly bild: string | null;
+  readonly visning: Bakgrundsvisning;
+};
+
+/** `bild` är stillbilden ur den första scenen med bordet som har en och vars dealer inte är spärrad. Annars är den null. */
+export type Bordsval = { readonly bild: string | null; readonly bord: Bord };
+
+/** Det ett bolag får välja mellan. Varje dealers förval finns i listorna. */
+export type Bolagsval = {
+  readonly dealers: readonly Dealerval[];
+  readonly bakgrunder: readonly Bakgrundsval[];
+  readonly bord: readonly Bordsval[];
+};

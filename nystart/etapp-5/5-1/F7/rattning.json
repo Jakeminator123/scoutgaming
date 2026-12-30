@@ -1,0 +1,20 @@
+{
+  "fynd": 1,
+  "atgardade": [
+    {
+      "id": "en:E1",
+      "hur": "Bilden väljs nu för sig i bolagsvalUr. Bordets bild är stillbilden ur den första scenen med bordet som har en och vars dealer inte är spärrad, annars tom. Dealerns bild är stillbilden ur den första av dealerns scener som har en. Scen, version, scener, form, rättighet och förval kommer som förut ur den första scenen. Två nya prov i ur-rad.test.ts: en spärrad scen före och efter en klar med samma bord, och en första scen utan stillbild. Två prov i bolagsval.test.ts låste felet och är rättade. Meningarna om bild i format.ts och LAS-MIG.md är ändrade. Tre tillfälliga fel, ett per del av regeln, fällde vart och ett minst ett prov."
+    }
+  ],
+  "avvisade": [],
+  "andrat_mot_planen": [
+    "plan.md säger att bordets bild är stillbilden ur den första scenen med bordet. Regeln ovan gäller i stället."
+  ],
+  "kvar_for_ledaren": [
+    "Är bordets enda scen spärrad har bordet ingen bild. Sidan som visar valen (Nytt spel i 5.3 och spelets meny i 5.2) ritar då bordet ur dess färger eller visar bara namnet.",
+    "lasScenval och lasAllaScener ger stillbilden också för en spärrad scen, med märket blocked. Listorna är för chefens och bolagets sidor. En sida som en spelare ser får inte visa den bilden.",
+    "Punkterna under till_ledaren i hopsattning.json gäller fortfarande."
+  ],
+  "kontroll": "Grön: npm run kontroll slutade med kod 0 efter rättningen. Typer, lint, granser och form utan fel. Prov: 716 gröna av 717, och ett överhoppat (storleken i varje commit i PR:en, som behöver en basgren). Databasproven: 782 av 782 i 87 filer. Inget kördes om.",
+  "bygg": "Grön: npm run bygg slutade med kod 0 efter rättningen."
+}
