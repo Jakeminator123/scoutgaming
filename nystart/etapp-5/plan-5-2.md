@@ -482,7 +482,7 @@ Rader med prov, skattade. Gränsen är 1 500 rader per PR.
 |---:|---|---|---|---:|
 | 0 | Förarbete, syns inte | De rena filerna `avbryt`, `genvagar`, `klocka`, `regler`, `netto`, `kommandon` och `vanta` med sina prov | 5.1 F6 och kontraktets typer ur etapp 4 steg 6 (dess del 0) | 600 |
 | 1 | Provet som klickar, syns inte | Ett kommando startar hela spelet lokalt, med spelserver och kanal | Etapp 4 steg 7, 5.0 PR 3a, 5.1 F12 | 450 |
-| 2 (byggs) | Lobbyn | Välj bolag och bord utan konto. Bolagets egen lobby på `/<bolag>`. Huvudet med namn, saldo och meny | 5.0 PR 2b och etapp 4 steg 5, som är inne | 1 100 |
+| 2 (inne, #1387) | Lobbyn | Välj bolag och bord utan konto. Bolagets egen lobby på `/<bolag>`. Huvudet med namn, saldo och meny | 5.0 PR 2b och etapp 4 steg 5, som är inne | 1 100 |
 | 2b | Demospelet | Ett riktigt spelbord i lobbyn, hos provbolaget och hos Scout. En provspelare att logga in som | 5.0 PR 2b, 5.1 PR 3a, etapp 4 steg 3 och 5, och `provaRegler` (B10) | 500 |
 | 3 | Bordet syns | Öppna ett bord och se rutor, kort, summor och klocka när andra spelar. Kommer ikapp och ansluter igen. `spelklienter.ts` | 0, **1**, 5.0 PR 3a, 5.1 F7, etapp 4 steg 6 och 7 | 1 500 |
 | 4a | **Första handen** | Ta plats, satsa, ta kort, stanna, se utfallet och lämna, på dator och telefon, helt utan 3D. Webbens produktionsbygge stannar när `VERCEL_ENV` är `production` och spelserverns inställningar saknas | 3 | 980 |
@@ -558,7 +558,7 @@ Sannolikhet (S) och påverkan (P) är skattningar, 1 till 5. Sorterat efter prod
 | Spara, låsa och byta scen från studion | Studions egen etapp |
 | En ändrad scen följer med i alla spel vid nästa runda | Samma transaktion som ger scenen en ny version skriver en ny spelversion per spel. Byggs med *Lägg ut*, omkring 80 rader med prov (skattat). Etapp 5 sparar inga scener, så inget kan ändras än |
 | Bolaget skapar en egen dealer | Senare, inte i etapp 5 (ägarens svar 30 december). *Skapa dealer* öppnas för bolagets utvecklare, och en egen dealer är en scen som bara det bolaget är tilldelat. Kommer efter 6.8 |
-| Egna tider per scen för `lead_ms` och `card_ms` | Förplan 5.1 F8 byter kontraktets provtal mot räknade tal, och det räcker för etapp 5 |
+| Egna tider per scen för `lead_ms` och `card_ms` | Förplan 5.1 F8, som är inne, har bytt kontraktets provtal mot räknade tal, och det räcker för etapp 5 |
 
 **Senare, utan etapp**
 

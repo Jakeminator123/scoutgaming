@@ -285,7 +285,7 @@ Ordning: bolag, person, dealer, bygge (6.7), köptak, jobb. Båda låsen tas med
 | `innehall-personer/lagring` | `taDealerlas`, `taPersonlas` | Versionsnummer, radering | `taDealerlas` är inskriven i 5.1 PR 5a. `taPersonlas` kommer med 6.3-F3 |
 | `grund-databas` | `transaktion`, `Tx`, `Las`, `Lasbevis` | Allt | Finns |
 | `innehall-rigg/kontroll` | `kontrolleraLeder(data)`, `kontrolleraHud(data)` | Mottagningen | Finns |
-| `innehall/rigg/baka.ts`, `innehall/dockor/latt.ts` | Bakning och lätta varianter | 6.3-3, 6.4-1 | 5.1 F10, som byggs |
+| `innehall/rigg/baka.ts`, `innehall/dockor/latt.ts` | Bakning och lätta varianter | 6.3-3, 6.4-1 | Finns (5.1 F10) |
 | `@vercel/blob` | De två fillagren i molnet | 6.3-3 och grinden | 5.1 F11 |
 | `innehall-rorelser` | `lasSpar`, paketets lista och spåren i fillagret | 6.3-4, 6.4-1 | F14 är inne. 5.1 F16 |
 | `visning-scen3d` | `skapaUppspelare(val)`, i dag med bord, bakgrund och kort (läst) | Rörelseprovet i 6.3-4 | Dealern kommer med 5.1 PR 2 |
@@ -478,7 +478,7 @@ Alla radtal är skattade och räknar prov.
 | 6.4-F1 | **Ändrat kontrakt:** databasfilen *beställning* med rättigheter, också köp per dealer och `job_workdirs` | Inget. Nummer vid merge | 6.3-F2 | 600 |
 | 6.4-F2 | `grund/jobb`: kön, köandet, beställningen, avbryt | 6.4-F1 | 6.3-F1, 6.3-F2 | 1 000 |
 | 6.4-F3 | Dealerworkerns skal: start, miljö, slinga, stopp, logg, och en mapp per jobb som töms. Kör på egen dator, och läggs in i startprogrammet med den lokala filklienten | 6.4-F2 | 6.3-F1 till 6.3-F3 | 950 |
-| 6.4-F4 | Container med Node och FFmpeg, `farRullasUt` i utrullningen, minnesprov. Inget skapas i molnet | 6.4-F3 | 6.3-F3, 6.3-1 | 350 |
+| 6.4-F4 | Container med Node och FFmpeg, `farRullasUt` i utrullningen, minnesprov. Inget skapas i molnet. **Inte med i köns led:** datorn saknar ett containerprogram (ledarens avgörande 21 i [dorrar-6.md](dorrar-6.md)) | 6.4-F3 | 6.3-F3, 6.3-1 | 350 |
 | 6.3-F1 | **Ändrat kontrakt:** databasfilen *person* med `erase_person`, spärrarna, vyerna, `motions.dealer_id`, spelens namn, `dealer_version_checks` och raderingens lista | 6.4-F1 | 6.4-F2, 6.3-F2 | 1 100 |
 | 6.3-F2 | Radering i `grund/filer`: ta bort, begär, lista per person och dealer, föräldralösa, livslängden på publika filer | inget | 6.4-F1, 6.4-F2 | 600 |
 | 6.3-F3 | `innehall/personer`: format, kontroll, lagring, beviset, `korRadering` och `knytPerson` | 6.3-F1, 6.4-F2 (typen för beviset) | 6.4-F3, 6.4-F4 | 650 |

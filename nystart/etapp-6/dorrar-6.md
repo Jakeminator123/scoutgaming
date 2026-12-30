@@ -8,12 +8,12 @@
 - **Åtta databasfiler och två nya låsklasser** (avsnitt 4). Numren delas ut först när PR:en är nästa att merga.
 - **79 PR:er: 44 som syns och 35 förarbeten, omkring 49 600 rader med prov** (skattat), och omkring 8 350 rader flyttad Python (mätt) med högst 3 001 rader prov. Målbildens tal är 17 900 (skattat där).
 - **Minsta version som är ett helt stopp: 32 PR:er och 22 200 rader** (räknat på skattningar). Då går en docka från fil till utlagt spel utan kod, kartan överlever ett nytt rörelsepaket, och en person går att radera helt. **Den innehåller inte allt ägaren har bett om:** beställa, variant och bygga en dealer byggs direkt efter (avsnitt 5).
-- **18 PR:er, omkring 9 700 rader, får börja nu** utan något ur etapp 4 eller 5 (räknat). Två av dem syns för ägaren och går först: 6.8-1 och 6.7-0.
+- **18 PR:er, omkring 9 700 rader, får börja nu** utan något ur etapp 4 eller 5 (räknat). Två av dem syns för ägaren och går först: 6.8-1 (byggs) och 6.7-0 (inne).
 - **Kritiken:** 47 fynd är prövade. Svaret på vart och ett står i [slut-6.json](slut-6.json). Det är ett kvitto, så talen där är de som gällde före ledarens avgöranden.
 
 **Så läses det.** *Läst* är öppnat av mig på `main` (7aa5d8329) eller i planerna. *Antaget* är inte prövat. Tal är *mätta*, *räknade* eller *skattade*. Inget är kört. Den här filen går före de fyra planerna där de skiljer sig.
 
-**Läget 30 december.** Efter 7aa5d8329 har publiceringen (etapp 4 steg 5, hela, #1383), paketintaget (5.1 F14, #1382) och kontraktet efter rörelsepaketet (5.1 F15a, #1384) gått in. Etapp 4 är 79 % (steg 1 till 5 hela, och steg 7 del 0a, B och C), och etapp 5 har 23 av 65 PR:er på `main` (35 %). Spelbordet (etapp 4 steg 6), paketets vägar (5.1 F15), bakningen (5.1 F10), lagringen (5.1 PR 3a), inloggningen (5.0 PR 3a, sedan studions skal i 5.0 PR 4) och lobbyn (5.2 PR 2) byggs. Det som är läst i publiceringen är märkt #1383.
+**Läget 30 december.** Efter 7aa5d8329 har publiceringen (etapp 4 steg 5, hela, #1383), paketintaget (5.1 F14, #1382) och kontraktet efter rörelsepaketet (5.1 F15a, #1384) gått in. Sedan dess har också paketets vägar (5.1 F15, #1385), lobbyn (5.2 PR 2, #1387), lagringen (5.1 PR 3a, #1390), paketfilmen (5.1 PR 4a, #1392), bakningen (5.1 F10, #1389), bordets tider med F15b (5.1 F8, #1393) och uppföljningen av paketintaget (5.1 F14b, #1394) gått in. Etapp 4 är 79 % (steg 1 till 5 hela, och steg 7 del 0a, B och C), och etapp 5 har 31 av 67 PR:er på `main` (46 %). Etapp 6 har 2 av 79: den klickbara visningen (6.7-0, #1391) och tre delar i utseendet (6.7-F1, #1396). Spelbordet (etapp 4 steg 6), dockspelaren (5.1 PR 2), inloggningen (5.0 PR 3a) och studions skal (5.0 PR 4) byggs. I etapp 6 byggs 6.4-F1 till F3, 6.1-F1 till F3, 6.8-1, 6.3-F2 och 6.6-F1 och F3. Det som är läst i publiceringen är märkt #1383.
 
 **PR-namnen är nya och gemensamma.** `6.3-1` syns, `6.3-F1` är ett förarbete. Förut hette olika leveranser samma sak i två planer (S1 till S4, F1 till F3).
 
@@ -43,7 +43,7 @@
 | `grund-filer` | `bestallTillstand`, `hamtaNyckel`, `lasTillstand`, `provaUppladdning`, `slutforUppladdning`, `sistaTillstand` | 6.3-F5 | Inne |
 | `grund-filer` | `registreraFil`, `lasFil`, `skapaPrivatLager`, `skapaPubliktLager` | 6.1-4, 6.1-5, 6.3-F5, 6.4-4, 6.6-2 | Inne |
 | `grund-filer` | `begarRadering(tx, { ids })` | 6.2-4, 6.5-2, 6.7-10 | 6.3-F2 |
-| `grund-filer/bildform`, `/pekare` | Bildkontrollen, och att en raderad fil inte får en ny pekare | 6.1-4, 6.1-5, 6.3-3 | Etapp 5: 5.1 PR 3a |
+| `grund-filer/bildform`, `/pekare` | Bildkontrollen, och att en raderad fil inte får en ny pekare | 6.1-4, 6.1-5, 6.3-3 | Inne (5.1 PR 3a, #1390) |
 | `grund-publicering` | `skapaSpel`, `publiceraVersion`, `tilldelaScen`, `lasTilldelade` | 6.1-2 | Inne (#1383) |
 | `grund-publicering` | Öppna ett spel som aldrig varit öppet, med `spel.publicera` | 6.1-2 | 6.1-F3. I dag öppnar publiceringen aldrig ett spel (läst i #1383) |
 | `grund-publicering` | `lasSpelMedScen`, `foljScenen` | 6.1-2 | 6.1-F3 |
@@ -52,10 +52,10 @@
 | `spel-blackjack/kontrakt/handlingar` | Handlingarna med stadium, mål och `kravs` | 6.1-2, 6.2-3, 6.5-1 | Inne |
 | `spel-blackjack/klient` | `valj-rorelse` med frivilliga vikter | 6.7-9 | Etapp 5: 5.1 PR 6a |
 | `innehall-scener/lagring` | `lasAllaScener`, `lasBolagsval`, `lasPublikScen` | 6.1-1, 6.1-2 | Inne |
-| `innehall-scener/lagring` | `lasScenunderlag`, med bordet som bolaget valde | 6.1-2 | Etapp 5: 5.1 PR 3a (stillbild) och 5a (docka). **Beställt i 5a:** tar dealerlåset själv |
-| `innehall-scener/kontroll` | `provaScen` | 6.1-2 | Etapp 5: 5.1 PR 3a (stillbild) och 5a (docka) |
-| `innehall-scener/lagring` | `skapaScen`, `sparaUtkast`, `lasScenposter`, `sattScenlage`, `sparaScenversion` | 6.1-1, 6.1-2 | 6.1-1 och 6.1-2 |
-| `innehall-bord`, `-bakgrunder` | Lagringen: läsa och spara en rad | 6.1-1, 6.1-5 | Etapp 5: 5.1 PR 3a |
+| `innehall-scener/lagring` | `lasScenunderlag`, med bordet som bolaget valde | 6.1-2 | Stillbild inne (5.1 PR 3a). Docka i 5a. **Beställt i 5a:** tar dealerlåset själv |
+| `innehall-scener/kontroll` | `provaScen` | 6.1-2 | Stillbild inne (5.1 PR 3a). Docka i 5a |
+| `innehall-scener/lagring` | `skapaScen`, `sparaUtkast`, `lasScenposter`, `sattScenlage`, `sparaScenversion` | 6.1-1, 6.1-2 | 6.1-1 och 6.1-2. En enkel `skapaScen` (id, namn och vem som skapade) är inne sedan 5.1 PR 3a |
+| `innehall-bord`, `-bakgrunder` | Lagringen: läsa och spara en rad | 6.1-1, 6.1-5 | Inne (5.1 PR 3a) |
 | `innehall-personer/lagring` | `taDealerlas(tx, dealerId, 'ensamt' \| 'delat')` | 6.1-2, 6.2-1 till 5, 6.3-2 | **Beställt**, 5.1 PR 5a |
 | `innehall-personer/lagring` | `skapaPerson`, `lamnaSamtycke`, `draTillbaka`, `kravPerson`, `raderingsfoljd`, `borjaRadera`, `knytPerson`, `taPersonlas` | 6.3-1, 6.3-2, 6.3-3, 6.3-F5, 6.4-2, 6.7-4, 6.8-2 | 6.3-F3 |
 | `innehall-dockor/lagring` | `skapaDealer`, med en ägare som alltid är Scout | 6.3-3, 6.3-5, 6.7-1 | **Beställt**, 5.1 PR 5a |
@@ -68,7 +68,7 @@
 | `innehall-filmklipp` | `somUppgift(klipp)`: rutten gör om filmklippet, för `rorelsescheman` får inte läsa `filmklipp` | 6.2-1, 6.2-3 | 6.2-F2 |
 | `innehall-rorelser` | `provaRorelse`, `flyttaKort`, `baklanges` | 6.4-4, 6.5-5, 6.6-2 | Inne |
 | `innehall-rorelser` | Paketets lista, `lasSpar` | 6.2-1, 6.4-4, 6.5-1, 6.6-1 | Inne (5.1 F14) |
-| `innehall-rorelser` | Graf, vägar och täckning | 6.8-3 | Etapp 5: 5.1 F15 |
+| `innehall-rorelser` | Graf, vägar och täckning | 6.8-3 | Inne (5.1 F15) |
 | `innehall-rorelser` | `justera` och receptet | 6.6-1, 6.6-2 | 6.6-F1, F3 |
 | `innehall-rigg/figur` | `loadFigure`, `poseOfFrame` | 6.6-1, 6.7-2 | Inne |
 | `innehall-rigg` | `matJustering`, `./handprov` | 6.6-1 | 6.6-F3, F2 |
@@ -98,8 +98,8 @@ Den får aldrig nå konton, bolag, plånbok, publicering, spelbord eller spel, i
 | `innehall-personer/lagring` | `kravPerson`, när jobbet startar och före varje sparad fil | 6.3-3 och framåt | 6.3-F3 |
 | `innehall-personer/lagring` | `taDealerlas` | 6.3-3, 6.4-1, 6.7-1 | **Beställt**, 5.1 PR 5a |
 | `innehall-rigg/kontroll` | `kontrolleraLeder`, `kontrolleraHud` | 6.3-3, 6.7-1 | Inne |
-| `innehall/rigg/baka.ts` | Baka en rörelse på en docka | 6.3-3, 6.4-1, 6.6-2 | Etapp 5: 5.1 F10 |
-| `innehall/dockor/latt.ts` | De två lätta varianterna | 6.3-3, 6.7-1 | Etapp 5: 5.1 F10 |
+| `innehall/rigg/baka.ts` | Baka en rörelse på en docka | 6.3-3, 6.4-1, 6.6-2 | Inne (5.1 F10, #1389) |
+| `innehall/dockor/latt.ts` | De två lätta varianterna | 6.3-3, 6.7-1 | Inne (5.1 F10, #1389) |
 | `innehall-dockor/lagring` | `sparaDockversion` | 6.3-3, 6.7-1 | 6.3-3 |
 | `innehall-dockor/lagring` | `oppenBakning` | 6.3-3, 6.4-1, 6.6-2 | 6.3-3 |
 | `innehall-rorelser` | `lasSpar` mot fillagret | 6.4-1, 6.4-3 | Etapp 5: 5.1 F16. `lasSpar` mot en mapp är inne (F14) |
@@ -138,7 +138,7 @@ Planen för 5.1 är [plan-5-1.md](../etapp-5/plan-5-1.md), och för 5.0 [plan-5-
 | 5 | **5.1 PR 5a** | **`lasScenunderlag` tar dealerlåset delat, när transaktionen skriver, innan den läser.** Den tar ett `Tx` och ser på `tx.lage` | Då kan ingen ny väg till publicering glömma det | Ett klipp kan raderas medan ett spel läggs ut | Inskriven i planen |
 | 6 | 5.1 PR 5a | `skapaDealer(tx, { namn, slag, person, agare })` i `innehall/dockor/lagring.ts` | Startinnehållet behöver den ändå. Tre leveranser här använder den | 6.3-5 bygger den | Inskriven i planen |
 | 7 | 5.1 PR 5a | `innehall/rigg/lagring.ts` | En dockversion måste peka på en rad i `rigs`. Ingen plan i etapp 6 skriver filen, och `vantar` ska bli tom | 6.3-3 bygger den | Inskriven i planen |
-| 8 | 5.1 F10 | `baka.ts` och `latt.ts` som funktioner: filer in, filer ut, och numret på bakningen som argument | De ska bli jobb utan att skrivas om | 6.3-3 och 6.4-1 blir större | Inskriven i planen. Byggs nu, prövas vid intaget |
+| 8 | 5.1 F10 | `baka.ts` och `latt.ts` som funktioner: filer in, filer ut, och numret på bakningen som argument | De ska bli jobb utan att skrivas om | 6.3-3 och 6.4-1 blir större | **Inne (#1389), prövad.** Filer in och filer ut. Numret på bakningen är inget argument: lagringen sätter det (5.1 PR 5a) |
 | 9 | **5.1 PR 5d** | **Kartan får listan med lägen som argument**, och högerrutan är delad i en fil per del | 6.2-1 lägger dealerns egna val ovanpå standardlistan. Fem leveranser fyller sedan högerrutan | 6.2-1 skriver om kartan | Inskriven i planen |
 | 10 | 5.1 PR 8 | Kommandot behåller hela tagningens film och skriver snitten som en lista | 6.4-3 gör en tagning av dem i 6.5:s format | Två snittformat | Inskriven i planen |
 | 11 | 5.0 PR 4 | Säkerhetsregeln för 3D är en rad per sida. *Lägg till* i 5.3 PR 2 är en egen fil | 6.3-3 slår på 3D i steg 1 och 2, 6.1-4 i steg 5, 6.5-2 och 6.8-2 på sina sidor. 6.1-3 tar bort en fil och inget annat | Små ändringar i delade filer | Inskriven i planen. Byggs nu, prövas vid intaget |
@@ -168,7 +168,7 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 1 | De tolv beställningarna | Läget står per rad i tabellen ovan. Nummer 1 och 12 tas av 6.1-F3, och nummer 2 fanns redan |
 | 2 | En femte funktion med ägarens rätt, *äldre spelversioner i bruk* (6.2-F1) | Ja. Studion får köra den, och svaret är bara spel och version |
 | 3 | Omfånget | 79 PR:er, 2,8 gånger målbildens tal. De fyra stoppen i avsnitt 5 gäller. Det B saknar byggs direkt efter B och stryks bara av ägaren |
-| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna: `001` till `003`, `010`, `011`, `030`, `031`, `032` och `060`. `040` är utdelad till spelbordet |
+| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna: `001` till `003`, `010`, `011`, `030`, `031`, `032` och `060`. Utdelade: `040` till spelbordet, `061` till *beställning* (6.4-F1) `033` till *bolagets bord* (6.1-F3) och `063` till *justerad* (6.6-F1). Nästa i 06x är `062` till *person* (6.3-F1) |
 | 5 | Två nya låsklasser, en person och en dealer | Ja. Klass 1 till 9 är upptagna, och numren delas ut vid merge, som för databasfilerna |
 | 6 | Bolagens spelnamn när en person raderas helt | De spel som kryssas i rutan byts av raderingen. Det är förvalet, och ägaren tillfrågas |
 | 7 | Bolagets bord byts till scenens när en ny film kräver en annan form | Godkänt, eftersom bolaget ser det och valet sparas (nummer 12, i 6.1-F3) |
@@ -178,13 +178,14 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 11 | Grinden: dealerworkern i molnet, 25 till 85 USD i månaden (skattat) | Ägaren tillfrågas när 6.3-2 är inne. Inget i molnet skapas utan hans ja |
 | 12 | Hand 3 och 4 (fråga 13 i [målbildens](../MALBILD.md) avsnitt 14) | Målbildens förval gäller tills ägaren svarar: dealern står kvar och visningen gör resten |
 | 13 | Handmått ur två filmade förlagor | Ägarens fråga. Förval: de används, och byts utan ny kod om svaret är nej |
-| 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 går först. 6.8-1 byggs direkt efter 5.1 PR 4a i samma arbetskopia, så att de delar provsidans lokala filserver: det är ledarens ordning, inget beroende i planen |
+| 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 gick först och är inne (#1391). 6.8-1 byggs efter 5.1 PR 4a, som också är inne, i samma arbetskopia, så att de delar provsidans lokala filserver: det är ledarens ordning, inget beroende i planen |
 | 15 | GPU-workern och läppsynkkedjan | Rörs inte av någon leverans (ägarens ord 29 och 30 december) |
 | 16 | Ett program i CI eller i en container (FFmpeg i 6.5-F1 och 6.4-F4) | Inget nytt beroende i `AGENTS.md`:s mening: regeln gäller paket i `package.json`. PR:en delas inte. Versionen låses, PR-texten nämner programmet, och granskaren prövar raden. Blender och de två låsta Pythonmiljöerna (6.7-F3) är paket med egna låsfiler och går in i en egen PR, som planen säger. 79 PR:er står kvar |
 | 17 | Avvikelser i förplanerna som saknar ett eget beslut, bland dem de fyra i [plan-6-1](plan-6-1.md) | Planens förval byggs |
 | 18 | Två granskare på 6.1-F3 | Ja. Den bär en databasfil och bolagets val |
 | 19 | `lasSpelnamn` | Inte byggd i etapp 4 steg 5. Vad beviset tillåter för en spelare, ett bolag och Scout avgörs av ledaren före 5.3 PR 4 |
-| 20 | 5.1 PR 5a, skattad över riktmärket 1 500 rader | Avgörs när leveransen planeras. Delas den går de fyra beställda delarna in först, och etapp 5 räknas då som 66 PR:er |
+| 20 | 5.1 PR 5a, skattad över riktmärket 1 500 rader | Avgörs när leveransen planeras. Delas den går de fyra beställda delarna in först, och etapp 5 räknas då som en PR till: 68 i stället för 67 |
+| 21 | Containern och minnesprovet (6.4-F4) | Är inte med i köns led (6.4-F1 till F3), eftersom datorn som bygger saknar ett containerprogram. Avgörs senare: ett eget jobb i CI, eller ett containerprogram hos ägaren. 6.4-F4 hör till stopp B, och grinden och 6.7-F3 väntar på den, så frågan ska vara avgjord före dem. 79 PR:er står kvar |
 
 ---
 
@@ -262,24 +263,24 @@ Alla rader är införda i planerna.
 
 ## 4. Databasfiler och låsklasser, i byggordning
 
-**Ledaren delar ut numret när PR:en är nästa att merga, inte tidigare.** Upptagna nummer står i avgörande 4 (avsnitt 2). En ny databas kör filerna i nummerordning (läst), och flera av dem ersätter `erase_person` och `dealer_files` i sin helhet. Går en fil med högre nummer in före en med lägre får en ny databas en äldre funktion än den som redan kör, utan de sist tillagda tabellerna. Rättigheterna, `matris.ts`, kontrollsumman och raderna i `granser.json` går in i samma PR som filen.
+**Ledaren delar ut numret när PR:en är nästa att merga, inte tidigare.** Upptagna och utdelade nummer står i avgörande 4 (avsnitt 2) och i kolumnen *Fil*. En fil utan nummer får sitt när det är dags. En ny databas kör filerna i nummerordning (läst), och flera av dem ersätter `erase_person` och `dealer_files` i sin helhet. Går en fil med högre nummer in före en med lägre får en ny databas en äldre funktion än den som redan kör, utan de sist tillagda tabellerna. Rättigheterna, `matris.ts`, kontrollsumman och raderna i `granser.json` går in i samma PR som filen.
 
 **Två prov (6.3-F1):** den fil med högst nummer som ersätter `erase_person` och `dealer_files` har med varje tabell i raderingens lista, och en databas som byggts fil för fil i den ordning de mergades har samma funktioner som en ny.
 
 | Ordning | Fil | PR | Innehåll | Kräver |
 |---:|---|---|---|---|
 | – | *Ur etapp 4* | Steg 5 (inne), steg 6 (byggs) | `032`: bolagets val av bakgrund och bord i spelversionen. `040`: bordets rad | `040` före 6.1-2 |
-| 1 | *beställning* | 6.4-F1 | `orders`. Beställning, person och mål på `jobs`. `job_workdirs`. `film_clips.order_id` och dealerworkerns rätt att lägga till klipp. `purchases` med `dealer_id`, frivillig person och bevis för radering. Konto som får köpa i `purchase_limits`, som bara ett kommando ändrar | Inget |
-| 2 | *person* | 6.3-F1 | Textens version och sätt på samtycket. Spärrarna *person följer dealer* och *bara aktiv person*. `motions.dealer_id`. Vyerna `dealer_files` och `person_files`. Dealerworkerns rätt till `person_inputs`. Tom `person_id` går att fylla. `dealer_version_checks`. `erase_person`, också spelens namn och adresser. Raderingens lista med prov | 1 |
+| 1 | *beställning*, `061` | 6.4-F1 (byggs) | `orders`. Beställning, person och mål på `jobs`. `job_workdirs`. `film_clips.order_id` och dealerworkerns rätt att lägga till klipp. `purchases` med `dealer_id`, frivillig person och bevis för radering. Konto som får köpa i `purchase_limits`, som bara ett kommando ändrar | Inget |
+| 2 | *person*, nästa: `062` | 6.3-F1 | Textens version och sätt på samtycket. Spärrarna *person följer dealer* och *bara aktiv person*. `motions.dealer_id`. Vyerna `dealer_files` och `person_files`. Dealerworkerns rätt till `person_inputs`. Tom `person_id` går att fylla. `dealer_version_checks`. `erase_person`, också spelens namn och adresser. Raderingens lista med prov | 1 |
 | 3 | *klippval* | 6.2-F1 | Klippkorten med direktivet och klippvalen, `calm` på schemats rader, nivån blir *minst 1*, funktionen *äldre spelversioner i bruk* | 2 |
 | 4 | *ankarbilder* | 6.8-F1 | `film_anchor_images` | 1, 2 |
-| 5 | *justerad* | 6.6-F1 | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
-| 6 | *bolagets bord* | 6.1-F3 | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
+| 5 | *justerad*, utdelat: `063` | 6.6-F1 | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
+| 6 | *bolagets bord*, `033` | 6.1-F3 (byggs) | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
 | 7 | *tagningar* | 6.5-F3 | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
 | 8 | *dockbyggen* | 6.7-F2 | `doll_builds`, `doll_build_files` | 2 |
 
 - **3, 4, 7 och 8 är oberoende av varandra**, men alla skriver om `erase_person` eller vyn. Den som går in sist tar med de andras tabeller och får högst nummer. Ordningen ovan är vågornas. Byts den byts numren med.
-- **5 och 6 rör varken `erase_person` eller vyn.** 6 är den enda filen i 6.1. Alla andra tabeller där finns (läst).
+- **5 och 6 rör varken `erase_person` eller vyn**, så deras nummer får ligga före eller efter de andras. 6 är den enda filen i 6.1. Alla andra tabeller där finns (läst).
 - Varje fil i molnets databas kräver ägarens ja.
 
 ### Låsklasser
@@ -347,10 +348,10 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 
 | Våg | Öppnas av | Vad som går samtidigt |
 |---:|---|---|
-| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 och 6.7-0 först** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3 → F4. Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1. Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 |
-| 1 | 5.1 F15a, som är inne, så 6.6-F1 och F3 kan också börja. 6.6-F2 väntar på 5.1 F10 och PR 2 | 6.6-F1 → F3 · 6.6-F2 |
-| 2 | Etapp 4 steg 5, som är inne: 6.1-F3 och 6.2-F3 väntar bara på våg 0. Resten: 5.0 PR 4, 5.1 PR 3a och 3b, 5.3 PR 1 | 6.1-F5 → 6.1-1 → 6.7-8 · 6.1-F3 → 6.2-F3 · 6.3-1 → 6.3-2 (efter 6.2-F3) · 6.3-F5 |
-| 3 | 5.1 PR 4b och 5a, 5.3 PR 3a, hela etapp 4 steg 6, 5.1 F15 | **6.1-2 (stopp A)** → 6.1-3, 6.1-4 · 6.2-F2 · 6.3-5 · 6.5-F2 → F3, 6.5-F4, 6.5-F5 · 6.7-F2 · 6.8-3 |
+| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 (byggs) och 6.7-0 (inne) först** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3. 6.4-F4 väntar på avgörande 21. Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1 (inne). Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 |
+| 1 | 5.1 F15a, som är inne, så 6.6-F1 och F3 kan också börja. 6.6-F2 väntar på 5.1 PR 2 | 6.6-F1 → F3 · 6.6-F2 |
+| 2 | Etapp 4 steg 5, som är inne: 6.1-F3 och 6.2-F3 väntar bara på våg 0. Resten: 5.0 PR 4, 5.1 PR 3b, 5.3 PR 1. 5.1 PR 3a är inne | 6.1-F5 → 6.1-1 → 6.7-8 · 6.1-F3 → 6.2-F3 · 6.3-1 → 6.3-2 (efter 6.2-F3) · 6.3-F5 |
+| 3 | 5.1 PR 4b och 5a, 5.3 PR 3a, hela etapp 4 steg 6. 5.1 F15 är inne | **6.1-2 (stopp A)** → 6.1-3, 6.1-4 · 6.2-F2 · 6.3-5 · 6.5-F2 → F3, 6.5-F4, 6.5-F5 · 6.7-F2 · 6.8-3 |
 | – | ***Grinden:*** ägarens ja till dealerworkern i molnet, och en påhittad person raderad där. Han tillfrågas när 6.3-2 är inne | Den neutrala dockan får gå före, för den har ingen person. **Servern nekar varje fil om en verklig person tills grinden är öppnad** (6.3-F5), så ingen merge kan öppna den av misstag. Den gäller 6.3-3 och 6.5-1 |
 | 4 | Grinden. 5.1 F11, F16, PR 5d och PR 7 | 6.3-3 → 6.3-4, 6.4-1 och 6.7-10 · 6.2-1 (*ägarens andra titt*) → 6.2-2, 6.2-3, 6.2-4 → 6.2-5 · 6.5-1 → 6.5-2 · 6.1-5 · **6.1-F4 (stopp B)** |
 | 5 | 5.1 PR 5e, 6b och 8. Byggkedjan i games står still | **6.4-2 → 6.4-4 först**, och 6.4-3, 6.4-5 · 6.5-3 → 6.5-4 → 6.5-5, och 6.5-6 · 6.6-1 → 6.6-2 → 6.6-3 · 6.7-F3 → F4 → F5 → F6 → 6.7-1 → 6.7-2 → 6.7-3, och 6.7-4 → 6.7-5 · 6.7-9 **(stopp C)** |
@@ -361,13 +362,13 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 | PR | Mot vad den byggs och provas |
 |---|---|
 | 6.4-F1, F2, F3, F5 och 6.3-F1, F2, F3, F4 | Provdatabasen, den lokala filklienten och en påhittad leverantör. Allt utom `grund/jobb` finns på `main` (läst) |
-| 6.4-F4 | En container på egen dator. Inget skapas i molnet |
+| 6.4-F4 | En container. Inget skapas i molnet. Datorn saknar ett containerprogram, så var den provas avgörs senare (avgörande 21) |
 | 6.1-F1, 6.1-F2 | `grund/konton` och `grund/bolag` på `main`. Etapp 4 steg 5 är inne. Skriver en annan öppen PR också i `granser.json` tar den som går in sist med båda |
 | 6.2-F1, 6.8-F1 | Tabellerna i databasfil `060`, som är inne. Funktionen i 6.2-F1 läser bord och rundor, så den provas om när bordets rad ur etapp 4 steg 6 är inne |
 | 6.5-F1 | En ritad film |
-| 6.7-F1, **6.7-0** | `visning/utseende` och webbens visning, som är inne |
+| 6.7-F1, **6.7-0** (båda inne) | `visning/utseende` och webbens visning, som är inne |
 | **6.8-1** | `prov/klick`, som är inne, och två lokala filmer. Bygg den först: svaret behövs innan rörelserna görs om |
-| 6.6-F1, F3 | 5.1 F15a, som är inne. 6.6-F2 efter 5.1 F10 och PR 2 |
+| 6.6-F1, F3 | 5.1 F15a, som är inne. 6.6-F2 efter 5.1 PR 2 |
 | 6.1-F3, sedan 6.2-F3 | Publiceringen på `main`. 6.1-F3 går efter 6.1-F1, och 6.2-F3 också efter 6.2-F1 |
 | 6.8-F2 | En påhittad tjänst |
 
@@ -383,7 +384,7 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 | Köpt film | Samma till 6.4-5 → 6.8-2 → 6.8-4 | 11 | 9 230 |
 | Fler kort ur film | 6.4-F1 → 6.3-F1 → 6.3-F3 → 6.3-1 → 6.3-2 → *grinden, för en verklig person* → 6.5-1 → 6.5-2 → 6.5-3 → 6.5-4 → 6.5-5 | 10 | 7 270 |
 | Egna bilder till docka | 6.4-F1 → F2 → F3 → F4 → 6.7-F3 → F4 → F5 → F6 → 6.7-4 | 9 | 4 800 och Python |
-| **Stopp B genom etapp 5** | 5.1 F14 (inne) → F10 → PR 2 → PR 5a → 5.3 PR 3a → 6.1-2 → 6.2-1 → 6.2-4 → 6.2-5 | 9, varav 5 i etapp 5 | 4 300 i etapp 6 |
+| **Stopp B genom etapp 5** | 5.1 F14 (inne) → F10 (inne) → PR 2 (byggs) → PR 5a → 5.3 PR 3a → 6.1-2 → 6.2-1 → 6.2-4 → 6.2-5 | 9, varav 5 i etapp 5 | 4 300 i etapp 6 |
 | Stopp B genom kön | 6.4-F1 → 6.3-F1 → 6.3-F3 → 6.3-1 → 6.3-2 → *grinden* → 6.3-3 → 6.4-1 → 6.1-F4 | 8 | 6 400 |
 
 - **Kön och personen styr allt.** De tre första i de flesta kedjor (6.4-F1, 6.3-F1, 6.3-F3) och 6.4-F2 kan byggas nu. Börja där.

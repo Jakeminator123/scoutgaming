@@ -187,7 +187,7 @@
    ],
    "etapp": 4,
    "steg": 2,
-   "not": "Bara rad 1-14 följer med; lead_ms och card_ms saknas i filen och får provtal till etapp 5."
+   "not": "Bara rad 1-14 följer med; lead_ms och card_ms saknas i filen. De fick provtal i etapp 4 och räknade tal i 5.1 F8."
   },
   {
    "fil": "packages/presentation/contracts/shared-room-replay.mjs",

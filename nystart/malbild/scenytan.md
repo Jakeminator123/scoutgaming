@@ -16,7 +16,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 
 - **Tre saker i det du sa ja till ändras.** Trädet får mappen `innehall/filmklipp`, med en egen plats i läsordningen. Databasen får fyra tabeller till. Kontrollen av reglerna får ett förbud till, så att koden bakom *Prova GLB* aldrig når spelaren. Säg nej om du inte vill.
 - **Casinos fyra filmdealrar är ojämna.** En har klipp i registret för alla 146 grundsteg, alltså en runda utan delning och försäkring, men ingen hel runda är provad. En har en egen serie för givarna och spelar på webben, men är inte mätt mot kraven. De två andra har 12 och 18 % av grundstegen. Ingen har klipp till hand 3 och 4 eller försäkring.
-- **En ny filmdealer kräver ett filmklipp för varje handling som krävs.** Det är 87 i games vid frysningen, och talet räknas om vid nästa intag. Klippen görs i casino som i dag och laddas upp färdiga i studion. Från etapp 6 kan de också beställas i studion ([studio-och-kort](studio-och-kort.md), avsnitt 3). Filmdealern som vi gör av den neutrala dockan ur games är till för prov.
+- **En ny filmdealer kräver ett filmklipp för varje handling som krävs.** Det är 86 i games vid frysningen, och talet räknas om vid nästa intag. Klippen görs i casino som i dag och laddas upp färdiga i studion. Från etapp 6 kan de också beställas i studion ([studio-och-kort](studio-och-kort.md), avsnitt 3). Filmdealern som vi gör av den neutrala dockan ur games är till för prov.
 - **Dockan står bättre till.** Dockan och rörelserna kommer ur games, nivå 1 till 3 (ägarens svar 30 december). Casinos 83 rörelser till hand 3 och 4 är gjorda på casinos grunddocka och tas inte in. Om de 69 givarna dit räknas fram med `harled.ts` eller kommer i ett senare rörelsepaket är fråga 13 i målbilden, och hur de 14 delningarna får sin rörelse är inte avgjort. Till dess gäller trappan (avsnitt 4, regel 9).
 
 ## 2. Ytan, sedd av utvecklaren
@@ -33,7 +33,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | Bord       [v] [+] |     samma kod som i spelet                     | [Spela] [Förval] |
 | Fler val:          |                                                | [Välj bort]      |
 |  Sko       [v] [+] |                                                |------------------|
-|  Slask     [v] [+] |                                                | krävs    87 av 87|
+|  Slask     [v] [+] |                                                | krävs    86 av 86|
 |  Stol      [v]     |                                                | delning  41 av 41|
 |                    |                                                | hand 3-4 83 av 83|
 +--------------------+------------------------------------------------+------------------+
@@ -122,11 +122,11 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | 14 | **Hämta tidigt, ställ fram sent.** Under ett val hämtas det som kan komma: handens nästa kort, vägen till skon, delningen och dealerns vändning. Nästa klipp ställs fram i det bakre elementet. Extra klipp kommer sist, och minnet har ett tak. | Casino förbereder ett enda klipp (`SpelView.tsx:512-523`), och utan det fryser bilden 50 till 220 ms (kommentar, rad 508). Efter ett val är planen tom, och där märks väntan mest. | `visning/scen3d` |
 | 15 | **Klockan lägger kortet, inte filmen.** Varje moment har en sluttid. Passeras den ligger kortet på plats, klippet avbryts, och nästa moment börjar från vilan. | I casino är filmens slut det enda slutet, och ett nekat `play()` sväljs (`SpelView.tsx:562, 590`). I strömsparläge kan bordet då bli stående. Entrén har en vakt på tre sekunder (`giv.mjs:51`). | `visning/scen3d` |
 
-**Handlingarna och kraven.** Samma lista mäter film och docka. 87 är talet vid frysningen (72 i nivå 1 och 15 ur nivå 2). De andra antalen är räknade i `games: spel/blackjack/rorelseschema.json`, som har 215 rader. Resten, mest direktvägar till nästa kort, är extra. Alla antal i avsnittet gäller games och casino vid frysningen och räknas om vid nästa intag: nivå 1 till 3 i games är grunden, fler nivåer och klipp är öppet och ägarens att se över (ägarens svar 30 december), och planer och prov räknar mot listan som tas in.
+**Handlingarna och kraven.** Samma lista mäter film och docka. 86 är talet vid frysningen (71 i nivå 1 och 15 ur nivå 2). Vägen från skon hem till vilan krävs inte sedan 5.1 F15b (30 december); före det var talet 87. De andra antalen är räknade i `games: spel/blackjack/rorelseschema.json`, som har 215 rader. Resten, mest direktvägar till nästa kort, är extra. Alla antal i avsnittet gäller games och casino vid frysningen och räknas om vid nästa intag: nivå 1 till 3 i games är grunden, fler nivåer och klipp är öppet och ägarens att se över (ägarens svar 30 december), och planer och prov räknar mot listan som tas in.
 
 | Handling | Antal | `kravs` | Reserv |
 |---|---:|---|---|
-| Vila, skon, kort 1 till 7 till varje plats, dealerns kort, vändning, insamling | 87 | ja | trappan, vid fel under spel |
+| Vila, vägen till skon, kort 1 till 7 till varje plats, dealerns kort, vändning, insamling | 86 | ja | trappan, vid fel under spel |
 | Dubblingens kort | 0 egna | nej | samma klipp som ett vanligt tredje kort |
 | Delning och kort till hand 2, 3 och 4 | 41 i games, 83 i casino | nej | trappan |
 | Försäkring 15, marker 14, peka 7, titta 1 | 37 | nej | ingen gest; korten och markerna visas ändå |
@@ -190,7 +190,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 |---|---:|---:|---:|
 | En hand, en spelare (15 olika klipp) | 7 MB | 10–17 MB | 1,3 MB med dockan |
 | En hand, sju platser (51 olika klipp) | 23 MB | 35–59 MB | 1,9 MB |
-| Det som krävs (87 klipp) | 40 MB | 60–100 MB | 2,4 MB |
+| Det som krävs (86 klipp) | 40 MB | 60–100 MB | 2,4 MB |
 
 - **Väntan kostar mer än trafiken.** Vila, vägen till skon och första kortet är 2 till 3,5 MB film. Det tar 2 till 3 s vid 10 Mbit/s och 3 till 6 s vid 5 Mbit/s (skattning). Trafiken kostar några dollar per 1 000 nya spelare (skattning; priset är inte kontrollerat mot en prislista).
 

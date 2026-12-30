@@ -8,7 +8,7 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**23 av 65 PR:er ligger på `main` (35 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b med bolagets provkonto, och 5.1 F1 till F7, F5b, F9, F12, F13, F14a, F14 (paketintaget), F15a (kontraktet efter paketet), PR 1 och PR 2b. Sex byggs nu: inloggningen med rollvalet (5.0 PR 3a) och sedan studions skal (5.0 PR 4), lobbyn (5.2 PR 2), och i 5.1 paketets vägar (F15), bakningen (F10) och lagringen (PR 3a). Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **65 PR:er, varav 40 syns och 25 är förarbeten** (räknat). Sju kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): sex förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**31 av 67 PR:er ligger på `main` (46 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b med bolagets provkonto, 5.2 PR 2 (lobbyn), och 5.1 F1 till F10, F5b, F12, F13, F14a, F14 och F14b (paketintaget), F15a (kontraktet efter paketet), F15 (paketets vägar), F15b, PR 1, PR 2b, PR 3a (lagringen) och PR 4a (paketfilmen). Tre byggs nu: dockspelaren (5.1 PR 2), inloggningen med rollvalet (5.0 PR 3a) och studions skal (5.0 PR 4). Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **67 PR:er, varav 40 syns och 27 är förarbeten** (räknat). Nio kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): åtta förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
 **Förplanen för etapp 6, studion, finns:** [PLAN-6.md](../etapp-6/PLAN-6.md). Den beställer tolv saker av etapp 4 och 5. Fyra är inskrivna i 5.1 PR 5a, och fyra till i 5.1 PR 5d, PR 8 och F10 och i 5.0 PR 4. Av de fyra till etapp 4 tar etapp 6 två, en fanns redan, och en väntar på hela spelbordet.
 
@@ -21,11 +21,11 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | | PR | Det som syns | Väntar på |
 |---:|---|---|---|
 | 1 | **5.0 PR 1 → 6a → 6b** (inne) | Startsidan, visningen med två avdelningar och kartan som bild, knappar och dialoger | Inget |
-| 1 | 5.1 PR 1 och 2b (inne) → 2, och 4a | Bord, bakgrunder, dealer och kort på provsidan, och en hel runda med rörelsepaketets filmer (4a) | Måtten (5.1 F9), som ligger på `main`. 4a väntar på paketets vägar (5.1 F15), som byggs. Paketintaget (F14) och kontraktet (F15a) är inne |
+| 1 | 5.1 PR 1, 2b och 4a (inne) → 2 (byggs) | Bord, bakgrunder, dealer och kort på provsidan, och en hel runda med rörelsepaketets filmer (4a) | Måtten (5.1 F9) och bakningen (5.1 F10), som är inne |
 | 2 | **5.0 PR 2** → 2b (inne, med bolagets provkonto) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
 | 3 | **5.0 PR 3a** → 4 (byggs) | Inloggning, rollval, studions fem steg i två avdelningar | Etapp 4 steg 3 och 5, som är inne |
-| 3 | 5.2 PR 2 (byggs) | Lobbyn, Scouts och bolagets | 5.0 PR 2b och etapp 4 steg 5, som är inne |
-| 3 | 5.1 PR 3a (byggs) → 5a → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5, som är inne |
+| 3 | 5.2 PR 2 (inne) | Lobbyn, Scouts och bolagets | 5.0 PR 2b och etapp 4 steg 5, som är inne |
+| 3 | 5.1 PR 3a (inne) → 5a → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5, som är inne |
 | 4 | 5.0 PR 3b och 5 | Nytt lösenord. Skapa konto | 5.0 PR 3a |
 | 4 | 5.3 PR 1 → 2, 4 och 5 → 6 | Chefens ekonomi, bolag och konton. Bolagets spel, rapport och team | 5.0 PR 3a, 5.2 PR 2 |
 | 4 | 5.2 PR 5 | Spelarens profil och historik | 5.0 PR 3a och 6b |
@@ -36,7 +36,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 7 | 5.2 PR 1 → 3 → **4a** → 4b och 6 → 6b och 7 | **Första handen.** Sedan delning och försäkring, docka, byte av bakgrund och bord, film | Etapp 4 steg 7 |
 | 7 | 5.3 PR 7 | Fungerar spelet? Kontrollera kortleken | 5.2 PR 4a, 5.3 PR 3b, 4 och 6 |
 
-27 av de 40 går in utan spelbordet och spelservern (räknat). Förarbetena som inte syns står i [dorrar-5.md](dorrar-5.md), del 4, och de sex som kom med rörelsepaketet i [plan-5-1.md](plan-5-1.md), avsnitt 6. Ett av förarbetena är 5.1 F13, härledningen (`harled.ts`), som är inne: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, och marker in är marker ut baklänges. Det är logiken du bad om, som ger fler klipp ur redan filmade. Ditt rörelsepaket har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först hand 3 och 4 (5.1 PR 5c). Talen 60 filmade och 87 framräknade av standardens 161 (54 %) gäller games vid frysningen, före paketet.
+27 av de 40 går in utan spelbordet och spelservern (räknat). Förarbetena som inte syns står i [dorrar-5.md](dorrar-5.md), del 4, och de åtta som kom med rörelsepaketet i [plan-5-1.md](plan-5-1.md), avsnitt 6. Ett av förarbetena är 5.1 F13, härledningen (`harled.ts`), som är inne: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, och marker in är marker ut baklänges. Det är logiken du bad om, som ger fler klipp ur redan filmade. Ditt rörelsepaket har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först hand 3 och 4 (5.1 PR 5c). Talen 60 filmade och 87 framräknade av standardens 161 (54 %) gäller games vid frysningen, före paketet.
 
 **Scen och bolag, sex regler** (underlag: [scen-och-bolag](../malbild/scen-och-bolag.md)). Regel 3 och 5 har ny lydelse efter ditt svar 30 december:
 

@@ -511,4 +511,4 @@ Steg 1 ligger på `main`, så SQL, rollproven och proven mot databas väntar int
 | `image-signature.mjs`, `runtime-object-lifecycle.mjs`, omkodning som tar bort EXIF och GPS (KRAV 4) och bildbiblioteket | Etapp 5, steg 1, före första bilduppladdningen |
 | `provaScen` i `innehall/scener/kontroll.ts` som ger `Scenprov` | Etapp 5, steg 1 |
 | Radering av registrerade filer, städning och föräldralösa filer (KRAV 1:s slut och KRAV 13) | Etapp 6, steg 3 |
-| Uppmätta `ledMs` och `kortMs`; etapp 4 använder provtal | Etapp 5 |
+| Uppmätta `ledMs` och `kortMs`; etapp 4 byggdes med provtal | Etapp 5. Gjort i 5.1 F8 (#1393): 4 700 och 2 500 ms, räknade ur rörelsepaketets lista |

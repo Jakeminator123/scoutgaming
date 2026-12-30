@@ -76,7 +76,7 @@ Läst 29 december 2026, rättat efter tre granskningar. Ändrat 30 december: din
 ## 3. Beställa klipp i studion
 ### Så går det till
 1. **Välj dealer:** en docka eller en filmdealer.
-2. **Välj vad.** Förvalet är *Det som krävs* (87 klipp vid frysningen). Du kan också ta en nivå, ett stadium, ett klippkort, en variant eller *En följd*: klicka på klippkort i ordning, till exempel skon, plats 1 till 3 och hem. Studion visar om de hänger ihop och vad de kostar som en hel tagning (förlaga: casino: filmen/setfilm.ts:17-19). Nivå 1 räcker inte för en runda (MALBILD.md:263).
+2. **Välj vad.** Förvalet är *Det som krävs* (86 klipp vid frysningen). Du kan också ta en nivå, ett stadium, ett klippkort, en variant eller *En följd*: klicka på klippkort i ordning, till exempel skon, plats 1 till 3 och hem. Studion visar om de hänger ihop och vad de kostar som en hel tagning (förlaga: casino: filmen/setfilm.ts:17-19). Nivå 1 räcker inte för en runda (MALBILD.md:263).
 3. **Välj metod.** Förval för en docka är *Ren 3D* och för en filmdealer *Docka filmad med mask*. Köpt film väljs aldrig av sig själv.
 4. **Välj kvalitet**, bara när metoden har fler än en: *Prov* eller *Slutlig*.
 5. **Är det en person prövas samtycket** när du beställer, och en gång till när jobbet startar, genom en funktion i `innehall/personer`. Utan giltigt samtycke görs inget köp (malbild/datamodell.md:105).
@@ -99,14 +99,14 @@ Genererad film köps som hela tagningar, och priset räknas per tagning. Kort 2�
 
 | Val | Klipp | Längd | Ren 3D | Docka filmad | Genererad: tagningar som köps | Krediter i 1080p |
 |---|---:|---:|---|---:|---|---:|
-| **Det som krävs** | 87 | 143 s | 0 kr | 30 min | T1–T4, T6 och T14: 51 s | 1 440 |
+| **Det som krävs** | 86 | 143 s | 0 kr | 30 min | T1–T4, T6 och T14: 51 s | 1 440 |
 | Nivå 1 | 72 | 121 s | 0 kr | 25 min | T1–T5: 51 s | 1 440 |
 | Nivå 2 | 64 | 93 s | 0 kr | 20 min | T6–T14: 42 s | 1 186 |
 | Nivå 3 | 39 | 60 s | 0 kr | 15 min | T15–T18: 36 s | 1 017 |
 | Extra | 8 | 24 s | 0 kr | 3 min | Inte planerade | minst 680 |
 | **En giv från skon till skon** | 1 | 3 s | 0 kr | 20 s | Minsta hela sekvens | 85 |
 
-- **Klipp och längd är räknade** i games vid frysningen (games: material/bas/grunddocka.json) och räknas om vid nästa intag. **Priserna är skattningar, utan bilder och omtagningar:** hela sekunder gånger 28,2 krediter i 1080p, det lästa priset (casino: filmen/fullmakt.json:35-36). En kredit är 0,01 USD, så det som krävs är cirka 14 USD i 1080p. Leverantören tar betalt för minst 3 sekunder (casino: filmen/planering/tagningsplan.ts:28, :39).
+- **Klipp och längd är räknade** i games vid frysningen (games: material/bas/grunddocka.json) och räknas om vid nästa intag. Längden för det som krävs är räknad med vägen från skon, som inte krävs sedan 5.1 F15b. **Priserna är skattningar, utan bilder och omtagningar:** hela sekunder gånger 28,2 krediter i 1080p, det lästa priset (casino: filmen/fullmakt.json:35-36). En kredit är 0,01 USD, så det som krävs är cirka 14 USD i 1080p. Leverantören tar betalt för minst 3 sekunder (casino: filmen/planering/tagningsplan.ts:28, :39).
 - **Räkna med 4 500–5 600 krediter per dealer i 1080p** för alla tre nivåerna, med referensbilder, ankarbilder och 20–50 % omtagningar (skattning, klippmetoden avsnitt 6).
 - **Ett prov blir aldrig samma film som den slutliga**, och du betalar båda. Prova hellre en enda tagning i 1080p först. **4K finns inte i listan förrän du har jämfört samma sekund i båda:** ledarens förval är 1080p, 4K kostar 2,3 gånger så mycket (räknat), och spelarens format är mindre.
 - **Flera klipp i en tagning är billigare**, men det är inte bevisat för handbytet. En provfilm med fem klipp kostade 141 krediter mot 425, men handen låg 3 cm fel vid skon (casino: .claude/skills/runway/SKILL.md:131-136). En senare tagning i 4K klipptes ändå vid skon (casino: filmen/giv/{dealer}-k4/README.md:138). Därför har T1 och T2 egna bilder av skon, och de är skarvprovet: det första som köps, omkring 508 krediter i 1080p (skattning), efter ditt ja. Resten köps efter det.
@@ -136,7 +136,7 @@ Genererad film köps som hela tagningar, och priset räknas per tagning. Kort 2�
 
 ### Stadierna
 - Casinos katalog har tio stadier, och varje rörelse har exakt ett (räknat i casino: dockan/rorelsekatalog.json): VILA, INSATSER, REDO (till och från skon), GIV, TILLBAKA (tar hem handen), DELNING, SPELARENS TUR (pekar), DEALERNS TUR (vänder sitt kort), FÖRSÄKRING, AVSLUT (betalar och samlar in).
-- Klippen som krävs, 87 vid frysningen, fördelar sig så: VILA 18, REDO 2, GIV 57, DEALERNS TUR 1, AVSLUT 9 (min indelning, räknad i games: material/bas/grunddocka.json). TILLBAKA blir tomt bland dem, för hemvägen ingår i given. **Stadiet står ändå kvar tills du har svarat på frågan om TILLBAKA (målbilden avsnitt 14, fråga 7):** att stryka det ändrar ditt beslut 2 december. Listan prövas mot alla klipp i 5.1 F6, och inget stadium stryks där.
+- Klippen som krävs, 86 vid frysningen, fördelar sig så: VILA 18, REDO 1 (till skon), GIV 57, DEALERNS TUR 1, AVSLUT 9 (min indelning, räknad i games: material/bas/grunddocka.json). TILLBAKA blir tomt bland dem, för hemvägen ingår i given. **Stadiet står ändå kvar tills du har svarat på frågan om TILLBAKA (målbilden avsnitt 14, fråga 7):** att stryka det ändrar ditt beslut 2 december. Listan prövas mot alla klipp i 5.1 F6, och inget stadium stryks där.
 - **Stadiet är en egenskap hos handlingen** i `spel/blackjack/kontrakt/handlingar.ts`, inte en egen kolumn. Då kan de två aldrig säga olika.
 
 ### Klippets direktiv, fält för fält
@@ -180,11 +180,11 @@ RIKTNING    ut eller in, bara för marker och försäkring. Här efter strängen
 - **Handen skrivs alltid ut**, också hand 1. Casino skriver bara hand 2–4 (casino: dockan/rorelseschema.ts:54-58). Casinos A1S finns bara för äldre filmer och skrivs A1 (casino: dockan/README.md:247, casino: dockan/rorelseschema.ts:16).
 
 ### Så ritas kartan
-Kartan bor i steg 3, `/studio/3-rorelser`, och är samma för docka och film. Skissen räknar klippkort som krävs: vid frysningen blir 87 klipp 72 klippkort, för vilans 17 slingor är varianter på två av dem (min räkning). Kartan räknar själv ur listan från games, så talen ändras med den. Hålen är påhittade.
+Kartan bor i steg 3, `/studio/3-rorelser`, och är samma för docka och film. Skissen räknar klippkort som krävs: vid frysningen blir 86 klipp 71 klippkort, för vilans 17 slingor är varianter på två av dem (min räkning). Kartan räknar själv ur listan från games, så talen ändras med den. Hålen är påhittade.
 
 ```
- Det som krävs: 64 av 72 klippkort    [Det som krävs v]  [Nivå v]  [Bara det som saknas]
- VILA 3/3   REDO 2/2   GIV 49/57   DEALERNS TUR 1/1   AVSLUT 9/9   | krävs inte: DELNING ...
+ Det som krävs: 63 av 71 klippkort    [Det som krävs v]  [Nivå v]  [Bara det som saknas]
+ VILA 3/3   REDO 1/1   GIV 49/57   DEALERNS TUR 1/1   AVSLUT 9/9   | krävs inte: DELNING ...
  +-------------------------------------------------+  +-------------------------------+
  | GIV     [Hand 1]  Hand 2   Hand 3   Hand 4      |  | Kort 1 till plats 2           |
  | kort      1    2    3    4    5    6    7       |  | GIV A2.3-P2H1C1-A2.3          |
@@ -302,7 +302,7 @@ En dörr, *regissör utifrån* (ledarens avgörande 30 december, efter ditt svar
 | 5.0 PR 6a (plan-5-0.md:378) | De två avdelningarna, och kartan som bild med talen ur listan från games: 183 klipp och 124 kortplatser vid frysningen (plan-5-1.md:322) | E5 | 100 |
 | 5.0 PR 4 (plan-5-0.md:384, :194) | Två avdelningar i meny och mappar. **Ordlistan får ett argument för ytan**, i dag är den en enda lista för alla. Studion får säga *ankare*, *stadium*, *överlapp* och *tagning* | E5 | 100 |
 | 5.1 F9 (plan-5-1.md:381) | Kortplatser heter alltid med hand: `P2H1C1` | **NU** | 10 |
-| **5.1 F6** (plan-5-1.md:385, :305) | Databasfil `060`: de nya fälten i avsnitt 4, också variantens slutord. Stadium och mål i `handlingar.ts`. Tabellen med klippen som krävs mot stadium, 87 vid frysningen. TILLBAKA står kvar (fråga 7 i målbilden). **Regeln för bakning:** en ny rörelse läggs under samma nummer så länge ingen scenversion pekar på bakningen. Därefter ger den en ny bakning. **Krav på filen:** en låst scenversion pekar på en fast uppsättning klipp, också för film. Ett nytt klipp eller en ny variant ger en ny version under huven | **NU** | 170 |
+| **5.1 F6** (plan-5-1.md:385, :305) | Databasfil `060`: de nya fälten i avsnitt 4, också variantens slutord. Stadium och mål i `handlingar.ts`. Tabellen med klippen som krävs mot stadium, 86 vid frysningen (87 före 5.1 F15b). TILLBAKA står kvar (fråga 7 i målbilden). **Regeln för bakning:** en ny rörelse läggs under samma nummer så länge ingen scenversion pekar på bakningen. Därefter ger den en ny bakning. **Krav på filen:** en låst scenversion pekar på en fast uppsättning klipp, också för film. Ett nytt klipp eller en ny variant ger en ny version under huven | **NU** | 170 |
 | 5.1 PR 5a (plan-5-1.md:400) | Den läsbara raden med prov. Förval i standard-1. `provaScen` nekar en scen med raderad fil eller obakad rörelse | E5 | 130 |
 | **5.1 PR 5d, ny** | **Kartan, bara läsning:** stadier, rutnät, hål, högerruta. Efter 5a och 5.0 PR 4 | E5 | 700 |
 | **5.1 PR 5e, ny** | **Spela klippet och grannarna på kartan.** Efter 2, 3a och 5d. Säkerhetsregeln för 3D gäller i dag bara steg 4 och bordet (plan-5-0.md:308) och får steg 3. Bara docka, film kommer med PR 8 | E5 | 400 |

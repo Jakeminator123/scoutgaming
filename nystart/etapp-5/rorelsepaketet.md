@@ -8,8 +8,8 @@ Paketet är ägarens nivå 1 till 3 ur games: filmer, skarvposer och rörelsesp�
 
 1. **Paketet går att ta in utan att stoppa något som byggs nu.** Det passar scoutgamings modell: av 702 filmer utanför serierna blir 16 otolkade, alla i kategorin `slask` (parkerade klipp). Alla mål ryms i F6 (0 av 686 tolkade rader bryter mot handlingarnas krav). Kamera och kortplatser är desamma: 105 av 105 lagda kort ligger inom 0,07 mm (91 spelarkort, dealerns 7 och delningens 7).
 2. **In i Git går bara en lista och ett kvitto.** Ett kommando i `innehall/rorelser` läser ett uppackat paket och skriver dem. Filmer, bilder och spår stannar i paketmappen utanför Git.
-3. **Inget antal står i kod eller prov, och identiteten är filens avtryck.** Paketets namnskick står på ett enda ställe, `paket/tolka.ts`: 14 fasta id, 8 mönster och nivåmönstret `L<siffra>`. Fältnamnen i schema 1 står i läsaren. Ett okänt id, en ny kategori, en ny mapp eller en okänd nyckel i `antal` med ett heltal som värde stoppar aldrig intaget (två former gör det ännu, se avsnitt 5, punkt 5): raden kommer in otolkad eller utan nivå och räknas i kvittot. Men ett nytt id får ingen handling förrän tabellen ändras, och ett nytt schema kräver en ny läsare. Det försvinner först när paketet bär handling och mål som fält (fråga 1).
-4. **Kortaste vägen till en hel runda med paketets filmer på egna datorn är tre leveranser och två små kontrakts-PR:er:** F14a, F14 intaget och F15a (alla tre inne), F15 vägarna, 4a paketfilmen på provsidan. Kvar är omkring 1 450 rader (skattning). Ingen av dem kräver databas, fillager eller telefonprov.
+3. **Inget antal står i kod eller prov, och identiteten är filens avtryck.** Paketets namnskick står på ett enda ställe, `paket/tolka.ts`: 14 fasta id, 8 mönster och nivåmönstret `L<siffra>`. Fältnamnen i schema 1 står i läsaren. Ett okänt id, en ny kategori, en ny mapp eller en okänd nyckel i `antal` med ett heltal som värde stoppar aldrig intaget: raden kommer in otolkad eller utan nivå och räknas i kvittot. En okänd nyckel med ett annat värde skrivs i kvittot som otolkad (F14b). Men ett nytt id får ingen handling förrän tabellen ändras, och ett nytt schema kräver en ny läsare. Det försvinner först när paketet bär handling och mål som fält (fråga 1).
+4. **Kortaste vägen till en hel runda med paketets filmer på egna datorn är tre leveranser och två små kontrakts-PR:er:** F14a, F14 intaget, F15a, F15 vägarna och 4a paketfilmen på provsidan. **Alla fem är inne.** Ingen av dem krävde databas, fillager eller telefonprov.
 5. **Paketets filmer är facit och provmaterial.** Som de är blir de aldrig spelarens film: de har grön bakgrund, bord, sko och slask i bilden och ingen mask (fråga 4). Paketet saknar marker, försäkringsmarker och hand 3 och 4; där gäller reservtrappan tills ägaren säger annat.
 
 ## 2. Paketets begrepp mot scoutgamings
@@ -40,12 +40,12 @@ Ord som krockar: paketets `redo` och `vila` är returslag, scoutgamings `redo` o
 node innehall/rorelser/ta-in.ts <mapp med uppackat paket> [--namnlista <fil utanför Git>] [--skriv]
 ```
 
-Samma mönster som `innehall/bord/ta-in.ts` och `innehall/rigg/ta-in.ts`. Utan `--skriv` läser och prövar det bara, och skriver ut vad som skiljer mot listan i repot ("Inget skiljer." när de är lika). Slutkoden är 0 när inget skiljer eller filerna är skrivna, 1 när något skiljer och 2 när paketet nekas.
+Samma mönster som `innehall/bord/ta-in.ts` och `innehall/rigg/ta-in.ts`. Utan `--skriv` läser och prövar det bara, och skriver ut vad som skiljer mot listan i repot ("Inget skiljer." när de är lika). `--skriv` kräver `--namnlista` (F14b). Slutkoden är 0 när inget skiljer eller filerna är skrivna, 1 när något skiljer och 2 när paketet eller kommandot nekas.
 
 | Steg | Vad | Nekas när |
 |---|---|---|
 | 1 | Läser `manifest.json`. En läsare per värde i `schema` | Schemat är okänt |
-| 2 | Prövar paketet med egen kod. (a) Varje films SHA-256 mot manifestet. Manifestet bär ingen filstorlek. (b) En nyckel i `antal` som också är en lista i manifestet ska vara listans längd (här `filmer` och `bilder`). Övriga nycklar ska ha ett heltal som värde och skrivs av i kvittot utan annan prövning, bredvid intagets egna räkningar. (c) MP4-lådorna: `avcC` och `colr` lika i alla filmer, bildstorlek och bildfrekvens lika med manifestets tal, `stts` och `stsz` lika med radens `rutor`, ingen `stss` (varje ruta är en nyckelruta, det kapningen bygger på), ingen `ctts`, och redigeringslistan börjar på 0. Manifestets `profil` är fri text och tolkas inte. (d) Spåret har så många poster som `antal` i `underlag/rorelser.json` säger, och varje bild-id i en film har en post. (e) Varje films första och sista bild-id är posens | Något skiljer. En film med annan storlek, annat omfång eller annan färgmärkning kommer aldrig in tyst (ägarens varning om att det gröna kan skilja mellan filmer) |
+| 2 | Prövar paketet med egen kod. (a) Varje films SHA-256 mot manifestet. Manifestet bär ingen filstorlek. (b) En nyckel i `antal` som också är en lista i manifestet ska vara listans längd (här `filmer` och `bilder`). Övriga nycklar med ett heltal som värde skrivs av i kvittot utan annan prövning, bredvid intagets egna räkningar. En ny nyckel med ett annat värde skrivs som otolkad, med sitt slag (F14b). (c) MP4-lådorna: `avcC` och `colr` lika i alla filmer, bildstorlek och bildfrekvens lika med manifestets tal, `stts` och `stsz` lika med radens `rutor`, ingen `stss` (varje ruta är en nyckelruta, det kapningen bygger på), ingen `ctts`, och redigeringslistan börjar på 0. Manifestets `profil` är fri text och tolkas inte. (d) Spåret har så många poster som `antal` i `underlag/rorelser.json` säger, och varje bild-id i en film har en post. (e) Varje films första och sista bild-id är posens | Något skiljer. En film med annan storlek, annat omfång eller annan färgmärkning kommer aldrig in tyst (ägarens varning om att det gröna kan skilja mellan filmer) |
 | 3 | Tolkar varje film till handling och mål med en tabell (nedan) | Aldrig. En otolkad film blir en rad utan handling och räknas i kvittot |
 | 4 | Räknar inre skarvar, rutavtryck per segment, ankarversioner och kortets rutor med övertagande och landning | Aldrig |
 | 5 | Jämför paketets kamera med `MATT` och varje lagt kort med `kortplats()`. Paketets vinklar står i radianer och räknas om till grader med `MATT`:s två decimaler. Gränsen för ett kort är 0,1 mm, samma som avrundningen i `platser.ts` | Aldrig. Avvikelsen skrivs i kvittot: antal jämförda, antal utanför gränsen, största avstånd och vilka kamerafält som skiljer. Se "Flyttade kortplatser" nedan |
@@ -156,15 +156,15 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 | F5 figurmodellen | Inne (#1370) | – | F5b: inne (#1380). Figurmodellen står på games `dbeffa6`, paketets ursprung, och kommandot svarar att inget skiljer | 2 |
 | F6 databas och handlingar | Inne (#1372) | – | Tre ändringar i kontraktet, gjorda i F15a, som är inne (#1384). (1) `dra-kort` har `kravs` sant: 279 av 280 hela `ge-kort` börjar i A2M, och dit går bara draget och överlappen. (2) Ankarets namn i `innehall/rorelsescheman/format.ts` är fri text, som i databasen, så ett paket med ett nytt ankare stannar inte i typen. (3) Det heter `Ankarnamn`, och `Ankare` är bara F13:s namn med version. Dessutom läser provet av handlingarna F14:s lista i stället för games `rorelseschema.json`. Kvar: kommentaren "Tomt betyder inspelat" i databasfil `060` stämmer inte för paketets rader, för paketet säger inte vad som är framräknat. Den rättas i nästa databasfil som rör tabellen | 3 |
 | F7 scenlistan | Inne | Inget | Inget | 1 |
-| F8 bordets tider | Inte påbörjad | Tiderna räknas ur listan med F15:s kedjor, inte ur ett klipp per kort. Kräver därför F15, som byggs | Paketets tal ryms i planens: hel giv 2,07 till 2,50 s, överlapp 1,23 till 1,67 s. Vändningen och fem dealerkort tar 20,17 s okapat, över provtalens 19,0 s, och 13,50 s kapat vid skon | 3 |
+| F8 bordets tider | Inne (#1393) | – | Tiderna är räknade ur listan med F15:s kedjor, inte ur ett klipp per kort: 4 700 ms innan ett drag, 2 500 ms per kort och 1 700 ms per kort med överlapp. Hel giv tar 2,07 till 2,50 s och överlapp högst 1,70 s. Vändningen och fem dealerkort tar 12,67 s, kapat vid skon. Tabellen står i [plan-5-1.md](plan-5-1.md), avsnitt 6 | 3 |
 | F9 måtten | Inne | Inget. 0 av 6 195 mått skiljer mellan de två frysta games (granskarens körning), kameran är lika i 8 av 8 fält, och 105 av 105 lagda kort ligger inom 0,07 mm | F14 jämför vid varje intag. Se "Flyttade kortplatser" i avsnitt 3 | 2 |
-| F10 bakningen | Byggs | Källan till spåren är paketet genom `lasSpar`, inte "games spår kopierade". Kräver F14 (inne). Första provet blir kedjan dra kort, ge kort, hem till skon för ett kort 1 och ett kort 2 | Basdockans avtryck står i kvittot, och F10 nekar en basdocka med ett annat. Jämförelsen mot paketets ankarbild kräver F5b (inne). Insamlingens 259 rutor bär `samla` och `filmgrepp`, som ingen fryst kod läser: den jämförelsen väntar på fråga 2 | 4 |
+| F10 bakningen | Inne (#1389) | Källan till spåren är paketet genom `lasSpar`, inte "games spår kopierade". Första provet är kedjan dra kort, ge kort, hem till skon för ett kort 1 och ett kort 2 | Basdockans avtryck står i kvittot, och F10 nekar en basdocka med ett annat. Jämförelsen mot paketets ankarbild kräver F5b (inne). Insamlingens 259 rutor bär `samla` och `filmgrepp`, som ingen fryst kod läser: den jämförelsen väntar på fråga 2 | 4 |
 | F12 CI-jobbet för webbläsarprov | Inne (#1374) | Inget | Dess prov öppnar varje scen på provsidan i CI och kräver att den startar. 4a:s scen måste därför starta utan paket, se 4a | 3 |
 | F13 härledningen | Inne (#1373) | Inget. Formatet får vara slutet; intaget anpassar | `provaRorelse` nekar paketets spår som det står: 10 114 av 10 114 poster bär fält utanför formatet. Med bara formatets fält godkänns 91 av 91 kort. `flyttaKort` kräver en hel giv med handbyte: ett segment ur paketet nekas (7 av 7), medan kedjan drag och kort till skon räknas fram till hand 3 och godkänns (7 av 7; räknat, inte sett på dockan). `lasSpar` sätter därför ihop kedjan och fyller i handbytet, landningen och rutan där kortet lämnar skon. Planens "vägen hem till skon finns inte i games" är överspelad: paketet har tre vägar hem för 91 kort | 3 |
-| PR 2 dockspelaren | Inte påbörjad | Inget i sig | Kräver F10, som byggs. 5a, 5e och 6a kräver PR 2 | 2 |
+| PR 2 dockspelaren | Byggs | Inget i sig | Kräver F10, som är inne. 5a, 5e och 6a kräver PR 2 | 2 |
 | PR 2b korten | Inne | Inget. Lagret känner ingen tid, så filmspelaren tar bort och lägger tillbaka kort genom `lagg`, efter listans `tar` och `lagger` | Marker finns inte i `Bordsbild`. `insamling()` följer inte filmens händer | 2 |
-| PR 4 filmen | Inte påbörjad | Delas i 4a och 4b. Bildfrekvens, storlek, utsnitt och sätt för genomskinlighet läses per klipp: paketet har 30 bilder/s, hel bild och ingen mask, spelarens format utsnitt och mask. Ruta 1-regeln, och tiden som summa minus skarvar. Klipp med olika generation blandas inte | Planens tak 8 704 makroblock och "aldrig hel bild" gäller spelarens format, inte provsidan | 4 |
-| 5a scenerna | Inte påbörjad | standard-1 byggs ur F14:s lista, inte ur games `rorelseschema.json`. Talen 189, 87 och 49 är frysningens. Ett kort är en kedja av upp till tre segment, inte ett klipp. Dealerns kort 3 till 7 kapas vid A2.3 och får draget framför. `required` fylls ur `HANDLINGAR.kravs`, som fortsatt äger kravet. Minsta spelbara räknas av F15 | Parkerade klipp behöver en nivå, eftersom `level` inte får vara tom. Förval: 4 | 4 |
+| PR 4 filmen | 4a inne (#1392), 4b inte påbörjad | Delad i 4a och 4b. Bildfrekvens, storlek, utsnitt och sätt för genomskinlighet läses per klipp: paketet har 30 bilder/s, hel bild och ingen mask, spelarens format utsnitt och mask. Ruta 1-regeln, och tiden som summa minus skarvar. Klipp med olika generation blandas inte | Planens tak 8 704 makroblock och "aldrig hel bild" gäller spelarens format, inte provsidan | 4 |
+| 5a scenerna | Inte påbörjad | standard-1 byggs ur F14:s lista, inte ur games `rorelseschema.json`. Talen 189, 87 och 49 är frysningens (87 är 86 sedan F15b). Ett kort är en kedja av upp till tre segment, inte ett klipp. Dealerns kort 3 till 7 får draget framför och kapas vid A2.3 av `helGiv` (F14b, inne). `required` fylls ur `HANDLINGAR.kravs`, som fortsatt äger kravet. Minsta spelbara räknas av F15 | Parkerade klipp behöver en nivå, eftersom `level` inte får vara tom. Förval: 4 | 4 |
 | 5b klicka ett kort | Inte påbörjad | En ruta visar så många vägar som listan har (i dag tre slutankare), inte två | – | 2 |
 | 5c hand 3 och 4 | Inte påbörjad | Källan är paketets spår, satta ihop till en hel giv av `lasSpar`. Talet 69 är frysningens. Räknat efter hand 2:s form saknas 84 kort och 14 delningar | Väntar på fråga 3. Till dess trappan | 3 |
 | 5d kartan | Inte påbörjad | Läser listan, som kartan får som argument: TILLBAKA har 273 vägar, parkerade visas som bortvalda och otolkade rader syns. Luckorna räknas ur F6:s handlingar mot listan, med scoutgamings egna ord. Manifestets `undantag` är fri text, nämner bara marker och försäkringsmarker, och skrivs aldrig | – | 2 |
@@ -180,26 +180,28 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 | F14a (inne) | Kontraktsraden | En rad i `json_i_innehall` för listan, och planens rad om var nya rader får komma | – | 10 |
 | F14 (inne) | Paketintaget | Avsnitt 3: kommandot, listan, kvittot, `lasSpar` med kedjan till en hel giv, prov | F13 (inne), F14a | 1 200, plus den skrivna listan. Det blev omkring 2 900 med prov, utöver listan och kvittot |
 | F15a (inne) | Kontraktet | `kravs` sant för `dra-kort`. Ankarets namn i `innehall/rorelsescheman` är fri text och heter `Ankarnamn`. `prov/klipplista.ts` och `klipplista.json` är ersatta av F14:s lista, med `@scout/innehall-rorelser` som utvecklingsberoende i `spel/blackjack/package.json` och låsfilen | F6 (inne), F14 | 80 |
-| F15 (byggs) | Vägarna | Ren graf över listan i `innehall/rorelser/paket/graf.ts`: hela filmer kapade vid inre skarvar, lika rutavtryck räknade som ett segment, kortaste kedjan mellan två ankare som lägger kortet. Prov i `spel/blackjack/prov`: varje handling finns i `HANDLINGAR`, hela rundor går att spela, täckning, luckor och minsta spelbara mängd räknas, och varje handling som provrundorna behöver har `kravs` sant. Ingen ny rad i `granser.json`: `spel/*/prov` får läsa nedåt till `innehall` | F14, F15a | 550 |
-| 4a | Paketfilmen på provsidan | `visning/scen3d/filmspelare.ts`: en bildkälla med två videoelement, en bild i samma rityta i kamerans siktlinjer, grön nyckel, ruta 1-regeln, kortlagret tar över efter listans `tar` och `lagger`. En scen på provsidan som spelar en rundkedja ur F15 | 2b (inne), F14, F15 | 900 |
+| F14b (inne) | Uppföljningen av intaget | Åtta små fynd ur granskningen av F14 och ett nionde ur F15, se nedan | F14 | Var inte med i skattningen. Det blev 634 med prov |
+| F15 (inne) | Vägarna | Ren graf över listan i `innehall/rorelser/paket/graf.ts`: hela filmer kapade vid inre skarvar, lika rutavtryck räknade som ett segment, kortaste kedjan mellan två ankare som lägger kortet. Prov i `spel/blackjack/prov`: varje handling finns i `HANDLINGAR`, hela rundor går att spela, täckning, luckor och minsta spelbara mängd räknas, och varje handling som provrundorna behöver har `kravs` sant. Ingen ny rad i `granser.json`: `spel/*/prov` får läsa nedåt till `innehall` | F14, F15a | 550. Det blev 889 med prov |
+| F15b (inne) | Vägen från skon krävs inte | `kravs` falskt för `fran-skon`. Grundrundorna går att spela utan den filmen, eftersom handen kommer hem från skon i slutet av andra filmer. Gick in ihop med F8 (#1393) | F15 | Var inte med i skattningen |
+| 4a (inne) | Paketfilmen på provsidan | `visning/scen3d/filmspelare.ts`: en bildkälla med två videoelement, en bild i samma rityta i kamerans siktlinjer, grön nyckel, ruta 1-regeln, kortlagret tar över efter listans `tar` och `lagger`. En scen på provsidan som spelar en rundkedja ur F15 | 2b (inne), F14, F15 | 900. Det blev omkring 2 040 med prov |
 | F5b (inne) | Figurmodellen på nytt | Intag på `dbeffa6`, tre nya filer i `regler.ts`, facit görs om | F5 (inne) | 120, plus speglad kod |
 | 4b | Resten av PR 4 | Formatet `innehall/filmklipp`, mask, *Prova egna filmklipp* | 3b, telefonprov A, 4a | 950 |
 | F16 | Paketet i fillagret | Originalen fil för fil, spåret per klipp som JSON. Ingen ny filtyp | F11, 3a, och att en leverans behöver dem | 200 |
 
-**Kortaste vägen till en hel runda på egna datorn:** F15 → 4a. Omkring 1 450 rader (skattning). F13, F14a, F14 och F15a är inne, och F15 byggs.
+**Kortaste vägen till en hel runda på egna datorn är klar:** F13, F14a, F14, F15a, F15 och 4a är inne.
 
-**Kvar efter F14 (uppföljning efter F15).** Granskaren hade inget kvar på allvar 3 eller högre, men åtta små fynd:
+**F14b (inne, #1394).** Granskarens åtta små fynd på F14 är rättade, och listan är oförändrad byte för byte:
 
-1. `--skriv` utan namnlista skriver i repots filer med slutkod 0. Kräv namnlistan, eller ge en annan slutkod.
-2. Namnlistan träffar inte ett namn med å, ä eller ö i dess form utan prickar. Det behöver en rad i `LAS-MIG.md`.
-3. Jämförelsen kräver bara att kortet ligger på någon kortplats, inte på radens mål. Det behöver ett prov i `lista.test.ts`.
-4. Det uppackade spåret har ingen gräns för storlek eller radlängd.
-5. Två nya former stoppar hela intaget: en ställning med bara dealerns lagda kort, och en ny nyckel i `antal` vars värde inte är ett heltal.
-6. Inget prov bevakar sorteringen.
-7. `helGiv` lovar från skon till skon men prövar bara att kedjan slutar där den började.
-8. Ändras ett mått i `matt.ts` utan att måttens version höjs märker `lista.test.ts` det inte. Kortplatserna täcks av sin version, utom steget för kort efter det sista utskrivna läget.
+1. `--skriv` kräver `--namnlista`. Utan den nekar kommandot med slutkod 2.
+2. Namnlistan prövas också mot namn skrivna utan prickar över å, ä och ö. Den läses som UTF-8: är den sparad i en annan teckenkodning träffar rader med å, ä och ö inget, utan att det märks.
+3. En rad med mål måste lägga kortet på just det målets kortplats, inte på någon.
+4. Det uppackade spåret har en gräns för storlek och för en rads längd.
+5. Två former stoppar inte längre hela intaget: en ställning med bara dealerns lagda kort, och en ny nyckel i `antal` vars värde inte är ett heltal. Nyckeln skrivs i kvittot som otolkad, med sitt slag.
+6. Sorteringen har ett eget prov: samma paket i en annan ordning på disken ger samma lista.
+7. `helGiv` prövar att kedjan börjar och slutar vid skon, och nekar annars.
+8. Kvittot bär ett avtryck av kamerans tal och kortplatserna som jämförelsen använde. Ändras de i `innehall/bord` blir `lista.test.ts` rött tills intaget är kört igen, och det kräver paketet på datorn.
 
-**Behövs före 5a:** `helGiv` kan inte kapa ett klipp vid en inre skarv. Dealerns kort 3 till 7 går förbi skon ända till vilan, så draget och kortet nekas och blir ingen hel giv. Det går att lösa ihop med F15:s segment.
+**`helGiv` kapar vid skon.** Dealerns kort 3 till 7 går förbi skon ända till vilan. `helGiv` kapar det sista klippet vid den inre skarven där handen är vid skon, efter att kortet har landat. Draget och kortet blir då en hel giv från skon till skon, för alla fem korten (räknat). Bara det sista klippet kapas, och aldrig ett ensamt klipp. 5a behöver alltså ingen egen kapning.
 
 **4a i klartext.**
 
@@ -208,9 +210,9 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 - **Scenen måste starta utan paket**, eftersom CI öppnar varje scen. Utan `--paket` får filmspelaren en ritad bildkälla: grönt och en form som rör sig. Skarvregeln, nyckeln och övertagandet prövas så i CI.
 - **Bara på en dator som har paketet:** avkodningen, nyckeln mot riktiga skarvbilder mätt i en riktig webbläsare, och att bakgrundens gröna är densamma i en film ur varje mapp och kategori (samma varning). Det provet körs med `--paket` och står i `LAS-MIG.md`.
 
-Det ägaren då ser: provsidan med scoutgamings bakgrund och bord, och en hel runda med paketets filmer (en spelare på plats 2: 15 led ur 12 olika filmer, 532 rutor, 17,73 s; de tolv filerna väger 31,1 MB). Korten ligger kvar efter landningen. Kortet i handen har filmens motiv, inte spelets. Det duger för att titta och för att pröva skarvar och nyckel, inte för spelaren.
+Det ägaren ser: provsidan med scoutgamings bakgrund och bord, och en hel runda med paketets filmer (en spelare på plats 2: 562 rutor och 18,7 s per varv, mätt i en webbläsare på datorn, med 33 ms som längsta uppehåll). Korten ligger kvar efter landningen. Kortet i handen har filmens motiv, inte spelets. Det duger för att titta och för att pröva skarvar och nyckel, inte för spelaren.
 
-F10, som byggs, och PR 2 går vid sidan av och ger samma runda med dockan i 3D. F5b är inne.
+F10, som är inne, och PR 2, som byggs, ger samma runda med dockan i 3D.
 
 ## 6. Vad paketet saknar för ett helt spel
 
@@ -256,7 +258,7 @@ F10, som byggs, och PR 2 går vid sidan av och ger samma runda med dockan i 3D. 
 
 ## Inte prövat
 
-Ingen film är spelad i en webbläsare, och nyckeln är inte provad. Hand 3 är räknad med `flyttaKort` men inte sedd på en docka. Radtalen i avsnitt 5 är skattningar. Läsarnas rapporter och räkneskripten ligger utanför repot.
+Filmerna och nyckeln är provade i en webbläsare på dator (4a), men inte på en telefon. Hand 3 är räknad med `flyttaKort` men inte sedd på en docka. Radtalen i avsnitt 5 är skattningar. Läsarnas rapporter och räkneskripten ligger utanför repot.
 
 ## Granskning
 

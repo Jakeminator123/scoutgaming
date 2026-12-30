@@ -33,7 +33,7 @@ Skriven 29 december 2026, rättad 30 december mot kvittona från de byggda stege
 | `@scout/grund-planbok` | 3 | `play.players`, `ledger`, `wallet_reservations`, `wallet_hands`, `settlements`; `play.create_player` (010), `play.set_player_status` (011) | `.`, `./regler` (ren), `./konto`, `./rapport`, `./bocker` | `.`: bara spelbordet och spelservern. `./regler`: speltypen. `./konto` och `./rapport`: ytorna. `./bocker`: bara prov. |
 | `@scout/grund-konton` | 4 | `identity.accounts`, `account_logins`, `account_tokens`, `sessions`, `login_attempts` | `.`, `./regler` (ren), `./kanal` | Bolagen, spelservern (bara `./kanal`), ytorna, provet av registreringen i plånboken |
 | `@scout/grund-bolag` | 4, 7 | `identity.operators`, `operator_memberships`, `journal` | `.`, `./slug` (ren), `./behorighet` (ren), `./borttagning` | Publiceringen, spelservern, ytorna. `./borttagning` bara av publiceringen. |
-| `@scout/grund-filer` | 5 | `studio.assets`, `studio.upload_permits` (031); vyn `studio.scene_files` | `.`, `./format` (ren) | `innehall/*` och ytorna i etapp 5 och 6 |
+| `@scout/grund-filer` | 5 | `studio.assets`, `studio.upload_permits` (031); vyn `studio.scene_files` | `.`, `./format` (ren), och ur etapp 5 (5.1 PR 3a) `./lokal`, `./bildform` (ren) och `./pekare` | `innehall/*` och ytorna i etapp 5 och 6. `./pekare`: bara lagringen i `innehall/*`, på servern |
 | `@scout/grund-publicering` | 5 | `publish.operator_scenes`, `games`, `game_versions`, `game_addresses`; triggern `game_version_forward` (030); kolumnerna `background_id` och `table_design_id` på `game_versions` (032) | `.`, `./adress` (ren), `./lobbyform` (ren) | Spelbordet, spelservern, ytorna; speltypen bara typer |
 | `@scout/grund-spelbord` | 6 | `play.tables`, `rounds`, `shoes`, `table_members`, `table_presence`, `table_receipts`, `table_ticks`, `table_audit`, `player_breaks`, och till steg 8 `presentation_outbox`, `presentation_delivery`, `presentation_receiver`; bordets rad (040) | `.`, `./portar` (ren), `./uppslag` | `.`: bara spelservern. `./portar`: speltypen. `./uppslag`: ytorna. |
 | `@scout/grund-ingress` | 7 | – | `.` | Spelservern, realtidskanalen, webben |
@@ -686,12 +686,27 @@ export function provaUppladdning(lager: PrivatLager, rad: Tillstandsrad, avbryt?
 /** 5. Kort transaktion: läser om tillståndet under lås, jämför med provet och registrerar. */
 export function slutforUppladdning(tx: Tx, begaran: { tillstandId: string; skapadAv: string; prov: Filprov; nu: Date }): Promise<Fil>;
 export function sistaTillstand(db: Las, path: string): Promise<Date | null>;   // raderingen i etapp 6 läser den
+
+// Tillagt i etapp 5 (5.1 PR 3a, #1390).
+// ./lokal: lagrar i en mapp på den egna datorn, bakom samma gränssnitt. Kastar i production.
+export function skapaLokalKlient(mapp: string): BlobKlient;
+
+// ./bildform (ren kod, också i webbläsaren)
+export type Bildform = { readonly contentType: 'image/png' | 'image/jpeg' | 'image/webp'; readonly bredd: number; readonly hojd: number };
+export const STORSTA_SIDA = 4096;
+/** null: ingen hel stillbild av de tre slagen, något efter bildens slut, eller en sida över gränsen. */
+export function lasBildform(bytes: Uint8Array): Bildform | null;
+
+// ./pekare (bara servern)
+/** Låser filernas rader tills transaktionen är klar. Okänd, raderad eller fel slag: saknas. Läsande transaktion: ogiltigt. */
+export function lasFilerForPekare(tx: Tx, filer: readonly { id: string; slag: Slag }[]): Promise<readonly Fil[]>;
 ```
 
 - En fil får vara 1 GiB, och en öppen transaktion som är overksam i tio sekunder avbryts. Därför läses filen aldrig inne i en transaktion.
 - Avbryts processen mellan steg 1 och 2 finns en rad utan nyckel. Den gör ingen skada. Det omvända kan inte hända, och det är det `sistaTillstand` bygger på.
 - `skyddad` öppnar sin transaktion före rutten. För uppladdningens steg 3 till 5 behöver den kunna göra förarbete först. Det byggs i etapp 5, steg 1, med den första uppladdningen.
 - **Regel:** `registreraFil` nekar en fil med `personId` och `store` lika med `public`, med ett prov (ledarens avgörande 30 december). Databasen hindrar inte att en persons fil registreras i det publika lagret.
+- **Regel:** den som sparar en rad som pekar på en fil anropar `lasFilerForPekare` först, i samma transaktion. Då kan ingen peka på en raderad fil, och en radering väntar på den som sparar (lås 9 i avsnitt 3.3).
 
 ### 2.9 `@scout/grund-publicering` (steg 5)
 
@@ -1207,7 +1222,8 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | 6 | Revisionskedjan | Transaktionslås, klass 3 | Spelbordet, till steg 8 |
 | 7 | Eget konto, sedan egen session | Kontot: transaktionslås, klass 8, sedan `FOR SHARE` på raden. Sessionen: `FOR SHARE` | `provaUnderLas`, `lasOmAktor` |
 | 8 | Målkonto, medlemsrad | Kontot: transaktionslås, klass 8, ensamt, sedan `FOR NO KEY UPDATE`. Medlemsraden: `FOR NO KEY UPDATE` | Konton, bolag. `set_player_status` tar bara raden |
-| 9 | Rörelseschemats version, sedan bakningens, sedan filmdealerns | Transaktionslås, klass 5, 6 och 7, delat för en ny rad och ensamt för scenversionen, som tar dem i den ordningen och bara för det scenen har. Tas av triggrarna i databasfil `003` och `060`. Ett nytt filmklipp tar först klass 9 på var och en av sina filer | Scheman, bakningar, filmklipp och scener. Bolagslåset (klass 1) tas innan scenversionen skrivs, aldrig efter |
+| 9 | Filernas rader i `studio.assets`, sorterade på id | `FOR SHARE` på raden i `lasFilerForPekare`. Inget transaktionslås, så ingen klass | Lagringen i `innehall/bord`, `innehall/bakgrunder` och `innehall/scener`, innan raden som pekar på filen skrivs. En radering ändrar samma rad och väntar, och raderingen i etapp 6 söker efter pekare först när den har ändrat raden |
+| 10 | Rörelseschemats version, sedan bakningens, sedan filmdealerns | Transaktionslås, klass 5, 6 och 7, delat för en ny rad och ensamt för scenversionen, som tar dem i den ordningen och bara för det scenen har. Tas av triggrarna i databasfil `003` och `060`. Ett nytt filmklipp tar först klass 9 på var och en av sina filer | Scheman, bakningar, filmklipp och scener. Bolagslåset (klass 1) tas innan scenversionen skrivs, aldrig efter |
 
 - **`FOR NO KEY UPDATE` på bord och spelare** stoppar två samtidiga ändringar men inte en ny rad som pekar dit. Med `FOR UPDATE` hade en spelares första närvarorad väntat på en hel runda.
 - **`set_player_status`** tar spelaren, sedan aktörens konto delat och sist spelarens konto ensamt. Det är samma ordning som när lösenordet byts, så att samma administratör kan göra båda samtidigt. Rutten anropar `lasOmAktor` före funktionen, så att kontots lås tas före kontots rad. Efteråt kan spärren och en utloggning från samma konto låsa varandra (mätt 30 december: 409 i sex varv av sex). Spärren tar alltså aktörens konto (ordning 7) före spelaren (ordning 5). Det är det enda undantaget från ordningen, och ofarligt så länge spelbordets kommandon bara har spelare som aktör.
@@ -1261,7 +1277,7 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | D8 | Steg 6 och 7 | `lasBordForSpel(db, spelId, nr = 1)`. Det räcker, eftersom ett spel har ett bord. `Skoredovisning` i kontraktet. |
 | S1, S2 | Steg 5 | `filmklipp` i `Slag`. `Filpost.store` med `public`, och `publikAdress(sokvag, vard)`. |
 | S3 | Steg 6 | `Atgard` i stället för `Handling` |
-| S4 | Etapp 5 | Provet av provtalen skrivs om där. Inget görs i etapp 4. |
+| S4 | Etapp 5 | Provet av provtalen är omskrivet där, i 5.1 F8 (#1393). Inget görs i etapp 4. |
 
 ## 5. Byggordningen
 
