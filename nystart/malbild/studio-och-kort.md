@@ -17,7 +17,7 @@ Läst 29 december 2026, rättat efter tre granskningar. Ändrat 30 december: din
 
 - **Studion väntar inte på Skapa dealer.** Den får en egen dörr: *Ta emot en färdig docka* från games. Den saknas i planerna i dag.
 - **Inget som byggs just nu görs om.** Cirka 60 rader i dokumenten och 180 rader kod måste in tidigt (skattning). Klippmetoden lägger till cirka 790 rader tidigt (skattning).
-- **Hur klippen tillverkas** står i [klippmetoden](klippmetoden.md): tre referensbilder, tretton ankarbilder, hela sekvenser som kapas vid ankarna, och kort 2–7 som räknas fram.
+- **Hur klippen tillverkas** står i [klippmetoden](klippmetoden.md): tre referensbilder, ankarbilder (tretton, räknat före rörelsepaketet), hela sekvenser som kapas vid ankarna, och kort 2–7 som räknas fram.
 - **Hur en scen når ett bolag** står i [scen-och-bolag](scen-och-bolag.md). I studion är det ett tryck på *Lägg ut* i steg 5.
 
 ## 2. Två ytor som hänger ihop
@@ -69,7 +69,7 @@ Läst 29 december 2026, rättat efter tre granskningar. Ändrat 30 december: din
 | | 2. Docka | Startar bygget, ser rörelseprovet, godkänner ansikte, händer och ögon | Kedjan i games, på Windows | Jobb, kvitto, köpspärr. **Ingen bakning här** |
 | | 2b. Lätt docka | Inget | `casino: studion/entre/verktyg/dealer.mjs` | Två varianter |
 | *Överlämning* | | *Godkänner dockan, eller tar emot en färdig* | *Tabellen* | ***Ta emot en färdig docka*** |
-| **Studion** | 3. Rörelser | Öppnar kartan. Väljer klipp, metod och kvalitet. Beställer det som saknas. **Justerar händer, armbågar och blick** | 215 spår i games (MALBILD.md:258). Casinos 83 till hand 3 och 4 tas inte in (malbild/scenytan.md:129) | Kartan, beställning, justering, en fil per klipp |
+| **Studion** | 3. Rörelser | Öppnar kartan. Väljer klipp, metod och kvalitet. Beställer det som saknas. **Justerar händer, armbågar och blick** | Ditt rörelsepaket ur games, intaget med en lista (5.1 F14). Casinos 83 till hand 3 och 4 tas inte in (malbild/scenytan.md:129) | Kartan, beställning, justering, en fil per klipp |
 | | 4. Grå studio | **Väljer bord och bakgrund.** Scenen får namn och bild. Allt annat är förval: sko och slask ligger under *Fler val*, och rörelseschemat visas inte som val förrän det finns två. Spelar en hel hand med docka eller film | Casinos scen, för en lokal användare | Scenytan (5.1) |
 | | 5. Lägg ut | Trycker *Lägg ut* en gång och väljer ett eller flera bolag, med Scout förvalt. Låsning och tilldelning sker av sig själva. Hos Scout öppnas ett spel direkt. Andra bolag blir tilldelade scenen och väljer sedan dealer, bakgrund och bord var för sig ([scen-och-bolag](scen-och-bolag.md), regel 3) | Finns inte | Låsning, kontroll, tilldelning, publicering hos Scout |
 
@@ -91,7 +91,7 @@ Läst 29 december 2026, rättat efter tre granskningar. Ändrat 30 december: din
 | **Genererad, bara ankarbilder** | Ankarbilder | Samma | Cirka 17 % billigare per sekund (räknat ur casino: filmen/fullmakt.json:35-37) | Casino. Bara för vilor och små gester, inte för givar (casino: filmen/METODEN.md:311-313) | Samma |
 | **Filmad person** | Fast kamera, grön bakgrund, stilla i varje ankare | Som inspelat | 0 krediter. Inspelningstid inte mätt | Rättning mot ankaret i gamla (gamla: services/studio-worker/pipelines/snabblage/lib/ankare.mjs:37-49) | Uppladdning, snitt vid ankare. Friläggning, mask, kortspår |
 
-- **Ankarbilder** görs i studion ur de tre godkända referensbilderna, som ett eget jobb. Det blir tretton per dealer, kamera och ljus: fem ankare och åtta landningar ([klippmetoden](klippmetoden.md), avsnitt 4 och 5). Casino gör dem en gång per person och kamera (casino: personen/README.md:141). De kostar 6–13 krediter styck (casino: .claude/skills/runway/SKILL.md:62), cirka 111 krediter för alla tretton (skattning), och ingår inte i tabellen nedan. Saknas referensbilderna är metoden grå och säger varför.
+- **Ankarbilder** görs i studion ur de tre godkända referensbilderna, som ett eget jobb. Före rörelsepaketet var de räknade till tretton per dealer, kamera och ljus, och antalet räknas om när köpet planeras (6.8; [klippmetoden](klippmetoden.md), avsnitt 4 och 5). Casino gör dem en gång per person och kamera (casino: personen/README.md:141). De kostar 6–13 krediter styck (casino: .claude/skills/runway/SKILL.md:62), cirka 111 krediter för alla tretton (skattning), och ingår inte i tabellen nedan. Saknas referensbilderna är metoden grå och säger varför.
 - **Friläggningen är det tyngsta.** Filmen har grön bakgrund. Dealern ska klippas ut och få en mask, och kortets läge behövs i varje bildruta. Casinos friläggning följer inte med (malbild/scenytan.md:232). Casinos `kortfoljd.ts` följer med, för 6.5 behöver den för att räkna fram kort 2–7 ur film.
 
 ### Kostnad och tid
@@ -166,15 +166,15 @@ RIKTNING    ut eller in, bara för marker och försäkring. Här efter strängen
 | Rad | Betyder |
 |---|---|
 | Din första: `A2.3-P2H1C1-A2.3overlapp` | Kort 1 till plats 2, hand 1. Ur skon, tillbaka till skon |
-| **Grundformen:** `GIV A2.3-P2H1C1-A2.3` | Grundklippet: ett helt klipp från skon till skon. Banken i games har 89 sådana hela givar (räknat), men på casinos kortplatser. Kort 2–7 räknas fram, och vägen hem på games platser är ny kod (`harled.ts`) |
+| **Grundformen:** `GIV A2.3-P2H1C1-A2.3` | Grundklippet: ett helt klipp från skon till skon. Banken i games har 89 sådana hela givar (räknat), men på casinos kortplatser. Rörelsepaketet från 30 december har korten till hand 1 och 2 på games platser, med vägen hem ([rorelsepaketet](../etapp-5/rorelsepaketet.md)) |
 | **En variant:** `GIV A2.3-P2H1C1-A2.3-tappa-kort` | Samma klipp med ett slutord. Utan slutord är klippet grundklippet |
 | **Snabbspåret:** `GIV A2M-P2H1C1-A2M` | Samma kort, men nästa kort dras på hemvägen: överlapp. Så är games givar byggda (games: dokumentation/rorelser/RORELSESCHEMA.md:15-21) |
 | `GIV A2.3-A2M` | Drar första kortet ur skon, bara före ett överlapp. Inget kort läggs, så placeringen är tom |
 | `DELNING A1-P4H2C1-A2.3` | Delar paret på plats 4 till hand 2 |
-| Casinos, ditt beslut 2 december 2026: `GIV A2M>A3P2C1` | Samma kort, ut till bordet. Hemvägen är ett eget klipp (casino: dockan/rorelsekatalog.json:10). Formen står kvar tills du har svarat på fråga 7 i målbilden, men inga nya klipp görs så |
+| Casinos, ditt beslut 2 december 2026: `GIV A2M>A3P2C1` | Samma kort, ut till bordet. Hemvägen är ett eget klipp (casino: dockan/rorelsekatalog.json:10). Formen står kvar tills du har svarat på fråga 7 i målbilden, men ingen ny köpt film görs så. Rörelsepaketet har sådana klipp |
 
 - **Skrivsättet är avgjort** (ledarens avgörande 30 december, efter ditt förslag): stadium, ingångsankare, placering, utgångsankare och vid behov bindestreck och ett ord. Ordet *överlapp* skrivs inte ut. Med överlapp är handen redan i handbytet med nästa kort när klippet slutar, inte vid skon. Då blir båda ankarna A2M, och nästa giv börjar där.
-- **A3 med en placering är en landning, handen vid kortet.** Den får en ankarbild men är aldrig från eller till i ett nytt klipp. Den äldre formen, där ett klipp slutar vid kortet, är tillåten tills fråga 7 i målbilden är besvarad.
+- **A3 med en placering är en landning, handen vid kortet.** Den får en ankarbild men är aldrig från eller till i ny köpt film. Den äldre formen, där ett klipp slutar vid kortet, är tillåten tills fråga 7 i målbilden är besvarad, och rörelsepaketet har sådana klipp.
 - **Givarna som krävs slutar vid skon** (49 vid frysningen). Överlapp gäller bara när ett kort läggs och klippet slutar i A2M. Det finns bara på de extra givarna (14 vid frysningen).
 - **Raden räknas alltid ur fälten.** Den skrivs aldrig för hand och används aldrig som nyckel: den är ett namn för människor, och två vilor kan få samma rad. Slutordet är små bokstäver a–z, siffror och bindestreck, utan å, ä och ö. Klippkortets namn står alltid bredvid. Provet kräver bara att radens egna fält går fram och tillbaka.
 - **Handen skrivs alltid ut**, också hand 1. Casino skriver bara hand 2–4 (casino: dockan/rorelseschema.ts:54-58). Casinos A1S finns bara för äldre filmer och skrivs A1 (casino: dockan/README.md:247, casino: dockan/rorelseschema.ts:16).
@@ -346,7 +346,7 @@ En fråga är öppen, och den stoppar inte arbetet. Förvalet byggs tills du sä
 
 | Nr | Fråga | Byggs om du inte svarar |
 |---:|---|---|
-| 7 | Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar ditt beslut 2 december (klippmetoden, avsnitt 4) | De står kvar. Nya klipp görs ändå som hela givar, från skon till skon |
+| 7 | Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar ditt beslut 2 december (klippmetoden, avsnitt 4). Ditt rörelsepaket använder båda | De står kvar. Ny köpt film görs ändå som hela givar, från skon till skon |
 
 Två saker som bara stod här är inga frågor till dig längre. De är ledarens förval, står i målbildens tabell *Ledarens förval*, och du kan ändra dem:
 

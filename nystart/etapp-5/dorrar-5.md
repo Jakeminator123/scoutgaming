@@ -1,12 +1,12 @@
 # Etapp 5: ytornas behov mot kärnans dörrar
 
-**Slutsats.** Etapp 4 täcker nästan allt. Ytorna använder 130 funktioner och typer ur kärnan (räknat): 115 finns, 6 är beställda av steg 1 och 2, 6 behöver en ändring och 3 saknas. Det blir elva små beställningar till steg 2 till 7 (del 2). Ingen kräver en ny tabell. Planerna är rättade efter tre granskningar, och 30 december kom ägarens nya beslut och två underlag in: kartan över klippen, klippmetoden och de sex reglerna om scen och bolag. Samma dag kom ägarens svar på sju frågor och ledarens avgöranden. Etappen är 65 PR:er, sju fler efter rörelsepaketet 30 december. 21 är inne på `main`, och läget står i del 4. 27 av de 40 som syns behöver varken spelbordet eller spelservern (räknat, del 4).
+**Slutsats.** Etapp 4 täcker nästan allt. Ytorna använder 130 funktioner och typer ur kärnan (räknat): 115 finns, 6 är beställda av steg 1 och 2, 6 behöver en ändring och 3 saknas. Det blir elva små beställningar till steg 2 till 7 (del 2). Ingen kräver en ny tabell. Planerna är rättade efter tre granskningar, och 30 december kom ägarens nya beslut och två underlag in: kartan över klippen, klippmetoden och de sex reglerna om scen och bolag. Samma dag kom ägarens svar på sju frågor och ledarens avgöranden. Etappen är 65 PR:er, sju fler efter rörelsepaketet 30 december. 22 är inne på `main`, och läget står i del 4. 27 av de 40 som syns behöver varken spelbordet eller spelservern (räknat, del 4).
 
 | | |
 |---|---|
 | Gäller före | `plan-5-0.md` till `plan-5-3.md` i samma mapp |
 | Stämt mot | [etapp 4:s dörrar](../etapp-4/dorrar.md), 29 december 2026 klockan 21.44, och koden för steg 1 och 2 klockan 21.20 |
-| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. 21 leveranser ligger på `main` (30 december), se del 4. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
+| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. 22 leveranser ligger på `main` (30 december), se del 4. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
 | Underlag 30 december | [studio-och-kort](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och [scen-och-bolag](../malbild/scen-och-bolag.md) |
 | Tal | **Räknat** ur planerna om inget annat står. Inga tal här är mätta i drift |
 
@@ -238,7 +238,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 
 | Våg | Kräver av etapp 4 | Går in | Det ägaren ser |
 |---|---|---|---|
-| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F5, F5b, F9, F13, F14a, PR 1 och PR 2b. **Byggs:** 5.1 F14, F15a och F15 (rörelsepaketet). **Kvar:** 5.1 A, PR 4a, F10 och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
+| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F5, F5b, F9, F13, F14a, F14 (paketintaget), PR 1 och PR 2b. **Byggs:** 5.1 F15a och F15 (paketets kontrakt och vägar) och F10 (bakningen). **Kvar:** 5.1 A, PR 4a och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
 | 2 | Steg 1 och 2, som är inne | 5.1 F6, F7 och F12 är inne. F8 väntar också på 5.1 F15 | Inget nytt |
 | 3 | Steg 4 är inne. Steg 7 del B är inne | 5.0 PR 2 och PR 2b är inne, med bolagets provkonto | 404-sidan. Provkontona finns |
 | 4 | Steg 3 och 5 | **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid: 5.2 PR 2, 5.1 F11 och PR 3a, och 5.1 F16 när en leverans behöver rörelsepaketets filer i molnet | Inloggning, rollval och studions fem steg. Lobbyn |
@@ -247,7 +247,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | 6 | Steg 6, och steg 7 del A | 5.1 PR 6a, sedan PR 6b och PR 8 | En hel hand i studion, med docka och med film |
 | 7 | Steg 7 | 5.2 PR 1, PR 3, **PR 4a: första handen**. Sedan PR 4b och PR 6, sedan PR 6b och PR 7. Sist 5.3 PR 7 | Spela själv, först platt, sedan med docka och film. Byta bakgrund och bord |
 
-Räknat: 65 PR:er, varav 40 syns och 25 är förarbeten. Sju kom med rörelsepaketet 30 december: 5.1 F14a, F14, F15a, F15, F5b och F16, och 5.1 PR 4 delad i 4a och 4b ([rorelsepaketet.md](rorelsepaketet.md)). Före det var det fyra fler än 29 december: 5.1 PR 5d och 5e (kartan), 5.1 F13 (härledningen: kort 2 till 7 ur kort 1, och marker in som marker ut baklänges) och 5.2 PR 6b (spelarens val av bakgrund och bord). F13 går efter F9, bredvid F5 och före F10, och 5.1 PR 5c väntar på den. Omkring 46 900 rader med prov (skattat): 41 000 från 29 december, 3 400 ur underlagen och reglerna 30 december och 2 500 ur rörelsepaketet. Av dem är 2 640 flyttad kod (räknat på games `4819a13`). Telefonprovet (5.1 A) ligger utanför repot. Den lilla uppföljningen i förplan 5.3, som ger visningens *Nytt spel* de tre raderna, är inte räknad här.
+Räknat: 65 PR:er, varav 40 syns och 25 är förarbeten. Sju kom med rörelsepaketet 30 december: 5.1 F14a, F14, F15a, F15, F5b och F16, och 5.1 PR 4 delad i 4a och 4b ([rorelsepaketet.md](rorelsepaketet.md)). Före det var det fyra fler än 29 december: 5.1 PR 5d och 5e (kartan), 5.1 F13 (härledningen: kort 2 till 7 ur kort 1, och marker in som marker ut baklänges) och 5.2 PR 6b (spelarens val av bakgrund och bord). F13 är inne. Rörelsepaketet har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först i 5.1 PR 5c. Omkring 46 900 rader med prov (skattat): 41 000 från 29 december, 3 400 ur underlagen och reglerna 30 december och 2 500 ur rörelsepaketet. Av dem är 2 640 flyttad kod (räknat på games `4819a13`). Telefonprovet (5.1 A) ligger utanför repot. Den lilla uppföljningen i förplan 5.3, som ger visningens *Nytt spel* de tre raderna, är inte räknad här.
 
 | Del | PR:er | Syns | Förarbeten |
 |---|---:|---:|---:|
@@ -325,10 +325,10 @@ Räknat efter våg 1, med förarbetena.
 
 | Sak | Varför |
 |---|---|
-| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1 till 4, filerna i steg 5 och delar av steg 7 ligger på `main` (30 december). Publiceringen och spelbordet byggs. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.2 PR 0 |
+| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1 till 4, filerna i steg 5 och delar av steg 7 ligger på `main` (30 december). Publiceringen byggs, och spelbordet väntar på den. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.2 PR 0 |
 | Om film med mask går på telefon | Provet är klart på dator, och på en iPhone i det största formatet: bilden är genomskinlig och filmen startar själv ([sidoprov/telefon-resultat.md](sidoprov/telefon-resultat.md)). Kvar att mäta: de två mindre formaten och en enkel Android. Faller det väljs ett annat format, och *Prova egna filmklipp* byggs ändå. Ingenting av filmen stryks utan ägaren |
 | Dockans väg | Sidoprovet är klart: den neutrala dockan går att baka och spela, efter fyra utbytta uttryck. 5.1 F10 gör ändringen |
-| Raderna | Skattade, och totalen räcker som skattning. 5.1 PR 4 är delad i 4a (900) och 4b (950) efter rörelsepaketet. 5.2 PR 3 ligger på gränsen. 5.1 F9 blev 2 700 rader med prov, över riktmärket |
+| Raderna | Skattade, och totalen räcker som skattning. 5.1 PR 4 är delad i 4a (900) och 4b (950) efter rörelsepaketet. 5.2 PR 3 ligger på gränsen. 5.1 F9 blev 2 700 rader med prov och F14 omkring 2 900, båda över riktmärket |
 | Antalen klipp, klippkort, handlingar och kortplatser | Nivå 1 till 3 i games är grunden (ägarens svar 30 december). Fler nivåer och klipp är öppet, och ägaren ser över dem. Talen gäller games vid frysningen och räknas om vid nästa intag |
 | Hur bolagets val av bakgrund och bord når bordet | Kolumnerna kommer i etapp 4 steg 5 del D, som också ger `Spelversion` fälten `backgroundId` och `tableDesignId`. Om bordet visar valet redan i 5.2 PR 6 eller först i PR 6b är inte utskrivet |
 | Namn och argument på läsningen av valen (5.1 F7) | Avgjort i F7: `lasBolagsval(db, operatorId, adress)` tar bolagets id och läser tilldelningarna själv. Spelets meny tar id:t ur spelets version och behöver ingen rätt hos bolaget. Alla fyra läsningarna tar `adress`, som gör en fil till en adress. Kvar: bara en dealer med status `ready` ska vara ett nytt val (inte `draft` eller `retired`), och det villkoret läggs här och i publiceringens dörr i samma leverans, under *Kräver* för 5.3 PR 3a |

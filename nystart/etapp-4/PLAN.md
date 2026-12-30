@@ -1,6 +1,6 @@
 # Etapp 4, steg 3 till 7: samlad plan
 
-**Slutsats: planerna går att bygga efter, och 69 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: publiceringen och spelbordet byggs i arbetskopior.
+**Slutsats: planerna går att bygga efter, och 69 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: publiceringen byggs i en arbetskopia, och spelbordet väntar på den.
 
 - Detaljerna står i [dorrar.md](dorrar.md) och `plan-3.md` till `plan-7.md`. Säger de olika gäller `dorrar.md`. Svaret på varje fynd står i `slut.json`.
 - Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-4-bolag/`, `steg-5-filer/` och `steg-7-a/`.
@@ -17,7 +17,7 @@
 | **4 del 0 och A till C** (konton, `grund/konton`) | 8 av 15 | På `main` (#1359). |
 | **4 del D och E** (bolagen) | 7 av 15 | På `main` (#1369). |
 | Resten av **5** (publiceringen, del C till F) | 10 av 15 | Byggs i en arbetskopia. |
-| **6 Spelbordet** | 15 | Del 0, A till D och F byggs mot minneslagret i en arbetskopia. Proven som behöver ett utlagt spel, och stegets PR, väntar på publiceringen. |
+| **6 Spelbordet** | 15 | En första körning mot minneslagret finns i en arbetskopia. Resten, och stegets PR, väntar på publiceringen. |
 | Resten av **7** | 6 av 10 | Inte påbörjat. |
 
 - **69 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, steg 4, 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
@@ -52,7 +52,7 @@ Fall som inte tas in är strukna med skäl, täcks av ett nytt prov eller hör t
 | Omgång | Byggs samtidigt | Börjar när |
 |---|---|---|
 | Inne | Steg 1, steg 2, steg 3, steg 4, steg 5 filer och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
-| B | Steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Båda byggs nu i arbetskopior. Läggs om på `main` före sin PR. |
+| B | Steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Publiceringen byggs nu. Spelbordet har en första körning och väntar på den. Båda läggs om på `main` före sin PR. |
 | C | Steg 6 mot databasen. Bredvid: steg 7 del A. | Steg 3 och publiceringen är inne |
 | D | Steg 7: spelservern, avbilden och en hel hand genom kanalen | Steg 6 är inne |
 
@@ -93,7 +93,7 @@ Skattningar, 1 till 5.
 | 2 | Spelaren får ett fel fast insatsen är lagd, och klienten lägger den en gång till. | 3 | 5 | Samma `commandId` ger det sparade svaret. Provet finns i steg 7, och kravet på klienten går till etapp 5. |
 | 3 | En rutt glömmer att pröva vem som frågar. Då kan ett annat bolags pengar synas. | 3 | 5 | Läsningarna kräver ett bevis som bara prövningen ger. En skrivning utan omläsning rullas tillbaka. En ny funktion utan nekat prov fäller provet. |
 | 4 | Det globala låset finns kvar till steg 8 och döljer att ett finare lås saknas. | 4 | 4 | Proven av lås körs också utan det globala låset och ska ses falla. |
-| 5 | Publiceringen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordet byggs innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
+| 5 | Publiceringen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordets första körning är gjord innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
 
 ## Det ledaren måste avgöra
 
