@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "referensMm": 1730,
+  "profiler": {
+    "man": { "langd": 162, "handrygg": 98, "bredd": 89, "tjocklek": 35, "fingerbredd": 18 },
+    "prov70": { "langd": 162, "handrygg": 92, "bredd": 89, "tjocklek": 35, "fingerbredd": 18 },
+    "kvinna": { "langd": 153, "handrygg": 92, "bredd": 84, "tjocklek": 33, "fingerbredd": 17 }
+  }
+}
