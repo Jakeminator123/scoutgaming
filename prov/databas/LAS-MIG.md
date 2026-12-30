@@ -30,7 +30,7 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 - Köraren godtar bara en hel körning. Ett överhoppat, avbrutet eller `todo`-märkt prov, noll filer och en fil utan prov är fel.
 - En provfil avslutar aldrig sig själv med `process.exit()`. Då saknas Nodes summering av filen, och den räknas som röd.
 - Utfallet läses ur Nodes händelser i `utfall.ts`, aldrig ur det som proven skriver ut.
-- Ett prov får ta 5 minuter och hela körningen 9. Felet säger vilka filer som inte blev klara.
+- Ett prov får ta 5 minuter och hela körningen 9 i CI och 25 på en egen dator. Felet säger vilka filer som inte blev klara.
 - Dödas en körning städar nästa start klustret som blev kvar.
 
 ## Det mappen aldrig gör

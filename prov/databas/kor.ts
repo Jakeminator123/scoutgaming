@@ -16,7 +16,11 @@ import { kravHelKorning, type Utfall } from './utfall.ts';
 
 const PAKET = '@scout/prov-databas';
 const HOPPA_OVER = new Set(['node_modules', '.next', 'dist', '.git', '.vercel', '.claude', 'nystart']);
-const LANGSTA_TID = 540_000;
+/**
+ * Längsta tid för hela körningen. I CI är den kortare än jobbets tio minuter, så att filen som hänger får ett namn.
+ * På en egen dator går flera arbetskopior ofta samtidigt, och samma prov tar då flera gånger så lång tid.
+ */
+const LANGSTA_TID = process.env.CI ? 540_000 : 1_500_000;
 /** Gäller varje prov för sig. Node avbryter annars aldrig ett prov som väntar på något som inte kommer. */
 const LANGSTA_PROV = 300_000;
 
