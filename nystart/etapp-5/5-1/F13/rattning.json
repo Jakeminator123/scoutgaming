@@ -1,0 +1,29 @@
+{
+  "fynd": 3,
+  "atgardade": [
+    {
+      "id": "en:F13-1",
+      "hur": "Stämmer. TOPPAR i omvag.ts börjar på 4, så omvägen är som störst minst fyra rutor före landningen. Mätt igen mot games riktiga spår, 196 lägen i hel giv och 196 i överlapp: inget nekas, kortets sista steg är högst 20 mm (förut 48) och 20 mm eller mer i 1 läge (förut 14). Högsta farten ut är oförändrad, 61 mm per ruta. Nytt prov i omvag.test.ts: sista steget är högst en femtedel av omvägen. Det faller med 2 och med 3. Gränsen i harled.test.ts är halverad, från 0,75 till 0,375 gånger omvägen per ruta."
+    },
+    {
+      "id": "en:F13-2",
+      "hur": "Stämmer. Ny intern fil hemvag.ts prövar höger hands ben mot skons mått och mot vänster hands ben i varje ruta på vägen hem. Går handen för nära tonas flytten bort fortare, en ruta i taget och aldrig på färre än åtta rutor. Räcker inte det nekas målet i klartext. Gränsen är 30 mm mellan händernas ben och 20 mm till skon, eller källans eget avstånd när det är mindre. Mätt mot riktiga spår: de sju korten till plats 1 hand 4 i hel giv går nu 31 till 36 mm från vänster hand (förut 1 till 8) och minst 29 mm från skon (förut inne i den). Handens högsta fart på vägen hem är oförändrad, 35 mm per ruta. Överlappets två trängsta lägen, kort 6 och 7 till samma plats, får också luft. Nya prov i hemvag.test.ts, bland dem en källa vars hemväg går nära skon och ett mål som nekas."
+    },
+    {
+      "id": "en:F13-3",
+      "hur": "Stämmer. flyttaKort nekar en källa utan handbyte om spåret inte visar att kortet lämnar skon efter landningen (leavesShoe). Det stoppar både den hela given utan handbyte och dealerns kort 2, och även ett spår utan leavesShoe. kontroll.ts ger samma brist, men bara för kort till en plats: dealerns kort 2 är en riktig inspelning utan handbyte och måste gå att spara. Prov för båda fallen i harled.test.ts och kontroll.test.ts. LAS-MIG.md är ändrad."
+    }
+  ],
+  "avvisade": [],
+  "prov": "38 fall i innehall/rorelser, alla gröna. Tolv ändringar som bryter de nya reglerna prövades en i taget. En slank igenom först, skons tak, och fick ett eget prov. Nu fälls alla.",
+  "kvar_for_ledaren": [
+    "Vägen hem är räknad, inte sedd. Bara höger hand prövas mot skon och vänster hand, inte underarmen, filten eller andra kort. F10 tittar på plats 1 hand 4 kort 7 först, i båda vägarna hem.",
+    "På vägen ut prövar koden inte händerna mot varandra eller mot skon. En mätning från ruta 25 till landningen, hel giv mot riktiga spår, gav inget läge under gränserna.",
+    "5a: ett överlapp måste bära leavesShoe, rutan där nästa kort lämnar skon, räknad i det hopsatta klippet. Annars nekas det som källa. En hel giv till en plats måste bära handbytets ruta.",
+    "hopsattning.json och del-harledningen.json säger att koden inte märker när dealerns kort 2 används som källa. Det gäller inte längre.",
+    "Mätningen av överlappen är gjord i spårens egen takt, inte i games tempo. Den görs om när tempot sätts i 5a.",
+    "Flera agenter skriver sina loggar i samma kladdmapp med samma filnamn. Den första körningens loggar blandades med en annan arbetskopias och räknas inte. Kontrollen och bygget kördes om med loggar i en egen mapp. Ge varje led en egen mapp."
+  ],
+  "kontroll": "npm run kontroll: grön, slutkod 0. 752 prov, varav 751 gröna och 1 tillåtet överhoppat (storlek per commit, som kräver en basgren), och 696 databasprov i 79 filer. Efteråt är bara det här kvittot ändrat.",
+  "bygg": "npm run bygg: grön, slutkod 0."
+}

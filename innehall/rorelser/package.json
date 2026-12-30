@@ -1,0 +1,14 @@
+{
+  "name": "@scout/innehall-rorelser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./format": "./format.ts",
+    "./kontroll": "./kontroll.ts",
+    "./harled": "./harled.ts"
+  },
+  "dependencies": {
+    "@scout/innehall-bord": "0.0.0"
+  }
+}
