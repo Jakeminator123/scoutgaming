@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import { after, test, type TestContext } from 'node:test';
 import type { Aktor, Ratt } from '@scout/grund-bolag';
 import { kravBehorighet, lasBolagEnsam } from '@scout/grund-bolag';
-import { SakertFel, type Tx } from '@scout/grund-databas';
+import { SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { ID } from '@scout/prov-fixtur';
 import { PubliceringsFel } from '../fel.ts';
 import {
-  type Andring, kravNyckel, kravRevision, kravSpel, lasSpel, medLagringsfel, oppnaBolag, sparaSpel, stadatNamn, tolkaId,
+  type Andring, kravNyckel, kravRevision, kravSpel, lasSpel, medLagringsfel, oppnaAlla, oppnaBolag, sparaSpel, stadatNamn, tolkaId,
 } from '../lagring/gemensamt.ts';
 import { SPELBART } from '../lagring/spelbart.ts';
-import { avtryck, type Behorighetsrad, egenScen, journalen, laser, provaJournalfel, provaRader, skriver, utfall, varld } from './hjalp.ts';
+import {
+  avlyssnad, avtryck, type Behorighetsrad, egenScen, journalen, laser, provaJournalfel, provaRader, skriver, utfall, varld,
+} from './hjalp.ts';
 
 const { a: A, b: B, avstangt } = ID.bolag;
 const { oppet, pausat, borttaget, bOppet } = ID.spel;
@@ -164,6 +166,58 @@ test('en skrivning utan bolagets lås nekas', async () => {
     }), { name: 'PubliceringsFel', kod: 'lagring' }, vad);
   }
   assert.deepEqual(await avtryck(v), fore);
+});
+
+test('oppnaAlla tar alla bolagslås i id-ordning, sedan kontots, och prövar rätten en gång', async () => {
+  const utvecklare = await v.aktor('scout', 'utvecklare');
+  const { pool, satser, varden } = avlyssnad(v.webb);
+  const osorterade = [avstangt, B.toUpperCase(), A, B, OKANT];
+  await transaktion(pool, (tx) => oppnaAlla(tx, utvecklare, osorterade, 'spel.publicera'));
+  const platser = (text: string): number[] => satser.flatMap((sql, nr) => (sql.includes(text) ? [nr] : []));
+  const lasen = platser('pg_advisory_xact_lock(1, ');
+  // Ett lås per bolag, och ett okänt id låses också: det kan bli ett bolag medan någon väntar.
+  assert.deepEqual(lasen.map((nr) => varden[nr]![0]), [A, B, avstangt, OKANT].sort());
+  const [kontot, ...fler] = platser('FROM identity.accounts');
+  assert.ok(kontot !== undefined && kontot > lasen.at(-1)!, 'kontot låses efter alla bolag');
+  assert.deepEqual(fler, [], 'rätten prövas en gång');
+});
+
+test('efter oppnaAlla går varje bolag i listan att spara i, också ett avstängt, men inget annat', async (t) => {
+  const egen = await varld(t);
+  const utvecklare = await egen.aktor('scout', 'utvecklare');
+  await egen.admin.query("UPDATE identity.operators SET status = 'suspended' WHERE id = $1", [B]);
+  const namnge = (tx: Tx, operatorId: string, gameId: string) =>
+    kravSpel(tx, { operatorId, gameId }).then((spel) => sparaSpel(tx, utvecklare, spel, { namn: 'Bytt namn' }, RAD));
+  assert.equal(await utfall(() => skriver(egen, (tx) => oppnaBolag(tx, utvecklare, B, 'spel.publicera'))), 'nekad');
+  const namnen = await skriver(egen, async (tx) => {
+    await oppnaAlla(tx, utvecklare, [B, A], 'spel.publicera');
+    return [(await namnge(tx, A, oppet)).namn, (await namnge(tx, B, bOppet)).namn];
+  });
+  assert.deepEqual(namnen, ['Bytt namn', 'Bytt namn']);
+
+  const fore = await avtryck(egen);
+  assert.equal(await utfall(() => skriver(egen, async (tx) => {
+    await oppnaAlla(tx, utvecklare, [A], 'spel.publicera');
+    await namnge(tx, B, bOppet);
+  })), 'lagring', 'ett bolag utanför listan');
+  assert.deepEqual(await avtryck(egen), fore);
+});
+
+test('oppnaAlla nekar alla utom den som har rätten för alla bolag, också med tom lista, och öppnar då inget', async () => {
+  const alla = (aktor: Aktor, ids: readonly string[]) => utfall(() => skriver(v, (tx) => oppnaAlla(tx, aktor, ids, 'spel.publicera')));
+  const [chef, lasare, spelare] = [await v.aktor('scout', 'chef'), await v.aktor('aLasare'), await v.aktor('a1')];
+  for (const ids of [[], [A]]) {
+    for (const aktor of [aAdmin, lasare, spelare, chef]) assert.equal(await alla(aktor, ids), 'nekad', `${aktor.slag}, ${ids.length}`);
+    assert.equal(await alla(await v.aktor('scout', 'utvecklare'), ids), 'ja');
+  }
+  // Den som fångar nejet kan ändå inte spara.
+  await assert.rejects(skriver(v, async (tx) => {
+    assert.equal(await utfall(() => oppnaAlla(tx, chef, [A], 'spel.publicera')), 'nekad');
+    await sparaSpel(tx, chef, await kravSpel(tx, { operatorId: A, gameId: oppet }), { namn: 'Utan rätt' }, RAD);
+  }), { name: 'PubliceringsFel', kod: 'lagring' });
+  // En läsande transaktion har inga lås.
+  const utvecklare = await v.aktor('scout', 'utvecklare');
+  assert.equal(await utfall(() => laser(v, (tx) => oppnaAlla(tx, utvecklare, [A], 'spel.publicera'))), 'lagring');
 });
 
 test('SPELBART: aktivt bolag, öppet spel, en version och en känd speltyp', async (t) => {

@@ -4,7 +4,7 @@ import { fork } from 'node:child_process';
 import { join } from 'node:path';
 import process from 'node:process';
 import { provaAdress } from '@scout/grund-databas';
-import type { Adresser, Databas } from './typer.ts';
+import type { Databas } from './typer.ts';
 
 const PROGRAM = join(import.meta.dirname, '../../databas/starta.ts');
 const LANGSTA_START = 120_000;
@@ -32,29 +32,30 @@ export function kravEgenDator(adress: string): string {
 }
 
 /** Meddelandet från databasens process. Varje adress prövas innan något ansluter. */
-export function lasBesked(ra: unknown): Adresser {
-  const { migrator, webb, studio, ca } = (ra ?? {}) as Record<string, unknown>;
-  if (typeof migrator !== 'string' || typeof webb !== 'string' || typeof studio !== 'string' || typeof ca !== 'string' || ca === '') {
+export function lasBesked(ra: unknown): Omit<Databas, 'slut' | 'stang'> {
+  const { migrator, webb, studio, dealerworker, ca } = (ra ?? {}) as Record<string, unknown>;
+  if ([migrator, webb, studio, dealerworker, ca].some((varde) => typeof varde !== 'string' || varde === '')) {
     throw new Error('Databasens besked saknar en adress eller certifikatet.');
   }
-  for (const [roll, adress] of Object.entries({ migrator, webb, studio })) {
+  const adresser = { migrator, webb, studio, dealerworker } as Record<'migrator' | 'webb' | 'studio' | 'dealerworker', string>;
+  for (const [roll, adress] of Object.entries(adresser)) {
     if (provaAdress(kravEgenDator(adress)).roll !== roll) throw new Error(`Databasens adress till ${roll} har en annan roll.`);
   }
-  return { migrator, webb, studio, ca };
+  return { ...adresser, ca: ca as string };
 }
 
 /**
  * Startar en fil som egen process och väntar på dess enda meddelande. Bryts kanalen ska processen städa efter sig och
- * sluta, och då gör den det också när startprogrammet dödas. Utdatan visas inte, bara felen.
+ * sluta, och då gör den det också när startprogrammet dödas. Bara felen visas, om inte visa är sant.
  */
 export async function startaProcess(
   fil: string,
-  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[] },
+  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[]; visa?: boolean },
 ): Promise<{ besked: unknown; slut: Promise<void>; stang(): Promise<void> }> {
   const barn = fork(fil, val.argument, {
     env: val.miljo,
     execArgv: [],
-    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    stdio: ['ignore', val.visa ? 'inherit' : 'ignore', 'inherit', 'ipc'],
     // Annars dödar Windows processen tillsammans med startprogrammet, innan den har städat. Ctrl+C når den inte heller.
     detached: true,
     windowsHide: true,

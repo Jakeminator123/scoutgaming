@@ -15,6 +15,16 @@ export {
 } from './format.ts';
 export { skapaPrivatLager } from './lager.ts';
 export { skapaPubliktLager } from './publikt.ts';
+export {
+  begarRadering,
+  type Foraldralos,
+  foraldralosa,
+  kvarAttRadera,
+  markeraRaderad,
+  type Raderingsrad,
+  sistaTillstandForPerson,
+  skrivGravsten,
+} from './radering.ts';
 export { lasFil, registreraFil } from './register.ts';
 export {
   bestallTillstand,

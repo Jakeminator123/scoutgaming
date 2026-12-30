@@ -3,7 +3,8 @@
 // Bara plus och minus på punkter, så filen går att köra i webbläsaren, i bakningen och i proven. Källan ändras aldrig.
 // Regeln är skriven efter games 4819a13, studio/level-1/giv.ts och rorelser/rack.ts. Vägen hem till skon finns inte där.
 import type { Bordsmatt, HandNr, Kortlage, Plats } from '@scout/innehall-bord/format';
-import type { Arm, Rorelse, Ruta, Spelkort } from './format.ts';
+import { avstand, flyttad, mellan, type Tre } from './flytt.ts';
+import type { Rorelse, Spelkort } from './format.ts';
 import { kvarHem, sokHemvag } from './hemvag.ts';
 import { mjuk, sokOmvag } from './omvag.ts';
 
@@ -15,18 +16,12 @@ export type Kortmal = NyRorelse & {
   readonly lage: Kortlage;
 };
 
-type Tre = [x: number, y: number, z: number];
-
 /** Kortet följer källans vridning, så målet får inte vara vridet mer än så här åt ett annat håll. */
 const MEST_VRIDET = 0.5;
 /** Flytten är borta senast så här många rutor före slutet. */
 const HEMMA_FORE_SLUTET = 2;
 /** Så långt hoppar kortet i rutan när nästa kort ur skon tar över. Samma gräns som i kontroll.ts. */
 const NASTA_KORT = 0.05;
-
-const plus = (p: readonly number[], d: Tre, andel = 1): Tre => [p[0]! + d[0] * andel, p[1]! + d[1] * andel, p[2]! + d[2] * andel];
-const mellan = (a: readonly number[], b: readonly number[]): Tre => [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
-const avstand = (a: readonly number[], b: readonly number[]): number => Math.hypot(...mellan(a, b));
 
 /** Landningens ruta i en källa som går att räkna ur: en inspelad, och en justerad när den som anropar tar en sådan. */
 function inspelad(kalla: Rorelse, tarJusterad = false): number {
@@ -42,28 +37,6 @@ const ur = (kalla: Rorelse, satt: 'flyttat kort' | 'baklänges') => ({ rorelse: 
 function skevt({ l }: Spelkort, vridning: number): number {
   const grader = Math.abs((Math.atan2(l[0]!, l[2]!) * 180) / Math.PI - vridning) % 180;
   return Math.min(grader, 180 - grader);
-}
-
-/**
- * Rutan med höger hand och kortet flyttade. Armbågen följer med halva vägen. Når armen längre än i källan följer axeln med
- * åt handledens håll och drar med sig den andra axeln, så att bredden mellan dem står kvar.
- */
-function flyttad(ruta: Ruta, d: Tre): Ruta {
-  const { R, L, card } = ruta;
-  const w = plus(R.w, d);
-  const arm: Arm = { ...R, w, p: R.p.map((p) => plus(p, d)), e: plus(R.e, d, 0.5) };
-  const ny: Ruta = { ...ruta, R: arm, ...(card ? { card: { ...card, c: plus(card.c, d) } } : {}) };
-  const nar = avstand(R.s, w);
-  const mer = nar - avstand(R.s, R.w);
-  if (mer <= 1e-8) return ny;
-  const steg = mellan(R.s, w).map((x) => (x / nar) * mer) as Tre;
-  const s = plus(R.s, steg);
-  const bredd = avstand(R.s, L.s);
-  return {
-    ...ny,
-    R: { ...arm, s, e: plus(arm.e, steg, 0.5) },
-    L: { ...L, s: plus(s, mellan(s, L.s), bredd / avstand(s, L.s)) },
-  };
 }
 
 /**

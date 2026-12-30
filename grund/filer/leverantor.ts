@@ -1,9 +1,9 @@
 // Internt: det som det privata och det publika lagret gör likadant mot leverantören. Tidsgränser, prövning av posten,
-// nyckeln och svaret, och felens diagnos utan text och adress.
+// nyckeln och svaret, borttagningen, och felens diagnos utan text och adress.
 import { createHash } from 'node:crypto';
 import { FilFel } from './fel.ts';
-import { FILTYPER, type Filpost, provaFilpost, STORSTA_FIL } from './format.ts';
-import type { Lagerval, Leverantorsfel } from './typer.ts';
+import { FILTYPER, type Filpost, lasFilsokvag, provaFilpost, STORSTA_FIL } from './format.ts';
+import type { Fil, Lagerval, Leverantorsfel } from './typer.ts';
 
 /** Millisekunder. fil gäller att spara och hämta, metadata också borttagning. */
 export const TIDSGRANS = { fil: 60_000, metadata: 15_000 } as const;
@@ -20,6 +20,12 @@ export type Grans = {
   bit(): void;
   slut(): void;
 };
+
+/** 15 sekunder för ett anrop som inte bär någon fil. */
+export function metadatagrans(avbryt: AbortSignal | undefined): AbortSignal {
+  const tid = AbortSignal.timeout(TIDSGRANS.metadata);
+  return avbryt ? AbortSignal.any([avbryt, tid]) : tid;
+}
 
 /** 60 sekunder för hela filen. */
 export function helgrans(avbryt: AbortSignal | undefined): Grans {
@@ -65,6 +71,31 @@ export function kravNyckel(val: Lagerval): string {
   const nyckel = val.nyckel();
   if (!nyckel?.trim()) throw new FilFel('lagring');
   return nyckel;
+}
+
+/**
+ * Delarna i sökvägen till en fil som ska bort. Bara vår egen form godtas, och bara en fil i det här lagret: fel lager hittar
+ * inget, och hade annars svarat att filen är borta fast den ligger kvar i det andra.
+ */
+export function kravBorttagning({ path, store }: Pick<Fil, 'path' | 'store'>, lager: Filpost['store']): NonNullable<ReturnType<typeof lasFilsokvag>> {
+  const delar = lasFilsokvag(path);
+  if (!delar || store !== lager) throw new FilFel('ogiltigt');
+  return delar;
+}
+
+/** Tar bort filen, och läser sedan att den är borta. Sökvägen, lagret och nyckeln är redan prövade. */
+export async function taBortHos(val: Lagerval, path: string, nyckel: string, avbryt: AbortSignal | undefined): Promise<void> {
+  try {
+    const klient = await val.klient();
+    kravInteAvbruten(avbryt);
+    await klient.del(path, { nyckel, abortSignal: metadatagrans(avbryt) });
+    kravInteAvbruten(avbryt);
+    if (await klient.head(path, { nyckel, abortSignal: metadatagrans(avbryt) })) throw new FilFel('lagring');
+  } catch (fel) {
+    rapportera(val, fel);
+    kravInteAvbruten(avbryt);
+    throw somFilFel(fel);
+  }
 }
 
 const VARD = {

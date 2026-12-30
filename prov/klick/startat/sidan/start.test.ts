@@ -2,6 +2,7 @@
 // Allt som startar webben ligger här. Två filer som bygger webben samtidigt förstör för varandra.
 // Lösenorden finns bara i minnet. Inget fel får visa dem, inte heller ett fel från Playwright.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import process from 'node:process';
@@ -16,7 +17,11 @@ import {
 } from '../../startprogram/matris.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
 import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
+import { provaChefensBolag, provaEraSpel, provaNekade, provaOkantBolag } from './bolagen.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
+import {
+  EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
+} from './registreringen.ts';
 
 const svarar = (port: number): Promise<boolean> =>
   new Promise((klar) => {
@@ -27,7 +32,7 @@ const svarar = (port: number): Promise<boolean> =>
   });
 
 const igang = await startaAllt();
-const { adress, konton, databas, ytor, slut, stang } = igang;
+const { adress, konton, databas, ytor, dealerworker, slut, stang } = igang;
 after(stang);
 const [scout, bolagets] = konton;
 assert.ok(scout && bolagets);
@@ -569,11 +574,13 @@ test('utan utlagda spel är lobbyn tom på båda adresserna, och ett okänt bola
     assert.ok(html.includes(ord), `${vag}: ${ord}`);
     assert.equal(html.includes(TOMT), status === 200, vag);
   }
+  const hosBolaget = await oppna(`/spelbolag/${PROVBOLAG.slug}`, await kakaFor(bolagets.namn, bolagets.losenord));
+  assert.match(hosBolaget.html, /Inga spel än</);
 });
 
 test('Logga in beter sig likadant på startsidan och i båda lobbyerna', async () => {
   const lankar = async (vag: string): Promise<number> =>
-    (await (await fetch(`${adress}${vag}`)).text()).match(/<a [^>]*href="\/logga-in/g)?.length ?? 0;
+    (await (await fetch(`${adress}${vag}`)).text()).match(/<a [^>]*href="\/logga-in(?!\/registrera)/g)?.length ?? 0;
   const startsidan = await lankar('/');
   for (const vag of ['/lobby', `/${PROVBOLAG.slug}`]) assert.equal(await lankar(vag), startsidan, vag);
 });
@@ -666,6 +673,221 @@ test('med bolagets konto inne loggar en spelare in från bolagets egen lobby, oc
   assert.deepEqual(utanSidbytet(fel), []);
 });
 
+// Registreringen --------------------------------------------------------------------------------------------------
+
+const REGISTRERA = '/api/konto/registrera';
+/** Statusen, kroppen utan begärans eget nummer, och namnen på kakorna. */
+const svaretPa = async (svaret: Response) => {
+  const { begaran: _, ...kropp } = (await svaret.json()) as Record<string, unknown>;
+  return { status: svaret.status, kropp, kakor: satta(svaret) };
+};
+const registrera = async (namn: string, losenord: string, sok = '') => svaretPa(await skicka(`${REGISTRERA}${sok}`, { namn, losenord }));
+const SKAPAT = { status: 200, kropp: { yta: 'player', vyer: [] }, kakor: ['__Host-spelare'] };
+const UPPTAGET = { status: 409, kropp: { kod: 'upptaget' }, kakor: [] };
+/** Lösenordet till de nya spelarna. Det finns bara i minnet, som de andra. */
+const nyttLosenord = randomBytes(18).toString('base64url');
+
+test('sex samtidiga anrop med samma namn ger ett konto och en startkredit', async () => {
+  const fore = await raknaAllt(pool);
+  const namnen = ['samtidig.prov', 'Samtidig.Prov', 'SAMTIDIG.PROV', 'samtidig.PROV', 'SAMTIDIG.prov', 'sAmTiDiG.pRoV'];
+  const svaren = await Promise.all(namnen.map((namn) => registrera(namn, nyttLosenord, `?bolag=${PROVBOLAG.slug}`)));
+  assert.deepEqual(svaren.toSorted((a, b) => a.status - b.status), [SKAPAT, ...Array.from({ length: 5 }, () => UPPTAGET)]);
+  assert.deepEqual(await lasSparad(pool, 'samtidig.prov'), {
+    konto: { roll: 'player', sprak: 'sv', bolag: PROVBOLAG.slug, valuta: PROVBOLAG.valuta, saldo: STARTKREDIT, status: 'active' }, rader: EN_STARTKREDIT,
+  });
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+});
+
+test('samma begäran igen när svaret har tappats ger ingen startkredit till, och uppgifterna loggar in', async () => {
+  const fore = await raknaAllt(pool);
+  // Utan bolag i adressen är det Scouts spelare. Svaret läses aldrig: för spelaren är det borta.
+  const tappat = await skicka(REGISTRERA, { namn: 'tappad.prov', losenord: nyttLosenord });
+  await tappat.body?.cancel();
+  const sparad = await lasSparad(pool, 'tappad.prov');
+  assert.deepEqual([sparad?.konto.bolag, sparad?.konto.saldo, sparad?.rader], ['scout', STARTKREDIT, EN_STARTKREDIT]);
+
+  // Också med ett annat bolag i adressen. Kontots bolag byts aldrig.
+  for (const sok of ['', `?bolag=${PROVBOLAG.slug}`]) assert.deepEqual(await registrera('tappad.prov', nyttLosenord, sok), UPPTAGET, sok);
+  assert.deepEqual(await lasSparad(pool, 'tappad.prov'), sparad);
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+  assert.deepEqual(await svaretPa(await loggaInMed('tappad.prov', nyttLosenord)), SKAPAT);
+});
+
+test('ett namn som redan finns ger samma nej för en spelares och för Scouts, också med rätt lösenord, och inget sparas', async () => {
+  const fore = await raknaAllt(pool);
+  for (const namn of [extra('spelare'), extra('spelare').toUpperCase(), scout.namn, extra('bolag utan medlemskap')]) {
+    for (const losenord of [scout.losenord, nyttLosenord]) assert.deepEqual(await registrera(namn, losenord), UPPTAGET, namn);
+  }
+  assert.deepEqual(await raknaAllt(pool), fore);
+});
+
+test('ett okänt, ett felskrivet, ett pausat och ett borttaget bolag ger samma nej utan bolagets namn, och inget sparas', async () => {
+  const SAKNAS = { status: 404, kropp: { kod: 'saknas' }, kakor: [] };
+  const fore = await raknaAllt(pool);
+  const nekas = async (slug: string): Promise<void> => {
+    const sok = `?bolag=${encodeURIComponent(slug)}`;
+    // Ett ledigt och ett upptaget namn. Bolaget prövas först, så svaret säger inget om namnet.
+    for (const namn of ['nekad.prov', extra('spelare')]) assert.deepEqual(await registrera(namn, nyttLosenord, sok), SAKNAS, slug);
+    const { utfall, html } = await oppna(`/logga-in/registrera${sok}`);
+    assert.equal(utfall, '200', slug);
+    assert.match(html, /Det går inte(?:<[^>]*>|\s)+att skapa konto här/, slug);
+    assert.doesNotMatch(html, /<form|<input|Annat bolag/, slug);
+  };
+  for (const slug of ['finns-inte', '', 'Fel Form', '../scout']) await nekas(slug);
+  try {
+    // Öppet svarar det på namnet i stället. Då är det läget som ger nejet, inte adressen.
+    assert.deepEqual(await registrera(extra('spelare'), nyttLosenord, `?bolag=${ANNAT_BOLAG}`), UPPTAGET);
+    for (const lage of ['suspended', 'removed'] as const) {
+      await sattBolagslage(pool, ANNAT_BOLAG, lage);
+      await nekas(ANNAT_BOLAG);
+    }
+  } finally {
+    await oppnaBolagetIgen(pool, ANNAT_BOLAG);
+  }
+  assert.deepEqual(await registrera(extra('spelare'), nyttLosenord, `?bolag=${ANNAT_BOLAG}`), UPPTAGET);
+  assert.deepEqual(await raknaAllt(pool), fore);
+});
+
+type Formularord = { skapa: string; namn: string; losenord: string; upprepat: string };
+const SVENSKA: Formularord = { skapa: 'Skapa konto', namn: 'Användarnamn', losenord: 'Lösenord', upprepat: 'Upprepa lösenordet' };
+const ENGELSKA: Formularord = { skapa: 'Create account', namn: 'Username', losenord: 'Password', upprepat: 'Repeat the password' };
+
+/** Knappen i lobbyns huvud, sidan, och formuläret ifyllt. Provet trycker själv. */
+async function tillFormularet(sida: Page, lobbyn: string, bolag: string | null, ord: Formularord): Promise<Locator> {
+  await sida.goto(`${adress}${lobbyn}`);
+  await sida.getByRole('banner').getByRole('link', { name: ord.skapa, exact: true }).click();
+  await framme(sida, `/logga-in/registrera?${new URLSearchParams({ ...(bolag !== null && { bolag }), till: lobbyn })}`);
+  return sida.getByRole('main').getByRole('button', { name: ord.skapa, exact: true });
+}
+async function fyllRegistreringen(sida: Page, namn: string, ord: Formularord): Promise<void> {
+  await sida.getByLabel(ord.namn, { exact: true }).fill(namn);
+  for (const falt of [ord.losenord, ord.upprepat]) await fyllHemligt(sida.getByLabel(falt, { exact: true }), nyttLosenord);
+}
+/** Bara fälten i varje anrop. Värdena är hemliga. */
+function anropen(sida: Page): readonly string[] {
+  const alla: string[] = [];
+  sida.on('request', (fraga) => {
+    if (fraga.url().startsWith(`${adress}${REGISTRERA}`)) alla.push(`${fraga.url().replace(adress, '')} ${Object.keys(fraga.postDataJSON() as object).sort().join()}`);
+  });
+  return alla;
+}
+
+test('från bolagets egen lobby med dubbelt tryck: ett anrop, tillbaka till samma val, med namn och startkredit', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  const alla = anropen(sida);
+  const vald = `/${PROVBOLAG.slug}?bord=${PROVSPEL[0].adress}`;
+  const knappen = await tillFormularet(sida, vald, PROVBOLAG.slug, SVENSKA);
+  assert.match(await enRad(sida.getByRole('main')), new RegExp(`hos ${PROVBOLAG.namn}`));
+  await fyllRegistreringen(sida, 'Dubbel.Prov', SVENSKA);
+  await knappen.dblclick();
+  await framme(sida, vald);
+  assert.match(await enRad(sida.getByRole('banner')), /dubbel\.prov .*1 000,00 kr/);
+  assert.deepEqual(alla, [`${REGISTRERA}?bolag=${PROVBOLAG.slug} losenord,namn`]);
+  const sparad = await lasSparad(pool, 'dubbel.prov');
+  assert.deepEqual([sparad?.konto.bolag, sparad?.konto.sprak, sparad?.konto.saldo, sparad?.rader], [PROVBOLAG.slug, 'sv', STARTKREDIT, EN_STARTKREDIT]);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('på engelska från Scouts lobby, med ett bolag valt där: kontot är Scouts, och språket sparas', async (t) => {
+  const { sida, fel, stang: stangFonster } = await (chrome ??= await oppnaSida('about:blank')).nytt(adress, { sprak: 'en-GB' });
+  t.after(stangFonster);
+  sida.setDefaultTimeout(30_000);
+  const lobbyn = `/lobby?bolag=${PROVBOLAG.slug}`;
+  const knappen = await tillFormularet(sida, lobbyn, null, ENGELSKA);
+  const texten = await enRad(sida.getByRole('main'));
+  assert.match(texten, /at every casino/);
+  assert.doesNotMatch(texten, /[åäö]|konto/i);
+  assert.ok(!texten.includes(PROVBOLAG.namn));
+  await fyllRegistreringen(sida, 'english.prov', ENGELSKA);
+  await knappen.click();
+  await framme(sida, lobbyn);
+  assert.match(await enRad(sida.getByRole('banner')), /english\.prov/);
+  const sparad = await lasSparad(pool, 'english.prov');
+  assert.deepEqual([sparad?.konto.bolag, sparad?.konto.sprak, sparad?.rader], ['scout', 'en', EN_STARTKREDIT]);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('bryts svaret efter att kontot skapats står det att det kan vara skapat, inget skickas igen, och inloggningen leder tillbaka', async (t) => {
+  const { sida } = await iChrome(t);
+  const alla = anropen(sida);
+  const fore = await raknaAllt(pool);
+  const lobbyn = `/${PROVBOLAG.slug}`;
+  const knappen = await tillFormularet(sida, lobbyn, PROVBOLAG.slug, SVENSKA);
+  await sida.route(`**${REGISTRERA}*`, async (fraga) => {
+    await fraga.fetch();
+    // Playwright sparar svarets kaka. En webbläsare som tappar svaret får den aldrig.
+    await sida.context().clearCookies();
+    await fraga.abort();
+  });
+  await fyllRegistreringen(sida, 'bruten.prov', SVENSKA);
+  await knappen.click();
+  const besked = sida.getByRole('main').getByRole('alert');
+  assert.match(await enRad(besked), /Kontot kan redan vara skapat/);
+  // Ett omförsök av sig självt hade kommit nu. Knappen är tillbaka, och båda lösenorden är tömda.
+  await knappen.and(sida.locator(':enabled')).waitFor();
+  await sida.waitForTimeout(1_000);
+  assert.equal(alla.length, 1);
+  for (const falt of [SVENSKA.losenord, SVENSKA.upprepat]) assert.equal((await sida.getByLabel(falt, { exact: true }).inputValue()).length, 0, falt);
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+  assert.deepEqual((await lasSparad(pool, 'bruten.prov'))?.rader, EN_STARTKREDIT);
+
+  // Trycker spelaren igen är namnet upptaget, av det egna kontot. Då får sidan inte be om ett annat namn.
+  await sida.unroute(`**${REGISTRERA}*`);
+  await fyllRegistreringen(sida, 'Bruten.Prov', SVENSKA);
+  const andra = sida.waitForResponse((svaret) => svaret.url().startsWith(`${adress}${REGISTRERA}`));
+  await knappen.click();
+  assert.equal((await andra).status(), 409);
+  await knappen.and(sida.locator(':enabled')).waitFor();
+  assert.match(await enRad(besked), /Kontot kan redan vara skapat/);
+  assert.equal(await sida.getByText('Namnet är upptaget').count(), 0);
+  assert.equal(alla.length, 2);
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+
+  await besked.getByRole('link', { name: 'Logga in' }).click();
+  await framme(sida, `/logga-in?${new URLSearchParams({ till: lobbyn })}`);
+  // Den som ändå är ny kommer till samma registrering, hos samma bolag.
+  assert.equal(await sida.getByRole('main').getByRole('link', { name: 'Skapa konto' }).getAttribute('href'),
+    `/logga-in/registrera?${new URLSearchParams({ bolag: PROVBOLAG.slug, till: lobbyn })}`);
+  await fyllOchSkicka(sida, 'bruten.prov', nyttLosenord);
+  await framme(sida, lobbyn);
+  assert.match(await enRad(sida.getByRole('banner')), /bruten\.prov .*1 000,00 kr/);
+});
+
+test('registreringen ryms på 320 och 390 punkter och med dubbel textstorlek, också med ett fel och med nejet', async (t) => {
+  const { sida } = await iChrome(t);
+  const ryms = async (vad: string): Promise<void> => {
+    for (const storlek of ['100%', '200%']) {
+      await sida.evaluate(`document.documentElement.style.fontSize = '${storlek}'`);
+      for (const width of [320, 390]) {
+        await sida.setViewportSize({ width, height: 844 });
+        assert.deepEqual(await brister(sida), [], `${vad} i ${width} med ${storlek} text`);
+        // Lobbyn klipper det som sticker ut, och då syns det inte på sidans bredd.
+        for (const en of await sida.locator('a[href*="/logga-in"], main button, main input').filter({ visible: true }).all()) {
+          const ruta = (await en.boundingBox())!;
+          assert.ok(ruta.x >= 0 && ruta.x + ruta.width <= width, `${vad} i ${width} med ${storlek} text: ${ruta.x} till ${ruta.x + ruta.width}`);
+        }
+      }
+    }
+    await sida.evaluate("document.documentElement.style.fontSize = ''");
+  };
+  // Lobbyns huvud har fått en knapp till.
+  for (const vag of ['/lobby', `/${PROVBOLAG.slug}`]) {
+    await sida.goto(`${adress}${vag}`);
+    await ryms(vag);
+  }
+  const knappen = await tillFormularet(sida, `/${PROVBOLAG.slug}`, PROVBOLAG.slug, SVENSKA);
+  await ryms('formuläret');
+  await fyllRegistreringen(sida, extra('spelare'), SVENSKA);
+  await knappen.click();
+  await sida.getByText('Namnet är upptaget. Välj ett annat.').waitFor();
+  // Den som använder skärmläsare hamnar i fältet som ska ändras.
+  await sida.getByLabel(SVENSKA.namn, { exact: true }).and(sida.locator(':focus')).waitFor();
+  await ryms('felet');
+  await sida.goto(`${adress}/logga-in/registrera?bolag=finns-inte`);
+  assert.match(await sidrubrik(sida), /Det går inte\s+att skapa konto här/);
+  await ryms('nejet');
+});
+
 test('utan databasens adress lever webben: startsidan och hälsan svarar, och inloggningen visar ett lugnt besked', async () => {
   const attStanga: (() => Promise<void>)[] = [];
   try {
@@ -696,19 +918,62 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
   }
 });
 
-test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion och databasen borta, och mapparna', async () => {
+test('svarar inte databasen visar registreringen ett lugnt besked, inte felsidan', async () => {
+  const attStanga: (() => Promise<void>)[] = [];
+  try {
+    const borta = new URL(databas.webb);
+    borta.hostname = 'db.exempel.invalid';
+    const { adress: utan } = await oppnaWebben({ webb: borta.href, ca: databas.ca }, attStanga);
+    for (const sok of ['', `?bolag=${PROVBOLAG.slug}`]) {
+      const { utfall, html } = await oppna(`/logga-in/registrera${sok}`, '', utan);
+      assert.equal(utfall, '200', sok);
+      assert.match(html, /Nya konton(?:<[^>]*>|\s)+är stängda/, sok);
+      assert.doesNotMatch(html, /<form|<input|exempel\.invalid|ENOTFOUND/, sok);
+    }
+  } finally {
+    for (const ett of attStanga.toReversed()) await ett();
+  }
+});
+
+test('bolaget ser sina spel och sin lobbyadress, och ett annat bolag ger samma nej som ett som inte finns', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/logga-in`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, '/spelbolag');
+  await provaEraSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+  await provaNekade(sida, adress);
+});
+
+test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt bolag ger 404', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaChefensBolag(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+  await provaOkantBolag(sida, adress);
+});
+
+test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, dealerworkern och databasen borta, och mapparna', async () => {
   // Bara det egna. Ett annat startprogram på samma dator kan ta porten 4440 direkt när den blir ledig.
   const kvar = async () => ({
     fordelaren: process.getActiveResourcesInfo().includes('TCPServerWrap'),
     ytorna: await Promise.all(ytor.map((yta) => Promise.race([yta.slut.then(() => false), vila(500, true)]))),
+    dealerworkern: await Promise.race([dealerworker.slut.then(() => false), vila(500, true)]),
     databasen: await svarar(Number(new URL(databas.webb).port)),
-    mapparna: ytor.map(({ mapp }) => existsSync(mapp)),
+    // Studions, webbens och dealerworkerns.
+    mapparna: [...ytor, dealerworker].map(({ mapp }) => existsSync(mapp)),
   });
-  assert.deepEqual(await kvar(), { fordelaren: true, ytorna: [true, true], databasen: true, mapparna: [true, true] });
+  assert.deepEqual(await kvar(), {
+    fordelaren: true, ytorna: [true, true], dealerworkern: true, databasen: true, mapparna: [true, true, true],
+  });
   await stangPool();
   // Studion startas först. slut är det som startprogrammet väntar på innan det stänger resten.
   await ytor[0]!.stang();
   assert.equal(await Promise.race([slut.then(() => 'slut'), vila(5_000, 'igång')]), 'slut');
   await stang();
-  assert.deepEqual(await kvar(), { fordelaren: false, ytorna: [false, false], databasen: false, mapparna: [false, false] });
+  assert.deepEqual(await kvar(), {
+    fordelaren: false, ytorna: [false, false], dealerworkern: false, databasen: false, mapparna: [false, false, false],
+  });
 });

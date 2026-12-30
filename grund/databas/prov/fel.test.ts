@@ -37,6 +37,7 @@ test('varje felkod ur databasen får sin kod och sin status', () => {
   }
   const egna: readonly (readonly [Lagringskod, Lagringsstatus])[] = [
     ['saknar_schema', 503],
+    ['fel_roll', 503],
     ['ogiltig_transaktion', 503],
     ['laseskalering', 409],
   ];

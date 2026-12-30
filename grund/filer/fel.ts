@@ -12,6 +12,8 @@ export type FilFelKod =
   | 'avbruten'
   /** Storlek, typ eller avtryck stämmer inte, eller tillståndet har gått ut. 409 */
   | 'inaktuell'
+  /** En låst scen pekar på filen, eller så gäller ett tillstånd att ladda upp den. 409 */
+  | 'anvands'
   /** Över STORSTA_FIL. 413 */
   | 'for_stor'
   /** Typen finns inte i FILTYPER, till exempel SVG. 415 */
@@ -27,6 +29,7 @@ const STATUS: Readonly<Record<FilFelKod, number>> = {
   saknas: 404,
   avbruten: 408,
   inaktuell: 409,
+  anvands: 409,
   for_stor: 413,
   fel_typ: 415,
   ogiltigt: 422,

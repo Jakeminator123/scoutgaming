@@ -24,7 +24,7 @@ const GRANSER = JSON.parse(await readFile(new URL('../../../granser.json', impor
   tabeller: Record<string, { agare: string; lasare: string[] }>;
 };
 /** En vy har en ägare i samma lista som tabellerna men inga egna rader. */
-const VYER = ['studio.scene_files'];
+const VYER = ['studio.locked_scene_assets', 'studio.scene_files'];
 const TABELLER = Object.keys(GRANSER.tabeller).filter((ett) => !VYER.includes(ett)).sort();
 
 /** Fasta tabeller, och de kolumner som ändå får ändras. */
@@ -87,7 +87,7 @@ async function fyllResten(pool: Databaspool): Promise<void> {
   );
 }
 
-test('tabellerna och vyn är precis de som granser.json ger en ägare', async (t) => {
+test('tabellerna och vyerna är precis de som granser.json ger en ägare', async (t) => {
   const { pool } = await nyPglite(t);
   const finns = (slag: string): Promise<string[]> =>
     namn(pool, `SELECT n.nspname || '.' || c.relname AS namn FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -108,6 +108,8 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   }
   // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn.
   assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener']);
+  // Spärrens vy visar också det som scene_files döljer, så ingen annan mapp läser den.
+  assert.deepEqual(GRANSER.tabeller['studio.locked_scene_assets'], { agare: 'grund/filer', lasare: [] });
 });
 
 test('Scout är den enda raden som grundschemat lägger in', async (t) => {
@@ -220,6 +222,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   game_versions_background_id_fkey: 'bakgrunder är fasta',
   game_versions_game: 'primärnyckeln börjar med game_id',
   game_versions_operator_scene: 'tilldelningar återkallas men raderas aldrig',
+  game_versions_own_table_design_id_fkey: 'bordens utseenden är fasta',
   game_versions_published_by_fkey: ALDRIG_RADERAD,
   game_versions_scene_version: 'scenversioner är fasta',
   game_versions_table_design_id_fkey: 'bordens utseenden är fasta',

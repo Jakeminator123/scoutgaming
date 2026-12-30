@@ -1,9 +1,25 @@
 // Det privata lagret: spara, pröva och öppna en prövad fil.
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { type ProvadFil, type Skriv, skapaCache } from './cache.ts';
 import { FilFel } from './fel.ts';
-import { type Filpost, sammaFiltyp } from './format.ts';
-import { bitgrans, type Grans, helgrans, kravInteAvbruten, kravNyckel, kravPost, kravSvar, rapportera, sha256Av, somFilFel, TIDSGRANS } from './leverantor.ts';
+import { FILTYPER, type Filpost, sammaFiltyp } from './format.ts';
+import {
+  bitgrans,
+  type Grans,
+  helgrans,
+  kravBorttagning,
+  kravInteAvbruten,
+  kravNyckel,
+  kravPost,
+  kravSvar,
+  metadatagrans,
+  rapportera,
+  sha256Av,
+  somFilFel,
+  taBortHos,
+  TIDSGRANS,
+} from './leverantor.ts';
 import type { BlobKlient, Lagerval, PrivatLager } from './typer.ts';
 import { lamnaUt } from './utlamning.ts';
 
@@ -120,6 +136,20 @@ export function skapaPrivatLager(val: Lagerval): PrivatLager {
     await cache.taBort(post);
   }
 
+  /** Kopian i den egna processens cache. Också en kopia som är på väg in ska bort. */
+  async function taBortKopian(path: string, { sha256, filslut }: ReturnType<typeof kravBorttagning>, avbryt: AbortSignal | undefined): Promise<void> {
+    const contentType = Object.keys(FILTYPER).find((typ) => FILTYPER[typ] === filslut) ?? '';
+    const post: Filpost = { store: 'blob', path, sha256, bytes: 0, contentType };
+    const signal = metadatagrans(avbryt);
+    // En hämtning som redan pågår lägger annars kopian på plats efteråt. Pågår ingen svarar den här med saknas direkt.
+    await cache.hamta(post, signal, () => Promise.reject(new FilFel('saknas'))).catch(() => {});
+    await cache.taBort(post);
+    if (signal.aborted || existsSync(cache.plats(post))) {
+      kravInteAvbruten(avbryt);
+      throw new FilFel('lagring');
+    }
+  }
+
   return {
     async spara(ra, innehall, avbryt) {
       kravInteAvbruten(avbryt);
@@ -165,8 +195,7 @@ export function skapaPrivatLager(val: Lagerval): PrivatLager {
       try {
         const nyckel = kravNyckel(val);
         const klient = await val.klient();
-        const tid = AbortSignal.timeout(TIDSGRANS.metadata);
-        const svar = await klient.head(post.path, { nyckel, abortSignal: avbryt ? AbortSignal.any([avbryt, tid]) : tid });
+        const svar = await klient.head(post.path, { nyckel, abortSignal: metadatagrans(avbryt) });
         kravInteAvbruten(avbryt);
         if (!svar) return 404;
         kravSvar(svar, post.path, 'private');
@@ -208,5 +237,15 @@ export function skapaPrivatLager(val: Lagerval): PrivatLager {
     },
 
     lamnaUt: (post, begaran) => lamnaUt({ cache, krav: (ra) => krav(ra).post, hamta: (provad) => hamta(provad, kravNyckel(val)) }, post, begaran),
+
+    async taBort(fil, avbryt) {
+      const delar = kravBorttagning(fil, 'blob');
+      const nyckel = kravNyckel(val);
+      try {
+        await taBortHos(val, fil.path, nyckel, avbryt);
+      } finally {
+        await taBortKopian(fil.path, delar, avbryt);
+      }
+    },
   };
 }

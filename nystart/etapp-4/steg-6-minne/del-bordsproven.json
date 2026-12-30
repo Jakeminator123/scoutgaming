@@ -1,0 +1,65 @@
+{
+  "filer": [
+    "ny: spel/blackjack/prov/bordsfacit.json",
+    "ny: spel/blackjack/prov/bordsfacit.test.ts",
+    "ny: spel/blackjack/prov/nekat.test.ts",
+    "ny: spel/blackjack/prov/bordsgranser.test.ts",
+    "ny: spel/blackjack/prov/spelversion.test.ts",
+    "ny: spel/blackjack/prov/avrakning.test.ts",
+    "ny: spel/blackjack/prov/stangt-spel.test.ts",
+    "nystart/etapp-4/steg-6-minne/del-bordsproven.json"
+  ],
+  "prov": {
+    "gamla_fall": 5,
+    "nya_fall": 84,
+    "grona": 89,
+    "roda": [],
+    "per_fil": {
+      "bordsfacit (N25)": 8,
+      "nekat (N14, N15)": 52,
+      "bordsgranser (N17 och de fem ur table-limit-profiles)": 10,
+      "spelversion (N18, N30)": 7,
+      "avrakning (N35)": 6,
+      "stangt-spel (N29)": 6
+    },
+    "hela_mappen": "node verktyg/prov.ts spel/blackjack: 432 av 432. typer, lint, granser och form är gröna."
+  },
+  "inspelningen": [
+    "Ett skript i en tillfällig mapp utanför repot importerade den gamla koordinatorn, det gamla minneslagret och den gamla fasta slumpen ur facit-kopian på 09a3002b. Skriptet är inte med. Kopian är oförändrad.",
+    "Sju bord med var sitt frö, 200 rundor (36, 28, 28, 32, 32, 22 och 22), en till tre spelare och en till sju platser. Klockan stegas av skriptet, och valen kommer ur en egen fast slump. Två körningar gav samma fil, byte för byte.",
+    "Med finns: 103 delningar, 107 dubblingar, 11 platser med fyra händer, 21 erbjudna och 14 tagna försäkringar, 12 blackjack hos dealern, 45 hos spelarna, 62 oavgjorda, 7 skobyten (ett vid snittkortet, sex för rundans reserv), paus, väntan, påfyllning, frånvaro och 92 nekade kommandon.",
+    "Filen är 226 kB, i hela marker som den gamla koden skrev dem. Provet kräver varje belopp gånger hundra, samma kort och plats i skon, samma händelser, tider, klockhändelser, ledger, slag i kedjan och skor.",
+    "Inte jämfört, för den gamla koden hade det inte eller skrev det annorlunda: händelserna split, double, insurance och peek, handNr, repliker, versionens namn och kedjans hash."
+  ],
+  "struket": [
+    {
+      "vad": "En gren i de tre nivåfallen ur table-limit-profiles: en minsta marker under minsta insats ger LIMITS",
+      "varfor": "Den kördes aldrig i den gamla koden, för ingen nivå har en sådan marker. Regeln provas i nekat och i spelversion, med versioner som har det."
+    }
+  ],
+  "avvikelser": [
+    "N25 är åtta prov i stället för ett: ett för filens innehåll och ett per bord. Då syns vilket bord som skiljer sig.",
+    "N14 är 41 prov för 29 koder: flera koder har mer än en väg i koordinatorn, och varje väg har ett fall. Ett vaktprov läser koordinatorns källa och faller när en kod saknar prov eller antalet inte är 29.",
+    "N15: ett PlanbokFel i window.close och i de dragna rundorna läggs in i plånbokens port från provet. I minneslagret går RESERVATION_ROOM inte att nå på riktigt, för låsprövningen kommer först.",
+    "N15 och N18 kör den riktiga bordskörningen mot minneslagret, så att hälsan är den som driften ser. Utkorgen är tom där, så ingen databas behövs.",
+    "Kvittot efter en runda har i läget bara runda, insats och åter. Fallet om den som sitter över jämför därför dem, inte händerna.",
+    "N18, N29 och N30 är minnesvarianterna. Databasvarianterna hör till den andra körningen."
+  ],
+  "provat_att_de_kan_falla": [
+    "102 ändringar i en tillfällig kopia av spel/blackjack, en i taget: varje neka() i koordinatorn borttagen, och 56 andra i koordinatorn, spelversion.ts och avrakning.ts. Ingen fil i arbetskopian ändrades.",
+    "101 fälldes. Tre av dem fälldes först när nekat hade fått bättre fall: klar utan egen insats, dubbling med spärrat konto, och att bokföringens nej blir ett TableError.",
+    "Den som lever är NO_BETS i början av starta(). Den går inte att nå: ready och window.close har redan prövat samma sak.",
+    "S för N14: utan valutans prövning faller båda proven för WRONG_CURRENCY.",
+    "S för N15: en tom KASTAR fäller fem prov, och varje dragen händelse för sig fäller sina. KAN_VANTA och återrullningen fälls också.",
+    "S för N17: utan prövningen av hela kronor i satsa() eller i regler() faller var sitt prov.",
+    "S för N18 och N30: faller när avräkningen läser den nya versionen, när den siste inte får lämna, och när regler() läser dagens nivåer eller tider.",
+    "S för N29: faller när fönstret startar rundan ändå, när ready, next eller round.next gör det, när insatsen ligger kvar och när kapplöpningen skrivs som superseded.",
+    "S för N25: en millisekund fel i en tid, ett slumptal i fel ordning eller en krona fel i utbetalningen fäller borden."
+  ],
+  "till_ledaren": [
+    "koordinatorn, liten: påfyllning 0 är tillåten i både databasen och regler(), men refill ger då ett TypeError från plånboken i stället för ett nej. Ingen nivå har 0, så inget bord påverkas i dag. Antingen kräver regler() minst en krona, eller så svarar refill REFILL_REFUSED.",
+    "koordinatorn, bara en upplysning: round.next i KASTAR är inte bevisad av något prov. Inget i den händelsen kan i dag ge ett TableError eller PlanbokFel, och ett SpelversionFel kastas ändå.",
+    "hopsättningen: nekat och spelversion har samma hjälpare på tolv rader för den riktiga bordskörningen. Den kan flyttas till bordshjalp.ts, som koordinatorn äger.",
+    "bordsfacit tar ungefär 20 sekunder på en belastad dator. Det är delens enda långsamma fil."
+  ]
+}

@@ -79,6 +79,8 @@ test('bara en känd kod går vidare, utan serverns text', async () => {
   const nej = (kropp: unknown, status = 401) => prova(() => Response.json(kropp, { status }));
   assert.deepEqual(await nej({ kod: 'ej_inloggad', begaran: 'x', text: HEMLIGT }), { ok: false, kod: 'ej_inloggad' });
   assert.deepEqual(await nej({ kod: 'lagring' }, 503), { ok: false, kod: 'lagring' });
+  // En kod var från bolaget, publiceringen och spelarkontot. Alla prövas i prov/feltext-ytorna.test.ts.
+  for (const kod of ['sista_admin', 'scout_paus', 'pagaende_spel']) assert.deepEqual(await nej({ kod }, 409), { ok: false, kod });
   for (const kod of [HEMLIGT, 'toString', '__proto__', 'okant', '', 1, null, ['nekad']]) assert.deepEqual(await nej({ kod }), OKANT);
   // Rätt form men fel status.
   assert.deepEqual(await nej({ yta: 'scout' }), OKANT);

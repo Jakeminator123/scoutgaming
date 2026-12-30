@@ -1,0 +1,69 @@
+{
+  "filer": [
+    "grund/jobb/package.json", "grund/jobb/index.ts", "grund/jobb/typer.ts", "grund/jobb/jobbtyper.ts", "grund/jobb/koder.ts",
+    "grund/jobb/personbevis.ts", "grund/jobb/utfarda.ts", "grund/jobb/fel.ts", "grund/jobb/LAS-MIG.md", "grund/jobb/prov/hjalp.ts",
+    "grund/jobb/prov/koder.test.ts", "grund/jobb/prov/jobbtyper.test.ts", "grund/jobb/prov/personbevis.test.ts",
+    "granser.json", "package-lock.json", "verktyg/granser.test.ts"
+  ],
+  "prov": { "fall": 18, "grona": 18, "roda": [] },
+  "kommandon": [
+    "npm run typer: grönt vid sista körningen (två körningar dessförinnan var röda, först för att ko.ts saknades och sedan för en rad i prov/ko.test.ts, som del kon rättade)",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node verktyg/prov.ts verktyg: slutkod 0. 140 prov, 139 gröna, 1 överhoppat: 'repot: storlek och filtyper i varje commit i PR:en', eftersom ingen basgren är känd lokalt",
+    "node prov/databas/kor.ts grund/jobb: grönt, 60 prov i 7 filer, de andra delarnas inräknade. 18 av dem hör till den här delen"
+  ],
+  "delade_filer": [
+    "granser.json, dorrar: raden \"grund/jobb/utfarda.ts\": [\"innehall/personer\"] sist, och ett komma på raden före (grund/konton/kanal.ts)",
+    "granser.json, aldrig_i_webblasaren: elva rader före \"pg\": grund/jobb/ med bestall, fel, index, jobbtyper, ko, koa, koder, las, personbevis, stada, utfarda (.ts)",
+    "package-lock.json: posten \"grund/jobb\" efter \"grund/ingress\" (11 rader) och länken \"node_modules/@scout/grund-jobb\" (4 rader). Skrivna för hand, inget annat ändrat",
+    "verktyg/granser.test.ts: raden ['grund/jobb/utfarda.ts', 'innehall/dockor', ['innehall/personer']] sist i listan i provet av dorrar"
+  ],
+  "brutet_med_flit": {
+    "hur": "I en tillfällig kopia utanför repot, som är borttagen. En ändring i taget, och provet nedan föll.",
+    "koder.test.ts": {
+      "ett namn, fri text och en kod i fel fält nekas": ["en kod godtas i vilket fält som helst", "vad som helst godtas i ett kodfält", "ett avtryck utan fast längd"],
+      "ett fältnamn med fel form nekas utan att skrivas ut": ["fältnamnet skrivs i felet", "fältnamnen prövas inte"],
+      "en payload över databasens gräns nekas": ["gränsen dubblad"],
+      "framsteget är ett steg och tal": ["extra fält godtas", "en lista godtas som tal"],
+      "en felkod är ett ord ur listan": ["vilken text som helst godtas"]
+    },
+    "personbevis.test.ts": {
+      "ett bevis ur en annan transaktion nekas": ["transaktionen jämförs inte"],
+      "ett bevis för ett ändamål duger inte till ett annat": ["ändamålet jämförs inte"],
+      "beviset ger personen det gavs för, och null är ett uttalat val": ["null godtas för radera"],
+      "ett påhittat, ett kopierat och ett glömt bevis nekas": ["ett okänt bevis godtas"],
+      "innehållet går inte att byta efteråt": ["beviset fryses inte", "personens id prövas inte"],
+      "bara den egna dörren utfärdar bevis": ["registret släpps ut ur ./utfarda", "registret släpps ut ur huvuddörren"]
+    },
+    "jobbtyper.test.ts": {
+      "de sex kostnadsfria typerna har sina regler": ["radera-person med 3 försök", "radera-person går att avbryta"],
+      "en okänd typ har ingen regel": ["uppslaget godtar ord som alla objekt har"]
+    },
+    "verktyg/granser.test.ts": {
+      "regel 2: en dörr i dorrar läses bara av mapparna i sin rad": ["raden för utfarda borta ur granser.json", "innehall/dockor tillagd i raden"]
+    },
+    "ej_brutet": "Att en betald typ har ett enda försök prövas av typen: npm run typer blir röd om raden med @ts-expect-error i jobbtyper.test.ts börjar godtas. Den raden är inte bruten för sig. Ingen rad är betald i dag, så jämförelsen i tabellen kan inte falla förrän den första köpta typen kommer."
+  },
+  "avvikelser": [
+    "KODFALT är steg, handling, riktning, ankare, ankarversion, kamera och handprofil. Planen nämner listan men inte fälten. De är valda efter orden i innehall/rorelser.",
+    "En kod får ha bokstäver, siffror, punkt, understreck och bindestreck, eftersom ankaren kan heta A2.3. Ett avtryck är exakt 64 hextecken i gemener: en kortare gräns hade släppt in namn som bara består av a till f.",
+    "I en lista godtas bara tal, texter och objekt, som i typen Koder. null, ja eller nej och listor i listor nekas där.",
+    "provaKoder prövar också databasens gräns på 16 384 tecken. Tal som databasen skriver ut längre än koden gör, till exempel 1e300, fångas först av databasens egen spärr.",
+    "Två funktioner utöver planen i koder.ts: provaFramsteg och provaFelkod.",
+    "kravPersonbevis nekar null när ändamålet är radera: en radering utan person är alltid ett misstag.",
+    "Tidsgränserna är skattade: 15 min för radera-person, 5 min för tvatta-bild, 30 min för ta-emot-docka och latta-varianter, 60 min för baka-rorelser och filma-docka. Planen har bara körtider, inga gränser.",
+    "JobbFel har fältet falt, och message bär det. koden och statusen är som i planen."
+  ],
+  "till_hopsattningen": [
+    "Länken node_modules/@scout/grund-jobb är gjord för hand som en katalogkoppling. npm install är inte kört, så att npm godtar låsfilen är inte prövat.",
+    "Sviten i verktyg och kor.ts kördes medan de andra delarna kan ha skrivit i sina filer. Kör om dem på det slutliga trädet."
+  ],
+  "till_ledaren": [
+    "@scout/grund-databas släpper inte ut kravOppen. utfardaPersonbevis och kravPersonbevis jämför därför bara att det är samma tx, till skillnad från Lasbevis som också prövar att den är öppen. Ett bevis som används efter att transaktionen är slut stoppas först av nästa fråga i den (ogiltig_transaktion). Vill ni ha samma prövning som Lasbevis: släpp ut kravOppen ur grund/databas/index.ts.",
+    "En kod i ett kodfält kan fortfarande vara ett förnamn, och det kan ett fältnamn också. Koden kan inte skilja dem åt.",
+    "Listan i aldrig_i_webblasaren är fil för fil. Ingen kontroll säger till om en ny fil i grund/jobb glöms bort där: 6.4-F3 (mappar.ts) och 6.4-F5 (kop.ts) lägger till sina rader själva."
+  ]
+}

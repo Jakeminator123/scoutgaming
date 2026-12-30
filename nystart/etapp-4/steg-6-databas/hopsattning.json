@@ -1,0 +1,106 @@
+{
+  "kontroll": "INTE KÖRD i sin helhet, enligt ledarens avgörande. Delarna i ledarens ordning gav kod 0 var för sig, se kommandon. Ett känt svaj finns kvar: mottagare-databas föll i en extra körning på en överlastad dator. Orsaken ligger i prov/databas och står först under till_ledaren.",
+  "prov": {
+    "filer": 100,
+    "fall": 1123,
+    "tid_s": 279,
+    "kommentar": "Kommando 11 nedan, de fem mapparna i ett gemensamt kluster. spel/blackjack ensamt med kor.ts: 548 prov i 46 filer på 218 s (238 s och 547 prov före det nya provet). Datorn delades med andra byggen."
+  },
+  "kommandon": [
+    "1. npm run typer: kod 0",
+    "2. npm run lint: kod 0",
+    "3. npm run granser: kod 0",
+    "4. npm run form: kod 0",
+    "5. node verktyg/repo.ts: kod 0",
+    "6. node verktyg/prov.ts spel/blackjack: kod 0, 548 av 548, 204 s",
+    "7. node verktyg/prov.ts grund/spelbord: kod 0, 110 av 110, 47 s",
+    "8. node verktyg/prov.ts prov/fixtur: kod 0, 38 av 38, 22 s",
+    "9. node verktyg/prov.ts verktyg: kod 0, 139 av 140, 57 s. Ett är överhoppat: storlek och filtyper i PR:ens commits, som får hoppas över lokalt",
+    "10. node verktyg/prov.ts grund/databas: kod 0, 241 av 241, 168 s",
+    "11. node prov/databas/kor.ts spel/blackjack grund/spelbord prov/fixtur grund/databas grund/publicering: kod 0, 1123 prov i 100 filer, 279 s",
+    "12. node prov/databas/kor.ts spel/blackjack: kod 0, 548 prov i 46 filer, 218 s",
+    "13. node prov/databas/kor.ts grund/spelbord prov/fixtur grund/databas: kod 0, 389 prov i 38 filer, 165 s",
+    "1 till 5 kördes en gång till sist: kod 0"
+  ],
+  "tre_korningar": {
+    "utfall": "Stegets prov var gröna i tre körningar i rad: 6 till 8 och 10, sedan 11, sedan 12 och 13.",
+    "sedan": "En fjärde körning av spel/blackjack, bara för att mäta tiden per fil, gick när datorn var hårt lastad. Ett prov av 548 blev rött, i mottagare-databas. Dess feltext skrevs inte ut.",
+    "orsaken": "Med 32 processer som bara räknar på 16 kärnor föll samma fil fyra gånger av fyra, alltid i provet med omstarten och innan provet hade börjat: initdb för det egna klustret hann inte klart på 90 s. En kopia med gränsen 240 s klarade samma last två av två, efter 159 och 171 s. Att det var samma fel i den fjärde körningen är troligt men inte bevisat.",
+    "omkorning": "mottagare-databas utan extra last: grön två av två, 112 och 71 s."
+  },
+  "langsta_filerna": "Bara från den lastade körningen, så ordningen säger mer än talen: bord-databas 411 s, omstart-databas 278 s, mottagare-databas 270 s, facit-slumprundor-1 och -2 269 s var. Ingen tid per fil är mätt på en ledig dator.",
+  "mutationer": [
+    { "fil": "grund/spelbord/las.ts", "andring": "utfall: bara spelets eget läge avgör om det är öppet, så ett avstängt bolag spelar vidare", "foll": true, "roda": 2 },
+    { "fil": "grund/spelbord/enhet.ts", "andring": "data: en rad som inte skrevs fäller inte enheten om felet fångas", "foll": true, "roda": 3 },
+    { "fil": "grund/spelbord/enhet.ts", "andring": "obehörig: behörigheten godtar allt som inte är falskt, inte bara exakt true", "foll": true, "roda": 1 },
+    { "fil": "grund/spelbord/felklass.ts", "andring": "drift: en version som saknas räknas som databasens fel och inte som bordets", "foll": true, "roda": 1 },
+    { "fil": "spel/blackjack/spelbord/koordinator.ts", "andring": "data: rundan märks aldrig som avgjord", "foll": true, "roda": 9 },
+    { "fil": "spel/blackjack/spelbord/koordinator.ts", "andring": "pengar: ett fel i avräkningen sparas som rejected, så att rundan aldrig betalas", "foll": true, "roda": 5, "kommentar": "Bara proven i minnet faller. Databasproven var gröna" },
+    { "fil": "spel/blackjack/spelbord/koordinator.ts", "andring": "pengar: den som lämnar i fönstret får inte sin insats släppt", "foll": true, "roda": 1, "kommentar": "Föll INTE först: alla prov i spel/blackjack och grund/spelbord var gröna. Provet skrevs, och sedan föll det" }
+  ],
+  "mutationer_kommentar": "Ett ställe i taget i arbetskopian, mot grund/spelbord/prov och databasproven i spel/blackjack utom omstart- och mottagare-databas. De två om pengar som inte föll där kördes också mot alla prov i båda mapparna. Varje fil är återställd: produktkoden i grund/spelbord och spel/blackjack/spelbord har samma SHA-256 som före, och git diff visar ingen ändring i spel/blackjack/spelbord. N20, N21, N23, N28, N29 och N30 är inte gjorda om: delarnas kvitton har dem, och produktkoden är oförändrad sedan dess.",
+  "rattat": [
+    "spel/blackjack/prov/bord-databas.test.ts, nytt prov: 'den som lämnar med en lagd insats får tillbaka den, med ett kommando och när klockan ser att han är borta'. Koden var rätt, men inget prov vaktade den.",
+    "spel/blackjack/prov/databashjalp.ts: avrakningar(bas, bordId) är en gemensam hjälp. omstart-databas och spelversion-databas hade var sin kopia av samma fråga.",
+    "spel/blackjack/prov/{bord,lasning,fullt-bord,behorighet}.test.ts: kommentaren om 'den andra körningen' pekar nu på databasprovet som finns.",
+    "spel/blackjack/LAS-MIG.md: raden om prov/klusterhjalp.ts och prov/bordsprocess.ts, som delen omstart föreslog.",
+    "Ingen produktkod är ändrad i hopsättningen."
+  ],
+  "byggarnas_behov": [
+    "lasning föreslog en omstart av databasen med en väntande rad i utkorgen. Den finns redan i omstart-databas, det första provet: varje tabell, också utkorgen, är lika före och efter den hårda omstarten, och raderna försöks sedan levereras.",
+    "Vilande anteckningar om publiceringen och den strukna versionsläsningen är borta ur koden. Inga döda filer hittades."
+  ],
+  "flyttlistan": "Alla 27 rader är gångna igenom, och varje ny fil i planens avsnitt 2 finns. De fyra som väntade är inne: postgres-shared-table i bord-databas och omstart-databas, postgres-shared-table-process i bordsprocess.ts, postgres-presentation-flow i handelser-databas och postgres-presentation-receiver i mottagare-databas. Det som ströks står med skäl i delarnas kvitton. Kvar till andra steg: rutten för skobeviset (rad 77, 85 och 91) och client-snapshot rad 257 i steg 7, och full rad 333 i etapp 5, steg 2.",
+  "kvar": [
+    "Svajet under överlast, se till_ledaren punkt 1.",
+    "Granskningen av steget. Hopsättningen är ingen granskning.",
+    "Tiden i CI är inte mätt. Mätningarna är från en delad dator, och hela kor.ts utan mapp är inte körd här."
+  ],
+  "till_ledaren": [
+    {
+      "1. prov/databas/kluster.ts, inte ändrad: initdb hinner inte klart på en överlastad dator": {
+        "minsta_exempel": "Starta 32 processer med node -e 'for(;;);' på 16 kärnor och kör startaKluster({ fsync: true }). Den faller efter 94 s.",
+        "vad_som_hander": "kor() dödar initdb efter 90 s. Städningen faller sedan också, och dess fel ('gick inte att stoppa. Mappen är kvar.') döljer det riktiga. Mapparna från provkörningarna är borta.",
+        "forslag": "Ge anropet av initdb en egen gräns: ], 240_000); i stället för ]);. Provat i en kopia. Låt också felet från starten nå fram när städningen faller i startaKluster.",
+        "berorda_prov": "Alla prov med eget kluster, i det här steget omstart-, mottagare- och skobevis-databas."
+      }
+    },
+    {
+      "2. Tiden i CI": "spel/blackjack ensamt tar 218 till 238 s här. Alla paket med databasprov delar jobbet databas, med taket 10 minuter, och kor.ts avbryter efter 9. Blir det för trångt: flytta omstarterna i mottagare- och skobevis-databas till ett gemensamt prov, eller lägg databasproven i ett eget paket."
+    },
+    {
+      "3. Beslut: en slumpport som svarar fel utan att kasta": "Svarar porten med ett ogiltigt värde blir det INVALID_INPUT och ett nej. I klockan sparas window.close då som rejected och försöks aldrig igen. Inget dras, och spelaren kan själv ta tillbaka sin insats. Den gamla koden gör likadant (coordinator.mjs rad 122 och 882), och dorrar.md 2.10 tillåter det. Förslag från delen pengar: låt INVALID_INPUT och INPUTS_REQUIRED ur kärnan vara driftfel. Inte ändrat."
+    },
+    {
+      "4. Kontrakt, ordagrant": [
+        "grund/databas, till en egen commit: export function pagar(pool: Databaspool): boolean;",
+        "grund/spelbord, skapaBordskorning: vidFel?: (h: { kod: Korningskod; bordId: string | null; fel: unknown }) => void;",
+        "grund/spelbord: argumentet versioner är borta ur skapaBordslager och skapaBordskorning, och LasAktuellVersion, LasSpelversion och Versionslasning ur ./portar.",
+        "pagar och fältet fel är inte införda i dorrar.md, som planen säger."
+      ]
+    },
+    {
+      "5. Dubblett i kontraktet, inte ändrad": "spel/blackjack/kontrakt/handelser.ts har egna vardTio, summa och arBlackjack. Minsta ändring: import { arBlackjack, handsumma } from './hand.ts'; och de tre egna stryks."
+    },
+    {
+      "6. Ändrade rader i delade filer": [
+        "granser.json: ingen. ci.yml: ingen, steget lägger inte till något jobb. Databasfilerna, SUMMOR, rollfilen och matrisen: ingen.",
+        "grund/spelbord/package.json, dependencies: \"@scout/grund-publicering\": \"0.0.0\"",
+        "spel/blackjack/package.json, devDependencies: \"@scout/grund-bolag\": \"*\", \"@scout/grund-databas\": \"*\", \"@scout/grund-publicering\": \"*\", \"@scout/prov-databas\": \"*\"",
+        "package-lock.json: samma fem rader, med npm install. Resten av skillnaden är ledarens omräkning. Hopsättningen har inte rört den.",
+        "dorrar.md: raden för SpelversionFel i 2.11 och de nio tilläggen sist i 2.10. Alla nio är jämförda med den första planen och lika.",
+        "verktyg/granser.test.ts: de fyra raderna ur planens 7.5."
+      ]
+    },
+    {
+      "7. Förslag till commits, i ordning": [
+        "pagar: grund/databas/{transaktion.ts,index.ts,LAS-MIG.md} och prov/transaktion.test.ts",
+        "bytet till publiceringen: grund/spelbord, prov/fixtur/bordslager.ts och bordslager.test.ts, spel/blackjack/prov/{bordshjalp,korning.test,spelversion.test}.ts, grund/spelbord/package.json och package-lock.json",
+        "verktyg/granser.test.ts",
+        "provhjälpen och databasproven: resten av spel/blackjack/prov, spel/blackjack/package.json och dess del av låsfilen",
+        "dokumenten: spel/blackjack/LAS-MIG.md, dorrar.md och kvittomappen",
+        "spel/blackjack/kontrakt är oförändrat i den här körningen."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "filer": [
+    "grund/jobb/bestall.ts (ny)",
+    "grund/jobb/koa.ts (ny)",
+    "grund/jobb/las.ts (ny)",
+    "grund/jobb/prov/koa.test.ts (ny)",
+    "grund/jobb/prov/tva-klick.test.ts (ny)"
+  ],
+  "prov": { "fall": 23, "grona": 23, "roda": [] },
+  "nya_fall": "14 i koa.test.ts (PGlite, rollen studio) och 9 i tva-klick.test.ts (PostgreSQL, två anslutningar, rollen studio).",
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node prov/databas/kor.ts grund/jobb", "utfall": "grönt: 61 prov i 7 filer, med de andra delarnas filer som de såg ut då. 23 av proven hör till den här delen" }
+  ],
+  "provat_att_de_faller": {
+    "hur": "I en tillfällig kopia av grund/jobb utanför arbetskopian, en ändring åt gången. Utan ändring var kopian grön. Alla 29 ändringar fällde minst ett prov. Kopian är borttagen.",
+    "bestall.ts": [
+      "utan ON CONFLICT: samma nyckel, både efter varandra och samtidigt",
+      "jämför inte avtrycket, inte noteringen, inte kontot (tre ändringar): samma nyckel med något ändrat",
+      "noteringen i avtrycket: avtrycket bär inte noteringen",
+      "receptet prövas inte, databasens nej översätts inte, beviset ska vara för radering: beställningen nekar"
+    ],
+    "koa.ts": [
+      "utan ON CONFLICT: samma mål utan beställning, två nycklar för samma mål, och fem fall till",
+      "utan beställningens eget jobb: ett sent klick, och jobbet som blir klart medan klicket väntar",
+      "utan läsningen efter INSERT, och för sig utan ROLLBACK TO: beställningens jobb både köas och blir klart medan klicket väntar",
+      "utan nytt varv: jobbet i vägen tar slut mellan krocken och läsningen",
+      "utan avbryts: ett jobb som håller på att avbrytas",
+      "utan pagar_redan: en annan beställning, och två nycklar för samma mål",
+      "payload eller mål prövas inte (två ändringar): köandet nekar",
+      "alltid ändamålet bygga: bara ett bevis för radering duger till raderingen",
+      "tiden ur databasen: tiden som skickas in",
+      "begarAvbrott utan FOR UPDATE, och för sig med köpet läst före låset: köpet skickas medan avbrottet väntar",
+      "begarAvbrott utan frågan om avslutat, om radering, om skickat köp (tre ändringar): avbrott ändrar inget",
+      "begarAvbrott skriver en andra gång: den första begäran gäller"
+    ],
+    "las.ts": [
+      "bara jobbets egen person, och för sig också avslutade jobb: lasJobb hittar på person",
+      "fel ordning på jobben, och för sig utan foreNummer: lasBestallningar"
+    ],
+    "inte_provat_sa": "Formen på id:n, gränsen 100 för hogst och gränsen 500 för noteringen har fall i proven, men spärren togs inte bort."
+  },
+  "avvikelser": [
+    "koa går ett steg längre än avgörande 2. Med en beställning läses dess jobb en gång till efter INSERT. Hann ett annat klicks jobb både köas och bli klart medan satsen väntade stod inget i vägen, och jobbet hade gjorts om. Då rullas den nya raden tillbaka till en sparpunkt och det klara jobbet ges tillbaka.",
+    "Tar jobbet i vägen slut mellan krocken och läsningen försöker koa igen, högst fem varv. Sedan blir det pagar_redan.",
+    "Utan beställning ger ett klick ett nytt jobb om det förra redan är klart, också när det blev klart medan klicket väntade. Avgörande 2 skyddar bara det sena klicket när det finns en beställning.",
+    "Hör jobbet som krockar till samma beställning ges det tillbaka även om avbrott är begärt, som i avgörande 2 (a). avbrottBegart syns i svaret.",
+    "Databasens nej blir JobbFel på fyra ställen: okänd dealer, okänd beställning och okänt föregående jobb ger saknas, och fel person mot dealern ger fel_person. Ett okänt konto går vidare som databasfel.",
+    "En notering som är tom, längre än 500 tecken eller har ett nolltecken ger felformad. Den trimmas inte.",
+    "Raderna är 84, 118 och 82 kod (planen: 65, 95 och 95) och 412 prov (skattat i uppdraget: 220). lasBestallningar är kvar."
+  ],
+  "till_hopsattningen": [
+    "Ändringar i delade filer: inga från den här delen.",
+    "laggIn i bestall.ts översätter databasens nej och används också av koa.ts. Den släpps inte ut genom dörren.",
+    "JOBBKOLUMNER i las.ts delas med koa.ts, så att ett jobb ser likadant ut på alla vägar.",
+    "kravId i las.ts nekar ett id med stora bokstäver, som arUuid i koder.ts."
+  ],
+  "till_ledaren": [
+    "Köas flera jobb i en kedja med samma nu har de samma skapad, och lasJobb och lasBestallningar ger dem då i id-ordning, inte i kedjans ordning. Jobb i planens typer bär inte efter. Ska 6.4-5 visa stegen i ordning behövs antingen fältet efter i Jobb eller en sortering på typ i skärmen.",
+    "bestall prövar inte att beviset är dealerns person: grund/jobb läser aldrig studio.dealers. Jobbets spärr i databasen fångar det när första jobbet köas. En beställning utan jobb gör det inte, så rutten måste ge rätt bevis, eller 6.3-F1 lägga en spärr på studio.orders.",
+    "Töms noteringen av en radering ger ett sent klick med samma nyckel och den gamla noteringen annan_bestallning, inte samma beställning. Det är avsikten: noteringen ska inte tillbaka.",
+    "Till 6.4-F5: provet med ett köp som skickas tar jobbets rad med FOR UPDATE och ändrar sedan köpet. markeraSkickat ska göra likadant."
+  ]
+}

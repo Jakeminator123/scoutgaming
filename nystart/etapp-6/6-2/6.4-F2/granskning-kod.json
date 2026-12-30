@@ -1,0 +1,92 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 3,
+      "fil": "grund/jobb/koa.ts",
+      "vad": "Utan beställning ger koa tillbaka jobbet som pågår för samma typ och mål utan att jämföra payload eller person. Den som köar något annat på samma mål får svaret ny: false och väntar på arbete som aldrig görs. Planen låter baka-rorelser gälla en, flera eller alla rörelser, och Kovarde ger en dealers version som exempel på mål, så två olika listor på samma docka är ett väntat fall. Den som lämnade ett personbevis kan också få ett jobb som saknar person. bestall nekar motsvarande skillnad med annan_bestallning.",
+      "bevis": "Kört i PGlite som rollen studio: koa för baka-rorelser, mål dealer/v1, payload med rörelse 901 och person null. Sedan samma mål med rörelse 902 och bevis för person A. Svaret var samma jobb, ny: false, personId null, och raden bär bara 901. Jobb har inget payload-fält, så anroparen kan inte se skillnaden. I koden returnerar sista grenen i slingan iVagen utan jämförelse. Inget prov köar olika innehåll på samma mål. Personen är också granser-1.",
+      "forslag": "Jämför payload och person_id med det som står i vägen och neka med pagar_redan när de skiljer sig. Prov: samma mål med annan payload, och null först och bevis sedan. Annars måste LAS-MIG.md säga att målet ska bära allt som skiljer två jobb åt, och exemplet i Kovarde bytas."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "grund/jobb/las.ts",
+      "vad": "Ett jobb utan beställning och utan person hittas aldrig av raderingens urval, fast kommentaren i lasJobb säger att allt som är köat eller pågår för personen kommer med. koa godtar null för en dealer som har en person när det inte finns någon beställning, och databasens spärr prövar bara jobb med beställning. Samma lucka finns för ett jobb som köades innan dealern fick sin person. Kvittot säger att den som köar måste pröva beviset, men inte att raderingen missar jobbet. LAS-MIG.md säger inget om det.",
+      "bevis": "Kört i PGlite som rollen studio: koa för ta-emot-docka med dealerns id i målet, bestallning null och person null, för en dealer som har person A. Jobbet köades. lasJobb({ personId: A, dealerIds: [dealern] }) gav 0 jobb.",
+      "forslag": "Skriv gränsen i kommentaren och i LAS-MIG.md, och för den till ledaren för 6.3-F3 och 6.3-3: antingen kräver jobbtyper som rör en docka en beställning, eller så söker raderingen också på målet. Ett prov i koa.test.ts bör visa vad som gäller."
+    },
+    {
+      "id": "kod-3",
+      "allvar": 3,
+      "fil": "grund/jobb/bestall.ts",
+      "vad": "bestall sparar en beställning med fel person, eller utan person, för en dealer som har en. fel.ts säger att fel_person kommer när beviset inte är dealerns person, men det gäller bara koa. Raden går inte att rätta: studio.orders låter bara noteringen ändras. Luckan står i kvittot till ledaren, men varken i koden eller i LAS-MIG.md.",
+      "bevis": "Kört i PGlite som rollen studio: bestall för dealern med person A gav en sparad rad med bevis för person B (personId är B), och en sparad rad med person null. Provet av beställningens nej prövar bara ett påhittat bevis och fel ändamål. 061 har spärren på jobs och purchases, inte på orders.",
+      "forslag": "Säg det i kommentaren till bestall och i LAS-MIG.md nu. Skriv en bindande rad till 6.3-F1: samma spärr som job_person_follows_dealer på studio.orders, och lägg dess namn i NEJ."
+    },
+    {
+      "id": "kod-4",
+      "allvar": 3,
+      "fil": "grund/jobb/koa.ts",
+      "vad": "Målet prövas bara mot databasens teckenregel, så ett för- och efternamn med bindestreck går in. Kommentaren vid mal säger Bara id:n, tal och koder, och LAS-MIG.md säger att mappen aldrig skriver ett namn i ett jobb. Ingen roll får ändra target_key, så namnet står kvar efter en radering.",
+      "bevis": "Kört i PGlite som rollen studio: mål 'Fornamn-Efternamn' sparades och kom tillbaka i jobb.mal. Samma sak som granser-2, här belagt med en egen körning.",
+      "forslag": "Pröva målet i delar i koder.ts: per del bara uuid, avtryck, tal eller ett ord ur en fast lista. Prov som nekar ett namn."
+    },
+    {
+      "id": "kod-5",
+      "allvar": 2,
+      "fil": "grund/jobb/LAS-MIG.md",
+      "vad": "LAS-MIG.md lovar att samma typ och mål ger samma jobb på alla vägar. Det stämmer inte utan beställning: är det första jobbet klart när det andra klicket kommer körs allt en gång till. Korta jobb som tvatta-bild hinner bli klara mellan två klick. Kvittot till ledaren säger det, men inte dokumentet som nästa byggare läser.",
+      "bevis": "Kört i PGlite: koa för tvatta-bild på mål bild/1, hamta, klart, och samma koa igen gav ett nytt jobb med ny: true. Provet utan beställning ger ett andra klick jobbet som pågår, och ett nytt när det är klart visar samma sak.",
+      "forslag": "Rätta meningen: utan beställning gäller det bara medan jobbet är köat eller pågår. Skriv att en rutt som ska tåla ett sent klick måste köa med en beställning eller själv pröva resultatet."
+    },
+    {
+      "id": "kod-6",
+      "allvar": 2,
+      "fil": "grund/jobb/ko.ts",
+      "vad": "Ett jobb som körs om visar förra försökets förlopp och felkod. hamta rör varken progress eller last_error, så Jobbrad får läget running med 70 av 71 klara och felet lagring innan det nya försöket har gjort något. klart tar inte heller emot något slutligt framsteg, vilket den gamla kön gjorde med motiveringen att det sista steget annars står kvar från senaste livstecknet. Det bytet står inte under avvikelser.",
+      "bevis": "Kört i PGlite: livstecken med klara 70 av 71, klart med omtag och koden lagring, hamta efter 30 s. lasJobb gav running, försök 2, framsteg klara 70 av 71 och fel lagring. Facit: finish i services/studio-worker/lib/queue.mjs sparar progress i samma sats som slutläget.",
+      "forslag": "Nollställ progress och last_error i satsen i hamta. Prov: lasJobb efter en ny hämtning ger framsteg null och fel null. Skriv i LAS-MIG.md att arbetaren skickar sista framsteget med livstecken före klart, eller låt klart ta emot det."
+    },
+    {
+      "id": "kod-7",
+      "allvar": 2,
+      "fil": "grund/jobb/bestall.ts",
+      "vad": "Nekar databasens egen spärr raden går drivrutinens fel ut orört, och dess detail bär hela raden med noteringen. typer.ts säger att noteringen kan bära ett namn och aldrig skrivs i en logg, och LAS-MIG.md säger att varje fel är ett JobbFel som aldrig nämner ett värde. Ytornas felsvar tvättar felet, men en anropare som loggar det gör det inte.",
+      "bevis": "Kört i PGlite: recept { tal: 60 gånger 1e300 } och en notering. provaKoder godtog receptet, databasen svarade 23514, och felets detail innehöll noteringen. Samma sak som granser-4, här belagt med en egen körning.",
+      "forslag": "Skicka det som laggIn inte känner genom saktDatabasfel. Prov: det stora receptet ger ett fel utan noteringen."
+    },
+    {
+      "id": "kod-8",
+      "allvar": 2,
+      "fil": "grund/jobb/ko.ts",
+      "vad": "farRullasUt säger nej också för ett köat betalt jobb. Studion rullas ut av sig själv vid merge, men dealerworkern för hand. En ny betald typ kan därför köas innan arbetaren känner den, och då hindrar jobbet just den utrullning som skulle göra det. Skälet Försök igen när det är klart blir aldrig sant. Koden följer planens provrad (köat eller pågår), men ledarens avgörande säger så länge ett jobb pågår, och en omstart förstör inget köat jobb.",
+      "bevis": "Kört i PGlite: ett köat jobb av typen kopt-film. hamta gav null, eftersom arbetaren inte känner typen, och farRullasUt gav ja: false. Vägen ut är att begära avbrott och låta en hamta städa.",
+      "forslag": "Till ledaren: låt bara running stoppa utrullningen, eller låt skälet skilja på väntar och pågår och säga vad man gör. Rätta kommentaren, som säger att ett betalt jobb går förlorat: det gäller bara ett som pågår."
+    },
+    {
+      "id": "kod-9",
+      "allvar": 2,
+      "fil": "grund/jobb/ko.ts",
+      "vad": "livstecken och klart säger olika sak om ett skickat köp med begärt avbrott. klart godtar resultatet för att det är betalt, men livstecken svarar avbryt, och klart godtar sedan avbrutet. En arbetare som följer svaret kastar alltså det betalda resultatet. Läget kan bara uppstå om köpspärren i 6.4-F5 släpper igenom det, vilket kvittot varnar för, men kön skulle inte behöva ändras när köpen kommer.",
+      "bevis": "Kört i PGlite: pågående jobb, begärt avbrott och köp i submitted. livstecken gav avbryt, och klart med avbrutet gav cancelled. Provet efter ett sent avbrott prövar bara klart, aldrig livstecken.",
+      "forslag": "Låt livstecken svara kvar när jobbet har ett köp som inte är approved, med samma fråga som klart, och låt klart neka avbrutet då. Prov för båda i samma tabell över köpens lägen."
+    },
+    {
+      "id": "kod-10",
+      "allvar": 2,
+      "fil": "grund/jobb/prov/koa.test.ts",
+      "vad": "Provet lasJobb hittar på id, beställning, mål och person beror på ett annat prov. Det väntar sig jobbet 855, som provet om avbrott på ett avslutat jobb lägger in. Körs det för sig, eller faller det förra, blir det rött av fel skäl. Filens egen kommentar säger att varje prov har egna nycklar och mål.",
+      "bevis": "node --test --test-name-pattern=\"lasJobb hittar\" grund/jobb/prov/koa.test.ts: rött, jobbet 855 saknas i svaret. Hela filen är grön.",
+      "forslag": "Lägg in raderingsjobbet i provet självt, med ett eget nummer och en egen person."
+    },
+    {
+      "id": "kod-11",
+      "allvar": 1,
+      "fil": "grund/jobb/LAS-MIG.md",
+      "vad": "Listan Lägga till en jobbtyp räcker inte för en betald typ. Den säger bara att en rad ska skrivas i FACIT, men provet kräver också att varje typ är kostnadsfri och att KOSTNADSFRIA är lika med JOBBTYPER, och FACIT har ingen kolumn för betald. Den som följer listan får ett rött prov och måste skriva om det.",
+      "bevis": "Läst i prov/jobbtyper.test.ts: assert.equal(regel.betald, false, typ) för varje rad, och assert.deepEqual([...KOSTNADSFRIA], [...JOBBTYPER]).",
+      "forslag": "Lägg betald i FACIT och räkna fram den väntade listan över kostnadsfria typer ur den."
+    }
+  ]
+}

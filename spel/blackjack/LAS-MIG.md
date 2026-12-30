@@ -4,7 +4,11 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 
 | Del | Innehåll | Nås av andra paket |
 |---|---|---|
-| `kontrakt/lage.ts` | Typerna för kort, hand, runda och det spelaren får se | ja |
+| `kontrakt/lage.ts` | Typerna för kort, hand, runda och bord, alltså det spelaren får se | ja |
+| `kontrakt/kommandon.ts` | Typen för kommandona som spelaren skickar till bordet | ja |
+| `kontrakt/handelser.ts` | Det som har hänt vid bordet, i den ordning dealern visar det | ja |
+| `kontrakt/ateranslutning.ts` | `reconnectPresentation`: får presentationen visas efter en återanslutning? | ja |
+| `kontrakt/skoredovisning.ts` | Typen för svaret på om skon var ärlig | ja |
 | `kontrakt/granser.ts` | De tre insatsnivåerna i hela marker, `spelgranser()` som ger dem i ören, och prövningen av språk och nivå | ja |
 | `kontrakt/gransnivaer.ts` | Nivåernas namn (Låg, Mellan och Hög) och text. Talen läses ur `granser.ts` | ja |
 | `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är räknade ur rörelsepaketets lista. Tiden för ett kort med överlapp står bredvid och används inte än | ja |
@@ -14,9 +18,10 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 | `karna/runda.ts` | Handens och rundans regler | nej |
 | `karna/skobevis.ts` | Beviset för att skons ordning låstes före första kortet och inte ändrades | nej |
 | `karna/regler.ts` | `newGame`, `step` och `publicView`: kommando in, nytt läge, händelser och effekter ut | nej |
-| `prov/` | Proven för båda delarna | nej |
+| `spelbord/` | Bordet på servern: kommandon, klockhändelser, avräkning, spelversion och skobevis | bara genom `./spelbord` |
+| `prov/` | Proven för alla delar | nej |
 
-`klient/` är ett [eget paket](klient/LAS-MIG.md). `spelbord/` kommer senare och står i `vantar` i [granser.json](../../granser.json).
+`klient/` är ett [eget paket](klient/LAS-MIG.md).
 
 ## Reglerna
 
@@ -58,8 +63,40 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 - En vinst betalar 1:1 och lika ger insatsen tillbaka. En hand över 21 förlorar alltid, även när dealern spricker.
 - Utbetalning och försäkring kan sluta på en halv marker, alltså 50 ören.
 
+## Spelbordet
+
+Dörren `@scout/spel-blackjack/spelbord` är för spelservern. Den som publicerar ett spel läser `provaRegler`.
+
+| Fil | Gör |
+|---|---|
+| `koordinator.ts` | `skapaKoordinator`: kommandon, klockhändelser, låsplaner och läget |
+| `avrakning.ts` | En rad per spelare med hand i rundan, ur händerna och kärnans utbetalningar |
+| `spelversion.ts` | `regler` gör en fryst version till bordets regler. `provaRegler` ger talen när ett spel publiceras |
+| `typer.ts` | Bordets sparade tillstånd och utkorgsradens innehåll |
+| `oversattare.ts` | Utkorgsrad till presentation. Bort i steg 8 |
+| `skoavslut.ts`, `skobevis.ts` | Vad kedjan säger om hur skon stängdes, och prövningen av beviset mot den |
+
+Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](../../grund/spelbord/LAS-MIG.md), där också ordningen för lås och pengar står.
+
+- **Valutan prövas vid `join`**, före första skrivningen, eftersom det är enda vägen till en plats. Fel valuta ger `WRONG_CURRENCY`.
+- **Avräkningen binder aldrig en ny version.** Det gör nästa fönster. Går versionen inte att använda står bordet kvar i `settled` med rätt pengar.
+- **En insats som inte är delbar med 100 ören nekas** med `LIMITS`, innan kärnan anropas.
+- **Ett stängt spel** släpper insatser som är lagda men inte dragna och börjar ingen ny runda. En dragen runda spelas klart, och ingen hindras från att lämna. `join` och insatserna nekas inte här: det gör den som släpper in spelaren.
+- **Ett tomt bord i ett stängt spel** håller inte klockan vaken, men prövas varje lugnt varv så att fönstret öppnas när spelet gör det.
+- **Svaret på ett kommando** säger aldrig något om en annan spelares pengar.
+- **Kedjan** får bara de fält som kommandot använder, för dess rader går aldrig att ta bort.
+- **Fel under en runda** kastas ut ur enheten och försöks igen. Bara ett nej från plånboken blir `blocked`, och bara i försäkringen och när fönstret stänger.
+- **Visningen kan inte nå rundan.** Koordinatorn sparar vyn före och efter, och anropar aldrig `presentationEvents`.
+- **`handNr` ges när handen skapas.** Vid en delning behåller den första handen sitt nummer, och den nya får platsens nästa lediga.
+- **En yta firar aldrig på `outcome`.** En försäkrad, förlorad hand är `win` när dealern har blackjack. Läs `insats` och `ater`.
+- **Skobeviset har en känd gräns till steg 8:** det läser högst 10 000 rader ur kedjan, för alla bord tillsammans. En runda ger omkring 13 rader med en plats och 40 med sju (skattning). Över gränsen svarar en stängd sko `incomplete` med `audit_incomplete`.
+- `prov/bordshjalp.ts` ger proven ett bord med fast slump och en klocka som provet ställer: `nyttBord()` i minnet och `bordMot(lager)` mot vilket lager som helst.
+- `prov/databashjalp.ts` ger proven ett utlagt spel i databasen, genom publiceringens egen kod, och prövar böckerna efter varje prov. Paketets prov körs därför av `prov/databas/kor.ts`.
+- `prov/klusterhjalp.ts` ger proven en egen databasserver som går att starta om, och bordet i en process (`prov/bordsprocess.ts`) som går att döda när insatsen är dragen, mitt i avräkningen eller efter commit.
+
 ## Det mappen aldrig gör
 
+- `kontrakt/` läser aldrig `karna/` eller `spelbord/`. Webbläsaren får det som ligger där.
 - `karna/` och `kontrakt/` läser aldrig en klocka, ett nät, en databas eller miljön. Slumpen skickas in. `npm run typer` prövar dem utan typer för Node och webbläsare, se `tsconfig.ren.json`.
 - Kärnan ändrar aldrig ett saldo. Den lämnar effekter som någon annan utför.
 - Skons ordning och dealerns dolda kort skickas aldrig till en klient. Bara `publicView` och `publicEvents` får lämna servern.
@@ -76,7 +113,7 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 
 - **`spelgranser()` är den enda omräkningen.** Den som publicerar får talen därifrån, och sedan räknar ingen om dem. `prov/granser.test.ts` fäller en andra omräkning i `kontrakt/`, `karna/` eller `spelbord/`, och en gräns som blir hundra gånger fel åt något håll.
 - **Kärnan känner ingen enhet.** Gränser, insatser, täckning och effekter har samma, och den som anropar `step` skickar alla i ören. De inspelade rundorna i `prov/` räknar i små hela tal, och det är samma kod.
-- **En insats ska vara delbar med 100.** Då är försäkringen, som är halva insatsen, och 3:2 alltid hela ören. Varje gräns och varje marker är det, men kärnan prövar det inte. Det gör `spelbord/`, i steg 6.
+- **En insats ska vara delbar med 100.** Då är försäkringen, som är halva insatsen, och 3:2 alltid hela ören. Varje gräns och varje marker är det, men kärnan prövar det inte. Det gör `spelbord/`.
 
 ## Lägga till en regel
 

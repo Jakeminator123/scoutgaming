@@ -1,0 +1,31 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. I stället, från repots rot: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, alla slutkod 0. node verktyg/prov.ts verktyg: 139 av 140 gröna, inget rött, ett hoppas över av sig självt när ingen basgren är känd. node verktyg/prov.ts grund/jobb: 61 av 61. node prov/databas/kor.ts grund/databas: 271 av 271 i 21 filer. node prov/databas/kor.ts grund/jobb: se prov_varven.",
+  "bygg": "Inte kört, enligt ledarens avgörande: inget i leveransen byggs för webben.",
+  "prov": { "filer": 7, "fall": 61 },
+  "prov_varven": [
+    "node prov/databas/kor.ts grund/jobb, tre varv i följd: 61 av 61 i 7 filer varje gång, på 27, 22 och 19 s. Inget svajade",
+    "Samma 61 gick också igenom med node verktyg/prov.ts grund/jobb. Utöver dem har leveransen en rad i ett prov som redan fanns i verktyg/granser.test.ts"
+  ],
+  "rader": 2262,
+  "rader_forklaring": "Tillagda och borttagna rader utan package-lock.json och utan kvittomappen: 2247 i grund/jobb, 14 i granser.json, 1 i verktyg/granser.test.ts. Av raderna i grund/jobb är 1378 prov med hjälpfilen, 55 LAS-MIG.md och 814 kod med package.json. Planen skattade 1450 och sa att lasBestallningar skulle flyttas om det blev över 1500. Den är kvar: med dess prov är den en liten del, och leveransen hade varit över gränsen ändå.",
+  "syns": "Inget syns för ägaren. Dörren prövades utifrån med ett litet anrop utanför repot, bara genom paketets dörrar, i en riktig PostgreSQL med rollerna studio och dealerworker. Fyra samtidiga klick med samma nyckel, som vart och ett beställde och köade två steg i en transaktion, gav en beställning och två jobb. En ny nyckel på samma mål fick pagar_redan, och ingen extra beställning blev kvar. Av två arbetare samtidigt fick en det första steget, och det andra steget väntade. Efter vanta tog den andra arbetaren jobbet med samma försöksnummer, och den förstas livstecken svarade forlorat. klart sparades ihop med en rad i studio.job_workdirs. Ett avbrott under nästa steg gav avbryt, sedan nej till klart, och jobbet stängdes som avbrutet. radera-person nekade ett bevis för bygga och svarade gar_inte på avbrott. Anropet är borttaget.",
+  "rattat": [
+    "grund/jobb/LAS-MIG.md: meningen att vanta på ett betalt jobb ger felformad, som byggaren lämnade åt hopsättningen.",
+    "Inget i koden eller proven behövde rättas. Diffen innehåller bara det som hör till leveransen."
+  ],
+  "provat_efter_byggarna": [
+    "Låsfilen var skriven för hand. npm ci --dry-run godtar den, och npm install --package-lock-only i en tillfällig kopia gav samma fil, byte för byte.",
+    "Sviten i verktyg och databasproven är körda på det slutliga trädet, med alla delar på plats. Bara meningen i LAS-MIG.md kom efteråt, och efter den är node verktyg/repo.ts körd igen."
+  ],
+  "sokt": "Ledarens lokala namnkontroll: inga hårda och inga mjuka träffar. Egen sökning i grund/jobb och i kvittona efter lokala sökvägar, adresser, id:n för molnresurser och nycklar: inget hittat.",
+  "kvar": [
+    "Ingen commit är gjord av hopsättningen. Den görs av slutkontrollen."
+  ],
+  "till_ledaren": [
+    "Leveransen är över gränsen på 1500 rader som planen satte. Ska den delas är den naturliga skarven dealerworkerns del (ko.ts, stada.ts och deras två provfiler) för sig, efter stommen och beställningen. Då måste index.ts och LAS-MIG.md delas också. Hopsättningen har inte delat den.",
+    "Till 6.4-F4: farRullasUt går att köra som studio, dealerworker och migrator. Som spelserver, webb och lasning nekar databasen. Utrullningen har redan migratorns adress och kan använda den.",
+    "Delade filer med varje ändrad rad står i del-stommen.json under delade_filer. verktyg/granser.test.ts är ändrad för att planen ger leveransen raden: provet jämför hela listan över dörrar och är rött utan den.",
+    "Skillnaderna mot plan-6-2 står i plan.md, avsnitt 5: livstecken och klart tar nu, klart svarar med läget, begarAvbrott kan svara gar_inte, mal är obligatoriskt och beviset har ett ändamål.",
+    "Byggarnas övriga punkter till ledaren står kvar i del-stommen.json, del-bestallningen.json och del-kon.json."
+  ]
+}

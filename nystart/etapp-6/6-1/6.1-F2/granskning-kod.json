@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 4,
+      "fil": "grund/konton/LAS-MIG.md (Förarbetet), grund/konton/skydd.ts (kommentaren vid skyddad), grund/konton/prov/forarbete.test.ts rad 491",
+      "vad": "I en rutt för bolagets yta prövar skyddad() bara sessionen, aldrig medlemskapet eller bolagsrollen. De prövas av grund/bolag inne i gor. Följer rutten den skrivna regeln, att redan söker på kontot och nyckeln, får en medlem som har stängts av bolagets sparade svar, och den som saknar rätten i bolaget startar förarbetet. Löftet 'En nekad startar aldrig förarbetet' står utan förbehåll i LAS-MIG.md men gäller bara Scouts rutter. Ett konto kan dessutom vara medlem i flera bolag: samma nyckel i bolag B ger då svaret från bolag A. Provet av bolagsgränsen använder två konton men aldrig ett medlemskap, så det ser inte felet.",
+      "bevis": "Körd rutt med yta operator, redan enligt regeln och bolagBakom(tx, aktor, slug, 'spel.publicera') i gor. Aktiv administratör: 200. Medlemskapet satt till suspended, samma nyckel: 200 med bolagets sparade svar. Läsaren i bolag A (403) och administratören i bolag B (404) startade båda förarbetet innan de nekades. Med bolagBakom först i redan: 404 och inget förarbete.",
+      "forslag": "Koden behöver inte ändras: redan har en transaktion och får kasta. Skriv regeln vid skyddad() och i LAS-MIG.md: i en rutt som gäller ett bolag prövar redan först rätten med bolagBakom eller kravBehorighet, redan är då aldrig null, och sökningen görs på bolaget, kontot och nyckeln. Skriv förbehållet vid löftet. Lägg till ett prov där medlemskapet är avstängt: inget svar och inget förarbete. grund/konton får inte läsa grund/bolag, så provet hör hemma i grund/bolag/prov, eller så görs prövningen med en fråga mot medlemsraden i provet."
+    },
+    {
+      "id": "K2",
+      "allvar": 2,
+      "fil": "grund/konton/forarbete.ts (utanText)",
+      "vad": "Faller städningen med ett SakertFel står varken kod eller stack i loggen. utanText ger då undefined, fast kommentaren säger att loggen skriver koden och stacken. Alla fel ur grund/filer är FilFel, som är ett SakertFel. Det blir alltså det vanliga fallet när en fil inte gick att ta bort, och raden säger inte varför. Ett SakertFel har bara en fast kod som text, så det finns inget att dölja.",
+      "bevis": "stada som faller med FilFel('lagring') gav raden 'Städningen efter förarbetet föll.' med orsak null. Ett vanligt fel med koden EACCES gav orsak med kod och stack.",
+      "forslag": "Lämna ett SakertFel som det är: loggrad skriver då dess kod och stack. Prova med ett SakertFel ur stada att koden står i raden."
+    },
+    {
+      "id": "K3",
+      "allvar": 2,
+      "fil": "grund/konton/prov/forarbete.test.ts",
+      "vad": "Inget prov faller om ett fel när försöket lämnas tillbaka hoppar över städningen. Försöket lämnas tillbaka före stadaForarbetet, så det är bara .catch(() => {}) som gör att filen ändå städas och att det första felet når anroparen. Städfelets kod i loggen är inte heller provad.",
+      "bevis": "I en tillfällig kopia: utan .catch efter lamnaTillbaka var 41 av 41 prov gröna i forarbete.test.ts och skydd.test.ts. Med koden alltid 'OKAND' i utanText var också 41 av 41 gröna. De två är de enda ändringar som provades här.",
+      "forslag": "Ett prov där gor nekar och poolens fråga som lämnar tillbaka försöket faller: samma svar som annars, och filen städad en gång. Lägg till en kod på ett av städfelen och kräv den i loggraden."
+    },
+    {
+      "id": "K4",
+      "allvar": 2,
+      "fil": "grund/konton/skydd.ts (skyddad), grund/konton/LAS-MIG.md",
+      "vad": "gor får samma nu som lästes innan förarbetet började. Förarbetet är till för arbete som tar tid och har ingen gräns i skyddad(). En domän som prövar en giltighetstid mot a.nu godtar då något som gick ut under förarbetet, och en tid som sparas är för gammal. Det står inte i dörrens kommentar eller i LAS-MIG.md. Sessionen berörs inte: den prövas mot databasens klocka.",
+      "bevis": "Klockan stegades tio minuter i förarbetet. gor fick a.nu 12:00:00 när appens klocka var 12:10:00.",
+      "forslag": "Läs app.nu() igen efter förarbetet och ge gor den tiden, med ett prov. Eller skriv i dörrens kommentar att nu är tiden då begäran kom."
+    }
+  ]
+}

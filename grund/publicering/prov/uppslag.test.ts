@@ -7,7 +7,7 @@ import { lasSpeladress } from '../adress.ts';
 import { PubliceringsFel } from '../fel.ts';
 import { lasAktuellVersion, lasSpelstart, lasSpelversion, slaUppAdress } from '../lagring/uppslag.ts';
 import type { Spelversion } from '../typer.ts';
-import { egenScen, utfall, varld, type Varld } from './hjalp.ts';
+import { egenScen, sparatBord, utfall, varld, type Varld } from './hjalp.ts';
 
 const { a: A, b: B } = ID.bolag;
 const { oppet, pausat, borttaget, bOppet } = ID.spel;
@@ -25,7 +25,7 @@ const CASUAL = {
 };
 const VERSION_1: Spelversion = {
   gameId: oppet, operatorId: A, spel: 'blackjack', valuta: 'SEK', version: 1, sprak: 'sv', sceneId: scen1, sceneVersion: 1,
-  backgroundId: null, tableDesignId: null, granser: CASUAL, tider: TIDER,
+  backgroundId: null, tableDesignId: null, ownTableDesignId: null, granser: CASUAL, tider: TIDER,
 };
 const VERSION_2: Spelversion = {
   ...VERSION_1, version: 2, sceneVersion: 2,
@@ -260,6 +260,17 @@ test('en fryst version går att läsa i alla lägen, och är densamma när spele
 
   await lage(egen, oppet, 'removed');
   assert.deepEqual(await lasSpelversion(webb, oppet, 1), VERSION_1);
+});
+
+test('bolagets sparade bord följer med versionen, också för spelservern', async (t) => {
+  const egen = await varld(t);
+  const { tableDesignId } = await egenScen(egen, { bolag: [A] });
+  const version = await sparatBord(egen, oppet, tableDesignId);
+  const vantat: Spelversion = { ...VERSION_2, version, ownTableDesignId: tableDesignId };
+  assert.deepEqual(await lasSpelstart(egen.webb, oppet), vantat);
+  const spelserver = egen.som('spelserver');
+  assert.deepEqual(await lasSpelversion(spelserver, oppet, version), vantat);
+  assert.deepEqual((await lasAktuellVersion(spelserver, oppet))?.version, vantat);
 });
 
 test('en version som inte finns eller inte är ett nummer ger saknas, aldrig den nuvarande', async () => {

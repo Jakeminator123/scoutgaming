@@ -1,0 +1,157 @@
+{
+  "filer": [
+    {
+      "grund/databas (hålls åtskild, till en egen commit)": [
+        "transaktion.ts: pagar(pool)",
+        "index.ts: namnet släpps ut",
+        "prov/transaktion.test.ts: 4 nya fall (N37)",
+        "LAS-MIG.md: en rad i tabellen och en under Transaktionen"
+      ]
+    },
+    {
+      "grund/spelbord": [
+        "package.json: beroendet på publiceringen",
+        "publicering.ts: struken",
+        "portar.ts, typer.ts: typerna ur @scout/grund-publicering",
+        "las.ts, enhet.ts, korning.ts: argumentet versioner är borta, nastlad = pagar(pool), vidFel bär fel, kravSchema(pool, [1, 32, 40])",
+        "felklass.ts: PubliceringsFel lagring utan orsak är ett driftfel",
+        "prov/hjalp.ts: den egna versionsläsningen struken. prov/hjalp.test.ts: struken",
+        "prov/korning.test.ts: elva fel genom publiceringen, 032 i schemafallet och ett nytt fall om felet i larmet",
+        "prov/lagerkontrakt.test.ts: okänd version ger kod saknas i båda lagren",
+        "prov/bord.test.ts: utanför planen, se avvikelser",
+        "LAS-MIG.md"
+      ]
+    },
+    {
+      "spel/blackjack (bara prov, package.json och LAS-MIG.md)": [
+        "package.json",
+        "prov/bordshjalp.ts: bordMot(lager, val), nyttBord() ovanpå den, laggOverst() och slump i korningen()",
+        "prov/databashjalp.ts och prov/databashjalp.test.ts: nya, 4 fall (N38)",
+        "prov/korning.test.ts: versioner struket, fel i larmen",
+        "prov/spelversion.test.ts: en kommentar",
+        "LAS-MIG.md: fyra rader"
+      ]
+    },
+    {
+      "prov/fixtur": [
+        "bordslager.ts: backgroundId och tableDesignId i provversion(), okänd version bär kod saknas",
+        "bordslager.test.ts: N33 läser version 1 och 2 ur databasen och ger dem till minneslagret. Frön och insatser är oförändrade"
+      ]
+    },
+    {
+      "övrigt": [
+        "verktyg/granser.test.ts: de fyra raderna ur planens 7.5, ordagrant",
+        "nystart/etapp-4/dorrar.md",
+        "package-lock.json, med npm install"
+      ]
+    }
+  ],
+  "beroenden": [
+    "Inga beroenden utifrån.",
+    "grund/spelbord/package.json, dependencies: \"@scout/grund-publicering\": \"0.0.0\"",
+    "spel/blackjack/package.json, devDependencies: \"@scout/grund-bolag\": \"*\", \"@scout/grund-databas\": \"*\", \"@scout/grund-publicering\": \"*\", \"@scout/prov-databas\": \"*\"",
+    "package-lock.json, mot ledarens omräknade fil: exakt de fem raderna, en under grund/spelbord och fyra under spel/blackjack. Resten av skillnaden mot mellancommiten är ledarens omräkning."
+  ],
+  "granser": [
+    "Ingen rad ändrad. portar.ts är ren kod, och typimporten ur @scout/grund-publicering går igenom: npm run granser ger kod 0."
+  ],
+  "kommandon": [
+    "npm run typer: kod 0",
+    "npm run lint: kod 0",
+    "npm run granser: kod 0",
+    "npm run form: kod 0",
+    "node verktyg/repo.ts: kod 0",
+    "node prov/databas/kor.ts spel/blackjack, ensamt: kod 0, 467 prov i 35 filer, 189 s, varav proven 163 s. Datorn delades med andra byggen",
+    "node prov/databas/kor.ts grund/spelbord prov/fixtur grund/databas: kod 0, 389 prov i 38 filer, 194 s",
+    "node verktyg/prov.ts verktyg: kod 0, 139 av 140 gröna och 1 överhoppat (det var överhoppat också i första körningen)",
+    "Inget svajade och inget kördes om. Inte kört: npm run kontroll, grund/publicering, och node verktyg/prov.ts för paketen med databasprov. kor.ts kör samma filer."
+  ],
+  "mutationer": [
+    {
+      "andring": "pagar utan prövningen av stangd",
+      "foll": true
+    },
+    {
+      "andring": "pagar utan prövningen av poolen",
+      "foll": true
+    },
+    {
+      "andring": "pagar falskt efter ett fångat fel",
+      "foll": true
+    },
+    {
+      "andring": "felklass.ts utan raden för publiceringen",
+      "foll": true
+    },
+    {
+      "andring": "kravSchema utan 32",
+      "foll": true
+    },
+    {
+      "andring": "larmet bär bordets sista fel i stället för det första",
+      "foll": true
+    },
+    {
+      "andring": "förvalet för vidFel skriver ut felet",
+      "foll": true
+    },
+    {
+      "andring": "enhet.ts: nastlad alltid falskt",
+      "foll": true
+    },
+    {
+      "andring": "enhet.ts: nekandet kastas utanför arbetet",
+      "foll": true
+    },
+    {
+      "andring": "böckernas krok jämför inte svaret",
+      "foll": true
+    },
+    {
+      "andring": "böckernas krok stänger inte databasen",
+      "foll": true
+    },
+    {
+      "andring": "laggInVersion flyttar inte pekaren",
+      "foll": true
+    }
+  ],
+  "mutationer_kommentar": "Ett skydd i taget i en kopia med egna länkar för paketen. Kopian är borttagen.",
+  "avvikelser": [
+    "grund/spelbord/prov/bord.test.ts stod inte i planen men föll: databasfil 030 nekar att current_version töms, och fallet 'version 2 och en upprepning' tömmer den. Provet kräver nu det nejet (game_version_forward), och stänger sedan av den spärren i provets egen databas för att fortfarande pröva att bordet inte läggs in två gånger. Inget påstående är borttaget.",
+    "Motval har två fält till: bordId (bordet som gäller när ett anrop inte säger något) och fran (numret före det första commandId).",
+    "korningen() i bordshjalp.ts tar vilket bord som helst och en egen slump som fjärde argument. laggOverst() delas av de två laggSko.",
+    "allt() ger raderna som text, så att också ordningen på fälten jämförs. Namnen är utan play: allt(bas).rounds.",
+    "databashjalp.test.ts har fyra fall, inte två: varje ingrepp i hjälpen är kört en gång, och vantarPaLas mot riktig PostgreSQL."
+  ],
+  "till_byggarna": [
+    "bordMot(lagret(bas), { start: START, bordId: spel.bordId }) ger ett bord mot databasen. Utan bordId gäller fixturens bord, som har version 2 och nivån prive (minsta insats 500).",
+    "Två bord eller en ny process mot samma databas: ge samma random-objekt till båda och olika fran. Samma frö en gång till ger samma id:n på rundor och skor, och samma commandId ger svaret ur kvittot.",
+    "laggUtSpel ger svenska och casual: 100 till 50 000 ören, sidoinsats högst 5 000. nyVersion utan val ger också det, inte den förra versionens val.",
+    "Håll ett lås med en klient (connect, BEGIN, COMMIT, release), inte med transaktion(). Startas bordets anrop inne i en transaktion ärver det den, och en annan pool ger då ogiltig_transaktion. Mönstret står sist i databashjalp.test.ts.",
+    "laggSko kräver att bordet har en sko, alltså efter anslut och satsa. Skobeviset för den skon faller sedan, så skobevis-databas ska inte använda den.",
+    "taBortBolaget och sattBolaget gäller bolag A. Spela då med SPELARE.tre, som hör till Scout.",
+    "provaBocker anropas före den som öppnar databasen, annars stängs databasen först."
+  ],
+  "till_ledaren": [
+    {
+      "Nytt kontrakt i grund/databas, till en egen commit": "export function pagar(pool: Databaspool): boolean;"
+    },
+    {
+      "Ändrat kontrakt i grund/spelbord, skapaBordskorning": "vidFel?: (h: { kod: Korningskod; bordId: string | null; fel: unknown }) => void;"
+    },
+    "pagar och fältet fel är inte införda i dorrar.md, som planen säger. Exempel 2.10 där visar fortfarande vidFel utan fel.",
+    {
+      "dorrar.md, införda rader": [
+        "2.11: export class SpelversionFel extends Error { readonly kod: 'spel_ogiltigt' | 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }",
+        "2.10, sist: 'Tillägg ur stegets första körning, planens avsnitt 3.6. Rad 1 upphörde i den andra körningen.' och tabellen med nio rader, ordagrant ur steg-6-minne/plan.md 3.6. Orden 'den här körningen' i rad 1 betyder alltså den första körningen.",
+        "Inget ändrat i 2.9."
+      ]
+    },
+    {
+      "Dubblett i kontraktet, inte ändrad": "kontrakt/handelser.ts har egna vardTio, summa och arBlackjack. Minsta ändring: import { arBlackjack, handsumma } from './hand.ts'; och de tre egna stryks."
+    },
+    "Ett fel som inte är databasens men kastas inne i publiceringens läsning, till exempel ett programfel i den, blir PubliceringsFel lagring utan orsak och räknas nu som driftfel. Bordet spärras då inte, men hela varvet räknas som fallet.",
+    "Ingen ändring i granser.json, databasfilerna, SUMMOR, rollfilen eller matrisen. Bordet läser aldrig publish.game_addresses, så ingen ny rätt behövs."
+  ]
+}

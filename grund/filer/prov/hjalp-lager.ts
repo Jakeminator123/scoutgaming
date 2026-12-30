@@ -85,9 +85,10 @@ export async function rigg(t: TestContext, val: Partial<Lagerval> = {}): Promise
       const finns = objekt.get(path);
       return finns ? svarFor(path, 'private', finns) : null;
     },
-    async del(path, { nyckel }) {
+    async del(path, { nyckel, abortSignal }) {
       anrop.push({ metod: 'del', path });
       assert.equal(nyckel, NYCKEL);
+      assert.ok(abortSignal instanceof AbortSignal);
       objekt.delete(path);
     },
   };

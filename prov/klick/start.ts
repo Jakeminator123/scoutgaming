@@ -6,6 +6,7 @@ import process from 'node:process';
 import { setTimeout as vila } from 'node:timers/promises';
 import { taPort } from './provsida.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
+import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { lasRegler, skapaFordelare } from './startprogram/fordelare.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
@@ -84,13 +85,15 @@ export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbry
     const konton = await skapaProvkonton(databas);
 
     const { adress, ytor } = await oppnaWebben(databas, attStanga);
+    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca });
+    attStanga.push(dealerworker.stang);
 
-    const slut = Promise.race([...ytor.map((yta) => yta.slut), databas.slut]);
+    const slut = Promise.race([...ytor.map((yta) => yta.slut), databas.slut, dealerworker.slut]);
     const sluta = new AbortController();
     try {
       await Promise.race([
         vantaPaKlar(adress, AbortSignal.any([sluta.signal, AbortSignal.timeout(LANGSTA_VANTAN), ...(avbryt ? [avbryt] : [])])),
-        slut.then(() => Promise.reject(new Error('Webben, studion eller databasen avslutades under starten.'))),
+        slut.then(() => Promise.reject(new Error('Webben, studion, dealerworkern eller databasen avslutades under starten.'))),
       ]);
     } finally {
       sluta.abort();
@@ -99,7 +102,7 @@ export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbry
     const igang = { adress, konton, databas: { migrator, webb, studio, ca } };
     if (medSpel) await laggUtSpelen(igang);
     avbryt?.throwIfAborted();
-    return { ...igang, ytor, slut, stang };
+    return { ...igang, ytor, dealerworker, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;
@@ -146,7 +149,7 @@ async function kommando({ bygg, medSpel }: Flaggor): Promise<0 | 1> {
     const { slut, stang, ...igang } = await startaAllt({ bygg, medSpel, avbryt: avbrott.signal });
     console.log(besked(igang, medSpel));
     await Promise.race([avbrutet, slut]);
-    if (!avbrott.signal.aborted) console.error('Webben, studion eller databasen avslutades. Allt stängs.');
+    if (!avbrott.signal.aborted) console.error('Webben, studion, dealerworkern eller databasen avslutades. Allt stängs.');
     await stang();
     return avbrott.signal.aborted ? 0 : 1;
   } catch (fel) {

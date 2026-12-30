@@ -1,7 +1,7 @@
 // Det publika lagret: aldrig en persons fil, aldrig en överskrivning och aldrig ett svar från fel plats.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
-import { lasFilsokvag, type Slag } from '../format.ts';
+import { lasFilsokvag, SLAG, type Slag } from '../format.ts';
 import { skapaPubliktLager } from '../publikt.ts';
 import type { Fil } from '../typer.ts';
 import { postFor, rigg } from './hjalp-lager.ts';
@@ -68,5 +68,39 @@ test('ett svar från fel värd eller sökväg nekas, och det nyskapade objektet 
     await assert.rejects(publika.spara(filFor(), bytes), { kod: 'lagring' });
     assert.equal(objekt.size, 0);
     assert.equal(antal('del'), nr + 1);
+  }
+});
+
+/** Sparar en fil av slaget och ger det leverantören fick veta om livslängden. */
+async function livslangd(t: TestContext, slag: Slag, val?: { dealerUtanPerson?: boolean }): Promise<unknown> {
+  const { publika, klient } = await publikt(t);
+  const { put } = klient;
+  let fick: object = {};
+  klient.put = (path, innehall, putval) => {
+    fick = putval;
+    return put(path, innehall, putval);
+  };
+  await publika.spara(filFor(slag), bytes, val);
+  return 'livslangdSek' in fick ? fick.livslangdSek : 'inget värde';
+}
+
+test('en dealers publika filer får en timme, och andra slag leverantörens förval', async (t) => {
+  const fick = Object.fromEntries(
+    await Promise.all(SLAG.filter((slag) => slag !== 'personer' && slag !== 'rigg').map(async (slag) => [slag, await livslangd(t, slag)] as const)),
+  );
+  assert.deepEqual(fick, {
+    dockor: 3600,
+    rorelser: 3600,
+    scener: 3600,
+    filmklipp: 3600,
+    bord: 'inget värde',
+    bakgrunder: 'inget värde',
+  });
+});
+
+test('bara den som säger att dealern saknar person slipper den korta livslängden', async (t) => {
+  assert.equal(await livslangd(t, 'dockor', { dealerUtanPerson: true }), 'inget värde');
+  for (const val of [{}, { dealerUtanPerson: false }, { dealerUtanPerson: 'ja' as unknown as boolean }]) {
+    assert.equal(await livslangd(t, 'dockor', val), 3600, JSON.stringify(val));
   }
 });

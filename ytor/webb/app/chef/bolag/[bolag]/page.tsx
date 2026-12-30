@@ -1,0 +1,44 @@
+import { Sektion, Sida } from '@scout/visning-utseende';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { lasKalla } from '../../../../delar/las.ts';
+import { lobbylank } from '../../../../delar/lobbylank.ts';
+import { Lobbyrad } from '../../../../delar/lobbyrad.tsx';
+import { menyFor } from '../../../../delar/meny.ts';
+import { Skal } from '../../../../delar/skal.tsx';
+import { skyddadSida } from '../../../../sida.ts';
+import { bolaget } from '../../../../texter/chef/bolag.ts';
+import { lasBolaget, lasScener, lasVeckan } from '../bolaget.ts';
+import { Resultat } from './resultat.tsx';
+import { Scener } from './scener.tsx';
+import { Spel } from './spel.tsx';
+
+export const metadata: Metadata = { title: bolaget.titel };
+
+export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasBolaget>>>(
+  '/chef/bolag/[bolag]',
+  async ({ aktor, data }) => {
+    if (data === null) notFound();
+    const { bolag, spelen } = data;
+    const [veckan, scenerna] = await Promise.all([
+      lasKalla('Bolagets resultat', (tx) => lasVeckan(tx, aktor, bolag.id, new Date())),
+      lasKalla('Bolagets scener', (tx) => lasScener(tx, aktor, bolag.id)),
+    ]);
+    const aktivt = bolag.lage === 'active';
+    return (
+      <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/bolag')}>
+        <Sida rubrik={bolag.namn} ingress={aktivt ? undefined : bolaget.avstangt}>
+          {aktivt ? (
+            <Sektion rubrik={bolaget.lobbyn}>
+              <Lobbyrad adress={lobbylank(bolag)} />
+            </Sektion>
+          ) : null}
+          <Spel lage={bolag.lage} spelen={spelen} />
+          <Resultat rader={veckan} valuta={bolag.valuta} />
+          <Scener scenerna={scenerna} />
+        </Sida>
+      </Skal>
+    );
+  },
+  (tx, aktor, { delar }) => lasBolaget(tx, aktor, delar.bolag ?? ''),
+);

@@ -4,21 +4,32 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./kontrakt/lage": "./kontrakt/lage.ts",
+    "./kontrakt/ateranslutning": "./kontrakt/ateranslutning.ts",
     "./kontrakt/granser": "./kontrakt/granser.ts",
     "./kontrakt/gransnivaer": "./kontrakt/gransnivaer.ts",
-    "./kontrakt/tider": "./kontrakt/tider.ts",
     "./kontrakt/hand": "./kontrakt/hand.ts",
-    "./kontrakt/handlingar": "./kontrakt/handlingar.ts"
+    "./kontrakt/handelser": "./kontrakt/handelser.ts",
+    "./kontrakt/handlingar": "./kontrakt/handlingar.ts",
+    "./kontrakt/kommandon": "./kontrakt/kommandon.ts",
+    "./kontrakt/lage": "./kontrakt/lage.ts",
+    "./kontrakt/skoredovisning": "./kontrakt/skoredovisning.ts",
+    "./kontrakt/tider": "./kontrakt/tider.ts",
+    "./spelbord": "./spelbord/index.ts"
   },
   "scripts": {
     "typer": "tsc -p tsconfig.ren.json"
   },
   "dependencies": {
-    "@scout/grund-slump": "*"
+    "@scout/grund-planbok": "*",
+    "@scout/grund-slump": "*",
+    "@scout/grund-spelbord": "*"
   },
   "devDependencies": {
+    "@scout/grund-bolag": "*",
+    "@scout/grund-databas": "*",
+    "@scout/grund-publicering": "*",
     "@scout/innehall-rorelser": "0.0.0",
+    "@scout/prov-databas": "*",
     "@scout/prov-fixtur": "*"
   }
 }

@@ -1,13 +1,14 @@
-// Söker den minsta omvägen runt insatsringarna för ett kort på väg till sin plats. Intern: används bara av harled.ts.
+// Söker den minsta omvägen runt insatsringarna för ett kort på väg till sin plats. Intern: används av harled.ts,
+// och kortets skugga, ringarnas gräns och den mjuka kurvan också av justeringen.
 //
 // Omvägen räknas ur bordets mått. Games har den som utskrivna tal per plats, och de följer inte med när platserna ändras.
 import type { Bordsmatt, Punkt } from '@scout/innehall-bord/format';
 import type { Spelkort } from './format.ts';
 
 /** Kortets plats är avrundad till en tiondels millimeter. Så här mycket får den brista. */
-const MARGINAL = 0.0005;
+export const MARGINAL = 0.0005;
 /** Ett kort som är högre upp än så här går över en annan plats insats. */
-const OVER_INSATSEN = 0.01;
+export const OVER_INSATSEN = 0.01;
 const RIKTNINGAR = 24;
 const STEG = 0.004;
 const STORST = 0.16;

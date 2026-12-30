@@ -19,6 +19,10 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   30: '00f8723852b9aeb07e5d383744e0cecc58a7ecb4e994555f16177ac73270ea70',
   31: '3893d6c07ac4bd8d6ffc79baf5f551c1fd5625bc7ba8399a45057bca8d279b0c',
   32: 'f39f116035930326223fe7cfbaa28ee855512b8af39e57502d6e8c098cf59cb0',
+  33: 'c1f69b39e0dceb20d23f090d027ee1219515aac55fbe428631393740f107101b',
+
+  // ==== Steg 6: spelbordet (040 till 049) ====
+  40: '7e4e0dcb8758d788d0b1838ef9d9d318b3c638ab15831652612b13a492bc798c',
 
   // ==== Etapp 5: scenytan (060) ====
   60: '5c317fcb5bfffb49c2e4aff85d8390fcf536794dd1eb51b84eb71fd26a496d5b',
@@ -28,6 +32,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
 
   // ==== Etapp 6: studion (063) ====
   63: 'f0dfbc8cc4dd95dd930f7eac982fb63a1e53a04b5162c16c538789a4e7991472',
+
+  // ==== Etapp 6: raderingens spärr (066) ====
+  66: '2172a119fe33262d46c390973d208d59c9b1b518c4b91e8cf4ea94d3140ba144',
 };
 
 const lista = (nummer: readonly number[]): string => nummer.map((ett) => String(ett).padStart(3, '0')).join(', ');

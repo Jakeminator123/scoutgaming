@@ -23,11 +23,13 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/api/halsa` | Säger `klar: true` |
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
+| `/logga-in/registrera?bolag=provbolaget` | Skapa ett spelarkonto hos Provbolaget. Utan `bolag` gäller kontot hos alla spelbolag. *Skapa konto* i lobbyerna leder hit |
 | `/logga-in/roll` | Scouts konto väljer *Chef* eller *Utvecklare* |
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
+| `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
-| `/spelbolag/provbolaget` | Provbolagets sida, bara för den som är med i bolaget |
+| `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
 | `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
 
 | Konto | Är | Når |
@@ -41,11 +43,29 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern eller en annan studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - **Studion har en egen databasadress,** för rollen `studio`, och vet webbens adress men aldrig webbens databas eller hemligheten till spelservern. Webben vet bara var studion ligger. `startprogram/webben.test.ts` prövar det.
-- Webben, studion och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
+- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten och en egen tillfällig mapp. Den har inga jobbkoder än, så den vilar. Dess logg visas inte, bara ett fel.
+- Webben, studion, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
+
+## Se ett påhittat jobb
+
+```
+node prov/klick/startprogram/dealerworker.ts
+```
+
+Startar databasen och dealerworkern med `tjanster/dealerworker/prov/pahittad.ts`, köar ett jobb som bara skriver en liten fil och stänger allt. Webben byggs inte. Det här syns, en rad JSON för varje:
+
+| Rad | Betyder |
+|---|---|
+| `startad` | Miljön, rollen, schemat och klockan är prövade |
+| `jobb_hamtat` | Jobbet är taget ur kön |
+| `mapp_oppnad` | Jobbet har en egen tom mapp, och databasen vet om den |
+| `jobb_klart` | Resultatet är sparat |
+| `mapp_tom` | Mappen är tömd och läst tillbaka, och databasen har fått svaret |
+| `stoppad` | Processen är på väg att sluta |
 
 ## Se provsidan
 
@@ -189,10 +209,13 @@ node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade
 | Kommando | Kör |
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
-| `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
+
+Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*, och kommandot slutar ändå med ett fel. I CI hoppas de aldrig över.
 
 `npm run kontroll` kör inte `startat/`. Har du ändrat något som syns på provsidan eller i startprogrammet: kör också `node verktyg/prov.ts prov/klick`.
 
@@ -206,8 +229,11 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
 - **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
+- **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
+- **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
 - **Studions steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
+- **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar som provet räknar upp, och inget fält. Får en sida en knapp som ändrar något: lägg till den i listan, och pröva den.
 - **Stängningen** prövas på det egna: fördelaren, webbens och studions process, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 
 ## Klickjobben i CI
@@ -217,8 +243,9 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 | `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
 | `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/2` |
 | `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
+| `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett får ta 5 minuter, och checken `CI` kräver alla tre. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla fyra. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -233,7 +260,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, kontona, spelen och fördelaren framför dem. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, dealerworkern, kontona, spelen och fördelaren framför webben. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -243,11 +270,14 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
+| `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
+| `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
+| `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
-**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
+**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
 **Bara en fil får starta allt.** Två starter samtidigt bygger webben två gånger i samma mapp. Ett prov som behöver den startade webben är därför ett fall i `start.test.ts`, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
 

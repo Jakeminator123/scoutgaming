@@ -6,7 +6,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR`, `kravRoll`, `databasensTid` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `MED_AGARENS_RATT`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
@@ -28,6 +28,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 5, scenytan | 060 |
 | Etapp 6, beställningen | 061 |
 | Etapp 6, en justerad rörelse | 063 |
+| Etapp 6, raderingens spärr | 066 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -41,6 +42,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Webben får läsa klippens, tillbehörens och rörelsernas rader också när ingen låst scen använder dem. Den som visar något för en spelare går från scenversionen till raderna, aldrig tvärtom.
 - Spärrarna gör innehållet fast, de prövar det inte. Den som låser en scen läser innehållet efter att scenversionen är skriven, i samma transaktion, och rullar tillbaka om något saknas.
 - Löftet gäller raderna, inte filerna de pekar på. En fil faller fortfarande ur `studio.scene_files` när den begärs bort eller görs till underlag. Tagningen, referensen och bearbetningen bakom ett filmklipp är underlag. Databasen nekar en fil som är både underlag och något klipps film eller kortspår (`film_clip_files_apart`), men inte att en stillbild eller en bakgrund görs till underlag.
+- `studio.locked_scene_assets` (`066`) har alla filer som låsta scener pekar på, också dem som `studio.scene_files` döljer. Raderingen söker i den, så en fil som har blivit underlag går ändå inte att begära bort. Får `scene_files` en ny del ska den vyn få samma.
 - En beställning är fast (`061`). Bara `note` går att ändra, så att raderingen av en person kan tömma den. Numret kan ha luckor. Samma `request_key` ger aldrig två rader: den som köar skriver `ON CONFLICT` och läser den första.
 - Två jobb av samma slag med samma `target_key` är aldrig köade eller igång samtidigt (`jobs_active_target`). Ett jobb utan mål prövas inte.
 - `studio.job_workdirs` har en rad per jobb och arbetare. Tar samma arbetare om jobbet töms `cleared_at` igen, och `opened_at` är kvar som första gången.
@@ -100,6 +102,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 - `Tx` är en öppen transaktion, `Las` är allt som går att fråga: pool, klient eller transaktion. En funktion som skriver eller tar ett lås tar ett `Tx` och öppnar aldrig en egen.
 - `tx.lage` säger hur transaktionen öppnades, `'skriv'` eller `'las'`. Nästlat arbete har det yttres läge, också när det bad om `'las'`.
 - `transaktion()` inne i en pågående `transaktion()` på samma pool delar klient. Ett nästlat fel rullar tillbaka allt, också om det fångas.
+- `pagar(pool)` säger om koden redan står i en öppen transaktion på den poolen. Den är sann också när transaktionen har fått ett fel och bara kan rullas tillbaka. Den frågar aldrig databasen och ändrar inget.
 - En annan pool, ett lås som det yttre inte tog och skrivning inuti `'las'` fäller hela transaktionen.
 - Använd alltid `tx` i arbetet. `pool.query()` går på en annan anslutning, utanför transaktionen.
 - Ett fel i `tx.query()` fäller allt, också om det fångas. Ett nekat steg i koden kan tas tillbaka med `SAVEPOINT` och `ROLLBACK TO` genom `tx`.
@@ -134,9 +137,11 @@ export class KontoFel extends SakertFel {
 - Adressen har `sslmode=require`, `verify-ca` eller `verify-full`, och certifikatet och värdnamnet prövas alltid. Andra inställningar än `channel_binding` nekas.
 - Högst åtta anslutningar per process.
 - En fråga direkt på poolen har 15 s för satsen och 5 s för ett lås. Förvalen står på rollerna i `roller/01-roller.sql`, inte i adressen. `migrator` har inga, och en egen gräns sätts med `transaktion()`.
+- De gränserna gäller på servern. Försvinner svaret på vägen väntar en fråga för alltid, om inte poolen har `svarMs`. En transaktion kan ta två sådana väntningar: satsen och dess `ROLLBACK`.
 
 ## Det mappen aldrig gör
 
 - En tjänst installerar aldrig schemat. Den anropar `kravSchema()` med de versioner den behöver. Den startar inte om en saknas eller kördes från en annan text.
+- En tjänst startar inte heller med fel roll. `kravRoll()` prövar både inloggningen och rollen som gäller just nu, så en `SET ROLE` räcker inte.
 - Adresser, lösenord och salt skrivs aldrig ut och ligger aldrig i en fil. Det första kontots lösenord läses från standard in.
 - Mappen innehåller inga regler för pengar, bord eller konton utöver databasens egna spärrar.

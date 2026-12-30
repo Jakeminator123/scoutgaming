@@ -11,6 +11,7 @@ import { entre } from '../../texter/spelare/entre.ts';
 import { loggaIn } from '../../texter/spelare/logga-in.ts';
 import { valjSprak } from '../../texter/sprak.ts';
 import { Formular } from './formular.tsx';
+import { registreringsvag } from './registrera/vag.ts';
 import { avgorLage } from './tillbaka.ts';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,6 +35,7 @@ export default oppenSida('/logga-in', async ({ sprak, sok }) => {
       </Beskedsida>
     );
   }
+  const registreringen = registreringsvag(till);
   return (
     <>
       <Sidhuvud hem="/" bred sprak={sprak} />
@@ -52,6 +54,17 @@ export default oppenSida('/logga-in', async ({ sprak, sok }) => {
           </div>
           <div className="w-full max-w-md lg:max-w-none">
             <Formular sprak={sprak} till={till} studion={studion} />
+            {registreringen ? (
+              <p className="mt-4 flex flex-wrap items-center gap-x-2 text-base text-svag">
+                {ord.nySpelare.fraga}
+                <a
+                  href={registreringen}
+                  className="inline-flex min-h-11 items-center font-medium text-skrift underline underline-offset-4 hover:text-accent"
+                >
+                  {ord.nySpelare.skapa}
+                </a>
+              </p>
+            ) : null}
           </div>
         </div>
       </Sida>

@@ -1,0 +1,22 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 1,
+      "fil": "spel/blackjack/prov/databashjalp.ts",
+      "rad": 197,
+      "vad": "Kommentaren säger att bolagets egna spelare stängs av när bolaget stängs av. Så är det inte: spelaren och spelarens konto står kvar som aktiva, och spelaren kan fortfarande lägga en insats. Samma påstående står i spel/blackjack/prov/stangt-spel-databas.test.ts rad 12 och i planen (nystart/etapp-4/steg-6-databas/plan.md rad 304, N29). Inga pengar går fel i steget, för tillträdet kommer först i steg 7. Men den som bygger steg 7 kan tro att kontot redan stoppar spelaren och hoppa över prövningen av spelarens bolag, som målbildens avsnitt 7 kräver (\"båda bolagen är aktiva\"). Påståendet är också skälet till att bolagets egen spelare utelämnas i två av de fyra stängningarna i provet (rad 57).",
+      "bevis": "sattBolagslage i grund/bolag/bolag.ts ändrar bara raden i identity.operators och journalen, och ingen fil i grund/konton läser operators. Eget skript mot PGlite med provets egna hjälpare: före avstängningen spelare active, konto active, epoch 1, bolag active. Efter den spelare active, konto active, epoch 1, bolag suspended. bord.satsa för bolagets egen spelare gick sedan igenom ({\"op\":\"bet\",\"reserved\":1000}, 99 000 tillgängligt). Med rad 57 i stangt-spel-databas.test.ts ändrad i minnet till [scouts, bolagets] för alla fyra stängningarna är filens 5 prov fortfarande gröna.",
+      "forslag": "Rätta de två kommentarerna och raden i planen: ett avstängt bolag rör inte spelarnas konton, och det är tillträdet i steg 7 som ska pröva spelarens bolag. Kör alla fyra stängningarna med båda spelarna: const spelare = [scouts, bolagets]."
+    },
+    {
+      "id": "granser-2",
+      "allvar": 1,
+      "fil": "grund/spelbord/korning.ts",
+      "rad": 186,
+      "vad": "Dörren säger att vidCommit och vidFel svarar void, men varvet väntar på det de lämnar tillbaka (rad 115 och 186), utan tidsgräns. En lyssnare i steg 7 som är async och aldrig blir klar stoppar därför klockan för alla bord: rundor med dragna insatser avgörs inte förrän servern startas om, stoppa() blir aldrig klar, och hälsan visar lage running och failed false. Kommentaren på rad 30 täcker bara lyssnare som kastar. Det är inget nytt i den här körningen: raderna väntade före den också, och den gamla koden väntar likadant på onTickCommitted och onError. Ingen produktkod skickar in någon lyssnare i dag.",
+      "bevis": "Eget skript mot PGlite med den riktiga koordinatorn, två bord med varsin insats vars tid är slut, och pumpa(). Med vanliga lyssnare: varvet klart, båda borden running med 1 runda. Med vidCommit som lämnar ett löfte som aldrig blir klart: varvet är inte klart efter 15 s, första bordet running med 1 runda, andra bordet open med 0 rundor, hälsan running och failed false, stoppa() inte klar efter 3 s. Samma utfall när vidCommit kastar och vidFel aldrig blir klar.",
+      "forslag": "Skriv i kommentaren på rad 30 och i grund/spelbord/LAS-MIG.md att varvet väntar på vidCommit och vidFel, så att de måste svara direkt och aldrig vänta på nätet eller en klient. Eller behandla dem som vidObservation: vänta inte, och fånga ett sent fel. Då måste vidCommit ändå larma när löftet faller."
+    }
+  ]
+}

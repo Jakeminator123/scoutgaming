@@ -54,6 +54,7 @@ export function skapaPool(val: Poolval): Databaspool {
   if (!Number.isInteger(max) || max < 1 || max > MAX_ANSLUTNINGAR) {
     throw new RangeError(`En pool har 1 till ${MAX_ANSLUTNINGAR} anslutningar`);
   }
+  if (val.svarMs !== undefined && (!Number.isInteger(val.svarMs) || val.svarMs < 1)) throw new RangeError('svarMs är minst 1 ms');
   const pool = new Pool({
     // Delarna för sig, inte adressen: då kan inget i adressen sänka TLS-kravet, och lösenordet syns inte om poolen skrivs ut.
     host: vard,
@@ -66,6 +67,8 @@ export function skapaPool(val: Poolval): Databaspool {
     max,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,
+    // Bara en klocka i drivrutinen. Den skickas aldrig till servern.
+    ...(val.svarMs === undefined ? {} : { query_timeout: val.svarMs }),
     application_name: val.namn ?? 'scout',
     types: RADTOLKAR,
   });

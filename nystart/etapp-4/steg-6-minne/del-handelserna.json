@@ -1,0 +1,63 @@
+{
+  "filer": [
+    "ändrad: spel/blackjack/kontrakt/handelser.ts (typerna orörda)",
+    "ändrad: spel/blackjack/spelbord/oversattare.ts",
+    "ny: spel/blackjack/prov/handelser.test.ts",
+    "ny: spel/blackjack/prov/visning-stoppar-aldrig.test.ts",
+    "ny: spel/blackjack/prov/visningsgrind.ts"
+  ],
+  "prov": {
+    "gamla_fall": 14,
+    "nya_fall": 20,
+    "grona": 34,
+    "roda": [],
+    "fordelning": "handelser 19: 9 gamla, N11 1, N12 1, N13 2, N26 6. visning-stoppar-aldrig 15: 4 vända, 1 gammalt, N10 9 och ett prov av att kroken når händelseräkningen.",
+    "korda": "Mot den riktiga koordinatorn som den låg i arbetskopian under bygget: 34 av 34. Hela spel/blackjack med node verktyg/prov.ts: 304 av 304. Koordinatorn kan ha ändrats efter det, så hopsättningen kör dem igen.",
+    "setts_falla": [
+      "Den riktiga koordinatorn är inte bruten: det görs i hopsättningen. I stället kördes proven mot en egen, liten koordinator utanför repot, som inte lämnas in.",
+      "Koordinatorn räknar händelserna i transaktionen: de 4 vända och de 3 fallen av N10 med händelseräkningen blir röda.",
+      "Vyn bär det dolda kortet: N12 och provet av utkorgens rader blir röda.",
+      "round.settle kommer för tidigt: N13 om utbetalningen blir röd.",
+      "Brott i händelsernas kod, i minnet och inte i filen: handNr räknat ur platsen i listan, titt med kort, titt före försäkringssvaret, settle i varje steg, dolt kort givet öppet, ingen eller för tidig vändning, delning på fel plats, försäkringen räknad som vinst, okänd rad som inte ger null, avräkningens rad med händelser, och en grind som släpper en gammal rad. Varje brott gav minst ett rött prov.",
+      "De 6 fallen av N10 med översättaren och mottagaren har inte setts falla: inget enkelt brott i koordinatorn är provat för dem."
+    ]
+  },
+  "struket": [
+    {
+      "vad": "blackjack-presentation rad 256, 287, 317 och 397",
+      "varfor": "Film: viloklipp och läpprörelser. Står i planen."
+    },
+    {
+      "vad": "withMovingOpening, clip, speak, family, lines, lineIdOf, catalogueEventId, silentLines, filmedChoices och legacy",
+      "varfor": "Film och repliker. Står i planen."
+    },
+    {
+      "vad": "Fallet om replikens id (rad 214) provar nu att samma rad alltid ger samma presentation",
+      "varfor": "Repliken finns inte. Kravet bakom, att en omsänd rad är samma sak, är kvar."
+    },
+    {
+      "vad": "Delfallet i delningen om sparade vyer med fältet split",
+      "varfor": "Inga gamla rader följer med, och typen har inte fältet."
+    },
+    {
+      "vad": "Proven av levererade rader läser antalet, och talkId jämförs på raden",
+      "varfor": "deliverOutbox ger antal, och Presentation bär inget talkId."
+    }
+  ],
+  "avvikelser": [
+    "N13 går inte att uppfylla ordagrant. Händelsen settle ligger i raden för rundans sista steg, och läget bär round.phase settled och händernas result redan då, alltså före round.settle, som i den gamla koden. Planens 3.7, N11 och N25 kräver det. Provet säger i stället: ingen settle förrän kärnan har avgjort rundan, beloppen är exakt de som sedan betalas, och utbetalning, avräkning, saldo, lastSettlement och fasen settled kommer först med round.settle.",
+    "settlementLine är rättad mot den gamla koden. Handens result bär försäkringen, så med blackjack hos dealern kunde ordet bli win fast de flesta händerna hade förlorat. Försäkringen räknas nu bort. Två rader i tabellen provar det.",
+    "outcome i settle är däremot kvar som i den gamla koden, för att stämma med bordsfacit: en förlorad hand med försäkring får win när dealern har blackjack.",
+    "insats i split och double är beloppet som lades till. insurance med steget avgjord kommer bara för platser som tog försäkringen. Utan blackjack kommer avgjord före vändningen, med blackjack efter den.",
+    "Översättaren ger null för en rad som inte bär blackjack-presentation/1. Ett okänt slag kastar, så att raden ligger kvar.",
+    "Provet av visningen byter händelsefilen mot en som går att slå sönder, med registerHooks ur node:module. Kroken gäller hela provprocessen och kräver ingen flagga."
+  ],
+  "till_ledaren": [
+    "Beslut om N13: ska resultatet synas i läget och i händelserna mellan rundans sista steg och round.settle? Nu gör det det, hela planens tid. Målbilden säger att ett resultat aldrig visas innan det är sant. Ska det döljas hör det till urvalet i steg 7 (synligtLage och synligPresentation).",
+    "Beslut om outcome för en försäkrad, förlorad hand. Rättningen är att räkna utfallet på result minus försäkringens del, på raden som bygger hands i presentationEvents. Då måste bordsfacit undanta de händerna.",
+    "Hopsättningen, S för de vända proven och N10: importera presentationEvents ur ../kontrakt/handelser.ts i koordinator.ts och lägg före tx.outbox.put i laggIUtkorg: presentationEvents(payload.presentation.before, payload.presentation.after, op ?? 'collect', {}); Sju prov i visning-stoppar-aldrig ska bli röda. Återställ sedan.",
+    "Hopsättningen, S för N12: lägg det dolda kortet i dealer i vyn som koordinatorn sparar. Provet av 300 rundor i handelser ska bli rött. Återställ sedan.",
+    "Inget saknas i typerna. Dörren är oförändrad, så LAS-MIG.md är inte rörd.",
+    "Kontrollerna: form är grön. Inga fel i den här delens filer. Vid sista körningen föll andra delars filer: typer i grund/spelbord/prov/kedja.test.ts och spel/blackjack/prov/nekat.test.ts, granser i grund/spelbord/skriv.ts rad 71 (regel 4, play.players), och lint i bordsfacit.test.ts, skobevis.test.ts, korning.test.ts, koordinator.ts och mottagare.ts."
+  ]
+}

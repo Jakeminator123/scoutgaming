@@ -1,0 +1,21 @@
+{
+  "name": "@scout/grund-spelbord",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./portar": "./portar.ts",
+    "./uppslag": "./uppslag.ts"
+  },
+  "dependencies": {
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-planbok": "0.0.0",
+    "@scout/grund-publicering": "0.0.0",
+    "@scout/grund-slump": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
+  }
+}
