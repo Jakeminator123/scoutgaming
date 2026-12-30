@@ -1,0 +1,109 @@
+// Bordets fil och rummens bilder på den egna datorn, framför fördelaren. De riktiga ligger aldrig i Git: de läses ur två
+// mappar som den som startar pekar ut. Utan mapparna används provbordet och ritade provrum.
+import { readFile, realpath } from 'node:fs/promises';
+import type { RequestListener } from 'node:http';
+import { crc32, deflateSync } from 'node:zlib';
+import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
+import { inneIMappen, lasUtpekad } from '../paketet.ts';
+import { provbord } from '../provdocka/index.ts';
+
+const ROT = '/lokala-filer';
+/** Studion får de här två. Ett rums bild är RUMSBILDER och rummets id. */
+export const BORDSFIL = `${ROT}/bord.glb`;
+export const RUMSBILDER = `${ROT}/rum/`;
+
+export type Filmappar = {
+  /** Mappen med bord.glb. */
+  filer?: string | undefined;
+  /** Mappen med rummens originalbilder. */
+  bilder?: string | undefined;
+};
+export type LokalaFiler = {
+  /** Allt som lämnas ut, efter hela adressen. */
+  svar: ReadonlyMap<string, { typ: string; innehall: Uint8Array }>;
+  provbord: boolean;
+  provrum: boolean;
+};
+
+async function oppnaMapp(mapp: string, flagga: string): Promise<string> {
+  const rot = await realpath(mapp).catch(() => null);
+  if (rot === null) throw new Error(`Mappen i ${flagga} finns inte.`);
+  return rot;
+}
+
+async function lasBordet(mapp: string): Promise<Uint8Array> {
+  const fil = await inneIMappen(await oppnaMapp(mapp, '--filer'), 'bord.glb');
+  const bytes = fil === null ? null : await readFile(fil).catch(() => null);
+  if (bytes === null) throw new Error('Mappen i --filer har ingen bord.glb som går att läsa.');
+  if (bytes.toString('latin1', 0, 4) !== 'glTF') throw new Error('bord.glb i --filer är ingen 3D-fil.');
+  return bytes;
+}
+
+/** Läser allt innan något startas. En fil som saknas eller har fel innehåll ger ett fel som går att visa. */
+export async function oppnaFiler({ filer, bilder }: Filmappar = {}, rummen: readonly Pick<(typeof RUMMEN)[number], 'id' | 'fil' | 'sha256'>[] = RUMMEN): Promise<LokalaFiler> {
+  const bord = filer === undefined ? provbord() : await lasBordet(filer);
+  const rot = bilder === undefined ? null : await oppnaMapp(bilder, '--bilder');
+  const svar = new Map([[BORDSFIL, { typ: 'model/gltf-binary', innehall: bord }]]);
+  for (const [plats, { id, fil, sha256 }] of rummen.entries()) {
+    svar.set(RUMSBILDER + id, rot === null
+      ? { typ: 'image/png', innehall: ritaProvrum(plats, rummen.length) }
+      : { typ: 'image/jpeg', innehall: await lasUtpekad(rot, fil, sha256, { vad: `Bilden ${fil}`, plats: 'mappen i --bilder', sedan: 'listan över rummen gjordes' }) });
+  }
+  return { svar, provbord: filer === undefined, provrum: rot === null };
+}
+
+/** Svarar på de fasta adresserna och ger 404 på allt annat under dem. Resten går vidare. Adressen blir aldrig ett filnamn. */
+export function medFiler(vidare: RequestListener, { svar }: Pick<LokalaFiler, 'svar'>): RequestListener {
+  return (fraga, ut) => {
+    const [vag = ''] = (fraga.url ?? '').split('?', 1);
+    if (vag !== ROT && !vag.startsWith(`${ROT}/`)) return vidare(fraga, ut);
+    const hittat = fraga.method === 'GET' ? svar.get(vag) : undefined;
+    ut.writeHead(hittat ? 200 : 404, {
+      'content-type': hittat?.typ ?? 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    }).end(hittat?.innehall ?? 'Filen finns inte.');
+  };
+}
+
+// Provrummen -----------------------------------------------------------------------------------------------------
+
+const BREDD = 512;
+const HOJD = 256;
+
+/**
+ * Ett rum runt om: en vägg i rummets egen färg, ett mörkare golv från horisonten och ljusa pelare. Pelarna är olika breda,
+ * så att det syns åt vilket håll rummet är vänt.
+ */
+function ritaProvrum(plats: number, antal: number): Uint8Array {
+  const farg = [0, 1, 2].map((kanal) => 120 + 90 * Math.cos(2 * Math.PI * (plats / antal - kanal / 3)));
+  const rad = (ljus: number): Uint8Array => {
+    const punkter = new Uint8Array(1 + BREDD * 3); // Första byten är radens filter: inget.
+    for (let x = 0; x < BREDD; x++) {
+      const nr = Math.floor(x / 64);
+      const pelare = x % 64 < 6 + nr * 4 ? 1.2 : 0.8;
+      for (const [kanal, varde] of farg.entries()) punkter[1 + x * 3 + kanal] = Math.min(255, varde * ljus * pelare);
+    }
+    return punkter;
+  };
+  const [vagg, golv] = [rad(1), rad(0.4)];
+  return skrivPng(Buffer.concat(Array.from({ length: HOJD }, (_, y) => (y < HOJD / 2 ? vagg : golv))));
+}
+
+function skrivPng(rader: Uint8Array): Uint8Array {
+  const del = (typ: string, data: Uint8Array): Buffer => {
+    const kropp = Buffer.concat([Buffer.from(typ, 'latin1'), data]);
+    const [langd, summa] = [Buffer.alloc(4), Buffer.alloc(4)];
+    langd.writeUInt32BE(data.length);
+    summa.writeUInt32BE(crc32(kropp));
+    return Buffer.concat([langd, kropp, summa]);
+  };
+  const huvud = Buffer.alloc(13);
+  huvud.writeUInt32BE(BREDD, 0);
+  huvud.writeUInt32BE(HOJD, 4);
+  huvud.set([8, 2], 8); // Åtta bitar per färg, rött, grönt och blått.
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    del('IHDR', huvud), del('IDAT', deflateSync(rader)), del('IEND', new Uint8Array()),
+  ]);
+}

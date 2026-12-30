@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
 import { config, proxy } from '../proxy.ts';
+import { SIDOR } from '../sidor.ts';
+import { studioadress } from '../steg.ts';
 
 const STUDION = 'https://studion.example.test';
 const nextConfig = { basePath: konfiguration.basePath! };
@@ -23,6 +27,47 @@ test('varje svar har en ny nonce, samma på begäran och svaret', () => {
   assert.equal(vidare(forsta, 'content-security-policy'), regel);
   assert.doesNotMatch(regel!, /unsafe-eval|ws:/);
   assert.match(regel!, /(?:^|; )frame-ancestors 'self'(?:;|$)/);
+});
+
+test('bara steg 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
+  const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
+  for (const vag of ['/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
+    assert.match(regel(vag), /'wasm-unsafe-eval'/, vag);
+    assert.match(regel(vag), /(?:^|; )img-src [^;]*blob:/, vag);
+    assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
+  }
+  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => vag !== '/studio/4-gra-studio'), '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
+  assert.equal(andra.length, 7);
+  for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
+});
+
+test('lagrets värd släpps fram bara på steg 4, och en trasig värd stoppar ingen sida', (t) => {
+  const fore = process.env.FILVARD;
+  t.after(() => {
+    if (fore === undefined) delete process.env.FILVARD;
+    else process.env.FILVARD = fore;
+  });
+  const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
+  process.env.FILVARD = 'lagret.example.test';
+  for (const del of ['img-src', 'media-src', 'connect-src']) {
+    assert.match(regel('/studio/4-gra-studio'), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), del);
+  }
+  for (const { vag } of SIDOR.filter(({ tredimension }) => !tredimension)) assert.doesNotMatch(regel(studioadress(vag)), /lagret/, vag);
+  for (const varde of ['', 'https://lagret.example.test', "lagret.example.test; script-src *", 'lagret.example.test/a']) {
+    process.env.FILVARD = varde;
+    assert.doesNotMatch(regel('/studio/4-gra-studio'), /https:|\*/, varde);
+  }
+});
+
+test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop', () => {
+  const lasta = new Set<string>();
+  const folj = (fil: string): void => {
+    if (lasta.has(fil)) return;
+    lasta.add(fil);
+    for (const [, nasta] of readFileSync(join(import.meta.dirname, '..', fil), 'utf8').matchAll(/^import (?!type ).* from '\.\/([^']+)';$/gm)) folj(nasta!);
+  };
+  folj('proxy.ts');
+  assert.deepEqual([...lasta].sort(), ['filer.ts', 'proxy.ts', 'sidor.ts', 'steg.ts']);
 });
 
 test('sidan får hela den publika vägen, med /studio och frågan', () => {

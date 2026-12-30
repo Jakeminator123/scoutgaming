@@ -15,6 +15,9 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 |---|---|
 | `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Utan den är lobbyn tom |
 | `--utan-bygge` | Startar det som redan är byggt |
+| `--filer <mapp>` | Visar bordets riktiga fil i studion, `bord.glb` i mappen. Utan den visas provbordet |
+| `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
+| `--port <nr>` | Adressen får den porten, webben nästa och studion den därefter. Databasen väljer själv. Utan den tas lediga portar från 4440 |
 
 | Adress | Då händer |
 |---|---|
@@ -28,6 +31,8 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
+| `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja. Valen står i adressen |
+| `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
 | `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
@@ -47,6 +52,14 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 - Webben, studion, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
+
+**Filerna till den grå studion** lämnas ut av `startprogram/filerna.ts`, framför fördelaren. Studion får adresserna i `BORDSFIL` och `RUMSBILDER`, och webben vet inget om dem.
+
+- **`bord.glb`** görs med `latt-bord.ts`, se Bordets fil.
+- **Rummens bilder** ligger i mappen med samma namn som i `RUMMEN` i `@scout/innehall-bakgrunder/rummen`. Alla ska finnas, och en bild med ett annat avtryck stoppar starten.
+- **Allt läses före bygget** och ligger i minnet. Starta om med `--utan-bygge` när en fil är ny.
+- **Inget filnamn läses ur en adress,** och en adress svarar bara på GET.
+- Kopiera aldrig in filerna i repot. Provbordet och provrummen görs i kod vid varje start, och varje provrum har sin egen färg.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
@@ -231,7 +244,8 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
 - **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
 - **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
-- **Studions steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
+- **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
+- **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar som provet räknar upp, och inget fält. Får en sida en knapp som ändrar något: lägg till den i listan, och pröva den.
 - **Stängningen** prövas på det egna: fördelaren, webbens och studions process, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
@@ -261,6 +275,8 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, dealerworkern, kontona, spelen och fördelaren framför webben. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
+| `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -274,6 +290,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
+| `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 

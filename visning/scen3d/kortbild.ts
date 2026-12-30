@@ -30,12 +30,12 @@ const BILD = { bredd: 2048, hojd: 1824 };
 const BAKSIDA = VALORER.length * FARGER.length;
 const KANT = BAKSIDA + 1;
 
-const PAPPER = '#f7f5ef';
+export const PAPPER = '#f7f5ef';
 /** Linjen runt kortet. Utan den flyter två kort som ligger på varandra ihop. */
 const KONTUR = { farg: '#9a9588', bredd: 2 };
 const BLACK: Readonly<Record<Kortmotiv['s'], string>> = { '♠': '#15161a', '♥': '#c2131f', '♦': '#c2131f', '♣': '#15161a' };
 /** Det röda trycket innanför papperets vita kant, i millimeter. */
-const RYGG = { bredd: 51.7, hojd: 77.8, farg: '#b8333b', linje: 'rgba(255, 255, 255, 0.26)', linjebredd: 0.375, steg: 3.5 };
+export const RYGG = { bredd: 51.7, hojd: 77.8, farg: '#b8333b', linje: 'rgba(255, 255, 255, 0.26)', linjebredd: 0.375, steg: 3.5 };
 
 const HORN = { luft: VALORHORN.luft * 1000, bredd: VALORHORN.bredd * 1000, tiansBredd: VALORHORN.tiansBredd * 1000, hojd: VALORHORN.hojd * 1000 };
 /** En versal är så här stor del av teckenstorleken i Arial, Helvetica och Roboto. */

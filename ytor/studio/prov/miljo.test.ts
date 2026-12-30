@@ -40,8 +40,10 @@ test('appen är en per process, har webbens adress och godtas av grund/konton me
   }
 });
 
-test('studion läser bara sina två inställningar', () => {
+test('studion läser bara sina två inställningar, och de tre valfria i filer.ts', () => {
   const kod = ['miljo.ts', 'sida.ts', 'proxy.ts', 'next.config.ts'].map((fil) => readFileSync(join(import.meta.dirname, '..', fil), 'utf8')).join('\n');
   const namn = new Set([...kod.matchAll(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g)].map(([ett]) => ett));
   assert.deepEqual([...namn].sort(), ['NODE_ENV', 'PUBLIK_ADRESS', 'STUDIO_DATABAS_URL']);
+  const filer = readFileSync(join(import.meta.dirname, '../filer.ts'), 'utf8');
+  assert.deepEqual([...new Set(filer.match(/\b[A-Z]{5,}\b/g))].sort(), ['BORDSFIL', 'FILVARD', 'RUMSBILDER']);
 });

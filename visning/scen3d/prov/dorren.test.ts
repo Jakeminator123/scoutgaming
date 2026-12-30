@@ -89,3 +89,17 @@ test('stängs scenen medan dockan hämtas får den som väntar svar genast', asy
   stang();
   assert.equal(await beskedet(dockan), 'Scenen stängdes innan allt var hämtat.');
 });
+
+test('stängs scenen medan rummets bild hämtas blir löftet klart genast, och rummet visas aldrig', async (t) => {
+  hang(t, '/rum.jpg');
+  const { klar, bytBakgrund, minne, stang } = starta(BORDSFIL);
+  await klar;
+  const rummet = bytBakgrund(
+    { slag: 'rum', bild: 'fil-1', telefonbild: null, horisont: 0, ljusstyrka: 1, oskarpa: 0, ljus: null, vridning: 0, speglad: false },
+    '/rum.jpg',
+  );
+  assert.equal(await beskedet(rummet), 'tyst');
+  stang();
+  assert.equal(await beskedet(rummet), 'klar');
+  assert.equal(minne(), 0);
+});

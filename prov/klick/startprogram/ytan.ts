@@ -41,10 +41,10 @@ export async function byggYtan(yta: Ytnamn, miljo: Record<string, string>): Prom
   if (kod !== 0) throw new Error(`${YTOR[yta].namn} gick inte att bygga.\n${utdata.trim()}`);
 }
 
-/** miljo får filen med databasens certifikat. adress är den som besökaren ser, alltså fördelarens. */
+/** miljo får filen med databasens certifikat. adress är den som besökaren ser, alltså fördelarens. Utan port tas en ledig. */
 export async function startaYtan(
   yta: Ytnamn,
-  val: { adress: string; ca: string; miljo(cafil: string): Record<string, string> },
+  val: { adress: string; ca: string; port?: number | undefined; miljo(cafil: string): Record<string, string> },
 ): Promise<Webb> {
   const mapp = await mkdtemp(join(tmpdir(), 'scout-startprogram-'));
   // Processen tar själv bort mappen när den slutar. Det här är för den som dödades.
@@ -55,7 +55,7 @@ export async function startaYtan(
     const { besked, slut, stang } = await startaProcess(import.meta.filename, {
       namn: YTOR[yta].namn,
       miljo: val.miljo(cafil),
-      argument: [yta, val.adress, mapp],
+      argument: [yta, val.adress, mapp, ...(val.port === undefined ? [] : [String(val.port)])],
     });
     return { port: Number(besked), mapp, slut, stang: () => stang().finally(stada) };
   } catch (fel) {
@@ -68,7 +68,7 @@ export async function startaYtan(
  * Ytans egen process. "next start" tror att besökaren skrev in dess egen port, och då nekar ytan varje anrop genom
  * fördelaren. Nexts eget anrop för en egen server får i stället besökarens adress.
  */
-async function visaYtan(yta: Ytnamn, adress: string, mapp: string): Promise<void> {
+async function visaYtan(yta: Ytnamn, adress: string, mapp: string, egenPort?: string): Promise<void> {
   process.once('exit', () => rmSync(mapp, { recursive: true, force: true }));
   process.once('disconnect', () => process.exit());
   // Nexts inställningar läser sina egna filer från mappen som processen står i. next build står redan där.
@@ -78,14 +78,14 @@ async function visaYtan(yta: Ytnamn, adress: string, mapp: string): Promise<void
   const { hostname, port } = new URL(adress);
   const appen = (hamtaFor(yta)('next') as Next)({ dir: mappFor(yta), hostname, port: Number(port) });
   await appen.prepare();
-  process.send?.((await taPort(appen.getRequestHandler(), ['127.0.0.1'], YTOR[yta].portar)).port);
+  process.send?.((await taPort(appen.getRequestHandler(), ['127.0.0.1'], egenPort ? [Number(egenPort)] : YTOR[yta].portar)).port);
 }
 
 if (import.meta.main) {
-  const [, , yta, adress, mapp] = process.argv;
+  const [, , yta, adress, mapp, egenPort] = process.argv;
   if (!process.connected || (yta !== 'webb' && yta !== 'studio') || !adress || !mapp) {
     console.error('Webben och studion startas av prov/klick/start.ts.');
     process.exit(1);
   }
-  await visaYtan(yta, adress, mapp);
+  await visaYtan(yta, adress, mapp, egenPort);
 }

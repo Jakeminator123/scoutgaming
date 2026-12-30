@@ -1,16 +1,17 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Än säger varje steg bara vad det ska göra och när det byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
 | Fil | Innehåll |
 |---|---|
 | `steg.ts` | Stegen, avdelningarna och `studioadress()`. Enda stället som skriver `/studio`. Ren kod |
-| `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare` |
-| `sida.ts` | `skyddadSida`. Varje sida går genom den. `publikaHuvuden` sätter webbens adress |
+| `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, och om den ritar i 3D |
+| `sida.ts` | `skyddadSida`. Varje sida går genom den. `publikaHuvuden` sätter webbens adress. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna, och kopplingen till konton och databas |
-| `proxy.ts` | Körs före varje sida: tvättar huvuden, sätter säkerhetsregeln och sidans adress |
+| `proxy.ts` | Körs före varje sida: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver |
+| `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
 | `vercel.json` | Projektets eget bygge. Rotens `vercel.json` gäller webben och realtidskanalen |
 
@@ -28,13 +29,38 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
 
+## Steg 4, Grå studio
+
+Bordet i 3D med vald bakgrund, bord, sko och slask. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
+
+`?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar`
+
+- **Bara id:n och korta koder**, aldrig ett namn. En egen färg är `farg-` och sex tecken: `farg-1a7f4b`.
+- **Ett värde som inte går att använda** ger förvalet, det första i listan, och samma rad vad felet än är. Ett rum utan bild räknas dit.
+- **`utbud.ts` läses bara av servern.** Listan över rummen bär källa, licens och filnamn. En fil i webbläsaren tar bara typerna därifrån, och `prov/utbud.test.ts` fäller den annars.
+- **Stegens egna länkar bär inga val.** Fliken minns de senaste, i `minnet.ts`, och de gäller bara när adressen inte har något val.
+- **Ett nytt val** är en ny fråga i `sidor.ts`, `Scenval` och `VALEN` i `valen.ts` och en lista i `utbud.ts`.
+
+Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att två leveranser inte skriver i samma:
+
+| Fil | Plats |
+|---|---|
+| `gra-studio.tsx` | Håller valen, skriver adressen och sätter ihop platserna. På en smal skärm följer scenen med överst, och det andra i dess spalt står efter valen |
+| `minnet.ts` | De senaste valen i fliken |
+| `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
+| `valj.tsx`, `lagg-till.tsx` | Bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
+| `kopiera.tsx` | *Kopiera länken* |
+| `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-film.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
+
+Dealern har en egen rubrik i `valj.tsx` och syns inte än. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+
 ## Vem som kommer in
 
 | Besökare | Får |
 |---|---|
 | Scoutkonto med vyn *Utvecklare* | Sidan |
 | Scoutkonto utan vyn | *Du har inte tillgång*, 403, med *Logga ut* |
-| Alla andra | Webbens `/logga-in?till=/studio/…`, och tillbaka till samma sida efteråt |
+| Alla andra | Webbens `/logga-in?till=/studio/…`, och tillbaka till samma sida efteråt. Valen i steg 4 följer inte med, så sidan säger att den som öppnar länken ska vara inloggad först |
 
 *Något gick fel* har också *Logga ut*. Den som bara har vyn *Utvecklare* skickas hit av både inloggningen och rollvalet, och hittar annars ingen utloggning när studion är trasig.
 
@@ -46,6 +72,16 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 |---|---|---|
 | `PUBLIK_ADRESS` | Webbens adress, exakt som i webben | Varje sida säger *Något gick fel* |
 | `STUDIO_DATABAS_URL` | Databasen, med rollen `studio`. En annan roll nekas | Den som är utloggad går till inloggningen. En inloggad får *Något gick fel* |
+
+Tre till är valfria och gäller bara steg 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
+
+| Namn | Till | Om det saknas |
+|---|---|---|
+| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 4 släpper fram den | Bara filer på den egna adressen går att hämta |
+| `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | *Bordet går inte att visa här än* |
+| `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
+
+**Rummen ur lagret återstår.** Där har varje bild en egen adress, med filens id och avtryck, så en gemensam början räcker inte. Den leverans som lägger dörren `lasStudioval` i `innehall/scener` byter ut `RUMSBILDER` mot adresserna därifrån.
 
 Inget annat läses, och inget behövs för att bygga. Namnet på det som saknas står i loggen, aldrig värdet. Webben hittar studion genom sin egen inställning, `STUDIO_ADRESS`. Saknas den säger rollvalet *Kommer* på *Utvecklare*, och `/studio` finns inte.
 

@@ -83,6 +83,18 @@ test('varje filt i adressen ger filten sin egen färg', async (t) => {
   assert.deepEqual(fel, []);
 });
 
+test('alla ringar syns hela också på en smal yta', async (t) => {
+  const { sida } = await oppna(t);
+  await sida.setViewportSize({ width: 320, height: 640 });
+  await visa(sida, { filt: BORDEN[0]!.id });
+  // Tolv punkter mitt på linjen i varje ring. Radien står i RING i visning/scen3d/tryck.ts.
+  const runt = MATT.ringar.mitt.map(([x, y, z]) =>
+    Array.from({ length: 12 }, (_, i): Punkt => [x + 0.0313 * Math.cos((i * Math.PI) / 6), y, z + 0.0313 * Math.sin((i * Math.PI) / 6)]));
+  const [filten, ...farger] = await fargerna(sida, [TOM_FILT, ...runt.flat()]);
+  const syns = runt.map((_, plats) => farger.slice(plats * 12, plats * 12 + 12).filter((farg) => skillnad(farg, filten!) > 15).length);
+  assert.ok(syns.every((antal) => antal >= 10), `Så många av tolv punkter syns i varje ring: ${syns}`);
+});
+
 test('Grön och en egen färg syns exakt som de är skrivna, och Studio har ett golv', async (t) => {
   const { sida } = await oppna(t);
   const gron = FASTA[0].visning;

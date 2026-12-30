@@ -1,0 +1,61 @@
+// Det som sidan i steg 4 skickar till webbläsaren, och var filerna ligger.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
+import { lasFiler } from '../filer.ts';
+import { byggUtbud } from '../utbud.ts';
+
+const STUDION = join(import.meta.dirname, '..');
+
+test('Grön och Studio ligger först, sedan de åtta huvudrummen, och alla rum är med en gång', () => {
+  const { bakgrunder } = byggUtbud('/rum/');
+  assert.deepEqual(
+    bakgrunder.filter(({ huvud }) => huvud).map(({ id }) => id),
+    ['gron', 'studio', 'malat-rum', 'takvaning', 'brasrum', 'akvarium', 'monaco-natt', 'spelhalan', 'venedig', 'dimskog'],
+  );
+  assert.ok(bakgrunder.slice(0, 10).every(({ huvud }) => huvud));
+  assert.deepEqual(bakgrunder.slice(2).map(({ id }) => id).sort(), RUMMEN.map(({ id }) => id).sort());
+  assert.ok(UTAN_BILD.every(({ namn }) => bakgrunder.every((rad) => rad.namn !== namn)));
+});
+
+test('ett rum visas med sina egna tal och bilden på sin plats, och utan bilder går det inte att visa', () => {
+  const venedig = RUMMEN.find(({ id }) => id === 'venedig')!;
+  const hitta = (rum: string | null) => byggUtbud(rum).bakgrunder.find(({ id }) => id === 'venedig')!;
+  assert.deepEqual(hitta('/lokala-filer/rum/').visning, { ...venedig.visning, bild: '/lokala-filer/rum/venedig', telefonbild: null });
+  assert.deepEqual(byggUtbud(null).bakgrunder.filter(({ visning }) => visning !== null).map(({ id }) => id), ['gron', 'studio']);
+});
+
+test('källa, licens, filnamn och avtryck når aldrig webbläsaren', () => {
+  const skickat = JSON.stringify(byggUtbud('/rum/'));
+  assert.doesNotMatch(skickat, /licens|kalla|sha256|"fil"|https?:|\.jpg/i);
+  for (const { fil, sha256, ursprung } of RUMMEN) {
+    for (const hemligt of [fil, sha256, ursprung.kalla]) assert.ok(!skickat.includes(hemligt), fil);
+  }
+  // En fil i webbläsaren som läser listan tar med allt, oavsett vad den skickar vidare.
+  const mappar = ['app', 'delar'].flatMap((mapp) => readdirSync(join(STUDION, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => join(mapp, fil)));
+  const laser = [...mappar.filter((fil) => /\.tsx?$/.test(fil)), 'valen.ts']
+    .filter((fil) => /^import (?!type )[^;]*(?:\/utbud\.ts|bakgrunder\/rummen)'/m.test(readFileSync(join(STUDION, fil), 'utf8')));
+  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')), ['4-gra-studio/page.tsx']);
+});
+
+test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummens början bara på den egna adressen', () => {
+  const FILVARD = 'lagret.example.test';
+  const bord = `https://${FILVARD}/bord/fil.glb`;
+  assert.deepEqual(lasFiler({ FILVARD, BORDSFIL: bord, RUMSBILDER: bord }), { bord, rum: null });
+  assert.equal(lasFiler({ BORDSFIL: bord }).bord, null);
+  assert.equal(lasFiler({ FILVARD, BORDSFIL: '/lokala-filer/bord.glb' }).bord, '/lokala-filer/bord.glb');
+  for (const varde of [`http://${FILVARD}/a`, `https://${FILVARD}.ond.exempel.invalid/a`, `https://${FILVARD}@ond.exempel.invalid/a`, `https://${FILVARD}//a`, `https://${FILVARD}/`, `https://${FILVARD}/a?b`, 'https://null/a']) {
+    assert.equal(lasFiler({ FILVARD, BORDSFIL: varde }).bord, null, varde);
+  }
+  assert.equal(lasFiler({ BORDSFIL: 'https://null/a' }).bord, null);
+});
+
+test('utan lagrets värd hämtas filerna bara från den egna adressen, och en tom eller trasig inställning ger null', () => {
+  assert.deepEqual(lasFiler({ BORDSFIL: '/lokala-filer/bord.glb', RUMSBILDER: '/lokala-filer/rum/' }), { bord: '/lokala-filer/bord.glb', rum: '/lokala-filer/rum/' });
+  assert.deepEqual(lasFiler({}), { bord: null, rum: null });
+  for (const varde of ['', '/', '//ond.exempel.invalid/a', '/\\ond.exempel.invalid', 'https://ond.exempel.invalid/a', 'bord.glb', '/a b', '/a?b', '/a#b', '/a\n']) {
+    assert.deepEqual(lasFiler({ BORDSFIL: varde, RUMSBILDER: varde }), { bord: null, rum: null }, JSON.stringify(varde));
+  }
+});

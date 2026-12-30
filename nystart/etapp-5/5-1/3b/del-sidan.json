@@ -1,0 +1,74 @@
+{
+  "del": "sidan",
+  "filer": [
+    "package-lock.json",
+    "ytor/studio/LAS-MIG.md",
+    "ytor/studio/package.json",
+    "ytor/studio/proxy.ts",
+    "ytor/studio/sidor.ts",
+    "ytor/studio/valen.ts",
+    "ytor/studio/utbud.ts",
+    "ytor/studio/dealerslag.ts",
+    "ytor/studio/filer.ts",
+    "ytor/studio/texter/gra-studio.ts",
+    "ytor/studio/texter/studio.ts",
+    "ytor/studio/delar/stegnav.tsx",
+    "ytor/studio/delar/stegsida.tsx",
+    "ytor/studio/delar/scenbild.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/page.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/gra-studio.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/scen.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/valj.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/lagg-till.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/kopiera.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/utfallt.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/kommande.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/spela.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/korten.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/rundan.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/prova-film.tsx",
+    "ytor/studio/app/(studion)/4-gra-studio/prova-docka.tsx",
+    "ytor/studio/prov/valen.test.ts",
+    "ytor/studio/prov/utbud.test.ts",
+    "ytor/studio/prov/sidor.test.ts",
+    "ytor/studio/prov/proxy.test.ts",
+    "ytor/studio/prov/miljo.test.ts"
+  ],
+  "prov": { "fall": 43, "grona": 43, "roda": [] },
+  "nya_prov": "12 av de 43: fem om valen, fyra om utbudet och filerna, ett om raderna i sidor.ts och två om proxyn",
+  "korda_kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: inga fel",
+    "node verktyg/prov.ts ytor/studio: 43 av 43 gröna",
+    "npm install --package-lock-only --ignore-scripts: fyra nya rader i låsfilen, inget annat",
+    "Studion och webben byggda och startade genom startprogrammet på port 4670 till 4672, med provbordet och provrummen. Allt är stängt. Hela npm run kontroll, databasproven och klickprovet är inte körda i den här delen"
+  ],
+  "provat_i_webblasaren": [
+    "Förvalen, en länk med rum, bord och rökig sko, Visa alla, Lägg till, Visa mer, Telefon och Enkel",
+    "En egen färg sex gånger i följd: adressen följde med varje gång, efter ungefär 0,3 sekunder",
+    "320 punkter bred: sidan är 320 bred, och ett okänt bord ger raden om länken",
+    "Ett rum som inte går att hämta: den förra bakgrunden ligger kvar och en rad säger varför. Bordets fil borta: ett fel med Försök igen, som fungerade",
+    "Studion utan de två inställningarna: Bordet går inte att visa här än, och bara Grön och Studio går att välja"
+  ],
+  "provat_att_proven_faller": "Tio tillfälliga brott, vart och ett fällde minst ett prov och är återställt: okänt värde utan besked, två värden för samma fråga, en färg med fel antal tecken, källan med i utbudet, rum utan bild går att välja, en adress med två snedstreck, 3D-regeln på alla sidor, 3D-regeln på fel adress, proxyn läser miljo.ts, och en fil i webbläsaren som läser listan över rummen.",
+  "avvikelser": [
+    "Scenen ligger till vänster och valen till höger, tvärtemot förplanens tabell men som i förhandsvisningen. På telefon kommer då scenen före de långa listorna.",
+    "De åtta rummen är de som casinos webbsida visar: sju huvudrum och Dimskogen. Listan över rummen märker inte ut dem, så ordningen står i utbud.ts.",
+    "Scenen startar alltid med studion och lägger på bakgrunden med bytBakgrund direkt efteråt. Bara så går det att veta när ett rum syns, vilket data-bakgrund ska säga. filer.bakgrund används därför inte av studion.",
+    "En egen färg ändrar bilden direkt men skrivs i adressen 0,2 sekunder efter den sista ändringen. Webbläsaren stoppar för många adressbyten i följd.",
+    "Lägg till finns bara vid bakgrunden. Ett eget bord hör till PR 7.",
+    "En egen bild går inte att lägga till: rutten med frågan om en verklig person hör till 6.3-F5. Sidan säger att den kommer.",
+    "Telefon visar scenen på höjden. Valet hade annars bara ändrat skuggan, som ingen ser.",
+    "Fyra små filer utöver planens lista: dealerslag.ts (förplanen), kopiera.tsx, utfallt.tsx och kommande.tsx. Raden med förra och nästa steg är utbruten till delar/stegnav.tsx, så att alla steg delar den.",
+    "Koden är omkring 660 nya rader mot planens 610, och proven omkring 140."
+  ],
+  "till_hopsattningen": [
+    "Fel i visning/scen3d, inte i den här delen: på en yta under omkring 400 punkters bredd försvinner texten på filten och några av ringarna. Det syns i alla tre nivåerna vid 320, delvis vid 390 och inte vid 600. Trolig orsak: trycket ligger 0,1 mm över filten (OVER i tryck.ts), och de två ytorna blandas ihop när bilden är liten. polygonOffset på tryckets material bör räcka. Det är sett med ritning i processorn och inte prövat på ett grafikkort.",
+    "Meningen från scenen när ett rum inte går att hämta säger försök igen. Ett tryck på samma rum gör inget, eftersom det redan är valt: man väljer ett annat och går tillbaka.",
+    "Klickprovet i prov/klick/startat/sidan är läst mot sidan och använder samma namn, men är inte kört här.",
+    "Rummens bilder i Bildval är originalen. Med --bilder hämtas de stora bilderna också till de små rutorna."
+  ],
+  "till_ledaren": [
+    "Rummens små bilder: listan behöver en liten bild per rum innan studion visar rummen på webben, annars hämtas originalen. Fältet telefonbild finns och är null än.",
+    "BORDSFIL och RUMSBILDER är inte satta på webben. Där säger steg 4 att bordet inte går att visa än, tills filerna ligger i lagret. Vad som då återstår står i rattning.json."
+  ]
+}

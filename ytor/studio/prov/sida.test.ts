@@ -51,15 +51,18 @@ test('en session som inte gäller ger inloggningen, men ett nej eller ett fel g�
   assert.deepEqual(await svarar('fel'), { nej: 'fel' });
 });
 
-test('den som är inloggad får sidan med sin data, och hela adressen prövas', async () => {
+test('den som är inloggad får sidan med sin data, och en fråga för mycket i länken tar inte rätten ifrån någon', async () => {
   const aktor = { slag: 'scout', namn: 'Prov' } as AktorFor<'scout'>;
   const provade: string[] = [];
-  const beslut = await avgor(STEG4, huvuden('/studio/4-gra-studio?okand=1'), PUBLIK, async (vag) => {
-    provade.push(vag);
-    return { aktor, data: 7 };
-  });
-  assert.deepEqual(beslut, { visa: { aktor, data: 7 } });
-  assert.deepEqual(provade, ['/studio/4-gra-studio?okand=1']);
+  const fragor = ['', '?', '?utm_source=chatt', '?bakgrund=venedig&utm_source=chatt', '?bord=vinrod&bakgrund=venedig&bord=grafit', '?bord=a%26sko%3Db?c'];
+  for (const fraga of fragor) {
+    const beslut = await avgor(STEG4, huvuden(`/studio/4-gra-studio${fraga}`), PUBLIK, async (vag) => {
+      provade.push(vag.replace('/studio/4-gra-studio', ''));
+      return { aktor, data: 7 };
+    });
+    assert.deepEqual(beslut, { visa: { aktor, data: 7 } });
+  }
+  assert.deepEqual(provade, ['', '', '', '?bakgrund=venedig', '?bakgrund=venedig&bord=vinrod', '?bord=a%26sko%3Db%3Fc']);
 });
 
 test('publikaHuvuden byter bara värd och protokoll, i en ny kopia', () => {

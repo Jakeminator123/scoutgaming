@@ -49,9 +49,20 @@ export async function avgor<T>(vag: Studiovag, huvuden: Headers, publik: string,
   if (adress.split('?')[0] !== egen) return { nej: 'nekad' };
   const till = `${publik}/logga-in?${new URLSearchParams({ till: egen })}`;
   if (!harScoutkaka(huvuden)) return { till };
-  const utfall = await prova(adress);
+  const utfall = await prova(rensad(adress, SIDOR.find((en) => en.vag === vag)?.sok ?? []));
   if (!('nej' in utfall)) return { visa: utfall };
   return utfall.nej === 'logga_in' ? { till } : { nej: utfall.nej };
+}
+
+/**
+ * Bara sidans egna frågor, en gång var. grund/konton nekar annars hela sidan, och då får den som har rätten veta att den saknas
+ * för att ett program har lagt till en egen fråga i länken. Sidan läser själv adressen och säger till om ett val.
+ */
+function rensad(adress: string, sok: readonly string[]): string {
+  const [vag = '', ...resten] = adress.split('?');
+  const alla = new URLSearchParams(resten.join('?'));
+  const kvar = new URLSearchParams(sok.flatMap((namn) => (alla.has(namn) ? [[namn, alla.get(namn)!]] : [])));
+  return kvar.size > 0 ? `${vag}?${kvar}` : vag;
 }
 
 /**

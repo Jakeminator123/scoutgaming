@@ -1,0 +1,43 @@
+{
+  "del": "scenen",
+  "filer": [
+    "visning/scen3d/typer.ts",
+    "visning/scen3d/index.ts",
+    "visning/scen3d/bakgrund.ts",
+    "visning/scen3d/rum.ts",
+    "visning/scen3d/tillbehor.ts",
+    "visning/scen3d/tillbehorslista.ts",
+    "visning/scen3d/kortbild.ts",
+    "visning/scen3d/package.json",
+    "visning/scen3d/LAS-MIG.md",
+    "visning/scen3d/prov/bakgrund.test.ts",
+    "visning/scen3d/prov/rum.test.ts",
+    "visning/scen3d/prov/tillbehor.test.ts"
+  ],
+  "prov": { "fall": 97, "grona": 97, "roda": [] },
+  "nya_prov": "17 av de 97: elva om rummen och sex om skon och slasken. Fallet i bakgrund.test.ts som krävde att rum nekas gäller nu bara en platt bild.",
+  "korda_kommandon": [
+    "node verktyg/prov.ts visning/scen3d: 97 av 97 gröna",
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: inga fel"
+  ],
+  "provat_i_webblasare": "En tillfällig sida utanför repot, med provbordet och sex av rummen: minnet var 11 i studion, 14 med ett rum, 17 med skon och slasken, 11 igen efter null, och 0 efter stang(), också när rummets bild var på väg. En bild som saknas vid starten lämnade studion kvar och klar föll inte. En trasig bild gav meningen. Fyra skärmbilder är lämnade till ledaren.",
+  "provat_att_proven_faller": "Nitton tillfälliga brott, vart och ett fällde minst ett prov och är återställt: speglingen, vridningens och horisontens håll, ordningen mellan dem, tonkurvan, bilder som inte lämnas, avbrottet vid nytt val, rummet borta före den nya bilden, glidplattans höjd, kortlekens läge, plastens djup, ytornas håll, skons bredd, slaskens utseende, material som inte lämnas och ett id som finns på alla objekt.",
+  "avvikelser": [
+    "En sen bild för ett rum som har valts bort ger ett löfte som är klart utan fel, eftersom uppdraget inte sade vad som gäller. Sidan ska därför jämföra med det senaste valet innan den säger att rummet visas.",
+    "Ett rum utan adress till sin bild nekas med: Rummets bild saknas. Välj ett annat rum. Den förra bakgrunden är kvar.",
+    "Faller bilden för rummet som scenen börjar med syns studion, och ingen får veta det. Vill sidan visa en rad om det börjar den med studion och kör bytBakgrund.",
+    "Före klar sparas valet av sko och slask och visas med bordet, som korten.",
+    "Glidplattan ritas 0,2 mm hög i stället för de 3 mm den är i förlagan. Annars hade ett kort på filten hamnat inne i den.",
+    "Skärkortet, hjulet, klossen bakom korten och skuggan under lådorna i förlagan är inte med. Skons botten är inte heller med, eftersom den inte syns.",
+    "PAPPER och RYGG i kortbild.ts exporteras nu inom mappen, så att korten i skon har samma färger som korten på bordet."
+  ],
+  "till_hopsattningen": [
+    "Säkerhetsregeln för 3D på steg 4 behöver tillåta hämtning (connect-src) av rummens bilder från den egna adressen, som för bordets fil. Bilden läses inte som en img.",
+    "Ett avbrutet rum syns i webbläsarens nätverkslista som avbrutet. Det skrev inget fel i konsolen i provet.",
+    "visning/scen3d/package.json har en ny rad i exports: ./tillbehorslista. Inga nya beroenden, så låsfilen ändras inte av den här delen."
+  ],
+  "till_ledaren": [
+    "Dockspelaren ändrar också index.ts och typer.ts. Mina rader: bytBakgrund, bytTillbehor sist i Uppspelare, Tillbehorsval och Rumsbitmap sist i typer.ts, createImageBitmap sist i Webblasare, SkapaBakgrund (har nu slapp), och i index.ts starten av bakgrunden, sparadeTillbehor och två rader i stang.",
+    "Bordsscen har redan fälten sko och slask, men scenen ritar dem bara efter bytTillbehor. När provsidan och filmen ska visa dem räcker det att skicka scen.sko och scen.slask dit."
+  ]
+}

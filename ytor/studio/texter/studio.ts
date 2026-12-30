@@ -67,17 +67,17 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   '4-gra-studio': {
     namn: 'Grå studio',
     rad: 'Sätt ihop dealer, bord och bakgrund',
-    ingress: 'Här ska dealer, bord och bakgrund bli en scen.',
+    ingress: 'Välj bakgrund och bord och se scenen direkt.',
     delar: [
       { namn: 'Dealer', rad: 'Dockan från steg 2, med rörelserna från steg 3.' },
       { namn: 'Bakgrund', rad: 'Rummet bakom dealern. Du väljer på bild.' },
       { namn: 'Bord', rad: 'Bordets färg. Sko och slask går också att byta.' },
     ],
     gor: 'Du väljer delarna och ser scenen direkt.',
-    lamnar: 'Dockan och rörelserna, och en egen bakgrund om du vill.',
+    lamnar: 'Inget nytt. Du kan lägga till en egen färg.',
     ut: 'En färdig scen med dealer, bord och bakgrund.',
     knapp: 'Sätt ihop scenen',
-    byggs: 'Kommer i nästa del av bygget: scenen (3b). Att spara den kommer senare (etapp 6).',
+    byggs: 'Kommer senare i bygget: att spara scenen (etapp 6).',
   },
   '5-lagg-ut': {
     namn: 'Lägg ut',
