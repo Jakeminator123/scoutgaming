@@ -10,9 +10,10 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck` |
+| `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv |
 
-**I webbläsaren:** `./paket/lista` och `./paket/kvitto` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
+**I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
 
 `omvag.ts` söker vägen runt insatsringarna, och `hemvag.ts` hur fort flytten måste vara borta när handen går hem. Båda är interna och används bara av `harled.ts`.
 
@@ -38,6 +39,18 @@ Baklänges är rutorna i omvänd ordning, med ankarna och riktningen omvända. B
 Går det inte kastar koden ett fel i klartext: källan är själv framräknad eller saknar landning, målet är vridet åt ett annat håll, ingen omväg räcker, handen går för nära skon eller vänster hand, eller så saknas handbytet i en hel giv. Hellre stopp än en hand som släpper fel.
 
 En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder att det inte är angivet: ett klipp ur paketet kan vara framräknat utan att paketet säger det.
+
+## Så går vägarna mellan filmerna
+
+Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säger den som anropar, som en lista med steg.
+
+- **Med är hela filmer med handling och nivå.** Delar är bitar av hela filmer. Serier och otolkade filmer saknar handling, och parkerade saknar nivå.
+- **En film kapas vid varje inre skarv.** Lika bilder är en kant, hur många filmer som än har dem. Är en hel film precis de bilderna gäller dess handling och mål, annars den första filmens i listan.
+- **En hemväg** är en bit efter filmens första som varken tar eller lägger ett kort. Den gör aldrig filmens handling en gång till.
+- **Mellan två steg** går handen bara genom hemvägar, och genom `till-skon`, `fran-skon` och `dra-kort` utan mål och kort. Aldrig genom ett svep, en gest eller ett kort som ingen bad om.
+- **Kortast** räknas i rutor över alla steg på en gång. Skarvrutan räknas en gång, och ett steg med `vantar` kostar inget. Samma lista och samma steg ger alltid samma svar.
+- **Stegets mål ska vara exakt filmens.** Ett steg utan mål får bara en film utan mål. Säg också `fran` och `till` när en handling har filmer mellan olika ställningar, som vilan och insamlingen.
+- **Ett steg utan film är en lucka:** handen går till vilan och står kvar där, och stegets `sedan` gäller inte. Finns filmen men går den inte att nå slutar följden, och `stopp` säger vid vilket steg.
 
 ## Så tas ett nytt paket in
 

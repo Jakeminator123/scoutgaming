@@ -95,6 +95,18 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 - **`kravs`** betyder att en runda inte går att spela utan handlingen. `prov/handlingar.test.ts` har facit, och kräver att listan har en film med nivå för var och en. En film utan nivå är parkerad och räknas inte.
 - **Klippen** läser provet ur rörelsepaketets lista, `@scout/innehall-rorelser/paket/lista`. Så skrivs den om: [innehall/rorelser](../../innehall/rorelser/LAS-MIG.md). Antalet klipp är inte låst, så inget prov räknar dem. En film utan handling hoppas över här och räknas i listans kvitto.
 
+## När ett nytt rörelsepaket tas in
+
+`node verktyg/prov.ts spel/blackjack` spelar hela rundor på paketets lista, utan paketet på datorn. Rundorna står som händelser i `prov/provrundor.ts`, aldrig som filmer, och räkningen i `prov/tackning.ts`.
+
+- **Utskriften** har en rad per runda (steg, andel med film, längd och vad som saknar film), handlingarna som rundorna behöver och minsta spelbara mängd per handling. Marker begärs bara i en runda, och väntan räknas inte.
+- **Grönt, men andra tal:** paketet har andra filmer. Jämför utskriften med den förra och skriv skillnaden i PR:en. En lucka som paketet nu fyller försvinner av sig själv.
+- **Rött, "ingen film":** paketet saknar en film som en vanlig runda måste ha. Bara marker, försäkringsmarker, och delning och kort till hand 3 och 4 får sakna film.
+- **Rött, "filmen finns men går inte att nå":** ingen följd av filmer leder dit. Felet säger runda och steg.
+- **Rött om `kravs`:** grundrundorna behöver en handling som kontraktet säger går att vara utan. Ändra `kontrakt/handlingar.ts` och facit i `prov/handlingar.test.ts`.
+
+Ett kort är säkert när nästa händelse redan är bestämd: inne i given, och det första av de två korten efter en delning. Bara då får handen dra nästa kort på hemvägen. Annars går den till skon, och till vilan när en spelare ska välja.
+
 ## Ändra en insatsnivå
 
 - Talen står på en plats, `ROOM_LIMIT_PRESETS`, och skrivs ut en gång till för hand i `prov/granser.test.ts`.
