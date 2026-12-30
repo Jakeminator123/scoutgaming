@@ -1,0 +1,43 @@
+{
+  "kontroll": "npm run kontroll är inte kört som helhet, enligt ledarens avgörande. Körda efter sista ändringen, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. CI kör hela sviten på PR:en.",
+  "bygg": "Inte kört, enligt ledarens avgörande: inget paket som byggs läser prov/klick.",
+  "prov": {
+    "filer": 5,
+    "fall": 22,
+    "tre_ganger": "node --test --test-concurrency=2 med gammalt, given, paketet, provsida, sida/avstand och startat/sidan/jamfor: 41 av 41 i alla tre varven, efter sista ändringen.",
+    "hela_mappen": "node verktyg/prov.ts prov/klick är kört en gång, på en fullastad dator: 97 av 99, slutkod 1. De två som föll var scenlistan.test.ts och start.test.ts. Rättelsen av skalan gjordes medan den körningen pågick, och hela mappen är inte körd om efteråt.",
+    "omkorda_ensamma": {
+      "start.test.ts": "10 av 10. Föll först för att databasen avslutades innan den var klar. Det är filen som är känd som känslig.",
+      "scenlistan.test.ts": "2 av 2 i tre körningar efter varandra. Föll först på en rad i konsolen: GL_INVALID_OPERATION, glBlitFramebuffer, Blit feedback loop. Raden kommer från WebGL, som Gammalt och nytt inte använder. Vilken scen det var säger provet inte, och orsaken är inte hittad."
+    }
+  },
+  "rader": 1522,
+  "rader_hur": "Tillagda rader i prov/klick, med prov och LAS-MIG.md. 33 är borttagna. Kvittona är inte med. Planens rad i avsnitt 7 säger 320 och leveransens egen plan 980.",
+  "syns": {
+    "kommando": "node prov/klick/provsida.ts --paket <mapp med uppackat paket> --gammal <mapp med äldre games> --port 4520",
+    "adress": "http://127.0.0.1:4520/?scen=jamfor",
+    "titta_pa": [
+      "Greppet när kortet är i luften",
+      "Tummen när kortet landar",
+      "Om kortet ligger rakt och på sin plats när det landar (ruta 38 för Plats 2, kort 1 och ruta 34 för Dealerns kort 3)",
+      "Handens väg hem för Dealerns kort 3",
+      "Bordets och skons utseende"
+    ],
+    "sett": "Båda givarna, Nära handen och Hela bordet, i 1366 och 390 punkters bredd, vid skon, i luften, lagt och på väg hem: 32 bilder och 4 av hela sidan. Konsolen var tom. Fyra sekunders spelning per giv och bredd: båda sidor visade samma ruta i varje avläsning.",
+    "svaret": "Plats 2, kort 1: samma rörelse i gammal och ny, 0,0 mm skillnad i varje ruta. Hand till kort är 4,6 / 7,2 / 13,9 mm (minst / medel / störst) till och med landningen i båda. Dealerns kort 3: 1,4 / 7,1 / 13,9 mm i gammal och nästan samma i ny (medel 7,1 eller 7,2 beroende på om ruta 0 räknas med), men händerna ligger 42,0 mm isär när kortet landar och 189,8 mm isär i sista rutan. Rutor och takt är lika i gammal och ny. Tal för varje ruta står i del-sidan.json."
+  },
+  "rattat": [
+    "Hela bordet visade den gamla sidan för liten: vid kortet på plats 2 var den 27 procent mindre än den nya, fast sidan säger samma skala. Skalan sattes i en punkt bakom bordet. Nu sätts den mitt på filten. helaBordet och typen Vy är flyttade från jamfor.ts till avstand.ts, med ett eget prov i avstand.test.ts. Nära handen och talen är oförändrade."
+  ],
+  "kvar": [
+    "En hel körning av node verktyg/prov.ts prov/klick efter rättelsen. CI gör den.",
+    "I Hela bordet är skalan lika mitt på filten. Närmare och längre bort skiljer det något, eftersom kamerorna står olika långt bort."
+  ],
+  "till_ledaren": [
+    "Provet visar ingen förbättring av given till plats 2: rörelsen är densamma. Ska greppet bli bättre måste källspåret göras om.",
+    "Frysningen närmast före paketet har varken filmer eller spår och nekas vid starten. Den äldre används.",
+    "Leveransen är nästan fem gånger så stor som planens rad.",
+    "scenlistan.test.ts tog 226 till 325 s här under last, och klick-sidan har 5 minuter på GitHub. Den nya scenen lägger till omkring 5 s, räknat av den som byggde den. Titta på jobbets tid på PR:en.",
+    "Raden från WebGL i scenlistan.test.ts kan komma igen. Den bör få en egen rättelse om den syns i CI."
+  ]
+}
