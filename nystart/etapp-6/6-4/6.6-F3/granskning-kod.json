@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "innehall/rorelser/justera.ts",
+      "vad": "En flyttad armbåge kan slå runt på en enda ruta. Figurmodellen läser bara åt vilket håll armbågen står från linjen mellan axel och handled. Rad 88 lägger flytten rakt på punkten, så när den tonas förbi linjen byter armen sida på 1/30 sekund. Casinos kroppens-granser.ts (hallArmen, steg 3) dämpar just det, och förplanens flyttlista säger att gränserna ska följa med. Bortfallet står inte bland avvikelserna i kvittot. Provet \"handen rycker aldrig\" prövar bara handleden, och matJustering säger inget om rycket.",
+      "bevis": "Kört på den påhittade given till plats 4 och provdockan: höger armbåge, ruta 33, varar 0,4 s, flytt [0,14, 0,07, 0]. Dockans armbåge gick 170 mm mellan två rutor på den neutrala dockan (källan 12 mm) och 120 mm på en person (källan 14 mm). På personen var samre tom och andelen 0,47. Med [0,18, 0,09, 0] på personen: 166 mm mellan två rutor, andelen 0,54, racker sant, och bara en rad om handleden på 0,6 grader.",
+      "forslag": "Håll armbågen på samma sida av linjen axel till handled som i källan: dämpa eller krymp ändringen när den kommer nära linjen, som en gräns till i handgrans.ts. Lägg till ett prov som mäter armbågens steg mellan rutorna, räknat som riktningen ut från linjen, för en flytt som går förbi den. Görs det inte nu: skriv det i kvittot och till ledaren inför 6.6-1."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "innehall/rigg/matjustering.ts",
+      "vad": "mat() läser inte spar.synligt. Ett kort som spåret säger inte syns prövas ändå mot fingrarna, och ger en falsk rad \"kortet\" i samre. grepp.ts i samma leverans, baka.ts och prova-docka.ts räknar alla ett sådant kort som borta. 6.6-1 ska låsa Spara när något är sämre, så en riktig justering kan bli omöjlig att spara på grund av ett kort som ingen ser.",
+      "bevis": "Kört: en rörelse med kortet 3 cm under vänster pekfinger och synligt falskt i varje ruta. provaRorelse var tom. justera med vänster hand 3 cm uppåt i ruta 36 släppte igenom flytten, och matJustering svarade racker sant men samre [{ regel: 'kortet', sida: 'L', ruta: 33, mer: 10, enhet: 'mm' }]. Paketets läsare (paket/spar.ts, sparUr) lämnar kortet kvar i rutan bredvid synligt falskt, så fallet kan komma ur riktiga spår.",
+      "forslag": "Ge handFaults null som kort när rorelse.spar.synligt?.[nr] === false, och lägg till ett prov: samma fel med synligt falskt ger ingen rad, och med synligt sant ger det en."
+    }
+  ]
+}
