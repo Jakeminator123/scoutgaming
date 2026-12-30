@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
-import { antalTradar, korProgram, lasGranser, Stegfel, type Stegskal, textUr } from './steg.ts';
+import { antalTradar, korProgram, lasGranser, raderUr, Stegfel, type Stegskal, textUr } from './steg.ts';
 
 const LANGE = 120_000;
 const HANGER = { timeout: LANGE };
@@ -248,6 +248,33 @@ test('text är högst en megabyte', HANGER, async (t) => {
   assert.equal((await textUr(nod(mapp, skriv(1_048_576)))).length, 1_048_576);
   await felet(textUr(nod(mapp, skriv(1_048_577))), 'for_mycket_ut');
   await felet(textUr(nod(mapp, `const mer = () => process.stdout.write('x'.repeat(65536), mer); mer();`)), 'for_mycket_ut');
+});
+
+test('rader kommer hela och i ordning, också när svaret är större än en text får vara', HANGER, async (t) => {
+  const ANTAL = 60_000;
+  // Bitarna slutar var som helst: mitt i en rad och mitt i ett å. Den sista raden har inget radslut.
+  const kod = `process.stdout.write(Array.from({ length: ${ANTAL} }, (_, i) => 'ååååååååå ' + i).join('\\n'))`;
+  let nasta = 0;
+  let langd = 0;
+  const ta = (rad: string): void => {
+    assert.equal(rad, `ååååååååå ${nasta}`);
+    nasta++;
+    langd += Buffer.byteLength(rad);
+  };
+  await raderUr({ ...nod(await nyMapp(t), kod), hogst: 4_000_000, ta });
+  assert.equal(nasta, ANTAL);
+  assert.ok(langd > 1_048_576);
+});
+
+test('ett program som aldrig slutar skriva rader stoppas vid taket', HANGER, async (t) => {
+  const mapp = await nyMapp(t);
+  const kor = (kod: string): Promise<void> => raderUr({ ...nod(mapp, kod), hogst: 100_000, ta: () => {} });
+  await kor(`process.stdout.write('x\\n'.repeat(50000))`);
+  await felet(kor(`process.stdout.write('x\\n'.repeat(50000) + 'x')`), 'for_manga_rader');
+  // Det andra byter aldrig rad.
+  for (const bit of ['x\\n', 'xx']) {
+    await felet(kor(`const mer = () => process.stdout.write('${bit}'.repeat(5000), mer); mer();`), 'for_manga_rader');
+  }
 });
 
 test('kastar las eller indata dör programmet, och det felet lämnas vidare', HANGER, async (t) => {

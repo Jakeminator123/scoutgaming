@@ -72,6 +72,14 @@ test('ojämn takt, som från en telefon: samma rutor, och takten sägs vara ojä
   assert.deepEqual(await lasFilm(rita('jamn.mkv'), korning), HELA);
 });
 
+test('en lång film: tiderna är mer än en megabyte text, och rutorna och takten stämmer ändå', val, async () => {
+  // Samma sekund om och om igen utan ny kodning. Den fina tidsenheten gör varje tid lång, så 60 000 rutor räcker.
+  const varv = 2_000;
+  const fint = ['-video_track_timescale', '600000000'];
+  ffmpeg('-stream_loop', String(varv - 1), '-i', rita('sekund.mp4', '-bf', '0', ...fint), '-c', 'copy', ...fint, vag('lang.mp4'));
+  assert.deepEqual(await lasFilm(vag('lang.mp4'), { ...korning, tid: 300_000 }), { ...HELA, rutor: varv * ANTAL });
+});
+
 test('en vriden film får måtten och rutorna som man ser dem', val, async () => {
   ffmpeg('-display_rotation', '90', '-i', rita('ovriden.mp4'), '-c', 'copy', vag('vriden.mp4'));
   assert.deepEqual(await lasFilm(vag('vriden.mp4'), korning), { ...HELA, bredd: 48, hojd: 64 });

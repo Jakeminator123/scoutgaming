@@ -20,7 +20,7 @@ export type Programval = {
   readonly indata?: AsyncIterable<Uint8Array>;
 };
 
-export type Stegskal = 'saknas' | 'startade_inte' | 'tid' | 'avbrutet' | 'slutkod' | 'for_mycket_ut';
+export type Stegskal = 'saknas' | 'startade_inte' | 'tid' | 'avbrutet' | 'slutkod' | 'for_mycket_ut' | 'for_manga_rader';
 
 const TEXT: Readonly<Record<Stegskal, string>> = {
   saknas: 'finns inte på datorn',
@@ -29,6 +29,7 @@ const TEXT: Readonly<Record<Stegskal, string>> = {
   avbrutet: 'avbröts',
   slutkod: 'slutade med ett fel',
   for_mycket_ut: 'skrev för mycket',
+  for_manga_rader: 'skrev för många rader',
 };
 
 /** Texten har bara programmets namn, skälet och slutkoden, så den går att spara. */
@@ -212,6 +213,34 @@ export function textUr(val: Programval): Promise<string> {
         bitar.push(bit);
       }
       return Buffer.concat(bitar).toString();
+    },
+  });
+}
+
+/**
+ * Ger ta en rad i taget, så att minnet inte växer med svaret. hogst är hela svaret i byte: det stoppar ett program som
+ * aldrig slutar skriva, också när det aldrig byter rad. På Windows kan en rad sluta med \r.
+ */
+export function raderUr(val: Programval & { readonly hogst: number; readonly ta: (rad: string) => void }): Promise<void> {
+  const { program, hogst, ta } = val;
+  return korProgram({
+    ...val,
+    las: async (ut) => {
+      const text = new TextDecoder();
+      let langd = 0;
+      let rest = '';
+      for await (const bit of ut) {
+        langd += bit.length;
+        if (langd > hogst) throw new Stegfel(program, 'for_manga_rader');
+        // En bit slutar var som helst, också mitt i en rad.
+        const [forsta = '', ...fler] = text.decode(bit, { stream: true }).split('\n');
+        rest += forsta;
+        for (const rad of fler) {
+          ta(rest);
+          rest = rad;
+        }
+      }
+      if (rest) ta(rest);
     },
   });
 }

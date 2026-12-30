@@ -50,11 +50,12 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 
 ## Starta ett program
 
-Alla program startas med `korProgram` eller `textUr` i `steg.ts`, aldrig med `spawn` direkt.
+Alla program startas med `korProgram`, `textUr` eller `raderUr` i `steg.ts`, aldrig med `spawn` direkt.
 
 - **Miljön är tom** så när som på det programmet behöver för att starta. Workerns adresser och nycklar följer inte med. Behöver programmet något mer skrivs det i `miljo`.
 - **`mapp` är jobbets egen mapp.** Den är också programmets hemmapp och dess plats för tillfälliga filer, så att allt försvinner med jobbet.
 - **`tid` skrivs alltid ut.** Tar tiden slut, eller avbryts jobbet, dödas programmet och allt det har startat.
+- **`textUr` är för korta svar,** högst 1 MB. Växer svaret med filen tar du `raderUr`: den ger en rad i taget, och du skriver själv ut taket. Över taket är skälet `for_manga_rader`.
 - **Ett fel är ett `Stegfel`** med ett skäl. `logg` är det sista programmet skrev. Där kan filnamn stå: spara det aldrig i databasen.
 
 ## Filmer
@@ -66,6 +67,7 @@ Alla program startas med `korProgram` eller `textUr` i `steg.ts`, aldrig med `sp
 | `skrivFilm` | Skriver en H.264-film av rutor, utan ljud och utan uppgifter ur källan |
 
 - **Rutor räknas, aldrig sekunder.** Därför stämmer de också i en film med ojämn takt. En ruta långt in tar längre tid att nå.
+- **`lasFilm` tar långa filmer,** upp till omkring sju timmar med 60 rutor per sekund.
 - **`medRutor` skalar** till det mått du ger. Ta måtten ur `lasFilm`, så blir det filmens egna.
 - **Kommer det färre rutor kastar strömmen,** innan mottagaren är klar. Skriv därför alltid resultatet inne i `gor`.
 - **Bara MP4, MOV, MKV och WebM från disken.** En spellista nekas, vad den än heter.

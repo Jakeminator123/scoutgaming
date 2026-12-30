@@ -1,7 +1,7 @@
 /** Läser en films uppgifter och rutor, och skriver en film av rutor. Bara flaggor som finns i både FFmpeg 6.1 och 9.0. */
 import { randomUUID } from 'node:crypto';
 import { rename, rm } from 'node:fs/promises';
-import { antalTradar, korProgram, textUr, type Programval } from '../steg.ts';
+import { antalTradar, korProgram, raderUr, textUr, type Programval } from '../steg.ts';
 
 export type Korning = Pick<Programval, 'mapp' | 'tid' | 'avbryt'>;
 export type Takt = { readonly taljare: number; readonly namnare: number };
@@ -19,6 +19,8 @@ export type Filmfakta = {
 export type Bildform = 'rgb24' | 'rgba' | 'gray';
 
 const BYTE: Readonly<Record<Bildform, number>> = { rgb24: 3, rgba: 4, gray: 1 };
+/** Byte. En ruta är en rad om högst omkring 20, så det räcker till sju timmar med 60 rutor per sekund. */
+const RUTRADER_HOGST = 32 * 1024 * 1024;
 
 /** Bara riktiga filmfiler, och bara från disken: en uppladdad spellista får annars programmet att hämta något annat. */
 const indatafil = (fil: string): string[] => ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska', '-i', `file:${fil}`];
@@ -55,20 +57,32 @@ type Strom = {
 };
 
 export async function lasFilm(fil: string, korning: Korning): Promise<Filmfakta> {
-  const fraga = (...argument: string[]): Promise<string> =>
-    textUr({ ...korning, program: 'ffprobe', argument: ['-v', 'error', ...tradar('-threads'), ...argument, ...indatafil(fil)] });
+  const fraga = (...argument: string[]): Programval => ({
+    ...korning,
+    program: 'ffprobe',
+    argument: ['-v', 'error', ...tradar('-threads'), ...argument, ...indatafil(fil)],
+  });
 
   const falt = 'stream=codec_type,width,height,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:stream_side_data=rotation';
-  const { streams = [] } = JSON.parse(await fraga('-show_entries', falt, '-of', 'json')) as { streams?: readonly Strom[] };
+  const { streams = [] } = JSON.parse(await textUr(fraga('-show_entries', falt, '-of', 'json'))) as { streams?: readonly Strom[] };
   // Ett omslag är också en ström av bilder. V i valet nedan hoppar över samma strömmar.
   const film = streams.find((strom) => strom.codec_type === 'video' && !strom.disposition?.attached_pic);
   const takt = lasTakt(film?.avg_frame_rate) ?? lasTakt(film?.r_frame_rate);
   if (!film?.width || !film.height || !takt) throw new Error('Filen har ingen film som går att läsa.');
 
-  const rader = await fraga('-count_frames', '-select_streams', 'V:0', '-show_entries', 'stream=nb_read_frames:frame=best_effort_timestamp', '-of', 'csv');
-  const rutor = Number(/^stream,(\d+)/m.exec(rader)?.[1] ?? 0);
+  // En rad per ruta: en lång film ger mer text än textUr tar emot. Bara talen sparas.
+  let rutor = 0;
+  const tider: number[] = [];
+  await raderUr({
+    ...fraga('-count_frames', '-select_streams', 'V:0', '-show_entries', 'stream=nb_read_frames:frame=best_effort_timestamp', '-of', 'csv'),
+    hogst: RUTRADER_HOGST,
+    ta: (rad) => {
+      const [, slag, tal] = /^(frame|stream),(-?\d+)/.exec(rad) ?? [];
+      if (slag === 'frame') tider.push(Number(tal));
+      else if (slag === 'stream') rutor = Number(tal);
+    },
+  });
   if (rutor === 0) throw new Error('Filmen har inga rutor.');
-  const tider = [...rader.matchAll(/^frame,(-?\d+)/gm)].map((traff) => Number(traff[1]));
 
   const vridning = film.side_data_list?.find(({ rotation }) => rotation !== undefined)?.rotation ?? 0;
   const liggande = Math.abs(vridning) % 180 === 90;
