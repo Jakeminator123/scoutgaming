@@ -4,7 +4,7 @@
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
-F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b ligger på `main` (30 december). Bolagets provkonto, resten av PR 2b, byggs. Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
+F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b ligger på `main` (30 december), också bolagets provkonto. Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
 
 ## 1. Vad delen levererar, och vad ägaren kan se och klicka på när den är klar
 
@@ -387,7 +387,7 @@ I den ordning de går in. Ingen PR får vara större än 1 500 rader med prov.
 | F2 (inne) | Beroenden: `@radix-ui/react-dialog`, `react-select`, `react-tooltip` | – | – | 40 |
 | 6b (inne) | Komponenter i ordning 3, `delar/osparat.ts`, prov av kontrast, fokus och tvingade färger | Dialog, rullista och kvitto i visningen | 6a, F2 | 800 |
 | 2 (inne) | `sidor.ts`, `sida.ts`, `miljo.ts`, `proxy.ts`, CSP, reglerna i `form.ts`, hälsa, 404 och fel, mapparna för texter och språkvalet. Ordet *version* i ordlistan. `proxy.ts` väljer ut webbens egna kakor före `signera` | "Sidan finns inte" i rätt utseende; skyddade adresser skickar till inloggning | 1, etapp 4 steg 4, och bara `grund/ingress` ur steg 7 (dess del B, som är inne på `main`) | 1 200 |
-| 2b (inne, utom bolagets provkonto) | Startprogrammet i `prov/klick`: webb, databas och fördelaren. **Provkonton:** Scout med båda vyerna, och en administratör som är medlem i både Scout och ett provbolag | Ett kommando startar allt på den egna datorn | 2, 5.1 F3 | 450 |
+| 2b (inne) | Startprogrammet i `prov/klick`: webb, databas och fördelaren. **Provkonton:** Scout med båda vyerna, och en administratör som är medlem i både Scout och ett provbolag | Ett kommando startar allt på den egna datorn | 2, 5.1 F3 | 450 |
 | 3a | Inloggning, rollval, återväg, utloggning, skal för `/chef` och `/spelbolag`, `delar/skicka.ts`, `texter/fel/konto.ts` | Logga in med provkontona. Rätt meny per roll. Chefen ser översiktens rutor med streck. Kortet *Utvecklare* säger *Kommer* till PR 4 | 2b, `grund/publicering/adress` ur etapp 4 steg 5 | 1 050 |
 | 4 | `ytor/studio` som eget projekt, proxy, `studioadress`, de fem stegen med en sida var, i två avdelningar med egna mappar och menyer. Ordlistan får ett argument för ytan. Raden i startprogrammet som startar studion | Välja Utvecklare, landa i studion och klicka igenom alla fem stegen, under *Skapa dealer* och *Studion* | 3a, 6a. **Går in direkt efter 3a, före allt annat** | 950 |
 | 3b | Glömt och välj lösenord | Välja lösenord med en länk. Mejlet går troligen genom Resend (enligt ägaren 30 december, inte läst mot tjänsten), och kontot läses innan den här PR:en byggs. Nyckel och avsändare läggs i webbens inställningar | 3a | 400 |
@@ -406,7 +406,7 @@ Paket med React får egna typinställningar, `tsconfig.json` och skriptet `typer
 | Spelarens sidor | Lobbyn från PR 2b, bordet från PR 3a. PR 5 behövs bara för klickprovet med ett nytt konto |
 | Scenytan och kartan i studion | Från PR 4 |
 
-**Provkontona.** Kommandot `node prov/klick/start.ts` skapar dem genom de vanliga dörrarna och aldrig med egen SQL: `skapaBolag`, `bjudIn` och `valjLosenord`, där länken tas ur brevet i stället för ur ett mejl. Lösenordet skrivs in vid körningen, aldrig i en fil eller ett argument. Spelaren och det utlagda demospelet läggs till av 5.2 PR 2b. Ägaren har sagt ja till provkonton och två demospel i molnets databas (29 december). Ledaren säger till när det körs.
+**Provkontona.** Kommandot `node prov/klick/start.ts` skapar dem genom de vanliga dörrarna och aldrig med egen SQL: `skapaBolag`, `bjudIn` och `valjLosenord`, där länken tas ur brevet i stället för ur ett mejl. Lösenorden slumpas vid varje start och skrivs ut en gång i terminalen, aldrig i en fil eller ett argument. Spelaren och det utlagda demospelet läggs till av 5.2 PR 2b. Ägaren har sagt ja till provkonton och två demospel i molnets databas (29 december). Ledaren säger till när det körs.
 
 ## 7. Risker, och det som lämnas till etapp 6
 
