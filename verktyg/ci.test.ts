@@ -104,7 +104,9 @@ test('körarens längsta tid är kortare än taket för jobbet som kör den, med
     const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
     assert.ok(langstaTid(true, medMapp) <= (minuter - 1) * 60_000, id);
   }
-  assert.equal(antal, 3);
+  // Varje ställe där proven körs ska vara ett av de två stegen ovan. Ett steg i en annan form räknas annars inte alls.
+  assert.equal(CI.match(/verktyg\/prov\.ts|npm run prov\b/g)?.length, antal);
+  assert.ok(antal > 0);
   assert.ok(langstaTid(false, false) > langstaTid(true, false));
   assert.equal(langstaTid(false, true), langstaTid(false, false));
 });
