@@ -8,6 +8,7 @@ import { innehallshash, type Tx } from '@scout/grund-databas';
 import { PubliceringsFel } from '../fel.ts';
 import type { Forkontroll, Spel } from '../typer.ts';
 import { kravNyckel, kravSpel, oppnaBolag, sparaSpel, SPELKALLA, SPELKOLUMNER, type Spelval } from './gemensamt.ts';
+import { jamforNamn } from './namnordning.ts';
 import { SPELBART } from './spelbart.ts';
 
 /** oppet är sant när spelet är spelbart nu, samma prövning som i lobbyn. */
@@ -45,7 +46,7 @@ export async function provaBolagsborttagning(tx: Tx, aktor: ScoutAktor, operator
   const { bolag, spel } = await oppnaMedSpel(tx, aktor, operatorId);
   return {
     namn: bolag.namn, tillaten: !bolag.hus, kraver: bolag.hus ? ['eget-bolag'] : [],
-    paverkar: spel.map(({ namn }) => namn).sort((a, b) => a.localeCompare(b, 'sv')),
+    paverkar: spel.map(({ namn }) => namn).sort(jamforNamn),
     tarBort: ['bolag', 'spel'], behaller: BORTTAGNING_BEHALLER, kvitto: bolagskvitto(bolag, spel),
   };
 }

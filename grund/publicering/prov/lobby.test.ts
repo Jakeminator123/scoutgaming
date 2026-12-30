@@ -122,6 +122,23 @@ test('listan står i namnordning, oberoende av stora och små bokstäver', async
   assert.deepEqual(await lasBolagslista(egen.webb), [{ ...BOLAG_B, namn: 'bolag x' }, { ...BOLAG_A, namn: 'Bolag Y' }]);
 });
 
+test('lobbyn och listan står i svensk namnordning, med tal som tal', async (t) => {
+  const egen = await varld(t);
+  // I teckenkodernas ordning står ä före å och 10 före 2. Namnen läggs in i en annan ordning än den väntade.
+  const inlagda = ['Öl', 'Bord 10', 'Äpple', 'Zebra', 'Bord 2', 'Åker'];
+  const iOrdning = ['Bord 2', 'Bord 10', 'Zebra', 'Åker', 'Äpple', 'Öl'];
+  await laggInSpel(egen, 'ordning', inlagda.length);
+  await laggInBolag(egen, 'ordning', inlagda.length);
+  for (const [nr, namn] of inlagda.entries()) {
+    await egen.admin.query('UPDATE publish.games SET name = $2 WHERE name = $1', [`ordning-${nr + 1}`, namn]);
+    await egen.admin.query('UPDATE identity.operators SET name = $2 WHERE slug = $1', [`ordning-${nr + 1}`, namn]);
+  }
+  const namnen = (rader: readonly { namn: string }[]) => rader.map(({ namn }) => namn);
+  const [bord2, bord10, ...resten] = iOrdning;
+  assert.deepEqual(namnen((await lasBolagslobby(egen.webb, 'bolag-a')).spel), [bord2, bord10, 'Spel A1', ...resten]);
+  assert.deepEqual(namnen(await lasBolagslista(egen.webb)), ['Bolag A', 'Bolag B', ...iOrdning]);
+});
+
 test('en adress med fel form når aldrig databasen, och utan databas finns inga påhittade bolag', async () => { // rad 96
   const { db, antal } = raknad(v.webb);
   for (const slug of ['', 'Bolag-A', 'bolag_a', '../bolag-a', 'bolag-a\n', 'chef', 'a'.repeat(64), null, ['bolag-a']]) {
@@ -243,7 +260,7 @@ test('lobbyn har ett tak på 128 spel och på 256 KB, i en enda fråga', async (
   const { spel } = await lasBolagslobby(db, 'bolag-a');
   assert.equal(spel.length, 128);
   assert.equal(antal(), 1);
-  assert.deepEqual(spel.map(({ namn }) => namn.toLowerCase()), spel.map(({ namn }) => namn.toLowerCase()).sort(), 'i namnordning');
+  assert.deepEqual(spel.map(({ namn }) => namn), [...Array.from({ length: 127 }, (_, nr) => `extra-${nr + 1}`), 'Spel A1'], 'i namnordning');
   await laggInSpel(egen, 'till', 1);
   await assert.rejects(lasBolagslobby(egen.webb, 'bolag-a'), LAGRING);
 
@@ -253,6 +270,15 @@ test('lobbyn har ett tak på 128 spel och på 256 KB, i en enda fråga', async (
   })));
   assert.equal((await lasBolagslobby(rader(1_024), 'bolag-a')).spel.length, 128);
   await assert.rejects(lasBolagslobby(rader(2_048), 'bolag-a'), LAGRING);
+});
+
+test('ett svar på precis 256 KB går igenom, och en byte till är ett fel', async () => {
+  const byte = (svar: unknown) => Buffer.byteLength(JSON.stringify(svar), 'utf8');
+  // Så lång sökväg går inte att spara, så raden är påhittad. Bara stillbildens längd skiljer svaren åt.
+  const rad = (langd: number) => svarar([{ slug: 'bolag-a', bolagsnamn: 'Bolag A', ...SPEL_A1, stillbild: 'x'.repeat(langd) }]);
+  const fyller = 262_144 - byte({ bolag: BOLAG_A, spel: [{ ...SPEL_A1, stillbild: '' }] });
+  assert.equal(byte(await lasBolagslobby(rad(fyller), 'bolag-a')), 262_144);
+  await assert.rejects(lasBolagslobby(rad(fyller + 1), 'bolag-a'), LAGRING);
 });
 
 test('stillbilden är scenens, och bara ur det publika lagret', async (t) => {

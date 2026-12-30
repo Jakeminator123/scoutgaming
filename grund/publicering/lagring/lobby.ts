@@ -5,6 +5,7 @@ import { PubliceringsFel } from '../fel.ts';
 import { type Bolagslobby, type LobbySpel, provaBolagslista, provaBolagslobby } from '../lobbyform.ts';
 import { MAX_BOLAG, MAX_SPEL, MAX_SVARSBYTE } from '../tak.ts';
 import { medLagringsfel } from './gemensamt.ts';
+import { iNamnordning } from './namnordning.ts';
 import { SPELBART } from './spelbart.ts';
 
 /** Svaret oförändrat, eller lagring när det är större än så många byte som JSON. */
@@ -20,14 +21,15 @@ export function inomTaket<T>(svar: T, hogst: number): T {
 export async function lasBolagslista(db: Las): Promise<readonly { slug: string; namn: string }[]> {
   return medLagringsfel(async () => {
     // En rad över taket räcker för att prövningen ska säga nej. Adresserna sållas därför i frågan, före taket.
+    // Taket kapar aldrig listan, så ordningen avgör inte vilka rader som är med. Den görs i koden.
     const { rows } = await db.query(
       `SELECT o.slug, o.name AS namn FROM identity.operators o
        WHERE o.slug <> ALL ($1::text[])
          AND EXISTS (SELECT 1 FROM publish.games g WHERE g.operator_id = o.id AND ${SPELBART})
-       ORDER BY lower(o.name), o.id LIMIT ${MAX_BOLAG + 1}`,
+       LIMIT ${MAX_BOLAG + 1}`,
       [UPPTAGNA],
     );
-    return inomTaket(provaBolagslista(rows), MAX_SVARSBYTE);
+    return iNamnordning(inomTaket(provaBolagslista(rows), MAX_SVARSBYTE), ({ slug }) => slug);
   });
 }
 
@@ -50,15 +52,16 @@ export async function lasBolagslobby(db: Las, slug: string): Promise<Bolagslobby
        LEFT JOIN publish.game_addresses a ON a.operator_id = g.operator_id AND a.game_id = g.id AND a.state = 'current'
        LEFT JOIN publish.game_versions v ON v.game_id = g.id AND v.version = g.current_version
        WHERE o.slug = $1 AND o.status = 'active'
-       ORDER BY lower(g.name), g.id LIMIT ${MAX_SPEL + 1}`,
+       LIMIT ${MAX_SPEL + 1}`,
       [slug],
     );
     const [forsta] = rows;
     if (!forsta) throw new PubliceringsFel('saknas');
-    return inomTaket(provaBolagslobby({
+    const { bolag, spel } = provaBolagslobby({
       bolag: { slug: forsta.slug, namn: forsta.bolagsnamn },
       // Bolagets två fält är okända för ett spel och följer inte med ut.
       spel: rows.filter(({ id }) => id !== null),
-    }), MAX_SVARSBYTE);
+    });
+    return inomTaket({ bolag, spel: iNamnordning(spel, ({ id }) => id) }, MAX_SVARSBYTE);
   });
 }
