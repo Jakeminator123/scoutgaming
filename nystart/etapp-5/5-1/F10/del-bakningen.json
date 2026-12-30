@@ -1,0 +1,61 @@
+{
+  "filer": [
+    "innehall/rigg/baka.ts",
+    "innehall/rigg/kontakt.ts",
+    "innehall/rigg/prov/baka.test.ts",
+    "innehall/rigg/prov/bakrad.test.ts",
+    "innehall/rigg/prov/provrorelse.ts"
+  ],
+  "prov": { "fall": 14, "grona": 14, "roda": [] },
+  "kommandon": [
+    { "kommando": "node --test innehall/rigg/prov/baka.test.ts innehall/rigg/prov/bakrad.test.ts", "utfall": "14 av 14 gröna, på slutversionen" },
+    { "kommando": "node verktyg/prov.ts innehall/rigg", "utfall": "73 av 73 gröna, på slutversionen" },
+    { "kommando": "npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts", "utfall": "Inga fel, på slutversionen" }
+  ],
+  "matt_pa_den_neutrala_dockan": {
+    "hur": "Kedjorna ur paketet genom lasSpar och helGiv, kort 2 till spelaren genom flyttaKort. Mätt med ett tillfälligt skript på den packade och lästa filen. Avståndet mäts 1 cm utanför varje led, i rutor där figurmodellen inte har handen under filten. Mått i mm.",
+    "rorelser": [
+      { "vad": "plats 1, kort 1", "fran_figurmodellen": 0.009, "handen_i_rutorna": 0.26, "handen_mellan": 0.122, "lyfta": 0, "extra_rutor": 0 },
+      { "vad": "plats 1, kort 2 framräknat", "fran_figurmodellen": 0.006, "handen_i_rutorna": 0.259, "handen_mellan": 0.121, "lyfta": 0, "extra_rutor": 0 },
+      { "vad": "plats 4, kort 1", "fran_figurmodellen": 0.006, "handen_i_rutorna": 0.259, "handen_mellan": 0.121, "lyfta": 0, "extra_rutor": 0 },
+      { "vad": "plats 4, kort 2 framräknat", "fran_figurmodellen": 0.006, "handen_i_rutorna": 0.259, "handen_mellan": 0.12, "lyfta": 0, "extra_rutor": 0 },
+      { "vad": "plats 7, kort 1", "fran_figurmodellen": 0.008, "handen_i_rutorna": 0.021, "handen_mellan": 0.049, "lyfta": 8, "storsta_lyft": 0.28, "extra_rutor": 0 },
+      { "vad": "plats 7, kort 2 framräknat", "fran_figurmodellen": 0.01, "handen_i_rutorna": 0.003, "handen_mellan": 0.019, "lyfta": 8, "storsta_lyft": 0.31, "extra_rutor": 0 },
+      { "vad": "dealerns kort 1", "fran_figurmodellen": 0.004, "handen_i_rutorna": 0.05, "handen_mellan": 0.004, "lyfta": 0, "extra_rutor": 3, "storsta_lyft_i_extra": 2.65 },
+      { "vad": "dealerns kort 2", "fran_figurmodellen": 0.003, "handen_i_rutorna": 0.055, "handen_mellan": 0.055, "lyfta": 0, "extra_rutor": 0 }
+    ],
+    "skarvar": { "draget_och_given_i_handbytet": 0.002, "givens_slut_och_dragets_borjan_vid_skon": 0.002 },
+    "hem_till_skon": "För de tre framräknade kort 2 går vägen hem till skon utan extra rutor. På plats 7 ligger åtta rutor under filten i figurmodellen, för både det inspelade kort 1 och det framräknade kort 2, så det kommer inte av härledningen.",
+    "tid": "0,2 till 1,7 sekunder per rörelse i Node",
+    "storlek": "Omkring 29 500 byte packad för 63 rutor. Planen räknade med 14 600 för bara vridningarna."
+  },
+  "prov_som_kan_falla": [
+    "Extra rutor avstängda: provet av handen mellan rutorna blir rött, och provet av att bakningen stannar",
+    "Lyftet i de extra rutorna avstängt: samma prov mellan rutorna blir rött, och de två om 0,1 mm",
+    "Lyftet i rutan avstängt: fyra prov röda",
+    "Första eller sista rutan utan nollställning: ankarprovet för läget docka rött",
+    "Armbågslyftet utan egna ändar: ankarprovet för läget person rött",
+    "Ankaret kopierat som det är, nyckeln oprövad, eller kortets synlighet glömd: ett prov rött var"
+  ],
+  "avvikelser": [
+    "Två omgångar extra rutor räcker inte för dealerns kort 1. Fingrarna vrids mycket på en enda ruta tätt mot filten, och med steg på en kvarts ruta går handen ändå 1,1 mm under. Bakningen hade alltså nekat ett kort som behövs i varje runda. I stället lyfts handen i de extra rutorna, aldrig i källans: högst 5 mm. Räcker inte det kastar den. Dealerns kort 1 behöver 2,65 mm.",
+    "Matt har ett fält mer än planen, storstaLyftExtraMm. lyfta och storstaLyftMm gäller bara källans rutor.",
+    "11 fall i baka.test.ts i stället för 10: ett visar att bakningen stannar när handen går för djupt.",
+    "Handens hud är hud där minst en fjärdedel av vikten hör till handen. Figurmodellen kräver sex tiondelar och missar handledens undersida.",
+    "I läget person sätts armbågslyftet i första och sista rutan ur bara den rutan och tonas ut. Nära ett ankare skiljer det sig då från games export, men annars får två klipp olika ställning i samma ankare.",
+    "En rörelse som är marker in ur marker ut får tillägget -baklanges i nyckeln. Planen nämner bara -flyttad.",
+    "Den neutrala dockan får hand_profile grund, version 1, och profile_revision är dealerstandardens nummer. Planen säger inte vad de ska vara."
+  ],
+  "till_hopsattningen": [
+    "Den raka vägen och hela bakningen finns: skapaBakare, bakad och baknyckel i @scout/innehall-rigg/baka.",
+    "node verktyg/prov.ts innehall/rigg tar omkring sex minuter när andra delar byggs samtidigt. Det mesta är ta-in.test.ts.",
+    "bakad kräver att rörelsens id är baknyckel(filmens avtryck, rörelsen). Ett framräknat kort 2 och 3 ur samma film får samma nyckel, så filnamnen behöver också kortets nummer.",
+    "Tabellen i kommandot visar storstaLyftMm men inte storstaLyftExtraMm. För dealerns kort 1 bör det också stå.",
+    "Mätningarna här är gjorda med ett tillfälligt skript som är borttaget. Kommandots egen mätning är den som gäller."
+  ],
+  "till_ledaren": [
+    "Dealerns kort 1: höger hands fingrar vrids mycket på en ruta när handen når filten. Handen lyfts där 2,65 mm i tre extra rutor. Titta på det i PR 2.",
+    "Plats 7: figurmodellen har handen upp till 0,26 mm under filten i åtta rutor. Bakningen rättar det, men felet hör till games.",
+    "Raden i motion_bakes lämnas som ett värde. Den som sparar den fyller i dockans och rörelsens id och version, bakningens version och filen."
+  ]
+}

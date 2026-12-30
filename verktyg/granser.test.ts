@@ -694,6 +694,29 @@ test('regel 7: studion får räkna dockan, och varje sida hos spelaren som når 
   }
 });
 
+test('regel 7: verktyget som gör dockans fil lätt, och sharp, når aldrig webbläsaren', () => {
+  const trad: Filer = {
+    ...paket('innehall/dockor', ['sharp']),
+    'innehall/dockor/latt.ts': "import sharp from 'sharp';\nexport type Matt = number;\nexport const latta = sharp;\n",
+    ...paket('visning/scen3d', ['innehall/bord', 'innehall/dockor', 'sharp', 'three']),
+    ...paket('ytor/studio', ['visning/scen3d', 'innehall/dockor', 'sharp']),
+  };
+  // Studions klient får räkna dockan, men inte göra om filen: det gör ett jobb på servern.
+  const klient = 'ytor/studio/app/docka.tsx';
+  for (const [mal, vag] of [['@scout/innehall-dockor/latt', 'innehall/dockor/latt.ts'], ['sharp', 'sharp']] as const) {
+    const fel = new RegExp(`^${vag} får aldrig nå webbläsaren`, 'm');
+    const direkt = brott({ ...trad, [klient]: `'use client';\nimport '${mal}';\n` });
+    assert.ok(direkt.platser.some(([regel, fil, rad]) => regel === 7 && fil === klient && rad === 2), direkt.text);
+    assert.match(direkt.text, fel);
+    const delad = brott({ ...trad, [DELAD]: `import '${mal}';\nexport const las = 1;\n`, [klient]: "'use client';\nexport * from '@scout/visning-scen3d/docka';\n" });
+    assert.ok(delad.platser.some(([regel, fil, rad]) => regel === 7 && fil === DELAD && rad === 1), delad.text);
+    assert.match(delad.text, fel);
+    // Samma fil på servern går bra.
+    inga({ ...trad, [klient]: `import '${mal}';\n` });
+  }
+  inga({ ...trad, [klient]: "'use client';\nimport type { Matt } from '@scout/innehall-dockor/latt';\nexport const matt: Matt = 1;\n" });
+});
+
 test('regel 8: spelservern når varken visning eller innehall, inte ens för en typ', () => {
   const server = paket('tjanster/spelserver', ['spel/blackjack', 'grund/planbok', 'visning/scen3d']);
   const direkt = brott({ ...server, 'tjanster/spelserver/fel.ts': "\nimport { rita } from '@scout/visning-scen3d/rita';\nexport const a = rita;\n" });
