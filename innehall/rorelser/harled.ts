@@ -28,8 +28,10 @@ const plus = (p: readonly number[], d: Tre, andel = 1): Tre => [p[0]! + d[0] * a
 const mellan = (a: readonly number[], b: readonly number[]): Tre => [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
 const avstand = (a: readonly number[], b: readonly number[]): number => Math.hypot(...mellan(a, b));
 
-function inspelad(kalla: Rorelse): number {
-  if (kalla.gjordUr) throw Error(`${kalla.namn} är själv framräknad. Välj den inspelade rörelsen.`);
+/** Landningens ruta i en källa som går att räkna ur: en inspelad, och en justerad när den som anropar tar en sådan. */
+function inspelad(kalla: Rorelse, tarJusterad = false): number {
+  const duger = !kalla.gjordUr || (tarJusterad && kalla.gjordUr.satt === 'justerad');
+  if (!duger) throw Error(`${kalla.namn} är själv framräknad. Välj den inspelade rörelsen.`);
   if (kalla.landning === null) throw Error(`${kalla.namn} säger inte i vilken ruta det ligger på bordet.`);
   return kalla.landning;
 }
@@ -66,10 +68,11 @@ function flyttad(ruta: Ruta, d: Tre): Ruta {
 
 /**
  * Samma giv till en annan plats på filten. Källan är en hel giv, från skon till skon, eller ett överlapp, från ett handbyte
- * till nästa. Kastar med en mening när kortet inte kan nå målet: hellre stopp än en hand som släpper fel.
+ * till nästa, och den är inspelad eller justerad. Kastar med en mening när kortet inte kan nå målet: hellre stopp än en hand
+ * som släpper fel.
  */
 export function flyttaKort(kalla: Rorelse, mal: Kortmal, matt: Bordsmatt): Rorelse {
-  const landning = inspelad(kalla);
+  const landning = inspelad(kalla, true);
   const spar = structuredClone(kalla.spar);
   const { frames } = spar;
   const landat = frames[landning]?.card;

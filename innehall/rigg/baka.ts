@@ -57,7 +57,7 @@ const FORSOK = 12;
 /** Lite till, så att handen går fri också mellan lägena som prövas. */
 const MARGINAL = 0.000_02;
 
-const TILLAGG = { 'flyttat kort': 'flyttad', baklänges: 'baklanges' } as const;
+const TILLAGG = { 'flyttat kort': 'flyttad', baklänges: 'baklanges', justerad: 'justerad' } as const;
 
 /** Nyckeln i den bakade filen: de tolv första tecknen i filmens avtryck, handlingen och ankarna. Aldrig ett namn. */
 export function baknyckel(avtryck: string, { handling, fran, till, gjordUr }: Pick<Rorelse, 'handling' | 'fran' | 'till' | 'gjordUr'>): string {

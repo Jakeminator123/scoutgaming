@@ -187,12 +187,56 @@ test('kortet behåller sin höjd över filten', () => {
   assert.deepEqual(ny.spar.frames.at(-1)!.card!.c, [x, hogre.spar.frames.at(-1)!.card!.c[1], z]);
 });
 
+/** Källan med höger hand och kortet lyfta 2 cm mitt emellan handbytet och landningen, som när någon har justerat den. */
+function justerad(kalla: Rorelse): Rorelse {
+  const [start, landning] = [kalla.handbyte ?? 0, kalla.landning!];
+  const mitt = (start + landning) / 2;
+  const lyft = (p: Punkt, hur: number) => [p[0]!, p[1]! + hur, p[2]!];
+  const frames = kalla.spar.frames.map((ruta, n): Ruta => {
+    const hur = 0.02 * mjuk(n, start, mitt) * (1 - mjuk(n, mitt, landning));
+    if (n <= start || n >= landning) return ruta;
+    const { R, card } = ruta;
+    return { ...ruta, R: { ...R, w: lyft(R.w, hur), p: R.p.map((p) => lyft(p, hur)) }, card: { ...card!, c: lyft(card!.c, hur) } };
+  });
+  const tid = mitt / kalla.bilderPerSekund;
+  const varar = (landning - start) / 2 / kalla.bilderPerSekund;
+  return {
+    ...kalla,
+    id: `${kalla.id}-justerad`,
+    version: 5,
+    namn: `${kalla.namn}, justerad`,
+    gjordUr: { rorelse: kalla.id, version: 1, satt: 'justerad', andringar: [{ del: 'hand', sida: 'R', tid, varar, flytt: [0, 0.02, 0], huvud: false }] },
+    spar: { ...kalla.spar, frames },
+  };
+}
+
+test('ett kort ur en justerad källa får samma rutor som ur samma spår utan ursprung, och pekar på den justerade', () => {
+  for (const gor of [helGiv, overlapp]) {
+    const inspelad = gor(kallkort('P2H1C1'));
+    const kalla = fryst(justerad(inspelad));
+    assert.deepEqual(provaRorelse(kalla), []);
+    const m = mal('P2H1C2');
+    const ny = flyttaKort(kalla, m, MATT);
+    assert.deepEqual(ny.spar, flyttaKort({ ...kalla, gjordUr: null }, m, MATT).spar, kalla.namn);
+    // Justeringen följer med: mitt i rörelsen är handen 2 cm högre än när kortet flyttas ur den inspelade.
+    const mitt = ((kalla.handbyte ?? 0) + kalla.landning!) / 2;
+    const [med, utan] = [ny, flyttaKort(inspelad, m, MATT)].map((r) => r.spar.frames[mitt]!.R.w[1]!);
+    assert.ok(nara(med! - utan!, 0.02), `${kalla.namn}: ${med! - utan!}`);
+    for (let n = ny.landning!; n < bytet(kalla); n++) assert.deepEqual(ny.spar.frames[n]!.card!.c, m.lage.mitt, `${kalla.namn}, ruta ${n}`);
+    // Receptet ligger kvar i den justerade och följer inte med.
+    assert.deepEqual(ny.gjordUr, { rorelse: kalla.id, version: 5, satt: 'flyttat kort' });
+    assert.deepEqual(provaRorelse(ny), []);
+  }
+});
+
 test('ett flyttat kort nekas med en mening', () => {
   const giv = helGiv(kallkort('P2H1C1'));
   const m = mal('P2H1C2');
   const nekas = (kalla: Rorelse, till: Kortmal, varfor: RegExp, matt = MATT) => assert.throws(() => flyttaKort(kalla, till, matt), varfor);
   const vridet = (grader: number): Kortmal => ({ ...m, lage: { ...m.lage, vridning: m.lage.vridning + grader } });
   nekas(flyttaKort(giv, m, MATT), mal('P2H1C3'), /själv framräknad/);
+  nekas(flyttaKort(justerad(giv), m, MATT), mal('P2H1C3'), /själv framräknad/);
+  nekas({ ...giv, gjordUr: { rorelse: giv.id, version: 1, satt: 'baklänges' } }, m, /själv framräknad/);
   nekas({ ...giv, landning: null }, m, /ligger på bordet/);
   nekas(markerUt(2), m, /ger inget kort/);
   nekas(giv, m, /annan form/, { ...MATT, form: 'rakt' });
@@ -245,6 +289,11 @@ test('baklänges nekas med en mening', () => {
   const ny = { id: 'marker-in', version: 1, namn: 'Marker in' };
   const ut = markerUt(1);
   assert.throws(() => baklanges(baklanges(ut, ny), ny), /själv framräknad/);
+  const recept = [{ del: 'blick', sida: null, tid: 0.5, varar: 0.2, flytt: [0, 0.1, 0], huvud: true }] as const;
+  const kalla: Rorelse = { ...ut, gjordUr: { rorelse: ut.id, version: 1, satt: 'justerad', andringar: recept } };
+  assert.deepEqual(provaRorelse(kalla), []);
+  assert.throws(() => baklanges(kalla, ny), /själv framräknad/);
+  assert.throws(() => baklanges({ ...ut, gjordUr: { rorelse: ut.id, version: 1, satt: 'flyttat kort' } }, ny), /själv framräknad/);
   assert.throws(() => baklanges({ ...ut, landning: null }, ny), /ligger på bordet/);
   assert.throws(() => baklanges({ ...ut, riktning: 'in' }, ny), /går inte ut/);
   assert.throws(() => baklanges(helGiv(kallkort('P1H1C1')), ny), /går inte ut/);

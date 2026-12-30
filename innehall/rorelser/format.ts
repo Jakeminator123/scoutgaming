@@ -35,7 +35,25 @@ export type Spar = { hip: number[]; frames: Ruta[]; rests?: number; leavesShoe?:
 /** Ställningen som rörelsen börjar eller slutar i, till exempel A2.3. Två klipp i följd ska ha samma namn och samma version. */
 export type Ankare = { readonly namn: string; readonly version: string };
 
-export type GjordUr = { readonly rorelse: string; readonly version: number; readonly satt: 'flyttat kort' | 'baklänges' };
+/** En ändring i ett recept. Helt just vid tiden, och mjukt in och ut så länge som `varar` säger, åt varje håll. */
+export type Andring = {
+  readonly del: 'hand' | 'armbage' | 'blick';
+  /** Null för blicken. */
+  readonly sida: 'R' | 'L' | null;
+  /** Sekunder in i rörelsen. */
+  readonly tid: number;
+  /** Sekunder. */
+  readonly varar: number;
+  /** Meter i bordets riktningar. */
+  readonly flytt: readonly [number, number, number];
+  /** Blicken: vrid också huvudet. */
+  readonly huvud: boolean;
+};
+
+/** Vad en framräknad rörelse är gjord ur. En justerad bär sitt recept, så att den går att räkna om från källan. */
+export type GjordUr =
+  | { readonly rorelse: string; readonly version: number; readonly satt: 'flyttat kort' | 'baklänges' }
+  | { readonly rorelse: string; readonly version: number; readonly satt: 'justerad'; readonly andringar: readonly Andring[] };
 
 export type Rorelse = {
   /** Kommer alltid från den som anropar, aldrig ur spåret eller ett filnamn: i källan kan de bära ett personnamn. */

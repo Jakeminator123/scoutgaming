@@ -420,6 +420,7 @@ test('klippets mål, val, slutord och ursprung har samma regler i alla tabeller'
   const ur = { derived_motion_id: motion_id, derived_motion_version: 1, derived_by: 'baklanges' };
   await version({ ...ur, handover_frame: frames - 1 });
   await version({ ...ur, derived_by: 'flyttat-kort', handover_frame: 0 });
+  await version({ ...ur, derived_by: 'justerad' });
   for (const falt of Object.keys(ur)) await assert.rejects(version({ ...ur, [falt]: null }), nekas('motion_versions_derived_whole'), falt);
   await assert.rejects(version({ ...ur, derived_by: 'ritad' }), nekas('motion_versions_derived_by_check'));
   await assert.rejects(version({ ...ur, derived_motion_version: 999 }), nekas('motion_versions_derived', '23503'));
@@ -481,6 +482,7 @@ test('ett filmklipp har hela sitt ursprung, och hör till en enda filmdealer', a
     [{ handover_frame: -1 }, 'film_clips_frames_inside'],
     [{ review: 'approved' }, 'film_clips_reviewer'],
     [{ rights: 'okej' }, 'film_clips_rights_check'],
+    [{ derived_clip_id: KLIPP.forsta, derived_by: 'justerad' }, 'film_clips_derived_by_check'],
   ];
   for (const [andrat, regel] of FEL) await assert.rejects(klipp(andrat), nekas(regel), JSON.stringify(andrat));
   await assert.rejects(klipp({ film_asset_id: null }), saknas('film_asset_id'));

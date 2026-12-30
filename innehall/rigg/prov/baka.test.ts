@@ -225,6 +225,9 @@ test('nyckeln byggs av avtrycket, handlingen och ankarna, och annat nekas', asyn
   assert.equal(baknyckel(FILM, rorelse), '0123456789ab-ge-kort-A2.3-A2M');
   assert.equal(baknyckel(FILM, gjordUr('flyttat kort')), '0123456789ab-ge-kort-A2.3-A2M-flyttad');
   assert.equal(baknyckel(FILM, gjordUr('baklänges')), '0123456789ab-ge-kort-A2.3-A2M-baklanges');
+  const andringar = [{ del: 'blick', sida: null, tid: 0, varar: 0.2, flytt: [0, 0, 0.01], huvud: true }] as const;
+  const justerad = { ...rorelse, gjordUr: { rorelse: rorelse.id, version: 1, satt: 'justerad', andringar } } as const;
+  assert.equal(baknyckel(FILM, justerad), '0123456789ab-ge-kort-A2.3-A2M-justerad');
   const bakare = await skapaBakare(docka('docka'));
   assert.equal((await bakare.bakad(rorelse)).bakning.huvud.nyckel, rorelse.id);
   const fel = ['ett-namn', '', FILM, `${rorelse.id}-namn`, `namn-${rorelse.id}`, rorelse.id.replace('A2M', 'A1'), rorelse.id.replace('ge-kort', 'dra-kort'), `${rorelse.id}-flyttad`];
