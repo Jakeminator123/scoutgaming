@@ -67,7 +67,7 @@
       ],
       "etapp": 4,
       "steg": 7,
-      "not": "Bara backendPlatformPath och platformBackendHeaders hör hit; sidornas omdirigering (platformRoute) går till ytor/webb i etapp 5, steg 2, och spelbordets adressform skickas in utifrån."
+      "not": "Bara backendPlatformPath och platformBackendHeaders hör hit; sidornas omdirigering (platformRoute) går till ytor/webb i etapp 5, steg 2. Spelbordets adressform skickas inte in: bordets adress når aldrig spelservern, och ingressen känner bara bordets id."
     },
     {
       "fil": "packages/navigation/table-address.mjs",
@@ -380,7 +380,7 @@
       "aven": [],
       "etapp": 6,
       "steg": 3,
-      "not": "Ett betalt jobb har ett enda försök; jobbtyperna för film, tal och GPU stryks, och hemligheter måste tas bort ur feltexten."
+      "not": "Ett betalt jobb har ett enda försök; jobbtyperna för film, tal och GPU stryks, och hemligheter måste tas bort ur feltexten. Strykningen av jobbtyperna väntar på ägarens ord: GPU-kedjan behålls tills han säger annat."
     }
   ]
 }

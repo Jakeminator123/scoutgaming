@@ -1,18 +1,20 @@
 # Förplan 5.1: format, scen i 3D och scenytan
 
-**Slutsats:** tretton PR:er och tolv små förarbeten tar delen från ett tomt bord till en hel hand, med docka och med film, i samma scen. Bordet, dealern och korten behöver varken inloggning, databas eller etapp 4 och kan börja direkt. Utvecklaren ser allt på en sida, `/studio/4-gra-studio`, och valen följer med i adressen. Spelarens bord väntar inte på delen, eftersom förplan 5.2 bygger ett platt bord först. Filmformatet fungerar på dator (mätt). En riktig telefon återstår, innan filmkoden skrivs.
+**Slutsats:** femton PR:er och tretton små förarbeten tar delen från ett tomt bord till en hel hand, med docka och med film, i samma scen, och till kartan över klippen i studions steg 3. Bordet, dealern och korten behöver varken inloggning, databas eller etapp 4 och kan börja direkt. Utvecklaren ser scenen på en sida, `/studio/4-gra-studio`, och valen följer med i adressen. Spelarens bord väntar inte på delen, eftersom förplan 5.2 bygger ett platt bord först. Filmformatet fungerar på dator (mätt). En riktig telefon återstår, innan filmkoden skrivs.
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
 | Tre saker att veta | |
 |---|---|
 | Beställt av etapp 4 och inlagt i dess förplaner | Händelser för delning, dubbling, titt och försäkring, och ett fast nummer per hand (steg 6). Slaget `filmklipp` och en publik adress för filer (steg 5). Värdet `public` i `studio.assets.store` (steg 1) |
-| Bordet blir för långsamt med provtalen | En giv till sju platser tar 52 s med 4,0 s och 3,0 s. Förslag: 4,4 s och 1,28 s, som ger 24,9 s (räknat) |
-| Kräver ägarens ja | Ett privat och ett publikt fillager i molnet, och paketet `@vercel/blob`. Till dess läser samma dörr ur en lokal mapp |
+| Bordet blir för långsamt med provtalen | En giv till sju platser tar 52 s med 4,0 s och 3,0 s. Förslag: 4,4 s och 1,28 s, som ger 24,9 s (räknat). Förslaget gäller dealrar med överlapp. Utan överlapp tar ett fullt bord omkring 34 s (räknat) |
+| Har ägarens ja (29 december) | Ett privat och ett publikt fillager i molnet, och paketet `@vercel/blob`. De skapas när en leverans behöver dem, och ledaren säger till då. Till dess läser samma dörr ur en lokal mapp |
 
-Inget är byggt eller kört i repot. Tal är **mätta**, **räknade** (ur filerna) eller **skattade**. Källor: casino, games (kopian), facit (gamla koden på `09a3002b`) och stommen. Vissa källfiler har personnamn i filnamnet; de skrivs om här och får nya namn. Rättad efter tre granskningar och efter filmprovet 29 december; `slut-5.json` säger vad som ändrades och varför.
+F1 till F4 och F9 ligger på `main` (30 december). PR 1 och 2b byggs. Inget annat är byggt eller kört i repot. Tal är **mätta**, **räknade** (ur filerna) eller **skattade**. Källor: casino, games (den frysta kopian på `4819a13`), facit (gamla koden på `09a3002b`) och stommen. Bytet till den nyare kopian av games är ledarens tolkning av ägarens ord och står som fråga 8 i målbildens avsnitt 14. Vissa källfiler har personnamn i filnamnet; de skrivs om här och får nya namn. Rättad efter tre granskningar och efter filmprovet 29 december; `slut-5.json` säger vad som ändrades och varför. Ändrad 30 december efter tre underlag: [studion och korten](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och underlaget om scen och bolag, och samma dag efter ägarens svar och ledarens avgöranden.
 
-**Namntvätt före första committen.** Repot är publikt och historiken skrivs inte om. Games figurmodell har ett verkligt förnamn på 27 rader i 5 filer, och casinos förlagor har samma sak i `sko-och-lada.ts`, `rum.json` och `scen.mjs` (mätt). I F5, F9, F10, 1, 2, 3a, 3b och 5a gäller därför samma ordning:
+**Antalen är inte låsta.** Nivå 1 till 3 i games är grunden (ägarens svar 30 december). Fler nivåer och klipp är öppet, och ägaren ser över vilka de blir och hur de sätts samman. Tal som 87 klipp som krävs, 69 handlingar, 72 klippkort, 183 eller 189 klipp, 215 spår och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Planer och prov räknar mot listan som tas in från games som data, aldrig mot ett utskrivet tal.
+
+**Namntvätt före första committen.** Repot är publikt och historiken skrivs inte om. Games figurmodell har ett verkligt förnamn på 27 rader i 5 filer, och casinos förlagor har samma sak i `sko-och-lada.ts`, `rum.json` och `scen.mjs` (mätt). I F5, F9, F10, F13, 1, 2, 3a, 3b och 5a gäller därför samma ordning:
 
 1. Tvätta kommentarer, prov, id:n och licenstexter innan den första committen.
 2. Kör ledarens lokala namnlista, som ligger utanför Git, mot hela ändringen **och mot de bakade filerna**. 8 av 72 bakade klipp bär ett namn i sitt id (mätt i sidoprovet). Kravet är noll träffar.
@@ -27,15 +29,17 @@ Ur `rum.json` följer bara bildens källa, licens, ljus och horisont med, aldrig
 | 1 | Provsidan, på datorn eller på telefonen i samma nät | Bordet i 3D. Byt filt. Välj bakgrund: **Grön**, **Studio** eller en egen färg |
 | 2 | Provsidan | Den neutrala dealern står vid bordet. Välj en rörelse, spela, pausa, stega. Byt Dator, Telefon, Enkel |
 | 2b | Provsidan | Kort som ligger, vänds och samlas in |
-| 3b | `/studio/4-gra-studio` | Samma bord i studion. Välj bakgrund, bord, sko och slask. Casinos alla rum finns, åtta visas och resten under *Visa alla*. *Lägg till* en egen bild eller färg. Skicka länken, och den andre ser samma scen |
+| 3b | `/studio/4-gra-studio` | Samma bord i studion. Välj bakgrund och bord. Sko och slask ligger under *Fler val*. Casinos alla rum finns, åtta visas och resten under *Visa alla*. *Lägg till* en egen bild eller färg. Skicka länken, och den andre ser samma scen |
 | 4 | Samma sida | Välj *Film*. *Prova egna filmklipp* från datorn, och se dem dela kort över bordet |
-| 5a | Bolagets yta | Tre färdiga scener med olika rum och filt att välja mellan för ett spel |
+| 5a | Bolagets yta | Tre färdiga scener med olika rum och filt. Ur dem väljer bolaget dealer, bakgrund och bord för ett spel |
 | 5b, 5c | Studions steg 4 | Klicka ett kort, och dealern delar det. Se vad som saknas. Efter 5c också hand 3 och 4 |
-| 6a, 6b | Samma sida | *Spela en hel hand*, med docka eller film. Klicka ett moment och byt klipp. Lyssna |
+| 5d | `/studio/3-rorelser` | **Kartan** över klippen: rundans stadier, ett rutnät med plats gånger kort, hål som syns, och en ruta till höger för det valda klippkortet. Bara läsning |
+| 5e | Samma sida | Spela det valda klippet och dess grannar på kartan, med dockan |
+| 6a, 6b | Studions steg 4 | *Spela en hel hand*, med docka eller film. Klicka ett moment och byt klipp. Lyssna |
 | 7 | Samma sida | *Prova egen docka*. Ett besked i klartext om filen duger. Eget bord, sko eller slask |
 | 8 | Samma sida, och spelarens bord | Samma hand med en neutral filmdealer |
 
-**Provsidan** ligger i `prov/klick`, utanför lagren. Den startas med ett kommando, byggs aldrig av Vercel och följer inte med till spelaren. Med `--telefon` går den att öppna från en telefon i samma nät. Den finns för att PR 1 och 2 annars skulle vänta på inloggning och databas utan skäl. Den ligger inte på webben, eftersom dockans 3D-fil inte får ligga i Git och det publika fillagret väntar på ägaren.
+**Provsidan** ligger i `prov/klick`, utanför lagren. Den startas med ett kommando, byggs aldrig av Vercel och följer inte med till spelaren. Med `--telefon` går den att öppna från en telefon i samma nät. Den finns för att PR 1 och 2 annars skulle vänta på inloggning och databas utan skäl. Den ligger inte på webben, eftersom dockans 3D-fil inte får ligga i Git och det publika fillagret är inte skapat än (ägarens ja finns, 29 december).
 
 **Bilder i varje PR** är artefakter från CI-jobbet, inklistrade i beskrivningen. En `.png` i Git fälls av `verktyg/repo.ts`.
 
@@ -49,31 +53,56 @@ Ur `rum.json` följer bara bildens källa, licens, ljus och horisont med, aldrig
 | 4 | Databasändringen är en ny fil, `060`, inte en ändrad grundfil | Steg 1 låter grundfilen skrivas om till etapp 7, men då måste varje databas läggas in på nytt, också den i molnet. Steg 3 till 7 har numren 010 till 059, och steg 8 tar numren efter `040`. Ledaren delar ut numret |
 | 5 | Provrundan räknas på servern i `spel/blackjack/spelbord/provhand.ts` | `karna` är stängd för andra paket, och det dolda kortet får inte nå webbläsaren ens i studion |
 | 6 | Verktygen körs som kommandon på utvecklarens dator i etapp 5 | De blir jobb i etapp 6. Koden ligger redan på rätt plats |
-| 7 | Täckning visas i **handlingar**, inte i klipp | De 87 klippen i standard-1 är omkring 69 olika handlingar, eftersom 17 är vilor (räknat, med bedömning av vad som är samma handling) |
+| 7 | Täckning visas i **handlingar**, inte i klipp, och provet spelar hela rundor | Att räkna handlingar visar inte att dealern hoppar mellan två klipp. Antalet skrivs aldrig ut i koden: provet räknar mot listan som tas in från games. Vid frysningen var de 87 klipp som krävs omkring 69 handlingar, eller 72 klippkort, beroende på hur vilorna räknas (räknat) |
 | 8 | `cn` och `postcss` görs av 5.0 | 5.0 tar båda raderna |
 | 9 | *Grön* och *Studio* är egna val och ligger först i listan. Alla 20 panorama i casino och de två byggda rummen tas in; åtta visas, resten under *Visa alla* | Ägaren bad om den gröna, studion och alla andra. Alla 20 har källa och licens i registret: 11 är fria (CC0) och 9 egna (räknat) |
-| 10 | Fyra filtar, ett grönt bord, två skor, två slaskar. Stolen är ingen valrad förrän det finns två, och ljuset följer bakgrunden | Casino har fem skor och fem slaskar, men de målade syns rätt bara från en kamera. Ett val med ett svar är inget val |
+| 10 | Fyra filtar, ett grönt bord, två skor, två slaskar. Sko och slask ligger under *Fler val*. Stolen och rörelseschemat är inga valrader förrän det finns två. Ljuset står bara på bakgrunden: scenversionen har ingen egen kolumn för ljus | Casino har fem skor och fem slaskar, men de målade syns rätt bara från en kamera. Ett val med ett svar är inget val. En scen är ett färdigt paket av dealer, bord och bakgrund, och allt annat är förval (regel 1 om scen och bolag, 30 december) |
 | 11 | Valen ligger i adressen: dealerslag, bakgrund, bord, sko, slask och moment | En omladdning och en skickad länk ger samma scen, utan databas. Egna filer följer inte med, och sidan säger det |
 | 12 | Startinnehållet läses in av dealerworkern med bara rollen `studio`. Konton, tilldelning och publicering görs av ett eget demokommando i `prov/klick` (5.2 PR 2b) | Dealerworkern ska enligt målbilden aldrig se konton, pengar eller spel, och koden följer med i containern i etapp 6 |
+| 13 | Kartan bor i studions steg 3 och är samma för docka och film. I etapp 5 läser den bara | Ägaren bad om kort med stadium, ankare och en läsbar rad. Att välja förval, välja bort, dra klipp, radera och beställa kommer i etapp 6 |
+| 14 | Varje kort har ett klipp från skon till skon, en **hel giv**. Överlapp är ett snabbspår och inget krav | Spelservern ger ett kort i taget när spelaren tar kort. Då får inget nytt kort ligga i handen medan dealern väntar (klippmetoden, avsnitt 3) |
+| 15 | Stadiet är en egenskap hos handlingen i `kontrakt/handlingar.ts`, ingen egen kolumn | Då kan handlingen och stadiet aldrig säga olika |
+| 16 | Den läsbara raden skrivs `<STADIUM> <ingångsankare>-<placering>-<utgångsankare>[-<ord>]`. Den byggs alltid ur klippets fält, skrivs aldrig för hand och är ett namn för människor, aldrig en nyckel | Ägaren lät ledaren bestämma skrivsättet (30 december). Två vilor kan få samma rad, och skrivsättet går att ändra utan att klippen rörs |
 
 ## 2. Skärmar och format
 
 ### Skärmen `/studio/4-gra-studio`
 
-En sida, sju platser. Varje del är en egen fil, så att två PR:er inte skriver i samma. PR 3b lägger alla sju, de fem sista tomma. **Synligt från början:** dealer, bakgrund, bord, sko, slask och en stor knapp, *Spela en hel hand*. Allt annat ligger hopfällt under *Visa mer*.
+En sida, sju platser. Varje del är en egen fil, så att två PR:er inte skriver i samma. PR 3b lägger alla sju, de fem sista tomma. **Synligt från början:** dealer, bakgrund, bord och en stor knapp, *Spela en hel hand*. Sko och slask ligger under *Fler val*. Allt annat ligger hopfällt under *Visa mer*.
 
-| Del | Det man ser | Synlig | Förlaga | Ny fil under `ytor/studio/app/4-gra-studio/` | PR |
+| Del | Det man ser | Synlig | Förlaga | Ny fil under `ytor/studio/app/(studion)/4-gra-studio/` | PR |
 |---|---|---|---|---|---:|
-| Vänster: välj | Docka eller Film, bakgrund, bord, sko, slask. Allt förvalt. *Lägg till* vid bakgrund och bord | Ja | casino `scenen/nycklar.ts:144-156` | `valj.tsx`, `lagg-till.tsx` | 3b |
+| Vänster: välj | Docka eller Film, bakgrund och bord. Under *Fler val*: sko och slask. Allt förvalt. *Lägg till* vid bakgrund och bord | Ja | casino `scenen/nycklar.ts:144-156` | `valj.tsx`, `lagg-till.tsx` | 3b |
 | Mitten: scenen | Samma kod som i spelet. Dator, Telefon, Enkel | Ja | casino `studion/webb/Scen.tsx` | `scen.tsx` | 3b |
 | Nederst: spela | *Spela en hel hand*. Under *Visa mer*: tolv färdiga händer, stega, halv fart | Knappen | casino `studion/sidor/components/spelet/SpelView.tsx` | `spela.tsx` | 6b |
-| Nederst: korten | Plats 7 till 1, kort 1 till 7, hand 1 till 4, dealerns kort, titta, dela, samla | Visa mer | casino `scenen/kontrollplatta.ts:119-206` | `korten.tsx` | 5b |
+| Nederst: korten | Plats 7 till 1, kort 1 till 7, hand 1 till 4, dealerns kort, titta, dela, samla. En ruta med två vägar, hel giv och överlapp, visar båda | Visa mer | casino `scenen/kontrollplatta.ts:119-206` | `korten.tsx` | 5b |
 | Höger: rundan | Moment för moment, klippen som passar, *Förval* och *Välj bort*. Det som saknas under | Visa mer | casino `SpelView.tsx:1205-1258` | `rundan.tsx`, `tackning.tsx` | 6b, 5b |
 | Ruta: egna filmklipp | Välj filer. Listan säger vad varje klipp är. Vad som saknas kommer med 5b | Knapp | casino `lagret/filmregister.ts:161-170` | `prova-film.tsx` | 4 |
-| Ruta: egen docka | Ett av fyra besked | Knapp | casino `dockan/editor/glbprov.ts` | `prova-docka.tsx` | 7 |
+| Ruta: egen docka | Ett av fem besked | Knapp | casino `dockan/editor/glbprov.ts` | `prova-docka.tsx` | 7 |
 
 - **Dealerslagen** står i en lista, `dealerslag.ts`, som 3b skapar med *Docka*. PR 4 lägger till *Film* i en egen fil och når scenen bara genom listan. `scen.tsx` ägs av 5b efter 3b.
 - **Adressen** bär valen (`?dealer=&bakgrund=&bord=&sko=&slask=&moment=`). Ett okänt värde ger förvalet och en rad som säger det.
+
+### Kartan, `/studio/3-rorelser`
+
+Sakinnehållet står i [studion och korten](../malbild/studio-och-kort.md), avsnittet om korten och kartan, och i [klippmetoden](../malbild/klippmetoden.md). Här står det som byggs i etapp 5. *Kort* betyder redan spelkort, så rutan heter **klippkort** och ytan **kartan**. Ett klippkort är en sak dealern gör, mellan två ankare, i ett stadium, med ett förval och noll eller flera varianter.
+
+| Del | Det man ser | PR |
+|---|---|---:|
+| Överst: rundan | Ett stadium per ruta, från vänster till höger, med *finns* av *krävs*. Summan är alltid summan av rutorna. Filter: *Det som krävs*, nivå och *Bara det som saknas* | 5d |
+| Mitten: rutnätet | GIV är plats gånger kort, med en väljare för hand 1 till 4 och en rad för dealern. DELNING är plats gånger hand. Övriga stadier är en rad klippkort. Finns är ljust, saknas är ihåligt, valt är lime | 5d |
+| Höger: klippkortet | Namnet, den läsbara raden, förvalet och varianterna med längd och metod, och tagningen klippet kom ur | 5d |
+| Höger: spela | Klippet spelas i rutan. *Spela med grannarna* spelar klippet före, det valda och klippet efter. Bara docka. Film kommer med PR 8 | 5e |
+
+- **Sidan:** 5.0 PR 4 lägger en enkel sida i `ytor/studio/app/(studion)/3-rorelser/`, och PR 5d byter den. Varje del är en egen fil. Kartan läser standard-1 och dealerns klipp genom lagringen i PR 5a.
+- **En ruta är ett mål. En väg är ett klippkort.** Har en ruta flera vägar, till exempel hel giv och överlapp, säger den hur många. Varianter finns bara inom samma väg, annars hoppar dealern.
+- **Hål syns alltid.** Kort 8 och senare är inget hål: *utan eget klipp, kortet tonas fram*.
+- **Stadierna** är casinos tio: VILA, INSATSER, REDO, GIV, TILLBAKA, DELNING, SPELARENS TUR, DEALERNS TUR, FÖRSÄKRING och AVSLUT. F6 prövar listan mot alla klipp. Stadiet TILLBAKA och klipp som slutar vid kortet står kvar tills ägaren har svarat (fråga 7 i målbildens avsnitt 14). Att stryka dem ändrar hans beslut 2 december.
+- **Den läsbara raden:** `<STADIUM> <ingångsankare>-<placering>-<utgångsankare>[-<ord>]` (ledarens avgörande 30 december). Grundklippet skrivs `GIV A2.3-P2H1C1-A2.3`, en variant `GIV A2.3-P2H1C1-A2.3-tappa-kort` och snabbspåret med överlapp `GIV A2M-P2H1C1-A2M`. Utan slutord är det grundklippet. Ordet har små bokstäver a till z, siffror och bindestreck, utan å, ä och ö. A2.3 är grundformen och A2M snabbspåret. Handen skrivs alltid ut, också hand 1. Riktningen, ut eller in, har ingen egen plats i skrivsättet, och hur den skrivs är inte avgjort. Provet kräver bara att radens egna fält går fram och tillbaka.
+- **Från och till** är ett av ankarna A1, A1.2, A2.3, A2M eller S1, och kortet står i målet. Klipp som börjar eller slutar med handen vid kortet är tillåtna så länge fråga 7 är öppen.
+- **Ord:** studion får säga *ankare*, *stadium*, *överlapp* och *tagning*. Ordlistan får därför ett argument för ytan i 5.0 PR 4. För spelaren, bolaget och chefen är orden fortsatt förbjudna.
+- **Säkerhetsregeln för 3D** (`csp.ts` i 5.0) gäller steg 4 och bordssidan. PR 5e lägger till steg 3.
+- **Ändra kommer i etapp 6:** välja förval, välja bort, dra ett klipp till sitt klippkort, radera, beställa ett klipp eller en variant, och justera en rörelse.
 
 ### Studions rutter i steg 4
 
@@ -90,7 +119,7 @@ Provet *varje adress mot varje kontotyp* körs mot alla tre: spelare, bolag och 
 | Skriv | Skriv inte |
 |---|---|
 | Prova egen docka (hjälptext: en fil som slutar på .glb) | GLB, rigg, mesh, UV |
-| Det här saknas: *kort 5 till plats 2* | täckning 83 av 87, ankare, handling |
+| Det här saknas: *kort 5 till plats 2* | täckning 83 av 87, handling. *Ankare* får bara stå i studion, på kartan |
 | Dockans armar passar inte våra rörelser. Den kan stå här, men inte dela | leder saknas, bind-pose |
 | Dator, Telefon, Enkel | LOD, profil, trianglar |
 | Provas bara här. Inget sparas | utkast, session |
@@ -99,11 +128,12 @@ Orden till höger läggs i den gemensamma ordlistan (`visning/utseende/ordlista.
 
 Uppmätta tal (trianglar, storlek, bilder per sekund) ligger under *Mer om filen*, hopfällt.
 
-**De fyra beskeden för en egen docka**
+**De fem beskeden för en egen docka**
 
 | Filen | Besked | Det händer |
 |---|---|---|
 | Standardens skelett | *Klar att dela kort* | Spelar hela handen |
+| Standardens skelett, men ingen handprofil | *Handprofil saknas* | Dockan visas stilla men delar inte, och scenen går inte att låsa. Beskedet säger vad som saknas (ledarens avgörande 30 december) |
 | Annat skelett, egna animationer | *Kan röra sig, men inte dela kort* | Spelar sina egna animationer |
 | Inget skelett | *Kan bara stå här* | Står stilla. Listar vad som saknas |
 | Trasig, över 96 MB, eller hämtar från en annan adress | *Filen går inte att öppna* och skälet | Den förra dealern står kvar |
@@ -115,14 +145,14 @@ Varje slag har samma inre form: `format.ts` (typer), `kontroll.ts` (rena prov), 
 | Slag | Vad formatet säger | Förlaga | Ny plats | PR |
 |---|---|---|---|---:|
 | Bord | **Måtten**: sju platser, kortens lägen för hand 1 till 4, kort 8 och senare, dealerns rad till tolv kort, skons mynning, slaskens ficka, kamera. Utseende: filt, tryck, trä. Tillbehör: sko, slask, stol | **Kortens platser:** games `spel/blackjack/placering.ts` och `kortlagen.ts` för hand 1 och 2, och dealerns rad i `spel/blackjack/level-2.ts:47-57`. **Inte** `LIVE.cards` i games `rorelser/rigg/standarden/table-live.ts`: det är casinos platser. Hand 3 och 4 räknas om med casinos sökregel (casino `standarden/table-live.ts:430-496`). **Övriga mått:** games `table-live.ts` (566), casino `scenen/geometri.ts` (254), `sko-och-lada.ts` (802) | `innehall/bord/{format,matt,kontroll,lagring}.ts` | F9, 3a |
-| Bakgrunder | Slag: färg, studio, rum, platt bild. Källa och licens krävs för en bild | casino `scenen/rum.json`, `rum.ts` (398) | `innehall/bakgrunder/` | F9, 3a |
+| Bakgrunder | Slag: färg, studio, rum, platt bild. Källa och licens krävs för en bild. Ett rum bär vridning och spegling, och rum och platt bild bär oskärpa och ljus | casino `scenen/rum.json`, `rum.ts` (398) | `innehall/bakgrunder/` | F9, 3a |
 | Personer | Namn bara i databasen. Startinnehållet har ingen person | datamodellen | `innehall/personer/` | 5a |
 | Rigg | Leder, mimik, handprofiler i JSON. Figurmodellen och bakningen som egna dörrar: `./figur`, `./baka` | games `rorelser/rigg/`, `telefonprov/games/baka.ts` | `innehall/rigg/` | F5, F10 |
-| Rörelser | Spår ruta för ruta, ankare vid start och slut med version, släppruta | games `rorelser/`, `bank.json` (215 spår, 13 754 rutor, räknat) | `innehall/rorelser/` | F10, 5a |
+| Rörelser | Spår ruta för ruta, ankare vid start och slut med version, släppruta. Handlingen är bara *ge kort*: plats, hand, kort och riktning är egna fält. *Gjord ur* säger källklipp och sätt, *flyttat kort* eller *baklänges*, och tomt betyder inspelat. En hel giv bär handbytets ruta, där klippet börjar efter ett överlapp. Härledningen i `harled.ts` räknar fram kort 2 till 7 ur kort 1, och marker in är marker ut baklänges | games `rorelser/`, `bank.json` (215 spår, 13 754 rutor, räknat vid frysningen), `studio/level-1/giv.ts` (143) | `innehall/rorelser/` | F13, F10, 5a |
 | Dockor | Original, två lätta varianter, bakade rörelser. Uppmätta gränser: 100 000 trianglar, bilder 2048, 3 MB | casino `studion/entre/verktyg/dealer.mjs` (167), games `produktion/dealerglb.ts` (95) | `innehall/dockor/`, `./latt` | F10, 5a |
-| Rörelsescheman | Vägen för varje handling, som TypeScript. Typen `Moment`. Täckning som en funktion | games `spel/blackjack/rorelseschema.json` (215 rader, räknat), casino `dockan/rorelseschema.ts` (266) | `innehall/rorelsescheman/`, `blackjack/standard-1.ts` | F6, 5a |
-| **Filmklipp** (nytt slag) | Klipp med ankare, släppruta, kortspår med fyra hörn per ruta, utsnitt, rättighet. Aldrig kortets valör | casino `lagret/filmregister.ts` (1 200, bara fälten) | `innehall/filmklipp/` | 4 |
-| Scener | Dealerslag (docka, film eller **stillbild**), bord, bakgrund, sko, slask, stol, ljus, stillbild. `provaScen` | casino `scenen/nycklar.ts` (334) | `innehall/scener/` | F9, F7, 3a, 5a |
+| Rörelsescheman | Vägen för varje handling, som TypeScript. Typen `Moment`. Täckning som en funktion. Varje rad är förval, variant eller bortvald, med hur ofta en variant slumpas in, en beskrivning, en stämning och *får styras utifrån* (av från början). Den läsbara raden räknas ur fälten | games `spel/blackjack/rorelseschema.json` (215 rader, räknat vid frysningen) och listorna i `level-1.ts`, `level-2.ts` och `level-3.ts` (269), casino `dockan/rorelseschema.ts` (266) | `innehall/rorelsescheman/`, `blackjack/standard-1.ts` | F6, 5a |
+| **Filmklipp** (nytt slag) | Klipp med ankare, släppruta, kortspår med fyra hörn per ruta, utsnitt, rättighet. Plats, hand, kort och riktning. Metod, kvalitet, granskning och dealer. *Gjord ur* och handbytets ruta, som för rörelser. Aldrig kortets valör | casino `lagret/filmregister.ts` (1 200, bara fälten) | `innehall/filmklipp/` | 4 |
+| Scener | Dealerslag (docka, film eller **stillbild**), bord, bakgrund, sko, slask, stol, stillbild. Ljuset läses från bakgrunden. `provaScen` | casino `scenen/nycklar.ts` (334) | `innehall/scener/` | F9, F7, 3a, 5a |
 
 **Filerna**
 
@@ -130,7 +160,7 @@ Varje slag har samma inre form: `format.ts` (typer), `kontroll.ts` (rena prov), 
 |---|---|---|
 | Lätt docka | GLB, bilder i WebP, meshopt | Publikt |
 | Bakad rörelse | Egen liten fil per docka och rörelse: ledernas vridning, kortets läge, mimik. 422 byte per ruta packad (mätt) | Publikt |
-| Filmklipp | MP4, bilden överst och masken under, 24 bilder/s, högst 8 704 makroblock, till exempel 1152 × 960 för bilden (filen 1152 × 1920). 0,43 MB per klipp (mätt), alltså omkring 37 MB för 87 klipp (räknat) | Publikt |
+| Filmklipp | MP4, bilden överst och masken under, 24 bilder/s, högst 8 704 makroblock, till exempel 1152 × 960 för bilden (filen 1152 × 1920). 0,43 MB per klipp (mätt), alltså omkring 37 MB för de 87 klipp som krävdes vid frysningen (räknat) | Publikt |
 | Kortspår | Fyra hörn per ruta och kortets dragnummer | Publikt |
 | Original och tung docka | – | Privat |
 
@@ -143,12 +173,24 @@ Den bakade filen packas i bakningen och packas upp med webbläsarens egen funkti
 | `scen.ts` | Scen, kamera, ljus, tre lägen, tappad grafik | casino `studion/entre/scen.mjs` (359), `scenen/scen.ts` (702) | 1 |
 | `bord.ts`, `bakgrund.ts`, `studio.ts` | Bordet med filt, bakgrundens fyra slag, den grå studion | casino `scenen/bord.ts` (delar av 998), `rum.ts` (398), `dockan/editor/rum.ts` (155) | 1 |
 | `platser.ts` | Punkt på bordet till punkt på skärmen | casino `scenen/geometri.ts` | 1 |
-| `dockspelare.ts` | Bakade rörelser, mjuk övergång, vila | casino `studion/entre/scen.mjs` | 2 |
+| `dockspelare.ts` | Bakade rörelser, mjuk övergång, vila. Nekar två klipp i följd med olika ankarversion | casino `studion/entre/scen.mjs` | 2 |
 | `kortlager.ts` | Kort, baksidor, marker, vändning. Under filmen, i 3D vid dockan | casino `studion/sidor/lib/{spelbild,kortvila}.ts` (135 + 24) | 2b |
 | `tillbehor.ts` | Sko, slask, stol | casino `scenen/sko-och-lada.ts` | 3b |
 | `filmspelare.ts` | Två videoelement, mask, övertoning, väktare på 3 s | casino `studion/entre/giv.mjs` (59), `scenen/film.ts` (593) | 4 |
-| `valjare.ts`, `trappa.ts` | Klipp för en väg. Saknas ett: närmaste variant, kast, kortet lagt direkt | casino `filmen/spel/{vagvaljare,serieval,viloschema}.ts` (287 + 28 + 28), `studion/server/kast.ts` (35), `dockan/kropp/vilval.ts` (64) | 6a |
+| `valjare.ts`, `trappa.ts` | Klipp för en väg, och slumpen bland varianterna. Överlapp väljs bara när nästa kort är säkert, annars hel giv. Ett frivilligt argument tar en lista med vikter från en regissör. Saknas ett klipp: närmaste variant, kast, kortet lagt direkt | casino `filmen/spel/{vagvaljare,serieval,viloschema}.ts` (287 + 28 + 28), `studion/server/kast.ts` (35), `dockan/kropp/vilval.ts` (64) | 6a |
 | `ljud.ts` | Kortljud, av från start | casino `studion/sidor/lib/spelljud.ts` (62) | 6b |
+
+**Slumpen bland varianter (PR 6a).** Varje variant slumpas in *Sällan*, *Ibland* eller *Ofta*. Talet bakom sparas men visas inte.
+
+| Regel | Så här |
+|---|---|
+| Under rundan | Räknas ur spelversion, rundans id, sändningens nummer och ordningen i den. Allt finns också hos den som ansluter sent. Aldrig ur ett dolt kort, ett belopp, ett saldo eller ett namn. Ett prov ansluter mitt i en runda |
+| I vilan | Räknas ur insatsfönstrets id och en tidslucka på serverns klocka. Väntan vid skon och paus är inte avgjord. Till dess får extra vilor skilja mellan två skärmar, för regeln om lika för alla gäller klippen som krävs |
+| Upprepning | Förvalet får alltid upprepas. En variant kommer aldrig två gånger i rad i samma sändning |
+| Vilka klipp | Varianter som slumpas eller väljs av en regissör väljs alltid bland den låsta scenversionens klipp. Ett nytt klipp eller en ny variant ger en ny version under huven (avsnitt 4, databasfil `060`) |
+| En regissör utifrån | I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval och ett frivilligt argument, provat med en påhittad regissör. Ingen väg in, inget konto, ingen lagring. Regissören får önska en stämning ur en fast lista, och den påverkar bara varianter som har stämningen och *får styras utifrån*. Den väljer bara bland varianterna och replikerna i den låsta scenversionen, påverkar aldrig utfall eller saldo och ser aldrig skon. En regissör som saknas eller är långsam försenar aldrig rundan: då slumpas varianten |
+
+Varianter vid en händelse, till exempel en gest när en spelare vinner, kommer senare. Regissörens dörr och minne byggs efter etapp 6: dealerns personlighet i chatten, som minns spelare och ser visningsnamn, saldo och bordets läge som spelarna ser det. Om tjänsten blir Sprites 2 eller OpenClaw avgörs då (ledarens avgörande 30 december).
 
 **Tre regler för filmspelaren, ur filmprovet på dator (mätta):**
 
@@ -162,7 +204,8 @@ Den bakade filen packas i bakningen och packas upp med webbläsarens egen funkti
 
 | Fil | Gör | Förlaga | PR |
 |---|---|---|---:|
-| `kontrakt/handlingar.ts` | Listan över dealerns handlingar, och vilka som krävs | casino `dockan/rorelsekatalog.json` | F6 |
+| `kontrakt/handlingar.ts` | Listan över dealerns handlingar, vilka som krävs, och varje handlings stadium och mål | casino `dockan/rorelsekatalog.json` | F6 |
+| `kontrakt/onskan.ts` | Formen för en regissörs önskan: en stämning ur en fast lista. Formen stannar i blackjack tills ett andra spel finns. Klienten gör om önskan till vikter åt väljaren | ny | 6a |
 | `kontrakt/hand.ts` | Handens summa, flyttad ur `karna` så att klienten får läsa den | etapp 4 steg 2 | F6 |
 | `kontrakt/tider.ts` | Provtalen byts mot räknade | se avsnitt 6 | F8 |
 | `klient/valj-rorelse.ts`, `moment.ts`, `vilosignal.ts` | Händelser till moment, variant, komma ikapp, när dealern vilar | casino `filmen/spel/spelordnare.ts` (437), ordningen i `studion/server/spel-routes.ts:385-552` | 6a |
@@ -188,16 +231,19 @@ Flyttlistan har fyra rader för etapp 5 steg 1 (räknat). Alla har en ägare.
 
 **Ur games och casino, utanför flyttlistan**
 
+**Ingen grunddocka tas från casino** (ägarens svar 30 december). Dockan och rörelserna kommer ur games, nivå 1 till 3. Ur casino tas utseendet, bordet med kameran och platsernas ringar, och filmspelaren. Kortens lägen för hand 1 och 2 kommer ur games (F9). Vilka mått som kommer varifrån står i formatet för bord (avsnitt 2). Kvar att prova är handledens väg, som bär den gamla grunddockans mått: ett lokalt prov utan kostnad görs före första köpet, först i 6.8.
+
 | Källa | Ny fil | Sätt | PR |
 |---|---|---|---:|
-| games `rorelser/rigg/{glb,bordskontakt,armbagslyft,fingergrepp,individuell}.ts` (182, 220, 75, 46, 94) och `rorelser/rigg/dockan/kropp/{figure-model,doll,hand-rule,hand-pose,armbage,korttumboj,fingertopp}.ts` (1 179, 207, 187, 5, 67, 60, 36) | `innehall/rigg/`, `innehall/rigg/figur/` | Flytta med prov, efter namntvätten. Måtten läses ur `innehall/bord/matt` i stället för två egna kopior | F5 |
+| games på `4819a13`: `rorelser/rigg/{glb,bordskontakt,armbagslyft,fingergrepp,individuell}.ts` (182, 220, 75, 46, 94) och `rorelser/rigg/dockan/kropp/{figure-model,doll,hand-rule,hand-pose,armbage,korttumboj,fingertopp}.ts` (1 179, 207, 187, 5, 67, 60, 36). Fyra filer till: `rorelser/rigg/handmatt.ts` (51), `rorelser/rigg/sarg.ts` (50), `gemensamt/rigg/hand.ts` (26) och `rorelser/rigg/standarden/rigg.ts` (71). Radantalen för de tolv första är räknade i kopian på `ef1210e`. På `4819a13` är summan för alla sexton 2 640 (räknat) | `innehall/rigg/`, `innehall/rigg/figur/` | Spegla med ett kommando för intag: samma filnamn, inga personnamn, ett kvitto med avtryck. Proven följer med. Måtten läses ur `innehall/bord/matt` i stället för två egna kopior. Ägarens nyare ändringar i games tas in med samma kommando, när han säger till | F5 |
+| games `studio/level-1/giv.ts` (143) | `innehall/rorelser/harled.ts` | Skriv om. Härledningen: kort 2 till 7 ur kort 1, med båda vägarna hem, till handbytet och till skon, och marker in som marker ut baklänges. Får platser och rörelse som argument och läser inget ur `spel`. Vägen hem till skon finns inte i games och är ny kod | F13 |
 | games `rorelser/rigg/dockan/kropp/persondockor.ts` (9) | – | Följer inte med. Listan är nycklad på person | – |
-| games `spel/blackjack/rorelseschema.json` | `innehall/rorelsescheman/blackjack/standard-1.ts` | Skriv om till TypeScript. Nio id:n har ett personnamn och får nya | 5a |
-| games `produktion/dealerglb.ts` | `innehall/dockor/latt.ts` | Bind om. Klipplistan skickas in, en fil per rörelse. Får ett läge för docka: `person:true` är inskrivet i dag, och utan ändring går den neutrala dockan inte att baka (provat) | F10 |
+| games `spel/blackjack/rorelseschema.json` och listorna i `level-1.ts`, `level-2.ts` och `level-3.ts` | `innehall/rorelsescheman/blackjack/standard-1.ts` | Skriv om till TypeScript. Nio id:n har ett personnamn och får nya. Listan tas in som data, så att antalen kan räknas om vid nästa intag. De 49 givarna till spelarna går från skon till skon. Dealerns kort 3 till 7 får draget framför och kapas vid skon | 5a |
+| games `produktion/dealerglb.ts` | `innehall/dockor/latt.ts` | Bind om. Klipplistan skickas in, en fil per rörelse. Två lägen, docka och person: `person:true` är inskrivet i dag, och utan ändring går den neutrala dockan inte att baka (provat) | F10 |
 | casino `studion/entre/verktyg/dealer.mjs` | `innehall/dockor/latt.ts` | Bind om. Tre antaganden bort: första delen är kroppen (rad 25), halsen hittas på höjden (38), källbilden är 8192 (59). Saknade bilder får inte krascha | F10 |
 | casino `studion/entre/verktyg/bord.mjs` (25) | `tjanster/dealerworker/jobb/latt-bord.ts` | Bind om | 1 |
 | `telefonprov/games/baka.ts` | `innehall/rigg/baka.ts` | Bind om. Handen mot bordet räknas i bakningen, också mellan rutorna: dealerns första kort har handen 8,9 mm under filten mellan ruta 5 och 6 (mätt) och rättas här | F10 |
-| casino, 83 rörelser till hand 3 och 4 (`lyft-grund-…`) | `innehall/rorelser`, genom `jobb/intag.ts` | Nya namn, prov av ankaren, sedan databas och fillager. Aldrig Git | 5c |
+| casino, 83 rörelser till hand 3 och 4 (`lyft-grund-…`) | – | Tas inte in: de är gjorda på casinos grunddocka (ägarens svar 30 december). De 69 givarna räknas fram med `harled.ts`. Hur delningen till hand 3 och 4 får sin rörelse är inte avgjort; till dess gäller trappan | 5c |
 | casino, 20 panorama och två byggda rum | `innehall/bakgrunder`, genom `jobb/startinnehall/bakgrunder.ts` | Källa och licens följer med, omskrivna utan namn. En rad i sidan säger om något rum saknas och varför | 3a |
 | casino `filmen/efterarbete/{kortlager,insamlingslager}.ts` | `innehall/filmklipp/kortspar.ts` | Bind om. Bara räkningen, inga startade program | 4 |
 | casino `filmen/spel/{spelgranskning,spelsteg}.ts` (424) | `innehall/rorelsescheman/kontroll.ts` | Skriv om | 5a |
@@ -232,10 +278,10 @@ Flyttlistan har fyra rader för etapp 5 steg 1 (räknat). Alla har en ägare.
 
 | Från | Vad | PR |
 |---|---|---:|
-| 5.0 PR 4 | `ytor/studio` med eget projekt, proxy, `sida.ts`, `sidor.ts`, `miljo.ts`, `studioadress`, och raden i `prov/klick` som startar studion | 3b |
+| 5.0 PR 4 | `ytor/studio` med eget projekt, de två avdelningarna, proxy, `sida.ts`, `sidor.ts`, `miljo.ts`, `studioadress`, och raden i `prov/klick` som startar studion. Ordlistans argument för ytan | 3b, 5d |
 | 5.0 PR 1 | Knapp, valkort, fält, skal, ordlistan | 3b |
 | 5.0 PR 6a, 6b | Segment och flikar (6a). Dialog och rullista (6b) | 3b |
-| 5.0 `csp.ts` | På sidan för steg 4 och på spelarens bord: `'wasm-unsafe-eval'` för 3D-filens avkodare, `blob:` för bild, media och hämtning, det publika lagrets värd för bild, media och hämtning | 3b |
+| 5.0 `csp.ts` | På sidorna för steg 3 och 4 och på spelarens bord: `'wasm-unsafe-eval'` för 3D-filens avkodare, `blob:` för bild, media och hämtning, det publika lagrets värd för bild, media och hämtning | 3b, 5e |
 | 5.2 PR 0: `klient/klocka.ts`, `klient/regler.ts` | När ett kort får synas. Markstaplar | 6a |
 
 ### Det den här delen ger
@@ -259,7 +305,10 @@ type Uppspelare = {
 //   ./lagring   lasPublikScen(db: Las, sceneId, version): Promise<Bordsscen | null>
 //               lasScenval(db: Las, sceneIds: readonly string[]): Promise<readonly
 //                 { sceneId; version; namn; slag: 'docka' | 'film' | 'stillbild'; stillbild: string | null; rattighet }[]>
-//                 En tom lista ger ett tomt svar. Bolagets sida får bara anropa den här.
+//                 En tom lista ger ett tomt svar. Bolagets sida får bara anropa den här och läsningen av valen.
+//               Läsningen av valen, bredvid lasPublikScen. Namn och argument sätts i F7.
+//                 Den räknar upp dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig, med namn och bild.
+//                 En återkallad scen ger inga nya val. Samma läsning tjänar Nytt spel (5.3 PR 3a) och spelets meny (5.2 PR 6b).
 //               lasAllaScener(db: Las): samma form, alla scener. Bara för chefens sidor.
 //               lasScenunderlag(db: Las, sceneId, version): Promise<Scenunderlag>
 //   ./kontroll  provaScen(underlag: Scenunderlag, krav: { handlingar; tider }): Scenprov & { brister: readonly string[] }
@@ -275,10 +324,12 @@ type Uppspelare = {
 |---|---|---:|
 | 5.3 PR 1 (bolagets lista) | `lasScenval` | F7 |
 | 5.3 PR 1, 2 (chefens lista) | `lasAllaScener` | F7 |
+| 5.3 PR 3a (*Nytt spel*) och 5.2 PR 6b (spelets meny) | Läsningen av valen: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (regel 3 och 5 om scen och bolag) | F7 |
 | 5.2 PR 3 (bordssidan) | `lasPublikScen`, stillbild | F7 |
 | 5.2 PR 2b (demospelet i lobbyn) | En låst scen av slaget *stillbild*: bord, bakgrundsfärg och ingen dealer i rörelse, och `provaScen` för det slaget | 3a |
 | 5.3 PR 3a (publicera) | `lasScenunderlag`, `provaScen`, och **tre låsta scener** med samma docka men olika rum och filt | 5a |
 | 5.2 PR 6 (dockan vid bordet) | `skapaUppspelare`, `valj-rorelse.ts`, startdockan | 6a |
+| 5.2 PR 6b (spelarens val av bakgrund och bord) | Bakgrunderna, borden och de låsta scenernas filer i lagringen. Webben får redan läsa dem. Vilka som går att välja säger läsningen av valen (F7) | 3a |
 | 5.2 PR 7 (filmen vid bordet) | Den neutrala filmdealern, som fjärde scen | 8 |
 
 ### Ställen där planerna skilde sig
@@ -286,7 +337,7 @@ type Uppspelare = {
 | Fråga | Avgörande här |
 |---|---|
 | 5.2 väntar sig `kontrakt/handlingar` från etapp 4 | Steg 2 lämnar filen till etapp 5. Den kommer i F6. Spelarens drag är `Atgard` i `kontrakt/lage` |
-| Vem skapar paketet `spel/blackjack/klient` | F6 lägger ett paket med `package.json`, `tsconfig.json`, `LAS-MIG.md` och `index.ts` med dörrens typer, och tar bort raden i `vantar`. Utan en kodfil faller typkontrollen med TS18003 (mätt). Sedan lägger 5.1 och 5.2 bara egna filer |
+| Vem skapar paketet `spel/blackjack/klient` | F6 lägger ett paket med `package.json`, `tsconfig.json`, `LAS-MIG.md` och `index.ts` med dörrens typer, och tar bort raden i `vantar`. Utan en kodfil faller typkontrollen med TS18003 (mätt). Paketet får React, så det har egna typinställningar (`tsconfig.json` och skriptet `typer`) och står i rotens `exclude`, med `visning/utseende` som mönster. Sedan lägger 5.1 och 5.2 bara egna filer |
 | 5.2 har en fil, `valj-rorelse.ts`, för fyra saker | Samma dörr, delad i tre filer. `klocka.ts` och `regler.ts` är 5.2:s |
 | Tre planer startar webbläsarprovet | Ett paket, `prov/klick`. F3 skapar det med beroendet, provsidan och provdockan, F12 lägger CI-jobbet, 5.0 PR 2b lägger till webb, databas och fördelaren, 5.0 PR 4 studion och 5.2 PR 1 spelserver och kanal |
 | 5.2 lämnade uppmätta tider till etapp 6 (rättat där) | Förvalet i kontraktet byts i F8. Egna tider per scen lämnas till etapp 6 |
@@ -302,7 +353,7 @@ type Uppspelare = {
 | `granser.json`, `aldrig_i_webblasaren` | Tre nya rader, var och en i den PR som skapar filen: `innehall/dockor/latt.ts` och `sharp` (F10), `grund/filer/pekare.ts` (3a) |
 | `granser.json`, `tjanster/dealerworker` | `laser_aldrig`: `grund/konton`, `grund/bolag`, `grund/planbok`, `grund/publicering`, `grund/spelbord`, `spel/*/spelbord`. Typen `Scenprov` kommer genom `innehall/scener/kontroll`. I F4 |
 | `granser.json`, `vantar` | F4 lägger en rad per del som inte är byggd, en på varje textrad och sorterade. Varje PR stryker bara sina egna |
-| Databasen, fil `060` | Tabellerna `film_dealer_versions`, `film_clips`, `film_dealer_clips` och `table_props`. `dealers.kind`. `table_designs` får pekare till filen och tappar `shoe` och `drawer`. `backgrounds` får slag, färg och **en mindre bild för telefon**. `scene_versions` får dealerslag, filmdealer, sko och slask, och nekar allt utom exakt ett dealerslag. **Tredje slaget, *stillbild*:** dealer, bakning, schema och stol är tomma, och stillbilden får saknas tills fillagret finns. I grundfilen är alla fem obligatoriska (läst), så lobbyn hade annars väntat på dockan. Vyn `studio.scene_files` får de nya filerna: film, kortspår, sko, slask, bordets 3D-fil och telefonens bakgrund. Webben har ingen annan väg till en fil |
+| Databasen, fil `060` | Tabellerna `film_dealer_versions`, `film_clips`, `film_dealer_clips` och `table_props`. `dealers.kind`. `table_designs` får pekare till filen och tappar `shoe` och `drawer`. `backgrounds` får slag, färg och **en mindre bild för telefon**. **Lämnat av F9:** bakgrundens vridning, spegling, oskärpa och ljus behöver kolumner. Tabellen har i dag `light` och `horizon`, och `light` är obligatorisk fast ljuset får vara tomt i formatet. Fixturen i etapp 4 ska gå igenom formatet i samma leverans: bordet får en riktig färg och formen halvcirkel, och bakgrundernas ljus blir tomt eller helt. Annars faller F7. `scene_versions` får dealerslag, filmdealer, sko och slask, och nekar allt utom exakt ett dealerslag. Scenversionen har ingen kolumn för ljus i baslinjen på `main`, så `060` rör den inte. **Klippens nya fält:** `motions` och `motion_schedule_items` får plats, hand, kort och riktning, och handlingen blir bara *ge kort*. Schemats rader får förval, variant eller bortvald, hur ofta, beskrivning, stämning och *får styras utifrån*. `film_clips` får metod, kvalitet, granskning och dealer. Rörelsens version och filmklippet får *gjord ur* (källklipp och sätt) och handbytets ruta. En variant får sitt slutord i ett eget fält; var fältet bor är inte bestämt. Fälten för metod läggs in nu. Köpt film är en metod bland andra (ägarens svar 30 december) och byggs sist i etapp 6. Beställningens nummer kommer i etapp 6. Stadiet är ingen kolumn. **Det låsta är fast (ledarens avgörande 30 december).** Det en låst scenversion pekar på ändras inte, inte heller raderna i dess rörelseschema och bakning. Bakningen har ett eget nummer, så dockan ändras inte. En ny rörelse läggs under samma nummer bara så länge ingen scenversion pekar på bakningen. Därefter nekar databasen en ny rad i schemat eller bakningen (databasfil `003`, en egen PR), och fler rörelser ger en ny version av schemat eller bakningen och en ny scenversion. **Krav på `060`:** detsamma gäller film. En låst scenversion pekar på en fast uppsättning klipp, ett nytt klipp eller en ny variant ger en ny version under huven, och varianter väljs bland den låsta versionens klipp. Ett klipp som en låst scenversion använder raderas inte: det dras tillbaka, väljs inte i nya versioner, och filen tas bort först när inget spel använder en scenversion som pekar på det. **Scheman och dealrar går ändå att utöka:** *Lägg ut* gör de nya versionerna av sig självt (etapp 6), ingen ser dem (regel 6) och spelen följer med vid nästa runda (regel 4). **Tredje slaget, *stillbild*:** dealer, bakning, schema och stol är tomma, och stillbilden får saknas tills fillagret finns. I grundfilen är alla fem obligatoriska (läst), så lobbyn hade annars väntat på dockan. Vyn `studio.scene_files` får de nya filerna: film, kortspår, sko, slask, bordets 3D-fil och telefonens bakgrund. Webben har ingen annan väg till en fil |
 | Antal tabeller | 50 blir 54, och 51 när steg 8 tagit bort utkorgens tre (räknat: 49 i grundfilen, en i steg 5, fyra här). `scenytan.md` skrev 45 till 49, före `publish.game_addresses`, utkorgen och `studio.upload_permits` |
 | Rättigheter i databasen | Webben läser filmklipp och tillbehör i publicerade scener, aldrig personen |
 
@@ -318,16 +369,21 @@ Telefonens bakgrundsbild är ny jämfört med `scenytan.md`. En bild på 4096 ×
 | Varje slags kontroll: en giltig post och en per fel | Slagets egen `prov/` | Fel som släpps igenom |
 | Bilder: SVG nekas, plats och kamera i bilden tas bort (KRAV 3, 4) | `grund/filer/prov` | Position kvar i en egen bild |
 | Bakningen på **provdockan**: inga skarvar, ingen hand under filten, också mellan rutorna | `innehall/rigg/prov` | I telefonprovet gick handen under i 224 av 524 poser före rättning och 1 efter (mätt) |
-| Täckning: varje handling som krävs har en väg i standard-1 | `spel/blackjack/prov` | Ett steg utan rörelse |
-| Alla 124 kortplatser (räknat) mot en påhittad uppspelare: rätt väg, rätt hörn, inget kastar | `spel/blackjack/klient/prov` | En plats utan väg |
+| Täckning: varje handling som krävs har en väg i standard-1. Provet räknar mot den intagna listan, inte mot ett utskrivet tal | `spel/blackjack/prov` | Ett steg utan rörelse |
+| Hela rundor genom standard-1: varje klipp börjar i det ankare och den ankarversion där det förra slutade. En tabell lägger varje klipp i ett stadium, och inget saknar ett | `innehall/rorelsescheman/prov` | Dealern hoppar mellan två klipp, fast varje handling har en väg |
+| Kort 2 till 7 ur kort 1, med båda vägarna hem: kortet ligger på sin plats i `matt.ts`, och handen slutar i handbytet eller vid skon | `innehall/rorelser/prov` | Handen släpper kortet på fel ställe, eller vägen hem till skon hoppar |
+| Den läsbara raden: fälten går till rad och tillbaka | `innehall/rorelsescheman/prov` | Raden säger något annat än fälten |
+| Slumpen bland varianter: lika för två skärmar, också för den som ansluter mitt i en runda. Aldrig två gånger i rad. En påhittad regissör ändrar bara varianter som får styras | `visning/scen3d/prov`, `spel/blackjack/klient/prov` | Två vid samma bord ser olika klipp |
+| Alla kortplatser i den intagna listan (124 vid frysningen, räknat) mot en påhittad uppspelare: rätt väg, rätt hörn, inget kastar | `spel/blackjack/klient/prov` | En plats utan väg |
 | Samma händelser genom en påhittad docka och en påhittad film ger samma moment | `spel/blackjack/klient/prov` | Dealerslaget påverkar ordningen |
 | Färdiga moment genom båda uppspelarna | `visning/scen3d/prov` | Uppspelarna skiljer sig |
 | En hel hand med alla klipp borttagna går klart | `spel/blackjack/klient/prov` | Bilden stoppar utfallet (regel 8) |
 | Provrundans svar innehåller aldrig det dolda kortet. Klippvalet är lika för två olika dolda kort | `spel/blackjack/prov`, `klient/prov` | Kortet läcker (regel 7) |
-| `provaScen`: en scen per brist | `innehall/scener/prov` | Bolaget kan lägga ut en ofärdig scen |
+| `provaScen`: en scen per brist, också en raderad fil och en rörelse som inte är bakad | `innehall/scener/prov` | Bolaget kan lägga ut en ofärdig scen |
 | `lasScenval` med en tom lista ger ett tomt svar | `innehall/scener/prov` | Ett bolag ser andras scener |
+| Läsningen av valen ger bara dealers, bakgrunder och bord ur bolagets tilldelade scener, och inga nya val ur en återkallad scen | `innehall/scener/prov` | Ett bolag väljer ur en scen det inte har, eller ur en återkallad |
 | En påhittad klient når figurmodellen eller bakningen genom en delad fil och ska fällas. Dealerworkern läser konton och ska fällas | `verktyg/granser.test.ts` | Förbuden fungerar inte |
-| `060` mot tom databas och mot en från etapp 4 | `prov/databas` | Körd fil ändrad, eller två dealerslag i en scen |
+| `060` mot tom databas och mot en från etapp 4. Negativt prov: ett nytt klipp i en uppsättning som en låst scenversion pekar på nekas | `prov/databas` | Körd fil ändrad, två dealerslag i en scen, eller en låst scen som får ett klipp till |
 | Ingen media, ingen fil över 1 MB i Git | `verktyg/repo.test.ts` | – |
 
 Målbildens rad om kvalitetskravet lägger provet av samma händelser i `visning/scen3d/prov`. Den mappen får inte läsa `spel` (regel 1), så raden rättas i F4.
@@ -337,9 +393,10 @@ Målbildens rad om kvalitetskravet lägger provet av samma händelser i `visning
 | Bara på utvecklarens dator, med ett kommando | Talen står i PR:en |
 |---|---:|
 | Den riktiga dockan: bakningen högst 0,1 mm från figurmodellen, 100 000 trianglar, bilder 2048, 3 MB | F10, 2 |
-| Alla spår i standard-1 och de 83 rörelserna: ankare och hand mot filt | 5a, 5c |
+| Alla spår i standard-1: ankare och hand mot filt | 5a |
+| En hel giv från skon till skon och ett framräknat kort 2 på den riktiga dockan | F10 |
 
-**Med webbläsare i CI.** Datorerna där saknar grafikkort. Proven kontrollerar logik och bild, aldrig fart. En lätt scen gav 1 till 4 bilder/s utan grafikkort (mätt). **Tak för hela webbläsarjobbet: 5 minuter, och det faller om taket spräcks.** Alla 124 platser i egen takt hade tagit 9,1 minuter (räknat), och jobbets gräns är 10.
+**Med webbläsare i CI.** Datorerna där saknar grafikkort. Proven kontrollerar logik och bild, aldrig fart. En lätt scen gav 1 till 4 bilder/s utan grafikkort (mätt). **Tak för hela webbläsarjobbet: 5 minuter, och det faller om taket spräcks.** Alla 124 platser vid frysningen hade i egen takt tagit 9,1 minuter (räknat), och jobbets gräns är 10.
 
 | Prov | PR |
 |---|---:|
@@ -349,8 +406,10 @@ Målbildens rad om kvalitetskravet lägger provet av samma händelser i `visning
 | Filmen är genomskinlig där masken är svart | 4 |
 | `play()` nekas, filen är trasig, fliken är dold: kortet ligger ändå | 4, 6b |
 | Klicka plats 1, 4 och 7 och hoppa till sista rutan. Inget fel i konsolen, inget blockerat | 5b |
+| Kartan ritas mot en känd lista: stadiernas summor, ett hål, en ruta med två vägar. Tangentbord och 320 px | 5d |
+| Ett klipp och dess grannar spelas på kartan. Konsolen är tom under säkerhetsregeln | 5e |
 | Hel hand med docka och med film. Samma kort på samma plats i slutet | 6b |
-| De fyra beskeden för en egen docka | 7 |
+| De fem beskeden för en egen docka | 7 |
 
 Webbläsaren är datorns installerade Chrome, eftersom den fria varianten saknar H.264 (känt, inte provat här). Till F12 är inne körs proven i PR 1, 2 och 2b på utvecklarens dator.
 
@@ -369,61 +428,65 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 
 ## 6. Leveranser i ordning
 
-**Förarbeten. De syns inte, men reglerna kräver dem för sig.** Ledaren tar dem.
+**Förarbeten. De syns inte, men reglerna kräver dem för sig.** Ledaren tar dem. *Inne* betyder att leveransen ligger på `main` (30 december 2026).
 
 | | Innehåll | Skäl |
 |---|---|---|
-| A | Telefonprovet av film, utanför repot. Klart på dator, återstår på två telefoner | Faller formatet på telefon väljs ett annat innan koden i PR 4 skrivs |
-| F1 | `three` med typer | Nytt beroende går för sig |
-| F2 | `@gltf-transform/*`, `meshoptimizer`, `sharp`. Bara för verktygen, utom avkodaren | Samma |
-| F3 | Paketet `prov/klick` med `playwright-core`, provsidan och provdockan i kod. `verktyg/prov.ts` hoppar över mappen när den körs utan mapp, annars kör jobbet `kod` webbläsarproven utan startad app | Delas med 5.0, 5.2 och 5.3 |
-| F4 | `granser.json`: nionde slaget, förbuden per klient och för dealerworkern med prov, och `vantar`. Kräver inget av etapp 4 | Ett ändrat kontrakt går in före koden |
-| F9 | Måtten: format och kontroll för bord, bakgrund och scen, `innehall/bord/matt.ts` (600 rader, skattat). Kortplatser heter alltid med hand, till exempel `P2H1C1`, också för hand 1 (underlaget om studion och korten, ägarens skrivsätt). Kortens platser tas ur games `placering.ts`, `kortlagen.ts` och `level-2.ts:47-57`, inte ur `LIVE.cards`. Hand 3 och 4 räknas om med casinos sökregel, annars krockar 13 av 83 lägen (räknat, underlaget om klippmetoden). Prov: talen står utskrivna, och inget kort ligger på ett annat. Ägaren arbetar vidare i games, och nivåerna och kortplatserna är inte låsta (29 december): talen ska gå att ta in på nytt ur games utan att koden skrivs om. Efter F4 | Både bordet och figurmodellen läser måtten. Då går PR 1 och F5 samtidigt |
-| F5 | Figurmodellen flyttad ur games med sina prov, namntvättad, utan nytt beteende. Efter F9 | Omkring 2 400 rader utan prov (räknat) som annars gömmer det nya. Flyttad kod räknas inte mot gränsen på 1 500 rader |
-| F10 | Bakningen: `innehall/rigg/baka.ts`, `innehall/dockor/latt.ts` och en första rörelse hela vägen (900 rader, skattat). Efter F5 och F2 | Verktygen granskas för sig, inte ihop med dockspelaren |
+| A | Telefonprovet av film, utanför repot. Klart på dator och på en iPhone i det största formatet. Kvar: de två mindre formaten och en enkel Android (fråga 9 i målbildens avsnitt 14) | Faller formatet på telefon väljs ett annat innan koden i PR 4 skrivs |
+| F1 (inne) | `three` med typer | Nytt beroende går för sig |
+| F2 (inne) | `@gltf-transform/*`, `meshoptimizer`, `sharp`. Bara för verktygen, utom avkodaren | Samma |
+| F3 (inne) | Paketet `prov/klick` med `playwright-core`, provsidan och provdockan i kod. `verktyg/prov.ts` hoppar över mappen när den körs utan mapp, annars kör jobbet `kod` webbläsarproven utan startad app | Delas med 5.0, 5.2 och 5.3 |
+| F4 (inne) | `granser.json`: nionde slaget, förbuden per klient och för dealerworkern med prov, och `vantar`. Kräver inget av etapp 4 | Ett ändrat kontrakt går in före koden |
+| F9 | Måtten: format och kontroll för bord, bakgrund och scen, `innehall/bord/matt.ts`. **Inne på `main` (#1353):** 2 700 rader med prov (räknat), över riktmärket på 1 500 rader. Korten i hand 3 och 4 har storleken 0,6 av full storlek, omkring 38 × 53 mm, och ägaren får se det i PR 2b. Lämnat till F6: kolumner för bakgrundens vridning, spegling, oskärpa och ljus, och en fixtur som går igenom formatet. Kortplatser heter alltid med hand, till exempel `P2H1C1`, också för hand 1 (underlaget om studion och korten, ägarens skrivsätt). Kortens platser tas ur games `placering.ts`, `kortlagen.ts` och `level-2.ts:47-57`, inte ur `LIVE.cards`. Hand 3 och 4 räknas om med casinos sökregel, annars krockar 13 av 83 lägen (räknat, underlaget om klippmetoden). Prov: talen står utskrivna, och inget kort ligger på ett annat. Ägaren arbetar vidare i games, och nivåerna och kortplatserna är inte låsta (29 december): talen ska gå att ta in på nytt ur games utan att koden skrivs om. Efter F4 | Både bordet och figurmodellen läser måtten. Då går PR 1 och F5 samtidigt |
+| F5 | Figurmodellen speglad ur games på `4819a13` med sina prov, namntvättad, utan nytt beteende: de tolv filerna och fyra till (`handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts`). Ett kommando för intag gör speglingen och skriver ett kvitto med avtryck, så att nästa frysning tas in på samma sätt (omkring 200 nya rader, skattat). Efter F9 | Omkring 2 640 rader utan prov (räknat) som annars gömmer det nya. Flyttad kod räknas inte mot gränsen på 1 500 rader |
+| F13 | Härledningen, `innehall/rorelser/harled.ts`: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, till handbytet och till skon, och marker in är marker ut baklänges. Eget prov (omkring 250 rader, skattat för kort 2 till 7; baklängesregeln är inte inräknad). Får platser och rörelse som argument och läser inget ur `spel`. Vid frysningen filmas 60 klipp och 87 räknas fram, 54 % av standardens 161 (ledarens avgörande 30 december). Talen räknas om vid nästa intag och står aldrig i kod eller prov. Efter F9, bredvid F5, före F10. PR 5c väntar på den | Vägen hem till skon saknas i games nivåer och är ny kod som ingen har provat. Den granskas för sig och provas på dockan innan något filmas |
+| F10 | Bakningen: `innehall/rigg/baka.ts` och `innehall/dockor/latt.ts`, med två lägen, docka och person. Första provet är en hel giv från skon till skon och ett framräknat kort 2, hela vägen. Bakningen fyller raden i `motion_bakes` (omkring 1 050 rader, skattat). Efter F5, F13 och F2 | Verktygen granskas för sig, inte ihop med dockspelaren |
 | F12 | CI-jobbet för webbläsarprov, med taket 5 minuter. Slutjobbet `CI` kräver det. Efter F3 och jobbet `databas` i etapp 4 steg 1 | Två PR:er ska inte skriva i `ci.yml` samtidigt |
-| F6 | Databasfil `060` med tabellraderna i `granser.json`, `handlingar.ts`, `hand.ts`, typen `Moment`, klientpaketet med `index.ts`. Efter etapp 4 steg 1 och 2 | Som F4 |
-| F7 | Scenlistan: `innehall/scener/lagring.ts` med `lasScenval`, `lasAllaScener` och `lasPublikScen`, provad mot fixturens två scener som rollen `webb`. Efter F9 och F6 | Bolagets lista (5.3 PR 1) och bordssidan (5.2 PR 3) skulle annars vänta på hela studiosidan |
-| F8 | Bordets tider: `kontrakt/tider.ts` och det omskrivna provet, inget annat. Efter PR 2 och etapp 4 steg 2 | Ett ändrat kontrakt går in för sig, och före 5.3 PR 3a, som fryser tiderna i varje utlagt spel |
-| F11 | `@vercel/blob`. Efter ägarens ja och etapp 4 steg 5 | Nytt beroende går för sig. Behövs bara i molnet |
+| F6 | Databasfil `060` med tabellraderna i `granser.json` och klippens nya fält (se Ändringar i trädet), `handlingar.ts` med stadium och mål, `hand.ts`, typen `Moment`, klientpaketet med `index.ts`. En tabell lägger varje klipp i ett stadium; tomma stadier stryks, utom TILLBAKA, som står kvar tills ägaren har svarat (fråga 7 i målbildens avsnitt 14). **Kravet att det låsta är fast:** en låst scenversion pekar på en fast uppsättning klipp, med ett negativt prov. **Lämnat av F9:** kolumner för bakgrundens vridning, spegling, oskärpa och ljus, och fixturen rättad så att den går igenom formatet. Omkring 190 rader till för fälten och tabellen (skattat; kravet och det F9 lämnade är inte inräknade). Efter etapp 4 steg 1 och 2, som är inne | Som F4 |
+| F7 | Scenlistan: `innehall/scener/lagring.ts` med `lasScenval`, `lasAllaScener` och `lasPublikScen`, och läsningen av valen bredvid `lasPublikScen`: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (ledarens avgörande 30 december). En återkallad scen ger inga nya val. Provad mot fixturens två scener som rollen `webb`. Efter F9 och F6 | Bolagets lista och *Nytt spel* (5.3 PR 1 och 3a), spelets meny (5.2 PR 6b) och bordssidan (5.2 PR 3) skulle annars vänta på hela studiosidan |
+| F8 | Bordets tider: `kontrakt/tider.ts` och det omskrivna provet, inget annat. Tiden per kort i två lägen: hel giv 2,0 till 2,5 s och överlapp 1,2 till 1,7 s (räknat). Efter PR 2 och etapp 4 steg 2 | Ett ändrat kontrakt går in för sig, och före 5.3 PR 3a, som fryser tiderna i varje utlagt spel |
+| F11 | `@vercel/blob`. Efter etapp 4 steg 5. Ägarens ja till fillagren finns | Nytt beroende går för sig. Behövs bara i molnet |
 
 **Leveranser**
 
 | PR | Namn | Innehåll | Kräver | Rader (skattat) |
 |---:|---|---|---|---:|
 | 1 | Bordet | Scenens grund, lätt bord, *Grön*, *Studio* och färg, provsidan | F1, F2, F3, F9 | 1 200 |
-| 2 | Dealern | Dockspelaren, tre lägen, uppmätta tal på den riktiga dockan | 1, F10 | 1 100 |
+| 2 | Dealern | Dockspelaren, tre lägen, uppmätta tal på den riktiga dockan. Två klipp i följd med olika ankarversion nekas | 1, F10 | 1 140 |
 | 2b | Korten | Kortlagret: kort, baksida, vändning, insamling | 1 | 400 |
 | 3a | Lagringen | Lagring för bord, bakgrunder och scener, `bildform`, `pekare`, den lokala filklienten, startinnehållet med rollen `studio`, alla rum, en låst scen av slaget *stillbild*. Syns inte i sig | F7, etapp 4 steg 5 | 1 100 |
-| 3b | Grå studion | Sidan i studion med sju platser, valen i adressen, rum, sko, slask, *Lägg till* | 1, 3a, 5.0 PR 4 | 1 000 |
-| 4 | Filmen | Formatet för filmklipp, filmspelaren, *Prova egna filmklipp* | 2b, 3b, A | 1 500 |
-| 5a | Scenerna | standard-1, resten av lagringen, `provaScen` för docka, tre låsta scener | 2, 3a | 1 200 |
-| 5b | Klicka ett kort | Rutnätet och det som saknas | 2b, 3b, 5a | 900 |
-| 5c | Hand 3 och 4 | Intaget av 83 rörelser | 5a | 400 |
-| 6a | Ordningen | Händelser till moment, klippval, reservtrappa, provrundans dörr. Syns på provsidan: en inspelad hand spelas | 2b, 5a, F8, 5.2 PR 0, etapp 4 steg 6 | 1 200 |
+| 3b | Grå studion | Sidan i studion med sju platser, valen i adressen, rum, *Lägg till*, och sko och slask under *Fler val* | 1, 3a, 5.0 PR 4 | 1 000 |
+| 4 | Filmen | Formatet för filmklipp med de nya fälten, filmspelaren, *Prova egna filmklipp* | 2b, 3b, A | 1 540. Står kvar som en PR och delas vid bygget om den blir större än 1 500 rader |
+| 5a | Scenerna | standard-1 ur den intagna listan (vid frysningen 189 klipp, varav 87 krävs, räknat), där de 49 givarna går från skon till skon. Provet som spelar hela rundor. Den läsbara raden med prov. Förval i standard-1. Resten av lagringen. `provaScen` för docka, som nekar en scen med raderad fil eller obakad rörelse. Tre låsta scener | 2, 3a | 1 430 |
+| 5b | Klicka ett kort | Rutnätet och det som saknas. En ruta visar två vägar när båda finns, hel giv och överlapp | 2b, 3b, 5a | 940 |
+| 5c | Hand 3 och 4 | De 69 givarna räknas fram med `harled.ts`. Casinos rörelser tas inte in. Hur delningen till hand 3 och 4 får sin rörelse är inte avgjort; till dess gäller trappan | 5a, F13 | 520 (inte omräknat) |
+| 5d | Kartan | Kartan i steg 3, bara läsning: stadier, rutnät, hål och högerruta | 5a, 5.0 PR 4 | 700 |
+| 5e | Spela på kartan | Klippet och dess grannar spelas på kartan. Säkerhetsregeln för 3D får steg 3. Bara docka, film kommer med PR 8 | 2, 3a, 5d | 400 |
+| 6a | Ordningen | Händelser till moment, klippval, reservtrappa, provrundans dörr. Slumpen bland varianter. Av regissören byggs bara sömmen: valet av variant är en funktion med slumpen som förval och ett frivilligt argument. Överlapp väljs bara när nästa kort är säkert, annars hel giv. Syns på provsidan: en inspelad hand spelas | 2b, 5a, F8, 5.2 PR 0, etapp 4 steg 6 | 1 360 |
 | 6b | En hel hand | *Spela en hel hand* i studion, högerspalten, ljud, provrundans rutt | 4, 5b, 6a, och `synligtLage` och `synligPresentation` ur etapp 4 steg 7 del A (ren kod, väntar inte på spelservern) | 700 |
-| 7 | Egen docka | *Prova egen docka* med fyra besked. Eget bord, sko och slask | 5b (hela handen: 6b) | 1 100 |
-| 8 | Filma dockan | Kommandot som filmar den neutrala dockan med mask, först fem klipp. Neutral filmdealer och låst filmscen | 4, 6a | 1 000 |
+| 7 | Egen docka | *Prova egen docka* med fem besked, också *Handprofil saknas*: dockan visas stilla men delar inte, och scenen går inte att låsa. Eget bord, sko och slask | 5b (hela handen: 6b) | 1 130 |
+| 8 | Filma dockan | Kommandot som filmar den neutrala dockan med mask. Först en hel tagning i ett svep, kort 1 till plats 1 till 4 med hem till skon varje gång (T1 i klippmetoden), kapad vid ankarna, i stället för fem lösa klipp. Metoden skrivs på varje klipp. Tiden mäts på en maskin utan grafikkort. Neutral filmdealer och låst filmscen | 4, 6a | 1 140 |
 
-Summa omkring 12 800 rader med prov, utöver förarbetena (skattat).
+Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem kommer 1 900 ur underlagen 30 december: 1 100 för kartan (5d och 5e) och 800 i leveranser som redan fanns.
 
 **Samtidigt**
 
 | När | Vad |
 |---|---|
-| Direkt, medan etapp 4 byggs | A och F1 till F4, F9, sedan 1 och F5 på en gång, F10, 2 och 2b. Filmspelaren i PR 4 kan skrivas mot provsidan |
-| Efter etapp 4 steg 1 och 2 | F6, F7, F8, F12 |
+| Direkt, medan etapp 4 byggs | F1 till F4 och F9 är inne, och 1 och 2b byggs. A, sedan F5 och F13 på en gång, F10 och 2. Filmspelaren i PR 4 kan skrivas mot provsidan |
+| Efter etapp 4 steg 1 och 2, som är inne (30 december) | F6, F7, F8, F12 |
 | Efter etapp 4 steg 5 | 3a, sedan 5a och 5c. Inget av dem väntar på inloggningen |
-| Efter 5.0 PR 4 | 3b, sedan 4 och 5b på en gång, och 7 |
+| Efter 5.0 PR 4 | 3b, sedan 4 och 5b på en gång, och 7. Kartan 5d när också 5a är inne, sedan 5e |
 | Efter etapp 4 steg 6 | 6a, sedan 6b och 8, och 5.2 PR 6 |
 
-Längsta kedjan till dockan vid spelarens bord: F4 → F9 → F5 → F10 → 2 → 5a → 6a → 5.2 PR 6. De fem första väntar inte på etapp 4.
+Längsta kedjan till dockan vid spelarens bord: F9 → F5 → F10 → 2 → 5a → 6a → 5.2 PR 6. F13 går bredvid F5. De fyra första i kedjan och F13 väntar inte på etapp 4.
 
 **Så krockar de inte**
 
 | Delad fil | Regel |
 |---|---|
 | `page.tsx` i steg 4 | PR 3b lägger sju platser. Varje PR fyller sin egen fil |
+| `page.tsx` i steg 3 | 5.0 PR 4 lägger den tomma sidan. PR 5d fyller den, och PR 5e lägger spelaren i en egen fil |
 | `startinnehall.ts` | En fil per slag i `jobb/startinnehall/`. PR 3a skapar listan |
 | `visning/scen3d/index.ts` | Dörren `skapaUppspelare` finns från PR 1 med bara bordet. Docka och film kopplas in på var sin rad |
 | `granser.json` | Nya rader bara i F4 och F6, och de namngivna raderna i `aldrig_i_webblasaren`. En byggare får stryka sin egen rad i `vantar`. Krockar två går den sista in med båda strukna |
@@ -440,6 +503,8 @@ Längsta kedjan till dockan vid spelarens bord: F4 → F9 → F5 → F10 → 2 �
 | Delning och två kort | 9,1 s | 10,0 s | 7,0 s | 1,31 |
 | Vändning och fem dealerkort | 15,5 s | 19,0 s | 10,8 s | 1,44 |
 
+Förslaget 1,28 s per kort nås bara med överlapp, och överlapp är inget krav. Raden för sju platser, 24,9 s, gäller därför dealrar med överlapp. Utan överlapp tar ett fullt bord omkring 34 s (räknat). F8 lägger tiden per kort i två lägen.
+
 Talen byts i F8, före 5.3 PR 3a. Ett spel som läggs ut före bytet behåller 52 s för en full giv tills någon publicerar om det. Ser 1,44 konstigt ut när hela handen går att titta på (6b) höjs tiden per kort, inte farten, i ännu en liten PR.
 
 **Klart när**
@@ -449,9 +514,11 @@ Talen byts i F8, före 5.3 PR 3a. Ett spel som läggs ut före bytet behåller 5
 | Samma kort ger samma moment med docka och film | 6a |
 | Rundan går klart med alla klipp borttagna | 6a |
 | Två grannar delar till fyra händer, och inget liggande kort byter plats | 5c, 6a |
+| Kartan visar varje klippkort i den intagna listan, och varje hål har ett skäl | 5d |
+| En hel runda spelas i ordning utan att ett klipp slutar där nästa inte börjar | 5a |
 | Samma hand går med film vid spelarens bord | 8 och 5.2 PR 7 |
 
-**Kan strykas utan att etappen faller, i den här ordningen:** ljudet i 6b, eget bord, sko och slask i PR 7, stega och halv fart. **Bara ägaren kan stryka** *Prova egna filmklipp* (PR 4), *Prova egen docka* (PR 7) och filmdealern (PR 8), eftersom han bad om dem.
+**Kan strykas utan att etappen faller, i den här ordningen:** ljudet i 6b, eget bord, sko och slask i PR 7, stega och halv fart, uppspelningen på kartan (5e). **Bara ägaren kan stryka** *Prova egna filmklipp* (PR 4), *Prova egen docka* (PR 7) och filmdealern (PR 8), eftersom han bad om dem.
 
 ## 7. Risker, och det som lämnas till etapp 6
 
@@ -463,16 +530,19 @@ Sannolikhet (S) och påverkan (P) 1 till 5, **skattat**.
 | Filmdealern saknar klipp för många handlingar | 4 | 4 | Trappan lägger kortet ändå. Startdealern filmas av dockan, som har allt |
 | Telefonens grafik räcker inte | 3 | 5 | Läget Enkel, sedan stillbild. Provas efter PR 2, inte sist |
 | Film med mask eller två videor fungerar inte på iPhone | 3 | 5 | Prov A före PR 4. Faller det väljs ett annat format. *Prova egna filmklipp* byggs ändå, eftersom studion körs på en dator. Dockan bär etappen |
-| Kort för hand 3 och 4 överlappar grannens | 4 | 3 | Räknas i F9. Går det inte blir korten mindre vid delning |
+| Kort för hand 3 och 4 överlappar grannens | 4 | 3 | Räknat i F9, som är byggd: korten ryms utan krock när de har storleken 0,6. Ägaren får se storleken i PR 2b |
 | Kedjan från games docka till bakad fil har bara körts i sidoprovet, i en egen kopia med fyra ändrade uttryck (72 klipp, mätt) | 2 | 4 | Första steget i F10 är en rörelse hela vägen |
-| De 83 rörelserna passar inte games ankare | 3 | 3 | Kontrollen säger vilka. De får kast till dess |
+| Delningen till hand 3 och 4 saknar rörelse | 3 | 3 | Trappan gäller tills ledaren har avgjort hur delningen får sin rörelse |
+| Vägen hem till skon finns inte i games nivåer. Den är ny kod i `harled.ts` | 3 | 4 | Egen leverans, F13, med prov på kort 2 till 7 och båda vägarna hem. F10 bakar först en hel giv och ett framräknat kort 2 |
+| Kartan blir svår att överblicka | 3 | 2 | Ett rutnät per stadium, ett mål per ruta, högerrutan först vid klick. Antalet läses ur den intagna listan |
+| Ägaren ser över nivåer och klipp utöver nivå 1 till 3, och listan ändras | 4 | 2 | Inget tal är skrivet i kod eller prov. Nästa intag räknar om |
 | Rörelser i upp till 1,44 gånger farten ser stressade ut | 3 | 3 | Titta i 6b. Talen kan justeras i en liten PR |
 | Säkerhetshuvudena eller fillagrets regler stoppar film i 3D | 3 | 3 | Provas mot det riktiga lagret så fort F11 är inne |
-| Ja till fillagren dröjer | 3 | 3 | Lokal mapp bakom samma dörr. På webben syns bord och kort utan docka till dess |
+| Fillagren är inte skapade när en leverans behöver dem | 2 | 3 | Ägarens ja finns. Ledaren säger till när F11 behöver dem. Lokal mapp bakom samma dörr till dess, och på webben syns bord och kort utan docka |
 | Ett personnamn hamnar i det publika repot, i en kommentar eller ett id | 3 | 5 | Namntvätten före första committen, namnlistan mot hela ändringen, granskaren intygar. Repoprovet nekar media |
 | Två dealers rörelser ligger till grund för 148 av 215 spår, och för dockans mått (mätt), och rättigheterna är oklara | 4 | 3 | Märket sitter på scenen. Publiceringen spärrar skarp drift, och chefen och utvecklaren ser varför |
 | Kortens framsidor har en annan licens än väntat | 2 | 3 | Licens per fil läses före PR 2b. Reserv: egna ritade kort |
-| Webbläsarprovet blir långsamt utan grafikkort | 3 | 2 | Tak 5 minuter, liten yta, ingen fart mäts, 124 platser i Node |
+| Webbläsarprovet blir långsamt utan grafikkort | 3 | 2 | Tak 5 minuter, liten yta, ingen fart mäts, alla kortplatser i Node |
 
 **Lämnas till etapp 6**
 
@@ -482,9 +552,11 @@ Sannolikhet (S) och påverkan (P) 1 till 5, **skattat**.
 | *Lägg till* i biblioteket, uppladdning, *Bygg som docka* | Kräver jobb och molnlager |
 | Förarbete före `skyddad`:s transaktion, och de tre gamla fallen i `studio-admin-api` (rad 285, 302, 316) | Etapp 4 lämnar dem till "den första uppladdningen". Etapp 5 laddar inte upp något: *Prova egen docka* och *Prova egna filmklipp* stannar i webbläsaren |
 | Film och dockor av personer | Kräver samtycke och full radering |
+| Köpt genererad film. Något förbud har aldrig funnits: det är en metod bland andra (ägarens svar 30 december). Fälten för metod finns från PR 4 och fil `060` | Köpet kommer sist i etapp 6. Varje köp kräver ägarens ja när det är dags, med skattad kostnad, och samtycke och full radering. Det första som köps är skarvprovet, T1 och T2. Före första köpet görs ett lokalt prov utan kostnad, först i 6.8: samma giv delas på person A:s docka i gamla och nya versionen av games, eftersom handledens väg bär den gamla grunddockans mått |
+| Kartan som skrivbar: beställa ett klipp som saknas, och ta emot en färdig docka | Etapp 5 läser bara. Bakningen av rörelser körs som jobb från Studion, inte i games (ägarens ja 30 december) |
 | Verktygen som jobb i dealerworkern | Körs som kommandon till dess |
 | Jobbet som raderar filer | Etapp 6 steg 3 |
 | Resten av casinos skor och slaskar, och val av stol | De målade syns rätt bara från en kamera, och det finns en stol |
 | Egna tider per scen | Förvalet räcker |
 
-**Inte kontrollerat:** bildernas licens mot originalen (registret har källa och licens för alla 20), om det publika lagret svarar rätt på delhämtning av video, och hur en riktig telefon klarar scenen. Sidoprovet för games är klart: den neutrala dockan går att baka och spela, och hela nivå 1 blev 0,85 MB med 81 leder (mätt). Tre av telefonprovets sju klipp kommer från en annan version av games, så klipp ur de två får inte blandas. Sidoprovet för film är klart på dator: riktig telefon, ljud, sju platser och mer än tre kort är inte provade.
+**Inte kontrollerat:** bildernas licens mot originalen (registret har källa och licens för alla 20), om det publika lagret svarar rätt på delhämtning av video, och hur en riktig telefon klarar scenen. Sidoprovet för games är klart: den neutrala dockan går att baka och spela, och hela nivå 1 blev 0,85 MB med 81 leder (mätt). Tre av telefonprovets sju klipp kommer från en annan version av games, så klipp ur de två får inte blandas. Sidoprovet för film är klart på dator: riktig telefon, ljud, sju platser och mer än tre kort är inte provade. **Inte lästa** är fyra saker i [klippmetoden](../malbild/klippmetoden.md): delning, hand 2:s kort 2 och nivå 3:s gester i köpt film, och insamling av delade händer i games. Ingen har letat efter dem, och planen räknar inte med dem.

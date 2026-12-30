@@ -292,7 +292,7 @@
    "aven": [],
    "etapp": 6,
    "steg": 3,
-   "not": "Facit är enqueue, enqueueMany, get, list och requestCancel; två samtidiga klick ger ett jobb, och snabbkedja, tal och GPU-platser stryks."
+   "not": "Facit är enqueue, enqueueMany, get, list och requestCancel; två samtidiga klick ger ett jobb, och snabbkedja, tal och GPU-platser stryks. Strykningen av GPU-platserna väntar på ägarens ord: GPU-kedjan behålls tills han säger annat."
   },
   {
    "fil": "apps/admin/lib/studio-login-client.d.mts",

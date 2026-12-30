@@ -1,6 +1,6 @@
 # Etapp 5, steg 3: bolagets yta och chefens översikt (förplan)
 
-**Slutsats.** Åtta PR:er ger bolaget tre menyval (Spel, Rapport, Team) och chefen tre (Översikt, Bolag, Konton). Efter den första kan fyra byggas samtidigt. Skal, inloggning och knappar kommer från förplan 5.0. Allt går att klicka igenom med provkonton, innan mejlet är påslaget. Fyra små saker är kvar att lägga till i etapp 4 (avsnitt 4). Det som kan stoppa är scenen: *Nytt spel* (PR 3a) väntar på de tre låsta scenerna i förplan 5.1 PR 5a.
+**Slutsats.** Åtta PR:er och en liten uppföljning ger bolaget tre menyval (Spel, Rapport, Team) och chefen tre (Översikt, Bolag, Konton). Efter den första kan fyra byggas samtidigt. Skal, inloggning och knappar kommer från förplan 5.0. Allt går att klicka igenom med provkonton, innan mejlet är påslaget. Tre små saker är kvar att lägga till i etapp 4 (avsnitt 4). Det som kan stoppa är scenen: *Nytt spel* (PR 3a) väntar på de tre låsta scenerna i förplan 5.1 PR 5a.
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
 
@@ -9,7 +9,7 @@
 | Menyval för bolaget | 8 | 3 | mätt / räknat |
 | Sidor för bolaget | 8 vyer och 5 flikar per spelbord | 6 | mätt / räknat |
 | Sidor för chefen, utan studions och inloggningens | 12 | 9 | mätt / räknat |
-| Val för att lägga ut ett spel | går inte i dag | 4, alla förifyllda | läst / räknat |
+| Val för att lägga ut ett spel | går inte i dag | 6, alla förifyllda: dealer, bakgrund, bord, namn, språk och gräns | läst / räknat |
 | Klientfiler som skickar ändringar | 8 | 1 | mätt / räknat |
 | Rader i flyttlistan | – | 110 | räknat |
 
@@ -19,15 +19,15 @@ Skriven 29 december 2026 mot commit `09a3002b`, flyttlistan, målbilden, läsarn
 
 | Vem | Kan göra | Kan inte göra |
 |---|---|---|
-| Bolagets administratör | Välja en scen, ge spelet namn, språk och gräns och publicera. Pausa och öppna. Se rapporten. Bjuda in läsare och stänga av dem. | Häva Scouts paus, ta bort ett spel, utse en administratör |
+| Bolagets administratör | Välja dealer, bakgrund och bord, ge spelet namn, språk och gräns och publicera. Pausa och öppna. Se rapporten. Bjuda in läsare och stänga av dem. | Häva Scouts paus, ta bort ett spel, utse en administratör |
 | Bolagets läsare | Se spel, rapport och team | Ändra något |
-| Chefen | Se insats, utbetalning, resultat, rundor och aktiva spelare per bolag och valuta. Skapa bolag, tilldela scener, sköta team, öppna, pausa och ta bort spel, spärra spelare, bjuda in personal, se om spelet fungerar och kontrollera kortleken. | Publicera, eller ändra ett bolags val |
+| Chefen | Se insats, utbetalning, resultat, rundor och aktiva spelare per bolag och valuta. Skapa bolag, se och ta bort bolagets scener, sköta team, öppna, pausa och ta bort spel, spärra spelare, bjuda in personal, se om spelet fungerar och kontrollera kortleken. | Publicera, eller ändra ett bolags val |
 
 **Klickprovet när allt är inne**
 
-1. Logga in med provkontot för Scout, välj *Chef*. Skapa ett bolag och tilldela en scen.
+1. Logga in med provkontot för Scout, välj *Chef*. Skapa ett bolag och lägg till en scen i dess lista.
 2. Logga in med provkontot för bolaget. Det är administratör i både Provbolaget och Scout, så listan *Välj bolag* kommer först.
-3. Tryck *Nytt spel*: allt är ifyllt. Välj en av tre scener. Tryck *Publicera*.
+3. Tryck *Nytt spel*: allt är ifyllt. Välj dealer; bakgrund och bord följer scenen tills du byter dem. Tryck *Publicera*.
 4. Öppna bolagets lobbyadress i ett privat fönster. Spelet ligger där.
 5. Spela en hand (bordets klient). Ladda om chefens översikt: handen syns med rätt belopp i rätt valuta.
 6. Pausa spelet som chef. Det försvinner ur lobbyn, och bolaget ser *Pausat av Scout* utan knapp för att öppna.
@@ -41,7 +41,7 @@ Provkontona kommer ur 5.0 PR 2b och demospelen ur 5.2 PR 2b. Inget steg kräver 
 | 1 | Ett Scoutkonto går aldrig in i bolagets yta. Chefen ser samma tal på bolagets sida under *Bolag*. | I dag bär kundens yta länkar och undantag för intern personal. Då räcker en kaka per yta. Samma val som i 5.0. |
 | 2 | Bolagets inbjudan har inget rollval. Den som bjuds in blir läsare. | Etapp 4 låter inte bolagets administratör utse en annan. Ett rollval skulle ha ett enda svar. Texten säger att Scout lägger till fler administratörer. |
 | 3 | Chefens inbjudan till ett bolag har två roller. Förval: administratör för den första, sedan läsare. | Som i dag (`defaultInviteRole`) |
-| 4 | Chefen tilldelar scener på bolagets sida. Studions steg 5 gör det också, i etapp 6. | Målbilden säger inte var. Utan chefens lista kan inget nytt bolag publicera i etapp 5. |
+| 4 | Tilldelningen är inget eget steg. Den följer av att utvecklaren trycker *Lägg ut* i studions steg 5 och väljer ett eller flera bolag, med Scout förvalt. Chefens lista på bolagets sida visar scenerna och tar bort dem. **Tills steg 5 finns (etapp 6)** har listan också *Lägg till*, och chefens vy behåller rätten `scen.tilldela`. | Regel 2 om scen och bolag. Samma konto har båda vyerna, så två steg var ett för mycket. *Lägg till* är ledarens avgörande 30 december: utan knappen kan inget nytt bolag publicera i etapp 5. Knappen tas bort när *Lägg ut* finns. Underlag: [scen-och-bolag](../malbild/scen-och-bolag.md) |
 | 5 | *Ny spelare* i chefens yta byggs inte. | Spelaren registrerar sig själv på Scouts eller bolagets adress. Etapp 4 har ingen dörr för det, och det vore en väg till med startkredit. |
 | 6 | Sökpaletten byggs inte. | Tre menyval behöver ingen. Två av de fem felvända kopplingarna i flyttlistan försvinner med den. |
 | 7 | Inget diagrambibliotek. Dagens staplar ritas med vanlig SVG. | Ett diagram med högst 30 staplar motiverar inte ett nytt beroende. Tabellen under bär samma tal. |
@@ -52,8 +52,13 @@ Provkontona kommer ur 5.0 PR 2b och demospelen ur 5.2 PR 2b. Inget steg kräver 
 | 12 | Vanliga sidor i stället för en samlingssida med `[[...path]]`. | En okänd adress ger då 404 utan egen kod, och 5.0:s sidlista kan prövas mot filerna. Avviker från flyttlistans rad. |
 | 13 | Ingen `layout.tsx` läser uppgifter. Sidan skickar in bolagets namn, roll och meny till skalet i `delar/skal.tsx`. | Next kör inte om en layout vid varje byte av sida, så ett skydd där räcker inte. Grinden i 5.0 PR 2 nekar det. |
 | 14 | Varje sida och rutt under `[bolag]` går genom ett hjälpanrop, `medBolag(ratt, gor)`. | Det kör `bolagBakom` först och lämnar ut det prövade bolaget och läsbeviset. Utan beviset svarar ingen läsning av pengar, så en glömd prövning blir ett typfel. |
-| 15 | Bolaget ser märket *Demo* på en scen. Chefen ser hela meningen om rättigheter där scenen tilldelas. | Meningen hade stått på i stort sett varje scen (148 av 215 spår och 11 till, mätt och räknat). Bolaget kan ändå inte göra något åt den. Spärren för skarp drift ligger kvar i publiceringen. |
-| 16 | Scout lägger ut egna spel genom ett bolagskonto som är medlem i bolaget Scout. Ett konto kan vara medlem i flera bolag. | Scout är självt ett spelbolag i databasen, och inget hindrar ett medlemskap där (läst). Demokommandot lägger ut det första spelet åt Scout. Studions steg 5 tar över i etapp 6. |
+| 15 | Bolaget ser märket *Demo* på en scen. Chefen ser hela meningen om rättigheter i bolagets lista över scener. | Meningen hade stått på i stort sett varje scen (148 av 215 spår och 11 till, mätt och räknat). Bolaget kan ändå inte göra något åt den. Spärren för skarp drift ligger kvar i publiceringen. |
+| 16 | Scout lägger ut egna spel genom ett bolagskonto som är medlem i bolaget Scout. Ett konto kan vara medlem i flera bolag. | Scout är självt ett spelbolag i databasen, och inget hindrar ett medlemskap där (läst). Demokommandot lägger ut det första spelet åt Scout. Studions steg 5 tar över i etapp 6: hos Scout öppnas då ett spel direkt, hos andra bolag hamnar scenens dealer, bakgrund och bord bland deras val. |
+| 17 | En ändrad scen följer med i alla spel som visar den, vid nästa runda. Ingen trycker en gång till. | Regel 4. Det gamla krävde ett tryck per spelbord, och planen hade flyttat samma tryck till bolaget. Ett spel kan då gå från 3D till film, och bolaget ser märket *3D* eller *Film* på kortet. När scenen får en ny version skriver samma transaktion en ny spelversion per spel, och bolagets val följer med (ledarens avgörande 30 december). Koden kommer i etapp 6, tillsammans med *Lägg ut*, för etapp 5 sparar inga scener. |
+| 18 | En återkallad scen stoppar bara nya val. Publiceringen nekar ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. | Regel 3. Ett spel som redan använder dealern, bakgrunden eller bordet fortsätter och kan få nya versioner, till exempel ny gräns eller nytt språk. Annars låses spelet tyst. |
+| 19 | Bolagets valuta visas inte som ett val så länge allt är demokrediter. Ett nytt bolag får Scouts valuta. | Regel 3. Ett fel val stänger ute Scouts spelare och går inte att byta. Ett val med ett svar är inget val. |
+| 20 | Inga versioner, id:n eller filnamn visas för bolaget eller chefen. | Regel 6. Adressen bildas ur namnet (avgörande 11), och ordet *version* läggs i ordlistan av 5.0 PR 2. |
+| 21 | Bolaget väljer dealer, bakgrund och bord var för sig, med bild. Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras. Småval som sko och slask ligger under *Fler val*, som regel 1 säger. | Regel 3, med ny lydelse efter ägarens svar 30 december. Valen räknas ur de scener bolaget har tilldelats, med läsningen av valen i 5.1 F7. Inga nya tabeller: spelversionen får två kolumner som får vara tomma, och tomt betyder scenens egen (etapp 4 steg 5 del D). Senare, inte i etapp 5, kan bolaget skapa en egen dealer. |
 
 ## 2. Skärmar, en rad var
 
@@ -65,7 +70,7 @@ Alla nya sökvägar ligger i `ytor/webb`. `G/` är gamla koden `apps/admin/`, `c
 |---|---|---|---|---|
 | Välj bolag | Bara vid fler än ett bolag; annars direkt in. Provkontot har två | `G/components/partner/partner-workspace.tsx` | `cas/visningen/components/ui/item.tsx` | `page.tsx` |
 | **Spel** (start) | Lobbyadress med *Kopiera*. Ett kort per spel: stillbild, namn, *Öppet* eller *Pausat*, märket *3D* eller *Film*, rundor 7 dagar. Knapp: *Nytt spel* | `G/components/partner/views/rooms.jsx` | `cas/visningen/components/borden-vy.tsx:86-125` (kortet) | `[bolag]/page.tsx` |
-| **Nytt spel, Ändra spel** | Scen (tre att välja på, med bild och märket *Demo*), namn, språk, gräns. Kortet i lobbyn bredvid, som spelaren ser det. Knapp: *Publicera* | `G/components/table-card.tsx`, `G/lib/rooms/table-card.mjs` | `cas/visningen/components/spelbolag-vy.tsx:96-111` (valrader), `cas/studion/sidor/components/ui/` | `[bolag]/nytt/page.tsx`, `[bolag]/spel/[spel]/page.tsx` |
+| **Nytt spel, Ändra spel** | Tre rader med bilder: dealer, bakgrund och bord, med märket *Demo*. Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras. Sedan namn, språk och gräns, alla ifyllda. Kortet i lobbyn bredvid, som spelaren ser det. Knapp: *Publicera* | `G/components/table-card.tsx`, `G/lib/rooms/table-card.mjs` | `cas/visningen/components/spelbolag-vy.tsx:96-111` (valrader), `cas/studion/sidor/components/ui/` | `[bolag]/nytt/page.tsx`, `[bolag]/spel/[spel]/page.tsx` |
 | **Rapport** | Insats, utbetalning, resultat, rundor. Staplar per dag. Tabell per spel. 7 eller 30 dagar | `G/components/partner/views/reports.jsx`, `report-figures.mjs` | `cas/visningen/components/spelbolag-vy.tsx:69-81` (talraden) | `[bolag]/rapport/page.tsx` |
 | **Team** | Namn, roll, läge. Bjud in, stäng av, släpp in | `G/components/partner/views/team.jsx` | `item.tsx` | `[bolag]/team/page.tsx` |
 
@@ -73,7 +78,8 @@ Förval för ett nytt spel:
 
 | Fält | Förval |
 |---|---|
-| Scen | Den senast tilldelade; den enda om det bara finns en |
+| Dealer | Dealern i den senast tilldelade scenen; den enda om det bara finns en |
+| Bakgrund och bord | Scenens egna, tills bolaget byter dem |
 | Namn | Scenens namn |
 | Språk | Språket i bolagets senaste spel, annars svenska |
 | Gräns | *Mellan*, 5 till 2 000 (läst i `packages/presentation/contracts/room-game-config.mjs:7-8`). De andra är *Låg*, 1 till 500, och *Hög*, 100 till 25 000. |
@@ -84,8 +90,8 @@ Förval för ett nytt spel:
 |---|---|---|---|---|
 | **Översikt** (start) | Fyra tal med förändring, aktiva spelare, andel från Scouts spelare. Tabell per bolag, störst insats först. *Väntar*. En rad om spelet fungerar. Rutorna finns med streck från 5.0 PR 3a | `G/components/partner/views/overview.jsx`, `G/components/admin/admin-overview.mjs` | Talraden, `cas/studion/sidor/components/ui/Section.tsx` | `page.tsx` |
 | **Bolag** | Namn, läge, öppna spel, resultat 7 dagar. Knapp: *Nytt bolag* | `G/app/admin/companies/page.tsx` | `item.tsx` | `bolag/page.tsx` |
-| Nytt bolag | Namn, adress (ur namnet), valuta (förval: Scouts) | `G/components/admin/company-new-form.tsx` | `TextField.tsx`, `Select.tsx` | `bolag/nytt/page.tsx` |
-| Bolaget | Samma rapport som bolaget ser, plus andel från Scouts spelare. Spelen med öppna, pausa, ta bort. Scenerna bolaget får använda | `G/app/admin/companies/[id]/page.tsx`, `reports.jsx` | `borden-vy.tsx` | `bolag/[bolag]/page.tsx` |
+| Nytt bolag | Namn och adress (ur namnet). Valutan är Scouts och visas inte som ett val så länge allt är demokrediter | `G/components/admin/company-new-form.tsx` | `TextField.tsx`, `Select.tsx` | `bolag/nytt/page.tsx` |
+| Bolaget | Samma rapport som bolaget ser, plus andel från Scouts spelare. Spelen med öppna, pausa, ta bort. Scenerna bolaget har fått, med *Ta bort*, och *Lägg till* tills studions steg 5 finns | `G/app/admin/companies/[id]/page.tsx`, `reports.jsx` | `borden-vy.tsx` | `bolag/[bolag]/page.tsx` |
 | Bolagets team | Som bolagets, men med rollval | `G/components/admin/company-team-panel.tsx` | `item.tsx` | `bolag/[bolag]/team/page.tsx` |
 | Bolagets inställningar | Namn. Stäng bolaget tills vidare. Journal. Ta bort | `G/components/admin/company-settings-cards.tsx` | `Section.tsx`, `Dialog.tsx` | `bolag/[bolag]/installningar/page.tsx` |
 | Kontrollera kortleken | Nås från bolagets spel. En rad per kortlek med ett svar i klartext, och en fil att hämta | `G/app/admin/system/page.tsx:53-69` | `item.tsx` | `spelintegritet/page.tsx` |
@@ -107,13 +113,13 @@ Förval för ett nytt spel:
 
 | Används | Används inte |
 |---|---|
-| Spel, scen, språk, gräns, öppet, pausat | Spelbord, paket, tilldelning, materialval, insatsprofil, revision |
+| Spel, scen, språk, gräns, öppet, pausat | Spelbord, paket, tilldelning, materialval, insatsprofil, revision, version |
 | Insats, utbetalning, resultat | Netto, omsättning, ledger |
 | Administratör, läsare | Behörighetskoder och konto-id |
-| *Demo* för bolaget. För chefen, där scenen tilldelas: *Rättigheterna till rörelserna är inte klara. Får bara användas med demokrediter.* | `unclear` |
+| *Demo* för bolaget. För chefen, i bolagets lista över scener: *Rättigheterna till rörelserna är inte klara. Får bara användas med demokrediter.* | `unclear` |
 | *Kontrollera kortleken* | Skobevis, åtagande, spelintegritet |
 
-Orden till höger läggs i den gemensamma ordlistan (`visning/utseende/ordlista.ts`, 5.0 PR 1), som ett prov läser.
+Orden till höger läggs i den gemensamma ordlistan (`visning/utseende/ordlista.ts`, 5.0 PR 1), som ett prov läser. Ordet *version* kommer med 5.0 PR 2. Chefens knappar heter därför *Lägg till* och *Ta bort*, aldrig *Tilldela*.
 
 En rad överst i rapporten och översikten säger *Allt spel är med demokrediter.* Den stryks den dag det inte stämmer.
 
@@ -290,7 +296,7 @@ Två regler ur etapp 4 som är lätta att missa i en rutt:
 - `sattSpelarstatus` läser inte om aktören. Rutten anropar `lasOmAktor(tx, aktor)` **efter** den, annars rullar `skyddad()` tillbaka och svarar 503.
 - `provaBorttagning` tar lås. Förkontrollen är därför en `POST` med `slag: 'skriv'`, fast den bara läser.
 
-### Beställningen till etapp 4 är inlagd, utom D9, D11, D12 och D13
+### Beställningen till etapp 4 är inlagd, utom D9, D12 och D13
 
 | Nr | Steg | Vad | Så står det nu | PR |
 |---:|---:|---|---|---:|
@@ -303,10 +309,12 @@ Två regler ur etapp 4 som är lätta att missa i en rutt:
 | D7 | 4 | Skicka en inbjudan igen | `bjudIn` ger ett nytt `Brev` för en öppen inbjudan | 2 |
 | D8 | 6, 7 | Skobevis per spel | `lasBordForSpel(db, spelId, nr?)` räcker, eftersom ett spel har ett bord. Svaret för en sko är `Skoredovisning` i kontraktet. Listan saknas, se D12 | 7 |
 | D9 | 5 | **Ny:** `lasSpelnamn(tx: Tx, bevis: Lasbevis, gameIds): Promise<ReadonlyMap<string, string>>`, också för borttagna spel | **Saknas.** Rapporten och historiken bär bara spelets id, och listorna visar inte borttagna spel. Annars står *Borttaget spel* på raden, och pengarna stämmer ändå | 4 |
-| D10 | 2 | Gränser och tider i hela ören, med samma fältnamn som `Granser` och `Tider` | `spelgranser(niva)` och `speltider()`, beställda av steg 2 och annars gjorda i steg 6 del 0. De finns inte i koden för steg 2 ännu (läst klockan 21.20). Ytan läser bara talen för att visa dem; `provaRegler` hämtar dem själv | 3a |
-| D11 | 2 | **Ny:** nivåernas namn är *Låg*, *Mellan* och *Hög* | **Saknas.** Koden har *Casual*, *Privé* och *High* i `gransnivaer.ts`. Tre ord och en rad i provet. Annars står namnen i `texter/spelbolag/nytt.ts` | 3a |
+| D10 | 2 | Gränser och tider i hela ören, med samma fältnamn som `Granser` och `Tider` | `spelgranser(niva)` och `speltider()`. Båda ligger på `main` (30 december, läst i `spel/blackjack/kontrakt`). Ytan läser bara talen för att visa dem; `provaRegler` hämtar dem själv | 3a |
+| D11 | 2 | Nivåernas namn är *Låg*, *Mellan* och *Hög* | Gjort, och inne på `main` (30 december) | 3a |
 | D12 | 6, 7 | **Ny:** listan över bordets skor i svaret: `Skobevissvar = { skor: readonly { skoId; commitment; oppnad; stangd }[]; vald: Skoredovisning \| null }`. Utan `?sko=` är `vald` `null`. `tolkaSkoredovisning` prövar hela svaret | **Saknas.** Rutten kräver en skos id, och bara spelservern får läsa `play.shoes`, så ytan kan aldrig få veta vilka skor som finns. Gamla svaret hade listan. `lasSkounderlag` läser den redan. Annars stryks kontrollen av kortleken ur PR 7 | 7 |
 | D13 | 6 | **Ny:** `provaRegler` går in först i steg 6, i en egen liten PR med kontraktets typer (samma beställning som B10 i förplan 5.2) | Står i steg 6 del D. Annars väntar hela *Nytt spel* på spelbordet | 3a |
+
+**Bolagets val av bakgrund och bord** är ingen beställning härifrån. Det är ledarens avgörande 30 december och står i etapp 4:s plan: `publish.game_versions` får två kolumner som får vara tomma, `background_id` och `table_design_id`, i databasfil `032` (steg 5 del D). Tomt betyder scenens egen. Inga nya tabeller. Dörren som publicerar prövar att bakgrunden och bordet finns i någon scen som bolaget är tilldelat och som inte är återkallad, och samma villkor för bordets form som regel 5. Ett spel som redan använder dem får behålla dem.
 
 **Skobeviset för chef och bolag.** Ledaren avgjorde 29 december att målbilden (rad 426) gäller: bolaget får läsa skobeviset för sina egna bord, genom ytan `operator` i kanalens krav. Chefens vy byggs först. Bolagets läsning läggs i samma PR, med ett prov att ett annat bolags bord nekas. Där planen nedan säger bara chefen gäller det här stycket.
 
@@ -315,7 +323,7 @@ Två regler ur etapp 4 som är lätta att missa i en rutt:
 | Från | Vad | Behövs av PR |
 |---|---|---:|
 | 5.0 PR 1, 6a och 6b | `visning/utseende`: knapp, fält, märke, sektion, listrad, lägen (PR 1), nyckeltal, **tabell**, segment, flikar (PR 6a), dialog, Bekräfta, rullista, kvitto (PR 6b) | 1 (PR 1 och 6a), 2 till 6 (PR 6b) |
-| 5.1 F7, `innehall/scener/lagring.ts` | **Bolaget:** `lasScenval(db, sceneIds)`; en tom lista ger ett tomt svar. **Chefen:** `lasAllaScener(db)`, som bolagets sidor aldrig får anropa. Båda ger `{ sceneId; version; namn; slag; stillbild; rattighet }` för senaste godkända version, aldrig person eller underlag | 1, 2, 3a |
+| 5.1 F7, `innehall/scener/lagring.ts` | **Bolaget:** `lasScenval(db, sceneIds)`; en tom lista ger ett tomt svar. **Chefen:** `lasAllaScener(db)`, som bolagets sidor aldrig får anropa. Båda ger `{ sceneId; version; namn; slag; stillbild; rattighet }` för senaste godkända version, aldrig person eller underlag. ***Nytt spel*:** läsningen av valen, bredvid `lasPublikScen`, som räknar upp dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild. Det är samma läsning som spelets meny använder (5.2 PR 6b) | 1, 2, 3a |
 | 5.1 PR 5a, `innehall/scener` | `lasScenunderlag(db, sceneId, version)` och `provaScen(underlag, { handlingar, tider })`, som ger `Scenprov` med `brister`. Handlingarna kommer ur `kontrakt/handlingar` | 3a |
 | 5.1 PR 5a, startinnehållet | Tre låsta scener med samma docka men olika rum och filt. Filmdealern (5.1 PR 8) blir den fjärde. Till dess används fixturens två scener i proven | 3a |
 | 5.1 F8 | Bordets räknade tider, före det första spelet bolaget lägger ut. Annars fryser spelet en giv på 52 s | 3a |
@@ -329,11 +337,11 @@ Två regler ur etapp 4 som är lätta att missa i en rutt:
 
 1. Rutten är `skyddad()` och öppnar transaktionen. `medBolag` prövar bolaget och rätten.
 2. Nytt spel: `skapaSpel`. Var begäran en upprepning är allt redan gjort, eftersom stegen ligger i samma transaktion. Då svarar rutten med spelet som det står.
-3. Scenen läses och prövas mot speltypens krav (`provaScen`).
-4. `provaRegler({ sprak, forval })` hämtar gränser och tider själv och ger ett `Regelprov`. Sedan `publiceraVersion` med regelprovet och scenprovet. Webbläsaren skickar nivåns namn, aldrig ett belopp eller en tid. Ändrat namn: `bytNamn`.
+3. Scenen bakom den valda dealern läses och prövas mot speltypens krav (`provaScen`).
+4. `provaRegler({ sprak, forval })` hämtar gränser och tider själv och ger ett `Regelprov`. Sedan `publiceraVersion` med regelprovet, scenprovet och bolagets val av bakgrund och bord, där tomt betyder scenens egen. Dörren prövar att bakgrunden och bordet finns i en scen som bolaget är tilldelat och som inte är återkallad, och att bordets form passar. Webbläsaren skickar nivåns namn, aldrig ett belopp eller en tid. Ändrat namn: `bytNamn`.
 5. Nytt spel: `sattLage` till öppet. Ett pausat spel förblir pausat.
 
-Bolaget ser aldrig versionsnummer. Har scenen fått en nyare godkänd version visar spelet *Scenen är uppdaterad. Publicera för att visa den.*
+Bolaget ser aldrig versioner, id:n eller filnamn. Ändras scenen följer alla spel som visar den med vid nästa runda, och ingen publicerar en gång till. Ett spel kan då gå från 3D till film, och bolaget ser det på kortets märke *3D* eller *Film*. När scenen får en ny version skriver samma transaktion en ny spelversion per spel, och bolagets val följer med. Koden för det kommer i etapp 6, tillsammans med *Lägg ut* (omkring 80 rader med prov, skattat). En återkallad scen stoppar bara nya val: `publiceraVersion` nekar ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. Ett spel som redan använder dem får behålla dem och kan få nya versioner. Felkoden är `scen_ej_tilldelad`, också för bakgrund och bord (etapp 4:s förplan, avsnitt 2.9).
 
 ### Så tas ett bolag bort
 
@@ -349,9 +357,9 @@ Etapp 4 gör det i två dörrar i publiceringen. `provaBolagsborttagning` ger na
 |---|---|
 | Åtkomst, beslutet | **S** Varje rad i `sidor.ts` och varje `rutt.ts` mot fel yta, fel bolag, avstängt bolag, läsare och utloggad, som en ren funktion. En rutt utan `rutt.ts` bredvid sig fäller provet. |
 | Främmande bolag | **S** Bolag A mot bolag B:s spel, rapport och team ger samma svar som ett okänt bolag, och svaret bär inget om B. Provet kör `medBolag` med en databas, inte bara tabellen. |
-| Scenval | **S** Kan bolagets tilldelningar inte läsas visas *Kunde inte läsas* och ingen scen. Bolagets kod anropar aldrig `lasAllaScener`. |
+| Scenval | **S** Kan bolagets tilldelningar inte läsas visas *Kunde inte läsas* och inga val. Dealers, bakgrunder och bord kommer bara ur bolagets tilldelade scener. Bolagets kod anropar aldrig `lasAllaScener`. |
 | U6 | **S** Chefens rutter kan inte publicera eller byta namn |
-| Publicering | **S** Två klick med samma nyckel ger ett spel. En återkallad scen ger nej. Ett fel i sista steget lämnar varken spel, version eller journalrad. |
+| Publicering | **S** Två klick med samma nyckel ger ett spel. En dealer, en bakgrund eller ett bord som bara finns i återkallade scener ger nej som nytt val, men ett spel som redan använder dem får sin nya gräns eller sitt nya språk. En bakgrund eller ett bord ur en scen som bolaget inte är tilldelat ger nej. Ett fel i sista steget lämnar varken spel, version eller journalrad. |
 | Rapport | Två valutor ger två block och ingen summa. En okänd valuta i adressen ger förvalet. 30 dagar jämförs med 30 före. Hela ören: 12 345 blir 123,45. |
 | Oläst | **S** Rollen `webb` förlorar läsrätten på en tabell i provdatabasen. Bara den rutan säger *Kunde inte läsas*, aldrig 0 och aldrig *Inget väntar*, och resten av översikten står kvar. Ett påhittat fel räcker inte: ett riktigt databasfel förgiftar hela sin transaktion. |
 | Översikt | Chefens tal är lika med summan av `settlements` för samma period, för två bolag, två valutor och Scouts spelare hos ett annat bolag. Aktiva totalt är inte summan per bolag. |
@@ -393,18 +401,19 @@ Rader med prov, skattade. Gränsen är 1 500 rader per PR.
 
 | PR | Namn | Det man ser | Beror på | Rader (skattat) |
 |---:|---|---|---|---:|
+| U | Uppföljning efter ledet 5.0 PR 6a, F2 och 6b | *Nytt spel* i visningen (`/visning/nytt-spel`) byggs i ledet med en scen att välja. Uppföljningen ger den de tre raderna med bilder: dealer, bakgrund och bord, med scenen som förval. Påhittade uppgifter och ingen dörr | 5.0 PR 6b | Liten, inte skattad |
 | 1 | De första riktiga sidorna | Chefen ser riktiga bolag. Bolaget ser sina spel och sin lobbyadress, utan att kunna ändra. `medBolag`, `delar/las.ts` och de nya felkoderna | 5.0 PR 3a och 6a, 5.1 F7, 5.2 PR 2, etapp 4 steg 3 och 5 | 1 000 |
-| 2 | Chefen tar in ett bolag | Nytt bolag, tilldela scen, bjud in. Team i båda ytorna. | 1, 5.0 PR 6b | 1 150 |
-| 3a | **Bolaget lägger ut ett spel** | *Nytt spel* med fyra förifyllda val, tre scener och *Publicera*. Spelet syns i lobbyn. | 1, 5.0 PR 6b, **5.1 PR 5a**, 5.1 F8, D10, D11, D13 | 950 |
-| 3b | Bolaget ändrar ett spel | Ändra, byt namn, pausa och öppna. *Scenen är uppdaterad* | 3a | 550 |
+| 2 | Chefen tar in ett bolag | Nytt bolag, utan val av valuta. Bolagets scener: se, ta bort och, tills studions steg 5 finns, lägg till. Bjud in. Team i båda ytorna. | 1, 5.0 PR 6b | 1 150 |
+| 3a | **Bolaget lägger ut ett spel** | *Nytt spel* med tre rader med bilder (dealer, bakgrund och bord), namn, språk och gräns ifyllda, och *Publicera*. Spelet syns i lobbyn. | 1, 5.0 PR 6b, 5.1 F7 (läsningen av valen), **5.1 PR 5a**, 5.1 F8, D13 och kolumnerna för bolagets val (etapp 4 steg 5 del D). D10 och D11 är inne | 950, skattat före de tre raderna |
+| 3b | Bolaget ändrar ett spel | Ändra, byt namn, pausa och öppna. Ingen text om en uppdaterad scen, för spelen följer scenen själva | 3a | 520 |
 | 4 | Ekonomin | Bolagets rapport och chefens översikt med *Väntar* | 1, 5.0 PR 6b, D9 | 1 250 |
 | 5 | Konton | Spelare med sök, spärr och händelser. Personal. | 1, 5.0 PR 6b | 700 |
 | 6 | Chefens kontroll | Öppna, pausa och ta bort spel. Stänga och ta bort bolag. Journal. | 2 | 700 |
 | 7 | Drift och kortleken | Driftraden, *Kontrollera kortleken* per spel, och hela klickprovet i CI | 3b, 4, 6, etapp 4 steg 7 (D12), 5.2 PR 4a | 350 |
 
-Summa omkring 6 650 rader (skattat).
+Summa omkring 6 620 rader (skattat), utan uppföljningen.
 
-**Samtidigt:** först 1. Sedan 2, 4 och 5 på en gång, och 3a när 5.1 PR 5a och `provaRegler` är inne. Sedan 3b och 6, sist 7. PR 3a väntar inte på 2, eftersom demokommandot har tilldelat Provbolaget scener. Formuläret i PR 3a kan skrivas och provas mot fixturens scener före 5.1 PR 5a.
+**Samtidigt:** uppföljningen går direkt efter 5.0 PR 6b och väntar inte på etapp 4. Av de åtta går först 1. Sedan 2, 4 och 5 på en gång, och 3a när 5.1 PR 5a och `provaRegler` är inne. Sedan 3b och 6, sist 7. PR 3a väntar inte på 2, eftersom demokommandot har tilldelat Provbolaget scener. Formuläret i PR 3a kan skrivas och provas mot fixturens scener före 5.1 PR 5a.
 
 **Så krockar de inte**
 - `app/chef/bolag/[bolag]/page.tsx` ändras av PR 2, 4 och 6. PR 1 lägger därför tre sektioner som egna filer (`scener.tsx`, `resultat.tsx`, `spel.tsx`), och varje PR fyller sin.
@@ -423,26 +432,28 @@ S är sannolikhet och P påverkan, 1 till 5 (skattning).
 | Nr | Risk | S | P | Vad planen gör |
 |---:|---|---:|---:|---|
 | 1 | Scenen blir sen: PR 3a väntar på `provaScen` och de låsta scenerna ur 5.1 PR 5a | 3 | 3 | Formuläret byggs mot fixturens scener. Demokommandot (5.2 PR 2b) har redan lagt ut två spel i lobbyn, så inget annat väntar |
-| 2 | Mejlet är inte påslaget. Då kan ingen inbjuden välja lösenord | 3 | 3 | Alla ytor går att prova med provkontona. Ägarens ja behövs först när en riktig person ska bjudas in. Tills dess sägs *Inbjudan är sparad, men mejlet gick inte iväg* med *Skicka igen*. Länken visas aldrig på skärmen. |
+| 2 | Mejlet är inte påslaget. Då kan ingen inbjuden välja lösenord | 3 | 3 | Alla ytor går att prova med provkontona. Mejlet går troligen genom Resend (enligt ägaren 30 december, inte läst mot tjänsten). Kontot läses före 5.0 PR 3b, och inget nytt konto behövs. Nyckel och avsändare läggs i webbens inställningar innan en riktig person bjuds in. Tills dess sägs *Inbjudan är sparad, men mejlet gick inte iväg* med *Skicka igen*. Länken visas aldrig på skärmen. |
 | 3 | Ett belopp visas fel med faktor 100, eller en oläst källa ser ut som noll | 2 | 5 | En enda formaterare. Provet jämför skärmens tal med summan i databasen. |
 | 4 | Ett bolag ser ett annat bolags tal. Bolaget står i adressen, inte i sessionen | 1 | 5 | Rapportens dörrar kräver ett läsbevis, och det fås bara genom att bolaget prövas (`medBolag`). Provet kör bolag A mot bolag B på varje rutt |
 | 5 | Utseende, inloggning (5.0) eller scenlistan blir sena eller får andra namn | 4 | 3 | Filnamnen följer 5.0. Bara PR 1 rör inloggningen. Logiken byggs före. |
-| 6 | En ny valuta gör bolaget obrukbart för Scouts spelare, och valutan går inte att byta | 3 | 3 | Förvalet är Scouts valuta. Formuläret säger följden: *Scouts spelare kan bara spela hos bolag med samma valuta.* |
+| 6 | En ny valuta gör bolaget obrukbart för Scouts spelare, och valutan går inte att byta | 1 | 3 | Fältet visas inte så länge allt är demokrediter, och ett nytt bolag får Scouts valuta. Den dag en annan valuta behövs kommer fältet tillbaka med följden utskriven: *Scouts spelare kan bara spela hos bolag med samma valuta.* |
 | 7 | En handling utförs i verkligheten men svaret kommer inte fram, och någon trycker igen | 3 | 3 | Samma nyckel vid omförsök. Inget sker av sig självt. |
 | 8 | Dygnet räknas i UTC, så en hand strax efter midnatt hamnar på dagen före | 4 | 1 | En rad i rapporten: *Dygnet byter klockan 01, på sommaren 02.* |
-| 9 | Bolaget väljer en scen med oklar rättighet i skarp drift | 2 | 4 | Märket *Demo* syns i valet, och chefen läser hela meningen när scenen tilldelas. Spärren för skarp drift ligger i publiceringen, inte här. |
+| 9 | Bolaget väljer en dealer, en bakgrund eller ett bord ur en scen med oklar rättighet i skarp drift | 2 | 4 | Märket *Demo* syns i valet, och chefen läser hela meningen i bolagets lista över scener. Spärren för skarp drift ligger i publiceringen, inte här. |
 
 **Lämnas till etapp 6**
 
 | Vad | Skäl |
 |---|---|
-| Studions steg 5 lägger ut och tilldelar med samma funktioner i `grund/publicering`, också åt Scout | Studion får inte läsa `ytor/webb`, så den får sin egen motsvarighet till `publicera.ts` |
+| Studions steg 5: utvecklaren trycker *Lägg ut* en gång och väljer ett eller flera bolag, med Scout förvalt. Låsning och tilldelning sker av sig själva, med samma funktioner i `grund/publicering`. Chefens *Lägg till* tas då bort | Studion får inte läsa `ytor/webb`, så den får sin egen motsvarighet till `publicera.ts`. `tilldelaScen` tar flera bolag, och utvecklarens vy har rätten att tilldela (etapp 4:s `dorrar.md`) |
+| En ändrad scen följer med i alla spel vid nästa runda | Samma transaktion som ger scenen en ny version skriver en ny spelversion per spel, och bolagets val följer med. Byggs med *Lägg ut*, omkring 80 rader med prov (skattat). Etapp 5 sparar inga scener, så inget kan ändras än |
+| Bolaget skapar en egen dealer | Senare, inte i etapp 5 (ägarens svar 30 december). *Skapa dealer* öppnas för bolagets utvecklare, och en egen dealer är en scen som bara det bolaget är tilldelat. Kommer efter 6.8 |
 | Scener med egna filmade dealrar i bolagets lista | Den neutrala filmdealern kommer redan i 5.1 PR 8, som fjärde scen. Resten kommer ur studion |
-| Spel som pausats för att en person raderats | Texten *Pausat: dealern är borttagen. Välj en ny scen.* Läget finns redan i dörren. |
+| Spel som pausats för att en person raderats | Texten *Pausat: dealern är borttagen. Välj en ny dealer.* Läget finns redan i dörren. |
 | Skilda konton för chef och utvecklare | Rollerna finns i databasen men delas inte ut |
 
 **Lämnas till etapp 7:** bokföringskontrollen (`kontrolleraBocker`) som en del av raden *Drift*, och en återställning av databasen före riktiga spelare. **Lämnas helt:** eget tema, API-nycklar, demolänkar, engelska i ytorna, export av rapporten, *Ny spelare* och längre perioder än 30 dagar.
 
-**Director och OpenClaw får ingen plats i chefens yta.** OpenClaw är motorn för dealerns prat, och Director förmedlar mellan spelet och den. Inget i etapp 5 behöver dem. Kommer talet tillbaka blir det en egen modul i `tjanster/`, och då väljs också var den körs. Ägaren pausade båda den 29 december; bara diskarna kan kosta, 0,25 USD i månaden var (enligt driftregistret). Radera inget av dem i etapp 7 utan att ha frågat honom igen.
+**Director och OpenClaw får ingen plats i chefens yta.** OpenClaw är motorn för dealerns prat, och Director förmedlar mellan spelet och den. Inget i etapp 5 behöver dem. Kommer talet tillbaka blir det en egen modul i `tjanster/`, och då väljs också var den körs. En regissör utifrån får sin dörr efter etapp 6, och då avgörs om tjänsten är Sprites 2 eller OpenClaw (ledarens avgörande 30 december). Ägaren pausade båda den 29 december; bara diskarna kan kosta, 0,25 USD i månaden var (enligt driftregistret). Radera inget av dem i etapp 7 utan att ha frågat honom igen.
 
 **Avvikelser från flyttlistan att godkänna:** avgörande 1, 2, 5, 6, 9, 12 och 13. 1 och 6 är samma val som i 5.0.

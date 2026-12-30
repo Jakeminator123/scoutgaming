@@ -3,6 +3,8 @@
 > **[dorrar.md](dorrar.md) gäller före den här planen.** Texten är rättad mot den: aktören i stället för ett sessions-id, `lasAktuellVersion`, uppgraderingen genom `skyddad`, felkodernas lista, stängningens skäl, och att `050` utgår.
 >
 > **Rättad efter kritiken:** `behorig` har fyra utskrivna nej före sessionen, det globala låset tas av lagret, provet av kommandot mot databasen ligger i spelservern, del 0 är delad i 0a och 0b, och inget prov skrivs avslaget. Skyddsnätets nummer här är D4, D9 (serverns del), D13, D14, D15 och O2; hela listan står i `dorrar.md`, avsnitt 7.
+>
+> **Rättad 30 december** mot kvittona från del 0a, B och C, som ligger på `main`: `ws` 8.23.4, `x-vercel-*` i tvätten, tak i spelserverns anslutning, provet av slumpens källa, tjänstens namn hos Render och raden i `granser.json`. Den byggda delens egen plan är `steg-7-a/plan.md`.
 
 Läget: planen är skriven mot den gamla koden i `facit` och stommen i `main`. Signaturerna i avsnitt 3.6 är stämda mot de andra stegen i `dorrar.md`. Förkortningar: `ROOM/` = `services/game/shared-room/`, `BJ/` = `services/game/games/blackjack/`, `CLOUD/` = `ops/cloud/`, `TR/` = `packages/server-transport/`, `T/` = `test/`.
 
@@ -20,7 +22,7 @@ Läget: planen är skriven mot den gamla koden i `facit` och stommen i `main`. S
 | 8 | Bordets adress (`/<bolag>/<spel>/<namn>`) når aldrig spelservern. | Målbilden säger att adressformen ska skickas in utifrån. Det behövs inte: bordssidan ligger i `ytor/webb` och ingen HTML kommer från spelservern. Avvikelse från målbildens rad om `platform-routing`. |
 | 9 | `coreSha` räknas i `tjanster/spelserver/karnsumma.ts`. | Den läser filer, och det får varken `karna` eller `kontrakt` göra. `tjanster` ska inte läsa `verktyg`. |
 | 10 | Ingen ny tabell. `tjanster/` äger inga tabeller och har ingen SQL. | Regel 4. |
-| 11 | `ws` 8.22.0 i båda tjänsterna, låst i rotens låsfil. | Transportens version är den nyare av dagens två (8.21.3 och 8.22.0). |
+| 11 | `ws` 8.23.4 i båda tjänsterna, låst i rotens låsfil. Beroendet är inne på `main`. | 8.22.0, som planen först sa, har en känd sårbarhet (`npm audit`, hög allvarlighet, 8.0.0 till 8.22.2). Skyddet i 8.23.4 gäller bara när `ws` svarar själv på ping, så tjänsternas egna tak behövs ändå. |
 | 12 | `skyddad` svarar 204 när en uppgradering får släppas in, och `anslutning.ts` gör sedan handslaget. Allt annat skrivs ut som ett nekat handslag. | En `Response` kan inte ha status 101: Node kastar RangeError (provat). Så går också anslutningen genom samma dörr som alla rutter. |
 | 13 | Stängning 1008 bär ett skäl ur en fast lista: `utloggad`, `spelet_stangt`, `spelaren_stangd`, `nekad`. | Etapp 5 behöver veta vilken ruta spelaren ska se. Ett annat bolags spelare får alltid `nekad`. |
 | 14 | Spelservern skapar aldrig bordets rad. | Den skapas av `040` i steg 6 när spelet får sin första version. |
@@ -75,7 +77,7 @@ Läget: planen är skriven mot den gamla koden i `facit` och stommen i `main`. S
 | `rutter.ts` | Alla vägar, var och en skapad med `skyddad(...)` eller `oppen(...)` |
 | `spellista.ts` | En post per speltyp; enda filen som importerar `@scout/spel-*` |
 | `miljo.ts` | Prövar varje variabel och stoppar med dess namn, aldrig värdet |
-| `startkontroll.ts` | Databasens version, rollen, TLS och utkorgens tabeller, innan den publika porten öppnas |
+| `startkontroll.ts` | Databasens version, rollen, TLS och utkorgens tabeller, innan den publika porten öppnas. Prövar också att spelserverns egen databas är den som utrullningen prövade. |
 | `logg.ts` | Tillåtna loggrader med typade fält och tak per timme |
 | `avstangning.ts` | Ordningen körning, HTTP, databas, med tider och `closeGateway` |
 | `karnsumma.ts` | `coreSha` över de filer som avgör spelet |
@@ -84,7 +86,7 @@ Läget: planen är skriven mot den gamla koden i `facit` och stommen i `main`. S
 | `kanal/tilltrade.ts` | Session, bord, spel, bolag och spelare blir en bindning; prövas före, efter och under lås |
 | `kanal/kommando.ts` | Prövar kroppen, anropar tjänsten och översätter felkoder |
 | `kanal/http.ts` | Bryggan mellan Nodes anrop och `Request`/`Response`, med avbrott och 413 |
-| `kanal/anslutning.ts` | Bordets anslutning: exakt väg, värd, ursprung och kaka; 101 efter tillträde |
+| `kanal/anslutning.ts` | Bordets anslutning: exakt väg, värd, ursprung och kaka; 101 efter tillträde. Tak för meddelanden och ping per anslutning, se 3.4. |
 | `kanal/ursprung.ts` | Den publika adressen som enda ursprung |
 | `kanal/bordskanal.ts` | Vilka som lyssnar, omläsning, versionspar, närvaro och stängningskoder |
 | `kanal/tjanst.ts` | Livslängd, kommando efter commit, notiser, hälsa och stängning |
@@ -213,7 +215,7 @@ export function bordUrVag(rav: unknown): string | null;
 export type Signerad = 'kommando' | 'skobevis' | 'anslutning';
 export function signeradVag(metod: string, rav: string): Signerad | null;
 
-/** Tar bort varje inkommet x-scout-*, x-forwarded-* och forwarded, och signerar. */
+/** Tar bort varje inkommet x-scout-*, x-forwarded-*, forwarded och x-vercel-*, och signerar. */
 export function signera(huvuden: Headers, ingress: Ingress): Headers;
 
 type Inkommet = Readonly<{ method?: string; url?: string; headers: IncomingHttpHeaders; rawHeaders: readonly string[] }>;
@@ -302,10 +304,14 @@ export class StartFel extends Error { readonly kod: string; readonly variabel?: 
 | `GET /halsa` | `oppen` | `{lever,klar,commit,coreSha}`. 200 så länge processen lever, 503 under stopp. `klar` är körningens egen hälsa och ändrar inte statusen, annars startar värden om servern vid ett kort databasfel. |
 | `GET`/`HEAD /version` | `oppen` | `{schemaVersion:1,commitSha,coreSha}`, fryst vid start. 503 utan commit. |
 | `POST /api/shared-room/<bord>/command` | `skyddad`, spelare | `{result,replay,snapshot}`. Felkoder som i dag. |
-| `GET /api/shared-room/<bord>/skobevis?sko=<id>` | `skyddad` med `{ yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }` | `Skoredovisning`, som `project` i dag. En öppen sko visar bara åtagande och tider. **Öppet:** målbilden (rad 426) lovar beviset till bolaget också. Ledaren avgör före del D, se `dorrar.md`, avsnitt 6. |
+| `GET /api/shared-room/<bord>/skobevis?sko=<id>` | `skyddad` med `{ yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }` | `Skoredovisning`, som `project` i dag. En öppen sko visar bara åtagande och tider. Avgjort 29 december: bolaget läser beviset för sina egna bord genom ytan `operator`, i etapp 5 (5.3 PR 7). Etapp 4 bygger rutten för chefen. |
 | `GET /shared-room/<bord>` med uppgradering | `skyddad`, spelare | Ramar `{type:'shared-room-state',roomId,snapshot,presentation}` |
 
 Stängningskoder behålls: 1008 nekad eller försök att skriva, 1011 inte tillgängligt, 1012 omstart, 1013 fullt. Miljön: `PORT`, `NODE_ENV`, `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET`, `SPELSERVER_DATABAS_URL`, `SPELSERVER_COMMIT` (faller tillbaka på värdens egen variabel). Realtidskanalen och webben använder samma tre ingressnamn.
+
+**Tak i bordets anslutning (del D).** Realtidskanalen har inget tak för antalet meddelanden, så spelservern har ett eget per anslutning. Spelserverns `ws` skapas med samma två val som kanalens, `allowSynchronousEvents: false` och `autoPong: false`, och har ett tak för ping. Utan dem låser en enda anslutning med små ramar processen.
+
+**Utrullningen (`verktyg/utrullning.ts`, byggd).** Tjänsten hos Render heter exakt `spelserver` och är en `web_service`, annars nekas utrullningen. Miljön: `RENDER_API_KEY`, `RENDER_ARBETSYTA_ID`, `RENDER_SPELSERVER_ID`, `SPELSERVER_ADRESS`, `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` och `SCOUT_MIGRATOR_ADRESS`. `SPELSERVER_DATABAS_VARD` är den direkta adressens värd, samma som i `SCOUT_MIGRATOR_ADRESS`. Utrullningen startar `grund/databas/installera.ts` med `--vard`, `--databas` och `--roll`. Byter steg 1 namn på någon av dem nekas varje utrullning.
 
 ### 3.5 `@scout/tjanster-realtidskanal`
 
@@ -351,7 +357,7 @@ Fel till webbläsaren är 400, 401, 403, 409, 429, 503 och 504 ur spelservern, a
 **Tre frågor som är avgjorda:**
 - Bordets rad skapas av databasen när spelet får sin första version (`040`, steg 6). Id:t är ett vanligt uuid.
 - En spelare som sitter i en hand när spelet pausas nekas bordet (`T/rooms/shared-room-access.mjs:219`), och körningen avräknar rundan på tid. Som i dag. Insatser som bara är lagda och inte dragna släpps av klockan när fönstret stänger, och ingen ny runda börjar (steg 6, N29).
-- Rollen `spelserver` får redan läsa `identity.operators`, `publish.games` och `publish.game_versions` i steg 1.
+- Rollen `spelserver` får redan läsa `identity.operators`, `publish.games` och `publish.game_versions` i steg 1. Den har ingen rätt på `publish.game_addresses`, och det stämmer med avgörande 8: adressen når aldrig spelservern. Ledarens avgörande 30 december: läser steg 6 adressen läggs rätten till, med skälet i matrisen (`dorrar.md`, avsnitt 6).
 
 ## 4. Proven
 
@@ -410,6 +416,9 @@ Antalet är `test(` i den gamla filen. Där en slinga skapar flera fall räknas 
 | En Scoutsession blir aldrig en spelarsession, och tvärtom | `spelserver/prov/behorighet.test.ts` | Ytan inte prövas |
 | Ett osignerat anrop når varken session eller databas: 421 | `spelserver/prov/ingress.test.ts` | Signaturen inte prövas |
 | Kanalen importerar aldrig `@scout/spel-*`; bara `spellista.ts` gör det | `spelserver/prov/kanalens-granser.test.ts` | En import läggs till |
+| Spelservern kopplar bara in `secureRandom()`. Regeln `utan_egen_slump` ser inte tal som räknas fram ur `randomBytes`, så provet behövs. | `spelserver/prov/start.test.ts` | En egen port kopplas in i stället |
+| En anslutning som skickar fler meddelanden eller fler ping än taket stängs, och de andra anslutningarna svarar under tiden | `spelserver/prov/anslutning.test.ts` | Taket eller ett av de två valen till `ws` tas bort |
+| Starten nekas när spelserverns databas är en annan än den utrullningen prövade | `spelserver/prov/startkontroll.test.ts` | Jämförelsen tas bort |
 | Den buntade filen startar och öppnar en anslutning | `realtidskanal/prov/bunt.test.ts` och jobbet `bygg` | Raden för `require` tas bort |
 | Dockerfilens `COPY` täcker allt som spelservern når, och inget annat lager | `verktyg/avbild.test.ts` | En rad tas bort eller `innehall/` läggs till |
 | Loggrader innehåller varken kaka, spelar-id eller databasadress | `spelserver/prov/logg.test.ts` | Ett fält läggs till utan att stå i listan |
@@ -431,12 +440,16 @@ Ingen kö i databasen (`LISTEN`) läggs till. Den andra spelserverns ändringar 
 "tjanster/spelserver": { "laser_aldrig": ["grund/filer", "grund/jobb"] }
 ```
 
+- **Raden för `tjanster/realtidskanal` ersätter steg 2:s rad**, som bara nekade `grund/slump/kalla.ts`. Den här nekar hela `grund/slump`. Steg 2:s rad för `tjanster/dealerworker` är kvar. Får `tjanster/spelserver` fler ord i del 0b läggs de i raden som finns. Ingen nyckel får stå två gånger i `mappar`, för JSON tar tyst den sista.
+- **Till del E, inte infört:** fältet `laser_bara` i `verktyg/granser.ts`. Med dagens verktyg ger en kanal som importerar `pg` noll brott, eftersom `laser_aldrig` bara prövas mot filer i repot. Raden blir `"tjanster/realtidskanal": { "laser_bara": ["grund/ingress", "ws"] }`. Ändringen och provet står i `steg-7-a/rattning-ovrigt.json`.
+- **Inte infört:** `tsc --skipLibCheck false` i skriptet `typer` i rotens `package.json`. `ws` har inga egna typer, och utan ändringen blir ett felstavat typnamn i `ws.d.ts` tyst `any`.
 - Ingen `laser` för tjänsterna. De får läsa nedåt utan rad, och `laser: ["spel/blackjack"]` skulle också kräva `spel/blackjack/klient` så snart den finns i etapp 5.
 - `aldrig_i_webblasaren` får `grund/ingress`, eftersom hemligheten går genom den.
 - Raderna för `grund/ingress` och `tjanster/realtidskanal` går in med del 0a, raden för `tjanster/spelserver` med del 0b.
 - `tabeller` ändras inte. Läsare av `publish.games`, `identity.operators` och `play.players` är ägarnas egna mappar (avgörande 4).
 - `verktyg/granser.ts` får en ny export, `spelservernNar(rot, installning): string[]`, som är samma kedja som regel 8 redan räknar. Målbilden säger att jämförelsen med Dockerfilen finns där; i stommen saknas den.
 - `verktyg/form.ts` prövar i dag bara `route.ts` i `ytor/`. Den får regeln att varje post i `tjanster/spelserver/rutter.ts` börjar med `skyddad(` eller `oppen(`, och att `createServer(` bara finns i `server.ts`. Ett prov per fall.
+- `verktyg/form.ts` får dessutom, i en egen PR från ledaren, regeln att de två installationerna på Vercel, tjänsterna `webb` och `realtidskanal` i `vercel.json`, har samma `installCommand` (efter den externa granskningen 30 december). Den hör inte till del E.
 - `verktyg/ci.test.ts` får jobbet `spelserver`.
 - **Löst fall från steg 1:** `T/storage/database-roles.mjs:766` blir ett prov här: varje tabell och kolumn som koden för `spelserver` läser eller skriver finns i `MATRIS`, och inget annat (del E).
 - `spel/blackjack/prov/dorr.test.ts` rörs bara om en ny dörr läggs till. Steg 7 lägger inte till någon.
@@ -447,28 +460,27 @@ Ingen kö i databasen (`LISTEN`) läggs till. Den andra spelserverns ändringar 
 
 | Del | Skriver bara i | Beror på |
 |---|---|---|
-| 0a. Skelett för ingressen (ledaren) | `package.json`, `LAS-MIG.md` och tomma dörrar med typer i `grund/ingress` och `tjanster/realtidskanal`, rotens låsfil, deras två rader i `granser.json` | Steg 1. PR:en för `ws` före del C |
+| 0a. Skelett för ingressen (ledaren). Inne på `main`. | `package.json`, `LAS-MIG.md` och tomma dörrar med typer i `grund/ingress` och `tjanster/realtidskanal`, rotens låsfil, deras två rader i `granser.json` | Steg 1. `ws` är inne på `main`. |
 | 0b. Skelett för spelservern (ledaren) | Samma sak för `tjanster/spelserver` och `prov/hand`. Typerna kommer ur steg 4, 5 och 6 | Steg 6 |
 | A. Kontraktet | Urvalen i `spel/blackjack/kontrakt/{lage,handelser,kommandon,skoredovisning}.ts`, `spel/blackjack/prov/{lage,kommandon}.test.ts` | Steg 6 del 0, som skriver typerna |
-| B. Ingressen | `grund/ingress/` | 0a |
-| C. Realtidskanalen | `tjanster/realtidskanal/` | 0a; B:s typer |
+| B. Ingressen. Inne på `main`. | `grund/ingress/` | 0a |
+| C. Realtidskanalen. Inne på `main`. | `tjanster/realtidskanal/` | 0a; B:s typer |
 | D. Bordets kanal | `tjanster/spelserver/{kanal/,spellista.ts,rutter.ts,skobevis.ts}`, `grund/bolag/spelartilltrade.ts` med prov, och D-raderna i `tjanster/spelserver/prov/`, också `kommando-databas.test.ts` | 0b; A:s och steg 4-6:s typer |
 | E. Processen och avbilden | `tjanster/spelserver/{start,server,miljo,startkontroll,logg,avstangning,karnsumma,uppgradering}.ts`, `Dockerfile`, E-raderna i `prov/`, `.dockerignore`, `.github/workflows/ci.yml`, `verktyg/{granser,form,ci,avbild}*` | 0b; D:s dörr `skapaKanaltjanst(...)` |
 | F. Utrullning och hel hand | `verktyg/utrullning*`, `prov/hand/`, också en scen med tal för `lead_ms` och `card_ms`, inlagd som rollen `studio`. `innehall/scener` finns först i etapp 5. | 0b; `verktyg/utrullning*` väntar inte på något. Körs mot B-E när de finns |
 
-Gränsen mellan D och E är två funktioner som skrivs som typer i skelettet: `skapaKanaltjanst(...): { starta, stang, halsa, uppgradera }` och `rutter(tjanst): Rutt[]`. `package.json` rörs bara av del 0a och 0b; ett nytt beroende går genom ledaren. Ordning in i `main`: 0a, B och C direkt efter steg 1. Efter steg 6: 0b och A, sedan D, sedan E, sist F.
+Gränsen mellan D och E är två funktioner som skrivs som typer i skelettet: `skapaKanaltjanst(...): { starta, stang, halsa, uppgradera }` och `rutter(tjanst): Rutt[]`. `package.json` rörs bara av del 0a och 0b; ett nytt beroende går genom ledaren. Ordning in i `main`: 0a, B och C är inne. Efter steg 6: 0b och A, sedan D, sedan E, sist F.
 
 ## 8. Vad som kan byggas i förväg
 
+Del B, del C och `verktyg/utrullning.ts` är redan inne på `main`.
+
 | Kan byggas nu | Mot vad |
 |---|---|
-| B i sin helhet | Inget. Paketet har inga beroenden. |
-| C i sin helhet | B:s typer, och en låtsad spelserver i provet, som i dag |
 | Urvalen i `lage.ts`, `handelser.ts` och `kommandon.ts` | Typerna i steg 6 del 0; de nio fallen utan koordinator |
 | `bordskanal.ts`, `http.ts`, `kommando.ts`, `anslutning.ts`, `ursprung.ts` | De tar in `authorize`, `readSnapshot` med flera som argument redan i dag, och proven använder låtsade portar |
 | `spelartilltrade.ts` | Ren funktion |
 | `avstangning.ts`, `logg.ts`, `miljo.ts`, `uppgradering.ts` | Inget |
-| `utrullning.ts` | Inget; Git och nätet är argument i dag |
 
 | Måste vänta | På |
 |---|---|
@@ -494,10 +506,10 @@ Gränsen mellan D och E är två funktioner som skrivs som typer i skelettet: `s
 
 S är sannolikhet och P påverkan, 1 till 5 (skattning).
 
-**Ägarens ja behövs före:** ny tjänst på Render (månadskostnad), nya miljövariabler i Vercel och Render, första utrullningen, och ett eventuellt förhandsbygge. Inget av det ingår i PR:erna.
+**Spelservern på Render har ägarens ja** (30 december). Ja:et täcker tjänsten, dess miljövariabler och den första utrullningen, som en åtgärd. Ledaren säger till innan den görs, och senare ändringar kräver ett nytt ja. **Ägarens ja behövs fortfarande före:** nya miljövariabler i Vercel och ett eventuellt förhandsbygge. Inget av det ingår i PR:erna. Utan variablerna svarar kanalen 503 på bordets väg och 200 på hälsofrågan. Därför kunde del 0a, B och C gå in före.
 
 **Lämnas till steg 8:** ny låsordning med delat lås på bolagen, utkorgen och mottagaren bort (då läser kanalen läge och presentation ur samma rad och väntan på versionspar faller), och `prov/hand/hand.ts` mot den nya tjänsten med omstart.
 
-**Lämnas till etapp 5:** `platformRoute`, bordssidan som väljer bord, bordets adress, webbläsarens klient (rad 289 i handslagsprovet), sidan som visar skons bevis, och mätningen av `lead_ms` och `card_ms`. **Etapp 6:** `utrullning.ts` frågar `grund/jobb` före en utrullning av dealerworkern. **Etapp 7:** gamla tjänster och gamla variabler med prefixet `CROUPIER_` raderas.
+**Lämnas till etapp 5:** `platformRoute`, bordssidan som väljer bord, bordets adress, webbläsarens klient (rad 289 i handslagsprovet), sidan som visar skons bevis, och mätningen av `lead_ms` och `card_ms`. Webbens produktionsbygge ska stanna när `VERCEL_ENV` är `production` och ingressens inställning saknas. Webben väljer ut sina egna kakor före `signera`, eftersom hela kakan skickas vidare. **Etapp 6:** `utrullning.ts` frågar `grund/jobb` före en utrullning av dealerworkern. **Etapp 7:** gamla tjänster och gamla variabler med prefixet `CROUPIER_` raderas. GPU-kedjan raderas inte: paketet, alla GPU-platser, mallarna och nycklarna står kvar tills ägaren säger annat.
 
 **Avvikelser från målbild och lista att godkänna:** avgörande 5 (UUID), 8 (bordets adress når aldrig spelservern), ingen `render-services.json`, och att besökarens nätadress inte skickas vidare (`T/access/player-registration.mjs:140`): registreringen sker nu i webben, så spelservern behöver den inte.

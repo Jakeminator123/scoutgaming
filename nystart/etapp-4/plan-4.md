@@ -10,7 +10,7 @@ Skriven 29 december 2026 mot facit `09a3002b`, flyttlistan, målbilden, datamode
 
 - Två paket: `@scout/grund-konton` (konton, inloggning, sessioner, `skyddad()` och `oppen()`) och `@scout/grund-bolag` (bolag, medlemmar, behörighet, journal).
 - 73 rader i flyttlistan: 43 kodfiler, varav 9 bara är typfiler, och 30 provfiler med 327 fall. 195 fall tas in här (nio av dem är kontroller inne i ett enda gammalt prov), och 13 skrivs ur två filer som saknar `test()`. 33 går till andra steg. Resten stryks eller täcks av ett annat prov.
-- Fem delar efter en gemensam start. Ungefär hälften av koden kan skrivas innan steg 1 är klart.
+- Fem delar efter en gemensam start. Ungefär hälften av koden kan skrivas innan steg 1 är klart. Starten och del A till C (konton) byggs sedan 30 december, mot steg 1:s arbetskopia.
 - En skrivning går alltid så här: pröva anropet, öppna transaktionen, lås bolaget, läs om konto och session under lås, skriv, journal, commit, mejl.
 - Inga nya databasfunktioner och inga nya npm-paket. Nummer 020–029 är reserv.
 - Inget av de 20 kraven i `KRAV.md` hör till de här två mapparna.
@@ -238,7 +238,7 @@ export type KontoFelKod =
   | 'ogiltigt'       // 422
   | 'for_manga'      // 429, med Retry-After
   | 'lagring';       // 503
-export class KontoFel extends SakertFel { readonly kod: KontoFelKod; readonly vanta?: number }   // SakertFel ur grund/databas
+export class KontoFel extends SakertFel { declare readonly kod: KontoFelKod; readonly vanta?: number }   // SakertFel ur grund/databas
 
 type Grund = { readonly kontoId: string; readonly namn: string; readonly session: string; readonly epok: number;
   readonly gallerTill: Date; readonly begaran: string };                 // session är avtrycket, aldrig nyckeln
@@ -390,7 +390,7 @@ export function farAndraMedlem(vem: { roll: Bolagsroll } | 'scout', mal: { roll:
 export type { Aktor, ScoutAktor, BolagsAktor, Ratt };                    // vidare ur grund/konton, för publiceringen
 export type BolagsFelKod = 'saknas' /* 404 */ | 'nekad' /* 403 */ | 'inaktuell' | 'sista_admin' | 'finns'
   | 'adress_upptagen' | 'borttaget' /* 409 */ | 'ogiltigt' /* 422 */ | 'lagring' /* 503 */;
-export class BolagsFel extends SakertFel { readonly kod: BolagsFelKod }
+export class BolagsFel extends SakertFel { declare readonly kod: BolagsFelKod }
 
 export type Bolag = { id: string; slug: string; namn: string; lage: 'active' | 'suspended' | 'removed'; hus: boolean;
   valuta: string; revision: number };
@@ -447,6 +447,7 @@ export function taBortBolag(tx: Tx, aktor: ScoutAktor, u: { operatorId: string; 
 - **Bolagslåset** är ett transaktionslås i databasen, `pg_advisory_xact_lock(1, hashtext(id))`, inte ett radlås. Klass 1 är bolagens, klass 2 Scouts konton; se låsklasserna i `dorrar.md`. Då behöver varken spelservern eller studion rätt att ändra i `operators`. Raden läses efter låset.
 - **Scouts konton** har ett eget lås av samma slag. Det tas först i varje ändring av ett Scoutkonto. Annars kan två administratörer som tar bort varandra låsa fast sig, eller båda lyckas.
 - **Vem får vad.** Bolagets administratör: allt i sitt bolag utom att röra andra administratörer. Läsaren: bara läsa. Scouts vy Chef: bolag, team, konton, spelare, rapporter, öppna, pausa och ta bort spel, tilldela scener. Scouts vy Utvecklare: innehåll, scener, skapa och publicera spel, byta adress, tilldela scener. Chefens vy publicerar aldrig.
+- **Tilldelningen** görs av utvecklaren när scenen läggs ut, till ett eller flera bolag. Chefens lista visar tilldelningarna, tar bort dem och har *Lägg till* tills studions steg 5 finns (etapp 6). Rätten `scen.tilldela` står därför kvar i båda vyerna: chefen använder den för *Lägg till* och för återkallandet.
 - **`kravBehorighet` läser `operator_memberships` bara för en bolagsaktör.** Rollen `studio` får inte läsa tabellen, och där finns bara Scoutaktörer.
 - **Prövningen lämnar ett kvitto.** `kravBehorighet` och `bolagBakom` ger ett `Lasbevis` för exakt det bolaget och den rätten. Allt som visar pengar eller namn på spelare kräver det, så en glömd prövning blir ett typfel. Omfånget "alla bolag" ges bara åt Scout.
 - **`taBortBolag` står inte i huvuddörren.** Ett bolag som togs bort ensamt skulle lämna öppna spel. Ytan anropar `taBortBolagMedSpel` i `grund/publicering`, som tar bolagslåset, prövar kvittot, tar bort spelen och sist bolaget, i en transaktion.
@@ -587,7 +588,7 @@ Proven för samtidighet går mot riktig PostgreSQL 18 med flera anslutningar och
 | `020` | Tas bara i bruk om jämförelsen nedan visar en lucka i baslinjen |
 | `021–029` | Lediga |
 
-Första handgreppet är att jämföra den här listan med baslinjen. Vid avstämningen för `dorrar.md` fanns allt på plats utom en sak: rollen `studio` får inte läsa `locale` på `accounts` (punkt 13 i `dorrar.md`, avsnitt 6). Den måste in före steget, annars kan studion varken logga in eller publicera. En lucka rättas helst i baslinjen, som får skrivas om fram till etapp 7.
+Första handgreppet är att jämföra den här listan med baslinjen. Vid avstämningen för `dorrar.md` fanns allt på plats utom en sak: rollen `studio` fick inte läsa `locale` på `accounts` (punkt 13 i `dorrar.md`, avsnitt 6). Det är rättat i steg 1:s bygge. En lucka rättas helst i baslinjen, som får skrivas om fram till etapp 7.
 
 - `accounts`: språk på raden. Triggern höjer epoken när roll, status, salt eller avtryck ändras, och epoken sjunker aldrig. Ett stängt konto öppnas aldrig. En spelares status ändras bara genom `players`.
 - `account_logins`: nyckeln i gemener, unik över alla kontotyper.
@@ -670,7 +671,7 @@ Steg 5 behöver bara `./slug` och typerna `Aktor`, `kravBehorighet`, `lasBolagEn
 | Provet av registreringen | `play.create_player` och `grund/planbok/konto` i steg 3 |
 | Provet av första kontot | `installera.ts` i steg 1 |
 | Prov av riktiga rutter och sidor | Etapp 5 |
-| Ett riktigt mejl | Nyckel och avsändare, som kräver ägarens ja |
+| Ett riktigt mejl | Nyckel och avsändare hos Resend, där kontot troligen redan finns (enligt ägaren, inte läst mot tjänsten). Inget nytt konto. Att sätta dem i molnet kräver ägarens ja. |
 
 **Klart när:** med rollen `webb` går det att bjuda in en bolagsadministratör, välja lösenord, logga in, bjuda in en läsare, stänga av bolaget och se varje session nekas vid nästa anrop. En spelare registrerar sig i ett aktivt bolag, och rollen `spelserver` kan läsa om spelarens session under lås men inte läsa lösenordet.
 
@@ -698,5 +699,5 @@ Steg 5 behöver bara `./slug` och typerna `Aktor`, `kravBehorighet`, `lasBolagEn
 | Rutter, sidor, rollvalet, returadressen, miljövariablernas namn och de upptagna namnen mot verkliga adresser | Etapp 5, steg 2 |
 | Förkontroll med kvitto när ett bolag tas bort, och bolagets spel i samma transaktion | Steg 5, del E. Sidan som visar följden: etapp 5, steg 3 |
 | Förarbete utanför transaktionen i `skyddad()`, till exempel kontroll av en uppladdad fil | Etapp 5, steg 1 |
-| Utdelning av rollerna `chief` och `developer` | När ägaren vill ha en spärr mellan vyerna |
+| Utdelning av rollerna `chief` och `developer` | När ägaren vill ha en spärr mellan vyerna. Före utdelningen rättas att `chief` har rätten `konto.bjud_in` fast bara `admin` går att bjuda in |
 | Nytt lösenord för en spelare utan Scout | Spelare har ingen e-post. Tas upp när de får en. |

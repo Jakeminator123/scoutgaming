@@ -3,6 +3,8 @@
 > **[dorrar.md](dorrar.md) gäller före den här planen.** Texten är rättad mot den: databasens namn och felkoder, `Spelversion` med spel och valuta, `lasAktuellVersion`, `erasure`, filernas felkod och publika lager, bolagets lista och numren 030–032.
 >
 > **Rättad efter kritiken:** publiceringen kräver ett `Regelprov`, ett bolag tas bort tillsammans med sina spel, en uppladdad fil läses utanför transaktionen, och `lasAktuellVersion` säger om spelet är öppet.
+>
+> **Rättad 30 december** mot ledarens regler för scen och bolag, mot ägarens svar samma dag och mot kvittona från steg 1: bolaget väljer dealer, bakgrund och bord var för sig (del D, databasfil `032`), en återkallad scen stoppar bara nya val, tilldelningen tar flera bolag i ett anrop, utvecklarens vy tilldelar, och en ändrad scen ger en ny spelversion per spel (etapp 6).
 
 Skriven 29 december 2026 mot facit `09a3002b`, flyttlistan, målbilden och skyddsnätet. Dörrarna är sedan stämda mot de andra stegen i `dorrar.md`, och grundschemat är läst. Inget prov är kört; antalet fall är räknat i filerna.
 
@@ -10,7 +12,7 @@ Skriven 29 december 2026 mot facit `09a3002b`, flyttlistan, målbilden och skydd
 
 - Två paket: `@scout/grund-publicering` (spel, versioner, tilldelning, lobby, adress) och `@scout/grund-filer` (privat och publikt lager, filregister, utlämning).
 - 34 rader i flyttlistan: 7 till filer, 27 till publicering. Nästan hela publiceringen skrivs om, eftersom de frysta paketen är borta. Filerna flyttas eller binds om.
-- Sex delar. Fyra av dem kan börja direkt.
+- Sex delar. Fyra av dem kan börja direkt. Starten och del A och B (filerna) byggs nu.
 - En publicering är en transaktion: lås bolaget, läs behörigheten igen, pröva tilldelning och revision, skriv versionen, flytta pekaren, skriv journalen.
 
 ## 1. Vad steget levererar
@@ -42,9 +44,9 @@ Skriven 29 december 2026 mot facit `09a3002b`, flyttlistan, målbilden och skydd
 | `fel.ts` | `PubliceringsFel` | C |
 | `lagring/spelbart.ts` | Den enda prövningen av om ett spel går att spela. Lobbyn, chefens lista och spelstarten läser den | C |
 | `lagring/skapa.ts` | Skapa spel med begäransnyckel | D |
-| `lagring/publicera.ts` | Ny version, pekare och journal | D |
+| `lagring/publicera.ts` | Ny version med bolagets val av bakgrund och bord, pekare och journal | D |
 | `lagring/lage.ts` | Öppna och pausa | D |
-| `lagring/tilldelning.ts` | Scout tilldelar och återkallar scener, bolaget läser sina | D |
+| `lagring/tilldelning.ts` | Scout tilldelar en scen till ett eller flera bolag och återkallar, bolaget läser sina | D |
 | `lagring/adressbyte.ts` | Byta bordsnamn, gamla namn hålls reserverade | E |
 | `lagring/borttagning.ts` | Förkontroll med kvitto, borttagning av ett spel, och borttagning av ett bolag med alla dess spel | E |
 | `lagring/lobby.ts` | Publika listan över bolag och spel | F |
@@ -153,7 +155,7 @@ export type FelKod =
   | 'adress_upptagen' | 'fel_namn'                                 // 409
   | 'scen_ej_tilldelad' | 'scen_ej_godkand' | 'for_manga_namn' | 'ogiltigt'   // 422
   | 'lagring';          // 503
-export class PubliceringsFel extends SakertFel { readonly kod: FelKod }   // SakertFel ur grund/databas
+export class PubliceringsFel extends SakertFel { declare readonly kod: FelKod }   // SakertFel ur grund/databas
 
 export type Spel = { id: string; operatorId: string; spel: Speltyp; namn: string; adress: string;
   valuta: string; lage: Spellage; pausadAv: 'scout' | 'operator' | 'erasure' | null;   // samma ord som i databasen
@@ -186,7 +188,9 @@ export function bytAdress(tx: Tx, aktor: Aktor, begaran: { operatorId: string; g
 
 export type Tilldelning = { sceneId: string; namn: string; tilldelad: Date; aterkallad: Date | null };
 export type ScenBegaran = { operatorId: string; sceneId: string; requestId: string };
-export function tilldelaScen(tx: Tx, aktor: Aktor, begaran: ScenBegaran): Promise<void>;
+/** Ett eller flera bolag i ett anrop. Bolagen låses i id-ordning, och varje bolag får sin egen journalrad. */
+export function tilldelaScen(tx: Tx, aktor: Aktor, begaran: { operatorIds: readonly string[]; sceneId: string;
+  requestId: string }): Promise<void>;
 export function aterkallaScen(tx: Tx, aktor: Aktor, begaran: ScenBegaran): Promise<void>;
 export function lasTilldelade(tx: Tx, aktor: Aktor, operatorId: string): Promise<readonly Tilldelning[]>;
 
@@ -221,7 +225,8 @@ export function lasBolagetsSpel(tx: Tx, aktor: Aktor, operatorId: string): Promi
 Reglerna bakom dörren:
 
 - **Ordningen i varje skrivning:** bolagslås, läs om aktör och behörighet, läs spelet i samma bolag, pröva begäransnyckeln, pröva revisionen, skriv, journal. Upprepning med samma nyckel och samma innehåll ger första svaret även när revisionen gått vidare.
-- **Vem får vad:** bolagets administratör och Scouts utvecklare skapar, publicerar och byter adress. Bolagets läsare får bara läsa. Chefen öppnar, pausar, tar bort och tilldelar scener, men publicerar inte och byter inte namn.
+- **Vem får vad:** bolagets administratör och Scouts utvecklare skapar, publicerar och byter adress. Den som publicerar väljer dealer, bakgrund och bord var för sig. Bolaget publicerar direkt: Scout godkänner inte först, men kan pausa. Bolagets läsare får bara läsa. Chefen öppnar, pausar och tar bort, men publicerar inte och byter inte namn.
+- **Tilldelningen följer av *Lägg ut*.** Rätten `scen.tilldela` finns i båda Scouts vyer. Utvecklaren tilldelar när scenen läggs ut i studions steg 5 (etapp 6), till ett eller flera bolag i samma anrop och med Scout förvalt. Chefens lista visar tilldelningarna, tar bort dem och har *Lägg till* tills studions steg 5 finns. Utan knappen kan inget nytt bolag publicera i etapp 5. Flera bolag i ett anrop är godkänt: lås i id-ordning, en journalrad per bolag, och ett fel för ett bolag fäller hela anropet.
 - **Paus:** `scout` hävs bara av Scout. `erasure` hävs av ingen här och ger felkoden `radering_paus`. `removed` är slutgiltigt.
 - **`bytNamn`** kräver rätten `spel.adress` och skriver journalraden `game.renamed`. Adressen ändras inte.
 - **Belopp:** varje gräns och varje marker är hela kronor, annars `ogiltigt`. Då blir halva insatsen och 3:2 alltid hela ören.
@@ -229,7 +234,12 @@ Reglerna bakom dörren:
 - **Ett bolag tas bort i en transaktion som ytan öppnar.** `taBortBolagMedSpel` tar bolagslåset, läser om aktören, prövar kvittot och namnet, sätter varje spel som `removed` med en journalrad var och anropar `taBortBolag`. Kvittot gäller bolagets revision och varje spels, så ett nytt eller ändrat spel gör det ogiltigt. Rundor som pågår spelas klart av spelbordets klocka, och insatser som bara är lagda släpps.
 - **`oppet`** är sant när spelet är `live` och bolaget aktivt. Det räknas i `spelbart.ts`, samma ställe som lobbyn och spelstarten använder.
 - **Bordets rad** skapas av databasen när spelet får sin första version (`040` i steg 6). Publiceringen gör inget för det.
-- **Spelbart** betyder: bolaget är aktivt, spelet är `live` och versionen finns. En återkallad tilldelning stänger inte ett spel som redan är ute, men hindrar nästa version.
+- **Spelbart** betyder: bolaget är aktivt, spelet är `live` och versionen finns. En återkallad scen ändrar inte det.
+- **Bolagets val av bakgrund och bord (del D).** `publish.game_versions` får kolumnerna `background_id` och `table_design_id` i `032`. Båda får vara tomma, och tomt betyder scenens egen. `scene_id` och `scene_version` står kvar och bär dealern, rörelseschemat och placeringen. Signaturerna ovan saknar valet, och starten levererar dem som de står. Del D lägger till `backgroundId` och `tableDesignId`, som får vara `null`, i begäran till `publiceraVersion`, i `Spelversion` och i `publicerat`.
+- **Dörren prövar valet under låset.** Bakgrunden och bordet ska finnas i någon scen som bolaget är tilldelat och som inte är återkallad, annars `scen_ej_tilldelad`. Ett spel som redan använder dem får behålla dem. Med filmdealer går bara bord i samma form, samma villkor som spelarens meny har. Hur dörren får veta dealerns slag och bordets form avgör ledaren före del D (`dorrar.md`, avsnitt 6).
+- **En återkallad scen stoppar bara nya val.** `publiceraVersion` nekar ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. Ett spel som redan använder dem fortsätter och kan få nya versioner, till exempel ny gräns eller nytt språk. Den främmande nyckeln släpper igenom en återkallad rad, så `revoked_at` prövas i koden, under låset.
+- **Läsningen som räknar upp dealers, bakgrunder och bord** ur bolagets tilldelade scener ligger i `innehall/scener` (etapp 5, 5.1 F7), inte här. `lasTilldelade` räknar bara upp scenerna.
+- **En ändrad scen ger en ny spelversion per spel.** Läggs scenen ut igen skriver samma transaktion en kopia av varje spels nuvarande version, med den nya scenversionen. Bolagets val följer med oförändrade, och bolaget publicerar inte om. Det byggs i etapp 6 och ändrar inga dörrar här (`dorrar.md`, 2.9).
 - **Databasfel** blir `lagring` utan leverantörens text. `inaktuell` och `saknas` avslöjar aldrig ett annat bolags spel; en begäransnyckel som hör till ett annat bolag ger `nyckel_anvand` och inget mer.
 
 **Äger:** `publish.operator_scenes`, `publish.games`, `publish.game_versions` och `publish.game_addresses`. Adressen står bara i den sista, med `state` current eller previous.
@@ -250,7 +260,7 @@ export function sammaFiltyp(faktisk: string, vantad: string): boolean;
 // . (servern)
 export type FilFelKod = 'felformad' /* 400 */ | 'nekad' /* 403 */ | 'saknas' /* 404 */ | 'avbruten' /* 408 */ | 'inaktuell' /* 409 */
   | 'for_stor' /* 413 */ | 'fel_typ' /* 415 */ | 'ogiltigt' /* 422 */ | 'lagring' /* 503 */;
-export class FilFel extends SakertFel { readonly kod: FilFelKod }
+export class FilFel extends SakertFel { declare readonly kod: FilFelKod }
 /** BlobKlient är de fyra anrop vi använder (put, head, get, del), så att proven kan ge en påhittad. */
 export type Lagerval = { klient: () => Promise<BlobKlient>; nyckel: () => string | null; cacheMapp?: string; cacheByte?: number };
 export type PrivatLager = {
@@ -307,7 +317,7 @@ export function sistaTillstand(db: Las, path: string): Promise<Date | null>;   /
 | `grund/bolag` | Egen ren dörr `./slug` med `arBolagsslug(varde: unknown): varde is string`, och `BORTTAGNING_BEHALLER` i ren kod | C, E |
 | `grund/bolag/borttagning` | `taBortBolag(tx, aktor, u)`. Bara det här paketet får läsa dörren | E |
 | `spel/blackjack` (steg 2 och 6) | Inget. `grund` får inte läsa `spel`, inte ens i prov. Ytan anropar `provaRegler` och skickar in svaret. Proven bygger sitt `Regelprov` i `prov/hjalp.ts` med egna tal. | – |
-| `prov/fixtur`, `prov/databas` (steg 1) | Två bolag plus Scout, två scener med två versioner var, och `nyProvdatabas(t).som(roll)` | B, D, E, F |
+| `prov/fixtur`, `prov/databas` (steg 1) | Två bolag plus Scout, två scener med två versioner var, och `nyProvdatabas(t).som(roll)`. Fixturens två stillbilder ligger i det publika lagret, så lobbyns prov i del F får en stillbild. Ett prov som behöver ett eget bord lägger in det som `.admin`, eftersom ingen tjänsteroll kan skapa bord före `040`. | B, D, E, F |
 | `prov/fixtur/aktor` (steg 4) | `provaktor(db, vem, { vy? })` ger en inloggad aktör. Publiceringens prov får inte läsa `grund/konton` | D, E, F |
 | `grund/slump` | Behövs inte. Id:n och nycklar är `randomUUID` | – |
 
@@ -331,7 +341,7 @@ Andra steg som läser steg 5: `grund/spelbord` (steg 6) läser `lasSpelversion` 
 | `table-address-postgres.mjs` | 4 | 3 (rad 56, 84, 98) | `prov/uppslag.test.ts` |
 | `apps/web/test/table-address.mjs` | – | första fallet, adressens form | `prov/adress.test.ts` |
 
-Delproven på rad 104, 128, 142 och 271 gäller i dag flaggor per bolag (`allow`) och utkast. De finns inte i datamodellen. Kravet blir: inget går att publicera utanför tilldelningen, och en roll utan rätt får inte pausa.
+Delproven på rad 104, 128, 142 och 271 gäller i dag flaggor per bolag (`allow`) och utkast. De finns inte i datamodellen. Kravet blir: inget nytt spel går att publicera utanför tilldelningen, och en roll utan rätt får inte pausa.
 
 `cloud-media-store`, de tre som inte tas in nu:
 - Rad 26, publika alias: stryks.
@@ -361,7 +371,10 @@ Prov märkta **S** ska ses falla en gång när skyddet tas bort, och det skrivs 
 | U2 | **S** Fel vid version, pekare eller journal: ingen av de tre raderna finns kvar. Ett fall per plats. |
 | U3 | **S** Två anslutningar skapar med samma nyckel: ett spel, samma svar. Samma nyckel med annat namn, annan adress eller annat bolag: 409. Detsamma för publicering. |
 | U2, 6.2 | **S** Två anslutningar publicerar från samma revision: en vinner, en får `inaktuell`, en ny version. |
-| U4 | **S** Bolag A publicerar bolag B:s scen: nej. Tilldelningen återkallas mellan läsning och lås: nej. Återkallad scen i utlagt spel: spelet fortsätter. |
+| U4 | **S** Bolag A publicerar bolag B:s scen: nej. Tilldelningen återkallas mellan läsning och lås, för ett spel som inte använder scenen: nej. Ett nytt spel med en återkallad scen: nej. |
+| U4 | **S** Återkallad scen i utlagt spel: spelet fortsätter, och får en ny version med samma scen, ny gräns och nytt språk. |
+| U4 | **S** Bolagets val (del D): en bakgrund och ett bord ur en annan tilldelad scen går igenom och står i versionen. Ett tomt val ger scenens egna. En bakgrund eller ett bord som bolaget inte är tilldelat, eller som bara finns i återkallade scener, nekas med `scen_ej_tilldelad`. Ett spel som redan använder dem får en ny version med samma val. Provet av bordets form skrivs när ledaren har avgjort hur dörren får veta formen. |
+| U4 | En scen tilldelas tre bolag i ett anrop: tre rader och en journalrad per bolag. Ett fel för ett av bolagen lämnar inget tilldelat. Utvecklarens vy får tilldela, bolagets administratör nekas. |
 | U4 | Scenprov som saknas, inte är godkänt, är `blocked` eller gäller en annan version: nej. `unclear` går igenom. |
 | U5 | Bolagets administratör publicerar utan Scout. Läsaren nekas. |
 | U6 | **S** Chefen öppnar, pausar och tar bort, men nekas att publicera, byta namn och byta adress. Bolaget häver inte Scouts paus. Ingen häver `erasure`. |
@@ -372,9 +385,9 @@ Prov märkta **S** ska ses falla en gång när skyddet tas bort, och det skrivs 
 | O1 | **S** Varje funktion med `operatorId` anropas med ett annat bolags spel: samma svar som för ett okänt spel, och ingen skrivning. En tabell över alla funktioner, så att en ny funktion utan rad fäller provet. |
 | O4 | **S** Lobbyn visar inte utkast, pausat, borttaget eller ett avstängt eller borttaget bolags spel. Ett ospelbart spel döljer inte de andra. |
 | O5 | Okänt bolag, okänt spel, stängt spel och ogiltig adress ger samma kod och text. Lagringsfel skiljer sig bara i status, och uppslaget av adress gör det inte alls. |
-| O7 | `spelserver` får bara läsa `publish`. `dealerworker` når det inte. `webb` läser bara filer i publicerade scener. |
+| O7 | `spelserver` får bara läsa `publish`, och når inte `publish.game_addresses`. `dealerworker` når inget i `publish`. `webb` läser bara filer i publicerade scener. |
 | Adress | **S** Två spel byter samtidigt till samma namn: ett får det. Ett gammalt namn kan bara tas tillbaka av samma spel, och behålls när spelet tas bort. |
-| Belopp | Gränser och marker som inte är hela kronor, är negativa, har min över max eller en marker under min nekas i kod och av databasens spärrar `game_versions_whole` och `game_versions_smallest_chip` (punkt 12 i `dorrar.md`, avsnitt 6, som måste in före steget). |
+| Belopp | Gränser och marker som inte är hela kronor, är negativa, har min över max eller en marker under min nekas i kod och av databasens spärrar `game_versions_whole` och `game_versions_smallest_chip` (punkt 12 i `dorrar.md`, avsnitt 6, som ligger på `main`). |
 | D6 | Fel i leverantör och databas kommer ut utan sökväg, nyckel eller SQL-text. |
 | U8 | **S** En fil med rätt storlek och fel sha256 lämnas aldrig ut, inte heller ur cachen. |
 | KRAV 1 | **S** `sistaTillstand` räknar alla tillstånd för sökvägen, även använda och utgångna. |
@@ -397,14 +410,19 @@ Baslinjen har alla tabeller, främmande nycklar, UNIQUE, spärrar på belopp, `c
 |---|---|---|
 | `030` | En trigger på `publish.games`: `current_version` går bara framåt (`game_version_forward`). En reserverad adress kan inte pekas om: rollerna får bara ändra `state`. | D |
 | `031` | `studio.upload_permits`: `id`, `path`, `kind`, `person_id null`, `sha256`, `bytes`, `content_type`, `created_by`, `expires_at`, `finished_at null`. Rader stryks aldrig av webb eller studio. | B |
-| `032` | Utgår. `studio` och `dealerworker` har bara rätt att ändra `delete_requested_at` och `deleted_at`. Provet gäller rättigheten. | – |
-| `032–039` | Lediga. | – |
+| `032` | Bolagets val av bakgrund och bord: `publish.game_versions` får `background_id` och `table_design_id`. Båda får vara tomma, och tomt betyder scenens egen. Inga nya tabeller. | D |
+| `033–039` | Lediga. | – |
 
-- Inga nya funktioner med högre rätt. De tre i målbilden räcker.
+- Inga nya funktioner med högre rätt. De som står i `dorrar.md`, avsnitt 1, räcker.
 - `031` behövs eftersom kravet ska hålla över omstarter och datamodellen saknar tabellen. Den är den 50:e tabellen (steg 1 har 49) och ska in i målbildens lista i samma PR.
 - Rollmatrisen får en ny rad: `studio` läser, skapar och avslutar tillstånd, `dealerworker` läser. `webb` och `spelserver` når dem inte.
 - Raden i rollfilen och matrisen och tabellens rad i `granser.json` går in i samma commit som `031`, gjord av ledaren. Detsamma gäller `030` och dess funktion.
+- `032` behöver ingen ny rad i rollfilen: rätterna på `publish.game_versions` gäller hela tabellen. Triggern som håller versioner fasta gäller också de två nya kolumnerna.
+- Filraden får inget eget skydd i en databasfil, som `032` förut var tänkt för. `studio` och `dealerworker` har bara rätt att ändra `delete_requested_at` och `deleted_at`, och provet gäller rättigheten.
 - `studio` och `webb` måste båda få skriva `identity.journal` och läsa det som behörigheten kräver, annars kan studion inte publicera. Det prövas med rollerna, inte med ägaren.
+- `studio` kan inte läsa tillbaka id:t på en journalrad. Publiceringen bygger därför aldrig på det id:t.
+- Nycklar utan index i `031` skrivs i `UTAN_INDEX` i `schema-baslinje.test.ts`, med nyckelns namn (till exempel `upload_permits_person_id_fkey`), i samma ändring som SQL-filen.
+- **Regel:** `registreraFil` nekar en fil med `personId` och `store` lika med `public`, med ett prov (ledarens avgörande 30 december). Databasen hindrar inte att en persons fil registreras i det publika lagret.
 
 ## 6. Ändringar i granser.json
 
@@ -439,12 +457,13 @@ Baslinjen har alla tabeller, främmande nycklar, UNIQUE, spärrar på belopp, `c
 | **A Lagret** | `grund/filer/{package.json,LAS-MIG.md,index.ts,format.ts,fel.ts,cache.ts,lager.ts,utlamning.ts,aterprov.ts}` och `prov/{lager,cache,aterprov,format}.test.ts` | Inget | 30 % |
 | **B Registret** | `grund/filer/{register,tillstand,publikt}.ts`, `prov/{register,tillstand,publikt}.test.ts`, SQL `031` | A:s typer, steg 1 | 12 % |
 | **C Formerna** | `grund/publicering/{package.json,LAS-MIG.md,index.ts,adress.ts,lobbyform.ts,fel.ts}`, `lagring/spelbart.ts`, `prov/{adress,lobbyform}.test.ts` | Inget | 10 % |
-| **D Publicera** | `lagring/{skapa,publicera,lage,tilldelning}.ts`, `prov/{skapa,publicera,lage,tilldelning,samtidigt,behorighet}.test.ts`, `prov/hjalp.ts`, SQL `030` | C, steg 1 och 4 | 25 % |
+| **D Publicera** | `lagring/{skapa,publicera,lage,tilldelning}.ts`, `prov/{skapa,publicera,lage,tilldelning,samtidigt,behorighet}.test.ts`, `prov/hjalp.ts`, SQL `030` och `032` | C, steg 1 och 4 | 25 % |
 | **E Namn och borttagning** | `lagring/{adressbyte,borttagning}.ts`, `prov/{adressbyte,borttagning}.test.ts` | C, steg 1 och 4 | 11 % |
 | **F Läsningarna** | `lagring/{lobby,uppslag,chef}.ts`, `prov/{lobby,uppslag,chef}.test.ts` | C, steg 1 och 4 | 12 % |
 
 - **Före delarna gör ledaren en commit** med båda `package.json`, `LAS-MIG.md`, `fel.ts` och `index.ts` där alla signaturer i avsnitt 3 finns som typer. Därefter ändrar A bara `index.ts` i filer och C bara `index.ts` i publicering.
 - `granser.json`, `package-lock.json` och rollmatrisen ändras av ledaren, aldrig av en del. Delarna skriver sin rad i rapporten.
+- Del D lägger bolagets val i `publiceraVersion`, `Spelversion` och `publicerat` tillsammans med `032`, och del F läser ut det. Det är den enda ändringen i `index.ts` som del D gör. Starten och del A, B och C ändras inte av det.
 - `prov/behorighet.test.ts` går över alla funktioner och skrivs av D sist, när E och F är inne.
 - Filer och publicering kan gå i varsin PR. De delar inga filer.
 
@@ -459,13 +478,12 @@ Baslinjen har alla tabeller, främmande nycklar, UNIQUE, spärrar på belopp, `c
 
 | Måste vänta | På vad |
 |---|---|
-| SQL och alla prov mot databas | Baslinjen och `prov/databas` i steg 1 |
 | Behörighet, bolagslås och journal på riktigt | `grund/bolag` i steg 4 |
-| Rollproven | Rollmatrisen i steg 1 |
-| Riktig leverantör av filer | En egen PR med `@vercel/blob` 2.8.0, och en privat och en publik lagringsplats, som kräver ägarens ja |
+| Riktig leverantör av filer | En egen PR med `@vercel/blob` 2.8.0, och en privat och en publik lagringsplats. De har ägarens ja (29 december) och skapas när PR:en behöver dem; ledaren säger till då. Nya miljövariabler kräver fortfarande hans ja |
 | Merge av D, E och F | Att steg 4 är inne på `main` |
+| Provet av bordets form i del D | Ledarens avgörande om hur dörren får veta dealerns slag och bordets form (`dorrar.md`, avsnitt 6) |
 
-Steg 3 (plånboken) behövs inte alls. Steg 5 och 3 kan gå samtidigt.
+Steg 1 ligger på `main`, så SQL, rollproven och proven mot databas väntar inte längre på baslinjen. Steg 3 (plånboken) behövs inte alls. Steg 5 och 3 kan gå samtidigt.
 
 ## 9. Risker och det som lämnas
 
@@ -483,6 +501,10 @@ Steg 3 (plånboken) behövs inte alls. Steg 5 och 3 kan gå samtidigt.
 | Vad | Vart |
 |---|---|
 | Rundan behåller sin version, version 2 mitt i en runda, skobeviset | Steg 6 |
+| En ändrad scen ger en ny spelversion per spel, i samma transaktion som *Lägg ut* i studions steg 5 (regel 4, avgjord 30 december). Bolaget trycker inte en gång till. | Etapp 6 |
+| Läsningen som räknar upp dealers, bakgrunder och bord ur bolagets tilldelade scener, bredvid `lasPublikScen` | Etapp 5, 5.1 F7 |
+| De tre raderna dealer, bakgrund och bord i *Nytt spel*, och *Lägg till* i chefens lista | Etapp 5, 5.3 |
+| Spelarens byte av bakgrund och bord i spelets meny, med bolagets val som förval | Etapp 5, 5.2 PR 6b |
 | Adressen genom motorn och ingressen | Steg 7 |
 | Den nya låsordningen utan globala lås | Steg 8 |
 | Rutter, svarshuvuden, exakta fält i kroppen, sidor, omdirigering | Etapp 5, steg 2 och 3 |

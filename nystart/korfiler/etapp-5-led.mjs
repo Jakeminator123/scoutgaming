@@ -11,16 +11,27 @@ export const meta = {
   ],
 }
 
-// args: { rot, gren, nystart, underlag, e4, casino, games, facit, sha, plan, port, led: [{ id, namn, liten?, syns?, extra_hog?, ord? }], ledarord? }
+// args: { rot, gren, nystart, underlag, e4, casino, games, facit, sha, plan, port, led: [{ id, namn, liten?, syns?, extra_hog?, ord?, granskare? }], ledarord? }
 //   rot       arbetskopian för ledet (skapad av ledaren från main, npm ci körd)
 //   underlag  mappen med PLAN-5.md, plan-5-<n>.md, dorrar-5.md och läsarnas las-*.md
 //   e4        mappen med etapp 4:s dorrar.md
 //   casino    fryst läskopia av casino (utseendet), games: kopian av games (dockor och rörelser), facit: gamla scoutgaming på sha (flöden)
 //   plan      förplanens nummer, till exempel "5-0"
 //   port      första porten som ledets provservrar får använda (ledet har tio portar)
-//   led       leveranserna i den ordning de byggs; liten = ingen egen plan och en granskare; syns = ägaren ska kunna se den
+//   led       leveranserna i den ordning de byggs; liten = ingen egen plan och en granskare; syns = ägaren ska kunna se den;
+//             granskare = valfri lista med 'agaren' (bara när leveransen syns), 'granser', 'kod' och 'en'. Utan listan körs en enda granskare, 'en', som tar alla uppdragen.
+//             Pengar och behörighet får två: ['granser', 'kod']. En liten leverans har alltid sin enda granskare.
 //   namnkoll  valfri sökväg till ledarens lokala kontroll utanför repot (personnamn, lokala sökvägar, adresser)
 const A = args
+// Listorna prövas innan något byggs. En tom lista eller ett id som inte finns för leveransen får aldrig ge en ogranskad leverans.
+for (const L of A.led) {
+  if (L.granskare === undefined || L.liten) continue
+  const finns = [...(L.syns ? ['agaren'] : []), 'granser', 'kod', 'en']
+  const kanda = ['agaren', 'granser', 'kod', 'en']
+  if (!Array.isArray(L.granskare) || L.granskare.some((id) => !kanda.includes(id)) || !L.granskare.some((id) => finns.includes(id))) {
+    throw new Error(`Leveransen ${L.id}: granskare ska vara en lista med minst ett av id:na ${finns.join(', ')}. Fick: ${JSON.stringify(L.granskare)}`)
+  }
+}
 const N = A.nystart
 const U = A.underlag
 const RUBRIK = 'Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
@@ -180,7 +191,7 @@ Svara med högst sex rader.`,
     { label: `hopsättning:${A.plan}:${L.id}`, phase: 'Hopsattning', model: 'opus', effort: 'high' },
   )
 
-  const GRANSKARE = L.liten
+  const VANLIGA = L.liten
     ? [
         {
           id: 'allt',
@@ -209,6 +220,16 @@ Svara med högst sex rader.`,
           uppdrag: `Leta efter fel i koden och proven. Kör npm run kontroll och npm run bygg själv. Leta efter: prov som inte kan falla eller som beror på klockan eller på varandra, any och as-kast som döljer ett fel, undantag som sväljs, resurser och lyssnare som inte stängs, det som inte fungerar med tangentbord eller skärmläsare, package.json och LAS-MIG.md som inte stämmer med koden, döda filer, och beteende ur de gamla repona som förplanen säger ska följa med men som tappats.`,
         },
       ]
+  // Ägaren, 30 december: en granskare är förvalet, och två bara för pengar och behörighet. 'en' tar leveransens uppdrag i
+  // ordning efter vad ett fel kostar. En liten leverans har redan en enda granskare, 'allt', och den körs alltid.
+  const ORDNING = ['granser', 'agaren', 'kod']
+  const EN = {
+    id: 'en',
+    effort: 'xhigh',
+    uppdrag: `Du är leveransens enda granskare. Ta uppdragen i den här ordningen och lägg tiden där ett fel kostar mest. Rapportera bara fynd med allvar 3 eller högre.\n${ORDNING.map((id) => VANLIGA.find((g) => g.id === id)).filter(Boolean).map((g, i) => `${i + 1}. ${g.uppdrag}`).join('\n')}`,
+  }
+  const GRANSKARE = L.liten ? VANLIGA : L.granskare ? [...VANLIGA, EN].filter((g) => L.granskare.includes(g.id)) : [EN]
+  if (GRANSKARE.length === 0) throw new Error(`Leveransen ${L.id}: ingen granskare är vald, och en ogranskad leverans går inte in.`)
   const granska = (g) =>
     agent(
       `${H}

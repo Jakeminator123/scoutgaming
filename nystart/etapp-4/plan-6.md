@@ -249,6 +249,7 @@ export function verifyChain(rader: readonly Kedjerad[], fore?: string): Kedjesva
 Regler som följer med oförändrade:
 
 - **Låsordningen i steg 6:** det globala låset alltid och först (`globalaLas: ['spel']`), borden sorterade med radlås, spelarna sorterade med `taSpelarlas`, sist kedjans globala lås (`pg_advisory_xact_lock(3, 0)`). Mottagaren tar klass 4 per bord. En enhet som behöver fler lås kastar `LockSetExceeded`, rullas tillbaka och försöks igen, högst fyra gånger.
+- **Bordets rad låses innan reservationer och händer skrivs.** Triggern `table_version_guard` läser dem utan eget lås (kvittot från steg 1). `spelserver` kan inte ta `FOR SHARE` på `publish.games` eller `identity.operators`, så inget i steget bygger på ett sådant lås.
 - Allt i en enhet sparas eller ingenting. Ett kvitto skrivs i samma transaktion som sin effekt. Närvaro skrivs efter commit och aldrig vid upprepning.
 - En port som sparas undan och används efter enhetens slut kastar fel.
 - Ett databasfel förgiftar enheten. Det går inte att fånga och fortsätta.
@@ -462,7 +463,7 @@ Del D och F är alltså inte klara förrän steg 3 och publiceringen är inne.
 | N14 | Ett prov per felkod. Hela lagret jämförs före och efter. | `nekat` | D | | 28 |
 | N15 | Plånbokens och kärnans fel på rätt väg. Kommando: `WalletDenied` och `PlanbokFel` nekar. `window.close`: `WalletDenied` blockerar, `PlanbokFel` avvisar. Försäkringen: `WalletDenied` blockerar. **Avräkningen, den automatiska handen och försäkringen: ett `PlanbokFel` eller ett kärnfel kommer en gång, inget sparas, bordet syns i hälsan, och nästa försök betalar ut exakt en gång.** | `nekat` | D | S | 7 |
 | N16 | En plats som delas till fyra händer, genom koordinatorn: en debitering per delning och en avräkningsrad med rätt summa. | `bord` | D | | 2 |
-| N17 | En insats som inte är jämna kronor nekas. Halva insatsen och 3:2 ger alltid hela ören. `provaRegler` ger exakt nivåns tal och de fasta tiderna, okänd nivå och okänt språk kastar, och det finns inget argument för ett eget belopp. | `granser` | D | | 6 |
+| N17 | En insats som inte är delbar med 100 ören nekas av koordinatorn, innan kärnan anropas. Kärnan nekar den inte: bordet och kärnan räknar i hela ören, och ingen räknar om (kvittot från steg 2). Utan neket blir försäkringen och 3:2 halva ören. `provaRegler` ger exakt nivåns tal och de fasta tiderna, okänd nivå och okänt språk kastar, och det finns inget argument för ett eget belopp. | `granser` | D | | 6 |
 | N18 | Ogiltig spelversion vid bindning: rundan är avräknad, bordet syns i bordshälsan, de andra borden fortsätter, och en rättad version öppnar fönstret. | `spelversion-databas` | E | | 2 |
 | N19 | Läsfel efter commit: anropet faller, pengarna står kvar, samma `commandId` ger samma svar. | `lasning` | D | | 1 |
 | N20 | Version 2 publiceras mitt i en runda. Rundan slutar enligt version 1, också efter omstart. Nästa följer version 2. `rounds` och `round.started` säger samma version. Spelet pausas mitt i: rundan avräknas, och nästa fönster öppnas först när spelet öppnas igen. | `spelversion-databas` | E | S | 3 |
@@ -478,6 +479,7 @@ Del D och F är alltså inte klara förrän steg 3 och publiceringen är inne.
 | N32 | Det globala låset syns i databasen under både kommando och klocka. Proven av bordets, spelarens och kedjans lås körs med och utan det (`globaltLas: false`), så att det inte döljer ett lås som saknas. | `grund/spelbord/prov/lagerkontrakt` | A | S | 3 |
 
 - Till listan kommer N26 i `handelser` (del C, S, 6 fall): `handNr` är detsamma genom två delningar, och `split`, `double`, `insurance` och `peek` kommer i rätt ordning, `peek` aldrig med ett kort. N27 i `lasning` (del D, 2 fall): `lastSettlement` stämmer med avräkningens rad.
+- N20 bär också regel 4 för scen och bolag (avgjord 30 december): en ändrad scen når spelet som en ny spelversion, och bordet byter vid nästa runda som för varje annan ny version. Steget behöver inget eget prov för det. Koden som skriver versionen byggs i etapp 6.
 - Varje databasprov körs som rollen `spelserver`, aldrig som ägaren. Annars döljs saknade rättigheter.
 - S-proven som tar bort ett databasskydd gör det i sin egen databas. Kodens skydd tas bort för hand en gång, och det redovisas i PR:en. För hand gäller N4, N10, N12, N13, N15, N29 och N30, och dessutom: spelarlåset, kvittot, klockhändelsens id, sparpunkten, låsplanen och ordningen behörighet före kvitto.
 - Proven med databas faller om databasen saknas. De hoppas aldrig över.
@@ -491,6 +493,8 @@ Del D och F är alltså inte klara förrän steg 3 och publiceringen är inne.
 | `041` | Utgår. Allt i listan nedan finns i baslinjen. | – |
 | `041`–`049` | Lediga. Utkorgens borttagning och kedjans byte i steg 8 tar nästa nummer. | – |
 
+Funktionen bakom triggern i `040` skrivs i `MED_AGARENS_RATT` i `schema-baslinje.test.ts`, i samma ändring som SQL-filen. Annars fäller steg 1:s prov den.
+
 Det här bygger steget på, och allt finns i baslinjen (läst i grundschemat). Del A skriver bara proven som visar det:
 
 - Utkorgens tre tabeller.
@@ -500,7 +504,9 @@ Det här bygger steget på, och allt finns i baslinjen (läst i grundschemat). D
 - `player_breaks.until_at` kan bara förlängas.
 - `table_members` har spelarens och spelets bolag i var sin kolumn (tillägget överst i datamodellen).
 
-**Rättigheter som rollmatrisen måste ge.** Allt finns i steg 1 utom att `spelserver` där får `INSERT` på `tables`. Den rätten ska bort, för raden skapas av triggern.
+**Rättigheter som rollmatrisen måste ge.** Allt finns i steg 1. Rätten till `INSERT` på `tables` är borttagen för `spelserver` i steg 1:s bygge, för raden skapas av triggern. Ett nytt undantag från de hårda gränserna i `roller-matris.test.ts` är ett beslut för ledaren, inte en rättning av provet.
+
+`spelserver` har ingen rätt på `publish.game_addresses`, och steget läser inte adressen: bordet nås genom `lasBordForSpel`, och versionen genom `lasSpelversion` och `lasAktuellVersion`. Läser en del ändå adressen läggs rätten till, med skälet i matrisen (ledarens avgörande 30 december).
 
 | Tabell | `spelserver` | `webb` |
 |---|---|---|
@@ -603,7 +609,7 @@ Sannolikhet och påverkan är skattningar, 1–5.
 
 | Steg | Vad |
 |---|---|
-| 1 | `INSERT` på `play.tables` bort för `spelserver`. Fixturens bord ska ha `state` lika med JSON-värdet `null`. |
+| 1 | `INSERT` på `play.tables` bort för `spelserver`. Fixturens bord ska ha `state` lika med JSON-värdet `null`. Båda är gjorda i steg 1:s bygge. |
 | 2 | `prov/dorr.test.ts` ska gå att utöka med fler dörrar. Databasens halva av S3 är mottagen här (N28). |
 | 3 | `WalletDenied` måste bära `walletGen`: ett blockerat uttag försöks igen först när den ändrats. |
 | 5 | Första publiceringen skapar bordets rad genom `040`. |
@@ -622,4 +628,6 @@ Sannolikhet och påverkan är skattningar, 1–5.
 | Regeln att en nettoförlust aldrig firas som vinst. Avräkningens rad bär insats och återbetalning med sidoinsatser och försäkring, så klienten har talen. | Etapp 5, `spel/blackjack/klient` |
 | Fallet genom kanal och klient (`shared-table-full.mjs:333`) | Etapp 5, steg 2 |
 | Ytans anrop av `provaRegler` före publicering | Etapp 5 |
+| En ändrad scen ger en ny spelversion per spel, skriven i samma transaktion som *Lägg ut* (regel 4, avgjord 30 december, se `dorrar.md`, 2.9). Bolaget publicerar inte om. Bordet byter version först vid rundgränsen (N20), så steg 6 ändras inte. | Etapp 6 |
+| Visningen av ören som kronor är också delat med 100. Den läggs i en enda funktion, eftersom provet av omräkningen bara läser `kontrakt`, `karna` och `spelbord`. | Etapp 5 |
 | Fler bord per spel än ett | Senare; `table_no` finns redan |

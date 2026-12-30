@@ -1,24 +1,30 @@
 export const meta = {
   name: 'nystart-etapp-4-steg',
-  description: 'Nystart etapp 4: bygg ett steg av kärnan i en egen arbetskopia (plan, paketskelett, parallella byggare, hopsättning med mutationsprov, tre granskare, rättning).',
+  description: 'Nystart etapp 4: bygg ett steg av kärnan i en egen arbetskopia (plan, paketskelett, parallella byggare, hopsättning med mutationsprov, granskning, rättning).',
   whenToUse: 'Ett steg i etapp 4 (1 databas, 2 slump och spelkärna, 3 plånbok, 4 konton och bolag, 5 publicering, 6 spelbord, 7 kanal). Körs en gång per steg, flera steg kan gå samtidigt i var sin arbetskopia.',
   phases: [
     { title: 'Plan', detail: 'en agent läser underlaget för steget och delar det i delar med åtskilda filer' },
     { title: 'Forberedelse', detail: 'paketskelett, dörrarnas typer, beroenden och rader i granser.json' },
     { title: 'Bygg', detail: 'en byggare per del, samtidigt' },
     { title: 'Hopsattning', detail: 'hela kontrollen, mutationsprov och stegets CI-jobb' },
-    { title: 'Granskning', detail: 'tre granskare: tappat beteende, gränser och pengar, kod och prov' },
+    { title: 'Granskning', detail: 'en granskare, eller de som argumentet granskare väljer: tappat beteende, gränser och pengar, kod och prov' },
     { title: 'Rattning', detail: 'en rättare per del, samtidigt, och en slutkontroll' },
   ],
 }
 
-// args: { rot, gren, nystart, facit, sha, steg, namn, ledarord?, underlag?, del? }
+// args: { rot, gren, nystart, facit, sha, steg, namn, ledarord?, underlag?, del?, granskare? }
 //   rot      arbetskopian för steget (skapad av ledaren, npm ci körd)
 //   nystart  mappen nystart/ som underlaget läses ur (kan vara arbetskopians egen)
 //   facit    den gamla koden utcheckad på sha, bara för läsning
 //   underlag valfri mapp med en förplan för steget (plan-<steg>.md) och dorrar.md
 //   del      valfritt namn när bara en del av steget byggs i körningen; kvittona hamnar då i steg-<steg>-<del>
+//   granskare valfri lista med id:n: 'beteende', 'granser', 'kod', eller 'en' för en enda granskare som tar alla tre uppdragen. Utan listan körs 'en'. Pengar och behörighet får två: ['granser', 'beteende'].
 const A = args
+// Listan prövas innan något byggs. En tom lista eller ett felstavat id får aldrig ge ett ogranskat steg.
+const GRANSKAR_ID = ['beteende', 'granser', 'kod', 'en']
+if (A.granskare !== undefined && (!Array.isArray(A.granskare) || A.granskare.length === 0 || A.granskare.some((id) => !GRANSKAR_ID.includes(id)))) {
+  throw new Error(`granskare ska vara en lista med minst ett av id:na ${GRANSKAR_ID.join(', ')}. Fick: ${JSON.stringify(A.granskare)}`)
+}
 const N = A.nystart
 const K = `${A.rot}/nystart/etapp-4/steg-${A.steg}${A.del ? `-${A.del}` : ''}`
 const STEG = `steg ${A.steg} (${A.namn})`
@@ -178,7 +184,7 @@ Svara med högst sex rader.`,
     required: ['fynd'],
   }
   const FYND = `Skriv fynden till filen och svara med samma lista. Varje fynd: { "id": "...", "allvar": 1 till 5 (5 = pengar, utfall, behörighet eller tappad data), "fil": "...", "rad": n, "vad": "...", "bevis": "kommando eller rader som visar det", "forslag": "..." }. Bara fynd du har belagt genom att läsa koden eller köra den. Hittar du inget: tom lista. Ändra ingen kod.`
-  const GRANSKARE = [
+  const TRE = [
     {
       id: 'beteende',
       effort: 'xhigh',
@@ -195,6 +201,14 @@ Svara med högst sex rader.`,
       uppdrag: `Leta efter fel i koden och proven. Kör npm run kontroll själv. Leta efter: any, as-kast och ts-ignore som döljer ett fel, undantag som sväljs, resurser som inte stängs, prov som beror på klockan eller på varandra, prov som tar onödigt lång tid, filer utan läsare, dubbletter, package.json och LAS-MIG.md som inte stämmer med koden, och ett CI-jobb som kan bli grönt utan att ha kört proven.`,
     },
   ]
+  // Ägaren, 30 december: en granskare är förvalet, och två bara för pengar och behörighet. 'en' tar de tre uppdragen i ordning efter vad ett fel kostar.
+  const EN = {
+    id: 'en',
+    effort: 'xhigh',
+    uppdrag: `Du är stegets enda granskare. Ta de tre uppdragen i den här ordningen och lägg tiden där ett fel kostar mest. Rapportera bara fynd med allvar 3 eller högre.\n1. ${TRE[1].uppdrag}\n2. ${TRE[0].uppdrag}\n3. ${TRE[2].uppdrag}`,
+  }
+  const GRANSKARE = A.granskare ? [...TRE, EN].filter((g) => A.granskare.includes(g.id)) : [EN]
+  if (GRANSKARE.length === 0) throw new Error(`${STEG}: ingen granskare är vald, och ett ogranskat steg går inte vidare.`)
   phase('Granskning')
   granskning = await parallel(
     GRANSKARE.map((g) => () =>

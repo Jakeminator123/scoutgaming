@@ -1,21 +1,21 @@
 # Förplan 5.0: sidkarta, rollval och utseende
 
-**Slutsats:** en inloggning för alla, ett rollval för Scouts personal, en lista över sidor per app och ett gemensamt utseende i `visning/utseende`. Utseendet kommer från casino, flödena från scoutgaming. Nio PR:er och två små förarbeten. **Ägaren ser något först:** entrén och en klickbar visning av rollval, chefens översikt, bolagets *Nytt spel* och studions fem steg väntar inte på något ur etapp 4. Lobbyn kan börja efter PR 2b, chefens och bolagets sidor efter PR 3a och studions steg 4 efter PR 4.
+**Slutsats:** en inloggning för alla, ett rollval för Scouts personal, en lista över sidor per app och ett gemensamt utseende i `visning/utseende`. Utseendet kommer från casino, flödena från scoutgaming. Nio PR:er och två små förarbeten. **Ägaren ser något först:** entrén och en klickbar visning av rollval, chefens översikt, bolagets *Nytt spel* och studions fem steg i två avdelningar väntar inte på något ur etapp 4. Lobbyn kan börja efter PR 2b, chefens och bolagets sidor efter PR 3a och studions steg 4 efter PR 4.
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
-Inget är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
+F1, PR 1, PR 6a, F2 och PR 6b ligger på `main` (30 december). Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
 
 ## 1. Vad delen levererar, och vad ägaren kan se och klicka på när den är klar
 
 | Kan klickas på | Vad som händer |
 |---|---|
 | `/` | Mörk entré i bläck och lime: stor rubrik, ett spelbord i bild och två val, Spela och Logga in |
-| `/visning` | **Kommer först.** Rollvalet, chefens översikt, bolagets *Nytt spel* och studions fem steg, med de riktiga komponenterna och påhittade uppgifter. Varje sida är märkt *Exempel* |
+| `/visning` | **Kommer först.** Rollvalet, chefens översikt, bolagets *Nytt spel* och studions fem steg i två avdelningar, med kartan över klippen som bild. De riktiga komponenterna och påhittade uppgifter. Varje sida är märkt *Exempel* |
 | `/logga-in` | Ett formulär för spelare, bolag och Scout. Kontot avgör vart man kommer |
 | `/logga-in/roll` | Två stora kort: **Chef** (ekonomi och översikter) och **Utvecklare** (studion i fem steg) |
 | `/chef` | Skal med menyn Översikt, Bolag, Konton. Översiktens rutor syns med streck i stället för tal tills chefens del fyller dem |
-| `/studio` | De fem stegen, med en egen sida var: vad man gör, vad man lämnar in och vad som kommer ut. Knapparna är avstängda och säger *Kommer* tills steget är byggt. Förplan 5.1 PR 3b öppnar steg 4 |
+| `/studio` | Två avdelningar med var sin meny: *Skapa dealer* (steg 1 och 2) och *Studion* (steg 3 till 5). Varje steg har en egen sida: vad man gör, vad man lämnar in och vad som kommer ut. Knapparna är avstängda och säger *Kommer* tills steget är byggt. Förplan 5.1 PR 3b öppnar steg 4, och PR 5d kartan i steg 3 |
 | `/spelbolag` | Enklare skal med menyn Spel, Rapport, Team. Innehållet kommer i bolagets del |
 | `/logga-in/registrera`, `/logga-in/valj-losenord` | Skapa spelarkonto, och välja lösenord via länk |
 | Knappar, fält, kort, dialoger | Samma i alla ytor |
@@ -49,9 +49,11 @@ Rollvalet är ingen behörighet. Det sparas inte: en länk i menyn ("Till studio
 | 10 | Scenen kräver inloggning, lobbyn gör det inte | Man ska kunna titta innan man skapar konto. Pengar kräver ett konto |
 | 11 | Inga sidor för AI-agenter, chatt eller tal | De bar bara tal och chatt, som inte ingår i första versionen. Kommer talet tillbaka blir det en modul i `tjanster/`, och sidkartan ändras inte |
 | 12 | En klickbar visning före inloggningen | Ägaren ska kunna säga till om flödet medan det är billigt att ändra. Sidorna är samma filer som sedan flyttas till sin riktiga plats, så inget ritas två gånger |
-| 13 | Studion är ett eget projekt hos Vercel, inte en tjänst till i webbens | Tjänster i samma projekt delar projektets miljövariabler, och ingen inställning per tjänst finns (Vercels dokumentation, läst 29 december). Då hade studion haft webbens databasadress och ingressens hemlighet i sin process. **Avvikelse från målbilden**, som säger samma projekt men också att ett fel i studion aldrig ska nå konton eller pengar. Kräver ägarens ja |
-| 14 | Appen startar även om mejlet, filernas värd eller spelservern saknas | `main` byggs av sig själv. En nyckel som väntar på ägaren får aldrig släcka den publika sidan |
+| 13 | Studion är ett eget projekt hos Vercel, inte en tjänst till i webbens | Tjänster i samma projekt delar projektets miljövariabler, och ingen inställning per tjänst finns (Vercels dokumentation, läst 29 december). Då hade studion haft webbens databasadress och ingressens hemlighet i sin process. Målbilden säger detsamma: studion har ett eget projekt som skapas när PR 4 behöver det (avsnitt 9), och då kan studion aldrig läsa webbens nycklar till pengar och konton (avsnitt 11). Ägaren har sagt ja (29 december), och ledaren säger till när projektet skapas |
+| 14 | Appen startar även om mejlet, filernas värd eller spelservern saknas. **Undantag från 5.2 PR 4a:** webbens produktionsbygge stannar när spelserverns inställningar saknas | `main` byggs av sig själv. En nyckel som saknas får aldrig släcka den publika sidan. När bordet tar insatser är ett bygge utan spelserver ett trasigt bord, och ett bygge som stannar lämnar den förra utläggningen kvar (kvittot från etapp 4 steg 7 a) |
 | 15 | Varje PR med en sida har två skärmbilder bredvid varandra i beskrivningen: casinos förlaga och den nya sidan, i dator- och telefonbredd | Annars märker ingen att utseendet glider från casino till en vanlig mörk adminsida. Bilderna ligger i PR:en, aldrig i Git |
+| 16 | Utvecklarens app har två avdelningar: *Skapa dealer* (steg 1 och 2) och *Studion* (steg 3 till 5). Det är två mappar i `ytor/studio/app/`, `(skapa-dealer)/` och `(studion)/`, med var sin meny. Adresserna ändras inte | Ägaren har sagt ja till en app med två avdelningar (30 december). *Skapa dealer* svarar på hur dealern ser ut, *Studion* på vad dealern kan göra och var. Avdelningarna går att dela till två projekt senare. Underlag: [studio-och-kort](../malbild/studio-och-kort.md) |
+| 17 | Ordlistan tar ytan som argument | Studion får säga *ankare*, *stadium*, *överlapp* och *tagning*, för kartan går inte att läsa utan dem. För spelaren, bolaget och chefen är orden fortsatt förbjudna |
 
 ## 2. Skärmar eller format
 
@@ -110,14 +112,16 @@ En fil per handling. Då syns skyddet i filen, och `[action]` med egen förgreni
 
 | Adress | Det man ser i etapp 5 | Skydd | Byggs klar i etapp | Förlaga | Ny plats under `ytor/studio/app/` |
 |---|---|---|---|---|---|
-| `/studio` | De fem stegen i ordning | `skyddad` scout, utvecklare | 5 | casino `studion/sidor/components/shell/Page.tsx` | `page.tsx` |
-| `/studio/1-input` | De tre sätten: skanna, film, bilder. Vad som lämnas in | samma | 6 | casino studion | `1-input/page.tsx` |
-| `/studio/2-docka` | Från underlag till docka, och vad som kontrolleras | samma | 6 | casino studion | `2-docka/page.tsx` |
-| `/studio/3-rorelser` | Rörelserna en runda behöver, och var de kommer ifrån | samma | 6 | casino studion | `3-rorelser/page.tsx` |
-| `/studio/4-gra-studio` | Till 5.1 PR 3b: vad steget gör. Sedan scenytan, utan att spara | samma | 5 | förplan 5.1 | `4-gra-studio/page.tsx`. PR 4 lägger den enkla sidan, 5.1 PR 3b byter den |
-| `/studio/5-lagg-ut` | De fyra valen: scen, bolag, namn och gräns | samma | 6 | casino studion | `5-lagg-ut/page.tsx` |
+| `/studio` | De fem stegen i ordning, under två avdelningar | `skyddad` scout, utvecklare | 5 | casino `studion/sidor/components/shell/Page.tsx` | `page.tsx` |
+| `/studio/1-input` | De tre sätten: skanna, film, bilder. Vad som lämnas in | samma | 6 | casino studion | `(skapa-dealer)/1-input/page.tsx` |
+| `/studio/2-docka` | Från underlag till docka, och vad som kontrolleras | samma | 6 | casino studion | `(skapa-dealer)/2-docka/page.tsx` |
+| `/studio/3-rorelser` | Till 5.1 PR 5d: rörelserna en runda behöver, och var de kommer ifrån. Sedan kartan över klippen, bara läsning, och från PR 5e går klippen att spela | samma | 5 för läsning, 6 för att beställa och ändra | förplan 5.1 | `(studion)/3-rorelser/page.tsx`. PR 4 lägger den enkla sidan, 5.1 PR 5d byter den |
+| `/studio/4-gra-studio` | Till 5.1 PR 3b: vad steget gör. Sedan scenytan, utan att spara | samma | 5 | förplan 5.1 | `(studion)/4-gra-studio/page.tsx`. PR 4 lägger den enkla sidan, 5.1 PR 3b byter den |
+| `/studio/5-lagg-ut` | Ett val: vilka bolag scenen läggs ut hos, ett eller flera, med Scout förvalt. Namn, språk och gräns är ifyllda. Knappen *Lägg ut* trycks en gång. Låsning och tilldelning sker av sig själva: hos Scout öppnas ett spel direkt, hos andra bolag hamnar scenens dealer, bakgrund och bord bland deras val | samma | 6 | casino studion | `(studion)/5-lagg-ut/page.tsx` |
 | `/studio/bibliotek/[slag]` | – | samma | 6 | casino studion | – |
 
+- Mapparna inom parentes är avdelningarna. De syns inte i adressen, och varje avdelning har sin egen meny.
+- Ingen sida i studion visar en version, ett id eller ett filnamn. Adressen bildas ur namnet (regel 6 om scen och bolag).
 - Ett steg som inte är byggt har en riktig sida, ritad som den ska se ut, med avstängda knappar och ordet *Kommer*. Ägaren kan då klicka igenom hela vägen från input till utlagt spel och säga till innan etapp 6.
 - Studions rutter står i förplan 5.1, avsnitt 2.
 - Studion har ingen egen inloggning. Databasrollen `studio` får läsa sessioner men inte skriva dem, så in- och utloggning sker i webben.
@@ -160,7 +164,7 @@ Förlagan är casino `studion/sidor/components/ui/` om inget annat står. Rader 
 | Ordning | Komponent | Förlaga | Rader |
 |---:|---|---|---:|
 | 1 | `stil.css`, typsnitt, `klassnamn.ts` | `globals.css`, `cn.ts` | 16 (`cn.ts`) |
-| 1 | `belopp.ts`: hela ören, valuta och språk in, text ut. Ett oläsbart tal blir ett streck, aldrig 0. Den enda formateraren: lobbyn, bordet, historiken och rapporten använder den | gamla `economy-journal.mjs`, `portal/ui.tsx` | – |
+| 1 | `belopp.ts`: hela ören, valuta och språk in, text ut. Ett oläsbart tal blir ett streck, aldrig 0. Den enda formateraren: lobbyn, bordet, historiken och rapporten använder den. Det är det enda stället i ytorna och klienten som delar ören med 100 (lämnat hit av etapp 4 steg 2) | gamla `economy-journal.mjs`, `portal/ui.tsx` | – |
 | 1 | Knapp, Länkknapp, Ikonknapp | `Button`, `IconButton` | 68 + 48 |
 | 1 | Fält med etikett, hjälp och fel | `TextField` | 98 |
 | 1 | Kort, Sektion | `Card`, `Section` | 60 + 40 |
@@ -191,7 +195,9 @@ Ordning 1 (PR 1) räcker för inloggning, rollval och alla skal. Ordning 2 (PR 6
 - Språket väljs i ordningen profil, webbläsarens språk, svenska. Det byts bara i profilen.
 - Felkoder översätts i `ytor/webb/texter/fel/<omrade>.ts` för sidorna och i `klient/texter.ts` för bordet, aldrig någon annanstans. PR 3a skapar `fel/konto.ts` med kontots koder på båda språken; förplan 5.3 PR 1 lägger till bolagets, publiceringens och spelarkontots på svenska i egna filer. Serverns text visas aldrig. Okänt konto och fel lösenord ger samma text.
 - Ord: Spel, Scen, Chef, Utvecklare, Resultat, Utbetalning.
-- **En enda ordlista**, `visning/utseende/ordlista.ts`, i PR 1. Ett prov läser alla textfiler i båda apparna och i klienten och fäller orden: paket, tilldelning, revision, session, kommando, slug, lane, commit, databas, kanal, åtagande, GLB, rigg, moment, täckning, ankare, ledger. Förplan 5.1 och 5.3 lägger sina ord i samma lista.
+- **En enda ordlista**, `visning/utseende/ordlista.ts`, från PR 1. Ett prov läser alla textfiler i båda apparna och i klienten och fäller orden: paket, tilldelning, revision, session, kommando, slug, lane, commit, databas, kanal, åtagande, GLB, rigg, moment, täckning, ankare, ledger. Förplan 5.1 och 5.3 lägger sina ord i samma lista.
+- **Ordet *version*** läggs till i PR 2, som skapar de första textmapparna. PR 1 är inne utan det (läst i `ordlista.ts` på `main`). Varken bolaget, chefen eller spelaren ser en version, ett id eller ett filnamn.
+- **Ordlistan tar ytan som argument** från PR 4. Studion får säga *ankare*, *stadium*, *överlapp* och *tagning*. För spelaren, bolaget och chefen är de förbjudna.
 - Spelaren väljer ett *spelbord*, personal och bolag arbetar med ett *spel*. Det är samma sak i databasen, och skillnaden är avsiktlig: spelaren sätter sig vid ett bord, bolaget lägger ut ett spel.
 
 ## 3. Rad för rad ur flyttlistan som hör hit
@@ -268,7 +274,7 @@ Sätt: **flytt** (samma beteende, ny form), **skriv om** (bara kravet följer me
 
 | Paket | Funktion | Används till |
 |---|---|---|
-| `@scout/grund-konton` | `skapaApp({ ursprung, pool, mejl, lankvag, sidor, klientadress })` | En `App` per yta. `sidor` kommer ur `sidor.ts` |
+| `@scout/grund-konton` | `skapaApp({ ursprung, pool, mejl, lankvag, sidor, klientadress })` | En `App` per yta. `sidor` kommer ur `sidor.ts`. `klientadress` ger plattformens egen adress, aldrig första värdet i en rå `x-forwarded-for` (behörighetsgranskningen av steg 4, 30 december) |
 | | `skyddad(app, { yta, vy, ratt, slag, … }, gor)`, `oppen(app, { slag, … }, gor)` | Alla rutter |
 | | `provaSida(app, { yta, vy, ratt }, { huvuden, vag }, las?)`, som ger `{ aktor, data }` eller `{ nej: 'logga_in' \| 'nekad' \| 'fel' }`. För Scout ska `vy` och `ratt` alltid skrivas ut (**beställt av steg 4**) | Alla skyddade sidor |
 | | `loggaIn(app, { namn, losenord, ytor, begaran })`, som svarar `{ yta, vyer }`, `loggaUt(app, { yta, begaran })`, `begarNyttLosenord`, `registreraSpelare` | Inloggningen |
@@ -300,12 +306,12 @@ Sätt: **flytt** (samma beteende, ny form), **skriv om** (bara kravet följer me
 
 | Fil | Innehåll |
 |---|---|
-| `ytor/webb/miljo.ts` | **Krävs:** `WEBB_DATABAS_URL`, `PUBLIK_ADRESS`. **Tillval:** `SPELSERVER_ADRESS` och `INGRESS_HEMLIGHET`, `STUDIO_ADRESS`, mejlets nyckel och avsändare, filernas värd. Värdena läses i en funktion när de används, aldrig vid import, så `next build` går utan dem |
+| `ytor/webb/miljo.ts` | **Krävs:** `WEBB_DATABAS_URL`, `PUBLIK_ADRESS`. **Tillval:** `SPELSERVER_ADRESS` och `INGRESS_HEMLIGHET`, `STUDIO_ADRESS`, mejlets nyckel och avsändare, filernas värd. Värdena läses i en funktion när de används, aldrig vid import, så `next build` går utan dem. **Från 5.2 PR 4a** stannar bygget när `VERCEL_ENV` är `production` och `SPELSERVER_ADRESS` eller `INGRESS_HEMLIGHET` saknas. Förhandsbyggen och lokala byggen går som förut |
 | `ytor/studio/miljo.ts` | **Krävs:** `STUDIO_DATABAS_URL`, `PUBLIK_ADRESS`. **Tillval:** filernas värd. Aldrig ingressens hemlighet |
-| När något saknas | Entrén, 404 och hälsan läser inget av det och fungerar alltid. Saknas ett krav visar sidor med uppgifter *Något gick fel*, och hälsan säger `klar: false`. Saknas ett tillval säger bara den funktionen till: *Mejlet är inte påslaget än*, *Spelet svarar inte just nu* |
-| `ytor/*/proxy.ts` | CSP med ny nonce per svar, `frame-ancestors 'self'`, inkommande interna huvuden tas bort, inloggade sidor sparas aldrig i delad cache. Webben signerar bara `command` och `skobevis`, och skickar `/studio` och allt under till `STUDIO_ADRESS` utan att röra svaret. Den svarar aldrig själv; `form.ts` prövar det (beslutat i protokollet) |
+| När något saknas | Entrén, 404 och hälsan läser inget av det och fungerar alltid. Saknas ett krav visar sidor med uppgifter *Något gick fel*, och hälsan säger `klar: false`. Saknas ett tillval säger bara den funktionen till: *Mejlet är inte påslaget än*, *Spelet svarar inte just nu*. Från 5.2 PR 4a kan spelserverns inställningar inte saknas i produktionen, för då stannar bygget och den förra utläggningen ligger kvar |
+| `ytor/*/proxy.ts` | CSP med ny nonce per svar, `frame-ancestors 'self'`, inkommande interna huvuden tas bort, inloggade sidor sparas aldrig i delad cache. Webben signerar bara `command` och `skobevis`, och väljer ut sina egna kakor före `signera`, för hela kakan skickas annars vidare till spelservern (kvittot från etapp 4 steg 7 a). Den skickar `/studio` och allt under till `STUDIO_ADRESS` utan att röra svaret. Den svarar aldrig själv; `form.ts` prövar det (beslutat i protokollet) |
 | `ytor/*/sida.ts` | **Regel för läsning:** det som måste stämma ihop läses i argumentet `las`. Det som får saknas läses i en egen transaktion per källa **efter** prövningen, och varje sådan läsning hämtar sitt eget läsbevis (`kravBehorighet`, `bolagBakom` eller `egetBevis`), eftersom beviset dör med sin transaktion. Ett databasfel förgiftar hela sin transaktion även när det fångas (läst i `transaktion.ts`), så en scen eller en ruta i chefens översikt som läses i `las` skulle fälla hela sidan |
-| `visning/utseende/csp.ts` | De andra planernas behov på ett ställe, som val per sida. **Steg 4 i studion och bordssidan:** `'wasm-unsafe-eval'` för 3D-filens avkodare, `blob:` för bild, media, hämtning och arbetare, det publika lagrets värd för bild, media och hämtning. **Bara bordssidan:** `wss:` till egen värd. **Lobbyn, bolagets och chefens sidor:** det publika lagrets värd för bild |
+| `visning/utseende/csp.ts` | De andra planernas behov på ett ställe, som val per sida. **Steg 3 och 4 i studion och bordssidan:** `'wasm-unsafe-eval'` för 3D-filens avkodare, `blob:` för bild, media, hämtning och arbetare, det publika lagrets värd för bild, media och hämtning. **Bara bordssidan:** `wss:` till egen värd. **Lobbyn, bolagets och chefens sidor:** det publika lagrets värd för bild |
 | `app/logga-in/tillbaka.ts` | Bara sidor ur `sidor.ts`, aldrig ett annat ursprung. Under `/studio` prövas formen här och sidan i studion. Okänt ger rollens egen start |
 | `ytor/studio/vercel.json` | Studions eget projekt, byggt av sig själv från `main` som webben. Adressen står i webbens inställningar, inte i Git. Webbens `vercel.json` ändras inte |
 | `verktyg/form.ts` | Tre nya regler, med ett prov per fall. 1) Varje `page.tsx` har `skyddadSida` eller `oppenSida`. 2) `layout`, `template`, `loading`, `error`, `not-found` och `default` får inte importera `sida.ts` eller en dörr i `grund` som läser databasen. Next kör inte om en layout vid varje byte av sida, så ett skydd där räcker inte. 3) Filer som svarar själva (`sitemap`, `manifest`, `opengraph-image` och liknande) nekas tills någon behövs |
@@ -321,6 +327,7 @@ Sätt: **flytt** (samma beteende, ny form), **skriv om** (bara kravet följer me
 | Chefens sidor | PR 3a, 6a och 6b | Innehåll under `/chef` |
 | Bolagets sidor | PR 3a, 6a och 6b | Innehåll under `/spelbolag` |
 | Scenytan (5.1 PR 3b) | PR 4 | `/studio/4-gra-studio` och bordets scen |
+| Kartan (5.1 PR 5d och 5e) | PR 4: avdelningarna, den enkla sidan för steg 3 och ordlistans argument | `/studio/3-rorelser` |
 
 Valutaväxel, diagram och rapporternas tal byggs av chefens och bolagets delar. Beloppens format byggs här, i PR 1, eftersom tre delar visar belopp.
 
@@ -335,12 +342,13 @@ Valutaväxel, diagram och rapporternas tal byggs av chefens och bolagets delar. 
 | En tabell med stubbade läsningar räcker inte: rollen `webb` förlorar läsrätten på en tabell i provdatabasen | Ett fel i en källa som får saknas fäller hela sidan |
 | `tillbaka()` med främmande ursprung, dubbla snedstreck, `..`, kodade tecken, okänd sida | Öppen vidarebefordran |
 | Landning per roll, med och utan återväg | Fel start |
-| Texter: båda språken fyllda, inga förbjudna ord | Tekniska ord på skärmen |
+| Texter: båda språken fyllda, inga förbjudna ord. Från PR 4 prövas varje textfil mot sin egen ytas lista | Tekniska ord på skärmen, också *version*. *Ankare* i en text för spelaren, bolaget eller chefen |
 | Kontrast räknad ur färgerna i `stil.css` | Under 4,5:1 för text eller 3:1 för fält och fokus |
-| `proxy.ts`: huvuden borttagna, bara två vägar signerade, ny nonce per svar | Förfalskade huvuden |
+| `proxy.ts`: huvuden borttagna, bara två vägar signerade, ny nonce per svar, och bara webbens egna kakor följer med det signerade anropet | Förfalskade huvuden, och en främmande kaka som når spelservern |
 | Byggd CSS innehåller en känd klass från varje delad mapp | `@source` som saknas |
 | `studioadress` är enda stället med `/studio` i studion | Trasig adress |
 | Utan ett krav svarar entrén ändå och hälsan säger `klar: false`. Utan ett tillval säger bara den funktionen till | Den publika sidan slocknar när en nyckel saknas |
+| Från 5.2 PR 4a: bygget stannar med `VERCEL_ENV=production` utan spelserverns inställningar, och går i alla andra lägen | Ett bord i produktionen som inte når spelservern |
 
 Node hittar inte `next/navigation`, `next/headers` eller `next/server` utan filslut (mätt: `ERR_MODULE_NOT_FOUND`, 24.22.3). De importeras därför med `.js` på slutet, och det går (mätt).
 
@@ -373,19 +381,21 @@ I den ordning de går in. Ingen PR får vara större än 1 500 rader med prov.
 
 | PR | Innehåll | Det man ser | Kräver | Rader (skattat) |
 |---:|---|---|---|---:|
-| F1 | Beroenden: `tailwindcss` och `@tailwindcss/postcss` 4.3.3, `clsx`, `tailwind-merge`, `lucide-react`, tre typsnittspaket | – | – | 60 |
-| 1 | `visning/utseende` ordning 1 med `belopp.ts` och `ordlista.ts`, Tailwind i webben, entrén | `/` i bläck och lime, med stor rubrik och bord i bild | F1 | 1 150 |
-| 6a | Komponenter i ordning 2, och **visningen** | `/visning` på webben: rollvalet, chefens översikt, *Nytt spel* och studions fem steg. Går att öppna på telefonen | 1 | 1 200 |
+| F1 (inne) | Beroenden: `tailwindcss` och `@tailwindcss/postcss` 4.3.3, `clsx`, `tailwind-merge`, `lucide-react`, tre typsnittspaket | – | – | 60 |
+| 1 (inne) | `visning/utseende` ordning 1 med `belopp.ts` och `ordlista.ts`, Tailwind i webben, entrén | `/` i bläck och lime, med stor rubrik och bord i bild | F1 | 1 150 |
+| 6a | Komponenter i ordning 2, och **visningen**, med studions två avdelningar och kartan som bild. Kartans tal läses ur listan från games (183 klipp och 124 kortplatser vid frysningen, räknat) och skrivs aldrig in för hand | `/visning` på webben: rollvalet, chefens översikt, *Nytt spel* och studions fem steg i två avdelningar. Går att öppna på telefonen. *Nytt spel* byggs här med en scen att välja, och en liten uppföljning efter 6b gör de tre raderna dealer, bakgrund och bord (förplan 5.3, avsnitt 6) | 1 | 1 300 |
 | F2 | Beroenden: `@radix-ui/react-dialog`, `react-select`, `react-tooltip` | – | – | 40 |
 | 6b | Komponenter i ordning 3, `delar/osparat.ts`, prov av kontrast, fokus och tvingade färger | Dialog, rullista och kvitto i visningen | 6a, F2 | 800 |
-| 2 | `sidor.ts`, `sida.ts`, `miljo.ts`, `proxy.ts`, CSP, reglerna i `form.ts`, hälsa, 404 och fel, mapparna för texter och språkvalet | "Sidan finns inte" i rätt utseende; skyddade adresser skickar till inloggning | 1, etapp 4 steg 4, och bara `grund/ingress` ur steg 7 (dess del B, som inte beror på något) | 1 200 |
+| 2 | `sidor.ts`, `sida.ts`, `miljo.ts`, `proxy.ts`, CSP, reglerna i `form.ts`, hälsa, 404 och fel, mapparna för texter och språkvalet. Ordet *version* i ordlistan. `proxy.ts` väljer ut webbens egna kakor före `signera` | "Sidan finns inte" i rätt utseende; skyddade adresser skickar till inloggning | 1, etapp 4 steg 4, och bara `grund/ingress` ur steg 7 (dess del B, som är inne på `main`) | 1 200 |
 | 2b | Startprogrammet i `prov/klick`: webb, databas och fördelaren. **Provkonton:** Scout med båda vyerna, och en administratör som är medlem i både Scout och ett provbolag | Ett kommando startar allt på den egna datorn | 2, 5.1 F3 | 450 |
 | 3a | Inloggning, rollval, återväg, utloggning, skal för `/chef` och `/spelbolag`, `delar/skicka.ts`, `texter/fel/konto.ts` | Logga in med provkontona. Rätt meny per roll. Chefen ser översiktens rutor med streck. Kortet *Utvecklare* säger *Kommer* till PR 4 | 2b, `grund/publicering/adress` ur etapp 4 steg 5 | 1 050 |
-| 4 | `ytor/studio` som eget projekt, proxy, `studioadress`, de fem stegen med en sida var. Raden i startprogrammet som startar studion | Välja Utvecklare, landa i studion och klicka igenom alla fem stegen | 3a, 6a. **Går in direkt efter 3a, före allt annat** | 850 |
-| 3b | Glömt och välj lösenord | Välja lösenord med en länk. Mejlet kräver ägarens konto hos leverantören | 3a | 400 |
+| 4 | `ytor/studio` som eget projekt, proxy, `studioadress`, de fem stegen med en sida var, i två avdelningar med egna mappar och menyer. Ordlistan får ett argument för ytan. Raden i startprogrammet som startar studion | Välja Utvecklare, landa i studion och klicka igenom alla fem stegen, under *Skapa dealer* och *Studion* | 3a, 6a. **Går in direkt efter 3a, före allt annat** | 950 |
+| 3b | Glömt och välj lösenord | Välja lösenord med en länk. Mejlet går troligen genom Resend (enligt ägaren 30 december, inte läst mot tjänsten), och kontot läses innan den här PR:en byggs. Nyckel och avsändare läggs i webbens inställningar | 3a | 400 |
 | 5 | Registrering | Skapa konto från ett bolags lobby och komma tillbaka dit, på svenska eller engelska | 3a, etapp 4 steg 3 | 400 |
 
-Summa omkring 7 500 rader inklusive prov, utöver F1 och F2 (**skattat**).
+Summa omkring 7 700 rader inklusive prov, utöver F1 och F2 (**skattat**). *Inne* betyder att leveransen ligger på `main` (30 december 2026).
+
+Paket med React får egna typinställningar, `tsconfig.json` och skriptet `typer`, och står i rotens `exclude`. `visning/utseende` är mönstret, och `ytor/studio` följer det i PR 4.
 
 | Samtidigt | Skäl |
 |---|---|
@@ -394,9 +404,9 @@ Summa omkring 7 500 rader inklusive prov, utöver F1 och F2 (**skattat**).
 | 3b, 5 och 4 | Olika mappar, men 4 går först |
 | Chefens och bolagets sidor | Från PR 3a |
 | Spelarens sidor | Lobbyn från PR 2b, bordet från PR 3a. PR 5 behövs bara för klickprovet med ett nytt konto |
-| Scenytan i studion | Från PR 4 |
+| Scenytan och kartan i studion | Från PR 4 |
 
-**Provkontona.** Kommandot `node prov/klick/start.ts` skapar dem genom de vanliga dörrarna och aldrig med egen SQL: `skapaBolag`, `bjudIn` och `valjLosenord`, där länken tas ur brevet i stället för ur ett mejl. Lösenordet skrivs in vid körningen, aldrig i en fil eller ett argument. Spelaren och det utlagda demospelet läggs till av 5.2 PR 2b. Att köra det mot databasen i molnet kräver ägarens ja.
+**Provkontona.** Kommandot `node prov/klick/start.ts` skapar dem genom de vanliga dörrarna och aldrig med egen SQL: `skapaBolag`, `bjudIn` och `valjLosenord`, där länken tas ur brevet i stället för ur ett mejl. Lösenordet skrivs in vid körningen, aldrig i en fil eller ett argument. Spelaren och det utlagda demospelet läggs till av 5.2 PR 2b. Ägaren har sagt ja till provkonton och två demospel i molnets databas (29 december). Ledaren säger till när det körs.
 
 ## 7. Risker, och det som lämnas till etapp 6
 
@@ -404,14 +414,15 @@ Sannolikhet (S) och påverkan (P) 1–5, **skattat**.
 
 | Risk | S | P | Åtgärd |
 |---|---:|---:|---|
-| Etapp 4 är inte byggd ännu, och en dörr kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
+| Etapp 4 är byggd till 39 % (steg 1, steg 2, filerna i steg 5 och delar av steg 7 ligger på `main`, 30 december), och en dörr i resten kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
 | Två Next-appar på samma domän: fel adress vid vidareskick eller sidor som krockar | 3 | 4 | Vidareskick till inloggningen använder full adress ur `PUBLIK_ADRESS`. Webbläsarprov i PR 4 |
-| Ägaren säger nej till ett eget projekt för studion | 2 | 4 | Då läggs studion som tjänst i webbens projekt, och risken att den ser webbens databasadress tas med öppna ögon. Koden är densamma, bara vägen till `/studio` byts |
 | Realtidskanalen ligger i webbens projekt och har också webbens databasadress i sin miljö | 2 | 4 | Kanalen läser den aldrig, och den behöver ingressens hemlighet ändå. Ledaren avgör om den ska flyttas |
 | CSP stoppar film, 3D eller scenytans motor | 4 | 3 | Regeln bor i en funktion, behoven står samlade i avsnitt 4, och varje PR som använder ett av dem provar det |
 | En sida glöms utan skydd | 2 | 5 | Grinden och provet per kontotyp |
 | Återvägen kan lura någon till en annan plats | 2 | 4 | Bara kända sidor |
-| Mejlet är inte uppsatt, så inbjudan och nytt lösenord går inte att använda | 3 | 4 | Kräver ägarens konto hos leverantören. Inloggningen fungerar utan, och provkontona skapas utan mejl |
+| Mejlet går troligen genom Resend (enligt ägaren 30 december), men kontot är inte läst mot tjänsten, och nyckel och avsändare är inte satta i webbens inställningar. Då går inbjudan och nytt lösenord inte att använda | 3 | 4 | Risken är 3 tills kontot är läst, och det läses före PR 3b. Inget nytt konto behövs. Inloggningen fungerar utan, och provkontona skapas utan mejl |
+| GitGuardian fäller kod utan hemligheter: två tilldelningar till användarnamn och lösenord i rad, eller en nyckel som heter lösenord med en variabel som värde | 3 | 1 | Ingen obligatorisk check, och den stoppar ingen merge (ägaren 30 december). Ledaren läser raden och mergar om det inte är en riktig hemlighet. Bygg ändå adresser ur delar och använd kortformen |
+| Produktionsbygget stannar för att spelserverns inställningar saknas när 5.2 PR 4a går in | 2 | 3 | Ledaren ser att de är satta i webbens projekt före mergen. Den förra utläggningen ligger kvar till dess |
 | Visningen tas för den färdiga produkten, eller blir kvar | 2 | 3 | Ordet *Exempel* på varje sida. Den PR som bygger den riktiga sidan stryker exemplet, och `sidor.ts` visar vad som är kvar |
 | Tailwind missar klasser i delade mappar | 3 | 3 | Provet på byggd CSS |
 | Utseendet glider till flera stilar när tre delar bygger samtidigt | 3 | 3 | Färger och storlekar bara i `stil.css`; nya komponenter i `visning/utseende` |
@@ -424,9 +435,9 @@ Sannolikhet (S) och påverkan (P) 1–5, **skattat**.
 
 | Vad | Skäl |
 |---|---|
-| Det som händer bakom knapparna i studions steg 1, 2, 3 och 5, och biblioteket | Studions egen etapp. Sidorna finns från PR 4 |
+| Det som händer bakom knapparna i studions steg 1, 2 och 5, att beställa och ändra klipp i steg 3, och biblioteket | Studions egen etapp. Sidorna finns från PR 4, och kartan i steg 3 går att läsa från 5.1 PR 5d |
 | Spara, låsa och lösa krockar i steg 4 (KRAV 20) | Scenytan i etapp 5 sparar inget |
-| Dela ut rollerna `chief` och `developer` | Vyerna provas nu, men bara `admin` behövs |
+| Dela ut rollerna `chief` och `developer` | Vyerna provas nu, men bara `admin` behövs. Före utdelningen rättas att `chief` har rätten `konto.bjud_in` fast bara `admin` går att bjuda in |
 
 **Senare, utan etapp**
 
