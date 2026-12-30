@@ -74,8 +74,9 @@ const VYER_MED_RATT: Readonly<Record<Ratt, readonly Vy[]>> = {
 /**
  * Rätter som bara rollen admin får, fast vyn har dem. Den enda roll som går att dela ut är admin, så en chief med
  * konto.bjud_in eller konto.roll hade kunnat göra en administratör. Går chief att dela ut ses listan över.
+ * jobb.kopa står här för att ett köp kostar riktiga pengar hos en leverantör.
  */
-const BARA_ADMIN: ReadonlySet<Ratt> = new Set<Ratt>(['konto.bjud_in', 'konto.roll']);
+const BARA_ADMIN: ReadonlySet<Ratt> = new Set<Ratt>(['konto.bjud_in', 'konto.roll', 'jobb.kopa']);
 
 export const RATTER: readonly Ratt[] = Object.freeze(Object.keys(VYER_MED_RATT) as Ratt[]);
 

@@ -22,7 +22,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till 
 - **Mejl går efter commit.** `gor` returnerar då en funktion i stället för ett svar.
 - **Ett nej säger bara en kod.** Okänt konto, fel lösenord, öppen inbjudan, spärrat konto och fel yta ger samma svar.
 - **SQL räknar upp kolumnerna.** Spelservern och studion får inte läsa lösenorden, så `SELECT *` faller.
-- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`. Leder den till att någon blir administratör står den också i `BARA_ADMIN`.
+- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`. Leder den till att någon blir administratör, eller kostar den pengar hos en leverantör som `jobb.kopa`, står den också i `BARA_ADMIN`.
 - Tabellerna är `identity.accounts`, `account_logins`, `account_tokens`, `sessions` och `login_attempts`.
 
 ## Låsordningen

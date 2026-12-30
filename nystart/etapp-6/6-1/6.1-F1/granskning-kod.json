@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "grund/bolag/journal.ts",
+      "vad": "Formkravet släpper igenom hela namn, inte bara ett ensamt förnamn. KOD tillåter punkt, streck och understreck, så ett för- och efternamn med ett sådant tecken emellan går in som en kod. Detsamma gäller en lista med två namn, ett fältnamn i kamelform och radens slag, som inte prövas alls. En slug som börjar med en bokstav, högst 40 tecken, går också in i detaljerna. Kommentaren vid arUtanText, LAS-MIG.md, plan.md och hopsattning.json säger alla att bara ett ensamt förnamn i små bokstäver slinker igenom. Journalen går inte att rensa, så den som litar på texten bygger fel.",
+      "bevis": "Kört mot en provdatabas genom skrivJournal med person.created: detalj { namn: 'fornamn.efternamn' }, { namn: 'fornamn-efternamn' }, { namn: ['fornamn', 'efternamn'] }, { fornamnEfternamn: 1 } och slag 'fornamn-efternamn' sparades alla. Provet som nekar text har bara mellanslag, versaler, å, snabel-a, snedstreck, längd och inledande tecken bland fallen, inget namn med punkt eller streck.",
+      "forslag": "Minst: rätta texten i journal.ts och LAS-MIG.md till att ett namn i små bokstäver går igenom, också för- och efternamn med punkt, streck eller understreck, och att slag inte prövas. Bättre: en sluten lista över tillåtna fältnamn för de nya orden, och en kod bara i de fält som är koder."
+    },
+    {
+      "id": "K2",
+      "allvar": 2,
+      "fil": "grund/bolag/journal.ts",
+      "vad": "Regeln att orden om person, dealer, klipp, tagning och köp skrivs utan bolag finns bara som text i LAS-MIG.md. skrivJournal tar emot dem med ett bolags id, och då ser bolagets administratör raden med detaljerna. Listan har redan ett värde per ord, så regeln går att pröva på samma ställe som formkravet. Provet av bolagsgränsen skriver själv alla sexton orden för bolag A och väntar sig att administratören ser dem, alltså det som LAS-MIG.md säger aldrig ska skrivas. Kvittona säger att koden inte hindrar det, men inget prov eller typ fångar en rutt som gör fel.",
+      "bevis": "Läst: skrivJournal prövar aldrig rad.operatorId mot ordet. journal.test.ts, provet 'de nya orden följer bolagsgränsen', skriver person.created, purchase.approved och de andra med operatorId A och kräver att bolagets administratör får dem med detaljer. Provet är grönt.",
+      "forslag": "Låt listan säga vilka ord som bara får skrivas utan bolag och kasta lagring annars, med ett prov per ord. Låt provet av bolagsgränsen använda game.followed för raderna med bolag."
+    },
+    {
+      "id": "K3",
+      "allvar": 1,
+      "fil": "grund/bolag/LAS-MIG.md",
+      "vad": "Regeln om vilka ord som bär ett bolags id säger inget om scene.released. Den räknar upp person, dealer, klipp, tagning, köp och game.followed. Den som bygger Lägg ut (6.1-2) får inget besked, och en rad med bolagets id syns för bolagets administratör.",
+      "bevis": "Läst: LAS-MIG.md, avsnittet Journalen, tredje nya punkten. plan-6-1 avsnitt 2 säger en journalrad för scenen, en per bolag och en per spel.",
+      "forslag": "Lägg till scene.released bland orden som skrivs med operatorId null. Bolagets egen rad är scene.assigned."
+    }
+  ]
+}

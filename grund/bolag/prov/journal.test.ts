@@ -29,6 +29,33 @@ const skriv = (pool: Databaspool, aktor: Aktor, rader: readonly Mer[]): Promise<
   });
 const las = (v: Varld, aktor: Aktor, u: Partial<Urval> = {}) =>
   laser(v, (tx) => lasJournal(tx, aktor, { operatorId: A, urval: 'allt', ...u }));
+const AVTRYCK = '0f'.repeat(32);
+/** Orden från etapp 6, radens slag och alla deras fält, skrivna för hand: ett ord eller ett fält som ändras i listan fäller provet. */
+const NYA: readonly (readonly [Handling, string, Readonly<Record<string, unknown>>])[] = [
+  ['scene.released', 'scene', { dealerId: ID.spel.pausat, version: 3, antal: 2 }],
+  ['game.followed', 'game', { sceneId: ID.spel.pausat, sceneVersion: 3, version: 4 }],
+  ['clip.withdrawn', 'clip', { dealerId: ID.spel.pausat, version: 1 }],
+  ['clip.removed', 'clip', { dealerId: [ID.spel.pausat, ID.spel.bOppet], version: [1, 2] }],
+  ['person.created', 'person', {}],
+  ['person.consented', 'person', { samtyckeId: ID.spel.pausat }],
+  ['person.withdrawn', 'person', { samtyckeId: ID.spel.pausat }],
+  ['person.erasure_started', 'person', { jobbId: ID.spel.pausat }],
+  ['dealer.received', 'dealer', { personId: null, jobbId: null, filId: ID.spel.pausat, avtryck: AVTRYCK, filslag: 'docka', version: 1 }],
+  ['dealer.approved', 'dealer', { avtryck: AVTRYCK, version: 1 }],
+  ['purchase.approved', 'purchase', { dealerId: ID.spel.pausat, personId: ID.spel.bOppet, jobbId: ID.spel.pausat, krediter: 12.5 }],
+  ['dealer.person_denied', 'dealer', { filId: ID.spel.pausat, avtryck: AVTRYCK, filslag: ['film', 'bild'] }],
+  ['dealer.person_linked', 'dealer', { personId: ID.spel.pausat }],
+  ['dealer.retired', 'dealer', {}],
+  ['dealer.removed', 'dealer', { antal: 0 }],
+  ['take.removed', 'take', { dealerId: ID.spel.pausat, version: 2 }],
+];
+/** En rad som går in: bara game.followed bär ett bolag. */
+const ny = ([handling, slag, detalj]: (typeof NYA)[number], mer: Mer = {}): Mer =>
+  ({ handling, slag, detalj, operatorId: handling === 'game.followed' ? A : null, ...mer });
+const giltig = (handling: Handling): Mer => {
+  const en = NYA.find(([namn]) => namn === handling);
+  return en ? ny(en) : { handling };
+};
 const nr = (rader: readonly Journalpost[]): number[] => rader.map((post) => post.nr);
 
 /** Läser sida efter sida tills sidmärket tar slut. */
@@ -49,9 +76,9 @@ async function allaSidor(v: Varld, aktor: Aktor, u: Partial<Urval>): Promise<Jou
 test('listan är sluten: databasen tar emot varje handling i den, och en okänd kastar', async (t) => {
   const v = await varld(t);
   const { aktor } = await v.aktor('scout');
-  assert.equal(new Set(JOURNALHANDLINGAR).size, 31);
+  assert.equal(new Set(JOURNALHANDLINGAR).size, 47);
   assert.equal(Object.isFrozen(JOURNALHANDLINGAR), true);
-  await skriv(v.webb, aktor, JOURNALHANDLINGAR.map((handling) => ({ handling })));
+  await skriv(v.webb, aktor, JOURNALHANDLINGAR.map(giltig));
   assert.deepEqual((await journalen(v)).map(({ action }) => action), [...JOURNALHANDLINGAR]);
   for (const handling of ['', 'member', 'member.Added', 'package.publish', 'toString', '__proto__', 'wallet.credit']) {
     await assert.rejects(skriv(v.webb, aktor, [{ handling }]), { name: 'BolagsFel', kod: 'lagring' }, handling);
@@ -93,7 +120,7 @@ test('en aktör som inte är omläst, en länk med en annan handling och ett tra
   );
   for (const handling of JOURNALHANDLINGAR.filter((en) => en !== 'member.activated')) {
     const lank = { slag: 'lank', kontoId: aLasare, begaran: randomUUID() } as const;
-    await assert.rejects(skriver(v, (tx) => skrivJournal(tx, rad(lank, { handling }))), lagring, handling);
+    await assert.rejects(skriver(v, (tx) => skrivJournal(tx, rad(lank, giltig(handling)))), lagring, handling);
   }
   for (const requestId of ['', 'kaka', `${randomUUID()}x`]) await assert.rejects(skriv(v.webb, aktor, [{ requestId }]), lagring, requestId);
   // Detaljerna är ren JSON. En funktion hade annars kunnat byta ut allt, också av.
@@ -101,13 +128,83 @@ test('en aktör som inte är omläst, en länk med en annan handling och ett tra
   assert.deepEqual(await journalen(v), []);
 });
 
+test('de nya orden tar sina fält med id:n, avtryck, tal och kända koder, oförändrade', async (t) => {
+  const v = await varld(t);
+  const { aktor } = await v.aktor('scout');
+  assert.deepEqual(JOURNALHANDLINGAR.slice(31), NYA.map(([handling]) => handling));
+  await skriv(v.webb, aktor, NYA.flatMap((en) => [ny(en), ny(en, { id: AVTRYCK, detalj: {} })]));
+  const av = { slag: 'scout', roll: 'admin', vy: 'chef' };
+  assert.deepEqual(
+    (await journalen(v)).map(({ action, subject_id, detail }) => [action, subject_id, detail]),
+    NYA.flatMap(([handling, , detalj]) => [[handling, ID.spel.oppet, { ...detalj, av }], [handling, AVTRYCK, { av }]]),
+  );
+});
+
+test('ett namn eller annan text i en rad med de nya orden kastar, var det än står, och inget skrivs', async (t) => {
+  const v = await varld(t);
+  const { aktor } = await v.aktor('scout');
+  const lagring = { name: 'BolagsFel', kod: 'lagring' };
+  // Ett namn kan se ut som en kod eller en slug. Därför räcker det inte att pröva tecknen.
+  const text = ['person', 'person-ett', 'person.mellan.ett', 'person_ett', 'Person Ett', 'person@bolag.example', '', 'docka ', 'toString', `${AVTRYCK}0`, `${ID.spel.oppet}x`];
+  const varden: unknown[] = [
+    ...text, ...text.map((en) => [null, en]), ['person', 'ett'], {}, { namn: 'person' }, [{ namn: 'person' }], [[null]], new Date(0),
+    true, Number.NaN, Number.POSITIVE_INFINITY, undefined, 1n, () => 'person',
+  ];
+  const mottagen = NYA.find(([handling]) => handling === 'dealer.received')!;
+  const fel: Mer[] = ['filId', 'version', 'filslag'].flatMap((falt) => varden.map((varde) => ({ detalj: { [falt]: varde } })));
+  // Rätt slags värde i fel sorts fält: ett tal är inget id, och ett id är inget tal.
+  fel.push({ detalj: { filId: 1 } }, { detalj: { version: AVTRYCK } }, { detalj: { filslag: 1 } });
+  for (const [plats, mer] of fel.entries()) {
+    await assert.rejects(skriv(v.webb, aktor, [ny(mottagen, mer)]), lagring, `rad ${plats}`);
+  }
+  for (const en of NYA) {
+    // Fältets namn är också text. antal, krediter och sceneId finns, men aldrig alla tre för samma ord.
+    const detaljer: object[] = [
+      { personEtt: 1 }, { slug: 'person-ett' }, { kod: 'person.ett' }, { namn: ['person', 'ett'] }, { toString: 1 }, { av: 'person' }, ['person'],
+      { antal: 1, krediter: 1, sceneId: AVTRYCK },
+    ];
+    for (const detalj of detaljer) await assert.rejects(skriv(v.webb, aktor, [ny(en, { detalj })]), lagring, `${en[0]} ${JSON.stringify(detalj)}`);
+    for (const id of ['person', 'person-ett', 'Person Ett', '', AVTRYCK.slice(1), `${ID.spel.oppet} `]) {
+      await assert.rejects(skriv(v.webb, aktor, [ny(en, { id })]), lagring, `${en[0]} ${id}`);
+    }
+    for (const slag of ['person-ett', 'Person Ett', '', 'member', en[0]]) {
+      await assert.rejects(skriv(v.webb, aktor, [ny(en, { slag })]), lagring, `${en[0]} ${slag}`);
+    }
+  }
+  assert.deepEqual(await journalen(v), []);
+
+  // Samma ord går in utan texten. De gamla orden är som förut: ett nytt namn på ett spel ska stå där.
+  const namnbyte = { namn: 'Spel Ett', fran: { namn: 'Spelet' } };
+  await skriv(v.webb, aktor, [giltig('person.created'), { handling: 'game.renamed', id: 'spel-ett', detalj: namnbyte }]);
+  const av = { slag: 'scout', roll: 'admin', vy: 'chef' };
+  assert.deepEqual(
+    (await journalen(v)).map(({ subject_id, detail }) => [subject_id, detail]), [[ID.spel.oppet, { av }], ['spel-ett', { ...namnbyte, av }]],
+  );
+});
+
+test('av de nya orden bär bara game.followed ett bolag: de andra kastar med ett bolags id, och den kastar utan', async (t) => {
+  const v = await varld(t);
+  const { aktor } = await v.aktor('scout');
+  const lagring = { name: 'BolagsFel', kod: 'lagring' };
+  for (const en of NYA) {
+    const fel = en[0] === 'game.followed' ? [null] : [A, B, ID.bolag.scout];
+    for (const operatorId of fel) await assert.rejects(skriv(v.webb, aktor, [ny(en, { operatorId })]), lagring, `${en[0]} ${operatorId}`);
+  }
+  assert.deepEqual(await journalen(v), []);
+  await skriv(v.webb, aktor, NYA.map((en) => ny(en)));
+  assert.deepEqual((await journalen(v)).filter((post) => post.operator_id !== null).map(({ action }) => action), ['game.followed']);
+});
+
 test('studio får skriva men inte läsa, och ingen får ändra eller ta bort en rad', async (t) => {
   const v = await varld(t);
   const { aktor } = await v.aktor('scout', 'utvecklare');
   const studio = v.som('studio');
-  await skriv(studio, aktor, [{ handling: 'game.published' }]);
-  assert.deepEqual((await journalen(v)).map(({ action, actor_id }) => [action, actor_id]), [['game.published', SCOUT]]);
+  await skriv(studio, aktor, [{ handling: 'game.published' }, giltig('dealer.received')]);
+  assert.deepEqual(
+    (await journalen(v)).map(({ action, actor_id }) => [action, actor_id]), [['game.published', SCOUT], ['dealer.received', SCOUT]],
+  );
   await assert.rejects(studio.query('SELECT id FROM identity.journal'), { code: '42501' });
+  await assert.rejects(studio.query("SELECT detail FROM identity.journal WHERE action = 'dealer.received'"), { code: '42501' });
   for (const roll of ['webb', 'studio', 'spelserver'] as const) {
     for (const sql of ["UPDATE identity.journal SET action = 'game.paused'", 'DELETE FROM identity.journal', 'TRUNCATE identity.journal']) {
       await assert.rejects(v.som(roll).query(sql), { code: '42501' }, `${roll}: ${sql}`);
@@ -184,6 +281,34 @@ test('bolag A ser aldrig en rad från bolag B eller Scout, inte heller med ett a
     }
   }
   await assert.rejects(las(v, personer[A]!, { operatorId: null }), { kod: 'nekad' });
+});
+
+test('de nya orden följer bolagsgränsen: bolag A ser bara sitt eget game.followed, och publiceringarna visar inget av dem', async (t) => {
+  const v = await varld(t);
+  const { aktor: scout } = await v.aktor('scout');
+  const { aktor: admin } = await v.aktor('aAdmin');
+  const { aktor: lasare } = await v.aktor('aLasare');
+  const { aktor: utvecklare } = await v.aktor('scout', 'utvecklare');
+  const foljde = NYA.find(([handling]) => handling === 'game.followed')!;
+  // Bolag B:s rad har en egen version, så att en läcka syns i svaret.
+  await skriv(v.webb, scout, [
+    ...NYA.map((en) => ny(en)), ny(foljde, { operatorId: B, id: ID.spel.bOppet, detalj: { version: 99 } }), { handling: 'game.published' },
+  ]);
+  const { rader } = await las(v, admin, { antal: 100 });
+  assert.deepEqual(rader.map(({ handling }) => handling), ['game.published', 'game.followed']);
+  const av = { slag: 'scout', roll: 'admin', vy: 'chef' };
+  assert.deepEqual([rader[1]!.operatorId, rader[1]!.id, rader[1]!.detalj], [A, ID.spel.oppet, { ...foljde[2], av }]);
+  for (const urval of ['allt', 'publiceringar'] as const) {
+    await assert.rejects(las(v, admin, { operatorId: B, urval }), { name: 'BolagsFel', kod: 'saknas' }, urval);
+    await assert.rejects(las(v, admin, { operatorId: null, urval }), { name: 'BolagsFel', kod: 'nekad' }, urval);
+  }
+  for (const aktor of [lasare, utvecklare]) {
+    await assert.rejects(las(v, aktor), { name: 'BolagsFel', kod: 'nekad' });
+    const synliga = (await las(v, aktor, { urval: 'publiceringar', antal: 100 })).rader;
+    assert.deepEqual(synliga.map(({ handling }) => handling), ['game.published']);
+  }
+  // Scout ser alla, också raderna utan bolag.
+  assert.equal((await las(v, scout, { operatorId: null, antal: 100 })).rader.length, NYA.length + 2);
 });
 
 // partner-team-api:420, det som gäller läsningen
