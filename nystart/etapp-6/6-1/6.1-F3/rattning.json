@@ -1,0 +1,35 @@
+{
+  "fynd": 3,
+  "atgardade": [
+    {
+      "id": "granser:G1",
+      "hur": "Stämmer. ORDER BY på namnen är borta ur båda frågorna i folj.ts. Ordningen görs i koden: bolagets namn och id, sedan spelets namn och id. lagring/namnordning.ts och prov/namnordning.test.ts är hämtade ordagrant från main, så att intaget inte ger en krock i dem. Nytt prov med Bord 2, Bord 10, Åker och Äpple i tre bolag, i listan, svaret och samma begäran igen"
+    },
+    {
+      "id": "kod:kod-1",
+      "hur": "Stämmer. Texten är rättad, beteendet är detsamma: kommentaren över publiceraVersion, dorrar.md avsnitt 2.9 och LAS-MIG.md säger nu att null visar scenens bord men behåller ett sparat, och att bara ett bord med id eller en annan scen släpper det. Nytt prov hela vägen: film, bolagets publicering med null, scenens bord med id, och tillbaka till docka. Ett uttryckligt fält för att släppa bordet är inte byggt, se kvar_for_ledaren"
+    },
+    {
+      "id": "kod:kod-2",
+      "hur": "Stämmer. oppnaAlla läser i pg_locks vilka lås den egna transaktionen har. Har den redan ett bolags eller ett kontos lås men inte alla som behövs blir svaret inaktuell, utan att ett lås till tas. Rätten prövas före det svaret. Kravet på anroparen står i dorrar.md avsnitt 2.9, LAS-MIG.md och kommentaren över foljScenen. Nytt prov med anroparens lås tagna först: fem halva fall, vyn Chef, delade lås, och det rätta sättet, där inget nytt bolagslås tas"
+    }
+  ],
+  "avvisade": [],
+  "sett_falla": "Fem brott, ett i taget, som alla gav rött: listan sorterad som text, svaret utan ordning, prövningen av låsen borta, bara bolagens lås räknade, och null som släpper det sparade bordet. Svaret utan ordning fälldes av provet av samma begäran, inte av det nya provet av namnordningen. Filerna är återställda",
+  "andrade_filer": [
+    "grund/publicering/lagring/folj.ts, gemensamt.ts och publicera.ts (bara kommentaren)",
+    "grund/publicering/lagring/namnordning.ts och prov/namnordning.test.ts: nya här, lika som på main",
+    "grund/publicering/prov/folj.test.ts: tre nya prov",
+    "grund/publicering/LAS-MIG.md",
+    "nystart/etapp-4/dorrar.md: bara avsnitt 2.9",
+    "nystart/etapp-6/6-1/6.1-F3/plan.md: ett stycke om ändringarna"
+  ],
+  "kvar_for_ledaren": [
+    "Avgör före spelkortet (6.1-3): ska bolaget kunna släppa ett sparat bord och följa scenens? I dag går det bara genom att välja scenens bord med id, och då följer spelet inte med när scenen byter bord. Ett frivilligt fält i begäran till publiceraVersion räcker, och det ändrar ingen databasfil",
+    "Lägg ut (6.1-2) ska låsa alla bolagen med lasBolagEnsam, ta dealerlåset, läsa om lasSpelMedScen och sedan anropa foljScenen. På inaktuell börjar ytan om i en ny transaktion. Halva lås ger nu alltid inaktuell",
+    "Intaget: chef.ts är ändrad både här (ownTableDesignId) och på main (namnordningen). Båda ändringarna ska vara kvar",
+    "Det som stod i hopsattning.json gäller fortfarande, främst att 033 körs i molnet efter ägarens ja, innan kod som läser en spelversion eller publicerar rullas ut"
+  ],
+  "kontroll": "npm run kontroll kördes inte som helhet, enligt ledarens avgörande för ledet. Kört från repots rot efter rättningen, alla med kod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts grund/publicering (235 av 235), node verktyg/prov.ts grund/databas (238 av 238), node prov/databas/kor.ts grund/publicering grund/databas (473 av 473 i 38 filer), node verktyg/prov.ts ytor/webb (92 av 92). node verktyg/prov.ts verktyg kördes inte: varken granser.json eller en kontroll är ändrad. CI kör hela sviten på PR:en",
+  "bygg": "npm run bygg: gick igenom (kod 0)"
+}

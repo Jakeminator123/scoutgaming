@@ -44,20 +44,63 @@ export function stadatNamn(varde: unknown): string {
 
 // Bolaget --------------------------------------------------------------------------------------------------------
 
-/** Bolagen som oppnaBolag har öppnat i varje skrivande transaktion. */
+/** Bolagen som oppnaBolag och oppnaAlla har öppnat i varje skrivande transaktion. */
 const OPPNADE = new WeakMap<Tx, Set<string>>();
 
 /**
  * Tar bolagets lås i en skrivande transaktion, prövar rätten och ger bolaget. Den som skriver för flera bolag tar först
- * alla lås i id-ordning med lasBolagEnsam.
+ * alla lås i id-ordning, med lasBolagEnsam eller oppnaAlla.
  */
 export async function oppnaBolag(tx: Tx, aktor: Aktor, operatorId: string, ratt: Ratt): Promise<Bolag> {
   const bolag = tx.lage === 'skriv' ? await lasBolagEnsam(tx, operatorId) : await hittaBolag(tx, { id: operatorId });
   // Prövas också när bolaget saknas: en spelare ska få nekad, inte veta vad som finns.
   await kravBehorighet(tx, aktor, operatorId, ratt);
   if (!bolag) throw new PubliceringsFel('saknas');
-  if (tx.lage === 'skriv') OPPNADE.set(tx, (OPPNADE.get(tx) ?? new Set()).add(bolag.id));
+  if (tx.lage === 'skriv') markeraOppnat(tx, bolag.id);
   return bolag;
+}
+
+/**
+ * För en skrivning i flera bolag på en gång: alla lås i id-ordning, och sedan rätten för alla bolag, en gång. Bara Scout
+ * har en sådan rätt. Den prövas också när listan är tom, och den räcker för ett avstängt bolag.
+ *
+ * Har transaktionen redan ett bolags eller ett kontos lås ska den ha alla i listan. Annars inaktuell: ett lås till hade
+ * tagits i fel ordning, och två transaktioner hade kunnat vänta på varandra.
+ */
+export async function oppnaAlla(tx: Tx, aktor: Aktor, operatorIds: readonly string[], ratt: Ratt): Promise<void> {
+  // I gemener före sorteringen, annars ger versaler en annan ordning.
+  const ids = [...new Set(operatorIds.map((ett) => ett.toLowerCase()))].sort();
+  if (ids.length > 0 && (await lasIFelOrdning(tx, ids))) {
+    await kravBehorighet(tx, aktor, null, ratt);
+    throw new PubliceringsFel('inaktuell');
+  }
+  const last: string[] = [];
+  for (const id of ids) {
+    const bolag = await lasBolagEnsam(tx, id);
+    if (bolag) last.push(bolag.id);
+  }
+  await kravBehorighet(tx, aktor, null, ratt);
+  for (const id of last) markeraOppnat(tx, id);
+}
+
+/** Sant när transaktionen redan har ett bolags eller ett kontos lås (klass 1 och 8) men inte alla bolagen i listan. */
+async function lasIFelOrdning(tx: Tx, ids: readonly string[]): Promise<boolean> {
+  const { rows } = await tx.query<{ fel: boolean }>(
+    `WITH tagna AS (
+       SELECT l.classid, l.objid FROM pg_locks l
+       WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted AND l.objsubid = 2 AND l.classid IN (1::oid, 8::oid)
+     )
+     SELECT EXISTS (SELECT FROM tagna) AND EXISTS (
+       SELECT FROM unnest($1::text[]) AS b(id)
+       WHERE NOT EXISTS (SELECT FROM tagna WHERE tagna.classid = 1::oid AND tagna.objid = hashtext(b.id)::oid)
+     ) AS fel`,
+    [ids],
+  );
+  return rows[0]!.fel;
+}
+
+function markeraOppnat(tx: Tx, id: string): void {
+  OPPNADE.set(tx, (OPPNADE.get(tx) ?? new Set()).add(id));
 }
 
 // Spelet ---------------------------------------------------------------------------------------------------------
@@ -95,8 +138,8 @@ export function kravRevision(spel: Spel, expectedRevision: number): void {
 
 /**
  * Den enda som ändrar en rad i publish.games: revisionen upp ett, raden i journalen, och spelet som det blev. fore är
- * spelet som det lästes under låset, och revisionen prövas en gång till i satsen. Utan oppnaBolag i samma transaktion
- * är det ett fel i koden.
+ * spelet som det lästes under låset, och revisionen prövas en gång till i satsen. Utan oppnaBolag eller oppnaAlla i samma
+ * transaktion är det ett fel i koden.
  */
 export async function sparaSpel(tx: Tx, aktor: Aktor, fore: Spel, till: Andring, rad: Rad): Promise<Spel> {
   if (!OPPNADE.get(tx)?.has(fore.operatorId)) throw new PubliceringsFel('lagring');

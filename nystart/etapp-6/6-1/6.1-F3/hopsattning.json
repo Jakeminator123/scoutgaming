@@ -1,0 +1,30 @@
+{
+  "kontroll": "npm run kontroll kördes inte, enligt ledarens avgörande för ledet. I stället, från repots rot: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts gick igenom (kod 0), också efter rättningen. node verktyg/prov.ts grund/publicering: 231 av 231, tre varv. node prov/databas/kor.ts grund/publicering grund/databas, tre varv: 468 av 469, 469 av 469 och 469 av 469. Det röda i första varvet står under svajat. node verktyg/prov.ts grund/databas: 238 av 238, ett varv. node verktyg/prov.ts ytor/webb: 92 av 92, ett varv. node verktyg/prov.ts verktyg kördes inte, eftersom varken granser.json eller en kontroll är ändrad. CI kör hela sviten på PR:en",
+  "bygg": "npm run bygg: gick igenom (kod 0), en gång",
+  "prov": { "filer": 37, "fall": 469 },
+  "prov_forklaring": "Alla prov i grund/publicering (231) och grund/databas (238), räknade av köraren. Proven i två delar: 15 nya i kontraktet och 27 i folj, enligt byggarnas kvitton",
+  "svajat": [
+    "grund/databas/prov/pool.test.ts, provet 'en bruten anslutning fäller inte processen, och poolen byter ut den', föll en gång av tre i kor.ts. Felet var 'Connection terminated due to connection timeout' efter tio sekunder, när provets databas skulle skapas (prov/databas/mall.ts rad 78), alltså innan provet självt hade börjat. Leveransen rör varken filen eller mall.ts. Datorn var fullt lastad. Provet var grönt i de två följande varven och när grund/databas kördes för sig. Leveransens egna prov svajade inte"
+  ],
+  "rader": 1379,
+  "rader_forklaring": "1379 tillagda och 89 borttagna i 26 filer mot acc40783f. 1052 av de tillagda är prov. Planen för leveransen skattade omkring 950, och plan-6-1 850. Kvittona är inte med. package-lock.json, package.json, granser.json, 03-rattigheter.sql och matris.ts är inte ändrade, och inget i diffen låg utanför leveransen",
+  "syns": "Inget på skärmen. Dörrarna prövades utifrån så som Lägg ut kommer att använda dem: uppslagna från ytor/webb, som rollen studio, mot en riktig PostgreSQL på den egna datorn. Ett nytt spel i Scouts bolag skapades, publicerades och öppnades i en transaktion. Scout med oppna i bolag A: nekad. Bolag B:s administratör mot bolag A:s spel: saknas. Bolag A:s egen administratör: öppet. Sedan listan, bolagens lås, en ny scenversion och foljScenen i samma transaktion: från docka till film i en annan form fick båda spelen version 2, och bolag A:s bord sparades. Samma nyckel igen: samma svar, och inget skrivet. Tillbaka till docka: bolag A:s bord kom tillbaka. Vyn Chef och två bolags administratörer nekades i foljScenen, och administratörerna i lasSpelMedScen. Ett fel i foljScenen tog med sig den nya scenversionen, och spel, versioner och journal var orörda. Ett pausat spel som publicerades med oppna förblev pausat. Anropet låg utanför repot och är borttaget",
+  "namnkoll": "Ledarens lokala kontroll: inga hårda och inga mjuka träffar, också med det här kvittot på plats. En egen sökning efter lokala sökvägar och id:n för molnresurser i leveransens filer och kvitton gav inget",
+  "rattat": [
+    "grund/publicering/LAS-MIG.md och nystart/etapp-4/dorrar.md avsnitt 2.9: hur nyckeln i foljScenen fungerar. dorrar.md lovade nyckel_anvand för varje annan scen, men koden ger det bara när något av spelen har haft båda scenerna. En begäran utan följda spel lämnar inget spår. Det stod bara i byggarens kvitto",
+    "grund/publicering/prov/folj.test.ts: en egen kopia av avlyssnad är borttagen. Provet använder den som ligger i prov/hjalp.ts. Vad provet kräver är oförändrat"
+  ],
+  "kvar": [
+    "Dealerlåset är inte byggt, enligt avgörandet. Platsen står i foljScenen, i LAS-MIG.md och i dorrar.md avsnitt 2.9"
+  ],
+  "till_ledaren": [
+    "033 ska köras i molnet, efter ägarens ja, innan kod som läser en spelversion eller publicerar rullas ut. Ingen agent har kört den där. En merge rullar ut webben av sig själv. Enligt planen använder ingen sida på main de läsningarna än. Se efter igen vid intaget, om inloggningens eller lobbyns led har hunnit före",
+    "Scout får öppna ett nytt spel med oppna bara i Scouts eget bolag. Planerna säger bara att rätten är spel.publicera, men då hade vyn Utvecklare kunnat öppna andra bolags utkast",
+    "Skillnad mot leveransens plan, avsnitt 3: 'Samma nyckel med ett annat scennummer eller en annan scen' ger nyckel_anvand. Koden ger det för en annan scen bara när något av spelen har haft båda. Inget skrivs dubbelt, men Lägg ut ska göra en ny nyckel för varje utläggning",
+    "Lägg ut (6.1-2) ska ta bolagens lås i id-ordning med lasBolagEnsam före den första prövningen av rätten i transaktionen, sedan dealerlåset när det finns (5.1 PR 5a), sedan skriva scenversionen och sist anropa foljScenen. På inaktuell börjar ytan om i en ny transaktion",
+    "Spelversion har ett nytt obligatoriskt fält, ownTableDesignId. Spelbordets led behöver det i prov som bygger en version för hand",
+    "dorrar.md utanför avsnitt 2.9 säger inget om 033 än: tabellen över mappar, listan över nummer och raden om bolagets val. Ledet fick bara ändra 2.9",
+    "Provdatabasens anslutning har tio sekunders gräns, och den räcker inte alltid när datorn är fullt lastad. Se svajat",
+    "Ändrade rader i delade filer: en rad i grund/databas/schemakrav.ts (summan för 33), en i grund/databas/prov/schema-baslinje.test.ts och ett prov sist i grund/databas/prov/schema-publicering.test.ts"
+  ]
+}

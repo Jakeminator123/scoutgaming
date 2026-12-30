@@ -6,7 +6,7 @@ import { ID } from '@scout/prov-fixtur';
 import { lasBolagetsSpel, lasChefensSpel } from '../lagring/chef.ts';
 import { lasBolagslista, lasBolagslobby } from '../lagring/lobby.ts';
 import type { Spel } from '../typer.ts';
-import { avtryck, egenScen, laser, provaRader, skriver, utfall, varld, type Varld } from './hjalp.ts';
+import { avtryck, egenScen, laser, provaRader, skriver, sparatBord, utfall, varld, type Varld } from './hjalp.ts';
 import { RADER } from './rader/lasningarna.ts';
 
 const { scout: SCOUT, a: A, b: B, avstangt: C } = ID.bolag;
@@ -164,8 +164,11 @@ test('bolagets lista: utkast och pausade med, borttagna inte, och det som är pu
   };
   const scen = { sceneId: ID.scener.scen1, sceneVersion: 2 };
   const vantat = [
-    { ...SPEL_A1, publicerat: { ...scen, backgroundId: null, tableDesignId: null, sprak: 'sv', granser: prive, vid: rows[0]!.vid } },
-    { ...SPEL_A2, version: 2, publicerat: { ...scen, backgroundId, tableDesignId, sprak: 'en', granser: casual, vid: new Date('2026-11-02T03:04:05Z') } },
+    { ...SPEL_A1, publicerat: { ...scen, backgroundId: null, tableDesignId: null, ownTableDesignId: null, sprak: 'sv', granser: prive, vid: rows[0]!.vid } },
+    {
+      ...SPEL_A2, version: 2,
+      publicerat: { ...scen, backgroundId, tableDesignId, ownTableDesignId: null, sprak: 'en', granser: casual, vid: new Date('2026-11-02T03:04:05Z') },
+    },
     { ...SPEL_A1, id: utkast, namn: 'Utkast', adress: 'utkast', lage: 'draft', version: null, publicerat: null },
   ];
   for (const vem of ['aAdmin', 'aLasare', 'scout'] as const) {
@@ -175,6 +178,11 @@ test('bolagets lista: utkast och pausade med, borttagna inte, och det som är pu
   // Samma svar under låset i en skrivande transaktion, och med id:t i versaler.
   const admin1 = await egen.aktor('aAdmin');
   assert.deepEqual(await skriver(egen, (tx) => lasBolagetsSpel(tx, admin1, A.toUpperCase())), vantat);
+
+  // När scenens bord används i stället står bolagets eget för sig.
+  await sparatBord(egen, pausat, tableDesignId);
+  const { publicerat } = (await laser(egen, (tx) => lasBolagetsSpel(tx, admin1, A))).find(({ id }) => id === pausat)!;
+  assert.deepEqual([publicerat?.tableDesignId, publicerat?.ownTableDesignId, publicerat?.backgroundId], [null, tableDesignId, backgroundId]);
 });
 
 test('ett annat bolags lista, en okänd och en avstängd ger samma saknas, men Scout läser ett avstängt bolag', async () => {

@@ -221,3 +221,32 @@ test('bolagets val av bakgrund och bord finns på riktigt, får vara tomt och ä
   }
   assert.deepEqual(await valen(), facit);
 });
+
+test('bolagets sparade bord: webb och studio skriver det, spelserver och lasning läser det, och det är fast', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  await laggInFixtur(pool);
+  const [scen] = (await pool.query<{ bakgrund: string; bord: string }>(
+    'SELECT background_id AS bakgrund, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = 2', [scen1])).rows;
+  assert.ok(scen);
+  const okant = nekas('game_versions_own_table_design_id_fkey', '23503');
+  await assert.rejects(publicera(som('webb'), { own_table_design_id: nyttId(927) }), okant);
+  await assert.rejects(publicera(som('webb'), { own_table_design_id: scen.bakgrund }), okant, 'en bakgrund är inget bord');
+  await assert.rejects(publicera(som('webb'), { own_table_design_id: scen.bord, table_design_id: scen.bord }), nekas('game_versions_own_table'));
+
+  await publicera(som('webb'), { own_table_design_id: scen.bord });
+  await publicera(som('studio'), { version: 4, request_id: nyttId(928), own_table_design_id: scen.bord });
+  await publicera(som('webb'), { version: 5, request_id: nyttId(929), table_design_id: scen.bord });
+  const facit = [
+    { version: 3, bord: null, eget: scen.bord }, { version: 4, bord: null, eget: scen.bord }, { version: 5, bord: scen.bord, eget: null },
+  ];
+  for (const roll of ['webb', 'studio', 'spelserver', 'lasning'] as const) {
+    const { rows } = await som(roll).query(
+      `SELECT version, table_design_id AS bord, own_table_design_id AS eget FROM publish.game_versions
+       WHERE game_id = $1 AND version > 2 ORDER BY version`, [oppet]);
+    assert.deepEqual(rows, facit, roll);
+  }
+  for (const roll of ['webb', 'studio', 'spelserver', 'lasning', 'dealerworker'] as const) {
+    await assert.rejects(som(roll).query('UPDATE publish.game_versions SET own_table_design_id = NULL WHERE game_id = $1', [oppet]), { code: '42501' }, roll);
+  }
+  await assert.rejects(pool.query('UPDATE publish.game_versions SET own_table_design_id = NULL WHERE game_id = $1', [oppet]), nekas('append_only'));
+});

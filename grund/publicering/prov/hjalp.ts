@@ -85,6 +85,36 @@ export async function avtryck(v: Varld): Promise<unknown> {
   };
 }
 
+/**
+ * En pool som skriver upp varje sats, och värdena på samma plats i varden. En fråga vid sidan av transaktionen är ett fel.
+ */
+export function avlyssnad(pool: Databaspool): {
+  pool: Databaspool; satser: string[]; varden: (readonly unknown[] | undefined)[]; anslutningar(): number;
+} {
+  const satser: string[] = [];
+  const alla: (readonly unknown[] | undefined)[] = [];
+  let anslutningar = 0;
+  return {
+    satser, varden: alla, anslutningar: () => anslutningar,
+    pool: {
+      query: () => Promise.reject(new Error('En fråga gick utanför transaktionen')),
+      end: async () => {},
+      async connect() {
+        anslutningar += 1;
+        const klient = await pool.connect();
+        return {
+          query: (sql, varden) => {
+            satser.push(sql);
+            alla.push(varden);
+            return klient.query(sql, varden);
+          },
+          release: (kasta) => klient.release(kasta),
+        };
+      },
+    },
+  };
+}
+
 /** Väntar tills minst så många anslutningar i provets databas står på ett lås. Högst fyra sekunder, sedan fel:
  *  under last tar det en stund att nå låset, och låsets egen gräns är fem. */
 export async function vantarPaLas(v: Varld, antal: number): Promise<void> {
@@ -205,6 +235,41 @@ export async function egenScen(
     ]);
   }
   return { sceneId, sceneVersion: 1, backgroundId, tableDesignId };
+}
+
+/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur, med slag och schema. */
+export async function nyScenversion(
+  v: Varld, sceneId: string, version: number, andrat: { dealerUr?: string; backgroundId?: string; tableDesignId?: string } = {},
+): Promise<void> {
+  const { rows } = await v.admin.query(
+    `INSERT INTO studio.scene_versions
+     SELECT (jsonb_populate_record(s, jsonb_build_object(
+       'version', $2::int, 'table_design_id', coalesce($4::uuid, s.table_design_id), 'background_id', coalesce($5::uuid, s.background_id),
+       'dealer_kind', d.dealer_kind, 'dealer_id', d.dealer_id, 'dealer_version', d.dealer_version, 'bake_version', d.bake_version,
+       'film_dealer_id', d.film_dealer_id, 'film_dealer_version', d.film_dealer_version,
+       'schedule_id', d.schedule_id, 'schedule_version', d.schedule_version))).*
+     FROM studio.scene_versions s JOIN studio.scene_versions d ON d.scene_id = coalesce($3::uuid, s.scene_id) AND d.version = 1
+     WHERE s.scene_id = $1 AND s.version = 1 RETURNING version`,
+    [sceneId, version, andrat.dealerUr ?? null, andrat.tableDesignId ?? null, andrat.backgroundId ?? null],
+  );
+  assert.equal(rows.length, 1);
+}
+
+/**
+ * En ny nuvarande version av spelet, lik den förra, där scenens bord används och bolagets eget är sparat. Så lämnar
+ * foljScenen spelet. Revisionen är orörd. Ger numret.
+ */
+export async function sparatBord(v: Varld, gameId: string, tableDesignId: string): Promise<number> {
+  const { rows } = await v.admin.query<{ version: number }>(
+    `INSERT INTO publish.game_versions
+     SELECT (jsonb_populate_record(n, jsonb_build_object('version', (SELECT max(x.version) + 1 FROM publish.game_versions x WHERE x.game_id = g.id),
+       'request_id', gen_random_uuid(), 'table_design_id', NULL, 'own_table_design_id', $2::uuid))).*
+     FROM publish.games g JOIN publish.game_versions n ON n.game_id = g.id AND n.version = g.current_version WHERE g.id = $1 RETURNING version`,
+    [gameId, tableDesignId],
+  );
+  const { version } = rows[0]!;
+  await v.admin.query('UPDATE publish.games SET current_version = $2 WHERE id = $1', [gameId, version]);
+  return version;
 }
 
 /** En egen filmdealer med en godkänd version och samma schema som fixturens första scen. Fixturen har ingen att kopiera. */
