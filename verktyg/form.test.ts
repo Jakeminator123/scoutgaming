@@ -191,6 +191,58 @@ test('trädet: det som Vercel bygger säger sin Node-version och har kommandona'
   }
 });
 
+test('trädet: Vercels tjänster har samma installCommand, som namnger varje tjänsts arbetsyta och roten', () => {
+  const ALLA = 'npm ci --ignore-scripts --include-workspace-root --workspace @scout/ytor-webb --workspace @scout/tjanster-realtidskanal';
+  const PAKET = {
+    'tjanster/realtidskanal/LAS-MIG.md': '',
+    'tjanster/realtidskanal/package.json': JSON.stringify({ name: '@scout/tjanster-realtidskanal', engines: { node: '24.x' }, scripts: { bygg: 'esbuild' } }),
+    'ytor/webb/package.json': JSON.stringify({ ...YTA, name: '@scout/ytor-webb' }),
+  };
+  const tjanst = (root: string, installCommand?: string) => ({ root, installCommand });
+  /** De två tjänsterna. Utan kommando saknar tjänsten installCommand. */
+  const tva = (kanal?: string, webb?: string) => ({ realtidskanal: tjanst('tjanster/realtidskanal', kanal), webb: tjanst('ytor/webb', webb) });
+  const prova = (services: object, till: Record<string, string> = {}) => brott({ ...PAKET, ...till, 'vercel.json': JSON.stringify({ services }) });
+  /** Felen utan förklaringen, som står på varje rad. */
+  const kort = (fel: string[]) =>
+    fel.map((rad) => {
+      assert.match(rad, /^vercel\.json: [^\n]*\. Tjänsterna delar node_modules i roten[^\n]*$/);
+      return rad.slice('vercel.json: '.length, rad.indexOf('. '));
+    });
+
+  assert.deepEqual(prova(tva(ALLA, ALLA)), []);
+  // Reservvägen i webbens LAS-MIG: samma kommando, kört från roten.
+  assert.deepEqual(prova(tva(`cd ../.. && ${ALLA}`, `cd ../.. && ${ALLA}`)), []);
+  // Utan services finns inget att jämföra, och en ensam tjänst delar inte node_modules med någon.
+  assert.deepEqual(brott({ 'vercel.json': '{ "rewrites": [] }' }), []);
+  assert.deepEqual(prova({ webb: tjanst('ytor/webb', 'npm ci') }), []);
+  // En tjänst i roten har ingen egen arbetsyta att namnge.
+  assert.deepEqual(prova({ allt: tjanst('.', ALLA), ...tva(ALLA, ALLA) }), []);
+
+  // Olika kommandon, fast båda installerar allt.
+  assert.deepEqual(kort(prova(tva(ALLA, `${ALLA} --no-audit`))), ['tjänsten webb har ett annat installCommand än realtidskanal']);
+  assert.deepEqual(kort(prova(tva(ALLA))), ['tjänsten webb saknar installCommand']);
+  assert.deepEqual(kort(prova(tva(undefined, ALLA))), ['tjänsten realtidskanal saknar installCommand']);
+  // Lika kommandon räcker inte: i tjänstens mapp installerar npm bara den egna arbetsytan. Ett längre namn är ett annat paket.
+  const utanKanalen = ALLA.replace('realtidskanal', 'realtidskanalen');
+  assert.deepEqual(kort(prova(tva(utanKanalen, utanKanalen))), [
+    'installCommand i tjänsten realtidskanal saknar --workspace @scout/tjanster-realtidskanal',
+    'installCommand i tjänsten webb saknar --workspace @scout/tjanster-realtidskanal',
+  ]);
+  const utanRoten = ALLA.replace(' --include-workspace-root', '');
+  assert.deepEqual(kort(prova(tva(utanRoten, utanRoten))), [
+    'installCommand i tjänsten realtidskanal saknar --include-workspace-root',
+    'installCommand i tjänsten webb saknar --include-workspace-root',
+  ]);
+  // Utrullningen som föll: var sitt kommando, och ingen installerade åt den andra.
+  assert.deepEqual(kort(prova(tva('npm ci --ignore-scripts', 'npm ci --ignore-scripts --include-workspace-root'))), [
+    'installCommand i tjänsten realtidskanal saknar --include-workspace-root, --workspace @scout/tjanster-realtidskanal, --workspace @scout/ytor-webb',
+    'installCommand i tjänsten webb saknar --workspace @scout/tjanster-realtidskanal, --workspace @scout/ytor-webb',
+    'tjänsten webb har ett annat installCommand än realtidskanal',
+  ]);
+  // Ett paket utan namn går inte att namnge i kommandot.
+  ettBrott(prova(tva(ALLA, ALLA), { 'ytor/webb/package.json': JSON.stringify(YTA) }), /^vercel\.json: tjänsten webb har inget paketnamn i ytor\/webb\/package\.json/);
+});
+
 test('trädet: ett paket som rotens tsconfig hoppar över har egna inställningar och eget typer', () => {
   const rot = (...poster: string[]) => ({ 'tsconfig.json': `{\n  // React.\n  "exclude": [\n    ${poster.map((post) => JSON.stringify(post)).join(',\n    ')}\n  ]\n}\n` });
   const utseende = { 'visning/utseende/LAS-MIG.md': '', 'visning/utseende/tsconfig.json': '{}', 'visning/utseende/package.json': JSON.stringify({ scripts: { typer: 'tsc' } }) };
