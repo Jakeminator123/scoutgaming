@@ -1,0 +1,47 @@
+{
+  "filer": [
+    "innehall/rorelser/format.ts",
+    "innehall/rorelser/kontroll.ts",
+    "innehall/rorelser/harled.ts",
+    "innehall/rorelser/LAS-MIG.md",
+    "innehall/rorelser/prov/kontroll.test.ts",
+    "innehall/rorelser/prov/harled.test.ts",
+    "innehall/rigg/baka.ts",
+    "innehall/rigg/prov/baka.test.ts"
+  ],
+  "prov": { "fall": 244, "grona": 244, "roda": [] },
+  "kommandon": [
+    "npm run typer: utan fel",
+    "npm run lint: utan fel",
+    "npm run granser: utan fel",
+    "npm run form: utan fel",
+    "node verktyg/prov.ts innehall/rorelser: 163 av 163 gröna",
+    "node verktyg/prov.ts innehall/rigg: 81 av 81 gröna",
+    "Tio brott lades in ett i taget: flyttaKort nekar en justerad, baklanges tar en justerad, flyttaKort tar allt framräknat, tiden prövas inte utan landning, tiden har inget slut, tom lista godtas, blicken prövas som en hand, tid under 0, varar 0 och fel tillägg i nyckeln. Varje brott gav minst ett rött prov, och koden är återställd",
+    "Hela npm run kontroll är inte körd"
+  ],
+  "andrade_rader": {
+    "innehall/rorelser/harled.ts": [
+      "Ny kommentar över inspelad()",
+      "function inspelad(kalla: Rorelse): number  ->  function inspelad(kalla: Rorelse, tarJusterad = false): number",
+      "if (kalla.gjordUr) throw ...  ->  const duger = !kalla.gjordUr || (tarJusterad && kalla.gjordUr.satt === 'justerad'); if (!duger) throw ... (samma mening)",
+      "Kommentaren över flyttaKort säger att källan är inspelad eller justerad",
+      "flyttaKort: inspelad(kalla)  ->  inspelad(kalla, true)"
+    ],
+    "innehall/rigg/baka.ts": [
+      "TILLAGG har fått posten justerad: 'justerad' sist"
+    ]
+  },
+  "avvikelser": [
+    "196 tillagda rader, varav 119 i proven.",
+    "provaRorelse prövar receptets form, inte att rutorna är ändrade som receptet säger. Det går först när räkningen i 6.6-F3 finns.",
+    "Att tiden ryms i rörelsen prövas i provaSamband. Den bristen syns därför först när alla fält för sig är rätta, som de andra sambanden.",
+    "Ändringarna räknas från 1 i meningarna, medan rutorna räknas från 0 som förut."
+  ],
+  "till_hopsattningen": [
+    "format.ts har typen Andring, som 6.6-F3 läser. flyttad() och hjälparna i harled.ts är inte utdelade."
+  ],
+  "till_ledaren": [
+    "Ingen rad i spel/blackjack, granser.json eller någon package.json är ändrad av den här delen."
+  ]
+}

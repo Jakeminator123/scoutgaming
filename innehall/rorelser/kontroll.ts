@@ -25,7 +25,7 @@ const ANKARE: Falt = { namn: ['namnet', text(40)], version: ['versionen', text(1
 const URSPRUNG: Falt = {
   rorelse: ['källans id', id],
   version: ['källans version', version],
-  satt: ['sättet', nagot('flyttat kort eller baklänges', 'flyttat kort', 'baklänges')],
+  satt: ['sättet', nagot('flyttat kort, baklänges eller justerad', 'flyttat kort', 'baklänges', 'justerad')],
 };
 const RORELSE: Falt = {
   id: ['id', id],
@@ -91,6 +91,33 @@ const SPAR: Falt = {
   synligt: ['listan över när kortet syns', valfritt(jaNej)],
 };
 
+const ANDRING: Falt = {
+  del: ['delen', nagot('hand, armbage eller blick', 'hand', 'armbage', 'blick')],
+  sida: ['sidan', nagot('R eller L', 'R', 'L')],
+  tid: ['tiden', (v) => (Number.isFinite(v) && (v as number) >= 0 ? null : 'ska vara ett tal från 0')],
+  varar: ['längden', (v) => (Number.isFinite(v) && (v as number) > 0 ? null : 'ska vara ett tal över 0')],
+  flytt: ['flytten', punkt],
+  huvud: ['valet för huvudet', nagot('nej för en hand eller en armbåge', false)],
+};
+const BLICK: Falt = {
+  ...ANDRING,
+  sida: ['sidan', nagot('tom för blicken', null)],
+  huvud: ['valet för huvudet', nagot('ja eller nej', true, false)],
+};
+
+/** Ändringarna räknas från 1. Att tiden ryms i rörelsen prövas i provaSamband. */
+function provaUrsprung(v: unknown): readonly string[] {
+  // Vid de andra sätten är `andringar` ett okänt fält, och nekas som ett sådant.
+  if (!arPost(v) || v.satt !== 'justerad') return provaPost(v, 'Ursprunget', URSPRUNG);
+  const { andringar, ...resten } = v;
+  return [
+    ...provaPost(resten, 'Ursprunget', URSPRUNG),
+    ...(Array.isArray(andringar) && andringar.length > 0
+      ? Array.from(andringar).flatMap((a: unknown, i) => provaPost(a, `Ändring ${i + 1}`, arPost(a) && a.del === 'blick' ? BLICK : ANDRING))
+      : ['Ursprunget: receptet ska ha minst en ändring.']),
+  ];
+}
+
 function provaRuta(v: unknown): readonly string[] {
   if (!arPost(v)) return ['rutan saknas eller har fel form.'];
   const { R, L, card, bord, ...resten } = v;
@@ -140,7 +167,7 @@ function provaMarkern(rutor: readonly Ruta[], landning: number, riktning: 'ut' |
 }
 
 /** Hur rutnumren och fälten hänger ihop. Körs bara när varje fält för sig är rätt. */
-function provaSamband({ plats, hand: handen, kort, riktning, landning, handbyte, spar }: Rorelse): readonly string[] {
+function provaSamband({ plats, hand: handen, kort, riktning, bilderPerSekund, landning, handbyte, gjordUr, spar }: Rorelse): readonly string[] {
   const { frames, rests, leavesShoe, synligt }: Spar = spar;
   const brister: string[] = [];
   const sist = frames.length - 1;
@@ -149,6 +176,11 @@ function provaSamband({ plats, hand: handen, kort, riktning, landning, handbyte,
   if (leavesShoe !== undefined && leavesShoe > sist) brister.push('Spåret: rutan där kortet lämnar skon finns inte i spåret.');
   if (rests !== undefined && rests !== landning) brister.push('Spåret: rutan där kortet ligger är inte samma ruta som landningen.');
   if (handbyte !== null && (landning === null || handbyte >= landning)) brister.push('Rörelsen: handbytet ska komma före landningen.');
+  if (gjordUr?.satt === 'justerad') {
+    for (const [i, { tid }] of gjordUr.andringar.entries()) {
+      if (tid > sist / bilderPerSekund) brister.push(`Ändring ${i + 1}: tiden är efter rörelsens sista ruta.`);
+    }
+  }
   if (landning === null) return brister;
   if (landning > sist) return [...brister, 'Rörelsen: landningen finns inte i spåret.'];
   // Dealerns kort 2 läggs av vänster hand och byter aldrig hand, så regeln gäller bara kort till en plats.
@@ -168,7 +200,7 @@ export function provaRorelse(v: unknown): readonly string[] {
     ...provaPost(fran, 'Ankaret i början', ANKARE),
     ...provaPost(till, 'Ankaret i slutet', ANKARE),
     // Fältet får inte utelämnas. Är ursprunget inte angivet är det null.
-    ...(gjordUr === null ? [] : provaPost(gjordUr, 'Ursprunget', URSPRUNG)),
+    ...(gjordUr === null ? [] : provaUrsprung(gjordUr)),
   ];
   if (!arPost(spar)) return [...brister, ...provaPost(spar, 'Spåret', {})];
   const { frames, ...sparet } = spar;

@@ -27,6 +27,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | 7 | Inga. 050–059 är lediga |
 | Etapp 5, scenytan | 060 |
 | Etapp 6, beställningen | 061 |
+| Etapp 6, en justerad rörelse | 063 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Plats } from '@scout/innehall-bord/format';
-import type { Rorelse } from '../format.ts';
+import type { Andring, Rorelse } from '../format.ts';
 import { provaRorelse } from '../kontroll.ts';
 import { helGiv, kallkort, markerUt, overlapp } from './provspar.ts';
 
@@ -104,9 +104,74 @@ test('ankare har namn och version, och ursprunget pekar på en källa', () => {
   assert.deepEqual(efter(giv(), (r) => { delete r.till.namn; }), ['Ankaret i slutet: namnet saknas.']);
   const ursprung = { rorelse: 'prov-1', version: 1, satt: 'flyttat kort' };
   assert.deepEqual(efter(giv(), (r) => { r.gjordUr = ursprung; }), []);
-  assert.deepEqual(efter(giv(), (r) => { r.gjordUr = { ...ursprung, satt: 'spegling' }; }), ['Ursprunget: sättet ska vara flyttat kort eller baklänges.']);
+  assert.deepEqual(efter(giv(), (r) => { r.gjordUr = { ...ursprung, satt: 'spegling' }; }), ['Ursprunget: sättet ska vara flyttat kort, baklänges eller justerad.']);
   assert.deepEqual(efter(giv(), (r) => { r.gjordUr = { ...ursprung, rorelse: '' }; }).length, 1);
   assert.deepEqual(efter(giv(), (r) => { r.gjordUr = { ...ursprung, version: null }; }), ['Ursprunget: källans version ska vara ett heltal från 1.']);
+});
+
+/** Rörelsen med ett recept: en hand, en armbåge och en blick. Rutorna är desamma, för kontrollen räknar inte om dem. */
+function justerad(rorelse = giv()): Rorelse {
+  const andringar: readonly Andring[] = [
+    { del: 'hand', sida: 'R', tid: 1.1, varar: 0.3, flytt: [0, 0.02, -0.01], huvud: false },
+    { del: 'armbage', sida: 'L', tid: 0, varar: 0.5, flytt: [0.01, 0, 0], huvud: false },
+    { del: 'blick', sida: null, tid: 1.5, varar: 0.2, flytt: [0, 0.1, 0], huvud: true },
+  ];
+  return { ...rorelse, gjordUr: { rorelse: rorelse.id, version: 1, satt: 'justerad', andringar } };
+}
+
+test('en justerad rörelse bär sitt recept, också genom en fil', () => {
+  assert.deepEqual(provaRorelse(justerad()), []);
+  assert.deepEqual(provaRorelse(JSON.parse(JSON.stringify(justerad()))), []);
+  assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.andringar[2].huvud = false; }), []);
+  assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.andringar[0].sida = 'L'; }), []);
+});
+
+test('ett brutet recept nekas med ändringens nummer', () => {
+  const HUVUDET = 'valet för huvudet ska vara nej för en hand eller en armbåge.';
+  const fall: readonly (readonly [nr: number, andra: (a: Fri) => void, brist: string])[] = [
+    [1, (a) => { a.del = 'fot'; }, 'delen ska vara hand, armbage eller blick.'],
+    [1, (a) => { a.sida = null; }, 'sidan ska vara R eller L.'],
+    [2, (a) => { a.sida = 'H'; }, 'sidan ska vara R eller L.'],
+    [3, (a) => { a.sida = 'R'; }, 'sidan ska vara tom för blicken.'],
+    [3, (a) => { delete a.sida; }, 'sidan ska vara tom för blicken.'],
+    [1, (a) => { a.tid = -0.01; }, 'tiden ska vara ett tal från 0.'],
+    [1, (a) => { a.tid = '1'; }, 'tiden ska vara ett tal från 0.'],
+    [2, (a) => { a.tid = NaN; }, 'tiden ska vara ett tal från 0.'],
+    [2, (a) => { a.varar = 0; }, 'längden ska vara ett tal över 0.'],
+    [3, (a) => { a.varar = Infinity; }, 'längden ska vara ett tal över 0.'],
+    [1, (a) => { a.flytt = [0, 0]; }, 'flytten ska vara tre tal.'],
+    [3, (a) => { a.flytt[1] = null; }, 'flytten ska vara tre tal.'],
+    [1, (a) => { a.huvud = true; }, HUVUDET],
+    [2, (a) => { a.huvud = true; }, HUVUDET],
+    [2, (a) => { delete a.huvud; }, HUVUDET],
+    [3, (a) => { a.huvud = 1; }, 'valet för huvudet ska vara ja eller nej.'],
+    [2, (a) => { a.person = 'x'; }, '"person" får inte finnas här.'],
+  ];
+  for (const [nr, andra, brist] of fall) {
+    assert.deepEqual(efter(justerad(), (r) => andra(r.gjordUr.andringar[nr - 1])), [`Ändring ${nr}: ${brist}`]);
+  }
+  assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.andringar[1] = 'hand'; }), ['Ändring 2 saknas eller har fel form.']);
+  assert.deepEqual(efter(justerad(), (r) => { delete r.gjordUr.andringar[1]; }), ['Ändring 2 saknas eller har fel form.']);
+  for (const andringar of [undefined, null, [], {}]) {
+    assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.andringar = andringar; }), ['Ursprunget: receptet ska ha minst en ändring.']);
+  }
+  assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.version = 0; }), ['Ursprunget: källans version ska vara ett heltal från 1.']);
+  assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.person = 'x'; }), ['Ursprunget: "person" får inte finnas här.']);
+});
+
+test('en ändring ligger senast på sista rutan, också i en rörelse utan landning', () => {
+  const vila: Rorelse = { ...ut(), handling: 'vila', plats: null, riktning: null, landning: null };
+  for (const rorelse of [justerad(), justerad(vila)]) {
+    const sist = (rorelse.spar.frames.length - 1) / rorelse.bilderPerSekund;
+    assert.deepEqual(efter(rorelse, (r) => { r.gjordUr.andringar[2].tid = sist; }), []);
+    assert.deepEqual(efter(rorelse, (r) => { r.gjordUr.andringar[2].tid = sist + 0.001; }), ['Ändring 3: tiden är efter rörelsens sista ruta.']);
+  }
+});
+
+test('receptet hör bara till en justerad rörelse', () => {
+  for (const satt of ['flyttat kort', 'baklänges']) {
+    assert.deepEqual(efter(justerad(), (r) => { r.gjordUr.satt = satt; }), ['Ursprunget: "andringar" får inte finnas här.'], satt);
+  }
 });
 
 test('en trasig ruta nekas med rutans nummer', () => {
