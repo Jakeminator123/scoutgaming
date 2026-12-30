@@ -153,9 +153,9 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 
 | Leverans | Läge | Måste ändras innan den går in | Liten uppföljning | Allvar |
 |---|---|---|---|---|
-| F5 figurmodellen | Inne (#1370) | – | F5b: tas in igen på games `dbeffa6`, paketets ursprung. Kommandot stannar där med kod 2: 3 av 21 speglade filer är ändrade och tre nya filer saknas i `regler.ts` (kommandot kört om; filtalen är granskarnas) | 2 |
+| F5 figurmodellen | Inne (#1370) | – | F5b: inne (#1380). Figurmodellen står på games `dbeffa6`, paketets ursprung, och kommandot svarar att inget skiljer | 2 |
 | F6 databas och handlingar | Inne (#1372) | – | Tre ändringar i kontraktet, i F15a. (1) `dra-kort` behöver `kravs` sant: 279 av 280 hela `ge-kort` börjar i A2M, och dit går bara draget och överlappen. (2) Typen `Ankare` i `innehall/rorelsescheman/format.ts` är sex fasta namn, medan databasen har fri text. Ett paket med ett nytt ankare stannar i typen när ett `Moment` byggs. (3) Två typer heter `Ankare`, F6:s namn och F13:s namn med version. Dessutom läser `prov/klipplista.ts` games `rorelseschema.json` och ska läsa F14:s lista. Kommentaren "Tomt betyder inspelat" stämmer inte för paketets rader: paketet säger inte vad som är framräknat | 3 |
-| F7 scenlistan | Påbörjad, oincheckad | Inget | Inget | 1 |
+| F7 scenlistan | Inne | Inget | Inget | 1 |
 | F8 bordets tider | Inte påbörjad | Tiderna räknas ur listan med F15:s kedjor, inte ur ett klipp per kort. Kräver därför F15 | Paketets tal ryms i planens: hel giv 2,07 till 2,50 s, överlapp 1,23 till 1,67 s. Vändningen och fem dealerkort tar 20,17 s okapat, över provtalens 19,0 s, och 13,50 s kapat vid skon | 3 |
 | F9 måtten | Inne | Inget. 0 av 6 195 mått skiljer mellan de två frysta games (granskarens körning), kameran är lika i 8 av 8 fält, och 105 av 105 lagda kort ligger inom 0,07 mm | F14 jämför vid varje intag. Se "Flyttade kortplatser" i avsnitt 3 | 2 |
 | F10 bakningen | Inte påbörjad | Källan till spåren blir paketet genom `lasSpar`, inte "games spår kopierade". Kräver F14. Första provet blir kedjan dra kort, ge kort, hem till skon för ett kort 1 och ett kort 2 | Basdockans avtryck finns inte i scoutgaming i dag (0 träffar). Det kommer med kvittot, och F10 nekar en basdocka med ett annat. Jämförelsen mot paketets ankarbild kräver F5b. Insamlingens 259 rutor bär `samla` och `filmgrepp`, som ingen fryst kod läser: den jämförelsen väntar på fråga 2 | 4 |
@@ -184,7 +184,7 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 | F15a | Kontraktet | `kravs` sant för `dra-kort`. `Ankare` i `innehall/rorelsescheman` blir fri text och får ett eget namn. `prov/klipplista.ts` och `klipplista.json` ersätts av F14:s lista, med `@scout/innehall-rorelser` som utvecklingsberoende i `spel/blackjack/package.json` och låsfilen | F6 (inne), F14 | 80 |
 | F15 | Vägarna | Ren graf över listan i `innehall/rorelser/paket/graf.ts`: hela filmer kapade vid inre skarvar, lika rutavtryck räknade som ett segment, kortaste kedjan mellan två ankare som lägger kortet. Prov i `spel/blackjack/prov`: varje handling finns i `HANDLINGAR`, hela rundor går att spela, täckning, luckor och minsta spelbara mängd räknas, och varje handling som provrundorna behöver har `kravs` sant. Ingen ny rad i `granser.json`: `spel/*/prov` får läsa nedåt till `innehall` | F14, F15a | 550 |
 | 4a | Paketfilmen på provsidan | `visning/scen3d/filmspelare.ts`: en bildkälla med två videoelement, en bild i samma rityta i kamerans siktlinjer, grön nyckel, ruta 1-regeln, kortlagret tar över efter listans `tar` och `lagger`. En scen på provsidan som spelar en rundkedja ur F15 | 2b (inne), F14, F15 | 900 |
-| F5b | Figurmodellen på nytt | Intag på `dbeffa6`, tre nya filer i `regler.ts`, facit görs om | F5 (inne) | 120, plus speglad kod |
+| F5b (inne) | Figurmodellen på nytt | Intag på `dbeffa6`, tre nya filer i `regler.ts`, facit görs om | F5 (inne) | 120, plus speglad kod |
 | 4b | Resten av PR 4 | Formatet `innehall/filmklipp`, mask, *Prova egna filmklipp* | 3b, telefonprov A, 4a | 950 |
 | F16 | Paketet i fillagret | Originalen fil för fil, spåret per klipp som JSON. Ingen ny filtyp | F11, 3a, och att en leverans behöver dem | 200 |
 
@@ -199,7 +199,7 @@ Ingen pågående leverans behöver stoppas. Allvar 1 till 5.
 
 Det ägaren då ser: provsidan med scoutgamings bakgrund och bord, och en hel runda med paketets filmer (en spelare på plats 2: 15 led ur 12 olika filmer, 532 rutor, 17,73 s; de tolv filerna väger 31,1 MB). Korten ligger kvar efter landningen. Kortet i handen har filmens motiv, inte spelets. Det duger för att titta och för att pröva skarvar och nyckel, inte för spelaren.
 
-F5b, F10 och PR 2 går vid sidan av och ger samma runda med dockan i 3D.
+F10 och PR 2 går vid sidan av och ger samma runda med dockan i 3D. F5b är inne.
 
 ## 6. Vad paketet saknar för ett helt spel
 
@@ -269,7 +269,7 @@ Det som ändrades:
 - **Täckningen.** 10 av 11 steg (91 %) med tagen försäkring. 12 av 17 gäller omdelningen.
 - **Minsta spelbara dealer.** Målbildens regel håller när nivå 1 är hela mappen L1.
 - **Gränserna.** Ingen ny rad i `granser.json` för F15. Det som krävs är ett utvecklingsberoende.
-- **Läget.** Läget är avläst på nytt. Det hade flyttat sig också efter granskningen: F5, F6, F12 och F13 är inne, och F7 är påbörjad.
+- **Läget.** Läget är avläst på nytt. Det hade flyttat sig också efter granskningen: F5, F6, F12 och F13 är inne, och F7 är påbörjad. F7 och F5b gick in senare samma dag (#1378 och #1380).
 - **Det gröna.** Kraven om det gröna är ledarens läsning, inte ägarens ord. Toleransen och provet i webbläsaren står under 4a.
 - **Nytt ur det som saknades:** manifestets `version` pekar inte ut paketet; skarvar som intervall; rutavtryck för dubbletter; `tar` och `lagger` med kortplats; räkneregeln för ankarversionen; enhet och gräns mot `MATT` och `kortplats()`; utskrifter utan namn; vad kommandot gör med flyttade kortplatser; raderna för F8, F12 och PR 2; F6:s slutna `Ankare`; en sanning för `kravs`; `lasSpar` som sätter ihop en hel giv åt F13; vad nyckeln tar bort; listan över dokument som blir inaktuella; ingen ny filtyp i F16.
 

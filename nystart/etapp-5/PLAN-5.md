@@ -8,7 +8,7 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**19 av 65 PR:er ligger på `main` (29 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b, och 5.1 F1 till F6, F9, F12, F13, F14a, PR 1 och PR 2b. 5.1 F7 (scenlistan), F14, F15a och F15 (rörelsepaketet), F5b och bolagets provkonto (resten av 5.0 PR 2b) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **65 PR:er, varav 40 syns och 25 är förarbeten** (räknat). Sju kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): sex förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 46 900 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**21 av 65 PR:er ligger på `main` (32 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b med bolagets provkonto, och 5.1 F1 till F7, F5b, F9, F12, F13, F14a, PR 1 och PR 2b. 5.1 F14, F15a och F15 (rörelsepaketet) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **65 PR:er, varav 40 syns och 25 är förarbeten** (räknat). Sju kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): sex förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 46 900 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
 **Antalen klipp är inte låsta.** Nivå 1 till 3 i games är grunden (ditt svar 30 december). Fler nivåer och klipp är öppet, och du ser över vilka de blir och hur de sätts samman. Tal som 183 klipp och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Inga fasta antal står i planer och prov.
 
@@ -20,7 +20,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 |---:|---|---|---|
 | 1 | **5.0 PR 1 → 6a → 6b** (inne) | Startsidan, visningen med två avdelningar och kartan som bild, knappar och dialoger | Inget |
 | 1 | 5.1 PR 1 och 2b (inne) → 2, och 4a | Bord, bakgrunder, dealer och kort på provsidan, och en hel runda med rörelsepaketets filmer (4a) | Måtten (5.1 F9), som ligger på `main`. 4a väntar på paketintaget (5.1 F14 och F15) |
-| 2 | **5.0 PR 2** → 2b (inne; bolagets provkonto byggs) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
+| 2 | **5.0 PR 2** → 2b (inne, med bolagets provkonto) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
 | 3 | **5.0 PR 3a** → 4 | Inloggning, rollval, studions fem steg i två avdelningar | Etapp 4 steg 3 och 5 |
 | 3 | 5.2 PR 2 | Lobbyn, Scouts och bolagets | 5.0 PR 2b, etapp 4 steg 5 |
 | 3 | 5.1 PR 3a → 5a → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5 |
@@ -42,7 +42,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 |---:|---|---|
 | 1 | En scen är ett färdigt paket: dealer, bord och bakgrund, med namn och bild | 5.1 PR 3b: sko och slask under *Fler val*, och ljuset bara på bakgrunden |
 | 2 | Utvecklaren trycker *Lägg ut* en gång och väljer bolag, med Scout förvalt | Steg 5 byggs i etapp 6. Till dess har chefens lista *Lägg till* (5.3 PR 2). Det är ledarens avgörande 30 december: utan knappen kan inget nytt bolag publicera i etapp 5 |
-| 3 | Bolaget väljer dealer, bakgrund och bord var för sig, med bild, och trycker *Publicera*. Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras | 5.3 PR 3a: *Nytt spel* med tre rader med bilder. Valutan visas inte som ett val, och en återkallad scen stoppar bara nya val. Visningen byggs just nu med en scen att välja och får de tre raderna i en liten uppföljning (förplan 5.3, avsnitt 6) |
+| 3 | Bolaget väljer dealer, bakgrund och bord var för sig, med bild, och trycker *Publicera*. Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras | 5.3 PR 3a: *Nytt spel* med tre rader med bilder. Valutan visas inte som ett val, och en återkallad scen stoppar bara nya val. Visningen är byggd med en scen att välja och får de tre raderna i en liten uppföljning (förplan 5.3, avsnitt 6) |
 | 4 | En ändrad scen följer med i alla spel vid nästa runda | Koden kommer i etapp 6, tillsammans med *Lägg ut*. 5.3 PR 3b har ingen text om en uppdaterad scen |
 | 5 | Spelaren byter bakgrund och bord i spelets meny. Förvalet är det bolaget valde för spelet | 5.2 PR 6b, med samma läsning som *Nytt spel* (5.1 F7) |
 | 6 | Inga versioner, id:n eller filnamn syns | Ordet *version* i ordlistan (5.0 PR 2) |
