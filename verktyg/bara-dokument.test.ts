@@ -19,7 +19,7 @@ test('bara filer under nystart/ räknas som dokument, och ingen fil alls räknas
 });
 
 /** Ett repo med en basgren och en PR, sammanslagna som GitHub gör: HEAD har basgrenen som första förälder. */
-function sammanslagning(t: TestContext, andra: (rot: string) => void): { kor: (handelse?: string) => { slutkod: number | null; text: string }; git: (...a: string[]) => void } {
+function sammanslagning(t: TestContext, andra: (rot: string) => void): { kor: (handelse?: string, bas?: string) => { slutkod: number | null; text: string }; git: (...a: string[]) => void } {
   const rot = mkdtempSync(join(tmpdir(), 'bara-dokument-'));
   t.after(() => rmSync(rot, { recursive: true, force: true, maxRetries: 5 }));
   const git = (...argument: string[]): void => {
@@ -44,9 +44,9 @@ function sammanslagning(t: TestContext, andra: (rot: string) => void): { kor: (h
   git('add', '-A');
   git('commit', '--quiet', '-m', 'main går vidare');
   git('merge', '--quiet', '--no-ff', '-m', 'sammanslagning', 'pr');
-  const kor = (handelse = 'pull_request') => {
+  const kor = (handelse = 'pull_request', bas = 'main') => {
     const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-    const svar = spawnSync(process.execPath, [PROGRAM], { cwd: rot, env: { ...env, GITHUB_EVENT_NAME: handelse }, encoding: 'utf8' });
+    const svar = spawnSync(process.execPath, [PROGRAM], { cwd: rot, env: { ...env, GITHUB_EVENT_NAME: handelse, GITHUB_BASE_REF: bas }, encoding: 'utf8' });
     return { slutkod: svar.status, text: svar.stdout + svar.stderr };
   };
   return { kor, git };
@@ -77,6 +77,12 @@ test('utanför en PR körs alltid proven: push till main, för hand och utan hä
   for (const handelse of ['push', 'workflow_dispatch', '', 'pull_request_target']) assert.equal(kor(handelse).slutkod, 1, handelse);
 });
 
+test('en PR mot en annan gren än main kör alltid proven, också när den bara ändrar dokument', (t) => {
+  const { kor } = sammanslagning(t, (rot) => writeFileSync(join(rot, 'nystart/PLAN.md'), 'ny plan\n'));
+  for (const bas of ['jakob/kod', 'Main', 'main ', 'refs/heads/main', '']) assert.equal(kor('pull_request', bas).slutkod, 1, bas);
+  assert.equal(kor('pull_request', 'main').slutkod, 0);
+});
+
 test('står HEAD inte på en sammanslagning körs proven', (t) => {
   const { kor, git } = sammanslagning(t, (rot) => writeFileSync(join(rot, 'nystart/PLAN.md'), 'ny plan\n'));
   git('checkout', '--quiet', 'pr');
@@ -87,6 +93,6 @@ test('utanför ett repo körs proven', (t) => {
   const rot = mkdtempSync(join(tmpdir(), 'bara-dokument-tom-'));
   t.after(() => rmSync(rot, { recursive: true, force: true, maxRetries: 5 }));
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const svar = spawnSync(process.execPath, [PROGRAM], { cwd: rot, env: { ...env, GITHUB_EVENT_NAME: 'pull_request', GIT_CEILING_DIRECTORIES: dirname(rot) }, encoding: 'utf8' });
+  const svar = spawnSync(process.execPath, [PROGRAM], { cwd: rot, env: { ...env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main', GIT_CEILING_DIRECTORIES: dirname(rot) }, encoding: 'utf8' });
   assert.equal(svar.status, 1);
 });

@@ -28,7 +28,7 @@ Här ligger bara det som CI, hooken eller en utrullning startar. Verktygen har i
 Checken `CI` är grön bara när alla nio lyckas. Jobben går samtidigt, så en körning tar så lång tid som det långsammaste av dem.
 
 - **Delningen:** `--del 2/4` väljer var fjärde fil ur den sorterade listan. En ny provfil hamnar i en del av sig själv. Blir ett jobb för långsamt: lägg till en del i `ci.yml` och i `TUNGA` i `ci.test.ts`.
-- **Bara dokument:** ändrar en PR bara filer under `nystart/` körs inte proven i de sju tunga jobben. De blir gröna på några sekunder, och jobbet `kod` prövar dokumenten. På `main` körs alltid allt. Är något av klickjobben rött: se [prov/klick](../prov/klick/LAS-MIG.md).
+- **Bara dokument:** ändrar en PR bara filer under `nystart/` körs inte proven i de sju tunga jobben. De blir gröna på några sekunder, och jobbet `kod` prövar dokumenten. Det gäller bara en PR mot `main`: på `main` och i en PR mot en annan gren körs alltid allt. Är något av klickjobben rött: se [prov/klick](../prov/klick/LAS-MIG.md).
 
 ## Lägga till en regel
 
