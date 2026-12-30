@@ -1,0 +1,14 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Granskningen gav inga fynd. Ingen kod är ändrad efter hopsättningen.",
+    "Avgör före merge: får mått från de två filmade förlagorna användas i en publik produkt? Bara medelvärdet av axlarnas mitt är med, i innehall/rigg/figur/bordet.ts.",
+    "Kommandot och proven är bara körda på Windows. Linux provas första gången i CI.",
+    "Fingrarnas hud, ett helt spår över sargen, ärmens hjälpleder och några av handens gränser går inte att pröva på provdockan. Det väntar till F10. Listan står i del-prov.json.",
+    "Ändringarna i granser.json och package-lock.json står ordagrant i del-paket.json."
+  ],
+  "kontroll": "npm run kontroll: grön, slutkod 0. 714 prov, varav 713 gröna och ett som alltid hoppas över lokalt (filerna i varje commit i en PR, som kräver en basgren). 696 databasprov i 79 filer gröna. node innehall/rigg/ta-in.ts <mapp med games> --fran 4819a13: Inget skiljer.",
+  "bygg": "npm run bygg: grön, slutkod 0."
+}
