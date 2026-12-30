@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "F14-1",
+      "allvar": 3,
+      "fil": "innehall/rorelser/paket/rader.ts",
+      "vad": "Kvittot säger vilken version av måtten korten är jämförda med (bordet.matt), men inte vilken version av kortplatserna. Flyttas kortplatserna i innehall/bord efter intaget säger listan fortfarande att filmerna lägger korten på platserna (lagger och tar), och inget prov blir rött. Underlaget lovar att listan och bordet är överens på main. Det håller bara när paketet byts, inte när bordet byts. innehall/bord/ta-in.ts --skriv skriver om platserna utan att MATT.version behöver höjas, och ägaren har aviserat flyttade platser. Hopsättningen har nämnt luckan till ledaren men lämnat den öppen.",
+      "bevis": "I en kopia av innehall/bord och innehall/rorelser flyttades alla kort i raden P5H1 i platser.ts 30 mm: 112 av 112 prov gröna, också hela lista.test.ts. Samma sak med P3H2 flyttad 5 mm. Listan har filmer med lagger på båda raderna. lista.test.ts jämför bara KVITTO.bordet.matt med MATT.version. innehall/bord/platser.ts har redan PLATSVERSION, som ändras när ett läge ändras.",
+      "forslag": "Lägg PLATSVERSION i kvittots bordet (ett fält i typen Kvitto och i raderUr) och jämför det i lista.test.ts på samma sätt som matt. Skriv sedan om kvittot med kommandot. Gör det i F14, innan F15 och 4a läser kvittots form."
+    },
+    {
+      "id": "F14-2",
+      "allvar": 3,
+      "fil": "innehall/rorelser/prov/rader.test.ts",
+      "vad": "Proven märker inte om jämförelsen mot bordet försvagas. Gränsen 0,1 mm är beställningens tal och det som håller en lista med fel platser utanför main, men provet flyttar kortet 2 mm och ser bara att det är för långt. Av kamerans åtta fält prövas tre (brannvidd, lutning och mitt.y). Att ett kort ska vara plant och ligga högst 1 mm upp för att räknas som liggande prövas inte vid sin gräns.",
+      "bevis": "I en kopia, en ändring i taget i rader.ts, blev alla 112 prov gröna med: GRANS 0.1 till 1.9, raden för roll borttagen, raden för hojd borttagen, raden för mitt.x borttagen, raden för bild.bredd borttagen, raden för bild.hojd borttagen, LAGT 0.001 till 0.01, och villkoret med PLANT borttaget.",
+      "forslag": "Flytta kortet 0,05 mm (ingen avvikelse) och 0,2 mm (en avvikelse) från sin kortplats i provet. Låt kameraprovet gå igenom alla åtta fälten i en slinga, ett i taget, och kräva att just det fältet nämns. Lägg till ett lutat kort och ett kort 5 mm över filten i första rutan, som inte ska få tar."
+    }
+  ]
+}

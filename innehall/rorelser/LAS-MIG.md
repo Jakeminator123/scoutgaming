@@ -1,12 +1,18 @@
 # Rörelser
 
-En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur inspelade. Allt är ren räkning och går att köra i webbläsaren.
+En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur inspelade. De är ren räkning och går att köra i webbläsaren. I `paket/` ligger listan över ägarens filmade rörelser och koden som tar in dem.
 
 | Dörr | Gör |
 |---|---|
 | `./format` | Typerna `Rorelse` och `Spar` |
 | `./kontroll` | `provaRorelse` svarar med en lista med brister. En tom lista betyder godkänt |
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
+| `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
+| `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
+| `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck` |
+| `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv |
+
+**I webbläsaren:** `./paket/lista` och `./paket/kvitto` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
 
 `omvag.ts` söker vägen runt insatsringarna, och `hemvag.ts` hur fort flytten måste vara borta när handen går hem. Båda är interna och används bara av `harled.ts`.
 
@@ -32,3 +38,27 @@ Baklänges är rutorna i omvänd ordning, med ankarna och riktningen omvända. B
 Går det inte kastar koden ett fel i klartext: källan är själv framräknad eller saknar landning, målet är vridet åt ett annat håll, ingen omväg räcker, handen går för nära skon eller vänster hand, eller så saknas handbytet i en hel giv. Hellre stopp än en hand som släpper fel.
 
 En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder inspelad.
+
+## Så tas ett nytt paket in
+
+Filmerna, bilderna och spåren stannar i paketets mapp utanför Git. Hit kommer bara `paket/lista.json` och `paket/kvitto.ts`. Kommandot skriver dem, och ingen ändrar dem för hand. De byts alltid i sin helhet: det finns en lista åt gången, och klipp ur två paket blandas aldrig.
+
+1. Packa upp paketet i en ny tom mapp utanför Git.
+2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
+3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
+4. Lägg listan och kvittot i en egen PR, före koden som använder dem.
+5. Peka provsidan mot den nya mappen.
+
+- **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.
+- **Paketet och bordet är inte överens** när ett lagt kort eller kameran skiljer sig från `innehall/bord`. Kvittot säger vilka mått och kortplatser paketet är jämfört med, så ändras bordet körs kommandot igen, också med samma paket. Listan skrivs ändå, så att paketet går att se på den egna datorn. `prov/lista.test.ts` är rött tills de är överens, och till dess går listan inte in i `main`.
+- **Paketets id:n och filnamn visas aldrig**, inte heller i ett fel, för de kan bära personnamn. En film pekas ut med de tolv första tecknen i sitt avtryck, sin kategori och sina ställningar.
+
+### Namnlistan
+
+Namnlistan är en textfil med de namn som inte får stå i repot. Den ligger alltid utanför Git, och ingen skriver av den i en PR eller ett kvitto.
+
+- Ett reguljärt uttryck per rad. Stora och små bokstäver är lika.
+- Tomma rader och rader som börjar med `#` hoppas över.
+- Skriv `\b` på båda sidor om ett kort namn, annars kan det träffa mitt i ett avtryck. Siffror och `_` intill ett namn räknas som mellanrum.
+
+Den prövas mot varje text som ska skrivas, också nycklarna. En träff nekar hela intaget och säger vilket fält det gäller, men aldrig texten. En rad som inte går att läsa nekas också, med sitt radnummer. Utan namnlista står det `namnlista: false` i kvittot, och då är `prov/lista.test.ts` rött.
