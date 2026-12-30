@@ -11,7 +11,8 @@
     "./paket/lista": "./paket/lista.ts",
     "./paket/kvitto": "./paket/kvitto.ts",
     "./paket/graf": "./paket/graf.ts",
-    "./paket/spar": "./paket/spar.ts"
+    "./paket/spar": "./paket/spar.ts",
+    "./justera": "./justera.ts"
   },
   "dependencies": {
     "@scout/innehall-bord": "0.0.0"
