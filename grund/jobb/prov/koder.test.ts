@@ -93,11 +93,13 @@ test('listan över kodfält är kort och har inget fält som en människa fyller
 
 test('målet är id:n, avtryck, tal och ord ur listan, aldrig ett namn', () => {
   assert.deepEqual([...MALORD], ['person', 'dealer', 'version', 'fil', 'rorelse']);
-  for (const mal of [`dealer/${nyttId(901)}/3`, `dealer:${nyttId(901)}:version:3`, `fil/${AVTRYCK}`, nyttId(901), '123456789']) assert.equal(provaMal(mal), mal);
+  for (const mal of [`dealer/${nyttId(901)}/3`, `dealer:${nyttId(901)}:version:3`, `fil/${AVTRYCK}`, nyttId(901), '123456789', 'version/0']) assert.equal(provaMal(mal), mal);
   const nekade = [
     'Fornamn-Efternamn', 'fornamn', `dealer/fornamn-efternamn/${nyttId(901)}`, `person:${nyttId(901)}:fornamn`, 'fornamn.efternamn', HEMLIGT,
     // Tio siffror kan vara ett personnummer.
     '1234567890', 'Dealer/1', 'dealer/', '/1', 'dealer//1', 'dealer/1\n', 'dealer-1', 'toString', nyttId(901).slice(1),
+    // Samma mål skrivet på ett annat sätt hade gett ett jobb till.
+    `dealer/${nyttId(901)}/03`, 'version/00', `dealer/${nyttId(901)}:3`, `dealer:${nyttId(901)}/3`,
   ];
   for (const mal of nekade) assert.throws(() => provaMal(mal), felPa('mal', mal.length > 8 ? mal : undefined), JSON.stringify(mal));
   const langt = Array.from({ length: 6 }, () => nyttId(901)).join('/');

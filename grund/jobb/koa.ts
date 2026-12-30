@@ -31,7 +31,10 @@ export type Kovarde = {
 /** Ett jobb som redan finns, och om det gör samma sak som det som köas. */
 type Funnet = Jobb & { readonly sammaPayload: boolean };
 
-/** Beställningens eget jobb. Personen jämförs inte: den prövades när jobbet skrevs, och dealern kan ha fått sin efteråt. */
+/**
+ * Beställningens eget jobb. Personen jämförs inte: den prövades när jobbet skrevs, och dealern kan ha fått sin efteråt.
+ * Jobbet före jämförs inte heller: beställningens första steg ges också tillbaka, så steget efter väntar redan på rätt jobb.
+ */
 function egetJobb({ sammaPayload, ...jobb }: Funnet): { jobb: Jobb; ny: false } {
   if (!sammaPayload) throw new JobbFel('annan_bestallning');
   return { jobb, ny: false };
@@ -40,7 +43,8 @@ function egetJobb({ sammaPayload, ...jobb }: Funnet): { jobb: Jobb; ny: false } 
 /**
  * Köar jobbet, eller ger tillbaka det som redan finns. Beställningens eget jobb för samma mål kommer tillbaka också när det
  * är klart, så att ett sent klick inte gör om det. Annars räknas bara det som är köat eller pågår.
- * Ett jobb som gör något annat, eller för en annan person, ges aldrig tillbaka: den som köade hade väntat på fel arbete.
+ * Ett jobb som gör något annat, gäller en annan person eller väntar på ett annat jobb ges aldrig tillbaka: den som köade hade
+ * väntat på fel arbete.
  */
 export async function koa(tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boolean }> {
   const { typ, bestallning, mal, person, efter, skapadAv, nu } = val;
@@ -86,19 +90,20 @@ export async function koa(tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boole
       return egetJobb(fore);
     }
 
-    const { rows } = await tx.query<Funnet>(
-      `SELECT ${JOBBKOLUMNER}, j.payload = $3::jsonb AS "sammaPayload" FROM studio.jobs j
-       WHERE j.kind = $1 AND j.target_key = $2 AND j.status IN ('queued', 'running')`,
-      [typ, mal, payload],
+    const { rows: [rad] } = await tx.query<Funnet & { readonly sammaEfter: boolean }>(
+      `SELECT ${JOBBKOLUMNER}, j.payload = $3::jsonb AS "sammaPayload", j.after_job_id IS NOT DISTINCT FROM $4::uuid AS "sammaEfter"
+       FROM studio.jobs j WHERE j.kind = $1 AND j.target_key = $2 AND j.status IN ('queued', 'running')`,
+      [typ, mal, payload, efter],
     );
-    const [iVagen] = rows;
     // Det hann ta slut mellan de två satserna. Då är målet ledigt igen.
-    if (!iVagen) continue;
+    if (!rad) continue;
+    const { sammaEfter, ...iVagen } = rad;
     if (bestallning !== null && iVagen.bestallningId === bestallning) return egetJobb(iVagen);
     // Det får aldrig se ut som det nya: den som klickade hade väntat på något som aldrig blir klart.
     if (iVagen.avbrottBegart) throw new JobbFel('avbryts');
     const { sammaPayload, ...pagar } = iVagen;
-    if (bestallning !== null || !sammaPayload || pagar.personId !== personId) throw new JobbFel('pagar_redan');
+    // Väntar det på ett annat jobb än det som köas hade steget körts före sitt första steg, eller aldrig.
+    if (bestallning !== null || !sammaPayload || !sammaEfter || pagar.personId !== personId) throw new JobbFel('pagar_redan');
     return { jobb: pagar, ny: false };
   }
   throw new JobbFel('pagar_redan');

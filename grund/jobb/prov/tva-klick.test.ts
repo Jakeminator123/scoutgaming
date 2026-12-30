@@ -110,6 +110,24 @@ test('jobbet blir klart medan klicket väntar: målet är ledigt, och annars ges
   }
 });
 
+test('steg ett tar slut medan klicket väntar: det gamla steg två ges aldrig tillbaka som steget efter det nya', async () => {
+  const tvaSteg = (mal: string) => async (tx: Tx): Promise<[Svar, Svar]> => {
+    const val = { payload: { version: 1 }, bestallning: null, mal, person: null, skapadAv: SKAPARE, nu: NU };
+    const ett = await koa(tx, { ...val, typ: 'ta-emot-docka', efter: null });
+    return [ett, await koa(tx, { ...val, typ: 'latta-varianter', efter: ett.jobb.id })];
+  };
+  for (const [nr, lage, hur] of [[712, 'failed', 'spara'], [713, 'succeeded', 'spara'], [714, 'succeeded', 'angra']] as const) {
+    const mal = malet(nr);
+    const [ett, tva] = lyckat(await gor(tvaSteg(mal)));
+    await flyttaJobb(admin, ett.jobb.id, 'running');
+    const [, svar] = await iFoljd((tx) => flyttaJobb(tx, ett.jobb.id, lage), tvaSteg(mal), hur, admin);
+    if (hur === 'spara') assert.equal(svar, 'pagar_redan', lage);
+    else assert.deepEqual(lyckat(svar).map(({ jobb, ny }) => [jobb.id, ny]), [[ett.jobb.id, false], [tva.jobb.id, false]]);
+    // Hela klicket rullas tillbaka, också det nya första steget.
+    assert.deepEqual((await jobben(mal)).map(({ id }) => id).sort(), [ett.jobb.id, tva.jobb.id].sort());
+  }
+});
+
 test('beställningens jobb både köas och blir klart medan klicket väntar: det körs inte om', async () => {
   const bestallning = await laggInBestallning(admin, 832);
   // Klicket såg inget jobb när det började, och när det slutar vänta står inget köat i vägen.

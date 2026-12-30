@@ -15,8 +15,9 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 ## Reglerna
 
 - **Två klick ger ett jobb.** Samma nyckel ger samma beställning. Samma typ och mål ger samma jobb så länge det är köat eller pågår. Är jobbet redan klart ger bara beställningens nyckel det tillbaka: utan beställning körs allt en gång till. En rutt som ska tåla ett sent klick köar därför med en beställning, eller prövar själv om resultatet redan finns.
-- **Bara samma arbete ges tillbaka.** Har jobbet på målet en annan payload eller en annan person blir det `pagar_redan`, och i samma beställning `annan_bestallning`. Två olika listor på samma docka väntar alltså på varandra.
-- **Målet** är det som jobbet ändrar, till exempel `dealer/<id>/3`: id:n, avtryck, tal på högst nio siffror och ord ur `MALORD`, med `/` eller `:` emellan. Ingen kan ändra ett mål i efterhand.
+- **Bara samma arbete ges tillbaka.** Har jobbet på målet en annan payload, en annan person eller ett annat jobb före sig (`efter`) blir det `pagar_redan`. Två olika listor på samma docka väntar alltså på varandra. Den som köar två steg utan beställning får `pagar_redan` när det förra steg ett är slut men steg två står kvar.
+- **I samma beställning jämförs bara payloaden**, och en annan payload blir `annan_bestallning`. Personen jämförs inte: den prövades när jobbet köades, och dealern kan ha fått sin efteråt. Inte heller `efter`: beställningens första steg ges också tillbaka. Ett sent klick med ett bevis för en annan person får alltså beställningens jobb.
+- **Målet** är det som jobbet ändrar, till exempel `dealer/<id>/3`: id:n, avtryck, tal på högst nio siffror utan inledande nolla och ord ur `MALORD`, med `/` eller `:` emellan men aldrig båda. Ingen kan ändra ett mål i efterhand. Målen jämförs som text: med `/` och med `:` är det två mål, så en jobbtyp ska alltid skriva sitt mål på samma sätt.
 - **Rör jobbet en dealer ska raderingen hitta det.** Det gör den genom jobbets person, beställningens dealer eller ett id i målet. Ett jobb utan beställning ska därför ha dealerns id i målet. Databasen prövar inte det, och inte heller att beviset är dealerns person när beställningen saknas.
 - **`bestall` prövar inte att beviset är dealerns person.** Rutten ska ge rätt bevis: en beställning med fel person sparas och går inte att rätta. `koa` nekar sedan dess jobb med `fel_person` om jobbets person inte är dealerns.
 - **Ett begärt avbrott är slutgiltigt.** `klart` nekar då med `avbrutet`, och resultatets rader rullas tillbaka. Undantaget är ett jobb vars köp är skickat: det är betalt, så `livstecken` svarar `kvar`, resultatet sparas och `avbrutet` nekas.
@@ -51,6 +52,13 @@ Den som köar flera mål i en transaktion gör det i sorterad ordning efter mål
 3. Skriv raden i `FACIT` i `prov/jobbtyper.test.ts`, med om typen är betald.
 4. Behöver payloaden en kod i ett nytt fält läggs fältet i `KODFALT`. Lägg aldrig till ett fält som en människa fyller i: ett förnamn går inte att skilja från en kod.
 5. Behöver målet ett nytt ord läggs det i `MALORD`, på samma villkor.
+
+## Det som väntar
+
+Till köpen, 6.4-F5:
+
+- Spärren mot ett nytt köp på ett mål med ett skickat eller oklart köp söker på målet över **alla** jobb, inte bara på det egna jobbet. Ett nytt försök är ett nytt jobb, och köpet står på det gamla.
+- En ruta med *Försök igen* skapar en ny nyckel. Den gamla nyckeln ger tillbaka den gamla beställningen med sitt avslutade jobb, och inget körs.
 
 ## Det mappen aldrig gör
 

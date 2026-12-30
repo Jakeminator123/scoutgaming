@@ -15,8 +15,8 @@ export const MALORD: ReadonlySet<string> = new Set(['person', 'dealer', 'version
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const AVTRYCK = /^[0-9a-f]{64}$/;
 const KOD = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
-/** Högst nio siffror, så att ett personnummer aldrig går in. */
-const MALTAL = /^\d{1,9}$/;
+/** Högst nio siffror, så att ett personnummer aldrig går in, och ingen inledande nolla: 3 och 03 hade varit två mål. */
+const MALTAL = /^(?:0|[1-9]\d{0,8})$/;
 /** Samma tal som spärren på jobs.target_key. */
 const LANGSTA_MAL = 200;
 const FALTNAMN = /^[a-z][A-Za-z0-9]{0,39}$/;
@@ -67,12 +67,12 @@ export function provaKoder(varde: unknown, falt = 'payload'): Koder {
 }
 
 /**
- * Målet är delar med / eller : emellan, till exempel dealer/<id>/3. Varje del är ett id, ett avtryck, ett tal eller ett ord ur
- * MALORD. Ingen roll får ändra ett mål, så ett namn här hade stått kvar efter raderingen av personen.
+ * Målet är delar med / eller : emellan, aldrig båda, till exempel dealer/<id>/3. Varje del är ett id, ett avtryck, ett tal eller
+ * ett ord ur MALORD. Ingen roll får ändra ett mål, så ett namn här hade stått kvar efter raderingen av personen.
  */
 export function provaMal(varde: unknown): string {
   const duger = (del: string): boolean => UUID.test(del) || AVTRYCK.test(del) || MALTAL.test(del) || MALORD.has(del);
-  if (typeof varde !== 'string' || varde.length > LANGSTA_MAL || !varde.split(/[/:]/).every(duger)) throw fel('mal');
+  if (typeof varde !== 'string' || varde.length > LANGSTA_MAL || !varde.split(varde.includes('/') ? '/' : ':').every(duger)) throw fel('mal');
   return varde;
 }
 

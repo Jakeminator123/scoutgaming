@@ -10,7 +10,7 @@ export type JobbFelKod =
   | 'saknas'
   /** Nyckeln är redan använd för en beställning med annat innehåll, eller beställningens jobb för samma mål har en annan payload. 409 */
   | 'annan_bestallning'
-  /** Ett annat jobb för samma mål är köat eller pågår: ur en annan beställning, med en annan payload eller för en annan person. 409 */
+  /** Ett annat jobb för samma mål är köat eller pågår: ur en annan beställning, med en annan payload, för en annan person eller efter ett annat jobb. 409 */
   | 'pagar_redan'
   /** Jobbet för samma mål håller på att avbrytas. Försök igen när det är stängt. 409 */
   | 'avbryts'

@@ -145,6 +145,26 @@ test('ett jobb som gör något annat eller gäller en annan person ges aldrig ti
   assert.equal(await antalMed(val.mal), 2);
 });
 
+test('ett jobb som väntar på ett annat jobb än det som köas ges aldrig tillbaka', async () => {
+  const [ettan, tvaan] = [await laggInJobb(admin, 841), await laggInJobb(admin, 842)];
+  for (const [nr, forst, sedan] of [[732, null, ettan], [733, ettan, null], [734, ettan, tvaan]] as const) {
+    const val = jobbet(malet(nr), { efter: forst });
+    const { jobb } = await skriv((tx) => koa(tx, val));
+    await assert.rejects(skriv((tx) => koa(tx, { ...val, efter: sedan })), medKod('pagar_redan'), val.mal);
+    assert.deepEqual(await skriv((tx) => koa(tx, val)), { jobb, ny: false });
+    assert.equal(await antalMed(val.mal), 1);
+  }
+});
+
+test('beställningens eget jobb jämförs bara på payloaden, inte på personen eller jobbet före', async () => {
+  const bestallning = await laggInBestallning(admin, 839, { dealer_id: DEALER.medPersonA, person_id: PERSON.a });
+  const fore = await laggInJobb(admin, 843);
+  const val = jobbet(malet(735), { bestallning });
+  const { jobb } = await skriv((tx) => koa(tx, { ...val, person: bevis(tx) }));
+  assert.deepEqual(await skriv((tx) => koa(tx, { ...val, person: bevis(tx, PERSON.b) })), { jobb, ny: false });
+  assert.deepEqual(await skriv((tx) => koa(tx, { ...val, person: bevis(tx), efter: fore })), { jobb, ny: false });
+});
+
 test('samma beställning och mål med en annan payload nekas, också när jobbet är klart', async () => {
   const val = jobbet(malet(731), { bestallning: await laggInBestallning(admin, 838) });
   const { jobb } = await skriv((tx) => koa(tx, val));
