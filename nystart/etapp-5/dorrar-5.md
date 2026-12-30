@@ -6,7 +6,7 @@
 |---|---|
 | Gäller före | `plan-5-0.md` till `plan-5-3.md` i samma mapp |
 | Stämt mot | [etapp 4:s dörrar](../etapp-4/dorrar.md), 29 december 2026 klockan 21.44, och koden för steg 1 och 2 klockan 21.20 |
-| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. Tio leveranser ligger på `main` (30 december): 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F4 och F9. 5.1 PR 1 och 2b byggs. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1, steg 2, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
+| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. Elva leveranser ligger på `main` (30 december): 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F4, F9 och PR 1. 5.1 PR 2b och 5.0 PR 2 och 2b byggs. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
 | Underlag 30 december | [studio-och-kort](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och [scen-och-bolag](../malbild/scen-och-bolag.md) |
 | Tal | **Räknat** ur planerna om inget annat står. Inga tal här är mätta i drift |
 
@@ -238,7 +238,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 
 | Våg | Kräver av etapp 4 | Går in | Det ägaren ser |
 |---|---|---|---|
-| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F4 och F9. **Byggs:** 5.1 PR 1 och PR 2b. **Kvar:** 5.1 A, sedan F5 och F13 bredvid varandra, F10 och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
+| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F4, F9 och PR 1. **Byggs:** 5.1 PR 2b, 5.0 PR 2 och 2b. **Kvar:** 5.1 A, sedan F5 och F13 bredvid varandra, F10 och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
 | 2 | Steg 1 och 2, som är inne | 5.1 F6, F7, F8, F12 | Inget nytt |
 | 3 | Steg 4. Steg 7 del B är inne | 5.0 PR 2, sedan PR 2b | 404-sidan. Provkontona finns |
 | 4 | Steg 3 och 5 | **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid: 5.2 PR 2 och 5.1 PR 3a | Inloggning, rollval och studions fem steg. Lobbyn |

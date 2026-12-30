@@ -10,7 +10,7 @@
 | Bordet blir för långsamt med provtalen | En giv till sju platser tar 52 s med 4,0 s och 3,0 s. Förslag: 4,4 s och 1,28 s, som ger 24,9 s (räknat). Förslaget gäller dealrar med överlapp. Utan överlapp tar ett fullt bord omkring 34 s (räknat) |
 | Har ägarens ja (29 december) | Ett privat och ett publikt fillager i molnet, och paketet `@vercel/blob`. De skapas när en leverans behöver dem, och ledaren säger till då. Till dess läser samma dörr ur en lokal mapp |
 
-F1 till F4 och F9 ligger på `main` (30 december). PR 1 och 2b byggs. Inget annat är byggt eller kört i repot. Tal är **mätta**, **räknade** (ur filerna) eller **skattade**. Källor: casino, games (den frysta kopian på `4819a13`), facit (gamla koden på `09a3002b`) och stommen. Bytet till den nyare kopian av games är ledarens tolkning av ägarens ord och står som fråga 8 i målbildens avsnitt 14. Vissa källfiler har personnamn i filnamnet; de skrivs om här och får nya namn. Rättad efter tre granskningar och efter filmprovet 29 december; `slut-5.json` säger vad som ändrades och varför. Ändrad 30 december efter tre underlag: [studion och korten](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och underlaget om scen och bolag, och samma dag efter ägarens svar och ledarens avgöranden.
+F1 till F4, F9 och PR 1 ligger på `main` (30 december). PR 2b byggs. Inget annat är byggt eller kört i repot. Tal är **mätta**, **räknade** (ur filerna) eller **skattade**. Källor: casino, games (den frysta kopian på `4819a13`), facit (gamla koden på `09a3002b`) och stommen. Bytet till den nyare kopian av games är ledarens tolkning av ägarens ord och står som fråga 8 i målbildens avsnitt 14. Vissa källfiler har personnamn i filnamnet; de skrivs om här och får nya namn. Rättad efter tre granskningar och efter filmprovet 29 december; `slut-5.json` säger vad som ändrades och varför. Ändrad 30 december efter tre underlag: [studion och korten](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och underlaget om scen och bolag, och samma dag efter ägarens svar och ledarens avgöranden.
 
 **Antalen är inte låsta.** Nivå 1 till 3 i games är grunden (ägarens svar 30 december). Fler nivåer och klipp är öppet, och ägaren ser över vilka de blir och hur de sätts samman. Tal som 87 klipp som krävs, 69 handlingar, 72 klippkort, 183 eller 189 klipp, 215 spår och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Planer och prov räknar mot listan som tas in från games som data, aldrig mot ett utskrivet tal.
 
@@ -451,7 +451,7 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 
 | PR | Namn | Innehåll | Kräver | Rader (skattat) |
 |---:|---|---|---|---:|
-| 1 | Bordet | Scenens grund, lätt bord, *Grön*, *Studio* och färg, provsidan | F1, F2, F3, F9 | 1 200 |
+| 1 (inne) | Bordet | Scenens grund, lätt bord, *Grön*, *Studio* och färg, provsidan | F1, F2, F3, F9 | 1 200 |
 | 2 | Dealern | Dockspelaren, tre lägen, uppmätta tal på den riktiga dockan. Två klipp i följd med olika ankarversion nekas | 1, F10 | 1 140 |
 | 2b | Korten | Kortlagret: kort, baksida, vändning, insamling | 1 | 400 |
 | 3a | Lagringen | Lagring för bord, bakgrunder och scener, `bildform`, `pekare`, den lokala filklienten, startinnehållet med rollen `studio`, alla rum, en låst scen av slaget *stillbild*. Syns inte i sig | F7, etapp 4 steg 5 | 1 100 |
@@ -473,7 +473,7 @@ Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem komm
 
 | När | Vad |
 |---|---|
-| Direkt, medan etapp 4 byggs | F1 till F4 och F9 är inne, och 1 och 2b byggs. A, sedan F5 och F13 på en gång, F10 och 2. Filmspelaren i PR 4 kan skrivas mot provsidan |
+| Direkt, medan etapp 4 byggs | F1 till F4, F9 och 1 är inne, och 2b byggs. A, sedan F5 och F13 på en gång, F10 och 2. Filmspelaren i PR 4 kan skrivas mot provsidan |
 | Efter etapp 4 steg 1 och 2, som är inne (30 december) | F6, F7, F8, F12 |
 | Efter etapp 4 steg 5 | 3a, sedan 5a och 5c. Inget av dem väntar på inloggningen |
 | Efter 5.0 PR 4 | 3b, sedan 4 och 5b på en gång, och 7. Kartan 5d när också 5a är inne, sedan 5e |

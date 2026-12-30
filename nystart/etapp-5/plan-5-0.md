@@ -4,7 +4,7 @@
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
-F1, PR 1, PR 6a, F2 och PR 6b ligger på `main` (30 december). Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
+F1, PR 1, PR 6a, F2 och PR 6b ligger på `main` (30 december). PR 2 och 2b byggs. Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
 
 ## 1. Vad delen levererar, och vad ägaren kan se och klicka på när den är klar
 
@@ -383,9 +383,9 @@ I den ordning de går in. Ingen PR får vara större än 1 500 rader med prov.
 |---:|---|---|---|---:|
 | F1 (inne) | Beroenden: `tailwindcss` och `@tailwindcss/postcss` 4.3.3, `clsx`, `tailwind-merge`, `lucide-react`, tre typsnittspaket | – | – | 60 |
 | 1 (inne) | `visning/utseende` ordning 1 med `belopp.ts` och `ordlista.ts`, Tailwind i webben, entrén | `/` i bläck och lime, med stor rubrik och bord i bild | F1 | 1 150 |
-| 6a | Komponenter i ordning 2, och **visningen**, med studions två avdelningar och kartan som bild. Kartans tal läses ur listan från games (183 klipp och 124 kortplatser vid frysningen, räknat) och skrivs aldrig in för hand | `/visning` på webben: rollvalet, chefens översikt, *Nytt spel* och studions fem steg i två avdelningar. Går att öppna på telefonen. *Nytt spel* byggs här med en scen att välja, och en liten uppföljning efter 6b gör de tre raderna dealer, bakgrund och bord (förplan 5.3, avsnitt 6) | 1 | 1 300 |
-| F2 | Beroenden: `@radix-ui/react-dialog`, `react-select`, `react-tooltip` | – | – | 40 |
-| 6b | Komponenter i ordning 3, `delar/osparat.ts`, prov av kontrast, fokus och tvingade färger | Dialog, rullista och kvitto i visningen | 6a, F2 | 800 |
+| 6a (inne) | Komponenter i ordning 2, och **visningen**, med studions två avdelningar och kartan som bild. Kartans tal läses ur listan från games (183 klipp och 124 kortplatser vid frysningen, räknat) och skrivs aldrig in för hand | `/visning` på webben: rollvalet, chefens översikt, *Nytt spel* och studions fem steg i två avdelningar. Går att öppna på telefonen. *Nytt spel* byggs här med en scen att välja, och en liten uppföljning efter 6b gör de tre raderna dealer, bakgrund och bord (förplan 5.3, avsnitt 6) | 1 | 1 300 |
+| F2 (inne) | Beroenden: `@radix-ui/react-dialog`, `react-select`, `react-tooltip` | – | – | 40 |
+| 6b (inne) | Komponenter i ordning 3, `delar/osparat.ts`, prov av kontrast, fokus och tvingade färger | Dialog, rullista och kvitto i visningen | 6a, F2 | 800 |
 | 2 | `sidor.ts`, `sida.ts`, `miljo.ts`, `proxy.ts`, CSP, reglerna i `form.ts`, hälsa, 404 och fel, mapparna för texter och språkvalet. Ordet *version* i ordlistan. `proxy.ts` väljer ut webbens egna kakor före `signera` | "Sidan finns inte" i rätt utseende; skyddade adresser skickar till inloggning | 1, etapp 4 steg 4, och bara `grund/ingress` ur steg 7 (dess del B, som är inne på `main`) | 1 200 |
 | 2b | Startprogrammet i `prov/klick`: webb, databas och fördelaren. **Provkonton:** Scout med båda vyerna, och en administratör som är medlem i både Scout och ett provbolag | Ett kommando startar allt på den egna datorn | 2, 5.1 F3 | 450 |
 | 3a | Inloggning, rollval, återväg, utloggning, skal för `/chef` och `/spelbolag`, `delar/skicka.ts`, `texter/fel/konto.ts` | Logga in med provkontona. Rätt meny per roll. Chefen ser översiktens rutor med streck. Kortet *Utvecklare* säger *Kommer* till PR 4 | 2b, `grund/publicering/adress` ur etapp 4 steg 5 | 1 050 |
@@ -414,7 +414,7 @@ Sannolikhet (S) och påverkan (P) 1–5, **skattat**.
 
 | Risk | S | P | Åtgärd |
 |---|---:|---:|---|
-| Etapp 4 är byggd till 39 % (steg 1, steg 2, filerna i steg 5 och delar av steg 7 ligger på `main`, 30 december), och en dörr i resten kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
+| Etapp 4 är byggd till 62 % (steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och delar av steg 7 ligger på `main`, 30 december), och en dörr i resten kan få annan form | 3 | 3 | Önskemålen i avsnitt 4 står i förplanerna. Dörrarna nås bara genom `sida.ts` och ruttfilerna |
 | Två Next-appar på samma domän: fel adress vid vidareskick eller sidor som krockar | 3 | 4 | Vidareskick till inloggningen använder full adress ur `PUBLIK_ADRESS`. Webbläsarprov i PR 4 |
 | Realtidskanalen ligger i webbens projekt och har också webbens databasadress i sin miljö | 2 | 4 | Kanalen läser den aldrig, och den behöver ingressens hemlighet ändå. Ledaren avgör om den ska flyttas |
 | CSP stoppar film, 3D eller scenytans motor | 4 | 3 | Regeln bor i en funktion, behoven står samlade i avsnitt 4, och varje PR som använder ett av dem provar det |

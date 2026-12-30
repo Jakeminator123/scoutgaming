@@ -1,9 +1,9 @@
 # Etapp 4, steg 3 till 7: samlad plan
 
-**Slutsats: planerna går att bygga efter, och 39 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: steg 3 och 4 byggs i arbetskopior.
+**Slutsats: planerna går att bygga efter, och 62 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: bolagen och spelbordet byggs i arbetskopior.
 
 - Detaljerna står i [dorrar.md](dorrar.md) och `plan-3.md` till `plan-7.md`. Säger de olika gäller `dorrar.md`. Svaret på varje fynd står i `slut.json`.
-- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/` och `steg-7-a/`.
+- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-5-filer/` och `steg-7-a/`.
 
 ## Läget 30 december 2026
 
@@ -13,22 +13,25 @@
 | **2 Spelkärnan** | 15 | På `main` (#1352). |
 | **7 del 0a, B och C** (signering, realtidskanal och `verktyg/utrullning.ts`) | 4 av 10 | På `main` (#1349). |
 | **5 start, A och B** (filerna, `grund/filer`) | 5 av 15 | På `main` (#1356). |
-| **3 Plånboken** och **4 Konton och bolag** | 15 var | Byggs samtidigt i arbetskopior: steg 3, och steg 4 del 0 och A till C (konton). |
-| Resten av **5** (publiceringen, del C till F) | 10 av 15 | Efter steg 4. |
-| **6 Spelbordet** och resten av **7** | 15 och 6 av 10 | Inte påbörjade. |
+| **3 Plånboken** (`grund/planbok`) | 15 | På `main` (#1364). |
+| **4 del 0 och A till C** (konton, `grund/konton`) | 8 av 15 | På `main` (#1359). |
+| **4 del D och E** (bolagen) | 7 av 15 | Byggs i en arbetskopia. |
+| Resten av **5** (publiceringen, del C till F) | 10 av 15 | Efter bolagen. |
+| **6 Spelbordet** | 15 | Del 0, A till D och F byggs mot minneslagret i en arbetskopia. Proven som behöver ett utlagt spel, och stegets PR, väntar på publiceringen. |
+| Resten av **7** | 6 av 10 | Inte påbörjat. |
 
-- **39 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
-- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352) och filerna i steg 5 (#1356).
+- **62 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, 8 av steg 4:s 15 (konton), 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
+- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361) och steg 3 (#1364).
 - **En röd hemlighetskontroll stoppar inte längre en merge.** Ägaren 30 december: "Koppla bort gitguardian". GitGuardian är ingen obligatorisk check. Blir den röd läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts`. Det som fälldes i steg 1 var kod utan hemligheter: två tilldelningar till `username` och `password` efter varandra, och en nyckel `password` med en variabel som värde.
 
 **En extern granskning 30 december gav arbetet 8,5 av 10 och fem punkter.**
 
 | Punkt | Utfall |
 |---|---|
-| Installationen på Vercel | Utrullningen av #1349 föll: webbens `npm ci` tömde `node_modules` efter kanalens installation. #1351 gav båda tjänsterna i `vercel.json`, `webb` och `realtidskanal`, samma `installCommand` och är kontrollerad mot Vercel efter merge: utrullningen är grön och `/shared-room/halsa` visar rätt commit. Ett prov för de två installationerna byggs som formregel i `verktyg/form.ts`, i en egen PR. |
+| Installationen på Vercel | Utrullningen av #1349 föll: webbens `npm ci` tömde `node_modules` efter kanalens installation. #1351 gav båda tjänsterna i `vercel.json`, `webb` och `realtidskanal`, samma `installCommand` och är kontrollerad mot Vercel efter merge: utrullningen är grön och `/shared-room/halsa` visar rätt commit. En formregel i `verktyg/form.ts` vaktar att de två installationerna är lika (#1360). |
 | En runda får inte peka på ett annat bords sko | Låg redan i steg 1 (#1344). `rounds_shoe`, `table_audit_round`, `table_audit_shoe`, `ledger_round` och `settlements_round` är sammansatta främmande nycklar som bär bordet, med negativa prov i `grund/databas/prov/schema-bord.test.ts` och `schema-planbok.test.ts`. |
-| Det låsta ska vara fast | Luckan fanns: nya rader gick att lägga i ett rörelseschema eller en bakning som en låst scenversion pekar på. Den stängs i databasfil `003`, i en egen PR. Numren 001–009 är steg 1:s, och `003` är utdelad. Ett schema växer fortfarande, genom en ny version (`dorrar.md`, 2.9). |
-| 3D-provet satte storlek och pixeltäthet varje bildruta | Rättas i en egen liten PR (`prov/klick/sida/provdockan.ts`). Hör till etapp 5. |
+| Det låsta ska vara fast | Luckan fanns: nya rader gick att lägga i ett rörelseschema eller en bakning som en låst scenversion pekar på. Den är stängd i databasfil `003` (#1361). Numren 001–009 är steg 1:s, och `003` är utdelad. Ett schema växer fortfarande, genom en ny version (`dorrar.md`, 2.9). |
+| 3D-provet satte storlek och pixeltäthet varje bildruta | Rättat (#1360): storlek och pixeltäthet sätts bara när ytan ändras (`prov/klick/sida/ritmatt.ts`). Hör till etapp 5. |
 | Databas-PR:en | Synkad med `main` och mergad med alla prov gröna. |
 
 ## Stegen
@@ -48,16 +51,33 @@ Fall som inte tas in är strukna med skäl, täcks av ett nytt prov eller hör t
 
 | Omgång | Byggs samtidigt | Börjar när |
 |---|---|---|
-| Inne | Steg 1, steg 2 och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
-| A | Steg 3, steg 4 konton, steg 5 filer | Byggs nu i arbetskopior. Läggs om på `main` före sin PR. |
-| B | Steg 4 bolag, steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Konton är inne. Steg 2, som steg 6 behöver, är inne. |
+| Inne | Steg 1, steg 2, steg 3, steg 4 konton, steg 5 filer och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
+| B | Steg 4 bolag, sedan steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Bolagen och steg 6 byggs nu i arbetskopior. Läggs om på `main` före sin PR. |
 | C | Steg 6 mot databasen. Bredvid: steg 7 del A. | Steg 3 och publiceringen är inne |
 | D | Steg 7: spelservern, avbilden och en hel hand genom kanalen | Steg 6 är inne |
 
-- **In i `main`:** inne är steg 7 del 0a, B och C, steg 1 och steg 2. Kvar, i tur och ordning: 3, 4 konton, 5 filer, 4 bolag, 5 publicering, 6, resten av 7, 8. Steg 3, 4 konton och 5 filer får byta plats.
+- **In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, steg 3, 4 konton och 5 filer. Kvar, i tur och ordning: 4 bolag, 5 publicering, 6, resten av 7, 8.
 - **Gemensamma filer** (`granser.json`, låsfilen, rollfilen, baslinjen) skrivs bara av ledaren. SQL-filen och raderna som hör till den går in i samma commit. Enda undantaget är steg 7 del E, som är ensam då.
 - **Granskas av någon annan än den som skrev:** steg 3 del A och B, steg 4 `aktor`, `skydd`, `forsok` och `krav`, steg 6 del A och D, steg 7 `tilltrade`.
 - **En granskare är förvalet i körfilen.** Utan argumentet `granskare` kör `etapp-4-steg.mjs` en. Pengar och behörighet får två: `granskare: ['granser', 'beteende']`. En tom lista eller ett okänt id stoppar körningen innan något byggs.
+
+## Lämnat mellan stegen
+
+Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje rad stryks när den är gjord.
+
+| Från | Till | Vad |
+|---|---|---|
+| Steg 3 | Steg 6 | Tillträdet till ett bord prövar spelarens valuta mot spelets före första insatsen, med ett prov som faller utan prövningen. |
+| Steg 3 | Steg 6 | Alla spelare i en runda avräknas i samma transaktion, och bokföringen kontrolleras efter varje databasprov. |
+| Steg 3 | Etapp 7 | `insats_utan_avrakning` syns i bordets senaste runda först när någon annan i rundan är avräknad, när nästa runda drar sin första insats eller efter ett dygn. Larmet ställs efter det. |
+| Steg 4 konton | Steg 4 bolag | Rollen `chief` har rätten `konto.bjud_in` fast bara `admin` går att bjuda in. En roll ska aldrig ha en rätt den inte kan använda. |
+| Steg 4 konton | Steg 4 bolag | En stulen session kan fördröja sin egen återkallelse (allvar 2). Mäts igen när bolagens kommandon finns. |
+| Steg 4 konton | Etapp 5 (5.0 PR 2) | `klientadress` ger plattformens egen adress, aldrig första värdet i en rå `x-forwarded-for`. |
+| Steg 4 konton | Etapp 5 (5.0 PR 3b) | `begarNyttLosenord` svarar långsammare när kontot finns, eftersom svaret väntar på mejlet (allvar 2). |
+| Steg 4 konton | Steg 6 och 7 | `lasOmAktor` anropas inte efter en sparpunkt i samma transaktion. Steg 7 städar gamla rader i `identity.sessions`. |
+| Steg 5 filer | Steg 5 publicering | `provaScen` körs efter skrivningen, i samma transaktion. En enda part delar ut `bake_version`. |
+| Databasfil `003` | Egen lapp | En fil som en låst scen visar kan falla ur `studio.scene_files`. Installationsplanen upptäcker inte en borttagen trigger för `scene_locks_*`. |
+| Databasfil `003` | Etapp 5 F6 | En scen av slaget stillbild har tomt schema och tom bakning, och det ska gå ihop med låsen. |
 
 ## De fem största riskerna
 
