@@ -17,7 +17,7 @@ const ROLLFRAGA = `SELECT v.namn, r.oid IS NOT NULL AS finns,
   FROM unnest($1::text[]) WITH ORDINALITY AS v(namn, nr) LEFT JOIN pg_roles r ON r.rolname = v.namn ORDER BY v.nr`;
 
 /** Objekten i de fem schemana, med ägare. En sekvens som en kolumn äger (serial) bär kolumnens tabell. */
-const OBJEKTFRAGA = `SELECT 'databas' AS slag, 'databasen' AS namn, '' AS grupp, pg_get_userbyid(d.datdba)::text AS agare
+const OBJEKTFRAGA = `SELECT 'databas' AS slag, 'databasen'::text AS namn, ''::text AS grupp, pg_get_userbyid(d.datdba)::text AS agare
     FROM pg_database d WHERE d.datname = current_database()
   UNION ALL SELECT 'schema', n.nspname, '', pg_get_userbyid(n.nspowner)::text FROM pg_namespace n WHERE n.nspname = ANY ($1::text[])
   UNION ALL SELECT 'tabell', n.nspname || '.' || c.relname, '', pg_get_userbyid(c.relowner)::text
