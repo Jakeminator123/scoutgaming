@@ -11,10 +11,11 @@ const HOPPA_OVER = new Set(['node_modules', '.next', 'dist', '.git', '.vercel', 
 const KOD = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 
 /**
- * Längsta tid för hela körningen. Node avbryter annars aldrig en fil som väntar på något som inte kommer. Den är kortare
- * än jobbets tio minuter i CI, så att filen som hänger får ett namn.
+ * Längsta tid för hela körningen. Node avbryter annars aldrig en fil som väntar på något som inte kommer. I CI är den
+ * kortare än jobbets tio minuter, så att filen som hänger får ett namn. På en egen dator går flera arbetskopior ofta
+ * samtidigt, och samma prov tar då flera gånger så lång tid.
  */
-const LANGSTA_TID = 480_000;
+const LANGSTA_TID = process.env.CI ? 480_000 : 1_500_000;
 
 /**
  * Paket som inte körs utan mapp, eftersom något annat kör dem i npm run kontroll och i CI. Provet i prov.test.ts visar
