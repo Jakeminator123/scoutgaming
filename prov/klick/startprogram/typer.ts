@@ -1,6 +1,6 @@
 // Typerna mellan startprogrammets delar.
 
-export type Provkonto = { namn: string; losenord: string; /** Till exempel "Scout, chef och utvecklare". */ vad: string };
+export type Provkonto = { namn: string; losenord: string; /** Vem kontot är, som det skrivs ut: "Scout, chef och utvecklare". */ vad: string };
 
 /** Adresserna till den egna databasen och certifikatet som hör till. De skrivs aldrig ut. */
 export type Databas = {

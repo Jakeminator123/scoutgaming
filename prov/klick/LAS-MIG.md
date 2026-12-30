@@ -9,16 +9,23 @@ npm ci
 node prov/klick/start.ts
 ```
 
-Efter någon minut skrivs adressen, oftast `http://localhost:4440`, ett användarnamn och ett lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen. Med `--utan-bygge` startar det som redan är byggt.
+Efter någon minut skrivs adressen, oftast `http://localhost:4440`, och två konton med användarnamn och lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen. Med `--utan-bygge` startar det som redan är byggt.
 
 | Adress | Då händer |
 |---|---|
 | `/` och `/visning` | Som på webben |
 | `/api/halsa` | Säger `klar: true` |
 | `/chef` | Skickar till *Inloggningen öppnar snart*, tills sidan för inloggning finns |
+| `/spelbolag` | Som `/chef`, men för spelbolagets konto |
 | `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
 
-- **Kontot:** `scout-prov`, för Scout, med chefens och utvecklarens vy. Lösenordet är nytt vid varje start och sparas ingenstans. Kontot för ett spelbolag kommer när bolagens kod finns.
+| Konto | Är | Når |
+|---|---|---|
+| `scout-prov` | Scout, med chefens och utvecklarens vy | `/chef` |
+| `bolag-prov@provbolaget.test` | Administratör i två bolag: Scouts eget och Provbolaget, med adressen `provbolaget` | `/spelbolag` |
+
+- **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
+- **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - Webben och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
@@ -102,7 +109,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontot och fördelaren framför dem |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona och fördelaren framför dem |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |

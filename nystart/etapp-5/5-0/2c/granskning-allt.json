@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "2c-1",
+      "allvar": 3,
+      "fil": "prov/klick/startat/start.test.ts",
+      "vad": "Leveransen går inte att slå ihop med dagens main. 5.1 F12 har flyttat startprovet till prov/klick/startat/sidan/, och det blir en konflikt i importerna. Löses den genom att behålla leveransens rader pekar tre importer fel, och startprovet kan inte starta i jobbet klick-sidan. Hopsättningen har redan sagt det till ledaren, men det är inte åtgärdat.",
+      "bevis": "Provat i en tillfällig klon, nu borttagen: leveransen ovanpå f5f49a255 och sedan git merge med main 31654ea1b gav CONFLICT i prov/klick/startat/sidan/start.test.ts. Det var den enda konflikten. Leveransens rader har '../start.ts', '../startprogram/konton.ts' och '../startprogram/typer.ts', men filen ligger nu en mapp djupare.",
+      "forslag": "Slå ihop med main före PR:en. Behåll leveransens importer men börja de tre med '../../'. Lämna ingen start.test.ts direkt i startat/. Kör sedan npm run typer, node --test verktyg/ci.test.ts och node verktyg/prov.ts prov/klick/startat/sidan."
+    },
+    {
+      "id": "2c-2",
+      "allvar": 1,
+      "fil": "nystart/etapp-5/5-0/2c/del-allt.json",
+      "vad": "Sista raden under till_ledaren säger att startprovet inte körs i CI förrän 5.1 F12. F12 ligger redan på main, så raden är fel när kvittot blir publikt.",
+      "bevis": "main har merge-commiten a5c784b69 för 5.1 F12, och jobbet klick-sidan i .github/workflows/ci.yml kör node verktyg/prov.ts prov/klick/startat/sidan. hopsattning.json säger det rätta.",
+      "forslag": "Ta bort raden, eller skriv att CI kör startprovet i jobbet klick-sidan sedan F12."
+    }
+  ]
+}

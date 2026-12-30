@@ -7,6 +7,7 @@
     "./provdocka": "./provdocka/index.ts"
   },
   "devDependencies": {
+    "@scout/grund-bolag": "0.0.0",
     "@scout/grund-databas": "0.0.0",
     "@scout/grund-konton": "0.0.0",
     "@scout/innehall-bakgrunder": "0.0.0",
