@@ -86,24 +86,30 @@ export const MATRIS: Matris = {
   },
 
   'studio.assets': {
-    studio: { SELECT: true, INSERT: true, UPDATE: ['delete_requested_at', 'deleted_at'] },
+    // person_id från 062: studion knyter en fil till en person.
+    studio: { SELECT: true, INSERT: true, UPDATE: ['delete_requested_at', 'deleted_at', 'person_id'] },
     dealerworker: { SELECT: true, INSERT: true, UPDATE: ['delete_requested_at', 'deleted_at'] },
   },
   // Vyn visar bara filer i en låst scenversion. Webben läser den i stället för assets.
   'studio.scene_files': { webb: { SELECT: true }, studio: { SELECT: true } },
   'studio.persons': {
-    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'status', 'erased_at'] },
+    // Aldrig erased_at: bara studio.erase_person avslutar en radering.
+    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'status'] },
     dealerworker: { SELECT: true },
   },
   'studio.person_consents': {
     studio: { SELECT: true, INSERT: true, UPDATE: ['withdrawn_at'] },
     dealerworker: { SELECT: true },
   },
-  'studio.person_inputs': { studio: { SELECT: true, INSERT: true, UPDATE: ['selected'] }, dealerworker: { SELECT: true } },
+  'studio.person_inputs': {
+    studio: { SELECT: true, INSERT: true, UPDATE: ['selected'] },
+    // Från 062. Aldrig selected: en människa väljer underlaget i studion.
+    dealerworker: { SELECT: true, INSERT: ['id', 'person_id', 'kind', 'asset_id', 'view', 'created_at'] },
+  },
   'studio.rigs': { studio: { SELECT: true, INSERT: true }, dealerworker: { SELECT: true } },
   'studio.dealers': {
     webb: { SELECT: ['id', 'slug', 'label', 'status'] },
-    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'status'] },
+    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'status', 'person_id'] },
     dealerworker: { SELECT: true },
   },
   'studio.dealer_versions': {
@@ -328,6 +334,12 @@ export const MATRIS: Matris = {
     dealerworker: { SELECT: true, INSERT: true, UPDATE: ['cleared_at'] },
   },
 
+  // ==== Etapp 6: personen (062) ====
+
+  'studio.dealer_files': { studio: { SELECT: true }, dealerworker: { SELECT: true } },
+  'studio.person_files': { studio: { SELECT: true }, dealerworker: { SELECT: true } },
+  'studio.dealer_version_checks': { studio: { SELECT: true, INSERT: true } },
+
   // ==== Etapp 6: raderingens spärr (066) ====
 
   // Vyn har också filerna som scene_files döljer. Bara den som låser scener och begär bort filer läser den.
@@ -353,6 +365,10 @@ export const FUNKTIONER: Funktionsratter = {
   // ==== Steg 6: spelbordet (040 till 049) ====
 
   // ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) ====
+
+  // ==== Etapp 6: personen (062) ====
+
+  'studio.erase_person': ['dealerworker'],
 };
 
 /**
@@ -365,4 +381,7 @@ export const MED_AGARENS_RATT: readonly string[] = [
   'play.set_player_status',
   // ==== Steg 6: spelbordet (040 till 049) ====
   'play.create_first_table',
+
+  // ==== Etapp 6: personen (062) ====
+  'studio.erase_person',
 ];

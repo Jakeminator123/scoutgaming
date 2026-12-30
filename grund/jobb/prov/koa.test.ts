@@ -50,11 +50,13 @@ test('samma nyckel med något ändrat ger annan_bestallning', async () => {
   const val = bestallningen(821, { notering: 'Först' });
   await skriv((tx) => bestall(tx, val));
   const andrade: Partial<Bestallningsval>[] = [
-    { recept: { version: 2 } }, { metod: 'rakna-fram' }, { dealerId: DEALER.medPersonA }, { notering: 'Sedan' }, { notering: null }, { skapadAv: ANNAT_KONTO },
+    { recept: { version: 2 } }, { metod: 'rakna-fram' }, { notering: 'Sedan' }, { notering: null }, { skapadAv: ANNAT_KONTO },
   ];
   for (const andrat of andrade) {
     await assert.rejects(skriv((tx) => bestall(tx, { ...val, ...andrat })), medKod('annan_bestallning'), JSON.stringify(andrat));
   }
+  // En annan dealer, med den dealerns person. Utan den hade databasen svarat fel_person.
+  await assert.rejects(skriv((tx) => bestall(tx, { ...val, dealerId: DEALER.medPersonA, person: bevis(tx) })), medKod('annan_bestallning'));
 });
 
 test('beställningen nekar fel form, namn i receptet, fel bevis och okänd dealer', async () => {
@@ -81,6 +83,21 @@ test('ett nej ur databasen bär aldrig noteringen, varken i texten, i JSON eller
     for (const text of [String(fel.stack), JSON.stringify(fel), inspect(fel, { depth: null, showHidden: true })]) assert.ok(!text.includes('Fornamn'), text);
     return true;
   });
+});
+
+test('en beställning med fel eller glömd person ger fel_person, och inget sparas', async () => {
+  const antal = async (): Promise<unknown> => (await admin.query('SELECT count(*) AS n FROM studio.orders')).rows[0]!.n;
+  const fore = await antal();
+  const med = (dealerId: string, person: (tx: Tx) => Bestallningsval['person']) =>
+    skriv((tx) => bestall(tx, bestallningen(824, { dealerId, person: person(tx) })));
+  await assert.rejects(med(DEALER.medPersonA, () => null), medKod('fel_person'), 'personen är glömd');
+  await assert.rejects(med(DEALER.medPersonA, (tx) => bevis(tx, PERSON.b)), medKod('fel_person'), 'en annan person');
+  await assert.rejects(med(DEALER.utanPerson, (tx) => bevis(tx)), medKod('fel_person'), 'dealern har ingen person');
+  assert.equal(await antal(), fore);
+
+  // Nyckeln är ledig efter ett nej, så samma ruta går att skicka igen med rätt person.
+  const { bestallning, ny } = await med(DEALER.medPersonA, (tx) => bevis(tx));
+  assert.deepEqual([bestallning.personId, ny, await antal()], [PERSON.a, true, Number(fore) + 1]);
 });
 
 // Köandet --------------------------------------------------------------------------------------------------------

@@ -15,6 +15,7 @@ const NEJ: Readonly<Record<string, JobbFelKod>> = {
   jobs_order_id_fkey: 'saknas',
   jobs_after_job_id_fkey: 'saknas',
   job_person_follows_dealer: 'fel_person',
+  order_person_follows_dealer: 'fel_person',
 };
 
 /**
@@ -45,7 +46,7 @@ export type Bestallningsval = {
   readonly metod: Satt;
   readonly recept: Koder;
   readonly notering: string | null;
-  /** null säger att dealern inte har någon person. Det prövas inte här, se bestall. */
+  /** null säger att dealern inte har någon person. Databasen prövar det, se bestall. */
   readonly person: Personbevis | null;
   readonly skapadAv: string;
   readonly nu: Date;
@@ -55,8 +56,8 @@ export type Bestallningsval = {
  * Samma nyckel med samma innehåll ger raden som redan finns. Annat innehåll, en annan notering eller ett annat konto ger
  * annan_bestallning. Avtrycket bär aldrig noteringen: det kan inte tömmas, och ett namn går att gissa ur det.
  *
- * Här prövas inte att beviset är dealerns person: mappen läser aldrig dealern, och 061 har ingen spärr på orders. Den som
- * anropar ska ge rätt bevis, för raden går inte att rätta. Först när beställningens jobb köas nekar databasen fel person.
+ * Beviset ska gälla dealerns person. Mappen läser aldrig dealern: databasen prövar det när raden skrivs, och fel eller
+ * glömd person ger fel_person. Inget sparas då. Raden går inte att rätta efteråt.
  */
 export async function bestall(tx: Tx, val: Bestallningsval): Promise<{ bestallning: Bestallning; ny: boolean }> {
   const { nyckel, dealerId, metod, person, skapadAv, nu } = val;

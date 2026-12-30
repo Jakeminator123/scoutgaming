@@ -1,0 +1,44 @@
+{
+  "fynd": 9,
+  "atgardade": [
+    { "id": "granser:G1", "hur": "Stämmer. En fil hör nu till högst en person, också en publik (file_has_one_person). Det prövas på nya rader i dealer_versions, motion_bakes, motion_versions, film_clips och scene_versions, och när en dealer eller en fil får sin person. Filens lås (klass 9) gör att två samtidiga rader väntar på varandra. erase_person hoppar dessutom över en scenversion som visar en annan persons dealer. Prov: varje kolumn med en fil, stillbilden åt båda hållen, två anslutningar, och raderingen med spärren avstängd." },
+    { "id": "granser:G2", "hur": "Stämmer. En ny spärr på person_inputs och person_consents nekar en fil med en annan persons märke, en annan persons publika fil och en fil ur paketets rörelser. Märkning av en fil, och dealerns person, prövas mot samma två tabeller. Prov: båda tabellerna, för studio och dealerworker, och märkning efteråt." },
+    { "id": "granser:G3", "hur": "Stämmer. motion_copy_follows_dealer nekar en bakning, ett klipp och en härledd rörelse när källans dealer har en person som raden inte har, en kopia av en dealers rörelse utan egen dealer, och en justerad rörelse utan dealer. Får källans dealer sin person sist prövas kopiorna vid commit. Prov: ett för varje väg, åt båda hållen." },
+    { "id": "granser:G4", "hur": "Stämmer. erased_is_final nekar en ändring av label, remarks och status när personen är raderad. Tömningen av anmärkningar hoppar inte längre över rader som ser tomma ut, för då missades en ändring som ännu inte var sparad. Prov: varje fält som studio, och två anslutningar åt båda hållen." },
+    { "id": "granser:G5", "hur": "Stämmer. En scen töms och pensioneras bara när den senaste versionen visar personen eller utkastet nämner dealern. Annars byter den bara namn. Prov: scener som bytt dealer åt båda hållen, och grannens radering efteråt." },
+    { "id": "kod:K1", "hur": "Stämmer. Samma rättning och prov som G1: scenversionen nekas när bilden hör till en annan persons dealer, och raderingen räknar inte en sådan version." },
+    { "id": "kod:K2", "hur": "Stämmer. En rörelse utan dealer nekas en fil som hör till en person, genom märket eller genom en dealer, och en fil i paketets rörelser går inte att märka efteråt. Prov för båda." },
+    { "id": "kod:K3", "hur": "Stämmer. En CONSTRAINT TRIGGER, DEFERRABLE INITIALLY DEFERRED, prövar vid commit att en märkt fils dealer har samma person. Prov: bara märket nekas, båda i en transaktion går igenom." },
+    { "id": "kod:K4", "hur": "Stämmer. Samma rättning som G4, också för scenerna: en tömd scen får erased_at och är fast. Prov: label, draft och status på varje tömd scen, och läget på dealern." }
+  ],
+  "avvisade": [],
+  "avvikelser": [
+    "Scenens spärr heter scene_still_follows_dealer och körs efter scene_bake_exists. Med det andra namnet togs filens lås före schemats, och ett befintligt prov av låsens ordning föll med 40P01.",
+    "En fil får delas av en dealer med person och en dealer utan. Då kan den andra dealern sedan bara få samma person.",
+    "G3 är strängare än förslaget: en bakning eller ett klipp ur en persons rörelse nekas också när radens dealer saknar person. Källan utan person och kopian med person går bra."
+  ],
+  "andrade_prov": [
+    "schema-person.test.ts: en ensam märkning av en fil nekas nu, och grannens märkta bild kan inte bli scenens stillbild. Båda gick förut igenom.",
+    "schema-scenyta.test.ts: en justerad rörelse utan dealer nekas, och provas nu med en dealer.",
+    "schema-studio.test.ts: en raderad persons namn går inte att skriva. Två filer i paketets rörelser bär inte längre ett märke.",
+    "roller-person.test.ts: bakningen görs ur paketets rörelse, inte ur en annan persons."
+  ],
+  "provat_att_proven_faller": "31 ändringar i 062, en i taget: varje ny spärr, villkor och rad i raderingen. Minst ett prov föll för var och en. Filen återställdes, och summan är densamma som före.",
+  "kvar_for_ledaren": [
+    "6.3-F3 (knytPerson): märk dealern och alla dess privata filer i en transaktion. Knyt en dealer vars rörelser andra dealrar använder sist, eller alla i samma transaktion. Ett nej kan komma vid commit.",
+    "6.1-2 och 6.2: byter en scen till en annan persons dealer behöver den en ny stillbild, annars nekas låsningen med file_has_one_person.",
+    "En scen som har bytt dealer heter efter raderingen Raderad scen men är aktiv. Studion bör be om ett nytt namn. Utkastet lämnas orört, så det ska inte ha fri text med ett namn utöver label. Formatet för utkastet finns inte i koden än.",
+    "En scen av slaget stillbild har ingen dealer. Databasen kan inte se att den är någon annans när den visar personens bild, så den räknas som personens.",
+    "till_ledaren i del-databasfilen.json om att en scen med ny dealer pensioneras gäller inte längre.",
+    "Formkravet för person.erased i grund/bolag/journal.ts är fortfarande bara true. Filen ligger utanför leveransen.",
+    "Commit-raden Co-Authored-By säger den modell som gjorde rättningen, inte den som uppdraget angav.",
+    "062 är inte körd i molnet. Det görs först efter ägarens ja."
+  ],
+  "kommandon": [
+    { "kommando": "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts", "utfall": "slutkod 0" },
+    { "kommando": "node prov/databas/kor.ts grund/databas", "utfall": "346 av 346 i 27 filer, inget överhoppat" },
+    { "kommando": "node prov/databas/kor.ts, en mapp i taget", "utfall": "grund/jobb 70, grund/filer 142, grund/publicering 238, innehall/scener 80, prov/fixtur 35, grund/bolag 112 och tjanster/dealerworker 17. Allt grönt" }
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om last. De riktade kommandona ovan är gröna. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte körd, enligt samma avgörande. CI kör den."
+}

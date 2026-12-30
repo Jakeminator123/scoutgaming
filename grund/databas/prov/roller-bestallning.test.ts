@@ -12,7 +12,7 @@ import {
   andraJobb, bestallning, dealer, DEALER, jobb, KORS, kop, laggInDealrar, LEVERANTOR, nekas, nyttId, PERSON, PLAN, slut, tak,
 } from './hjalp-bestallning.ts';
 import { FILMDEALER, KLIPP, laggInFilm } from './hjalp-film.ts';
-import { medOppna, utfall, vantarPaRad } from './hjalp-las.ts';
+import { medOppna, utfall, vantarPa, vantarPaRad } from './hjalp-las.ts';
 
 const NEKAD = { code: '42501' };
 const av = ID.konton.scout;
@@ -253,13 +253,14 @@ test('ett köp eller ett jobb och dealerns person väntar på varandra, så rade
 
   // Dealern med nummer nr har beställningen nr + 10. Radernas nummer är nr + 40, och nr + 60 för den som skrivs sist.
   type Skriv = (fragare: Fragare, id: number, nr: number, person_id: string | null) => Promise<void>;
-  const RADER: readonly (readonly [vad: string, forsta: number, fel: object, skriv: Skriv, sql: string])[] = [
+  // Dealerns lås är klass 11 (062). Ett köp väntar på det innan det når dealerns rad, och ett jobb väntar på raden först.
+  const RADER: readonly (readonly [vad: string, forsta: number, fel: object, skriv: Skriv, sql: string, vantar: (admin: Fragare) => Promise<void>])[] = [
     ['köp', 813, nekas('purchase_person_follows_dealer'), (fragare, id, nr, person_id) => kop(fragare, id, 831, { dealer_id: nyttId(nr), person_id }),
-      'SELECT person_id FROM studio.purchases WHERE dealer_id = $1'],
+      'SELECT person_id FROM studio.purchases WHERE dealer_id = $1', (admin) => vantarPa(admin, 11)],
     ['jobb', 823, nekas('job_person_follows_dealer'), (fragare, id, nr, person_id) => jobb(fragare, id, { order_id: nyttId(nr + 10), person_id }),
-      'SELECT j.person_id FROM studio.jobs j JOIN studio.orders o ON o.id = j.order_id WHERE o.dealer_id = $1'],
+      'SELECT j.person_id FROM studio.jobs j JOIN studio.orders o ON o.id = j.order_id WHERE o.dealer_id = $1', vantarPaRad],
   ];
-  for (const [vad, forsta, FEL, skriv, sql] of RADER) {
+  for (const [vad, forsta, FEL, skriv, sql, vantar] of RADER) {
     const nyDealer = async (nr: number): Promise<void> => {
       await dealer(db.admin, nr);
       await bestallning(db.admin, nr + 10, { dealer_id: nyttId(nr) });
@@ -293,7 +294,7 @@ test('ett köp eller ett jobb och dealerns person väntar på varandra, så rade
         await medOppna([db.admin], async (tx) => {
           await geDealern(tx, nr);
           const raden = utfall(skriv(studio, nr + 40, nr, person_id));
-          await vantarPaRad(db.admin);
+          await vantar(db.admin);
           await tx.query(avslut);
           const fall = `${avslut}, ${vad} ${person_id === null ? 'utan' : 'med'} person`;
           assert.deepEqual(await raden, sparas ? 'sparad' : FEL, fall);

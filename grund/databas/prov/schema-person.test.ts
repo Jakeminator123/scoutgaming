@@ -1,0 +1,639 @@
+// Personen i schema/062-person.sql: spärrarna, vyerna och formkraven, i PGlite. Rollerna och två anslutningar provas i
+// roller-person.test.ts, och raderingen i radera-person.test.ts.
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
+import { nyPglite } from '@scout/prov-databas';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import type { Databaspool, Fragare, Rad } from '../typer.ts';
+import { bestallning, jobb, KORS, nekas } from './hjalp-bestallning.ts';
+import { FILMDEALER, iVersion, KLIPP, kopiera, laggIn, nyVersion } from './hjalp-film.ts';
+import { A, B, borjaRadera, FILNAMN, laggInPersoner, nyFil, nyttKop, nyttTillstand, type Person, radera, SAMTYCKE, spelhandelse, taBortFilerna } from './hjalp-person.ts';
+
+const av = ID.konton.scout;
+const { scen1, scen2 } = ID.scener;
+const FAST = nekas('append_only');
+const INTE_AKTIV = nekas('only_active_person');
+const FEL_FIL = nekas('file_person_follows_dealer');
+const TVA_PERSONER = nekas('file_has_one_person');
+const FEL_KOPIA = nekas('motion_copy_follows_dealer');
+const TOMD = nekas('erased_is_final');
+const FEL_BESTALLNING = nekas('order_person_follows_dealer');
+const OGONBLICKSBILD = nekas('scene_lock_read_committed');
+
+async function medPersoner(t: TestContext) {
+  const prov = await nyPglite(t);
+  await laggInFixtur(prov.pool);
+  await laggInPersoner(prov.pool);
+  return prov;
+}
+const las = async (fragare: Fragare, sql: string, varden?: readonly unknown[]): Promise<Rad[]> => (await fragare.query(sql, varden)).rows;
+const antal = async (fragare: Fragare, tabell: string): Promise<unknown> => (await las(fragare, `SELECT count(*)::int AS n FROM studio.${tabell}`))[0]!['n'];
+/** Flera satser i en transaktion som sparas. */
+async function iTransaktion(pool: Databaspool, arbete: (tx: Fragare) => Promise<unknown>): Promise<void> {
+  const klient = await pool.connect();
+  try {
+    await klient.query('BEGIN');
+    await arbete(klient);
+    await klient.query('COMMIT');
+  } catch (fel) {
+    await klient.query('ROLLBACK');
+    throw fel;
+  } finally {
+    klient.release();
+  }
+}
+const satt = (fragare: Fragare, tabell: string, id: string, p: Person): Promise<unknown> =>
+  fragare.query(`UPDATE studio.${tabell} SET person_id = $1 WHERE id = $2`, [p.person, id]);
+/** Fixturens dockor saknar person, och det gör deras filer också. */
+const dockan = async (fragare: Fragare, scen: string): Promise<string> =>
+  String((await las(fragare, 'SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [scen]))[0]!['dealer_id']);
+
+// Installationen --------------------------------------------------------------------------------------------------
+
+test('filen kräver att samtyckena är tomma: annars faller den med tabellens namn, och inget är sparat', async (t) => {
+  const { pool, som } = await nyPglite(t, { tom: true });
+  const migrator = som('migrator');
+  for (const { version, namn, kontrollsumma, sql } of (await lasSchemafiler()).filter((ett) => ett.version < 62)) {
+    await migrator.query(`BEGIN; SET LOCAL search_path = pg_catalog; ${sql};
+      INSERT INTO ops.schema_migrations (version, name, checksum, commit_sha) VALUES (${version}, '${namn}', '${kontrollsumma}', '${'0'.repeat(40)}'); COMMIT`);
+  }
+  await pool.query(`INSERT INTO identity.accounts (id, role, display_name) VALUES ('${av}', 'admin', 'Konto 1')`);
+  await laggIn(pool, 'studio.persons', { id: A.person, slug: A.slug, label: A.namn, created_by: av });
+  await laggIn(pool, 'studio.person_consents', { person_id: A.person, scope: 'hemlig-omfattning', given_at: '2026-01-01', recorded_by: av });
+  const samtyckena = (): Promise<Rad[]> => las(pool, 'SELECT * FROM studio.person_consents');
+  const fore = await samtyckena();
+
+  const { mal, attKora } = await planera(migrator);
+  assert.equal(attKora[0]?.version, 62);
+  const kor = () => installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40) });
+  await assert.rejects(kor(), (fel: Error) => {
+    assert.match(fel.message, /^062-person föll \(P0001\): studio\.person_consents har rader/);
+    assert.ok(!fel.message.includes('hemlig') && !fel.message.includes(A.person), 'Radens innehåll står inte i felet.');
+    return true;
+  });
+  assert.deepEqual(await samtyckena(), fore, 'Samma rad och samma kolumner.');
+  assert.deepEqual(
+    await las(pool, `SELECT to_regclass('studio.person_files') AS vy, to_regprocedure('studio.erase_person(uuid, uuid)') AS funktion,
+      (SELECT max(version) FROM ops.schema_migrations) AS version`), [{ vy: null, funktion: null, version: 61 }]);
+
+  await pool.query('DELETE FROM studio.person_consents');
+  assert.equal((await kor()).klar, true);
+});
+
+// Bara en aktiv person --------------------------------------------------------------------------------------------
+
+/** En ny rad om personen i varje tabell som spärren vaktar. Några av dem når personen bara genom dealern. */
+const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) => Promise<unknown>>> = {
+  assets: (f, p, nr) => nyFil(f, p.id(nr), 'personer', p.person),
+  dealer_versions: (f, p, nr) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, { version: nr }),
+  dealers: (f, p, nr) => laggIn(f, 'studio.dealers', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', person_id: p.person }),
+  film_clips: (f, p, nr) => kopiera(f, 'studio.film_clips', `r.id = '${p.klipp}'`, { id: p.id(nr) }),
+  film_dealer_clips: async (f, p, nr) => {
+    await kopiera(f, 'studio.film_dealer_versions', `r.dealer_id = '${p.filmdealer}' AND r.version = 1`, { version: nr });
+    await laggIn(f, 'studio.film_dealer_clips', { dealer_id: p.filmdealer, dealer_version: nr, position: 1, clip_id: p.klipp });
+  },
+  jobs: (f, p, nr) => jobb(f, 0, { id: p.id(nr), person_id: p.person }),
+  motion_bakes: (f, p, nr) => kopiera(f, 'studio.motion_bakes', `r.dealer_id = '${p.dealer}' AND r.motion_id = '${p.rorelse}' AND r.bake_version = 1`, { bake_version: nr }),
+  motion_versions: (f, p, nr) => kopiera(f, 'studio.motion_versions', `r.motion_id = '${p.rorelse}' AND r.version = 1`, { version: nr }),
+  motions: (f, p, nr) => laggIn(f, 'studio.motions', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', action: 'vinka', dealer_id: p.dealer }),
+  orders: (f, p, nr) => bestallning(f, 0, { id: p.id(nr), request_key: p.id(nr), dealer_id: p.filmdealer, person_id: p.person }),
+  person_consents: (f, p, nr) => kopiera(f, 'studio.person_consents', `r.id = '${p.samtycke}'`, { id: p.id(nr) }),
+  person_inputs: (f, p, nr) => kopiera(f, 'studio.person_inputs', `r.id = '${p.underlag.bild}'`, { id: p.id(nr) }),
+  purchases: (f, p, nr) => nyttKop(f, p, nr),
+  scene_versions: (f, p, nr) => kopiera(f, 'studio.scene_versions', `r.scene_id = '${p.scen.film}' AND r.version = 1`, { version: nr }),
+  upload_permits: (f, p, nr) => nyttTillstand(f, p, p.id(nr)),
+};
+
+test('en person som raderas eller är raderad får ingen ny rad i någon tabell, men grannen får det', async (t) => {
+  const { pool } = await medPersoner(t);
+  const vaktade = await las(pool, `SELECT c.relname AS tabell FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgname = 'only_active_person' ORDER BY 1`);
+  assert.deepEqual(vaktade.map(({ tabell }) => tabell), Object.keys(NY_RAD).sort(), 'Listan i provet är inte densamma som i databasen.');
+  // Samma rader går in så länge personen är aktiv. Då är det personens läge som nekar nedan, och inget annat i raden.
+  let nr = 900;
+  for (const [tabell, ny] of Object.entries(NY_RAD)) await ny(pool, A, (nr += 1)).catch((fel) => assert.fail(`${tabell}: ${String(fel)}`));
+  for (const lage of [`status = 'erasing'`, `status = 'erased', erased_at = now()`]) {
+    await pool.query(`UPDATE studio.persons SET ${lage} WHERE id = $1`, [A.person]);
+    for (const [tabell, ny] of Object.entries(NY_RAD)) {
+      nr += 1;
+      const fore = await antal(pool, tabell);
+      await assert.rejects(ny(pool, A, nr), INTE_AKTIV, `${tabell}, ${lage}`);
+      assert.equal(await antal(pool, tabell), fore, tabell);
+      await ny(pool, B, nr);
+      assert.equal(await antal(pool, tabell), Number(fore) + 1, `${tabell}: grannen`);
+    }
+  }
+});
+
+test('raderingens eget jobb och en fil som är begärd bort från början går in, och det som finns går att avsluta', async (t) => {
+  const { pool } = await medPersoner(t);
+  const tom = { id: A.id(901), slug: 'dealer-901', label: 'Utan person' };
+  await laggIn(pool, 'studio.dealers', tom);
+  await nyFil(pool, A.id(902), 'scener', null);
+  await jobb(pool, 0, { id: A.id(903), person_id: A.person });
+  await borjaRadera(pool, A);
+  assert.deepEqual(await las(pool, 'SELECT status FROM studio.jobs WHERE id = $1', [A.jobb.radera]), [{ status: 'running' }]);
+
+  await nyFil(pool, A.id(904), 'personer', A.person, { delete_requested_at: '2026-01-01' });
+  await assert.rejects(nyFil(pool, A.id(905), 'personer', A.person), INTE_AKTIV);
+  await assert.rejects(jobb(pool, 0, { id: A.id(906), kind: 'radera-dealer', person_id: A.person }), INTE_AKTIV);
+
+  // Ingen dealer och ingen fil kommer till genom att ett tomt värde fylls.
+  const fyll = (tabell: string, id: string, p: Person): Promise<unknown> => pool.query(`UPDATE studio.${tabell} SET person_id = $1 WHERE id = $2`, [p.person, id]);
+  for (const [tabell, id] of [['dealers', tom.id], ['assets', A.id(902)]] as const) {
+    await assert.rejects(fyll(tabell, id, A), INTE_AKTIV, tabell);
+    await fyll(tabell, id, B);
+  }
+
+  // Raderingen måste kunna skriva i raderna som redan finns.
+  await pool.query('UPDATE studio.person_consents SET withdrawn_at = now() WHERE person_id = $1', [A.person]);
+  await pool.query('UPDATE studio.assets SET delete_requested_at = now(), person_id = person_id WHERE id = $1', [A.fil.skanning]);
+  await pool.query(`UPDATE studio.dealers SET status = 'retired', person_id = person_id WHERE id = $1`, [A.dealer]);
+  await pool.query(`UPDATE studio.jobs SET ${KORS} WHERE id = $1`, [A.id(903)]);
+});
+
+// Personen följer dealern -----------------------------------------------------------------------------------------
+
+test('beställningens person är alltid dealerns, också när dealern saknar person', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const studio = som('studio');
+  const utan = await dockan(pool, scen1);
+  const bestall = (nr: number, dealer_id: string, person_id: string | null): Promise<void> =>
+    bestallning(studio, 0, { id: A.id(nr), request_key: A.id(nr), dealer_id, person_id });
+  await assert.rejects(bestall(901, A.dealer, B.person), FEL_BESTALLNING, 'Fel person.');
+  await assert.rejects(bestall(901, A.dealer, null), FEL_BESTALLNING, 'Personen är glömd.');
+  await assert.rejects(bestall(901, utan, A.person), FEL_BESTALLNING, 'Dealern saknar person.');
+  await assert.rejects(bestall(901, A.id(999), null), nekas('orders_dealer_id_fkey', '23503'));
+  await bestall(901, A.dealer, A.person);
+  await bestall(902, utan, null);
+
+  // Dealern får sin person senare. Den gamla beställningen är fast, och nästa måste ha personen.
+  await studio.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [B.person, utan]);
+  await assert.rejects(bestall(903, utan, null), FEL_BESTALLNING);
+  await bestall(903, utan, B.person);
+  assert.deepEqual(await las(pool, 'SELECT person_id FROM studio.orders WHERE dealer_id = $1 ORDER BY number', [utan]), [{ person_id: null }, { person_id: B.person }]);
+});
+
+interface Agare {
+  docka: string;
+  rorelse: string;
+  klipp: string;
+}
+/** En ny rad i tabellen med filen i kolumnen. Raden är annars en kopia av en som ägaren redan har. */
+const medFil = (fragare: Fragare, tabell: string, agare: Agare, nr: number, kolumn: string, fil: string): Promise<unknown> => {
+  const [urval, nyckel] = ({
+    dealer_versions: [`r.dealer_id = '${agare.docka}' AND r.version = 1`, { version: nr }],
+    motion_bakes: [`r.dealer_id = '${agare.docka}' AND r.dealer_version = 1 AND r.bake_version = 1 AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')`, { bake_version: nr }],
+    motion_versions: [`r.motion_id = '${agare.rorelse}' AND r.version = 1`, { version: nr }],
+    film_clips: [`r.id = '${agare.klipp}'`, { id: B.id(nr) }],
+  } as Record<string, [string, Rad]>)[tabell]!;
+  return kopiera(fragare, `studio.${tabell}`, urval, { ...nyckel, [kolumn]: fil });
+};
+
+/** Dealrarna och varje kolumn med en fil i de fyra tabellerna, läst ur nycklarna och inte ur spärren. */
+async function medFilkolumner(t: TestContext) {
+  const { pool } = await medPersoner(t);
+  const kolumner = (await las(pool,
+    `SELECT c.relname AS tabell, a.attname AS kolumn FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
+       JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+     WHERE k.contype = 'f' AND k.confrelid = 'studio.assets'::regclass
+       AND c.relname IN ('dealer_versions', 'motion_bakes', 'motion_versions', 'film_clips') ORDER BY 1, 2`)) as { tabell: string; kolumn: string }[];
+  assert.equal(kolumner.length, 11);
+  // En egen rörelse till fixturens docka, som inte har någon person.
+  const docka = await dockan(pool, scen1);
+  const utan = { docka, rorelse: B.id(801), klipp: KLIPP.forsta };
+  await laggIn(pool, 'studio.motions', { id: utan.rorelse, slug: 'egen-801', label: 'Egen', action: 'vinka', dealer_id: docka });
+  await nyFil(pool, B.id(802), 'rorelser', null);
+  await kopiera(pool, 'studio.motion_versions', "r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')", { motion_id: utan.rorelse, asset_id: B.id(802) });
+  const medA: Agare = { docka: A.dealer, rorelse: A.rorelse, klipp: A.klipp };
+  let nr = 100;
+  /** En ny fil för varje rad, så att bara märket avgör. */
+  const skriv = async (tabell: string, kolumn: string, agare: Agare, person_id: string | null, innan?: (fil: string) => Promise<unknown>, andrat: Rad = {}): Promise<void> => {
+    nr += 1;
+    const fil = `00000000-0000-4000-8000-0000000c0${nr}`;
+    await nyFil(pool, fil, 'dockor', person_id, andrat);
+    await innan?.(fil);
+    await medFil(pool, tabell, agare, nr, kolumn, fil);
+  };
+  return { pool, kolumner, utan, medA, skriv };
+}
+
+test('en privat fil i en dealers rad har dealerns person, i varje kolumn med en fil', async (t) => {
+  const { kolumner, utan, medA, skriv } = await medFilkolumner(t);
+  for (const { tabell, kolumn } of kolumner) {
+    const vad = `${tabell}.${kolumn}`;
+    await assert.rejects(skriv(tabell, kolumn, medA, B.person), FEL_FIL, `${vad}: fel person`);
+    await assert.rejects(skriv(tabell, kolumn, medA, null), FEL_FIL, `${vad}: glömd person`);
+    await skriv(tabell, kolumn, medA, A.person);
+    await assert.rejects(skriv(tabell, kolumn, utan, A.person), FEL_FIL, `${vad}: dealern saknar person`);
+    await skriv(tabell, kolumn, utan, null);
+  }
+});
+
+test('en publik fil och en fil i paketets rörelser prövas inte, men en annan dealers rörelse gör det', async (t) => {
+  const { pool, kolumner, utan, medA, skriv } = await medFilkolumner(t);
+  let version = 700;
+  const iRorelse = (slug: string, kolumn: string) => (fil: string): Promise<unknown> =>
+    kopiera(pool, 'studio.motion_versions', `r.version = 1 AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = '${slug}')`, { version: (version += 1), [kolumn]: fil });
+  for (const { tabell, kolumn } of kolumner) {
+    const vad = `${tabell}.${kolumn}`;
+    await skriv(tabell, kolumn, medA, null, undefined, { store: 'public' });
+    for (const del of ['asset_id', 'reference_asset_id']) await skriv(tabell, kolumn, medA, null, iRorelse('vila', del));
+    await assert.rejects(skriv(tabell, kolumn, medA, null, iRorelse('egen-801', 'asset_id')), FEL_FIL, vad);
+  }
+  // Paketets egen rörelse har ingen dealer, så dess fil jämförs inte med någon.
+  await skriv('motion_versions', 'asset_id', { ...utan, rorelse: String((await las(pool, "SELECT id FROM studio.motions WHERE slug = 'vila'"))[0]!['id']) }, null);
+});
+
+test('ett tomt person_id går att fylla men aldrig att byta eller tömma', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const studio = som('studio');
+  await laggIn(pool, 'studio.dealers', { id: A.id(901), slug: 'dealer-901', label: 'Utan person' });
+  await nyFil(pool, A.id(902), 'dockor', null);
+  for (const [tabell, id, regel] of [['dealers', A.id(901), 'dealer_person_is_final'], ['assets', A.id(902), 'asset_person_is_final']] as const) {
+    const satt = (person: string | null): Promise<unknown> => studio.query(`UPDATE studio.${tabell} SET person_id = $1 WHERE id = $2`, [person, id]);
+    await satt(null);
+    await satt(A.person);
+    // Samma person en gång till är ingen ändring, så ett omförsök faller inte.
+    await satt(A.person);
+    for (const person of [B.person, null]) await assert.rejects(satt(person), nekas(regel), `${tabell}: ${person}`);
+    assert.deepEqual(await las(pool, `SELECT person_id FROM studio.${tabell} WHERE id = $1`, [id]), [{ person_id: A.person }]);
+  }
+  await assert.rejects(studio.query('UPDATE studio.assets SET person_id = $1 WHERE id = $2', [A.person, A.fil.dator]), nekas('assets_person_private'), 'En publik fil bär aldrig en person.');
+});
+
+test('en dealer och dess filer får samma person, i vilken ordning de än märks', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const studio = som('studio');
+  const [ett, tva] = [await dockan(pool, scen1), await dockan(pool, scen2)];
+  const kallan = async (dealer: string): Promise<string> => String((await las(pool, 'SELECT source_asset_id AS id FROM studio.dealer_versions WHERE dealer_id = $1', [dealer]))[0]!['id']);
+  const knyt = (dealer: string, p: Person, f: Fragare = studio): Promise<unknown> => satt(f, 'dealers', dealer, p);
+  const mark = (fil: string, p: Person, f: Fragare = studio): Promise<unknown> => satt(f, 'assets', fil, p);
+
+  // Filen först: dealern kan sedan bara bli samma person, och det i samma transaktion. En halv knytning sparas inte, för då
+  // hade raderingen svarat klart med dealerns namn och publika filer kvar.
+  const original = await kallan(ett);
+  await assert.rejects(mark(original, B), FEL_FIL);
+  await assert.rejects(iTransaktion(studio, async (tx) => {
+    await mark(original, B, tx);
+    await knyt(ett, A, tx);
+  }), FEL_FIL);
+  assert.deepEqual(await las(pool, 'SELECT person_id FROM studio.assets WHERE id = $1', [original]), [{ person_id: null }]);
+  await iTransaktion(studio, async (tx) => {
+    await mark(original, B, tx);
+    await knyt(ett, B, tx);
+  });
+  // Dealern först: filen kan sedan bara få dealerns.
+  await knyt(tva, A);
+  await assert.rejects(mark(await kallan(tva), B), FEL_FIL);
+  await mark(await kallan(tva), A);
+  // De andra filerna är omärkta än, men hittas genom dealern.
+  const { rows } = await pool.query(
+    `SELECT f.person_id, count(*)::int AS n FROM studio.person_files f JOIN studio.dealer_files d USING (asset_id) JOIN studio.assets a ON a.id = asset_id
+     WHERE d.dealer_id IN ($1, $2) AND a.person_id IS NULL GROUP BY 1 ORDER BY 1`, [ett, tva]);
+  assert.deepEqual(rows.map(({ person_id }) => person_id), [A.person, B.person]);
+  assert.ok(rows.every(({ n }) => Number(n) >= 4));
+});
+
+// En fil, en person ------------------------------------------------------------------------------------------------
+
+test('en publik fil hör till högst en person, i varje kolumn med en fil och i scenens stillbild', async (t) => {
+  const { pool, kolumner, utan, medA } = await medFilkolumner(t);
+  const medB: Agare = { docka: B.dealer, rorelse: B.rorelse, klipp: B.klipp };
+  let nr = 400;
+  const publik = async (): Promise<[number, string]> => {
+    const fil = `00000000-0000-4000-8000-0000000c0${(nr += 1)}`;
+    await nyFil(pool, fil, 'scener', null, { store: 'public' });
+    return [nr, fil];
+  };
+  for (const { tabell, kolumn } of kolumner) {
+    const [rad, fil] = await publik();
+    await medFil(pool, tabell, medB, rad, kolumn, fil);
+    await assert.rejects(medFil(pool, tabell, medA, (nr += 1), kolumn, fil), TVA_PERSONER, `${tabell}.${kolumn}`);
+    await medFil(pool, tabell, medB, (nr += 1), kolumn, fil);
+  }
+
+  // Scenen byter dealer men behåller bilden. Så blev grannens spel personens.
+  const stillbild = (scen: string, still_asset_id: string, andrat: Rad = {}): Promise<unknown> =>
+    kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen}' AND r.version = 1`, { version: (nr += 1), still_asset_id, ...andrat });
+  for (const [p, granne] of [[A, B], [B, A]] as const) {
+    for (const scen of [p.scen.docka, p.scen.film]) {
+      await assert.rejects(stillbild(scen, granne.fil.stillbild), TVA_PERSONER);
+      await assert.rejects(stillbild(scen, granne.fil.filmstillbild), TVA_PERSONER);
+      await stillbild(scen, p.fil.stillbild);
+    }
+  }
+
+  // En dealer utan person får visa bilden. Sedan kan den bara bli samma person.
+  await stillbild(scen1, B.fil.stillbild);
+  await assert.rejects(satt(pool, 'dealers', utan.docka, A), FEL_FIL);
+  await satt(pool, 'dealers', utan.docka, B);
+});
+
+test('underlaget och samtyckets dokument bär personens märke eller inget, åt båda hållen', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const underlag = (f: Fragare, p: Person, fil: string): Promise<void> => laggIn(f, 'studio.person_inputs', { person_id: p.person, kind: 'image', asset_id: fil });
+  const samtycke = (f: Fragare, p: Person, fil: string): Promise<void> =>
+    laggIn(f, 'studio.person_consents', { person_id: p.person, scope: 'prov', document_asset_id: fil, given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE });
+  const paketets = String((await las(pool, "SELECT v.asset_id AS id FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila'"))[0]!['id']);
+  let nr = 900;
+  for (const [vad, f, skriv] of [
+    ['studions underlag', som('studio'), underlag], ['dealerworkerns underlag', som('dealerworker'), underlag], ['samtycket', som('studio'), samtycke],
+  ] as const) {
+    // Grannens märke, grannens publika docka och en fil som alla dockor delar.
+    for (const fil of [B.fil.original, B.fil.dator, paketets]) await assert.rejects(skriv(f, A, fil), TVA_PERSONER, vad);
+    await skriv(f, A, A.fil.original);
+
+    // En omärkt fil som sedan får en person, själv eller genom sin dealer.
+    const fil = A.id((nr += 1));
+    await nyFil(pool, fil, 'personer', null);
+    await skriv(f, A, fil);
+    await assert.rejects(skriv(f, B, fil), TVA_PERSONER, vad);
+    await assert.rejects(satt(pool, 'assets', fil, B), FEL_FIL, vad);
+    const dealer = A.id((nr += 1));
+    await laggIn(pool, 'studio.dealers', { id: dealer, slug: `dealer-${nr}`, label: 'Utan person' });
+    await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${A.dealer}' AND r.version = 1`,
+      { dealer_id: dealer, source_asset_id: fil, play_desktop_asset_id: null, play_mobile_asset_id: null });
+    await assert.rejects(satt(pool, 'dealers', dealer, B), FEL_FIL, vad);
+    await satt(pool, 'dealers', dealer, A);
+    await satt(pool, 'assets', fil, A);
+  }
+  await laggIn(pool, 'studio.person_consents', { person_id: A.person, scope: 'prov', given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE });
+});
+
+test('det som är gjort ur en persons rörelse hör till samma person', async (t) => {
+  const { pool, utan, medA } = await medFilkolumner(t);
+  const medB: Agare = { docka: B.dealer, rorelse: B.rorelse, klipp: B.klipp };
+  let nr = 600;
+  /** En bakning, ett klipp och en ny version av en rörelse, alla gjorda ur källan. */
+  const KOPIOR: Readonly<Record<string, (agare: Agare, p: Person | null, kalla: string) => Promise<unknown>>> = {
+    bakningen: async (agare, p, kalla) => {
+      await nyFil(pool, B.id((nr += 1)), 'rorelser', p?.person ?? null);
+      return kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${agare.docka}' AND r.dealer_version = 1 AND r.bake_version = 1 AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')`,
+        { bake_version: nr, motion_id: kalla, asset_id: B.id(nr) });
+    },
+    klippet: (agare, _, kalla) => kopiera(pool, 'studio.film_clips', `r.id = '${agare.klipp}'`, { id: B.id((nr += 1)), motion_id: kalla }),
+    rorelsen: (agare, _, kalla) => kopiera(pool, 'studio.motion_versions', `r.motion_id = '${agare.rorelse}' AND r.version = 1`,
+      { version: (nr += 1), derived_motion_id: kalla, derived_motion_version: 1, derived_by: 'justerad' }),
+  };
+  for (const [vad, gor] of Object.entries(KOPIOR)) {
+    await assert.rejects(gor(medB, B, A.rorelse), FEL_KOPIA, `${vad}: en annan person`);
+    await assert.rejects(gor(utan, null, A.rorelse), FEL_KOPIA, `${vad}: ingen person`);
+    await gor(medA, A, A.rorelse);
+  }
+
+  // Källans dealer får sin person sist. Kopians dealer måste redan ha den, eller få den i samma transaktion.
+  for (const [vad, gor] of Object.entries(KOPIOR)) {
+    const [dealer, rorelse, fil] = [B.id((nr += 1)), B.id((nr += 1)), B.id((nr += 1))];
+    await laggIn(pool, 'studio.dealers', { id: dealer, slug: `dealer-${nr}`, label: 'Utan person' });
+    await laggIn(pool, 'studio.motions', { id: rorelse, slug: `egen-${nr}`, label: 'Egen', action: 'vinka', dealer_id: dealer });
+    await nyFil(pool, fil, 'rorelser', null);
+    await kopiera(pool, 'studio.motion_versions', "r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')", { motion_id: rorelse, asset_id: fil });
+    await gor(medB, B, rorelse);
+    await assert.rejects(satt(pool, 'dealers', dealer, A), FEL_KOPIA, vad);
+    await satt(pool, 'dealers', dealer, B);
+  }
+});
+
+test('paketets rörelser har aldrig en persons fil, och en kopia blir aldrig paketets', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const studio = som('studio');
+  let nr = 900;
+  const paketets = (andrat: Rad): Promise<unknown> =>
+    kopiera(studio, 'studio.motion_versions', "r.version = 1 AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')", { version: (nr += 1), ...andrat });
+  // Ägaren är glömd: filen bär ett märke, eller hör till personens dealer. Annars hade den sluppit undan raderingen.
+  for (const fil of [A.fil.egen, A.fil.original, A.fil.dator, A.fil.bakadVila]) {
+    for (const kolumn of ['asset_id', 'reference_asset_id']) await assert.rejects(paketets({ [kolumn]: fil }), TVA_PERSONER, `${kolumn} ${fil}`);
+  }
+  // Märket kan inte heller komma efteråt.
+  const fil = A.id((nr += 1));
+  await nyFil(pool, fil, 'rorelser', null);
+  await paketets({ asset_id: fil });
+  await assert.rejects(satt(studio, 'assets', fil, A), TVA_PERSONER);
+
+  const ur = { derived_motion_version: 1, derived_by: 'baklanges' };
+  const vila = String((await las(pool, "SELECT id FROM studio.motions WHERE slug = 'vila'"))[0]!['id']);
+  await assert.rejects(paketets({ ...ur, derived_motion_id: A.rorelse }), FEL_KOPIA);
+  await assert.rejects(paketets({ ...ur, derived_motion_id: vila, derived_by: 'justerad' }), FEL_KOPIA);
+  await paketets({ ...ur, derived_motion_id: vila });
+  assert.deepEqual(await personens(pool, A), Object.values(A.fil).sort());
+});
+
+test('det som raderingen har tömt går inte att skriva i igen, men grannens gör det', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const studio = som('studio');
+  const FALT = (p: Person): readonly (readonly [string, string])[] => [
+    ['persons', `label = 'Åter' WHERE id = '${p.person}'`],
+    ...[p.dealer, p.filmdealer].flatMap((id) => [['dealers', `label = 'Åter' WHERE id = '${id}'`], ['dealers', `status = 'ready' WHERE id = '${id}'`]] as const),
+    ['motions', `label = 'Åter' WHERE id = '${p.rorelse}'`],
+    ['motion_versions', `remarks = 'Åter' WHERE motion_id = '${p.rorelse}'`],
+    ['film_clips', `remarks = 'Åter' WHERE id = '${p.klipp}'`],
+    ...Object.values(p.scen).flatMap((id) => ["label = 'Åter'", `draft = '{"dealerId": "${p.dealer}"}'`, "status = 'active'"].map((sats) => ['scenes', `${sats} WHERE id = '${id}'`] as const)),
+  ];
+  // Så länge raderingen pågår går det: då töms fälten efteråt.
+  await borjaRadera(pool, A);
+  for (const [tabell, sats] of FALT(A)) assert.equal((await studio.query(`UPDATE studio.${tabell} SET ${sats}`)).rowCount, 1, sats);
+  await taBortFilerna(pool, A);
+  assert.equal((await radera(som('dealerworker'), A)).done, true);
+  for (const [tabell, sats] of FALT(A)) await assert.rejects(studio.query(`UPDATE studio.${tabell} SET ${sats}`), TOMD, `${tabell}: ${sats}`);
+  for (const [tabell, sats] of FALT(B)) assert.equal((await studio.query(`UPDATE studio.${tabell} SET ${sats}`)).rowCount, 1, sats);
+});
+
+test('i en ögonblicksbild nekas allt som prövar en person eller en dealer', async (t) => {
+  const { pool } = await medPersoner(t);
+  const utan = await dockan(pool, scen1);
+  await nyFil(pool, A.id(901), 'dockor', null);
+  const satser: readonly (readonly [string, (f: Fragare) => Promise<unknown>])[] = [
+    ['en rad om personen', (f) => NY_RAD['person_inputs']!(f, A, 911)],
+    ['en rad om dealern', (f) => NY_RAD['motions']!(f, A, 912)],
+    ['en beställning utan person', (f) => bestallning(f, 0, { id: A.id(913), request_key: A.id(913), dealer_id: utan })],
+    ['en docka utan person', (f) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${utan}' AND r.version = 1`, { version: 9 })],
+    ['personens läge', (f) => f.query(`UPDATE studio.persons SET status = 'erasing' WHERE id = $1`, [A.person])],
+    ['dealerns person', (f) => f.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [A.person, utan])],
+    ['filens person', (f) => f.query('UPDATE studio.assets SET person_id = $1 WHERE id = $2', [A.person, A.id(901)])],
+  ];
+  const EGNA = ['en beställning utan person', 'en docka utan person', 'dealerns person', 'filens person'];
+  for (const [niva, utanGemensam] of [['REPEATABLE READ', false], ['SERIALIZABLE', false], ['READ COMMITTED', false], ['REPEATABLE READ', true]] as const) {
+    // Den sista gången är den gemensamma spärren avstängd, så att det är tabellens egen som nekar.
+    if (utanGemensam) for (const tabell of ['orders', 'dealer_versions', 'dealers', 'assets']) await pool.query(`ALTER TABLE studio.${tabell} DISABLE TRIGGER only_active_person`);
+    for (const [vad, gor] of satser.filter(([vad]) => !utanGemensam || EGNA.includes(vad))) {
+      const klient = await pool.connect();
+      try {
+        await klient.query(`BEGIN ISOLATION LEVEL ${niva}`);
+        if (niva === 'READ COMMITTED') await gor(klient);
+        else await assert.rejects(gor(klient), OGONBLICKSBILD, `${niva}: ${vad}`);
+        await klient.query('ROLLBACK');
+      } finally {
+        klient.release();
+      }
+    }
+  }
+});
+
+// De fasta raderna som kan bära ett namn --------------------------------------------------------------------------
+
+test('bara beskrivningen av ett filmklipp i en version går att tömma', async (t) => {
+  const { pool } = await medPersoner(t);
+  await nyVersion(pool, 2);
+  await iVersion(pool, 2, 1, KLIPP.forsta, { description: 'Ger kortet', mood: 'glad' });
+  await iVersion(pool, 2, 2, KLIPP.andra);
+  const andra = (position: number, sats: string): Promise<unknown> =>
+    pool.query(`UPDATE studio.film_dealer_clips SET ${sats} WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 AND position = $1`, [position]);
+  const raderna = (): Promise<Rad[]> => las(pool, `SELECT * FROM studio.film_dealer_clips WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 ORDER BY position`);
+  const fore = await raderna();
+  for (const sats of [`description = 'Annat'`, 'description = description', 'mood = NULL', `choice = 'bortvald'`, 'description = NULL, mood = NULL', 'description = NULL, position = 7']) {
+    await assert.rejects(andra(1, sats), FAST, sats);
+  }
+  for (const sats of ['description = NULL', `description = 'Ny'`]) await assert.rejects(andra(2, sats), FAST, `en tom beskrivning: ${sats}`);
+  await assert.rejects(pool.query('DELETE FROM studio.film_dealer_clips'), FAST);
+  assert.deepEqual(await raderna(), fore);
+  await andra(1, 'description = NULL');
+  assert.deepEqual(await raderna(), [{ ...fore[0], description: null }, fore[1]]);
+});
+
+test('bara namn och adress går att ta bort ur journalen, och bara ur de fyra orden om ett spel', async (t) => {
+  const { pool } = await nyPglite(t);
+  await laggInFixtur(pool);
+  const detalj = { namn: 'Person A', adress: { fran: 'person-a', till: 'person-b' }, valuta: 'SEK' };
+  const skriv = async (action: string): Promise<string> => {
+    await spelhandelse(pool, ID.bolag.a, ID.spel.oppet, action, detalj);
+    return String((await las(pool, 'SELECT max(id) AS id FROM identity.journal'))[0]!['id']);
+  };
+  const andra = (id: string, sats: string): Promise<unknown> => pool.query(`UPDATE identity.journal SET ${sats} WHERE id = $1`, [id]);
+  const kvar = async (id: string): Promise<string[]> => Object.keys((await las(pool, 'SELECT detail FROM identity.journal WHERE id = $1', [id]))[0]!['detail'] as Rad).sort();
+  const HELA = ['adress', 'av', 'namn', 'valuta'];
+
+  for (const action of ['game.created', 'game.renamed', 'game.address', 'game.removed']) {
+    const id = await skriv(action);
+    for (const sats of [
+      `detail = detail || '{"namn": "Spel 1"}'`, `detail = detail || '{"namn": null}'`, `detail = detail || '{"nytt": 1}'`, `detail = detail - 'valuta'`,
+      `detail = detail - 'namn' - 'valuta'`, `detail = detail - 'av'`, `detail = '{}'`, 'detail = detail', `detail = detail #- '{adress,fran}'`,
+      `detail = detail - 'namn', actor_id = '${ID.konton.aAdmin}'`, `detail = detail - 'namn', at = at - interval '1 day'`, `detail = detail - 'namn', action = 'game.paused'`,
+      'operator_id = NULL',
+    ]) await assert.rejects(andra(id, sats), FAST, `${action}: ${sats}`);
+    assert.deepEqual(await kvar(id), HELA);
+    await andra(id, `detail = detail - 'namn'`);
+    await andra(id, `detail = detail - 'adress'`);
+    assert.deepEqual(await kvar(id), ['av', 'valuta']);
+    await assert.rejects(andra(id, `detail = detail || '{"namn": "Person A"}'`), FAST, 'Det som är borta kommer inte tillbaka.');
+    await assert.rejects(andra(id, 'detail = detail'), FAST, 'En sats som inget tar bort släpps inte igenom.');
+    await assert.rejects(pool.query('DELETE FROM identity.journal WHERE id = $1', [id]), FAST);
+    const bada = await skriv(action);
+    await andra(bada, `detail = detail - 'namn' - 'adress'`);
+    assert.deepEqual(await kvar(bada), ['av', 'valuta']);
+  }
+  for (const action of ['operator.renamed', 'game.published', 'member.add', 'person.erased']) {
+    const id = await skriv(action);
+    for (const falt of ['namn', 'adress']) await assert.rejects(andra(id, `detail = detail - '${falt}'`), FAST, `${action}: ${falt}`);
+    assert.deepEqual(await kvar(id), HELA);
+  }
+});
+
+// Vyerna ----------------------------------------------------------------------------------------------------------
+
+/** Vyns rader om personens två dealrar, som `del fil`, med filens namn i hjälpfilen. */
+async function dealrarnas(fragare: Fragare, p: Person): Promise<Record<string, string[]>> {
+  const namnet = new Map(FILNAMN.map((namn) => [p.fil[namn], namn]));
+  const svar: Record<string, string[]> = {};
+  for (const [vem, id] of [['docka', p.dealer], ['film', p.filmdealer]] as const) {
+    const rader = await las(fragare, 'SELECT part, asset_id FROM studio.dealer_files WHERE dealer_id = $1', [id]);
+    svar[vem] = rader.map(({ part, asset_id }) => `${String(part)} ${namnet.get(String(asset_id)) ?? String(asset_id)}`).sort();
+  }
+  return svar;
+}
+const DELAR = {
+  docka: [
+    'bake bakadEgen', 'bake bakadKort', 'bake bakadVila', 'dealer_desktop dator', 'dealer_mobile telefon', 'dealer_source docka', 'motion egen',
+    'motion_reference egenReferens', 'still stillbild',
+  ],
+  film: ['card_track spar', 'film film', 'film_original tagning', 'film_processed bearbetad', 'film_reference referens', 'still filmstillbild'],
+};
+const personens = async (fragare: Fragare, p: Person): Promise<unknown[]> =>
+  (await las(fragare, 'SELECT asset_id FROM studio.person_files WHERE person_id = $1 ORDER BY 1', [p.person])).map(({ asset_id }) => asset_id);
+
+test('vyerna har varje del av en dealer och varje fil om en person, också det som redan är borta', async (t) => {
+  const { pool } = await medPersoner(t);
+  for (const p of [A, B]) {
+    assert.deepEqual(await dealrarnas(pool, p), DELAR);
+    // Vyn har också det som inte hör till någon dealer: samtyckets dokument, underlagen och en fil som bara är märkt.
+    assert.deepEqual(await personens(pool, p), Object.values(p.fil).sort());
+  }
+  // En fil hittas genom samtycket och underlaget också när märket är glömt.
+  for (const [nr, tabell, rad] of [
+    [901, 'person_inputs', { kind: 'image', asset_id: A.id(901) }],
+    [902, 'person_consents', { scope: 'prov', document_asset_id: A.id(902), given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE }],
+  ] as const) {
+    await nyFil(pool, A.id(nr), 'personer', null);
+    await laggIn(pool, `studio.${tabell}`, { person_id: A.person, ...rad });
+  }
+  const alla = [...Object.values(A.fil), A.id(901), A.id(902)].sort();
+  assert.deepEqual(await personens(pool, A), alla);
+
+  await borjaRadera(pool, A);
+  await taBortFilerna(pool, A);
+  assert.deepEqual(await dealrarnas(pool, A), DELAR);
+  assert.deepEqual(await personens(pool, A), alla);
+  assert.deepEqual(await las(pool, 'SELECT DISTINCT person_id, person_status FROM studio.person_files ORDER BY 1'),
+    [{ person_id: A.person, person_status: 'erasing' }, { person_id: B.person, person_status: 'active' }]);
+});
+
+test('bord, stol, bakgrund, rigg, paketets rörelser och en annan persons fil är aldrig med', async (t) => {
+  const { pool } = await medPersoner(t);
+  // Scenens delade filer: allt som scenen pekar på och som inte är personens.
+  const delade = await las(pool,
+    `SELECT DISTINCT a.id, a.kind FROM studio.locked_scene_assets l JOIN studio.assets a ON a.id = l.asset_id
+     WHERE l.scene_id = $1 AND NOT a.id = ANY ($2::uuid[]) ORDER BY a.kind`, [A.scen.docka, Object.values(A.fil)]);
+  assert.deepEqual(delade.map(({ kind }) => kind), ['bakgrunder', 'bord']);
+
+  // Samma sak om en delad fil väljs på fel plats: som scenens stillbild eller som dockans original.
+  let version = 1;
+  const stillbild = (fil: string): Promise<unknown> =>
+    kopiera(pool, 'studio.scene_versions', `r.scene_id = '${A.scen.docka}' AND r.version = 1`, { version: (version += 1), still_asset_id: fil });
+  const paketets = (await las(pool, `SELECT v.asset_id AS id FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.dealer_id IS NULL`)).map(({ id }) => String(id));
+  assert.ok(paketets.length >= 2);
+  await nyFil(pool, A.id(901), 'rigg', null);
+  await nyFil(pool, A.id(902), 'scener', null, { store: 'repo' });
+  for (const fil of [...delade.map(({ id }) => String(id)), A.id(901), A.id(902), paketets[0]!]) await stillbild(fil);
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${A.dealer}' AND r.version = 1`, { version: 2, source_asset_id: paketets[1] });
+  assert.deepEqual(await dealrarnas(pool, A), DELAR);
+  assert.deepEqual(await personens(pool, A), Object.values(A.fil).sort());
+
+  // En fil med grannens märke blir aldrig dealerns. En omärkt blir det, och tas bort med personen.
+  await assert.rejects(stillbild(B.fil.bild), FEL_FIL);
+  await nyFil(pool, A.id(903), 'scener', null);
+  await stillbild(A.id(903));
+  assert.deepEqual((await dealrarnas(pool, A))['docka'], [...DELAR.docka, `still ${A.id(903)}`].sort());
+  assert.deepEqual(await personens(pool, A), [...Object.values(A.fil), A.id(903)].sort());
+  assert.deepEqual(await personens(pool, B), Object.values(B.fil).sort());
+});
+
+// Formkraven ------------------------------------------------------------------------------------------------------
+
+test('samtyckets text och sätt, och dockans del, är korta koder och aldrig fri text', async (t) => {
+  const { pool } = await medPersoner(t);
+  const samtycke = (andrat: Rad): Promise<void> =>
+    laggIn(pool, 'studio.person_consents', { person_id: A.person, scope: 'prov', given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE, ...andrat });
+  const del = (part: unknown, andrat: Rad = {}): Promise<void> =>
+    laggIn(pool, 'studio.dealer_version_checks', { dealer_id: A.dealer, version: 1, part, checked_by: av, ...andrat });
+
+  for (const text_version of ['samtycke-1', '2026-12.v1_a', 'a', 'a'.repeat(40)]) await samtycke({ text_version });
+  for (const how of ['skriftligt', 'pa-plats-2', 'a'.repeat(40)]) await samtycke({ how });
+  for (const part of ['ansikte', 'hander-2', 'a'.repeat(40)]) await del(part);
+  const FEL = ['', 'Stor', 'två ord', 'fri text', 'a\n', 'a'.repeat(41), '-a'];
+  for (const varde of FEL) {
+    await assert.rejects(samtycke({ text_version: varde }), nekas('person_consents_text_version_check'), JSON.stringify(varde));
+    await assert.rejects(samtycke({ how: varde }), nekas('person_consents_how_check'), JSON.stringify(varde));
+    await assert.rejects(del(varde), nekas('dealer_version_checks_part_check'), JSON.stringify(varde));
+  }
+  for (const varde of ['1a', 'a.b', 'a_b']) {
+    await assert.rejects(samtycke({ how: varde }), nekas('person_consents_how_check'), varde);
+    await assert.rejects(del(varde), nekas('dealer_version_checks_part_check'), varde);
+  }
+  for (const column of ['text_version', 'how']) await assert.rejects(samtycke({ [column]: null }), { code: '23502', column });
+  await assert.rejects(del(null), { code: '23502', column: 'part' });
+
+  // En del godkänns en gång per version, av ett konto, och bara för en version som finns.
+  await assert.rejects(del('ansikte'), nekas('dealer_version_checks_pkey', '23505'));
+  await assert.rejects(del('kropp', { version: 9 }), nekas('dealer_version_checks_version', '23503'));
+  await assert.rejects(del('kropp', { checked_by: null }), { code: '23502', column: 'checked_by' });
+});
