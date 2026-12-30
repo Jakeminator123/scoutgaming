@@ -304,15 +304,15 @@ type Uppspelare = {
 
 // @scout/innehall-scener
 //   ./format    Bordsscen: dealerslag, filadresser, stillbild, bordets mått. Aldrig person, underlag eller rättighet
-//   ./lagring   lasPublikScen(db: Las, sceneId, version): Promise<Bordsscen | null>
-//               lasScenval(db: Las, sceneIds: readonly string[]): Promise<readonly
+//   ./lagring   lasPublikScen(db: Las, sceneId, version, adress): Promise<Bordsscen | null>
+//               lasScenval(db: Las, sceneIds: readonly string[], adress): Promise<readonly
 //                 { sceneId; version; namn; slag: 'docka' | 'film' | 'stillbild'; stillbild: string | null; rattighet }[]>
 //                 En tom lista ger ett tomt svar. Bolagets sida får bara anropa den här och läsningen av valen.
 //               lasBolagsval(db: Las, operatorId, adress): läsningen av valen, bredvid lasPublikScen (F7, inne).
-//                 Alla fyra läsningarna tar adress, som gör en fil till en adress.
 //                 Den räknar upp dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig, med namn och bild.
 //                 En återkallad scen ger inga nya val. Samma läsning tjänar Nytt spel (5.3 PR 3a) och spelets meny (5.2 PR 6b).
-//               lasAllaScener(db: Las): samma form, alla scener. Bara för chefens sidor.
+//                 Alla fyra läsningarna tar adress, som gör en fil till en adress.
+//               lasAllaScener(db: Las, adress): samma form, alla scener. Bara för chefens sidor.
 //               lasScenunderlag(db: Las, sceneId, version): Promise<Scenunderlag>
 //   ./kontroll  provaScen(underlag: Scenunderlag, krav: { handlingar; tider }): Scenprov & { brister: readonly string[] }
 
@@ -462,7 +462,7 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 |---:|---|---|---|---:|
 | 1 (inne) | Bordet | Scenens grund, lätt bord, *Grön*, *Studio* och färg, provsidan | F1, F2, F3, F9 | 1 200 |
 | 2 | Dealern | Dockspelaren, tre lägen, uppmätta tal på den riktiga dockan. Två klipp i följd med olika ankarversion nekas | 1, F10 | 1 140 |
-| 2b | Korten | Kortlagret: kort, baksida, vändning, insamling | 1 | 400 |
+| 2b (inne) | Korten | Kortlagret: kort, baksida, vändning, insamling | 1 | 400 |
 | 3a | Lagringen | Lagring för bord, bakgrunder och scener, `bildform`, `pekare`, den lokala filklienten, startinnehållet med rollen `studio`, alla rum, en låst scen av slaget *stillbild*. Syns inte i sig | F7, etapp 4 steg 5 | 1 100 |
 | 3b | Grå studion | Sidan i studion med sju platser, valen i adressen, rum, *Lägg till*, och sko och slask under *Fler val* | 1, 3a, 5.0 PR 4 | 1 000 |
 | 4a | Paketfilmen | `visning/scen3d/filmspelare.ts`: en bildkälla med två videoelement, bilden i samma rityta i kamerans siktlinjer, en grön nyckel som kalibreras mot paketets skarvbilder utan fast färg, ruta 1-regeln, och kortlagret tar över efter listans `tar` och `lagger`. En scen på provsidan spelar en rundkedja ur F15. Scenen startar utan paket, med en ritad bildkälla, eftersom CI öppnar varje scen. Med `--paket <mapp>` spelas paketets filmer, bara på en dator som har mappen | 2b, F14, F15 | 900 |
@@ -501,7 +501,7 @@ Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem komm
 | Efter 5.0 PR 4 | 3b, sedan 4b och 5b på en gång, och 7. Kartan 5d när också 5a är inne, sedan 5e |
 | Efter etapp 4 steg 6 | 6a, sedan 6b och 8, och 5.2 PR 6 |
 
-Längsta kedjan till dockan vid spelarens bord: F14 → F10 → 2 → 5a → 6a → 5.2 PR 6. F5b går bredvid F14. De tre första i kedjan och F5b väntar inte på etapp 4. Kortaste vägen till en hel runda med paketets filmer på egna datorn: F14 → F15a → F15 → 4a.
+Längsta kedjan till dockan vid spelarens bord: F14 → F10 → 2 → 5a → 6a → 5.2 PR 6. F5b är inne. De tre första i kedjan väntar inte på etapp 4. Kortaste vägen till en hel runda med paketets filmer på egna datorn: F14 → F15a → F15 → 4a.
 
 **Så krockar de inte**
 

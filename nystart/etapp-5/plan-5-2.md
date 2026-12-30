@@ -388,12 +388,12 @@ Spelets namn i listan hämtas med `lasSpelnamn(tx, bevis, ids)`, som förplan 5.
 | 5.1 F3, F12 | `prov/klick` med webbläsarens beroende (F3) och CI-jobbet (F12) | 1 |
 | 5.1 PR 3a | En låst scen av slaget *stillbild*, inläst av startinnehållet | 2b |
 | 5.1 F6 | Det tomma paketet `spel/blackjack/klient`, `kontrakt/hand.ts` | 0 |
-| 5.1 F7, `innehall/scener/lagring.ts` | `lasPublikScen(db: Las, sceneId, version): Promise<Bordsscen \| null>`: dealerslag, filadresser, stillbild och bordets mått. Aldrig person, underlag eller rättighet | 3, 6 |
+| 5.1 F7, `innehall/scener/lagring.ts` | `lasPublikScen(db: Las, sceneId, version, adress): Promise<Bordsscen \| null>`: dealerslag, filadresser, stillbild och bordets mått. Aldrig person, underlag eller rättighet | 3, 6 |
 | 5.1 PR 6a | `klient/valj-rorelse.ts` med `momentUr(presentation, lage)`. Studions provrunda behöver den först, och spelet ska räkna samma moment. En ägare | 6 |
 | 5.1 PR 6a, `visning/scen3d` | `skapaUppspelare({ element, scen, niva, farger, fel }): Uppspelare` med `klar`, `forbered`, `spela`, `kort`, `lagg`, `vidPlatser`, `avbryt`, `paus`, `stang`, samma för docka och film. `vidPlatser(cb)` ger de sju platsernas läge på skärmen, så att HTML-rutorna följer kameran | 6 |
 | 5.1 PR 5a | En neutral docka under telefonens gräns (100 000 trianglar, 3 MB) i en låst scen | 6 |
 | 5.1 PR 3a | Bakgrunderna, borden och de låsta scenernas filer i lagringen. Webben får redan läsa dem | 6b |
-| 5.1 F7, `innehall/scener/lagring.ts` | Läsningen av valen, bredvid `lasPublikScen`: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (ledarens avgörande 30 december). Samma läsning som *Nytt spel* använder (5.3 PR 3a). Spelets meny tar bara bakgrunder och bord ur den. Namn och argument sätts i F7 | 6b |
+| 5.1 F7, `innehall/scener/lagring.ts` | Läsningen av valen, bredvid `lasPublikScen`: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (ledarens avgörande 30 december). Samma läsning som *Nytt spel* använder (5.3 PR 3a). Spelets meny tar bara bakgrunder och bord ur den. Den heter `lasBolagsval(db, operatorId, adress)` (F7, inne) | 6b |
 | 5.1 A och PR 8 | Telefonprovet av film (klart på dator, återstår på telefon), sedan den neutrala filmdealern | 7 |
 
 ### Det den här delen ger andra

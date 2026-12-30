@@ -33,7 +33,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - Rättigheten är den sämsta bland rörelserna eller klippen som kan spelas. En dealer med `blocked` är inget val, men scenens bakgrund och bord är kvar.
 - En dealer, en bakgrund och ett bord visas en gång. Den scen bolaget fick först gäller, och dess bakgrund och bord är dealerns förval.
 - Bilden av en dealer och ett bord är stillbilden ur den första scenen som har en. En scen med en spärrad dealer ger ingen bild, för stillbilden visar dealern. Finns ingen annan är bilden tom.
-- **Ingen av läsningarna prövar dealerns status.** En dealer som inte är aktiv är fortfarande ett val. Villkoret läggs här och i publiceringens dörr i samma leverans, innan ett bolag kan lägga ut ett eget spel.
+- **Ingen av läsningarna prövar dealerns status.** En dealer som är `draft` eller `retired` är fortfarande ett val; bara `ready` ska vara det. Villkoret läggs här och i publiceringens dörr i samma leverans, innan ett bolag kan lägga ut ett eget spel.
 - **`lasScenval`, `lasAllaScener` och `lasPublikScen` prövar inte rättigheten.** Listorna ger stillbilden också för en spärrad dealer, med märket `blocked`. Listornas bild visas därför aldrig för en spelare.
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar dem när den finns.
 - Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar.
