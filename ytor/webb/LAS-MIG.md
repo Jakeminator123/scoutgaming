@@ -83,6 +83,7 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 | Kommando i den här mappen | Gör |
 |---|---|
 | `npm run dev` | Startar sidan lokalt |
+| `node prov/klick/start.ts`, i roten | Bygger och startar webben med en egen databas och ett provkonto, se [prov/klick](../../prov/klick/LAS-MIG.md) |
 | `npm run typer` | Typkontroll; behöver inget bygge först |
 | `npm run bygg` | Bygger sidan med Turbopack och prövar att utseendets klasser kom med |
 

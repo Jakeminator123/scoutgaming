@@ -33,6 +33,12 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 - Ett prov får ta 5 minuter och hela körningen 9 i CI och 25 på en egen dator. Felet säger vilka filer som inte blev klara.
 - Dödas en körning städar nästa start klustret som blev kvar.
 
+## Databasen för ett annat program
+
+`starta.ts` är ett program, ingen dörr. Startprogrammet i `prov/klick` startar det med `fork()` och får ett enda meddelande: `{ migrator, webb, ca }`, adresserna för de två rollerna och certifikatet. Adresserna skrivs aldrig i utdata. Bryts kanalen, eller kommer Ctrl+C, stoppas klustret och mappen tas bort. Sker det under starten blir den klar först, vilket tar omkring tio sekunder (mätt på Windows).
+
+Det är en egen process för att `prov/klick` inte ska bero på `@scout/prov-databas`. Med det beroendet hade alla paketets prov flyttat till `kor.ts`, också de som kräver Chrome.
+
 ## Det mappen aldrig gör
 
 - Den hoppar aldrig över ett prov. Startar inte databasen blir provet rött.

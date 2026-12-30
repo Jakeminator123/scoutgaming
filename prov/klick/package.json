@@ -7,6 +7,8 @@
     "./provdocka": "./provdocka/index.ts"
   },
   "devDependencies": {
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-konton": "0.0.0",
     "@scout/innehall-bakgrunder": "0.0.0",
     "@scout/innehall-bord": "0.0.0",
     "@scout/visning-scen3d": "0.0.0",

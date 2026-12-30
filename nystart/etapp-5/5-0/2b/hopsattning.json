@@ -1,0 +1,32 @@
+{
+  "kontroll": "npm run kontroll är grön i en enda körning, omkring fem och en halv minut: 653 prov med 652 gröna, 0 röda och 1 överhoppat (i verktyg, överhoppat också före leveransen), och databasproven 556 av 556 i 63 filer. En adress i ett prov byttes medan körningen pågick. Efter bytet är typer, lint, granser, form och hela prov/klick körda igen, gröna.",
+  "bygg": "npm run bygg är grön för webben och realtidskanalen.",
+  "prov": { "filer": 5, "fall": 18 },
+  "prov_tre_ganger": "node verktyg/prov.ts prov/klick 43 av 43 och node --test prov/databas/starta.test.ts 2 av 2, samma utfall tre gånger. I de 43 ingår leveransens 16 fall och de som fanns förut.",
+  "rader": 1007,
+  "rader_not": "Tillagda rader utan package-lock.json och utan kvittona, varav 452 är prov. 8 rader är borttagna. Planen skattade omkring 860.",
+  "syns": "Inget nytt syns på webben. På den egna datorn, från repots rot: npm ci, sedan node prov/klick/start.ts. Adress, användarnamn och lösenord skrivs ut. Stäng med Ctrl+C.",
+  "dorren_provad_utifran": [
+    "Ett skript utanför repot anropade startaAllt som nästa leverans kommer att göra: allt var uppe efter 7 respektive 13 sekunder utan bygget, och stängningen tog under en sekund.",
+    "Provkontot loggade in genom loggaIn mot startprogrammets databas, och kakan gav /chef med rubriken Översikt i Chrome. Utan kaka går /chef till Inloggningen öppnar snart, och /spelbolag gör det också för Scouts konto.",
+    "Genom fördelaren i Chrome, i 390 och 1366 punkter: startsidan, /visning och dess sidor för rollval, chef, nytt spel och studio svarar 200 med tom konsol och exakt en säkerhetsregel (CSP) per svar. Stegen under /visning/studio är inte öppnade här. En okänd adress ger 404 och Sidan finns inte.",
+    "/api/halsa säger klar: true. /shared-room/halsa ger 503 med rätt text, och /shared-rooms går till webben. Ett anrop med ett annat värdnamn ger 403.",
+    "Kommandot med --utan-bygge kördes och dödades: porten var fri och inga tillfälliga mappar kvar efter en sekund. En okänd flagga ger slutkod 1."
+  ],
+  "rattat": [
+    "prov/klick/startprogram/databasen.test.ts, rad 27: en adress i ett privat nät är utbytt mot en ur det block som är reserverat för dokumentation. Namnkollen fällde den gamla. Provet prövar samma sak."
+  ],
+  "kvar": [
+    "Bolagets provkonto väntar på bolagens kod.",
+    "Ctrl+C är provat av byggaren men inte omprovat i hopsättningen.",
+    "Dödas databasens egen process ligger dess mapp kvar till nästa start av en provdatabas."
+  ],
+  "till_ledaren": [
+    "Namnkollen efter rättningen: 0 hårda och 0 mjuka träffar.",
+    "granser.json är inte ändrad. package-lock.json ändras bara i posten prov/klick, två rader under devDependencies: \"@scout/grund-databas\": \"0.0.0\", och \"@scout/grund-konton\": \"0.0.0\",",
+    "prov/klick/startat körs inte i CI, så startprovets 5 fall skyddar bara den som kör dem för hand. Det ändras i 5.1 F12.",
+    "Systemdisken har omkring 10 GB ledigt. Alla körningar här hade TEMP på en annan disk.",
+    "Sidorna provades genom Nexts anrop för en egen server, inte på Vercel. Se att /api/halsa svarar 200 på webbens riktiga adress innan 3a läggs ut.",
+    "För att räkna raderna markerades de nya filerna tillfälligt i Gits index (git add -N) och avmarkerades direkt (git reset). Det var mer än läsning. Inget är stagat eller committat, och inga filer ändrades av det."
+  ]
+}
