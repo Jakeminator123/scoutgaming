@@ -71,3 +71,5 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 ## Beroenden
 
 `tailwindcss` ska ha samma version som `@tailwindcss/postcss` i [webben](../../ytor/webb/LAS-MIG.md). Typsnitten är npm-paket med licensen OFL-1.1, eftersom binära filer inte får ligga i Git. `stil.css` läser bara den latinska delen av dem.
+
+`@radix-ui/react-dialog`, `react-select` och `react-tooltip` är grunden för dialogen, rullistan och tipstexten. De sköter fokus, tangenter och skärmläsare, och har inget eget utseende. Ingen komponent använder dem än. Höj de tre tillsammans, eftersom de delar underpaket. De kräver `react-dom`, som ska ha samma version som i webben: annars väljer npm en nyare och installationen faller.

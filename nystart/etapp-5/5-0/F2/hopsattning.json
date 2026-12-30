@@ -1,0 +1,19 @@
+{
+  "kontroll": "grön: typer, lint, granser, form och prov. Hela repot: 150 prov, 149 gröna, 0 röda, 1 överhoppat (provet av varje commit, som kräver en basgren)",
+  "bygg": "grön: npm run bygg bygger webben och realtidskanalen",
+  "prov": { "filer": 0, "fall": 0 },
+  "rader": 6,
+  "syns": "Inget. Dörren prövades i en tillfällig kopia som är borttagen, med installationen ur vercel.json. En kastad komponent i visning/utseende använde dialogen, rullistan och tipstexten, och en sida i webben läste den genom paketets dörr. Typkontroll, granser och bygge gick igenom. I webbläsaren i telefonens bredd: tipset syntes vid fokus, dialogen tog fokus, rullistan inne i dialogen byttes med tangentbordet, Escape stängde dialogen och fokus kom tillbaka till knappen. Inga fel i konsolen.",
+  "rattat": [],
+  "kvar": [
+    "Leveransen har inga egna prov. De 20 prov som redan finns i visning/utseende kördes tre gånger och var gröna varje gång. Hela repots prov kördes en gång.",
+    "Raderna är räknade utan package-lock.json och utan kvitton: 4 i package.json och 2 i LAS-MIG.md.",
+    "Installation och bygge är bara körda på Windows."
+  ],
+  "till_ledaren": [
+    "package-lock.json: 35 nya poster, inga borttagna och inga ändrade versioner. Två befintliga poster ändrade: visning/utseende fick de fyra beroendena, och @types/react-dom gick från dev till devOptional. Alla nya har licensen MIT, kommer från npm-registret och saknar installationsskript. Den gren som går in sist kör npm install på nytt.",
+    "react-dom 19.3.0 står inte i förplanens rad, men Radix kräver den. Höjs den i webben ska raden i visning/utseende höjas i samma PR.",
+    "PR 6b: stryk meningen i visning/utseende/LAS-MIG.md om att ingen komponent använder Radix än.",
+    "granser.json är inte ändrad."
+  ]
+}
