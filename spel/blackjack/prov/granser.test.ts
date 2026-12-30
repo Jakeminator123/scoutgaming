@@ -1,4 +1,4 @@
-// Insatsnivåerna, prövningen av spelets val och bordets tider.
+// Insatsnivåerna och prövningen av spelets val.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { ROOM_LIMIT_PRESETS, spelgranser, validateRoomGameConfig } from '../kont
 import type { Gransniva, Insatsgranser, Spelgranser } from '../kontrakt/granser.ts';
 import * as nivamodulen from '../kontrakt/gransnivaer.ts';
 import type { Farg, Valor } from '../kontrakt/lage.ts';
-import { ROOM_GAME_TIMERS, RORELSETIDER, speltider } from '../kontrakt/tider.ts';
+import { ROOM_GAME_TIMERS, RORELSETIDER } from '../kontrakt/tider.ts';
 
 const { formatAmount, roomLimitProfileNote, roomLimitProfiles } = nivamodulen;
 const NIVAER = Object.entries(ROOM_LIMIT_PRESETS);
@@ -178,23 +178,4 @@ test('insatserna skrivs på svenska, och en ändrad kopia når aldrig kontraktet
   kopia.max = 1_000_000;
   assert.deepEqual(roomLimitProfiles()[0]!.chips, [1, 5, 10, 25, 50, 100]);
   assert.equal(roomLimitProfiles()[0]!.max, 500);
-});
-
-test('spelaren har 20 sekunder att satsa och 15 att välja', () => {
-  assert.deepEqual(ROOM_GAME_TIMERS, { betMs: 20000, actionMs: 15000 });
-});
-
-test('speltider ger spelversionens fyra tider, var och en ur sitt eget tal', () => {
-  assert.deepEqual(speltider(), { insatsMs: 20000, beslutMs: 15000, ledMs: RORELSETIDER.leadMs, kortMs: RORELSETIDER.cardMs });
-  assert.notEqual(RORELSETIDER.leadMs, RORELSETIDER.cardMs, 'är talen lika syns inte om de byter plats');
-});
-
-test('rörelsernas tider rymmer vändningen och det längsta givklippet, och är märkta som provtal', () => {
-  assert.deepEqual(Object.keys(RORELSETIDER), ['leadMs', 'cardMs']);
-  for (const [namn, tid] of Object.entries(RORELSETIDER)) assert.ok(Number.isSafeInteger(tid), `${namn} är inget heltal`);
-  assert.ok(RORELSETIDER.leadMs >= 3800, 'vändningen tar 3,8 s');
-  assert.ok(RORELSETIDER.cardMs >= 2930, 'det längsta givklippet tar 2,93 s');
-  // Etapp 5 mäter talen, stryker ordet i tider.ts och byter raden nedan mot de mätta talen.
-  const kalla = readFileSync(new URL('../kontrakt/tider.ts', import.meta.url), 'utf8');
-  assert.match(kalla, /\/\*\*(?:(?!\*\/)[^])*\bPROVTAL\b(?:(?!\*\/)[^])*\*\/\s*export const RORELSETIDER\b/);
 });

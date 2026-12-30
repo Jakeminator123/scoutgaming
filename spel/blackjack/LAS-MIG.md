@@ -7,7 +7,7 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 | `kontrakt/lage.ts` | Typerna för kort, hand, runda och det spelaren får se | ja |
 | `kontrakt/granser.ts` | De tre insatsnivåerna i hela marker, `spelgranser()` som ger dem i ören, och prövningen av språk och nivå | ja |
 | `kontrakt/gransnivaer.ts` | Nivåernas namn (Låg, Mellan och Hög) och text. Talen läses ur `granser.ts` | ja |
-| `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är provtal till etapp 5 | ja |
+| `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är räknade ur rörelsepaketets lista. Tiden för ett kort med överlapp står bredvid och används inte än | ja |
 | `kontrakt/hand.ts` | `handsumma()` och `arBlackjack()`. Kärnan och klienten räknar med samma kod | ja |
 | `kontrakt/handlingar.ts` | Det en dealer ska kunna göra: stadium, vilket mål som ska finnas och om en runda kräver det | ja |
 | `karna/sko.ts` | Skons regler och hur många kort som måste finnas kvar före en runda | nej |
@@ -105,6 +105,8 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 - **Rött, "filmen finns men går inte att nå":** ingen följd av filmer leder dit. Felet säger runda och steg. Det säger också när handen inte når skon efteråt, eller inte når vilan vid en lucka.
 - **Rött om kort i kedjan:** filmen som gör vändningen, titten eller delningen tar och lägger inte det kort som den ska.
 - **Rött om `kravs`:** grundrundorna behöver en handling som kontraktet säger går att vara utan. Ändra `kontrakt/handlingar.ts` och facit i `prov/handlingar.test.ts`.
+- **Rött om `leadMs`, `cardMs` eller `KORT_MED_OVERLAPP_MS`:** paketet har en film som är för lång för bordets tid. Felet säger vilket tal och vilken film. Utskriften från `prov/tider.test.ts` ger talet uppåt till hela hundratal: skriv det i `kontrakt/tider.ts`. Har filmerna blivit kortare växer bara marginalen, och talen får stå kvar. Ett kort utan film med överlapp fäller inget: det går över skon, ryms i `cardMs` och står på raden "Utan överlapp" i utskriften. Höj inte `KORT_MED_OVERLAPP_MS` för det. Ett publicerat spel behåller sina frysta tal tills det publiceras om.
+- **Rött om fart 1,5:** flera rörelser i samma svep tar för lång tid tillsammans. Höj `leadMs`.
 
 **Behöver koden ändras?** Inte för fler filmer, färre filmer som rundorna klarar sig utan, nya skarvar i en film med kort, eller slutet av en giv som egen film. Inte heller när klippen som drar nästa kort på hemvägen saknas, eller när draget ligger först i given. Koden ändras när:
 
