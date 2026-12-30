@@ -1,0 +1,57 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, på ledarens besked. I stället kördes, var för sig och med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts visning/scen3d (84 av 84) och node verktyg/prov.ts prov/klick (103 av 103 på 277 s, med webbläsarproven och start.test.ts). Inga databasprov kördes. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte kört för sig: inget som webben bygger läser visning/scen3d eller prov/klick än. start.test.ts i prov/klick byggde webben, och det var grönt.",
+  "prov": { "filer": 5, "fall": 47 },
+  "prov_tre_ganger": "Leveransens fem provfiler tre gånger i följd: 47 av 47 varje gång, på 15 till 24 s. En av filerna, provsida.test.ts, fanns förut och räknas med alla sina fall. Inget prov svajade.",
+  "rader": 2247,
+  "rader_forklaring": "Nya rader utan package-lock.json och utan kvittona, varav 725 i fyra nya provfiler. 53 rader är borttagna. Beställningen sade 1 140 och planen 1 440, med taket 1 500.",
+  "syns": "node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4530, och öppna http://127.0.0.1:4530/?scen=dealern. Välj en rörelse i listan och tryck på Spela. Pausa stannar, En ruta bak och En ruta fram stegar, och Dator, Telefon och Enkel ligger längst ner. Titta på: (1) går handen mjukt till filten i dealerns kort 3 till 7, (2) går en hand någonsin ner i bordet, (3) håller fingrarna i kortet, (4) syns ett hopp mellan två rörelser eller in i vilan, (5) byter kortet läge när det landar. Utan --docka visas en provdocka.",
+  "att_titta_sarskilt_pa": {
+    "hack_i_dealerns_kort_3_till_7": "Ja, det finns ett hack. I kort 3 och 7 går handleden från 46 till 60 mm över filten mellan filens ruta 8 och 8,375, alltså på 0,0125 s, och fingrarna går samtidigt från böjda till raka. Fingrarna höjs omkring 18 mm. Sedan sjunker handen igen. Kortet landar i ruta 14. Kort 4, 5 och 6 har samma ryck i samma ruta. Dealerns kort 1 har samma sak runt ruta 25, men lägre: 6 mm i handleden och 11 mm i långfingret. Bedömt i närbilder av rutorna, inte i en uppspelad film. Det ligger i de bakade filerna och inte i spelaren.",
+    "handen_mot_filten": "Aldrig under filten i någon av listans 19 rader, var fjärdedels ruta med övergångarna, mätt igen efter rättningen. Lägst är 0,010 mm, i kort 2 till plats 7 och dealerns kort 7. Mätt på handens ytterpunkter. Med all hud på högerhanden, var åttondels ruta runt nedslaget i dealerns kort 1, 3 och 7, är lägst 0,01 mm. Det mättes i läget Enkel, men ställningen räknas likadant i alla tre lägen.",
+    "greppet": "I spelarnas kort, från handbytet och tills kortet är nästan framme, ligger tummen 0 till 1 mm och pekfingret 0 till 2 mm från kortet. Långfingret är 0 till 23 mm ifrån. I närbild ser det ut som att hon håller i kortet. När det landar är tummen 2 mm, pekfingret 8 mm och långfingret 21 mm ovanför: hon släpper det. I dealerns kort trycker pekfingret och långfingret ner det mot filten i stället. Vid skon ligger vänster pekfinger och långfinger 1 till 5 mm från kortet, och tummen är 25 mm bort. Mätt på fem spelarkort och dealerkort, inte på alla.",
+    "overgangen": "Inget hopp i dealerns läge, varken mellan två rörelser eller in i vilan. Kortet hoppade däremot i nio av de 28 rader som listan hade före rättningen: det dök upp i handen när Dra kort eller Ge kort spelades för sig. De raderna är borttagna, och samma rörelser finns kvar i de längre raderna. Ett avbrott mitt i en rörelse lägger fortfarande kortet direkt. Farten byts däremot tvärt i skarven mellan dra och ge, med 13 till 19 mm per sextiondels sekund. Lika stora fartbyten finns inne i rörelserna, upp till 22.",
+    "kortet_nar_det_landar": "Kortet ligger rättvänt på plats 1, 4 och 7 och hos dealern, och i bilderna syns inget byte av läge när kortlagret tar över. Spelarens byggare mätte det till högst 0,15 mm."
+  },
+  "matning": {
+    "hur": "node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4531. En körning med bordets riktiga fil, i Chrome utan fönster med ett GeForce RTX 3060. Tjugo bakade filer. Datorn var lastad av andra byggen, så tiderna är ungefärliga.",
+    "dator_1366x768": {
+      "Dator": "3,5 ms att rita en bild, 79 530 trianglar, 14 ritanrop, 32 delar i grafikminnet, 34,8 MB i sidan",
+      "Telefon": "4,7 ms, 79 530 trianglar, 14 ritanrop, 32 delar, 30,5 MB",
+      "Enkel": "1,6 ms, 39 767 trianglar, 8 ritanrop, 28 delar, 32,2 MB"
+    },
+    "telefonens_format_390x844": {
+      "Dator": "6,8 ms att rita en bild, 79 530 trianglar, 14 ritanrop, 32 delar i grafikminnet, 32,7 MB i sidan",
+      "Telefon": "5,4 ms, 79 530 trianglar, 14 ritanrop, 32 delar, 33,2 MB",
+      "Enkel": "5,2 ms, 39 767 trianglar, 8 ritanrop, 28 delar, 30,2 MB"
+    },
+    "lasa_in": "Dockan 0,8 till 3,1 s på dator och 2,2 till 2,9 s med bromsad processor. En bakad fil oftast 11 till 108 ms, en gång 394 ms.",
+    "starten_av_en_rorelse": "Efter rättningen: 6 till 10 ms på dator och 74 till 128 ms med bromsad processor. Före den: 0,2 till 1,1 s och 0,9 till 5,0 s. Se rattning.json, som också har talen för ett avbrott.",
+    "langsta_uppehall": "108 till 233 ms på dator och 33 till 425 ms i telefonens format. Skärmens takt var annars 8,3 ms.",
+    "vad_enkel_gor": "Ritar högst 30 bilder i sekunden, utan skugga och med en bildpunkt per punkt. Dockan är densamma, och det är ingen stillbild.",
+    "inte_provat": "En riktig telefon. Telefonens format är provat på datorns grafikkort med processorn bromsad fyra gånger, så talen säger inget om en telefons grafik."
+  },
+  "skarmbilder": "36 bilder utanför repot: sidan vid start, vilan, handen vid skon, kortet i luften, kortet lagt och handen på väg hem, i tre lägen, i 1366 och 390 punkters bredd. Nio är granskade för ögat, sju av dem innan raden om skon kom till i scenens text och bilderna togs om. Alla sex sidorna hade tom konsol och rullade inte i sidled. Dessutom ett ark med närbilder av greppet och hacket.",
+  "tid_i_ci": "Scenen lägger omkring 22 s till scenlistan i klick-sidan, mätt av scenens byggare på den egna datorn. Inte mätt på GitHubs maskin.",
+  "rattat": [
+    "prov/klick/sida/lista.ts: scenens text säger att skon kommer senare. Annars ser det ut som ett fel att kortet dyker upp under handen vid relingen.",
+    "prov/klick/LAS-MIG.md: raden om skon, det kända hacket, kommandot för mätningen och en rad om mat-dealern.ts"
+  ],
+  "kvar": [
+    "Hacket i dealerns kort 1 och 3 till 7",
+    "En riktig telefon är inte provad",
+    "Skon syns inte förrän i 3b",
+    "Dockan är omålad och utan kläder, och en fot syns under bordet i telefonens bredd",
+    "Byter man läge laddas sidan om, och listan börjar då på första raden igen"
+  ],
+  "till_ledaren": [
+    "Hacket ska rättas i bakningen, innehall/rigg/baka.ts: lyftet och fingrarnas sträckning kommer på tre åttondelar av en ruta. Fördela dem över några rutor före ruta 8, och baka om dealerns kort 1 och 3 till 7. Ett prov på hur mycket handleden får byta fart mellan två extra rutor skulle fånga det.",
+    "Leveransen är 2 247 rader. Planen säger att mat-dealern.ts (158 rader) går ut över 1 500. Den är kvar, eftersom leveransen ändå hade varit över, och eftersom den är det enda som mäter handen mot filten på riktiga filer. Säg till om den ska bort.",
+    "Scenen lägger omkring 22 s till klick-sidan, strax över gränsen 20. Förslag: flytta scenlistan.test.ts till startat/scenerna med ett eget jobb. Det kräver ci.yml och verktyg/ci.test.ts.",
+    "Ett avbrott mitt i en rörelse räknar en ny övergång, se talen i rattning.json. Vägen mellan vilan och skon räknas nu när dealern laddas.",
+    "Marginalen mot filten är 0,010 mm. Kör mat-dealern.ts på varje ny docka eller ny bakning innan den visas.",
+    "Ingen rad behövs i granser.json. Beroendena är egna paket i repot.",
+    "Ändrade rader i delade filer står i del-spelaren.json, del-mappen.json och del-scenen.json. Hopsättningen har dessutom ändrat texten i posten dealern i lista.ts.",
+    "Bordets fil och en äldre mätlogg ligger kvar i den tillfälliga mappen. Granskaren behöver bordets fil för kommandot under syns."
+  ]
+}

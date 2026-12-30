@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "1",
+      "allvar": 4,
+      "fil": "prov/klick/sida/dealern.ts:148 och visning/scen3d/dockspelare.ts:168",
+      "vad": "Går vilans bakade fil inte att hämta eller läsa ställs dockan fram som hon står i sin 3D-fil. Där står hon mellan kameran och bordet, så hennes kropp täcker halva bordet. Sidan säger ingenting. Kravet är att en saknad eller trasig bakad fil aldrig får stoppa bordet, och att dealern då står kvar i sin senaste ställning eller i vilan. Vilan hämtas en enda gång. Efter en giv stannar hon därför med handen vid skon i stället för i vilan, också utan besked. Samma sak händer när ingen fil i mappen slutar i vilan.",
+      "bevis": "Provsidan med de riktiga filerna, i Chrome med grafikkort. Bara filen som data-dealer pekar ut som vila svarade 503. data-lage blev klar, #besked var tomt och handhojd() var Infinity. Huvudet stod vid z = -0,18, och bordets filt ligger vid z = -0,82 till -1,54. På skärmbilderna i 1366 och 390 punkters bredd täcker en grå kroppsdel vänstra halvan av bordet. Med alla bakade filer trasiga läggs kortet, men kroppen täcker fortfarande bordet. I koden: hamta() ger null utan besked, och skapaDockspelare(figur, null, ...) ställer { leder: {} }, alltså ingen led alls. Inget prov kör skapaDockspelare eller docka() med vila null.",
+      "forslag": "Visa aldrig dockan utan en ställning vid bordet. Låt docka() hålla henne dold (rot.visible = false) tills en ställning finns, antingen vilan eller den första rörelsens början. Låt sidan prova nästa fil som slutar i vilan, och skriva i #besked när ingen går att läsa. Prov: skapaDockspelare med vila null, och i Chrome bara vilans fil trasig, där bordets färg ska synas på plats 7."
+    },
+    {
+      "id": "2",
+      "allvar": 3,
+      "fil": "visning/scen3d/dockspelare.ts:98 och prov/klick/dockmappen.ts:82",
+      "vad": "I nio av listans 28 rader dyker kortet upp ur tomma luften mitt i handen, eller försvinner ur den. I Dra kort är kortet borta i samma ögonblick som övergången till vilan börjar. I Ge kort 1 till plats 1, 4 och 7 och Ge kort 3 till 7 till dealern går handen från vilan med krökta, tomma fingrar, och kortet finns plötsligt där i nästa ruta. Ägaren ska svara på om det syns ett hopp mellan två rörelser eller in i vilan, och här ser han ett. hopsattning.json säger att det inte finns något hopp, och nämner inte kortet vare sig där eller under kvar. Det står bara i del-spelaren.json, för Dra kort.",
+      "bevis": "Stegat med de riktiga filerna, närbilder i läget Dator. Dra kort: kortet syns i handen i ruta 37,5 och är borta i ruta 38. Ge kort 1 till plats 1: inget kort i ruta 17,5, helt kort i handen i ruta 18. Ge kort 3 till dealern: inget kort i ruta 17,9, helt kort i ruta 18. I koden svarar varje övergång hand: null. gorLista lägger varje del för sig i listan, också de som börjar eller slutar med kortet i handen.",
+      "forslag": "Ta bort delarna som börjar eller slutar med kort i handen ur listan. Samma rörelser finns redan i raderna i tre delar och med draget. Listan blir då också kortare: 19 rader i stället för 28. Ska de vara kvar: visa kortet i handen under övergången, eller låt raden börja och sluta i sin egen ställning. Rätta raden overgangen i hopsattning.json."
+    },
+    {
+      "id": "3",
+      "allvar": 3,
+      "fil": "visning/scen3d/dockspelare.ts:212, visning/scen3d/overgang.ts:75 och prov/klick/sida/dealern.ts:98",
+      "vad": "Första gången en rörelse spelas räknas övergångarna i ett svep innan första bilden. Under tiden står hela sidan still och säger inget: Spelar skrivs först när räkningen är klar. På en långsam telefon ser det ut som att knappen inte fungerar. Varje avbrott mitt i en rörelse ger ett nytt par och en ny räkning, så samma stillestånd följer med till spelbordet i 5a och 6a. Kvittot nämner väntan före en rörelse men inte avbrotten.",
+      "bevis": "Egen mätning i Chrome med grafikkort, på de riktiga filerna. Första Spela: 0,2 s på dator. I telefonens format 0,7 s (Telefon) och 1,8 s (Enkel) med processorn bromsad fyra gånger, och 3,5 s med sex gånger. Längsta uppehållet mellan två bilder var lika långt. Avbrott mitt i en rörelse, med allt annat redan räknat: 43 till 75 ms på dator och 248 till 394 ms med processorn bromsad fyra gånger. raknaLyft ställer hela dockan upp till 8 gånger 23 gånger per par.",
+      "forslag": "Räkna vägen mellan vilan och skon när dockan laddas, medan sidan ändå säger att den laddar. Dela upp resten över flera bilder, eller räkna bara armens leder i stället för hela dockan. Skriv ett besked i #rutan före räkningen och släpp fram en bild innan den börjar. Skriv talen för avbrott i kvittot, så att 6a vet vad ett avbrott kostar."
+    },
+    {
+      "id": "4",
+      "allvar": 3,
+      "fil": "prov/klick/startat/bordet/dealern.test.ts:29",
+      "vad": "Proven märker inte om de tre lägena slutar fungera, eller om kortet i handen aldrig ritas. Det är två av de saker som ägaren ska kunna se. Webbläsarprovet öppnar bara Enkel och läser aldrig vad läget gör, skapaDockspelare körs aldrig med glesast, och scenlistan kräver bara att varje läge startar. Kortet prövas bara innan det ges och när det ligger, aldrig på vägen.",
+      "bevis": "Källan ändrades i minnet vid laddningen, arbetskopian är orörd. Varje ändring lämnade proven gröna. (a) bordet.ts läser inte valet Läge, så alla tre blir Dator eller Telefon: 4 av 4 i dealern.test.ts. (b) Raden med glesast borttagen i dockspelare.ts: 22 av 22 i dealern.test.ts, dockspelare.test.ts och docka.test.ts. (c) GLESAST används aldrig i index.ts: 4 av 4. (d) Kortet i handen skickas aldrig till kortlagret i index.ts: 4 av 4. (e) Skuggan räknas inte om när hon rör sig: 4 av 4. Som kontroll glömdes ankarets version, och då föll provet om två led som inte möts. scenlistan.test.ts är läst, inte körd, med ändringarna.",
+      "forslag": "I dockspelare.test.ts: kör klockan med glesast 1000 / 30 - 1 och räkna bilderna, och kräv att sista rutan alltid visas. I dealern.test.ts: läs ritning() i Enkel och i Dator och kräv färre ritanrop i Enkel, där skuggan är borta. Stanna på en ruta där kortet är i luften och kräv kortets färg där det ska synas. Det behöver bara en sida till."
+    }
+  ]
+}

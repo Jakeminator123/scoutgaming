@@ -1,15 +1,22 @@
 // Sidans HTML, skriven av servern. Valen är vanliga länkar, så att en adress alltid visar samma sak.
+import type { Dockmapp } from '../dockmappen.ts';
 import type { Provscenrad, Provval } from '../kontrakt.ts';
 import { SCENER } from './lista.ts';
 
-/** De fasta adresserna. Utöver dem svarar bara filmerna, se FILMADRESS. */
-export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb', bordsfil: '/bord.glb' } as const;
+/** De fasta adresserna. Utöver dem svarar bara filmerna, se FILMADRESS, givarna, se GIVADRESS, och dealerns rörelser, se bakadAdress. */
+export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb', bordsfil: '/bord.glb', dealer: '/dealer/docka.glb' } as const;
 
 /** Före de tolv första tecknen i en films avtryck och .mp4. Svarar bara när servern har ett paket. */
 export const FILMADRESS = '/film/';
 
 /** Före kortets id och .json: samma giv ur båda mapparna. Svarar bara när servern har dem. */
 export const GIVADRESS = '/giv/';
+
+/** En bakad rörelse, med och utan --docka. `nr` är löpnumret i listan. */
+export const bakadAdress = (nr: number): string => `/dealer/${nr}.bakad`;
+
+/** Det som listan och knapparna i scenen Dealern behöver. `rader` och `vilor` står också i `data-dealer` på body, för sidans kod. */
+export type Dealerlista = Pick<Dockmapp, 'prov' | 'rader' | 'vilor' | 'trasiga'>;
 
 const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
@@ -70,15 +77,46 @@ const fargrad = ({ id, egenFarg = '' }: Provval, resten: Readonly<Record<string,
           <button>${saker(egenFarg)}</button>
         </form>`;
 
+/** Listan över rörelser, där värdet är radens nummer från 0, och knapparna. Scenen skriver rutan i `#rutan`, och varför en rörelse inte går i `#besked`. */
+const dealerdel = ({ rader }: Dealerlista): string => `
+      <section class="rorelsen">
+        <h2 id="rorelsens-namn">Rörelse</h2>
+        <select id="rorelse" aria-labelledby="rorelsens-namn">${rader
+          .map(
+            ({ namn }, i) => `
+          <option value="${i}">${saker(namn)}</option>`,
+          )
+          .join('')}
+        </select>
+        <div class="knappar">
+          <button id="spela" type="button">Spela</button>
+          <button id="pausa" type="button">Pausa</button>
+          <button id="bak" type="button">En ruta bak</button>
+          <button id="fram" type="button">En ruta fram</button>
+        </div>
+        <p id="rutan"></p>
+        <p id="besked" role="status"></p>
+      </section>`;
+
+const dealerrad = ({ prov, trasiga }: Dealerlista): string => {
+  const rader = [
+    ...(prov ? ['Det här är en provdocka, eftersom dealerns filer saknas.'] : []),
+    ...(trasiga ? [`${trasiga === 1 ? 'En rörelse' : `${trasiga} rörelser`} gick inte att läsa och finns inte i listan.`] : []),
+  ];
+  return rader.map((rad) => `
+      <p class="dockan">${rad}</p>`).join('');
+};
+
 /**
  * `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. `paket` säger att servern har
- * rörelsepaketets filmer, och `gammal` att den dessutom har den äldre mappen.
+ * rörelsepaketets filmer, och `gammal` att den dessutom har den äldre mappen. `dealer` är dealerns rörelser.
  */
 export function sidansHtml(
   sok: URLSearchParams,
-  { provbord, paket, gammal = false }: { provbord: boolean; paket: boolean; gammal?: boolean },
+  { provbord, paket, gammal = false, dealer }: { provbord: boolean; paket: boolean; gammal?: boolean; dealer?: Dealerlista },
 ): string {
   const { scen, val, okanda } = lasVal(sok);
+  const dealern = scen.id === 'dealern' ? dealer : undefined;
   const scenrad =
     SCENER.length > 1
       ? lankrad('Scen', SCENER.map(({ id, namn }) => ({ till: { scen: id }, namn, vald: id === scen.id })))
@@ -108,7 +146,9 @@ export function sidansHtml(
 <style>${STIL}</style>
 <script type="module" src="${ADRESSER.kod}"></script>
 </head>
-<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}${gammal ? ' data-gammal="ja"' : ''}>
+<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}${gammal ? ' data-gammal="ja"' : ''}${
+    dealern ? ` data-dealer="${saker(JSON.stringify({ rader: dealern.rader, vilor: dealern.vilor }))}"` : ''
+  }>
   <main>
     <header>
       <h1>${saker(scen.namn)}</h1>
@@ -126,7 +166,7 @@ export function sidansHtml(
           : 'Dealern är en ritad fyrkant, eftersom filmerna saknas.'
       }</p>`
           : ''
-      }${
+      }${dealern ? dealerrad(dealern) : ''}${
         scen.id === 'jamfor'
           ? `
       <p class="filmen">${
@@ -144,7 +184,7 @@ export function sidansHtml(
       <p id="fel" role="alert"></p>
     </div>
     <div class="val">${scen.id === 'jamfor' ? JAMFOR : ''}${okanda.map((rad) => `
-      <p class="okand">${saker(rad)}</p>`).join('')}${scenrad}${scen.val.map(valrad).join('')}
+      <p class="okand">${saker(rad)}</p>`).join('')}${dealern ? dealerdel(dealern) : ''}${scenrad}${scen.val.map(valrad).join('')}
     </div>
   </main>
 </body>
@@ -183,15 +223,15 @@ canvas { display: block; width: 100%; height: 100%; }
 body:not([data-lage="laddar"]) .laddar { display: none; }
 body[data-lage="fel"] #fel { display: block; }
 .val { display: grid; gap: 20px; align-content: start; }
-.okand, .provbord, .filmen { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
+.okand, .provbord, .filmen, .dockan { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
 h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
 ul { display: grid; gap: 8px; padding: 0; list-style: none; }
 form { display: grid; gap: 8px; margin-top: 8px; }
 label { justify-content: space-between; }
 button { background: none; font: inherit; cursor: pointer; }
 .stega { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#spela { grid-column: 1 / -1; background: var(--lime); border-color: var(--lime); color: var(--black); }
-#spela:hover { border-color: var(--text); }
+.stega #spela { grid-column: 1 / -1; background: var(--lime); border-color: var(--lime); color: var(--black); }
+.stega #spela:hover { border-color: var(--text); }
 dt { color: var(--svag); }
 dd { min-height: 24px; margin-bottom: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
 input[type="color"] { width: 72px; height: 32px; padding: 0; border: 0; background: none; }
@@ -199,6 +239,10 @@ a, label, button { display: flex; align-items: center; min-height: 48px; padding
 a:hover, button:hover { border-color: var(--lime); }
 a[aria-current], label:has([aria-current]) { background: var(--lime); border-color: var(--lime); color: var(--black); }
 :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--kant); border-radius: 6px; background: var(--yta); color: var(--text); font: inherit; }
+.knappar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.knappar button { justify-content: center; }
+#rutan { min-height: 1.5em; color: var(--svag); font-variant-numeric: tabular-nums; }
 @media (min-width: 860px) {
   main { grid-template: auto 1fr / 320px minmax(0, 1fr); gap: 32px; min-height: 100svh; padding: 32px; }
   h1 { font-size: 56px; }

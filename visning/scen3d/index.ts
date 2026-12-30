@@ -4,6 +4,8 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { skapaBakgrund } from './bakgrund.ts';
 import { laddaBord } from './bord.ts';
+import { laddaDocka } from './docka.ts';
+import { type Dockbord, type Dockspelare, overKorten, skapaDockspelare } from './dockspelare.ts';
 import { lasPunkter } from './filmkalla.ts';
 import { kravLed, skapaFilmspelare } from './filmspelare.ts';
 import { skapaFilmyta } from './filmyta.ts';
@@ -13,11 +15,14 @@ import { matGront } from './nyckel.ts';
 import { tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
 import { skapaStudio } from './studio.ts';
-import { type Bordsbild, type Film, type Filmval, type Gronmatt, type Platspunkt, type Uppspelare, type Uppspelarval, webb } from './typer.ts';
+import { type Bordsbild, type Docka, type Dockval, type Film, type Filmval, type Gronmatt, type Platspunkt, type Uppspelare, type Uppspelarval, webb } from './typer.ts';
 
 export type {
   Bordsbild,
   Bordskort,
+  Docka,
+  Dockled,
+  Dockval,
   Film,
   Filmhuvud,
   Filmklipp,
@@ -36,8 +41,10 @@ export { videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
 export { matGront, TOLERANS } from './nyckel.ts';
 
-/** Läggs en gång före filmens start, så att det första kortet inte får bilden att hacka. */
+/** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
+/** Den enkla nivån ritar dockan högst 30 gånger i sekunden. Skärmens bilder kommer inte exakt i takt, så en ms räknas av. */
+const GLESAST = 1000 / 30 - 1;
 
 function kravForm({ namn, form }: Bord): void {
   if (form !== MATT.form) throw new Error(`Bordet ${namn} har formen ${form}, och scenen är byggd för formen ${MATT.form}.`);
@@ -92,6 +99,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   let sparad: Bordsbild | null = null;
   let kortbild: ReturnType<typeof ritaKortbild> | null = null;
   let kortlager: ReturnType<typeof skapaKortlager> | null = null;
+  /** Den senaste bilden, utan kortet som dockan håller i. */
+  let ligger: Bordsbild = { kort: [] };
   const visaKort = (bild: Bordsbild): void => {
     // Ett bord som aldrig får kort tar inget minne för dem.
     if (!kortlager && bild.kort.length + (bild.losa?.length ?? 0) > 0) {
@@ -99,6 +108,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       kortlager = skapaKortlager(grund.scen, kortbild);
     }
     kortlager?.lagg(bild);
+    ligger = bild;
   };
 
   const klar = laddaBord(grund.scen, val.filer.bord, bord).then((del) => {
@@ -114,6 +124,81 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     grund.nySkugga();
     grund.rita();
   });
+
+  let dockan: Docka | null = null;
+  /** Räknas upp för varje ny docka, så att en som laddas långsamt inte ersätter en senare. */
+  let dockvarv = 0;
+  const stallFram = async ({ fil, vila }: Dockval): Promise<Docka> => {
+    const varv = ++dockvarv;
+    const figur = await laddaDocka(grund.scen, fil);
+    if (stangd || varv !== dockvarv) {
+      figur.slapp();
+      throw new Error(stangd ? 'Scenen stängdes innan dockan var klar.' : 'En annan docka ställdes fram.');
+    }
+    const fore = ligger;
+    visaKort(PROVKORT);
+    grund.rita();
+    visaKort(fore);
+    const bordetNu: Dockbord = {
+      ligger: () => ligger,
+      prova: placera,
+      visa(bild, hand) {
+        if (bild) {
+          const kortet = hand && overKorten(hand, placera({ kort: bild.kort }));
+          visaKort(kortet ? { ...bild, losa: [...(bild.losa ?? []), kortet] } : bild);
+          ligger = bild;
+        }
+        grund.nySkugga();
+        grund.rita();
+      },
+    };
+    let spelare: Dockspelare;
+    try {
+      spelare = skapaDockspelare(figur, vila, bordetNu, val.niva === 'enkel' ? GLESAST : 0);
+    } catch (fel) {
+      figur.slapp();
+      grund.rita();
+      throw fel;
+    }
+    // Först nu, så att den förra dockan står kvar om den nya inte går att ställa fram.
+    dockan?.stang();
+
+    let nasta: number | null = null;
+    /** Slingan går bara medan hon rör sig. */
+    const starta = (): void => {
+      if (nasta === null && spelare.gar()) nasta = webb.requestAnimationFrame(slinga);
+    };
+    const slinga = (nu: number): void => {
+      nasta = null;
+      spelare.tick(nu);
+      starta();
+    };
+    const { tick: _tick, gar: _gar, ...styrning } = spelare;
+    const denna: Docka = {
+      ...styrning,
+      spela(led, spelval) {
+        spelare.spela(led, spelval);
+        starta();
+      },
+      fortsatt() {
+        spelare.fortsatt();
+        starta();
+      },
+      punkt: figur.punkt,
+      handhojd: figur.handhojd,
+      stang() {
+        if (dockan !== denna) return;
+        dockan = null;
+        if (nasta !== null) webb.cancelAnimationFrame(nasta);
+        spelare.stang();
+        figur.slapp();
+        grund.nySkugga();
+        grund.rita();
+      },
+    };
+    dockan = denna;
+    return denna;
+  };
 
   let filmen: Film | null = null;
   const startaFilm = ({ led, huvud, kort, klar: vidSlutet }: Filmval): Film => {
@@ -226,9 +311,15 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       filmen?.stang();
       return startaFilm(filmval);
     },
+    async docka(dockval) {
+      if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');
+      return stallFram(dockval);
+    },
+    ritning: grund.ritning,
     stang() {
       if (stangd) return;
       filmen?.stang();
+      dockan?.stang();
       stangd = true;
       lyssnare.clear();
       // Den som stänger väntar inte längre på bordet, så nekandet ska inte bli ett fel som ingen fångar.

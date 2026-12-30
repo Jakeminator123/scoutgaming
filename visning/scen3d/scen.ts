@@ -43,6 +43,8 @@ export type Grund = {
   rita(): void;
   /** Skuggan räknas om vid nästa ritning. Kör den när ett nät som ger skugga har kommit till eller flyttats. */
   nySkugga(): void;
+  /** Ritar en bild och räknar den, skuggan medräknad. Noll medan ytan inte syns. */
+  ritning(): { readonly trianglar: number; readonly ritanrop: number };
   minne(): number;
   stang(): void;
 };
@@ -122,16 +124,28 @@ export function skapaGrund(val: {
   webb.addEventListener('resize', vidMatt);
   yta.addEventListener('webglcontextlost', vidTappad);
 
+  const nySkugga = (): void => {
+    scen.traverse((del) => {
+      if (del instanceof Mesh && del.castShadow) del.customDepthMaterial = skuggmaterial;
+    });
+    ritare.shadowMap.needsUpdate = true;
+  };
+
   return {
     ritare,
     scen,
     matt,
     rita: () => ritaOm(true),
-    nySkugga() {
-      scen.traverse((del) => {
-        if (del instanceof Mesh && del.castShadow) del.customDepthMaterial = skuggmaterial;
-      });
-      ritare.shadowMap.needsUpdate = true;
+    nySkugga,
+    ritning() {
+      const { info } = ritare;
+      // three nollar annars räkningen när skuggan är ritad.
+      info.autoReset = false;
+      info.reset();
+      nySkugga();
+      ritaOm(true);
+      info.autoReset = true;
+      return { trianglar: info.render.triangles, ritanrop: info.render.calls };
     },
     minne: () => ritare.info.memory.geometries + ritare.info.memory.textures + (ritare.info.programs?.length ?? 0),
     stang() {

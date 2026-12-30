@@ -95,6 +95,22 @@ export const SCENER = [
       },
     ],
   },
+  {
+    id: 'dealern',
+    namn: 'Dealern',
+    text: 'Dealern vid bordet. Välj en rörelse och tryck på Spela. Skon kommer senare, så kortet syns först under handen.',
+    val: [
+      {
+        id: 'lage',
+        namn: 'Läge',
+        svar: [
+          { id: 'dator', namn: 'Dator' },
+          { id: 'telefon', namn: 'Telefon' },
+          { id: 'enkel', namn: 'Enkel' },
+        ],
+      },
+    ],
+  },
 ] as const satisfies readonly [Provscenrad, ...Provscenrad[]];
 
 export type ScenId = (typeof SCENER)[number]['id'];

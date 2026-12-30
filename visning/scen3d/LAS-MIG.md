@@ -1,6 +1,6 @@
 # Scenen i 3D
 
-Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spelaren och studion använder samma scen. Dealern i 3D kommer senare.
+Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med three.js. Spelaren och studion använder samma scen.
 
 ## Dörren
 
@@ -11,15 +11,19 @@ Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spe
 - **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en bakgrund som inte finns än eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa nekar `klar`.
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
+- **`docka`** ställer dealern vid bordet. Se Dockan.
+- **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
 - **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen.
 
-| Nivå | Skugga | Bildpunkter per CSS-punkt |
-|---|---|---|
-| `dator` | 2048 | högst 2 |
-| `telefon` | 1024 | högst 2 |
-| `enkel` | ingen | 1 |
+| Nivå | Skugga | Bildpunkter per CSS-punkt | Dockan i rörelse |
+|---|---|---|---|
+| `dator` | 2048 | högst 2 | Varje bild på skärmen |
+| `telefon` | 1024 | högst 2 | Varje bild på skärmen |
+| `enkel` | ingen | 1 | Högst 30 bilder i sekunden |
+
+Dockan är densamma på alla tre nivåerna.
 
 ## Korten
 
@@ -47,6 +51,23 @@ Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spe
 - **Det gröna** mäts en gång per film med `matGront`, i rutan där den ställs fram. Ingen färg står i koden.
 - **`stall`** stannar på en ruta. **`stang`** släpper filmerna, men korten ligger kvar.
 
+## Dockan
+
+`docka({ fil, vila })` körs efter `klar` och ger en `Docka` som står i vila. `fil` är adressen till hennes 3D-fil, och `vila` en bakad rörelse som slutar i vilan. En ny docka stänger den förra, och den förra står kvar om den nya inte går att läsa.
+
+- **`spela(led, { bord, klar })`** spelar bakade rörelser efter varandra och går sedan till vilan. `lagger` är kortet som ledet lägger. `bord` är korten som ligger från början. Utelämnas den ligger de som redan är lagda.
+- **Läs filerna** med `lasBakning` ur `@scout/innehall-rigg/bakfil`. Gick det inte: skicka ledet med `bakning: null`.
+- **Rutorna** räknas från 0 till `rutor() - 1`, 30 per sekund, med övergångarna medräknade. `stall` stannar på en ruta, också mellan två hela, och `fortsatt` går vidare därifrån. `klar` körs när hon själv har gått till slutet, aldrig av `stall`.
+- **Ställningen kommer alltid ur `stallningVid`.** Räkna aldrig själv mellan två rutor: bakningen har prövat handen mot filten med just den.
+- **Två led i följd måste mötas**, med samma ankarnamn och samma version. Annars kastar `spela` en mening som går att visa. Det gör den också för ett kort som inte går att lägga och en rörelse för en annan docka. Inget har då ändrats, och hon fortsätter med det hon gjorde.
+- **Övergången** tar 0,6 s och går bara mellan ankare som inte möts: från och till vilan, efter ett avbrott och efter ett led utan bakning. Den räknas en gång, när `spela` körs, och sidan står still så länge. Inget kort syns i handen då.
+- **`forbered(led)`** räknar samma övergångar i förväg, från och till vilan. Kör den medan något ändå laddar eller står stilla. Ett avbrott mitt i en rörelse går inte att förbereda: det tar 10 till 30 ms på en dator, och flera gånger så länge på en långsam telefon.
+- **Kortet i handen** följer bakningens kortspår som `losa` fram till landningens ruta. Från den ligger det i kortlagret. Ett draget kort har redan i skon framsidan från det led som lägger det. Vet ingen valören är `motiv` null.
+- **Kortens hörn:** spårets långsida pekar oftast mot spelaren och inte mot kortets överkant. `dockspelare.ts` vänder dem efter platsen, annars står valören upp och ner tills kortet landar. Kortet lyfts över filten och över kort som ligger.
+- **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt. Går hennes 3D-fil inte att läsa nekas `docka`, och sidan lägger korten med `lagg`.
+- **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
+- **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
+
 ## Filerna
 
 | Fil | Gör |
@@ -62,13 +83,16 @@ Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spe
 | `filmspelare.ts` | Filmens kö: två huvuden, bytet i skarven och vakten. Varken three eller webbläsare, och tiden skickas in |
 | `filmkalla.ts` | Huvudet med ett videoelement. Filmen hämtas hel och spelas ur minnet |
 | `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna i grafikkortet |
+| `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus och steg. Tiden skickas in |
+| `docka.ts` | Läser dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
+| `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
 | `bakgrund.ts` | Byter bakgrund |
 
 ## Regler
 
-- **Rita bara när något har ändrats.** Delarna ritar aldrig själva. `index.ts` ritar efter varje byte, efter varje `lagg` och för varje ny ruta medan en film går.
+- **Rita bara när något har ändrats.** Delarna ritar aldrig själva. `index.ts` ritar efter varje byte, efter varje `lagg` och för varje ny ruta medan en film går eller dockan rör sig. I vila går ingen slinga.
 - **Storlek och täthet sätts bara när de har ändrats.** Det tömmer ytan. Bara `scen.ts` gör det.
 - **Skuggan räknas om bara efter `nySkugga()`.** Kör den när ett nät som ger skugga har kommit till eller flyttats.
 - **Måtten kommer ur `MATT`.** Kameran är bordets, inte dockans. Upp till 600 punkters bredd fyller de sju platserna bredden, med korten i alla fyra händer, och bildens sidor beskärs. På en bredare yta syns mer av sidorna, och från omkring 840 punkter syns hela kamerabilden. En låg yta kan visa hela bilden tidigare. Ytans form får aldrig avgöra: då byter bordet storlek i ett steg när webbläsarens rader visas eller göms.
@@ -79,8 +103,8 @@ Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spe
 
 | Del | Så här |
 |---|---|
-| Dockan | En egen fil och en `Scendel`, som bordet. `scen.dealer` säger vilken fil. Medan hon rör sig kör `index.ts` en slinga som ställer tiden, kör `nySkugga()` och ritar. I vila stannar slingan. |
-| Korten | Finns. Dockspelaren skickar kortet i handen som `losa`, och reservtrappan skickar samma bild utan docka. Den som spelar håller tiden och kör `lagg` för varje ruta. |
+| Dockan | Finns. Kvar är att `scen.dealer` ska säga vilken fil, en rörlig vila, och en stillbild när `enkel` inte räcker. Korten i hand 3 och 4 är mindre på bordet än i handen, och byter storlek när de landar. |
+| Korten | Finns. Dockan lägger dem själv. Reservtrappan skickar samma bild med `lagg`, utan docka. |
 | Filmen | Finns, för filmer med grön bakgrund. Mask och övertoning kommer med de egna filmklippen: ett nytt slag i `genomskinlighet`. |
 | Rum och platt bild | Två nya fall i `bakgrund.ts` |
 
@@ -93,4 +117,4 @@ Kameran, ljuset, bordet, korten, bakgrunden och filmen, ritade med three.js. Spe
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

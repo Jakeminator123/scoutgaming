@@ -1,0 +1,53 @@
+{
+  "fynd": 4,
+  "atgardade": [
+    {
+      "id": "en:1",
+      "hur": "Dealern syns först när hon har en ställning vid bordet (docka.ts), och en nekad rörelse ställer inte fram henne. Sidan provar varje fil i mappen som slutar i vilan tills en går att läsa. Går ingen säger #besked det, både vid starten och efter en giv: hon stannar då där rörelsen började. Sett med de riktiga filerna i 1366 och 390 punkters bredd: med alla vilor som svarar 503 syns hela bordet, och med bara den första trasig står hon i vila som vanligt.",
+      "prov": "docka.test.ts och dockspelare.test.ts (utan vila). dealern.test.ts i Chrome: alla vilor trasiga ger bordet utan dealer och ett besked, och bara den första trasig ger vilan ur nästa fil. Provet räknar ritanropen och läser inte färgen på plats 7, eftersom provdockan inte täcker den. Rött när reservfilen tas bort och när hon syns från början."
+    },
+    {
+      "id": "en:2",
+      "hur": "En del som börjar eller slutar med kortet i handen står inte för sig när den redan finns i en längre rad. Listan har 19 rader i stället för 28. Saknas den längre raden, till exempel för att ankarna inte möts, står delen kvar för sig så att filen går att titta på. Ett kort med drag men utan väg hem är nu en egen rad. Raden om övergången i hopsattning.json är rättad.",
+      "prov": "dockmappen.test.ts: listan i klartext, och delen som bara står för sig när den längre raden saknas."
+    },
+    {
+      "id": "en:3",
+      "hur": "Tre saker. Räkningen är omkring tre gånger snabbare: varje leds matris räknas en gång per steg i stället för en gång per punkt, och den raka vägen slås upp en gång. Vägen från vilan till skon och tillbaka räknas medan sidan laddar, med den nya forbered() på dockan. Sidan skriver Gör sig redo och visar en bild innan något räknas.",
+      "matt": {
+        "hur": "Chrome med grafikkort och de riktiga filerna, på en fullt lastad dator, så talen är ungefärliga. Granskarens tal står inom parentes.",
+        "forsta_spela": "Dator 18 ms (200). Telefon med processorn bromsad fyra gånger 75 ms (700). Enkel fyra gånger 13 ms (1 800) och sex gånger 146 ms (3 500).",
+        "forberedelsen_medan_sidan_laddar": "62 ms på dator, 189 till 494 ms med processorn bromsad fyra gånger och 857 ms med sex.",
+        "avbrott_mitt_i_en_rorelse": "Tio avbrott per läge. Dator 9 till 27 ms (43 till 75). Bromsad fyra gånger 12 till 237 ms, mitten omkring 90 (248 till 394). Bromsad sex gånger 12 till 453 ms, mitten omkring 160.",
+        "gammal_mot_ny_rakning": "80 avbrott i Node, varannan gång gammal och ny: mitten 82 till 94 ms mot 25 till 34. Handens höjd på vägen skiljer högst 0,04 mm.",
+        "handen_mot_filten": "Mätt igen i alla 19 rader: aldrig under, lägst 0,010 mm."
+      },
+      "prov": "dockspelare.test.ts: forbered räknar två övergångar, inget syns och ett par som inte möts kastar. Proven av övergången i docka.test.ts gäller den nya räkningen. Tiden har inget prov, eftersom den skulle svaja."
+    },
+    {
+      "id": "en:4",
+      "hur": "Alla fem ändringarna i fyndet gör nu proven röda, provat en i taget: (a) valet Läge läses inte, (b) raden med glesast borttagen, (c) GLESAST används aldrig, (d) kortet i handen skickas aldrig till kortlagret, (e) skuggan räknas inte om.",
+      "prov": "dockspelare.test.ts: högst trettio bilder i sekunden, samma takt och alltid den sista rutan. dealern.test.ts: Enkel ritar fyra bilder på en tiondels sekund när skärmen går i 120, Dator har fler ritanrop än Enkel, papper syns där kortet är i luften, och skuggan är rätt utan att räknas om."
+    }
+  ],
+  "avvisade": [],
+  "rattat_utover_fynden": [
+    "Beskedet på sidan töms när scenen startas om.",
+    "#rutan säger Spelar bara medan hon rör sig. Förut stod det kvar när en rad inte hade någon rörelse att spela."
+  ],
+  "andrade_rader_i_delade_filer": [
+    "prov/klick/sida/mall.ts: vila heter vilor och är en lista, i typen Dealerlista, i data-dealer och i raden som beskriver den",
+    "visning/scen3d/typer.ts: forbered i typen Docka, och två kommentarer om att hon inte syns utan ställning"
+  ],
+  "skarmbilder": "Sex nya bilder utanför repot: hel mapp, utan vila, och utan vila efter en giv, i 1366 och 390 punkters bredd. Fyra är granskade för ögat.",
+  "kvar_for_ledaren": [
+    "Ett avbrott mitt i en rörelse kostar fortfarande en räkning, se talen ovan. 6a bör räkna med omkring 15 ms på en dator och omkring en tiondels sekund på en långsam telefon, och helst avbryta mellan två rörelser.",
+    "Avbryts en rörelse medan kortet är i handen läggs kortet direkt på sin plats. Det är med flit, men det syns.",
+    "scenlistan.test.ts tog 295 s lokalt med processorn fullt lastad, och gränsen för ett prov är 300 s. Förslaget om ett eget jobb i hopsattning.json står kvar. Följ tiden i klick-sidan på PR:en.",
+    "dealern.test.ts öppnar nu två sidor i stället för en, i jobbet klick-bordet. Filen tog 26 s ensam på den egna datorn. Inte mätt på GitHubs maskin.",
+    "Hacket i dealerns kort 1 och 3 till 7 ligger i de bakade filerna och är orört.",
+    "En riktig telefon är inte provad."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, på ledarens besked. Var för sig och med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts visning/scen3d (88 av 88) och node verktyg/prov.ts prov/klick (107 av 107 på 481 s, med webbläsarproven och start.test.ts, på en fullt lastad dator). Inga databasprov kördes. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte kört för sig, på ledarens besked: inget som webben bygger läser visning/scen3d eller prov/klick än. start.test.ts i prov/klick byggde webben, och det var grönt."
+}

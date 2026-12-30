@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, mock, test } from 'node:test';
 import { inspect } from 'node:util';
+import { provmapp } from './dockmappen.ts';
 import { GIVAR } from './given.ts';
 import type { Givpar } from './kontrakt.ts';
 import { oppnaPaket } from './paketet.ts';
 import { byggKod, kodEllerFel, lasFlaggor, skapaSvar, startaProvsida, taPort } from './provsida.ts';
 import { SCENER } from './sida/lista.ts';
-import { ADRESSER, FILMADRESS, GIVADRESS, sidansHtml } from './sida/mall.ts';
+import { ADRESSER, bakadAdress, FILMADRESS, GIVADRESS, sidansHtml } from './sida/mall.ts';
 
 const sidan = await startaProvsida();
 after(() => sidan.stang());
@@ -93,7 +94,7 @@ test('det som inte är en färg ger förvalet och en rad, och bara bakgrunden ta
 
 test('bara de fasta adresserna svarar', async () => {
   for (const adress of Object.values(ADRESSER)) assert.equal(await status(adress), 200, adress);
-  for (const adress of [ADRESSER.docka, ADRESSER.bord, ADRESSER.bordsfil]) {
+  for (const adress of [ADRESSER.docka, ADRESSER.bord, ADRESSER.bordsfil, ADRESSER.dealer]) {
     const fil = Buffer.from(await (await fetch(sidan.adress + adress)).arrayBuffer());
     assert.equal(fil.toString('latin1', 0, 4), 'glTF', adress);
   }
@@ -238,8 +239,8 @@ test('Gammalt och nytt säger att bilderna är ritade när mapparna saknas', () 
 
 test('flaggorna läses, och en som är fel säger hela kommandot', () => {
   assert.deepEqual({ ...lasFlaggor([]) }, { port: undefined });
-  assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--paket', 'en annan', '--port', '4420']) }, { telefon: true, filer: 'en mapp', paket: 'en annan', port: 4420 });
-  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--paket'], ['--gammal'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
+  assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--paket', 'en annan', '--port', '4420', '--docka', 'en tredje']) }, { telefon: true, filer: 'en mapp', paket: 'en annan', port: 4420, docka: 'en tredje' });
+  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--paket'], ['--gammal'], ['--docka'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
     assert.throws(() => lasFlaggor(fel), /Skriv: node prov\/klick\/provsida\.ts/, fel.join(' '));
   }
 });
@@ -292,4 +293,57 @@ test('en upptagen port ger nästa, och när alla är tagna säger felet det', as
   } finally {
     await igen.stang();
   }
+});
+
+test('dealerns rörelser svarar bara på löpnummer ur listan, med och utan --docka', async () => {
+  const rot = await mkdtemp(join(tmpdir(), 'provsida-hemlig-'));
+  const rorelse = Buffer.from((await (await provmapp()).bakad(1))!);
+  await writeFile(join(rot, 'hemlig-docka.glb'), 'dockan');
+  await writeFile(join(rot, 'hemlig-1.bakad'), rorelse);
+  await writeFile(join(rot, 'hemlig-2.bakad'), 'trasig');
+  const med = await startaProvsida({ docka: rot });
+  try {
+    const [docka, bakad] = await Promise.all([ADRESSER.dealer, bakadAdress(1)].map((adress) => fetch(med.adress + adress)));
+    assert.deepEqual([docka!.status, docka!.headers.get('content-type'), await docka!.text()], [200, 'model/gltf-binary', 'dockan']);
+    assert.deepEqual([bakad!.status, Buffer.from(await bakad!.arrayBuffer())], [200, rorelse]);
+    const okanda = [
+      '/dealer/', '/dealer/0.bakad', '/dealer/2.bakad', '/dealer/01.bakad', '/dealer/1', '/dealer/1.bakad/', '/x/dealer/1.bakad', '/dealer/.bakad', '/dealer/-1.bakad',
+      '/dealer/hemlig-1.bakad', '/dealer/hemlig-docka.glb', '/hemlig-1.bakad', '/dealer/../hemlig-1.bakad', '/dealer/%2e%2e/hemlig-1.bakad',
+    ];
+    for (const adress of okanda) assert.equal(await status(adress, 'GET', med.adress), 404, adress);
+    assert.equal(await status(bakadAdress(1), 'POST', med.adress), 404);
+    assert.ok(!(await hamta('?scen=dealern', med.adress)).includes('hemlig'));
+  } finally {
+    await med.stang();
+    await rm(rot, { recursive: true });
+  }
+  assert.equal(await status(bakadAdress(1)), 200);
+  await assert.rejects(startaProvsida({ docka: join(rot, 'finns-inte') }), /Mappen i --docka finns inte/);
+});
+
+test('scenen Dealern har listan och knapparna, och sidans kod får raderna och vilorna', async () => {
+  const html = await hamta('?scen=dealern');
+  const { rader, vilor } = await provmapp();
+  const listan = /<select id="rorelse"[^>]*>([^]*?)<\/select>/.exec(html)?.[1] ?? '';
+  assert.deepEqual([...listan.matchAll(/<option value="(\d+)">([^<]*)</g)].map(([, varde, namn]) => [varde, namn]), rader.map(({ namn }, i) => [String(i), namn]));
+  const data = /<body [^>]*data-dealer="([^"]*)"/.exec(html)?.[1] ?? '';
+  assert.deepEqual(JSON.parse(data.replaceAll('&quot;', '"')), { rader, vilor });
+  for (const [id, namn] of [['spela', 'Spela'], ['pausa', 'Pausa'], ['bak', 'En ruta bak'], ['fram', 'En ruta fram']]) {
+    assert.ok(html.includes(`<button id="${id}" type="button">${namn}</button>`), id);
+  }
+  for (const id of ['rutan', 'besked']) assert.ok(html.includes(`<p id="${id}"`), id);
+  assert.doesNotMatch(await hamta('?scen=bordet'), /id="(rorelse|spela|rutan)"|data-dealer/);
+});
+
+test('sidan säger att provdockan visas, eller hur många rörelser som inte gick att läsa', async () => {
+  const lista = await provmapp();
+  const raderna = (prov: boolean, trasiga: number): string[] => {
+    const html = sidansHtml(new URLSearchParams({ scen: 'dealern' }), { provbord: false, paket: false, dealer: { ...lista, prov, trasiga } });
+    return [...html.matchAll(/class="dockan">([^<]*)</g)].map(([, rad = '']) => rad);
+  };
+  assert.deepEqual(raderna(true, 0), ['Det här är en provdocka, eftersom dealerns filer saknas.']);
+  assert.deepEqual(raderna(false, 0), []);
+  assert.deepEqual(raderna(false, 1), ['En rörelse gick inte att läsa och finns inte i listan.']);
+  assert.deepEqual(raderna(false, 3), ['3 rörelser gick inte att läsa och finns inte i listan.']);
+  assert.match(await hamta('?scen=dealern'), /class="dockan">Det här är en provdocka/);
 });

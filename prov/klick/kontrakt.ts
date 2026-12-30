@@ -1,6 +1,6 @@
 // Typerna mellan provsidan, scenerna och webbläsarproven. Bara inne i paketet.
 import type { Kamera, KortId } from '@scout/innehall-bord/format';
-import type { Gronmatt, Uppspelare } from '@scout/visning-scen3d';
+import type { Docka, Gronmatt, Uppspelare } from '@scout/visning-scen3d';
 import type { Punkt } from './provdocka/typer.ts';
 
 /** Ett val på sidan. Det första svaret är förvalet. */
@@ -43,7 +43,7 @@ export type Spelplan = {
 };
 
 /** Det tomma bordet, som de andra scenerna med ett bord bygger på. */
-export type Bordsstart = Kortsida & Pick<Uppspelare, 'film'>;
+export type Bordsstart = Kortsida & Pick<Uppspelare, 'film' | 'docka' | 'ritning'>;
 
 /** Scenen Paketfilmen. `stall` räknar rutor över hela rundan och är klar genast när filmerna är ritade. */
 export type Filmsida = Omit<Kortsida, 'stall'> & {
@@ -52,6 +52,14 @@ export type Filmsida = Omit<Kortsida, 'stall'> & {
   /** Hur grön filmens första bild är. Filmen pekas ut med de tolv första tecknen i sitt avtryck. */
   gront(avtryck: string): Promise<Gronmatt | null>;
 };
+
+/** Scenen Dealern. `rutor` gäller rörelsen som är vald, och vilan har en enda ruta. */
+export type Dealersida = Provsida &
+  Pick<Docka, 'handhojd' | 'ruta'> &
+  Pick<Uppspelare, 'ritning' | 'vidPlatser'> & {
+    /** Spelar en rad i listan, räknat från 0. Klar när rörelsen har startat, eller när sidan har sagt varför den inte gick. */
+    spela(rad: number): Promise<void>;
+  };
 
 /**
  * Startar en scen på sidans rityta. Sidan lägger `Sidansprov` på `globalThis.provsida` och sätter `data-lage`

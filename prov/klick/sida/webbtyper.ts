@@ -48,6 +48,9 @@ type Del = {
   removeEventListener(namn: string, svara: () => void): void;
 };
 
+/** En knapp, eller listan över rörelser. `value` är det som är valt i listan. */
+export type Reglage = { onclick: (() => void) | null; readonly value: string };
+
 export type Webbfonster = {
   readonly devicePixelRatio: number;
   matchMedia(fraga: string): { readonly matches: boolean };

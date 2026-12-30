@@ -62,6 +62,7 @@ Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
 | `--paket <mapp>` | Scenen Paketfilmen visar rörelsepaketets riktiga filmer |
 | `--gammal <mapp>` | Scenen Gammalt och nytt visar riktiga filmer. Kräver också `--paket` |
 | `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
+| `--docka <mapp>` | Scenen Dealern visar den riktiga dockan och hennes bakade rörelser |
 
 ## Bordets fil
 
@@ -146,6 +147,42 @@ Titta på fem saker:
 - **En giv till** är en rad i `sida/lista.ts`, med kortets id. Dealerns kort 2 går inte att välja, eftersom det saknar eget drag.
 - **Med `--telefon`** når alla i samma nät också de gamla filmerna.
 
+## Scenen Dealern
+
+Den neutrala dealern står i vila vid bordet. Välj en rörelse i listan och tryck på *Spela*. *Pausa* stannar, och *En ruta bak* och *En ruta fram* stegar. *Dator*, *Telefon* och *Enkel* är länkar som de andra valen.
+
+```
+node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4530
+```
+
+Öppna `http://127.0.0.1:4530/?scen=dealern`. Mappen skrivs av `innehall/dockor/prova-docka.ts`, se `innehall/dockor/LAS-MIG.md`.
+
+Titta på:
+
+1. Går handen mjukt till filten i dealerns kort 3 till 7?
+2. Går en hand någonsin ner i bordet?
+3. Håller fingrarna i kortet, eller svävar det?
+4. Syns ett hopp mellan två rörelser, eller in i vilan?
+5. Byter kortet läge när det landar?
+
+- **Listan** görs ur filernas huvud: hela kort i tre delar (dra, ge, hem), hela kort i ett svep, dealerns kort med draget, och sist vägarna hem. En kedja finns bara när ankarna möts, med samma namn och version. En del som börjar eller slutar med kortet i handen står bara för sig när den saknas i de längre raderna.
+- **Utan `--docka`** visas provdockan med *Ge ett kort* delad i tre, och sidan säger det. Så körs scenen i proven och i CI. `provbakning.ts` lägger om kortets väg så att det landar på plats 4.
+- **Mappen** ska ha precis en 3D-fil och hur många `.bakad` som helst. Den läses en gång vid starten, så starta om sidan när en fil är gjord på nytt.
+- **En trasig fil** stoppar inget. Den finns inte i listan, och sidan säger hur många som inte gick att läsa.
+- **Vilan** är slutet på den första rörelse som går att läsa och som slutar i vilan. Går ingen att läsa syns bara bordet tills en rörelse spelas, och sidan säger det.
+- **Första raden** räknas i förväg medan sidan laddar, så att *Spela* svarar genast. Ett avbrott mitt i en rörelse räknar en ny övergång.
+- **Adresserna** är `/dealer/docka.glb` och `/dealer/<löpnummer>.bakad`. Bara nummer ur listan svarar. Inget filnamn, ingen sökväg och ingen nyckel syns på sidan, i en adress eller i ett fel.
+- **Med `--telefon`** når alla i samma nät också dockan. Använd det bara i ett eget nät.
+- Filerna ur mappen läggs aldrig i Git.
+- **Skon** finns inte på bordet än, så ett draget kort syns först under handen vid relingen.
+- **Känt hack:** i dealerns kort 1 och 3 till 7 sträcks fingrarna och handen lyfts 6 till 14 mm på en tredjedels ruta, strax innan kortet landar. Det ligger i de bakade filerna.
+
+De tre lägena och handens höjd över filten mäts med datorns grafikkort. Slutkod 1 betyder att en hand går under filten, eller att en rad inte gick att spela:
+
+```
+node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4531
+```
+
 ## Kör proven
 
 | Kommando | Kör |
@@ -200,8 +237,10 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
 | `gammalt.ts` | Registret, filmerna, spåren och kamerorna i den äldre kopian av games |
 | `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
+| `dockmappen.ts`, `provbakning.ts` | Dockan och de bakade rörelserna ur mappen i `--docka`, och provdockans egna när mappen saknas |
+| `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
-| `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
+| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
