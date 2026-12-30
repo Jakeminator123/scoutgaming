@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { hittaProv } from './prov.ts';
 
 const MAPP = join(import.meta.dirname, '../.github/workflows');
 // Kommentarer på egen rad tas bort, så att de varken uppfyller eller bryter en regel.
@@ -91,6 +92,31 @@ test('jobbet databas kör databasproven med sin egen körare', () => {
   assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
   assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
   assert.deepEqual(resten, ['      - run: npm ci', '      - run: node prov/databas/kor.ts']);
+});
+
+// npm run kontroll kör inte proven i Chrome. Stryks de här finns ingen annan som märker det.
+const KLICK = { 'klick-bordet': 'prov/klick/startat/bordet', 'klick-sidan': 'prov/klick/startat/sidan' };
+
+for (const [id, mapp] of Object.entries(KLICK)) {
+  test(`jobbet ${id} kör webbläsarproven i sin mapp, med taket 5 minuter`, () => {
+    const jobb = jobben(CI).find(([namn]) => namn === id)?.[1] ?? assert.fail(`Jobbet ${id} saknas.`);
+    assert.equal(jobb.split(/^ {6}/m)[0], `  ${id}:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n`);
+    const [hamta, node, ...resten] = stegen(id);
+    assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
+    assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
+    assert.deepEqual([hamta, node], stegen('bygg').slice(0, 2));
+    assert.deepEqual(resten, ['      - run: npm ci', `      - run: node verktyg/prov.ts ${mapp}`]);
+  });
+}
+
+// Jobbet kod hoppar över hela startat/, så en fil utanför jobbens mappar hade aldrig körts i CI.
+test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
+  const { filer } = hittaProv(join(import.meta.dirname, '..').replaceAll('\\', '/'), 'prov/klick/startat');
+  assert.ok(filer.length > 0);
+  for (const fil of filer) {
+    const kors = Object.values(KLICK).filter((mapp) => fil.startsWith(`${mapp}/`));
+    assert.equal(kors.length, 1, `${fil} körs av ${kors.length} jobb. Lägg den i ${Object.values(KLICK).join(' eller ')}.`);
+  }
 });
 
 test('npm run kontroll kör samma kontroller som jobben kod och databas, i samma ordning', () => {

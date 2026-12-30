@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "EN-1",
+      "allvar": 4,
+      "fil": ".github/workflows/ci.yml",
+      "vad": "Jobbet klick ryms troligen inte under sitt eget tak på 5 minuter. Det avbryts då, och checken CI blir röd. Kommer PR:en ändå in med liten marginal stoppar jobbet andra leveransers PR:er slumpvis, eftersom CI är obligatorisk. Kvittot från hopsättningen säger samma sak, men leveransen lämnas utan åtgärd. Kvittots billigaste åtgärd räcker dessutom inte ensam.",
+      "bevis": "Egen körning av node verktyg/prov.ts prov/klick med CI satt och alla 16 trådar: 61 av 61 gröna, 139 s på klockan, 1293 s processortid för alla processer ihop. Delat på fyra trådar är det 323 s, och då är checkout och npm ci inte med. Taket är 300 s. Kvittots minsta mätning är 1331 s. En start av bordet eller korten kostar 16 till 19 s processortid i Chromes grafikprocess (mätt, belastad dator), och proven gör 42 sådana starter (räknat: 24 i scenlistan.test.ts, 9 i bordet.test.ts, 9 i korten.test.ts). Med storleken 128 på omgivningsljuset, utbytt bara i den hämtade koden, sjönk en start från omkring 16 till 8,5 s. Det sparar omkring 315 s av 1293, inte hälften som kvittot skattar. Kvar blir omkring 245 s på fyra trådar plus checkout och npm ci. Förbehåll: GitHubs trådar är inte mätta, så avbrottet är troligt och inte bevisat.",
+      "forslag": "Dela innan PR:en öppnas, enligt kvittots åtgärd 2: två mappar under prov/klick/startat (bordet och korten i den ena, resten i den andra) och två jobb som kör var sin mapp, båda med taket 5 minuter och båda i needs. Det blir omkring 170 s per jobb. verktyg/prov.ts behöver inte ändras. Provet i verktyg/ci.test.ts ska kräva båda jobben ordagrant, och att varje provfil under startat ligger i en mapp som något jobb kör. Ta samtidigt bort de sju dubbla starterna i scenlistan.test.ts, där förvalet i varje val startas en gång till (omkring 95 s processortid). Det lättare omgivningsljuset kan komma senare i en egen leverans, med bilden jämförd före och efter."
+    },
+    {
+      "id": "EN-2",
+      "allvar": 3,
+      "fil": "verktyg/prov.ts",
+      "vad": "I jobbet klick dör körningen efter 300 s, men köraren avbryter sig själv först efter 480 s. Skyddet som ska namnge filen som hänger gäller alltså inte här. Loggen döljer också röda prov: resultaten skrivs i filordning, så allt efter den långsamma filen saknas. Steg 1 i prov/klick/LAS-MIG.md (sist i loggen står varje rött prov med fil och namn) stämmer då inte, och kvittots lista över vad som ska läsas i första körningen går inte att följa. Kvittot nämner gränsen men inte att röda prov försvinner. Med EN-1 är det här det troliga utfallet i första körningen.",
+      "bevis": "LANGSTA_TID är 480 000 ms när CI är satt (rad 18). Prövat med tre små provfiler i en tillfällig mapp: a hänger, b är grön, c är röd. Köraren startades med CI satt och dödades efter 12 s, som när jobbet når sitt tak. Loggen innehöll bara raden om det första gröna provet i a. Varken filen som hängde, b eller det röda provet i c stod där. När köraren i stället når sin egen gräns skriver den ut varje fil och varje rött prov.",
+      "forslag": "Ledaren ger leveransen rätt att ändra raden som kvittot föreslår i verktyg/prov.ts: 240 000 ms när CI är satt och en mapp är angiven, annars LANGSTA_TID. Rätta kommentaren vid LANGSTA_TID och raden om 8 minuter i verktyg/LAS-MIG.md samtidigt, och lägg ett prov i verktyg/prov.test.ts eller verktyg/ci.test.ts som kräver att körarens gräns är kortare än jobbets tak. Skriv i prov/klick/LAS-MIG.md att ett avbrutet jobb inte visar alla röda prov."
+    }
+  ]
+}

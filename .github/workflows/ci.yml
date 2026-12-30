@@ -76,10 +76,39 @@ jobs:
       - run: npm ci
       - run: node prov/databas/kor.ts
 
+  # Webbläsarproven av bordet och korten. Chrome är den som maskinen har: den fria varianten kan inte spela H.264.
+  # Saknas den blir proven röda. Proven är delade på två jobb, eftersom de tillsammans inte ryms under fem minuter.
+  klick-bordet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/prov.ts prov/klick/startat/bordet
+
+  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas.
+  klick-sidan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/prov.ts prov/klick/startat/sidan
+
   # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
   slut:
     name: CI
-    needs: [kod, bygg, databas]
+    needs: [kod, bygg, databas, klick-bordet, klick-sidan]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

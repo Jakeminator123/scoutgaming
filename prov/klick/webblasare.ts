@@ -8,7 +8,9 @@ const MJUKVARUGRAFIK = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-u
 
 async function startaChrome(): Promise<Browser> {
   try {
-    return await chromium.launch({ channel: 'chrome', headless: true, args: MJUKVARUGRAFIK });
+    // Utan sandlåda, som redan är förvalet i playwright-core. Ubuntu 24.04 kan neka den, och då startar inte Chrome.
+    // Det går bra här, eftersom proven bara öppnar våra egna sidor på 127.0.0.1.
+    return await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: false, args: MJUKVARUGRAFIK });
   } catch (fel) {
     if (!/distribution 'chrome' is not found/.test(String(fel))) throw fel;
     throw new Error('Webbläsarproven behöver Google Chrome, och den finns inte på den här datorn. Installera Chrome och kör igen.', { cause: fel });

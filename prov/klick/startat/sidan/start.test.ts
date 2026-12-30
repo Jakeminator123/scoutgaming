@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { after, test } from 'node:test';
 import { skapaPool } from '@scout/grund-databas';
 import { loggaIn, oppen, skapaApp } from '@scout/grund-konton';
-import { startaAllt } from '../start.ts';
+import { startaAllt } from '../../start.ts';
 
 const PORTAR = Array.from({ length: 10 }, (_, i) => 4440 + i);
 

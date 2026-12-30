@@ -8,9 +8,9 @@ import type { Punkt } from '@scout/innehall-bord/format';
 import { tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import type { Page } from 'playwright-core';
-import type { Bordssida } from '../kontrakt.ts';
-import { startaProvsida } from '../provsida.ts';
-import { oppnaSida } from '../webblasare.ts';
+import type { Bordssida } from '../../kontrakt.ts';
+import { startaProvsida } from '../../provsida.ts';
+import { oppnaSida } from '../../webblasare.ts';
 
 type Sidan = { provsida: { klar: Promise<Bordssida> } };
 type Farg = readonly [number, number, number];
