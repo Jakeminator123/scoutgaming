@@ -4,7 +4,7 @@ export const KVITTO: {
   readonly fran: string;
   readonly filer: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string }>>;
 } = {
-  fran: '4819a13',
+  fran: 'dbeffa6',
   filer: {
     'leder.json': {
       ur: 'gemensamt/rigg/leder.json',
@@ -28,8 +28,8 @@ export const KVITTO: {
     },
     'figur/figure-model.ts': {
       ur: 'rorelser/rigg/dockan/kropp/figure-model.ts',
-      fore: '563756f6865140ac36d3bf339e54a4646fb50b8f662f2574553eddacbc0e0828',
-      efter: '67bda5b8e09259c8a3513a0f9c8954fdb49a5fc9ab80bd7fac4711f92e782d13',
+      fore: '25cc08726465d8e9227ce006d689c4bf11d1e082970ca4b8e2ce46167ee76ae4',
+      efter: 'b4b77fdc9b96410ec47915dd2b0e543785ba43c3edfdb0a312ac419152c28b50',
     },
     'figur/doll.ts': {
       ur: 'rorelser/rigg/dockan/kropp/doll.ts',
@@ -83,13 +83,28 @@ export const KVITTO: {
     },
     'figur/handmatt.ts': {
       ur: 'rorelser/rigg/handmatt.ts',
-      fore: 'fb81f712c58a97f965c4a912166b25c72d6f4fc1f3d8a6f5b6c9c06b74115bdf',
-      efter: '49367f53778b2b366d0c645a9bedbbee7b315e18da4dbd4c091965f5d6e978e3',
+      fore: '0ff4df0b90bcbb6d59ee9911d7ba2abbe93c580a5ef39b603ad119de9bf9bf1c',
+      efter: 'e9927c1dc5015971e2c4e04e157360102e70dacc6e5a03c0cef164bdf6a89e27',
     },
     'figur/sarg.ts': {
       ur: 'rorelser/rigg/sarg.ts',
-      fore: '17db6349737a95b8fa64824fd86a8570f8b810e2e0f8bd7b1036bf31bdf27ba2',
-      efter: '469e059739488a4d0f9502a2df037146cd7756126b6ee22c035cb2740644cf2f',
+      fore: '5b169738c6bff18a6cee801743cb7d83b5253c22b5d64344d11bffff444d7a08',
+      efter: '0828c9e62af55826932521670dac6b474ece3479a7e36c6f133e9f726b596cfd',
+    },
+    'figur/handplan.ts': {
+      ur: 'rorelser/rigg/handplan.ts',
+      fore: 'f814c568ca9f8ee9690fef79705c22e66bce3e95a741156f7fd322aea3dc0951',
+      efter: 'cd32518fdf8f4d0aab10cc39b2de678b18e2514de75e92de42ef4b02a19c92de',
+    },
+    'figur/handankare.ts': {
+      ur: 'rorelser/rigg/standarden/handankare.ts',
+      fore: 'e0e8b9921b2ca42f4d6c7933d9edde92c0847f07cc2b06538f82577e3d312968',
+      efter: 'd0198d2a8844510e7722136144eeb09a2f11405ca7c6275b9d987af92e18c2b6',
+    },
+    'figur/skogrepp.ts': {
+      ur: 'rorelser/rigg/standarden/skogrepp.ts',
+      fore: '1a6dee8fcf0d3377b4490f38a8a79a82a7ec5a7e9ad7ef4e0f6cd00b0e277633',
+      efter: 'bf9e36401474a7c9c0665a7fb4f745f3586af9a396de6b0e871577b0e7523610',
     },
     'figur/hand.ts': {
       ur: 'gemensamt/rigg/hand.ts',

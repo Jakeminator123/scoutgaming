@@ -1,0 +1,21 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "allt:F5b-1",
+      "hur": "Vänster pekfinger (LeftHandIndex3) är tillagt i FACITLEDER, och facit är omräknat med games egen kod ur dbeffa6: 16 nya rader, ingen gammal rad ändrad. Den oändrade speglingen är grön. Prövat genom att bryta koden: pekfingrets största böjning 7 grader i stället för 20 faller med 16,880 mm, 15 grader med 6,504 mm, 30 grader faller också, och riktningen räknad som förut faller med 0,545 mm. De gamla speglade filerna faller med 23,645 mm för pekfingret och 3,852 mm för långfingret. Allt är återställt efteråt. Kommentarerna och provets namn säger tretton leder."
+    },
+    {
+      "id": "allt:F5b-2",
+      "hur": "Raderna är rättade i del-allt.json (facit, brutet_med_flit, till_ledaren och fillistan) och i hopsattning.json (kvar och till_ledaren): facit prövar pekfingrets gräns 20 grader och dess riktning. Bara långfingrets 24 grader väntar på den riktiga dockan i F10. Det är prövat igen: 14 grader i stället för 24 fäller inget prov."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "F10: pröva på den riktiga dockan långfingrets gräns 24 grader, och att fingrarna vid skon inte skär varandra.",
+    "F10: handplan står inte i dörren ./figur. Får games en justering som inte är noll måste dörren släppa ut den, och F10 skicka med den.",
+    "Uppdraget angav en annan modell på commitens sista rad. Raden följer i stället verktygets egen inställning, som i ledets tidigare commits: modellen som gjorde rättningen."
+  ],
+  "kontroll": "npm run kontroll är inte körd: ledaren har bestämt att CI kör hela sviten på PR:en. Körda efter rättningen, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts med alla filer tillagda i Git, node verktyg/prov.ts innehall/rigg (53 av 53 gröna, inga överhoppade) och node innehall/rigg/ta-in.ts <mapp med games> --fran dbeffa6 (Inget skiljer). Inget annat paket läser riggen.",
+  "bygg": "npm run bygg är inte körd, enligt samma beslut. CI bygger på PR:en."
+}

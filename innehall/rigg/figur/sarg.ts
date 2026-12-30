@@ -6,6 +6,7 @@ import {LIVE} from './bordet.ts';
 import {dealerlage} from './armbagslyft.ts';
 import {poseOfFrame,type Figure} from './figure-model.ts';
 import type {Spar} from './spar.ts';
+import type {Handplan} from './handplan.ts';
 
 type Par=[number,number];
 type Bild=(n:number)=>{f:Spar["frames"][number];spar:Spar};
@@ -31,13 +32,13 @@ function passerar(w:number[],fore:number[],fps:number){
     Math.hypot(w[0]!-fore[0]!,w[1]!-fore[1]!,w[2]!-fore[2]!)*fps>.20;
 }
 
-export function planeraSarg(figur:Figure,bild:Bild,lyft:readonly number[],fps:number,stod:number){
+export function planeraSarg(figur:Figure,bild:Bild,lyft:readonly number[],fps:number,stod:number,hand?:Handplan){
   const vinklar:Par[]=lyft.map(()=>[0,0]);
   for(let i=1;i<lyft.length-1;i++){
     const {f,spar}=bild(i),fore=bild(i-1).f;
     const pass=[passerar(f.R.w,fore.R.w,fps),passerar(f.L.w,fore.L.w,fps)];
     if(!pass.some(Boolean))continue;
-    figur.pose({...poseOfFrame(f,spar.hip),...dealerlage(lyft,i,stod)});
+    figur.pose({...poseOfFrame(f,spar.hip),...dealerlage(lyft,i,stod),handlage:hand?.(i)});
     const {sargRad}=figur.measure();
     for(const sida of [0,1] as const){
       if(pass[sida]&&Math.abs(sargRad[sida])>MathUtils.degToRad(6))vinklar[i]![sida]=sargRad[sida];

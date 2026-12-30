@@ -1,0 +1,77 @@
+{
+  "filer": [
+    "innehall/rigg/regler.ts",
+    "innehall/rigg/LAS-MIG.md",
+    "innehall/rigg/figur/figure-model.ts",
+    "innehall/rigg/figur/handmatt.ts",
+    "innehall/rigg/figur/sarg.ts",
+    "innehall/rigg/figur/handplan.ts",
+    "innehall/rigg/figur/handankare.ts",
+    "innehall/rigg/figur/skogrepp.ts",
+    "innehall/rigg/figur/kvitto.ts",
+    "innehall/rigg/prov/facit.ts",
+    "innehall/rigg/prov/facit.test.ts",
+    "innehall/rigg/prov/gor-facit.ts",
+    "innehall/rigg/prov/handmatt.test.ts",
+    "innehall/rigg/prov/handplan.test.ts"
+  ],
+  "prov": { "fall": 53, "grona": 53, "roda": [] },
+  "intaget": [
+    "node innehall/bord/ta-in.ts <mapp med games>: Inget skiljer, kod 0. Inget är skrivet i innehall/bord.",
+    "node innehall/rigg/ta-in.ts <mapp med games> --fran dbeffa6 med de gamla reglerna: kod 2, figure-model.ts läser skogrepp.ts som inte står i regler.ts.",
+    "Samma kommando med de tre nya filerna i regler.ts: kod 2, ett typfel i handplan.ts som ! inte löste. En regel lades till (handposens profil finns).",
+    "Samma kommando igen: kod 1, tre filer ändrade och tre nya. De nya orden är lästa: inget personnamn.",
+    "Med --skriv: 24 filer och kvittot skrivna. Kommandot igen utan --skriv: Inget skiljer, kod 0.",
+    "node innehall/rigg/prov/gor-facit.ts <mapp med games>: måtten i bordet.ts är desamma som i games, facit är skrivet, kod 0. Kört två gånger med exakt samma fil som svar.",
+    "Riggens två egna tal är oförändrade: axlarnas mitt [0.0395, 0.314, -1.738] och sitsens höjd 0.67."
+  ],
+  "skillnad_4819a13_till_dbeffa6": {
+    "oforandrade": "18 av de 21 filer som speglades förut är desamma, också ledlistan, mimiken, handprofilerna och glb.ts.",
+    "figure-model.ts": "Vänster hand vid skon: långfingret böjs kring knograden och inte snett genom ringfingret, pek- och långfinger vrids isär när deras hud går in i grannens, och pekfingret löses nu mot spårets fingerspets i stället för att bara behålla spårets böjning. Knogarna får böjas mer mot kortet: pekfingret 20 grader i stället för 7, långfingret 24 i stället för 14. En pose kan också bära en handpose (handlage).",
+    "handmatt.ts": "Nya räkningar: flytta tre fingrars mål utan att röra knogarna, välja vilket kort vänster hand följer, tona in fingrarnas avstånd nära skon, och vrida ett finger ur grannens hud. Stödet vid skon räknas som förut.",
+    "sarg.ts": "Planeringen av ärmen över sargen tar emot en handplan om den finns. Utan den blir svaret detsamma.",
+    "handplan.ts (ny)": "Säger vilken handpose som gäller i en ruta och hur starkt, med mjuk övergång mellan poserna. Mäter också fingrarnas läge mot filten, kortet eller skon.",
+    "handankare.ts (ny)": "Listan över elva handposer med en justering i millimeter per finger. Alla justeringar är noll i dbeffa6, så listan flyttar inga fingrar i dag.",
+    "skogrepp.ts (ny)": "Talen för greppet om kortet i skons mynning: avstånd, största vinklar och marginal.",
+    "facit": "Facit mäter sedan rättningen också vänster pekfinger: 13 leder, 208 rader. Två av raderna skiljer sig från koden ur 4819a13, båda i posen vid skon i läget person: pekfingrets ytterled 23,65 mm och långfingrets 3,85 mm. Läget docka är helt oförändrat. Ändringarna i figure-model.ts gäller bara en stående dealer med egen handprofil, version 3 eller högre."
+  },
+  "lasare": "Inget annat paket har @scout/innehall-rigg i sin package.json, och ingen kod utanför innehall/rigg läser det. verktyg/granser.test.ts nämner namnet i ett påhittat träd. Inget påverkas, och därför finns inga prov i andra mappar att köra.",
+  "kontroller": [
+    "node verktyg/prov.ts innehall/rigg: 53 fall, 53 gröna, 0 överhoppade.",
+    "npm run typer: grön.",
+    "npm run lint: grön.",
+    "npm run granser: grön.",
+    "npm run form: grön.",
+    "node verktyg/repo.ts: grön, körd innan de nya filerna och det här kvittot var tillagda i Git.",
+    "Inte körda: npm run kontroll, npm run bygg och databasproven. CI kör dem på PR:en."
+  ],
+  "brutet_med_flit": [
+    "De tre gamla speglade filerna mot det nya facit: faller vid skon med 23,645 mm för pekfingret och 3,852 mm för långfingret.",
+    "Isärvridningen avstängd: facit faller med 2,040 mm. Åt fel håll: facit och provet i handmatt.test.ts faller. Marginalen 0,5 mm i stället för 0,9: båda faller.",
+    "Böjningen kring knograden borttagen: facit faller med 3,852 mm.",
+    "Största isärvridning 8 grader i stället för 16, kortbytet avstängt och avståndet för fingerspelet nollat: handmatt.test.ts faller varje gång.",
+    "Dubbel övergångstid, bunt som räknas som kort, och handposen på fel hand: handplan.test.ts faller varje gång.",
+    "Pekfingrets största böjning: provdockan når gränsen 20 grader vid skon. Med 7 grader faller facit med 16,880 mm, med 15 grader med 6,504 mm, och med 30 grader faller det också.",
+    "Pekfingrets riktning räknad som förut: facit faller med 0,545 mm.",
+    "Långfingrets största böjning 14 grader i stället för 24: inget prov faller. Provdockans långfinger når inte gränsen.",
+    "Allt är återställt, och intaget svarar Inget skiljer efteråt."
+  ],
+  "avvikelser": [
+    "En regel utöver de tre filraderna: handposens profil finns, i handplan.ts. Den sätter ett ! där intaget inte klarar det självt. Koden som körs är densamma.",
+    "Raden om vad handmatt.ts gör är utökad i regler.ts, eftersom filen nu också styr fingrarna.",
+    "Sex nya prov: två fall flyttade till handmatt.test.ts och två till handplan.test.ts ur games, och två egna. De egna prövar isärvridningen på en liten yta gjord i provet, och att en handpose bara flyttar sin egen hands fingrar på provdockan.",
+    "Fyra nya fall i games är inte flyttade, eftersom de kräver games spår, tidslinje eller en riktig docka: handposerna mot hela given, mätningen efter överlapp, och styrningen på två riktiga dockor. Det gäller också den utökade kontrollen av att fingrarna inte skär varandra vid skon.",
+    "LAS-MIG.md säger nu vad man gör när games har fått en ny fil, och att commiten ska vara samma som rörelsepaketets."
+  ],
+  "till_hopsattningen": [
+    "Lägg till de fyra nya filerna i innehall/rigg och kvittot i Git, och kör node verktyg/repo.ts igen.",
+    "node innehall/rigg/ta-in.ts <mapp med games> --fran dbeffa6 ska svara: Inget skiljer."
+  ],
+  "till_ledaren": [
+    "Bordets mått skiljer inte mellan 4819a13 och dbeffa6. Riggens två egna tal är oförändrade.",
+    "granser.json, package.json och package-lock.json är orörda.",
+    "F10: games ger handplanen till både planeraSarg och varje pose. handplan står inte i dörren ./figur, eftersom alla justeringar är noll och ingen läser den än. Får games en justering som inte är noll måste F10 släppa ut handplan och skicka med den, annars skiljer bakningen från games.",
+    "F10: pröva på den riktiga dockan att fingrarna vid skon inte skär varandra, och långfingrets nya gräns 24 grader, som provdockan inte når. Pekfingrets gräns 20 grader prövas redan av facit.",
+    "Kommandot kan inte kontrollera att mappen verkligen är dbeffa6, eftersom den frysta kopian saknar Git. Kvittots avtryck gäller filerna som låg i mappen."
+  ]
+}

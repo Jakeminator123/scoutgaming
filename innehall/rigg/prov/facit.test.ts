@@ -10,7 +10,7 @@ import { FACITLEDER, LAGEN, PERSON, provperson, provposer, UTANFOR } from './gor
 const NARA = 0.000_01;
 
 for (const lage of LAGEN) {
-  test(`${lage}: tolv leder i åtta poser hamnar inom 0,01 mm från games`, async () => {
+  test(`${lage}: tretton leder i åtta poser hamnar inom 0,01 mm från games`, async () => {
     const person = lage === 'person';
     const figur = await loadFigure(forScen(person ? provperson() : provdocka()), person ? PERSON : {});
     const poser = provposer();
