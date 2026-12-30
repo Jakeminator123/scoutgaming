@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, inloggningen, `/logga-in`, rollvalet, `/logga-in/roll`, de första sidorna för chefen och bolaget, `/chef` och `/spelbolag`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*, och en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, de första sidorna för chefen och bolaget, `/chef` och `/spelbolag`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*, och en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -63,6 +63,15 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - **Medlemskapet prövas på servern vid varje sidladdning.** `/spelbolag` läser `minaBolag`, och `/spelbolag/[bolag]` läser `bolagBakom` i `skyddadSida`s tredje argument. Varje ny sida under `[bolag]` gör likadant, med rätten som sidan kräver. Ett bolag som inte finns och ett som är någon annans ger samma svar. Bygg aldrig en egen prövning.
 - **`valfri`** står på en enda rad i `sidor.ts`, rollvalets. Rollvalet är ingen behörighet: varje sida prövar sin egen vy.
 - *Du har inte tillgång* har också *Logga ut* när adressen är en skyddad sida. Annars går det inte att byta konto därifrån.
+
+## Registreringen
+
+`/logga-in/registrera` skapar ett spelarkonto, loggar in och går tillbaka till lobbyn man kom från. *Skapa konto* står i lobbyns huvud, och under inloggningen för den som kom från en lobby.
+
+- **Bolaget tas ur adressen, aldrig ur ett fält.** `registreringsvag` i `app/logga-in/registrera/vag.ts` bildar länken ur lobbyns egen adress: `/<bolag>` ger det bolaget, och `/lobby` ger Scout, som får spela hos alla. Från andra sidor visas ingen länk. Bolaget går inte att byta efteråt, så sidan säger alltid var kontot gäller.
+- **Ett okänt, pausat eller felskrivet bolag ger ett nej utan formulär.** Det blir aldrig ett konto hos Scout i stället. Sidan och rutten slår upp bolaget med samma `bolaget.ts`. Svarar inte databasen visar sidan *Nya konton är stängda*, och loggen får bara en kod.
+- `skicka.ts` prövar serverns regler före anropet och skickar en gång. Vid ett oklart svar (`okant` och `lagring`) kan kontot vara skapat: då visas en länk till inloggningen, och inget nytt försök görs. Trycker spelaren igen och namnet är upptaget visas samma besked, aldrig *Välj ett annat*: då hade det blivit två konton.
+- Startkrediten sätts av databasen. Den finns varken i begäran, i rutten eller på sidan.
 
 ## Studion
 

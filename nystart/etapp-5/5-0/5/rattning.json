@@ -1,0 +1,33 @@
+{
+  "fynd": 3,
+  "atgardade": [
+    {
+      "id": "agaren:A1",
+      "hur": "lagring ger nu samma besked som ett tappat svar: kontot kan redan vara skapat, med länken Logga in och fokus dit. skicka.ts gör om lagring till okant, så formular.tsx behövde inte ändras, och registreringsfel ger samma text för båda koderna. nekad behåller sitt besked. Prov: feltext.test.ts kräver att lagring aldrig säger att det misslyckades, och skicka.test.ts att sidan får okant"
+    },
+    {
+      "id": "granser:G1",
+      "hur": "Ny lasTillSidan i bolaget.ts fångar felet, loggar bara koden och svarar fel. Sidan visar då Nya konton är stängda med status 200. lasRegistreringsbolag kastar fortfarande, så rutten svarar 503 som förut. Prov: bolaget.test.ts kastar ett fel med ett värdnamn och kräver en logg med bara koden, och startprovet kör den byggda webben mot en databas som inte svarar"
+    },
+    {
+      "id": "granser:G2",
+      "hur": "skicka.ts minns de normaliserade namnen vars försök slutade med okant eller lagring. Är namnet sedan upptaget visas samma besked som vid det oklara svaret, aldrig Välj ett annat. Ett annat namn ger fortfarande upptaget. Prov: ett nytt fall i skicka.test.ts för tappat svar, 502 och 503, och startprovet trycker nu en gång till efter det brutna svaret, mot en riktig databas: 409, samma besked, fortfarande en startkredit"
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Minnet av ett oklart försök finns bara på den öppna sidan. Laddar spelaren om den och försöker igen med samma namn står det att namnet är upptaget. Ska också det täckas behöver registreraSpelare ta emot en nyckel för begäran, som planen redan säger",
+    "Är databasen nere innan något sparats får spelaren också beskedet att kontot kan vara skapat. Koden lagring skiljer inte på före och efter sparandet",
+    "Ett tidigare kvitto säger 32 fall i startprovet och 200 i webben. Nu är det 33 och 203",
+    "Skapa konto från ett spelbord: 5.2 PR 3, enligt planen"
+  ],
+  "andrade_rader_i_delade_filer": [
+    "prov/klick/startat/sidan/start.test.ts: ett andra tryck i fallet om det brutna svaret, och ett nytt fall före det sista",
+    "ytor/webb/texter/fel/konto.ts och ytor/webb/prov/feltext.test.ts: bara raderna om registreringen",
+    "ytor/webb/LAS-MIG.md: två punkter i avsnittet Registreringen"
+  ],
+  "provat_att_provet_kan_falla": "Två tillfälliga fel i skicka.ts, ett i taget: lagring räknas inte som oklart, och minnet av namnet används inte. Provet föll båda gångerna. Koden är återställd",
+  "skarmbilder": "Tagna på portarna 4680 och 4681, på svenska och engelska i 1366 och 390 punkter: beskedet efter lagring, samma besked när namnet sedan är upptaget, och sidan när databasen inte svarar. Rutans text och fokus på Logga in stämde i alla. Allt är stängt",
+  "kontroll": "Hela npm run kontroll är inte körd, efter ledarens avgörande. Körda var för sig, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts ytor/webb (203 av 203) och node --test prov/klick/startat/sidan/start.test.ts (33 av 33, 119 sekunder med bygget). npm run lint föll först på en rad i page.tsx, som är rättad. Inget prov föll. Databasproven i prov/databas och resten av prov/klick körs av CI",
+  "bygg": "npm run bygg är inte kört som eget kommando, efter ledarens avgörande. Startprovet byggde webben och studion med next build, och det gick"
+}

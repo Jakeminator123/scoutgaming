@@ -23,6 +23,7 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/api/halsa` | Säger `klar: true` |
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
+| `/logga-in/registrera?bolag=provbolaget` | Skapa ett spelarkonto hos Provbolaget. Utan `bolag` gäller kontot hos alla spelbolag. *Skapa konto* i lobbyerna leder hit |
 | `/logga-in/roll` | Scouts konto väljer *Chef* eller *Utvecklare* |
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
@@ -170,6 +171,8 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
+- **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
+- **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
 - **Studions steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Stängningen** prövas på det egna: fördelaren, webbens och studions process, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
@@ -206,8 +209,9 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
+| `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
