@@ -6,7 +6,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR`, `kravRoll`, `databasensTid` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `MED_AGARENS_RATT`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
@@ -137,9 +137,11 @@ export class KontoFel extends SakertFel {
 - Adressen har `sslmode=require`, `verify-ca` eller `verify-full`, och certifikatet och värdnamnet prövas alltid. Andra inställningar än `channel_binding` nekas.
 - Högst åtta anslutningar per process.
 - En fråga direkt på poolen har 15 s för satsen och 5 s för ett lås. Förvalen står på rollerna i `roller/01-roller.sql`, inte i adressen. `migrator` har inga, och en egen gräns sätts med `transaktion()`.
+- De gränserna gäller på servern. Försvinner svaret på vägen väntar en fråga för alltid, om inte poolen har `svarMs`. En transaktion kan ta två sådana väntningar: satsen och dess `ROLLBACK`.
 
 ## Det mappen aldrig gör
 
 - En tjänst installerar aldrig schemat. Den anropar `kravSchema()` med de versioner den behöver. Den startar inte om en saknas eller kördes från en annan text.
+- En tjänst startar inte heller med fel roll. `kravRoll()` prövar både inloggningen och rollen som gäller just nu, så en `SET ROLE` räcker inte.
 - Adresser, lösenord och salt skrivs aldrig ut och ligger aldrig i en fil. Det första kontots lösenord läses från standard in.
 - Mappen innehåller inga regler för pengar, bord eller konton utöver databasens egna spärrar.

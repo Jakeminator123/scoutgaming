@@ -11,7 +11,8 @@ import { skapaPool } from '@scout/grund-databas';
 import { stadaDoda, VARD } from './kluster.ts';
 import { rensadMiljo } from './miljo.ts';
 
-type Besked = { migrator: string; webb: string; studio: string; ca: string };
+const ROLLER = ['migrator', 'webb', 'studio', 'dealerworker'] as const;
+type Besked = Record<(typeof ROLLER)[number] | 'ca', string>;
 
 /** Startar programmet som en annan process gör, med en egen tillfällig mapp så att klustret syns. */
 async function startaProgrammet(t: TestContext) {
@@ -53,8 +54,8 @@ const svarar = (port: number): Promise<boolean> =>
 
 test('beskedet har en adress per roll på den egna datorn, och databasen har grundschemat', async (t) => {
   const { besked, meddelanden, utdata, bryt } = await startaProgrammet(t);
-  assert.deepEqual(Object.keys(besked).sort(), ['ca', 'migrator', 'studio', 'webb']);
-  for (const roll of ['migrator', 'webb', 'studio'] as const) {
+  assert.deepEqual(Object.keys(besked).sort(), ['ca', 'dealerworker', 'migrator', 'studio', 'webb']);
+  for (const roll of ROLLER) {
     const { hostname, username } = new URL(besked[roll]);
     assert.deepEqual({ hostname, username }, { hostname: '127.0.0.1', username: roll });
     const pool = skapaPool({ adress: besked[roll], ca: besked.ca, max: 1 });
@@ -69,7 +70,7 @@ test('beskedet har en adress per roll på den egna datorn, och databasen har gru
   await bryt();
   assert.equal(meddelanden.length, 1, 'ett enda meddelande');
   assert.ok(!utdata().includes('postgresql:'), 'ingen adress i utdata');
-  for (const roll of ['migrator', 'webb', 'studio'] as const) assert.ok(!utdata().includes(new URL(besked[roll]).password), 'inget lösenord i utdata');
+  for (const roll of ROLLER) assert.ok(!utdata().includes(new URL(besked[roll]).password), 'inget lösenord i utdata');
 });
 
 test('när kanalen bryts slutar processen, och varken servern eller klustrets mapp är kvar', async (t) => {

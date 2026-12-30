@@ -1,0 +1,29 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "en:F3-1",
+      "hur": "Stämmer. Så snart koden har svarat eller fallit är slutet bestämt, och då bryts avbryt. privat är bundet till den signalen, så ett nytt anrop nekas innan det rör disken. Det räcker inte för ett anrop som redan pågår: det kan skapa mappen efter tömningen. Därför väntas de in före tömningen, högst 20 s. Slutar de inte blir det Hanger, som för en kod som inte slutar: raden står öppen och nästa start tömmer. Också mapp.plats nekar efteråt, för hämtas jobbet igen har mappen samma namn. lamnaUt ingår inte längre i det som koden får: den tar ingen avbryt och hör till en webbserver. grund/filer är inte ändrad. Två nya prov i forsok.test.ts: en gren som är kvar när koden faller och när den svarar klart, och ett anrop som aldrig slutar. LAS-MIG.md har regeln, och säger att en jobbkod ska vänta in allt den startar."
+    },
+    {
+      "id": "en:F3-2",
+      "hur": "Stämmer. Gränsen ligger i poolen och inte i markDatabasen: en fråga direkt på poolen lånar en anslutning som omslaget inte kan lämna tillbaka, så varje tyst fråga hade tagit en av de åtta platserna för gott. skapaPool har fått valet svarMs, som sätter drivrutinens egen klocka (query_timeout, som den gamla workern hade). Den skickas aldrig till servern. Bara dealerworkern använder valet, med 18 s: mer än rollens 15 s för en sats, och satsen och dess ROLLBACK ryms i de 40 s som ett avslut får ta. Nytt prov tyst.test.ts med riktig PostgreSQL bakom en mellanhand som slutar svara utan att stänga: mitt i ett jobb blir jobbet köat igen, mappen tömd och raden svarad, och i vilan loggas ko_fel och nästa jobb blir klart. Ett prov i pool.test.ts för valet, och ett i program.test.ts för talet. Hela programmet med 18 s är dessutom kört en gång på samma sätt, för hand: ko_fel efter omkring 40 s, sedan blev jobbet klart. Det finns inget fast prov av att program.ts skickar in valet, för det hade tagit 40 s varje gång."
+    }
+  ],
+  "avvisade": [],
+  "provat_att_de_faller": "Fem ändringar i koden, en åt gången, och filerna är återställda med samma innehåll. Var och en fällde minst ett av de nya proven: avbryt bryts inte när koden har slutat, pågående anrop väntas inte in, mapp.plats utan spärren, lagret obundet, och poolen utan svarMs.",
+  "andrade_filer": [
+    "tjanster/dealerworker: typer.ts, forsok.ts, program.ts, LAS-MIG.md, prov/forsok.test.ts, prov/program.test.ts och prov/tyst.test.ts (ny)",
+    "grund/databas: typer.ts (svarMs i Poolval), pool.ts (en rad som prövar talet och en som skickar det till drivrutinen, med kommentar), LAS-MIG.md (en punkt under Poolen), prov/pool.test.ts (ett prov)"
+  ],
+  "delade_filer": "Inga nya rader i granser.json, package.json, package-lock.json, prov/klick eller prov/databas. De tidigare raderna står i del-stommen.json, del-programmet.json och hopsattning.json.",
+  "kvar_for_ledaren": [
+    "Att avgöra: ska webben och spelservern också ha svarMs? De har samma brist i dag: försvinner svaret på vägen väntar frågan för alltid. Förvalet är oförändrat, så inget ändras för dem av den här leveransen.",
+    "Till alla som skriver en jobbkod (6.3-2, 6.4-1 och framåt): vänta in allt som startas. avbryt är brutet när las och spara körs, så de får bara skriva rader och aldrig pröva avbryt eller använda privat.",
+    "Leveransen är större än planens gräns på 1 500 rader, se hopsattning.json. Rättningen lade till omkring 250, mest prov.",
+    "Leveransen är två commits enligt planen: först grund/jobb med raden i granser.json, sedan resten.",
+    "Uppdraget angav en annan modell på commitens sista rad. Raden nämner den modell som gjorde rättningen."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande för ledet. I stället, från repots rot, efter den sista ändringen i koden: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, alla slutkod 0. node prov/databas/kor.ts tjanster/dealerworker grund/jobb grund/databas: 421 av 421 i 39 filer. node verktyg/prov.ts prov/databas: 41 av 41. node verktyg/prov.ts prov/klick/startprogram: 13 av 13. node verktyg/prov.ts verktyg: 139 av 140 gröna, inget rött, ett överhoppat som köraren godtar. Proven i prov/klick/startat är inte körda om efter rättningen.",
+  "bygg": "Inte kört, enligt ledarens avgörande: inget i leveransen byggs för webben."
+}

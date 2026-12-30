@@ -1,0 +1,44 @@
+{
+  "filer": [
+    "tjanster/dealerworker/miljo.ts",
+    "tjanster/dealerworker/logg.ts",
+    "tjanster/dealerworker/mapp.ts",
+    "tjanster/dealerworker/prov/miljo.test.ts",
+    "tjanster/dealerworker/prov/logg.test.ts",
+    "tjanster/dealerworker/prov/mapp.test.ts"
+  ],
+  "prov": { "fall": 30, "grona": 30, "roda": [] },
+  "kommandon": [
+    "node --test på delens tre provfiler: 30 av 30 gröna på Windows (Node 24) och 30 av 30 på Linux (Node 22, samma dator)",
+    "npm run typer, npm run lint, npm run granser, npm run form: gröna",
+    "node verktyg/prov.ts tjanster/dealerworker: 61 av 62. prov/program.test.ts föll efter 276 s. Filen hör till delen programmet, som byggdes samtidigt. Orsaken är inte utredd här, och provet är inte kört om."
+  ],
+  "brutet_med_flit": {
+    "hur": "En spärr i taget bröts i en tillfällig kopia utanför repot, som är borttagen. 45 av 45 ger rött. Första varvet släppte igenom en: att jobbets mapp prövas i plats. Provet för en tömd mapp fick ett fall till, och spärren gav sedan rött. Ett annat brott (diskfel i plats) föll först på tidsgränsen och kördes om med ett riktigt fall.",
+    "mapp.ts": 27,
+    "miljo.ts": 9,
+    "logg.ts": 9
+  },
+  "avvikelser": [
+    "Startfel (miljo.ts) är en ny felklass med kod och en text som får visas. Den bär miljo, mapp_upptagen, mapp_frammande och lagring. Planen nämner koderna men ingen klass.",
+    "plats prövar varje led med lstat innan nästa skapas, i stället för den verkliga sökvägen efteråt. Då skapas inget på andra sidan av en länk. Därför nekas också en länk som stannar i mappen. Den verkliga sökvägen till DEALERWORKER_MAPP läses en gång vid start.",
+    "Finns något i jobb/ men ingen fil arbetare nekas starten (mapp_frammande). Annars hade en variabel som pekar på någon annans mapp kunnat radera mappar med uuid som namn. Följd: tas bara filen arbetare bort måste jobb/ tömmas för hand.",
+    "Efter slapp svarar tom nej och oppna nekar, eftersom en annan process då kan äga mappen.",
+    "Omförsöken vid tömning är egna (högst cirka 0,7 s). De som finns i Nodes rm gångrar sig för varje mapp ned: en låst mapp på nivå 1 tog 3,5 s, och på nivå 4 var den inte klar efter över en minut.",
+    "En abstrakt adress fungerar i Node på Linux, provat med två processer. Adressen på den egna datorn används bara på andra system och är inte provad.",
+    "En mapp på en nätverksplats (två snedstreck först) nekas som inte full sökväg.",
+    "miljo.ts prövar sökvägarna som text. En länk som leder in i repot syns inte där.",
+    "Omfång: 256 rader kod (skattat 230) och 454 rader prov."
+  ],
+  "till_hopsattningen": [
+    "prov/program.test.ts måste köras om och bli grön: se kommandon.",
+    "Under arbetet stoppade den här delen av misstag en process som hörde till delen programmet: en provkörning av tjanster/dealerworker med programmets spion.mjs, cirka 18:03 den 30 december. Filtret över processer var för brett. Ett rött eller avbrutet resultat från den körningen säger inget om koden. Ett provkluster kan ha blivit kvar, både som process och som mapp i programmets tillfälliga mapp.",
+    "Den här delens och slingans kopior för brutna spärrar låg en stund i samma tillfälliga mapp. Slingans filer fanns kvar när det upptäcktes, och bara den här delens två poster togs bort. Slingans lista hade då stannat vid brott 8, så den körningen bör göras om eller bekräftas.",
+    "logg.ts lämnar raden utan radslut. program.ts använder console.log, så det stämmer.",
+    "program.ts lägger fillagrets mellanlager i hamtat i DEALERWORKER_MAPP. mapp.ts rör det inte. Filer om en person kan alltså ligga kvar där efter att jobbets mapp är tömd och raden är svarad, till nästa start. Avgör om det ska ligga i jobbets mapp eller tömmas per jobb."
+  ],
+  "till_ledaren": [
+    "Till 6.4-F4: den abstrakta adressen gäller inom en container. Två containrar som delar disk ser inte varandras spärr, så tjänsten får bara ha en instans, också under en utrullning.",
+    "Till 6.3-2: raderingen av en person måste räkna med fillagrets mellanlager, se till_hopsattningen."
+  ]
+}

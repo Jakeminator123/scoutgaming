@@ -52,6 +52,8 @@ export type Lagringskod =
   | 'saknar_tabell'
   /** kravSchema(), ger 503 */
   | 'saknar_schema'
+  /** kravRoll(), ger 503 */
+  | 'fel_roll'
   /** Stängd transaktion eller fel pool, ger 503 */
   | 'ogiltig_transaktion'
   /** Nästlat arbete vill ha mer än det yttre tog, ger 409 */
@@ -68,6 +70,11 @@ export interface Poolval {
   ca?: string;
   max?: number;
   namn?: string;
+  /**
+   * Så länge väntar datorn på svaret till en fråga. Sedan faller frågan, och anslutningen byts ut om den inte svarar på
+   * ROLLBACK heller. Utan den väntar en fråga för alltid när svaret försvinner på vägen: rollens gränser gäller på servern.
+   */
+  svarMs?: number;
 }
 
 /** Delarna av en adress som får visas. Lösenordet finns aldrig med. */

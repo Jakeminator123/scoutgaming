@@ -115,9 +115,11 @@ test('tas jobbet ifrån arbetaren samtidigt väntar öppningen och ger forlorat'
   const id = await laggInJobb(db.admin, 831);
   const v: Varld = { admin: db.admin, worker: db.som('dealerworker') };
   const hamtat = await ta(v);
+  // vanta tar poolen och går in i transaktionen som redan är öppen på den.
+  const andra = db.som('dealerworker');
   await medHallen(
-    db.som('dealerworker'),
-    (tx) => vanta(tx, hamtat, NU),
+    andra,
+    () => vanta(andra, hamtat, NU),
     async (_, slut) => {
       const oppning = assert.rejects(oppnaMapp(v.worker, hamtat, NU), medKod('forlorat'));
       await vantarPaRad(v.admin);

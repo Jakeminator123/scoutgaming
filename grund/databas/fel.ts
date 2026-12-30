@@ -7,6 +7,7 @@ const STATUS: Readonly<Record<Lagringskod, Lagringsstatus>> = {
   upptaget: 423,
   saknar_tabell: 503,
   saknar_schema: 503,
+  fel_roll: 503,
   ogiltig_transaktion: 503,
   laseskalering: 409,
   otillganglig: 503,

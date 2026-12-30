@@ -167,6 +167,15 @@ test('en fråga direkt på poolen har samma tidsgränser som en transaktion', as
   }
 });
 
+test('med svarMs faller en fråga som inte får svar i tid, i stället för att vänta på servern', async (t) => {
+  const db = await nyProvdatabas(t, { tom: true });
+  const pool = oppna(t, db, { max: 1, svarMs: 500 });
+  await assert.rejects(pool.query('SELECT pg_sleep(5)'), /timeout/);
+  await assert.rejects(transaktion(pool, (tx) => tx.query('SELECT pg_sleep(5)')), /timeout/);
+  assert.equal((await pool.query('SELECT 1')).rowCount, 1, 'platsen i poolen är ledig igen');
+  for (const svarMs of [0, -1, 1.5, Number.NaN]) assert.throws(() => skapaPool({ adress: db.adress('spelserver'), svarMs }), /svarMs/, String(svarMs));
+});
+
 test('int8 blir ett säkert tal eller ett fel, och numeric blir text', async (t) => {
   const pool = oppna(t, await nyProvdatabas(t, { tom: true }));
   const { rows } = await pool.query(`SELECT 9007199254740991::int8 AS storst, (-9007199254740991)::int8 AS minst,

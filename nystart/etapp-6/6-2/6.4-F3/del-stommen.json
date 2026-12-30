@@ -1,0 +1,57 @@
+{
+  "filer": [
+    "grund/jobb/mappar.ts", "grund/jobb/ko.ts", "grund/jobb/index.ts", "grund/jobb/LAS-MIG.md", "grund/jobb/prov/mappar.test.ts",
+    "grund/databas/rollkrav.ts", "grund/databas/fel.ts", "grund/databas/typer.ts", "grund/databas/index.ts", "grund/databas/LAS-MIG.md",
+    "grund/databas/prov/rollkrav.test.ts", "grund/databas/prov/fel.test.ts",
+    "tjanster/dealerworker/package.json", "tjanster/dealerworker/typer.ts", "tjanster/dealerworker/LAS-MIG.md", "tjanster/dealerworker/prov/hjalp.ts",
+    "granser.json", "package-lock.json", "prov/klick/package.json"
+  ],
+  "prov": {
+    "fall": 350,
+    "grona": 350,
+    "roda": [],
+    "korda": [
+      "node prov/databas/kor.ts grund/jobb: 76 av 76 gröna, varav 7 nya i mappar.test.ts",
+      "node prov/databas/kor.ts grund/databas: 274 av 274 gröna, varav 3 nya i rollkrav.test.ts och en ny rad i fel.test.ts",
+      "node verktyg/prov.ts verktyg: 140 prov, 139 gröna, 0 röda, 1 överhoppat. Köraren godtar bara ett överhoppat prov, det i repo.test.ts som läser commits i en PR, och den klagade inte. Räknas inte in ovan",
+      "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: utan fel. npm run granser föll första gången på en fil i prov/klick som en annan del inte hade skrivit än",
+      "npm ci --dry-run: låsfilen stämmer med paketen",
+      "node verktyg/prov.ts <mapp> kördes inte för grund/jobb och grund/databas: köraren kor.ts kör samma prov mot ett gemensamt kluster",
+      "Hela npm run kontroll kördes inte"
+    ],
+    "brutna_med_flit": [
+      "I en tillfällig kopia, en i taget. Orörd kod var grön i samma kopia",
+      "FOR SHARE borttaget i oppnaMapp: 'tas jobbet ifrån arbetaren samtidigt' föll",
+      "Beviset bytt mot bara jobbets id: 'ett jobb som inte är arbetarens', 'ett förlorat jobb öppnar inte' och 'tas jobbet ifrån' föll",
+      "greatest borttaget i svaraTom: 'en klocka som går efter' föll",
+      "cleared_at töms inte när raden öppnas igen: 'raden öppnas, svaras och öppnas igen' föll",
+      "svaraTom skriver också på en svarad rad: samma prov föll",
+      "kravRoll prövar bara current_user, och bara session_user: 'en roll som är bytt med SET ROLE' föll båda gångerna",
+      "now() i stället för clock_timestamp(): 'databasens tid' föll",
+      "fel_roll med status 409: 'varje felkod ur databasen' föll"
+    ]
+  },
+  "delade_filer": [
+    "granser.json, aldrig_i_webblasaren, en ny rad efter \"grund/jobb/utfarda.ts\": \"grund/jobb/mappar.ts\",",
+    "prov/klick/package.json, devDependencies, en ny rad efter @scout/grund-databas: \"@scout/grund-jobb\": \"0.0.0\",",
+    "package-lock.json, prov/klick: samma rad",
+    "package-lock.json, tjanster/dealerworker: dependencies får \"@scout/grund-databas\", \"@scout/grund-filer\" och \"@scout/grund-jobb\", och ett nytt stycke devDependencies med \"@scout/prov-databas\" och \"@scout/prov-fixtur\", alla \"0.0.0\"",
+    "tjanster/dealerworker/package.json: samma fem rader"
+  ],
+  "avvikelser": [
+    "MITT och mitt i grund/jobb/ko.ts är nu export, så att oppnaMapp använder samma bevis och inte en kopia. De släpps inte ut genom index.ts.",
+    "oppnaMapp låser jobbets rad med FOR SHARE. Planen nämner inget lås, men utan det kan en rad öppnas för ett jobb som någon annan just tar.",
+    "typer.ts har också listorna HANDELSER och LOGGKODER, eftersom loggen prövar fälten när den kör. Loggkod är köns felkoder, databasens koder och fyra skäl till en nekad start: miljo, klocka, mapp_upptagen, mapp_frammande.",
+    "Felet från kravRoll säger vilken roll som krävs, aldrig vilken som användes."
+  ],
+  "till_hopsattningen": [
+    "Första committen, före resten: granser.json, grund/jobb/mappar.ts, grund/jobb/ko.ts, grund/jobb/index.ts, grund/jobb/LAS-MIG.md och grund/jobb/prov/mappar.test.ts. Den behöver inget annat ur leveransen.",
+    "Resten av delens filer hör till den andra committen.",
+    "tjanster/dealerworker/LAS-MIG.md är skriven mot planen och de andra delarnas filer medan de byggdes. Läs den en gång till mot den färdiga koden.",
+    "latt-bord.test.ts körs nu av prov/databas/kor.ts, eftersom paketet har fått @scout/prov-databas."
+  ],
+  "till_ledaren": [
+    "Skillnad mot plan-6-2.md: @scout/grund-jobb har tre dörrar till, oppnaMapp, svaraTom och lasOppnaMappar, och @scout/grund-databas har kravRoll, databasensTid och felkoden fel_roll (503).",
+    "svaraTom gör ingenting när raden redan är svarad eller aldrig har öppnats. Raderingen (6.3-2) kan därför lita på en öppen rad, men inte på att en saknad rad betyder att mappen har prövats."
+  ]
+}
