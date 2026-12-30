@@ -173,16 +173,19 @@ export async function egenScen(
   const nyRad = async (sql: string, varden: readonly unknown[]): Promise<string> =>
     (await v.admin.query<{ id: string }>(`${sql} RETURNING id`, varden)).rows[0]!.id;
   const { scen1 } = ID.scener;
+  // Kopian tar alla kolumner ur raden som fixturens första scen pekar på, och byter bara det som står i andrat.
+  // En ny kolumn i tabellen fäller då inte hjälpen.
+  const kopia = (tabell: string, pekare: string, andrat: string): string =>
+    `INSERT INTO ${tabell}
+     SELECT (jsonb_populate_record(NULL::${tabell}, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid()) || ${andrat})).*
+     FROM ${tabell} r JOIN studio.scene_versions s ON s.${pekare} = r.id WHERE s.scene_id = $1 AND s.version = 1`;
   const backgroundId = await nyRad(
-    `INSERT INTO studio.backgrounds (label, asset_id, licence, source, light)
-     SELECT 'Egen bakgrund', b.asset_id, b.licence, b.source, b.light FROM studio.backgrounds b
-     JOIN studio.scene_versions s ON s.background_id = b.id WHERE s.scene_id = $1 AND s.version = 1`,
+    kopia('studio.backgrounds', 'background_id', "jsonb_build_object('label', 'Egen bakgrund')"),
     [scen1],
   );
   const tableDesignId = await nyRad(
-    `INSERT INTO studio.table_designs (label, table_shape, felt, surface, shoe, drawer, measures)
-     VALUES ('Eget bord', $1, 'filt-1', 'yta-1', 'sko-1', 'lada-1', '{}')`,
-    [u.bordsform ?? 'form-1'],
+    kopia('studio.table_designs', 'table_design_id', "jsonb_build_object('label', 'Eget bord', 'table_shape', $2::text)"),
+    [scen1, u.bordsform ?? 'form-1'],
   );
   const sceneId = await nyRad("INSERT INTO studio.scenes (label, created_by) VALUES ('Egen scen', $1)", [ID.konton.scout]);
   await v.admin.query(
