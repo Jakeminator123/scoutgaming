@@ -40,7 +40,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Bara den egna datorn.** Kommandot nekar en annan värd än `localhost` och `127.0.0.1`, en annan roll än `studio`, `production` och en filmapp i repot.
 - **Svaret är en rad per sak:** *inlagd*, *fanns redan* eller *saknas* med skälet. Ett rum som saknas är inget fel, och resten läggs in.
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
-- **Annat innehåll på samma id stoppar kommandot.** Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
+- **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
 - Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInStartinnehall`.
