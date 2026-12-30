@@ -327,6 +327,11 @@ export const MATRIS: Matris = {
     studio: { SELECT: true },
     dealerworker: { SELECT: true, INSERT: true, UPDATE: ['cleared_at'] },
   },
+
+  // ==== Etapp 6: raderingens spärr (066) ====
+
+  // Vyn har också filerna som scene_files döljer. Bara den som låser scener och begär bort filer läser den.
+  'studio.locked_scene_assets': { studio: { SELECT: true } },
 };
 
 /** Databasens funktioner. EXECUTE är borttaget från PUBLIC, så en funktion utan rad är stängd. En tom lista säger det rent ut. */

@@ -134,6 +134,7 @@
 
     "studio.assets": { "agare": "grund/filer", "lasare": ["innehall/*"] },
     "studio.scene_files": { "agare": "grund/filer", "lasare": ["grund/publicering", "innehall/scener"] },
+    "studio.locked_scene_assets": { "agare": "grund/filer", "lasare": [] },
     "studio.upload_permits": { "agare": "grund/filer", "lasare": [] },
     "studio.persons": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },

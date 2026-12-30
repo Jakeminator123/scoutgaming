@@ -264,7 +264,8 @@ test('kommandot nekar allt utom den egna datorn och en mapp utanför repot', asy
   for (const plats of [mapp, dirname(iRepot)]) assert.ok(!(await readdir(plats)).includes('filer'), 'inget skrevs');
 });
 
-test('kommandot säger till om kontot inte finns, och läser mappen med bilder ur miljön', async (t) => {
+/** En riktig databas där kontot finns, och det som kommandot behöver för att nå den. */
+async function riktig(t: TestContext) {
   const databas = await nyProvdatabas(t);
   await laggInFixtur(databas.admin);
   const mapp = await tillfallig(t);
@@ -272,6 +273,21 @@ test('kommandot säger till om kontot inte finns, och läser mappen med bilder u
   await writeFile(certifikat, databas.ca);
   const miljo = { SCOUT_STUDIO_ADRESS: databas.adress('studio'), NODE_EXTRA_CA_CERTS: certifikat };
   const med = (konto: string) => ['--filer', join(mapp, 'filer'), '--konto', konto];
+  return { databas, mapp, miljo, med };
+}
+
+test('kommandot säger vilken version som saknas i en databas från före raderingens spärr', async (t) => {
+  const { databas, miljo, med } = await riktig(t);
+  // Som en databas som är installerad till och med 061. Listan är fast, så provet stänger av spärren.
+  await databas.admin.query(`DROP VIEW studio.locked_scene_assets;
+    ALTER TABLE ops.schema_migrations DISABLE TRIGGER USER; DELETE FROM ops.schema_migrations WHERE version = 66;
+    ALTER TABLE ops.schema_migrations ENABLE TRIGGER USER`);
+  const { kod, ut } = kommando(med(ID.konton.scout), miljo);
+  assert.deepEqual([kod, ut.trim()], [1, 'Schemat saknar version 066. Kör installationen.']);
+});
+
+test('kommandot säger till om kontot inte finns, och läser mappen med bilder ur miljön', async (t) => {
+  const { mapp, miljo, med } = await riktig(t);
 
   const okant = kommando(med('00000000-0000-4000-8000-0000000000ff'), miljo);
   assert.deepEqual([okant.kod, okant.ut.trim()], [1, 'Kontot finns inte i databasen. Inget lades in.']);

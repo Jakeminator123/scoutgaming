@@ -7,12 +7,15 @@ import type { Filpost, Slag } from './format.ts';
 export type Blobval = { nyckel: string; abortSignal: AbortSignal };
 export type Blobobjekt = { url: string; pathname: string; contentType: string; size: number };
 
-/** De fyra anrop vi använder. head och get ger null när filen saknas. put skriver aldrig över och lägger aldrig till i namnet. */
+/**
+ * De fyra anrop vi använder. head och get ger null när filen saknas, och del godtar att den gör det. put skriver aldrig
+ * över och lägger aldrig till i namnet. livslangdSek är hur länge andra får spara en kopia. Utan den gäller leverantörens förval.
+ */
 export interface BlobKlient {
   put(
     pathname: string,
     innehall: Uint8Array | ReadableStream<Uint8Array>,
-    val: Blobval & { access: 'private' | 'public'; contentType: string },
+    val: Blobval & { access: 'private' | 'public'; contentType: string; livslangdSek?: number },
   ): Promise<Omit<Blobobjekt, 'size'>>;
   head(pathname: string, val: Blobval): Promise<Blobobjekt | null>;
   get(
@@ -55,10 +58,23 @@ export type PrivatLager = {
   medProvadFil<T>(post: Filpost, gor: (fil: FileHandle) => Promise<T>, avbryt?: AbortSignal): Promise<T>;
   /** Prövar inte behörighet. Den som anropar gör det först och läser posten ur registret, aldrig ur adressen. */
   lamnaUt(post: Filpost, begaran: Request): Promise<Response>;
+  /**
+   * Går inte att ångra. Prövar inte behörighet, det gör den som anropar begarRadering, och inte om filen används, det gör
+   * begarRadering. En fil vars store är något annat än blob ger ogiltigt utan anrop. Här ser den annars ut att vara borta.
+   * Tar filen och kopian i den egna processens cache, och läser sedan att filen är borta. En fil som redan är borta är inget fel.
+   */
+  taBort(fil: Pick<Fil, 'path' | 'store'>, avbryt?: AbortSignal): Promise<void>;
 };
 
-/** Tar en Fil och inte en Filpost, så att en persons fil nekas innan leverantören anropas. */
-export type PubliktLager = { spara(fil: Fil, innehall: Uint8Array): Promise<{ url: string }> };
+export type PubliktLager = {
+  /**
+   * Tar en Fil och inte en Filpost, så att en persons fil nekas innan leverantören anropas. En dealers filer får kort
+   * livslängd, om den som sparar inte säger att dealern saknar person.
+   */
+  spara(fil: Fil, innehall: Uint8Array, val?: { dealerUtanPerson?: boolean }): Promise<{ url: string }>;
+  /** Som i det privata lagret, men för store public och utan cache. En sökväg under personer nekas: den filen ligger aldrig här. */
+  taBort(fil: Pick<Fil, 'path' | 'store'>, avbryt?: AbortSignal): Promise<void>;
+};
 
 // Registret ------------------------------------------------------------------------------------------------------
 

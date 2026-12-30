@@ -244,6 +244,11 @@ BEGIN
   -- Beviset för att leverantören har raderat det köpta. Det skrivs en gång.
   GRANT UPDATE (provider_erased_at, provider_erasure) ON studio.purchases TO studio, dealerworker;
 
+  -- ==== Etapp 6: raderingens spärr (066) =======================================================================
+
+  -- Bara studion låser scener och begär bort filer. Webben behöver aldrig veta om en dold fil används.
+  GRANT SELECT ON studio.locked_scene_assets TO studio;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

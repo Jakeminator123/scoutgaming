@@ -18,8 +18,8 @@ import { laggInScen } from './startinnehall/scener.ts';
 
 const SA_HAR = 'Skriv: node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> [--bilder <mapp>]';
 const EGNA_DATORN = ['localhost', '127.0.0.1'];
-/** Tabellerna och scenytan. */
-const SCHEMA = [1, 60];
+/** Tabellerna, scenytan och raderingens spärr. */
+const SCHEMA = [1, 60, 66];
 
 /** Raderna som kommandot skriver ut. Poolen har rollen studio. */
 export async function laggInStartinnehall(val: {
