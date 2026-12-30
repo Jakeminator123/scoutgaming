@@ -1,12 +1,12 @@
 # Dörrarna mellan stegen i etapp 4
 
-Skriven 29 december 2026, rättad 30 december mot kvittona från de byggda stegen, mot ägarens svar och mot ledarens avgöranden för scen och bolag. Den här filen gäller före `plan-3.md` till `plan-7.md`. Planerna är rättade mot den. Finns koden redan (steg 1, steg 2 och steg 7 del 0a, B och C, som ligger på `main`) vinner koden.
+Skriven 29 december 2026, rättad 30 december mot kvittona från de byggda stegen, mot ägarens svar och mot ledarens avgöranden för scen och bolag. Den här filen gäller före `plan-3.md` till `plan-7.md`. Planerna är rättade mot den. Finns koden redan (steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C, som ligger på `main`) vinner koden.
 
 **Slutsats**
 
 - Dörrarna går ihop. Inget anrop går åt fel håll, och de ställen där två paket inte får läsa varandra är lösta med ett argument, en vy eller en trigger.
-- Steg 1, steg 2 och steg 7 del 0a, B och C ligger på `main`. De sexton ändringarna i steg 1 och de fyra i steg 2 är gjorda (avsnitt 6).
-- Steg 3, steg 4 konton och fildelen av steg 5 byggs samtidigt nu, i arbetskopior. Därefter går publiceringen, steg 6 och resten av steg 7 i tur och ordning in i `main`. Mycket av koden kan skrivas tidigare.
+- Steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C ligger på `main`. De sexton ändringarna i steg 1 och de fyra i steg 2 är gjorda (avsnitt 6).
+- Publiceringen och steg 6 byggs nu i arbetskopior. Därefter går resten av steg 7 in i `main`. Mycket av koden kan skrivas tidigare.
 - Alla filer som flera steg rör skrivs bara av ledaren, ett steg i taget.
 - Kritiken är inarbetad: 33 fynd, varav 32 har ändrat dörrarna eller planerna och ett är avvisat. Det största står i 2.15.
 - Signaturerna nedan är typkontrollerade mot varandra, också efter kritiken, med 15 anrop som ska nekas (till exempel en läsning utan bevis och en publicering med egna tal). Databasens nya spärr på belopp är provad i PGlite. Ändringarna 30 december är inte typkontrollerade så: flera bolag i `tilldelaScen`, `declare` i felklasserna, och bolagets val av bakgrund och bord, som del D i steg 5 lägger till i publiceringens dörr (2.9).

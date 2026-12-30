@@ -3,7 +3,7 @@
 **Slutsats: planerna går att bygga efter, och 69 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: publiceringen och spelbordet byggs i arbetskopior.
 
 - Detaljerna står i [dorrar.md](dorrar.md) och `plan-3.md` till `plan-7.md`. Säger de olika gäller `dorrar.md`. Svaret på varje fynd står i `slut.json`.
-- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-5-filer/` och `steg-7-a/`.
+- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-4-bolag/`, `steg-5-filer/` och `steg-7-a/`.
 
 ## Läget 30 december 2026
 
@@ -15,13 +15,13 @@
 | **5 start, A och B** (filerna, `grund/filer`) | 5 av 15 | På `main` (#1356). |
 | **3 Plånboken** (`grund/planbok`) | 15 | På `main` (#1364). |
 | **4 del 0 och A till C** (konton, `grund/konton`) | 8 av 15 | På `main` (#1359). |
-| **4 del D och E** (bolagen) | 7 av 15 | Byggs i en arbetskopia. |
-| Resten av **5** (publiceringen, del C till F) | 10 av 15 | Efter bolagen. |
+| **4 del D och E** (bolagen) | 7 av 15 | På `main` (#1369). |
+| Resten av **5** (publiceringen, del C till F) | 10 av 15 | Byggs i en arbetskopia. |
 | **6 Spelbordet** | 15 | Del 0, A till D och F byggs mot minneslagret i en arbetskopia. Proven som behöver ett utlagt spel, och stegets PR, väntar på publiceringen. |
 | Resten av **7** | 6 av 10 | Inte påbörjat. |
 
 - **69 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, steg 4, 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
-- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361) och steg 3 (#1364).
+- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361), steg 3 (#1364) och bolagen i steg 4 (#1369).
 - **En röd hemlighetskontroll stoppar inte längre en merge.** Ägaren 30 december: "Koppla bort gitguardian". GitGuardian är ingen obligatorisk check. Blir den röd läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts`. Det som fälldes i steg 1 var kod utan hemligheter: två tilldelningar till `username` och `password` efter varandra, och en nyckel `password` med en variabel som värde.
 
 **En extern granskning 30 december gav arbetet 8,5 av 10 och fem punkter.**
@@ -51,12 +51,12 @@ Fall som inte tas in är strukna med skäl, täcks av ett nytt prov eller hör t
 
 | Omgång | Byggs samtidigt | Börjar när |
 |---|---|---|
-| Inne | Steg 1, steg 2, steg 3, steg 4 konton, steg 5 filer och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
-| B | Steg 4 bolag, sedan steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Bolagen och steg 6 byggs nu i arbetskopior. Läggs om på `main` före sin PR. |
+| Inne | Steg 1, steg 2, steg 3, steg 4, steg 5 filer och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
+| B | Steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Båda byggs nu i arbetskopior. Läggs om på `main` före sin PR. |
 | C | Steg 6 mot databasen. Bredvid: steg 7 del A. | Steg 3 och publiceringen är inne |
 | D | Steg 7: spelservern, avbilden och en hel hand genom kanalen | Steg 6 är inne |
 
-- **In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, steg 3, 4 konton och 5 filer. Kvar, i tur och ordning: 4 bolag, 5 publicering, 6, resten av 7, 8.
+- **In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, steg 3, steg 4 och 5 filer. Kvar, i tur och ordning: 5 publicering, 6, resten av 7, 8.
 - **Gemensamma filer** (`granser.json`, låsfilen, rollfilen, baslinjen) skrivs bara av ledaren. SQL-filen och raderna som hör till den går in i samma commit. Enda undantaget är steg 7 del E, som är ensam då.
 - **Granskas av någon annan än den som skrev:** steg 3 del A och B, steg 4 `aktor`, `skydd`, `forsok` och `krav`, steg 6 del A och D, steg 7 `tilltrade`.
 - **En granskare är förvalet i körfilen.** Utan argumentet `granskare` kör `etapp-4-steg.mjs` en. Pengar och behörighet får två: `granskare: ['granser', 'beteende']`. En tom lista eller ett okänt id stoppar körningen innan något byggs.
@@ -93,7 +93,7 @@ Skattningar, 1 till 5.
 | 2 | Spelaren får ett fel fast insatsen är lagd, och klienten lägger den en gång till. | 3 | 5 | Samma `commandId` ger det sparade svaret. Provet finns i steg 7, och kravet på klienten går till etapp 5. |
 | 3 | En rutt glömmer att pröva vem som frågar. Då kan ett annat bolags pengar synas. | 3 | 5 | Läsningarna kräver ett bevis som bara prövningen ger. En skrivning utan omläsning rullas tillbaka. En ny funktion utan nekat prov fäller provet. |
 | 4 | Det globala låset finns kvar till steg 8 och döljer att ett finare lås saknas. | 4 | 4 | Proven av lås körs också utan det globala låset och ska ses falla. |
-| 5 | Bolagen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordet byggs innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
+| 5 | Publiceringen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordet byggs innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
 
 ## Det ledaren måste avgöra
 

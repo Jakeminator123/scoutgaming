@@ -19,15 +19,15 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | | PR | Det som syns | Väntar på |
 |---:|---|---|---|
 | 1 | **5.0 PR 1 → 6a → 6b** (inne) | Startsidan, visningen med två avdelningar och kartan som bild, knappar och dialoger | Inget |
-| 1 | 5.1 PR 1 → 2 och 2b | Bord, bakgrunder, dealer och kort på provsidan | Måtten (5.1 F9), som ligger på `main` |
-| 2 | **5.0 PR 2** → 2b | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
+| 1 | 5.1 PR 1 och 2b (inne) → 2, och 4a | Bord, bakgrunder, dealer och kort på provsidan, och en hel runda med rörelsepaketets filmer (4a) | Måtten (5.1 F9), som ligger på `main`. 4a väntar på paketintaget (5.1 F14 och F15) |
+| 2 | **5.0 PR 2** → 2b (inne; bolagets provkonto byggs) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
 | 3 | **5.0 PR 3a** → 4 | Inloggning, rollval, studions fem steg i två avdelningar | Etapp 4 steg 3 och 5 |
 | 3 | 5.2 PR 2 | Lobbyn, Scouts och bolagets | 5.0 PR 2b, etapp 4 steg 5 |
 | 3 | 5.1 PR 3a → 5a → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5 |
 | 4 | 5.0 PR 3b och 5 | Nytt lösenord. Skapa konto | 5.0 PR 3a |
 | 4 | 5.3 PR 1 → 2, 4 och 5 → 6 | Chefens ekonomi, bolag och konton. Bolagets spel, rapport och team | 5.0 PR 3a, 5.2 PR 2 |
 | 4 | 5.2 PR 5 | Spelarens profil och historik | 5.0 PR 3a och 6b |
-| 4 | 5.1 PR 3b → 4 och 5b → 7 | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
+| 4 | 5.1 PR 3b → 4b och 5b → 7 | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
 | 4 | 5.1 PR 5d → 5e | Kartan över klippen i studions steg 3, först för läsning, sedan med uppspelning | 5.0 PR 4, 5.1 PR 5a |
 | 5 | 5.2 PR 2b. 5.3 PR 3a → 3b | Två demospel i lobbyn. *Nytt spel* för bolaget, med tre rader med bilder: dealer, bakgrund och bord | `provaRegler` ur etapp 4 steg 6. 5.1 PR 3a och 5a, 5.3 PR 1 |
 | 6 | 5.1 PR 6a → 6b och 8 | En hel hand i studion, med docka och med film | Etapp 4 steg 6 |
@@ -92,7 +92,7 @@ Sannolikhet (S) och påverkan (P), 1 till 5, skattat.
 | Fråga | Ditt svar | Så byggs det |
 |---|---|---|
 | Vilka nivåer och grundklipp ska in från games? | Nivå 1 till 3 är grunden. Fler nivåer och klipp är öppet, och du ser över dem | Inga fasta antal i planer och prov. Härledningen är 5.1 F13 |
-| Ska köpt, genererad film finnas som metod? | Något förbud har aldrig funnits. Det är en metod bland andra | Fälten för metod läggs in nu (5.1 F6 och PR 4). Varje köp kräver ditt ja när det är dags, med skattad kostnad. Det första som köps är skarvprovet T1 och T2, i etapp 6 |
+| Ska köpt, genererad film finnas som metod? | Något förbud har aldrig funnits. Det är en metod bland andra | Fälten för metod läggs in nu (5.1 F6 och PR 4b). Varje köp kräver ditt ja när det är dags, med skattad kostnad. Det första som köps är skarvprovet T1 och T2, i etapp 6 |
 | Är skrivsättet för den läsbara raden rätt? | Ledaren bestämmer | `GIV A2.3-P2H1C1-A2.3` för grundklippet och `GIV A2.3-P2H1C1-A2.3-tappa-kort` för en variant. Raden räknas ur klippets fält och är ett namn för människor, ingen nyckel (5.1 PR 5a) |
 | Ska bakningen av rörelser flytta till Studion? | Ja | Bakningen körs som jobb från Studion, inte i games (etapp 6) |
 | Vad är Sprites 2? | En tjänst som kan ta över rollen som regissör, lik OpenClaw | I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval (5.1 PR 6a). Dörren och minnet byggs efter etapp 6, och vilken tjänst det blir avgörs då |

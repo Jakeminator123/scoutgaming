@@ -6,7 +6,7 @@
 |---|---|
 | Gäller före | `plan-5-0.md` till `plan-5-3.md` i samma mapp |
 | Stämt mot | [etapp 4:s dörrar](../etapp-4/dorrar.md), 29 december 2026 klockan 21.44, och koden för steg 1 och 2 klockan 21.20 |
-| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. Elva leveranser ligger på `main` (30 december): 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F4, F9 och PR 1. 5.1 PR 2b och 5.0 PR 2 och 2b (våg 3, mot konton) byggs. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
+| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. 19 leveranser ligger på `main` (30 december), se del 4. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
 | Underlag 30 december | [studio-och-kort](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och [scen-och-bolag](../malbild/scen-och-bolag.md) |
 | Tal | **Räknat** ur planerna om inget annat står. Inga tal här är mätta i drift |
 
@@ -220,7 +220,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | `visning/utseende/ordlista.ts` | 5.0 PR 1 skapade den. 5.0 PR 2 lägger till ordet *version*. 5.0 PR 4 ger den ett argument för ytan. Förplan 5.1 och 5.3 lägger sina ord i listorna |
 | Rotens `tsconfig.json`, fältet `exclude` | Varje paket med React får egna typinställningar (`tsconfig.json` och skriptet `typer`) och en rad i `exclude`. `visning/utseende` är mönstret. Den som skapar paketet lägger raden |
 | `granser.json` | Ledaren: 5.1 F4 och F6, och raderna för `ytor/*` i 5.0 PR 2 och 4. En byggare får stryka sin egen rad i `vantar` och lägga den namngivna raden i `aldrig_i_webblasaren`. Aldrig samtidigt som del 0 i ett steg i etapp 4 |
-| `package-lock.json` | Den som går in sist kör `npm install` på nytt. Beroenden kommer bara i 5.0 F1 och F2 och 5.1 F1, F2, F3 och F11. Fyra av dem är inne: 5.0 F1 och 5.1 F1 till F3 |
+| `package-lock.json` | Den som går in sist kör `npm install` på nytt. Beroenden kommer bara i 5.0 F1 och F2 och 5.1 F1, F2, F3 och F11. Fem av dem är inne: 5.0 F1 och F2 och 5.1 F1 till F3 |
 | `verktyg/form.ts` | 5.0 PR 2, efter etapp 4 steg 4 |
 | `.github/workflows/ci.yml` | 5.1 F12, efter jobbet `databas` i steg 1 |
 | `spel/blackjack/package.json`, `prov/dorr.test.ts` | 5.1 F6 (`handlingar`, `hand`) och 5.1 PR 6a (`provhand`). Alltid samma commit |
@@ -241,7 +241,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F5, F9, F13, F14a, PR 1 och PR 2b. **Byggs:** 5.1 F14, F15a och F15 (rörelsepaketet), och F5b. **Kvar:** 5.1 A, PR 4a, F10 och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
 | 2 | Steg 1 och 2, som är inne | 5.1 F6 och F12 är inne, och F7 byggs. F8 väntar också på 5.1 F15 | Inget nytt |
 | 3 | Steg 4 är inne. Steg 7 del B är inne | 5.0 PR 2 och PR 2b är inne. Bolagets provkonto, resten av PR 2b, byggs | 404-sidan. Provkontona finns |
-| 4 | Steg 3 och 5 | **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid: 5.2 PR 2 och 5.1 PR 3a | Inloggning, rollval och studions fem steg. Lobbyn |
+| 4 | Steg 3 och 5 | **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid: 5.2 PR 2, 5.1 F11 och PR 3a, och 5.1 F16 när en leverans behöver rörelsepaketets filer i molnet | Inloggning, rollval och studions fem steg. Lobbyn |
 | 4, forts. | – | 5.0 PR 3b och PR 5. 5.3 PR 1, sedan PR 2, 4 och 5, och PR 6 efter 2. 5.2 PR 5. 5.1 PR 3b och PR 5a, sedan PR 4b, 5b, 5c och 5d, sedan PR 5e och PR 7 | Chefens och bolagets sidor. Bord, bakgrunder och film i studion, och kartan över klippen |
 | 5 | Steg 6 del 0 med `provaRegler` | 5.2 PR 0 och PR 2b. 5.3 PR 3a, sedan 3b | Demospel i lobbyn. Bolaget lägger ut ett eget |
 | 6 | Steg 6, och steg 7 del A | 5.1 PR 6a, sedan PR 6b och PR 8 | En hel hand i studion, med docka och med film |
@@ -261,7 +261,7 @@ Som förarbeten räknas också 5.0 PR 2b och 5.1 PR 3a, som inte syns i sig.
 
 | Behöver av etapp 4 | PR:er som syns |
 |---|---:|
-| Inget | 6 |
+| Inget | 7 |
 | Steg 1 till 5 och steg 7 del B | 20 |
 | Också `provaRegler` | 3 |
 | Också hela steg 6 | 3 |
@@ -295,7 +295,7 @@ Räknat efter våg 1, med förarbetena.
 | Spelaren byter bakgrund och bord | Som dockan, och 5.2 PR 6b | 8 |
 | Kartan i studions steg 3 | 5.0 PR 2 → 2b → 3a → 4 → 5.1 PR 5d → 5e, och 5.1 PR 5a före 5d | 6 |
 
-- **5.0 PR 2, 2b och 3a är flaskhalsen.** 27 PR:er väntar på inloggningen (räknat). Den bör ha en egen byggare och gå före allt annat i sin våg.
+- **5.0 PR 3a är flaskhalsen.** 27 PR:er väntar på inloggningen (räknat). Den bör ha en egen byggare och gå före allt annat i sin våg.
 - **Steg 7 i etapp 4 styr första handen**, inte ytorna. 30 av de 40 synliga leveranserna går in utan de stora delarna av steg 6 och 7, och 33 utan steg 7.
 - Lobbyn (5.2 PR 2) är den första sidan med riktiga uppgifter ur databasen. Den kräver ingen inloggning.
 
@@ -325,7 +325,7 @@ Räknat efter våg 1, med förarbetena.
 
 | Sak | Varför |
 |---|---|
-| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och delar av steg 7 ligger på `main` (30 december). Bolagen och spelbordet byggs, och publiceringen återstår. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.0 PR 2 och innan 5.2 PR 0 |
+| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1 till 4, filerna i steg 5 och delar av steg 7 ligger på `main` (30 december). Publiceringen och spelbordet byggs. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.2 PR 0 |
 | Om film med mask går på telefon | Provet är klart på dator, och på en iPhone i det största formatet: bilden är genomskinlig och filmen startar själv ([sidoprov/telefon-resultat.md](sidoprov/telefon-resultat.md)). Kvar att mäta: de två mindre formaten och en enkel Android. Faller det väljs ett annat format, och *Prova egna filmklipp* byggs ändå. Ingenting av filmen stryks utan ägaren |
 | Dockans väg | Sidoprovet är klart: den neutrala dockan går att baka och spela, efter fyra utbytta uttryck. 5.1 F10 gör ändringen |
 | Raderna | Skattade, och totalen räcker som skattning. 5.1 PR 4 är delad i 4a (900) och 4b (950) efter rörelsepaketet. 5.2 PR 3 ligger på gränsen. 5.1 F9 blev 2 700 rader med prov, över riktmärket |

@@ -615,7 +615,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 9. Resten av telefonprovet: de två mindre formaten, 3D-proven och en enkel Android är inte mätta ([sidoprovet](etapp-5/sidoprov/telefon-resultat.md)). *Förval: bygget går vidare på det som är mätt.*
 10. Ska GitHub få en regelsamling där bara ägaren uppdaterar `main`? *Förval: ingenting ändras tills han har svarat.*
 11. Kan nästa rörelsepaket bära handling, mål, nivå och vad ett klipp är gjort ur som fält, och neutrala id:n? I dag läses de ur namnen. *Förval: en tabell i intaget följer paketets namn.*
-12. Koden som byggde rörelsepaketet finns inte i någon fryst kopia av games. Fryser han games en gång till med den, eller ska paketet bära kortplatser och kamera som fält? *Förval: figurmodellen tas in på `dbeffa6`, och ett paket med flyttade kortplatser väntar utanför `main`.*
+12. Koden som byggde rörelsepaketet finns inte i någon fryst kopia av games. Fryser han games en gång till med den, eller ska paketet bära kortplatser och kamera som fält? *Förval: figurmodellen tas in på games `dbeffa6`, som paketet anger som sitt ursprung, och ett paket med flyttade kortplatser väntar utanför `main`.*
 13. Marker, försäkringsmarker och hand 3 och 4 saknas i rörelsepaketet. Kommer de i ett senare paket, eller ska scoutgaming räkna fram hand 3 och 4 själv? *Förval: reservtrappan, där dealern står kvar och eget lager visar resten.*
 14. Ska paketets filmer, frilagda och omkodade, kunna visas för spelare, eller är de förlaga tills scoutgaming filmar dockan själv (5.1 PR 8)? *Förval: förlaga.*
 
