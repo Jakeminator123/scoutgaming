@@ -2,7 +2,7 @@
 //
 // Allt mäts i meter i bordets koordinater (innehall/bord/format.ts), och skärmen i CSS-punkter från ytans övre vänstra hörn.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
-import type { Bord, Fyrhorning, KortId, Kortlage, Plats } from '@scout/innehall-bord/format';
+import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats } from '@scout/innehall-bord/format';
 import type { Bordsscen } from '@scout/innehall-scener/format';
 import type { Scene, Texture, WebGLRenderer } from 'three';
 
@@ -65,6 +65,8 @@ export type Uppspelare = {
   /** Nät, bilder och program i grafikminnet. Noll efter stang(). */
   minne(): number;
   stang(): void;
+  /** Spelar filmer i samma bild som bordet och korten. Kör den efter `klar`. En ny film stänger den förra. */
+  film(val: Filmval): Film;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -141,6 +143,8 @@ export type Ritduk = { width: number; height: number; getContext(slag: '2d'): Pe
 export type Webblasare = {
   readonly devicePixelRatio: number;
   readonly document: { createElement(namn: 'canvas'): Ritduk };
+  requestAnimationFrame(svara: (nu: number) => void): number;
+  cancelAnimationFrame(nr: number): void;
   readonly ResizeObserver: new (svara: () => void) => { observe(del: Rityta): void; disconnect(): void };
   addEventListener(namn: 'resize', svara: () => void): void;
   removeEventListener(namn: 'resize', svara: () => void): void;
@@ -148,3 +152,61 @@ export type Webblasare = {
 
 /** Webbläsarens fönster. Läs det först när något ska ritas, aldrig när filen läses in: Node har det inte. */
 export const webb = globalThis as unknown as Webblasare;
+
+// Filmen. En ruta räknas från 0 i filmens egen bildfrekvens.
+
+export type Filmklipp = {
+  readonly adress: string;
+  readonly bilderPerSekund: number;
+  /** Filmens egna punkter. */
+  readonly bild: { readonly bredd: number; readonly hojd: number };
+  /** Var i kamerans bild filmen ligger, i kamerans punkter. */
+  readonly utsnitt: { readonly x: number; readonly y: number; readonly bredd: number; readonly hojd: number };
+  readonly genomskinlighet: 'gron';
+};
+
+/** Rutorna i filmen, båda med. Ett led börjar i den bild där det förra slutade. */
+export type Filmled = { readonly klipp: Filmklipp; readonly forsta: number; readonly sista: number };
+
+export type Filmhuvud = {
+  /** Det som ritas: ett videoelement eller ett canvas. */
+  readonly bild: unknown;
+  /** Börjar hämta en film som snart ska visas. Bilden ändras inte. Ett huvud som inte hämtar något saknar den. */
+  hamta?(klipp: Filmklipp): void;
+  /** Bilden står stilla på rutan när det är klart. Nekas om filmen inte går att läsa. Utan löfte är det klart genast. */
+  ladda(klipp: Filmklipp, ruta: number): void | Promise<void>;
+  spela(): void;
+  stanna(): void;
+  /** Rutan som syns, eller null när ingen har visats än. */
+  ruta(): number | null;
+  slapp(): void;
+};
+
+export type Filmval = {
+  readonly led: readonly Filmled[];
+  /** Körs två gånger: huvudena turas om. */
+  readonly huvud: () => Filmhuvud;
+  /** Korten i rutan. Samma objekt när inget har ändrats. */
+  kort(led: number, ruta: number): Bordsbild;
+  /** Sista rutan i sista ledet har visats. */
+  klar?(): void;
+};
+
+export type Film = {
+  /** Allt är ritat en gång, och filmen kan starta utan att hacka. */
+  readonly redo: Promise<void>;
+  /** Från början. */
+  spela(): void;
+  /** Stannar på rutan. Klart genast när huvudet laddar genast, annars när löftet är klart. */
+  stall(led: number, ruta: number): void | Promise<void>;
+  stang(): void;
+};
+
+/** Hur grön bakgrunden är: grönt minus det största av rött och blått, 0 till 1. `andel` är hur mycket av bilden som är grönt. */
+export type Gronmatt = { readonly niva: number; readonly spridning: number; readonly andel: number };
+
+/** filmyta.ts. `forbered` laddar upp bilden utan att visa den. `visa` tar huvudets bild som den är nu. */
+export type SkapaFilmyta = (scen: Scene, kamera: Kamera) => Scendel & {
+  forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt): void;
+  visa(huvud: 0 | 1): void;
+};

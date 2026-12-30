@@ -11,6 +11,12 @@ const BORDETS_VAL = [
   { id: 'bakgrund', namn: 'Bakgrund', svar: svaren(FASTA), egenFarg: 'Visa färgen' },
 ] as const satisfies readonly Provval[];
 
+/** Paketfilmen visar att filmens gröna är borta, så där är Studio förvalet. */
+const FILMENS_VAL = [
+  BORDETS_VAL[0],
+  { ...BORDETS_VAL[1], svar: svaren([...FASTA].sort((a, b) => Number(b.id === 'studio') - Number(a.id === 'studio'))) },
+] as const satisfies readonly Provval[];
+
 export const SCENER = [
   {
     id: 'bordet',
@@ -59,6 +65,12 @@ export const SCENER = [
         ],
       },
     ],
+  },
+  {
+    id: 'paketfilmen',
+    namn: 'Paketfilmen',
+    text: 'En hel runda med en spelare på plats 2. Korten på bordet är våra.',
+    val: FILMENS_VAL,
   },
 ] as const satisfies readonly [Provscenrad, ...Provscenrad[]];
 

@@ -1,0 +1,44 @@
+{
+  "fynd": [
+    {
+      "id": "A1",
+      "allvar": 3,
+      "fil": "prov/klick/sida/rundan.ts",
+      "vad": "I insamlingen följer korten inte dealerns hand. Handen tar i spelarens kort och går därifrån tom. Först därefter glider korten iväg av sig själva, och sedan ligger de före handen på väg till slasken. Det ser ut som att korten rör sig själva, och det är slutet på den runda ägaren ska få se. Delens kvitto säger att korten följer handen i samma två steg och nämner bara att bunten ligger något före i det sista ledet. Felet står inte under 'kvar' i hopsättningen.",
+      "bevis": "Egna bilder med paketet, 1366 bred, bakgrund Studio. Ruta 488 till 492: handen ligger på kortet. Ruta 494 till 498: handen är på väg tillbaka till mitten, och kortet ligger kvar. Ruta 500 till 506: kortet glider fram utan hand. Ruta 514 till 522: spelarens kort svävar en bra bit till vänster om handen, med skugga under. Bunten räknas från ledets första ruta och jämnt över hela ledet (TILL_MITTEN = 0.54), inte från rutan där handen är framme.",
+      "forslag": "Låt platsens kort ligga stilla tills handen har nått dem, och gå mot mitten medan handen går dit (här ungefär ruta 14 till 20 i ledet på 29). Håll bunten vid eller bakom handen i det sista ledet. Går det inte att få bra med insamling(): skriv det under 'kvar' och säg det till ägaren innan han tittar."
+    },
+    {
+      "id": "A2",
+      "allvar": 3,
+      "fil": "prov/klick/sida/lista.ts",
+      "vad": "Väljer ägaren scenen i listan på sidan får han dealern framför en helt grön yta. Det ser ut som en film där det gröna inte har tagits bort, just i scenen som ska visa att det är borttaget. Bara den långa adressen med bakgrund=studio ger rätt bild, och ett klick på en scen i listan tar bort valet av bakgrund igen.",
+      "bevis": "Startade på Korten och klickade på Paketfilmen: adressen blev /?scen=paketfilmen, utan bakgrund. Samma adress i 390 bred har titeln 'Paketfilmen: Grafit, Grön' och visar dealern mot helt grönt. Scenlänkarna i mall.ts bär bara scenen. Känt i kvittona, men löst med en rad i LAS-MIG.md i stället för på sidan.",
+      "forslag": "Ge Paketfilmen egna val där Studio står först och därför är förvalet. Bordet och Korten behåller sitt. Då räcker den korta adressen, och ett klick i listan ger rätt bild."
+    },
+    {
+      "id": "A3",
+      "allvar": 2,
+      "fil": "prov/klick/sida/lista.ts",
+      "vad": "När dealern vänder sitt andra kort är det helt vitt i 22 rutor, omkring 0,7 sekunder. I omkring 0,4 av dem ligger det platt på bordet som ett tomt kort, innan siffran hoppar fram. Spelarens första kort är också vitt just innan det landar. Att filmens kort är vita är känt, men sidan säger det inte, och kvittot skriver bara 'de sista rutorna före landningen'. I vändningen ser det ut som ett fel.",
+      "bevis": "Egna bilder med paketet: ruta 301 till 322 visar ett vitt kort utan motiv, platt på bordet från omkring ruta 310. Motivet syns i ruta 323.",
+      "forslag": "Säg det på sidan när paketet används, till exempel: 'Kortet i dealerns hand är vitt tills det ligger på bordet.' Skriv tiden för vändningen under 'kvar'. Pröva om vårt kort kan ta över när filmens kort ligger stilla."
+    },
+    {
+      "id": "A4",
+      "allvar": 2,
+      "fil": "visning/scen3d/filmyta.ts",
+      "vad": "Tunna, brutna ljusa streck står rakt upp i luften ovanför filmens slask, och ett streck går snett ut från skon. De syns i alla bilder jag tog av rundan och ser ut som skräp i bilden.",
+      "bevis": "Egen bild av ruta 478, förstorad fyra gånger: streckade linjer över slasken och en från skons bakre hörn mot sargen. Står under 'kvar' i hopsättningen som kanter i filmen.",
+      "forslag": "Säg det till ägaren tillsammans med adressen, och låt 3b ersätta filmens sko och slask med våra. Ska det bort tidigare: pröva om nyckeln kan ta bort linjer som bara är en eller två punkter breda med grönt på båda sidor."
+    },
+    {
+      "id": "A5",
+      "allvar": 1,
+      "fil": "prov/klick/sida/lista.ts",
+      "vad": "Utan paketet säger sidan emot sig själv. Den säger 'Dealern är filmad', men i bild finns ingen dealer, bara en ljus fyrkant som glider fram och tillbaka. Raden 'Ritade bilder visas, eftersom rörelsepaketets mapp saknas' säger inte att fyrkanten står för dealern.",
+      "bevis": "Startade utan --paket och utan --filer, i 390 och 1366 bred. Båda texterna står på sidan samtidigt, och bilden visar fyrkanten över provbordet.",
+      "forslag": "Skriv raden i mall.ts så här: 'Dealern är en ritad fyrkant, eftersom filmerna saknas.' Provet i provsida.test.ts som läser raden ändras med den."
+    }
+  ]
+}

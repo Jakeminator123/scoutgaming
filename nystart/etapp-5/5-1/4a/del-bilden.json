@@ -1,0 +1,42 @@
+{
+  "filer": [
+    "visning/scen3d/nyckel.ts",
+    "visning/scen3d/filmyta.ts",
+    "visning/scen3d/prov/filmyta.test.ts"
+  ],
+  "prov": { "fall": 6, "grona": 6, "roda": [] },
+  "kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/prov.ts visning/scen3d: 66 av 66 gröna, varav 6 i den här delen"
+  ],
+  "provat_att_falla": [
+    "Sex ändringar, en i taget: ytans halva punkt, bilden som lånas, medianen, minsta andelen grönt, lägsta gröna måttet och toleransen. Varje ändring fällde minst ett fall."
+  ],
+  "matt_i_chrome": [
+    "Skuggaren är körd i Chrome med ett löst skript utanför repot, i 1366 x 768 och 390 x 844, mot ytan och kameran men utan bord och kort. Skriptet är borttaget.",
+    "Ritad bild: det gröna och en skugga på 40 procent av ljuset gav exakt bakgrundens färg, och formen exakt sin egen färg trots tonkurvan. Formens kant låg högst en punkt från väntat vid 1366 punkters bredd.",
+    "Fem filmer ur paketet i 1366 x 768 och två i 390 x 844: nivån 0,459, spridningen 0,25 (toleransen är 0,6) och andelen grönt 0,905 till 0,915, lika i alla. Filmerna valdes jämnt ur mappen, inte en per mapp och kategori. Den mätningen gör mat-gront.ts.",
+    "Femton skarvbilder: nivån 0,459 i alla. Det gröna börjar vid omkring halva nivån och det filmade ligger vid noll, med nästan inget emellan.",
+    "Grafikminnet: 2 nät, 2 bilder och 1 program redan efter den första forbered, lika efter båda, och 0 efter slapp."
+  ],
+  "avvikelser": [
+    "288 rader med prov, mot takets omkring 230. Mest prov och skuggaren.",
+    "Ytans hörn ligger en halv punkt utanför utsnittets tal: kameran i innehall/bord räknar från mitten av den första punkten, så hela bilden går från -0,5 till 1727,5. Då hamnar bildens mitt i ytans mitt, som i platser.ts.",
+    "Ett nät per huvud i stället för ett gemensamt. Varje huvud har då sitt eget utsnitt och sin egen nivå, och förberedelsen rör aldrig det som syns.",
+    "Tills det andra huvudet har fått en film lånar det den förstas bild, så att båda texturerna tar sitt minne från början.",
+    "Två gränser i nyckel.ts är inte andelar av nivån: ett mått på högst 0,1 räknas som grått med brus, och är mindre än 5 procent av bilden grönt finns ingen grön bakgrund. De behövs innan nivån är känd.",
+    "Bredvid något grönt dras grönt ner till medlet av rött och blått, inte till det största. Annars fick filmens röda sko en olivgrön rand. Det kostar fyra läsningar till per punkt, men bara där filmen syns."
+  ],
+  "till_hopsattningen": [
+    "Webbläsaren gav en tom bild (allt noll, också genomskinligheten) i ett av åtta försök direkt efter händelsen seeked, och rätt bild 0,2 s senare. matGront ger då null. filmkalla.ts väntar på rutan i högst 250 ms, men index.ts sparar null för filmen, så en enda tom läsning under last stänger av filmen för resten av körningen. Spara inte null, eller läs en gång till innan ledet räknas som bortfallet.",
+    "Det gröna försvinner när spridningen är högst TOLERANS i nyckel.ts. TOLERANS är inte med i dörren, så mat-gront.ts har en egen kopia av talet. Ändras det ena ska det andra följa med.",
+    "Skuggaren har inget prov i Node. Klickprovet av paketfilmen ska pröva att bakgrunden syns där filmen är grön, också i en skugga, och att formens färg är orörd.",
+    "Skuggor på filten blir helt borta, som planen säger. Tunna ljusa linjer vid filmens egen slask och sko syns kvar mot en mörk bakgrund. De är kanter i filmen och inte grönt."
+  ],
+  "till_ledaren": [
+    "Nyckeln kalibreras per film, som planen säger. I de fem filmerna och femton skarvbilderna skilde sig nivån inte alls."
+  ]
+}

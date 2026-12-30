@@ -1,0 +1,48 @@
+{
+  "kontroll": "npm run kontroll är inte körd, enligt ledarens avgörande om last. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts visning/scen3d, node verktyg/prov.ts prov/klick/startat/bordet och node --test på provfilerna i prov/klick, prov/klick/sida, prov/klick/provdocka och prov/klick/startprogram. node verktyg/prov.ts prov/klick/startat/sidan var grön en gång av tre, se klickproven. innehall/rorelser är inte rört och därför inte kört. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte körd: bara visning/scen3d och prov/klick är ändrade, och inget paket som byggs läser dem.",
+  "prov": { "filer": 6, "fall": 34 },
+  "provkorningar": "Tre gånger var, alla gröna: visning/scen3d 66 av 66, provfilerna direkt i prov/klick och i sida/ 25 av 25, och paketfilmen.test.ts 3 av 3. En gång: startat/bordet 9 av 9, provdocka och startprogram 23 av 23. Leveransens egna fall: 11 för kön, 6 för ytan och nyckeln, 6 för rundan, 6 för paketmappen, 3 i webbläsaren och 2 nya i provsida.test.ts.",
+  "klickproven": {
+    "utfall": "prov/klick/startat/sidan tre gånger: 21, 22 och 21 av 22. Rött båda gångerna: 'efter stängningen svarar ingen port, och ingen tillfällig mapp är kvar' i start.test.ts.",
+    "orsak": "start.test.ts räknar portarna 4440 till 4449 och de tillfälliga mapparna på hela datorn. Kört för sig tio gånger: grönt tre, rött sju. I de fyra sista körningarna, alla röda, lästes processerna av samtidigt, och då körde andra arbetskopior samma provfil. Leveransen ändrar varken provet eller startprogrammet. Provet har inte körts på en dator utan andra byggen, så CI får visa att det är grönt.",
+    "tid": "136, 169 och 263 s för hela mappen, med andra byggen igång. Taket för köraren i CI är 240 s.",
+    "scenens_tillagg": "En start av Paketfilmen tar 3,1 till 3,7 s med mjukvarugrafik, mot 2,6 till 3,2 för Bordet och 2,8 till 4,0 för Korten. Scenen ger tio starter till: omkring 34 s av en tråd (räknat), och 7 till 9 s för de tre egna proven (mätt)."
+  },
+  "rader": 2036,
+  "raderna": "2036 tillagda och 40 borttagna, utan package-lock.json (en rad) och kvittomappen. 1682 rader är nya filer, varav 715 är prov. Planens rad säger 900 och delens plan 1440.",
+  "syns": "Bordets fil görs en gång: node tjanster/dealerworker/jobb/latt-bord.ts <casinos standardbord_live.glb> <mapp utanför repot>. Sedan: node prov/klick/provsida.ts --paket <mapp med uppackat paket> --filer <samma mapp utanför repot> --port 4520, och öppna http://127.0.0.1:4520/?scen=paketfilmen&bakgrund=studio. Dealern går från vilan, ger plats 2 och sig själv två kort var, väntar, vänder, tar ett tredje kort, samlar in och är tillbaka i vilan. Sedan börjar rundan om. Filt och bakgrund går att byta. Utan --filer visas provbordet och utan --paket ritade bilder, och sidan säger det. Utan bakgrund=studio är bakgrunden grön.",
+  "sett_med_paketet": {
+    "bilder": "Elva bilder i 1366 och elva i 390 punkters bredd: vilan, vid skon, kortet i luften, kortet lagt, dealerns kort, efter vändningen, tredje kortet, insamlingen två gånger, sista rutan och hela sidan. De ligger utanför repot. Handen täcker korten på bordet, kortet ligger kvar när handen lyfts, inget överlapp och ingen text utanför.",
+    "rundan": "562 rutor, 16 led ur 13 filmer. 45 s i Edge med grafikkort: ett varv 18,7 s, tom konsol, och längsta uppehållet mellan två bilder 33 ms.",
+    "bortfall": "Var tredje film nekad: samma tid per varv, och korten läggs. En film som aldrig svarar: rundan står still vid skarven i omkring 3 s och går sedan vidare, 21,8 s per varv. Alla filmer nekade: tomt bord utan dealer, och korten läggs och samlas in ändå. Längsta uppehåll 70 ms.",
+    "gront": "mat-gront.ts kördes igen efter ändringarna: alla elva mappar och kategorier har nivån 44,3 %, avvikelsen 0,0 % och spridningen 23,9 %, inom toleransen 60 %.",
+    "Map.groupBy": "Finns i Chrome och Edge på datorn. Äldre telefoner är inte prövade."
+  },
+  "sekretess": "Ledarens lokala namnkoll: 0 hårda och 0 mjuka träffar. Inga lokala sökvägar, inga id:n för molnresurser och inga hemligheter i leveransens filer eller kvitton. Inget ur paketet är kopierat.",
+  "andrade_rader_i_delade_filer": {
+    "prov/klick/sida/bordet.ts": "Bordet lämnar också ut film: typen Bordsstart, och film i två listor. Kommentaren överst.",
+    "prov/klick/kontrakt.ts": "Typen Bordsstart före Filmsida, utöver det som står i del-rundan.json.",
+    "visning/scen3d/index.ts": "TOLERANS släpps ut på raden med matGront, och framme() sparar inte längre en film utan grönt. Resten står i del-spelaren.json.",
+    "ovriga": "Se del-rundan.json och del-servern.json. package-lock.json och prov/klick/package.json har en rad var."
+  },
+  "rattat": [
+    "En enda tom läsning av bilden stängde av filmen för resten av körningen. Nu sparas bara ett lyckat mått, och filmen mäts igen nästa gång. Prövat i Chrome med två tomma läsningar i början: filmen syns ändå när rundan spelas. Det finns inget fast prov för det.",
+    "paketfilmen.ts startar genom startaBordet, så uppstarten och farg() står på ett ställe. Omkring 40 rader mindre.",
+    "TOLERANS står bara i nyckel.ts, och mat-gront.ts läser den genom dörren.",
+    "LAS-MIG.md ger adressen med bakgrunden Studio, eftersom förvalet är grönt."
+  ],
+  "kvar": [
+    "Filmens kort är vitt i de sista rutorna före landningen, och motivet kommer i rutan efter. Så ser filmerna ut.",
+    "Tunna ljusa linjer syns vid filmens egen slask och sko mot en mörk bakgrund. De är kanter i filmen.",
+    "videohuvud och skuggaren med riktig film prövas bara med paketet på egna datorn, aldrig i CI.",
+    "Bilderna är inte jämförda med casino sida vid sida."
+  ],
+  "till_ledaren": [
+    "start.test.ts faller när två arbetskopior kör startprogrammet samtidigt. Provet behöver egna portar och en egen tillfällig mapp, eller en körning i taget. Inget är ändrat.",
+    "Läs tiden för klick-sidan i CI på PR:en. Den låg på 1 min 44 s av 5 enligt planen, och köraren avbryter vid 4. Närmar den sig 3 min behöver jobbet delas.",
+    "Leveransen är mer än dubbelt så stor som planens rad.",
+    "Med --telefon och --paket samtidigt når alla i samma nät filmerna. Det står i LAS-MIG.md. Ska det spärras behövs ett beslut.",
+    "Granser.json och graf.ts behövde ingen ändring. PR:en kräver att F15 är inne."
+  ]
+}

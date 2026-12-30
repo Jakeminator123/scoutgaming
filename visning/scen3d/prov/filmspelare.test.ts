@@ -1,0 +1,255 @@
+// Kön med påhittade huvuden och egen klocka. Klockan går 60 bilder i sekunden, och filmerna har 20 rutor i sekunden.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { kravLed, skapaFilmspelare } from '../filmspelare.ts';
+import type { Filmhuvud, Filmklipp, Filmled } from '../typer.ts';
+
+const PER_SEKUND = 20;
+const klipp = (adress: string): Filmklipp => ({
+  adress,
+  bilderPerSekund: PER_SEKUND,
+  bild: { bredd: 16, hojd: 9 },
+  utsnitt: { x: 0, y: 0, bredd: 16, hojd: 9 },
+  genomskinlighet: 'gron',
+});
+const led = (adress: string, forsta: number, sista: number): Filmled => ({ klipp: klipp(adress), forsta, sista });
+
+/** Vad en film gör. Utan rad går den som den ska. */
+type Beteende = {
+  /** Rutan som syns när filmen har gått så här många ms från `fran`. */
+  ruta?: (fran: number, ms: number) => number;
+  ladda?: () => void | Promise<void>;
+  utanGront?: boolean;
+};
+
+function uppstallning(leden: readonly Filmled[], beteenden: Readonly<Record<string, Beteende>> = {}) {
+  let nu = 0;
+  let klara = 0;
+  /** Varje ruta som visades: huvudet, ledet, rutan och tiden. Utan huvud står bilden kvar. */
+  const visade: { huvud: number | null; led: number; ruta: number; nu: number }[] = [];
+  const laddade: { huvud: number; adress: string; ruta: number; nu: number }[] = [];
+  /** Filmerna som har varit framme, i ordning. */
+  const framme: string[] = [];
+  const slappta: number[] = [];
+  const spelar = [false, false];
+  const huvud = (nr: 0 | 1): Filmhuvud => {
+    let film = '';
+    let fran = 0;
+    let start: number | null = null;
+    const rutan = (): number => {
+      if (start === null) return fran;
+      const vanlig = (fr: number, ms: number): number => fr + Math.floor((ms * PER_SEKUND) / 1000 + 0.01);
+      return (beteenden[film]?.ruta ?? vanlig)(fran, nu - start);
+    };
+    return {
+      bild: nr,
+      ladda(ett, ruta) {
+        laddade.push({ huvud: nr, adress: ett.adress, ruta, nu });
+        [film, fran, start] = [ett.adress, ruta, null];
+        return beteenden[film]?.ladda?.();
+      },
+      spela() {
+        start = nu;
+        spelar[nr] = true;
+      },
+      stanna() {
+        [fran, start] = [rutan(), null];
+        spelar[nr] = false;
+      },
+      ruta: rutan,
+      slapp: () => slappta.push(nr),
+    };
+  };
+  kravLed(leden);
+  const spelare = skapaFilmspelare(leden, [huvud(0), huvud(1)], {
+    framme(_, { adress }) {
+      framme.push(adress);
+      return !beteenden[adress]?.utanGront;
+    },
+    visa: (nr, ledet, ruta) => visade.push({ huvud: nr, led: ledet, ruta, nu }),
+    klar: () => klara++,
+  });
+  const ga = (sekunder: number): void => {
+    for (const slut = nu + sekunder * 1000; nu < slut; ) {
+      nu += 1000 / 60;
+      spelare.tick(nu);
+    }
+  };
+  /** Förbereder, glömmer det som visades då, och startar. */
+  const starta = async (): Promise<void> => {
+    await spelare.forbered();
+    visade.length = laddade.length = framme.length = 0;
+    spelare.spela();
+  };
+  const rutor = (nr: number): number[] => visade.filter((en) => en.led === nr).map(({ ruta }) => ruta);
+  return { spelare, visade, laddade, framme, slappta, spelar, ga, starta, rutor, klara: () => klara };
+}
+
+const fran = (forsta: number, sista: number): number[] => Array.from({ length: sista - forsta + 1 }, (_, i) => forsta + i);
+
+test('skarvrutan visas en gång, huvudena turas om och ingen ruta blir över', async () => {
+  const { visade, ga, starta, rutor } = uppstallning([led('a', 10, 30), led('b', 0, 20), led('c', 5, 25)]);
+  await starta();
+  ga(4);
+  assert.deepEqual([rutor(0), rutor(1), rutor(2)], [fran(10, 30), fran(1, 20), fran(6, 25)]);
+  const huvuden = [0, 1, 2].map((nr) => [...new Set(visade.filter((en) => en.led === nr).map(({ huvud }) => huvud))]);
+  assert.deepEqual(huvuden, [[1], [0], [1]]);
+  // Också över skarven står varje ruta sin tid, en bild på skärmen mer eller mindre.
+  for (const [i, { nu }] of visade.entries()) if (i > 0) assert.ok(Math.abs(nu - visade[i - 1]!.nu - 50) < 17.5, `bild ${i}`);
+});
+
+test('bytet väntar på den sista rutan, också när filmen går långsammare än klockan', async () => {
+  const halvfart = (fr: number, ms: number): number => fr + Math.floor((ms * PER_SEKUND) / 2000 + 0.01);
+  const { visade, ga, starta, rutor } = uppstallning([led('a', 0, 20), led('b', 0, 5)], { a: { ruta: halvfart } });
+  await starta();
+  ga(1.9);
+  assert.equal(rutor(1).length, 0);
+  ga(1);
+  assert.deepEqual([rutor(0), rutor(1)], [fran(0, 20), fran(1, 5)]);
+  assert.ok(visade.every(({ huvud }) => huvud !== null));
+});
+
+test('en film som hoppar förbi ledets slut visar aldrig rutan utanför, och ledet blir ändå klart', async () => {
+  const hoppar = (fr: number, ms: number): number => (ms < 500 ? fr + Math.floor(ms / 50) : fr + 40);
+  const { visade, ga, starta } = uppstallning([led('a', 0, 20), led('b', 0, 5)], { a: { ruta: hoppar } });
+  await starta();
+  ga(1);
+  const [fore, sista, efter] = visade.slice(visade.findIndex(({ ruta }) => ruta === 9));
+  assert.equal(fore!.huvud, 1);
+  assert.deepEqual([sista!.led, sista!.ruta, sista!.huvud], [0, 20, null]);
+  assert.deepEqual([efter!.led, efter!.ruta, efter!.huvud], [1, 1, 0]);
+});
+
+test('nästa film ställs fram 0,75 s före skarven, och direkt när ledet är kortare', async () => {
+  const { visade, laddade, ga, starta } = uppstallning([led('a', 0, 40), led('b', 0, 6), led('c', 3, 9)]);
+  await starta();
+  ga(4);
+  const skarv = (nr: number): number => visade.find((en) => en.led === nr)!.nu;
+  const [, b, c] = laddade;
+  assert.deepEqual([b!.adress, b!.ruta, c!.adress, c!.ruta], ['b', 1, 'c', 4]);
+  assert.ok(Math.abs(skarv(1) - b!.nu - 750) < 60, `${skarv(1) - b!.nu} ms före`);
+  assert.ok(c!.nu - skarv(1) < 20);
+  assert.notEqual(b!.huvud, c!.huvud);
+});
+
+test('en start som uteblir: efter 3 s räknar klockan rutorna, och nästa led går som vanligt', async () => {
+  const { visade, ga, starta, rutor } = uppstallning([led('a', 0, 10), led('b', 0, 10), led('c', 0, 10)], { b: { ruta: (fr) => fr } });
+  await starta();
+  ga(3);
+  assert.deepEqual(rutor(1), [1]);
+  ga(3);
+  assert.deepEqual([rutor(1), rutor(2)], [fran(1, 10), fran(1, 10)]);
+  assert.deepEqual(visade.filter((en) => en.led === 1).map(({ huvud }) => huvud), [0, ...fran(2, 10).map(() => null)]);
+  // Den kvarstående bilden ligger på huvud 0, så nästa film kommer på det andra.
+  assert.ok(visade.filter((en) => en.led === 2).every(({ huvud }) => huvud === 1));
+});
+
+test('en film som fastnar mitt i: varje ruta kommer ändå en gång, i ordning', async () => {
+  const fastnar = (fr: number, ms: number): number => fr + Math.min(6, Math.floor(ms / 50 + 0.01));
+  const { visade, ga, starta, rutor, klara } = uppstallning([led('a', 0, 15)], { a: { ruta: fastnar } });
+  await starta();
+  ga(5);
+  assert.deepEqual(rutor(0), fran(0, 15));
+  assert.deepEqual(visade.map(({ huvud }) => huvud === null), fran(0, 15).map((ruta) => ruta > 6));
+  assert.equal(klara(), 1);
+});
+
+test('en film som inte går att läsa eller saknar grönt faller bort utan väntan, och rutorna räknas ändå', async () => {
+  const bortfall: Beteende[] = [
+    { ladda: () => Promise.reject(new Error('trasig')) },
+    {
+      ladda() {
+        throw new Error('trasig');
+      },
+    },
+    { utanGront: true },
+  ];
+  for (const b of bortfall) {
+    const { visade, ga, starta, rutor, klara } = uppstallning([led('a', 0, 10), led('b', 0, 10), led('c', 0, 10)], { b });
+    await starta();
+    ga(0.4);
+    // Det nekade löftet hinner fram mellan två bilder.
+    await new Promise(setImmediate);
+    ga(1.4);
+    assert.deepEqual([rutor(0), rutor(1), rutor(2)], [fran(0, 10), fran(1, 10), fran(1, 10)]);
+    // Huvud 1 visar bilden som står kvar, så både b och c ställs fram på huvud 0.
+    assert.deepEqual([0, 1, 2].map((nr) => visade.find((en) => en.led === nr)!.huvud), [1, null, 0]);
+    assert.ok(visade.every((en) => (en.huvud === null) === (en.led === 1)));
+    assert.equal(klara(), 1);
+  }
+});
+
+test('en film som aldrig blir framme stoppar inte rundan, och kommer den för sent visas den inte', async () => {
+  let blirKlar = (): void => {};
+  let forsta = true;
+  const ladda = (): void | Promise<void> => {
+    if (forsta) forsta = false;
+    else return new Promise((klart) => (blirKlar = klart));
+  };
+  const { visade, framme, ga, starta, rutor } = uppstallning([led('a', 0, 10), led('b', 0, 10), led('c', 0, 10)], { b: { ladda } });
+  await starta();
+  ga(3.4);
+  assert.equal(rutor(1).length, 0);
+  ga(0.3);
+  blirKlar();
+  await new Promise(setImmediate);
+  ga(2);
+  assert.deepEqual([rutor(1), rutor(2)], [fran(1, 10), fran(1, 10)]);
+  assert.ok(visade.every((en) => (en.huvud === null) === (en.led === 1)));
+  assert.deepEqual(framme, ['a', 'c']);
+});
+
+test('sista ledet: klar kommer en gång, filmen står still, och en ny start börjar i första rutan', async () => {
+  const { spelare, spelar, visade, ga, starta, rutor, klara } = uppstallning([led('a', 0, 10), led('b', 0, 10)]);
+  await starta();
+  ga(0.9);
+  assert.equal(klara(), 0);
+  assert.ok(spelare.gar());
+  ga(2);
+  assert.equal(klara(), 1);
+  assert.ok(!spelare.gar());
+  assert.deepEqual(spelar, [false, false]);
+  visade.length = 0;
+  spelare.spela();
+  ga(2);
+  assert.deepEqual([rutor(0), rutor(1), klara()], [fran(0, 10), fran(1, 10), 2]);
+});
+
+test('stall visar rutan genast och stannar filmen, och av två som väntar gäller den sista', async () => {
+  const { spelare, spelar, visade, ga, starta } = uppstallning([led('a', 0, 10), led('b', 4, 10)], { b: { ladda: () => Promise.resolve() } });
+  await starta();
+  ga(0.2);
+  visade.length = 0;
+  assert.equal(spelare.stall(0, 7), undefined);
+  assert.deepEqual(visade.map(({ led: nr, ruta }) => [nr, ruta]), [[0, 7]]);
+  assert.deepEqual([spelar, spelare.gar()], [[false, false], false]);
+  await Promise.all([spelare.stall(1, 5), spelare.stall(1, 4)]);
+  ga(1);
+  assert.deepEqual(visade.map(({ led: nr, ruta }) => [nr, ruta]), [[0, 7], [1, 4]]);
+  for (const [nr, ruta] of [[1, 3], [1, 11], [2, 4], [0, 1.5]] as const) assert.throws(() => spelare.stall(nr, ruta), RangeError);
+  assert.throws(() => kravLed([]), RangeError);
+  assert.throws(() => kravLed([led('a', 5, 4)]), RangeError);
+});
+
+test('före start visas båda huvudena, en tidig start väntar på det, och efter stang händer inget mer', async () => {
+  const { spelare, visade, slappta, ga } = uppstallning([led('a', 0, 10), led('b', 0, 10)], { a: { ladda: () => Promise.resolve() } });
+  const redo = spelare.forbered();
+  spelare.spela();
+  assert.ok(spelare.gar());
+  ga(0.1);
+  assert.equal(visade.length, 0);
+  await redo;
+  assert.deepEqual(visade.map(({ huvud, led: nr, ruta }) => [huvud, nr, ruta]), [[1, 1, 1], [0, 0, 0]]);
+  await new Promise(setImmediate);
+  ga(0.2);
+  assert.ok(visade.length > 3);
+  const antal = visade.length;
+  const sen = spelare.stall(0, 3);
+  spelare.stang();
+  spelare.stang();
+  await sen;
+  spelare.spela();
+  ga(1);
+  assert.equal(visade.length, antal);
+  assert.deepEqual([slappta, spelare.gar()], [[0, 1], false]);
+});

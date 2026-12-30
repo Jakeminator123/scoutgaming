@@ -1,18 +1,43 @@
-// Dörren: bordet med bakgrund och kort, ritat på en yta som sidan äger. Se LAS-MIG.md.
+// Dörren: bordet med bakgrund, kort och film, ritat på en yta som sidan äger. Se LAS-MIG.md.
 import type { Bord, Plats } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { skapaBakgrund } from './bakgrund.ts';
 import { laddaBord } from './bord.ts';
+import { lasPunkter } from './filmkalla.ts';
+import { kravLed, skapaFilmspelare } from './filmspelare.ts';
+import { skapaFilmyta } from './filmyta.ts';
 import { ritaKortbild } from './kortbild.ts';
 import { placera, skapaKortlager } from './kortlager.ts';
+import { matGront } from './nyckel.ts';
 import { tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
 import { skapaStudio } from './studio.ts';
-import type { Bordsbild, Platspunkt, Uppspelare, Uppspelarval } from './typer.ts';
+import { type Bordsbild, type Film, type Filmval, type Gronmatt, type Platspunkt, type Uppspelare, type Uppspelarval, webb } from './typer.ts';
 
-export type { Bordsbild, Bordskort, Kortmotiv, Lostkort, Niva, Platspunkt, Rityta, Uppspelare, Uppspelarval } from './typer.ts';
+export type {
+  Bordsbild,
+  Bordskort,
+  Film,
+  Filmhuvud,
+  Filmklipp,
+  Filmled,
+  Filmval,
+  Gronmatt,
+  Kortmotiv,
+  Lostkort,
+  Niva,
+  Platspunkt,
+  Rityta,
+  Uppspelare,
+  Uppspelarval,
+} from './typer.ts';
+export { videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
+export { matGront, TOLERANS } from './nyckel.ts';
+
+/** Läggs en gång före filmens start, så att det första kortet inte får bilden att hacka. */
+const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
 
 function kravForm({ namn, form }: Bord): void {
   if (form !== MATT.form) throw new Error(`Bordet ${namn} har formen ${form}, och scenen är byggd för formen ${MATT.form}.`);
@@ -90,6 +115,78 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     grund.rita();
   });
 
+  let filmen: Film | null = null;
+  const startaFilm = ({ led, huvud, kort, klar: vidSlutet }: Filmval): Film => {
+    kravLed(led);
+    const filmyta = skapaFilmyta(grund.scen, MATT.kamera);
+    const huvuden = [huvud(), huvud()] as const;
+    /** Varje film mäts en gång. En film utan grönt visas inte, och mäts igen nästa gång: bilden kan ha varit tom. */
+    const matta = new Map<string, Gronmatt>();
+    let lagda: Bordsbild | null = null;
+    const spelare = skapaFilmspelare(led, huvuden, {
+      framme(nr, klipp) {
+        const { bild } = huvuden[nr];
+        const gront = matta.get(klipp.adress) ?? matGront(lasPunkter(bild));
+        if (!gront) return false;
+        matta.set(klipp.adress, gront);
+        filmyta.forbered(nr, bild, klipp, gront);
+        return true;
+      },
+      visa(nr, ledet, ruta) {
+        if (nr !== null) filmyta.visa(nr);
+        const forst = lagda === null;
+        if (forst) {
+          visaKort(PROVKORT);
+          grund.nySkugga();
+          grund.rita();
+        }
+        const bild = kort(ledet, ruta);
+        const nya = bild !== lagda;
+        if (nya) {
+          lagda = bild;
+          visaKort(bild);
+          grund.nySkugga();
+        }
+        if (nya || nr !== null) grund.rita();
+      },
+      klar: () => vidSlutet?.(),
+    });
+
+    let nasta: number | null = null;
+    const slinga = (nu: number): void => {
+      nasta = spelare.gar() ? webb.requestAnimationFrame(slinga) : null;
+      spelare.tick(nu);
+    };
+    const slapp = (): void => {
+      if (nasta !== null) webb.cancelAnimationFrame(nasta);
+      spelare.stang();
+      filmyta.slapp();
+      grund.rita();
+    };
+    let redo: Promise<void>;
+    try {
+      redo = Promise.resolve(spelare.forbered());
+    } catch (fel) {
+      slapp();
+      throw fel;
+    }
+    const film: Film = {
+      redo,
+      spela() {
+        spelare.spela();
+        if (nasta === null && spelare.gar()) nasta = webb.requestAnimationFrame(slinga);
+      },
+      stall: spelare.stall,
+      stang() {
+        if (filmen !== film) return;
+        filmen = null;
+        slapp();
+      },
+    };
+    filmen = film;
+    return film;
+  };
+
   return {
     klar,
     bytBord(nytt) {
@@ -124,8 +221,14 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     },
     rita: grund.rita,
     minne: grund.minne,
+    film(filmval) {
+      if (stangd || !bordet) throw new Error('Filmen kan inte starta förrän bordet är klart.');
+      filmen?.stang();
+      return startaFilm(filmval);
+    },
     stang() {
       if (stangd) return;
+      filmen?.stang();
       stangd = true;
       lyssnare.clear();
       // Den som stänger väntar inte längre på bordet, så nekandet ska inte bli ett fel som ingen fångar.
