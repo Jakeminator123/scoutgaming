@@ -5,6 +5,11 @@ import { type Filmhuvud, type Filmklipp, webb } from './typer.ts';
 const IN_I_RUTAN = 0.1;
 /** Så länge får en film hämtas och ställas fram innan den räknas som borta, i ms. */
 const LANGST = 15_000;
+/**
+ * Så länge får en hämtning vara utan svar innan nästa som frågar börjar en till, i ms. Kortare än LANGST, så att den som gav
+ * upp och försöker igen aldrig väntar på samma hämtning.
+ */
+const HANGER = 10_000;
 /** Så länge väntar en sökning på att rutan ritas, i ms. Alla webbläsare säger inte till när filmen står stilla. */
 const RITAS = 250;
 /** Bilden som det gröna mäts i. */
@@ -59,32 +64,70 @@ async function hamtaFilm(adress: string): Promise<Blob> {
   return svar.blob();
 }
 
+/** En film i lagret. Alla som väntar delar `film`. */
+type Lagrad = { readonly film: Promise<string>; begar(): void };
+
+/**
+ * Varje `begar` börjar en hämtning om det behövs: den första gången, och när den senaste hänger. Den som svarar först gäller,
+ * så en långsam film kommer ändå fram. Bara den senaste kan neka filmen, och efter svaret gör de andra ingenting.
+ */
+function lagra(hamta: () => Promise<Blob>): Lagrad {
+  let begar = (): void => {};
+  const film = new Promise<string>((klart, neka) => {
+    let svarat = false;
+    let hanger = true;
+    let senaste = 0;
+    begar = () => {
+      if (svarat || !hanger) return;
+      const svar = hamta();
+      const denna = ++senaste;
+      hanger = false;
+      const klocka = setTimeout(() => (hanger = true), HANGER);
+      svar
+        .then((fil) => {
+          if (svarat) return;
+          klart(URL.createObjectURL(fil));
+          svarat = true;
+        })
+        .catch((fel: unknown) => {
+          if (svarat || denna !== senaste) return;
+          neka(fel);
+          svarat = true;
+        })
+        .finally(() => clearTimeout(klocka));
+    };
+  });
+  return { film, begar };
+}
+
 /** Hämtade filmer, som adresser i minnet. De delas av huvudena som hämtar på samma sätt, och släpps med det sista av dem. */
-const lagren = new Map<Hamta, { huvuden: number; readonly filmer: Map<string, Promise<string>> }>();
+const lagren = new Map<Hamta, { huvuden: number; readonly filmer: Map<string, Lagrad> }>();
 
 function oppnaLager(hamta: Hamta): { film(adress: string): Promise<string>; slapp(): void } {
-  const lager = lagren.get(hamta) ?? { huvuden: 0, filmer: new Map<string, Promise<string>>() };
+  const lager = lagren.get(hamta) ?? { huvuden: 0, filmer: new Map<string, Lagrad>() };
   lagren.set(hamta, lager);
   lager.huvuden++;
   return {
     film(adress) {
-      const finns = lager.filmer.get(adress);
-      if (finns) return finns;
-      const film = hamta(adress).then((fil) => URL.createObjectURL(fil));
-      lager.filmer.set(adress, film);
-      // En hämtning som gick fel ska gå att göra om.
-      film.catch(() => lager.filmer.delete(adress));
-      return film;
+      let lagrad = lager.filmer.get(adress);
+      if (!lagrad) {
+        lagrad = lagra(() => hamta(adress));
+        lager.filmer.set(adress, lagrad);
+        // En hämtning som gick fel ska gå att göra om.
+        lagrad.film.catch(() => lager.filmer.delete(adress));
+      }
+      lagrad.begar();
+      return lagrad.film;
     },
     slapp() {
       if (--lager.huvuden > 0) return;
       lagren.delete(hamta);
-      for (const film of lager.filmer.values()) film.then((adress) => URL.revokeObjectURL(adress), () => {});
+      for (const { film } of lager.filmer.values()) film.then((adress) => URL.revokeObjectURL(adress), () => {});
     },
   };
 }
 
-/** Ett huvud som spelar film ur `adress`. Två huvuden med samma `hamta` hämtar varje film en gång. */
+/** Ett huvud som spelar film ur `adress`. Två huvuden med samma `hamta` delar det som hämtas. */
 export function videohuvud(hamta: Hamta = hamtaFilm): Filmhuvud {
   const lager = oppnaLager(hamta);
   const video = skapaDel<Video>('video');
