@@ -193,10 +193,15 @@ export const MATRIS: Matris = {
     },
   },
   'studio.purchases': {
-    studio: { SELECT: true, INSERT: true },
-    dealerworker: { SELECT: true, UPDATE: ['state', 'credits_charged', 'provider_task_id', 'finished_at'] },
+    // De två sista är beviset för radering hos leverantören, från 061.
+    studio: { SELECT: true, INSERT: true, UPDATE: ['provider_erased_at', 'provider_erasure'] },
+    dealerworker: {
+      SELECT: true,
+      UPDATE: ['state', 'credits_charged', 'provider_task_id', 'finished_at', 'provider_erased_at', 'provider_erasure'],
+    },
   },
-  'studio.purchase_limits': { studio: { SELECT: true, INSERT: true, UPDATE: true }, dealerworker: { SELECT: true } },
+  // Ingen roll ändrar taket. revision är bara för att studion ska kunna låsa raden.
+  'studio.purchase_limits': { studio: { SELECT: true, UPDATE: ['revision'] }, dealerworker: { SELECT: true } },
 
   'ops.schema_migrations': {
     spelserver: { SELECT: true },
@@ -263,12 +268,64 @@ export const MATRIS: Matris = {
       ],
     },
     studio: { SELECT: true, INSERT: true, UPDATE: ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'] },
-    dealerworker: { SELECT: true },
+    dealerworker: {
+      SELECT: true,
+      // Från 061. Aldrig rights, remarks, review, reviewed_by eller reviewed_at: en person granskar klippet i studion.
+      INSERT: [
+        'id',
+        'dealer_id',
+        'dealer_kind',
+        'action',
+        'seat',
+        'hand',
+        'card',
+        'direction',
+        'start_anchor',
+        'start_anchor_version',
+        'end_anchor',
+        'end_anchor_version',
+        'original_asset_id',
+        'first_frame',
+        'last_frame',
+        'motion_id',
+        'motion_version',
+        'motion_first_frame',
+        'motion_last_frame',
+        'handover_frame',
+        'method',
+        'quality',
+        'derived_clip_id',
+        'derived_by',
+        'release_frame',
+        'track_asset_id',
+        'frames',
+        'fps',
+        'camera',
+        'table_shape',
+        'crop',
+        'transparency',
+        'generation',
+        'reference_asset_id',
+        'processed_asset_id',
+        'film_asset_id',
+        'created_at',
+        'order_id',
+      ],
+    },
   },
   'studio.film_dealer_clips': {
     webb: { SELECT: true },
     studio: { SELECT: true, INSERT: true },
     dealerworker: { SELECT: true },
+  },
+
+  // ==== Etapp 6: beställningen (061) ====
+
+  'studio.orders': { studio: { SELECT: true, INSERT: true }, dealerworker: { SELECT: true } },
+  // Bara arbetaren vet vad som ligger på dess disk.
+  'studio.job_workdirs': {
+    studio: { SELECT: true },
+    dealerworker: { SELECT: true, INSERT: true, UPDATE: ['cleared_at'] },
   },
 };
 

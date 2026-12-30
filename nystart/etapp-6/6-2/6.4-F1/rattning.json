@@ -1,0 +1,43 @@
+{
+  "fynd": 6,
+  "atgardade": [
+    {
+      "id": "granser:granser-1",
+      "hur": "Stämmer. Ny spärr i 061, job_person_follows_dealer: ett jobb med en beställning ska ha samma person som beställningens dealer när jobbet skrivs. Den jämför med dealern och inte med beställningens person, för beställningen är fast och kan ha skrivits innan dealern fick sin person. Dealerns rad låses med FOR SHARE, som för köpen. Filens huvud är rättat. Prov: ett i schema-bestallning, och två anslutningar åt båda hållen i roller-bestallning."
+    },
+    {
+      "id": "granser:granser-2",
+      "hur": "Stämmer. purchases_erasure_after_finish kräver nu provider_erased_at >= finished_at. Kommentaren säger att tiden är vår, när svaret kom, och inte leverantörens klocka. Provet har ett fall en sekund före köpets slut, och ett vid samma tid som går in."
+    },
+    {
+      "id": "kod:K1",
+      "hur": "Stämmer. Ny spärr i 061, purchase_follows_job: har jobbet en beställning ska köpet ha dess dealer, och har jobbet en person ska köpet ha samma. Ett jobb utan person nekar inte ett köp med dealerns person, för jobbet kan ha skrivits innan dealern fick sin. Köp 842 i roller-bestallning hör nu till ett eget jobb. Nytt prov i schema-bestallning."
+    },
+    {
+      "id": "kod:K2",
+      "hur": "Samma fynd som granser-1, rättat med samma spärr och samma prov."
+    },
+    {
+      "id": "kod:K3",
+      "hur": "Stämmer. 061, LAS-MIG.md och meningen till ägaren i del-databasfilen.json säger nu att personen prövas när raden skrivs, att raden står kvar utan om dealern får sin person efteråt, och att den som söker köp eller jobb också går genom dealern."
+    },
+    {
+      "id": "kod:K4",
+      "hur": "Stämmer. Nytt prov i roller-bestallning med två anslutningar: studion och dealerworkern skriver olika bevis, var och en först, med COMMIT och ROLLBACK. Efter COMMIT nekas den andra och det första beviset står kvar, efter ROLLBACK sparas den andras."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Till 6.3-F1: spärren person följer dealer behöver inte ta med jobs, den finns i 061. Beställningens egen person prövas fortfarande inte mot dealern, så orders ska vara kvar i den spärren.",
+    "Till 6.3-F1: provens beställning 821 i fallet om fältens gränser har person A på dealern utan person. Den måste bytas när orders får sin spärr.",
+    "Till 6.3-F1: ett jobb utan beställning har ingen dealer i databasen, så dess person kan bara prövas i koden som köar det (6.4-F2).",
+    "Till 6.3-F1 och 6.3-F3: får en dealer sin person efteråt står gamla köp och jobb kvar utan. Raderingen måste hitta köp också genom purchases.dealer_id, och jobb och mappar också genom beställningens dealer.",
+    "Till 6.4-F2: köandet kan nekas med 23514 (job_person_follows_dealer), och köpet i 6.4-F5 också med purchase_follows_job. Ett jobb ur en gammal beställning ska ha dealerns person som den är nu, inte beställningens.",
+    "Till 6.4-F2 eller 6.3-F1: databasen prövar fortfarande inte att ett klipp hör till samma dealer som sin beställning.",
+    "Summan för 061 är ny. Raden i del-databasfilen.json under delade_filer är ändrad efter den. Talen i del-databasfilen.json, del-proven.json och hopsattning.json om körda prov gäller före rättningen.",
+    "061 är inte körd i molnet. Det kräver ägarens ja."
+  ],
+  "provat_att_de_faller": "I en tillfällig kopia av repot, som är borttagen. En ändring åt gången i 061, med ny summa. Utan ändring var schema-bestallning grönt. Var och en av dessa fällde sitt prov: jobbets personspärr borttagen, bara vid INSERT och utan FOR SHARE. Köpets dealer respektive person mot jobbet borttagen, spärren bara vid INSERT, och spärren utan undantaget för ett jobb utan person. Bevisets ordning borttagen. purchase_erasure_is_final borttagen, som fällde provet med två anslutningar.",
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande för ledet. I stället, från repots rot: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, alla slutkod 0. node prov/databas/kor.ts grund/databas prov/fixtur: 306 av 306 i 28 filer, i första varvet. node verktyg/prov.ts verktyg: 139 av 140 gröna, inget rött, ett hoppas över av sig självt när ingen basgren är känd. node verktyg/prov.ts grund/databas är inte körd för sig: samma filer körs av kor.ts.",
+  "bygg": "Inte kört, enligt ledarens avgörande: inget i leveransen byggs för webben."
+}

@@ -19,6 +19,21 @@ export async function vantarPa(admin: Fragare, klass: number): Promise<void> {
   }
 }
 
+/**
+ * Väntar tills någon i den här databasen står i kö på en rad som en annan transaktion håller, eller på att den blir klar.
+ * Ett sådant lås har ingen egen databas i pg_locks, så den läses ur anslutningen.
+ */
+export async function vantarPaRad(admin: Fragare): Promise<void> {
+  for (let forsok = 0; ; forsok += 1) {
+    const { rows } = await admin.query(
+      `SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+       WHERE l.locktype IN ('transactionid', 'tuple') AND NOT l.granted AND a.datname = current_database()`);
+    if (rows.length > 0) return;
+    assert.ok(forsok < 1200, 'ingen väntade på en rad');
+    await vanta(25);
+  }
+}
+
 /** Egna anslutningar med var sin öppna transaktion. De stängs när arbetet är slut, också om det faller. */
 export async function medOppna(pooler: readonly Databaspool[], arbete: (...tx: Klient[]) => Promise<void>): Promise<void> {
   const klienter: Klient[] = [];

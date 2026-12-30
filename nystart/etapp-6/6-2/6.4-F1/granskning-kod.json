@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "grund/databas/schema/061-bestallning.sql",
+      "vad": "Ett köp kan sparas på en annan dealer än den som jobbet och beställningen gäller. Hör jobbet till person A och köpet skrivs på en dealer utan person, blir köpets person tom och spärren säger ja. Raderingen av person A hittar då inte köpet genom person eller dealer, och beviset från leverantören efterfrågas aldrig. Kvittot nämner samma lucka för klipp och jobb, men inte för köp.",
+      "bevis": "Kört i en lokal PostgreSQL som rollen studio: beställning och jobb för dealer 812 med person A, sedan ett köp på samma jobb med dealer 811 utan person. Det sparades. Leveransens eget prov gör samma sak: roller-bestallning.test.ts rad 53, kop(tx, 842, 831), där jobb 831 hör till person A.",
+      "forslag": "Låt purchase_person_follows_dealer också jämföra med jobbet: har jobbet en person ska köpet ha samma, och har jobbet en beställning ska köpet ha dess dealer. Lägg till ett prov och rätta köp 842. Ska det i stället prövas i 6.4-F5 eller 6.3-F1: skriv det till ledaren, och låt raderingen hitta köp också genom jobbet."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "grund/databas/schema/061-bestallning.sql",
+      "vad": "Filens huvud (rad 3 och 4) säger att jobbets person prövas mot dealern av 6.3-F1. Förplanen har ingen sådan spärr: person följer dealer gäller dealer_versions, motion_bakes, motion_versions, film_clips och orders, inte jobs. Ett jobb med fel eller tom person går alltså in, också efter 6.3-F1, och raderingen hittar personens jobb och arbetsmappar genom jobs.person_id. Filen får inte ändras efter merge, så den felaktiga texten blir kvar.",
+      "bevis": "plan-6-2.md rad 205 räknar upp tabellerna utan jobs, och rad 210 prövar bara att jobbets person är aktiv. Kört som rollen studio: ett jobb med person B på en beställning för person A sparades.",
+      "forslag": "Rätta kommentaren före merge och räkna om summan, och skriv till ledaren att jobs ska in i spärren i 6.3-F1. Eller lägg spärren här: har jobbet en beställning ska person_id vara beställningens."
+    },
+    {
+      "id": "K3",
+      "allvar": 2,
+      "fil": "grund/databas/LAS-MIG.md",
+      "vad": "Rad 46 säger att ett köp alltid har dealerns person, och 061 rad 75 att personen är tom bara när dealern saknar person. Det stämmer bara när köpet skrivs. Får dealern sin person efteråt står köpet kvar utan. Meningen till ägaren i del-databasfilen.json (vad_filen_andrar) säger samma sak. Undantaget står i kvittona till ledaren, men inte där den som bygger raderingen läser.",
+      "bevis": "Kört: ett köp utan person, sedan får dealern en person. Köpet har fortfarande tom person. Leveransens prov visar det också, roller-bestallning.test.ts rad 267, som väntar sig [null] efter COMMIT.",
+      "forslag": "Skriv i LAS-MIG.md och i kommentaren att spärren gäller när köpet skrivs, och att den som söker en persons köp måste gå genom dealern också. Rätta meningen till ägaren."
+    },
+    {
+      "id": "K4",
+      "allvar": 1,
+      "fil": "grund/databas/prov/roller-bestallning.test.ts",
+      "vad": "Både studion och dealerworkern får skriva beviset för radering på samma köp, så två anslutningar kan mötas där. Ledaren krävde prov med två anslutningar i sådana fall. Beviset provas bara i en följd på en anslutning, i schema-bestallning.test.ts.",
+      "bevis": "De fyra proven med två anslutningar gäller request_key, målet, dealerns person och taket. Själva spärren håller: kört med två anslutningar fick den andra purchase_erasure_is_final, och det första beviset stod kvar.",
+      "forslag": "Lägg till ett fall med två anslutningar där studion och dealerworkern skriver olika bevis, med COMMIT och ROLLBACK, åt båda hållen."
+    }
+  ]
+}

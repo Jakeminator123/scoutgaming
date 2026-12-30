@@ -26,6 +26,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | 6 | 040–049 |
 | 7 | Inga. 050–059 är lediga |
 | Etapp 5, scenytan | 060 |
+| Etapp 6, beställningen | 061 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -39,6 +40,13 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Webben får läsa klippens, tillbehörens och rörelsernas rader också när ingen låst scen använder dem. Den som visar något för en spelare går från scenversionen till raderna, aldrig tvärtom.
 - Spärrarna gör innehållet fast, de prövar det inte. Den som låser en scen läser innehållet efter att scenversionen är skriven, i samma transaktion, och rullar tillbaka om något saknas.
 - Löftet gäller raderna, inte filerna de pekar på. En fil faller fortfarande ur `studio.scene_files` när den begärs bort eller görs till underlag. Tagningen, referensen och bearbetningen bakom ett filmklipp är underlag. Databasen nekar en fil som är både underlag och något klipps film eller kortspår (`film_clip_files_apart`), men inte att en stillbild eller en bakgrund görs till underlag.
+- En beställning är fast (`061`). Bara `note` går att ändra, så att raderingen av en person kan tömma den. Numret kan ha luckor. Samma `request_key` ger aldrig två rader: den som köar skriver `ON CONFLICT` och läser den första.
+- Två jobb av samma slag med samma `target_key` är aldrig köade eller igång samtidigt (`jobs_active_target`). Ett jobb utan mål prövas inte.
+- `studio.job_workdirs` har en rad per jobb och arbetare. Tar samma arbetare om jobbet töms `cleared_at` igen, och `opened_at` är kvar som första gången.
+- Ett köp har alltid en dealer. När köpet skrivs ska det ha dealerns person, också när den saknas (`purchase_person_follows_dealer`), och samma dealer och person som jobbet (`purchase_follows_job`). Ett jobb ur en beställning ska ha dealerns person när det skrivs (`job_person_follows_dealer`). Spärrarna låser dealerns rad med `FOR SHARE`, så rollen som lägger in raden behöver UPDATE på en kolumn där.
+- Får dealern sin person efteråt står köpet och jobbet kvar utan. Den som söker en persons köp går därför också genom `purchases.dealer_id`, och den som söker jobben genom beställningens dealer.
+- Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
+- Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
 - Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Krockar två PR:er på en rad räknas summan om, provet säger vilken den är.

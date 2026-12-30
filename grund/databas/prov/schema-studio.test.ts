@@ -65,9 +65,11 @@ test('samma steg köps en gång, och ett lyckat köp har ett belopp', async (t) 
   await jobb(pool);
   await jobb(pool, { id: nyttId(932) });
   await person(pool);
+  await laggIn(pool, 'studio.dealers', { id: nyttId(961), slug: 'dealer-961', label: 'Dealer 961', kind: 'docka', person_id: nyttId(941) });
   const kop = (nr: number, andrat: Rad = {}): Promise<void> =>
     laggIn(pool, 'studio.purchases', {
-      id: nyttId(nr), job_id: nyttId(931), step: 'steg-1', person_id: nyttId(941), provider: 'leverantor-1', credits_max: 30, approved_by: av, ...andrat,
+      id: nyttId(nr), job_id: nyttId(931), step: 'steg-1', dealer_id: nyttId(961), person_id: nyttId(941), provider: 'leverantor-1', credits_max: 30,
+      approved_by: av, ...andrat,
     });
   const andra = (nr: number, sats: string): Promise<unknown> => pool.query(`UPDATE studio.purchases SET ${sats} WHERE id = $1`, [nyttId(nr)]);
 

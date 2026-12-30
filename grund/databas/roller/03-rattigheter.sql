@@ -185,7 +185,8 @@ BEGIN
     ON studio.jobs TO dealerworker;
   GRANT SELECT, INSERT ON studio.purchases TO studio;
   GRANT SELECT, UPDATE (state, credits_charged, provider_task_id, finished_at) ON studio.purchases TO dealerworker;
-  GRANT SELECT, INSERT, UPDATE ON studio.purchase_limits TO studio;
+  -- Ingen roll ändrar taket. revision är bara för att studion ska kunna låsa raden (061).
+  GRANT SELECT, UPDATE (revision) ON studio.purchase_limits TO studio;
   GRANT SELECT ON studio.purchase_limits TO dealerworker;
 
   -- Schemats version. Varje tjänst prövar den vid start.
@@ -210,8 +211,9 @@ BEGIN
 
   -- ==== Etapp 5: scenytan (060) ================================================================================
 
-  -- Studion lägger in och granskar. Dealerworkern läser bara. Webben läser raderna, också de som ingen låst scen
-  -- använder och de som är bortvalda, som för rörelserna och schemat. Den som visar en scen går därför från scenversionen.
+  -- Studion lägger in och granskar. Dealerworkern läser, och lägger till klipp (061). Webben läser raderna, också de som
+  -- ingen låst scen använder och de som är bortvalda, som för rörelserna och schemat. Den som visar en scen går därför
+  -- från scenversionen.
   -- Webben ser aldrig original, förlagor, anmärkning eller granskare. Filerna läser den bara genom vyn scene_files.
   GRANT SELECT, INSERT ON studio.table_props, studio.film_dealer_clips TO studio;
   GRANT SELECT, INSERT, UPDATE (review, reviewed_by, reviewed_at) ON studio.film_dealer_versions TO studio;
@@ -223,6 +225,24 @@ BEGIN
   GRANT SELECT (id, dealer_id, action, seat, hand, card, direction, start_anchor, start_anchor_version, end_anchor,
     end_anchor_version, handover_frame, release_frame, frames, fps, camera, table_shape, crop, transparency, generation,
     rights, review) ON studio.film_clips TO webb;
+
+  -- ==== Etapp 6: beställningen (061) ===========================================================================
+
+  -- Studion beställer, och dealerworkern läser. Raden är fast. Raderingen av en person tömmer note i 6.3-F1.
+  GRANT SELECT, INSERT ON studio.orders TO studio;
+  GRANT SELECT ON studio.orders TO dealerworker;
+  -- Bara arbetaren vet vad som ligger på dess disk.
+  GRANT SELECT ON studio.job_workdirs TO studio;
+  GRANT SELECT, INSERT, UPDATE (cleared_at) ON studio.job_workdirs TO dealerworker;
+  -- Allt utom rättigheten, anmärkningen och granskningen. Ett nytt klipp väntar alltid på en person i studion.
+  GRANT INSERT (id, dealer_id, dealer_kind, action, seat, hand, card, direction, start_anchor, start_anchor_version,
+    end_anchor, end_anchor_version, original_asset_id, first_frame, last_frame, motion_id, motion_version,
+    motion_first_frame, motion_last_frame, handover_frame, method, quality, derived_clip_id, derived_by,
+    release_frame, track_asset_id, frames, fps, camera, table_shape, crop, transparency, generation,
+    reference_asset_id, processed_asset_id, film_asset_id, created_at, order_id)
+    ON studio.film_clips TO dealerworker;
+  -- Beviset för att leverantören har raderat det köpta. Det skrivs en gång.
+  GRANT UPDATE (provider_erased_at, provider_erasure) ON studio.purchases TO studio, dealerworker;
 
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END

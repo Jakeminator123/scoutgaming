@@ -46,6 +46,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'studio.motion_schedule_items': [],
   'studio.motion_schedules': [],
   'studio.motion_versions': ['rights', 'remarks'],
+  'studio.orders': ['note'],
   'studio.rigs': [],
   'studio.scene_versions': [],
   'studio.table_designs': [],
@@ -79,6 +80,11 @@ async function fyllResten(pool: Databaspool): Promise<void> {
   await pool.query("INSERT INTO identity.journal (actor_id, action, subject_kind, subject_id) VALUES ($1, 'operator.create', 'operator', 'x')", [
     ID.konton.scout,
   ]);
+  await pool.query(
+    `INSERT INTO studio.orders (request_key, dealer_id, method, recipe, plan_hash, created_by)
+     SELECT $1, id, 'prov-steg', '{}', $2, $3 FROM studio.dealers ORDER BY slug LIMIT 1`,
+    [RUNDA, HASH, ID.konton.scout],
+  );
 }
 
 test('tabellerna och vyn är precis de som granser.json ger en ägare', async (t) => {
@@ -232,10 +238,12 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   motion_versions_derived: 'rörelseversioner är fasta',
   motion_versions_reference_asset_id_fkey: FILRAD,
   operator_scenes_granted_by_fkey: ALDRIG_RADERAD,
+  orders_created_by_fkey: ALDRIG_RADERAD,
   person_consents_document_asset_id_fkey: FILRAD,
   person_consents_recorded_by_fkey: ALDRIG_RADERAD,
   person_inputs_asset_id_fkey: FILRAD,
   persons_created_by_fkey: ALDRIG_RADERAD,
+  purchase_limits_approver_id_fkey: 'tabellen har en rad per leverantör, och konton raderas aldrig',
   purchases_approved_by_fkey: ALDRIG_RADERAD,
   rigs_definition_asset_id_fkey: FILRAD,
   rigs_replaces_id_fkey: ALDRIG_RADERAD,

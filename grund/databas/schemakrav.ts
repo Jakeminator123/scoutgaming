@@ -22,6 +22,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
 
   // ==== Etapp 5: scenytan (060) ====
   60: '5c317fcb5bfffb49c2e4aff85d8390fcf536794dd1eb51b84eb71fd26a496d5b',
+
+  // ==== Etapp 6: beställningen (061) ====
+  61: 'dae0503098fa54c305c3bed98bb4b80da60b34707d0a0a38f4c70877e044e4e3',
 };
 
 const lista = (nummer: readonly number[]): string => nummer.map((ett) => String(ett).padStart(3, '0')).join(', ');

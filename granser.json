@@ -154,6 +154,8 @@
     "studio.jobs": { "agare": "grund/jobb", "lasare": [] },
     "studio.purchases": { "agare": "grund/jobb", "lasare": [] },
     "studio.purchase_limits": { "agare": "grund/jobb", "lasare": [] },
+    "studio.orders": { "agare": "grund/jobb", "lasare": [] },
+    "studio.job_workdirs": { "agare": "grund/jobb", "lasare": [] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
   },
