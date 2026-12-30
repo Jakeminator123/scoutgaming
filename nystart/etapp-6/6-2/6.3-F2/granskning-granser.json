@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 3,
+      "fil": "grund/filer/lager.ts",
+      "vad": "Det privata lagrets taBort svarar att en publik fil är borta, fast den ligger kvar och alla kan hämta den. Markeras raden sedan med markeraRaderad listas filen aldrig mer. Det publika lagret nekar en personfil just för att fel lager inte ska svara ja, men åt det här hållet finns bara en mening i LAS-MIG.md. En dealers publika filer kan visa en person.",
+      "bevis": "Kört med två lokala klienter i skilda mappar: en docka sparades med det publika lagret, privat.taBort(path) gick igenom utan fel, och head i det publika lagret gav fortfarande filen. Orsak: taBort tar bara path, och taBortHos godtar att del och head inte hittar något. Inget prov visar det: stada i prov/radering-hela-vagen.test.ts använder bara det privata lagret och läser aldrig store, och den lokala klientens del tar filen i båda lagren.",
+      "forslag": "Låt valet av lager göras på ett ställe i grund/filer, till exempel en hjälpare som tar en Raderingsrad och båda lagren och väljer efter store. Alternativt tar taBort { path, store } och nekar fel store före anropet. Lägg till ett prov med två skilda klienter där en publik fil aldrig kan markeras som borta efter ett anrop till det privata lagret."
+    },
+    {
+      "id": "granser-2",
+      "allvar": 3,
+      "fil": "grund/filer/LAS-MIG.md",
+      "vad": "Dokumentet och typen säger att begarRadering prövar behörigheten. Det gör den inte: den tar bara filernas id, och det enda skyddet är att databasens roll är studio. Den som bygger rutten i 6.2-4, 6.5-2 eller 6.7-10 kan därför tro att prövningen redan är gjord, och åtgärden går inte att ångra.",
+      "bevis": "LAS-MIG.md rad 88: \"taBort prövar varken behörighet eller användning, det har begarRadering redan gjort\". typer.ts rad 62: \"Prövar varken behörighet eller om filen används: begarRadering gör det först\". I radering.ts rad 23 till 48 prövas bara id, att filen finns, store och studio.scene_files. Inget konto, ingen person och ingen ägare. Provet \"en persons lista och sista tillstånd\" i radering.test.ts begär bort två olika personers filer i samma anrop, och det går igenom.",
+      "forslag": "Skriv i båda filerna och i kommentaren till begarRadering att den bara prövar användningen, och att den som anropar prövar kontots rätt till varje fil först. Lägg samma mening i listan över det mappen aldrig gör, bredvid raden om utlämning."
+    }
+  ]
+}

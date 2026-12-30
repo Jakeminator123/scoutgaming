@@ -6,11 +6,11 @@ Lagret för dockor, bilder, film och andra filer, registret över dem och tillst
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, uppladdningens steg, `sistaTillstand`, `FilFel`, typerna och allt i `./format` | Servern |
+| `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, uppladdningens steg, `sistaTillstand`, raderingens steg, `FilFel`, typerna och allt i `./format` | Servern |
 | `@scout/grund-filer/format` | `SLAG`, `FILTYPER`, `STORSTA_FIL`, `filsokvag`, `lasFilsokvag`, `provaFilpost`, `sammaFiltyp`, `publikAdress`. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/lokal` | `skapaLokalKlient`, en filklient som lagrar i en mapp på den egna datorn. Kastar i `production` | Lokal körning och prov |
 | `@scout/grund-filer/bildform` | `lasBildform` och `STORSTA_SIDA`: en stillbilds slag och mått, lästa ur innehållet. Ren kod | Alla, också webbläsaren |
-| `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem | `lagring.ts` i `innehall/*`, bara på servern |
+| `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem. `lasScenensFiler`: låser filerna i en ny låst scen | `lagring.ts` i `innehall/*`, bara på servern |
 
 ## En bakgrund hör aldrig till ett bolag
 
@@ -45,7 +45,7 @@ const fil = await transaktion(pool, (tx) => slutforUppladdning(tx, { tillstandId
 - Ett tillstånd gäller i 15 minuter, för en enda sökväg i det privata lagret. Dess id blir filens id.
 - Slutanropet går att göra om. Det ger samma fil.
 - En borttagen fil kommer aldrig tillbaka: både `registreraFil` och ett omförsök av slutanropet ger då `saknas`.
-- Raderna i `studio.upload_permits` stryks aldrig av en tjänst. Raderingen läser `sistaTillstand` och väntar tills ingen nyckel längre kan lägga upp filen.
+- Raderna i `studio.upload_permits` stryks aldrig av en tjänst. Raderingen väntar tills ingen nyckel längre kan lägga upp filen.
 
 ## Bildens form
 
@@ -58,9 +58,64 @@ const fil = await transaktion(pool, (tx) => slutforUppladdning(tx, { tillstandId
 
 Den som skriver en rad med ett filid anropar `lasFilerForPekare(tx, [{ id, slag }])` först, i samma transaktion.
 
-- Raderna låses med `FOR SHARE` i id-ordning. En radering ändrar samma rad och väntar tills den nya raden är sparad. Två som sparar väntar inte på varandra.
+- Raderna låses med `FOR SHARE` i id-ordning. `begarRadering` låser samma rad och väntar tills den nya raden är sparad. Två som sparar väntar inte på varandra.
 - En okänd eller raderad fil, och en fil av fel slag, ger `saknas`. En läsande transaktion ger `ogiltigt`.
-- Raderingen, i etapp 6, söker efter pekare först när den har ändrat filens rad. Då ser den allt som sparades före.
+
+Den som låser en scen anropar dessutom `lasScenensFiler(tx, { sceneId, version })` när scenversionen är skriven, i samma transaktion, och prövar sedan att scenen har alla sina filer. Bakgrunden, bordet och rörelserna kan ha registrerats långt tidigare, så deras rader är inte låsta än. En fil som just begärs bort ger `saknas`. Var den redan begärd visar vyn den inte, och då är det prövningen efteråt som fäller scenen.
+
+## Ta bort en fil
+
+Det går inte att ångra. Varje steg är sparat innan nästa börjar, och vart och ett går att göra om.
+
+```ts
+// 0. Pröva först att kontot får ta bort varje fil i ids. Det gör ingen annan.
+// 1. Rollen studio, sist i transaktionen. Nekar om någon låst scen visar filen.
+await transaktion(pool, (tx) => begarRadering(tx, { ids }));
+
+// Städningen, som rollen studio eller dealerworker. nu är klockslaget då rundan började.
+for (const fil of await kvarAttRadera(pool)) {
+  if (fil.vantarTill && fil.vantarTill > nu) continue;
+  // 2. Utan transaktion. Fel lager ger ogiltigt.
+  await (fil.store === 'public' ? publikt : privat).taBort(fil);
+  // 3. Svaret false betyder att någon annan hann före.
+  await transaktion(pool, (tx) => markeraRaderad(tx, fil.id, nu));
+}
+```
+
+- **Används** betyder att filen visas i vyn `studio.scene_files`: i någon låst scenversion, hos vilket bolag som helst, också i en gammal version och i en återkallad eller pensionerad scen. Ett utkast räknas inte, inte heller en bakgrund som ingen låst scen har. Underlag, som dockans original, visas aldrig och räknas inte.
+- **En lucka: en fil som är både underlag och del av en låst scen räknas som fri.** Vyn döljer varje fil som är underlag någonstans, också när en låst scen pekar på den. Databasen nekar bara filmklippen att ha samma fil på båda sätten. En dockas eller en rörelses fil får därför aldrig återanvändas som underlag. Behövs den läggs den in som en egen fil. Luckan stängs i databasen, inte här: mappen får inte läsa innehållets tabeller.
+- Är en fil i anropet använd nekas hela anropet med `anvands`, och ingen fil får en tid. En okänd fil ger `saknas` och en fil i repot `ogiltigt`.
+- **Ordningen i `begarRadering` är lås, sök, sätt tiden.** Sökningen är en egen fråga efter låset, annars syns inte det som sparades under väntan. Tiden sätts sist, eftersom vyn döljer en begärd fil: den hade annars alltid sett oanvänd ut.
+- Vänta alltid ut `vantarTill` innan filen tas bort i steg 2. Så länge tillståndet gäller kan samma nyckel lägga upp filen igen, och `markeraRaderad` nekar med `anvands`.
+- **Ingen funktion här prövar vems filen är.** `begarRadering` prövar bara att filen inte används, och tar vilka id:n som helst. Den som anropar prövar kontots rätt till varje fil först. `taBort` prövar varken behörighet eller användning.
+- `taBort` tar raden, inte bara sökvägen. Hör filens `store` till det andra lagret blir det `ogiltigt` utan anrop. Annars hade fel lager svarat att filen är borta, fast den ligger kvar.
+- Bara rollen `studio` kan begära bort. `dealerworker` nekas (42501), eftersom den inte får läsa `studio.scene_files`. Den tar bort och markerar det som redan är begärt. När en hel person raderas ska den begära själv, och då genom vyn `person_files` (6.3-F1).
+- `taBort` tömmer bara den egna processens cache. En kopia som en annan process har laddat ned ligger kvar på dess disk tills den rensas. Den lämnas inte ut, eftersom `lasFil` nekar filen.
+- Raden i `studio.assets` stryks aldrig. Den är beviset på att filen är borta, och hindrar att den kommer tillbaka.
+- **Alla filer om en person går inte att lista än.** `kvarAttRadera(db, { personId })` ger bara privata filer som bär personens märke och redan är begärda. En fil som ingen har begärt bort syns inte, och inte heller dealerns publika filer, som aldrig kan bära en person. En tom lista är därför inget bevis för att personens filer är borta. Hela listan ger vyn `person_files` i 6.3-F1.
+- `sistaTillstandForPerson` säger när ingen ny fil med personens märke kan komma upp.
+- Att begära bort en persons filer fast de ligger i låsta scener, och att lista per dealer, väntar också på 6.3-F1.
+
+### Föräldralösa filer
+
+En föräldralös fil är en uppladdning som aldrig fick en rad i registret och vars tillstånd har gått ut. En fil som har en rad är aldrig föräldralös, inte ens när inget innehåll pekar på den.
+
+`foraldralosa(db, { fore })` listar dem, och `skrivGravsten` ger var och en en rad som är begärd bort från början. Sedan går den genom samma steg som andra. Ge marginal i `fore`, till exempel ett dygn: ett slutanrop som kom in i tid kan fortfarande läsa filen, och får `saknas` om gravstenen hinner före.
+
+### Låset
+
+Raden hör till låstabellen i [nystart/etapp-4/dorrar.md](../../nystart/etapp-4/dorrar.md), avsnitt 3.3.
+
+| Lås | Hur | Tas av |
+|---|---|---|
+| Filernas rader i `studio.assets`, i id-ordning. Efter bolag, person och dealer | Radlås: `FOR SHARE` av den som sparar en pekare eller låser en scen, `FOR UPDATE` av den som begär bort | `lasFilerForPekare`, `lasScenensFiler`, `begarRadering` |
+
+- Den som begär bort gör det sist i sin transaktion. `markeraRaderad` tar `FOR UPDATE` på en enda rad.
+- `lasScenensFiler` kommer efter `lasFilerForPekare`, så den som låser en scen tar sina rader i två omgångar. Möter den en begäran om samma filer kan de fastna i varandra. Databasen avbryter då en av dem med `konflikt`, inget blir halvt gjort, och anropet går att göra om.
+
+## Publika filer
+
+Andra kan spara en kopia av en publik fil. För slagen `dockor`, `rorelser`, `scener` och `filmklipp` ber `spara` därför leverantören om en livslängd på en timme. Vet den som sparar att dealern saknar person skickas `{ dealerUtanPerson: true }`, och då gäller leverantörens förval, som för andra slag.
 
 ## Felen
 
@@ -84,7 +139,9 @@ Varje fel är ett `FilFel` med en fast kod och en status, se `fel.ts`. `lamnaUt`
 
 - Lägger aldrig en persons fil i det publika lagret. Det stoppas före anropet till leverantören, i `registreraFil` och av spärren `assets_person_private`.
 - Anropar aldrig leverantören inne i en transaktion.
+- Tar aldrig bort en fil som en låst scen visar i `studio.scene_files`. Luckan i vyn står under *Ta bort en fil*.
 - Tar aldrig emot eller lämnar ut SVG.
+- Prövar aldrig behörighet vid radering. Den som anropar `begarRadering` gör det först, för varje fil.
 - Prövar aldrig behörighet vid utlämning. Den som anropar gör det först och läser posten ur registret, aldrig ur adressen.
 - Skriver aldrig ett bolag i en sökväg eller en rad.
 - Läser aldrig miljön, utom i `lokal.ts`. Nyckel, värd och cachens storlek skickas in av tjänsten.

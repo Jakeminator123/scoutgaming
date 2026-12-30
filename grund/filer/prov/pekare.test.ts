@@ -1,13 +1,13 @@
 // Pekarna: den som sparar en ny pekare låser filens rad, och en raderad fil går inte att peka på.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import type { Slag } from '../format.ts';
 import { lasFilerForPekare } from '../pekare.ts';
 import { registreraFil } from '../register.ts';
 import type { Fil } from '../typer.ts';
+import { iKo, oppen } from './hjalp-radering.ts';
 import { laggInUnderlag, medKod, nyFil, nyttId } from './hjalp-register.ts';
 
 const RADERA = 'UPDATE studio.assets SET delete_requested_at = now() WHERE id = $1';
@@ -26,33 +26,7 @@ async function medFiler(pool: Databaspool, studio: Databaspool): Promise<{ bild:
 async function medLas(t: TestContext) {
   const db = await nyProvdatabas(t);
   const filer = await medFiler(db.admin, db.som('studio'));
-  /** Väntar tills så många står i kö på ett lås. */
-  const vantar = async (antal: number): Promise<void> => {
-    const sql = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
-    for (const slut = Date.now() + 10_000; (await db.admin.query(sql)).rows.length !== antal; await vanta(10)) {
-      assert.ok(Date.now() < slut, `${antal} skulle vänta på ett lås`);
-    }
-  };
-  return { ...filer, admin: db.admin, sparar: db.som('studio', { max: 2 }), raderar: db.som('dealerworker', { max: 1 }), vantar };
-}
-
-/** En transaktion som står öppen tills slapp() anropas. Sedan gör den det sista och sparas. */
-async function oppen<T>(
-  pool: Databaspool,
-  arbete: (tx: Tx) => Promise<T>,
-  sist: (tx: Tx) => Promise<unknown> = async () => {},
-): Promise<{ klar: Promise<T>; slapp(): void }> {
-  const inne = Promise.withResolvers<void>();
-  const grind = Promise.withResolvers<void>();
-  const klar = transaktion(pool, async (tx) => {
-    const svar = await arbete(tx);
-    inne.resolve();
-    await grind.promise;
-    await sist(tx);
-    return svar;
-  });
-  await Promise.race([inne.promise, klar]);
-  return { klar, slapp: grind.resolve };
+  return { ...filer, admin: db.admin, sparar: db.som('studio', { max: 2 }), raderar: db.som('dealerworker', { max: 1 }), vantar: () => iKo(db.admin, 1) };
 }
 
 test('en radering väntar på den som sparar, och två som sparar väntar inte på varandra', async (t) => {
@@ -70,7 +44,7 @@ test('en radering väntar på den som sparar, och två som sparar väntar inte p
 
   let raderad = false;
   const radering = raderar.query(RADERA, [bild.id]).then(() => (raderad = true));
-  await vantar(1);
+  await vantar();
   assert.equal(raderad, false);
   forst.slapp();
   const id = await forst.klar;
@@ -87,14 +61,14 @@ test('den som sparar väntar på en påbörjad radering: ångras den går det, o
     throw new Error('ångrad');
   });
   const gar = peka(sparar, bild);
-  await vantar(1);
+  await vantar();
   angrad.slapp();
   await assert.rejects(angrad.klar, { message: 'ångrad' });
   assert.deepEqual(await gar, [bild]);
 
   const gjord = await oppen(raderar, radera);
   const nekas = assert.rejects(peka(sparar, bild), medKod('saknas'));
-  await vantar(1);
+  await vantar();
   gjord.slapp();
   await gjord.klar;
   await nekas;
@@ -109,7 +83,7 @@ test('raderna låses i id-ordning, så att den som raderar flera inte fastnar i 
   );
   const nekas = assert.rejects(peka(sparar, bord, bild), medKod('saknas'));
   // Den som sparar står på den första raden och håller inte den andra.
-  await vantar(1);
+  await vantar();
   radering.slapp();
   await radering.klar;
   await nekas;

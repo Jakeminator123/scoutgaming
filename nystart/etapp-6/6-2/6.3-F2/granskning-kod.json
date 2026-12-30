@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "kod-1",
+      "allvar": 3,
+      "fil": "grund/filer/radering.ts:39",
+      "vad": "begarRadering prövar bara vyn studio.scene_files. Vyn döljer varje fil som också är underlag någonstans (dealer_versions.source_asset_id, motion_versions.asset_id och reference_asset_id, person_inputs, person_consents). En fil som en låst scen pekar på räknas därför som fri så snart någon skriver en rad där samma fil är källa. Bara filmklippen har en spärr mot det (film_clip_files_apart). Då går en begäran igenom, och den går inte att ångra. Ledarens krav är att en fil som en låst scen pekar på aldrig tas bort. LAS-MIG.md säger att underlag inte räknas (rad 84), men inte att det gäller också när en låst scen pekar på samma fil, och det står inte i till_ledaren.",
+      "bevis": "Kört i PGlite med fixturen, som rollen studio. Dockans fil för dator i en låst scen: begarRadering ger anvands. Sedan en ny rad i dealer_versions med samma fil som source_asset_id: databasen godtar den. Samma begarRadering går då igenom, delete_requested_at är satt, och två låsta scenversioner pekar fortfarande på filen genom sin dockversion. Samma utfall för en bakad rörelse som blir asset_id i en ny motion_versions. Scenen tappar filen i vyn redan av den nya raden, men raderingen gör det oåterkalleligt.",
+      "forslag": "grund/filer får inte läsa innehållets tabeller, så skriv det ordagrant till ledaren: antingen spärrar som film_clip_files_apart för dealer_versions, motion_versions och motion_bakes, eller en vy över allt som låsta scener pekar på, utan villkoren om slag och underlag. Den föreslagna vyn studio.files_in_use kan bära det. Skriv begränsningen i LAS-MIG.md, och lägg till ett prov av fallet när vyn finns."
+    },
+    {
+      "id": "kod-2",
+      "allvar": 3,
+      "fil": "grund/filer/LAS-MIG.md:91",
+      "vad": "LAS-MIG.md säger 'En persons filer listas med kvarAttRadera(db, { personId })'. Det stämmer inte. Listan ger bara filer som redan är begärda och som bär personens märke. Filer som ingen har begärt bort syns inte, och inte heller dealerns filer i det publika lagret, som enligt assets_person_private aldrig kan bära en person. En tom lista betyder alltså inte att personens filer är borta. Det är samma fel som rad 1 i dorrar-6.md avsnitt 3, ett av de tre värsta: raderingen hade missat filerna i det publika lagret. Den som bygger 6.3-2 läser LAS-MIG.md, och kvittot hopsattning.json säger också att listan per person finns.",
+      "bevis": "Frågan i kvarAttRadera har villkoren delete_requested_at IS NOT NULL och person_id = $1. Kört: en registrerad fil i slaget personer med personens id, inte begärd, ger 0 rader. En publik docka med personId nekas (nekad), och en begärd publik docka ger 0 rader för personen.",
+      "forslag": "Skriv i LAS-MIG.md och i kommentaren till kvarAttRadera att listan bara har begärda, privata filer med personens märke, och att en tom lista inte är ett bevis för att personen är raderad förrän vyn person_files (6.3-F1) finns. Säg samma sak i hopsattning.json."
+    },
+    {
+      "id": "kod-3",
+      "allvar": 3,
+      "fil": "grund/filer/prov/radering.test.ts:294",
+      "vad": "Förplanen (plan-6-2 avsnitt 4, Hela raderingen, steg 4) låter dealerworkern begära bort alla filer i person_files. Leveransen gör tvärtom: dealerworker nekas i begarRadering, och ett prov slår fast det. Nekandet kommer av att rollen saknar SELECT på studio.scene_files, trots att den får UPDATE på delete_requested_at. Motsägelsen står varken i planens avsnitt Till ledaren eller i kvittona, så 6.3-F1 beställs utan rätten och 6.3-2 stannar på 42501.",
+      "bevis": "Kört mot PostgreSQL: begarRadering som dealerworker på en persons fil ger 42501. grund/databas/roller/matris.ts ger scene_files bara till webb och studio. Sökning på dealerworker i kvittona ger bara att den nekas, aldrig att steg 4 behöver den.",
+      "forslag": "Skriv till ledaren: antingen får dealerworker SELECT på den vy som begäran av en persons filer läser (person_files i 6.3-F1), eller så flyttas begäran i steg 4 till studion. Nämn i LAS-MIG.md att dealerworkern inte kan begära bort än, och varför."
+    }
+  ]
+}

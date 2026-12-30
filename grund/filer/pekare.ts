@@ -6,7 +6,7 @@ import { type Filrad, KOLUMNER, kravId, tillFil } from './register.ts';
 import type { Fil } from './typer.ts';
 
 /**
- * Låser raderna tills transaktionen är klar och svarar i den ordning de frågades. En radering ändrar samma rad och väntar
+ * Låser raderna tills transaktionen är klar och svarar i den ordning de frågades. begarRadering låser samma rad och väntar
  * alltså på den som sparar. Okänd, raderad eller av fel slag ger saknas. En läsande transaktion ger ogiltigt.
  */
 export async function lasFilerForPekare(tx: Tx, filer: readonly { id: string; slag: Slag }[]): Promise<readonly Fil[]> {
@@ -23,4 +23,19 @@ export async function lasFilerForPekare(tx: Tx, filer: readonly { id: string; sl
     if (!rad || rad.borttagen || rad.kind !== slag) throw new FilFel('saknas');
     return tillFil(rad);
   });
+}
+
+/**
+ * Låser filerna i en låst scen, åt den som skriver scenversionen: efter att raden är skriven och i samma transaktion. En
+ * fil som just begärs bort ger saknas. Var den redan begärd när frågan ställdes visar vyn den inte, så den som anropar
+ * prövar efteråt att scenen har alla sina filer. En scen utan filer ger en tom lista.
+ */
+export async function lasScenensFiler(tx: Tx, { sceneId, version }: { sceneId: string; version: number }): Promise<readonly Fil[]> {
+  if (tx.lage !== 'skriv') throw new FilFel('ogiltigt');
+  kravId(sceneId);
+  const { rows } = await tx.query<{ id: string; slag: Slag }>(
+    'SELECT DISTINCT asset_id AS id, kind AS slag FROM studio.scene_files WHERE scene_id = $1 AND scene_version = $2 ORDER BY 1',
+    [sceneId, version],
+  );
+  return lasFilerForPekare(tx, rows);
 }
