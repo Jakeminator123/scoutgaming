@@ -91,6 +91,21 @@ export type Spelversion = {
   sceneVersion: number;
   backgroundId: string | null;
   tableDesignId: string | null;
+  /** Bolagets eget bord när scenens används i stället. Annars null, och alltid null när tableDesignId är satt. */
+  ownTableDesignId: string | null;
   granser: Granser;
   tider: Tider;
 };
+
+/** Ett spel vars nuvarande version visar scenen. Borden står som i versionen. */
+export type SpelMedScen = {
+  bolag: { id: string; slug: string; namn: string };
+  spel: Spel;
+  sceneVersion: number;
+  tableDesignId: string | null;
+  ownTableDesignId: string | null;
+};
+/** Formen per bord-id i gemener. Bär varje spels ownTableDesignId ?? tableDesignId. Läses bara när dealern är film. */
+export type Bordsformer = Readonly<Record<string, string>>;
+/** bordBytt: scenens bord används, och bolagets eget är sparat. */
+export type Foljt = { spel: Spel; version: number; bordBytt: boolean };

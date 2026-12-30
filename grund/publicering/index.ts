@@ -2,7 +2,9 @@
 export type { Speltyp } from './adress.ts';
 export type { Bolagslobby, LobbySpel } from './lobbyform.ts';
 export type {
+  Bordsformer,
   FelKod,
+  Foljt,
   Forkontroll,
   Granser,
   Regelprov,
@@ -10,6 +12,7 @@ export type {
   Scenprov,
   Spel,
   Spellage,
+  SpelMedScen,
   Spelversion,
   Tider,
   Tilldelning,
@@ -20,6 +23,7 @@ export { provaBolagslista, provaBolagslobby } from './lobbyform.ts';
 export { bytAdress, bytNamn } from './lagring/adressbyte.ts';
 export { provaBolagsborttagning, provaBorttagning, taBortBolagMedSpel, taBortSpel } from './lagring/borttagning.ts';
 export { lasBolagetsSpel, lasChefensSpel } from './lagring/chef.ts';
+export { foljScenen, lasSpelMedScen } from './lagring/folj.ts';
 export { sattLage } from './lagring/lage.ts';
 export { lasBolagslista, lasBolagslobby } from './lagring/lobby.ts';
 export { publiceraVersion } from './lagring/publicera.ts';
