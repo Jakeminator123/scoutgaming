@@ -1,0 +1,156 @@
+// Vad läget betyder för den som tittar: summor, markstaplar, utfall och möjliga knappar.
+// Ren kod. Servern har redan avgjort varje utfall och varje belopp, och den har sista ordet om en knapp går att trycka på.
+import { arBlackjack, handsumma } from '@scout/spel-blackjack/kontrakt/hand';
+import type { Atgard, Bordslage, Kort } from '@scout/spel-blackjack/kontrakt/lage';
+import { turOppen, utfallSyns } from './klocka.ts';
+
+export type Utfall = 'vinst' | 'lika' | 'forlust';
+
+/** Ett belopp som går att lita på: hela ören och aldrig under noll. Allt annat visas inte. */
+export const arBelopp = (varde: unknown): varde is number => Number.isSafeInteger(varde) && (varde as number) >= 0;
+/** ater är allt som kom tillbaka, insatsen inräknad. */
+export const jamfor = (insats: number, ater: number): Utfall => (ater > insats ? 'vinst' : ater === insats ? 'lika' : 'forlust');
+
+/** '14', eller '7/17' när ett ess kan räknas på två sätt. Tomt utan kort. */
+export function handtext(kort: readonly Kort[]): string {
+  if (kort.length === 0) return '';
+  const { total, soft } = handsumma(kort);
+  return soft && total < 21 ? `${total - 10}/${total}` : String(total);
+}
+
+/** Så många marker syns i insatsens och i vinstens stapel. Beloppet bredvid säger resten. */
+const STAPEL = 5;
+const VINSTSTAPEL = 8;
+
+/** Insatsen som marker, den största underst. Bara de översta syns. Ett belopp under den minsta markern är en marker. */
+export function markstapel(belopp: number, marker: readonly number[]): number[] {
+  const valorer = marker.filter((varde) => varde > 0).sort((a, b) => b - a);
+  if (!arBelopp(belopp) || belopp === 0 || valorer.length === 0) return [];
+  const stapel: number[] = [];
+  let rest = belopp;
+  for (const varde of valorer) {
+    stapel.push(...Array<number>(Math.min(Math.floor(rest / varde), STAPEL)).fill(varde));
+    rest %= varde;
+  }
+  return stapel.length > 0 ? stapel.slice(-STAPEL) : [valorer.at(-1)!];
+}
+
+/** Vinsten som en egen stapel, i insatsens minsta marker. Tom utan vinst. */
+export function vinststapel(insats: number, ater: number, marker: readonly number[]): number[] {
+  const enhet = markstapel(insats, marker).at(-1);
+  if (enhet === undefined || !arBelopp(ater) || ater <= insats) return [];
+  const vinst = ater - insats;
+  const hela = Array<number>(Math.min(Math.floor(vinst / enhet), VINSTSTAPEL)).fill(enhet);
+  return [...hela, ...markstapel(vinst % enhet, marker)].slice(-VINSTSTAPEL);
+}
+
+/**
+ * Servern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Klienten behåller därför
+ * händerna från läget före, om det är samma runda vid samma bord och den redan var avgjord. Allt annat är det nya läget.
+ */
+export function behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslage {
+  const samma = forra !== null && nytt.phase === 'settled' && nytt.round === null && nytt.roundId !== null
+    && forra.roundId === nytt.roundId && forra.roomId === nytt.roomId && forra.round?.phase === 'settled';
+  return samma ? { ...nytt, round: forra.round } : nytt;
+}
+
+/**
+ * Huvudinsatsen per plats när utfallet får synas, delade händer ihop. Försäkringen är ett eget vad och räknas inte med:
+ * vid dealerns blackjack ligger tre gånger dess belopp i handens result. Saknar en hand sitt resultat får platsen ingen rad.
+ */
+export function platsutfall(lage: Bordslage, nu: number): readonly { box: number; insats: number; ater: number; utfall: Utfall }[] {
+  if (!lage.round || !utfallSyns(lage, nu)) return [];
+  const { hands, dealer } = lage.round;
+  const forsakringen = arBlackjack(dealer) ? 3 : 0;
+  return [...new Set(hands.map(({ box }) => box))].sort((a, b) => a - b).flatMap((box) => {
+    let insats = 0, ater = 0;
+    for (const { stake, result, insured } of hands.filter((hand) => hand.box === box)) {
+      const huvuddel = result === null ? null : result - insured * forsakringen;
+      if (!arBelopp(stake) || !arBelopp(huvuddel)) return [];
+      insats += stake;
+      ater += huvuddel;
+    }
+    return insats > 0 && arBelopp(insats) && arBelopp(ater) ? [{ box, insats, ater, utfall: jamfor(insats, ater) }] : [];
+  });
+}
+
+/**
+ * Sidoinsatserna, var och en när alla kort den lästes ur syns. synliga är kortens shoeDraw. De ligger på platsens första
+ * hand, också efter en delning.
+ */
+export function sidoutfall(
+  { round }: Bordslage, synliga: ReadonlySet<number>,
+): readonly { box: number; falt: 'pp' | 'tp'; insats: number; ater: number; utfall: Utfall }[] {
+  return (round?.hands ?? []).filter(({ handNr }) => handNr === 1).flatMap(({ box, sideResults }) =>
+    (['pp', 'tp'] as const).flatMap((falt) => {
+      const svar = sideResults?.[falt];
+      if (!svar || !arBelopp(svar.stake) || svar.stake === 0 || !arBelopp(svar.returned)) return [];
+      const syns = svar.draws.length > 0 && svar.draws.every((drag) => typeof drag === 'number' && synliga.has(drag));
+      return syns ? [{ box, falt, insats: svar.stake, ater: svar.returned, utfall: jamfor(svar.stake, svar.returned) }] : [];
+    }));
+}
+
+/** En ruta som spelaren kan ta: utan ägare, eller vald av någon som inte har satsat medan insatserna är öppna. */
+export function ledigRuta({ phase, owners, bets, me }: Bordslage, box: number): boolean {
+  const agare = owners[box], insats = bets[box];
+  if (agare === undefined || !insats || agare === me.id) return false;
+  return agare === null || (phase === 'bets' && insats.main === 0 && insats.pp === 0 && insats.tp === 0);
+}
+
+/** Rutan som nästa marker läggs på: den valda om den går, annars den första egna, annars den första lediga. */
+export function insatsruta(lage: Bordslage, vald: number | null): number | null {
+  const { phase, owners, me } = lage;
+  if (!me.active) return null;
+  const gar = (box: number): boolean => owners[box] === me.id || (phase === 'bets' && ledigRuta(lage, box));
+  if (vald !== null && gar(vald)) return vald;
+  const forsta = me.seats[0] ?? owners.findIndex((_, box) => gar(box));
+  return forsta < 0 ? null : forsta;
+}
+
+export type Knappar = Readonly<{
+  drag: readonly Atgard[]; forsakraJa: boolean; forsakraNej: boolean; satsa: boolean; angra: boolean; rensa: boolean;
+  dubbla: boolean; allaRutor: boolean; upprepa: boolean; redo: boolean; nasta: boolean; lamna: boolean; pafyllning: boolean; paus: boolean;
+}>;
+const INGA: Knappar = Object.freeze({
+  drag: Object.freeze([]), forsakraJa: false, forsakraNej: false, satsa: false, angra: false, rensa: false, dubbla: false, allaRutor: false,
+  upprepa: false, redo: false, nasta: false, lamna: false, pafyllning: false, paus: false,
+});
+
+/**
+ * Knapparna som gör något just nu, efter samma regler som servern prövar. Saldot och bordets högsta insats räknas inte
+ * här, så servern kan ändå säga nej. Anslutningen och ett kommando på väg läggs till av den som ritar.
+ */
+export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
+  const { phase, roundId, owners, bets, deadline, round, me, players, settings } = lage;
+  const spelare = players.find(({ id }) => id === me.id);
+  // Den som lämnar har sagt sitt: servern spelar klart handen och svarar nej på allt annat.
+  if (spelare?.leaving) return INGA;
+  const pausad = me.pausedUntil !== null && me.pausedUntil > nu;
+  const tur = turOppen(lage, nu);
+  const iTur = round?.hands[round.active];
+  const minTur = tur && round?.phase === 'decisions' && iTur !== undefined && owners[iTur.box] === me.id;
+  const forsakring = tur && round?.phase === 'insurance' && me.insuranceDue;
+
+  const mina = me.active && phase === 'bets' ? me.seats.flatMap((box) => bets[box] ?? []) : [];
+  const satsat = mina.some(({ main, pp, tp }) => main > 0 || pp > 0 || tp > 0);
+  const satsa = phase === 'bets' && !pausad && !spelare?.ready && (deadline === null || nu < deadline) && insatsruta(lage, null) !== null;
+  return {
+    drag: minTur ? round.legalActions.filter((drag) => !pausad || drag === 'stand') : [],
+    forsakraJa: forsakring && !pausad,
+    forsakraNej: forsakring,
+    satsa,
+    angra: satsa && satsat,
+    // Den som inte kunde dras får alltid ta tillbaka sin insats: också klar, pausad och efter tiden.
+    rensa: satsat,
+    dubbla: satsa && satsat,
+    allaRutor: satsa && mina.length > 1,
+    // Läget säger inte vilka rutor förra insatsen låg på, så servern kan svara att det inte finns något att upprepa.
+    upprepa: satsa && mina.length > 0 && !satsat && me.lastSettlement !== null,
+    redo: satsa && mina.some(({ main }) => main > 0),
+    // Vem som helst vid bordet får öppna nästa fönster, också den som bara tittar.
+    nasta: roundId !== null && utfallSyns(lage, nu),
+    lamna: me.active,
+    pafyllning: me.active && !pausad && settings.refill > 0,
+    paus: !pausad,
+  };
+}
