@@ -1,0 +1,33 @@
+{
+  "atgardade": [
+    {
+      "id": "EN-1",
+      "hur": "grund/konton/aktor.ts: egetBevis utfärdar rätten egna_pengar.lasa, det ord som steg 3 har i EGEN_RATT i grund/planbok/historik.ts. grund/konton/prov/aktor.test.ts kräver nu exakt det ordet i kravLasbevis. Provet föll mot den gamla koden med nekad 403 och är grönt mot den nya. Utanför trädet kördes dessutom planbok-registrering.test.ts.txt med fallet nedan, med steg 4:s konton mot steg 3:s databas och plånbok: med det nya ordet ger spelarkonto saldot 100000, med det gamla faller provet med 403 i spelareUr."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "Körda och gröna: node verktyg/prov.ts grund/konton (204 prov), node verktyg/prov.ts prov/fixtur (27 prov), npm run typer, lint, granser och form.",
+    "Det gamla ordet egen.lasa står kvar i filer som inte är mina: plan.md rad 347, 492 och 596, hopsattning.json rad 35 och del-kontots-grund.json rad 34. Byt till egna_pengar.lasa. Raden i hopsattning.json blir: \"Steg 3: spelarens eget läsbevis har rätten egna_pengar.lasa, samma ord som EGEN_RATT i grund/planbok/historik.ts. Steg 3 behöver inte ändra något.\"",
+    {
+      "fil": "planbok-registrering.test.ts.txt",
+      "vad": "Lägg till fallet som binder ihop stegens ord. Filen är inte min. Fallet är kört så här, se EN-1.",
+      "importer": [
+        "import { type Databaspool, type Rad, transaktion } from '@scout/grund-databas';",
+        "import { egetBevis, oppen, registreraSpelare, skapaApp, type SkapaSpelare } from '@scout/grund-konton';",
+        "import { lasSession } from '@scout/grund-konton/kanal';",
+        "import { spelarkonto } from '../rapport.ts';"
+      ],
+      "sist_i_det_forsta_provet": [
+        "  // Spelaren läser sitt eget saldo med sitt eget bevis. Provet faller om konton och plånbok har olika ord för rätten.",
+        "  const huvuden = new Headers({ cookie: ut.kakor[0]!.split(';')[0]! });",
+        "  const konto = await transaktion(db.som('webb'), async (tx) => {",
+        "    const aktor = await lasSession<'player'>(tx, huvuden, { yta: 'player', nu: NU });",
+        "    return spelarkonto(tx, egetBevis(tx, aktor!));",
+        "  }, { lage: 'las' });",
+        "  assert.deepEqual(konto, { id, bolagId: ID.bolag.b, valuta: 'EUR', saldo: 100_000, status: 'active' });"
+      ]
+    },
+    "Till ledaren: steg 3 håller play.create_player stängd för webb i grund/databas/roller/matris.ts (tom lista, i väntan på en rättelse i jamfor.ts). Så länge den är stängd ger varje registrering 503, och alla tre proven i planbok-registrering.test.ts.txt faller med 42501. I min körning gavs rätten för hand i provets egen minnesdatabas. Rätten till webb måste öppnas i matris.ts och SQL-filen innan provet läggs i grund/planbok/prov."
+  ]
+}

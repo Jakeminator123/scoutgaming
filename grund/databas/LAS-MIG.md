@@ -6,7 +6,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |

@@ -1,0 +1,80 @@
+{
+  "filer": [
+    "grund/konton/kaka.ts",
+    "grund/konton/losenord.ts",
+    "grund/konton/aktor.ts",
+    "grund/konton/session.ts",
+    "grund/konton/konto.ts",
+    "grund/konton/lank.ts",
+    "grund/konton/kanal.ts",
+    "grund/konton/prov/kaka.test.ts",
+    "grund/konton/prov/losenord.test.ts",
+    "grund/konton/prov/aktor.test.ts",
+    "grund/konton/prov/session.test.ts",
+    "grund/konton/prov/konto.test.ts",
+    "grund/konton/prov/lank.test.ts",
+    "grund/konton/prov/kanal.test.ts",
+    "prov/fixtur/aktor.ts",
+    "prov/fixtur/aktor.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 46,
+    "nya_fall": 37,
+    "grona": 82,
+    "roda": [],
+    "rakning": "46 gamla fall: 43 ur plan.md, 2 ur player-auth och database-roles 370. Två av dem delar ett prov (studio-native-credentials 168 och partner-set-password 221), så 46 + 37 fall är 82 prov."
+  },
+  "skydd_som_setts_falla": {
+    "hur": "Varje skydd togs bort för sig i en tillfällig kopia utanför arbetskopian, och provet kördes där. 37 av 38 ändringar fällde minst ett prov. Den 38:e är kontots lås i länkvalet, se nedan. Kopiorna är borttagna.",
+    "session_epoken": "Databasens trigger avstängd: roll, lösenord och status faller alla tre i samma prov. Jämförelsen av epoken i lasAktor: samma prov.",
+    "session_byte_mitt_i": "Jämförelsen av det sparade avtrycket i utfardaSession.",
+    "kaka_fel_yta": "Ytans namn i avtrycket fäller provet med de sex fallen. s.surface och rollens yta i lasAktor fälls var för sig av provet med en rad som har fel yta eller fel roll.",
+    "aktor_utloggning_vantar": "FOR SHARE på sessionen i lasOmAktor.",
+    "aktor_kravOmlast": "Märket per transaktion i kravOmlast, listan över riktiga aktörer i lasOmAktor, och att en aktör bara märks vid första läsningen i en läsande transaktion.",
+    "aktor_egetBevis": "Kravet på omläsning, att aktören är en spelare och rätten egna_pengar.lasa, var för sig.",
+    "aktor_vantar_pa_las": "Klockan utanför den låsta frågan. Läses den i samma fråga släpps en session som gått ut under väntan igenom.",
+    "lank_samtidiga_val": "Kontrollen att DELETE tog en rad. Kontots lås är ett andra skydd: utan det väntar DELETE på raden i stället, och provet är fortfarande grönt.",
+    "lank_samma_svar": "Ytan, tiden, kontots status, kravet att en inbjudan bara gäller utan lösenord, och att en ny länk tar bort den gamla. Var för sig.",
+    "lank_efter": "efter i samma transaktion som bytet. Körd efter commit förbrukas länken fast svaret är 503.",
+    "kanal_origin": "egetUrsprung för ytan player.",
+    "kanal_aterkallad": "Omläsningen i provaUnderLas och i gallerAnnu, och att bara ej_inloggad blir false eller null. Fångas alla fel blir ett databasfel utloggad.",
+    "konto": "Läsbeviset och omfånget i kontonamn, rätten i sokSpelare och behandlingen av % och _."
+  },
+  "struket": [
+    {
+      "vad": "Delarna om signerade kakor, saknad signerare och trasig eller saknad epok i de gamla sessionsfallen",
+      "varfor": "Kakan är en slumpnyckel, epoken är NOT NULL och databasen nekar resten. Fallen prövar i stället fel epok."
+    },
+    {
+      "vad": "Den råa länken från det gamla systemet i partner-set-password 195 och studio-native-auth-actions 279",
+      "varfor": "Bara avtryck sparas. Gamla länkar följer inte med."
+    },
+    {
+      "vad": "Uppslag på sessionens id som text i account-credentials 255",
+      "varfor": "Omläsningen tar bara en riktig aktör. En kopia och ett ändrat avtryck nekas utan fråga till databasen."
+    },
+    {
+      "vad": "Den gamla läsningen som godtog en dubbel spelarkaka",
+      "varfor": "En dubbel kaka är tvetydig och ger alltid utloggad."
+    }
+  ],
+  "avvikelser": [
+    "Visningsnamnet ligger på kontot och jämförs inte vid omläsningen. Ett namnbyte loggar inte ut någon.",
+    "Spelarens kaka är Lax i stället för Strict, enligt plan.md 3.6.",
+    "provaUnderLas kastar lagring utanför en skrivande transaktion, eftersom inget lås tas där. gallerAnnu låser och märker aldrig.",
+    "lasSession kastar nekad när rollen saknar vyn. null betyder bara utloggad.",
+    "oppen i kanal.ts har inget kanalargument och loggar därför till konsolen.",
+    "En inbjudan gäller bara så länge kontot saknar lösenord, också när personen fått ett på annat sätt. Svaret är samma saknas som för en okänd länk.",
+    "En trasig länknyckel ger saknas utan att räknas. Taket lank.nat lämnas inte tillbaka efter ett lyckat val, precis som förut.",
+    "sokSpelare ger högst 100. kontonamn visar aldrig ett inloggningsnamn med @, även om det är sparat som namn.",
+    "provaktor kastar ett fel som säger vem som inte kunde logga in. Den delar en pool per provdatabas, eftersom varje som() öppnar nya anslutningar."
+  ],
+  "till_ledaren": [
+    "aktor.ts läses rad för rad. Börja med lasOmAktor: listan över riktiga aktörer, kontots lås före sessionens, och klockan utanför den låsta frågan.",
+    "Steg 6: lasOmAktor får inte anropas efter en sparpunkt som kan rullas tillbaka. Då släpps låsen men märket finns kvar.",
+    "Ingen städar utgångna rader i identity.sessions. Den gamla koden gjorde det vid varje inloggning. De släpper inte in någon, men tabellen växer. Förslag: ta det med städningen i steg 7.",
+    "Hela grund/konton och prov/fixtur är grönt med del B och C på plats: 231 prov i 27 filer. typer, lint, granser och form är gröna.",
+    "Inget behövs i index.ts, typer.ts, fel.ts, roller.ts eller package.json. Dörrarna är oförändrade.",
+    "Bakgrund till bord: delen påverkar inte kopplingen. Rätten scen.tilldela finns i båda Scouts vyer, och flödet hör till steg 5."
+  ]
+}

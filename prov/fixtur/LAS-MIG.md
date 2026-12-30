@@ -2,11 +2,12 @@
 
 Samma neutrala bolag, konton, spelare, scener och spel för alla prov, med fasta id:n och en fast klocka. Här ligger också slumpportar som går att upprepa.
 
-Paketet har två dörrar. Bara prov läser dem.
+Paketet har tre dörrar. Bara prov läser dem.
 
 | Dörr | Släpper ut |
 |---|---|
 | `@scout/prov-fixtur` | Fixturens innehåll: id:n, klockan och det som läggs in i databasen |
+| `@scout/prov-fixtur/aktor` | `provaktor`: loggar in en av fixturens personer på riktigt och ger aktören och kakan |
 | `@scout/prov-fixtur/slump` | Förutsägbara slumpportar: samma frö ger samma dragningar |
 
 ## Innehållet
