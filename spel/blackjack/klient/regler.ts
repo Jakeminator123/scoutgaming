@@ -139,7 +139,9 @@ export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
     forsakraJa: forsakring && !pausad,
     forsakraNej: forsakring,
     satsa,
-    angra: satsa && satsat,
+    // Bordet minns varje insatskommando i fönstret, också Rensa, och Ångra tar tillbaka det senaste. Läget säger inte om
+    // något finns kvar att ångra, så knappen gäller för den som har en ruta. Utan något att ångra ändrar servern ingen insats.
+    angra: satsa && mina.length > 0,
     // Den som inte kunde dras får alltid ta tillbaka sin insats: också klar, pausad och efter tiden.
     rensa: satsat,
     dubbla: satsa && satsat,

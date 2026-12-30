@@ -61,7 +61,7 @@ export function skapaKommandoklient(p: {
 
 // vanta.ts
 export const FORNYA_MS = 10_000;
-export function vantarPaPlats(lage: Bordslage | null, nu?: number): boolean;
+export function vantarPaPlats(lage: Bordslage | null, nu: number): boolean;      // nu är serverns tid, aldrig lägets serverNow
 export function skapaVantan(p: {
   nyKlient: () => Kommandoklient; bord: () => { lage: Bordslage | null; ansluten: boolean }; nu: () => number; tid: Tidtagare;
 }): { uppdatera(): void; stoppa(): void };
@@ -132,6 +132,7 @@ Inga nya beroenden. `spel/*/klient` får redan läsa `kontrakt`.
 | 4 | Väntans tider (30 000 och 5 000 ms) står i `koordinator.ts`, som klienten inte får läsa | Provet bär talen som konstanter och märker inte om servern ändras | `VANTETIDER = { gallerMs: 30_000, skrivsEfterMs: 5_000 }` i `kontrakt/tider.ts` |
 | 5 | Knapparnas regler skulle ligga i `bordslage.ts` | Den rena halvan ligger i `regler.ts`. PR 3 och 4a lägger till anslutning och pågående kommando | – |
 | 6 | `node verktyg/prov.ts spel/blackjack` tar också med databasproven | Delarna kör `spel/blackjack/klient`. CI kör resten | – |
+| 7 | Läget säger inte om bordet har något sparat att ångra. Bordet sparar varje insatskommando i fönstret, också *Rensa* | *Ångra* gäller för den som har en ruta i ett öppet insatsfönster. Utan något att ångra ändrar servern ingen insats | `kanAngra: boolean` i `Bordslage['me']` |
 
 ## 6. Delar
 

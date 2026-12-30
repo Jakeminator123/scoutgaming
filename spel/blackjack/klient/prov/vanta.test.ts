@@ -62,15 +62,29 @@ function medPahittad(forst?: Bordslage | null) {
 }
 
 test('bara den som saknar plats vid ett fullt bord och inte har paus väntar', () => {
-  assert.equal(vantarPaPlats(lage()), true);
-  assert.equal(vantarPaPlats(ledigPlats()), false, 'en ledig plats tar man, den väntar man inte på');
-  assert.equal(vantarPaPlats(lage({ phase: 'bets' })), false, 'platser utan insats gör inte bordet fullt');
-  assert.equal(vantarPaPlats(lage({ phase: 'bets', insats: 5 })), true);
-  assert.equal(vantarPaPlats(lage({ seats: [0] })), false);
-  assert.equal(vantarPaPlats(lage({ pausedUntil: 2000 })), false);
-  assert.equal(vantarPaPlats(lage({ pausedUntil: 2000 }), 2000), true, 'när pausen är slut');
-  assert.equal(vantarPaPlats(null), false);
-  assert.equal(vantarPaPlats(lage({ owners: [] })), false);
+  const vantar = (l: Bordslage | null, nu = 1000): boolean => vantarPaPlats(l, nu);
+  assert.equal(vantar(lage()), true);
+  assert.equal(vantar(ledigPlats()), false, 'en ledig plats tar man, den väntar man inte på');
+  assert.equal(vantar(lage({ phase: 'bets' })), false, 'platser utan insats gör inte bordet fullt');
+  assert.equal(vantar(lage({ phase: 'bets', insats: 5 })), true);
+  assert.equal(vantar(lage({ seats: [0] })), false);
+  assert.deepEqual([1999, 2000].map((nu) => vantar(lage({ pausedUntil: 2000 }), nu)), [false, true], 'tills pausen är slut');
+  assert.equal(vantar(null), false);
+  assert.equal(vantar(lage({ owners: [] })), false);
+});
+
+test('pausen prövas mot klockan, inte mot tiden i ett läge som ligger kvar', async () => {
+  // Läget är från 1000 och pausen slutar 2000. Inget nytt läge kommer, till exempel medan sidan ansluter igen.
+  const h = medPahittad(lage({ pausedUntil: 2000 }));
+  await h.ga(1500);
+  h.vantan.uppdatera();
+  assert.equal(h.timrar.size, 0, 'pausen gäller än');
+  await h.ga(1500);
+  assert.equal(h.skickat.length, 0);
+  h.vantan.uppdatera();
+  assert.equal(h.timrar.size, 1, 'vid 3000 är pausen slut');
+  await h.ga(0);
+  assert.deepEqual(h.skickat, [{ klient: 0, avsikt: { op: 'wait' } }]);
 });
 
 test('en förnyelse som försvinner ryms i den tid bordet räknar en väntan', () => {

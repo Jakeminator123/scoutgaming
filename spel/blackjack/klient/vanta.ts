@@ -6,8 +6,11 @@ import type { Kommandoklient } from './kommandon.ts';
 
 export const FORNYA_MS = 10_000;
 
-/** Samma regel som bordet: fullt är när varje plats har en ägare och, medan insatserna läggs, också en insats. */
-export function vantarPaPlats(lage: Bordslage | null, nu: number = lage?.serverNow ?? 0): boolean {
+/**
+ * Samma regel som bordet: fullt är när varje plats har en ägare och, medan insatserna läggs, också en insats.
+ * nu är serverns tid just nu, aldrig lägets serverNow: läget kan ligga kvar långt efter att pausen är slut.
+ */
+export function vantarPaPlats(lage: Bordslage | null, nu: number): boolean {
   if (!lage || lage.owners.length === 0 || lage.me.seats.length > 0) return false;
   if (lage.me.pausedUntil !== null && lage.me.pausedUntil > nu) return false;
   return lage.owners.every((agare, i) => {
@@ -16,7 +19,10 @@ export function vantarPaPlats(lage: Bordslage | null, nu: number = lage?.serverN
   });
 }
 
-/** uppdatera anropas för varje nytt läge och när anslutningen kommer tillbaka. stoppa är slutgiltigt. */
+/**
+ * uppdatera anropas för varje nytt läge, när anslutningen kommer tillbaka och när spelarens paus är slut. stoppa är
+ * slutgiltigt. nu ger serverns tid, klockans nu(): pausen prövas mot den, också med ett läge som har legat kvar.
+ */
 export function skapaVantan(p: {
   nyKlient: () => Kommandoklient; bord: () => { lage: Bordslage | null; ansluten: boolean }; nu: () => number; tid: Tidtagare;
 }): { uppdatera(): void; stoppa(): void } {
@@ -28,7 +34,7 @@ export function skapaVantan(p: {
   function vantar() {
     if (stoppad) return false;
     const { lage, ansluten } = bord();
-    return ansluten && vantarPaPlats(lage);
+    return ansluten && vantarPaPlats(lage, nu());
   }
   function rensa() {
     if (timer) tid.rensa(timer.id);

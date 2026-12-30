@@ -26,6 +26,8 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 
 - Ett nej från servern är `{ kod, begaran }`. Ett 401 eller 403 efter ett försök utan svar behåller numret, för behörigheten prövas innan bordet letar efter numret. Undantaget är koderna i `NEJ_EFTER_KVITTOT` i `kommandon.ts`: en ny 403-kod som bordet ger senare läggs till där.
 - Spelservern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Den som tar emot lägen går därför genom `behallRundan(forra, nytt)`, annars försvinner händerna och utfallet.
+- Läget säger inte om det finns något att ångra. *Ångra* gäller därför för den som har en ruta så länge insatsfönstret är öppet, också efter *Rensa*. Finns inget att ångra ändrar servern ingen insats.
+- Varje tid som skickas in är serverns tid just nu, klockans `nu()`, också till `skapaVantan`. Lägets `serverNow` ställer bara klockan: ett läge som ligger kvar kan vara äldre än en paus som har tagit slut.
 - Paketet läser bara `kontrakt/` av speltypen, aldrig kärnan eller spelbordet.
 - Rotens `tsconfig.json` hoppar över mappen. `npm run typer` prövar den med mappens egen `tsconfig.json`.
 - Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen och presentationer åt dem.

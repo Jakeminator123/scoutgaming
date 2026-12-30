@@ -110,17 +110,37 @@ test('insatsrutan är den valda om den går, annars en egen, annars den första 
 test('insatsens knappar syns bara när de gör något', () => {
   const alltid = ['lamna', 'pafyllning', 'paus'];
   assert.deepEqual(oppna(nyttLage(), 1_000), ['paus'], 'den som bara tittar');
-  assert.deepEqual(oppna(nyttLage({ mina: [3] }), 1_000), ['satsa', ...alltid]);
-  assert.deepEqual(oppna(nyttLage({ mina: [2, 3] }), 1_000), ['satsa', 'allaRutor', ...alltid]);
+  assert.deepEqual(oppna(nyttLage({ mina: [3] }), 1_000), ['satsa', 'angra', ...alltid]);
+  assert.deepEqual(oppna(nyttLage({ mina: [2, 3] }), 1_000), ['satsa', 'angra', 'allaRutor', ...alltid]);
   const satsat = nyttLage({ mina: [3], insatser: { 3: { main: 500 } }, deadline: 21_000 });
   assert.deepEqual(oppna(satsat, 20_999), ['satsa', 'angra', 'rensa', 'dubbla', 'redo', ...alltid]);
   assert.deepEqual(oppna(satsat, 21_000), ['rensa', ...alltid], 'efter tiden går insatsen bara att ta tillbaka');
   assert.deepEqual(oppna({ ...satsat, players: [{ ...satsat.players[0]!, ready: true }] }, 1_000), ['rensa', ...alltid]);
   assert.deepEqual(oppna({ ...satsat, players: [{ ...satsat.players[0]!, leaving: true }] }, 1_000), [], 'den som lämnar');
   const andras = nyttLage({ mina: [3], andras: [4], insatser: { 4: { main: 500 } } });
-  assert.deepEqual(oppna(andras, 1_000), ['satsa', ...alltid], 'en annans insats är inte min');
+  assert.deepEqual(oppna(andras, 1_000), ['satsa', 'angra', ...alltid], 'en annans insats är inte min');
   assert.equal(mojligaKnappar(nyttLage({ mina: [3], insatser: { 3: { pp: 500 } } }), 1_000).redo, false, 'redo kräver huvudinsats');
   assert.equal(mojligaKnappar(nyttLage({ mina: [3], settings: { refill: 0 } }), 1_000).pafyllning, false);
+});
+
+test('ångra gäller i hela det öppna insatsfönstret, också när rensa har tagit bort insatsen', () => {
+  const angra = (lage: Bordslage, nu = 1_000): boolean => mojligaKnappar(lage, nu).angra;
+  const satsat = nyttLage({ mina: [3], insatser: { 3: { main: 500 } }, deadline: 21_000 });
+  // Efter Rensa är rutan kvar och insatsen noll. Bordet har sparat insatsen, så Ångra lägger tillbaka den.
+  const rensat = nyttLage({ mina: [3], version: 2 });
+  assert.equal(rensat.windowId, satsat.windowId);
+  assert.deepEqual([angra(satsat), angra(rensat)], [true, true]);
+  // En annans insats håller tiden igång. Ångra gäller till fönstret stänger, och inte efter.
+  const medTid = nyttLage({ mina: [3], andras: [4], insatser: { 4: { main: 500 } }, deadline: 21_000, version: 2 });
+  assert.deepEqual([20_999, 21_000].map((nu) => angra(medTid, nu)), [true, false]);
+  const utanfor: [string, Bordslage][] = [
+    ['under rundan', rundlage([nyHand(3)], { mina: [3] })],
+    ['efter rundan', avgjortLage([nyHand(3, { result: 0 })], { mina: [3] })],
+    ['klar för rundan', nyttLage({ mina: [3], jag: { ready: true } })],
+    ['pausad', nyttLage({ mina: [3], me: { pausedUntil: 10_000 } })],
+    ['utan egen ruta', nyttLage({ me: { active: true } })],
+  ];
+  for (const [namn, lage] of utanfor) assert.equal(angra(lage, 6_000), false, namn);
 });
 
 test('upprepa kräver en egen ruta, inget satsat och en avgjord runda', () => {
