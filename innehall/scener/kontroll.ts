@@ -1,8 +1,10 @@
 // Prövar en scen som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt.
 //
-// Här prövas bara scenens form. Om den får läggas ut (rättigheter, täckning, samtycke) är en egen fråga som kommer senare.
+// provaBordsscen prövar bara scenens form. Om en låst scen får läggas ut avgör provaScen, ur det som lasScenunderlag har läst.
+import type { Scenprov, Tider } from '@scout/grund-publicering';
 import { filadress, provaBakgrundsvisning } from '@scout/innehall-bakgrunder/kontroll';
 import { arPost, id, provaBord, provaPost, provaTillbehor, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
+import type { Dealerslag, Scenunderlag } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
 const HOGSTA_VERSION = 2_147_483_647;
@@ -60,4 +62,34 @@ export function provaBordsscen(v: unknown): readonly string[] {
     ...provaPlats(slask, 'slask', 'Slasken', form),
     ...(stol === null ? [] : provaPlats(stol, 'stol', 'Stolen', undefined)),
   ];
+}
+
+/** En docka och en film går att visa, men täckningen i deras rörelser och klipp prövas inte än. Därför nekas de. */
+const INTE_AN: Readonly<Record<Dealerslag, readonly string[]>> = {
+  docka: ['En scen med en docka går inte att lägga ut än.'],
+  film: ['En scen med en filmad dealer går inte att lägga ut än.'],
+  stillbild: [],
+};
+
+/** Allt som hindrar att scenen läggs ut. En tom lista betyder att den är klar. */
+export function scenbrister({ slag, scen, raderade, privata }: Scenunderlag): readonly string[] {
+  return [
+    ...INTE_AN[slag],
+    ...raderade.map((del) => `Filen till ${del} är borta.`),
+    ...privata.map((del) => `Filen till ${del} ligger inte där spelaren kan hämta den.`),
+    ...provaBordsscen(scen),
+  ];
+}
+
+/**
+ * Får scenen läggas ut? Svaret är beviset som publiceraVersion tar, och bristerna. Slaget och formerna kommer ur underlaget,
+ * aldrig ur en begäran. `krav` gäller dealerns rörelser. En stillbild har inga, så där läses det inte.
+ */
+export function provaScen(
+  underlag: Scenunderlag,
+  _krav: { handlingar: readonly string[]; tider: Tider },
+): Scenprov & { readonly brister: readonly string[] } {
+  const { sceneId, version: sceneVersion, slag: dealer, rattighet, bordsform, valtBordsform } = underlag;
+  const brister = scenbrister(underlag);
+  return { sceneId, sceneVersion, godkand: brister.length === 0, rattighet, dealer, bordsform, valtBordsform, brister };
 }

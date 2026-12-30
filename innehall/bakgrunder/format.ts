@@ -30,6 +30,9 @@ type Bild = {
   readonly ljus: Bildljus | null;
 };
 
+/** Visningen utan bildernas adresser, som den är innan filerna har fått någon. */
+export type UtanFiler<V> = V extends unknown ? Omit<V, 'bild' | 'telefonbild'> : never;
+
 /** Ljuset i en bild, mätt i bilden som den visas, alltså efter vridning och spegling. */
 export type Bildljus = {
   /** Från bordet mot det starkaste ljuset, med längden 1. x mot bildens höger, y uppåt och z mot spelarna. */

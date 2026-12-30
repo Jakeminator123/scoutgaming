@@ -86,3 +86,21 @@ export type Bolagsval = {
   readonly bakgrunder: readonly Bakgrundsval[];
   readonly bord: readonly Bordsval[];
 };
+
+/**
+ * Det som avgör om en låst scen får läggas ut, läst ur databasen av `lasScenunderlag`. Bara för servern. `scen` är scenen som
+ * spelaren skulle få den, också när den har brister. Formen är bordets, och `valtBordsform` hör till bordet som bolaget
+ * valde. Den är null när scenens eget bord gäller. `raderade` är de delar vars fil är borta, till exempel "bakgrunden", och
+ * `privata` är de vars fil finns men inte i det publika lagret, så att den aldrig når spelaren.
+ */
+export type Scenunderlag = {
+  readonly sceneId: string;
+  readonly version: number;
+  readonly slag: Dealerslag;
+  readonly rattighet: Rattighet;
+  readonly bordsform: string;
+  readonly valtBordsform: string | null;
+  readonly scen: unknown;
+  readonly raderade: readonly string[];
+  readonly privata: readonly string[];
+};

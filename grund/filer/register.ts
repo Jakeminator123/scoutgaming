@@ -43,8 +43,8 @@ function kravFil(fil: Fil): void {
   if (delar?.slag !== slag || delar.id !== id) throw new FilFel('ogiltigt');
 }
 
-const KOLUMNER = 'id, kind, store, path, sha256, bytes, content_type, person_id';
-type Filrad = {
+export const KOLUMNER = 'id, kind, store, path, sha256, bytes, content_type, person_id';
+export type Filrad = {
   id: string;
   kind: Slag;
   store: Fil['store'];
@@ -55,7 +55,7 @@ type Filrad = {
   person_id: string | null;
 };
 
-const tillFil = ({ id, kind, store, path, sha256, bytes, content_type, person_id }: Filrad): Fil => ({
+export const tillFil = ({ id, kind, store, path, sha256, bytes, content_type, person_id }: Filrad): Fil => ({
   id,
   slag: kind,
   store,
