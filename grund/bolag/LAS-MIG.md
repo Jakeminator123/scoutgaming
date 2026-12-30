@@ -32,7 +32,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`.
 - **`bjudIn` nekar den sjätte inbjudan i timmen,** räknat i journalen per person och bolag. En rutt med `bjudIn` har ändå `tak: 'inbjudan'`, som räknar personen över alla bolag.
 - `valjLosenord` är den enda vägen att välja lösenord med länk, för alla konton. Lösenordet, medlemskapen och journalen sparas i samma transaktion.
 - **En inbjudan gäller i 72 timmar, räknat för varje bolag.** Kontot har en enda länk, och den kan komma från ett annat bolag. `aktiveraMedlemskap` hoppar därför över en rad vars egen inbjudan har gått ut. Bjuder bolaget in igen blir personen medlem direkt. En öppen inbjudan dras tillbaka med `sattMedlemslage`.
-- En ny sida med ett eget första led i adressen får en rad i `UPPTAGNA`.
+- En ny sida med ett eget första led i adressen får en rad i `UPPTAGNA`. Se först att inget bolag har adressen. Annars går bolagets lobby inte att nå, och bolaget försvinner ur den publika listan.
 
 ## Journalen
 

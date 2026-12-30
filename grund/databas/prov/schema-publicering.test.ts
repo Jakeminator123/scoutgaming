@@ -173,3 +173,51 @@ test('varje belopp i en spelversion är hela kronor, och ingen marker är mindre
   for (const [andrat, regel] of fel) await assert.rejects(publicera(pool, andrat), nekas(regel), JSON.stringify(andrat));
   await publicera(pool, { min_minor: 500, side_max_minor: 0, refill_minor: 0, chips_minor: [500, 10_000] });
 });
+
+test('spelets version går bara framåt, för varje roll och också för ett borttaget spel', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  await laggInFixtur(pool);
+  const fel = nekas('game_version_forward');
+  const pekaren = async (id: string): Promise<unknown> =>
+    (await pool.query('SELECT current_version FROM publish.games WHERE id = $1', [id])).rows[0]?.current_version;
+  for (const [vem, fragare] of [['ägaren', som('migrator')], ['webb', som('webb')], ['studio', som('studio')]] as const) {
+    await assert.rejects(andraSpel(fragare, oppet, 'current_version = 1'), fel, `${vem} bakåt`);
+    // Ett borttaget spel får sakna version, så där stoppar bara den här spärren.
+    await assert.rejects(andraSpel(fragare, borttaget, 'current_version = NULL'), fel, `${vem} tömmer`);
+    await andraSpel(fragare, oppet, 'current_version = 2');
+  }
+  assert.equal(await pekaren(oppet), 2);
+  assert.equal(await pekaren(borttaget), 1);
+  await publicera(pool);
+  await andraSpel(som('webb'), oppet, 'current_version = 3');
+  // Den första versionen sätts på ett utkast som inte har någon.
+  await skapa(pool, { id: nyttId(925) });
+  await andraSpel(pool, nyttId(925), "name = 'Annat namn'");
+  await publicera(pool, { game_id: nyttId(925), version: 1, request_id: nyttId(926) });
+  await andraSpel(pool, nyttId(925), 'current_version = 1');
+});
+
+test('bolagets val av bakgrund och bord finns på riktigt, får vara tomt och är fast', async (t) => {
+  const pool = await medFixtur(t);
+  const [scen] = (await pool.query<{ bakgrund: string; bord: string }>(
+    'SELECT background_id AS bakgrund, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = 2', [scen1])).rows;
+  assert.ok(scen);
+  await assert.rejects(publicera(pool, { background_id: nyttId(927) }), nekas('game_versions_background_id_fkey', '23503'));
+  await assert.rejects(publicera(pool, { table_design_id: nyttId(927) }), nekas('game_versions_table_design_id_fkey', '23503'));
+  // En bakgrund är inget bord.
+  await assert.rejects(publicera(pool, { table_design_id: scen.bakgrund }), nekas('game_versions_table_design_id_fkey', '23503'));
+
+  await publicera(pool);
+  await publicera(pool, { version: 4, request_id: nyttId(928), background_id: scen.bakgrund, table_design_id: scen.bord });
+  const valen = async (): Promise<unknown> => (await pool.query(
+    'SELECT version, background_id, table_design_id FROM publish.game_versions WHERE game_id = $1 AND version > 2 ORDER BY version', [oppet])).rows;
+  const facit = [
+    { version: 3, background_id: null, table_design_id: null },
+    { version: 4, background_id: scen.bakgrund, table_design_id: scen.bord },
+  ];
+  assert.deepEqual(await valen(), facit);
+  for (const sats of ['background_id = NULL', 'table_design_id = NULL', `background_id = '${scen.bakgrund}'`]) {
+    await assert.rejects(pool.query(`UPDATE publish.game_versions SET ${sats} WHERE game_id = $1 AND version > 2`, [oppet]), nekas('append_only'), sats);
+  }
+  assert.deepEqual(await valen(), facit);
+});

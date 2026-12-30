@@ -1,0 +1,93 @@
+{
+  "filer": [
+    "grund/publicering/package.json",
+    "grund/publicering/LAS-MIG.md",
+    "grund/publicering/index.ts (färdig, ändras inte)",
+    "grund/publicering/typer.ts (färdig)",
+    "grund/publicering/fel.ts (färdig)",
+    "grund/publicering/tak.ts (färdig: MAX_BOLAG, MAX_SPEL, MAX_SVARSBYTE, MAX_GAMLA_NAMN)",
+    "grund/publicering/adress.ts (färdig)",
+    "grund/publicering/lagring/spelbart.ts (färdig)",
+    "grund/publicering/lagring/gemensamt.ts (färdig)",
+    "grund/publicering/lobbyform.ts (typerna färdiga, två skal)",
+    "grund/publicering/lagring/{skapa,publicera,lage,tilldelning,adressbyte,borttagning,lobby,uppslag,chef}.ts (skal)",
+    "grund/publicering/prov/hjalp.ts (färdig)",
+    "grund/publicering/prov/adress.test.ts (5 prov)",
+    "grund/publicering/prov/gemensamt.test.ts (13 prov)",
+    "grund/databas/schema/030-spelets-version.sql",
+    "grund/databas/schema/032-bolagets-val.sql",
+    "grund/databas/schemakrav.ts",
+    "grund/databas/prov/schema-baslinje.test.ts",
+    "grund/databas/prov/schema-publicering.test.ts (2 nya prov sist)",
+    "granser.json",
+    "package-lock.json"
+  ],
+  "beroenden": [
+    "Inga externa paket och ingen ny version.",
+    "@scout/grund-publicering läser @scout/grund-bolag 0.0.0 och @scout/grund-databas 0.0.0, och @scout/prov-databas 0.0.0 och @scout/prov-fixtur 0.0.0 under devDependencies.",
+    "package-lock.json: bara posterna grund/publicering och node_modules/@scout/grund-publicering är nya. Vid krock: ta mains fil och kör npm install."
+  ],
+  "granser": [
+    "rena, sist i listan: \"grund/publicering/adress.ts\", \"grund/publicering/lobbyform.ts\"",
+    "aldrig_i_webblasaren, direkt efter \"grund/bolag/borttagning.ts\": \"grund/publicering/index.ts\", \"grund/publicering/lagring\"",
+    "Resten stämmer redan med plan-5.md avsnitt 6 och är orört."
+  ],
+  "andrade_rader_i_grund_databas": {
+    "schemakrav.ts, SUMMOR, under rubriken Steg 5, runt rad 31": [
+      "  30: '00f8723852b9aeb07e5d383744e0cecc58a7ecb4e994555f16177ac73270ea70',",
+      "  32: 'f39f116035930326223fe7cfbaa28ee855512b8af39e57502d6e8c098cf59cb0',"
+    ],
+    "prov/schema-baslinje.test.ts, UTAN_INDEX, i bokstavsordning": [
+      "  game_versions_background_id_fkey: 'bakgrunder är fasta',",
+      "  game_versions_table_design_id_fkey: 'bordens utseenden är fasta',"
+    ],
+    "roller/03-rattigheter.sql och roller/matris.ts": []
+  },
+  "kontroller": {
+    "grona": [
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node verktyg/repo.ts",
+      "node verktyg/prov.ts grund/publicering (18 prov)",
+      "node verktyg/prov.ts grund/databas (kördes en gång. Därefter ändrades bara grund/publicering)",
+      "node prov/databas/kor.ts grund/publicering grund/databas grund/bolag grund/filer (417 prov i 41 filer)"
+    ],
+    "inte_kort": ["npm run kontroll, enligt ledarens avgörande"],
+    "mutationsprov": [
+      "17 skydd togs bort ett i taget i en tillfällig kopia, som är raderad. 16 fällde ett prov direkt.",
+      "Kravet på oppnaBolag i sparaSpel överlevde: journalens egen prövning nekade i stället. Provet är omskrivet så att personen är omläst, och faller nu.",
+      "Schemat: 030 bakåt, 030 tomt, 032 de två nycklarna.",
+      "gemensamt.ts: revisionen i satsen, kravet på oppnaBolag, bolaget i lasSpel, behörigheten i oppnaBolag, journalen i sparaSpel, borttaget i kravSpel, kravRevision, osynliga tecken, halva teckenpar.",
+      "spelbart.ts: bolagets läge, speltypen. adress.ts: de reserverade namnen, längden 48."
+    ]
+  },
+  "till_byggarna": [
+    "Ett skal har rätt signatur och kastar Error('Inte skriven än'). Byt kroppen, ta bort _ framför argumenten och stryk kommentaren. Signaturen ändras inte.",
+    "SPELKALLA börjar med ordet FROM. Skriv `SELECT ${SPELKOLUMNER} ${SPELKALLA} WHERE …`. Med FROM utanför fäller npm run granser raden, eftersom tabellnamnet då ser hopsatt ut.",
+    "SPELKALLA har inte med bolaget. Den som också behöver SPELBART lägger till JOIN identity.operators o ON o.id = g.operator_id.",
+    "adress är tom text i Spel när spelet saknar nuvarande adress. Det gäller bara fixturens borttagna spel.",
+    "sparaSpel kräver att oppnaBolag har körts för samma bolag i samma transaktion, annars lagring. lasBolagEnsam räcker inte. Del 2: ta alla lås med lasBolagEnsam i id-ordning först, och kör sedan oppnaBolag per bolag.",
+    "sparaSpel tömmer pausadAv själv i alla lägen utom paused, och sätter removed_at för removed. Med läget paused och utan pausadAv behålls den gamla.",
+    "sparaSpel läser om spelet sist. Del 3 skriver därför adressraderna före sparaSpel(tx, aktor, spel, {}, rad), så kommer den nya adressen med.",
+    "oppnaBolag ger BolagsFel från grund/bolag för nekad och saknas, inte PubliceringsFel. Jämför på kod.",
+    "Behorighetsrad.handling får också vara en lista, för en funktion som skriver flera rader. Del 3: taBortBolagMedSpel på bolag A ger ['game.removed', 'game.removed', 'operator.removed'].",
+    "gor i en behörighetsrad får bolag A och dess öppna spel, version 2 och revision 1, i en skrivande transaktion som webb. Raden får själv ordna det den behöver först, till exempel hämta kvittot.",
+    "provaRader kräver att ett annat bolags spel och ett okänt ger exakt samma kod, status och text.",
+    "aktor() i Varld sparar aktören. chef är förval för scout, och utvecklare fås med aktor('scout', 'utvecklare').",
+    "lasSpelversion och lasAktuellVersion får inte använda SPELKALLA: spelserver saknar rätt på publish.game_addresses.",
+    "Kör inte npm install."
+  ],
+  "till_ledaren": [
+    "Avvikelse från uppdragets ord 'bara typen': skalen har en kropp som bara kastar, som plan.md avsnitt 7 säger. Med export declare hade index.ts inte gått att ladda i prov. Hopsättningen söker efter 'Inte skriven än', och noll träffar ska finnas kvar.",
+    "plan.md avsnitt 7 säger åtta skal i lagring/. De är nio.",
+    "Tillägg i prov/hjalp.ts mot planen: Behorighetsrad.handling får vara en lista, eftersom taBortBolagMedSpel skriver flera rader.",
+    "SPELKALLA bär ordet FROM, för regel 4 i verktyg/granser.ts. Minsta exempel som fälls: `SELECT g.id FROM ${KALLA} WHERE g.id = $1`. Verktyget behöver inte ändras.",
+    "Taket på 200 tecken i lasSpeladress följer med från den gamla koden men går inte att pröva: den längsta giltiga sökvägen är 123 tecken.",
+    "Spelversion är ordagrant dorrar.md 2.9 plus de två redan kända fälten: backgroundId: string | null; tableDesignId: string | null. Regelprov, lasSpelversion och lasAktuellVersion är oförändrade mot dorrar.md.",
+    "Ingen ny dörr eller typ behövs i grund/konton, grund/bolag, grund/planbok eller grund/filer. Ingen ny låsklass.",
+    "dorrar.md 2.9 behöver raderna i plan.md under 'Rättat mot dorrar.md'. Jag har inte rört filen.",
+    "Commit 1: dorrar.md, plan-5.md, 030, 032, schemakrav.ts och de två provfilerna i grund/databas. Commit 2: grund/publicering, granser.json och package-lock.json."
+  ]
+}

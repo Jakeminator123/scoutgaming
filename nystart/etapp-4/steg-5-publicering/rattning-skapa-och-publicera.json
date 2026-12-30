@@ -1,0 +1,78 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:granser-1",
+      "hur": "kravTillgang i lagring/publicera.ts läser nu dealern, bakgrunden och bordet ur den valda scenversionen, och samma tre ur spelets nuvarande version. Var och en ska finnas i en scen som bolaget får välja ur nu, eller redan visas av spelet, annars scen_ej_tilldelad. En ny version av en återkallad scen ger alltså inget nytt, men samma innehåll i en senare version går, liksom ny gräns och nytt språk. Dealern är studio.dealers.id, inte dockans version. Dealern får samma regel som bakgrunden och bordet: den går också när den finns i en annan scen som bolaget har, som dorrar.md 2.9 säger ('bara finns i återkallade scener'). Förslaget var att kräva samma dealer som nu. Ingen ny rättighet och ingen ny databasfil. Nytt prov: 'en ny version av en återkallad scen ger inget nytt'. Fyndet hade fel om en sak: fixturens två scenversioner har olika bakgrund. Det gamla provet på rad 251 gav alltså spelet en ny bakgrund ur en återkallad scen och räknade det som rätt. Provet går nu med scenversion 2 och nekar version 1."
+    },
+    {
+      "id": "beteende:B1-aterkallad-scen-slapper-in-nytt-val",
+      "hur": "Samma ändring som granser-1, och täcker båda fallen. Förslaget att bara godta exakt samma scenversion togs inte: regeln gäller dealern, bakgrunden och bordet, och samma innehåll i en senare version är inget nytt val."
+    },
+    {
+      "id": "granser:granser-2",
+      "hur": "null byts mot scenversionens egen bakgrund och eget bord innan valet prövas. Kolumnen sparas fortfarande som tom. I en scen som bolaget får välja går null alltid, för scenens eget finns då i en sådan scen. Slutet av det gamla provet på rad 337 är vänt: null för bakgrunden och för bordet nekas var för sig, och null går igen när scenen ges tillbaka."
+    },
+    {
+      "id": "beteende:B3-avvecklad-scen-gar-att-publicera",
+      "hur": "En avvecklad scen räknas som en återkallad, både när den väljs och i frågan om bakgrund och bord: studio.scenes.status ska vara active. Undantaget för det spelet redan använder är detsamma, och koden är scen_ej_tilldelad. webb och studio får redan läsa tabellen, och raden i granser.json finns. Nytt prov: 'en avvecklad scen stoppar nya val precis som en återkallad'."
+    }
+  ],
+  "avvisade": [
+    {
+      "id": "beteende:B4-tillatna-gransnivaer-per-bolag-ar-borta",
+      "varfor": "Iakttagelsen stämmer, men det är inget fel i koden: listan finns inte i den nya modellen. operators, operator_scenes och game_versions har ingen kolumn för tillåtna nivåer eller språk (malbild/datamodell.md rad 60, 97 och 99). plan-5.md rad 81 bär över partner-assignment.mjs utan listan: bara tilldelade scener, språk en eller sv, och gränser som ett Regelprov. MALBILD.md rad 163 säger att gränsen är ifylld och att bolaget publicerar. Språklistan var de två språk som lasRegler godtar (publicera.ts rad 72), och nivåerna prövas av provaRegler i steg 6. En spärr per bolag kräver en ny plats i databasen, och ledarens avgörande för steget är inga nya tabeller och inga extra steg. Att den är struken ska däremot stå i planen, se till_slutkontrollen. Vill ägaren att Scout ska kunna begränsa nivån är det ett eget beslut före etapp 5."
+    }
+  ],
+  "till_slutkontrollen": [
+    "plan.md avsnitt 3, Publicera, steg 7. Ny text: 'Scenen: bolaget ska ha den. En återkallad eller avvecklad scen går bara om spelets nuvarande version använder den. Annars scen_ej_tilldelad. Därefter ska scenversionen finnas, annars scen_ej_godkand.'",
+    "plan.md avsnitt 3, Publicera, steg 8. Ny text: 'Scenversionens dealer, och bakgrunden och bordet, var för sig: finns i någon version av en tilldelad scen som varken är återkallad eller avvecklad, eller visas redan av spelets nuvarande version. Annars scen_ej_tilldelad. null prövas som scenversionens egen bakgrund och eget bord. Det går alltid i en scen som bolaget får välja, och sparas som tomt.'",
+    "dorrar.md 2.9, sist i 'En återkallad scen stoppar bara nya val' (ledarens fil): 'Det gäller också en ny version av en återkallad scen, och scenens egen bakgrund och eget bord när valet är null. En avvecklad scen (studio.scenes.status) räknas som en återkallad.'",
+    "LAS-MIG.md i grund/publicering, under Reglerna: byt 'En återkallad scen stoppar bara nya val.' mot 'En återkallad eller avvecklad scen stoppar bara nya val.'",
+    "plan.md avsnitt 4, raden '104, 142' i tabellen partner-table-actions, lägg till: 'Listorna limitPresets och languages per bolag är strukna: bolaget väljer fritt bland nivåerna i provaRegler och språken en och sv.' Samma mening i plan-5.md efter rad 344 (ledarens fil).",
+    "Till etapp 5 (innehall/scener och bolagets yta): när spelets scen är återkallad eller avvecklad ska ytan bygga Scenprov med den scenversion som spelet redan använder, inte den senaste. Annars svarar dörren scen_ej_tilldelad på en ny gräns, om den senaste versionen har en ny dealer, bakgrund eller bord.",
+    "Till etapp 6 (regel 4): kopian som skrivs när scenen läggs ut igen är Scouts och ska inte gå genom publiceraVersion."
+  ],
+  "andrade_filer": [
+    "grund/publicering/lagring/publicera.ts",
+    "grund/publicering/prov/publicera.test.ts (26 prov, två nya)"
+  ],
+  "mutationsprov": {
+    "hur": "24 ändringar i kravTillgang, en i taget, inlagda i minnet när filen laddas. Ingen kopia på disk, och arbetskopian har aldrig burit en mutation. Körda mot publicera.test.ts, som var grön utan ändring.",
+    "utfall": "Alla 24 fällde minst ett prov.",
+    "skydd": "Tilldelningen, återkallad, avvecklad, undantaget för nuvarande scen, scenversionen finns, bara det egna bolaget, bara nuvarande version, och för dealern, bakgrunden och bordet var för sig: att de prövas, att de går ur en annan scen och att de går när spelet redan visar dem. För bakgrunden och bordet också null och valet i spelets kolumn."
+  },
+  "kommandon": [
+    {
+      "kommando": "npm run typer",
+      "utfall": "kod 0"
+    },
+    {
+      "kommando": "npm run lint",
+      "utfall": "kod 0"
+    },
+    {
+      "kommando": "npm run granser",
+      "utfall": "kod 0"
+    },
+    {
+      "kommando": "npm run form",
+      "utfall": "kod 0"
+    },
+    {
+      "kommando": "node verktyg/repo.ts",
+      "utfall": "kod 0"
+    },
+    {
+      "kommando": "node verktyg/prov.ts grund/publicering",
+      "utfall": "186 prov gröna, med de andra rättarnas filer som de såg ut då"
+    },
+    {
+      "kommando": "node prov/databas/kor.ts grund/publicering",
+      "utfall": "186 prov gröna mot PostgreSQL, med samma förbehåll"
+    },
+    {
+      "kommando": "npm run kontroll, och proven för grund/databas, grund/bolag och grund/filer",
+      "utfall": "Inte körda. Inget är ändrat där."
+    }
+  ]
+}

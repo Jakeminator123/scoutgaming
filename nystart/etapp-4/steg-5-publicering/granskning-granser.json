@@ -1,0 +1,22 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 3,
+      "fil": "grund/publicering/lagring/publicera.ts",
+      "rad": 133,
+      "vad": "Ett bolag kan ta en ny dealer, en ny bakgrund och ett nytt bord ur en scen som Scout har återkallat. Prövningen av en återkallad scen jämför bara scenens id med spelets nuvarande version, aldrig scenversionen eller det den innehåller. Görs en ny version av scenen efter återkallelsen kan spelet publiceras med den, och då räknas innehållet som något spelet redan använder. Bakgrunden följer sedan med till en annan scen. Målbilden (raden om återkallad scen) och dorrar.md 2.9 säger att publiceringen nekar en dealer, en bakgrund eller ett bord som bara finns i återkallade scener. Planens steg 7 är skrivet på scenens nivå och har samma lucka. Spel i andra bolag och pengar berörs inte. Regel 4 (en ändrad scen följer med till spelen, etapp 6) kan ge samma innehåll, men då är det Scout som lägger ut, inte bolaget som väljer.",
+      "bevis": "Provat i minnet som rollen webb, med bolagets administratör och Spel A1 (scenversion 2). Scenens tilldelning återkallas. Därefter läggs scenversion 3 in med en annan dealer och med en bakgrund och ett bord som inget bolag har. backgroundId satt direkt till den bakgrunden: scen_ej_tilldelad. Scenprov med samma scen och sceneVersion 3: ja, och spelets version 3 har den nya dealern, bakgrunden och bordet. Därefter en annan, tilldelad scen med backgroundId satt till den nya bakgrunden: ja, version 4 behåller den. Koden: rad 133 har bara villkoret nu?.sceneId !== scen.sceneId. Provet på rad 251 i prov/publicera.test.ts byter redan i dag från scenversion 2 till 1 efter återkallelsen utan att det märks, för fixturens två versioner har samma innehåll.",
+      "forslag": "Läs dealer_id, background_id och table_design_id för den valda scenversionen i kravTillgang, och dealer_id för den nuvarande. Är scenen återkallad: kräv samma dealer som nu, och pröva scenens egen bakgrund och eget bord med samma regel som ett valt id (rad 144 och 145) när valet är null. webb får redan läsa hela studio.scene_versions, så ingen rättighet eller databasfil behövs. En ny scenversion med samma dealer, bakgrund och bord går då fortfarande, och det gör också ny gräns och nytt språk. Prov: förloppet i beviset ska ge scen_ej_tilldelad och inte skriva något. Rätta steg 7 i plan.md."
+    },
+    {
+      "id": "granser-2",
+      "allvar": 2,
+      "fil": "grund/publicering/lagring/publicera.ts",
+      "rad": 136,
+      "vad": "Samma bakgrund och bord nekas som id men går som null. Har spelet valt en annan bakgrund och ett annat bord än scenens egna, och scenen sedan återkallas, svarar dörren scen_ej_tilldelad när bolaget anger scenens egna id:n. Skickar bolaget null i stället går det, och spelet får exakt det som nyss nekades. Regeln gäller alltså bara den som skriver ut id:t. Planens steg 8 säger att null aldrig prövas, men det går mot målbildens regel att en bakgrund eller ett bord som bara finns i återkallade scener nekas. För en scen som inte är återkallad är null riktigt.",
+      "bevis": "Provat i minnet som rollen webb: Spel A1 publiceras med en egen scen och med bakgrund och bord ur en annan tilldelad scen, och den egna scenen återkallas. Scenens bakgrund och bord som id: scen_ej_tilldelad. backgroundId null och tableDesignId null: ja, och version 4 använder scenens bakgrund och bord, som ingen av spelets tidigare versioner hade. Koden: rad 136 går ut före prövningen när båda är null. Provet på rad 337 i prov/publicera.test.ts visar båda svaren efter varandra och räknar det sista som rätt.",
+      "forslag": "Rättas av samma ändring som granser-1: för en återkallad scen byts null mot scenversionens egen bakgrund och eget bord innan de prövas. Kolumnen sparas fortfarande som null. Ändra slutet av provet på rad 337 till scen_ej_tilldelad, och steg 8 i plan.md till att null är fritt bara när scenen inte är återkallad. Vill ledaren behålla dagens beteende ska undantaget stå i dorrar.md 2.9 och i målbilden."
+    }
+  ]
+}

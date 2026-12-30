@@ -1,0 +1,42 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:B2-ett-bolag-slacker-hela-listan",
+      "hur": "lasBolagslista i lagring/lobby.ts utelämnar ett bolag vars adress står i UPPTAGNA. Dess lobby ger redan saknas, så listan visar bara bolag vars lobby går att öppna. Sållningen står i frågan (o.slug <> ALL), före taket: efter LIMIT hade den kunnat dölja att de andra bolagen är för många. Dubbletter, tomma rader, okända fält, en adress med fel form och för många bolag är fortfarande lagring för hela listan. Prov i lobby.test.ts: varje ord i UPPTAGNA som databasen godtar, och taket med ett utelämnat bolag på båda sidor om 1000.",
+      "avvikelse": "Utelämnandet skrivs inte i loggen, som fyndet föreslog. Paketet har ingen logg, lasBolagslista tar bara emot Las, och en rad per läsning av en öppen lista hade blivit en rad per besökare. Scout ser bolaget i chefens lista, men inget där säger att det saknas i lobbyn."
+    },
+    {
+      "id": "beteende:B5-namnordningen-ar-oprovad-i-tre-listor",
+      "hur": "Koden var rätt men oprovad. Två nya prov, ett i lobby.test.ts och ett i chef.test.ts för chefens och bolagets lista, byter namn på bolag och spel så att varken id-ordningen eller en rå jämförelse av stora och små bokstäver ger samma svar. Hela ordningen jämförs."
+    },
+    {
+      "id": "beteende:B7-chefens-lista-saknar-storlekstak",
+      "hur": "lasChefensSpel ger lagring när svaret är större än 2 MB räknat i UTF-8, samma gräns som i den gamla koden. Prövningen är inomTaket ur lagring/lobby.ts, som nu tar gränsen som argument. Prov i chef.test.ts: 4500 spel med långa namn ryms, och med lika många tecken på tre byte var blir det lagring."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "tak.ts: LAS-MIG.md säger att taken står där, men filen var inte min. Flytta MAX_CHEFSBYTE (2 * 1024 * 1024) dit från lagring/chef.ts.",
+    "LAS-MIG.md i grund/publicering, under Reglerna: 'Ett bolag vars adress en sida har tagit över (UPPTAGNA) är inte med i den publika listan.' Och i raden om taken: 2 MB för chefens lista.",
+    "hopsattning.json och del-lasningarna.json säger till ledaren att hela den publika listan blir lagring när ett ord läggs till i UPPTAGNA. Det gäller inte längre. Kvar är att bolagets egen lobby slutar gå att nå och att det försvinner ur listan, så den som lägger till ett ord behöver fortfarande se att inget bolag heter så. Förslaget om en mening i LAS-MIG.md i grund/bolag står kvar.",
+    "SPELBART känner inte till UPPTAGNA. Chefens lista säger därför spelbart om spelen i ett bolag vars adress en sida har tagit över. Inte ändrat: villkoret delas av alla läsningar och filen var inte min.",
+    "Etapp 5: 2 MB räcker till ungefär 6000 spel (räknat på omkring 340 byte per spel, inte uppmätt). Växer det förbi det behöver chefens sida läsa ett bolag i taget."
+  ],
+  "kontroller": [
+    { "kommando": "npm run typer", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run lint", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run granser", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run form", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "node verktyg/prov.ts grund/publicering", "utfall": "186 prov gröna, med de andra rättarnas filer som de låg då" }
+  ],
+  "inte_kort": "npm run kontroll, node verktyg/prov.ts grund/databas och prov/databas/kor.ts. De nya proven är körda i PGlite.",
+  "mutationer": {
+    "hur": "En ändring i taget lades på i minnet när filen lästes in, och lobby.test.ts och chef.test.ts kördes. Filerna i arbetskopian har aldrig burit en mutation. Utan ändring var alla 20 prov gröna. Alla 11 ändringar fällde minst ett prov.",
+    "andringar": [
+      "adresserna sållas inte", "adresserna sållas efter taket", "bolagslistan i id-ordning", "bolagslistan utan lower", "bolagslistan utan tak i byte",
+      "chefens spel i id-ordning", "chefens spel utan lower", "bolagets spel i id-ordning", "bolagets spel utan lower",
+      "chefens tak borttaget", "taket räknat i tecken"
+    ]
+  }
+}
