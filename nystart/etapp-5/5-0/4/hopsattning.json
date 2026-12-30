@@ -1,0 +1,43 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. Gröna: node verktyg/prov.ts ytor/webb (123 av 123), ytor/studio (30 av 30), visning/utseende (34 av 34), verktyg (139 av 140, ett hoppas över eftersom ingen basgren är känd lokalt), prov/klick/startat/sidan (30 av 30), och node --test på prov/klick/startprogram (13 av 13) och prov/databas/starta.test.ts (2 av 2). Resten av databasproven och prov/klick/startat/bordet är inte körda.",
+  "bygg": "npm run bygg gav slutkod 0 för studion, webben och realtidskanalen, utan en enda inställning.",
+  "prov": { "filer": 20, "fall": 49 },
+  "prov_not": "20 provfiler är nya eller ändrade. 49 fall är nya: 30 i studion, 10 i webben, 3 i ordlistan, 2 i startprogrammet och 4 i start.test.ts.",
+  "prov_tre_ganger": "prov/klick/startat/sidan 30 av 30, ytor/webb 123 av 123 och ytor/studio 30 av 30, samma utfall tre gånger i rad. Inget prov har fallit.",
+  "tid_klickprov": "187, 173 och 290 sekunder för prov/klick/startat/sidan, på en dator med andra byggen igång. Gränsen i CI är 240.",
+  "rader": 2037,
+  "rader_not": "Tillagda rader utan package-lock.json och utan kvittona, varav 947 i provfiler och provhjälp. 303 rader är borttagna. Det är över gränsen på 1 500 rader per PR.",
+  "syns": "Från repots rot: npm ci, sedan node prov/klick/start.ts. Efter någon minut skrivs adressen ut, oftast http://localhost:4440, med två konton. Tryck Logga in och använd scout-prov. Välj Utvecklare, tryck Börja med steg 1 och sedan Nästa genom alla fem stegen. Till chefens sidor och Till studion byter mellan de två delarna. Öppna /studio/4-gra-studio utloggad för att se återvägen. Stäng med Ctrl+C. Det går inte att öppna på en telefon, för kakorna kräver https eller localhost.",
+  "sett_i_byggt_program": [
+    "Rollvalet, studions första sida, de fem stegen, Sidan finns inte, Du har inte tillgång, Något gick fel, chefens översikt, /visning och visningens steg 3. I 1366x768 och 390x844, och alla utom felsidan också i 320, 844x390 och 1920 punkter. Ingen sida går att rulla i sidled, och ingen text eller knapp hamnar utanför.",
+    "Kortet Utvecklare och länken Till studion, som byggarna inte hade sett ritade.",
+    "En utloggning som lyckas, från studion och från Du har inte tillgång, och en som inte får svar: sidan ligger kvar och säger att vi inte vet.",
+    "Konto med bara chefens vy: ingen länk till studion, och 403 på steget. Konto med bara utvecklarens vy: rakt in i studion, utan länk till chefen.",
+    "Ägarens eget kommando med bygge, och återvägen till steg 4: 46 sekunder till färdig adress, inget fel i konsolen.",
+    "Konsolen har bara webbläsarens egna rader för de väntade svaren 403, 404 och 503.",
+    "Jämfört med visningen på steg 3: samma meny, rubrik, två spalter och knappar. Visningens steg 1 och 2 är strukna och jämfördes bara mot sin kod i förra commiten. Casino kördes inte."
+  ],
+  "rattat": [],
+  "rattat_not": "Inget i koden behövde rättas i hopsättningen. Bygget, proven och sidorna höll som byggarna lämnade dem.",
+  "kvar": [
+    "Ägarens kommando misslyckades två gånger innan det gick: databasen blev inte klar inom 120 sekunder, och nästa gång gick den inte att stoppa. Processorn låg på 100 procent av annat arbete när det mättes direkt efteråt. Tredje gången gick det på 46 sekunder. Att lasten var orsaken är troligt men inte bevisat.",
+    "På telefon ligger rubriken Översikt tätt under knappen Till studion, omkring 8 punkter. Avståndet kommer från webbens skal, som är lika på bolagets sida. Inget överlappar.",
+    "Ctrl+C i startprogrammet är inte provat här. Stängningen prövas av start.test.ts.",
+    "Stegen är inte provade med tangentbord, skärmläsare eller på en riktig telefon."
+  ],
+  "produktionen_behover": [
+    "Ägarens ja till ett eget projekt hos Vercel med roten ytor/studio, byggt från main",
+    "I studions projekt: PUBLIK_ADRESS (webbens adress, exakt som i webben) och STUDIO_DATABAS_URL (databasen med rollen studio)",
+    "I webbens projekt, sist av allt: STUDIO_ADRESS, en hel https-adress utan snedstreck sist",
+    "Tills STUDIO_ADRESS finns säger kortet Utvecklare Kommer och /studio ger 404. start.test.ts prövar det",
+    "Prövas i molnet före STUDIO_ADRESS: vilka värdhuvuden plattformen sätter mellan två projekt, och att studions åtkomstskydd släpper igenom webben"
+  ],
+  "delade_filer": "Hopsättningen har inte ändrat någon delad fil. Varje ändrad rad står i del-skelett.json, del-stegen.json, del-webben.json och del-klickprov.json. granser.json har två nya rader. package-lock.json har bara paketet ytor/studio och dess länk, och npm ci godtar filen.",
+  "till_ledaren": [
+    "Tiden: en av tre körningar av klickproven för sidan tog 290 sekunder, över gränsen på 240 i CI. Datorn var belastad, så läs tiden för jobbet klick-sidan på PR:en. Ligger den nära gränsen behöver start.test.ts en egen mapp och ett eget jobb i .github/.",
+    "Storleken: 2 037 rader mot gränsen 1 500, varav 947 är prov. Startprogrammet och databasens nya roll (prov/) går att lägga i en egen PR före, om den ska delas. Inget är delat här.",
+    "Startprogrammets gräns på 120 sekunder för databasen räcker inte alltid när flera byggen går samtidigt.",
+    "Hopsättningen körde git add -N och git reset en gång för att räkna raderna. Bara indexet rördes, och det är som förut.",
+    "Namnkollen gav inga träffar, varken hårda eller mjuka. Inget saknas i grund/, och inga nya beroenden utifrån behövs."
+  ]
+}

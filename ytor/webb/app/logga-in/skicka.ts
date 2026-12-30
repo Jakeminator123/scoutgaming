@@ -20,8 +20,10 @@ export function lasInloggad(ra: unknown): Inloggad | null {
   return vyer.length === valda.length && vyer.length > 0 === (yta === 'scout') ? { yta, vyer } : null;
 }
 
-/** Skapas en gång per sida. visa ritar läget, och ga byter till nästa sida med en hel sidladdning. */
-export function skapaInloggning({ visa, ga, hamta }: { visa: (lage: Formularlage) => void; ga: (adress: string) => void; hamta?: typeof fetch }) {
+type Val = { visa: (lage: Formularlage) => void; ga: (adress: string) => void; studion: boolean; hamta?: typeof fetch };
+
+/** Skapas en gång per sida. visa ritar läget, och ga byter till nästa sida med en hel sidladdning. studion säger om den är öppen. */
+export function skapaInloggning({ visa, ga, studion, hamta }: Val) {
   let framme = false;
   let inne = false;
 
@@ -36,7 +38,7 @@ export function skapaInloggning({ visa, ga, hamta }: { visa: (lage: Formularlage
     if (utfall.ok) {
       // Knappen fortsätter ladda tills webbläsaren har bytt sida.
       inne = true;
-      ga(landning(utfall.data, till));
+      ga(landning(utfall.data, till, { studion }));
     } else visa({ laddar: false, fel: utfall });
   });
 

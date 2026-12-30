@@ -1,0 +1,31 @@
+{
+  "fynd": 12,
+  "atgardade": [
+    { "id": "agaren-1", "hur": "Visningen är orörd igen: alla filer i app/visning, texter/visning, raden i sidor.ts, scenbild.tsx och deras prov är som i commiten före leveransen. Klickprovet utan studions adress kräver nu att visningens start och alla fem stegen svarar 200." },
+    { "id": "en-1", "hur": "Samma rättning. Leveransen har ingen skillnad mot basen i de filerna, så main:s version (6.7-0) gäller vid sammanslagningen. Raderna om visningen i LAS-MIG.md i webben och studion är rättade: den leverans som bygger ett steg stryker det i visningen." },
+    { "id": "agaren-2", "hur": "Steg 3 har en ritad karta, och steg 4 och 5 en ritad scen med dealer, bord och bakgrund, på samma plats som dockbilden i steg 2. Under varje bild står Ett ritat exempel. Bilderna är ritade i studion (delar/kartbild.tsx och delar/scenbild.tsx), eftersom utseendet bara får nya delar när planen säger det. Klickprovet räknar bilden i steg 2 till 5." },
+    { "id": "agaren-3", "hur": "Stegets delar är en vanlig lista med en linje emellan, utan ram och fyllning. Klickprovet fäller en rad med ram runt om som inte leder någonstans. Provat: med ramen tillbaka blev provet rött på steg 1." },
+    { "id": "en-2", "hur": "Samma rättning och samma prov som agaren-3." },
+    { "id": "en-3", "hur": "Delvis. Steg 1 har visningens tre råd för varje sätt, steg 2 säger att man kan lämna in en egen docka, och steg 3, 4 och 5 har en bild. Valen och rutorna att bocka av är inte ritade som avstängda fält. Visningen visar dem och står kvar tills steget byggs, som fyndet föreslår när det blir för stort. Se kvar_for_ledaren." },
+    { "id": "en-4", "hur": "Raden med namnet och knappen bryter till två rader i studions skal. Ett nytt klickprov öppnar studions sex sidor och /chef med 200 % text i 320 och 390 punkter, och med tvingade färger. Provet hittade två fel till, som är rättade: ett råd i steg 1 var en punkt för brett, och på /chef klämde knappen Till studion ihop namnet till en punkt." },
+    { "id": "agaren-4", "hur": "Steg 4: En färdig scen med dealer, bord och bakgrund. Steg 5: Ett spel hos Scout, och fler val för de andra bolagen. Inget prov: det är innehållet i en mening." },
+    { "id": "agaren-5", "hur": "Det som kommer står först och leveransen sist: Kommer i nästa del av bygget: kartan (5d). Alla fem stegen har samma form, och texter.test.ts kräver den." },
+    { "id": "agaren-6", "hur": "Den negativa marginalen i webbens skal gäller bara när raden saknar knapp. Det ger också bolagets sida mer luft. Klickprovet kräver minst 24 punkter mellan knappen och rubriken i telefonbredd. Det var omkring 8." },
+    { "id": "agaren-7", "hur": "Spelets namn, språk och gräns för insatsen, samma ord som i visningens Nytt spel. Inte högsta insats: gränsen är både minst och mest. Raden för steg 1: Skanna, filma eller ladda upp bilder." },
+    { "id": "agaren-8", "hur": "Står under kvar_for_ledaren. Casino är inte kört här heller." }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Avvikelse från avgörandet att varje riktig sida stryker sin visningssida: inget stryks här, eftersom stegen inte är byggda och studion inte finns på webben än. 6.7-1 och 6.7-2 stryker steg 1 och 2, 5.1 PR 5d steg 3 och 5.1 PR 3b steg 4. För steg 5 och starten behöver leveransen pekas ut.",
+    "Den som stryker en visningssida ändrar också kontrollen av visningen i provet utan studions adress i start.test.ts.",
+    "Stegen i studion är enklare än visningen: inga avstängda val eller rutor. De ritas av leveranserna ovan.",
+    "Jämförelsen med casinos förlaga i två bredder saknas (förplanens avgörande 15). Ta den när PR:en skrivs, eller säg i PR:en att den saknas.",
+    "del-webben.json och hopsattning.json säger att visningens start, steg 1 och steg 2 är strukna. Det gäller inte längre.",
+    "Scenen är ritad både i webben och i studion. 5.1 PR 3b byter ut studions bild. Ska den delas innan dess hör den hemma i visning/utseende.",
+    "Basen är äldre än main. Krockar att vänta sig vid intaget: start.test.ts, start.ts och LAS-MIG.md i prov/klick, samt LAS-MIG.md, prov/sidor.test.ts och app/chef/page.tsx i webben. Inte provat här.",
+    "Skärmbilder tagna med Playwright visar inte tvingade färger rätt. Provet läser därför ramarnas uträknade bredd. Ingen har sett sidorna i en webbläsare med tvingade färger på riktigt.",
+    "Startprogrammets databas hann inte starta en gång av fem när processorn låg på 100 procent. Klickproven tog 139 till 365 sekunder, mot gränsen 240 i CI."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. Gröna: node verktyg/prov.ts ytor/studio (30 av 30), ytor/webb (122 av 122), visning/utseende (34 av 34), verktyg (139 av 140, ett hoppas över), och node --test på prov/klick/startprogram och prov/databas/starta.test.ts (15 av 15). node verktyg/prov.ts prov/klick/startat/sidan: första slutkörningen röd, databasen avslutades innan den var klar under full last. Omkörd en gång: 31 av 31 på 155 sekunder. Resten av databasproven och prov/klick/startat/bordet är inte körda.",
+  "bygg": "npm run bygg gav slutkod 0, efter sista ändringen i koden."
+}

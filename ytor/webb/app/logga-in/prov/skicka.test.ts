@@ -10,7 +10,7 @@ const json = (data: unknown, status = 200, huvuden: Record<string, string> = {})
 const chef = () => json({ yta: 'scout', vyer: ['chef'] });
 
 /** Formuläret utan webbläsare: fältet, det som ritades, sidorna man skickades till och anropen, med fältets innehåll när de gick. */
-function formular(svara: Svara, { oppen = true } = {}) {
+function formular(svara: Svara, { oppen = true, studion = false } = {}) {
   const falt = { value: LOSENORD };
   const lagen: Formularlage[] = [];
   const sidor: string[] = [];
@@ -18,6 +18,7 @@ function formular(svara: Svara, { oppen = true } = {}) {
   const inloggning = skapaInloggning({
     visa: (lage) => void lagen.push(lage),
     ga: (adress) => void sidor.push(adress),
+    studion,
     hamta: async (vag, val) => {
       anrop.push({ vag: String(vag), kropp: JSON.parse(String(val?.body)), falt: falt.value });
       return svara();
@@ -127,6 +128,18 @@ test('återvägen följs bara till en egen sida som kontot får se', async () =>
   for (const till of [null, '//ond.example/chef', 'https://ond.example', '/\\ond.example', '/spelbolag', '/logga-in']) {
     assert.deepEqual(await mal(till, chefen), ['/chef'], String(till));
   }
+});
+
+test('utvecklaren går till studion bara när den är öppen, och steget följer med', async () => {
+  const mal = async (till: string | null, vyer: readonly string[], studion: boolean) => {
+    const { sidor, klicka } = formular(() => json({ yta: 'scout', vyer }), { studion });
+    await klicka(till);
+    return sidor;
+  };
+  assert.deepEqual(await mal(null, ['utvecklare'], true), ['/studio']);
+  assert.deepEqual(await mal('/studio/4-gra-studio', ['chef', 'utvecklare'], true), ['/studio/4-gra-studio']);
+  assert.deepEqual(await mal('/studio/4-gra-studio', ['chef'], true), ['/chef']);
+  for (const till of [null, '/studio/4-gra-studio']) assert.deepEqual(await mal(till, ['utvecklare'], false), ['/logga-in/roll']);
 });
 
 test('bara en känd yta med rätt vyer räknas som inloggad', async () => {

@@ -14,7 +14,7 @@ Det gemensamma utseendet för webben, studion och spelbordets klient: färger, t
 | `./belopp` | `belopp(oren, valuta, sprak)` och `antal(tal, sprak)`. Den enda formateraren av belopp. Tar hela ören. Det som inte går att läsa blir ett streck, aldrig 0 |
 | `./belopp` | `usd(cent, sprak)`: ett pris i studion, *5 USD* eller *5,08 USD* |
 | `./klassnamn` | `klassnamn(...)` sätter ihop klasser. Krockar två vinner den sista |
-| `./ordlista` | `hittaForbjudnaOrd(text)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den |
+| `./ordlista` | `hittaForbjudnaOrd(text, yta?)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den. Studion skickar `'studio'` och får säga ankare, stadium, överlapp och tagning |
 | `./ikoner` | Ikonerna, med svenska namn. En ny ikon läggs till här |
 | `./csp` | `csp(val)`: säkerhetsregeln som `proxy.ts` i varje app sätter på sina svar. En sida som behöver 3D, bordets kanal eller lagrets filer ber om det med ett val. `unsafe-inline` för skript finns aldrig |
 | `./stil.css` | Tailwind, färger, storlekar, typsnitt och fokus |
@@ -77,7 +77,7 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 - En ny textstorlek läggs i `stil.css`. Har den ett eget namn, som `sidrubrik`, läggs den också i `klassnamn.ts`.
 - Fokus, mindre rörelse och tvingade färger sköts av `stil.css`. En knapp utan synlig ram behöver en genomskinlig (`border border-transparent`), så att den syns med tvingade färger.
 - Ord som en komponent själv skriver ligger i `ord.ts`, på svenska och engelska. Komponenten tar `sprak`, annars blir det svenska.
-- Nya ord i ordlistan läggs i `OVERALLT` om de aldrig ryms i ett vanligt ord, annars i `I_BORJAN`.
+- Nya ord i ordlistan läggs i `OVERALLT` om de aldrig ryms i ett vanligt ord, annars i `I_BORJAN`. Ett arbetsord som bara studion får säga läggs i `STUDIONS`.
 - `.tsx` ritar bara. Det som går att räkna ut ligger i `.ts` och har prov.
 - Raden `@source` i `stil.css` gör att klasserna härifrån kommer med i appens stilfil. Webbens bygge faller om de saknas.
 
