@@ -127,6 +127,12 @@ test('lika segment är en kant med alla sina filmer, och den hela filmens handli
   assert.equal(forst.handling, 'titta', 'utan en hel film gäller den första i listan');
 });
 
+test('två hela filmer med samma bilder men olika handling: den första i listan gäller, och den andra blir en lucka', () => {
+  const [a, b] = [film('a', 'titta', [VILAN, 5, VILAN]), film('b', 'peka', [VILAN, 5, VILAN])];
+  const luckor = (...rader: Rad[]) => ['titta', 'peka'].filter((handling) => spela(graf(rader), [{ handling }]).luckor.length > 0);
+  assert.deepEqual([luckor(a, b), luckor(b, a)], [['peka'], ['titta']]);
+});
+
 test('delar, filmer utan nivå och filmer utan handling är inte med', () => {
   const { niva: _niva, ...parkerad } = film('parkerad', 'titta', ['X', 4, 'Y']);
   const { handling: _handling, ...otolkad } = film('otolkad', 'titta', ['X', 5, 'Y']);
@@ -141,7 +147,8 @@ test('den kortaste vägen väljs, och skarvrutan räknas en gång', () => {
   assert.deepEqual(stegen(svar), [null, null, 0]);
   assert.deepEqual([svar.rutor, svar.luckor, svar.stopp], [10 + 7 + 8, [], null]);
   // Två filmer med 5 och 6 rutor är 10 rutor i följd, alltså kortare än en film med 11.
-  const tva = [film('a', 'till-skon', ['X', 5, 'M']), film('b', 'dra-kort', ['M', 6, 'Y']), film('c', 'till-skon', ['X', 11, 'Y']), film('d', 'titta', ['Y', 3, 'Y'])];
+  // Den långa står först i listan: den närmaste ställningen tas ändå först.
+  const tva = [film('c', 'till-skon', ['X', 11, 'Y']), film('a', 'till-skon', ['X', 5, 'M']), film('b', 'dra-kort', ['M', 6, 'Y']), film('d', 'titta', ['Y', 3, 'Y'])];
   assert.deepEqual(vagen(spela(graf(tva), [{ handling: 'titta' }], 'X')), ['X-5-M', 'M-6-Y', 'Y-3-Y']);
   assert.deepEqual(spela(graf(), []), { led: [], rutor: 0, luckor: [], stopp: null });
 });
@@ -169,6 +176,42 @@ test('en hemväg binder ihop två steg men gör aldrig steget en gång till', ()
   assert.deepEqual(luckor, [0]);
 });
 
+test('en hemväg som egen hel film binder också ihop två steg, fast den har mål', () => {
+  const mal = { plats: 1, hand: 1, kort: 1 } as const;
+  const hem = film('hem', 'hand-hem', ['K1', 7, BYTET], { mal });
+  const g = graf([...FILMER, hem]);
+  const { handling, hemvag, filmer } = kanten(g, `K1-7-${BYTET}`);
+  assert.deepEqual([handling, hemvag, filmer.map(({ avtryck }) => avtryck)], ['hand-hem', false, ['hem', 'ett-bytet']]);
+  const svar = spela(g, [kort(1), kort(2)]);
+  assert.deepEqual([vagen(svar), stegen(svar)], [vagen(spela(graf(), [kort(1), kort(2)])), [null, null, 0, null, 1]]);
+  assert.deepEqual(stegen(spela(g, [kort(1), { handling: 'hand-hem', mal }], BYTET)), [0, 1], 'den går också att be om');
+  const medKort = { ...hem, kort: [{ rutor: [0, 3], lagger: 'DC9' }] } as const;
+  assert.equal(spela(graf([...FILMER.filter(({ avtryck }) => avtryck !== 'draget'), medKort]), [kort(1), kort(2)], BYTET).stopp, 1);
+});
+
+test('ett steg är gjort först när kortet är taget och lagt, och biten före kortet är bara väg', () => {
+  const vander = film('vander', 'vand-kort', [VILAN, 5, SKON, 9, VILAN], { kort: [{ rutor: [6, 10], tar: 'DC2', lagger: 'DC2' }] });
+  const vand = spela(graf([vander]), [{ handling: 'vand-kort' }]);
+  assert.deepEqual([vagen(vand), stegen(vand)], [[`${VILAN}-5-${SKON}`, `${SKON}-9-${VILAN}`], [null, 0]]);
+  const delar = film('delar', 'dela', [VILAN, 5, 'X', 6, 'Y', 4, SKON], { mal: { plats: 1, hand: 2 }, kort: [{ rutor: [2, 8], tar: 'P1H1C2', lagger: 'P1H2C1' }] });
+  const [tar, lagger, hem] = [`${VILAN}-5-X`, 'X-6-Y', `Y-4-${SKON}`];
+  assert.deepEqual([tar, lagger, hem].map((s) => kanten(graf([delar]), s).hemvag), [false, false, true]);
+  const dela: Steg = { handling: 'dela', mal: { plats: 1, hand: 2 } };
+  const delat = spela(graf([delar]), [{ ...dela, sedan: SKON }]);
+  assert.deepEqual([vagen(delat), stegen(delat), delat.rutor], [[tar, lagger, hem], [0, 0, null], 5 + 5 + 3]);
+  assert.deepEqual(vagen(spela(graf([delar]), [{ ...dela, fran: VILAN, till: 'Y', lagger: 'P1H2C1' }])), [tar, lagger]);
+  // Är biten där kortet läggs precis en annan hel film gäller den filmens handling. Då gör den här filmen inget av stegen.
+  const annan = film('annan', 'titta', ['X', 6, 'Y'], { kort: [{ rutor: [0, 4], lagger: 'P1H2C1' }] });
+  const g = graf([delar, annan]);
+  assert.deepEqual([spela(g, [dela]).luckor, spela(g, [{ handling: 'titta' }]).stopp], [[0], 0]);
+});
+
+test('en hel giv från skon med skarv vid handbytet går utan ett eget drag', () => {
+  const hel = film('hel', 'ge-kort', [SKON, 8, BYTET, 9, 'K1', 6, SKON], { mal: { plats: 1, hand: 1, kort: 1 }, kort: [{ rutor: [3, 13], lagger: 'P1H1C1' }] });
+  const svar = spela(graf([TILL_SKON, hel]), [kort(1, { sedan: SKON })]);
+  assert.deepEqual([stegen(svar), filmerna(svar)], [[null, null, 0, null], ['till-skon:0', 'hel:0', 'hel:1', 'hel:2']]);
+});
+
 test('ett steg prövar handlingen, målet, kortet och ställningarna', () => {
   const gors = (steg: Steg): boolean => spela(graf(), [steg]).luckor.length === 0;
   assert.ok(gors(kort(1)));
@@ -177,7 +220,9 @@ test('ett steg prövar handlingen, målet, kortet och ställningarna', () => {
   assert.ok(!gors({ handling: 'ge-kort', mal: { plats: 1, hand: 2, kort: 1 } }));
   assert.ok(!gors({ handling: 'ge-kort' }), 'utan mål duger bara en film utan mål');
   assert.ok(!gors(kort(1, { lagger: 'P1H1C2' })));
-  assert.ok(!gors({ handling: 'marker', mal: { plats: 1, riktning: 'ut' } }));
+  const markerIn = graf([film('marker-in', 'marker', [VILAN, 12, VILAN], { mal: { plats: 1, riktning: 'in' } })]);
+  const marker = (riktning: 'ut' | 'in') => spela(markerIn, [{ handling: 'marker', mal: { plats: 1, riktning } }]).luckor;
+  assert.deepEqual([marker('in'), marker('ut')], [[], [0]]);
   const samlar = spela(graf(), [{ handling: 'samla-in', fran: VILAN }, { handling: 'samla-in', till: VILAN }]);
   assert.deepEqual(vagen(samlar), [`${VILAN}-4-S1`, `S1-6-${VILAN}`]);
   assert.equal(spela(graf(), [{ handling: 'samla-in', till: VILAN }]).stopp, 0, 'början av insamlingen är inte slutet');
@@ -230,6 +275,9 @@ test('filmen som fortsätter från förra ledet spelas vidare', () => {
   assert.deepEqual(filmerna(spela(graf(), [{ handling: 'vand-kort' }], SKON)), ['fran-skon:0', 'vander:0']);
   const still = graf([film('annan', 'titta', ['X', 5, 'Y']), film('still', 'titta', ['X', 5, 'Y', 6, 'Z'], { rutor: 13, skarvar: [[4, 7, 'Y']] })]);
   assert.deepEqual(filmerna(spela(still, [{ handling: 'titta', sedan: 'Z' }], 'X')), ['still:0', 'still:1']);
+  // Samma bilder två gånger i en film är en kant, och bitens nummer säger vilken gång det är.
+  const tvaGanger = graf([film('igen', 'titta', ['X', 5, 'Y', 6, 'X', 5, 'Y'])]);
+  assert.deepEqual(filmerna(spela(tvaGanger, [{ handling: 'titta' }, { handling: 'titta' }], 'X')), ['igen:0', 'igen:1', 'igen:2']);
 });
 
 test('två lika långa följder ger samma svar, vilken ordning listan än har', () => {

@@ -1,0 +1,59 @@
+{
+  "fynd": 4,
+  "atgardade": [
+    {
+      "id": "F15-1",
+      "hur": "Stämmer. I graf.ts är hand-hem utan taget eller lagt kort nu en förbindelse, också med mål. Den går fortfarande att be om som ett eget steg.",
+      "prov": "Nytt fall i graf.test.ts: en hemväg som egen hel film ger samma följd som utan den, och en hand-hem med ett kort i binder inte. Med den gamla grafen är fallet rött. Listan med alla hand-hem-delar gjorda till hela filmer i minnet: rött med den gamla grafen, grönt med den nya. Samma sak med alla delar gjorda till hela filmer."
+    },
+    {
+      "id": "F15-2",
+      "hur": "Stämmer. Ett steg går nu genom alla bitar från den första till den sista som tar eller lägger ett kort, och alla de leden bär stegets index. En bit utan kort i en film med kort är bara väg, också när den är filmens första. Signaturerna och typernas fält är desamma, men tre kommentarer vid typerna är omskrivna.",
+      "prov": "Nytt fall i graf.test.ts med en vändning genom skons ställning och en delning i tre bitar. Nytt fall i provrundor.test.ts: vändningen, titten och delningen har sina kort i kedjan. Med listan ändrad i minnet på de två sätten är det fallet rött med den gamla grafen och grönt med den nya."
+    },
+    {
+      "id": "F15-3",
+      "hur": "Stämmer. Raden byten > 0 är borta. Regeln om handbytet är en egen funktion som prövas på paketets lista och på en liten lista i kod, där den också ska fälla. Fallet utan draget är flyttat till den lilla listan, eftersom det blev rött av fel skäl när draget ligger först i given.",
+      "prov": "Listan utan överlapp i minnet: förut rött, nu grönt. Säger funktionen att allt är säkert blir fallet rött."
+    },
+    {
+      "id": "F15-4",
+      "hur": "Stämmer. Alla elva händelser står nu i fallet om händelser och steg. Reserven har ett eget fall med det den tar och det den inte får ta.",
+      "prov": "Nytt fall som fäller: utan delningens och tittens filmer får de övriga rundorna precis de bristerna. Svarar reserven sant på allt blir två fall röda. Ger svep, erbjuden försäkring, kontroll eller försäkring inget steg blir två fall röda för var och en."
+    }
+  ],
+  "sma": [
+    { "vad": "Den närmaste ställningen tas först", "hur": "Den långa filmen står först i provets lista. Tas den första öppna ställningen i stället blir fallet rött." },
+    { "vad": "En bit som lägger ett kort är ingen hemväg", "hur": "Prövas i fallet med delningen i tre bitar." },
+    { "vad": "Målets riktning", "hur": "Provet har nu en markerfilm in, och ut är en lucka." },
+    { "vad": "Bitens nummer när en film fortsätter", "hur": "Prövas med en film som visar samma bilder två gånger." },
+    { "vad": "Två hela filmer med samma bilder men olika handling", "hur": "Inte ändrat. En kant har en handling, och två kanter för samma bilder hade ändrat det som de andra leden bygger på. Det står i graf.ts och i LAS-MIG.md, och ett nytt fall låser att den första i listan gäller." },
+    { "vad": "En hel giv från skon med skarv vid handbytet", "hur": "Går nu utan ett eget drag, eftersom biten före kortet är väg. Nytt fall i graf.test.ts. Listan ändrad så i minnet, utan eget drag: förut rött, nu grönt." },
+    { "vad": "Täckningens nämnare och stegen efter ett stopp", "hur": "Nytt fall på den lilla listan." },
+    { "vad": "Grundrundorna kan krympa", "hur": "Nytt fall: grundrundorna ber om varje kort till varje plats och till dealern och har ett fullt bord, och de övriga ber om det som händer ibland." },
+    { "vad": "Felets text när rundan stannar", "hur": "tackning.ts skiljer nu på tre skäl: filmen går inte att nå, handen når inte ställningen efteråt, och ingen film när handen inte når vilan. Nytt fall med alla tre." },
+    { "vad": "Riktningen i orden, felet när rundorna inte går, nivåernas ordning och tolv tecken", "hur": "Riktningen prövas i fallet om vad rundorna ber om. Resten har ett nytt fall på den lilla listan." }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "PR-texten säger att ett nytt paket inte kräver någon ändrad kod. Det gäller inte alltid. spel/blackjack/LAS-MIG.md säger nu när koden ändras: ett nytt slags id, en ny handling, en annan nyckel för vilan eller skon, en ny handling som ska binda ihop steg, och en skarv i en film utan kort.",
+    "Till de två leden som bygger på grafen: flera led i följd kan ha samma steg, när kortet tas i en bit och läggs i en senare. hemvag är nu också sant för en bit före kortet. I dagens lista finns inget av det, och kedjorna har samma tal som före rättningen.",
+    "En film utan kort gör fortfarande sitt steg i sin första bit. Får en gest eller ett svep en skarv räknas den som klar för tidigt. Listan säger inte var en gest slutar, så det behöver avgöras när en sådan film kommer. Det står i LAS-MIG.md i båda mapparna.",
+    "Raderna till ledaren i hopsattning.json och rattning.json gäller fortfarande."
+  ],
+  "kontroller": {
+    "slutkoder": {
+      "npm run typer": 0,
+      "npm run lint": 0,
+      "npm run granser": 0,
+      "npm run form": 0,
+      "node verktyg/repo.ts": 0,
+      "node verktyg/prov.ts innehall/rorelser": 0,
+      "node verktyg/prov.ts spel/blackjack": 0
+    },
+    "fall": "innehall/rorelser 135 av 135 och spel/blackjack 209 av 209, inga överhoppade. graf.test.ts och provrundor.test.ts har 21 fall var.",
+    "brytprov": "36 ändringar i minnet, en i taget: tretton i graf.ts, elva i tackning.ts, tio i provrundor.ts och två i själva provet. Varje ändring gav minst ett rött fall.",
+    "talen": "Täckning, längd, luckor, handlingarna som behövs och minsta mängden är lika före och efter rättningen.",
+    "inte_korda": "npm run kontroll och npm run bygg, enligt uppdraget. CI kör hela sviten på PR:en."
+  }
+}

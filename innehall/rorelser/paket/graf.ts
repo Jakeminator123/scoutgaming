@@ -20,7 +20,10 @@ export type Kant = {
   readonly mal?: Mal;
   readonly tar?: KortId;
   readonly lagger?: KortId;
-  /** En bit efter filmens första som varken tar eller lägger ett kort. Den bär filmens handling men gör den inte en gång till. */
+  /**
+   * En bit som varken tar eller lägger ett kort, efter filmens första eller i en film som gör det i en annan bit. Den bär
+   * filmens handling men gör den inte.
+   */
   readonly hemvag: boolean;
   /** Filmen som handlingen och målet kommer ur står först, sedan de andra i listans ordning. */
   readonly filmer: readonly Bit[];
@@ -31,7 +34,7 @@ export type Graf = { readonly poser: Lista['poser']; readonly ut: ReadonlyMap<st
 
 /**
  * Det som ska hända. Målet ska vara exakt filmens: saknas `mal` duger bara en film utan mål. `lagger`, `fran` och `till` prövas
- * bara när de står här.
+ * bara när de står här, mot bitarna som gör handlingen.
  */
 export type Steg = {
   readonly handling: string;
@@ -45,7 +48,10 @@ export type Steg = {
   readonly vantar?: true;
 };
 
-/** En kant i följden. `steg` är stegets index, eller null för en förbindelse. */
+/**
+ * En kant i följden. `steg` är stegets index, eller null för en förbindelse. Tar filmen kortet i en bit och lägger det i en
+ * senare har alla led däremellan samma index.
+ */
 export type Led = { readonly kant: Kant; readonly film: Bit; readonly steg: number | null };
 
 /**
@@ -62,22 +68,47 @@ export type Spelning = {
 /** Handlingarna som får binda ihop två steg. */
 const FORBINDELSER: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dra-kort']);
 
+/** `hand-hem` är samma bilder som slutet av en giv, som egen film. Målet är kortet som handen lämnar, så det hindrar inte. */
 const arForbindelse = ({ hemvag, handling, mal, tar, lagger }: Kant): boolean =>
-  hemvag || (!mal && !tar && !lagger && FORBINDELSER.has(handling));
+  hemvag || (!tar && !lagger && (handling === 'hand-hem' || (!mal && FORBINDELSER.has(handling))));
 
 const sammaMal = (a: Mal = {}, b: Mal = {}): boolean =>
   a.plats === b.plats && a.hand === b.hand && a.kort === b.kort && a.riktning === b.riktning;
 
-const gor = (kant: Kant, { handling, mal, lagger, fran, till }: Steg): boolean =>
-  !kant.hemvag &&
-  kant.handling === handling &&
-  sammaMal(kant.mal, mal) &&
-  (lagger === undefined || kant.lagger === lagger) &&
-  (fran === undefined || kant.fran === fran) &&
-  (till === undefined || kant.till === till);
+const gor = (bitar: readonly Kant[], { handling, mal, lagger, fran, till }: Steg): boolean => {
+  const sist = bitar.at(-1)!;
+  return (
+    sist.handling === handling &&
+    sammaMal(sist.mal, mal) &&
+    (lagger === undefined || sist.lagger === lagger) &&
+    (fran === undefined || bitar[0]!.fran === fran) &&
+    (till === undefined || sist.till === till)
+  );
+};
+
+/**
+ * Bitarna som gör varje films handling: från den första till den sista som tar eller lägger ett kort. Utan kort är det filmens
+ * första bit. En film vars sista sådana bit bär en annan films handling är inte med, se `grafUr`.
+ */
+function utforanden({ ut }: Graf): Kant[][] {
+  const filmer = new Map<string, Kant[]>();
+  for (const kant of [...ut.values()].flat()) {
+    for (const { avtryck, nr } of kant.filmer) {
+      const bitar = filmer.get(avtryck) ?? [];
+      bitar[nr] = kant;
+      filmer.set(avtryck, bitar);
+    }
+  }
+  return [...filmer].flatMap(([avtryck, bitar]) => {
+    const medKort = bitar.flatMap(({ tar, lagger }, nr) => (tar || lagger ? [nr] : []));
+    const gors = bitar.slice(medKort[0] ?? 0, (medKort.at(-1) ?? 0) + 1);
+    return gors.at(-1)?.filmer[0]!.avtryck === avtryck ? [gors] : [];
+  });
+}
 
 /** Filmen kapad vid varje inre skarv. Står den still i en skarv hör rutorna däremellan inte till någon bit. */
 function bitarna({ avtryck, fran, till, rutor, skarvar = [], segment, handling, mal, kort = [] }: Rad & { readonly handling: string }): Kant[] {
+  const harKort = kort.some(({ tar, lagger }) => tar || lagger);
   return segment.map((ett, nr) => {
     const [, start, borjan] = skarvar[nr - 1] ?? [0, 0, fran];
     const [slut, nasta, slutet] = skarvar[nr] ?? [rutor - 1, rutor - 1, till];
@@ -94,7 +125,7 @@ function bitarna({ avtryck, fran, till, rutor, skarvar = [], segment, handling, 
       ...(mal ? { mal } : {}),
       ...(tar ? { tar } : {}),
       ...(lagger ? { lagger } : {}),
-      hemvag: nr > 0 && !tar && !lagger,
+      hemvag: !tar && !lagger && (nr > 0 || harKort),
       filmer: [{ avtryck, start, nr }],
     };
   });
@@ -105,7 +136,9 @@ const arMed = (rad: Rad): rad is Rad & { readonly handling: string } =>
   rad.ur === undefined && rad.handling !== undefined && rad.niva !== undefined;
 
 export function grafUr({ poser, rader }: Lista): Graf {
-  // En film utan skarv är precis sitt segment. Dess handling och mål går före en bit ur en längre film.
+  // En film utan skarv är precis sitt segment. Dess handling och mål går före en bit ur en längre film. Har två hela filmer
+  // samma bilder men olika handling gäller den första i listan, och den andras handling blir en lucka: samma bilder kan inte
+  // betyda två saker.
   const med = rader.filter(arMed);
   const ordning = [...med.filter(({ segment }) => segment.length === 1), ...med.filter(({ segment }) => segment.length > 1)];
   const kanter = [...Map.groupBy(ordning.flatMap(bitarna), ({ segment }) => segment).values()].map((lika) => ({
@@ -182,18 +215,18 @@ const fortsattning = ({ avtryck, nr }: Bit, { filmer }: Kant, efter: number): Bi
 
 /** Den kortaste följden som gör stegen i ordning, räknad i rutor över alla steg på en gång. */
 export function spela(graf: Graf, steg: readonly Steg[], fran: string = VILAN): Spelning {
-  const kanter = [...graf.ut.values()].flat();
+  const alla = utforanden(graf);
   const luckor: number[] = [];
   let vagar: Vagar = new Map([[fran, { pos: fran, rutor: 0, antal: 0 }]]);
   let stopp: number | null = null;
   for (const [index, ett] of steg.entries()) {
-    const som = kanter.filter((kant) => gor(kant, ett));
+    const som = alla.filter((bitar) => gor(bitar, ett));
     const framme = viaForbindelser(graf, vagar);
     let efter: Vagar = new Map();
     if (som.length) {
-      for (const kant of som) {
-        const hit = framme.get(kant.fran);
-        if (hit) lagg(efter, vidare(hit, kant, index, !ett.vantar));
+      for (const bitar of som) {
+        const hit = framme.get(bitar[0]!.fran);
+        if (hit) lagg(efter, bitar.reduce((vag, kant) => vidare(vag, kant, index, !ett.vantar), hit));
       }
       if (efter.size) vagar = efter;
       if (efter.size && ett.sedan !== undefined) efter = bara(viaForbindelser(graf, efter), ett.sedan);

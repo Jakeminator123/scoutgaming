@@ -16,7 +16,17 @@ export type Tackning = {
   readonly medFilm: number;
   /** Stegen som ingen film gör. */
   readonly luckor: readonly Steg[];
+  /** Varför spelningen stannade, eller null när den gick hela vägen. */
+  readonly stoppskal: string | null;
 };
+
+function stoppskal(graf: Graf, alla: readonly Steg[], { led, stopp }: Spelning): string | null {
+  if (stopp === null) return null;
+  const { sedan, ...ett } = alla[stopp]!;
+  if (led.some((l) => l.steg === stopp)) return `filmen finns men handen når inte ${sedan} efteråt`;
+  // Från vilan är ett steg utan film alltid en lucka, aldrig ett stopp.
+  return spela(graf, [ett]).luckor.length > 0 ? 'ingen film, och handen når inte vilan' : 'filmen finns men går inte att nå';
+}
 
 export function tackning(graf: Graf, runda: Runda): Tackning {
   const alla = steg(runda.handelser), spelning = spela(graf, alla), saknas = new Set(spelning.luckor);
@@ -28,6 +38,7 @@ export function tackning(graf: Graf, runda: Runda): Tackning {
     antal: ska.length,
     medFilm: ska.filter((i) => !saknas.has(i) && (spelning.stopp === null || i < spelning.stopp)).length,
     luckor: spelning.luckor.map((i) => alla[i]!),
+    stoppskal: stoppskal(graf, alla, spelning),
   };
 }
 
@@ -40,11 +51,11 @@ export const tarReserven = ({ handling, mal }: Steg): boolean =>
   handling === 'marker' || handling === 'forsakring' || ((handling === 'dela' || handling === 'ge-kort') && (mal?.hand ?? 1) > 2);
 
 /** Varför rundan inte går att spela, med rundan och steget. Tomt betyder att den går. */
-export function brister({ namn, steg: alla, spelning: { luckor, stopp } }: Tackning, godtas: (lucka: Steg) => boolean = () => false): string[] {
+export function brister({ namn, steg: alla, spelning: { luckor, stopp }, stoppskal: skal }: Tackning, godtas: (lucka: Steg) => boolean = () => false): string[] {
   const vid = (i: number): string => `${namn}, steg ${i + 1} (${medOrd(alla[i]!)})`;
   return [
     ...luckor.filter((i) => !godtas(alla[i]!)).map((i) => `${vid(i)}: ingen film`),
-    ...(stopp === null ? [] : [`${vid(stopp)}: filmen finns men går inte att nå`]),
+    ...(stopp === null ? [] : [`${vid(stopp)}: ${skal}`]),
   ];
 }
 

@@ -45,12 +45,13 @@ En framräknad rörelse säger vad den är gjord ur i `gjordUr`. Tomt betyder at
 Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säger den som anropar, som en lista med steg.
 
 - **Med är hela filmer med handling och nivå.** Delar är bitar av hela filmer. Serier och otolkade filmer saknar handling, och parkerade saknar nivå.
-- **En film kapas vid varje inre skarv.** Lika bilder är en kant, hur många filmer som än har dem. Är en hel film precis de bilderna gäller dess handling och mål, annars den första filmens i listan.
-- **En hemväg** är en bit efter filmens första som varken tar eller lägger ett kort. Den gör aldrig filmens handling en gång till.
-- **Mellan två steg** går handen bara genom hemvägar, och genom `till-skon`, `fran-skon` och `dra-kort` utan mål och kort. Aldrig genom ett svep, en gest eller ett kort som ingen bad om.
+- **En film kapas vid varje inre skarv.** Lika bilder är en kant, hur många filmer som än har dem. Är en hel film precis de bilderna gäller dess handling och mål, annars den första filmens i listan. Har två hela filmer samma bilder men olika handling gäller den första, och den andras handling blir en lucka.
+- **Ett steg är gjort när kortet både är taget och lagt.** Ligger det i olika bitar hör alla bitar däremellan till steget. En film utan kort gör sitt steg i sin första bit, för listan säger inte var en gest är klar.
+- **En hemväg** är en bit som varken tar eller lägger ett kort, efter filmens första bit eller i en film som gör det i en annan. Den gör aldrig filmens handling. Biten fram till ett kort räknas alltså också hit.
+- **Mellan två steg** går handen bara genom hemvägar, genom `hand-hem`, och genom `till-skon`, `fran-skon` och `dra-kort` utan mål. Aldrig genom ett svep, en gest eller ett kort som ingen bad om.
 - **Kortast** räknas i rutor över alla steg på en gång. Skarvrutan räknas en gång, och ett steg med `vantar` kostar inget. Samma lista och samma steg ger alltid samma svar.
-- **Stegets mål ska vara exakt filmens.** Ett steg utan mål får bara en film utan mål. Säg också `fran` och `till` när en handling har filmer mellan olika ställningar, som vilan och insamlingen.
-- **Ett steg utan film är en lucka:** handen går till vilan och står kvar där, och stegets `sedan` gäller inte. Finns filmen men går den inte att nå slutar följden, och `stopp` säger vid vilket steg.
+- **Stegets mål ska vara exakt filmens.** Ett steg utan mål får bara en film utan mål. Säg också `fran` och `till` när en handling har filmer mellan olika ställningar, som vilan och insamlingen. De gäller bitarna som gör handlingen, inte hela filmen.
+- **Ett steg utan film är en lucka:** handen går till vilan och står kvar där, och stegets `sedan` gäller inte. Går filmen, stegets `sedan` eller vilan inte att nå slutar följden, och `stopp` säger vid vilket steg.
 
 ## Så tas ett nytt paket in
 
