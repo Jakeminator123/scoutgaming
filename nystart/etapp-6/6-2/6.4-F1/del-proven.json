@@ -1,0 +1,60 @@
+{
+  "filer": [
+    "grund/databas/prov/schema-bestallning.test.ts (ny)",
+    "grund/databas/prov/roller-bestallning.test.ts (ny)",
+    "grund/databas/prov/hjalp-bestallning.ts (ny)",
+    "grund/databas/prov/hjalp-las.ts (bara tillagt: vantarPaRad)"
+  ],
+  "prov": { "fall": 29, "grona": 29, "roda": [] },
+  "nya_fall": "18 prov på översta nivån: 11 i schema-bestallning och 7 i roller-bestallning. Med 11 delprov blir det 29.",
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "slutkod 0" },
+    { "kommando": "node prov/databas/kor.ts grund/databas", "utfall": "slutkod 0: 266 prov i 21 filer, med databasfilen, rättigheterna, matrisen och summan från del databasfilen" }
+  ],
+  "provat_att_de_faller": {
+    "hur": "I en tillfällig kopia av repot utanför arbetskopian. En ändring åt gången lades på provdatabasen efter fixturen, och bara det prov som ska märka den kördes. Utan ändring var alla 29 gröna i kopian. Kopian är borttagen.",
+    "sparrar_som_togs_bort_eller_andrades": [
+      "jobs_active_target: borttagen, för alla statusar, bara för köade, utan typ",
+      "jobs_target_key_check", "orders_request_key", "orders_number_key",
+      "orders_recipe_check: ett tecken till, räknad i byte, en lista tillåten",
+      "orders_note_check",
+      "orders: append_only, append_only_truncate, och append_only som inte släpper note",
+      "film_clips.order_id tillåten att byta",
+      "purchase_person_follows_dealer: borttagen, bara vid INSERT, utan FOR SHARE",
+      "purchases.dealer_id och purchase_limits.approver_id får vara tomma",
+      "purchases_erasure_whole", "purchases_erasure_after_finish", "purchase_erasure_is_final", "purchase_limit_revision",
+      "job_workdirs: primärnyckeln och job_workdirs_cleared_after_opened",
+      "061 utan kontrollen av purchases, och för sig utan kontrollen av purchase_limits"
+    ],
+    "ratter_som_lades_till": [
+      "dealerworker: INSERT orders, UPDATE jobs.target_key, UPDATE och INSERT av klippets granskning, UPDATE purchase_limits.revision",
+      "studio: INSERT job_workdirs, UPDATE purchases.state, UPDATE orders.note, UPDATE purchase_limits.per_day, INSERT purchase_limits",
+      "webb: SELECT orders, SELECT film_clips.order_id, SELECT och DELETE purchase_limits",
+      "spelserver: SELECT jobs. lasning: UPDATE purchase_limits"
+    ],
+    "ratter_som_togs_bort": [
+      "dealerworker: SELECT orders, SELECT purchase_limits, INSERT film_clips.order_id, INSERT job_workdirs, UPDATE job_workdirs.cleared_at, UPDATE purchases.provider_erasure",
+      "studio: INSERT orders, SELECT job_workdirs, UPDATE purchase_limits.revision, UPDATE purchases.provider_erased_at, UPDATE dealers (krävs för FOR SHARE i köpets spärr)"
+    ],
+    "utfall": "Varje ändring fällde sitt prov. En gjorde det inte först: utan append_only_truncate på orders nekade klippens egen spärr tömningen i stället. Provet stänger nu av klippens spärr före den satsen, och faller då som det ska.",
+    "inte_provat_sa": "Gränserna för method, plan_hash och worker_id, de främmande nycklarna, och ändringar av låsens ordning utöver FOR SHARE. De har fall i proven, men spärren togs inte bort."
+  },
+  "avvikelser": [
+    "Databasfilen stämmer med planens tabeller, kolumner och regelnamn. Inget i den behövde ändras för proven.",
+    "Fler fall än planens lista, inom samma prov: ett jobb som misslyckats kan inte köas om när ett nytt med samma mål är köat, number går inte att välja själv, samma bevis för radering går att skriva en gång till, och ett köp med person mot att dealern får just den personen.",
+    "Kommandot som ändrar taket finns inte än. I provet med två anslutningar står rollen migrator, som äger tabellen, för det.",
+    "studion nekas UPDATE av bara revision med 23514 (purchase_limit_revision). De andra fyra rollerna nekas med 42501."
+  ],
+  "till_hopsattningen": [
+    "LAS-MIG.md hör till del databasfilen och är inte ändrad här. Säger den något om hjälparna: vantarPaRad i prov/hjalp-las.ts väntar på en rad eller en transaktion, vantarPa på ett lås i en klass.",
+    "Numren 800 till 899 i provens id används av hjalp-bestallning.ts."
+  ],
+  "till_ledaren": [
+    "Får en dealer sin person efter ett köp står köpet kvar utan person. Provet visar det med två anslutningar. 6.3-F1 och 6.3-F3 måste därför hitta köp genom dealern, som planen säger.",
+    "6.4-F2: ett jobb som köas om kan nekas med 23505 (jobs_active_target) om ett nytt jobb med samma typ och mål hunnit köas. Koden som köar om måste ta hand om det."
+  ]
+}
