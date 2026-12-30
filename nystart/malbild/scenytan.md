@@ -165,7 +165,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 |---|---|
 | Vad | handling, plats, hand, kort, riktning. Stadiet läses ur handlingen och har inget eget fält. |
 | Fog och förlaga | startankare och slutankare med version, första och sista rutan, rörelsen med version och dockrutor, och *handbytets ruta* för hela givar |
-| Tillkomst | dealer, metod, kvalitet, beställning, tagningen klippet är kapat ur, granskning och *gjord ur*: källklippet och sättet, flyttat kort eller baklänges. Tomt betyder inspelat. |
+| Tillkomst | dealer, metod, kvalitet, beställning, tagningen klippet är kapat ur, granskning och *gjord ur*: källklippet och sättet, flyttat kort eller baklänges. Tomt betyder inspelat, eller att källan inte säger hur klippet kom till, som i rörelsepaketet. |
 | Kort | släppruta, kortspår med dragnummer och fyra hörn per ruta, aldrig valör |
 | Bild | rutor, bildtakt, kamera, `table_shape`, **utsnitt**, sätt för genomskinlighet, generation |
 | Spårbarhet | referensmaterial, bearbetning och resultat var för sig, rättighet |

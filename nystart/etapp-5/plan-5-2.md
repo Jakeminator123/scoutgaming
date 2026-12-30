@@ -365,10 +365,10 @@ Flyttas inte: chatt, tal, solobord, kortfält i kassan, musik, partnernyckel, ro
 | B4 | 6 | Fast nummer per hand | `handNr` i händelserna och på varje hand i läget (`Bordshand`), så att korten ligger rätt för den som ansluter efter en delning | 3 |
 | B5 | 6 | Rundans avräkning | `me.lastSettlement: { roundId, insats, ater } \| null` | 4a |
 | B6 | 7 | Skäl vid stängning 1008 | `Stangningsskal` med de fyra orden | 3 |
-| B7 | 3 | **Ny:** `spelarrundor(tx, bevis, { antal?, fore? })` ger avgjorda rundor, nyast först: `{ rundaId, spelId, insats, ater, netto, valuta, vid }` | Saknas. `spelarhistorik` ger bara summor och den senaste. Annars visar *Historik* summorna och senaste rundan, och klickprovets punkt 7 läser *2 rundor* | 5 |
+| B7 | 3 | **Ny:** `spelarrundor(tx, bevis, { antal?, fore? })` ger avgjorda rundor, nyast först: `{ rundaId, spelId, insats, ater, netto, valuta, vid }` | Gjort, och inne på `main` (30 december, läst i `grund/planbok`). Skälet: `spelarhistorik` ger bara summor och den senaste. Annars visar *Historik* summorna och senaste rundan, och klickprovets punkt 7 läser *2 rundor* | 5 |
 | B8 | 6 | **Ny:** databasfilen `040` ger också bord åt spel som redan är utlagda | Triggern skapar bordet bara när ett spel går från ingen version till en (läst). Ett demospel som lades ut före `040` får annars aldrig något bord. Annars läggs demospelet ut på nytt som ett nytt spel | 2b |
-| B9 | 3 | **Ny:** `spelarkonto(tx, bevis): Promise<{ id, bolagId, valuta, saldo, status } \| null>` i `./rapport`, med spelarens eget bevis | Saknas. Etapp 4 stängde plånbokens huvuddörr för ytorna, och `hamtaSpelare` ligger där. Utan den nya dörren kan bordssidan inte pröva tillträdet och huvudet inte visa saldot | 2, 3, 5 |
-| B10 | 6 | **Ny:** `provaRegler` går in först i steg 6, i en egen liten PR med kontraktets typer | Den står i steg 6 del D. Den behöver bara `spelgranser`, `speltider` och typen `Regelprov`, och utan den kan inget spel publiceras. Annars väntar demospelet på hela steg 6 | 2b |
+| B9 | 3 | **Ny:** `spelarkonto(tx, bevis): Promise<{ id, bolagId, valuta, saldo, status } \| null>` i `./rapport`, med spelarens eget bevis | Gjort, och inne på `main` (30 december, läst i `grund/planbok`). Skälet: etapp 4 stängde plånbokens huvuddörr för ytorna, och `hamtaSpelare` ligger där. Utan den nya dörren kan bordssidan inte pröva tillträdet och huvudet inte visa saldot | 2, 3, 5 |
+| B10 | 6 | **Ny:** `provaRegler` går in först i steg 6, i en egen liten PR med kontraktets typer | Den står i steg 6 del D. Den behöver bara `spelgranser`, `speltider` och typen `Regelprov`, och utan den kan inget spel publiceras. Annars väntar demospelet på hela steg 6. **Kom för sent (30 december):** steg 6 byggs som ett steg, så demospelet väntar på det | 2b |
 
 Spelets namn i listan hämtas med `lasSpelnamn(tx, bevis, ids)`, som förplan 5.3 beställer (D9).
 
@@ -482,7 +482,7 @@ Rader med prov, skattade. Gränsen är 1 500 rader per PR.
 |---:|---|---|---|---:|
 | 0 | Förarbete, syns inte | De rena filerna `avbryt`, `genvagar`, `klocka`, `regler`, `netto`, `kommandon` och `vanta` med sina prov | 5.1 F6 och kontraktets typer ur etapp 4 steg 6 (dess del 0) | 600 |
 | 1 | Provet som klickar, syns inte | Ett kommando startar hela spelet lokalt, med spelserver och kanal | Etapp 4 steg 7, 5.0 PR 3a, 5.1 F12 | 450 |
-| 2 | Lobbyn | Välj bolag och bord utan konto. Bolagets egen lobby på `/<bolag>`. Huvudet med namn, saldo och meny | 5.0 PR 2b, etapp 4 steg 5 | 1 100 |
+| 2 (byggs) | Lobbyn | Välj bolag och bord utan konto. Bolagets egen lobby på `/<bolag>`. Huvudet med namn, saldo och meny | 5.0 PR 2b och etapp 4 steg 5, som är inne | 1 100 |
 | 2b | Demospelet | Ett riktigt spelbord i lobbyn, hos provbolaget och hos Scout. En provspelare att logga in som | 5.0 PR 2b, 5.1 PR 3a, etapp 4 steg 3 och 5, och `provaRegler` (B10) | 500 |
 | 3 | Bordet syns | Öppna ett bord och se rutor, kort, summor och klocka när andra spelar. Kommer ikapp och ansluter igen. `spelklienter.ts` | 0, **1**, 5.0 PR 3a, 5.1 F7, etapp 4 steg 6 och 7 | 1 500 |
 | 4a | **Första handen** | Ta plats, satsa, ta kort, stanna, se utfallet och lämna, på dator och telefon, helt utan 3D. Webbens produktionsbygge stannar när `VERCEL_ENV` är `production` och spelserverns inställningar saknas | 3 | 980 |

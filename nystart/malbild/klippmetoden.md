@@ -273,7 +273,7 @@ Tio stadier, som i casinos katalog. Förslaget är att TILLBAKA stryks, för hem
 |---|---|
 | Från- och tillankare | Ny köpt film: bara A1, A1.2, A2.3, A2M eller S1, och kortet står i målet. En landning som från eller till står kvar som tillåten tills fråga 7 i målbilden är besvarad, och rörelsepaketet har sådana klipp |
 | Första och sista ruta | Finns. I köpt film är det de rutor du har sett, inte de framräknade |
-| **Gjord ur** | **Nytt.** Källklippet och sättet: *flyttat kort* eller *baklänges*. Tomt betyder inspelat |
+| **Gjord ur** | **Nytt.** Källklippet och sättet: *flyttat kort* eller *baklänges*. Tomt betyder inspelat, eller att källan inte säger hur klippet kom till, som i rörelsepaketet |
 | **Handbytets ruta** | **Nytt**, bara för hela givar. Där börjar klippet efter ett överlapp |
 | **Metod** | **Nytt**, läggs in nu, också för köpt film (studio-och-kort.md, *Klippets direktiv, fält för fält*) |
 | **Slutord** | **Nytt**, bara på en variant. Strängen räknas ur fälten, så ordet står i ett eget fält. Var fältet bor är inte bestämt |

@@ -29,7 +29,7 @@ Underlaget är scoutgaming på commit `09a3002b`, games och casino. Allt är lä
 - **`studio.assets`:** `store` är `repo`, `blob` (privat) eller `public`. `kind` är `personer`, `dockor`, `rorelser`, `rigg`, `bord`, `bakgrunder`, `scener` eller `filmklipp`.
 - **`game_versions`:** varje belopp är hela kronor, alltså delbart med 100, och ingen marker är mindre än minsta insatsen.
 - **`play.tables`:** databasen skapar raden när spelet får sin första version (`040` i steg 6), och ingen tjänst får göra det. `state` är JSON-värdet `null` tills någon öppnar bordet.
-- **Fyra databasfunktioner kör med ägarens rätt,** inte tre som i avsnitt 4: skapa spelare, spelarens status, bordets rad och radering av en person. En femte skapar det första Scout-kontot och körs bara av installationen, som `migrator`.
+- **Fem databasfunktioner kör med ägarens rätt,** inte tre som i avsnitt 4: skapa spelare, spelarens status, bordets rad, radering av en person och äldre spelversioner i bruk. Den sista kommer i etapp 6, körs av studion och svarar bara med spel och version. En sjätte skapar det första Scout-kontot och körs bara av installationen, som `migrator`.
 
 ## 1. Tabellerna
 

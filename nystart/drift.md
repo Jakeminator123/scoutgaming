@@ -55,7 +55,7 @@ Alla tjänster ligger i Frankfurt utom `scoutgaming-preview-engine`, vars region
 | `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas. | senast 7 | T, 29 dec; F och O för pris och disk |
 | `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | Pausad av ägaren 29 december (läst samma kväll). Disken kan kosta 0,25 USD i månaden tills tjänsten raderas. | Nej, läst 29 dec | Raderas samtidigt som `croupier-lab-director` | senast 7 | T, 29 dec; F och O för pris och disk |
 | Ny spelserver, `spelserver`, en web service | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när steg 7 rullas ut, och ledaren säger till innan. Ny kostnad. Ägarens ja (30 dec) täcker tjänsten, dess miljövariabler och den första utrullningen, som en åtgärd. Senare ändringar kräver nytt ja | 4, steg 7 | B, 29 dec; P, 30 dec |
-| Ny dealerworker | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när minnesbehovet är mätt. Ny kostnad: ägarens ord om kostnaden (30 dec) gäller Render i stort, också den här tjänsten, men att skapa den kräver hans ja då | 6 | B, 29 dec; P, 30 dec |
+| Ny dealerworker | Finns inte än | – | Ska vara nej: för hand, låst till en commit | Skapas när minnesbehovet är mätt. Ny kostnad, 25 till 85 USD i månaden (skattat), och ägaren tillfrågas när 6.3-2 är inne (fråga 20 i målbilden). Ägarens ord om kostnaden (30 dec) gäller Render i stort, också den här tjänsten, men att skapa den kräver hans ja då | 6 | B, 29 dec; P, 30 dec |
 
 ## Neon
 

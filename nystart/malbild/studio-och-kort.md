@@ -314,6 +314,8 @@ En dörr, *regissör utifrån* (ledarens avgörande 30 december, efter ditt svar
 - **Klippmetoden lägger till** cirka 790 rader nu och 520 i resten av etapp 5 (skattning, klippmetoden avsnitt 9). Störst är regeln för kort 2–7 med båda vägarna hem, `innehall/rorelser/harled.ts`: 5.1 F13, efter F9, bredvid F5 och före F10, cirka 250 rader (skattning). F6 får också fälten *gjord ur* och *handbytets ruta*.
 
 ### Listan för etapp 6
+*Omfånget är överspelat 30 december: förplanen räknar 79 PR:er och omkring 49 600 rader (skattat), se [PLAN-6](../etapp-6/PLAN-6.md). Där den och listan säger olika gäller förplanen.*
+
 | Nr | Vad | Rader | Varav nya |
 |---:|---|---:|---:|
 | 6.1 | Spara och lägga ut en scen. *Lägg ut* trycks en gång, till ett eller flera bolag med Scout förvalt, och låsning och tilldelning sker av sig själva ([scen-och-bolag](scen-och-bolag.md)). Trycks *Lägg ut* igen får scenen en ny version, och schemat och bakningen en ny version när de har fått fler klipp. Spelen följer med vid nästa runda. Chefens *Lägg till* tas bort när *Lägg ut* finns | 2 000 | 0 |
@@ -338,7 +340,7 @@ Summa 18 850 rader, varav 7 750 nya (skattning). I summan ingår 350 rader för 
 | Kartan blir svår att överblicka | 3 | 3 | Tre lager, förvalt filter, automatiskt förval. Provas med alla klipp i listan i visningen, 183 vid frysningen |
 | Ett ankare ändras, och många klipp slutar passa | 3 | 4 | Version på varje ankare. Studion visar hur många klipp som berörs |
 | Filmning i molnet blir för långsam eller dyr | 3 | 3 | Mäts i 5.1 PR 8. Till dess körs den på en utvecklares dator |
-| Etapp 6 växer med cirka 70 % (skattning) | 4 | 3 | 6.8 är fristående. Varje leverans går att använda för sig |
+| Etapp 6 växer med cirka 70 % (skattning före förplanen, som räknar mer) | 4 | 3 | 6.8 är fristående. Varje leverans går att använda för sig |
 | Dockan från games saknar godkännande eller mått | 4 | 3 | Kontroll i dörren, med besked om vad som saknas |
 
 ## 9. Frågor till dig

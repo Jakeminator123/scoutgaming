@@ -1,9 +1,9 @@
 # Etapp 4, steg 3 till 7: samlad plan
 
-**Slutsats: planerna går att bygga efter, och 69 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: publiceringen byggs i en arbetskopia, och spelbordet väntar på den.
+**Slutsats: planerna går att bygga efter, och 79 % av etappen ligger på `main`.** Dörrarna mellan stegen passar ihop i typkontrollen. Kritiken hittade 33 fel: 32 är åtgärdade i planerna och ett är avvisat. Steg 1 till 5 och steg 7 del 0a, B och C är inne, med alla ändringar ur `dorrar.md`, avsnitt 6. Inget stoppar: spelbordet byggs ovanpå publiceringen.
 
 - Detaljerna står i [dorrar.md](dorrar.md) och `plan-3.md` till `plan-7.md`. Säger de olika gäller `dorrar.md`. Svaret på varje fynd står i `slut.json`.
-- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-4-bolag/`, `steg-5-filer/` och `steg-7-a/`.
+- Kvittona från de byggda stegen ligger i `steg-1/`, `steg-2/`, `steg-3/`, `steg-4-konton/`, `steg-4-bolag/`, `steg-5-filer/`, `steg-5-publicering/` och `steg-7-a/`.
 
 ## Läget 30 december 2026
 
@@ -16,12 +16,13 @@
 | **3 Plånboken** (`grund/planbok`) | 15 | På `main` (#1364). |
 | **4 del 0 och A till C** (konton, `grund/konton`) | 8 av 15 | På `main` (#1359). |
 | **4 del D och E** (bolagen) | 7 av 15 | På `main` (#1369). |
-| Resten av **5** (publiceringen, del C till F) | 10 av 15 | Byggs i en arbetskopia. |
-| **6 Spelbordet** | 15 | En första körning mot minneslagret finns i en arbetskopia. Resten, och stegets PR, väntar på publiceringen. |
+| **5 del C till F** (publiceringen, `grund/publicering`) | 10 av 15 | På `main` (#1383), med databasfilerna `030` och `032`. |
+| **6 Spelbordet** | 15 | Byggs ovanpå publiceringen, i en arbetskopia. |
 | Resten av **7** | 6 av 10 | Inte påbörjat. |
 
-- **69 % av etapp 4 ligger på `main`** (skattning): steg 1, steg 2, steg 3, steg 4, 5 av steg 5:s 15 (filerna) och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
-- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361), steg 3 (#1364) och bolagen i steg 4 (#1369).
+- **79 % av etapp 4 ligger på `main`** (skattning): steg 1 till 5 och 4 av steg 7:s 10. Vikterna är en skattning av arbetsmängd.
+- **Ordningen in i `main` blev:** `ws` (#1346), steg 7 del 0a, B och C (#1349), steg 1 (#1344), steg 2 (#1352), filerna i steg 5 (#1356), konton i steg 4 (#1359), databasfil `003` (#1361), steg 3 (#1364), bolagen i steg 4 (#1369) och publiceringen i steg 5 (#1383).
+- **Av fyra beställningar från etapp 6 kom tre efter att stegen byggdes, och en fanns redan** ([dorrar-6.md](../etapp-6/dorrar-6.md), avsnitt 2). Nummer 1 och 12 till steg 5 del D (öppna ett nytt spel med rätten `spel.publicera`, och kolumnen för bolagets eget bord) tar 6.1-F3, i en egen databasfil. Nummer 2 (dealerns slag och bordets form i `Scenprov`) fanns redan: typen bär båda, och `provaScen` fyller i dem (5.1 PR 3a och 5a). Nummer 3 (`provaRegler` som en egen liten PR först i steg 6) blir inte av, och 6.1-2 väntar på hela steg 6.
 - **En röd hemlighetskontroll stoppar inte längre en merge.** Ägaren 30 december: "Koppla bort gitguardian". GitGuardian är ingen obligatorisk check. Blir den röd läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts`. Det som fälldes i steg 1 var kod utan hemligheter: två tilldelningar till `username` och `password` efter varandra, och en nyckel `password` med en variabel som värde.
 
 **En extern granskning 30 december gav arbetet 8,5 av 10 och fem punkter.**
@@ -51,12 +52,11 @@ Fall som inte tas in är strukna med skäl, täcks av ett nytt prov eller hör t
 
 | Omgång | Byggs samtidigt | Börjar när |
 |---|---|---|
-| Inne | Steg 1, steg 2, steg 3, steg 4, steg 5 filer och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
-| B | Steg 5 publicering. Bredvid: steg 6 mot minneslagret. | Publiceringen byggs nu. Spelbordet har en första körning och väntar på den. Båda läggs om på `main` före sin PR. |
-| C | Steg 6 mot databasen. Bredvid: steg 7 del A. | Steg 3 och publiceringen är inne |
+| Inne | Steg 1 till 5 och steg 7: ingressen, realtidskanalen, `utrullning.ts` | På `main` |
+| C | Steg 6 mot databasen. Bredvid: steg 7 del A. | Byggs nu. Steg 3 och publiceringen är inne. Grenen läggs om på `main` före sin PR. |
 | D | Steg 7: spelservern, avbilden och en hel hand genom kanalen | Steg 6 är inne |
 
-- **In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, steg 3, steg 4 och 5 filer. Kvar, i tur och ordning: 5 publicering, 6, resten av 7, 8.
+- **In i `main`:** inne är steg 1 till 5 och steg 7 del 0a, B och C. Kvar, i tur och ordning: 6, resten av 7, 8.
 - **Gemensamma filer** (`granser.json`, låsfilen, rollfilen, baslinjen) skrivs bara av ledaren. SQL-filen och raderna som hör till den går in i samma commit. Enda undantaget är steg 7 del E, som är ensam då.
 - **Granskas av någon annan än den som skrev:** steg 3 del A och B, steg 4 `aktor`, `skydd`, `forsok` och `krav`, steg 6 del A och D, steg 7 `tilltrade`.
 - **En granskare är förvalet i körfilen.** Utan argumentet `granskare` kör `etapp-4-steg.mjs` en. Pengar och behörighet får två: `granskare: ['granser', 'beteende']`. En tom lista eller ett okänt id stoppar körningen innan något byggs.
@@ -78,6 +78,11 @@ Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje r
 | Steg 5 filer | PR:en med `@vercel/blob` | Översättningen till `BlobKlient` har fasta inställningar. De står i `steg-5-filer/del-lagret.json`. |
 | Steg 5 filer | Etapp 5 | `lamnaUt` jämför webbläsarens ursprung med adressen i begäran. Bakom en omskrivning ger rutten en `Request` med den yttre adressen, annars blir svaret 403. |
 | Steg 5 filer | Etapp 6 steg 3 | En fil som laddades upp men aldrig registrerades syns bara i `studio.upload_permits`. Raderingen av en person läser också de raderna, och det behöver en ny funktion i dörren. Ett tillstånd som gavs före raderingen väntas in eller nekas. |
+| Steg 5 publicering | Steg 6 | Publiceringens typer ligger lokalt i spelbordet och byts mot importer ur `@scout/grund-publicering`. |
+| Steg 5 publicering | Etapp 5 (`provaScen`, 5.1 PR 3a och 5a, och 5.3 PR 3a) | När spelets scen är återkallad eller avvecklad byggs `Scenprov` med den scenversion som spelet redan använder. |
+| Steg 5 publicering | Etapp 5 (5.3 PR 4) | `lasSpelnamn` är inte byggd: det är inte avgjort vad beviset ska tillåta för en spelare, ett bolag och Scout. |
+| Steg 5 publicering | Etapp 5 (5.3 PR 6) | Före borttagningen av ett bolag visar ytan varje spels läge ur `lasChefensSpel`. |
+| Steg 5 publicering | Etapp 6 (6.1-F3) | Den nya versionen som skrivs när en scen läggs ut igen går inte genom `publiceraVersion`. |
 | Databasfil `003` | Etapp 5 (`provaScen`, 5.1 PR 3a och 5a) | Databasen prövar inte innehållet i en scen. `provaScen` läser det efter skrivningen, i samma transaktion, och rullar tillbaka om något saknas. |
 | Databasfil `003` | Egen lapp | En fil som en låst scen visar kan falla ur `studio.scene_files`. Installationsplanen upptäcker inte en borttagen trigger för `scene_locks_*`. |
 | Databasfil `060` (5.1 F6) | Egen lapp | En stillbild, en bakgrund eller en annan fil i en låst scen faller ur `studio.scene_files` om den görs till underlag. Ett intag ska lägga in en egen fil som underlag. |
@@ -93,24 +98,24 @@ Skattningar, 1 till 5.
 | 2 | Spelaren får ett fel fast insatsen är lagd, och klienten lägger den en gång till. | 3 | 5 | Samma `commandId` ger det sparade svaret. Provet finns i steg 7, och kravet på klienten går till etapp 5. |
 | 3 | En rutt glömmer att pröva vem som frågar. Då kan ett annat bolags pengar synas. | 3 | 5 | Läsningarna kräver ett bevis som bara prövningen ger. En skrivning utan omläsning rullas tillbaka. En ny funktion utan nekat prov fäller provet. |
 | 4 | Det globala låset finns kvar till steg 8 och döljer att ett finare lås saknas. | 4 | 4 | Proven av lås körs också utan det globala låset och ska ses falla. |
-| 5 | Publiceringen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordets första körning är gjord innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
+| 5 | Spelbordet byggs i en arbetskopia medan `main` går vidare, och dess första körning gjordes innan publiceringen fanns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Grenen läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
 
 ## Det ledaren måste avgöra
 
 | # | Fråga | Förslag | Senast |
 |---:|---|---|---|
 | 1 | När frågas ägaren om nya miljövariabler i Vercel? Spelservern på Render och fillagren har hans ja, se Avgjort. | En gång, om allt som är kvar. Steg 3 till 7 väntar inte på svaret. | Före första riktiga uppladdningen och före steg 8 |
-| 2 | Hur får publiceringens dörr veta dealerns slag och bordets form? Den ska pröva samma villkor som spelarens val har (regel 5). Baslinjen har inget fält för film, och publiceringen läser inte `studio.table_designs`. | `Scenprov` bär det, som det redan bär scenens godkännande. | Före steg 5 del D |
 
 **Avgjort**
 
+- **Publiceringens dörr får dealerns slag och bordets form genom `Scenprov`** (`dealer`, `bordsform` och `valtBordsform`, `dorrar.md` 2.9). Inne med #1383. `provaScen` i `innehall/scener` fyller i dem ur raderna i etapp 5 (5.1 PR 3a och 5a), aldrig ur begäran. Dörren prövar slaget mot scenens rad, och docka, film och stillbild går alla att publicera.
 - De 16 ändringarna i steg 1 och de fyra i steg 2 är gjorda och ligger på `main`. Den sextonde, ljuset på scenversionen, togs bort ur baslinjen innan steg 1 gick in (`dorrar.md`, avsnitt 6).
 - **Spelservern på Render har ägarens ja** (30 december). Det täcker tjänsten, dess miljövariabler och den första utrullningen, som en åtgärd. Ledaren säger till innan den görs, i steg 7. Senare ändringar kräver nytt ja. Tjänsten heter `spelserver` och är en web service.
 - **Fillagren har ägarens ja** (29 december): ett privat och ett publikt. De skapas när leveransen behöver dem, och ledaren säger till då.
 - **Mejl går troligen genom Resend** (enligt ägaren, inte läst mot tjänsten). Inget nytt konto.
 - **Beroendet `ws` har version 8.23.4**, inte planens 8.22.0, som har en känd sårbarhet. Det är inne på `main`.
-- **Scen och bolag** har sex regler från 30 december: en scen är ett färdigt paket, utvecklaren lägger ut till ett eller flera bolag, bolaget väljer dealer, bakgrund och bord var för sig, en återkallad scen stoppar bara nya val, och en ändrad scen följer med vid nästa runda. Bolagets val av bakgrund och bord är två kolumner i databasfil `032`, i steg 5 del D. Det som rör etapp 4 står i `dorrar.md`, 2.9.
-- **En ändrad scen ger en ny spelversion per spel** som använder den, skriven av *Lägg ut* i etapp 6. Inga dörrar i etapp 4 ändras (`dorrar.md`, 2.9).
+- **Scen och bolag** har sex regler från 30 december: en scen är ett färdigt paket, utvecklaren lägger ut till ett eller flera bolag, bolaget väljer dealer, bakgrund och bord var för sig, en återkallad scen stoppar bara nya val, och en ändrad scen följer med vid nästa runda. Bolagets val av bakgrund och bord är två kolumner i databasfil `032`, som är inne med steg 5 del D. Det som rör etapp 4 står i `dorrar.md`, 2.9.
+- **En ändrad scen ger en ny spelversion per spel** som använder den, skriven av *Lägg ut* i etapp 6. Inga dörrar i etapp 4 ändras (`dorrar.md`, 2.9). Undantag 30 december: 6.1-F3 låter `publiceraVersion` öppna ett nytt spel och lägger till en kolumn för bolagets eget bord.
 - **`spelserver` har ingen rätt på `publish.game_addresses`.** Rollfilen och matrisen på `main` ger den inte, och steg 1:s prov låser det. Läser spelservern adressen i steg 6 läggs rätten till, med skälet i matrisen.
 - **Fixturens två stillbilder ligger i det publika lagret** på `main`, så lobbyns prov i steg 5 del F får en stillbild.
 - **Bolaget får läsa skobeviset för sina egna bord** (ledaren 29 december), genom ytan `operator` i kanalens krav. Det byggs i etapp 5 (5.3 PR 7), med ett prov att ett annat bolags bord nekas. Etapp 4 bygger rutten för chefen.

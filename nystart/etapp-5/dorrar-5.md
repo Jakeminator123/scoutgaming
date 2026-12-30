@@ -1,12 +1,12 @@
 # Etapp 5: ytornas behov mot kärnans dörrar
 
-**Slutsats.** Etapp 4 täcker nästan allt. Ytorna använder 130 funktioner och typer ur kärnan (räknat): 115 finns, 6 är beställda av steg 1 och 2, 6 behöver en ändring och 3 saknas. Det blir elva små beställningar till steg 2 till 7 (del 2). Ingen kräver en ny tabell. Planerna är rättade efter tre granskningar, och 30 december kom ägarens nya beslut och två underlag in: kartan över klippen, klippmetoden och de sex reglerna om scen och bolag. Samma dag kom ägarens svar på sju frågor och ledarens avgöranden. Etappen är 65 PR:er, sju fler efter rörelsepaketet 30 december. 22 är inne på `main`, och läget står i del 4. 27 av de 40 som syns behöver varken spelbordet eller spelservern (räknat, del 4).
+**Slutsats.** Etapp 4 täcker nästan allt. Ytorna använder 130 funktioner och typer ur kärnan (räknat): 117 finns, 6 är beställda av steg 1 och 2, 6 behöver en ändring, varav 4 är gjorda, och 1 saknas. Det blir elva små beställningar till steg 2 till 7 (del 2). Ingen kräver en ny tabell. Planerna är rättade efter tre granskningar, och 30 december kom ägarens nya beslut och två underlag in: kartan över klippen, klippmetoden och de sex reglerna om scen och bolag. Samma dag kom ägarens svar på sju frågor och ledarens avgöranden. Etappen är 65 PR:er, sju fler efter rörelsepaketet 30 december. 23 är inne på `main` (35 %), och läget står i del 4. 27 av de 40 som syns behöver varken spelbordet eller spelservern (räknat, del 4).
 
 | | |
 |---|---|
 | Gäller före | `plan-5-0.md` till `plan-5-3.md` i samma mapp |
 | Stämt mot | [etapp 4:s dörrar](../etapp-4/dorrar.md), 29 december 2026 klockan 21.44, och koden för steg 1 och 2 klockan 21.20 |
-| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. 22 leveranser ligger på `main` (30 december), se del 4. Inget annat i etapp 5 är byggt eller kört. Av etapp 4 ligger steg 1 till 4, filerna i steg 5 och steg 7 del 0a, B och C på `main` |
+| Så här | Läst och jämfört. Varje namn i del 1 är sökt i etapp 4:s `dorrar.md` med ett skript. 23 leveranser ligger på `main` (30 december), och sex till byggs, se del 4. Av etapp 4 ligger steg 1 till 5 och steg 7 del 0a, B och C på `main` |
 | Underlag 30 december | [studio-och-kort](../malbild/studio-och-kort.md), [klippmetoden](../malbild/klippmetoden.md) och [scen-och-bolag](../malbild/scen-och-bolag.md) |
 | Tal | **Räknat** ur planerna om inget annat står. Inga tal här är mätta i drift |
 
@@ -16,10 +16,10 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 
 | Läge | Betyder | Antal |
 |---|---|---:|
-| Finns | Står med samma namn i etapp 4:s `dorrar.md` | 115 |
+| Finns | Står med samma namn i etapp 4:s `dorrar.md`, eller är beställd härifrån och inne | 117 |
 | Beställd | Etapp 4 har själv skickat den till steg 1 eller 2. Den fanns inte i koden klockan 21.20. Alla sex ligger på `main` sedan 30 december (läst i koden) | 6 |
-| Finns, ska ändras | Dörren finns men räcker inte | 6 |
-| **Saknas** | Ingen plan i etapp 4 har den | 3 |
+| Finns, ska ändras | Dörren finns men räcker inte. Fyra av de sex är ändrade och inne på `main` | 6 |
+| **Saknas** | Ingen plan i etapp 4 har den | 1 |
 | Byggs i etapp 5 | Etapp 4 lämnar den hit med flit | 4 filer |
 
 **Läsbeviset.** Allt som visar pengar eller namn på spelare tar `(tx, bevis, …)`. Beviset kommer ur `bolagBakom`, `kravBehorighet` eller `egetBevis` och dör med sin transaktion. En källa som läses i en egen transaktion hämtar därför ett eget bevis.
@@ -29,8 +29,8 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `grund-databas` | `skapaPool`, `provaAdress`, `kravSchema` | Webben, Studion | 5.0 PR 2, 4, 5.1 PR 3a | 1 | Finns | Bara i `miljo.ts` och startinnehållet |
 | `grund-databas` | `transaktion` | Alla | 5.0 PR 2, 5.1 PR 3a, 5.2 PR 3, 5.3 PR 1 | 1 | Finns | Öppna sidor, startinnehållet och varje källa som får saknas. Skyddade rutter får sin ur `skyddad` |
 | `grund-databas` | `Tx`, `Las`, `SakertFel`, `Lasbevis` | Alla | Alla | 1 | Beställd | Etapp 4:s `dorrar.md`, avsnitt 6, punkt 1, 2 och 10 |
-| `grund-konton` | `skapaApp` | Webben, Studion | 5.0 PR 2, 4 | 4 | Finns, ska ändras | `sidor` ska ta platshållare (rad 4 i del 2) |
-| `grund-konton` | `provaSida` | Alla skyddade sidor | 5.0 PR 2 | 4 | Finns, ska ändras | `vy` och `ratt` ska vara obligatoriska för Scout (rad 5 i del 2) |
+| `grund-konton` | `skapaApp` | Webben, Studion | 5.0 PR 2, 4 | 4 | Finns, ska ändras | `sidor` ska ta platshållare (rad 4 i del 2). Ändrat, och inne på `main` (30 december) |
+| `grund-konton` | `provaSida` | Alla skyddade sidor | 5.0 PR 2 | 4 | Finns, ska ändras | `vy` och `ratt` ska vara obligatoriska för Scout (rad 5 i del 2). Ändrat, och inne på `main` (30 december) |
 | `grund-konton` | `skyddad`, `oppen`, `svar` | Alla rutter | 5.0 PR 3a och framåt | 4 | Finns | – |
 | `grund-konton` | `filsvar` | Studion | 5.1 PR 7 | 4 | Finns | – |
 | `grund-konton` | `loggaIn`, `loggaUt` | Webben | 5.0 PR 3a, 5.2 PR 2, 5 | 4 | Finns | – |
@@ -51,13 +51,13 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `grund-bolag` | `andraBolag`, `sattBolagslage`, `lasJournal` | Chefen | 5.3 PR 6 | 4 | Finns | – |
 | `grund-bolag` | `provaSpelartilltrade` | Spelaren | 5.2 PR 3, 7 | 7 | Finns | – |
 | `grund-bolag/slug` | `arBolagsslug` | Webben, Spelaren | 5.0 PR 2, 5.2 PR 2 | 4 | Finns | Ren kod |
-| `grund-bolag/slug` | `UPPTAGNA` | Webben | 5.0 PR 2 | 4 | Finns, ska ändras | Ordet `visning` saknas (rad 6 i del 2) |
+| `grund-bolag/slug` | `UPPTAGNA` | Webben | 5.0 PR 2 | 4 | Finns, ska ändras | Ordet `visning` (rad 6 i del 2). Ändrat, och inne på `main` (30 december) |
 | `grund-bolag/behorighet` | `VYNS_RATT`, `bolagsrollHarRatt` | Bolaget | 5.3 PR 1 | 4 | Finns | Ren kod |
 | `grund-planbok/konto` | `skapaSpelare` | Spelaren | 5.0 PR 5, 5.2 PR 2b | 3 | Finns | Skickas in i `registreraSpelare` |
 | `grund-planbok/konto` | `sattSpelarstatus` | Chefen | 5.3 PR 5 | 3 | Finns | `lasOmAktor` före |
-| `grund-planbok/rapport` | `spelarkonto` | Spelaren | 5.2 PR 2, 3, 5, 7 | 3 | **Saknas** | Rad 3 i del 2. `hamtaSpelare` ligger i dörren som är stängd för ytorna |
+| `grund-planbok/rapport` | `spelarkonto` | Spelaren | 5.2 PR 2, 3, 5, 7 | 3 | Finns | Rad 3 i del 2. Inne på `main` (30 december) |
 | `grund-planbok/rapport` | `spelarhistorik` | Spelaren | 5.2 PR 5 | 3 | Finns | Summor och senaste rundan |
-| `grund-planbok/rapport` | `spelarrundor` | Spelaren | 5.2 PR 5 | 3 | **Saknas** | Rad 2 i del 2 |
+| `grund-planbok/rapport` | `spelarrundor` | Spelaren | 5.2 PR 5 | 3 | Finns | Rad 2 i del 2. Inne på `main` (30 december) |
 | `grund-planbok/rapport` | `bolagsrapport` | Bolaget, Chefen | 5.3 PR 1, 4 | 3 | Finns | – |
 | `grund-planbok/rapport` | `chefsrapport`, `aktivaSpelare`, `spelarlista`, `antalSpelare`, `pengajournal` | Chefen | 5.3 PR 1, 4, 5, 6 | 3 | Finns | – |
 | `grund-publicering` | `lasBolagslista`, `lasBolagslobby` | Spelaren | 5.2 PR 2 | 5 | Finns | – |
@@ -71,7 +71,7 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `grund-publicering` | `provaBolagsborttagning`, `taBortBolagMedSpel` | Chefen | 5.3 PR 6 | 5 | Finns | Ytan läser aldrig `grund-bolag/borttagning` |
 | `grund-publicering` | `tilldelaScen` | Chefen, demokommandot | 5.2 PR 2b, 5.3 PR 2 | 5 | Finns | Tar ett eller flera bolag (`operatorIds`). Rätten `scen.tilldela` finns i vyerna Utvecklare och Chef, och chefens vy behåller den för *Lägg till*. Studions steg 5 anropar den i etapp 6. Aldrig dealerworkern |
 | `grund-publicering` | `aterkallaScen`, `lasTilldelade` | Chefen, Bolaget | 5.3 PR 2, 3a | 5 | Finns | Chefens lista visar och tar bort. Den är inget eget steg |
-| `grund-publicering` | `Scenprov`, `Regelprov` | Studion, Bolaget | 5.1 PR 3a, 5a, 5.3 PR 3a | 5 | Finns | Typer. `provaScen` och `provaRegler` ger dem |
+| `grund-publicering` | `Scenprov`, `Regelprov` | Studion, Bolaget | 5.1 PR 3a, 5a, 5.3 PR 3a | 5 | Finns | Typer. `provaScen` och `provaRegler` ger dem. Bordet som bolaget valde går in i `lasScenunderlag`, så att `Scenprov` bär dess form |
 | `grund-publicering` | `lasSpelnamn` | Bolaget, Chefen, Spelaren | 5.2 PR 5, 5.3 PR 4 | 5 | **Saknas** | Rad 7 i del 2 |
 | `grund-publicering/adress` | `speladress`, `lasSpeladress` | Webben, Spelaren, Bolaget | 5.0 PR 3a, 5.2 PR 2, 5.3 PR 1 | 5 | Finns | Ren kod |
 | `grund-publicering/lobbyform` | `provaBolagslista`, `provaBolagslobby` | Spelaren | 5.2 PR 2 | 5 | Finns | Ren kod |
@@ -92,7 +92,7 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `spel-blackjack/kontrakt/granser`, `/tider` | `spelgranser`, `speltider` | Bolaget | 5.3 PR 3a | 2 | Beställd | Etapp 4:s `dorrar.md`, avsnitt 6. Ligger på `main` sedan 30 december. Ytan läser bara gränserna, för att visa dem |
 | `spel-blackjack/kontrakt/gransnivaer` | `roomLimitProfiles` | Bolaget | 5.3 PR 3a | 2 | Finns, ska ändras | Namnen *Låg*, *Mellan*, *Hög* (rad 1 i del 2). Ändrat, och inne på `main` (30 december) |
 | `spel-blackjack/kontrakt/skoredovisning` | `tolkaSkoredovisning` | Chefen, och bolaget för egna bord (ledarens avgörande 29 december) | 5.3 PR 7 | 7 | Finns, ska ändras | Listan över skor saknas (rad 10 i del 2) |
-| `spel-blackjack/spelbord` | `provaRegler` | Bolaget, demokommandot | 5.2 PR 2b, 5.3 PR 3a | 6 | Finns, ska ändras | Bara på servern. Ska in tidigare (rad 8 i del 2) |
+| `spel-blackjack/spelbord` | `provaRegler` | Bolaget, demokommandot | 5.2 PR 2b, 5.3 PR 3a | 6 | Finns, ska ändras | Bara på servern. Kommer med hela steg 6 (rad 8 i del 2) |
 | `spel-blackjack/kontrakt/handlingar`, `/hand` | två filer | Bordets klient, Bolaget, Studion | 5.1 F6 | – | Byggs i etapp 5 | Listan över dealerns handlingar med stadium och mål, och handens summa |
 | `spel-blackjack/kontrakt/onskan` | en fil | Bordets klient | 5.1 PR 6a | – | Byggs i etapp 5 | Formen för en regissörs önskan. I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval, och önskan är ett frivilligt argument. Ingen väg in. Dörren för regissören och minnet byggs efter etapp 6 (ledarens avgörande 30 december) |
 | `spel-blackjack/spelbord/provhand` | en fil | Studion | 5.1 PR 6a | – | Byggs i etapp 5 | Provrundan |
@@ -118,18 +118,20 @@ Sorterat efter steg. Ingen rad kräver en ny tabell, ett nytt nummer eller en ny
 | # | Steg | Vad | Varför | Senast | Om det inte görs |
 |---:|---:|---|---|---|---|
 | 1 | 2 | Nivåerna heter *Låg*, *Mellan* och *Hög* i `kontrakt/gransnivaer.ts`, i stället för *Casual*, *Privé* och *High*. En rad i `prov/granser.test.ts`. **Gjort, och inne på `main`** (30 december) | Bolaget ska välja utan främmande ord | Innan steg 2 slås ihop | 5.3 PR 3a skriver namnen i `texter/spelbolag/nytt.ts` |
-| 2 | 3 | `spelarrundor(tx: Tx, bevis: Lasbevis, u?: { antal?: number; fore?: { vid: Date; rundaId: string } }): Promise<readonly { rundaId; spelId; insats; ater; netto; valuta; vid }[]>` i `./rapport`, nyast först | `spelarhistorik` ger summor och den senaste rundan, ingen lista. Index och läsrätt finns redan (läst) | Innan 5.2 PR 5 | *Historik* visar summorna och senaste rundan |
-| 3 | 3 | **`spelarkonto(tx: Tx, bevis: Lasbevis): Promise<{ id; bolagId; valuta; saldo; status } \| null>`** i `./rapport`, med spelarens eget bevis | Etapp 4 stängde plånbokens huvuddörr för ytorna, och `hamtaSpelare` ligger där. `spelarlista` kräver chefens rätt | Innan 5.2 PR 2 | **Bordssidan kan inte pröva tillträdet**, och huvudet visar inget saldo. Går inte att kringgå |
-| 4 | 4 | `sidor` i `skapaApp` tar sökvägar med platshållare: `/spelbolag/[bolag]/spel/[spel]` | 10 av webbens 26 riktiga sidor har en (räknat). Typen säger bara `vag: string` | Steg 4 del 0 | `provaSida` kan inte para ihop adressen med sin rad, och varje sådan sida behöver ett undantag |
-| 5 | 4 | **`vy: Vy \| 'valfri'` och `ratt: Ratt` obligatoriska för ytan `scout` i `provaSida`**, som i `Krav` | Glöms vyn släpps ett konto med bara Utvecklare in till chefens ekonomi, och ingen grind larmar | Steg 4 del B | 5.0 gör det i `skyddadSida` i stället. Dörren är då fortfarande öppen för den som går förbi den |
-| 6 | 4 | Ordet `visning` i `UPPTAGNA` | Annars kan ett bolag ta visningens adress | Steg 4 del D | Visningen flyttar till `/logga-in/visning` |
-| 7 | 5 | `lasSpelnamn(tx: Tx, bevis: Lasbevis, gameIds: readonly string[]): Promise<ReadonlyMap<string, string>>`, också för borttagna spel | Rapporten och historiken bär bara spelets id, och listorna visar inte borttagna spel | Innan 5.3 PR 4 | Raden säger *Borttaget spel*. Pengarna stämmer ändå |
-| 8 | 6 | **`provaRegler` och kontraktets typer (del 0) som en egen liten PR, först i steg 6** | Utan `Regelprov` kan inget spel publiceras. `provaRegler` behöver bara steg 2 och typen ur steg 5, men står i del D | Direkt efter steg 5 | Demospelet (5.2 PR 2b), *Nytt spel* (5.3 PR 3a) och klientens rena filer (5.2 PR 0) väntar på hela steg 6 |
+| 2 | 3 | `spelarrundor(tx: Tx, bevis: Lasbevis, u?: { antal?: number; fore?: { vid: Date; rundaId: string } }): Promise<readonly { rundaId; spelId; insats; ater; netto; valuta; vid }[]>` i `./rapport`, nyast först. **Gjort, och inne på `main`** (30 december) | `spelarhistorik` ger summor och den senaste rundan, ingen lista. Index och läsrätt finns redan (läst) | Innan 5.2 PR 5 | *Historik* visar summorna och senaste rundan |
+| 3 | 3 | **`spelarkonto(tx: Tx, bevis: Lasbevis): Promise<{ id; bolagId; valuta; saldo; status } \| null>`** i `./rapport`, med spelarens eget bevis. **Gjort, och inne på `main`** (30 december) | Etapp 4 stängde plånbokens huvuddörr för ytorna, och `hamtaSpelare` ligger där. `spelarlista` kräver chefens rätt | Innan 5.2 PR 2 | **Bordssidan kan inte pröva tillträdet**, och huvudet visar inget saldo. Går inte att kringgå |
+| 4 | 4 | `sidor` i `skapaApp` tar sökvägar med platshållare: `/spelbolag/[bolag]/spel/[spel]`. **Gjort, och inne på `main`** (30 december) | 10 av webbens 26 riktiga sidor har en (räknat). Typen säger bara `vag: string` | Steg 4 del 0 | `provaSida` kan inte para ihop adressen med sin rad, och varje sådan sida behöver ett undantag |
+| 5 | 4 | **`vy: Vy \| 'valfri'` och `ratt: Ratt` obligatoriska för ytan `scout` i `provaSida`**, som i `Krav`. **Gjort, och inne på `main`** (30 december) | Glöms vyn släpps ett konto med bara Utvecklare in till chefens ekonomi, och ingen grind larmar | Steg 4 del B | 5.0 gör det i `skyddadSida` i stället. Dörren är då fortfarande öppen för den som går förbi den |
+| 6 | 4 | Ordet `visning` i `UPPTAGNA`. **Gjort, och inne på `main`** (30 december) | Annars kan ett bolag ta visningens adress | Steg 4 del D | Visningen flyttar till `/logga-in/visning` |
+| 7 | 5 | `lasSpelnamn(tx: Tx, bevis: Lasbevis, gameIds: readonly string[]): Promise<ReadonlyMap<string, string>>`, också för borttagna spel. **Kvar:** publiceringen gick in utan den, eftersom det inte är avgjort vad beviset ska tillåta för en spelare, ett bolag och Scout | Rapporten och historiken bär bara spelets id, och listorna visar inte borttagna spel | Innan 5.3 PR 4 | Raden säger *Borttaget spel*. Pengarna stämmer ändå |
+| 8 | 6 | **`provaRegler` och kontraktets typer (del 0) som en egen liten PR, först i steg 6**. **Kom för sent (30 december):** steg 6 byggs som ett steg | Utan `Regelprov` kan inget spel publiceras. `provaRegler` behöver bara steg 2 och typen ur steg 5, men står i del D | Direkt efter steg 5 | Demospelet (5.2 PR 2b), *Nytt spel* (5.3 PR 3a) och klientens rena filer (5.2 PR 0) väntar på hela steg 6 |
 | 9 | 6 | Databasfilen `040` ger också bord åt spel som redan är utlagda | Triggern skapar bordet bara när ett spel får sin första version (läst). Demospelet läggs ut före `040` | Steg 6 del A | Demospelet läggs ut på nytt |
 | 10 | 6 och 7 | Svaret från skobevisrutten: `Skobevissvar = { skor: readonly { skoId; commitment; oppnad; stangd }[]; vald: Skoredovisning \| null }`. Utan `?sko=` är `vald` `null`. `tolkaSkoredovisning` prövar hela svaret | Rutten kräver en skos id, och bara spelservern får läsa skorna. Gamla svaret hade listan, och `lasSkounderlag` läser den redan | Typen i steg 6 del 0, rutten i steg 7 del D | *Kontrollera kortleken* stryks ur 5.3 PR 7 |
 | 11 | 7 | Del A (`synligtLage` och de andra rena prövningarna) direkt efter steg 6 del 0. Etapp 4 tillåter det. **Del B (`grund/ingress`) är inne på `main`** (30 december), så inloggningen (5.0 PR 2) väntar inte på spelservern | Provrundan i studion (5.1 PR 6b) behöver bara del A | Se vågorna i del 4 | Provrundan väntar på spelservern |
 
-**Ingen beställning, men nytt i etapp 4:** bolagets val av bakgrund och bord. `publish.game_versions` får två kolumner som får vara tomma, i databasfil `032` (steg 5 del D), och dörren som publicerar prövar valet. Det är ledarens avgörande 30 december och står i etapp 4:s plan. Inga nya tabeller.
+**Ingen beställning, men nytt i etapp 4:** bolagets val av bakgrund och bord. `publish.game_versions` får två kolumner som får vara tomma, i databasfil `032` (steg 5 del D), och dörren som publicerar prövar valet. Det är ledarens avgörande 30 december, och det är inne på `main` med publiceringen. Inga nya tabeller.
+
+**Beställt av etapp 6 (30 december).** Tolv saker, i [dorrar-6.md](../etapp-6/dorrar-6.md), avsnitt 2. Åtta är inskrivna i planerna här: fyra i 5.1 PR 5a (dealerlåset, `lasScenunderlag` som tar det, `skapaDealer` och riggens lagring), och en var i 5.1 PR 5d, 5.1 PR 8, 5.1 F10 och 5.0 PR 4 (med 5.3 PR 2). F10 och PR 4 byggs redan, så ledaren prövar dem vid intaget, och det som saknas tas i en liten uppföljning. Av de fyra till etapp 4 kom tre för sent och en fanns redan, se [etapp 4:s plan](../etapp-4/PLAN.md).
 
 **Redan beställt av etapp 4 självt. Allt ligger på `main` sedan 30 december (läst i koden).**
 
@@ -218,6 +220,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | `texter/<yta>/<sida>.ts` | En fil per sida. Ingen samlingsfil |
 | Provet av adresser och kontotyper | Samlar in `sidor.ts` och en fil `rutt.ts` bredvid varje rutt. Ingen gemensam tabell |
 | `visning/utseende/ordlista.ts` | 5.0 PR 1 skapade den. 5.0 PR 2 lägger till ordet *version*. 5.0 PR 4 ger den ett argument för ytan. Förplan 5.1 och 5.3 lägger sina ord i listorna |
+| `visning/utseende/csp.ts` | 5.0 PR 2 skapade den. 3D är en rad per sida: 5.0 PR 4 lägger formen, och varje PR som visar 3D på en ny sida lägger sin rad |
 | Rotens `tsconfig.json`, fältet `exclude` | Varje paket med React får egna typinställningar (`tsconfig.json` och skriptet `typer`) och en rad i `exclude`. `visning/utseende` är mönstret. Den som skapar paketet lägger raden |
 | `granser.json` | Ledaren: 5.1 F4 och F6, och raderna för `ytor/*` i 5.0 PR 2 och 4. En byggare får stryka sin egen rad i `vantar` och lägga den namngivna raden i `aldrig_i_webblasaren`. Aldrig samtidigt som del 0 i ett steg i etapp 4 |
 | `package-lock.json` | Den som går in sist kör `npm install` på nytt. Beroenden kommer bara i 5.0 F1 och F2 och 5.1 F1, F2, F3 och F11. Fem av dem är inne: 5.0 F1 och F2 och 5.1 F1 till F3 |
@@ -227,7 +230,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | `kontrakt/tider.ts` | Bara 5.1 F8 |
 | Databasfilen `060`, `03-rattigheter.sql`, `matris.ts`, fixturens rader | 5.1 F6. Ledaren delar ut numret. Fixturen ändras bara av ledaren |
 | `spel/blackjack/klient/` | 5.1 F6 skapar paketet med en `index.ts`. 5.2 äger allt utom de tre filerna i rad 12 |
-| `app/chef/bolag/[bolag]/page.tsx` | 5.3 PR 1 lägger tre tomma sektioner. PR 2, 4 och 6 fyller var sin |
+| `app/chef/bolag/[bolag]/page.tsx` | 5.3 PR 1 lägger tre tomma sektioner. PR 2, 4 och 6 fyller var sin. *Lägg till* i PR 2 är en egen fil, som 6.1-3 tar bort |
 | `(studion)/4-gra-studio/page.tsx` | 5.1 PR 3b lägger sju platser. Varje PR fyller sin egen fil |
 | `(studion)/3-rorelser/page.tsx` | 5.0 PR 4 lägger den enkla sidan. 5.1 PR 5d byter den mot kartan, och PR 5e lägger spelaren i en egen fil |
 | `klient/Mer.tsx`, `klient/Dealerbild.tsx` | 5.2 PR 4b och 6 skapar dem. PR 6b ändrar bara raden som tar emot spelarens val |
@@ -238,16 +241,16 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 
 | Våg | Kräver av etapp 4 | Går in | Det ägaren ser |
 |---|---|---|---|
-| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F5, F5b, F9, F13, F14a, F14 (paketintaget), PR 1 och PR 2b. **Byggs:** 5.1 F15a och F15 (paketets kontrakt och vägar) och F10 (bakningen). **Kvar:** 5.1 A, PR 4a och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
+| 1. Nu | Inget | **Inne:** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, 5.1 F1 till F5, F5b, F9, F13, F14a, F14 (paketintaget), F15a (kontraktet efter paketet), PR 1 och PR 2b. **Byggs:** 5.1 F15 (paketets vägar) och F10 (bakningen). **Kvar:** 5.1 A, PR 4a och PR 2 | Entrén och `/visning` på webben. Bordet och dealern på provsidan |
 | 2 | Steg 1 och 2, som är inne | 5.1 F6, F7 och F12 är inne. F8 väntar också på 5.1 F15 | Inget nytt |
 | 3 | Steg 4 är inne. Steg 7 del B är inne | 5.0 PR 2 och PR 2b är inne, med bolagets provkonto | 404-sidan. Provkontona finns |
-| 4 | Steg 3 och 5 | **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid: 5.2 PR 2, 5.1 F11 och PR 3a, och 5.1 F16 när en leverans behöver rörelsepaketets filer i molnet | Inloggning, rollval och studions fem steg. Lobbyn |
+| 4 | Steg 3 och 5, som är inne | **Byggs:** **5.0 PR 3a, sedan PR 4**, före allt annat i vågen. Bredvid byggs 5.2 PR 2 och 5.1 PR 3a. **Kvar:** 5.1 F11, och 5.1 F16 när en leverans behöver rörelsepaketets filer i molnet | Inloggning, rollval och studions fem steg. Lobbyn |
 | 4, forts. | – | 5.0 PR 3b och PR 5. 5.3 PR 1, sedan PR 2, 4 och 5, och PR 6 efter 2. 5.2 PR 5. 5.1 PR 3b och PR 5a, sedan PR 4b, 5b, 5c och 5d, sedan PR 5e och PR 7 | Chefens och bolagets sidor. Bord, bakgrunder och film i studion, och kartan över klippen |
-| 5 | Steg 6 del 0 med `provaRegler` | 5.2 PR 0 och PR 2b. 5.3 PR 3a, sedan 3b | Demospel i lobbyn. Bolaget lägger ut ett eget |
+| 5 | Steg 6, som byggs som ett steg. `provaRegler` kommer med det | 5.2 PR 0 och PR 2b. 5.3 PR 3a, sedan 3b | Demospel i lobbyn. Bolaget lägger ut ett eget |
 | 6 | Steg 6, och steg 7 del A | 5.1 PR 6a, sedan PR 6b och PR 8 | En hel hand i studion, med docka och med film |
 | 7 | Steg 7 | 5.2 PR 1, PR 3, **PR 4a: första handen**. Sedan PR 4b och PR 6, sedan PR 6b och PR 7. Sist 5.3 PR 7 | Spela själv, först platt, sedan med docka och film. Byta bakgrund och bord |
 
-Räknat: 65 PR:er, varav 40 syns och 25 är förarbeten. Sju kom med rörelsepaketet 30 december: 5.1 F14a, F14, F15a, F15, F5b och F16, och 5.1 PR 4 delad i 4a och 4b ([rorelsepaketet.md](rorelsepaketet.md)). Före det var det fyra fler än 29 december: 5.1 PR 5d och 5e (kartan), 5.1 F13 (härledningen: kort 2 till 7 ur kort 1, och marker in som marker ut baklänges) och 5.2 PR 6b (spelarens val av bakgrund och bord). F13 är inne. Rörelsepaketet har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först i 5.1 PR 5c. Omkring 46 900 rader med prov (skattat): 41 000 från 29 december, 3 400 ur underlagen och reglerna 30 december och 2 500 ur rörelsepaketet. Av dem är 2 640 flyttad kod (räknat på games `4819a13`). Telefonprovet (5.1 A) ligger utanför repot. Den lilla uppföljningen i förplan 5.3, som ger visningens *Nytt spel* de tre raderna, är inte räknad här.
+Räknat: 65 PR:er, varav 40 syns och 25 är förarbeten. Sju kom med rörelsepaketet 30 december: 5.1 F14a, F14, F15a, F15, F5b och F16, och 5.1 PR 4 delad i 4a och 4b ([rorelsepaketet.md](rorelsepaketet.md)). Före det var det fyra fler än 29 december: 5.1 PR 5d och 5e (kartan), 5.1 F13 (härledningen: kort 2 till 7 ur kort 1, och marker in som marker ut baklänges) och 5.2 PR 6b (spelarens val av bakgrund och bord). F13 är inne. Rörelsepaketet har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först i 5.1 PR 5c. Omkring 47 300 rader med prov (skattat): 41 000 från 29 december, 3 400 ur underlagen och reglerna 30 december, 2 500 ur rörelsepaketet och 400 ur beställningen från etapp 6. Av dem är 2 640 flyttad kod (räknat på games `4819a13`). Telefonprovet (5.1 A) ligger utanför repot. Den lilla uppföljningen i förplan 5.3, som ger visningens *Nytt spel* de tre raderna, är inte räknad här.
 
 | Del | PR:er | Syns | Förarbeten |
 |---|---:|---:|---:|
@@ -266,6 +269,8 @@ Som förarbeten räknas också 5.0 PR 2b och 5.1 PR 3a, som inte syns i sig.
 | Också `provaRegler` | 3 |
 | Också hela steg 6 | 3 |
 | Också hela steg 7 | 7 |
+
+`provaRegler` kommer med hela steg 6 och inte före det, så sex PR:er som syns väntar på spelbordet.
 
 ### Kod som kan skrivas mot typer och påhittade svar före sin våg
 
@@ -296,7 +301,7 @@ Räknat efter våg 1, med förarbetena.
 | Kartan i studions steg 3 | 5.0 PR 2 → 2b → 3a → 4 → 5.1 PR 5d → 5e, och 5.1 PR 5a före 5d | 6 |
 
 - **5.0 PR 3a är flaskhalsen.** 27 PR:er väntar på inloggningen (räknat). Den bör ha en egen byggare och gå före allt annat i sin våg.
-- **Steg 7 i etapp 4 styr första handen**, inte ytorna. 30 av de 40 synliga leveranserna går in utan de stora delarna av steg 6 och 7, och 33 utan steg 7.
+- **Steg 7 i etapp 4 styr första handen**, inte ytorna. 27 av de 40 synliga leveranserna går in utan de stora delarna av steg 6 och 7, och 33 utan steg 7.
 - Lobbyn (5.2 PR 2) är den första sidan med riktiga uppgifter ur databasen. Den kräver ingen inloggning.
 
 ### Det ägaren har sagt ja till, och det som är kvar
@@ -325,10 +330,10 @@ Räknat efter våg 1, med förarbetena.
 
 | Sak | Varför |
 |---|---|
-| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1 till 4, filerna i steg 5 och delar av steg 7 ligger på `main` (30 december). Publiceringen byggs, och spelbordet väntar på den. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.2 PR 0 |
+| Etapp 4 kan ändra ett namn när stegen byggs | Steg 1 till 5 och delar av steg 7 ligger på `main` (30 december). Spelbordet byggs ovanpå publiceringen. Etapp 4:s `dorrar.md` ändrades två gånger medan planerna rättades. Ledaren kör om jämförelsen i del 1 innan 5.2 PR 0 |
 | Om film med mask går på telefon | Provet är klart på dator, och på en iPhone i det största formatet: bilden är genomskinlig och filmen startar själv ([sidoprov/telefon-resultat.md](sidoprov/telefon-resultat.md)). Kvar att mäta: de två mindre formaten och en enkel Android. Faller det väljs ett annat format, och *Prova egna filmklipp* byggs ändå. Ingenting av filmen stryks utan ägaren |
 | Dockans väg | Sidoprovet är klart: den neutrala dockan går att baka och spela, efter fyra utbytta uttryck. 5.1 F10 gör ändringen |
-| Raderna | Skattade, och totalen räcker som skattning. 5.1 PR 4 är delad i 4a (900) och 4b (950) efter rörelsepaketet. 5.2 PR 3 ligger på gränsen. 5.1 F9 blev 2 700 rader med prov och F14 omkring 2 900, båda över riktmärket |
+| Raderna | Skattade, och totalen räcker som skattning. 5.1 PR 4 är delad i 4a (900) och 4b (950) efter rörelsepaketet. 5.2 PR 3 ligger på gränsen. 5.1 PR 5a är skattad till 1 750 med beställningen från etapp 6 och kan behöva delas. 5.1 F9 blev 2 700 rader med prov och F14 omkring 2 900, alla tre över riktmärket |
 | Antalen klipp, klippkort, handlingar och kortplatser | Nivå 1 till 3 i games är grunden (ägarens svar 30 december). Fler nivåer och klipp är öppet, och ägaren ser över dem. Talen gäller games vid frysningen och räknas om vid nästa intag |
-| Hur bolagets val av bakgrund och bord når bordet | Kolumnerna kommer i etapp 4 steg 5 del D, som också ger `Spelversion` fälten `backgroundId` och `tableDesignId`. Om bordet visar valet redan i 5.2 PR 6 eller först i PR 6b är inte utskrivet |
+| Hur bolagets val av bakgrund och bord når bordet | Kolumnerna är inne med etapp 4 steg 5 del D, som också ger `Spelversion` fälten `backgroundId` och `tableDesignId`. Om bordet visar valet redan i 5.2 PR 6 eller först i PR 6b är inte utskrivet |
 | Namn och argument på läsningen av valen (5.1 F7) | Avgjort i F7: `lasBolagsval(db, operatorId, adress)` tar bolagets id och läser tilldelningarna själv. Spelets meny tar id:t ur spelets version och behöver ingen rätt hos bolaget. Alla fyra läsningarna tar `adress`, som gör en fil till en adress. Kvar: bara en dealer med status `ready` ska vara ett nytt val (inte `draft` eller `retired`), och det villkoret läggs här och i publiceringens dörr i samma leverans, under *Kräver* för 5.3 PR 3a |

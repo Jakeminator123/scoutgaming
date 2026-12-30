@@ -1,0 +1,335 @@
+{
+  "sammanfattning": {
+    "provade": 47,
+    "atgardade": 47,
+    "helt_avvisade": 0,
+    "delvis_avvisade": 4,
+    "till_ledaren": 13
+  },
+  "atgardade": [
+    {
+      "id": "A1",
+      "atgard": "6.4-2 skiljer *Gör klar* från *Beställ*. Ett hål visar bara vägar som ger något: räkna fram, ladda upp en rörelse, ladda upp film, senare köp. *Ladda upp en rörelse* är flyttad hit från 6.4-4. Prov: ett hål startar aldrig en bakning",
+      "var": "plan-6-2 avsnitt 1, 2 och 7"
+    },
+    {
+      "id": "A2",
+      "atgard": "6.2-5 ingår i stopp B",
+      "var": "dorrar-6 avsnitt 5, plan-6-1 avsnitt 7"
+    },
+    {
+      "id": "A3",
+      "atgard": "Databasfilen *klippval* har två tabeller: klippkortens direktiv utan avtryck, och valen per klipp. Prov: byt alla avtryck, och varje direktiv står kvar",
+      "var": "plan-6-1 avsnitt 4 och 6"
+    },
+    {
+      "id": "A4",
+      "atgard": "*Flytta över valen* i 6.2-5, en knapp för alla. Klippet är nytt tills det godkänns",
+      "var": "plan-6-1 avsnitt 1 och 7"
+    },
+    {
+      "id": "A5",
+      "atgard": "Egen tabell över ägarens krav som B inte innehåller. 6.4-2, 6.4-4, 6.7-1 och 6.7-2 stryks bara av ägaren. Regeln gäller alla fyra planerna",
+      "var": "dorrar-6 avsnitt 5, plan-6-2 avsnitt 7, PLAN-6"
+    },
+    {
+      "id": "A6",
+      "atgard": "6.7-8 är bara första sidan och menyn, väntar bara på 6.1-1 och ingår i B. Dealrarna i biblioteket är 6.7-10. Ägarens andra titt efter 6.2-1",
+      "var": "plan-6-4 avsnitt 1 och 7, dorrar-6 avsnitt 5"
+    },
+    {
+      "id": "A7",
+      "atgard": "6.2-1 äger högerrutans ordning, med en regel per läge och högst en fylld knapp. Provet räknar knapparna",
+      "var": "plan-6-1 avsnitt 1, 2 och 6"
+    },
+    {
+      "id": "A8",
+      "atgard": "Beställningen fylls ur kortets direktiv, och tagningsplanen visar det per kort",
+      "var": "plan-6-2 avsnitt 1, plan-6-3 avsnitt 7"
+    },
+    {
+      "id": "A9",
+      "atgard": "`motions.dealer_id` i filen *person*: tomt betyder paketets. Egna rörelser ingår i spärren, vyn och raderingen",
+      "var": "plan-6-2 avsnitt 4, plan-6-4 avsnitt 3 och 4"
+    },
+    {
+      "id": "A10",
+      "atgard": "Tabellen `film_take_stills` i filen *tagningar*, med i vyn och raderingens lista",
+      "var": "plan-6-3 avsnitt 4"
+    },
+    {
+      "id": "A11",
+      "atgard": "*Radera tagningen* i 6.5-2, låst med klippens namn. Originalet behålls tills det raderas",
+      "var": "plan-6-3 avsnitt 1 och 7, plan-6-1 avsnitt 9"
+    },
+    {
+      "id": "A12",
+      "atgard": "6.7-10: *Ta ur listan* och *Radera dealern*, i stopp B",
+      "var": "plan-6-4 avsnitt 1 och 7"
+    },
+    {
+      "id": "A13",
+      "atgard": "Frågan *Syns en verklig person?* ställs där filen släpps, med *Ja* som förval, och journalen säger vem som svarade nej. *Knyt till en person* rättar ett fel svar. En del ändrad, se avvisade",
+      "var": "plan-6-2 avsnitt 1 och 5"
+    },
+    {
+      "id": "A14",
+      "atgard": "Servern nekar varje tillstånd för en persons fil tills ett värde är satt, som bara sätts efter grinden. Grinden står nu vid 6.5-1 och i kedjan för film",
+      "var": "plan-6-2 avsnitt 5, plan-6-3 avsnitt 7, dorrar-6 avsnitt 5"
+    },
+    {
+      "id": "A15",
+      "atgard": "`kravPerson` nekar ett samtycke utan bevisfil. Beviset är första filen. Frågan står kvar hos ägaren med *Ja, det krävs* som förval",
+      "var": "plan-6-2 avsnitt 1, 4 och 9"
+    },
+    {
+      "id": "A16",
+      "atgard": "Raderingen byter namn och adresser på Scouts spel när de bär namnet, och varnar i steg 4. En del ändrad, se avvisade",
+      "var": "plan-6-2 avsnitt 4"
+    },
+    {
+      "id": "A17",
+      "atgard": "*Eller skriven i samtycket* är struket. Ingen verklig person till en leverantör förrän en påhittad figur har raderats där",
+      "var": "plan-6-2 avsnitt 9, plan-6-4 avsnitt 9"
+    },
+    {
+      "id": "A18",
+      "atgard": "Ett tillbakadraget tredje ja startar radering hos leverantören, med samma bevis. Rutan säger det före trycket",
+      "var": "plan-6-2 avsnitt 2 och 7 (6.4-5)"
+    },
+    {
+      "id": "A19",
+      "atgard": "Ett köp nekas när samma mål har ett köp som är skickat eller okänt, i samma låsta transaktion som taket. *Red ut* i 6.4-5",
+      "var": "plan-6-2 avsnitt 5 och 6"
+    },
+    {
+      "id": "A20",
+      "atgard": "En mapp per jobb, som töms när jobbet slutar och vid start. `job_workdirs` minns vilken arbetare som haft filerna. Raderingen väntar på dess svar",
+      "var": "plan-6-2 avsnitt 2 och 4, 6.4-F1 och F3"
+    },
+    {
+      "id": "A21",
+      "atgard": "Publika filer för en dealer med person får en timmes livslängd (förslag). Grindprovet hämtar den publika adressen och ska få nej",
+      "var": "plan-6-2 avsnitt 4 och 6"
+    },
+    {
+      "id": "A22",
+      "atgard": "Varje *Lägg ut* och *Radera* begär bort de tillbakadragna klipp som är fria. Filtret *Väntar på radering* visar resten. En del ändrad, se avvisade",
+      "var": "plan-6-1 avsnitt 1 och 7 (6.2-4)"
+    },
+    {
+      "id": "A23",
+      "atgard": "Bolagets spelkort säger att bordet är bytt, och bolagets val sparas. Kräver beställning 12",
+      "var": "plan-6-1 avsnitt 1, 6 och 7 (6.1-3), dorrar-6 avsnitt 2"
+    },
+    {
+      "id": "A24",
+      "atgard": "Spärren på nivå blir *minst 1* i filen *klippval*, med prov på en påhittad lista med fler nivåer",
+      "var": "plan-6-1 avsnitt 4 och 6, plan-6-3 avsnitt 1"
+    },
+    {
+      "id": "A25",
+      "atgard": "*2 till 7* är bytt mot *de kort som listan säger* i text och prov",
+      "var": "plan-6-4 avsnitt 2 och 6"
+    },
+    {
+      "id": "A26",
+      "atgard": "USD först på knapp, tak och pris, krediterna i liten text",
+      "var": "plan-6-2, plan-6-3 och plan-6-4"
+    },
+    {
+      "id": "A27",
+      "atgard": "Beskeden säger följd och nästa steg. Handstorleken går att välja redan i 6.3-3, med den närmaste förvald",
+      "var": "plan-6-2 avsnitt 2 och 7"
+    },
+    {
+      "id": "A28",
+      "atgard": "6.8-1 byggs först, och 6.7-0 är en klickbar visning i våg 0. Det är ägarens första titt",
+      "var": "plan-6-4 avsnitt 7, dorrar-6 avsnitt 5"
+    },
+    {
+      "id": "B1",
+      "atgard": "Nytt förarbete 6.2-F3 bygger `lasAnvandning` före grinden. 6.3-2, 6.2-4 och 6.7-10 väntar på det",
+      "var": "plan-6-1 avsnitt 7, dorrar-6 avsnitt 1 och 5"
+    },
+    {
+      "id": "B2",
+      "atgard": "Numret delas ut vid merge, så att den sist inlagda har högst nummer. Ny byggordning och två prov",
+      "var": "dorrar-6 avsnitt 4"
+    },
+    {
+      "id": "B3",
+      "atgard": "Pythonjobbet startar alltid, och ett skript i `verktyg` avgör om proven körs, med prov för båda utfallen. En av provfilerna nämner Blender (mätt), och den körs i containerprovet",
+      "var": "plan-6-4 avsnitt 6 och 7"
+    },
+    {
+      "id": "B4",
+      "atgard": "Nytt förarbete 6.1-F5 med egna klickjobb för studion. 6.1-F4 kör i ett eget jobb. Tid per klickprov",
+      "var": "plan-6-1 avsnitt 6 och 7, dorrar-6 avsnitt 3"
+    },
+    {
+      "id": "B5",
+      "atgard": "Städningen körs av dealerworkerns slinga i vila, utan rad i kön",
+      "var": "plan-6-2 avsnitt 2 och 7 (6.3-F4)"
+    },
+    {
+      "id": "B6",
+      "atgard": "6.3-F4 ingår i stopp B",
+      "var": "dorrar-6 avsnitt 5, plan-6-2 avsnitt 7"
+    },
+    {
+      "id": "B7",
+      "atgard": "Dealerworkern får lägga till rader i `person_inputs`, men inte ändra valet. Bara den tvättade filen får en rad",
+      "var": "plan-6-2 avsnitt 4 (6.3-F1)"
+    },
+    {
+      "id": "B8",
+      "atgard": "`passar` tar en neutral uppgift i `rorelsescheman`. Rutten gör om filmklippet med `somUppgift`. Läsarna av klippvalens tabell står i 6.2-F1",
+      "var": "plan-6-1 avsnitt 4 och 5"
+    },
+    {
+      "id": "B9",
+      "atgard": "Raderna är inskrivna i 6.3-3 och 6.3-F3, med regeln: den PR som först läser en tabell lägger till läsaren",
+      "var": "dorrar-6 avsnitt 3"
+    },
+    {
+      "id": "B10",
+      "atgard": "`korRadering` i `innehall/personer/lagring.ts` är enda anropet av `erase_person`",
+      "var": "plan-6-2 avsnitt 5, dorrar-6 avsnitt 1"
+    },
+    {
+      "id": "B11",
+      "atgard": "`visaPose` tar emot en färdig pose som studion har räknat",
+      "var": "plan-6-4 avsnitt 5 och 7 (6.6-F2)"
+    },
+    {
+      "id": "B12",
+      "atgard": "Hopsättningen av *Lägg ut* är delad i en fil per steg i `ytor/studio/lagg-ut/`",
+      "var": "plan-6-1 avsnitt 5 och 7, dorrar-6 avsnitt 3"
+    },
+    {
+      "id": "B13",
+      "atgard": "Hela lagringen och rutten för val, direktiv och flytt byggs i ett förarbete, 6.2-F2. Skärmarna fyller bara var sin fil",
+      "var": "plan-6-1 avsnitt 7"
+    },
+    {
+      "id": "B14",
+      "atgard": "Bygget med mätningen når 49 av 77 filer, 8 350 av 13 914 rader (mätt). Intaget är ett kommando med kvitto, delat per steg. En del avvisad",
+      "var": "plan-6-4 avsnitt 3 och 7"
+    },
+    {
+      "id": "B15",
+      "atgard": "Samma namntvätt som i 5.1 före första committen av 6.7-F4 till F6, och granskaren söker i alla commits",
+      "var": "plan-6-4 avsnitt 6"
+    },
+    {
+      "id": "B16",
+      "atgard": "Säkerhetsregeln följer den PR som först visar 3D eller film på sidan: 6.1-4, 6.5-2 och 6.8-2, med prov på tom konsol",
+      "var": "dorrar-6 avsnitt 2 och 3, plan-6-1 avsnitt 6 och plan-6-3 avsnitt 7"
+    },
+    {
+      "id": "B17",
+      "atgard": "Tabell med rutt, skydd, rätt och PR. Att radera en person kräver `person.radera`",
+      "var": "plan-6-2 avsnitt 5"
+    },
+    {
+      "id": "B18",
+      "atgard": "`grund/jobb` läggs i `aldrig_i_webblasaren` i 6.4-F2, med en ren typfil som skärmarna får läsa",
+      "var": "plan-6-2 avsnitt 5, dorrar-6 avsnitt 3"
+    },
+    {
+      "id": "B19",
+      "atgard": "6.6-2 väntar på 6.2-5",
+      "var": "plan-6-4 avsnitt 7"
+    }
+  ],
+  "avvisade": [
+    {
+      "id": "A13",
+      "del": "Frågan ställs inte vid varje fil utan bara när dealern saknar person",
+      "skal": "En dealer med person är redan märkt, och spärren *person följer dealer* märker varje ny privat fil. En fråga till hade bara gett ett nytt tillfälle att svara fel"
+    },
+    {
+      "id": "A16",
+      "del": "Raderingen står inte som ofärdig tills bolagen har döpt om sina spel. De spel som kryssas i rutan får nya namn av raderingen",
+      "skal": "Annars kan ett bolag hålla kvar namnet på en person hur länge som helst, och den gamla adressen ligger dessutom kvar som reserverad (läst)"
+    },
+    {
+      "id": "A22",
+      "del": "Det är inte transaktionen som byter klippet som tar bort filen, utan nästa *Lägg ut* eller *Radera*",
+      "skal": "Borden spelar klart rundan på den gamla versionen, så klippet är sällan fritt i samma transaktion"
+    },
+    {
+      "id": "B14",
+      "del": "Gränsen på 1 500 rader gäller inte här, och talet 5 600 rader per PR är för högt",
+      "skal": "Plan 5.1 säger att flyttad kod inte räknas mot gränsen (läst). Det bygget läser är 8 350 rader (mätt), inte 16 915"
+    }
+  ],
+  "till_ledaren": [
+    {
+      "sak": "Beställningar till etapp 4 och 5",
+      "vad": "Tolv saker måste in innan leveranserna byggs. Viktigast: 5.1 PR 5a (dealerlåset, `lasScenunderlag`, `skapaDealer`, riggens lagring), 5.1 PR 5d (kartan) och etapp 4 steg 5 del D (öppna nytt spel, dealerns slag och bordets form, och nummer 12: databasfil `032` minns bolagets eget bord)",
+      "forslag": "För in dem nu. Del D är inte byggd än (läst)"
+    },
+    {
+      "sak": "Femte funktionen med ägarens rätt",
+      "vad": "*Äldre spelversioner i bruk*, som studion får köra. Målbilden avsnitt 7 räknar upp fyra",
+      "forslag": "Ja"
+    },
+    {
+      "sak": "Omfånget",
+      "vad": "79 PR:er och 49 310 rader (skattat) mot målbildens 17 900. Stopp B är 32 PR:er och 21 950 rader",
+      "forslag": "Skriv in B som eget stopp i målbilden, med raden om att beställa, variant och bygga en dealer kommer efter"
+    },
+    {
+      "sak": "Databasfilernas nummer",
+      "vad": "Sju filer",
+      "forslag": "Dela ut numret först när PR:en är nästa att merga"
+    },
+    {
+      "sak": "Två låsklasser",
+      "vad": "En person och en dealer",
+      "forslag": "Ja, numren ges av ledaren"
+    },
+    {
+      "sak": "Bolagens spelnamn vid full radering",
+      "vad": "Raderingen byter namnet på de spel som kryssas i rutan",
+      "forslag": "Ja, efter ägarens svar"
+    },
+    {
+      "sak": "Bolagets bord",
+      "vad": "Byts till scenens när en ny film kräver en annan form. Avviker från *bolagets val följer med oförändrade*",
+      "forslag": "Godkänn, eftersom bolaget ser det och valet sparas"
+    },
+    {
+      "sak": "CI",
+      "vad": "Ändringar i `ci.yml` och `ci.test.ts`: klickjobb för studion (6.1-F5), hela vägen i ett eget jobb (6.1-F4), FFmpeg (6.5-F1) och ett Pythonjobb (6.7-F4)",
+      "forslag": "Ja, en PR i taget"
+    },
+    {
+      "sak": "Nya rättigheter i databasen",
+      "vad": "Tom `person_id` på dealer och fil får fyllas av studion. Dealerworkern får lägga till rader i `person_inputs`. `motions` får en ägande dealer",
+      "forslag": "Ja, med två granskare på 6.3-F1"
+    },
+    {
+      "sak": "Livslängden på publika filer för en dealer med person",
+      "vad": "En timme är ett förslag, inte mätt",
+      "forslag": "En timme. Talet skrivs i samtyckets text"
+    },
+    {
+      "sak": "Grinden",
+      "vad": "Ägarens ja till dealerworkern i molnet, 25 till 85 USD i månaden (skattat), och att en påhittad person raderas där",
+      "forslag": "Fråga ägaren när 6.3-2 är inne"
+    },
+    {
+      "sak": "Hand 3 och 4",
+      "vad": "Fråga 13 i målbildens avsnitt 14. *Räkna fram* väntar på svaret",
+      "forslag": "Målbildens förval gäller tills han svarar"
+    },
+    {
+      "sak": "Handmått ur två filmade förlagor",
+      "vad": "Rätten är oklar",
+      "forslag": "Ägarens fråga. Måtten byts utan ny kod om svaret är nej"
+    }
+  ]
+}
