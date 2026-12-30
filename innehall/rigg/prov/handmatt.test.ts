@@ -1,10 +1,10 @@
 // Flyttade ur games: handens 21 punkter, avståndet till kortet i skon, och ärmens kurva förbi bordets kant.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { Bone, BufferGeometry, Float32BufferAttribute, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three';
 import { CARD, liveShoeCard } from '../figur/bordet.ts';
-import { fingerkedjor, fingrar, hand, handpunkter, kontrolleraHand } from '../figur/hand.ts';
-import { skostod, tillSkon } from '../figur/handmatt.ts';
+import { fingerkedjor, fingertoppar, fingrar, hand, handpunkter, kontrolleraHand } from '../figur/hand.ts';
+import { ankarmal, naraSkon, skostod, spretning, tillSkon, vansterkort } from '../figur/handmatt.ts';
 import { LEDER } from '../figur/rigg.ts';
 import { sargkurva } from '../figur/sarg.ts';
 
@@ -57,6 +57,65 @@ test('stödet vid skon tonas bort på väg därifrån och är av när kortet är
   assert.equal(vid(46), 0);
   p[12] = p[16] = [0, 0, 0];
   assert.equal(skostod(centre, normal, p), 0);
+});
+
+test('tre fingrar kan flyttas längs kortets sidor, och knogarna och spåret är orörda', () => {
+  const { centre, short, long, out } = liveShoeCard();
+  const mitt = new Vector3(...centre);
+  const p = Array.from({ length: handpunkter }, () => mitt.clone());
+  const mal = { Thumb: [2, 0, 0], Index: [0, -4, 0], Middle: [0, 0, 6] } as const;
+  assert.equal(ankarmal(p, 0, mal), p);
+  const ny = ankarmal(p, 0.5, mal);
+  for (const [i, axel] of [short, long, out].entries()) {
+    const [knoge, , , spets] = fingerkedjor[i]!;
+    assert.equal(ny[knoge!], p[knoge!]);
+    const vantad = mitt.clone().addScaledVector(new Vector3(...axel), [0.001, -0.002, 0.003][i]!);
+    assert.ok(ny[spets!]!.distanceTo(vantad) < 1e-10);
+  }
+  assert.ok(p.every((v) => v.equals(mitt)));
+  for (const i of [0, ...fingerkedjor[3]!, ...fingerkedjor[4]!]) assert.equal(p[i], ny[i]);
+});
+
+test('vid skon styr nästa kort vänster hand när det aktiva kortet ligger långt bort', () => {
+  const { centre } = liveShoeCard();
+  const p = Array.from({ length: handpunkter }, () => [...centre] as number[]);
+  const annat = { c: [0, 0, 0], n: [0, 1, 0] };
+  const kort = vansterkort(annat, p);
+  assert.notEqual(kort, annat);
+  assert.equal(skostod(kort.c, kort.n, p), 1);
+  assert.equal(naraSkon(p), 1);
+  const bunt = { ...annat, stack: 4 };
+  assert.equal(vansterkort(bunt, p), bunt);
+  p[fingertoppar[0]!] = [...annat.c];
+  assert.equal(vansterkort(annat, p), annat);
+  assert.equal(naraSkon(p.map(() => [0, 0, 0])), 0);
+  assert.equal(naraSkon([]), 0);
+});
+
+test('ett finger som ligger i grannens hud vrids precis fritt, åt rätt håll och högst 16 grader', () => {
+  const upp = new Vector3(0, 1, 0);
+  /** Vridningen när fingrets hud ligger `x` meter från grannens. Grannens knoge sitter på sidan `sida`. */
+  const vrid = (x: number, sida: 1 | -1, stod = 1) => {
+    const form = new BufferGeometry();
+    form.setAttribute('position', new Float32BufferAttribute([x, 0, 0.05, 0, 0, 0.05], 3));
+    form.setAttribute('skinIndex', new Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0], 4));
+    form.setAttribute('skinWeight', new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const hud = new SkinnedMesh(form);
+    const ben = new Bone();
+    hud.add(ben);
+    hud.bind(new Skeleton([ben]));
+    return spretning(hud, [0], [1], new Vector3(), new Vector3(0, 0, 0.05), new Vector3(0.02 * sida, 0, 0), upp, stod);
+  };
+  assert.equal(vrid(0.002, -1), 0);
+  assert.equal(vrid(-0.005, -1, 0), 0);
+  for (const sida of [-1, 1] as const) {
+    const vinkel = vrid(0.005 * sida, sida);
+    const efter = new Vector3(0.005 * sida, 0, 0.05).applyAxisAngle(upp, vinkel);
+    assert.ok(Math.abs(efter.x + 0.0009 * sida) < 1e-7, `huden ligger ${efter.x * 1000} mm från grannen`);
+  }
+  const mest = (16 * Math.PI) / 180;
+  assert.ok(Math.abs(vrid(-0.05, -1) - mest) < 1e-9);
+  assert.ok(Math.abs(vrid(-0.05, -1, 0.5) - mest / 2) < 1e-9);
 });
 
 test('ärmen börjar röra sig före bordets kant, på rätt sida, och två lyft intill varandra läggs inte ihop', () => {

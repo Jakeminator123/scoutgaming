@@ -33,11 +33,13 @@ Läser en ny version av games ett fält som saknas i `bordet.ts` stannar intaget
 Kör från repots rot, i den här ordningen:
 
 1. `node innehall/bord/ta-in.ts <mapp med games>`. Bordets mått går först, eftersom riggen räknar med dem. Följ `innehall/bord/LAS-MIG.md`.
-2. `node innehall/rigg/ta-in.ts <mapp med games> --fran <commit>` visar vad som skiljer. Läs de nya orden som kommandot visar: inget personnamn får följa med.
+2. `node innehall/rigg/ta-in.ts <mapp med games> --fran <commit>` visar vad som skiljer. Läs de nya orden som kommandot visar: inget personnamn får följa med. Säger kommandot att en fil läser något som inte står i `regler.ts` har games fått en ny fil: lägg till den under `filer`, med en mening om vad den gör.
 3. Samma kommando med `--skriv` skriver de speglade filerna och kvittot. Stannar det på en regel har källan ändrats på det stället: rätta regeln i `regler.ts`.
 4. `node innehall/rigg/prov/gor-facit.ts <mapp med games>` räknar om facit med games egen kod, och jämför riggens två egna tal.
 5. `node verktyg/prov.ts innehall/rigg`
 
 Skiljer sig axlarnas mitt eller sitsens höjd ändras talet för hand i `figur/bordet.ts`.
+
+`fran` i `figur/kvitto.ts` säger vilken commit i games som ligger här. Den ska vara samma som rörelsepaketet kommer ur, annars går det inte att jämföra med paketets ankarbilder.
 
 Mappen med games ändras aldrig. Dockor, spår och bilder tas inte in här och ligger aldrig i Git.

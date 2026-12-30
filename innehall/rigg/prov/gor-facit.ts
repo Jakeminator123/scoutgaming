@@ -1,4 +1,4 @@
-// Skriver facit.ts: var tolv av provdockans leder hamnar när games egen kod ställer den. facit.test.ts jämför speglingen med det.
+// Skriver facit.ts: var tretton av provdockans leder hamnar när games egen kod ställer den. facit.test.ts jämför speglingen med det.
 //
 //   node innehall/rigg/prov/gor-facit.ts <mapp med games>
 //
@@ -21,9 +21,9 @@ export const LAGEN = ['docka', 'person'] as const;
 /** Per läge, pose och led: x, y och z i meter. */
 export type Facit = Record<(typeof LAGEN)[number], Record<string, Record<string, number[]>>>;
 
-/** Tolv leder från hjässa till fot. Three tar bort punkten ur ögats namn. */
+/** Tretton leder från hjässa till fot. Three tar bort punkten ur ögats namn. */
 export const FACITLEDER = [
-  'Hips', 'Spine2', 'eyeL', 'LeftArm', 'LeftForeArm', 'LeftForeArmTwist2', 'LeftHand', 'LeftHandThumb3', 'LeftHandMiddle3',
+  'Hips', 'Spine2', 'eyeL', 'LeftArm', 'LeftForeArm', 'LeftForeArmTwist2', 'LeftHand', 'LeftHandThumb3', 'LeftHandIndex3', 'LeftHandMiddle3',
   'RightForeArm', 'RightHandIndex3', 'RightFoot',
 ] as const;
 /** Punkten som mäts sitter 1 cm ut från leden åt tre håll. Då syns det också om leden bara har vridits. */

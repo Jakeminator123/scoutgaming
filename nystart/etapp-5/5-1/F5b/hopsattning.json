@@ -1,0 +1,37 @@
+{
+  "kontroll": "npm run kontroll är inte körd: ledaren har bestämt att CI kör hela sviten på PR:en. Körda här, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts (den läser också de nya filerna) och node verktyg/prov.ts innehall/rigg.",
+  "bygg": "npm run bygg är inte körd, av samma skäl. Ingen yta läser riggen.",
+  "prov": {
+    "filer": 13,
+    "fall": 53,
+    "korningar": 3,
+    "not": "node verktyg/prov.ts innehall/rigg: 53 av 53 gröna tre gånger i rad, inga överhoppade. 39 till 61 sekunder per gång. Inget annat paket har riggen som beroende, så inga prov i andra mappar är körda."
+  },
+  "rader": 432,
+  "rader_not": "Tillagda rader utan kvittona. 35 rader är borttagna. Av de 432 är 268 speglad kod, 23 skrivna av kommandona (facit och kvittot över speglingen) och 141 prov, regler och dokument. package-lock.json är orörd.",
+  "syns": "Inget på en sida. Från repots rot: 1) node verktyg/prov.ts innehall/rigg  2) node innehall/rigg/ta-in.ts <mapp med games> --fran dbeffa6, som ska svara: Inget skiljer.",
+  "dorren_provad": [
+    "Ett anrop från repots rot, bara genom paketens namn, så som F10 ska använda det: laddade provdockan som docka och som person, planerade sargen och ställde provspårets 46 rutor och en ruta med vänster hand vid skon. Alla tal är ändliga och handlederna ligger på sina mål.",
+    "En trasig 3D-fil ger ett fel med en mening. figur/handplan.ts, figur/bordet.ts och ta-in.ts går inte att nå utifrån."
+  ],
+  "rattat": [],
+  "kontrollerat": [
+    "node innehall/bord/ta-in.ts <mapp med games>: Inget skiljer.",
+    "node innehall/rigg/ta-in.ts <mapp med games> --fran dbeffa6: Inget skiljer.",
+    "node innehall/rigg/prov/gor-facit.ts <mapp med games>: måtten är desamma, och facit.ts blev exakt samma fil.",
+    "Diffen har bara innehall/rigg och kvittona. Inget var tvunget att tas bort.",
+    "Ledarens kontroll av namn: 0 hårda och 0 mjuka träffar. Sökning efter lokala sökvägar, adresser, id:n och hemligheter i leveransens filer: inget."
+  ],
+  "kvar": [
+    "Inget prov faller om långfingrets största böjning, 24 grader, sätts tillbaka till 14. Provdockans långfinger når inte gränsen. Det går först att pröva på den riktiga dockan i F10. Pekfingrets gräns, 20 grader, prövas av facit sedan rättningen.",
+    "Fyra nya fall i games är inte flyttade, eftersom de kräver games spår, tidslinje eller en riktig docka. De står i del-allt.json.",
+    "Hela kontrollen, bygget och Linux provas först i CI."
+  ],
+  "till_ledaren": [
+    "Bordets mått skiljer inte mellan 4819a13 och dbeffa6. Riggens två egna tal, axlarnas mitt och sitsens höjd, är oförändrade.",
+    "granser.json, package.json och package-lock.json är orörda.",
+    "F10: handplan står inte i dörren ./figur. Alla justeringar är noll i dbeffa6, så bakningen blir densamma utan den. Får games en justering som inte är noll måste dörren släppa ut handplan, och F10 skicka med den till planeraSarg och till varje pose.",
+    "F10: pröva på den riktiga dockan att fingrarna vid skon inte skär varandra, och långfingrets gräns 24 grader.",
+    "Den frysta kopian av games saknar Git, så intaget kan inte kontrollera att mappen är dbeffa6. Kvittots avtryck gäller filerna som låg i mappen."
+  ]
+}
