@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { exempel, type Exempelscen } from '../../../../texter/visning/exempel.ts';
-import { bytScen, forval, namnfel } from '../spelval.ts';
+import { andrat, bytScen, forval, namnfel } from '../spelval.ts';
 
 const forsta: Exempelscen = { id: 'a', namn: 'Rum ett', dealer: 'Dealer A', bakgrund: 'gron', bord: 'gront' };
 const andra: Exempelscen = { ...forsta, id: 'b', namn: 'Rum två' };
@@ -26,4 +26,21 @@ test('ett tomt namn stoppas', () => {
   assert.equal(namnfel(''), 'saknas');
   assert.equal(namnfel('   '), 'saknas');
   assert.equal(namnfel('Rum ett'), null);
+});
+
+test('orörda förval är inte ändrade, inte heller efter att man bytt scen fram och tillbaka', () => {
+  const val = forval(scener);
+  assert.equal(andrat(val, forval(scener)), false);
+  assert.equal(andrat(bytScen(bytScen(val, andra, scener), forsta, scener), val), false);
+  assert.equal(andrat({ ...val, namn: 'Rum ett ' }, val), false);
+});
+
+test('varje val räknas som ändrat, tills det är publicerat', () => {
+  const val = forval(scener);
+  const andringar = [{ scen: 'b' }, { namn: 'Fredagsbordet' }, { namn: '' }, { sprak: 'en' }, { grans: 'hog' }] as const;
+  for (const andring of andringar) {
+    const nytt = { ...val, ...andring };
+    assert.equal(andrat(nytt, val), true, JSON.stringify(andring));
+    assert.equal(andrat(nytt, nytt), false, JSON.stringify(andring));
+  }
 });

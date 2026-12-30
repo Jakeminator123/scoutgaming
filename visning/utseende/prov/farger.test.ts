@@ -41,7 +41,12 @@ test('fältets kant och fokus når 3:1 på alla ytor', () => {
 
 test('med tvingade färger väger det valdas ram mindre än fokus', () => {
   const tvingade = stil.slice(stil.indexOf('@media (forced-colors: active)'));
-  assert.match(tvingade, /^ {2}:where\(\[aria-current\][^{]*\) \{[^}]*\}\s*:focus-visible \{/m);
+  assert.match(tvingade, /^ {2}:where\(\s*\[aria-current\][^{]*\) \{[^}]*\}\s*:focus-visible \{/m);
+});
+
+test('med tvingade färger har det markerade i rullistan en ram', () => {
+  const tvingade = stil.slice(stil.indexOf('@media (forced-colors: active)'));
+  assert.match(tvingade, /^ {2}:where\([^{]*\[data-highlighted\][^{]*\) \{\s*outline: 2px solid Highlight;/m);
 });
 
 test('ingen komponent skriver en färg direkt', () => {

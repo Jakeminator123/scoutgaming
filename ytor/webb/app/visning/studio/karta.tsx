@@ -1,6 +1,6 @@
 'use client';
 
-import { Kort, Lankknapp } from '@scout/visning-utseende';
+import { Kort, Lankknapp, Tipstext } from '@scout/visning-utseende';
 import { Bock } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { Fragment, type ReactNode, useState } from 'react';
@@ -23,7 +23,7 @@ function utseende(finnsDen: boolean, vald: boolean) {
 
 function Ruta({ kort, vald, onVal, children }: { kort: Klippkort; vald: boolean; onVal: () => void; children?: ReactNode }) {
   const namn = [kort.namn, kort.finns ? ord.finns : ord.saknas, kort.varianter > 0 ? ord.varianter(kort.varianter) : null].filter(Boolean).join(', ');
-  return (
+  const knapp = (
     <button
       type="button"
       aria-label={namn}
@@ -38,6 +38,8 @@ function Ruta({ kort, vald, onVal, children }: { kort: Klippkort; vald: boolean;
       {kort.varianter > 0 ? <span className="font-tal">+{kort.varianter}</span> : kort.finns ? <Bock aria-hidden strokeWidth={3} className="size-4 shrink-0" /> : null}
     </button>
   );
+  // Utanför given står namnet redan i rutan.
+  return children ? knapp : <Tipstext text={kort.namn}>{knapp}</Tipstext>;
 }
 
 function Forklaring() {

@@ -22,6 +22,7 @@ export const nyttSpel = {
     rad: (sprak: string, grans: string) => `${sprak} · Insats ${grans} kr`,
   },
   publicera: 'Publicera',
+  lamna: { rubrik: 'Lämna utan att publicera?', foljd: 'Det du har ändrat försvinner.', knapp: 'Lämna', stanna: 'Stanna kvar' },
   klart: {
     rubrik: 'Spelet är ute',
     ingress: (bolag: string) => `Så här ser spelarna det i lobbyn hos ${bolag}. Det här är ett exempel, så inget har publicerats på riktigt.`,

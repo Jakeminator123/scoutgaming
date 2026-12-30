@@ -3,10 +3,13 @@ export {
   ArrowRight as PilHoger,
   Check as Bock,
   ChartNoAxesColumn as Chefsikon,
+  ChevronDown as PilNer,
+  CircleCheck as Klarikon,
   Clapperboard as Film,
   Hammer as Hammare,
   Images as Bilder,
   ScanFace as Skanna,
   SlidersHorizontal as Utvecklarikon,
   TriangleAlert as Varningsikon,
+  X as Kryss,
 } from 'lucide-react';
