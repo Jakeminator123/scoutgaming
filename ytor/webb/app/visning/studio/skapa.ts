@@ -9,7 +9,8 @@ export type Del = 'ansikte' | 'ogon' | 'hander';
 export type Dealer = { id: string; namn: string; lage: 'klar' | 'ur-listan'; spel: readonly string[] };
 /**
  * vinkel är platsen i VINKLAR som kameran står på. bilder är den valda bilden per vinkel, null när den saknas.
- * bestallt gäller köpet på skärmen: med andel 1 är det framme. steg är byggets steg, 0 till 3, och andel hur långt det har kommit.
+ * bestallt gäller köpet på skärmen: med andel 1 är det framme. kopta är hur många köp som är framme och gäller bilderna: 1 är de nya bilderna, 2 också figuren.
+ * steg är byggets steg, 0 till 3, och andel hur långt det har kommit. omtag är sant medan en färdig dealer byggs om.
  * vald är dealern som kartan och scenen gäller.
  */
 export type Skapalage = {
@@ -21,10 +22,12 @@ export type Skapalage = {
   bilder: Record<Vinkel, number | null>;
   ja: boolean;
   bestallt: boolean;
+  kopta: number;
   steg: number;
   andel: number;
   stannade: boolean;
   harStannat: boolean;
+  omtag: boolean;
   hand: Hand;
   bockar: Record<Del, boolean>;
   namn: string;
@@ -61,7 +64,10 @@ const STEG_2: readonly Skarm[] = ['kop-bilder', 'kop-figur', 'bygge', 'granska',
 export const stegFor = (skarm: Skarm): '1-input' | '2-docka' => (STEG_2.includes(skarm) ? '2-docka' : '1-input');
 
 const INGA_BOCKAR: Record<Del, boolean> = { ansikte: false, ogon: false, hander: false };
-const arKop = (skarm: Skarm) => skarm === 'kop-bilder' || skarm === 'kop-figur';
+/** Köpen i ordning. Figuren görs av de nya bilderna. */
+const KOP: readonly Skarm[] = ['kop-bilder', 'kop-figur'];
+const arKop = (skarm: Skarm) => KOP.includes(skarm);
+const arKopt = ({ kopta }: Skapalage, skarm: Skarm) => arKop(skarm) && KOP.indexOf(skarm) < kopta;
 
 function forvaldaBilder(satt: Satt): Record<Vinkel, number | null> {
   const bild = (vinkel: Vinkel) => (satt === 'kamera' || (satt === 'bilder' && vinkel === saknadVinkel) ? null : (bildforslag[vinkel][0]?.nr ?? null));
@@ -89,10 +95,12 @@ export const nyDealer = (satt: Satt, dealrar: readonly Dealer[], vald = forstaDe
   bilder: forvaldaBilder(satt),
   ja: false,
   bestallt: false,
+  kopta: 0,
   steg: 0,
   andel: 0,
   stannade: false,
   harStannat: false,
+  omtag: false,
   hand: 'mellan',
   bockar: INGA_BOCKAR,
   namn: ledigtNamn(dealrar),
@@ -132,17 +140,22 @@ export function stopp(lage: Skapalage): Stopp | null {
 /** Sant medan ett köp eller ett bygge pågår. Då behövs tick. */
 export const arbetar = (lage: Skapalage): boolean => stopp(lage) === 'arbetar';
 
-/** Skärmen öppnas från början. Varje köp får sitt eget ja, och ett bygge granskas alltid på nytt. */
+/** Skärmen öppnas från början. Ett köp som är framme köps inte igen, men varje nytt köp får sitt eget ja. Ett bygge granskas alltid på nytt. */
 const oppna = (lage: Skapalage, skarm: Skarm): Skapalage => ({
   ...lage,
   skarm,
   ja: false,
-  bestallt: false,
+  bestallt: arKopt(lage, skarm),
   steg: 0,
-  andel: 0,
+  andel: arKopt(lage, skarm) ? 1 : 0,
   stannade: false,
+  omtag: false,
   bockar: INGA_BOCKAR,
 });
+
+/** Byter bilden från en vinkel. Det som är köpt gjordes av de förra bilderna, och gäller inte längre. */
+const medBild = (lage: Skapalage, vinkel: Vinkel, bild: number | null): Skapalage =>
+  bild === lage.bilder[vinkel] ? lage : { ...lage, bilder: { ...lage.bilder, [vinkel]: bild }, kopta: 0 };
 
 function vidare(lage: Skapalage): Skapalage {
   if (stopp(lage) || lage.skarm === 'bygge' || lage.skarm === 'ny') return lage;
@@ -164,22 +177,20 @@ function tillbaka(lage: Skapalage): Skapalage {
   if (lage.skarm === 'ny') return oppna(lage, 'dealrar');
   // Ett köp som är på väg avbryts med Avbryt.
   if (arKop(lage.skarm) && arbetar(lage)) return lage;
+  // Den färdiga dealern, och det förra resultatet av köpet, finns kvar tills det nya är framme.
+  if (lage.omtag) return oppna(lage, 'granska');
+  if (!lage.bestallt && arKopt(lage, lage.skarm)) return oppna(lage, lage.skarm);
   const vag = VAGAR[lage.satt];
-  // Ett omtaget bygge av en färdig docka går tillbaka till filen, som är steget före granskningen.
-  const har = lage.skarm === 'bygge' && !vag.includes('bygge') ? 'granska' : lage.skarm;
-  const forra = vag[vag.indexOf(har) - 1];
-  if (!forra || forra === 'bygge' || lage.skarm === 'klar') return lage;
-  const nytt = oppna(lage, forra);
-  // Det som redan är köpt köps inte igen.
-  return arKop(forra) ? { ...nytt, bestallt: true, andel: 1 } : nytt;
+  const forra = vag[vag.indexOf(lage.skarm) - 1];
+  return !forra || forra === 'bygge' || lage.skarm === 'klar' ? lage : oppna(lage, forra);
 }
 
 function tick(lage: Skapalage): Skapalage {
   if (!arbetar(lage)) return lage;
-  const fram = (del: number) => Math.min(1, Math.round((lage.andel + del) * 100) / 100);
-  if (lage.skarm !== 'bygge') return { ...lage, andel: fram(0.05) };
   // Byggets fyra steg delar på samma tid som ett köp.
-  const andel = fram(0.2);
+  const andel = Math.min(1, Math.round((lage.andel + (lage.skarm === 'bygge' ? 0.2 : 0.05)) * 100) / 100);
+  // Nya bilder ger en ny figur, så när de är framme gäller inte den förra.
+  if (lage.skarm !== 'bygge') return { ...lage, andel, kopta: andel === 1 ? KOP.indexOf(lage.skarm) + 1 : lage.kopta };
   // En färdig figur stannar en gång, så att Ta om steget syns.
   if (lage.satt === 'figur' && lage.steg === 2 && !lage.harStannat && andel > 0.5) return { ...lage, andel, stannade: true, harStannat: true };
   if (andel < 1) return { ...lage, andel };
@@ -202,7 +213,7 @@ export function stegaSkapa(lage: Skapalage, handelse: Skapahandelse): Skapalage 
     case 'person':
       return { ...lage, verklig: handelse.verklig, person: handelse.verklig ? handelse.person : null };
     case 'bild':
-      return { ...lage, bilder: { ...lage.bilder, [handelse.vinkel]: handelse.bild } };
+      return medBild(lage, handelse.vinkel, handelse.bild);
     case 'ja':
       return { ...lage, ja: handelse.ja };
     case 'bocka':
@@ -224,18 +235,17 @@ export function stegaSkapa(lage: Skapalage, handelse: Skapahandelse): Skapalage 
     case 'ta-bilden': {
       const vinkel = VINKLAR[lage.vinkel];
       if (skarm !== 'kamera' || !vinkel || lage.bilder[vinkel] !== null) return lage;
-      const bilder = { ...lage.bilder, [vinkel]: bildforslag[vinkel][0]?.nr ?? 1 };
       // Kameran står kvar på den sista vinkeln när alla är tagna.
-      return { ...lage, bilder, vinkel: Math.min(lage.vinkel + 1, VINKLAR.length - 1) };
+      return { ...medBild(lage, vinkel, bildforslag[vinkel][0]?.nr ?? 1), vinkel: Math.min(lage.vinkel + 1, VINKLAR.length - 1) };
     }
     case 'ta-om': {
-      if (arKop(skarm)) return lage.bestallt && lage.andel === 1 ? oppna(lage, skarm) : lage;
+      if (arKop(skarm)) return lage.bestallt && lage.andel === 1 ? { ...oppna(lage, skarm), bestallt: false, andel: 0 } : lage;
       const har = VINKLAR[lage.vinkel];
       if (skarm !== 'kamera' || !har) return lage;
       // Den senaste bilden: den man står på om den är tagen, annars den förra.
       const nr = lage.bilder[har] === null ? lage.vinkel - 1 : lage.vinkel;
       const vinkel = VINKLAR[nr];
-      return vinkel ? { ...lage, vinkel: nr, bilder: { ...lage.bilder, [vinkel]: null } } : lage;
+      return vinkel ? { ...medBild(lage, vinkel, null), vinkel: nr } : lage;
     }
     case 'bestall':
       return arKop(skarm) && !lage.bestallt && lage.ja ? { ...lage, bestallt: true, andel: 0 } : lage;
@@ -249,7 +259,7 @@ export function stegaSkapa(lage: Skapalage, handelse: Skapahandelse): Skapalage 
     case 'ta-om-steget':
       return lage.stannade ? { ...lage, stannade: false, andel: 0 } : lage;
     case 'bygg-om':
-      return skarm === 'granska' ? oppna(lage, 'bygge') : lage;
+      return skarm === 'granska' ? { ...oppna(lage, 'bygge'), omtag: true } : lage;
     case 'godkann-inte':
       return skarm === 'granska' ? oppna(lage, 'dealrar') : lage;
     case 'tick':

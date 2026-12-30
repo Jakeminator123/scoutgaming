@@ -6,6 +6,11 @@ import { BYGGSTEG, DELAR, lageI, medKarta, nyDealer, type Satt, type Skapahandel
 const steg = (fran: Skapalage, ...handelser: Skapahandelse[]) => handelser.reduce(stegaSkapa, fran);
 const pa = (skarm: Skarm, andring: Partial<Skapalage> = {}): Skapalage => ({ ...nyDealer('film', dealrar), skarm, ...andring });
 const ALLA_BOCKAR = { ansikte: true, ogon: true, hander: true };
+const BETALA = [{ gor: 'ja', ja: true }, { gor: 'bestall' }] as const;
+const KOP = [...BETALA, ...Array.from({ length: 20 }, () => ({ gor: 'tick' }) as const)];
+/** Bilderna och figuren är köpta och framme, med skärmen kvar på figuren. */
+const alltKopt = (satt: Satt = 'film') => steg(pa('underlag', { satt }), { gor: 'vidare' }, ...KOP, { gor: 'vidare' }, ...KOP);
+const kopet = (lage: Skapalage) => [lage.skarm, stopp(lage), lage.andel];
 
 /** Gör det som skärmen ber om, som någon som trycker sig igenom. */
 function nasta(lage: Skapalage): Skapalage {
@@ -75,15 +80,60 @@ test('varje köp kräver ett eget ja, också när det tas om', () => {
   const start = pa('kop-bilder');
   assert.equal(stopp(start), 'ja');
   assert.equal(steg(start, { gor: 'bestall' }), start);
-  const framme = steg(start, { gor: 'ja', ja: true }, { gor: 'bestall' }, ...Array.from({ length: 20 }, () => ({ gor: 'tick' }) as const));
+  const framme = steg(start, ...KOP);
   assert.equal(framme.andel, 1);
   for (const [gor, skarm] of [['vidare', 'kop-figur'], ['ta-om', 'kop-bilder']] as const) {
     const nu = steg(framme, { gor });
     assert.deepEqual([nu.skarm, stopp(nu), nu.bestallt], [skarm, 'ja', false], gor);
     assert.equal(steg(nu, { gor: 'bestall' }), nu, gor);
   }
-  // Det som redan är köpt köps inte igen när man går tillbaka.
-  assert.equal(stopp(steg(framme, { gor: 'vidare' }, { gor: 'tillbaka' })), null);
+});
+
+test('det som är köpt köps inte igen när man går tillbaka och fram', () => {
+  let lage = alltKopt();
+  assert.deepEqual(kopet(lage), ['kop-figur', null, 1]);
+  const vagen = [
+    ['tillbaka', 'kop-bilder'],
+    ['vidare', 'kop-figur'],
+    ['tillbaka', 'kop-bilder'],
+    ['tillbaka', 'underlag'],
+    ['vidare', 'kop-bilder'],
+    ['vidare', 'kop-figur'],
+  ] as const;
+  for (const [gor, skarm] of vagen) {
+    lage = steg(lage, { gor });
+    assert.deepEqual(kopet(lage), [skarm, null, skarm === 'underlag' ? 0 : 1], `${gor} till ${skarm}`);
+  }
+  assert.equal(steg(lage, { gor: 'vidare' }).skarm, 'bygge');
+});
+
+test('Avbryt och Tillbaka i ett nytt köp ger tillbaka det förra resultatet', () => {
+  const figuren = alltKopt();
+  const bilderna = steg(figuren, { gor: 'tillbaka' });
+  for (const framme of [figuren, bilderna]) {
+    const om = steg(framme, { gor: 'ta-om' });
+    assert.deepEqual(kopet(om), [framme.skarm, 'ja', 0]);
+    assert.deepEqual(kopet(steg(om, { gor: 'tillbaka' })), kopet(framme), `Tillbaka, ${framme.skarm}`);
+    assert.deepEqual(kopet(steg(om, ...BETALA, { gor: 'tick' }, { gor: 'avbryt' })), kopet(framme), `Avbryt, ${framme.skarm}`);
+  }
+  // Det första köpet har inget att ge tillbaka.
+  assert.deepEqual(kopet(steg(pa('kop-bilder'), ...BETALA, { gor: 'tick' }, { gor: 'avbryt' })), ['kop-bilder', 'ja', 0]);
+  // Figuren gäller tills de nya bilderna är framme. Då köps en ny.
+  assert.deepEqual(kopet(steg(bilderna, { gor: 'ta-om' }, ...BETALA, { gor: 'tick' }, { gor: 'avbryt' }, { gor: 'vidare' })), ['kop-figur', null, 1]);
+  assert.deepEqual(kopet(steg(bilderna, { gor: 'ta-om' }, ...KOP, { gor: 'vidare' })), ['kop-figur', 'ja', 0]);
+});
+
+test('en annan bild i underlaget kräver nya köp, men inte samma bild igen', () => {
+  const underlag = steg(alltKopt(), { gor: 'tillbaka' }, { gor: 'tillbaka' });
+  assert.equal(steg(underlag, { gor: 'bild', vinkel: 'fram', bild: underlag.bilder.fram ?? 0 }), underlag);
+  const bytt = steg(underlag, { gor: 'bild', vinkel: 'fram', bild: 2 }, { gor: 'vidare' });
+  assert.deepEqual(kopet(bytt), ['kop-bilder', 'ja', 0]);
+  assert.deepEqual(kopet(steg(bytt, ...KOP, { gor: 'vidare' })), ['kop-figur', 'ja', 0]);
+  // En bild som tas om i kameran är också en annan bild.
+  const kamera = steg({ ...alltKopt('kamera'), vinkel: VINKLAR.length - 1 }, { gor: 'tillbaka' }, { gor: 'tillbaka' }, { gor: 'tillbaka' });
+  assert.equal(kamera.skarm, 'kamera');
+  assert.deepEqual(kopet(steg(kamera, { gor: 'vidare' }, { gor: 'vidare' })), ['kop-bilder', null, 1]);
+  assert.deepEqual(kopet(steg(kamera, { gor: 'ta-om' }, { gor: 'ta-bilden' }, { gor: 'vidare' }, { gor: 'vidare' })), ['kop-bilder', 'ja', 0]);
 });
 
 test('steg 2 mitt i steg 1 behåller det man har lämnat, och bygger inget', () => {
@@ -139,7 +189,7 @@ test('en färdig figur stannar en gång, och Ta om steget börjar om samma steg'
 
 test('Avbryt och Tillbaka går ett steg bakåt, och Bygg om granskas på nytt', () => {
   assert.equal(steg(nyDealer('figur', dealrar), { gor: 'vidare' }, { gor: 'tick' }, { gor: 'avbryt' }).skarm, 'fil');
-  const kopt = steg(pa('bygge'), { gor: 'avbryt' });
+  const kopt = steg(alltKopt(), { gor: 'vidare' }, { gor: 'avbryt' });
   assert.deepEqual([kopt.skarm, kopt.bestallt, stopp(kopt)], ['kop-figur', true, null]);
   const pagar = pa('kop-figur', { ja: true, bestallt: true, andel: 0.5 });
   assert.equal(steg(pagar, { gor: 'tillbaka' }), pagar, 'ett köp på väg avbryts med Avbryt');
@@ -149,6 +199,17 @@ test('Avbryt och Tillbaka går ett steg bakåt, och Bygg om granskas på nytt', 
   // I kameran tas den senaste bilden om.
   const tva = steg(nyDealer('kamera', dealrar), { gor: 'vidare' }, { gor: 'ta-bilden' }, { gor: 'ta-bilden' }, { gor: 'ta-om' });
   assert.deepEqual([tva.vinkel, tva.bilder.fram !== null, tva.bilder.hoger], [1, true, null]);
+});
+
+test('Avbryt efter Bygg om ger tillbaka den färdiga dealern, med tomma bockar', () => {
+  for (const satt of Object.keys(VAGAR) as Satt[]) {
+    const fardig = pa('granska', { satt, bockar: ALLA_BOCKAR, namn: 'Dealer X', hand: 'stor' });
+    const nu = steg(fardig, { gor: 'bygg-om' }, { gor: 'tick' }, { gor: 'avbryt' });
+    assert.deepEqual([nu.skarm, stopp(nu), nu.namn, nu.hand], ['granska', 'bockar', 'Dealer X', 'stor'], satt);
+  }
+  // Sedan är Tillbaka som vanligt igen: en färdig docka går till filen.
+  const docka = steg(pa('granska', { satt: 'docka' }), { gor: 'bygg-om' }, { gor: 'avbryt' });
+  assert.equal(steg(docka, { gor: 'tillbaka' }).skarm, 'fil');
 });
 
 test('en dealer som ett spel använder går inte att radera, men att ta ur listan', () => {
