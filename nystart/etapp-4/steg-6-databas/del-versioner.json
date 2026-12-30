@@ -1,0 +1,79 @@
+{
+  "filer": [
+    "ny: spel/blackjack/prov/spelversion-databas.test.ts (14 fall, 15 efter rättningen)",
+    "ny: spel/blackjack/prov/stangt-spel-databas.test.ts (5 fall)",
+    "nystart/etapp-4/steg-6-databas/del-versioner.json"
+  ],
+  "prov": {
+    "gamla_fall": 7,
+    "nya_fall": 12,
+    "grona": 19,
+    "roda": [],
+    "gamla": [
+      "shared-table-settled.mjs rad 167, 240, 277 (två) och 293: de fem sista i spelversion-databas",
+      "room-game-config-sql-checks.mjs rad 142: 'versionen är fryst genom fönster, runda och avräkning, också för en ny koordinator'",
+      "room-game-config-sql-checks.mjs rad 177: 'en ny version med samma tal rör inte ett öppet fönster, och gäller bara från nästa'"
+    ],
+    "nya": { "N18": 2, "N20": 3, "N30": 2, "N29": 5 },
+    "kommandon": [
+      "node --test på de två filerna tillsammans: 19 av 19, 33 s på en delad dator. Under högre last tog de 115 s och 45 s var för sig",
+      "npm run typer, npm run lint, npm run granser och npm run form: kod 0. En tidigare körning av typer föll på slump-databas.test.ts, som en annan del då höll på att skriva",
+      "Inte kört: node verktyg/prov.ts spel/blackjack. Mappen har de andra delarnas filer, och planen lägger hela paketet i hopsättningen"
+    ]
+  },
+  "struket": [
+    {
+      "vad": "Ur room-game-config-sql-checks.mjs rad 142 och 177: påståendena om paketet, dokumenten, utkastet och Admins svar",
+      "varfor": "De gäller publiceringen och provas i grund/publicering (steg 5). Här provas att versionens rad är oförändrad, tecken för tecken."
+    },
+    {
+      "vad": "Ur shared-table-settled.mjs rad 240: packageRevision i den frysta versionen, och läget med client: true",
+      "varfor": "Fältet finns inte längre. Provet kräver i stället den nya versionens gränser. Urvalet för klienten hör till steg 7."
+    }
+  ],
+  "mutationer": {
+    "hur": "Ett skydd i taget i en kopia med egna länkar för paketen. Utan ändring var alla 19 gröna där. Kopian är borttagen. Alla 21 ändringar fälldes.",
+    "N20": [
+      "enhet.ts, versioner.fryst läser den aktuella versionen: 4 fall faller",
+      "starten binder den nyaste versionen: 3",
+      "round.started skriver en annan version än rundans rad: 1",
+      "nästa fönster binder inte den nya versionen: 9",
+      "round.next kommer fast spelet är stängt: 1, och 1 i stangt-spel-databas",
+      "läget visar den nyaste versionen i stället för den frysta: 7"
+    ],
+    "N29": [
+      "SPELBART utan spelets läge: paus, borttaget spel och fallet efter en avgjord runda faller, och pausen i N20",
+      "SPELBART utan bolagets läge: avstängt bolag och fallet efter en avgjord runda faller",
+      "window.close startar alltid: 4",
+      "insatsen släpps inte: 4",
+      "ingen rad i kedjan: 4",
+      "ready startar fast spelet är stängt: 4"
+    ],
+    "N30": [
+      "regler() tar gränserna ur dagens förval: 7, däribland båda N30",
+      "regler() tar markerna ur dagens förval: 5, däribland båda N30",
+      "regler() tar tiderna ur dagens förval: 2, båda N30",
+      "regler() kräver ett förval som finns i dag: 2, båda N30"
+    ],
+    "N18 och de gamla fallen": [
+      "regler() godtar sidoinsats noll: båda N18",
+      "den siste som lämnar binder en version som inte går att spela: 1",
+      "avräkningen läser den aktuella versionen: båda N18",
+      "join binder om ett fönster som någon har: 2 (rad 277)",
+      "join binder aldrig om ett orört fönster: 3 (rad 240, rad 293 och N18)"
+    ]
+  },
+  "avvikelser": [
+    "Det andra fallet för N30 är valt här: databasens ytterligheter (600 000 ms för insats och beslut, 60 000 ms för ledtid och kort, tolv marker, högsta insats lika med minsta, ingen påfyllning). Planen ger bara talen för det första fallet.",
+    "N29: de fyra stängningarna är var sitt fall. Det femte är en avgjord runda, där nästa fönster kommer först när både spelet och bolaget är öppna.",
+    "N29: vid paus och borttaget spel satsar också en av bolagets egna spelare. Vid ett stängt bolag spelar bara Scouts spelare, som planen säger.",
+    "N29, borttaget bolag: publiceringen sätter också varje spel till borttaget. Fallet står därför kvar grönt när bara bolagets läge tas bort ur SPELBART, eftersom spelets läge räcker.",
+    "Ett spel hos ett avstängt bolag går inte att öppna som bolagets chef. Det femte fallet öppnar därför bolaget först och spelet sedan.",
+    "Raden 'en ny process' är en ny koordinator med ett nytt lager. I PGlite delar de databasens enda session. En riktig andra process provas i omstart-databas och två pooler i bord-databas.",
+    "Publiceringens egen kod ger samma tider i varje version, så N20 ser versionen på språk, nivå och nummer. Språket i varje presentation.plan visar vilken version ett steg i rundan räknade med."
+  ],
+  "till_ledaren": [
+    "Inget fel hittat i produktkoden eller i provhjälpen, och ingen dörr är ändrad. LAS-MIG.md behövde därför ingen ändring av den här delen.",
+    "Hopsättningen kan läsa mutationerna ovan i stället för att göra om N20, N29 och N30, om koden i grund/spelbord, grund/publicering och spel/blackjack/spelbord är oförändrad."
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "filer": [
+    "ny: spel/blackjack/prov/omstart-databas.test.ts",
+    "ny: spel/blackjack/prov/mottagare-databas.test.ts",
+    "ny: spel/blackjack/prov/skobevis-databas.test.ts",
+    "ny: spel/blackjack/prov/bordsprocess.ts, barnprocessen: ett uppdrag i miljön, en rad ut, och tre ställen att stanna på",
+    "ny: spel/blackjack/prov/klusterhjalp.ts: egenServer(), startaProcess() och väntan tills den dödade processens anslutning är borta ur pg_stat_activity",
+    "ny: nystart/etapp-4/steg-6-databas/del-omstart.json"
+  ],
+  "prov": {
+    "gamla_fall": 8,
+    "nya_fall": 5,
+    "grona": 13,
+    "roda": [],
+    "per_fil": {
+      "omstart-databas": "4: rad 258 och N24, tre fall",
+      "mottagare-databas": "5: rad 42, 59, 67, 77 och 99",
+      "skobevis-databas": "4 delprov i ett prov: rad 251 delad på tre, och rad 273. Node räknar också det yttre provet och skriver 5"
+    },
+    "kommandon": [
+      "node --test på var och en av de tre filerna: gröna",
+      "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0, med de andra delarnas filer på plats",
+      "Inte kört: node verktyg/prov.ts spel/blackjack och node prov/databas/kor.ts. Planens avsnitt 8 lägger hela paketet i hopsättningen, och datorn stod på full last. Delen ändrar ingen fil som ett annat prov läser."
+    ],
+    "tider": [
+      "Datorn stod på 100 procent under alla mätningar, så talen säger bara vad som är dyrt. Ingen tid är mätt på en ledig dator.",
+      "Senaste körningen av varje fil för sig: omstart 192 s, mottagare 88 s, skobevis 55 s. Där startar filen också det delade klustret själv. Med kor.ts finns det redan.",
+      "Uppmätt per steg: ett eget kluster 36 s, en hård omstart 28 s, en barnprocess 1,3 till 1,7 s, ett utlagt spel 0,4 s.",
+      "Mottagarens låsprov väntar alltid fem sekunder: det är transaktionens egen gräns."
+    ],
+    "sett_falla": [
+      "Ett skydd i taget i en kopia med egna länkar för paketen. Kopian är borttagen.",
+      "N24 och rad 258: kvittot läses aldrig, kvittot skrivs inte, insatsen sparas direkt före resten, en spelares avräkning sparas för sig, och samma id med annat innehåll godtas. Alla röda.",
+      "Mottagaren: en äldre version skrivs, samma version skrivs om, annat innehåll godtas, utkorgen kvitteras inte, och 55P03 räknas som bordets fel. Alla röda.",
+      "Skobeviset: beviset läses som jsonb, ett annat bords sko går att välja, en öppen sko prövas som en stängd, ett fallet bevis lämnas ut, och rundan binds till fel version. Alla röda.",
+      "Grönt utan skyddet: jämförelsen mellan bevisets och kedjans kort i provaSkobevis. Tomma commandDraws fälls också av verifyShoe, så skyddet är dubbelt här. skobevis.test.ts har ett eget fall för det."
+    ]
+  },
+  "struket": [
+    {
+      "vad": "Rad 99, avbrott på satsens tidsgräns (57014) och provets egna korta gränser",
+      "varfor": "Mottagaren nås bara genom bordskörningen, och den tar inga egna gränser. Ett lås avbryts alltid först, efter fem sekunder. Att transaktionen sätter båda gränserna, och bara för sig själv, prövas i grund/databas/prov/transaktion.test.ts."
+    },
+    {
+      "vad": "Rad 99, räkningen av lediga klienter i poolen",
+      "varfor": "Provdatabasen fäller redan varje prov där en klient inte är tillbaka."
+    },
+    {
+      "vad": "Rad 251, kedjans läge, den råa bevistexten och sökningen efter nonce, samples och remaining i svaret",
+      "varfor": "Skoredovisning har inte fälten. Den öppna skons hela svar jämförs i stället exakt, beviset jämförs med texten i databasen, och kedjan prövas med verifyChain."
+    },
+    {
+      "vad": "Rad 251, den hopbyggda skon",
+      "varfor": "Ersatt av en sko som bordet spelar ut, tio rundor med sju platser. Då provas också stängningen, rundornas versioner och facit ur play.rounds."
+    },
+    {
+      "vad": "Rad 258, att en andra process spelar handen",
+      "varfor": "Provets eget bord gör det, för varje process kostar tid. N24 skickar en dubblering genom en egen process."
+    }
+  ],
+  "avvikelser": [
+    "Insatsens stopp ligger före den första UPDATE av play.tables efter raden i play.ledger, inte direkt efter raden. Med stoppet direkt efter var provet grönt också när insatsen sparades för sig, för processen dog innan något annat hann ske. Det syntes i mutationsprovet.",
+    "Avräkningens stopp ligger före den andra spelarens rad i play.settlements. Den förstas rad och pengar är då skrivna, och de ska rullas tillbaka.",
+    "stannar() svarar med vad anslutningen gör i databasen, och proven kräver idle in transaction före commit och idle efter. Annars hade ett stopp på fel ställe sett rätt ut.",
+    "Rad 258, död före commit: ett riktigt ready som dör i stället för ett eget drag i plånboken. Efter omstarten skickas samma kommando igen och gäller då.",
+    "Databasen stoppas hårt bara i omstart-databas. De två andra stänger den snällt, för på Windows är en hård omstart flera gånger långsammare.",
+    "Rad 67: 24 bordskörningar på två pooler med en rad var, eftersom en körning levererar sina rader en i taget. Raderna är skrivna av provet, i översättarens form.",
+    "Rad 99 prövar också en leverans mot samma lås: den räknas som trängsel, raden ligger kvar och bordet vilar inte.",
+    "skobevis-databas har delprov i ett enda prov, för skon spelas ut en gång och de bygger på varandra."
+  ],
+  "till_ledaren": [
+    "Inget fel hittat i produktkoden eller i den delade provhjälpen.",
+    "Paketet har nu tre egna kluster: ett per fil i den här delen. Det är planens tak. Räcker inte tiden i CI är omstarterna i mottagare-databas och skobevis-databas de första att flytta, till exempel till ett gemensamt prov i omstart-databas.",
+    "Förslag på en rad i spel/blackjack/LAS-MIG.md, efter raden om prov/databashjalp.ts. Filen hör inte till delen: '- `prov/klusterhjalp.ts` ger proven en egen databasserver som går att starta om, och bordet i en process (`prov/bordsprocess.ts`) som går att döda efter att insatsen är dragen, mitt i avräkningen eller efter commit.'",
+    "Steg 8: mottagare-databas.test.ts tas bort med utkorgen. I omstart-databas går då också raderna om deliverOutbox bort."
+  ]
+}

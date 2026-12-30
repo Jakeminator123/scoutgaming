@@ -1041,6 +1041,20 @@ export function lasSkounderlag(db: Las, bordId: string, skoId?: string): Promise
 
 **Fel i en runda som är dragen.** I `round.settle`, `turn.autostand` och `insurance.timeout` är varje fel ett driftfel, utom `WalletDenied` i försäkringen, som blir `blocked`. Allt rullas tillbaka, inget utfall skrivs, bordet syns i bordshälsan, `vidFel` larmar, och händelsen försöks igen med vila från 250 millisekunder till 30 sekunder. `rejected` finns bara kvar för `window.close` och platsernas händelser, där spelaren själv kan ta tillbaka sin insats. I den gamla koden skrevs `rejected` också på en avräkning, och då lades den aldrig ut igen: rundan låste sig och ingen fick betalt.
 
+Tillägg ur stegets första körning, planens avsnitt 3.6. Rad 1 upphörde i den andra körningen.
+
+| # | Vad | Skäl |
+|---:|---|---|
+| 1 | `skapaBordslager` och `skapaBordskorning` tar `versioner: Versionslasning` | Bara i den här körningen. Den andra körningen stryker argumentet och läser publiceringen direkt i `enhet.ts` och `las.ts`. |
+| 2 | `skapaBordskorning` tar ett andra argument, `Korningsdelar` | Provet av körningen ligger i `spel/blackjack/prov` och når bara dörren. Den gamla koden hade samma argument. Ingen tjänst får använda det. |
+| 3 | `observeRoom` bär `spelversion` | `vidObservation` lovar den redan. |
+| 4 | `deliverOutbox` tar `onRoomError(bordId, fel)` | Vilan per bord kräver att körningen vet vilket bord som föll. |
+| 5 | `tickAnchor` och `TICK_OUTCOMES` släpps ut ur `./portar` | Koordinatorn bygger ankaret. `tickIdOf` tar det färdigt. |
+| 6 | `BordskorningsFel` med koderna `inte_igang` och `bordet_vilar` | Steg 7 svarar 503 på båda. |
+| 7 | En ny kod i `TableError`: `WRONG_CURRENCY` | Tillträdet prövar spelarens valuta. Steg 7 lägger in den bland `FELKODER` med 409. Bordet har alltså 29 koder. |
+| 8 | Speltypen får publiceringens typer genom `@scout/grund-spelbord/portar` | `spel/blackjack` behöver då aldrig ett eget beroende på publiceringen, och bytet i den andra körningen rör en enda rad. |
+| 9 | Gränsprovet heter `bordsgranser`, och `bordsfacit.json` ligger i `spel/blackjack/prov` | Se tabellen överst. |
+
 ### 2.11 `@scout/spel-blackjack/spelbord` (steg 6, ren kod)
 
 ```ts
@@ -1056,7 +1070,7 @@ export type Bordsregler = { configVersion: number; language: 'en' | 'sv';
 export function regler(version: Spelversion): Bordsregler;
 /** Vid publicering. Hämtar själv talen ur spelgranser(forval) och speltider(), så att inget tal kommer utifrån. Okänd nivå kastar. */
 export function provaRegler(u: { sprak: Sprak; forval: string }): Regelprov;
-export class SpelversionFel extends Error { readonly kod: 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }
+export class SpelversionFel extends Error { readonly kod: 'spel_ogiltigt' | 'granser_ogiltiga' | 'tider_ogiltiga' | 'sprak_ogiltigt' }
 
 export function avrakningsrader(i: { hander: readonly Hand[]; agare: readonly (string | null)[];
   utbetalningar: readonly { box: number; amount: number }[] }):

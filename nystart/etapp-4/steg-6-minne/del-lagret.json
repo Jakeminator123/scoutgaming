@@ -1,0 +1,94 @@
+{
+  "filer": [
+    "ny: grund/databas/schema/040-bordets-rad.sql",
+    "ändrad: grund/databas/schemakrav.ts (rad 40 i SUMMOR)",
+    "ändrad: grund/databas/roller/matris.ts (en rad i MED_AGARENS_RATT, ingen ny rättighet)",
+    "ny: grund/spelbord/bord.ts",
+    "ny: grund/spelbord/las.ts",
+    "ny: grund/spelbord/skriv.ts",
+    "ny: grund/spelbord/rundor.ts",
+    "ny: grund/spelbord/enhet.ts",
+    "ändrad efter förberedelsen: grund/spelbord/kedja.ts",
+    "ändrad efter förberedelsen: grund/spelbord/LAS-MIG.md (två meningar om kedjans lås och om att vänta in varje anrop)",
+    "ändrad efter förberedelsen: prov/fixtur/bordslager.ts",
+    "ändrad efter förberedelsen: grund/spelbord/prov/hjalp.ts",
+    "ny: grund/spelbord/prov/lagerkontrakt.test.ts",
+    "ny: grund/spelbord/prov/bord.test.ts",
+    "ny: grund/spelbord/prov/kedja.test.ts",
+    "ny: grund/spelbord/prov/sparrar.test.ts",
+    "ny: grund/spelbord/prov/roller.test.ts",
+    "ny: grund/spelbord/prov/delad-transaktion.test.ts",
+    "ny: prov/fixtur/bordslager.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 14,
+    "nya_fall": 67,
+    "grona": 81,
+    "roda": [],
+    "fordelning": {
+      "lagerkontrakt (N3, N4, N32)": "37: 14 kontrakt som körs mot både databasen och minnet, 5 om behörigheten, 1 om anrop som inte väntats in och 3 om låsen",
+      "bord (N1 och uppslagen)": 5,
+      "kedja (N2)": 5,
+      "sparrar (N5, N6, N7)": 11,
+      "roller (N8)": 6,
+      "delad-transaktion": "14 gamla, och ett nytt efter rättningen",
+      "prov/fixtur/bordslager (N33)": 3
+    },
+    "setts_falla": [
+      "I kopior utanför repot, ett brott i taget. Alla gav minst ett rött prov.",
+      "Behörigheten: prövningen borttagen, ett sant värde som inte är true, fel namnrymd i plånboken, kvitton i klockans enhet, behörighet efter en sparpunkt.",
+      "Låsen: globala låset, bordslåset, spelarlåset och kedjans lås borttagna var för sig, FOR UPDATE i stället för FOR NO KEY UPDATE, planen som utökas, en enhet i en öppen enhet, låsen som minns efter en återrullning.",
+      "Yttre transaktion: ingen sparpunkt i nästlat arbete, sparpunkt alltid, en stängd port som inte förgiftar, ett anrop som inte väntats in.",
+      "Skrivningarna: syncHands borttagen, syncHands efter bordets rad, skons id tappat, en rad som saknas, pausen som kortas.",
+      "Kedjan: tiden utanför hashen, skarven mellan två omgångar, det första numret.",
+      "040: utan trigger, utan SECURITY DEFINER, utan ON CONFLICT, utan REVOKE.",
+      "N5, N6 och N7 visar dessutom i själva provet att satsen går igenom när just det skyddet är avstängt."
+    ],
+    "korda": [
+      "node prov/databas/kor.ts grund/databas grund/planbok grund/spelbord prov/fixtur: 470 av 476. De sex röda låg alla i grund/databas/prov/roller-nekas.test.ts och berodde på anslutningens tidsgräns på 10 sekunder, när flera arbetskopior körde databasprov samtidigt. Mappen kördes om en gång: 213 av 213.",
+      "node verktyg/prov.ts: grund/spelbord 109 av 109, prov/fixtur 32 av 32, spel/blackjack 451 av 451 (mot det ändrade minneslagret).",
+      "Gröna: npm run typer, npm run lint, npm run granser och npm run form.",
+      "Inte körda: npm run kontroll och npm run bygg."
+    ]
+  },
+  "struket": [
+    {
+      "vad": "readSnapshot, publishConfig och config.publish, assertInstalled",
+      "varfor": "Publiceringen äger versionerna, webben publicerar och schemakravet prövas vid start med kravSchema. Dörren i planen har dem inte."
+    },
+    {
+      "vad": "Läsningar genom en delad transaktion",
+      "varfor": "Läsningarna går direkt på poolen. Rollen bär redan tidsgränserna."
+    },
+    {
+      "vad": "I delad-transaktion: Studios lagerfasader och deras scope",
+      "varfor": "De finns inte i det nya repot. Fallen kör transaktion() ur grund/databas och ett påhittat studiolås i stället. Alla 14 fall är kvar."
+    },
+    {
+      "vad": "Minnets fall om ett anrop utan await",
+      "varfor": "I minnet hinner anropet bli klart, så provet kan inte falla där. Det körs bara mot databasen."
+    }
+  ],
+  "avvikelser": [
+    "040 har ingen rad i FUNKTIONER, som planens 3.5 säger. roller-matris räknar inte triggerfunktioner där, så raden gjorde provet rött. Den enda raden står i MED_AGARENS_RATT. Att ingen roll får anropa funktionen prövas i N1 (42501).",
+    "Kedjans lås tas när enheten startar, inte vid första raden. Behörigheten låser kontot, och kontot kommer efter kedjan i dorrar.md 3.3.",
+    "Behörigheten nekas efter en tagen sparpunkt, i båda lagren. Ett kommando i en yttre transaktion nekas av runLocked, innan något lås tas (rättningen).",
+    "Ett anrop som ingen väntat in fäller enheten. Annars hade en halv händelse kunnat sparas. Gäller bara databasen.",
+    "Saknas en rad som skulle ha ändrats faller enheten, även om koordinatorn fångar felet.",
+    "verifyChain kräver att en kedja som börjar från början har nummer 1 på sin första rad. En avklippt början syns då som ett hopp. Ändrat i kedja.ts.",
+    "Medlemmens bolag hämtas med hamtaSpelare ur plånboken. En egen läsning av play.players bryter mot granser.json, regel 4.",
+    "Minneslagret rättat efter databasen: tider till och med år 9999, värdena prövas före syncHands, kvitto kräver låst spelare, närvaron prövar spelarens id, behörigheten nekas efter en sparpunkt och svaret nollställs före varje fråga, och utkorgens kvittens nekar ett okänt läge.",
+    "Kvarstående skillnad: en enhet inuti en öppen enhet nekas av databasen (laseskalering), men väntar för alltid i minnet.",
+    "N3 blev 14 fall i stället för 13. N1 har ett femte fall, och det femte fallet i N2 provar kedjan i databasen.",
+    "delad-transaktion, fall 1 och 6, bygger på det globala låset och skrivs om i steg 8."
+  ],
+  "till_ledaren": [
+    "grund/databas, liten: en dörr som säger om en transaktion redan pågår för en pool. I dag upptäcker enhet.ts det genom att nästlat arbete anropas direkt av transaktion(). Prov vaktar det, men det är ett beroende av hur transaktion() är skriven. Minsta exempel: pagar(pool): boolean.",
+    "När publiceringen är inne: stryk argumentet versioner i enhet.ts och las.ts, och versionsläsningen i prov/hjalp.ts.",
+    "Steg 5: raden i publish.game_versions ska in före current_version sätts, annars nekar tables_game_version. Ett spel som läggs in med current_version redan satt får inget bord.",
+    "040 skapar bord 1 för varje spel som får sin första version, också roulette. Inget bord spelas utan en koordinator, men raden finns.",
+    "Skobevisets förslag om en mening under Kedjan i grund/spelbord/LAS-MIG.md är inte inlagt: underlaget till ett skobevis bär andra bords rader till steg 8 och stannar på servern.",
+    "Steg 8 tar bort det globala låset, argumentet globaltLas, kedjans gemensamma nummer och utkorgens tre tabeller.",
+    "Under stor last faller databasprov på anslutningens 10 sekunder i provverktyget. Kör en databaskörning åt gången på datorn före PR:en."
+  ]
+}
