@@ -3,10 +3,11 @@ import { app, saknade } from '../../../miljo.ts';
 import paket from '../../../package.json' with { type: 'json' };
 
 // Svarar 200 så länge webben lever, också utan databas. Vad som saknas står bara i loggen, en gång per ändring.
-// oppen() prövar värden först: på en annan adress än publikAdress() blir svaret 403, och då loggas inget.
+// varjeVard: hälsan svarar på varje adress, också när webbens egen adress saknas eller är fel, till exempel på ett
+// förhandsbygge. Svaret bär inget hemligt och rutten läser ingen kaka.
 let loggat = '';
 
-export const GET = oppen(app(), { slag: 'las' }, async () => {
+export const GET = oppen(app(), { slag: 'las', varjeVard: true }, async () => {
   const borta = saknade().join(', ');
   if (borta !== loggat) {
     if (borta) console.error(`Webben är inte klar. Saknas eller är fel: ${borta}`);
