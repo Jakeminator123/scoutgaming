@@ -1,0 +1,220 @@
+diff --git a/grund/konton/LAS-MIG.md b/grund/konton/LAS-MIG.md
+index 4613d37..fe0c285 100644
+--- a/grund/konton/LAS-MIG.md
++++ b/grund/konton/LAS-MIG.md
+@@ -8,7 +8,7 @@ Inloggning, sessioner, länkar, försökstak och Scouts egna konton. Skyddet som
+ | `@scout/grund-konton/regler` | Roller, vyer, rätter och reglerna för namn, lösenord och e-post. Ren kod | Alla, också webbläsaren |
+ | `@scout/grund-konton/kanal` | `skyddad`, `oppen`, `lasSession`, `provaUnderLas` och `gallerAnnu` | Bara spelservern |
+ 
+-Namnen i dörrarna låses av `prov/dorr.test.ts`. Tre funktioner är bara till för `grund/bolag`: `hittaKonto`, `skapaInbjudet` och `valjMedLank`. En yta som låter någon välja lösenord anropar `valjLosenord` i `@scout/grund-bolag`.
++Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till för `grund/bolag`: `hittaKonto`, `skapaInbjudet`, `fornyaInbjudan` och `valjMedLank`. En yta som låter någon välja lösenord anropar `valjLosenord` i `@scout/grund-bolag`.
+ 
+ ## Regler
+ 
+@@ -21,7 +21,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Tre funktioner är bara till f
+ - **Mejl går efter commit.** `gor` returnerar då en funktion i stället för ett svar.
+ - **Ett nej säger bara en kod.** Okänt konto, fel lösenord, öppen inbjudan, spärrat konto och fel yta ger samma svar.
+ - **SQL räknar upp kolumnerna.** Spelservern och studion får inte läsa lösenorden, så `SELECT *` faller.
+-- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`.
++- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`. Leder den till att någon blir administratör står den också i `BARA_ADMIN`.
+ - Tabellerna är `identity.accounts`, `account_logins`, `account_tokens`, `sessions` och `login_attempts`.
+ 
+ ## Låsordningen
+diff --git a/grund/konton/index.ts b/grund/konton/index.ts
+index c2bf123..afbc4dd 100644
+--- a/grund/konton/index.ts
++++ b/grund/konton/index.ts
+@@ -29,7 +29,7 @@ export { skapaApp } from './app.ts';
+ export { KontoFel } from './fel.ts';
+ export { begarNyttLosenord, loggaIn, loggaUt } from './inloggning.ts';
+ export { hittaKonto, kontonamn, sokSpelare } from './konto.ts';
+-export { skapaInbjudet, valjMedLank } from './lank.ts';
++export { fornyaInbjudan, skapaInbjudet, valjMedLank } from './lank.ts';
+ export { skapaMejl } from './mejl.ts';
+ export { lasEgenProfil, sparaProfil } from './profil.ts';
+ export { registreraSpelare } from './registrering.ts';
+diff --git a/grund/konton/lank.ts b/grund/konton/lank.ts
+index a7404a1..196bc33 100644
+--- a/grund/konton/lank.ts
++++ b/grund/konton/lank.ts
+@@ -39,6 +39,17 @@ export async function skapaInbjudet(
+   return { konto: { id, roll: u.roll, status: 'active', visningsnamn, klart: false }, lank };
+ }
+ 
++/**
++ * Bara för grund/bolag: en ny länk till ett bolagskonto som inte har valt lösenord. null: lösenordet är redan valt.
++ * Kontot låses ensamt, så att en ny inbjudan och ett val av lösenord aldrig korsar varandra.
++ */
++export async function fornyaInbjudan(tx: Tx, u: { kontoId: string; skapadAv: string; nu: Date }): Promise<string | null> {
++  const konto = await lasKontoEnsamt(tx, u.kontoId);
++  if (konto?.roll !== 'operator' || konto.status !== 'active') throw new KontoFel('saknas');
++  if (konto.sparat !== null) return null;
++  return skapaLank(tx, { kontoId: konto.id, slag: 'invite', skapadAv: u.skapadAv, nu: u.nu });
++}
++
+ const duger = (losenord: string, yta: Yta | null): boolean =>
+   yta !== null && losenordDuger(losenord, yta === 'player' ? 'player' : 'personal');
+ 
+diff --git a/grund/konton/prov/dorr.test.ts b/grund/konton/prov/dorr.test.ts
+index 5eee302..c1d7eea 100644
+--- a/grund/konton/prov/dorr.test.ts
++++ b/grund/konton/prov/dorr.test.ts
+@@ -11,7 +11,7 @@ const namnen = (dorr: object): string[] => Object.keys(dorr).sort();
+ 
+ test('huvuddörren släpper ut exakt de här namnen', () => {
+   assert.deepEqual(namnen(huvud), [
+-    'KontoFel', 'begarNyttLosenord', 'bjudInScout', 'bytRoll', 'egetBevis', 'filsvar', 'hittaKonto', 'kontonamn',
++    'KontoFel', 'begarNyttLosenord', 'bjudInScout', 'bytRoll', 'egetBevis', 'filsvar', 'fornyaInbjudan', 'hittaKonto', 'kontonamn',
+     'kravOmlast', 'lasEgenProfil', 'lasOmAktor', 'lasScoutkonton', 'loggaIn', 'loggaUt', 'oppen', 'provaSida',
+     'registreraSpelare', 'sattSpelarlosenord', 'skapaApp', 'skapaInbjudet', 'skapaMejl', 'skickaOm', 'skyddad',
+     'sokSpelare', 'sparaProfil', 'svar', 'taBortScout', 'valjMedLank',
+diff --git a/grund/konton/prov/lank.test.ts b/grund/konton/prov/lank.test.ts
+index 3db93f0..c503cd2 100644
+--- a/grund/konton/prov/lank.test.ts
++++ b/grund/konton/prov/lank.test.ts
+@@ -1,6 +1,7 @@
+ // Engångslänkarna, genom en riktig öppen rutt och som rollen webb.
+ import assert from 'node:assert/strict';
+ import test, { type TestContext } from 'node:test';
++import { setTimeout } from 'node:timers/promises';
+ import { type Databaspool, type Losenordshash, transaktion, type Tx } from '@scout/grund-databas';
+ import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
+ import { fastKlocka, ID, INLOGGNING, laggInFixtur, NU, PROVLOSENORD } from '@scout/prov-fixtur';
+@@ -8,7 +9,7 @@ import { kontonyckel, raknaForsok } from '../forsok.ts';
+ import { loggaIn } from '../inloggning.ts';
+ import { avtryck } from '../kaka.ts';
+ import { hittaInloggning } from '../konto.ts';
+-import { skapaInbjudet, skapaLank, valjMedLank } from '../lank.ts';
++import { fornyaInbjudan, skapaInbjudet, skapaLank, valjMedLank } from '../lank.ts';
+ import { provaLosenord } from '../losenord.ts';
+ import type { Yta } from '../roller.ts';
+ import { lasAktor, utfardaSession } from '../session.ts';
+@@ -181,6 +182,41 @@ test('två samtidiga val med samma länk ger ett bytt lösenord', async (t) => {
+   assert.equal((await p.logga(INLOGGNING.aAdmin, ord[1 - vinnare]!, 'operator')).kod, 'ej_inloggad');
+ });
+ 
++test('en öppen inbjudan får en ny länk, men aldrig medan personen väljer sitt lösenord', async (t) => {
++  const db = await nyProvdatabas(t);
++  await laggInFixtur(db.admin);
++  const webb = db.som('webb');
++  const p = bygg(db.admin, webb);
++  const { id, nyckel } = await p.inbjuden();
++  const fornya = (kontoId: string): Promise<string | null> =>
++    transaktion(webb, (tx) => fornyaInbjudan(tx, { kontoId, skapadAv: ID.konton.scout, nu: NU }));
++
++  const ny = await fornya(id);
++  arSaknas(await p.valj(nyckel, NYTT), 'den gamla länken');
++  // Bara bolagets konton, och bara de som finns.
++  for (const annat of [ID.konton.scout, ID.spelare.a1, '00000000-0000-4000-8000-0000000009ff', 'x']) {
++    await assert.rejects(fornya(annat), { kod: 'saknas' }, annat);
++  }
++
++  // Lösenordet är valt men inte sparat än. Den nya inbjudan väntar och ser sedan att kontot är klart.
++  const valt = Promise.withResolvers<void>();
++  const samtidigt = valt.promise.then(() => fornya(id));
++  const vantar = async (): Promise<boolean> => (await db.admin.query<{ antal: number }>(
++    "SELECT count(*) AS antal FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
++  )).rows[0]!.antal === 1;
++  const { status } = await p.valj(ny!, NYTT, {
++    efter: async () => {
++      valt.resolve();
++      for (let varv = 0; varv < 100 && !(await vantar()); varv += 1) await setTimeout(20);
++      assert.equal(await vantar(), true, 'den nya inbjudan väntar på kontots lås');
++    },
++  });
++  assert.equal(status, 200);
++  assert.equal(await samtidigt, null);
++  assert.equal((await p.konto(id)).lankar, 0);
++  assert.equal((await p.logga(EPOST, NYTT, 'operator')).status, 200);
++});
++
+ // studio-native-auth-actions:304
+ test('ett fel mitt i bytet lämnar länk, lösenord och sessioner orörda och visar inget', async (t) => {
+   const db = await nyPglite(t);
+diff --git a/grund/konton/prov/roller.test.ts b/grund/konton/prov/roller.test.ts
+index 88cfa01..52476fe 100644
+--- a/grund/konton/prov/roller.test.ts
++++ b/grund/konton/prov/roller.test.ts
+@@ -15,6 +15,7 @@ const UTVECKLARE: readonly Ratt[] = [
+   'bolag.lasa', 'publiceringar.lasa', 'spel.lasa', 'spel.lasa_alla', 'spel.skapa', 'spel.publicera', 'spel.adress',
+   'scen.lasa', 'scen.tilldela', 'innehall.lasa', 'innehall.skriva', 'jobb.kopa', 'person.radera',
+ ];
++const BARA_ADMIN: readonly Ratt[] = ['konto.bjud_in', 'konto.roll'];
+ const VYER: Readonly<Record<Vy, readonly Ratt[]>> = { chef: CHEF, utvecklare: UTVECKLARE };
+ const ROLLER: Readonly<Record<Roll, readonly Vy[]>> = {
+   admin: ['chef', 'utvecklare'],
+@@ -39,13 +40,14 @@ test('varje rätt mot varje roll och vy: rollen har vyn och vyn har rätten, ann
+     assert.deepEqual(vyerFor(roll), vyer, roll);
+     for (const [vy, ratter] of Object.entries(VYER)) {
+       for (const ratt of RATTER) {
+-        const vantat = vyer.some((egen) => egen === vy) && ratter.includes(ratt);
++        const vantat = vyer.some((egen) => egen === vy) && ratter.includes(ratt) && (roll === 'admin' || !BARA_ADMIN.includes(ratt));
+         assert.equal(scoutHarRatt(roll, vy, ratt), vantat, `${roll} i ${vy}: ${ratt}`);
+         if (vantat) ja += 1;
+       }
+     }
+   }
+-  assert.equal(ja, 2 * (29 + 13));
++  // admin har allt i båda vyerna. chief saknar två av vyn Chefs rätter, developer ingen av sin vys.
++  assert.equal(ja, 29 + 13 + (29 - 2) + 13);
+   // Chefens vy publicerar aldrig, inte ens för den som har båda vyerna.
+   assert.equal(scoutHarRatt('admin', 'chef', 'spel.publicera'), false);
+   assert.equal(scoutHarRatt('admin', 'utvecklare', 'spel.publicera'), true);
+@@ -73,6 +75,16 @@ test('rätterna som rör andras konton och spelare finns bara i vyn Chef', () =>
+   }
+ });
+ 
++test('en roll som inte går att dela ut kan aldrig göra en administratör', () => {
++  for (const ratt of BARA_ADMIN) {
++    assert.equal(scoutHarRatt('admin', 'chef', ratt), true, ratt);
++    for (const roll of ['chief', 'developer', 'operator', 'player']) {
++      for (const vy of ['chef', 'utvecklare']) assert.equal(scoutHarRatt(roll, vy, ratt), false, `${roll} i ${vy}: ${ratt}`);
++    }
++  }
++  assert.equal(scoutHarRatt('chief', 'chef', 'konto.lasa'), true);
++});
++
+ test('listorna i dörren går inte att ändra', () => {
+   for (const lista of [RATTER, vyerFor('admin'), vyerFor('chief'), vyerFor('player'), vyerFor('okänd')] as unknown[][]) {
+     assert.equal(Object.isFrozen(lista), true);
+diff --git a/grund/konton/prov/skydd.test.ts b/grund/konton/prov/skydd.test.ts
+index 90fb7c9..29701d0 100644
+--- a/grund/konton/prov/skydd.test.ts
++++ b/grund/konton/prov/skydd.test.ts
+@@ -81,7 +81,7 @@ const nej = async (ut: Response): Promise<[number, unknown]> => [ut.status, ((aw
+ 
+ type Chefsanrop<I = undefined> = Anrop<ScoutAktor, I>;
+ const LAS = { slag: 'las', yta: 'scout', vy: 'chef', ratt: 'konto.lasa' } as const;
+-const SKRIV = { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'konto.roll' } as const;
++const SKRIV = { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'bolag.andra' } as const;
+ /** Som en funktion i domänen: läser om aktören och skriver sedan. */
+ async function bytNamn({ tx, aktor }: Pick<Chefsanrop, 'tx' | 'aktor'>, namn: string): Promise<void> {
+   await lasOmAktor(tx, aktor);
+diff --git a/grund/konton/roller.ts b/grund/konton/roller.ts
+index b88fd3f..357a41d 100644
+--- a/grund/konton/roller.ts
++++ b/grund/konton/roller.ts
+@@ -71,6 +71,12 @@ const VYER_MED_RATT: Readonly<Record<Ratt, readonly Vy[]>> = {
+   'skobevis.lasa': CHEF,
+ };
+ 
++/**
++ * Rätter som bara rollen admin får, fast vyn har dem. Den enda roll som går att dela ut är admin, så en chief med
++ * konto.bjud_in eller konto.roll hade kunnat göra en administratör. Går chief att dela ut ses listan över.
++ */
++const BARA_ADMIN: ReadonlySet<Ratt> = new Set<Ratt>(['konto.bjud_in', 'konto.roll']);
++
+ export const RATTER: readonly Ratt[] = Object.freeze(Object.keys(VYER_MED_RATT) as Ratt[]);
+ 
+ // Bara egna nycklar räknas, så att ett ord som toString aldrig träffar något.
+@@ -87,7 +93,8 @@ export function vyerFor(roll: unknown): readonly Vy[] {
+   return arRoll(roll) ? ROLLER[roll].vyer : INGEN_VY;
+ }
+ 
+-/** Sant bara när rollen har vyn och vyn har rätten. */
++/** Sant bara när rollen har vyn, vyn har rätten och rätten inte är förbehållen admin. */
+ export function scoutHarRatt(roll: unknown, vy: unknown, ratt: unknown): boolean {
+-  return arRatt(ratt) && vyerFor(roll).some((egen) => egen === vy && VYER_MED_RATT[ratt].includes(egen));
++  if (!arRatt(ratt) || (roll !== 'admin' && BARA_ADMIN.has(ratt))) return false;
++  return vyerFor(roll).some((egen) => egen === vy && VYER_MED_RATT[ratt].includes(egen));
+ }

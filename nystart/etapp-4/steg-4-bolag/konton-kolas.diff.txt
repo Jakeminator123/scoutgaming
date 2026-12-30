@@ -1,0 +1,102 @@
+diff --git a/grund/konton/LAS-MIG.md b/grund/konton/LAS-MIG.md
+index fe0c285..ec6e55b 100644
+--- a/grund/konton/LAS-MIG.md
++++ b/grund/konton/LAS-MIG.md
+@@ -40,6 +40,8 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till
+ 
+ Delat är `FOR SHARE`. Ensamt är `FOR NO KEY UPDATE`.
+ 
++**Före kontots rad tas kontots lås,** `pg_advisory_xact_lock(8, hashtext(id))` med id:t i gemener, delat eller ensamt som raden. Radlås köar inte i ordning: ett nytt delat går före den som väntar på det ensamma, och då kan en session hålla sin egen utloggning borta. Undantaget är inloggningen, som bara låser raden. En SQL-funktion som låser aktörens rad själv, som `play.set_player_status`, anropas efter `lasOmAktor()`, aldrig före.
++
+ ## Importerna
+ 
+ De går bara nedåt, så att `import/no-cycle` är grön:
+diff --git a/grund/konton/aktor.ts b/grund/konton/aktor.ts
+index 0365fb1..3850888 100644
+--- a/grund/konton/aktor.ts
++++ b/grund/konton/aktor.ts
+@@ -52,6 +52,8 @@ export async function lasOmAktor(
+     return rows[0];
+   };
+   const kontolas = val.ensamt ? 'FOR NO KEY UPDATE' : 'FOR SHARE';
++  // Kontots lås köar i tur och ordning. Ett nytt delat radlås går annars före den som väntar på det ensamma.
++  if (skriver) await las(`SELECT pg_advisory_xact_lock${val.ensamt ? '' : '_shared'}(8, hashtext($1))`, aktor.kontoId);
+   const konto = await las(
+     `SELECT role, status, epoch FROM identity.accounts WHERE id = $1 ${skriver ? kontolas : ''}`,
+     aktor.kontoId,
+diff --git a/grund/konton/konto.ts b/grund/konton/konto.ts
+index 6418e6f..4930b21 100644
+--- a/grund/konton/konto.ts
++++ b/grund/konton/konto.ts
+@@ -98,9 +98,10 @@ export async function hittaInloggning(db: Las, namn: string): Promise<Inloggning
+   return somInloggning(rows[0]);
+ }
+ 
+-/** FOR NO KEY UPDATE på kontot. */
++/** Kontots lås och sedan FOR NO KEY UPDATE på raden. */
+ export async function lasKontoEnsamt(tx: Tx, kontoId: string): Promise<Inloggningskonto | null> {
+   if (!UUID.test(kontoId)) return null;
++  await tx.query('SELECT pg_advisory_xact_lock(8, hashtext($1))', [kontoId.toLowerCase()]);
+   const { rows } = await tx.query<Inloggningsrad>(
+     `SELECT ${INLOGGNING} FROM identity.accounts a WHERE a.id = $1 FOR NO KEY UPDATE`,
+     [kontoId],
+diff --git a/grund/konton/prov/aktor.test.ts b/grund/konton/prov/aktor.test.ts
+index 40b4a86..3a016f2 100644
+--- a/grund/konton/prov/aktor.test.ts
++++ b/grund/konton/prov/aktor.test.ts
+@@ -6,6 +6,7 @@ import { type Databaspool, hashaLosenord, type Klient, kravLasbevis, type Las, t
+ import { nyProvdatabas } from '@scout/prov-databas';
+ import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
+ import { egetBevis, kravOmlast, kravScoutratt, lasOmAktor } from '../aktor.ts';
++import { lasKontoEnsamt } from '../konto.ts';
+ import type { Yta } from '../roller.ts';
+ import { lasAktor, stangSessioner, utfardaSession } from '../session.ts';
+ import type { Aktor, ScoutAktor, SpelarAktor } from '../typer.ts';
+@@ -68,11 +69,11 @@ const lasning = (sql: string): 'konto' | 'session' | null =>
+   sql.includes('FROM identity.accounts') ? 'konto' : sql.includes('FROM identity.sessions') ? 'session' : null;
+ const lasningar = (satser: readonly string[]): string[] =>
+   satser.filter(lasning).map((sql) => `${lasning(sql)}${/FOR (?:SHARE|NO KEY UPDATE)/.exec(sql)?.[0].replace('FOR', ':') ?? ''}`);
+-/** Väntar tills någon står i kö för ett lås. */
+-async function nagonVantar(): Promise<void> {
++/** Väntar tills minst så många står i kö för ett lås. */
++async function nagonVantar(antal = 1): Promise<void> {
+   for (let varv = 0; varv < 200; varv += 1) {
+     const { rows } = await db.admin.query('SELECT count(*) AS antal FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = $1', ['Lock']);
+-    if ((rows[0]!.antal as number) > 0) return;
++    if ((rows[0]!.antal as number) >= antal) return;
+     await new Promise((klar) => setTimeout(klar, 25));
+   }
+   assert.fail('Ingen väntade på ett lås.');
+@@ -346,6 +347,32 @@ test('en utloggning väntar på det pågående kommandot, som går klart, och n
+   await assert.rejects(iSkrivning(motor, (tx) => lasOmAktor(tx, aktor)), utloggad);
+ });
+ 
++// Utan kontots lås går varje nytt delat radlås före den som väntar, och då kan en session hålla sin egen utloggning borta.
++test('ett nytt kommando ställer sig bakom utloggningen som redan väntar, och nekas sedan', async () => {
++  for (const yta of ['scout', 'operator'] as const) {
++    const { aktor } = await inloggad(yta);
++    const webb = som('webb');
++    const [last, fri] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
++    const pagar = iSkrivning(webb, async (tx) => {
++      await lasOmAktor(tx, aktor);
++      last.resolve();
++      await fri.promise;
++    });
++    await last.promise;
++    const utloggning = iSkrivning(webb, async (tx) => {
++      await lasKontoEnsamt(tx, aktor.kontoId.toUpperCase());
++      await stangSessioner(tx, { kontoId: aktor.kontoId });
++    });
++    await nagonVantar();
++    const nasta = iSkrivning(webb, (tx) => lasOmAktor(tx, aktor)).then(() => 'gick före', (fel: { kod?: string }) => fel.kod);
++    // Går kommandot före är det klart nu. Annars står två i kö.
++    await Promise.race([nasta, nagonVantar(2)]);
++    fri.resolve();
++    await Promise.all([pagar, utloggning]);
++    assert.equal(await nasta, 'ej_inloggad', yta);
++  }
++});
++
+ test('bara en aktör som är omläst i samma transaktion släpps igenom', async () => {
+   const aktor = await scout();
+   const webb = som('webb');

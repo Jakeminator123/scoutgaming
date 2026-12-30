@@ -1,0 +1,22 @@
+{
+  "fynd": [
+    {
+      "id": "granser-1",
+      "allvar": 4,
+      "fil": "grund/bolag/medlemmar.ts",
+      "rad": 99,
+      "vad": "En inbjudan som har gått ut väcks till liv av ett annat bolags inbjudan. aktiveraMedlemskap aktiverar alla kontots rader med status invited, hur gamla de än är och vilket bolag länken än kom från. Bjuder bolag A in en person som administratör och länken går ut, och bolag B långt senare bjuder in samma adress som läsare, blir personen aktiv administratör i A när B:s länk används. Varken A eller Scout kan hindra det: sattMedlemslage och bytMedlemsroll nekar en rad som är invited, och ingen annan funktion tar bort den. Risk 6 i plan.md säger att skyddet mot en inbjudan till fel adress är att länken slutar gälla efter 72 timmar. Det stämmer inte. Den gamla koden förnyade aldrig länken åt ett annat bolag, så där var den utgångna inbjudan verkligen slut.",
+      "bevis": "Provat som rollen webb mot fixturen: Scout anropar bjudIn i bolag A med rollen admin, account_tokens.expires_at sätts 90 dagar bakåt, A:s länk ger saknas. Scout försöker sattMedlemslage suspended och bytMedlemsroll i A: båda ger nekad. Bolag B:s administratör anropar bjudIn med rollen member, och valjLosenord med B:s länk ger 200. Medlemsraderna efteråt: bolag-a admin active, bolag-b member active. Koden: medlemmar.ts rad 97-100 har bara villkoren account_id och status invited, team.ts rad 121 med fran active eller suspended nekar en inbjuden rad, och fornyaInbjudan i grund/konton/lank.ts ger en ny länk utan att se vilka rader som är gamla.",
+      "forslag": "Aktivera bara de rader vars senaste inbjudan fortfarande gäller. Det går utan ny migrering: kräv en journalrad för samma bolag och konto med member.invited eller account.link_sent som är yngre än länkens 72 timmar (webb får läsa journalen, och indexet journal_subject täcker frågan). En rad som inte följer med ligger kvar som invited på ett klart konto, så bjudIn ska då aktivera den i stället för att svara finns. Låt dessutom avstang gälla en inbjuden rad, så att bolaget och Scout kan dra tillbaka en inbjudan. Prov: samma förlopp som i beviset, och A:s rad ska inte bli aktiv."
+    },
+    {
+      "id": "granser-2",
+      "allvar": 4,
+      "fil": "grund/konton/aktor.ts",
+      "rad": 54,
+      "vad": "En återkallelse kan hållas borta av sessionen som den ska stänga. Teamkommandona låser aktörens konto med FOR SHARE, och nya delade lås går före den som väntar på det ensamma. Med åtta samtidiga kommandon på samma konto väntar utloggningen, bytet av lösenord och borttagningen av ett Scoutkonto tills databasens tidsgräns tar dem, och under tiden går nya kommandon igenom. Ledarens gräns är en sekund. Rättningen (transaktionslås klass 5 per konto före radlåset) står i kvittona men finns inte i koden, varken här eller på main. Går bolag in utan den finns de kommandon som gör det möjligt.",
+      "bevis": "Mätt på nytt mot riktig PostgreSQL med åtta bolag, åtta slingor med sattMedlemslage och loggaUt för samma Scoutkonto. Utan rättning, två körningar med fyra varv var: 302, 242, 18 och 15 046 ms, sedan 346, 14 395, 16 515 och 2 143 ms. Varvet på 15 046 ms svarade 503, och 5 723 kommandon gick igenom efter att utloggningen hade börjat. Med de två raderna ur del-bolagets-floden.json i en kopia: 171, 19, 28, 21, 15 och 23 ms, alla 200. Ordet advisory saknas i grund/konton/aktor.ts och grund/konton/konto.ts.",
+      "forslag": "Lägg in de två raderna ur hopsattning.json (lasOmAktor i aktor.ts och lasKontoEnsamt i konto.ts) och raden i grund/konton/LAS-MIG.md i samma commit som fornyaInbjudan, alltså före bolagens commit. Kör sedan grund/konton och grund/bolag tillsammans."
+    }
+  ]
+}

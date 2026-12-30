@@ -1,9 +1,8 @@
-// Journalen: den slutna listan över handlingar, skriva och läsa.
-// Signaturer ur förberedelsen: varje funktion kastar tills delen är skriven. Del D skriver koden.
-import type { Tx } from '@scout/grund-databas';
-import type { Aktor, Journalskrivare } from '@scout/grund-konton';
+// Journalen: den slutna listan över handlingar, och att skriva en rad. Läsningen ligger i journallasning.ts.
+import { kanoniskJson } from '@scout/grund-databas';
+import { type Journalrad, type Journalskrivare, kravOmlast } from '@scout/grund-konton';
 import { BolagsFel } from './fel.ts';
-import type { Handling, Journalpost } from './typer.ts';
+import type { Handling } from './typer.ts';
 
 /** En ny handling utan rad är ett typfel. account.create skrivs av 002-forsta-konto.sql. */
 const HANDLINGAR: Readonly<Record<Handling, true>> = {
@@ -42,15 +41,32 @@ const HANDLINGAR: Readonly<Record<Handling, true>> = {
 
 export const JOURNALHANDLINGAR: readonly Handling[] = Object.freeze(Object.keys(HANDLINGAR) as Handling[]);
 
-/** En okänd handling kastar. */
-export const skrivJournal: Journalskrivare = (_tx, _rad) => {
-  throw new BolagsFel('lagring');
+/** Vem som handlade. Tabellen har ingen kolumn för det, så det står i detaljerna. */
+function avsandare({ aktor }: Journalrad): object {
+  return aktor.slag === 'scout' ? { slag: aktor.slag, roll: aktor.roll, vy: aktor.vy } : { slag: aktor.slag };
+}
+
+/**
+ * Den enda som skriver i journalen från koden. En okänd handling, ett trasigt requestId och en aktör som inte är omläst
+ * i transaktionen är fel i koden och kastar. Den som väljer lösenord med en länk kan bara aktivera medlemskap.
+ */
+export const skrivJournal: Journalskrivare = async (tx, rad) => {
+  const { aktor, handling } = rad;
+  if (!Object.hasOwn(HANDLINGAR, handling) || !UUID.test(rad.requestId)) throw new BolagsFel('lagring');
+  if (aktor.slag !== 'lank') kravOmlast(tx, aktor);
+  else if (handling !== 'member.activated') throw new BolagsFel('lagring');
+  // av läggs sist, så att anroparen aldrig kan skriva över den.
+  const detalj = kanoniskJson({ ...rad.detalj, av: avsandare(rad) });
+  // Utan RETURNING: rollen studio får lägga till rader men inte läsa dem.
+  await tx.query(
+    `INSERT INTO identity.journal
+       (operator_id, actor_id, action, subject_kind, subject_id, revision_before, revision_after, detail, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [rad.operatorId, aktor.kontoId, handling, rad.slag, rad.id, rad.fore, rad.efter, detalj, rad.requestId],
+  );
 };
 
-export function lasJournal(
-  _tx: Tx,
-  _aktor: Aktor,
-  _u: { operatorId: string | null; urval: 'allt' | 'publiceringar'; antal?: number; fore?: number },
-): Promise<{ rader: readonly Journalpost[]; nasta: number | null }> {
-  throw new BolagsFel('lagring');
-}
+// Inre -----------------------------------------------------------------------------------------------------------
+
+/** Ett annat värde hade gett ett databasfel, och det fäller hela transaktionen. */
+export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

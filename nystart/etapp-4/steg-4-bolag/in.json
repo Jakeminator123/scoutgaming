@@ -1,0 +1,30 @@
+{
+  "steg": "4, bolag",
+  "bas": "bc88f1904",
+  "ledaren_lade_in": [
+    "konton-tillagg.diff.txt i grund/konton: fornyaInbjudan, och rollen chief utan konto.bjud_in och konto.roll.",
+    "konton-kolas.diff.txt i grund/konton: kontots lås före kontots rad. Låsklassen är 8, inte 7 som i rättarens kvitton: klass 7 tas av databasfil 060 (etapp 5 F6), som byggs samtidigt. Filen i den här mappen är ändrad till 8.",
+    "planbok-ordning.diff.txt i grund/planbok: lasOmAktor före sattSpelarstatus, i kommentaren och i provet.",
+    "Dokumenten: dorrar.md avsnitt 3.3 (rad 7 och 8, spärren, kontots lås, klassernas lista), plan-3.md, plan-5-3.md, dorrar-5.md och grund/databas/LAS-MIG.md."
+  ],
+  "granskning_av_laset": {
+    "vem": "En granskare, bara läsning, 30 december.",
+    "utfall": "Inget dödläge. Ett fynd, allvar 3: inloggningen tog bara radlåset, så nya inloggningar kunde gå före en utloggning eller ett lösenordsbyte som väntar. Granskaren läste sig till det och mätte det inte.",
+    "rattat": "utfardaSession tar kontots lås delat före raden. Nytt prov i grund/konton/prov/aktor.test.ts: en ny inloggning ställer sig bakom utloggningen som redan väntar. Utan låset faller provet: ordningen blir inloggning, utloggning.",
+    "inte_rattat": [
+      "Allvar 2: toUpperCase() i provet av kommandot gör ingenting, eftersom fixturens konto-id bara har siffror. toLowerCase() i lasKontoEnsamt är alltså inte prövad.",
+      "Allvar 2: sattSpelarlosenord låser målkontot före rollprövningen. Två administratörer som skickar varandras id kan få 40P01, som går att försöka om. Fanns före steget."
+    ]
+  },
+  "korningar": [
+    "node prov/databas/kor.ts grund/konton grund/bolag grund/planbok: 448 av 448 i 49 filer.",
+    "node verktyg/prov.ts för grund/bolag, grund/konton och grund/planbok, före den sista rättningen: 106, 211 och 130 gröna.",
+    "typer, lint, granser, form och verktyg/repo.ts: gröna i commit-hooken.",
+    "Hela npm run kontroll kördes av slutkontrollen före flytten till main (grön, 662 databasprov) och körs av CI efter den."
+  ],
+  "kvar": [
+    "Spelarens utloggning tar inte kontots lås. Mäts i steg 8.",
+    "Raden för klass 7 i dorrar.md gäller först när databasfil 060 är inne.",
+    "Databasproven tog 454 av 540 sekunder lokalt under hård last. Jobbet databas i CI delas innan det når sitt tak."
+  ]
+}

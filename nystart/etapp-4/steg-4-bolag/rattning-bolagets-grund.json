@@ -1,0 +1,119 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-2",
+      "hur": "grund/bolag/journallasning.ts: urvalet publiceringar ger aktorId null, för alla som läser det. Den som har journal.lasa ser vem i urvalet allt. grund/bolag/prov/journal.test.ts jämför nu hela raden i stället för fyra fält. Provet faller när aktorId följer med igen. Typen Journalpost.aktorId i typer.ts är inte min: se till_slutkontrollen, nr 1."
+    },
+    {
+      "id": "granser:granser-1",
+      "hur": "grund/bolag/medlemmar.ts, aktiveraMedlemskap: en inbjuden rad aktiveras bara när dess egen tid inte har gått ut. Tiden räknas från radens created_at eller från den senaste account.link_sent för samma bolag och konto, och är länkens 72 timmar och en timme till. created_at används i stället för journalraden member.invited: de skrivs i samma transaktion, och webb får inte ändra created_at. Ingen migrering och ingen ny rättighet. Två nya prov i grund/bolag/prov/medlemmar.test.ts: förloppet i beviset (bolag A:s rad blir kvar som invited, bolag B:s blir active), och gränsfallen. Åtta ändringar i en kopia utanför Git, var för sig: ingen tid, 74 och 72 timmar, alla bolags länkar, alla personers länkar, alla handlingar i journalen, ny länk räknas inte, och aktorId ut igen. Alla fällde minst ett prov. Provet kräver också att länkens tid i grund/konton ryms i radens, så att de två inte kan glida isär. Att bjudIn aktiverar en rad som blev kvar, och att en inbjudan går att dra tillbaka, ligger i team.ts: se till_slutkontrollen, nr 2."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    {
+      "nr": 1,
+      "varfor": "Typen säger fortfarande att aktorId alltid är en text. Koden ger null i urvalet publiceringar.",
+      "andringar": [
+        {
+          "fil": "grund/bolag/typer.ts",
+          "byt": "  aktorId: string;\n",
+          "mot": "  /** null i urvalet publiceringar. */\n  aktorId: string | null;\n"
+        }
+      ]
+    },
+    {
+      "nr": 2,
+      "varfor": "Behövs för granser-1. Utan ändringen svarar bjudIn finns för ett klart konto vars inbjudan gick ut, och bolaget kan då varken släppa in eller stänga av personen. Ändringen låter också bolaget och Scout dra tillbaka en öppen inbjudan. En återkallad inbjudan som släpps in igen utan lösenord får en ny länk. Prövad i en kopia med nr 1: typkontrollen är grön, och proven i team, medlemmar, aktivering, journalfel, krav och matris är gröna (66 fall). Utan ändringen i team.ts faller det nya provet och provet av listan. Varje text under byt fanns exakt en gång när kvittot skrevs.",
+      "andringar": [
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "  // Ett nej rullar tillbaka transaktionen, så den gamla länken gäller då fortfarande.\n  if (lank === null || medlem.lage !== 'invited' || medlem.roll !== roll) throw new BolagsFel('finns');\n",
+          "mot": "  // Ett nej rullar tillbaka transaktionen, så den gamla länken gäller då fortfarande. En återkallad inbjudan som är\n  // insläppt igen står som active utan lösenord, och behöver också en ny länk.\n  const oppen = medlem.lage === 'invited' || (lank !== null && medlem.lage === 'active');\n  if (!oppen || medlem.roll !== roll) throw new BolagsFel('finns');\n  if (lank === null) {\n    // Inbjudan hann gå ut innan personen valde lösenord med ett annat bolags länk. Nu blir hon medlem direkt.\n    const efter = await andraMedlem(tx, { ...medlem, operatorId }, { lage: 'active' });\n    await skrivJournal(tx, {\n      ...gemensamt, handling: 'member.added', slag: 'member', id: konto.id, fore: medlem.revision, efter: efter.revision, detalj,\n    });\n    return null;\n  }\n"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "/** Bara en aktiv medlem stängs av, och bara en avstängd släpps in. */",
+          "mot": "/** En aktiv eller inbjuden medlem stängs av, så att en inbjudan går att dra tillbaka. Bara en avstängd släpps in. */"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "handling: 'roll', nyRoll: roll, fran: 'active', till",
+          "mot": "handling: 'roll', nyRoll: roll, fran: ['active'], till"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "{ handling: 'avstang', fran: 'active', journal",
+          "mot": "{ handling: 'avstang', fran: ['active', 'invited'], journal"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "{ handling: 'slapp_in', fran: 'suspended', journal",
+          "mot": "{ handling: 'slapp_in', fran: ['suspended'], journal"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "  /** Läget som medlemmen måste ha. */\n  fran: Medlem['lage'];",
+          "mot": "  /** Lägena som medlemmen får ha. */\n  fran: readonly Medlem['lage'][];"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "if (fore.lage !== a.fran) throw",
+          "mot": "if (!a.fran.includes(fore.lage)) throw"
+        },
+        {
+          "fil": "grund/bolag/team.ts",
+          "byt": "invited: [], active: ['roll', 'avstang']",
+          "mot": "invited: ['avstang'], active: ['roll', 'avstang']"
+        },
+        {
+          "fil": "grund/bolag/prov/team.test.ts",
+          "byt": "['Inbjuden', 'member', 'invited', 1, []]",
+          "mot": "['Inbjuden', 'member', 'invited', 1, ['avstang']]"
+        },
+        {
+          "fil": "grund/bolag/prov/team.test.ts",
+          "byt": "  // En inbjuden har inget läge att ändra än.\n",
+          "mot": "  // En inbjuden byter inte roll och släpps inte in. Att dra tillbaka inbjudan provas för sig.\n"
+        },
+        {
+          "fil": "grund/bolag/prov/team.test.ts",
+          "byt": "  await assert.rejects(satt(chef, { kontoId: inbjuden }, 'suspended'), { kod: 'nekad' });\n",
+          "mot": ""
+        },
+        {
+          "fil": "grund/bolag/prov/team.test.ts",
+          "byt": "// partner-admin-workspace:279, partner-team-api:310\n",
+          "mot": "test('bjudIn: en inbjudan som gick ut blir medlemskap när kontot är klart, och en återkallad inbjudan väcks inte', async (t) => {\n  const v = await varld(t);\n  const [chef, admin] = [await chefen(v), await administratoren(v)];\n  // Personen är klar genom ett annat bolag. Raden i bolag A blev kvar.\n  const kontoId = await nyttKonto(v, 'klart@bolag.example');\n  await v.admin.query(\"INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'member', 'invited')\", [A, kontoId]);\n  const bjud = (vem: ScoutAktor | BolagsAktor, epost: string, roll: Bolagsroll = 'member'): Promise<Brev | null> =>\n    skriver(v, (tx) => bjudIn(tx, vem, { operatorId: A, epost, roll, requestId }));\n  const satt = (kontoId: string, expectedRevision: number, lage: 'active' | 'suspended'): Promise<Medlem> =>\n    skriver(v, (tx) => sattMedlemslage(tx, admin, { operatorId: A, kontoId, lage, expectedRevision, requestId }));\n  await assert.rejects(bjud(chef, 'klart@bolag.example', 'admin'), { kod: 'finns' });\n  assert.equal(await bjud(admin, 'klart@bolag.example'), null);\n  assert.deepEqual(await rad(v, A, kontoId), ['member', 'active', 2]);\n  assert.deepEqual(await nyaRader(v), [\n    ['member.added', A, aAdmin, 'member', kontoId, 1, 2, { roll: 'member', epost: 'k***@bolag.example', av: AV_BOLAG }],\n  ]);\n  await assert.rejects(bjud(admin, 'klart@bolag.example'), { kod: 'finns' });\n\n  // En öppen inbjudan dras tillbaka. Länken väljer då ett lösenord men ger inget medlemskap.\n  const brev = (await bjud(admin, 'oppen@bolag.example'))!;\n  const oppen = (await kontoFor(v, 'oppen@bolag.example'))!;\n  assert.deepEqual((await satt(oppen, 1, 'suspended')).far, ['slapp_in']);\n  await assert.rejects(bjud(admin, 'oppen@bolag.example'), { kod: 'finns' });\n  // Insläppt utan lösenord: en ny länk går att få.\n  assert.equal((await satt(oppen, 2, 'active')).lage, 'active');\n  const ny = (await bjud(admin, 'oppen@bolag.example'))!;\n  assert.notEqual(ny.lank, brev.lank);\n  await satt(oppen, 3, 'suspended');\n  await valjLosenord(v.app, { nyckel: ny.lank, losenord: 'personens eget provord', begaran: new Request(`${URSPRUNG}/api/prov`, { method: 'POST' }) });\n  assert.deepEqual(await rad(v, A, oppen), ['member', 'suspended', 4]);\n});\n\n// partner-admin-workspace:279, partner-team-api:310\n"
+        },
+        {
+          "fil": "grund/bolag/prov/team.test.ts",
+          "byt": "lasTeam, sattMedlemslage } from '../index.ts'",
+          "mot": "lasTeam, sattMedlemslage, valjLosenord } from '../index.ts'"
+        }
+      ]
+    },
+    {
+      "nr": 3,
+      "varfor": "Reglerna i grund/bolag/LAS-MIG.md, som inte är min.",
+      "andringar": [
+        {
+          "fil": "grund/bolag/LAS-MIG.md",
+          "efter_raden_som_borjar": "- `valjLosenord` är den enda vägen",
+          "ny_rad": "- **En inbjudan gäller i 72 timmar, räknat för varje bolag.** Kontot har en enda länk, och den kan komma från ett annat bolag. `aktiveraMedlemskap` hoppar därför över en rad vars egen inbjudan har gått ut. Bjuder bolaget in igen blir personen medlem direkt. En öppen inbjudan dras tillbaka med `sattMedlemslage`."
+        },
+        {
+          "fil": "grund/bolag/LAS-MIG.md",
+          "byt": "- Läsaren ser bara publiceringar, utan detaljer.",
+          "mot": "- Läsaren ser bara publiceringar, utan detaljer och utan vem som publicerade: `aktorId` är `null` i det urvalet, för alla."
+        }
+      ]
+    },
+    {
+      "nr": 4,
+      "varfor": "plan.md följer inte med. Avsnitt 3.7: publiceringar ger också aktorId null. Avsnitt 3.6: aktiveringen tar bara inbjudningar som gäller, och raderna Klart och Öppen inbjudan i tabellen för bjudIn ändras som nr 2. Avsnitt 9: risk 6 stämmer nu, eftersom ett annat bolags länk inte väcker en utgången inbjudan. Raden Att dra tillbaka en öppen inbjudan under Lämnas vidare går bort med nr 2."
+    },
+    "Kört i arbetskopian: node prov/databas/kor.ts grund/bolag (105 av 105 gröna, med de andra rättarnas ändringar så långt de hade kommit) och node verktyg/prov.ts grund/bolag, npm run typer, lint, granser och form, alla gröna.",
+    "I en av körningarna i kopian, på en hårt belastad maskin, föll ett prov av bolagslåset i bolag.test.ts när dess databas skulle tas bort (Connection terminated due to connection timeout i prov/databas/mall.ts). Provets egna påståenden gick igenom, och det var grönt i de andra körningarna."
+  ]
+}
