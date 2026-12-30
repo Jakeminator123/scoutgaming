@@ -31,8 +31,9 @@ Tills etapp 8 gäller också [protokollet](nystart/PROTOKOLL.md) och [målbilden
 ## Leverans
 
 - En PR går mot `main` från en gren `jakob/*`.
-- Varje PR får en granskning.
+- Varje PR får en granskning. Den automatiska granskaren räknas när den har granskat PR:ens senaste commit och inga fynd är olösta. Efter en ny push ber du om en ny med kommentaren `@codex review`.
 - En PR mergas när checkarna `CI` och `Foreign branch guard` är gröna, med `gh pr merge <nr> --merge --match-head-commit <sha>`. Då mergas exakt den commit som provades.
+- `node verktyg/merga.ts <nr> <sha>` gör det åt dig: den väntar på checkarna och granskningen, mergar exakt den commiten och stannar vid en röd check eller ett olöst fynd.
 - En agent går aldrig förbi en check: aldrig `--admin`, aldrig `--no-verify` och ingen tvingad push. GitHub stoppar inte ägarens konto, så regeln måste följas av den som kör.
 - I nuläget tas bara PR:er emot som är öppnade och pushade från ägarens konto.
 - En merge till `main` rullar ut webben och realtidskanalen av sig själv. All annan utrullning, radering och ändring i molnet kräver ägarens ja.
