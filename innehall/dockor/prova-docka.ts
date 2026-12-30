@@ -20,7 +20,7 @@ import { forScen, loadFigure, poseOfFrame, type Figure } from '@scout/innehall-r
 import type { Ankare, Rorelse, Spar } from '@scout/innehall-rorelser/format';
 import { flyttaKort } from '@scout/innehall-rorelser/harled';
 import { provaRorelse } from '@scout/innehall-rorelser/kontroll';
-import { ankarversion, type Lista, type Mal, type Rad } from '@scout/innehall-rorelser/paket/format';
+import { ankarversion, namnlisttext, type Lista, type Mal, type Rad } from '@scout/innehall-rorelser/paket/format';
 import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { lasSpar, type Paketspar } from '@scout/innehall-rorelser/paket/spar';
@@ -416,7 +416,9 @@ export async function provaDocka({ docka, paket, ut, namnlista }: Val, { basdock
   let uttryck: RegExp[] = [];
   const nekat = (mening: string): Svar => ({ rader: [mening, skrivet ? 'Det kan ligga filer i mappen för utdata. De är inte mätta.' : 'Inget är skrivet.'], kod: 2 });
   try {
-    uttryck = lasNamnlista(readFileSync(utanforGit(namnlista, 'Namnlistan'), 'utf8'));
+    const text = namnlisttext(readFileSync(utanforGit(namnlista, 'Namnlistan')));
+    if (text === null) throw new Nekat('Namnlistan är inte hel text i UTF-8. Spara om den som UTF-8.');
+    uttryck = lasNamnlista(text);
     const utmapp = utanforGit(ut, 'Mappen för utdata');
     if (inomMapp(riktig(paket), utmapp)) throw new Nekat('Mappen för utdata ligger i paketet. Välj en annan mapp.');
     steg = 'att läsa dockan';

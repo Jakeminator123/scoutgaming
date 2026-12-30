@@ -1,5 +1,5 @@
 // Paketlistans och kvittots format, och de tre räkningar som listan bygger på: vilka fält en ruta har, en ställnings version
-// och ett segments rutavtryck.
+// och ett segments rutavtryck. Här står också hur namnlistans fil läses, för intaget och mätningen av dockan läser samma lista.
 //
 // Här finns inget som pekar tillbaka in i paketet: inga id:n, filnamn eller bildnummer. Filen läser node:crypto, så kod i
 // webbläsaren hämtar bara typerna härifrån.
@@ -103,6 +103,19 @@ export type Kvitto = {
 
 /** Teckenregeln för varje sträng ur paketet som skrivs i listan eller kvittot. */
 export const foljerTeckenregeln = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(v);
+
+/**
+ * Namnlistans fil som text, eller null när den inte är hel text i UTF-8. En annan teckenkodning får aldrig godtas: då träffar
+ * raderna inget, och listan ser ändå ut att ha körts. UTF-16 med bara a till z är giltig UTF-8, men har nolltecken.
+ */
+export function namnlisttext(fil: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(fil);
+    return text.includes('\0') ? null : text;
+  } catch {
+    return null;
+  }
+}
 
 /** Vilka fält en ruta bar, som `R.s` eller `card.c`: de som formatet har, och de som lämnades. */
 export type Sedda = { readonly med: Set<string>; readonly utan: Set<string> };

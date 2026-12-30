@@ -9,7 +9,7 @@
 // ger bara steget och felets klass. Allt räknas ut i minnet innan något skrivs. Paketets mapp ändras aldrig.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { foljerTeckenregeln, type Kvitto, type Lista, type Mal, type Rad } from './paket/format.ts';
+import { foljerTeckenregeln, namnlisttext, type Kvitto, type Lista, type Mal, type Rad } from './paket/format.ts';
 import { provaPaket } from './paket/kontroll.ts';
 import { lasPaket, Paketfel, type Paket } from './paket/las.ts';
 import { raderUr } from './paket/rader.ts';
@@ -262,7 +262,11 @@ export async function taIn(mapp: string, { namnlista, skriv = false, listfil = L
   let steg = 'att läsa namnlistan';
   let uttryck: RegExp[] | null = null;
   try {
-    if (namnlista !== undefined) uttryck = lasNamnlista(readFileSync(namnlista, 'utf8'));
+    if (namnlista !== undefined) {
+      const text = namnlisttext(readFileSync(namnlista));
+      if (text === null) throw new Nekat('Namnlistan är inte hel text i UTF-8. Spara om den som UTF-8.');
+      uttryck = lasNamnlista(text);
+    }
     steg = 'att läsa paketet';
     const paket = await lasPaket(mapp);
     steg = 'att pröva paketet';
