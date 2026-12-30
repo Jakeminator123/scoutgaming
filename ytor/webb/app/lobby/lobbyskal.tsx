@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Bordsbild } from '../../delar/bordsbild.tsx';
 import type { Huvudlage } from '../../delar/spelare.ts';
 import { Spelarhuvud } from '../../delar/spelarhuvud.tsx';
+import { Utloggning } from '../../delar/utloggning.tsx';
 import { entre } from '../../texter/spelare/entre.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
 import type { Sprak } from '../../texter/sprak.ts';
@@ -36,7 +37,7 @@ function Ram({ children, klar = false, ...huvud }: Skalval & { klar?: boolean; c
         <div className="absolute inset-0 bg-linear-to-t from-bakgrund from-30% via-bakgrund/75 via-60% to-bakgrund/20 lg:from-4% lg:via-bakgrund/50 lg:via-40% lg:to-bakgrund/30" />
         <div className="absolute inset-0 hidden bg-linear-to-r from-bakgrund via-bakgrund/75 via-35% to-transparent to-75% lg:block" />
       </div>
-      <Spelarhuvud {...huvud} />
+      <Spelarhuvud {...huvud} loggaUt={<Utloggning yta="player" sprak={sprak} />} />
       <main className="flex w-full flex-1 flex-col gap-8 px-kant pb-6 sm:pb-8">{children}</main>
       <Sidfot bred>{lobby[sprak].sidfot}</Sidfot>
     </div>

@@ -445,7 +445,7 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   await felfri();
 });
 
-test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som inte finns', async (t) => {
+test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som inte finns, och kan logga ut', async (t) => {
   const { sida, fel } = await iChrome(t);
   await loggaInSpelaren(sida, igang);
   await sida.goto(`${adress}/lobby`);
@@ -453,6 +453,8 @@ test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som i
   assert.match(huvudet, /Spelare A1 .*1 000,00 kr/);
   assert.doesNotMatch(huvudet, /Logga in/);
   assert.doesNotMatch(await sida.content(), /Profil|Historik/);
+  await loggaUt(sida);
+  assert.deepEqual(await kaknamn(sida), []);
   assert.deepEqual(utanAvbrutna(fel), []);
 });
 

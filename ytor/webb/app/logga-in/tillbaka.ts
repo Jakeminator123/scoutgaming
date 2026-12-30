@@ -3,7 +3,7 @@ import { arBolagsslug } from '@scout/grund-bolag/slug';
 import type { Vy, Yta } from '@scout/grund-konton/regler';
 import { lasSpeladress, speladress } from '@scout/grund-publicering/adress';
 import { hittaSida } from '../../adress.ts';
-import { SIDOR, type Sidrad } from '../../sidor.ts';
+import { SIDOR, type Sidrad, type Sidvag } from '../../sidor.ts';
 
 /** Ett konto på sin yta. vyer är tom för alla utom Scout. */
 export type Inloggad = { yta: Yta; vyer: readonly Vy[] };
@@ -12,6 +12,7 @@ export type Lage = { slag: 'stangt' } | { slag: 'vidare'; till: string } | { sla
 const RADER: readonly Sidrad[] = SIDOR;
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: '/studio' };
 const LANGST = 1000;
+const SPELBORDET: Sidvag = '/[bolag]/[spel]/[spelbord]';
 
 const byggd = (vag: string): boolean => RADER.some((rad) => rad.vag === vag && !rad.kommer);
 const under = (vag: string, rot: string): boolean => vag === rot || vag.startsWith(`${rot}/`);
@@ -38,7 +39,7 @@ export function avgorLage({ klar, till, inne }: { klar: boolean; till: string | 
   const skydd = mal?.skydd ?? 'oppen';
   const vem = skydd === 'oppen' ? inne[0] : inne.find(({ yta }) => yta === skydd.yta);
   const vidare = vem && landning(vem, till);
-  // Startsidan har varken namn eller Logga ut. Där hade spelaren fastnat, så tills lobbyn finns visas formuläret.
+  // Startsidan har varken namn eller Logga ut. Där hade den inloggade fastnat, så ingen skickas dit.
   return vidare && vidare !== '/' ? { slag: 'vidare', till: vidare } : { slag: 'formular' };
 }
 
@@ -57,14 +58,14 @@ function lasMal(till: string | null): Mal | null {
   const namn = [...new URLSearchParams(delning < 0 ? '' : till.slice(delning + 1)).keys()];
   if (new Set(namn).size !== namn.length) return null;
 
-  const sida = hittaSida(till);
-  if (sida) {
-    const { rad, adress } = sida;
-    const bolag = rad.vag.split('/').indexOf('[bolag]');
-    return rad.kommer || (bolag >= 0 && !arBolagsslug(stig.split('/')[bolag])) ? null : { vag: rad.vag, skydd: rad.skydd, adress };
-  }
+  // Spelbordet prövas av publiceringen, som också känner spelen. Raden i listan räcker inte, varken före eller efter att sidan finns.
   const bord = lasSpeladress(stig);
-  return bord && { vag: stig, skydd: { yta: 'player' }, adress: speladress(bord) };
+  if (bord) return { vag: SPELBORDET, skydd: { yta: 'player' }, adress: speladress(bord) };
+  const sida = hittaSida(till);
+  if (!sida || sida.rad.kommer || sida.rad.vag === SPELBORDET) return null;
+  const { rad, adress } = sida;
+  const bolag = rad.vag.split('/').indexOf('[bolag]');
+  return bolag >= 0 && !arBolagsslug(stig.split('/')[bolag]) ? null : { vag: rad.vag, skydd: rad.skydd, adress };
 }
 
 function farGa({ yta, vyer }: Inloggad, { vag, skydd }: Mal): boolean {

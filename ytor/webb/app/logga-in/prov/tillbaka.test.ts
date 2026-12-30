@@ -29,6 +29,9 @@ test('återvägen går till sidan som kontot får se, byggd ur listan', () => {
     ['operator', '/spelbolag/provbolaget?nyckel=x', '/spelbolag/provbolaget'],
     ['player', '/provbolaget/blackjack/kvallsbordet', '/provbolaget/blackjack/kvallsbordet'],
     ['player', '/provbolaget/blackjack/kvallsbordet?nyckel=x', '/provbolaget/blackjack/kvallsbordet'],
+    // Lobbyerna, med valet kvar.
+    ['player', '/lobby?bolag=provbolaget&bord=kvallsbordet', '/lobby?bolag=provbolaget&bord=kvallsbordet'],
+    ['player', '/provbolaget?bord=kvallsbordet&nyckel=x', '/provbolaget?bord=kvallsbordet'],
   ];
   for (const [roll, till, vantat] of fall) assert.equal(landning(konto(roll), till), vantat, `${roll} ${till}`);
 });
@@ -71,6 +74,8 @@ test('en annan ytas sida, eller en vy som kontot saknar, ger kontots start', () 
     ['/spelbolag', ['operator']],
     ['/spelbolag/provbolaget', ['operator']],
     ['/provbolaget/blackjack/kvallsbordet', ['player']],
+    ['/lobby', ['player']],
+    ['/provbolaget', ['player']],
   ];
   for (const [till, far] of sidor) {
     for (const roll of ROLLER) assert.equal(landning(konto(roll), till), far.includes(roll) ? till : STARTER[roll], `${roll} ${till}`);

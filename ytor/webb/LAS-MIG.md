@@ -55,7 +55,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 | Scout med flera vyer | `/logga-in/roll`. Kortet *Utvecklare* är märkt *Kommer* tills studion finns |
 | Scout med en vy | Direkt till vyn om den är byggd, annars rollvalet med ett enda kort |
 | Bolag | `/spelbolag`: ett bolag går direkt till `/spelbolag/<bolag>`, flera ger en lista, och inget ger *Du har inte tillgång* |
-| Spelare | Lobbyn |
+| Spelare | Lobbyn. Där står namnet, saldot och *Logga ut* |
 
 - Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan och spelbordens adresser.
 - **Medlemskapet prövas på servern vid varje sidladdning.** `/spelbolag` läser `minaBolag`, och `/spelbolag/[bolag]` läser `bolagBakom` i `skyddadSida`s tredje argument. Varje ny sida under `[bolag]` gör likadant, med rätten som sidan kräver. Ett bolag som inte finns och ett som är någon annans ger samma svar. Bygg aldrig en egen prövning.
@@ -78,13 +78,13 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `steg.tsx`, `last-steg.tsx` | Stegen i Scouts lobby. Det låsta säger vad som ska väljas först, och är ingen länk |
 | `bolagslista.tsx`, `spelbordslista.tsx`, `ditt-val.tsx` | Korten, och *Ditt val* längst ner när ett spelbord är valt |
 
-- **Ett val är en vanlig länk.** Allt ritas på servern, så bakåtknappen och en delad länk fungerar, och lobbyn har ingen egen kod i webbläsaren.
+- **Ett val är en vanlig länk.** Allt ritas på servern, så bakåtknappen och en delad länk fungerar, och den enda egna koden i webbläsaren är *Logga ut*.
 - **Ett enda val är förvalt,** men startar aldrig spelet. Pekar adressen på något som inte finns väljs inget i stället.
 - **Tomt, fel, trasig länk och stängd är fyra olika besked.** Går en läsning sönder visas aldrig en halv lista. Saknas en inställning är `/lobby` *inte öppen än*, och `/<bolag>` svarar *Sidan finns inte*: då kan inget bolag ha en lobby.
 - **Ingen `loading.tsx` här.** Då skickas *Sidan finns inte* med 200 i stället för 404.
 - `Spelkort` utan `href` är bara en bild av kortet, till bolagets förhandsvisning. Färgen på bilden räknas ur spelbordets adress i `delar/bildton.ts`. Ingen person ritas.
 - En sida i `SIDOR` går alltid före ett bolag med samma namn.
-- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns.
+- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
 
 ## Inställningar
 
