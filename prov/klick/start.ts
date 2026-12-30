@@ -1,5 +1,5 @@
 // Allt på den egna datorn: node prov/klick/start.ts [--utan-bygge]
-// Bygger webben, startar en egen databas med ett provkonto och öppnar allt bakom en adress. Rör aldrig molnet.
+// Bygger webben, startar en egen databas med två provkonton och öppnar allt bakom en adress. Rör aldrig molnet.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
