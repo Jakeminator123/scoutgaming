@@ -26,7 +26,8 @@ export const HANDLINGAR: Readonly<Record<Handling, Handlingsrad>> = Object.freez
   svep: { ...UTAN_MAL, stadium: 'insatser', kravs: false },
   // Dealern vilar medan en spelare väljer, och går till skon för varje kort som spelaren tar.
   'till-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
-  'fran-skon': { ...UTAN_MAL, stadium: 'redo', kravs: true },
+  // Krävs inte: grundrundorna går att spela utan filmerna, för handen kommer hem från skon i slutet av andra filmer.
+  'fran-skon': { ...UTAN_MAL, stadium: 'redo', kravs: false },
   'vanta-vid-skon': { ...UTAN_MAL, stadium: 'redo', kravs: false },
   // Kortet ur skon till handbytet. Givarna till spelarna börjar där, så rundans första kort kräver draget. Ett överlapp drar nästa kort själv.
   'dra-kort': { ...UTAN_MAL, stadium: 'giv', kravs: true },

@@ -1,0 +1,29 @@
+{
+  "filer": [
+    "spel/blackjack/kontrakt/handlingar.ts",
+    "spel/blackjack/prov/handlingar.test.ts"
+  ],
+  "prov": { "fall": 203, "grona": 203, "roda": [] },
+  "andrat": "fran-skon har kravs falskt, med skälet i en kommentar vid raden. Facit i handlingar.test.ts följer med. Inget annat i kontraktet eller grafen är ändrat.",
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0",
+    "node verktyg/prov.ts spel/blackjack: slutkod 0, 203 fall, 203 gröna, inga överhoppade",
+    "node verktyg/prov.ts innehall/rorelser: slutkod 0, 131 fall, 131 gröna, inga överhoppade",
+    "npm run kontroll och npm run bygg är inte körda, enligt ledarens avgörande om last"
+  ],
+  "provat_att_falla": [
+    "Kontraktet ändrat men facit kvar: fallet om listans krav i handlingar.test.ts blev rött.",
+    "kravs falskt för en handling i taget, i minnet när filen lästes in: vila, till-skon, dra-kort, ge-kort, vand-kort och samla-in. Varje gång blev tre fall röda: facit i handlingar.test.ts, och i provrundor.test.ts både fallet att varje handling som provrundorna behöver har kravs sant och fallet som fäller ett falskt kravs."
+  ],
+  "avvikelser": [
+    "spel/blackjack/LAS-MIG.md är inte ändrad: den nämner inte fran-skon, och raderna om kravs stämmer fortfarande."
+  ],
+  "till_hopsattningen": [],
+  "till_ledaren": [
+    "Proven håller åt ett håll: en handling som grundrundorna behöver måste ha kravs sant. Att en handling med kravs sant också behövs prövas bara av facit i handlingar.test.ts. I dag är de två mängderna lika."
+  ]
+}
