@@ -180,6 +180,36 @@ test('en borttagen bild kommer inte tillbaka, och ett ändrat rum stoppar', asyn
   await assert.rejects(rummen({ rum: [andrat] }), { name: 'Stopp', message: 'Tredje provrummet: finns redan med annat innehåll. Det ändrades inte.' });
 });
 
+test('en ny bild i listan på ett rum som redan är inlagt stoppar, och med ett nytt id läggs den in', async (t) => {
+  const { pool, filer, laggBild, rummen } = await start(t);
+  await rummen();
+  for (const [gammalt, slut, bredd] of [[STORT, 'jpeg', 2100], [LITET, 'png', 64]] as const) {
+    const { id, namn } = gammalt.rum;
+    const fore = await allt(pool, filer);
+    const { rum: { sha256 }, innehall } = await provrum(id, namn, slut, bredd, '#663399');
+    // Allt annat om rummet är som förut. Bara bilden är ny, både i listan och i mappen.
+    const nytt: Provrum = { rum: { ...gammalt.rum, sha256 }, innehall };
+    await laggBild(nytt);
+    const stopp = { name: 'Stopp', message: `${namn}: finns redan med annat innehåll. Det ändrades inte.` };
+    await assert.rejects(rummen({ rum: [nytt.rum] }), stopp);
+    // Det syns också utan mappen, och när den gamla filen är borta: då skrivs ingen av bilderna.
+    await assert.rejects(rummen({ rum: [nytt.rum], bilder: null }), stopp);
+    const gammalFil = join(filer, 'public', (await bakgrunden(pool, gammalt))!.bild);
+    await rm(gammalFil);
+    await assert.rejects(rummen({ rum: [nytt.rum] }), stopp);
+    await writeFile(gammalFil, gammalt.innehall);
+    assert.deepEqual(await allt(pool, filer), fore, 'den gamla bilden är orörd');
+
+    const egetId = { ...nytt.rum, id: `${id}-2` };
+    assert.deepEqual(await rummen({ rum: [egetId] }), [`${namn}: inlagd`]);
+    const { bild } = (await bakgrunden(pool, { ...nytt, rum: egetId }))!;
+    assert.deepEqual(await readFile(join(filer, 'public', bild)), Buffer.from(innehall));
+    assert.deepEqual(await readFile(gammalFil), Buffer.from(gammalt.innehall), 'det gamla rummet har sin bild kvar');
+    await laggBild(gammalt);
+    assert.deepEqual(await rummen({ rum: [gammalt.rum] }), [`${namn}: fanns redan`]);
+  }
+});
+
 test('med ett okänt konto läggs inget in', async (t) => {
   const { pool, filer, kor } = await start(t);
   const fore = await allt(pool, filer);

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
+import { type Databaspool, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { type BlobKlient, type Fil, FilFel, filsokvag, registreraFil, skapaPubliktLager } from '@scout/grund-filer';
 import { lasBildform } from '@scout/grund-filer/bildform';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
@@ -80,7 +80,11 @@ async function laggInRum({ pool, klient, bilder }: Val, rum: Rum, utanMapp: stri
   if (bild === null || bild === 'borttagen') throw new Saknas('bilden är borttagen');
   if (telefonbild === 'borttagen') throw new Saknas('telefonens bild är borttagen');
   // Prövar att raden är som listan säger, innan filerna rörs.
-  const rad = await sparaMedRad(rum.namn, () => transaktion(pool, (tx) => spara(tx, { bild: bild.id, telefonbild: telefonbild?.id ?? null })));
+  const rad = await sparaMedRad(rum.namn, async () => {
+    // Filens id är detsamma vilken bild rummet än har, så databasen ser inte att listan har fått en annan.
+    if (bild.sha256 !== rum.sha256) throw new SakertFel('inaktuell', 409);
+    return transaktion(pool, (tx) => spara(tx, { bild: bild.id, telefonbild: telefonbild?.id ?? null }));
+  });
   const borta: Fil[] = [];
   for (const fil of telefonbild ? [bild, telefonbild] : [bild]) if (!(await finnsHel(klient, fil))) borta.push(fil);
   if (borta.length === 0) return rad;
