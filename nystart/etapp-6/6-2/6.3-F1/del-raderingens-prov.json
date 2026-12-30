@@ -1,0 +1,77 @@
+{
+  "filer": [
+    "grund/databas/prov/hjalp-person.ts (ny)",
+    "grund/databas/prov/radera-person.test.ts (ny)",
+    "grund/databas/prov/radera-person-samtidigt.test.ts (ny)",
+    "grund/databas/prov/raderingslista.ts (ny)",
+    "grund/databas/prov/raderingslista.test.ts (ny)"
+  ],
+  "prov": { "fall": 23, "grona": 23, "roda": [] },
+  "nya_fall": "13 i radera-person.test.ts och 5 i radera-person-samtidigt.test.ts (PostgreSQL, inloggad som dealerworker), 5 i raderingslista.test.ts (PGlite).",
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "slutkod 0" },
+    { "kommando": "node prov/databas/kor.ts grund/databas", "utfall": "grönt: 335 prov i 27 filer, med de andra delarnas filer som de såg ut då. 23 av proven hör till den här delen" }
+  ],
+  "provat_att_de_faller": {
+    "hur": "Stegen, villkoren och räkningarna i erase_person togs bort eller vändes en i taget, 68 ändringar. Funktionen byttes i provets egen databas, och filen i arbetskopian rördes aldrig. 62 ändringar kördes mot radera-person och raderingslista i PGlite, och 6 om lås mot radera-person-samtidigt i PostgreSQL. 65 fällde minst ett prov. 3 fäller inget, se inte_fallda.",
+    "vad_som_far_kora": [
+      "ögonblicksbilden nekas inte: det första anropet pausar",
+      "jobbets typ, läge och person, och personens status (fyra ändringar): fel jobb och en person som inte raderas",
+      "en raderad person svarar inte klart: ett anrop efter att allt är klart"
+    ],
+    "vad_som_hor_till_personen": [
+      "scener genom dockan och genom filmdealern (två ändringar): en scen utan stillbild",
+      "scener genom stillbilden: det första anropet, och två fall till"
+    ],
+    "lasen": [
+      "utan andra läsningen: två arbetare, ett spel som lades ut under väntan, och ett nytt bolag under väntan",
+      "utan bolagens lås: två arbetare, och två fall till",
+      "bolagen i omvänd ordning, och utan dealrarnas lås (två ändringar): den som håller låsen, som Lägg ut",
+      "utan personens lås: den som håller låsen, och ett nytt bolag under väntan",
+      "utan 40001: ett nytt bolag under väntan"
+    ],
+    "pausen": [
+      "ingen paus, varje version i stället för den som gäller, också borttagna spel, en paus till vid varje anrop, och ingen höjd revision (fem ändringar): det första anropet pausar"
+    ],
+    "rakningarna": [
+      "utan filer: det första anropet och fyra fall till. Begärd bort räknas som borta: varje sort som är kvar, och en fil till mellan anropen. Också grannens filer: elva fall",
+      "utan tillstånd, köp, jobb eller mappar (fyra ändringar): varje sort som är kvar",
+      "tillstånd som gäller, tillstånd utan rad, köp genom dealern, misslyckat köp med nummer, jobb genom personen, genom beställningens dealer och genom målet, köade jobb och pågående jobb (nio ändringar): varje sort som är kvar",
+      "också grannens tillstånd, bevisade köp, köp utan nummer, raderingens eget jobb och tömda mappar (fem ändringar): minst ett prov var"
+    ],
+    "tomningen": [
+      "samtycket, dealerns status och raden i journalen (tre ändringar): det andra anropet tömmer",
+      "Scouts spel, kryssade spel, bara kryssade och bara de som visar dealern (fyra ändringar): det andra anropet, eller ett bolags spel byter namn bara om det är kryssat",
+      "gamla adresser, ny adress och ingen adress till ett borttaget spel (tre ändringar): det andra anropet tömmer",
+      "spelets namn, journalens namn, journalens adress, scenens rad, utkast utan version, scenens utkast, rörelsens namn och anmärkning, klippets anmärkning och beskrivning, beställningens anteckning, dealerns namn och personens namn (tretton ändringar): det andra anropet, och sökningen efter namnet i varje kolumn",
+      "anteckningen genom dealern: varje sort som är kvar"
+    ],
+    "inte_fallda": [
+      "Köp genom personen, jobb genom beställningens person och anteckningen genom personen. Spärrarna kräver att köpet och beställningen har dealerns person, och en dealers person byts aldrig. Villkoret genom dealern hittar därför samma rader. De tre är en extra säkerhet som inget prov kan skilja ut."
+    ],
+    "inte_provat_sa": "Vyerna, spärrarna och rättigheterna i filen togs inte bort här. De hör till delen sparrarnas-prov. Första fallet jämför ändå vyn person_files med personens 19 filer, skrivna för hand."
+  },
+  "avvikelser": [
+    "Ett fjärde sätt i listan: räknas. Ett jobb, ett köp eller ett tillstånd varken töms eller ligger bara kvar: raden stoppar tömningen. En kolumn kan ha flera sätt, till exempel vyn och töms.",
+    "Raden ur casino om en ändrad plan skrevs om: där nekas raderingen när planen har ändrats. Här räknar funktionen om vid varje anrop, så en fil som kommer till mellan anropen stoppar tömningen tills den är borta.",
+    "Provet av mergeordningen kör filerna till och med 066 utan 062, och sedan alla. Första körningen faller på rättigheterna, eftersom dagens rättighetsfil nämner det 062 skapar. Filerna är då redan sparade var för sig. Det jämför också triggrar och regler, inte bara funktioner och vyer.",
+    "Provet av den senaste schemafilen kräver tabellerna med sätten vyn, töms och räknas. Tabeller med sättet kvar ska inte stå i funktionen eller vyerna.",
+    "13 fall i radera-person i stället för omkring 12, och omkring 1 020 rader med hjälpfilen. Hjälpfilen är 315 av dem.",
+    "Första körningen hittade ett fel i databasfilen: en variabel med samma namn som en tabell gjorde satsen tvetydig (42702), så ingen tömning gick igenom. Delen databasfilen hade rättat det innan nästa körning."
+  ],
+  "till_hopsattningen": [
+    "Inga delade filer är ändrade av den här delen.",
+    "SENARE_AN i raderingslista.test.ts säger vilka filer som gick in efter en fil med högre nummer. Går 062 in före en fil som i dag ligger på main ändras raden.",
+    "Ändras erase_person efter det här behöver de berörda stegen prövas igen."
+  ],
+  "till_ledaren": [
+    "Går en databasfil in efter en med högre nummer får den en rad i SENARE_AN i raderingslista.test.ts.",
+    "Ett bolags spel som inte är kryssat behåller namnet, adressen och raderna i journalen, också när namnet är personens. Det är planens avgörande 8. Rutan i 6.3-2 bör säga det.",
+    "motion_schedules.label och motion_schedule_items.description töms inte (planens avsnitt 5 och 6.2-F1). Provet lägger inget namn där, så det säger inget om dem.",
+    "062 körs i molnet först efter ägarens ja. Inget här har körts mot molnet."
+  ]
+}

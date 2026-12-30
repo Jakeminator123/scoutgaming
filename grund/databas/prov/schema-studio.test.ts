@@ -3,7 +3,8 @@ import test, { type TestContext } from 'node:test';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Fragare, Rad } from '../typer.ts';
-import { iVersion, laggInFilm, nyttKlipp, nyVersion, scenversion, somFilm } from './hjalp-film.ts';
+import { FILMDEALER, iVersion, laggInFilm, nyttKlipp, nyVersion, scenversion, somFilm } from './hjalp-film.ts';
+import { SAMTYCKE } from './hjalp-person.ts';
 
 const { scen1, scen2 } = ID.scener;
 const av = ID.konton.scout;
@@ -181,6 +182,11 @@ test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
   const DOCKANS = ['dealer_desktop', 'dealer_mobile', 'motion'];
   const FILMENS = ['card_track', 'film'];
   await laggInFilm(pool);
+  // Filerna är personens, och då är de två dealrarna det också, med allt som redan hör till dem.
+  await pool.query('UPDATE studio.dealers SET person_id = $1 WHERE id IN ($2, $3)', [nyttId(941), scen!.dealer_id, FILMDEALER]);
+  await pool.query(
+    `UPDATE studio.assets SET person_id = $1 WHERE store = 'blob' AND id IN (SELECT asset_id FROM studio.dealer_files WHERE dealer_id IN ($2, $3))`,
+    [nyttId(941), scen!.dealer_id, FILMDEALER]);
   for (const [nr, [kind, vantat]] of Object.entries(delar).entries()) {
     // Samma fil väljs till scenens alla delar.
     const id = nyttId(910 + nr);
@@ -209,10 +215,11 @@ test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
 test('vyn visar aldrig ett underlag, inte ens när en scen pekar på det', async (t) => {
   const { pool } = await medFixtur(t);
   await person(pool);
-  // Filerna har stolens slag, så att bara deras rad som underlag kan dölja dem.
-  for (const nr of [970, 971, 972, 973, 974, 975]) await fil(pool, nr, { kind: 'bord', person_id: nyttId(941) });
+  // Filerna har stolens slag, så att bara deras rad som underlag kan dölja dem. De tre sista hör till paketets rörelser och en
+  // docka utan person.
+  for (const nr of [970, 971, 972, 973, 974, 975]) await fil(pool, nr, { kind: 'bord', person_id: nr < 973 ? nyttId(941) : null });
   await laggIn(pool, 'studio.person_inputs', { person_id: nyttId(941), kind: 'scan', asset_id: nyttId(971) });
-  await laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: nyttId(972), given_at: '2026-01-01', recorded_by: av });
+  await laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: nyttId(972), given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE });
   await kopiera(pool, 'studio.motion_versions', 'true', { version: 2, reference_asset_id: nyttId(973) });
   await kopiera(pool, 'studio.motion_versions', 'true', { version: 3, asset_id: nyttId(974) });
   await kopiera(pool, 'studio.dealer_versions', 'true', { version: 2, source_asset_id: nyttId(975) });
@@ -272,9 +279,10 @@ test('lobbyns stillbild i det publika lagret syns för webben genom vyn', async 
 });
 
 test('en persons radering går bara framåt', async (t) => {
-  const { pool, som } = await medFixtur(t);
+  const { pool } = await medFixtur(t);
   await person(pool);
-  const andra = (sats: string): Promise<unknown> => som('studio').query(`UPDATE studio.persons SET ${sats}`);
+  // Ingen roll får sätta erased_at, se roller-person.test.ts. Spärren gäller också den som äger databasen.
+  const andra = (sats: string): Promise<unknown> => pool.query(`UPDATE studio.persons SET ${sats}`);
   const nekad = nekas('person_erasure_forward');
   await assert.rejects(andra("status = 'erased', erased_at = now()"), nekad, 'Raderingen börjar alltid med erasing.');
   await andra("status = 'erasing'");
@@ -283,7 +291,8 @@ test('en persons radering går bara framåt', async (t) => {
   for (const sats of ["status = 'active', erased_at = NULL", "status = 'erasing', erased_at = NULL", "erased_at = '2026-01-03'"]) {
     await assert.rejects(andra(sats), nekad, sats);
   }
-  await andra("label = 'Raderad', status = status, erased_at = erased_at");
+  await andra('status = status, erased_at = erased_at');
+  await assert.rejects(andra("label = 'Person 1'"), nekas('erased_is_final'), 'Namnet kommer inte tillbaka.');
 });
 
 test('ett återkallat samtycke förblir återkallat, och ett nytt är en ny rad', async (t) => {
@@ -291,7 +300,7 @@ test('ett återkallat samtycke förblir återkallat, och ett nytt är en ny rad'
   await person(pool);
   const studio = som('studio');
   const samtycke = (): Promise<void> =>
-    laggIn(studio, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', given_at: '2026-01-01', recorded_by: av });
+    laggIn(studio, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE });
   const andra = (sats: string): Promise<unknown> => studio.query(`UPDATE studio.person_consents SET ${sats}`);
   await samtycke();
   await andra("withdrawn_at = '2026-01-02T00:00:00Z'");

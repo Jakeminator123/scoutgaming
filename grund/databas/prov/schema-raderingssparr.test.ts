@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Databaspool, Rad } from '../typer.ts';
+import { SAMTYCKE } from './hjalp-person.ts';
 import { FILMFIL, iVersion, kopiera, laggIn, laggInFilm, nyttKlipp, nyVersion, scenversion, SOM_STILLBILD, somFilm } from './hjalp-film.ts';
 
 const { scen1 } = ID.scener;
@@ -66,7 +67,9 @@ test('en fil som är begärd bort, har fel slag eller är underlag döljs i scen
   const satt = [
     ['begärd bort', (id) => pool.query('UPDATE studio.assets SET delete_requested_at = now() WHERE id = $1', [id])],
     ['personens underlag', (id) => laggIn(pool, 'studio.person_inputs', { person_id: nyttId(941), kind: 'image', asset_id: id })],
-    ['samtyckets dokument', (id) => laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: id, given_at: '2026-01-01', recorded_by: av })],
+    ['samtyckets dokument', (id) => laggIn(pool, 'studio.person_consents', {
+      person_id: nyttId(941), scope: 'prov', document_asset_id: id, given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE,
+    })],
     ['dockans original', version2('dealer_versions', { version: 2, source_asset_id: null })],
     ['rörelsens källspår', version2('motion_versions', { version: 2, asset_id: null })],
     ['rörelsens referens', version2('motion_versions', { version: 3, reference_asset_id: null })],

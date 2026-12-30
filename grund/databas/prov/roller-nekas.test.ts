@@ -9,6 +9,7 @@ import { lasRollfil, MATRIS, type Ratt, ROLLER, scramVerifierare, type Tjanstero
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { FILMDEALER, iVersion, KLIPP, laggIn, laggInFilm, nyttKlipp, nyVersion, scenversion, SOM_STILLBILD, somFilm } from './hjalp-film.ts';
+import { SAMTYCKE } from './hjalp-person.ts';
 
 const NEKAD = '42501';
 const UPPTAGEN = '55P03';
@@ -307,6 +308,29 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
       await scenversion(tx, 92, SOM_STILLBILD);
     });
   });
+
+  const person_id = randomUUID();
+  const personfil = (id: string, person: string | null): Record<string, unknown> =>
+    ({ id, kind: 'personer', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });
+  await t.test('studion: en person med samtycke, en dealer som får sin person, en egen rörelse, en beställning och ett godkännande', () => iTransaktion('studio', async (tx) => {
+    const [dealer_id, egen, fil] = [randomUUID(), randomUUID(), randomUUID()];
+    await laggIn(tx, 'studio.persons', { id: person_id, slug: 'person-1', label: 'Person 1', created_by: ID.konton.scout });
+    await laggIn(tx, 'studio.person_consents', { person_id, scope: 'prov', given_at: '2026-01-01', recorded_by: ID.konton.scout, ...SAMTYCKE });
+    await laggIn(tx, 'studio.dealers', { id: dealer_id, slug: 'dealer-9', label: 'Dealer 9' });
+    await laggIn(tx, 'studio.assets', personfil(fil, person_id));
+    await tx.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [person_id, dealer_id]);
+    await laggIn(tx, 'studio.motions', { id: egen, slug: 'egen-9', label: 'Egen', action: 'vinka', dealer_id });
+    await tx.query(`INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, $1::jsonb)).* FROM studio.motion_versions v LIMIT 1`,
+      [JSON.stringify({ motion_id: egen, asset_id: fil })]);
+    await laggIn(tx, 'studio.orders', { request_key: randomUUID(), dealer_id, person_id, method: 'gor-klar', recipe: '{}', plan_hash: HEX64, created_by: ID.konton.scout });
+    await tx.query(`INSERT INTO studio.dealer_version_checks (dealer_id, version, part, checked_by) SELECT dealer_id, version, 'ansikte', $1 FROM studio.dealer_versions`, [ID.konton.scout]);
+  }));
+
+  await t.test('dealerworkern: personens tvättade bild och dess rad', () => iTransaktion('dealerworker', async (tx) => {
+    const fil = randomUUID();
+    await laggIn(tx, 'studio.assets', personfil(fil, person_id));
+    await laggIn(tx, 'studio.person_inputs', { person_id, kind: 'image', asset_id: fil, view: 'fram' });
+  }));
 
   await t.test('dealerworkern: hämta jobbet, lägg till en fil, en dockversion och en bakning', () => iTransaktion('dealerworker', async (tx) => {
     const jobb = await tx.query(

@@ -92,6 +92,16 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual((await vilka(ALLT, "n.nspname IN ('identity', 'play', 'publish')")).filter((roll) => roll === 'dealerworker'), [],
     'Dealerworkern når varken konton, pengar eller spel.');
   assert.deepEqual((await vilka(SKRIVA, 'true')).filter((roll) => roll === 'lasning'), [], 'lasning skriver aldrig.');
+  assert.deepEqual(await vilka(ALLT, "(n.nspname, c.relname) IN (('studio', 'dealer_files'), ('studio', 'dealer_version_checks'))"), ['dealerworker', 'studio'],
+    'Allt som hör till en dealer, också det som ingen spelare får se.');
+  assert.deepEqual(await vilka(SKRIVA, "(n.nspname, c.relname) = ('studio', 'persons')"), ['studio'], 'Bara studion börjar en radering.');
+  assert.deepEqual(await vilka('UPDATE', "(n.nspname, c.relname, a.attname) = ('studio', 'persons', 'erased_at')"), [], 'Ingen roll avslutar den för hand.');
+
+  // Raderingen går inte att ångra och kör med ägarens rätt. Bara arbetaren får köra den, och aldrig den som begär den.
+  const { rows: far } = await pool.query<{ roll: string }>(
+    `SELECT rolname::text AS roll FROM pg_roles WHERE rolname = ANY ($1::text[]) AND has_function_privilege(oid, 'studio.erase_person(uuid, uuid)', 'EXECUTE') ORDER BY 1`,
+    [TJANSTER]);
+  assert.deepEqual(far.map(({ roll }) => roll), ['dealerworker']);
 });
 
 test('varje tabell och vy har en rad i matrisen, och matrisen nämner inget som inte finns', async (t) => {

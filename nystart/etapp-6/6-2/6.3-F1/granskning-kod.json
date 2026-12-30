@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 4,
+      "fil": "grund/databas/schema/062-person.sql",
+      "vad": "Raderingen av en person tar en annan persons spel, scener och stillbild när de delar stillbild. dealer_files (rad 77-80) ger stillbilden till varje dealer som någon scenversion visar den med. erase_person (rad 372-376) räknar sedan varje scenversion med den bilden som personens. Får en scen en ny dealer i version 2 och bilden står kvar, tar raderingen av den nya personen också spelen som fortfarande visar version 1 med den gamla. De pausas med erasure, som ingen får häva (grund/publicering/lagring/lage.ts rad 26). Scouts spel byter dessutom namn och adress, scenerna pensioneras, utkasten töms och bilden ska raderas. Leveransen lovar att en annan persons rader är orörda. Inget prov har en stillbild som två personers scener delar.",
+      "bevis": "Kört i PGlite med provens egen fixtur: scenversion(2) av A:s scen docka med B:s dealer och schema och A:s stillbild. Sedan borjaRadera(B), filerna borta och två anrop av erase_person. A:s stillbild stod i person_files för B. A:s spel scout och stillbild blev paused/erasure med namnen Spel <kod>, och A:s spel bolagA blev paused/erasure. Alla tre visar version 1 med A. A:s scen stillbild, som aldrig har visat B, blev Raderad scen, retired och fick tomt utkast.",
+      "forslag": "Räkna en scenversion genom stillbilden bara när versionen själv saknar dealer, eller när dess dealer är personens. Låt person_files utelämna en omärkt stillbild som också står i en scenversion med en annan persons dealer, eller neka en sådan scenversion när den skrivs. Lägg till ett prov med två personer som delar stillbild, och pröva raderingen åt båda hållen."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "grund/databas/schema/062-person.sql",
+      "vad": "En rörelse utan dealer_id prövas inte alls: file_person_follows_dealer går ut på rad 222 när dealern är tom, och only_active_person på rad 139. En uppladdad rörelse där dealer_id är glömt sparas alltså som paketets, fast filerna bär en persons märke. Då händer två saker. Raderingen svarar klart men lämnar rörelsens label och remarks med personens namn. Och undantaget för paketets filer (rad 237-240) gäller sedan personens fil, så en annan persons dealer får peka på den.",
+      "bevis": "Kört i PGlite som rollen studio. Före: en ny version av B:s rörelse med A:s inspelning nekas med file_person_follows_dealer. Sedan lades en rörelse in utan dealer_id, med en version som har A:s märkta filer. Den gick in. Efter det gick samma version av B:s rörelse också in. Raderingen av A gav done: true, och raden utan dealer hade kvar både namnet i label och anmärkningen med namnet.",
+      "forslag": "Neka en version av en rörelse utan dealer när någon av dess filer har person_id, och neka att en fil i paketets rörelser får ett person_id efteråt. Lägg till prov för båda."
+    },
+    {
+      "id": "K3",
+      "allvar": 3,
+      "fil": "grund/databas/schema/062-person.sql",
+      "vad": "En fil kan märkas med en person fast dess dealer saknar person. person_fits_files jämför med d.person_id <> NEW.person_id (rad 278), som aldrig är sant när dealerns person är tom. Den omvända vägen, en ny rad med en märkt fil på en dealer utan person, nekas. Kommentaren på rad 257-258 säger att de märks i samma transaktion, men inget kräver det. Avbryts knytningen halvvägs svarar raderingen klart medan dealern, dess namn och dess publika filer är kvar.",
+      "bevis": "Kört i PGlite: en dealer utan person med ett omärkt original och en publik docka. Rollen studio satte person_id på originalet och inget mer. Raderingen av personen gav done: true och files_left 0. Dealern hade kvar sitt namn och status draft, och den publika dockan hade deleted_at NULL.",
+      "forslag": "Pröva vid commit, med en CONSTRAINT TRIGGER som är DEFERRABLE INITIALLY DEFERRED, att en märkt privat fil i dealer_files har samma person som dealern. Då går båda ordningarna i en transaktion, men inte halva knytningen. Lägg till ett prov som sparar bara filens märke."
+    },
+    {
+      "id": "K4",
+      "allvar": 3,
+      "fil": "grund/databas/schema/062-person.sql",
+      "vad": "De tömda fälten går att fylla igen efter raderingen. Studion har kvar UPDATE på label i persons, dealers, scenes och motions och på remarks i film_clips och motion_versions, och only_active_person prövar bara nya rader och person_id. En namnändring som väntar på radlåset medan erase_person tömmer, eller en gammal flik som sparas efteråt, skriver tillbaka personens namn. Sedan rensas det aldrig: nästa anrop svarar klart direkt på rad 362-365. Dealern går också att sätta till ready igen.",
+      "bevis": "Kört i PGlite efter done: true, som rollen studio. UPDATE av persons.label, dealers.label med status ready, scenes.label med status active och film_clips.remarks till det gamla namnet gick alla igenom med en ändrad rad var. orders.note nekades med 42501. Att en väntande ändring skriver över efter commit är läst ur hur radlås fungerar, inte kört.",
+      "forslag": "En spärr på UPDATE av label och status i persons och dealers och av remarks och label i rörelser och klipp, som nekar när personen är erased. Den ska släppa igenom raderingens egen tömning, som sker före persons blir erased. Lägg till ett prov som försöker skriva tillbaka varje tömt fält som studio."
+    }
+  ]
+}

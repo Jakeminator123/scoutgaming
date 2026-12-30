@@ -146,7 +146,7 @@ BEGIN
   GRANT SELECT ON studio.scene_files TO webb, studio;
 
   -- Personer, samtycken och underlag. Webben når dem aldrig.
-  GRANT SELECT, INSERT, UPDATE (label, status, erased_at) ON studio.persons TO studio;
+  GRANT SELECT, INSERT, UPDATE (label, status) ON studio.persons TO studio;
   GRANT SELECT, INSERT, UPDATE (withdrawn_at) ON studio.person_consents TO studio;
   GRANT SELECT, INSERT, UPDATE (selected) ON studio.person_inputs TO studio;
   GRANT SELECT ON studio.persons, studio.person_consents, studio.person_inputs TO dealerworker;
@@ -243,6 +243,17 @@ BEGIN
     ON studio.film_clips TO dealerworker;
   -- Beviset för att leverantören har raderat det köpta. Det skrivs en gång.
   GRANT UPDATE (provider_erased_at, provider_erasure) ON studio.purchases TO studio, dealerworker;
+
+  -- ==== Etapp 6: personen (062) ================================================================================
+
+  -- Raderingen av en person kör med ägarens rätt, och bara dealerworkern får köra den. Bara den sätter erased_at.
+  GRANT EXECUTE ON FUNCTION studio.erase_person(uuid, uuid) TO dealerworker;
+  GRANT SELECT ON studio.dealer_files, studio.person_files TO studio, dealerworker;
+  GRANT SELECT, INSERT ON studio.dealer_version_checks TO studio;
+  -- Studion knyter en dealer och dess filer till en person. Spärrarna låter bara ett tomt värde fyllas.
+  GRANT UPDATE (person_id) ON studio.dealers, studio.assets TO studio;
+  -- Allt utom selected: en människa väljer underlaget i studion.
+  GRANT INSERT (id, person_id, kind, asset_id, view, created_at) ON studio.person_inputs TO dealerworker;
 
   -- ==== Etapp 6: raderingens spärr (066) =======================================================================
 

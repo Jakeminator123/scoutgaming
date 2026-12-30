@@ -101,7 +101,8 @@ test('filen går in i en databas som har rader sedan tidigare: varje rad är kva
     dealer_versions: { dealer_kind: 'docka' },
     table_designs: { asset_id: null, print: '#ffffff' },
     backgrounds: { kind: 'rum', colour: null, mobile_asset_id: null, rotation: 0, mirrored: false, blur: 0, brightness: 1 },
-    motions: MAL,
+    // dealer_id kom med 062. En gammal rörelse är paketets.
+    motions: { ...MAL, dealer_id: null },
     motion_versions: { derived_motion_id: null, derived_motion_version: null, derived_by: null, handover_frame: null },
     motion_schedule_items: { ...MAL, choice: 'forval', frequency: null, description: null, mood: null, steerable: false, suffix: null },
     scene_versions: { dealer_kind: 'docka', film_dealer_id: null, film_dealer_version: null, shoe_id: null, shoe_kind: 'sko', discard_id: null, discard_kind: 'slask' },
@@ -420,7 +421,11 @@ test('klippets mål, val, slutord och ursprung har samma regler i alla tabeller'
   const ur = { derived_motion_id: motion_id, derived_motion_version: 1, derived_by: 'baklanges' };
   await version({ ...ur, handover_frame: frames - 1 });
   await version({ ...ur, derived_by: 'flyttat-kort', handover_frame: 0 });
-  await version({ ...ur, derived_by: 'justerad' });
+  // En justerad rörelse hör alltid till en dealer (062), och får då vara gjord ur paketets.
+  await assert.rejects(version({ ...ur, derived_by: 'justerad' }), nekas('motion_copy_follows_dealer'));
+  const egen = nyttId(989);
+  await pool.query(`INSERT INTO studio.motions (id, slug, label, action, dealer_id) VALUES ($1, 'egen-1', 'Egen', 'ge-kort', $2)`, [egen, FILMDEALER]);
+  await version({ ...ur, derived_by: 'justerad', motion_id: egen });
   for (const falt of Object.keys(ur)) await assert.rejects(version({ ...ur, [falt]: null }), nekas('motion_versions_derived_whole'), falt);
   await assert.rejects(version({ ...ur, derived_by: 'ritad' }), nekas('motion_versions_derived_by_check'));
   await assert.rejects(version({ ...ur, derived_motion_version: 999 }), nekas('motion_versions_derived', '23503'));

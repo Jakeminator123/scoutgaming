@@ -168,7 +168,7 @@ test('beställningens fält har sina gränser', async (t) => {
   const { pool } = await medDealrar(t);
   // Databasens egen text för fältet är nio tecken utöver värdet. å är ett tecken men två byte.
   const recept = (langd: number): string => JSON.stringify({ a: 'å'.repeat(langd - 9) });
-  await bestallning(pool, 821, { recipe: recept(16_384), note: 'å'.repeat(500), person_id: PERSON.a });
+  await bestallning(pool, 821, { recipe: recept(16_384), note: 'å'.repeat(500), dealer_id: DEALER.medPersonA, person_id: PERSON.a });
   assert.deepEqual(await las(pool, 'SELECT char_length(recipe::text) AS langd FROM studio.orders'), [{ langd: 16_384 }]);
 
   const fel: [Rad, object][] = [
@@ -185,17 +185,20 @@ test('beställningens fält har sina gränser', async (t) => {
     [{ request_key: null }, saknas('request_key')],
     [{ dealer_id: null }, saknas('dealer_id')],
     [{ dealer_id: nyttId(899) }, nekas('orders_dealer_id_fkey', '23503')],
-    [{ person_id: nyttId(899) }, nekas('orders_person_id_fkey', '23503')],
+    [{ person_id: nyttId(899) }, nekas('order_person_follows_dealer')],
     [{ created_by: null }, saknas('created_by')],
   ];
   for (const [andrat, vantat] of fel) await assert.rejects(bestallning(pool, 822, andrat), vantat, JSON.stringify(vantat));
+  // Dealerns person prövas före nyckeln. Spärren stängs av här, så att det är nyckeln som nekar en person som inte finns.
+  await pool.query('ALTER TABLE studio.orders DISABLE TRIGGER order_person_follows_dealer');
+  await assert.rejects(bestallning(pool, 822, { person_id: nyttId(899) }), nekas('orders_person_id_fkey', '23503'));
 });
 
 test('en beställning är fast, men anteckningen går att tömma', async (t) => {
   const { pool } = await medDealrar(t);
-  await bestallning(pool, 821, { note: 'Anteckning', person_id: PERSON.a });
+  await bestallning(pool, 821, { note: 'Anteckning', dealer_id: DEALER.medPersonA, person_id: PERSON.a });
   const [fore] = await las(pool, 'SELECT * FROM studio.orders');
-  for (const sats of [`recipe = '{"a": 1}'`, `method = 'annat'`, `dealer_id = '${DEALER.medPersonA}'`, 'person_id = NULL', `plan_hash = '${'cd'.repeat(32)}'`,
+  for (const sats of [`recipe = '{"a": 1}'`, `method = 'annat'`, `dealer_id = '${DEALER.utanPerson}'`, 'person_id = NULL', `plan_hash = '${'cd'.repeat(32)}'`,
     'request_key = gen_random_uuid()', `created_at = '2026-01-01'`, `created_by = '${ID.konton.aAdmin}'`, `note = NULL, recipe = '{"a": 1}'`]) {
     await assert.rejects(pool.query(`UPDATE studio.orders SET ${sats}`), FAST, sats);
   }

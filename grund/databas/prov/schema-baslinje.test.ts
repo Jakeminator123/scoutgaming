@@ -24,10 +24,13 @@ const GRANSER = JSON.parse(await readFile(new URL('../../../granser.json', impor
   tabeller: Record<string, { agare: string; lasare: string[] }>;
 };
 /** En vy har en ägare i samma lista som tabellerna men inga egna rader. */
-const VYER = ['studio.locked_scene_assets', 'studio.scene_files'];
+const VYER = ['studio.dealer_files', 'studio.locked_scene_assets', 'studio.person_files', 'studio.scene_files'];
 const TABELLER = Object.keys(GRANSER.tabeller).filter((ett) => !VYER.includes(ett)).sort();
 
-/** Fasta tabeller, och de kolumner som ändå får ändras. */
+/**
+ * Fasta tabeller, och de kolumner som ändå får ändras. Journalen och filmdealerns klipp har en egen spärr, som släpper just
+ * det som raderingen av en person tömmer. Den provas i schema-person.test.ts.
+ */
 const FASTA: Readonly<Record<string, readonly string[]>> = {
   'identity.journal': [],
   'ops.schema_migrations': [],
@@ -38,6 +41,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'play.table_ticks': [],
   'publish.game_versions': [],
   'studio.backgrounds': [],
+  'studio.dealer_version_checks': [],
   'studio.dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
   'studio.film_clips': ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'],
   'studio.film_dealer_clips': [],
@@ -81,6 +85,10 @@ async function fyllResten(pool: Databaspool): Promise<void> {
     ID.konton.scout,
   ]);
   await pool.query(
+    `INSERT INTO studio.dealer_version_checks (dealer_id, version, part, checked_by) SELECT dealer_id, version, 'ansikte', $1 FROM studio.dealer_versions`,
+    [ID.konton.scout],
+  );
+  await pool.query(
     `INSERT INTO studio.orders (request_key, dealer_id, method, recipe, plan_hash, created_by)
      SELECT $1, id, 'prov-steg', '{}', $2, $3 FROM studio.dealers ORDER BY slug LIMIT 1`,
     [RUNDA, HASH, ID.konton.scout],
@@ -110,6 +118,8 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener']);
   // Spärrens vy visar också det som scene_files döljer, så ingen annan mapp läser den.
   assert.deepEqual(GRANSER.tabeller['studio.locked_scene_assets'], { agare: 'grund/filer', lasare: [] });
+  // Allt om en person läses bara av den mapp som raderar.
+  assert.deepEqual(GRANSER.tabeller['studio.person_files'], { agare: 'grund/filer', lasare: ['innehall/personer'] });
 });
 
 test('Scout är den enda raden som grundschemat lägger in', async (t) => {
@@ -141,9 +151,11 @@ test('fasta tabeller nekar ändring, radering och tömning', async (t) => {
   const { pool } = await nyPglite(t);
   await laggInFixtur(pool);
   await fyllResten(pool);
-  const vaktade = await namn(pool, `SELECT DISTINCT tgrelid::regclass::text AS namn FROM pg_trigger
-    WHERE tgfoid = 'ops.append_only'::regproc AND tgname = 'append_only'`);
+  const vaktade = await namn(pool, `SELECT DISTINCT tgrelid::regclass::text AS namn FROM pg_trigger WHERE tgname = 'append_only'`);
   assert.deepEqual(vaktade.sort(), Object.keys(FASTA).sort(), 'Listan i provet är inte densamma som i databasen.');
+  const egna = await namn(pool, `SELECT tgrelid::regclass || ' ' || tgfoid::regproc AS namn FROM pg_trigger
+    WHERE tgname = 'append_only' AND tgfoid <> 'ops.append_only'::regproc`);
+  assert.deepEqual(egna.sort(), ['identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.film_dealer_clip_is_fixed']);
 
   for (const [tabell, undantag] of Object.entries(FASTA)) {
     const fore = await las(pool, `SELECT * FROM ${tabell}`);
@@ -200,6 +212,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   backgrounds_asset_id_fkey: FILRAD,
   backgrounds_mobile_asset_id_fkey: FILRAD,
   backgrounds_replaces_id_fkey: ALDRIG_RADERAD,
+  dealer_version_checks_checked_by_fkey: ALDRIG_RADERAD,
   dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',
   dealer_versions_play_desktop_asset_id_fkey: FILRAD,
   dealer_versions_play_mobile_asset_id_fkey: FILRAD,
