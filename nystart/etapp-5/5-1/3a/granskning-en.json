@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "en-1",
+      "allvar": 3,
+      "fil": "tjanster/dealerworker/jobb/startinnehall/bakgrunder.ts",
+      "vad": "Är bara telefonens bild raderad stoppar hela kommandot, med fel skäl, och rummen efter läggs aldrig in. lasBakgrundsfiler ger null både för en bakgrund utan telefonbild och för en raderad. Rad 82 sparar då rummet med telefonbild null, som skiljer sig från raden. Svaret blir inaktuell, och rad.ts rad 14 gör det till ett Stopp. Uppdraget säger att resten läggs in ändå och att en rad säger vad som saknas och varför.",
+      "bevis": "Kört med ett tillfälligt prov utanför repot: tre av de riktiga rummen inlagda som rollen studio i PGlite, sedan delete_requested_at satt på det första rummets telefonbild, och startinnehållet kört igen. Utfall: Stopp med texten 'Saloonen: finns redan med annat innehåll. Det ändrades inte.', och inget svar om de andra rummen. Med originalet raderat går det rätt (rad 80). Provet 'en borttagen bild kommer inte tillbaka' (startinnehall.test.ts rad 168) raderar bara bilden i det lilla rummet, som inte har någon telefonbild.",
+      "forslag": "Skilj på ingen och raderad telefonbild, till exempel med ett eget fält i svaret från lasBakgrundsfiler. Är den raderad: skriv en rad om det rummet, som 'telefonens bild är borttagen', och fortsätt med nästa. Lägg till ett fall i provet där telefonbilden till det stora rummet raderas och de två andra rummen ändå får sin rad."
+    },
+    {
+      "id": "en-2",
+      "allvar": 3,
+      "fil": "innehall/scener/ur-rad.ts",
+      "vad": "En stillbild eller en 3D-fil till bordet i det privata lagret är ingen brist, fast en bakgrundsbild där är det. underlagUr gör en privat stillbild till null, och null är ett giltigt värde i provaBordsscen. Bordets fil prövas bara mot vyn studio.scene_files, som också visar privata filer. Samma fråga läser skons, slaskens och stolens filer. frysStillbild låser alltså en scen vars stillbild aldrig når spelaren, och en låst version går inte att rätta. LAS-MIG.md ger just det skälet till att bakgrunden nekas.",
+      "bevis": "Kört med ett tillfälligt prov utanför repot: en scen med en stillbild (slag scener) och ett bord med 3D-fil (slag bord), båda med store 'blob'. frysStillbild svarade 'ny'. provaScen gav godkand true och brister [], och stillbild var null i underlaget. lasPublikScen gav scenen utan stillbild och utan fel. Proven har fallet bara för bakgrunden (skrivning.test.ts och underlag.test.ts).",
+      "forslag": "Låt lasScenunderlag också ge de delar vars fil finns men inte ligger i det publika lagret, för bakgrund, telefonbild, bord, sko, slask, stol, stillbild och det valda bordet, och gör varje sådan del till en brist i scenbrister. Lägg till ett provfall per del."
+    }
+  ]
+}

@@ -6,7 +6,9 @@
   "exports": {
     ".": "./index.ts",
     "./format": "./format.ts",
-    "./lokal": "./lokal.ts"
+    "./lokal": "./lokal.ts",
+    "./bildform": "./bildform.ts",
+    "./pekare": "./pekare.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0"

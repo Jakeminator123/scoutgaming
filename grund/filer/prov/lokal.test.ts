@@ -1,7 +1,7 @@
 // Den lokala filklienten genom de riktiga lagren.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -79,6 +79,44 @@ test('en sökväg utanför formen nekas i alla fyra anropen', async (t) => {
   }
   await assert.rejects(klient.put(path, bytes, { ...anrop, access: 'private', contentType: 'image/png' }), { kod: 'fel_typ' });
   assert.equal(existsSync(filer), false);
+});
+
+test('en absolut sökväg, en enhetsbokstav, omvända snedstreck och .. mitt i nekas, och filen utanför mappen är orörd', async (t) => {
+  const { rot, filer, klient, anrop } = await lokalt(t);
+  const { path } = postFor(bytes);
+  const [slag = '', id = '', namn = ''] = path.split('/');
+  // Dit de olika sökvägarna hade lett, om de hade gått igenom.
+  const utanfor = join(rot, namn);
+  await writeFile(utanfor, 'orörd');
+  for (const fel of [
+    utanfor,
+    utanfor.replaceAll('\\', '/'),
+    `/${path}`,
+    `//dator/${path}`,
+    `C:${path}`,
+    `C:/${path}`,
+    `C:\\${path}`,
+    path.replaceAll('/', '\\'),
+    `${slag}\\..\\..\\..\\${namn}`,
+    `${slag}/../../../${namn}`,
+    `${slag}/${id}/../../../../${namn}`,
+    `${slag}/../${path}`,
+    `${slag}/./${id}/${namn}`,
+    `${slag}/${id}/..\\${namn}`,
+    `${path}/..`,
+    `${path}\0`,
+    `${path}\n`,
+  ]) {
+    for (const access of ['private', 'public'] as const) {
+      await assert.rejects(async () => klient.put(fel, bytes, { ...anrop, access, contentType: 'video/mp4' }), { kod: 'felformad' }, fel);
+      await assert.rejects(async () => klient.get(fel, { ...anrop, access }), { kod: 'felformad' }, fel);
+    }
+    await assert.rejects(async () => klient.head(fel, anrop), { kod: 'felformad' }, fel);
+    await assert.rejects(async () => klient.del(fel, anrop), { kod: 'felformad' }, fel);
+  }
+  assert.equal(await readFile(utanfor, 'utf8'), 'orörd');
+  assert.equal(existsSync(filer), false);
+  assert.deepEqual(await readdir(rot), [namn]);
 });
 
 test('klienten nekas i production', (t) => {

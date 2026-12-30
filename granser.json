@@ -85,7 +85,8 @@
     "grund/ingress",
     "pg",
     "sharp",
-    "node:*"
+    "node:*",
+    "grund/filer/pekare.ts"
   ],
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
@@ -163,8 +164,6 @@
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
   "vantar": [
-    "innehall/bakgrunder/lagring.ts",
-    "innehall/bord/lagring.ts",
     "innehall/dockor/format.ts",
     "innehall/dockor/kontroll.ts",
     "innehall/dockor/lagring.ts",

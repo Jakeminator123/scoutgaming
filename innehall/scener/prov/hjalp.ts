@@ -1,4 +1,5 @@
-// Det som databasproven delar. Data läggs in med superanvändaren, och varje läsning som provas går genom rollen webb.
+// Det som databasproven delar. Data läggs in med superanvändaren. Läsningen som provas går genom rollen webb, och
+// skrivningen genom studio.
 import type { TestContext } from 'node:test';
 import type { Databaspool, Rad } from '@scout/grund-databas';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
@@ -10,10 +11,10 @@ import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
 import type { Filadress } from '../lagring.ts';
 
 /** `pool` är superanvändaren, bara för att ordna data och läsa facit. */
-export async function medScener(t: TestContext): Promise<{ pool: Databaspool; webb: Databaspool }> {
+export async function medScener(t: TestContext): Promise<{ pool: Databaspool; webb: Databaspool; studio: Databaspool }> {
   const { pool, som } = await nyPglite(t);
   await laggInFixtur(pool);
-  return { pool, webb: som('webb') };
+  return { pool, webb: som('webb'), studio: som('studio') };
 }
 
 /** Alla filer får en adress, med lagret först. */
@@ -68,6 +69,38 @@ export const nyFil = (pool: Databaspool, id: string, kind: string, path: string,
 /** Filen ska bort. Vyn över scenernas filer visar den inte längre. */
 export const taBortFil = (pool: Databaspool, path: string): Promise<unknown> =>
   pool.query('UPDATE studio.assets SET delete_requested_at = $2 WHERE path = $1', [path, NU]);
+
+/** Delarna som en stillbildsscen byggs av. Bakgrunden är en färg. */
+export type Delar = { readonly bord: string; readonly bakgrund: string; readonly sko: string; readonly slask: string };
+export async function laggInDelar(pool: Databaspool): Promise<Delar> {
+  const { table_design_id, shoe_id, discard_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${ID.scener.scen1}' AND version = 1`);
+  const bakgrund = nyttId(1201);
+  await laggIn(pool, 'studio.backgrounds', { id: bakgrund, label: 'Grön', kind: 'farg', colour: '#00b140' });
+  return { bord: String(table_design_id), bakgrund, sko: String(shoe_id), slask: String(discard_id) };
+}
+
+/** En bakgrund med en egen bild i det publika lagret, och en egen för telefonen. Sökvägarna är `prov/<nr>-dator.webp` och `-telefon`. */
+export async function nyttRum(pool: Databaspool, nr: number, store = 'public'): Promise<string> {
+  const [id, dator, telefon] = [nyttId(nr), nyttId(nr + 1), nyttId(nr + 2)];
+  await nyFil(pool, dator, 'bakgrunder', `prov/${nr}-dator.webp`, store);
+  await nyFil(pool, telefon, 'bakgrunder', `prov/${nr}-telefon.webp`, store);
+  await kopiera(pool, 'studio.backgrounds', "r.label = 'Bakgrund 1'", { id, label: `Rum ${nr}`, asset_id: dator, mobile_asset_id: telefon });
+  return id;
+}
+
+/** En sko, slask eller stol med en egen fil, `prov/<nr>-<slag>.glb`. Svaret är tillbehörets id och filens. */
+export async function nyttTillbehor(pool: Databaspool, nr: number, kind: 'sko' | 'slask' | 'stol', store = 'public'): Promise<{ id: string; fil: string }> {
+  const [id, fil] = [nyttId(nr), nyttId(nr + 1)];
+  await nyFil(pool, fil, 'bord', `prov/${nr}-${kind}.glb`, store);
+  await laggIn(pool, 'studio.table_props', { id, kind, label: `Tillbehör ${nr}`, table_shape: MATT.form, cameras: ['kamera-1'], asset_id: fil });
+  return { id, fil };
+}
+
+/** Ett bord som fixturens, med några värden utbytta. */
+export async function nyttBord(pool: Databaspool, nr: number, andrat: Rad = {}): Promise<string> {
+  await kopiera(pool, 'studio.table_designs', "r.label = 'Bord 1'", { id: nyttId(nr), label: `Bord ${nr}`, ...andrat });
+  return nyttId(nr);
+}
 
 // Dealern --------------------------------------------------------------------------------------------------------------
 

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
-import type { Bordsscen, Scendealer } from '../format.ts';
-import { provaBordsscen } from '../kontroll.ts';
+import type { Bordsscen, Scendealer, Scenunderlag } from '../format.ts';
+import { provaBordsscen, provaScen } from '../kontroll.ts';
 
 const FORM = 'halvcirkel-1';
 const DOCKA: Scendealer = { slag: 'docka', docka: 'docka-1', version: 3, riggversion: 'rigg-2', fil: '/filer/docka-1.glb' };
@@ -102,4 +102,37 @@ test('brister i flera delar kommer med samtidigt, och annat än en post kastar i
     'Bakgrunden: färgen ska skrivas som #1a7f4b.',
   ]);
   for (const v of [undefined, null, 'scen', 1, [SCEN]]) assert.deepEqual(provaBordsscen(v), ['Scenen saknas eller har fel form.']);
+});
+
+const UNDERLAG: Scenunderlag = {
+  sceneId: 'scen-1', version: 3, slag: 'stillbild', rattighet: 'cleared', bordsform: FORM, valtBordsform: null,
+  scen: { ...SCEN, dealer: { slag: 'stillbild' } }, raderade: [], privata: [],
+};
+const KRAV = { handlingar: [], tider: { insatsMs: 1, beslutMs: 1, ledMs: 0, kortMs: 1 } };
+const prova = (andrat: Partial<Scenunderlag> = {}) => provaScen({ ...UNDERLAG, ...andrat }, KRAV);
+
+test('en hel stillbild får läggas ut, och beviset bär underlagets slag och former', () => {
+  const bevis = { sceneId: 'scen-1', sceneVersion: 3, godkand: true, rattighet: 'cleared', dealer: 'stillbild', bordsform: FORM, valtBordsform: null, brister: [] };
+  assert.deepEqual(prova(), bevis);
+  assert.deepEqual(prova({ valtBordsform: 'rak-1', rattighet: 'unclear' }), { ...bevis, valtBordsform: 'rak-1', rattighet: 'unclear' });
+  // En stillbild har inga rörelser, så kravet på dem läses inte.
+  assert.deepEqual(provaScen(UNDERLAG, { ...KRAV, handlingar: ['ge-kort'] }), bevis);
+});
+
+test('en scen med en brist får inte läggas ut', () => {
+  const scen = { ...SCEN, dealer: { slag: 'stillbild' } };
+  const fall: readonly (readonly [Partial<Scenunderlag>, readonly string[]])[] = [
+    [{ raderade: ['bakgrunden', 'det valda bordet'] }, ['Filen till bakgrunden är borta.', 'Filen till det valda bordet är borta.']],
+    [{ privata: ['stillbilden', 'det valda bordet'] }, [
+      'Filen till stillbilden ligger inte där spelaren kan hämta den.', 'Filen till det valda bordet ligger inte där spelaren kan hämta den.',
+    ]],
+    [{ scen: { ...scen, sko: { ...SCEN.sko, form: 'rak-1' } } }, ['Skon passar inte bordet: de har olika form.']],
+    [{ scen: null }, ['Scenen saknas eller har fel form.']],
+    [{ slag: 'docka', scen: SCEN }, ['En scen med en docka går inte att lägga ut än.']],
+    [{ slag: 'film', scen: { ...SCEN, dealer: FILM } }, ['En scen med en filmad dealer går inte att lägga ut än.']],
+  ];
+  for (const [andrat, brister] of fall) {
+    const svar = prova(andrat);
+    assert.deepEqual([svar.godkand, svar.brister], [false, brister]);
+  }
 });

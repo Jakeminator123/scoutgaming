@@ -1,0 +1,38 @@
+{
+  "filer": [
+    "tjanster/dealerworker/jobb/startinnehall.ts",
+    "tjanster/dealerworker/jobb/startinnehall.test.ts",
+    "tjanster/dealerworker/jobb/startinnehall/id.ts",
+    "tjanster/dealerworker/jobb/startinnehall/rad.ts",
+    "tjanster/dealerworker/jobb/startinnehall/bord.ts",
+    "tjanster/dealerworker/jobb/startinnehall/bakgrunder.ts",
+    "tjanster/dealerworker/jobb/startinnehall/scener.ts",
+    "tjanster/dealerworker/LAS-MIG.md",
+    "innehall/scener/prov/hela-vagen.test.ts"
+  ],
+  "prov": { "fall": 11, "grona": 11, "roda": [] },
+  "kommandon": [
+    "node prov/databas/kor.ts tjanster/dealerworker innehall/scener: grön, 91 prov i 10 filer (två körningar)",
+    "npm run lint, npm run granser, npm run form: gröna",
+    "npm run typer: ett fel, i en fil som en annan del höll på att skriva (grund/filer/prov/bildform.test.ts rad 83). Inget fel i den här delens filer",
+    "laggInStartinnehall med de riktiga bilderna mot PGlite som rollen studio, två gånger: 20 rum inlagda, sedan 'fanns redan' på allt. 38 filer, 23 MB, varav tio är över 1 MB. De ligger bara i filmappen, aldrig i Git. Omkring 0,7 s processortid när allt redan finns",
+    "Sex tillfälliga brott mot koden fällde var sitt prov: avtrycket, borttagningen av en trasig fil, prövningen av filen i lagret, det publika lagret, värden och rollen. Alla är återställda"
+  ],
+  "avvikelser": [
+    "En fil utöver planen: jobb/startinnehall/rad.ts, med raden som skrivs ut och felet Stopp.",
+    "Borden, de fasta bakgrunderna, tillbehören och scenen läggs in i en enda transaktion. Med ett okänt konto läggs då inget in.",
+    "Kommandot prövar schemats version 1 och 60 med kravSchema innan det skriver.",
+    "En rad som finns prövas mot listan även när bilden saknas i mappen. Ett ändrat rum eller bord stoppar kommandot med slutkod 1.",
+    "hela-vagen.test.ts kör kommandot utan bilder, eftersom de inte ligger i Git. Rummets bild i det andra provet är bara en rad i registret, utan fil.",
+    "Proven är 393 rader för den här delen. Hela leveransens tak på 1 500 rader behöver räknas i hopsättningen."
+  ],
+  "till_hopsattningen": [
+    "Kör npm run typer igen när delen filerna är klar.",
+    "Prövningen av att en mapp ligger utanför repot står nu både i latt-bord.ts och i startinnehall.ts. latt-bord.ts hörde inte till den här delen.",
+    "Kör kommandot som egen process med de riktiga bilderna, och namnlistan mot filmappen. Här kördes bara funktionen med dem, inte kommandot, och namnlistan är inte körd."
+  ],
+  "till_ledaren": [
+    "Demokommandot (5.2 PR 2b) kan följa hela-vagen.test.ts: startinnehållet i en egen process, sedan tilldelaScen, skapaSpel, och lasScenunderlag, provaScen, publiceraVersion och sattLage i samma transaktion som rollen webb.",
+    "Kameran heter kamera-1 i skons och slaskens rader, som i fixturen. Inget format säger vad spelets kamera ska heta. Bestäms ett annat namn senare behövs nya rader."
+  ]
+}

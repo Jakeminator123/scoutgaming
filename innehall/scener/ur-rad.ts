@@ -1,7 +1,9 @@
 // Gör databasens rader till scener och till bolagets val. Ren kod utan SQL: frågorna står i lagring.ts.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
-import type { Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Placering, Rattighet, Scenval } from './format.ts';
+import type {
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Placering, Rattighet, Scenunderlag, Scenval,
+} from './format.ts';
 import { provaBordsscen } from './kontroll.ts';
 
 type Fil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
@@ -57,6 +59,30 @@ export type Valrad = Scenrad & {
   readonly bakgrundsnamn: string;
 };
 
+/** Delarna som har en egen fil, med vyns namn och med ordet i en brist. `valt_bord` är 3D-filen till bordet som bolaget valde. */
+const DELAR = {
+  background: 'bakgrunden',
+  background_mobile: 'telefonens bakgrund',
+  table: 'bordet',
+  shoe: 'skon',
+  discard: 'slasken',
+  chair: 'stolen',
+  still: 'stillbilden',
+  valt_bord: 'det valda bordet',
+} as const;
+
+/**
+ * Raden bakom frågan om en låst scen får läggas ut. `borta` är delarna som raderna pekar på men som vyn inte visar.
+ * `privata` är de som vyn visar men som inte ligger i det publika lagret.
+ */
+export type Underlagsrad = Scenrad & {
+  readonly rattighet: Rattighet;
+  readonly har_stol: boolean;
+  readonly vald_form: string | null;
+  readonly borta: readonly (keyof typeof DELAR)[];
+  readonly privata: readonly (keyof typeof DELAR)[];
+};
+
 /** Slaget avgör vilka fält som följer med. En bild eller ett tal som saknas nekas sedan av kontrollen. */
 function visningUr(rad: Bakgrundsrad, bild: string | null, telefonbild: string | null): unknown {
   const { slag, farg, horisont, ljusstyrka, oskarpa, ljus, vridning, speglad } = rad;
@@ -66,8 +92,8 @@ function visningUr(rad: Bakgrundsrad, bild: string | null, telefonbild: string |
   return slag === 'platt' ? platt : { ...platt, vridning, speglad };
 }
 
-/** Scenen som spelaren får den, eller null när den inte går att visa. */
-export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
+/** Scenen med det som finns i raden, också när något saknas. */
+function utkastUr(rad: Scenrad, adress: Filadress) {
   const adressTill = (fil: Fil | undefined): string | null => (fil ? adress(fil) : null);
   const { slag, dealer_id, dealer_version: version, filer } = rad;
   // Bara de här tre nycklarna får följa med ut ur placement.
@@ -77,7 +103,7 @@ export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
     film: { slag, filmdealer: dealer_id, version },
     stillbild: { slag },
   }[slag];
-  const scen: unknown = {
+  return {
     sceneId: rad.scene_id,
     version: rad.version,
     dealer,
@@ -90,7 +116,35 @@ export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
     stol: rad.stol,
     stillbild: adressTill(filer?.still),
   };
+}
+
+/** Scenen som spelaren får den, eller null när den inte går att visa. */
+export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
+  const scen: unknown = utkastUr(rad, adress);
   return provaBordsscen(scen).length === 0 ? (scen as Bordsscen) : null;
+}
+
+/** Bara det publika lagret når spelaren. Värden spelar ingen roll här: adressen prövas, den visas aldrig. */
+const publikt: Filadress = ({ store, path }) => (store === 'public' ? `/${path}` : null);
+
+/** Delarnas ord, alltid i samma ordning. */
+const orden = (delar: readonly (keyof typeof DELAR)[]): readonly string[] =>
+  (Object.keys(DELAR) as (keyof typeof DELAR)[]).filter((del) => delar.includes(del)).map((del) => DELAR[del]);
+
+/** En stol vars fil saknar tillbehör hade försvunnit tyst för spelaren. Här blir den en brist. */
+export function underlagUr(rad: Underlagsrad): Scenunderlag {
+  const utkast = utkastUr(rad, publikt);
+  return {
+    sceneId: rad.scene_id,
+    version: rad.version,
+    slag: rad.slag,
+    rattighet: rad.rattighet,
+    bordsform: rad.bord.form,
+    valtBordsform: rad.vald_form,
+    scen: rad.har_stol && rad.stol === null ? { ...utkast, stol: undefined } : utkast,
+    raderade: orden(rad.borta),
+    privata: orden(rad.privata),
+  };
 }
 
 /** Listan i namnens ordning, så att Scen 2 står före Scen 10. */

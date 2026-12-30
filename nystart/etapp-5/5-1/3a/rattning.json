@@ -1,0 +1,22 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "en:en-1",
+      "hur": "Stämmer. lasBakgrundsfiler svarar nu 'borttagen' för en fil som raden pekar på men som är raderad, och null bara när det inte finns någon fil. Kommandot skriver då 'saknas, telefonens bild är borttagen' för rummet och fortsätter med nästa. Provet 'en borttagen bild kommer inte tillbaka' raderar nu också telefonens bild i det stora rummet, som står först i listan, och kräver rader för de två andra. Lagringens prov skiljer på borttagen och ingen fil, för båda bilderna."
+    },
+    {
+      "id": "en:en-2",
+      "hur": "Stämmer. lasScenunderlag läser nu också vilka delar som ligger utanför det publika lagret: bakgrunden, telefonens bakgrund, bordet, skon, slasken, stolen, stillbilden och det valda bordet. De står i fältet privata i Scenunderlag, och varje del blir en brist i scenbrister. frysStillbild nekar därför scenen med ogiltigt innan den är låst. Ett nytt prov har ett fall per del, som rollerna webb och studio, och skrivningens prov har fall för stillbilden och bordets 3D-fil. Tre prov faller när raden i scenbrister tas bort."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Fixturens stol ligger i det privata lagret. En stillbildsscen med den stolen går därför inte längre att låsa. 3a:s prov använder en egen stol i det publika lagret, och fixturen är inte ändrad. Startscenen har ingen stol.",
+    "En privat bakgrundsbild ger två brister: den nya om filen, och den gamla om bildens adress. Detsamma gällde redan en raderad.",
+    "plan.md i den här mappen visar lasBakgrundsfiler med den gamla typen. Koden och LAS-MIG.md gäller.",
+    "Det som står under kvar och till_ledaren i hopsattning.json gäller fortfarande."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om last. De här är körda efter rättningen och slutade med kod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts för grund/filer (92), innehall/bord (64), innehall/bakgrunder (22), innehall/scener (77), tjanster/dealerworker (15) och verktyg (140 prov, 139 gröna och 1 överhoppat: repot i varje commit i PR:en, som kräver en känd basgren). Sist node prov/databas/kor.ts grund/filer innehall/bord innehall/bakgrunder innehall/scener tjanster/dealerworker: 270 av 270 gröna, inget överhoppat.",
+  "bygg": "npm run bygg är inte körd, enligt ledarens avgörande: den körs bara när något som byggs är ändrat. Bara ytor/webb och tjanster/realtidskanal byggs, och ingen av dem har ett beroende till ett paket som leveransen ändrar. CI bygger på PR:en."
+}

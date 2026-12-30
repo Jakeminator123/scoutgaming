@@ -1,0 +1,38 @@
+{
+  "del": "bord-och-rum",
+  "filer": [
+    "innehall/bord/lagring.ts",
+    "innehall/bord/LAS-MIG.md",
+    "innehall/bord/prov/lagring.test.ts",
+    "innehall/bakgrunder/lagring.ts",
+    "innehall/bakgrunder/rummen.ts",
+    "innehall/bakgrunder/format.ts",
+    "innehall/bakgrunder/LAS-MIG.md",
+    "innehall/bakgrunder/prov/lagring.test.ts",
+    "innehall/bakgrunder/prov/rummen.test.ts"
+  ],
+  "prov": { "fall": 86, "grona": 86, "roda": [] },
+  "nya_prov": "17 av de 86: sex om bord och tillbehör, fem om bakgrunder och sex om rummen",
+  "korda_kommandon": [
+    "node prov/databas/kor.ts innehall/bord innehall/bakgrunder: 86 av 86 gröna",
+    "npm run lint, npm run granser, npm run form och node verktyg/repo.ts: inga fel",
+    "npm run typer: ett fel, i grund/filer/prov/bildform.test.ts rad 83, som delen filerna höll på att skriva. Inget fel i den här delens filer"
+  ],
+  "provat_att_proven_faller": "Tio tillfälliga brott, vart och ett fällde minst ett prov och är återställt: fillåset borta (båda mapparna), oskärpa och ljusstyrka bytte plats, jämförelsen med raden som finns borta (båda), kravet på uuid borta, formen utan mått godtagen, taket för antalet kameror borta, två rum med samma id, och en vridning över 180 grader.",
+  "avvikelser": [
+    "sparaBord nekar en form som MATT inte har mått för (ogiltigt 422). Annars hade raden fått mått för ett annat bord.",
+    "Databasens id är ett uuid, men formatet godtar också korta id:n. Lagringen nekar ett kort id med ogiltigt innan databasen får en fråga.",
+    "lasBakgrundsfiler ger null för en fil som är raderad, och för en bakgrund som inte har någon. Ett id med fel form ger null, som en rad som inte finns.",
+    "rummen.ts är 150 rader mot planens 90: fem rader data per rum.",
+    "Två namn i listan är enklare än i källan: Salong i stället för 3D-salong, och Målade rummet utan versionsnummer.",
+    "Rummet Venedig, tom är ett CC0-foto med folket borttaget av en bildmodell. Det står i källan.",
+    "Källans egna effekter följer inte med, eftersom formatet inte har fält för dem: damm och löv i luften, toning bakom dealern, blinkande neon och moln, och rummens filmer."
+  ],
+  "till_hopsattningen": [
+    "Listans tjugo avtryck är jämförda med filerna i mappen med rummens bilder: alla tjugo finns och stämmer.",
+    "Måtten räknas som bordets innehåll. Höjs MATT.version ger startinnehållet inaktuell för de fyra borden, tills deras fasta id:n byts. Det står i innehall/bord/LAS-MIG.md.",
+    "Ledarens namnlista är inte körd här. En egen sökning efter namnen och uppdragsnumren i källans rumslista gav noll träffar i innehall/bord och innehall/bakgrunder.",
+    "Kör npm run typer igen när delen filerna är klar."
+  ],
+  "till_ledaren": []
+}

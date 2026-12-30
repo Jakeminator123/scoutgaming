@@ -1,0 +1,257 @@
+// Startinnehållet med tre små rum vars bilder görs här. De riktiga bilderna ligger aldrig i Git, så dem prövar kommandot självt.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import type { Databaspool } from '@scout/grund-databas';
+import { lasBildform } from '@scout/grund-filer/bildform';
+import { skapaLokalKlient } from '@scout/grund-filer/lokal';
+import { FASTA } from '@scout/innehall-bakgrunder/fasta';
+import { type Rum, RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
+import { BORDEN } from '@scout/innehall-bord/filtar';
+import { STARTSCEN } from '@scout/innehall-scener/startscen';
+import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import sharp from 'sharp';
+import { fastId, type Startslag } from './startinnehall/id.ts';
+import { laggInStartinnehall } from './startinnehall.ts';
+
+type Provrum = { readonly rum: Rum; readonly innehall: Uint8Array };
+
+async function provrum(id: string, namn: string, slut: 'jpeg' | 'png' | 'webp', bredd: number, farg: string): Promise<Provrum> {
+  const innehall = await sharp({ create: { width: bredd, height: bredd / 2, channels: 3, background: farg } }).toFormat(slut).toBuffer();
+  return {
+    innehall,
+    rum: {
+      id, namn, fil: `rum/${id}.${slut}`, sha256: createHash('sha256').update(innehall).digest('hex'),
+      ursprung: { kalla: 'Gjord i provet', licens: 'egen bild' },
+      visning: { slag: 'rum', horisont: -5, ljusstyrka: 1, oskarpa: 4, ljus: null, vridning: 90, speglad: true },
+    },
+  };
+}
+
+// Bara det första är bredare än telefonens bild.
+const STORT = await provrum('prov-stort', 'Stora provrummet', 'jpeg', 2100, '#336699');
+const LITET = await provrum('prov-litet', 'Lilla provrummet', 'png', 64, '#993333');
+const TREDJE = await provrum('prov-tredje', 'Tredje provrummet', 'webp', 2048, '#339933');
+const ALLA = [STORT, LITET, TREDJE];
+const UTAN = UTAN_BILD.map(({ namn, skal }) => `${namn}: saknas, ${skal}`);
+
+async function tillfallig(t: TestContext): Promise<string> {
+  const mapp = await mkdtemp(join(tmpdir(), 'scout-start-'));
+  t.after(() => rm(mapp, { recursive: true, force: true }));
+  return mapp;
+}
+
+/** En databas där kontot finns, en mapp med bilderna och en för filerna. Varje körning går som rollen studio. */
+async function start(t: TestContext, bilderna: readonly Provrum[] = ALLA) {
+  const [{ pool, som }, mapp] = [await nyPglite(t), await tillfallig(t)];
+  await laggInFixtur(pool);
+  const [bilder, filer] = [join(mapp, 'bilder'), join(mapp, 'filer')];
+  await mkdir(join(bilder, 'rum'), { recursive: true });
+  const laggBild = ({ rum, innehall }: Provrum) => writeFile(join(bilder, rum.fil), innehall);
+  for (const en of bilderna) await laggBild(en);
+  const studio = som('studio');
+  const kor = (andrat: { bilder?: string | null; rum?: readonly Rum[]; skapadAv?: string } = {}) =>
+    laggInStartinnehall({ pool: studio, klient: skapaLokalKlient(filer), bilder, skapadAv: ID.konton.scout, rum: ALLA.map(({ rum }) => rum), ...andrat });
+  /** Raderna om rummen, utan de fasta sakerna först och rummen utan bild sist. */
+  const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 1, -UTAN.length);
+  return { pool, mapp, bilder, filer, laggBild, kor, rummen };
+}
+
+/** Varje rad i studion som startinnehållet kan röra, och varje fil med sitt avtryck. */
+async function allt(pool: Databaspool, filer: string): Promise<unknown> {
+  const rader: Record<string, unknown> = {};
+  for (const tabell of ['assets', 'table_designs', 'table_props', 'backgrounds', 'scenes', 'scene_versions']) {
+    rader[tabell] = (await pool.query(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows;
+  }
+  const poster = await readdir(filer, { recursive: true, withFileTypes: true }).catch(() => []);
+  const sokvagar = poster.filter((post) => post.isFile()).map((post) => join(post.parentPath, post.name)).sort();
+  const avtryck = await Promise.all(sokvagar.map(async (fil) => [fil, createHash('sha256').update(await readFile(fil)).digest('hex')]));
+  return { rader, avtryck };
+}
+
+const bakgrunden = async (pool: Databaspool, { rum }: Provrum) => {
+  const { rows } = await pool.query<{ label: string; rotation: number; mirrored: boolean; licence: string; bild: string; telefon: string | null; lager: string }>(
+    `SELECT b.label, b.rotation, b.mirrored, b.licence, f.path AS bild, f.store AS lager, m.path AS telefon FROM studio.backgrounds b
+     JOIN studio.assets f ON f.id = b.asset_id LEFT JOIN studio.assets m ON m.id = b.mobile_asset_id WHERE b.id = $1`,
+    [fastId('bakgrund', rum.id)],
+  );
+  return rows[0];
+};
+
+test('id:na är fasta uuid som skiljer på slag och namn', () => {
+  assert.equal(fastId('bord', 'grafit'), '795050ef-9b47-8baf-8845-5fcdb1302ef4');
+  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild'];
+  const alla = [...RUMMEN.map(({ id }) => id), 'gron', 'studio', 'sko', 'slask'].flatMap((namn) => slag.map((ett) => fastId(ett, namn)));
+  assert.equal(new Set(alla).size, alla.length);
+  for (const id of alla) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('allt läggs in en gång, och en körning till ändrar ingenting', async (t) => {
+  const { pool, filer, kor } = await start(t);
+  const forst = await kor();
+  assert.deepEqual(forst, [
+    ...BORDEN.map(({ namn }) => `Bordet ${namn}: inlagt`), 'Skon: inlagd', 'Slasken: inlagd',
+    ...FASTA.map(({ namn }) => `Bakgrunden ${namn}: inlagd`), `Scenen ${STARTSCEN.namn}: inlagd`,
+    ...ALLA.map(({ rum }) => `${rum.namn}: inlagd`), ...UTAN,
+  ]);
+
+  const stort = (await bakgrunden(pool, STORT))!;
+  assert.deepEqual([stort.label, stort.rotation, stort.mirrored, stort.licence, stort.lager], ['Stora provrummet', 90, true, 'egen bild', 'public']);
+  assert.deepEqual(await readFile(join(filer, 'public', stort.bild)), Buffer.from(STORT.innehall), 'originalet är orört');
+  assert.deepEqual(lasBildform(await readFile(join(filer, 'public', stort.telefon!))), { contentType: 'image/webp', bredd: 2048, hojd: 1024 });
+  for (const litet of [LITET, TREDJE]) assert.equal((await bakgrunden(pool, litet))!.telefon, null, 'inte större än telefonens');
+
+  const fore = await allt(pool, filer);
+  assert.deepEqual(await kor(), forst.map((rad) => (UTAN.includes(rad) ? rad : rad.replace(/: .*/, ': fanns redan'))));
+  // Bilderna behövs inte när allt redan är inne.
+  assert.deepEqual(await kor({ bilder: null }), await kor());
+  assert.deepEqual(await allt(pool, filer), fore);
+});
+
+test('utan mapp eller med en mapp som inte finns läggs resten in', async (t) => {
+  const { pool, mapp, rummen } = await start(t);
+  assert.deepEqual(await rummen({ bilder: null }), ALLA.map(({ rum }) => `${rum.namn}: saknas, ingen mapp med bilder är vald`));
+  assert.deepEqual(await rummen({ bilder: join(mapp, 'fel') }), ALLA.map(({ rum }) => `${rum.namn}: saknas, mappen med bilder finns inte`));
+  const { rows } = await pool.query('SELECT FROM studio.scene_versions WHERE scene_id = $1', [STARTSCEN.sceneId]);
+  assert.equal(rows.length, 1);
+  assert.equal(await bakgrunden(pool, STORT), undefined);
+});
+
+test('ett rum med saknad, utbytt eller trasig bild hoppas över och läggs in när bilden är rätt', async (t) => {
+  const trasigt: Provrum = { ...TREDJE, innehall: Buffer.from('inte en bild') };
+  const { pool, bilder, laggBild, rummen } = await start(t, [LITET, STORT]);
+  await writeFile(join(bilder, STORT.rum.fil), LITET.innehall);
+  await laggBild(trasigt);
+  // Listan kan ha rätt avtryck på något som inte är en bild.
+  const iListan = { ...TREDJE.rum, sha256: createHash('sha256').update(trasigt.innehall).digest('hex') };
+  const saknat = { ...LITET.rum, id: 'prov-saknat', namn: 'Saknat provrum', fil: 'rum/finns-inte.png' };
+  assert.deepEqual(await rummen({ rum: [STORT.rum, iListan, saknat, LITET.rum] }), [
+    'Stora provrummet: saknas, bilden i mappen är en annan än den i listan',
+    'Tredje provrummet: saknas, bilden har fel form',
+    'Saknat provrum: saknas, bilden finns inte i mappen',
+    'Lilla provrummet: inlagd',
+  ]);
+  assert.equal(await bakgrunden(pool, STORT), undefined);
+  for (const en of [STORT, TREDJE]) await laggBild(en);
+  assert.deepEqual(await rummen(), ['Stora provrummet: inlagd', 'Lilla provrummet: fanns redan', 'Tredje provrummet: inlagd']);
+});
+
+test('en fil som är borta eller trasig skrivs på nytt, och en fil utan rad används', async (t) => {
+  const { pool, mapp, filer, rummen } = await start(t);
+  await rummen();
+  const fore = await allt(pool, filer);
+  const { bild, telefon } = (await bakgrunden(pool, STORT))!;
+  const [original, liten] = [join(filer, 'public', bild), join(filer, 'public', telefon!)];
+  await rm(original);
+  await writeFile(liten, 'halv');
+  assert.deepEqual(await rummen({ bilder: null }), [
+    'Stora provrummet: saknas, ingen mapp med bilder är vald', 'Lilla provrummet: fanns redan', 'Tredje provrummet: fanns redan',
+  ]);
+  assert.equal((await rummen())[0], 'Stora provrummet: fanns redan, bilden skrevs på nytt');
+  assert.deepEqual(await allt(pool, filer), fore);
+
+  // Som när kommandot avbröts efter filen men före raden: filerna finns i mappen, och databasen är tom.
+  const ny = await start(t);
+  await cp(filer, ny.filer, { recursive: true });
+  await writeFile(join(ny.filer, 'public', telefon!), 'halv');
+  assert.deepEqual(await ny.rummen(), ALLA.map(({ rum }) => `${rum.namn}: inlagd`));
+  const [gamla, nya] = [await allt(pool, filer), await allt(ny.pool, ny.filer)] as { avtryck: string[][] }[];
+  assert.deepEqual(nya!.avtryck.map(([, summa]) => summa), gamla!.avtryck.map(([, summa]) => summa));
+  assert.notEqual(mapp, ny.mapp);
+});
+
+test('en borttagen bild kommer inte tillbaka, och ett ändrat rum stoppar', async (t) => {
+  const { pool, rummen } = await start(t);
+  await rummen();
+  const taBort = (path: string) => pool.query('UPDATE studio.assets SET delete_requested_at = now() WHERE path = $1', [path]);
+  await taBort((await bakgrunden(pool, LITET))!.bild);
+  assert.deepEqual(await rummen(), ['Stora provrummet: fanns redan', 'Lilla provrummet: saknas, bilden är borttagen', 'Tredje provrummet: fanns redan']);
+  // Det stora rummet kommer först i listan. Är bara telefonens bild borttagen får rummen efter ändå sina rader.
+  await taBort((await bakgrunden(pool, STORT))!.telefon!);
+  assert.deepEqual(await rummen(), [
+    'Stora provrummet: saknas, telefonens bild är borttagen', 'Lilla provrummet: saknas, bilden är borttagen', 'Tredje provrummet: fanns redan',
+  ]);
+  const andrat = { ...TREDJE.rum, visning: { ...TREDJE.rum.visning, vridning: 45 } };
+  await assert.rejects(rummen({ rum: [andrat] }), { name: 'Stopp', message: 'Tredje provrummet: finns redan med annat innehåll. Det ändrades inte.' });
+});
+
+test('med ett okänt konto läggs inget in', async (t) => {
+  const { pool, filer, kor } = await start(t);
+  const fore = await allt(pool, filer);
+  await assert.rejects(kor({ skapadAv: '00000000-0000-4000-8000-0000000000ff' }));
+  assert.deepEqual(await allt(pool, filer), fore);
+});
+
+// Kommandot ------------------------------------------------------------------------------------------------------
+
+const LOSENORD = 'hemligt-provord';
+const adress = (vard: string, roll = 'studio'): string => `postgresql://${roll}:${LOSENORD}@${vard}:1/prov?sslmode=verify-full`;
+
+/** Kör kommandot som en egen process och kräver att inget hemligt syns i svaret. */
+function kommando(argument: readonly string[], miljo: Record<string, string>): { kod: number | null; ut: string } {
+  const { NODE_ENV: _miljo, SCOUT_RUMSBILDER: _bilder, SCOUT_STUDIO_ADRESS: _adress, ...resten } = process.env;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'startinnehall.ts'), ...argument], {
+    encoding: 'utf8', timeout: 120_000, env: { ...resten, ...miljo }, windowsHide: true,
+  });
+  const ut = `${stdout}${stderr}`;
+  const hemligt = miljo['SCOUT_STUDIO_ADRESS'] ? [URL.parse(miljo['SCOUT_STUDIO_ADRESS'])?.password || LOSENORD, 'postgresql://'] : [];
+  for (const ord of hemligt) assert.ok(!ut.includes(ord), 'svaret bär en hemlighet');
+  return { kod: status, ut };
+}
+
+test('kommandot nekar allt utom den egna datorn och en mapp utanför repot', async (t) => {
+  const mapp = await tillfallig(t);
+  const filer = join(mapp, 'filer');
+  const iRepot = join(import.meta.dirname, 'filer');
+  const ratt = ['--filer', filer, '--konto', ID.konton.scout];
+  const miljo = { SCOUT_STUDIO_ADRESS: adress('127.0.0.1') };
+  const fall: [RegExp, readonly string[], Record<string, string>][] = [
+    [/^Skriv: node /, [], miljo],
+    [/^Skriv: node /, ['--filer', filer], miljo],
+    [/^Skriv: node /, [...ratt, '--annat'], miljo],
+    [/^Kontots id har fel form/, ['--filer', filer, '--konto', 'scout-admin'], miljo],
+    [/^Mappen för filer ligger i repot/, ['--filer', iRepot, '--konto', ID.konton.scout], miljo],
+    [/körs aldrig i produktionen/, ratt, { ...miljo, NODE_ENV: 'production' }],
+    [/SCOUT_STUDIO_ADRESS saknas/, ratt, {}],
+    [/^Databasens adress måste kräva TLS/, ratt, { SCOUT_STUDIO_ADRESS: `postgresql://studio:${LOSENORD}@127.0.0.1:1/prov` }],
+    [/ligger inte på den egna datorn/, ratt, { SCOUT_STUDIO_ADRESS: adress('databas.example') }],
+    [/ligger inte på den egna datorn/, ratt, { SCOUT_STUDIO_ADRESS: adress('localhost.example') }],
+    [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('127.0.0.1', 'migrator') }],
+    [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('localhost', 'webb') }],
+    // Alla spärrar är passerade, men ingen databas svarar på port 1.
+    [/^Det gick inte: otillganglig/, ratt, miljo],
+  ];
+  for (const [svar, argument, varden] of fall) {
+    const { kod, ut } = kommando(argument, varden);
+    assert.equal(kod, 1, ut);
+    assert.match(ut, svar);
+  }
+  for (const plats of [mapp, dirname(iRepot)]) assert.ok(!(await readdir(plats)).includes('filer'), 'inget skrevs');
+});
+
+test('kommandot säger till om kontot inte finns, och läser mappen med bilder ur miljön', async (t) => {
+  const databas = await nyProvdatabas(t);
+  await laggInFixtur(databas.admin);
+  const mapp = await tillfallig(t);
+  const certifikat = join(mapp, 'ca.crt');
+  await writeFile(certifikat, databas.ca);
+  const miljo = { SCOUT_STUDIO_ADRESS: databas.adress('studio'), NODE_EXTRA_CA_CERTS: certifikat };
+  const med = (konto: string) => ['--filer', join(mapp, 'filer'), '--konto', konto];
+
+  const okant = kommando(med('00000000-0000-4000-8000-0000000000ff'), miljo);
+  assert.deepEqual([okant.kod, okant.ut.trim()], [1, 'Kontot finns inte i databasen. Inget lades in.']);
+
+  // Mappen finns men är tom, och det är inget fel.
+  const { kod, ut } = kommando(med(ID.konton.scout), { ...miljo, SCOUT_RUMSBILDER: mapp });
+  assert.equal(kod, 0, ut);
+  const rader = ut.trim().split(/\r?\n/);
+  for (const { namn } of RUMMEN) assert.ok(rader.includes(`${namn}: saknas, bilden finns inte i mappen`), namn);
+  // Det som skrivs i kommandoraden går före.
+  const { ut: annan } = kommando([...med(ID.konton.scout), '--bilder', join(mapp, 'fel')], { ...miljo, SCOUT_RUMSBILDER: mapp });
+  assert.match(annan, /: saknas, mappen med bilder finns inte/);
+});
