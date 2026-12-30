@@ -53,6 +53,7 @@ Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
 |---|---|
 | `--telefon` | Sidan går också att öppna från en telefon i samma nät |
 | `--filer <mapp>` | Visar bordets riktiga fil, `bord.glb` i mappen |
+| `--paket <mapp>` | Scenen Paketfilmen visar rörelsepaketets riktiga filmer |
 | `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
 
 ## Bordets fil
@@ -81,6 +82,32 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 - `stall(ruta)` stannar rörelsen och ger alltid samma bild. Den som har valt mindre rörelse på sin enhet ser ruta 0.
 - Proven lägger egna kort med `lagg`. Det stannar också rörelsen.
 - Dealerns andra kort har inget motiv förrän det börjar vändas, som i spelet.
+
+## Scenen Paketfilmen
+
+En hel runda med en spelare på plats 2 och dealern, från vilan tillbaka till vilan. Dealern och kortet i handen är filmade, korten som ligger på bordet är våra.
+
+```
+node prov/klick/provsida.ts --paket <mapp med uppackat paket> --filer <mapp med bord.glb> --port 4520
+```
+
+Öppna `http://127.0.0.1:4520/?scen=paketfilmen`. Bakgrunden är Studio tills man väljer en annan.
+
+- **Utan `--paket`** spelas samma runda med ritade bilder, och sidan säger det. Så körs scenen i proven och i CI. Utan `--filer` visas provbordet.
+- **Filmens egna saker:** kortet i handen är vitt tills vårt kort tar över, och skon och slasken har tunna streck i kanten. Sidan säger det.
+- **Insamlingen:** filmerna visar inga kort där, så våra följer handen längs hållpunkterna i `sida/rundan.ts`. De är inställda för ögat för plats 2. Byts filmerna: titta på insamlingen igen.
+- **Rätt paket:** mappen måste ha just det paket som listan i `innehall/rorelser/paket` är gjord ur. Annars startar inte sidan, och felet säger det.
+- **Adressen** är `/film/`, de tolv första tecknen i filmens avtryck och `.mp4`. Bara filmer i listan lämnas ut, och bara när innehållet stämmer med avtrycket. Inget fel säger var en fil ligger.
+- **Med `--telefon`** når alla i samma nät också filmerna. Använd det bara i ett eget nät.
+- **Paketet kopieras aldrig in i repot,** och varken filnamn eller id:n ur det skrivs i kod, prov eller kvitton.
+
+Det gröna i filmerna mäts i Chrome, i den första bilden av en film ur varje mapp och kategori:
+
+```
+node prov/klick/mat-gront.ts --paket <mapp med uppackat paket> --port 4520
+```
+
+Den skriver nivån, avvikelsen från den första filmen och om det gröna ryms i toleransen, aldrig vilken film det var. Den kräver paketet och körs därför bara på en egen dator, aldrig i CI. Slutkod 1 betyder att något är utanför.
 
 ## Kör proven
 
@@ -119,6 +146,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona, spelen och fördelaren framför dem |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
+| `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
 | `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |

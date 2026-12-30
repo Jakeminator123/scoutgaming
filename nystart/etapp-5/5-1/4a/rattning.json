@@ -1,0 +1,42 @@
+{
+  "fynd": 6,
+  "atgardade": [
+    {
+      "id": "agaren:A1",
+      "hur": "insamling() används inte längre i rundan. Platsens kort ligger stilla tills handen har nått dem och följer den till mitten. Där tar den andra handen över, plockar upp dealerns kort ett i taget när den når dem och lyfter allt över slaskens kant. Hållpunkterna står i rundan.ts och är inställda för ögat mot filmerna för plats 2. Två prov i rundan.test.ts: korten ligger stilla fram till handen, och i det sista ledet ligger alla tagna kort på samma ställe medan dealerns väntar. Båda faller när hållpunkterna ställs fel. Sett med paketet i 21 rutor i 1366 och 10 i 390."
+    },
+    {
+      "id": "en:4a-1",
+      "hur": "Samma fel och samma rättning som agaren:A1. Provet kräver att platsens kort och dealerns tagna kort ligger under samma hand i varje ruta, och att bunten aldrig har gått förbi ett kort som väntar."
+    },
+    {
+      "id": "agaren:A2",
+      "hur": "Paketfilmen har egna val där Studio är förvalet. Bordet och Korten är som förut. Den korta adressen och ett klick i listan ger rätt bild. Ett prov i provsida.test.ts går från Korten till Paketfilmen genom länken, och det faller med det gamla valet. LAS-MIG.md har den korta adressen."
+    },
+    {
+      "id": "agaren:A3",
+      "hur": "Sidan säger nu, när paketet används, att kortet i handen är vitt tills dealern har lagt det på sin plats. Att låta vårt kort ta över tidigare är prövat mot bilderna och valt bort: det vita kortet dras i sidled under handen ända till rutan före bytet, och filmen ritas över våra kort. Tiden står under kvar."
+    },
+    {
+      "id": "agaren:A4",
+      "hur": "Strecken är kvar. Sidan säger att skon och slasken är filmens, med tunna streck i kanten, tills våra egna finns. En regel i nyckeln som tar bort smala linjer är inte byggd: den kan också ta fingrarnas kanter, och 3b byter ut båda sakerna."
+    },
+    {
+      "id": "agaren:A5",
+      "hur": "Utan paketet säger sidan 'Dealern är en ritad fyrkant, eftersom filmerna saknas.' Orden om att dealern är filmad har flyttat till raden som bara visas med paketet. Provet i provsida.test.ts kräver båda, och att de aldrig står samtidigt."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Säg till ägaren innan han tittar: när dealern vänder sitt andra kort är det vitt i 22 rutor, omkring 0,7 s, och i omkring 0,4 s av dem ligger det platt på bordet. Spelarens kort är vita strax innan de landar.",
+    "Säg till ägaren innan han tittar: tunna ljusa streck syns ovanför filmens slask och vid skon. De försvinner när 3b sätter in våra egna.",
+    "Hållpunkterna för insamlingen gäller plats 2 och filmerna i dagens paket. En runda med fler platser, eller nya filmer, behöver egna. Listan säger inte var handen är. Paketets spår har buntens läge i varje ruta, så talen kan räknas ut vid intaget i en senare leverans.",
+    "start.test.ts är känsligt när datorn är full. Den här gången startade databasen inte alls i den första körningen. Omkörd för sig var filen grön.",
+    "Mappen prov/klick/startat/sidan tog 300 s här med många andra byggen igång. Läs tiden för klick-sidan i CI på PR:en, köraren avbryter vid 240 s.",
+    "Uppdraget angav en annan modell i commitens sista rad. Raden säger den modell som gjorde rättningen."
+  ],
+  "ersatter": "I hopsattning.json gäller inte längre att bakgrunden är grön utan bakgrund=studio. I del-rundan.json gäller inte längre det som står om insamling() och de två talen.",
+  "syns": "node prov/klick/provsida.ts --paket <mapp med uppackat paket> --filer <mapp med bord.glb> --port 4520, och öppna http://127.0.0.1:4520/?scen=paketfilmen",
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om last. Slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. node verktyg/prov.ts visning/scen3d: 66 av 66. Provfilerna direkt i prov/klick och i prov/klick/sida: 27 av 27. node verktyg/prov.ts prov/klick/startat/sidan: 16 gröna och en röd fil, start.test.ts, där databasen inte startade under last. Filen omkörd en gång för sig: 6 av 6. innehall/rorelser är inte rört och därför inte kört.",
+  "bygg": "npm run bygg: slutkod 0, en gång."
+}

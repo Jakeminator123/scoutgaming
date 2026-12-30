@@ -1,5 +1,6 @@
 // Typerna mellan provsidan, scenerna och webbläsarproven. Bara inne i paketet.
-import type { Uppspelare } from '@scout/visning-scen3d';
+import type { KortId } from '@scout/innehall-bord/format';
+import type { Gronmatt, Uppspelare } from '@scout/visning-scen3d';
 import type { Punkt } from './provdocka/typer.ts';
 
 /** Ett val på sidan. Det första svaret är förvalet. */
@@ -32,6 +33,25 @@ export type Bordssida = Provsida & Pick<Uppspelare, 'bytBord' | 'bytBakgrund' | 
 
 /** Scenen Korten. `lagg` stannar rörelsen, så att proven kan lägga egna kort utan att starta om. */
 export type Kortsida = Bordssida & Pick<Uppspelare, 'lagg'>;
+
+/** Rundan som filmbitar. `start` är rundans ruta där bitens första ruta visas. Den är också den förra bitens sista. */
+export type Spelplan = {
+  readonly led: readonly { readonly avtryck: string; readonly forsta: number; readonly sista: number; readonly start: number }[];
+  readonly rutor: number;
+  /** Rutan där varje kort ligger på bordet, i ordning. Ett kort som vänds landar två gånger. */
+  readonly landar: readonly { readonly id: KortId; readonly ruta: number }[];
+};
+
+/** Det tomma bordet, som de andra scenerna med ett bord bygger på. */
+export type Bordsstart = Kortsida & Pick<Uppspelare, 'film'>;
+
+/** Scenen Paketfilmen. `stall` räknar rutor över hela rundan och är klar genast när filmerna är ritade. */
+export type Filmsida = Omit<Kortsida, 'stall'> & {
+  stall(ruta: number): void | Promise<void>;
+  readonly plan: Spelplan;
+  /** Hur grön filmens första bild är. Filmen pekas ut med de tolv första tecknen i sitt avtryck. */
+  gront(avtryck: string): Promise<Gronmatt | null>;
+};
 
 /**
  * Startar en scen på sidans rityta. Sidan lägger `Sidansprov` på `globalThis.provsida` och sätter `data-lage`

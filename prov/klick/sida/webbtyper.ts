@@ -15,6 +15,15 @@ export type Ritkontext = {
   readPixels(x: number, y: number, bredd: number, hojd: number, form: number, typ: number, till: Uint8Array): void;
 };
 
+/** Det som den ritade filmen och mätningen av det gröna behöver av ett canvas. */
+export type Pensel = {
+  fillStyle: string;
+  fillRect(x: number, y: number, bredd: number, hojd: number): void;
+  drawImage(bild: unknown, x: number, y: number, bredd: number, hojd: number): void;
+  getImageData(x: number, y: number, bredd: number, hojd: number): { readonly data: Uint8ClampedArray };
+};
+export type Duk = { width: number; height: number; getContext(slag: '2d', val: { willReadFrequently: boolean }): Pensel | null };
+
 type Del = { textContent: string | null; addEventListener(namn: string, svara: () => void): void };
 
 export type Webbfonster = {
@@ -23,6 +32,7 @@ export type Webbfonster = {
   readonly document: {
     readonly body: { readonly dataset: Record<string, string | undefined> };
     getElementById(id: string): Del | null;
+    createElement(namn: 'canvas'): Duk;
   };
   addEventListener(namn: string, svara: (handelse: { error?: unknown; reason?: unknown }) => void): void;
   removeEventListener(namn: string, svara: () => void): void;

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
-import { byggKod, kodEllerFel, lasFlaggor, startaProvsida, taPort } from './provsida.ts';
+import { after, mock, test } from 'node:test';
+import { inspect } from 'node:util';
+import { oppnaPaket } from './paketet.ts';
+import { byggKod, kodEllerFel, lasFlaggor, skapaSvar, startaProvsida, taPort } from './provsida.ts';
 import { SCENER } from './sida/lista.ts';
-import { ADRESSER } from './sida/mall.ts';
+import { ADRESSER, FILMADRESS, sidansHtml } from './sida/mall.ts';
 
 const sidan = await startaProvsida();
 after(() => sidan.stang());
@@ -128,10 +131,64 @@ test('--filer lämnar ut bara bord.glb, och sidan säger när provbordet visas i
   }
 });
 
+test('med ett paket svarar filmens adress, och inget annat i mappen', async () => {
+  const rot = await mkdtemp(join(tmpdir(), 'provsida-'));
+  const avtryck = (text: string): string => createHash('sha256').update(text).digest('hex');
+  const manifest = JSON.stringify({ filmer: ['film', 'borta'].map((namn) => ({ fil: `hemlig-${namn}.mp4`, sha256: avtryck(namn) })) });
+  await writeFile(join(rot, 'manifest.json'), manifest);
+  await writeFile(join(rot, 'hemlig-film.mp4'), 'film');
+  const lista = { rader: ['film', 'borta'].map((namn) => ({ avtryck: avtryck(namn) })) };
+  const paket = await oppnaPaket(rot, lista, { paket: avtryck(manifest) });
+  const [film, borta] = ['film', 'borta'].map((namn) => `${FILMADRESS}${avtryck(namn).slice(0, 12)}.mp4`) as [string, string];
+  const { port, stang } = await taPort(skapaSvar(undefined, paket), ['127.0.0.1']);
+  const adress = `http://127.0.0.1:${port}`;
+  const skrivet = mock.method(console, 'error', () => {});
+  try {
+    const svar = await fetch(adress + film);
+    assert.deepEqual([svar.status, svar.headers.get('content-type'), await svar.text()], [200, 'video/mp4', 'film']);
+    assert.match(await hamta('', adress), /<body [^>]*data-paket="ja"/);
+    const okanda = [
+      FILMADRESS, `${FILMADRESS}.mp4`, film.slice(0, -4), `/x${film}`, `${film}/`, `${FILMADRESS}${avtryck('film')}.mp4`, `${FILMADRESS}hemlig-film.mp4`, '/hemlig-film.mp4',
+      '/manifest.json', `${FILMADRESS}../hemlig-film.mp4`, `${FILMADRESS}%2e%2e/hemlig-film.mp4`, `${FILMADRESS}${encodeURI(join(rot, 'hemlig-film.mp4'))}`, `${FILMADRESS}/etc/hosts.mp4`,
+    ];
+    for (const fel of okanda) assert.equal(await status(fel, 'GET', adress), 404, fel);
+    assert.equal(await status(film, 'POST', adress), 404);
+
+    // Filen är borta ur mappen. Terminalen får veta vilken film, men aldrig var den låg.
+    assert.equal(await status(borta, 'GET', adress), 500);
+    const text = inspect(skrivet.mock.calls.map(({ arguments: skrev }) => skrev), { depth: 9 });
+    assert.ok(text.includes(avtryck('borta').slice(0, 12)) && !text.includes('hemlig') && !text.includes(rot), text);
+  } finally {
+    skrivet.mock.restore();
+    await stang();
+    await rm(rot, { recursive: true });
+  }
+  // Utan --paket finns varken adressen eller märket.
+  assert.equal(await status(film), 404);
+  assert.doesNotMatch(await hamta(''), /data-paket/);
+  await assert.rejects(startaProvsida({ paket: join(rot, 'finns-inte') }), /inget uppackat paket/);
+});
+
+test('Paketfilmen säger vad som är filmat, och att dealern är en fyrkant när filmerna saknas', () => {
+  const html = (scen: string, paket: boolean): string => sidansHtml(new URLSearchParams({ scen }), { provbord: false, paket });
+  const [med, utan] = [html('paketfilmen', true), html('paketfilmen', false)];
+  assert.match(med, /class="filmen">Dealern är filmad\. Kortet i handen är vitt/);
+  assert.match(utan, /class="filmen">Dealern är en ritad fyrkant/);
+  assert.doesNotMatch(utan, /är filmad/);
+  assert.doesNotMatch(html('korten', true), /class="filmen"/);
+});
+
+test('ett klick på Paketfilmen i listan ger bakgrunden Studio, och Grön går att välja', async () => {
+  const lanken = (html: string, namn: string): string => new RegExp(`href="/([^"]*)"[^>]*>${namn}<`).exec(html)![1]!.replaceAll('&amp;', '&');
+  const filmen = await hamta(lanken(await hamta('?scen=korten'), 'Paketfilmen'));
+  assert.deepEqual(valda(filmen), ['Paketfilmen', 'Grafit', 'Studio']);
+  assert.deepEqual(valda(await hamta(lanken(filmen, 'Grön'))), ['Paketfilmen', 'Grafit', 'Grön']);
+});
+
 test('flaggorna läses, och en som är fel säger hela kommandot', () => {
   assert.deepEqual({ ...lasFlaggor([]) }, { port: undefined });
-  assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--port', '4420']) }, { telefon: true, filer: 'en mapp', port: 4420 });
-  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
+  assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--paket', 'en annan', '--port', '4420']) }, { telefon: true, filer: 'en mapp', paket: 'en annan', port: 4420 });
+  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--paket'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
     assert.throws(() => lasFlaggor(fel), /Skriv: node prov\/klick\/provsida\.ts/, fel.join(' '));
   }
 });

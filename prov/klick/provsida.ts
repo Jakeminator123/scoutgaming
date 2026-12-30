@@ -1,5 +1,5 @@
-// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--port <nr>]
-// Bara fasta adresser. Inget filnamn läses ur en adress, och allt annat ger 404.
+// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp>] [--port <nr>]
+// Bara fasta adresser, och paketets filmer på sina avtryck. Inget filnamn läses ur en adress, och allt annat ger 404.
 import { readFile } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { provbord, provdocka } from './provdocka/index.ts';
-import { ADRESSER, sidansHtml } from './sida/mall.ts';
+import { type Filmpaket, oppnaPaket } from './paketet.ts';
+import { ADRESSER, FILMADRESS, sidansHtml } from './sida/mall.ts';
 
 const EGEN_DATOR = '127.0.0.1';
 /** Den enda filen som lämnas ut ur mappen i --filer. */
@@ -53,30 +54,35 @@ async function lasBord(filer: string | undefined): Promise<Uint8Array | null> {
   }
 }
 
-function skapaSvar(filer: string | undefined): RequestListener {
+/** Hela servern utom porten. `paket` lämnar ut filmerna, eller null utan --paket. */
+export function skapaSvar(filer: string | undefined, paket: Filmpaket | null): RequestListener {
   const docka = provdocka();
   const bord = provbord();
   const svar: Readonly<Record<string, (sok: URLSearchParams) => Svar | Promise<Svar>>> = {
     [ADRESSER.sida]: async (sok) => ({
       typ: 'text/html; charset=utf-8',
-      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null }),
+      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null, paket: paket !== null }),
     }),
     [ADRESSER.kod]: async () => ({ typ: 'text/javascript; charset=utf-8', innehall: await kodEllerFel() }),
     [ADRESSER.docka]: () => ({ typ: 'model/gltf-binary', innehall: docka }),
     [ADRESSER.bord]: () => ({ typ: 'model/gltf-binary', innehall: bord }),
     [ADRESSER.bordsfil]: async () => ({ typ: 'model/gltf-binary', innehall: (await lasBord(filer)) ?? bord }),
   };
+  const film = async (adress: string): Promise<Svar | null> => {
+    if (!paket || !adress.startsWith(FILMADRESS) || !adress.endsWith('.mp4')) return null;
+    const innehall = await paket(adress.slice(FILMADRESS.length, -'.mp4'.length));
+    return innehall && { typ: 'video/mp4', innehall };
+  };
   return async (fraga, ut) => {
     // Adressen delas för hand. new URL() skulle städa bort ".." och kan kasta.
     const [adress = '', sok = ''] = (fraga.url ?? '').split(/\?(.*)/s);
-    const ger = fraga.method === 'GET' && Object.hasOwn(svar, adress) ? svar[adress] : undefined;
-    if (!ger) {
-      ut.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Sidan finns inte.');
-      return;
-    }
     try {
-      const { typ, innehall } = await ger(new URLSearchParams(sok));
-      ut.writeHead(200, { 'content-type': typ, 'cache-control': 'no-store' }).end(innehall);
+      const hittat = fraga.method === 'GET' ? await (Object.hasOwn(svar, adress) ? svar[adress]!(new URLSearchParams(sok)) : film(adress)) : null;
+      if (!hittat) {
+        ut.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Sidan finns inte.');
+        return;
+      }
+      ut.writeHead(200, { 'content-type': hittat.typ, 'cache-control': 'no-store' }).end(hittat.innehall);
     } catch (fel) {
       console.error(fel);
       ut.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }).end('Något gick fel. Felet står i terminalen.');
@@ -132,18 +138,20 @@ export type Provsidesval = {
   telefon?: boolean | undefined;
   /** Mappen med bordets fil, bord.glb. */
   filer?: string | undefined;
+  /** Mappen med det uppackade rörelsepaketet. */
+  paket?: string | undefined;
   /** En bestämd port. Annars den första lediga från 4410 till 4419. */
   port?: number | undefined;
 };
 
 /** Läser flaggorna för den som startar för hand. Ett fel säger hela kommandot. */
 export function lasFlaggor(flaggor: string[]): Provsidesval {
-  const kommando = 'Skriv: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--port <nr>]';
-  let val: { telefon?: boolean | undefined; filer?: string | undefined; port?: string | undefined };
+  const kommando = 'Skriv: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp>] [--port <nr>]';
+  let val: { telefon?: boolean | undefined; filer?: string | undefined; paket?: string | undefined; port?: string | undefined };
   try {
     val = parseArgs({
       args: flaggor,
-      options: { telefon: { type: 'boolean' }, filer: { type: 'string' }, port: { type: 'string' } },
+      options: { telefon: { type: 'boolean' }, filer: { type: 'string' }, paket: { type: 'string' }, port: { type: 'string' } },
     }).values;
   } catch (fel) {
     throw new Error(`Flaggorna går inte att läsa. ${kommando}`, { cause: fel });
@@ -159,7 +167,8 @@ export async function startaProvsida(
   val: Provsidesval = {},
 ): Promise<{ adress: string; telefonadresser: readonly string[]; lyssnar: readonly string[]; stang(): Promise<void> }> {
   const natet = val.telefon ? natadresser() : [];
-  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(val.filer), [EGEN_DATOR, ...natet], val.port ? [val.port] : PORTAR);
+  const paket = val.paket === undefined ? null : await oppnaPaket(val.paket);
+  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(val.filer, paket), [EGEN_DATOR, ...natet], val.port ? [val.port] : PORTAR);
   return {
     adress: `http://${EGEN_DATOR}:${port}`,
     telefonadresser: natet.map((vard) => `http://${vard}:${port}`),

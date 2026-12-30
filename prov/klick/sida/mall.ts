@@ -2,8 +2,11 @@
 import type { Provscenrad, Provval } from '../kontrakt.ts';
 import { SCENER } from './lista.ts';
 
-/** De enda adresserna provsidan svarar på. */
+/** De fasta adresserna. Utöver dem svarar bara filmerna, se FILMADRESS. */
 export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb', bordsfil: '/bord.glb' } as const;
+
+/** Före de tolv första tecknen i en films avtryck och .mp4. Svarar bara när servern har ett paket. */
+export const FILMADRESS = '/film/';
 
 const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
@@ -64,8 +67,8 @@ const fargrad = ({ id, egenFarg = '' }: Provval, resten: Readonly<Record<string,
           <button>${saker(egenFarg)}</button>
         </form>`;
 
-/** `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. */
-export function sidansHtml(sok: URLSearchParams, { provbord }: { provbord: boolean }): string {
+/** `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. `paket` säger att servern har rörelsepaketets filmer. */
+export function sidansHtml(sok: URLSearchParams, { provbord, paket }: { provbord: boolean; paket: boolean }): string {
   const { scen, val, okanda } = lasVal(sok);
   const scenrad =
     SCENER.length > 1
@@ -96,7 +99,7 @@ export function sidansHtml(sok: URLSearchParams, { provbord }: { provbord: boole
 <style>${STIL}</style>
 <script type="module" src="${ADRESSER.kod}"></script>
 </head>
-<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}">
+<body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}>
   <main>
     <header>
       <h1>${saker(scen.namn)}</h1>
@@ -104,6 +107,15 @@ export function sidansHtml(sok: URLSearchParams, { provbord }: { provbord: boole
         provbord && scen.id !== 'provdockan'
           ? `
       <p class="provbord">Ett enkelt provbord visas, eftersom bordets fil saknas.</p>`
+          : ''
+      }${
+        scen.id === 'paketfilmen'
+          ? `
+      <p class="filmen">${
+        paket
+          ? 'Dealern är filmad. Kortet i handen är vitt tills dealern har lagt det på sin plats. Skon och slasken är också filmens, med tunna streck i kanten, tills våra egna finns.'
+          : 'Dealern är en ritad fyrkant, eftersom filmerna saknas.'
+      }</p>`
           : ''
       }
       <p class="stilla">Bilden står still, eftersom du har valt mindre rörelse på din enhet.</p>
@@ -139,7 +151,7 @@ canvas { display: block; width: 100%; height: 100%; }
 body:not([data-lage="laddar"]) .laddar { display: none; }
 body[data-lage="fel"] #fel { display: block; }
 .val { display: grid; gap: 20px; align-content: start; }
-.okand, .provbord { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
+.okand, .provbord, .filmen { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
 h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
 ul { display: grid; gap: 8px; padding: 0; list-style: none; }
 form { display: grid; gap: 8px; margin-top: 8px; }

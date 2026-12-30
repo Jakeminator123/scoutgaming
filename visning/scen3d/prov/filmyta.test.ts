@@ -1,0 +1,119 @@
+// Filmens yta och det gröna. Skuggaren prövas i Chrome av provsidans klickprov.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Punkt } from '@scout/innehall-bord/format';
+import { tillBild } from '@scout/innehall-bord/geometri';
+import { MATT } from '@scout/innehall-bord/matt';
+import { Mesh, Scene, ShaderMaterial, Vector3 } from 'three';
+import { skapaFilmyta } from '../filmyta.ts';
+import { KANT, matGront, TOLERANS } from '../nyckel.ts';
+import type { Filmklipp } from '../typer.ts';
+
+const { kamera } = MATT;
+const GRONT = { niva: 0.5, spridning: 0, andel: 1 };
+type Farg = readonly [r: number, g: number, b: number];
+
+const klipp = (utsnitt: Filmklipp['utsnitt']): Filmklipp => ({
+  adress: '/prov.mp4',
+  bilderPerSekund: 24,
+  // Med flit en annan storlek än utsnittet: bara filmens andel av bilden räknas.
+  bild: { bredd: 640, hojd: 360 },
+  utsnitt,
+  genomskinlighet: 'gron',
+});
+
+/** En bild med så många punkter av varje färg. Bruset flyttar varje färg högst så många steg, lika varje gång. */
+function bild(delar: readonly (readonly [antal: number, farg: Farg])[], brus = 0): number[] {
+  let nr = 0;
+  return delar.flatMap(([antal, farg]) =>
+    Array.from({ length: antal }, () => [...farg.map((v) => v + ((nr++ * 7) % (2 * brus + 1)) - brus), 255]).flat(),
+  );
+}
+
+const nara = (fick: number | undefined, vantat: number, marginal: number): void =>
+  assert.ok(fick !== undefined && Math.abs(fick - vantat) <= marginal, `${fick} skulle vara ${vantat}`);
+
+/** Var i kamerans bild ytans hörn och bildens hörn hamnar: uv (0, 0) är filmens nedre vänstra hörn. */
+function hornen(utsnitt: Filmklipp['utsnitt']) {
+  const scen = new Scene();
+  const yta = skapaFilmyta(scen, kamera);
+  yta.forbered(1, {}, klipp(utsnitt), GRONT);
+  const nat = scen.getObjectByName('filmen-1');
+  assert.ok(nat instanceof Mesh);
+  const { position, uv } = nat.geometry.attributes;
+  return Array.from({ length: 4 }, (_, i) => {
+    const ute = tillBild(new Vector3().fromBufferAttribute(position, i).toArray() as Punkt, kamera);
+    assert.ok(ute);
+    return { ...ute, u: uv.getX(i), v: uv.getY(i) };
+  });
+}
+
+for (const [namn, utsnitt] of [
+  ['hela kamerabilden', { x: 0, y: 0, ...kamera.bild }],
+  ['ett utsnitt', { x: 432, y: 120, bredd: 608, hojd: 800 }],
+] as const) {
+  test(`${namn} hamnar där filmkameran såg den`, () => {
+    const horn = hornen(utsnitt);
+    assert.equal(new Set(horn.map(({ u, v }) => `${u} ${v}`)).size, 4);
+    for (const { x, y, u, v } of horn) {
+      // Kameran räknar från mitten av punkten, så kanten ligger en halv punkt utanför.
+      nara(x, utsnitt.x + u * utsnitt.bredd - 0.5, 0.001);
+      nara(y, utsnitt.y + (1 - v) * utsnitt.hojd - 0.5, 0.001);
+    }
+  });
+}
+
+test('ett huvud förbereds utan att synas, bytet visar bara ett, och allt lämnas tillbaka', () => {
+  const scen = new Scene();
+  const yta = skapaFilmyta(scen, kamera);
+  const material = scen.children.map((nat) => {
+    assert.ok(nat instanceof Mesh && nat.material instanceof ShaderMaterial);
+    assert.ok(!nat.castShadow && nat.material.premultipliedAlpha && !nat.material.depthTest && !nat.material.toneMapped);
+    return nat.material;
+  });
+  const syns = () => material.map(({ uniforms }) => uniforms.syns!.value);
+  const versioner = () => material.map(({ uniforms }) => uniforms.bild!.value.version);
+  const [forsta, andra] = [{}, {}];
+
+  yta.forbered(0, forsta, klipp({ x: 0, y: 0, ...kamera.bild }), GRONT);
+  assert.deepEqual(syns(), [false, false]);
+  assert.deepEqual(versioner(), [1, 1], 'båda bilderna laddas upp från början');
+  yta.visa(0);
+  yta.forbered(1, andra, klipp({ x: 0, y: 0, ...kamera.bild }), { ...GRONT, niva: 0.3 });
+  assert.deepEqual(syns(), [true, false]);
+  assert.deepEqual(versioner(), [2, 2], 'bilden som syns rörs inte');
+  assert.deepEqual(material.map(({ uniforms }) => uniforms.niva!.value), [0.5, 0.3]);
+  assert.ok(material[0]!.uniforms.bild!.value.image === forsta && material[1]!.uniforms.bild!.value.image === andra);
+  yta.visa(1);
+  assert.deepEqual(syns(), [false, true]);
+
+  let slappta = 0;
+  for (const del of material) del.addEventListener('dispose', () => slappta++);
+  yta.slapp();
+  assert.deepEqual([scen.children.length, slappta], [0, 2]);
+});
+
+test('nivån följer filmens eget gröna, också med brus', () => {
+  for (const [gront, niva] of [[[20, 200, 40], 160], [[60, 130, 50], 70]] as const) {
+    const matt = matGront(bild([[900, gront], [100, [180, 130, 110]]], 4));
+    nara(matt?.niva, niva / 255, 6 / 255);
+    nara(matt?.andel, 0.9, 0.001);
+    assert.ok(matt!.spridning < 0.15, `spridningen är ${matt!.spridning}`);
+  }
+});
+
+test('en skuggad filt ryms i toleransen, och ett helt annat grönt gör det inte', () => {
+  const bakgrund = [700, [20, 200, 40]] as const;
+  const skugga = matGront(bild([bakgrund, [300, [10, 100, 20]]]));
+  nara(skugga?.niva, 160 / 255, 0.001);
+  nara(skugga?.spridning, 0.5, 0.01);
+  assert.ok(skugga!.spridning <= TOLERANS && KANT < 1 - TOLERANS);
+  const annat = matGront(bild([bakgrund, [300, [10, 60, 20]]]));
+  assert.ok(annat!.spridning > TOLERANS, `spridningen är ${annat!.spridning}`);
+});
+
+test('en bild utan grön bakgrund ger null', () => {
+  assert.equal(matGront([]), null);
+  assert.equal(matGront(bild([[500, [128, 128, 128]], [500, [200, 150, 120]]], 8)), null);
+  assert.equal(matGront(bild([[980, [90, 90, 90]], [20, [20, 200, 40]]])), null, 'en grön detalj är ingen bakgrund');
+});
