@@ -3,6 +3,7 @@ import { type ReactNode, useId } from 'react';
 export type Bakgrund = 'gron' | 'salong' | 'studio';
 export type Bordsfarg = 'gront' | 'blatt' | 'vinrott';
 export type Dealernamn = 'Dealer A' | 'Dealer B' | 'Dealer C';
+export type Dealerutseende = { har: string; bak?: string; fram: string; vast: string; arm: string; halsduk?: 'fluga' | 'slips' };
 
 // En scen sedd från spelarens plats: rummet, dealern och bordet. Bara former: ingen person och ingen lokal finns på riktigt.
 const BREDD = 640;
@@ -27,7 +28,7 @@ const BLACK = '#0a0b0d';
 const MASSING = '#d9a85a';
 
 // Dealern känns igen på hår och kläder. Dockan i studions steg 2 har samma som Dealer A. bak är håret bakom huvudet.
-export const DEALER: Record<Dealernamn, { har: string; bak?: string; fram: string; vast: string; arm: string; halsduk?: 'fluga' | 'slips' }> = {
+export const DEALER: Record<Dealernamn, Dealerutseende> = {
   'Dealer A': {
     har: BLACK,
     fram: 'M282 88C276 54 292 32 322 32 350 32 364 54 358 88 354 74 346 66 334 62 316 68 296 68 288 72 284 76 283 82 282 88Z',
@@ -136,8 +137,8 @@ function Studio() {
 const BAKOM = { gron: GrontRum, salong: Salong, studio: Studio };
 
 /** Dealern som siluett: huvud, hår, skjorta och väst. Inga ansiktsdrag. */
-function Dealer({ namn, ljus, toning }: { namn: Dealernamn; ljus: string; toning: string }) {
-  const { har, bak, fram, vast, arm, halsduk } = DEALER[namn];
+function Dealer({ utseende, ljus, toning }: { utseende: Dealerutseende; ljus: string; toning: string }) {
+  const { har, bak, fram, vast, arm, halsduk } = utseende;
   return (
     <g>
       {bak ? <path d={bak} fill={har} stroke={ljus} strokeWidth={3} /> : null}
@@ -212,13 +213,14 @@ export function Scenbild({
 }: {
   bakgrund: Bakgrund;
   bord: Bordsfarg;
-  dealer: Dealernamn;
+  dealer: Dealernamn | Dealerutseende;
   namn?: string;
   className?: string;
 }) {
   // Två scener på samma sida får inte dela id.
   const id = useId();
   const rum = RUM[bakgrund];
+  const utseende = typeof dealer === 'string' ? DEALER[dealer] : dealer;
   const filt = BORD[bord];
   const Rummet = BAKOM[bakgrund];
   return (
@@ -256,7 +258,7 @@ export function Scenbild({
       <ellipse cx={MITT} cy={110} rx={210} ry={150} fill={`url(#${id}sken)`} />
       <rect y={120} width={BREDD} height={130} fill={`url(#${id}skugga)`} />
 
-      <Dealer namn={dealer} ljus={rum.ljus} toning={`url(#${id}huvud)`} />
+      <Dealer utseende={utseende} ljus={rum.ljus} toning={`url(#${id}huvud)`} />
 
       {/* Bordet med reling, filt och tryck */}
       <path d={SKIVA} fill={`url(#${id}filt)`} stroke={filt.reling} strokeWidth={20} strokeLinejoin="round" />
@@ -274,7 +276,7 @@ export function Scenbild({
       {/* Händerna, markerna i brickan, skon och korten */}
       <Spegel>
         <path d="M206 262Q240 280 282 268L262 252Z" fill="#000" opacity={0.25} />
-        <path d="M202 218C198 240 206 256 224 260L246 262 252 242 234 232Z" fill={DEALER[dealer].arm} />
+        <path d="M202 218C198 240 206 256 224 260L246 262 252 242 234 232Z" fill={utseende.arm} />
         <path d="M202 218C198 240 206 256 224 260L246 262" fill="none" stroke={rum.ljus} strokeWidth={2.5} strokeLinecap="round" opacity={0.7} />
         <path d="M245 241 256 244 251 264 240 262Z" fill={KRAM} />
         <path d="M255 245C266 243 278 248 281 255 282 261 276 266 266 266L251 263Z" fill="#565b67" />
