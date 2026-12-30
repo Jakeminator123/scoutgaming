@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { antal, belopp } from '../belopp.ts';
+import { antal, belopp, usd } from '../belopp.ts';
 
 // Intl skriver hårda mellanrum och ett eget minustecken. Här jämförs det som syns.
 const synligt = (text: string) => text.replaceAll(/[\u00a0\u202f]/g, ' ').replaceAll('\u2212', '-');
@@ -43,4 +43,17 @@ test('engelska har punkt och komma', () => {
   assert.equal(synligt(belopp(125_050, 'USDT', 'en')), '1,250.50 USDT');
   assert.equal(antal(12_500, 'en'), '12,500');
   assert.equal(synligt(antal(12_500)), '12 500');
+});
+
+test('ett pris i studion skrivs med USD efter, och decimaler bara när de behövs', () => {
+  assert.equal(synligt(usd(500)), '5 USD');
+  assert.equal(synligt(usd(508)), '5,08 USD');
+  assert.equal(synligt(usd(550)), '5,50 USD');
+  assert.equal(synligt(usd(8)), '0,08 USD');
+  assert.equal(synligt(usd(0)), '0 USD');
+  assert.equal(synligt(usd(-0)), '0 USD');
+  assert.equal(synligt(usd(-150)), '-1,50 USD');
+  assert.equal(synligt(usd(125_000)), '1 250 USD');
+  assert.equal(synligt(usd(125_050, 'en')), '1,250.50 USD');
+  for (const trasigt of [undefined, null, '500', 12.5, Number.NaN]) assert.equal(usd(trasigt), '—');
 });

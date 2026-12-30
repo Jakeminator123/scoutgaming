@@ -15,3 +15,7 @@ export { type Menyval, Sida, Sidfot, Sidhuvud, Varumarke } from './skal.tsx';
 export { type Avdelning, Stegrad } from './stegrad.tsx';
 export { Tipstext } from './tipstext.tsx';
 export { Valkort } from './valkort.tsx';
+export { Reglage } from './reglage.tsx';
+export { Prisruta } from './prisruta.tsx';
+export type { Kopval, Prisuppgifter } from './prisrutelage.ts';
+export { Jamfor, type Jamforbild } from './jamfor.tsx';

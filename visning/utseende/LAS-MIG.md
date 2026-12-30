@@ -12,6 +12,7 @@ Det gemensamma utseendet för webben, studion och spelbordets klient: färger, t
 |---|---|
 | `.` | Komponenterna |
 | `./belopp` | `belopp(oren, valuta, sprak)` och `antal(tal, sprak)`. Den enda formateraren av belopp. Tar hela ören. Det som inte går att läsa blir ett streck, aldrig 0 |
+| `./belopp` | `usd(cent, sprak)`: ett pris i studion, *5 USD* eller *5,08 USD* |
 | `./klassnamn` | `klassnamn(...)` sätter ihop klasser. Krockar två vinner den sista |
 | `./ordlista` | `hittaForbjudnaOrd(text)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den |
 | `./ikoner` | Ikonerna, med svenska namn. En ny ikon läggs till här |
@@ -42,6 +43,9 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista |
 | `Tomt`, `Fel`, `Vantar` | Sidans lägen när det inte finns något att visa |
 | `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer* |
+| `Reglage` | Ett tal som man drar i, med etikett och värdet i ord (`text`). Steg och gränser är webbläsarens, och `onPointerUp` och `onKeyUp` går vidare till fältet |
+| `Prisruta` | Vad ett köp kostar, ett ja och en knapp, lika för alla köp. Utan `kop` bara priset. Priserna är hela cent. Rutan håller själv krysset: det faller när `plan` eller något i rutan ändras, och varje köp kräver ett nytt. `plan` är planens avtryck, samma som köpet skickar, och syns inte: utan det gäller ett ja också en annan dealer med samma ord och pris. Räcker inte dagens tak säger sidan det med `last` |
+| `Jamfor` | Två bilder eller ytor bredvid varandra, 4:3, med namnet under. Staplas när den egna bredden inte räcker |
 
 - `Segment` och `Bildval` är vanliga radioknappar, så piltangenterna fungerar utan skript. De ligger i en fil med `'use client'`.
 - `Dialog` och `Bekrafta` ger tillbaka fokus till det som hade det när de öppnades. Försvinner den knappen flyttar sidan själv fokus.

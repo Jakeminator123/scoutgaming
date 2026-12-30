@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "en-1",
+      "allvar": 4,
+      "fil": "visning/utseende/prisrutelage.ts",
+      "vad": "Ett ja överlever att beställningen byts, om texterna och priserna är desamma. avtryck() (rad 20-27) räknas bara på det som syns, och Prisruta har inget fält för planens eget avtryck. Byter sidan dealer eller en av bilderna medan raden säger samma sak (De fem bilderna du valde) och priset är lika, ligger krysset kvar och knappen är öppen. Målbilden säger: Ändras planen måste du godkänna igen. LAS-MIG.md säger att rutan själv håller krysset, och plan.md att ingen sida kan glömma det, så den som bygger 6.4-5, 6.7-6 eller 6.8-4 får inget veta.",
+      "bevis": "Provat i Edge med en tillfällig sida utanför repot: kryssat för dealer 1, bytt till dealer 2 med samma texter och priser. Krysset satt kvar, knappen var öppen och ett tryck köpte för dealer 2 utan ett nytt ja. Kraven: nystart/malbild/studio-och-kort.md rad 117-120 (Jag godkänner just den här planen), nystart/etapp-6/plan-6-2.md rad 335 (planera ger väntat pris, högsta pris och avtryck) och rad 378. Förlagan i games jämför planens avtryck (motor/forlagor/flode.py, anrop) och tömmer krysset när versionen eller personen byts (studio/personer/Personflode.tsx, oppna och effekten på api). Servern räknar om planen, men skickar sidan den nya planens avtryck stoppas inget där.",
+      "forslag": "Lägg ett obligatoriskt fält i köpvalet, till exempel plan: string (planens avtryck ur planera, syns aldrig), och ta med det i avtryck(). Lägg ett fall i provet Ett ja faller: samma texter och priser, ny plan. Skriv en mening om fältet i LAS-MIG.md."
+    },
+    {
+      "id": "en-2",
+      "allvar": 3,
+      "fil": "visning/utseende/prov/prisrutelage.test.ts",
+      "vad": "Inget prov faller om skyddet mot dubbla köp försvinner. koplage() låser med flit inte knappen medan köpet laddar (knappLast: false) och litar på att Knapp stoppar trycket. Då är laddar={kop.laddar} på Knapp (prisruta.tsx rad 100) det enda i rutan som hindrar ett andra köp, och den raden prövas inte. Inte heller rad 69 i prisruta.tsx, som gör att ett ja som har fallit inte kommer tillbaka, har något prov. Kvittot säger att varje bruten regel fällde ett prov, men de här två är inte täckta.",
+      "bevis": "I en kopia utanför repot togs raden laddar={kop.laddar} bort: proven för prisrutelage, knapplage och reglagelage var gröna. Samma kopia i Edge: ett ja och tre tryck gav tre köp. Med den riktiga koden gav samma tryck ett köp. Rad 69 borttagen i en egen körning: samma prov gröna.",
+      "forslag": "Lägg två rader i provet Rutan ritar det som räknas ut här: att Knapp får laddar={kop.laddar}, och att jaFor töms när det skiljer sig från visas. Rätta raden prov_som_faller i del-delarna.json."
+    }
+  ]
+}
