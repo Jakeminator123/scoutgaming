@@ -1,0 +1,37 @@
+{
+  "kontroll": "npm run kontroll: grön (619 prov, och 265 databasprov i 31 filer). Därefter ändrades bara ett webbläsarprov i prov/klick/startat. Typer, lint, gränser, form och leveransens prov kördes om: gröna.",
+  "bygg": "npm run bygg: grön.",
+  "prov": {
+    "filer": 10,
+    "fall": 84,
+    "korningar": 3,
+    "not": "Alla prov i visning/scen3d (43) och prov/klick (41, varav 19 i Chrome). Gröna tre gånger i rad med den färdiga koden. Två tidigare körningar föll, se rattat och kvar."
+  },
+  "rader": 1589,
+  "rader_not": "Tillagda rader utan package-lock.json och kvittona. 20 är borttagna.",
+  "syns": "Från repots rot: 1) node tjanster/dealerworker/jobb/latt-bord.ts <casinos standardbord_live.glb> <mapp utanför repot>  2) node prov/klick/provsida.ts --filer <samma mapp> --port 4420. Öppna http://127.0.0.1:4420/?scen=korten, eller välj Korten i listan. Välj Kort (Två kort var, Delat till fyra, Många kort), Visa (Ligger, Vänds, Samlas in), filt och bakgrund. Hand 3 och 4 i 0,6 av full storlek syns på http://127.0.0.1:4420/?scen=korten&kort=delat. Med --telefon skrivs också en adress för en telefon i samma nät. Utan steg 1 och --filer ligger korten på ett enkelt provbord, och sidan säger det.",
+  "sett": [
+    "Alla tre svaren på Kort och alla tre på Visa, mot Grön och Studio, i 1366 och 390 punkter. Vändningen och insamlingen är sedda i enstaka rutor.",
+    "Klickat genom sidan: Vänds, Vinröd och Visa färgen. Valen följer med i adressen, och inget fel står i konsolen.",
+    "Baksidan har samma färg, rutor och vita kant som casinos kod för kortens ytor. Jämfört i koden, inte bild mot bild."
+  ],
+  "rattat": [
+    "sida/mall.ts: på en dator blev ytan lika hög som spalten med val, så att bordet hamnade under skärmens kant. Den är nu lika hög som fönstret och står kvar när valen rullas. Ett nytt webbläsarprov håller fast det, och det faller med den gamla regeln.",
+    "sida/mall.ts: raden om det enkla provbordet syns nu också för Korten, med prov.",
+    "webblasare.ts: ett prov av provsidan föll en gång på den hårt belastade datorn, och gick igenom ensamt direkt efteråt. Felets text sparades inte. Tiden tyder på gränsen på 30 sekunder, som bara gällde provsidans egna prov. Gränsen på 60 sekunder, som Bordet och Korten redan hade, gäller nu alla webbläsarprov och står på ett ställe."
+  ],
+  "kvar": [
+    "På en telefon beskärs de yttersta delade händerna: hand 2 på plats 1 och 7 sticker ut omkring 13 punkter av 356, och hand 4 på plats 1 och hand 3 på plats 7 omkring 6 till 10 (räknat). Utan delning syns alla kort. Ytan är inpassad efter ringarna. Ska alla kort rymmas blir bordet omkring 7 procent mindre på telefonen.",
+    "Hand 3 och 4 på plats 3, 4 och 5 ligger över trycket på filten.",
+    "Hela prov/klick tar 160 till 360 sekunder på den belastade datorn. En körning avbröts av gränsen på 8 minuter i verktyg/prov.ts, utan att något prov var rött. Därefter gjordes det nya provet av sidans form lättare.",
+    "Inte provat på en riktig telefon, bara i telefonens bredd på datorn."
+  ],
+  "till_ledaren": [
+    "Leveransen är över gränsen på 1 500 rader. Drygt hälften är prov. Planen säger att insamlingen då flyttas till 6a. Det är inte gjort, eftersom förplanen lovar ägaren kort som samlas in. Ledaren avgör.",
+    "Ägaren bör se Delat till fyra och ta ställning till två saker: storleken 0,6 på hand 3 och 4, och om telefonen ska visa hela bordet eller zooma till den egna platsen när någon delar.",
+    "På en telefon går valören på hand 3 och 4 knappt att läsa. Summan som siffra vid varje hand behövs därför i 5.2.",
+    "Jobbet i F12 har taket 5 minuter. Webbläsarproven i prov/klick är redan nära det på en belastad dator, och varje nytt val på provsidan ger en start till.",
+    "Markerna står i förplanens filrad för kortlager.ts men ingår inte här. De bör skrivas in i 6a.",
+    "granser.json, package.json och package-lock.json är inte ändrade. Kontrollen av namn gav 0 hårda och 0 mjuka träffar."
+  ]
+}

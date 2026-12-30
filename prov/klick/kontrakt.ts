@@ -30,6 +30,9 @@ export type Provsida = {
 /** Scenen Bordet. Proven byter bord och bakgrund utan att starta om, och frågar var ringarna syns på ytan. */
 export type Bordssida = Provsida & Pick<Uppspelare, 'bytBord' | 'bytBakgrund' | 'vidPlatser'>;
 
+/** Scenen Korten. `lagg` stannar rörelsen, så att proven kan lägga egna kort utan att starta om. */
+export type Kortsida = Bordssida & Pick<Uppspelare, 'lagg'>;
+
 /**
  * Startar en scen på sidans rityta. Sidan lägger `Sidansprov` på `globalThis.provsida` och sätter `data-lage`
  * på body till `laddar`, `klar` eller `fel`. Ett fel står kvar tills sidan laddas om.

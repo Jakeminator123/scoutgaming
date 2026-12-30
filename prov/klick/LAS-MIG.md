@@ -34,6 +34,15 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 - En yta som är smalare än 600 punkter ritas på nivån *telefon*, annars *dator*.
 - Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund` och `vidPlatser`.
 
+## Scenen Korten
+
+- Samma bord, filt och bakgrund som Bordet, och samma uppstart: `sida/korten.ts` bygger på `sida/bordet.ts`.
+- *Kort* väljer hur många som ligger ute, och *Visa* om de ligger, vänds eller samlas in. Alla val går att blanda.
+- Scenen vet inget om tid. `korten.ts` räknar rutorna, 60 i sekunden, och lägger hela bilden med `lagg` när rutan är ny.
+- `stall(ruta)` stannar rörelsen och ger alltid samma bild. Den som har valt mindre rörelse på sin enhet ser ruta 0.
+- Proven lägger egna kort med `lagg`. Det stannar också rörelsen.
+- Dealerns andra kort har inget motiv förrän det börjar vändas, som i spelet.
+
 ## Kör proven
 
 | Kommando | Kör |

@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Punkt } from '@scout/innehall-bord/format';
+import { kortHorn } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
+import { HANDER, radkort } from '@scout/innehall-bord/platser';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { tillSkarm, utsnitt } from '../platser.ts';
 import { stallKamera } from '../scen.ts';
@@ -15,6 +17,11 @@ const LAG_TELEFON = { bredd: 341, hojd: 308 };
 const LITEN_TELEFON = { bredd: 326, hojd: 312 };
 const SURFPLATTA = { bredd: 768, hojd: 573 };
 const DATOR = { bredd: 1280, hojd: 800 };
+
+/** Hörnen på alla kort som kan ligga hos spelarna: elva kort i var och en av de 28 händerna. */
+const KORTHORN = Object.entries(HANDER).flatMap(([hand, rad]) =>
+  Array.from({ length: 11 }, (_, i) => ({ id: `${hand}C${i + 1}`, horn: kortHorn(radkort(rad, i + 1)) })),
+);
 
 for (const yta of [TELEFON, HALV_TELEFON, LAG_TELEFON, LITEN_TELEFON, SURFPLATTA, DATOR]) {
   const namn = `${yta.bredd} x ${yta.hojd}`;
@@ -43,6 +50,16 @@ for (const yta of [TELEFON, HALV_TELEFON, LAG_TELEFON, LITEN_TELEFON, SURFPLATTA
       }
     }
   });
+
+  test(`${namn}: varje kort i alla 28 händer syns helt`, () => {
+    assert.equal(KORTHORN.length, 28 * 11);
+    for (const { id, horn } of KORTHORN) {
+      for (const hornet of horn) {
+        const punkt = tillSkarm(hornet, yta, KAMERA);
+        assert.ok(punkt && punkt.x >= 0 && punkt.x <= yta.bredd && punkt.y >= 0 && punkt.y <= yta.hojd, `${id} är beskuret`);
+      }
+    }
+  });
 }
 
 test('en bred yta visar hela kamerabilden så stor som den ryms', () => {
@@ -54,10 +71,11 @@ test('en bred yta visar hela kamerabilden så stor som den ryms', () => {
   }
 });
 
-test('på en telefon fyller ringarna bredden, också när ytan är lägre än bred', () => {
+test('på en telefon fyller platserna med sina kort bredden, också när ytan är lägre än bred', () => {
   for (const yta of [TELEFON, HALV_TELEFON, LAG_TELEFON, LITEN_TELEFON]) {
-    const [ett, sju] = [ringar.mitt[0]!, ringar.mitt[6]!].map((ring) => tillSkarm(ring, yta, KAMERA)!.x);
-    assert.ok(ett! - sju! > yta.bredd * 0.85, `${yta.bredd} x ${yta.hojd}: ringarna tar bara ${ett! - sju!} punkter`);
+    const x = KORTHORN.flatMap(({ horn }) => horn.map((hornet) => tillSkarm(hornet, yta, KAMERA)!.x));
+    const tar = Math.max(...x) - Math.min(...x);
+    assert.ok(tar > yta.bredd * 0.95, `${yta.bredd} x ${yta.hojd}: platserna tar bara ${tar} punkter`);
   }
 });
 

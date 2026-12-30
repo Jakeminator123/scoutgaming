@@ -29,6 +29,8 @@ test('sidan har varje scen och varje val ur listan, och länken väljer det den 
     const forsta = await hamta(`?scen=${scen.id}`);
     assert.ok(forsta.includes(`<h1>${scen.namn}</h1>`) && forsta.includes(scen.text));
     assert.doesNotMatch(forsta, /class="okand"/);
+    const namnen = scen.val.flatMap(({ svar }) => svar.map(({ namn }) => namn));
+    assert.equal(new Set(namnen).size, namnen.length, `${scen.namn}: två svar har samma namn`);
     for (const { id, svar } of scen.val) {
       assert.ok(valda(forsta).includes(svar[0]?.namn ?? ''), `${id}: det första svaret är förvalet`);
       for (const ett of svar) {
@@ -109,7 +111,7 @@ test('--filer lämnar ut bara bord.glb, och sidan säger när provbordet visas i
     // Utan flaggan, och med en mapp där filen saknas.
     for (const adress of [sidan.adress, andra.adress]) {
       assert.deepEqual(await bordsfil(adress), provbordet);
-      assert.match(await hamta('', adress), rad);
+      for (const scen of ['bordet', 'korten']) assert.match(await hamta(`?scen=${scen}`, adress), rad, scen);
     }
     assert.doesNotMatch(await hamta('?scen=provdockan'), rad);
 
