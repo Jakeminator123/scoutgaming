@@ -8,7 +8,7 @@ Inloggning, sessioner, länkar, försökstak och Scouts egna konton. Skyddet som
 | `@scout/grund-konton/regler` | Roller, vyer, rätter och reglerna för namn, lösenord och e-post. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-konton/kanal` | `skyddad`, `oppen`, `lasSession`, `provaUnderLas` och `gallerAnnu` | Bara spelservern |
 
-Namnen i dörrarna låses av `prov/dorr.test.ts`. Tre funktioner är bara till för `grund/bolag`: `hittaKonto`, `skapaInbjudet` och `valjMedLank`. En yta som låter någon välja lösenord anropar `valjLosenord` i `@scout/grund-bolag`.
+Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till för `grund/bolag`: `hittaKonto`, `skapaInbjudet`, `fornyaInbjudan` och `valjMedLank`. En yta som låter någon välja lösenord anropar `valjLosenord` i `@scout/grund-bolag`.
 
 ## Regler
 
@@ -21,7 +21,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Tre funktioner är bara till f
 - **Mejl går efter commit.** `gor` returnerar då en funktion i stället för ett svar.
 - **Ett nej säger bara en kod.** Okänt konto, fel lösenord, öppen inbjudan, spärrat konto och fel yta ger samma svar.
 - **SQL räknar upp kolumnerna.** Spelservern och studion får inte läsa lösenorden, så `SELECT *` faller.
-- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`.
+- En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`. Leder den till att någon blir administratör står den också i `BARA_ADMIN`.
 - Tabellerna är `identity.accounts`, `account_logins`, `account_tokens`, `sessions` och `login_attempts`.
 
 ## Låsordningen
@@ -39,6 +39,8 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Tre funktioner är bara till f
 | Logga ut (Scout och bolag) | – | Ensamt | – | Alla kontots sessioner |
 
 Delat är `FOR SHARE`. Ensamt är `FOR NO KEY UPDATE`.
+
+**Före kontots rad tas kontots lås,** `pg_advisory_xact_lock(8, hashtext(id))` med id:t i gemener, delat eller ensamt som raden. Radlås köar inte i ordning: ett nytt delat går före den som väntar på det ensamma, och då kan en session hålla sin egen utloggning borta. Inloggningen tar det delat, som ett kommando. En SQL-funktion som låser aktörens rad själv, som `play.set_player_status`, anropas efter `lasOmAktor()`, aldrig före.
 
 ## Importerna
 

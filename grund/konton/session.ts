@@ -7,11 +7,13 @@ import { avtryck, lasKaka, LIVSLANGD, nyNyckel, sattKaka } from './kaka.ts';
 import { type Vy, vyerFor, type Yta, ytaFor } from './roller.ts';
 import type { Aktor, AktorFor } from './typer.ts';
 
-/** Låser kontot delat. Med sparat jämförs lösenordets avtryck igen, så att ett byte mellan prövning och session märks. */
+/** Tar kontots lås och sedan raden, båda delat. Med sparat jämförs lösenordets avtryck igen, så att ett byte mellan prövning och session märks. */
 export async function utfardaSession(
   tx: Tx,
   u: { kontoId: string; yta: Yta; nu: Date; sparat?: Losenordshash },
 ): Promise<{ kaka: string }> {
+  // Kontots lås först, som i lasOmAktor. Annars går en ny inloggning före utloggningen eller lösenordsbytet som väntar.
+  await tx.query('SELECT pg_advisory_xact_lock_shared(8, hashtext($1))', [u.kontoId.toLowerCase()]);
   const [konto] = (await tx.query(
     'SELECT role, status, epoch, password_salt, password_hash FROM identity.accounts WHERE id = $1 FOR SHARE', [u.kontoId],
   )).rows;

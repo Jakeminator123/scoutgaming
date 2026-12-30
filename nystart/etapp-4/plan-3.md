@@ -209,7 +209,7 @@ export class SpelarkontoFel extends SakertFel { declare readonly kod: Spelarkont
 ```
 
 - Databasfunktionerna kastar `23505` eller `23514` med ett namn i `CONSTRAINT`. `konto.ts` läser namnet i `saktDatabasfel(fel).regel`. Ett `RAISE` utan felkod blir P0001 och därmed 503.
-- `sattSpelarstatus` läser inte om aktören. Ytan anropar `lasOmAktor(tx, aktor)` efter den, annars rullar `skyddad()` tillbaka allt.
+- `sattSpelarstatus` läser inte om aktören. Ytan anropar `lasOmAktor(tx, aktor)` före den, annars rullar `skyddad()` tillbaka allt. Före, inte efter: kontots lås ska tas före kontots rad (ändrat i steg 4, bolag).
 
 - Det finns inget argument för startkredit eller valuta. Krediten är alltid 100 000 ören, och valutan är bolagets.
 - `skapad: false` betyder att samma spelare redan fanns. Ytan får **inte** logga in någon på det svaret; då krävs lösenordet.
@@ -400,7 +400,7 @@ Gemensamt: ägs av `migrator`, `SECURITY DEFINER`, låst `search_path`, alla nam
 
 **`set_player_status`, i ordning:**
 
-1. Lås spelarens rad med `FOR NO KEY UPDATE`. Lås sedan aktörens konto delat och sist spelarens konto ensamt, aldrig sorterade på id. Det är samma ordning som när lösenordet byts i steg 4. Undantaget för sessionen, som låses efteråt av `lasOmAktor`, står i `dorrar.md`, avsnitt 3.3.
+1. Lås spelarens rad med `FOR NO KEY UPDATE`. Lås sedan aktörens konto delat och sist spelarens konto ensamt, aldrig sorterade på id. Det är samma ordning som när lösenordet byts i steg 4. Rutten anropar `lasOmAktor` före funktionen (`dorrar.md`, avsnitt 3.3).
 2. Aktören måste vara ett aktivt Scout-konto med rollen admin eller chief. I dag krävs admin.
 3. Samma läge ger `changed = false`. Från stängd går inget annat läge.
 4. Byt läge på spelaren. Triggrarna nekar stängning vid pågående spel, för över läget till kontot och höjer epoken, så att alla sessioner slutar gälla.

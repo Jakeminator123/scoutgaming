@@ -52,6 +52,8 @@ export async function lasOmAktor(
     return rows[0];
   };
   const kontolas = val.ensamt ? 'FOR NO KEY UPDATE' : 'FOR SHARE';
+  // Kontots lås köar i tur och ordning. Ett nytt delat radlås går annars före den som väntar på det ensamma.
+  if (skriver) await las(`SELECT pg_advisory_xact_lock${val.ensamt ? '' : '_shared'}(8, hashtext($1))`, aktor.kontoId);
   const konto = await las(
     `SELECT role, status, epoch FROM identity.accounts WHERE id = $1 ${skriver ? kontolas : ''}`,
     aktor.kontoId,

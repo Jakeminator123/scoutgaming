@@ -1184,12 +1184,14 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | 4 | Bord, sorterade på id | `FOR NO KEY UPDATE` på raden | Spelbordet |
 | 5 | Spelare, sorterade på id | `FOR NO KEY UPDATE` i `taSpelarlas` | Plånboken, åt spelbordet; `set_player_status`; plånbokens två triggrar |
 | 6 | Revisionskedjan | Transaktionslås, klass 3 | Spelbordet, till steg 8 |
-| 7 | Eget konto, sedan egen session | Delat på raden, `FOR SHARE` | `provaUnderLas`, `lasOmAktor` |
-| 8 | Målkonto, medlemsrad | Ensamt på raden, `FOR NO KEY UPDATE` | Konton, bolag, `set_player_status` |
+| 7 | Eget konto, sedan egen session | Kontot: transaktionslås, klass 8, sedan `FOR SHARE` på raden. Sessionen: `FOR SHARE` | `provaUnderLas`, `lasOmAktor` |
+| 8 | Målkonto, medlemsrad | Kontot: transaktionslås, klass 8, ensamt, sedan `FOR NO KEY UPDATE`. Medlemsraden: `FOR NO KEY UPDATE` | Konton, bolag. `set_player_status` tar bara raden |
 | 9 | Rörelseschemats version, sedan bakningens | Transaktionslås, klass 5 och 6, delat för en ny rad och ensamt för scenversionen. Tas av triggrarna i databasfil `003` | Scheman, bakningar och scener. Bolagslåset (klass 1) tas innan scenversionen skrivs, aldrig efter |
 
 - **`FOR NO KEY UPDATE` på bord och spelare** stoppar två samtidiga ändringar men inte en ny rad som pekar dit. Med `FOR UPDATE` hade en spelares första närvarorad väntat på en hel runda.
-- **`set_player_status`** tar spelaren, sedan aktörens konto delat och sist spelarens konto ensamt. Det är samma ordning som när lösenordet byts, så att samma administratör kan göra båda samtidigt. Sessionen låses delat efteråt av `lasOmAktor`. Det är det enda undantaget från ordningen. Det är ofarligt så länge ingen låser en session och sedan väntar på ett konto, och därför gäller det som regel.
+- **`set_player_status`** tar spelaren, sedan aktörens konto delat och sist spelarens konto ensamt. Det är samma ordning som när lösenordet byts, så att samma administratör kan göra båda samtidigt. Rutten anropar `lasOmAktor` före funktionen, så att kontots lås tas före kontots rad. Efteråt kan spärren och en utloggning från samma konto låsa varandra (mätt 30 december: 409 i sex varv av sex). Spärren tar alltså aktörens konto (ordning 7) före spelaren (ordning 5). Det är det enda undantaget från ordningen, och ofarligt så länge spelbordets kommandon bara har spelare som aktör.
+- **Kontots lås (klass 8)** tas före kontots rad, delat eller ensamt som raden. Radlås köar inte i ordning: ett nytt delat går före den som väntar på det ensamma, och då kunde en session hålla sin egen utloggning borta (mätt 30 december: 15 sekunder och 503 med åtta kommandon igång, 17 ms med låset). Inloggningen tar det delat, som ett kommando.
+- **Transaktionslåsens klasser** delas ut av ledaren, som databasfilernas nummer: 1 bolag, 2 Scouts konton, 3 revisionskedjan, 4 utkorgens mottagare, 5 och 6 databasfil `003`, 7 filmklippens version (databasfil `060`, etapp 5 F6) och 8 kontot.
 - Utkorgens mottagare har klass 4, per bord och i en egen transaktion. Bort i steg 8.
 - `create_player` låser bolagets rad delat i stället för klass 1. Det räcker, eftersom en avstängning ändrar samma rad.
 - Ett bolag som stängs samtidigt som ett kommando kan hinna få igenom just det kommandot, tills steg 8. Provet i steg 7 visar det som gäller då: det påbörjade kommandot går klart, nästa nekas. Steg 8 ändrar förväntan när bolagslåset kommer. Inget prov skrivs avslaget.
@@ -1252,7 +1254,7 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | C, vid sidan av | Steg 7 del A | Steg 6 del 0 |
 | D | Steg 7 del 0b, D, E, F | Steg 6 inne, steg 4 hela |
 
-**In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, 5 filer, 4 konton och steg 3, i den ordningen. Kvar, i den här ordningen: 4 bolag, 5 publicering, 6, resten av 7, 8.
+**In i `main`:** inne är steg 7 del 0a, B och C, steg 1, steg 2, 5 filer, 4 konton, steg 3 och 4 bolag, i den ordningen. Kvar, i den här ordningen: 5 publicering, 6, resten av 7, 8.
 
 - Steg 3 och 4 möts bara i provet av registreringen. Den som går in sist tar provet.
 - Steg 7 går in i flera PR:er. Del 0 är delad: **0a** är paketen och raderna för `grund/ingress` och `tjanster/realtidskanal`. Den är inne, tillsammans med del B och C. **0b** är `tjanster/spelserver` och `prov/hand`. Dess typer kommer ur steg 4, 5 och 6, så den går in efter steg 6.

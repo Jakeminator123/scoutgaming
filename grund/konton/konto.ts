@@ -98,9 +98,10 @@ export async function hittaInloggning(db: Las, namn: string): Promise<Inloggning
   return somInloggning(rows[0]);
 }
 
-/** FOR NO KEY UPDATE på kontot. */
+/** Kontots lås och sedan FOR NO KEY UPDATE på raden. */
 export async function lasKontoEnsamt(tx: Tx, kontoId: string): Promise<Inloggningskonto | null> {
   if (!UUID.test(kontoId)) return null;
+  await tx.query('SELECT pg_advisory_xact_lock(8, hashtext($1))', [kontoId.toLowerCase()]);
   const { rows } = await tx.query<Inloggningsrad>(
     `SELECT ${INLOGGNING} FROM identity.accounts a WHERE a.id = $1 FOR NO KEY UPDATE`,
     [kontoId],
