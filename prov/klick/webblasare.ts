@@ -43,6 +43,18 @@ async function startaChrome(grafikkort: boolean): Promise<Browser> {
 /** Chrome säger så här varje gång någon läser en bildpunkt, som proven gör. Det är inget fel på sidan. */
 const PUNKTLASNING = /GL Driver Message .*GPU stall due to ReadPixels/;
 
+/** Konsolens rad om en hämtning säger inte vilken, så adressen läggs till. Playwright berättar aldrig om /favicon.ico på annat sätt. */
+const konsolrad = (text: string, adress: string): string =>
+  `Konsolen${text.startsWith('Failed to load resource') ? ` om ${adress}` : ''}: ${text}`;
+
+/**
+ * Felen utan det som Chrome gör av sig själv när besökaren byter sida: hämtningar som avbryts, och frågan efter /favicon.ico.
+ * Next byter ikonens länk i sidans huvud strax efter adressen. Hinner Chrome titta däremellan finns ingen länk, och då frågar den
+ * efter filen som inte finns. Bara ett 404 på just den adressen räknas bort. Att sidorna har en ikon prövas i start.test.ts.
+ */
+export const utanSidbytet = (fel: readonly string[]): string[] =>
+  fel.filter((rad) => !rad.endsWith(': net::ERR_ABORTED') && !/^Konsolen om https?:\/\/[^/\s]+\/favicon\.ico: .* 404\b/.test(rad));
+
 /**
  * `fel` fylls på så länge sidan är öppen: fel och varningar ur konsolen, fel som ingen fångar och hämtningar som
  * misslyckas. Öppna `about:blank` först när ett svar ska bytas ut innan sidan hämtas.
@@ -70,7 +82,7 @@ async function oppnaFonster(chrome: Browser, adress: string, val: Fonsterval = {
     sida.setDefaultTimeout(60_000);
     const fel: string[] = [];
     sida.on('console', (rad) => {
-      if ((rad.type() === 'error' || rad.type() === 'warning') && !PUNKTLASNING.test(rad.text())) fel.push(`Konsolen: ${rad.text()}`);
+      if ((rad.type() === 'error' || rad.type() === 'warning') && !PUNKTLASNING.test(rad.text())) fel.push(konsolrad(rad.text(), rad.location().url));
     });
     sida.on('pageerror', (handelse) => fel.push(`Sidan: ${handelse.message}`));
     sida.on('requestfailed', (fraga) => fel.push(`Hämtningen av ${fraga.url()}: ${fraga.failure()?.errorText ?? 'avbröts'}`));

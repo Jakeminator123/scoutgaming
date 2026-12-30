@@ -154,13 +154,18 @@ test('Enkel ritar högst trettio bilder i sekunden', async () => {
   const { sida, stall } = pa(enkel);
   await stall(0);
   // Provet är skärmen: 120 bilder i sekunden i en tiondels sekund, hur fort datorn än ritar.
-  const ritade = await sida.evaluate(() => {
+  const ritade = await sida.evaluate(async () => {
     type Svara = (nu: number) => void;
     const fonstret = globalThis as unknown as {
       requestAnimationFrame(svara: Svara): number;
       document: { getElementById(id: string): { click(): void; getContext(slag: 'webgl2'): Record<'drawElements' | 'drawArrays', (...tal: number[]) => void> } };
     };
     const { document, requestAnimationFrame: riktig } = fonstret;
+    // Efter Pausa har slingan en bild kvar i kön. På en dator där processorn ritar kan den dröja längre än provet, och så länge
+    // går slingan inte in i provets egen kö. Därför trycks Pausa här, och en riktig bild får gå före på varje dator.
+    document.getElementById('spela').click();
+    document.getElementById('pausa').click();
+    await new Promise((klar) => riktig(klar));
     const gl = document.getElementById('yta').getContext('webgl2');
     const { drawElements } = gl;
     let ko: Svara[] = [];
@@ -184,8 +189,9 @@ test('Enkel ritar högst trettio bilder i sekunden', async () => {
     gl.drawElements = drawElements;
     return bilder;
   });
-  assert.equal(ritade, 4);
+  // Felen först: har Chrome tappat 3D-bilden ritas inget, och då ska provet säga det.
   assert.deepEqual(enkel.fel, []);
+  assert.equal(ritade, 4);
 });
 
 test('utan en vila som går att läsa syns bordet, sidan säger varför, och dealern kommer med rörelsen', async () => {

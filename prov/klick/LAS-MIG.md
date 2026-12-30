@@ -203,6 +203,7 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
 - **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
+- **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
 - **Studions steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
@@ -221,7 +222,7 @@ De körs på GitHubs maskin, i den Chrome som redan finns där. Vart och ett få
 När ett jobb är rött:
 
 1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
-2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
+2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer. En bild kan då dröja längre än en väntan i ett prov: vänta på bilden, inte på tiden.
 3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
 
 En gräns i ett prov ändras bara med ett uppmätt skäl.

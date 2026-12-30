@@ -15,7 +15,7 @@ import {
   adressFor, ANNAT_BOLAG, byggdaSidor, EXTRAKONTON, laggInExtra, rutterna, sattMedlemskap, type Slag, STUDION, vantadRutt, vantadSida,
 } from '../../startprogram/matris.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
-import { type OppenSida, oppnaSida } from '../../webblasare.ts';
+import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 
 const svarar = (port: number): Promise<boolean> =>
@@ -86,6 +86,7 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
   const [sidor, rutter] = [await byggdaSidor(), await rutterna()];
   assert.equal(SLAG.length, 7);
   assert.ok(sidor.length >= 10 && rutter.length >= 3, `${sidor.length} sidor och ${rutter.length} rutter`);
+  const ikoner = new Set<string>();
 
   const korda = await Promise.all(SLAG.map(async (konto) => {
     const cookie = konto.namn && konto.losenord ? await kakaFor(konto.namn, konto.losenord) : '';
@@ -93,7 +94,12 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     const vantat: Record<string, string> = {};
     for (const rad of sidor) {
       vantat[rad.vag] = vantadSida(rad, konto, sidor);
-      fick[rad.vag] = (await oppna(adressFor(rad.vag), cookie)).utfall;
+      const { utfall, html } = await oppna(adressFor(rad.vag), cookie);
+      fick[rad.vag] = utfall;
+      // En sida utan ikon syns inte i felen ur Chrome, se utanSidbytet.
+      const ikon = /<link rel="icon" href="([^"]+)"/.exec(html)?.[1];
+      assert.ok(ikon || utfall.startsWith('307'), `${rad.vag} har ingen ikon`);
+      if (ikon) ikoner.add(ikon);
     }
     for (const rutt of rutter) {
       const namn = `${rutt.metod} ${rutt.vag}`;
@@ -106,6 +112,8 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     }
     return { slag: konto.slag, fick, vantat };
   }));
+  assert.ok(ikoner.size > 0);
+  for (const ikon of ikoner) assert.equal((await oppna(ikon)).utfall, '200', ikon);
   const tabell = (del: 'fick' | 'vantat') => Object.fromEntries(korda.map((rad) => [rad.slag, rad[del]]));
   assert.deepEqual(tabell('fick'), tabell('vantat'));
   t.diagnostic(`${sidor.length + rutter.length} adresser mot ${SLAG.length} konton`);
@@ -232,9 +240,8 @@ const loggaUt = async (sida: Page, till = '/', bas = adress): Promise<void> => {
   await sida.getByRole('button', { name: 'Logga ut' }).click();
   await framme(sida, till, bas);
 };
-/** Utan det som webbläsaren själv avbryter när sidan byts, som ikonen och förhämtade sidor. Frågan i en adress skrivs aldrig ut. */
-const riktiga = (fel: readonly string[]): string[] =>
-  fel.filter((rad) => !rad.endsWith('net::ERR_ABORTED')).map((rad) => rad.replace(/\?\S+/g, '?…'));
+/** Frågan i en adress skrivs aldrig ut. */
+const riktiga = (fel: readonly string[]): string[] => utanSidbytet(fel).map((rad) => rad.replace(/\?\S+/g, '?…'));
 /** Bara namnen: värdet är en hemlighet. */
 const kaknamn = async (sida: Page): Promise<string[]> => (await sida.context().cookies()).map(({ name }) => name).sort();
 
@@ -552,8 +559,6 @@ async function iChrome(t: TestContext): Promise<OppenSida> {
 }
 /** Den synliga texten på en rad. Beloppen har hårda mellanslag. */
 const enRad = async (del: Locator): Promise<string> => (await del.innerText()).replaceAll(/\s+/g, ' ');
-/** Chrome avbryter det som hämtas när besökaren går vidare. Det är inget fel på sidan. */
-const utanAvbrutna = (fel: readonly string[]): string[] => fel.filter((rad) => !rad.endsWith(': net::ERR_ABORTED'));
 
 test('utan utlagda spel är lobbyn tom på båda adresserna, och ett okänt bolag finns inte', async () => {
   const TOMT = 'Här finns inga öppna spelbord just nu';
@@ -583,7 +588,7 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
       await sida.setViewportSize({ width, height });
       assert.deepEqual(await brister(sida), [], `${sida.url()} i ${width}`);
     }
-    assert.deepEqual(utanAvbrutna(fel), [], sida.url());
+    assert.deepEqual(utanSidbytet(fel), [], sida.url());
   };
 
   await sida.goto(adress);
@@ -640,7 +645,7 @@ test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som i
   assert.doesNotMatch(await sida.content(), /Profil|Historik/);
   await loggaUt(sida);
   assert.deepEqual(await kaknamn(sida), []);
-  assert.deepEqual(utanAvbrutna(fel), []);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('med bolagets konto inne loggar en spelare in från bolagets egen lobby, och är kvar där efter Logga ut', async (t) => {
@@ -658,7 +663,7 @@ test('med bolagets konto inne loggar en spelare in från bolagets egen lobby, oc
   await loggaUt(sida, `/${PROVBOLAG.slug}`);
   await loggaIn.waitFor();
   assert.deepEqual(await kaknamn(sida), ['__Host-bolag']);
-  assert.deepEqual(utanAvbrutna(fel), []);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('utan databasens adress lever webben: startsidan och hälsan svarar, och inloggningen visar ett lugnt besked', async () => {
