@@ -575,7 +575,8 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 - Kostnaden för tjänsterna på Render är "inga problem så länge saker blir bra" (30 december). Ledarens tillämpning: spelservern har hans ja, som täcker tjänsten, dess miljövariabler och den första utrullningen. Orden gäller Render i stort, också dealerworkern, men att skapa den kräver hans ja då.
 - Mejl finns troligen redan, genom Resend. Det är inte läst mot tjänsten.
 - Granskningen behöver inte ha tre kritiker på allt (30 december).
-- `moving-gpu-worker` raderas inte. Ledarens tolkning är att hela GPU-kedjan står kvar, också provplatsen för munrörelser, tills han säger annat (avsnitt 11).
+- `moving-gpu-worker` raderas inte. Ledarens tolkning är att hela GPU-kedjan står kvar, också provplatsen för munrörelser, tills han säger annat (avsnitt 11). Han sa 30 december att nedstängningen av det som talet använder är pausad tills han säger till. Pausen gäller bara den kedjan.
+- Nivå 1 till 3 lämnades 30 december som ett rörelsepaket ur games: filmer, skarvposer och rörelsespår. Rörelsefilerna kommer att ändras mycket framöver. Ledarens tillämpning: paketet tas in med ett kommando, utan fasta antal, och i Git ligger bara en lista och ett kvitto ([rorelsepaketet](etapp-5/rorelsepaketet.md)).
 
 **Ledarens avgöranden**
 
@@ -613,6 +614,10 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 8. Bytet till den nyare kopian av games (`4819a13`) är ledarens tolkning av hans ord om var logiken finns. Är den rätt? *Förval: koden läses ur `4819a13`.*
 9. Resten av telefonprovet: de två mindre formaten, 3D-proven och en enkel Android är inte mätta ([sidoprovet](etapp-5/sidoprov/telefon-resultat.md)). *Förval: bygget går vidare på det som är mätt.*
 10. Ska GitHub få en regelsamling där bara ägaren uppdaterar `main`? *Förval: ingenting ändras tills han har svarat.*
+11. Kan nästa rörelsepaket bära handling, mål, nivå och vad ett klipp är gjort ur som fält, och neutrala id:n? I dag läses de ur namnen. *Förval: en tabell i intaget följer paketets namn.*
+12. Koden som byggde rörelsepaketet finns inte i någon fryst kopia av games. Fryser han games en gång till med den, eller ska paketet bära kortplatser och kamera som fält? *Förval: figurmodellen tas in på games `dbeffa6`, som paketet anger som sitt ursprung, och ett paket med flyttade kortplatser väntar utanför `main`.*
+13. Marker, försäkringsmarker och hand 3 och 4 saknas i rörelsepaketet. Kommer de i ett senare paket, eller ska scoutgaming räkna fram hand 3 och 4 själv? *Förval: reservtrappan, där dealern står kvar och eget lager visar resten.*
+14. Ska paketets filmer, frilagda och omkodade, kunna visas för spelare, eller är de förlaga tills scoutgaming filmar dockan själv (5.1 PR 8)? *Förval: förlaga.*
 
 **Besvarade frågor**
 

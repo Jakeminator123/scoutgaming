@@ -8,7 +8,7 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**11 av 58 PR:er ligger på `main` (19 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2 och PR 6b, och 5.1 F1 till F4, F9 och PR 1. 5.1 PR 2b (korten på provsidan) och 5.0 PR 2 och 2b (sidorna med vakten, och startprogrammet) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **58 PR:er, varav 39 syns och 19 är förarbeten** (räknat). Det är fyra fler än förut. Omkring 44 400 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**19 av 65 PR:er ligger på `main` (29 %, 30 december):** 5.0 F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b, och 5.1 F1 till F6, F9, F12, F13, F14a, PR 1 och PR 2b. 5.1 F7 (scenlistan), F14, F15a och F15 (rörelsepaketet), F5b och bolagets provkonto (resten av 5.0 PR 2b) byggs. Inget annat är byggt. Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **65 PR:er, varav 40 syns och 25 är förarbeten** (räknat). Sju kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): sex förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 46 900 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
 **Antalen klipp är inte låsta.** Nivå 1 till 3 i games är grunden (ditt svar 30 december). Fler nivåer och klipp är öppet, och du ser över vilka de blir och hur de sätts samman. Tal som 183 klipp och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Inga fasta antal står i planer och prov.
 
@@ -19,22 +19,22 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | | PR | Det som syns | Väntar på |
 |---:|---|---|---|
 | 1 | **5.0 PR 1 → 6a → 6b** (inne) | Startsidan, visningen med två avdelningar och kartan som bild, knappar och dialoger | Inget |
-| 1 | 5.1 PR 1 → 2 och 2b | Bord, bakgrunder, dealer och kort på provsidan | Måtten (5.1 F9), som ligger på `main` |
-| 2 | **5.0 PR 2** → 2b | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
+| 1 | 5.1 PR 1 och 2b (inne) → 2, och 4a | Bord, bakgrunder, dealer och kort på provsidan, och en hel runda med rörelsepaketets filmer (4a) | Måtten (5.1 F9), som ligger på `main`. 4a väntar på paketintaget (5.1 F14 och F15) |
+| 2 | **5.0 PR 2** → 2b (inne; bolagets provkonto byggs) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
 | 3 | **5.0 PR 3a** → 4 | Inloggning, rollval, studions fem steg i två avdelningar | Etapp 4 steg 3 och 5 |
 | 3 | 5.2 PR 2 | Lobbyn, Scouts och bolagets | 5.0 PR 2b, etapp 4 steg 5 |
 | 3 | 5.1 PR 3a → 5a → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5 |
 | 4 | 5.0 PR 3b och 5 | Nytt lösenord. Skapa konto | 5.0 PR 3a |
 | 4 | 5.3 PR 1 → 2, 4 och 5 → 6 | Chefens ekonomi, bolag och konton. Bolagets spel, rapport och team | 5.0 PR 3a, 5.2 PR 2 |
 | 4 | 5.2 PR 5 | Spelarens profil och historik | 5.0 PR 3a och 6b |
-| 4 | 5.1 PR 3b → 4 och 5b → 7 | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
+| 4 | 5.1 PR 3b → 4b och 5b → 7 | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
 | 4 | 5.1 PR 5d → 5e | Kartan över klippen i studions steg 3, först för läsning, sedan med uppspelning | 5.0 PR 4, 5.1 PR 5a |
 | 5 | 5.2 PR 2b. 5.3 PR 3a → 3b | Två demospel i lobbyn. *Nytt spel* för bolaget, med tre rader med bilder: dealer, bakgrund och bord | `provaRegler` ur etapp 4 steg 6. 5.1 PR 3a och 5a, 5.3 PR 1 |
 | 6 | 5.1 PR 6a → 6b och 8 | En hel hand i studion, med docka och med film | Etapp 4 steg 6 |
 | 7 | 5.2 PR 1 → 3 → **4a** → 4b och 6 → 6b och 7 | **Första handen.** Sedan delning och försäkring, docka, byte av bakgrund och bord, film | Etapp 4 steg 7 |
 | 7 | 5.3 PR 7 | Fungerar spelet? Kontrollera kortleken | 5.2 PR 4a, 5.3 PR 3b, 4 och 6 |
 
-26 av de 39 går in utan spelbordet och spelservern (räknat). De 19 förarbetena som inte syns står i [dorrar-5.md](dorrar-5.md), del 4. Ett av dem är 5.1 F13, härledningen (`harled.ts`): kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, och marker in är marker ut baklänges. Det är logiken du bad om, som ger fler klipp ur redan filmade: vid frysningen filmas 60 klipp och 87 räknas fram, 54 % av standardens 161 (ledarens avgörande 30 december; talen räknas om vid nästa intag). F13 går efter F9, bredvid F5 och före F10, och 5.1 PR 5c väntar på den.
+27 av de 40 går in utan spelbordet och spelservern (räknat). Förarbetena som inte syns står i [dorrar-5.md](dorrar-5.md), del 4, och de sex som kom med rörelsepaketet i [plan-5-1.md](plan-5-1.md), avsnitt 6. Ett av dem är 5.1 F13, härledningen (`harled.ts`): kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, och marker in är marker ut baklänges. Det är logiken du bad om, som ger fler klipp ur redan filmade: vid frysningen filmas 60 klipp och 87 räknas fram, 54 % av standardens 161 (ledarens avgörande 30 december; talen räknas om vid nästa intag). F13 går efter F9, bredvid F5 och före F10, och 5.1 PR 5c väntar på den.
 
 **Scen och bolag, sex regler** (underlag: [scen-och-bolag](../malbild/scen-och-bolag.md)). Regel 3 och 5 har ny lydelse efter ditt svar 30 december:
 
@@ -61,7 +61,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 6 | `provaRegler` först, i en egen liten PR | **Inget spel går att lägga ut förrän hela steg 6 är klart** |
 | 6 | Bord också åt spel som redan är utlagda | Demospelen får läggas ut på nytt |
 
-Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och de delarna av steg 7 på `main`. Bolagen och spelbordet byggs, och publiceringen återstår. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
+Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2, steg 3, steg 4, filerna i steg 5 och de delarna av steg 7 på `main`. Publiceringen och spelbordet byggs. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
 
 ## De fem största riskerna
 
@@ -92,17 +92,19 @@ Sannolikhet (S) och påverkan (P), 1 till 5, skattat.
 | Fråga | Ditt svar | Så byggs det |
 |---|---|---|
 | Vilka nivåer och grundklipp ska in från games? | Nivå 1 till 3 är grunden. Fler nivåer och klipp är öppet, och du ser över dem | Inga fasta antal i planer och prov. Härledningen är 5.1 F13 |
-| Ska köpt, genererad film finnas som metod? | Något förbud har aldrig funnits. Det är en metod bland andra | Fälten för metod läggs in nu (5.1 F6 och PR 4). Varje köp kräver ditt ja när det är dags, med skattad kostnad. Det första som köps är skarvprovet T1 och T2, i etapp 6 |
+| Ska köpt, genererad film finnas som metod? | Något förbud har aldrig funnits. Det är en metod bland andra | Fälten för metod läggs in nu (5.1 F6 och PR 4b). Varje köp kräver ditt ja när det är dags, med skattad kostnad. Det första som köps är skarvprovet T1 och T2, i etapp 6 |
 | Är skrivsättet för den läsbara raden rätt? | Ledaren bestämmer | `GIV A2.3-P2H1C1-A2.3` för grundklippet och `GIV A2.3-P2H1C1-A2.3-tappa-kort` för en variant. Raden räknas ur klippets fält och är ett namn för människor, ingen nyckel (5.1 PR 5a) |
 | Ska bakningen av rörelser flytta till Studion? | Ja | Bakningen körs som jobb från Studion, inte i games (etapp 6) |
 | Vad är Sprites 2? | En tjänst som kan ta över rollen som regissör, lik OpenClaw | I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval (5.1 PR 6a). Dörren och minnet byggs efter etapp 6, och vilken tjänst det blir avgörs då |
 | Ska ett bolag kunna sätta ihop en egen kombination av dealer, bakgrund och bord? | Bolaget väljer dealer, bakgrund och bord, och kanske småval. Inom kort ska bolaget kunna skapa en egen dealer | Regel 3 och 5 ovan (5.3 PR 3a och 5.2 PR 6b). Sko och slask ligger under *Fler val*. Egen dealer kommer senare, efter 6.8 i etapp 6 |
 | Din lapp om casinos grunddocka | Ingen grunddocka tas från casino | Dockan och rörelserna kommer ur games, nivå 1 till 3. Ur casino tas utseendet, bordet med kameran och platsernas ringar, och filmspelaren. Kortens lägen för hand 1 och 2 kommer ur games (5.1 F9). Kvar att prova: handledens väg bär den gamla grunddockans mått. Ett lokalt prov utan kostnad görs före första köpet, först i 6.8 |
 
-**Det här är öppet.** Ingen fråga stoppar arbetet, och förvalet byggs tills du svarar. Listan står i [målbilden](../MALBILD.md), avsnitt 14, och numren är dess. Här står de tre som märks i etapp 5.
+**Det här är öppet.** Ingen fråga stoppar arbetet, och förvalet byggs tills du svarar. Listan står i [målbilden](../MALBILD.md), avsnitt 14, och numren är dess. Här står de tre som märks först i etapp 5, och under tabellen de fyra om rörelsepaketet.
 
 | # | Fråga | Förval | Märks först i |
 |---:|---|---|---|
 | 7 | Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar ditt beslut 2 december | De står kvar tills du har svarat | 5.1 F6 |
 | 8 | Bytet till den nyare kopian av games (`4819a13`) är ledarens tolkning av dina ord om var logiken finns. Är den rätt? | Koden läses ur `4819a13` | 5.1 F5 |
-| 9 | Kan du göra resten av telefonprovet? | Bygget går vidare på det som är mätt. Kvar: de två mindre formaten, 3D-proven och en enkel Android | 5.1 PR 4 |
+| 9 | Kan du göra resten av telefonprovet? | Bygget går vidare på det som är mätt. Kvar: de två mindre formaten, 3D-proven och en enkel Android | 5.1 PR 4b |
+
+Fyra frågor till kom med rörelsepaketet 30 december, 11 till 14 i målbilden: om nästa paket kan bära handling och mål som fält, om games fryses en gång till med koden som byggde paketet, om marker och hand 3 och 4 kommer i ett senare paket, och om paketets filmer får visas för spelare. Förvalen står i [rorelsepaketet.md](rorelsepaketet.md), avsnitt 7.
