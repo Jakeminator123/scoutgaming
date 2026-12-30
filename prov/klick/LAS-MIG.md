@@ -1,6 +1,31 @@
-# Prov i en riktig webbläsare
+# Allt på den egna datorn
 
-Provsidan, provdockan och de prov som öppnar en sida i Chrome. Paketet ligger utanför lagren, byggs aldrig av Vercel och följer aldrig med till spelaren. Därför är alla beroenden utvecklingsberoenden.
+Startprogrammet, provsidan, provdockan och de prov som behöver något startat. Paketet ligger utanför lagren, byggs aldrig av Vercel och följer aldrig med till spelaren. Därför är alla beroenden utvecklingsberoenden.
+
+## Starta webben med en databas
+
+```
+npm ci
+node prov/klick/start.ts
+```
+
+Efter någon minut skrivs adressen, oftast `http://localhost:4440`, ett användarnamn och ett lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen. Med `--utan-bygge` startar det som redan är byggt.
+
+| Adress | Då händer |
+|---|---|
+| `/` och `/visning` | Som på webben |
+| `/api/halsa` | Säger `klar: true` |
+| `/chef` | Skickar till *Inloggningen öppnar snart*, tills sidan för inloggning finns |
+| `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
+
+- **Kontot:** `scout-prov`, för Scout, med chefens och utvecklarens vy. Lösenordet är nytt vid varje start och sparas ingenstans. Kontot för ett spelbolag kommer när bolagens kod finns.
+- **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern.
+- **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
+- Webben och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
+- Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
+- Webben körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren.
+
+**En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten.
 
 ## Se provsidan
 
@@ -47,9 +72,9 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 
 | Kommando | Kör |
 |---|---|
-| `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Ingen webbläsare behövs |
-| `node verktyg/prov.ts prov/klick` | Hela paketet, också webbläsarproven. Kräver Chrome på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Bara webbläsarproven |
+| `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
+| `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome på datorn |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, och `start.test.ts` som bygger webben och startar allt en gång |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
@@ -58,16 +83,17 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontot och fördelaren framför dem |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
-| `startat/` | Prov som behöver en webbläsare |
+| `startat/` | Prov som behöver en webbläsare eller hela startprogrammet |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
-**Ett nytt prov** som öppnar en sida läggs i `startat/`. Alla andra prov läggs bredvid koden de prövar.
+**Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/`. Alla andra prov läggs bredvid koden de prövar.
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. Webbläsarproven öppnar varje scen och val i listan. De kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 
-**Senare:** `start.ts`, som startar webben och databasen, kommer med leverans 5.0. `demo.ts`, som fyller den med påhittade bolag, kommer med 5.2.
+**Senare:** `demo.ts`, som fyller databasen med påhittade bolag, kommer med 5.2.
 
 ## Provdockan
 
