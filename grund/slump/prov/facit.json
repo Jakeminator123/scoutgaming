@@ -1,0 +1,182 @@
+[
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-1",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "47feff0fb90c4359c7cbc82eaa3e9e44f5b5839eafd450c8157c0575bfc26eaf"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-2",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "84e82c6f62ea0526078e88510ff69158f7b5af2f40e9d58533bf18096dc9c4b2"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-3",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "5e172be4d66c17c33ada25195aaccfb1a16c8e37e92bd4805069cbea42db4a1c"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-4",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "b959ea37a8723075f5097862118f57c3c957ddb246608fe2a44238759aa32a6b"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-5",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "746ca33c16b8ee5d2c12cb556d049051b2345798904f4d206b4e1abe2c93e85d"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-6",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "7ef785575120b0fc7e8bf1ef6c1db882be67a3f3776308e64060c3ebff12e482"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-7",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "04d8f2868f812193097b5623c5b2941ac3d26cb43f096da0c889410c68b222ab"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-8",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "00666d53d9150635c3dcbeb4b36eef9d4dfe770594ba1e9cbb62aa4c0fc0e09a"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-9",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "eab9f52f8d165d3660425d38395650c2e62a0de6379a9350eec248f0295700d3"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-10",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "8ed741011c1aad36b04f454de53e6de9269d2ec96a8c6eb2cc70e739a7190b18"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-11",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "2cde3126fe899184a24901e96da37ca2dc2dab80b2b7fd96280d4d2d3f6518f1"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-12",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "04e44852b11f26f0ff7b87afcc0a49c5d834c93df2a4e76f374854ab902899c1"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-13",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "3c9652084cdda94a5cb13211462aff24a01f9da8a14b8a062bb560f0e36723f3"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-14",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "5e6e14372a7998eb2b355d65db369c319ee376e9173a2b8b8052b98c31e0a627"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-15",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "58b59da5b61e469f6dcf9c83e92eecdbf277d6a9b22f95c8b7bad1615cdd76f9"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-16",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "863c1c56bb1c17ccbf4f00acd67a54ae742a0521134ba6727cbba4aed382338a"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-17",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "5c14daa8f228f293cdee2c5fc4c3a61e2a19aad4ad38ea28ef1329ef7a8e8abd"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-18",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "c8fc44b93de400563710320a7274d77cb535d9b2d6633bdd4553db279b0aabdd"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-19",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "f138062bb9458e5d102f6a45ce2c6b1a8ec6be9ec481e159a6808e121edbd4f8"
+  }
+ },
+ {
+  "prov": "tools/rng-sample.mjs --self-test",
+  "fro": "facit-20",
+  "utfall": {
+   "gront": true,
+   "resultat": "All 10 tests passed.",
+   "spar": "588b5af23a5793bd1bc71f0dd0f0251160898ae39e99a1c68d1e02c1e7151fc2"
+  }
+ }
+]

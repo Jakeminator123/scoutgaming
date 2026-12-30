@@ -1,0 +1,81 @@
+{
+  "filer": [
+    "spel/blackjack/karna/sko.ts",
+    "spel/blackjack/karna/runda.ts",
+    "spel/blackjack/karna/skobevis.ts",
+    "spel/blackjack/karna/regler.ts",
+    "spel/blackjack/prov/regler.test.ts",
+    "spel/blackjack/prov/sidoinsatser.test.ts",
+    "spel/blackjack/prov/slump-i-spelet.test.ts",
+    "spel/blackjack/prov/beteende.ts",
+    "spel/blackjack/prov/regression.json",
+    "spel/blackjack/prov/skoreserv.json"
+  ],
+  "rader_ur_flyttlistan": {
+    "10": "services/game/games/blackjack/core.mjs: karna/regler.ts",
+    "11": "services/game/games/blackjack/round.mjs: karna/runda.ts",
+    "12": "packages/shared/blackjack-shoe-rules.mjs: karna/sko.ts",
+    "13": "services/game/games/blackjack/shoe-proof.mjs: karna/skobevis.ts, digest ur @scout/grund-slump/kvitto",
+    "17": "test/blackjack/blackjack-core.mjs: prov/regler.test.ts",
+    "18": "test/blackjack/blackjack-sidebets.mjs: prov/sidoinsatser.test.ts",
+    "21": "test/fixtures/blackjack/behavior.mjs: prov/beteende.ts",
+    "22": "test/fixtures/blackjack/regression.json: prov/regression.json, bara fältet source är ändrat",
+    "23": "test/fixtures/blackjack/reserve-policy.json: prov/skoreserv.json, ordagrant",
+    "24": "test/games/rng-integration.mjs: prov/slump-i-spelet.test.ts"
+  },
+  "prov": {
+    "gamla_fall": 38,
+    "nya_fall": 42,
+    "grona": 42,
+    "roda": [],
+    "underfall": "17 underfall i ett av fallen, både före och efter",
+    "per_fil": {
+      "regler.test.ts": "19 gamla och 4 nya: KRAV 12 med tolv dealerkort, en sko utan bevis, en blandning vars ord inte ger samma ordning, och uppgiften om stängningen",
+      "sidoinsatser.test.ts": "9 gamla",
+      "slump-i-spelet.test.ts": "8 gamla (fall 1-5 och 8-10) och 2 nya för S3"
+    },
+    "hela_mappen": "node verktyg/prov.ts spel/blackjack: 165 av 165 gröna på 242 sekunder, med de 62 fröna från delen facit inräknade"
+  },
+  "jamfort_med_gamla_karnan": "Ett tillfälligt skript körde samma kommandon genom gamla och nya step: 25 frön, 46 416 kommandon varav 25 170 nekade, 175 stängda skor. Hela svaret som JSON-text, felens namn, kod och text, publicView och verifyShoe var lika byte för byte, också när ett fält i beviset saknades.",
+  "sedda_falla": {
+    "hur": "42 ändringar, en i taget, i en kopia utanför repot. Repots filer ändrades aldrig. 41 gör minst ett av delens egna tre prov rött. Den sista, delade ess som spelas vidare, fångas av delning.test.ts.",
+    "kravda": [
+      "utbetalningen 3:2 blir 6:5: 2 fall röda",
+      "nyckelordningen i material (samples före nonce): 2 fall röda, bland dem de gamla bevisen av version 1",
+      "taket på fyra händer blir 5: 1 eget fall rött, 5 med delning.test.ts. Blir 3: 1 och 6"
+    ],
+    "nya_prov_efter_forsta_varvet": [
+      "Omräkningen av blandningen i regler.ts kunde strykas utan att något prov föll. Nu provas den.",
+      "proofDigest i uppgiften om stängningen kunde strykas ur verifyShoe utan att något prov föll. Nu provas varje fält."
+    ]
+  },
+  "struket": [
+    {
+      "vad": "rng-integration.mjs fall 6: kvittot i revisionskedjan och aldrig i utkorgen",
+      "varfor": "Läser koordinatorn och kedjan. Går till steg 6 enligt planen."
+    },
+    {
+      "vad": "rng-integration.mjs fall 7, och roulettebitarna i fall 2, 3 och 10",
+      "varfor": "Roulette byggs inte nu."
+    },
+    {
+      "vad": "Solobordets bitar i fall 2, 3, 8, 9 och 10",
+      "varfor": "Solobordet följer inte med. Fall 8, 9 och 10 provar samma sak mot kärnans händelser och sko. Fall 3 behåller att kvittot täcker serial."
+    },
+    {
+      "vad": "Fall 8, de två sista raderna: en läsning av läget och en omsänd begäran loggar inget",
+      "varfor": "Kärnan har varken läskommando eller begäran med id. Det hör till koordinatorn i steg 6."
+    }
+  ],
+  "avvikelser": [
+    "shoe.closed kan bära Skobevis eller SkoUtanBevis. Typen SkoUtanBevis är ny och exporteras ur regler.ts. Den beskriver den gamla grenen för en sko som sparades utan bevis (legacy: true). Beteendet är orört och har nu ett prov. Planens signatur sade bara Skobevis.",
+    "Hjälpmetoderna i Round (emit, draw, settleSideBets, afterInsurance, advance, split, dealerPlay, settle) är märkta private. Bara det som planen räknar upp går att nå i typerna. Koden som körs är lika.",
+    "De flyttade proven behåller sina engelska namn, så att de går att jämföra med källan. Namnen på fall 3, 8 och 9 säger inte längre native, och personnamnet är borta ur ett namn i sidoinsatser. Nya prov har svenska namn.",
+    "S3 har fyra lägen i stället för tre: rng, generatorn, nonce och uuid. Generatorn kastar ett RangeError i läget secure, eftersom det är det fel som lättast görs om till INVALID_INPUT. Ett eget fall låter randomFillSync kasta."
+  ],
+  "till_ledaren": [
+    "Steg 6: koordinatorn måste skilja Skobevis från SkoUtanBevis ('legacy' in proof) innan den kallar verifyShoe. Börjar den nya databasen utan gamla skor kan grenen, typen och provet strykas, och då blir proof obligatorisk i Sko.",
+    "Tid: hela spel/blackjack tog 242 sekunder på en dator där andra delar körde samtidigt. Mät i CI innan något snabbläge övervägs.",
+    "Olycka utanför repot: den tillfälliga mappen delas av alla agenter. Mitt skript mutera.mjs skrev över en fil med samma namn som någon i arbetskopian nystart-4-1 använde (--import mutera.mjs mot grund/databas/prov/installera.test.ts, startad 20:44:14). Min version är flyttad till en egen mapp, så originalet är borta och måste skrivas om. Resultat från skriptet efter 20:44:23 går inte att lita på. Mitt skript försökte också radera mappen mut, som är någon annans. Det nekades, och filerna där är kvar med gamla tider. Ge varje agent en egen undermapp."
+  ]
+}

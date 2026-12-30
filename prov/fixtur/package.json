@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./slump": "./slump.ts"
   },
   "dependencies": {
-    "@scout/grund-databas": "0.0.0"
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-slump": "0.0.0"
   },
   "devDependencies": {
     "@scout/prov-databas": "0.0.0"

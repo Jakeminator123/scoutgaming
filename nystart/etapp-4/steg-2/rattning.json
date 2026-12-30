@@ -1,0 +1,37 @@
+{
+  "fynd": 21,
+  "atgardade": 20,
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    {
+      "id": "kod:kod-4",
+      "vad": "Inte rättat, eftersom verktyg/ är ledarens. verktyg/prov.ts godtar en provfil utan prov, test.skip och todo. Färdig ändring och prov finns i rattning-ovrigt.json under till_ledaren. Steget har i dag varken en tom fil eller ett överhoppat prov."
+    },
+    {
+      "id": "beteende:beteende-1",
+      "vad": "Räknas som åtgärdat i det som granser.json kan stoppa. Kvar är en regel i verktyg/granser.ts mot Math.random, randomInt, getRandomValues och allowDeterministic i spelbord och spelserver. Färdig ändring och prov finns i rattning-ovrigt.json. Ändra i det förslaget: createRng ligger nu i grund/slump/generator.ts."
+    },
+    {
+      "id": "granser:granser-5",
+      "vad": "Klart. Raderna i granser.json saknar ett eget prov, eftersom provfilen ligger i verktyg/. Provet 'regel 1: bara spelservern läser slumpens källa' i rattning-ovrigt.json gäller kalla. Lägg till ett varv för generator, som ska nekas i alla sex mapparna, också tjanster/spelserver. Kört här utanför repot mot den riktiga granser.json: kalla nekas i fem mappar och är fri för spelservern, generator nekas i alla sex och kvitto är fri i alla."
+    },
+    "verktyg/granser.ts: när laser_aldrig pekar på en fil säger felet att hela mappen är förbjuden. Exempel: tjanster/spelserver som läser @scout/grund-slump/generator får 'läser aldrig grund/slump', fast kalla och kvitto är tillåtna. Skriv ut filen i stället.",
+    "verktyg/prov.ts läser bara den första mappen i argumenten och tiger om resten (ur hopsattning.json).",
+    "Tid: npm run kontroll tog 123 sekunder här, varav proven 111. Målet är under en minut. Det mesta är facit-slumprundor. Avgör om det får vara så. CI är inte mätt.",
+    "Sammanslagning med steg 1 och 7: granser.json har nu också raden tjanster/*, och ingen nyckel får stå två gånger i mappar. Slå ihop prov/fixtur/package.json, prov/fixtur/LAS-MIG.md och package-lock.json med steg 1 och kör om npm install.",
+    "Steg 5: gränser, marker och påfyllning skrivs som marker gånger 100 i game_versions.",
+    "Steg 6: omräkningen mellan ören och marker på ett ställe i spelbord, med ett prov som kör försäkring och blackjack på en udda insats hela vägen till ledger och settlements. Neka i drift en sko vars payload.rng.mode inte är secure. Prov för P6: ett fel i visningen rullar aldrig tillbaka ett utfall.",
+    "Steg 7: prov att spelservern bara kopplar in secureRandom(). Bestäm också om tjanster/realtidskanal ska nekas kalla. I dag är den fri."
+  ],
+  "slutkontrollen_gjorde": [
+    "Delade slumpens dörr: generator.ts har createRng och MAX_RANGE, kalla.ts bara secureRandom. granser.json nekar generator för tjanster/* och alla mappar som redan nekades kalla.",
+    "En handsumma för proven, i facit.ts i stället för två.",
+    "Skovy.commitment är string. Enheten marker står vid Insats, insured, result och sideReturn i lage.ts.",
+    "spel/blackjack/LAS-MIG.md: ett saknat gränstal nekar starten. plan.md visar de nya signaturerna."
+  ],
+  "kontroll": "gron",
+  "prov": {
+    "hela_kontrollen": "310 prov: 309 gröna, 0 röda, 1 överhoppat. Det överhoppade är verktygens 'repot: storlek och filtyper i varje commit i PR:en', som bara körs i en PR.",
+    "stegets_prov": "241 av 241 gröna i två varv till: grund/slump 59, prov 8, spel 174. Inget svajade och inget hoppades över."
+  }
+}

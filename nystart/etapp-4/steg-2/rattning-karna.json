@@ -1,0 +1,41 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-3",
+      "hur": "Fem nya fall i regler.test.ts. Hjälparen fallna() ändrar ett helt stängt bevis på ett ställe, räknar om åtagandet och uppgiften om stängningen, och jämför hela listan med kontroller som föll. Alla villkor i fyndet provas: closed, reason, känd policy och version, reservens minimum, kort kvar, före skärkortet, 312 kort och ingen reservuppgift vid cut-card, unika kort, kvittots op, size och words, samt nonce, policy, längdgräns, ogiltiga ord och ord för mycket i openProof och replayShuffle. Kvittots sequence kan inte falla ensam: verifyJournal kräver redan löpnummer 1."
+    },
+    {
+      "id": "kod:kod-1",
+      "hur": "Samma fem fall. Gränsen provas på kortet: 311 dragna kort nekas som cut-card, 312 godtas. Ett kvitto som i sig är helt men gäller op draw nekas. Status incomplete i uppgiften om stängningen ger svaret incomplete, och failed om beviset självt är fel."
+    },
+    {
+      "id": "granser:granser-1",
+      "hur": "limits och dess tre tal är obligatoriska i Spelinstallning, och förvalen är borta ur kärnan. Saknas ett tal, eller är det inte ett ändligt tal över noll, svarar start INVALID_CONFIG. Nytt prov med 30 felaktiga inställningar, däribland de fem ur fyndet. Proven skickar i stället FACITGRANSER (5, 2000, 2000) ur prov/beteende.ts. Delen facit har gjort samma byte i facit.ts och slumprundor.ts, och avtrycken för alla fasta frön är oförändrade."
+    },
+    {
+      "id": "granser:granser-4",
+      "hur": "Grenen är struken: proof är obligatorisk i Sko, SkoUtanBevis finns inte längre och shoe.closed bär alltid ett Skobevis. step svarar INVALID_STATE när skon saknar bevis eller åtagande. Det gamla provet är ersatt av ett som skadar beviset på tre sätt, före rundan och mitt i den, också när skon ändå ska bytas."
+    },
+    {
+      "id": "kod:kod-2",
+      "hur": "NaN, Infinity, negativt tal och text provas i reservationen, och NaN, Infinity, null och text i available. Gränserna provas med NaN, Infinity, 0, negativt, text, null och min över max. Nytt är också version 1.5 och '1', uuid i fel form, och en port som saknar rng, nonce eller uuid."
+    },
+    {
+      "id": "kod:kod-11",
+      "hur": "Delvis. Steghandelse, isEngine, openedPayload och closedProof ligger på ett ställe, i prov/beteende.ts, eftersom en ny fil låg utanför uppdraget. ONE_BOX byggs med platser() ur slumprundor.ts i båda filerna; insatserna är olika (5 och 10) och ska vara det. Handens summa ligger i två filer hos delen facit, se till_slutkontrollen."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "granser-1 kräver att varje anrop av step skickar gränser. facit.ts och slumprundor.ts gör det nu med FACITGRANSER ur prov/beteende.ts. Bytena är gjorda av delen facit. Ta inte bort dem: med {} blir typer röd och facitproven faller med INVALID_CONFIG.",
+    "spel/blackjack/LAS-MIG.md rad 64: stryk 'Utan dem gäller 5, 2 000 och 2 000, vilket inte är någon av nivåerna.' Skriv i stället: 'Saknas ett av talen nekas starten.'",
+    "Resten av kod-11, i delen facit: varde() i facit.ts och handsumma() i slumprundor.ts räknar samma sak. slumprundor.ts läser redan facit.ts, så lägg handsumma i facit.ts, låt karna() använda handsumma(hand.cards).total och låt slumprundor.ts släppa ut den vidare. Räkna den fortfarande skilt från handValue i kärnan.",
+    "kontrakt/lage.ts: Skovy.commitment kan bli string i stället för string | null. Kärnan ger aldrig null längre.",
+    "Raden om migrationRun i rattning-slump.json är gjord: porten bygger på ...samples och bär därför allowDeterministic. Enheten (marker) som rattning-kontrakt.json ber om står nu vid Granser, Tackning och Effekt i regler.ts. Kvar är kommentarerna i lage.ts.",
+    "plan.md avsnitt 3 visar de gamla signaturerna för Sko och Spelinstallning. Steg 6 behöver inte längre skilja två slags bevis, som del-karna.json och hopsattning.json säger."
+  ],
+  "kontroller": {
+    "arbetskopian": "node verktyg/prov.ts spel: 174 av 174 gröna, med delen facits ändringar så som de såg ut då. typer, lint, granser och form gröna.",
+    "mutationer": "100 ändringar i skobevis.ts och regler.ts, en i taget i minnet, mot regler, sidoinsatser och slump-i-spelet: 96 fälls. De fyra som överlever ändrar inget beteende, eftersom ett annat villkor redan säger samma sak: högst 416 dragna kort, kvittots sequence, och typeof number före Number.isFinite för reservationen och för available."
+  }
+}

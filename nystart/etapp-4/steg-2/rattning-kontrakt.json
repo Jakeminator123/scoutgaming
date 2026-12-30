@@ -1,0 +1,15 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:granser-2",
+      "hur": "LAS-MIG för blackjack har ett nytt avsnitt, Enheten: kärnan räknar i marker, spelversionen och plånboken i hela ören, och spelbord räknar om gränser, täckning och effekter. Raden om spelversionens gränser säger nu att de räknas om till marker. Samma regel står i kommentaren vid ROOM_LIMIT_PRESETS i granser.ts och i mallen spel/LAS-MIG.md. Nytt prov i granser.test.ts kör en försäkring och en blackjack på en udda insats genom step för varje nivå: beloppen är rätt i marker och hela ören gånger 100, och samma rundor med gränser i ören ger halva ören. Provet blev rött för fyra ändringar av kärnans belopp i en kopia utanför repot. Kommentarerna vid typerna ligger i filer som inte är mina, se till_slutkontrollen."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "Återstår av granser-2, i lage.ts och regler.ts: skriv enheten vid typerna. Insats: hela marker. Hand.insured, Hand.result och Hand.sideReturn: marker, insured och result kan vara halva. Spelinstallning.limits: hela marker, aldrig spelversionens ören. Tackning: marker, en reserverad försäkring kan vara halv. Effekt.amount: marker, försäkring och utbetalning kan vara halva, gånger 100 innan det når plånboken.",
+    "Hänger ihop med granser-1: blir limits obligatoriska i kärnan ska sista meningen i raden Kärnan känner inga nivåer i spel/blackjack/LAS-MIG.md strykas (Utan dem gäller 5, 2 000 och 2 000). Den stämmer mot regler.ts så som filen såg ut när kvittot skrevs. Provet i granser.test.ts skickar alltid alla tre gränserna och påverkas inte.",
+    "Till steg 5: gränserna, markerna och påfyllningen skrivs som marker gånger 100 i game_versions (min_minor, max_minor, side_max_minor, chips_minor, refill_minor).",
+    "Till steg 6: ett prov ska köra en försäkring och en blackjack på en udda insats hela vägen från spelversionens ören till hela ören i ledger och settlements. Lägg omräkningen på ett ställe i spelbord."
+  ]
+}
