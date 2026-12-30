@@ -14,6 +14,8 @@ F1 till F4, F9 och PR 1 ligger på `main` (30 december). PR 2b byggs. Inget anna
 
 **Antalen är inte låsta.** Nivå 1 till 3 i games är grunden (ägarens svar 30 december). Fler nivåer och klipp är öppet, och ägaren ser över vilka de blir och hur de sätts samman. Tal som 87 klipp som krävs, 69 handlingar, 72 klippkort, 183 eller 189 klipp, 215 spår och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Planer och prov räknar mot listan som tas in från games som data, aldrig mot ett utskrivet tal.
 
+**Rörelsepaketet (30 december).** Ägaren har lämnat nivå 1 till 3 som ett paket: filmer, skarvposer och rörelsespår. Det tas in med ett kommando i `innehall/rorelser` (F14), och i Git ligger bara en lista och ett kvitto. Underlaget är [rorelsepaketet.md](rorelsepaketet.md), och avsnitt 6 bär de nya leveranserna. Där en äldre rad i den här planen säger annat om rörelsernas källa (games `rorelseschema.json`, kopierade spår, ett klipp per kort, eller 24 bilder/s och aldrig hel bild på provsidan) gäller underlagets avsnitt 4 tills raden är omskriven.
+
 **Namntvätt före första committen.** Repot är publikt och historiken skrivs inte om. Games figurmodell har ett verkligt förnamn på 27 rader i 5 filer, och casinos förlagor har samma sak i `sko-och-lada.ts`, `rum.json` och `scen.mjs` (mätt). I F5, F9, F10, F13, 1, 2, 3a, 3b och 5a gäller därför samma ordning:
 
 1. Tvätta kommentarer, prov, id:n och licenstexter innan den första committen.
@@ -80,7 +82,7 @@ En sida, sju platser. Varje del är en egen fil, så att två PR:er inte skriver
 | Ruta: egna filmklipp | Välj filer. Listan säger vad varje klipp är. Vad som saknas kommer med 5b | Knapp | casino `lagret/filmregister.ts:161-170` | `prova-film.tsx` | 4 |
 | Ruta: egen docka | Ett av fem besked | Knapp | casino `dockan/editor/glbprov.ts` | `prova-docka.tsx` | 7 |
 
-- **Dealerslagen** står i en lista, `dealerslag.ts`, som 3b skapar med *Docka*. PR 4 lägger till *Film* i en egen fil och når scenen bara genom listan. `scen.tsx` ägs av 5b efter 3b.
+- **Dealerslagen** står i en lista, `dealerslag.ts`, som 3b skapar med *Docka*. PR 4b lägger till *Film* i en egen fil och når scenen bara genom listan. `scen.tsx` ägs av 5b efter 3b.
 - **Adressen** bär valen (`?dealer=&bakgrund=&bord=&sko=&slask=&moment=`). Ett okänt värde ger förvalet och en rad som säger det.
 
 ### Kartan, `/studio/3-rorelser`
@@ -432,20 +434,26 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 
 | | Innehåll | Skäl |
 |---|---|---|
-| A | Telefonprovet av film, utanför repot. Klart på dator och på en iPhone i det största formatet. Kvar: de två mindre formaten och en enkel Android (fråga 9 i målbildens avsnitt 14) | Faller formatet på telefon väljs ett annat innan koden i PR 4 skrivs |
+| A | Telefonprovet av film, utanför repot. Klart på dator och på en iPhone i det största formatet. Kvar: de två mindre formaten och en enkel Android (fråga 9 i målbildens avsnitt 14) | Faller formatet på telefon väljs ett annat innan koden i PR 4b skrivs |
 | F1 (inne) | `three` med typer | Nytt beroende går för sig |
 | F2 (inne) | `@gltf-transform/*`, `meshoptimizer`, `sharp`. Bara för verktygen, utom avkodaren | Samma |
 | F3 (inne) | Paketet `prov/klick` med `playwright-core`, provsidan och provdockan i kod. `verktyg/prov.ts` hoppar över mappen när den körs utan mapp, annars kör jobbet `kod` webbläsarproven utan startad app | Delas med 5.0, 5.2 och 5.3 |
 | F4 (inne) | `granser.json`: nionde slaget, förbuden per klient och för dealerworkern med prov, och `vantar`. Kräver inget av etapp 4 | Ett ändrat kontrakt går in före koden |
 | F9 | Måtten: format och kontroll för bord, bakgrund och scen, `innehall/bord/matt.ts`. **Inne på `main` (#1353):** 2 700 rader med prov (räknat), över riktmärket på 1 500 rader. Korten i hand 3 och 4 har storleken 0,6 av full storlek, omkring 38 × 53 mm, och ägaren får se det i PR 2b. Lämnat till F6: kolumner för bakgrundens vridning, spegling, oskärpa och ljus, och en fixtur som går igenom formatet. Kortplatser heter alltid med hand, till exempel `P2H1C1`, också för hand 1 (underlaget om studion och korten, ägarens skrivsätt). Kortens platser tas ur games `placering.ts`, `kortlagen.ts` och `level-2.ts:47-57`, inte ur `LIVE.cards`. Hand 3 och 4 räknas om med casinos sökregel, annars krockar 13 av 83 lägen (räknat, underlaget om klippmetoden). Prov: talen står utskrivna, och inget kort ligger på ett annat. Ägaren arbetar vidare i games, och nivåerna och kortplatserna är inte låsta (29 december): talen ska gå att ta in på nytt ur games utan att koden skrivs om. Efter F4 | Både bordet och figurmodellen läser måtten. Då går PR 1 och F5 samtidigt |
-| F5 | Figurmodellen speglad ur games på `4819a13` med sina prov, namntvättad, utan nytt beteende: de tolv filerna och fyra till (`handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts`). Ett kommando för intag gör speglingen och skriver ett kvitto med avtryck, så att nästa frysning tas in på samma sätt (omkring 200 nya rader, skattat). Efter F9 | Omkring 2 640 rader utan prov (räknat) som annars gömmer det nya. Flyttad kod räknas inte mot gränsen på 1 500 rader |
-| F13 | Härledningen, `innehall/rorelser/harled.ts`: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, till handbytet och till skon, och marker in är marker ut baklänges. Eget prov (omkring 250 rader, skattat för kort 2 till 7; baklängesregeln är inte inräknad). Får platser och rörelse som argument och läser inget ur `spel`. Vid frysningen filmas 60 klipp och 87 räknas fram, 54 % av standardens 161 (ledarens avgörande 30 december). Talen räknas om vid nästa intag och står aldrig i kod eller prov. Efter F9, bredvid F5, före F10. PR 5c väntar på den | Vägen hem till skon saknas i games nivåer och är ny kod som ingen har provat. Den granskas för sig och provas på dockan innan något filmas |
-| F10 | Bakningen: `innehall/rigg/baka.ts` och `innehall/dockor/latt.ts`, med två lägen, docka och person. Första provet är en hel giv från skon till skon och ett framräknat kort 2, hela vägen. Bakningen fyller raden i `motion_bakes` (omkring 1 050 rader, skattat). Efter F5, F13 och F2 | Verktygen granskas för sig, inte ihop med dockspelaren |
-| F12 | CI-jobbet för webbläsarprov, med taket 5 minuter. Slutjobbet `CI` kräver det. Efter F3 och jobbet `databas` i etapp 4 steg 1 | Två PR:er ska inte skriva i `ci.yml` samtidigt |
-| F6 | Databasfil `060` med tabellraderna i `granser.json` och klippens nya fält (se Ändringar i trädet), `handlingar.ts` med stadium och mål, `hand.ts`, typen `Moment`, klientpaketet med `index.ts`. En tabell lägger varje klipp i ett stadium; tomma stadier stryks, utom TILLBAKA, som står kvar tills ägaren har svarat (fråga 7 i målbildens avsnitt 14). **Kravet att det låsta är fast:** en låst scenversion pekar på en fast uppsättning klipp, med ett negativt prov. **Lämnat av F9:** kolumner för bakgrundens vridning, spegling, oskärpa och ljus, och fixturen rättad så att den går igenom formatet. Omkring 190 rader till för fälten och tabellen (skattat; kravet och det F9 lämnade är inte inräknade). Efter etapp 4 steg 1 och 2, som är inne | Som F4 |
+| F5 (inne) | Figurmodellen speglad ur games på `4819a13` med sina prov, namntvättad, utan nytt beteende: de tolv filerna och fyra till (`handmatt.ts`, `sarg.ts`, `hand.ts`, `rigg.ts`). Ett kommando för intag gör speglingen och skriver ett kvitto med avtryck, så att nästa frysning tas in på samma sätt (omkring 200 nya rader, skattat). Efter F9 | Omkring 2 640 rader utan prov (räknat) som annars gömmer det nya. Flyttad kod räknas inte mot gränsen på 1 500 rader |
+| F13 (inne) | Härledningen, `innehall/rorelser/harled.ts`: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, till handbytet och till skon, och marker in är marker ut baklänges. Eget prov (omkring 250 rader, skattat för kort 2 till 7; baklängesregeln är inte inräknad). Får platser och rörelse som argument och läser inget ur `spel`. Vid frysningen filmas 60 klipp och 87 räknas fram, 54 % av standardens 161 (ledarens avgörande 30 december). Talen räknas om vid nästa intag och står aldrig i kod eller prov. Efter F9, bredvid F5, före F10. PR 5c väntar på den | Vägen hem till skon saknas i games nivåer och är ny kod som ingen har provat. Den granskas för sig och provas på dockan innan något filmas |
+| F10 | Bakningen: `innehall/rigg/baka.ts` och `innehall/dockor/latt.ts`, med två lägen, docka och person. Källan till spåren är rörelsepaketet genom `lasSpar` (F14), inte spår kopierade ur games. Första provet är kedjan dra kort, ge kort och hem till skon för ett kort 1 och ett kort 2. Bakningen nekar en basdocka med ett annat avtryck än kvittots, och jämförelsen mot paketets ankarbild kräver F5b. Bakningen fyller raden i `motion_bakes` (omkring 1 050 rader, skattat). Efter F5, F13, F14 och F2 | Verktygen granskas för sig, inte ihop med dockspelaren |
+| F12 (inne) | CI-jobbet för webbläsarprov, med taket 5 minuter. Slutjobbet `CI` kräver det. Efter F3 och jobbet `databas` i etapp 4 steg 1 | Två PR:er ska inte skriva i `ci.yml` samtidigt |
+| F6 (inne) | Databasfil `060` med tabellraderna i `granser.json` och klippens nya fält (se Ändringar i trädet), `handlingar.ts` med stadium och mål, `hand.ts`, typen `Moment`, klientpaketet med `index.ts`. En tabell lägger varje klipp i ett stadium; tomma stadier stryks, utom TILLBAKA, som står kvar tills ägaren har svarat (fråga 7 i målbildens avsnitt 14). **Kravet att det låsta är fast:** en låst scenversion pekar på en fast uppsättning klipp, med ett negativt prov. **Lämnat av F9:** kolumner för bakgrundens vridning, spegling, oskärpa och ljus, och fixturen rättad så att den går igenom formatet. Omkring 190 rader till för fälten och tabellen (skattat; kravet och det F9 lämnade är inte inräknade). Efter etapp 4 steg 1 och 2, som är inne | Som F4 |
 | F7 | Scenlistan: `innehall/scener/lagring.ts` med `lasScenval`, `lasAllaScener` och `lasPublikScen`, och läsningen av valen bredvid `lasPublikScen`: dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig med bild (ledarens avgörande 30 december). En återkallad scen ger inga nya val. Provad mot fixturens två scener som rollen `webb`. Efter F9 och F6 | Bolagets lista och *Nytt spel* (5.3 PR 1 och 3a), spelets meny (5.2 PR 6b) och bordssidan (5.2 PR 3) skulle annars vänta på hela studiosidan |
-| F8 | Bordets tider: `kontrakt/tider.ts` och det omskrivna provet, inget annat. Tiden per kort i två lägen: hel giv 2,0 till 2,5 s och överlapp 1,2 till 1,7 s (räknat). Efter PR 2 och etapp 4 steg 2 | Ett ändrat kontrakt går in för sig, och före 5.3 PR 3a, som fryser tiderna i varje utlagt spel |
+| F8 | Bordets tider: `kontrakt/tider.ts` och det omskrivna provet, inget annat. Tiden per kort i två lägen: hel giv 2,0 till 2,5 s och överlapp 1,2 till 1,7 s (räknat; paketets tal ryms: 2,07 till 2,50 s och 1,23 till 1,67 s). Tiderna räknas ur paketets lista med F15:s kedjor, inte ur ett klipp per kort. Efter F15 och etapp 4 steg 2 | Ett ändrat kontrakt går in för sig, och före 5.3 PR 3a, som fryser tiderna i varje utlagt spel |
 | F11 | `@vercel/blob`. Efter etapp 4 steg 5. Ägarens ja till fillagren finns | Nytt beroende går för sig. Behövs bara i molnet |
+| F14a (inne) | En rad i `json_i_innehall` i `granser.json` för `innehall/rorelser/paket/lista.json`, och den här planens rad om var nya rader får komma. Inget annat | Ett ändrat kontrakt går in före koden |
+| F14 | Paketintaget: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket> [--namnlista <fil utanför Git>] [--skriv]`. Läser ett uppackat rörelsepaket, prövar det med egen kod och skriver `paket/lista.json` och `paket/kvitto.ts`. `lasSpar` ger ett klipps rutor som F13:s `Spar` och sätter ihop kedjan till en hel giv. Inget antal står i kod eller prov, nyckeln är filens avtryck, och inga id:n, filnamn eller fri text ur paketet skrivs i Git eller i en utskrift ([rorelsepaketet.md](rorelsepaketet.md), avsnitt 3). Omkring 1 200 rader och den skrivna listan (skattat). Efter F13 och F14a | Rörelsernas källa är paketet. Listan och kvittot går in före koden som läser dem |
+| F15a | Kontraktet: `kravs` sant för `dra-kort`. Typen `Ankare` i `innehall/rorelsescheman/format.ts` blir fri text och får ett eget namn. `prov/klipplista.ts` och `klipplista.json` i `spel/blackjack` ersätts av F14:s lista, med `@scout/innehall-rorelser` som utvecklingsberoende. Omkring 80 rader (skattat). Efter F6 och F14 | Ett ändrat kontrakt går in för sig |
+| F15 | Vägarna: en ren graf över listan i `innehall/rorelser/paket/graf.ts`. Hela filmer kapas vid inre skarvar, lika rutavtryck räknas som ett segment, och kortaste kedjan mellan två ankare räknas fram. Prov i `spel/blackjack/prov`: varje handling finns i `HANDLINGAR`, hela rundor går att spela, täckning, luckor och minsta spelbara mängd räknas, och varje handling som provrundorna behöver har `kravs` sant. Ingen ny rad i `granser.json`. Omkring 550 rader (skattat). Efter F14 och F15a | F8, 4a, 5a, 5d och 6a läser kedjorna |
+| F5b | Figurmodellen tas in på nytt på games `dbeffa6`, paketets ursprung: tre nya filer i `regler.ts`, och facit görs om. Omkring 120 nya rader och speglad kod (skattat). Efter F5 | F10 jämför mot paketets ankarbild, och då ska figurmodellen vara samma games som paketet |
+| F16 | Paketet i fillagret: originalen fil för fil, och spåret per klipp som JSON. Ingen ny filtyp. Omkring 200 rader (skattat). Efter F11 och 3a, och först när en leverans behöver filerna i molnet | Paketmappen på egna datorn räcker till dess |
 
 **Leveranser**
 
@@ -456,30 +464,43 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 | 2b | Korten | Kortlagret: kort, baksida, vändning, insamling | 1 | 400 |
 | 3a | Lagringen | Lagring för bord, bakgrunder och scener, `bildform`, `pekare`, den lokala filklienten, startinnehållet med rollen `studio`, alla rum, en låst scen av slaget *stillbild*. Syns inte i sig | F7, etapp 4 steg 5 | 1 100 |
 | 3b | Grå studion | Sidan i studion med sju platser, valen i adressen, rum, *Lägg till*, och sko och slask under *Fler val* | 1, 3a, 5.0 PR 4 | 1 000 |
-| 4 | Filmen | Formatet för filmklipp med de nya fälten, filmspelaren, *Prova egna filmklipp* | 2b, 3b, A | 1 540. Står kvar som en PR och delas vid bygget om den blir större än 1 500 rader |
-| 5a | Scenerna | standard-1 ur den intagna listan (vid frysningen 189 klipp, varav 87 krävs, räknat), där de 49 givarna går från skon till skon. Provet som spelar hela rundor. Den läsbara raden med prov. Förval i standard-1. Resten av lagringen. `provaScen` för docka, som nekar en scen med raderad fil eller obakad rörelse. Tre låsta scener | 2, 3a | 1 430 |
+| 4a | Paketfilmen | `visning/scen3d/filmspelare.ts`: en bildkälla med två videoelement, bilden i samma rityta i kamerans siktlinjer, en grön nyckel som kalibreras mot paketets skarvbilder utan fast färg, ruta 1-regeln, och kortlagret tar över efter listans `tar` och `lagger`. En scen på provsidan spelar en rundkedja ur F15. Scenen startar utan paket, med en ritad bildkälla, eftersom CI öppnar varje scen. Med `--paket <mapp>` spelas paketets filmer, bara på en dator som har mappen | 2b, F14, F15 | 900 |
+| 4b | Filmen | Formatet för filmklipp med de nya fälten, mask, *Prova egna filmklipp*. Bildfrekvens, storlek, utsnitt och sätt för genomskinlighet läses per klipp, och klipp med olika generation blandas inte | 3b, A, 4a | 950 |
+| 5a | Scenerna | standard-1 ur den intagna listan (vid frysningen 189 klipp, varav 87 krävs, räknat), där de 49 givarna går från skon till skon. Provet som spelar hela rundor. Den läsbara raden med prov. Förval i standard-1. Resten av lagringen. `provaScen` för docka, som nekar en scen med raderad fil eller obakad rörelse. Tre låsta scener | 2, 3a, F14, F15 | 1 430 |
 | 5b | Klicka ett kort | Rutnätet och det som saknas. En ruta visar två vägar när båda finns, hel giv och överlapp | 2b, 3b, 5a | 940 |
-| 5c | Hand 3 och 4 | De 69 givarna räknas fram med `harled.ts`. Casinos rörelser tas inte in. Hur delningen till hand 3 och 4 får sin rörelse är inte avgjort; till dess gäller trappan | 5a, F13 | 520 (inte omräknat) |
+| 5c | Hand 3 och 4 | De 69 givarna räknas fram med `harled.ts`. Casinos rörelser tas inte in. Hur delningen till hand 3 och 4 får sin rörelse är inte avgjort; till dess gäller trappan | 5a, F13, F14 | 520 (inte omräknat) |
 | 5d | Kartan | Kartan i steg 3, bara läsning: stadier, rutnät, hål och högerruta | 5a, 5.0 PR 4 | 700 |
 | 5e | Spela på kartan | Klippet och dess grannar spelas på kartan. Säkerhetsregeln för 3D får steg 3. Bara docka, film kommer med PR 8 | 2, 3a, 5d | 400 |
 | 6a | Ordningen | Händelser till moment, klippval, reservtrappa, provrundans dörr. Slumpen bland varianter. Av regissören byggs bara sömmen: valet av variant är en funktion med slumpen som förval och ett frivilligt argument. Överlapp väljs bara när nästa kort är säkert, annars hel giv. Syns på provsidan: en inspelad hand spelas | 2b, 5a, F8, 5.2 PR 0, etapp 4 steg 6 | 1 360 |
-| 6b | En hel hand | *Spela en hel hand* i studion, högerspalten, ljud, provrundans rutt | 4, 5b, 6a, och `synligtLage` och `synligPresentation` ur etapp 4 steg 7 del A (ren kod, väntar inte på spelservern) | 700 |
+| 6b | En hel hand | *Spela en hel hand* i studion, högerspalten, ljud, provrundans rutt | 4b, 5b, 6a, och `synligtLage` och `synligPresentation` ur etapp 4 steg 7 del A (ren kod, väntar inte på spelservern) | 700 |
 | 7 | Egen docka | *Prova egen docka* med fem besked, också *Handprofil saknas*: dockan visas stilla men delar inte, och scenen går inte att låsa. Eget bord, sko och slask | 5b (hela handen: 6b) | 1 130 |
-| 8 | Filma dockan | Kommandot som filmar den neutrala dockan med mask. Först en hel tagning i ett svep, kort 1 till plats 1 till 4 med hem till skon varje gång (T1 i klippmetoden), kapad vid ankarna, i stället för fem lösa klipp. Metoden skrivs på varje klipp. Tiden mäts på en maskin utan grafikkort. Neutral filmdealer och låst filmscen | 4, 6a | 1 140 |
+| 8 | Filma dockan | Kommandot som filmar den neutrala dockan med mask. Först en hel tagning i ett svep, kort 1 till plats 1 till 4 med hem till skon varje gång (T1 i klippmetoden), kapad vid ankarna, i stället för fem lösa klipp. Metoden skrivs på varje klipp. Tiden mäts på en maskin utan grafikkort. Neutral filmdealer och låst filmscen | 4b, 6a | 1 140 |
 
-Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem kommer 1 900 ur underlagen 30 december: 1 100 för kartan (5d och 5e) och 800 i leveranser som redan fanns.
+Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem kommer 1 900 ur underlagen 30 december: 1 100 för kartan (5d och 5e) och 800 i leveranser som redan fanns. Rörelsepaketet lägger till omkring 300 rader i leveranserna (4a och 4b i stället för PR 4), alltså omkring 15 000, och omkring 2 150 rader i förarbetena (F14a, F14, F15a, F15, F5b och F16).
+
+**Ändrat av rörelsepaketet (30 december).** PR 4 är delad i 4a och 4b. I raderna ovan gäller dessutom det här ([rorelsepaketet.md](rorelsepaketet.md), avsnitt 4):
+
+| PR | Ändring |
+|---:|---|
+| 2 | Kräver F10, som nu kräver F14. Dockans väg och standard-1 kommer alltså efter paketintaget |
+| 5a | standard-1 byggs ur F14:s lista, inte ur games `rorelseschema.json`. Ett kort är en kedja av upp till tre segment, inte ett klipp. `required` fylls ur `HANDLINGAR.kravs`. Parkerade klipp får nivå 4. Minsta spelbara mängd räknas av F15 |
+| 5b | En ruta visar så många vägar som listan har, inte två |
+| 5c | Källan är paketets spår, satta ihop till en hel giv av `lasSpar`. Om hand 3 och 4 kommer i ett senare paket eller räknas fram är ägarens sak; till dess gäller trappan |
+| 5d | Kartan läser listan: parkerade klipp visas som bortvalda, och otolkade rader syns |
+| 6a | Ett kort är upp till tre moment. Vägen hem väljs i A3: till A2M bara när nästa kort är säkert, annars till skon. Trappan är vardag för marker, försäkring och hand 3 och 4, som paketet saknar |
+| 8 | Rörelserna kommer ur paketets spår. Paketets filmer är facit: samma ruta ska visa samma pos |
 
 **Samtidigt**
 
 | När | Vad |
 |---|---|
-| Direkt, medan etapp 4 byggs | F1 till F4, F9 och 1 är inne, och 2b byggs. A, sedan F5 och F13 på en gång, F10 och 2. Filmspelaren i PR 4 kan skrivas mot provsidan |
-| Efter etapp 4 steg 1 och 2, som är inne (30 december) | F6, F7, F8, F12 |
+| Direkt, medan etapp 4 byggs | F1 till F6, F9, F12, F13, F14a, 1 och 2b är inne. A. F14, F15a, F15 och 4a i följd, och F5b bredvid. Sedan F10 och 2 |
+| Efter etapp 4 steg 1 och 2, som är inne (30 december) | F7. F8 när också F15 är inne |
 | Efter etapp 4 steg 5 | 3a, sedan 5a och 5c. Inget av dem väntar på inloggningen |
-| Efter 5.0 PR 4 | 3b, sedan 4 och 5b på en gång, och 7. Kartan 5d när också 5a är inne, sedan 5e |
+| Efter 5.0 PR 4 | 3b, sedan 4b och 5b på en gång, och 7. Kartan 5d när också 5a är inne, sedan 5e |
 | Efter etapp 4 steg 6 | 6a, sedan 6b och 8, och 5.2 PR 6 |
 
-Längsta kedjan till dockan vid spelarens bord: F9 → F5 → F10 → 2 → 5a → 6a → 5.2 PR 6. F13 går bredvid F5. De fyra första i kedjan och F13 väntar inte på etapp 4.
+Längsta kedjan till dockan vid spelarens bord: F14 → F10 → 2 → 5a → 6a → 5.2 PR 6. F5b går bredvid F14. De tre första i kedjan och F5b väntar inte på etapp 4. Kortaste vägen till en hel runda med paketets filmer på egna datorn: F14 → F15a → F15 → 4a.
 
 **Så krockar de inte**
 
@@ -489,7 +510,7 @@ Längsta kedjan till dockan vid spelarens bord: F9 → F5 → F10 → 2 → 5a �
 | `page.tsx` i steg 3 | 5.0 PR 4 lägger den tomma sidan. PR 5d fyller den, och PR 5e lägger spelaren i en egen fil |
 | `startinnehall.ts` | En fil per slag i `jobb/startinnehall/`. PR 3a skapar listan |
 | `visning/scen3d/index.ts` | Dörren `skapaUppspelare` finns från PR 1 med bara bordet. Docka och film kopplas in på var sin rad |
-| `granser.json` | Nya rader bara i F4 och F6, och de namngivna raderna i `aldrig_i_webblasaren`. En byggare får stryka sin egen rad i `vantar`. Krockar två går den sista in med båda strukna |
+| `granser.json` | Nya rader bara i F4, F6 och F14a (listan i `json_i_innehall`), och de namngivna raderna i `aldrig_i_webblasaren`. En byggare får stryka sin egen rad i `vantar`. Krockar två går den sista in med båda strukna |
 | `package-lock.json` | Den som mergar sist kör om låsfilen |
 
 **Bordets tider, räknade ur games rörelser.** Budget = väntan + antal kort × tid per kort.
@@ -518,7 +539,7 @@ Talen byts i F8, före 5.3 PR 3a. Ett spel som läggs ut före bytet behåller 5
 | En hel runda spelas i ordning utan att ett klipp slutar där nästa inte börjar | 5a |
 | Samma hand går med film vid spelarens bord | 8 och 5.2 PR 7 |
 
-**Kan strykas utan att etappen faller, i den här ordningen:** ljudet i 6b, eget bord, sko och slask i PR 7, stega och halv fart, uppspelningen på kartan (5e). **Bara ägaren kan stryka** *Prova egna filmklipp* (PR 4), *Prova egen docka* (PR 7) och filmdealern (PR 8), eftersom han bad om dem.
+**Kan strykas utan att etappen faller, i den här ordningen:** ljudet i 6b, eget bord, sko och slask i PR 7, stega och halv fart, uppspelningen på kartan (5e). **Bara ägaren kan stryka** *Prova egna filmklipp* (PR 4b), *Prova egen docka* (PR 7) och filmdealern (PR 8), eftersom han bad om dem.
 
 ## 7. Risker, och det som lämnas till etapp 6
 
@@ -529,7 +550,7 @@ Sannolikhet (S) och påverkan (P) 1 till 5, **skattat**.
 | Etapp 4 steg 6 byggs utan delning, dubbling, titt, försäkring och handnummer, fast förplanen har dem | 2 | 4 | Ledaren jämför dörren innan steg 6 går in. PR 1 till 5c går ändå |
 | Filmdealern saknar klipp för många handlingar | 4 | 4 | Trappan lägger kortet ändå. Startdealern filmas av dockan, som har allt |
 | Telefonens grafik räcker inte | 3 | 5 | Läget Enkel, sedan stillbild. Provas efter PR 2, inte sist |
-| Film med mask eller två videor fungerar inte på iPhone | 3 | 5 | Prov A före PR 4. Faller det väljs ett annat format. *Prova egna filmklipp* byggs ändå, eftersom studion körs på en dator. Dockan bär etappen |
+| Film med mask eller två videor fungerar inte på iPhone | 3 | 5 | Prov A före PR 4b. Faller det väljs ett annat format. *Prova egna filmklipp* byggs ändå, eftersom studion körs på en dator. Dockan bär etappen |
 | Kort för hand 3 och 4 överlappar grannens | 4 | 3 | Räknat i F9, som är byggd: korten ryms utan krock när de har storleken 0,6. Ägaren får se storleken i PR 2b |
 | Kedjan från games docka till bakad fil har bara körts i sidoprovet, i en egen kopia med fyra ändrade uttryck (72 klipp, mätt) | 2 | 4 | Första steget i F10 är en rörelse hela vägen |
 | Delningen till hand 3 och 4 saknar rörelse | 3 | 3 | Trappan gäller tills ledaren har avgjort hur delningen får sin rörelse |
@@ -552,7 +573,7 @@ Sannolikhet (S) och påverkan (P) 1 till 5, **skattat**.
 | *Lägg till* i biblioteket, uppladdning, *Bygg som docka* | Kräver jobb och molnlager |
 | Förarbete före `skyddad`:s transaktion, och de tre gamla fallen i `studio-admin-api` (rad 285, 302, 316) | Etapp 4 lämnar dem till "den första uppladdningen". Etapp 5 laddar inte upp något: *Prova egen docka* och *Prova egna filmklipp* stannar i webbläsaren |
 | Film och dockor av personer | Kräver samtycke och full radering |
-| Köpt genererad film. Något förbud har aldrig funnits: det är en metod bland andra (ägarens svar 30 december). Fälten för metod finns från PR 4 och fil `060` | Köpet kommer sist i etapp 6. Varje köp kräver ägarens ja när det är dags, med skattad kostnad, och samtycke och full radering. Det första som köps är skarvprovet, T1 och T2. Före första köpet görs ett lokalt prov utan kostnad, först i 6.8: samma giv delas på person A:s docka i gamla och nya versionen av games, eftersom handledens väg bär den gamla grunddockans mått |
+| Köpt genererad film. Något förbud har aldrig funnits: det är en metod bland andra (ägarens svar 30 december). Fälten för metod finns från PR 4b och fil `060` | Köpet kommer sist i etapp 6. Varje köp kräver ägarens ja när det är dags, med skattad kostnad, och samtycke och full radering. Det första som köps är skarvprovet, T1 och T2. Före första köpet görs ett lokalt prov utan kostnad, först i 6.8: samma giv delas på person A:s docka i gamla och nya versionen av games, eftersom handledens väg bär den gamla grunddockans mått |
 | Kartan som skrivbar: beställa ett klipp som saknas, och ta emot en färdig docka | Etapp 5 läser bara. Bakningen av rörelser körs som jobb från Studion, inte i games (ägarens ja 30 december) |
 | Verktygen som jobb i dealerworkern | Körs som kommandon till dess |
 | Jobbet som raderar filer | Etapp 6 steg 3 |
