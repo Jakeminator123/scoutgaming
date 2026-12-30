@@ -326,6 +326,7 @@ test('regel 2: en dörr i dorrar läses bara av mapparna i sin rad, det egna pak
     ['grund/bolag/borttagning.ts', 'ytor/webb', ['grund/publicering']],
     ['grund/spelbord/index.ts', 'ytor/webb', ['tjanster/spelserver']],
     ['grund/konton/kanal.ts', 'ytor/webb', ['tjanster/spelserver']],
+    ['grund/jobb/utfarda.ts', 'innehall/dockor', ['innehall/personer']],
   ];
   assert.deepEqual(RIKTIG.dorrar, Object.fromEntries(dorrar.map(([dorr, , far]) => [dorr, far])));
   for (const [dorr, nekad, far] of dorrar) {

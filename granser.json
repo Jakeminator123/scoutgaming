@@ -54,14 +54,15 @@
     "grund/publicering": { "laser": ["grund/bolag"] },
     "grund/spelbord": { "laser": ["grund/planbok", "grund/publicering", "grund/slump"], "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] }
   },
-  "rena": ["spel/*/karna", "spel/*/kontrakt", "grund/planbok/regler.ts", "grund/filer/format.ts", "grund/konton/regler.ts", "grund/bolag/slug.ts", "grund/bolag/behorighet.ts", "grund/publicering/adress.ts", "grund/publicering/lobbyform.ts"],
+  "rena": ["spel/*/karna", "spel/*/kontrakt", "grund/planbok/regler.ts", "grund/filer/format.ts", "grund/konton/regler.ts", "grund/bolag/slug.ts", "grund/bolag/behorighet.ts", "grund/publicering/adress.ts", "grund/publicering/lobbyform.ts", "grund/jobb/typer.ts"],
   "dorrar": {
     "grund/planbok/index.ts": ["grund/spelbord", "tjanster/spelserver"],
     "grund/planbok/bocker.ts": [],
     "grund/databas/utfarda.ts": ["grund/konton", "grund/bolag"],
     "grund/bolag/borttagning.ts": ["grund/publicering"],
     "grund/spelbord/index.ts": ["tjanster/spelserver"],
-    "grund/konton/kanal.ts": ["tjanster/spelserver"]
+    "grund/konton/kanal.ts": ["tjanster/spelserver"],
+    "grund/jobb/utfarda.ts": ["innehall/personer"]
   },
   "utan_egen_slump": ["spel/*/spelbord", "grund/spelbord", "tjanster/spelserver"],
   "aldrig_i_webblasaren": [
@@ -85,6 +86,17 @@
     "grund/publicering/index.ts",
     "grund/publicering/lagring",
     "grund/ingress",
+    "grund/jobb/bestall.ts",
+    "grund/jobb/fel.ts",
+    "grund/jobb/index.ts",
+    "grund/jobb/jobbtyper.ts",
+    "grund/jobb/ko.ts",
+    "grund/jobb/koa.ts",
+    "grund/jobb/koder.ts",
+    "grund/jobb/las.ts",
+    "grund/jobb/personbevis.ts",
+    "grund/jobb/stada.ts",
+    "grund/jobb/utfarda.ts",
     "pg",
     "sharp",
     "node:*",

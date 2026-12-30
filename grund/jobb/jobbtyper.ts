@@ -1,0 +1,34 @@
+// Reglerna per jobbtyp. En ny typ är ett ord i typer.ts och en rad här. Se LAS-MIG.md.
+import type { Andamal } from './personbevis.ts';
+import { JOBBTYPER, type Jobbtyp } from './typer.ts';
+
+type Gemensamt = {
+  /** Hur länge arbetaren låter ett försök gå. Skattat, omkring tre gånger det väntade i molnet. */
+  readonly tidsgransS: number;
+  /** Så länge utan livstecken innan jobbet räknas som tappat. */
+  readonly leaseS: number;
+  readonly garAttAvbryta: boolean;
+  /** Vad personens bevis ska gälla när jobbet köas. */
+  readonly andamal: Andamal;
+};
+/** Ett betalt jobb startas en gång. Typen gör att det inte går att skriva en rad med fler försök. */
+export type Jobbregel = Gemensamt & ({ readonly betald: false; readonly forsok: number } | { readonly betald: true; readonly forsok: 1 });
+
+const MINUT = 60;
+const BYGGE = { forsok: 3, leaseS: 300, betald: false, garAttAvbryta: true, andamal: 'bygga' } as const;
+
+export const REGLER: Readonly<Record<Jobbtyp, Jobbregel>> = {
+  // Raderingen går aldrig att avbryta: då hade personen fastnat halvvägs.
+  'radera-person': { ...BYGGE, forsok: 20, tidsgransS: 15 * MINUT, garAttAvbryta: false, andamal: 'radera' },
+  'ta-emot-docka': { ...BYGGE, tidsgransS: 30 * MINUT },
+  'tvatta-bild': { ...BYGGE, tidsgransS: 5 * MINUT },
+  'latta-varianter': { ...BYGGE, tidsgransS: 30 * MINUT },
+  'baka-rorelser': { ...BYGGE, tidsgransS: 60 * MINUT },
+  'filma-docka': { ...BYGGE, tidsgransS: 60 * MINUT },
+};
+
+/** null för en typ som koden inte känner. En sådan räknas som betald. */
+export const regelFor = (typ: string): Jobbregel | null => (Object.hasOwn(REGLER, typ) ? REGLER[typ as Jobbtyp] : null);
+
+/** Typerna som får köas om. Allt annat är betalt: kind <> ALL($1) i en fråga. En köprad gör också jobbet betalt. */
+export const KOSTNADSFRIA: readonly Jobbtyp[] = JOBBTYPER.filter((typ) => !REGLER[typ].betald);
