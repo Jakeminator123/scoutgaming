@@ -1,0 +1,45 @@
+{
+  "filer": [
+    "grund/planbok/bocker.ts",
+    "grund/planbok/prov/bocker.test.ts",
+    "grund/planbok/prov/samtidigt.test.ts",
+    "grund/planbok/prov/sparrar.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 3,
+    "nya_fall": 14,
+    "grona": 16,
+    "roda": [
+      "samtidigt.test.ts, \"blockering och reservation samtidigt\": permission denied for function set_player_status. Webbens körrätt är inte utdelad än. Med raden GRANT EXECUTE ... TO webb tillfälligt inlagd i provets egen databas är fallet grönt."
+    ],
+    "gamla_till_nya": {
+      "shared-wallet-sql-checks.mjs rad 38": "samtidigt.test.ts: två bord kan inte reservera samma pengar",
+      "shared-wallet-sql-checks.mjs rad 48": "samtidigt.test.ts: den som skriver saldot utanför plånboken kan inte ta reserverade pengar",
+      "shared-wallet-sql-checks.mjs rad 94": "samtidigt.test.ts: en dragen insats i en öppen hand stoppar stängning"
+    },
+    "sedda_falla": [
+      "bocker.ts, elva brott: försäkringen räknas inte, saldot prövas inte, spelare utan ledger hoppas över, sista avvikelsen i stället för första, löpande summa över alla spelare, avräkning utan ledger hoppas över, utbetalningen prövas inte, en annans avräkning godtas, utbetalning utan runda hoppas över, spelarvalet gäller inte saldot, spelarvalet gäller inte avräkningen. Varje brott fäller minst ett prov.",
+      "spelare.ts, i en kopia utanför repot: inget lås, lås utan ORDER BY, FOR UPDATE i stället för FOR NO KEY UPDATE, reservationerna räknas inte av. Varje brott fäller minst ett fall i samtidigt.test.ts.",
+      "sparrar.test.ts tar själv bort skyddet i sin databas och ser samma skrivning gå igenom."
+    ]
+  },
+  "struket": [
+    {
+      "vad": "Valutabytet som lyckades på rad 101 i det gamla provet",
+      "varfor": "Valutan är fast i grundschemat. Bytet provas nu som nekat, som planen säger."
+    }
+  ],
+  "avvikelser": [
+    "kontrolleraBocker läser allt i en enda SQL-sats. Den får därför en enda bild av databasen också utan transaktion.",
+    "En utbetalning utan runda (round_id är null) ger utbetalning_utan_avrakning med rundaId null. Planen nämner bara rundor utan avräkning, men en sådan utbetalning går aldrig att avräkna.",
+    "Dragningarna räknas på minustecknet och inte på en lista av slag. Ett nytt slag som drar pengar räknas då med av sig självt.",
+    "avrakning kan ge två rader för samma runda. Typen säger inte vilket belopp raden gäller; insatsen kommer alltid först.",
+    "De gamla fallen på rad 48 och 94 ändrar läge och valuta som admin, eftersom ingen tjänsteroll har den rätten. Kapplöpningen mellan spärr och reservation går genom sattSpelarstatus som webb.",
+    "Kapplöpningen provar också stängning mot en reservation som inte är sparad än. Den nekas med pagaende_spel."
+  ],
+  "till_ledaren": [
+    "Det röda fallet blir grönt med rättningen i grund/databas/roller/jamfor.ts och raderna i 03-rattigheter.sql och matris.ts, som står ordagrant i forberedelse.json. Inget i den här delens filer behöver ändras. Hela grund/planbok i dag: 122 prov, 107 gröna. De 15 röda är detta fall, 13 i konto.test.ts och 1 i roller.test.ts.",
+    "kontrolleraBocker med ett spelarId som inte finns ger en tom lista. Steg 6 och 7 bör köra den utan spelarId, så att ett felskrivet id inte ser ut som godkänt.",
+    "Agenterna delar tillfällig mapp. En kopia med en länk till arbetskopians node_modules togs bort av en annan agent under körningen. node_modules är kontrollerad mot låslistan efteråt: 117 paket, inget saknas."
+  ]
+}

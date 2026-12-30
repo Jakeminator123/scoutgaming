@@ -12,6 +12,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   2: '888ec0001add0dc5cf38e7ef9860d2d5f8849a888f7bed8d7b48755a2045765e',
   3: '8367350d671a1f6ddb190260785cdaec56c677cc8d471adcb167a72163a1f65d',
 
+  // ==== Steg 3: plånboken (010 till 019) ====
+  10: '43791d9f189e203679d31db0b8ba4ca716dcb6a988bdbb18b2b02dbcc0fe10e9',
+  11: '450afef72366f0eff941f53fedcb9008e461cc31ebaa797cc6e1b87755acd91e',
   // ==== Steg 5: publicering och filer (030 till 039) ====
   31: '3893d6c07ac4bd8d6ffc79baf5f551c1fd5625bc7ba8399a45057bca8d279b0c',
 };

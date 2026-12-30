@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { MED_AGARENS_RATT } from '@scout/grund-databas/roller';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur, laggInRunda, NU } from '@scout/prov-fixtur';
 import type { Databaspool, Rad } from '../typer.ts';
@@ -24,12 +25,6 @@ const GRANSER = JSON.parse(await readFile(new URL('../../../granser.json', impor
 /** En vy har en ägare i samma lista som tabellerna men inga egna rader. */
 const VYER = ['studio.scene_files'];
 const TABELLER = Object.keys(GRANSER.tabeller).filter((ett) => !VYER.includes(ett)).sort();
-
-/**
- * Funktioner som kör med ägarens rätt (SECURITY DEFINER) och därför går förbi rollernas rättigheter. En ny rad är ett
- * beslut som står i målbilden, avsnitt 7. Steget som lägger till funktionen skriver raden i samma ändring.
- */
-const MED_AGARENS_RATT: readonly string[] = [];
 
 /** Fasta tabeller, och de kolumner som ändå får ändras. */
 const FASTA: Readonly<Record<string, readonly string[]>> = {

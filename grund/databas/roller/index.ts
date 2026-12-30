@@ -4,7 +4,7 @@ import type { Rollfil } from '../typer.ts';
 
 export type { Funktionsratter, Matris, Ratt, Rollfil, Tabellratt, Tjansteroll } from '../typer.ts';
 export { jamforRattigheter } from './jamfor.ts';
-export { FUNKTIONER, MATRIS, ROLLER } from './matris.ts';
+export { FUNKTIONER, MATRIS, MED_AGARENS_RATT, ROLLER } from './matris.ts';
 export { scramVerifierare } from './scram.ts';
 
 /** Innehållet i en av rollernas SQL-filer, med samma radslut på Windows och Linux. */

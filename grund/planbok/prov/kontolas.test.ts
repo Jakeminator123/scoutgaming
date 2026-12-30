@@ -1,4 +1,3 @@
-// Filen hör hemma i grund/planbok/prov/kontolas.test.ts. Den ligger här som text tills både plånboken och kontona är inne.
 // Samma administratör spärrar en spelare och byter spelarens lösenord från två anslutningar. Ingen av dem får låsa fast den andra.
 //
 // Skyddet är ordningen: aktörens konto låses delat, och målkontot låses sist och ensamt, aldrig sorterade på id.

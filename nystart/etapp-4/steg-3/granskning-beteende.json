@@ -1,0 +1,13 @@
+{
+  "fynd": [
+    {
+      "id": "beteende-1",
+      "allvar": 5,
+      "fil": "grund/databas/roller/matris.ts",
+      "rad": 206,
+      "vad": "Webben kan varken skapa, spärra, öppna eller stänga en spelare. Rollen webb saknar rätt att köra play.create_player och play.set_player_status, som är de enda vägarna till det. I den gamla koden gick båda. Felet är känt och står som BLOCKERAR MERGE i hopsattning.json, men det är inte rättat i arbetskopian.",
+      "bevis": "matris.ts rad 206-207 har tomma listor för båda funktionerna, och 03-rattigheter.sql har ingen GRANT under rubriken Steg 3 (rad 188). konto.ts rad 54 och 64 anropar funktionerna som webb. node prov/databas/kor.ts grund/planbok i arbetskopian: 107 av 122 gröna, 15 röda, med 'permission denied for function' (42501). Orsaken är jamfor.ts rad 20: 'databasen' AS namn saknar ::text, så kolumnen får typen name och namnen i matrisens facit kortas till 63 tecken. Provat i en kopia utanför repot: med alla tre ändringarna i förslaget är 122 av 122 gröna. Med bara GRANT och matrisen, utan jamfor.ts, stannar installationen med 'Grundschemat blev inte klart: saknas: webb EXECUTE på funktionen play.create_player(... p_name_key te', och bara 14 av 100 prov är gröna.",
+      "forslag": "Lägg in tre ändringar samtidigt. (1) grund/databas/roller/jamfor.ts rad 20: 'databasen'::text AS namn, ''::text AS grupp. (2) grund/databas/roller/03-rattigheter.sql under Steg 3: GRANT EXECUTE ON FUNCTION play.create_player(uuid, uuid, text, text, text, text, text, text, uuid), play.set_player_status(uuid, text, uuid, text) TO webb; (3) grund/databas/roller/matris.ts rad 206-207: ['webb'] i båda listorna, och stryk kommentaren om 63 tecken. Kör sedan node prov/databas/kor.ts grund/databas grund/planbok."
+    }
+  ]
+}

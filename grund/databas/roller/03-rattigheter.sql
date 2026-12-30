@@ -192,6 +192,9 @@ BEGIN
   GRANT SELECT ON ops.schema_migrations TO spelserver, webb, studio, dealerworker, lasning;
 
   -- ==== Steg 3: plånboken (010 till 019) =======================================================================
+  -- Webbens enda väg att skapa, spärra och stänga en spelare. Funktionerna kör med ägarens rätt.
+  GRANT EXECUTE ON FUNCTION play.create_player(uuid, uuid, text, text, text, text, text, text, uuid),
+    play.set_player_status(uuid, text, uuid, text) TO webb;
 
   -- ==== Steg 4: konton och bolag (020 till 029) ================================================================
 

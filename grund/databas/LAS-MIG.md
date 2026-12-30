@@ -8,7 +8,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 |---|---|---|
 | `@scout/grund-databas` | `skapaPool`, `transaktion`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
-| `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
+| `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `MED_AGARENS_RATT`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
 
 De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i [granser.json](../../granser.json) ska vakta det och läggs in i steg 3. Till dess fäller ingen kontroll en import från fel mapp.
@@ -48,7 +48,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
 5. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
 
-En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `prov/schema-baslinje.test.ts`. Det är ett beslut som först står i målbilden.
+En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `matris.ts`. Det är ett beslut som först står i målbilden.
 
 ## Installera
 

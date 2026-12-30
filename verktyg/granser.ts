@@ -17,6 +17,8 @@ export type Installning = {
   lager: string[];
   mappar: Record<string, Rad>;
   rena: string[];
+  /** En fil som bara läses av mapparna till höger, av det egna paketet och av prov. Den får saknas än så länge. */
+  dorrar: Record<string, string[]>;
   utan_egen_slump: string[];
   aldrig_i_webblasaren: string[];
   /** Per mapp: det som mappens kod aldrig når, inte ens genom en annan fil. */
@@ -546,6 +548,9 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
       for (const till of kant.filer) {
         const fel = riktning(fil, till, prov);
         if (fel) fall(fel.regel, fil, rad, fel.text);
+        else if (!prov && agare(till) !== eget && installning.dorrar[till] && !nagon(installning.dorrar[till], fil)) {
+          fall(2, fil, rad, `Dörren ${till} läses bara av ${[...installning.dorrar[till], 'prov'].join(', ')}.`);
+        }
         else if (iLager && !prov) {
           const [a, b] = [del(posix.dirname(fil)), del(posix.dirname(till))];
           const lasta = delar.get(a) ?? new Map<string, Kant>();
