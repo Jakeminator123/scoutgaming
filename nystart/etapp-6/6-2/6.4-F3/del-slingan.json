@@ -1,0 +1,53 @@
+{
+  "filer": [
+    "tjanster/dealerworker/felkod.ts",
+    "tjanster/dealerworker/forsok.ts",
+    "tjanster/dealerworker/slinga.ts",
+    "tjanster/dealerworker/prov/felkod.test.ts",
+    "tjanster/dealerworker/prov/forsok.test.ts",
+    "tjanster/dealerworker/prov/slinga.test.ts"
+  ],
+  "prov": { "fall": 25, "grona": 25, "roda": [] },
+  "fordelning": "3 i felkod.test.ts, 13 i forsok.test.ts (ett av dem går igenom 15 slut på ett försök) och 9 i slinga.test.ts. PGlite, rollen dealerworker, och delen mappens riktiga mapp.ts och logg.ts.",
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: slutkod 0",
+    "node prov/databas/kor.ts tjanster/dealerworker: 66 av 66 gröna i 8 filer, med alla delars filer som de såg ut då",
+    "node verktyg/prov.ts tjanster/dealerworker: 66 av 66 gröna",
+    "Första körningen av kor.ts var inte hel: 52 gröna, och program.test.ts och slinga.test.ts gav inget utfall. Delen mappen uppger att den av misstag stoppade en process i en provkörning av samma mapp ungefär då. Att det var orsaken är troligt men inte visat. Två hela körningar efter det var gröna.",
+    "Hela npm run kontroll kördes inte"
+  ],
+  "brutet_med_flit": {
+    "hur": "I en tillfällig kopia utanför repot, som är borttagen, en ändring åt gången. Orörd kod var grön i samma kopia. 33 ändringar: 31 ger rött och 2 ändrar inget som syns.",
+    "forst_grona": [
+      "Mappen skapad före raden, kön frågad utan jobbkoder (hamta nekar, och det blev bara ett fel i loggen) och väntan efter fel utan tak. Proven skärptes, och alla tre ger sedan rött."
+    ],
+    "andrar_inget": [
+      "Raden i efterNej för avbrutet ur klart: utan den skickas misslyckat, och grund/jobb gör ändå avbrutet av det när avbrott är begärt.",
+      "Raden i efterAvbrott för ett förlorat jobb: utan den frågas kön en gång till och svarar forlorat.",
+      "Båda står kvar, eftersom de säger vad planens tabell säger."
+    ],
+    "under_last": "I två av körningarna föll också prov som ändringen inte rörde: 'en fil går ur det privata lagret' en gång, och de två första i forsok.test.ts en gång. Gränsen var där 30 s per prov och datorn fullt lastad. Orsaken är inte utredd. forsok.test.ts var sedan grön fem gånger i rad, varav tre samtidigt."
+  },
+  "avvikelser": [
+    "markDatabasen i felkod.ts lägger ett tunt lager runt poolen som minns vilka fel som kom ur databasen. En bruten anslutning ger ett fel utan kod, och jobbet hade då blivit okant utan omtag i stället för databas med omtag. Jobbkoden får samma pool.",
+    "Slingan tömmer själv det som en tidigare process lämnade, före sitt första hamta. program.ts behöver inte göra det.",
+    "Mappar som är kvar prövas före varje hämtning, inte bara i vilan. Är allt svarat ställs ingen fråga, så en dealerworker utan jobbkoder frågar databasen en enda gång.",
+    "En ny gräns på 40 s (avslutMs): så länge får resultatet ta att spara, och så länge får allt ta efter ett stopp. Annars hade en databas som inte svarar hållit kvar processen. Felet är Hanger, samma som för en kod som inte slutar på 20 s, och loggen får jobb_hanger.",
+    "Svaret på ett livstecken får dröja 20 s. Sedan räknas det som missat.",
+    "Svarar koden klart efter att den har ombetts sluta sparas inget: resultatet kan vara halvt. Kommer stoppet medan resultatet sparas blir jobbet klart.",
+    "Ett framsteg med fel form stoppar jobbet med okant, utan omtag. Det är ett fel i jobbkoden.",
+    "Svarar kön inte ens när försöket ska avslutas blir det ko_fel i loggen. Mappen töms, och jobbet köas om när leasen har gått ut.",
+    "Omfång: 353 rader kod (skattat 280) och omkring 700 rader prov."
+  ],
+  "till_hopsattningen": [
+    "Inga ändringar i delade filer eller i andra delars filer.",
+    "Tiderna står i TIDER i forsok.ts.",
+    "kor() kastar bara Hanger. stoppa() kastar aldrig och väntar tills slingan har slutat. program.ts använder båda så.",
+    "LAS-MIG.md nämner 20 s för en kod som inte slutar. Lägg gärna till 40 s för allt efter ett stopp."
+  ],
+  "till_ledaren": [
+    "Ingen dörr saknades i grund/jobb.",
+    "Till 6.4-F4: ett stopp kan ta 40 s, inte 20 s som planen säger, och därtill högst 5 s när program.ts stänger. Tjänstens stoppgräns måste vara längre än så.",
+    "Till 6.3-2 och framåt: alla fel ur fillagret blir lagring med omtag, som i planens tabell. Det gäller också en fil som saknas eller har fel avtryck, där ett nytt försök inte hjälper. En jobbkod som vet att underlaget inte duger ska själv kasta Jobbstopp med underlag."
+  ]
+}

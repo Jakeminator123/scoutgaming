@@ -7,6 +7,7 @@ export type Databas = {
   migrator: string;
   webb: string;
   studio: string;
+  dealerworker: string;
   ca: string;
   /** Blir klar när processen har avslutats, vem som än avslutade den. */
   slut: Promise<void>;
@@ -25,13 +26,22 @@ export type Webb = {
   stang(): Promise<void>;
 };
 
+export type Dealerworker = {
+  /** Processens egen tillfälliga mapp. Borta när den är stängd. */
+  mapp: string;
+  /** Blir klar när processen har avslutats, vem som än avslutade den. */
+  slut: Promise<void>;
+  stang(): Promise<void>;
+};
+
 export type Startat = {
   adress: string;
   konton: readonly Provkonto[];
   databas: Adresser;
   /** Studion och webben, i den ordning de startades. */
   ytor: readonly Webb[];
-  /** Blir klar när webben, studion eller databasen har avslutats. */
+  dealerworker: Dealerworker;
+  /** Blir klar när webben, studion, dealerworkern eller databasen har avslutats. */
   slut: Promise<void>;
   stang(): Promise<void>;
 };

@@ -4,6 +4,7 @@ export { JobbFel, type JobbFelKod } from './fel.ts';
 export { farRullasUt, hamta, klart, livstecken, vanta } from './ko.ts';
 export { begarAvbrott, koa } from './koa.ts';
 export { lasBestallningar, lasJobb } from './las.ts';
+export { lasOppnaMappar, oppnaMapp, svaraTom } from './mappar.ts';
 export type { Andamal, Personbevis } from './personbevis.ts';
 export {
   type Bestallning,

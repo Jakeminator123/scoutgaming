@@ -1,14 +1,67 @@
 # Dealerworkern
 
-Jobb som gör filer och rader till scenen. Än så länge finns två kommandon, som körs för hand på den egna datorn, och det som jobben startar program med. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
+Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
+
+Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och två kommandon körs för hand på den egna datorn: bordets fil och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
+| `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
+| `miljo.ts` | Läser de tre variablerna ur processens miljö |
+| `slinga.ts` | Hämtar jobb, vilar och stannar |
+| `forsok.ts`, `felkod.ts` | Ett försök från hämtat jobb till tom mapp, och vilken kod ett fel får |
+| `mapp.ts` | En mapp per jobb, spärren mot två processer och tömningen |
+| `logg.ts` | En rad JSON per händelse |
+| `typer.ts` | Typerna, och listorna över loggens händelser och koder |
+| `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, och en låst stillbildsscen |
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na och `rad.ts` raderna som skrivs ut |
 | `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
 | `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
+
+## Starta
+
+`node prov/klick/start.ts` startar dealerworkern tillsammans med provdatabasen och webben. Ett påhittat jobb, utan webben, visas av `node prov/klick/startprogram/dealerworker.ts`.
+
+För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler:
+
+| Variabel | Bär |
+|---|---|
+| `DEALERWORKER_DATABAS_URL` | Adressen för rollen `dealerworker` |
+| `DEALERWORKER_MAPP` | Mappen för jobbens filer. Full sökväg, utanför repot |
+| `DEALERWORKER_FILMAPP` | Mappen för den lokala filklienten. Ingen av de två mapparna får ligga i den andra |
+
+- Värdena läses bara ur processens miljö, aldrig ur en fil. Saknas en variabel säger felet vilken, aldrig ett värde.
+- Starten nekas med en annan roll, ett schema utan de versioner som behövs, en klocka som skiljer mer än 60 s från databasens, en annan process på samma mapp och okända poster i mappen `jobb/`.
+- Före det första jobbet töms det som en tidigare process lämnade, och varje rad som blev öppen får sitt svar.
+- Slutkod 0 är ett snällt stopp. 1 är en nekad start eller ett avbrott som nästa start får städa efter.
+
+## Reglerna
+
+- **Raden före filen.** `oppnaMapp` sparas innan mappen skapas, och `svaraTom` anropas först när mappen är läst och borta. Går den inte att tömma står raden öppen, och tömningen görs om.
+- **Namnet i kön hör till mappen, inte till processen.** Det slumpas första gången och ligger på disken. Tas `DEALERWORKER_MAPP` bort får arbetaren ett nytt namn, och ingen kan längre svara för den gamlas rader.
+- **En sökväg lämnar aldrig jobbets mapp.** En jobbkod får sina platser genom `mapp.plats(namn)` och bygger aldrig en egen.
+- **Det fillagret hämtar ligger i jobbets mapp** och töms med den. En jobbkod använder bara den `privat` som den får, aldrig ett eget lager.
+- **När koden har svarat eller fallit är försöket slut.** Då bryts `avbryt`, och `privat` och `mapp.plats` nekar allt nytt. Mappen töms först när de anrop till `privat` som redan pågår har slutat.
+- **Ett svar från databasen får dröja högst 18 s.** Sedan byts anslutningen ut, och slingan gör som efter andra fel i databasen.
+- **Ett stopp lämnar tillbaka jobbet** utan att försöket räknas. En krasch räknas, annars snurrar den för alltid.
+- **En kod som inte slutar inom 20 s** gör att processen avslutas utan att svara för mappen. Nästa start tömmer den. Resultatet får ta 40 s att spara, och allt som är kvar efter ett stopp lika länge. Därtill högst 5 s för att stänga databasen. En mapp som någon skriver i räknas aldrig som tom.
+- **Loggen bär bara id:n, tal och koder** ur listorna i `typer.ts`. Den tar aldrig emot ett fel. `last_error` får bara en `Felkod`.
+- Programmet läser aldrig konton, bolag, plånbok, publicering, spelbord eller `spel/`. Rollen `dealerworker` når dem inte heller.
+
+## Lägga till en jobbkod
+
+1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
+2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. Bara typer i listan hämtas.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs.
+4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
+5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
+6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
+
+## Prov
+
+`node prov/databas/kor.ts tjanster/dealerworker` kör allt. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin.
 
 ## Bordets fil
 

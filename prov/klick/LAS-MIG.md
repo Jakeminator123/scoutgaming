@@ -43,11 +43,29 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern eller en annan studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - **Studion har en egen databasadress,** för rollen `studio`, och vet webbens adress men aldrig webbens databas eller hemligheten till spelservern. Webben vet bara var studion ligger. `startprogram/webben.test.ts` prövar det.
-- Webben, studion och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
+- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten och en egen tillfällig mapp. Den har inga jobbkoder än, så den vilar. Dess logg visas inte, bara ett fel.
+- Webben, studion, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
+
+## Se ett påhittat jobb
+
+```
+node prov/klick/startprogram/dealerworker.ts
+```
+
+Startar databasen och dealerworkern med `tjanster/dealerworker/prov/pahittad.ts`, köar ett jobb som bara skriver en liten fil och stänger allt. Webben byggs inte. Det här syns, en rad JSON för varje:
+
+| Rad | Betyder |
+|---|---|
+| `startad` | Miljön, rollen, schemat och klockan är prövade |
+| `jobb_hamtat` | Jobbet är taget ur kön |
+| `mapp_oppnad` | Jobbet har en egen tom mapp, och databasen vet om den |
+| `jobb_klart` | Resultatet är sparat |
+| `mapp_tom` | Mappen är tömd och läst tillbaka, och databasen har fått svaret |
+| `stoppad` | Processen är på väg att sluta |
 
 ## Se provsidan
 
@@ -203,7 +221,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, kontona, spelen och fördelaren framför dem. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, dealerworkern, kontona, spelen och fördelaren framför webben. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |

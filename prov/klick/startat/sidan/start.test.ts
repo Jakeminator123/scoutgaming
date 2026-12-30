@@ -32,7 +32,7 @@ const svarar = (port: number): Promise<boolean> =>
   });
 
 const igang = await startaAllt();
-const { adress, konton, databas, ytor, slut, stang } = igang;
+const { adress, konton, databas, ytor, dealerworker, slut, stang } = igang;
 after(stang);
 const [scout, bolagets] = konton;
 assert.ok(scout && bolagets);
@@ -950,19 +950,25 @@ test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt 
   await provaOkantBolag(sida, adress);
 });
 
-test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion och databasen borta, och mapparna', async () => {
+test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, dealerworkern och databasen borta, och mapparna', async () => {
   // Bara det egna. Ett annat startprogram på samma dator kan ta porten 4440 direkt när den blir ledig.
   const kvar = async () => ({
     fordelaren: process.getActiveResourcesInfo().includes('TCPServerWrap'),
     ytorna: await Promise.all(ytor.map((yta) => Promise.race([yta.slut.then(() => false), vila(500, true)]))),
+    dealerworkern: await Promise.race([dealerworker.slut.then(() => false), vila(500, true)]),
     databasen: await svarar(Number(new URL(databas.webb).port)),
-    mapparna: ytor.map(({ mapp }) => existsSync(mapp)),
+    // Studions, webbens och dealerworkerns.
+    mapparna: [...ytor, dealerworker].map(({ mapp }) => existsSync(mapp)),
   });
-  assert.deepEqual(await kvar(), { fordelaren: true, ytorna: [true, true], databasen: true, mapparna: [true, true] });
+  assert.deepEqual(await kvar(), {
+    fordelaren: true, ytorna: [true, true], dealerworkern: true, databasen: true, mapparna: [true, true, true],
+  });
   await stangPool();
   // Studion startas först. slut är det som startprogrammet väntar på innan det stänger resten.
   await ytor[0]!.stang();
   assert.equal(await Promise.race([slut.then(() => 'slut'), vila(5_000, 'igång')]), 'slut');
   await stang();
-  assert.deepEqual(await kvar(), { fordelaren: false, ytorna: [false, false], databasen: false, mapparna: [false, false] });
+  assert.deepEqual(await kvar(), {
+    fordelaren: false, ytorna: [false, false], dealerworkern: false, databasen: false, mapparna: [false, false, false],
+  });
 });
