@@ -8,7 +8,31 @@ Provsidan, provdockan och de prov som öppnar en sida i Chrome. Paketet ligger u
 node prov/klick/provsida.ts
 ```
 
-Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Med `--telefon` går sidan också att öppna från en telefon i samma nät. Stäng med Ctrl+C.
+Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
+
+| Flagga | Gör |
+|---|---|
+| `--telefon` | Sidan går också att öppna från en telefon i samma nät |
+| `--filer <mapp>` | Visar bordets riktiga fil, `bord.glb` i mappen |
+| `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
+
+## Bordets fil
+
+Bordets 3D-fil ligger aldrig i Git. Den skrivs av ett kommando till en mapp utanför repot, ur casinos färdiga bord:
+
+```
+node tjanster/dealerworker/jobb/latt-bord.ts <casinos standardbord_live.glb> <mapp utanför repot>
+node prov/klick/provsida.ts --filer <samma mapp>
+```
+
+Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen går att nå. Filen läses varje gång, så ladda om sidan när den är gjord på nytt. Utan filen visas provbordet på samma adress, och sidan säger det.
+
+## Scenen Bordet
+
+- Valen kommer ur `BORDEN` i `@scout/innehall-bord/filtar` och `FASTA` i `@scout/innehall-bakgrunder/fasta`. En ny post där syns på sidan och prövas av sig själv.
+- Ett val med `egenFarg` i `sida/lista.ts` tar också en färg, skriven som `#1a7f4b`. I adressen skrivs `#` som `%23`.
+- En yta som är smalare än 600 punkter ritas på nivån *telefon*, annars *dator*.
+- Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund` och `vidPlatser`.
 
 ## Kör proven
 

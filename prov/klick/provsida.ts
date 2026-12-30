@@ -1,14 +1,18 @@
-// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon]
-// Bara fasta adresser. Ingen fil läses ur en adress, och allt annat ger 404.
+// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--port <nr>]
+// Bara fasta adresser. Inget filnamn läses ur en adress, och allt annat ger 404.
+import { readFile } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { provbord, provdocka } from './provdocka/index.ts';
 import { ADRESSER, sidansHtml } from './sida/mall.ts';
 
 const EGEN_DATOR = '127.0.0.1';
+/** Den enda filen som lämnas ut ur mappen i --filer. */
+const BORDETS_FIL = 'bord.glb';
 const PORTAR = Array.from({ length: 10 }, (_, i) => 4410 + i);
 
 /** Webbläsarens kod som en enda modul. Ett byggfel kastas med fil och rad i texten. */
@@ -38,14 +42,29 @@ export async function kodEllerFel(start?: string): Promise<Uint8Array | string> 
 
 type Svar = { typ: string; innehall: string | Uint8Array };
 
-function skapaSvar(): RequestListener {
+/** Bordets riktiga fil, eller null när den saknas. Den läses varje gång, så att en ny fil syns när sidan laddas om. */
+async function lasBord(filer: string | undefined): Promise<Uint8Array | null> {
+  if (filer === undefined) return null;
+  try {
+    return await readFile(join(filer, BORDETS_FIL));
+  } catch (fel) {
+    if ((fel as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw fel;
+  }
+}
+
+function skapaSvar(filer: string | undefined): RequestListener {
   const docka = provdocka();
   const bord = provbord();
   const svar: Readonly<Record<string, (sok: URLSearchParams) => Svar | Promise<Svar>>> = {
-    [ADRESSER.sida]: (sok) => ({ typ: 'text/html; charset=utf-8', innehall: sidansHtml(sok) }),
+    [ADRESSER.sida]: async (sok) => ({
+      typ: 'text/html; charset=utf-8',
+      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null }),
+    }),
     [ADRESSER.kod]: async () => ({ typ: 'text/javascript; charset=utf-8', innehall: await kodEllerFel() }),
     [ADRESSER.docka]: () => ({ typ: 'model/gltf-binary', innehall: docka }),
     [ADRESSER.bord]: () => ({ typ: 'model/gltf-binary', innehall: bord }),
+    [ADRESSER.bordsfil]: async () => ({ typ: 'model/gltf-binary', innehall: (await lasBord(filer)) ?? bord }),
   };
   return async (fraga, ut) => {
     // Adressen delas för hand. new URL() skulle städa bort ".." och kan kasta.
@@ -98,7 +117,8 @@ export async function taPort(
       if (kod !== 'EADDRINUSE' && kod !== 'EACCES') throw fel;
     }
   }
-  throw new Error(`Portarna ${portar[0]} till ${portar.at(-1)} är upptagna. Stäng en provsida och försök igen.`);
+  const vilka = portar.length === 1 ? `Porten ${portar[0]} är upptagen` : `Portarna ${portar[0]} till ${portar.at(-1)} är upptagna`;
+  throw new Error(`${vilka}. Stäng en provsida och försök igen.`);
 }
 
 /** Datorns adresser i det egna nätet. 169.254 betyder att nätet inte har delat ut någon adress. */
@@ -108,11 +128,38 @@ const natadresser = (): string[] =>
     .filter(({ family, internal, address }) => family === 'IPv4' && !internal && !address.startsWith('169.254.'))
     .map(({ address }) => address);
 
+export type Provsidesval = {
+  telefon?: boolean | undefined;
+  /** Mappen med bordets fil, bord.glb. */
+  filer?: string | undefined;
+  /** En bestämd port. Annars den första lediga från 4410 till 4419. */
+  port?: number | undefined;
+};
+
+/** Läser flaggorna för den som startar för hand. Ett fel säger hela kommandot. */
+export function lasFlaggor(flaggor: string[]): Provsidesval {
+  const kommando = 'Skriv: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--port <nr>]';
+  let val: { telefon?: boolean | undefined; filer?: string | undefined; port?: string | undefined };
+  try {
+    val = parseArgs({
+      args: flaggor,
+      options: { telefon: { type: 'boolean' }, filer: { type: 'string' }, port: { type: 'string' } },
+    }).values;
+  } catch (fel) {
+    throw new Error(`Flaggorna går inte att läsa. ${kommando}`, { cause: fel });
+  }
+  const port = val.port === undefined ? undefined : Number(val.port);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 1024 && port <= 65535)) {
+    throw new Error(`Porten ska vara ett heltal från 1024 till 65535. ${kommando}`);
+  }
+  return { ...val, port };
+}
+
 export async function startaProvsida(
-  val: { telefon?: boolean } = {},
+  val: Provsidesval = {},
 ): Promise<{ adress: string; telefonadresser: readonly string[]; lyssnar: readonly string[]; stang(): Promise<void> }> {
   const natet = val.telefon ? natadresser() : [];
-  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(), [EGEN_DATOR, ...natet]);
+  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(val.filer), [EGEN_DATOR, ...natet], val.port ? [val.port] : PORTAR);
   return {
     adress: `http://${EGEN_DATOR}:${port}`,
     telefonadresser: natet.map((vard) => `http://${vard}:${port}`),
@@ -123,18 +170,13 @@ export async function startaProvsida(
 }
 
 if (import.meta.main) {
-  const flaggor = process.argv.slice(2);
-  const okand = flaggor.find((flagga) => flagga !== '--telefon');
-  if (okand !== undefined) {
-    console.error(`Flaggan ${okand} finns inte. Den enda flaggan är --telefon.`);
-    process.exit(1);
-  }
-  const telefon = flaggor.includes('--telefon');
   try {
-    const { adress, telefonadresser } = await startaProvsida({ telefon });
+    const val = lasFlaggor(process.argv.slice(2));
+    const { adress, telefonadresser } = await startaProvsida(val);
     console.log(`Provsidan: ${adress}`);
     for (const rad of telefonadresser) console.log(`På en telefon i samma nät: ${rad}`);
-    if (telefon && telefonadresser.length === 0) console.log('Datorn är inte med i något nät, så telefonen når inte sidan.');
+    if (val.telefon && telefonadresser.length === 0) console.log('Datorn är inte med i något nät, så telefonen når inte sidan.');
+    if (val.filer !== undefined && (await lasBord(val.filer)) === null) console.log(`Mappen har ingen ${BORDETS_FIL}, så ett enkelt provbord visas.`);
     console.log('Stäng med Ctrl+C.');
   } catch (fel) {
     console.error(fel instanceof Error ? fel.message : fel);

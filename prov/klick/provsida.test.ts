@@ -1,27 +1,27 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { byggKod, kodEllerFel, startaProvsida, taPort } from './provsida.ts';
+import { byggKod, kodEllerFel, lasFlaggor, startaProvsida, taPort } from './provsida.ts';
 import { SCENER } from './sida/lista.ts';
 import { ADRESSER } from './sida/mall.ts';
 
 const sidan = await startaProvsida();
 after(() => sidan.stang());
 
-const hamta = async (sok: string): Promise<string> => {
-  const svar = await fetch(`${sidan.adress}/${sok}`);
+const hamta = async (sok: string, adress = sidan.adress): Promise<string> => {
+  const svar = await fetch(`${adress}/${sok}`);
   assert.equal(svar.status, 200);
   return svar.text();
 };
-const valda = (html: string): string[] => [...html.matchAll(/aria-current="true">([^<]*)</g)].map(([, namn = '']) => namn);
+const valda = (html: string): string[] => [...html.matchAll(/<a [^>]*aria-current="true">([^<]*)</g)].map(([, namn = '']) => namn);
 
 /** Statuskoden för en adress precis som den skrivs. fetch hade städat bort "..". */
-const status = (path: string, method = 'GET'): Promise<number | undefined> =>
+const status = (path: string, method = 'GET', adress = sidan.adress): Promise<number | undefined> =>
   new Promise((klar, avbruten) => {
-    request(sidan.adress, { path, method }, (svar) => klar(svar.resume().statusCode)).once('error', avbruten).end();
+    request(adress, { path, method }, (svar) => klar(svar.resume().statusCode)).once('error', avbruten).end();
   });
 
 test('sidan har varje scen och varje val ur listan, och länken väljer det den säger', async () => {
@@ -47,23 +47,91 @@ test('sidan har varje scen och varje val ur listan, och länken väljer det den 
 });
 
 test('ett okänt värde ger förvalet och en rad, och skrivs ut som text', async () => {
-  const html = await hamta(`?scen=finns-inte&rorelse=${encodeURIComponent('"><script>x</script>')}`);
-  // Med fler än en scen i listan är också scenens länk markerad.
-  assert.deepEqual(valda(html).filter((namn) => namn !== SCENER[0].namn), ['Vila']);
-  assert.match(html, /class="okand">”finns-inte” finns inte\. Du ser Provdockan\./);
-  assert.match(html, /class="okand">”&quot;&gt;&lt;script&gt;x&lt;\/script&gt;” finns inte\. Du ser Vila\./);
+  const html = await hamta(`?scen=finns-inte&filt=${encodeURIComponent('"><script>x</script>')}`);
+  assert.deepEqual(valda(html), ['Bordet', 'Grafit', 'Grön']);
+  assert.match(html, /class="okand">”finns-inte” finns inte\. Du ser Bordet\./);
+  assert.match(html, /class="okand">”&quot;&gt;&lt;script&gt;x&lt;\/script&gt;” finns inte\. Du ser Grafit\./);
   assert.ok(!html.includes('<script>x'));
+});
+
+test('en egen färg hamnar i adressen, i titeln och hos webbläsarens kod, och de andra valen är kvar', async () => {
+  const fore = await hamta('?scen=bordet&filt=vinrod&bakgrund=studio');
+  const formular = /<form action="\/">([^]*?)<\/form>/.exec(fore)?.[1] ?? '';
+  // Det webbläsaren skickar: varje fält i formuläret, med färgen som någon har valt.
+  const falt = [...formular.matchAll(/<input type="(\w+)" name="(\w+)" value="([^"]*)"/g)].map(([, typ, namn = '', varde = '']): [string, string] => [
+    namn,
+    typ === 'color' ? '#1A7F4b' : varde,
+  ]);
+  assert.deepEqual(falt, [['scen', 'bordet'], ['filt', 'vinrod'], ['bakgrund', '#1A7F4b']]);
+
+  const html = await hamta(`?${new URLSearchParams(falt)}`);
+  assert.doesNotMatch(html, /class="okand"/);
+  assert.deepEqual(valda(html), ['Bordet', 'Vinröd']);
+  assert.ok(html.includes('<title>Bordet: Vinröd, Egen färg</title>'));
+  assert.ok(html.includes('{&quot;filt&quot;:&quot;vinrod&quot;,&quot;bakgrund&quot;:&quot;#1a7f4b&quot;}'));
+  assert.match(html, /<input type="color" name="bakgrund" value="#1a7f4b" aria-current="true">/);
+  // Ett annat filt byter inte bort färgen.
+  assert.match(html, /href="\/\?scen=bordet&amp;bakgrund=%231a7f4b&amp;filt=nattbla"/);
+});
+
+test('det som inte är en färg ger förvalet och en rad, och bara bakgrunden tar en egen färg', async () => {
+  for (const fel of ['#xyz', '#1a7f4', '#1a7f4b0', '#1a7f4b;x']) {
+    const html = await hamta(`?bakgrund=${encodeURIComponent(fel)}`);
+    assert.deepEqual(valda(html), ['Bordet', 'Grafit', 'Grön'], fel);
+    assert.ok(html.includes(`class="okand">”${fel}” är ingen färg. En färg skrivs som #1a7f4b. Du ser Grön.`), fel);
+  }
+  assert.match(await hamta('?bakgrund=rosa'), /class="okand">”rosa” finns inte\. Du ser Grön\./);
+  assert.match(await hamta('?filt=%231a7f4b'), /class="okand">”#1a7f4b” finns inte\. Du ser Grafit\./);
 });
 
 test('bara de fasta adresserna svarar', async () => {
   for (const adress of Object.values(ADRESSER)) assert.equal(await status(adress), 200, adress);
-  for (const adress of [ADRESSER.docka, ADRESSER.bord]) {
+  for (const adress of [ADRESSER.docka, ADRESSER.bord, ADRESSER.bordsfil]) {
     const fil = Buffer.from(await (await fetch(sidan.adress + adress)).arrayBuffer());
     assert.equal(fil.toString('latin1', 0, 4), 'glTF', adress);
   }
   const okanda = ['/finns-inte', '/provsida.ts', '/../package.json', '/sida/../provsida.ts', '/%2e%2e/package.json', '/x/../kod.js', '//'];
   for (const adress of okanda) assert.equal(await status(adress), 404, adress);
   assert.equal(await status('/', 'POST'), 404);
+});
+
+test('--filer lämnar ut bara bord.glb, och sidan säger när provbordet visas i stället', async () => {
+  const rot = await mkdtemp(join(tmpdir(), 'provsida-'));
+  const filer = join(rot, 'filer');
+  await mkdir(filer);
+  await writeFile(join(rot, 'utanfor.glb'), 'fel fil');
+  await writeFile(join(filer, 'annan.glb'), 'fel fil');
+  const andra = await startaProvsida({ filer });
+  const bordsfil = async (adress: string): Promise<Buffer> => Buffer.from(await (await fetch(adress + ADRESSER.bordsfil)).arrayBuffer());
+  const rad = /class="provbord">Ett enkelt provbord visas/;
+  try {
+    const provbordet = Buffer.from(await (await fetch(sidan.adress + ADRESSER.bord)).arrayBuffer());
+    // Utan flaggan, och med en mapp där filen saknas.
+    for (const adress of [sidan.adress, andra.adress]) {
+      assert.deepEqual(await bordsfil(adress), provbordet);
+      assert.match(await hamta('', adress), rad);
+    }
+    assert.doesNotMatch(await hamta('?scen=provdockan'), rad);
+
+    // Filen syns utan att servern startas om.
+    await writeFile(join(filer, 'bord.glb'), 'bordets fil');
+    assert.equal(String(await bordsfil(andra.adress)), 'bordets fil');
+    assert.doesNotMatch(await hamta('', andra.adress), rad);
+    for (const adress of ['/annan.glb', '/utanfor.glb', '/../utanfor.glb', '/bord.glb/../annan.glb', '/bord.glb/', '/filer/bord.glb']) {
+      assert.equal(await status(adress, 'GET', andra.adress), 404, adress);
+    }
+  } finally {
+    await andra.stang();
+    await rm(rot, { recursive: true });
+  }
+});
+
+test('flaggorna läses, och en som är fel säger hela kommandot', () => {
+  assert.deepEqual({ ...lasFlaggor([]) }, { port: undefined });
+  assert.deepEqual({ ...lasFlaggor(['--telefon', '--filer', 'en mapp', '--port', '4420']) }, { telefon: true, filer: 'en mapp', port: 4420 });
+  for (const fel of [['--okand'], ['mapp'], ['--filer'], ['--filer', '--port'], ['--port', 'x'], ['--port', '80'], ['--port', '4420.5'], ['--port', '']]) {
+    assert.throws(() => lasFlaggor(fel), /Skriv: node prov\/klick\/provsida\.ts/, fel.join(' '));
+  }
 });
 
 test('webbläsarens kod byggs, och en Node-modul i den fäller bygget och syns på sidan', async () => {
@@ -106,6 +174,12 @@ test('en upptagen port ger nästa, och när alla är tagna säger felet det', as
     await andra.stang();
   }
   // Porten är släppt efter stang(), så den går att ta igen.
-  const igen = await taPort(() => {}, ['127.0.0.1'], [Number(new URL(andra.adress).port)]);
-  await igen.stang();
+  const port = Number(new URL(andra.adress).port);
+  const igen = await startaProvsida({ port });
+  try {
+    assert.equal(igen.adress, andra.adress);
+    await assert.rejects(startaProvsida({ port }).then((tagen) => tagen.stang()), new RegExp(`Porten ${port} är upptagen\\.`));
+  } finally {
+    await igen.stang();
+  }
 });

@@ -26,6 +26,8 @@ export type Webbfonster = {
   };
   addEventListener(namn: string, svara: (handelse: { error?: unknown; reason?: unknown }) => void): void;
   removeEventListener(namn: string, svara: () => void): void;
+  /** Skickar ett fel till fönstret, som om ingen hade fångat det. */
+  reportError(fel: unknown): void;
 };
 
 export const fonster = globalThis as unknown as Webbfonster;

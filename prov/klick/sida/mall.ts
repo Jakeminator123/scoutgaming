@@ -3,30 +3,44 @@ import type { Provscenrad, Provval } from '../kontrakt.ts';
 import { SCENER } from './lista.ts';
 
 /** De enda adresserna provsidan svarar på. */
-export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb' } as const;
+export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb', bordsfil: '/bord.glb' } as const;
 
 const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
 
+const EGEN_FARG = 'Egen färg';
+
 type Vald = { scen: Provscenrad; val: Readonly<Record<string, string>>; okanda: readonly string[] };
+
+const FARG = /^#[0-9a-f]{6}$/i;
 
 /** Läser valen ur adressen. Ett okänt värde ger förvalet och en rad som säger det. */
 export function lasVal(sok: URLSearchParams): Vald {
   const okanda: string[] = [];
-  const valj = <T extends { id: string; namn: string }>(alla: readonly T[], id: string): T => {
+  const valj = <T extends { id: string; namn: string }>(alla: readonly T[], id: string, egenFarg = false): T => {
     const [forval] = alla;
     if (!forval) throw new Error(`Listan har inget att välja för ${id}.`);
     const onskat = sok.get(id);
     const hittat = onskat === null ? forval : alla.find((en) => en.id === onskat);
-    if (!hittat) okanda.push(`”${onskat?.slice(0, 40)}” finns inte. Du ser ${forval.namn}.`);
+    if (!hittat) {
+      const varfor = egenFarg && onskat?.startsWith('#') ? 'är ingen färg. En färg skrivs som #1a7f4b' : 'finns inte';
+      okanda.push(`”${onskat?.slice(0, 40)}” ${varfor}. Du ser ${forval.namn}.`);
+    }
     return hittat ?? forval;
   };
   const scen = valj(SCENER, 'scen');
-  const val = Object.fromEntries(scen.val.map(({ id, svar }) => [id, valj(svar, id).id]));
+  const val = Object.fromEntries(
+    scen.val.map(({ id, svar, egenFarg }: Provval) => {
+      const onskat = sok.get(id) ?? '';
+      if (egenFarg !== undefined && FARG.test(onskat)) return [id, onskat.toLowerCase()];
+      return [id, valj(svar, id, egenFarg !== undefined).id];
+    }),
+  );
   return { scen, val, okanda };
 }
 
-const lankrad = (namn: string, lankar: readonly { till: Record<string, string>; namn: string; vald: boolean }[]): string => `
+type Lank = { till: Record<string, string>; namn: string; vald: boolean };
+const lankrad = (namn: string, lankar: readonly Lank[], under = ''): string => `
       <nav aria-label="${saker(namn)}">
         <h2>${saker(namn)}</h2>
         <ul>${lankar
@@ -35,20 +49,41 @@ const lankrad = (namn: string, lankar: readonly { till: Record<string, string>; 
           <li><a href="${saker(`${ADRESSER.sida}?${new URLSearchParams(till)}`)}"${vald ? ' aria-current="true"' : ''}>${saker(text)}</a></li>`,
           )
           .join('')}
-        </ul>
+        </ul>${under}
       </nav>`;
 
-export function sidansHtml(sok: URLSearchParams): string {
+/** Ett vanligt formulär, så att färgen hamnar i adressen som de andra valen. */
+const fargrad = ({ id, egenFarg = '' }: Provval, resten: Readonly<Record<string, string>>, vald: string | null): string => `
+        <form action="${ADRESSER.sida}">${Object.entries(resten)
+          .map(
+            ([namn, varde]) => `
+          <input type="hidden" name="${saker(namn)}" value="${saker(varde)}">`,
+          )
+          .join('')}
+          <label>${EGEN_FARG} <input type="color" name="${saker(id)}" value="${saker(vald ?? '#1a7f4b')}"${vald ? ' aria-current="true"' : ''}></label>
+          <button>${saker(egenFarg)}</button>
+        </form>`;
+
+/** `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. */
+export function sidansHtml(sok: URLSearchParams, { provbord }: { provbord: boolean }): string {
   const { scen, val, okanda } = lasVal(sok);
   const scenrad =
     SCENER.length > 1
       ? lankrad('Scen', SCENER.map(({ id, namn }) => ({ till: { scen: id }, namn, vald: id === scen.id })))
       : '';
-  const valrad = ({ id, namn, svar }: Provval): string =>
-    lankrad(namn, svar.map((ett) => ({ till: { scen: scen.id, ...val, [id]: ett.id }, namn: ett.namn, vald: val[id] === ett.id })));
+  const valrad = (ettVal: Provval): string => {
+    const { id, namn, svar, egenFarg } = ettVal;
+    const { [id]: vald = '', ...andra } = val;
+    const resten = { scen: scen.id, ...andra };
+    return lankrad(
+      namn,
+      svar.map((ett) => ({ till: { ...resten, [id]: ett.id }, namn: ett.namn, vald: vald === ett.id })),
+      egenFarg === undefined ? '' : fargrad(ettVal, resten, FARG.test(vald) ? vald : null),
+    );
+  };
 
   // Titeln och bildens text säger också vad som är valt. Det syns annars bara på länken.
-  const valt = scen.val.map(({ id, svar }) => svar.find((ett) => ett.id === val[id])?.namn).join(', ');
+  const valt = scen.val.map(({ id, svar }) => svar.find((ett) => ett.id === val[id])?.namn ?? EGEN_FARG).join(', ');
   const rubrik = saker(valt ? `${scen.namn}: ${valt}` : scen.namn);
 
   return `<!doctype html>
@@ -65,7 +100,12 @@ export function sidansHtml(sok: URLSearchParams): string {
   <main>
     <header>
       <h1>${saker(scen.namn)}</h1>
-      <p>${saker(scen.text)}</p>
+      <p>${saker(scen.text)}</p>${
+        provbord && scen.id === 'bordet'
+          ? `
+      <p class="provbord">Ett enkelt provbord visas, eftersom bordets fil saknas.</p>`
+          : ''
+      }
       <p class="stilla">Bilden står still, eftersom du har valt mindre rörelse på din enhet.</p>
     </header>
     <div class="scen">
@@ -99,13 +139,17 @@ canvas { display: block; width: 100%; height: 100%; }
 body:not([data-lage="laddar"]) .laddar { display: none; }
 body[data-lage="fel"] #fel { display: block; }
 .val { display: grid; gap: 20px; align-content: start; }
-.okand { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
+.okand, .provbord { border-left: 3px solid var(--lime); padding-left: 12px; overflow-wrap: anywhere; }
 h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
 ul { display: grid; gap: 8px; padding: 0; list-style: none; }
-a { display: flex; align-items: center; min-height: 48px; padding: 8px 16px; border: 1px solid var(--kant); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
-a:hover { border-color: var(--lime); }
-a[aria-current] { background: var(--lime); border-color: var(--lime); color: var(--black); }
-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+form { display: grid; gap: 8px; margin-top: 8px; }
+label { justify-content: space-between; }
+button { background: none; font: inherit; cursor: pointer; }
+input[type="color"] { width: 72px; height: 32px; padding: 0; border: 0; background: none; }
+a, label, button { display: flex; align-items: center; min-height: 48px; padding: 8px 16px; border: 1px solid var(--kant); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
+a:hover, button:hover { border-color: var(--lime); }
+a[aria-current], label:has([aria-current]) { background: var(--lime); border-color: var(--lime); color: var(--black); }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 @media (min-width: 860px) {
   main { grid-template: auto 1fr / 320px minmax(0, 1fr); gap: 32px; min-height: 100svh; padding: 32px; }
   h1 { font-size: 56px; }

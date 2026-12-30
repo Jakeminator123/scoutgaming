@@ -8,6 +8,7 @@
     "./matt": "./matt.ts",
     "./geometri": "./geometri.ts",
     "./platser": "./platser.ts",
-    "./kontroll": "./kontroll.ts"
+    "./kontroll": "./kontroll.ts",
+    "./filtar": "./filtar.ts"
   }
 }

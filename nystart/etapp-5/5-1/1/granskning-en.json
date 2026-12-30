@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "en-1",
+      "allvar": 3,
+      "fil": "visning/scen3d/platser.ts",
+      "vad": "På små telefoner blir bordet en dryg tredjedel mindre än på andra telefoner. utsnitt() väljer mellan två lägen med villkoret bredd < hojd, utan övergång. Är ytan en punkt högre än den är bred fyller de sju ringarna bredden. Är den kvadratisk eller lite bredare visas hela kamerabilden, och bordet krymper i ett enda steg. Provsidans yta är 56 % av fönstrets höjd (sida/mall.ts, .scen), så en telefon med lågt fönster hamnar på fel sida om gränsen. Samma räkning ska bära spelarens bord och knapparna över ringarna (vidPlatser), så felet följer med dit. Proven i visning/scen3d/prov/platser.test.ts täcker bara 390 x 844, 390 x 430 och 1280 x 800, och fångar det därför inte.",
+      "bevis": "Mätt i webbläsaren med bordets riktiga fil, som avståndet mellan ring 1 och ring 7. Fönster 375 x 667: ytan är 341 x 372 och ringarna tar 304 punkter. Fönster 375 x 553, ungefär det som är kvar på en liten telefon när webbläsarens egna rader syns: ytan är 341 x 308 och ringarna tar 199 punkter. Fönster 360 x 560: 191 punkter. Med ytan satt för hand: 400 x 400 ger 234 punkter och 400 x 401 ger 356. I det lilla läget är det omkring 33 punkter mellan två ringar i snitt, och raden Dealern stannar på 17 går inte att läsa. Skalan ur utsnitt() bekräftar det: 0,231 vid 400 x 400 och 0,353 vid 400 x 401.",
+      "forslag": "Låt ytans bredd avgöra i stället för jämförelsen mellan bredd och höjd. På en yta som är smalare än en telefons bredd, till exempel 600 punkter, blir skalan det minsta av hojd / bild.hojd och bredd / ringarnasBredd. Då får 341 x 308 skalan 0,301 i stället för 0,197, lika stort bord som på 341 x 372 (räknat). En bredare yta visar hela kamerabilden som i dag. Samma räkning på alla ytor går inte, eftersom bordets sidor då beskärs på datorn, till exempel på 948 x 835. En mjuk övergång mellan de två är ännu bättre. Lägg till prov för 341 x 308 och 326 x 312, och ett som kräver att en punkts skillnad i höjd aldrig ändrar skalan mer än någon procent på en telefon."
+    }
+  ]
+}

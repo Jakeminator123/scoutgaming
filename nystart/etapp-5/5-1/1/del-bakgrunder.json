@@ -1,0 +1,28 @@
+{
+  "filer": [
+    "innehall/bakgrunder/fasta.ts",
+    "innehall/bakgrunder/prov/fasta.test.ts",
+    "innehall/bakgrunder/LAS-MIG.md",
+    "visning/scen3d/studio.ts",
+    "visning/scen3d/bakgrund.ts",
+    "visning/scen3d/prov/bakgrund.test.ts"
+  ],
+  "prov": { "fall": 7, "grona": 7, "roda": [] },
+  "avvikelser": [
+    "Ljusens mittpunkt räknas i casino från dealerns axlar. Här står samma punkt som 0,18 m framför filtens raka kant (MATT.filt.bakkant), så ljuset hör till bordet.",
+    "studio.ts delar ut laggStudio utöver skapaStudio: allt utom omgivningsljuset, som kräver grafik. Därför går lampor, fond, golv och städning att pröva i Node.",
+    "Golvets toning mjukas mellan bildens punkter. Casino visar närmaste punkt.",
+    "Skuggans oskärpa (radius 5 i casino) är inte med. Den har ingen verkan med den skuggsort som båda använder (PCFSoftShadowMap).",
+    "Jämförelse med casinos studio, i Chrome, med samma bord och samma kamera i 1366 x 900: med casinos tonkurva (AgX) och samma skuggstorlek skiljer högst 3 av 255 i någon punkt, i medel 0,45. Fonden är exakt densamma (63, 63, 66).",
+    "Det som skiljer i den färdiga scenen kommer från tonkurvan i scen.ts (Neutral, 1,08): filt och golv är mörkare, kontrasten är högre och trycket mer mättat. Mitt på filten 114 mot 130 av 255, i medel 13 av 255.",
+    "Sju ändringar som bröt koden fällde vart och ett minst ett prov, och är återställda."
+  ],
+  "till_hopsattningen": [
+    "Mätt i Chrome på hela scenen: Grön ger (0, 177, 64) och #1a7f4b ger (26, 127, 75) i hörnet, alltså exakt. minne() är 23 före och efter tre byten mellan färg och studio, och 0 efter stang(). Det är prövat för hand, så proven av detta i Chrome behövs fortfarande.",
+    "byt() prövar inte hur färgen är skriven. Det gör provaBakgrundsvisning, och provsidan innan den skickar in valet.",
+    "När rum och platt bild kommer i PR 3b tas felet bort i bakgrund.ts, och lamporna ska då kunna följa bildens ljus."
+  ],
+  "till_ledaren": [
+    "Tonkurvan avgör om studion ser ut som casinos dockstudio (AgX, blekare och ljusare) eller får högre kontrast (Neutral, som nu). Det är en rad i scen.ts."
+  ]
+}

@@ -5,6 +5,7 @@ import { fonster } from './webbtyper.ts';
 
 /** Hämtas först när scenen startar, så att ett fel i scenens fil också hamnar på sidan. */
 const STARTA: Readonly<Record<ScenId, () => Promise<StartaScen>>> = {
+  bordet: async () => (await import('./bordet.ts')).startaBordet,
   provdockan: async () => (await import('./provdockan.ts')).startaProvdockan,
 };
 
