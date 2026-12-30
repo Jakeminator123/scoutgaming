@@ -17,7 +17,7 @@
 | Våg | PR | Det som syns | Väntar på |
 |---:|---|---|---|
 | **0** | 6.8-1 · 6.7-0 | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
-| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget |
+| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget |
 | 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 F10, PR 2 |
 | 2 | 6.1-F5→6.1-1→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
 | 2 | (6.1-F3→6.2-F3 · 6.3-1)→6.3-2 · 6.3-F5 | Personer och samtycke. **Radera allt om en person** | 5.0 PR 4, 5.3 PR 1 |

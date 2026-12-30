@@ -23,6 +23,7 @@ export const meta = {
 //             Pengar och behörighet får två: ['granser', 'kod']. En liten leverans har alltid sin enda granskare.
 //   namnkoll  valfri sökväg till ledarens lokala kontroll utanför repot (personnamn, lokala sökvägar, adresser)
 const A = args
+if (!A.e5) throw new Error('Argumentet e5 saknas: mappen med etapp 5:s dorrar-5.md.')
 // Listorna prövas innan något byggs. En tom lista eller ett id som inte finns för leveransen får aldrig ge en ogranskad leverans.
 for (const L of A.led) {
   if (L.granskare === undefined || L.liten) continue
@@ -51,7 +52,7 @@ Underlag (läs det som rör ditt uppdrag, inte allt):
 - ${U}/dorrar-6.md jämkar ihop förplanerna och säger vad studion får av kärnan och innehållet. Ledarens avgöranden står i dess avsnitt 2. Säger den och förplanen olika gäller dorrar-6.md. ${U}/PLAN-6.md är ordningen och det ägaren ska få se.
 - ${N}/MALBILD.md: träd, form och gränsregler. Avsnitt 14 är ägarens beslut och går alltid först. ${N}/malbild/studio-och-kort.md beskriver studion och korten, ${N}/malbild/klippmetoden.md klippen och ${N}/malbild/scenytan.md scenytan.
 - Läsarnas underlag: ${U}/las-casino.md, las-games.md, las-jobb.md, las-kvar.md, las-main.md, las-underlagen.md.
-- Utseendet kommer från casino: en fryst läskopia ligger i ${A.casino}. Flöden och ord kommer från gamla scoutgaming: ${A.facit} (commit ${A.sha}). Dockor och rörelser kommer från games: ${A.games}. Alla tre är bara för läsning. Ändra aldrig där.
+- Utseendet kommer från casino: en fryst läskopia ligger i ${A.casino}. Flöden och ord kommer från gamla scoutgaming: ${A.facit} (commit ${A.sha}). Dockor kommer från games: ${A.games}. Rörelserna kommer ur ägarens rörelsepaket genom lasSpar i innehall/rorelser/paket, inte som kopior ur games. Alla tre är bara för läsning. Ändra aldrig där.
 - Etapp 4 och 5 byggs samtidigt. Deras dörrar står i ${A.e4}/dorrar.md och ${A.e5}/dorrar-5.md. Behöver du en dörr som inte finns i arbetskopian: skriv mot typen och ett påhittat svar om förplanen säger det, annars hör koden till en senare leverans.
 - Tidigare leveranser i ledet är redan committade i arbetskopian (git log). Deras kvitton ligger i ${A.rot}/nystart/etapp-6/${A.plan}/.
 

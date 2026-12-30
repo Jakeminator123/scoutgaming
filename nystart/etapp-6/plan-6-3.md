@@ -2,7 +2,7 @@
 
 Skriven 30 december 2026 mot `main` på `7aa5d8329`, den gamla koden på `09a3002b`, casino på `27cce132d` och games på `dbeffa6`. Bara läst: inget prov är kört och inget köpt.
 
-**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens femton avgöranden (avsnitt 2).
+**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens tjugo avgöranden (avsnitt 2).
 
 **Så läses talen:** *mätt* är radräkning eller mätning i källan. *Räknat* är uträknat ur lästa tal. *Skattat* är min bedömning. **Läst** är öppnat av mig. **Antar** är inte prövat.
 

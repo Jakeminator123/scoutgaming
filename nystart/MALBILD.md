@@ -244,7 +244,7 @@ Därtill finns en vy, `studio.scene_files`. Scenytans tabeller i avsnitt 8 komme
 | Skapa spelare | steg 3, `010` | webb | Ger alltid samma startkredit, så webben kan aldrig välja ett belopp. |
 | Spelarens status | steg 3, `011` | webb | Spärrar, öppnar eller stänger en spelare. |
 | Bordets rad | steg 6, `040` | ingen roll, bara en trigger på `publish.games` | Skapar bordet när spelet får sin första version. Webben får aldrig skriva i `play`, och spelservern får inte skapa ett bord. |
-| Radera en person | etapp 6 | dealerworker | Pausar först alla spel som visar dockan (`paused_by` är då `erasure`) och stryker raderna när filerna är borta. |
+| Radera en person | etapp 6 | dealerworker | Pausar först alla spel som visar dockan (`paused_by` är då `erasure`) och tömmer namn och fri text när filerna är borta. Raderna ligger kvar, eftersom versionerna är fasta och spelhistoriken pekar på dem (datamodellens fråga 3). |
 | Äldre spelversioner i bruk | etapp 6 | studio | Tar en lista av spel och säger vilka äldre spelversioner som ett bord eller en öppen runda fortfarande använder. Svaret är bara spel och version, så studion får aldrig läsa `play` (ledarens avgörande 30 december). |
 
 En sjätte funktion skapar det första Scout-kontot. Bara installationen kör den, som `migrator`, så den behöver ingen lånad rätt. `installera.ts` anropar den en enda gång, och finns det redan ett konto ändrar den ingenting (ledarens avgörande 29 december, efter stommens granskning).

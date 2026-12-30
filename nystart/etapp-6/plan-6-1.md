@@ -1,6 +1,6 @@
 # Förplan 6.1 och 6.2: lägg ut, och kartan blir skrivbar
 
-**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens femton avgöranden (avsnitt 2). PR-namnen är gemensamma för de fyra planerna: `6.1-2` syns, `6.1-F2` är ett förarbete.
+**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens tjugo avgöranden (avsnitt 2). PR-namnen är gemensamma för de fyra planerna: `6.1-2` syns, `6.1-F2` är ett förarbete.
 
 **Slutsats**
 

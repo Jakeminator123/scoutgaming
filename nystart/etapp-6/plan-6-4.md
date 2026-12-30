@@ -1,6 +1,6 @@
 # Förplan 6.6 och 6.7: finlir, skapa dealer och studions yta
 
-**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens femton avgöranden (avsnitt 2), och de gamla PR-namnen.
+**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens tjugo avgöranden (avsnitt 2), och de gamla PR-namnen.
 
 **Slutsats**
 

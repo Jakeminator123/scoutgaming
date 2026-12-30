@@ -1,6 +1,6 @@
 # Förplan 6.3 och 6.4: samtycke, radering, mottagning och jobb
 
-**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens femton avgöranden (avsnitt 2), och de gamla PR-namnen.
+**[dorrar-6.md](dorrar-6.md) går före den här planen där de skiljer sig.** Där står också läget 30 december och ledarens tjugo avgöranden (avsnitt 2), och de gamla PR-namnen.
 
 **Slutsats**
 
@@ -233,7 +233,7 @@ Varje steg går att ta om. Står raderingen still i mer än en timme visar korte
 4. Ger Scouts egna spel som visar eller har visat dealern ett neutralt namn och en ny adress, och tar bort de gamla adresserna. *Lägg ut* ger spelet scenens namn, och adressen bildas ur namnet, så båda kan bära personens. Det gör den utan att jämföra namn: ett bytt namn på Scouts eget spel kostar inget, ett missat kostar mycket. Samma sak görs med de spel hos bolagen som kryssades i rutan. Deras id:n står i jobbet, aldrig namnen.
 5. Tömmer sedan namn och fri text: `persons.label`, `dealers.label`, `scenes.label` och `scenes.draft` för scener med dealern, de egna rörelsernas `label` och `remarks`, anmärkningar, `note` och beskrivningar, också klippkortens och klippvalens (6.2-F1). Den drar tillbaka dealern och scenen, skriver `person.erased` i journalen med kontot som startade jobbet, och sätter `erased`.
 
-- **Raderna ligger kvar, filerna är borta.** Versionerna är fasta och spelhistoriken pekar på dem. Så är det avgjort i datamodellens fråga 3 (läst), och det är vad målbildens "stryker raderna" får betyda.
+- **Raderna ligger kvar, filerna är borta.** Versionerna är fasta och spelhistoriken pekar på dem. Så är det avgjort i datamodellens fråga 3 (läst), och målbildens rad om raderingen säger samma sak.
 - **Samma funktion anropas två gånger, minst en minut isär.** Ett spel som hann läggas ut medan raderingen började pausas då av det andra anropet. När filerna är begärda bort nekar dessutom scenens egen kontroll en ny utläggning, och *Lägg ut* prövar själv att personen är aktiv.
 - **Namn hör bara hemma i `label`.** `slug` på personer, dealrar och rörelser går inte att ändra av någon tjänst (läst). Den görs därför av slumpade tecken, aldrig av ett namn.
 - **Bolagens spelnamn:** rutan i 6.3-2 visar dem, och bara de som kryssas byts. Det är ledarens förval, och ägaren tillfrågas. Spelet är ändå pausat, och bolaget döper om det när det väljer en ny dealer. Att vänta på att bolaget gör det själv går inte: då kan ett bolag hålla kvar ett namn hur länge som helst, och den gamla adressen ligger kvar som reserverad (läst).
