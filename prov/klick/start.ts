@@ -1,4 +1,4 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--utan-bygge]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge]
 // Bygger webben, startar en egen databas med två provkonton och öppnar allt bakom en adress. Rör aldrig molnet.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,7 +7,8 @@ import { setTimeout as vila } from 'node:timers/promises';
 import { taPort } from './provsida.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { lasRegler, skapaFordelare } from './startprogram/fordelare.ts';
-import { skapaProvkonton } from './startprogram/konton.ts';
+import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { laggUtSpelen } from './startprogram/spelen.ts';
 import type { Startat } from './startprogram/typer.ts';
 import { byggWebben, startaWebben } from './startprogram/webben.ts';
 
@@ -30,10 +31,10 @@ async function vantaPaKlar(adress: string, avbrott: AbortSignal): Promise<void> 
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord. avbryt stoppar starten mellan två steg.
  */
-export async function startaAllt(val: { bygg?: boolean; avbryt?: AbortSignal } = {}): Promise<Startat> {
-  const { bygg = true, avbryt } = val;
+export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } = {}): Promise<Startat> {
+  const { bygg = true, medSpel = false, avbryt } = val;
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -73,15 +74,40 @@ export async function startaAllt(val: { bygg?: boolean; avbryt?: AbortSignal } =
     } finally {
       sluta.abort();
     }
-    return { adress, konton, databas: { migrator: databas.migrator, webb: databas.webb, ca: databas.ca }, slut, stang };
+    const igang = { adress, konton, databas: { migrator: databas.migrator, webb: databas.webb, ca: databas.ca } };
+    if (medSpel) await laggUtSpelen(igang);
+    avbryt?.throwIfAborted();
+    return { ...igang, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;
   }
 }
 
+export type Flaggor = { bygg: boolean; medSpel: boolean };
+
+/** Kastar vid en flagga som inte finns. */
+export function lasFlaggor(flaggor: readonly string[]): Flaggor {
+  const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --med-spel och --utan-bygge.`);
+  return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel') };
+}
+
+/** Det som skrivs ut när allt är igång: vart man går, och kontona. */
+export function besked({ adress, konton }: Pick<Startat, 'adress' | 'konton'>, medSpel: boolean): string {
+  return [
+    `\nÖppna: ${adress}`,
+    `Lobbyn: ${adress}/lobby`,
+    `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
+    ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
+    '',
+    ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
+    '\nStäng med Ctrl+C. Då försvinner allt som sparats.',
+  ].join('\n');
+}
+
 /** Kör tills någon stänger. Ger slutkoden: 0 efter Ctrl+C, 1 när något gick fel eller dog. */
-async function kommando(bygg: boolean): Promise<0 | 1> {
+async function kommando({ bygg, medSpel }: Flaggor): Promise<0 | 1> {
   const avbrott = new AbortController();
   const avbrutet = new Promise<void>((klar) => {
     // Lyssnarna ligger kvar: ett andra Ctrl+C får inte avbryta stängningen.
@@ -95,10 +121,8 @@ async function kommando(bygg: boolean): Promise<0 | 1> {
   });
   try {
     console.log(bygg ? 'Bygger webben och startar databasen. Det tar någon minut …' : 'Startar databasen och webben …');
-    const { adress, konton, slut, stang } = await startaAllt({ bygg, avbryt: avbrott.signal });
-    console.log(`\nÖppna: ${adress}`);
-    for (const { namn, losenord, vad } of konton) console.log(`${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`);
-    console.log('\nStäng med Ctrl+C. Då försvinner allt som sparats.');
+    const { slut, stang, ...igang } = await startaAllt({ bygg, medSpel, avbryt: avbrott.signal });
+    console.log(besked(igang, medSpel));
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error('Webben eller databasen avslutades. Allt stängs.');
     await stang();
@@ -111,12 +135,10 @@ async function kommando(bygg: boolean): Promise<0 | 1> {
 }
 
 if (import.meta.main) {
-  const flaggor = process.argv.slice(2);
-  const okand = flaggor.find((flagga) => flagga !== '--utan-bygge');
-  if (okand !== undefined) {
-    console.error(`Flaggan ${okand} finns inte. Den enda flaggan är --utan-bygge.`);
+  try {
+    process.exitCode = await kommando(lasFlaggor(process.argv.slice(2)));
+  } catch (fel) {
+    console.error(fel instanceof Error ? fel.message : fel);
     process.exitCode = 1;
-  } else {
-    process.exitCode = await kommando(!flaggor.includes('--utan-bygge'));
   }
 }

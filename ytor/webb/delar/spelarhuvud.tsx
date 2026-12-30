@@ -1,0 +1,85 @@
+import type { Bolagslobby } from '@scout/grund-publicering/lobbyform';
+import { Lankknapp, Varumarke } from '@scout/visning-utseende';
+import { belopp } from '@scout/visning-utseende/belopp';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { finns, lobbyadress } from '../sidor.ts';
+import { huvud } from '../texter/spelare/huvud.ts';
+import type { Sprak } from '../texter/sprak.ts';
+import type { Huvudlage } from './spelare.ts';
+import { spelarmeny } from './spelarmeny.ts';
+
+type Val = {
+  sprak: Sprak;
+  spelare: Huvudlage;
+  /** Sidans egen adress med sina val. Dit kommer spelaren tillbaka efter inloggningen. */
+  tillbaka: string;
+  /** Bolagets egen lobby har bolagets namn. Utan bolag är det Scouts märke. */
+  bolag?: Bolagslobby['bolag'];
+  /** Knappen som loggar ut. Utan den visas inget val för det. */
+  loggaUt?: ReactNode;
+};
+
+const HEM = 'inline-flex min-h-11 min-w-0 max-w-full items-center rounded-md';
+
+/** Spelarens huvud. Det är genomskinligt, så att bilden bakom lobbyn når skärmens kant. */
+export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
+  const ord = huvud[sprak];
+  return (
+    <header className="relative z-10 flex min-h-16 w-full flex-wrap items-center gap-x-1.5 gap-y-1 px-kant py-2 sm:gap-x-4">
+      {bolag ? (
+        <a href={lobbyadress(bolag.slug)} className={HEM}>
+          <span className="truncate font-rubrik text-xl font-medium">{bolag.namn}</span>
+        </a>
+      ) : (
+        <Link href="/" className={HEM}>
+          <Varumarke />
+          <span className="sr-only">, {ord.tillStartsidan}</span>
+        </Link>
+      )}
+      <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
+        {spelare.lage === 'utloggad' ? (
+          // Som på startsidan: avstängd tills sidan för inloggning har sitt formulär. Ta då bort kommer på båda.
+          <Lankknapp href={`/logga-in?${new URLSearchParams({ till: tillbaka })}`} rund kommer sprak={sprak} className="bg-bakgrund/70 backdrop-blur max-sm:px-2.5">
+            {ord.loggaIn}
+          </Lankknapp>
+        ) : null}
+        {spelare.lage === 'fel' ? <p className="text-sm text-svag">{ord.fel}</p> : null}
+        {spelare.lage === 'inne' ? <Inne sprak={sprak} spelare={spelare} loggaUt={loggaUt} /> : null}
+      </div>
+    </header>
+  );
+}
+
+function Inne({ sprak, spelare, loggaUt }: { sprak: Sprak; spelare: Extract<Huvudlage, { lage: 'inne' }>; loggaUt: ReactNode }) {
+  const ord = huvud[sprak];
+  const meny = spelarmeny(finns);
+  return (
+    <>
+      <p className="flex min-h-11 max-w-full min-w-0 items-center gap-3 rounded-full border border-linje bg-bakgrund/70 px-4 backdrop-blur">
+        <span className="max-w-40 truncate text-md">{spelare.namn}</span>
+        <span className="font-tal text-md whitespace-nowrap text-accent tabular-nums">
+          <span className="sr-only">{ord.saldo} </span>
+          {belopp(spelare.saldo, spelare.valuta, sprak)}
+        </span>
+      </p>
+      {meny.length > 0 ? (
+        <nav aria-label={ord.meny}>
+          <ul className="flex flex-wrap">
+            {meny.map((vag) => (
+              <li key={vag}>
+                <a
+                  href={vag}
+                  className="inline-flex min-h-11 items-center rounded-full px-3 text-md text-svag transition-colors duration-150 hover:bg-upphojd hover:text-skrift"
+                >
+                  {ord.val[vag]}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+      {loggaUt}
+    </>
+  );
+}

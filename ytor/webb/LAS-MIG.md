@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, förhandsvisningen, `/visning`, och de första riktiga adresserna: `/logga-in` utan formulär, och `/chef` och `/spelbolag` som bara säger *Kommer*. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. På entrén är Spela och Logga in avstängda och märkta *Kommer* tills sidorna finns: ta då bort `kommer` på knappen i `app/page.tsx` och ändra raden under den, på båda språken. Webben är stängd för sökmotorer tills lobbyn finns (`robots` i `app/layout.tsx`).
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, och förhandsvisningen, `/visning`. `/logga-in` saknar formulär, och `/chef` och `/spelbolag` säger bara *Kommer*. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. På entrén och i lobbyn är Logga in avstängd och märkt *Kommer* tills formuläret finns: ta då bort `kommer` på knappen i både `app/page.tsx` och `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -10,7 +10,7 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, förhandsvisninge
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress och signering till spelservern |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -18,7 +18,7 @@ Knappar, sidhuvud, färger och typsnitt kommer från [utseendet](../../visning/u
 
 ## Lägg till en sida
 
-1. Lägg en rad i `SIDOR` i `sidor.ts`: adressen, sökfrågorna som sidan läser, och skyddet. En sökfråga som inte står där når aldrig sidan. `kommer: true` betyder att filen inte finns än.
+1. Lägg en rad i `SIDOR` i `sidor.ts`: adressen, sökfrågorna som sidan läser, och skyddet. En sökfråga som inte står där når aldrig sidan. `kommer: true` betyder att filen inte finns än: då svarar `finns(vag)` nej, och ingen länk dit visas. Stryk `kommer` när sidan finns, så öppnas *Spela* i lobbyn och menyn i huvudet av sig själva.
 2. Skriv orden i `texter/`. En fil för spelaren har typen `Tvasprakig`, så att typkontrollen fäller ett språk som saknas.
 3. Skriv `app/<adress>/page.tsx`:
 
@@ -33,15 +33,35 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - `error.tsx` körs i webbläsaren, visar aldrig felets egen text och läser språket ur `<html lang>`.
 - `<html lang>` följer sidan: svenska under `/visning`, `/chef` och `/spelbolag`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
 
+## Lobbyn
+
+`/lobby` har två steg, spelbolag och spelbord. `/<bolag>` har ett, och nämner aldrig ett annat bolag. Båda visar bara det som publiceringen svarar, och har inga egna regler om vad som hör ihop.
+
+| Fil i `app/lobby/` | Gör |
+|---|---|
+| `katalog.ts` | Läser och prövar svaren, och bildar länken till spelbordet. Kastar aldrig: läget är *klar*, *saknas*, *fel* eller *stängd* |
+| `lobbyval.ts` | Valet, som ligger i adressen: `/lobby?bolag=…&bord=…` och `/<bolag>?bord=…` |
+| `lobbyskal.tsx` | Bilden bakom, den stora rubriken och sidfoten, och skärmarna när det inte finns något att välja |
+| `steg.tsx`, `last-steg.tsx` | Stegen i Scouts lobby. Det låsta säger vad som ska väljas först, och är ingen länk |
+| `bolagslista.tsx`, `spelbordslista.tsx`, `ditt-val.tsx` | Korten, och *Ditt val* längst ner när ett spelbord är valt |
+
+- **Ett val är en vanlig länk.** Allt ritas på servern, så bakåtknappen och en delad länk fungerar, och lobbyn har ingen egen kod i webbläsaren.
+- **Ett enda val är förvalt,** men startar aldrig spelet. Pekar adressen på något som inte finns väljs inget i stället.
+- **Tomt, fel, trasig länk och stängd är fyra olika besked.** Går en läsning sönder visas aldrig en halv lista. Saknas en inställning är `/lobby` *inte öppen än*, och `/<bolag>` svarar *Sidan finns inte*: då kan inget bolag ha en lobby.
+- **Ingen `loading.tsx` här.** Då skickas *Sidan finns inte* med 200 i stället för 404.
+- `Spelkort` utan `href` är bara en bild av kortet, till bolagets förhandsvisning. Färgen på bilden räknas ur spelbordets adress i `delar/bildton.ts`. Ingen person ritas.
+- En sida i `SIDOR` går alltid före ett bolag med samma namn.
+- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns.
+
 ## Inställningar
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | En inloggad får *Något gick fel*. Resten fungerar |
-| `PUBLIK_ADRESS` | Webbens egen adress | En inloggad får *Något gick fel*. Hälsan säger `klar: false` |
+| `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | `/lobby` är *inte öppen än*, och inget bolag har en egen lobby. En inloggad får *Något gick fel*. Resten fungerar |
+| `PUBLIK_ADRESS` | Webbens egen adress | Som ovan. Hälsan säger `klar: false` |
 | `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Bara spelet saknas |
 
-- Inget av dem behövs för att bygga eller starta. Öppna sidor läser dem aldrig.
+- Inget av dem behövs för att bygga eller starta. Av de öppna sidorna läser bara lobbyn dem.
 - `GET /api/halsa` svarar 200 med `klar`, också utan inställningar. Namnet på det som saknas står bara i loggen.
 - Hälsan svarar på varje adress, också ett förhandsbygge eller `127.0.0.1`: rutten har valet `varjeVard` i `oppen()`. Alla andra rutter, och skyddade sidor för den som har en kaka, svarar bara på webbens egen adress: `PUBLIK_ADRESS`, annars plattformens adress för produktionen, annars `localhost`. Öppna sidor prövar inte värden. Ett 200 från hälsan visar därför inte att webbens adress är rätt inställd: det visar första vanliga rutten.
 - `klientadress` i `miljo.ts` tar adressen bara ur det huvud som plattformen själv sätter, aldrig ur `x-forwarded-for`. Annars är den okänd.
