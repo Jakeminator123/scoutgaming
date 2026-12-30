@@ -18,6 +18,7 @@
     "@scout/grund-slump": "*"
   },
   "devDependencies": {
+    "@scout/innehall-rorelser": "0.0.0",
     "@scout/prov-fixtur": "*"
   }
 }

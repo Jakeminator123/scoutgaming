@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "F15a-1",
+      "allvar": 2,
+      "fil": "spel/blackjack/prov/handlingar.test.ts",
+      "vad": "Provet att listan har varje handling som krävs godtar en parkerad film. Kontraktet säger att en runda inte går att spela utan handlingen, men provet är grönt också när den enda filmen är parkerad.",
+      "bevis": "Rad 9 behåller varje rad med handling, och rad 55 till 58 läser bara handlingen, aldrig niva. paket/format.ts rad 32 säger att en film utan nivå ligger i en annan mapp än L och en siffra. Parkeras filmen för dra-kort, som leveransen gör till krav, i ett nytt paket märker provet inget. I dag har varje handling med kravs sant minst en film med nivå, så inget är fel i listan nu. Kvittona nämner luckan och lämnar den till F15.",
+      "forslag": "Bygg mängden finns av rader där niva inte är undefined. Kravprovet är grönt med dagens lista, och stadierna också: hand-hem har filmer med nivå och fyller tillbaka. Annars ska F15 ha det som ett uttalat prov."
+    },
+    {
+      "id": "F15a-2",
+      "allvar": 1,
+      "fil": "innehall/rorelser/kontroll.ts",
+      "vad": "Den gamla betydelsen står kvar i en kommentar i samma mapp som leveransen rättar: null i gjordUr sägs betyda inspelat. Den säger emot den nya kommentaren i format.ts.",
+      "bevis": "Rad 170: 'Utelämnat är inte samma sak som inspelat: då är det null.' format.ts rad 64 säger nu att null betyder att ursprunget inte är angivet. hopsattning.json säger att meningen står kvar på tre ställen utanför leveransen och nämner inte det här.",
+      "forslag": "Skriv till exempel: 'Fältet får inte utelämnas. Är ursprunget inte angivet är det null.' Eller för upp raden under till_ledaren."
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "filer": [
+    "spel/blackjack/kontrakt/handlingar.ts",
+    "spel/blackjack/prov/handlingar.test.ts",
+    "spel/blackjack/prov/klipplista.ts (borttagen)",
+    "spel/blackjack/prov/klipplista.json (borttagen)",
+    "spel/blackjack/package.json",
+    "spel/blackjack/LAS-MIG.md",
+    "innehall/rorelsescheman/format.ts",
+    "innehall/rorelsescheman/LAS-MIG.md",
+    "innehall/rorelser/format.ts (bara en kommentar)",
+    "innehall/rorelser/LAS-MIG.md",
+    "package-lock.json"
+  ],
+  "prov": { "fall": 301, "grona": 301, "roda": [] },
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0",
+    "node verktyg/prov.ts spel/blackjack: slutkod 0, 187 fall, 187 gröna",
+    "node verktyg/prov.ts innehall/rorelser: slutkod 0, 114 fall, 114 gröna",
+    "node verktyg/prov.ts innehall/rorelsescheman: slutkod 1, Hittade inga provfiler. Mappen har bara typer och ingen prov/",
+    "npm run kontroll och npm run bygg är inte körda, enligt ledarens avgörande"
+  ],
+  "lasare": {
+    "kravs": "Bara spel/blackjack/prov/handlingar.test.ts läser fältet i HANDLINGAR. Klientpaketet släpper vidare typerna Handling och Stadium, inte fältet. npm run typer är grön.",
+    "Ankare i innehall/rorelsescheman (nu Ankarnamn)": "Bara Moment i samma fil. Moment läses av spel/blackjack/klient/index.ts, som ingen läser än. Båda går igenom npm run typer.",
+    "Ankare i innehall/rorelser": "F13:s typ med namn och version är orörd.",
+    "klipplistan": "Bara handlingar.test.ts läste den."
+  },
+  "provat_att_falla": [
+    "dra-kort med kravs falskt: ett fall rött",
+    "vanta-vid-skon med kravs sant, som listan saknar film för: ett fall rött",
+    "ge-kort utan rätt till plats: två fall röda",
+    "Ett tillfälligt moment i klientpaketet med ett påhittat ankarnamn går igenom typerna. Med en låst lista av namn ger samma moment ett typfel. Filen är borttagen och allt är återställt"
+  ],
+  "avvikelser": [
+    "Ankarnamnets regel, 1 till 40 tecken, står i typens kommentar men prövas inte av kod i innehall/rorelsescheman. TypeScript kan inte uttrycka den. kontroll.ts och prov/ står i vantar i granser.json, som leveransen inte får ändra. Databasen prövar längden när ett klipp sparas, och listans namn prövas av den strängare teckenregeln i innehall/rorelser/prov/lista.test.ts.",
+    "Provet om att klipplistan aldrig tar med källans id är borttaget med skriptet det prövade. Motsvarigheten för den nya listan är provet i innehall/rorelser/prov/ta-in.test.ts och lista.test.ts.",
+    "Den gamla listan krävde en handling på varje rad. I paketets lista får en film sakna handling, så provet hoppar över dem. Listans kvitto räknar dem, och lista.test.ts prövar antalet.",
+    "Den gamla listan satte alltid ut handen på ett kort till en plats. Provet kräver det nu uttryckligen, med ett eget fall. ratta-kort är undantaget, eftersom paketets lista inte har någon hand där.",
+    "Raden Tomt betyder inspelat är rättad i innehall/rorelser, i LAS-MIG.md och i kommentaren till gjordUr i format.ts. Mappen står inte i leveransens rad, men där gällde meningen paketets klipp."
+  ],
+  "till_hopsattningen": [
+    "Bara dokument och kontrakt: ingenting syns för ägaren.",
+    "Ändringen i spel/blackjack/package.json är en rad, och i package-lock.json en rad. Beroendet är 0.0.0 som i klientpaketet, medan de två äldre i filen har en stjärna."
+  ],
+  "till_ledaren": [
+    "Den ordagranna meningen Tomt betyder inspelat står i grund/databas/schema/060-scenytan.sql rad 101, om derived_*. Den är inte rättad: grund/ är utanför leveransen, och en migrering som är inne har en sparad kontrollsumma. Rätta den med en kommentar i nästa migrering som rör tabellen.",
+    "Paketets lista saknar film för marker, forsakring och vanta-vid-skon, som games lista hade. Ingen av dem har kravs sant, så provet är grönt. F15 räknar luckorna.",
+    "ratta-kort har plats och kort men ingen hand i listan, och finns bara bland parkerade klipp. Ska de användas behöver paket/tolka.ts sätta handen.",
+    "Provet godtar en parkerad film för en handling som krävs. I dag har varje sådan handling film med nivå. F15 bör räkna täckningen på filmer med nivå."
+  ]
+}

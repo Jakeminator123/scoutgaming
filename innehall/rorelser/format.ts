@@ -61,7 +61,7 @@ export type Rorelse = {
   readonly landning: number | null;
   /** Rutan där kortet går över till andra handen. Bara i en hel giv: där börjar klippet efter ett överlapp. Dealerns kort 2 byter aldrig hand. */
   readonly handbyte: number | null;
-  /** Null är inspelat. */
+  /** Null betyder att ursprunget inte är angivet. Paketet säger inte vilka av dess rörelser som är framräknade. */
   readonly gjordUr: GjordUr | null;
   readonly spar: Spar;
 };
