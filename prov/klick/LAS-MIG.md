@@ -93,7 +93,7 @@ När ett jobb är rött:
 
 1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
 2. Är det grönt där: läs raden med Chromes version i loggen för `klick-sidan`. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
-3. Avbröts jobbet efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den. Kör mappen på den egna datorn för att se det. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
+3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
 
 En gräns i ett prov ändras bara med ett uppmätt skäl.
 

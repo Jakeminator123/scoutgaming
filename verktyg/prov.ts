@@ -12,10 +12,15 @@ const KOD = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 
 /**
  * Längsta tid för hela körningen. Node avbryter annars aldrig en fil som väntar på något som inte kommer. I CI är den
- * kortare än jobbets tio minuter, så att filen som hänger får ett namn. På en egen dator går flera arbetskopior ofta
+ * kortare än taket för jobbet som kör den, så att filen som hänger får ett namn och varje rött prov skrivs ut: åtta
+ * minuter utan mapp (jobbet kod, med taket tio) och fyra med mapp (klickjobben, med taket fem). Ett jobb som GitHub
+ * avbryter skriver varken ut filen som hängde eller proven efter den. På en egen dator går flera arbetskopior ofta
  * samtidigt, och samma prov tar då flera gånger så lång tid.
  */
-const LANGSTA_TID = process.env.CI ? 480_000 : 1_500_000;
+export function langstaTid(ci: boolean, medMapp: boolean): number {
+  if (!ci) return 1_500_000;
+  return medMapp ? 240_000 : 480_000;
+}
 
 /**
  * Paket som inte körs utan mapp, eftersom något annat kör dem i npm run kontroll och i CI. Provet i prov.test.ts visar
@@ -75,10 +80,10 @@ export function hittaProv(rot: string, start?: string): { filer: string[]; egna:
 }
 
 /** Kör filerna, var och en i en egen process, och ger alla skäl till att körningen inte är godkänd. */
-export async function korProv(filer: string[], langstaTid = LANGSTA_TID): Promise<string[]> {
+export async function korProv(filer: string[], tid = langstaTid(Boolean(process.env.CI), false)): Promise<string[]> {
   const fel: string[] = [];
   const korda = new Map(filer.map((fil) => [resolve(fil), 0]));
-  const strom = run({ files: [...korda.keys()], concurrency: true, signal: AbortSignal.timeout(langstaTid) });
+  const strom = run({ files: [...korda.keys()], concurrency: true, signal: AbortSignal.timeout(tid) });
   for (const handelse of ['test:pass', 'test:fail'] as const) {
     strom.on(handelse, ({ name, file = '', skip, todo, details }) => {
       const fil = resolve(file);
@@ -118,7 +123,7 @@ if (import.meta.main) {
     attKora = attKora.filter((fil) => !fil.startsWith(mapp));
     if (attKora.length === 0) fel.push('Hittade inga andra provfiler.');
   }
-  if (fel.length === 0) fel.push(...(await korProv(attKora)));
+  if (fel.length === 0) fel.push(...(await korProv(attKora, langstaTid(Boolean(process.env.CI), start !== undefined))));
   if (fel.length > 0) {
     console.error(`\n${fel.join('\n')}`);
     process.exitCode = 1;
