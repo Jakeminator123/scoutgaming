@@ -1,4 +1,3 @@
-// Filen hör hemma i grund/planbok/prov/registrering.test.ts. Den ligger här som text tills både plånboken och kontona är inne.
 // Registreringen från rutt till startkredit, med plånbokens riktiga skapaSpelare och som rollen webb.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

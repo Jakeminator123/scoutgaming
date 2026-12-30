@@ -1,0 +1,17 @@
+{
+  "atgardade": [
+    {
+      "id": "granser:GG2",
+      "hur": "Fyndet stämmer. bocker.ts har fått det femte slaget insats_utan_avrakning (vantat 0, fanns det dragna beloppet). En oavräknad insats godtas bara medan rundan pågår: den är bordets senaste, ingen i den är avräknad och dragningen är yngre än ett dygn. Kontrollen läser bara ledger och settlements, inte wallet_hands. Webben, som ska köra driftkontrollen i etapp 7, behöver därför ingen ny rätt, och en gammal oavräknad runda döljs inte av att spelaren har en öppen hand i nästa. Tre nya prov i bocker.test.ts: granskarens fall ordagrant genom plånboken, som spelserver och webb; en ensam spelare vars insats syns när nästa runda vid bordet drar; en insats äldre än ett dygn och en dragning utan runda. Tio avsiktliga brott i frågan, ett i taget, fäller vart och ett minst ett prov."
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "grund/planbok/typer.ts: ta bort rubriken Böckerna och typen Bokforingsfel sist i filen. Typen ligger nu i bocker.ts, som är den enda som använder den. Den gamla har bara fyra slag.",
+    "grund/planbok/LAS-MIG.md, sist under Reglerna, lägg till: \"- `kontrolleraBocker` räknar en dragen insats utan avräkning som ett fel när rundan är över. Rundans läge ägs av `grund/spelbord`, så i bordets senaste runda syns felet först när någon annan i rundan är avräknad, när nästa runda drar sin första insats eller efter ett dygn.\"",
+    "nystart/etapp-4/dorrar.md, avsnittet om ./bocker (ledaren): Bokforingsfel.slag har fått \"insats_utan_avrakning\". Signaturen är oförändrad.",
+    "Steg 6 behåller den egna frågan i N21. Den ser en glömd avräkning direkt, medan kontrolleraBocker ser den först enligt regeln ovan. Kontrollen bygger på att bordet har en runda i taget och avräknar alla spelare i samma transaktion, som i den gamla koden. Avräknar steg 6 spelarna i skilda transaktioner ger kontrollen fel mitt i.",
+    "Etapp 7: står spelservern still mer än ett dygn mitt i en runda ger kontrollen insats_utan_avrakning tills rundan är avräknad. Det är avsiktligt, eftersom spelarens pengar då är dragna utan utfall.",
+    "Hela grund/planbok: 125 prov, 110 gröna. De 15 röda är samma som före rättningen: 13 i konto.test.ts, 1 i roller.test.ts och 1 i samtidigt.test.ts (blockering och reservation samtidigt). Alla väntar på webbens körrätt till de två databasfunktionerna (GG1)."
+  ]
+}

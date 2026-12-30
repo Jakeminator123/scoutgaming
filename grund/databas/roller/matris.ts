@@ -231,6 +231,9 @@ export const FUNKTIONER: Funktionsratter = {
 
   // ==== Steg 3: plånboken (010 till 019) ====
 
+  'play.create_player': ['webb'],
+  'play.set_player_status': ['webb'],
+
   // ==== Steg 4: konton och bolag (020 till 029) ====
 
   // ==== Steg 5: publicering och filer (030 till 039) ====
@@ -239,3 +242,13 @@ export const FUNKTIONER: Funktionsratter = {
 
   // ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) ====
 };
+
+/**
+ * Funktioner som kör med ägarens rätt (SECURITY DEFINER) och därför går förbi rollernas rättigheter. En ny rad är ett
+ * beslut som står i målbilden, avsnitt 7. Steget som lägger till funktionen skriver raden i samma ändring.
+ */
+export const MED_AGARENS_RATT: readonly string[] = [
+  // ==== Steg 3: plånboken (010 till 019) ====
+  'play.create_player',
+  'play.set_player_status',
+];

@@ -1,0 +1,75 @@
+{
+  "kontroll": "Röd i arbetskopian: typer, lint, granser, form och prov är gröna (339 prov, 1 överhoppat: repo.test.ts känner ingen basgren lokalt), men node prov/databas/kor.ts ger 343 av 358. De 15 röda är 13 i konto.test.ts, 1 i roller.test.ts och 1 i samtidigt.test.ts, alla med 'permission denied for function'. Orsaken är felet i grund/databas/roller/jamfor.ts, som ledarens avgöranden inte låter steget ändra. I en kopia utanför repot med ändringarna under till_ledaren är hela npm run kontroll grön: 338 av 339 och 358 av 358. npm run bygg är också grön där.",
+  "prov": {
+    "filer": 14,
+    "fall": 122,
+    "tid_s": 72,
+    "kommentar": "grund/planbok, tre körningar i rad i kopian med rättningen: 122 av 122 varje gång (65, 54 och 97 s på en belastad dator). Inget prov svajade. I arbetskopian som den står är 107 av 122 gröna."
+  },
+  "mutationer": [
+    {
+      "fil": "grund/planbok/planbok.ts",
+      "andring": "dubbling och delning jämförs med saldot i stället för med tillgängligt",
+      "foll": true
+    },
+    {
+      "fil": "grund/planbok/avrakning.ts",
+      "andring": "avräkningen bär spelets bolag i stället för spelarens",
+      "foll": true
+    },
+    {
+      "fil": "grund/planbok/listor.ts",
+      "andring": "spelarIds når andra bolags spelare",
+      "foll": true
+    },
+    {
+      "fil": "grund/planbok/spelare.ts",
+      "andring": "FOR NO KEY UPDATE struket i taSpelarlas",
+      "foll": true
+    },
+    {
+      "fil": "grund/planbok/nyckel.ts",
+      "andring": "en annan spelares nyckel godtas",
+      "foll": true
+    },
+    {
+      "fil": "grund/databas/schema/010-skapa-spelare.sql",
+      "andring": "rollen developer får skapa spelare",
+      "foll": true
+    },
+    {
+      "fil": "grund/databas/schema/010-skapa-spelare.sql",
+      "andring": "ett omförsök med ett annat bolag godtas",
+      "foll": true
+    },
+    {
+      "fil": "grund/databas/schema/011-spelarens-status.sql",
+      "andring": "en spärrad administratör får byta spelares läge",
+      "foll": true
+    },
+    {
+      "fil": "verktyg/granser.ts",
+      "andring": "regeln dorrar gäller inte längre vanlig kod",
+      "foll": true
+    }
+  ],
+  "mutationer_kommentar": "Alla gjordes i kopian, en i taget. Arbetskopians filer har aldrig varit ändrade. Mutationerna i SQL-filerna är provade med rättningen av jamfor.ts inlagd.",
+  "rattat": [
+    "grund/planbok/LAS-MIG.md, Lägga till en rörelse, punkt 2: raden skrivs med bokfor() i spelare.ts (behov från delen planbok)."
+  ],
+  "kvar": [
+    "De 15 röda proven, tills ledaren har lagt in de tre ändringarna under till_ledaren. Webben kan inte skapa eller spärra spelare innan dess.",
+    "Flyttlistans 12 rader har alla sin nya fil eller ett struket med skäl i delarnas kvitton. Kvar till steg 4: spelarens lösenordsbyte (player-administration.mjs rad 41-57, studio-game-commands.mjs rad 97)."
+  ],
+  "till_ledaren": [
+    "BLOCKERAR MERGE. Tre ändringar ska in tillsammans. Läggs bara nummer 2 och 3 in blir varje provdatabas röd.",
+    "1. grund/databas/roller/jamfor.ts rad 20 (steg 1:s fil). Före: SELECT 'databas' AS slag, 'databasen' AS namn, '' AS grupp, pg_get_userbyid(d.datdba)::text AS agare  Efter: SELECT 'databas' AS slag, 'databasen'::text AS namn, ''::text AS grupp, pg_get_userbyid(d.datdba)::text AS agare",
+    "2. grund/databas/roller/03-rattigheter.sql, under rubriken Steg 3: GRANT EXECUTE ON FUNCTION play.create_player(uuid, uuid, text, text, text, text, text, text, uuid), play.set_player_status(uuid, text, uuid, text) TO webb;",
+    "3. grund/databas/roller/matris.ts, FUNKTIONER, steg 3: 'play.create_player': ['webb'],  och  'play.set_player_status': ['webb'],  i stället för de tomma listorna. Kommentaren om 63 tecken stryks.",
+    "Rättningen av jamfor.ts är inte inne i main eller i arbetskopiorna för steg 4 och 5. De träffar samma fel med varje databasfunktion vars namn och argument är längre än 63 tecken.",
+    "Hopsättningen har inte ändrat någon delad fil. Alla ändrade rader i granser.json, matris.ts, roller/index.ts, schema-baslinje.test.ts, verktyg/granser.ts och package-lock.json är förberedelsens. De flesta står ordagrant i forberedelse.json. Där saknas raderna i package-lock.json (grund/planbok och node_modules/@scout/grund-planbok, som npm install skriver), provet i verktyg/granser.test.ts och de två raderna i grund/databas/LAS-MIG.md.",
+    "Steget lägger inte till något jobb i ci.yml. .github är orörd.",
+    "Förslag i verktyg/LAS-MIG.md, raden för granser.ts: efter 'paketens dörrar' läggs 'vem som får läsa en enskild dörr (dorrar)' till.",
+    "Steg 4 utfärdar spelarens läsbevis med exakt egna_pengar.lasa och omfånget spelare."
+  ]
+}

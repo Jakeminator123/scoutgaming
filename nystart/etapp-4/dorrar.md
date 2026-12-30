@@ -379,7 +379,7 @@ export function pengajournal(tx: Tx, bevis: Lasbevis, i?: { spelarId?: string; a
 }>;
 
 // ./bocker
-export type Bokforingsfel = { slag: "saldo" | "lopande_saldo" | "avrakning" | "utbetalning_utan_avrakning";
+export type Bokforingsfel = { slag: "saldo" | "lopande_saldo" | "avrakning" | "utbetalning_utan_avrakning" | "insats_utan_avrakning";
   spelarId: string; rundaId: string | null; vantat: Oren; fanns: Oren };
 export function kontrolleraBocker(las: Las, i?: { spelarId?: string }): Promise<Bokforingsfel[]>;   // tom lista = stämmer
 ```

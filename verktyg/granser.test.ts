@@ -317,6 +317,40 @@ test('regel 2: paketets dörr', () => {
   assert.match(utan.text, /saknar exports/);
 });
 
+test('regel 2: en dörr i dorrar läses bara av mapparna i sin rad, det egna paketet och prov', () => {
+  // Dörren, en mapp som nekas och mapparna som får. Skrivna för hand, så att en felstavad rad i granser.json syns.
+  const dorrar: [string, string, string[]][] = [
+    ['grund/planbok/index.ts', 'ytor/webb', ['grund/spelbord', 'tjanster/spelserver']],
+    ['grund/planbok/bocker.ts', 'tjanster/spelserver', []],
+    ['grund/databas/utfarda.ts', 'grund/planbok', ['grund/konton', 'grund/bolag']],
+    ['grund/bolag/borttagning.ts', 'ytor/webb', ['grund/publicering']],
+    ['grund/spelbord/index.ts', 'ytor/webb', ['tjanster/spelserver']],
+    ['grund/konton/kanal.ts', 'ytor/webb', ['tjanster/spelserver']],
+  ];
+  assert.deepEqual(RIKTIG.dorrar, Object.fromEntries(dorrar.map(([dorr, , far]) => [dorr, far])));
+  for (const [dorr, nekad, far] of dorrar) {
+    const agare = dorr.split('/').slice(0, 2).join('/');
+    const fil = dorr.slice(agare.length + 1, -'.ts'.length);
+    const mal = `@scout/${agare.replace('/', '-')}/${fil}`;
+    // En import av bara typer räknas också.
+    const kod = `import type { x } from '${mal}';\nexport * from '${mal}';\nexport type X = typeof x;\n`;
+    const svar = brott({
+      ...Object.assign({}, ...[nekad, ...far, 'prov/fixtur'].map((mapp) => paket(mapp, [agare]))),
+      ...paket(agare),
+      [dorr]: 'export const x = 1;\n',
+      ...Object.fromEntries([nekad, ...far, 'prov/fixtur'].map((mapp) => [`${mapp}/a.ts`, kod])),
+      [`${nekad}/a.test.ts`]: kod,
+      [`${agare}/b.ts`]: `export * from './${fil}.ts';\n`,
+    });
+    const texter = svar.text.split('\n');
+    const egna = svar.platser.flatMap(([regel, f, rad], i) => (/\/(?:a|a\.test|b)\.ts$/.test(f) ? [`${regel} ${f}:${rad} ${texter[i]}`] : []));
+    const text = `Dörren ${dorr} läses bara av ${[...far, 'prov'].join(', ')}.`;
+    assert.deepEqual(egna, [`2 ${nekad}/a.ts:1 ${text}`, `2 ${nekad}/a.ts:2 ${text}`], svar.text);
+  }
+  // Resten av paketet är öppet, och en rad vars fil inte finns stör ingen.
+  inga({ 'grund/planbok/index.ts': 'export {};\n' });
+});
+
 test('regel 2: paketens beroenden mot granser.json, åt båda håll', () => {
   ettBrott({ ...paket('innehall/bord', ['grund/databas', 'innehall/rorelser']) }, 9, 'innehall/bord/package.json', 8, /Beroendet @scout\/innehall-rorelser: innehall\/bord läser syskonet/);
   const konton = paket('grund/konton', ['grund/databas']);

@@ -1,0 +1,97 @@
+{
+  "filer": [
+    "grund/planbok/rapport.ts (oförändrad: förberedelsens dörr stämmer med planen)",
+    "grund/planbok/historik.ts",
+    "grund/planbok/ekonomi.ts",
+    "grund/planbok/listor.ts",
+    "grund/planbok/prov/historik.test.ts",
+    "grund/planbok/prov/ekonomi.test.ts",
+    "grund/planbok/prov/listor.test.ts",
+    "grund/planbok/prov/rapport-nekas.test.ts"
+  ],
+  "rader_ur_flyttlistan": {
+    "2": "services/game/storage/async-player-results.mjs: historik.ts",
+    "3": "services/game/player/player-history.mjs: historik.ts",
+    "4": "apps/admin/lib/partner-game-readout.mjs: ekonomi.ts",
+    "9": "test/access/player-results.mjs: prov/historik.test.ts",
+    "10": "test/access/player-history.mjs: prov/historik.test.ts",
+    "11": "apps/admin/test/operators/partner-game-readout.test.mjs: prov/ekonomi.test.ts",
+    "bit ur steg 4": "apps/admin/lib/studio-admin-data.mjs rad 114 och 129: listor.ts. Provet rad 146 och 220: prov/listor.test.ts"
+  },
+  "prov": {
+    "gamla_fall": 12,
+    "nya_fall": 17,
+    "grona": 29,
+    "roda": [],
+    "gamla_fall_till_nya": {
+      "player-results rad 37": "summorna skiljer vinst, förlust och oavgjort, och räknar bara avgjorda rundor",
+      "player-results rad 69": "två spelare i samma runda ser var sitt resultat i var sin valuta, och ingen annans ändras",
+      "player-history rad 34": "summorna bär inga id:n",
+      "player-history rad 58": "utan rundor blir det nollor i spelarens valuta, och utan spelare inget svar",
+      "partner-game-readout rad 51": "bolagets rapport har en rad per spel och dag, och hittar aldrig på ett spel eller en dag",
+      "partner-game-readout rad 72": "två bolag med två valutor ger fyra rader, och inget läggs ihop över valutan",
+      "partner-game-readout rad 86": "flera spelare i samma runda är en runda, och Scouts del står för sig",
+      "partner-game-readout rad 127": "en omvänd, ogiltig eller för lång period nekas i stället för att kortas",
+      "partner-game-readout rad 165": "ett läsfel kastas och blir aldrig noll kronor",
+      "partner-game-readout rad 188": "perioden tar med sin början men inte sitt slut, och dagen är UTC",
+      "studio-admin-data rad 146": "listan bär spelarens pengar och läge men inga kontouppgifter",
+      "studio-admin-data rad 220": "pengajournalen har bara rörelser på saldot, nyast först"
+    },
+    "per_fil": { "historik": 7, "ekonomi": 7, "listor": 5, "rapport-nekas": 10 },
+    "korning": "Alla läser som rollen webb i PGlite. De fyra filerna tar 18 sekunder tillsammans."
+  },
+  "sedda_falla": {
+    "hur": "28 ändringar, en i taget, gjorda i minnet när Node läste filen. Ingen fil i repot ändrades. Alla 28 gav rött, och samma körning utan ändring var grön.",
+    "villkoret_i_where_struket": [
+      "spelarhistorik, spelarens rad: 6 röda",
+      "spelarhistorik, summorna: 4 röda",
+      "spelarhistorik, senaste rundan: 3 röda",
+      "spelarrundor: 4 röda",
+      "spelarkonto: 3 röda",
+      "bolagsrapport: 4 röda",
+      "spelarlista: 3 röda",
+      "antalSpelare: 3 röda",
+      "pengajournal: 3 röda"
+    ],
+    "beviset": [
+      "omfånget prövas inte i historik.ts, bolagUr respektive kravAlla: 3, 1 och 2 röda",
+      "kravAlla struken i chefsrapport: 1 röd",
+      "ett bevis utan bolags-id visar alla: 1 röd",
+      "en ny funktion i dörren utan rad: 1 röd"
+    ],
+    "rakningen": [
+      "count(*) i stället för olika rundor: 1 röd",
+      "Scouts rundor utan filter: 3 röda",
+      "rapporten räknad på spelarens bolag i stället för spelets: 2 röda",
+      "aktiva utan DISTINCT: 1 röd",
+      "chefens rapport utan uppdelning på valuta: 2 röda",
+      "dagen i sessionens tidszon: 1 röd",
+      "periodens slut räknas med, periodens början räknas inte med: 1 röd var",
+      "perioden prövas inte: 1 röd",
+      "netto åt fel håll för bolaget respektive spelaren: 3 och 2 röda",
+      "bläddring bara på tid: 1 röd",
+      "fler är aldrig sant: 2 röda"
+    ]
+  },
+  "struket": [
+    { "vad": "player-results.mjs rad 139 och 155", "varfor": "De rör talet och solobordet, som inte finns kvar" },
+    { "vad": "partner-game-readout.test.mjs rad 145", "varfor": "Cachen finns inte kvar: frågan läser ett index på bolag och tid" },
+    { "vad": "partner-game-readout.test.mjs rad 174", "varfor": "Publicerade inställningar läses av grund/publicering, aldrig av plånboken" },
+    { "vad": "Skadade rader i journalen (del av rad 188)", "varfor": "Beloppen är kolumner med regler i databasen. En rad med text i stället för tal går inte att lägga in" },
+    { "vad": "currentRound", "varfor": "Ytan läser den pågående rundan ur bordet, enligt planen" },
+    { "vad": "Lösenordsfältet i spelarlistan (rad 146)", "varfor": "Listan bär inga kontouppgifter. Provet kräver i stället exakt sex fält" }
+  ],
+  "avvikelser": [
+    "En period med samma början och slut ger en tom lista och inget fel. Planen nekar bara omvänd och för lång, och svaret är sant. En ogiltig tid ger RangeError.",
+    "kravAntal, som prövar antalet, ligger i listor.ts och läses också av historik.ts, så att gränsen är skriven en gång. Den släpps inte ut genom dörren.",
+    "Listornas villkor är $1 OR operator_id = $2, där $1 bara är sant för omfånget alla. Ett bolagsbevis utan bolags-id ger då inga rader i stället för allas.",
+    "LAS-MIG.md är inte ändrad: dörren är som förberedelsen skrev den."
+  ],
+  "till_ledaren": [
+    "Steg 4 ska utfärda spelarens bevis med rätten egna_pengar.lasa och omfånget spelare, med exakt den texten. Den står på ett ställe, EGEN_RATT i historik.ts.",
+    "Vill chefen läsa ett enda bolags rapport behövs ett bevis med rätten rapport.lasa och omfånget bolag. bolagsrapport nekar omfånget alla.",
+    "Till etapp 5: spelar två spelare med olika valuta i samma runda räknas rundan en gång på varje valutas rad. rundor får därför inte läggas ihop över valutorna, precis som aktiva inte får läggas ihop över bolagen.",
+    "Inte mina filer: node verktyg/prov.ts grund/planbok gav 15 röda fall, 13 i konto.test.ts, 1 i roller.test.ts och 1 i samtidigt.test.ts. De felutskrifter jag läste säger permission denied for function, alltså den GRANT som förberedelsen beskriver som blockerad av jamfor.ts. Inget fall i mina fyra filer var rött.",
+    "typer, lint, granser och form är gröna för hela repot."
+  ]
+}

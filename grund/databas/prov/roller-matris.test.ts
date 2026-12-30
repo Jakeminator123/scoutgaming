@@ -309,6 +309,9 @@ test('en rättighet som saknas eller är för mycket får ett namn, och nästa k
     ['GRANT CREATE ON SCHEMA play TO spelserver', ['för mycket: spelserver CREATE på schemat play']],
     ['GRANT EXECUTE ON FUNCTION identity.create_first_scout_account TO webb',
       ['för mycket: webb EXECUTE på funktionen identity.create_first_scout_account(p_name_key text, p_display_name text, p_password_salt text, p_password_hash text)']],
+    // Namnet med argumenten är längre än 63 tecken, som är gränsen för PostgreSQL:s typ name.
+    ['REVOKE EXECUTE ON FUNCTION play.create_player FROM webb',
+      ['saknas: webb EXECUTE på funktionen play.create_player(p_id uuid, p_operator_id uuid, p_name_key text, p_email text, p_display_name text, p_locale text, p_password_salt text, p_password_hash text, p_actor_id uuid)']],
     ['GRANT USAGE ON SCHEMA studio TO granskaren; GRANT SELECT (label) ON studio.persons TO granskaren',
       ['för mycket: granskaren SELECT på studio.persons (label)', 'för mycket: granskaren USAGE på schemat studio']],
     // Kolumnen fick sitt värde ur en egen sekvens. INSERT nekas utan rätt på den.

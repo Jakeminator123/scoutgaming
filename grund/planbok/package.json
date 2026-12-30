@@ -1,0 +1,21 @@
+{
+  "name": "@scout/grund-planbok",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./regler": "./regler.ts",
+    "./konto": "./konto.ts",
+    "./rapport": "./rapport.ts",
+    "./bocker": "./bocker.ts"
+  },
+  "dependencies": {
+    "@scout/grund-databas": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/grund-konton": "0.0.0",
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
+  }
+}
