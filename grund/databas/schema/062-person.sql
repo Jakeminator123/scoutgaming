@@ -217,6 +217,9 @@ CREATE TRIGGER order_person_follows_dealer BEFORE INSERT ON studio.orders
 -- har dessutom dealerns person som märke, också när den saknas. En scens stillbild får vara omärkt, men har den ett märke är det
 -- dealerns. Argumenten är kolumnerna med filer.
 --
+-- En halv knytning nekas också: en dealer utan person får ingen fil som redan är en persons, och en dealer med person ingen fil
+-- som är en del av en dealer utan. Annars tar raderingen filen och lämnar den andra dealerns namn och övriga filer.
+--
 -- Raden är ibland gjord ur en annan dealers rörelse. Har den dealern en person måste raden ha samma, annars blir kopian kvar.
 --
 -- Paketets rörelser delas av alla och tas aldrig bort. En fil där hör därför aldrig till någon, och en kopia av en dealers
@@ -284,6 +287,19 @@ BEGIN
     RAISE EXCEPTION 'Filens person är inte dealerns' USING ERRCODE = '23514', CONSTRAINT = 'file_person_follows_dealer';
   ELSIF EXISTS (SELECT FROM studio.person_files f WHERE f.asset_id = ANY (files) AND f.person_id <> dealer_person) THEN
     RAISE EXCEPTION 'Filen hör till en annan person' USING ERRCODE = '23514', CONSTRAINT = 'file_has_one_person';
+  ELSIF dealer_person IS NULL AND (
+    -- Dealern saknar person, men filen har en. Scenens stillbild får vara en annan dealers, men aldrig någons underlag eller
+    -- samtycke: scenen töms av raderingen, och dess dealer är orörd.
+    EXISTS (SELECT FROM studio.person_inputs u WHERE u.asset_id = ANY (files))
+    OR EXISTS (SELECT FROM studio.person_consents c WHERE c.document_asset_id = ANY (files))
+    OR TG_TABLE_NAME <> 'scene_versions' AND EXISTS (SELECT FROM studio.person_files f WHERE f.asset_id = ANY (files))
+  ) OR dealer_person IS NOT NULL AND EXISTS (
+    -- Dealern har en person, och filen blir personens. Då får den inte redan vara en del av en dealer utan person.
+    SELECT FROM studio.dealer_files o JOIN studio.dealers d ON d.id = o.dealer_id
+    WHERE o.asset_id = ANY (files) AND o.part <> 'still' AND d.person_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Filen hör till en person, men en dealer som använder den saknar person'
+      USING ERRCODE = '23514', CONSTRAINT = 'file_person_follows_dealer';
   END IF;
   RETURN NEW;
 END $$;
@@ -361,19 +377,33 @@ CREATE TRIGGER person_fits_files BEFORE UPDATE OF person_id ON studio.dealers
 CREATE TRIGGER person_fits_files BEFORE UPDATE OF person_id ON studio.assets
   FOR EACH ROW WHEN (NEW.person_id IS DISTINCT FROM OLD.person_id) EXECUTE FUNCTION studio.dealer_person_fits_files();
 
--- Knytningen är hel vid commit, så ordningen i transaktionen är fri. En märkt fil har samma person som varje dealer den hör
--- till: är dealern utan person svarar raderingen klart, med dealerns namn och publika filer kvar. Och det som är gjort ur
--- dealerns rörelser hör till en dealer med samma person. Den dealern knyts därför före, eller i samma transaktion.
+-- Knytningen är hel vid commit, så ordningen i transaktionen är fri. En fil som är en persons, genom märket, underlaget eller
+-- samtycket, har samma person som varje dealer den hör till: är dealern utan person svarar raderingen klart, med dealerns namn
+-- och publika filer kvar. Argumentet är kolumnen med filen.
+--
+-- För dealern gäller två saker. Det som är gjort ur dealerns rörelser hör till en dealer med samma person. Och en fil som är
+-- en del av en annan dealer blir personens bara om den dealern har samma person. De dealrarna knyts därför före, eller i samma
+-- transaktion. Undantaget är en scen som bara visar filen som stillbild: den töms av raderingen, och dess dealer är orörd.
 CREATE FUNCTION studio.person_link_is_whole() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  new_row CONSTANT jsonb := to_jsonb(NEW);
 BEGIN
-  IF TG_TABLE_NAME = 'assets' THEN
+  IF TG_TABLE_NAME <> 'dealers' THEN
     IF EXISTS (
       SELECT FROM studio.dealer_files f JOIN studio.dealers d ON d.id = f.dealer_id
-      WHERE f.asset_id = NEW.id AND d.person_id IS DISTINCT FROM NEW.person_id
+      WHERE f.asset_id = (new_row ->> TG_ARGV[0])::uuid AND d.person_id IS DISTINCT FROM (new_row ->> 'person_id')::uuid
     ) THEN
       RAISE EXCEPTION 'Filens dealer har inte samma person'
         USING ERRCODE = '23514', CONSTRAINT = 'file_person_follows_dealer';
     END IF;
+  ELSIF EXISTS (
+    SELECT FROM studio.dealer_files mine
+    JOIN studio.dealer_files other ON other.asset_id = mine.asset_id AND other.part <> 'still'
+    JOIN studio.dealers d ON d.id = other.dealer_id
+    WHERE mine.dealer_id = NEW.id AND d.person_id IS DISTINCT FROM NEW.person_id
+  ) THEN
+    RAISE EXCEPTION 'Dealerns fil är en del av en dealer utan samma person'
+      USING ERRCODE = '23514', CONSTRAINT = 'file_person_follows_dealer';
   ELSIF EXISTS (
     SELECT FROM studio.motions m
     JOIN LATERAL (
@@ -395,7 +425,11 @@ END $$;
 CREATE CONSTRAINT TRIGGER person_link_is_whole AFTER UPDATE OF person_id ON studio.dealers DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (NEW.person_id IS DISTINCT FROM OLD.person_id) EXECUTE FUNCTION studio.person_link_is_whole();
 CREATE CONSTRAINT TRIGGER person_link_is_whole AFTER UPDATE OF person_id ON studio.assets DEFERRABLE INITIALLY DEFERRED
-  FOR EACH ROW WHEN (NEW.person_id IS DISTINCT FROM OLD.person_id) EXECUTE FUNCTION studio.person_link_is_whole();
+  FOR EACH ROW WHEN (NEW.person_id IS DISTINCT FROM OLD.person_id) EXECUTE FUNCTION studio.person_link_is_whole('id');
+CREATE CONSTRAINT TRIGGER person_link_is_whole AFTER INSERT ON studio.person_inputs DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION studio.person_link_is_whole('asset_id');
+CREATE CONSTRAINT TRIGGER person_link_is_whole AFTER INSERT ON studio.person_consents DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.document_asset_id IS NOT NULL) EXECUTE FUNCTION studio.person_link_is_whole('document_asset_id');
 
 -- Efter raderingen är det tömda fast. Annars skriver en gammal flik, eller en ändring som väntade på raden, tillbaka namnet, och
 -- nästa anrop svarar klart utan att tömma igen. Raderingen tömmer medan personen är erasing och går därför igenom.

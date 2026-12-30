@@ -18,7 +18,7 @@ const av = ID.konton.scout;
 const TJANSTER = ROLLER.filter((roll): roll is Tjansteroll => roll !== 'migrator');
 const UTANFOR: readonly Tjansteroll[] = ['webb', 'spelserver', 'lasning'];
 /** Transaktionslåsens klasser i 062. */
-const KLASS = { person: 10, dealer: 11 };
+const KLASS = { fil: 9, person: 10, dealer: 11 };
 
 async function medPersoner(t: TestContext) {
   const db = await nyProvdatabas(t);
@@ -235,6 +235,53 @@ test('en beställning eller en docka och dealerns person väntar på varandra, s
     await t.test(`personen före ${vad}, bara med den egna spärren`, async () => {
       await db.admin.query(`ALTER TABLE studio.${tabell} DISABLE TRIGGER only_active_person`);
       await personenForst('COMMIT');
+    });
+  }
+});
+
+test('ett underlag och en dealers rad om samma fil väntar på varandra, så ingen halv knytning sparas', async (t) => {
+  const db = await medPersoner(t);
+  const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
+  const FEL = nekas('file_person_follows_dealer');
+  const underlag = (f: Fragare, fil: string): Promise<void> => laggIn(f, 'studio.person_inputs', { person_id: B.person, kind: 'image', asset_id: fil });
+  const dockan = (f: Fragare, dealer_id: string, fil: string): Promise<unknown> => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${A.dealer}' AND r.version = 1`,
+    { dealer_id, source_asset_id: fil, play_desktop_asset_id: null, play_mobile_asset_id: null });
+  const sparat = async (dealer: string, fil: string): Promise<unknown> => (await las(db.admin,
+    `SELECT (SELECT count(*)::int FROM studio.person_inputs WHERE asset_id = $2) AS underlag,
+       (SELECT count(*)::int FROM studio.dealer_versions WHERE dealer_id = $1) AS rader`, [dealer, fil]))[0];
+  let nr = 900;
+  /** En dealer utan person och en omärkt fil som ingen rad pekar på. */
+  const ny = async (): Promise<[string, string]> => {
+    nr += 3;
+    const [dealer, fil] = [B.id(nr), B.id(nr + 1)];
+    await laggIn(db.admin, 'studio.dealers', { id: dealer, slug: `dealer-${nr}`, label: 'Dealer' });
+    await nyFil(db.admin, fil, 'dockor', null);
+    return [dealer, fil];
+  };
+  for (const avslut of ['COMMIT', 'ROLLBACK'] as const) {
+    const forst = avslut === 'COMMIT';
+    await t.test(`underlaget först, ${avslut}`, async () => {
+      const [dealer, fil] = await ny();
+      await medOppna([arbetare], async (tx) => {
+        await underlag(tx, fil);
+        const raden = utfall(dockan(studio, dealer, fil));
+        await vantarPa(db.admin, KLASS.fil);
+        await tx.query(avslut);
+        assert.deepEqual(await raden, forst ? FEL : 'sparad');
+      });
+      assert.deepEqual(await sparat(dealer, fil), forst ? { underlag: 1, rader: 0 } : { underlag: 0, rader: 1 });
+    });
+    await t.test(`dealerns rad först, ${avslut}`, async () => {
+      const [dealer, fil] = await ny();
+      await medOppna([studio], async (tx) => {
+        await dockan(tx, dealer, fil);
+        const raden = utfall(underlag(arbetare, fil));
+        await vantarPa(db.admin, KLASS.fil);
+        await tx.query(avslut);
+        // Underlaget går in efter väntan och nekas vid sin egen commit, när raden hos dealern syns.
+        assert.deepEqual(await raden, forst ? FEL : 'sparad');
+      });
+      assert.deepEqual(await sparat(dealer, fil), forst ? { underlag: 0, rader: 1 } : { underlag: 1, rader: 0 });
     });
   }
 });

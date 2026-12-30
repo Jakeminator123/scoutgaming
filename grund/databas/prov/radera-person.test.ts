@@ -10,8 +10,8 @@ import { bestallning, jobb, KORS, kop, nekas } from './hjalp-bestallning.ts';
 import { laggIn, scenversion, somFilm } from './hjalp-film.ts';
 import { medOppna } from './hjalp-las.ts';
 import {
-  A, B, bild, borjaRadera, laggInPersoner, nyFil, nyttKop, nyttSpel, nyttTillstand, type Person, type Raderingsrad, radera, skillnad,
-  type Spelnamn, taBortFilerna,
+  A, B, bild, borjaRadera, dealerUtanPerson, laggInPersoner, nyFil, nyttKop, nyttSpel, nyttTillstand, type Person, type Raderingsrad, radera,
+  skillnad, type Spelnamn, taBortFilerna,
 } from './hjalp-person.ts';
 
 const { a: bolagA, b: bolagB, scout } = ID.bolag;
@@ -217,6 +217,40 @@ test('varje sort som är kvar stoppar tömningen var för sig', async (t) => {
   await nyFil(admin, A.id(917), 'personer', A.person, { delete_requested_at: new Date().toISOString(), deleted_at: new Date().toISOString() });
   assert.deepEqual(await radera(arbetare, A), KLAR);
   assert.deepEqual(await lista(admin, 'SELECT id::text AS rad FROM studio.orders WHERE note IS NOT NULL'), [B.bestallning], 'Också den sena dealerns anteckning.');
+});
+
+test('en dealer som knöts ihop med sitt underlag raderas hel: namnet töms först när också de publika filerna är borta', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  await laggInPersoner(db.admin);
+  const [admin, studio, arbetare] = [db.admin, db.som('studio'), db.som('dealerworker')];
+  const ny = await dealerUtanPerson(admin, A, 920, `${A.namn} igen`);
+  const underlag = { person_id: A.person, kind: 'image', asset_id: ny.original };
+  // Bara underlaget: då hade raderingen tagit originalet och svarat klart, med dealerns namn och publika filer kvar.
+  for (const roll of [studio, arbetare]) await assert.rejects(laggIn(roll, 'studio.person_inputs', underlag), nekas('file_person_follows_dealer'));
+  assert.deepEqual(await lista(admin, 'SELECT id::text AS rad FROM studio.person_inputs WHERE asset_id = $1', [ny.original]), []);
+  await medOppna([studio], async (tx) => {
+    await laggIn(tx!, 'studio.person_inputs', underlag);
+    await tx!.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [A.person, ny.dealer]);
+    await tx!.query('COMMIT');
+  });
+
+  const dealerns = [ny.original, ny.dator, ny.telefon].sort();
+  const kvarIVyn = (): Promise<string[]> => lista(admin, `SELECT f.asset_id AS rad FROM studio.person_files f JOIN studio.assets a ON a.id = f.asset_id
+    WHERE f.person_id = $1 AND a.deleted_at IS NULL ORDER BY 1`, [A.person]);
+  const dealern = (): Promise<string[]> => lista(admin, "SELECT concat_ws(' ', label, status) AS rad FROM studio.dealers WHERE id = $1", [ny.dealer]);
+  await borjaRadera(admin, A);
+  assert.deepEqual(await radera(arbetare, A), kvar({ files_left: ANTAL_FILER + dealerns.length }));
+  await taBortFilerna(admin, A);
+  assert.deepEqual(await kvarIVyn(), dealerns, 'Arbetaren hittar dealerns filer i vyn, också de publika.');
+  for (const [plats, fil] of dealerns.entries()) {
+    assert.deepEqual(await radera(arbetare, A), kvar({ files_left: dealerns.length - plats }));
+    assert.deepEqual(await dealern(), [`${A.namn} igen draft`], 'Inget töms så länge en fil är kvar.');
+    await admin.query('UPDATE studio.assets SET delete_requested_at = now(), deleted_at = now() WHERE id = $1', [fil]);
+  }
+  assert.deepEqual(await radera(arbetare, A), KLAR);
+  assert.deepEqual(await dealern(), ['Raderad dealer retired']);
+  assert.deepEqual(await kvarIVyn(), []);
 });
 
 test('en scen utan stillbild hittas genom dockan och genom filmdealern', async (t) => {

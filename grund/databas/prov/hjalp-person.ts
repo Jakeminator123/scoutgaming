@@ -106,6 +106,18 @@ export const nyFil = (fragare: Fragare, id: string, slag: string, person_id: str
   });
 };
 
+/** En dealer utan person, med ett omärkt original och två publika varianter. Tar fyra id:n från nr. */
+export async function dealerUtanPerson(fragare: Fragare, p: Person, nr: number, label = 'Utan person') {
+  const ny = { dealer: p.id(nr), original: p.id(nr + 1), dator: p.id(nr + 2), telefon: p.id(nr + 3) };
+  await laggIn(fragare, 'studio.dealers', { id: ny.dealer, slug: `${p.slug}-u${nr}`, label });
+  await nyFil(fragare, ny.original, 'dockor', null);
+  for (const fil of [ny.dator, ny.telefon]) await nyFil(fragare, fil, 'dockor', null, { store: 'public' });
+  await kopiera(fragare, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, {
+    dealer_id: ny.dealer, source_asset_id: ny.original, play_desktop_asset_id: ny.dator, play_mobile_asset_id: ny.telefon,
+  });
+  return ny;
+}
+
 /** Ett uppladdningstillstånd som har gått ut. Utan en fil med samma id är det en fil som kan ligga i lagret utan rad. */
 export const nyttTillstand = (fragare: Fragare, p: Person, id: string, andrat: Rad = {}): Promise<void> => {
   const sha256 = summa(id);
