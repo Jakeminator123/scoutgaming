@@ -7,6 +7,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./format` | Typerna `Rorelse` och `Spar`, och `Andring`, en ändring i ett recept |
 | `./kontroll` | `provaRorelse` svarar med en lista med brister. En tom lista betyder godkänt |
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
+| `./justera` | `justera` lägger ett recept på en rörelse och svarar med en ny. `toning` säger hur stor del av en ändring som gäller vid en tid |
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
@@ -15,7 +16,15 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 
 **I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
 
-`omvag.ts` söker vägen runt insatsringarna, och `hemvag.ts` hur fort flytten måste vara borta när handen går hem. Båda är interna och används bara av `harled.ts`.
+De här filerna är interna:
+
+| Fil | Gör | Används av |
+|---|---|---|
+| `omvag.ts` | Söker vägen runt insatsringarna. Har också kortets skugga och den mjuka kurvan | `harled.ts` och justeringen |
+| `hemvag.ts` | Söker hur fort flytten måste vara borta när handen går hem. Har också avstånden till skon och mellan händerna | `harled.ts` och `handgrans.ts` |
+| `flytt.ts` | Flyttar en hand i en ruta, med eller utan kortet | `harled.ts` och justeringen |
+| `grepp.ts` | Vilken hand som bär kortet, och hur fri varje arm och blicken är i varje ruta | `justera.ts` |
+| `handgrans.ts` | Prövar en flyttad ruta mot källans | `justera.ts` |
 
 ## Det här gäller
 
@@ -51,6 +60,34 @@ En rörelse med sättet `justerad` bär sina ändringar i `gjordUr.andringar`, s
 - `tid` är sekunder från rörelsens början, från 0 till sista rutan. `varar` är över 0.
 - `flytt` är tre tal, i meter och bordets riktningar.
 - En brist säger ändringens nummer, räknat från 1.
+
+## Så räknas en justering
+
+1. **Bara rutor runt ändringens tid rör sig.** Ändringen är hel vid `tid` och tonas till noll på `varar` sekunder åt varje håll. Den lägsta tiden är 0,2 s.
+2. **Fasta rutor är källans.** Armen (hand och armbåge) ligger fast i första och sista rutan, i handbytet, och där handen tar eller lämnar kortet. Den ligger också fast så länge handen rör ett kort eller en marker som den inte bär. Rör båda händerna kortet ligger båda fast. Blicken ligger fast i första rutan, sista rutan och handbytet.
+3. **Friheten växer mjukt** på 0,25 s från närmaste fasta ruta åt varje håll. Ligger rutan vid ändringens tid fast görs inget alls.
+4. **Kortet följer bara med handen som bär det.** Det är vänster hand från skon till handbytet och höger därifrån till landningen. I ett överlapp är det höger till landningen och vänster med nästa kort. Dealerns kort 2 bär vänster hand hela vägen. En marker följer aldrig med. Ett kort som `synligt` säger inte syns räknas som borta, också när rutan har kvar det: det följer ingen hand, håller ingen hand fast och tar aldrig emot.
+5. **Handled, fingrar och kort flyttas lika långt, och armbågen halva vägen.** Når armen längre än i källan följer axlarna med.
+6. **Tar något emot krymper hela ändringen**, lika mycket i alla rutor. Ändringarna läggs på i listans ordning, och en ny rör aldrig en tidigare.
+7. **Blicken flyttar `g`.** Med `huvud` följer `hv` och `hvSen` med i samma förhållande. Utan `huvud`, när källan saknar båda, skrivs källans blick in som `hv`. Annars vrids huvudet ändå.
+8. **Ändras ingen ruta är svaret källan själv**, så `ny === kalla` säger att inget hände. Mindre än 0,1 mm räknas som inget.
+
+En justerad källa, ett bord med en annan form och ett recept som `provaRorelse` nekar ger ett fel i klartext. Receptet sparas som det begärdes, inte som det blev.
+
+| Gräns | Tal | Varifrån |
+|---|---|---|
+| Handen mot filten, bara över filten | 6 mm | Skattat |
+| Handen mot skon | 2 cm | `hemvag.ts` |
+| Händerna mot varandra | 3 cm | `hemvag.ts` |
+| Kortet mot platsens egen ring, och ett kort lägre än 1 cm mot alla ringar | `friRadie` | Bordets mått, som i `omvag.ts` |
+| Kortet mot filten | Aldrig under | Kortets eget mått |
+| Axlarna följer med | Högst 8 cm | Skattat |
+| Armbågen böjs, från rak arm | Högst 150 grader | casinos editor |
+| Armbågen mot linjen mellan axeln och handleden, på hela vägen från källans läge. Annars slår armen runt på en ruta | Hälften av källans avstånd | casinos editor |
+| Handen rör ett kort eller en marker | 15 mm | Skattat |
+| Kortaste toningen, och tiden till fri | 0,2 s och 0,25 s | Skattat |
+
+Går källan själv närmare än gränsen gäller källans värde. Kortet räknas i full storlek, eftersom rörelsen inte säger sin skala. Hur det blev på en docka mäts av `matJustering` i `innehall/rigg`.
 
 ## Så går vägarna mellan filmerna
 

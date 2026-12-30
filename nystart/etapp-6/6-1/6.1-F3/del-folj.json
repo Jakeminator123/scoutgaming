@@ -1,0 +1,48 @@
+{
+  "filer": [
+    "grund/publicering/lagring/folj.ts",
+    "grund/publicering/index.ts",
+    "grund/publicering/prov/folj.test.ts",
+    "grund/publicering/prov/folj-samtidigt.test.ts",
+    "grund/publicering/prov/rader/folj.ts",
+    "grund/publicering/prov/dorr.test.ts",
+    "grund/publicering/prov/behorighet.test.ts"
+  ],
+  "prov": {
+    "fall": 231,
+    "grona": 231,
+    "roda": [],
+    "forklaring": "Hela grund/publicering, med den andra delens ändringar i arbetskopian. 27 av dem är nya här: 21 i folj.test.ts och 6 i folj-samtidigt.test.ts. De gamla repona gav inga fall."
+  },
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form: gröna",
+    "node verktyg/prov.ts grund/publicering: 231 av 231 gröna",
+    "node prov/databas/kor.ts grund/publicering: 231 av 231 gröna i 18 filer. En tidigare körning hade ett rött: provet av taket hade för få rader för att nå det. Antalet rader i provet rättades"
+  ],
+  "sett_falla": [
+    "37 brott, ett i taget, i en kopia utanför arbetskopian. Vart och ett fällde minst ett prov i de två nya filerna. Provet av taket kördes bara för de tre första brotten, eftersom det tar lång tid",
+    "Behörigheten: fel rätt i båda dörrarna, och utan nejet till den som inte är Scout",
+    "Urvalet: borttagna spel med, äldre versioner med, ett spel på samma nummer med, ett högre nummer släppt förbi",
+    "Låsen: osorterade lås, ingen omläsning under låsen, ett tillkommet bolag släppt förbi",
+    "Nyckeln: ingen upprepning, samma nyckel för alla begäran, fel scennummer eller fel scen godtagen, bara spelens nuvarande version genomsökt, ingen ON CONFLICT",
+    "Beviset: ej godkänd, spärrad, okänt nummer, fel slag, en annan scen, valtBordsform satt och trasiga bordsformer",
+    "Bordet: bara det ena av de två borden läst, formen inte jämförd, valet inte sparat, bordet utan form godtaget, och samma prövning för docka som för film",
+    "Raden: byta tider, tom bakgrund, numret räknat från pekaren, fel ord och ett extra fält i journalen"
+  ],
+  "avvikelser": [
+    "Samma nyckel med en annan scen ger nyckel_anvand bara när ett av spelen från den första begäran också har haft den andra scenen. Annars räknas det som en ny begäran, och den andra scenens spel följer. Nycklarna är räknade per spel, och en sökning i alla bolags spel hade krävts för att se det. Planens tabell säger nyckel_anvand utan villkor. Inget skrivs dubbelt",
+    "En begäran som inte gav något spel en ny version lämnar inget spår. Skickas den igen prövas den som ny, och upprepad är false",
+    "Formen på bordsformer prövas alltid, också för docka och stillbild. Ett tomt objekt räcker då. En nyckel som inte är i gemener ger ogiltigt",
+    "Svaret vid en upprepning har spelet som det är nu, som publiceraVersion, men versionen och bordBytt från den första gången. Ett spel som har tagits bort sedan dess står kvar i svaret"
+  ],
+  "till_hopsattningen": [
+    "Inga delade filer utanför grund/publicering är ändrade av den här delen. Ingen ny felkod och inget nytt beroende",
+    "Datorn är lastad: grund/publicering tog omkring tre minuter med vart och ett av de två kommandona",
+    "Raderna i LAS-MIG.md och i dörrarna är den andra delens. De två första avvikelserna här bör stå med där, om de inte redan gör det"
+  ],
+  "till_ledaren": [
+    "Dealerlåset är inte byggt. När det finns (5.1 PR 5a) ska Lägg ut ta det ensamt, efter bolagens lås och före scenversionen, alltså innan foljScenen anropas. Platsen står som en kommentar i foljScenen. Till dess kan ett bolag som väljer scenen för första gången i samma stund bli kvar på den förra versionen",
+    "Lägg ut behöver därför ta bolagens lås själv innan den skriver scenversionen. foljScenen tar dem igen utan att vänta. Bolagen ska låsas i id-ordning, och det ska ske före den första prövningen av rätten i samma transaktion",
+    "Lägg ut ska svara på inaktuell genom att börja om i en ny transaktion: läsa spelen och formerna igen och försöka en gång till med samma nyckel"
+  ]
+}

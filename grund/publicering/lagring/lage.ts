@@ -1,4 +1,4 @@
-// Öppna och pausa ett spel.
+// Öppna och pausa ett spel. Ett nytt spel kan också öppnas av publiceringen, som då skriver läget med sparaLage.
 import type { Aktor } from '@scout/grund-bolag';
 import type { Tx } from '@scout/grund-databas';
 import { PubliceringsFel } from '../fel.ts';
@@ -29,7 +29,13 @@ export async function sattLage(
   if (lage === 'live' && scoutsPaus && vem !== 'scout') throw new PubliceringsFel('scout_paus');
   if (lage === spel.lage && (lage === 'live' || scoutsPaus || spel.pausadAv === vem)) return spel;
 
-  const pausadAv = lage === 'paused' ? vem : null;
+  return sparaLage(tx, aktor, spel, lage, lage === 'paused' ? vem : null, requestId);
+}
+
+/** Skriver läget och raden i journalen. Prövar inget: anroparen har redan avgjort att läget får bytas. */
+export function sparaLage(
+  tx: Tx, aktor: Aktor, spel: Spel, lage: 'live' | 'paused', pausadAv: Spel['pausadAv'], requestId: string,
+): Promise<Spel> {
   return sparaSpel(tx, aktor, spel, { lage, pausadAv }, {
     handling: lage === 'live' ? 'game.opened' : 'game.paused',
     detalj: { lage: { fran: spel.lage, till: lage }, pausadAv: { fran: spel.pausadAv, till: pausadAv } },

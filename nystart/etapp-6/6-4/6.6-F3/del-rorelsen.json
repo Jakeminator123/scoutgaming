@@ -1,0 +1,54 @@
+{
+  "filer": [
+    "innehall/rorelser/justera.ts",
+    "innehall/rorelser/flytt.ts",
+    "innehall/rorelser/grepp.ts",
+    "innehall/rorelser/handgrans.ts",
+    "innehall/rorelser/harled.ts",
+    "innehall/rorelser/hemvag.ts",
+    "innehall/rorelser/omvag.ts",
+    "innehall/rorelser/prov/justera.test.ts",
+    "innehall/rorelser/package.json",
+    "innehall/rorelser/LAS-MIG.md"
+  ],
+  "prov": { "fall": 181, "grona": 181, "roda": [] },
+  "kommandon": [
+    "npm run typer: utan fel",
+    "npm run lint: utan fel",
+    "npm run granser: utan fel",
+    "npm run form: utan fel",
+    "node verktyg/repo.ts: utan fel",
+    "node verktyg/prov.ts innehall/rorelser: 181 av 181 gröna, varav 18 nya",
+    "49 brott lades in ett i taget i justera.ts, grepp.ts, handgrans.ts och flytt.ts, med node --test på provfilen. 48 gav minst ett rött prov. Ett gav inget (handen som dröjer vid det lagda kortet när spåret har gått över till nästa kort). Det fick ett eget prov, som är rött när regeln tas bort. Koden är återställd",
+    "Engångsjämförelse: flyttaKort ger samma JSON som före flytten av flyttad() för 392 av 392 kort. Skriptet är borttaget",
+    "Hela npm run kontroll är inte körd"
+  ],
+  "andrade_rader": {
+    "innehall/rorelser/package.json": ["\"./justera\": \"./justera.ts\" sist i exports"],
+    "innehall/rorelser/harled.ts": ["flyttad(), plus, mellan, avstand och Tre är flyttade till flytt.ts och hämtas därifrån"],
+    "innehall/rorelser/hemvag.ts": ["MELLAN_HANDERNA, FRAN_SKON och mellanHanderna släpps ut. franSkon ligger utanför sokHemvag och tar utanfor som argument. Samma räkning"],
+    "innehall/rorelser/omvag.ts": ["MARGINAL och OVER_INSATSEN släpps ut"]
+  },
+  "avvikelser": [
+    "Friheten är produkten av två toningar: från närmaste fasta ruta före och närmaste efter. En faktor för varje fast ruta i en lång rad skulle göra kurvan brantare än 0,25 s.",
+    "Ligger rutan närmast ändringens tid fast görs inget alls. Annars rör sig bara rutorna bredvid, och med en lång varar nästan hela flytten.",
+    "En ändring som inte flyttar någon ruta 0,1 mm räknas som ingen, så att ny === kalla också gäller när något tar emot direkt.",
+    "En gräns utöver planen: kortet i handen går aldrig ned i filten. Ett lutat kort når filten före fingrarna.",
+    "Ett kort som spåret säger inte syns räknas inte som något handen rör. En kortbunt i bord räknas som ett tjockt kort, och alla andra saker som en stapel marker.",
+    "Kortet räknas i full storlek mot ringarna och i greppet, eftersom rörelsen inte säger sin skala. För de mindre korten till hand 3 och 4 stannar handen lite tidigare än den behöver.",
+    "Den egna ringen gäller på alla höjder, som i omvag.ts, men bara till och med landningen. Nästa kort ur skon hör till en annan plats.",
+    "Provfilen är 444 rader mot planens 240, eftersom varje regel har ett prov som faller."
+  ],
+  "till_hopsattningen": [
+    "Dörren är @scout/innehall-rorelser/justera med justera och toning, med signaturerna i planen.",
+    "toning är bara det receptet ber om. Fasta rutor och gränser syns först i rörelsen som justera svarar med.",
+    "matJustering ska ta rutan med Math.round(tid * bilderPerSekund), samma som justera använder för att se om armen är fast.",
+    "innehall/rorelser/prov/provspar.ts är oförändrad."
+  ],
+  "till_ledaren": [
+    "Vänster hand som drar kortet ur skon är själv närmare skon än 2 cm i de första rutorna. En ändring mot skon strax efter att kortet har lämnat den stoppas därför helt, eftersom andelen är lika i alla rutor. Det är mätt på de påhittade spåren. Pröva det på riktiga rörelser i 6.6-1.",
+    "Handen rakt ut från kroppen stannar oftast på axlarnas 8 cm, före skon och ringarna. Talet är skattat, och ägaren bör få prova det i 6.6-1.",
+    "En ändring tog 5 till 20 ms på de påhittade spåren, och upp till 160 ms när något tar emot, mätt på en lastad dator. Drag i 6.6-1 bör räkna högst en gång per bild på skärmen.",
+    "Inget behövdes ur 6.6-F2. Inga nya beroenden och ingen ändring i granser.json."
+  ]
+}

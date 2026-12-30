@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 2,
+      "fil": "grund/konton/LAS-MIG.md (stycket Förarbetet) och kommentaren vid skyddad i grund/konton/skydd.ts",
+      "vad": "Dörren säger att domänens nyckel avgör när två samtidiga anrop har gjort varsitt förarbete, men inte att förlorarens fil bara städas om gor kastar eller svarar med ett nej. Svarar gor 200 med vinnarens svar sparas transaktionen, och då ligger förlorarens fil kvar utan rad i databasen och utan rad i loggen. Så är repots vanliga form byggd: samma nyckel ger samma svar. Varningen står bara i kvittona, som den som bygger 6.1-4 inte läser i dörren.",
+      "bevis": "Provat med en tillfällig rutt mot PGlite, nu borttagen: två överlappande anrop med samma nyckel, där gor gör INSERT ... ON CONFLICT DO NOTHING och svarar 200 med den sparade raden. Efteråt låg fil-1 och fil-2 i lagret, bara fil-2 stod i databasen, och loggen hade 0 rader. Samma form finns i grund/publicering/lagring/skapa.ts rad 1 och 42. Provet 'två samtidiga med samma nyckel' täcker bara fallet där förloraren får 409.",
+      "forslag": "Lägg en mening i LAS-MIG.md och i dörrens kommentar: den som förlorar på nyckeln måste få ett nej ur gor, annars städas inte dess fil. Ingen kod behöver ändras."
+    },
+    {
+      "id": "G2",
+      "allvar": 1,
+      "fil": "grund/konton/skydd.ts (catch i skyddad) och grund/konton/LAS-MIG.md, punkt 3 i Förarbetet",
+      "vad": "Taket begränsar inte hur många gånger ett förarbete som faller får köras. Försöket lämnas tillbaka varje gång, så en inloggad kan starta det tunga arbetet hur många gånger som helst. För gor var det billigt, men förarbetet är till för det som tar tid. Det följer planen, och ingen rutt använder det än, men dörren säger inte att taket saknar verkan här.",
+      "bevis": "Provat med en tillfällig rutt, nu borttagen: tak 'inbjudan' (fem i timmen) och ett förarbete som alltid kastar. 20 anrop i rad gav 20 körda förarbeten och 20 svar 503, aldrig 429.",
+      "forslag": "Skriv i LAS-MIG.md att taket bara räknar det som lyckas, och att ett dyrt förarbete därför behöver en egen gräns. Låt ledaren avgöra om ett förarbete som faller i stället ska räknas, innan den första rutten med tak använder det."
+    }
+  ]
+}

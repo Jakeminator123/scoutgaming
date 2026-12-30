@@ -8,7 +8,8 @@
     "./kontroll": "./kontroll.ts",
     "./figur": "./figur/index.ts",
     "./baka": "./baka.ts",
-    "./bakfil": "./bakfil.ts"
+    "./bakfil": "./bakfil.ts",
+    "./matjustering": "./matjustering.ts"
   },
   "dependencies": {
     "@scout/innehall-bord": "0.0.0",

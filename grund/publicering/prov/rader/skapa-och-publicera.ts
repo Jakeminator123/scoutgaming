@@ -30,4 +30,9 @@ export const RADER: readonly Behorighetsrad[] = [
     namn: 'publiceraVersion', handling: 'game.published', svar, medSpel: true,
     gor: (tx, aktor, val) => publiceraVersion(tx, aktor, publicering(val)),
   },
+  {
+    // Vyn Utvecklare publicerar i bolag A men öppnar inget där. Spelet är redan öppet, så administratören får en rad.
+    namn: 'publiceraVersion, öppna', handling: 'game.published', svar: { ...svar, utvecklare: 'nekad' }, medSpel: true,
+    gor: (tx, aktor, val) => publiceraVersion(tx, aktor, publicering({ ...val, oppna: true })),
+  },
 ];

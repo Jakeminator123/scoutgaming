@@ -25,6 +25,33 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till 
 - En ny rätt skrivs i `Ratt` och i matrisen i `roller.ts`. Leder den till att någon blir administratör, eller kostar den pengar hos en leverantör som `jobb.kopa`, står den också i `BARA_ADMIN`.
 - Tabellerna är `identity.accounts`, `account_logins`, `account_tokens`, `sessions` och `login_attempts`.
 
+## Förarbetet
+
+En skrivande rutt kan ge `skyddad()` ett `forarbete`: arbete som tar tid, till exempel att pröva och spara en bild. Det körs efter behörigheten men utan öppen transaktion, och `gor` får värdet som `a.forarbetat`.
+
+```ts
+skyddad(app, { slag: 'skriv', yta, indata, redan, forarbete: async (a) => ({ varde, stada }) }, gor)
+```
+
+1. Rätten och kroppen prövas. En nekad startar aldrig förarbetet. I bolagets yta är det bara sessionen som prövas här, och `redan` prövar resten.
+2. `redan` letar i en läsande transaktion efter svaret på samma begäran. Finns det går det ut direkt, utan förarbete och utan att ett försök räknas.
+3. Försöket räknas, och sedan körs förarbetet. Faller det lämnas försöket tillbaka, så taket räknar bara det som lyckas.
+4. Transaktionen öppnas och aktören läses om före `gor`, utan lås. Har något ändrats är svaret `ej_inloggad`. `gor` måste ändå anropa `lasOmAktor()` efter sina egna lås. `a.nu` i `gor` är läst efter förarbetet.
+5. Blev inget sparat körs `stada`, när transaktionen är stängd. Faller städningen blir det en egen rad i loggen, och svaret är det första felet.
+
+- **Förarbetet rör aldrig pengar och skriver aldrig i databasen.** Det får ingen transaktion. Behöver det läsa en rad gör rutten det på ytans egen pool, och söker på kontot.
+- **`redan` söker på kontot och nyckeln, aldrig bara på nyckeln.** Annars får ett konto ett annat kontos svar. Har rutten inget att leta efter står det `null`.
+- **Gäller rutten ett bolag prövar `redan` först rätten,** med `bolagBakom` eller `kravBehorighet` ur `@scout/grund-bolag`. Sedan söker den på bolaget, kontot och nyckeln. `skyddad()` läser aldrig medlemskapet, så utan prövningen får en avstängd medlem det sparade svaret, och den som saknar rätten startar förarbetet. `redan` är därför aldrig `null` i en sådan rutt. `gor` prövar rätten en gång till. Provet ligger i `grund/bolag/prov/forarbete.test.ts`.
+- **Den som förlorar på nyckeln måste få ett nej ur `gor`.** Två samtidiga anrop med samma nyckel kan båda göra förarbetet. Svarar `gor` 200 med vinnarens svar sparas transaktionen, och då ligger förlorarens fil kvar utan rad i databasen och utan rad i loggen.
+- **Ett dyrt förarbete har en egen gräns.** Ett förarbete som faller räknas inte mot taket och går att starta hur många gånger som helst.
+- **Det som läggs upp får en egen adress per anrop,** så att städningen aldrig tar någon annans fil.
+- **`stada` lämnas tillsammans med värdet och går inte att utelämna.** Den som inte lade upp något skriver `null`.
+- **Förarbetet och städningen har egna tidsgränser.** `skyddad()` avbryter dem inte.
+- **Kastar förarbetet halvvägs städar det själv.** Då finns inget att lämna över.
+- **Efter en commit städas aldrig något.** Är det okänt om den gick igenom står *ostädat* i loggen. Dör processen städas inget, och ingen rad skrivs.
+
+`oppen()`, läsande rutter och spelserverns kanal har inget förarbete. Det inre ligger i `forarbete.ts`, som bara `skydd.ts` läser.
+
 ## Låsordningen
 
 **Kontot låses alltid före dess session, och ingen tar en session ensamt och väntar sedan på ett konto.** Aktörens konto låses delat före målkontot.
@@ -55,7 +82,8 @@ De går bara nedåt, så att `import/no-cycle` är grön:
 6. `forsok`
 7. `app`
 8. `lank`
-9. `skydd`, `kanal`, `inloggning` och de andra flödena
+9. `forarbete`
+10. `skydd`, `kanal`, `inloggning` och de andra flödena
 
 `kanal.ts` läser aldrig `app.ts`, `forsok.ts` eller `lank.ts`.
 

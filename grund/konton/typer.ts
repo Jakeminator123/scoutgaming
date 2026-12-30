@@ -108,6 +108,20 @@ export type Svar = { readonly status: number };
 export type Rutt = (begaran: Request, sammanhang: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export type Sidutfall<Y extends Yta, T> = { aktor: AktorFor<Y>; data: T } | { nej: 'logga_in' | 'nekad' | 'fel' };
 
+// Förarbetet: det som körs före transaktionen --------------------------------------------------------------------
+
+/** stada tar bort det som förarbetet lade upp. null: det lade inte upp något. */
+export type Forarbetat<F> = { readonly varde: F; readonly stada: (() => Promise<void>) | null };
+/** Samma anrop som gor får, utan transaktion. */
+export type Forarbetsanrop<A, I> = Omit<Anrop<A, I>, 'tx'>;
+/** Bara skyddad() tar det, och bara för en skrivande rutt. Reglerna står vid skyddad(). */
+export type KravMedForarbete<Y extends Yta, I, F> = Krav<Y, I> & {
+  slag: 'skriv';
+  /** Letar i en läsande transaktion efter svaret på samma begäran. null som värde: rutten har inget att leta efter. */
+  redan: ((a: Anrop<AktorFor<Y>, I>) => Promise<Svar | null>) | null;
+  forarbete: (a: Forarbetsanrop<AktorFor<Y>, I>) => Promise<Forarbetat<F>>;
+};
+
 // Konton och journalen -------------------------------------------------------------------------------------------
 
 /** klart: personen har valt ett lösenord. */
