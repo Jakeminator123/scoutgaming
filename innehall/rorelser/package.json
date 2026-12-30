@@ -10,6 +10,7 @@
     "./paket/format": "./paket/format.ts",
     "./paket/lista": "./paket/lista.ts",
     "./paket/kvitto": "./paket/kvitto.ts",
+    "./paket/graf": "./paket/graf.ts",
     "./paket/spar": "./paket/spar.ts"
   },
   "dependencies": {
