@@ -1,0 +1,24 @@
+{
+  "kontroll": "npm run kontroll: grön (typer, lint, gränser, form och prov). Hela sviten: 156 fall, 155 gröna, 0 röda, 1 överhoppat. Det överhoppade är det tillåtna undantaget när ingen basgren är känd.",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)",
+  "prov": { "filer": 8, "fall": 62 },
+  "rader": 2022,
+  "syns": "Inget syns för ägaren. node verktyg/prov.ts innehall kördes tre gånger med samma svar: 62 gröna, 0 röda, 0 överhoppade. Dörrarna är provade med ett anrop från visning/scen3d i en tillfällig kopia utanför repot, som är borttagen. Typer, gränser och form gick igenom, och anropet gick att packa för webbläsaren utan något från Node. En hel scen med bordets riktiga versioner godkänns, och samma scen med en person nekas. Alla hörn på de 320 kort som kan ligga ute samtidigt syns i kamerans bild, och vägen till bilden och tillbaka ger samma punkt. ta-in.ts går inte att nå utifrån.",
+  "rattat": [
+    "innehall/bord/ta-in.ts läste kameran ur LIVE i table-live.ts och inte ur produktion/dealerkamera.ts, som games visar scenen med. Kommandot sa därför Inget skiljer mot den gamla kopian, fast kameran är en annan där. Nu läses rätt fil. Mot den gamla kopian visas brännvidden, bildens mitt och att kameran är flyttad 3 m bakåt. Mot 4819a13 skiljer inget.",
+    "innehall/bord/prov/ta-in.test.ts: ett nytt prov för kameran."
+  ],
+  "kvar": [
+    "Kontrollen av scenen jämför inte versionerna och bordets form med talen i matt.ts och platser.ts. Det hör till provaScen i F7.",
+    "Flyttar games kameran bakåt igen säger ta-in.ts till, men formatet har inget fält för det. Då behövs ett nytt fält i Kamera, eller en omräknad höjd och ett läge."
+  ],
+  "till_ledaren": [
+    "Leveransen är större än gränsen på 1 500 rader: 2 022 nya och 10 strukna, utan package-lock.json och kvittona. 839 av de nya är prov. Fördelat: bord 1 588, bakgrunder 225, scener 208 och granser.json 1. Planens regel att flytta scener till F7 räcker inte. Inget är borttaget. Förslag: godkänn storleken, eller dela i två PR:er, först bord och sedan bakgrunder och scener. granser.json och package-lock.json delas då likadant.",
+    "Ändringen i granser.json är nio strukna rader i vantar: format.ts, kontroll.ts och prov för innehall/bakgrunder, innehall/bord och innehall/scener. Raden innehall/scener/lagring.ts är nu sist och har inget komma efter sig. Inget är tillagt.",
+    "package-lock.json har bara rader för de tre nya paketen.",
+    "Talen som skiljer mellan de två kopiorna av games är bara kamerans. De står i del-matten.json. Där är 2,85 m avståndet längs golvet. Games skriver 3 m längs kamerans blick, och det är talet ta-in.ts visar.",
+    "Korten i hand 3 och 4 har storleken 0,65, inte 0,7 som planen räknade med. Ägaren bör få se det i PR 2b.",
+    "Namnkontrollen: 0 hårda och 0 mjuka träffar.",
+    "Byggarnas punkter till ledaren i del-matten.json, del-korten.json och del-scenen.json gäller fortfarande."
+  ]
+}

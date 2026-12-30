@@ -137,14 +137,8 @@
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
   "vantar": [
-    "innehall/bakgrunder/format.ts",
-    "innehall/bakgrunder/kontroll.ts",
     "innehall/bakgrunder/lagring.ts",
-    "innehall/bakgrunder/prov",
-    "innehall/bord/format.ts",
-    "innehall/bord/kontroll.ts",
     "innehall/bord/lagring.ts",
-    "innehall/bord/prov",
     "innehall/dockor/format.ts",
     "innehall/dockor/kontroll.ts",
     "innehall/dockor/lagring.ts",
@@ -169,10 +163,7 @@
     "innehall/rorelsescheman/kontroll.ts",
     "innehall/rorelsescheman/lagring.ts",
     "innehall/rorelsescheman/prov",
-    "innehall/scener/format.ts",
-    "innehall/scener/kontroll.ts",
     "innehall/scener/lagring.ts",
-    "innehall/scener/prov",
     "spel/blackjack/klient",
     "spel/blackjack/spelbord"
   ],

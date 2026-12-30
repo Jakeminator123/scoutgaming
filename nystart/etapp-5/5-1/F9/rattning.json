@@ -1,0 +1,34 @@
+{
+  "fynd": 11,
+  "atgardade": [
+    { "id": "granser:granser-01", "hur": "filadress nekar blob, så en scen och en bakgrund i biblioteket tar bara en väg på den egna sidan eller https. Nytt prov: en scen med blob i dockans fil, bakgrunden och stillbilden ger tre brister. LAS-MIG.md i bakgrunder och scener säger att en fil i fliken aldrig sparas." },
+    { "id": "granser:granser-02", "hur": "Bara ofarliga tecken släpps igenom. https kräver värd och väg. Inloggning, fråga (?) och # nekas. Reglerna skrivs som ett mönster, och URL.canParse prövar https-adressen. Alla fallen ur fyndet står i provet." },
+    { "id": "granser:granser-03", "hur": "Versionen ur games måste vara giv- och ett nummer. Annars stannar kommandot innan något skrivs, och felet visar inte texten. Nytt prov med ett namn, med kod och med en radbrytning." },
+    { "id": "granser:granser-04", "hur": "riggversion, mattversion och platsversion prövas som id. format.ts och LAS-MIG.md säger att de aldrig bär ett namn på en person. Nytt prov, som också godkänner dagens egna versioner." },
+    { "id": "granser:granser-05", "hur": "Läsaren startas med --permission och får bara läsa den tillfälliga kopian. Nytt prov: att läsa utanför, att skriva och att starta ett program nekas. Kommentaren säger det som gäller: Windows lägger själv till användarnamn och sökvägar i miljön, och nätet spärras inte." },
+    { "id": "granser:granser-06", "hur": "Fältet kalla är borta ur Bordsmatt och MATT. Källan står i en kommentar i matt.ts, som inte följer med till webbläsaren." },
+    { "id": "kod:K1", "hur": "Ett rum bär vridning och spegling. Rum och platt bild bär oskärpa och ljus: riktningen mot det starkaste ljuset, dess andel, ljuset bakom dealern mot det framför, och nivån. Det är samma fyra tal som casinos scen räknar fram ur rum.json. Null betyder studions vanliga ljus. Nya prov för varje fält. Alla 20 rum i casinos register gick igenom kontrollen med sina egna värden, utom andelen som sattes till 0,1 (prövat utanför repot)." },
+    { "id": "kod:K2", "hur": "Sökningen håller casinos 3 mm luft från varje kort i hand 3 och 4 till andra rader, skon, glidplattan, slasken, skärkortet och filtens kant. Nytt prov för luften. Storleken på korten i hand 3 och 4 blev 0,6 i stället för 0,65. Lägena är omskrivna med --skriv och heter giv-2-ccf75a79. Mot games 4819a13 skiljer inget." },
+    { "id": "kod:K3", "hur": "Nya prov för vriden rad, annan storlek, ny version, saknad och dubbel plats, och för kommandot med och utan --skriv mot en kopia av mappen, med slutkoderna." },
+    { "id": "kod:K4", "hur": "En okänd flagga och mer än en mapp ger samma mening som när mappen saknas, med slutkod 2. En mapp som inte är games ger meningen Mappen är inte games och vilken del som saknas. Båda är provade." },
+    { "id": "kod:K5", "hur": "Koden i F9 är rätt och är inte ändrad. Punkten står under kvar_for_ledaren." }
+  ],
+  "avvisade": [],
+  "andrat_mot_planen": [
+    "Bordsmatt har inget fält kalla.",
+    "Bakgrundsvisning har fyra fält till: oskarpa och ljus för rum och platt bild, vridning och speglad för rum. Typen Bildljus är ny i ./format.",
+    "Korten i hand 3 och 4 har storleken 0,6. Planen räknade med 0,7, och de tidigare kvittona säger 0,65. Talen i del-korten.json gäller sökningen utan luft. Avståndet från första kortet till den egna ringen är nu 60 till 287 mm."
+  ],
+  "kvar_for_ledaren": [
+    "Fixturen i etapp 4 går inte igenom formatet: bordet har filt-1 som färg och form-1 som form, och bakgrundernas ljus är ett tomt objekt. Den ska få en riktig färg, formen halvcirkel och ljus null eller alla fyra delarna, i samma leverans som databasfilen 060. Annars faller F7.",
+    "Databasens tabell för bakgrunder har kolumnerna light och horizon. Vridning, spegling, oskärpa och ljusstyrka behöver också en plats i fil 060. Kolumnen light är obligatorisk, men ljuset får vara null i formatet.",
+    "PR 3a: startinnehållet räknar om ljuset i casinos rum.json till de fyra talen. Casinos scenen/manifest.ts (roomLightOf) gör samma räkning. Det som svävar i luften, neonblinket och filmerna i rummen följer inte med.",
+    "Egna filer i fliken (3b) visas utan att gå genom kontrollen, eftersom den nu bara godkänner sparade filer.",
+    "F5: riggens version skrivs som ett id och får aldrig bära ett namn på en person. Kontrollen ser inte om ett ord är ett namn.",
+    "PR 2b: ägaren bör få se att korten i hand 3 och 4 är 0,6 av full storlek, omkring 38 gånger 53 mm.",
+    "Leveransen är över gränsen på 1 500 rader, vilket hopsattning.json redan säger. Rättningen lade till omkring 200 rader, mest prov."
+  ],
+  "prov_som_kan_falla": "Elva tillfälliga fel i en kopia utanför repot, ett i taget, bland dem de sex ur K3. Alla gav minst ett rött prov. Ett tolfte, luften mot filtens kant i sökningen, hann inte köras klart. Lägena som är utskrivna prövas mot kanten i platser.test.ts.",
+  "kontroll": "npm run kontroll: grön. 168 fall, 167 gröna, 0 röda, 1 överhoppat (det tillåtna när ingen basgren är känd).",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)."
+}

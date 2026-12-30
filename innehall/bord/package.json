@@ -1,0 +1,13 @@
+{
+  "name": "@scout/innehall-bord",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./format": "./format.ts",
+    "./matt": "./matt.ts",
+    "./geometri": "./geometri.ts",
+    "./platser": "./platser.ts",
+    "./kontroll": "./kontroll.ts"
+  }
+}

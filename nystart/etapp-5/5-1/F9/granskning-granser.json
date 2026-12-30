@@ -1,0 +1,52 @@
+{
+  "fynd": [
+    {
+      "id": "granser-01",
+      "allvar": 3,
+      "fil": "innehall/bakgrunder/kontroll.ts",
+      "vad": "En hel scen och en bakgrund i biblioteket godkänns med blob-adresser, alltså filer som bara finns i en flik. scenytan.md rad 73 säger att filen i Prova GLB aldrig är ett värde i en scen, och innehall/scener/format.ts säger att scenen går ut till spelaren. Samma filadress används för allt (rad 45, scener/kontroll.ts rad 18 och 26), så kontrollen kan inte skilja en provad fil från en sparad. Byggaren har valt det med flit, men kvittot säger inte att det krockar med målbilden.",
+      "bevis": "Kört: provaBordsscen med blob-adress i dealer.fil, bakgrund.bild och stillbild gav en tom lista. filadress('blob:') utan något efter godkänns också. Inget prov för scenen nämner blob.",
+      "forslag": "Neka blob i filadress, så att en scen och en bakgrund i biblioteket bara tar en egen väg eller https. Behöver studions prov i fliken blob får den en egen kontroll som aldrig används när något sparas eller läggs ut. Lägg till ett prov där en scen med blob nekas."
+    },
+    {
+      "id": "granser-02",
+      "allvar": 2,
+      "fil": "innehall/bakgrunder/kontroll.ts",
+      "vad": "Kommentaren på rad 41 till 43 lovar att en adress aldrig kan bära kod. filadress godkänner citattecken, parenteser, vinkelparenteser och nolltecken, och https utan värd. Den godkänner också inloggning och nyckel i adressen, och adressen går ut till spelaren.",
+      "bevis": "Kört, alla godkända: /a\");x:url(\"//b, https://\"><script>, /\\u0000a, https://?, https://#, https://user:losen@h.example/a och https://h.example/a?token=hemlig. Den första bryter sig ur url(\"...\") om den skrivs i en stilmall. Ingen kod använder adressen än.",
+      "forslag": "Tolka https-adresser med new URL och kräv värd, tomt användarnamn och tomt lösenord. Neka citattecken, parenteser, vinkelparenteser och styrtecken. Avgör om en fråga (?) alls behövs; annars nekas den. Lägg fallen i provet om adresser."
+    },
+    {
+      "id": "granser-03",
+      "allvar": 2,
+      "fil": "innehall/bord/ta-in.ts",
+      "vad": "Versionens namn är den enda text som hämtas ur games, och den skrivs oprövad in i platser.ts, som är publik. Ett personnamn eller ett citattecken i källans version följer med, det ena som en läcka och det andra som kod. Dagens värde är ofarligt, men kommandot är gjort för att köras igen varje gång games ändras, och games har personnamn i sina id:n.",
+      "bevis": "Kört mot en tillfällig kopia av games där bara versionen byttes till giv- följt av ett påhittat för- och efternamn, med --skriv till en kopia av platser.ts: namnet stod sedan i PLATSVERSION. medLagen med ett citattecken i versionen gav en rad med körbar kod efter strängen. Raderna är 76 (läses), 166 och 183 (skrivs).",
+      "forslag": "Pröva versionen i lagenUr mot en snäv form, till exempel giv- och siffror, och kasta annars. Eller hämta inte texten alls: skriv ett eget fast ord och avtrycket. Lägg till ett prov."
+    },
+    {
+      "id": "granser-04",
+      "allvar": 2,
+      "fil": "innehall/scener/format.ts",
+      "vad": "riggversion är fri text på högst 80 tecken och går ut till spelaren, i samma format som lovar att aldrig bära en person. Games har riggar för enskilda personer, så ett namn är troligt där. mattversion och platsversion är också fri text. Kontrollen nekar ett fält som heter person men släpper igenom namnet i ett annat fält.",
+      "bevis": "Kört: provaBordsscen med riggversion som ett påhittat för- och efternamn med e-postadress gav en tom lista. Rad 26 i scener/kontroll.ts använder text(80). Dagens egna versioner, bord-1 och giv-2-f3fa120e, klarar redan regeln för id.",
+      "forslag": "Använd id i stället för text(80) för riggversion, mattversion och platsversion. En ny rigg är fortfarande bara ett nytt värde. Skriv i LAS-MIG.md att versionen aldrig bär ett namn. Id-regeln stoppar inte ett namn med små bokstäver, så det måste också stå i uppdraget till F5."
+    },
+    {
+      "id": "granser-05",
+      "allvar": 2,
+      "fil": "innehall/bord/ta-in.ts",
+      "vad": "Kommentaren på rad 87 säger att koden ur games inte får se datorns miljö. På Windows får den ändå användarnamn, hemmapp och sökvägar, och den kan läsa och skriva var som helst på datorn. Koden är ägarens egen, så risken är liten, men löftet stämmer inte.",
+      "bevis": "Kört mot en tillfällig kopia av games med en extra rad: processen läste en fil i arbetskopian, skrev en fil utanför den tillfälliga mappen och såg bland annat USERNAME, USERPROFILE och PATH. Kommandot svarade Inget skiljer. Den nuvarande läsaren gick igenom med kod 0 när Node startades med --permission och --allow-fs-read för bara kopians mapp.",
+      "forslag": "Starta läsaren med --permission och --allow-fs-read=<kopian>. Rätta kommentaren så att den säger det som gäller."
+    },
+    {
+      "id": "granser-06",
+      "allvar": 1,
+      "fil": "innehall/bord/matt.ts",
+      "vad": "Källans commit och filvägar i ägarens andra repo ligger som ett värde i MATT och följer därför med till spelarens webbläsare när måtten används där. Det är ingen hemlighet, eftersom samma text redan står i planen, men spelaren behöver den inte.",
+      "bevis": "MATT.kalla, rad 12, skrevs ut vid körning. geometri.ts importerar hela MATT, och paketets dörr ./matt är gjord för webbläsaren enligt LAS-MIG.md.",
+      "forslag": "Flytta källan till en kommentar i matt.ts, eller till en egen konstant som bara ta-in.ts läser."
+    }
+  ]
+}

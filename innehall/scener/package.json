@@ -1,0 +1,14 @@
+{
+  "name": "@scout/innehall-scener",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./format": "./format.ts",
+    "./kontroll": "./kontroll.ts"
+  },
+  "dependencies": {
+    "@scout/innehall-bakgrunder": "0.0.0",
+    "@scout/innehall-bord": "0.0.0"
+  }
+}
