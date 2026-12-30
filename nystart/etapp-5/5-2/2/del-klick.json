@@ -1,0 +1,44 @@
+{
+  "filer": ["prov/klick/startat/sidan/lobbyn.ts", "prov/klick/startat/sidan/start.test.ts", "prov/klick/LAS-MIG.md"],
+  "prov": {
+    "fall": 22,
+    "grona": 22,
+    "roda": [],
+    "nya": 3,
+    "kommandon": [
+      "node verktyg/prov.ts prov/klick/startat/sidan: 22 av 22 gröna",
+      "npm run typer, npm run lint, npm run granser och npm run form: inga fel",
+      "node verktyg/prov.ts prov/klick/startprogram: 11 av 11 gröna"
+    ],
+    "tid": "2 min 13 s för hela mappen, med datorns processor full av andra byggen. En tidigare körning under samma last tog 3 min 12 s. Köraren avbryter efter 4 minuter i CI. Hela jobbet klick-sidan tog 1 min 59 s på main före ändringen. De tre nya fallen tog 0,2, 20,7 och 2,5 s här",
+    "roda_under_vagen": [
+      "Avbrutna hämtningar när Chrome går vidare räknades som fel. De sållas nu bort med koden net::ERR_ABORTED, allt annat fäller",
+      "Chrome frågade efter en ikon på provets egen inloggningssida och fick 404. Sidan har nu en egen ikon",
+      "Bygget föll en gång på webbens typfiler, troligen för att någon annan skrev i samma mapp .next. Grönt vid nästa körning",
+      "Fallet om stängningen föll i två körningar. I den första hade en annan start tagit och lämnat portar i 4440 till 4449 under provet, i den andra föll en jämförelse av antal, troligen de tillfälliga mapparna. Båda är delade med andra arbetskopior. Grönt i den sista hela körningen"
+    ],
+    "kan_falla": "Med fel språk på ett spelbord och en annan spelare inloggad föll fall 2 och 3 på rätt rad. brister provades mot en för liten knapp, en för bred sida och en felfri sida. Allt är återställt"
+  },
+  "avvikelser": [
+    "Fall 2 går en gång genom lobbyn i en Chrome och mäter varje skärm i både 1280 och 390 px, i stället för två varv. Det sparar tid i CI",
+    "Fallet om den tomma lobbyn läser svaren med fetch och öppnar inte Chrome",
+    "Chrome får spelarens kakor ur ett svar som provet lägger in på en påhittad adress, för sidan för inloggning finns inte i den här arbetskopian"
+  ],
+  "andrade_rader_i_start_test_ts": [
+    "Filens första rad: 'och lobbyn, med en enda start' i stället för 'en enda start och utan webbläsare'",
+    "Importen av node:test tar också typen TestContext",
+    "Tre nya importer: typen Locator ur playwright-core, oppnaSida ur ../../webblasare.ts, och fem namn ur ./lobbyn.ts",
+    "const igang = await startaAllt(), och raden efter plockar ut samma fyra namn ur igang",
+    "Ett nytt block mellan fallet om fel lösenord och fallet om stängningen: iChrome, enRad, utanAvbrutna och de tre fallen. Inga andra rader är ändrade"
+  ],
+  "till_hopsattningen": [
+    "Skärmbilder av den fyllda lobbyn: const igang = await startaAllt(), sedan await laggUtSpelen(igang) ur prov/klick/startat/sidan/lobbyn.ts. En gång per databas. Före anropet är lobbyn tom. loggaInSpelaren(sida, igang) ger huvudet med namn och saldo",
+    "Adresser att visa: /lobby, /lobby?bolag=provbolaget, /lobby?bolag=provbolaget&bord=kvallsbordet och /provbolaget",
+    "Kör inget annat bygge av webben samtidigt i arbetskopian",
+    "Provet är skrivet mot skärmarna som de såg ut vid körningen. Ändras rollen eller namnet på Ditt val, eller orden i texter/spelare/lobby.ts, ska provet följa med"
+  ],
+  "till_ledaren": [
+    "Fallet om stängningen i start.test.ts jämför portar och tillfälliga mappar för hela datorn. Det faller när en annan arbetskopia startar eller stänger sitt startprogram samtidigt. I CI går bara en start. Kan göras säkrare genom att bara följa den egna startens portar och mapp",
+    "När inloggningssidan finns kan loggaInSpelaren bytas mot den riktiga sidan"
+  ]
+}

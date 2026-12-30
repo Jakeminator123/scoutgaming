@@ -1,0 +1,58 @@
+{
+  "filer": [
+    "ytor/webb/app/lobby/page.tsx",
+    "ytor/webb/app/lobby/lobbyskal.tsx",
+    "ytor/webb/app/lobby/steg.tsx",
+    "ytor/webb/app/lobby/last-steg.tsx",
+    "ytor/webb/app/lobby/bolagslista.tsx",
+    "ytor/webb/app/lobby/spelbordslista.tsx",
+    "ytor/webb/app/lobby/ditt-val.tsx",
+    "ytor/webb/app/[bolag]/page.tsx",
+    "ytor/webb/delar/spelkort.tsx",
+    "ytor/webb/delar/spelbild.tsx",
+    "ytor/webb/delar/bildton.ts",
+    "ytor/webb/delar/prov/bildton.test.ts",
+    "ytor/webb/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 1,
+    "grona": 1,
+    "roda": [],
+    "kommandon": [
+      "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: inga fel",
+      "node verktyg/prov.ts ytor/webb: 92 fall, 91 gröna, 1 rött. Det röda är visning.test.ts och hör inte till den här delens prov, se till_hopsattningen",
+      "Inte körda här: npm run kontroll, npm run bygg och klickproven"
+    ],
+    "kan_falla": "Med toner bara mellan 0 och 89 grader föll bildton.test.ts. Återställt",
+    "i_webblasaren": [
+      "next dev på port 4571 mot en egen databas, i fyra lägen: tom, fylld med klickprovets utläggning, med stoppad databas och helt utan inställningar",
+      "Mätt med klickprovets brister: ingen sidrullning och ingen tryckyta under 44 px. Fylld lobby i 320, 390, 844 x 390, 1280 och 1366 px, tom i 320, 390 och 1366, fel i 320, 390, 844 x 390 och 1366, utan inställningar i 390 och 1366. Alla lägen har inte mätts i alla bredder",
+      "Dubbel textstorlek i 320 px: ingen sidrullning",
+      "Ett klick på ett spelbord behåller fokus och rullning. Konsolen var tom, utom 404 för en okänd adress och serverns egen felrad i utvecklingsläget",
+      "/lobby och /provbolaget utan inställningar: 200 och Lobbyn är inte öppen än. Fel form på bolaget: 404",
+      "I bolagets egen lobby står inget annat bolag i svaret"
+    ]
+  },
+  "avvikelser": [
+    "Ditt val visas i Scouts lobby när ett spelbolag är valt, och i bolagets egen lobby först när ett spelbord är valt. En ruta utan något val säger ingenting",
+    "Börja om visas bara när det finns något annat att välja. Med ett enda bolag och ett enda bord hade knappen inte gjort något",
+    "Till startsidan visas inte i en tom lobby hos ett bolag, för den leder till Scouts sida. Vid fel och stängd lobby är bolagets namn inte känt, och då har sidan Scouts märke och länken",
+    "Ditt val ligger kvar nederst bara när fönstret är minst 40 rem högt. Annars hade det täckt korten",
+    "Rubriken på ett långt bolagsnamn är mindre än den stora rubriken, så att den ryms på en telefon",
+    "Flikens namn läser samma svar som sidan, en gång per anrop, genom cache ur react. Utan det hade 404 fått fel namn i fliken",
+    "Låset i det låsta steget är ritat i last-steg.tsx, för utseendets ikoner har inget lås och får inte ändras i leveransen",
+    "Kortens bild skiljer sig bara i rummets färg. Bordet är alltid grönt"
+  ],
+  "till_hopsattningen": [
+    "RÖTT: ytor/webb/app/visning/prov/visning.test.ts, första fallet. Provet läser hela delar/ och fäller spelare.ts, spelarhuvud.tsx och spelkort.tsx, som läser grund enligt planen. Ingen del äger provet. Samma förslag som i del-huvud.json: följ visningens egna importer in i delar/, i flera led",
+    "Klickprovet ska köras om: del-klick.json gäller skärmarna som de såg ut vid den körningen",
+    "En tom fil med namnet console.log(x)) ligger i repots rot, ospårad. Den kommer inte från ett kommando i den här delen, så den är kvar. Ta bort den före committen",
+    "Orden kort.spel i texter/spelare/lobby.ts används inte: Spelkort får inte speltypen enligt planens signatur",
+    "Skärmbilder till ägarens granskare är tagna av den tomma och den fyllda lobbyn, i 390 och 1366 px, och ligger i ledets bildmapp utanför repot"
+  ],
+  "till_ledaren": [
+    "Ingen dörr saknas i grund/, och inga nya beroenden behövs",
+    "Ett lås i visning/utseende/ikoner.ts hade ersatt det ritade i last-steg.tsx",
+    "Kommentaren i app/layout.tsx säger att sökmotorer släpps in när lobbyn finns. LAS-MIG.md säger nu att ägaren öppnar för dem. Kommentaren kan rättas av den som äger filen"
+  ]
+}

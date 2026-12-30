@@ -39,9 +39,9 @@ export default oppenSida('/', ({ sprak }) => {
             <p className="mx-auto mt-5 max-w-lg text-lg text-pretty text-svag sm:mt-6 lg:mx-0 2xl:text-xl liggande:mt-3 liggande:text-base">
               {ord.ingress}
             </p>
-            {/* Knapparna öppnas när /lobby och /logga-in finns. */}
+            {/* Logga in öppnas när inloggningen finns. */}
             <div className="mt-6 flex flex-wrap justify-center gap-3 sm:mt-8 lg:justify-start liggande:mt-3 liggande:justify-start liggande:gap-2">
-              <Lankknapp href="/lobby" slag="primar" storlek="stor" rund kommer sprak={sprak} className="max-sm:w-full max-sm:max-w-56 liggande:min-h-11 liggande:px-4">
+              <Lankknapp href="/lobby" slag="primar" storlek="stor" rund className="max-sm:w-full max-sm:max-w-56 liggande:min-h-11 liggande:px-4">
                 {ord.spela}
               </Lankknapp>
               <Lankknapp href="/logga-in" storlek="stor" rund kommer sprak={sprak} className="max-sm:w-full max-sm:max-w-56 liggande:min-h-11 liggande:px-4">

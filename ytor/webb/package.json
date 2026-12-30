@@ -12,16 +12,16 @@
     "typer": "next typegen && tsc"
   },
   "dependencies": {
+    "@scout/grund-bolag": "0.0.0",
     "@scout/grund-databas": "0.0.0",
     "@scout/grund-ingress": "0.0.0",
     "@scout/grund-konton": "0.0.0",
+    "@scout/grund-planbok": "0.0.0",
+    "@scout/grund-publicering": "0.0.0",
     "@scout/visning-utseende": "0.0.0",
     "@tailwindcss/postcss": "4.3.3",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
-  },
-  "devDependencies": {
-    "@scout/grund-bolag": "0.0.0"
   }
 }

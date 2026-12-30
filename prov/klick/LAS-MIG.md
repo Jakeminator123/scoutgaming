@@ -6,14 +6,21 @@ Startprogrammet, provsidan, provdockan och de prov som behöver något startat. 
 
 ```
 npm ci
-node prov/klick/start.ts
+node prov/klick/start.ts --med-spel
 ```
 
-Efter någon minut skrivs adressen, oftast `http://localhost:4440`, och två konton med användarnamn och lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen. Med `--utan-bygge` startar det som redan är byggt.
+Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbyernas adresser och två konton med användarnamn och lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen.
+
+| Flagga | Gör |
+|---|---|
+| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Utan den är lobbyn tom |
+| `--utan-bygge` | Startar det som redan är byggt |
 
 | Adress | Då händer |
 |---|---|
 | `/` och `/visning` | Som på webben |
+| `/lobby` | Lobbyn, utan konto: välj spelbolag och spelbord |
+| `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/api/halsa` | Säger `klar: true` |
 | `/chef` | Skickar till *Inloggningen öppnar snart*, tills sidan för inloggning finns |
 | `/spelbolag` | Som `/chef`, men för spelbolagets konto |
@@ -109,14 +116,18 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona och fördelaren framför dem |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona, spelen och fördelaren framför dem |
+| `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
+| `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
+
+**Bara en fil får starta allt.** Två starter samtidigt bygger webben två gånger i samma mapp. Ett prov som behöver den startade webben är därför ett fall i `start.test.ts`, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 

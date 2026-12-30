@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { UPPTAGNA } from '@scout/grund-bolag/slug';
 import { scoutHarRatt, type Vy } from '@scout/grund-konton/regler';
-import { LANKVAG, SIDOR, type Sidrad } from '../sidor.ts';
+import { finns, LANKVAG, lobbyadress, SIDOR, type Sidrad, type Sidvag } from '../sidor.ts';
 
 const APP = join(import.meta.dirname, '../app');
 const RADER: readonly Sidrad[] = SIDOR;
@@ -19,8 +19,8 @@ const sidfiler = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   });
 
 test('varje sida har en rad, och varje rad har en sida utom den som kommer senare', () => {
-  const finns = RADER.filter(({ kommer }) => !kommer).map(({ vag }) => vag);
-  assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), finns.sort());
+  const klara = RADER.filter(({ kommer }) => !kommer).map(({ vag }) => vag);
+  assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), klara.sort());
   assert.equal(new Set(RADER.map(({ vag }) => vag)).size, RADER.length);
   for (const { vag } of RADER.filter(({ kommer }) => kommer)) assert.ok(!sidfiler.some((fil) => fil.vag === vag), `${vag} finns: ta bort kommer`);
   assert.deepEqual(RADER.find(({ vag }) => vag === LANKVAG)?.sok, ['t']);
@@ -53,4 +53,16 @@ test('inget bolag kan heta som en adress som webben redan har', () => {
   const forsta = RADER.map(({ vag }) => vag.split('/')[1]!).filter((led) => led !== '' && !led.startsWith('['));
   assert.ok(mappar.includes('api') && forsta.includes('chef'));
   for (const led of new Set([...mappar, ...forsta])) assert.ok(UPPTAGNA.includes(led), `${led} saknas i UPPTAGNA`);
+});
+
+test('bolagets lobby är ett eget första led, aldrig en sida som webben redan har eller en trasig adress', () => {
+  assert.equal(lobbyadress('provbolaget'), '/provbolaget');
+  for (const slug of [...UPPTAGNA, '', 'Provbolaget', 'prov/bolaget', '../chef', '/prov.example', 'prov bolaget', 'prov?bord=x', 'a'.repeat(64)]) {
+    assert.throws(() => lobbyadress(slug), RangeError, slug);
+  }
+});
+
+test('bara en sida som har en fil räknas som färdig, så att ingen länk leder till en som inte finns', () => {
+  for (const { vag } of SIDOR) assert.equal(finns(vag), sidfiler.some((fil) => fil.vag === vag), vag);
+  assert.equal(finns('/okand' as Sidvag), false);
 });

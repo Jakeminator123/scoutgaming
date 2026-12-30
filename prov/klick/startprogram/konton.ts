@@ -35,7 +35,8 @@ export async function skapaProvkonton(db: Adresser): Promise<readonly Provkonto[
 
 // Inre -----------------------------------------------------------------------------------------------------------
 
-async function medPool(adress: string, ca: string, arbete: (pool: Databaspool) => Promise<void>): Promise<void> {
+/** Nekar en adress som inte är den egna datorns. */
+export async function medPool(adress: string, ca: string, arbete: (pool: Databaspool) => Promise<void>): Promise<void> {
   const pool = skapaPool({ adress: kravEgenDator(adress), ca, max: 2, namn: 'startprogram' });
   try {
     await arbete(pool);
