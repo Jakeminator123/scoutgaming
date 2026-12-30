@@ -1,0 +1,47 @@
+{
+  "fynd": 6,
+  "atgardade": [
+    {
+      "id": "granser:G1",
+      "hur": "Regeln står nu vid skyddad() i skydd.ts och i LAS-MIG.md: den som förlorar på nyckeln måste få ett nej ur gor, annars ligger förlorarens fil kvar utan rad i databasen och i loggen. Ingen kod är ändrad, och inget nytt prov: regeln gäller ruttens egen gor"
+    },
+    {
+      "id": "granser:G2",
+      "hur": "Båda ställena säger att taket bara räknar det som lyckas, och att ett dyrt förarbete därför har en egen gräns. Om ett förarbete som faller ska räknas avgör ledaren, se kvar_for_ledaren"
+    },
+    {
+      "id": "kod:K1",
+      "hur": "Regeln och förbehållet står vid skyddad() och i LAS-MIG.md: gäller rutten ett bolag prövar redan först rätten med bolagBakom eller kravBehorighet, söker på bolaget, kontot och nyckeln, och är aldrig null. Ny provfil grund/bolag/prov/forarbete.test.ts: läsaren får 403 och ett annat bolags administratör 404 utan att förarbetet startar, ett konto i två bolag får aldrig det andra bolagets svar, en avstängd medlem får varken svaret eller ett nytt förarbete, och stängs medlemmen av under förarbetet nekar gor och filen städas. Behörigheten i skyddad() är inte ändrad: provet visar att regeln håller i en rutt som följer den, inte att en rutt som glömmer den stoppas"
+    },
+    {
+      "id": "kod:K2",
+      "hur": "Ett SakertFel ur städningen lämnas som det är, så loggraden har dess kod och stack. Nytt prov med ett säkert fel, ett fel med kod och ett utan"
+    },
+    {
+      "id": "kod:K3",
+      "hur": "Nytt prov där databasen inte svarar när försöket ska lämnas tillbaka: samma nej, och filen städad en gång. Städfelets kod krävs i provet för K2"
+    },
+    {
+      "id": "kod:K4",
+      "hur": "gor får app.nu() läst efter förarbetet. redan och förarbetet får tiden då begäran kom, och en rutt utan förarbete är som förut. Nytt prov där klockan går tio minuter i förarbetet"
+    }
+  ],
+  "avvisade": [],
+  "sett_falla": "Sex brott, ett i taget, som alla gav rött i rätt prov: det säkra felet tappas i loggen, koden alltid OKAND, felet när försöket lämnas tillbaka fångas inte, den gamla tiden till gor, och i bolagsprovets egen rutt redan utan prövning och sökning utan bolaget. Filerna är återställda",
+  "andrade_filer": [
+    "grund/konton/forarbete.ts: utanText",
+    "grund/konton/skydd.ts: kommentaren vid skyddad, och nu i kor",
+    "grund/konton/LAS-MIG.md: stycket Förarbetet",
+    "grund/konton/prov/forarbete.test.ts: tre nya prov, en krok i provets pool och en kommentar",
+    "grund/bolag/prov/forarbete.test.ts: ny, ett prov",
+    "nystart/etapp-6/6-1/6.1-F2/plan.md: ett stycke om ändringarna"
+  ],
+  "kvar_for_ledaren": [
+    "Avgör innan den första rutten har både tak och förarbete: ska ett förarbete som faller räknas mot taket? I dag lämnas försöket tillbaka, som planen säger, och då begränsar taket inte hur ofta det tunga arbetet startas",
+    "Granska varje rutt med förarbete mot två regler som koden inte kan pröva: redan prövar rätten i bolaget före sökningen, och en krock på nyckeln blir ett nej ur gor. Det gäller 6.1-4 och 6.3-F5",
+    "plan-6-1 avsnitt 5 säger 'skyddad(app, { …, forarbete: (a) => Promise<F> }, gor)'. Koden har forarbete: (a) => Promise<{ varde: F, stada: (() => Promise<void>) | null }>, och redan är ett obligatoriskt fält: en funktion eller null",
+    "Två slags filer kan bli kvar utan rad i databasen: efter en process som dör, och när det är okänt om commit gick igenom. Raderingen i 6.3 behöver veta om det"
+  ],
+  "kontroll": "npm run kontroll kördes inte som helhet, enligt ledarens avgörande för ledet. Kört från repots rot, alla med kod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts grund/konton (236 av 236), node verktyg/prov.ts grund/bolag (112 av 112), node prov/databas/kor.ts grund/konton grund/bolag grund/databas (585 prov i 54 filer), node verktyg/prov.ts ytor/webb (92 av 92). node verktyg/prov.ts verktyg kördes inte: varken granser.json eller en kontroll är ändrad. CI kör hela sviten på PR:en",
+  "bygg": "npm run bygg: gick igenom (kod 0)"
+}
