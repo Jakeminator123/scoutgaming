@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 import type { Ruta } from '../format.ts';
-import { foljerTeckenregeln, rutaUr, type Sedda } from './format.ts';
+import { foljerTeckenregeln, rutaUr, type Sedda, type Slag } from './format.ts';
 
 /** Det som behövs för att peka ut en film i ett fel. */
 export type Filmpekare = { readonly sha256: string; readonly kategori: string; readonly fran: string; readonly till: string };
@@ -48,8 +48,8 @@ export type Paketfilm = Filmpekare & {
   readonly start?: number;
 };
 
-/** `mal` finns när ställningen är ett lagt kort. */
-export type Paketpos = { readonly bild: number; readonly mal?: { readonly plats: Plats; readonly hand: HandNr; readonly kort: number } };
+/** `mal` finns när ställningen är ett lagt kort. Dealerns kort har bara `kort`. */
+export type Paketpos = { readonly bild: number; readonly mal?: { readonly plats?: Plats; readonly hand?: HandNr; readonly kort: number } };
 
 export type Paketpost = { readonly ruta: Ruta; readonly synlig: boolean };
 
@@ -63,6 +63,8 @@ export type Paket = {
   /** Manifestets `antal`, och längden på varje lista i manifestet. */
   readonly antal: Readonly<Record<string, number>>;
   readonly langder: Readonly<Record<string, number>>;
+  /** Nycklarna i `antal` vars värde inte är ett heltal från 0, med värdets slag. Värdet självt lämnas. */
+  readonly antalOtolkat: Readonly<Record<string, Slag>>;
   /** I manifestets ordning. */
   readonly filmer: readonly Paketfilm[];
   readonly poser: ReadonlyMap<string, Paketpos>;
@@ -140,15 +142,32 @@ async function lasJson(rot: string, fil: string): Promise<{ innehall: unknown; a
   }
 }
 
-/** Raderna i en packad textfil, en i taget. Pipeline gör att ett fel i läsningen eller uppackningen når den som anropar. */
-async function varjeRad(sokvag: string, gor: (rad: string) => void): Promise<void> {
-  const packaUpp = createGunzip();
+/** `uppackat` är byte i hela filen, och `rad` är tecken i en rad. */
+export type Spargranser = { readonly uppackat: number; readonly rad: number };
+
+/** Säkerhetstak, så att en trasig fil inte fyller minnet. De är satta med god marginal och är inga tal ur ett paket. */
+export const SPARGRANSER: Spargranser = { uppackat: 256 * 1024 * 1024, rad: 64 * 1024 };
+
+/**
+ * Raderna i en packad textfil, en i taget. Pipeline gör att ett fel i läsningen eller uppackningen når den som anropar.
+ * Gränserna prövas för varje bit som packas upp, också mot raden som inte har slutat än.
+ */
+export async function varjeRad(sokvag: string, gor: (rad: string) => void, granser: Spargranser = SPARGRANSER): Promise<void> {
+  // Större bitar än förvalet på 16 KiB: varje bit är en väntan, och ett helt spår blir annars långsamt.
+  const packaUpp = createGunzip({ chunkSize: 256 * 1024 });
   packaUpp.setEncoding('utf8');
   await pipeline(createReadStream(sokvag), packaUpp, async (text: AsyncIterable<string>) => {
     let rest = '';
+    let uppackat = 0;
+    let klara = 0;
     for await (const bit of text) {
+      uppackat += Buffer.byteLength(bit);
+      if (uppackat > granser.uppackat) throw new Paketfel(`Spåret är större än ${granser.uppackat} byte uppackat.`);
       const rader = (rest + bit).split('\n');
+      const lang = rader.findIndex((ett) => ett.length > granser.rad);
+      if (lang >= 0) throw new Paketfel(`Rad ${klara + lang + 1} i spåret är längre än ${granser.rad} tecken.`);
       rest = rader.pop()!;
+      klara += rader.length;
       rader.forEach(gor);
     }
     gor(rest);
@@ -212,6 +231,11 @@ function lasPoser(poses: unknown, a3s: unknown, spar: Paket['spar']): Paket['pos
       continue;
     }
     const { plats, hand, kort } = post(lagt, `${vad}: kortet`);
+    // Dealerns kort har varken plats eller hand. Finns bara det ena är uppgiften trasig, och nekas nedan.
+    if ((plats ?? hand ?? null) === null) {
+      poser.set(namn, { bild: bild as number, mal: { kort: minstEtt(kort, `${vad}: kortets nummer`) } });
+      continue;
+    }
     if (minstEtt(plats, `${vad}: platsen`) > 7 || minstEtt(hand, `${vad}: handen`) > 4) throw new Paketfel(`${vad}: platsen eller handen finns inte på bordet.`);
     poser.set(namn, { bild: bild as number, mal: { plats: plats as Plats, hand: hand as HandNr, kort: minstEtt(kort, `${vad}: kortets nummer`) } });
   }
@@ -291,6 +315,27 @@ function lasKamera(v: unknown): Paket['kamera'] {
   };
 }
 
+function slagAv(v: unknown): Slag {
+  if (v === null) return 'tomt';
+  if (Array.isArray(v)) return 'lista';
+  if (typeof v === 'object') return 'post';
+  if (typeof v === 'boolean') return 'ja-nej';
+  return typeof v === 'string' ? 'text' : 'tal';
+}
+
+/** Manifestets egna antal. Ett värde som inte är ett antal stoppar bara när nyckeln är en av manifestets listor. */
+function lasAntal(manifest: Post): Pick<Paket, 'antal' | 'antalOtolkat' | 'langder'> {
+  const langder = Object.fromEntries(Object.entries(manifest).flatMap(([namn, v]) => (Array.isArray(v) ? [[namn, v.length] as const] : [])));
+  const alla = Object.entries(post(manifest['antal'], 'Manifestets antal')).map(([namn, v]) => [kod(namn, 'Ett namn i manifestets antal'), v] as const);
+  const otolkade = alla.filter(([, v]) => !arHeltal(v));
+  if (otolkade.some(([namn]) => Object.hasOwn(langder, namn))) throw new Paketfel('Manifestets antal för en av dess listor är inte ett heltal från 0.');
+  return {
+    antal: Object.fromEntries(alla.flatMap(([namn, v]) => (arHeltal(v) ? [[namn, v] as const] : []))),
+    antalOtolkat: Object.fromEntries(otolkade.map(([namn, v]) => [namn, slagAv(v)])),
+    langder,
+  };
+}
+
 type Manifest = { readonly innehall: Post; readonly avtryck: string };
 
 async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest): Promise<Paket> {
@@ -305,10 +350,7 @@ async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest
     version: krav(manifest['version'], (v): v is string => typeof v === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(v), 'Manifestets version'),
     bilderPerSekund: minstEtt(manifest['fps'], 'Manifestets bildfrekvens'),
     bild: { bredd: minstEtt(manifest['bredd'], 'Manifestets bildbredd'), hojd: minstEtt(manifest['hojd'], 'Manifestets bildhöjd') },
-    antal: Object.fromEntries(
-      Object.entries(post(manifest['antal'], 'Manifestets antal')).map(([namn, n]) => [kod(namn, 'Ett namn i manifestets antal'), antalet(n, 'Ett tal i manifestets antal')]),
-    ),
-    langder: Object.fromEntries(Object.entries(manifest).flatMap(([namn, v]) => (Array.isArray(v) ? [[namn, v.length] as const] : []))),
+    ...lasAntal(manifest),
     filmer: await lasFilmer(manifest['filmer'], rot, lasBilder(filmer, delar!.innehall), poser),
     poser,
     ...sparet,

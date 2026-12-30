@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { MATT } from '@scout/innehall-bord/matt';
 import { ankarversion, foljerTeckenregeln, rutavtryck, rutaUr, type Sedda } from '../paket/format.ts';
-import { filavtryck, lasPaket, Paketfel } from '../paket/las.ts';
+import { filavtryck, lasPaket, Paketfel, SPARGRANSER, varjeRad } from '../paket/las.ts';
 import { FILMER, minipaket, type Andring } from './minipaket.ts';
 import { helGiv, kallkort } from './provspar.ts';
 
@@ -154,6 +155,8 @@ test('uppgifter som inte går ihop, och ord utanför teckenregeln, nekas', async
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[1].kategori = `${HEMLIGT} å`) }, /^Film 2 i manifestet: kategorin/);
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[1].sha256 = HEMLIGT) }, /^Film 2 i manifestet: avtrycket/);
   await nekas(t, { filer: ({ manifest }) => void (manifest.antal[`${HEMLIGT} å`] = 1) }, /antal/);
+  await nekas(t, { filer: ({ manifest }) => void (manifest.antal[`${HEMLIGT} å`] = HEMLIGT) }, /^Ett namn i manifestets antal/);
+  for (const varde of [HEMLIGT, null, 1.5, -1]) await nekas(t, { filer: ({ manifest }) => void (manifest.antal.filmer = varde) }, /antal för en av dess listor/);
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[1].rutor += 1) }, /antalet rutor/);
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[1].sha256 = manifest.filmer[0].sha256) }, /samma avtryck/);
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[0].till = HEMLIGT) }, /finns inte i underlaget/);
@@ -161,4 +164,49 @@ test('uppgifter som inte går ihop, och ord utanför teckenregeln, nekas', async
   await nekas(t, { filer: ({ manifest }) => void (manifest.filmer[4].start += 1) }, /andra bilder än filmen/);
   await nekas(t, { filer: ({ rorelser }) => void (rorelser.poses['A1'] = 99_999) }, /saknar post i spåret/);
   await nekas(t, { filer: ({ rorelser }) => void (rorelser.a3s['A3P2C1'].plats = 8) }, /finns inte på bordet/);
+  const kortet = (andra: (kort: Record<string, unknown>) => void): Andring => ({ filer: ({ rorelser }) => andra(rorelser.a3s['A3P2C1']) });
+  await nekas(t, kortet((kort) => void delete kort['hand']), /^Ställning \d+: handen saknas/);
+  await nekas(t, kortet((kort) => void delete kort['plats']), /^Ställning \d+: platsen saknas/);
+  await nekas(t, kortet((kort) => { for (const falt of ['plats', 'hand', 'kort']) delete kort[falt]; }), /^Ställning \d+: kortets nummer saknas/);
+});
+
+/** Lägger till packad text sist i spåret. Hopfogade gzip-delar är en fil. */
+const laggTill = (...delar: Buffer[]) => (mapp: string): void => {
+  const fil = join(mapp, 'underlag', 'rorelser.ndjson.gz');
+  writeFileSync(fil, Buffer.concat([readFileSync(fil), ...delar]));
+};
+
+test('en för lång rad i spåret nekas, med och utan radslut', async (t) => {
+  // Bara blanksteg: utan gränsen hoppas raden över som tom.
+  const blank = (langd: number): string => ' '.repeat(langd);
+  for (const slut of ['\n', '']) await nekas(t, {}, /^Rad \d+ i spåret är längre än \d+ tecken/, laggTill(gzipSync(blank(SPARGRANSER.rad + 1) + slut)));
+  const mapp = minipaket(t);
+  laggTill(gzipSync(`${blank(SPARGRANSER.rad)}\n${blank(SPARGRANSER.rad)}`))(mapp);
+  assert.ok((await lasPaket(mapp)).spar.size > 0, 'precis på gränsen går igenom');
+});
+
+test('gränserna i varjeRad: precis på går igenom, ett tecken över nekas, och en rad utan slut stoppar tidigt', async (t) => {
+  const mapp = mkdtempSync(join(tmpdir(), 'rader-'));
+  t.after(() => rmSync(mapp, { recursive: true, force: true }));
+  const fil = join(mapp, 'rader.gz');
+  const las = async (text: string, uppackat: number, rad: number): Promise<string[]> => {
+    writeFileSync(fil, gzipSync(text));
+    const rader: string[] = [];
+    await varjeRad(fil, (ett) => rader.push(ett), { uppackat, rad });
+    return rader;
+  };
+  const nej = (mening: RegExp) => (fel: unknown): boolean => fel instanceof Paketfel && mening.test(fel.message);
+  // Å är två byte uppackat men ett tecken i raden.
+  const text = 'Åtta\n\ntio';
+  assert.deepEqual(await las(text, 10, 4), ['Åtta', '', 'tio']);
+  await assert.rejects(las(text, 9, 4), nej(/^Spåret är större än 9 byte uppackat\.$/));
+  await assert.rejects(las(text, 10, 3), nej(/^Rad 1 i spåret är längre än 3 tecken\.$/));
+  await assert.rejects(las('a\nb\nfyra', 100, 3), nej(/^Rad 3 i spåret är längre/));
+  // Vore det bara hela raden som prövades hann gränsen för hela spåret före.
+  await assert.rejects(las('x'.repeat(2 ** 21), 2 ** 20, 2 ** 10), nej(/^Rad 1 i spåret är längre/));
+});
+
+test('ett för stort spår nekas av den riktiga gränsen', async (t) => {
+  const mib = gzipSync(`${' '.repeat(1023)}\n`.repeat(1024));
+  await nekas(t, {}, /^Spåret är större än \d+ byte uppackat/, laggTill(...Array.from({ length: SPARGRANSER.uppackat / 2 ** 20 }, () => mib)));
 });

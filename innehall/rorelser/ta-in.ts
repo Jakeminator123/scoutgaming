@@ -3,7 +3,7 @@
 //   node innehall/rorelser/ta-in.ts <mapp med uppackat paket>                                visar bara vad som skiljer
 //   node innehall/rorelser/ta-in.ts <mapp med uppackat paket> --namnlista <fil> --skriv      skriver båda filerna
 //
-// Slutkod: 0 lika eller skrivet, 1 skiljer, 2 nekat.
+// Slutkod: 0 lika eller skrivet, 1 skiljer, 2 nekat. Utan namnlista skrivs inget.
 //
 // Repot är publikt och paketets id:n och filnamn kan bära personnamn. Därför visas aldrig ett fel som det är: ett oväntat fel
 // ger bara steget och felets klass. Allt räknas ut i minnet innan något skrivs. Paketets mapp ändras aldrig.
@@ -36,14 +36,20 @@ const sorterad = <T>(v: Readonly<Record<string, T>>): Record<string, T> =>
 
 // ---- Namnlistan ----
 
-/** Ett reguljärt uttryck per rad, utan skillnad på stora och små bokstäver. Tomma rader och rader som börjar med # hoppas över. */
+/** Texterna som skrivs har bara a till z. Ett namn med å, ä eller ö kan alltså bara stå där utan sina prickar. */
+const utanPrickar = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '');
+
+/**
+ * Ett reguljärt uttryck per rad, utan skillnad på stora och små bokstäver, och ett till när raden ser annorlunda ut utan
+ * prickar och accenter. Tomma rader och rader som börjar med # hoppas över.
+ */
 export function lasNamnlista(text: string): RegExp[] {
   const uttryck = text.replace(/^\uFEFF/, '').split(/\r?\n/).flatMap((hel, i) => {
     const rad = hel.trim();
     if (!rad || rad.startsWith('#')) return [];
     try {
-      const ett = new RegExp(rad, 'i');
-      if (!ett.test('')) return [ett];
+      const former = [...new Set([rad, utanPrickar(rad)])].map((form) => new RegExp(form, 'i'));
+      if (!former.some((ett) => ett.test(''))) return former;
     } catch {
       // Felet bär uttrycket, så det visas inte.
     }
@@ -60,7 +66,7 @@ function traffar(uttryck: readonly RegExp[], text: string): boolean {
 }
 
 /** De fält vars nycklar kommer ur paketet. En sådan nyckel får aldrig stå i en utskrift. */
-const FRIA_NYCKLAR = new Set(['poser', 'underlag', 'perKategori', 'perMapp', 'uppgivet', 'medMottagare', 'utanMottagare']);
+const FRIA_NYCKLAR = new Set(['poser', 'underlag', 'perKategori', 'perMapp', 'uppgivet', 'slag', 'medMottagare', 'utanMottagare']);
 
 /** Varje sträng som ska skrivas, också nycklarna, med fältet den står i. */
 function* strangar(varde: unknown, falt: string, namn = ''): Generator<readonly [falt: string, text: string]> {
@@ -169,6 +175,7 @@ function kvittoUr(paket: Paket, lista: Lista, prov: Pick<Kvitto, 'kodning' | 'fa
     perMapp: antalPer(lista.rader, 'mapp'),
     otolkade: lista.rader.filter((rad) => rad.handling === undefined).length,
     uppgivet: sorterad(paket.antal),
+    uppgivetOtolkat: { antal: Object.keys(paket.antalOtolkat).length, slag: sorterad(paket.antalOtolkat) },
     spar: {
       poster: paket.poster.raknat,
       utanFilm: [...paket.spar.keys()].filter((bild) => !visade.has(bild)).length,
@@ -249,6 +256,9 @@ function feltext({ message, film }: Paketfel, uttryck: readonly RegExp[]): strin
 
 /** Prövar paketet och jämför med repots filer. Kastar aldrig: ett fel blir slutkod 2 och meningar som går att visa. */
 export async function taIn(mapp: string, { namnlista, skriv = false, listfil = LISTFIL, kvittofil = KVITTOFIL }: Val = {}): Promise<Svar> {
+  if (skriv && namnlista === undefined) {
+    return { rader: ['Inget är skrivet: --skriv kräver --namnlista <fil utanför Git>, så att inget namn kommer in i repot.'], kod: 2 };
+  }
   let steg = 'att läsa namnlistan';
   let uttryck: RegExp[] | null = null;
   try {
@@ -280,7 +290,6 @@ export async function taIn(mapp: string, { namnlista, skriv = false, listfil = L
     writeFileSync(listfil, nyLista);
     writeFileSync(kvittofil, kvittotext(kvitto));
     rader.push('Listan och kvittot är omskrivna.');
-    if (!uttryck) rader.push('Namnlistan är inte körd, så listan får inte gå in i Git än.');
     return { rader, kod: 0 };
   } catch (fel) {
     if (fel instanceof Nekat) return { rader: fel.rader, kod: 2 };
@@ -311,7 +320,7 @@ if (import.meta.main) {
   const ord = lasOrd(process.argv.slice(2));
   const { rader, kod }: Svar = ord
     ? await taIn(ord.mapp, ord.val)
-    : { rader: ['Skriv var paketet är uppackat: node innehall/rorelser/ta-in.ts <mapp> [--namnlista <fil utanför Git>] [--skriv]'], kod: 2 };
+    : { rader: ['Skriv var paketet är uppackat: node innehall/rorelser/ta-in.ts <mapp> [--namnlista <fil utanför Git> [--skriv]]'], kod: 2 };
   (kod === 2 ? console.error : console.log)(rader.join('\n'));
   process.exitCode = kod;
 }

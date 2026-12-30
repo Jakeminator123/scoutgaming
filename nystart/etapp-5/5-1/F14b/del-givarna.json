@@ -1,0 +1,40 @@
+{
+  "filer": [
+    "innehall/rorelser/paket/spar.ts",
+    "innehall/rorelser/prov/paketspar.test.ts"
+  ],
+  "prov": { "fall": 13, "grona": 13, "roda": [] },
+  "kommandon": [
+    "node --test innehall/rorelser/prov/paketspar.test.ts: 13 av 13 gröna",
+    "node verktyg/prov.ts innehall/rorelser: 153 av 154 gröna. Det röda är lista.test.ts, 'kvittot är räknat mot bordets tal som de är nu', som väntar på hopsättningens kommando",
+    "npm run typer: rött, bara för paket/kvitto.ts som saknar avtryck. Väntat till hopsättningen",
+    "npm run lint: rött, bara för en oanvänd parameter i prov/ta-in.test.ts (delen intaget, som byggdes samtidigt). Inget i den här delens filer",
+    "npm run granser, npm run form och node verktyg/repo.ts: gröna"
+  ],
+  "provat_att_falla": [
+    { "borttaget": "kapningen", "roda": ["dealerns kort som går förbi skon till vilan", "står filmen still vid skon", "en skarv vid skon före landningen", "kapningen följer bilden", "ett sista klipp efter kortet", "från handbyte till handbyte"] },
+    { "borttaget": "skarvens första ruta (den sista i stället)", "roda": ["står filmen still vid skon"] },
+    { "borttaget": "kravet att skarven kommer efter landningen", "roda": ["en skarv vid skon före landningen"] },
+    { "borttaget": "landningen räknas bara i sitt eget klipp", "roda": ["ett sista klipp efter kortet"] },
+    { "borttaget": "bilden jämförs (namnet i stället)", "roda": ["kapningen följer bilden"] },
+    { "borttaget": "kravet att given börjar vid skon", "roda": ["från handbyte till handbyte"] },
+    { "borttaget": "kravet att given slutar vid skon", "roda": ["från handbyte till handbyte, och ett klipp som aldrig når skon", "en kedja som inte är en hel giv"] },
+    { "borttaget": "det första klippet kapas aldrig", "roda": ["ett sista klipp efter kortet"] },
+    { "borttaget": "inget klipp mitt i kedjan kapas", "roda": ["ett sista klipp efter kortet"] },
+    { "borttaget": "till är skons ankare i en kapad giv", "roda": ["dealerns kort som går förbi skon till vilan", "kapningen följer bilden", "ett sista klipp efter kortet"] },
+    { "borttaget": "felet när paketet saknar ställningen", "roda": ["ett paket utan ställningen vid skon"] }
+  ],
+  "avvikelser": [
+    "Slutet prövas efter det givna kortet, för kapningen behöver landningen. En kedja med flera fel kan därför få en annan mening än förut: bara draget säger nu att ett klipp som ger ett kort saknas.",
+    "Fallet med en skarv vid skon före landningen börjar i vilan och har klippet dit före sig, inte draget. Rutan vid skon har inget synligt kort, så en sådan ruta efter handbytet hade delat kortets följd och räknats som en landning.",
+    "Tre fall utöver uppdragets: en bild med två namn, ett paket utan ställningen vid skon, och kedjor där det sista klippet kommer efter kortet."
+  ],
+  "till_hopsattningen": [
+    "Pröva helGiv på det riktiga paketet: draget följt av varje dealerkort från nummer 3 genom provaRorelse, och spelarnas givar som i F14. Den här delen har inte kört det riktiga paketet.",
+    "I den incheckade listan har varje sådant dealerkort precis en skarv vid skon, i en enda ruta och efter landningen. Dealerns kort 2 går redan från skon till skon."
+  ],
+  "till_ledaren": [
+    "En ensam film från skon förbi skon till vilan nekas, eftersom det första klippet aldrig kapas. Ingen film med ett kort till dealern är sådan i dag. Kommer en behöver regeln ändras.",
+    "Bakningen: signaturerna är oförändrade. En kedja som börjar någon annanstans än vid skon nekas nu, och meningen är 'En hel giv börjar och slutar vid skon.'"
+  ]
+}

@@ -11,7 +11,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck` |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
-| `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv |
+| `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
 
 **I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
 
@@ -53,18 +53,27 @@ Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säg
 - **Stegets mål ska vara exakt filmens.** Ett steg utan mål får bara en film utan mål. Säg också `fran` och `till` när en handling har filmer mellan olika ställningar, som vilan och insamlingen. De gäller bitarna som gör handlingen, inte hela filmen.
 - **Ett steg utan film är en lucka:** handen går till vilan och står kvar där, och stegets `sedan` gäller inte. Går filmen, stegets `sedan` eller vilan inte att nå slutar följden, och `stopp` säger vid vilket steg.
 
+## Så blir filmer en hel giv
+
+- **`helGiv` kräver skon i båda ändar.** Givens första och sista bild ska vara bilden där handen är redo vid skon. En kedja från handbyte till handbyte nekas.
+- **Går den sista filmen förbi skon kapas den där,** vid sin första skarv vid skon efter landningen. Så blir dealerns kort från nummer 3, som går vidare till vilan, en hel giv. Biten slutar i skarvens första ruta, som i grafen.
+- Den första filmen kapas aldrig, och ingen film mitt i kedjan.
+
 ## Så tas ett nytt paket in
 
 Filmerna, bilderna och spåren stannar i paketets mapp utanför Git. Hit kommer bara `paket/lista.json` och `paket/kvitto.ts`. Kommandot skriver dem, och ingen ändrar dem för hand. De byts alltid i sin helhet: det finns en lista åt gången, och klipp ur två paket blandas aldrig.
 
 1. Packa upp paketet i en ny tom mapp utanför Git.
 2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
-3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
+3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. `--skriv` kräver `--namnlista`: utan den skrivs inget, och slutkoden är 2. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
 4. Lägg listan och kvittot i en egen PR, före koden som använder dem.
 5. Peka provsidan mot den nya mappen.
 
 - **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.
-- **Paketet och bordet är inte överens** när ett lagt kort eller kameran skiljer sig från `innehall/bord`. Kvittot säger vilka mått och kortplatser paketet är jämfört med, så ändras bordet körs kommandot igen, också med samma paket. Listan skrivs ändå, så att paketet går att se på den egna datorn. `prov/lista.test.ts` är rött tills de är överens, och till dess går listan inte in i `main`.
+- **Ett värde i manifestets `antal` som inte är ett heltal från 0** stoppar inte. Kvittot säger nyckeln och värdets slag i `uppgivetOtolkat`, aldrig värdet. Heter nyckeln som en av manifestets listor nekas paketet.
+- **Ett lagt kort utan både plats och hand** är dealerns. Finns bara det ena nekas paketet.
+- **Spåret får vara högst 256 MiB uppackat, med högst 64 Ki tecken per rad.** Det är säkerhetstak, så att en trasig fil inte fyller minnet. De står i `SPARGRANSER` i `paket/las.ts`.
+- **Paketet och bordet är inte överens** när ett lagt kort eller kameran skiljer sig från `innehall/bord`. Ett kort i en film med mål jämförs med målets kortplats, så ett kort på fel plats räknas som en avvikelse. Kvittot bär ett avtryck av kamerans tal och kortplatserna som användes. Ändras de blir `prov/lista.test.ts` rött, också när versionen inte är höjd, och kommandot körs igen med samma paket. Listan skrivs ändå, så att paketet går att se på den egna datorn. `prov/lista.test.ts` är rött tills de är överens, och till dess går listan inte in i `main`.
 - **Paketets id:n och filnamn visas aldrig**, inte heller i ett fel, för de kan bära personnamn. En film pekas ut med de tolv första tecknen i sitt avtryck, sin kategori och sina ställningar.
 
 ### Namnlistan
@@ -74,5 +83,6 @@ Namnlistan är en textfil med de namn som inte får stå i repot. Den ligger all
 - Ett reguljärt uttryck per rad. Stora och små bokstäver är lika.
 - Tomma rader och rader som börjar med `#` hoppas över.
 - Skriv `\b` på båda sidor om ett kort namn, annars kan det träffa mitt i ett avtryck. Siffror och `_` intill ett namn räknas som mellanrum.
+- Ett namn med å, ä eller ö ska stå i listan i båda formerna, med och utan prickar. Texterna som skrivs har bara a till z, så det är formen utan prickar som kan träffa. Kommandot prövar också varje rad utan prickar och accenter, men bokstäver som ø och æ byter det inte.
 
-Den prövas mot varje text som ska skrivas, också nycklarna. En träff nekar hela intaget och säger vilket fält det gäller, men aldrig texten. En rad som inte går att läsa nekas också, med sitt radnummer. Utan namnlista står det `namnlista: false` i kvittot, och då är `prov/lista.test.ts` rött.
+Den prövas mot varje text som ska skrivas, också nycklarna. En träff nekar hela intaget och säger vilket fält det gäller, men aldrig texten. En rad som inte går att läsa nekas också, med sitt radnummer. Utan namnlista går det bara att se vad som skiljer.
