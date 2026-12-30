@@ -23,6 +23,11 @@ export function egenvag(bolag: string, bord?: string): string {
   return medSok(lobbyadress(bolag), { bord });
 }
 
+/** Dit Logga ut går: i bolagets egen lobby är man kvar där, annars startsidan. bolag är det som servern läste, aldrig adressen i begäran. */
+export function efterUtloggning(bolag?: { slug: string }): string {
+  return bolag ? lobbyadress(bolag.slug) : '/';
+}
+
 function medSok(vag: string, val: Readonly<Record<string, string | undefined>>): string {
   const sok = new URLSearchParams(Object.entries(val).flatMap(([namn, varde]) => (varde === undefined ? [] : [[namn, varde]])));
   return sok.size > 0 ? `${vag}?${sok}` : vag;

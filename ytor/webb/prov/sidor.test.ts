@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { UPPTAGNA } from '@scout/grund-bolag/slug';
-import { scoutHarRatt, type Vy } from '@scout/grund-konton/regler';
+import { scoutHarRatt, vyerFor, type Vy } from '@scout/grund-konton/regler';
 import { finns, LANKVAG, lobbyadress, SIDOR, type Sidrad, type Sidvag } from '../sidor.ts';
 
 const APP = join(import.meta.dirname, '../app');
@@ -46,6 +46,21 @@ test('chefens sidor är stängda för en utvecklare, och bolagets är bara bolag
     assert.ok(valda.some((vy) => scoutHarRatt('chief', vy, skydd.ratt)), `en chef når inte ${vag}`);
   }
   for (const { vag, skydd } of under('/spelbolag')) assert.deepEqual(skydd, { yta: 'operator' }, vag);
+});
+
+test('bara rollvalet säger valfri, och det går att öppna för alla Scouts roller', () => {
+  const valfria = RADER.filter(({ skydd }) => skydd !== 'oppen' && skydd.yta === 'scout' && skydd.vy === 'valfri');
+  assert.deepEqual(valfria.map(({ vag }) => vag), ['/logga-in/roll']);
+  const [{ skydd } = assert.fail()] = valfria;
+  assert.ok(skydd !== 'oppen' && skydd.yta === 'scout');
+  for (const roll of ['admin', 'chief', 'developer'] as const) assert.ok(scoutHarRatt(roll, vyerFor(roll)[0], skydd.ratt), roll);
+
+  // Ingen sida eller rutt skriver kravet själv, förbi listan.
+  const webben = join(APP, '..');
+  const kod = readdirSync(webben, { recursive: true, encoding: 'utf8' })
+    .filter((fil) => /\.tsx?$/.test(fil) && !/(?:^|[\\/])(?:node_modules|\.next|prov)[\\/]/.test(fil))
+    .filter((fil) => /vy:\s*['"]valfri['"]/.test(readFileSync(join(webben, fil), 'utf8')));
+  assert.deepEqual(kod, ['sidor.ts']);
 });
 
 test('inget bolag kan heta som en adress som webben redan har', () => {

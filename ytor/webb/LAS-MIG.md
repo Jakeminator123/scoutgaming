@@ -1,17 +1,18 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, och förhandsvisningen, `/visning`. `/logga-in` saknar formulär, och `/chef` och `/spelbolag` säger bara *Kommer*. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. På entrén och i lobbyn är Logga in avstängd och märkt *Kommer* tills formuläret finns: ta då bort `kommer` på knappen i både `app/page.tsx` och `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, inloggningen, `/logga-in`, rollvalet, `/logga-in/roll`, de första sidorna för chefen och bolaget, `/chef` och `/spelbolag`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*, och en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
 | `app/` | Sidorna. De ritar bara |
 | `sidor.ts` | Enda listan över sidor: adress, sökfrågor och vem som får se dem |
-| `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem |
+| `adress.ts` | Känner igen en adress mot listan och bygger om den, med bara sidans egna sökfrågor. Ren kod |
+| `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem. `inloggade` säger på vilka ytor besökaren redan är inne |
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress och signering till spelservern |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt |
-| `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `snart.tsx` är kortet på en första sida som inte har sitt innehåll än. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, se nedan |
+| `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
 Knappar, sidhuvud, färger och typsnitt kommer från [utseendet](../../visning/utseende/LAS-MIG.md).
@@ -31,7 +32,39 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - Utan inloggning går `skyddadSida` till `/logga-in?till=<adress>`. Utan rätt till sidan ritas `app/forbidden.tsx` med 403. Går något sönder ritas `app/error.tsx` med 500.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`: de ska fungera när inget annat gör det. `npm run form` fäller det.
 - `error.tsx` körs i webbläsaren, visar aldrig felets egen text och läser språket ur `<html lang>`.
-- `<html lang>` följer sidan: svenska under `/visning`, `/chef` och `/spelbolag`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
+- `<html lang>` följer sidan: svenska under `/visning`, `/chef`, `/spelbolag` och `/logga-in/roll`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
+- En sida som läser uppgifter säger deras typ: `skyddadSida<'/spelbolag', Mina>(…)`. TypeScript kan inte räkna ut den ur det tredje argumentet.
+
+## Inloggade sidor
+
+`Skal` i `delar/skal.tsx` är sidhuvudet: märket, menyn, vem sidan gäller och *Logga ut*. Det ritar bara. Sidan skickar in namnet och menyn:
+
+```tsx
+<Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef')}>…</Skal>
+```
+
+- **Menyn** räknas ur `sidor.ts` av `menyFor` i `delar/meny.ts`. En rad med `kommer` blir ordet *Kommer* i menyn. När sidan byggs räcker det att ta bort `kommer`. En ny huvudsida under `/chef` eller `/spelbolag/[bolag]` kräver också ett menyval, och `delar/prov/meny.test.ts` fäller den som glöms.
+- **`vem`** är personen hos Scout och bolaget hos ett spelbolag. Alla inbjudna heter likadant tills de kan byta namn. På telefon, stående och på tvären, står `vem` och `hoger` på en egen rad ovanför rubriken. De finns därför två gånger i sidans kod men syns bara en gång.
+- **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut. Efteråt visas startsidan. I ett bolags egen lobby är man kvar i lobbyn: `efterUtloggning` i `app/lobby/lobbyval.ts` räknar adressen ur bolaget som servern läste. Skicka aldrig in något ur begäran som `till`.
+- **`skicka`** i `delar/skicka.ts` är enda vägen till våra egna rutter från en knapp: ett försök per klick, och ett svar som inte går att läsa är aldrig lyckat. Meningen till felet kommer ur `texter/fel/`.
+
+**Vem som kommer vart**
+
+| Konto | Efter inloggningen |
+|---|---|
+| Scout med flera vyer | `/logga-in/roll`. Kortet *Utvecklare* är märkt *Kommer* tills studion finns |
+| Scout med en vy | Direkt till vyn om den är byggd, annars rollvalet med ett enda kort |
+| Bolag | `/spelbolag`: ett bolag går direkt till `/spelbolag/<bolag>`, flera ger en lista, och inget ger *Du har inte tillgång* |
+| Spelare | Lobbyn. Där står namnet, saldot och *Logga ut* |
+
+- Kom man från en sida som krävde inloggning går man tillbaka dit. `app/logga-in/tillbaka.ts` godtar bara sidor ur listan och spelbordens adresser. Lobbyerna räknas som spelarens: den som är inne med ett annat konto får formuläret, och kan logga in som spelare också.
+- **Medlemskapet prövas på servern vid varje sidladdning.** `/spelbolag` läser `minaBolag`, och `/spelbolag/[bolag]` läser `bolagBakom` i `skyddadSida`s tredje argument. Varje ny sida under `[bolag]` gör likadant, med rätten som sidan kräver. Ett bolag som inte finns och ett som är någon annans ger samma svar. Bygg aldrig en egen prövning.
+- **`valfri`** står på en enda rad i `sidor.ts`, rollvalets. Rollvalet är ingen behörighet: varje sida prövar sin egen vy.
+- *Du har inte tillgång* har också *Logga ut* när adressen är en skyddad sida. Annars går det inte att byta konto därifrån.
+
+## Rutter
+
+Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig med väg, metod och skydd. `prov/rutter.test.ts` jämför dem, och klickprovet kör varje rutt mot varje sorts konto.
 
 ## Lobbyn
 
@@ -45,25 +78,27 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 | `steg.tsx`, `last-steg.tsx` | Stegen i Scouts lobby. Det låsta säger vad som ska väljas först, och är ingen länk |
 | `bolagslista.tsx`, `spelbordslista.tsx`, `ditt-val.tsx` | Korten, och *Ditt val* längst ner när ett spelbord är valt |
 
-- **Ett val är en vanlig länk.** Allt ritas på servern, så bakåtknappen och en delad länk fungerar, och lobbyn har ingen egen kod i webbläsaren.
+- **Ett val är en vanlig länk.** Allt ritas på servern, så bakåtknappen och en delad länk fungerar, och den enda egna koden i webbläsaren är *Logga ut*.
 - **Ett enda val är förvalt,** men startar aldrig spelet. Pekar adressen på något som inte finns väljs inget i stället.
 - **Tomt, fel, trasig länk och stängd är fyra olika besked.** Går en läsning sönder visas aldrig en halv lista. Saknas en inställning är `/lobby` *inte öppen än*, och `/<bolag>` svarar *Sidan finns inte*: då kan inget bolag ha en lobby.
 - **Ingen `loading.tsx` här.** Då skickas *Sidan finns inte* med 200 i stället för 404.
 - `Spelkort` utan `href` är bara en bild av kortet, till bolagets förhandsvisning. Färgen på bilden räknas ur spelbordets adress i `delar/bildton.ts`. Ingen person ritas.
 - En sida i `SIDOR` går alltid före ett bolag med samma namn.
-- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns.
+- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
 
 ## Inställningar
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | `/lobby` är *inte öppen än*, och inget bolag har en egen lobby. En inloggad får *Något gick fel*. Resten fungerar |
-| `PUBLIK_ADRESS` | Webbens egen adress | Som ovan. Hälsan säger `klar: false` |
+| `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | `/logga-in` säger *Inloggningen är stängd*, `/lobby` är *inte öppen än*, och inget bolag har en egen lobby. En inloggad får *Något gick fel*. Resten fungerar |
+| `PUBLIK_ADRESS` | Webbens egen adress | Som ovan, och hälsan säger `klar: false` |
 | `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Bara spelet saknas |
 
-- Inget av dem behövs för att bygga eller starta. Av de öppna sidorna läser bara lobbyn dem.
+- **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
+- På Vercel ska `VERCEL` vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak för antalet försök.
+- Inget av dem behövs för att bygga eller starta. Av de öppna sidorna läser bara lobbyn och inloggningen dem.
 - `GET /api/halsa` svarar 200 med `klar`, också utan inställningar. Namnet på det som saknas står bara i loggen.
-- Hälsan svarar på varje adress, också ett förhandsbygge eller `127.0.0.1`: rutten har valet `varjeVard` i `oppen()`. Alla andra rutter, och skyddade sidor för den som har en kaka, svarar bara på webbens egen adress: `PUBLIK_ADRESS`, annars plattformens adress för produktionen, annars `localhost`. Öppna sidor prövar inte värden. Ett 200 från hälsan visar därför inte att webbens adress är rätt inställd: det visar första vanliga rutten.
+- Hälsan svarar på varje adress, också ett förhandsbygge eller `127.0.0.1`: rutten har valet `varjeVard` i `oppen()`. Alla andra rutter, och skyddade sidor för den som har en kaka, svarar bara på webbens egen adress: `PUBLIK_ADRESS`, annars plattformens adress för produktionen, annars `localhost`. Öppna sidor prövar inte värden. Ett 200 från hälsan visar därför inte att webbens adress är rätt inställd. Det visar en inloggning.
 - `klientadress` i `miljo.ts` tar adressen bara ur det huvud som plattformen själv sätter, aldrig ur `x-forwarded-for`. Annars är den okänd.
 
 ## Säkerhetsregler för skript
@@ -92,10 +127,10 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 
 ## Förhandsvisningen
 
-`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: rollvalet, chefens översikt, bolagets *Nytt spel* och studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`, och studions uppgifter i `app/visning/studio/pahittat.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
+`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: chefens översikt, bolagets *Nytt spel* och studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`, och studions uppgifter i `app/visning/studio/pahittat.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
 
 - **En regel:** en scen är dealer, bord och bakgrund ihop, med namn och bild. Delarna väljs bara i studions *Grå studio*. Bolaget väljer en färdig scen, och har bara fyra val: scen, namn, språk och gräns. Scenen och bolaget följer med i adressen från steg 4 till *Nytt spel* (`app/visning/scen.ts`).
-- Visningen läser aldrig `grund`, anropar inte nätet och sparar inget. `app/visning/prov/visning.test.ts` fäller det.
+- Visningen läser aldrig `grund`, anropar inte nätet och sparar inget. `app/visning/prov/visning.test.ts` följer varje import från visningen och ramen runt den och fäller det, hur djupt det än ligger. Därför kan visningen inte använda `Skal`, som når utloggningen. Enda undantaget är *Logga ut* i `app/forbidden.tsx`, som bara en skyddad sida kan visa.
 - **Den PR som bygger en riktig sida stryker sitt exempel här**, med text och prov. Med den sista går också `app/visning/`, `texter/visning/` och länken på entrén.
 
 ## Kommandon

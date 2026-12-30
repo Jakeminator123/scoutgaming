@@ -1,0 +1,63 @@
+{
+  "filer": [
+    "ytor/webb/app/logga-in/page.tsx",
+    "ytor/webb/app/logga-in/formular.tsx",
+    "ytor/webb/app/logga-in/skicka.ts",
+    "ytor/webb/app/logga-in/prov/skicka.test.ts",
+    "ytor/webb/texter/spelare/logga-in.ts",
+    "ytor/webb/texter/spelare/entre.ts",
+    "ytor/webb/texter/fel/konto.ts",
+    "ytor/webb/prov/feltext.test.ts",
+    "ytor/webb/app/page.tsx"
+  ],
+  "prov": { "fall": 12, "grona": 12, "roda": [] },
+  "kommandon": {
+    "npm run typer": "slutkod 0",
+    "npm run lint": "slutkod 0",
+    "npm run granser": "slutkod 0",
+    "npm run form": "slutkod 0",
+    "node verktyg/repo.ts": "inga fel",
+    "node verktyg/prov.ts ytor/webb": "113 av 113, med de andra delarnas filer som de såg ut då. 12 av fallen är den här delens",
+    "inte_kort": "npm run kontroll, npm run bygg, klickproven och proven mot en databas"
+  },
+  "delade_filer": {
+    "ytor/webb/app/page.tsx": [
+      "kommentaren ovanför knapparna: Spela öppnas när /lobby finns.",
+      "Lankknapp till /logga-in: ordet kommer borttaget"
+    ],
+    "ytor/webb/texter/spelare/entre.ts": [
+      "sv.besked: Vi bygger om. Spelet kommer snart.",
+      "sv.beskrivning: Live blackjack med demokrediter. Vi bygger om. Spelet kommer snart.",
+      "en.besked: We are rebuilding. The game is coming soon.",
+      "en.beskrivning: Live blackjack with demo credits. We are rebuilding. The game is coming soon."
+    ]
+  },
+  "provat_att_provet_kan_falla": "18 tillfälliga fel i skicka.ts och texter/fel/konto.ts, ett i taget och bara i minnet. Alla 18 fälldes, och samma körning utan fel var grön. Bland dem: lösenordet kvar i fältet eller tömt först efter anropet, två anrop vid dubbelklick, ett sent svar som byter sida, återvägen utan prövning, ett svar med fel yta eller vyer, olika text för fel namn och fel lösenord, och en engelsk text som saknas.",
+  "sett_i_webblasaren": {
+    "med inställningar men utan databas": "Formuläret i 1366x768, 1366x600, 1920x1080, 390x844 och 844x390. Enter gav ett POST med namn och lösenord, fältet tömdes, felet visades och fokus gick till lösenordet. Adressen hade inga uppgifter.",
+    "utan inställningar": "/logga-in visar Inloggningen är stängd i 1366 och 390, utan formulär. /api/halsa svarar med klar: false, och rutten med 503 och bara en kod. Startsidan visas som vanligt.",
+    "utan skript": "Knappen är avstängd, Enter skickar inget och adressen är oförändrad. En rad ber om JavaScript.",
+    "inte_sett": "En lyckad inloggning, fel lösenord mot en riktig databas och bakåtknappen. De hör till klickprovet. Sidorna sågs i next dev, inte i det färdiga bygget."
+  },
+  "ur_gamla_scoutgaming": {
+    "studio-login": "Lösenordet töms före anropet, ett anrop vid dubbelklick, inget före sidan är levande och inget efter att den är lämnad.",
+    "partner-login": "Rad 138: samma text för fel namn och fel lösenord, en annan för för många försök.",
+    "game-entry": "Rad 119 och 148: fältet är tomt när anropet går, serverns text syns aldrig och ett sent svar gör inget."
+  },
+  "avvikelser": [
+    "texter/fel/konto.ts har två funktioner. feltext(utfall, sprak) är som i planen och gäller den som redan är inloggad: där betyder ej_inloggad att man måste logga in igen. inloggningsfel(utfall, sprak) gäller formuläret: där ger ej_inloggad och ogiltigt samma mening, och nekad ger Det går inte att logga in just nu, eftersom det då är webbens adress som är fel och inte kontot.",
+    "Sidan byts med location.replace, inte assign. Då leder bakåtknappen inte tillbaka till inloggningen, som bara hade skickat vidare igen.",
+    "Visar webbläsaren en sparad kopia av sidan efter bakåt hämtas den på nytt. Annars hade knappen kunnat stå kvar och ladda.",
+    "Efter ett fel går fokus till lösenordet, eftersom det är tömt.",
+    "På dator ligger entréns bord nedtonat bakom rubriken, och innehållet är placerat uppifrån så att fälten inte flyttar sig när ett fel visas.",
+    "Raden för den som saknar skript säger JavaScript. Det är ett tekniskt ord, men det är det webbläsaren kallar inställningen."
+  ],
+  "till_hopsattningen": [
+    "Klickprovet kan söka på etiketterna Användarnamn eller e-post och Lösenord, knappen Logga in och role=alert inne i formuläret. Next har en egen tom role=alert på sidan, så sök inom form.",
+    "Fel uppgifter ger: Fel användarnamn eller lösenord. Försök igen.",
+    "LAS-MIG.md i webben ägs av delen skalen. Där behövs texter/fel/ i tabellen, och att första stycket säger att Logga in är öppen på entrén."
+  ],
+  "till_ledaren": [
+    "Lobbyledet ändrar troligen samma rader i app/page.tsx och entre.ts. När /lobby finns stryks kommer på Spela, och meningen Spelet kommer snart i besked och beskrivning på båda språken."
+  ]
+}

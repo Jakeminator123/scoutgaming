@@ -60,7 +60,7 @@ export async function startaWebben(val: { adress: string; databas: string; ca: s
       miljo: webbmiljo({ adress: val.adress, databas: val.databas, cafil }),
       argument: [val.adress, mapp],
     });
-    return { port: Number(besked), slut, stang: () => stang().finally(stada) };
+    return { port: Number(besked), mapp, slut, stang: () => stang().finally(stada) };
   } catch (fel) {
     await stada();
     throw fel;

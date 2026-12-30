@@ -1,9 +1,11 @@
 // Valet i adressen, och skillnaden mellan tomt, okänt och fel.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { PubliceringsFel } from '@scout/grund-publicering';
 import { lasEgenlobby, type Lobbykalla } from '../app/lobby/katalog.ts';
-import { egenvag, lobbyvag, valj } from '../app/lobby/lobbyval.ts';
+import { efterUtloggning, egenvag, lobbyvag, valj } from '../app/lobby/lobbyval.ts';
 
 const kalla = (bolagslobby: Lobbykalla['bolagslobby']): Lobbykalla => ({ bolagslista: async () => assert.fail('bolagets lobby läser aldrig listan'), bolagslobby });
 const egen = (slug: string, fran: Lobbykalla) => lasEgenlobby(slug, new URLSearchParams(), fran);
@@ -42,6 +44,16 @@ test('adressen får bara valet, aldrig något annat som råkar följa med', () =
   assert.equal(egenvag('alpha'), '/alpha');
   assert.equal(egenvag('alpha', 'salongen'), '/alpha?bord=salongen');
   assert.throws(() => egenvag('chef'), RangeError);
+});
+
+test('efter Logga ut är man kvar i bolagets egen lobby, och från Scouts lobby går man till startsidan', () => {
+  assert.equal(efterUtloggning({ slug: 'alpha' }), '/alpha');
+  assert.equal(efterUtloggning(), '/');
+  for (const slug of ['chef', '/ond.exempel.invalid', 'alpha?till=x', '']) assert.throws(() => efterUtloggning({ slug }), RangeError, slug);
+  // Ramen är densamma i båda lobbyerna. Den räknar målet ur bolaget, aldrig ur sidans adress.
+  const ramen = readFileSync(join(import.meta.dirname, '../app/lobby/lobbyskal.tsx'), 'utf8');
+  assert.match(ramen, /const \{ sprak, bolag \} = huvud;/);
+  assert.match(ramen, /<Utloggning yta="player" till=\{efterUtloggning\(bolag\)\} /);
 });
 
 test('en ensam rad är förvald, men aldrig i stället för en som inte finns', () => {

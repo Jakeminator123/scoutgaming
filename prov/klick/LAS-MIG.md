@@ -22,17 +22,21 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/lobby` | Lobbyn, utan konto: välj spelbolag och spelbord |
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/api/halsa` | Säger `klar: true` |
-| `/chef` | Skickar till *Inloggningen öppnar snart*, tills sidan för inloggning finns |
-| `/spelbolag` | Som `/chef`, men för spelbolagets konto |
+| `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
+| `/logga-in/roll` | Scouts konto väljer *Chef*. *Utvecklare* säger *Kommer* |
+| `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
+| `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
+| `/spelbolag/provbolaget` | Provbolagets sida, bara för den som är med i bolaget |
 | `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
 
 | Konto | Är | Når |
 |---|---|---|
-| `scout-prov` | Scout, med chefens och utvecklarens vy | `/chef` |
-| `bolag-prov@provbolaget.test` | Administratör i två bolag: Scouts eget och Provbolaget, med adressen `provbolaget` | `/spelbolag` |
+| `scout-prov` | Scout, med chefens och utvecklarens vy | `/logga-in/roll` och `/chef` |
+| `bolag-prov@provbolaget.test` | Administratör i två bolag: Scouts eget och Provbolaget, med adressen `provbolaget` | `/spelbolag` och båda bolagens sidor |
 
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
-- **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL.
+- **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
+- **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - Webben och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
@@ -121,6 +125,17 @@ Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
 `npm run kontroll` kör inte `startat/`. Har du ändrat något som syns på provsidan eller i startprogrammet: kör också `node verktyg/prov.ts prov/klick`.
 
+## Provet av hela webben
+
+`startat/sidan/start.test.ts` bygger och startar allt en gång, och har en enda Chrome. **Allt som startar webben ligger i den filen:** två filer som bygger webben samtidigt förstör för varandra.
+
+- **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `ytor/webb/sidor.ts` och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
+- **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
+- **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
+- **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
+- **Utan databasens adress** startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`.
+- **Stängningen** prövas på det egna: fördelaren, webbens process, databasen och mappen. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+
 ## Klickjobben i CI
 
 | Jobb | Kör |
@@ -144,11 +159,11 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona, spelen och fördelaren framför dem |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, kontona, spelen och fördelaren framför dem. `matris.ts` är bara till provet |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
-| `webblasare.ts` | Startar Chrome och samlar felen ur konsolen |
+| `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet och lobbyn |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |

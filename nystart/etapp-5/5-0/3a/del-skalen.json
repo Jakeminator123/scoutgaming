@@ -1,0 +1,71 @@
+{
+  "filer": [
+    "ytor/webb/delar/skal.tsx",
+    "ytor/webb/delar/meny.ts",
+    "ytor/webb/delar/utloggning.tsx",
+    "ytor/webb/delar/utloggning.ts",
+    "ytor/webb/delar/prov/meny.test.ts",
+    "ytor/webb/delar/prov/utloggning.test.ts",
+    "ytor/webb/app/logga-in/roll/page.tsx",
+    "ytor/webb/app/chef/page.tsx",
+    "ytor/webb/app/spelbolag/page.tsx",
+    "ytor/webb/app/spelbolag/bolagsval.ts",
+    "ytor/webb/app/spelbolag/[bolag]/page.tsx",
+    "ytor/webb/app/spelbolag/prov/bolagsval.test.ts",
+    "ytor/webb/app/forbidden.tsx",
+    "ytor/webb/app/visning/page.tsx",
+    "ytor/webb/app/visning/prov/visning.test.ts",
+    "ytor/webb/app/visning/roll/page.tsx (struken)",
+    "ytor/webb/texter/chef/roll.ts",
+    "ytor/webb/texter/chef/meny.ts",
+    "ytor/webb/texter/chef/oversikt.ts",
+    "ytor/webb/texter/spelbolag/meny.ts",
+    "ytor/webb/texter/spelbolag/start.ts",
+    "ytor/webb/texter/spelare/utloggning.ts",
+    "ytor/webb/texter/visning/roll.ts (struken)",
+    "ytor/webb/texter/visning/start.ts",
+    "ytor/webb/texter/sprak.ts",
+    "ytor/webb/prov/sprak.test.ts",
+    "ytor/webb/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 17,
+    "grona": 17,
+    "roda": [],
+    "kommandon": [
+      "npm run typer: inga fel",
+      "npm run lint: inga fel",
+      "npm run granser: inga brott",
+      "npm run form: inga brott",
+      "node verktyg/repo.ts: inga brott",
+      "node verktyg/prov.ts ytor/webb: 113 av 113, varav 17 i den här delens fem provfiler"
+    ],
+    "kan_falla": "Prövat i en tillfällig kopia av webben. Elva ändringar gav rött, en i taget: menyval utan rad, rad struken ur sidlistan, kommer som glöms, konto utan bolag som släpps in i valet, sidbyte utan ja, ett halvt ja, dubbelklick, fel yta, visningen som importerar delar/skicka.ts, visningen som når utloggningen genom delar/scenbild.tsx, och rollvalet på engelska.",
+    "for_hand": "Webben kördes i utvecklingsläge på port 4556 med en egen databas och provkontona, i 1366 och 390 punkter, och stickprov i 844x390 och 320. Rollvalet, chefens sida, bolagsvalet, bolagets sida, 403, fel vid utloggning, utloggning och bakåtknappen efter den fungerade. Ingen sida gick att rulla i sidled i 1366 och 390 punkter, och konsolen hade bara de väntade svaren 503 och 403. Kontotyperna prövades genom att ändra den egna databasen: chief går direkt till /chef, också från rollvalet. developer ser bara det egna kortet och får 403 på /chef. Ett konto med ett bolag går direkt dit utan Byt bolag. Ett konto utan bolag får 403 på /spelbolag och på /spelbolag/provbolaget, och kan logga ut därifrån.",
+    "inte_kort": "npm run bygg och prov/klick kördes inte av den här delen."
+  },
+  "avvikelser": [
+    "Skal: vem är frivilligt. Bolagsvalet har inget bolag att visa, och personens namn säger inget där.",
+    "Utloggning: ett frivilligt val, stor, för knappen på Du har inte tillgång. Utan det är knappen den i sidhuvudet.",
+    "På telefon står namnet och Byt bolag på en egen rad ovanför rubriken, för att sidhuvudet annars blir tre rader. Namnet finns därför två gånger i sidans kod, och CSS visar en av dem.",
+    "Utloggningen laddar om sidan när bakåtknappen visar en sparad kopia av den. Annars kan den gamla sidan synas en stund efter utloggningen.",
+    "Rollvalets rad är Välj var du vill börja, i stället för Du kan byta när du vill: länken mellan vyerna kommer först i PR 4. En utvecklare utan byggd vy läser Din del öppnar snart.",
+    "Översiktens fyra tal ligger i var sin ruta (Kort) och inte bara under en linje, så att sidan inte ser tom ut.",
+    "Bolagets start visar en ritad scen och Här kommer era spel. Den säger inte att bolaget saknar spel, för sidan läser inga spel än.",
+    "/spelbolag och /spelbolag/[bolag] skriver uppgifternas typ i skyddadSida<...>. TypeScript kan inte räkna ut den, eftersom rita står före las.",
+    "Provet av visningen följer varje import som finns när koden körs, från app/visning och texter/visning. sida.ts följs inte, eftersom den läser kärnan åt alla sidor, men visningen får bara hämta oppenSida därifrån. Det är en ny och strängare regel. Filer i delar/ som visningen inte når prövas inte längre."
+  ],
+  "till_hopsattningen": [
+    "Raderna i delade filer: texter/sprak.ts fick '/logga-in/roll' i BARA_SVENSKA. texter/visning/start.ts miste raden Välj roll. prov/sprak.test.ts fick fall på tre rader.",
+    "Ett klickprov som söker bolagets namn som text träffar två element, varav ett är dolt. Sök i sidhuvudet, eller bara synliga element.",
+    "Skärmbilder av den här delen togs i utvecklingsläge, så Nexts eget märke syns nere till vänster. Ta nya från det färdiga bygget till ägarens granskare.",
+    "Kör npm run bygg: sidorna är bara prövade i utvecklingsläge här."
+  ],
+  "till_ledaren": [
+    "Ingen dörr saknas i grund/, och inget nytt beroende behövs. Behörigheten går helt genom skyddadSida, minaBolag och bolagBakom.",
+    "visning/utseende: Sidhuvud kan inte lägga namnet på en egen rad på telefon. Skal löser det med två kopior. En egen plats för namnet i Sidhuvud skulle ta bort dubbleringen.",
+    "PR 4: sätt kommer till false på kortet Utvecklare i ytor/webb/app/logga-in/roll/page.tsx, och lägg länkarna Till studion och Till chefens sidor i hoger på Skal.",
+    "5.3: knappen Logga ut frågar inte om osparat arbete. Den behöver då kopplas till provaLamna och aterstall i delar/osparat.ts.",
+    "Scouts första konto och PUBLIK_ADRESS, WEBB_DATABAS_URL och VERCEL i webbens miljö står nu i ytor/webb/LAS-MIG.md, med namn och utan värden."
+  ]
+}

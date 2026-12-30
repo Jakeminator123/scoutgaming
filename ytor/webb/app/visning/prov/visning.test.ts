@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
+import { SIDOR } from '../../../sidor.ts';
 import { start } from '../../../texter/visning/start.ts';
 
 const WEBBEN = join(import.meta.dirname, '../../..');
@@ -19,13 +20,26 @@ const egna = ['app/visning', 'texter/visning']
   // Bordsbilden är en öppen del som entrén delar.
   .concat(ram, 'delar/bordsbild.tsx');
 
-/** Filerna och allt i webben som de läser, i alla led. Bara sida.ts följs inte: den är sidornas skydd och läser kärnan. */
-function medImporter(fran: readonly string[]): string[] {
+const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]+)['"]/g;
+/** Sidans skydd läser kärnan åt alla sidor. Därför följs det inte, men visningen får bara oppenSida därifrån. */
+const SKYDDET = 'sida.ts';
+const BARA_OPPEN = /import\s*\{\s*oppenSida\s*\}\s*from\s*'(?:\.\.\/)+sida\.ts'/g;
+/** Logga ut på Du har inte tillgång, och listan som avgör om knappen visas. Bara en skyddad sida leder dit, och provet längre ned kräver det. */
+const NEKAD = 'app/forbidden.tsx';
+const UTLOGGNINGEN = 'delar/utloggning.tsx';
+/** Känner igen adressen mot listan. Filen följs som alla andra. Listan läser kärnan: bara den nekade får nå den. */
+const IGENKANNING = 'adress.ts';
+const LISTAN = 'sidor.ts';
+
+/** Filerna och allt i webben som de läser, i alla led. Bara sida.ts följs inte, och det som bara den nekade ser. */
+function medImporter(fran: readonly string[], lasFil: (fil: string) => string = las): string[] {
   const alla = new Set(fran);
   for (const fil of alla) {
-    for (const [, till = ''] of las(fil).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+    for (const [, till = ''] of lasFil(fil).matchAll(IMPORT)) {
       const mal = posix.join(posix.dirname(fil), till);
-      if (mal !== 'sida.ts') alla.add(mal);
+      if (mal === SKYDDET || (fil === NEKAD && mal === UTLOGGNINGEN) || (fil === IGENKANNING && mal === LISTAN)) continue;
+      alla.add(mal);
+      if (mal === IGENKANNING && fil !== NEKAD) alla.add(LISTAN);
     }
   }
   return [...alla];
@@ -38,13 +52,21 @@ const FORBJUDET =
 // Vägar till en annan fil som medImporter inte ser. De får inte finnas, för då följs filen inte.
 const OSEDD = /\bimport\s*\((?!\s*['"])|\brequire\s*\(|\bnew\s+URL\s*\([^)]*import\.meta/g;
 
+/** Det förbjudna i filerna och i allt som de når. */
+const brotten = (fran: readonly string[], lasFil: (fil: string) => string = las): string[] =>
+  medImporter(fran, lasFil).flatMap((fil) => {
+    const kod = lasFil(fil);
+    const mer = [...kod.replaceAll(BARA_OPPEN, '').matchAll(IMPORT)].some(([, till = '']) => posix.join(posix.dirname(fil), till) === SKYDDET);
+    return [...(kod.match(FORBJUDET) ?? []).map((traff) => `${fil}: ${traff}`), ...(mer ? [`${fil}: läser mer än oppenSida ur ${SKYDDET}`] : [])];
+  });
+
 test('visningen läser inte kärnan, anropar inte nätet och sparar inget', () => {
   assert.ok(filer.includes('app/visning/layout.tsx') && filer.some((fil) => fil.startsWith('app/visning/studio/')), 'hittar inte visningens filer');
   assert.ok(filer.includes('delar/scenbild.tsx') && filer.includes('delar/osparat.ts'), 'följer inte importerna in i delar/');
   for (const fil of ['app/layout.tsx', 'app/not-found.tsx', 'app/forbidden.tsx', 'app/error.tsx']) assert.ok(ram.includes(fil), `hittar inte ramfilen ${fil}`);
   assert.ok(RAMNAMN.test('template.tsx') && !RAMNAMN.test('page.tsx'));
   for (const fil of ['delar/sidsprak.tsx', 'delar/beskedsida.tsx', 'texter/sprak.ts']) assert.ok(filer.includes(fil), `följer inte ramen till ${fil}`);
-  assert.deepEqual(filer.flatMap((fil) => (las(fil).match(FORBJUDET) ?? []).map((traff) => `${fil}: ${traff}`)), []);
+  assert.deepEqual(brotten(egna), []);
   assert.deepEqual(filer.flatMap((fil) => (las(fil).match(OSEDD) ?? []).map((traff) => `${fil}: ${traff}`)), []);
   // Spelarens huvud läser kärnan, också genom det som det i sin tur läser.
   for (const fil of ['delar/spelare.ts', 'sidor.ts']) assert.notEqual(las(fil).match(FORBJUDET), null, fil);
@@ -67,6 +89,39 @@ test('visningen läser inte kärnan, anropar inte nätet och sparar inget', () =
   ]) {
     assert.notEqual(utanTyper(rad).match(FORBJUDET), null, rad);
   }
+});
+
+test('en fil i visningen som når anropen, utloggningen eller sidans skydd fälls, också genom en annan fil', () => {
+  const sida = 'app/visning/chef/page.tsx';
+  const brottMed = (kod: string, extra: Record<string, string> = {}) =>
+    brotten(egna, (fil) => utanTyper(fil === sida ? `${las(fil)}\n${kod}` : (extra[fil] ?? las(fil))));
+  assert.match(brottMed("import { skicka } from '../../../delar/skicka.ts';").join(), /delar\/skicka\.ts: fetch/);
+  assert.match(brottMed("export { skicka } from '../../../delar/skicka.ts';").join(), /delar\/skicka\.ts: fetch/);
+  assert.match(brottMed("const del = await import('../../../delar/skicka.ts');").join(), /delar\/skicka\.ts: fetch/);
+  assert.match(brottMed("import { Utloggning } from '../../../delar/utloggning.tsx';").join(), /delar\/skicka\.ts: fetch/);
+  assert.match(brottMed("import { Skal } from '../../../delar/skal.tsx';").join(), /delar\/skicka\.ts: fetch/);
+  assert.match(
+    brottMed("import { x } from '../../../delar/mellan.ts';", { 'delar/mellan.ts': "import { Skal } from './skal.tsx';" }).join(),
+    /delar\/skicka\.ts: fetch/,
+  );
+  assert.match(brottMed("import { app } from '../../../miljo.ts';").join(), /miljo\.ts: @scout\/grund-/);
+  assert.match(brottMed("import { skyddadSida } from '../../../sida.ts';").join(), /mer än oppenSida/);
+  assert.match(brottMed("import { oppenSida, inloggade } from '../../../sida.ts';").join(), /mer än oppenSida/);
+  // Listan över sidor läser kärnan. Bara den nekade får nå den, och ett anrop i filen däremellan syns ändå.
+  assert.match(brottMed("import { hittaSida } from '../../../adress.ts';").join(), /sidor\.ts: @scout\/grund-/);
+  assert.match(brottMed('', { 'adress.ts': `${las('adress.ts')}\nexport const w = () => fetch('/api/x');` }).join(), /^adress\.ts: fetch$/);
+  assert.deepEqual(brottMed("import type { Utfall } from '../../../delar/skicka.ts';"), []);
+});
+
+test('Logga ut på Du har inte tillgång visas bara på en skyddad sida, och varje sida i visningen är öppen', () => {
+  assert.match(las(NEKAD), /\{skydd === 'oppen' \? null : <Utloggning /);
+  // En adress som inte står i listan räknas som öppen.
+  assert.match(las(NEKAD), /\?\.rad\.skydd \?\? 'oppen';/);
+  const visningens = SIDOR.filter(({ vag }) => vag === '/visning' || vag.startsWith('/visning/'));
+  assert.ok(visningens.length > 0);
+  for (const { vag, skydd } of visningens) assert.equal(skydd, 'oppen', vag);
+  // Undantaget gäller bara den filen. Från en annan fäller samma import.
+  assert.match(brotten(['app/not-found.tsx'], (fil) => (fil === 'app/not-found.tsx' ? las(NEKAD) : las(fil))).join(), /delar\/skicka\.ts: fetch/);
 });
 
 test('bandet Exempel står på varje sida', () => {

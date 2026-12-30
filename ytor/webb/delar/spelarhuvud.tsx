@@ -39,8 +39,7 @@ export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
       )}
       <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
         {spelare.lage === 'utloggad' ? (
-          // Som på startsidan: avstängd tills sidan för inloggning har sitt formulär. Ta då bort kommer på båda.
-          <Lankknapp href={`/logga-in?${new URLSearchParams({ till: tillbaka })}`} rund kommer sprak={sprak} className="bg-bakgrund/70 backdrop-blur max-sm:px-2.5">
+          <Lankknapp href={`/logga-in?${new URLSearchParams({ till: tillbaka })}`} rund className="bg-bakgrund/70 backdrop-blur max-sm:px-2.5">
             {ord.loggaIn}
           </Lankknapp>
         ) : null}

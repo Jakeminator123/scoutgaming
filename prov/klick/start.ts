@@ -9,7 +9,7 @@ import { startaDatabas } from './startprogram/databasen.ts';
 import { lasRegler, skapaFordelare } from './startprogram/fordelare.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
-import type { Startat } from './startprogram/typer.ts';
+import type { Adresser, Startat, Webb } from './startprogram/typer.ts';
 import { byggWebben, startaWebben } from './startprogram/webben.ts';
 
 const PORTAR = [4440, 4441, 4442, 4443, 4444];
@@ -27,6 +27,23 @@ async function vantaPaKlar(adress: string, avbrott: AbortSignal): Promise<void> 
     await vila(250);
   }
   throw new Error('Webben blev inte klar i tid.');
+}
+
+/** Webben bakom fördelaren. Varje steg läggs i attStanga så snart det är igång, så att den som ropar kan stänga allt. */
+export async function oppnaWebben(
+  databas: Pick<Adresser, 'webb' | 'ca'>,
+  attStanga: (() => Promise<void>)[],
+): Promise<{ adress: string; webb: Webb }> {
+  const portar = new Map<string, number>();
+  const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
+  const fordelare = await taPort(skapaFordelare(regler, portar), ['127.0.0.1'], PORTAR);
+  attStanga.push(fordelare.stang);
+  const adress = `http://localhost:${fordelare.port}`;
+
+  const webb = await startaWebben({ adress, databas: databas.webb, ca: databas.ca });
+  attStanga.push(webb.stang);
+  portar.set('webb', webb.port);
+  return { adress, webb };
 }
 
 /**
@@ -54,15 +71,7 @@ export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbry
     avbryt?.throwIfAborted();
     const konton = await skapaProvkonton(databas);
 
-    const portar = new Map<string, number>();
-    const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
-    const fordelare = await taPort(skapaFordelare(regler, portar), ['127.0.0.1'], PORTAR);
-    attStanga.push(fordelare.stang);
-    const adress = `http://localhost:${fordelare.port}`;
-
-    const webb = await startaWebben({ adress, databas: databas.webb, ca: databas.ca });
-    attStanga.push(webb.stang);
-    portar.set('webb', webb.port);
+    const { adress, webb } = await oppnaWebben(databas, attStanga);
 
     const slut = Promise.race([webb.slut, databas.slut]);
     const sluta = new AbortController();
@@ -77,7 +86,7 @@ export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbry
     const igang = { adress, konton, databas: { migrator: databas.migrator, webb: databas.webb, ca: databas.ca } };
     if (medSpel) await laggUtSpelen(igang);
     avbryt?.throwIfAborted();
-    return { ...igang, slut, stang };
+    return { ...igang, webb: { mapp: webb.mapp, slut: webb.slut }, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;

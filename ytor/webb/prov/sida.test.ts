@@ -1,10 +1,12 @@
 // Beslutet bakom varje skyddad sida: vem som får se, vem som går till inloggningen och vad ett fel visar.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { provaSida, type BolagsAktor } from '@scout/grund-konton';
+import { provaSida, type Aktor, type BolagsAktor } from '@scout/grund-konton';
 import { KAKNAMN } from '../kakor.ts';
 import { app } from '../miljo.ts';
-import { avgor } from '../sida.ts';
+import { egenAdress, hittaSida } from '../adress.ts';
+import { avgor, inloggade } from '../sida.ts';
+import { SIDOR } from '../sidor.ts';
 
 const BOLAGET = { vag: '/spelbolag/[bolag]', sok: ['flik'], yta: 'operator' } as const;
 const kaka = `${KAKNAMN.operator}=x`;
@@ -66,4 +68,52 @@ test('med en kaka men utan databas är svaret alltid ett fel, aldrig en sida ell
   const beslut = await avgor({ vag: '/chef', sok: [], yta: 'scout' }, fraga, (vag) => provaSida(app(), krav, { huvuden: fraga, vag }));
   assert.deepEqual(beslut, { nej: 'fel' });
   assert.match(String(logg.mock.calls[0]?.arguments[0]), /WEBB_DATABAS_URL/);
+});
+
+test('ett led bakom en platshållare är aldrig en punkt, en kodning eller ett snedstreck', () => {
+  assert.equal(egenAdress(BOLAGET, '/spelbolag/Nord.a_b~c-1?flik=x'), '/spelbolag/Nord.a_b~c-1?flik=x');
+  for (const led of ['', '.', '..', '%2e%2e', 'a%2Fb', 'a b', 'a\\b', 'a#b', 'a;b', 'a@b', 'å', 'a\n', '[bolag]']) {
+    assert.equal(egenAdress(BOLAGET, `/spelbolag/${led}`), null, JSON.stringify(led));
+  }
+});
+
+test('ett fast led går före en platshållare, och bara listans sidor hittas', () => {
+  const rad = (vag: string) => ({ vag, sok: [], skydd: 'oppen' }) as const;
+  const rader = [rad('/[bolag]/spel'), rad('/[bolag]/[bord]'), rad('/lobby/[bord]'), rad('/lobby/spel')];
+  for (const lista of [rader, rader.toReversed()]) {
+    const vag = (adress: string) => hittaSida(adress, lista)?.rad.vag;
+    assert.deepEqual(['/lobby/spel', '/lobby/x', '/nord/spel', '/nord/x'].map(vag), ['/lobby/spel', '/lobby/[bord]', '/[bolag]/spel', '/[bolag]/[bord]']);
+  }
+  assert.equal(hittaSida('/spelbolag/nord?okand=1')?.adress, '/spelbolag/nord');
+  for (const adress of ['', '/chef/', '/chef/okand', '//chef', 'https://ond.exempel.invalid/chef']) assert.equal(hittaSida(adress), null, adress);
+});
+
+test('inloggade frågar databasen bara för en yta vars kaka finns, med kravet ur sidlistan', async () => {
+  const med = (...ytor: (keyof typeof KAKNAMN)[]) => new Headers({ cookie: ytor.map((yta) => `${KAKNAMN[yta]}=x`).join('; ') });
+  assert.deepEqual(await inloggade(new Headers(), aldrig), []);
+  assert.deepEqual(await inloggade(new Headers({ cookie: `annat=${KAKNAMN.scout}` }), aldrig), []);
+  const krav: unknown[] = [];
+  const roller = { scout: 'admin', operator: undefined, player: undefined };
+  const alla = await inloggade(med('player', 'scout', 'operator'), async (ett) => {
+    krav.push(ett);
+    return { aktor: { slag: ett.yta, roll: roller[ett.yta] } as unknown as Aktor };
+  });
+  assert.deepEqual(alla, [{ yta: 'scout', vyer: ['chef', 'utvecklare'] }, { yta: 'operator', vyer: [] }, { yta: 'player', vyer: [] }]);
+  assert.deepEqual(krav, [SIDOR.find(({ vag }) => vag === '/logga-in/roll')?.skydd, { yta: 'operator' }, { yta: 'player' }]);
+  krav.length = 0;
+  await inloggade(med('operator'), async (ett) => (krav.push(ett), { nej: 'logga_in' }));
+  assert.deepEqual(krav, [{ yta: 'operator' }]);
+});
+
+test('en session som inte gäller, ett nej eller ett fel räknas som utloggad och kastar aldrig', async (t) => {
+  const fraga = new Headers({ cookie: `${KAKNAMN.scout}=x; ${KAKNAMN.operator}=x` });
+  for (const nej of ['logga_in', 'nekad', 'fel']) assert.deepEqual(await inloggade(fraga, async () => ({ nej })), []);
+  assert.deepEqual(await inloggade(fraga, async ({ yta }) => {
+    if (yta === 'scout') throw new Error('prov');
+    return { aktor: { slag: yta } as Aktor };
+  }), [{ yta: 'operator', vyer: [] }]);
+  // Den riktiga vägen, utan databas.
+  const logg = t.mock.method(console, 'error', () => {});
+  assert.deepEqual(await inloggade(new Headers({ cookie: `${KAKNAMN.scout}=${'0'.repeat(64)}` })), []);
+  assert.equal(logg.mock.callCount(), 1);
 });
