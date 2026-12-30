@@ -70,7 +70,7 @@ test('listan har en film med nivå för varje handling som krävs och i varje st
   const finns = spelbara(lista);
   const alla = Object.entries(HANDLINGAR);
   assert.deepEqual(saknas(finns), []);
-  assert.deepEqual(alla.filter(([, { kravs }]) => kravs).map(([namn]) => namn), ['vila', 'till-skon', 'fran-skon', 'dra-kort', 'ge-kort', 'vand-kort', 'samla-in']);
+  assert.deepEqual(alla.filter(([, { kravs }]) => kravs).map(([namn]) => namn), ['vila', 'till-skon', 'dra-kort', 'ge-kort', 'vand-kort', 'samla-in']);
   const stadier = new Set(alla.map(([, { stadium }]) => stadium));
   const fyllda = new Set(alla.filter(([namn]) => finns.has(namn)).map(([, { stadium }]) => stadium));
   assert.deepEqual([...stadier].filter((s) => !fyllda.has(s)), []);

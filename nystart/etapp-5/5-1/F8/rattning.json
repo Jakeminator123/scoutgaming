@@ -1,0 +1,24 @@
+{
+  "fynd": 1,
+  "atgardade": [
+    {
+      "id": "en:F8-1",
+      "hur": "Stämmer. KORT_MED_OVERLAPP_MS mäts nu bara på kort som har en film med överlapp. De andra går över skon, ryms i cardMs och skrivs ut på raden 'Utan överlapp, över skon'. Saknar alla kort en sådan film faller provet inte. Ett avsteg från förslaget: mätningen görs i en graf utan vägarna in till skon, i stället för att sortera bort kedjor över skon efteråt. Kedjan tar den kortaste vägen, så med förslaget hade en för lång film med överlapp gömts av vägen över skon. Två nya fall i tider.test.ts: ett spelarkort och alla spelarkort utan sin film, och en film med överlapp som är längre än vägen över skon. LAS-MIG.md säger att ett kort utan film med överlapp inte fäller och att talet inte ska höjas för det. Kontraktets tal är desamma."
+    }
+  ],
+  "avvisade": [],
+  "provat_att_falla": [
+    "Med det gamla sättet att mäta (också över skon) blir sex fall röda, däribland de två nya.",
+    "Krävs överlapp igen blir sex fall röda.",
+    "Den incheckade listan utan en film med överlapp: 12 av 12 gröna, längsta kedjan 1,70 s, och kortet står bland dem utan överlapp.",
+    "Den incheckade listan utan alla filmer med överlapp: 12 av 12 gröna. Farten är som mest 1,37 med tiden för överlapp och 1,24 med bordets tal.",
+    "Ändringarna gjordes i minnet när provet lästes in. Inga filer ändrades."
+  ],
+  "kvar_for_ledaren": [
+    "En dealer som tappar filmer med överlapp fäller inget prov, för överlapp är inget krav. Det syns bara i utskriften. 6a ska använda KORT_MED_OVERLAPP_MS bara för kort som har en sådan film, och kortMs för resten.",
+    "I dagens lista saknar alla dealerns kort film med överlapp. plan.md anger 1,40 till 1,63 s för dealern med överlapp: det är kedjor över skon.",
+    "Raderna till ledaren i hopsattning.json och del-tiderna.json gäller fortfarande: tabellen och de gamla talen i planen och målbilden ska rättas av ledaren."
+  ],
+  "kontroll": "npm run kontroll är inte körd, enligt ledarens avgörande om last. Körda i stället, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts spel/blackjack (212 fall, 212 gröna, inga överhoppade) och node verktyg/prov.ts innehall/rorelser (131 fall, 131 gröna, inga överhoppade). CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte körd, enligt ledarens avgörande om last. Leveransen rör inget som byggs."
+}
