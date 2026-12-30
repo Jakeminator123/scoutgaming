@@ -1,6 +1,6 @@
 # Bordet
 
-Måtten för spelbordet, var korten ligger, och formatet för bordets utseende och tillbehör. Paketet är bara data och ren räkning. Det går att läsa i webbläsaren.
+Måtten för spelbordet, var korten ligger, och formatet för bordets utseende och tillbehör. Allt utom `lagring.ts` är data och ren räkning och går att läsa i webbläsaren.
 
 | Fil | Gör |
 |---|---|
@@ -10,12 +10,24 @@ Måtten för spelbordet, var korten ligger, och formatet för bordets utseende o
 | `platser.ts` | Var varje kort ligger, till exempel `P2H1C1` |
 | `kontroll.ts` | Prövar ett bord och ett tillbehör. En tom lista betyder godkänt |
 | `filtar.ts` | De fyra borden som alltid finns: Grafit, Casinogrön, Vinröd och Nattblå. Grafit är förvalet |
+| `lagring.ts` | Sparar ett bord och ett tillbehör i databasen. Bara för servern |
 | `ta-in.ts` | Läser talen ur en kopia av games och visar vad som skiljer |
 | `delade-hander.ts` | Söker platser för hand 3 och 4. Körs bara av `ta-in.ts` |
 
 ## Måtten beror inte på någon docka
 
 De hör till bordet och kameran. Dockans mått, händer och längd ligger i riggens eget format med egen version. En ny docka eller rigg ändrar därför ingenting här. Lägg aldrig in en persons eller en dockas mått i `matt.ts`.
+
+## Lagringen
+
+- `sparaBord` skriver bordet med måtten ur `MATT`, och `sparaTillbehor` en sko, en slask eller en stol med kamerorna den är gjord för. Rollen är `studio`, och den som anropar äger transaktionen.
+- `fil` är 3D-filens id i `studio.assets`. Utan fil ritar koden bordet eller tillbehöret. Filen är låst tills raden är sparad, och en raderad fil ger `saknas` (404).
+- Id:t är ett uuid. De korta id:na i `filtar.ts` räknas om av den som lägger in dem.
+- Samma innehåll en gång till ger `fanns`. En sparad rad ändras aldrig: annat innehåll på samma id ger `inaktuell` (409).
+- Måtten räknas som innehåll. Ändras `MATT` behöver borden nya id:n i databasen.
+- En brist, och en form som `MATT` inte har mått för, ger `ogiltigt` (422) innan databasen får en fråga.
+
+Proven använder bara `@scout/prov-databas`. `@scout/prov-fixtur` läser bordet och hade gett en cirkel. De körs med `node prov/databas/kor.ts innehall/bord`.
 
 ## Ta in talen på nytt
 

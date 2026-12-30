@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bolagsvalUr, scenUr, scenvalUr, type Filadress, type Listrad, type Scenrad, type Valrad } from '../ur-rad.ts';
+import { provaBordsscen } from '../kontroll.ts';
+import {
+  bolagsvalUr, scenUr, scenvalUr, underlagUr, type Filadress, type Listrad, type Scenrad, type Underlagsrad, type Valrad,
+} from '../ur-rad.ts';
 
 const FORM = 'halvcirkel';
 /** Som det publika lagret: en privat fil får ingen adress. */
@@ -182,4 +185,27 @@ test('en scen som inte går att visa ger inga val', () => {
 test('en bakgrund utan telefonbild visas med den stora bilden', () => {
   const { bakgrunder } = bolagsvalUr([{ ...VAL, filer: { ...RAD.filer, background_mobile: undefined } }], adress);
   assert.equal(bakgrunder[0]?.bild, '/rum.webp');
+});
+
+test('underlaget bär scenen som spelaren får den, och de borttagna och privata delarna i en fast ordning', () => {
+  const rad: Underlagsrad = { ...RAD, rattighet: 'unclear', har_stol: true, vald_form: 'rund', borta: [], privata: [] };
+  const underlag = { sceneId: 'scen-1', version: 3, slag: 'docka', rattighet: 'unclear', bordsform: FORM, valtBordsform: 'rund', raderade: [], privata: [] };
+  assert.deepEqual(underlagUr(rad), { ...underlag, scen: scenUr(RAD, adress) });
+  const borta: Underlagsrad['borta'] = ['valt_bord', 'still', 'chair', 'discard', 'shoe', 'table', 'background_mobile', 'background'];
+  const alla = ['bakgrunden', 'telefonens bakgrund', 'bordet', 'skon', 'slasken', 'stolen', 'stillbilden', 'det valda bordet'];
+  assert.deepEqual(underlagUr({ ...rad, borta }), { ...underlag, raderade: alla, scen: scenUr(RAD, adress) });
+  assert.deepEqual(underlagUr({ ...rad, privata: borta }), { ...underlag, privata: alla, scen: scenUr(RAD, adress) });
+});
+
+test('en trasig scen följer med i underlaget med sina brister', () => {
+  const rad: Underlagsrad = { ...RAD, rattighet: 'cleared', har_stol: true, vald_form: null, borta: [], privata: [] };
+  const brister = (andrat: Partial<Underlagsrad>) => provaBordsscen(underlagUr({ ...rad, ...andrat }).scen);
+  assert.deepEqual(brister({}), []);
+  assert.deepEqual(brister({ har_stol: false, stol: null }), []);
+  assert.deepEqual(brister({ stol: null }), ['Stolen saknas eller har fel form.']);
+  assert.deepEqual(brister({ sko: null }), ['Skon saknas eller har fel form.']);
+  // En bild i det privata lagret når aldrig spelaren.
+  assert.deepEqual(brister({ filer: { ...RAD.filer, background: { store: 'blob', path: 'rum.webp' } } }), [
+    'Bakgrunden: bilden saknar en adress som går att använda.',
+  ]);
 });

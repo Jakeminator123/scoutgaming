@@ -1,0 +1,71 @@
+{
+  "filer": [
+    "grund/filer/bildform.ts",
+    "grund/filer/pekare.ts",
+    "grund/filer/register.ts",
+    "grund/filer/package.json",
+    "grund/filer/LAS-MIG.md",
+    "grund/filer/prov/bildform.test.ts",
+    "grund/filer/prov/hjalp-bild.ts",
+    "grund/filer/prov/pekare.test.ts",
+    "grund/filer/prov/lokal.test.ts",
+    "granser.json",
+    "package-lock.json",
+    "innehall/bord/package.json",
+    "innehall/bakgrunder/package.json",
+    "innehall/scener/package.json",
+    "tjanster/dealerworker/package.json"
+  ],
+  "prov": { "fall": 92, "grona": 92, "roda": [] },
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "grönt" },
+    { "kommando": "npm run lint", "utfall": "grönt" },
+    { "kommando": "npm run granser", "utfall": "grönt" },
+    { "kommando": "npm run form", "utfall": "grönt. De andra delarna hade redan skrivit sina lagring.ts när det kördes" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "grönt" },
+    { "kommando": "node verktyg/prov.ts verktyg", "utfall": "140 prov, 139 gröna, 0 röda, 1 hoppades över: repot i varje commit i PR:en, som kräver en känd basgren" },
+    { "kommando": "node prov/databas/kor.ts grund/filer", "utfall": "92 av 92 gröna. En tidigare körning hade ett rött prov i pekare.test.ts: provet öppnade en transaktion inne i en annan pools transaktion. Provet skrevs om, koden ändrades inte" },
+    { "kommando": "node verktyg/prov.ts grund/filer", "utfall": "92 av 92 gröna" },
+    { "kommando": "node --test grund/filer/prov/bildform.test.ts", "utfall": "9 av 9 gröna, kört igen efter en sista rättning av typerna i provet" }
+  ],
+  "matt": {
+    "borttagna_granser": "Ett tillfälligt skript tog bort en gräns i taget. I första varvet på bildform.ts överlevde 10 av 46: en onödig gräns ströks, och de andra fick skarpare prov. I andra varvet fälldes alla 44 som prövades. I pekare.ts fälldes alla 7 (låset, id-ordningen, läsande transaktion, raderad, fel slag, id:ts form, FOR UPDATE i stället för FOR SHARE), och i sökvägens mönster 2 av 2. Filerna är återställda",
+    "riktiga_bilder": "lasBildform jämförd med sharp, utanför proven: 24 bilder gjorda av sharp (PNG, WebP och JPEG i flera former) och alla 63 bilder i <mapp med rummens bilder>. Samma mått i alla. 18 av JPEG-bilderna är 4096 x 2048 och två 1774 x 887, och 17 av de 20 är progressiva"
+  },
+  "avvikelser": [
+    "Den flyttade kontrollen har samma tolv påståenden, men typen skickas inte längre in: den läses ur innehållet. En JPEG prövas nu till slutet, så fallet med bara fyra byte ger fortfarande null.",
+    "Strängare än förlagan: en rörlig PNG nekas (acTL), och i en utökad WebP måste duken och bilden vara lika stora.",
+    "Förlagan kastade ett RangeError på en WebP som bara har en duk på tio byte. Nu blir svaret null.",
+    "JPEG: bara ramarna C0 och C2. Förlustfri, aritmetisk och utökad ram (C1) nekas, och en del som ändrar höjden i efterhand.",
+    "En JPEG med en andra bild efter slutet nekas, som planen säger. En del telefoner sparar så. Det står i LAS-MIG.md och berör första uppladdningen i 6.3-3.",
+    "lasFilerForPekare svarar i den ordning filerna frågades. Ett id med fel form ger felformad (400), som i resten av registret.",
+    "register.ts släpper ut KOLUMNER, Filrad och tillFil inom mappen, så att pekare.ts inte upprepar dem. Dörren är oförändrad.",
+    "lokal.ts är inte ändrad: inget prov föll."
+  ],
+  "andrade_dorrar": [
+    "Ingen befintlig dörr är ändrad. Nya i grund/filer: ./bildform och ./pekare."
+  ],
+  "delade_filer": {
+    "granser.json": [
+      "aldrig_i_webblasaren: ny sista rad \"grund/filer/pekare.ts\" (raden \"node:*\" fick ett kommatecken)",
+      "vantar: \"innehall/bakgrunder/lagring.ts\" och \"innehall/bord/lagring.ts\" är strukna"
+    ],
+    "package-lock.json": [
+      "innehall/bakgrunder och innehall/bord: beroendena @scout/grund-databas och @scout/grund-filer, och @scout/prov-databas för prov",
+      "innehall/scener: beroendena @scout/grund-filer och @scout/grund-publicering, och @scout/grund-bolag för prov",
+      "tjanster/dealerworker: beroendena @scout/grund-databas, @scout/grund-filer, @scout/innehall-bakgrunder och @scout/innehall-scener, och @scout/prov-databas och @scout/prov-fixtur för prov",
+      "Inget yttre paket är tillagt eller ändrat"
+    ]
+  },
+  "till_hopsattningen": [
+    "Kör npm run typer en gång till när alla delar är klara.",
+    "Paketen bord, bakgrunder och dealerworker har nu @scout/prov-databas. Deras prov körs av node prov/databas/kor.ts och inte av npm run prov utan mapp.",
+    "Mappen för tillfälliga filer är tömd från den här delens skript."
+  ],
+  "till_ledaren": [
+    "Lägg ./bildform och ./pekare i nystart/etapp-4/dorrar.md, avsnitt 2.8, med signaturerna i plan.md avsnitt 3. Inget befintligt i avsnittet ändras.",
+    "Förslag: lägg grund/filer/bildform.ts i listan rena i granser.json. Filen importerar inget, men ingen regel vaktar det än. Uppdraget gav bara raden om pekare.ts.",
+    "Inget nytt transaktionslås: klass 10 är fortfarande ledig.",
+    "Raderingsjobbet i etapp 6 steg 3 måste ändra filens rad först och söka efter pekare sedan, i den ordningen. Annars ser det inte en pekare som sparades medan det väntade."
+  ]
+}
