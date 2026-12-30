@@ -92,7 +92,7 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 
 ## Förhandsvisningen
 
-`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: rollvalet, chefens översikt, bolagets *Nytt spel* och studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
+`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: rollvalet, chefens översikt, bolagets *Nytt spel* och studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`, och studions uppgifter i `app/visning/studio/pahittat.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
 
 - **En regel:** en scen är dealer, bord och bakgrund ihop, med namn och bild. Delarna väljs bara i studions *Grå studio*. Bolaget väljer en färdig scen, och har bara fyra val: scen, namn, språk och gräns. Scenen och bolaget följer med i adressen från steg 4 till *Nytt spel* (`app/visning/scen.ts`).
 - Visningen läser aldrig `grund`, anropar inte nätet och sparar inget. `app/visning/prov/visning.test.ts` fäller det.

@@ -1,0 +1,68 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/hogerruta.ts",
+      "vad": "Flytta över valen gör klippet Godkänt med ett tryck, utan att någon har tittat på det. Planen säger tvärtom: klippet är Ny, inte granskad tills ägaren godkänner det. Ägaren svarar då på en ordning som inte ska byggas, och ett prov låser den.",
+      "bevis": "plan-6-1.md, avgörande 4 (rad 41) och provraden om nytt paket (rad 287). hogerruta.ts rad 255 sätter läget godkant. prov/hogerruta.test.ts rad 158 och 159 kräver att summan ökar direkt av flytten. Klickat: Kort 3 till plats 3, Flytta över valen. Märket blir Godkänt och summan på kartan ökar med ett.",
+      "forslag": "Låt flytta-over ge läget nytt med valet kvar, så att Godkänn blir nästa fyllda knapp och förvalet följer med när klippet godkänns. Rätta provet efter det."
+    },
+    {
+      "id": "G2",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/hogerruta.tsx",
+      "vad": "Ett bortvalt klipp som är ensamt kvar på rutan går inte att välja tillbaka. Rutan står som Saknas, klippet står som Godkänt, och valet Förval, Variant, Välj bort visas inte. Beställ syns inte heller, bara Beställ variant under Mer.",
+      "bevis": "hogerruta.tsx rad 198: valet visas bara när ett annat klipp spelas. Klickat: Kort 1 till plats 4, Klipp 2, Välj bort, Klipp 1, Mer, Radera. Kvar är Klipp 2 utan något val (0 knappar i gruppen). Samma sak på Kort 1 till plats 2, rutan som kartan öppnas på, när Klipp 1 dras tillbaka och Klipp 2 raderas.",
+      "forslag": "Visa valet också när det visade klippet är bortvalt. Reglerna i stegaKarta klarar redan bytet till förval. Lägg ett prov på fallet."
+    },
+    {
+      "id": "G3",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/hogerruta.ts",
+      "vad": "Gör om och sedan Avbryt tar bort klippet som fanns. Kvittot säger bara att beställningen är avbruten, och Ångra finns inte.",
+      "bevis": "hogerruta.ts rad 245 till 248: gor-om skriver över klippet med läget gors, och avbryt tar bort allt som har det läget. Klickat: Kort 4 till plats 6, Mer, Gör om, Avbryt. Klippet är borta och rutan står som Saknas.",
+      "forslag": "Kom ihåg läget före Gör om och Försök igen, och ge tillbaka det vid Avbryt. Bara en ny beställning ska försvinna. Lägg ett prov."
+    },
+    {
+      "id": "G4",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/hogerruta.ts",
+      "vad": "Hela texten i Vad ska skilja? blir klippets namn. Fältet är ifyllt med direktivet, så den som lägger till några ord sist får en variant som heter Lägg korte… i listan. Alla varianter som görs så ser likadana ut, och frågan blir Radera Lägg kortet lugnt på platsen. Titta på spelaren när det ligger. Le mer.?",
+      "bevis": "hogerruta.ts rad 221. plan-6-2.md rad 35: texten blir klippets beskrivning, inte dess namn. Klickat enligt punkt 3 i listan i hopsattning.json: skrev Le mer. sist i fältet, beställde, godkände och tryckte på Radera.",
+      "forslag": "Ge varianten nästa lediga namn (Klipp 4) och visa texten som en rad under det."
+    },
+    {
+      "id": "G5",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/bestall.tsx",
+      "vad": "Den nya dealern följer inte med. Efter Dealer E är klar leder den fyllda knappen Till rörelserna till Dealer A:s karta, och Grå studio säger Dealer A · Godkänd dealer. Övergången mellan de två avdelningarna är det ägaren ska bedöma, och den stämmer inte. Det står i plan.md för steg 4 men varken i kvar, syns eller till_ledaren i hopsattning.json.",
+      "bevis": "bestall.tsx rad 46, gra-studio.tsx rad 32 och klippbild.tsx rad 12 läser den fasta DIN_DEALER. Klickat: Ny dealer, Färdig docka, Godkänn dealern, Till rörelserna, Kort 5 till plats 6, Beställ. Rutan säger Dealer A, och Dealer E står ingenstans på sidan.",
+      "forslag": "Låt minnet säga vilken dealer som är vald och visa namnet på kartan och i Beställ. Räcker inte det: skriv dealerns namn överst på kartan, och säg i syns att rörelserna är Dealer A:s."
+    },
+    {
+      "id": "G6",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/skapa.ts",
+      "vad": "Trycker man på 2 Docka i stegraden mitt i steg 1 börjar ett bygge som ingen har beställt, och det man hade lämnat försvinner utan ett ord. Det står i del-regler.json men inte i hopsättningens kvitto.",
+      "bevis": "skapa.ts rad 248: varje skärm i steg 1 ger ett nytt bygge av en färdig figur, och första ticket sparar det över det gamla läget. Klickat: Ny dealer, Bilder, Välj fil, sedan 2 Docka i stegraden. Rubriken är Dealern byggs.",
+      "forslag": "Är en ny dealer påbörjad: visa Du är inte klar med steg 1 och en knapp tillbaka, och behåll läget. Låt exempelbygget bara visas när inget är påbörjat."
+    },
+    {
+      "id": "G7",
+      "allvar": 3,
+      "fil": "ytor/webb/app/visning/studio/direktiv.tsx",
+      "vad": "Ett direktiv som inte är sparat försvinner tyst när man trycker på en annan ruta. Kartan ligger bredvid och bjuder in till det, och direktivet är det ägaren har bett om. Planen säger att ett klick på kartan inte ska kunna tappa ett utkast.",
+      "bevis": "direktiv.tsx rad 37 håller texten bara i formuläret. plan-6-1.md, avgörande 2. Klickat: Kort 2 till plats 4, Ändra direktivet, skrev en mening, tryckte på Kort 3 till plats 4 och tillbaka. Den gamla texten står kvar och ingen fråga kom.",
+      "forslag": "Spara direktivet när man byter ruta, med Ångra som för valen. Eller ställ frågan med useOsparat, som webben redan har."
+    },
+    {
+      "id": "G8",
+      "allvar": 3,
+      "fil": "nystart/etapp-6/6-4/6.7-0/hopsattning.json",
+      "vad": "Fem saker som planerna beskriver för de här skärmarna saknas utan att stå i till_ledaren: Godkänn inte bredvid Godkänn dealern, jämförelsen med förra bygget, närbilderna i rörelse, valet av kvalitet när figuren köps, och hålet där ingen väg ger något. Ledaren har sagt att det som inte ryms ska skrivas, inte tyst bort.",
+      "bevis": "plan-6-2.md rad 30 och 99, plan-6-4.md rad 32, 364 och 370. Granska har bara Godkänn dealern och Bygg om, bilderna är stilla (står bara i del-skapa.json), köpet av figuren har inget val, och varje kort i pahittat.ts har minst två vägar. Inget av det finns i till_ledaren eller i listan Lämnas till senare i plan.md.",
+      "forslag": "Lägg till Godkänn inte i Granska och en ruta utan väg i exemplet. Skriv de andra tre i till_ledaren."
+    }
+  ]
+}

@@ -1,67 +1,109 @@
 'use client';
 
-import { Knapp, Lankknapp, Segment } from '@scout/visning-utseende';
+import { Bekrafta, Falt, Knapp, Lankknapp, Segment, useKvitto } from '@scout/visning-utseende';
 import { useState } from 'react';
 import { studio } from '../../../texter/visning/studio.ts';
 import { Bockruta } from './bockruta.tsx';
-import { type Del, Dockbild } from './dockbild.tsx';
-import { TVA_SPALTER, Vidare } from './meny.tsx';
+import { Bygge } from './bygge.tsx';
+import { Dockbild, Nasta, Skarmen } from './dockbild.tsx';
+import { Kop } from './kop.tsx';
+import { TVA_SPALTER, useScen, Vidare } from './meny.tsx';
+import { useSkapa } from './minne.tsx';
+import { DELAR, type Hand, stegFor, stopp } from './skapa.ts';
+import { stegadress } from './steg.ts';
 
 const { docka } = studio;
-const DELAR: readonly Del[] = ['ansikte', 'ogon', 'hander'];
-const INGET = { ansikte: false, ogon: false, hander: false };
+const { granska: ord } = docka;
+const HANDER: readonly Hand[] = ['liten', 'mellan', 'stor'];
 
-/** Steg 2: tre saker bockas av och dockan godkänns, vare sig den kommer från steg 1 eller är färdig sedan tidigare. */
-export function Docka() {
-  const [kalla, bytKalla] = useState<'ny' | 'egen'>('ny');
-  const [klart, bocka] = useState<Record<Del, boolean>>(INGET);
-  const [forsokt, forsok] = useState(false);
-  const saknas = DELAR.filter((del) => !klart[del]);
+/** Tre närbilder bockas av. En annan hand är en annan docka, så då börjar granskningen om. */
+function Granska() {
+  const [lage, stega] = useSkapa();
+  const visaKvitto = useKvitto();
+  const [fragar, fraga] = useState(false);
+  return (
+    <Skarmen rubrik={ord.rubrik} rad={ord.rad} onTillbaka={lage.satt === 'docka' ? () => stega({ gor: 'tillbaka' }) : undefined}>
+      <ul className="grid gap-4 md:grid-cols-3">
+        {DELAR.map((del) => (
+          <li key={del} className="flex min-w-0 flex-col gap-2">
+            <Dockbild utsnitt={del} hand={lage.hand} className="block aspect-video w-full rounded-lg border border-linje md:aspect-4/3" />
+            <Bockruta vald={lage.bockar[del]} onByt={(ja) => stega({ gor: 'bocka', del, ja })} namn={docka.delar[del].namn} rad={docka.delar[del].rad} />
+          </li>
+        ))}
+      </ul>
+      <div className="grid items-start gap-6 md:grid-cols-2">
+        <div className="min-w-0">
+          <Segment etikett={ord.hand} val={HANDER.map((hand) => ({ varde: hand, namn: ord.hander[hand] }))} valt={lage.hand} onByt={(hand) => stega({ gor: 'hand', hand })} />
+          <p className="mt-2 text-sm text-svag">{ord.handRad}</p>
+        </div>
+        <Falt etikett={ord.namn} value={lage.namn} maxLength={24} autoComplete="off" onChange={(handelse) => stega({ gor: 'namn', namn: handelse.target.value })} />
+      </div>
+      <div className="flex flex-col items-start gap-x-3 sm:flex-row *:max-sm:w-full">
+        <Nasta stoppad={stopp(lage)} onTryck={() => stega({ gor: 'vidare' })}>
+          {ord.godkann}
+        </Nasta>
+        <Knapp className="min-h-13" onClick={() => fraga(true)}>
+          {ord.godkannInte}
+        </Knapp>
+        <Knapp slag="tyst" className="min-h-13" onClick={() => stega({ gor: 'bygg-om' })}>
+          {ord.byggOm}
+        </Knapp>
+      </div>
+      <Bekrafta
+        oppen={fragar}
+        rubrik={ord.inteFraga(lage.namn)}
+        foljder={ord.inteFoljder}
+        slag="fara"
+        knapp={ord.godkannInte}
+        avbryt={ord.inteAvbryt}
+        onAvbryt={() => fraga(false)}
+        onJa={() => {
+          fraga(false);
+          stega({ gor: 'godkann-inte' });
+          visaKvitto({ sak: 'arbete', text: ord.inteGodkand(lage.namn) });
+        }}
+      />
+    </Skarmen>
+  );
+}
+
+function Klar() {
+  const [{ namn, hand }, stega] = useSkapa();
   return (
     <div className={TVA_SPALTER}>
-      <Dockbild klart={klart} namn={docka.bild} className="h-auto w-full self-start rounded-xl border border-linje" />
-      <div className="flex min-w-0 flex-col gap-6">
-        <Segment
-          etikett={docka.kalla.etikett}
-          val={[
-            { varde: 'ny', namn: docka.kalla.ny },
-            { varde: 'egen', namn: docka.kalla.egen },
-          ]}
-          valt={kalla}
-          onByt={(ny) => {
-            // En annan docka ska granskas från början.
-            bytKalla(ny);
-            bocka(INGET);
-            forsok(false);
-          }}
-        />
-        {kalla === 'egen' ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-base text-svag">{docka.egenRad}</p>
-            <Lankknapp kommer>{docka.lamna}</Lankknapp>
-          </div>
-        ) : null}
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-base font-medium">{docka.kontroll}</legend>
-          <div className="flex flex-col gap-2">
-            {DELAR.map((del) => (
-              <Bockruta key={del} vald={klart[del]} onByt={(ja) => bocka({ ...klart, [del]: ja })} namn={docka.delar[del].namn} rad={docka.delar[del].rad} />
-            ))}
-          </div>
-        </fieldset>
-        <div className="flex flex-col gap-3">
-          {saknas.length === 0 ? (
-            <Vidare till="3-rorelser">{docka.vidare}</Vidare>
-          ) : (
-            <Knapp slag="primar" storlek="stor" className="w-full sm:w-auto" onClick={() => forsok(true)}>
-              {docka.vidare}
-            </Knapp>
-          )}
-          <output className="text-base text-varning">
-            {forsokt && saknas.length > 0 ? docka.saknas(new Intl.ListFormat('sv').format(saknas.map((del) => docka.delar[del].namn))) : null}
-          </output>
+      <Dockbild hand={hand} namn={docka.bild} className="block aspect-4/3 w-full self-start rounded-xl border border-linje" />
+      <Skarmen rubrik={docka.klar.rubrik(namn)} rad={docka.klar.rad}>
+        <div className="flex flex-wrap gap-3">
+          <Vidare till="3-rorelser">{docka.klar.vidare}</Vidare>
+          <Knapp className="min-h-13 max-sm:w-full" onClick={() => stega({ gor: 'vidare' })}>
+            {docka.klar.tillDealrarna}
+          </Knapp>
         </div>
-      </div>
+      </Skarmen>
     </div>
   );
+}
+
+/** Steg 2 öppnat mitt i steg 1. Det man har lämnat ligger kvar. */
+function InteKlar() {
+  const scen = useScen();
+  return (
+    <Skarmen rubrik={docka.inteKlar.rubrik} rad={docka.inteKlar.rad}>
+      <div>
+        <Lankknapp href={stegadress('1-input', scen)} slag="primar" storlek="stor" className="w-full sm:w-auto">
+          {docka.inteKlar.tillbaka}
+        </Lankknapp>
+      </div>
+    </Skarmen>
+  );
+}
+
+/** Steg 2: från köpet till en godkänd dealer. */
+export function Docka() {
+  const [{ skarm }] = useSkapa();
+  if (stegFor(skarm) === '1-input') return <InteKlar />;
+  if (skarm === 'kop-bilder' || skarm === 'kop-figur') return <Kop vad={skarm} />;
+  if (skarm === 'granska') return <Granska />;
+  if (skarm === 'klar') return <Klar />;
+  return <Bygge />;
 }

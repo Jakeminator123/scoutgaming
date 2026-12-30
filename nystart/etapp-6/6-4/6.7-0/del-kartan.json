@@ -1,0 +1,41 @@
+{
+  "filer": [
+    "ytor/webb/app/visning/studio/karta.tsx",
+    "ytor/webb/app/visning/studio/karta.ts",
+    "ytor/webb/app/visning/studio/hogerruta.tsx",
+    "ytor/webb/app/visning/studio/klippbild.tsx",
+    "ytor/webb/app/visning/studio/direktiv.tsx",
+    "ytor/webb/app/visning/studio/bestall.tsx"
+  ],
+  "prov": { "fall": 85, "grona": 85, "roda": [] },
+  "kommandon": [
+    "npm run typer: grön",
+    "npm run lint: grön",
+    "npm run granser: grön",
+    "npm run form: grön",
+    "node verktyg/repo.ts: grön",
+    "node verktyg/prov.ts ytor/webb: 85 av 85. Reglernas prov ligger i delen regler, den här delen har inga egna",
+    "Genomklickning i webbläsare i 1366 och 390 px mot en lokal server: alla 14 lägen öppnade, tom konsol. Mindre rörelse prövad: Spela visar slutbilden och inget rör sig"
+  ],
+  "avvikelser": [
+    "Omkring 940 rader i de fem .tsx-filerna mot skattade 350. klippbild.tsx ritar dealern, bordet och händerna för alla stadier (191 rader), och hogerruta.tsx rymmer alla lägen (323 rader).",
+    "Till grå studio är inte längre fylld: den fyllda knappen på sidan är högerrutans, så att det aldrig finns två.",
+    "Valet Förval, Variant, Välj bort visas bara när rutan har ett annat godkänt klipp. Med ett enda klipp ändrar ett tryck inget i reglerna.",
+    "Flytta till … visas bara när någon annan ruta passar. Annars lyser ingen ruta och texten stämmer inte.",
+    "Dras rutans enda klipp tillbaka visar läget Väntar på radering också Beställ. Annars går det inte att beställa ett nytt.",
+    "Den läsbara raden, och var handen börjar och slutar, har flyttat till Mer. De syns alltså inte på ett hål.",
+    "Dra tillbaka har en lime knapp i frågan, enligt planens tabell, men raden Det går inte att ångra står med eftersom inget i visningen ångrar det.",
+    "Rutor med ett klipp som stannade eller inte passar längre har en varningsikon, utöver Ny och Görs.",
+    "rutnat i karta.ts är generisk, så att rutorna behåller typen Kort. Uträkningen är densamma."
+  ],
+  "till_hopsattningen": [
+    "Ord under karta i texter/visning/studio.ts som inget använder längre: valt, vald, forval, forvalRad, variant, variantRad, inget, ingetAnnat, spela, bestall, stang, tillbaka. Sök en gång till och stryk dem.",
+    "Så nås lägena: hål där rörelsen finns är kort 5 till plats 1, hål där den saknas är kort 5 till plats 6, stannade är kort 4 till plats 5, nytt är kort 2 till plats 2 eller kort 4 till plats 6, passar inte längre är kort 3 till plats 3, dra tillbaka är kort 1 till plats 1, radera är kort 1 till plats 4, väntar på radering är knappen ovanför kartan.",
+    "Ett beställt klipp på en tom ruta blir 2 sekunder, medan de andra klippen i given är 1,4. Värdet sätts i hogerruta.ts.",
+    "Ordet Lugn står två gånger i direktivet: som stämning och under Fler val. Det följer planen, men ett av dem kan behöva ett annat ord."
+  ],
+  "till_ledaren": [
+    "Utseendet saknar ett fält med flera rader. Textfalt i direktiv.tsx är lokalt. De riktiga sidorna (6.2-2) behöver ett i visning/utseende.",
+    "Välj fil i Beställ öppnar ingen filväljare och stoppar inte beställningen: knappen får bara en bock."
+  ]
+}

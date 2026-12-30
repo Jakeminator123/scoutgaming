@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { exempelkort, type Klippkort, klipprad, rutnat, summera } from '../karta.ts';
+import { type Klippkort, klipprad, rutnat, summera } from '../karta.ts';
+import { exempelkort } from '../pahittat.ts';
 
 const ett = (andring: Partial<Klippkort>): Klippkort => ({
   stadium: 'GIV',
