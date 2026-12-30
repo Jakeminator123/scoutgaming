@@ -80,7 +80,7 @@ export interface Provkontroll {
 export function provversion(andrat: Partial<Spelversion> = {}): Spelversion {
   return structuredClone({
     gameId: ID.spel.oppet, operatorId: ID.bolag.a, spel: 'blackjack', valuta: 'SEK', version: 1, sprak: 'en',
-    sceneId: ID.scener.scen1, sceneVersion: 1, backgroundId: null, tableDesignId: null,
+    sceneId: ID.scener.scen1, sceneVersion: 1, backgroundId: null, tableDesignId: null, ownTableDesignId: null,
     granser: {
       forval: 'prive', minMinor: 500, maxMinor: 200_000, sidoMaxMinor: 200_000, pafyllningMinor: 100_000,
       markerMinor: [100, 500, 1000, 2500, 10_000, 20_000, 50_000],

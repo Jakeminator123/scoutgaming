@@ -54,7 +54,8 @@ async function lasVersion(db: Las, gameId: string, version: number | null): Prom
   const { rows } = await db.query<Spelversion & Omit<Aktuell, 'version'>>(
     `SELECT g.id AS "gameId", g.operator_id AS "operatorId", g.kind AS spel, g.currency AS valuta, v.version,
        v.language AS sprak, v.scene_id AS "sceneId", v.scene_version AS "sceneVersion",
-       v.background_id AS "backgroundId", v.table_design_id AS "tableDesignId", ${GRANSER} AS granser,
+       v.background_id AS "backgroundId", v.table_design_id AS "tableDesignId",
+       v.own_table_design_id AS "ownTableDesignId", ${GRANSER} AS granser,
        json_build_object('insatsMs', v.bet_ms, 'beslutMs', v.action_ms, 'ledMs', v.lead_ms, 'kortMs', v.card_ms) AS tider,
        g.status AS lage, (${SPELBART}) AS oppet
      FROM publish.games g

@@ -1,16 +1,22 @@
 // Publicera en version: bevisen, tilldelningen, bolagets val, nyckeln, revisionen och att allt skrivs eller inget.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, test, type TestContext } from 'node:test';
 import { type Aktor, lasJournal } from '@scout/grund-bolag';
-import { type Databaspool, type Rad, saktDatabasfel, transaktion } from '@scout/grund-databas';
+import { type Rad, saktDatabasfel, transaktion } from '@scout/grund-databas';
 import { ID } from '@scout/prov-fixtur';
+import { PubliceringsFel } from '../fel.ts';
+import { sattLage } from '../lagring/lage.ts';
 import { publiceraVersion } from '../lagring/publicera.ts';
 import { skapaSpel } from '../lagring/skapa.ts';
 import type { Granser, Regelprov, Scenprov, Tider } from '../typer.ts';
-import { avtryck, egenScen, journalen, laser, provaJournalfel, provaRader, regelprov, scenprov, skriver, utfall, type Varld, varld } from './hjalp.ts';
+import {
+  avlyssnad, avtryck, egenScen, journalen, laser, nyScenversion, provaJournalfel, provaRader, regelprov, scenprov, skriver, sparatBord, utfall,
+  type Varld, varld,
+} from './hjalp.ts';
 import { type Publicering, publicering, RADER, skapande } from './rader/skapa-och-publicera.ts';
 
-const { a: A, b: B } = ID.bolag;
+const { a: A, b: B, scout: SCOUT } = ID.bolag;
 const { oppet, pausat, borttaget, bOppet } = ID.spel;
 const { scen1, scen2 } = ID.scener;
 const OKANT = '00000000-0000-4000-8000-0000000000ff';
@@ -45,24 +51,6 @@ const lamnaTillbaka = (v: Varld, sceneId: string): Promise<unknown> =>
 const sattStatus = (v: Varld, sceneId: string, status: 'active' | 'retired'): Promise<unknown> =>
   v.admin.query('UPDATE studio.scenes SET status = $2 WHERE id = $1', [sceneId, status]);
 
-/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur, med slag och schema. */
-async function nyScenversion(
-  v: Varld, sceneId: string, version: number, andrat: { dealerUr?: string; backgroundId?: string; tableDesignId?: string } = {},
-): Promise<void> {
-  const { rows } = await v.admin.query(
-    `INSERT INTO studio.scene_versions
-     SELECT (jsonb_populate_record(s, jsonb_build_object(
-       'version', $2::int, 'table_design_id', coalesce($4::uuid, s.table_design_id), 'background_id', coalesce($5::uuid, s.background_id),
-       'dealer_kind', d.dealer_kind, 'dealer_id', d.dealer_id, 'dealer_version', d.dealer_version, 'bake_version', d.bake_version,
-       'film_dealer_id', d.film_dealer_id, 'film_dealer_version', d.film_dealer_version,
-       'schedule_id', d.schedule_id, 'schedule_version', d.schedule_version))).*
-     FROM studio.scene_versions s JOIN studio.scene_versions d ON d.scene_id = coalesce($3::uuid, s.scene_id) AND d.version = 1
-     WHERE s.scene_id = $1 AND s.version = 1 RETURNING version`,
-    [sceneId, version, andrat.dealerUr ?? null, andrat.tableDesignId ?? null, andrat.backgroundId ?? null],
-  );
-  assert.equal(rows.length, 1);
-}
-
 // operator-audit.test.mjs:96, 99 och operator-store.mjs:659-754
 test('en publicering ger en fast rad, flyttar pekaren, höjer revisionen och skriver en rad i journalen', async (t) => {
   const v = await varld(t);
@@ -86,7 +74,7 @@ test('en publicering ger en fast rad, flyttar pekaren, höjer revisionen och skr
     game_id: oppet, version: 3, operator_id: A, scene_id: scen1, scene_version: 2, background_id: scen.backgroundId,
     table_design_id: scen.tableDesignId, language: 'en', limit_preset: 'prive', min_minor: 100, max_minor: 50_000, side_max_minor: 5_000,
     refill_minor: 50_000, chips_minor: [100, 500, 1_000], bet_ms: 20_000, action_ms: 15_000, lead_ms: 0, card_ms: 1_500, request_id: requestId,
-    published_by: ID.konton.aAdmin,
+    published_by: ID.konton.aAdmin, own_table_design_id: null,
   });
 
   const nya = (await journalen(v)).slice(antal);
@@ -102,7 +90,7 @@ test('en publicering ger en fast rad, flyttar pekaren, höjer revisionen och skr
   });
 });
 
-test('publiceringen öppnar aldrig spelet: ett utkast förblir utkast och ett pausat förblir pausat', async (t) => {
+test('utan oppna öppnas aldrig spelet: ett utkast förblir utkast och ett pausat förblir pausat', async (t) => {
   const v = await varld(t);
   const aktor = await v.aktor('aAdmin');
   const { spel } = await skriver(v, (tx) => skapaSpel(tx, aktor, skapande()));
@@ -111,6 +99,202 @@ test('publiceringen öppnar aldrig spelet: ett utkast förblir utkast och ett pa
   const pausad = await publicera(v, aktor, { gameId: pausat });
   assert.deepEqual([pausad.version, pausad.spel.lage, pausad.spel.pausadAv], [2, 'paused', 'operator']);
   await nekas(v, aktor, 'borttaget', { gameId: borttaget });
+
+  // Bara exakt true öppnar.
+  for (const [nr, oppna] of [undefined, false, 'true' as unknown as boolean].entries()) {
+    const { spel: efter } = await publicera(v, aktor, { gameId: spel.id, oppna, expectedRevision: nr + 2 });
+    assert.deepEqual([efter.lage, efter.revision], ['draft', nr + 3], String(oppna));
+  }
+});
+
+// Öppna ett nytt spel --------------------------------------------------------------------------------------------
+
+const PAUSER = ['operator', 'scout', 'erasure'] as const;
+/** De två som får öppna, var och en i sitt eget bolag. */
+const EGNA = [['aAdmin', undefined, A], ['scout', 'utvecklare', SCOUT]] as const;
+const nyttUtkast = async (v: Varld, aktor: Aktor, operatorId: string): Promise<string> =>
+  (await skriver(v, (tx) => skapaSpel(tx, aktor, skapande({ operatorId })))).spel.id;
+/** Sätter läget med ren SQL, som ägaren. */
+const tvinga = (v: Varld, gameId: string, status: 'live' | 'paused', av: string | null = null): Promise<unknown> =>
+  v.admin.query('UPDATE publish.games SET status = $2, paused_by = $3 WHERE id = $1', [gameId, status, av]);
+
+test('med oppna öppnas ett utkast: i Scouts bolag av vyn Utvecklare och i det egna av administratören', async (t) => {
+  const v = await varld(t);
+  for (const [vem, vy, operatorId] of EGNA) {
+    const aktor = await v.aktor(vem, vy);
+    const gameId = await nyttUtkast(v, aktor, operatorId);
+    const antal = (await journalen(v)).length;
+    const nyckel = randomUUID();
+    const begaran: Andrat = { operatorId, gameId, oppna: true, requestId: nyckel };
+    const svar = await publicera(v, aktor, begaran);
+    assert.deepEqual([svar.version, svar.upprepad, svar.spel.version, svar.spel.lage, svar.spel.pausadAv, svar.spel.revision], [1, false, 1, 'live', null, 3], vem);
+    // Två rader och två revisioner. Raden om läget ser ut som sattLage skriver den.
+    const av = vem === 'scout' ? { slag: 'scout', roll: 'admin', vy } : { slag: 'operator' };
+    const nya = (await journalen(v)).slice(antal);
+    assert.deepEqual(nya.map((rad) => [rad.action, rad.operator_id, rad.subject_id, rad.revision_before, rad.revision_after, rad.request_id]), [
+      ['game.published', operatorId, gameId, 1, 2, nyckel], ['game.opened', operatorId, gameId, 2, 3, nyckel],
+    ]);
+    assert.deepEqual(nya[1]!.detail, { lage: { fran: 'draft', till: 'live' }, pausadAv: { fran: null, till: null }, av });
+
+    // Samma nyckel igen, också när spelet har pausats däremellan.
+    const fore = await avtryck(v);
+    assert.deepEqual(await publicera(v, aktor, begaran), { ...svar, upprepad: true });
+    assert.deepEqual(await avtryck(v), fore);
+    await tvinga(v, gameId, 'paused', 'operator');
+    assert.deepEqual((await publicera(v, aktor, begaran)).spel.lage, 'paused');
+  }
+});
+
+test('ett utkast som redan har en version öppnas av nästa publicering, men aldrig av samma nyckel igen', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const gameId = await nyttUtkast(v, aktor, A);
+  await publicera(v, aktor, { gameId, requestId });
+  const fore = await avtryck(v);
+  const igen = await publicera(v, aktor, { gameId, requestId, oppna: true });
+  assert.deepEqual([igen.upprepad, igen.spel.lage], [true, 'draft']);
+  assert.deepEqual(await avtryck(v), fore);
+  const { spel, version } = await publicera(v, aktor, { gameId, oppna: true, expectedRevision: 2 });
+  assert.deepEqual([version, spel.version, spel.lage, spel.revision], [2, 2, 'live', 4]);
+});
+
+test('ett pausat spel öppnas aldrig av en publicering, vem som än har pausat det', async (t) => {
+  const v = await varld(t);
+  for (const [vem, vy, operatorId] of EGNA) {
+    const aktor = await v.aktor(vem, vy);
+    for (const av of PAUSER) {
+      const gameId = await nyttUtkast(v, aktor, operatorId);
+      await publicera(v, aktor, { operatorId, gameId });
+      await tvinga(v, gameId, 'paused', av);
+      const antal = (await journalen(v)).length;
+      const { spel } = await publicera(v, aktor, { operatorId, gameId, oppna: true, expectedRevision: 2 });
+      assert.deepEqual([spel.lage, spel.pausadAv, spel.version, spel.revision], ['paused', av, 2, 3], `${vem}, ${av}`);
+      assert.deepEqual((await journalen(v)).slice(antal).map(({ action }) => action), ['game.published'], `${vem}, ${av}`);
+    }
+  }
+});
+
+test('ett spel som har varit öppet öppnas inte igen av en publicering, och ett borttaget nekas', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const gameId = await nyttUtkast(v, aktor, A);
+  const { spel: oppnat } = await publicera(v, aktor, { gameId, oppna: true });
+  const pausen = await skriver(v, (tx) => sattLage(tx, aktor, { operatorId: A, gameId, lage: 'paused', expectedRevision: oppnat.revision, requestId }));
+  const { spel } = await publicera(v, aktor, { gameId, oppna: true, expectedRevision: pausen.revision });
+  assert.deepEqual([spel.lage, spel.pausadAv, spel.version], ['paused', 'operator', 2]);
+
+  // Ett spel som redan är öppet får bara versionen.
+  const { spel: live } = await publicera(v, aktor, { oppna: true });
+  assert.deepEqual([live.lage, live.revision], ['live', 2]);
+  await nekas(v, aktor, 'borttaget', { gameId: borttaget, oppna: true });
+});
+
+test('utan rätten att publicera öppnas inget: läsaren och vyn Chef nekas', async (t) => {
+  const v = await varld(t);
+  const [iA, hosScout] = [await nyttUtkast(v, await v.aktor('aAdmin'), A), await nyttUtkast(v, await v.aktor('scout', 'utvecklare'), SCOUT)];
+  await nekas(v, await v.aktor('aLasare'), 'nekad', { gameId: iA, oppna: true });
+  const chef = await v.aktor('scout', 'chef');
+  await nekas(v, chef, 'nekad', { gameId: iA, oppna: true }, 'chefen i bolag A');
+  await nekas(v, chef, 'nekad', { operatorId: SCOUT, gameId: hosScout, oppna: true }, 'chefen i Scouts bolag');
+  // En administratör når varken ett annat bolag eller Scouts.
+  await nekas(v, await v.aktor('bAdmin'), 'saknas', { gameId: iA, oppna: true });
+  await nekas(v, await v.aktor('bAdmin'), 'saknas', { operatorId: SCOUT, gameId: hosScout, oppna: true });
+});
+
+test('vyn Utvecklare öppnar aldrig ett annat bolags spel, och svaret säger inget om läget', async (t) => {
+  const v = await varld(t);
+  const utvecklare = await v.aktor('scout', 'utvecklare');
+  for (const [vem, operatorId, sceneId] of [['aAdmin', A, scen1], ['bAdmin', B, scen2]] as const) {
+    const admin = await v.aktor(vem);
+    const [utkast, medVersion, pausen, live] = [
+      await nyttUtkast(v, admin, operatorId), await nyttUtkast(v, admin, operatorId), await nyttUtkast(v, admin, operatorId), await nyttUtkast(v, admin, operatorId),
+    ];
+    const prov = scenprov({ sceneId });
+    for (const gameId of [medVersion, pausen, live]) await publicera(v, admin, { operatorId, gameId, scenprov: prov });
+    await tvinga(v, pausen, 'paused', 'operator');
+    await tvinga(v, live, 'live');
+
+    const svaren: unknown[] = [];
+    const spelen: readonly (readonly [string, number])[] = [[utkast, 1], [medVersion, 2], [pausen, 2], [live, 2], [OKANT, 1], ['x', 1]];
+    const fore = await avtryck(v);
+    for (const [gameId, expectedRevision] of spelen) {
+      const fel = await publicera(v, utvecklare, { operatorId, gameId, scenprov: prov, expectedRevision, oppna: true }).then(() => null, (ett: Error) => ett);
+      assert.ok(fel instanceof PubliceringsFel, `${vem}: ${gameId}`);
+      svaren.push([fel.name, fel.kod, fel.status, fel.message]);
+      for (const lage of ['live', 'paused'] as const) {
+        assert.equal(await utfall(() => skriver(v, (tx) => sattLage(tx, utvecklare, { operatorId, gameId, lage, expectedRevision, requestId }))), 'nekad');
+      }
+    }
+    assert.deepEqual(svaren, spelen.map(() => ['PubliceringsFel', 'nekad', 403, 'nekad']), vem);
+    assert.deepEqual(await avtryck(v), fore, vem);
+    // Utan oppna är publiceringen Scouts som förut, och läget är orört.
+    const { spel } = await publicera(v, utvecklare, { operatorId, gameId: utkast, scenprov: prov });
+    assert.equal(spel.lage, 'draft');
+  }
+});
+
+test('ett fel när spelet öppnas lämnar inte heller versionen', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const gameId = await nyttUtkast(v, aktor, A);
+  const fore = await avtryck(v);
+  await v.admin.query("ALTER TABLE identity.journal ADD CONSTRAINT prov_sparr CHECK (action <> 'game.opened') NOT VALID");
+  await assert.rejects(publicera(v, aktor, { gameId, oppna: true }), (fel) => saktDatabasfel(fel).regel === 'prov_sparr');
+  assert.deepEqual(await avtryck(v), fore);
+});
+
+// Det sparade bordet ---------------------------------------------------------------------------------------------
+
+test('bolagets sparade bord följer med till en ny version av samma scen, tills bolaget väljer ett bord eller en annan scen', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const [egen, annan] = [await egenScen(v, { bolag: [A] }), await egenScen(v, { bolag: [A] })];
+  const { rows: [scenens] } = await v.admin.query<{ bord: string }>(
+    'SELECT table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [scen1]);
+  const borden = async (gameId: string, version: number): Promise<unknown> => {
+    const rad = await versionen(v, gameId, version);
+    return [rad.table_design_id, rad.own_table_design_id];
+  };
+  let revision = 1;
+  const nasta = async (andrat: Andrat, vantat: readonly (string | null)[], vad: string): Promise<void> => {
+    const { version } = await publicera(v, aktor, { ...andrat, expectedRevision: revision });
+    revision += 1;
+    assert.deepEqual(await borden(oppet, version), vantat, vad);
+  };
+  const valt = (tableDesignId: string): Andrat => ({ tableDesignId, scenprov: scenprov({ valtBordsform: 'form-1' }) });
+  const spara = () => sparatBord(v, oppet, egen.tableDesignId);
+
+  await spara();
+  await nasta({ regelprov: regelprov({ granser: { maxMinor: 10_000 } }) }, [null, egen.tableDesignId], 'en ny gräns');
+  await nasta({ regelprov: regelprov({ sprak: 'en' }), backgroundId: egen.backgroundId }, [null, egen.tableDesignId], 'språk och bakgrund');
+  await nasta({ scenprov: scenprov({ sceneVersion: 2 }) }, [null, egen.tableDesignId], 'en annan version av scenen');
+  await nasta(valt(annan.tableDesignId), [annan.tableDesignId, null], 'ett valt bord');
+  await nasta({}, [null, null], 'valet är borta, inte sparat');
+  await spara();
+  await nasta(valt(scenens!.bord), [scenens!.bord, null], 'scenens eget bord med id');
+  await spara();
+  await nasta({ scenprov: scenprov({ sceneId: annan.sceneId }) }, [null, null], 'en annan scen');
+  await nasta({}, [null, null], 'tillbaka till scenen');
+
+  // Bara det egna spelets nuvarande version räknas.
+  await spara();
+  assert.deepEqual(await borden(pausat, (await publicera(v, aktor, { gameId: pausat })).version), [null, null], 'ett annat spel');
+});
+
+test('det sparade bordet stoppar aldrig samma nyckel, och det ändrar inte kravet på bolagets val', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const egen = await egenScen(v, { bolag: [A] });
+  await sparatBord(v, oppet, egen.tableDesignId);
+  // Scenens bord visas och är det som prövas. Bordet som är sparat får vara återkallat.
+  await aterkalla(v, egen.sceneId);
+  const forsta = await publicera(v, aktor, { requestId });
+  assert.equal((await versionen(v, oppet, forsta.version)).own_table_design_id, egen.tableDesignId);
+  assert.deepEqual(await publicera(v, aktor, { requestId }), { ...forsta, upprepad: true });
+  // Ett sparat bord är inget bord som spelet använder, så ett återkallat går inte att välja på nytt.
+  await nekas(v, aktor, 'scen_ej_tilldelad', {
+    tableDesignId: egen.tableDesignId, scenprov: scenprov({ valtBordsform: 'form-1' }), expectedRevision: 2,
+  });
 });
 
 // test/storage/database-roles.mjs:481
@@ -149,30 +333,6 @@ test('ett fel vid versionen, pekaren eller journalen lämnar inget av de tre', a
     assert.deepEqual(await avtryck(delad), fore, tabell);
   }
 });
-
-/** En pool som skriver upp varje sats. En fråga vid sidan av transaktionen är ett fel. */
-function avlyssnad(pool: Databaspool): { pool: Databaspool; satser: string[]; anslutningar(): number } {
-  const satser: string[] = [];
-  let anslutningar = 0;
-  return {
-    satser, anslutningar: () => anslutningar,
-    pool: {
-      query: () => Promise.reject(new Error('En fråga gick utanför transaktionen')),
-      end: async () => {},
-      async connect() {
-        anslutningar += 1;
-        const klient = await pool.connect();
-        return {
-          query: (sql, varden) => {
-            satser.push(sql);
-            return klient.query(sql, varden);
-          },
-          release: (kasta) => klient.release(kasta),
-        };
-      },
-    },
-  };
-}
 
 // partner-session.test.mjs:665 och partner-admin-workspace.test.mjs:310
 test('allt går på en anslutning i ordningen lås, behörighet, skrivning, journal, och Scout står med sin egen identitet', async (t) => {

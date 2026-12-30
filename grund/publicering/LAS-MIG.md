@@ -1,6 +1,6 @@
 # Publiceringen
 
-Bolagens spel: skapa, publicera, öppna, pausa, byta namn och ta bort. Här står vilka scener ett bolag har, vad lobbyn visar och vart en adress leder.
+Bolagens spel: skapa, publicera, öppna, pausa, byta namn, följa scenen och ta bort. Här står vilka scener ett bolag har, vad lobbyn visar och vart en adress leder.
 
 | Dörr | Släpper ut | Läses av |
 |---|---|---|
@@ -12,8 +12,11 @@ Bolagens spel: skapa, publicera, öppna, pausa, byta namn och ta bort. Här stå
 
 **Ordningen är alltid:** formen, bolagets lås, omläst behörighet, spelet i samma bolag, nyckeln, revisionen, raden, journalen.
 
-- `oppnaBolag` i `lagring/gemensamt.ts` tar låset och prövar rätten. Den som skriver för flera bolag tar först alla lås i id-ordning med `lasBolagEnsam`.
-- `sparaSpel` är den enda som ändrar en rad i `publish.games`. Den höjer revisionen med ett och skriver en rad i journalen. Utan `oppnaBolag` i samma transaktion kastar den `lagring`.
+- `oppnaBolag` i `lagring/gemensamt.ts` tar låset och prövar rätten. Den som skriver för flera bolag tar först alla lås i id-ordning, med `lasBolagEnsam` eller `oppnaAlla`.
+- `oppnaAlla` tar alla lås och prövar sedan rätten en gång, för alla bolag. Den går bara för Scout och räcker också för ett avstängt bolag. Har transaktionen redan ett bolags eller ett kontos lås ska den ha alla i listan, annars `inaktuell`.
+- **Låsen tas i en ordning:** bolagen i id-ordning, sedan dealern, sist aktörens konto (`grund/databas/LAS-MIG.md`).
+- **Dealerlåset finns inte än** (etapp 5, 5.1 PR 5a). När det finns tar *Lägg ut* det ensamt efter bolagens lås, före scenversionen och alltså före `foljScenen`. Till dess kan ett bolag som väljer scenen för första gången i samma stund bli kvar på den förra versionen.
+- `sparaSpel` är den enda som ändrar en rad i `publish.games`. Den höjer revisionen med ett och skriver en rad i journalen. Utan `oppnaBolag` eller `oppnaAlla` i samma transaktion kastar den `lagring`.
 - En ändring till samma värde ger varken ny revision eller journalrad.
 - Ett fel i `tx.query()` fäller hela transaktionen. Läs därför först, eller skriv `ON CONFLICT ON CONSTRAINT … DO NOTHING`. Fånga aldrig `23505`.
 - Råa databasfel går igenom de funktioner som tar `Tx`, och `skyddad()` gör dem säkra. Läsningarna som tar `Las` går genom `medLagringsfel`.
@@ -25,7 +28,7 @@ await transaktion(pool, async (tx) => {
   const regelprov = provaRegler({ sprak, forval });          // spel/<typ>/spelbord
   const { spel } = await publiceraVersion(tx, aktor, {
     operatorId, gameId, expectedRevision, regelprov, scenprov, // scenprov byggs av ytans prövning av scenen
-    backgroundId: null, tableDesignId: null,                   // null är scenens egen
+    backgroundId: null, tableDesignId: null,                   // null visar scenens egen
     requestId,
   });
   await sattLage(tx, aktor, { operatorId, gameId, lage: 'live', expectedRevision: spel.revision, requestId });
@@ -37,6 +40,14 @@ await transaktion(pool, async (tx) => {
 - **Spelbart är ett enda villkor,** `SPELBART` i `lagring/spelbart.ts`. Lobbyn, uppslaget, spelstarten, `oppet` och chefens lista läser samma text.
 - **Versionen går bara framåt.** Databasfil `030` nekar pekaren bakåt, och en version ändras aldrig.
 - **Bolaget väljer bakgrund och bord för sig** (`032`). Tomt betyder scenens egen.
+- **En publicering öppnar bara ett nytt spel.** Med `oppna: true` öppnas ett utkast (`draft`), och ingen väg leder tillbaka dit. Ett pausat, öppet eller borttaget spel får samma svar som utan `oppna`: det läget ändrar bara `sattLage`. Det blir två revisioner och två rader i journalen. Samma nyckel igen öppnar aldrig något.
+- **Scout öppnar så bara i Scouts eget bolag.** Vyn Utvecklare får publicera i alla bolag men får `nekad` med `oppna` i ett annat, innan spelet läses. Svaret är detsamma vilket läge spelet än har.
+- **Det sparade bordet** (`033`, `ownTableDesignId`) är bolagets eget bord när scenens används i stället, för att filmen kräver en annan form. Bara `foljScenen` sparar det. Det följer med när bolaget publicerar samma scen med `tableDesignId: null`: null visar scenens bord men släpper inte bolagets. Ett bord som väljs med id, också scenens eget, eller en annan scen tömmer det.
+- **Spelen följer scenen.** `foljScenen` skriver en ny version per spel vars nuvarande version visar scenen, med bolagets val kvar. Tilldelningen prövas inte: ett spel följer med också när scenen är återkallad. Läget ändras aldrig. Formerna kommer in som `bordsformer`, för mappen läser inte bordens tabell.
+- **Nyckeln i `foljScenen` räknas om per spel.** Samma begäran igen ger samma svar. En begäran som inte gav något spel en ny version lämnar inget spår och prövas som ny. Samma nyckel med en annan scen ger `nyckel_anvand` bara när något av spelen har haft båda scenerna.
+- **Den som anropar `foljScenen` har låst alla bolagen, eller inget alls.** *Lägg ut* låser dem, tar dealerlåset, läser om `lasSpelMedScen` och börjar om i en ny transaktion om ett bolag har tillkommit. Annars svarar `foljScenen` `inaktuell`.
+- **Listorna i `folj.ts` står i svensk namnordning,** bolagen först och sedan spelen, med tal som tal. Ordningen görs i koden, i `lagring/namnordning.ts`.
+- **`lasSpelMedScen` tar inga bolagslås.** Läs den i en läsande transaktion, eller efter bolagens lås. Den läser om aktören, och i en skrivande transaktion låser det kontot, som ska låsas sist.
 - **En återkallad eller avvecklad scen stoppar bara nya val.** Ett spel som redan använder den fortsätter, men en ny version av scenen får inte ge spelet en ny dealer, bakgrund eller ett nytt bord. En stillbild har ingen dealer, så där räknas scenen själv som den.
 - **Dealerns slag i `Scenprov` prövas mot scenens rad.** Säger de olika blir svaret `ogiltigt`.
 - **Dealerns status prövas inte** (`draft`, `ready` eller `retired` i `studio.dealers`). Villkoret att bara en dealer med status `ready` är ett nytt val läggs i `lasBolagsval` och i dörren i samma leverans (5.3 PR 3a).
@@ -48,8 +59,9 @@ await transaktion(pool, async (tx) => {
 
 ## Det mappen aldrig gör
 
-- Den öppnar aldrig en egen transaktion och tar inget annat lås än bolagets.
+- Den öppnar aldrig en egen transaktion och tar själv inget annat lås än bolagets. Kontots tas när aktören läses om.
 - Den ändrar aldrig en publicerad version.
+- Den öppnar aldrig ett spel som har varit öppet eller pausat, utom genom `sattLage`.
 - Den räknar aldrig ut en gräns eller en tid själv, och läser aldrig `spel` eller `innehall`.
 - Den säger aldrig att ett annat bolags spel finns.
 - Den kapar aldrig en lista.

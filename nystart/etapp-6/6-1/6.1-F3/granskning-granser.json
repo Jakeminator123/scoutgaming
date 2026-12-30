@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 2,
+      "fil": "grund/publicering/lagring/folj.ts",
+      "vad": "lasSpelMedScen och svaret från foljScenen sorterar bolag och spel i frågan, med ORDER BY lower(o.name), o.id, lower(g.name), g.id. Efter basen 39b15202f har main fått regeln att spelen står i svensk namnordning med tal som tal, och att ordningen görs i koden och aldrig i frågan. Efter intaget bryter de två nya dörrarna mot den: Bord 10 före Bord 2, och ä före å. Listan ska visas i Lägg ut. Inget prov fångar det, eftersom provens namn ger samma ordning på båda sätten.",
+      "bevis": "folj.ts, spelMedScen och hittaFoljda, har ORDER BY lower(...). I origin/main (2becbeb6d) står regeln i grund/publicering/LAS-MIG.md, iNamnordning finns i lagring/namnordning.ts, och chef.ts och lobby.ts har tagit bort sina ORDER BY. Läst med git diff acc40783f origin/main -- grund/publicering. Filen finns inte i arbetskopian, så felet uppstår först vid intaget.",
+      "forslag": "Vid intaget av main: ta bort ORDER BY på namnen och sortera med jamforNamn ur lagring/namnordning.ts, först på bolagets namn och id, sedan på spelets namn och id. Lägg till ett prov med Bord 2, Bord 10, Åker och Äpple. Låsordningen påverkas inte, den sorteras för sig i oppnaAlla."
+    }
+  ]
+}

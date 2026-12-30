@@ -374,30 +374,34 @@ test('ett nytt kommando ställer sig bakom utloggningen som redan väntar, och n
 });
 
 // Inloggningen tar samma lås. Annars går en ny inloggning före utloggningen eller lösenordsbytet som väntar.
+// Ordningen läses i databasen, aldrig ur svaren: låset släpps innan svaret på COMMIT har kommit fram, och då kan hela
+// inloggningen hinna bli klar. Här hålls det svaret tills inloggningen är klar, så att det händer varje gång.
 test('en ny inloggning ställer sig bakom utloggningen som redan väntar', async () => {
   const { aktor } = await inloggad('scout');
   const webb = som('webb');
-  const ordning: string[] = [];
-  const [last, fri] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const [last, fri, inne] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const pagar = iSkrivning(webb, async (tx) => {
     await lasOmAktor(tx, aktor);
     last.resolve();
     await fri.promise;
   });
   await last.promise;
-  const utloggning = iSkrivning(webb, async (tx) => {
+  const sentSvar = medKrok(webb, { efter: (sql) => (sql === 'COMMIT' ? inne.promise : undefined) });
+  const utloggning = iSkrivning(sentSvar.pool, async (tx) => {
     await lasKontoEnsamt(tx, aktor.kontoId);
     await stangSessioner(tx, { kontoId: aktor.kontoId });
-  }).then(() => ordning.push('utloggning'));
+  });
   await nagonVantar();
-  const inloggning = iSkrivning(webb, (tx) => utfardaSession(tx, { kontoId: aktor.kontoId, yta: 'scout', nu: NU }))
-    .then(() => ordning.push('inloggning'));
+  const inloggning = iSkrivning(webb, (tx) => utfardaSession(tx, { kontoId: aktor.kontoId, yta: 'scout', nu: NU }));
+  void Promise.allSettled([inloggning]).then(() => inne.resolve());
   // Går inloggningen före är den klar nu. Annars står två i kö.
   await Promise.race([inloggning, nagonVantar(2)]);
   fri.resolve();
   await Promise.all([pagar, utloggning, inloggning]);
-  assert.deepEqual(ordning, ['utloggning', 'inloggning']);
-  await db.admin.query('DELETE FROM identity.sessions WHERE account_id = $1', [aktor.kontoId]);
+  // Utloggningen tar bort varje session som finns när den får låset. Bara en som utfärdas efter den är kvar.
+  const { rows } = await db.admin.query(
+    'DELETE FROM identity.sessions WHERE account_id = $1 RETURNING digest = $2 AS gammal', [aktor.kontoId, aktor.session]);
+  assert.deepEqual(rows, [{ gammal: false }]);
 });
 
 test('bara en aktör som är omläst i samma transaktion släpps igenom', async () => {

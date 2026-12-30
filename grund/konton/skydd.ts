@@ -5,27 +5,36 @@
 //   2. Aktören läses och rätten prövas.         6. Aktören ska vara omläst i transaktionen, annars rullas allt tillbaka.
 //   3. Kroppen läses med tak och prövas.        7. Efter commit körs det som gor lämnade efter sig, till exempel mejl.
 //   4. Försöket räknas.                         8. Blev inget sparat lämnas försöket tillbaka.
+// Har rutten ett förarbete kommer fyra led till:
+//   Före 4: redan letar efter svaret på samma begäran i en läsande transaktion. Finns det går det ut direkt.
+//   Efter 4: förarbetet körs, utan öppen transaktion.
+//   I 5: aktören läses om före gor, så att en rätt som har försvunnit under förarbetet stoppar gor.
+//   I 8: det som förarbetet lade upp städas. Efter en commit, eller när det är okänt om den gick igenom, städas aldrig något.
 import { randomUUID } from 'node:crypto';
 import { Lagringsfel, transaktion, type Las, type Tx } from '@scout/grund-databas';
-import { kravOmlast } from './aktor.ts';
+import { kravOmlast, lasOmAktor } from './aktor.ts';
 import { inre } from './app.ts';
 import { provaBegaran, provaSidbegaran } from './begaran.ts';
 import { KontoFel } from './fel.ts';
 import { loggrad } from './fellogg.ts';
+import { provaForarbetat, provaForarbetskrav, stadaForarbetet } from './forarbete.ts';
 import { lamnaTillbaka, raknaForsok } from './forsok.ts';
 import { kravTomKropp, lasKropp } from './kropp.ts';
 import { scoutHarRatt, type Yta } from './roller.ts';
 import { lasAktor } from './session.ts';
 import { felsvar, sakert, somResponse } from './svar.ts';
 import type {
-  Aktor, AktorFor, Anrop, App, Appinre, Krav, Oppenval, Oppetanrop, Oppetkrav, Rutt, Sidkrav, Sidutfall, Svar,
+  Aktor, AktorFor, Anrop, App, Appinre, Forarbetat, Krav, KravMedForarbete, Oppenval, Oppetanrop, Oppetkrav, Rutt, Sidkrav,
+  Sidutfall, Svar,
 } from './typer.ts';
 
 const STORSTA_KROPP = 64 * 1024;
 
 type Efter = () => Promise<Svar>;
 /** Det som är lika för varje rutt när begäran är prövad. */
-type Provad = { begaran: Request; id: string; nu: Date; sok: URLSearchParams; delar: Readonly<Record<string, string>> };
+type Provad = {
+  begaran: Request; id: string; nu: Date; sok: URLSearchParams; delar: Readonly<Record<string, string>>; logga: (fel: unknown) => void;
+};
 
 /** Bär ett färdigt nej ut ur transaktionen, så att den rullas tillbaka. */
 class Nekat extends Error {
@@ -49,7 +58,7 @@ function rutt(
     try {
       const { sok } = provaBegaran(begaran, { ursprung: app.ursprung, slag: krav.slag, sok: krav.sok, varjeVard: krav.varjeVard });
       const delar = Object.freeze({ ...(await sammanhang.params) });
-      const klart = await arbete({ begaran, id, nu: app.nu(), sok, delar });
+      const klart = await arbete({ begaran, id, nu: app.nu(), sok, delar, logga });
       if (klart.status >= 500) logga(undefined);
       return klart;
     } catch (fel) {
@@ -90,28 +99,60 @@ const slutfor = async (utfall: Response | Efter): Promise<Response> =>
   typeof utfall === 'function' ? somResponse(await utfall()) : utfall;
 
 /** Rutten får en egen kopia, så att kravet inte kan ändras efter starten. */
-function fastKrav<K extends Oppetkrav<unknown> & { tak?: string }>(krav: K): K {
+function fastKrav<K extends Oppetkrav<unknown> & { tak?: string }>(krav: K, dorr: 'skyddad' | 'oppen'): K {
   if (krav.slag === 'las' && (krav.indata || krav.tak)) throw new Error('En läsande rutt har varken kropp eller tak.');
   // Valet står inte i K: då hade ett krav utan det inte gått att ge hit.
   const { varjeVard } = krav as Oppenval;
   if (varjeVard !== undefined && (varjeVard !== true || krav.slag !== 'las' || 'yta' in krav)) {
     throw new Error('Bara en öppen läsande rutt får svara på varje värd.');
   }
+  provaForarbetskrav(krav, dorr);
   return Object.freeze({ ...krav, sok: Object.freeze([...(krav.sok ?? [])]) });
 }
 
+/**
+ * Med förarbete: arbete som tar tid, till exempel att pröva och spara en bild, efter behörigheten men utan öppen transaktion.
+ * gor får värdet som a.forarbetat.
+ *
+ * - Förarbetet rör aldrig pengar och skriver aldrig i databasen. Behöver det läsa en rad gör rutten det på ytans egen pool,
+ *   och söker på kontot.
+ * - redan söker på kontot och nyckeln, aldrig bara på nyckeln. Annars får ett konto någon annans svar.
+ * - I bolagets yta prövar skyddad() bara sessionen, aldrig medlemskapet. Gäller rutten ett bolag är redan därför aldrig null:
+ *   den prövar först rätten med bolagBakom eller kravBehorighet, och söker sedan på bolaget, kontot och nyckeln. gor prövar igen.
+ * - Två samtidiga anrop med samma nyckel kan båda göra förarbetet. Den som förlorar måste få ett nej ur gor. Svarar gor 200
+ *   med vinnarens svar sparas transaktionen, och då städas förlorarens fil aldrig.
+ * - Taket räknar bara det som lyckas. Ett förarbete som faller lämnar tillbaka försöket, så ett dyrt arbete har en egen gräns.
+ * - a.nu i gor läses efter förarbetet, så att en giltighetstid prövas mot tiden då det sparas.
+ * - Det som läggs upp får en egen adress per anrop, så att städningen aldrig tar någon annans fil.
+ * - Förarbetet och städningen har egna tidsgränser. Inget här avbryter dem.
+ * - Kastar förarbetet halvvägs städar det själv. Dör processen, eller är det okänt om ändringen sparades, städas inget.
+ */
+export function skyddad<Y extends Yta, F, I = undefined>(
+  app: App,
+  krav: KravMedForarbete<Y, I, F>,
+  gor: (a: Anrop<AktorFor<Y>, I> & { readonly forarbetat: F }) => Promise<Svar | Efter>,
+): Rutt;
 /** Returnerar gor en funktion körs den efter commit och ger svaret. Så går mejl. */
 export function skyddad<Y extends Yta, I = undefined>(
   app: App,
-  onskat: Krav<Y, I>,
+  krav: Krav<Y, I> & { forarbete?: never; redan?: never },
   gor: (a: Anrop<AktorFor<Y>, I>) => Promise<Svar | Efter>,
+): Rutt;
+export function skyddad<Y extends Yta, I, F>(
+  app: App,
+  onskat: Krav<Y, I> & Partial<Pick<KravMedForarbete<Y, I, F>, 'redan' | 'forarbete'>>,
+  gor: (a: Anrop<AktorFor<Y>, I> & { readonly forarbetat: F }) => Promise<Svar | Efter>,
 ): Rutt {
   const appen = inre(app);
-  const krav = fastKrav(onskat);
-  return rutt(appen, krav, async ({ begaran, id, nu, sok, delar }) => {
+  const krav = fastKrav(onskat, 'skyddad');
+  return rutt(appen, krav, async ({ begaran, id, nu, sok, delar, logga }) => {
     const pool = await appen.pool();
-    const kor = async (tx: Tx, aktor: AktorFor<Y>, indata: I): Promise<Response | Efter> =>
-      fardigt(await gor({ aktor, indata, sok, delar, tx, nu, begaran: id }));
+    const kor = async (tx: Tx, aktor: AktorFor<Y>, indata: I, forarbetat?: Forarbetat<F> | null): Promise<Response | Efter> => {
+      // Förarbetet kan ha tagit lång tid, så då läses klockan igen.
+      const anrop = { aktor, indata, sok, delar, tx, nu: forarbetat ? appen.nu() : nu, begaran: id };
+      // Utan förarbete saknar anropet fältet, som den gamla formen säger.
+      return fardigt(await gor((forarbetat ? { ...anrop, forarbetat: forarbetat.varde } : anrop) as Parameters<typeof gor>[0]));
+    };
 
     if (krav.slag === 'las') {
       return slutfor(await transaktion(
@@ -123,19 +164,35 @@ export function skyddad<Y extends Yta, I = undefined>(
 
     const aktor = await slappIn<Y>(pool, begaran.headers, krav, nu, id);
     const indata = await lasIndata(begaran, krav);
+    const { redan, forarbete } = krav;
+    if (redan) {
+      const sparat = await transaktion(pool, async (tx) => {
+        await lasOmAktor(tx, aktor);
+        const tidigare = await redan({ aktor, indata, sok, delar, tx, nu, begaran: id });
+        return tidigare === null ? null : somResponse(tidigare);
+      }, { lage: 'las' });
+      if (sparat) return sparat;
+    }
     // Räknas på poolen. Inne i transaktionen hade räkningen rullats tillbaka med den.
     const raknat = krav.tak ? await raknaForsok(pool, { tak: 'inbjudan.person', nyckel: aktor.kontoId, nu }) : null;
     let utfall: Response | Efter;
+    let forarbetat: Forarbetat<F> | null = null;
+    let arbetetKlart = false;
     try {
+      if (forarbete) forarbetat = provaForarbetat(await forarbete({ aktor, indata, sok, delar, nu, begaran: id }));
       utfall = await transaktion(pool, async (tx) => {
-        const resultat = await kor(tx, aktor, indata);
+        // Utan lås och utan märke: domänen tar sina egna lås först, och gor måste ändå läsa om aktören själv.
+        if (forarbetat) await lasOmAktor({ query: tx.query }, aktor);
+        const resultat = await kor(tx, aktor, indata, forarbetat);
         if (typeof resultat !== 'function' && resultat.status >= 400) throw new Nekat(resultat);
         kravOmlast(tx, aktor);
+        arbetetKlart = true;
         return resultat;
       });
     } catch (fel) {
       // Går det inte att lämna tillbaka är det det första felet som ska synas.
       if (raknat) await lamnaTillbaka(pool, raknat).catch(() => {});
+      if (forarbetat) await stadaForarbetet(forarbetat, { fel, arbetetKlart, logga });
       if (fel instanceof Nekat) return fel.svar;
       throw fel;
     }
@@ -150,7 +207,7 @@ export function oppen<I = undefined>(
   gor: (a: Oppetanrop<I>) => Promise<Svar>,
 ): Rutt {
   const appen = inre(app);
-  const krav = fastKrav(onskat);
+  const krav = fastKrav(onskat, 'oppen');
   return rutt(appen, krav, async ({ begaran, nu, sok, delar }) =>
     somResponse(await gor({ indata: await lasIndata(begaran, krav), sok, delar, begaran, nu })));
 }

@@ -222,6 +222,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   game_versions_background_id_fkey: 'bakgrunder är fasta',
   game_versions_game: 'primärnyckeln börjar med game_id',
   game_versions_operator_scene: 'tilldelningar återkallas men raderas aldrig',
+  game_versions_own_table_design_id_fkey: 'bordens utseenden är fasta',
   game_versions_published_by_fkey: ALDRIG_RADERAD,
   game_versions_scene_version: 'scenversioner är fasta',
   game_versions_table_design_id_fkey: 'bordens utseenden är fasta',

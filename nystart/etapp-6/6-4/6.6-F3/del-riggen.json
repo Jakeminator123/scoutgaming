@@ -1,0 +1,39 @@
+{
+  "filer": [
+    "innehall/rigg/matjustering.ts",
+    "innehall/rigg/prov/matjustering.test.ts",
+    "innehall/rigg/package.json (en rad sist i exports)",
+    "innehall/rigg/LAS-MIG.md"
+  ],
+  "prov": { "fall": 102, "grona": 102, "roda": [] },
+  "korda": [
+    "npm run typer: utan fel",
+    "npm run lint: två fel, båda i innehall/rorelser (justera.ts och prov/justera.test.ts), som den andra delen skrev i samtidigt. Inget i innehall/rigg",
+    "npm run granser: utan fel",
+    "npm run form: utan fel",
+    "node verktyg/repo.ts: utan fel",
+    "node verktyg/prov.ts innehall/rigg: 102 av 102, varav 21 nya",
+    "39 tillfälliga brott i matjustering.ts, ett i taget, med de nya proven: 38 föll. Det som inte föll är handens tecken: det tar ut sig självt i de regler som används här, så svaret blir detsamma"
+  ],
+  "avvikelser": [
+    "Handleden räknas med handledensBojning och HANDLED, inte med handledensFel. handledensFel svarar bara med en text och vinkeln, inte med hur mycket över gränsen den är, och det behövs för att jämföra med källan. Gränserna är samma tal.",
+    "Handledens gränser åt handflatan (80 grader) och handryggen (70) räknas inte för sig, eftersom vinkeln från underarmen (50) alltid slår först. Ett prov faller om det ändras.",
+    "Blicken jämförs som punkterna ögonen ser på, inte bara riktningarna. När huvudet vrids flyttas också ögonen, och med bara measure().eyeDir fick en blick som nådde hela vägen 0,88. Nu får den över 0,99.",
+    "Rutan för varje ändring mäts alltid, också när den inte skiljer. Annars saknas mått för en ändring som blev helt stoppad.",
+    "Raden i samre är den värsta rutan bland dem där ändringen verkar, per ändring. Då syns ett mindre fel vid en ändring också när en annan har ett större.",
+    "Blir en arm sämre där receptet inte rör just den armen (kroppen lutar med den andra handen) hamnar raden på den hand- eller armbågsändring som verkar i rutan. Annars hade felet försvunnit.",
+    "Sämre räknas från 0,15 mm och 0,5 grader. Mindre är avrundning i handregeln och figurmodellen.",
+    "Kortet prövas som det ritas, med sin böjning.",
+    "matjustering.ts läser blickcentrum direkt ur figur/figure-model.ts, eftersom figur/index.ts inte släpper ut den. Ingen speglad fil är ändrad."
+  ],
+  "till_hopsattningen": [
+    "Provet hela vägen från justera till matJustering saknas, enligt planen. Proven här gör sin egen justerade rörelse i kod.",
+    "Kör lint igen när delen rorelsen är klar.",
+    "Dockan står kvar i den sista posen efter mätningen."
+  ],
+  "till_ledaren": [
+    "Vägen för en docka utan ögonleder men med ögonformer (blickcentrum) har inget prov: provdockan saknar formerna. En docka helt utan ögon är prövad.",
+    "En persons docka behöver bakningens tillägg till posen. Det är internt i baka.ts och behövs i 6.6-1.",
+    "På provdockan följer armbågen till omkring 0,9 på den neutrala dockan och under 0,2 på en person. Det säger inget säkert om riktiga dockor, som mäts i 6.6-F2."
+  ]
+}
