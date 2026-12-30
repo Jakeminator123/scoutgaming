@@ -8,6 +8,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
 | `./figur` | Laddar en docka och ställer den i en pose | Nej. Spelarens sidor och bordets klient når den aldrig |
 | `./baka` | Bakar rörelser för en docka | Nej. Samma regel som för `./figur` |
+| `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
 | `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
 
 `./format`, `./kontroll` och `./bakfil` når varken `three` eller `figur/`. Det ska förbli så.
@@ -16,7 +17,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 
 | Filer | Ändras |
 |---|---|
-| `format.ts`, `kontroll.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
+| `format.ts`, `kontroll.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
 | `leder.json`, `mimik.json`, `handprofiler.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
 | Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
 
@@ -51,6 +52,14 @@ Det här gäller filen:
 - **Ändras formen** får `form` ett nytt nummer, och alla rörelser bakas om. En äldre form nekas vid läsningen.
 
 Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Varje kanal har 16 bitar i sitt eget spann, och talen ligger som skillnader mellan rutorna.
+
+## Mäta en justering
+
+`matJustering(figur, fore, efter)` ställer dockan före och efter och svarar med ett utfall per ändring i receptet. Blev mindre än hälften av det begärda är `racker` falskt.
+
+- **Dockan står kvar i den sista posen.** Ställ den på nytt innan den visas.
+- **En person mäts med sitt eget tillägg till posen.** Utan `tillagg` mäts den neutrala dockan, och där följer armbågen med mycket mer.
+- **`samre` jämför med källan.** Ett fel som källan redan har räknas bara till den del det har vuxit. Ett kort som spåret säger inte syns räknas inte.
 
 ## Ta in games på nytt
 

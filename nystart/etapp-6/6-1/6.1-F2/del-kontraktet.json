@@ -1,0 +1,73 @@
+{
+  "filer": [
+    "grund/konton/typer.ts",
+    "grund/konton/index.ts",
+    "grund/konton/forarbete.ts",
+    "grund/konton/skydd.ts",
+    "grund/konton/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 233,
+    "grona": 233,
+    "roda": [],
+    "forklaring": "Alla prov i grund/konton. 17 av dem ligger i prov/forarbete.test.ts, som delen proven skriver. De befintliga proven är orörda.",
+    "korningar": [
+      "npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts: alla gick igenom",
+      "node verktyg/prov.ts grund/konton, första gången: 231 av 233. De två röda låg i prov/forarbete.test.ts, som delen proven höll på att skriva: provets krok tog COMMIT ur den läsande transaktionen för redan. Provfilen ändrades av den delen, inte koden",
+      "node verktyg/prov.ts grund/konton, andra gången: 233 av 233"
+    ],
+    "sedda_falla": [
+      "Koden bröts ett led i taget i en tillfällig kopia utanför arbetskopian, så att delen proven inte stördes. Kopian är borttagen. Orörd kopia: 17 av 17 gröna. Varje brott gav minst ett rött prov:",
+      "redan hoppas över: 13 röda",
+      "omläsningen före gor borta: 1 rött",
+      "omläsningen före gor tar lås: 1 rött",
+      "omläsningen före redan borta: 1 rött",
+      "städningen borta: 6 röda",
+      "kravOmlast efter gor borta: 1 rött",
+      "arbetet räknas som klart för tidigt: 2 röda",
+      "en okänd commit städas: 1 rött",
+      "EPIPE räknas som databasens kod: 1 rött",
+      "städningens fel går ut till anroparen: 1 rött",
+      "städningens feltext loggas: 1 rött",
+      "det förarbetet lämnar prövas inte: 1 rött",
+      "spärren vid start borta: 1 rött"
+    ],
+    "inte_kort": "grund/bolag, ytor/webb, prov/databas/kor.ts och npm run bygg. De hör till hopsättningen enligt planens avsnitt 6."
+  },
+  "andrade_rader_i_befintliga_filer": {
+    "grund/konton/typer.ts": ["Nytt stycke, Förarbetet, före stycket Konton och journalen: Forarbetat, Forarbetsanrop och KravMedForarbete. Ingen gammal rad ändrad."],
+    "grund/konton/index.ts": ["Tre nya typnamn i listan ur typer.ts: Forarbetat, Forarbetsanrop, KravMedForarbete. Inget nytt värde."],
+    "grund/konton/skydd.ts": [
+      "Filens huvud: fem nya rader om de fyra leden",
+      "Importerna: lasOmAktor ur aktor.ts, tre funktioner ur forarbete.ts, typerna Forarbetat och KravMedForarbete",
+      "Provad: fältet logga, och rutt() skickar med sin egen logga till arbetet",
+      "fastKrav: parametern dorr ('skyddad' eller 'oppen') och ett anrop till provaForarbetskrav. De två anropen av fastKrav säger vilken dörr det är",
+      "skyddad: dörrens kommentar, två signaturer, och en gemensam under dem",
+      "skyddad, kor: tar emot det förarbetade och lägger till fältet forarbetat bara när rutten har ett förarbete",
+      "skyddad, före räkningen: redan i en läsande transaktion, efter lasOmAktor",
+      "skyddad, i try: förarbetet före transaktionen, omläsningen utan lås före gor, och arbetetKlart = true efter kravOmlast",
+      "skyddad, i catch: stadaForarbetet efter lamnaTillbaka"
+    ],
+    "grund/konton/LAS-MIG.md": ["Nytt stycke, Förarbetet, före Låsordningen", "Importernas ordning: forarbete är nummer 9, och skydd, kanal, inloggning och de andra flödena blev nummer 10"]
+  },
+  "val": [
+    "Städningen lämnas tillbaka tillsammans med värdet, och fältet är obligatoriskt: null skrivs ut av den som inte lade upp något. Skäl: en egen städfunktion i kravet går att glömma och vet inte vad just det här anropet lade upp.",
+    "Försöket lämnas tillbaka före städningen. Skäl: en städning som tar lång tid får inte hålla kvar försöket.",
+    "Koden avgör om det är säkert att inget sparades med en markering som sätts sist i transaktionens arbete. Allt som faller före den är säkert, eftersom COMMIT då aldrig skickas.",
+    "Loggraden om en städning som faller har felets kod och stack men aldrig dess text. Skäl: texten kan bära filens namn eller adress, och tvätten i fellogg.ts tar bara adresser, e-post och nycklar.",
+    "Saknas städning (stada är null) skrivs ingen rad om ostädat, för då finns inget att städa."
+  ],
+  "avvikelser": [
+    "Planen säger att det städas vid ett Lagringsfel efter att arbetet var klart. Koden städar vid varje SakertFel, som Lagringsfel är en gren av. Skäl: ett sådant fel kommer aldrig ur COMMIT utan ur vår egen kod, till exempel ett fångat fel i nästlat arbete, och då är tillbakarullningen säker.",
+    "Planen säger en felkod med fem tecken. Nätets kod EPIPE har också fem tecken, och efter den är det okänt om det sparades. Därför räknas ingen kod som börjar på E. Ingen av PostgreSQL:s klasser gör det.",
+    "Spärren vid start får veta vilken dörr det gäller. Skäl: ett färdigt krav med yta som skickas till oppen() hade annars gått igenom, och förarbetet hade tyst hoppats över."
+  ],
+  "till_hopsattningen": [
+    "En okänd commit ger två rader i loggen: ostädat och det vanliga felet för ett 503. De har samma begäran-id.",
+    "Ett databasfel som gor fångar och tystar fäller ändå transaktionen. Är det ett nätfel utan databaskod räknas det som okänt och städas inte, fast COMMIT aldrig skickades. Det är åt det ofarliga hållet: en fil blir kvar."
+  ],
+  "till_ledaren": [
+    "plan-6-1 avsnitt 5: 'skyddad(app, { …, forarbete: (a) => Promise<F> }, gor)' stämmer inte med koden. Där står nu forarbete: (a) => Promise<{ varde: F, stada: (() => Promise<void>) | null }>, och redan är ett nytt obligatoriskt fält: en funktion eller null.",
+    "Inloggningens led kan röra skydd.ts samtidigt. Störst risk för krock är importlistan, typen Provad, fastKrav och signaturen av skyddad."
+  ]
+}

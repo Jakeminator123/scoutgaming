@@ -4,11 +4,19 @@ import { kanoniskJson, type Tx } from '@scout/grund-databas';
 import { PubliceringsFel } from '../fel.ts';
 import type { Granser, Regelprov, Scenprov, Spel, Tider } from '../typer.ts';
 import { kravNyckel, kravRevision, kravSpel, oppnaBolag, sparaSpel, STORSTA_VERSION, tolkaId } from './gemensamt.ts';
+import { sparaLage } from './lage.ts';
 
 type Regler = Pick<Regelprov, 'spel' | 'sprak' | 'granser' | 'tider'>;
 type Bolagsval = { backgroundId: string | null; tableDesignId: string | null };
 
-/** backgroundId och tableDesignId är bolagets val, och null är scenens egen. Publiceringen öppnar aldrig spelet. */
+/**
+ * backgroundId och tableDesignId är bolagets val, och null visar scenens egen. Är bolagets bord sparat (ownTableDesignId)
+ * och scenen densamma ligger det kvar med tableDesignId null, och kommer tillbaka när formen passar igen. Bara ett bord
+ * med id, också scenens eget, eller en annan scen släpper det.
+ *
+ * Med oppna öppnas ett spel som aldrig har varit öppet eller pausat, alltså ett utkast. Alla andra lägen är orörda: dem
+ * ändrar bara sattLage. Scout öppnar så bara i sitt eget bolag.
+ */
 export async function publiceraVersion(
   tx: Tx,
   aktor: Aktor,
@@ -20,6 +28,8 @@ export async function publiceraVersion(
     scenprov: Scenprov;
     backgroundId: string | null;
     tableDesignId: string | null;
+    /** Öppnar spelet om det aldrig har varit öppet eller pausat. */
+    oppna?: boolean;
     requestId: string;
   },
 ): Promise<{ spel: Spel; version: number; upprepad: boolean }> {
@@ -29,6 +39,10 @@ export async function publiceraVersion(
   const val: Bolagsval = { backgroundId: lasVal(begaran.backgroundId), tableDesignId: lasVal(begaran.tableDesignId) };
 
   const bolag = await oppnaBolag(tx, aktor, begaran.operatorId, 'spel.publicera');
+  const oppna = begaran.oppna === true;
+  // Vyn Utvecklare får publicera i alla bolag, men läget i ett annat bolag är inte dess. Före spelet läses, så att svaret
+  // är detsamma vilket läge spelet än har och också när det inte finns.
+  if (oppna && aktor.slag === 'scout' && !bolag.hus) throw new PubliceringsFel('nekad');
   const spel = await kravSpel(tx, { operatorId: bolag.id, gameId: begaran.gameId });
 
   const tidigare = await hittaMedNyckel(tx, nyckel);
@@ -43,13 +57,18 @@ export async function publiceraVersion(
   if (!regler || regler.spel !== spel.spel || !scen) throw new PubliceringsFel('ogiltigt');
   if (!scen.godkand || scen.rattighet === 'blocked') throw new PubliceringsFel('scen_ej_godkand');
   kravBordsform(scen, val);
-  await kravTillgang(tx, spel, scen, val);
+  const nu = await lasNuvarande(tx, spel);
+  await kravTillgang(tx, spel, scen, val, nu);
 
-  const version = await skrivVersion(tx, aktor, spel, tillKolumner(regler, scen, val), nyckel);
-  const efter = await sparaSpel(tx, aktor, spel, { version }, {
+  // Samma scen och inget nytt val: bordet som bolaget har sparat följer med. Annars hade en ny gräns raderat det.
+  const sparatBord = val.tableDesignId === null && nu?.sceneId === scen.sceneId ? nu.ownTableDesignId : null;
+  const version = await skrivVersion(tx, aktor, spel, tillKolumner(regler, scen, val), sparatBord, nyckel);
+  const publicerat = await sparaSpel(tx, aktor, spel, { version }, {
     handling: 'game.published', requestId: nyckel,
     detalj: { version, sceneId: scen.sceneId, sceneVersion: scen.sceneVersion, ...val, sprak: regler.sprak, forval: regler.granser.forval },
   });
+  // Ingen väg leder tillbaka till draft, så läget betyder att spelet aldrig har varit öppet eller pausat.
+  const efter = oppna && spel.lage === 'draft' ? await sparaLage(tx, aktor, publicerat, 'live', null, nyckel) : publicerat;
   return { spel: efter, version, upprepad: false };
 }
 
@@ -89,8 +108,8 @@ function lasTider(ra: Partial<Tider> | null | undefined): Tider | null {
   return { insatsMs, beslutMs, ledMs, kortMs };
 }
 
-/** godkand är sant bara för exakt true. Om scenen får publiceras avgörs efter formen. */
-function lasScenprov(prov: Partial<Scenprov> | null | undefined): Scenprov | null {
+/** godkand är sant bara för exakt true. Om scenen får publiceras avgörs efter formen. foljScenen läser beviset på samma sätt. */
+export function lasScenprov(prov: Partial<Scenprov> | null | undefined): Scenprov | null {
   const { sceneId: id, sceneVersion, godkand, rattighet, dealer, bordsform, valtBordsform } = prov ?? {};
   const sceneId = tolkaId(id);
   if (sceneId === null || !mellan(sceneVersion, 1, STORSTA_VERSION)) return null;
@@ -121,19 +140,26 @@ const VALBAR = "t.revoked_at IS NULL AND c.status = 'active'";
 /** Dockan eller filmdealern. En stillbild har ingen, och då står scenen själv för den. Tom bara när scenversionen saknas. */
 const DEALER = 'coalesce(s.dealer_id, s.film_dealer_id, s.scene_id)';
 
+type Nuvarande = Innehall & { sceneId: string; ownTableDesignId: string | null };
+
+/** Det spelets nuvarande version visar. null för ett spel utan version. */
+async function lasNuvarande(tx: Tx, spel: Spel): Promise<Nuvarande | null> {
+  const { rows } = await tx.query<Nuvarande>(
+    `SELECT n.scene_id AS "sceneId", ${DEALER} AS "dealerId", coalesce(n.background_id, s.background_id) AS "backgroundId",
+       coalesce(n.table_design_id, s.table_design_id) AS "tableDesignId", n.own_table_design_id AS "ownTableDesignId"
+     FROM publish.game_versions n JOIN studio.scene_versions s ON s.scene_id = n.scene_id AND s.version = n.scene_version
+     WHERE n.game_id = $1 AND n.version = $2`,
+    [spel.id, spel.version],
+  );
+  return rows[0] ?? null;
+}
+
 /**
  * Dealern, bakgrunden och bordet, var för sig: de ska finnas i en scen som bolaget får välja nu, eller redan visas av
  * spelets nuvarande version. En återkallad scen stoppar alltså bara nya val, men också när valet är null eller en senare
  * version av samma scen. Läses under bolagets lås.
  */
-async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval): Promise<void> {
-  const { rows: [nu] } = await tx.query<{ sceneId: string } & Innehall>(
-    `SELECT n.scene_id AS "sceneId", ${DEALER} AS "dealerId", coalesce(n.background_id, s.background_id) AS "backgroundId",
-       coalesce(n.table_design_id, s.table_design_id) AS "tableDesignId"
-     FROM publish.game_versions n JOIN studio.scene_versions s ON s.scene_id = n.scene_id AND s.version = n.scene_version
-     WHERE n.game_id = $1 AND n.version = $2`,
-    [spel.id, spel.version],
-  );
+async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, nu: Nuvarande | null): Promise<void> {
   // Som text, för ett val med fel form är inget uuid.
   const { rows: [vald] } = await tx.query<{ valbar: boolean; slag: string; dealerId: string | null } & Omit<Innehall, 'dealerId'>>(
     `SELECT ${VALBAR} AS valbar, s.dealer_kind AS slag, ${DEALER} AS "dealerId",
@@ -164,7 +190,8 @@ async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval):
 
 // Versionen ------------------------------------------------------------------------------------------------------
 
-/** Innehållet i en version, med databasens namn. Samma nyckel ska ge samma innehåll. */
+/** Innehållet i en version, med databasens namn. Samma nyckel ska ge samma innehåll. Det sparade bordet räknas inte in: det
+ *  kommer ur spelet, inte ur begäran. */
 const tillKolumner = ({ sprak, granser, tider }: Regler, scen: Scenprov, val: Bolagsval) => ({
   scene_id: scen.sceneId, scene_version: scen.sceneVersion, background_id: val.backgroundId, table_design_id: val.tableDesignId,
   language: sprak, limit_preset: granser.forval, min_minor: granser.minMinor, max_minor: granser.maxMinor,
@@ -187,17 +214,20 @@ async function hittaMedNyckel(tx: Tx, nyckel: string): Promise<{ gameId: string;
 }
 
 /** Raden är fast från och med nu. Ger numret. */
-async function skrivVersion(tx: Tx, aktor: Aktor, spel: Spel, k: Kolumner, nyckel: string): Promise<number> {
+async function skrivVersion(
+  tx: Tx, aktor: Aktor, spel: Spel, k: Kolumner, sparatBord: string | null, nyckel: string,
+): Promise<number> {
   const { rows } = await tx.query<{ version: number }>(
     `INSERT INTO publish.game_versions (game_id, version, operator_id, request_id, published_by, scene_id, scene_version, background_id,
        table_design_id, language, limit_preset, min_minor, max_minor, side_max_minor, refill_minor, chips_minor, bet_ms, action_ms,
-       lead_ms, card_ms)
+       lead_ms, card_ms, own_table_design_id)
      VALUES ($1, (SELECT coalesce(max(v.version), 0) + 1 FROM publish.game_versions v WHERE v.game_id = $1), $2, $3, $4, $5, $6, $7, $8, $9,
-       $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
      ON CONFLICT ON CONSTRAINT game_versions_request DO NOTHING RETURNING version`,
     [
       spel.id, spel.operatorId, nyckel, aktor.kontoId, k.scene_id, k.scene_version, k.background_id, k.table_design_id, k.language,
       k.limit_preset, k.min_minor, k.max_minor, k.side_max_minor, k.refill_minor, k.chips_minor, k.bet_ms, k.action_ms, k.lead_ms, k.card_ms,
+      sparatBord,
     ],
   );
   // Ett annat bolag använde nyckeln i samma stund. I det egna bolaget stoppar låset det.

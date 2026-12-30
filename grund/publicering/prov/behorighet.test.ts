@@ -16,7 +16,7 @@ const UTAN_RAD: Readonly<Record<string, string>> = {
   PubliceringsFel: 'felklassen',
 };
 /** Skriver aldrig en rad i journalen. Alla andra med en rad ska göra det. */
-const LASER_BARA = ['lasBolagetsSpel', 'lasChefensSpel', 'lasTilldelade', 'provaBolagsborttagning', 'provaBorttagning'];
+const LASER_BARA = ['lasBolagetsSpel', 'lasChefensSpel', 'lasSpelMedScen', 'lasTilldelade', 'provaBolagsborttagning', 'provaBorttagning'];
 
 const mapp = new URL('./', import.meta.url);
 const radfiler = readdirSync(new URL('rader/', mapp)).sort();

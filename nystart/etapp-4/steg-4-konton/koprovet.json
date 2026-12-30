@@ -1,0 +1,62 @@
+{
+  "fynd": "koprov-1: provet \"en ny inloggning ställer sig bakom utloggningen som redan väntar\" i grund/konton/prov/aktor.test.ts föll en gång i CI (jobbet databas-1 på PR 1413) och blev grönt vid omkörning.",
+  "orsak": {
+    "var": "I provet, inte i grund/konton. Provet läste ordningen ur när svaren kom till klienten.",
+    "hur": "PostgreSQL släpper kontots lås innan svaret på utloggningens COMMIT har kommit fram. Inloggningen får då låset och kan hinna med alla sina frågor före det svaret. Utloggningen är sparad först, men provet såg inloggningen bli klar först."
+  },
+  "bevis": {
+    "metod": "Provets scen kördes om och om igen mot riktig PostgreSQL 18 på en fullt lastad dator, med databasens facit bredvid klientens ordning. Facit är sessionerna som är kvar: utloggningen tar bort varje session som finns när den får låset, så en inloggning som gick före lämnar ingen session.",
+    "korningar": [
+      { "vad": "Scenen med tidpunkt för varje fråga och svar", "varv": 300, "klienten_sag_inloggningen_forst": 1, "databasen_hade_inloggningen_forst": 0 },
+      { "vad": "Samma sak igen", "varv": 10000, "klienten_sag_inloggningen_forst": 30, "databasen_hade_inloggningen_forst": 0 },
+      { "vad": "Samma sak med en slumpad paus på 0 till 30 ms före varje fråga i utloggningen och inloggningen", "varv": 1500, "klienten_sag_inloggningen_forst": 0, "databasen_hade_inloggningen_forst": 0 },
+      { "vad": "Det gamla provet, en process per körning, sex åt gången", "varv": 120, "roda": 0 },
+      { "vad": "Det gamla provets kropp upprepad i en fil", "varv": 4000, "roda": 6, "fel": "Samma som i CI alla sex gångerna: actual ['inloggning', 'utloggning']" },
+      { "vad": "Det nya provets kropp upprepad i en fil", "varv": 4000, "roda": 0 }
+    ],
+    "ett_varv_i_ms": "Utloggningen skickar COMMIT vid 4,93. Inloggningen får kontots lås vid 5,43 och är sparad vid 7,40. Svaret på utloggningens COMMIT kommer vid 7,88.",
+    "fyrtio_ms": "Scenen från utloggningens start till slut tar omkring 5 till 8 ms när båda står i kö direkt. 40 ms i CI säger alltså inte att inloggningen gick förbi kön."
+  },
+  "hypoteserna": {
+    "a_nagon_annan_vantade": "Ingen träff. Då hade databasen haft inloggningen först i något av de 11 800 varven.",
+    "b_utloggningen_stod_inte_i_ko": "Ingen träff i samma varv, inte heller med pauserna.",
+    "c_annat_las_eller_annan_nyckel": "Utesluten i den här scenen: utfardaSession och lasKontoEnsamt tar samma nyckel, med id:t i gemener. Tas låset bort i någon av dem faller provet.",
+    "d_en_anslutning_som_redan_holl_laset": "Ingen träff i samma varv. Låsen gäller bara transaktionen och släpps med den."
+  },
+  "rattning": [
+    "Provet läser ordningen i databasen: efter alla tre är exakt en session kvar, och det är inte den gamla.",
+    "Svaret på utloggningens COMMIT hålls tills inloggningen är klar. Det som hände i CI händer därmed i varje körning.",
+    "Ingen kod utanför prov/ är ändrad."
+  ],
+  "prov_som_faller": [
+    { "borttaget": "Kontots lås i utfardaSession", "faller": ["en ny inloggning ställer sig bakom utloggningen som redan väntar"] },
+    { "borttaget": "Kontots lås i lasKontoEnsamt", "faller": ["ett nytt kommando ställer sig bakom utloggningen som redan väntar, och nekas sedan", "en ny inloggning ställer sig bakom utloggningen som redan väntar"] },
+    { "borttaget": "Ordningen läses ur svaren igen, som förut", "faller": ["en ny inloggning ställer sig bakom utloggningen som redan väntar"], "gang": "3 av 3, med exakt felet från CI" }
+  ],
+  "andra_filer_med_samma_hjalpare": {
+    "samma_svaghet": [],
+    "lasta_men_inte_korda": [
+      "grund/bolag/prov/hjalp.ts med bolag.test.ts och samtidigt.test.ts",
+      "grund/publicering/prov/hjalp.ts med lage.test.ts och tilldelning.test.ts",
+      "grund/planbok/prov/kontolas.test.ts, samtidigt.test.ts och konto.test.ts",
+      "grund/filer/prov/pekare.test.ts och tillstand.test.ts",
+      "grund/databas/prov/hjalp-las.ts med schema-last-scen.test.ts, och forsta-konto.test.ts, installera.test.ts och schema-planbok.test.ts"
+    ],
+    "lasta_och_korda": "grund/konton/prov/forsok.test.ts, lank.test.ts, registrering.test.ts och scoutkonton.test.ts",
+    "skal": "Hjälparen som räknar väntande är inte orsaken. De andra proven avgör på databasens rader, på svarets kod eller på att den väntande inte är klar medan låset hålls. bolag.test.ts och det första utloggningsprovet i aktor.test.ts antecknar en ordning, men den första anteckningen görs innan låset släpps."
+  },
+  "kontroller": {
+    "npm run typer": "grön",
+    "npm run lint": "grön",
+    "npm run granser": "grön",
+    "npm run form": "grön",
+    "node verktyg/repo.ts": "grön",
+    "node verktyg/prov.ts grund/konton": "grön, 216 prov",
+    "inte_kort": "npm run kontroll, bygget, klickproven och databasproven utanför grund/konton. CI prövar dem."
+  },
+  "gick_inte_att_visa": [
+    "Körningen i CI sparade inget ur databasen. Att just den hade den här orsaken är en slutsats av att felet är detsamma och att inget annat gav det.",
+    "Felet är återskapat på Windows, inte på Linux som i CI.",
+    "Hypoteserna a, b och d är prövade i 11 800 varv utan träff. Det är inget bevis för att de aldrig kan inträffa."
+  ]
+}
