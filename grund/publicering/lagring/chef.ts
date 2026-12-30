@@ -6,6 +6,7 @@ import { MAX_BOLAG, MAX_CHEFSBYTE } from '../tak.ts';
 import type { Granser, Spel } from '../typer.ts';
 import { oppnaBolag, SPELKALLA, SPELKOLUMNER } from './gemensamt.ts';
 import { inomTaket } from './lobby.ts';
+import { iNamnordning } from './namnordning.ts';
 import { SPELBART } from './spelbart.ts';
 import { GRANSER } from './uppslag.ts';
 
@@ -21,9 +22,9 @@ export async function lasChefensSpel(
   const { rows } = await tx.query<Spel & { spelbart: boolean }>(
     `SELECT ${SPELKOLUMNER}, (${SPELBART}) AS spelbart ${SPELKALLA}
      JOIN identity.operators o ON o.id = g.operator_id
-     WHERE g.status <> 'removed' ORDER BY lower(g.name), g.id`,
+     WHERE g.status <> 'removed'`,
   );
-  const perBolag = Map.groupBy(rows, ({ operatorId }) => operatorId);
+  const perBolag = Map.groupBy(iNamnordning(rows, ({ id }) => id), ({ operatorId }) => operatorId);
   return inomTaket(bolagen.map(({ id, slug, namn }) => ({ bolag: { id, slug, namn }, spel: perBolag.get(id) ?? [] })), MAX_CHEFSBYTE);
 }
 
@@ -51,8 +52,8 @@ export async function lasBolagetsSpel(
          'tableDesignId', v.table_design_id, 'sprak', v.language, 'granser', ${GRANSER}) END AS publicerat
      ${SPELKALLA}
      LEFT JOIN publish.game_versions v ON v.game_id = g.id AND v.version = g.current_version
-     WHERE g.operator_id = $1 AND g.status <> 'removed' ORDER BY lower(g.name), g.id`,
+     WHERE g.operator_id = $1 AND g.status <> 'removed'`,
     [bolag.id],
   );
-  return rows.map(({ vid, publicerat, ...spel }) => ({ ...spel, publicerat: publicerat && { ...publicerat, vid } }));
+  return iNamnordning(rows, ({ id }) => id).map(({ vid, publicerat, ...spel }) => ({ ...spel, publicerat: publicerat && { ...publicerat, vid } }));
 }

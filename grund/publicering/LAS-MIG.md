@@ -43,6 +43,7 @@ await transaktion(pool, async (tx) => {
 - **Ett gammalt namn är upptaget för alltid,** också ett borttaget spels.
 - **Ett bolag vars adress en sida har tagit över** (`UPPTAGNA`) är inte med i den publika listan.
 - **Taken står i `tak.ts`:** 1000 bolag, 128 spel per bolag, 256 KB till lobbyn, 2 MB för chefens lista och tio gamla namn. För mycket är ett fel.
+- **Spelen och lobbyns bolag står i svensk namnordning, med tal som tal:** Bord 2 före Bord 10, och å, ä, ö sist. Ordningen görs i koden, i `lagring/namnordning.ts`, aldrig i frågan. Bolagen i chefens lista står som `lasBolagen` ger dem.
 - Inga versioner, id:n eller filnamn är till för skärmen. Felen bär bara en kod.
 
 ## Det mappen aldrig gör

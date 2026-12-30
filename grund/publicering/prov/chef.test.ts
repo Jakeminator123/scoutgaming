@@ -97,6 +97,19 @@ test('chefens och bolagets lista står i namnordning, oberoende av stora och sm�
   assert.deepEqual((await laser(egen, (tx) => lasBolagetsSpel(tx, admin, A))).map(({ id }) => id), iOrdning);
 });
 
+test('chefens och bolagets lista står i svensk namnordning, med tal som tal', async (t) => {
+  const egen = await varld(t);
+  // I teckenkodernas ordning står ä före å och 10 före 2. Spelen läggs in i en annan ordning än den väntade.
+  for (const [nr, namn] of ['Öl', 'Bord 10', 'Äpple', 'Zebra', 'Bord 2', 'Åker'].entries()) {
+    await egen.admin.query('UPDATE publish.games SET name = $2 WHERE id = $1', [await nyttSpel(egen, A, `ordning-${nr}`), namn]);
+  }
+  const iOrdning = ['Bord 2', 'Bord 10', 'Spel A1', 'Spel A2', 'Zebra', 'Åker', 'Äpple', 'Öl'];
+  const namnen = (rader: readonly { namn: string }[] = []) => rader.map(({ namn }) => namn);
+  assert.deepEqual(namnen((await chefens(egen)).find(({ bolag }) => bolag.id === A)?.spel), iOrdning);
+  const admin = await egen.aktor('aAdmin');
+  assert.deepEqual(namnen(await laser(egen, (tx) => lasBolagetsSpel(tx, admin, A))), iOrdning);
+});
+
 test('chefens lista har ett tak på 2 MB, räknat i byte, och kapas aldrig', async (t) => { // design-preview-catalog.mjs rad 141
   const egen = await varld(t);
   const antal = 4_500;
