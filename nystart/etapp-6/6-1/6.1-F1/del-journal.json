@@ -1,0 +1,35 @@
+{
+  "filer": [
+    "grund/bolag/typer.ts",
+    "grund/bolag/journal.ts",
+    "grund/bolag/LAS-MIG.md",
+    "grund/bolag/prov/journal.test.ts"
+  ],
+  "prov": { "fall": 110, "grona": 110, "roda": [] },
+  "kommandon": [
+    "npm run typer: grön",
+    "npm run lint: grön",
+    "npm run granser: grön",
+    "npm run form: grön",
+    "node verktyg/prov.ts grund/bolag: 110 av 110 gröna, 0 överhoppade. Talet räknar med provet som delen ratt lade i krav.test.ts"
+  ],
+  "sett_falla": [
+    "Mot koden före ändringen: listan med 47 ord, de nya ordens tillåtna värden, rollen studio och bolagsgränsen föll. Provet som nekar text var grönt där, eftersom okända ord redan kastade lagring. Det fick därför en giltig rad med person.created på slutet, och sågs falla mot koden med orden men utan formkravet",
+    "Brott i en kopia utanför arbetskopian, ett i taget. Provet som nekar text föll när formkravet, prövningen av id, av fältens namn eller av listor togs bort, och när ett enda ord tappade utan_text",
+    "Brott i läsningen, i samma slags kopia. Provet av bolagsgränsen föll när läsningen visade andra bolags rader, när den visade rader utan bolag och när urvalet publiceringar visade alla ord"
+  ],
+  "avvikelser": [
+    "Fältens namn i detaljerna prövas också: en liten bokstav a till z först, sedan bokstäver a till z, siffror och understreck, högst 40 tecken. Uppdraget nämner bara värdena, men ett fältnamn är också text och hade annars kunnat bära ett namn. Eget prov",
+    "Ett avtryck är 64 tecken i gemener, som i grund/filer. Ett uuid prövas med paketets UUID och får ha versaler, som förut",
+    "En lista i en lista nekas: bara enkla värden får stå i en lista"
+  ],
+  "till_hopsattningen": [
+    "Inga delade filer är ändrade. Ingen databasfil, inget nytt beroende och ingen ny export: prov/dorr.test.ts är oförändrad och grön",
+    "Databasproven genom prov/databas/kor.ts och proven av ytor/webb är inte körda i den här delen"
+  ],
+  "till_ledaren": [
+    "Databasen behöver ingen ändring: identity.journal prövar bara ordets form och längd",
+    "Id måste vara ett uuid eller ett avtryck. En rutt som bara har en slug för en scen, dealer eller ett klipp får lagring och måste slå upp id:t först",
+    "Skyddet för bolagsgränsen vilar på anroparen: skrivJournal hindrar inte att ett ord om person, dealer, klipp, tagning eller köp skrivs med ett bolags id, och då ser det bolagets administratör raden. Regeln står i LAS-MIG.md. Varje rutt som använder ett sådant ord behöver ett prov på operatorId null"
+  ]
+}

@@ -15,7 +15,7 @@ const UTVECKLARE: readonly Ratt[] = [
   'bolag.lasa', 'publiceringar.lasa', 'spel.lasa', 'spel.lasa_alla', 'spel.skapa', 'spel.publicera', 'spel.adress',
   'scen.lasa', 'scen.tilldela', 'innehall.lasa', 'innehall.skriva', 'jobb.kopa', 'person.radera',
 ];
-const BARA_ADMIN: readonly Ratt[] = ['konto.bjud_in', 'konto.roll'];
+const BARA_ADMIN: readonly Ratt[] = ['konto.bjud_in', 'konto.roll', 'jobb.kopa'];
 const VYER: Readonly<Record<Vy, readonly Ratt[]>> = { chef: CHEF, utvecklare: UTVECKLARE };
 const ROLLER: Readonly<Record<Roll, readonly Vy[]>> = {
   admin: ['chef', 'utvecklare'],
@@ -46,8 +46,8 @@ test('varje rätt mot varje roll och vy: rollen har vyn och vyn har rätten, ann
       }
     }
   }
-  // admin har allt i båda vyerna. chief saknar två av vyn Chefs rätter, developer ingen av sin vys.
-  assert.equal(ja, 29 + 13 + (29 - 2) + 13);
+  // admin har allt i båda vyerna. chief saknar två av vyn Chefs rätter, developer en av vyn Utvecklares.
+  assert.equal(ja, 29 + 13 + (29 - 2) + (13 - 1));
   // Chefens vy publicerar aldrig, inte ens för den som har båda vyerna.
   assert.equal(scoutHarRatt('admin', 'chef', 'spel.publicera'), false);
   assert.equal(scoutHarRatt('admin', 'utvecklare', 'spel.publicera'), true);
@@ -76,13 +76,26 @@ test('rätterna som rör andras konton och spelare finns bara i vyn Chef', () =>
 });
 
 test('en roll som inte går att dela ut kan aldrig göra en administratör', () => {
-  for (const ratt of BARA_ADMIN) {
+  for (const ratt of ['konto.bjud_in', 'konto.roll'] as const) {
     assert.equal(scoutHarRatt('admin', 'chef', ratt), true, ratt);
     for (const roll of ['chief', 'developer', 'operator', 'player']) {
       for (const vy of ['chef', 'utvecklare']) assert.equal(scoutHarRatt(roll, vy, ratt), false, `${roll} i ${vy}: ${ratt}`);
     }
   }
   assert.equal(scoutHarRatt('chief', 'chef', 'konto.lasa'), true);
+});
+
+test('bara admin får köpa', () => {
+  assert.equal(scoutHarRatt('admin', 'utvecklare', 'jobb.kopa'), true);
+  assert.equal(scoutHarRatt('admin', 'chef', 'jobb.kopa'), false);
+  for (const roll of ['chief', 'developer', 'operator', 'player']) {
+    for (const vy of ['chef', 'utvecklare']) assert.equal(scoutHarRatt(roll, vy, 'jobb.kopa'), false, `${roll} i ${vy}`);
+  }
+  // Utvecklaren har kvar allt annat i sin vy.
+  assert.deepEqual(RATTER.filter((ratt) => scoutHarRatt('developer', 'utvecklare', ratt)).sort(), [
+    'bolag.lasa', 'innehall.lasa', 'innehall.skriva', 'person.radera', 'publiceringar.lasa', 'scen.lasa', 'scen.tilldela',
+    'spel.adress', 'spel.lasa', 'spel.lasa_alla', 'spel.publicera', 'spel.skapa',
+  ]);
 });
 
 test('listorna i dörren går inte att ändra', () => {

@@ -37,6 +37,9 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`.
 ## Journalen
 
 - `skrivJournal` är den enda som skriver i journalen från koden, i samma transaktion som ändringen. En ny handling skrivs i `Handling` i `typer.ts` och i listan i `journal.ts`.
+- **Orden från etapp 6 bär aldrig text,** för journalen går inte att rensa: ett namn där hade överlevt personens radering. Varje ord har ett krav i listan, och en rad som bryter mot det kastar `lagring`. Radens `slag` är ordets första led (`dealer` för `dealer.received`). Radens `id` är ett uuid eller ett avtryck (64 hexadecimala tecken), aldrig en `slug`: den kan vara ett namn.
+- **Detaljerna till de orden har bara fält som ordet räknar upp.** Fälten står i `FALT`: ett id eller ett avtryck, ett tal eller en kod ur en fast lista. `null` och en lista av samma slag går också. Ett nytt fält eller en ny kod skrivs där och läggs på ordet. Lägg aldrig till ett fält för fri text eller för en `slug`.
+- **En rad med ett bolags id syns för det bolagets administratör, med detaljerna.** Av orden från etapp 6 bär bara `game.followed` ett bolag, spelets, och det måste finnas. Alla andra, också `scene.released`, skrivs med `operatorId: null`, annars kastar de. Bolagets egen rad om en scen är `scene.assigned`.
 - `av` i detaljerna säger vem som handlade. Den läggs dit av `skrivJournal`, och anroparen kan inte skriva över den.
 - Läsaren ser bara publiceringar, utan detaljer och utan vem som publicerade: `aktorId` är `null` i det urvalet, för alla. Ett sidmärke från ett annat bolag visar aldrig dess rader.
 - Rollen `studio` får skriva rader men inte läsa dem. Därför används inte `RETURNING`.

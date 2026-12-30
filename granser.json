@@ -76,6 +76,7 @@
     "grund/filer/register.ts",
     "grund/filer/tillstand.ts",
     "grund/filer/publikt.ts",
+    "grund/filer/radering.ts",
     "grund/konton/index.ts",
     "grund/konton/kanal.ts",
     "grund/bolag/index.ts",

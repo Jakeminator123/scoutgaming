@@ -37,7 +37,12 @@ export type Handling =
   | 'account.create' | 'account.invited' | 'account.link_sent' | 'account.role' | 'account.removed'
   | 'player.created' | 'player.blocked' | 'player.unblocked' | 'player.closed' | 'player.password'
   | 'game.created' | 'game.published' | 'game.opened' | 'game.paused' | 'game.address' | 'game.renamed' | 'game.removed'
-  | 'scene.assigned' | 'scene.revoked' | 'person.erased';
+  | 'scene.assigned' | 'scene.revoked' | 'person.erased'
+  // Etapp 6. Raderna bär aldrig text, och bara game.followed bär ett bolag, se journal.ts.
+  | 'scene.released' | 'game.followed' | 'clip.withdrawn' | 'clip.removed'
+  | 'person.created' | 'person.consented' | 'person.withdrawn' | 'person.erasure_started'
+  | 'dealer.received' | 'dealer.approved' | 'purchase.approved' | 'dealer.person_denied' | 'dealer.person_linked'
+  | 'dealer.retired' | 'dealer.removed' | 'take.removed';
 
 export type Journalpost = {
   nr: number;

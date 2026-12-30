@@ -300,6 +300,24 @@ test('Scout i ett avstängt bolag får läsa, rätta, öppna och ta bort, och in
   }
 });
 
+// I en egen värld: kontot byter roll, och den delade världen ska inte ändras.
+test('en utvecklare får skriva innehåll men aldrig köpa, varken för ett bolag eller för alla', async (t) => {
+  const egen = await varld(t);
+  const svaren = async (): Promise<string[]> => {
+    const { aktor } = await egen.aktor('scout', 'utvecklare');
+    return laser(egen, async (tx) => {
+      const ut: string[] = [(aktor as ScoutAktor).roll];
+      for (const ratt of ['jobb.kopa', 'innehall.skriva'] as const) {
+        for (const bolag of [A, null]) ut.push(await utfall(() => kravBehorighet(tx, aktor, bolag, ratt)));
+      }
+      return ut;
+    });
+  };
+  assert.deepEqual(await svaren(), ['admin', 'ja', 'ja', 'ja', 'ja']);
+  await egen.admin.query("UPDATE identity.accounts SET role = 'developer' WHERE id = $1", [ID.konton.scout]);
+  assert.deepEqual(await svaren(), ['developer', NEKAD, NEKAD, 'ja', 'ja']);
+});
+
 // Låset ----------------------------------------------------------------------------------------------------------
 
 test('en skrivning utan just det bolagets lås kastar, och det delade låset räcker', async () => {

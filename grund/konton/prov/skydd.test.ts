@@ -216,6 +216,24 @@ test('rätten hör till vyn: samma konto nekas i den ena och släpps in i den an
   assert.equal(kort, 1);
 });
 
+// Provet över alla rätter räknar sitt facit med scoutHarRatt. Här står svaren utskrivna.
+test('bara en administratör kommer in i en rutt som köper', async (t) => {
+  const { app, loggaIn, nyttKonto } = await varld(t);
+  const kakor = { admin: await loggaIn(CHEF), chief: await loggaIn(await nyttKonto('chief')), developer: await loggaIn(await nyttKonto('developer')) };
+  const kort: string[] = [];
+  const rutt = (ratt: Ratt) => skyddad(app, { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt }, async ({ tx, aktor }) => {
+    kort.push(`${aktor.roll} ${ratt}`);
+    await lasOmAktor(tx, aktor);
+    return OK;
+  });
+  const kop = rutt('jobb.kopa');
+  for (const roll of ['developer', 'chief'] as const) assert.deepEqual(await nej(await skicka(kop, kakor[roll])), [403, 'nekad'], roll);
+  assert.deepEqual(kort, []);
+  assert.equal((await skicka(kop, kakor.admin)).status, 200);
+  assert.equal((await skicka(rutt('innehall.skriva'), kakor.developer)).status, 200);
+  assert.deepEqual(kort, ['admin jobb.kopa', 'developer innehall.skriva']);
+});
+
 test('en öppen rutt har ingen aktör och ingen transaktion, och tar bara sin egen metod', async (t) => {
   const { app, loggaIn, admin } = await varld(t);
   const kaka = await loggaIn(CHEF);
