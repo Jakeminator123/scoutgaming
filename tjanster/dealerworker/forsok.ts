@@ -109,7 +109,6 @@ function bind(lager: PrivatLager, avbryt: AbortSignal, pagar: Set<Promise<unknow
     provaMetadata: (post, egen) => kor(egen, (signal) => lager.provaMetadata(post, signal)),
     provaInnehall: (post, egen) => kor(egen, (signal) => lager.provaInnehall(post, signal)),
     medProvadFil: (post, gor, egen) => kor(egen, (signal) => lager.medProvadFil(post, gor, signal)),
-    taBort: (fil, egen) => kor(egen, (signal) => lager.taBort(fil, signal)),
   };
 }
 

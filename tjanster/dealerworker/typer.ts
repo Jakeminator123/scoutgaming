@@ -22,8 +22,8 @@ export type Resultat =
   /** Lämnar tillbaka jobbet till en viss tid. Försöket räknas inte. */
   | { readonly lage: 'vanta'; readonly till: Date };
 
-/** Fillagret som koden får. Det slutar gälla när avbryt bryts. lamnaUt hör till en webbserver. */
-export type Jobblager = Omit<PrivatLager, 'lamnaUt'>;
+/** Fillagret som koden får. Det slutar gälla när avbryt bryts. lamnaUt hör till en webbserver, och taBort öppnas först för det jobb som ska radera. */
+export type Jobblager = Omit<PrivatLager, 'lamnaUt' | 'taBort'>;
 
 /** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. */
 export type Jobbkod = (val: {
