@@ -145,6 +145,32 @@ test('hela kommandot: filerna skrivs och mäts, men inget skrivs när ett namn �
   assert.equal(readdirSync(tom).length, 2);
 });
 
+test('namnlistan i UTF-8 träffar med och utan BOM, och en annan teckenkodning nekas', async (t) => {
+  const { mapp, namnlista, docka, paket } = mappen(t);
+  const ut = join(mapp, 'ut');
+  const [ren, prickar] = ['provnamnet\r\nett\r\n', 'provnamnet\r\npåhittat\r\n'];
+  const le = (text: string) => Buffer.from(text, 'utf16le');
+  const be = (text: string) => le(text).swap16();
+  const traff = 'Namnlistan träffar filen för provkortet.';
+  const nekas = 'Namnlistan är inte hel text i UTF-8. Spara om den som UTF-8.';
+  const fall: [vad: string, fil: Buffer, mening: string][] = [
+    ['UTF-8', Buffer.from(prickar), traff],
+    ['UTF-8 med BOM', Buffer.from(`\uFEFF${prickar}`), traff],
+    ['UTF-16LE med BOM', le(`\uFEFF${ren}`), nekas],
+    ['UTF-16LE utan BOM', le(ren), nekas],
+    ['UTF-16BE med BOM', be(`\uFEFF${ren}`), nekas],
+    ['UTF-16BE utan BOM', be(ren), nekas],
+    ['UTF-8 med en rad till i UTF-16LE', Buffer.concat([Buffer.from('ett\r\n'), le(ren)]), nekas],
+    ['Latin-1', Buffer.from(prickar, 'latin1'), nekas],
+  ];
+  for (const [vad, fil, mening] of fall) {
+    writeFileSync(namnlista, fil);
+    const svar = await provaDocka({ docka, paket, ut, namnlista }, kallan('provnamnet'));
+    assert.deepEqual(svar, { kod: 2, rader: [mening, 'Inget är skrivet.'] }, vad);
+    assert.equal(existsSync(ut), false, vad);
+  }
+});
+
 test('ett planterat namn hittas i den uppackade filen och i den lätta dockan, och skrivs inte ut', async () => {
   const uttryck = lasNamnlista('# förklaring\n\n\\bprovnamnet\\b\n');
   const { bakning } = await (await bakaren()).bakad(rorelse());

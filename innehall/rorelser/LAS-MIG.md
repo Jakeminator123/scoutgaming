@@ -9,7 +9,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
-| `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck` |
+| `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
 
@@ -80,6 +80,7 @@ Filmerna, bilderna och spåren stannar i paketets mapp utanför Git. Hit kommer 
 
 Namnlistan är en textfil med de namn som inte får stå i repot. Den ligger alltid utanför Git, och ingen skriver av den i en PR eller ett kvitto.
 
+- Filen sparas som UTF-8, med eller utan BOM. En annan teckenkodning nekas, för där träffar raderna inget. Windows PowerShell 5.1 skriver UTF-16 med `>` och `>>`.
 - Ett reguljärt uttryck per rad. Stora och små bokstäver är lika.
 - Tomma rader och rader som börjar med `#` hoppas över.
 - Skriv `\b` på båda sidor om ett kort namn, annars kan det träffa mitt i ett avtryck. Siffror och `_` intill ett namn räknas som mellanrum.

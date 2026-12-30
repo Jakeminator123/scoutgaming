@@ -210,6 +210,31 @@ test('namnlistan: kommentarer hoppas över, och en trasig eller tom lista nekas 
   assert.deepEqual(await taIn(paket, { ...m.filer, namnlista: join(m.mapp, `${NAMN}.txt`) }), { rader: ['Det gick inte att läsa namnlistan (Error).'], kod: 2 });
 });
 
+test('namnlistan i UTF-8 träffar med och utan BOM, och en annan teckenkodning nekas', async (t) => {
+  const paket = minipaket(t, { kalla: (kalla) => { filmen(kalla, FILMER.okand).kategori = NAMN; } });
+  const m = mal(t);
+  const [ren, prickar] = [`${NAMN}\r\nett\r\n`, `${NAMN}\r\npåhittat\r\n`];
+  const le = (text: string) => Buffer.from(text, 'utf16le');
+  const be = (text: string) => le(text).swap16();
+  const traff = ['Namnlistan träffar fältet listan.rader.kategori.', 'Namnlistan träffar fältet kvittot.perKategori (en nyckel).', 'Inget är skrivet.'];
+  const nekas = ['Namnlistan är inte hel text i UTF-8. Spara om den som UTF-8.'];
+  const fall: [vad: string, fil: Buffer, rader: string[]][] = [
+    ['UTF-8', Buffer.from(prickar), traff],
+    ['UTF-8 med BOM', Buffer.from(`\uFEFF${prickar}`), traff],
+    ['UTF-16LE med BOM', le(`\uFEFF${ren}`), nekas],
+    ['UTF-16LE utan BOM', le(ren), nekas],
+    ['UTF-16BE med BOM', be(`\uFEFF${ren}`), nekas],
+    ['UTF-16BE utan BOM', be(ren), nekas],
+    ['UTF-8 med en rad till i UTF-16LE', Buffer.concat([Buffer.from('ett\r\n'), le(ren)]), nekas],
+    ['Latin-1', Buffer.from(prickar, 'latin1'), nekas],
+  ];
+  for (const [vad, fil, rader] of fall) {
+    writeFileSync(m.namnlista, fil);
+    assert.deepEqual(await taIn(paket, { ...m.filer, namnlista: m.namnlista, skriv: true }), { rader, kod: 2 }, vad);
+    assert.deepEqual(m.skrivna(), [], vad);
+  }
+});
+
 test('en trasig manifestfil och ett oväntat fel visar varken text, sökväg eller stack', async (t) => {
   const m = mal(t);
   const paket = minipaket(t);
