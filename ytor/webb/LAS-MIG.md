@@ -54,10 +54,10 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 
 Vercel kör installationen i tjänstens mapp, medan låsfilen ligger i roten. npm letar sig upp till roten. Webben behöver också rotens TypeScript, därav `--include-workspace-root`.
 
-**Båda tjänsterna har samma `installCommand`, med båda paketens namn efter `--workspace`.** Tjänsterna byggs efter varandra i samma kopia och delar `node_modules` i roten, och `npm ci` tömmer den mappen. Installerar den sista tjänsten bara sitt eget försvinner den förstas paket innan Vercel packar den. Felet kommer efter bygget och ser ut så här: `ENOENT ... node_modules/@scout/grund-ingress`. En ny tjänst läggs till i kommandot på alla tjänster.
+**Båda tjänsterna har samma `installCommand`, med båda paketens namn efter `--workspace`.** Tjänsterna byggs efter varandra i samma kopia och delar `node_modules` i roten, och `npm ci` tömmer den mappen. Installerar den sista tjänsten bara sitt eget försvinner den förstas paket innan Vercel packar den. Felet kommer efter bygget och ser ut så här: `ENOENT ... node_modules/@scout/grund-ingress`. En ny tjänst läggs till i kommandot på alla tjänster. `npm run form` fäller ett kommando som avviker.
 
-**Reservväg.** Hittar installationen inte låsfilen, byt båda tjänsternas `installCommand` till:
+**Reservväg.** Hittar installationen inte låsfilen, sätt `cd ../.. &&` först i båda tjänsternas `installCommand` och behåll resten. Då körs samma installation från roten:
 
 ```text
-cd ../.. && npm ci --ignore-scripts
+cd ../.. && npm ci --ignore-scripts --include-workspace-root --workspace @scout/ytor-webb --workspace @scout/tjanster-realtidskanal
 ```

@@ -21,6 +21,7 @@ import type { Provsida } from '../kontrakt.ts';
 import { PROVSPAR } from '../provdocka/index.ts';
 import type { Provspar, Punkt, SparId } from '../provdocka/typer.ts';
 import { ADRESSER } from './mall.ts';
+import { mattvakt } from './ritmatt.ts';
 import { fonster, type Ritkontext, type Rityta } from './webbtyper.ts';
 
 const BAKGRUND = '#0a0b0d';
@@ -99,14 +100,19 @@ export async function startaProvdockan(yta: unknown, val: Readonly<Record<string
   const sista = spar.rutor.length - 1;
   let tid = 0;
 
+  const andrade = mattvakt();
+
   const rita = (): void => {
-    const { clientWidth: bredd, clientHeight: hojd } = matt;
-    kamera.aspect = bredd / Math.max(hojd, 1);
-    const halv = Math.max(KAMERA.halvHojd, KAMERA.halvBredd / kamera.aspect);
-    kamera.fov = (2 * Math.atan(halv / KAMERA.plats.distanceTo(KAMERA.mal)) * 180) / Math.PI;
-    kamera.updateProjectionMatrix();
-    ritare.setPixelRatio(Math.min(fonster.devicePixelRatio, 2));
-    ritare.setSize(bredd, hojd, false);
+    const nu = { bredd: matt.clientWidth, hojd: matt.clientHeight, tathet: Math.min(fonster.devicePixelRatio, 2) };
+    // Måtten läses varje ruta, så att en ny fönsterstorlek eller zoom gäller från nästa. Ritytan och kameran ställs bara om då.
+    if (andrade(nu)) {
+      kamera.aspect = nu.bredd / Math.max(nu.hojd, 1);
+      const halv = Math.max(KAMERA.halvHojd, KAMERA.halvBredd / kamera.aspect);
+      kamera.fov = (2 * Math.atan(halv / KAMERA.plats.distanceTo(KAMERA.mal)) * 180) / Math.PI;
+      kamera.updateProjectionMatrix();
+      ritare.setPixelRatio(nu.tathet);
+      ritare.setSize(nu.bredd, nu.hojd, false);
+    }
 
     spelas.time = tid / spar.bilderPerSekund;
     blandare.update(0);

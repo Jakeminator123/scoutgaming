@@ -43,7 +43,13 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
   const fel: string[] = [];
   const filer = new Set(repotsFiler(rot).map(({ sokvag }) => sokvag));
   const mappar = new Set<string>();
-  const las = (fil: string) => JSON.parse(readFileSync(join(rot, fil), 'utf8')) as { engines?: { node?: string }; scripts?: Record<string, string> };
+  const las = (fil: string) =>
+    JSON.parse(readFileSync(join(rot, fil), 'utf8')) as {
+      name?: string;
+      engines?: { node?: string };
+      scripts?: Record<string, string>;
+      services?: Record<string, { root?: string; installCommand?: string }>;
+    };
   for (const sokvag of filer) {
     for (let mapp = posix.dirname(sokvag); mapp !== '.'; mapp = posix.dirname(mapp)) mappar.add(mapp);
   }
@@ -96,6 +102,36 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
     if (paket.engines?.node !== `${node}.x`) fel.push(`${fil}: skriv "engines": { "node": "${node}.x" }, samma huvudversion som i roten.`);
     for (const kommando of mapp.startsWith('ytor/') ? ['typer', 'bygg'] : ['bygg']) {
       if (!paket.scripts?.[kommando]) fel.push(`${fil}: kommandot ${kommando} saknas, så kontrollen hoppar över mappen.`);
+    }
+  }
+
+  // Vercels tjänster byggs efter varandra i samma kopia och delar node_modules i roten, som npm ci tömmer. Varje tjänst
+  // installerar därför åt alla. Lika kommandon räcker inte: i tjänstens mapp väljer npm bara den egna arbetsytan om ingen namnges.
+  const tjanster = filer.has('vercel.json') ? Object.entries(las('vercel.json').services ?? {}) : [];
+  if (tjanster.length > 1) {
+    const varfor =
+      'Tjänsterna delar node_modules i roten och npm ci tömmer mappen, så det som den sista tjänsten inte installerar saknas när Vercel packar de andra. ' +
+      'Skriv samma kommando på alla tjänster, med --include-workspace-root och --workspace <paketnamn> för varje tjänst.';
+    const krav = ['--include-workspace-root'];
+    for (const [namn, { root = '.' }] of tjanster) {
+      const fil = posix.join(root, 'package.json');
+      // En tjänst i roten har ingen egen arbetsyta: den kommer med --include-workspace-root.
+      if (fil === 'package.json') continue;
+      const paket = filer.has(fil) ? las(fil).name : undefined;
+      if (paket) krav.push(`--workspace ${paket}`);
+      else fel.push(`vercel.json: tjänsten ${namn} har inget paketnamn i ${fil}, så arbetsytan går inte att namnge i installCommand. Skriv "name" i paketet.`);
+    }
+    const forebild = tjanster.find(([, { installCommand }]) => installCommand);
+    for (const [namn, { installCommand }] of tjanster) {
+      if (!installCommand) {
+        fel.push(`vercel.json: tjänsten ${namn} saknar installCommand. ${varfor}`);
+        continue;
+      }
+      if (installCommand !== forebild?.[1].installCommand) fel.push(`vercel.json: tjänsten ${namn} har ett annat installCommand än ${forebild?.[0]}. ${varfor}`);
+      // Hela ord: --workspace @scout/a namnger inte @scout/ab.
+      const skrivet = ` ${installCommand.replace(/\s+/g, ' ')} `;
+      const saknas = krav.filter((flagga) => !skrivet.includes(` ${flagga} `));
+      if (saknas.length > 0) fel.push(`vercel.json: installCommand i tjänsten ${namn} saknar ${saknas.join(', ')}. ${varfor}`);
     }
   }
 

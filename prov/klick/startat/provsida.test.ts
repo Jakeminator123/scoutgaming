@@ -125,6 +125,30 @@ test('filten, dockan och bakgrunden har var sin färg', async (t) => {
   assert.ok(filten[1] > filten[0] && filten[1] > filten[2], `Filten är inte grön: ${filten}`);
 });
 
+test('en ändrad fönsterstorlek gäller från nästa ruta', async (t) => {
+  const { sida, fel } = await oppna(t, rorelsen('vila'), { bredd: 390, hojd: 844 });
+  assert.equal((await laget(sida)).lage, 'klar', fel.join('\n'));
+  /** Ritytans bildpunkter efter en ritad ruta, och de som dess plats på sidan kräver. */
+  const matt = (): Promise<{ ritad: number[]; ratt: number[] }> =>
+    sida.evaluate(async () => {
+      type Yta = { width: number; height: number; clientWidth: number; clientHeight: number };
+      const { document, devicePixelRatio, provsida } = globalThis as unknown as Sidan & {
+        devicePixelRatio: number;
+        document: { getElementById(id: string): Yta };
+      };
+      (await provsida.klar).stall(0);
+      const yta = document.getElementById('yta');
+      const tathet = Math.min(devicePixelRatio, 2);
+      return { ritad: [yta.width, yta.height], ratt: [Math.floor(yta.clientWidth * tathet), Math.floor(yta.clientHeight * tathet)] };
+    });
+  const smal = await matt();
+  assert.deepEqual(smal.ritad, smal.ratt);
+  await sida.setViewportSize({ width: 1280, height: 800 });
+  const bred = await matt();
+  assert.deepEqual(bred.ritad, bred.ratt);
+  assert.ok(bred.ritad[0]! > smal.ritad[0]!, `Ritytan är lika bred som före: ${bred.ritad}`);
+});
+
 test('en trasig 3D-fil ger ett fel i klartext på sidan', async (t) => {
   const { sida } = await oppna(t, 'about:blank');
   let bytta = 0;
