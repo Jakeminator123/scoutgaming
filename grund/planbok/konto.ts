@@ -47,6 +47,7 @@ async function anropa<R extends Rad>(tx: Tx, sql: string, varden: readonly unkno
 /**
  * Startkrediten är alltid 100 000 ören och valutan är bolagets. Därför finns inget argument för dem.
  * skapad är false när samma spelare redan fanns. Då skrivs ingenting, och ytan får inte logga in någon på svaret.
+ * Med aktorId anropar ytan lasOmAktor(tx, aktor) före, av samma skäl som för sattSpelarstatus.
  */
 export async function skapaSpelare(tx: Tx, ny: NySpelare): Promise<SkapadSpelare> {
   const { currency, created } = await anropa<{ currency: Valuta; created: boolean }>(
@@ -57,7 +58,10 @@ export async function skapaSpelare(tx: Tx, ny: NySpelare): Promise<SkapadSpelare
   return { spelarId: ny.spelarId, valuta: currency, skapad: created };
 }
 
-/** Läser inte om aktörens session: ytan anropar lasOmAktor(tx, aktor) efteråt. Samma läge en gång till ändrar inget. */
+/**
+ * Läser inte om aktörens session: ytan anropar lasOmAktor(tx, aktor) före. Efteråt hade en utloggning från samma konto
+ * och spärren kunnat låsa varandra. Samma läge en gång till ändrar inget.
+ */
 export async function sattSpelarstatus(tx: Tx, i: Statusbyte): Promise<{ status: Spelarstatus; andrad: boolean }> {
   const { status, changed } = await anropa<{ status: Spelarstatus; changed: boolean }>(
     tx,

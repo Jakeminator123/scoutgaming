@@ -39,6 +39,17 @@ export async function skapaInbjudet(
   return { konto: { id, roll: u.roll, status: 'active', visningsnamn, klart: false }, lank };
 }
 
+/**
+ * Bara för grund/bolag: en ny länk till ett bolagskonto som inte har valt lösenord. null: lösenordet är redan valt.
+ * Kontot låses ensamt, så att en ny inbjudan och ett val av lösenord aldrig korsar varandra.
+ */
+export async function fornyaInbjudan(tx: Tx, u: { kontoId: string; skapadAv: string; nu: Date }): Promise<string | null> {
+  const konto = await lasKontoEnsamt(tx, u.kontoId);
+  if (konto?.roll !== 'operator' || konto.status !== 'active') throw new KontoFel('saknas');
+  if (konto.sparat !== null) return null;
+  return skapaLank(tx, { kontoId: konto.id, slag: 'invite', skapadAv: u.skapadAv, nu: u.nu });
+}
+
 const duger = (losenord: string, yta: Yta | null): boolean =>
   yta !== null && losenordDuger(losenord, yta === 'player' ? 'player' : 'personal');
 

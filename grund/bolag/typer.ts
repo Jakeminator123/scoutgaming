@@ -1,4 +1,4 @@
-// Typerna som paketets filer delar.
+// Typerna som paketets filer delar. De inre längst ner går aldrig ut genom en dörr.
 import type { Bolagsroll, Teamhandling } from './behorighet.ts';
 
 export type BolagsFelKod =
@@ -43,7 +43,8 @@ export type Journalpost = {
   nr: number;
   vid: Date;
   operatorId: string | null;
-  aktorId: string;
+  /** null i urvalet publiceringar. */
+  aktorId: string | null;
   handling: Handling;
   slag: string;
   id: string;
@@ -51,3 +52,9 @@ export type Journalpost = {
   efter: number | null;
   detalj: object;
 };
+
+// Inre: bara mellan paketets filer -------------------------------------------------------------------------------
+
+export type Medlemsrad = Readonly<{ kontoId: string; roll: Bolagsroll; lage: Medlem['lage']; revision: number }>;
+/** Den som handlar, efter prövningen i provaBolag. */
+export type Vem = Readonly<{ roll: Bolagsroll }> | 'scout';

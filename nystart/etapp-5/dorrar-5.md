@@ -54,7 +54,7 @@ Förkortningar: 5.0 är sidkarta, inloggning och utseende. 5.1 är scenen och st
 | `grund-bolag/slug` | `UPPTAGNA` | Webben | 5.0 PR 2 | 4 | Finns, ska ändras | Ordet `visning` saknas (rad 6 i del 2) |
 | `grund-bolag/behorighet` | `VYNS_RATT`, `bolagsrollHarRatt` | Bolaget | 5.3 PR 1 | 4 | Finns | Ren kod |
 | `grund-planbok/konto` | `skapaSpelare` | Spelaren | 5.0 PR 5, 5.2 PR 2b | 3 | Finns | Skickas in i `registreraSpelare` |
-| `grund-planbok/konto` | `sattSpelarstatus` | Chefen | 5.3 PR 5 | 3 | Finns | `lasOmAktor` efteråt |
+| `grund-planbok/konto` | `sattSpelarstatus` | Chefen | 5.3 PR 5 | 3 | Finns | `lasOmAktor` före |
 | `grund-planbok/rapport` | `spelarkonto` | Spelaren | 5.2 PR 2, 3, 5, 7 | 3 | **Saknas** | Rad 3 i del 2. `hamtaSpelare` ligger i dörren som är stängd för ytorna |
 | `grund-planbok/rapport` | `spelarhistorik` | Spelaren | 5.2 PR 5 | 3 | Finns | Summor och senaste rundan |
 | `grund-planbok/rapport` | `spelarrundor` | Spelaren | 5.2 PR 5 | 3 | **Saknas** | Rad 2 i del 2 |

@@ -1,0 +1,36 @@
+{
+  "fynd": 5,
+  "atgardade": 3,
+  "avvisade": [],
+  "inte_atgardade_har": [
+    { "id": "beteende-1", "varfor": "Fyndet stämmer. Rättningen ligger i grund/konton, som steget inte får röra. Den är färdig och provad: konton-kolas.diff.txt." },
+    { "id": "granser-2", "varfor": "Samma fel och samma rättning som beteende-1." }
+  ],
+  "slutkontrollen_gjorde": [
+    "grund/bolag/typer.ts: Journalpost.aktorId är string eller null.",
+    "grund/bolag/team.ts: bjudIn gör en klar person med en utgången inbjudan till medlem direkt i stället för att svara finns. sattMedlemslage kan stänga av en inbjuden, så att en inbjudan går att dra tillbaka. En återkallad inbjudan som släpps in igen utan lösenord kan få en ny länk. Ett nytt prov i team.test.ts, och två rader ändrade i de gamla.",
+    "grund/bolag/LAS-MIG.md: taket i bjudIn, inbjudans 72 timmar per bolag och aktorId i urvalet publiceringar.",
+    "plan.md i den här mappen, avsnitt 3.6, 3.7 och 9, följer koden."
+  ],
+  "mutationer": "Åtta ändringar i team.ts, var för sig i en kopia utanför Git: klart konto med inbjuden rad ger finns, rollen jämförs inte, avstängd rad räknas som öppen, aktiv rad utan lösenord får ingen länk, klar aktiv medlem räknas som öppen, inbjuden går inte att stänga av, inbjuden kan släppas in, rollen byts på en inbjuden. Alla fällde minst ett prov. Utan ändring var proven gröna.",
+  "korningar": [
+    "npm run kontroll: grön. 662 databasprov i 74 filer. Ett prov i npm run prov hoppas över lokalt, det som jämför varje commit i en PR, eftersom ingen basgren är känd.",
+    "node prov/databas/kor.ts grund/bolag grund/konton, två varv till: 316 av 316 gröna båda gångerna.",
+    "Stegets filer tillsammans med main (bc88f1904), konton-kolas.diff.txt och planbok-ordning.diff.txt, i en kopia: typer, lint, granser och form gröna, och 447 av 447 prov i grund/bolag, grund/konton och grund/planbok."
+  ],
+  "kvar_for_ledaren": [
+    "1. Kontots lås (beteende-1 och granser-2, allvar 4): git apply nystart/etapp-4/steg-4-bolag/konton-kolas.diff.txt i samma commit som resten av grund/konton, före bolagens commit. Utan den kan en session med många kommandon hålla sin egen utloggning borta i över 15 sekunder.",
+    "2. När main är inne: git apply nystart/etapp-4/steg-4-bolag/planbok-ordning.diff.txt. Den hör ihop med 1. Rutten ska anropa lasOmAktor före sattSpelarstatus. Efteråt ger 1 i stället låsningar och svaret 409.",
+    "3. Använd inte raderna med låsklass 5 i hopsattning.json och del-bolagets-floden.json. Klass 5 och 6 är upptagna av databasfil 003. Rättningen tar klass 7.",
+    "4. nystart/etapp-4/dorrar.md, avsnitt 3.3, byt rad 7 mot: | 7 | Eget konto, sedan egen session | Kontot: transaktionslås, klass 7, sedan `FOR SHARE` på raden. Sessionen: `FOR SHARE` | `provaUnderLas`, `lasOmAktor` |",
+    "5. Samma tabell, byt rad 8 mot: | 8 | Målkonto, medlemsrad | Kontot: transaktionslås, klass 7, ensamt, sedan `FOR NO KEY UPDATE`. Medlemsraden: `FOR NO KEY UPDATE` | Konton, bolag. `set_player_status` tar bara raden |",
+    "6. Samma avsnitt, punkten om set_player_status: byt meningen om att sessionen låses efteråt mot: Rutten anropar `lasOmAktor` före funktionen, så att kontots lås tas före kontots rad.",
+    "7. lasOmAktor före sattSpelarstatus, inte efter: nystart/etapp-4/plan-3.md rad 212 och 403, nystart/etapp-5/plan-5-3.md rad 296 och nystart/etapp-5/dorrar-5.md rad 57. Detsamma gäller skapaSpelare när aktorId är ett Scoutkonto.",
+    "8. grund/databas/LAS-MIG.md rad 34: byt Klass 1 till 4 står mot Klass 1 till 4 och 7 står.",
+    "9. nystart/etapp-5/plan-5-3.md, listan där raden om sattSpelarstatus står, ny rad: - En rutt med `bjudIn`, `bjudInScout` eller `skickaOm` har `tak: 'inbjudan'` i kravet.",
+    "10. package-lock.json: ta main:s fil och kör npm install. Prövat i kopian: bara de fyra raderna i posten grund/bolag skiljer.",
+    "11. Tiden: databasproven tog 454 sekunder på en hårt belastad dator, och taket är 540. Klarar CI sig inte under taket behöver köraren delas upp.",
+    "12. Spelarens utloggning låser bara sessionens rad och får ingen kö av rättningen. Mät den i steg 8."
+  ],
+  "kontroll": "gron"
+}

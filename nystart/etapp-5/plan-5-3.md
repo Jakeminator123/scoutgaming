@@ -293,7 +293,8 @@ Fallen som etapp 4 lämnade (`partner-permission-matrix` 200 och 214, `workspace
 | `tjanster/realtidskanal` | `GET /shared-room/halsa` (öppen, finns i stommen) | Drift |
 
 Två regler ur etapp 4 som är lätta att missa i en rutt:
-- `sattSpelarstatus` läser inte om aktören. Rutten anropar `lasOmAktor(tx, aktor)` **efter** den, annars rullar `skyddad()` tillbaka och svarar 503.
+- `sattSpelarstatus` läser inte om aktören. Rutten anropar `lasOmAktor(tx, aktor)` **före** den, annars rullar `skyddad()` tillbaka och svarar 503. Efter den kan spärren och en utloggning från samma konto låsa varandra (409). Detsamma gäller `skapaSpelare` när `aktorId` är ett Scoutkonto.
+- En rutt med `bjudIn`, `bjudInScout` eller `skickaOm` har `tak: 'inbjudan'` i kravet. `bjudIn` räknar också själv, fem per person och bolag i timmen. De två andra har bara ruttens tak.
 - `provaBorttagning` tar lås. Förkontrollen är därför en `POST` med `slag: 'skriv'`, fast den bara läser.
 
 ### Beställningen till etapp 4 är inlagd, utom D9, D12 och D13

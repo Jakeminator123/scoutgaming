@@ -1,0 +1,44 @@
+{
+  "filer": [
+    "grund/bolag/package.json",
+    "grund/bolag/LAS-MIG.md",
+    "grund/bolag/index.ts",
+    "grund/bolag/typer.ts",
+    "grund/bolag/journal.ts",
+    "grund/bolag/journallasning.ts",
+    "grund/bolag/bolag.ts",
+    "grund/bolag/medlemmar.ts",
+    "grund/bolag/krav.ts",
+    "grund/bolag/prov/dorr.test.ts",
+    "grund/bolag/prov/hjalp.ts",
+    "package-lock.json"
+  ],
+  "beroenden": [
+    "Inga externa paket och ingen ny version.",
+    "grund/bolag/package.json, nya rader efter dependencies: \"devDependencies\": { \"@scout/prov-databas\": \"0.0.0\", \"@scout/prov-fixtur\": \"0.0.0\" }",
+    "package-lock.json, samma fyra rader i posten \"grund/bolag\": \"devDependencies\": { \"@scout/prov-databas\": \"0.0.0\", \"@scout/prov-fixtur\": \"0.0.0\" }. Inget annat är ändrat. Slå inte ihop för hand: ta main:s fil och kör npm install."
+  ],
+  "granser": [
+    "Ingen ändring. rena, aldrig_i_webblasaren, de tre tabellernas ägare och \"grund/bolag\": { \"laser\": [\"grund/konton\"] } stämmer med plan-4.md avsnitt 6."
+  ],
+  "kontroller": {
+    "npm run typer, lint, granser, form": "gröna",
+    "npm run lint": "Gav felkod 1 en gång, medan proven i verktyg/ kördes samtidigt. Utdatan sparades inte och orsaken är inte fastställd. Fem körningar efteråt var gröna, med 0 fynd i 359 filer.",
+    "node prov/databas/kor.ts grund/bolag": "grön, 3 prov i 1 fil",
+    "prov/hjalp.ts": "Provad med en tillfällig provfil mot PGlite och PostgreSQL: aktörer, skrivande och läsande rutt, avtrycket före och efter en ändring, och en anslutning som väntar på ett lås. Filen är borttagen."
+  },
+  "till_byggarna": [
+    "fornyaInbjudan saknas i @scout/grund-konton när det här skrivs. Del E: finns den inte när resten är klart gäller plan.md avsnitt 8, alltså ett kast i den grenen och två röda prov överst i kvittot.",
+    "Varje funktion finns med rätt signatur och en kropp som kastar. Byt kroppen, ta bort _ framför argumenten och stryk raden \"Signaturer ur förberedelsen\". De inre funktionerna står längst ner i bolag.ts, medlemmar.ts och krav.ts.",
+    "anropa() i prov/hjalp.ts har två valfria fält utöver planen. metod: en skrivande rutt utan kropp behöver 'POST', annars blir det GET och fel_metod. delar: platshållarna i vägen, för bolagBakom.",
+    "Varld.som() ger i PostgreSQL en ny pool för varje anrop, och en pool har högst åtta anslutningar. Mätningen med åtta slingor behöver därför en egen pool för utloggningen.",
+    "aktor() loggar in på riktigt varje gång. Spara aktören. Gå aldrig genom en ny inloggning i en slinga.",
+    "vantarPaLas() räknar minst så många väntande och fungerar bara med { riktig: true }. Appens lista över sidor har /valj-losenord och /spelbolag/[bolag].",
+    "avtryck() tar inte med sessioner och försök, eftersom varje inloggning skriver dem."
+  ],
+  "till_ledaren": [
+    "Före del E: @scout/grund-konton saknar fornyaInbjudan(tx: Tx, u: { kontoId: string; skapadAv: string; nu: Date }): Promise<string | null>. Tillägget ligger färdigt i konton-tillagg.diff.txt i den här mappen, och git apply --check går igenom mot arbetskopian. Det rättar också rollen chief (konto.bjud_in och konto.roll blir förbehållna admin). grund/konton är orört av förberedelsen.",
+    "Innan PR:en tas emot ska \"Signaturer ur förberedelsen\" och \"inte skriven än\" inte finnas någonstans i grund/bolag.",
+    "granser.json, grund/databas, rollfilerna, matris.ts, verktyg/ och .github/ är orörda. Inget migreringsnummer är använt."
+  ]
+}

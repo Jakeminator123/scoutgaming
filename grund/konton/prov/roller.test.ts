@@ -15,6 +15,7 @@ const UTVECKLARE: readonly Ratt[] = [
   'bolag.lasa', 'publiceringar.lasa', 'spel.lasa', 'spel.lasa_alla', 'spel.skapa', 'spel.publicera', 'spel.adress',
   'scen.lasa', 'scen.tilldela', 'innehall.lasa', 'innehall.skriva', 'jobb.kopa', 'person.radera',
 ];
+const BARA_ADMIN: readonly Ratt[] = ['konto.bjud_in', 'konto.roll'];
 const VYER: Readonly<Record<Vy, readonly Ratt[]>> = { chef: CHEF, utvecklare: UTVECKLARE };
 const ROLLER: Readonly<Record<Roll, readonly Vy[]>> = {
   admin: ['chef', 'utvecklare'],
@@ -39,13 +40,14 @@ test('varje rätt mot varje roll och vy: rollen har vyn och vyn har rätten, ann
     assert.deepEqual(vyerFor(roll), vyer, roll);
     for (const [vy, ratter] of Object.entries(VYER)) {
       for (const ratt of RATTER) {
-        const vantat = vyer.some((egen) => egen === vy) && ratter.includes(ratt);
+        const vantat = vyer.some((egen) => egen === vy) && ratter.includes(ratt) && (roll === 'admin' || !BARA_ADMIN.includes(ratt));
         assert.equal(scoutHarRatt(roll, vy, ratt), vantat, `${roll} i ${vy}: ${ratt}`);
         if (vantat) ja += 1;
       }
     }
   }
-  assert.equal(ja, 2 * (29 + 13));
+  // admin har allt i båda vyerna. chief saknar två av vyn Chefs rätter, developer ingen av sin vys.
+  assert.equal(ja, 29 + 13 + (29 - 2) + 13);
   // Chefens vy publicerar aldrig, inte ens för den som har båda vyerna.
   assert.equal(scoutHarRatt('admin', 'chef', 'spel.publicera'), false);
   assert.equal(scoutHarRatt('admin', 'utvecklare', 'spel.publicera'), true);
@@ -71,6 +73,16 @@ test('rätterna som rör andras konton och spelare finns bara i vyn Chef', () =>
     assert.equal(scoutHarRatt('admin', 'chef', ratt), true, ratt);
     for (const roll of Object.keys(ROLLER)) assert.equal(scoutHarRatt(roll, 'utvecklare', ratt), false, `${roll} ${ratt}`);
   }
+});
+
+test('en roll som inte går att dela ut kan aldrig göra en administratör', () => {
+  for (const ratt of BARA_ADMIN) {
+    assert.equal(scoutHarRatt('admin', 'chef', ratt), true, ratt);
+    for (const roll of ['chief', 'developer', 'operator', 'player']) {
+      for (const vy of ['chef', 'utvecklare']) assert.equal(scoutHarRatt(roll, vy, ratt), false, `${roll} i ${vy}: ${ratt}`);
+    }
+  }
+  assert.equal(scoutHarRatt('chief', 'chef', 'konto.lasa'), true);
 });
 
 test('listorna i dörren går inte att ändra', () => {

@@ -1,6 +1,7 @@
 // Engångslänkarna, genom en riktig öppen rutt och som rollen webb.
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { type Databaspool, type Losenordshash, transaktion, type Tx } from '@scout/grund-databas';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { fastKlocka, ID, INLOGGNING, laggInFixtur, NU, PROVLOSENORD } from '@scout/prov-fixtur';
@@ -8,7 +9,7 @@ import { kontonyckel, raknaForsok } from '../forsok.ts';
 import { loggaIn } from '../inloggning.ts';
 import { avtryck } from '../kaka.ts';
 import { hittaInloggning } from '../konto.ts';
-import { skapaInbjudet, skapaLank, valjMedLank } from '../lank.ts';
+import { fornyaInbjudan, skapaInbjudet, skapaLank, valjMedLank } from '../lank.ts';
 import { provaLosenord } from '../losenord.ts';
 import type { Yta } from '../roller.ts';
 import { lasAktor, utfardaSession } from '../session.ts';
@@ -179,6 +180,41 @@ test('två samtidiga val med samma länk ger ett bytt lösenord', async (t) => {
   assert.deepEqual([efter.epok, efter.lankar, efterat], [fore.epok + 1, 0, 1]);
   assert.equal((await p.logga(INLOGGNING.aAdmin, ord[vinnare]!, 'operator')).status, 200);
   assert.equal((await p.logga(INLOGGNING.aAdmin, ord[1 - vinnare]!, 'operator')).kod, 'ej_inloggad');
+});
+
+test('en öppen inbjudan får en ny länk, men aldrig medan personen väljer sitt lösenord', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const webb = db.som('webb');
+  const p = bygg(db.admin, webb);
+  const { id, nyckel } = await p.inbjuden();
+  const fornya = (kontoId: string): Promise<string | null> =>
+    transaktion(webb, (tx) => fornyaInbjudan(tx, { kontoId, skapadAv: ID.konton.scout, nu: NU }));
+
+  const ny = await fornya(id);
+  arSaknas(await p.valj(nyckel, NYTT), 'den gamla länken');
+  // Bara bolagets konton, och bara de som finns.
+  for (const annat of [ID.konton.scout, ID.spelare.a1, '00000000-0000-4000-8000-0000000009ff', 'x']) {
+    await assert.rejects(fornya(annat), { kod: 'saknas' }, annat);
+  }
+
+  // Lösenordet är valt men inte sparat än. Den nya inbjudan väntar och ser sedan att kontot är klart.
+  const valt = Promise.withResolvers<void>();
+  const samtidigt = valt.promise.then(() => fornya(id));
+  const vantar = async (): Promise<boolean> => (await db.admin.query<{ antal: number }>(
+    "SELECT count(*) AS antal FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+  )).rows[0]!.antal === 1;
+  const { status } = await p.valj(ny!, NYTT, {
+    efter: async () => {
+      valt.resolve();
+      for (let varv = 0; varv < 100 && !(await vantar()); varv += 1) await setTimeout(20);
+      assert.equal(await vantar(), true, 'den nya inbjudan väntar på kontots lås');
+    },
+  });
+  assert.equal(status, 200);
+  assert.equal(await samtidigt, null);
+  assert.equal((await p.konto(id)).lankar, 0);
+  assert.equal((await p.logga(EPOST, NYTT, 'operator')).status, 200);
 });
 
 // studio-native-auth-actions:304

@@ -1,0 +1,90 @@
+{
+  "filer": [
+    "grund/bolag/slug.ts",
+    "grund/bolag/behorighet.ts",
+    "grund/bolag/journal.ts",
+    "grund/bolag/bolag.ts",
+    "grund/bolag/medlemmar.ts",
+    "grund/bolag/borttagning.ts",
+    "grund/bolag/journallasning.ts",
+    "grund/bolag/prov/slug.test.ts",
+    "grund/bolag/prov/behorighet.test.ts",
+    "grund/bolag/prov/bolag.test.ts",
+    "grund/bolag/prov/medlemmar.test.ts",
+    "grund/bolag/prov/journal.test.ts"
+  ],
+  "prov": {
+    "gamla_fall": 22,
+    "nya_fall": 20,
+    "grona": 35,
+    "roda": [],
+    "rakning": "35 test(): 15 bär de 22 gamla fallen, eftersom flera ryms i samma prov, och 20 är nya. Hela grund/bolag med node prov/databas/kor.ts grund/bolag: 99 av 101 gröna. Prov som fil för sig, node verktyg/prov.ts grund/bolag, är inte kört. De två röda är del E:s och väntar på fornyaInbjudan i grund/konton: samtidigt.test.ts (en ny inbjudan medan personen väljer lösenord) och team.test.ts (en öppen inbjudan får en ny länk).",
+    "gamla_till_nya": {
+      "workspace-surfaces:25": "behorighet: varje vy i portalen har en rätt, och båda rollerna har den",
+      "operator-admin-api:54": "behorighet: administratören har 16 rätter av 36 och läsaren 9, och ingen annan",
+      "operator-admin-api:73": "bolag: Scout skapar ett bolag, byter namn på det, stänger av och öppnar det, med en journalrad per steg",
+      "operator-admin-api:120": "bolag: varje nej: rätt kod, och varken en rad eller journalen är skriven",
+      "operator-audit:15": "journal: varje ändring ger exakt en rad, med sina revisioner och utan hela e-postadressen",
+      "operator-audit:47": "journal: en sida har 1 till 100 rader (101 rader med samma tid), och bolagsgränsen i bolag A ser aldrig en rad från bolag B",
+      "operator-audit:57": "bolag: varje nej (gammal revision och trasigt begärans-id)",
+      "operator-audit:65": "journal: aktören kommer ur sessionen",
+      "partner-access-policy:42": "behorighet: en okänd rätt nekas alltid, också för administratören",
+      "partner-access-policy:99": "behorighet: en okänd roll har ingen rätt, och en getter körs aldrig",
+      "partner-access-policy:119": "behorighet: vem som får ändra vem, hela tabellen. Rollbytet är nu Scouts",
+      "partner-access-policy:127": "behorighet: samma tabell. Läsaren får inget, och administratören höjer ingen",
+      "partner-access-policy:138": "behorighet: samma tabell. Delegerbar betyder nu rollen läsare",
+      "partner-access-policy:152": "behorighet: ingen ändrar sig själv, och en okänd roll, handling eller ny roll är nej",
+      "partner-access-policy:172": "behorighet: prövningen ändrar inget i underlaget, och listorna går inte att ändra",
+      "partner-access-policy:191": "behorighet: samma tabell, raderna för bjud_in",
+      "partner-access-policy:215": "behorighet: samma tabell, raderna för avstang och slapp_in. Läget som medlemmen måste ha prövas i team.ts, del E",
+      "partner-access-policy:240": "medlemmar: den sista administratören går inte att sänka eller stänga av, och bara en aktiv administratör räknas",
+      "partner-team-api:374": "journal: raden visar den som verkligen handlade, och rätten prövas vid varje läsning. Läsarens nej ligger i läsaren får bara publiceringarna",
+      "partner-team-api:399": "journal: en sida har 1 till 100 rader, och bolag A ser aldrig en rad från bolag B (varje möjligt sidmärke)",
+      "partner-admin-workspace:353": "journal: raden visar den som verkligen handlade (Scout som aktör, och en ändrad roll nekas)",
+      "partner-team-postgres, journalens sidor": "journal: sidorna håller över nya anslutningar, i PostgreSQL med en ny pool per sida"
+    },
+    "skydd_som_setts_falla": {
+      "hur": "Varje skydd togs bort för sig i en kopia utanför arbetskopian, med ett gemensamt kluster. Utan ändring var alla 35 gröna. Alla 41 ändringar fällde minst ett prov. Kopian är borttagen.",
+      "B1_matrisen": "team.roll och spel.tabort till administratören, och journal.lasa till läsaren, var för sig: facit med 16 och 9.",
+      "vem_andrar_vem": "Spärren mot sig själv, mot en annan administratör och mot samma roll en gång till, var för sig.",
+      "adressen": "Listan över upptagna namn, och kravet på exakt ett val.",
+      "bolagslaset": "Sju ändringar: inget lås alls, id:t inte i gemener, raden läst före låset, delat lås gjort ensamt, ensamt gjort delat, ensamt efter delat tillåtet, och lås i en läsande transaktion. De fem första fälls av proven med två anslutningar, de två sista av låsets regler.",
+      "kravBolagslas": "När det delade låset räcker, och när andraMedlem eller laggTillMedlem inte prövar låset alls.",
+      "bolagen": "Scouts rätt, omläsningen av aktören, revisionen, borttaget bolag, Scouts eget vid avstängning och vid borttagning, namnet vid borttagning, och att listan kräver en omläst aktör.",
+      "B2_sista_administratoren": "Prövningen borttagen, och läget borttaget ur räkningen så att inbjudna och avstängda räknas.",
+      "medlemmar": "Revisionen, avstängt bolag i minaBolag, och att aktiveringen bara tar inbjudna rader.",
+      "journalen_skrivning": "Den slutna listan, omläsningen, länkaktörens enda handling, av lagd först i stället för sist, och RETURNING (studio nekas).",
+      "journalen_lasning": "Villkoret på bolaget, urvalet av publiceringar, de tomma detaljerna, rätten för allt och taket på 100."
+    }
+  },
+  "struket": [
+    { "vad": "Egna roller, rollen redaktör, fältet delegable och missingRoles i de gamla fallen", "varfor": "Rollerna är två och fasta. Skyddet bakom delegable är nu att administratören bara rör läsare." },
+    { "vad": "Miljö och arbetsyta (environment, workspaceId) i de gamla fallen", "varfor": "Databasen har inga arbetsytor. Bolagsgränsen prövas mot raden i databasen." },
+    { "vad": "Delarna om HTTP: frågor som limit=01, dubbla frågor, cache-control och vary", "varfor": "Rutterna byggs i etapp 5, och skyddad() prövar okända och dubbla frågor redan. Gränserna för antal och sidmärke prövas i lasJournal." },
+    { "vad": "Sidmärket som kodad text med tid och id", "varfor": "Sidmärket är radens nummer. Då finns inga lika tider att skilja på." },
+    { "vad": "Loggen efter commit (operator-journal) i de gamla fallen", "varfor": "Journalen i databasen är den enda. Den skrivs i samma transaktion." },
+    { "vad": "Omstarten av databasen i partner-team-postgres", "varfor": "Provet tar en ny pool för varje sida i stället. Journalen är vanliga rader och har inget minne i processen." }
+  ],
+  "avvikelser": [
+    "lasJournal går genom kravBehorighet, som går genom provaBolag, och tar bolaget ur läsbeviset i stället för ur anropet. Bara omfånget alla släpper villkoret på bolaget.",
+    "andraBolag med samma namn ändrar inget och ger ingen journalrad, som planen säger för samma läge.",
+    "En trasig form (ogiltigt) prövas före låset och rätten, som i bjudInScout och bjudIn. Den säger inget om vad som finns.",
+    "Namnet på ett bolag nekas också med rad- och styckebrytare, osynliga formattecken och halva teckenpar. taBortBolag kräver att namnet skrivs exakt, och det går inte med ett tecken som ingen ser.",
+    "En upptagen adress hittas med ON CONFLICT på operators_slug_key, och en befintlig medlem med ON CONFLICT på nyckeln. Koderna är de som planen säger, men transaktionen fälls inte av databasens fel.",
+    "laggTillMedlem kräver bolagets lås ensamt, precis som andraMedlem.",
+    "andraMedlem läser själv bolagets rader under låset. Rollen och läget i fore används inte, bara revisionen. Gammal revision går före sista_admin.",
+    "Detaljerna i journalen görs om till kanonisk JSON. En funktion, ett datum eller undefined i detalj ger Lagringsfel ogiltig_data.",
+    "bolag.ts har tre inre namn till: BOLAGSKOLUMNER, oppnaBolag och sparaBolag. journal.ts har UUID. Inget av dem går ut genom en dörr."
+  ],
+  "till_ledaren": [
+    "Läs bolag.ts från taLas, sedan oppnaBolag och sparaBolag: allt i borttagning.ts går genom de två.",
+    "Rättigheterna i 03-rattigheter.sql räcker för hela del D. Proven kör som webb, studio och spelserver. Inget nummer i 020-serien behövs.",
+    "Inget behövs i package.json, index.ts, typer.ts, fel.ts, granser.json eller låsfilen.",
+    "LAS-MIG.md, avsnittet Bolagen och teamet, om du vill ha regeln utskriven: - Samma läge eller samma namn en gång till ändrar inget och ger ingen journalrad.",
+    "Rollen chief: matrisen bor i grund/konton/roller.ts, och rättningen står redan i konton-tillagg.diff.txt. Bolagets matris följer samma regel, och ett prov kräver att varje team-rätt som en roll har går att använda.",
+    "Steg 5: taBortBolag prövar lås, rätt, revision och namn själv, i samma transaktion som lasBolagEnsam och kravBehorighet. Spelen ska tas bort före anropet eller efter, men i samma tx.",
+    "Steg 5 och framåt: detalj till skrivJournal ska vara ren JSON. Skriv en tid som text.",
+    "Låsen i samma transaktion tas i id-ordning av den som anropar lasBolagEnsam flera gånger. Koden kontrollerar inte ordningen, bara lasBolagDelat sorterar själv.",
+    "Listorna över bolag sorteras på namn utan hänsyn till versaler, med databasens egen sortering. Var å, ä och ö hamnar beror på den."
+  ]
+}

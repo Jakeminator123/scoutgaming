@@ -29,7 +29,7 @@ export { skapaApp } from './app.ts';
 export { KontoFel } from './fel.ts';
 export { begarNyttLosenord, loggaIn, loggaUt } from './inloggning.ts';
 export { hittaKonto, kontonamn, sokSpelare } from './konto.ts';
-export { skapaInbjudet, valjMedLank } from './lank.ts';
+export { fornyaInbjudan, skapaInbjudet, valjMedLank } from './lank.ts';
 export { skapaMejl } from './mejl.ts';
 export { lasEgenProfil, sparaProfil } from './profil.ts';
 export { registreraSpelare } from './registrering.ts';

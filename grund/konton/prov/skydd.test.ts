@@ -81,7 +81,7 @@ const nej = async (ut: Response): Promise<[number, unknown]> => [ut.status, ((aw
 
 type Chefsanrop<I = undefined> = Anrop<ScoutAktor, I>;
 const LAS = { slag: 'las', yta: 'scout', vy: 'chef', ratt: 'konto.lasa' } as const;
-const SKRIV = { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'konto.roll' } as const;
+const SKRIV = { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'bolag.andra' } as const;
 /** Som en funktion i domänen: läser om aktören och skriver sedan. */
 async function bytNamn({ tx, aktor }: Pick<Chefsanrop, 'tx' | 'aktor'>, namn: string): Promise<void> {
   await lasOmAktor(tx, aktor);

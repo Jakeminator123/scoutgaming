@@ -6,6 +6,7 @@ import { type Databaspool, hashaLosenord, type Klient, kravLasbevis, type Las, t
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
 import { egetBevis, kravOmlast, kravScoutratt, lasOmAktor } from '../aktor.ts';
+import { lasKontoEnsamt } from '../konto.ts';
 import type { Yta } from '../roller.ts';
 import { lasAktor, stangSessioner, utfardaSession } from '../session.ts';
 import type { Aktor, ScoutAktor, SpelarAktor } from '../typer.ts';
@@ -68,11 +69,11 @@ const lasning = (sql: string): 'konto' | 'session' | null =>
   sql.includes('FROM identity.accounts') ? 'konto' : sql.includes('FROM identity.sessions') ? 'session' : null;
 const lasningar = (satser: readonly string[]): string[] =>
   satser.filter(lasning).map((sql) => `${lasning(sql)}${/FOR (?:SHARE|NO KEY UPDATE)/.exec(sql)?.[0].replace('FOR', ':') ?? ''}`);
-/** Väntar tills någon står i kö för ett lås. */
-async function nagonVantar(): Promise<void> {
+/** Väntar tills minst så många står i kö för ett lås. */
+async function nagonVantar(antal = 1): Promise<void> {
   for (let varv = 0; varv < 200; varv += 1) {
     const { rows } = await db.admin.query('SELECT count(*) AS antal FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = $1', ['Lock']);
-    if ((rows[0]!.antal as number) > 0) return;
+    if ((rows[0]!.antal as number) >= antal) return;
     await new Promise((klar) => setTimeout(klar, 25));
   }
   assert.fail('Ingen väntade på ett lås.');
@@ -344,6 +345,59 @@ test('en utloggning väntar på det pågående kommandot, som går klart, och n�
   await Promise.all([kommando, utloggning]);
   assert.deepEqual(handelser, ['kommandot klart', 'utloggad']);
   await assert.rejects(iSkrivning(motor, (tx) => lasOmAktor(tx, aktor)), utloggad);
+});
+
+// Utan kontots lås går varje nytt delat radlås före den som väntar, och då kan en session hålla sin egen utloggning borta.
+test('ett nytt kommando ställer sig bakom utloggningen som redan väntar, och nekas sedan', async () => {
+  for (const yta of ['scout', 'operator'] as const) {
+    const { aktor } = await inloggad(yta);
+    const webb = som('webb');
+    const [last, fri] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const pagar = iSkrivning(webb, async (tx) => {
+      await lasOmAktor(tx, aktor);
+      last.resolve();
+      await fri.promise;
+    });
+    await last.promise;
+    const utloggning = iSkrivning(webb, async (tx) => {
+      await lasKontoEnsamt(tx, aktor.kontoId.toUpperCase());
+      await stangSessioner(tx, { kontoId: aktor.kontoId });
+    });
+    await nagonVantar();
+    const nasta = iSkrivning(webb, (tx) => lasOmAktor(tx, aktor)).then(() => 'gick före', (fel: { kod?: string }) => fel.kod);
+    // Går kommandot före är det klart nu. Annars står två i kö.
+    await Promise.race([nasta, nagonVantar(2)]);
+    fri.resolve();
+    await Promise.all([pagar, utloggning]);
+    assert.equal(await nasta, 'ej_inloggad', yta);
+  }
+});
+
+// Inloggningen tar samma lås. Annars går en ny inloggning före utloggningen eller lösenordsbytet som väntar.
+test('en ny inloggning ställer sig bakom utloggningen som redan väntar', async () => {
+  const { aktor } = await inloggad('scout');
+  const webb = som('webb');
+  const ordning: string[] = [];
+  const [last, fri] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const pagar = iSkrivning(webb, async (tx) => {
+    await lasOmAktor(tx, aktor);
+    last.resolve();
+    await fri.promise;
+  });
+  await last.promise;
+  const utloggning = iSkrivning(webb, async (tx) => {
+    await lasKontoEnsamt(tx, aktor.kontoId);
+    await stangSessioner(tx, { kontoId: aktor.kontoId });
+  }).then(() => ordning.push('utloggning'));
+  await nagonVantar();
+  const inloggning = iSkrivning(webb, (tx) => utfardaSession(tx, { kontoId: aktor.kontoId, yta: 'scout', nu: NU }))
+    .then(() => ordning.push('inloggning'));
+  // Går inloggningen före är den klar nu. Annars står två i kö.
+  await Promise.race([inloggning, nagonVantar(2)]);
+  fri.resolve();
+  await Promise.all([pagar, utloggning, inloggning]);
+  assert.deepEqual(ordning, ['utloggning', 'inloggning']);
+  await db.admin.query('DELETE FROM identity.sessions WHERE account_id = $1', [aktor.kontoId]);
 });
 
 test('bara en aktör som är omläst i samma transaktion släpps igenom', async () => {

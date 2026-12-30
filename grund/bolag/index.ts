@@ -15,7 +15,8 @@ export {
 } from './bolag.ts';
 export { BORTTAGNING_BEHALLER } from './borttagning.ts';
 export { BolagsFel } from './fel.ts';
-export { JOURNALHANDLINGAR, lasJournal, skrivJournal } from './journal.ts';
+export { JOURNALHANDLINGAR, skrivJournal } from './journal.ts';
+export { lasJournal } from './journallasning.ts';
 export { bolagBakom, kravBehorighet } from './krav.ts';
 export { minaBolag } from './medlemmar.ts';
 export { bjudIn, bytMedlemsroll, lasTeam, sattMedlemslage } from './team.ts';

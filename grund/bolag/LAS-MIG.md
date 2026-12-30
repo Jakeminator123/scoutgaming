@@ -2,26 +2,81 @@
 
 Bolagen, deras medlemmar och journalen. Här prövas om en aktör får göra något med ett bolag.
 
-**Just nu finns bara grunden:** paketet, dörrarna, typerna, felen och listorna. Varje funktion kastar tills nästa PR lägger in koden. Skriv gärna mot signaturerna, men kör dem inte.
-
 | Dörr | Släpper ut | Läses av |
 |---|---|---|
-| `@scout/grund-bolag` | Bolagslåset, bolag, team, journalen, `kravBehorighet` och `bolagBakom` | Publiceringen, spelservern och ytornas server |
-| `@scout/grund-bolag/slug` | Adressens form och `UPPTAGNA`. Ren kod | Alla, också webbläsaren |
-| `@scout/grund-bolag/behorighet` | Bolagsrollernas rätter och `VYNS_RATT`. Ren kod | Alla, också webbläsaren |
-| `@scout/grund-bolag/borttagning` | `taBortBolag` | Bara `grund/publicering` |
+| `@scout/grund-bolag` | Bolagslåset, bolag, team, valet av lösenord med länk, journalen, `kravBehorighet` och `bolagBakom` | Publiceringen, spelservern och ytornas server |
+| `@scout/grund-bolag/slug` | Adressens form, `UPPTAGNA` och valet av bolag ur adressen. Ren kod | Alla, också webbläsaren |
+| `@scout/grund-bolag/behorighet` | Bolagsrollernas rätter, `VYNS_RATT` och vem som får ändra vem. Ren kod | Alla, också webbläsaren |
+| `@scout/grund-bolag/borttagning` | `taBortBolag` och listan över det som alltid behålls | Bara `grund/publicering` |
 
-## Regler
+Namnen i dörrarna låses av `prov/dorr.test.ts`.
 
-- **Bolagets lås tas först,** före kontots och sessionens: `pg_advisory_xact_lock(1, hashtext(id))`. Raden läses efter låset.
-- `kravBehorighet` och `bolagBakom` läser om aktören och ger ett läsbevis för exakt det bolaget och den rätten. Omfånget alla bolag ges bara åt Scout.
+## Behörigheten
+
+- **`provaBolag` i `krav.ts` är den enda prövningen.** `kravBehorighet`, `bolagBakom`, teamet och `lasJournal` går genom den. Den läser om aktören, medlemskapet och bolagets läge vid varje anrop.
+- **Läsbeviset gäller ett bolag, en rätt och en transaktion.** Omfånget alla bolag ges bara åt Scout.
+- **En bolagsaktör får aldrig veta att ett annat bolag finns.** Okänt, avstängt och borttaget bolag, och ett bolag där personen inte är aktiv medlem, ger samma `saknas`. En aktiv medlem utan rätten får `nekad`.
+- **Scout är en egen klass,** aldrig en låtsad medlem. I ett avstängt bolag får Scout läsa, och bara `bolag.andra`, `bolag.lage`, `bolag.tabort` och `spel.tabort` därutöver.
+- **En roll har aldrig en rätt som den inte kan använda.** Bolagets administratör bjuder in, stänger av och släpper in läsare. Bara Scout byter roll, utser administratörer och tar bort spel.
+- Ingen ändrar sig själv.
+
+## Bolagen och teamet
+
+- **Skrivningen går alltid så här:** lås, läs om aktören, pröva rätten, jämför revision, skriv, journal.
+- Samma läge eller samma namn en gång till ändrar inget i bolaget och ger ingen journalrad.
+- **Den sista aktiva administratören** går inte att sänka eller stänga av. De aktiva räknas i `andraMedlem`, under bolagets ensamma lås.
+- **Scouts eget bolag** stängs aldrig av och tas aldrig bort, men får ha medlemmar.
+- Ett borttaget bolag öppnas aldrig igen, och dess adress förblir upptagen.
 - Ett bolag tas bort genom `taBortBolagMedSpel` i publiceringen, aldrig ensamt. Annars står spelen kvar som öppna.
-- `skrivJournal` är den enda som skriver i journalen från koden. En ny handling skrivs i `Handling` i `typer.ts` och i listan i `journal.ts`.
+- `bjudIn` ger `null` när kontot redan är klart, annars ett `Brev`. Ytan svarar likadant för båda och skickar brevet efter commit. Annars syns det om adressen redan har ett konto.
+- **`bjudIn` nekar den sjätte inbjudan i timmen,** räknat i journalen per person och bolag. En rutt med `bjudIn` har ändå `tak: 'inbjudan'`, som räknar personen över alla bolag.
+- `valjLosenord` är den enda vägen att välja lösenord med länk, för alla konton. Lösenordet, medlemskapen och journalen sparas i samma transaktion.
+- **En inbjudan gäller i 72 timmar, räknat för varje bolag.** Kontot har en enda länk, och den kan komma från ett annat bolag. `aktiveraMedlemskap` hoppar därför över en rad vars egen inbjudan har gått ut. Bjuder bolaget in igen blir personen medlem direkt. En öppen inbjudan dras tillbaka med `sattMedlemslage`.
 - En ny sida med ett eget första led i adressen får en rad i `UPPTAGNA`.
-- Tabellerna är `identity.operators`, `operator_memberships` och `journal`.
+
+## Journalen
+
+- `skrivJournal` är den enda som skriver i journalen från koden, i samma transaktion som ändringen. En ny handling skrivs i `Handling` i `typer.ts` och i listan i `journal.ts`.
+- `av` i detaljerna säger vem som handlade. Den läggs dit av `skrivJournal`, och anroparen kan inte skriva över den.
+- Läsaren ser bara publiceringar, utan detaljer och utan vem som publicerade: `aktorId` är `null` i det urvalet, för alla. Ett sidmärke från ett annat bolag visar aldrig dess rader.
+- Rollen `studio` får skriva rader men inte läsa dem. Därför används inte `RETURNING`.
+
+## Låsordningen
+
+**Bolagets lås tas först,** före kontots och sessionens: `pg_advisory_xact_lock(1, hashtext(id))`, med id:t i gemener. Raden läses i en egen fråga efter låset.
+
+| Transaktion | Först | Eget konto | Egen session | Sedan |
+|---|---|---|---|---|
+| Skapa bolag | – | Delat | Delat | Ny rad |
+| Ändra, stänga eller ta bort bolag | Bolaget ensamt | Delat | Delat | Bolagets rad |
+| Byt roll, stäng av, släpp in | Bolaget ensamt | Delat | Delat | Medlemsraden |
+| Bjud in | Bolaget ensamt | Delat | Delat | Målkontot ensamt om det saknar lösenord, sedan medlemsraden |
+| Välj lösenord med länk | – | Kontot ensamt | – | Medlemsraderna |
+
+- Flera bolag låses i id-ordning. `lasBolagDelat` sorterar själv.
+- Samma bolag tas aldrig ensamt efter delat i samma transaktion: två som gör det samtidigt låser fast varandra. Det kastar `lagring`.
+- En skrivning utan bolagets lås kastar `lagring`. `bolagBakom` tar det själv, ensamt, i en skrivande transaktion.
+- Inget lås tas efter en sparpunkt som kan rullas tillbaka. Låset släpps då, men märket finns kvar.
+
+## Importerna
+
+De går bara nedåt, så att `import/no-cycle` är grön:
+
+1. `typer`, `fel`
+2. `slug`, `behorighet`
+3. `journal`
+4. `bolag`
+5. `medlemmar`, `borttagning`
+6. `krav`
+7. `journallasning`, `team`, `aktivering`
+
+`typer.ts` hämtar bara typer ur `behorighet.ts`. De inre funktionerna står längst ner i `bolag.ts`, `medlemmar.ts` och `krav.ts` och går aldrig ut genom en dörr.
+
+Tabellerna är `identity.operators`, `operator_memberships` och `journal`. SQL räknar upp kolumnerna.
 
 ## Det mappen aldrig gör
 
 - Den läser eller skriver aldrig kontots tabeller. Konton når den genom `@scout/grund-konton`.
 - Den läser aldrig publiceringen eller plånboken.
 - Den skriver aldrig en hel e-postadress i journalen.
+- Den skickar aldrig ett mejl. Den lämnar brevet till ytan.

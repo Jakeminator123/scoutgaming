@@ -71,6 +71,12 @@ const VYER_MED_RATT: Readonly<Record<Ratt, readonly Vy[]>> = {
   'skobevis.lasa': CHEF,
 };
 
+/**
+ * Rätter som bara rollen admin får, fast vyn har dem. Den enda roll som går att dela ut är admin, så en chief med
+ * konto.bjud_in eller konto.roll hade kunnat göra en administratör. Går chief att dela ut ses listan över.
+ */
+const BARA_ADMIN: ReadonlySet<Ratt> = new Set<Ratt>(['konto.bjud_in', 'konto.roll']);
+
 export const RATTER: readonly Ratt[] = Object.freeze(Object.keys(VYER_MED_RATT) as Ratt[]);
 
 // Bara egna nycklar räknas, så att ett ord som toString aldrig träffar något.
@@ -87,7 +93,8 @@ export function vyerFor(roll: unknown): readonly Vy[] {
   return arRoll(roll) ? ROLLER[roll].vyer : INGEN_VY;
 }
 
-/** Sant bara när rollen har vyn och vyn har rätten. */
+/** Sant bara när rollen har vyn, vyn har rätten och rätten inte är förbehållen admin. */
 export function scoutHarRatt(roll: unknown, vy: unknown, ratt: unknown): boolean {
-  return arRatt(ratt) && vyerFor(roll).some((egen) => egen === vy && VYER_MED_RATT[ratt].includes(egen));
+  if (!arRatt(ratt) || (roll !== 'admin' && BARA_ADMIN.has(ratt))) return false;
+  return vyerFor(roll).some((egen) => egen === vy && VYER_MED_RATT[ratt].includes(egen));
 }

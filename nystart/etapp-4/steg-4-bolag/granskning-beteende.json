@@ -1,0 +1,31 @@
+{
+  "fynd": [
+    {
+      "id": "beteende-1",
+      "allvar": 4,
+      "fil": "grund/konton/aktor.ts",
+      "rad": 54,
+      "vad": "En utloggning kan vänta 15 sekunder och sedan misslyckas med 503 när samma konto har flera kommandon igång. Sessionen gäller då fortfarande. Den som har en stulen session kan alltså hålla den vid liv genom att skicka kommandon. Förr väntade utloggningen aldrig på bolagets skrivningar. Bristen är känd: ledarens gräns är en sekund, kvittona säger att rättningen behövs, men den är inte inne i arbetskopian.",
+      "bevis": "Koden: lasOmAktor tar FOR SHARE på kontot och sessionen (aktor.ts rad 54 och 63), lasKontoEnsamt tar FOR NO KEY UPDATE (konto.ts rad 105), och låsklass 5 finns ingenstans i grund/konton. Egen mätning mot lokal PostgreSQL, åtta bolag och åtta slingor med sattMedlemslage från samma Scoutkonto: 7 ms utan slingor, sedan 15 023 ms med 503, 8 840 ms med 200 och 15 021 ms med 503. Gamla koden på 09a3002b: logout i apps/admin/lib/partner-session.mjs rad 263-274 låser bara kontots rad, och teamets skrivningar låser bara bolagets rad (operator-store.mjs rad 426).",
+      "forslag": "Lägg in de tre ändringarna som står i hopsattning.json under till_ledaren innan steget går in: låsklass 5 delat i lasOmAktor, ensamt i lasKontoEnsamt, och raden i LAS-MIG.md. Kör sedan proven för grund/konton och grund/bolag tillsammans."
+    },
+    {
+      "id": "beteende-2",
+      "allvar": 3,
+      "fil": "grund/bolag/journallasning.ts",
+      "rad": 30,
+      "vad": "Bolagets läsare får nu veta vem som publicerade. Förr bar publiceringarna bara id, tid och revisioner, uttryckligen utan konto-id. Nu töms bara detaljerna, och aktorId följer med. lasTeam ger läsaren samma konto-id med namn, så personen går att peka ut. Är det Scout som publicerat får läsaren Scoutkontots id. Provet jämför fyra fält och nämner inte aktorId, så det kan inte falla på detta.",
+      "bevis": "Körd mot PGlite med fixturens läsare i bolag A: raden innehöll aktorId för bolagets administratör, och lasTeam gav namnet Administratör A för samma id. Gamla koden på 09a3002b: publicationEntry i apps/admin/lib/partner-session.mjs rad 621-624, och provet apps/admin/test/operators/partner-team-api.test.mjs rad 420, som kräver exakt fälten afterRevision, atMs, beforeRevision och id. Det fallet är flyttat till steg 5, men koden ligger här. Nya provet: grund/bolag/prov/journal.test.ts, läsaren får bara publiceringarna.",
+      "forslag": "Ge aktorId null i urvalet publiceringar, och skriv Journalpost.aktorId som string eller null. Låt provet jämföra hela raden i stället för fyra fält. Ska läsaren få se vem som publicerade är det ett beslut som ska stå i plan.md."
+    },
+    {
+      "id": "beteende-3",
+      "allvar": 3,
+      "fil": "grund/bolag/team.ts",
+      "rad": 27,
+      "vad": "Taket på fem inbjudningar i timmen gäller bara om rutten själv skriver tak: 'inbjudan'. Förr räknade själva inbjudan, så ingen väg kunde glömma det. Fältet är valfritt i Krav, inget prov eller typ kräver det, och varken LAS-MIG.md i grund/bolag, LAS-MIG.md i grund/konton eller planerna för etapp 5 säger att rutten måste ha det. En glömd rad ger ett bolags administratör obegränsat med mejl till valfria adresser från Scouts avsändare.",
+      "bevis": "Körd mot PGlite: en rutt med skyddad() och bjudIn utan tak gav 200 åtta gånger av åtta för samma administratör. skydd.ts rad 116 räknar bara när krav.tak finns. Gamla koden på 09a3002b: consumePartnerInvite anropas inne i båda flödena, apps/admin/lib/partner-team-api.mjs rad 144 och apps/admin/lib/operator-admin-api.mjs rad 167. Sökning på tak och inbjudan i nystart/etapp-5 gav ingen träff om inbjudningar.",
+      "forslag": "Minst: en rad i grund/bolag/LAS-MIG.md om att varje rutt med bjudIn ska ha tak: 'inbjudan', och samma krav i plan-5-3.md. Bättre: låt skyddad() märka transaktionen när taket är räknat, och låt bjudIn kasta lagring utan märket, som kravBolagslas gör för låset."
+    }
+  ]
+}
