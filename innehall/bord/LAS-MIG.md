@@ -4,11 +4,12 @@ Måtten för spelbordet, var korten ligger, och formatet för bordets utseende o
 
 | Fil | Gör |
 |---|---|
-| `format.ts` | Typerna. Säger också åt vilket håll x, y och z går |
+| `format.ts` | Typerna. Säger också åt vilket håll x, y och z går, och vad bordets 3D-fil ska uppfylla |
 | `matt.ts` | Bordets och kamerans tal, i meter och grader |
 | `geometri.ts` | Kortets hörn, om två kort krockar, det som står i vägen, skons mynning, slaskens mitt, mittlinjen, och en punkt på bordet till bild och tillbaka |
 | `platser.ts` | Var varje kort ligger, till exempel `P2H1C1` |
 | `kontroll.ts` | Prövar ett bord och ett tillbehör. En tom lista betyder godkänt |
+| `filtar.ts` | De fyra borden som alltid finns: Grafit, Casinogrön, Vinröd och Nattblå. Grafit är förvalet |
 | `ta-in.ts` | Läser talen ur en kopia av games och visar vad som skiljer |
 | `delade-hander.ts` | Söker platser för hand 3 och 4. Körs bara av `ta-in.ts` |
 

@@ -1,0 +1,24 @@
+{
+  "fynd": 1,
+  "atgardade": [
+    {
+      "id": "en:en-1",
+      "hur": "Fyndet stämde: 400 x 400 gav skalan 0,231 och 400 x 401 gav 0,353. utsnitt() i visning/scen3d/platser.ts jämför inte längre bredd med höjd. Upp till 600 punkters bredd fyller de sju ringarna bredden. Däröver är bordet minst så stort som på en 600 punkter bred yta, tills hela kamerabilden ryms vid omkring 915 punkter. Det finns inget steg. Mätt i webbläsaren mellan ring 1 och ring 7: fönster 375 x 553 ger 304 punkter mot 199 förut, samma som 375 x 667, och 360 x 560 ger 290 mot 191. Nya prov: ytorna 341 x 308, 326 x 312 och 768 x 573, att ringarna fyller bredden på fyra telefonytor, och att en punkts större yta aldrig gör bordet mindre eller ändrar det mer än en halv procent (280 till 1400 gånger 260 till 1100). De två sista kravproven faller med den gamla räkningen."
+    }
+  ],
+  "avvisade": [],
+  "andrat_mot_tidigare_kvitton": [
+    "del-grund.json säger att en yta är smal när den är högre än bred. Det gäller inte längre: bara bredden och höjden i punkter avgör.",
+    "En yta som är högre än bred och bredare än 600 punkter beskär mindre än förut. På 768 punkter syns nu hela bordet med läderkanten i stället för bara ringarna. Provsidan på datorn är oförändrad."
+  ],
+  "sett": "Bordets riktiga fil i Studio, i fönstren 375 x 553, 360 x 560, 375 x 667, 390 x 844, 844 x 390, 768 x 1024 och 1366 x 768. Alla sju ringar syns, sidan rullar inte i sidled och konsolen är tom.",
+  "kvar_for_ledaren": [
+    "Leveransen är över gränsen på 1 500 rader. Planen säger att tjanster/dealerworker då blir en egen PR. Allt ligger i en commit, och delningen är inte gjord. Utan den mappen går bara provbordet att visa.",
+    "Inte provat på en riktig telefon, bara i telefonens mått på datorn.",
+    "På en liten telefon är raden Dealern stannar på 17 fortfarande svår att läsa, eftersom bokstäverna är några få punkter höga. Ska den gå att läsa där behöver trycket bli större, eller regeln stå utanför bilden.",
+    "Webbläsarproven i prov/klick/startat körs inte av npm run kontroll eller CI förrän F12 är inne.",
+    "granser.json är inte ändrad. package-lock.json har bara raderna för de tre paketen, och märkningen dev är borta på det som dealerworker använder."
+  ],
+  "kontroll": "npm run kontroll: grön. 598 prov, 597 gröna, 0 röda, 1 överhoppat (det tillåtna när ingen basgren är känd), och 265 databasprov i 31 filer. node verktyg/prov.ts prov/klick i Chrome: 35 av 35 gröna.",
+  "bygg": "npm run bygg: grön (webben och realtidskanalen)."
+}

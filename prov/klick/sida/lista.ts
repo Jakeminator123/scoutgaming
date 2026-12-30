@@ -1,7 +1,20 @@
 // Provsidans scener. En ny scen är en rad här, en rad i start.ts och en egen fil.
-import type { Provscenrad } from '../kontrakt.ts';
+import { FASTA } from '@scout/innehall-bakgrunder/fasta';
+import { BORDEN } from '@scout/innehall-bord/filtar';
+import type { Provscenrad, Provval } from '../kontrakt.ts';
+
+const svaren = (poster: readonly { id: string; namn: string }[]): Provval['svar'] => poster.map(({ id, namn }) => ({ id, namn }));
 
 export const SCENER = [
+  {
+    id: 'bordet',
+    namn: 'Bordet',
+    text: 'Bordet från spelarnas sida. Välj filt och bakgrund.',
+    val: [
+      { id: 'filt', namn: 'Filt', svar: svaren(BORDEN) },
+      { id: 'bakgrund', namn: 'Bakgrund', svar: svaren(FASTA), egenFarg: 'Visa färgen' },
+    ],
+  },
   {
     id: 'provdockan',
     namn: 'Provdockan',

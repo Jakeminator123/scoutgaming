@@ -109,3 +109,10 @@ export type Tillbehor = {
   readonly slag: 'sko' | 'slask' | 'stol';
   readonly form: string;
 };
+
+/**
+ * Materialens namn i bordets 3D-fil. Filen är en GLB i bordets egna meter, som allt här: filten på y = 0, med en rak kant mot
+ * dealern och måtten ur `Bordsmatt`. Bara `filt` krävs. Filten har ingen egen färgbild, eftersom färgen kommer ur `Bord.filt`.
+ * `Bord.tra` tonar bilden av träet. Kort, marker, sko och slask ligger aldrig i filen.
+ */
+export type Bordsmaterial = 'filt' | 'lader' | 'tra' | 'massing';

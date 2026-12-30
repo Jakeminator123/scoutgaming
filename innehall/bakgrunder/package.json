@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./format": "./format.ts",
-    "./kontroll": "./kontroll.ts"
+    "./kontroll": "./kontroll.ts",
+    "./fasta": "./fasta.ts"
   }
 }

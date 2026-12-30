@@ -1,8 +1,15 @@
 // Typerna mellan provsidan, scenerna och webbläsarproven. Bara inne i paketet.
+import type { Uppspelare } from '@scout/visning-scen3d';
 import type { Punkt } from './provdocka/typer.ts';
 
 /** Ett val på sidan. Det första svaret är förvalet. */
-export type Provval = { id: string; namn: string; svar: readonly { id: string; namn: string }[] };
+export type Provval = {
+  id: string;
+  namn: string;
+  svar: readonly { id: string; namn: string }[];
+  /** Texten på knappen för en egen färg. Med den kan svaret också vara en färg, skriven som #1a7f4b i adressen. */
+  egenFarg?: string;
+};
 
 export type Provscenrad = { id: string; namn: string; text: string; val: readonly Provval[] };
 
@@ -19,6 +26,9 @@ export type Provsida = {
   /** Stannar scenen och lämnar tillbaka allt den har tagit. */
   stang(): void;
 };
+
+/** Scenen Bordet. Proven byter bord och bakgrund utan att starta om, och frågar var ringarna syns på ytan. */
+export type Bordssida = Provsida & Pick<Uppspelare, 'bytBord' | 'bytBakgrund' | 'vidPlatser'>;
 
 /**
  * Startar en scen på sidans rityta. Sidan lägger `Sidansprov` på `globalThis.provsida` och sätter `data-lage`

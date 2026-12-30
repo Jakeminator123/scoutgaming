@@ -6,6 +6,7 @@ Det som syns bakom bordet: en färg, den grå studion, ett rum runt hela scenen 
 |---|---|
 | `./format` | Typerna `Bakgrund`, `Bakgrundsvisning`, `Bildljus` och `Ursprung` |
 | `./kontroll` | `provaBakgrund` prövar en bakgrund i biblioteket, `provaBakgrundsvisning` bara det som syns. `filadress` prövar adressen till en fil |
+| `./fasta` | `FASTA`: *Grön* (förvalet) och *Studio*, färdiga poster som alltid finns |
 
 - En kontroll svarar med en lista med brister, en mening var. En tom lista betyder godkänt. Okända fält nekas.
 - En bild kräver källa (högst 500 tecken) och licens (högst 200). Färg och studio har inget ursprung.
