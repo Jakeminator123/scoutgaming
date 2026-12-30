@@ -1,0 +1,76 @@
+{
+  "filer": [
+    "grund/publicering/lagring/skapa.ts",
+    "grund/publicering/lagring/publicera.ts",
+    "grund/publicering/prov/skapa.test.ts (8 prov)",
+    "grund/publicering/prov/publicera.test.ts (24 prov)",
+    "grund/publicering/prov/samtidigt.test.ts (8 prov, riktig PostgreSQL)",
+    "grund/publicering/prov/rader/skapa-och-publicera.ts"
+  ],
+  "prov": {
+    "gamla_fall": 7,
+    "nya_fall": 33,
+    "grona": 40,
+    "roda": [],
+    "gamla_fallen": {
+      "partner-table-actions.test.mjs": "104 (behörighet som dras in efter att sidan öppnades) och 142 (ett nekat fält lämnar allt orört), båda i publicera.test.ts",
+      "room-game-config-sql-checks.mjs": "93 och 129 i samtidigt.test.ts, 110 och 123 i publicera.test.ts",
+      "database-roles.mjs": "481 i publicera.test.ts"
+    },
+    "krav_fran_steg_4": "partner-session 639, 665, 696 och 702, partner-admin-workspace 310 och 343, partner-permission-matrix 280, operator-audit 96 och 99, partner-team-api 420. Alla är prövade i publicera.test.ts eller samtidigt.test.ts"
+  },
+  "kontroller": {
+    "grona_efter_sista_andringen": [
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node verktyg/repo.ts",
+      "node verktyg/prov.ts grund/publicering (170 prov, 0 fel, 0 överhoppade, alla delars prov som fanns då)",
+      "node prov/databas/kor.ts grund/publicering (170 prov i 13 filer, 0 fel)"
+    ],
+    "inte_kort": [
+      "npm run kontroll, enligt uppdraget",
+      "node verktyg/prov.ts grund/databas och kor.ts för grund/databas, grund/bolag och grund/filer: delen har inte ändrat något där"
+    ]
+  },
+  "mutationsprov": {
+    "hur": "Tre tillfälliga kopior med ett skydd borttaget i taget. 58 skydd, och alla 58 fällde ett prov. Kopiorna är raderade.",
+    "S": {
+      "U1 fast rad": "Skyddet är rollernas rätt. Med UPDATE och DELETE givet till webb och studio går ändringen igenom och provet faller",
+      "U2 allt eller inget": "Skyddet är transaktionen. Utan BEGIN blir versionen kvar vid fel i pekaren och vid fel i journalen, provade var för sig. Fel vid versionen är den första skrivningen, så där finns inget att lämna kvar",
+      "U4 scenen": "Skydden, vart och ett för sig: tilldelningen måste finnas, en återkallad räknas inte, undantaget för nuvarande version, och att en äldre version inte räknas",
+      "U4 valet": "12 skydd: bakgrunden, bordet, bara det egna bolaget, bara tilldelningar som gäller, ur varje tilldelad scen, null sparas som tomt, det spelet redan använder (bakgrund och bord, i kolumnen och som scenens eget), och att scenens eget inte räknas när spelet har valt ett annat",
+      "Avgörande 7": "De tre nekade fallen var för sig, och de två som ska gå (film med samma form, docka med en annan form)",
+      "R7": "19 regler borttagna en i taget: speltyp, språk, gränser, tider, förval, minst, högst, högst under minst, sidoinsats, påfyllning, hela kronor, minst en marker, högst tolv, varje marker, marker under minst, och de fyra tiderna",
+      "U3": "Skydden är nyckelsökningen och bolagets lås, för skapa och publicera var för sig",
+      "U2 och B3 samtidigt": "Skydden är bolagets lås och kravRevision",
+      "Behörighetsraderna": "Skydden är kravBehorighet i oppnaBolag och rätten i varje funktion. Med bara läsrätt faller raden för läsaren",
+      "B4": "Skydden är journalraden i skapaSpel och journalraden i sparaSpel"
+    },
+    "utover_S": "ON CONFLICT för skapa och publicera, samma lås för alla bolag, taket på 128 spel, och att borttagna spel inte räknas",
+    "det_som_andrades_av_dem": "Provet för publicering och paus överlevde utan bolagets lås, för samma spel väntar också på radens lås. Det har nu ett fall med två olika spel i samma bolag, och faller.",
+    "anmarkning": "Flyttas rätten till före låset nekar redan grund/bolag med lagring, så där är det skyddet i grund/bolag som syns och inte provets sista rad."
+  },
+  "struket": [
+    {
+      "vad": "room-game-config-sql-checks.mjs:105, fel när ett utkast sparas",
+      "varfor": "Utkast med egen lagring finns inte längre. Att ett fel inte lämnar något halvt prövas i fallet från rad 123"
+    }
+  ],
+  "avvikelser": [
+    "Adressraden i skapaSpel skrivs utan ON CONFLICT. Adressen är prövad under låset, och är den ändå tagen fäller databasfelet hela transaktionen. Ett fångat nej hade kunnat lämna ett spel utan adress. 23505 fångas aldrig.",
+    "En bakgrund eller ett bord med fel form svarar scen_ej_tilldelad, precis som ett okänt id. undefined är aldrig detsamma som null.",
+    "Bevisens form läses och kopieras före den första frågan, så att det som prövas är det som sparas. Felen kommer ändå i planens ordning: bolaget, spelet, nyckeln, revisionen, formen, scenen, bordet och tilldelningen.",
+    "En upprepning jämför det som står i raden. Speltypen och scenens godkännande ingår inte: samma nyckel ger samma version också när scenen har återkallats sedan dess.",
+    "En sceneVersion som är större än databasens heltal ger ogiltigt i stället för ett databasfel.",
+    "Nästa versionsnummer räknas från den högsta versionen, inte från pekaren.",
+    "Längsta adressen, 48, står också i skapa.ts, eftersom adress.ts inte släpper ut talet. Varje bildad adress prövas med arSpeladress i provet.",
+    "Behörighet som dras in prövas både i följd (publicera.test.ts) och medan kommandot väntar på låset (samtidigt.test.ts)."
+  ],
+  "till_ledaren": [
+    "Ingen ändring behövs i delade filer, i grund/bolag eller i grund/databas. LAS-MIG.md stämmer och är orörd.",
+    "Valfritt vid hopsättningen: hall och iFoljd i samtidigt.test.ts passar i prov/hjalp.ts om fler delar behöver dem.",
+    "Valfritt: skriv export const LANGST = 48; på rad 10 i adress.ts, och läs den i skapa.ts i stället för LANGSTA_ADRESS."
+  ]
+}

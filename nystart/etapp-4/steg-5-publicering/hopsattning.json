@@ -1,0 +1,58 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Delarna nedan är gröna var för sig, och CI kör hela sviten på PR:en.",
+  "kommandon": [
+    { "kommando": "npm run typer", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run lint", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run granser", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "npm run form", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "kod 0, efter sista ändringen" },
+    { "kommando": "node verktyg/prov.ts grund/publicering", "utfall": "178 prov gröna, en gång, före det sista provet" },
+    { "kommando": "node verktyg/prov.ts grund/databas", "utfall": "215 prov gröna, en gång" },
+    { "kommando": "node prov/databas/kor.ts grund/publicering grund/databas grund/bolag grund/filer", "utfall": "577 prov i 55 filer gröna, tre gånger i rad (188, 164 och 146 s), före det sista provet" },
+    { "kommando": "node prov/databas/kor.ts grund/publicering", "utfall": "179 prov i 16 filer gröna, tre gånger i rad, efter sista ändringen" }
+  ],
+  "prov": { "filer": 16, "fall": 179, "tid_s": 43 },
+  "mutationer_hur": "En ändring i taget i en tillfällig kopia av grund/publicering utanför repot, med hela mappens prov varje gång. Kopian var grön utan ändring och är raderad. Arbetskopian har aldrig burit en mutation.",
+  "mutationer": [
+    { "fil": "grund/publicering/lagring/gemensamt.ts", "andring": "lasSpel läser spelet utan att pröva bolaget", "foll": true, "roda": 12 },
+    { "fil": "grund/publicering/lagring/publicera.ts", "andring": "Belopp behöver inte vara hela kronor", "foll": true, "roda": 2 },
+    { "fil": "grund/publicering/lagring/uppslag.ts", "andring": "lasSpelversion ger den nuvarande versionen i stället för den frysta", "foll": true, "roda": 3 },
+    { "fil": "grund/publicering/lagring/lage.ts", "andring": "Bolaget häver Scouts paus", "foll": true, "roda": 2 },
+    { "fil": "grund/publicering/lagring/borttagning.ts", "andring": "Borttagning utan giltigt kvitto", "foll": true, "roda": 3 },
+    { "fil": "grund/publicering/lagring/publicera.ts", "andring": "En återkallad scen går att välja", "foll": true, "roda": 3 },
+    { "fil": "grund/publicering/lagring/gemensamt.ts", "andring": "Bolagets lås tas inte", "foll": true, "roda": 113 },
+    { "fil": "grund/publicering/index.ts", "andring": "En funktion med aktör släpps ut utan behörighetsrad", "foll": true, "roda": 3 },
+    { "fil": "grund/publicering/prov/rader/namn-och-borttagning.ts", "andring": "En skrivande rad märks som läsande", "foll": true, "roda": 1 }
+  ],
+  "nya_filer": [
+    "grund/publicering/prov/behorighet.test.ts (4 prov): varje funktion i dörren har en rad eller ett skäl, och varje radfil körs",
+    "grund/publicering/prov/dorr.test.ts (3 prov): de tre dörrarnas namn, och ingen inre fil går att nå",
+    "grund/publicering/prov/hela-vagen.test.ts (1 prov): från tilldelad scen till borttaget spel, bara genom dörren"
+  ],
+  "rattat": [
+    "Kapplöpningens hjälp fanns i tre varianter (samtidigt, lage och adressbyte). Nu finns gor, hall och iFoljd en gång, i prov/hjalp.ts.",
+    "vantarPaLas väntar fyra sekunder. Fyra ställen gjorde det redan med två försök efter varandra.",
+    "Nytt prov i samtidigt.test.ts: iFoljd faller när den andra aldrig väntar.",
+    "Adressens längsta längd, 48, stod i adress.ts och skapa.ts. Den står nu i tak.ts som LANGSTA_ADRESS. Ingen dörr släpper ut den.",
+    "Det största versionsnumret stod i publicera.ts och uppslag.ts. Det står nu i gemensamt.ts som STORSTA_VERSION.",
+    "lobbyform.test.ts: adress.ts drar nu också in tak.ts, som är ren kod.",
+    "LAS-MIG.md säger vad en ny funktion i dörren kräver i proven."
+  ],
+  "flyttlistan": "Alla 34 rader är genomgångna. De 7 för filerna togs i grund/filer. De 27 för publiceringen finns i filerna som plan.md avsnitt 2 anger, och det som är struket står med skäl i delarnas kvitton. Det som hör till ytorna, spelbordet och ingressen är utpekat i plan.md.",
+  "delade_filer": "Hopsättningen har inte ändrat något utanför grund/publicering. granser.json, schemakrav.ts, UTAN_INDEX och package-lock.json är som i forberedelse.json. .github/workflows/ci.yml är orörd.",
+  "kvar": [
+    "dorrar.md 2.9 saknar fortfarande de två fälten i signaturerna, se till_ledaren.",
+    "Scenprov byggs på riktigt först i etapp 5, i innehall/scener.",
+    "tilldelaScen ställer ungefär åtta frågor per bolag (räknat i koden, inte uppmätt). Det märks först vid många hundra bolag."
+  ],
+  "till_ledaren": [
+    "dorrar.md 2.9, publiceraVersion: lägg till raden 'backgroundId: string | null; tableDesignId: string | null;' i begäran, före requestId.",
+    "dorrar.md 2.9, Spelversion och publicerat i lasBolagetsSpel: lägg till 'backgroundId: string | null; tableDesignId: string | null;' efter sceneVersion. Meningen 'Signaturerna ovan saknar det' under Scen och bolag stryks då.",
+    "dorrar.md 2.9 behöver också de övriga raderna under 'Rättat mot dorrar.md' i plan.md avsnitt 3: sidoMaxMinor över noll, högst 128 spel, tilldelaScens tak och slaUppAdress vid lagringsfel.",
+    "Steg 6: den lokala Spelversion i grund/spelbord/publicering.ts saknar exakt 'backgroundId: string | null; tableDesignId: string | null;'. Speltyp, Spellage, Granser, Tider, Regelprov, LasSpelversion och LasAktuellVersion har samma fält och signaturer som här (jämfört genom läsning).",
+    "Ingen dörr eller typ saknas i grund/konton, grund/bolag, grund/planbok eller grund/filer. Ingen ny låsklass, och ingen ny databasrätt.",
+    "Den som lägger till ett ord i UPPTAGNA i grund/bolag/slug.ts behöver först se att inget bolag har adressen. Annars blir hela den publika bolagslistan lagring. Förslag: en mening i LAS-MIG.md i grund/bolag.",
+    "En av delarna såg en gång att prov/databas inte hann stoppa sitt kluster under last. Det hände inte i hopsättningens körningar.",
+    "Commit 1: dorrar.md, plan-5.md, 030, 032, schemakrav.ts och de två provfilerna i grund/databas. Commit 2: grund/publicering, granser.json, package-lock.json och kvittona."
+  ]
+}

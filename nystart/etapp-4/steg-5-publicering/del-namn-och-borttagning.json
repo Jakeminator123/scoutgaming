@@ -1,0 +1,73 @@
+{
+  "filer": [
+    "grund/publicering/lagring/adressbyte.ts (bytAdress, bytNamn)",
+    "grund/publicering/lagring/borttagning.ts (provaBorttagning, taBortSpel, provaBolagsborttagning, taBortBolagMedSpel)",
+    "grund/publicering/prov/adressbyte.test.ts (11 prov)",
+    "grund/publicering/prov/borttagning.test.ts (10 prov)",
+    "grund/publicering/prov/rader/namn-och-borttagning.ts (RADER, sex behörighetsrader)"
+  ],
+  "flyttlistan": {
+    "packages/operators/server/operator-portal-store.mjs": "lagring/adressbyte.ts, bara spelbordets adress",
+    "apps/admin/lib/permanent-deletion-api.mjs": "lagring/borttagning.ts, spel och bolag. Scendelen är struken",
+    "test/operators/operator-portal-postgres.mjs": "prov/adressbyte.test.ts, fallen på rad 115, 141, 154, 172, 236, 245 och 263"
+  },
+  "prov": {
+    "gamla_fall": 7,
+    "gamla_fall_fore": 14,
+    "nya_fall": 14,
+    "grona": 21,
+    "roda": []
+  },
+  "kontroller": {
+    "kort_med_kod_0": [
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node verktyg/repo.ts",
+      "node verktyg/prov.ts grund/publicering (170 prov, också de andra delarnas filer som de låg då)"
+    ],
+    "inte_kort": [
+      "npm run kontroll, enligt ledarens avgörande",
+      "node verktyg/prov.ts grund/databas och node prov/databas/kor.ts: hopsättningens"
+    ],
+    "mutationsprov": {
+      "hur": "30 ändringar, en i taget, i en tillfällig kopia som är raderad. Alla 30 fällde minst ett prov, och kopian var grön utan ändring. Kapplöpningsprovet kördes i de första ändringarna av adressen och i den som tar bort låset. Sedan var det avstängt i kopian, för tidens skull.",
+      "S_som_setts_falla": [
+        "Två spel tar samma namn samtidigt: bolagets lås borttaget i grund/bolag. Då blir det ett rått fel ur game_addresses_pkey",
+        "Behörighetsraderna: spel.adress bytt mot spel.lasa, spel.tabort mot spel.lage och bolag.tabort mot bolag.lasa",
+        "Utan journalraden: skrivJournal borttaget i sparaSpel",
+        "Spel: kvittot, namnet och revisionen i kvittot",
+        "Bolag: kvittot, namnet, bolagets revision, spelens revision, spelens id och hela spellistan i kvittot",
+        "Bolag: spelen tas inte med, bolaget tas inte bort, felet i sista steget sväljs",
+        "Scouts eget bolag: den egna prövningen borttagen. taBortBolag nekar ändå, så det är fallet utan kvitto som faller"
+      ],
+      "ovriga": [
+        "adressen: upptaget namn, taket borttaget, taket ett för högt, taket också för egna namn, revisionen, samma adress, samma namn, formen, alla spels adresser blir previous, den gamla blir aldrig previous",
+        "borttagningen: spelets id i kvittot, läsande transaktion, borttagna spel räknas med, ett borttaget spel går att ta bort igen"
+      ]
+    }
+  },
+  "struket": [
+    { "vad": "operator-portal-postgres rad 55, 91, 274 och 302", "varfor": "Migrering 028 och läget utan den finns inte. Tabellens spärrar står i grundschemat" },
+    { "vad": "operator-portal-postgres rad 195, 313 och 350", "varfor": "Logga, accentfärg och inbäddning finns inte i datamodellen" },
+    { "vad": "Rad 154: den andra arbetsytan med samma bolags-id", "varfor": "Arbetsytor finns inte. Bolagets id är unikt" },
+    { "vad": "Rad 245 och 263: trasig spellista och trasigt sparat spel-id ger 503", "varfor": "Paketet med listan finns inte, och id:t är en uuid med främmande nyckel" },
+    { "vad": "permanent-deletion-api: miljöer, ersättare, räkning av spelare, nycklar och material", "varfor": "Scendelen stryks enligt planen, och Forkontroll har inga fält för resten" }
+  ],
+  "avvikelser": [
+    "Förkontrollerna och borttagningarna nekar en läsande transaktion med lagring. Planen säger att de går i en skrivande, och utan låset hade kvittot kunnat vara gammalt när det visas.",
+    "Ett redan borttaget bolag ger saknas, inte borttaget. Svaret kommer ur kravBehorighet i grund/bolag, som gäller före.",
+    "Scouts eget bolag nekas före kvittot, så svaret är nekad också med fel kvitto.",
+    "paverkar står i svensk namnordning. Kvittot räknas i id-ordning.",
+    "Det inskrivna namnet jämförs exakt, som planen säger. Den gamla koden tog bort blanksteg i ändarna.",
+    "Rad 245 prövar att namnet inte leder någonstans med SPELBART i en egen fråga, eftersom slaUppAdress hör till del 4.",
+    "Raderna för alla sex funktionerna körs i adressbyte.test.ts, i två prov: provaRader och provaJournalfel."
+  ],
+  "till_ledaren": [
+    "Ingen dörr, typ, databasfil, rättighet, låsklass eller regel behöver ändras. Signaturerna är de som förberedelsen skrev, så LAS-MIG.md är orörd.",
+    "Till hopsättningen: raderna heter RADER i prov/rader/namn-och-borttagning.ts, och namn är funktionens namn i dörren.",
+    "Till ytan i etapp 5: en förkontroll ska köras med transaktion(pool, arbete), inte med lage: 'las'.",
+    "Ostadigt under last: i en av körningarna föll ett prov bara för att prov/databas inte hann stoppa sitt kluster ('gick inte att stoppa. Mappen är kvar.'). Mappen var borta när jag tittade efteråt. Felet hör till prov/databas och är inte undersökt."
+  ]
+}

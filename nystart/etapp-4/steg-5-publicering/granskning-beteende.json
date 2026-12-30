@@ -1,0 +1,67 @@
+{
+  "fynd": [
+    {
+      "id": "B1-aterkallad-scen-slapper-in-nytt-val",
+      "allvar": 3,
+      "fil": "grund/publicering/lagring/publicera.ts",
+      "rad": 133,
+      "vad": "En återkallad scen stoppar inte alla nya val. Undantaget för spelets nuvarande scen jämför bara sceneId, inte scenversionen, och null för bakgrund och bord prövas aldrig. Ett spel som använder en återkallad scen kan därför få in en ny version av den scenen, med en annan bakgrund, ett annat bord eller en annan dealer som bolaget aldrig har haft. Ett spel som har valt en annan bakgrund kan också byta till den återkallade scenens egen med null, fast samma bakgrund med sitt id nekas. dorrar.md 2.9 säger att ett nytt val av en dealer, en bakgrund eller ett bord som bara finns i återkallade scener nekas. plan.md avsnitt 3 punkt 8 säger att null aldrig prövas, men nämner inte följden.",
+      "bevis": "Kört mot en PGlite-värld med provens egen hjälp, som bolagets administratör. Fall 1: spelet använder scenen i version 1, scenen återkallas och får sedan version 2 med ny bakgrund och nytt bord. Publicera version 1 med den nya bakgrundens id: scen_ej_tilldelad. Publicera version 2 med null: ja, och spelet visar den nya bakgrunden. Fall 2: spelet använder scenen med en annan scens bakgrund, sedan återkallas scenen. Scenens egen bakgrund med id: scen_ej_tilldelad. Med null: ja. Provet prov/publicera.test.ts rad 337-348 låser fast fall 2: rad 344 nekar id:t och rad 347 godtar null. Fall 1 har inget prov.",
+      "forslag": "När tilldelningen är återkallad: godta scenen bara i den scenversion som spelet redan använder, och räkna null som scenens egen bakgrund och eget bord när valet jämförs med det som visas nu. Lägg till ett prov för fall 1 och vänd rad 347. Ska det vara tillåtet: skriv undantaget i dorrar.md 2.9."
+    },
+    {
+      "id": "B2-ett-bolag-slacker-hela-listan",
+      "allvar": 2,
+      "fil": "grund/publicering/lagring/lobby.ts",
+      "rad": 24,
+      "vad": "Ett enda bolag med en adress som koden inte godtar gör hela den publika bolagslistan till ett lagringsfel (503) för alla. Den gamla koden hoppade över just det bolaget och visade resten. provaBolagslista prövar med arBolagsslug, som nekar orden i UPPTAGNA, men databasens spärr på identity.operators.slug känner inte till dem. Så fort en ny sida lägger till ett ord som ett bolag redan heter försvinner listan för alla bolag. Kvittona nämner risken till ledaren, men delfallet står inte under struket.",
+      "bevis": "Kört: listan ger två bolag. Efter UPDATE identity.operators SET slug = 'visning' på det ena ger lasBolagslista lagring, medan lasBolagslobby för det andra bolaget fortfarande går. Gammalt: services/game/operators/public-operators.mjs rad 43-44 (continue), och test/operators/public-operators.mjs rad 67-68 har raderna 'NOT VALID' och ett tomt namn och väntar ändå listan med 'north' på rad 86. Det nya provet i prov/lobby.test.ts säger att rad 83 är övertagen, men för en felaktig adress kräver det lagring för hela listan.",
+      "forslag": "Utelämna ett bolag vars adress arBolagsslug nekar, och skriv det i loggen. Dess sida går ändå inte att nå. Behåll felet för dubbletter och för många. Alternativ: ett prov som fäller ett nytt ord i UPPTAGNA tills någon har sett att inget bolag heter så. Skriv annars delfallet under struket."
+    },
+    {
+      "id": "B3-avvecklad-scen-gar-att-publicera",
+      "allvar": 2,
+      "fil": "grund/publicering/lagring/publicera.ts",
+      "rad": 127,
+      "vad": "Publiceringen läser aldrig studio.scenes.status. En avvecklad scen som bolaget redan har går att välja i ett nytt spel, och dess bakgrund och bord går att välja till en annan scen. tilldelaScen nekar en avvecklad scen (tilldelning.ts rad 28), så de två dörrarna säger olika. I den gamla koden gick ett nytt spelbord inte att skapa på en scen som inte längre fanns. Scenprov.godkand kan täcka den valda scenen i etapp 5, men inte bakgrunden och bordet, för beviset säger inget om scenen de kommer ur. Varken plan.md, dorrar.md eller kvittona säger vad som gäller vid publicering.",
+      "bevis": "Kört som bolagets administratör efter UPDATE studio.scenes SET status = 'retired' på alla scener: ett nytt spel publicerades med den avvecklade scenen (ja), och sedan med en bakgrund ur en annan avvecklad scen (ja). Gammalt: apps/admin/lib/rooms/presentation-room-api.mjs rad 75-78 ger 404 studio_presentation_required. Inget prov i prov/publicera.test.ts rör status.",
+      "forslag": "Behandla en avvecklad scen som en återkallad i kravTillgang: läs s.status = 'active' både för den valda scenen och i frågan om bakgrund och bord, med samma undantag för det spelet redan använder. Lägg till ett prov. Ska en avvecklad scen få väljas: skriv det i plan.md."
+    },
+    {
+      "id": "B4-tillatna-gransnivaer-per-bolag-ar-borta",
+      "allvar": 2,
+      "fil": "grund/publicering/lagring/publicera.ts",
+      "rad": 43,
+      "vad": "Scouts lista över vilka gränsnivåer och språk ett bolag får välja (limitPresets och languages i tilldelningen) prövas inte längre. Bolagets administratör kan publicera med vilken nivå som helst, också den högsta. Planen stryker flaggorna per bolag (allow), men listan över nivåer nämns inte i plan-5.md, plan.md eller kvittona, och delfallet i det gamla provet står inte under struket.",
+      "bevis": "Gammalt: apps/admin/lib/partner-table-api.mjs rad 228-229 svarar 422 för en nivå eller ett språk utanför listan, och apps/admin/test/operators/partner-table-actions.test.mjs rad 113 prövar det (high utanför casual och prive ger 422). Nytt, kört som bolagets administratör: publiceraVersion med forval 'high' och högsta insats 100000000 öre ger ja. publiceraVersion jämför bara regelprovets speltyp och form.",
+      "forslag": "Besluta och skriv ner: är det meningen att bolaget väljer fritt bland alla nivåer, lägg limitPresets och languages i tabellen över struket i plan.md och nämn dem i plan-5.md rad 344. Ska Scout kunna begränsa nivån behövs en plats i datamodellen före etapp 5."
+    },
+    {
+      "id": "B5-namnordningen-ar-oprovad-i-tre-listor",
+      "allvar": 1,
+      "fil": "grund/publicering/lagring/lobby.ts",
+      "rad": 22,
+      "vad": "Den publika bolagslistan, chefens lista och bolagets egen lista ska komma i namnordning, men inget prov märker om ordningen försvinner. I proven är namnordningen och id-ordningen densamma. Bara lobbyns spel har ett prov av ordningen.",
+      "bevis": "Ändrat i minnet, en sak i taget, och kört alla provfiler utom samtidigt.test.ts: ORDER BY lower(o.name), o.id till ORDER BY o.id i lobby.ts rad 22, ORDER BY lower(g.name), g.id till ORDER BY g.id i chef.ts rad 23 och i chef.ts rad 53. 170 av 170 prov gröna varje gång. Samma ändring i lobbyns spel (lobby.ts rad 47) fällde ett prov.",
+      "forslag": "Byt namn på ett bolag och ett spel i ett prov per lista, så att namnordningen skiljer sig från id-ordningen, och jämför hela ordningen."
+    },
+    {
+      "id": "B6-forkontrollen-sager-inte-att-spelet-ar-oppet",
+      "allvar": 1,
+      "fil": "grund/publicering/lagring/borttagning.ts",
+      "rad": 20,
+      "vad": "Förkontrollen av ett spel visar ingen följd: paverkar är alltid tom, också för ett öppet spel. Den gamla visade spelbordets läge och om det var publicerat, och för ett bolag varje spelbords läge. Skyddsnätets U7 säger att följden visas först. Kvittot stryker räkningen av spelare, nycklar och material, men nämner inte läget.",
+      "bevis": "Kört på fixturens öppna spel: { tillaten: true, kraver: [], paverkar: [], tarBort: ['spel'], behaller: ['journal', 'ledger', 'publiceringar'] }. Gammalt: apps/admin/lib/permanent-deletion-api.mjs rad 131-134 (rooms med state och published) och rad 201-204.",
+      "forslag": "Lägg ett fast ord, till exempel 'oppet', i paverkar när spelet är live. Eller skriv i plan.md att ytan i etapp 5 visar läget ur chefens lista."
+    },
+    {
+      "id": "B7-chefens-lista-saknar-storlekstak",
+      "allvar": 1,
+      "fil": "grund/publicering/lagring/chef.ts",
+      "rad": 19,
+      "vad": "Chefens lista hade ett tak på 2 MB för hela svaret. Nu finns bara taket på 1000 bolag. Med 128 spel per bolag kan listan bli 128 000 spel i ett svar. Taket nämns varken i plan.md eller bland det strukna.",
+      "bevis": "Gammalt: apps/admin/lib/design-preview-catalog.mjs rad 141, Buffer.byteLength(JSON.stringify(result), 'utf8') > 2 * 1024 * 1024 ger fel. Nytt: chef.ts rad 19 prövar bara bolagen.length > MAX_BOLAG, och MAX_SVARSBYTE används bara i lobby.ts.",
+      "forslag": "Pröva svarets storlek också i lasChefensSpel, eller skriv under struket att taket är borta och varför."
+    }
+  ]
+}

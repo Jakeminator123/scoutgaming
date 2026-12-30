@@ -1,0 +1,19 @@
+{
+  "name": "@scout/grund-publicering",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./adress": "./adress.ts",
+    "./lobbyform": "./lobbyform.ts"
+  },
+  "dependencies": {
+    "@scout/grund-bolag": "0.0.0",
+    "@scout/grund-databas": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
+  }
+}
