@@ -31,8 +31,9 @@ export const SIDOR = [
   { vag: '/logga-in/roll', sok: [], skydd: { yta: 'scout', vy: 'valfri', ratt: 'bolag.lasa' } },
 
   { vag: '/chef', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
-  { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' }, kommer: true },
+  { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/chef/konton', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, kommer: true },
+  { vag: '/chef/bolag/[bolag]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/rapport', sok: [], skydd: { yta: 'operator' }, kommer: true },

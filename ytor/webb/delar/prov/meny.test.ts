@@ -1,18 +1,31 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { hittaSida } from '../../adress.ts';
 import { SIDOR, type Sidrad } from '../../sidor.ts';
 import { menyFor } from '../meny.ts';
 
+const APP = join(import.meta.dirname, '../../app');
 const RADER: readonly Sidrad[] = SIDOR;
 const kort = (meny: ReturnType<typeof menyFor>) => meny.map(({ namn, href, aktuell, kommer }) => [namn, href, aktuell, kommer]);
 
 test('chefens meny är Översikt, Bolag och Konton, och det som inte är byggt är märkt', () => {
   assert.deepEqual(kort(menyFor('chef', '/chef')), [
     ['Översikt', '/chef', true, false],
-    ['Bolag', '/chef/bolag', false, true],
+    ['Bolag', '/chef/bolag', false, false],
     ['Konton', '/chef/konton', false, true],
   ]);
+});
+
+test('varje sida hos chefen märker det menyval som den hör till, också ett bolags egen sida', () => {
+  const sidor = readdirSync(APP, { recursive: true, encoding: 'utf8' }).map((fil) => fil.replaceAll('\\', '/')).filter((fil) => /^chef\/(?:.*\/)?page\.tsx$/.test(fil));
+  assert.ok(sidor.includes('chef/bolag/[bolag]/page.tsx'));
+  for (const fil of sidor) {
+    const aktuell = /menyFor\('chef', '([^']+)'\)/.exec(readFileSync(join(APP, fil), 'utf8'))?.[1] ?? assert.fail(fil);
+    const markta = menyFor('chef', aktuell).filter((val) => val.aktuell).map(({ href }) => href);
+    assert.deepEqual(markta, [`/${fil.split('/').slice(0, -1).slice(0, 2).join('/')}`], fil);
+  }
 });
 
 test('bolagets meny är Spel, Rapport och Team, med bolagets namn i adressen', () => {

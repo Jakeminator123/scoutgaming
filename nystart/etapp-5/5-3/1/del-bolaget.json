@@ -1,0 +1,49 @@
+{
+  "filer": [
+    "ytor/webb/app/spelbolag/[bolag]/page.tsx",
+    "ytor/webb/app/spelbolag/[bolag]/spelen.ts",
+    "ytor/webb/app/spelbolag/bolagsskal.tsx",
+    "ytor/webb/app/spelbolag/bolagsspel.tsx",
+    "ytor/webb/app/spelbolag/prov/spelen.test.ts",
+    "ytor/webb/delar/lobbyrad.tsx",
+    "ytor/webb/delar/kopiera.tsx",
+    "ytor/webb/texter/spelbolag/start.ts",
+    "prov/klick/startat/sidan/bolagen.ts",
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": { "fall": 6, "grona": 6, "roda": [] },
+  "kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node verktyg/prov.ts ytor/webb/app/spelbolag: 6 av 6 gröna",
+    "node verktyg/prov.ts prov/klick/startprogram: 13 av 13 gröna",
+    "node verktyg/prov.ts ytor/webb: 199 gröna och 2 röda, båda i app/logga-in/prov/tillbaka.test.ts, se till_hopsattningen"
+  ],
+  "ej_kort": [
+    "Klickprovet: de två nya fallen och de två nya raderna i start.test.ts är skrivna och typkontrollerade men aldrig körda. Det görs i hopsättningen.",
+    "Bygget, databasproven, skärmbilderna och npm run kontroll."
+  ],
+  "avvikelser": [
+    "app/spelbolag/prov/spelen.test.ts står inte i planens provlista: tre fall om rundor som inte gick att läsa, vilka spel som är länkar, och gräns, språk och dag. Två av dem sågs falla när koden bröts, och koden återställdes.",
+    "Det tomma läget prövas i det fall som redan prövar att lobbyn är tom, med svaret över nätet, eftersom spelen läggs ut i fallet efter. Det prövas alltså inte i Chrome i 390 och 1280 punkter.",
+    "Lobbyrad har ingen egen rubrik. Bolagets och chefens sida sätter var sin med Sektion, annars stod samma sak två gånger hos chefen.",
+    "Ordet på kortet är Gräns, inte Insatsgräns, enligt ordlistan i förplanen.",
+    "Raden Allt spel är med demokrediter visas när minst ett spel är publicerat, för först då står det belopp på sidan."
+  ],
+  "delade_filer": [
+    "prov/klick/startat/sidan/start.test.ts: en importrad för bolagen.ts, två rader sist i fallet om den tomma lobbyn, och två nya fall före det sista. Inget annat är ändrat.",
+    "prov/klick/LAS-MIG.md: en ny rad för /chef/bolag och en ändrad för /spelbolag/provbolaget i tabellen över adresser, en punkt om bolagets och chefens sidor under Provet av hela webben, och en rad för bolagen.ts under Var saker ligger."
+  ],
+  "till_hopsattningen": [
+    "Kör klickprovet start.test.ts. Orden för chefens sidor är lästa ur delen chefens filer så som de såg ut när provet skrevs.",
+    "ytor/webb/app/logga-in/prov/tillbaka.test.ts är rött sedan /chef/bolag förlorade kommer: listan ONDA på rad 59 har /chef/bolag som exempel på en sida som inte finns än. Stryk det: /chef/konton står redan bredvid. Ingen av de tre delarna äger filen.",
+    "Pröva att ytor/webb/delar/med-bolag.ts skickar vidare rätten som den är och nekar allt utom bolagets konton. Filen var tillfälligt bruten när den här delen körde en mellankontroll, men hel vid den sista."
+  ],
+  "till_ledaren": [
+    "Fallen i start.test.ts använder riktigt urklipp i Chrome. Nekar maskinen i CI det faller fallet om bolaget med ett tydligt fel vid Kopiera."
+  ]
+}
