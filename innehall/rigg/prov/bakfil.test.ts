@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { type Bakhuvud, bakningUr, lasBakning, packaBakning, type Stallning, stallningVid } from '../bakfil.ts';
+import { type Bakhuvud, type Bakning, bakningUr, type Kanal, lasBakning, packaBakning, type Stallning, stallningVid } from '../bakfil.ts';
 
 type Huvud = Parameters<typeof bakningUr>[0];
 const ankare = { namn: 'A1', version: '1111111111111111' };
@@ -104,4 +104,84 @@ test('en okänd form, en avklippt fil och en fil med fel antal tal nekas', async
   for (const del of [hel.subarray(0, -1), hel.subarray(0, 100), hel.subarray(0, 2), Buffer.concat([hel, Buffer.alloc(1)])]) {
     await assert.rejects(lasBakning(gzipSync(del)), trasig);
   }
+});
+
+/** En fil med ett huvud som ingen har prövat. Talen är `tal`, eller lika många nollor som bakningen har tal. */
+function filMed(huvudet: string, bakning: Bakning, tal?: Uint8Array): Uint8Array {
+  const [json, langd] = [Buffer.from(huvudet), Buffer.alloc(4)];
+  langd.writeUInt32LE(json.length);
+  const talen = tal ?? new Uint8Array(bakning.varden.byteLength + bakning.kort.byteLength + bakning.synligt.length + bakning.former.length);
+  return gzipSync(Buffer.concat([langd, json, talen]));
+}
+
+test('ett huvud med fel form ger samma besked som en trasig fil', async () => {
+  const bakning = bakningUr(huvud(TIDER), KLIPP);
+  const { huvud: ratt } = bakning;
+  assert.ok(await lasBakning(filMed(JSON.stringify(ratt), bakning)), 'filen är hel när huvudet är rätt');
+  const [kanal, ...fler] = ratt.kanaler as [Kanal, ...Kanal[]];
+  const [still, ...stilla] = ratt.stilla;
+  const utan = (falt: keyof Bakhuvud) => JSON.stringify({ ...ratt, [falt]: undefined });
+  const med = (andrat: object) => JSON.stringify({ ...ratt, ...andrat });
+  const kanaler = (andrat: object) => med({ kanaler: [{ ...kanal, ...andrat }, ...fler] });
+  const fel = {
+    'inget objekt': 'null', 'ett tal': '1', 'en lista': '[]', 'trasig JSON': JSON.stringify(ratt).slice(0, -1), 'tomt huvud': '',
+    ...Object.fromEntries((Object.keys(ratt) as (keyof Bakhuvud)[]).map((falt) => [`utan ${falt}`, utan(falt)])),
+    'för långt minst': kanaler({ minst: [...kanal.minst, 0] }),
+    'för kort spann': kanaler({ spann: kanal.spann.slice(1) }),
+    'text i minst': kanaler({ minst: ['0', '0', '0'] }),
+    'okänt slag': med({ stilla: [{ ...still, slag: 'annat' }, ...stilla] }),
+    'tom kanal': med({ kanaler: [null, ...fler] }),
+    'för kort värde': med({ stilla: [{ ...still, varde: [] }, ...stilla] }),
+    'oändlig tid': JSON.stringify(ratt).replace(',9,10]', ',9,1e999]'),
+    'tider som inte stiger': med({ tider: TIDER.toReversed() }),
+    'form utan namn': med({ former: ['blink', 1] }),
+  };
+  for (const [vad, huvudet] of Object.entries(fel)) {
+    await assert.rejects(lasBakning(filMed(huvudet, bakning)), { message: 'Den bakade filen är avklippt eller trasig.' }, vad);
+  }
+});
+
+test('en led med ett namn som varje objekt har kan inte ändra andra objekt', async () => {
+  const fore = Object.getOwnPropertyNames(Object.prototype);
+  const bakning = bakningUr(huvud([0, 1]), [stalld(RAK), stalld(RAK)]);
+  for (const namn of ['__proto__', 'constructor', 'prototype']) {
+    const med = { leder: { [namn]: { vridning: RAK } }, kort: null, former: {} };
+    assert.throws(() => bakningUr(huvud([0, 1]), [med, med]), /får inte heta/, namn);
+    assert.throws(() => bakningUr(huvud([0]), [{ ...stalld(RAK), former: { [namn]: 0 } }]), /får inte heta/, namn);
+    for (const falt of ['stilla', 'kanaler', 'former'] as const) {
+      const led = { led: namn, slag: 'lage', varde: [1, 1, 1], minst: [1, 1, 1], spann: [1, 1, 1] };
+      const huvudet = { ...bakning.huvud, [falt]: falt === 'former' ? [namn] : [led] };
+      const fil = filMed(JSON.stringify(huvudet), bakning, new Uint8Array(2 * (45 + (falt === 'kanaler' ? 6 : falt === 'former' ? 1 : 0))));
+      await assert.rejects(async () => stallningVid(await lasBakning(fil), 0), /avklippt eller trasig/, `${namn} i ${falt}`);
+    }
+  }
+  // Andra ärvda namn är bara namn: leden får sin ställning, och funktionen med samma namn rörs inte.
+  const arvd = { leder: { toString: { vridning: RAK } }, kort: null, former: {} };
+  const { leder } = stallningVid(await lasBakning(await packaBakning(bakningUr(huvud([0]), [arvd]))), 0);
+  assert.deepEqual(leder.toString, { vridning: RAK });
+  assert.equal('vridning' in Object.prototype.toString, false);
+  assert.deepEqual(Object.getOwnPropertyNames(Object.prototype), fore);
+});
+
+test('en fil som blir för stor nekas, och uppackningen slutar vid taket', async (t) => {
+  const bakning = bakningUr(huvud(TIDER), KLIPP);
+  const [tider, former] = [Array.from({ length: 5000 }, (_, i) => i), Array.from({ length: 1000 }, (_, i) => `form${i}`)];
+  // Fem MB nollor blir nästan ingenting i filen. Allt i den är annars rätt.
+  const fil = filMed(JSON.stringify({ ...bakning.huvud, tider, kanaler: [], former }), bakning, new Uint8Array(tider.length * (45 + former.length)));
+  assert.ok(fil.length < 50_000);
+  let byte = 0;
+  const Riktig = globalThis.DecompressionStream;
+  t.after(() => (globalThis.DecompressionStream = Riktig));
+  globalThis.DecompressionStream = class {
+    readonly readable: ReadableStream;
+    readonly writable: WritableStream;
+    constructor(format: ConstructorParameters<typeof DecompressionStream>[0]) {
+      const riktig = new Riktig(format);
+      this.writable = riktig.writable;
+      this.readable = riktig.readable.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (del, ut) => ((byte += del.length), ut.enqueue(del)) }));
+    }
+  };
+  await assert.rejects(lasBakning(fil), /avklippt eller trasig/);
+  assert.ok(byte > 2_000_000 && byte < 3_000_000, `${byte} byte uppackade`);
+  await assert.rejects(packaBakning({ ...bakning, former: new Uint8Array(2_000_000) }), /för lång/);
 });

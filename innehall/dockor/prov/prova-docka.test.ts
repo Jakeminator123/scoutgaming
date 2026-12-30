@@ -1,23 +1,36 @@
 // Kommandot som bakar och mäter, utan paket och utan den riktiga dockan: allt byggs här eller är provdockan.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { skomynning } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
-import { skapaBakare } from '@scout/innehall-rigg/baka';
+import { baknyckel, skapaBakare } from '@scout/innehall-rigg/baka';
 import { lasBakning, packaBakning, type Bakning } from '@scout/innehall-rigg/bakfil';
 import { forScen, loadFigure } from '@scout/innehall-rigg/figur';
 import type { Arm, Rorelse, Ruta, Spelkort } from '@scout/innehall-rorelser/format';
 import { ankarversion, type Lista, type Mal, type Rad } from '@scout/innehall-rorelser/paket/format';
 import { provdocka, PROVSPAR, type Provhand } from '@scout/prov-klick/provdocka';
-import { brister, franSkon, kroppUr, lasNamnlista, mat, Nekat, provaDocka, provaNamn, skarvar, utanforGit, valjFilm } from '../prova-docka.ts';
+import { brister, franSkon, kroppUr, lasNamnlista, lasOrd, mat, Nekat, provaDocka, provaNamn, skarvar, utanforGit, valjFilm, type Kalla, type Matning } from '../prova-docka.ts';
 
 const arm = ({ axel, armbage, handled, punkter }: Provhand): Arm => ({ s: [...axel], e: [...armbage], w: [...handled], p: punkter.map((p) => [...p]) });
 const { mitt, lang, ut } = skomynning(MATT);
 const iSkon = (): Spelkort => ({ c: [...mitt], l: [...lang], n: ut.map((x) => -x) });
+
+const sha256 = (fil: Uint8Array): string => createHash('sha256').update(fil).digest('hex');
+
+/** En tillfällig mapp med en namnlista, dockan och en tom mapp för paketet. Tas bort efter provet. */
+function mappen(t: TestContext) {
+  const mapp = mkdtempSync(join(tmpdir(), 'prova-docka-'));
+  t.after(() => rmSync(mapp, { recursive: true, force: true }));
+  const [namnlista, docka, paket] = [join(mapp, 'namn.txt'), join(mapp, 'docka.glb'), join(mapp, 'Paket')];
+  writeFileSync(namnlista, 'provnamnet');
+  writeFileSync(docka, provdocka());
+  mkdirSync(paket);
+  return { mapp, namnlista, docka, paket };
+}
 
 /** Några rutor ur provspåret, med kortet i skon i första och sista rutan. */
 function rorelse(): Rorelse {
@@ -62,8 +75,7 @@ test('en film väljs på handling, mål och ankare, och given ska börja och slu
 });
 
 test('en mapp i en arbetskopia nekas, också en som inte finns än, och inget skrivs', async (t) => {
-  const mapp = mkdtempSync(join(tmpdir(), 'prova-docka-'));
-  t.after(() => rmSync(mapp, { recursive: true, force: true }));
+  const { mapp, namnlista, docka } = mappen(t);
   assert.ok(utanforGit(join(mapp, 'ny', 'ut'), 'Mappen').endsWith(join('ny', 'ut')));
   assert.throws(() => utanforGit(join(import.meta.dirname, 'ny', 'ut'), 'Mappen'), { message: 'Mappen ligger i en arbetskopia. Välj en plats utanför Git.' });
   // En annan arbetskopia har en fil med namnet .git i stället för en mapp.
@@ -71,9 +83,6 @@ test('en mapp i en arbetskopia nekas, också en som inte finns än, och inget sk
   writeFileSync(join(mapp, 'kopia', '.git'), 'gitdir: någon annanstans');
   assert.throws(() => utanforGit(join(mapp, 'kopia', 'ut'), 'Mappen'), Nekat);
 
-  const [namnlista, docka] = [join(mapp, 'namn.txt'), join(mapp, 'docka.glb')];
-  writeFileSync(namnlista, 'provnamnet');
-  writeFileSync(docka, provdocka());
   const ut = join(import.meta.dirname, 'ut');
   const iRepot = await provaDocka({ docka, paket: mapp, ut, namnlista });
   assert.deepEqual(iRepot, { kod: 2, rader: ['Mappen för utdata ligger i en arbetskopia. Välj en plats utanför Git.', 'Inget är skrivet.'] });
@@ -83,6 +92,57 @@ test('en mapp i en arbetskopia nekas, också en som inte finns än, och inget sk
   // Ett fel från datorn bär filens namn, och det visas inte.
   const saknas = await provaDocka({ docka: 'finns-inte.glb', paket: join(mapp, 'paket'), ut: join(mapp, 'ut'), namnlista });
   assert.deepEqual(saknas, { kod: 2, rader: ['Det gick inte att läsa dockan (Error).', 'Inget är skrivet.'] });
+});
+
+test('en mapp inne i paketet nekas, också när den är skriven med andra bokstäver', async (t) => {
+  const { mapp, namnlista, docka, paket } = mappen(t);
+  // I Windows är Paket och PAKET samma mapp. På en dator som skiljer på dem finns bara den ena.
+  const andra = join(mapp, 'PAKET');
+  for (const vag of [paket, ...(existsSync(andra) ? [andra] : [])]) {
+    for (const ut of [vag, join(vag, 'ut'), join(vag, 'ny', 'ut')]) {
+      const svar = await provaDocka({ docka, paket, ut, namnlista });
+      assert.deepEqual(svar, { kod: 2, rader: ['Mappen för utdata ligger i paketet. Välj en annan mapp.', 'Inget är skrivet.'] });
+    }
+  }
+  assert.deepEqual(readdirSync(paket), []);
+  // En mapp bredvid som börjar på samma ord är en annan mapp. Då är det dockan som nekas.
+  const bredvid = await provaDocka({ docka, paket, ut: `${paket}-ut`, namnlista });
+  assert.match(bredvid.rader[0]!, /en annan docka/);
+});
+
+test('kommandots ord: tre platser och en namnlista, annars går det inte att köra', () => {
+  const [ord, lista] = [['docka.glb', 'paket', 'ut'], ['--namnlista', 'namn.txt']];
+  const val = { docka: 'docka.glb', paket: 'paket', ut: 'ut', namnlista: 'namn.txt' };
+  assert.deepEqual(lasOrd([...ord, ...lista]), val);
+  assert.deepEqual(lasOrd([...lista, ...ord]), val);
+  for (const fel of [ord, [...ord, 'namn.txt'], [...ord, '--namnlista'], [...ord, '--namnlista', '--annat'], [...ord, 'till', ...lista], [...ord.slice(1), ...lista]]) {
+    assert.equal(lasOrd(fel), null, fel.join(' '));
+  }
+});
+
+/** En enda rörelse på provdockan. Handlingen står i den bakade filen och i dess namn. */
+const kallan = (handling: string): Kalla => {
+  const [avtryck, en] = ['0123456789ab'.padEnd(64, 'f'), { ...rorelse(), handling }];
+  return { basdocka: sha256(provdocka()), lasProv: async () => [{ vad: 'provkortet', avtryck, rorelse: { ...en, id: baknyckel(avtryck, en) } }] };
+};
+
+test('hela kommandot: filerna skrivs och mäts, men inget skrivs när ett namn är planterat', async (t) => {
+  const { mapp, namnlista, docka, paket } = mappen(t);
+  const [ut, tom] = [join(mapp, 'ut'), join(mapp, 'tom')];
+  const klart = await provaDocka({ docka, paket, ut, namnlista }, kallan('dra-kort'));
+  assert.deepEqual([klart.kod, klart.rader.at(-1)], [0, 'Allt är inom gränserna.']);
+  const filer = readdirSync(ut);
+  assert.equal(filer.length, 2);
+
+  const planterat = await provaDocka({ docka, paket, ut: tom, namnlista }, kallan('provnamnet'));
+  assert.deepEqual(planterat, { kod: 2, rader: ['Namnlistan träffar filen för provkortet.', 'Inget är skrivet.'] });
+  assert.equal(existsSync(tom), false);
+
+  // Den bakade filen skrivs sist. Går det inte ligger den lätta dockan redan där, och svaret säger det.
+  mkdirSync(join(tom, filer.find((namn) => namn.endsWith('.bakad'))!), { recursive: true });
+  const halvt = await provaDocka({ docka, paket, ut: tom, namnlista }, kallan('dra-kort'));
+  assert.deepEqual(halvt, { kod: 2, rader: ['Det gick inte att skriva filerna (Error).', 'Det kan ligga filer i mappen för utdata. De är inte mätta.'] });
+  assert.equal(readdirSync(tom).length, 2);
 });
 
 test('ett planterat namn hittas i den uppackade filen och i den lätta dockan, och skrivs inte ut', async () => {
@@ -109,10 +169,11 @@ test('mätningen släpper en rätt fil och fäller en flyttad docka, ett flyttat
   const figur = () => loadFigure(forScen(provdocka()));
   const dockor = { figur: await figur(), bakad: kroppUr((await figur()).root), latt: kroppUr((await figur()).root) };
   const spelad = rorelse();
-  const { bakning } = await (await bakaren()).bakad(spelad);
+  const { bakning, matt } = await (await bakaren()).bakad(spelad);
+  const bristerna = (matning: Matning) => brister('Prov', matning, matt);
   const las = async (b: Bakning) => mat(await lasBakning(await packaBakning(b)), spelad, dockor);
   const ratt = await las(bakning);
-  assert.deepEqual(brister('Prov', ratt), []);
+  assert.deepEqual(bristerna(ratt), []);
   assert.equal(ratt.rutor, spelad.spar.frames.length);
   assert.ok(ratt.hand > 0 && Number.isFinite(ratt.hand) && Number.isFinite(ratt.mellan), 'en hand är över filten');
 
@@ -133,13 +194,17 @@ test('mätningen släpper en rätt fil och fäller en flyttad docka, ett flyttat
   };
   const bredvid = await las(flyttad([0.0003, 0, 0]));
   assert.ok(Math.abs(bredvid.ifran - 0.3) < 0.02);
-  assert.match(brister('Prov', bredvid).join(), /^Prov: 0,\d+ mm från figurmodellen/);
-  const nere = brister('Prov', await las(flyttad([0, -(Math.min(ratt.hand, ratt.mellan) + 1) / 1000, 0]))).join('\n');
+  assert.match(bristerna(bredvid).join(), /^Prov: 0,\d+ mm från figurmodellen/);
+  const nere = bristerna(await las(flyttad([0, -(Math.min(ratt.hand, ratt.mellan) + 1) / 1000, 0]))).join('\n');
   for (const ord of [/under filten i en ruta/, /under filten mellan två rutor/, /lätta dockan är .* under filten/]) assert.match(nere, ord);
 
-  assert.match(brister('Prov', await las({ ...bakning, synligt: bakning.synligt.map(() => 1) })).join(), /kortet ligger inte som i spåret/);
+  assert.match(bristerna(await las({ ...bakning, synligt: bakning.synligt.map(() => 1) })).join(), /kortet ligger inte som i spåret/);
   const { huvud } = bakning;
-  assert.match(brister('Prov', await las({ ...bakning, huvud: { ...huvud, fran: { ...huvud.fran, version: 'en annan' } } })).join(), /ankarets version/);
+  assert.match(bristerna(await las({ ...bakning, huvud: { ...huvud, fran: { ...huvud.fran, version: 'en annan' } } })).join(), /ankarets version/);
+
+  // Bakningen har inget eget tak för lyftet i källans rutor.
+  assert.deepEqual(brister('Prov', ratt, { storstaLyftMm: 5 }), []);
+  assert.deepEqual(brister('Prov', ratt, { storstaLyftMm: 5.8 }), ['Prov: handen är lyft 5,800 mm i en av källans rutor, och gränsen är 5.']);
 
   // Två klipp i samma ankare: lika när de är samma, och 0,3 mm isär när det ena är flyttat.
   assert.deepEqual(skarvar([ratt, ratt]).map(({ klipp, mm }) => [klipp, mm]), [[2, 0], [2, 0]]);
@@ -148,5 +213,5 @@ test('mätningen släpper en rätt fil och fäller en flyttad docka, ett flyttat
 
 const bakaren = () => {
   const fil = provdocka();
-  return skapaBakare({ fil, avtryck: createHash('sha256').update(fil).digest('hex'), lage: 'docka' });
+  return skapaBakare({ fil, avtryck: sha256(fil), lage: 'docka' });
 };

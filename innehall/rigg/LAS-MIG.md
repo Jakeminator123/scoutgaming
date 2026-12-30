@@ -46,6 +46,7 @@ Det här gäller filen:
 - **Kortet byts i en ruta.** Hoppar kortet mer än 15 cm på ett steg är det nästa kort ur skon. Då ligger det förra kvar tills steget är slut.
 - **Nyckeln räcker inte som filnamn.** Två framräknade kort ur samma film får samma nyckel. Lägg till platsen och kortets nummer.
 - **Inga namn i filen.** Den bär nyckeln, handlingen, ankarna och tal. Rörelsens `namn` följer aldrig med.
+- **Inget i filen tas för givet.** `lasBakning` prövar hela huvudet, nekar en led som heter `__proto__`, `constructor` eller `prototype`, och packar upp högst 2 MB. En fil som inte håller får samma besked som en trasig.
 - **Ändras formen** får `form` ett nytt nummer, och alla rörelser bakas om. En äldre form nekas vid läsningen.
 
 Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Varje kanal har 16 bitar i sitt eget spann, och talen ligger som skillnader mellan rutorna.

@@ -41,10 +41,14 @@ export type Matt = {
 export type Bakare = { bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }> };
 
 /** Höj siffran när samma rörelse och docka ger en annan fil. Första delen är den commit i games som figurmodellen kommer ur. */
-const KODVERSION = `${KVITTO.fran}-1`;
-/** Var i ett steg handen prövas. Intill en extra ruta vrids fingrarna fort tätt mot filten, och där prövas det tätare. */
-const PROVLAGEN = [0.25, 0.5, 0.75] as const;
-const TATA_PROVLAGEN = Array.from({ length: 31 }, (_, i) => (i + 1) / 32);
+const KODVERSION = `${KVITTO.fran}-2`;
+const delat = (delar: number): readonly number[] => Array.from({ length: delar - 1 }, (_, i) => (i + 1) / delar);
+/**
+ * Var i ett steg handen prövas. Vrids den går den ofta lägst nära stegets ände, så några få lägen räcker inte. Intill en extra ruta
+ * vrids fingrarna fort tätt mot filten, och där prövas det dubbelt så tätt.
+ */
+const PROVLAGEN = delat(16);
+const TATA_PROVLAGEN = delat(32);
 /** Kortaste steget, i källans rutor. Ett steg får en extra ruta på halva vägen, sedan halvorna, och sist fjärdedelarna. */
 const KORTAST_STEG = 0.125;
 /** Räcker inte det lyfts handen i de extra rutorna, aldrig i källans. Högst så här långt, i meter, och på så många försök. */

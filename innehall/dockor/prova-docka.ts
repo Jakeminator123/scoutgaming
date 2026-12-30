@@ -33,6 +33,8 @@ import { GRANSER, lattaDocka, type Lattmatt } from './latt.ts';
 export const HOGST_IFRAN = 0.1;
 /** Så långt under filten räknas handen fortfarande som på den, i mm. Bakningen och figurmodellen har samma gräns. */
 const PA_FILTEN = 0.01;
+/** Högst så långt får bakningen lyfta en hand i en av källans rutor, i mm. Bakningen har samma tak i de extra rutorna, men inget i källans. */
+const HOGST_LYFT = 5;
 /** Kortet i skon får ligga så här långt från mynningen, i meter, och vara vridet så här lite (cosinus). */
 const I_SKON = { ifran: 0.001, vridet: 0.999 } as const;
 /** Så många lägen per ruta mäts mellan rutorna. Där det kan gå fort mäts det sedan `TATT` gånger tätare. */
@@ -50,10 +52,10 @@ export class Nekat extends Error {}
 
 // ---- Mapparna och namnlistan ----
 
-/** Den riktiga sökvägen, också när mappen inte finns än. */
+/** Den riktiga sökvägen, också när mappen inte finns än. Med native blir stora och små bokstäver som på disken: Windows skiljer inte på dem. */
 function riktig(vag: string): string {
   const hel = resolve(vag);
-  if (existsSync(hel)) return realpathSync(hel);
+  if (existsSync(hel)) return realpathSync.native(hel);
   return dirname(hel) === hel ? hel : join(riktig(dirname(hel)), basename(hel));
 }
 const inomMapp = (mapp: string, vag: string): boolean => vag === mapp || vag.startsWith(mapp.endsWith(sep) ? mapp : mapp + sep);
@@ -133,7 +135,7 @@ export function franSkon(rorelse: Rorelse): Rorelse {
 }
 
 /** En rörelse att baka, vad den kallas i tabellen, och avtrycket av filmen som lägger kortet. */
-type Prov = { readonly vad: string; readonly avtryck: string; readonly rorelse: Rorelse };
+export type Prov = { readonly vad: string; readonly avtryck: string; readonly rorelse: Rorelse };
 
 const kortnamn = (plats: Plats | null, kort: number): KortId => (plats ? `P${plats}H1C${kort}` : `DC${kort}`);
 
@@ -362,13 +364,14 @@ function tabell(huvud: readonly string[], rader: readonly (readonly string[])[])
 }
 
 /** Meningarna om det som är över sin gräns. Handen får inte vara under filten, varken i en ruta eller mellan två. */
-export function brister(vad: string, { ifran, kort, hand, mellan, latt, ankare }: Matning): string[] {
+export function brister(vad: string, { ifran, kort, hand, mellan, latt, ankare }: Matning, { storstaLyftMm }: Pick<Matt, 'storstaLyftMm'>): string[] {
   const svar: string[] = [];
   const krav = (haller: boolean, mening: string): void => void (haller || svar.push(`${vad}: ${mening}`));
   krav(ifran <= HOGST_IFRAN, `${tal(ifran, 3)} mm från figurmodellen, och gränsen är ${tal(HOGST_IFRAN, 1)}.`);
   krav(kort <= HOGST_IFRAN, 'kortet ligger inte som i spåret.');
   krav(hand >= -PA_FILTEN, `handen är ${tal(-hand, 3)} mm under filten i en ruta.`);
   krav(mellan >= -PA_FILTEN, `handen är ${tal(-mellan, 3)} mm under filten mellan två rutor.`);
+  krav(storstaLyftMm <= HOGST_LYFT, `handen är lyft ${tal(storstaLyftMm, 3)} mm i en av källans rutor, och gränsen är ${HOGST_LYFT}.`);
   krav(ankare, 'ankarets version är inte den som rutan ger.');
   if (latt) {
     krav(latt.leder <= HOGST_IFRAN, `en led på den lätta dockan är ${tal(latt.leder, 3)} mm fel.`);
@@ -403,23 +406,27 @@ type Fil = Prov & { readonly namn: string; readonly fil: Uint8Array; readonly ma
 
 export type Val = { readonly docka: string; readonly paket: string; readonly ut: string; readonly namnlista: string };
 
-export async function provaDocka({ docka, paket, ut, namnlista }: Val, lista: Lista = LISTA): Promise<Svar> {
+/** Vilken docka som godtas, och rörelserna ur paketet. Proven lämnar egna, eftersom varken dockan eller paketet får ligga i Git. */
+export type Kalla = { readonly basdocka: string; lasProv(paket: string): Promise<Prov[]> };
+const PAKETET: Kalla = { basdocka: KVITTO.basdocka, lasProv: async (paket) => valjProv(LISTA, await lasSpar(paket, LISTA, KVITTO)) };
+
+export async function provaDocka({ docka, paket, ut, namnlista }: Val, { basdocka, lasProv }: Kalla = PAKETET): Promise<Svar> {
   let steg = 'att läsa namnlistan';
   let skrivet = false;
   let uttryck: RegExp[] = [];
-  const nekat = (mening: string): Svar => ({ rader: [mening, skrivet ? 'Filerna är skrivna men inte mätta.' : 'Inget är skrivet.'], kod: 2 });
+  const nekat = (mening: string): Svar => ({ rader: [mening, skrivet ? 'Det kan ligga filer i mappen för utdata. De är inte mätta.' : 'Inget är skrivet.'], kod: 2 });
   try {
     uttryck = lasNamnlista(readFileSync(utanforGit(namnlista, 'Namnlistan'), 'utf8'));
     const utmapp = utanforGit(ut, 'Mappen för utdata');
     if (inomMapp(riktig(paket), utmapp)) throw new Nekat('Mappen för utdata ligger i paketet. Välj en annan mapp.');
     steg = 'att läsa dockan';
     const bas = new Uint8Array(readFileSync(docka));
-    if (sha256(bas) !== KVITTO.basdocka) throw new Nekat('Det är en annan docka än den som paketet är gjort med.');
+    if (sha256(bas) !== basdocka) throw new Nekat('Det är en annan docka än den som paketet är gjort med.');
     steg = 'att läsa paketet';
-    const proven = valjProv(lista, await lasSpar(paket, lista, KVITTO));
+    const proven = await lasProv(paket);
 
     steg = 'att baka';
-    const bakare = await skapaBakare({ fil: bas, avtryck: KVITTO.basdocka, lage: 'docka' });
+    const bakare = await skapaBakare({ fil: bas, avtryck: basdocka, lage: 'docka' });
     const filer: Fil[] = [];
     for (const prov of proven) {
       const { bakning, matt } = await bakare.bakad(prov.rorelse).catch((fel: Error) => {
@@ -434,16 +441,17 @@ export async function provaDocka({ docka, paket, ut, namnlista }: Val, lista: Li
     if (new Set(filer.map(({ namn }) => namn)).size !== filer.length) throw new Nekat('Två bakade filer får samma namn.');
     steg = 'att göra dockan lätt';
     const { fil: latt, matt: lattmatt } = await lattaDocka(bas, { lage: 'docka' });
-    const lattnamn = `docka-${KVITTO.basdocka.slice(0, 12)}-latt.glb`;
+    const lattnamn = `docka-${basdocka.slice(0, 12)}-latt.glb`;
 
     steg = 'att pröva namnlistan';
     provaNamn(uttryck, [...filer, { vad: 'den lätta dockan', namn: lattnamn, fil: latt }]);
 
     steg = 'att skriva filerna';
     mkdirSync(utmapp, { recursive: true });
+    // Tar disken slut halvvägs ligger några av filerna redan där.
+    skrivet = true;
     writeFileSync(join(utmapp, lattnamn), latt);
     for (const { namn, fil } of filer) writeFileSync(join(utmapp, namn), fil);
-    skrivet = true;
 
     steg = 'att mäta';
     const las = (namn: string): Uint8Array => new Uint8Array(readFileSync(join(utmapp, namn)));
@@ -474,7 +482,7 @@ function svaret(
   latt: Lattmatt,
   byte: number,
 ): Svar {
-  const fel = matta.flatMap(({ vad, matning }) => brister(vad, matning));
+  const fel = matta.flatMap(({ vad, matning, matt }) => brister(vad, matning, matt));
   for (const { ankare, mm } of moten) if (mm > HOGST_IFRAN) fel.push(`Skarven i ${ankare}: ${tal(mm, 3)} mm.`);
   if (byte > GRANSER.byte) fel.push('Den lätta dockan är för stor.');
   if (latt.trianglar > GRANSER.trianglar) fel.push('Den lätta dockan har för många trianglar.');

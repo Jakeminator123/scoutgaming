@@ -2,6 +2,7 @@
 //
 // Dockspelaren läser filen i webbläsaren. Därför varken three eller Node här.
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
+import { arPost } from '@scout/innehall-bord/kontroll';
 import type { Ankare } from '@scout/innehall-rorelser/format';
 
 /** `docka` är den neutrala dockan. `person` är en docka med en persons längd. */
@@ -77,6 +78,15 @@ const STILLA = 1e-6;
  */
 const ANNAT_KORT = 0.15;
 const HALV = 32768;
+/**
+ * Så många byte får en fil vara uppackad. De bakade korten är omkring 60 000, och en ruta tar knappt 600. Det här räcker till en rörelse
+ * på nästan två minuter, och en telefon har alltid plats för det. Utan tak kan en liten fil packas upp till hundratals MB.
+ */
+const HOGST_UPPACKAD = 2_000_000;
+/** Så många byte av filen packas upp i taget. Webbläsaren packar upp en hel bit innan vi ser den, och den blir högst tusen gånger större. */
+const BIT = 4096;
+/** Namn som varje objekt redan har en egen betydelse för. Med ett sådant kan en fil skriva i alla andra objekt i fliken. */
+const OTILLATNA: ReadonlySet<unknown> = new Set(['__proto__', 'constructor', 'prototype']);
 
 const nedat = (x: number): number => Math.floor(x * 1e7) / 1e7;
 const uppat = (x: number): number => Math.ceil(x * 1e7) / 1e7;
@@ -85,6 +95,7 @@ const langd1 = (v: readonly number[]): number[] => {
   return v.map((x) => x / langd);
 };
 const skalar = (a: readonly number[], b: readonly number[]): number => a.reduce((summa, x, i) => summa + x * b[i]!, 0);
+const stiger = (tider: readonly number[]): boolean => tider.length > 0 && tider.every((tid, i) => i === 0 || tid > tider[i - 1]!);
 
 /** Alla rutors värden för en led. En vridning och dess motsatta tal är samma vridning, så de hålls på samma sida genom hela klippet. */
 function serien(stallningar: readonly Stallning[], led: string, slag: Slag): number[][] {
@@ -102,9 +113,10 @@ function serien(stallningar: readonly Stallning[], led: string, slag: Slag): num
 export function bakningUr(huvud: Omit<Bakhuvud, 'form' | 'kanaler' | 'stilla' | 'former'>, stallningar: readonly Stallning[]): Bakning {
   const { tider } = huvud;
   const rutor = stallningar.length;
-  if (!rutor || tider.length !== rutor || tider.some((tid, i) => i > 0 && !(tid > tider[i - 1]!))) {
-    throw new Error('Bakningen behöver en tid per ställning, och tiderna ska stiga.');
-  }
+  if (tider.length !== rutor || !stiger(tider)) throw new Error('Bakningen behöver en tid per ställning, och tiderna ska stiga.');
+  const former = Object.keys(stallningar[0]!.former);
+  const otillatet = [...Object.keys(stallningar[0]!.leder), ...former].find((namn) => OTILLATNA.has(namn));
+  if (otillatet) throw new Error(`En led eller en ansiktsform får inte heta ${otillatet}.`);
   const kanaler: Kanal[] = [];
   const stilla: { led: string; slag: Slag; varde: number[] }[] = [];
   const varden: number[] = [];
@@ -127,7 +139,6 @@ export function bakningUr(huvud: Omit<Bakhuvud, 'form' | 'kanaler' | 'stilla' | 
   stallningar.forEach(({ kort: k }, ruta) => {
     if (k) [...k.c, ...k.l, ...k.n, ...(k.b ?? [NaN, NaN])].forEach((x, i) => (kort[i * rutor + ruta] = x));
   });
-  const former = Object.keys(stallningar[0]!.former);
   return {
     huvud: { form: 1, ...huvud, kanaler, stilla, former },
     varden: Int16Array.from(varden),
@@ -161,7 +172,8 @@ export function stallningVid(b: Bakning, ruta: number): Stallning {
   const { tider, kanaler, stilla, former } = b.huvud;
   const rutor = tider.length;
   const [fore, efter, del] = steget(tider, ruta);
-  const leder: Record<string, { vridning?: number[]; lage?: number[]; skala?: number[] }> = {};
+  // Utan prototyp är varje namn bara ett namn, vad leden än heter.
+  const leder: Record<string, { vridning?: number[]; lage?: number[]; skala?: number[] }> = Object.create(null);
   for (const { led, slag, varde } of stilla) (leder[led] ??= {})[slag] = slag === 'vridning' ? langd1(varde) : [...varde];
   let plats = 0;
   for (const { led, slag, minst, spann } of kanaler) {
@@ -220,39 +232,95 @@ const listor = ({ varden, kort, synligt, former }: Omit<Bakning, 'huvud'>): read
   former,
 ];
 
-const genom = async (delar: readonly Uint8Array[], strom: CompressionStream | DecompressionStream): Promise<Uint8Array> =>
-  new Uint8Array(await new Response(new Blob(delar as Uint8Array<ArrayBuffer>[]).stream().pipeThrough(strom)).arrayBuffer());
-
 /** Huvudets längd som fyra byte med den lägsta först, huvudet som JSON och sedan talen. Allt packas med gzip. */
 export async function packaBakning(b: Bakning): Promise<Uint8Array> {
   const huvud = new TextEncoder().encode(JSON.stringify(b.huvud));
   const langd = new Uint8Array(4);
   new DataView(langd.buffer).setUint32(0, huvud.length, true);
-  return genom([langd, huvud, ...listor(b).map(skillnader)], new CompressionStream('gzip'));
+  const hel = new Blob([langd, huvud, ...listor(b).map(skillnader)] as Uint8Array<ArrayBuffer>[]);
+  if (hel.size > HOGST_UPPACKAD) throw new Error('Rörelsen är för lång. Den bakade filen hade inte gått att läsa.');
+  return new Uint8Array(await new Response(hel.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 }
 
-const TRASIG = 'Den bakade filen är avklippt eller trasig.';
+const trasig = (orsak?: unknown): Error => new Error('Den bakade filen är avklippt eller trasig.', { cause: orsak });
+
+/** Packar upp filen bit för bit, och slutar så fort den är större än den får vara. */
+async function packaUpp(fil: Uint8Array): Promise<Uint8Array> {
+  let last = 0;
+  const bitar = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(ut) {
+      if (last >= fil.length) return ut.close();
+      ut.enqueue(fil.slice(last, last + BIT));
+      last += BIT;
+    },
+  });
+  const lasare = bitar.pipeThrough(new DecompressionStream('gzip')).getReader();
+  const delar: Uint8Array<ArrayBuffer>[] = [];
+  let byte = 0;
+  for (let del = await lasare.read(); !del.done; del = await lasare.read()) {
+    byte += del.value.length;
+    if (byte > HOGST_UPPACKAD) {
+      await lasare.cancel();
+      throw new Error('Filen är för stor uppackad.');
+    }
+    delar.push(del.value);
+  }
+  return new Uint8Array(await new Blob(delar).arrayBuffer());
+}
+
+const arText = (x: unknown): boolean => typeof x === 'string';
+const arTal = (x: unknown): x is number => Number.isFinite(x);
+const arNamn = (x: unknown): boolean => arText(x) && !OTILLATNA.has(x);
+const arLista = (x: unknown, ett: (y: unknown) => boolean, langd?: number): boolean => Array.isArray(x) && (langd ?? x.length) === x.length && x.every(ett);
+const arAnkare = (x: unknown): boolean => arPost(x) && arText(x.namn) && arText(x.version);
+/** En led med ett slag, och med lika många tal i vart och ett av fälten som slaget har. */
+const arLed = (...falt: readonly string[]) => (x: unknown): boolean =>
+  arPost(x) && arNamn(x.led) && SLAG.includes(x.slag as Slag) && falt.every((namn) => arLista(x[namn], arTal, bredd(x.slag as Slag)));
+
+/** Om det lästa huvudet har allt som `Bakhuvud` lovar. Filen kan vara gjord av någon annan, så inget tas för givet. */
+const arHuvud = (h: Readonly<Record<string, unknown>>): boolean =>
+  [h.nyckel, h.handling, h.docka, h.kodversion].every(arText) &&
+  [h.plats, h.hand, h.kort, h.landning, h.handbyte].every((x) => x === null || arTal(x)) &&
+  [null, 'ut', 'in'].includes(h.riktning as null) &&
+  ['docka', 'person'].includes(h.lage as Lage) &&
+  arAnkare(h.fran) && arAnkare(h.till) &&
+  arTal(h.bilderPerSekund) && h.bilderPerSekund > 0 &&
+  arLista(h.tider, arTal) && stiger(h.tider as number[]) &&
+  arLista(h.kanaler, arLed('minst', 'spann')) && arLista(h.stilla, arLed('varde')) && arLista(h.former, arNamn);
+
+function lasHuvud(byte: Uint8Array): Bakhuvud {
+  let huvud: unknown;
+  try {
+    huvud = JSON.parse(new TextDecoder().decode(byte));
+  } catch (orsak) {
+    throw trasig(orsak);
+  }
+  if (!arPost(huvud) || !arTal(huvud.form)) throw trasig();
+  if (huvud.form !== 1) throw new Error('Den bakade filen har en annan form än den som går att läsa här. Baka om rörelsen.');
+  if (!arHuvud(huvud)) throw trasig();
+  return huvud as Bakhuvud;
+}
 
 export async function lasBakning(fil: Uint8Array): Promise<Bakning> {
-  const hel = await genom([fil], new DecompressionStream('gzip')).catch((orsak: unknown) => {
-    throw new Error(TRASIG, { cause: orsak });
+  const hel = await packaUpp(fil).catch((orsak: unknown) => {
+    throw trasig(orsak);
   });
-  if (hel.length < 4) throw new Error(TRASIG);
+  if (hel.length < 4) throw trasig();
   let plats = 4 + new DataView(hel.buffer).getUint32(0, true);
-  if (plats > hel.length) throw new Error(TRASIG);
-  const huvud = JSON.parse(new TextDecoder().decode(hel.subarray(4, plats))) as Bakhuvud;
-  if (huvud.form !== 1) throw new Error('Den bakade filen har en annan form än den som går att läsa här. Baka om rörelsen.');
+  if (plats > hel.length) throw trasig();
+  const huvud = lasHuvud(hel.subarray(4, plats));
   const rutor = huvud.tider.length;
+  const perRuta = huvud.kanaler.reduce((summa, { slag }) => summa + bredd(slag), 0);
+  // Prövas innan listorna görs: ett huvud kan be om mycket mer minne än filen har tal.
+  if (hel.length - plats !== rutor * (perRuta * 2 + KORTTAL * 4 + 1 + huvud.former.length)) throw trasig();
   const bakning: Bakning = {
     huvud,
-    varden: new Int16Array(rutor * huvud.kanaler.reduce((summa, { slag }) => summa + bredd(slag), 0)),
+    varden: new Int16Array(rutor * perRuta),
     kort: new Float32Array(rutor * KORTTAL),
     synligt: new Uint8Array(rutor),
     former: new Uint8Array(rutor * huvud.former.length),
   };
-  const talen = listor(bakning);
-  if (hel.length - plats !== talen.reduce((summa, tal) => summa + tal.byteLength, 0)) throw new Error(TRASIG);
-  for (const tal of talen) {
+  for (const tal of listor(bakning)) {
     summera(hel.subarray(plats, plats + tal.byteLength), tal);
     plats += tal.byteLength;
   }

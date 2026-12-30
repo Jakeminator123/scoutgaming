@@ -135,8 +135,31 @@ test('en hand som går under filten bara mellan två rutor får en ruta till, oc
   assert.ok(matt.lagstMm >= 0 && matt.lagstMellanMm >= 0);
 });
 
+test('en hand som går lägst nära stegets ände hittas, och måttet är det som mäts på filen', async () => {
+  // Handen vänds en sjättedels varv på en enda ruta. En fjärdedel in, mitt i och tre fjärdedelar in är den över filten, men 0,4 mm under där emellan.
+  const ruta = pose('på väg från skon');
+  const d = docka('docka');
+  for (const rutor of [[ruta, vriden(ruta, 60)], [vriden(ruta, 60), ruta]]) {
+    const { bakning, matt } = await bakad(d, rorelseUr(rutor));
+    const mm = lagst(await ladda(d), bakning, Array.from({ length: 129 }, (_, i) => i / 128));
+    assert.ok(mm >= 0, `${mm.toFixed(3)} mm`);
+    assert.ok(Math.abs(mm - matt.lagstMellanMm) < 0.01, `${matt.lagstMellanMm.toFixed(3)} mm i måttet, ${mm.toFixed(3)} på filen`);
+  }
+});
+
+test('en hand som är över filten mitt i steget men under vid sidan om mitten hittas', async () => {
+  const ruta = pose('på väg från skon');
+  const d = docka('docka');
+  for (const rutor of [[ruta, vriden(ruta, 65)], [vriden(ruta, 65), ruta]]) {
+    const { bakning, matt } = await bakad(d, rorelseUr(rutor));
+    assert.ok(matt.extraRutor > 0);
+    const mm = lagst(await ladda(d), bakning, Array.from({ length: 129 }, (_, i) => i / 128));
+    assert.ok(mm >= 0, `${mm.toFixed(3)} mm`);
+  }
+});
+
 test('också mellan de extra rutorna går handen fri, mätt tätt', async () => {
-  // Handen vänds en tredjedels varv på en enda ruta. Prövas bara tre lägen per steg hamnar den 0,1 mm under där emellan.
+  // Handen vänds en tredjedels varv på en enda ruta. Prövas bara tre lägen intill en extra ruta hamnar den 0,1 mm under där emellan.
   const ruta = pose('på väg från skon');
   const d = docka('docka');
   const { bakning, matt } = await bakad(d, rorelseUr([ruta, vriden(ruta, 120)]));

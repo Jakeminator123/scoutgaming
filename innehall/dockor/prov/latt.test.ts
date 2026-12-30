@@ -24,10 +24,12 @@ type Val = {
   steg?: number;
   farg?: Uint8Array;
   normal?: Uint8Array;
+  /** Var käkens form flyttar ytan, som del av kroppens höjd. */
+  ror?: readonly [fran: number, till: number];
 };
 
 /** Lägger en sluten, äggformad kropp efter klossarna. Nederst hör den till en hand, sedan till ryggen, halsen och huvudet. */
-async function person({ varv = 96, steg = 120, farg, normal }: Val = {}): Promise<Document> {
+async function person({ varv = 96, steg = 120, farg, normal, ror = [0.85, 0.9] }: Val = {}): Promise<Document> {
   const dok = await io.readBinary(provdocka());
   const nat = dok.getRoot().listMeshes()[0]!;
   const lager = dok.getRoot().listBuffers()[0]!;
@@ -44,7 +46,7 @@ async function person({ varv = 96, steg = 120, farg, normal }: Val = {}): Promis
       const h = j / steg;
       leder!.push(led(h < 0.15 ? 'LeftHand' : h < 0.7 ? 'Spine' : h < 0.8 ? 'neck' : 'Head'), 0, 0, 0);
       vikter!.push(1, 0, 0, 0);
-      haka!.push(0, h > 0.85 && h < 0.9 && i > 10 && i < 20 ? -0.02 : 0, 0);
+      haka!.push(0, h > ror[0] && h < ror[1] && i > 10 && i < 20 ? -0.02 : 0, 0);
     }
   }
   const nr: number[] = [];
@@ -180,6 +182,19 @@ test('händer, hals och huvud hålls tätare än kroppen, utan sprickor där del
   assert.ok(kvar('hals') > 0.4 && kvar('hals') < 0.7, `halsen: ${kvar('hals')}`);
   assert.ok(kvar('huvud') > 0.85 && kvar('huvud') < 1, `huvudet: ${kvar('huvud')}`);
   assert.equal(sprickor(kropp), 0);
+});
+
+test('hörnen som ansiktet rör ligger kvar, också där ytan annars blir gles', async () => {
+  // Formen flyttar en fläck mitt på kroppen, där ungefär ett hörn av åtta annars är kvar.
+  const kalla = await person({ ror: [0.4, 0.45] });
+  const rorda = (dok: Document): number => {
+    const form = ytorna(dok)[1]!.listTargets()[PROVFORMER.indexOf('jawOpen')]!.getAttribute('POSITION')!;
+    const flytt = Array.from({ length: form.getCount() }, (_, i) => Math.hypot(...form.getElement(i, [])));
+    return flytt.filter((x) => x > Math.max(...flytt) / 2).length;
+  };
+  assert.equal(rorda(kalla), 45);
+  const { fil } = await lattaDocka(await io.writeBinary(kalla), { lage: 'person' });
+  assert.equal(rorda(await io.readBinary(fil)), 45);
 });
 
 test('en docka över en gräns nekas med en mening om vad som är för stort', async () => {
