@@ -1,4 +1,5 @@
 // Typerna mellan startprogrammets delar.
+import type { LokalaFiler } from './filerna.ts';
 
 export type Provkonto = { namn: string; losenord: string; /** Vem kontot är, som det skrivs ut: "Scout, chef och utvecklare". */ vad: string };
 
@@ -38,6 +39,7 @@ export type Startat = {
   adress: string;
   konton: readonly Provkonto[];
   databas: Adresser;
+  filer: LokalaFiler;
   /** Studion och webben, i den ordning de startades. */
   ytor: readonly Webb[];
   dealerworker: Dealerworker;

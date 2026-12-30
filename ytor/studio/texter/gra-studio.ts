@@ -1,0 +1,48 @@
+// Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts.
+export const graStudio = {
+  dealer: 'Dealer',
+  dealerKommer: 'Dealern kommer senare i bygget. Nu ser du bordet och rummet.',
+  okant: 'Något i länken finns inte. Du ser det vanliga i stället.',
+
+  bakgrund: 'Bakgrund',
+  valjBakgrund: 'Välj bakgrund',
+  rummenSaknas: 'Rummen går inte att visa här än. Deras bilder är inte på plats.',
+  bord: 'Bord',
+  valjBord: 'Välj bord',
+  visaAlla: 'Visa alla',
+  visaFarre: 'Visa färre',
+  flerVal: 'Fler val',
+  sko: 'Sko',
+  valjSko: 'Skons utseende',
+  slask: 'Slask',
+  valjSlask: 'Slaskens utseende',
+
+  laggTill: 'Lägg till',
+  egenFarg: 'Egen färg',
+  egenFargRad: 'Bilden ändras medan du väljer.',
+  egenBild: 'Att lägga till en egen bild kommer senare i bygget.',
+
+  visaSom: 'Visa som',
+  nivaer: { dator: 'Dator', telefon: 'Telefon', enkel: 'Enkel' },
+  enkel: 'Enkel är utan skuggor, för en äldre dator eller telefon.',
+  bilden: (bord: string, bakgrund: string) => `Bordet ${bord} med bakgrunden ${bakgrund}`,
+  hamtarScenen: 'Hämtar scenen',
+  hamtarRummet: 'Hämtar rummet …',
+  ingetBord: 'Bordet går inte att visa här än',
+  ingetBordRad: 'Du kan ändå välja och skicka länken.',
+  ingenScen: 'Scenen gick inte att visa.',
+  igen: 'Försök igen',
+
+  kopiera: 'Kopiera länken',
+  kopierad: 'Länken är kopierad.',
+  kopieraSjalv: 'Kopiera länken härifrån',
+  loggaInForst: 'Den som öppnar länken ska vara inloggad först.',
+
+  spela: 'Spela en hel hand',
+  visaMer: 'Visa mer',
+  korten: { rubrik: 'Korten', rad: 'Här ska du trycka på ett kort och se dealern dela det.' },
+  rundan: { rubrik: 'Rundan', rad: 'Här ska du följa rundan steg för steg och byta klipp.' },
+  provaFilm: { rubrik: 'Prova egna filmklipp', rad: 'Här ska du prova dina egna filmer vid bordet.' },
+  provaDocka: { rubrik: 'Prova en egen docka', rad: 'Här ska du se om en egen docka passar vid bordet.' },
+  kommer: 'Kommer senare i bygget.',
+} as const;

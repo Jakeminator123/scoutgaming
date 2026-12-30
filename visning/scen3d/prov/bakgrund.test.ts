@@ -9,10 +9,7 @@ import { laggStudio } from '../studio.ts';
 const GRON: Bakgrundsvisning = { slag: 'farg', farg: '#00b140' };
 const STUDIO: Bakgrundsvisning = { slag: 'studio' };
 const BILD = { bild: '/rum.jpg', telefonbild: null, horisont: 0, ljusstyrka: 1, oskarpa: 0, ljus: null };
-const MED_BILD: readonly Bakgrundsvisning[] = [
-  { ...BILD, slag: 'rum', vridning: 0, speglad: false },
-  { ...BILD, slag: 'platt' },
-];
+const PLATT: Bakgrundsvisning = { ...BILD, slag: 'platt' };
 
 function uppstallning(skugga = 1024) {
   const scen = new Scene();
@@ -33,24 +30,24 @@ test('färg till studio och tillbaka: golvet syns bara i studion, och lamporna l
   const nu = () => ({ fond: fond(), golv: golv.visible, lampor: lampor() });
   const gron = { fond: '#00b140', golv: false, lampor: 5 };
   const studio = { fond: '#3f3f42', golv: true, lampor: 5 };
-  bakgrund.byt(GRON);
+  void bakgrund.byt(GRON);
   assert.deepEqual(nu(), gron);
-  bakgrund.byt(STUDIO);
+  void bakgrund.byt(STUDIO);
   assert.deepEqual(nu(), studio);
-  bakgrund.byt(GRON);
+  void bakgrund.byt(GRON);
   assert.deepEqual(nu(), gron);
-  bakgrund.byt({ slag: 'farg', farg: '#1A7f4b' });
+  void bakgrund.byt({ slag: 'farg', farg: '#1A7f4b' });
   assert.deepEqual(nu(), { ...gron, fond: '#1a7f4b' });
-  bakgrund.byt(STUDIO);
+  void bakgrund.byt(STUDIO);
   assert.deepEqual(nu(), studio);
 });
 
-test('rum och platt bild ger ett fel i klartext och ändrar inget', () => {
-  for (const fore of [GRON, STUDIO]) for (const visning of MED_BILD) {
+test('en platt bild ger ett fel i klartext och ändrar inget', () => {
+  for (const fore of [GRON, STUDIO]) {
     const { scen, golv, bakgrund } = uppstallning();
-    bakgrund.byt(fore);
+    void bakgrund.byt(fore);
     const forra = { fond: scen.background, golv: golv.visible, delar: scen.children.length };
-    assert.throws(() => bakgrund.byt(visning), { message: 'Bakgrunder med bild går inte att visa än. Välj en färg eller studion.' });
+    assert.throws(() => bakgrund.byt(PLATT, '/platt.jpg'), { message: 'Bakgrunder med bild går inte att visa än. Välj en färg eller studion.' });
     assert.equal(scen.background, forra.fond);
     assert.deepEqual([golv.visible, scen.children.length], [forra.golv, forra.delar]);
   }
@@ -72,7 +69,7 @@ test('skuggans storlek skickas in, och 0 är ingen skugga', () => {
 
 test('slapp tar bort allt ur scenen och lämnar tillbaka golvet och skuggkartan', () => {
   const { scen, studio, golv, bakgrund } = uppstallning();
-  bakgrund.byt(STUDIO);
+  void bakgrund.byt(STUDIO);
   assert.ok(golv.material instanceof MeshStandardMaterial && golv.material.alphaMap);
   const tak = scen.getObjectByProperty('type', 'SpotLight');
   assert.ok(tak instanceof SpotLight);

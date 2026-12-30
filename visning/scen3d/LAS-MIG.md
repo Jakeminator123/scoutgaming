@@ -8,14 +8,16 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 
 - **Sidan äger ytan.** Den bestämmer storleken med sin stil. Scenen följer med när storleken ändras.
 - **Bord och bakgrund byts var för sig** med `bytBord` och `bytBakgrund`. Scenen byggs aldrig om.
-- **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en bakgrund som inte finns än eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa, eller inte har kommit på 30 s, nekar `klar`.
+- **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en platt bild som bakgrund eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa, eller inte har kommit på 30 s, nekar `klar`.
+- **`bytBakgrund`** med ett rum tar också adressen till bilden. Se Rummen.
+- **`bytTillbehor`** visar skon och slasken, och `null` tar bort dem. Utan anrop ritas de inte. Listan att välja ur är `@scout/visning-scen3d/tillbehorslista`, som är ren kod utan 3D.
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
 - **`docka`** ställer dealern vid bordet. Se Dockan.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
-- **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen. Hämtas bordet eller dockan nekas löftet genast.
+- **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen. Hämtas bordet eller dockan nekas löftet genast. Hämtas ett rum blir dess löfte klart genast, utan att rummet visas.
 
 | Nivå | Skugga | Bildpunkter per CSS-punkt | Dockan i rörelse |
 |---|---|---|---|
@@ -37,6 +39,21 @@ Dockan är densamma på alla tre nivåerna.
 - **Fel** kastas för en okänd plats, samma plats två gånger och fler än 320 kort, som är det mesta som kan ligga ute. Den förra bilden är då kvar.
 - **Före `klar`** sparas bilden och visas med bordet. Kortens bild och nät skapas vid det första kortet.
 - **`vandning`** och **`insamling`** räknar ut korten för en andel från 0 till 1. De ritar inget: skicka svaret till `lagg`.
+
+## Rummen
+
+Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran. Orden förklaras i `innehall/bakgrunder/format.ts`.
+
+- **Den förra bakgrunden ligger kvar** tills bilden finns. Löftet är då klart, och nekas med en mening som går att visa om bilden inte går att hämta eller läsa, eller inte har kommit på 30 s.
+- **Det sista valet vinner.** Ett nytt val avbryter hämtningen. Löftet för rummet som valdes bort blir klart utan fel, så visa inte "klart" utan att jämföra med det senaste valet.
+- **En scen som börjar med ett rum** visar studion tills bilden finns. `klar` väntar inte på bilden, och ett fel i den syns inte. Behöver sidan veta om den gick att visa: börja med studion och kör `bytBakgrund`.
+- **Oskärpan** är en mindre bild som grafikkortet jämnar ut. Bilden görs mindre när den hämtas, så ett suddigt rum tar också mindre minne.
+- **Tonkurvan ändrar inte bilden.** Rummets ljus på bordet används inte än: studions lampor lyser alltid.
+
+## Skon och slasken
+
+- **Måtten** kommer ur `MATT`. Utseendet väljs på id i `tillbehor.ts`, och varje id i listan ska ha ett där. Ett okänt id ritas som det första i listan.
+- **Kort täcks aldrig fel.** Plasten skriver inget djup, glidplattan är lägre än ett kort, och korten i skon börjar 1 mm bakom kortet som dras.
 
 ## Filmen
 
@@ -76,7 +93,7 @@ Dockan är densamma på alla tre nivåerna.
 | `typer.ts` | Dörrens typer, delarnas signaturer och de få av webbläsarens typer som koden behöver |
 | `scen.ts` | Ritaren, kameran, nivåerna, tappad grafik och städningen |
 | `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, och var en punkt på bordet syns |
-| `modell.ts` | Hämtar och läser en 3D-fil, bordets eller dockans, med en tidsgräns |
+| `modell.ts` | Hämtar en fil med en tidsgräns, och läser en 3D-fil, bordets eller dockans |
 | `bord.ts`, `tryck.ts` | Färgar bordets 3D-fil och lägger trycket på filten |
 | `kortlager.ts` | Alla kort som ett nät: framsida, baksida och kant med rundade hörn |
 | `kortbild.ts` | Ritar de 52 framsidorna, baksidan och papperskanten i en bild, och säger var varje motiv står |
@@ -89,7 +106,10 @@ Dockan är densamma på alla tre nivåerna.
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
-| `bakgrund.ts` | Byter bakgrund |
+| `bakgrund.ts` | Byter bakgrund, och ser till att det sista valet vinner |
+| `rum.ts` | Hämtar rummets bild genom `modell.ts` och lägger den runt kameran |
+| `tillbehor.ts` | Skon, glidplattan och slasken, med korten i dem |
+| `tillbehorslista.ts` | Skorna och slaskarna som går att välja. Ren kod |
 
 ## Regler
 
@@ -107,7 +127,8 @@ Dockan är densamma på alla tre nivåerna.
 | Dockan | Finns. Kvar är att `scen.dealer` ska säga vilken fil, en rörlig vila, och en stillbild när `enkel` inte räcker. Korten i hand 3 och 4 är mindre på bordet än i handen, och byter storlek när de landar. |
 | Korten | Finns. Dockan lägger dem själv. Reservtrappan skickar samma bild med `lagg`, utan docka. |
 | Filmen | Finns, för filmer med grön bakgrund. Mask och övertoning kommer med de egna filmklippen: ett nytt slag i `genomskinlighet`. |
-| Rum och platt bild | Två nya fall i `bakgrund.ts` |
+| Platt bild | Ett nytt fall i `bakgrund.ts` |
+| Rummets ljus på bordet | `visning.ljus` skickas till `studio.ts` |
 
 ## Beroenden
 

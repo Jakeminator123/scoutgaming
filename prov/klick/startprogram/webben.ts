@@ -21,5 +21,7 @@ export function webbmiljo(
 
 export const byggWebben = (): Promise<void> => byggYtan('webb', webbmiljo());
 
-export const startaWebben = ({ ca, ...val }: { adress: string; databas: string; ca: string; studio?: string | undefined }): Promise<Webb> =>
-  startaYtan('webb', { adress: val.adress, ca, miljo: (cafil) => webbmiljo({ ...val, cafil }) });
+export const startaWebben = (
+  { ca, port, ...val }: { adress: string; databas: string; ca: string; studio?: string | undefined; port?: number | undefined },
+): Promise<Webb> =>
+  startaYtan('webb', { adress: val.adress, ca, port, miljo: (cafil) => webbmiljo({ ...val, cafil }) });

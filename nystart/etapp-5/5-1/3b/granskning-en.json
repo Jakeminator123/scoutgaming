@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "ytor/studio/delar/stegnav.tsx",
+      "vad": "Valen försvinner när man går mellan stegen med sidans egna knappar. Den som har valt rum och bord, trycker Nästa: Lägg ut och sedan Tillbaka till Grå studio får förvalen igen, utan en rad om det. Samma sak händer med ett tryck på steg 4 i stegraden medan man står på sidan. Inget går att spara än, så adressen är det enda stället där valen finns.",
+      "bevis": "Provat i webbläsaren med de riktiga filerna: /studio/4-gra-studio?bakgrund=venedig&bord=vinrod, Nästa, Tillbaka gav /studio/4-gra-studio utan fråga och data-bakgrund=gron. Ett klick på Grå studio i stegraden gav samma svar. Kvittots rad att bakåt från steg 5 ger samma val stämmer bara för webbläsarens egen bakåtknapp, som behåller frågan. Länkarna byggs av studioadress(`/${id}`) i stegnav.tsx och skal.tsx, utan valen, och inget prov går den vägen.",
+      "forslag": "Spara den senaste frågan för steg 4 i flikens sessionStorage när valen skrivs, och läs den när sidan öppnas utan fråga. En adress med fråga går alltid först. Lägg till ett klickprov: välj, Nästa, Tillbaka, samma val."
+    },
+    {
+      "id": "G2",
+      "allvar": 3,
+      "fil": "ytor/studio/app/(studion)/4-gra-studio/gra-studio.tsx",
+      "vad": "På telefon och på skärmar under 1024 punkter syns inte scenen när man väljer. Sidan lovar Välj bakgrund och bord och se scenen direkt, men mellan scenen och listorna ligger Visa som, Kopiera länken, Spela en hel hand och Dealer. Den som väljer ett rum ser bara en bock på rutan och måste rulla upp för att se vad som hände. Också raden Hämtar rummet och ett fel med Försök igen hamnar utanför bilden.",
+      "bevis": "Provat på 390 gånger 844 punkter: när Venedig väljs ligger scenen från 1 229 till 782 punkter ovanför skärmens överkant. Skärmbilden visar bara rutorna. På 768 punkters bredd slutar scenen vid 760 och Bakgrund börjar vid omkring 1 240. Spalten med scenen är sticky bara från lg.",
+      "forslag": "Låt scenen följa med överst också på smala skärmar, lägre än i dag, och lägg Visa som, Kopiera länken och Spela en hel hand efter valen där. Pröva i klickprovet att scenen syns i fönstret när ett rum väljs på 390 punkter."
+    },
+    {
+      "id": "G3",
+      "allvar": 3,
+      "fil": "ytor/studio/sida.ts",
+      "vad": "En länk med en fråga för mycket, eller samma fråga två gånger, ger 403 och texten Du har inte tillgång. Ditt konto får inte öppna studion. Logga ut om du har ett annat konto. Det sägs till den som har rätten. Leveransen gör länken till något man skickar till andra, och en del program lägger till en egen fråga i en länk. Koden och proven säger något annat än det som händer.",
+      "bevis": "Hämtat som ett Scoutkonto med utvecklarens vy: ?bakgrund=venedig&utm_source=chatt gav 403 med den texten, och ?bakgrund=venedig&bord=vinrod&bord=grafit likaså. provaSok i grund/konton/begaran.ts nekar innan sidan ritas. Därför når dubbla värden aldrig lasValen, fast provet i ytor/studio/prov/valen.test.ts säger att ett värde som står två gånger ger förvalet och raden. Kommentaren i ytor/studio/sidor.ts säger att en annan fråga ger Något gick fel, vilket inte heller stämmer.",
+      "forslag": "Rensa frågan i avgor() i ytor/studio/sida.ts innan adressen skickas till provaSida: behåll bara namnen i radens sok, och varje namn en gång. Servern läser ändå inga frågor i studion. Då får lasValen avgöra, som provet säger. Rätta kommentaren i sidor.ts och lägg till de två adresserna i klickprovet."
+    },
+    {
+      "id": "G4",
+      "allvar": 3,
+      "fil": "ytor/studio/filer.ts",
+      "vad": "Steg 4 går inte att koppla till det publika fillagret utan ny kod. BORDSFIL och RUMSBILDER godtar bara en väg på den egna adressen, och proxyn skickar aldrig lagrets värd till säkerhetsregeln. Förplanen säger att publika filer inte har någon rutt utan hämtas från filernas värd, och räknar lagrets värd i säkerhetsregeln till 3b. Kvittot säger tvärtom till ledaren att filerna ska ligga på den egna adressen, och där finns ingen rutt som lämnar ut dem. När lagret finns visar webben fortfarande Bordet går inte att visa här än, hur inställningarna än sätts.",
+      "bevis": "VAG i filer.ts är /^\\/(?!\\/)[\\w./-]+$/, och provet i ytor/studio/prov/utbud.test.ts låser att en https-adress ger null. proxy.ts anropar csp({ nonce, utveckling, tredimension }) utan lager, fast visning/utseende/csp.ts har fältet. Rummens adress är dessutom början plus rummets korta id, medan lagret har sökvägen slag, filens id och avtryck, så en gemensam början räcker inte där. Jämför plan-5-1.md, raden under tabellen över studions rutter och raden om csp.ts i avsnitt 4.",
+      "forslag": "Minst: rätta kvittot och LAS-MIG.md, så att ledaren vet att lagrets värd, säkerhetsregeln och en adress per rum återstår, och säg vilken leverans som gör det (5.1 F11 eller dörren lasStudioval). Bättre: läs lagrets värd ur en egen inställning, skicka den som lager till csp för steg 4, och godta en https-adress på just den värden."
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from 'react';
 import { FLUGA, LUGG, SVART } from './dockbild.tsx';
 
-// Samma scen som i webbens förhandsvisning, med färre former. Syskon läser inte varandra. Leveransen som bygger steg 4 byter ut bilden mot scenen.
+// Samma scen som i webbens förhandsvisning, med färre former. Syskon läser inte varandra. Steg 5 visar den tills steget är byggt.
 const KRAM = '#f7f5ee';
 const MASSING = '#d9a85a';
 const LJUS = '#ffe2a0';

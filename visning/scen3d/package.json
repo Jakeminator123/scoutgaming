@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./tillbehorslista": "./tillbehorslista.ts"
   },
   "dependencies": {
     "@scout/innehall-bakgrunder": "0.0.0",

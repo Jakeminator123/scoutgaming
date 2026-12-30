@@ -1,0 +1,114 @@
+// Filerna framför fördelaren, över riktig HTTP men utan webben. Mapparna och bilderna görs här.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { inflateSync } from 'node:zlib';
+import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
+import { BORDSFIL, type LokalaFiler, medFiler, oppnaFiler, RUMSBILDER } from './filerna.ts';
+
+type Svar = { status: number; typ: string | undefined; kropp: Buffer };
+
+/** Skickar adressen precis som den är skriven. fetch hade städat bort "..". */
+async function oppna(t: TestContext, filer: LokalaFiler): Promise<(vag: string, method?: string) => Promise<Svar>> {
+  const server = createServer(medFiler((_fraga, ut) => void ut.writeHead(299).end('vidare'), filer)).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  return (path, method = 'GET') =>
+    new Promise((klar, avbruten) => {
+      request({ host: '127.0.0.1', port, path, method, agent: false }, async (svar) => {
+        const bitar: Buffer[] = [];
+        for await (const bit of svar) bitar.push(bit as Buffer);
+        klar({ status: svar.statusCode ?? 0, typ: svar.headers['content-type'], kropp: Buffer.concat(bitar) });
+      }).once('error', avbruten).end();
+    });
+}
+async function tillfallig(t: TestContext): Promise<string> {
+  const mapp = await mkdtemp(join(tmpdir(), 'scout-filerna-'));
+  t.after(() => rm(mapp, { recursive: true, force: true }));
+  return mapp;
+}
+
+test('utan mappar svarar bordet och vart och ett av rummen, var för sig på sin adress och med rätt typ', async (t) => {
+  const filer = await oppnaFiler();
+  assert.deepEqual([filer.provbord, filer.provrum], [true, true]);
+  const hamta = await oppna(t, filer);
+  const bord = await hamta(BORDSFIL);
+  assert.deepEqual([bord.status, bord.typ, bord.kropp.toString('latin1', 0, 4)], [200, 'model/gltf-binary', 'glTF']);
+
+  const bilder = new Set<string>();
+  for (const { id } of RUMMEN) {
+    const { status, typ, kropp } = await hamta(`${RUMSBILDER}${id}`);
+    assert.deepEqual([status, typ, kropp.toString('latin1', 1, 4)], [200, 'image/png', 'PNG'], id);
+    bilder.add(kropp.toString('base64'));
+  }
+  assert.equal(bilder.size, RUMMEN.length, 'två provrum ser likadana ut');
+});
+
+test('ett provrum är en hel bild: väggen är ljusare än golvet, och höger och vänster skiljer sig', async () => {
+  const { svar } = await oppnaFiler();
+  const bild = Buffer.from(svar.get(`${RUMSBILDER}${RUMMEN[0]!.id}`)!.innehall);
+  const [bredd, hojd] = [bild.readUInt32BE(16), bild.readUInt32BE(20)];
+  const punkter = inflateSync(bild.subarray(41, 41 + bild.readUInt32BE(33)));
+  assert.equal(punkter.length, hojd * (1 + bredd * 3));
+  const rad = (y: number): Buffer => punkter.subarray(y * (1 + bredd * 3) + 1, (y + 1) * (1 + bredd * 3));
+  const summa = (y: number): number => rad(y).reduce((a, b) => a + b, 0);
+  assert.ok(summa(0) > 2 * summa(hojd - 1), `${summa(0)} mot ${summa(hojd - 1)}`);
+  const halva = (bredd * 3) / 2;
+  assert.ok(!rad(0).subarray(0, halva).equals(rad(0).subarray(halva)));
+});
+
+test('bara de fasta adresserna svarar: .., kodade tecken, okända id:n och andra metoder ger 404, och resten går vidare', async (t) => {
+  const hamta = await oppna(t, await oppnaFiler());
+  const id = RUMMEN[0]!.id;
+  for (const vag of [
+    '/lokala-filer', '/lokala-filer/', '/lokala-filer?x', RUMSBILDER, `${RUMSBILDER}finns-inte`, `${RUMSBILDER}${id}/`, `${RUMSBILDER}${id}.jpg`,
+    `${RUMSBILDER}${RUMMEN[0]!.fil}`, `${RUMSBILDER}../bord.glb`, `${RUMSBILDER}%2e%2e/bord.glb`, `${RUMSBILDER}..%2fbord.glb`, `${RUMSBILDER}..\\bord.glb`,
+    '/lokala-filer/../package.json', '/lokala-filer/%62ord.glb', '/lokala-filer/BORD.glb', '/lokala-filer//bord.glb', `${RUMSBILDER}__proto__`, `${RUMSBILDER}constructor`,
+  ]) {
+    const { status, typ, kropp } = await hamta(vag);
+    assert.deepEqual([status, typ, String(kropp)], [404, 'text/plain; charset=utf-8', 'Filen finns inte.'], vag);
+  }
+  for (const metod of ['HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS']) assert.equal((await hamta(BORDSFIL, metod)).status, 404, metod);
+  for (const vag of ['/', '/studio/4-gra-studio?bakgrund=venedig', '/lokala-filerna', '/x/lokala-filer/bord.glb', '/lokala-filer.txt']) {
+    assert.deepEqual(await hamta(vag), { status: 299, typ: undefined, kropp: Buffer.from('vidare') }, vag);
+  }
+});
+
+test('med mapparna lämnas de riktiga filerna ut, och en bild med fel avtryck nekas med sitt namn', async (t) => {
+  const mapp = await tillfallig(t);
+  const innehall = Buffer.from('påhittad bild');
+  const rum = { id: 'ett', fil: 'natur/ett.jpg', sha256: createHash('sha256').update(innehall).digest('hex') };
+  await mkdir(join(mapp, 'natur'));
+  await writeFile(join(mapp, rum.fil), innehall);
+  await writeFile(join(mapp, 'bord.glb'), 'glTF och resten');
+
+  const filer = await oppnaFiler({ filer: mapp, bilder: mapp }, [rum]);
+  assert.deepEqual([filer.provbord, filer.provrum], [false, false]);
+  const hamta = await oppna(t, filer);
+  assert.deepEqual(await hamta(BORDSFIL), { status: 200, typ: 'model/gltf-binary', kropp: Buffer.from('glTF och resten') });
+  assert.deepEqual(await hamta(`${RUMSBILDER}ett`), { status: 200, typ: 'image/jpeg', kropp: innehall });
+  assert.equal((await hamta(`${RUMSBILDER}natur/ett.jpg`)).status, 404);
+
+  await writeFile(join(mapp, rum.fil), 'en annan bild');
+  await assert.rejects(oppnaFiler({ bilder: mapp }, [rum]), /^Error: Bilden natur\/ett\.jpg .* har ändrats/);
+});
+
+test('en mapp eller en fil som saknas ger en mening om flaggan, aldrig sökvägen', async (t) => {
+  const mapp = await tillfallig(t);
+  const borta = join(mapp, 'finns-inte');
+  const nekas = async (val: Parameters<typeof oppnaFiler>[0], vantat: RegExp) =>
+    assert.rejects(oppnaFiler(val), (fel: Error) => vantat.test(fel.message) && !fel.message.includes(mapp));
+  await nekas({ filer: borta }, /^Mappen i --filer finns inte\.$/);
+  await nekas({ bilder: borta }, /^Mappen i --bilder finns inte\.$/);
+  await nekas({ filer: mapp }, /--filer har ingen bord\.glb/);
+  await nekas({ bilder: mapp }, /^Bilden \S+\.jpg \S+ finns inte i mappen i --bilder\.$/);
+  await writeFile(join(mapp, 'bord.glb'), 'inte ett bord');
+  await nekas({ filer: mapp }, /ingen 3D-fil/);
+});

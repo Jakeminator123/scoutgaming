@@ -1,14 +1,28 @@
-// Den enda listan över studions sidor. prov/sidor.test.ts jämför den med filerna.
+// Den enda listan över studions sidor. prov/sidor.test.ts jämför den med filerna. proxy.ts läser den före varje sida, så den är ren kod.
 import { STEG, type Stegid } from './steg.ts';
 
 /** Sidans adress i studion, utan /studio. */
 export type Studiovag = '/' | `/${Stegid}`;
-type Sidrad = { vag: Studiovag; sok: readonly string[]; skydd: { yta: 'scout'; vy: 'utvecklare'; ratt: 'innehall.lasa' } };
+type Sidrad = {
+  vag: Studiovag;
+  /** Frågorna som sidan läser ur adressen. sida.ts tar bort alla andra före prövningen, så att de aldrig stoppar någon. */
+  sok: readonly string[];
+  /** Säkerhetsregeln släpper fram det som 3D behöver. */
+  tredimension: boolean;
+  skydd: { yta: 'scout'; vy: 'utvecklare'; ratt: 'innehall.lasa' };
+};
 
-const rad = (vag: Studiovag): Sidrad => ({ vag, sok: [], skydd: { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' } });
+const rad = (vag: Studiovag, eget: Partial<Pick<Sidrad, 'sok' | 'tredimension'>> = {}): Sidrad => ({
+  vag, sok: [], tredimension: false, skydd: { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' }, ...eget,
+});
+
+/** Det som skiljer ett steg från de andra. Frågorna i steg 4 är valen i valen.ts. */
+const EGET: Partial<Record<Stegid, Partial<Pick<Sidrad, 'sok' | 'tredimension'>>>> = {
+  '4-gra-studio': { sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
+};
 
 /** Alla har samma skydd. Bara vyn utvecklare har rätten innehall.lasa. */
-export const SIDOR: readonly Sidrad[] = [rad('/'), ...STEG.map(({ id }) => rad(`/${id}`))];
+export const SIDOR: readonly Sidrad[] = [rad('/'), ...STEG.map(({ id }) => rad(`/${id}`, EGET[id]))];
 
 /** Webbens sida för nytt lösenord. Studion har den inte och skickar inga mejl, men grund/konton kräver raden. */
 export const LANKRAD = { vag: '/logga-in/valj-losenord', sok: ['t'] } as const;

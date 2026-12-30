@@ -2,7 +2,7 @@
 //
 // Allt mäts i meter i bordets koordinater (innehall/bord/format.ts), och skärmen i CSS-punkter från ytans övre vänstra hörn.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
-import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats, Punkt } from '@scout/innehall-bord/format';
+import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats, Punkt, Tillbehor } from '@scout/innehall-bord/format';
 import type { Bakning, Stallning } from '@scout/innehall-rigg/bakfil';
 import type { Bordsscen } from '@scout/innehall-scener/format';
 import type { Scene, Texture, WebGLRenderer } from 'three';
@@ -23,8 +23,8 @@ export type Platspunkt = { readonly plats: Plats; readonly x: number; readonly y
 export type Uppspelarval = {
   readonly yta: Rityta;
   readonly scen: Bordsscen;
-  /** Adressen till bordets 3D-fil. */
-  readonly filer: { readonly bord: string };
+  /** Adresser: bordets 3D-fil, och rummets bild när scenen börjar med ett rum. Studion syns tills bilden finns. */
+  readonly filer: { readonly bord: string; readonly bakgrund?: string };
   readonly niva: Niva;
   /** Något gick sönder efter starten, till exempel att grafiken tappades. Texten går att visa. Stäng scenen och börja om. */
   fel(orsak: string): void;
@@ -52,8 +52,12 @@ export type Uppspelare = {
   readonly klar: Promise<void>;
   /** Kastar ett fel om bordet har en annan form än måtten. Det förra bordet är då kvar. */
   bytBord(bord: Bord): void;
-  /** Kastar ett fel om slaget inte går att visa. Den förra bakgrunden är då kvar. */
-  bytBakgrund(bakgrund: Bakgrundsvisning): void;
+  /**
+   * Färg och studio syns genast, i samma anrop. Ett rum behöver adressen till sin bild (`bild`): löftet är klart när bilden syns
+   * och nekas med en mening som går att visa. Den förra bakgrunden ligger kvar till dess. Det sista valet vinner: ett löfte för
+   * ett rum som har valts bort är klart utan att rummet visas. En platt bild kastar ett fel på en gång.
+   */
+  bytBakgrund(bakgrund: Bakgrundsvisning, bild?: string): Promise<void>;
   /**
    * Allt som ska ligga på bordet, direkt på plats. Ersätter den förra bilden. Före `klar` sparas bilden och visas med bordet.
    * Kastar ett fel vid en okänd plats, samma plats två gånger eller för många kort. Den förra bilden är då kvar.
@@ -72,6 +76,8 @@ export type Uppspelare = {
   docka(val: Dockval): Promise<Docka>;
   /** Trianglar och ritanrop i en bild, skuggan medräknad. */
   ritning(): { readonly trianglar: number; readonly ritanrop: number };
+  /** Skon och slasken. `null` tar bort båda. Utan anrop ritas ingen av dem. */
+  bytTillbehor(val: Tillbehorsval | null): void;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -92,8 +98,15 @@ export type LaddaBord = (scen: Scene, adress: string, bord: Bord, avbryt?: Abort
  */
 export type SkapaStudio = (ritare: WebGLRenderer, scen: Scene, skugga: number) => Scendel & { visa(pa: boolean): void };
 
-/** bakgrund.ts. `byt` kastar ett fel i klartext för ett slag som inte går att visa, innan något har ändrats. */
-export type SkapaBakgrund = (scen: Scene, studio: { visa(pa: boolean): void }) => { byt(visning: Bakgrundsvisning): void };
+/**
+ * bakgrund.ts. `byt` kastar ett fel i klartext för ett slag som inte går att visa, innan något har ändrats. Löftet svarar om ett
+ * rum har lagts i scenen sedan anropet, och då behöver bilden ritas om. `hamta` är hamtaRumsbild i rum.ts.
+ */
+export type SkapaBakgrund = (
+  scen: Scene,
+  studio: { visa(pa: boolean): void },
+  hamta?: (adress: string, oskarpa: number, avbryt: AbortSignal) => Promise<Texture>,
+) => Scendel & { byt(visning: Bakgrundsvisning, bild?: string): Promise<boolean> };
 
 /** kortlager.ts. `lagg` kastar innan något har ändrats. `slapp` tar inte bilden, den lämnar den tillbaka som ritade den. */
 export type SkapaKortlager = (scen: Scene, bild: Texture) => Scendel & { lagg(bild: Bordsbild): void };
@@ -154,6 +167,10 @@ export type Webblasare = {
   readonly ResizeObserver: new (svara: () => void) => { observe(del: Rityta): void; disconnect(): void };
   addEventListener(namn: 'resize', svara: () => void): void;
   removeEventListener(namn: 'resize', svara: () => void): void;
+  createImageBitmap(
+    kalla: unknown,
+    val?: { readonly resizeWidth: number; readonly resizeHeight: number; readonly resizeQuality: 'high' },
+  ): Promise<Rumsbitmap>;
 };
 
 /** Webbläsarens fönster. Läs det först när något ska ritas, aldrig när filen läses in: Node har det inte. */
@@ -216,6 +233,12 @@ export type SkapaFilmyta = (scen: Scene, kamera: Kamera) => Scendel & {
   forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt): void;
   visa(huvud: 0 | 1): void;
 };
+
+/** Raderna i `tillbehorslista.ts`. Ett okänt id ritas som det första i listan. */
+export type Tillbehorsval = { readonly sko: Tillbehor; readonly slask: Tillbehor };
+
+/** En uppackad bild. Den ligger i minnet tills den stängs. */
+export type Rumsbitmap = { readonly width: number; readonly height: number; close(): void };
 
 // Dockan. En ruta räknas här från 0 i hela förloppet, 30 per sekund, med övergångarna medräknade.
 

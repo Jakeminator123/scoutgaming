@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BORDSFIL, RUMSBILDER } from './filerna.ts';
 import { studiomiljo } from './studion.ts';
 import { webbmiljo } from './webben.ts';
 
@@ -7,7 +8,7 @@ import { webbmiljo } from './webben.ts';
 const ARVT = Object.fromEntries([
   'WEBB_DATABAS_URL', 'STUDIO_DATABAS_URL', 'STUDIO_ADRESS', 'SCOUT_MIGRATOR_ADRESS', 'PUBLIK_ADRESS', 'VERCEL',
   'VERCEL_PROJECT_PRODUCTION_URL', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'NODE_OPTIONS', 'NODE_ENV',
-  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT',
+  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER',
 ].map((namn) => [namn, '1']));
 const DATORNS = { Path: 'program', SystemRoot: 'windows' };
 const VAL = { adress: 'http://localhost:4440', databas: 'databasens adress', cafil: 'ca.crt' };
@@ -25,10 +26,12 @@ test('bygget och starten har de fyra inställningarna som tom text, så att en l
   for (const [namn, varde] of Object.entries(TOMMA)) assert.equal(webbmiljo(VAL, {})[namn], varde, namn);
 });
 
-test('studion får sin egen databasadress och den publika adressen, och inget annat', () => {
+test('studion får sin egen databasadress, den publika adressen och var filerna ligger, och inget annat', () => {
   assert.deepEqual(studiomiljo(VAL, { ...ARVT, ...DATORNS }), {
     ...DATORNS, ...EGET, PUBLIK_ADRESS: VAL.adress, STUDIO_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: VAL.cafil,
+    BORDSFIL, RUMSBILDER,
   });
+  assert.deepEqual([BORDSFIL, RUMSBILDER], ['/lokala-filer/bord.glb', '/lokala-filer/rum/']);
   assert.deepEqual(studiomiljo(undefined, ARVT), EGET);
 });
 

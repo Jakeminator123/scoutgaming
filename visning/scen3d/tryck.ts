@@ -73,7 +73,11 @@ function ritaBild(): CanvasTexture {
 export function skapaTryck(farg: string): Scendel & { readonly nat: Mesh; farga(farg: string): void } {
   const { filt } = MATT;
   const alphaMap = ritaBild();
-  const material = new MeshStandardMaterial({ color: farg, alphaMap, transparent: true, depthWrite: false, roughness: 0.95, envMapIntensity: 0.2 });
+  const material = new MeshStandardMaterial({
+    color: farg, alphaMap, transparent: true, depthWrite: false, roughness: 0.95, envMapIntensity: 0.2,
+    // I en liten bild avrundas hörnen så grovt att filten hamnar över trycket. En tjugondels bildpunkt räcker, och korten täcker det ändå.
+    polygonOffset: true, polygonOffsetFactor: -0.05, polygonOffsetUnits: -1,
+  });
   const nat = new Mesh(new PlaneGeometry(filt.bredd, filt.djup), material);
   nat.name = 'tryck';
   nat.rotation.x = -Math.PI / 2;

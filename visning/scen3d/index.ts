@@ -15,7 +15,20 @@ import { matGront } from './nyckel.ts';
 import { tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
 import { skapaStudio } from './studio.ts';
-import { type Bordsbild, type Docka, type Dockval, type Film, type Filmval, type Gronmatt, type Platspunkt, type Uppspelare, type Uppspelarval, webb } from './typer.ts';
+import { skapaTillbehor } from './tillbehor.ts';
+import {
+  type Bordsbild,
+  type Docka,
+  type Dockval,
+  type Film,
+  type Filmval,
+  type Gronmatt,
+  type Platspunkt,
+  type Tillbehorsval,
+  type Uppspelare,
+  type Uppspelarval,
+  webb,
+} from './typer.ts';
 
 export type {
   Bordsbild,
@@ -36,6 +49,7 @@ export type {
   Rityta,
   Uppspelare,
   Uppspelarval,
+  Tillbehorsval,
 } from './typer.ts';
 export { videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
@@ -82,10 +96,19 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
 
   let studio: ReturnType<typeof skapaStudio> | undefined;
   let bakgrund: ReturnType<typeof skapaBakgrund>;
+  /** Färg och studio syns genast. Ett rum ritas när bilden har kommit. */
+  const visaBakgrund = async (klart: Promise<boolean>): Promise<void> => {
+    if (await klart) grund.rita();
+  };
   try {
     studio = skapaStudio(grund.ritare, grund.scen, NIVAER[val.niva].skugga);
     bakgrund = skapaBakgrund(grund.scen, studio);
-    bakgrund.byt(val.scen.bakgrund);
+    const { bakgrund: forst } = val.scen;
+    if (forst.slag === 'rum') {
+      // Studion syns tills bilden finns, och är kvar om den inte går att visa.
+      void bakgrund.byt({ slag: 'studio' });
+      visaBakgrund(bakgrund.byt(forst, val.filer.bakgrund)).catch(() => {});
+    } else void bakgrund.byt(forst);
   } catch (fel) {
     studio?.slapp();
     grund.stang();
@@ -99,6 +122,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   const stangning = new AbortController();
 
   let sparad: Bordsbild | null = null;
+  const tillbehor = skapaTillbehor(grund.scen);
+  let sparadeTillbehor: Tillbehorsval | null = null;
   let kortbild: ReturnType<typeof ritaKortbild> | null = null;
   let kortlager: ReturnType<typeof skapaKortlager> | null = null;
   /** Den senaste bilden, utan kortet som dockan håller i. */
@@ -123,6 +148,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     if (bord !== val.scen.bord) del.byt(bord);
     if (sparad) visaKort(sparad);
     sparad = null;
+    tillbehor.byt(sparadeTillbehor);
     grund.nySkugga();
     grund.rita();
   });
@@ -283,10 +309,11 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       bordet?.byt(nytt);
       grund.rita();
     },
-    bytBakgrund(visning) {
-      if (stangd) return;
-      bakgrund.byt(visning);
-      grund.rita();
+    bytBakgrund(visning, bild) {
+      if (stangd) return Promise.resolve();
+      const klart = bakgrund.byt(visning, bild);
+      if (visning.slag !== 'rum') grund.rita();
+      return visaBakgrund(klart);
     },
     lagg(bild) {
       if (stangd) return;
@@ -318,6 +345,17 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       return stallFram(dockval);
     },
     ritning: grund.ritning,
+    bytTillbehor(nya) {
+      if (stangd) return;
+      if (!bordet) {
+        // Skon och slasken visas med bordet, aldrig före.
+        sparadeTillbehor = nya;
+        return;
+      }
+      tillbehor.byt(nya);
+      grund.nySkugga();
+      grund.rita();
+    },
     stang() {
       if (stangd) return;
       filmen?.stang();
@@ -330,6 +368,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       kortlager?.slapp();
       kortbild?.dispose();
       bordet?.slapp();
+      tillbehor.slapp();
+      bakgrund.slapp();
       studio.slapp();
       grund.stang();
     },

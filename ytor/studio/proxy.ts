@@ -3,6 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import { csp } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
+import { lasLagret } from './filer.ts';
+import { SIDOR } from './sidor.ts';
 import { studioadress } from './steg.ts';
 
 /** Bara proxyn får sätta de här. Next läser sin nonce ur säkerhetsregeln på begäran. */
@@ -11,7 +13,10 @@ const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-securit
 export function proxy(fraga: NextRequest): NextResponse {
   const { pathname, search } = fraga.nextUrl;
   const nonce = randomBytes(16).toString('base64');
-  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development' });
+  // En adress som inte står i listan får den stränga regeln.
+  const tredimension = SIDOR.some((sida) => sida.vag === pathname && sida.tredimension);
+  const lager = tredimension ? lasLagret() : null;
+  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', tredimension, ...(lager !== null && { lager }) });
 
   const huvuden = new Headers(fraga.headers);
   for (const namn of fraga.headers.keys()) if (arVart(namn)) huvuden.delete(namn);

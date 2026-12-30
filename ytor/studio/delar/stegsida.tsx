@@ -1,10 +1,10 @@
 import type { AktorFor } from '@scout/grund-konton';
 import { Kort, Lankknapp, Sida } from '@scout/visning-utseende';
-import { PilHoger } from '@scout/visning-utseende/ikoner';
 import type { ReactNode } from 'react';
-import { STEG, type Stegid, studioadress } from '../steg.ts';
+import { STEG, type Stegid } from '../steg.ts';
 import { studio } from '../texter/studio.ts';
 import { Skal } from './skal.tsx';
+import { Stegnav } from './stegnav.tsx';
 
 type Val = {
   id: Stegid;
@@ -21,11 +21,8 @@ type Val = {
  */
 export function Stegsida({ id, aktor, bild, ikoner = [] }: Val) {
   const text = studio.steg[id];
-  const plats = STEG.findIndex((ett) => ett.id === id);
-  const forra = STEG[plats - 1];
-  const nasta = STEG[plats + 1];
   return (
-    <Skal aktor={aktor} aktuellt={plats + 1}>
+    <Skal aktor={aktor} aktuellt={STEG.findIndex((ett) => ett.id === id) + 1}>
       <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
           <div className="flex min-w-0 flex-col gap-6">
@@ -74,18 +71,7 @@ export function Stegsida({ id, aktor, bild, ikoner = [] }: Val) {
             </div>
           </Kort>
         </div>
-        <nav aria-label={studio.bladdra} className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
-          {forra ? (
-            <Lankknapp href={studioadress(`/${forra.id}`)} storlek="stor">
-              {studio.forra(studio.steg[forra.id].namn)}
-            </Lankknapp>
-          ) : null}
-          {nasta ? (
-            <Lankknapp href={studioadress(`/${nasta.id}`)} slag="primar" storlek="stor" ikonEfter={<PilHoger aria-hidden />}>
-              {studio.nasta(studio.steg[nasta.id].namn)}
-            </Lankknapp>
-          ) : null}
-        </nav>
+        <Stegnav id={id} />
       </Sida>
     </Skal>
   );

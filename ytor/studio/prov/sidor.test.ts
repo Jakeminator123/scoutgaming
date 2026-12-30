@@ -28,6 +28,13 @@ test('varje sida är skyddad och säger sin egen adress', () => {
   }
 });
 
+test('bara steg 4 har frågor i adressen och regeln för 3D', () => {
+  const egna = SIDOR.filter(({ sok, tredimension }) => sok.length > 0 || tredimension);
+  assert.deepEqual(egna.map(({ vag, sok, tredimension }) => ({ vag, sok, tredimension })), [
+    { vag: '/4-gra-studio', sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
+  ]);
+});
+
 test('bara en Scoutroll med vyn utvecklare når studion', () => {
   for (const { vag, skydd } of SIDOR) {
     assert.deepEqual(skydd, { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' }, vag);

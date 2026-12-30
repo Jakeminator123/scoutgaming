@@ -1,0 +1,47 @@
+{
+  "del": "startprogrammet",
+  "filer": [
+    "prov/klick/start.ts",
+    "prov/klick/start.test.ts",
+    "prov/klick/startprogram/filerna.ts",
+    "prov/klick/startprogram/filerna.test.ts",
+    "prov/klick/startprogram/flaggor.ts",
+    "prov/klick/startprogram/studion.ts",
+    "prov/klick/startprogram/webben.ts",
+    "prov/klick/startprogram/webben.test.ts",
+    "prov/klick/startprogram/ytan.ts",
+    "prov/klick/startprogram/typer.ts",
+    "prov/klick/startat/sidan/gra-studio.ts",
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": { "fall": 48, "grona": 48, "roda": [] },
+  "nya_prov": "9 av de 48: fem om filerna framför fördelaren, två om flaggorna och utskriften, och två klickprov av den grå studion",
+  "kommandon": [
+    { "kommando": "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts", "utfall": "inga fel, med alla tre delarna på plats" },
+    { "kommando": "node --test för start.test.ts och de fyra provfilerna i prov/klick/startprogram, en fil i taget", "utfall": "22 av 22 gröna" },
+    { "kommando": "node --test prov/klick/startat/sidan/start.test.ts", "utfall": "26 av 26 gröna på 157 sekunder, med bygget. Portarna var tillfälligt bytta till 4670 till 4678 i koden, och är återställda. En tidigare körning hade ett rött prov: genomgången av stegen väntade sig en bild i steg 4, som nu är en figur. Provet skrevs om efter sidan" },
+    { "kommando": "node prov/klick/start.ts med en mapp som saknas, och med porten 12", "utfall": "en mening om felet och slutkod 1, innan något byggs" }
+  ],
+  "inte_kort": "npm run kontroll, databasproven, resten av prov/klick/startat och node verktyg/prov.ts prov/klick. --filer och --bilder är prövade med små påhittade filer, inte med bordets riktiga fil eller rummens originalbilder.",
+  "provat_att_proven_faller": "Tillfälliga brott, återställda: nio i filerna.ts (metoden, adressens början, 3D-filens märke, rummens färg, pelarnas bredd, golvet, bildens typ, en mapp som saknas, bordets fil som saknas) fällde alla minst ett prov. Utan filerna framför fördelaren blev klickprovet rött med att scenen är fel.",
+  "avvikelser": [
+    "Flaggorna med ett värde läses i en egen fil, flaggor.ts, så att raderna i start.ts blir få.",
+    "Alla filer läses före bygget och ligger i minnet. En ny bord.glb kräver en omstart, som går fort med --utan-bygge.",
+    "Alla rum i RUMMEN måste finnas i mappen i --bilder. Saknas ett säger felet vilket.",
+    "En upptagen port i --port märks först efter bygget.",
+    "Klickprovet läser scenens egen yta. Därför ber det webbläsaren att spara den ritade bilden, vilket sidan inte gör annars. En skärmbild gav olika svar för samma scen när ytan låg en del av en punkt fel.",
+    "Provet av valen går bara med tangentbordet. Musen används för den egna färgen och de utfällda delarna i det andra fönstret.",
+    "Omkring 190 nya rader kod och 330 rader prov med hjälpen, mot målet 120 och 150."
+  ],
+  "till_hopsattningen": [
+    "3D-bordet startas tre gånger i det nya provet. Fyra sidbyten till passerar steg 4 utan att vänta på scenen.",
+    "Provet av dubbel textstorlek öppnar fortfarande steg 4 och är oförändrat. Det väntar inte på scenen.",
+    "Klickprovet använder rubrikerna Bakgrund, Bord, Sko och Slask, gruppernas namn Välj bakgrund, Välj bord, Skons utseende och Slaskens utseende, knapparna Visa alla, Fler val, Lägg till och Kopiera länken, och raderna Länken är kopierad. och den om ett okänt värde. Byts ett ord i texter/gra-studio.ts ändras provet också."
+  ],
+  "till_ledaren": [
+    "Kön (6.4-F3) arbetar i samma mapp. Gemensamma rader som är ändrade: start.ts (PORTAR används bara utan --port, tredje argumentet i oppnaWebben, valen i startaAllt, lasFlaggor, besked, kommando), typer.ts (filer i Startat), ytan.ts (port i startaYtan och ett femte argument till processen), webben.ts och studion.ts (port), och i start.test.ts under startat/sidan importerna, provaSidan, bilden per steg och två nya fall före provet om utloggad.",
+    "Ett nytt program som ska ha en fast port med --port tar nr+3 och uppåt.",
+    "Tiden: start.test.ts blev ungefär 20 till 30 sekunder längre på en lastad dator. Köraren avbryter efter fyra minuter. Titta på klickjobbets tid i den första CI-körningen."
+  ]
+}

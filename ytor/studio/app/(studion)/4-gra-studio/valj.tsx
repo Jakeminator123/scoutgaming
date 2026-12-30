@@ -1,0 +1,98 @@
+'use client';
+
+import { Bildval, Knapp, Segment, Sektion } from '@scout/visning-utseende';
+import Image from 'next/image';
+import { type ReactNode, useState } from 'react';
+import { graStudio as ord } from '../../../texter/gra-studio.ts';
+import type { Utbud } from '../../../utbud.ts';
+import { egenFarg, type Scenval } from '../../../valen.ts';
+import type { Andra } from './gra-studio.tsx';
+import { LaggTill } from './lagg-till.tsx';
+import { Utfallt } from './utfallt.tsx';
+
+const Rutor = ({ namn, children }: { namn: string; children: ReactNode }) => (
+  <fieldset className="min-w-0">
+    <legend className="sr-only">{namn}</legend>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,7.5rem),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">{children}</div>
+  </fieldset>
+);
+
+const Farg = ({ farg }: { farg: string }) => <div style={{ backgroundColor: farg }} />;
+
+function Bakgrundsbild({ visning }: { visning: NonNullable<Utbud['bakgrunder'][number]['visning']> }) {
+  if (visning.slag === 'farg') return <Farg farg={visning.farg} />;
+  // Den grå studion är byggd i kod och har ingen bild.
+  if (visning.slag === 'studio') return <div className="bg-upphojd" />;
+  // unoptimized: Next hade annars hämtat bilden från studions egen adress, där den inte finns.
+  return <Image src={visning.bild} alt="" width={240} height={135} unoptimized />;
+}
+
+function Bakgrunderna({ val, bakgrunder, andra }: { val: Scenval; bakgrunder: Utbud['bakgrunder']; andra: Andra }) {
+  const [alla, setAlla] = useState(false);
+  // Den egna färgen ligger kvar i listan när man provar något annat.
+  const [senaste, setSenaste] = useState(val.bakgrund);
+  const egen = [val.bakgrund, senaste].find((id) => egenFarg(id) !== null);
+  const gar = bakgrunder.flatMap(({ visning, ...rad }) => (visning ? [{ ...rad, visning }] : []));
+  const finnsFler = gar.some(({ huvud }) => !huvud);
+  const valj = (bakgrund: string) => {
+    if (egen) setSenaste(egen);
+    andra({ bakgrund });
+  };
+  return (
+    <Sektion
+      rubrik={ord.bakgrund}
+      rad={gar.length < bakgrunder.length ? ord.rummenSaknas : undefined}
+      atgarder={
+        finnsFler ? (
+          <Knapp aria-expanded={alla} onClick={() => setAlla(!alla)}>
+            {alla ? ord.visaFarre : ord.visaAlla}
+          </Knapp>
+        ) : null
+      }
+    >
+      <Rutor namn={ord.valjBakgrund}>
+        {gar.map(({ id, namn, visning, huvud }) =>
+          // Det valda syns alltid, också när en länk pekar på ett rum längre ned.
+          alla || huvud || id === val.bakgrund ? (
+            <Bildval key={id} grupp="bakgrund" rubrik={namn} bild={<Bakgrundsbild visning={visning} />} vald={id === val.bakgrund} onVal={() => valj(id)} />
+          ) : null,
+        )}
+        {egen ? (
+          <Bildval grupp="bakgrund" rubrik={ord.egenFarg} bild={<Farg farg={egenFarg(egen)!} />} vald={egen === val.bakgrund} onVal={() => valj(egen)} />
+        ) : null}
+      </Rutor>
+      <div className="mt-5">
+        <LaggTill farg={egen ? egenFarg(egen) : null} andra={andra} />
+      </div>
+    </Sektion>
+  );
+}
+
+const lista = (rader: Utbud['skor']) => rader.map(({ id, namn }) => ({ varde: id, namn }));
+
+/** Det man väljer: bakgrund och bord, och under Fler val sko och slask. Dealern har sin plats men finns inte än. */
+export function Valj({ val, utbud, andra }: { val: Scenval; utbud: Utbud; andra: Andra }) {
+  // En länk med en annan sko eller slask ska inte gömma det.
+  const andrat = val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id;
+  return (
+    <>
+      <Sektion rubrik={ord.dealer} rad={ord.dealerKommer} className="[&>header]:mb-0" />
+      <Bakgrunderna val={val} bakgrunder={utbud.bakgrunder} andra={andra} />
+      <Sektion rubrik={ord.bord}>
+        <Rutor namn={ord.valjBord}>
+          {utbud.bord.map(({ id, namn, filt }) => (
+            <Bildval key={id} grupp="bord" rubrik={namn} bild={<Farg farg={filt} />} vald={id === val.bord} onVal={() => andra({ bord: id })} />
+          ))}
+        </Rutor>
+      </Sektion>
+      <Utfallt namn={ord.flerVal} oppen={andrat}>
+        <Sektion rubrik={ord.sko} className="[&>header]:mb-3">
+          <Segment etikett={ord.valjSko} val={lista(utbud.skor)} valt={val.sko} onByt={(sko) => andra({ sko })} />
+        </Sektion>
+        <Sektion rubrik={ord.slask} className="[&>header]:mb-3">
+          <Segment etikett={ord.valjSlask} val={lista(utbud.slaskar)} valt={val.slask} onByt={(slask) => andra({ slask })} />
+        </Sektion>
+      </Utfallt>
+    </>
+  );
+}
