@@ -194,13 +194,16 @@ export function stallningVid(b: Bakning, ruta: number): Stallning {
   };
 }
 
-/** Kortet byter eller försvinner i rutan efter, aldrig på vägen dit. */
+/** Saknas böjningen i bara den ena av två rutor är kortet plant där. Saknas den i båda finns ingen på vägen heller. */
+const planat = (a: readonly number[], b: readonly number[]): number[] => a.map((x, i) => (Number.isNaN(x) && !Number.isNaN(b[i]) ? 0 : x));
+
+/** Kortet byter eller försvinner i rutan efter, aldrig på vägen dit. På en exakt ruta gäller bara den rutans tal. */
 function kortetVid({ huvud, kort, synligt }: Bakning, fore: number, efter: number, del: number): Stallning['kort'] {
   if (!synligt[fore]) return null;
   const vid = (n: number): number[] => Array.from({ length: KORTTAL }, (_, i) => kort[i * huvud.tider.length + n]!);
   const [fran, till] = [vid(fore), vid(efter)];
   const samma = synligt[efter] && Math.hypot(...[0, 1, 2].map((i) => till[i]! - fran[i]!)) < ANNAT_KORT;
-  const tal = samma ? mellan(fran, till, del) : fran;
+  const tal = samma && del > 0 ? mellan(planat(fran, till), planat(till, fran), del) : fran;
   const bojning = tal.slice(9);
   return { c: tal.slice(0, 3), l: langd1(tal.slice(3, 6)), n: langd1(tal.slice(6, 9)), ...(bojning.some(Number.isNaN) ? {} : { b: bojning }) };
 }

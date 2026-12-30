@@ -41,7 +41,7 @@ export type Matt = {
 export type Bakare = { bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }> };
 
 /** Höj siffran när samma rörelse och docka ger en annan fil. Första delen är den commit i games som figurmodellen kommer ur. */
-const KODVERSION = `${KVITTO.fran}-2`;
+const KODVERSION = `${KVITTO.fran}-3`;
 const delat = (delar: number): readonly number[] => Array.from({ length: delar - 1 }, (_, i) => (i + 1) / delar);
 /**
  * Var i ett steg handen prövas. Vrids den går den ofta lägst nära stegets ände, så några få lägen räcker inte. Intill en extra ruta

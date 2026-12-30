@@ -44,6 +44,7 @@ Det här gäller filen:
 - **Läs den bara genom dörren**: `lasBakning`, och sedan `stallningVid` med en tid räknad i källans rutor. Ingen räknar en egen övergång mellan två rutor. Bakningen har prövat handen mot filten med just den.
 - **Tiderna har inte alltid lika avstånd.** Bakningen kan lägga in extra rutor mellan två av källans, högst sju. `landning` och `handbyte` är källans rutnummer, så slå upp dem i `tider`.
 - **Kortet byts i en ruta.** Hoppar kortet mer än 15 cm på ett steg är det nästa kort ur skon. Då ligger det förra kvar tills steget är slut.
+- **Ett kort utan böjning är plant.** Har bara den ena av två rutor en böjning tonas den till eller från noll på vägen. På en exakt ruta gäller rutans egna tal, och saknas böjningen där saknas den också i ställningen.
 - **Nyckeln räcker inte som filnamn.** Två framräknade kort ur samma film får samma nyckel. Lägg till platsen och kortets nummer.
 - **Inga namn i filen.** Den bär nyckeln, handlingen, ankarna och tal. Rörelsens `namn` följer aldrig med.
 - **Inget i filen tas för givet.** `lasBakning` prövar hela huvudet, nekar en led som heter `__proto__`, `constructor` eller `prototype`, och packar upp högst 2 MB. En fil som inte håller får samma besked som en trasig.
