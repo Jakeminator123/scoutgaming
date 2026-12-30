@@ -1,9 +1,12 @@
 // Prövar att proven körs i rätt webbläsare: node verktyg/prov.ts prov/klick
 // Koden i evaluate körs i sidan och får inte nå något utanför sig själv, mer än det som skickas in.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import type { Page } from 'playwright-core';
-import { oppnaSida } from '../../webblasare.ts';
+import { oppnaSida, utanSidbytet } from '../../webblasare.ts';
 
 /** Ett tomt fönster som stängs efter provet. */
 async function oppna(t: TestContext): Promise<Page> {
@@ -33,4 +36,26 @@ test('grafiken räknas av processorn, så att färgerna blir lika på alla dator
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   });
   assert.match(ritaren, /SwiftShader/);
+});
+
+test('konsolens fel säger vilken adress det gäller, och bara Chromes egen fråga efter /favicon.ico räknas bort', async (t) => {
+  // Allt utom sidan svarar 404, och sidan har ingen ikon. Då frågar Chrome alltid efter /favicon.ico.
+  const server = createServer(({ url }, svar) => {
+    svar.writeHead(url === '/' ? 200 : 404, { 'content-type': 'text/html' }).end('<img src="/saknas/favicon.ico"><img src="/saknas.png">');
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const adress = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const { sida, fel, stang } = await oppnaSida('about:blank');
+  t.after(stang);
+
+  const vagar = ['/favicon.ico', '/saknas.png', '/saknas/favicon.ico'];
+  const rad = (vag: string): string => `Konsolen om ${adress}${vag}: Failed to load resource: the server responded with a status of 404 (Not Found)`;
+  const allaTre = vagar.map(rad);
+  await Promise.all([...vagar.map((vag) => sida.waitForEvent('console', (en) => en.location().url === adress + vag)), sida.goto(adress)]);
+  assert.deepEqual(fel.filter((en) => en.startsWith('Konsolen')).sort(), allaTre);
+  // Playwright säger inget om en fråga efter favicon.ico, var den än ligger. Därför är konsolens rad den enda.
+  assert.deepEqual(utanSidbytet(fel).sort(), [`Hämtningen av ${adress}/saknas.png: 404`, ...allaTre.slice(1)]);
+  const trasig = rad('/favicon.ico').replace('404', '500');
+  assert.deepEqual(utanSidbytet([trasig, `Hämtningen av ${adress}/a: net::ERR_ABORTED`]), [trasig]);
 });

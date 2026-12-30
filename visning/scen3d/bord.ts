@@ -2,29 +2,13 @@
 // innehall/bord/format.ts. Bara filten krävs, så att provsidans enkla bord också går att visa.
 import type { Bord, Bordsmaterial } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
-import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { type Group, type Material, Mesh, MeshStandardMaterial, Texture } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { lasModell } from './modell.ts';
 import { skapaTryck } from './tryck.ts';
 import type { LaddaBord } from './typer.ts';
 
 function provaForm({ namn, form }: Bord): void {
   if (form !== MATT.form) throw new Error(`Bordet ${namn} har en annan form än måtten och går inte att visa.`);
-}
-
-async function hamta(adress: string): Promise<Group> {
-  let svar: Response;
-  try {
-    svar = await fetch(adress);
-  } catch (fel) {
-    throw new Error('Bordets 3D-fil gick inte att hämta. Kontrollera nätet och försök igen.', { cause: fel });
-  }
-  if (!svar.ok) throw new Error(`Bordets 3D-fil gick inte att hämta. Servern svarade ${svar.status}.`);
-  try {
-    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await svar.arrayBuffer(), '')).scene;
-  } catch (fel) {
-    throw new Error('Bordets 3D-fil är trasig.', { cause: fel });
-  }
 }
 
 /** Alla nät i modellen, och varje material en gång. */
@@ -51,9 +35,9 @@ function slappModell(modell: Group): void {
   }
 }
 
-export const laddaBord: LaddaBord = async (scen, adress, bord) => {
+export const laddaBord: LaddaBord = async (scen, adress, bord, avbryt) => {
   provaForm(bord);
-  const modell = await hamta(adress);
+  const modell = await lasModell('Bordets 3D-fil', adress, avbryt);
   try {
     const { nat, material } = delarnaI(modell);
     const medNamn = (namn: Bordsmaterial): MeshStandardMaterial[] =>

@@ -1,0 +1,56 @@
+{
+  "kalla": "Två klickjobb föll i CI på PR:en. Båda felen låg i proven. Koden i visning/scen3d och ytor/webb är orörd.",
+  "fynd": [
+    {
+      "id": "ci-1",
+      "orsak": "Grafikkortet är inte skillnaden: proven ritar med processorn (SwiftShader) på varje dator, också på den egna. Efter Pausa har dockans slinga en bild kvar i webbläsarens kö. Provet bytte requestAnimationFrame efter 300 ms och räknade med att bilden hade gått. Är den inte klar än startar Spela ingen ny slinga i provets kö, och räknaren blir 0. Slingan själv gör rätt: hon fortsätter med bilden som redan väntar.",
+      "bevis": "Kön mättes i sidan. Med en bild kvar i kön blev det 0 bilder varje gång, och med tom kö 4, både med processorn och med grafikkort. När Chromes grafikprocess fick dela en tråd med åtta räknande processer låg bilden kvar efter 300 ms i 2 av 6 försök, och då blev det 0. Hela provfilen blev aldrig röd av sig själv lokalt, inte heller på en enda tråd.",
+      "rattning": "Provet trycker Spela och Pausa själv, så att en bild alltid ligger i kön, och låter en riktig bild gå före innan det byter kön. Då är läget lika på varje dator och ingen tid väntas ut. Felen ur konsolen prövas före räkningen: har Chrome tappat 3D-bilden säger provet det i stället för 0. Kravet är detsamma: fyra bilder på en tiondels sekund när skärmen går i 120.",
+      "faller_nar": [
+        "taket på trettio bilder tas bort i visning/scen3d/index.ts: 13 i stället för 4, med processorn och med grafikkort",
+        "väntan på bilden tas bort ur provet: 0 i stället för 4, som i CI, med processorn och med grafikkort"
+      ],
+      "sakerhet": "Loggen ur CI säger bara 0. Att bilden låg kvar där är en slutsats: det är det enda läge vi har hittat som ger 0, och provet före tog 17 s på GitHubs maskin mot 3 s här."
+    },
+    {
+      "id": "ci-2",
+      "orsak": "Leveransen orsakar det inte. Adressen är /favicon.ico. Den är den enda som Playwright aldrig berättar om, och därför stod bara konsolens rad i loggen och ingen rad om hämtningen. Next tar bort ikonens länk ur sidans huvud och lägger in den nya strax efter att adressen har bytts, uppmätt till mellan 0 och 50 ms. Hinner Chrome titta däremellan ser den ingen ikon och frågar efter /favicon.ico, som webben inte har.",
+      "bevis": "Luckan gjordes med bestämd längd i den byggda webben: länken bort, ny adress, länken tillbaka efter 5 ms. Då kom exakt raden ur CI, i 2 av 8 fönster med grenens kod och i 6 av 8 med prov/klick ur main (2becbeb6d) i en tillfällig kopia. ytor/webb är lika på båda. Provets väg genom lobbyn gav inte felet av sig själv lokalt på 85 varv, inte heller med bromsad processor.",
+      "rattning": "Konsolens rad om en hämtning säger nu vilken adress det gäller. utanSidbytet i webblasare.ts ersätter de två filtren som start.test.ts hade, och räknar bara bort hämtningar som avbryts och ett 404 på just /favicon.ico i roten. Allt annat i konsolen gör fortfarande provet rött. I stället kräver provet av varje sida och rutt att varje sida har en ikon, och att ikonens adress svarar 200.",
+      "faller_nar": [
+        "adressen tas bort ur raden (webblasare.test.ts)",
+        "/favicon.ico inte räknas bort, eller avbrutna hämtningar inte räknas bort (webblasare.test.ts)",
+        "för mycket räknas bort: /favicon.ico i en undermapp, varje 404, eller en annan status på /favicon.ico (webblasare.test.ts)",
+        "webbens ikon tas bort: / har ingen ikon (start.test.ts)"
+      ],
+      "sakerhet": "Loggen ur CI säger inte adressen. Den är en slutsats av att raden om hämtningen saknas, och av att samma rad går att återskapa. Nästa gång står adressen i felet."
+    }
+  ],
+  "kommandon": [
+    {
+      "kommando": "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, var för sig",
+      "utfall": "slutkod 0"
+    },
+    {
+      "kommando": "node --test prov/klick/startat/bordet/dealern.test.ts",
+      "utfall": "7 av 7 med processorn, och 7 av 7 med grafikkort (tillfälligt valt i filen)"
+    },
+    {
+      "kommando": "node --test prov/klick/startat/sidan/webblasare.test.ts",
+      "utfall": "3 av 3, tre gånger i följd"
+    },
+    {
+      "kommando": "node --test prov/klick/startat/sidan/start.test.ts",
+      "utfall": "24 av 24 på 216 s. Körd en gång till utan webbens ikon, bara provet av varje sida och rutt: rött, som det ska"
+    },
+    {
+      "kommando": "node --test prov/klick/*.test.ts prov/klick/startprogram/webben.test.ts prov/klick/startprogram/fordelare.test.ts",
+      "utfall": "56 av 56"
+    }
+  ],
+  "inte_kort": "npm run kontroll, npm run bygg, databasproven och de andra webbläsarproven, på ledarens besked. Därför kördes provfilerna var för sig och inte node verktyg/prov.ts prov/klick, som tar med alla webbläsarprov.",
+  "kvar": [
+    "Bara CI kan visa att jobben är gröna på GitHubs maskin.",
+    "Webben svarar 404 på /favicon.ico, så en besökares webbläsare kan också få raden i sin konsol. Det syns inte på sidan. En omskrivning till ikonen i ytor/webb tar bort det, i en egen PR."
+  ]
+}

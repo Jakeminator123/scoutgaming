@@ -82,6 +82,7 @@ Adressen skrivs ut, oftast `http://127.0.0.1:4410`. Stäng med Ctrl+C.
 | `--paket <mapp>` | Scenen Paketfilmen visar rörelsepaketets riktiga filmer |
 | `--gammal <mapp>` | Scenen Gammalt och nytt visar riktiga filmer. Kräver också `--paket` |
 | `--port <nr>` | En bestämd port. Välj en annan än 4410 till 4419, som proven tar själva |
+| `--docka <mapp>` | Scenen Dealern visar den riktiga dockan och hennes bakade rörelser |
 
 ## Bordets fil
 
@@ -166,6 +167,43 @@ Titta på fem saker:
 - **En giv till** är en rad i `sida/lista.ts`, med kortets id. Dealerns kort 2 går inte att välja, eftersom det saknar eget drag.
 - **Med `--telefon`** når alla i samma nät också de gamla filmerna.
 
+## Scenen Dealern
+
+Den neutrala dealern står i vila vid bordet. Välj en rörelse i listan och tryck på *Spela*. *Pausa* stannar, och *En ruta bak* och *En ruta fram* stegar. *Dator*, *Telefon* och *Enkel* är länkar som de andra valen.
+
+```
+node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4530
+```
+
+Öppna `http://127.0.0.1:4530/?scen=dealern`. Mappen skrivs av `innehall/dockor/prova-docka.ts`, se `innehall/dockor/LAS-MIG.md`.
+
+Titta på:
+
+1. Går handen mjukt till filten i dealerns kort 3 till 7?
+2. Går en hand någonsin ner i bordet?
+3. Håller fingrarna i kortet, eller svävar det?
+4. Syns ett hopp mellan två rörelser, eller in i vilan?
+5. Byter kortet läge när det landar?
+
+- **Listan** görs ur filernas huvud: hela kort i tre delar (dra, ge, hem), hela kort i ett svep, dealerns kort med draget, och sist vägarna hem. En kedja finns bara när ankarna möts, med samma namn och version. En del som börjar eller slutar med kortet i handen står bara för sig när den saknas i de längre raderna.
+- **Utan `--docka`** visas provdockan med *Ge ett kort* delad i tre, och sidan säger det. Så körs scenen i proven och i CI. `provbakning.ts` lägger om kortets väg så att det landar på plats 4.
+- **Mappen** ska ha precis en 3D-fil och hur många `.bakad` som helst. Den läses en gång vid starten, så starta om sidan när en fil är gjord på nytt.
+- **En trasig fil** stoppar inget. Den finns inte i listan, och sidan säger hur många som inte gick att läsa. En rörelse som inte har kommit på 15 s räknas också som trasig: kortet läggs ändå, och nästa *Spela* hämtar den igen.
+- **Det senaste trycket gäller.** *Pausa*, ett steg eller en annan rad medan en rörelse hämtas gör att den inte börjar.
+- **Vilan** är slutet på den första rörelse som går att läsa och som slutar i vilan. Går ingen att läsa syns bara bordet tills en rörelse spelas, och sidan säger det.
+- **Första raden** räknas i förväg medan sidan laddar, så att *Spela* svarar genast. Ett avbrott mitt i en rörelse räknar en ny övergång.
+- **Adresserna** är `/dealer/docka.glb` och `/dealer/<löpnummer>.bakad`. Bara nummer ur listan svarar. Inget filnamn, ingen sökväg och ingen nyckel syns på sidan, i en adress eller i ett fel.
+- **Med `--telefon`** når alla i samma nät också dockan. Använd det bara i ett eget nät.
+- Filerna ur mappen läggs aldrig i Git.
+- **Skon** finns inte på bordet än, så ett draget kort syns först under handen vid relingen.
+- **Känt hack:** i dealerns kort 1 och 3 till 7 sträcks fingrarna och handen lyfts 6 till 14 mm på en tredjedels ruta, strax innan kortet landar. Det ligger i de bakade filerna.
+
+De tre lägena och handens höjd över filten mäts med datorns grafikkort. Slutkod 1 betyder att en hand går under filten, eller att en rad inte gick att spela:
+
+```
+node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4531
+```
+
 ## Kör proven
 
 | Kommando | Kör |
@@ -189,6 +227,7 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
 - **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
+- **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
 - **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
 - **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
@@ -211,7 +250,7 @@ De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` beh
 När ett jobb är rött:
 
 1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
-2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer.
+2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer. En bild kan då dröja längre än en väntan i ett prov: vänta på bilden, inte på tiden.
 3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
 
 En gräns i ett prov ändras bara med ett uppmätt skäl.
@@ -227,8 +266,10 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
 | `gammalt.ts` | Registret, filmerna, spåren och kamerorna i den äldre kopian av games |
 | `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
+| `dockmappen.ts`, `provbakning.ts` | Dockan och de bakade rörelserna ur mappen i `--docka`, och provdockans egna när mappen saknas |
+| `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
-| `startat/bordet/` | Webbläsarproven av scenerna Bordet och Korten |
+| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |

@@ -2,7 +2,8 @@
 //
 // Allt mäts i meter i bordets koordinater (innehall/bord/format.ts), och skärmen i CSS-punkter från ytans övre vänstra hörn.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
-import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats } from '@scout/innehall-bord/format';
+import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats, Punkt } from '@scout/innehall-bord/format';
+import type { Bakning, Stallning } from '@scout/innehall-rigg/bakfil';
 import type { Bordsscen } from '@scout/innehall-scener/format';
 import type { Scene, Texture, WebGLRenderer } from 'three';
 
@@ -67,6 +68,10 @@ export type Uppspelare = {
   stang(): void;
   /** Spelar filmer i samma bild som bordet och korten. Kör den efter `klar`. En ny film stänger den förra. */
   film(val: Filmval): Film;
+  /** Ställer dockan vid bordet, i vila. Kör den efter `klar`. Nekas med en mening som går att visa, och bordet är då orört. */
+  docka(val: Dockval): Promise<Docka>;
+  /** Trianglar och ritanrop i en bild, skuggan medräknad. */
+  ritning(): { readonly trianglar: number; readonly ritanrop: number };
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -75,10 +80,11 @@ export type Scendel = { slapp(): void };
 // Delarnas signaturer. index.ts sätter ihop dem och ritar om efter varje anrop, så delarna ritar aldrig själva.
 
 /**
- * bord.ts. Löftet nekas med en mening som går att visa om filen inte går att hämta eller läsa. Bordet läggs i scenen när
- * det är helt klart. Nät som ska ge skugga har `castShadow` satt innan löftet är klart.
+ * bord.ts. Löftet nekas med en mening som går att visa om filen inte går att hämta i tid eller läsa. Avbryts `avbryt` nekas det
+ * genast, med dess skäl. Bordet läggs i scenen när det är helt klart. Nät som ska ge skugga har `castShadow` satt innan löftet är
+ * klart.
  */
-export type LaddaBord = (scen: Scene, adress: string, bord: Bord) => Promise<Scendel & { byt(bord: Bord): void }>;
+export type LaddaBord = (scen: Scene, adress: string, bord: Bord, avbryt?: AbortSignal) => Promise<Scendel & { byt(bord: Bord): void }>;
 
 /**
  * studio.ts. Lamporna och omgivningsljuset gäller alltid. `visa` slår bara av och på fonden och golvet. `skugga` är
@@ -209,4 +215,59 @@ export type Gronmatt = { readonly niva: number; readonly spridning: number; read
 export type SkapaFilmyta = (scen: Scene, kamera: Kamera) => Scendel & {
   forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt): void;
   visa(huvud: 0 | 1): void;
+};
+
+// Dockan. En ruta räknas här från 0 i hela förloppet, 30 per sekund, med övergångarna medräknade.
+
+/** Ett led är en bakad rörelse. `bakning` är null när filen saknas eller är trasig: då läggs kortet direkt. */
+export type Dockled = { readonly bakning: Bakning | null; readonly lagger: Bordskort | null };
+
+/** `fil` är adressen till dockans 3D-fil. Vilan är sista rutan i `vila`. Utan den syns hon först när en rörelse börjar, och vilan är den rörelsens början. */
+export type Dockval = { readonly fil: string; readonly vila: Bakning | null };
+
+export type Docka = {
+  /**
+   * Från början, och till vilan när leden är slut. `bord` är korten som ligger när rörelsen börjar, och utan den ligger de som
+   * redan är lagda. Kastar en mening som går att visa om två led i följd inte möts. Det hon gjorde fortsätter då.
+   */
+  spela(led: readonly Dockled[], val?: { readonly bord?: Bordsbild; klar?(): void }): void;
+  /**
+   * Räknar övergångarna till och från vilan i förväg, så att samma led sedan startar genast. Sidan står still så länge, så kör den
+   * när inget rör sig. Inget syns, och kastar som `spela`.
+   */
+  forbered(led: readonly Dockled[]): void;
+  pausa(): void;
+  fortsatt(): void;
+  /** Stannar på rutan. */
+  stall(ruta: number): void;
+  ruta(): number;
+  /** Hela förloppets längd, övergångarna med. */
+  rutor(): number;
+  /** Ledens läge på bordet, eller null om dockan inte har leden. */
+  punkt(led: string): Punkt | null;
+  /** Händernas lägsta punkt över filten, i meter. */
+  handhojd(): number;
+  /** Tar bort dockan. Korten ligger kvar. */
+  stang(): void;
+};
+
+/** Ställningen vid en andel från 0 till 1. Ändarna är exakt de två ställningarna. */
+export type Overgang = (andel: number) => Stallning;
+
+export type Figur = Scendel & {
+  /** Utan en enda led i ställningen syns hon inte. */
+  stall(stallning: Stallning): void;
+  punkt(led: string): Punkt | null;
+  handhojd(): number;
+  /** Från en ställning till en annan utan att handen går under filten. */
+  overgang(fran: Stallning, till: Stallning): Overgang;
+};
+
+/** docka.ts. Löftet nekas som i `LaddaBord`. Dockan läggs i scenen när den är hel, och `castShadow` är då satt. */
+export type LaddaDocka = (scen: Scene, adress: string, avbryt?: AbortSignal) => Promise<Figur>;
+
+/** dockspelare.ts. Allt som syns i en ruta: ställningen, kortet i handen och de kort som leden har lagt. */
+export type Forlopp = {
+  readonly rutor: number;
+  vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null; readonly lagda: readonly Bordskort[] };
 };

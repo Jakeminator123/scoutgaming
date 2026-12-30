@@ -10,6 +10,7 @@ const STARTA: Readonly<Record<ScenId, () => Promise<StartaScen>>> = {
   provdockan: async () => (await import('./provdockan.ts')).startaProvdockan,
   paketfilmen: async () => (await import('./paketfilmen.ts')).startaPaketfilmen,
   jamfor: async () => (await import('./jamfor.ts')).startaJamfor,
+  dealern: async () => (await import('./dealern.ts')).startaDealern,
 };
 
 const { document } = fonster;

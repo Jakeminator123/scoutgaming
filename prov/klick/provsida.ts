@@ -1,5 +1,5 @@
-// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp> [--gammal <mapp>]] [--port <nr>]
-// Bara fasta adresser, filmerna på sina avtryck och givarna i sidans lista. Inget filnamn läses ur en adress, och allt annat ger 404.
+// Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp> [--gammal <mapp>]] [--port <nr>] [--docka <mapp>]
+// Bara fasta adresser, filmerna på sina avtryck, givarna i sidans lista och dealerns rörelser på löpnummer. Inget filnamn läses ur en adress, och allt annat ger 404.
 import { readFile } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -10,6 +10,7 @@ import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { lasSpar } from '@scout/innehall-rorelser/paket/spar';
 import { build } from 'esbuild';
+import { type Dockmapp, oppnaDockmapp, provmapp } from './dockmappen.ts';
 import { oppnaGammalt } from './gammalt.ts';
 import { GIVAR, type Jamforelse, skapaJamforelse } from './given.ts';
 import { provbord, provdocka } from './provdocka/index.ts';
@@ -59,14 +60,17 @@ async function lasBord(filer: string | undefined): Promise<Uint8Array | null> {
   }
 }
 
-/** Hela servern utom porten. `paket` lämnar ut filmerna, eller null utan --paket. `jamforelse` finns bara med --gammal. */
-export function skapaSvar(filer: string | undefined, paket: Filmpaket | null, jamforelse: Jamforelse | null = null): RequestListener {
+/**
+ * Hela servern utom porten. `paket` lämnar ut filmerna, eller null utan --paket. `jamforelse` finns bara med --gammal.
+ * `dealer` är dockan och hennes rörelser.
+ */
+export function skapaSvar(filer: string | undefined, paket: Filmpaket | null, jamforelse: Jamforelse | null = null, dealer?: Dockmapp): RequestListener {
   const docka = provdocka();
   const bord = provbord();
   const svar: Readonly<Record<string, (sok: URLSearchParams) => Svar | Promise<Svar>>> = {
     [ADRESSER.sida]: async (sok) => ({
       typ: 'text/html; charset=utf-8',
-      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null, paket: paket !== null, gammal: jamforelse !== null }),
+      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null, paket: paket !== null, gammal: jamforelse !== null, ...(dealer && { dealer }) }),
     }),
     [ADRESSER.kod]: async () => ({ typ: 'text/javascript; charset=utf-8', innehall: await kodEllerFel() }),
     [ADRESSER.docka]: () => ({ typ: 'model/gltf-binary', innehall: docka }),
@@ -84,11 +88,18 @@ export function skapaSvar(filer: string | undefined, paket: Filmpaket | null, ja
     const par = await jamforelse.giv(adress.slice(GIVADRESS.length, -'.json'.length));
     return par && { typ: 'application/json; charset=utf-8', innehall: JSON.stringify(par) };
   };
+  const dealern = async (adress: string): Promise<Svar | null> => {
+    if (!dealer) return null;
+    if (adress === ADRESSER.dealer) return { typ: 'model/gltf-binary', innehall: await dealer.docka() };
+    const nr = /^\/dealer\/([1-9]\d*)\.bakad$/.exec(adress)?.[1];
+    const innehall = nr === undefined ? null : await dealer.bakad(Number(nr));
+    return innehall && { typ: 'application/octet-stream', innehall };
+  };
   return async (fraga, ut) => {
     // Adressen delas för hand. new URL() skulle städa bort ".." och kan kasta.
     const [adress = '', sok = ''] = (fraga.url ?? '').split(/\?(.*)/s);
     try {
-      const hittat = fraga.method === 'GET' ? await (Object.hasOwn(svar, adress) ? svar[adress]!(new URLSearchParams(sok)) : ((await film(adress)) ?? giv(adress))) : null;
+      const hittat = fraga.method === 'GET' ? await (Object.hasOwn(svar, adress) ? svar[adress]!(new URLSearchParams(sok)) : ((await film(adress)) ?? (await giv(adress)) ?? dealern(adress))) : null;
       if (!hittat) {
         ut.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Sidan finns inte.');
         return;
@@ -155,9 +166,11 @@ export type Provsidesval = {
   gammal?: string | undefined;
   /** En bestämd port. Annars den första lediga från 4410 till 4419. */
   port?: number | undefined;
+  /** Mappen med den lätta dockan och de bakade rörelserna. */
+  docka?: string | undefined;
 };
 
-const KOMMANDO = 'Skriv: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp> [--gammal <mapp>]] [--port <nr>]';
+const KOMMANDO = 'Skriv: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp> [--gammal <mapp>]] [--port <nr>] [--docka <mapp>]';
 
 const kravPaket = ({ paket, gammal }: Pick<Provsidesval, 'paket' | 'gammal'>): void => {
   if (gammal !== undefined && paket === undefined) throw new Error(`--gammal behöver också --paket. ${KOMMANDO}`);
@@ -175,6 +188,7 @@ export function lasFlaggor(flaggor: string[]): Provsidesval {
         paket: { type: 'string' },
         gammal: { type: 'string' },
         port: { type: 'string' },
+        docka: { type: 'string' },
       },
     }).values;
   } catch (fel) {
@@ -198,7 +212,8 @@ export async function startaProvsida(
   const natet = val.telefon ? natadresser() : [];
   const paket = val.paket === undefined ? null : await oppnaPaket(val.paket);
   const jamforelse = val.paket === undefined || val.gammal === undefined ? null : await oppnaJamforelse(val.paket, val.gammal);
-  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(val.filer, paket, jamforelse), [EGEN_DATOR, ...natet], val.port ? [val.port] : PORTAR);
+  const dealer = await (val.docka === undefined ? provmapp() : oppnaDockmapp(val.docka));
+  const { port, lyssnar, stang: stangAlla } = await taPort(skapaSvar(val.filer, paket, jamforelse, dealer), [EGEN_DATOR, ...natet], val.port ? [val.port] : PORTAR);
   // Först när porten är tagen, annars dröjer ett fel om den. Går något inte att läsa säger givens adress det när sidan frågar.
   for (const kort of GIVAR) void jamforelse?.giv(kort).catch(() => {});
   return {

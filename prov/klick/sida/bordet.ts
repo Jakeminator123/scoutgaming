@@ -1,16 +1,18 @@
 // Scenen Bordet: det tomma bordet med vald filt och bakgrund, ritat av samma scen som spelaren får.
-// Korten och Paketfilmen startar härifrån, på samma bord.
+// Korten, Paketfilmen och Dealern startar härifrån, på samma bord.
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
-import { type Rityta, skapaUppspelare, type Uppspelarval } from '@scout/visning-scen3d';
+import { type Niva, type Rityta, skapaUppspelare, type Uppspelarval } from '@scout/visning-scen3d';
 import type { Bordsstart } from '../kontrakt.ts';
 import { ADRESSER } from './mall.ts';
 import { fonster, type Ritkontext } from './webbtyper.ts';
 
 /** Är ytan smalare än så här ritas bordet som på en telefon. */
 const SMAL_YTA = 600;
+
+const NIVAER: readonly Niva[] = ['dator', 'telefon', 'enkel'];
 
 function scenen(val: Readonly<Record<string, string>>): Uppspelarval['scen'] {
   const bord = BORDEN.find(({ id }) => id === val.filt) ?? BORDEN[0];
@@ -37,7 +39,8 @@ export async function startaBordet(yta: unknown, val: Readonly<Record<string, st
     yta: ritytan,
     scen: scenen(val),
     filer: { bord: ADRESSER.bordsfil },
-    niva: ritytan.clientWidth < SMAL_YTA ? 'telefon' : 'dator',
+    // Bara scenen Dealern har valet Läge.
+    niva: NIVAER.find((niva) => niva === val.lage) ?? (ritytan.clientWidth < SMAL_YTA ? 'telefon' : 'dator'),
     // Sidan visar varje fel som når fönstret.
     fel: (orsak) => fonster.reportError(new Error(orsak)),
   });
@@ -48,12 +51,14 @@ export async function startaBordet(yta: unknown, val: Readonly<Record<string, st
     throw fel;
   }
 
-  const { bytBord, bytBakgrund, lagg, film, vidPlatser, minne, stang } = uppspelare;
+  const { bytBord, bytBakgrund, lagg, film, docka, ritning, vidPlatser, minne, stang } = uppspelare;
   return {
     bytBord,
     bytBakgrund,
     lagg,
     film,
+    docka,
+    ritning,
     vidPlatser,
     minne,
     stang,
