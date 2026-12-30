@@ -1,0 +1,34 @@
+{
+  "filer": ["tjanster/dealerworker/steg.ts", "tjanster/dealerworker/steg.test.ts"],
+  "prov": { "fall": 14, "grona": 14, "roda": [] },
+  "korda_kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/prov.ts tjanster/dealerworker: 31 av 31 gröna på Windows, inget överhoppat. Mappens databasprov gick också här; CI är ändå beviset för dem",
+    "node --test steg.test.ts på Linux (WSL, Node 22.22, en tillfällig kopia av filerna): 14 av 14 gröna. Node 24 på Linux prövas först i CI"
+  ],
+  "provat_att_proven_faller": "Koden bröts på 26 sätt i tillfälliga kopior, aldrig i arbetskopian. 24 gav ett rött prov med namn, bland dem processgruppen, den hårda signalen efter 5 sekunder och resterna efter programmet på Linux, och taskkill utan /T på Windows. Ett brott, att fortsätta läsa indata åt ett program som är borta, gör att provfilen hänger tills körarens tidsgräns fäller den. Ett brott fällde inget: lyssnaren på stängt rör i mata var överflödig och togs bort.",
+  "avvikelser": [
+    "ut tar slut bara när programmet slutade med kod 0. Annars kastar den samma Stegfel. Då kan las aldrig ta ett halvt svar för ett helt, till exempel ge en halv film sitt namn. Planen säger det inte uttryckligen.",
+    "Slutar las läsa i förtid utan fel får programmet skriva klart, och resten kastas. Det räknas inte som ett fel.",
+    "På Windows pekar också USERPROFILE på jobbets mapp. Node fyller annars i datorns egen, och det är den Windows läser som hemmapp. Node lägger själv till namn som USERNAME och HOMEPATH på Windows. Det går inte att stänga av och är inga hemligheter.",
+    "En mapp som saknas ger startade_inte, inte saknas, fast systemet svarar likadant.",
+    "Rören stängs först när programmet är dött, inte samtidigt. Annars kan det hinna sluta själv, och då hittar Windows inte det som det har startat.",
+    "När programmet slutar dödas det som finns kvar i dess processgrupp på Linux, också efter ett lyckat steg.",
+    "lasGranser är också exporterad, för att provet ska nå läsningen av cgroup v1 och v2. Den läses bara i samma mapp.",
+    "14 prov i stället för 13: ett till för las som slutar i förtid."
+  ],
+  "till_hopsattningen": [
+    "Stegfel skapas med (program, skal, slutkod?, logg?). Texten är till exempel: ffmpeg slutade med ett fel (3).",
+    "slutkod är null när programmet dödades av en signal, till exempel när minnet tog slut. skal är då slutkod.",
+    "for_mycket_ut har tom logg.",
+    "korProgram väntar alltid in las. En las som väntar på något annat än ut, och som aldrig blir klar, håller kvar jobbet också efter tidsgränsen.",
+    "LAS-MIG.md i dealerworkern ägs av den andra delen och behöver raden om steg.ts."
+  ],
+  "till_ledaren": [
+    "Känd gräns på Windows: har programmet redan slutat men lämnat kvar ett eget, löskopplat program, så dör det inte. Väntan tar ändå slut vid tidsgränsen eller avbrottet. På Linux, där workern körs, dödas det direkt.",
+    "Känd gräns på Linux: ett program som själv byter processgrupp nås inte av signalen. Rören stängs ändå, så väntan tar slut."
+  ]
+}

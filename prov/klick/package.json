@@ -16,6 +16,7 @@
     "@scout/innehall-rorelser": "0.0.0",
     "@scout/prov-fixtur": "0.0.0",
     "@scout/visning-scen3d": "0.0.0",
+    "@scout/tjanster-dealerworker": "0.0.0",
     "@types/three": "0.180.0",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.1",

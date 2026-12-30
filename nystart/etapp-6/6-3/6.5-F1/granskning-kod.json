@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 4,
+      "fil": "tjanster/dealerworker/steg.ts:238 och 257",
+      "vad": "Trådgränsen slår aldrig till i en container med CPU-kvot, alltså just där den behövs. lasGranser tar karnor ur availableParallelism(). På Linux räknar den i Node 24 redan in cgroupens kvot. Med kvoten 1 blir karnor 1 och tradar 1, villkoret tradar < karnor är falskt och antalTradar ger null: ingen gräns. FFmpeg räknar inte kvoten utan ser värddatorns alla kärnor, och startar trådar för dem. Det är samma fel som förlagan byggdes för att stoppa: minnet tog slut mitt i steget på 1 kärna och 2 GB, den storlek som 6.4 planerar att börja med. Förlagan läste de synliga kärnorna ur Cpus_allowed_list just därför, och det har tappats. Provet i steg.test.ts skickar in karnor: 16 för hand och kan därför inte se felet.",
+      "bevis": "Kört på Ubuntu 24.04 (Node 22.22, libuv 1.51; Node 24 har libuv 1.52) i en egen cgroup med kvoten 1 kärna och 2 GB, på en dator med 16 kärnor. availableParallelism() gav 1, os.cpus().length 16, lasGranser() gav cpu \"100000 100000\", minne 2147483648 och karnor 1, och antalTradar() gav null. skrivFilm i samma cgroup gav en film där x264 har skrivit threads=24 lookahead_threads=4. Rätt svar är 1. Node 24 på Linux är inte körd.",
+      "forslag": "Finns ett tak ur kvot eller minne: ge alltid talet, Math.max(1, Math.min(...tak, karnor)), och ge null bara när inget tak finns. Rätta de två raderna i provet som väntar null med 2 kärnor, och lägg till fallet kvot 1, 2 GiB och karnor 1, som ska ge 1. Pröva gärna också att lasGranser och antalTradar tillsammans ger ett tal när kvoten finns och karnor redan är sänkt."
+    }
+  ]
+}

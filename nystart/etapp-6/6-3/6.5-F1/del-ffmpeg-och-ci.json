@@ -1,0 +1,63 @@
+{
+  "filer": [
+    "tjanster/dealerworker/film/ffmpeg.ts",
+    "tjanster/dealerworker/package.json",
+    "tjanster/dealerworker/LAS-MIG.md",
+    "prov/klick/startat/film/ffmpeg.test.ts",
+    "prov/klick/package.json",
+    "prov/klick/LAS-MIG.md",
+    "package-lock.json",
+    ".github/workflows/ci.yml",
+    "verktyg/ci.test.ts",
+    "verktyg/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 7,
+    "grona": 7,
+    "roda": [],
+    "kommandon": [
+      "npm run typer: slutkod 0",
+      "npm run lint: slutkod 0",
+      "npm run granser: slutkod 0",
+      "npm run form: slutkod 0",
+      "node verktyg/repo.ts: slutkod 0",
+      "node verktyg/prov.ts verktyg: 172 prov, 171 gröna, 0 röda, 1 överhoppat (commitprovet, som bara går i en PR)",
+      "node verktyg/prov.ts prov/klick/startat/film: 7 av 7 gröna med FFmpeg 9.0.1 på Windows",
+      "node --test prov/klick/startat/film/ffmpeg.test.ts med CI satt: 7 av 7 gröna på Ubuntu 24.04 med FFmpeg 7:6.1.1-3ubuntu5, samma version som i CI, men med Node 22",
+      "npm ci --dry-run: slutkod 0, låsfilen stämmer med package.json"
+    ],
+    "kan_falla": [
+      "Koden bröts tillfälligt och återställdes. Varje brott gav minst ett rött prov: en ruta fel i början, en ruta fel i slutet, utan listan över filformat, utan passthrough, filmen skriven direkt under sitt namn, utan städning, takten läst ur filhuvudet, ingen marginal för avrundade tider, utan vridning.",
+      "Versionen togs bort ur ci.yml: provet av jobbet klick-film föll.",
+      "Utan FFmpeg hoppas de 7 proven över med skälet. Utan FFmpeg men med CI satt blir alla 7 röda.",
+      "Trådflaggorna är provade med två trådar i båda versionerna. På datorn finns ingen kvot, så proven i sig använder dem inte."
+    ],
+    "inte_kort": "Hela npm run kontroll och databasproven. De lämnas till CI."
+  },
+  "avvikelser": [
+    "Jämn takt räknas ur varje rutas tid, inte ur filhuvudets två takter. I en MKV med ojämn takt är de två lika.",
+    "medRutor skalar till det mått som anroparen ger. Annars hade ett förväxlat mått gett rutor av rätt storlek med fel innehåll, utan fel.",
+    "skrivFilm skriver och märker färgen som BT.709, som förlagan i casino. Utan märkningen gissar webbläsaren och färgen skiftar.",
+    "Acquire::Retries=3 står också på apt-get install, inte bara på update.",
+    "@scout/tjanster-dealerworker står sist bland @scout-raderna i prov/klick, som uppdraget säger, och inte i bokstavsordning. Nästa npm install kan flytta raden."
+  ],
+  "till_hopsattningen": [
+    "tjanster/dealerworker/steg.ts är läst och inte ändrad.",
+    "Ändrade rader i delade filer:",
+    ".github/workflows/ci.yml: jobbet klick-film med två kommentarsrader, sist före slut, och ordet klick-film sist i needs.",
+    "verktyg/ci.test.ts: raden klick-film sist i TUNGA, listan INSTALLERAR efter den, INSTALLERAR[id] i jämförelsen av stegen, mappen i listan i provet om delarna, och mappen sist i KLICK.",
+    "package-lock.json: raden \"@scout/tjanster-dealerworker\": \"0.0.0\" under prov/klick.",
+    "prov/klick/package.json: samma rad.",
+    "tjanster/dealerworker/package.json: exports har dörren ./film/ffmpeg.",
+    "verktyg/LAS-MIG.md: raden klick-film i jobbtabellen, nio till tio jobb, sju till åtta tunga jobb, och FFmpeg i raden om prov.ts.",
+    "granser.json är orörd."
+  ],
+  "till_ledaren": [
+    "Programmet till PR-texten: FFmpeg 7:6.1.1-3ubuntu5, Ubuntus eget paket i 24.04, bara i jobbet klick-film. Ingen ny action, ingen miljövariabel och inget nytt npm-paket.",
+    "Versionen är låst på två ställen: i apt-get install i ci.yml, och ordagrant i verktyg/ci.test.ts. Tar Ubuntu bort versionen blir jobbet rött, och då byts den på båda ställena.",
+    "Tiden: omkring 90 sekunder för jobbet, varav 30 för installationen (skattat). Själva proven tog 6 till 8 sekunder på den här datorn (mätt). Jobbet går samtidigt med de andra, så hela körningen bör inte bli längre.",
+    "Installationen prövas först i CI på PR:en. Att källfilen går att läsa ensam och att versionen finns är läst på en Ubuntu 24.04, utan att något installerades.",
+    "FFmpeg installeras också när en PR bara ändrar dokument. Bara proven hoppas då över.",
+    "En film utan märkt färg läses som FFmpeg gissar. Visar sig färgen fel på en tagning i 6.5-1 behövs ett val i medRutor."
+  ]
+}

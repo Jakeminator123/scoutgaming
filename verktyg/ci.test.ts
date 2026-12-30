@@ -49,6 +49,14 @@ const TUNGA: Record<string, string> = {
   'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
   'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/2',
   'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/2',
+  'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
+};
+/** Program som ett tungt jobb installerar före proven, ordagrant. Versionen är låst, och bara Ubuntus egna källor läses. */
+const INSTALLERAR: Record<string, string> = {
+  'klick-film': `      - name: Installera FFmpeg
+        run: |
+          sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ffmpeg=7:6.1.1-3ubuntu5`,
 };
 
 test('de två obligatoriska checknamnen finns på exakt ett jobb var', () => {
@@ -109,7 +117,7 @@ for (const [id, kommando] of Object.entries(TUNGA)) {
     const [hamta, node, ...resten] = stegen(id);
     assert.match(hamta ?? '', TVA_COMMITS);
     assert.match(node ?? '', NODE);
-    assert.deepEqual(resten, ['      - run: npm ci', `      - run: ${GENVAG}${kommando}`]);
+    assert.deepEqual(resten, ['      - run: npm ci', ...(INSTALLERAR[id] ? [INSTALLERAR[id]] : []), `      - run: ${GENVAG}${kommando}`]);
   });
 }
 
@@ -132,7 +140,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
     if (delar.includes('hel')) assert.deepEqual(delar, ['hel'], grund);
     else assert.deepEqual(delar.toSorted(), delar.map((_, i) => `${i + 1}/${delar.length}`), grund);
   }
-  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/sidan']);
+  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
@@ -153,7 +161,7 @@ test('körarens längsta tid är kortare än taket för jobbet som kör den, med
 });
 
 // npm run kontroll kör inte proven i Chrome. Stryks klickjobben finns ingen annan som märker det.
-const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan'];
+const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan', 'prov/klick/startat/film'];
 
 // Jobbet kod hoppar över hela startat/, så en fil utanför jobbens mappar hade aldrig körts i CI.
 test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
