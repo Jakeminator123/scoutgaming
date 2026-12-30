@@ -35,7 +35,7 @@ async function rundaMedAskadare(bord: Provbord): Promise<void> {
   assert.equal((await bord.lage()).phase, 'round');
 }
 
-test('upprepa lägger tillbaka den förra rundans insatser på de egna platserna och aldrig på någon annans', async () => {
+test('upprepa ger den förra rundans insatser en gång, hur ofta den än skickas, på de egna platserna och aldrig på någon annans', async () => {
   const bord = nyttBord();
   await bord.anslut(ett, [2, 3]);
   await bord.anslut(tva, [4]);
@@ -52,10 +52,21 @@ test('upprepa lägger tillbaka den förra rundans insatser på de egna platserna
   const nytt = await bord.lage();
   assert.equal(nytt.phase, 'bets');
   assert.notEqual(nytt.windowId, avraknad.windowId);
-  const { snapshot, result } = await bord.skicka(ett, 'repeat', { windowId: nytt.windowId });
-  assert.deepEqual([snapshot.bets[2], snapshot.bets[3]], [{ main: 2500, pp: 0, tp: 0 }, { main: 1000, pp: 500, tp: 0 }]);
-  assert.equal(snapshot.bets[4]!.main, 0, 'aldrig någon annans plats');
-  assert.equal((result as { reserved: number }).reserved, 4000, 'upprepningen reserveras som en ny insats');
+  // Varje tryck har ett eget commandId, så kvittot skyddar inte: upprepa ska ersätta insatsen och aldrig lägga till.
+  const upprepa = async (nar: string): Promise<void> => {
+    const { snapshot, result } = await bord.skicka(ett, 'repeat', { windowId: nytt.windowId });
+    assert.deepEqual([snapshot.bets[2], snapshot.bets[3]], [{ main: 2500, pp: 0, tp: 0 }, { main: 1000, pp: 500, tp: 0 }], nar);
+    assert.equal(snapshot.bets[4]!.main, 0, 'aldrig någon annans plats');
+    assert.equal((result as { reserved: number }).reserved, 4000, `${nar}: reserveras som en ny insats`);
+    assert.deepEqual(bord.kontroll.reservations().map(({ amount }) => amount), [4000], `${nar}: en enda reservation`);
+  };
+  await upprepa('på tomma platser');
+  await upprepa('ett tryck till');
+  await bord.satsa(ett, 2, 500);
+  await bord.satsa(ett, 3, 500, { field: 'pp' });
+  const { snapshot: ovanpa } = await bord.satsa(ett, 3, 500, { field: 'tp' });
+  assert.deepEqual([ovanpa.bets[2], ovanpa.bets[3]], [{ main: 3000, pp: 0, tp: 0 }, { main: 1000, pp: 1000, tp: 500 }]);
+  await upprepa('ovanpå en större insats');
 });
 
 test('den som har lämnat kan sätta sig igen medan en annan hand spelas', async () => {
