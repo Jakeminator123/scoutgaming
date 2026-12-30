@@ -1,10 +1,10 @@
 # Etapp 6: studion
 
-**Läget 30 december:** 0 av 79 PR:er. Etapp 4 är 79 % och etapp 5 är 35 %. Våg 0 får börja nu. Studion är en egen app i en egen mapp, så den går att flytta ut.
+**Läget 30 december:** 2 av 79 PR:er (3 %), den klickbara visningen (6.7-0) och tre delar i utseendet (6.7-F1). Etapp 4 är 79 % och etapp 5 är 46 %. Våg 0 är igång: kön för studions jobb (6.4-F1 till F3), kontrakten för bolagets bord (6.1-F1 till F3), rörelseprovet (6.8-1), raderingen av filer (6.3-F2) och finlirets förarbeten (6.6-F1 och F3) byggs. Studion är en egen app i en egen mapp, så den går att flytta ut.
 
 **För ägaren, i ordning**
 
-1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Säg vad som är fult innan något byggs.
+1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Visningen finns nu på webben under `/visning/studio`. Rörelseprovet byggs. Säg vad som är fult innan de riktiga sidorna byggs.
 2. **När etapp 4 och 5 är inne:** du sätter ihop en scen, sparar den och lägger ut den till Scout och bolagen (stopp A).
 3. **Sedan:** du lämnar in en färdig docka, väljer, skriver direktiv och raderar på Korten. Direktiven står kvar när du byter rörelser, och valen flyttas med ett tryck. En dealer går att ta bort och en person att radera helt (stopp B).
 4. **Direkt efter:** beställ ett klipp, beställ en variant, bygg en dealer ur en färdig yta. En ny 3D-rörelse kommer ur en fil, ett annat kort eller finliret, aldrig ur en text.
@@ -16,13 +16,13 @@
 
 | Våg | PR | Det som syns | Väntar på |
 |---:|---|---|---|
-| **0** | 6.8-1 · 6.7-0 | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
-| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget |
-| 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 F10, PR 2 |
+| **0** | 6.8-1 (byggs) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
+| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
+| 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
 | 2 | 6.1-F5→6.1-1→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
 | 2 | (6.1-F3→6.2-F3 · 6.3-1)→6.3-2 · 6.3-F5 | Personer och samtycke. **Radera allt om en person** | 5.0 PR 4, 5.3 PR 1 |
 | 3 | 6.1-2→(6.1-3 · 6.1-4) | **Lägg ut (stopp A).** Bolaget väljer själv. Riktiga bilder på scenerna | 5.1 PR 5a, 5.3 PR 3a, hela etapp 4 steg 6 |
-| 3 | 6.2-F2 · 6.3-5 · 6.8-3 · 6.5-F2→F3 · 6.5-F4, F5 · 6.7-F2 | Filmdealer utan docka. Lista över tagningar med pris | 5.1 PR 4b, 5a, F15 |
+| 3 | 6.2-F2 · 6.3-5 · 6.8-3 · 6.5-F2→F3 · 6.5-F4, F5 · 6.7-F2 | Filmdealer utan docka. Lista över tagningar med pris | 5.1 PR 4b, 5a |
 | – | ***Grinden*** | En påhittad person är raderad i molnet. Först då tas en verklig persons filer emot | Ditt ja till dealerworkern. Du får frågan efter 6.3-2 |
 | 4 | 6.3-3→(6.3-4 · 6.4-1 · 6.7-10) | Lämna in en docka, godkänn den, gör klar rörelserna. Ta bort en dealer | Grinden, 5.1 F11, F16 |
 | 4 | 6.2-1→(6.2-2 · 6.2-3 · 6.2-4→6.2-5) | **Korten går att ändra. Din andra titt.** Direktiv, dra, radera, nytt paket | 6.1-2, 5.1 PR 5d |
@@ -71,7 +71,7 @@ Numren är frågans nummer i [målbilden](../MALBILD.md), avsnitt 14.
 
 | Nr | Fråga | Förval |
 |---:|---|---|
-| – | Vad är fulast i visningen, och är den snygg nog? | Bygget fortsätter tills du svarar |
+| – | Visningen, `/visning/studio`: Är ordningen rätt? Vad är för mycket? | Bygget fortsätter tills du svarar |
 | 15 | Efter B: stanna, eller fortsätta? | Fortsätta med beställa, variant och bygga en dealer |
 | 16 | Krävs en fil som bevis för samtycke? | Ja, till exempel ett foto av ett undertecknat papper |
 | 17 | Vem får säga ja till köp? | Bara ditt eget konto |

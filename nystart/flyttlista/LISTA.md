@@ -86,7 +86,7 @@ Var varje fil som bärs över hamnar, och i vilket steg. Skriven av [flyttkoll.m
 | `services/game/games/blackjack/shoe-proof.mjs` | `spel/blackjack/karna/skobevis.ts`, `grund/slump/kvitto.ts` | flytta | digest på rad 9 flyttas till kvitto.ts, eftersom revisionskedjan i grund/spelbord också läser den; nycklarnas ordning får inte ändras. |
 | `apps/admin/lib/rooms/room-limit-profiles.d.mts` | `spel/blackjack/kontrakt` | flytta | Går upp i den nya TypeScript-filen. |
 | `apps/admin/lib/rooms/room-limit-profiles.mjs` | `spel/blackjack/kontrakt` | flytta | Importen pekas mot granser.ts; nivåerna läses ur motorns gränser och kopieras aldrig. |
-| `packages/presentation/contracts/room-game-config.mjs` | `spel/blackjack/kontrakt/granser.ts`, `spel/blackjack/kontrakt/tider.ts` | bind om | Bara rad 1-14 följer med; lead_ms och card_ms saknas i filen och får provtal till etapp 5. |
+| `packages/presentation/contracts/room-game-config.mjs` | `spel/blackjack/kontrakt/granser.ts`, `spel/blackjack/kontrakt/tider.ts` | bind om | Bara rad 1-14 följer med; lead_ms och card_ms saknas i filen. De fick provtal i etapp 4 och räknade tal i 5.1 F8. |
 | `test/blackjack/blackjack-core.mjs` | `spel/blackjack/prov` | flytta | Bara importerna ändras. |
 | `test/blackjack/blackjack-sidebets.mjs` | `spel/blackjack/prov` | flytta | Läser gränserna ur kontrakt/granser.ts, som kommer i samma steg. |
 | `test/blackjack/fuzz-blackjack.mjs` | `spel/blackjack/prov` | bind om | Byt NativeRound (rad 17) mot kärnans funktioner och en liten plånboksmodell; behåll frö och 3 000 rundor. |

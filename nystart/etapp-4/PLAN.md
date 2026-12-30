@@ -16,7 +16,7 @@
 | **3 Plånboken** (`grund/planbok`) | 15 | På `main` (#1364). |
 | **4 del 0 och A till C** (konton, `grund/konton`) | 8 av 15 | På `main` (#1359). |
 | **4 del D och E** (bolagen) | 7 av 15 | På `main` (#1369). |
-| **5 del C till F** (publiceringen, `grund/publicering`) | 10 av 15 | På `main` (#1383), med databasfilerna `030` och `032`. |
+| **5 del C till F** (publiceringen, `grund/publicering`) | 10 av 15 | På `main` (#1383), med databasfilerna `030` och `032`. Uppföljningen med svensk namnordning i lobbyn och hos chefen är också inne (#1395). |
 | **6 Spelbordet** | 15 | Byggs ovanpå publiceringen, i en arbetskopia. |
 | Resten av **7** | 6 av 10 | Inte påbörjat. |
 

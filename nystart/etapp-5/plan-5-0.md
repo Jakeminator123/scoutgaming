@@ -4,7 +4,7 @@
 
 > **[dorrar-5.md](dorrar-5.md) gäller före den här planen.** Texten är rättad mot de tre andra förplanerna i etapp 5 och mot etapp 4:s `dorrar.md`, som den såg ut 29 december 2026 klockan 21.44.
 
-F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b ligger på `main` (30 december), också bolagets provkonto. PR 3a byggs, och sedan PR 4. Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
+F1, PR 1, PR 6a, F2, PR 6b, PR 2 och PR 2b ligger på `main` (30 december), också bolagets provkonto. PR 3a och PR 4 byggs, och PR 4 går in efter 3a. Inget annat är byggt eller kört. Tal är märkta **mätt**, **räknat** (ur filerna) eller **skattat**. "Gamla koden" är facit på `09a3002b`. Rättad efter tre granskningar 29 december; `slut-5.json` säger vad som ändrades och varför.
 
 ## 1. Vad delen levererar, och vad ägaren kan se och klicka på när den är klar
 

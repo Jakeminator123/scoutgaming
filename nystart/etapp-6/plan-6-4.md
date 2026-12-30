@@ -24,7 +24,7 @@
 
 | Leverans | Ägaren ser | Ägaren klickar på |
 |---|---|---|
-| Klickbar visning (6.7-0) | Kartans högerruta i alla lägen och *Skapa dealer* med påhittade uppgifter, på webbens visning | Allt går att trycka på, inget sparas |
+| Klickbar visning (6.7-0) | Kartans högerruta i alla lägen och *Skapa dealer* med påhittade uppgifter, på webbens visning (`/visning/studio`, inne) | Allt går att trycka på, inget sparas |
 | Dealrarna i biblioteket (6.7-10) | Ett kort per dealer med bild och läge | *Ta ur listan*: spelen fortsätter. *Radera dealern*: låst med spelens namn så länge något använder den |
 | Studions första sida | Två stora kort, *Skapa dealer* och *Studion*. Under dem det senaste arbetet med bild | Ett kort, eller *Fortsätt* |
 | 6.6 Finlir | Dealern i 3D vid bordet, en tidslinje och tre val: *Hand*, *Blick*, *Armbåge* | Drar handen eller blickpunkten, *Ångra*, *Spela*, *Jämför med förut*, *Spara som ny variant* |
@@ -259,11 +259,11 @@ Ordningen är alltid bolag, person, dealer, bygge, köptak, jobb.
 | `grund-konton` | `skyddad(app, { slag, yta, vy, ratt, sok?, indata?, storst? }, gor)`, `provaSida`, `filsvar` | Alla rutter och sidor | Finns |
 | `grund-filer` | `bestallTillstand(tx, { slag, personId, sha256, bytes, contentType, skapadAv, nu })`, `slutforUppladdning(tx, { tillstandId, skapadAv, prov, nu })`, `lasFil`, `registreraFil` | Underlag, ytor, resultat | Finns. Arbetet före transaktionen är 6.1-F2, och uppladdningen 6.3-F5 |
 | `innehall-rorelser` | `provaRorelse(v)`, `flyttaKort(kalla, mal, matt)`, `baklanges(kalla, ny)` | Finlir | Finns |
-| `innehall-rorelser` | `lasSpar`, paketets lista och grafen | Finlir | F14 finns. 5.1 F15 byggs |
+| `innehall-rorelser` | `lasSpar`, paketets lista och grafen | Finlir | Finns (5.1 F14 och F15) |
 | `innehall-rigg/figur` | `loadFigure`, `poseOfFrame`, `figure.measure()` | Finlir, granska | Finns |
 | `innehall-rigg/kontroll` | `kontrolleraLeder(data)`, `kontrolleraHud(data)` | Dockbyggets slutprov | Finns |
-| `innehall/rigg/baka.ts` | Bakar en rörelse på en docka | Justerad variant | 5.1 F10, som byggs |
-| `innehall/dockor/latt.ts` | De två lätta varianterna | Dockbyggets sista steg | 5.1 F10 |
+| `innehall/rigg/baka.ts` | Bakar en rörelse på en docka | Justerad variant | Finns (5.1 F10) |
+| `innehall/dockor/latt.ts` | De två lätta varianterna | Dockbyggets sista steg | Finns (5.1 F10) |
 | `visning-scen3d` | `skapaUppspelare(val)`, i dag med bord, bakgrund och kort (läst) | Finlir, granska | Dealern kommer med 5.1 PR 2 |
 | `visning-scen3d` | `valjare.ts` med frivilliga vikter | Stämningen | 5.1 PR 6a |
 | `grund/jobb` | `bestall`, `koa`, `lasJobb`, `begarAvbrott`, `planera`, `godkannKop` | Alla tre jobben | 6.4-F2 och F5 |
@@ -355,7 +355,7 @@ Alla radtal är skattade och räknar prov. Flyttad Python räknas för sig.
 
 | Ordning | PR | Vad som syns | Väntar på | Samtidigt med | Rader |
 |---:|---|---|---|---|---:|
-| 0 | 6.7-0 | **Klickbar visning** av kartans högerruta och *Skapa dealer*, i `ytor/webb/app/visning/studio`. Stryks när de riktiga sidorna finns | Inget. Visningen är inne. **Får börja nu, först av allt** ihop med 6.8-1 | allt | 500 |
+| 0 | 6.7-0 | **Klickbar visning** av kartans högerruta och *Skapa dealer*, i `ytor/webb/app/visning/studio`. Stryks när de riktiga sidorna finns | **Inne (#1391).** Ligger ute under `/visning/studio` | allt | 500 |
 | 1 | 6.7-8 | Studions första sida och menyn för de två avdelningarna. Ingen annan leverans skriver första sidan | 6.1-1 | allt | 400 |
 | 1b | 6.7-10 | **Dealrarna i biblioteket**, *Ta ur listan* och *Radera dealern* | 6.1-1, 6.2-F3, 6.3-F4, 6.3-3 | allt | 600 |
 | 2 | 6.6-1 | **Finlir, titta och prova:** dra hand och blick, ångra, spela med grannarna, jämför. Inget sparas | 5.1 PR 5e, 6.6-F2, 6.6-F3 | 6.7-1 | 950 |

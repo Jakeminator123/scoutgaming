@@ -89,7 +89,7 @@ Antalen gäller games vid frysningen, före rörelsepaketet (räknat). Maskinen 
 | Händelse | Nivå | Klipp i games | Klipp i standarden | Krävs |
 |---|---:|---:|---:|---:|
 | Vila: 17 slingor, 1 övergång | 1 | 18 | 18 | 18 |
-| Till skon, dra kort, hem till vila | 1 | 3 | 3 | 3 |
+| Till skon, dra kort, hem till vila | 1 | 3 | 3 | 2 |
 | Kort till spelare, **från skon till skon** | 1 | **0** | 49 | 49 |
 | Kort till spelare, överlapp: nästa kort dras samtidigt | 1 | 49 | 14 (kort 1 och 2) | – |
 | Dealerns kort 1 och 2 | 1 | 2 | 2 | 2 |
@@ -100,9 +100,9 @@ Antalen gäller games vid frysningen, före rörelsepaketet (räknat). Maskinen 
 | Insamling, ett svep i nio delar | 2 | 9 | 9 | 9 |
 | Svep, erbjud försäkring, titta, sjunk ner, peka på plats 1–7 | 3 | 11 | 11 | – |
 | Försäkring och marker, ut och in | 3 | 28 | 28 | – |
-| **Summa** | | **175** | **189** | **87** |
+| **Summa** | | **175** | **189** | **86** |
 
-- **Vid frysningen är kravet 87 klipp på 72 klippkort**, som förut. Det nya är att de 49 korten slutar vid skon. En filmad dealer klarar kravet med 73 klipp: tre viloslingor räcker, och de andra 14 är varianter.
+- **Vid frysningen är kravet 86 klipp på 71 klippkort.** Det var 87 och 72 tills 5.1 F15b (30 december): vägen från skon hem till vilan krävs inte, eftersom handen kommer hem i slutet av andra klipp. Det nya är att de 49 korten slutar vid skon. En filmad dealer klarar kravet med 72 klipp: tre viloslingor räcker, och de andra 14 är varianter.
 - **Därför måste vägen hem in.** Motorn ger ett kort i taget när spelaren tar kort (gamla: services/game/games/blackjack/round.mjs:192-211). Då får inget nytt kort ligga i handen medan dealern väntar.
 - **Games vet om det:** "Saknas besked går dealern till redo vid skon" (games: rorelser/README.md:29). Banken har 89 hela givar från skon till skon (räknat), men de lägger kortet på casinos platser. Rörelsepaketet har vägen hem på games platser, för varje givet kort till hand 1 och 2.
 - **Överlapp är ett snabbspår, inget krav.** Det väljs när nästa kort är säkert och sparar 0,8 s per kort: cirka 11 s vid fullt bord, knappt 2 s för en spelare (räknat). Utan det tar fullt bord cirka 34 s (räknat). Förslaget om högst 25 s (malbild/scenytan.md:140) gäller dealrar med överlapp.

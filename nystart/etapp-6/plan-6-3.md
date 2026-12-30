@@ -212,7 +212,7 @@ Workern får lägga till klipp för att de ska komma in även om fliken stängs.
 | `grund-konton` | `skyddad(app, krav, gor)`, rätterna `innehall.skriva` och `jobb.kopa` | Rutterna | Finns |
 | `innehall-rorelser/harled` | `flyttaKort(kalla, mal, matt)`, `baklanges(kalla, ny)` | Fler kort ur film | Finns |
 | `innehall-bord/geometri`, `/platser`, `/matt` | `tillBild(punkt, kamera)`, `kortHorn(lage)`, `kortplats(id)`, `PLATSVERSION`, `MATT` | Projektionen | Finns |
-| `innehall-rorelser` | Listan och `lasSpar` (5.1 F14), graf, vägar och täckning (5.1 F15) | Snitt, spår och tagningsplan | F14 finns. F15 byggs |
+| `innehall-rorelser` | Listan och `lasSpar` (5.1 F14), graf, vägar och täckning (5.1 F15) | Snitt, spår och tagningsplan | Finns |
 | `innehall-filmklipp` | `format`, `kontroll`, `kortspar`, `lagring` (5.1 PR 4b och 5a) | Klippets format och inläggning | Planerat |
 | `visning-scen3d` | Filmspelaren med mask (5.1 PR 4a och 4b) | Förhandsvisning och skarven | Planerat |
 
