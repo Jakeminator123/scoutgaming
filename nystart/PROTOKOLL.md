@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 30 december 2026, vid commit `b865fb1c4`: 50 % totalt på `main` (skattning). Etapp 0 till 3 är klara. Etapp 4 och 5 byggs samtidigt i egna arbetskopior. Av kärnan ligger 62 % på `main`: databasen (steg 1), slumpen och spelkärnan (steg 2), plånboken (steg 3), konton (första delen av steg 4), filerna (första delen av steg 5) och skelettet, signeringen och realtidskanalen (steg 7 del 0a, B och C). Bolagen (resten av steg 4) och spelbordet (steg 6, mot minneslagret) byggs i arbetskopior. Av ytorna ligger 11 av 58 PR:er på `main` (19 %): beroendena för scenen i 3D, för den lätta dockan, för utseendet och för dialog, rullista och tips, provsidan, utseendet med entrén, gränserna för scenen och dealerworkern, måtten för bord och scen, visningen av chefens och studions sidor med dialog, rullista och kvitto, och bordet i 3D på provsidan. Korten på provsidan (5.1 PR 2b) och sidorna med vakten (5.0 PR 2 och 2b) byggs. Den nya entrén är startsidan i produktionen, och utrullningen är grön. Före etapp 6 är tre underlag klara och införda: studion och korten, klippmetoden, och den enklare kopplingen mellan scen och bolag. Ägaren svarade 30 december på sju frågor, se Beslut.**
+**Läge 30 december 2026, vid commit `b865fb1c4`: 50 % totalt på `main` (skattning). Etapp 0 till 3 är klara. Etapp 4 och 5 byggs samtidigt i egna arbetskopior. Av kärnan ligger 62 % på `main`: databasen (steg 1), slumpen och spelkärnan (steg 2), plånboken (steg 3), konton (första delen av steg 4), filerna (första delen av steg 5) och skelettet, signeringen och realtidskanalen (steg 7 del 0a, B och C). Bolagen (resten av steg 4) och spelbordet (steg 6, mot minneslagret) byggs i arbetskopior. Av ytorna ligger 11 av 58 PR:er på `main` (19 %): beroendena för scenen i 3D, för den lätta dockan, för utseendet och för dialog, rullista och tips, provsidan, utseendet med entrén, gränserna för scenen och dealerworkern, måtten för bord och scen, visningen av chefens och studions sidor med dialog, rullista och kvitto, och bordet i 3D på provsidan. Korten på provsidan (5.1 PR 2b) och sidorna med vakten och startprogrammet (5.0 PR 2 och 2b) byggs. Den nya entrén är startsidan i produktionen, och utrullningen är grön. Före etapp 6 är tre underlag klara och införda: studion och korten, klippmetoden, och den enklare kopplingen mellan scen och bolag. Ägaren svarade 30 december på sju frågor, se Beslut.**
 
 ## Läge
 
@@ -22,7 +22,7 @@ Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger kl
 
 - **Etapp 4 räknas i steg.** Steg 1 till 6 väger 15 var (databas, spelkärna, plånbok, konton och bolag, publicering och filer, spelbord), och steg 7 (kanal och utrullning) väger 10. Inne är steg 1, steg 2, steg 3, konton i steg 4, som räknas som 8 av stegets 15, filerna i steg 5, som räknas som 5 av stegets 15, och steg 7 del 0a, B och C, som räknas som 4 av stegets 10: 15 + 15 + 15 + 8 + 5 + 4 = 62 %.
 - **Etapp 5 räknas i PR:er.** 11 av 58 är inne, 19 %.
-- **Byggt men inte inne räknas inte.** Bolagen (steg 4) och spelbordet (steg 6) i etapp 4 byggs i arbetskopior, och korten på provsidan (5.1 PR 2b) och sidorna med vakten (5.0 PR 2 och 2b) likaså.
+- **Byggt men inte inne räknas inte.** Bolagen (steg 4) och spelbordet (steg 6) i etapp 4 byggs i arbetskopior, och korten på provsidan (5.1 PR 2b) och sidorna med vakten och startprogrammet (5.0 PR 2 och 2b) likaså.
 
 ## Reglage
 
@@ -309,9 +309,13 @@ Ledarens avgöranden efter flyttlistan:
 | 1, databasen | På `main` (#1344) |
 | 2, slump och spelkärna | På `main` (#1352) |
 | 7 del 0a, B och C, skelettet, signeringen och realtidskanalen | På `main` (#1349): `grund/ingress`, `tjanster/realtidskanal` och `verktyg/utrullning.ts` |
-| 3, 4 och 5 | Byggs i arbetskopior |
+| 3, plånboken | På `main` (#1364) |
+| 4, konton (del 0 och A till C) | På `main` (#1359) |
+| 5, filerna (start, A och B) | På `main` (#1356) |
+| Databasfil `003`, det låsta är fast | På `main` (#1361) |
+| 4, bolagen (del D och E), och 6, spelbordet | Byggs i arbetskopior |
 
-**5. Ytorna in.** Inloggning med rollval, entré, lobby och spelbord med casinos utseende, sedan spelbolagets yta och chefens översikt. En yta i taget, grupperad efter ansvar. Läge 30 december: 11 av 58 PR:er på `main` (19 %). Inne är beroendena för scenen i 3D, för den lätta dockan, för utseendet och för dialog, rullista och tips (5.0 F2), provsidan (5.1 F3), utseendet med entrén (5.0 leverans 1), gränserna för scenen och dealerworkern (5.1 F4), måtten (5.1 F9), visningen (5.0 leverans 6a och 6b) och bordet på provsidan (5.1 PR 1). Korten på provsidan (5.1 PR 2b) och sidorna med vakten (5.0 PR 2 och 2b) byggs. Den nya entrén är startsidan i produktionen.
+**5. Ytorna in.** Inloggning med rollval, entré, lobby och spelbord med casinos utseende, sedan spelbolagets yta och chefens översikt. En yta i taget, grupperad efter ansvar. Läge 30 december: 11 av 58 PR:er på `main` (19 %). Inne är beroendena för scenen i 3D, för den lätta dockan, för utseendet och för dialog, rullista och tips (5.0 F2), provsidan (5.1 F3), utseendet med entrén (5.0 leverans 1), gränserna för scenen och dealerworkern (5.1 F4), måtten (5.1 F9), visningen (5.0 leverans 6a och 6b) och bordet på provsidan (5.1 PR 1). Korten på provsidan (5.1 PR 2b) och sidorna med vakten och startprogrammet (5.0 PR 2 och 2b) byggs. Den nya entrén är startsidan i produktionen.
 
 **6. Studion.** Utvecklarens yta byggs från games och casinos grå studio: input, GLB-docka, rigg, rörelser, val av bord och bakgrund, sparad konfiguration och publicering som spel.
 

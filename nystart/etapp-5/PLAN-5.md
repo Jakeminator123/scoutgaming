@@ -61,7 +61,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 6 | `provaRegler` först, i en egen liten PR | **Inget spel går att lägga ut förrän hela steg 6 är klart** |
 | 6 | Bord också åt spel som redan är utlagda | Demospelen får läggas ut på nytt |
 
-Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2 och de delarna av steg 7 på `main`, och steg 3, 4 och 5 byggs. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
+Signeringen ur steg 7 (del B) är inne på `main` (30 december), så inloggningen väntar inte på spelservern. Av etapp 4 ligger steg 1, steg 2, steg 3, konton i steg 4, filerna i steg 5 och de delarna av steg 7 på `main`. Bolagen och spelbordet byggs, och publiceringen återstår. Tre mindre saker till står i [dorrar-5.md](dorrar-5.md), del 2.
 
 ## De fem största riskerna
 

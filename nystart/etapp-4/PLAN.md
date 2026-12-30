@@ -67,17 +67,22 @@ Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje r
 
 | Från | Till | Vad |
 |---|---|---|
-| Steg 3 | Steg 6 | Tillträdet till ett bord prövar spelarens valuta mot spelets före första insatsen, med ett prov som faller utan prövningen. |
-| Steg 3 | Steg 6 | Alla spelare i en runda avräknas i samma transaktion, och bokföringen kontrolleras efter varje databasprov. |
-| Steg 3 | Etapp 7 | `insats_utan_avrakning` syns i bordets senaste runda först när någon annan i rundan är avräknad, när nästa runda drar sin första insats eller efter ett dygn. Larmet ställs efter det. |
-| Steg 4 konton | Steg 4 bolag | Rollen `chief` har rätten `konto.bjud_in` fast bara `admin` går att bjuda in. En roll ska aldrig ha en rätt den inte kan använda. |
+| Steg 3 | Steg 6 och 7 | Tillträdet (steg 7) prövar spelarens valuta mot spelets före första insatsen, och steg 6 har ett prov av det. Plånboken prövar inte valutan när insatsen dras, så utan prövningen faller avräkningen på `settlements_game_currency`. |
+| Steg 3 | Steg 6 | Alla spelare i en runda avräknas i samma transaktion, och steg 6 behåller den egna frågan i N21. Annars ger `kontrolleraBocker` fel mitt i en runda. |
+| Steg 3 | Etapp 7 | Står spelservern still mer än ett dygn mitt i en runda ger `kontrolleraBocker` slaget `insats_utan_avrakning` tills rundan är avräknad. Det är avsiktligt, och larmet ställs efter det. |
+| Steg 4 konton | Före utdelningen av `chief` | `chief` har rätten `konto.bjud_in`, och den enda roll som går att bjuda in är `admin`. En chief kan alltså skapa en administratör. I dag delas rollen inte ut. |
 | Steg 4 konton | Steg 4 bolag | En stulen session kan fördröja sin egen återkallelse (allvar 2). Mäts igen när bolagens kommandon finns. |
 | Steg 4 konton | Etapp 5 (5.0 PR 2) | `klientadress` ger plattformens egen adress, aldrig första värdet i en rå `x-forwarded-for`. |
 | Steg 4 konton | Etapp 5 (5.0 PR 3b) | `begarNyttLosenord` svarar långsammare när kontot finns, eftersom svaret väntar på mejlet (allvar 2). |
-| Steg 4 konton | Steg 6 och 7 | `lasOmAktor` anropas inte efter en sparpunkt i samma transaktion. Steg 7 städar gamla rader i `identity.sessions`. |
-| Steg 5 filer | Steg 5 publicering | `provaScen` körs efter skrivningen, i samma transaktion. En enda part delar ut `bake_version`. |
+| Steg 4 konton | Etapp 5 | En rutt som skickar mejl efter commit fångar själv ett fel och svarar att ändringen är sparad. Annars blir svaret 503 fast ändringen finns. |
+| Steg 4 konton | Steg 6 | `lasOmAktor` anropas inte efter en sparpunkt som kan rullas tillbaka. |
+| Steg 4 konton | Steg 7 | Utgångna rader i `identity.sessions` städas. |
+| Steg 5 filer | PR:en med `@vercel/blob` | Översättningen till `BlobKlient` har fasta inställningar. De står i `steg-5-filer/del-lagret.json`. |
+| Steg 5 filer | Etapp 5 | `lamnaUt` jämför webbläsarens ursprung med adressen i begäran. Bakom en omskrivning ger rutten en `Request` med den yttre adressen, annars blir svaret 403. |
+| Steg 5 filer | Etapp 6 steg 3 | En fil som laddades upp men aldrig registrerades syns bara i `studio.upload_permits`. Raderingen av en person läser också de raderna, och det behöver en ny funktion i dörren. Ett tillstånd som gavs före raderingen väntas in eller nekas. |
+| Databasfil `003` | Etapp 5 (`provaScen`, 5.1 PR 3a och 5a) | Databasen prövar inte innehållet i en scen. `provaScen` läser det efter skrivningen, i samma transaktion, och rullar tillbaka om något saknas. |
 | Databasfil `003` | Egen lapp | En fil som en låst scen visar kan falla ur `studio.scene_files`. Installationsplanen upptäcker inte en borttagen trigger för `scene_locks_*`. |
-| Databasfil `003` | Etapp 5 F6 | En scen av slaget stillbild har tomt schema och tom bakning, och det ska gå ihop med låsen. |
+| Databasfil `003` | Etapp 5 F6 | En scen av slaget stillbild har tomt schema och tom bakning. Det ska gå ihop med låsen och med `scene_bake_exists`, som kräver att bakningen finns. |
 
 ## De fem största riskerna
 
@@ -89,7 +94,7 @@ Skattningar, 1 till 5.
 | 2 | Spelaren får ett fel fast insatsen är lagd, och klienten lägger den en gång till. | 3 | 5 | Samma `commandId` ger det sparade svaret. Provet finns i steg 7, och kravet på klienten går till etapp 5. |
 | 3 | En rutt glömmer att pröva vem som frågar. Då kan ett annat bolags pengar synas. | 3 | 5 | Läsningarna kräver ett bevis som bara prövningen ger. En skrivning utan omläsning rullas tillbaka. En ny funktion utan nekat prov fäller provet. |
 | 4 | Det globala låset finns kvar till steg 8 och döljer att ett finare lås saknas. | 4 | 4 | Proven av lås körs också utan det globala låset och ska ses falla. |
-| 5 | Steg 3, 4 och 5 började byggas mot steg 1:s arbetskopia, innan steg 1 var inne. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. |
+| 5 | Bolagen och spelbordet byggs i arbetskopior medan `main` går vidare, och spelbordet byggs innan publiceringen finns. Det som byggs kan skilja sig från `main`. | 2 | 3 | Varje gren läggs om på `main` före sin PR, och `npm run kontroll` körs om på den riktiga sammanslagningen. Publiceringens typer ligger i en enda fil i spelbordet och byts mot importer före PR:en. |
 
 ## Det ledaren måste avgöra
 
@@ -112,4 +117,4 @@ Skattningar, 1 till 5.
 - **Bolaget får läsa skobeviset för sina egna bord** (ledaren 29 december), genom ytan `operator` i kanalens krav. Det byggs i etapp 5 (5.3 PR 7), med ett prov att ett annat bolags bord nekas. Etapp 4 bygger rutten för chefen.
 - **Påfyllningen av demokronor behåller dagens regel i etapp 4** (ledaren 29 december). En gräns på antalet tas upp med ägaren när bordet går att spela.
 
-**Ledaren gör också:** starten för varje steg, databasfil `003`, och en avstämning mot skyddsnätet före varje merge.
+**Ledaren gör också:** starten för varje steg och en avstämning mot skyddsnätet före varje merge. Databasfil `003` är inne (#1361).
