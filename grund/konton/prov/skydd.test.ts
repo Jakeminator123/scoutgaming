@@ -275,6 +275,24 @@ test('kravet på en rutt är låst när den är skapad', async (t) => {
   }
 });
 
+test('bara en öppen läsande rutt får svara på varje värd', async (t) => {
+  const { app, loggaIn } = await varld(t);
+  const kaka = await loggaIn(CHEF);
+  const annan = (rutt: Rutt, metod = 'GET'): Promise<Response> =>
+    rutt(new Request('http://127.0.0.1:3000/api/prov', { method: metod, headers: { cookie: kaka } }), { params: Promise.resolve({}) });
+  const vanlig = oppen(app, { slag: 'las' }, async () => OK);
+  const overallt = oppen(app, { slag: 'las', varjeVard: true }, async () => OK);
+  assert.deepEqual(await nej(await annan(vanlig)), [403, 'nekad']);
+  assert.equal((await annan(overallt)).status, 200);
+  assert.deepEqual(await nej(await annan(overallt, 'POST')), [405, 'fel_metod']);
+  // Valet går aldrig att ge en skrivning eller en rutt med aktör. Ett sådant krav är ett fel i koden.
+  type Oppet = Parameters<typeof oppen>[1];
+  for (const fel of [{ slag: 'skriv', varjeVard: true }, { slag: 'las', varjeVard: false }, { slag: 'las', varjeVard: 'ja' }]) {
+    assert.throws(() => oppen(app, fel as unknown as Oppet, async () => OK), /varje värd/, JSON.stringify(fel));
+  }
+  assert.throws(() => skyddad(app, { ...LAS, varjeVard: true } as unknown as Krav<'scout', undefined>, async () => OK), /varje värd/);
+});
+
 // Kroppen --------------------------------------------------------------------------------------------------------
 
 test('kroppen är ett JSON-objekt i strikt UTF-8 under taket, och den läses först när aktören är prövad', async (t) => {

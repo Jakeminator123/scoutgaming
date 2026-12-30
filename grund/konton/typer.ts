@@ -78,6 +78,12 @@ export type Oppetkrav<I> = {
   /** Byte. 64 KB om inget sägs. */
   storst?: number;
 };
+/**
+ * Bara oppen() tar valet, och bara för en läsande rutt. Rutten svarar då på varje värd: värd och ursprung prövas inte.
+ * Det är till för hälsan, som ska svara också när appens egen adress saknas eller är fel. En sådan rutt läser ingen kaka
+ * och svarar aldrig med något hemligt.
+ */
+export type Oppenval = { varjeVard?: true };
 /** Taket räknas innan transaktionen öppnas. */
 export type Krav<Y extends Yta, I> = Oppetkrav<I> & { tak?: 'inbjudan' } & Ytkrav<Y>;
 export type Sidkrav<Y extends Yta> = Ytkrav<Y>;
@@ -166,6 +172,8 @@ export type Begaranskrav = {
   sok?: readonly string[];
   /** Kräver eget origin också för en läsning. */
   egetUrsprung?: boolean;
+  /** Värd och ursprung prövas inte. Bara för en läsning, se Oppenval. */
+  varjeVard?: boolean;
 };
 export type Inloggningskonto = {
   readonly id: string;

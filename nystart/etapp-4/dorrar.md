@@ -470,8 +470,10 @@ export type Rutt = (begaran: Request, sammanhang: { params: Promise<Record<strin
 /** Returnerar gor en funktion körs den efter commit och ger svaret. Så går mejl. */
 export function skyddad<Y extends Yta, I = undefined>(app: App, krav: Krav<Y, I>,
   gor: (a: Anrop<AktorFor<Y>, I>) => Promise<Svar | (() => Promise<Svar>)>): Rutt;
+/** varjeVard: en läsande rutt svarar på varje värd, och värd och ursprung prövas inte. Bara för hälsan, som läser
+ *  ingen kaka och inte svarar med något hemligt. skyddad() tar aldrig valet. */
 export function oppen<I = undefined>(app: App, krav: { slag: 'las' | 'skriv'; sok?: readonly string[];
-  indata?: (ra: unknown) => I | null; storst?: number }, gor: (a: { indata: I; sok: URLSearchParams;
+  indata?: (ra: unknown) => I | null; storst?: number; varjeVard?: true }, gor: (a: { indata: I; sok: URLSearchParams;
   delar: Readonly<Record<string, string>>; begaran: Request; nu: Date }) => Promise<Svar>): Rutt;
 /** Med las hämtas sidans data i samma ögonblicksbild som prövningen. tx är den läsande transaktionen. */
 export function provaSida<Y extends Yta, T = undefined>(app: App, krav: { yta: Y; vy?: Vy }, sida: { huvuden: Headers; vag: string },

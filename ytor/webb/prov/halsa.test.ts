@@ -17,10 +17,21 @@ test('utan inställningar svarar hälsan 200, och namnen står bara i loggen', a
   assert.equal((await fraga('?visa=allt')).status, 400);
 });
 
-test('på en annan adress än webbens egen blir svaret 403, utan att säga vad som saknas', async () => {
-  const svar = await fraga('', '127.0.0.1:3000');
-  assert.equal(svar.status, 403);
-  assert.deepEqual(Object.keys(await svar.json()), ['kod', 'begaran']);
+test('hälsan svarar på varje adress, också en som webben inte känner till, och säger inte vad som saknas', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  for (const vard of ['127.0.0.1:3000', 'forhandsbygge.exempel.invalid']) {
+    const svar = await fraga('', vard);
+    assert.equal(svar.status, 200, vard);
+    assert.deepEqual(await svar.json(), { tjanst: 'webb', version: '0.0.0', commit: null, klar: false }, vard);
+  }
+  // Resten av prövningen gäller som förut: okända sökfrågor och en hämtning från en annan sajt.
+  assert.equal((await fraga('?visa=allt', '127.0.0.1:3000')).status, 400);
+  const annan = await GET(
+    new Request('http://127.0.0.1:3000/api/halsa', { headers: { 'sec-fetch-site': 'cross-site' } }),
+    { params: Promise.resolve({}) },
+  );
+  assert.equal(annan.status, 403);
+  assert.deepEqual(Object.keys(await annan.json()), ['kod', 'begaran']);
 });
 
 test('med allt på plats är den klar och säger vilken commit den är', async () => {

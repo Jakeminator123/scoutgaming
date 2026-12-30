@@ -17,7 +17,9 @@ import { kravTomKropp, lasKropp } from './kropp.ts';
 import { scoutHarRatt, type Yta } from './roller.ts';
 import { lasAktor } from './session.ts';
 import { felsvar, sakert, somResponse } from './svar.ts';
-import type { Aktor, AktorFor, Anrop, App, Appinre, Krav, Oppetanrop, Oppetkrav, Rutt, Sidkrav, Sidutfall, Svar } from './typer.ts';
+import type {
+  Aktor, AktorFor, Anrop, App, Appinre, Krav, Oppenval, Oppetanrop, Oppetkrav, Rutt, Sidkrav, Sidutfall, Svar,
+} from './typer.ts';
 
 const STORSTA_KROPP = 64 * 1024;
 
@@ -35,13 +37,17 @@ class Nekat extends Error {
 }
 
 /** Prövar begäran före allt annat och ger ett säkert svar vad som än händer. Bara våra egna fel loggas. */
-function rutt(app: Appinre, krav: Pick<Oppetkrav<unknown>, 'slag' | 'sok'>, arbete: (p: Provad) => Promise<Response>): Rutt {
+function rutt(
+  app: Appinre,
+  krav: Pick<Oppetkrav<unknown>, 'slag' | 'sok'> & Oppenval,
+  arbete: (p: Provad) => Promise<Response>,
+): Rutt {
   return async (begaran, sammanhang) => {
     const id = randomUUID();
     const logga = (fel: unknown): void =>
       app.logg(loggrad(fel, { metod: begaran.method, vag: new URL(begaran.url).pathname, begaran: id }));
     try {
-      const { sok } = provaBegaran(begaran, { ursprung: app.ursprung, slag: krav.slag, sok: krav.sok });
+      const { sok } = provaBegaran(begaran, { ursprung: app.ursprung, slag: krav.slag, sok: krav.sok, varjeVard: krav.varjeVard });
       const delar = Object.freeze({ ...(await sammanhang.params) });
       const klart = await arbete({ begaran, id, nu: app.nu(), sok, delar });
       if (klart.status >= 500) logga(undefined);
@@ -86,6 +92,11 @@ const slutfor = async (utfall: Response | Efter): Promise<Response> =>
 /** Rutten får en egen kopia, så att kravet inte kan ändras efter starten. */
 function fastKrav<K extends Oppetkrav<unknown> & { tak?: string }>(krav: K): K {
   if (krav.slag === 'las' && (krav.indata || krav.tak)) throw new Error('En läsande rutt har varken kropp eller tak.');
+  // Valet står inte i K: då hade ett krav utan det inte gått att ge hit.
+  const { varjeVard } = krav as Oppenval;
+  if (varjeVard !== undefined && (varjeVard !== true || krav.slag !== 'las' || 'yta' in krav)) {
+    throw new Error('Bara en öppen läsande rutt får svara på varje värd.');
+  }
   return Object.freeze({ ...krav, sok: Object.freeze([...(krav.sok ?? [])]) });
 }
 
@@ -132,8 +143,12 @@ export function skyddad<Y extends Yta, I = undefined>(
   });
 }
 
-/** Öppnar ingen transaktion. */
-export function oppen<I = undefined>(app: App, onskat: Oppetkrav<I>, gor: (a: Oppetanrop<I>) => Promise<Svar>): Rutt {
+/** Öppnar ingen transaktion. Med varjeVard svarar en läsande rutt på varje värd, se Oppenval. */
+export function oppen<I = undefined>(
+  app: App,
+  onskat: Oppetkrav<I> & Oppenval,
+  gor: (a: Oppetanrop<I>) => Promise<Svar>,
+): Rutt {
   const appen = inre(app);
   const krav = fastKrav(onskat);
   return rutt(appen, krav, async ({ begaran, nu, sok, delar }) =>
