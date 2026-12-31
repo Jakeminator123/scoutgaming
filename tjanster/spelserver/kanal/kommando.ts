@@ -1,6 +1,6 @@
 // Läser kommandots kropp, anropar tjänsten och översätter fel till koder.
-import type { SakertFel } from '@scout/grund-databas';
-import type { SpelarAktor } from '@scout/grund-konton/kanal';
+import type { Databaspool, Rad, SakertFel, Svar } from '@scout/grund-databas';
+import type { Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
 import type { Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { Kanaltjanst, Speltyp } from '../typer.ts';
 import { bordUrBegaran, medKod, sokUrBegaran } from './http.ts';
@@ -20,6 +20,28 @@ class Nej extends Error {
     super(kod);
     this.kod = kod;
   }
+}
+
+/**
+ * Kanalen som kommandots rutt läser sessionen genom. Kontonas dörr gör annars om ett databasfel där till lagringens egna
+ * koder, som 423 upptaget för en låst rad och 409 konflikt för en krock. De står inte i kontraktet, och ett 4xx hade sagt
+ * att kommandot är nekat. Här blir varje fel i frågan bordet_otillgangligt, 503, och loggas med databasens kod som orsak.
+ * Ett nej som utloggad kommer inte ur frågan och går igenom som det är.
+ */
+export function kommandokanal(kanal: Kanal): Kanal {
+  const { pool } = kanal;
+  const fragande: Databaspool = {
+    async query<R extends Rad = Rad>(sql: string, varden?: readonly unknown[]): Promise<Svar<R>> {
+      try {
+        return await pool.query<R>(sql, varden);
+      } catch (fel) {
+        throw medKod(fel, 'bordet_otillgangligt', 503);
+      }
+    },
+    connect: () => pool.connect(),
+    end: () => pool.end(),
+  };
+  return { ...kanal, pool: fragande };
 }
 
 /** Över HTTP blir skälet utloggad koden ej_inloggad, 401. */
