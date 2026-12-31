@@ -1,5 +1,5 @@
 import { type Roll, vyerFor } from '@scout/grund-konton/regler';
-import { Kort, Lankknapp, Listrad, Nyckeltal, Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { Kort, Lankknapp, Listrad, Marke, Nyckeltal, Sektion, Sida, Tomt } from '@scout/visning-utseende';
 import { antal, belopp } from '@scout/visning-utseende/belopp';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
@@ -99,7 +99,12 @@ function Pengarna({ oversikten }: { oversikten: Oversikt }) {
               <Listrad
                 key={ett.bolagId}
                 href={ett.slug === null ? undefined : bolagslank(ett.slug, oversikten)}
-                rubrik={<span className="text-lg">{ett.namn ?? oversikt.bolagen.borttaget}</span>}
+                rubrik={
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg">
+                    {ett.namn}
+                    {ett.slug === null ? <Marke>{oversikt.bolagen.borttaget}</Marke> : null}
+                  </span>
+                }
                 rad={
                   <dl className={`mt-2 ${FAKTARUTNAT}`}>
                     <Fakta namn={tal.insats}>{belopp(ett.insats, valuta)}</Fakta>

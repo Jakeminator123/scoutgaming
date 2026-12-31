@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag`, `/spelbolag/<bolag>` och `/spelbolag/<bolag>/rapport`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, bolaget lägger ut spel på `/spelbolag/<bolag>/nytt` och ändrar dem på `/spelbolag/<bolag>/spel/<spel>`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. På `/chef/konton`, `/chef/konton/<spelare>` och `/chef/konton/personal` finns spelarna och Scouts personal. `/chef` är översikten: pengarna hos alla bolag, och det som väntar på chefen. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag`, `/spelbolag/<bolag>` och `/spelbolag/<bolag>/rapport`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, bolaget lägger ut spel på `/spelbolag/<bolag>/nytt` och ändrar dem på `/spelbolag/<bolag>/spel/<spel>`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. På `/chef/konton`, `/chef/konton/<spelare>` och `/chef/konton/personal` finns spelarna och Scouts personal. På `/chef/bolag/<bolag>/installningar` byter chefen bolagets namn, och stänger, öppnar och tar bort bolaget, och `/chef/bolag/journal` är journalen över alla bolag. `/chef` är översikten: pengarna hos alla bolag, och det som väntar på chefen. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -115,7 +115,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 
 - `app/chef/oversikten.ts` läser pengarna och `vantar.ts` det som väntar, var för sig med `lasKalla`. Går den ena inte att läsa står den andra kvar.
 - Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
-- Ett bolag med pengar som inte står i `lasBolagen` heter *Borttaget bolag* och är ingen länk.
+- Ett borttaget bolag behåller sitt namn och sina pengar, men är ingen länk: dess sida finns inte. *Borttaget bolag* står bara när bolaget inte gick att läsa.
 - *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
 
 ## Konton
@@ -152,6 +152,13 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `/api/chef/bolag/[bolag]/scener` | Lägger till en scen, eller tar bort den | `scen.tilldela` |
 | `/api/chef/bolag/[bolag]/team` | Bjuder in, med den roll som chefen valde | `team.administrator` |
 | `/api/chef/bolag/[bolag]/team/medlem` | Stänger av, släpper in, eller drar tillbaka en inbjudan | `team.lage` |
+| `/api/chef/bolag/[bolag]/spel/lage` | Pausar eller öppnar ett spel | `spel.lage` |
+| `/api/chef/bolag/[bolag]/spel/prova` | Kontrollen före *Ta bort*: följden och kvittot. Skriver inget | `spel.tabort` |
+| `/api/chef/bolag/[bolag]/spel/ta-bort` | Tar bort ett spel | `spel.tabort` |
+| `/api/chef/bolag/[bolag]/namn` | Byter bolagets namn. Adressen är kvar | `bolag.andra` |
+| `/api/chef/bolag/[bolag]/lage` | Stänger eller öppnar bolaget | `bolag.lage` |
+| `/api/chef/bolag/[bolag]/prova` | Kontrollen före *Ta bort bolaget*, med hindret. Skriver inget | `bolag.tabort` |
+| `/api/chef/bolag/[bolag]/ta-bort` | Tar bort bolaget och alla dess spel | `bolag.tabort` |
 | `/api/spelbolag/[bolag]/team` | Bjuder in en läsare. Någon roll går inte att skicka med | `team.bjud_in` |
 | `/api/spelbolag/[bolag]/team/medlem` | Som chefens, men bara för läsare | `team.lage` |
 | `/api/spelbolag/[bolag]/spel` | Lägger ut ett nytt spel, se nedan | `spel.skapa` |
@@ -213,6 +220,26 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - **Knapparna** syns bara för administratören, på ett spel som har lagts ut. Har Scout pausat spelet, eller tas en person bort, finns bara *Ändra*. Knapparna är ingen spärr: `sattLage` i `grund/publicering` avgör vem som får häva en paus.
 - **En paus** tar bort spelet ur lobbyn och stänger bordet. Insatser före given går tillbaka, och en runda som pågår avgörs och betalas utan fler val. Det står i frågan före *Pausa*. Ändras det i spelservern ändras `lagesbyte.pausa` i `texter/spelbolag/start.ts`.
 - **Efter *Spara*** öppnas *Era spel* med `?sparat=<spelets adress>`. Beskedet säger om spelet är pausat, och gäller bara ett spel som sidan själv har läst.
+
+## Chefens kontroll
+
+| Fil i `app/chef/` | Gör |
+|---|---|
+| `bolag/atgarder.ts` | Knapparna i varje läge, för ett spel och för bolaget. Ren kod |
+| `borttagning.ts`, `ta-bort.tsx` | Kontrollera, visa följden, bekräfta med namnet. Samma ruta för spel och bolag |
+| `bolag/hinder.ts` | Varför ett bolag inte går att ta bort, och vilka spelare som är kvar. Orden är också felkoderna, och står i `delar/skicka.ts` |
+| `bolag/[bolag]/namnbyte.tsx` | Fältet med bolagets namn. Samma regler som i *Nytt bolag*, `arBolagsnamn` |
+| `bolag/[bolag]/knapplas.tsx` | Låset som sidans knappar delar. Efter ett oklart svar går inget att ändra förrän sidan är läst igen. En knapp utanför `Knapplas` är alltid avstängd |
+| `bolag/journalen.ts`, `bolag/journal.tsx` | Journalen, 25 rader åt gången. *Visa äldre* är en vanlig länk, `?fore=` |
+
+- **Att stänga eller ta bort rör aldrig pengar.** Bordets klocka lämnar tillbaka en insats utan kort och avgör en given hand. Spelaren kan inte dra fler kort. [stangningen.test.ts](../../prov/hand/stangningen.test.ts) prövar det mitt i en hand.
+- **Ett bolag tas bort först när det är stängt och varje eget spelarkonto är stängt för gott.** Bolagets spelare kan bara spela där, så ett saldo hade annars blivit låst för alltid. `grund/` stoppar det inte, så regeln står i `hinder.ts`, och `ta-bort` prövar den igen under bolagets lås. Är spelarlistan kapad räknas det som ett hinder. Rutan säger hur många spelare som är kvar och länkar till de tio nyaste, för *Konton* går inte att söka på bolag. Scouts spelare vid bolagets bord hindrar inget.
+- **Stängt först,** för i ett stängt bolag nekar databasen nya konton. I ett öppet hade ett konto kunnat komma till mellan prövningen och borttagningen.
+- **`prova` är skrivande fast den inte skriver:** kvittot ska läsas under bolagets lås. Har något ändrats sedan dess säger `ta-bort` `inaktuell`, och rutan kontrollerar om. Inget försöks igen av sig självt.
+- **Ett borttaget spel eller bolag är ett läge, aldrig en struken rad.** Pengarna, händelserna och namnen står kvar, och adressen är upptagen.
+- **Journalen skickar aldrig `detalj` till sidan,** utom den maskerade adressen i nästa punkt: där finns orsaker och maskerad e-post. En rad om en person säger vad som hände, inte vem det gällde. En handling som sidan inte känner till heter *Annan ändring*.
+- **Den som gjorde något och saknar ett eget namn** visas med sin maskerade adress. Scouts personal läses som på sidan *Personal*. Bolagets folk och borttagna kollegor letas upp i journalens rader om inbjudningar, högst tusen rader bakåt. Ligger inbjudan längre bort står det *Utan namn*. En borttagen kollega får *(borttagen)* efter adressen, för en annan kollega kan ha samma mask.
+- **Ett borttaget bolags rader** går bara att läsa på sidan för alla bolag.
 
 ## Studion
 
