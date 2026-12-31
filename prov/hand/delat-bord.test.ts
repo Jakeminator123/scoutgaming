@@ -3,11 +3,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { transaktion } from '@scout/grund-databas';
 import type { Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { Bordslage, Farg, Valor } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
-import { type Anslutning, BORDET, type Kedja, nyKedja, platsen, provaRamarna, type Ram, SALDO, type Webblasare } from './kedja.ts';
+import { type Anslutning, BORDET, type Kedja, laggSko, nyKedja, platsen, provaRamarna, type Ram, SALDO, type Webblasare } from './kedja.ts';
 
 const [PLATS_ETT, PLATS_TVA] = [2, 4];
 const OMSTART = { kod: 1012, skal: 'omstart' };
@@ -33,16 +32,6 @@ const alla = (lyssnare: readonly Anslutning[], villkor: (lage: Bordslage) => boo
 const utanTid = ({ snapshot, presentation }: Ram): unknown => ({
   presentation, lage: { ...snapshot, serverNow: 0, players: snapshot.players.map((en) => ({ ...en, online: null })) },
 });
-
-/** Lägger korten överst i skon, i den ordning de dras. Raden låses, så att inget annat sparar bordet under tiden. */
-async function laggSko({ bas }: Kedja, kort: readonly string[]): Promise<void> {
-  await transaktion(bas.admin, async (tx) => {
-    const { rows: [bord] } = await tx.query<{ state: Rabord }>('SELECT state FROM play.tables WHERE id = $1 FOR UPDATE', [BORDET]);
-    const overst = kort.map((ett, nr) => ({ r: ett.slice(0, -1), s: ett.slice(-1), serial: 900 + nr }));
-    bord!.state.game.shoe.cards.splice(-overst.length, overst.length, ...(overst.toReversed() as Rakort[]));
-    await tx.query('UPDATE play.tables SET state = $2::json WHERE id = $1', [BORDET, JSON.stringify(bord!.state)]);
-  });
-}
 
 /** Läses när korten är givna och innan någon har spelat. */
 async function lasFacit({ bas }: Kedja): Promise<Facit> {

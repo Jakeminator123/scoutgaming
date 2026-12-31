@@ -1,4 +1,5 @@
 // Senaste läget, vald ruta och när bordet ska ritas om. Läget tas emot direkt: inget här väntar på en bild eller en lyssnare.
+import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Anslutningsstatus, Lagesram } from './anslutning.ts';
 import type { Tidtagare } from './avbryt.ts';
 import { type Bordsbild, bordsvy, nastaAndring, type Underlag, type Val } from './bordsvy.ts';
@@ -6,6 +7,7 @@ import { skapaKlocka } from './klocka.ts';
 import type { Avsikt } from './kommandon.ts';
 import { behallRundan } from './regler.ts';
 import { avsiktFor, konsolen, type Tryck } from './tryck.ts';
+import { vantarPaPlats } from './vanta.ts';
 
 /** bild är null tills det första läget har kommit. Den ligger kvar när anslutningen bryts. */
 export type Bordsvisning = Readonly<{ bild: Bordsbild | null; anslutning: Anslutningsstatus }>;
@@ -30,6 +32,11 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
     nyRam(ram: Lagesram): void; nyStatus(status: Anslutningsstatus): void; stoppa(): void;
     /** Vad trycket betyder just nu: ett kommando, ett val av ruta, eller null när det inte går att trycka på. Ändrar ingenting. */
     tolka(tryck: Tryck): Avsikt | 'val' | null;
+    /** Servern har sagt ja till kommandot. Bara insatserna läses: efter Rensa går det att ångra, tills nästa insats. */
+    harHant(avsikt: Avsikt): void;
+    /** Det senaste läget och serverns tid just nu, för kön. */
+    laget(): { lage: Bordslage | null; ansluten: boolean };
+    nu(): number;
   } {
   const klocka = skapaKlocka(lokalt);
   const lyssnare = new Set<{ gor: () => void }>();
@@ -58,9 +65,15 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
       else ritaOm();
     }, Math.min(vantan, LANGSTA_VANTAN_MS)) };
   }
+  /** Den som har sett ett fullt bord får veta när en ruta blir ledig, tills han har en egen. */
+  function minnsKon(lage: Bordslage, nu: number): void {
+    const koat = lage.me.seats.length === 0 && (val.koat === true || vantarPaPlats(lage, nu));
+    if (koat !== (val.koat ?? false)) val = { ...val, koat };
+  }
   function ritaOm(anslutning: Anslutningsstatus = visning.anslutning): void {
     if (stoppad) return;
     const nu = klocka.nu();
+    if (underlag) minnsKon(underlag.lage, nu);
     visning = { bild: underlag && bordsvy(underlag, nu, val), anslutning };
     // Timern ställs före lyssnarna, så att ingen av dem kan stoppa nästa omritning.
     stallTimern(nu);
@@ -102,6 +115,13 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
       const avsikt = avsiktFor(tryck, lage, nu, val);
       return avsikt ?? (tryck.slag === 'ruta' && konsolen(lage, nu, val).rutor.includes(tryck.ruta) ? 'val' : null);
     },
+    harHant(avsikt) {
+      if (!('windowId' in avsikt)) return;
+      val = { ...val, rensat: avsikt.op === 'clear' ? avsikt.windowId : null };
+      ritaOm();
+    },
+    laget: () => ({ lage: underlag?.lage ?? null, ansluten: !stoppad && visning.anslutning.lage === 'ansluten' }),
+    nu: klocka.nu,
     stoppa() {
       stoppad = true;
       rensa();

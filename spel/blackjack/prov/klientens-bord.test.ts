@@ -121,3 +121,36 @@ test('den som ansluter vid vilken händelse som helst ser samma bord som den som
   assert.ok(vilka.every((vem) => mittIBilden(vem).rutor.every(({ hander }) => hander.length === 0)), 'händerna är borta i nästa fönster');
   assert.ok(jamforda > 300, `bara ${jamforda} bilder jämfördes`);
 });
+
+test('försäkring och sidoinsats: beloppet i frågan är det servern drar, och raden följer hela rundans netto', async () => {
+  const bord = nyttBord();
+  const bilden = async (vem: string): Promise<Bordsbild> => se(taEmot(null, { ...(await ramen(bord, vem)), forsta: true }), bord.tid);
+  await bord.anslut(ett, [2, 4]);
+  await bord.satsa(ett, 2, 1000);
+  await bord.satsa(ett, 4, 1000);
+  await bord.satsa(ett, 4, 1000);
+  await bord.satsa(ett, 2, 1000, { field: 'pp' });
+  await bord.anslut(tva, [5]);
+  await bord.satsa(tva, 5, 1000);
+  // Plats 5, 4 och 2, dealerns ess, ett varv till och kungen som ligger vänd.
+  bord.laggSko(['8', '10', '10', 'A', '5', '7', '9', 'K']);
+  for (const vem of [ett, tva]) await bord.klar(vem);
+  bord.tidigast((await bord.lage()).plan!.turnAt);
+
+  const fore = await bilden(ett), belopp = fore.konsol.forsakra!.belopp!;
+  assert.deepEqual([fore.fas, fore.konsol.forsakra], ['forsakring', { belopp: 1500, ja: true }]);
+  await bord.forsakra(ett, true);
+  const efter = await bilden(ett);
+  assert.equal(fore.saldo - efter.saldo, belopp, 'servern reserverade precis det som stod i frågan');
+  assert.deepEqual([efter.fas, efter.konsol.forsakra, (await bilden(tva)).fas, (await bilden(tre)).fas], ['forsakring_andra', null, 'forsakring', 'annans_tur']);
+
+  await bord.forsakra(tva, false);
+  bord.tidigast((await bord.lage()).plan!.endAt);
+  await bord.tomKlockan();
+  const { avgjord, saldo } = await bilden(ett);
+  // 40 kr och 15 kr försäkring drogs. Dealerns blackjack ger 45 kr för försäkringen, och resten är förlorat.
+  assert.deepEqual([avgjord!.netto?.insats, avgjord!.netto?.ater, avgjord!.netto?.netto, avgjord!.netto?.utfall], [5500, 4500, -1000, 'forlust']);
+  assert.deepEqual(avgjord!.platser.map(({ box, utfall }) => [box, utfall]), [[2, 'forlust'], [4, 'forlust']]);
+  assert.deepEqual(avgjord!.sido, [{ box: 2, falt: 'pp', insats: 1000, ater: 0, utfall: 'forlust' }]);
+  assert.equal(saldo, efter.saldo + 4500, 'saldot är serverns');
+});

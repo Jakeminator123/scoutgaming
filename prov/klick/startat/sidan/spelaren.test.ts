@@ -17,8 +17,10 @@ import {
 } from './allt.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
 import {
-  bokfort, enter, fokus, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat, utfallen,
+  bokfort, enter, fokus, harLamnat, iMer, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat,
+  utfallen,
 } from './handen.ts';
+import { provaHelaSpelet } from './hela-spelet.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
@@ -566,7 +568,7 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
 
   // Insatserna öppnar av sig själva, och fokus går från konsolen till den första marken.
   const { sida } = forsta;
-  const [marken, lamna] = [knappen(sida, 'Lägg 50,00 kr'), knappen(sida, 'Lämna bordet')];
+  const [marken, mer] = [knappen(sida, 'Lägg 50,00 kr'), knappen(sida, 'Mer')];
   await marken.waitFor();
   assert.equal(await fokus(sida), 'mark-5000');
   const insatsen = (kronor: number) => () => sida.locator('[data-bord]').getByText(new RegExp(`^(?:Insats )?${kronor},00\\skr$`)).filter({ visible: true }).first().waitFor();
@@ -574,8 +576,8 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
   const reserverat = async (): Promise<number> => (await bokfort(pool, medspelaren.bordId, extra('spelare'))).reserverat;
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
     await sida.setViewportSize({ width, height });
-    await lamna.scrollIntoViewIfNeeded();
-    const ligger = () => Promise.all([marken, lamna].map((en) => en.boundingBox()));
+    await mer.scrollIntoViewIfNeeded();
+    const ligger = () => Promise.all([marken, mer].map((en) => en.boundingBox()));
     const fore = await ligger();
     await sammaPunkt(sida, marken, [insatsen(50), insatsen(100)]);
     assert.equal(await reserverat(), 10_000, `två lika insatser i ${width}`);
@@ -584,8 +586,9 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
     await sammaPunkt(sida, knappen(sida, 'Ångra'), [insatsen(50), utan, () => sida.waitForTimeout(500)]);
     assert.deepEqual([await reserverat(), await ligger()], [0, fore], `efter Ångra i ${width}`);
   }
-  await peka(sida, lamna);
-  await sida.locator('[data-konsol] button').first().waitFor({ state: 'detached' });
+  await peka(sida, mer);
+  await peka(sida, iMer(sida, 'Lämna bordet'));
+  await harLamnat(sida);
   assert.deepEqual(await upptagna(pool, medspelaren.bordId), []);
   assert.deepEqual(riktiga(forsta.fel), []);
 });
@@ -642,7 +645,7 @@ test('två spelare och en hel hand: med tryck på en telefon, och med bara tange
   await telefonen.knapp('Redo').waitFor({ state: 'detached' });
   await peka(telefonen.sida, telefonen.knapp(FEMTIO), true);
   await telefonen.knapp('Redo').waitFor();
-  await mattPaTelefonen('insatsfönstret', ['Lägg 50,00 kr', 'Lägg 100,00 kr', 'Ångra', 'Redo', 'Lämna bordet']);
+  await mattPaTelefonen('insatsfönstret', ['Lägg 50,00 kr', 'Lägg 100,00 kr', 'Ångra', 'Redo', 'Fler val', 'Mer']);
   // Platsen, hundra kronor, Ångra och ett dubbeltryck på femtio.
   assert.deepEqual(await sparat(telefonen), { saldo: STARTKREDIT, kvitton: 4, reserverat: 5_000, rorelser: [] });
   await peka(telefonen.sida, telefonen.knapp('Redo'));
@@ -707,10 +710,13 @@ test('två spelare och en hel hand: med tryck på en telefon, och med bara tange
     assert.equal(antal, vem === telefonen ? 7 : 5, `${namn}: ett kommando för varje tryck`);
   }
 
-  // Båda lämnar bordet, och lobbyns huvud har samma saldo.
-  await peka(telefonen.sida, telefonen.knapp('Lämna bordet'));
-  await enter(datorn.sida, datorn.knapp('Lämna bordet'), 'Lämna bordet');
-  for (const { sida } of [telefonen, datorn]) await sida.locator('[data-konsol] button').first().waitFor({ state: 'detached' });
+  // Båda lämnar bordet i nästa insatsfönster, och lobbyns huvud har samma saldo.
+  for (const { knapp } of [telefonen, datorn]) await knapp(FEMTIO).waitFor();
+  await peka(telefonen.sida, telefonen.knapp('Mer'));
+  await peka(telefonen.sida, iMer(telefonen.sida, 'Lämna bordet'));
+  await enter(datorn.sida, datorn.knapp('Mer'), 'Mer');
+  await enter(datorn.sida, iMer(datorn.sida, 'Lämna bordet'), 'Lämna bordet');
+  for (const { sida } of [telefonen, datorn]) await harLamnat(sida);
   assert.deepEqual(await upptagna(pool, bord), []);
   const tillLobbyn = (sida: Page): Locator => sida.locator('[data-bord]').getByRole('link', { name: 'Till lobbyn' });
   await tillLobbyn(telefonen.sida).click();
@@ -734,6 +740,8 @@ test('den som vann handen loggar in till sin historik, byter namn och språk i s
   await provaProfilen(sida, adress);
   assert.deepEqual([await kaknamn(sida), riktiga(fel)], [[], []]);
 });
+
+test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i fyra bredder', async (t) => provaHelaSpelet(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

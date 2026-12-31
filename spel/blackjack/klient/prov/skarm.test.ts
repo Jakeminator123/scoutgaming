@@ -1,7 +1,8 @@
 // Texten, vägen ut och den stora handen. Bilderna kommer ur bordsvy, så ett läge som ändras prövas här också.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
+import type { Handelse } from '@scout/spel-blackjack/kontrakt/handelser';
+import type { Bordslage, HandNr } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Anslutningsstatus } from '../anslutning.ts';
 import { AVBROTTSKODER } from '../anslutning.ts';
 import { type Bordsbild, bordsvy, type Underlag } from '../bordsvy.ts';
@@ -88,11 +89,12 @@ test('den som tittar lovas aldrig en tur, och ett tryck bara när en ruta går a
   const andras = rundlage([nyHand(1)], { andras: [1] });
   const paus = nyttLage({ me: { pausedUntil: 90_000 } });
   for (const [lage, fas, rad] of [
-    [nyttLage(), 'utan_plats', 'Tryck på en ruta'], [paus, 'utan_plats', 'Du tittar på'], [fullt, 'fullt', 'Du tittar på'], [andras, 'annans_tur', 'Du tittar på'],
+    [nyttLage(), 'utan_plats', 'Tryck på en ruta'], [paus, 'utan_plats', 'Du har paus till'], [andras, 'annans_tur', 'Du tittar på'],
+    [fullt, 'fullt', 'Bordet är fullt. Vi säger till när en ruta blir ledig'],
   ] as const) {
     const o = oppning(ANSLUTEN, lage);
     assert.equal(o.bild!.fas, fas);
-    assert.equal(se(o).rad, rad, fas);
+    assert.ok(se(o).rad.startsWith(rad), `${fas}: ${se(o).rad}`);
   }
   assert.equal(se(oppning(ANSLUTEN, rundlage([nyHand(1), nyHand(3)], { mina: [3], andras: [1] }))).rad, 'Vänta på din tur', 'med en egen ruta');
   assert.equal(se(oppning(ANSLUTEN, avgjortLage([nyHand(1)], { andras: [1] }))).rad, 'Rundan är klar');
@@ -112,8 +114,24 @@ test('den stora handen är min, annars den i tur, annars den första med kort', 
   assert.deepEqual(stor(rundlage(tva, { andras: [1, 5] }), 0), [5, 1], 'från höger, som given: den byts inte när nästa får kort');
   const delad = [nyHand(3), nyHand(3, { handNr: 2, cards: korten(['8', '3'], 9) })];
   assert.deepEqual(stor(rundlage(delad, { mina: [3], runda: { active: 1 } })), [3, 2], 'min hand i tur');
-  assert.deepEqual(stor(rundlage(delad, { mina: [3], runda: { active: 1 } }), 0), [3, 1], 'hand 1 före turen');
+  assert.deepEqual(stor(rundlage(delad, { mina: [3], runda: { active: 1 } }), 0), [3, 1], 'hand 1 när ingen plan säger vem som får kort');
   assert.equal(stor(nyttLage({ mina: [3] })), null);
+});
+
+test('den stora handen är den som får kort, och den byts inte medan ett kort är på väg', () => {
+  const till = (shoeDraw: number, handNr: HandNr, box = 3) => ({ ...giv(shoeDraw, box), handNr }) as Handelse;
+  const hander = [nyHand(3, { cards: korten(['8', '3'], 2) }), nyHand(3, { handNr: 2, cards: korten(['8', '4'], 9) }), nyHand(5, { cards: korten(['9', '9'], 14) })];
+  const stor = (active: number, events: Handelse[], nu: number, phase: 'decisions' | 'dealer' = 'decisions') => {
+    const lage = rundlage(hander, { mina: [3, 5], runda: { active, phase } });
+    const vald = se({ ...oppning(ANSLUTEN), bild: bordsvy({ lage, plan: nyPresentation(events) }, nu, { ruta: null }) }).stor;
+    return vald && [vald.ruta, vald.hand.handNr];
+  };
+  for (const nu of [0, 4_999, 6_000]) assert.deepEqual(stor(1, [till(3, 1), till(10, 2)], nu), [3, 2], `delningen vid ${nu}: den nya handen spelas först`);
+  for (const nu of [0, 4_999, 6_000]) assert.deepEqual(stor(1, [till(10, 2)], nu), [3, 2], `Ta kort på hand 2 vid ${nu}`);
+  assert.deepEqual([0, 6_000].map((nu) => stor(0, [till(10, 2)], nu)), [[3, 2], [3, 1]], 'hand 2 sprack: kortet syns innan turen går till hand 1');
+  assert.deepEqual(stor(0, [], 0), [3, 1], 'Stanna på hand 2: inget kort att vänta på');
+  assert.deepEqual(stor(-1, [till(3, 1)], 0, 'dealer'), [3, 1], 'det sista kortet, när dealern är nästa');
+  assert.deepEqual(stor(2, [till(2, 1), till(14, 1, 5)], 0), [5, 1], 'given: den första från höger, inte den som fick det sista kortet');
 });
 
 test('rutan läses upp med ägare och läge, och insatsen är serverns belopp', () => {
@@ -132,9 +150,45 @@ test('den som har tryckt på Redo väntar på de andra, och den som lämnar lova
   assert.deepEqual([lamnar.bild!.fas, lamnar.bild!.lamnar, se(lamnar).rad], ['min_tur', true, 'Du tittar på']);
 });
 
-test('vid dealerns ess står det att rundan fortsätter, och ingen fråga ställs', () => {
-  const o = oppning(ANSLUTEN, rundlage([nyHand(3)], { mina: [3], me: { insuranceDue: true }, runda: { phase: 'insurance', legalActions: [] } }));
-  assert.deepEqual([se(o).rad, se(o).knapp, sekunderKvar(o)], ['Dealern har ett ess. Rundan fortsätter strax', null, 14]);
+test('den som väntar vid ett fullt bord får veta när en ruta blir ledig, också mitt i en runda', () => {
+  const alla = [0, 1, 2, 3, 4, 5, 6], hander = alla.map((ruta) => nyHand(ruta));
+  const rad = (lage: Bordslage, koat: boolean) => se({ ...oppning(ANSLUTEN), bild: bordsvy({ lage, plan: null }, 6_000, { ruta: null, koat }) }).rad;
+  assert.equal(rad(rundlage(hander, { andras: alla }), true), 'Bordet är fullt. Vi säger till när en ruta blir ledig');
+  const ledig = rundlage(hander, { andras: alla.slice(1) });
+  assert.deepEqual([rad(ledig, true), rad(ledig, false)], ['En ruta är ledig. Tryck på den', 'Du tittar på'], 'den som bara tittar har inte väntat');
+  assert.equal(rad(avgjortLage(hander, { andras: alla }), true), 'Bordet är fullt. Vi säger till när en ruta blir ledig', 'också när rundan är klar');
+});
+
+test('vid dealerns ess frågar raden om försäkring, sedan väntar den som har svarat på de andra', () => {
+  const lage = (over: Parameters<typeof rundlage>[1] = {}) => rundlage([nyHand(3)], { mina: [3], me: { insuranceDue: true }, runda: { phase: 'insurance', legalActions: [] }, ...over });
+  const o = oppning(ANSLUTEN, lage());
+  assert.deepEqual([se(o).rad, se(o).knapp, sekunderKvar(o)], ['Vill du försäkra handen?', null, 14]);
+  assert.equal(se(oppning(ANSLUTEN, lage({ me: {} }))).rad, 'Vänta på de andra');
+  assert.equal(se(oppning(ANSLUTEN, lage({ jag: { leaving: true } }))).rad, 'Du tittar på', 'den som lämnar får ingen fråga');
+});
+
+test('pausen säger när den är slut: på raden, eller under en hand som spelas och ett resultat', () => {
+  const till = new Date(2027, 0, 2, 14, 30).getTime(), nu = till - 60_000, me = { pausedUntil: till };
+  const klart = { deadline: null, actionDeadline: till, plan: { id: 'plan-1', startAt: 0, endAt: 0, turnAt: 0 } };
+  const sett = (lage: Bordslage) => { const { rad, orsak } = se({ ...oppning(ANSLUTEN), bild: bilden(lage, nu) }); return [rad, orsak].map((text) => text?.replace(/\s/g, ' ')); };
+  const PAUSEN = /^Du har paus till lördag 2 januari\D* 14:30\.?$/;
+  for (const lage of [nyttLage({ me }), nyttLage({ mina: [3], me })]) {
+    const [rad, orsak] = sett(lage);
+    assert.match(rad!, PAUSEN);
+    assert.equal(orsak, undefined);
+  }
+  const [tur, under] = sett(rundlage([nyHand(3)], { mina: [3], me, ...klart }));
+  assert.equal(tur, 'Din tur');
+  assert.match(under!, PAUSEN);
+  const [resultat, sedan] = sett(avgjortLage([nyHand(3)], { mina: [3], me: { ...me, lastSettlement: { roundId: RUNDA, insats: 2_500, ater: 0 } }, plan: klart.plan }));
+  assert.equal(resultat, 'Du förlorade 25,00 kr');
+  assert.match(sedan!, PAUSEN);
+});
+
+test('räcker saldot inte till någon mark pekar raden på påfyllningen, men bara när den finns och inget är satsat', () => {
+  const rad = (over: Parameters<typeof nyttLage>[0]) => se(oppning(ANSLUTEN, nyttLage({ mina: [3], me: { available: 499 }, ...over }))).rad;
+  assert.equal(rad({}), 'Saldot räcker inte. Tryck på Mer och fyll på');
+  assert.deepEqual([rad({ me: { available: 500 } }), rad({ settings: { refill: 0 } }), rad({ insatser: { 3: { main: 500 } } })], Array(3).fill('Lägg din insats'));
 });
 
 const kvittot = (insats: number, ater: number) => ({ mina: [3], me: { lastSettlement: { roundId: RUNDA, insats, ater } } });
@@ -148,6 +202,26 @@ test('raden säger resultatet med serverns belopp, och aldrig före utfallet', (
   assert.deepEqual(rad(2_500, 2_500), ['Lika. Du får tillbaka insatsen', 'lika']);
   assert.deepEqual(rad(2_500, 6_250, 4_999), ['Korten delas ut', null]);
   assert.deepEqual(rad(2_500, 6_250, 5_000), ['Du vann 37,50 kr', 'vinst']);
+});
+
+test('raden är hela rundans netto: en vunnen hand med en större förlorad sidoinsats är ingen vinst', () => {
+  const sida = (stake: number, returned: number) => ({ stake, returned, profit: returned - stake, label: '', draws: [2, 3] });
+  /** Raden ur kvittot som servern skickar efter rundan. insats och ater är hela rundans. */
+  const rad = (insats: number, ater: number, hands: ReturnType<typeof nyHand>[], sprak: 'sv' | 'en' = 'sv') => {
+    const mina = [...new Set(hands.map(({ box }) => box))];
+    const lage = avgjortLage([], { mina, settings: { language: sprak }, me: { lastSettlement: { roundId: RUNDA, insats, ater, hands, dealer: korten(['10', '7'], 20) } } });
+    const { rad: text, orsak, utfall } = skarmen({ oppning: oppning(ANSLUTEN, { ...lage, round: null }), tryck: 0, ord: TEXTER[sprak] });
+    return [text, orsak, utfall].map((del) => del?.replace(/\s/g, ' '));
+  };
+  const forlorad = nyHand(3, { stake: 500, pp: 2_500, result: 1_000, sideResults: { pp: sida(2_500, 0) } });
+  assert.deepEqual(rad(3_000, 1_000, [forlorad]), ['Du förlorade 20,00 kr', 'Perfekta par: förlust 25,00 kr.', 'forlust']);
+  const vunnen = nyHand(3, { stake: 500, pp: 500, tp: 500, result: 0, sideResults: { pp: sida(500, 6_000), tp: sida(500, 0) } });
+  assert.deepEqual(rad(1_500, 6_000, [vunnen]), ['Du vann 45,00 kr', 'Perfekta par: vinst 55,00 kr. 21+3: förlust 5,00 kr.', 'vinst']);
+  assert.deepEqual(rad(1_500, 6_000, [vunnen], 'en').slice(0, 2), ['You won SEK 45.00', 'Perfect Pairs: win SEK 55.00. 21+3: loss SEK 5.00.']);
+  const tva = [nyHand(5, { pp: 500, result: 0, sideResults: { pp: sida(500, 0) } }), nyHand(3, { tp: 500, result: 0, sideResults: { tp: sida(500, 0) } })];
+  assert.equal(rad(6_000, 0, tva)[1], 'Ruta 2, Perfekta par: förlust 5,00 kr. Ruta 4, 21+3: förlust 5,00 kr.', 'med flera rutor sägs vilken');
+  // Dealern har blackjack: handen förlorar, försäkringen ger tre gånger sitt belopp, och rundan går jämnt ut.
+  assert.deepEqual(rad(3_750, 3_750, [nyHand(3, { insured: 1_250, result: 3_750 })]), ['Lika. Du får tillbaka insatsen', undefined, 'lika']);
 });
 
 test('radens ordning är stängt, bruten, osäkert, nej, resultat, fas', () => {
@@ -226,4 +300,19 @@ test('med två rutor får skärmläsaren höra vilken som är i tur, och den som
   ]);
   assert.deepEqual(upplast([{ lage: tva, plan: null, nu: [6_000] }], 'en'), [[6_000, 'Spot 2 has 26. Spot 4 has 19. Dealer has 10. Spot 4 is up.']]);
   assert.deepEqual(upplast([{ lage: rundlage(hander, { andras: [3, 5] }), plan: null, nu: [0, 6_000] }]), []);
+});
+
+test('delade händer läses upp var för sig, med handens nummer, och med rutan när jag har flera', () => {
+  const delad = (ruta: number, forsta: number) => [
+    nyHand(ruta, { splitFrom: ruta, cards: korten(['8', '4'], forsta) }), nyHand(ruta, { splitFrom: ruta, handNr: 2, cards: korten(['8', '10'], forsta + 2) }),
+  ];
+  const en = rundlage(delad(3, 10), { mina: [3], runda: { active: 1 } });
+  assert.deepEqual(upplast([{ lage: en, plan: null, nu: [0, 6_000] }]), [
+    [0, 'Hand 1 har 12. Hand 2 har 18. Dealern har 10.'], [6_000, 'Hand 1 har 12. Hand 2 har 18. Dealern har 10. Hand 2 är i tur.'],
+  ]);
+  assert.deepEqual(upplast([{ lage: en, plan: null, nu: [6_000] }], 'en'), [[6_000, 'Hand 1 has 12. Hand 2 has 18. Dealer has 10. Hand 2 is up.']]);
+  const tva = rundlage([nyHand(5, { cards: korten(['10', '6'], 30) }), ...delad(3, 10)], { mina: [3, 5], runda: { active: 1 } });
+  assert.deepEqual(upplast([{ lage: tva, plan: null, nu: [6_000] }]), [
+    [6_000, 'Ruta 2 har 16. Ruta 4, hand 1 har 12. Ruta 4, hand 2 har 18. Dealern har 10. Ruta 4, hand 1 är i tur.'],
+  ]);
 });

@@ -1,7 +1,8 @@
 // Kopplar trycken till kommandona: ett i taget, det osäkra, nejet och vägen ut.
-// Läget kommer bara från anslutningen. Ur ett svar läses versionen, som säger vilket läge knapparna väntar på, och inget annat.
+// Läget kommer bara från anslutningen. Ur ett svar läses versionen, och ur pausens svar dess slut. De säger vilket läge knapparna
+// väntar på, och inget annat.
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
-import type { Avsikt, Kommandoklient, Kommandoutfall } from './kommandon.ts';
+import type { Avsikt, Kommandoklient, Kommandoresultat, Kommandoutfall } from './kommandon.ts';
 import type { Vag } from './texter.ts';
 import type { Tryck } from './tryck.ts';
 
@@ -38,14 +39,19 @@ function vagenUt(http: number | undefined, kod: string | undefined): Vag | null 
 /** Byts den har bordet gått vidare, och ett vanligt nej gäller inte längre. */
 const skedet = ({ windowId, roundId, turnSeq }: Bordslage): string => JSON.stringify([windowId, roundId, turnSeq]);
 
-/** vidAndring anropas varje gång kommando har bytts. */
-export function skapaSpelaren({ klient, vidAndring }: { klient: Kommandoklient; vidAndring(): void }): Spelaren {
+/** Har läget hunnit ikapp svaret? Pausen har ingen version. Har den redan tagit slut finns inget att vänta på. */
+const ikappMed = (svar: Kommandoresultat) => ({ version, serverNow, me }: Bordslage): boolean => (svar.op !== 'pause' ? version >= svar.version
+  : (me.pausedUntil ?? 0) >= svar.pausedUntil || serverNow >= svar.pausedUntil);
+
+type Paborjat = Readonly<{ tryck: Tryck; avsikt: Avsikt }>;
+/** vidAndring anropas varje gång kommando har bytts, och vidJa innan dess när servern har sagt ja till ett tryck. */
+export function skapaSpelaren({ klient, vidAndring, vidJa }: { klient: Kommandoklient; vidAndring(): void; vidJa(avsikt: Avsikt): void }): Spelaren {
   let kommando: Kommandolage = LEDIG;
   let senaste: Bordslage | null = null;
-  /** Versionen som svaret gav. Knapparna öppnas först när läget har nått den. */
-  let vantarPa: number | null = null;
+  /** Sant om läget som har hunnit ikapp svaret. Knapparna öppnas först då. */
+  let vantarPa: ((lage: Bordslage) => boolean) | null = null;
   let nejetsSkede: string | null = null;
-  let osakertTryck: Tryck | null = null;
+  let osakert: Paborjat | null = null;
   let stoppad = false;
 
   function byt(nytt: Kommandolage): void {
@@ -57,41 +63,41 @@ export function skapaSpelaren({ klient, vidAndring }: { klient: Kommandoklient; 
     byt({ lage: 'ledig', nej: { kod, vag } });
   }
   function ikapp(): void {
-    if (vantarPa === null || senaste === null || senaste.version < vantarPa) return;
+    if (vantarPa === null || senaste === null || !vantarPa(senaste)) return;
     vantarPa = null;
     byt(LEDIG);
   }
-  function klart(tryck: Tryck, utfall: Kommandoutfall): void {
+  function klart(paborjat: Paborjat, utfall: Kommandoutfall): void {
     if (stoppad) return;
     switch (utfall.status) {
       case 'ok':
-        // Bara pausen saknar version, och den har ingen knapp än.
-        vantarPa = 'version' in utfall.resultat ? utfall.resultat.version : 0;
+        vantarPa = ikappMed(utfall.resultat);
+        vidJa(paborjat.avsikt);
         return ikapp();
       case 'nekat': return neka(utfall.kod, vagenUt(utfall.http, utfall.kod));
       case 'osakert':
-        osakertTryck = tryck;
+        osakert = paborjat;
         return byt({ lage: 'osakert', vag: vagenUt(utfall.http, utfall.kod) });
       default: return byt(LEDIG); // Inget skickades.
     }
   }
-  function folj(tryck: Tryck, svar: () => Promise<Kommandoutfall>): void {
+  function folj(paborjat: Paborjat, svar: () => Promise<Kommandoutfall>): void {
     // Före anropet: ett andra tryck i samma ögonblick ser att det första är på väg.
-    byt({ lage: 'skickar', tryck });
+    byt({ lage: 'skickar', tryck: paborjat.tryck });
     // Klienten kastar bara innan något har skickats, för ett fel i koden. Knapparna får inte låsas av det.
-    svar().then((utfall) => klart(tryck, utfall), () => { if (!stoppad) neka('', null); });
+    svar().then((utfall) => klart(paborjat, utfall), () => { if (!stoppad) neka('', null); });
   }
 
   return {
     get kommando() { return kommando; },
     skicka(tryck, avsikt) {
       if (stoppad || kommando.lage !== 'ledig') return false;
-      folj(tryck, () => klient.skicka(avsikt));
+      folj({ tryck, avsikt }, () => klient.skicka(avsikt));
       return true;
     },
     forsokIgen() {
-      if (stoppad || kommando.lage !== 'osakert' || !osakertTryck) return;
-      folj(osakertTryck, () => klient.forsokIgen());
+      if (stoppad || kommando.lage !== 'osakert' || !osakert) return;
+      folj(osakert, () => klient.forsokIgen());
     },
     glomNejet() {
       if (!stoppad && kommando.lage === 'ledig' && kommando.nej) byt(LEDIG);

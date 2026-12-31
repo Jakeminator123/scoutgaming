@@ -199,3 +199,19 @@ test('en lång paus väntas ut i flera steg, och stoppa lämnar ingen timer och 
   matt.nyStatus({ lage: 'ansluten' });
   assert.deepEqual([t.vantar.size, matt.las() === sist, ganger], [0, true, 2]);
 });
+
+test('Rensa minns sitt fönster tills nästa insats har fått ja, och andra kommandon ändrar inget', () => {
+  const t = provtid(), bord = skapaBordslage(t);
+  bord.nyRam(nyRam(nyttLage({ mina: [3], serverNow: 0 })));
+  const angra = () => bord.las().bild!.konsol.angra;
+  const bas = { windowId: 'fonster-1' } as const;
+  assert.equal(angra(), false);
+  bord.harHant({ op: 'clear', ...bas });
+  assert.equal(angra(), true);
+  bord.harHant({ op: 'refill' }); bord.harHant({ op: 'pause' });
+  assert.equal(angra(), true);
+  for (const avsikt of [{ op: 'bet', ...bas, seat: 3, field: 'main', chip: 500 }, { op: 'undo', ...bas }, { op: 'repeat', ...bas }] as const) {
+    bord.harHant({ op: 'clear', ...bas }); bord.harHant(avsikt);
+    assert.equal(angra(), false, avsikt.op);
+  }
+});

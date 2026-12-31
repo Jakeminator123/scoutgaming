@@ -8,20 +8,24 @@ import { korttider, nastaTid, turOppen, utfallSyns } from './klocka.ts';
 import { rundansNetto } from './netto.ts';
 import { handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
 import { konsolen, type Konsolbild } from './tryck.ts';
+import { vantarPaPlats } from './vanta.ts';
 
-export type Val = Readonly<{ ruta: number | null }>;
+/** rensat är fönstret där Rensa var mitt senaste insatskommando. koat är sant när jag har väntat på en ruta vid ett fullt bord. */
+export type Val = Readonly<{ ruta: number | null; rensat?: string | null; koat?: boolean }>;
 /** plan är presentationen som rundans kort följer. Den kan vara äldre än läget: taEmot i bordslage.ts väljer den. */
 export type Underlag = Readonly<{ lage: Bordslage; plan: Presentation | null }>;
 /**
  * utan_plats och fullt gäller bara medan insatserna är öppna. Den som tittar ser annars rundan som alla andra, och
- * rutornas ledig säger om det finns plats.
+ * rutornas ledig säger om det finns plats. forsakring_andra: jag har svarat, men inte alla andra.
  */
-export type Bordsfas = 'utan_plats' | 'fullt' | 'insats' | 'given' | 'min_tur' | 'annans_tur' | 'forsakring' | 'avgjord';
+export type Bordsfas = 'utan_plats' | 'fullt' | 'insats' | 'given' | 'min_tur' | 'annans_tur' | 'forsakring' | 'forsakring_andra' | 'avgjord';
 /** nyckel är kortets shoeDraw och byts aldrig. null är baksidan. */
 export type Kortbild = Readonly<{ nyckel: number; kort: Kort | null }>;
 /** utfall är null tills servern har sagt det och planen är slut. Andras händer får aldrig något. */
 export type Handbild = Readonly<{
   utfall: Utfall | null;
+  /** Handen i tur, och medan ett drags kort är på väg handen som får dem. Den visas stort på telefon. */
+  aktuell: boolean;
   handNr: HandNr; iTur: boolean; kort: readonly Kortbild[]; summa: string; sprucken: boolean; dubblad: boolean; insats: number; forsakring: number;
 }>;
 /** insats och marker är det som lades i fönstret. Det en dubbling och en delning la till står på händerna. Hand 1 ligger sist. */
@@ -37,6 +41,8 @@ export type Bordsbild = Readonly<{
   konsol: Konsolbild;
   /** Jag har valt att lämna, och är kvar tills handen är klar. */
   lamnar: boolean;
+  /** Den som saknar ruta: bordet är fullt, eller så har en ruta blivit ledig sedan dess. Också mitt i en runda. */
+  ko: 'vantar' | 'ledig' | null;
 }>;
 
 /**
@@ -88,7 +94,23 @@ function dealerkorten({ round }: Bordslage, plan: Presentation | null, ligger: L
   return [...kort].sort(([a], [b]) => a - b).map(([nyckel, k]) => ({ nyckel, kort: k }));
 }
 
-function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number): readonly Handbild[] {
+/**
+ * Platsen i round.hands för handen som drar just nu, annars -1. Medan ett drags kort är på väg är turen stängd: då är det handen
+ * som får korten, sist den nya vid en delning. Utan den hade den stora handen bytt till en annan och tillbaka vid varje kort.
+ */
+function aktuellHand({ lage, plan }: Underlag, nu: number): number {
+  const { round } = lage;
+  if (!round) return -1;
+  const tur = round.phase === 'decisions' ? round.active : -1;
+  if (turOppen(lage, nu)) return tur;
+  if (!plan) return -1;
+  const givna = plan.events.flatMap((h) => (h.type === 'deal' && h.to === 'player' ? h : [])), sist = givna.at(-1);
+  if (!sist) return tur;
+  // Kort till flera rutor är given, inget drag.
+  return givna.every(({ box }) => box === sist.box) ? round.hands.findIndex(({ box, handNr }) => box === sist.box && handNr === sist.handNr) : -1;
+}
+
+function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number, aktuell: number): readonly Handbild[] {
   const { round } = lage;
   if (!round) return [];
   const active = turOppen(lage, nu) && round.phase === 'decisions' ? round.active : -1;
@@ -98,7 +120,7 @@ function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number): re
       return {
         // Samma regel som platsens utfall, för en hand i taget. En hand utan resultat får inget.
         utfall: platsutfall({ ...lage, round: { ...round, hands: [hand] } }, nu)[0]?.utfall ?? null,
-        handNr: hand.handNr, iTur: i === active, kort, summa: summan(kort),
+        aktuell: i === aktuell, handNr: hand.handNr, iTur: i === active, kort, summa: summan(kort),
         // Läget säger det redan när kortet är draget. Före kortet hade ordet avslöjat det.
         sprucken: hand.busted === true && kort.length === hand.cards.length,
         dubblad: hand.doubled, insats: hand.stake, forsakring: hand.insured,
@@ -114,7 +136,7 @@ function fasen(lage: Bordslage, nu: number): Bordsfas {
   }
   if (phase === 'settled') return utfallSyns(lage, nu) ? 'avgjord' : 'given';
   if (!turOppen(lage, nu)) return 'given';
-  if (round?.phase === 'insurance') return me.insuranceDue ? 'forsakring' : 'annans_tur';
+  if (round?.phase === 'insurance') return me.insuranceDue ? 'forsakring' : round.hands.some(({ box }) => owners[box] === me.id) ? 'forsakring_andra' : 'annans_tur';
   const iTur = round?.hands[round.active];
   return iTur && owners[iTur.box] === me.id ? 'min_tur' : 'annans_tur';
 }
@@ -133,7 +155,9 @@ export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
   const till = nedrakningen(lage, nu);
   // Medan insatserna är öppna är det rutan som nästa marker hamnar på.
   const vald = phase !== 'bets' ? val.ruta : me.seats.length > 0 ? insatsruta(lage, val.ruta) : null;
-  const kort = dealerkorten(lage, plan, ligger, nu);
+  const kort = dealerkorten(lage, plan, ligger, nu), aktuell = aktuellHand({ lage, plan }, nu), konsol = konsolen(lage, nu, val);
+  // Ledig sägs bara när en ruta går att trycka på.
+  const ledig = val.koat === true && me.seats.length === 0 && konsol.rutor.length > 0;
   return {
     fas: fasen(lage, nu),
     rutor: owners.map((agare, ruta): Rutbild => {
@@ -142,14 +166,15 @@ export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
       return {
         ruta, agare: agare === null ? null : agare === me.id ? 'jag' : 'annan', ledig: ledigRuta(lage, ruta), vald: ruta === vald,
         redo: spelare?.ready ?? false, borta: spelare ? !spelare.online : false,
-        insats, marker: markstapel(insats.main, settings.chips), hander: handerna(lage, ruta, ligger, nu),
+        insats, marker: markstapel(insats.main, settings.chips), hander: handerna(lage, ruta, ligger, nu, aktuell),
       };
     }),
     dealer: { kort, summa: summan(kort) },
     sekunder: till === null ? null : helaSekunder(till, nu), saldo: me.available, valuta: me.currency, sprak: settings.language,
     pausadTill: me.pausedUntil !== null && me.pausedUntil > nu ? me.pausedUntil : null,
-    knappar: mojligaKnappar(lage, nu), avgjord: avgjord(underlag, nu), konsol: konsolen(lage, nu, val),
+    knappar: mojligaKnappar(lage, nu), avgjord: avgjord(underlag, nu), konsol,
     lamnar: players.some(({ id, leaving }) => id === me.id && leaving),
+    ko: vantarPaPlats(lage, nu) ? 'vantar' : ledig ? 'ledig' : null,
   };
 }
 

@@ -4,7 +4,8 @@ import type { Bordsscen } from '@scout/innehall-scener/format';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
-import { type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { type MouseEvent, type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { tarEmot } from './fokus.ts';
 import { Konsol } from './Konsol.tsx';
 import { PlattBord } from './PlattBord.tsx';
 import { kvarTryck, lasUpp, sekunderKvar, skarmen, TYST } from './skarm.ts';
@@ -30,6 +31,8 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
   const bord = useRef<Bordet>(null);
   const sektion = useRef<HTMLElement>(null);
   const rutfokus = useRef(false);
+  const dialogbyte = useRef(-Infinity);
+  const noteraByte = useCallback(() => { dialogbyte.current = performance.now(); }, []);
   const [tryck, setTryck] = useState(0);
   const [sagt, setSagt] = useState(TYST);
   // React kör lyssna i en effekt och det den ger tillbaka i städningen. Bordet öppnas alltså aldrig på servern.
@@ -67,10 +70,15 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
     setTryck(kvar + 1);
     bord.current?.ateranslut();
   }
+  /** Pektrycket som hörde till en dialog som just byttes når varken bordet, konsolen eller Ja, pausa. Dialogernas tryck kommer också hit. */
+  function sparra(handelse: MouseEvent): void {
+    if (!tarEmot({ pekare: handelse.detail > 0, bytt: dialogbyte.current, nu: performance.now() })) handelse.stopPropagation();
+  }
 
   return (
     <section
       ref={sektion} data-bord={bordId} lang={sprak} className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3"
+      onClickCapture={sparra}
       onFocus={({ target }) => { rutfokus.current = target.closest('[data-ruta]') !== null; }}
       // Byter webbläsaren fönster är rutan kvar som den aktiva. En ruta som försvinner säger inget, och då ligger svaret kvar.
       onBlur={({ target }) => { if (document.activeElement !== target) rutfokus.current = false; }}
@@ -79,7 +87,7 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
         <p className="text-md text-svag">
           {ord.saldo} <span className="font-tal text-skrift">{belopp(bild?.saldo, bild?.valuta, sprak)}</span>
         </p>
-        <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>
+        {knapp?.val === 'lobby' || vag?.val === 'lobby' ? null : <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>}
       </div>
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
         <output className="min-w-0 flex-1 basis-40">
@@ -98,7 +106,7 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
       <div data-upplast aria-live="polite" aria-atomic className="sr-only"><p key={upplast.nr}>{upplast.text}</p></div>
       <PlattBord
         bild={bild} skarm={skarm} ord={ord} vantar={oppning?.kommando.lage !== 'ledig'} onRuta={ansluten ? (ruta) => vidTryck({ slag: 'ruta', ruta }) : undefined}
-        konsol={bild && oppning ? <Konsol konsol={bild.konsol} kommando={oppning.kommando} ansluten={ansluten} bild={bild} ord={ord} rutfokus={rutfokus} vidTryck={vidTryck} /> : null}
+        konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} /> : null}
       />
     </section>
   );
