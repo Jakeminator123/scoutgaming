@@ -287,6 +287,29 @@ De tre lägena och handens höjd över filten mäts med datorns grafikkort. Slut
 node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4531
 ```
 
+## Scenen En hand
+
+En hel hand genom de riktiga reglerna, från första kortet till insamlingen. Välj en av de tolv händerna och tryck på *Spela*. *Utan klipp* spelar samma hand där varje kort glider själv till sin plats.
+
+```
+node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4840
+```
+
+Öppna `http://127.0.0.1:4840/?scen=handen`. Under bilden står varje moment och hur det löstes:
+
+| Ord | Betyder |
+|---|---|
+| `klipp` | Förvalets rörelse |
+| `variant` | En annan rörelse på samma väg |
+| `kast` | Ingen rörelse finns eller hinner: kortet glider ur skon till sin plats |
+| `direkt` | Inget kort att kasta, eller för lite tid: bordet ändras utan rörelse |
+
+- **Händerna** ligger i `spel/blackjack/spelbord/provhand.ts` och stannar på servern. Sidan hämtar ett steg i taget på `/hand/<id>/<steg>.json`, så det dolda kortet finns inte i webbläsaren före vändningen.
+- **Rörelserna** är de i `--docka` som har en handling ur `kontrakt/handlingar.ts` och går mellan kända ankare. Den första på en väg är förvalet, och de andra kommer ibland. Vilka studion har valt vet sidan inte.
+- **En fil som hänger eller är trasig** stoppar inget. Efter 2 s spelas planen utan den, kortet kastas och raden säger *för rörelsen kom inte fram*. Nästa hand hämtar den igen.
+- **Utan `--docka`** har provdockan bara film för kort 1 till plats 4. Allt annat är kast eller direkt.
+- **Efter avräkningen** ligger korten kvar i 3 s, så att det vända kortet syns före insamlingen.
+
 ## Kör proven
 
 | Kommando | Kör |
@@ -394,7 +417,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
 | `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Spela en hand |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
-| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
+| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten, Dealern och En hand |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och de två proven av hela webben |
 | `startat/sidan/allt.ts` | Det som de två har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |

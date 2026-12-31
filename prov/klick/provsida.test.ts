@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, mock, test } from 'node:test';
 import { inspect } from 'node:util';
+import { lasBakning, packaBakning } from '@scout/innehall-rigg/bakfil';
+import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { provmapp } from './dockmappen.ts';
 import { GIVAR } from './given.ts';
 import type { Givpar } from './kontrakt.ts';
 import { oppnaPaket } from './paketet.ts';
 import { byggKod, kodEllerFel, lasFlaggor, skapaSvar, startaProvsida, taPort } from './provsida.ts';
 import { SCENER } from './sida/lista.ts';
-import { ADRESSER, bakadAdress, FILMADRESS, GIVADRESS, sidansHtml } from './sida/mall.ts';
+import { ADRESSER, bakadAdress, FILMADRESS, GIVADRESS, handAdress, sidansHtml } from './sida/mall.ts';
 
 const sidan = await startaProvsida();
 after(() => sidan.stang());
@@ -248,6 +250,8 @@ test('flaggorna läses, och en som är fel säger hela kommandot', () => {
 test('webbläsarens kod byggs, och en Node-modul i den fäller bygget och syns på sidan', async () => {
   const kod = Buffer.from(await byggKod()).toString();
   assert.ok(kod.includes('provsida') && kod.includes('WebGLRenderer'));
+  // De fasta händerna har de dolda korten och stannar på servern. Texten står i spelbord/provhand.ts.
+  assert.ok(!kod.includes('Provhanden'));
 
   const mapp = await mkdtemp(join(tmpdir(), 'provsida-'));
   try {
@@ -346,4 +350,54 @@ test('sidan säger att provdockan visas, eller hur många rörelser som inte gic
   assert.deepEqual(raderna(false, 1), ['En rörelse gick inte att läsa och finns inte i listan.']);
   assert.deepEqual(raderna(false, 3), ['3 rörelser gick inte att läsa och finns inte i listan.']);
   assert.match(await hamta('?scen=dealern'), /class="dockan">Det här är en provdocka/);
+});
+
+test('handens adress svarar bara på de fasta händerna och deras steg', async () => {
+  for (const { id, antalSteg } of PROVHANDER) {
+    const svar = await fetch(sidan.adress + handAdress(id, antalSteg));
+    assert.deepEqual([svar.status, svar.headers.get('content-type')], [200, 'application/json; charset=utf-8'], id);
+    const { lage, presentation } = (await svar.json()) as { lage: { phase: string }; presentation: { ver: number } };
+    assert.deepEqual([lage.phase, presentation.ver], ['bets', antalSteg], id);
+    assert.equal(await status(handAdress(id, antalSteg + 1)), 404, id);
+  }
+  const { id } = PROVHANDER[0]!;
+  const okanda = [
+    '/hand/', `/hand/${id}`, `/hand/${id}/`, `/hand/${id}/0.json`, `/hand/${id}/01.json`, `/hand/${id}/-1.json`, `/hand/${id}/1.5.json`, `/hand/${id}/100.json`, `/hand/${id}/1`,
+    `/hand/${id}/1.json/`, `/x/hand/${id}/1.json`, '/hand/finns-inte/1.json', '/hand/constructor/1.json', '/hand/../kod.js', `/hand/%2e%2e/${id}/1.json`,
+  ];
+  for (const adress of okanda) assert.equal(await status(adress), 404, adress);
+  assert.equal(await status(handAdress(id, 1), 'POST'), 404);
+});
+
+test('scenen En hand har de tolv händerna och knapparna, och sidans kod får bara raderna som spelet känner', async () => {
+  const rot = await mkdtemp(join(tmpdir(), 'provsida-hemlig-'));
+  const mappen = await provmapp();
+  const filer = await Promise.all(mappen.klipp.map(async ({ nr }) => lasBakning((await mappen.bakad(nr))!)));
+  const given = filer.find(({ huvud }) => huvud.handling === 'ge-kort')!;
+  const { huvud } = given;
+  await writeFile(join(rot, 'hemlig-docka.glb'), 'dockan');
+  const andra = [
+    huvud,
+    // Samma väg en gång till, en handling som spelet inte känner, och ett ankare som ingen har skrivit in.
+    huvud,
+    { ...huvud, handling: 'hemlig-handling' },
+    { ...huvud, till: { ...huvud.till, namn: 'hemligt-ankare' } },
+  ].map((ett) => ({ ...ett, fran: { ...ett.fran, version: 'hemlig-version' } }));
+  for (const [i, ett] of andra.entries()) await writeFile(join(rot, `hemlig-${i}.bakad`), await packaBakning({ ...given, huvud: ett }));
+  const med = await startaProvsida({ docka: rot });
+  try {
+    for (const [adress, vantat] of [[sidan.adress, mappen.klipp.map(({ handling, val }) => [handling, val])], [med.adress, [['ge-kort', 'forval'], ['ge-kort', 'variant']]]] as const) {
+      const html = await hamta('?scen=handen', adress);
+      const listan = /<select id="hand"[^>]*>([^]*?)<\/select>/.exec(html)?.[1] ?? '';
+      assert.deepEqual([...listan.matchAll(/<option value="([a-z-]+)">([^<]*)</g)].map(([, id, namn]) => [id, namn]), PROVHANDER.map(({ id, namn }) => [id, namn]));
+      for (const [id, namn] of [['spela', 'Spela'], ['utan-klipp', 'Utan klipp']]) assert.ok(html.includes(`<button id="${id}" type="button">${namn}</button>`), id);
+      const data = JSON.parse((/<body [^>]*data-hand="([^"]*)"/.exec(html)?.[1] ?? '').replaceAll('&quot;', '"')) as { klipp: { handling: string; val: string }[] };
+      assert.deepEqual(data.klipp.map(({ handling, val }) => [handling, val]), vantat);
+      assert.ok(!html.includes('hemlig') && !html.includes(rot));
+    }
+  } finally {
+    await med.stang();
+    await rm(rot, { recursive: true });
+  }
+  assert.doesNotMatch(await hamta('?scen=dealern'), /id="(hand|utan-klipp|momenten)"|data-hand/);
 });

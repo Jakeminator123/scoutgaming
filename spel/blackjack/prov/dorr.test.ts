@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
-const KONTRAKT = ['ateranslutning', 'granser', 'gransnivaer', 'hand', 'handelser', 'handlingar', 'kommandon', 'lage', 'skoredovisning', 'tider'];
-/** Bara för spelservern och publiceringen, aldrig för webbläsaren: granser.json vaktar det. */
-const SPELBORD = { './spelbord': './spelbord/index.ts' };
+const KONTRAKT = ['ateranslutning', 'granser', 'gransnivaer', 'hand', 'handelser', 'handlingar', 'kommandon', 'lage', 'skoredovisning', 'tider', 'onskan'];
+/** Aldrig för webbläsaren: granser.json vaktar det. Bordet är för spelservern och publiceringen, provhanden för studion och provsidan. */
+const SPELBORD = { './spelbord': './spelbord/index.ts', './spelbord/provhand': './spelbord/provhand.ts' };
 const paket = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   name: string;
   exports: Record<string, string>;
@@ -14,9 +14,11 @@ const paket = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 test('paketet släpper ut kontraktsfilerna, spelbordet och inget annat', () => {
   const kontrakt = Object.fromEntries(KONTRAKT.map((namn) => [`./kontrakt/${namn}`, `./kontrakt/${namn}.ts`]));
   assert.deepEqual(paket.exports, { ...kontrakt, ...SPELBORD });
-  const spelbord = import.meta.resolve(`${paket.name}/spelbord`);
-  assert.equal(spelbord, new URL('../spelbord/index.ts', import.meta.url).href);
-  assert.ok(existsSync(new URL(spelbord)), 'spelbord/index.ts finns inte');
+  for (const [dorr, fil] of Object.entries(SPELBORD)) {
+    const adress = import.meta.resolve(paket.name + dorr.slice(1));
+    assert.equal(adress, new URL(`.${fil}`, import.meta.url).href);
+    assert.ok(existsSync(new URL(adress)), `${fil} finns inte`);
+  }
   for (const namn of KONTRAKT) {
     const adress = import.meta.resolve(`${paket.name}/kontrakt/${namn}`);
     assert.equal(adress, new URL(`../kontrakt/${namn}.ts`, import.meta.url).href);
@@ -41,5 +43,7 @@ test('dörren har ingen huvudingång, inga filslut och ingen package.json', () =
 test('ingen av spelbordets andra filer går att nå genom dörren', () => {
   const filer = readdirSync(new URL('../spelbord/', import.meta.url)).filter((namn) => namn.endsWith('.ts'));
   assert.ok(filer.includes('koordinator.ts') && filer.includes('typer.ts'), 'spelbordet hittades inte');
-  for (const fil of filer) for (const vag of [`/spelbord/${fil}`, `/spelbord/${fil.replace(/\.ts$/, '')}`]) nekas(vag);
+  for (const fil of filer) {
+    for (const vag of [`/spelbord/${fil}`, `/spelbord/${fil.replace(/\.ts$/, '')}`]) if (!Object.hasOwn(SPELBORD, `.${vag}`)) nekas(vag);
+  }
 });

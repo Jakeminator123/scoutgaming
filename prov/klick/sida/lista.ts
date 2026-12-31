@@ -25,6 +25,19 @@ const FILMENS_VAL = [
   },
 ] as const satisfies readonly Provval[];
 
+/** Dockans tre lägen, för scenerna där hon står vid bordet. */
+const DOCKANS_VAL = [
+  {
+    id: 'lage',
+    namn: 'Läge',
+    svar: [
+      { id: 'dator', namn: 'Dator' },
+      { id: 'telefon', namn: 'Telefon' },
+      { id: 'enkel', namn: 'Enkel' },
+    ],
+  },
+] as const satisfies readonly Provval[];
+
 export const SCENER = [
   {
     id: 'bordet',
@@ -107,17 +120,14 @@ export const SCENER = [
     id: 'dealern',
     namn: 'Dealern',
     text: 'Dealern vid bordet. Välj en rörelse och tryck på Spela. Skon kommer senare, så kortet syns först under handen.',
-    val: [
-      {
-        id: 'lage',
-        namn: 'Läge',
-        svar: [
-          { id: 'dator', namn: 'Dator' },
-          { id: 'telefon', namn: 'Telefon' },
-          { id: 'enkel', namn: 'Enkel' },
-        ],
-      },
-    ],
+    val: DOCKANS_VAL,
+  },
+  {
+    // Händerna i rullistan kommer från servern, för webbläsaren når dem aldrig.
+    id: 'handen',
+    namn: 'En hand',
+    text: 'En hel hand genom de riktiga reglerna. Välj en hand och tryck på Spela.',
+    val: DOCKANS_VAL,
   },
 ] as const satisfies readonly [Provscenrad, ...Provscenrad[]];
 
