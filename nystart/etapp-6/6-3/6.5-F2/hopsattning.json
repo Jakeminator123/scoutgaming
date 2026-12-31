@@ -1,0 +1,23 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om datorns last. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts innehall/filmklipp (49 av 49) och node --test ytor/studio/prov/egna-klipp.test.ts (6 av 6, för studion läser paketet). CI kör resten.",
+  "bygg": "Inte kört, enligt samma avgörande. Ingen yta läser den nya dörren än.",
+  "prov": { "filer": 2, "fall": 23 },
+  "rader": 799,
+  "syns": "Inget syns för ägaren. Dörren är prövad med ett tillfälligt anrop från studions paket, mot den riktiga listan: förslag för en serie i en film med annan längd och stilla rutor i ändarna, raden som JSON och tillbaka, prövning, knutarnas ändar och läget. Samma lista gav passar, nya avtryck gav aldre-rorelse och en lista utan nivåer gav utan-plats. En för kort film gav brister. Anropet är borttaget.",
+  "rattat": [
+    "foreslaSnitt: visar flera filmer samma bilder går en film med nivå före en parkerad, och sedan gäller den första i listan. Förut kunde ett nytt förslag peka på en parkerad film och genast få fel läge. Det ersätter avvikelsen om den första filmen i del-formatet.json.",
+    "Ett nytt prov för regeln, i prov/tagning-listan.test.ts. Det blev rött när regeln bröts på två sätt i minnet.",
+    "En mening om regeln i LAS-MIG.md."
+  ],
+  "kvar": [
+    "Leveransens två provfiler är körda tre gånger i följd efter rättningen, 23 av 23 varje gång. Inget svajar.",
+    "Raderna är 784 nya och 15 borttagna, utan kvittona. Förplanen säger 480 och planen omkring 580. Mer än hälften är prov.",
+    "Två led med rutor emellan prövas inte mot varandras ankare. Det är valt: bara en delad ruta är samma bild."
+  ],
+  "till_ledaren": [
+    "Delad fil: innehall/filmklipp/package.json har fått dörren ./tagning sist i exports. granser.json, låsfilen och övriga delade filer är orörda.",
+    "Till 6.5-F3: pröva cuts med provaSnitt(värdet ur jsonb, { rutor: film_takes.frames }) både när raden skrivs och när jobbet läser den.",
+    "Till 6.5-1 och 6.5-2: ett led med handlingen null får läget utan-plats och ska inte bli något klipp.",
+    "Namnkontrollen gav inga hårda och inga mjuka träffar."
+  ]
+}

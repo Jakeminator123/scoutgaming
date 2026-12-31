@@ -11,6 +11,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
 | `./handprov` | Säger vad som är fel på en hand (`handFaults`) eller en handled (`handledensFel`), och handledens gränser (`HANDLED`) | Nej. Bara studion. Webben, bordets klient och uppspelaren når den aldrig |
 | `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
+| `./lagring` | `sparaRigg` skriver riggen i databasen, som rollen `studio` | Nej |
 
 `./format`, `./kontroll` och `./bakfil` når varken `three` eller `figur/`. Det ska förbli så.
 
@@ -20,7 +21,7 @@ Spärren för webben, bordets klient och uppspelaren står under `nar_aldrig` i 
 
 | Filer | Ändras |
 |---|---|
-| `format.ts`, `kontroll.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `avlas.ts`, `handprov.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
+| `format.ts`, `kontroll.ts`, `lagring.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `avlas.ts`, `handprov.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
 | `leder.json`, `mimik.json`, `handprofiler.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
 | Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
 
@@ -33,6 +34,14 @@ De speglade filerna har inga förklaringar, eftersom källans kommentarer tas bo
 `figur/bordet.ts` ger de speglade filerna bordets mått med de namn som games använder. Talen kommer ur `@scout/innehall-bord`. Två tal är riggens egna och står bara där: sitsens höjd över golvet, och punkten mitt emellan axlarna, som är ett medelvärde. Lägg aldrig in en enskild persons mått.
 
 Läser en ny version av games ett fält som saknas i `bordet.ts` stannar intaget med ett typfel. Lägg då till fältet, med talet ur `@scout/innehall-bord`.
+
+## Riggen i databasen
+
+Varje dockversion pekar på en rad i `studio.rigs`. `sparaRigg` skriver den, och registrerar `leder.json` som en fil i lagret `repo`.
+
+- **Namnet och sökvägen bär ledlistans version** (`RIGGNAMN`). Leder och former räknas ur `LEDLISTA` och `MIMIK`.
+- **En ändrad ledlista måste få ett nytt nummer.** Annars svarar `sparaRigg` `inaktuell`, eftersom en sparad rigg aldrig ändras. Detsamma gäller om antalet gemensamma former i mimiken ändras.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts`, hos den som anropar.
 
 ## Baka en rörelse
 
