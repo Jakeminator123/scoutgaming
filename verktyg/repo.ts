@@ -10,7 +10,7 @@ const STORSTA_FIL = 1024 * 1024;
 const STORSTA_FIL_I_INNEHALL = 100 * 1024;
 
 // Repot är publikt: dockor, spår, bilder, film och ljud ligger i Blob.
-const FORBJUDNA_FILSLUT = new Set(
+export const FORBJUDNA_FILSLUT = new Set(
   [
     '.glb .gltf .fbx .obj .blend .bvh .vrm .usd .usdz .dae .stl .ply .bin .npy .npz',
     '.png .jpg .jpeg .webp .gif .avif .bmp .tif .tiff .ico .heic',
@@ -20,7 +20,7 @@ const FORBJUDNA_FILSLUT = new Set(
 );
 
 // Samma namn står i .gitignore och .cursorignore.
-const NYCKELFIL = /^(?:\.env.*|.+\.env|.+\.(?:pem|p12|pfx|key|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519).*|\.npmrc|\.netrc|\.pgpass)$/i;
+export const NYCKELFIL = /^(?:\.env.*|.+\.env|.+\.(?:pem|p12|pfx|key|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519).*|\.npmrc|\.netrc|\.pgpass)$/i;
 
 // En stjärna i ett mönster står för ett helt namn i sökvägen.
 export const passar = (sokvag: string, monster: string): boolean => {
