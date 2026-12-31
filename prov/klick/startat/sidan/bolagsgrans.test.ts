@@ -556,7 +556,11 @@ test('utan läsrätt på avräkningarna blir rapporten och översiktens tal null
   assert.deepEqual([fore.egen?.summa, fore.chefens?.summa], [A_VECKAN, A_VECKAN]);
   // Två valutor, en i taget. Bolag B har störst insats, och det är en annan valuta än A:s.
   assert.deepEqual([fore.oversikten?.summa.valuta, fore.oversikten?.valutor, fore.oversikten?.bolagen.map(({ namn }) => namn)], ['EUR', ['EUR', 'SEK'], ['Bolag B']]);
-  assert.deepEqual(fore.vantar?.filter(({ slug }) => slug === 'bolag-a').map(({ slag, namn }) => [slag, namn]), [['pausat', 'Spel A2']]);
+  // Utkastet kommer ur provet om Ändra spel ovan: ett spel som aldrig har öppnats väntar också på chefen.
+  assert.deepEqual(
+    fore.vantar?.filter(({ slug }) => slug === 'bolag-a').map(({ slag, namn }) => [slag, namn]).sort(),
+    [['inte_oppnat', 'Utkastet'], ['pausat', 'Spel A2']],
+  );
   assert.equal(mock.callCount(), 0);
 
   await somMigrator(async (admin) => void (await admin.query('REVOKE SELECT ON play.settlements FROM webb')));
