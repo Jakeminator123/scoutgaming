@@ -6,6 +6,12 @@
 // scrolls, so it only gets the space at the top.
 (function () {
   var root = document.documentElement, el = null, css = null, shown = '';
+  // SV2-885 part 6: the server's default text in the table's language (texter.js maintenanceDefault, read once that
+  // module has run: it raises sgg:texts). A text set by hand (MAINTENANCE_TEXT) is shown as written.
+  function local(text) {
+    var T = globalThis.sggTexts;
+    return T && text === T.en('maintenanceDefault') ? T.t('maintenanceDefault') : text;
+  }
   function fit() {
     if (!el) return;
     var h = el.getBoundingClientRect().height, vh = window.innerHeight || 1;
@@ -31,7 +37,7 @@
       document.head.appendChild(css);
       window.addEventListener('resize', fit);
     }
-    el.textContent = text;
+    el.textContent = local(text);
     // the table: a transformed body holds its fixed bars too, so everything keeps its place relative to the table
     // (the move would otherwise let the screen-sized table scroll)
     if (document.querySelector('.app')) { document.body.classList.add('maint-fit'); root.classList.add('maint-fit'); }
@@ -64,6 +70,7 @@
     } catch (e) {}
   }
   apply(globalThis.MAINTENANCE_NOTICE);
+  window.addEventListener('sgg:texts', function () { if (el && shown) el.textContent = local(shown); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poll); else poll();
   setInterval(poll, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });

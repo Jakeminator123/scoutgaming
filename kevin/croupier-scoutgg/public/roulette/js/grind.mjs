@@ -128,7 +128,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
     el.classList.add("klar"); el.classList.remove("paus");
     sittande = true; tyst(false);
     if (!halsad) { halsad = true; sitt(); }                           // välkomsten en gång, när spelet öppnas första gången
-    if (varning && !varnad) { varnad = true; lineNotice(fyll(N.varning, varning, grans.warn)); }   // en svag linje: skylt överst
+    if (varning && !varnad) { varnad = true; lineNotice(fyll(N.varning, varning, grans.warn), new URLSearchParams(location.search).get("lang") === "sv" ? "Stäng" : "Close"); }   // en svag linje: skylt överst
   }
   // utan GPU-väntan (läppsynken av, solo, ?grind=0): som förut, spelet öppnas och hon hälsar
   function utan() { steg("gpu", 1); el.classList.remove("gpu-vantar"); stang(); }

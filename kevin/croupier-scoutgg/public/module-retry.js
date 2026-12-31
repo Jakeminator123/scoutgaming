@@ -21,8 +21,10 @@
     const box = document.createElement('div');
     box.id = 'moduleRetry'; box.setAttribute('role', 'alert');
     box.style.cssText = 'position:fixed;left:50%;top:clamp(10px,2.2vh,22px);transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:12px;max-width:min(460px,92vw);padding:10px 12px 10px 16px;border-radius:999px;background:rgba(14,16,20,.94);color:#fff;border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 24px rgba(0,0,0,.35);font:500 14px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-    const text = document.createElement('span'); text.textContent = 'The connection dropped while the table was loading.';
-    const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Retry';
+    // SV2-885 part 6: this runs before texter.js can load, so its two lines carry their own Swedish (?lang=sv)
+    const sv = /[?&]lang=sv(&|$)/.test(String(globalThis.location?.search ?? ''));
+    const text = document.createElement('span'); text.textContent = sv ? 'Anslutningen bröts medan bordet laddades.' : 'The connection dropped while the table was loading.';
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = sv ? 'Försök igen' : 'Retry';
     button.style.cssText = 'all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;background:#d6ff3a;color:#0b0c0e;font-weight:700';
     button.addEventListener('click', () => location.reload());
     box.append(text, button);

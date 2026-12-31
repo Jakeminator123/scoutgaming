@@ -18,11 +18,11 @@ const svg = (p, kl = "") => `<svg viewBox="0 0 24 24" aria-hidden="true"${kl ? `
 const NED = '<path d="M6 9l6 6 6-6"/>', PIL = '<path d="M5 12h13M13 6l6 6-6 6"/>';
 const HOGT = '<path d="M4 10v4h3l4 3V7L7 10H4z"/><path d="M15 9a4 4 0 0 1 0 6"/>';
 const DESK = '<path d="M3 5h18v11H3zM8 20h8M12 16v4"/>', MOB = '<path d="M7 3h10v18H7zM11 18h2"/>';
-const lista = (n) => (n.length <= 1 ? n.join("") : n.length === 2 ? `${n[0]} and ${n[1]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
+const lista = (n, and = "and") => (n.length <= 1 ? n.join("") : n.length === 2 ? `${n[0]} ${and} ${n[1]}` : `${n.slice(0, -1).join(", ")} ${and} ${n[n.length - 1]}`);
 
 export function skapaMobilChatt(rot, { dealer = "Astrid", bord = "", lang = "en", lage = () => ({}), fas = () => "satsa", aktiv = () => {}, fraga = () => {} } = {}) {
   const { t: T } = sprak(lang);
-  let namn = las() || `Guest ${100 + Math.floor(Math.random() * 900)}`;
+  let namn = las() || `${T.guest} ${100 + Math.floor(Math.random() * 900)}`;
   const gast = !las();
   const el = document.createElement("div");
   el.className = "m-ark m-chatt"; el.setAttribute("role", "dialog"); el.inert = true;
@@ -168,7 +168,7 @@ export function skapaMobilChatt(rot, { dealer = "Astrid", bord = "", lang = "en"
       forsta = false;
       const n = (c.svarar ?? []).map((x) => (x === namn ? T.youLower : x));
       svarar.hidden = !n.length;
-      if (n.length) svarar.textContent = T.answering(dealer, lista(n.slice(0, 3)) + (n.length > 3 ? T.andMore : ""));
+      if (n.length) svarar.textContent = T.answering(dealer, lista(n.slice(0, 3), T.and) + (n.length > 3 ? T.andMore : ""));
     },
     // vilka som är vid bordet ({ alla, mobil, desktop }): raden under rubriken
     narvaro(v) { const t = v?.alla ? T.players(v.alla, v.desktop, v.mobil) : ""; if (t !== narvaroText) under.textContent = narvaroText = t; },

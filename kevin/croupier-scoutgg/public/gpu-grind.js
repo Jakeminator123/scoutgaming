@@ -57,12 +57,12 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   const SV = new URLSearchParams(location.search).get("lang") === "sv" && !["skorpionlive", "betssondam"].includes(new URLSearchParams(location.search).get("dealer"));
   const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
     gpuFel: "Ingen GPU är ledig för dealern just nu. Vi försöker igen av oss själva, det kan ta några minuter.",
-    natOver: "För svag anslutning", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen",
+    natOver: "För svag anslutning", stang: "Stäng", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen",
     natInfo: (m, g) => `${m == null ? "Dealerns video hann inte laddas." : `Uppmätt: ${VARDEN(m)}.`} Live-dealern behöver minst ${g.mbit} Mbit/s, ping under ${g.rtt} ms och högst ${g.loss} % tapp. Prova ett annat nätverk, gå närmare din wifi-router eller stäng av VPN, och mät igen.`,
     varning: (m) => `Svag anslutning (${VARDEN(m)}): dealerns video kan hacka. Stäng andra strömmar, gå närmare din wifi-router eller byt nätverk.` }
     : { over: "Live blackjack · AI dealer", laddar: "Loading", omstart: "Restart", inaktiv: "The game was closed due to inactivity", stangd: "Session closed",
       gpuFel: "No GPU is free for the dealer right now. We keep trying on our own; this can take a few minutes.",
-      natOver: "Connection too weak", natTxt: "Your connection is not enough for the live dealer", igen: "Measure again",
+      natOver: "Connection too weak", stang: "Close", natTxt: "Your connection is not enough for the live dealer", igen: "Measure again",
       natInfo: (m, g) => `${m == null ? "The dealer\u2019s video did not finish loading." : `Measured: ${VARDEN(m)}.`} The live dealer needs at least ${g.mbit} Mbit/s, a ping under ${g.rtt} ms and at most ${g.loss} % loss. Try another network, move closer to your Wi-Fi router or turn off VPN, then measure again.`,
       varning: (m) => `Weak connection (${VARDEN(m)}): the dealer\u2019s video may stutter. Close other streams, move closer to your Wi-Fi router or switch network.` };
   // what was measured, as the player reads it: "2.4 Mbit/s, ping 180 ms" (loss only when there was any)
@@ -144,7 +144,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
     if (varnad || !nat.varning) return;
     varnad = true;
     const b = document.createElement("div"); b.id = "natVarning"; b.setAttribute("role", "status");
-    b.innerHTML = '<span></span><button type="button" aria-label="Close">\u00d7</button>'; b.querySelector("span").textContent = T.varning(nat.varning);
+    b.innerHTML = '<span></span><button type="button">\u00d7</button>'; b.querySelector("button").setAttribute("aria-label", T.stang); b.querySelector("span").textContent = T.varning(nat.varning);
     b.querySelector("button").addEventListener("click", () => b.remove()); setTimeout(() => b.remove(), 20_000);
     document.body.append(b);
   };

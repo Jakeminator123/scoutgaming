@@ -101,6 +101,31 @@ export const EN = {
   loadingTable: 'Loading table…', tableFailed: 'Table failed to load. Please retry.',
   boxAria: 'Box {box}', betOnBox: 'Bet on box {box}', selectBox: 'Select box {box}', dealToBox: 'Deal to box {box}',
   sideOnBox: '{bet} on box {box}', awardAria: '{label}: {profit} profit; {returned} total return',
+  // SV2-885 part 6 (Testaren/Birger 31 Dec): the redesign chrome (redesign.js): header buttons, menu, dock heading,
+  // result, chat sheet and the take-a-seat line; the server's default names; the default maintenance banner.
+  sound: 'Sound', gameRules: 'Game rules', fullscreen: 'Fullscreen', tableMenu: 'Table menu', on: 'On', off: 'Off', seatsOf: '{n} of 7',
+  pausePlay: 'Pause play', playingAs: 'Playing as', change: 'Change', guest: 'Guest', sitAtBox: 'Sit at box {box}',
+  helpLine: 'Demo play with session-based limits. Need to talk about gambling? Visit {link}.',
+  placeYourBets: 'Place your bets', boxesOnFelt: 'Box {boxes} · {stake} on the felt', tapSpot: 'Tap a spot on the felt',
+  makeDecision: 'Make your decision', deskTurnSub: 'Box {box} · You {total}', vsDealer: ' vs dealer {d}',
+  phoneTurn: 'Your turn · Box {box}', phoneTurnSub: 'You {total}', dealerShows: ' · Dealer shows {d}',
+  betsPlaced: 'Bets placed', dealingTimer: 'Dealing when the timer ends', youBox: 'You · Box {box}', youName: 'You',
+  youWon: 'YOU WON', thisRound: 'THIS ROUND', pushLabel: 'PUSH', rebet: 'Rebet', rebetAmount: 'Rebet {amount}', rebet2: 'Rebet 2×',
+  boxWon: '1 box won', boxesWon: '{n} boxes won', allBust: 'All {n} boxes bust', nBust: '{n} bust', sideBets: 'side bets {amount}',
+  dealerTotal: 'dealer {d}', atTableCount: '{n} at the table', sayTo: 'Say something to {dealer}',
+  nameGuest: 'Guest {n}', nameVisitor: 'Visitor {n}', namePlayer: 'Player {n}', nameFriend: 'Friend {n}',
+  nameNewcomer: 'Newcomer {n}', nameRegular: 'Regular {n}', playerFallback: 'Player',
+  handBox: 'box {box}', handSettled: ' · main/insurance returned {main} · side returned {side}', sideLost: 'lost',
+  sidePending: ' · side return {side} (paid at round end)',
+  clipUnplayable: 'Unable to play the clip', videoLoadFailed: 'Video loading failed. Check your connection and retry.',
+  thinking: 'thinking...', thinkingQueued: 'thinking · {n} queued', queuedOnly: '{n} queued',
+  voiceUnavailable: 'The voice connection is unavailable. Please try again.', finishRoundFirst: 'Finish the round before previewing clips.',
+  variants: '{n} variants', faceDown: 'Face down', flip: 'Flip', clipLibraryFailed: 'Unable to load the clip library',
+  changeDealerBetween: 'Change dealer between rounds.', ownTableNote: '{dealer} sits at a table of his own.',
+  ownRoomNote: '{dealer} is filmed in her own room.', refillAdded: 'Added {amount} in demo funds',
+  breakConfirm: 'Start a 24-hour demo break on this browser profile? New bets and refills will be blocked on every table. This break cannot be cancelled. Existing hands can stand or time out.',
+  handWin: 'HAND WIN', winToastAria: '{title}: {amount} profit', cardBack: 'Black Scout card back',
+  maintenanceDefault: 'We are currently doing maintenance work. The dealer may not speak for a while.',
 };
 
 export const SV = {
@@ -119,7 +144,7 @@ export const SV = {
   insurance: 'Försäkring', noThanks: 'Nej tack',
   insuranceHint: 'Halva dina huvudinsatser. Gäller bara dina platser.', insufficient: 'Demosaldot räcker inte',
   nextRound: 'Nästa runda →', reconnect: 'Anslut igen',
-  balance: 'Saldo', refill: '+ {amount} demo', yourBet: 'Din insats', lastReturn: 'Senaste utbetalning', previousReturn: 'Förra utbetalningen',
+  balance: 'Saldo', refill: 'Fyll på {amount}', yourBet: 'Din insats', lastReturn: 'Senaste utbetalning', previousReturn: 'Förra utbetalningen',
   lastRoundNone: 'Senaste avslutade runda, inklusive återbetalda insatser',
   lastRoundTitle: 'Senaste avslutade runda: insats {staked}, utbetalt {returned} inklusive insatser, netto {net}',
   tableLine: '{table} · {min} – {max} · {dealer}', tableName: '{name} Blackjack', aiDealer: 'AI-dealer',
@@ -161,7 +186,7 @@ export const SV = {
   preparingFull: 'Förbereder video i full kvalitet · {done}/{total}',
   videoInterrupted: 'Videonedladdningen avbröts. Tryck igen för att försöka på nytt.',
   newBoxes: 'Dina nya platser ({boxes}) gäller från nästa runda',
-  outOfChips: 'Slut på marker. Tryck på + {amount} demo för att fortsätta spela.',
+  outOfChips: 'Slut på marker. Tryck på Fyll på {amount} för att fortsätta spela.',
   breakUntil: 'Demopaus till {until}. Pågående händer kan stanna eller låta tiden gå ut.',
   finishingHand: 'Din hand spelas klart automatiskt, sedan frigörs dina platser',
   dealerDealing: '{dealer} delar ut', roundComplete: 'Rundan är klar', readyWaiting: 'Redo. Väntar på bordet',
@@ -188,6 +213,29 @@ export const SV = {
   loadingTable: 'Laddar bordet…', tableFailed: 'Bordet kunde inte laddas. Försök igen.',
   boxAria: 'Plats {box}', betOnBox: 'Satsa på plats {box}', selectBox: 'Välj plats {box}', dealToBox: 'Dela ut till plats {box}',
   sideOnBox: '{bet} på plats {box}', awardAria: '{label}: {profit} vinst; {returned} totalt utbetalt',
+  sound: 'Ljud', gameRules: 'Spelregler', fullscreen: 'Helskärm', tableMenu: 'Bordsmeny', on: 'På', off: 'Av', seatsOf: '{n} av 7',
+  pausePlay: 'Pausa spelet', playingAs: 'Du spelar som', change: 'Ändra', guest: 'Gäst', sitAtBox: 'Sätt dig på plats {box}',
+  helpLine: 'Demospel med gränser per session. Vill du prata om spel om pengar? Besök {link}.',
+  placeYourBets: 'Lägg dina insatser', boxesOnFelt: 'Plats {boxes} · {stake} på bordet', tapSpot: 'Tryck på en plats på bordet',
+  makeDecision: 'Gör ditt val', deskTurnSub: 'Plats {box} · Du {total}', vsDealer: ' mot dealern {d}',
+  phoneTurn: 'Din tur · Plats {box}', phoneTurnSub: 'Du {total}', dealerShows: ' · Dealern visar {d}',
+  betsPlaced: 'Insatserna är lagda', dealingTimer: 'Utdelning när tiden är slut', youBox: 'Du · Plats {box}', youName: 'Du',
+  youWon: 'DU VANN', thisRound: 'DEN HÄR RUNDAN', pushLabel: 'OAVGJORT', rebet: 'Samma insats', rebetAmount: 'Samma insats {amount}', rebet2: 'Samma insats 2×',
+  boxWon: '1 plats vann', boxesWon: '{n} platser vann', allBust: 'Alla {n} platser tjocka', nBust: '{n} tjock', sideBets: 'sidospel {amount}',
+  dealerTotal: 'dealern {d}', atTableCount: '{n} vid bordet', sayTo: 'Säg något till {dealer}',
+  nameGuest: 'Gäst {n}', nameVisitor: 'Besökare {n}', namePlayer: 'Spelare {n}', nameFriend: 'Vän {n}',
+  nameNewcomer: 'Nykomling {n}', nameRegular: 'Stamgäst {n}', playerFallback: 'Spelare',
+  handBox: 'plats {box}', handSettled: ' · huvudinsats/försäkring utbetalt {main} · sidospel utbetalt {side}', sideLost: 'förlorat',
+  sidePending: ' · sidospel utbetalt {side} (betalas när rundan är slut)',
+  clipUnplayable: 'Klippet gick inte att spela upp', videoLoadFailed: 'Videon kunde inte laddas. Kontrollera anslutningen och försök igen.',
+  thinking: 'tänker...', thinkingQueued: 'tänker · {n} i kö', queuedOnly: '{n} i kö',
+  voiceUnavailable: 'Röstanslutningen är inte tillgänglig. Försök igen.', finishRoundFirst: 'Spela klart rundan innan du förhandsvisar klipp.',
+  variants: '{n} varianter', faceDown: 'Dolt kort', flip: 'Vänd', clipLibraryFailed: 'Klippbiblioteket gick inte att ladda',
+  changeDealerBetween: 'Byt dealer mellan rundorna.', ownTableNote: '{dealer} sitter vid ett eget bord.',
+  ownRoomNote: '{dealer} är filmad i sitt eget rum.', refillAdded: '{amount} i demopengar har lagts till',
+  breakConfirm: 'Starta en demopaus på 24 timmar i den här webbläsarprofilen? Nya insatser och påfyllningar spärras vid alla bord. Pausen kan inte avbrytas. Pågående händer kan stanna eller gå ut på tid.',
+  handWin: 'VINST', winToastAria: '{title}: {amount} i vinst', cardBack: 'Scouts svarta kortbaksida',
+  maintenanceDefault: 'Vi gör underhållsarbete just nu. Dealern kanske inte pratar på en stund.',
 };
 
 const TABLES = { en: EN, sv: SV };
@@ -219,3 +267,15 @@ export function applyTexts(root = globalThis.document) {
 }
 
 applyTexts();
+
+// The server names a chat or table seat it has no nickname for "Friend 3", "Visitor 12" (server.mjs NAMES): every viewer
+// sees those in their own language. A name a player chose is shown as typed.
+const DEFAULT_NAME = /^(Guest|Visitor|Player|Friend|Newcomer|Regular) (\d+)$/;
+export function shownName(name) {
+  const m = DEFAULT_NAME.exec(String(name ?? ''));
+  return m ? t('name' + m[1], { n: m[2] }) : name;
+}
+
+// maintenance-notice.js is a classic script that runs before the modules: it reads the texts from here once they exist.
+globalThis.sggTexts = { t, en: (key) => EN[key], LANG };
+try { globalThis.dispatchEvent?.(new Event('sgg:texts')); } catch {}

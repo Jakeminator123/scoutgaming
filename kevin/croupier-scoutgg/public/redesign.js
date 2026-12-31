@@ -2,7 +2,14 @@
 // dealer pill, one dock per phase, a status bar, the result over the table, chat and menu as sheets). The felt, the
 // boxes and the cards are not touched. Every control here only forwards to the existing button, so the game logic
 // and the server calls stay where they were. Styles in redesign.css.
+import { t as txt, LANG, shownName } from './texter.js';
+// SV2-885 part 6: every word here comes from texter.js (sv or en); the game's own status lines are read through the same
+// templates, so the dock heading works in both languages. Demo information and Game rules open the page in that language.
+const INFO_PAGE = LANG === 'sv' ? '/demo-information.sv.html' : '/demo-information.html';
+// a texter.js template as a pattern: {box} and {total} become (\S+), any other {slot} (.+)
+const tpl = (key, groups = ['box', 'total']) => new RegExp('^' + txt(key).replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{(\w+)\\?\}/g, (a, n) => groups.includes(n) ? '(\\S+)' : '.+'));
 const $ = s => document.querySelector(s);
+const BET_ON_BOX = tpl('betOnBox'), ROUND_STAKED = new RegExp(txt('roundReturn').split('{staked}')[0].replace(/^.*·\s*/, '').replace(/[.*+?^$()|[\]\\]/g, '\\$&') + '\\$([\\d,.]+)');
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
 const icon = name => `<span class="rd-ic" aria-hidden="true">${ICONS[name]}</span>`;
 const ICONS = {
@@ -31,39 +38,39 @@ if (stage && frame && header && settings) {
 
   // Header: round sound and menu buttons; the text buttons (Boxes, Settings, Chat) move into the menu and status bar.
   const mute = $('#muteAudio');
-  const syncMute = () => { const off = mute.getAttribute('aria-pressed') === 'true'; soundBtn.innerHTML = icon(off ? 'muted' : 'sound'); soundBtn.setAttribute('aria-label', off ? 'Unmute audio' : 'Mute audio'); soundRow && (soundRow.querySelector('.rd-meta').textContent = off ? 'Off' : 'On'); };
+  const syncMute = () => { const off = mute.getAttribute('aria-pressed') === 'true'; soundBtn.innerHTML = icon(off ? 'muted' : 'sound'); soundBtn.setAttribute('aria-label', txt(off ? 'unmuteAudio' : 'muteAudio')); soundRow && (soundRow.querySelector('.rd-meta').textContent = txt(off ? 'off' : 'on')); };
   const soundBtn = el('button', 'rd-round'); soundBtn.type = 'button'; soundBtn.addEventListener('click', () => mute.click());
-  const menuBtn = el('button', 'rd-round', icon('menu')); menuBtn.type = 'button'; menuBtn.id = 'rdMenuBtn'; menuBtn.setAttribute('aria-label', 'Table menu'); menuBtn.setAttribute('aria-haspopup', 'dialog');
+  const menuBtn = el('button', 'rd-round', icon('menu')); menuBtn.type = 'button'; menuBtn.id = 'rdMenuBtn'; menuBtn.setAttribute('aria-label', txt('tableMenu')); menuBtn.setAttribute('aria-haspopup', 'dialog');
   // Wide table (design 2a): settings, help and fullscreen beside sound; the menu keeps the rest.
   const deskBtn = (ic, label, act) => { const b = el('button', 'rd-round rd-desk-only', icon(ic)); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.addEventListener('click', act); return b; };
-  const tuneBtn = deskBtn('tune', 'Settings', () => { const d = $('.audio-settings'); if (d) d.open = !d.open; });
-  const helpBtn = deskBtn('help', 'Game rules', () => window.open('/demo-information.html#rules', '_blank', 'noopener'));
-  const fullBtn = deskBtn('full', 'Fullscreen', () => document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(() => {}));
+  const tuneBtn = deskBtn('tune', txt('settings'), () => { const d = $('.audio-settings'); if (d) d.open = !d.open; });
+  const helpBtn = deskBtn('help', txt('gameRules'), () => window.open(INFO_PAGE + '#rules', '_blank', 'noopener'));
+  const fullBtn = deskBtn('full', txt('fullscreen'), () => document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(() => {}));
   // Kevin 27 Oct 21:52: the chat icon sits up top with the other buttons on the phone too, with its unread count
-  const chatTop = el('button', 'rd-round rd-chat-top', icon('chat') + '<em hidden>0</em>'); chatTop.type = 'button'; chatTop.setAttribute('aria-label', 'Open chat');
+  const chatTop = el('button', 'rd-round rd-chat-top', icon('chat') + '<em hidden>0</em>'); chatTop.type = 'button'; chatTop.setAttribute('aria-label', txt('openChat'));
   chatTop.addEventListener('click', () => $('#chatIcon')?.click());
   settings.prepend(soundBtn, chatTop, tuneBtn, helpBtn, fullBtn, menuBtn);
 
   // The dealer pill: "● Dragan AI dealer". The table line keeps name and limits; the dealer's name moves into the pill.
   const line = $('.brand-lockup p'), badge = $('.dealer-badge');
-  const pill = el('div', 'rd-pill', '<i></i><b></b><span>AI dealer</span>');
+  const pill = el('div', 'rd-pill', `<i></i><b></b><span>${txt('aiDealer')}</span>`);
   frame.append(pill);
   const pillRow = pill.cloneNode(true); pillRow.classList.add('rd-pill-row'); $('.brand-lockup')?.append(pillRow);
   const tableLine = el('p', 'rd-line'); line?.after(tableLine);
-  const syncLine = () => { const parts = (line?.textContent ?? '').split(' · '); const name = parts.length > 2 ? parts.pop() : ''; pill.querySelector('b').textContent = name || 'Dealer'; pillRow && (pillRow.querySelector('b').textContent = name || 'Dealer'); tableLine.textContent = parts.join(' · '); };
+  const syncLine = () => { const parts = (line?.textContent ?? '').split(' · '); const name = parts.length > 2 ? parts.pop() : ''; pill.querySelector('b').textContent = name || txt('dealer'); pillRow && (pillRow.querySelector('b').textContent = name || txt('dealer')); tableLine.textContent = parts.join(' · '); };
   if (line) { new MutationObserver(syncLine).observe(line, { childList: true, characterData: true, subtree: true }); syncLine(); }
   badge?.setAttribute('hidden', '');
 
   // Status bar: balance, bet and last win from the wallet, and the chat button with its unread count.
   const wallet = $('.table-wallet');
   const status = el('div', 'rd-status'); status.id = 'rdStatus';
-  const chatBtn = el('button', 'rd-chat', icon('chat') + '<em hidden>0</em>'); chatBtn.type = 'button'; chatBtn.setAttribute('aria-label', 'Open chat');
+  const chatBtn = el('button', 'rd-chat', icon('chat') + '<em hidden>0</em>'); chatBtn.type = 'button'; chatBtn.setAttribute('aria-label', txt('openChat'));
   chatBtn.addEventListener('click', () => $('#chatIcon')?.click());
   if (wallet) status.append(wallet);
   status.append(chatBtn); frame.append(status);
   // Wide table (design 2a-2c): Boxes, Take a break and Leave table as pills at the bottom right.
   const deskActs = el('div', 'rd-desk-acts');
-  for (const [ic, label, id, danger] of [['seat', 'Boxes', 'changeSeats'], ['pause', 'Take a break', 'pauseDemo'], ['leave', 'Leave table', 'leaveTable', true]]) {
+  for (const [ic, label, id, danger] of [['seat', txt('boxes'), 'changeSeats'], ['pause', txt('takeBreak'), 'pauseDemo'], ['leave', txt('leaveTable'), 'leaveTable', true]]) {
     const b = el('button', 'rd-pillbtn' + (danger ? ' danger' : ''), icon(ic) + `<span>${label}</span>`); b.type = 'button'; b.dataset.for = id;
     b.addEventListener('click', () => document.getElementById(id)?.click()); deskActs.append(b);
   }
@@ -85,18 +92,18 @@ if (stage && frame && header && settings) {
   const statusEl = $('#gameStatus'), dockStatus = $('.dock-status');
   const head = el('div', 'rd-head', '<b class="rd-title"></b><span class="rd-sub"></span>');
   dockStatus?.prepend(head); statusEl?.classList.add('rd-sr');
-  const myBoxes = () => [...document.querySelectorAll('#tableBoxes .table-box[data-mine=true]')].map(g => (g.querySelector('[aria-label^="Bet on box"]')?.getAttribute('aria-label')?.match(/\d+/) ?? [''])[0]).filter(Boolean);
+  const myBoxes = () => [...document.querySelectorAll('#tableBoxes .table-box[data-mine=true]')].map(g => ([...g.querySelectorAll('[aria-label]')].find(n => BET_ON_BOX.test(n.getAttribute('aria-label')))?.getAttribute('aria-label')?.match(/\d+/) ?? [''])[0]).filter(Boolean);
   const dealerTotal = () => document.querySelector('#gameCards .card-totals [data-hand=dealer] text')?.textContent?.trim() ?? '';
   const isDesk = () => document.documentElement.classList.contains('desk');
   const syncHead = () => {
     const text = statusEl?.textContent?.trim() ?? '', stake = $('#totalStake')?.textContent?.trim() ?? '', boxes = myBoxes(), limits = tableLine.textContent.split(' · ').slice(1).join(' · ');
     let title = text, sub = '';
-    const turn = text.match(/^Your turn · box (\S+) · (\S+)/);
-    if (/^Choose a chip/.test(text)) { title = 'Place your bets'; sub = stake && stake !== '$0.00' && boxes.length ? `Box ${boxes.join(', ')} · ${stake} on the felt` : `Tap a spot on the felt${limits ? ' · ' + limits : ''}`; }
-    else if (turn) { const d = dealerTotal(); if (isDesk()) { title = 'Make your decision'; sub = `Box ${turn[1]} · You ${turn[2]}${d ? ` vs dealer ${d}` : ''}`; } else { title = `Your turn · Box ${turn[1]}`; sub = `You ${turn[2]}${d ? ` · Dealer shows ${d}` : ''}`; } }
-    else if (/^Ready\. Waiting/.test(text)) { title = 'Bets placed'; sub = 'Dealing when the timer ends'; }
+    const turn = text.match(tpl('yourTurn'));
+    if (text === txt('placeBets')) { title = txt('placeYourBets'); sub = stake && stake !== '$0.00' && boxes.length ? txt('boxesOnFelt', { boxes: boxes.join(', '), stake }) : txt('tapSpot') + (limits ? ' · ' + limits : ''); }
+    else if (turn) { const d = dealerTotal(); if (isDesk()) { title = txt('makeDecision'); sub = txt('deskTurnSub', { box: turn[1], total: turn[2] }) + (d ? txt('vsDealer', { d }) : ''); } else { title = txt('phoneTurn', { box: turn[1] }); sub = txt('phoneTurnSub', { total: turn[2] }) + (d ? txt('dealerShows', { d }) : ''); } }
+    else if (text === txt('readyWaiting')) { title = txt('betsPlaced'); sub = txt('dealingTimer'); }
     // Kevin 27 Oct: nothing over the dealer while she deals or another player plays (no "Paow is dealing")
-    else if (/ is (dealing|playing)$/.test(text)) title = '';
+    else if (tpl('dealerDealing').test(text) || tpl('isPlaying').test(text)) title = '';
     const t = head.querySelector('.rd-title'), u = head.querySelector('.rd-sub');
     if (t.textContent !== title) t.textContent = title; if (u.textContent !== sub) u.textContent = sub;
   };
@@ -108,10 +115,10 @@ if (stage && frame && header && settings) {
   const syncHands = () => {
     const d = dealerTotal(), me = ($('#who')?.value ?? '').trim();
     const rows = [...document.querySelectorAll('#handList .hand-summary')].map(r => r.textContent);
-    const mine = rows.find(r => me && r.startsWith(me + ' · box')) ?? rows.find(r => /· box/.test(r) && boxes2().some(b => r.includes(`box ${b} ·`)));
+    const boxWord = txt('handBox', { box: '' }).trim(), mine = rows.find(r => me && r.startsWith(me + ' · ' + boxWord)) ?? rows.find(r => r.includes('· ' + boxWord) && boxes2().some(b => r.includes(`${txt('handBox', { box: b })} ·`)));
     let html = '';
-    if (d) html += `<div class="rd-hand"><div><strong>${d}</strong><small>Dealer</small></div><div class="rd-cards"><i class="rd-card back">[S]</i></div></div>`;
-    if (mine) { const m = mine.match(/box (\S+) · ([^·]+)/), cards = (m?.[2] ?? '').trim().split(/\s+/).filter(Boolean); const bj = cs => { let v = 0, a = 0; for (const c of cs) { const r = c.replace(/[♠♥♦♣]$/, ''); if (r === 'A') { a++; v += 11; } else v += /^[JQK]$/.test(r) ? 10 : Number(r) || 0; } while (v > 21 && a) { v -= 10; a--; } return cs.length ? String(v) + (v > 21 ? ' ×' : '') : ''; }; const t = bj(cards); html += `<div class="rd-hand mine"><div><strong>${t || ''}</strong><small>You · Box ${m?.[1] ?? ''}</small></div><div class="rd-cards">${cards.map(mini).join('')}</div></div>`; }
+    if (d) html += `<div class="rd-hand"><div><strong>${d}</strong><small>${txt('dealer')}</small></div><div class="rd-cards"><i class="rd-card back">[S]</i></div></div>`;
+    if (mine) { const m = mine.match(new RegExp(boxWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' (\\S+) · ([^·]+)')), cards = (m?.[2] ?? '').trim().split(/\s+/).filter(Boolean); const bj = cs => { let v = 0, a = 0; for (const c of cs) { const r = c.replace(/[♠♥♦♣]$/, ''); if (r === 'A') { a++; v += 11; } else v += /^[JQK]$/.test(r) ? 10 : Number(r) || 0; } while (v > 21 && a) { v -= 10; a--; } return cs.length ? String(v) + (v > 21 ? ' ×' : '') : ''; }; const t = bj(cards); html += `<div class="rd-hand mine"><div><strong>${t || ''}</strong><small>${txt('youBox', { box: m?.[1] ?? '' })}</small></div><div class="rd-cards">${cards.map(mini).join('')}</div></div>`; }
     if (hands.innerHTML !== html) hands.innerHTML = html;
   };
   const boxes2 = myBoxes;
@@ -126,8 +133,8 @@ if (stage && frame && header && settings) {
   const usd = v => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = t => { const m = String(t ?? '').replace(/,/g, '').match(/([+\-\u2212]?)\$?([+\-\u2212]?)(\d+(?:\.\d+)?)/); return m ? (m[1] || m[2] ? -1 : 1) * Number(m[3]) * (/^\+/.test(String(t).trim()) ? -1 : 1) : 0; };
   const settled = $('.settled-actions'), resNet = el('div', 'rd-res-net', '<b></b><span></span>');
-  const rebetBtn = el('button', 'rd-rebet', icon('replay') + '<span class="rd-rebet-label">Rebet</span><kbd>R</kbd>'); rebetBtn.type = 'button';
-  const rebet2Btn = el('button', 'rd-rebet2', 'Rebet 2×'); rebet2Btn.type = 'button';
+  const rebetBtn = el('button', 'rd-rebet', icon('replay') + `<span class="rd-rebet-label">${txt('rebet')}</span><kbd>R</kbd>`); rebetBtn.type = 'button';
+  const rebet2Btn = el('button', 'rd-rebet2', txt('rebet2')); rebet2Btn.type = 'button';
   const resActs = el('div', 'rd-res-acts'); resActs.append(rebetBtn, rebet2Btn);
   if (settled) { settled.prepend(resNet, resActs); }
   // Rebet: the next round, then the last stake again (and doubled for 2x), with the game's own buttons
@@ -155,13 +162,13 @@ if (stage && frame && header && settings) {
     // Kevin 22:08 ("she went bust, I won"): the main bets and the side bets (PP / 21+3) are told apart, with amounts
     const amt = t => { const m = String(t).replace(/,/g, '').match(/([+\-\u2212])\$(\d+(?:\.\d+)?)/); return m ? (m[1] === '+' ? 1 : -1) * Number(m[2]) : 0; };
     const mainNet = lis.reduce((n, li) => n + amt(li.textContent), 0), side = Math.round((v - mainNet) * 100) / 100;
-    const sub = [won && `${won} ${won > 1 ? 'boxes' : 'box'} won${mainNet ? ' ' + usd(mainNet) : ''}`, bust && (bust === lis.length && bust > 1 ? `All ${bust} boxes bust` : `${bust} bust${!won && mainNet ? ' ' + usd(mainNet) : ''}`), Math.abs(side) >= .01 && `side bets ${usd(side)}`, d && `dealer ${d}`].filter(Boolean).join(' · ');
-    const label = v > 0 ? 'YOU WON' : v < 0 ? 'THIS ROUND' : 'PUSH';
+    const sub = [won && (won > 1 ? txt('boxesWon', { n: won }) : txt('boxWon')) + (mainNet ? ' ' + usd(mainNet) : ''), bust && (bust === lis.length && bust > 1 ? txt('allBust', { n: bust }) : txt('nBust', { n: bust }) + (!won && mainNet ? ' ' + usd(mainNet) : '')), Math.abs(side) >= .01 && txt('sideBets', { amount: usd(side) }), d && txt('dealerTotal', { d })].filter(Boolean).join(' · ');
+    const label = txt(v > 0 ? 'youWon' : v < 0 ? 'thisRound' : 'pushLabel');
     banner.dataset.win = String(v > 0);
     banner.querySelector('small').textContent = label; banner.querySelector('strong').textContent = usd(v); banner.querySelector('p').textContent = sub;
     resNet.dataset.win = String(v > 0); resNet.querySelector('b').textContent = usd(v); resNet.querySelector('span').textContent = sub;
-    const staked = Number((($('#roundReturn')?.textContent ?? '').match(/staked \$([\d,.]+)/) ?? [])[1]?.replace(/,/g, '') ?? 0);
-    rebetBtn.querySelector('.rd-rebet-label').textContent = staked ? `Rebet $${Number.isInteger(staked) ? staked : staked.toFixed(2)}` : 'Rebet';
+    const staked = Number((($('#roundReturn')?.textContent ?? '').match(ROUND_STAKED) ?? [])[1]?.replace(/,/g, '') ?? 0);
+    rebetBtn.querySelector('.rd-rebet-label').textContent = staked ? txt('rebetAmount', { amount: '$' + (Number.isInteger(staked) ? staked : staked.toFixed(2)) }) : txt('rebet');
     // the dock's net and Rebet are filled at once (above); only the banner over the table waits for her cards and a beat
     if (cardsDown() || $('#nextRound')?.hidden) { banner.hidden = true; resultTimer = setTimeout(syncResult, 250); return; }
     if (banner.hidden && !banner.dataset.armed) { banner.dataset.armed = '1'; resultTimer = setTimeout(syncResult, 700); return; }
@@ -172,12 +179,12 @@ if (stage && frame && header && settings) {
   // The chat opens as a sheet with its own heading and close button.
   const side = $('aside.side');
   if (side) {
-    const head = el('div', 'rd-sheet-head', '<div><b>Table chat</b><span id="rdChatCount"></span></div>');
-    const close = el('button', 'rd-x', icon('close')); close.type = 'button'; close.setAttribute('aria-label', 'Close chat');
+    const head = el('div', 'rd-sheet-head', `<div><b>${txt('tableChat')}</b><span id="rdChatCount"></span></div>`);
+    const close = el('button', 'rd-x', icon('close')); close.type = 'button'; close.setAttribute('aria-label', txt('closeChat'));
     close.addEventListener('click', () => $('#chatIcon')?.click());
     head.append(close); side.prepend(head);
     const roster = $('#playersAtTable'), count = $('#rdChatCount');
-    const syncCount = () => { const n = roster?.querySelectorAll('.player-tag').length ?? 0; count.textContent = n ? `${n} at the table` : ''; };
+    const syncCount = () => { const n = roster?.querySelectorAll('.player-tag').length ?? 0; count.textContent = n ? txt('atTableCount', { n }) : ''; };
     if (roster) { new MutationObserver(syncCount).observe(roster, { childList: true }); syncCount(); }
   }
 
@@ -188,13 +195,13 @@ if (stage && frame && header && settings) {
   const syncBadge2 = () => { const em = chatBtn2.querySelector('em'); em.hidden = !badgeSrc || badgeSrc.hidden; em.textContent = badgeSrc?.textContent ?? ''; };
   if (badgeSrc) new MutationObserver(syncBadge2).observe(badgeSrc, { attributes: true, childList: true, characterData: true, subtree: true });
   side?.querySelector('.rd-x')?.replaceWith(Object.assign(el('button', 'rd-x', icon('close')), { type: 'button', onclick: () => $('#toggleChat')?.click() }));
-  side?.querySelector('.rd-x')?.setAttribute('aria-label', 'Close chat');
+  side?.querySelector('.rd-x')?.setAttribute('aria-label', txt('closeChat'));
   const float = el('div', 'rd-float');
   const floatMsgs = el('div', 'rd-float-msgs');
   const floatBar = el('div', 'rd-float-bar');
   // Kevin 27 Oct: the field under the floating lines is a real input (design 2a). Typing and sending stay on the stream;
   // only the expand button (or a tap on the lines) opens the full chat panel.
-  const floatField = el('form', 'rd-float-field', icon('chat') + '<input class="rd-ff-label" maxlength="280" autocomplete="off" aria-label="Message"><button type="submit" aria-label="Send"><i>' + ICONS.send + '</i></button>');
+  const floatField = el('form', 'rd-float-field', icon('chat') + `<input class="rd-ff-label" maxlength="280" autocomplete="off" aria-label="${txt('message')}"><button type="submit" aria-label="${txt('send')}"><i>` + ICONS.send + '</i></button>');
   const floatInput = floatField.querySelector('input');
   floatField.addEventListener('submit', e => { e.preventDefault(); const text = floatInput.value.trim(), input = $('#input'), form = $('#form'); if (!text || !input || !form) return; input.value = text; form.requestSubmit(); floatInput.value = ''; });
   const floatOpen = el('button', 'rd-round rd-float-open', icon('expand') + '<em hidden></em>'); floatOpen.type = 'button';
@@ -205,7 +212,7 @@ if (stage && frame && header && settings) {
     // the same line can sit in the log more than once (a reply shown when its clip starts): the last three distinct ones
     const seen = new Set(), msgs = [...(log?.querySelectorAll('.msg') ?? [])].reverse().filter(m => { const k = m.textContent.trim(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3).reverse();
     floatMsgs.replaceChildren(...msgs.map((m, i) => {
-      const name = m.querySelector('.name')?.textContent ?? (m.classList.contains('me') ? 'You' : '');
+      const name = m.querySelector('.name')?.textContent ?? (m.classList.contains('me') ? txt('youName') : '');
       const text = [...m.childNodes].filter(n => !(n.nodeType === 1 && (n.classList.contains('name') || n.classList.contains('meta')))).map(n => n.textContent).join('').trim();
       const row = el('div', 'rd-fm' + (m.classList.contains('her') ? ' her' : ''));
       row.style.opacity = String([0.6, 0.8, 1][i + 3 - msgs.length]);
@@ -213,7 +220,7 @@ if (stage && frame && header && settings) {
       return row;
     }));
     const dealerName = pill.querySelector('b').textContent;
-    const want = `Say something to ${dealerName}`; if (floatInput.placeholder !== want) floatInput.placeholder = want;
+    const want = txt('sayTo', { dealer: dealerName }); if (floatInput.placeholder !== want) floatInput.placeholder = want;
     const em = floatOpen.querySelector('em'); em.hidden = !badgeSrc || badgeSrc.hidden; em.textContent = badgeSrc?.textContent ?? '';
   };
   if (log) new MutationObserver(syncFloat).observe(log, { childList: true, subtree: true, characterData: true });
@@ -223,22 +230,22 @@ if (stage && frame && header && settings) {
   // Take a seat (design 1a): who you play as, with Change, above the one primary action.
   const gateCard = $('.gate-card'), enter = $('#enter'), changeName = $('#changeName');
   if (gateCard && enter) {
-    const as = el('div', 'rd-as', '<div><small>Playing as</small><b></b></div>');
-    const change = el('button', 'rd-change', icon('edit') + 'Change'); change.type = 'button';
+    const as = el('div', 'rd-as', `<div><small>${txt('playingAs')}</small><b></b></div>`);
+    const change = el('button', 'rd-change', icon('edit') + txt('change')); change.type = 'button';
     change.addEventListener('click', () => changeName?.click());
     as.append(change); gateCard.querySelector('.entry-actions')?.before(as);
     const syncAs = () => {
       const name = $('#who')?.value || $('#playerName')?.value || '';
       const box = ($('#selectedBoxes')?.textContent.match(/\d+/g) ?? []);
-      const label = box.length === 1 && enter.textContent.trim() === 'Play' ? `Sit at box ${box[0]}` : ''; if (enter.dataset.rdLabel !== label) enter.dataset.rdLabel = label;
-      const shown = name || 'Guest', hide = !changeName || changeName.hidden || !name; if (as.querySelector('b').textContent !== shown) as.querySelector('b').textContent = shown; if (as.hidden !== hide) as.hidden = hide;
+      const label = box.length === 1 && enter.textContent.trim() === txt('play') ? txt('sitAtBox', { box: box[0] }) : ''; if (enter.dataset.rdLabel !== label) enter.dataset.rdLabel = label;
+      const shown = shownName(name) || txt('guest'), hide = !changeName || changeName.hidden || !name; if (as.querySelector('b').textContent !== shown) as.querySelector('b').textContent = shown; if (as.hidden !== hide) as.hidden = hide;
     };
     for (const n of [changeName, $('#selectedBoxes'), enter].filter(Boolean)) new MutationObserver(syncAs).observe(n, { attributes: n !== enter, attributeFilter: n === changeName ? ['hidden'] : undefined, childList: true, characterData: true, subtree: true });
     $('#who')?.addEventListener('input', syncAs); $('#playerName')?.addEventListener('input', syncAs); setInterval(syncAs, 1500); syncAs();
   }
 
   // The menu: boxes, sound, settings, rules, demo information, break and leave, as one sheet.
-  const sheet = el('div', 'rd-menu'); sheet.id = 'rdMenu'; sheet.hidden = true; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Table menu');
+  const sheet = el('div', 'rd-menu'); sheet.id = 'rdMenu'; sheet.hidden = true; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', txt('tableMenu'));
   const scrim = el('div', 'rd-scrim'); scrim.hidden = true;
   const panel = el('div', 'rd-menu-panel', '<i class="rd-grab"></i>');
   const rows = el('div', 'rd-rows');
@@ -246,24 +253,26 @@ if (stage && frame && header && settings) {
     const b = el('button', 'rd-row' + (danger ? ' danger' : ''), `${icon(ic)}<span>${label}</span><span class="rd-meta">${meta}</span>`); b.type = 'button'; if (id) b.id = id;
     b.addEventListener('click', () => { setMenu(false); act(); }); rows.append(b); return b;
   };
-  const seatsMeta = () => { const mine = document.querySelectorAll('#tableBoxes .table-box[data-mine=true]').length; return mine ? `${mine} of 7` : ''; };
-  const boxesRow = row('seat', 'Boxes', () => $('#changeSeats')?.click());
-  const soundRow = row('sound', 'Sound', () => mute.click(), { meta: 'On' });
-  row('tune', 'Settings', () => { const d = $('.audio-settings'); if (d) d.open = true; });
-  row('invite', 'Invite a friend', () => $('#copyTableLink')?.click());
-  row('rules', 'Game rules', () => window.open('/demo-information.html#rules', '_blank', 'noopener'));
-  row('info', 'Demo information', () => window.open('/demo-information.html', '_blank', 'noopener'));
-  const pauseRow = row('pause', 'Take a break', () => $('#pauseDemo')?.click(), { meta: 'Pause play' });
-  const leaveRow = row('leave', 'Leave table', () => $('#leaveTable')?.click(), { danger: true });
-  panel.append(rows, el('p', 'rd-help', 'Demo play with session-based limits. Need to talk about gambling? Visit <a href="https://stodlinjen.se" target="_blank" rel="noopener">Stödlinjen</a>.'));
+  const seatsMeta = () => { const mine = document.querySelectorAll('#tableBoxes .table-box[data-mine=true]').length; return mine ? txt('seatsOf', { n: mine }) : ''; };
+  const boxesRow = row('seat', txt('boxes'), () => $('#changeSeats')?.click());
+  const soundRow = row('sound', txt('sound'), () => mute.click(), { meta: txt('on') });
+  row('tune', txt('settings'), () => { const d = $('.audio-settings'); if (d) d.open = true; });
+  row('invite', txt('inviteFriend'), () => $('#copyTableLink')?.click());
+  row('rules', txt('gameRules'), () => window.open(INFO_PAGE + '#rules', '_blank', 'noopener'));
+  // Demo information opens the side panel (demo-info-panel.js) with the chat sheet around it, as the chat's own link does;
+  // without that link (no scripts for the panel) the page in the table's language opens instead.
+  row('info', txt('demoInformation'), () => { const link = document.querySelector('a[href^="/demo-information"]'); if (!link) return window.open(INFO_PAGE, '_blank', 'noopener'); if (side && !side.classList.contains('chat-open')) $('#toggleChat')?.click(); if (link.getAttribute('aria-expanded') !== 'true') link.click(); });
+  const pauseRow = row('pause', txt('takeBreak'), () => $('#pauseDemo')?.click(), { meta: txt('pausePlay') });
+  const leaveRow = row('leave', txt('leaveTable'), () => $('#leaveTable')?.click(), { danger: true });
+  panel.append(rows, el('p', 'rd-help', txt('helpLine', { link: '<a href="https://stodlinjen.se" target="_blank" rel="noopener">Stödlinjen</a>' })));
   sheet.append(scrim, panel); document.body.append(sheet);
   function setMenu(on) {
     sheet.hidden = !on; scrim.hidden = !on; menuBtn.setAttribute('aria-expanded', String(on));
     if (on) {
       boxesRow.querySelector('.rd-meta').textContent = seatsMeta(); boxesRow.disabled = !!$('#changeSeats')?.disabled;
       const leave = $('#leaveTable'); leaveRow.hidden = !leave || leave.hidden; leaveRow.disabled = !!leave?.disabled;
-      leaveRow.querySelector('span:not(.rd-ic):not(.rd-meta)').textContent = leave?.textContent?.trim() || 'Leave table';
-      const pause = $('#pauseDemo'); pauseRow.querySelector('span:not(.rd-ic):not(.rd-meta)').textContent = pause?.textContent?.trim() || 'Take a break';
+      leaveRow.querySelector('span:not(.rd-ic):not(.rd-meta)').textContent = leave?.textContent?.trim() || txt('leaveTable');
+      const pause = $('#pauseDemo'); pauseRow.querySelector('span:not(.rd-ic):not(.rd-meta)').textContent = pause?.textContent?.trim() || txt('takeBreak');
       rows.querySelector('button:not([hidden]):not(:disabled)')?.focus();
     } else menuBtn.focus({ preventScroll: true });
   }

@@ -152,7 +152,7 @@ const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBI
 async function vantaPaBordet() {
   for (let i = 0; ; i++) {
     try { return await bordet.starta(); }
-    catch (e) { console.warn("det delade bordet svarar inte:", e.message); if (laddText) laddText.textContent = "The table is not available. Trying again…"; }
+    catch (e) { console.warn("det delade bordet svarar inte:", e.message); if (laddText) laddText.textContent = LADD.ejTillganglig; }
     await new Promise((ok) => setTimeout(ok, Math.min(10000, 3000 * (1 + Math.min(i, 2)))));
   }
 }
@@ -678,7 +678,7 @@ function styr(nu) {
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
     // stängt: insatserna låses (servern bekräftar strax); har servern inte sidans senaste lista gäller serverns (SV2-902)
-    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(bordet.bekraftad ? null : (r?.mina ?? [])); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }
+    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(bordet.bekraftad ? null : (r?.mina ?? [])); chatt?.system?.(ui.S.fas === "las" ? sprak(Q.get("lang") ?? "en").t.noMoreBetsChat : null); }
     if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
     if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
     // Emil 27 nov (4G): servern publicerar bara de två senaste rundorna (en period är 39 s); en sida som var borta längre än så

@@ -97,11 +97,11 @@ export async function measureLine({ grans = GRANS, ping = measurePing, speed = l
 export const lineValues = (m, loss = 'loss') => [m.mbit != null ? `${m.mbit >= 100 ? '100+' : m.mbit.toFixed(1)} Mbit/s` : null, m.rtt != null ? `ping ${m.rtt} ms` : null, m.loss ? `${loss} ${m.loss} %` : null].filter(Boolean).join(', ');
 
 /** The notice at the top of a table that opened on a weak line: gone after 20 s or by its x (the roulette; the blackjack has its own). */
-export function lineNotice(text) {
+export function lineNotice(text, closeLabel = 'Close') {
   const b = document.createElement('div'); b.id = 'natVarning'; b.setAttribute('role', 'status');
   b.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:8900;width:max-content;max-width:min(520px,92vw);display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:rgba(20,16,8,.93);border:1px solid #e6c88a;color:#f4efe4;font:13px/1.45 Figtree,Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
   const s = document.createElement('span'); s.textContent = text;
-  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '\u00d7';
+  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', closeLabel); x.textContent = '\u00d7';
   x.style.cssText = 'background:none;border:0;color:#e6c88a;font-size:20px;line-height:1;cursor:pointer;padding:0 2px';
   x.addEventListener('click', () => b.remove()); setTimeout(() => b.remove(), 20_000);
   b.append(s, x); document.body.append(b);

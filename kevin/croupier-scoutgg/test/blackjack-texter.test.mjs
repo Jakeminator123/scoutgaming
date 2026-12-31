@@ -103,3 +103,104 @@ test('SV2-885 on kevin-staging: the Swedish demo page follows the English one (n
   assert.equal(secs(sv, /Beslut har (\d+) sekunder/), secs(en, /Decisions have (\d+) seconds/));
   for (const s of ['filter för ansvarsfullt spelande', 'AI-genererade', 'Dealern minns återkommande besökare']) assert.ok(sv.includes(s), `sv page lacks ${s}`);
 });
+
+// SV2-885 part 6 (Testaren 12:10Z, Birger 31 Dec): the redesign chrome, the aria labels, the default names, the banner,
+// the top-up text and the menu's Demo information. One test per finding; each was red on 4205e609.
+// the code only: the comments quote the design's English
+const rd = () => pub('redesign.js').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+const literalIn = (src, s) => src.includes(`'${s}'`) || src.includes(`"${s}"`) || src.includes(`>${s}<`) || src.includes(`>${s}\``) || new RegExp(`[>'"\`]${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[<'"\`]`).test(src);
+
+test('part 6 (1): the table menu and the wide-table pills come from t()', () => {
+  const src = rd();
+  assert.match(src, /^import \{[^}]*\bt as txt\b[^}]*\} from '\.\/texter\.js';/m);
+  for (const s of ['Boxes', 'Sound', 'Settings', 'Invite a friend', 'Game rules', 'Demo information', 'Take a break', 'Leave table', 'Pause play', 'On', 'Off'])
+    assert.ok(!literalIn(src, s), `redesign.js still writes '${s}' itself`);
+  assert.ok(!/of 7`/.test(src), 'the "N of 7" boxes count is still English');
+  assert.ok(!src.includes('Need to talk about gambling'), 'the help line under the menu is still English');
+  assert.equal(SV.boxes, 'Platser'); assert.equal(SV.pausePlay, 'Pausa spelet'); assert.equal(SV.seatsOf, '{n} av 7');
+});
+
+test('part 6 (2): Playing as, Change and the default names follow the language', async () => {
+  const src = rd();
+  for (const s of ['Playing as', 'Change', 'Guest']) assert.ok(!literalIn(src, s) && !src.includes(`edit') + '${s}'`), `redesign.js still writes '${s}'`);
+  const { shownName } = await import('../public/texter.js');
+  // node has no ?lang=: en; the names are mapped through the table, a chosen name is left alone
+  assert.equal(shownName('Friend 3'), 'Friend 3'); assert.equal(shownName('Kevin'), 'Kevin');
+  assert.equal(SV.nameFriend.replace('{n}', 3), 'Vän 3'); assert.equal(SV.nameNewcomer.replace('{n}', 1), 'Nykomling 1');
+  assert.equal(SV.nameVisitor.replace('{n}', 2), 'Besökare 2');
+  // every name the server hands out has a key
+  const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
+  const names = JSON.parse(server.match(/const NAMES = (\[[^\]]+\])/)[1]);
+  for (const n of names) assert.ok(EN['name' + n] && SV['name' + n], `no text for the server's default name ${n}`);
+  assert.match(pub('app.js'), /shownName\(/, 'app.js shows the server name as sent');
+  assert.match(pub('shared-table.js'), /shownName\(/, 'shared-table.js shows the server name as sent');
+});
+
+test('part 6 (3): the header, chat and message aria labels come from t()', () => {
+  const src = rd();
+  for (const s of ['Open chat', 'Close chat', 'Mute audio', 'Unmute audio', 'Settings', 'Game rules', 'Fullscreen', 'Table menu'])
+    assert.ok(!new RegExp(`'aria-label', '${s}'|deskBtn\\('\\w+', '${s}'`).test(src) && !src.includes(`? '${s}'`) && !src.includes(`: '${s}'`), `aria '${s}' is still English`);
+  assert.ok(!/aria-label="(Message|Send)"/.test(src), 'the floating chat field is still labelled in English');
+  for (const k of ['openChat', 'closeChat', 'muteAudio', 'unmuteAudio', 'settings', 'gameRules', 'fullscreen', 'tableMenu', 'message', 'send'])
+    assert.ok(SV[k] && SV[k] !== EN[k], `${k} has no Swedish`);
+});
+
+test('part 6 (4): the default maintenance banner is Swedish on sv', async () => {
+  const { DEFAULT_TEXT } = await import('../server/runpod-notice.mjs');
+  assert.equal(EN.maintenanceDefault, DEFAULT_TEXT, 'the en key must be the server text it replaces');
+  assert.ok(SV.maintenanceDefault && SV.maintenanceDefault !== DEFAULT_TEXT);
+  const mn = pub('maintenance-notice.js');
+  assert.match(mn, /sggTexts/, 'maintenance-notice.js does not read the texts');
+  assert.match(mn, /maintenanceDefault/);
+  assert.match(mn, /sgg:texts/, 'the banner shown before the texts load is not redrawn');
+});
+
+test('part 6 (5): the blackjack top-up says Fyll på on sv', () => {
+  assert.equal(SV.refill, 'Fyll på {amount}');
+  assert.ok(SV.outOfChips.includes('Fyll på'), 'the out-of-chips line points at a button that is not there');
+  assert.equal(EN.refill, '+ {amount} demo');
+});
+
+test('part 6 (6): Demo information and Game rules open the page in the table language, the menu opens the panel', () => {
+  const src = rd();
+  assert.ok(!/window\.open\('\/demo-information\.html/.test(src), 'redesign.js hard-codes the English page');
+  assert.match(src, /demo-information\.sv\.html/);
+  assert.match(src, /LANG/);
+  // the menu row goes through demo-info-panel.js (the side panel), not a new tab
+  assert.match(src, /a\[href\^="\/demo-information"\]/, 'the menu does not use the panel link');
+  assert.ok(pub('demo-information.sv.html').includes('id="rules"'), 'the Swedish page has no #rules for Game rules');
+});
+
+test('part 6: the dock heading, result and chat sheet in redesign.js come from t()', () => {
+  const src = rd();
+  for (const s of ['Place your bets', 'Make your decision', 'Bets placed', 'Dealing when the timer ends', 'YOU WON', 'THIS ROUND', 'PUSH', 'Rebet', 'Rebet 2×', 'Table chat', 'AI dealer', 'Dealer'])
+    assert.ok(!literalIn(src, s), `redesign.js still writes '${s}' itself`);
+  assert.ok(!src.includes('at the table`') && !src.includes('Say something to'), 'chat sheet count or field placeholder still English');
+  // every key redesign.js asks for exists
+  for (const [, k] of src.matchAll(/\btxt\(\s*'(\w+)'/g)) assert.ok(k in EN, `redesign.js uses ${k}, which is not in texter.js`);
+});
+
+test('part 6 sweep of public/: the other blackjack scripts no longer write English themselves', () => {
+  const gone = {
+    'app.js': ['"Unable to play the clip"', '"Video loading failed', '"thinking..."', '"The voice connection is unavailable', '"Finish the round before previewing clips."', '"Unable to load the clip library"', '"Change dealer between rounds."', 'sits at a table of his own', 'is filmed in her own room', "'Face down'"],
+    'shared-table.js': ['in demo funds`', "confirm('Start a 24-hour", 'main/insurance returned', "||'lost'", "||'Player'"],
+    'win-feedback.js': ["'HAND WIN'", '· BOX ${', ' profit`'],
+    'game-cards.js': ["'Black Scout card back'"],
+  };
+  for (const [f, list] of Object.entries(gone)) for (const s of list) assert.ok(!pub(f).includes(s), `${f} still has ${s}`);
+  for (const f of ['app.js', 'shared-table.js', 'win-feedback.js', 'game-cards.js'])
+    for (const [, k] of pub(f).matchAll(/\btxt\(\s*['"](\w+)['"]/g)) assert.ok(k in EN, `${f} uses ${k}, which is not in texter.js`);
+  // the classic scripts that run before texter.js carry their own Swedish
+  assert.match(pub('module-retry.js'), /Försök igen/);
+  assert.match(pub('gpu-grind.js'), /stang: "Stäng"/);
+  assert.ok(!pub('gpu-grind.js').includes('aria-label="Close"'));
+  assert.match(pub('net-probe.js'), /export function lineNotice\(text, closeLabel = 'Close'\)/);
+});
+
+test('part 6 sweep: the roulette screens that bypassed text.mjs', () => {
+  const rt = (f) => pub(`roulette/js/${f}`);
+  assert.ok(!rt('spel.mjs').includes('"The table is not available. Trying again…"'));
+  assert.ok(!rt('spel.mjs').includes('"No more bets" : null'));
+  assert.ok(!rt('chatt-mobil.mjs').includes('`Guest ${'));
+  assert.ok(!/\} and \$\{/.test(rt('chatt-mobil.mjs')), 'the mobile chat still joins names with English "and"');
+});

@@ -135,7 +135,7 @@ test('the roulette: its loading screen measures the line when all is loaded and 
   assert.match(g, /if \(redo\(\) && linje === "ok"\) stang\(\);/, 'the GPU approved AND the line measured');
   assert.match(g, /if \(m\.utfall === "block" && blockera\) \{ linje = "trog"; el\.dataset\.linje = linje; if \(uppe\) oppna\("nat"\); return; \}/);
   assert.match(g, /if \(lage === "nat"\) \{ linje = "ej"; varm\(\); oppna\("laddar"\); mat\(\); return; \}/, 'Measure again');
-  assert.match(g, /if \(varning && !varnad\) \{ varnad = true; lineNotice\(fyll\(N\.varning, varning, grans\.warn\)\); \}/, 'a weak line: the notice as the table opens');
+  assert.match(g, /if \(varning && !varnad\) \{ varnad = true; lineNotice\(fyll\(N\.varning, varning, grans\.warn\), new URLSearchParams\(location\.search\)\.get\("lang"\) === "sv" \? "Stäng" : "Close"\); \}/, 'a weak line: the notice as the table opens');
   assert.match(g, /let linje = av \|\| natQ === "0" \? "ok" : "ej"/, 'no GPU wait (solo, ?grind=0) or ?net=0: as before');
   assert.match(g, /\} catch \{\}\s+\/\/ mätningen gick inte att göra: som förut\s+linje = "ok";/, 'a measure that cannot be made opens as before');
   for (const t of ['Connection too weak', 'Measure again', 'För svag anslutning', 'Mät igen']) assert.ok(g.includes(`"${t}"`), t);

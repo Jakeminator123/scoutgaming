@@ -1,10 +1,11 @@
 import { total } from './game-events.js';
 import { boxLabel } from './box-label.js';
+import { t as txt } from './texter.js';
 // Presentation consumes server awards; never calculate a paytable in the browser.
 export function visibleSideResults(state,visible) {
   if(!state?.me||!state.roundId)return [];
   return (state.round?.hands??[]).flatMap(h=>state.me.seats.includes(h.box)?Object.entries(h.sideResults??{}).flatMap(([field,r])=>
-    r.draws?.length&&r.draws.every(draw=>visible.has(draw))?[{...r,field,box:h.box,key:`${state.roundId}:${h.box}:${field}`,title:`${field==='pp'?'PERFECT PAIRS':'21+3'} · BOX ${boxLabel(h.box)}`}]:[]):[]);
+    r.draws?.length&&r.draws.every(draw=>visible.has(draw))?[{...r,field,box:h.box,key:`${state.roundId}:${h.box}:${field}`,title:`${field==='pp'?'PERFECT PAIRS':'21+3'} · ${txt('boxAria',{box:boxLabel(h.box)}).toUpperCase()}`}]:[]):[]);
 }
 export const visibleSideWins=(state,visible)=>visibleSideResults(state,visible).filter(r=>r.profit>0);
 export function mainWin(receipt) {
@@ -12,7 +13,7 @@ export function mainWin(receipt) {
   const profit=receipt.hands.reduce((n,h)=>n+h.result-h.stake-(h.insured||0),0);
   if(profit<=0)return null;
   const blackjack=receipt.hands.some(h=>h.splitFrom===null&&h.cards.length===2&&h.cards.some(c=>c.r==='A')&&h.cards.some(c=>['10','J','Q','K'].includes(c.r))&&h.result>h.stake);
-  return {title:blackjack?'BLACKJACK':'HAND WIN',profit,big:blackjack};
+  return {title:blackjack?'BLACKJACK':txt('handWin'),profit,big:blackjack};
 }
 // Every box's main bet at settlement (all players, split hands summed): what was staked and what came back.
 export function mainResults(round,roundId) {
@@ -73,6 +74,6 @@ export function showWinToast(title,profit,big=false) {
   if(!stack){stack=document.createElement('div');stack.id='winToasts';stack.setAttribute('aria-live','polite');(document.querySelector('#stage')??document.body).append(stack);}
   const toast=document.createElement('div');toast.className=big?'win-toast big':'win-toast';
   const label=document.createElement('b'),amount=document.createElement('span');label.textContent=title;amount.textContent=`+$${profit.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
-  toast.setAttribute('aria-label',`${title}: ${amount.textContent} profit`);toast.append(label,amount);stack.append(toast);
+  toast.setAttribute('aria-label',txt('winToastAria',{title,amount:amount.textContent}));toast.append(label,amount);stack.append(toast);
   setTimeout(()=>toast.classList.add('out'),4200);setTimeout(()=>toast.remove(),4800);
 }

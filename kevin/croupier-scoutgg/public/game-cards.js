@@ -1,4 +1,5 @@
 import {suitColor} from './game-presentation.js';
+import { t as txt } from './texter.js';
 import { svgNode } from './table-boxes.js';
 import { total, totalLabel } from './game-events.js';
 import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace, glideAtTime, hasGlide, triangleMatrices } from './card-face-projection.js';
@@ -39,7 +40,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     if (!card.r) {
       // Match Emil's filmed back at the hole/flip handoff, in every brand.
       group.append(svgNode('rect',{x:-width/2,y:-height/2,width,height,rx:3,fill:'#050404',stroke:'#050404','stroke-width':1}));
-      group.append(svgNode('image',{href:'/media/cards/back-scout.png',x:-width/2,y:-height/2,width,height,'aria-label':'Black Scout card back'}));
+      group.append(svgNode('image',{href:'/media/cards/back-scout.png',x:-width/2,y:-height/2,width,height,'aria-label':txt('cardBack')}));
       return group;
     }
     // cardStyle 'clean' (the local live dealers, Kevin 24 Nov "they have frames where they look so wierd"): white paper, no outline

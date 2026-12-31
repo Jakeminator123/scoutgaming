@@ -1,4 +1,5 @@
 import { t as txt } from "./texter.js";   // SV2-885: first, so the page's texts are in its language before the dealer name swap
+import { shownName } from "./texter.js";   // SV2-885 part 6: the server's default names ("Friend 3") in the page's language
 import { pickWeighted, restingPool, bettingIdles } from "./idle-chain.js";
 import { createVoicePool } from "./voice-pool.js";
 import { clipFormatReady, formatUrl, clipFormatFailed } from "./clip-format.js";
@@ -502,7 +503,7 @@ async function play(item) {
     }).catch(() => {
       if (done || token !== playToken) return;
       if (!v.muted) { v.muted = true; started = false; start(); soundChip.hidden = false; }
-      else { sys("Unable to play the clip", "err"); finish(false); }
+      else { sys(txt("clipUnplayable"), "err"); finish(false); }
     });
   };
   v.oncanplay = start;
@@ -510,13 +511,13 @@ async function play(item) {
   v.onerror = () => {
     // a clip in a smaller format this device could not decode after all: the visit goes over to H.264 (clip-format.js)
     if (formatUrl(item.url) !== item.url && clipFormatFailed()) { location.reload(); return; }
-    if (item.kind !== "idle") sys("Unable to play the clip", "err"); finish(false);
+    if (item.kind !== "idle") sys(txt("clipUnplayable"), "err"); finish(false);
   };
   try {
     const ready=await videoPreloader.consume(v,item.url);
     if(!ready||done||token!==playToken)return;
     if(v.readyState>=3)start();
-  } catch {if(!done&&token===playToken){sys("Video loading failed. Check your connection and retry.","err");finish(false);}}
+  } catch {if(!done&&token===playToken){sys(txt("videoLoadFailed"),"err");finish(false);}}
 }
 
 // The alternative dealer's own lines (greeting, remarks, banter) in the table's language.
@@ -701,11 +702,11 @@ function render(m) {
   if (m.who !== me) noteUnread();
   if (m.who === "astrid") return bubble("her", `<span class="name">${esc(dealer.name)}</span>${esc(m.text)}${metaLine(m.ms)}`);
   const mine = m.who === me;
-  return bubble(mine ? "me" : "them", (mine ? "" : `<span class="name">${esc(m.who)}</span>`) + esc(m.text));
+  return bubble(mine ? "me" : "them", (mine ? "" : `<span class="name">${esc(shownName(m.who))}</span>`) + esc(m.text));
 }
 
 function setThinking(on, queued) {
-  thinkingEl.textContent = on ? (queued ? `thinking · ${queued} queued` : "thinking...") : (queued ? `${queued} queued` : "");
+  thinkingEl.textContent = on ? (queued ? txt("thinkingQueued", { n: queued }) : txt("thinking")) : (queued ? txt("queuedOnly", { n: queued }) : "");
   // Emil 7 Nov (sharedChat, Astrid): her answer holds her idles itself, from 1.3 s before her body is needed (shared-table.js
   // syncTalk); a hold here left her a still while she thought and after she spoke
   if (dealer.sharedChat) return;
@@ -791,14 +792,14 @@ function connect() {
     if (j.t === "lip" && j.bytes) { lipMeta = j; return; }
     switch (j.t) {
       case "hello":
-        me = j.name; if (!who.value) who.value = me;
+        me = j.name; if (!who.value) who.value = shownName(me);
         logEl.innerHTML = ""; j.log.forEach(render);
         // No "Everyone at the table shares this chat." line: the panel stays quiet until someone speaks (John, 9 Oct).
         setThinking(j.thinking, j.queued);
         break;
       case "notice": sys(j.text); break;
       case "lip": lips?.push(j); break;
-      case "named": me=j.name;who.value=me;break;
+      case "named": me=j.name;who.value=shownName(me);break;
       case "said": render(j); break;
       case "reply":   // håll texten tills den färdiga röst/läppsynken kan börja spelas
         pending.set(j.id, j.text);
@@ -834,7 +835,7 @@ function connect() {
       case "here": break;
       case "status": statusEl.textContent = ""; statusEl.classList.remove("on"); break;
       case "greeting-unavailable": { if(pending.delete(j.id))sys(j.text,"err");break; }
-      case "error": if(j.id)pending.delete(j.id);sys("The voice connection is unavailable. Please try again.", "err"); break;
+      case "error": if(j.id)pending.delete(j.id);sys(txt("voiceUnavailable"), "err"); break;
     }
   };
   ws.onclose = () => { setThinking(false, 0); sys(txt("connectionLostChat")); setTimeout(connect, Math.min(800 * ++tries, 5000)); };
@@ -845,13 +846,13 @@ function connect() {
 // (shared-table.js rename); the chat name follows. Escape keeps the old name.
 who.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); who.blur(); }   // commits the name, never sends the chat line
-  else if (e.key === "Escape") { who.value = me; who.blur(); }
+  else if (e.key === "Escape") { who.value = shownName(me); who.blur(); }
 });
 who.addEventListener("change", async () => {
   const n = who.value.trim().replace(/\s+/g, " ");
-  if (!n || n === me) { who.value = me; return; }
+  if (!n || n === me || n === shownName(me)) { who.value = shownName(me); return; }
   const name = await gameTable?.rename(n);
-  if (!name) { who.value = me; return; }   // taken or invalid: the server's reason is in the game status
+  if (!name) { who.value = shownName(me); return; }   // taken or invalid: the server's reason is in the game status
   me = name; who.value = name; store.set("astrid.name", name);
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "name", name }));
 });
@@ -881,7 +882,7 @@ $("#toggleEvents").addEventListener("click", (e) => {
 });
 
 function requestEvent(id) {
-  if (gameTable?.busy || gameTable?.playing) { sys("Finish the round before previewing clips."); return; }
+  if (gameTable?.busy || gameTable?.playing) { sys(txt("finishRoundFirst")); return; }
   unlock();
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "event", id }));
   else sys(txt("reconnectingTryAgain"));
@@ -891,9 +892,9 @@ function eventButtons() {
   // en knapp per spelhändelse - servern slumpar bland variantsna (aldrig samma två gånger i rad)
   const ev = manifest.handelser ?? Object.fromEntries(manifest.repliker.map((l) => [l.id, { handelse: l.handelse, varianter: [l.id] }]));
   $("#lines").innerHTML = Object.entries(ev).map(([id, e]) =>
-    `<button data-id="${esc(id)}" title="${e.varianter.length} variants">${esc(id)}<small>${esc(id.replaceAll("_"," "))}</small></button>`).join("");
+    `<button data-id="${esc(id)}" title="${esc(txt("variants", { n: e.varianter.length }))}">${esc(id)}<small>${esc(id.replaceAll("_"," "))}</small></button>`).join("");
   $("#deals").innerHTML = manifest.deal.map((d) =>
-    `<button data-id="${esc(d.id)}">${esc(d.id.replace("deal_", ""))}<small>${esc(d.id==='deal_hole'?'Face down':d.id==='deal_flip'?'Flip':d.id==='deal_posdealer'?'Dealer':`Box ${d.id.replace('deal_pos','')}`)}</small></button>`).join("");
+    `<button data-id="${esc(d.id)}">${esc(d.id.replace("deal_", ""))}<small>${esc(d.id==='deal_hole'?txt('faceDown'):d.id==='deal_flip'?txt('flip'):d.id==='deal_posdealer'?txt('dealer'):txt('boxAria',{box:d.id.replace('deal_pos','')}))}</small></button>`).join("");
   for (const b of document.querySelectorAll(".grid button")) {
     b.addEventListener("click", () => requestEvent(b.dataset.id));
   }
@@ -995,7 +996,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
   // Manual event broadcasting is disabled on public tables.
   // Start one full-quality idle. Never flood the connection with decorative clips.
   next();
-}).catch(() => sys("Unable to load the clip library", "err"));
+}).catch(() => sys(txt("clipLibraryFailed"), "err"));
 connect();
 
 // SV2-838 (Oleh): Table chat is the chat's tab (chat-tabs.js): it shows the chat on every layout, closing Demo
@@ -1077,7 +1078,7 @@ syncChatIcon();
     picker.innerHTML = dealerChoices.map(d => `<option value="${d.id}">${d.label ?? d.name}</option>`).join("");
     picker.value = dealer.id;
     picker.addEventListener("change", () => {
-      if (gameTable?.playing) { picker.value = dealer.id; sys("Change dealer between rounds."); return; }
+      if (gameTable?.playing) { picker.value = dealer.id; sys(txt("changeDealerBetween")); return; }
       chooseDealer(picker.value);
     });
   }
@@ -1088,7 +1089,7 @@ syncChatIcon();
     faces.addEventListener("click", e => {
       const b = e.target.closest("[data-dealer]");
       if (!b || b.dataset.dealer === dealer.id) return;
-      if (gameTable?.playing) { note.textContent = "Change dealer between rounds."; return; }
+      if (gameTable?.playing) { note.textContent = txt("changeDealerBetween"); return; }
       chooseDealer(b.dataset.dealer);
     });
     // a dealer at a table of his own chooses among HIS rooms (the walls behind his table); every other green-screen dealer
@@ -1096,7 +1097,7 @@ syncChatIcon();
     const mine = own ? dealer.ownTable.rooms.map(r => ({ id: r.id, name: r.name, thumb: `${dealer.ownTable.dir}rooms/${r.id}-thumb.jpg?v=${dealer.ownTable.v}` })) : null;
     const room = own ? own.room() : savedRoom(), pick = own || (dealer.keyed && !dealer.plate);
     rooms.innerHTML = (mine ?? ROOMS).map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!pick && r.id === room.id}" ${pick ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
-    note.textContent = own ? "" : dealer.plate ? `${dealer.name} sits at a table of his own.` : dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
+    note.textContent = own ? "" : dealer.plate ? txt("ownTableNote", { dealer: dealer.name }) : dealer.keyed ? "" : txt("ownRoomNote", { dealer: dealer.name });
     rooms.addEventListener("click", e => {
       const b = e.target.closest("[data-room]");
       if (!b || b.disabled) return;
