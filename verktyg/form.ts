@@ -13,6 +13,7 @@ export type Installning = {
 };
 
 const KOD = /\.[cm]?[jt]sx?$/i;
+const arProv = (sokvag: string): boolean => /(?:^|\/)prov\//.test(sokvag) || /\.test\.[cm]?tsx?$/.test(sokvag);
 const RUTT = /^ytor\/[^/]+\/(?:src\/)?app\/(?:.+\/)?route\.[cm]?[jt]sx?$/;
 const SKYDD = '@scout/grund-konton';
 
@@ -28,14 +29,72 @@ function provaRutt(sokvag: string, { mask: kod, importer }: ReturnType<typeof la
   if (metoder.size === 0 || /\bexport\s*\*/.test(kod)) {
     fel.push(`${sokvag}: rutten visar inte sina metoder. Skriv dem i filen med skyddad(...) eller oppen(...).`);
   }
-  // En egen funktion med samma namn, eller den ena importerad som den andra, är inget skydd.
+  return [...fel, ...provaSkyddsorden(sokvag, kod, importer)];
+}
+
+/** En egen funktion med samma namn, eller den ena importerad som den andra, är inget skydd. */
+function provaSkyddsorden(sokvag: string, kod: string, importer: ReturnType<typeof lasImporter>['importer']): string[] {
   const hamtade = importer.filter(({ mal, typ }) => !typ && (mal === SKYDD || mal?.startsWith(`${SKYDD}/`))).flatMap(({ namn }) => namn ?? []);
-  for (const ord of ['skyddad', 'oppen']) {
+  return ['skyddad', 'oppen'].flatMap((ord) => {
     const anvands = new RegExp(`(?<![\\w$.])${ord}\\s*[<(]`).test(kod);
     const omdopt = new RegExp(`\\b${ord}\\s+as\\b|\\bas\\s+${ord}\\b`).test(kod);
-    if ((anvands && !hamtade.includes(ord)) || omdopt) fel.push(`${sokvag}: ${ord} ska importeras från ${SKYDD}, utan nytt namn.`);
+    return (anvands && !hamtade.includes(ord)) || omdopt ? [`${sokvag}: ${ord} ska importeras från ${SKYDD}, utan nytt namn.`] : [];
+  });
+}
+
+// Spelservern har inga route.ts. Dess vägar står i en lista i rutter.ts, och servern skapas på ett enda ställe.
+const SPELSERVERN = 'tjanster/spelserver';
+const SPELSERVERNS_RUTTER = `${SPELSERVERN}/rutter.ts`;
+const SPELSERVERNS_SERVER = `${SPELSERVERN}/server.ts`;
+const SKAPAR_SERVER = /\bcreate(?:Secure)?Server\b|\bnew\s+(?:[\w$]+\s*\.\s*)?Server\b/;
+
+/** Delarna mellan kommatecken som inte står inom parentes, hake eller klammer. Texten är utan strängar och kommentarer. */
+function toppdelar(text: string): { text: string; index: number }[] {
+  const delar: { text: string; index: number }[] = [];
+  let [djup, fran] = [0, 0];
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && '([{'.includes(text[i]!)) djup++;
+    else if (i < text.length && ')]}'.includes(text[i]!)) djup--;
+    else if (i === text.length || (text[i] === ',' && djup === 0)) {
+      if (text.slice(fran, i).trim() !== '') delar.push({ text: text.slice(fran, i).trim(), index: fran + text.slice(fran, i).search(/\S/) });
+      fran = i + 1;
+    }
   }
-  return fel;
+  return delar;
+}
+
+/** Var haken, parentesen eller klammern på plats start stängs, eller -1. */
+function stangs(text: string, start: number): number {
+  let djup = 0;
+  for (let i = start; i < text.length; i++) {
+    if ('([{'.includes(text[i]!)) djup++;
+    else if (')]}'.includes(text[i]!) && --djup === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * Regel 6 för spelservern: vägarna står i en enda lista, return [ ... ];, och varje post är skriven där med
+ * verk: skyddad(...) eller oppen(...). En post som hämtas någon annanstans ifrån går inte att pröva.
+ */
+function provaSpelservernsRutter(sokvag: string, { mask, kod, importer }: Last): string[] {
+  const listor = [...mask.matchAll(/\breturn\s*\[/g)];
+  const start = listor.length === 1 ? listor[0]!.index + listor[0]![0].length - 1 : -1;
+  const slut = start < 0 ? -1 : stangs(mask, start);
+  const poster = slut < 0 ? [] : toppdelar(mask.slice(start + 1, slut));
+  if (poster.length === 0 || !/^\s*;/.test(mask.slice(slut + 1))) {
+    return [`${sokvag}: vägarna ska stå i en enda lista med en post per väg: return [{ slag: '...', verk: skyddad(...) }];`];
+  }
+  const fel = poster.flatMap((post, nr) => {
+    const falt = /^\{[^]*\}$/.test(post.text) ? toppdelar(post.text.slice(1, -1)).map((del) => del.text) : [];
+    const verk = falt.filter((del) => /^verk\b/.test(del));
+    const skyddad = verk.length === 1 && /^verk\s*:\s*(?:skyddad|oppen)\s*[<(]/.test(verk[0]!);
+    // Ett fält som räknas ut eller breds ut kan skriva över verk.
+    if (skyddad && falt.some((del) => /^slag\s*:/.test(del)) && !falt.some((del) => /^(?:\[|\.\.\.)/.test(del))) return [];
+    const slag = /\bslag\s*:\s*'([^']*)'/.exec(kod.slice(start + 1 + post.index, start + 1 + post.index + post.text.length))?.[1];
+    return [`${sokvag}: posten ${slag ?? nr + 1} saknar skydd. Skriv den i listan som { slag: '...', verk: skyddad(...) } eller oppen(...).`];
+  });
+  return [...fel, ...provaSkyddsorden(sokvag, mask, importer)];
 }
 
 /** Alla brott mot formen i repot, ett per rad. */
@@ -61,6 +120,10 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
         fel.push(`${sokvag}: 'use server' ger en öppen adress som ingen ser. Skriv en rutt med skyddad(...).`);
       }
       if (RUTT.test(sokvag)) fel.push(...provaRutt(sokvag, last));
+      if (sokvag === SPELSERVERNS_RUTTER) fel.push(...provaSpelservernsRutter(sokvag, last));
+      if (sokvag.startsWith(`${SPELSERVERN}/`) && sokvag !== SPELSERVERNS_SERVER && !arProv(sokvag) && SKAPAR_SERVER.test(last.mask)) {
+        fel.push(`${sokvag}: bara ${SPELSERVERNS_SERVER} skapar en server. Där kopplas ingressen in före varje anrop.`);
+      }
       fel.push(...provaYtansFil(sokvag, last));
       if (/^ytor\/[^/]+\/(?:src\/)?pages\//.test(sokvag)) {
         fel.push(`${sokvag}: Nexts äldre mapp pages/ går förbi reglerna för rutter och klientfiler. Använd app/.`);
@@ -71,6 +134,11 @@ export function provaForm(rot: string, { form, vantar, json_i_innehall }: Instal
     if (/\.(?:py[a-z]?|ipynb)$/i.test(sokvag) && !sokvag.startsWith('tjanster/dealerworker/python/')) {
       fel.push(`${sokvag}: Python får bara ligga i tjanster/dealerworker/python/.`);
     }
+  }
+
+  // Byter filen namn hade ingen prövat vägarna.
+  if (filer.has(`${SPELSERVERN}/package.json`) && !filer.has(SPELSERVERNS_RUTTER)) {
+    fel.push(`${SPELSERVERNS_RUTTER} saknas. Där står spelserverns vägar, var och en skapad med skyddad(...) eller oppen(...).`);
   }
 
   // Regel 9: samma delar överallt. En del med filslut är en fil, annars en mapp.

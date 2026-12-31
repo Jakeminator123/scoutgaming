@@ -14,6 +14,7 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 | `avstangning.ts` | Ordningen vid stopp |
 | `logg.ts`, `karnsumma.ts` | De tillåtna loggraderna och koden för ett okänt fel, och summan över filerna som avgör spelet |
 | `typer.ts` | Typerna som filerna delar |
+| `Dockerfile` | Avbilden som värden bygger och kör, se [Avbilden](#avbilden) |
 | `kanal/tilltrade.ts` | `provaBindning`, den enda prövningen av tillträdet, och `behorig` under låsen |
 | `kanal/kommando.ts`, `kanal/http.ts` | Kommandots kropp och felkoder, och vägen mellan Nodes anrop och `Request` |
 | `kanal/anslutning.ts`, `kanal/bordskanal.ts` | Handslaget med sina tak, och vilka som lyssnar på ett bord |
@@ -45,6 +46,25 @@ Vid stopp:
 2. Databasen stängs, inom 10 sekunder. Hann körningen inte klart stängs den inte, för den är det sista stället körningen kan spara i.
 
 Tillsammans ryms det i värdens 90 sekunder. Slutkoden är 0 när allt hann klart, annars 1. Loggraden `stopp` säger vilket steg som fastnade. Ett fel som ingen fångar ger `Spelservern föll. <kod>` och koden 1. Har felet ingen kod står namnet på dess typ, aldrig dess text: den kan bära en spelare eller ett belopp.
+
+## Avbilden
+
+```
+docker build --file tjanster/spelserver/Dockerfile --build-arg SPELSERVER_COMMIT=<40 hex> .
+```
+
+Kontexten är repots rot, där `.dockerignore` ligger. Avbilden startar med `node start.ts` i den här mappen, som användaren `node`.
+
+- Node är versionen i `engines` i rotens `package.json`, låst med tagg och summa.
+- Beroendena installeras ur rotens låsfil med `npm ci` för den här arbetsytan, utan utvecklingsberoenden och utan skript.
+- Bara paketen som spelservern når kopieras in, på samma plats som i repot: `karnsumma.ts` läser kärnans mappar därifrån. Proven och speltypens klient tas bort av `.dockerignore`.
+- Avbilden sätter `NODE_ENV` till `production`, annars lyssnar servern på 127.0.0.1 inne i containern. Då krävs också `SPELSERVER_DATABAS_VARD` och `SPELSERVER_DATABAS_NAMN`.
+- `SPELSERVER_COMMIT` är ett byggargument och blir en miljövariabel i avbilden. Utan argumentet är den tom, och då gäller värdens `RENDER_GIT_COMMIT`. Inget annat är ett byggargument, så ingen hemlighet hamnar i avbilden.
+- Avbilden har varken FFmpeg, prov eller något ur `ytor/`, `visning/` och `innehall/`.
+- Hälsofrågan är `GET /halsa` med spelserverns värd i `host`, den som står i `SPELSERVER_ADRESS`. En annan värd får 421.
+- Värden stoppar med `SIGTERM` och ska vänta 90 sekunder, se stoppet ovan.
+
+Ett nytt beroende till ett paket i repot behöver två rader `COPY` i Dockerfilen. [verktyg/avbild.test.ts](../../verktyg/LAS-MIG.md#avbilden-för-spelservern) säger vilka, och jobbet `spelserver` i CI bygger avbilden och startar den mot en provdatabas.
 
 ## Miljön
 
