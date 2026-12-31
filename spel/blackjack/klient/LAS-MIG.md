@@ -14,7 +14,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 
 | Fil | Gör |
 |---|---|
-| `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer |
+| `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när läget dröjer |
 | `anslutning.ts` | WebSocket till bordet. Prövar varje läge, går aldrig bakåt och ansluter igen |
 | `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning. Minns också *Rensa* och att spelaren har väntat på en ruta |
 | `bordsvy.ts` | Läge, klocka och val in, allt som visas ut. Ren funktion |
@@ -87,7 +87,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - Pausens slut tar raden, men aldrig från en hand som spelas eller ett resultat: då står det under. Dagen och klockslaget är webbläsarens.
 - Texten vid ett stängt spel gäller också den som tittar. *Din hand avgörs ändå* står under den, bara för den som har en hand. *Se Historik* läggs till när sidan finns (PR 5).
 - Tailwind läser klasserna ur texten, så brytpunkterna står utskrivna i `.tsx`. `prov/matt.test.ts` jämför dem med `matt.ts`.
-- Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Medan bordet ansluter igen går den texten före ett vanligt nej, resultatet och fasen, för den senaste bilden ligger kvar. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
+- Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Medan bordet ansluter igen går den texten före ett vanligt nej, resultatet och fasen, för den senaste bilden ligger kvar. Har inget läge kommit 30 s efter avbrottet, eller efter att bordet öppnades, finns *Ladda om* tills läget kommer, också när den nya anslutningen är öppen. Fler avbrott flyttar inte fram tiden, och ett anslutet bord som är tyst räknas aldrig som sent. Skickas ett osäkert tryck om (`osaker`) medan bordet ansluter igen finns *Ladda om* inte förrän servern har svarat: den hade kommit där *Försök igen* nyss var, och numret hade gått förlorat. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
 - Konsolen skickas in i `PlattBord` som `konsol`, och trycket på en ruta som `onRuta`. Bara rutorna i `bild.konsol.rutor` är knappar, och utan `onRuta` ingen.
 - En väntande knapp får `aria-disabled`, aldrig `disabled`, så att fokus stannar. Bokstäverna H och S gäller bara när en knapp i konsolen har fokus.
 - **Varje knapp i konsolen har sin fasta plats.** Markerna, knapparna, och *Fler val* med *Mer* är tre kolumner på dator, och på telefon ligger *Fler val* och *Mer* alltid längst ner. *Dubbla* och *Dela* ligger under *Ta kort* och *Stanna*, på dator i markernas kolumn. *Ångra*, *Upprepa* och *Redo* har var sin plats (`PLATS` i `Konsol.tsx`). Den som trycker en gång till på samma punkt får då samma knapp eller ingen. Spärren på 400 ms räcker inte till det. En ny knapp i insatsfönstret får en egen plats.

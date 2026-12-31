@@ -134,7 +134,9 @@ export function skarmen({ oppning, tryck, ord }: { oppning: Oppning | null; tryc
   // Ett nej med en väg ut gäller också medan bordet ansluter igen. Ett vanligt nej får vänta på bordet.
   if (nej && (ansluten || vag)) return { ...lugn(felord(ord, nej.kod)), larm: true, vag };
   if (ansluten) return { ...lugn(''), ...bordets(bild, ord) };
-  return { ...lugn(vantar), orsak: anslutning.lage === 'ansluter_igen' ? ord.avbrott[anslutning.kod] : null, knapp: sen ? laddaOm : null };
+  // Knappen kommer där Försök igen nyss var. Ett dubbeltryck får inte ladda om sidan medan det osäkra trycket skickas om.
+  const omforsok = kommando.lage === 'skickar' && kommando.osaker;
+  return { ...lugn(vantar), orsak: anslutning.lage === 'ansluter_igen' ? ord.avbrott[anslutning.kod] : null, knapp: sen && !omforsok ? laddaOm : null };
 }
 
 /** Räkningen av tryck börjar om först när bordet är anslutet igen, inte när ett nytt försök börjar. */
