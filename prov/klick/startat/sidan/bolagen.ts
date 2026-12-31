@@ -95,7 +95,7 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   for (const { namn } of PROVSPEL) assert.match(await enRad(innehall.getByRole('listitem').filter({ hasText: namn })), /Öppet/, namn);
   assert.doesNotMatch(await enRad(innehall), /Kunde inte läsas|Inga scener än/);
   // Provbolaget har den ena av fixturens två scener.
-  await provaSidan(sida, ['Kopiera', 'Ta bort', 'Lägg till']);
+  await provaSidan(sida, ['Kopiera', ...PROVSPEL.flatMap(() => ['Pausa', 'Ta bort']), 'Ta bort', 'Lägg till']);
 
   await sida.goto(`${adress}/chef/bolag/scout`);
   await provaScoutsLobby(sida, adress);
@@ -378,7 +378,7 @@ const FALTEN = `[...document.querySelectorAll('main :is(input, select, textarea)
  * Det som gäller varje sida här: bara de knappar och fält som provet räknar upp går att ändra något med, och sidan går att använda
  * på telefon, med tangenter och med tvingade färger.
  */
-async function provaSidan(sida: Page, knappar: readonly string[], falt: readonly string[] = []): Promise<void> {
+export async function provaSidan(sida: Page, knappar: readonly string[], falt: readonly string[] = []): Promise<void> {
   const vag = new URL(sida.url()).pathname;
   const innehall = sida.getByRole('main');
   // Från början: fokus överst, och Kopiera som den var. En knapp som skickar är avstängd tills skripten är igång.

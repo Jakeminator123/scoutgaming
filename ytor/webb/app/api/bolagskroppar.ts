@@ -14,6 +14,7 @@ const arSedd = (varde: unknown): varde is number | null => varde === null || (Nu
 const arRoll = (varde: unknown): varde is Roll => varde === 'admin' || varde === 'member';
 const arRevision = (varde: unknown): varde is number => Number.isSafeInteger(varde) && Number(varde) > 0;
 const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
+const arSpellage = (varde: unknown): varde is 'live' | 'paused' => varde === 'live' || varde === 'paused';
 const arSpelarstatus = (varde: unknown): varde is Spelarstatus => varde === 'active' || varde === 'blocked' || varde === 'closed';
 /** Redan städad av sidan. Den sparas som den står. */
 const arOrsak = (varde: unknown): varde is string => arText(varde) && lasOrsak(varde) === varde;
@@ -49,3 +50,19 @@ export const lasSpelarlage = kropp<{ spelare: string; lage: Spelarstatus; skal: 
 export const lasPersoninbjudan = kropp<{ epost: string }>({ epost: arText });
 
 export const lasPersonborttag = kropp<{ konto: string }>({ konto: arId });
+
+// Chefens kontroll. Namnet är det som chefen skrev för att bekräfta, och kvittot kommer ur prova. grund/publicering jämför dem.
+
+/** revision är spelets, så som sidan visade den. */
+export const lasSpellage = kropp<{ spel: string; revision: number; lage: 'live' | 'paused' }>({ spel: arId, revision: arRevision, lage: arSpellage });
+
+export const lasSpelprov = kropp<{ spel: string }>({ spel: arId });
+export const lasSpelborttag = kropp<{ spel: string; namn: string; kvitto: string }>({ spel: arId, namn: arText, kvitto: arText });
+
+/** revision är bolagets. Bolaget själv står i adressen. */
+export const lasBolagslage = kropp<{ revision: number; lage: 'active' | 'suspended' }>({ revision: arRevision, lage: arLage });
+/** Kontrollen före borttagningen tar en tom kropp: bolaget står i adressen. */
+export const lasBolagsprov = kropp<object>({});
+/** Namnet prövas av grund/bolag, som för ett nytt bolag. */
+export const lasBolagsnamn = kropp<{ namn: string; revision: number }>({ namn: arText, revision: arRevision });
+export const lasBolagsborttag = kropp<{ namn: string; kvitto: string }>({ namn: arText, kvitto: arText });

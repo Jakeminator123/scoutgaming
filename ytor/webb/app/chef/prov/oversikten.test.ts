@@ -11,26 +11,27 @@ const bolag = (slug: string, val: Partial<Bolag> = {}): Bolag => ({
 const rad = (slug: string, valuta: string, insats: number, ater: number, val: Partial<Chefsrad> = {}): Chefsrad => ({
   bolagId: `id-${slug}`, valuta, rundor: 2, insats, ater, netto: insats - ater, aktiva: 2, varavScout: { rundor: 0, insats: 0, ater: 0 }, ...val,
 });
-const BOLAGEN = [bolag('scout', { hus: true }), bolag('a'), bolag('b', { valuta: 'EUR' }), bolag('c', { lage: 'suspended' })];
+const BOLAGEN = [bolag('scout', { hus: true }), bolag('a'), bolag('b', { valuta: 'EUR' }), bolag('c', { lage: 'suspended' }), bolag('borta', { lage: 'removed' })];
 const bygg = (val: Partial<Parameters<typeof byggOversikt>[0]>) =>
   byggOversikt({ val: { dagar: 7, valuta: null }, bolagen: BOLAGEN, rader: [], fore: [], aktiva: [], aktivaFore: [], ...val });
 
-test('bolagen har störst insats först, ett borttaget behåller sina pengar utan namn, och aktiva läggs aldrig ihop', () => {
+test('bolagen har störst insats först, ett borttaget behåller namnet och pengarna utan länk, och aktiva läggs aldrig ihop', () => {
   const { bolagen, summa, scout, aktiva, aktivaFore } = bygg({
     rader: [
       rad('a', 'SEK', 500, 700, { varavScout: { rundor: 1, insats: 200, ater: 50 } }), rad('c', 'SEK', 900, 0),
-      rad('borta', 'SEK', 1500, 100, { varavScout: { rundor: 1, insats: 30, ater: 0 } }),
+      rad('borta', 'SEK', 1500, 100, { varavScout: { rundor: 1, insats: 30, ater: 0 } }), rad('okant', 'SEK', 10, 0),
     ],
     // En av spelarna har spelat hos två bolag.
     aktiva: [{ valuta: 'SEK', aktiva: 5 }],
     aktivaFore: [{ valuta: 'EUR', aktiva: 9 }],
   });
   assert.deepEqual(bolagen, [
-    { bolagId: 'id-borta', namn: null, slug: null, valuta: 'SEK', rundor: 2, insats: 1500, ater: 100, netto: 1400, aktiva: 2 },
+    { bolagId: 'id-borta', namn: 'Bolag borta', slug: null, valuta: 'SEK', rundor: 2, insats: 1500, ater: 100, netto: 1400, aktiva: 2 },
     { bolagId: 'id-c', namn: 'Bolag c', slug: 'c', valuta: 'SEK', rundor: 2, insats: 900, ater: 0, netto: 900, aktiva: 2 },
     { bolagId: 'id-a', namn: 'Bolag a', slug: 'a', valuta: 'SEK', rundor: 2, insats: 500, ater: 700, netto: -200, aktiva: 2 },
+    { bolagId: 'id-okant', namn: null, slug: null, valuta: 'SEK', rundor: 2, insats: 10, ater: 0, netto: 10, aktiva: 2 },
   ]);
-  assert.deepEqual(summa, { valuta: 'SEK', rundor: 6, insats: 2900, ater: 800, netto: 2100 });
+  assert.deepEqual(summa, { valuta: 'SEK', rundor: 8, insats: 2910, ater: 800, netto: 2110 });
   assert.deepEqual([scout, aktiva, aktivaFore], [{ rundor: 2, insats: 230, ater: 50 }, 5, null]);
 });
 

@@ -25,6 +25,7 @@ import {
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { provaKonton } from './konton.ts';
+import { provaKontrollen } from './kontrollen.ts';
 import { brister } from './lobbyn.ts';
 import { handslag } from './spelet.ts';
 
@@ -819,6 +820,16 @@ test('chefen söker upp en spelare, ser startkrediten, spärrar och öppnar kont
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/chef');
   await provaKonton(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+// Sist av dem som använder Provbolaget: ett av dess två spel tas bort för gott.
+test('chefen pausar, öppnar och tar bort ett spel, stänger och öppnar bolaget, och allt står i journalen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaKontrollen(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
 });
 
