@@ -56,8 +56,8 @@
 | `innehall-scener/kontroll` | `provaScen` | 6.1-2 | Stillbild inne (5.1 PR 3a). Docka i 5a |
 | `innehall-scener/lagring` | `skapaScen`, `sparaUtkast`, `lasScenposter`, `sattScenlage`, `sparaScenversion` | 6.1-1, 6.1-2 | 6.1-1 och 6.1-2. En enkel `skapaScen` (id, namn och vem som skapade) är inne sedan 5.1 PR 3a |
 | `innehall-bord`, `-bakgrunder` | Lagringen: läsa och spara en rad | 6.1-1, 6.1-5 | Inne (5.1 PR 3a) |
-| `innehall-personer/lagring` | `taDealerlas(tx, dealerId, 'ensamt' \| 'delat')` | 6.1-2, 6.2-1 till 5, 6.3-2 | **Beställt**, 5.1 PR 5a |
-| `innehall-personer/lagring` | `skapaPerson`, `lamnaSamtycke`, `draTillbaka`, `kravPerson`, `raderingsfoljd`, `borjaRadera`, `knytPerson`, `taPersonlas` | 6.3-1, 6.3-2, 6.3-3, 6.3-F5, 6.4-2, 6.7-4, 6.8-2 | 6.3-F3 |
+| `innehall-personer/lagring` | `taDealerlas(tx, dealerId, 'ensamt' \| 'delat')` | 6.1-2, 6.2-1 till 5, 6.3-2 | **Inne** (#1465), bruten ur 5.1 PR 5a och 6.3-F3 |
+| `innehall-personer/lagring` | `skapaPerson`, `lamnaSamtycke`, `draTillbaka`, `kravPerson`, `raderingsfoljd`, `borjaRadera`, `knytPerson`, `taPersonlas` | 6.3-1, 6.3-2, 6.3-3, 6.3-F5, 6.4-2, 6.7-4, 6.8-2 | 6.3-F3. `taPersonlas` är inne (#1465) |
 | `innehall-dockor/lagring` | `skapaDealer`, med en ägare som alltid är Scout | 6.3-3, 6.3-5, 6.7-1 | **Beställt**, 5.1 PR 5a |
 | `innehall-dockor/lagring` | Godkänn en version med tre kontroller | 6.3-4, 6.7-2 | 6.3-4 |
 | `innehall-dockor/lagring` | `sattDealerlage`: ta ur listan, ta tillbaka, radera | 6.7-10 | 6.7-10 |
@@ -96,7 +96,7 @@ Den får aldrig nå konton, bolag, plånbok, publicering, spelbord eller spel, i
 | `grund-filer` | `taBort`, `kvarAttRadera`, `markeraRaderad`, `sistaTillstandForPerson`, `foraldralosa` | 6.3-2, 6.3-F4 (städningen i slingan) | 6.3-F2 |
 | `innehall-personer/lagring` | `korRadering(tx, { personId, jobbId })`, enda anropet av `studio.erase_person`. SQL får bara ligga i `lagring.ts` (läst) | 6.3-2 | 6.3-F3, på funktionen i 6.3-F1 |
 | `innehall-personer/lagring` | `kravPerson`, när jobbet startar och före varje sparad fil | 6.3-3 och framåt | 6.3-F3 |
-| `innehall-personer/lagring` | `taDealerlas` | 6.3-3, 6.4-1, 6.7-1 | **Beställt**, 5.1 PR 5a |
+| `innehall-personer/lagring` | `taDealerlas` | 6.3-3, 6.4-1, 6.7-1 | **Inne** (#1465) |
 | `innehall-rigg/kontroll` | `kontrolleraLeder`, `kontrolleraHud` | 6.3-3, 6.7-1 | Inne |
 | `innehall/rigg/baka.ts` | Baka en rörelse på en docka | 6.3-3, 6.4-1, 6.6-2 | Inne (5.1 F10, #1389) |
 | `innehall/dockor/latt.ts` | De två lätta varianterna | 6.3-3, 6.7-1 | Inne (5.1 F10, #1389) |
