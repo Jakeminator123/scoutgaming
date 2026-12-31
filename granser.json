@@ -184,6 +184,8 @@
     "studio.job_workdirs": { "agare": "grund/jobb", "lasare": [] },
     "studio.clip_cards": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
     "studio.clip_choices": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
+    "studio.person_scenes": { "agare": "innehall/personer", "lasare": [] },
+    "studio.person_games": { "agare": "innehall/personer", "lasare": [] },
     "studio.film_anchor_images": { "agare": "innehall/filmklipp", "lasare": [] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
