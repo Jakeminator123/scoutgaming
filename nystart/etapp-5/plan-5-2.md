@@ -363,7 +363,7 @@ Flyttas inte: chatt, tal, solobord, kortfält i kassan, musik, partnernyckel, ro
 | B2 | 7 | Felkoderna i kontraktet | `FELKODER` och `Felkod` i `kontrakt/kommandon` | 4a |
 | B3 | 6 | Fyra nya händelser | `split`, `double`, `insurance`, `peek` | 6 |
 | B4 | 6 | Fast nummer per hand | `handNr` i händelserna och på varje hand i läget (`Bordshand`), så att korten ligger rätt för den som ansluter efter en delning | 3 |
-| B5 | 6 | Rundans avräkning | `me.lastSettlement: { roundId, insats, ater } \| null` | 4a |
+| B5 | 6 | Rundans avräkning | `me.lastSettlement: { roundId, insats, ater, hands?, dealer? } \| null`. `hands` och `dealer` kom 31 december (#1441, #1444): spelarens händer med utfall och dealerns alla kort, så att den avräknade rundan går att rita när `round` är null. En äldre rad ger tomma listor | 4a |
 | B6 | 7 | Skäl vid stängning 1008 | `Stangningsskal` med de fyra orden | 3 |
 | B7 | 3 | **Ny:** `spelarrundor(tx, bevis, { antal?, fore? })` ger avgjorda rundor, nyast först: `{ rundaId, spelId, insats, ater, netto, valuta, vid }` | Gjort, och inne på `main` (30 december, läst i `grund/planbok`). Skälet: `spelarhistorik` ger bara summor och den senaste. Annars visar *Historik* summorna och senaste rundan, och klickprovets punkt 7 läser *2 rundor* | 5 |
 | B8 | 6 | **Ny:** databasfilen `040` ger också bord åt spel som redan är utlagda | Triggern skapar bordet bara när ett spel går från ingen version till en (läst). Ett demospel som lades ut före `040` får annars aldrig något bord. Annars läggs demospelet ut på nytt som ett nytt spel | 2b |
