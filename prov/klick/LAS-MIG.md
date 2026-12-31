@@ -278,6 +278,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
+| `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
 | `gammalt.ts` | Registret, filmerna, spåren och kamerorna i den äldre kopian av games |
@@ -300,8 +301,6 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 
-**Senare:** `demo.ts`, som fyller databasen med påhittade bolag, kommer med 5.2.
-
 ## Provdockan
 
 Den ersätter den riktiga dealern i prov, eftersom inga dockor får ligga i Git. Måtten är egna och runda.
@@ -311,3 +310,40 @@ Den ersätter den riktiga dealern i prov, eftersom inga dockor får ligga i Git.
 - *Vila* och *Ge ett kort* är riktiga rörelser. *Handen för lågt* är fel med flit: fingrarna är över filten i ruta 14 och 15 men under den emellan. Bakningen ska rätta det.
 - three.js tar bort punkten i `eye.L` och `eye.R`. Filens namn ligger i `userData.name`.
 - Koden är ren: varken three, Node eller webbläsaren utanför provfilen. Spara aldrig en `.glb` i repot.
+
+## Demospelet
+
+```
+npm ci
+node prov/klick/demo.ts
+```
+
+Startar allt som `start.ts` och lägger ut ett riktigt spelbord hos Scout och ett hos Provbolaget, på nivån *Mellan*. Kör det i ett vanligt terminalfönster, på Windows i PowerShell och inte i Git Bash. Det frågar efter ett lösenord till provspelaren, två gånger, och skriver sedan ut adresserna. Stäng med Ctrl+C. Då försvinner allt.
+
+| Flagga | Gör |
+|---|---|
+| `--utan-bygge` | Startar det som redan är byggt |
+| `--port <nr>` | Som i `start.ts` |
+| `--vard <värd>` och `--databas <namn>` | Lägger ut i en databas som redan finns, se nedan. Går inte ihop med de två andra |
+
+| Konto | Är | Lösenord |
+|---|---|---|
+| `scout-prov` | Scout. Lägger ut *Demobordet* hos Scout | Nytt vid varje start, skrivs ut |
+| `bolag-prov@provbolaget.test` | Administratör. Lägger ut *Provbordet* hos Provbolaget | Nytt vid varje start, skrivs ut |
+| `provspelare` | Spelare hos Scout, så att kontot går hos båda. Har bara startkrediten | Det du skriver in, minst 12 tecken |
+
+- **Skillnaden mot `--med-spel`:** den flaggan fyller lobbyn med fixturen och påhittade gränser. Här kommer talen ur `provaRegler` och scenen ur `provaScen`, och spelen har bord som spelservern kan öppna.
+- **Kommandot går att köra om** mot samma databas. Det som finns lämnas orört, också ett spel som är pausat, omdöpt eller borttaget. Bara när scenen, talen eller tiderna är nya får spelet en ny version, en gång. Går de sedan tillbaka till något som redan har lagts ut ligger den senaste versionen kvar, och kommandot säger att spelet visar en senare version än demots. Samma sak när bolaget har lagt ut en egen.
+- **Lösenord** syns inte när de skrivs, inte heller hur långa de är. De tas aldrig emot som argument, ur miljön, ur en fil eller genom ett rör. Kan ingen skriva in dem säger kommandot nej innan något startas.
+- **Allt går genom webbens dörrar** som rollen `webb`, aldrig med egen SQL. Stegen står i `demo/utlaggning.ts`, flaggorna i `demo/val.ts` och frågorna i `demo/inskrivning.ts`.
+- **Slutkod 0** är klart. 1 är ett fel eller ett avbrott med Ctrl+C innan allt var klart. Felet är en egen mening eller en fast kod, aldrig databasens text.
+
+**En databas som redan finns.** Mot molnet kör bara ledaren det, efter ägarens ja. Webben startas inte och inget startinnehåll läggs in.
+
+1. Databasfilerna, Scouts första konto och startscenen ska redan finnas. Saknas startscenen stannar kommandot innan något är skrivet.
+2. Lägg webbens adress i miljön utan att den syns, i PowerShell 7: `$env:SCOUT_WEBB_ADRESS = Read-Host -MaskInput`. Rollen ska vara `webb`.
+3. Kör `node prov/klick/demo.ts --vard <värd> --databas <namn>`. Båda ska vara exakt de i adressen, annars blir det nej.
+4. Skriv in Scoutkontots namn och lösenord. Första gången väljs sedan lösenord till bolagets konto (minst 8 tecken) och till provspelaren (minst 12), två gånger var. Nästa gång skrivs samma lösenord in, en gång var.
+5. Ta bort adressen: `Remove-Item Env:SCOUT_WEBB_ADRESS`.
+
+Här är bolagets konto bara med i Provbolaget, inte hos Scout. Avbryts kommandot görs steget som pågår klart, och nästa börjar aldrig. Det som är gjort ligger kvar: kör det igen.
