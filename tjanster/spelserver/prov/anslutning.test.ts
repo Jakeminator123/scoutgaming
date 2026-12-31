@@ -663,7 +663,9 @@ test('272: en riktig anslutning når bordet, falska uppgifter nekas, ett meddela
   const { headers } = en.svar!;
   assert.deepEqual([headers['sec-websocket-extensions'], headers['sec-websocket-protocol']], [undefined, undefined]);
   en.ws.send(Buffer.from('{"op":"bet"}'), { binary: false }, () => {});
-  assert.deepEqual([await en.slut, antal.las, kanal.antal], [[1008, 'nekad'], 1, 0]);
+  assert.deepEqual([await en.slut, antal.las], [[1008, 'nekad'], 1]);
+  // Bordet släpps när serverns egen sida har stängt, och det kan vara efter webbläsarens.
+  await tills(() => kanal.antal === 0, 'bordet släpptes');
 
   await h.slack();
   const [fel] = await once(net.connect(h.port, '127.0.0.1'), 'error').catch((ett: unknown) => [ett]) as [NodeJS.ErrnoException];
