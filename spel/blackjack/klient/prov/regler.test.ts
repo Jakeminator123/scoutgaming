@@ -163,6 +163,15 @@ test('upprepa kräver en egen ruta, inget satsat och en avgjord runda', () => {
   assert.equal(upprepa(nyttLage({ mina: [3], me, insatser: { 3: { main: 500 } } })), false);
 });
 
+test('upprepa kräver att en av förra rundans händer låg på en ruta som är min nu', () => {
+  const upprepa = (mina: number[], hander: number[]): boolean => {
+    const hands = hander.map((box) => nyHand(box, { result: 0 }));
+    return mojligaKnappar(nyttLage({ mina, me: { lastSettlement: { roundId: 'runda-0', insats: 500, ater: 0, hands } } }), 1_000).upprepa;
+  };
+  assert.deepEqual([upprepa([3], [3]), upprepa([3], [5]), upprepa([3, 5], [5]), upprepa([3], [2, 3])], [true, false, true, true]);
+  assert.equal(upprepa([3], []), true, 'ett äldre kvitto utan händer: servern avgör');
+});
+
 test('dragen är serverns, bara i min tur och bara medan turen är öppen', () => {
   const lage = rundlage([nyHand(3), nyHand(4)], { mina: [3], andras: [4], runda: { legalActions: ['hit', 'stand', 'double'] } });
   const drag = (l: Bordslage, nu: number) => mojligaKnappar(l, nu).drag;

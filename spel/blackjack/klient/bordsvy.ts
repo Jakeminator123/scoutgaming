@@ -6,7 +6,8 @@ import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage, HandNr, Insats, Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { korttider, nastaTid, turOppen, utfallSyns } from './klocka.ts';
 import { rundansNetto } from './netto.ts';
-import { handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall } from './regler.ts';
+import { handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
+import { konsolen, type Konsolbild } from './tryck.ts';
 
 export type Val = Readonly<{ ruta: number | null }>;
 /** plan är presentationen som rundans kort följer. Den kan vara äldre än läget: taEmot i bordslage.ts väljer den. */
@@ -18,7 +19,9 @@ export type Underlag = Readonly<{ lage: Bordslage; plan: Presentation | null }>;
 export type Bordsfas = 'utan_plats' | 'fullt' | 'insats' | 'given' | 'min_tur' | 'annans_tur' | 'forsakring' | 'avgjord';
 /** nyckel är kortets shoeDraw och byts aldrig. null är baksidan. */
 export type Kortbild = Readonly<{ nyckel: number; kort: Kort | null }>;
+/** utfall är null tills servern har sagt det och planen är slut. Andras händer får aldrig något. */
 export type Handbild = Readonly<{
+  utfall: Utfall | null;
   handNr: HandNr; iTur: boolean; kort: readonly Kortbild[]; summa: string; sprucken: boolean; dubblad: boolean; insats: number; forsakring: number;
 }>;
 /** insats och marker är det som lades i fönstret. Det en dubbling och en delning la till står på händerna. Hand 1 ligger sist. */
@@ -30,7 +33,32 @@ export type Avgjord = Readonly<{ netto: ReturnType<typeof rundansNetto>; platser
 export type Bordsbild = Readonly<{
   fas: Bordsfas; rutor: readonly Rutbild[]; dealer: Readonly<{ kort: readonly Kortbild[]; summa: string }>;
   sekunder: number | null; saldo: number; valuta: string; sprak: Sprak; pausadTill: number | null; knappar: Knappar; avgjord: Avgjord | null;
+  /** Det som går att trycka på. knappar är serverns regler, konsol är det som visas. */
+  konsol: Konsolbild;
+  /** Jag har valt att lämna, och är kvar tills handen är klar. */
+  lamnar: boolean;
 }>;
+
+/**
+ * Rundan ur kvittot, när servern har bokfört den och utfallet får synas. Då bär läget ingen runda. Mina händer och dealerns
+ * kort är kvittots, i samma form som en pågående rundas, så att de ritas med samma kod. Andras händer ligger kvar om de
+ * syntes. Annars är underlaget orört: ett kvitto för en annan runda, eller utan händer, ritar ingenting.
+ */
+function medKvittot(underlag: Underlag, nu: number): Underlag {
+  const { lage, plan } = underlag;
+  const { hands: mina = [], dealer = [], roundId } = lage.me.lastSettlement ?? {};
+  if (mina.length === 0 || roundId !== lage.roundId || !utfallSyns(lage, nu)) return underlag;
+  const { round } = lage;
+  const andras = (round?.hands ?? []).filter(({ box, handNr }) => !mina.some((min) => min.box === box && min.handNr === handNr));
+  const hands = [...andras, ...mina];
+  return {
+    plan,
+    lage: {
+      ...lage,
+      round: { ...round, boxes: hands.filter(({ handNr }) => handNr === 1), hands, dealer: dealer.length > 0 ? [...dealer] : round?.dealer ?? [], phase: 'settled', active: -1, legalActions: [] },
+    },
+  };
+}
 
 /** Säger om kortet ligger på bordet. Ett kort i planen kommer på sin tid. Ett kort utanför planen låg där redan före den. */
 type Ligger = (shoeDraw: number | undefined) => boolean;
@@ -68,6 +96,8 @@ function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number): re
     .map(({ hand, i }): Handbild => {
       const kort = hand.cards.filter(({ shoeDraw }) => ligger(shoeDraw)).map(bilden);
       return {
+        // Samma regel som platsens utfall, för en hand i taget. En hand utan resultat får inget.
+        utfall: platsutfall({ ...lage, round: { ...round, hands: [hand] } }, nu)[0]?.utfall ?? null,
         handNr: hand.handNr, iTur: i === active, kort, summa: summan(kort),
         // Läget säger det redan när kortet är draget. Före kortet hade ordet avslöjat det.
         sprucken: hand.busted === true && kort.length === hand.cards.length,
@@ -97,12 +127,12 @@ function nedrakningen(lage: Bordslage, nu: number): number | null {
 const helaSekunder = (till: number, nu: number): number => Math.max(0, Math.ceil((till - nu) / 1000));
 
 export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
-  const { lage, plan } = underlag;
+  const { lage, plan } = medKvittot(underlag, nu);
   const { phase, owners, bets, players, me, settings } = lage;
   const ligger = liggande(plan, nu);
   const till = nedrakningen(lage, nu);
   // Medan insatserna är öppna är det rutan som nästa marker hamnar på.
-  const vald = phase === 'bets' && me.active ? insatsruta(lage, val.ruta) : val.ruta;
+  const vald = phase !== 'bets' ? val.ruta : me.seats.length > 0 ? insatsruta(lage, val.ruta) : null;
   const kort = dealerkorten(lage, plan, ligger, nu);
   return {
     fas: fasen(lage, nu),
@@ -118,15 +148,17 @@ export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
     dealer: { kort, summa: summan(kort) },
     sekunder: till === null ? null : helaSekunder(till, nu), saldo: me.available, valuta: me.currency, sprak: settings.language,
     pausadTill: me.pausedUntil !== null && me.pausedUntil > nu ? me.pausedUntil : null,
-    knappar: mojligaKnappar(lage, nu), avgjord: avgjord(underlag, nu),
+    knappar: mojligaKnappar(lage, nu), avgjord: avgjord(underlag, nu), konsol: konsolen(lage, nu, val),
+    lamnar: players.some(({ id, leaving }) => id === me.id && leaving),
   };
 }
 
 /**
- * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. Mot den
- * riktiga servern är platser och sido tomma, för läget säger än bara nettot. Den enda funktion som nästa leverans fyller på.
+ * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. platser
+ * och sido är mina, ur kvittot. De är tomma för den som inte var med, och när servern är för gammal för att skicka händerna.
  */
-export function avgjord({ lage, plan }: Underlag, nu: number): Avgjord | null {
+export function avgjord(underlag: Underlag, nu: number): Avgjord | null {
+  const { lage, plan } = medKvittot(underlag, nu);
   if (!utfallSyns(lage, nu)) return null;
   const ligger = liggande(plan, nu);
   const synliga = [...(lage.round?.hands ?? []).flatMap(({ cards }) => cards), ...(lage.round?.dealer ?? [])]

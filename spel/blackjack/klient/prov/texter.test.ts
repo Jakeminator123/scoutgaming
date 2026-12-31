@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { hittaForbjudnaOrd } from '@scout/visning-utseende/ordlista';
 import { AVBROTTSKODER } from '../anslutning.ts';
-import { TEXTER } from '../texter.ts';
+import { feltext, TEXTER } from '../texter.ts';
 
 const SPRAK = ['sv', 'en'] as const;
 /** Varje text i trädet, med vägen dit. vag är ett val och ingen text. */
@@ -58,5 +59,23 @@ test('varje kort har ett eget namn på båda språken', () => {
     const namn = (['♠', '♥', '♦', '♣'] as const).flatMap((s) => valorer.map((r) => kort.namn({ r, s })));
     assert.equal(new Set(namn).size, 52);
     assert.ok(namn.every((ett) => !/undefined|\b[AKQJ]\b/.test(ett)));
+  }
+});
+
+test('varje kod i FELKODER har en egen text på båda språken, och ingen text är över', () => {
+  // Typen fäller en kod som saknas. Provet fäller en som finns men är tom, eller som lånar texten för en okänd kod.
+  for (const sprak of SPRAK) {
+    assert.deepEqual(Object.keys(TEXTER[sprak].fel).sort(), Object.keys(FELKODER).sort());
+    for (const kod of Object.keys(FELKODER)) {
+      const text = feltext(kod, sprak);
+      assert.match(text, /^\p{Lu}.+\.$/u, `${sprak}.${kod}`);
+      assert.notEqual(text, TEXTER[sprak].okantFel, `${sprak}.${kod}`);
+    }
+  }
+});
+
+test('en okänd kod ger en vanlig text och visas aldrig', () => {
+  for (const kod of ['NY_KOD', '', 'toString', '__proto__', 'constructor', 'limits']) {
+    assert.deepEqual(SPRAK.map((sprak) => feltext(kod, sprak)), ['Något gick fel. Försök igen.', 'Something went wrong. Try again.'], kod);
   }
 });

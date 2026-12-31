@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./spelbord": "./Spelbord.tsx"
+    "./spelbord": "./Spelbord.tsx",
+    "./kommandon": "./kommandon.ts"
   },
   "scripts": {
     "typer": "tsc"

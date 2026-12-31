@@ -6,7 +6,7 @@ import { tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { Mesh, Scene, ShaderMaterial, Vector3 } from 'three';
 import { skapaFilmyta } from '../filmyta.ts';
-import { KANT, matGront, TOLERANS } from '../nyckel.ts';
+import { KANT, matGront, matMask, TOLERANS } from '../nyckel.ts';
 import type { Filmklipp } from '../typer.ts';
 
 const { kamera } = MATT;
@@ -116,4 +116,50 @@ test('en bild utan grön bakgrund ger null', () => {
   assert.equal(matGront([]), null);
   assert.equal(matGront(bild([[500, [128, 128, 128]], [500, [200, 150, 120]]], 8)), null);
   assert.equal(matGront(bild([[980, [90, 90, 90]], [20, [20, 200, 40]]])), null, 'en grön detalj är ingen bakgrund');
+});
+
+const [VITT, SVART] = [[245, 245, 245], [10, 10, 10]] as const;
+/** Överst en bild i färg på svart, 160 punkter bred som i lasPunkter, och under den det som skickas in. Lika många rader. */
+const overst = (under: readonly (readonly [antal: number, farg: Farg])[], brus = 0): number[] =>
+  bild([[160 * 30, [10, 10, 10]], [160 * 15, [190, 60, 140]], ...under], brus);
+
+test('en mask under bilden känns igen, också med mjuka kanter och brus', () => {
+  assert.equal(matMask(overst([[160 * 30, SVART], [160 * 15, VITT]], 8), 160), true);
+  assert.equal(matMask(overst([[160 * 30, SVART], [160 * 4, [128, 128, 128]], [160 * 11, VITT]]), 160), true);
+  assert.equal(matMask(overst([[160 * 44, SVART], [160, VITT]]), 160), true, 'bara en hand i bilden');
+});
+
+test('grönt, brus och en bild i färg är ingen mask', () => {
+  const gront = [20, 200, 40] as const;
+  assert.equal(matMask(bild([[160 * 70, gront], [160 * 20, [180, 130, 110]]], 4), 160), false);
+  assert.equal(matMask(overst([[160 * 45, [128, 128, 128]]], 120), 160), false, 'brus');
+  assert.equal(matMask(overst([[160 * 25, SVART], [160 * 10, [190, 60, 140]], [160 * 10, VITT]]), 160), false, 'färg i nedre halvan');
+  // Masken ska ligga underst, aldrig överst.
+  assert.equal(matMask(bild([[160 * 30, SVART], [160 * 15, VITT], [160 * 45, gront]]), 160), false);
+});
+
+test('en svart eller vit bild är ingen mask', () => {
+  assert.equal(matMask([], 160), false);
+  assert.equal(matMask(bild([[160 * 90, [0, 0, 0]]]), 160), false);
+  assert.equal(matMask(overst([[160 * 45, VITT]]), 160), false);
+});
+
+test('samma huvud går från grön film till mask och tillbaka', () => {
+  const scen = new Scene();
+  const yta = skapaFilmyta(scen, kamera);
+  const nat = scen.getObjectByName('filmen-0');
+  assert.ok(nat instanceof Mesh && nat.material instanceof ShaderMaterial);
+  const { uniforms } = nat.material;
+  const gron = klipp({ x: 432, y: 120, bredd: 608, hojd: 800 });
+  const laget = () => ({ mask: uniforms.mask!.value, horn: [...nat.geometry.attributes.position.array] });
+
+  yta.forbered(0, {}, gron, GRONT);
+  const forst = laget();
+  assert.equal(forst.mask, false);
+  yta.forbered(0, {}, { ...gron, genomskinlighet: 'mask' }, null);
+  assert.deepEqual(laget(), { ...forst, mask: true }, 'masken gör inte ytan högre');
+  yta.forbered(1, {}, gron, GRONT);
+  assert.equal(uniforms.mask!.value, true, 'det andra huvudet har sitt eget sätt');
+  yta.forbered(0, {}, gron, { ...GRONT, niva: 0.3 });
+  assert.deepEqual([laget(), uniforms.niva!.value], [forst, 0.3]);
 });

@@ -1,0 +1,43 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda på den färdiga koden, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts och npm ci --dry-run --ignore-scripts. Av databasproven är bara prov/hand kört. CI kör hela sviten.",
+  "bygg": "npm run bygg är inte kört för sig, enligt samma avgörande. start.test.ts bygger webben och studion på riktigt och lyckades tre gånger. Byggspärren är också prövad med Nexts riktiga byggkommando i ytor/webb: med VERCEL_ENV=production och utan de två variablerna stannar det med slutkod 1 innan något byggs, och felet säger bara namnen. Ett produktionsbygge där båda är satta är inte kört, bara prövat i byggkrav.test.ts.",
+  "prov": {
+    "filer": 12,
+    "fall": 50,
+    "forklaring": "Filer med nya fall, och antalet nya fall netto. 32 ligger i fem nya filer: tryck 4, spela 12, fokus 5, byggkrav 3 och klientens-kommandon 8. 18 ligger i sju äldre filer. Hopsättningen ändrade en rad i ytor/webb/prov/proxy.test.ts och lade inte till något fall.",
+    "kommandon": [
+      "node verktyg/prov.ts spel/blackjack, tre gånger: 812 av 812 varje gång",
+      "node verktyg/prov.ts ytor/webb, tre gånger: 250 av 250 varje gång",
+      "node prov/databas/kor.ts prov/hand, tre gånger: 17 av 17 varje gång",
+      "node verktyg/prov.ts prov/klick/startat/sidan, en gång: 71 av 71, 363 s",
+      "node --test prov/klick/startat/sidan/start.test.ts, två gånger till: 45 av 45, 194 och 184 s. Filen har alltså körts tre gånger",
+      "Inte körda: resten av prov/klick, de andra databasproven och npm run prov utan mapp"
+    ],
+    "svajar": "Inget prov föll i någon körning. Hela handen tog 37,2, 34,1 och 34,1 s av högst 45"
+  },
+  "rader": 2198,
+  "rader_not": "Tillagda rader, 160 borttagna, utan package-lock.json (2 tillagda, 1 borttagen) och utan kvittona. 1 407 av dem är prov och provhjälp, 791 är kod och dokument. Det är 698 över planens gräns på 1 500, och över delplanens skattning på omkring 1 450. Inget i diffen ligger utanför leveransen. Upprepa och byggspärren är inte flyttade till en egen PR, som delplanen föreslog vid mer än 1 500 rader: ledaren bestämmer.",
+  "syns": "Från repots rot: npm ci, sedan node prov/klick/start.ts --med-spel --port 4780. Vänta tills adresserna skrivs ut. Öppna http://localhost:4780/provbolaget, alltid localhost och aldrig 127.0.0.1. Välj Kvällsbordet, Spela och Skapa konto. Det finns ingen färdig provspelare i den här starten: skapa kontot en gång, sedan går det att logga ut och in med det så länge programmet är igång. Kontot får 1 000 kronor i låtsaspengar. Tryck på en ruta, på 50 eller 100, på Redo, och på Ta kort eller Stanna. Raden säger resultatet med belopp, och saldot överst är ändrat. Lämna bordet, sedan Till lobbyn: samma saldo står i huvudet. Med tangentbord: Tab och Enter, och H och S när det är din tur. Stäng med Ctrl+C, då försvinner allt. Hopsättningen gick vägen i 1280 och 390 px mot den riktiga spelservern på den egna datorn: nytt konto, utloggad, inloggad vid bordet, två rundor, lämnat, lobbyn. Saldot vid bordet och i lobbyn var lika, 1 100 kronor i datorns bredd och 1 050 i telefonens. Också sett, med påhittade svar i webbläsaren: 503 (Försök igen, samma byte i alla tre anropen och insatsen dragen en gång), 401 (Logga in), 403 (Till lobbyn) och 409 (bara text). Efter 401, 403 och 409 gick Upprepa att trycka igen. Inget överlapp och ingen avhuggen text i bilderna.",
+  "rattat": [
+    "ytor/webb/prov/proxy.test.ts, rad 275: next.config.ts är nu en funktion av fasen, och provet anropar den. Utan den raden var npm run typer röd och webben gick inte att bygga",
+    "spel/blackjack/klient/LAS-MIG.md: märket data-knapp har en rad i tabellen, och raden om data-konsol säger att fokus kan ligga på gruppen"
+  ],
+  "kvar": [
+    "Dealerns ess med texten Dealern har ett ess är prövad i Node men inte sedd i webbläsaren",
+    "En riktig telefon är inte prövad. 390 px är ett telefonfönster i datorns webbläsare",
+    "Vid 403 står Till lobbyn två gånger: den tysta länken överst och den fyllda knappen bredvid texten",
+    "I 390 px blir texten vid 403 två rader, och bordet och knapparna flyttas då omkring 7 px nedåt",
+    "Jämförelsen med casino är gjord mot färgerna och måtten i utseendet, inte sida vid sida med casinos bord. Bordets form är från 3b och är inte ändrad"
+  ],
+  "till_ledaren": [
+    "Leveransen är 2 198 rader, 698 över gränsen. Ska den delas är byggspärren (omkring 70 rader, fyra filer i ytor/webb och raden i proxy.test.ts) enklast att ta ut",
+    "Saldot vid bordet sjunker när insatsen läggs, för det är lägets me.available. Förplanens klickprov 3 säger att saldot ändras först när handen är avgjord. Koden följer ditt avgörande att visa det läget säger. Stämmer det, rätta raden i förplanen",
+    "Spelservern i molnet måste rullas ut före webben. En äldre skickar kvittot utan händer: då syns bara resultatraden, och den som laddar om efter rundan ser inga kort",
+    "Startprogrammet har ingen färdig provspelare. Planens väg logga in som provspelaren går bara efter Skapa konto, eller med prov/klick/demo.ts, som frågar efter ett lösenord. Den vägen är inte prövad här",
+    "Följ tiden för klick-sidan-2 på PR:en: taket är 240 s i CI. start.test.ts tog 184 till 194 s ensam här, på en lastad dator",
+    "Inget nytt CI-jobb behövs, och granser.json är inte ändrad. Delade filer: package-lock.json, prov/hand/package.json (en rad sist) och prov/klick/LAS-MIG.md",
+    "Vid 503 visar webbläsarens nätverkslista anropet som avbrutet. Det är klienten som med flit inte läser svaret, inte ett fel",
+    "Kontrollen av namn: 0 hårda och 0 mjuka träffar",
+    "Skärmbilderna, 17 steg i två bredder, ligger utanför repot bland leveransens tillfälliga filer, i mappen bilder/4a-hopsatt"
+  ]
+}

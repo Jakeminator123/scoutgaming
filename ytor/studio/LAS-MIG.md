@@ -12,6 +12,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `miljo.ts` | De två inställningarna, och kopplingen till konton och databas |
 | `proxy.ts` | Körs före varje sida: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
+| `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
 | `vercel.json` | Projektets eget bygge. Rotens `vercel.json` gäller webben och realtidskanalen |
 
@@ -31,7 +32,7 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 
 ## Steg 4, Grå studio
 
-Bordet i 3D med vald bakgrund, bord, sko och slask. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
+Bordet i 3D med vald bakgrund, bord, sko och slask, och egna filmklipp som dealer. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
 
 `?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar`
 
@@ -50,9 +51,28 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
 | `valj.tsx`, `lagg-till.tsx` | Bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
 | `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
-| `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-film.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
+| `prova-film.tsx` | Rutan för egna filmklipp, under valet *Film*. Stängs den släpps filmerna och bordet töms |
+| `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
 
-Dealern har en egen rubrik i `valj.tsx` och syns inte än. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+Under *Dealer* väljer man *Docka* eller *Film*. Dockan syns inte än. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+
+### Egna filmklipp
+
+Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen rutt.
+
+| Fråga | Svar |
+|---|---|
+| Vad klippet är | I den här ordningen: uppgiftsfilen med samma namn (`klipp.mp4` och `klipp.json`, se [formatet](../../innehall/filmklipp/LAS-MIG.md)), listan över kända filmer, och kortet i filnamnet (`P4H1C1`, `P4C1`, `DC2`). Annars *Okänt klipp*, som inte lägger något kort |
+| Vad som är genomskinligt | Läses alltid ur filmens första bild: en mask under bilden, eller grön bakgrund. Säger uppgiftsfilen något annat nekas filmen |
+| Var filmen ligger | Uppgiftsfilen eller listan. Annars hela bilden när proportionerna är kamerans, eller full höjd i mitten, och då säger raden att platsen är gissad |
+| Vilka som spelas i följd | Bara klipp som möts, enligt `iFoljd` i `innehall/filmklipp`. Resten spelas för sig, och korten ligger kvar till nästa |
+| Gränser | `GRANSER` i `egna-klipp.ts`: 24 klipp, 60 MB per film och 300 MB tillsammans. Texten läser samma tal |
+
+- **Korten är sidans, aldrig filmens.** `planera` räknar alla kort innan filmen startar. Saknas filmen, hänger den eller avbryts den, så ligger korten ändå där planen säger. Valörerna är påhittade och står i `spelplan.ts`.
+- **Kortet läggs i släpprutan,** annars i klippets sista ruta. Dealerns andra kort är dolt tills det vänds.
+- **Insamlade kort försvinner i klippets sista ruta.** Deras väg till slasken kommer senare.
+- **Ett filnamn kan bära ett personnamn.** Det visas bara i raden, aldrig i adressen, i konsolen eller i ett fel. Ett fel är en kod i `Klippfel`, med sina ord i `texter/film.ts`.
+- **Minnet:** ett utbyte, *Ta bort*, *Docka* och en stängd sida släpper filmen. Filen hålls bara av `egna-klipp.ts` och, medan den visas, av scenen.
 
 ## Vem som kommer in
 

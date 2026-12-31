@@ -35,8 +35,10 @@ function delarna({ bakgrund, bord, sko, slask }: Scenval, utbud: Utbud) {
 
 type Lage = { slag: 'laddar' } | { slag: 'klar' } | { slag: 'fel'; mening: string };
 
+type Scenens = { val: Scenval; utbud: Utbud; bordsfil: string | null; niva: Niva; vidScen: (uppspelare: Uppspelare | null) => void };
+
 /** Ritytan och scenen på den. En ny nivå eller ett nytt försök är en ny komponent, med en ny yta. */
-function Ritad({ val, utbud, bordsfil, niva, igen }: { val: Scenval; utbud: Utbud; bordsfil: string; niva: Niva; igen: () => void }) {
+function Ritad({ val, utbud, bordsfil, niva, vidScen, igen }: Omit<Scenens, 'bordsfil'> & { bordsfil: string; igen: () => void }) {
   const duk = useRef<HTMLCanvasElement>(null);
   const { visning, bakgrundsnamn, bord, sko, slask } = useMemo(() => delarna(val, utbud), [val, utbud]);
   const [lage, setLage] = useState<Lage>({ slag: 'laddar' });
@@ -81,6 +83,8 @@ function Ritad({ val, utbud, bordsfil, niva, igen }: { val: Scenval; utbud: Utbu
     };
   }, [borjan, bordsfil, niva]);
 
+  const klar = lage.slag === 'klar' ? uppspelare : null;
+  useEffect(() => (vidScen(klar), () => vidScen(null)), [vidScen, klar]);
   useEffect(() => uppspelare?.bytBord(bord), [uppspelare, bord]);
   useEffect(() => uppspelare?.bytTillbehor({ sko, slask }), [uppspelare, sko, slask]);
   useEffect(() => {
@@ -135,8 +139,8 @@ function Ritad({ val, utbud, bordsfil, niva, igen }: { val: Scenval; utbud: Utbu
   );
 }
 
-/** Bordet i 3D, samma kod som i spelet. */
-export function Scen({ val, utbud, bordsfil, niva }: { val: Scenval; utbud: Utbud; bordsfil: string | null; niva: Niva }) {
+/** Bordet i 3D, samma kod som i spelet. `vidScen` får scenen när den är klar, och null när den stängs. */
+export function Scen({ bordsfil, ...resten }: Scenens) {
   const [forsok, setForsok] = useState(0);
   if (bordsfil === null) {
     return (
@@ -145,7 +149,7 @@ export function Scen({ val, utbud, bordsfil, niva }: { val: Scenval; utbud: Utbu
       </div>
     );
   }
-  return <Ritad key={`${niva} ${forsok}`} val={val} utbud={utbud} bordsfil={bordsfil} niva={niva} igen={() => setForsok(forsok + 1)} />;
+  return <Ritad key={`${resten.niva} ${forsok}`} {...resten} bordsfil={bordsfil} igen={() => setForsok(forsok + 1)} />;
 }
 
 /** Nivån gäller bara den som tittar och följer inte med i länken. */

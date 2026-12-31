@@ -104,10 +104,11 @@
     "grund/filer/pekare.ts"
   ],
   "nar_aldrig": {
-    "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
-    "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
+    "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
+    "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
     "ytor/studio": ["grund/planbok", "grund/ingress"],
-    "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
+    "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"],
+    "visning/scen3d/index.ts": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"]
   },
   "spelservern_laser_aldrig": ["visning", "innehall"],
   "scheman": ["identity", "play", "publish", "studio", "ops"],
@@ -189,14 +190,9 @@
     "innehall/dockor/format.ts",
     "innehall/dockor/kontroll.ts",
     "innehall/dockor/lagring.ts",
-    "innehall/filmklipp/format.ts",
-    "innehall/filmklipp/kontroll.ts",
     "innehall/filmklipp/lagring.ts",
-    "innehall/filmklipp/prov",
     "innehall/personer/format.ts",
     "innehall/personer/kontroll.ts",
-    "innehall/personer/lagring.ts",
-    "innehall/personer/prov",
     "innehall/rigg/lagring.ts",
     "innehall/rorelser/lagring.ts",
     "innehall/rorelsescheman/kontroll.ts",

@@ -1,0 +1,64 @@
+{
+  "filer": [
+    "innehall/filmklipp/package.json",
+    "innehall/filmklipp/LAS-MIG.md",
+    "innehall/filmklipp/format.ts",
+    "innehall/filmklipp/kontroll.ts",
+    "innehall/filmklipp/kortspar.ts",
+    "innehall/filmklipp/foljd.ts",
+    "innehall/filmklipp/paketet.ts",
+    "innehall/filmklipp/filmfil.ts",
+    "innehall/filmklipp/prov/provklipp.ts",
+    "innehall/filmklipp/prov/kontroll.test.ts",
+    "innehall/filmklipp/prov/kortspar.test.ts",
+    "innehall/filmklipp/prov/foljd.test.ts",
+    "innehall/filmklipp/prov/paketet.test.ts",
+    "innehall/filmklipp/prov/filmfil.test.ts",
+    "granser.json",
+    "ytor/studio/package.json",
+    "package-lock.json"
+  ],
+  "prov": { "fall": 24, "grona": 24, "roda": [] },
+  "kommandon": [
+    "npm run typer: slutkod 0 (hela arbetskopian, medan de andra delarna byggdes)",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/prov.ts innehall/filmklipp: 24 av 24 gröna",
+    "Fjorton rader bröts en i taget. Tretton gav rött på en gång. Den fjortonde (en låda som är längre än filen, när tabellerna ligger först) gav inget rött: ett fall lades till och gav rött. Allt är återställt"
+  ],
+  "andrade_rader_i_delade_filer": {
+    "granser.json": [
+      "struken ur vantar: innehall/filmklipp/format.ts",
+      "struken ur vantar: innehall/filmklipp/kontroll.ts",
+      "struken ur vantar: innehall/filmklipp/prov"
+    ],
+    "ytor/studio/package.json": ["ny i dependencies, efter innehall-bord: \"@scout/innehall-filmklipp\": \"0.0.0\""],
+    "package-lock.json": [
+      "ny post innehall/filmklipp (8 rader)",
+      "ny post node_modules/@scout/innehall-filmklipp (4 rader)",
+      "ny rad i ytor/studio dependencies: \"@scout/innehall-filmklipp\": \"0.0.0\""
+    ]
+  },
+  "avvikelser": [
+    "Motesklipp har också ett valfritt fält dealer, och motas jämför det. Annars kunde två dealrar i samma generation spelas i följd. En film ur rörelsepaketet har ingen dealer, så typen går att använda som planen skriver den.",
+    "filmfil.ts släpper också ut klassen Filmfel, så att rutan kan skilja en mening som går att visa från ett annat fel. Också ett fel från själva läsningen blir ett Filmfel, eftersom webbläsarens eget fel kan bära ett filnamn.",
+    "Hörnens håll läses ur kortets lägsta ruta och inte ur målets plats som i dockspelaren, för kortsparUr får inte veta platsen. För P1H1C1, P4H1C2, P7H2C3 och DC1 ger det samma hörn som kortHorn, åt vilket håll spårets långsida än pekar (prövat). Ett kort som aldrig når bordet i sina rutor kan bli vänt ett halvt varv.",
+    "En film i paketets lista utan handling (serier och otolkade) ger null, alltså Okänt klipp. Listan vet inte vad de visar, och en påhittad handling vore fel.",
+    "Finns flera klipp som inget annat slutar i väljer iFoljd det som ger längst följd, så att ett ensamt klipp inte lämnar alla andra utanför.",
+    "Kontrollen kräver inte att en hand har en plats. Databasen gör det inte heller, och paketets rättade kort har plats och kort men ingen hand."
+  ],
+  "till_hopsattningen": [
+    "lasFilmfil ger filens riktiga takt, som kan ha decimaler (29,97). Ett Filmklipp kräver ett heltal. Jämför alltså inte de två med ===.",
+    "Filmfakta.hojd är hela filens höjd. Med mask är bilden hälften.",
+    "iFoljd kan ta samma kort två gånger om flera filmer ger det: paketet har fyra filmer för de flesta kort, och hemvägen bär också kortets mål. lagg kastar när samma plats finns två gånger, så spelplanen ska lägga ett kort en gång per plats.",
+    "Går klippen runt, till exempel till skon och från skon till samma vila, finns ingen given början. Då börjar följden med det första kortet i given, och vägen till skon kommer sist.",
+    "Kortplatsen saknas när hand är null. Paketets ratta-kort har plats och kort men ingen hand: där säger kortfoljder vilken kortplats det är.",
+    "paketet.ts drar med sig hela paketlistan. Den ska bara hämtas med import() när en fil har valts."
+  ],
+  "till_ledaren": [
+    "Paketets klipp får kameran kamera-1. Namnet finns i dag bara i prov, och ingen lista över kameror finns. 5a behöver bestämma var kamerans namn står.",
+    "Kortspåret räknar kortet i full storlek. Korten i hand 3 och 4 är mindre på bordet, och rörelsen säger inte det. 5b eller 6a behöver avgöra vem som krymper dem.",
+    "Räkningen av kortets hörn finns på två ställen, som planens avsnitt 7 säger: innehall/filmklipp/kortspar.ts och visning/scen3d/dockspelare.ts. Inget prov jämför de två direkt, båda är prövade mot kortHorn var för sig."
+  ]
+}

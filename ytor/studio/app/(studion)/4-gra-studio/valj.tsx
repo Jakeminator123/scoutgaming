@@ -3,6 +3,7 @@
 import { Bildval, Knapp, Segment, Sektion } from '@scout/visning-utseende';
 import Image from 'next/image';
 import { type ReactNode, useState } from 'react';
+import { DEALERSLAG } from '../../../dealerslag.ts';
 import { graStudio as ord } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { egenFarg, type Scenval } from '../../../valen.ts';
@@ -70,13 +71,19 @@ function Bakgrunderna({ val, bakgrunder, andra }: { val: Scenval; bakgrunder: Ut
 
 const lista = (rader: Utbud['skor']) => rader.map(({ id, namn }) => ({ varde: id, namn }));
 
-/** Det man väljer: bakgrund och bord, och under Fler val sko och slask. Dealern har sin plats men finns inte än. */
-export function Valj({ val, utbud, andra }: { val: Scenval; utbud: Utbud; andra: Andra }) {
+const DEALRAR = DEALERSLAG.map(({ id }) => ({ varde: id, namn: ord.dealrar[id] }));
+
+/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `provaFilm` visas direkt under valet Film. */
+export function Valj({ val, utbud, andra, provaFilm }: { val: Scenval; utbud: Utbud; andra: Andra; provaFilm: ReactNode }) {
+  const film = val.dealer === 'film';
   // En länk med en annan sko eller slask ska inte gömma det.
   const andrat = val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id;
   return (
     <>
-      <Sektion rubrik={ord.dealer} rad={ord.dealerKommer} className="[&>header]:mb-0" />
+      <Sektion rubrik={ord.dealer} rad={film ? undefined : ord.dealerKommer}>
+        <Segment etikett={ord.valjDealer} val={DEALRAR} valt={film ? 'film' : 'docka'} onByt={(dealer) => andra({ dealer })} />
+        {film ? <div className="mt-6">{provaFilm}</div> : null}
+      </Sektion>
       <Bakgrunderna val={val} bakgrunder={utbud.bakgrunder} andra={andra} />
       <Sektion rubrik={ord.bord}>
         <Rutor namn={ord.valjBord}>

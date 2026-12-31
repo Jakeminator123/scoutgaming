@@ -3,7 +3,9 @@ import type { Anslutningsstatus, Lagesram } from './anslutning.ts';
 import type { Tidtagare } from './avbryt.ts';
 import { type Bordsbild, bordsvy, nastaAndring, type Underlag, type Val } from './bordsvy.ts';
 import { skapaKlocka } from './klocka.ts';
+import type { Avsikt } from './kommandon.ts';
 import { behallRundan } from './regler.ts';
+import { avsiktFor, konsolen, type Tryck } from './tryck.ts';
 
 /** bild är null tills det första läget har kommit. Den ligger kvar när anslutningen bryts. */
 export type Bordsvisning = Readonly<{ bild: Bordsbild | null; anslutning: Anslutningsstatus }>;
@@ -24,7 +26,11 @@ export function taEmot(forra: Underlag | null, { lage: nytt, presentation }: Lag
 }
 
 export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tidtagare }):
-  Bordsvaljare & { nyRam(ram: Lagesram): void; nyStatus(status: Anslutningsstatus): void; stoppa(): void } {
+  Bordsvaljare & {
+    nyRam(ram: Lagesram): void; nyStatus(status: Anslutningsstatus): void; stoppa(): void;
+    /** Vad trycket betyder just nu: ett kommando, ett val av ruta, eller null när det inte går att trycka på. Ändrar ingenting. */
+    tolka(tryck: Tryck): Avsikt | 'val' | null;
+  } {
   const klocka = skapaKlocka(lokalt);
   const lyssnare = new Set<{ gor: () => void }>();
   let underlag: Underlag | null = null;
@@ -84,9 +90,18 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
       if (ram.forsta) klocka.borjaOm();
       klocka.stall(ram.lage.serverNow, ram.mottaget);
       underlag = taEmot(underlag, ram);
+      // En ledig ruta som aldrig fick en insats är inte vald längre när insatserna har stängt.
+      if (val.ruta !== null && ram.lage.phase !== 'bets' && ram.lage.owners[val.ruta] !== ram.lage.me.id) val = { ...val, ruta: null };
       ritaOm();
     },
     nyStatus: (status) => ritaOm(status),
+    tolka(tryck) {
+      // Klockan läses om: knappen kan ha hunnit stänga sedan bilden ritades.
+      if (stoppad || !underlag || visning.anslutning.lage !== 'ansluten') return null;
+      const nu = klocka.nu(), { lage } = underlag;
+      const avsikt = avsiktFor(tryck, lage, nu, val);
+      return avsikt ?? (tryck.slag === 'ruta' && konsolen(lage, nu, val).rutor.includes(tryck.ruta) ? 'val' : null);
+    },
     stoppa() {
       stoppad = true;
       rensa();

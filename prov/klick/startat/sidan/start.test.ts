@@ -31,6 +31,9 @@ import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import {
+  bokfort, enter, fokus, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat, utfallen,
+} from './handen.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
@@ -575,6 +578,37 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
   await annan.keyboard.press('Tab');
   assert.ok(await valdI(annan, 'Visa som').evaluate((en) => en === en.ownerDocument.activeElement));
   await stangAnnan();
+});
+
+test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await sida.goto(`${adress}${GRA_STUDION}`);
+  await vantaPaScenen(sida, FASTA[0].id);
+  const rutan = sida.getByRole('heading', { name: 'Prova egna filmklipp' });
+  assert.equal(await rutan.count(), 0);
+  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
+  await rutan.waitFor();
+  await sida.waitForURL((nu) => nu.searchParams.get('dealer') === 'film');
+
+  await sida.locator('input[type="file"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
+  const raden = sida.getByRole('list', { name: 'Dina klipp' }).getByRole('listitem');
+  // Hela meningen: filnamnet syns redan medan filen läses, och då saknas knappen Spela också.
+  await raden.filter({ hasText: 'Filen är inte en film i formatet MP4.' }).waitFor();
+  assert.match(await raden.innerText(), /P4C1 anteckning\.mp4/);
+  assert.equal(await raden.getByRole('button', { name: /^Spela/ }).count(), 0);
+  await sida.setViewportSize({ width: 320, height: 700 });
+  assert.deepEqual(await brister(sida), []);
+  assert.ok(!sida.url().includes('anteckning'));
+
+  await sida.getByRole('radio', { name: 'Docka', exact: true }).check();
+  assert.equal(await rutan.count(), 0);
+  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
+  await rutan.waitFor();
+  assert.equal(await raden.count(), 0);
+  assert.deepEqual(riktiga(fel), []);
 });
 
 test('den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen', async () => {
@@ -1317,7 +1351,7 @@ test('från lobbyn med ett nytt konto till bordet, och tillbaka till samma bord,
   };
   const vidBordet = async (): Promise<void> => {
     await framme(sida, BORDSVAG);
-    await sida.getByRole('status').getByText('Du tittar på').waitFor();
+    await sida.getByRole('status').getByText('Tryck på en ruta').waitFor();
     assert.equal(await sida.locator('[data-bord]').getAttribute('data-bord'), bord);
     assert.equal(await sida.locator('[data-ruta]').filter({ visible: true }).count(), 7);
     assert.match(await enRad(sida.locator('body')), /1 000,00 kr/);
@@ -1361,7 +1395,7 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
     return oppen;
   };
   const [forsta, andra] = [await askadare(BORDSVAG), await askadare(`/${PROVBOLAG.slug}`)];
-  await forsta.sida.getByRole('status').getByText('Du tittar på').waitFor();
+  await forsta.sida.getByRole('status').getByText('Tryck på en ruta').waitFor();
 
   await medspelaren.taPlats();
   await medspelaren.satsa();
@@ -1390,6 +1424,10 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
     assert.deepEqual([...matt.fel, ...(await brister(andra.sida))], [], `i ${bredd}`);
     if (rader) assert.deepEqual(matt.rader, rader, `rutornas rader i ${bredd}`);
   }
+  // Den som tar plats mitt i rundan har fokus på en ruta som slutar vara en knapp. Det väntar i konsolen, inte på sidan.
+  await enter(forsta.sida, rutan(forsta.sida, 5), 'en ledig ruta');
+  await rutan(forsta.sida, 5).waitFor({ state: 'detached' });
+  assert.equal(await fokus(forsta.sida), 'konsolen');
 
   const { plan } = await medspelaren.stanna(given);
   const vands = korttid(plan!, 0, 1);
@@ -1411,6 +1449,165 @@ test('en runda som en annan spelare spelar: varje kort och summa på sin tid, oc
     assert.deepEqual(riktiga(fel), [], namn);
   }
   await medspelaren.lamna();
+
+  // Insatserna öppnar av sig själva, och fokus går från konsolen till den första marken.
+  const { sida } = forsta;
+  const [marken, lamna] = [knappen(sida, 'Lägg 50,00 kr'), knappen(sida, 'Lämna bordet')];
+  await marken.waitFor();
+  assert.equal(await fokus(sida), 'mark-5000');
+  const insatsen = (kronor: number) => () => sida.locator('[data-bord]').getByText(new RegExp(`^(?:Insats )?${kronor},00\\skr$`)).filter({ visible: true }).first().waitFor();
+  const utan = (): Promise<void> => knappen(sida, 'Redo').waitFor({ state: 'detached' });
+  const reserverat = async (): Promise<number> => (await bokfort(pool, medspelaren.bordId, extra('spelare'))).reserverat;
+  for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+    await sida.setViewportSize({ width, height });
+    await lamna.scrollIntoViewIfNeeded();
+    const ligger = () => Promise.all([marken, lamna].map((en) => en.boundingBox()));
+    const fore = await ligger();
+    await sammaPunkt(sida, marken, [insatsen(50), insatsen(100)]);
+    assert.equal(await reserverat(), 10_000, `två lika insatser i ${width}`);
+    assert.deepEqual(await ligger(), fore, `inget flyttar sig när Ångra och Redo kommer i ${width}`);
+    // Ett tryck för mycket träffar ingenting.
+    await sammaPunkt(sida, knappen(sida, 'Ångra'), [insatsen(50), utan, () => sida.waitForTimeout(500)]);
+    assert.deepEqual([await reserverat(), await ligger()], [0, fore], `efter Ångra i ${width}`);
+  }
+  await peka(sida, lamna);
+  await sida.locator('[data-konsol] button').first().waitFor({ state: 'detached' });
+  assert.deepEqual(await upptagna(pool, medspelaren.bordId), []);
+  assert.deepEqual(riktiga(forsta.fel), []);
+});
+
+/** Så länge är datorns spelare utan nät mitt i rundan. */
+const UTAN_NAT_MS = 10_000;
+
+test('två spelare och en hel hand: med tryck på en telefon, och med bara tangentbordet på en dator som tappar nätet', async (t) => {
+  const borjade = performance.now();
+  const bord = await bordetFor(pool, PROVBOLAG.slug, KVALLSBORDET.adress);
+  const [lobbyn, FORE] = [`/${PROVBOLAG.slug}`, /1 000,00 kr/];
+  /** Ett nytt konto som loggar in, ser sitt saldo i lobbyns huvud och öppnar bordet. */
+  const vidBordet = async (namn: string, width: number, height: number) => {
+    assert.equal((await registrera(namn, nyttLosenord, `?bolag=${PROVBOLAG.slug}`)).status, 200);
+    const { sida, fel } = await iChrome(t);
+    await sida.setViewportSize({ width, height });
+    const nat = await styrNatet(sida);
+    await noteraUtfall(sida);
+    await sida.goto(`${adress}/logga-in?${new URLSearchParams({ till: lobbyn })}`);
+    await fyllOchSkicka(sida, namn, nyttLosenord);
+    await framme(sida, lobbyn);
+    assert.match(await enRad(sida.getByRole('banner')), FORE);
+    await sida.goto(`${adress}${BORDSVAG}`);
+    await raden(sida).getByText('Tryck på en ruta').waitFor();
+    assert.match(await enRad(sida.locator('[data-bord]')), FORE);
+    assert.deepEqual(await bokfort(pool, bord, namn), { saldo: STARTKREDIT, kvitton: 0, reserverat: 0, rorelser: [] });
+    return { namn, sida, fel, nat, knapp: (text: string) => knappen(sida, text) };
+  };
+  const [telefonen, datorn] = await Promise.all([vidBordet('hand.telefon', 390, 844), vidBordet('hand.dator', 1280, 800)]);
+  const [TELEFONENS, DATORNS, FEMTIO] = [4, 2, 'Lägg 50,00 kr'];
+  const sparat = (vem: { namn: string }) => bokfort(pool, bord, vem.namn);
+  const mattPaTelefonen = async (nar: string, minst: readonly string[]): Promise<void> => {
+    for (const width of [320, 860, 1280, 390]) {
+      await telefonen.sida.setViewportSize({ width, height: 844 });
+      assert.deepEqual(await matKonsolen(telefonen.sida, minst), [], `${nar} i ${width}`);
+    }
+  };
+
+  // Var sin ruta. Telefonens spelare får kort först och spelar först.
+  await peka(telefonen.sida, rutan(telefonen.sida, TELEFONENS));
+  await telefonen.knapp(FEMTIO).waitFor();
+  await enter(datorn.sida, rutan(datorn.sida, DATORNS), 'en ledig ruta');
+  await datorn.knapp(FEMTIO).waitFor();
+  // Telefonen får 10 och 2 och drar 7: 19. Datorn får 5 och 6 och drar 5: 16. Dealern har 7 och 9 och drar 2: 18.
+  await laggSko(pool, bord, ['10♠', '5♥', '7♠', '2♦', '6♦', '9♥', '7♣', '5♣', '2♣']);
+
+  // Insatserna. Fokus ligger kvar på marken när svaret kommer, och när den andras insats ritar om bordet.
+  await enter(datorn.sida, datorn.knapp(FEMTIO), 'en mark');
+  await datorn.knapp('Redo').waitFor();
+  await peka(telefonen.sida, telefonen.knapp('Lägg 100,00 kr'));
+  await datorn.sida.locator(`[data-ruta="${TELEFONENS}"]`).getByText(/^100,00\skr$/).filter({ visible: true }).waitFor();
+  assert.equal(await fokus(datorn.sida), 'mark-5000');
+  await peka(telefonen.sida, telefonen.knapp('Ångra'));
+  await telefonen.knapp('Redo').waitFor({ state: 'detached' });
+  await peka(telefonen.sida, telefonen.knapp(FEMTIO), true);
+  await telefonen.knapp('Redo').waitFor();
+  await mattPaTelefonen('insatsfönstret', ['Lägg 50,00 kr', 'Lägg 100,00 kr', 'Ångra', 'Redo', 'Lämna bordet']);
+  // Platsen, hundra kronor, Ångra och ett dubbeltryck på femtio.
+  assert.deepEqual(await sparat(telefonen), { saldo: STARTKREDIT, kvitton: 4, reserverat: 5_000, rorelser: [] });
+  await peka(telefonen.sida, telefonen.knapp('Redo'));
+  await enter(datorn.sida, datorn.knapp('Redo'), 'Redo');
+  await raden(datorn.sida).getByText('Korten delas ut').waitFor();
+
+  // Datorn tappar nätet medan korten delas ut, och är borta när telefonen drar sitt kort.
+  const fore = datorn.nat.forsok;
+  await datorn.nat.bryt();
+  const brots = performance.now();
+  await raden(datorn.sida).getByText('Kontakten med bordet bröts').waitFor();
+  assert.equal(await datorn.sida.locator('[data-konsol] button').count(), 0, 'utan nät finns inget att trycka på');
+
+  await raden(telefonen.sida).getByText('Din tur').waitFor();
+  await mattPaTelefonen('turen', ['Ta kort', 'Stanna']);
+  const [korten, kvitton] = [await syns(telefonen.sida), await sparat(telefonen)];
+  // Datorns 11 står vid dess ruta. Telefonens 12 står både vid rutan och vid den stora handen, som ensam visar korten.
+  assert.deepEqual(korten, { handen: ['11', '12', '12', 'Ruter 2', 'Spader 10'], dealern: ['7', 'Spader 7', 'Vänt kort'] });
+  const insatsen = telefonen.sida.locator('[data-bord]').getByText(/^Insats 50,00\skr$/).filter({ visible: true });
+  await insatsen.waitFor();
+  await telefonen.sida.reload();
+  await telefonen.knapp('Ta kort').waitFor();
+  await insatsen.waitFor();
+  assert.deepEqual([await syns(telefonen.sida), await sparat(telefonen)], [korten, kvitton], 'omladdningen ändrar inget och skickar inget');
+  await peka(telefonen.sida, telefonen.knapp('Ta kort'));
+  await telefonen.sida.locator('[data-kort][aria-label="Klöver 7"]').filter({ visible: true }).waitFor();
+  assert.equal(await datorn.sida.locator('[data-kort][aria-label="Klöver 7"]').count(), 0, 'datorn är fortfarande utan nät');
+
+  await vila(Math.max(0, UTAN_NAT_MS - (performance.now() - brots)));
+  assert.ok(datorn.nat.brutna === 1 && datorn.nat.forsok > fore, `${datorn.nat.brutna} bruten och ${datorn.nat.forsok - fore} nya försök`);
+  await datorn.nat.tillbaka();
+  await datorn.sida.locator('[data-kort][aria-label="Klöver 7"]').filter({ visible: true }).waitFor();
+  await peka(telefonen.sida, telefonen.knapp('Stanna'));
+
+  // Datorns tur. Fokus följer med till Ta kort, och ligger kvar där när kortet har kommit.
+  await datorn.knapp('Ta kort').waitFor();
+  assert.equal(await fokus(datorn.sida), 'hit');
+  await datorn.sida.keyboard.press('Enter');
+  await datorn.sida.locator('[data-kort][aria-label="Klöver 5"]').filter({ visible: true }).waitFor();
+  await datorn.knapp('Ta kort').waitFor();
+  assert.equal(await fokus(datorn.sida), 'hit');
+  // Det skärmläsaren får höra om korten.
+  assert.match(await datorn.sida.locator('[data-upplast]').innerText(), /^Du har 16\. Dealern har 7\.$/);
+  await datorn.sida.keyboard.press('s');
+
+  for (const [vem, utfall, rad, saldot, rorelser] of [
+    [telefonen, 'vinst', /^Du vann 50,00 kr$/, 105_000, [['stake', -5_000], ['payout', 10_000]]],
+    [datorn, 'forlust', /^Du förlorade 50,00 kr$/, 95_000, [['stake', -5_000]]],
+  ] as const) {
+    const { sida, namn } = vem;
+    await sida.locator(`[data-utfall="${utfall}"]`).filter({ visible: true }).first().waitFor();
+    assert.match(await enRad(raden(sida)), rad);
+    const slut = await rundansSlut(pool, bord);
+    const nar = await utfallen(sida);
+    assert.deepEqual(Object.keys(nar).sort(), [`handen ${utfall}`, 'raden'], namn);
+    for (const [vad, tid] of Object.entries(nar)) assert.ok(tid >= slut - KLOCKORNA, `${namn}, ${vad}: ${slut - tid} ms före rundans slut`);
+    const kronor = new RegExp(saldot === 105_000 ? '1 050,00 kr' : '950,00 kr');
+    assert.match(await enRad(sida.locator('[data-bord]')), kronor);
+    const { kvitton: antal, ...pengar } = await sparat(vem);
+    assert.deepEqual(pengar, { saldo: saldot, reserverat: 0, rorelser }, namn);
+    // Telefonen: de fyra före rundan, Redo, Ta kort och Stanna. Datorn hade två före rundan.
+    assert.equal(antal, vem === telefonen ? 7 : 5, `${namn}: ett kommando för varje tryck`);
+  }
+
+  // Båda lämnar bordet, och lobbyns huvud har samma saldo.
+  await peka(telefonen.sida, telefonen.knapp('Lämna bordet'));
+  await enter(datorn.sida, datorn.knapp('Lämna bordet'), 'Lämna bordet');
+  for (const { sida } of [telefonen, datorn]) await sida.locator('[data-konsol] button').first().waitFor({ state: 'detached' });
+  assert.deepEqual(await upptagna(pool, bord), []);
+  const tillLobbyn = (sida: Page): Locator => sida.locator('[data-bord]').getByRole('link', { name: 'Till lobbyn' });
+  await tillLobbyn(telefonen.sida).click();
+  await enter(datorn.sida, tillLobbyn(datorn.sida), 'Till lobbyn');
+  for (const [{ sida }, saldot] of [[telefonen, /1 050,00 kr/], [datorn, / 950,00 kr/]] as const) {
+    await framme(sida, lobbyn);
+    assert.match(await enRad(sida.getByRole('banner')), saldot);
+  }
+  assert.deepEqual(riktiga(telefonen.fel), []);
+  assert.deepEqual(riktiga(utanNat(datorn.fel)), []);
+  t.diagnostic(`hela handen: ${Math.round(performance.now() - borjade)} ms, varav ${datorn.nat.forsok - fore} försök att ansluta utan nät`);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {
