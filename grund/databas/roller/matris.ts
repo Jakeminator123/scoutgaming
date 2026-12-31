@@ -372,6 +372,37 @@ export const MATRIS: Matris = {
     },
   },
 
+  // ==== Etapp 6: ankarbilder (065) ====
+
+  'studio.film_anchor_images': {
+    studio: { SELECT: true, UPDATE: ['review', 'reviewed_by', 'reviewed_at'] },
+    dealerworker: {
+      SELECT: true,
+      // Aldrig review, reviewed_by eller reviewed_at: en person granskar bilden i studion.
+      INSERT: [
+        'id',
+        'dealer_id',
+        'dealer_kind',
+        'anchor',
+        'anchor_version',
+        'seat',
+        'hand',
+        'card',
+        'direction',
+        'camera',
+        'table_shape',
+        'light',
+        'motion_id',
+        'motion_version',
+        'motion_frame',
+        'dock_asset_id',
+        'image_asset_id',
+        'job_id',
+        'created_at',
+      ],
+    },
+  },
+
   // ==== Etapp 6: raderingens spärr (066) ====
 
   // Vyn har också filerna som scene_files döljer. Bara den som låser scener och begär bort filer läser den.

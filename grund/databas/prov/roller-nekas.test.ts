@@ -322,6 +322,32 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     await tx.query('SELECT game_id, game_version FROM publish.older_versions_in_use($1::uuid[])', [[ID.spel.oppet]]);
   }));
 
+  await t.test('ankarbilden: dealerworkern lägger till den och studion godkänner den, aldrig tvärtom', async () => {
+    const [jobb, ruta, bild] = [randomUUID(), randomUUID(), randomUUID()];
+    // Läget är med, så att nästa delprov inte hämtar det här jobbet.
+    await laggIn(db.admin, 'studio.jobs', {
+      id: jobb, kind: 'ankarbild', payload: '{}', status: 'cancelled', finished_at: '2026-01-01', max_attempts: 1, lease_seconds: 60, created_by: ID.konton.scout,
+    });
+    const laggTill = (roll: Tjansteroll, granskning = '', varden = ''): Promise<{ rows: Record<string, unknown>[] }> => db.som(roll).query(
+      `INSERT INTO studio.film_anchor_images (dealer_id, dealer_kind, anchor, anchor_version, seat, hand, card, direction, camera, table_shape, light,
+         motion_id, motion_version, motion_frame, dock_asset_id, image_asset_id, job_id${granskning})
+       SELECT dealer_id, dealer_kind, start_anchor, start_anchor_version, seat, hand, card, direction, camera, table_shape, 'ljus-1',
+         motion_id, motion_version, motion_first_frame, $2::uuid, $3::uuid, $4::uuid${varden}
+       FROM studio.film_clips WHERE id = $1 RETURNING dealer_id, review, reviewed_by`, [KLIPP.forsta, ruta, bild, jobb]);
+    for (const id of [ruta, bild]) {
+      await laggIn(db.som('dealerworker'), 'studio.assets',
+        { id, kind: 'filmklipp', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp' });
+    }
+    const vem = `'${ID.konton.scout}'::uuid`;
+    await assert.rejects(laggTill('dealerworker', ', review, reviewed_by, reviewed_at', `, 'approved', ${vem}, now()`), { code: NEKAD });
+    await assert.rejects(laggTill('studio'), { code: NEKAD });
+    assert.deepEqual((await laggTill('dealerworker')).rows, [{ dealer_id: FILMDEALER, review: 'pending', reviewed_by: null }]);
+
+    const godkann = `UPDATE studio.film_anchor_images SET review = 'approved', reviewed_by = ${vem}, reviewed_at = now() RETURNING review`;
+    await assert.rejects(db.som('dealerworker').query(godkann), { code: NEKAD });
+    assert.deepEqual((await db.som('studio').query(godkann)).rows, [{ review: 'approved' }]);
+  });
+
   const person_id = randomUUID();
   const personfil = (id: string, person: string | null): Record<string, unknown> =>
     ({ id, kind: 'personer', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });
