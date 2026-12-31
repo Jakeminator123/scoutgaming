@@ -50,7 +50,7 @@ Läget mot listan är det första som stämmer: `utan-plats`, `annat-ankare`, `a
 
 Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred och följer bildens bredd.
 
-1. **Det rena gröna** är varje fälts ljusaste gröna färg under hela tagningen. Ett fält som alltid är täckt, är mycket svagare än de andra eller ligger i en skugga som aldrig flyttar sig får färgen av fälten intill. Når det mörka ända ut i bildens kant, som ett bord framför en ljusare vägg, är det skärmens eget ljus och står kvar.
+1. **Det rena gröna** är varje fälts ljusaste gröna färg under hela tagningen. Ett fält som alltid är täckt, är mycket svagare än de andra, har en annan ton än skärmen eller ligger i en skugga som aldrig flyttar sig får färgen av fälten intill. Skärmens ton är den som det finns mest grönt i, så ett grönt plagg som täcker samma fält hela tagningen blir inte bakgrund. Når det mörka ända ut i bildens kant, som ett bord framför en ljusare vägg, är det skärmens eget ljus och står kvar.
 2. **Rutans ljus** räknas bort, både i mätningen och i friläggningen. Kameran kan alltså bli ljusare eller mörkare under tagningen utan att bakgrunden får en slöja.
 3. **Bakgrund** är det som är minst hälften så grönt som det rena gröna och har lika lite rött, och mörkare grönt som hänger ihop med det.
 4. **Kanten** räknas där färgen ligger mellan det gröna intill och dealerns färg intill. Sex punkter in är täckningen alltid hel och färgen orörd.
@@ -60,6 +60,7 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 **Kända gränser**
 
 - Ett plagg i skärmens egen ton blir genomskinligt utan att spärren slår till. Samma ton betyder att rött och blått mot grönt skiljer sig högst 0,12 från det rena gröna, och att plagget är minst hälften så grönt. Det gäller också ett smalare plagg än 13 punkter i en annan ton. Det syns när klippet granskas.
+- Är skärmen själv i två toner, som ett bord i ett annat grönt tyg än väggen, slår spärren till på den ena. Samma ton är högst 0,12, som ovan.
 - Spärren kan slå till i onödan: vid en bred och mycket djup skugga, och vid en arm som är suddig av fart över mer än omkring 22 punkter i vitt eller 42 i hudfärg (mätt på ritade rutor).
 - En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
 - Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.

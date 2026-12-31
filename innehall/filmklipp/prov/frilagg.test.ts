@@ -243,6 +243,48 @@ test('skärmens eget ljus är ingen skugga: ett mörkare bord ända ut i kanten,
   }
 });
 
+test('ett plagg i en annan grön ton blir aldrig det rena gröna, fast det täcker hela tagningen och når bildens kant', () => {
+  // Det andra plagget täcker mer av bilden än skärmen gör, och följer inte rutnätet.
+  for (const [x0, y0, x1] of [[100, 120, 220], [35, 80, 285]] as const) {
+    for (const plagg of [[40, 140, 60], [60, 170, 70], [30, 160, 50], [45, 130, 50], [150, 235, 150]] as const) {
+      const motiv = (huvudet: number): Motiv => (x, y) => (lada(x, y, x0, y0, x1, 240) ? plagg : lada(x, y, huvudet, 20, huvudet + 60, y0) ? HUD : GRON);
+      const rutor = [120, 130, 140].map((huvudet) => rita(motiv(huvudet)));
+      const matning = skapaGronmatning(BILD);
+      for (const ruta of rutor) matning.lagg(ruta);
+      const gront = matning.klar()!;
+      for (const [i, tal] of gront.farger.entries()) nara(tal, GRON[i % 3]!, 1, `${plagg}, tal ${i}`);
+      for (const ruta of rutor) {
+        const fri = skapaFrilaggning(gront, BILD)(ruta);
+        // Det ljusaste plagget räknas först två punkter in, som en kant.
+        assert.ok(fri.hal && fri.hal.punkter > 0.95 * (x1 - x0) * (240 - y0), `${plagg}: ${fri.hal?.punkter} punkter`);
+        nara(fri.hal.x, x0, 2, 'x');
+        nara(fri.hal.y + fri.hal.hojd, 240, 0, 'nederkanten');
+        assert.equal(vidBordet(fri).tackning(160, 180), 1);
+        assert.deepEqual(vidBordet(fri).farg(160, 180), plagg);
+        assert.equal(vidBordet(fri).tackning(10, 10), 0);
+      }
+    }
+  }
+  // Har plagget mer grönt än skärmen tas det för skärmen, och då är det skärmen som fäller spärren.
+  const nastanAllt = rita((x, y) => (lada(x, y, 10, 20, 310, 240) ? [60, 170, 70] : GRON));
+  const matning = skapaGronmatning(BILD);
+  matning.lagg(nastanAllt);
+  assert.ok(skapaFrilaggning(matning.klar()!, BILD)(nastanAllt).hal);
+});
+
+test('en skärm vars ton glider över bilden, med ljusfall mot kanterna och ett mörkare bord, är skärm överallt', () => {
+  // Rött och blått mot grönt ökar med 0,2 från vänster till höger, som när en varm lampa står på ena sidan.
+  const skarmen: Motiv = (x, y) => {
+    const [g, varmt] = [180 * (1 - 0.3 * (Math.hypot(x - 160, y - 100) / 189) ** 2) * (y < 120 ? 1 : 0.8), (0.2 * x) / 320];
+    return [(20 / 180 + varmt) * g, g, (30 / 180 + varmt) * g];
+  };
+  const svar = skapaFrilaggning(mat(skarmen)!, MATBILD)(brusa(rita(skarmen, MATBILD), 3));
+  assert.equal(svar.hal, null);
+  const { tackning } = vidBordet(svar, MATBILD);
+  // Rutnätet är mjukt mellan fälten, så bordets skarpa kant syns svagt i fältet intill.
+  for (let y = 0; y < 200; y++) for (let x = 0; x < 320; x++) if (Math.abs(y - 120) >= 12) assert.equal(tackning(x, y), 0, `${x}, ${y}`);
+});
+
 test('utan grön bakgrund blir mätningen null', () => {
   assert.equal(mat(), null);
   assert.equal(mat(() => [90, 90, 95]), null);
