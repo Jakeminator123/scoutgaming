@@ -9,6 +9,7 @@ import type { Bolag, BolagsAktor, Ratt, ScoutAktor } from '@scout/grund-bolag';
 import { type Databaspool, type Lasbevis, SakertFel, skapaPool, transaktion, type Tx } from '@scout/grund-databas';
 import type { Ekonomirad, Scoutdel } from '@scout/grund-planbok/rapport';
 import { type Aktor, type AktorFor, provaSida, type Sidkrav, skapaApp, skyddad, svar, type Yta } from '@scout/grund-konton';
+import { skapaSpel } from '@scout/grund-publicering';
 import { type Fixturid, ID, INLOGGNING, laggInFixtur, laggInRunda, NU, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { EGNA_SCENER, geEgnaScener } from '../../startprogram/egna-scener.ts';
@@ -53,6 +54,18 @@ type Nytts = {
     forval: { scen: string; sprak: string; grans: string } | null;
   }>;
 };
+type Kvarval = { id: string; slag: string };
+type Dealerrad = { scen: string; version: number; slag: string; namn: string; spelnamn: string; bild: string | null; bakgrund: string; bord: string; kvar?: string };
+type Speletssida = {
+  spel: { adress: string; namn: string; revision: number; lage: string };
+  valen: { dealers: readonly Dealerrad[]; ejKlara: readonly string[]; kvar?: { bakgrunder: readonly Kvarval[]; bord: readonly Kvarval[] } };
+  nu: { scen: string; bakgrund: string; bord: string; namn: string; sprak: string; grans: string };
+};
+type Spelets = {
+  lasSpeletssida: Arbete<Speletssida | null>;
+  medSpeletsRad(val: { valen: object; klara: readonly { scener: readonly string[] }[] }, scenen: object): { valen: { dealers: readonly Dealerrad[] }; dealern: Dealerrad };
+};
+type Skrivningen = { publiceraNytt(p: Bolagslage, u: object): Promise<{ adress: string }> };
 type Listan = {
   lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly { bolag: Bolag; oppna: number }[]>;
   lasResultaten(tx: Tx, aktor: ScoutAktor, nu: Date): Promise<ReadonlyMap<string, Summor>>;
@@ -70,6 +83,8 @@ const { lasOversikten } = await webbens<Oversikten>('app/chef/oversikten.ts');
 const { lasVantar } = await webbens<Vantar>('app/chef/vantar.ts');
 const { lasTeamsidan } = await webbens<Teamets>('app/spelbolag/[bolag]/team/teamet.ts');
 const { lasNyttSpelsidan } = await webbens<Nytts>('app/spelbolag/[bolag]/nytt/nytt.ts');
+const { lasSpeletssida, medSpeletsRad } = await webbens<Spelets>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
+const { publiceraNytt } = await webbens<Skrivningen>('app/spelbolag/publicera.ts');
 const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
 const { SIDOR } = await webbens<Sidlistan>('sidor.ts');
 
@@ -136,9 +151,9 @@ const som = (vem: Person, yta: Yta): Promise<Headers> => {
 };
 
 /** Sidan i listan, med dess eget skydd, som skyddadSida kör den. */
-const oppna = <Y extends Yta, T>(vag: string, slug: string, huvuden: Headers, las: (tx: Tx, aktor: AktorFor<Y>) => Promise<T>) => {
+const oppna = <Y extends Yta, T>(vag: string, slug: string, huvuden: Headers, las: (tx: Tx, aktor: AktorFor<Y>) => Promise<T>, spel = '') => {
   const rad = SIDOR.find((en) => en.vag === vag) ?? assert.fail(vag);
-  return provaSida<Y, T>(app, rad.skydd as Sidkrav<Y>, { huvuden, vag: vag.replace('[bolag]', slug) }, las);
+  return provaSida<Y, T>(app, rad.skydd as Sidkrav<Y>, { huvuden, vag: vag.replace('[bolag]', slug).replace('[spel]', spel) }, las);
 };
 const bolagets = <T>(huvuden: Headers, slug: string, ratt: Ratt, gor: Arbete<T>) =>
   oppna<'operator', T>('/spelbolag/[bolag]', slug, huvuden, (tx, aktor) => medBolag(ratt, gor)(tx, aktor, { delar: { bolag: slug } }));
@@ -364,6 +379,83 @@ test('Nytt spel visar bara bolagets egna val med den senaste scenen förvald, oc
   assert.equal(korda, 0);
 });
 
+test('Ändra spel visar spelets egna val och det som bara är kvar, och bara ett utlagt spel för bolagets administratör', async () => {
+  let korda = 0;
+  const las = async (huvuden: Headers, slug: string, spel: string) => oppna<'operator', Speletssida | null>(
+    '/spelbolag/[bolag]/spel/[spel]', slug, huvuden, (tx, aktor) => medBolag('spel.publicera', async (p) => {
+      korda += 1;
+      return lasSpeletssida(p);
+    })(tx, aktor, { delar: { bolag: slug, spel } }), spel);
+  const [a, b] = [await som('aAdmin', 'operator'), await som('bAdmin', 'operator')];
+  const spelet = async (adress: string): Promise<Speletssida> => data(await las(a, 'bolag-a', adress)) ?? assert.fail(adress);
+  const skriv = async (gor: Arbete<unknown>): Promise<void> => {
+    const kor = skyddad(app, { slag: 'skriv', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+      await medBolag('spel.skapa', gor)(tx, aktor, { delar });
+      return svar(200, { ok: true });
+    });
+    const huvuden = new Headers([...a, ['origin', URSPRUNG]]);
+    assert.equal((await kor(new Request(`${URSPRUNG}/api/prov`, { method: 'POST', headers: huvuden }), { params: Promise.resolve({ bolag: 'bolag-a' }) })).status, 200);
+  };
+
+  // Bolaget har startscenen och salongen efter provet ovan.
+  const [start, , salong] = EGNA_SCENER.map(({ sceneId }) => sceneId) as [string, string, string];
+  const { valen: { dealers } } = data(await bolagets(a, 'bolag-a', 'spel.skapa', lasNyttSpelsidan));
+  const [startens, salongens] = [start, salong].map((scen) => dealers.find((rad) => rad.scen === scen) ?? assert.fail(scen));
+  const nytt = { sprak: 'en', grans: 'high', version: 1, bakgrund: null, bord: null };
+  await skriv((p) => publiceraNytt(p, { ...nytt, nyckel: randomUUID(), namn: 'Egna val', scen: start, bakgrund: salongens!.bakgrund }));
+  await skriv((p) => publiceraNytt(p, { ...nytt, nyckel: randomUUID(), namn: 'Salongen', scen: salong }));
+  await skriv(({ tx, aktor, bolag }) => skapaSpel(tx, aktor, { operatorId: bolag.id, spel: 'blackjack', namn: 'Utkastet', adress: null, requestId: randomUUID() }));
+
+  const fore = await spelet('egna-val');
+  assert.deepEqual([fore.spel.adress, fore.spel.namn, fore.spel.lage], ['egna-val', 'Egna val', 'oppet']);
+  assert.deepEqual(fore.nu, { scen: start, bakgrund: salongens!.bakgrund, bord: startens!.bord, namn: 'Egna val', sprak: 'en', grans: 'high' });
+  // Samma rader som i Nytt spel, men spelet har redan ett namn.
+  assert.deepEqual(fore.valen.dealers, dealers.map((rad) => ({ ...rad, spelnamn: '' })));
+  assert.deepEqual(fore.valen.kvar, { bakgrunder: [], bord: [] });
+
+  await somMigrator(async (admin) => void (await admin.query(
+    'UPDATE publish.operator_scenes SET revoked_at = now() WHERE operator_id = $1 AND scene_id = $2', [BOLAG.a, salong])));
+  const efter = await spelet('egna-val');
+  assert.deepEqual([efter.nu, efter.spel], [fore.nu, fore.spel]);
+  assert.deepEqual(efter.valen.kvar, { bakgrunder: [{ id: salongens!.bakgrund, slag: 'nu' }], bord: [] });
+  const EGNA = { bakgrunder: [{ id: 'eget', slag: 'eget' }], bord: [{ id: 'eget', slag: 'eget' }] };
+  const aterkallad = await spelet('salongen');
+  assert.deepEqual(aterkallad.valen.dealers.map(({ scen, namn, bakgrund, bord, kvar }) => [scen, namn, bakgrund, bord, kvar]), [
+    [salong, 'Kvällssalongen', 'eget', 'eget', 'gar'], [start, startens!.namn, startens!.bakgrund, startens!.bord, undefined],
+  ]);
+  assert.deepEqual([aterkallad.nu.scen, aterkallad.nu.bakgrund, aterkallad.nu.bord, aterkallad.valen.kvar], [salong, 'eget', 'eget', EGNA]);
+  // Fixturens docka har luckor, så spelet går bara att lägga ut igen med en annan.
+  const medLuckor = await spelet('spel-a2');
+  assert.deepEqual([medLuckor.spel.lage, medLuckor.nu.grans, medLuckor.valen.dealers[0]?.kvar, medLuckor.valen.kvar], ['pausat', 'casual', 'maste_bytas', EGNA]);
+
+  // Ett borttaget, ett annat bolags, ett okänt, ett id och ett utkast finns inte.
+  for (const spel of ['spel-a3', 'spel-b1', 'finns-inte', SPEL.oppet, 'utkastet']) assert.equal(data(await las(a, 'bolag-a', spel)), null, spel);
+  assert.equal(data(await las(b, 'bolag-b', 'egna-val')), null);
+  for (const ord of AVSLOJAR) assert.ok(!JSON.stringify([efter, aterkallad, medLuckor]).includes(ord), ord);
+
+  korda = 0;
+  for (const [huvuden, slug, spel, nej] of [
+    [await som('aLasare', 'operator'), 'bolag-a', 'egna-val', 'nekad'], [b, 'bolag-a', 'egna-val', 'nekad'], [a, 'bolag-b', 'spel-b1', 'nekad'],
+    [a, 'finns-inte', 'egna-val', 'nekad'], [await som('scout', 'scout'), 'bolag-a', 'egna-val', 'logga_in'],
+    [await som('a1', 'player'), 'bolag-a', 'egna-val', 'logga_in'], [new Headers(), 'bolag-a', 'egna-val', 'logga_in'],
+  ] as const) assert.deepEqual(await las(huvuden, slug, spel), { nej }, `${slug} ${spel} ${nej}`);
+  assert.equal(korda, 0);
+});
+
+test('en dealer med två scener byter till spelets scen på sin plats, och en scen som inte klarar prövningen läggs först', () => {
+  const rad = (scen: string) => ({ scen, version: 1, slag: 'docka', namn: `Dealer ${scen}`, spelnamn: scen, bild: 'bild', bakgrund: `b-${scen}`, bord: `t-${scen}` });
+  const val = { valen: { dealers: [rad('x'), rad('y')] }, klara: [{ scener: ['x'] }, { scener: ['y', 'z'] }] };
+  const scenen = { scen: 'z', version: 4, slag: 'docka', namn: 'Scen z' };
+  const egna = { bakgrund: 'eget', bord: 'eget' };
+
+  const bytt = medSpeletsRad(val, { ...scenen, gar: true });
+  assert.deepEqual(bytt.dealern, { ...rad('y'), scen: 'z', version: 4, ...egna });
+  assert.deepEqual(bytt.valen.dealers, [rad('x'), bytt.dealern]);
+  const forst = medSpeletsRad(val, { ...scenen, gar: false });
+  assert.deepEqual(forst.dealern, { ...scenen, ...egna, spelnamn: '', bild: null, kvar: 'maste_bytas' });
+  assert.deepEqual(forst.valen.dealers, [forst.dealern, rad('x'), rad('y')]);
+});
+
 // Rapporten och översikten ---------------------------------------------------------------------------------------
 
 /** Bolagets rapport på sin egen rad i listan. fel är det som läsningen kastade: samma nej ska ha samma orsak. */
@@ -464,7 +556,11 @@ test('utan läsrätt på avräkningarna blir rapporten och översiktens tal null
   assert.deepEqual([fore.egen?.summa, fore.chefens?.summa], [A_VECKAN, A_VECKAN]);
   // Två valutor, en i taget. Bolag B har störst insats, och det är en annan valuta än A:s.
   assert.deepEqual([fore.oversikten?.summa.valuta, fore.oversikten?.valutor, fore.oversikten?.bolagen.map(({ namn }) => namn)], ['EUR', ['EUR', 'SEK'], ['Bolag B']]);
-  assert.deepEqual(fore.vantar?.filter(({ slug }) => slug === 'bolag-a').map(({ slag, namn }) => [slag, namn]), [['pausat', 'Spel A2']]);
+  // Utkastet kommer ur provet om Ändra spel ovan: ett spel som aldrig har öppnats väntar också på chefen.
+  assert.deepEqual(
+    fore.vantar?.filter(({ slug }) => slug === 'bolag-a').map(({ slag, namn }) => [slag, namn]).sort(),
+    [['inte_oppnat', 'Utkastet'], ['pausat', 'Spel A2']],
+  );
   assert.equal(mock.callCount(), 0);
 
   await somMigrator(async (admin) => void (await admin.query('REVOKE SELECT ON play.settlements FROM webb')));

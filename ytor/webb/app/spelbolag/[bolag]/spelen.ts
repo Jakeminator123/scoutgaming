@@ -10,8 +10,9 @@ import { veckan } from '../../../delar/veckan.ts';
 import { lobby } from '../../../texter/spelare/lobby.ts';
 import { start } from '../../../texter/spelbolag/start.ts';
 import { egenvag, lobbyvag } from '../../lobby/lobbyval.ts';
+import { speletsSida } from '../bolagsval.ts';
 
-/** farSkapa avgör bara om länken till Nytt spel syns. Sidan och rutten bakom den prövar rätten själva. */
+/** farSkapa avgör bara vad som syns: Nytt spel och knapparna på korten. Sidorna och rutterna bakom dem prövar rätten själva. */
 export type Spelsidan = { bolag: Bolag; harFlera: boolean; farSkapa: boolean; spelen: readonly Bolagetsspel[] };
 
 /** Det som sidan kräver. Går det inte att läsa visas ingen sida alls. */
@@ -34,8 +35,8 @@ export const lasRundor = (nu: Date) => async ({ tx, bevis }: Bolagslage): Promis
 export type Spelkortet = {
   id: string;
   namn: string;
-  /** Färgen på bilden räknas ur adressen, så att den är samma som i lobbyn. */
-  ton: string;
+  /** Färgen på bilden räknas ur den, så att den är samma som i lobbyn. */
+  adress: string;
   lage: Lagesord;
   /** Spelets kort i lobbyn. null när spelet inte är öppet: då finns det inte där. */
   href: string | null;
@@ -47,6 +48,27 @@ export function utlagt(spelen: readonly Bolagetsspel[], bolag: Pick<Bolag, 'slug
   const spel = spelen.find((ett) => ett.adress === adress);
   const href = spel && lobbykortet(spel, bolag);
   return href ? { namn: spel.namn, href } : null;
+}
+
+/** Spelet som just sparades, ur adressen till sidan. Bara ett av bolagets egna som är utlagt: annars inget besked. */
+export function sparat(spelen: readonly Bolagetsspel[], adress: string | null): { namn: string; pausat: boolean } | null {
+  const spel = spelen.find((ett) => ett.adress === adress && ett.publicerat !== null);
+  return spel ? { namn: spel.namn, pausat: spellage(spel) !== 'oppet' } : null;
+}
+
+/** andra är vägen till Ändra spel. lage är det som knappen byter till, och null när bolaget inte får byta. */
+export type Spelknappar = { andra: string; lage: { till: 'live' | 'paused'; revision: number } | null };
+
+/** Bara Scout häver Scouts paus, och ingen öppnar ett spel medan en person tas bort. */
+const BYTER_TILL: Readonly<Record<Lagesord, 'live' | 'paused' | null>> = {
+  oppet: 'paused', pausat: 'live', inte_oppnat: 'live', pausat_av_scout: null, pausat_radering: null,
+};
+
+/** bolag är bolagets adress. null: inga knappar, för en läsare och för ett spel som aldrig har lagts ut. */
+export function knapparna(spel: Bolagetsspel, bolag: string, farSkapa: boolean): Spelknappar | null {
+  if (!farSkapa || spel.publicerat === null) return null;
+  const till = BYTER_TILL[spellage(spel)];
+  return { andra: speletsSida(bolag, spel.adress), lage: till && { till, revision: spel.revision } };
 }
 
 /** Spelets kort i lobbyn. Ett spel hos Scout ligger i den gemensamma lobbyn, och ett som inte är öppet ligger inte i någon. */
@@ -63,7 +85,7 @@ export function kortet(spel: Bolagetsspel, bolag: Pick<Bolag, 'slug' | 'hus'>, r
   return {
     id,
     namn,
-    ton: adress,
+    adress,
     lage: spellage(spel),
     href: lobbykortet(spel, bolag),
     fakta: [

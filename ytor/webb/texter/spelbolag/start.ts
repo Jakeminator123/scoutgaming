@@ -4,6 +4,11 @@ export const start = {
   demo: 'Allt spel är med demokrediter.',
   nytt: 'Nytt spel',
   utlagt: { rad: (namn: string) => `${namn} är öppet och står i er lobby.`, lank: 'Visa i lobbyn' },
+  /** Efter Spara. Pausas eller öppnas spelet medan beskedet står kvar byts meningen, så ingen av dem säger när det hände. */
+  sparat: {
+    oppet: (namn: string) => `${namn} är sparat och gäller från nästa runda.`,
+    pausat: (namn: string) => `${namn} är sparat. Spelet är pausat och syns inte i lobbyn.`,
+  },
   lobbyn: { rubrik: 'Er lobby', rad: 'Dela adressen med era spelare. Där står de spel som är öppna.' },
   tomt: { rubrik: 'Inga spel än', rad: 'Här kommer era spel att stå, med gräns, språk och hur mycket de spelas.' },
   kort: {
@@ -21,6 +26,25 @@ export const start = {
     pausat_radering: 'Pausat medan en person tas bort',
     inte_oppnat: 'Inte öppnat än',
   },
+  andra: 'Ändra',
+} as const;
+
+/** Knappen för läget på varje kort. Den som pausar ska veta vad som händer med dem som spelar. */
+export const lagesbyte = {
+  oppna: 'Öppna',
+  pausa: {
+    knapp: 'Pausa',
+    fraga: (namn: string) => `Pausa ${namn}?`,
+    foljder: [
+      'Spelet försvinner ur lobbyn tills ni öppnar det igen.',
+      'Insatser som är lagda innan korten har delats ut går tillbaka till spelarna.',
+      'En runda som redan pågår avgörs och betalas, men spelarna kan inte göra fler val i den.',
+    ],
+  },
+  /** Svaret kom inte fram. Spelet kan vara pausat eller öppnat, så här står aldrig att det misslyckades. */
+  oklart: { besked: 'Kunde inte bekräftas. Läs in sidan igen och se om det blev gjort.', knapp: 'Läs in igen' },
+  /** Går före meningarna i texter/fel/publicering.ts. Kortet läses om av sig självt. */
+  fel: { inaktuell: 'Någon annan hann ändra spelet. Titta på kortet och försök igen.' },
 } as const;
 
 /** Lobbyadressen med Kopiera, lika hos bolaget och hos chefen. Rubriken är sidans egen. */

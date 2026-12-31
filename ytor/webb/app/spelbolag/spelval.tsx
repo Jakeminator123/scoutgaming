@@ -3,37 +3,73 @@
 import { Bekrafta, Bildval, Falt, Knapp, Segment } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { felmening } from '../../delar/felmening.ts';
 import { useFragaForeUtloggning, useOsparat } from '../../delar/osparat.ts';
 import { Spelkort } from '../../delar/spelkort.tsx';
-import { publiceringsfel } from '../../texter/fel/publicering.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
+import { andra as andraord } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
-import type { Forval, Valen } from './[bolag]/nytt/nytt.ts';
-import { andrat, bytDealer, forvalt, lobbykort, NIVAER, REDO, skapaSpelforsok, type Spelval } from './spelval.ts';
+import type { Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
+import {
+  andrat, andringsfel, bytDealer, type Forsokslage, forvalt, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
+  type Spelforsok, type Spelval,
+} from './spelval.ts';
 import { Valbild } from './valbild.tsx';
 
 /** Servern ritar sidan som inte levande, och webbläsaren ritar om den när skripten är igång. */
 const ingenAndring = () => () => {};
-const felord = felmening({ ...publiceringsfel, ...ord.fel, okant: ord.oklart, lagring: ord.oklart });
 const { spraknamn } = lobby.sv.kort;
 const SPRAK = (['sv', 'en'] as const).map((varde) => ({ varde, namn: spraknamn[varde] }));
 
-/** Tre rader med bilder, tre uppgifter och kortet som spelaren får se. Allt är ifyllt från början. */
-export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; valuta: string; valen: Valen; forval: Forval }) {
+/** Det som skiljer Nytt spel från Ändra spel i orden. */
+type Egnaord = {
+  dealerrad: string; namnhjalp?: string; knapp: string; last: string; utanSkript: string;
+  lamna: { rubrik: string; foljd: string; knapp: string; stanna: string }; felord: typeof nyttfel;
+};
+const NYTT: Egnaord = {
+  dealerrad: ord.dealer.rad, knapp: ord.publicera, last: ord.igen, utanSkript: ord.utanSkript, lamna: ord.lamna, felord: nyttfel,
+};
+const ANDRA: Egnaord = {
+  dealerrad: andraord.dealer, namnhjalp: andraord.adressen, knapp: andraord.spara, last: andraord.lasIn,
+  utanSkript: andraord.utanSkript, lamna: andraord.lamna, felord: andringsfel,
+};
+
+type Gemensamt = { bolag: string; valuta: string; valen: Valen };
+
+/** Nytt spel. Allt är ifyllt från början. */
+export function Spelformular({ forval, ...p }: Gemensamt & { forval: Forval }) {
+  const [forst] = useState(() => forvalt(p.valen, forval));
+  return <Formular {...p} forst={forst} orden={NYTT} skapa={skapaSpelforsok} />;
+}
+
+/** Ändra spel, ifyllt med det som spelet har nu. Adressen byts aldrig, så bilden på kortet är densamma vad spelet än heter. */
+export function Andringsformular({ spel, nu, ...p }: Gemensamt & { spel: { adress: string; revision: number }; nu: Spelval }) {
+  return (
+    <Formular
+      {...p}
+      forst={nu}
+      adress={spel.adress}
+      orden={ANDRA}
+      skapa={(forsoket) => skapaAndringsforsok({ ...forsoket, spel: spel.adress, revision: spel.revision })}
+    />
+  );
+}
+
+/** Tre rader med bilder, tre uppgifter och kortet som spelaren får se. adress är spelets, när det redan har en. */
+function Formular({ bolag, valuta, valen, forst, adress, orden, skapa }: Gemensamt & {
+  forst: Spelval; adress?: string; orden: Egnaord; skapa(p: { visa(lage: Forsokslage): void; ga(vag: string): void }): Spelforsok;
+}) {
   const levande = useSyncExternalStore(ingenAndring, () => true, () => false);
-  const [forst] = useState(() => forvalt(valen, forval));
   const [val, setVal] = useState(forst);
-  // Bilden på kortet får sitt ljus av namnet. Den byts när fältet lämnas, annars blinkar den för varje bokstav.
+  // Utan adress får bilden på kortet sitt ljus av namnet. Den byts när fältet lämnas, annars blinkar den för varje bokstav.
   const [ljusUr, setLjusUr] = useState(forst.namn);
   const [lage, setLage] = useState(REDO);
   const { laddar, last, brist, fel } = lage;
   const namn = useRef<HTMLInputElement>(null);
   const knapp = useRef<HTMLButtonElement>(null);
 
-  // Efter ett oklart svar kan spelet redan vara ute, och då är frågan om att lämna utan att publicera fel.
+  // Efter ett oklart svar kan allt redan vara sparat, och då är frågan om att lämna utan att spara fel.
   const { fragar, lamna, stanna, provaLamna, slapp, aterstall } = useOsparat(andrat(val, forst) && !last);
-  const [forsok] = useState(() => skapaSpelforsok({
+  const [forsok] = useState(() => skapa({
     visa: setLage,
     ga: (vag) => {
       slapp();
@@ -64,6 +100,9 @@ export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; 
     void forsok.publicera({ bolag, val, valen });
   }
 
+  // I Ändra spel skickar ett andra försök aldrig samma sak. Sidan läses om i stället, och visar det som är sparat.
+  const lasIn = last && adress !== undefined;
+  const kvar = kvarvalen(val, valen);
   const visningen = (id: string) => valen.bakgrunder.find((en) => en.id === id)?.visning;
   const bordet = (id: string) => valen.bord.find((ett) => ett.bord.id === id)?.bord;
 
@@ -71,20 +110,21 @@ export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; 
     <>
       <form noValidate onSubmit={publicera} className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
         <fieldset disabled={last} className="grid min-w-0 content-start gap-10 disabled:opacity-60">
-          <Valrad rubrik={ord.dealer.rubrik} rad={ord.dealer.rad} under={valen.ejKlara.length > 0 ? ord.ejKlara(valen.ejKlara.join(', ')) : undefined}>
+          <Valrad rubrik={ord.dealer.rubrik} rad={orden.dealerrad} under={valen.ejKlara.length > 0 ? ord.ejKlara(valen.ejKlara.join(', ')) : undefined}>
             {valen.dealers.map((en) => (
               <Bildval
                 key={en.scen}
                 grupp="dealer"
                 bild={<Valbild bild={en.bild} visning={visningen(en.bakgrund)} bord={bordet(en.bord)} />}
-                rubrik={en.namn}
-                rad={en.slag === 'stillbild' ? ord.dealer.utan : undefined}
+                rubrik={en.kvar ? andraord.kvar.nu : en.namn}
+                rad={en.kvar ? andraord.kvar[en.kvar] : en.slag === 'stillbild' ? ord.dealer.utan : undefined}
                 vald={en.scen === val.scen}
                 onVal={() => andra(bytDealer(val, en, valen))}
               />
             ))}
           </Valrad>
           <Valrad rubrik={ord.bakgrund}>
+            <Kvarrad rader={kvar.bakgrunder} grupp="bakgrund" vald={val.bakgrund} onVal={(bakgrund) => andra({ bakgrund })} />
             {valen.bakgrunder.map(({ id, namn: rubrik, bild, visning }) => (
               <Bildval
                 key={id}
@@ -97,6 +137,7 @@ export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; 
             ))}
           </Valrad>
           <Valrad rubrik={ord.bord}>
+            <Kvarrad rader={kvar.bord} grupp="bord" vald={val.bord} onVal={(bord) => andra({ bord })} />
             {valen.bord.map(({ bild, bord }) => (
               <Bildval
                 key={bord.id}
@@ -113,6 +154,7 @@ export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; 
             <Falt
               ref={namn}
               etikett={ord.namn.etikett}
+              hjalp={orden.namnhjalp}
               fel={brist ? ord.namn.brist : undefined}
               value={val.namn}
               onChange={({ target }) => andra({ namn: target.value })}
@@ -130,33 +172,57 @@ export function Spelformular({ bolag, valuta, valen, forval }: { bolag: string; 
             <h2 className="text-xl">{ord.lobbyn.rubrik}</h2>
             <p className="mt-1 text-base text-svag">{ord.lobbyn.rad}</p>
           </div>
-          <Spelkort spel={lobbykort(val, valuta, ljusUr)} sprak="sv" />
+          <Spelkort spel={lobbykort(val, valuta, adress ?? ljusUr)} sprak="sv" />
           {fel ? (
             <div role="alert" className="flex items-start gap-2.5 rounded-md border border-fel/40 bg-fel/10 p-3 text-base text-fel">
               <Varningsikon aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <p className="min-w-0">{felord(fel)}</p>
+              <p className="min-w-0">{orden.felord(fel)}</p>
             </div>
           ) : null}
-          <Knapp ref={knapp} type="submit" slag="primar" storlek="stor" disabled={!levande} laddar={laddar} className="w-full">
-            {last ? ord.igen : ord.publicera}
+          <Knapp
+            ref={knapp}
+            type={lasIn ? 'button' : 'submit'}
+            onClick={lasIn ? () => window.location.reload() : undefined}
+            slag="primar"
+            storlek="stor"
+            disabled={!levande}
+            laddar={laddar}
+            className="w-full"
+          >
+            {last ? orden.last : orden.knapp}
           </Knapp>
           <noscript>
-            <p className="text-base text-svag">{ord.utanSkript}</p>
+            <p className="text-base text-svag">{orden.utanSkript}</p>
           </noscript>
         </aside>
       </form>
       <Bekrafta
         oppen={fragar}
         slag="fara"
-        rubrik={ord.lamna.rubrik}
-        foljder={[ord.lamna.foljd]}
-        knapp={ord.lamna.knapp}
-        avbryt={ord.lamna.stanna}
+        rubrik={orden.lamna.rubrik}
+        foljder={[orden.lamna.foljd]}
+        knapp={orden.lamna.knapp}
+        avbryt={orden.lamna.stanna}
         onJa={lamna}
         onAvbryt={stanna}
       />
     </>
   );
+}
+
+/** Det som bara spelet har kvar. Bilden och namnet är okända för sidan, så orden säger vad det är. */
+function Kvarrad({ rader, grupp, vald, onVal }: { rader: readonly Kvarval[]; grupp: string; vald: string; onVal(id: string): void }) {
+  return rader.map(({ id, slag }) => (
+    <Bildval
+      key={id}
+      grupp={grupp}
+      bild={<Valbild bild={null} />}
+      rubrik={andraord.kvar[slag]}
+      rad={slag === 'nu' ? andraord.kvar.gar : undefined}
+      vald={id === vald}
+      onVal={() => onVal(id)}
+    />
+  ));
 }
 
 /** En rad att välja ur, med rubrik och högst en rad text på varje sida om bilderna. */

@@ -1,7 +1,7 @@
 // Kropparna till rutterna som ändrar ett bolag. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
 import { type Gransniva, ROOM_LIMIT_PRESETS, type Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { arNyAdress } from '../chef/bolag/nytt/adress.ts';
-import type { NyttSpel } from '../spelbolag/publicera.ts';
+import type { NyttSpel, Spelandring } from '../spelbolag/publicera.ts';
 
 type Roll = 'admin' | 'member';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -19,6 +19,7 @@ const arSprak = (varde: unknown): varde is Sprak => varde === 'sv' || varde === 
 // Bara egna nycklar räknas, så constructor är ingen nivå.
 const arNiva = (varde: unknown): varde is Gransniva => arText(varde) && Object.hasOwn(ROOM_LIMIT_PRESETS, varde);
 const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
+const arSpellage = (varde: unknown): varde is 'live' | 'paused' => varde === 'live' || varde === 'paused';
 
 /** Ett prov per fält. Ett fält för mycket är ett nej: annars hade en roll från bolaget försvunnit utan att det syntes. */
 function kropp<T extends object>(falt: { [F in keyof T]-?: (varde: unknown) => varde is T[F] }): (ra: unknown) => T | null {
@@ -48,3 +49,11 @@ export const lasMedlemsandring = kropp<{ konto: string; revision: number; lage: 
 export const lasNyttSpel = kropp<NyttSpel>({
   nyckel: arId, namn: arText, sprak: arSprak, grans: arNiva, scen: arId, version: arRevision, bakgrund: arVal, bord: arVal,
 });
+
+/** Hela formuläret, också det som är oförändrat. Spelet står i adressen, och läget har en egen rutt. */
+export const lasSpelandring = kropp<Spelandring>({
+  revision: arRevision, namn: arText, sprak: arSprak, grans: arNiva, scen: arId, version: arRevision, bakgrund: arVal, bord: arVal,
+});
+
+/** Bara öppet eller pausat. Vem som har pausat avgörs av kontot. */
+export const lasSpellage = kropp<{ revision: number; lage: 'live' | 'paused' }>({ revision: arRevision, lage: arSpellage });
