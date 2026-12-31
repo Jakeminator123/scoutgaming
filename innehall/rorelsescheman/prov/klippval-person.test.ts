@@ -108,7 +108,7 @@ test('från att raderingen har börjat skrivs inget om personens dealrar, och ef
   const { kvitto } = await raderingsfoljd(v.studio, PERSON.id);
   let jobbId = '';
   const borja = async (tx: Tx): Promise<void> => {
-    ({ jobbId } = await borjaRadera(tx, { personId: PERSON.id, namn: PERSON.namn, kvitto, spelIds: [], kontoId: KONTO, nu: NU }));
+    ({ jobbId } = await borjaRadera(tx, { personId: PERSON.id, namn: PERSON.namn, kvitto, kontoId: KONTO, nu: NU }));
   };
   await assert.rejects(underTiden(v, borja, () => valj(v, { klipp, revision: 1, val: 'bortvald' })), personFel('person_raderas'));
   await nekas('person_raderas');
