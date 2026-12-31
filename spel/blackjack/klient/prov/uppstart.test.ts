@@ -113,6 +113,33 @@ test('de 30 sekunderna räknas från det första avbrottet, och börjar om förs
   assert.equal(h.bord.sen, true);
 });
 
+test('ett osäkert tryck som skickas om efter 30 s: Ladda om finns först när servern har svarat', async () => {
+  // Knappen byts på samma plats. Ett dubbelklick på Försök igen hade annars laddat om sidan och tappat numret.
+  let svara: (svar: Response) => void = () => {};
+  const h = oppnat((nr) => (nr < 3 ? Promise.reject(new TypeError('Nätet försvann.')) : new Promise((klar) => { svara = klar; })));
+  const laget = () => [h.bord.sen, h.bord.las().kommando.lage, knappen(h)];
+  h.lage(nyttLage({ version: 1, mina: [3] }));
+  h.bord.tryck({ slag: 'mark', mark: 500 });
+  await h.gaLugnt(500);
+  bryt(h); await h.gaLugnt(250); h.hand('open', {});
+  await h.gaLugnt(29_750);
+  assert.deepEqual(laget(), [true, 'osakert', 'forsokIgen']);
+  h.bord.forsokIgen();
+  assert.deepEqual(laget(), [true, 'skickar', null]);
+  await h.gaLugnt(9_999);
+  assert.deepEqual(laget(), [true, 'skickar', null], 'svaret dröjer');
+  await h.gaLugnt(1);
+  assert.deepEqual(laget(), [true, 'osakert', 'forsokIgen'], 'tidsgränsen');
+  h.bord.forsokIgen();
+  await lugn();
+  svara(Response.json({ result: { op: 'bet', version: 5 }, replay: true, snapshot: { roomId: BORD } }));
+  await lugn();
+  assert.deepEqual(laget(), [true, 'skickar', 'laddaOm'], 'servern har sagt ja, och bara läget saknas');
+  assert.deepEqual([h.anrop.length, new Set(h.anrop.map(({ kropp }) => kropp)).size, h.antalNummer()], [4, 1, 1]);
+  h.lage(nyttLage({ version: 5, mina: [3] }));
+  assert.deepEqual(laget(), [false, 'ledig', null]);
+});
+
 test('ett nej efter ett avbrott har sin egen väg ut, och ett bord som stängs under avbrottet lämnar ingen timer', () => {
   for (const vantan of [250, 40_000]) {
     const h = bygg();

@@ -74,7 +74,7 @@ test('ett osäkert tryck: bara Försök igen går, med samma byte, och ingen ins
   await h.gaLugnt(60_000);
   assert.deepEqual([h.kommando().lage, h.anrop.length], ['osakert', 2], 'inte heller i nästa fönster');
   h.bord.forsokIgen(); h.bord.forsokIgen();
-  assert.deepEqual(h.kommando(), { lage: 'skickar', tryck: mark() });
+  assert.deepEqual(h.kommando(), { lage: 'skickar', tryck: mark(), osaker: true });
   await lugn();
   assert.deepEqual([h.kommando().lage, h.anrop.length], ['osakert', 3]);
   h.bord.forsokIgen();
