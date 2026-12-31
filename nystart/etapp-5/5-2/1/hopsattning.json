@@ -1,0 +1,30 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, efter ledarens avgörande. Gröna var för sig: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. node verktyg/prov.ts prov/klick: 197 av 197, inget överhoppat, 299 s",
+  "bygg": "npm run bygg är inte körd, efter ledarens avgörande. Webben och studion byggs av startat/sidan/start.test.ts, och båda byggena gick igenom i alla fyra körningarna",
+  "prov": { "filer": 10, "fall": 91 },
+  "korningar": [
+    "node --test prov/klick/start.test.ts prov/klick/provsida.test.ts prov/klick/startprogram/*.test.ts: tre gånger, 51 av 51 varje gång, 4 s",
+    "node --test prov/klick/startat/sidan/start.test.ts: tre gånger, 40 av 40 varje gång, 209, 249 och 222 s på en fullt lastad dator"
+  ],
+  "rader": 1101,
+  "syns": "Inget nytt för ägaren. Dörren är prövad utifrån på port 4720 till 4724: startaAllt({ bygg: false, medSpel: true, port: 4720 }) och sedan en egen process som bara fick adressen och bordets id. Spelserverns hälsa klar: true, kanalens hälsa lever: true, en nyregistrerad spelare fick 101 och första ramen (type, roomId, snapshot, presentation), utan inloggning 401, och ett tomt kommando genom webben nådde spelservern och gav 400 felformad",
+  "stangning": [
+    "Ctrl+C i ett riktigt konsolfönster på Windows: slutkod 0, alla fem portar släppta, inga egna mappar kvar",
+    "Startprogrammet dödat hårt, två gånger: alla portar släppta inom 8 s och databasens och spelserverns mappar borta. Dealerworkerns mapp låg kvar"
+  ],
+  "rattat": [
+    "prov/klick/LAS-MIG.md sade att alla processer städar efter sig när startprogrammet dödas. Nu står undantaget för dealerworkern där"
+  ],
+  "kvar": [
+    "Dödas startprogrammet hårt ligger dealerworkerns mapp kvar, med certifikatet i. Det var så före leveransen, och dealerworker.ts ingår inte i den"
+  ],
+  "till_nasta_leverans": [
+    "Lobbyns sida innehåller inte bordets id, bara ?bord=<spelets adress>. Ett prov hämtar id:t med bordetFor i startat/sidan/spelet.ts"
+  ],
+  "till_ledaren": [
+    "Leveransen är större än planens 450 rader, se rader. Nya rader: 404 är prov och 246 är kvitton. Utan kvitton: 770 nya och 85 borttagna",
+    "Dealerworkerns mapp vid ett hårt stopp kan rättas med samma grepp som startprogram/stoppa.ts, i en egen liten ändring",
+    "Tiden för startat/sidan/start.test.ts är 209 till 249 s här, och taket i CI är 240 s. I CI tog det jobbet omkring två minuter på main före leveransen. Följ tiden på PR:en",
+    "Inget nytt CI-jobb behövs. Delade filer: en rad i prov/klick/package.json och en i package-lock.json"
+  ]
+}

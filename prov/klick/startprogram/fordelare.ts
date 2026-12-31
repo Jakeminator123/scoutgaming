@@ -1,5 +1,7 @@
 // Fördelaren: en adress framför flera tjänster på den egna datorn, med samma regler som vercel.json ger på Vercel.
-import { request, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
+import { request, STATUS_CODES, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
+import { connect } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 const EGEN_DATOR = '127.0.0.1';
 
@@ -86,6 +88,17 @@ const kalla = (tjanst: string): string => (Object.hasOwn(NAMN, tjanst) ? NAMN[tj
 const svaraText = (svar: ServerResponse, status: number, text: string): void =>
   void svar.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text);
 
+/** Tjänsten i den första regeln som passar, eller det besökaren får veta när den inte går att nå. */
+function valj(regler: readonly Regel[], portar: ReadonlyMap<string, number>, adress: string): { tjanst: string; port: number } | { status: number; text: string } {
+  const vag = adress.split('?', 1)[0] ?? '';
+  const regel = regler.find(({ passar }) => passar(vag));
+  if (!regel) return { status: 404, text: 'Ingen tjänst har den adressen.' };
+  const port = portar.get(regel.tjanst);
+  return port === undefined ? { status: 503, text: `${kalla(regel.tjanst)} är inte startad.` } : { tjanst: regel.tjanst, port };
+}
+
+const svararInte = (tjanst: string): string => `${kalla(tjanst)} svarar inte.`;
+
 /**
  * Skickar varje anrop till tjänsten i den första regeln som passar. portar läses vid varje anrop, eftersom den fylls på
  * efter hand. En tjänst som tar emot men aldrig svarar väntar fördelaren på så länge besökaren gör det.
@@ -93,11 +106,9 @@ const svaraText = (svar: ServerResponse, status: number, text: string): void =>
 export function skapaFordelare(regler: readonly Regel[], portar: ReadonlyMap<string, number>): RequestListener {
   return (fraga, svar) => {
     const path = fraga.url ?? '';
-    const vag = path.split('?', 1)[0] ?? '';
-    const regel = regler.find(({ passar }) => passar(vag));
-    if (!regel) return svaraText(svar, 404, 'Ingen tjänst har den adressen.');
-    const port = portar.get(regel.tjanst);
-    if (port === undefined) return svaraText(svar, 503, `${kalla(regel.tjanst)} är inte startad.`);
+    const val = valj(regler, portar, path);
+    if ('status' in val) return svaraText(svar, val.status, val.text);
+    const { tjanst, port } = val;
 
     // agent: false ger en ny anslutning per anrop. En sparad kan tjänsten just ha stängt.
     const ut = request({ host: EGEN_DATOR, port, method: fraga.method, path, headers: tillTjansten(fraga), agent: false });
@@ -111,7 +122,7 @@ export function skapaFordelare(regler: readonly Regel[], portar: ReadonlyMap<str
     });
     ut.on('error', () => {
       // Har tjänsten redan börjat svara sköter svaret sitt eget slut.
-      if (!svar.headersSent && !svar.destroyed) svaraText(svar, 502, `${kalla(regel.tjanst)} svarar inte.`);
+      if (!svar.headersSent && !svar.destroyed) svaraText(svar, 502, svararInte(tjanst));
     });
     // Stänger besökaren innan svaret är klart ska tjänsten också få sluta.
     svar.once('close', () => {
@@ -120,5 +131,74 @@ export function skapaFordelare(regler: readonly Regel[], portar: ReadonlyMap<str
     fraga.pipe(ut);
     // Läste tjänsten inte hela kroppen läses resten här, så att besökarens anslutning går att använda igen.
     ut.once('close', () => fraga.resume());
+  };
+}
+
+/** borjan är det som kom med handslaget. stang bryter alla öppna och nekar nya: Nodes closeAllConnections når dem inte. */
+export type Uppgradering = { ta(fraga: IncomingMessage, uttag: Duplex, borjan: Buffer): void; stang(): void };
+
+/** Handslaget som besökaren skrev det, också dubbletter, för tjänsten prövar det. Bara plattformens huvuden byts. */
+function handslag(fraga: IncomingMessage): string {
+  const rader = [`${fraga.method} ${fraga.url} HTTP/${fraga.httpVersion}`];
+  for (let i = 0; i < fraga.rawHeaders.length; i += 2) {
+    const namn = fraga.rawHeaders[i] ?? '';
+    if (!PLATTFORMENS.test(namn.toLowerCase())) rader.push(`${namn}: ${fraga.rawHeaders[i + 1]}`);
+  }
+  rader.push(`x-forwarded-for: ${fraga.socket.remoteAddress ?? ''}`, 'x-forwarded-proto: http');
+  if (fraga.headers.host !== undefined) rader.push(`x-forwarded-host: ${fraga.headers.host}`);
+  return `${rader.join('\r\n')}\r\n\r\n`;
+}
+
+/** Skriver det sista till besökaren. Resten som besökaren skickar läses bort, annars märks det aldrig att hen stänger. */
+function avsluta(uttag: Duplex, sista = ''): void {
+  uttag.unpipe();
+  uttag.resume();
+  uttag.end(sista);
+}
+
+const neka = (uttag: Duplex, status: number, text: string): void =>
+  avsluta(
+    uttag,
+    `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\ncontent-type: text/plain; charset=utf-8\r\ncache-control: no-store\r\n` +
+      `content-length: ${Buffer.byteLength(text)}\r\nconnection: close\r\n\r\n${text}`,
+  );
+
+/** Som skapaFordelare, men för en WebSocket: tjänstens svar och allt därefter går fram bit för bit, åt båda hållen. */
+export function skapaUppgradering(regler: readonly Regel[], portar: ReadonlyMap<string, number>): Uppgradering {
+  const oppna = new Set<Duplex>();
+  let stangd = false;
+  return {
+    ta(fraga, uttag, borjan) {
+      // Node har släppt uttaget. Utan en lyssnare fäller ett fel på det hela processen. close kommer alltid efteråt.
+      uttag.on('error', () => {});
+      if (stangd) return void uttag.destroy();
+      oppna.add(uttag);
+      uttag.once('close', () => oppna.delete(uttag));
+
+      const val = valj(regler, portar, fraga.url ?? '');
+      if ('status' in val) return neka(uttag, val.status, val.text);
+      const ut = connect({ host: EGEN_DATOR, port: val.port, noDelay: true });
+      ut.on('error', () => {});
+      ut.once('close', (medFel) => {
+        if (uttag.destroyed) return;
+        if (ut.bytesRead === 0) neka(uttag, 502, svararInte(val.tjanst));
+        else if (medFel) uttag.destroy();
+        else avsluta(uttag);
+      });
+      uttag.once('close', () => ut.destroy());
+      // Besökaren har stängt. Uttaget är halvöppet, så det måste sägas till tjänsten här.
+      uttag.once('end', () => ut.destroySoon());
+
+      // latin1 är Nodes egen läsning av huvuden, så varje byte blir densamma igen.
+      ut.write(handslag(fraga), 'latin1');
+      ut.write(borjan);
+      uttag.pipe(ut);
+      // end: false, för en tjänst som stänger utan ett ord ska ge 502.
+      ut.pipe(uttag, { end: false });
+    },
+    stang() {
+      stangd = true;
+      for (const uttag of oppna) uttag.destroy();
+    },
   };
 }

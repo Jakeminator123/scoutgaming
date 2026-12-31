@@ -16,6 +16,7 @@ import { GIVAR, type Jamforelse, skapaJamforelse } from './given.ts';
 import { provbord, provdocka } from './provdocka/index.ts';
 import { type Filmpaket, oppnaPaket } from './paketet.ts';
 import { ADRESSER, FILMADRESS, GIVADRESS, sidansHtml } from './sida/mall.ts';
+import type { Uppgradering } from './startprogram/fordelare.ts';
 
 const EGEN_DATOR = '127.0.0.1';
 /** Den enda filen som lämnas ut ur mappen i --filer. */
@@ -118,25 +119,28 @@ const stang = (server: Server): Promise<void> =>
     server.closeAllConnections();
   });
 
-const lyssna = (svara: RequestListener, vard: string, port: number): Promise<Server> =>
+const lyssna = (svara: RequestListener, vard: string, port: number, uppgradera?: Uppgradering['ta']): Promise<Server> =>
   new Promise((klar, avbruten) => {
     const server = createServer(svara);
+    if (uppgradera) server.on('upgrade', uppgradera);
     server.once('error', avbruten).listen(port, vard, () => klar(server));
   });
 
 /**
  * Tar första porten som är ledig på alla adresser. En server per adress, aldrig 0.0.0.0:
  * Windows släpper in 0.0.0.0 på en port som redan används på 127.0.0.1, och då svarar fel sida.
+ * Den som skickar med uppgradera stänger också dess anslutningar. Annars blir stang aldrig klar.
  */
 export async function taPort(
   svara: RequestListener,
   varder: readonly string[],
   portar: readonly number[] = PORTAR,
+  uppgradera?: Uppgradering['ta'],
 ): Promise<{ port: number; lyssnar: readonly string[]; stang(): Promise<void> }> {
   for (const port of portar) {
     const servrar: Server[] = [];
     try {
-      for (const vard of varder) servrar.push(await lyssna(svara, vard, port));
+      for (const vard of varder) servrar.push(await lyssna(svara, vard, port, uppgradera));
       const lyssnar = servrar.map((server) => (server.address() as AddressInfo).address);
       return { port, lyssnar, stang: async () => void (await Promise.all(servrar.map(stang))) };
     } catch (fel) {
