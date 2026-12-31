@@ -6,7 +6,7 @@ import { transaktion, type Tx } from '@scout/grund-databas';
 import { type Jobb, koa, type Personbevis } from '@scout/grund-jobb';
 import { PersonFel } from '../fel.ts';
 import { arSatt, arTextversion, renatNamn } from '../kontroll.ts';
-import { borjaRadera, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, skapaPerson, taPersonlas } from '../lagring.ts';
+import { borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, skapaPerson, taPersonlas } from '../lagring.ts';
 import {
   A, B, databasNej, efter, felkod, gor, iKo, JA, KONTO, medan, medPersoner, NU, nyFil, nyttId, type Person, personFel, radera, rader, sagJa, skapa, vantar,
 } from './hjalp.ts';
@@ -187,6 +187,7 @@ test('en läsande transaktion nekas av allt som skriver, innan databasen får en
     lamnaSamtycke: (tx) => lamnaSamtycke(tx, { ...JA, ...val, bevisFilId: null }),
     draTillbaka: (tx) => draTillbaka(tx, val),
     kravPerson: (tx) => krav(tx, A),
+    dealerbevis: (tx) => dealerbevis(tx, { dealerId: A.dealer, andamal: 'bygga', nu: NU }),
     borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto: '', spelIds: [] }),
     korRadering: (tx) => korRadering(tx, { ...val, jobbId: nyttId(391) }),
     knytPerson: (tx) => knytPerson(tx, { ...val, dealerIds: [A.dealer] }, async () => {}),

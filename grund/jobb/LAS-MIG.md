@@ -1,13 +1,15 @@
 # Kön
 
-Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar och gör klart. En rad i `studio.jobs` är ett jobb. Köpen (`studio.purchases`) hör också hit, men deras kod kommer i en senare leverans.
+Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar och gör klart. En rad i `studio.jobs` är ett jobb. En rad i `studio.purchases` är ett köp hos en leverantör: studion godkänner det, dealerworkern skickar det och skriver hur det slutade. **Köp är avstängt**, se *Öppna spärren*.
 
 ## Dörrarna
 
 | Dörr | Släpper ut | För |
 |---|---|---|
 | `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasBestallningar` | Studion |
+| samma | `planera`, `godkannKop`, `kopLage`, `lasKop`, `redUt` | Studion, för köpen |
 | samma | `hamta`, `livstecken`, `vanta`, `klart`, `farRullasUt` | Dealerworkern och utrullningen |
+| samma | `skickaKop`, `avslutaKop` | Dealerworkern, för köpen |
 | samma | `oppnaMapp`, `svaraTom`, `lasOppnaMappar` | Dealerworkern, för mapparna på dess disk |
 | samma | `JobbFel`, typerna `Personbevis` och `Andamal`, och allt i `./typer` | Servern |
 | `@scout/grund-jobb/typer` | Typerna och listorna över jobbtyper, sätt, lägen och felkoder. Ren kod | Alla, också skärmen |
@@ -30,7 +32,49 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 - **Tiden skickas in** som `nu`. Mappen läser aldrig en egen klocka.
 - Mappens egna nej är `JobbFel` med en fast kod, se `fel.ts`. De kan nämna ett fält, aldrig ett värde. Nekar databasen en ny beställning eller ett nytt jobb av ett annat skäl blir det ett `Lagringsfel`, också utan värden. Andra fel ur databasen går vidare orörda: logga dem bara genom `saktDatabasfel`.
 - **En öppen rad i `studio.job_workdirs` betyder att filer kan ligga kvar** på arbetarens disk. `oppnaMapp` sparas innan den första filen skrivs, med samma bevis som resten av kön: är jobbet inte arbetarens blir det `forlorat`. `svaraTom` anropas först när mappen är läst och tom, och går också när jobbet är förlorat. Mappen här vet aldrig vad som ligger på disken.
-- **Utrullningen** får nej av `farRullasUt` när ett betalt jobb pågår eller väntar. Ett som väntar går att avbryta, och då stoppar det inte.
+- **Utrullningen** får nej av `farRullasUt` när ett betalt jobb pågår eller väntar. Ett som väntar går att avbryta, och då stoppar det inte. Ordningen är: sluta hämta jobb, fråga `farRullasUt`, rulla ut. Frågas det medan den gamla arbetaren hämtar kan den hinna ta ett betalt jobb efter svaret. Ett köp som godkänns efter svaret står kvar i kön till den nya.
+
+## Köpen
+
+Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs två gånger.
+
+- **Ett köp per jobb.** `godkannKop` köar jobbet och skriver köpet i samma transaktion, och `koa` nekar en betald typ. Behövs flera betalda anrop blir det flera jobb i samma beställning, med `efter`.
+- **Släpp alltid ut felet ur transaktionen**, som med `klart`. Jobbet köas före proven, och bara tillbakarullningen tar bort det.
+- **Samma nyckel ger samma köp**, hur det än har gått med det, taket eller priset. *Försök igen* är därför en ny nyckel, och den går bara när det förra köpet är avslutat.
+- **Priset räknas ur jobbets payload.** Sidan visar `planera` och skickar tillbaka `avtryck`. Är det inte detsamma när köpet godkänns blir det `andrad_plan`: visa den nya planen och be om ett nytt ja. Krediter och cent är hela, avrundade uppåt.
+- **Ett oavslutat köp spärrar sitt mål** med `oklart_kop`: skickat, oklart, eller godkänt med ett jobb som inte är slut. Det gäller över alla jobb, jobbtyper och leverantörer. Är det gamla jobbet av samma typ och inte slut svarar kön först, med `pagar_redan` eller `avbryts`. Också då sparas inget. Målet börjar med `dealer/<dealerns id>/` och skrivs på ett enda sätt, för spärren jämför text.
+- **Taket** står i `studio.purchase_limits`, en rad per leverantör. `perKop` är högsta priset för ett köp. `perDygn` gäller 24 timmar bakåt: ett öppet eller oklart köp räknas med högsta priset hur gammalt det än är, och ett avslutat med det verkliga beloppet från den tid det slutade. Saknas raden är köp avstängt.
+- **Taket gäller också köp som redan står i kön.** `skickaKop` läser raden igen i transaktionen som sparar köpet. Är den borta blir det `kop_avstangt`, och är taket sänkt `over_taket`. Inget skickas, jobbet misslyckas och städningen stänger köpet utan krediter. Raden låses inte, så ett köp som sparas i samma ögonblick kan hinna före.
+- **Stäng köpen genom att sätta taket till 0, inte genom att ta bort raden,** så länge något köp är oklart. Raden bär kontot som får reda ut det, och utan den svarar `redUt` `saknas`.
+- **`godkannKop` låser alla leverantörers rader** i taket, i samma ordning. Då väntar varje köp på det förra, också när två köp av samma mål går till olika leverantörer. Ordningen är person, dealer, taket, jobbet.
+- **Samma nej:** en okänd beställning, någon annans och ett konto som inte är det utpekade ger alla `saknas`, utan fält. Rätten `jobb.kopa` prövar rutten.
+- **Beviset ska gälla `leverantor`.** En rutt som både beställer och köper hämtar två bevis i samma transaktion: `bygga` till `bestall` och `leverantor` till `godkannKop`.
+- **Bara `skickaKop` skickar.** Den sparar köpet som skickat före anropet, anropar en gång och sparar numret. Bara ett säkert nej är ett nej. Allt annat blir oklart och skickas aldrig om.
+- **Ett säkert nej är `{ svar: 'nekad', ingetKvar: true }`:** inget är köpt, och leverantören har inte kvar något av det som skickades. Raderingen av personen räknar köpet som aldrig skickat och ber inte leverantören om något. Utan `ingetKvar` blir köpet oklart. Beskedet `aldrig-skickat` lovar samma sak.
+- **Ett stopp gäller tills köpet är sparat.** `avbryt` prövas sist i den transaktionen, efter all väntan på lås. Då rullas allt tillbaka, och köpet är orört. Sedan bryter det inget.
+- **Ett oklart köp reds ut av en människa** med `redUt`: hämta resultatet, eller säg att det aldrig skickades och att inget ligger kvar där. Det blir ett kostnadsfritt jobb, `red-ut-kop`, för studion får inte ändra ett köp.
+- **`avslutaKop` före eller efter `klart`.** Köpets eget jobb får anropa den på båda sidor. `red-ut-kop` måste göra det före `klart`, i dealerworkern alltså i `las` och inte i `spara`. Annars blir det `forlorat`.
+- **Städningen stänger köpet när jobbet är slut.** Ett godkänt skickades aldrig. Ett skickat utan nummer blir oklart. Ett skickat med nummer står kvar tills resultatet är hämtat.
+
+## Öppna spärren
+
+Tre lås håller den stängd. `prov/kop-avstangd.test.ts` faller om något av dem öppnas.
+
+| Lås | Provet som faller |
+|---|---|
+| `PRISLISTOR` i `leverantorer.ts` är tom | *första låset* |
+| Ingen typ i `jobbtyper.ts` är `betald`, och dörren släpper inte ut något som köar eller skickar förbi spärren | *andra låset* |
+| `studio.purchase_limits` har ingen rad, och ingen roll får lägga till en | *tredje låset* |
+
+Innan någon öppnar ett lås ska allt det här vara klart:
+
+1. Ägaren har sagt ja till leverantören, taket per köp, taket per dygn och kontot som får köpa.
+2. En påhittad figur har raderats hos leverantören, med svaret sparat som bevis. Det gäller före varje verklig person.
+3. Sidan finns där ett oklart köp reds ut, också med ett nummer som bara leverantören har, och samtycket till att skicka till en leverantör (6.4-5).
+4. Det är prövat vad leverantören har kvar när den säger nej. Kan den neka och ändå behålla en fil ska klienten kasta, eller så behövs ett eget läge som raderingen räknar.
+5. Leverantören, dess prislista och den betalda typen är byggda (6.7-F7 och 6.8-F2), och kommandot som skriver raden i taket (6.7-6).
+
+Ändra sedan provet i samma PR som öppnar låset, så att det säger exakt vad som är öppet.
 
 ## Göra klart ett jobb
 
@@ -53,25 +97,19 @@ Den som köar flera mål i en transaktion gör det i sorterad ordning efter mål
 ## Lägga till en jobbtyp
 
 1. Lägg till ordet i `JOBBTYPER` i `typer.ts`.
-2. Skriv raden i `jobbtyper.ts`: försök, tidsgräns, lease, betald, om den går att avbryta och vilket ändamål beviset ska ha. En betald typ har alltid ett försök.
+2. Skriv raden i `jobbtyper.ts`: försök, tidsgräns, lease, betald, om den går att avbryta och vilket ändamål beviset ska ha. En betald typ har alltid ett försök och ändamålet `leverantor`. Den behöver också ett pris i `leverantorer.ts`, och först allt under *Öppna spärren*.
 3. Skriv raden i `FACIT` i `prov/jobbtyper.test.ts`, med om typen är betald.
 4. Behöver payloaden en kod i ett nytt fält läggs fältet i `KODFALT`. Lägg aldrig till ett fält som en människa fyller i: ett förnamn går inte att skilja från en kod.
 5. Behöver målet ett nytt ord läggs det i `MALORD`, på samma villkor.
 
-## Det som väntar
-
-Till köpen, 6.4-F5:
-
-- Spärren mot ett nytt köp på ett mål med ett skickat eller oklart köp söker på målet över **alla** jobb, inte bara på det egna jobbet. Ett nytt försök är ett nytt jobb, och köpet står på det gamla.
-- En ruta med *Försök igen* skapar en ny nyckel. Den gamla nyckeln ger tillbaka den gamla beställningen med sitt avslutade jobb, och inget körs.
-
 ## Det mappen aldrig gör
 
 - Prövar aldrig ett samtycke och läser aldrig en person. Det gör `innehall/personer`.
-- Anropar aldrig en leverantör, och rör aldrig spelarnas pengar.
+- Känner aldrig en leverantörs adress eller nyckel. `skickaKop` anropar funktionen som dealerworkern ger den.
+- Rör aldrig spelarnas pengar.
 - Skriver aldrig ett namn, fri text eller ett felmeddelande i ett jobb.
 - Prövar aldrig behörighet. Det gör rutten.
 
 ## Prov
 
-`node prov/databas/kor.ts grund/jobb` kör allt. `prov/hjalp.ts` lägger in jobb och köp förbi koden och håller en transaktion öppen för proven med två anslutningar.
+`node prov/databas/kor.ts grund/jobb` kör allt. `prov/hjalp.ts` lägger in jobb och köp förbi koden och håller en transaktion öppen för proven med två anslutningar. `prov/hjalp-kop.ts` har den påhittade leverantören, dess prislista och den betalda typen `kopt-prov`. De finns bara i provets egen process.

@@ -19,7 +19,17 @@ export type JobbFelKod =
   /** Jobbet är inte längre arbetarens. 409 */
   | 'forlorat'
   /** Avbrott är begärt, så resultatet får inte sparas. 409 */
-  | 'avbrutet';
+  | 'avbrutet'
+  /** Leverantören saknar prislista eller tak, så inget går att köpa där. 409 */
+  | 'kop_avstangt'
+  /** Priset eller innehållet är inte det som visades. Visa den nya planen och be om ett nytt ja. 409 */
+  | 'andrad_plan'
+  /** Köpet är dyrare än taket. Fältet är perKop eller perDygn. 409 */
+  | 'over_taket'
+  /** Ett tidigare köp av samma mål är inte avslutat. Det ska redas ut först. 409 */
+  | 'oklart_kop'
+  /** Köpet är redan skickat, så det går inte att skicka igen. 409 */
+  | 'redan_skickat';
 
 const STATUS: Readonly<Record<JobbFelKod, number>> = {
   felformad: 400,
@@ -31,6 +41,11 @@ const STATUS: Readonly<Record<JobbFelKod, number>> = {
   avbryts: 409,
   forlorat: 409,
   avbrutet: 409,
+  kop_avstangt: 409,
+  andrad_plan: 409,
+  over_taket: 409,
+  oklart_kop: 409,
+  redan_skickat: 409,
 };
 
 export class JobbFel extends SakertFel {

@@ -15,6 +15,7 @@
     "@scout/grund-jobb": "0.0.0",
     "@scout/innehall-bakgrunder": "0.0.0",
     "@scout/innehall-bord": "0.0.0",
+    "@scout/innehall-personer": "0.0.0",
     "@scout/innehall-scener": "0.0.0",
     "meshoptimizer": "1.3.0",
     "sharp": "0.35.6"

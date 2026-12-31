@@ -1,7 +1,7 @@
 // Dörren @scout/grund-jobb/typer: ren, och det enda i mappen som skärmen når. Den får inte läsa något annat.
 
 /** De kostnadsfria typerna. En ny är ett ord här och en rad i jobbtyper.ts. */
-export const JOBBTYPER = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka'] as const;
+export const JOBBTYPER = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop'] as const;
 export type Jobbtyp = (typeof JOBBTYPER)[number];
 
 /** Sätten att göra en beställning. */
@@ -30,6 +30,8 @@ export const FELKODER = [
   'underlag',
   /** Personens ja saknas eller är återkallat. */
   'samtycke',
+  /** Leverantören sa nej, köpen har stängts, eller så är det oklart om köpet gick fram. */
+  'leverantor',
   'okant',
 ] as const;
 export type Felkod = (typeof FELKODER)[number];
@@ -93,3 +95,54 @@ export type Utfall =
   | { readonly lage: 'klart' }
   | { readonly lage: 'avbrutet' }
   | { readonly lage: 'misslyckat'; readonly kod: Felkod; readonly omtag: boolean };
+
+// Köpen -----------------------------------------------------------------------------------------------------------
+
+/** Det som sidan visar före ett köp. Krediterna är hela. Centen är hela, avrundade uppåt. */
+export type Plan = {
+  readonly leverantor: string;
+  readonly typ: Jobbtyp;
+  readonly vantat: number;
+  /** Det som köpet högst får kosta, och det som räknas mot taket tills beloppet är känt. */
+  readonly hogst: number;
+  readonly vantatCent: number;
+  readonly hogstCent: number;
+  /** Dagen då priset lästes hos leverantören, till exempel 2027-02-01. */
+  readonly prislista: string;
+  /** Avtrycket av allt ovanför och receptet. Sidan skickar tillbaka det, och godkannKop jämför. */
+  readonly avtryck: string;
+};
+
+/**
+ * approved: godkänt, inte skickat. submitted: sparat precis före anropet. unknown: ingen vet om det gick fram.
+ * succeeded och failed är slut.
+ */
+export const KOPLAGEN = ['approved', 'submitted', 'unknown', 'succeeded', 'failed'] as const;
+export type Koplage = (typeof KOPLAGEN)[number];
+
+export type Kop = {
+  readonly id: string;
+  readonly jobbId: string;
+  readonly dealerId: string;
+  readonly personId: string | null;
+  readonly leverantor: string;
+  /** Krediter. */
+  readonly hogst: number;
+  readonly debiterat: number | null;
+  readonly lage: Koplage;
+  /** Leverantörens nummer på köpet. null tills svaret är sparat. */
+  readonly uppgift: string | null;
+  readonly godkandAv: string;
+  readonly godkand: Date;
+  readonly slut: Date | null;
+};
+
+/** Så slutade köpet. aldrig_skickat gäller bara ett köp utan nummer. */
+export type Koputfall = { readonly lage: 'lyckat' | 'misslyckat'; readonly krediter: number } | { readonly lage: 'aldrig_skickat' };
+
+/**
+ * nekad är ett säkert nej: inget är köpt, och ingetKvar säger att leverantören inte har kvar något av det som skickades.
+ * Raderingen av personen räknar köpet som aldrig skickat och ber inte leverantören om något. Är något av det osäkert kastas
+ * ett fel, och då är köpet oklart.
+ */
+export type Leverantorssvar = { readonly svar: 'mottagen'; readonly uppgift: string } | { readonly svar: 'nekad'; readonly ingetKvar: true };

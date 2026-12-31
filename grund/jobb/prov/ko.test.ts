@@ -6,9 +6,9 @@ import { nyPglite } from '@scout/prov-databas';
 import { NU } from '@scout/prov-fixtur';
 import { farRullasUt, hamta, klart, livstecken, vanta } from '../ko.ts';
 import { lasJobb } from '../las.ts';
-import type { Hamtat, Jobblage, Jobbtyp, Utfall } from '../typer.ts';
+import type { Hamtat, Jobblage, Jobbtyp, Koplage, Utfall } from '../typer.ts';
 import {
-  ARBETARE, begarForbi, efter, flyttaJobb, type Koplage, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, medKod, nyttId, radenFor, SKAPARE,
+  ARBETARE, begarForbi, efter, flyttaJobb, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, medKod, nyttId, radenFor, SKAPARE,
 } from './hjalp.ts';
 
 const TYPER: readonly Jobbtyp[] = ['baka-rorelser', 'radera-person'];
@@ -399,4 +399,56 @@ test('farRullasUt säger nej så länge ett betalt jobb är köat eller pågår'
   assert.deepEqual(await svar(), ja);
   await begarForbi(v.studio, (await pagaende(v, 846, OKAND)).id);
   assert.equal((await svar()).ja, false);
+});
+
+test('städningen stänger köpet när jobbet är slut: ett godkänt skickades aldrig, och ett skickat utan nummer är oklart', async (t) => {
+  const v = await varld(t);
+  const kopen = async (): Promise<unknown[]> =>
+    (await v.admin.query('SELECT state, provider_task_id, credits_charged, finished_at FROM studio.purchases ORDER BY id')).rows.map((rad) => Object.values(rad));
+  const lagen: readonly [Koplage, string | null][] = [
+    ['approved', null], ['submitted', null], ['submitted', 'uppgift-1'], ['unknown', null], ['unknown', 'uppgift-2'], ['succeeded', 'uppgift-3'], ['failed', null],
+  ];
+  const slut = efter(NU, 5);
+  const OROTT = [null, null];
+  const efterat = [
+    ['failed', null, 0, slut], ['unknown', null, ...OROTT], ['submitted', 'uppgift-1', ...OROTT], ['unknown', null, ...OROTT], ['unknown', 'uppgift-2', ...OROTT],
+    ['succeeded', 'uppgift-3', 30, NU], ['failed', null, null, NU],
+  ];
+  const jobben: string[] = [];
+  for (const [nr, [lage, uppgift]] of lagen.entries()) {
+    const { id } = await pagaende(v, 841 + nr, 'baka-rorelser');
+    await laggInKop(v.admin, 881 + nr, id, lage, { provider_task_id: uppgift });
+    jobben.push(id);
+  }
+  const fore = await kopen();
+  assert.equal(await ta(v, slut), null);
+  assert.deepEqual(await kopen(), fore, 'medan jobbet pågår rörs inget');
+  for (const id of jobben) await flyttaJobb(v.admin, id, 'failed');
+  assert.equal(await ta(v, slut), null);
+  assert.deepEqual(await kopen(), efterat);
+  await ta(v, efter(NU, 60));
+  assert.deepEqual(await kopen(), efterat, 'en gång till ändrar inget');
+
+  // Avbryts jobbet i kön, eller tappas det, stängs köpet i samma varv.
+  const avbrutet = await laggInJobb(v.admin, 851);
+  await laggInKop(v.admin, 891, avbrutet);
+  await begarForbi(v.studio, avbrutet);
+  await laggInKop(v.admin, 892, (await pagaende(v, 852, 'baka-rorelser')).id, 'submitted');
+  assert.equal(await ta(v, efter(NU, 301)), null);
+  assert.deepEqual((await kopen()).slice(-2), [['failed', null, 0, efter(NU, 301)], ['unknown', null, ...OROTT]]);
+});
+
+test('farRullasUt säger nej från det att köpet är godkänt tills jobbet är slut, och ja också när köpet är oklart', async (t) => {
+  const v = await varld(t);
+  const id = await laggInJobb(v.admin, 841);
+  assert.equal((await farRullasUt(v.worker)).ja, true, 'utan köp är jobbet kostnadsfritt');
+  await laggInKop(v.admin, 881, id, 'approved');
+  assert.equal((await farRullasUt(v.worker)).ja, false);
+  const hamtat = await taSakert(v);
+  for (const lage of ['approved', 'submitted', 'unknown']) {
+    await v.admin.query('UPDATE studio.purchases SET state = $1', [lage]);
+    assert.equal((await farRullasUt(v.worker)).ja, false, lage);
+  }
+  await avsluta(v, hamtat, { lage: 'misslyckat', kod: 'leverantor', omtag: false });
+  assert.deepEqual(await farRullasUt(v.worker), { ja: true, skal: null });
 });

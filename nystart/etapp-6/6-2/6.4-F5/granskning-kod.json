@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "tjanster/dealerworker/leverantor/skicka.ts:26",
+      "vad": "Ett stopp som kommer medan köpet prövas och sparas, alltså före anropet, hindrar inte anropet. avbryt prövas bara en gång, innan skickaKop börjar. LAS-MIG.md i tjanster/dealerworker lovar att ett stopp före anropet inte skickar något. Tidsbudgeten i grund/jobb/skicka.ts (högst 19,8 s av 20 s) räknar inte heller med tiden i markeraSkickat, där varje lås får vänta 3 s (STUDIOGRANSER). Väntar personens, dealerns eller jobbets lås efter stoppet kan summan gå över 20 s. Då avslutas processen mitt i anropet eller sparandet, numret går förlorat och ett kanske betalt köp blir oklart.",
+      "bevis": "Kört i en tillfällig provfil utanför repot, genom slingan i PGlite: stoppa('stopp') anropades när prova slog upp leverantören. Då var avbryt brutet och antalet anrop 0. Efteråt var antalet anrop 1, köpet submitted med uppgift-1 och jobbet failed/stoppad. Provet 'ett stopp före anropet skickar inget' täcker bara ett stopp som kom innan skickaTillLeverantor anropades. Att tiden kan gå över 20 s är läst och räknat, inte kört.",
+      "forslag": "Pröva avbryt igen i transaktionen, efter jobbets lås och precis före UPDATE till submitted, till exempel med en valfri signal till skickaKop. Då rullas allt tillbaka och köpet är orört. Lägg till ett prov där stoppet kommer medan prova kör."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "grund/jobb/prov/skicka-samtidigt.test.ts:153",
+      "vad": "Två prov beror på klockan. De håller transaktionen som sparar numret öppen före COMMIT (stannar(ett, 2)), men den har kodens korta gränser: databasen bryter en vilande transaktion efter 1 s (KORT.vilaMs), och försöket ges upp efter 1,1 s. Hinner den andra anslutningen inte ställa sig i kö och upptäckas inom den tiden faller provet fast koden är rätt. hjalp.ts har TALIG just för att en lastad dator inte ska fälla proven, men här gäller den bara den andra sidan.",
+      "bevis": "Kört i en kopia av provfilen utanför repot, med en paus före slapp(hur) i de två proven. Paus 0 och 700 ms: 4 av 4 gröna. Paus 1 200 ms: 2 av 4 faller. 'sändning mot ett nytt köp av samma mål' ger true i stället för oklart_kop (rad 162), och 'ett sent nummer mot beskedet' ger undefined i stället för felformad (rad 201). Oförändrade var de gröna i min körning och i hopsättningens tre varv, så felet har inte setts utan paus.",
+      "forslag": "Gör gränserna för sparandet möjliga att byta i provet, till exempel en intern parameter som index.ts inte släpper ut, och ge dem samma långa väntan som TALIG i de två proven."
+    }
+  ]
+}

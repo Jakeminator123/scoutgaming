@@ -1,0 +1,55 @@
+{
+  "filer": [
+    "innehall/personer/lagring.ts",
+    "innehall/personer/LAS-MIG.md",
+    "innehall/personer/prov/leverantor.test.ts",
+    "innehall/personer/prov/roller.test.ts",
+    "innehall/personer/prov/samtycke.test.ts",
+    "tjanster/dealerworker/leverantor/typer.ts",
+    "tjanster/dealerworker/leverantor/skicka.ts",
+    "tjanster/dealerworker/prov/leverantor.test.ts",
+    "tjanster/dealerworker/LAS-MIG.md",
+    "tjanster/dealerworker/package.json",
+    "package-lock.json"
+  ],
+  "prov": {
+    "fall": 155,
+    "grona": 155,
+    "roda": [],
+    "per_mapp": {
+      "innehall/personer": 41,
+      "tjanster/dealerworker": 112,
+      "prov/klick/startprogram/dealerworker.test.ts": 2
+    },
+    "nya_fall": 10,
+    "kommandon": [
+      "node verktyg/prov.ts innehall/personer",
+      "node verktyg/prov.ts tjanster/dealerworker",
+      "node --test prov/klick/startprogram/dealerworker.test.ts",
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node verktyg/repo.ts"
+    ],
+    "brutna_granser": "12 ändringar gjordes en i taget i lagring.ts och skicka.ts och återställdes, och minst ett av de nya proven föll varje gång: fel ändamål (båda filerna), inget dealerlås, ensamt dealerlås, ingen andra läsning av dealerns person, personen aldrig prövad, inget stopp före anropet, beviset alltid null, leverantören vald utan hasOwn, jobbets signal till leverantören, fel kod när ja:et saknas, och ett oklart svar som räknas som klart."
+  },
+  "avvikelser": [
+    "skickaTillLeverantor tar en lista av leverantörer och väljer efter köpets leverantör, i stället för att jobbkoden skickar med en. Annars kunde ett köp som är godkänt mot en leverantörs tak skickas till en annan. Saknas leverantören i listan skickas inget och jobbet får koden leverantor.",
+    "skickaTillLeverantor ger numret eller kastar Jobbstopp utan omtag: samtycke när ja:et saknas eller dealern fick sin person efter köpet, leverantor vid nej eller oklart. Annars hade samtycket blivit okant i kön.",
+    "Ett stopp som redan är begärt när köpet ska skickas ger inget anrop. Planen säger bara att ett skickat anrop inte bryts.",
+    "Fem fall i dealerworkerns provfil i stället för tre. De två extra är stoppet före anropet, och personens ja genom slingan: utan det hade ingen sett om skicka.ts slutade fråga efter samtycket.",
+    "Provet av köpet utan samtycke skriver köpets rad direkt, som rollen studio, efter de två bevisen. Prislistan är tom och hjalp-kop.ts nås inte genom paketets dörr, så godkannKop kan inte ge ett köp här.",
+    "npm run kontroll och npm run bygg kördes inte."
+  ],
+  "till_hopsattningen": [
+    "tjanster/dealerworker/LAS-MIG.md hänvisar till grund/jobb/LAS-MIG.md för vad som ska vara klart innan köpen öppnas. När det här skrevs fanns avsnittet inte där än.",
+    "dealerbevis ger annan_person med fältet dealerId när dealern fick sin person medan låset väntade. Den som anropar gör om hela transaktionen.",
+    "Proven kördes mot skickaKop och städningen som de stod när delen lämnades. Ändras skicka.ts, stada.ts eller ko.ts i grund/jobb efteråt: kör innehall/personer och tjanster/dealerworker igen.",
+    "Leveransen är över gränsen på 1 500 rader: 2 423 tillagda rader i de tre delarna när den här lämnades, utan nystart/, och de andra skrev fortfarande. Planen säger att tjanster/dealerworker/leverantor/skicka.ts med sitt prov då flyttas till 6.7-F7. Det är inte gjort, för de är omkring 235 rader och leveransen är över gränsen också utan dem. Hopsättningen avgör. Flyttas filen följer det mesta av tjanster/dealerworker/prov/leverantor.test.ts med, liksom beroendet @scout/innehall-personer och avsnittet Köpa hos en leverantör i LAS-MIG.md. Provet av mappen och JOBBKODER blir kvar, med bara typer.ts i listan."
+  ],
+  "till_ledaren": [
+    "package-lock.json har en ny rad: @scout/innehall-personer under tjanster/dealerworker. Samma rad står i dess package.json. Inget yttre beroende, ingen rad i granser.json från den här delen och ingen databasfil.",
+    "6.7-F7 och 6.8-F2: provet av mappen leverantor faller när den första riktiga leverantören läggs till. Det är med flit. Ändra det först när allt som grund/jobb/LAS-MIG.md kräver är klart."
+  ]
+}

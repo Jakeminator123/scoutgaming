@@ -19,7 +19,7 @@ export const omtagTid = (nu: string): string => `${nu}::timestamptz + make_inter
 
 const kod = (felkod: Felkod): string => `'${felkod}'`;
 
-/** Stänger och köar om i den ordning som gör att en bruten kedja stängs i samma varv som jobbet som bröt den. */
+/** Stänger och köar om i den ordning som gör att en bruten kedja stängs i samma varv som jobbet som bröt den, och köpen sist. */
 export async function stada(tx: Tx, nu: Date): Promise<void> {
   // Låset och beslutet är två frågor. Den andra ser ett köp eller ett avbrott som sparades precis före låset.
   const { rows } = await tx.query<{ id: string }>(
@@ -60,6 +60,21 @@ export async function stada(tx: Tx, nu: Date): Promise<void> {
      )
      UPDATE studio.jobs SET status = 'cancelled', finished_at = $1, last_error = ${kod('foregaende')}
      WHERE id IN (SELECT id FROM studio.jobs WHERE status = 'queued' AND id IN (SELECT id FROM brutna) FOR UPDATE SKIP LOCKED)`,
+    [nu],
+  );
+
+  // Ett slutat jobb skickar aldrig sitt köp. Ett godkänt skickades alltså inte. Ett skickat utan nummer vet ingen något om, och
+  // det räknas mot taket tills en människa har rett ut det. Ett med nummer står kvar: resultatet går att hämta.
+  await tx.query(
+    `UPDATE studio.purchases SET
+       state = CASE WHEN state = 'approved' THEN 'failed' ELSE 'unknown' END,
+       credits_charged = CASE WHEN state = 'approved' THEN 0 END,
+       finished_at = CASE WHEN state = 'approved' THEN $1::timestamptz END
+     WHERE id IN (
+       SELECT p.id FROM studio.purchases p JOIN studio.jobs j ON j.id = p.job_id
+       WHERE j.finished_at IS NOT NULL AND (p.state = 'approved' OR p.state = 'submitted' AND p.provider_task_id IS NULL)
+       FOR UPDATE OF p SKIP LOCKED
+     )`,
     [nu],
   );
 }

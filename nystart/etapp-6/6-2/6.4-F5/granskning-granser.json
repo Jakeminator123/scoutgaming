@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "grund/jobb/skicka.ts:108 (skrivNekat), grund/jobb/typer.ts:143, tjanster/dealerworker/leverantor/typer.ts",
+      "vad": "Ett nekat köp för en person räknas av raderingen som att det aldrig har nått leverantören. Svaret nekad skriver köpet som failed utan nummer, och erase_person räknar just det läget som aldrig skickat (062-person.sql:589). Men anropet är gjort, och personens underlag kan ligga kvar hos leverantören, till exempel när bilden nekas efter att den är mottagen. Raderingen svarar då klar utan att någon har bett leverantören radera. Kontraktet säger bara att nekad betyder att inget är köpt, inte att inget är kvar där. red-ut.ts nekar misslyckat utan nummer av precis det skälet, men vägen genom nekad är öppen.",
+      "bevis": "Tillfälligt prov utanför repot i PGlite: köp till en dealer med person, skicka svarar { svar: 'nekad' }, jobbet avslutas, personen sätts till erasing och erase_person körs som dealerworker. Svar: done true, purchases_left 0. Ingen leverantör finns än, så inget läcker i dag. Felet ligger i kontraktet som 6.7-F7 och 6.8-F2 bygger på.",
+      "forslag": "Skärp kontraktet nu, i Leverantorssvar, Leverantor.skicka och båda LAS-MIG: nekad får bara svaras när det är säkert att inget är köpt och att leverantören inte har kvar något av underlaget. Annars kastar klienten, och köpet blir oklart. Lägg samma villkor i listan under Öppna spärren. Kan en leverantör neka och ändå behålla filer behövs ett eget läge eller bevis som raderingen räknar."
+    },
+    {
+      "id": "G2",
+      "allvar": 3,
+      "fil": "grund/jobb/skicka.ts:42 (markeraSkickat), grund/jobb/LAS-MIG.md:46",
+      "vad": "Att stänga köpen stoppar inte köp som redan är godkända. LAS-MIG säger att köp är avstängt när raden i purchase_limits saknas, men bara godkannKop läser den. skickaKop prövar varken taket, prislistan eller om typen är betald. Tar ägaren bort raden eller sänker taket till 0 medan köp står i kön dras pengarna ändå när dealerworkern hämtar dem. Kvar är att avbryta varje jobb för sig.",
+      "bevis": "Tillfälligt prov utanför repot: godkannKop med tak, DELETE FROM studio.purchase_limits, hamta och skickaKop. Svar: skickat, ett anrop, köpet submitted. Rollen dealerworker har redan SELECT på purchase_limits (03-rattigheter.sql:190), men ingen kod i dess väg läser tabellen.",
+      "forslag": "Läs leverantörens rad i markeraSkickat, i samma transaktion och före UPDATE. Saknas den, eller är kop.hogst större än per_purchase, kastas kop_avstangt eller over_taket och inget skickas. Jobbet blir då misslyckat, och städningen stänger köpet utan krediter. Lägg ett prov där raden tas bort mellan godkännandet och skickandet. Ska det inte vara så: skriv i LAS-MIG att köade köp måste avbrytas för sig."
+    },
+    {
+      "id": "G3",
+      "allvar": 3,
+      "fil": "tjanster/dealerworker/leverantor/skicka.ts:26, tjanster/dealerworker/LAS-MIG.md:52",
+      "vad": "Påståendet att ett stopp före anropet inte skickar något stämmer inte. avbryt prövas bara en gång, innan skickaKop börjar. Kommer stoppet medan samtycket prövas och köpet sparas, då koden kan vänta på personens, dealerns och jobbets lås, görs köpet ändå. Jobbet blir alltid failed med stoppad, så köpet är betalt och måste redas ut av en människa. Väntan på låsen räknas inte heller in i de 19,8 s som skicka.ts räknar med. Svarar leverantören långsamt kan de 20 s ta slut innan numret är sparat, och då blir köpet oklart. Det blir aldrig två köp.",
+      "bevis": "Tillfälligt prov utanför repot genom hela slingan: stoppa('stopp') anropas när markeraSkickat läser köpet, alltså före UPDATE och COMMIT. Utfall: ett anrop, avbryt var redan bruten när leverantören anropades, köpet submitted och jobbet failed med koden stoppad. Leveransens prov 'ett stopp före anropet skickar inget' begär stoppet innan skickaTillLeverantor anropas och täcker inte fallet.",
+      "forslag": "Pröva stoppet också sist i transaktionen som sparar köpet, till exempel genom att skickaKop tar emot avbryt och kastar före UPDATE. Då rullas allt tillbaka och köpet är orört. Efter COMMIT ska signalen som i dag inte bryta något. Lägg ett prov där stoppet kommer inne i prova."
+    }
+  ]
+}

@@ -1,8 +1,8 @@
-// Läsningen av jobb och beställningar. En okänd jobbtyp går att läsa: raden kan vara skriven av en nyare version.
+// Läsningen av jobb, beställningar och köp. En okänd jobbtyp går att läsa: raden kan vara skriven av en nyare version.
 import type { Las } from '@scout/grund-databas';
 import { JobbFel } from './fel.ts';
 import { arUuid } from './koder.ts';
-import type { Bestallning, Jobb } from './typer.ts';
+import type { Bestallning, Jobb, Kop } from './typer.ts';
 
 /** Tabellen heter j i frågan. */
 export const JOBBKOLUMNER = `j.id, j.kind AS typ, j.status AS lage, j.target_key AS mal, j.order_id AS "bestallningId",
@@ -13,6 +13,11 @@ export const JOBBKOLUMNER = `j.id, j.kind AS typ, j.status AS lage, j.target_key
 /** Tabellen heter o i frågan. plan_hash står inte med: den är bara till för att jämföra två klick. */
 export const BESTALLNINGSKOLUMNER = `o.id, o.number AS nummer, o.dealer_id AS "dealerId", o.person_id AS "personId", o.method AS metod,
   o.recipe AS recept, o.note AS notering, o.created_by AS "skapadAv", o.created_at AS skapad`;
+
+/** Tabellen heter p i frågan. */
+export const KOPKOLUMNER = `p.id, p.job_id AS "jobbId", p.dealer_id AS "dealerId", p.person_id AS "personId", p.provider AS leverantor,
+  p.credits_max AS hogst, p.credits_charged AS debiterat, p.state AS lage, p.provider_task_id AS uppgift, p.approved_by AS "godkandAv",
+  p.approved_at AS godkand, p.finished_at AS slut`;
 
 /** Högst så många beställningar i ett svar. */
 const FLEST = 100;
@@ -54,6 +59,17 @@ export async function lasJobb(db: Las, urval: Jobburval): Promise<Jobb[]> {
        OR regexp_split_to_array(j.target_key, '[/:]') && array_append($2::uuid[], $1::uuid)::text[])`,
     [urval.personId, urval.dealerIds],
   );
+}
+
+/** Äldst först. Med bestallningId kommer köpen till alla beställningens jobb. */
+export async function lasKop(db: Las, urval: { readonly id: string } | { readonly jobbId: string } | { readonly bestallningId: string }): Promise<Kop[]> {
+  const las = async (falt: string, villkor: string, id: string): Promise<Kop[]> => {
+    kravId(id, falt);
+    return (await db.query<Kop>(`SELECT ${KOPKOLUMNER} FROM studio.purchases p WHERE ${villkor} ORDER BY p.approved_at, p.id`, [id])).rows;
+  };
+  if ('id' in urval) return las('id', 'p.id = $1', urval.id);
+  if ('jobbId' in urval) return las('jobbId', 'p.job_id = $1', urval.jobbId);
+  return las('bestallningId', 'p.job_id IN (SELECT j.id FROM studio.jobs j WHERE j.order_id = $1)', urval.bestallningId);
 }
 
 export type Bestallningsurval =

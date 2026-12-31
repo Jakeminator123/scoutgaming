@@ -1,0 +1,61 @@
+{
+  "filer": [
+    "grund/jobb/typer.ts",
+    "grund/jobb/fel.ts",
+    "grund/jobb/jobbtyper.ts",
+    "grund/jobb/koder.ts",
+    "grund/jobb/index.ts",
+    "grund/jobb/leverantorer.ts",
+    "grund/jobb/kop.ts",
+    "grund/jobb/koa.ts",
+    "grund/jobb/bestall.ts",
+    "grund/jobb/las.ts",
+    "grund/jobb/LAS-MIG.md",
+    "grund/jobb/prov/hjalp.ts",
+    "grund/jobb/prov/hjalp-kop.ts",
+    "grund/jobb/prov/kop.test.ts",
+    "grund/jobb/prov/kop-samtidigt.test.ts",
+    "grund/jobb/prov/kop-avstangd.test.ts",
+    "grund/jobb/prov/jobbtyper.test.ts",
+    "grund/jobb/prov/koder.test.ts",
+    "granser.json"
+  ],
+  "prov": {
+    "fall": 19,
+    "grona": 19,
+    "roda": []
+  },
+  "kommandon": [
+    "npm run typer: utan fel",
+    "npm run lint: utan fel",
+    "npm run granser: utan fel",
+    "npm run form: utan fel",
+    "node verktyg/repo.ts: utan fel",
+    "node prov/databas/kor.ts grund/jobb: 124 prov i 14 filer, alla gröna (också delen skickandets prov, som de stod då)",
+    "Hela npm run kontroll och npm run bygg är inte körda"
+  ],
+  "sparrar_borttagna_en_i_taget": [
+    "38 ändringar i en kopia utanför repot, en i taget. 37 fäller minst ett prov: takets lås, låset på alla takrader, målets spärr i varje läge, målets lås, taket per köp och per dygn med sina gränser, priset, kontot, de tre låsen i kop-avstangd med flera.",
+    "En är likvärdig och fäller inget: godkannKop prövar inte själv ändamålet på beviset. Då gör koa det, för en betald typ har alltid ändamålet leverantor. Provet av fel bevis är grönt för att köpet ändå nekas."
+  ],
+  "avvikelser": [
+    "godkannKop låser alla rader i purchase_limits i ordning efter leverantör, inte bara den egna. Med bara den egna kunde två samtidiga köp av samma mål med olika jobbtyp hos var sin leverantör båda gå in, för inget av dem ser det andra innan det är sparat. Provet: samma mål med olika nycklar.",
+    "Kontot prövas också före köandet när beställningen saknar köp. Annars fick ett konto utan rätten pagar_redan i stället för saknas när något pågick på målet.",
+    "Dygnet räknas från den tid köpet slutade, inte från godkännandet. Ett köp kan stå länge i kön innan det skickas, och då hade det verkliga beloppet fallit ur taket direkt.",
+    "Samma nyckel hos en annan leverantör ger annan_bestallning. Planen nämner inte fallet.",
+    "Typen Jobbregel kräver ändamålet leverantor för en betald typ.",
+    "kvarCent avrundas uppåt som i planen, så att kvar och högsta pris går att jämföra på skärmen.",
+    "KOPLAGEN släpps ut som lista bredvid typen Koplage, som JOBBLAGEN.",
+    "kop.test.ts har 12 fall i stället för 11, och kop-samtidigt.test.ts 4 i stället för 3: det fjärde är ett gammalt köp som ändras medan klicket väntar på dess jobb.",
+    "prov/koa.test.ts är oförändrad. Att koa nekar en betald typ prövas i kop.test.ts, där den påhittade typen finns."
+  ],
+  "till_hopsattningen": [
+    "granser.json: fyra rader sist i aldrig_i_webblasaren: grund/jobb/kop.ts, grund/jobb/leverantorer.ts, grund/jobb/skicka.ts, grund/jobb/red-ut.ts.",
+    "prov/hjalp.ts släpper ut typen Koplage ur typer.ts, för ko.test.ts läser den därifrån.",
+    "LAS-MIG.md i grund/jobb beskriver också skickaKop, redUt, avslutaKop och städningen av köp, efter koden som den stod när delen lämnades. Ändras de: läs avsnittet Köpen.",
+    "kop-avstangd.test.ts räknar upp dörrens namn för köp. Ett nytt namn i index.ts med kop, betal, skicka, pris, planera, regler eller redut fäller provet."
+  ],
+  "till_ledaren": [
+    "Databasfilen 068 används inte. Ingen databasfil och ingen rättighet är ändrad."
+  ]
+}

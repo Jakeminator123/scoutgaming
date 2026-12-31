@@ -10,7 +10,7 @@ import { FELKODER, type Felkod, type Framsteg, type Koder } from './typer.ts';
 export const KODFALT: ReadonlySet<string> = new Set(['steg', 'handling', 'riktning', 'ankare', 'ankarversion', 'kamera', 'handprofil']);
 
 /** Orden som får stå i ett mål. Ett nytt ord läggs till här, aldrig ett som en människa har skrivit. */
-export const MALORD: ReadonlySet<string> = new Set(['person', 'dealer', 'version', 'fil', 'rorelse']);
+export const MALORD: ReadonlySet<string> = new Set(['person', 'dealer', 'version', 'fil', 'rorelse', 'kop']);
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const AVTRYCK = /^[0-9a-f]{64}$/;

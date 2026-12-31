@@ -16,6 +16,8 @@ const NEJ: Readonly<Record<string, JobbFelKod>> = {
   jobs_after_job_id_fkey: 'saknas',
   job_person_follows_dealer: 'fel_person',
   order_person_follows_dealer: 'fel_person',
+  purchase_person_follows_dealer: 'fel_person',
+  purchase_follows_job: 'fel_person',
   only_active_person: 'person_raderas',
 };
 

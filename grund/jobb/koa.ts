@@ -49,11 +49,17 @@ function egetJobb({ sammaPayload, ...jobb }: Funnet): { jobb: Jobb; ny: false } 
  * är klart, så att ett sent klick inte gör om det. Annars räknas bara det som är köat eller pågår.
  * Ett jobb som gör något annat, gäller en annan person eller väntar på ett annat jobb ges aldrig tillbaka: den som köade hade
  * väntat på fel arbete.
+ * En betald typ nekas: den köas bara av godkannKop, ihop med sitt köp.
  */
-export async function koa(tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boolean }> {
+export const koa = (tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boolean }> => laggIKon(tx, val, false);
+
+/** Bara för godkannKop, som skriver köpet i samma transaktion. Släpps aldrig ut genom index.ts. */
+export const koaBetalt = (tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boolean }> => laggIKon(tx, val, true);
+
+async function laggIKon(tx: Tx, val: Kovarde, betald: boolean): Promise<{ jobb: Jobb; ny: boolean }> {
   const { typ, bestallning, mal, person, efter, skapadAv, nu } = val;
   const regel = regelFor(typ);
-  if (!regel) throw new JobbFel('felformad', { falt: 'typ' });
+  if (regel?.betald !== betald) throw new JobbFel('felformad', { falt: 'typ' });
   provaMal(mal);
   // Alla jobbtyper rör en dealer. Databasen prövar inte det här, och erase_person hade svarat klart med jobbet kvar i kön.
   if (bestallning === null && person === null && !sagerVem(mal)) throw new JobbFel('felformad', { falt: 'mal' });
