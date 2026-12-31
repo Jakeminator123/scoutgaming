@@ -1,0 +1,66 @@
+// Vem som får vad: databasens roller med riktiga inloggningar, och en annan persons dealer. Kontots rätt prövas av rutterna.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Tx } from '@scout/grund-databas';
+import { bestall } from '@scout/grund-jobb';
+import { borjaRadera, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, raderingsfoljd, skapaPerson } from '../lagring.ts';
+import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyttId, radera, rader } from './hjalp.ts';
+
+const FRI = { dealer: nyttId(325), docka: nyttId(335), dator: nyttId(345) };
+const UTAN_RATT = databasNej('42501');
+
+test('webben, spelservern, läsrollen och dealerworkern nekas varje skrivning som är studions', async (t) => {
+  const { admin, som, studio } = await medDealrar(t);
+  await nyDealer(admin, FRI, null);
+  const { kvitto } = await raderingsfoljd(studio, A.id);
+  const val = { personId: A.id, kontoId: KONTO, nu: NU };
+  const alla: Record<string, (tx: Tx) => Promise<unknown>> = {
+    skapaPerson: (tx) => skapaPerson(tx, { ...val, id: nyttId(303), namn: 'Provfigur Cé' }),
+    lamnaSamtycke: (tx) => lamnaSamtycke(tx, { ...JA, ...val, textversion: 'text-2', bevisFilId: A.bevis }),
+    draTillbaka: (tx) => draTillbaka(tx, val),
+    borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto, spelIds: [] }),
+    knytPerson: (tx) => knytPerson(tx, { ...val, dealerIds: [FRI.dealer] }, async (inre, { dealerId, personId }) => {
+      await inre.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [personId, dealerId]);
+    }),
+  };
+  const fore = await rader(admin);
+  for (const roll of ['webb', 'spelserver', 'lasning', 'dealerworker'] as const) {
+    const pool = som(roll);
+    for (const [namn, arbete] of Object.entries(alla)) await assert.rejects(gor(pool, arbete), UTAN_RATT, `${roll}: ${namn}`);
+  }
+  assert.deepEqual(await rader(admin), fore);
+  // Samma anrop går igenom för studion, så det är rollen som nekas och inget annat.
+  for (const namn of ['skapaPerson', 'lamnaSamtycke', 'draTillbaka', 'knytPerson']) await gor(studio, alla[namn]!);
+});
+
+test('bara dealerworkern kör raderingen, och studion bara börjar den', async (t) => {
+  const { admin, som, studio } = await medDealrar(t);
+  const { jobbId } = await radera(studio, A);
+  const fore = await rader(admin);
+  for (const roll of ['studio', 'webb', 'spelserver', 'lasning'] as const) {
+    await assert.rejects(gor(som(roll), (tx) => korRadering(tx, { personId: A.id, jobbId })), UTAN_RATT, roll);
+  }
+  assert.deepEqual(await rader(admin), fore);
+});
+
+test('dealerworkern får pröva samtycket innan den sparar, men webben når aldrig en person', async (t) => {
+  const { som } = await medDealrar(t);
+  const krav = (tx: Tx): Promise<unknown> => kravPerson(tx, { personId: A.id, andamal: 'bygga', nu: NU });
+  await gor(som('dealerworker'), krav);
+  assert.equal((await raderingsfoljd(som('dealerworker'), A.id)).dealrar, 1);
+  for (const roll of ['webb', 'spelserver', 'lasning'] as const) {
+    await assert.rejects(gor(som(roll), krav), UTAN_RATT, roll);
+    await assert.rejects(raderingsfoljd(som(roll), A.id), UTAN_RATT, roll);
+  }
+});
+
+test('en persons bevis duger inte till en annan persons dealer', async (t) => {
+  const { admin, studio } = await medDealrar(t);
+  const bestallTill = (dealerId: string, nyckel: string): Promise<unknown> => gor(studio, async (tx) =>
+    bestall(tx, {
+      nyckel, dealerId, metod: 'gor-klar', recept: {}, notering: null, person: await kravPerson(tx, { personId: A.id, andamal: 'bygga', nu: NU }), skapadAv: KONTO, nu: NU,
+    }));
+  await assert.rejects(bestallTill(B.dealer, nyttId(361)), felkod('fel_person'));
+  assert.equal((await admin.query('SELECT FROM studio.orders')).rows.length, 0);
+  await bestallTill(A.dealer, nyttId(362));
+});

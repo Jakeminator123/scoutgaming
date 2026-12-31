@@ -2,7 +2,7 @@
 
 **Slutsats:** en liten leverans, omkring 200 rader (skattat), i en del. `granser.json` får det nionde innehållsslaget, två förbud och en väntelista. Fem nya prov visar att förbuden fäller. Inget syns för ägaren. Regeln är provad i en tillfällig kopia utanför repot: förbuden fäller rätt fil, och väntelistan godtas av formkontrollen.
 
-**Ändrat efter granskningen.** Planen nedan är som den skrevs. Fältet heter nu `nar_aldrig`, inte `aldrig_i_klient`. Dealerworkern står också där, så förbudet följs genom hela kedjan, och hela `spel` är stängt för den. Raderna som gäller och skälen står i [rattning.json](rattning.json).
+**Ändrat efter granskningen.** Planen nedan är som den skrevs. Fältet heter nu `nar_aldrig`, inte `aldrig_i_klient`. Dealerworkern står också där, så förbudet följs genom hela kedjan, och hela `spel` är stängt för den. Raderna som gäller står i `granser.json`, och skälen finns i historiken.
 
 ## 1. Innehåll
 

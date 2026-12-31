@@ -11,6 +11,8 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./paketet` | `klippUrPaketet` känner igen en film ur ägarens rörelsepaket på filens SHA-256. Drar med sig hela paketlistan, så hämta den först när en fil har valts |
 | `./filmfil` | `lasFilmfil` läser storlek, antal rutor och takt ur en MP4, utan att läsa bilderna. Den nekas alltid med ett `Filmfel`, vars mening går att visa |
 | `./tagning` | Formatet för en version av snitten i en tagning. `provaSnitt` prövar den, `foreslaSnitt` räknar fram det första förslaget, `rorelserutaVid` läser knutarna och `lageMotListan` säger om ett led fortfarande passar i en rörelselista |
+| `./frilagg` | `skapaGronmatning` mäter det rena gröna över en tagning, en ruta i taget. `skapaFrilaggning` gör en ruta mot grönt till bilden på svart med masken under, och säger om spärren mot hål slog till |
+| `./matning` | `hoppMellan` säger hur mycket två rutor skiljer sig, med det gröna för sig. `upprepadeRutor` räknar upp rutorna i ett klipp som står stilla fast källan rör sig |
 
 ## Det här gäller
 
@@ -43,6 +45,29 @@ Förslaget räknas ur längderna, aldrig ur bildtakten:
 3. Finns ingen sådan film är handlingen null. Ledet blir då inget klipp.
 
 Läget mot listan är det första som stämmer: `utan-plats`, `annat-ankare`, `aldre-rorelse`, `passar`. En film utan nivå ger ingen plats. En egen rörelse som inte är en rad i listan ger `aldre-rorelse`.
+
+## Så räknas friläggningen
+
+Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred och följer bildens bredd.
+
+1. **Det rena gröna** är varje fälts ljusaste gröna färg under hela tagningen. Ett fält som alltid är täckt, är mycket svagare än de andra, har en annan ton än skärmen eller ligger i en skugga som aldrig flyttar sig får färgen av fälten intill. Skärmens ton är den som det finns mest grönt i, så ett grönt plagg som täcker samma fält hela tagningen blir inte bakgrund. Når det mörka ända ut i bildens kant, som ett bord framför en ljusare vägg, är det skärmens eget ljus och står kvar.
+2. **Rutans ljus** räknas bort, både i mätningen och i friläggningen. Kameran kan alltså bli ljusare eller mörkare under tagningen utan att bakgrunden får en slöja.
+3. **Bakgrund** är det som är minst hälften så grönt som det rena gröna och har lika lite rött, och mörkare grönt som hänger ihop med det.
+4. **Kanten** räknas där färgen ligger mellan det gröna intill och dealerns färg intill. Sex punkter in är täckningen alltid hel och färgen orörd.
+5. **Skuggan** är svart med delvis täckning, högst 0,6.
+6. **Spärren mot hål** svarar med `hal` när ett grönt stycke inne i dealern är större än 30 punkter, när grönt i en annan ton än skärmens är bredare än ungefär 13 punkter, eller när mörkgrönt som når skärmen är bredare än en kontaktskugga. Det gröna står då kvar i bilden, och klippet ska inte bli färdigt.
+
+**Kända gränser**
+
+- Ett plagg i skärmens egen ton blir genomskinligt utan att spärren slår till. Samma ton betyder att rött och blått mot grönt skiljer sig högst 0,12 från det rena gröna, och att plagget är minst hälften så grönt. Det gäller också ett smalare plagg än 13 punkter i en annan ton. Det syns när klippet granskas.
+- Är skärmen själv i två toner, som ett bord i ett annat grönt tyg än väggen, slår spärren till på den ena. Samma ton är högst 0,12, som ovan.
+- Spärren kan slå till i onödan: vid en bred och mycket djup skugga, och vid en arm som är suddig av fart över mer än omkring 22 punkter i vitt eller 42 i hudfärg (mätt på ritade rutor).
+- En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
+- Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.
+
+**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så `frilagg.ts` skriver den genom samma kurva baklänges. Ändras kurvan i den ena ändras den i den andra och i `prov/frilagg.test.ts`.
+
+`gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 
 `falt.ts` har reglerna som `kontroll.ts` och `tagning.ts` delar, och är ingen dörr.
 

@@ -47,6 +47,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
 | `/shared-room/<bord>` | Bordets ramar över en WebSocket, `ws://localhost:<port>`, för en inloggad spelare hos bordets bolag |
 | `/api/shared-room/<bord>/command` | `POST`. Webben signerar och skickar vidare till spelservern, som svarar |
+| `/historik` och `/profil` | Spelarens rundor och saldo, och namn och språk. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 
 | Konto | Är | Når |
 |---|---|---|
@@ -64,7 +65,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Bordets id och en anslutning i ett prov:** `bordetFor`, `anslut` och `handslag` i `startat/sidan/spelet.ts`. Borden finns bara med `--med-spel` eller efter `laggUtSpelen`.
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
 - **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
-- **Bygget delas** av alla som startar ur samma arbetskopia, i `startprogram/bygget.ts`. En bygger i taget. Den som kommer medan det pågår väntar, och är koden densamma används bygget som det är. Måste det byggas om medan ett annat startprogram kör det gamla säger starten nej: stäng det andra först. Dödas ett startprogram släpper datorn låset. På Mac är låset en fil bland de tillfälliga filerna: blir den kvar säger starten vilken fil som ska tas bort, och tar aldrig bort den själv. `npm run bygg` går förbi låset, så kör det inte samtidigt.
+- **Bygget delas** av alla som startar ur samma arbetskopia, i `startprogram/bygget.ts`. En bygger i taget. Den som kommer medan det pågår väntar, och är koden densamma används bygget som det är. Måste det byggas om medan ett annat startprogram kör det gamla säger starten nej: stäng det andra först. Dödas ett startprogram släpper datorn låset. På Mac är låset en fil bland de tillfälliga filerna: blir den kvar säger starten vad filen heter, och tar aldrig bort den själv. Dödas ett startprogram medan det bygger lever byggets egna processer kvar en stund utan lås: vänta tills de är klara innan nästa start. `npm run bygg` går förbi låset, så kör det inte samtidigt.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in en annan spelserver eller studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
@@ -99,6 +100,7 @@ node prov/klick/start.ts --med-spel --port 4780
 4. *Ta kort* eller *Stanna* när raden säger *Din tur*. Du har 15 sekunder.
 5. Raden säger resultatet med belopp, och saldot överst är ändrat. *Nästa runda* börjar om.
 6. *Lämna bordet* och *Till lobbyn*: samma saldo står i huvudet.
+7. *Historik* i huvudet: handen står överst med insats, tillbaka och resultat. *Profil* byter namn och språk.
 
 **Med tangentbordet:** Tab till en ruta, en mark eller en knapp och Enter. H tar kort och S stannar när det är din tur och fokus ligger bland knapparna under bordet.
 
@@ -315,6 +317,8 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **En hel hand** prövas med `startat/sidan/handen.ts`: två spelare i samma runda, från inloggningen till lobbyn, en med tryck i 390 punkter och en med bara tangentbordet. Fallet tar omkring 35 sekunder och ska hållas under 45: lägg ett nytt påstående i det, inte en runda till. Skon är lagd, så varje kort och utfall är känt. `styrNatet` bryter nätet på riktigt: utan nät låter Chrome en öppen anslutning stå kvar och vara tyst, så provet bryter den i båda ändar.
 - **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+- **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
+- **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 
 ## Klickjobben i CI
 
@@ -372,6 +376,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
+| `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 

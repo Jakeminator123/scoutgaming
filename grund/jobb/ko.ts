@@ -111,6 +111,8 @@ function avgor(utfall: Utfall, { avbryt, kanKoasOm }: { avbryt: boolean; kanKoas
  * Avslutar jobbet i samma transaktion som resultatets rader, och anropas före dem. Raden är låst tills transaktionen är
  * slut, så ett avbrott som begärs samtidigt hinner antingen före och nekar resultatet, eller kommer för sent.
  * Släpp alltid ut felet ur transaktionen: då rullas resultatet tillbaka.
+ * Raderingen av en person är undantaget från ordningen: erase_person kräver att jobbet pågår, så den anropas först och klart
+ * sist, i samma transaktion.
  */
 export async function klart(tx: Tx, hamtat: Hamtat, utfall: Utfall, nu: Date): Promise<Jobblage> {
   const { rows } = await tx.query(`SELECT FROM studio.jobs j WHERE ${MITT} FOR UPDATE`, mitt(hamtat));

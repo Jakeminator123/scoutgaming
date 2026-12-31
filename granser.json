@@ -156,7 +156,7 @@
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_inputs": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.rigs": { "agare": "innehall/rigg", "lasare": ["innehall/dockor", "innehall/scener"] },
-    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener"] },
+    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer"] },
     "studio.dealer_versions": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
     "studio.dealer_version_checks": { "agare": "innehall/dockor", "lasare": [] },
     "studio.motion_bakes": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
@@ -188,8 +188,6 @@
   },
   "vantar": [
     "innehall/filmklipp/lagring.ts",
-    "innehall/personer/format.ts",
-    "innehall/personer/kontroll.ts",
     "innehall/rorelser/lagring.ts",
     "innehall/rorelsescheman/kontroll.ts",
     "innehall/rorelsescheman/lagring.ts",

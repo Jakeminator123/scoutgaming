@@ -22,14 +22,17 @@ export type Resultat =
   /** Lämnar tillbaka jobbet till en viss tid. Försöket räknas inte. */
   | { readonly lage: 'vanta'; readonly till: Date };
 
-/** Fillagret som koden får. Det slutar gälla när avbryt bryts. lamnaUt hör till en webbserver, och taBort öppnas först för det jobb som ska radera. */
+/** Fillagret som koden får. Det slutar gälla när avbryt bryts. lamnaUt hör till en webbserver, och taBort får bara raderingen. */
 export type Jobblager = Omit<PrivatLager, 'lamnaUt' | 'taBort'>;
 
+/** Fillagret för jobbet radera-person, och inget annat jobb. taBort går inte att ångra, och slutar gälla som resten. */
+export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'>;
+
 /** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. */
-export type Jobbkod = (val: {
+export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   readonly hamtat: Hamtat;
   readonly db: Databaspool;
-  readonly privat: Jobblager;
+  readonly privat: Lager;
   readonly mapp: Jobbmapp;
   /** Bruten betyder sluta nu. Koden har 20 s på sig, sedan avslutas hela processen. Bryts också så snart koden har svarat eller fallit. */
   readonly avbryt: AbortSignal;
@@ -37,8 +40,8 @@ export type Jobbkod = (val: {
   framsteg(nytt: Framsteg): void;
 }) => Promise<Resultat>;
 
-/** Bara typer som har en kod här hämtas ur kön. */
-export type Jobbkoder = Readonly<Partial<Record<Jobbtyp, Jobbkod>>>;
+/** Bara typer som har en kod här hämtas ur kön. En kod som vill ha taBort går bara in under radera-person. */
+export type Jobbkoder = Readonly<Partial<Record<Exclude<Jobbtyp, 'radera-person'>, Jobbkod> & Record<'radera-person', Jobbkod<Raderingslager>>>>;
 
 /** Så säger en jobbkod att försöket inte går vidare. Felet bär bara koden, aldrig en text. Utan omtag är jobbet slut. */
 export class Jobbstopp extends Error {

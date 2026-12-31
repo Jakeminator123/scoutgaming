@@ -203,6 +203,9 @@ test('cachens kopia försvinner, grannens ligger kvar, och filen lämnas inte ut
   const [fil, granne] = [nyFil(), nyFil()];
   for (const post of [fil, granne]) assert.equal((await lager.lamnaUt(post, begaran())).status, 200);
   assert.deepEqual(await cachade(), [cachenamn(fil), cachenamn(granne)].sort());
+  // Har den som frågar redan gett upp rörs ingenting, inte heller kopian.
+  await assert.rejects(lager.taBort(fil, AbortSignal.abort()), AVBRUTEN);
+  assert.deepEqual(await cachade(), [cachenamn(fil), cachenamn(granne)].sort());
   // Ett annat lager i samma process har samma cache.
   await annatLager({}).taBort(fil);
   assert.deepEqual(await cachade(), [cachenamn(granne)]);

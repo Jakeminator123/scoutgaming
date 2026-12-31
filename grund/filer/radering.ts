@@ -51,8 +51,57 @@ export async function begarRadering(tx: Tx, { ids }: { ids: readonly string[] })
 }
 
 /**
- * Begärda men inte borta, äldst först. personId begränsar till filer som bär personens märke. Det gör bara privata filer, så
- * en tom lista visar inte att personens filer är borta: obegärda filer och dealerns publika filer syns aldrig här.
+ * Begär bort allt som hör till en person: underlaget, samtyckets dokument och dealrarnas filer, också de publika och de som en
+ * låst scen pekar på. Går inte att ångra. Körs som rollen dealerworker, efter personens och dealrarnas lås. Personen ska vara
+ * erasing, annars ogiltigt: då kommer ingen ny fil till, så listan är hel. Svaret är antalet filer som inte var begärda förut.
+ * En person utan filer ger 0 vilket läge den än har, eftersom vyn då saknar rad.
+ */
+export async function begarPersonensRadering(tx: Tx, { personId }: { personId: string }): Promise<number> {
+  kravSkriv(tx);
+  kravId(personId);
+  const { rows: filer } = await tx.query<{ id: string; lage: string }>(
+    'SELECT asset_id AS id, person_status AS lage FROM studio.person_files WHERE person_id = $1',
+    [personId],
+  );
+  if (filer.some(({ lage }) => lage !== 'erasing')) throw new FilFel('ogiltigt');
+  const ids = filer.map(({ id }) => id);
+  await tx.query('SELECT 1 FROM studio.assets WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [ids]);
+  const { rows: nya } = await tx.query(
+    'UPDATE studio.assets SET delete_requested_at = now() WHERE id = ANY($1::uuid[]) AND delete_requested_at IS NULL RETURNING id',
+    [ids],
+  );
+  return nya.length;
+}
+
+/**
+ * Märker dealrarnas privata filer med personen, i samma transaktion som dealrarna får den och efter dem. Körs som rollen
+ * studio. En fil med ett märke ändras inte, en publik fil kan inte bära något, och en fil som för de här dealrarna bara är en
+ * scens stillbild lämnas omärkt. Hör en fil också till en annan persons dealer kommer nejet ur databasen, ibland först vid
+ * commit (file_person_follows_dealer). Prövar inte att dealrarna har personen: det gör samma regel. Svaret är antalet märkta.
+ */
+export async function markeraDealerfiler(
+  tx: Tx,
+  { dealerIds, personId }: { dealerIds: readonly string[]; personId: string },
+): Promise<number> {
+  kravSkriv(tx);
+  for (const id of [...dealerIds, personId]) kravId(id);
+  const { rows: filer } = await tx.query<{ id: string }>(
+    `SELECT id FROM studio.assets
+     WHERE store = 'blob' AND person_id IS NULL
+       AND id IN (SELECT asset_id FROM studio.dealer_files WHERE dealer_id = ANY($1::uuid[]) AND part <> 'still')
+     ORDER BY id FOR UPDATE`,
+    [dealerIds],
+  );
+  const { rows: nya } = await tx.query(
+    'UPDATE studio.assets SET person_id = $2 WHERE id = ANY($1::uuid[]) AND person_id IS NULL RETURNING id',
+    [filer.map(({ id }) => id), personId],
+  );
+  return nya.length;
+}
+
+/**
+ * Begärda men inte borta, äldst först. personId begränsar till allt som hör till personen, också dealerns publika filer. En tom
+ * lista säger att inget begärt är kvar, inte att allt är begärt: det gör begarPersonensRadering först.
  */
 export async function kvarAttRadera(db: Las, { personId }: { personId?: string } = {}): Promise<readonly Raderingsrad[]> {
   if (personId !== undefined) kravId(personId);
@@ -60,7 +109,8 @@ export async function kvarAttRadera(db: Las, { personId }: { personId?: string }
     `SELECT ${KOLUMNER}, delete_requested_at AS begard,
        (SELECT max(p.expires_at) FROM studio.upload_permits p WHERE p.path = a.path) AS vantar_till
      FROM studio.assets a
-     WHERE delete_requested_at IS NOT NULL AND deleted_at IS NULL AND ($1::uuid IS NULL OR person_id = $1)
+     WHERE delete_requested_at IS NOT NULL AND deleted_at IS NULL
+       AND ($1::uuid IS NULL OR id IN (SELECT asset_id FROM studio.person_files WHERE person_id = $1))
      ORDER BY delete_requested_at, id`,
     [personId ?? null],
   );

@@ -23,6 +23,7 @@ import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
 } from './registreringen.ts';
+import { menyn, provaHistoriken, provaProfilen } from './spelaren.ts';
 import { ANNANS_BORD, anslut, bordetFor, handslag } from './spelet.ts';
 
 /** Egna portar, så att start.test.ts och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
@@ -131,14 +132,14 @@ test('en inloggad spelare når sitt eget bolags bord genom kanalen och webben, m
   assert.equal(await arKlar(), true);
 });
 
-test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som inte finns, och kan logga ut', async (t) => {
+test('en inloggad spelare ser sitt namn, sitt saldo och vägen till Profil och Historik i lobbyn, och kan logga ut', async (t) => {
   const { sida, fel } = await iChrome(t);
   await loggaInSpelaren(sida, igang);
   await sida.goto(`${adress}/lobby`);
   const huvudet = await enRad(sida.getByRole('banner'));
   assert.match(huvudet, /Spelare A1 .*1 000,00 kr/);
   assert.doesNotMatch(huvudet, /Logga in/);
-  assert.doesNotMatch(await sida.content(), /Profil|Historik/);
+  assert.deepEqual(await menyn(sida), ['Profil /profil', 'Historik /historik']);
   await loggaUt(sida);
   assert.deepEqual(await kaknamn(sida), []);
   assert.deepEqual(utanSidbytet(fel), []);
@@ -721,6 +722,17 @@ test('två spelare och en hel hand: med tryck på en telefon, och med bara tange
   assert.deepEqual(riktiga(telefonen.fel), []);
   assert.deepEqual(riktiga(utanNat(datorn.fel)), []);
   t.diagnostic(`hela handen: ${Math.round(performance.now() - borjade)} ms, varav ${datorn.nat.forsok - fore} försök att ansluta utan nät`);
+});
+
+test('den som vann handen loggar in till sin historik, byter namn och språk i sin profil och loggar ut', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/historik`);
+  await framme(sida, '/logga-in?till=%2Fhistorik');
+  await fyllOchSkicka(sida, 'hand.telefon', nyttLosenord);
+  await framme(sida, '/historik');
+  await provaHistoriken(sida, adress);
+  await provaProfilen(sida, adress);
+  assert.deepEqual([await kaknamn(sida), riktiga(fel)], [[], []]);
 });
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {

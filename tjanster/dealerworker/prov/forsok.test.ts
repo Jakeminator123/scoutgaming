@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, Lagringsfel, type Tx } from '@scout/grund-databas';
-import { FilFel, filsokvag, lasFil, type Filpost, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
+import { FilFel, filsokvag, lasFil, type Filpost, type PrivatLager, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Hamtat } from '@scout/grund-jobb';
 import { nyPglite } from '@scout/prov-databas';
@@ -18,7 +18,7 @@ import { markDatabasen } from '../felkod.ts';
 import { Hanger, korForsok, type Omvarld, TIDER } from '../forsok.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
-import { type Jobbkod, Jobbstopp } from '../typer.ts';
+import { type Jobbkod, type Jobbkoder, Jobbstopp, type Raderingslager } from '../typer.ts';
 import { begarAvbrottFor, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Varld = Omvarld & {
@@ -411,6 +411,75 @@ test('det som koden startade och inte väntade på stoppas före tömningen, och
     const { lage, fel } = await jobbraden(v.admin, hamtat.id);
     assert.deepEqual([lage, fel], kon);
   }
+});
+
+/** Köar raderingen av en påhittad person förbi studion, eftersom bara innehall/personer får utfärda beviset, och hämtar den. */
+async function taRadering(v: Varld): Promise<Hamtat> {
+  const { rows: [person] } = await v.admin.query<{ id: string }>(
+    "INSERT INTO studio.persons (slug, label, status, created_by) VALUES ('person-501', 'Person 501', 'erasing', $1) RETURNING id", [ID.konton.scout]);
+  assert.ok(person);
+  await v.admin.query(
+    `INSERT INTO studio.jobs (kind, payload, target_key, person_id, max_attempts, lease_seconds, created_by, available_at)
+     VALUES ('radera-person', '{}', $1, $2, 20, 300, $3, now() - interval '1 minute')`, [`person/${person.id}`, person.id, ID.konton.scout]);
+  const hamtat = await hamta(v.db, { typer: ['radera-person'], arbetare: v.mappar.arbetare, nu: new Date() });
+  assert.ok(hamtat);
+  return hamtat;
+}
+
+test('bara raderingen av en person får taBort, och den slutar gälla med försöket', async (t) => {
+  const v = await varld(t);
+  const innehall = Buffer.from('{"rutor":1}');
+  const [fil, granne] = [post(innehall).fil, post(innehall).fil];
+  const utanfor = v.privat(join(v.rot, 'cache'));
+  for (const en of [fil, granne]) await utanfor.spara(en, innehall);
+
+  // En annan typ har den inte när koden kör, också om koden skriver sig förbi typen.
+  let sett: unknown;
+  await korForsok(v, await v.ta(501), async ({ privat }) => {
+    sett = ['taBort' in privat, (privat as Partial<PrivatLager>).taBort];
+    return { lage: 'klart' };
+  }, ALDRIG);
+  assert.deepEqual(sett, [false, undefined]);
+
+  const hamtat = await taRadering(v);
+  let sparat: Raderingslager | undefined;
+  const radera: Jobbkod<Raderingslager> = async ({ privat }) => {
+    sparat = privat;
+    await privat.taBort(fil);
+    return { lage: 'klart' };
+  };
+  await korForsok(v, hamtat, radera, ALDRIG);
+  assert.equal((await jobbraden(v.admin, hamtat.id)).lage, 'succeeded');
+  assert.deepEqual([await utanfor.provaMetadata(fil), await utanfor.provaMetadata(granne)], [404, 200]);
+  await assert.rejects(sparat!.taBort(granne), { kod: 'avbruten' });
+  assert.equal(await utanfor.provaMetadata(granne), 200, 'efter försöket tas ingenting bort');
+
+  // Listan i jobb/index.ts tar bara emot en sådan kod under radera-person. Går det andra igenom fäller npm run typer raden.
+  const ratt: Jobbkoder = { 'radera-person': radera, [PROVTYP]: async () => ({ lage: 'klart' }) };
+  // @ts-expect-error taBort finns inte för den typen
+  const fel: Jobbkoder = { 'baka-rorelser': radera };
+  assert.deepEqual([ratt['radera-person'], fel['baka-rorelser']], [radera, radera]);
+});
+
+test('en radering som pågår när försöket slutar hinner sluta före tömningen', async (t) => {
+  const v = await varld(t);
+  const slapp = Promise.withResolvers<void>();
+  const handelser: string[] = [];
+  const privat = (): PrivatLager => ({
+    taBort: async () => {
+      handelser.push('börjar');
+      await slapp.promise;
+      handelser.push('slutar');
+    },
+  } as Partial<PrivatLager> as PrivatLager);
+  const mappar: Omvarld['mappar'] = { ...v.mappar, tom: async (jobbId) => (handelser.push('töms'), v.mappar.tom(jobbId)) };
+  const radera: Jobbkod<Raderingslager> = async (val) => {
+    void val.privat.taBort(post(Buffer.from('x')).fil).catch(() => {});
+    setTimeout(slapp.resolve, 100);
+    return { lage: 'klart' };
+  };
+  assert.equal(await korForsok({ ...v, privat, mappar }, await taRadering(v), radera, ALDRIG), true);
+  assert.deepEqual(handelser, ['börjar', 'slutar', 'töms']);
 });
 
 test('ett anrop till fillagret som aldrig slutar ger Hanger, och raden för mappen står öppen', async (t) => {
