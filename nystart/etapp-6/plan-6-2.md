@@ -237,7 +237,7 @@ Varje steg går att ta om. Står raderingen still i mer än en timme visar korte
 - **Samma funktion anropas två gånger, minst en minut isär.** Ett spel som hann läggas ut medan raderingen började pausas då av det andra anropet. När filerna är begärda bort nekar dessutom scenens egen kontroll en ny utläggning, och *Lägg ut* prövar själv att personen är aktiv.
 - **Namn hör bara hemma i `label`.** `slug` på personer, dealrar och rörelser går inte att ändra av någon tjänst (läst). Den görs därför av slumpade tecken, aldrig av ett namn.
 - **Bolagens spelnamn:** rutan i 6.3-2 visar dem, och alla byts, utan kryssruta. Så är det avgjort 31 december (se [protokollet](../PROTOKOLL.md), Beslut, nummer 17 från den kvällen). Bolaget kan döpa om spelet efteråt. Att vänta på att bolaget gör det själv går inte: då kan ett bolag hålla kvar ett namn hur länge som helst, och den gamla adressen ligger kvar som reserverad (läst). Efter raderingen är den gamla adressen ledig och spärras inte: en spärr hade krävt att den sparades.
-- **Varning i förväg:** heter scenen som personen säger steg 4 *Namnet syns för spelare och finns kvar i spelens adresser. Välj ett annat.* Byggs i 6.3-2.
+- **Varning i förväg:** heter scenen som personen säger steg 4 *Namnet syns för spelare och finns kvar i spelens adresser. Välj ett annat.* Byggs i 6.1-1, vid namnfältet i *Spara scenen*. Steg 4 har inget namnfält än.
 
 ### Rättigheter
 
@@ -341,7 +341,7 @@ kopLage(db, { leverantor, nu }): Promise<{ avstangt: boolean; anvant; kvar }>
 
 // @scout/innehall-personer/lagring (6.3-F3)
 kravPerson(tx, { personId, andamal, nu }): Promise<Personbevis>   // delat lås, aktiv person, giltigt samtycke med bevisfil
-skapaPerson, lamnaSamtycke, draTillbaka, raderingsfoljd(db, personId), borjaRadera(tx, { personId, kvitto, spelIds, kontoId, nu })
+skapaPerson, lamnaSamtycke, draTillbaka, raderingsfoljd(db, personId), borjaRadera(tx, { personId, namn, kvitto, kontoId, nu })
 korRadering(tx, { personId, jobbId }): Promise<Raderingslage>       // enda anropet av studio.erase_person. SQL får bara ligga i lagring.ts
 knytPerson(tx, { dealerId, personId, kontoId, nu })                 // rättar ett fel svar, kräver samtycke
 taPersonlas(tx, personId, 'ensamt' | 'delat')

@@ -4,7 +4,7 @@
 
 **För ägaren, i ordning**
 
-1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Visningen finns nu på webben under `/visning/studio`. Rörelseprovet byggs. Säg vad som är fult innan de riktiga sidorna byggs.
+1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Visningen finns nu på webben under `/visning/studio`. Rörelseprovet är också inne. Säg vad som är fult innan de riktiga sidorna byggs.
 2. **När etapp 4 och 5 är inne:** du sätter ihop en scen, sparar den och lägger ut den till Scout och bolagen (stopp A).
 3. **Sedan:** du lämnar in en färdig docka, väljer, skriver direktiv och raderar på Korten. Direktiven står kvar när du byter rörelser, och valen flyttas med ett tryck. En dealer går att ta bort och en person att radera helt (stopp B).
 4. **Direkt efter:** beställ ett klipp, beställ en variant, bygg en dealer ur en färdig yta. En ny 3D-rörelse kommer ur en fil, ett annat kort eller finliret, aldrig ur en text.
@@ -16,7 +16,7 @@
 
 | Våg | PR | Det som syns | Väntar på |
 |---:|---|---|---|
-| **0** | 6.8-1 (byggs) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
+| **0** | 6.8-1 (inne) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
 | 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
 | 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
 | 2 | 6.1-F5→6.1-1→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |

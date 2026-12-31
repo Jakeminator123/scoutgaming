@@ -8,7 +8,7 @@
 - **Åtta databasfiler och två nya låsklasser** (avsnitt 4). Numren delas ut först när PR:en är nästa att merga.
 - **79 PR:er: 44 som syns och 35 förarbeten, omkring 49 600 rader med prov** (skattat), och omkring 8 350 rader flyttad Python (mätt) med högst 3 001 rader prov. Målbildens tal är 17 900 (skattat där).
 - **Minsta version som är ett helt stopp: 32 PR:er och 22 200 rader** (räknat på skattningar). Då går en docka från fil till utlagt spel utan kod, kartan överlever ett nytt rörelsepaket, och en person går att radera helt. **Den innehåller inte allt ägaren har bett om:** beställa, variant och bygga en dealer byggs direkt efter (avsnitt 5).
-- **18 PR:er, omkring 9 700 rader, får börja nu** utan något ur etapp 4 eller 5 (räknat). Två av dem syns för ägaren och går först: 6.8-1 (byggs) och 6.7-0 (inne).
+- **18 PR:er, omkring 9 700 rader, får börja nu** utan något ur etapp 4 eller 5 (räknat). Två av dem syns för ägaren och gick först och är inne: 6.8-1 och 6.7-0.
 - **Kritiken:** 47 fynd är prövade. Svaret på vart och ett står i ett kvitto som finns i historiken. Talen där är de som gällde före ledarens avgöranden.
 
 **Så läses det.** *Läst* är öppnat av mig på `main` (7aa5d8329) eller i planerna. *Antaget* är inte prövat. Tal är *mätta*, *räknade* eller *skattade*. Inget är kört. Den här filen går före de fyra planerna där de skiljer sig.
@@ -178,7 +178,7 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 11 | Grinden: dealerworkern i molnet, 25 till 85 USD i månaden (skattat) | Ägaren tillfrågas när 6.3-2 är inne. Inget i molnet skapas utan hans ja |
 | 12 | Hand 3 och 4 (fråga 13 i [målbildens](../MALBILD.md) avsnitt 14) | Målbildens förval gäller tills ägaren svarar: dealern står kvar och visningen gör resten |
 | 13 | Handmått ur två filmade förlagor | Ägarens fråga. Förval: de används, och byts utan ny kod om svaret är nej |
-| 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 gick först och är inne (#1391). 6.8-1 byggs efter 5.1 PR 4a, som också är inne, i samma arbetskopia, så att de delar provsidans lokala filserver: det är ledarens ordning, inget beroende i planen |
+| 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 (#1391) och 6.8-1 (#1412) gick först och är inne |
 | 15 | GPU-workern och läppsynkkedjan | Rörs inte av någon leverans (ägarens ord 29 och 30 december) |
 | 16 | Ett program i CI eller i en container (FFmpeg i 6.5-F1 och 6.4-F4) | Inget nytt beroende i `AGENTS.md`:s mening: regeln gäller paket i `package.json`. PR:en delas inte. Versionen låses, PR-texten nämner programmet, och granskaren prövar raden. Blender och de två låsta Pythonmiljöerna (6.7-F3) är paket med egna låsfiler och går in i en egen PR, som planen säger. 79 PR:er står kvar |
 | 17 | Avvikelser i förplanerna som saknar ett eget beslut, bland dem de fyra i [plan-6-1](plan-6-1.md) | Planens förval byggs |
@@ -269,13 +269,13 @@ Alla rader är införda i planerna.
 
 | Ordning | Fil | PR | Innehåll | Kräver |
 |---:|---|---|---|---|
-| – | *Ur etapp 4* | Steg 5 (inne), steg 6 (byggs) | `032`: bolagets val av bakgrund och bord i spelversionen. `040`: bordets rad | `040` före 6.1-2 |
-| 1 | *beställning*, `061` | 6.4-F1 (byggs) | `orders`. Beställning, person och mål på `jobs`. `job_workdirs`. `film_clips.order_id` och dealerworkerns rätt att lägga till klipp. `purchases` med `dealer_id`, frivillig person och bevis för radering. Konto som får köpa i `purchase_limits`, som bara ett kommando ändrar | Inget |
-| 2 | *person*, nästa: `062` | 6.3-F1 | Textens version och sätt på samtycket. Spärrarna *person följer dealer* och *bara aktiv person*. `motions.dealer_id`. Vyerna `dealer_files` och `person_files`. Dealerworkerns rätt till `person_inputs`. Tom `person_id` går att fylla. `dealer_version_checks`. `erase_person`, också spelens namn och adresser. Raderingens lista med prov | 1 |
-| 3 | *klippval* | 6.2-F1 | Klippkorten med direktivet och klippvalen, `calm` på schemats rader, nivån blir *minst 1*, funktionen *äldre spelversioner i bruk* | 2 |
-| 4 | *ankarbilder* | 6.8-F1 | `film_anchor_images` | 1, 2 |
-| 5 | *justerad*, utdelat: `063` | 6.6-F1 | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
-| 6 | *bolagets bord*, `033` | 6.1-F3 (byggs) | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
+| – | *Ur etapp 4* | Steg 5 och 6 (inne) | `032`: bolagets val av bakgrund och bord i spelversionen. `040`: bordets rad | `040` före 6.1-2 |
+| 1 | *beställning*, `061` | 6.4-F1 (inne) | `orders`. Beställning, person och mål på `jobs`. `job_workdirs`. `film_clips.order_id` och dealerworkerns rätt att lägga till klipp. `purchases` med `dealer_id`, frivillig person och bevis för radering. Konto som får köpa i `purchase_limits`, som bara ett kommando ändrar | Inget |
+| 2 | *person*, `062` | 6.3-F1 (inne) | Textens version och sätt på samtycket. Spärrarna *person följer dealer* och *bara aktiv person*. `motions.dealer_id`. Vyerna `dealer_files` och `person_files`. Dealerworkerns rätt till `person_inputs`. Tom `person_id` går att fylla. `dealer_version_checks`. `erase_person`, också spelens namn och adresser. Raderingens lista med prov | 1 |
+| 3 | *klippval*, `064` | 6.2-F1 (inne) | Klippkorten med direktivet och klippvalen, `calm` på schemats rader, nivån blir *minst 1*, funktionen *äldre spelversioner i bruk* | 2 |
+| 4 | *ankarbilder*, `065` | 6.8-F1 (inne) | `film_anchor_images` | 1, 2 |
+| 5 | *justerad*, `063` | 6.6-F1 (inne) | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
+| 6 | *bolagets bord*, `033` | 6.1-F3 (inne) | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
 | 7 | *tagningar* | 6.5-F3 | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
 | 8 | *dockbyggen* | 6.7-F2 | `doll_builds`, `doll_build_files` | 2 |
 
@@ -348,7 +348,7 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 
 | Våg | Öppnas av | Vad som går samtidigt |
 |---:|---|---|
-| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 (byggs) och 6.7-0 (inne) först** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3. 6.4-F4 väntar på avgörande 21. Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1 (inne). Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 |
+| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 och 6.7-0 först, båda inne** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3. 6.4-F4 väntar på avgörande 21. Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1 (inne). Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 |
 | 1 | 5.1 F15a, som är inne, så 6.6-F1 och F3 kan också börja. 6.6-F2 väntar på 5.1 PR 2 | 6.6-F1 → F3 · 6.6-F2 |
 | 2 | Etapp 4 steg 5, som är inne: 6.1-F3 och 6.2-F3 väntar bara på våg 0. Resten: 5.0 PR 4, 5.1 PR 3b, 5.3 PR 1. 5.1 PR 3a är inne | 6.1-F5 → 6.1-1 → 6.7-8 · 6.1-F3 → 6.2-F3 · 6.3-1 → 6.3-2 (efter 6.2-F3) · 6.3-F5 |
 | 3 | 5.1 PR 4b och 5a, 5.3 PR 3a, hela etapp 4 steg 6. 5.1 F15 är inne | **6.1-2 (stopp A)** → 6.1-3, 6.1-4 · 6.2-F2 · 6.3-5 · 6.5-F2 → F3, 6.5-F4, 6.5-F5 · 6.7-F2 · 6.8-3 |
