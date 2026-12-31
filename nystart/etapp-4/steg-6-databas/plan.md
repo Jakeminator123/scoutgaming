@@ -1,6 +1,6 @@
 # Etapp 4, steg 6: spelbordet, andra körningen
 
-Publiceringen på riktigt, databasproven, N20 och skobeviset mot databasen. Planen bygger på [förplanen](../plan-6.md), [dörrarna](../dorrar.md) och det som den [första körningen](../steg-6-minne/plan.md) lämnade i [hopsättningens kvitto](../steg-6-minne/hopsattning.json). Säger de olika gäller ledarens avgöranden, sedan dörrarna, sedan den här planen och sist förplanen.
+Publiceringen på riktigt, databasproven, N20 och skobeviset mot databasen. Planen bygger på [förplanen](../plan-6.md), [dörrarna](../dorrar.md) och det som den [första körningen](../steg-6-minne/plan.md) lämnade i hopsättningens kvitto, som finns i historiken. Säger de olika gäller ledarens avgöranden, sedan dörrarna, sedan den här planen och sist förplanen.
 
 Gamla sökvägar gäller facit `09a3002b`. Förkortningar: `T/` = `test/`, `AT/` = `apps/admin/test/`, `BJ/` = `services/game/games/blackjack/`, `AL/` = `apps/admin/lib/`. **Kort `rad` i en gammal provfil är raden där fallet börjar.**
 

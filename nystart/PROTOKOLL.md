@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage Jakob ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 31 december 2026, efter PR #1461: 62 % totalt på `main` (skattning). Etapp 0 till 4 är klara. Av ytorna ligger 41 av 67 PR:er på `main` (61 %) och av studion 14 av 79 (18 %). Molnet är uppe: en ny databas med alla 15 databasfiler, spelservern hos Render och webbens fyra inställningar. Scouts första konto finns, startscenen ligger i molnets databas och demospelet är utlagt: Demobordet hos Scout och Provbordet hos Provbolaget, med en provspelare. Bordssidan (5.2 PR 3b) är inne (#1461). Kvar till första handen i produktionen: första handen (4a), som byggs, och en ny utrullning av spelservern om 4a ändrar den. Det tysta bordet höll i 85 sekunder.**
+**Läge 31 december 2026, efter PR #1470: 64 % totalt på `main` (skattning). Etapp 0 till 4 är klara. Av ytorna ligger 44 av 67 PR:er på `main` (66 %) och av studion 15 av 79 (19 %). Första handen är spelad i produktionen (#1467): provspelaren tog plats vid Demobordet, satsade 5 kr, tryckte *Redo* och *Stanna*, på dator och i telefonens bredd. Saldot följde, 1 000,00 → 1 005,00 → 1 000,00 kr, och stämmer med planboken i molnets databas. Utfallet stod kvar efter omladdning, och spelservern behövde ingen ny utrullning. Nu byggs hela spelet (5.2 PR 4b), profil och historik (5.2 PR 5), scenerna (5.1 PR 5a), personerna (6.3-F3) och filmens räkning (6.5-F2, F4 och F5).**
 
 ## Läge
 
@@ -13,17 +13,18 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 2 | Målbild | 8 % | 100 % | Ägaren har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 6 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 21 % | 100 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
-| 5 | Ytorna in | 21 % | 60 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
-| 6 | Studion | 25 % | 18 % | En dealer kan skapas från input till publicerat spel i den nya studion |
+| 5 | Ytorna in | 21 % | 66 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
+| 6 | Studion | 25 % | 19 % | En dealer kan skapas från input till publicerat spel i den nya studion |
 | 7 | Drift | 6 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
-Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 40/67 + 25 × 14/79 = 62 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
+Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 44/67 + 25 × 15/79 = 64 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
 
 - **Etapp 4 räknas i steg.** Steg 1 till 6 väger 15 var (databas, spelkärna, plånbok, konton och bolag, publicering och filer, spelbord), och steg 7 (kanal och utrullning) väger 10. Alla sju är inne: 6 × 15 + 10 = 100 %. Sist kom rättningen av klockan (#1436), provet med en hel hand genom kanalen (#1437) och avbilden med CI-jobbet `spelserver` (#1438). Uppföljningarna efter granskningen 31 december har ingen egen rad och räknas inte (se Beslut).
-- **Etapp 5 räknas i PR:er.** 40 av 67 är inne, 60 %. Sedan sist: 5.2 rad 1 (startprogrammet, #1448) och 2b (demospelet, #1447). Rad 3 (bordet syns) är delad i 3a och 3b och räknas först när 3b är inne; 3a (#1439) och förarbetet i ingressen (#1445) har ingen egen rad. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
-- **Etapp 6 räknas i PR:er.** 14 av 79 är inne, 18 %: 6.7-0 och 6.7-F1, 6.1-F1 till F3, 6.3-F1 och F2, 6.4-F1 till F3, 6.5-F1, 6.6-F1 och F3 och 6.8-1.
-- **Byggt men inte inne räknas inte.** Bordssidan (3b) och första handen (4a) byggs i ett led.
+- **Etapp 5 räknas i PR:er.** 44 av 67 är inne, 66 %. Sedan sist: 5.2 rad 3 (bordet syns, räknad när 3b gick in, #1461) och 4a (första handen, #1467), 5.1 PR 4b (filmen i studion, #1468) och 5.3 PR 2 (chefen tar in ett bolag, #1470). 3a (#1439) och förarbetet i ingressen (#1445) har ingen egen rad. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
+- **Etapp 6 räknas i PR:er.** 15 av 79 är inne, 19 %: 6.7-0 och 6.7-F1, 6.1-F1 till F3, 6.3-F1 och F2, 6.4-F1 till F3, 6.5-F1, 6.6-F1 till F3 och 6.8-1. Låsen för person och dealer (#1465) är brutna ur 6.3-F3 och räknas när resten av den är inne.
+- **Byggt men inte inne räknas inte.** Hela spelet, profil och historik, scenerna, personerna och filmens räkning byggs i fem led.
+- **Etapp 7 står på 0 %**, fast en hand är spelad online och molnet bygger från de nya sökvägarna: de gamla tjänsterna, lagren och hemligheterna är inte raderade, och etappen räknas när det är gjort.
 
 ## Reglage
 
@@ -316,14 +317,14 @@ Molnet, 31 december, efter ägarens ja: en ny databas (PostgreSQL 18, Frankfurt)
 
 Produktkraven ovan kom medan körfilen gick. Tre djupläsare (Opus, hög) startades därför vid sidan av och skriver `krav-*.md` i samma mapp: kedjan för dealrar i games, den grå studion i casino, och roller, publicering och ekonomi i scoutgaming.
 
-Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
+Resultat, räknat med skript mot `09a3002b`:
 
 | | IN | RADERA | OSAKER |
 |---|---:|---:|---:|
 | Läsarnas domar | 556 | 647 | 1 561 |
 | Efter motgranskning | 590 | 978 | 1 196 |
 
-- Alla 2 764 filer har exakt en dom. Domen per fil står i [inventering/domar.json](inventering/domar.json), som är facit.
+- Alla 2 764 filer har exakt en dom. Domen per fil finns i historiken och är facit.
 - Granskarna läste 250 stickprov. 78 av dem (31 %) höll inte, och 160 ändringsposter ändrade domen på 496 filer (18 %). Stickproven var riktade mot det som såg osäkert ut, men domar som ingen granskat ska läsas med det i minnet.
 - IN betyder att beteendet ska överleva, inte att filen flyttas som den är. Av 219 IN-filer med kod och importer, prov borträknade, importerar 102 något som inte är IN.
 - Cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Resten hänger mest på ett val: egna spelversioner i databasen i stället för dagens frysta paket.
@@ -334,9 +335,9 @@ Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
 
 **2. Målbild.** Körfilen startar tre arkitekter som ritar var sitt mappträd ur olika utgångspunkter (produkten, driften, gränserna), fem läsare som skriver underlag (datamodell, TypeScript och CI, studions format, skyddsnät, frysning) och tre domare som poängsätter förslagen. Allt skrivs till `nystart/malbild/`. Ledaren väger sedan ihop det till `nystart/MALBILD.md`: trädet, gränsreglerna, kontrakten, datamodellen, kedjan, skyddsnätet, frysningen, flyttordningen och besluten. Därefter får varje osäker fil sin slutdom och varje IN-fil sin nya plats. Jakob får trädet och reglerna att säga ja eller nej till.
 
-Etapp 2b, slutdomarna: [importkoll.mjs](importkoll.mjs) räknar vem som importerar vem och skriver läget per område till `nystart/slutdomar/lage/`. Körfilen startar sedan en agent per område, som ger varje osäker fil domen IN eller RADERA och säger hur varje IN-fil tas om hand (flytta, bind om eller skriv om), och en motläsare per område som försöker fälla domarna. Resultatet skrivs till `nystart/slutdomar/`.
+Etapp 2b, slutdomarna: `importkoll.mjs` räknar vem som importerar vem och skriver läget per område till `nystart/slutdomar/lage/`. Körfilen startar sedan en agent per område, som ger varje osäker fil domen IN eller RADERA och säger hur varje IN-fil tas om hand (flytta, bind om eller skriv om), och en motläsare per område som försöker fälla domarna. Resultatet skrivs till `nystart/slutdomar/`.
 
-Slutdomarna, räknade av [sammanstall.mjs](sammanstall.mjs):
+Slutdomarna, räknade med skript:
 
 | | IN | RADERA | OSAKER |
 |---|---:|---:|---:|
@@ -345,8 +346,8 @@ Slutdomarna, räknade av [sammanstall.mjs](sammanstall.mjs):
 
 - Av de 500 som går in flyttas 84 nästan ordagrant, 263 binds om och 153 skrivs på nytt med den gamla filen som facit. 144 av de 500 är provfiler och 16 är fixturer till proven.
 - 1 179 osäkra filer fick RADERA och 17 fick IN. 112 filer som stod som IN fick RADERA, de flesta för att deras uppgift hör till film, tal, solobordet eller paketkedjan. 5 gick från RADERA till IN.
-- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA ([slutdomar/ledaren.json](slutdomar/ledaren.json)): de signerade kommandona från Admin till motorn ersätts av databasfunktioner. Ledaren bytte också sätt på 1 fil från flytta till bind om: revisionskedjan läser skons regler, som hör till spelet och inte till grunden.
-- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om. De 57 står i [slutdomar/krockar.json](slutdomar/krockar.json) och löses när filen tas in.
+- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA: de signerade kommandona från Admin till motorn ersätts av databasfunktioner. Ledaren bytte också sätt på 1 fil från flytta till bind om: revisionskedjan läser skons regler, som hör till spelet och inte till grunden.
+- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om. De 57 löses när filen tas in.
 - Lägesfilerna i `slutdomar/lage/` skrivs om varje gång importkontrollen körs. De visar därför läget efter slutdomarna, inte det läge som agenterna läste.
 
 Etapp 2c, målbilden: ett eget arbetsflöde skrev [MALBILD.md](MALBILD.md). En skribent fick förslagen, underlagen, domarna och ledarens avgöranden, en läsare tog fram vad som ändrats i games ([malbild/games-delta.md](malbild/games-delta.md)), och fyra kritiker prövade utkastet mot koden, mot Jakobs beslut, mot byggbarheten och mot underlagen (`malbild/kritik-*.md`). De lämnade 75 fynd, och 126 prövade påståenden höll. Skribenten förde in nästan alla, avvisade sex delar med skäl och lämnade femton punkter till ledaren, bland dem personnamnen, som ledaren rättade. Ledaren förde sedan in Jakobs tre sista besked, de slutliga antalen och svaren på granskarens tre punkter.
@@ -358,10 +359,10 @@ En fristående granskning av etapp 2 (Opus, hög) lämnade 15 fynd: 4 fel, 6 luc
 
 Etapp 2d, raderingskontrollen och flyttlistan, kom ur de fynden:
 
-- [sparkoll.mjs](sparkoll.mjs) räknar hur varje raderingsdom har prövats och skriver [slutdomar/spar.json](slutdomar/spar.json). Före etapp 2d var 780 av 2 264 prövade var för sig, och 1 484 vilade bara på ett gruppbeslut.
-- Körfilen delade de 1 484 i 26 omgångar ([slutdomar/omgangar.json](slutdomar/omgangar.json)), och en agent per omgång öppnade varje fil. 22 raderingar fälldes. Två domare avgjorde dem: ingen fil ska in, 2 raderingar håller som de är, och 20 filer bar ett krav som inte fanns någon annanstans.
-- De 20 kraven står i [slutdomar/KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas. Det som agenterna såg men som inte är krav står i [slutdomar/raderingskoll/IAKTTAGELSER.md](slutdomar/raderingskoll/IAKTTAGELSER.md).
-- Tolv agenter skrev flyttlistan: ny plats, etapp och steg för var och en av de 500 filerna ([flyttlista/LISTA.md](flyttlista/LISTA.md)). [flyttkoll.mjs](flyttkoll.mjs) kontrollerar att varje fil står exakt en gång, att platsen finns i trädet, att läsriktningen följer reglerna och att ingen fil tas in före det den läser.
+- `sparkoll.mjs` räknar hur varje raderingsdom har prövats. Före etapp 2d var 780 av 2 264 prövade var för sig, och 1 484 vilade bara på ett gruppbeslut.
+- Körfilen delade de 1 484 i 26 omgångar, och en agent per omgång öppnade varje fil. 22 raderingar fälldes. Två domare avgjorde dem: ingen fil ska in, 2 raderingar håller som de är, och 20 filer bar ett krav som inte fanns någon annanstans.
+- De 20 kraven står i [slutdomar/KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas. Det som agenterna såg men som inte är krav finns i historiken.
+- Tolv agenter skrev flyttlistan: ny plats, etapp och steg för var och en av de 500 filerna ([flyttlista/LISTA.md](flyttlista/LISTA.md)). `flyttkoll.mjs` kontrollerar att varje fil står exakt en gång, att platsen finns i trädet, att läsriktningen följer reglerna och att ingen fil tas in före det den läser.
 - Kontrollen fann 59 importer som går åt fel håll på de nya platserna och 37 där ordningen är fel. Alla står i filer som binds om eller skrivs om, så importen byts när filen tas in. Ingen fil som flyttas oförändrad berörs.
 - Agenternas 212 noter står i [flyttlista/NOTER.md](flyttlista/NOTER.md) och läses av den som tar in uppdragets filer.
 
@@ -435,6 +436,7 @@ Ledarens avgöranden 29 december, natt (etapp 4 och 5 överlappar):
 | Sak | Avgörande |
 |---|---|
 | Planerna för etapp 4 och 5 | Slutversionerna ligger i [etapp-4/](etapp-4/PLAN.md) och [etapp-5/](etapp-5/PLAN-5.md). Paketens dörrar står i [etapp-4/dorrar.md](etapp-4/dorrar.md) och [etapp-5/dorrar-5.md](etapp-5/dorrar-5.md), och de gäller före förplanerna. Varje stegs och leverans kvitton hamnar i samma mappar. |
+| Kvitton och äldre underlag | Kvitton i JSON för klara leveranser är borttagna ur Git, liksom underlaget från etapp 1 till 3 med dess körfiler och räkneskript. Planerna står kvar, och underlaget finns i historiken. |
 | Etapp 5 väntar inte på etapp 4 | Ytorna byggs i led med `korfiler/etapp-5-led.mjs`: leveranser som bygger på varandra går i samma arbetskopia, en commit per leverans. Ledaren pushar varje commit som egen gren och öppnar en PR per commit. Först går det som inte behöver kärnan: 5.0 (beroenden, utseendet med entrén, visningen) och 5.1 (beroenden, `prov/klick`, gränserna, måtten, sedan bordet, figurmodellen, bakningen, dealern och korten). |
 | Etapp 4, ordningen in i `main` | 1, 2, 3, 4 konton, 5 filer, 4 bolag, 5 publicering, 6, 7, 8. Steg 7 går in i flera delar: del 0a, B och C (skelettet, signeringen i `grund/ingress` och realtidskanalen) direkt efter steg 1, eftersom inloggningen i etapp 5 behöver signeringen. Körningen heter `steg-7-a` i kvittomappen. |
 | Ändringar tillbaka i steg 1 och 2 | Förplanen kräver femton ändringar i steg 1 och fyra i steg 2 ([dorrar.md](etapp-4/dorrar.md), avsnitt 6). De förs in med `korfiler/etapp-4-in.mjs` efter hopsättningen och före granskningen, så att granskarna läser det som går in och steg 3, 4 och 5 kan grenas från det. |
@@ -605,3 +607,9 @@ node nystart/flyttkoll.mjs
 - 31 dec 2026: 5.2 PR 3b är inne (#1461): bordssidan prövar adressen, kontot, spelet, tillträdet och bordet på servern, och det platta bordet ritar rutor, kort, summor och klocka. Sidan spelar ingen hand än.
 - 31 dec 2026: Det tysta bordet höll i produktionen. Provspelaren anslöt till Demobordet genom kanalen, läget kom efter en halv sekund, kanalens tre pingar besvarades och ingen stängde länken på 85 sekunder. Bryggans vakt ändras inte. Klienten var Node med `ws`, inte en webbläsare.
 - 31 dec 2026: Den gamla jobbworkern hos Render är raderad med sin disk på 25 GB, efter att ägaren lät ledaren avgöra. De fyra andra pausade tjänsterna ligger kvar till etapp 7: två saknar disk och kostar inget, och labbets två diskar på 1 GB är inte lästa. Andra projekts tjänster i samma arbetsyta rörs inte. Resten av B09 är inne (#1463), och granskarens andra omgång är bedömd i [statusfilen](granskning-31-december/LAS-MIG.md).
+- 31 dec 2026: Låsen för person och dealer är inne (#1465): paketet `innehall/personer` med `taPersonlas` och `taDealerlas`, som tar samma lås som spärrarna i databasfil 062. De är brutna ur 6.3-F3 och ur 5.1 PR 5a, så att scenerna och personerna kan byggas samtidigt. Handprovets dörr är inne (#1466, 6.6-F2): `./handprov`, och `visaPose` och `punkt` i uppspelaren. Armbågen mättes på påhittade rörelser och provdockan: en flyttad armbågspunkt ger 0,03 i median på en persons docka, mot gränsen 0,50, och 0,97 på den neutrala. Armbågen visas därför inte i 6.6-1.
+- 31 dec 2026: **Första handen är inne (#1467, 5.2 PR 4a) och spelad i produktionen.** Provspelaren tog plats vid Demobordet, satsade 5 kr, tryckte *Redo* och *Stanna*. På dator: vinst, saldot 1 000,00 → 995,00 → 1 005,00 kr. I telefonens bredd: förlust, saldot tillbaka på 1 000,00 kr, och utfallet stod kvar efter en omladdning direkt efteråt. Fem kommandon per hand, alla med svaret 200, och inga fel i webbläsarens konsol. Planboken i molnets databas säger samma sak: startkredit, insats, utbetalning och insats, inget reserverat. Klienten räknar aldrig ett saldo: varje belopp kommer ur serverns läge. Spelservern behövde ingen ny utrullning. Inte prövat: en riktig telefon och en riktig skärmläsare.
+- 31 dec 2026: Filmen i studion är inne (#1468, 5.1 PR 4b): *Prova egna filmklipp* i den grå studion, med det nya paketet `innehall/filmklipp`. Klippen stannar i webbläsaren, och en film som saknas eller hänger ändrar aldrig vilka kort som ligger på bordet.
+- 31 dec 2026: Chefen tar in ett bolag (#1470, 5.3 PR 2): nytt bolag utan val av valuta, bolagets scener, och team i båda ytorna. Sex skrivande rutter, prövade för fel konto, fel bolag och dubbla tryck. Mejlet är inte kopplat (5.0 PR 3b): inbjudan sparas, och sidan säger att ingen länk går iväg. Kvar: teamets rader visar en maskerad adress bara för den som får läsa journalen, och en inbjudan med fel roll går inte att rätta före PR 6.
+- 31 dec 2026: Klickproven för sidan går i fyra jobb i stället för två (#1469). Delen med startprovet tog ändå 218 av 240 sekunder på #1470, så startprovet delas i två filer. Taket höjs inte.
+- 31 dec 2026: Läget efter #1470: 44 av 67 PR:er i etapp 5 (66 %) och 15 av 79 i etapp 6 (19 %), 64 % totalt (skattning).

@@ -1,4 +1,4 @@
-// Hjälpen till klickproven av bordet i start.test.ts: lägger skon, noterar när något blir synligt och mäter rutorna. Filen har
+// Hjälpen till klickproven av bordet i spelaren.test.ts: lägger skon, noterar när något blir synligt och mäter rutorna. Filen har
 // inga egna prov.
 import { type Databaspool, transaktion } from '@scout/grund-databas';
 import type { Page } from 'playwright-core';

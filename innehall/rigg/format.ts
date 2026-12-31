@@ -56,3 +56,6 @@ export type Handprofiler = {
 export const LEDLISTA: Ledlista = leder;
 export const MIMIK: Mimiklista = mimik;
 export const HANDPROFILER: Handprofiler = handprofiler;
+
+/** Riggens namn i databasen. Bär ledlistans version, så att en ny ledlista blir en ny rigg. */
+export const RIGGNAMN = `standardrigg-${LEDLISTA.version}`;
