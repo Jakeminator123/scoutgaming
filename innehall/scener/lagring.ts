@@ -109,18 +109,19 @@ export function lasAllaScener(db: Las, adress: Filadress): Promise<readonly Scen
 }
 
 /**
- * Dealers, bakgrunder och bord ur bolagets tilldelade scener. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur
- * sessionen eller spelets version, aldrig ur webbläsaren.
+ * Dealers, bakgrunder och bord ur bolagets tilldelade scener. Bara en dealer med status ready är med, som i publiceringens
+ * dörr. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur sessionen eller spelets version, aldrig ur webbläsaren.
  */
 export async function lasBolagsval(db: Las, operatorId: string, adress: Filadress): Promise<Bolagsval> {
   const { rows } = await db.query<Valrad>(
     `SELECT ${SCENRAD}, ${rattigheten('s')} AS rattighet, n.label AS namn, b.id AS bakgrund_id, b.label AS bakgrundsnamn,
-      (SELECT e.label FROM studio.dealers e WHERE e.id = coalesce(s.dealer_id, s.film_dealer_id)) AS dealernamn
+      e.label AS dealernamn, (e.id IS NULL OR e.status = 'ready') AS dealer_klar
     FROM publish.operator_scenes o
     JOIN studio.scenes n ON n.id = o.scene_id
     JOIN studio.scene_versions s ON s.scene_id = o.scene_id
     JOIN studio.table_designs t ON t.id = s.table_design_id
     JOIN studio.backgrounds b ON b.id = s.background_id
+    LEFT JOIN studio.dealers e ON e.id = coalesce(s.dealer_id, s.film_dealer_id)
     WHERE o.operator_id = $1 AND o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}
     ORDER BY o.granted_at, o.scene_id`,
     [operatorId],
