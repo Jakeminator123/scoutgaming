@@ -1,10 +1,14 @@
 # Den obligatoriska checken CI. Reglerna för filen prövas av verktyg/ci.test.ts.
+#
+# Jobbet plan läser vad som är ändrat och säger vilka jobb som behövs, se verktyg/ciplan.ts. Ett jobb som inte behövs
+# startar aldrig en maskin. Jobbet kod väntar inte på planen: det körs alltid.
 name: CI
 
 on:
-  # edited behövs för en PR som byter basgren: commitprovet måste läsa det nya intervallet. Förvalet har inte med den.
+  # edited saknas med flit: en ändrad PR-text ska inte prova om samma commit. En PR som byter basgren till main har en röd
+  # CI tills den har provats mot main, se slutjobbet.
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   workflow_dispatch:
@@ -12,7 +16,32 @@ on:
 permissions:
   contents: read
 
+# En ny push till en PR avbryter PR:ens gamla körning. Alla andra körningar har en egen grupp. Delade pusharna till main en
+# grupp skulle GitHub stryka den som väntar när nästa kommer, och den mergen blev aldrig provad.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Två commits: GitHubs sammanslagning av PR:en, eller den mergade PR:en på main, och dess föräldrar. Skillnaden mot den
+  # första är ändringen. Programmet behöver bara Node och repots egna filer, så här körs inte npm ci.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobb: ${{ steps.plan.outputs.jobb }}
+      databasmappar: ${{ steps.plan.outputs.databasmappar }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - id: plan
+        run: node verktyg/ciplan.ts
+
   kod:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -42,6 +71,8 @@ jobs:
       - run: npm run prov
 
   bygg:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'bygg')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -61,152 +92,171 @@ jobs:
           curl --fail --silent --show-error --max-time 5 --retry 10 --retry-delay 1 --retry-connrefused \
             "http://127.0.0.1:$PORT/shared-room/halsa" | grep -F '"lever":true'
 
-  # De tunga jobben nedan börjar med verktyg/bara-dokument.ts. Ändrar en PR bara filer under nystart/ körs inte proven
-  # i dem, och jobbet blir grönt på några sekunder. På main, för hand och vid minsta tvekan körs allt. Jobben hämtar två
-  # commits: GitHubs sammanslagning av PR:en och dess föräldrar, som programmet läser skillnaden ur.
-
   # Databasproven mot ett gemensamt kluster: en riktig PostgreSQL 18 med TLS och riktiga roller. Den kommer ur
   # npm-paketet och startas av köraren. Ett överhoppat prov är ett fel. Proven är delade på 4 jobb som går samtidigt:
   # --del 2/4 kör var fjärde fil, och delarna tar tillsammans varje fil en gång (provet i verktyg/ci.test.ts håller det).
+  # MAPPAR är mapparna med prov som ändringen berör, ur planen. Tom betyder alla.
   databas-1:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'databas-1')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 1/4
+      - name: Kör proven som ändringen berör
+        env:
+          MAPPAR: ${{ needs.plan.outputs.databasmappar }}
+        run: node prov/databas/kor.ts --del 1/4 $MAPPAR
 
   databas-2:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'databas-2')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 2/4
+      - name: Kör proven som ändringen berör
+        env:
+          MAPPAR: ${{ needs.plan.outputs.databasmappar }}
+        run: node prov/databas/kor.ts --del 2/4 $MAPPAR
 
   databas-3:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'databas-3')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 3/4
+      - name: Kör proven som ändringen berör
+        env:
+          MAPPAR: ${{ needs.plan.outputs.databasmappar }}
+        run: node prov/databas/kor.ts --del 3/4 $MAPPAR
 
   databas-4:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'databas-4')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node prov/databas/kor.ts --del 4/4
+      - name: Kör proven som ändringen berör
+        env:
+          MAPPAR: ${{ needs.plan.outputs.databasmappar }}
+        run: node prov/databas/kor.ts --del 4/4 $MAPPAR
 
   # Webbläsarproven av bordet och korten. Chrome är den som maskinen har: den fria varianten kan inte spela H.264.
-  # Saknas den blir proven röda. Proven är delade på tre jobb, eftersom de tillsammans inte ryms under fem minuter.
+  # Saknas den blir proven röda. Proven är delade på flera jobb, eftersom de tillsammans inte ryms under fem minuter.
   klick-bordet:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-bordet')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/bordet
+      - run: node verktyg/prov.ts prov/klick/startat/bordet
 
   # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas. Fyra jobb med var fjärde fil:
   # startprovet är längst, och med två jobb låg det som mest elva sekunder från körarens tak.
   klick-sidan-1:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-1')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 1/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 1/4
 
   klick-sidan-2:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-2')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 2/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 2/4
 
   klick-sidan-3:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-3')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 3/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 3/4
 
   klick-sidan-4:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-4')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 4/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 4/4
 
   # Proven av filmen i dealerworkern. FFmpeg är Ubuntus eget paket i en låst version: finns inte just den blir jobbet
   # rött. Bara Ubuntus egna källor läses, så att ett fel hos någon annan inte stoppar CI.
   klick-film:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-film')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -216,39 +266,61 @@ jobs:
         run: |
           sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ffmpeg=7:6.1.1-3ubuntu5
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/film
+      - run: node verktyg/prov.ts prov/klick/startat/film
 
   # Avbilden för spelservern, byggd som värden bygger den: tjanster/spelserver/Dockerfile med repots rot som kontext.
   # verktyg/avbild.ts bygger den, läser dess filer, startar den utan nät med --prova och sedan mot en provdatabas med
   # TLS som grund/databas/installera.ts har installerat, och frågar /halsa tills klar är sann. Docker finns på maskinen.
   # Alla värden är påhittade i skriptet: jobbet har inga miljövariabler och läser inga hemligheter.
   spelserver:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'spelserver')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/avbild.ts
+      - run: node verktyg/avbild.ts
 
-  # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
+  # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid, också när körningen avbryts, och kräver
+  # success av alla. Bara ett jobb som planen uttryckligen inte har med får vara överhoppat.
+  # En PR mot en annan gren än main provas helt men blir aldrig grön här: byter den bas till main står checken kvar på
+  # samma commit, och den är provad ihop med den andra grenens kod.
   slut:
     name: CI
-    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-film, spelserver]
+    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-film, spelserver]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Kräv att alla jobb lyckades
+      - name: Kräv att alla jobb som behövs lyckades
         env:
           JOBB: ${{ toJSON(needs) }}
+          BAS: ${{ github.base_ref }}
         shell: node {0}
         run: |
-          const jobb = Object.entries(JSON.parse(process.env.JOBB));
-          for (const [namn, { result }] of jobb) console.log(`${namn}: ${result}`);
-          if (jobb.length === 0 || jobb.some(([, { result }]) => result !== 'success')) process.exit(1);
+          const jobb = JSON.parse(process.env.JOBB);
+          const fel = [];
+          let behovs = [];
+          try {
+            behovs = JSON.parse(jobb.plan.outputs.jobb);
+          } catch {}
+          if (!Array.isArray(behovs) || !behovs.includes('kod') || !behovs.every((namn) => Object.hasOwn(jobb, namn))) {
+            fel.push('Planen saknas eller går inte att läsa.');
+            behovs = Object.keys(jobb);
+          }
+          for (const [namn, { result }] of Object.entries(jobb)) {
+            const behovsInte = result === 'skipped' && namn !== 'plan' && !behovs.includes(namn);
+            console.log(namn + ': ' + (behovsInte ? 'behövs inte' : result));
+            if (result !== 'success' && !behovsInte) fel.push(namn + ': ' + result);
+          }
+          if (process.env.BAS && process.env.BAS !== 'main') {
+            fel.push('PR:en går mot en annan gren än main. Byt bas till main, och stäng och öppna PR:en, så provas den mot main.');
+          }
+          for (const rad of fel) console.log('::error::' + rad);
+          if (fel.length > 0) process.exit(1);
