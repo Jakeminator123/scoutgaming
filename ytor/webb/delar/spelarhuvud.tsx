@@ -8,7 +8,7 @@ import { finns, lobbyadress } from '../sidor.ts';
 import { huvud } from '../texter/spelare/huvud.ts';
 import type { Sprak } from '../texter/sprak.ts';
 import type { Huvudlage } from './spelare.ts';
-import { spelarmeny } from './spelarmeny.ts';
+import { type Menyvag, spelarmeny } from './spelarmeny.ts';
 
 type Val = {
   sprak: Sprak;
@@ -19,6 +19,8 @@ type Val = {
   bolag?: Bolagslobby['bolag'];
   /** Dit märket leder när bolaget saknas: bolagets egen adress när lobbyn inte gick att läsa. Utan den är det startsidan. */
   hem?: string;
+  /** Sidan man är på, när den står i menyn. */
+  har?: Menyvag;
   /** Knappen som loggar ut. Utan den visas inget val för det. */
   loggaUt?: ReactNode;
 };
@@ -26,7 +28,7 @@ type Val = {
 const HEM = 'inline-flex min-h-11 min-w-0 max-w-full items-center rounded-md';
 
 /** Spelarens huvud. Det är genomskinligt, så att bilden bakom lobbyn når skärmens kant. */
-export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, hem = '/', loggaUt }: Val) {
+export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, hem = '/', har, loggaUt }: Val) {
   const ord = huvud[sprak];
   // Aldrig ur bolag: den saknas när lobbyn visar ett fel, och då hade kontot hamnat hos Scout.
   const registreringen = spelare.lage === 'utloggad' ? registreringsvag(tillbaka) : null;
@@ -54,13 +56,13 @@ export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, hem = '/', loggaU
           </Lankknapp>
         ) : null}
         {spelare.lage === 'fel' ? <p className="text-sm text-svag">{ord.fel}</p> : null}
-        {spelare.lage === 'inne' ? <Inne sprak={sprak} spelare={spelare} loggaUt={loggaUt} /> : null}
+        {spelare.lage === 'inne' ? <Inne sprak={sprak} spelare={spelare} har={har} loggaUt={loggaUt} /> : null}
       </div>
     </header>
   );
 }
 
-function Inne({ sprak, spelare, loggaUt }: { sprak: Sprak; spelare: Extract<Huvudlage, { lage: 'inne' }>; loggaUt: ReactNode }) {
+function Inne({ sprak, spelare, har, loggaUt }: Pick<Val, 'sprak' | 'har' | 'loggaUt'> & { spelare: Extract<Huvudlage, { lage: 'inne' }> }) {
   const ord = huvud[sprak];
   const meny = spelarmeny(finns);
   return (
@@ -74,12 +76,17 @@ function Inne({ sprak, spelare, loggaUt }: { sprak: Sprak; spelare: Extract<Huvu
       </p>
       {meny.length > 0 ? (
         <nav aria-label={ord.meny}>
-          <ul className="flex flex-wrap">
+          <ul className="flex flex-wrap rounded-full bg-bakgrund/70 backdrop-blur">
             {meny.map((vag) => (
               <li key={vag}>
                 <a
                   href={vag}
-                  className="inline-flex min-h-11 items-center rounded-full px-3 text-md text-svag transition-colors duration-150 hover:bg-upphojd hover:text-skrift"
+                  aria-current={vag === har ? 'page' : undefined}
+                  className={
+                    'inline-flex min-h-11 items-center rounded-full px-3 text-md text-svag underline-offset-8 transition-colors duration-150 ' +
+                    'hover:bg-upphojd hover:text-skrift aria-[current=page]:text-skrift aria-[current=page]:underline ' +
+                    'aria-[current=page]:decoration-accent aria-[current=page]:decoration-2'
+                  }
                 >
                   {ord.val[vag]}
                 </a>

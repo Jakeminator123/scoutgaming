@@ -47,6 +47,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
 | `/shared-room/<bord>` | Bordets ramar över en WebSocket, `ws://localhost:<port>`, för en inloggad spelare hos bordets bolag |
 | `/api/shared-room/<bord>/command` | `POST`. Webben signerar och skickar vidare till spelservern, som svarar |
+| `/historik` och `/profil` | Spelarens rundor och saldo, och namn och språk. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 
 | Konto | Är | Når |
 |---|---|---|
@@ -99,6 +100,7 @@ node prov/klick/start.ts --med-spel --port 4780
 4. *Ta kort* eller *Stanna* när raden säger *Din tur*. Du har 15 sekunder.
 5. Raden säger resultatet med belopp, och saldot överst är ändrat. *Nästa runda* börjar om.
 6. *Lämna bordet* och *Till lobbyn*: samma saldo står i huvudet.
+7. *Historik* i huvudet: handen står överst med insats, tillbaka och resultat. *Profil* byter namn och språk.
 
 **Med tangentbordet:** Tab till en ruta, en mark eller en knapp och Enter. H tar kort och S stannar när det är din tur och fokus ligger bland knapparna under bordet.
 
@@ -315,6 +317,8 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **En hel hand** prövas med `startat/sidan/handen.ts`: två spelare i samma runda, från inloggningen till lobbyn, en med tryck i 390 punkter och en med bara tangentbordet. Fallet tar omkring 35 sekunder och ska hållas under 45: lägg ett nytt påstående i det, inte en runda till. Skon är lagd, så varje kort och utfall är känt. `styrNatet` bryter nätet på riktigt: utan nät låter Chrome en öppen anslutning stå kvar och vara tyst, så provet bryter den i båda ändar.
 - **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+- **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
+- **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 
 ## Klickjobben i CI
 
@@ -370,6 +374,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
+| `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
