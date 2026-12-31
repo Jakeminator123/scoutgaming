@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Tx } from '@scout/grund-databas';
 import { bestall } from '@scout/grund-jobb';
-import { borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, raderingsfoljd, skapaPerson } from '../lagring.ts';
+import {
+  borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, lasFilensPersonlage, lasPersoner, raderingsfoljd, skapaPerson,
+} from '../lagring.ts';
 import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyttId, radera, rader } from './hjalp.ts';
 
 const FRI = { dealer: nyttId(325), docka: nyttId(335), dator: nyttId(345) };
@@ -54,7 +56,12 @@ test('dealerworkern får pröva samtycket innan den sparar, men webben når aldr
     await assert.rejects(gor(som(roll), krav), UTAN_RATT, roll);
     await assert.rejects(gor(som(roll), genomDealern), UTAN_RATT, roll);
     await assert.rejects(raderingsfoljd(som(roll), A.id), UTAN_RATT, roll);
+    await assert.rejects(lasPersoner(som(roll), NU), UTAN_RATT, roll);
+    await assert.rejects(lasFilensPersonlage(som(roll), A.docka), UTAN_RATT, roll);
   }
+  // Samma läsningar går för studion, så det är rollen som nekas.
+  assert.equal((await lasPersoner(som('studio'), NU)).length, 2);
+  assert.equal(await lasFilensPersonlage(som('studio'), A.docka), 'active');
 });
 
 test('en persons bevis duger inte till en annan persons dealer', async (t) => {
