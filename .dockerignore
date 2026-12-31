@@ -1,0 +1,45 @@
+# Det som aldrig följer med till en avbild. Kontexten är repots rot, och tjanster/spelserver/Dockerfile kopierar in sina
+# mappar en i taget. Raderna prövas av verktyg/avbild.test.ts: den kräver varje rad i sin lista, och att ingen rad
+# träffar en fil som spelservern når.
+
+# Git och det som bara CI och hooken läser
+.git
+.github
+.githooks
+
+# Hemligheter och nycklar, samma namn som i .gitignore
+**/.env*
+**/*.env
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.key
+**/*.jks
+**/*.keystore
+**/id_rsa*
+**/id_dsa*
+**/id_ecdsa*
+**/id_ed25519*
+**/.npmrc
+**/.netrc
+**/.pgpass
+**/.vercel
+**/.claude
+**/.codex
+
+# Prov, beroenden och byggen. Avbilden installerar sina egna beroenden ur låsfilen.
+**/prov
+**/*.test.ts
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+**/*.log
+
+# Lagren som spelservern aldrig når, speltypens klient, och planer och verktyg
+ytor
+visning
+innehall
+spel/*/klient
+nystart
+verktyg

@@ -120,6 +120,108 @@ test('regel 6: skyddad och oppen kommer från grund/konton, under sina egna namn
   assert.deepEqual(brott({ [RUTT]: `import { skyddad } from '@scout/grund-konton/skydd';\n${rutt}` }), []);
 });
 
+// Spelservern har inga route.ts: vägarna står i en lista i rutter.ts. Den första är som filen ser ut i dag.
+const SPELSERVER = paket('tjanster/spelserver');
+const SERVERRUTTER = 'tjanster/spelserver/rutter.ts';
+const KANALSKYDD = "import { oppen, skyddad } from '@scout/grund-konton/kanal';\n";
+const rutter = (...poster: string[]): Record<string, string> =>
+  Object.fromEntries([...SPELSERVER.map((fil) => [fil, '']), [SERVERRUTTER, `${KANALSKYDD}export function rutter(tjanst: Kanaltjanst): readonly Rutt[] {\n  return [\n    ${poster.join(',\n    ')},\n  ];\n}\n`]]);
+const HALSA = "{ slag: 'halsa', verk: oppen(async () => Response.json(tjanst.halsa(), { status: 200 })) }";
+const KOMMANDO = "{ slag: 'kommando', verk: skyddad(kanal, { yta: 'player' }, svaraKommando(tjanst, felkoder)) }";
+
+test('regel 6: spelserverns rutter går igenom när varje post skapas med skyddad() eller oppen()', () => {
+  assert.deepEqual(brott(rutter(HALSA, KOMMANDO)), []);
+  for (const post of [
+    // Så skriver en annan gren kommandots rad.
+    "{ slag: 'kommando', verk: skyddad(kommandokanal(kanal), { yta: 'player' }, svaraKommando(tjanst, felkoder)) }",
+    "{\n      slag: 'version',\n      // 503 utan commit\n      verk: oppen(async () => {\n        const [a, b] = [1, 2];\n        return Response.json({ a, b }, { status: a > b ? 503 : 200 });\n      }),\n    }",
+    "{ verk: skyddad<Kropp>(kanal, { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }, svaraSkobevis(tjanst)), slag: 'skobevis' }",
+  ]) {
+    assert.deepEqual(brott(rutter(HALSA, post)), [], post);
+  }
+});
+
+test('regel 6: en post i spelserverns rutter utan skyddad() eller oppen() fälls', () => {
+  for (const [post, namn] of [
+    ["{ slag: 'kommando', verk: svaraKommando(tjanst, felkoder) }", 'kommando'],
+    ["{ slag: 'kommando', verk: async (fraga) => Response.json({}) }", 'kommando'],
+    ["{ slag: 'kommando', verk: medLogg(skyddad(kanal, { yta: 'player' }, svara)) }", 'kommando'],
+    ["{ slag: 'kommando', verk: /* skyddad( */ svara }", 'kommando'],
+    ["{ slag: 'kommando', verk: svara, text: 'verk: skyddad(' }", 'kommando'],
+    ["{ slag: 'kommando', verk }", 'kommando'],
+    ["{ slag: 'kommando', verk: tjanst.skyddad(kanal, svara) }", 'kommando'],
+    // Det sista fältet gäller, så ett skydd som skrivs över är inget skydd.
+    ["{ slag: 'kommando', verk: skyddad(kanal, { yta: 'player' }, svara), verk: svara }", 'kommando'],
+    ["{ slag: 'kommando', verk: skyddad(kanal, { yta: 'player' }, svara), ...oskyddad }", 'kommando'],
+    ["{ slag: 'kommando', verk: skyddad(kanal, { yta: 'player' }, svara), ['verk']: svara }", 'kommando'],
+    ["{ slag: 'kommando', inre: { verk: skyddad(kanal, { yta: 'player' }, svara) } }", 'kommando'],
+    ['kommandot', '2'],
+    ['kommandot(skyddad(kanal, { yta: \'player\' }, svara))', '2'],
+    ['...fler', '2'],
+  ] as const) {
+    ettBrott(brott(rutter(HALSA, post)), new RegExp(`^tjanster/spelserver/rutter\\.ts: posten ${namn} saknar skydd`));
+  }
+  // Ett skydd på en post räcker inte för nästa.
+  const tva = brott(rutter(HALSA, "{ slag: 'version', verk: svaraVersion }", KOMMANDO, "{ slag: 'skobevis', verk: svaraSkobevis(tjanst) }"));
+  assert.deepEqual(tva.map((rad) => /posten (\w+) saknar skydd/.exec(rad)?.[1]), ['skobevis', 'version']);
+});
+
+test('regel 6: spelserverns rutter står i en enda lista som skrivs på plats', () => {
+  const fil = (kropp: string): Record<string, string> => ({ ...rutter(HALSA), [SERVERRUTTER]: `${KANALSKYDD}export function rutter(tjanst: Kanaltjanst): readonly Rutt[] {\n${kropp}\n}\n` });
+  for (const kropp of [
+    '  return [];',
+    '  return andraRutter(tjanst);',
+    `  const lista = [${HALSA}];\n  return lista;`,
+    `  return [${HALSA}].concat(fler);`,
+    `  return [${HALSA}, ${KOMMANDO}].map((rutt) => ({ ...rutt, verk: oskyddad }));`,
+    `  if (tjanst.prov) return [${HALSA}, { slag: 'kommando', verk: svara }];\n  return [${HALSA}, ${KOMMANDO}];`,
+    `  return [${HALSA}`,
+  ]) {
+    ettBrott(brott(fil(kropp)), /^tjanster\/spelserver\/rutter\.ts: vägarna ska stå i en enda lista med en post per väg/);
+  }
+  ettBrott(brott({ ...rutter(HALSA), [SERVERRUTTER]: '' }), /vägarna ska stå i en enda lista/);
+  // Filen ska finnas så snart spelservern finns. Under ett annat namn prövas vägarna inte.
+  const flyttad = Object.fromEntries(Object.entries(rutter(HALSA, KOMMANDO)).map(([namn, text]) => [namn.replace('rutter.ts', 'vagar.ts'), text]));
+  ettBrott(brott(flyttad), /^tjanster\/spelserver\/rutter\.ts saknas/);
+});
+
+test('regel 6: skyddad och oppen i spelserverns rutter kommer från grund/konton, under sina egna namn', () => {
+  const kropp = `export function rutter(tjanst: Kanaltjanst): readonly Rutt[] {\n  return [${HALSA}, ${KOMMANDO}];\n}\n`;
+  for (const [fore, ord] of [
+    ['const oppen = (svara: Verk) => svara;\nconst skyddad = (_k: unknown, _v: unknown, svara: Verk) => svara;', 'skyddad'],
+    ["import { oppen, skyddad } from './skydd.ts';", 'oppen'],
+    ["import { oppen } from '@scout/grund-konton/kanal';\nimport type { skyddad } from '@scout/grund-konton/kanal';", 'skyddad'],
+    ["import { oppen, oppen as skyddad } from '@scout/grund-konton/kanal';", 'skyddad'],
+  ] as const) {
+    const fel = brott({ ...rutter(HALSA), [SERVERRUTTER]: `${fore}\n${kropp}` });
+    assert.ok(fel.includes(`${SERVERRUTTER}: ${ord} ska importeras från @scout/grund-konton, utan nytt namn.`), `${fore}\n${fel.join('\n')}`);
+  }
+});
+
+test('regel 6: bara server.ts i spelservern skapar en server', () => {
+  const server = "import http from 'node:http';\nexport const skapaSpelserver = () => kopplaServer(http.createServer(), rutter(tjanst));\n";
+  const hel = { ...rutter(HALSA, KOMMANDO), 'tjanster/spelserver/server.ts': server };
+  assert.deepEqual(brott(hel), []);
+  // Proven startar egna servrar, och andra tjänster har sina egna regler.
+  const tillatna = { 'tjanster/spelserver/prov/start.test.ts': server, 'tjanster/spelserver/prov/starta.ts': server, 'tjanster/dealerworker/start.ts': server };
+  assert.deepEqual(brott({ ...hel, ...tillatna }), []);
+  for (const text of [
+    server,
+    "import { createServer } from 'node:http';\nconst server = createServer((fraga, svar) => svar.end());\n",
+    "import { createServer as skapa } from 'node:http';\nskapa().listen(8080);\n",
+    "import https from 'node:https';\nhttps.createServer({}, svara).listen(8443);\n",
+    "import { createSecureServer } from 'node:http2';\ncreateSecureServer({}).listen(8443);\n",
+    "import { Server } from 'node:http';\nnew Server(svara).listen(8080);\n",
+    "import http from 'node:http';\nnew http.Server(svara).listen(8080);\n",
+  ]) {
+    const filer = ['tjanster/spelserver/kanal/extra.ts', 'tjanster/spelserver/start.ts'];
+    const fel = brott({ ...hel, ...Object.fromEntries(filer.map((fil) => [fil, text])) });
+    assert.deepEqual(fel, filer.map((fil) => `${fil}: bara tjanster/spelserver/server.ts skapar en server. Där kopplas ingressen in före varje anrop.`), text);
+  }
+  const ofarligt = "import type { Server } from 'node:http';\nimport { WebSocketServer } from 'ws';\n// createServer() står i server.ts\nconst OPPNA = new WeakMap<Server, string>();\nexport const ws = new WebSocketServer({ noServer: true });\nexport const text = 'createServer(';\n";
+  assert.deepEqual(brott({ ...hel, 'tjanster/spelserver/kanal/anslutning.ts': ofarligt }), []);
+});
+
 test('regel 6 och 7: Nexts äldre mapp pages/ används inte', () => {
   for (const fil of ['ytor/webb/pages/api/spara.ts', 'ytor/webb/src/pages/api/spara.ts', 'ytor/webb/pages/index.tsx']) {
     ettBrott(brott({ [fil]: 'export default function h() {}\n' }), /Använd app\//);
