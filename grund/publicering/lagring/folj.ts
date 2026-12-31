@@ -87,7 +87,7 @@ async function lasScenen(tx: Tx, sceneId: string, version: number | null): Promi
 }
 
 /** I bolagens namnordning och sedan spelens. Lika namn står i id:nas ordning, så att svaret är detsamma varje gång. */
-function iOrdning<T extends Spel>(rader: readonly T[], bolagsnamn: (rad: T) => string): T[] {
+export function iOrdning<T extends Spel>(rader: readonly T[], bolagsnamn: (rad: T) => string): T[] {
   return iNamnordning(rader, ({ id }) => id).sort((a, b) => jamforNamn(bolagsnamn(a), bolagsnamn(b))
     || (a.operatorId === b.operatorId ? 0 : a.operatorId < b.operatorId ? -1 : 1));
 }
