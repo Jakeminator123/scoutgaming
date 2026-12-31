@@ -4,11 +4,11 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 
 | Del | Innehåll | Nås av andra paket |
 |---|---|---|
-| `kontrakt/lage.ts` | Typerna för kort, hand, runda och bord, alltså det spelaren får se | ja |
-| `kontrakt/kommandon.ts` | Typen för kommandona som spelaren skickar till bordet | ja |
-| `kontrakt/handelser.ts` | Det som har hänt vid bordet, i den ordning dealern visar det | ja |
+| `kontrakt/lage.ts` | Typerna för kort, hand, runda och bord, och `synligtLage()`: det spelaren får se | ja |
+| `kontrakt/kommandon.ts` | Kommandona som spelaren skickar till bordet, felkoderna, `tolkaKommando()` och `synligtSvar()` | ja |
+| `kontrakt/handelser.ts` | Det som har hänt vid bordet, i den ordning dealern visar det, och `synligPresentation()` | ja |
 | `kontrakt/ateranslutning.ts` | `reconnectPresentation`: får presentationen visas efter en återanslutning? | ja |
-| `kontrakt/skoredovisning.ts` | Typen för svaret på om skon var ärlig | ja |
+| `kontrakt/skoredovisning.ts` | Svaret på om skon var ärlig, `tolkaSkoredovisning()` och `tolkaSkobevissvar()` | ja |
 | `kontrakt/granser.ts` | De tre insatsnivåerna i hela marker, `spelgranser()` som ger dem i ören, och prövningen av språk och nivå | ja |
 | `kontrakt/gransnivaer.ts` | Nivåernas namn (Låg, Mellan och Hög) och text. Talen läses ur `granser.ts` | ja |
 | `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är räknade ur rörelsepaketets lista. Tiden för ett kort med överlapp står bredvid och används inte än | ja |
@@ -94,12 +94,37 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - `prov/databashjalp.ts` ger proven ett utlagt spel i databasen, genom publiceringens egen kod, och prövar böckerna efter varje prov. Paketets prov körs därför av `prov/databas/kor.ts`.
 - `prov/klusterhjalp.ts` ger proven en egen databasserver som går att starta om, och bordet i en process (`prov/bordsprocess.ts`) som går att döda när insatsen är dragen, mitt i avräkningen eller efter commit.
 
+## Det som lämnar servern
+
+Allt till en klient går genom ett urval i `kontrakt/`. Urvalet skriver av fälten i sin lista och prövar dem. Klienten kör samma urval på det som kommer.
+
+| Urval | Fel kastas som `KontraktFel` med koden |
+|---|---|
+| `synligtLage`, `synligPresentation` | `lage_ogiltigt` |
+| `tolkaKommando` | `kommando_ogiltigt` |
+| `synligtSvar`, `tolkaSkoredovisning`, `tolkaSkobevissvar` | `svar_ogiltigt` |
+
+Rundan är avgjord innan pengarna är bokförda. Klockhändelsen `round.settle` bokför dem, och till dess är bordets `phase` `round`:
+
+| Läge | Det spelaren ser |
+|---|---|
+| Rundan spelas | Inget resultat och inget om sidoinsatserna. Av dealerns kort bara det öppna |
+| Avgjord, inte bokförd | Detsamma, visat som dealerns tur utan val |
+| Bokförd, `phase` är `settled` | `round` är `null`. Insatsen och det som kom tillbaka står i `me.lastSettlement` |
+
+- **Presentationen** bär aldrig `settle` eller försäkringens belopp tillbaka. Dealerns vända kort och extrakort följer med, för rörelsen behöver dem.
+- **Ett nytt fält syns inte av sig självt.** Skriv det i typen och i urvalet, och bestäm om det säger något om utfallet före bokföringen. Då döljs det till dess.
+- **Ett dolt kort som ändå finns i läget fäller det.** Urvalet lagar aldrig ett läge som är fel.
+- **En ny felkod** står i `FELKODER` om spelaren får se den, annars i `INTERNA_KODER`. `prov/kommandon.test.ts` läser koderna ur koordinatorn, kärnan och plånboken och fäller en som saknas.
+
+**Klienten försöker om med samma `commandId`.** Uteblir svaret, eller kommer 503, kan kommandot redan vara utfört. Klienten skickar då samma kommando igen, med samma `commandId` och samma innehåll, tills den får ett annat svar än 503. Nästa kommando väntar. Ett nytt id kan ge en insats till. Samma id med annat innehåll nekas med `REQUEST_REUSED`.
+
 ## Det mappen aldrig gör
 
 - `kontrakt/` läser aldrig `karna/` eller `spelbord/`. Webbläsaren får det som ligger där.
 - `karna/` och `kontrakt/` läser aldrig en klocka, ett nät, en databas eller miljön. Slumpen skickas in. `npm run typer` prövar dem utan typer för Node och webbläsare, se `tsconfig.ren.json`.
 - Kärnan ändrar aldrig ett saldo. Den lämnar effekter som någon annan utför.
-- Skons ordning och dealerns dolda kort skickas aldrig till en klient. Bara `publicView` och `publicEvents` får lämna servern.
+- Skons ordning och dealerns dolda kort skickas aldrig till en klient. Bara `publicView` och `publicEvents` får lämna kärnan, och bara genom [urvalen](#det-som-lämnar-servern) når de en klient.
 - Kärnan känner inga nivåer. Den som anropar `step` skickar spelversionens gränser, i hela ören enligt [Enheten](#enheten). Saknas ett av talen nekas starten.
 
 ## Enheten

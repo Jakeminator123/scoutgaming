@@ -59,7 +59,8 @@ const SKRIVER: readonly (readonly [string, string, () => Promise<unknown>])[] = 
 const UTAN_RAD: Readonly<Record<string, readonly string[]>> = {
   'läser, låser eller prövar bara': [
     'bolagBakom', 'hittaBolag', 'kravBehorighet', 'lasBolag', 'lasBolagDelat', 'lasBolagEnsam', 'lasBolagen', 'lasJournal', 'lasTeam',
-    'minaBolag', 'egetBevis', 'hittaKonto', 'kontonamn', 'kravOmlast', 'lasEgenProfil', 'lasOmAktor', 'lasScoutkonton', 'sokSpelare',
+    'minaBolag', 'egetBevis', 'hittaKonto', 'kontonamn', 'kravOmlast', 'lasEgenProfil', 'lasOmAktor', 'lasScoutkonton', 'provaSpelartilltrade',
+    'sokSpelare',
   ],
   'är journalen, en lista eller en felklass': ['BORTTAGNING_BEHALLER', 'BolagsFel', 'JOURNALHANDLINGAR', 'KontoFel', 'skrivJournal'],
   'är skyddet, appen eller svaret': ['filsvar', 'oppen', 'provaSida', 'skapaApp', 'skapaMejl', 'skyddad', 'svar'],

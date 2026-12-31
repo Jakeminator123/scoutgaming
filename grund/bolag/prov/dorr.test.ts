@@ -14,7 +14,7 @@ test('huvuddörren släpper ut exakt de här namnen, och aldrig taBortBolag', ()
   assert.deepEqual(namnen(huvud), [
     'BORTTAGNING_BEHALLER', 'BolagsFel', 'JOURNALHANDLINGAR', 'andraBolag', 'bjudIn', 'bolagBakom', 'bytMedlemsroll',
     'hittaBolag', 'kravBehorighet', 'lasBolag', 'lasBolagDelat', 'lasBolagEnsam', 'lasBolagen', 'lasJournal', 'lasTeam',
-    'minaBolag', 'sattBolagslage', 'sattMedlemslage', 'skapaBolag', 'skrivJournal', 'valjLosenord',
+    'minaBolag', 'provaSpelartilltrade', 'sattBolagslage', 'sattMedlemslage', 'skapaBolag', 'skrivJournal', 'valjLosenord',
   ]);
 });
 
