@@ -1,5 +1,5 @@
 // Profilen utan webbläsare: vad som skickas, vad svaret betyder och vem som kommer tillbaka hit efter inloggningen.
-// Rutten mot en databas prövas i prov/klick/startat/sidan/uppgifterna.test.ts, och sidan i en webbläsare i start.test.ts.
+// Rutten mot en databas prövas i prov/klick/startat/sidan/uppgifterna.test.ts, och sidan i en webbläsare i spelaren.test.ts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

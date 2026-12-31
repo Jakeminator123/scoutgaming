@@ -149,7 +149,7 @@ För studions finlir. Spelarens sidor behöver den inte.
 - `three` och `@types/three` har alltid samma version. Höj dem tillsammans, i en egen PR.
 - Versionen är 0.180.0, samma som dockan, riggen och den grå studion är byggda med. En nyare version kan ändra ljus, färg och skuggor, så jämför bilden före och efter.
 - `meshoptimizer` packar upp det lätta bordet och den lätta dockan. Importera avkodaren ur `meshoptimizer/decoder`, så att packaren inte följer med till spelaren.
-- `@gltf-transform/*` och `sharp` är till för verktygen som gör dockan lätt och är utvecklingsberoenden. Använd dem aldrig i scenens kod. De flyttar till `innehall/dockor` när `latt.ts` skrivs där. Ta då bort raderna här, om inget prov här använder dem.
+- Verktygen som gör dockan lätt (`@gltf-transform/*` och `sharp`) ligger i `innehall/dockor`. Scenens kod använder dem aldrig.
 
 ## Prov
 

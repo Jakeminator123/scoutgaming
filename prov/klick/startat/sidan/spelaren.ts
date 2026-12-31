@@ -1,4 +1,4 @@
-// Hjälpen till klickprovet av spelarens egna sidor i start.test.ts. Filen har inga egna prov. Kräver en spelare hos Provbolaget
+// Hjälpen till klickprovet av spelarens egna sidor i spelaren.test.ts. Filen har inga egna prov. Kräver en spelare hos Provbolaget
 // som har vunnit en enda hand, med 50 kronor i insats.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';

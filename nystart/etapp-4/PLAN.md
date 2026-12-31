@@ -75,7 +75,7 @@ Det här har ett bygge eller en granskning lämnat till ett senare steg. Varje r
 | Steg 4 konton | Etapp 5 | En rutt som skickar mejl efter commit fångar själv ett fel och svarar att ändringen är sparad. Annars blir svaret 503 fast ändringen finns. |
 | Steg 4 konton | Steg 6 | `lasOmAktor` anropas inte efter en sparpunkt som kan rullas tillbaka. |
 | Steg 4 konton | Steg 7 | Utgångna rader i `identity.sessions` städas. |
-| Steg 5 filer | PR:en med `@vercel/blob` | Översättningen till `BlobKlient` har fasta inställningar. De står i `steg-5-filer/del-lagret.json`. |
+| Steg 5 filer | PR:en med `@vercel/blob` | Översättningen till `BlobKlient` har fasta inställningar: `addRandomSuffix: false`, `allowOverwrite: false` och `cacheControlMaxAge: 60` i `put`, och `useCache: false` i `get`. Den ger `null` när `head` kastar för att filen saknas, och en `get` med annan status än 200 kastar. |
 | Steg 5 filer | Etapp 5 | `lamnaUt` jämför webbläsarens ursprung med adressen i begäran. Bakom en omskrivning ger rutten en `Request` med den yttre adressen, annars blir svaret 403. |
 | Steg 5 filer | Etapp 6 steg 3 | En fil som laddades upp men aldrig registrerades syns bara i `studio.upload_permits`. Raderingen av en person läser också de raderna, och det behöver en ny funktion i dörren. Ett tillstånd som gavs före raderingen väntas in eller nekas. |
 | Steg 5 publicering | Steg 6 | Publiceringens typer ligger lokalt i spelbordet och byts mot importer ur `@scout/grund-publicering`. |
