@@ -1,11 +1,11 @@
 # Dockorna
 
-Dealern läggs in här. Dockans 3D-fil görs lätt nog för en telefon, och hela vägen från rörelse till bakad fil provas.
+Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil görs lätt nog för en telefon, och hela vägen från rörelse till bakad fil provas.
 
 | Fil | Gör |
 |---|---|
 | `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typen `Dealer` och `provaDealer`. Får läsas av webbläsaren |
-| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, som rollen `studio`. Når aldrig webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningen `dockanKlar`. Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem |
 
@@ -14,7 +14,25 @@ Dealern läggs in här. Dockans 3D-fil görs lätt nog för en telefon, och hela
 - **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person än: `person` är alltid `null` tills samtycket går att pröva.
 - **`slug` räknas ur id:t,** aldrig ur namnet. Den går inte att ändra och står kvar när en person raderas.
 - **Samma id och slag en gång till ger `fanns`,** också när studion har bytt namnet. Ett annat slag ger felet `inaktuell`, och en brist ger `ogiltigt`.
-- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts`, hos den som anropar. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, hos den som anropar. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
+
+## Dockans version och bakningen
+
+| Anrop | Gör |
+|---|---|
+| `sparaDockversion` | En version av dockan: riggen, den tunga källan, de två lätta filerna och måtten ur bakningen (`Bakrad`). Den väntar alltid på granskning |
+| `sparaBakning` | En hel bakning av versionen, med alla rörelser i ett steg |
+| `godkannDockversion` | Godkänner en version som väntar, och gör dealern klar (`ready`) |
+| `dockanKlar` | Är versionen godkänd, och finns bakningen? Säger inget om filerna eller täckningen. Det prövar `provaScen` |
+
+- **Den som anropar äger transaktionen** och rullar tillbaka allt vid ett fel.
+- Samma innehåll en gång till ger `fanns`. Annat innehåll på samma nummer ger `inaktuell` (409), också en rörelse till i en bakning: den får ett nytt nummer. Fel form ger `ogiltigt` (422), och något som inte finns `saknas` (404).
+- **Alla tre skrivningarna tar personens lås delat, om dealern har en, och sedan dealerns ensamt.** Så hinner ingen spara samma nummer emellan, och den som lägger ut en scen väntar. Tar den som anropar bolagens lås ska det ske före. En person som raderas och en filmdealer ger `ogiltigt`.
+- Dockans filer ska ha slaget `dockor` och de bakade `rorelser`, och de låses innan raden skrivs. En fil som är begärd bort ger `saknas`.
+- **En källa får aldrig också vara en lätt fil,** i någon version av någon docka. Databasens vy döljer varje källa för spelaren, så dockan hade försvunnit, även i scener som redan är låsta.
+- Ett godkännande till ändrar varken vem eller när. En underkänd version och en dealer som är tagen ur bruk ger `inaktuell`: gör en ny version.
+- En transaktion skriver schemats rader före bakningen och scenen sist. Det är databasens låsordning.
+- `Bakrad` läses bara som typ ur riggen, så att three aldrig följer med hit.
 
 ## Gränserna
 

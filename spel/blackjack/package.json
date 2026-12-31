@@ -29,6 +29,7 @@
     "@scout/grund-databas": "*",
     "@scout/grund-publicering": "*",
     "@scout/innehall-rorelser": "0.0.0",
+    "@scout/innehall-rorelsescheman": "0.0.0",
     "@scout/prov-databas": "*",
     "@scout/prov-fixtur": "*",
     "@scout/spel-blackjack-klient": "0.0.0"

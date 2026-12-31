@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Databaspool, type Rad, SakertFel, transaktion } from '@scout/grund-databas';
 import { MATT } from '@scout/innehall-bord/matt';
+import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { ID } from '@scout/prov-fixtur';
 import { provaScen } from '../kontroll.ts';
 import { frysDocka, lasScenunderlag, lasScenval } from '../lagring.ts';
@@ -14,7 +16,9 @@ import {
 const { scen1 } = ID.scener;
 const SCEN = nyttId(1301);
 const FORM_2 = 'form-2';
-const KRAV = { handlingar: ['ge-kort'], tider: { insatsMs: 15_000, beslutMs: 15_000, ledMs: 0, kortMs: 500 } };
+/** Fixturens schema har vila och ett enda kort, så täckningen av korten provas för sig. */
+const KRAV = { handlingar: ['vila'], tider: { insatsMs: 15_000, beslutMs: 15_000, ledMs: 0, kortMs: 500 } };
+const medKrav = (...handlingar: readonly string[]) => ({ ...KRAV, handlingar });
 const FARG = { slag: 'farg', farg: '#00b140' };
 
 const las = (pool: Databaspool, version: number, valtBord: string | null = null, sceneId = SCEN) =>
@@ -203,8 +207,12 @@ const medDocka = (d: Delar, dealer_id: string, dealer_version: number, andrat: R
   dealer_id, dealer_version, table_design_id: d.bord, background_id: d.bakgrund, shoe_id: d.sko, discard_id: d.slask, chair_asset_id: null,
   still_asset_id: null, ...andrat,
 });
-const KLARA = [{ handling: 'vila', lage: 'klar' }, { handling: 'ge-kort', lage: 'klar' }];
-const SAKNAR_KORT = 'Dockan saknar en rörelse: ge kort.';
+const [VILA, KORT_1] = [{ handling: 'vila', mal: {} }, { handling: 'ge-kort', mal: { plats: 1, hand: 1, kort: 1 } }];
+const KLARA = [{ ...VILA, lage: 'klar' }, { ...KORT_1, lage: 'klar' }];
+const UPPGIFTER = uppgifter(STANDARD_1);
+/** Korten i standard-1, i schemats ordning. */
+const KORTEN = UPPGIFTER.filter(({ handling }) => handling === 'ge-kort');
+const SAKNAR_VILA = 'Dockan saknar en rörelse: vila.';
 
 test('en hel docka går att lägga ut, och slaget, rätten och båda bordens form kommer ur raderna', async (t) => {
   const { pool, webb, studio } = await medScener(t);
@@ -216,7 +224,7 @@ test('en hel docka går att lägga ut, och slaget, rätten och båda bordens for
     const { scen, ...underlag } = await las(pooler, 1, valt);
     assert.deepEqual(underlag, {
       sceneId: SCEN, version: 1, slag: 'docka', rattighet: 'cleared', bordsform: MATT.form, valtBordsform: FORM_2, raderade: [], privata: [],
-      docka: { godkand: true, rorelser: KLARA }, nyare: null,
+      docka: { godkand: true, rorelser: KLARA, uppgifter: UPPGIFTER }, nyare: null,
     });
     assert.deepEqual((scen as { dealer: unknown }).dealer, {
       slag: 'docka', docka: dealer, version: 2, riggversion: 'rigg-1', fil: '/prov/2000-dator.glb',
@@ -234,7 +242,7 @@ test('en raderad docka, telefondocka eller rörelse nekas', async (t) => {
   const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
   const fall = [
     ['telefon', ['Filen till dockan för telefon är borta.']],
-    ['kort-1', ['Filen till en rörelse är borta.', SAKNAR_KORT]],
+    ['vila', ['Filen till en rörelse är borta.', SAKNAR_VILA]],
     ['dator', ['Filen till dockan är borta.', 'Dealern: dockans fil saknar en adress som går att använda.']],
   ] as const;
   await laggIn(pool, 'studio.scenes', { id: SCEN, label: 'Scen 3', created_by: ID.konton.scout });
@@ -258,8 +266,8 @@ test('en rörelse som inte är bakad, och en docka eller rörelse i det privata 
   const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
   const privat = (vad: string): string => `Filen till ${vad} ligger inte där spelaren kan hämta den.`;
   const fall: readonly (readonly [Parameters<typeof publikDocka>[4], readonly string[], readonly string[]])[] = [
-    [{ bakade: ['vila'] }, [], ['En rörelse är inte gjord för dockan än.', SAKNAR_KORT]],
-    [{ privat: 'kort-1' }, [], [privat('en rörelse'), SAKNAR_KORT]],
+    [{ bakade: ['kort-1'] }, [], ['En rörelse är inte gjord för dockan än.', SAKNAR_VILA]],
+    [{ privat: 'vila' }, [], [privat('en rörelse'), SAKNAR_VILA]],
     [{ privat: 'telefon' }, ['dockan för telefon'], [privat('dockan för telefon')]],
     [{ privat: 'dator' }, ['dockan'], [privat('dockan'), 'Dealern: dockans fil saknar en adress som går att använda.']],
   ];
@@ -288,11 +296,54 @@ test('en bortvald rörelse behöver ingen fil men räknas inte heller, och ett s
   await kopiera(pool, 'studio.motion_schedule_items', `${rader} AND r.action = 'ge-kort'`, { schedule_version: 2, choice: 'bortvald' });
   await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2, { schedule_version: 2 }));
   const underlag = await las(webb, 1);
-  assert.deepEqual(underlag.docka?.rorelser, [{ handling: 'vila', lage: 'klar' }]);
-  assert.deepEqual(provaScen(underlag, KRAV).brister, [SAKNAR_KORT]);
-  assert.equal(provaScen(underlag, { ...KRAV, handlingar: ['vila'] }).godkand, true);
+  assert.deepEqual(underlag.docka?.rorelser, [{ ...VILA, lage: 'klar' }]);
+  assert.deepEqual(provaScen(underlag, medKrav('ge-kort')).brister, [`Dockan saknar ${KORTEN.length} rörelser: ge kort 1 till plats 1, och ${KORTEN.length - 1} till.`]);
+  assert.equal(provaScen(underlag, KRAV).godkand, true);
   await kopieraScen(pool, 2, medDocka(delar, dealer, 2, { schedule_version: 3 }));
-  assert.deepEqual((await provad(webb, 2)).brister, ['Dockan har inga rörelser.', SAKNAR_KORT]);
+  assert.deepEqual((await provad(webb, 2)).brister, ['Dockan har inga rörelser.', SAKNAR_VILA]);
+});
+
+test('täckningen prövas mot varje kort i standard-1, och ett bakat men bortvalt kort räknas inte', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2);
+  await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2));
+  const { schedule_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${scen1}' AND version = 1`);
+  const rader = `r.schedule_id = '${String(schedule_id)}' AND r.schedule_version = 1`;
+  await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(schedule_id)}' AND r.version = 1`, { version: 2 });
+  await kopiera(pool, 'studio.motion_schedule_items', `${rader} AND r.action = 'vila'`, { schedule_version: 2 });
+  await kopiera(pool, 'studio.motion_schedule_items', `${rader} AND r.action = 'ge-kort'`, { schedule_version: 2, choice: 'bortvald' });
+  // Läses innan nästa version finns, för den gör den första inaktuell.
+  const med = await las(webb, 1);
+  await kopieraScen(pool, 2, medDocka(delar, dealer, 2, { schedule_version: 2 }));
+  const utan = await las(webb, 2);
+
+  // Fixturens docka kan ett enda kort. Resten av korten i standard-1 är luckor.
+  const [forst] = KORTEN.filter(({ mal }) => !(mal.plats === 1 && mal.kort === 1));
+  assert.ok(forst?.mal.kort && KORTEN.length > 2);
+  const vart = forst.mal.plats ? `plats ${forst.mal.plats}` : 'dealern';
+  assert.deepEqual(provaScen(med, medKrav('ge-kort')).brister, [`Dockan saknar ${KORTEN.length - 1} rörelser: ge kort ${forst.mal.kort} till ${vart}, och ${KORTEN.length - 2} till.`]);
+  // När bara det kortet behövs räcker det, men inte när det är bortvalt.
+  const baraKortet = (underlag: typeof med) => provaScen({ ...underlag, docka: { ...underlag.docka!, uppgifter: [KORT_1] } }, medKrav('ge-kort')).brister;
+  assert.deepEqual([baraKortet(med), baraKortet(utan)], [[], ['Dockan saknar en rörelse: ge kort 1 till plats 1.']]);
+});
+
+test('rörelsens mål kommer ur schemats rad, och ett tomt fält är inte med', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2);
+  const { schedule_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${scen1}' AND version = 1`);
+  await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(schedule_id)}' AND r.version = 1`, { version: 2 });
+  const malen: readonly (readonly [Rad, object])[] = [
+    [{ seat: 7, hand: 4, card: 11, direction: null }, { plats: 7, hand: 4, kort: 11 }],
+    [{ seat: null, hand: null, card: 3, direction: null }, { kort: 3 }],
+    [{ seat: 2, hand: null, card: null, direction: 'in' }, { plats: 2, riktning: 'in' }],
+  ];
+  for (const [position, [rad]] of malen.entries()) {
+    await kopiera(pool, 'studio.motion_schedule_items', `r.schedule_id = '${String(schedule_id)}' AND r.schedule_version = 1 AND r.action = 'ge-kort'`, { schedule_version: 2, position, ...rad });
+  }
+  await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2, { schedule_version: 2 }));
+  assert.deepEqual((await las(webb, 1)).docka?.rorelser, malen.map(([, mal]) => ({ handling: 'ge-kort', mal, lage: 'klar' })));
 });
 
 test('en docka som väntar på granskning nekas, och räknas som scenens nyare version först när den är godkänd', async (t) => {

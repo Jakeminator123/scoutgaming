@@ -22,6 +22,7 @@
     "sharp": "0.35.6"
   },
   "devDependencies": {
+    "@scout/innehall-rorelsescheman": "0.0.0",
     "@scout/prov-databas": "0.0.0",
     "@scout/prov-fixtur": "0.0.0"
   }

@@ -1,0 +1,55 @@
+{
+  "filer": [
+    "innehall/dockor/lagring.ts",
+    "innehall/dockor/LAS-MIG.md",
+    "innehall/scener/format.ts",
+    "innehall/scener/kontroll.ts",
+    "innehall/scener/lagring.ts",
+    "innehall/scener/ur-rad.ts",
+    "innehall/scener/LAS-MIG.md",
+    "innehall/scener/prov/hjalp.ts",
+    "innehall/scener/prov/kontroll.test.ts",
+    "innehall/scener/prov/underlag.test.ts",
+    "innehall/scener/prov/ur-rad.test.ts",
+    "innehall/scener/prov/hela-vagen.test.ts"
+  ],
+  "prov": {
+    "fall": 185,
+    "grona": 185,
+    "roda": [],
+    "korda": [
+      "npm run typer: grön",
+      "npm run lint: grön",
+      "npm run granser: grön",
+      "npm run form: grön",
+      "node verktyg/repo.ts: grön",
+      "node verktyg/prov.ts innehall/dockor: 18 av 18",
+      "node prov/databas/kor.ts innehall/scener: 116 av 116",
+      "node --test prov/klick/demo.test.ts: 11 av 11",
+      "node prov/databas/kor.ts tjanster/dealerworker/jobb: 40 av 40 (delen scenernas prov, kördes för att de läser dörrarna här)"
+    ],
+    "brutet_med_flit": [
+      "Täckningen bara på namnet: 2 fall i kontroll.test.ts föll. Återställt",
+      "Fel hand i målet ur databasen: provet av målen i underlag.test.ts föll. Återställt",
+      "Spärren mot en källa som också är en lätt fil avstängd: föll i ett tillfälligt prov utanför repot, som inte är incheckat. Återställt"
+    ],
+    "inte_kort": "Hela kontrollen, bygget och prov/klick/startat är inte körda här"
+  },
+  "avvikelser": [
+    "sparaDockversion och sparaBakning tar också dealerns lås ensamt, inte bara godkannDockversion. Annars kan två samtidiga anrop blanda ihop samma bakningsnummer, och ett delat lås som sedan ska bli ensamt i samma transaktion kan låsa fast två i varandra.",
+    "sparaDockversion nekar (ogiltigt) en källa som är en lätt fil i någon version, och tvärtom. Vyn studio.scene_files döljer varje källa, så dockan hade annars släckts i scener som redan är låsta. Planen nämner det inte.",
+    "godkannDockversion ger inaktuell för en underkänd version och för en dealer som är tagen ur bruk. Ett godkännande till ändrar varken vem eller när.",
+    "En person som inte är aktiv, och en filmdealer, ger ogiltigt i alla tre skrivningarna.",
+    "provaScen ger en mening per krävd handling: den första luckan och hur många till. Täckningen ligger inte i scenbrister, så en scen med luckor går att låsa men inte att lägga ut.",
+    "Tre databasfall som prövade bristen på ge-kort prövar nu samma brist på vila, som planen säger. Bristen på kort har egna fall.",
+    "hela-vagen.test.ts godtar nu raderna 'väntar, ...' ur startinnehållet i den andra körningen, eftersom delen scenerna skriver dem. Räkningen av rader i databasen är oförändrad."
+  ],
+  "till_hopsattningen": [
+    "dockscener.test.ts saknar fall för det här i innehall/dockor/lagring.ts. Allt utom de två sista provades grönt i ett tillfälligt prov, men inget av det är incheckat: en källa som är en lätt fil i en annan version och tvärtom (ogiltigt), underkänd version (inaktuell), godkännande två gånger (samma vem och när), okänd rigg och okänd rörelse (saknas), samma rörelse två gånger och tom bakning (ogiltigt), dealer ur bruk (inaktuell), och en dealer med en person som inte är aktiv (ogiltigt).",
+    "Att godkannDockversion och den som lägger ut en scen väntar på varandra är inte provat med två samtidiga transaktioner. innehall/scener/prov/samtidigt.ts har mönstret, men paketet scener har inte dockor bland sina beroenden."
+  ],
+  "till_ledaren": [
+    "krav.tider läses fortfarande inte i provaScen: rollen webb får inte läsa frames och fps i studio.motion_versions. Ska den göra det behövs en rad i rollernas fil.",
+    "En yta som lägger ut en scen med en docka och skickar in alla krävda handlingar får nej tills dockan har en klar rörelse för varje plats och kort i standard-1. Inget i repot gör det än: demospelet visar en stillbild."
+  ]
+}

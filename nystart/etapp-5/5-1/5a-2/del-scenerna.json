@@ -1,0 +1,48 @@
+{
+  "filer": [
+    "tjanster/dealerworker/jobb/startinnehall/dockscener.ts",
+    "tjanster/dealerworker/jobb/startinnehall/id.ts",
+    "tjanster/dealerworker/jobb/startinnehall.ts",
+    "tjanster/dealerworker/jobb/dockscener.test.ts",
+    "tjanster/dealerworker/jobb/startinnehall.test.ts",
+    "tjanster/dealerworker/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 40,
+    "grona": 40,
+    "roda": [],
+    "nya_fall": { "tjanster/dealerworker/jobb/dockscener.test.ts": 12 }
+  },
+  "kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node prov/databas/kor.ts tjanster/dealerworker/jobb: 40 av 40 gröna, kört en gång till sist mot de andra delarnas kod",
+    "Hela npm run kontroll och npm run bygg är inte körda. Proven i prov/klick är inte körda"
+  ],
+  "provat_att_falla": [
+    "Sex ändringar i dockscener.ts, en i taget: fel bord till Brasrummet, dockan prövas inte, ett rum som saknas prövas inte, schemats spärr känns inte igen, en borttagen bild prövas inte och ogiltigt blir ett stopp. Varje ändring fällde det fall som skulle fånga den, och allt är återställt.",
+    "I två av de körningarna föll också fallet med tre låsta scener, fast ändringen inte rörde det. Felet sparades inte, så orsaken är inte fastställd. innehall/scener/kontroll.ts och lagring.ts skrevs av en annan del i samma minuter. Därefter var fallet grönt i sex körningar i rad med oförändrad kod."
+  ],
+  "avvikelser": [
+    "Schemat prövas inte före skrivningen, som uppdraget säger. Det finns ingen dörr som svarar på om det finns, och SQL får inte stå i dealerworkern. Databasens spärr scene_versions_schedule svarar i stället, scenens transaktion rullas tillbaka och raden säger att schemat inte är inlagt. Provet visar att ingen rad blir kvar.",
+    "På den egna datorn har varje scen en egen transaktion, så att en scen som väntar inte stoppar de andra. Med --vard ligger allt i samma transaktion som resten, som förut.",
+    "En scen väntar också när en fil är borta, och när dockan inte är bakad för allt i schemat. Raden säger vilket.",
+    "Tolv fall i stället för planens nio: varje dörr fick ett eget fall, och ändrat innehåll på en låst scen ett eget.",
+    "Rollen dealerworker får enligt rollmatrisen spara en dockversion och en bakning. Fel roll provas därför bara med webb för de två."
+  ],
+  "till_hopsattningen": [
+    "Kör node prov/databas/kor.ts tjanster/dealerworker/jobb en gång till när de andra delarna är helt klara, och titta särskilt på fallet \"tre scener låses med samma docka men var sitt rum och bord\", se provat_att_falla.",
+    "Med --vard skulle ett schema som saknas, när rummen och en godkänd docka redan finns där, fälla hela körningen i stället för att ge en rad: ett fel i en öppen transaktion går inte att fånga. Det kan inte hända i dag, för rummen läggs aldrig in den vägen. En dörr i innehall/rorelsescheman/lagring.ts tar bort fallet: export function schematFinns(db: Las, val: { id: string; version: number }): Promise<boolean>."
+  ],
+  "till_ledaren": [
+    "En ny körning mot molnets databas lägger till noll rader ur 5a-2. Svaret får tre rader till, en per scen: \"väntar, rummet är inte inlagt\". Provet mot en databas som redan finns visar att bara startscenen blir en ny scen.",
+    "Ur 5a-1 läggs exakt tre rader till om de inte redan finns: ledlistans fil i studio.assets, riggen standardrigg-1 i studio.rigs och Standarddealern som utkast i studio.dealers. Värdena står i 5a-1/del-dealern.json.",
+    "De tre scenerna är låsta bara i provet, med en påhittad docka. Ingen riktig databas får dem förrän innehall/rorelser/lagring.ts finns och 5a-3 har lagt in rörelserna, schemat och dockan, och någon har godkänt dockan.",
+    "Scenerna läggs inte heller in i molnet efter 5a-3 med --vard, för rummen saknas där. 5a-3 behöver en väg för rummens bilder till molnet.",
+    "5a-3 läser id:na ur dockscener.ts: DOCKAN (version 1, bakning 1) och SCHEMAT (standard-1, version 1). Används andra nummer väntar scenerna för alltid.",
+    "Delade filer: inga ändrade av den här delen. Startslag i id.ts har fått scen och schema sist, och texten som id:na räknas ur är oförändrad."
+  ]
+}

@@ -209,7 +209,8 @@ const regelprov = {
   granser: { forval: 'casual', minMinor: 100, maxMinor: 50_000, sidoMaxMinor: 5_000, pafyllningMinor: 50_000, markerMinor: [100, 500, 1_000] },
   tider: { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 },
 } as unknown as Regelprov;
-const KRAV = { handlingar: ['ge-kort'], tider: regelprov.tider };
+/** Bara vila: fixturens schema har ett enda kort, och täckningen provas i kontroll.test.ts och underlag.test.ts. */
+const KRAV = { handlingar: ['vila'], tider: regelprov.tider };
 
 /**
  * Så lägger en yta ut en scen: bolagets lås, underlaget under dealerns lås, prövningen och publiceringen, i en transaktion.
