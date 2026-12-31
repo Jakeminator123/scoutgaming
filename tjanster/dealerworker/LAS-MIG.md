@@ -2,7 +2,7 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
 
-Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och två kommandon körs för hand från den egna datorn: bordets fil och startinnehållet, se sist.
+Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
@@ -17,8 +17,9 @@ Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det so
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `skicka`, `hamta` och `radera` |
 | `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med personens ja inkopplat |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
-| `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen och tre låsta scener med en docka |
-| `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na och `rad.ts` raderna som skrivs ut |
+| `jobb/gor-docka.ts` | Gör dockmappen till `--docka` ur basdockans 3D-fil och det uppackade rörelsepaketet: den lätta dockan, en bakad fil för varje av dockans första rader och `docka.json`. Körs för hand på den egna datorn, rör ingen databas och godkänner inget |
+| `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen, dockan med sina rörelser och tre låsta scener med henne |
+| `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na, `rad.ts` raderna som skrivs ut och `lagret.ts` filerna i det publika lagret |
 | `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
 | `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
 
@@ -96,37 +97,61 @@ Det första kommandot skriver `bord.glb` i mappen och säger hur tung den blev. 
 ## Startinnehållet
 
 ```
-node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> --bilder <mapp med rummens bilder>
+node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> --bilder <mapp med rummens bilder> --docka <dockans mapp>
 ```
 
-| Miljövariabel | Är |
+| Flagga eller miljövariabel | Är |
 |---|---|
+| `--bilder` | Mappen med rummens bilder. Utan den saknas rummen |
+| `--docka` | Dockans mapp, som `gor-docka.ts` har gjort. Utan den läggs varken rörelserna, schemat eller dockan in |
+| `--godkann-dockan` | Godkänner dockan i kontots namn. **Skriv den först när någon har tittat på henne** |
 | `SCOUT_STUDIO_ADRESS` | Databasens adress med rollen `studio`. Skrivs aldrig ut |
 | `NODE_EXTRA_CA_CERTS` | Databasens certifikat. Node läser den själv |
-| `SCOUT_RUMSBILDER` | Mappen med rummens bilder, när `--bilder` inte är skrivet. Läses inte med `--vard` |
+| `SCOUT_RUMSBILDER` | Reserv för `--bilder`. Läses inte med `--vard` |
 
 - **Bara den egna datorn,** utom med `--vard`, se nedan. Kommandot nekar en annan värd än `localhost` och `127.0.0.1`, en annan roll än `studio`, `production` och en filmapp i repot.
 - **Svaret är en rad per sak:** *inlagd*, *fanns redan*, *saknas* eller *väntar* med skälet. Ett rum som saknas är inget fel, och resten läggs in.
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
 - **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
-- **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast utan docka, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
-- **De tre scenerna med en docka** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer.
-- **En scen väntar** tills rummet är inlagt, dockan är godkänd och bakad och schemat finns. Raden säger vad som fattas, och inget låses. Resten av startinnehållet läggs in ändå. Kommandot lägger aldrig in dockan, rörelserna eller schemat, och godkänner aldrig en docka. I dag väntar alla tre, för ingen kod sparar en rörelse än.
+- **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast tills dockan är godkänd, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
+- **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer.
+- **En scen väntar** tills rummet är inlagt, dockan är godkänd och bakad och schemat finns. Raden säger vad som fattas, och inget låses. Resten av startinnehållet läggs in ändå.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
-- Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInUtanFiler`, eller i `laggInStartinnehall` om det har filer.
+- Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInUtanFiler`, eller i `laggInMedFiler` om det har filer.
 - Kommandot tilldelar ingen scen och lägger inte ut något spel. Vägen dit provas i `innehall/scener/prov/hela-vagen.test.ts`.
 
-**En databas som redan finns.** Mot molnet kör bara ledaren det, efter ägarens ja. Då kan startscenen läggas in där demokommandot ska köras.
+### Dockan
+
+`dockan.ts` läser mappen: en lätt 3D-fil, en bakad fil per rad i `FORSTA_RADERNA` och `docka.json`.
+
+- **Hela mappen prövas innan något skrivs,** också innan borden läggs in. Varje bakad fil paras med sin rad på handling, mål, ankare med version och antal rutor. En rad utan fil, en fil för mycket, en trasig fil och en fil för en annan docka stoppar kommandot. Meningen säger aldrig ett filnamn.
+- **Rörelserna är paketets** och har ingen dealer. Deras fil är paketets lista i repot, så inget spår ur paketet lämnar datorn. Rättigheten är `unclear` tills studion ändrar den.
+- **Schemat låses aldrig före sin docka.** Rörelserna och schemat är en transaktion, och dockan, hennes bakning och godkännandet nästa.
+- **En fil som är gjord om stoppar kommandot,** när dockan redan är inlagd. Det gäller också en ny lista ur ett nytt paket. En ny docka blir nästa version.
+- **Kommandot ser inte hur dockan ser ut.** Titta därför på henne med provsidan före `--godkann-dockan`. En låst scen går inte att ändra efteråt.
+
+### En databas som redan finns
+
+Mot molnet kör bara ledaren det, efter ägarens ja.
 
 ```
-node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
+node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id> --lager <det publika lagrets värd> --bilder <mapp> --docka <mapp>
 ```
 
-- **Läggs in:** borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in.
-- **Läggs inte in:** rummen och deras bilder. Raderna skulle peka på filer som inte finns där. `--filer` och `--bilder` nekas. Utan rummen väntar också de tre scenerna med en docka: tre rader i svaret, och inga i databasen.
+- **Utan `--lager`** läggs bara det in som inte har någon fil i ett lager: borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in. Så läggs startscenen in där demokommandot ska köras. `--bilder` och `--docka` nekas, och dockan och de tre scenerna väntar.
+- **Med `--lager`** läggs också rummen, dockan och de tre scenerna in. Varje fil läses på sin publika adress och jämförs med den i mappen innan raden skrivs. Saknas den, eller är den en annan, säger raden att den inte finns i lagret än, och ingen rad i databasen pekar på den.
+- **Kommandot laddar aldrig upp något** och behöver ingen nyckel till lagret.
 - **Målet anges två gånger.** `--vard` och `--databas` ska vara exakt de i adressen, och databasen ska själv svara samma namn och rollen `studio`. Annars blir det nej innan något skrivs. Målet är den första raden i svaret.
-- En värd som inte är den egna datorn kräver `sslmode=verify-full`.
+- `--filer` nekas. En värd som inte är den egna datorn kräver `sslmode=verify-full`.
+
+**Vägen till molnet, i fem steg:**
+
+1. Gör dockans mapp: `node tjanster/dealerworker/jobb/gor-docka.ts <basdockans 3D-fil> <mapp med uppackat paket> <dockans mapp> --namnlista <fil utanför Git>`. Välj en ny, tom mapp varje gång. Är slutkoden 1 är något över sin gräns: läs *Över gränsen* innan mappen används.
+2. Titta på henne: `node prov/klick/provsida.ts --docka <dockans mapp>`.
+3. Kör mot en databas på den egna datorn, med `--filer`, `--bilder`, `--docka` och `--godkann-dockan`. Alla tre scenerna ska bli *inlagd*.
+4. Ladda upp allt i `public/` i filmappen till det publika lagret, med samma sökvägar och rätt filtyp. `.gz` är `application/gzip`.
+5. Kör mot databasen som redan finns, med `--lager`, samma två mappar och `--godkann-dockan`. Stanna på samma dator: telefonens bild blir inte alltid likadan med en annan version av bildverktyget.
 
 ## Starta ett program
 

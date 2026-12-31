@@ -7,7 +7,9 @@
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",
     "./lagring": "./lagring.ts",
-    "./latt": "./latt.ts"
+    "./latt": "./latt.ts",
+    "./mapp": "./mapp.ts",
+    "./prova-docka": "./prova-docka.ts"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",

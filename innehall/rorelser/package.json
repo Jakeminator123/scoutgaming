@@ -6,6 +6,7 @@
   "exports": {
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",
+    "./lagring": "./lagring.ts",
     "./harled": "./harled.ts",
     "./paket/format": "./paket/format.ts",
     "./paket/lista": "./paket/lista.ts",
@@ -16,6 +17,8 @@
     "./prov/provspar": "./prov/provspar.ts"
   },
   "dependencies": {
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-filer": "0.0.0",
     "@scout/innehall-bord": "0.0.0"
   }
 }
