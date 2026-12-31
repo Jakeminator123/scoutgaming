@@ -11,9 +11,10 @@ Prov som spelar en hel hand genom hela kedjan: webbens signering, realtidskanale
 | `kedja.ts` | `nyKedja`: tre lyssnare på `127.0.0.1` mot en egen provdatabas med fixturen, och webbläsare som bara känner den publika adressen |
 | `genom-kanalen.test.ts` | Ett kommando i den ena anslutningen syns i den andra, genom alla tre lyssnarna. Sju fall |
 | `delat-bord.test.ts` | Två spelare vid samma bord, från plats till saldo efter avräkningen, och ett skobyte |
-| `klientens-kommandon.test.ts` | Klientens egen kod mot spelservern: åtta fall för kommandona, `@scout/spel-blackjack-klient/kommandon`, och tre som trycker på hela bordet: dubbla och dela, försäkra, sidoinsats |
+| `klientens-kommandon.test.ts` | Klientens egen kod mot spelservern: åtta fall för kommandona, `@scout/spel-blackjack-klient/kommandon`, och fyra som trycker på hela bordet: dubbla och dela, försäkra, sidoinsats, och *Ångra* efter *Rensa* och en omladdning |
 | `fullt-bord.test.ts` | Två spelare fyller bordet, en tredje väntar och får en ruta efter rundan. Ett fall |
 | `historiken.test.ts` | En vunnen och en förlorad hand mot det som sidan Historik läser, med webbens egen fil, spelarens kaka och kedjans klocka |
+| `pausen.test.ts` | Bolaget pausar spelet mitt i en runda och öppnar det igen: nekat val, stängd anslutning, en enda avräkning och ingen ny runda under pausen. Ett fall |
 | `rapporten.test.ts` | En vunnen, en förlorad och en lika hand hos Bolag A och en hand hos Bolag B, mot bolagets rapport, chefens rapport och översikten: samma tal som i `play.settlements` och `play.ledger`. En pågående hand räknas inte |
 | `sparren.test.ts` | En spelare spärras mitt i en hand, och en gång till med bara insatsen lagd: klockan spelar klart, handen avgörs en gång och nya insatser nekas |
 | `stangningen.test.ts` | Chefen pausar spelet, stänger bolaget eller tar bort ett av dem mitt i en given hand: draget nekas, klockan avgör handen en gång, och varken en insats eller en hand håller kontot kvar. Läser bordets rad i databasen, för ingen släpps in för att titta på ett stängt spel |
@@ -48,7 +49,8 @@ Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 | Kommandot väntar längre än klientens gräns | Provet låser spelarens rad i databasen och släpper den efteråt |
 | Två svar i rad försvinner, och spelservern startas om mitt i rundan | `tappa(2)` och `startaSpelservern`. Samma knapp trycks igen hela vägen, också när nästa hand kan spela, och trycket görs om med samma nummer |
 
-Försäkringens belopp står inte i läget. Provet kräver att klientens belopp är exakt den reservation som servern gör.
+- **Försäkringen:** beloppet i frågan räknar klienten själv. Efter svaret står det i spelarens eget läge, `me.insurance`, per ruta. Provet kräver att båda är exakt den reservation som servern gör, och att ingen ram till den andra bär svaret förrän han har svarat. Då står det på handen, i `insured`, för båda.
+- **En omladdning** är `stang()` och ett nytt `oppnaBordet()` med samma webbläsare. Klienten är då ny och minns inget, så det som syns kommer ur läget.
 
 ## Fullt bord
 

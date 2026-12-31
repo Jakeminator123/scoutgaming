@@ -40,7 +40,7 @@ function tomt(p: Person, spel: readonly Spelnamn[]): Record<string, string> {
     [`studio.motions ${p.rorelse}`]: 'label',
     [`studio.motion_versions ${p.rorelse} 1`]: 'remarks',
     [`studio.film_clips ${p.klipp}`]: 'remarks',
-    [`studio.film_dealer_clips ${p.filmdealer} 1 1`]: 'description',
+    [`studio.film_dealer_clips ${p.filmdealer} 1 1`]: 'description mood suffix',
     [`studio.orders ${p.bestallning}`]: 'note',
     ...Object.fromEntries(Object.values(p.scen).map((id) => [`studio.scenes ${id}`, 'draft erased_at label revision status'])),
     ...Object.fromEntries(spel.map((namn) => [`publish.games ${p.spel[namn]}`, 'name revision'])),

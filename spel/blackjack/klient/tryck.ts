@@ -62,8 +62,9 @@ export function konsolen(lage: Bordslage, nu: number, val: Val): Konsolbild {
     rutor,
     marker: ruta === null ? [] : huvudinsats([ruta]),
     drag: knappar.drag,
-    // Läget säger inte om något finns att ångra. Det gör en insats som ligger, och Rensa när det var mitt senaste i fönstret.
-    angra: knappar.angra && (knappar.rensa || val.rensat === windowId),
+    // Servern avgör om något finns att ångra, också när den säger nej. Reserv mot en äldre spelserver, där fältet saknas: en
+    // insats som ligger, eller Rensa när det var mitt senaste i fönstret.
+    angra: knappar.angra && (me.kanAngra ?? (knappar.rensa || val.rensat === windowId)),
     upprepa: knappar.upprepa,
     redo: knappar.redo,
     nasta: knappar.nasta && sitter,

@@ -97,11 +97,22 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual(await vilka(SKRIVA, "(n.nspname, c.relname) = ('studio', 'persons')"), ['studio'], 'Bara studion börjar en radering.');
   assert.deepEqual(await vilka('UPDATE', "(n.nspname, c.relname, a.attname) = ('studio', 'persons', 'erased_at')"), [], 'Ingen roll avslutar den för hand.');
 
-  // Raderingen går inte att ångra och kör med ägarens rätt. Bara arbetaren får köra den, och aldrig den som begär den.
-  const { rows: far } = await pool.query<{ roll: string }>(
-    `SELECT rolname::text AS roll FROM pg_roles WHERE rolname = ANY ($1::text[]) AND has_function_privilege(oid, 'studio.erase_person(uuid, uuid)', 'EXECUTE') ORDER BY 1`,
-    [TJANSTER]);
-  assert.deepEqual(far.map(({ roll }) => roll), ['dealerworker']);
+  assert.deepEqual(await vilka(ALLT, "n.nspname = 'studio' AND c.relname IN ('clip_cards', 'clip_choices')"), ['studio'],
+    'Klippkorten och klippvalen är bara studions.');
+  assert.deepEqual(await vilka('UPDATE', "n.nspname = 'studio' AND c.relname = 'clip_choices' AND a.attname IN ('dealer_id', 'motion_id', 'motion_version', 'clip_id', 'sha256')"),
+    [], 'Valet byter aldrig klipp, avtryck eller dealer.');
+
+  // Två funktioner som kör med ägarens rätt. Raderingen går inte att ångra: bara arbetaren får köra den, och aldrig den som
+  // begär den. Den andra läser bord och rundor åt studion, som inte når play.
+  const farKora = async (funktion: string): Promise<string[]> =>
+    (
+      await pool.query<{ roll: string }>(
+        `SELECT rolname::text AS roll FROM pg_roles WHERE rolname = ANY ($1::text[]) AND has_function_privilege(oid, $2, 'EXECUTE') ORDER BY 1`,
+        [TJANSTER, funktion],
+      )
+    ).rows.map(({ roll }) => roll);
+  assert.deepEqual(await farKora('studio.erase_person(uuid, uuid)'), ['dealerworker']);
+  assert.deepEqual(await farKora('publish.older_versions_in_use(uuid[])'), ['studio']);
 });
 
 test('varje tabell och vy har en rad i matrisen, och matrisen nämner inget som inte finns', async (t) => {

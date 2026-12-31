@@ -1,5 +1,5 @@
 // Vägen från en docka och ett schema till tre låsta scener. Dockan, rörelserna och filerna är påhittade: raderna finns, men
-// ingen fil. Rörelserna läggs in av superanvändaren, eftersom ingen dörr sparar dem än. Allt annat går genom dörrarna.
+// ingen fil. Allt går genom dörrarna. Hela startinnehållet med en bakad docka provas i startdocka.test.ts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { MATT } from '@scout/innehall-bord/matt';
 import { dockanKlar, godkannDockversion, sparaBakning, sparaDockversion } from '@scout/innehall-dockor/lagring';
+import { sparaRorelse } from '@scout/innehall-rorelser/lagring';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { frysSchema } from '@scout/innehall-rorelsescheman/lagring';
 import { provaScen } from '@scout/innehall-scener/kontroll';
@@ -78,23 +79,14 @@ const SCHEMA: Schema = {
   ...SCHEMAT, namn: 'Standard 1', bordsform: MATT.form, tider: { ledMs: TIDER.ledMs, kortMs: TIDER.kortMs }, rader: [vilan, kortet, tillSkon, franSkon],
 };
 
-/** Det som en dörr i innehall/rorelser ska göra: rörelsen, dess version och spårets fil. */
-async function laggInRorelser(pool: Databaspool): Promise<void> {
+/** Rörelserna med var sin fil, som om någon hade ritat dem. */
+async function laggInRorelser(tx: Tx): Promise<void> {
   for (const [nr, { rad: { handling, mal, fran, till: slut, rutor }, rorelse }] of RORELSER.entries()) {
-    const spar = fil(4101 + nr, 'rorelser', 'blob');
-    await pool.query(
-      'INSERT INTO studio.assets (id, kind, store, path, sha256, bytes, content_type) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      [spar.id, spar.slag, spar.store, spar.path, spar.sha256, spar.bytes, spar.contentType],
-    );
-    await pool.query(
-      'INSERT INTO studio.motions (id, slug, label, action, seat, hand, card) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      [rorelse.id, `prov-rorelse-${nr + 1}`, `Provrörelse ${nr + 1}`, handling, mal.plats ?? null, mal.hand ?? null, mal.kort ?? null],
-    );
-    await pool.query(
-      `INSERT INTO studio.motion_versions (motion_id, version, asset_id, fps, frames, start_anchor, start_anchor_version, end_anchor,
-        end_anchor_version, table_shape, source, rights) VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, 'drawn', 'cleared')`,
-      [rorelse.id, spar.id, TAKT, rutor, fran.namn, fran.version, slut.namn, slut.version, MATT.form],
-    );
+    const spar = await registreraFil(tx, fil(4101 + nr, 'rorelser', 'blob'));
+    await sparaRorelse(tx, {
+      ...rorelse, slug: `prov-rorelse-${nr + 1}`, namn: `Provrörelse ${nr + 1}`, filId: spar.id, handling, mal, fran, till: slut,
+      bilderPerSekund: TAKT, rutor, handbyte: null, bordsform: MATT.form, kalla: 'drawn', rattighet: 'cleared',
+    });
   }
 }
 
@@ -122,9 +114,9 @@ async function start(t: TestContext, databas?: Pick<Awaited<ReturnType<typeof ny
   await gor(async (tx) => {
     await laggInBord(tx);
     await laggInDealern(tx);
+    await laggInRorelser(tx);
     for (const en of [DATOR, TELEFON, ...BAKADE]) await registreraFil(tx, en);
   });
-  await laggInRorelser(pool);
   const rum = (nr: number) => gor(async (tx) => {
     const { namn, ursprung, visning } = RUM[nr]!;
     const bild = await registreraFil(tx, fil(4401 + nr, 'bakgrunder'));

@@ -5,6 +5,7 @@ import type { Fragare, Klient } from '@scout/grund-databas';
 import { nyProvdatabas, type Provdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { kopiera } from './hjalp-film.ts';
+import { nyttKort, rorelseval, TOMMA_TEXTER } from './hjalp-klippval.ts';
 import { medOppna, utfall, vantarPa, vantarPaRad } from './hjalp-las.ts';
 import {
   A, B, bild, borjaRadera, laggInPersoner, nyFil, nyttSpel, type Person, type Raderingsrad, radera, skillnad, taBortFilerna,
@@ -14,11 +15,12 @@ const { a: bolagA, b: bolagB, avstangt: nyttBolag, scout } = ID.bolag;
 const KLASS = { bolag: 1, fil: 9, person: 10, dealer: 11 };
 const KLAR: Raderingsrad = { done: true, files_left: 0, permits_left: 0, purchases_left: 0, jobs_left: 0, workdirs_left: 0 };
 
-/** Allt är borta utom raderna, så nästa anrop är det som tömmer. */
-async function redoAttTomma(t: TestContext): Promise<Provdatabas> {
+/** Allt är borta utom raderna, så nästa anrop är det som tömmer. merOmA lägger till rader innan raderingen börjar. */
+async function redoAttTomma(t: TestContext, merOmA?: (admin: Fragare) => Promise<void>): Promise<Provdatabas> {
   const db = await nyProvdatabas(t);
   await laggInFixtur(db.admin);
   await laggInPersoner(db.admin);
+  await merOmA?.(db.admin);
   await borjaRadera(db.admin, A);
   await taBortFilerna(db.admin, A);
   return db;
@@ -138,6 +140,30 @@ test('ett namn som sparas medan raderingen pågår kommer inte tillbaka, vem som
   const { rows } = await db.admin.query(`SELECT d.label, v.remarks FROM studio.dealers d JOIN studio.motions m ON m.dealer_id = d.id
     JOIN studio.motion_versions v ON v.motion_id = m.id WHERE d.id = $1`, [A.dealer]);
   assert.deepEqual(rows, [{ label: 'Raderad dealer', remarks: null }]);
+});
+
+test('en beskrivning på ett klippkort och ett klippval som sparas medan tömningen väntar finns inte kvar efteråt', async (t) => {
+  const db = await redoAttTomma(t, async (admin) => {
+    await nyttKort(admin, A, 401, { description: null, mood: null });
+    await rorelseval(admin, A, 402, TOMMA_TEXTER);
+  });
+  const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
+  const beskriv = (fragare: Fragare, tabell: string, id: string): Promise<unknown> =>
+    fragare.query(`UPDATE studio.${tabell} SET description = $1 WHERE id = $2`, [A.namn, id]);
+  // Raderna är tomma i databasen när tömningen läser dem. Den väntar ändå på var och en.
+  await medOppna([studio, studio, arbetare], async (kortet, valet, tomning) => {
+    await beskriv(kortet!, 'clip_cards', A.id(401));
+    await beskriv(valet!, 'clip_choices', A.id(402));
+    const vantande = radera(tomning!, A);
+    for (const flik of [kortet!, valet!]) {
+      await vantarPaRad(db.admin);
+      await flik.query('COMMIT');
+    }
+    assert.deepEqual(await vantande, KLAR);
+    await tomning!.query('COMMIT');
+  });
+  const { rows } = await db.admin.query('SELECT description FROM studio.clip_cards UNION ALL SELECT description FROM studio.clip_choices');
+  assert.deepEqual(rows, [{ description: null }, { description: null }]);
 });
 
 test('två som knyter samma publika fil till var sin person väntar på varandra, och den andra nekas', async (t) => {

@@ -184,6 +184,24 @@ const forlorarSista = (r: Bord): string[] => sorterade(r.owners).filter((p) => b
 
 /** Spelarna med en hand som ännu inte har svarat på försäkringen. */
 const utanSvar = (r: Bord): string[] => sorterade(handerna(r).map(({ box }) => r.owners[box])).filter((p) => !Object.hasOwn(r.insurance, p));
+/**
+ * Spelarens eget svar medan de andra väntar: beloppen som forsakra reserverade, en per hand, och en tom lista för nej.
+ * Svaret ligger kvar i r.insurance efter frågan, så fasen prövas. Sedan gäller handens insured.
+ */
+function forsakringssvaret(r: Bord, p: string): Bordslage['me']['insurance'] {
+  if (r.roundPhase !== 'insurance' || !Object.hasOwn(r.insurance, p)) return undefined;
+  return r.insurance[p] ? handerFor(r, p).map(({ box, stake }) => ({ box, insats: stake / 2 })) : [];
+}
+
+/**
+ * Har Ångra något att ta tillbaka? Jämför med rutorna spelaren har nu: ett steg som bara rör en ruta som någon annan har
+ * tagit, eller en annans insats, ger inget tillbaka. Säger inget om tiden, pausen eller Redo.
+ */
+const kanAngra = (r: Bord, p: string): boolean =>
+  r.phase === 'bets' && platserFor(r, p).some((i) => {
+    const { main, pp, tp } = r.bets[i]!;
+    return (r.history[p] ?? []).some((steg) => steg[i]!.main !== main || steg[i]!.pp !== pp || steg[i]!.tp !== tp);
+  });
 
 export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000, onlineMs = 15_000, maxLockAttempts = 4 }: {
   store: Bordslager; clock: () => number; random: RandomPort; absentMs?: number; onlineMs?: number; maxLockAttempts?: number;
@@ -1141,7 +1159,8 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
         contract: TABLE_CONTRACT, roomId: bordId, version: rad.version, configVersion: settings.configVersion, windowId: 'unopened', phase: 'bets',
         roundId: null, turnSeq: 0, owners: Array<null>(7).fill(null), seatGen: Array<number>(7).fill(0), bets: tommaInsatser(), deadline: null,
         actionDeadline: null, plan: null, round: null, shoe: null, presentationVer: rad.presentationVer, players: [], serverNow: nu(),
-        me: { id: p, seats: [], memberGen: 0, active: false, ...konto!, insuranceDue: false, lastSettlement: null }, unopened: true, settings,
+        me: { id: p, seats: [], memberGen: 0, active: false, ...konto!, insuranceDue: false, kanAngra: false, lastSettlement: null },
+        unopened: true, settings,
       };
     }
     const { turnSeq, round, shoe } = vyn(r);
@@ -1157,9 +1176,11 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
     if (spelarId !== null) {
       const medlem = medlemmar.find(({ actorId }) => actorId === spelarId);
       const senast = r.lastSettlement[spelarId];
+      const insurance = forsakringssvaret(r, spelarId);
       me = {
         id: spelarId, seats: platserFor(r, spelarId), memberGen: medlem?.memberGen ?? 0, active: medlem?.active ?? false, ...konto!,
-        insuranceDue: r.roundPhase === 'insurance' && utanSvar(r).includes(spelarId),
+        insuranceDue: r.roundPhase === 'insurance' && utanSvar(r).includes(spelarId), kanAngra: kanAngra(r, spelarId),
+        ...(insurance ? { insurance } : {}),
         // Bara spelarens egen rad. En rad som sparades före dealerns kort ger en tom lista.
         lastSettlement: senast
           ? { roundId: senast.roundId, insats: senast.insats, ater: senast.ater, hands: senast.hander, dealer: senast.dealer ?? [] }

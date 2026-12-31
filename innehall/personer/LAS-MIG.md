@@ -5,14 +5,18 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | Dörr | Gör |
 |---|---|
 | `./lagring` | Allt mot databasen. Bara för servern |
-| `./format` | Samtyckets två koder, personens lägen och svaren om en radering. Ren kod |
+| `./format` | Samtyckets två koder, personens lägen, kortet i listan och svaren om en radering. Ren kod |
 | `./kontroll` | Prövar namnet och koderna. Ren kod, också för skärmen |
 | `./fel` | `PersonFel` |
+| `./samtyckestext` | `SAMTYCKESTEXT`: texten i stycken, med sin version. `UTKAST` är början på en version som inte är godkänd. Ren kod |
 
 | Funktion i `./lagring` | Gör | Roll |
 |---|---|---|
+| `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn` och `lage`. Den nyaste först, också de raderade | `studio` |
+| `lasFilensPersonlage(db, filId)` | Läget för den person som filen hör till, också när filen saknar eget märke. `null` när den inte är någons eller inte finns | `studio` |
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
-| `lamnaSamtycke`, `draTillbaka` | Sparar ett ja, eller tar tillbaka `leverantor` | `studio` |
+| `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
+| `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
 | `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person | `studio`, `dealerworker` |
 | `raderingsfoljd` | Läser vad en radering tar, med kvittot | `studio` |
@@ -23,11 +27,27 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 
 Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De läser [filerna](../../grund/filer/LAS-MIG.md) och [kön](../../grund/jobb/LAS-MIG.md).
 
+## Kortet i listan
+
+| `lage` | Betyder |
+|---|---|
+| `samtycke-saknas` | Inget ja till `bygga-och-visa` räknas: inget är lämnat, det är återkallat eller det gäller ett utkast |
+| `bevis-saknas` | Ja:et är lämnat, men bevisfilen saknas eller är på väg bort |
+| `klar` | `kravPerson` ger ett bevis för `bygga` |
+| `raderas`, `raderad` | Personens status. En raderad har `namn: null` |
+
+- Läget räknas bara i `lasPersoner`, ur samma fråga som `kravPerson` (`LAMNADE`). Räkna det aldrig om på skärmen. Ändras vad som krävs för ett ja: ändra där.
+- Kortet är en ögonblicksbild utan lås. Den som sparar något om personen ber ändå om beviset.
+- Namnen är bara för Scouts sidor i vyn Utvecklare. Skriv dem aldrig i en logg, en adress eller ett svar till ett bolag.
+
 ## Samtycket
 
 - `bygga-och-visa` är det första och krävs för allt. `leverantor` gäller material som skickas till en yttre leverantör, och bara så länge det första gäller.
 - Ett ja gäller när det är lämnat, inte är återkallat och har en bevisfil som inte är på väg bort. Utan bevisfil sparas det men ger inget bevis.
 - Bevisfilen är av slaget `personer` och har personens märke. Registreras den i samma transaktion som ja:et: ta `taPersonlas(tx, personId, 'ensamt')` allra först.
+- **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis och kortet säger `samtycke-saknas`. Regeln står i `LAMNADE` i `lagring.ts`.
+- **Texten är ett utkast tills ägaren har godkänt den.** Vid godkännandet får `SAMTYCKESTEXT` en version utan `utkast-`. Efter det ändras texten aldrig under samma version, för raden i databasen bär bara versionen. En ny text får en ny version, och den gamla texten ligger kvar i filen så länge någon har sagt ja till den.
+- **Texten lovar aldrig mer än raderingen gör.** `erase_person` byter namnet på ett annat bolags spel bara när spelet är kryssat, och det står i texten. Ändras raderingen: ändra texten också.
 - `textversion` och `satt` är koder som koden själv har. Skicka aldrig något som någon har skrivit: bara formen prövas.
 - Bara `leverantor` går att ta tillbaka för sig. Att ta tillbaka det första är en radering.
 - **Beviset gäller en person, ett ändamål och en transaktion.** Be om det i samma transaktion som `koa`, och igen i den som sparar resultatet. `kravPerson` ger aldrig ett bevis för att radera.

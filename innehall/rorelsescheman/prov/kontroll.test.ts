@@ -92,11 +92,13 @@ test('saknas pekar ut platsen och kortet, inte bara handlingen', () => {
   assert.deepEqual(saknas(ska, ska), []);
 });
 
-test('en krävd uppgift ska gå att spela från vilan och tillbaka, med schemats egna förval', () => {
+test('det som krävs går att spela från vilan och tillbaka, och det andra kommer hem, med schemats egna förval', () => {
   const ge = (fran: string, till: string, mal: Schemarad['mal'] = KORT): Schemarad => schemarad('ge-kort', fran, till, 9, { mal });
   const [TILL, FRAN, DRAG] = [schemarad('till-skon', VILAN, SKON, 9), schemarad('fran-skon', SKON, VILAN, 9, { kravs: false }), schemarad('dra-kort', SKON, BYTET, 9)];
   const [UT, PLATS, IN] = [schemarad('samla-in', VILAN, 'S1', 9), schemarad('samla-in', 'S1', 'S1', 9, { mal: { plats: 2 } }), schemarad('samla-in', 'S1', VILAN, 9)];
   const HEM = schemarad('hand-hem', 'A3', SKON, 9, { mal: KORT, kravs: false });
+  const fri = (fran: string, till: string, handling = 'titta', mal: Schemarad['mal'] = {}): Schemarad => schemarad(handling, fran, till, 9, { mal, kravs: false });
+  const DELA = fri(VILAN, 'S2', 'dela', { plats: 1, hand: 2 });
   const uppgift = ({ handling, mal }: Schemarad) => ({ handling, mal });
   const hel = [VILA, TILL, FRAN, DRAG, GIV, UT, PLATS, IN];
   const utan = (bort: Schemarad): readonly Schemarad[] => hel.filter((rad) => rad !== bort);
@@ -112,8 +114,14 @@ test('en krävd uppgift ska gå att spela från vilan och tillbaka, med schemats
     'vägen hem är bortvald': [[...utan(FRAN), { ...FRAN, val: 'bortvald' }], [GIV]],
     'vägen hem börjar i en annan version av skon': [[...utan(FRAN), { ...FRAN, fran: { ...FRAN.fran, version: 'en annan' } }], [GIV]],
     'vilan går bara till en annan ställning': [[...utan(VILA), schemarad('vila', VILAN, 'A1.2', 9), schemarad('vila', 'A1.2', VILAN, 9)], [VILA]],
-    'inget börjar i vilan': [[GIV], [GIV]],
-    'det som inte krävs prövas inte': [[...hel, schemarad('titta', 'S2', 'S2', 9, { kravs: false })], []],
+    'inget börjar i vilan': [[GIV, fri(SKON, SKON)], [GIV, fri(SKON, SKON)]],
+    'det som inte krävs kommer hem från skon': [[...hel, fri(VILAN, SKON)], []],
+    'det som inte krävs har ingen väg hem': [[...hel, fri('S2', 'S2')], [fri('S2', 'S2')]],
+    'det som inte krävs går inte att nå, men kommer hem': [[...hel, fri('S2', VILAN)], []],
+    'ett av två förval för samma sak stannar': [[...hel, fri(VILAN, VILAN), fri(VILAN, 'S2')], [fri(VILAN, 'S2')]],
+    'en delning till hand 2 stannar': [[...hel, DELA], [DELA]],
+    'en delning till hand 2 har en egen väg hem': [[...hel, DELA, fri('S2', SKON, 'hand-hem', DELA.mal)], []],
+    'det som inte krävs stannar bara när det är ett förval': [[...hel, { ...fri('S2', 'S2'), val: 'bortvald' }], []],
   };
   for (const [vad, [rader, vantat]] of Object.entries(fall)) {
     const namnen = (alla: readonly { handling: string; mal: object }[]) => new Set(alla.map((en) => JSON.stringify([en.handling, en.mal])));

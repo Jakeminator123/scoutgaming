@@ -22,7 +22,7 @@ const harRattForm = ({ id, version, namn, bordsform, tider, rader }: Schema): bo
   UUID.test(id) && arVersion(version) && text(120)(namn) === null && text(40)(bordsform) === null && arTid(tider.ledMs) && arTid(tider.kortMs) &&
   rader.every(({ rorelse }) => UUID.test(rorelse.id) && arVersion(rorelse.version));
 
-/** Raderna har inga brister, och varje krävd uppgift går att spela från vilan och tillbaka. */
+/** Raderna har inga brister, varje krävd uppgift går att spela från vilan och tillbaka, och allt annat har en väg hem. */
 const garAttSpela = (rader: readonly Schemarad[]): boolean => provaSchema(rader).length === 0 && ospelbara(rader).length === 0;
 
 /** Rörelsernas egna uppgifter, under samma namn som i `somRorelse`. */

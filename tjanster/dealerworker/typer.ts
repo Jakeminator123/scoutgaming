@@ -1,6 +1,6 @@
 // Typerna som dealerworkerns filer delar. En jobbkod skrivs mot Jobbkod och når bara det som står där.
 import type { Databaspool, Lagringskod, Tx } from '@scout/grund-databas';
-import type { PrivatLager } from '@scout/grund-filer';
+import type { PrivatLager, PubliktLager } from '@scout/grund-filer';
 import { FELKODER, type Felkod, type Framsteg, type Hamtat, type Jobblage, type Jobbtyp } from '@scout/grund-jobb/typer';
 
 // Jobbkoden ------------------------------------------------------------------------------------------------------
@@ -73,9 +73,18 @@ export type Mappar = {
   tom(jobbId: string): Promise<boolean>;
   /** Jobben vars mappar ligger kvar på disken. */
   kvar(): Promise<readonly string[]>;
+  /** När städningen senast började. null när det aldrig har hänt, eller när filen är trasig. */
+  senastStadat(): Promise<Date | null>;
+  /** Skriver hela tidpunkten eller ingenting. Går det inte blir det Jobbstopp lagring. */
+  sparaStadat(nu: Date): Promise<void>;
   /** Släpper spärren mot en andra process. */
   slapp(): Promise<void>;
 };
+
+// Städningen ------------------------------------------------------------------------------------------------------
+
+/** Det enda städningen når i fillagret. En begärd fil kan ligga i båda lagren. Jobbkoderna får aldrig det här. */
+export type Stadlager = { readonly privat: Pick<PrivatLager, 'taBort'>; readonly publikt: Pick<PubliktLager, 'taBort'> };
 
 // Loggen ---------------------------------------------------------------------------------------------------------
 
@@ -98,6 +107,12 @@ export const HANDELSER = [
   'mapp_kvar',
   /** Kön gick inte att nå. antal är felen i rad. */
   'ko_fel',
+  /** Dygnets städning är slut. antal är filerna som togs bort. */
+  'stadning_klar',
+  /** Filer som inte gick att ta bort. kod säger varför och antal hur många. De tas nästa dygn. */
+  'stadning_fel',
+  /** Den lokala filklienten mot en databas som inte är på den egna datorn. Då tas inget bort. */
+  'stadning_avstangd',
   /** Ett fel som ingen fångade i processen. */
   'krasch',
   /** Jobbkoden slutade inte när den ombads. Processen avslutas utan att svara för mappen. */
