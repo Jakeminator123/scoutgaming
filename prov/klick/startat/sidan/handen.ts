@@ -1,4 +1,4 @@
-// Hjälpen till klickprovet av den första handen i start.test.ts: tryck och tangenter i konsolen, nätet som bryts, måtten,
+// Hjälpen till klickprovet av den första handen i spelaren.test.ts: tryck och tangenter i konsolen, nätet som bryts, måtten,
 // när utfallet syns och det databasen har sparat. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Databaspool } from '@scout/grund-databas';
