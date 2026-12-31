@@ -1,4 +1,4 @@
-// Öppnar bordet: kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer.
+// Öppnar bordet: kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när läget dröjer.
 import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { type Anslutningsval, skapaAnslutning } from './anslutning.ts';
 import { type Bordsvaljare, type Bordsvisning, skapaBordslage } from './bordslage.ts';
@@ -7,7 +7,7 @@ import { type Kommandolage, skapaSpelaren } from './spela.ts';
 import type { Tryck } from './tryck.ts';
 import { skapaVantan } from './vanta.ts';
 
-/** sen: 30 s utan ett enda läge, visa Ladda om. Försöken fortsätter, och ett sent läge öppnar bordet och tar bort sen. */
+/** sen: 30 s utan läge, från att bordet öppnades eller från avbrottet. Visa Ladda om. Försöken fortsätter, och ett sent läge tar bort sen. */
 export type Oppning = Bordsvisning & { readonly sen: boolean; readonly kommando: Kommandolage };
 /** las ger samma objekt tills läget, sen eller kommando ändras, så att useSyncExternalStore ritar om också när bara en av dem ändras. */
 export type Bordet = Omit<Bordsvaljare, 'las' | 'valjRuta'> & {
@@ -61,11 +61,21 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
     sen = ny;
     saga();
   }
-  const vakt = tid.satt(() => sattSen(true), tidsgransMs);
+  /** Finns medan bordet väntar på ett läge, också när tiden har gått ut. Ett anslutet bord som är tyst har ingen. */
+  let vakt: { timer: unknown } | null = null;
+  /** Ett avbrott till flyttar inte fram tiden: den räknas från att bordet slutade vara färskt. */
+  function vakta(): void {
+    vakt ??= { timer: tid.satt(() => sattSen(true), tidsgransMs) };
+  }
+  function slappVakten(): void {
+    if (vakt) tid.rensa(vakt.timer);
+    vakt = null;
+  }
   function sluta(): void {
-    tid.rensa(vakt);
+    slappVakten();
     sattSen(false);
   }
+  vakta();
   const anslutning = skapaAnslutning({
     ...val,
     vidRam(ram) {
@@ -75,6 +85,8 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       sluta();
     },
     vidStatus(status) {
+      // Före lyssnarna, för en av dem kan stänga bordet.
+      if (status.lage === 'ansluter_igen') vakta();
       bordslage.nyStatus(status);
       // Ett nej har en egen text. Att ladda om hjälper inte.
       if (status.lage !== 'slut') return;
@@ -113,7 +125,7 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       spelaren.stoppa();
       kon.stoppa();
       bordslage.stoppa();
-      tid.rensa(vakt);
+      slappVakten();
     },
   };
 }

@@ -8,12 +8,13 @@ import type { Tryck } from './tryck.ts';
 
 /**
  * ledig: knapparna är öppna. nej är det senaste säkra nejet, med vägen ut när bara en annan sida hjälper.
- * skickar: svaret är på väg, eller så har läget inte hunnit ikapp svaret.
+ * skickar: svaret är på väg, eller så har läget inte hunnit ikapp svaret. osaker finns medan ett osäkert tryck skickas om, tills
+ * servern har svarat. Laddas sidan om då är numret borta.
  * osakert: ingen vet om trycket hände. Bara forsokIgen går, med samma nummer och samma byte.
  */
 export type Kommandolage = Readonly<
   | { lage: 'ledig'; nej: Readonly<{ kod: string; vag: Vag | null }> | null }
-  | { lage: 'skickar'; tryck: Tryck }
+  | { lage: 'skickar'; tryck: Tryck; osaker?: true }
   | { lage: 'osakert'; vag: Vag | null }
 >;
 export type Spelaren = {
@@ -73,7 +74,10 @@ export function skapaSpelaren({ klient, vidAndring, vidJa }: { klient: Kommandok
       case 'ok':
         vantarPa = ikappMed(utfall.resultat);
         vidJa(paborjat.avsikt);
-        return ikapp();
+        ikapp();
+        // Läget dröjer, men svaret är säkert och numret behövs inte längre.
+        if (kommando.lage === 'skickar' && kommando.osaker) byt({ lage: 'skickar', tryck: paborjat.tryck });
+        return;
       case 'nekat': return neka(utfall.kod, vagenUt(utfall.http, utfall.kod));
       case 'osakert':
         osakert = paborjat;
@@ -81,9 +85,9 @@ export function skapaSpelaren({ klient, vidAndring, vidJa }: { klient: Kommandok
       default: return byt(LEDIG); // Inget skickades.
     }
   }
-  function folj(paborjat: Paborjat, svar: () => Promise<Kommandoutfall>): void {
+  function folj(paborjat: Paborjat, svar: () => Promise<Kommandoutfall>, omforsok = false): void {
     // Före anropet: ett andra tryck i samma ögonblick ser att det första är på väg.
-    byt({ lage: 'skickar', tryck: paborjat.tryck });
+    byt({ lage: 'skickar', tryck: paborjat.tryck, ...(omforsok && { osaker: true }) });
     // Klienten kastar bara innan något har skickats, för ett fel i koden. Knapparna får inte låsas av det.
     svar().then((utfall) => klart(paborjat, utfall), () => { if (!stoppad) neka('', null); });
   }
@@ -97,7 +101,7 @@ export function skapaSpelaren({ klient, vidAndring, vidJa }: { klient: Kommandok
     },
     forsokIgen() {
       if (stoppad || kommando.lage !== 'osakert' || !osakert) return;
-      folj(osakert, () => klient.forsokIgen());
+      folj(osakert, () => klient.forsokIgen(), true);
     },
     glomNejet() {
       if (!stoppad && kommando.lage === 'ledig' && kommando.nej) byt(LEDIG);
