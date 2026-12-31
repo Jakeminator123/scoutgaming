@@ -54,6 +54,10 @@ export const nekas = (lofte: Promise<unknown>, kod: string): Promise<void> =>
     return true;
   });
 
+/** Kvittots tre tal: rundan, det som drogs och det som kom tillbaka. Händerna och dealerns kort prövas i kvitto.test.ts. */
+export const kvittotal = (kvitto: Bordslage['me']['lastSettlement']): { roundId: string; insats: number; ater: number } | null =>
+  kvitto && { roundId: kvitto.roundId, insats: kvitto.insats, ater: kvitto.ater };
+
 /** Lägger korten överst i skon, i den ordning de dras. Skobeviset för den skon faller sedan. */
 export function laggOverst(tillstand: Bordstillstand | null | undefined, valorer: readonly Valor[]): void {
   const shoe = tillstand?.game.shoe;

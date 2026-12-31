@@ -9,7 +9,7 @@ import type { RandomPort } from '@scout/grund-slump/kvitto';
 import type { Valor } from '../kontrakt/lage.ts';
 import { skapaKoordinator, TABLE_CONTRACT } from '../spelbord/koordinator.ts';
 import type { Bordstillstand } from '../spelbord/typer.ts';
-import { BORD, kommandoId, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
+import { BORD, kommandoId, kvittotal, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
 
 const { ett, tva, tre, fyra } = SPELARE;
 const forbjudet = (): never => assert.fail('en läsning får inte skriva, slumpa eller läsa mer än den behöver');
@@ -301,12 +301,13 @@ test('läsningen faller efter att kommandot är sparat: anropet faller, pengarna
 /** Spelarens kvitto, avräkningens rad, kedjans rad och händerna i tillståndet säger samma sak. */
 async function kvittotStammer(bord: Provbord, vantat: { insats: number; ater: number }): Promise<void> {
   const { roundId, me } = await bord.lage(ett);
-  assert.deepEqual(me.lastSettlement, { roundId, ...vantat });
+  assert.deepEqual(kvittotal(me.lastSettlement), { roundId, ...vantat });
   const [avrakning] = bord.kontroll.settlements();
   assert.deepEqual([avrakning!.rundaId, avrakning!.insats, avrakning!.ater], [roundId, vantat.insats, vantat.ater]);
   const rad = JSON.parse(bord.kontroll.audit().find(({ type }) => type === 'wallet.settlement')!.payload) as Record<string, unknown>;
   assert.deepEqual([rad.staked, rad.returned, rad.net], [vantat.insats, vantat.ater, vantat.ater - vantat.insats]);
   const { hander } = (await tillstand(bord)).lastSettlement[ett]!;
+  assert.deepEqual(me.lastSettlement!.hands, hander, 'läget visar händerna som sparades');
   assert.equal(hander.reduce((n, h) => n + h.stake + h.pp + h.tp + h.insured, 0), vantat.insats);
   assert.equal(hander.reduce((n, h) => n + h.result! + h.sideReturn, 0), vantat.ater);
   assert.equal(bord.kontroll.balance(ett), 100_000 - vantat.insats + vantat.ater);

@@ -1,7 +1,7 @@
 // Bordets sparade tillstånd och innehållet i en utkorgsrad. Koordinatorn skriver dem, översättaren läser raden.
 import type { OppenHandelse, Spellage as Karnlage } from '../karna/regler.ts';
 import type { Sprak } from '../kontrakt/granser.ts';
-import type { Atgard, Bordshand, Bordsvy, Fas, HandNr, Insats } from '../kontrakt/lage.ts';
+import type { Atgard, Bordshand, Bordsvy, Fas, HandNr, Insats, Kort } from '../kontrakt/lage.ts';
 
 /**
  * Det som sparas i play.tables.state. version, presentationVer och spelversionen står bara i kolumnerna.
@@ -16,7 +16,8 @@ export type Bordstillstand = {
   insurance: Record<string, boolean>; leaving: string[]; boxesAfterRound: Record<string, number[]>; unplayed: Record<string, number[]>;
   lastBets: Record<string, Record<string, Insats>>; waiting: Record<string, number>;
   lastAct: Record<string, { windowId: string; at: number }>;
-  lastSettlement: Record<string, { roundId: string; insats: number; ater: number; hander: readonly Bordshand[] }>;
+  /** Rundan som senast bokfördes för spelaren: det som bokfördes, hans händer och dealerns alla kort. En rad som skrevs före dealer saknar den. */
+  lastSettlement: Record<string, { roundId: string; insats: number; ater: number; hander: readonly Bordshand[]; dealer?: readonly Kort[] }>;
   /** Samma ordning som kärnans hands. */
   handNr: HandNr[];
   game: Karnlage;
