@@ -2,7 +2,8 @@
 //
 // Går att köra i webbläsaren, eftersom studion får räkna i fliken. Därför inga Node-moduler. Spelarens sidor når den aldrig.
 import type { Rorelse, Ruta } from '@scout/innehall-rorelser/format';
-import type { Object3D, SkinnedMesh } from 'three';
+import type { SkinnedMesh } from 'three';
+import { avlasare, lederna, naten } from './avlas.ts';
 import { bakningUr, stallningVid, type Bakning, type Lage, type Stallning } from './bakfil.ts';
 import { dealerstandard } from './figur/armbagslyft.ts';
 import { dealerlage, forScen, fotstod, loadFigure, lyftkurva, planeraSarg, poseOfFrame, type Figure, type FigurePose } from './figur/index.ts';
@@ -142,29 +143,18 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
   const figur = await loadFigure(forScen(docka.fil, true), person ? { person: true, provLangdCm: docka.langdCm } : {});
   const rot = figur.root;
   rot.updateMatrixWorld(true);
-  const nat: SkinnedMesh[] = [];
-  rot.traverse((o) => {
-    if ((o as SkinnedMesh).isSkinnedMesh) nat.push(o as SkinnedMesh);
-  });
-  // Three städar lednamnen. I filen står namnen ur dockans 3D-fil, och roten heter ''.
-  const leder = new Map<string, Object3D>([['', rot]]);
-  for (const led of nat.flatMap(({ skeleton }) => skeleton.bones)) leder.set((led.userData as { name?: string }).name ?? led.name, led);
-  const former = new Map(nat.flatMap((n) => Object.entries(n.morphTargetDictionary ?? {}).map(([form, i]) => [form, () => n.morphTargetInfluences![i]!] as const)));
+  const leder = lederna(figur);
+  const avlast = avlasare(figur);
   const grund = [...leder.values()].map((led) => [led, led.position.clone(), led.quaternion.clone(), led.scale.clone()] as const);
   const hander = handmatare(rot);
   const rad: Bakrad = {
     ...handprofilen(docka.fil),
-    scene_height_mm: Math.round(hojden(nat) * 1000),
+    scene_height_mm: Math.round(hojden(naten(figur)) * 1000),
     footrest_mm: person ? Math.round(fotstod(docka.langdCm) * 10) : 0,
     profile_revision: dealerstandard.revision,
     code_version: KODVERSION,
   };
 
-  const avlast = (kort: Stallning['kort']): Stallning => ({
-    leder: Object.fromEntries([...leder].map(([namn, led]) => [namn, { vridning: led.quaternion.toArray(), lage: led.position.toArray(), skala: led.scale.toArray() }])),
-    kort,
-    former: Object.fromEntries([...former].map(([form, vikt]) => [form, vikt()])),
-  });
   const stall = ({ leder: lagen }: Stallning): void => {
     for (const [namn, { vridning, lage, skala }] of Object.entries(lagen)) {
       const led = leder.get(namn)!;

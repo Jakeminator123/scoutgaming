@@ -78,6 +78,16 @@ export type Uppspelare = {
   ritning(): { readonly trianglar: number; readonly ritanrop: number };
   /** Skon och slasken. `null` tar bort båda. Utan anrop ritas ingen av dem. */
   bytTillbehor(val: Tillbehorsval | null): void;
+  /**
+   * Visar en färdig pose på dockan som står framme, och stannar det hon gör. Korten på bordet ligger kvar, och posens kort syns i
+   * handen med baksidan. Kastar en mening som går att visa, och då är inget ändrat.
+   */
+  visaPose(pose: Pose): void;
+  /**
+   * Var på ytan hennes hand, armbåge eller blickpunkt syns nu. Null utan docka, utan yta, bakom kameran, och för blicken när ingen
+   * pose med en blick visas. `sida` är hennes egen, och null för blicken.
+   */
+  punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -294,3 +304,17 @@ export type Forlopp = {
   readonly rutor: number;
   vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null; readonly lagda: readonly Bordskort[] };
 };
+
+// Posen. Den räknas av den som visar den: scenen når aldrig figurmodellen.
+
+/** En färdig pose, i samma form som en ruta i en bakad fil. */
+export type Pose = {
+  readonly stallning: Stallning;
+  /** Punkten hon ser på, i meter i bordets koordinater. */
+  readonly blick?: Punkt;
+};
+
+export type Posedel = 'hand' | 'armbage' | 'blick';
+
+/** CSS-punkter från ytans övre vänstra hörn. `meter` är en CSS-punkts längd på det avståndet från kameran. */
+export type Skarmpunkt = { readonly x: number; readonly y: number; readonly meter: number };
