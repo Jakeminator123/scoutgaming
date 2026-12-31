@@ -22,6 +22,7 @@ import {
 } from './handen.ts';
 import { provaHelaSpelet } from './hela-spelet.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
+import { provaRapporten } from './rapporten.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
 } from './registreringen.ts';
@@ -335,6 +336,16 @@ test('bryts svaret efter att kontot skapats står det att det kan vara skapat, i
   assert.equal(alla.length, 2);
   assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
 
+  // Efter en omladdning minns sidan inte försöket. Vägen till inloggningen står kvar, nu vid namnet.
+  await sida.reload();
+  await knappen.and(sida.locator(':enabled')).waitFor();
+  await fyllRegistreringen(sida, 'bruten.prov', SVENSKA);
+  await knappen.click();
+  assert.match(await enRad(besked), /Namnet är upptaget\. .*Prova att logga in\./);
+  assert.equal(await sida.getByText('Välj ett annat').count(), 0);
+  assert.equal(alla.length, 3);
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+
   await besked.getByRole('link', { name: 'Logga in' }).click();
   await framme(sida, `/logga-in?${new URLSearchParams({ till: lobbyn })}`);
   // Den som ändå är ny kommer till samma registrering, hos samma bolag.
@@ -371,7 +382,7 @@ test('registreringen ryms på 320 och 390 punkter och med dubbel textstorlek, oc
   await ryms('formuläret');
   await fyllRegistreringen(sida, extra('spelare'), SVENSKA);
   await knappen.click();
-  await sida.getByText('Namnet är upptaget. Välj ett annat.').waitFor();
+  await sida.getByText('Namnet är upptaget. Är kontot redan ditt? Prova att logga in.').waitFor();
   // Den som använder skärmläsare hamnar i fältet som ska ändras.
   await sida.getByLabel(SVENSKA.namn, { exact: true }).and(sida.locator(':focus')).waitFor();
   await ryms('felet');
@@ -742,6 +753,8 @@ test('den som vann handen loggar in till sin historik, byter namn och språk i s
 });
 
 test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i fyra bredder', async (t) => provaHelaSpelet(await iChrome(t), igang, pool));
+
+test('händerna som är spelade ovan har samma tal i bolagets rapport och hos chefen', async (t) => provaRapporten(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

@@ -7,6 +7,9 @@ import type { ReactNode } from 'react';
 import { app, publikAdress } from './miljo.ts';
 import { SIDOR, type Studiovag } from './sidor.ts';
 import { studioadress } from './steg.ts';
+import { publikaHuvuden } from './varden.ts';
+
+export { publikaHuvuden };
 
 type Scout = AktorFor<'scout'>;
 export type Nextsida = () => Promise<ReactNode>;
@@ -63,20 +66,6 @@ function rensad(adress: string, sok: readonly string[]): string {
   const alla = new URLSearchParams(resten.join('?'));
   const kvar = new URLSearchParams(sok.flatMap((namn) => (alla.has(namn) ? [[namn, alla.get(namn)!]] : [])));
   return kvar.size > 0 ? `${vag}?${kvar}` : vag;
-}
-
-/**
- * En ny kopia som säger besökarens adress. Bakom webbens vidareskick är värden studions egen, och den nekar grund/konton.
- * Därför skyddar värdprövningen inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och
- * origin och sec-fetch-*, som aldrig skrivs om.
- */
-export function publikaHuvuden(huvuden: Headers, publik: string): Headers {
-  const { host, protocol } = new URL(publik);
-  const nya = new Headers([...huvuden]);
-  nya.set('host', host);
-  nya.set('x-forwarded-host', host);
-  nya.set('x-forwarded-proto', protocol.slice(0, -1));
-  return nya;
 }
 
 /** Samma namn som i grund/konton/kaka.ts, och prov/sida.test.ts håller ihop dem. */

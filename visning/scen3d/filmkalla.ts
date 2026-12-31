@@ -56,10 +56,11 @@ export function lasPunkter(bild: unknown): ArrayLike<number> {
   return pensel.getImageData(0, 0, bredd, hojd).data;
 }
 
-type Hamta = (adress: string) => Promise<Blob>;
+/** `avbryt` bryts när det sista huvudet som delar hämtningen släpps. En hämtning som inte läser den får gå klart. */
+type Hamta = (adress: string, avbryt: AbortSignal) => Promise<Blob>;
 
-async function hamtaFilm(adress: string): Promise<Blob> {
-  const svar = await fetch(adress);
+async function hamtaFilm(adress: string, avbryt: AbortSignal): Promise<Blob> {
+  const svar = await fetch(adress, { signal: avbryt });
   if (!svar.ok) throw new Error('Filmen gick inte att hämta.');
   return svar.blob();
 }
@@ -101,17 +102,17 @@ function lagra(hamta: () => Promise<Blob>): Lagrad {
 }
 
 /** Hämtade filmer, som adresser i minnet. De delas av huvudena som hämtar på samma sätt, och släpps med det sista av dem. */
-const lagren = new Map<Hamta, { huvuden: number; readonly filmer: Map<string, Lagrad> }>();
+const lagren = new Map<Hamta, { huvuden: number; readonly filmer: Map<string, Lagrad>; readonly avbryt: AbortController }>();
 
 function oppnaLager(hamta: Hamta): { film(adress: string): Promise<string>; slapp(): void } {
-  const lager = lagren.get(hamta) ?? { huvuden: 0, filmer: new Map<string, Lagrad>() };
+  const lager = lagren.get(hamta) ?? { huvuden: 0, filmer: new Map<string, Lagrad>(), avbryt: new AbortController() };
   lagren.set(hamta, lager);
   lager.huvuden++;
   return {
     film(adress) {
       let lagrad = lager.filmer.get(adress);
       if (!lagrad) {
-        lagrad = lagra(() => hamta(adress));
+        lagrad = lagra(() => hamta(adress, lager.avbryt.signal));
         lager.filmer.set(adress, lagrad);
         // En hämtning som gick fel ska gå att göra om.
         lagrad.film.catch(() => lager.filmer.delete(adress));
@@ -122,6 +123,8 @@ function oppnaLager(hamta: Hamta): { film(adress: string): Promise<string>; slap
     slapp() {
       if (--lager.huvuden > 0) return;
       lagren.delete(hamta);
+      // Det som inte är framme behövs inte längre. Ingen väntar på svaret: varje huvud har redan avbrutit sitt.
+      lager.avbryt.abort();
       for (const { film } of lager.filmer.values()) film.then((adress) => URL.revokeObjectURL(adress), () => {});
     },
   };

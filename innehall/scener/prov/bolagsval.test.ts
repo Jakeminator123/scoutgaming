@@ -186,6 +186,24 @@ test('en spärrad dealer är inget val, men dess bakgrund och bord är kvar, uta
   assert.deepEqual(await valen(webb, a), { dealers: [], bakgrunder, bord: bord.map((val) => ({ ...val, bild: null })) });
 });
 
+test('bara en dealer som är ready är ett val: bakgrund och bord är kvar utan bilden av dealern, och en stillbild går', async (t) => {
+  const { pool, webb } = await medScener(t);
+  await laggInFilm(pool, 7);
+  await nyScen(pool, SCEN3, 'scen-3', { ...somFilm(7), ...(await nyttRum(pool, 3)) });
+  await tilldela(pool, avstangt, SCEN3, 1);
+  await nyScen(pool, SCEN4, 'scen-4', SOM_STILLBILD);
+  await tilldela(pool, avstangt, SCEN4, 2);
+  const { bakgrunder, bord } = await vantat(pool, scen1, 1);
+  for (const status of ['draft', 'retired']) {
+    await pool.query('UPDATE studio.dealers SET status = $1', [status]);
+    assert.deepEqual(await valen(webb, a), { dealers: [], bakgrunder, bord: bord.map((val) => ({ ...val, bild: null })) }, status);
+    assert.deepEqual(namnen(await valen(webb, avstangt)), { dealers: ['scen-4'], bakgrunder: ['Rum 3', 'Bakgrund 1'], bord: ['Bord 3', 'Bord 1'] }, status);
+  }
+  await pool.query("UPDATE studio.dealers SET status = 'ready'");
+  assert.deepEqual(await valen(webb, a), await vantat(pool, scen1, 1));
+  assert.deepEqual(namnen(await valen(webb, avstangt)).dealers, ['Filmdealer 1', 'scen-4']);
+});
+
 test('en pensionerad scen ger inga val', async (t) => {
   const { pool, webb } = await medScener(t);
   await tilldela(pool, a, scen2, 1);

@@ -23,6 +23,8 @@
     "@tailwindcss/postcss": "4.3.3",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "@scout/grund-filer": "0.0.0",
+    "@scout/innehall-personer": "0.0.0"
   }
 }

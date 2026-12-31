@@ -56,13 +56,19 @@ test('vid inloggningen ser fel namn och fel lösenord lika ut, och skiljer sig f
 test('vid registreringen har varje kod en mening på båda språken, och de som gäller fälten är kvar som de är', () => {
   for (const sprak of SPRAK) {
     for (const kod of KODER) assert.match(registreringsfel({ kod }, sprak), /^\p{Lu}.{10,}\.$/u, kod);
-    for (const kod of ['upptaget', 'ogiltigt', 'for_manga']) assert.equal(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
+    for (const kod of ['ogiltigt', 'for_manga']) assert.equal(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
     // Den som skapar ett konto har inget att skylla på, och bolaget är inte något hen letar efter.
-    for (const kod of ['nekad', 'lagring', 'saknas', 'okant']) assert.notEqual(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
+    // upptaget: kontot kan vara besökarens eget. De andra sidorna behåller sin mening.
+    for (const kod of ['nekad', 'lagring', 'saknas', 'upptaget', 'okant']) assert.notEqual(registreringsfel({ kod }, sprak), feltext({ kod }, sprak), kod);
     assert.equal(new Set(['nekad', 'saknas', 'okant', 'upptaget', 'ogiltigt'].map((kod) => registreringsfel({ kod }, sprak))).size, 5);
   }
   for (const kod of KODER) assert.notEqual(registreringsfel({ kod }, 'sv'), registreringsfel({ kod }, 'en'), kod);
   assert.match(registreringsfel({ kod: 'for_manga', vanta: 900 }, 'sv'), /ungefär 15 minuter /);
+});
+
+test('ett upptaget namn utanför registreringen ber om ett annat, som förut', () => {
+  assert.equal(feltext({ kod: 'upptaget' }, 'sv'), 'Namnet är upptaget. Välj ett annat.');
+  assert.equal(feltext({ kod: 'upptaget' }, 'en'), 'That name is taken. Choose another one.');
 });
 
 test('ett oklart svar vid registreringen säger att kontot kan finnas, aldrig att det misslyckades', () => {

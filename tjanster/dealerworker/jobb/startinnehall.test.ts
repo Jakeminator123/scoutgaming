@@ -43,8 +43,10 @@ const LITET = await provrum('prov-litet', 'Lilla provrummet', 'png', 64, '#99333
 const TREDJE = await provrum('prov-tredje', 'Tredje provrummet', 'webp', 2048, '#339933');
 const ALLA = [STORT, LITET, TREDJE];
 const UTAN = UTAN_BILD.map(({ namn, skal }) => `${namn}: saknas, ${skal}`);
-/** Provet har varken de tre rummen eller dockan, så scenerna med dockan låses aldrig här. */
-const VANTAR = DOCKSCENER.map(({ namn }) => `Scenen ${namn}: väntar, rummet är inte inlagt`);
+/** Provet har varken de tre rummen eller dockan, så scenerna med dockan låses aldrig här. Det gör de i startdocka.test.ts. */
+const VANTAR = [
+  'Dockan: väntar, den är inte inlagd och godkänd', ...DOCKSCENER.map(({ namn }) => `Scenen ${namn}: väntar, rummet är inte inlagt`),
+];
 
 async function tillfallig(t: TestContext): Promise<string> {
   const mapp = await mkdtemp(join(tmpdir(), 'scout-start-'));
@@ -63,16 +65,17 @@ async function start(t: TestContext, bilderna: readonly Provrum[] = ALLA) {
   const studio = som('studio');
   const kor = (andrat: { bilder?: string | null; rum?: readonly Rum[]; skapadAv?: string } = {}) =>
     laggInStartinnehall({ pool: studio, klient: skapaLokalKlient(filer), bilder, skapadAv: ID.konton.scout, rum: ALLA.map(({ rum }) => rum), ...andrat });
-  /** Raderna om rummen, utan de fasta sakerna först, och rummen utan bild och scenerna sist. */
+  /** Raderna om rummen, utan de fasta sakerna först, och rummen utan bild, dockan och scenerna sist. */
   const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 2 + 1, -(UTAN.length + VANTAR.length));
   return { pool, mapp, bilder, filer, laggBild, kor, rummen };
 }
 
-/** Varje rad i studion som startinnehållet kan röra, och varje fil med sitt avtryck. */
+/** Varje rad i studion, också i tabeller som startinnehållet aldrig ska röra, och varje fil med sitt avtryck. */
 async function allt(pool: Databaspool, filer: string): Promise<{ rader: Record<string, { rad: unknown }[]>; avtryck: string[][] }> {
   const rader: Record<string, { rad: unknown }[]> = {};
-  for (const tabell of ['assets', 'table_designs', 'table_props', 'backgrounds', 'rigs', 'dealers', 'scenes', 'scene_versions']) {
-    rader[tabell] = (await pool.query<{ rad: unknown }>(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows;
+  const { rows: tabeller } = await pool.query<{ namn: string }>(`SELECT tablename AS namn FROM pg_tables WHERE schemaname = 'studio'`);
+  for (const { namn } of tabeller) {
+    rader[namn] = (await pool.query<{ rad: unknown }>(`SELECT to_jsonb(r) AS rad FROM studio.${namn} r ORDER BY to_jsonb(r)::text`)).rows;
   }
   const poster = await readdir(filer, { recursive: true, withFileTypes: true }).catch(() => []);
   const sokvagar = poster.filter((post) => post.isFile()).map((post) => join(post.parentPath, post.name)).sort();
@@ -91,7 +94,8 @@ const bakgrunden = async (pool: Databaspool, { rum }: Provrum) => {
 
 test('id:na är fasta uuid som skiljer på slag och namn', () => {
   assert.equal(fastId('bord', 'grafit'), '795050ef-9b47-8baf-8845-5fcdb1302ef4');
-  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild', 'rigg', 'riggfil', 'dealer', 'scen', 'schema'];
+  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild', 'rigg', 'riggfil', 'dealer', 'scen', 'schema',
+    'rorelse', 'rorelselista', 'docka', 'bakning'];
   const alla = [...RUMMEN.map(({ id }) => id), 'gron', 'studio', 'sko', 'slask'].flatMap((namn) => slag.map((ett) => fastId(ett, namn)));
   assert.equal(new Set(alla).size, alla.length);
   for (const id of alla) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -249,6 +253,8 @@ test('med ett okänt konto läggs inget in', async (t) => {
 // Kommandot ------------------------------------------------------------------------------------------------------
 
 const LOSENORD = 'hemligt-provord';
+/** Ett publikt lager som inte finns. Proven frågar det aldrig. */
+const LAGRET = 'prov.public.blob.vercel-storage.com';
 const adress = (vard: string, roll = 'studio'): string => `postgresql://${roll}:${LOSENORD}@${vard}:1/prov?sslmode=verify-full`;
 
 /** Kör kommandot som en egen process och kräver att inget hemligt syns i svaret. */
@@ -273,6 +279,8 @@ test('kommandot nekar allt utom den egna datorn och en mapp utanför repot', asy
     [/^Skriv: node /, [], miljo],
     [/^Skriv: node /, ['--filer', filer], miljo],
     [/^Skriv: node /, [...ratt, '--annat'], miljo],
+    [/^--lager går bara ihop med --vard och --databas/, [...ratt, '--lager', LAGRET], miljo],
+    [/^--godkann-dockan gäller dockan i mappen efter --docka/, [...ratt, '--godkann-dockan'], miljo],
     [/^Kontots id har fel form/, ['--filer', filer, '--konto', 'scout-admin'], miljo],
     [/^Mappen för filer ligger i repot/, ['--filer', iRepot, '--konto', ID.konton.scout], miljo],
     [/körs aldrig i produktionen/, ratt, { ...miljo, NODE_ENV: 'production' }],
@@ -283,7 +291,7 @@ test('kommandot nekar allt utom den egna datorn och en mapp utanför repot', asy
     [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('127.0.0.1', 'migrator') }],
     [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('localhost', 'webb') }],
     // Alla spärrar är passerade, men ingen databas svarar på port 1.
-    [/^Det gick inte: otillganglig/, ratt, miljo],
+    [/^Det gick inte: otillganglig/, [...ratt, '--docka', mapp, '--godkann-dockan'], miljo],
   ];
   for (const [svar, argument, varden] of fall) {
     const { kod, ut } = kommando(argument, varden);
@@ -344,8 +352,12 @@ test('en databas som redan finns: varje fel i flaggorna eller adressen nekas inn
   const fall: [RegExp, readonly string[], Record<string, string>][] = [
     [/^--vard och --databas anges tillsammans/, ['--vard', '127.0.0.1', ...KONTOT], miljo],
     [/^--vard och --databas anges tillsammans/, ['--databas', 'prov', '--filer', 'filer', ...KONTOT], miljo],
-    [/^--filer och --bilder gäller bara den egna datorn/, [...MALET, ...KONTOT, '--filer', join(tmpdir(), 'filer')], miljo],
-    [/^--filer och --bilder gäller bara den egna datorn/, [...MALET, ...KONTOT, '--bilder', tmpdir()], miljo],
+    [/^--filer gäller bara den egna datorn/, [...MALET, ...KONTOT, '--filer', join(tmpdir(), 'filer')], miljo],
+    [/^--filer gäller bara den egna datorn/, [...MALET, ...KONTOT, '--filer', join(tmpdir(), 'filer'), '--lager', LAGRET], miljo],
+    [/^--bilder och --docka kräver --lager/, [...MALET, ...KONTOT, '--bilder', tmpdir()], miljo],
+    [/^--bilder och --docka kräver --lager/, [...MALET, ...KONTOT, '--docka', tmpdir()], miljo],
+    [/^--godkann-dockan gäller dockan i mappen efter --docka/, [...MALET, ...KONTOT, '--lager', LAGRET, '--godkann-dockan'], miljo],
+    [/^Värden efter --lager är inte ett publikt lager/, [...MALET, ...KONTOT, '--lager', 'lager.example'], miljo],
     [/^Skriv: node /, MALET, miljo],
     [/^Kontots id har fel form/, [...MALET, '--konto', 'scout-admin'], miljo],
     [/körs aldrig i produktionen/, [...MALET, ...KONTOT], { ...miljo, NODE_ENV: 'production' }],
@@ -358,6 +370,7 @@ test('en databas som redan finns: varje fel i flaggorna eller adressen nekas inn
     // Alla spärrar är passerade, men ingen databas svarar på port 1.
     [/^Det gick inte: otillganglig/, annan, { SCOUT_STUDIO_ADRESS: adress('127.0.0.2') }],
     [/^Det gick inte: otillganglig/, [...MALET, ...KONTOT], require('127.0.0.1')],
+    [/^Det gick inte: otillganglig/, [...MALET, ...KONTOT, '--lager', LAGRET, '--bilder', tmpdir()], miljo],
   ];
   for (const [svar, argument, varden] of fall) {
     const { kod, ut } = kommando(argument, varden);

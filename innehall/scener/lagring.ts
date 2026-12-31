@@ -1,17 +1,20 @@
 // Läsningen av scenerna, och skrivningen av en scen med en stillbild eller en docka. Bara för servern. Läsningarna håller sig
-// till de kolumner som rollen webb får läsa. Skrivningen görs av rollen studio.
+// till de kolumner som rollen webb får läsa, utom studions val. Skrivningen görs av rollen studio.
 //
 // Varje svar kommer ur en enda fråga, så att det aldrig blandar två lägen. Filer läses bara genom vyn studio.scene_files: den
-// visar bara det som en låst scenversion får visa, och aldrig ett underlag eller en fil på väg bort.
+// visar bara det som en låst scenversion får visa, och aldrig ett underlag eller en fil på väg bort. Studions val visar också
+// det som ingen scen har än, och läser därför filerna direkt.
 import { type Las, SakertFel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare, lasScenensFiler } from '@scout/grund-filer/pekare';
+import type { Bakgrundsvisning, UtanFiler } from '@scout/innehall-bakgrunder/format';
+import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
-import type { Bolagsval, Bordsscen, Placering, Scenunderlag, Scenval } from './format.ts';
+import type { Bakgrundsval, Bolagsval, Bordsscen, Placering, Scenunderlag, Scenval } from './format.ts';
 import { scenbrister } from './kontroll.ts';
 import {
   bolagsvalUr, scenUr, scenvalUr, underlagUr, type Filadress, type Listrad, type Scenrad, type Underlagsrad, type Valrad,
@@ -19,12 +22,15 @@ import {
 
 export type { Filadress } from './ur-rad.ts';
 
+/** Bordet i tabellen t. */
+const BORDET = "jsonb_build_object('id', t.id, 'namn', t.label, 'form', t.table_shape, 'filt', t.felt, 'tryck', t.print, 'tra', t.surface)";
+
 // Delarna nedan läses alltid tillsammans med studio.scene_versions s, studio.table_designs t och studio.backgrounds b.
 const SCENRAD = `
   s.scene_id, s.version, s.dealer_kind AS slag, s.placement,
   coalesce(s.dealer_id, s.film_dealer_id) AS dealer_id,
   coalesce(s.dealer_version, s.film_dealer_version) AS dealer_version,
-  jsonb_build_object('id', t.id, 'namn', t.label, 'form', t.table_shape, 'filt', t.felt, 'tryck', t.print, 'tra', t.surface) AS bord,
+  ${BORDET} AS bord,
   jsonb_build_object('slag', b.kind, 'farg', b.colour, 'horisont', b.horizon, 'ljusstyrka', b.brightness, 'oskarpa', b.blur,
     'ljus', b.light, 'vridning', b.rotation, 'speglad', b.mirrored) AS bakgrund,
   (SELECT jsonb_build_object('id', p.id, 'namn', p.label, 'slag', p.kind, 'form', p.table_shape)
@@ -109,23 +115,80 @@ export function lasAllaScener(db: Las, adress: Filadress): Promise<readonly Scen
 }
 
 /**
- * Dealers, bakgrunder och bord ur bolagets tilldelade scener. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur
- * sessionen eller spelets version, aldrig ur webbläsaren.
+ * Dealers, bakgrunder och bord ur bolagets tilldelade scener. Bara en dealer med status ready är med, som i publiceringens
+ * dörr. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur sessionen eller spelets version, aldrig ur webbläsaren.
  */
 export async function lasBolagsval(db: Las, operatorId: string, adress: Filadress): Promise<Bolagsval> {
   const { rows } = await db.query<Valrad>(
     `SELECT ${SCENRAD}, ${rattigheten('s')} AS rattighet, n.label AS namn, b.id AS bakgrund_id, b.label AS bakgrundsnamn,
-      (SELECT e.label FROM studio.dealers e WHERE e.id = coalesce(s.dealer_id, s.film_dealer_id)) AS dealernamn
+      e.label AS dealernamn, (e.id IS NULL OR e.status = 'ready') AS dealer_klar
     FROM publish.operator_scenes o
     JOIN studio.scenes n ON n.id = o.scene_id
     JOIN studio.scene_versions s ON s.scene_id = o.scene_id
     JOIN studio.table_designs t ON t.id = s.table_design_id
     JOIN studio.backgrounds b ON b.id = s.background_id
+    LEFT JOIN studio.dealers e ON e.id = coalesce(s.dealer_id, s.film_dealer_id)
     WHERE o.operator_id = $1 AND o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}
     ORDER BY o.granted_at, o.scene_id`,
     [operatorId],
   );
   return bolagsvalUr(rows, adress);
+}
+
+// Studions val ----------------------------------------------------------------------------------------------------------
+
+type Lagerfil = Parameters<Filadress>[0];
+type Studiorad = {
+  bakgrunder: { id: string; namn: string; visning: UtanFiler<Bakgrundsvisning>; stor: Lagerfil | null; telefon: Lagerfil | null }[];
+  bord: { bord: Bord; fil: Lagerfil | null }[];
+  tillbehor: Tillbehor[];
+};
+
+/** Filen bakom en kolumn, eller null när den är på väg bort eller har ett annat slag. */
+const filen = (kolumn: string, slag: string): string => `(
+    SELECT jsonb_build_object('store', a.store, 'path', a.path) FROM studio.assets a
+    WHERE a.id = ${kolumn} AND a.kind = '${slag}' AND a.delete_requested_at IS NULL
+  )`;
+
+type Namngiven = { readonly id: string; readonly namn: string };
+const efterNamn = (a: Namngiven, b: Namngiven): number => a.namn.localeCompare(b.namn, 'sv', { numeric: true }) || (a.id < b.id ? -1 : 1);
+
+/**
+ * Allt som studion kan bygga en scen av, också det som ingen scen har än: bakgrunderna, borden med 3D-filens adress, skorna och
+ * slaskarna, i namnens ordning. En bild som är borta eller saknar adress gör att bakgrunden inte är med. Bara för studion:
+ * rollen webb nekas. Källan, licensen och personen följer aldrig med.
+ */
+export async function lasStudioval(db: Las, adress: Filadress): Promise<{
+  bakgrunder: readonly Bakgrundsval[]; bord: readonly { bord: Bord; fil: string | null }[];
+  skor: readonly Tillbehor[]; slaskar: readonly Tillbehor[];
+}> {
+  const { rows: [rad] } = await db.query<Studiorad>(
+    `SELECT
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'namn', b.label, 'visning', CASE b.kind
+          WHEN 'farg' THEN jsonb_build_object('slag', b.kind, 'farg', b.colour)
+          WHEN 'studio' THEN jsonb_build_object('slag', b.kind)
+          ELSE jsonb_build_object('slag', b.kind, 'horisont', b.horizon, 'ljusstyrka', b.brightness, 'oskarpa', b.blur, 'ljus', b.light)
+            || CASE b.kind WHEN 'rum' THEN jsonb_build_object('vridning', b.rotation, 'speglad', b.mirrored) ELSE '{}' END
+        END, 'stor', ${filen('b.asset_id', 'bakgrunder')}, 'telefon', ${filen('b.mobile_asset_id', 'bakgrunder')})), '[]')
+        FROM studio.backgrounds b) AS bakgrunder,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('bord', ${BORDET}, 'fil', ${filen('t.asset_id', 'bord')})), '[]')
+        FROM studio.table_designs t) AS bord,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'namn', p.label, 'slag', p.kind, 'form', p.table_shape)), '[]')
+        FROM studio.table_props p) AS tillbehor`,
+  );
+  const { bakgrunder, bord, tillbehor } = rad!;
+  const adressTill = (fil: Lagerfil | null): string | null => fil && adress(fil);
+  const avSlaget = (slag: Tillbehor['slag']): readonly Tillbehor[] => tillbehor.filter((ett) => ett.slag === slag).toSorted(efterNamn);
+  return {
+    bakgrunder: bakgrunder.toSorted(efterNamn).flatMap(({ id, namn, visning, stor, telefon }): Bakgrundsval[] => {
+      if (visning.slag === 'farg' || visning.slag === 'studio') return [{ id, namn, bild: null, visning }];
+      const [bild, telefonbild] = [adressTill(stor), adressTill(telefon)];
+      return bild === null ? [] : [{ id, namn, bild: telefonbild ?? bild, visning: { ...visning, bild, telefonbild } }];
+    }),
+    bord: bord.toSorted((a, b) => efterNamn(a.bord, b.bord)).map(({ bord: ett, fil }) => ({ bord: ett, fil: adressTill(fil) })),
+    skor: avSlaget('sko'),
+    slaskar: avSlaget('slask'),
+  };
 }
 
 // Får scenen läggas ut? ------------------------------------------------------------------------------------------------

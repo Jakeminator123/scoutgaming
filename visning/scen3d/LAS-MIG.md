@@ -61,7 +61,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 `film({ led, huvud, kort, klar })` körs efter `klar`. Vänta på `redo` och kör sedan `spela()`. En ny film stänger den förra.
 
 - **Ett led** är en bit av en film, med första och sista rutan. Leden möts i samma bild. Den visas en gång: varje led utom det första börjar i sin andra ruta. Bitar som följer på varandra i samma film skickas som ett led.
-- **`huvud`** skapar det som visar filmen, och körs två gånger. `videohuvud()` är det vanliga. Ett huvud laddar i förväg medan det andra visar. Båda delar det som hämtas. Har en hämtning inte svarat på 10 s börjar en till när filmen behövs igen, och den som svarar först gäller.
+- **`huvud`** skapar det som visar filmen, och körs två gånger. `videohuvud()` är det vanliga. Ett huvud laddar i förväg medan det andra visar. Båda delar det som hämtas. Har en hämtning inte svarat på 10 s börjar en till när filmen behövs igen, och den som svarar först gäller. När det sista huvudet släpps bryts det som ännu hämtas.
 - **`kort(led, ruta)`** svarar med korten för rutan, och de ritas i samma bild som filmen. Skicka samma objekt när inget har ändrats, annars räknas skuggan om för varje ruta. Kortet i handen är filmens, så utelämna det medan hon håller i det.
 - **Filmen ligger över korten**, så att handen täcker dem.
 - **Bytet** går efter filmens egen ruta, aldrig efter klockan. Nästa film ställs fram 0,75 s före skarven, och senast vid ledets sista ruta. Tidigare gav hack i mätningen, så ändra inte det utan att mäta igen.

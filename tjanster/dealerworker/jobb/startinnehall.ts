@@ -1,12 +1,16 @@
-// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen och tre
-// låsta scener med en docka, när dockan är klar.
+// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen, dockan
+// med sina rörelser och tre låsta scener med henne.
 // Går att köra flera gånger.
-//   node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> [--bilder <mapp>]
+//   node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id>
+//     [--bilder <mapp>] [--docka <mapp>] [--godkann-dockan]
 //   node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
+//     [--lager <det publika lagrets värd> [--bilder <mapp>] [--docka <mapp>] [--godkann-dockan]]
 //
-// Den första raden gäller en databas och en filmapp på den egna datorn, aldrig molnet: där skulle rummens rader peka på filer
-// som inte finns. Den andra gäller en databas som redan finns, också i molnet, och lägger bara in
-// det som inte har någon fil i ett lager.
+// Den första gäller en databas och en filmapp på den egna datorn. Den andra gäller en databas som redan finns, också i molnet.
+// Utan --lager lägger den bara in det som inte har någon fil i ett lager. Med --lager läser den varje fil på dess publika
+// adress innan raden skrivs, så att ingen rad pekar på en fil som inte finns. Den laddar aldrig upp något.
+//
+// --godkann-dockan skrivs först när någon har tittat på dockan. Hon godkänns i kontots namn.
 //
 // Adressen står i SCOUT_STUDIO_ADRESS och skrivs aldrig ut. Certifikatet läser Node själv ur NODE_EXTRA_CA_CERTS, och
 // SCOUT_RUMSBILDER är reserv för --bilder.
@@ -22,86 +26,116 @@ import { type Rum, RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { laggInFasta, laggInRummen } from './startinnehall/bakgrunder.ts';
 import { laggInBord } from './startinnehall/bord.ts';
 import { laggInDealern } from './startinnehall/dealern.ts';
+import { dockanUtanMapp, type Dockfiler, laggInDockan, lasDockfiler } from './startinnehall/dockan.ts';
 import { laggInDockscener } from './startinnehall/dockscener.ts';
+import { skapaLaslager } from './startinnehall/lagret.ts';
 import { Stopp } from './startinnehall/rad.ts';
 import { laggInScen } from './startinnehall/scener.ts';
 
-const SA_HAR = 'Skriv: node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> [--bilder <mapp>]\n'
-  + 'En databas som redan finns: node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>';
+const SA_HAR = 'Skriv: node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id>'
+  + ' [--bilder <mapp>] [--docka <mapp>] [--godkann-dockan]\n'
+  + 'En databas som redan finns: node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>'
+  + ' [--lager <det publika lagrets värd>], och efter --lager samma tre val';
 const EGNA_DATORN = ['localhost', '127.0.0.1'];
-/** Tabellerna, scenytan och raderingens spärr. */
-const SCHEMA = [1, 60, 66];
+/** Tabellerna, scenytan, personen och raderingens spärr. */
+const SCHEMA = [1, 60, 62, 66];
 
 /** Det som inte skriver någon fil. Riggens fil ligger redan i repot. */
 const laggInUtanFiler = async (tx: Tx, skapadAv: string): Promise<string[]> =>
   [...(await laggInBord(tx)), ...(await laggInFasta(tx)), ...(await laggInDealern(tx)), ...(await laggInScen(tx, skapadAv))];
 
+/** Mapparna och valet som bara finns ihop med ett lager. Null: ingen mapp är vald. */
+type Medfiler = { bilder?: string | null; docka?: string | null; godkann?: boolean; rum?: readonly Rum[] };
+
+/**
+ * Det som har filer, och sist scenerna, som pekar på allt annat. Rummen, rörelserna, dockan och scenerna har var sin
+ * transaktion, i låsens ordning. Filerna läses och skrivs utanför dem.
+ */
+async function laggInMedFiler({ pool, klient, skapadAv, bilder = null, rum = RUMMEN, godkann = false, dockfiler }: Omit<Medfiler, 'docka'> & {
+  pool: Databaspool; klient: BlobKlient; skapadAv: string; dockfiler: Dockfiler | null;
+}): Promise<string[]> {
+  const rummen = await laggInRummen({ pool, klient, bilder, rum });
+  const dockan = dockfiler ? await laggInDockan({ pool, klient, filer: dockfiler, godkann, skapadAv }) : [await dockanUtanMapp(pool)];
+  return [...rummen, ...dockan, ...(await transaktion(pool, (tx) => laggInDockscener(tx, skapadAv)))];
+}
+
 /** Raderna som kommandot skriver ut. Poolen har rollen studio. */
-export async function laggInStartinnehall(val: {
-  pool: Databaspool;
-  klient: BlobKlient;
-  /** Mappen med rummens bilder, eller null när ingen är vald. */
-  bilder: string | null;
-  skapadAv: string;
-  rum?: readonly Rum[];
-}): Promise<readonly string[]> {
-  const { pool, klient, bilder, skapadAv, rum = RUMMEN } = val;
+export async function laggInStartinnehall(val: Medfiler & { pool: Databaspool; klient: BlobKlient; skapadAv: string }): Promise<readonly string[]> {
+  const { pool, skapadAv, docka = null } = val;
+  // Först av allt: med ett fel i dockans mapp skrivs inget alls.
+  const dockfiler = docka === null ? null : await lasDockfiler(docka);
   // Allt utan filer i en transaktion: med ett okänt konto läggs inget in.
   const fasta = await transaktion(pool, (tx) => laggInUtanFiler(tx, skapadAv));
-  const rummen = await laggInRummen({ pool, klient, bilder, rum });
-  // Sist, för scenerna pekar på rummen.
-  return [...fasta, ...rummen, ...(await transaktion(pool, (tx) => laggInDockscener(tx, skapadAv)))];
+  return [...fasta, ...(await laggInMedFiler({ ...val, dockfiler }))];
 }
 
 /** Det som står efter --vard och --databas. */
 type Mal = { vard: string; databas: string };
 
 /**
- * En databas som redan finns: målet och raderna om det som inte har någon fil i ett lager. Databasen svarar själv på vilken
- * den är och vem som är inloggad, i samma transaktion som raderna skrivs i.
+ * En databas som redan finns: målet och raderna. Databasen svarar själv på vilken den är och vem som är inloggad, i samma
+ * transaktion som de första raderna skrivs i. Utan `lager` läggs bara det in som inte har någon fil i ett lager, och då är allt
+ * en enda transaktion.
  */
-export async function laggInIDatabasen({ pool, mal, skapadAv }: { pool: Databaspool; mal: Mal; skapadAv: string }): Promise<readonly string[]> {
-  return transaktion(pool, async (tx) => {
+export async function laggInIDatabasen(val: Medfiler & {
+  pool: Databaspool; mal: Mal; skapadAv: string; lager?: BlobKlient | null;
+}): Promise<readonly string[]> {
+  const { pool, mal, skapadAv, lager = null, docka = null } = val;
+  const dockfiler = lager === null || docka === null ? null : await lasDockfiler(docka);
+  const rader = await transaktion(pool, async (tx) => {
     if ((await databasensNamn(tx)) !== mal.databas) throw new Stopp('Databasen svarar att den är en annan än den efter --databas. Inget lades in.');
     await kravRoll(tx, 'studio');
     await kravSchema(tx, SCHEMA);
     const fasta = await laggInUtanFiler(tx, skapadAv);
-    // Rummen läggs inte in här, så scenerna med dockan väntar. De prövas i samma transaktion som resten.
-    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta, ...(await laggInDockscener(tx, skapadAv))];
+    const forst = [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta];
+    return lager === null ? [...forst, await dockanUtanMapp(tx), ...(await laggInDockscener(tx, skapadAv))] : forst;
   });
+  return lager === null ? rader : [...rader, ...(await laggInMedFiler({ ...val, klient: lager, dockfiler }))];
 }
 
-type Flaggor = { filer?: string; konto?: string; bilder?: string; vard?: string; databas?: string };
-/** mal är null på den egna datorn, där filerna också läggs in. */
-type Kommandoval = { konto: string; adress: string } & ({ mal: Mal } | { mal: null; filer: string; bilder: string | null });
+const TEXT = { type: 'string' } as const;
+const FLAGGOR = {
+  filer: TEXT, konto: TEXT, bilder: TEXT, docka: TEXT, vard: TEXT, databas: TEXT, lager: TEXT, 'godkann-dockan': { type: 'boolean' },
+} as const;
+type Flaggor = { [namn in Exclude<keyof typeof FLAGGOR, 'godkann-dockan'>]?: string } & { 'godkann-dockan'?: boolean };
+/** mal är null på den egna datorn, där filerna skrivs. */
+type Kommandoval = { konto: string; adress: string; bilder: string | null; docka: string | null; godkann: boolean }
+  & ({ mal: Mal; lager: BlobKlient | null } | { mal: null; filer: string });
 
 /** Prövar allt som går att pröva utan databasen. */
 function lasVal(argument: string[], miljo: NodeJS.ProcessEnv): Kommandoval {
   let varden: Flaggor;
   try {
-    const text = { type: 'string' } as const;
-    varden = parseArgs({ args: argument, options: { filer: text, konto: text, bilder: text, vard: text, databas: text } }).values;
+    varden = parseArgs({ args: argument, options: FLAGGOR }).values;
   } catch {
     throw new Stopp(SA_HAR);
   }
   const mal = lasMal(varden);
-  const { filer = '', konto } = varden;
+  const { filer = '', konto, docka = null, 'godkann-dockan': godkann = false } = varden;
   if (!(mal || filer) || !konto) throw new Stopp(SA_HAR);
+  if (godkann && docka === null) throw new Stopp('--godkann-dockan gäller dockan i mappen efter --docka. Skriv båda.');
   if (miljo['NODE_ENV'] === 'production') throw new Stopp('Kommandot är bara för den egna datorn och körs aldrig i produktionen.');
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(konto)) throw new Stopp('Kontots id har fel form.');
-  const adress = miljo['SCOUT_STUDIO_ADRESS'];
-  if (mal) return { mal, konto, adress: lasAdress(adress, mal) };
+  const adress = lasAdress(miljo['SCOUT_STUDIO_ADRESS'], mal);
+  if (mal) {
+    const lager = varden.lager === undefined ? null : skapaLaslager(varden.lager);
+    return { mal, lager, konto, adress, docka, godkann, bilder: varden.bilder ?? null };
+  }
   const fran = relative(resolve(import.meta.dirname, '../../..'), resolve(filer));
   if (!isAbsolute(fran) && !/^\.\.(?:[\\/]|$)/.test(fran)) throw new Stopp('Mappen för filer ligger i repot. Bilder läggs aldrig i Git. Välj en mapp utanför.');
-  return { mal, filer, konto, bilder: varden.bilder || miljo['SCOUT_RUMSBILDER'] || null, adress: lasAdress(adress, mal) };
+  return { mal, filer, konto, adress, docka, godkann, bilder: varden.bilder || miljo['SCOUT_RUMSBILDER'] || null };
 }
 
 /** Målet anges en gång till bredvid adressen, så att ingen skriver i fel databas av misstag. */
-function lasMal({ vard, databas, filer, bilder }: Flaggor): Mal | null {
-  if (vard === undefined && databas === undefined) return null;
+function lasMal({ vard, databas, filer, bilder, docka, lager }: Flaggor): Mal | null {
+  if (vard === undefined && databas === undefined) {
+    if (lager !== undefined) throw new Stopp('--lager går bara ihop med --vard och --databas. På den egna datorn skrivs filerna i mappen efter --filer.');
+    return null;
+  }
   if (vard === undefined || databas === undefined) throw new Stopp('--vard och --databas anges tillsammans.');
-  if (filer !== undefined || bilder !== undefined) {
-    throw new Stopp('--filer och --bilder gäller bara den egna datorn. I en databas som redan finns läggs inga rum och inga bilder in.');
+  if (filer !== undefined) throw new Stopp('--filer gäller bara den egna datorn. Filerna till en databas som redan finns läses med --lager.');
+  if (lager === undefined && (bilder !== undefined || docka !== undefined)) {
+    throw new Stopp('--bilder och --docka kräver --lager när databasen redan finns. Annars pekar raderna på filer som kanske inte finns.');
   }
   return { vard, databas };
 }
@@ -137,22 +171,21 @@ function felrad(fel: unknown): string {
 }
 
 async function kor(argument: string[], miljo: NodeJS.ProcessEnv): Promise<void> {
-  const val = lasVal(argument, miljo);
-  const { konto: skapadAv, adress } = val;
+  const { adress, konto: skapadAv, ...val } = lasVal(argument, miljo);
   // Ett svar som försvinner på vägen från molnet får inte hänga kommandot.
   const pool = skapaPool({ adress, max: 1, namn: 'scout-startinnehall', ...(val.mal && { svarMs: 60_000 }) });
   try {
-    const rader = val.mal ? await laggInIDatabasen({ pool, mal: val.mal, skapadAv }) : await paEgnaDatorn(pool, val);
+    const rader = val.mal ? await laggInIDatabasen({ ...val, pool, skapadAv }) : await paEgnaDatorn({ ...val, pool, skapadAv });
     for (const rad of rader) console.log(rad);
   } finally {
     await pool.end();
   }
 }
 
-async function paEgnaDatorn(pool: Databaspool, { filer, bilder, konto: skapadAv }: Extract<Kommandoval, { mal: null }>): Promise<readonly string[]> {
+async function paEgnaDatorn({ filer, pool, ...val }: Medfiler & { filer: string; pool: Databaspool; skapadAv: string }): Promise<readonly string[]> {
   const klient = skapaLokalKlient(filer);
   await kravSchema(pool, SCHEMA);
-  return laggInStartinnehall({ pool, klient, bilder, skapadAv });
+  return laggInStartinnehall({ ...val, pool, klient });
 }
 
 if (import.meta.main) {

@@ -13,13 +13,15 @@ type Val = {
   bild?: ReactNode;
   /** En ikon per del, i samma ordning som i texten. */
   ikoner?: readonly ReactNode[];
+  /** Det i steget som redan går att använda, före Förra och Nästa. */
+  children?: ReactNode;
 };
 
 /**
  * Mallen för ett steg som inte är byggt: vad steget består av till vänster, och vad man gör, lämnar in och får till höger.
  * Bara menyn, förra och nästa steg går att trycka på. Leveransen som bygger steget byter ut hela sidan.
  */
-export function Stegsida({ id, aktor, bild, ikoner = [] }: Val) {
+export function Stegsida({ id, aktor, bild, ikoner = [], children }: Val) {
   const text = studio.steg[id];
   return (
     <Skal aktor={aktor} aktuellt={STEG.findIndex((ett) => ett.id === id) + 1}>
@@ -71,6 +73,7 @@ export function Stegsida({ id, aktor, bild, ikoner = [] }: Val) {
             </div>
           </Kort>
         </div>
+        {children}
         <Stegnav id={id} />
       </Sida>
     </Skal>
