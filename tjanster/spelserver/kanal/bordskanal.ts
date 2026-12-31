@@ -3,6 +3,9 @@
 // En notis säger bara att läget kan vara ändrat. Varje anslutning läser då om sitt eget läge, med tillträdet prövat före
 // och efter, så att en notis aldrig bär något till fel spelare. Läget och presentationen läses var för sig. Passar de inte
 // ihop skickas inget: nästa observation kommer efter varvets leverans, och då läses de om.
+//
+// Ett läst par som går att skicka skickas alltid, också när en notis kom under läsningen. Sedan läses det om. Kastades det
+// lästa fick lyssnaren aldrig ett läge när notiserna kom tätare än en läsning tar.
 import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import { WebSocket } from 'ws';
@@ -23,9 +26,11 @@ export type Kanaltider = Readonly<{
   narvaroMs: number;
   /** 262 144 byte som väntar ut. Sedan 1013. */
   vantandeByte: number;
+  /** 2 000 mellan två frågor om spelarens saldo, när andra bord ändras. */
+  saldoMs: number;
 }>;
 const TIDER: Kanaltider = {
-  lasningMs: 4_000, omforsokMs: 250, langsamMs: 1_000, versionsparMs: 10_000, narvaroMs: 10_000, vantandeByte: 262_144,
+  lasningMs: 4_000, omforsokMs: 250, langsamMs: 1_000, versionsparMs: 10_000, narvaroMs: 10_000, vantandeByte: 262_144, saldoMs: 2_000,
 };
 /** En observation som inte har ändrats ger högst en läsning på så här lång tid, medan paret väntar. */
 const SAMMA_OBSERVATION_MS = 1_000;
@@ -40,6 +45,11 @@ export type Bordskanal = {
   sparat(bordId: string, val?: { presentationVer?: number }): void;
   /** utom är ett bord som redan har fått veta det. */
   spelareAndrad(spelare: readonly string[], val?: { utom?: string }): void;
+  /**
+   * Bordet har en ny version, kanske sparad av en annan server. Den säger bara till sina egna lyssnare, så lyssnarna vid
+   * alla andra bord frågar här efter sitt eget saldo och läser om när det inte är det som är skickat.
+   */
+  annatBordAndrat(bordId: string): void;
   observerat(handelse: { bordId: string; version: number; presentationVer: number }): void;
   harLyssnare(bordId: string): boolean;
   readonly antal: number;
@@ -54,6 +64,8 @@ type Portar = {
   galler: (bindning: Bindning, avbryt: AbortSignal) => Promise<void>;
   las: (bindning: Bindning, avbryt: AbortSignal) => Promise<Par>;
   narvarande: (bindning: Bindning) => Promise<void>;
+  /** Spelarens disponibla saldo i hela ören, läst som lägets me.available. */
+  saldo: (bindning: Bindning, avbryt: AbortSignal) => Promise<number>;
 };
 /** Ett nytt fönster ger alltid en ny version av presentationen. Samma version och olika fönster är därför ett fel. */
 const olikaFonster = ({ lage, presentation }: Par): boolean =>
@@ -67,6 +79,7 @@ type Lyssnare = {
   readonly bordId: string;
   readonly spelareId: string;
   lasOm(): void;
+  kollaSaldo(): void;
   sparat(presentationVer: number | undefined): void;
   observerat(version: number, presentationVer: number): void;
   stang(stangning: Stangning): void;
@@ -74,7 +87,7 @@ type Lyssnare = {
 
 /** Lägger anslutningen i oppna och tar bort den när någon av sidorna stänger. */
 function lyssna(
-  oppna: Set<Lyssnare>, ws: WebSocket, bindning: Bindning, anslutning: string, { klocka, logga, galler, las, narvarande }: Portar,
+  oppna: Set<Lyssnare>, ws: WebSocket, bindning: Bindning, anslutning: string, { klocka, logga, galler, las, narvarande, saldo }: Portar,
   tider: Kanaltider,
 ): void {
   const { bordId, aktor } = bindning;
@@ -88,7 +101,8 @@ function lyssna(
   let pagaende: Pagaende | null = null;
   let senasteLasningMs: number | undefined;
   let ramar = 0;
-  let skickad = { version: -1, presentationVer: -1 };
+  /** saldo är me.available i den senaste ramen. */
+  let skickad: { version: number; presentationVer: number; saldo?: number } = { version: -1, presentationVer: -1 };
   /** Den presentation som sparat() har lovat. */
   let lovad = 0;
   let foljd = { version: -1, presentationVer: -1, vid: -Infinity };
@@ -98,13 +112,18 @@ function lyssna(
   let narvarotimer: NodeJS.Timeout | undefined;
   /** Går medan paret väntar på samma version. */
   let partimer: NodeJS.Timeout | undefined;
+  /** En fråga om saldot pågår, eller pausen efter den. */
+  let kollar = false;
+  /** Ett annat bord ändrades under tiden. */
+  let kollaIgen = false;
+  let saldotimer: NodeJS.Timeout | undefined;
 
   // Stängningen ------------------------------------------------------------------------------------------------------
 
   function slapp(): void {
     borta = true;
     ws.off('close', vidStangning);
-    for (const timer of [sessionstimer, narvarotimer, partimer]) clearTimeout(timer);
+    for (const timer of [sessionstimer, narvarotimer, partimer, saldotimer]) clearTimeout(timer);
     for (const styr of avbrytbara) styr.abort();
     oppna.delete(denna);
   }
@@ -213,7 +232,7 @@ function lyssna(
       if (fel) stang(avbrott(1011, 'skickfel'));
     });
     ramar += 1;
-    skickad = { version: lage.version, presentationVer: lage.presentationVer };
+    skickad = { version: lage.version, presentationVer: lage.presentationVer, saldo: lage.me.available };
     if (skickad.presentationVer < lovad) return;
     clearTimeout(partimer);
     partimer = undefined;
@@ -246,12 +265,12 @@ function lyssna(
         pagaende = { steg: 'vantar', sedan: klocka.nu() };
         await new Promise((klar) => setTimeout(klar, tider.omforsokMs));
         pagaende = null;
-      } else if (smutsig) {
-        skriv('omlast');
       } else if (garAttSkicka(par)) {
+        // Också när en notis kom under läsningen. Slingan läser då om direkt efteråt.
         skriv('skickad');
         skicka(par);
       } else {
+        // Gränsen för väntan gäller också under täta notiser: annars hade den aldrig börjat gå.
         skriv('vantar');
         vantaPaPar();
       }
@@ -291,6 +310,35 @@ function lyssna(
     lasOm();
   }
 
+  // Saldot -----------------------------------------------------------------------------------------------------------
+
+  /**
+   * En fråga i taget och högst en per saldoMs. Är saldot ett annat än det skickade läses läget om. Ett fel stänger
+   * ingenting, och frågan ställs då igen efter pausen.
+   */
+  function kollaSaldo(): void {
+    if (borta) return;
+    if (kollar) {
+      kollaIgen = true;
+      return;
+    }
+    kollar = true;
+    // Före den första ramen finns inget att jämföra med, och en läsning som pågår kan ha börjat före ändringen.
+    kollaIgen = skickad.saldo === undefined || laser;
+    void (async () => {
+      try {
+        if (!kollaIgen && (await begransat((avbryt) => saldo(bindning, avbryt))) !== skickad.saldo) lasOm();
+      } catch {
+        kollaIgen = true;
+      }
+      if (borta) return;
+      saldotimer = setTimeout(() => {
+        kollar = false;
+        if (kollaIgen) kollaSaldo();
+      }, tider.saldoMs).unref();
+    })();
+  }
+
   // Närvaron ---------------------------------------------------------------------------------------------------------
 
   /** Nästa läggs först när den förra är klar. Ett missat märke gör bara närvaron äldre, men ett nej stänger. */
@@ -311,6 +359,7 @@ function lyssna(
     bordId,
     spelareId: aktor.kontoId,
     lasOm,
+    kollaSaldo,
     sparat(presentationVer) {
       if (borta) return;
       if (presentationVer === undefined || presentationVer <= skickad.presentationVer) {
@@ -345,6 +394,9 @@ export function skapaBordskanal(portar: Portar, tider: Partial<Kanaltider> = {})
     },
     spelareAndrad(spelare, { utom } = {}) {
       for (const en of oppna) if (en.bordId !== utom && spelare.includes(en.spelareId)) en.lasOm();
+    },
+    annatBordAndrat(bordId) {
+      for (const en of oppna) if (en.bordId !== bordId) en.kollaSaldo();
     },
     observerat({ bordId, version, presentationVer }) {
       for (const en of oppna) if (en.bordId === bordId) en.observerat(version, presentationVer);

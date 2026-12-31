@@ -132,8 +132,12 @@ Saknar en inloggad spelare tillträde till bordet får webbläsaren 101 och seda
 | Byte som väntar ut | 262 144 | 1013 |
 | En läsning | 4 s, och ett försök till efter 250 ms | 1011 |
 | Väntan på samma version av läge och presentation | 10 s | 1011 |
+| Frågor om spelarens saldo, för varje anslutning | En på 2 s | Nästa väntar |
 
 Bara de som är inne räknas, aldrig en nekad eller en som håller på att stängas.
+
+- **Ett läst läge som går att skicka skickas alltid,** också när bordet ändrades under läsningen. Sedan läses det om. Kommer ändringarna tätare än en läsning tar får lyssnaren ändå ett läge för varje läsning, och väntan på samma version har sina 10 sekunder.
+- **Saldot är ett för alla bord.** En annan server säger bara till sina egna lyssnare. När ett bord får en ny version frågar därför varje anslutning vid de andra borden efter sitt saldo, och läser om när det inte är det som skickades. En insats som en annan server sparade syns inom ett varv, 250 ms, och högst 2 sekunder till.
 
 Servern skickar en ping var 25:e sekund och skriver spelarens närvaro var tionde. Den som inte har svarat på en ping när nästa ska gå stängs med 1011, så att en förbindelse som dog utan att stängas inte håller en plats eller en närvaro. En stängd anslutning bryts efter en sekund. En vilande HTTP-förbindelse lever i 120 sekunder, längre än nätet framför håller den.
 

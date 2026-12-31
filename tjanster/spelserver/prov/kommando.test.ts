@@ -49,11 +49,15 @@ function rutten(kommando: Kanaltjanst['kommando'] = async () => svaret(), urspru
 }
 
 const UUID = /^[0-9a-f-]{36}$/;
-/** Felsvaret är exakt koden och begärans id. */
+/** Kontraktets status för koden. undefined: koden står inte i kontraktet. */
+const iKontraktet = (kod: unknown): number | undefined => (typeof kod === 'string' && Object.hasOwn(FELKODER, kod) ? FELKODER[kod as Felkod] : undefined);
+
+/** Felsvaret är exakt koden och begärans id, och koden står i kontraktet med just den statusen. */
 async function nekas(svar: Response, status: number, kod: string): Promise<void> {
   const kropp = await svar.json() as Record<string, unknown>;
   assert.deepEqual([svar.status, Object.keys(kropp), kropp['kod']], [status, ['kod', 'begaran'], kod]);
   assert.match(String(kropp['begaran']), UUID);
+  assert.equal(iKontraktet(kod), status, `${kod} ${status}: koden och statusen är kontraktets`);
 }
 
 // Vägen, värden och inloggningen --------------------------------------------------------------------------------------
@@ -364,6 +368,39 @@ test('ett databasfel när sessionen läses är 503 med en kod ur kontraktet, och
   const bordets = rutten(async () => { throw new TableError('BETTING_CLOSED', 'hemligt'); });
   await urKontraktet(await bordets.verk(begaran()), 409, 'BETTING_CLOSED');
   assert.deepEqual([bordets.anrop.length, bordets.rader], [1, []]);
+});
+
+// Varje väg ut ur rutten som inte är 200. Koderna som kontona och lagringen har för sig själva, som 409 inaktuell, 423 upptaget
+// och 429 for_manga, står inte i kontraktet. Klienten litar bara på ett 4xx vars kod och status är kontraktets.
+test('vad tjänsten och sessionsläsningen än kastar har svaret en kod och en status ur kontraktet', async () => {
+  const kontots = ['felformad', 'ej_inloggad', 'nekad', 'saknas', 'fel_metod', 'inaktuell', 'upptaget', 'sista_admin', 'stangt', 'for_stor', 'fel_typ', 'ogiltigt', 'for_manga', 'lagring'] satisfies KontoFel['kod'][];
+  const lagringens = ['konflikt', 'ogiltig_data', 'upptaget', 'saknar_tabell', 'saknar_schema', 'fel_roll', 'ogiltig_transaktion', 'laseskalering', 'otillganglig'] satisfies Lagringsfel['kod'][];
+  const kastat: unknown[] = [
+    ...kontots.map((kod) => new KontoFel(kod, { vanta: 30 })),
+    ...lagringens.map((kod) => new Lagringsfel(kod)),
+    ...['55P03', '40001', '40P01', '23505', '23503', '23514', '22P02', '42P01', '57P01', '08006'].map((code) => Object.assign(new Error('hemligt'), { code })),
+    ...[409, 422, 423, 429, 500].map((status) => Object.assign(new Error('hemligt'), { kod: 'egen_kod', status })),
+    new Error('hemligt'), 'en text', undefined,
+  ];
+  const provat = new Set<string>();
+  const prova = async (led: string, fel: unknown, verk: (begaran: Request) => Promise<Response>, vantad?: string): Promise<void> => {
+    const svar = await verk(begaran());
+    const kropp = await svar.json() as Record<string, unknown>;
+    const namn = `${led}: ${String((fel as { kod?: unknown } | undefined)?.kod ?? (fel as { code?: unknown } | undefined)?.code ?? fel)}`;
+    assert.deepEqual(Object.keys(kropp), ['kod', 'begaran'], namn);
+    assert.notEqual(svar.status, 200, namn);
+    assert.equal(iKontraktet(kropp['kod']), svar.status, `${namn} gav ${String(kropp['kod'])} ${svar.status}`);
+    assert.equal(svar.headers.has('retry-after'), false, namn);
+    if (vantad) assert.equal(kropp['kod'], vantad, namn);
+    provat.add(String(kropp['kod']));
+  };
+  for (const fel of kastat) {
+    await prova('tjänsten', fel, rutten(async () => { throw fel; }).verk);
+    // Ur sessionens fråga är allt 503: ett 4xx hade sagt att kommandot är nekat.
+    await prova('sessionen', fel, rutten(undefined, PUBLIK, { ...sessionspool(), query: () => Promise.reject(fel) }).verk, 'bordet_otillgangligt');
+  }
+  // Kontots koder som också är kontraktets går fram som de är. Resten blev 503.
+  assert.deepEqual([...provat].sort(), ['bordet_otillgangligt', 'ej_inloggad', 'fel_metod', 'fel_typ', 'felformad', 'for_stor', 'lagring', 'nekad', 'saknas']);
 });
 
 test('ett internt fel ger en loggrad som säger var, aldrig vem eller hur mycket', async () => {
