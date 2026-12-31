@@ -1,7 +1,7 @@
 // Körs före varje sida och rutt. Den svarar aldrig själv: den sätter säkerhetsregeln, tvättar huvuden och skickar vidare.
 // Den läser inte miljo.ts, för då följer databasen med in i varje anrop.
 import { randomBytes } from 'node:crypto';
-import { IngressFel, lasIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
+import { IngressFel, lasIngress, lasLokalIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
 import { csp } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
 import { arStudions } from './adress.ts';
@@ -17,10 +17,18 @@ function tvattade(huvuden: Headers): Headers {
   return rena;
 }
 
+/** Den egna datorn godtas bara när miljön uttryckligen säger det. Läget gissas aldrig ur adresserna. */
+function lasUppgifter(): Ingress | null {
+  if (process.env.INGRESS_LAGE !== 'lokalt') return lasIngress(process.env);
+  // Next kör varje bygge som production, också på den egna datorn, så NODE_ENV säger inget här. Alla andra tecken på molnet prövas.
+  const { NODE_ENV: _miljo, ...resten } = process.env;
+  return lasLokalIngress(resten);
+}
+
 /** null: spelet är inte kopplat, eller fel kopplat. Då går anropet vidare till vår egen 404. */
 function ingress(): Ingress | null {
   try {
-    return lasIngress(process.env);
+    return lasUppgifter();
   } catch (fel) {
     if (!(fel instanceof IngressFel)) throw fel;
     // Bara variabelns namn, aldrig värdet.

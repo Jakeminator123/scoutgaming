@@ -12,7 +12,12 @@ const KOMMANDO = `/api/shared-room/${BORD}/command`;
 const SKOBEVIS = `/api/shared-room/${BORD}/skobevis?sko=${BORD}`;
 const hemlighet = 'prov-'.repeat(8);
 const STUDIO = 'https://studio.example.test';
-const VARIABLER = ['PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'STUDIO_ADRESS'];
+/** Tecknen på att processen går i molnet, samma som i grund/ingress. Datorn som kör provet kan ha egna värden. */
+const MOLNET = [
+  'VERCEL', 'VERCEL_ENV', 'VERCEL_REGION', 'VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_GIT_COMMIT_SHA',
+  'RENDER', 'RENDER_SERVICE_ID', 'RENDER_GIT_COMMIT', 'AWS_LAMBDA_FUNCTION_NAME', 'LAMBDA_TASK_ROOT',
+];
+const VARIABLER = ['PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'STUDIO_ADRESS', 'INGRESS_LAGE', 'NODE_ENV', ...MOLNET];
 const fore = VARIABLER.map((namn) => [namn, process.env[namn]] as const);
 
 const satt = (varden: Readonly<Record<string, string | undefined>>): void => {
@@ -22,6 +27,10 @@ const satt = (varden: Readonly<Record<string, string | undefined>>): void => {
   }
 };
 const kopplad = { PUBLIK_ADRESS: PUBLIK, SPELSERVER_ADRESS: SPEL, INGRESS_HEMLIGHET: hemlighet };
+/** Den egna datorn: webben på localhost och spelservern på 127.0.0.1. */
+const LOKAL_PUBLIK = 'http://localhost:4720';
+const LOKALT_SPEL = 'http://127.0.0.1:4721';
+const lokalt = { PUBLIK_ADRESS: LOKAL_PUBLIK, SPELSERVER_ADRESS: LOKALT_SPEL, INGRESS_HEMLIGHET: hemlighet, INGRESS_LAGE: 'lokalt' };
 
 beforeEach(() => satt(Object.fromEntries(VARIABLER.map((namn) => [namn, undefined]))));
 afterEach(() => {
@@ -29,8 +38,8 @@ afterEach(() => {
   mock.restoreAll();
 });
 
-const kor = (vag: string, init: { method?: string; headers?: Record<string, string> } = {}): Headers =>
-  proxy(new NextRequest(PUBLIK + vag, init)).headers;
+const kor = (vag: string, init: { method?: string; headers?: Record<string, string> } = {}, bas = PUBLIK): Headers =>
+  proxy(new NextRequest(bas + vag, init)).headers;
 /** Huvudet som sidan, rutten eller spelservern får. */
 const vidare = (svar: Headers, namn: string): string | null => svar.get(`x-middleware-request-${namn}`);
 const nonceUr = (regel: string | null): string | undefined => /'nonce-([^']+)'/.exec(regel ?? '')?.[1];
@@ -136,6 +145,54 @@ test('är spelet inte kopplat går anropet till vår egen 404, och loggen har ba
   satt({ ...kopplad, PUBLIK_ADRESS: 'http://localhost:4440' });
   assert.ok(tillSidan(kor(KOMMANDO, { method: 'POST' })));
   assert.deepEqual(logg.mock.calls[1]?.arguments, ['Spelservern är inte kopplad: ingress_ogiltig PUBLIK_ADRESS']);
+});
+
+test('på den egna datorn går kommando och skobevis signerade till den lokala adressen, också i ett färdigt bygge', () => {
+  for (const NODE_ENV of [undefined, 'development', 'production']) {
+    satt({ ...lokalt, NODE_ENV });
+    for (const [method, vag] of [['POST', KOMMANDO], ['GET', SKOBEVIS]] as const) {
+      const svar = kor(vag, { method, headers: { 'x-scout-hemlighet': 'egen', 'x-forwarded-host': 'annan.example.test', cookie: 'annan=1; __Host-spelare=a' } }, LOKAL_PUBLIK);
+      assert.equal(svar.get('x-middleware-rewrite'), LOKALT_SPEL + vag, NODE_ENV);
+      assert.equal(vidare(svar, 'x-scout-hemlighet'), hemlighet);
+      assert.equal(vidare(svar, 'x-scout-publik-adress'), LOKAL_PUBLIK);
+      assert.equal(vidare(svar, 'x-forwarded-host'), 'localhost:4720');
+      assert.equal(vidare(svar, 'cookie'), '__Host-spelare=a');
+      for (const [namn, varde] of svar) if (namn !== 'x-middleware-request-x-scout-hemlighet') assert.ok(!varde.includes(hemlighet), namn);
+    }
+    const sidan = kor('/chef', {}, LOKAL_PUBLIK);
+    assert.ok(tillSidan(sidan));
+    assert.equal(vidare(sidan, 'x-scout-hemlighet'), null);
+  }
+});
+
+test('i molnet är det lokala läget ett fel, också med rätta adresser, och det vanliga läget är som förut', () => {
+  const logg = mock.method(console, 'error', () => {});
+  for (const namn of MOLNET) {
+    for (const adresser of [lokalt, { ...kopplad, INGRESS_LAGE: 'lokalt' }]) {
+      satt({ ...adresser, NODE_ENV: 'production', [namn]: '1' });
+      const svar = kor(KOMMANDO, { method: 'POST' });
+      assert.ok(tillSidan(svar), namn);
+      assert.equal(vidare(svar, 'x-scout-hemlighet'), null);
+      assert.deepEqual(logg.mock.calls.at(-1)?.arguments, ['Spelservern är inte kopplad: ingress_ogiltig INGRESS_LAGE'], namn);
+    }
+    satt({ ...kopplad, INGRESS_LAGE: undefined });
+    assert.equal(kor(KOMMANDO, { method: 'POST' }).get('x-middleware-rewrite'), SPEL + KOMMANDO, namn);
+    satt({ [namn]: undefined });
+  }
+  assert.equal(logg.mock.callCount(), MOLNET.length * 2);
+});
+
+test('läget gissas aldrig: bara det exakta ordet öppnar för den egna datorn, och en blandning nekas', () => {
+  const logg = mock.method(console, 'error', () => {});
+  const nekas = (varden: Readonly<Record<string, string | undefined>>, variabel: string): void => {
+    satt({ ...lokalt, ...varden });
+    assert.ok(tillSidan(kor(KOMMANDO, { method: 'POST' })), JSON.stringify(varden));
+    assert.deepEqual(logg.mock.calls.at(-1)?.arguments, [`Spelservern är inte kopplad: ingress_ogiltig ${variabel}`]);
+  };
+  for (const INGRESS_LAGE of [undefined, '', 'Lokalt', ' lokalt', 'lokal', '1', 'true']) nekas({ INGRESS_LAGE }, 'PUBLIK_ADRESS');
+  nekas({ PUBLIK_ADRESS: PUBLIK }, 'PUBLIK_ADRESS');
+  nekas({ SPELSERVER_ADRESS: SPEL }, 'SPELSERVER_ADRESS');
+  assert.equal(logg.mock.callCount(), 9);
 });
 
 test('studion får sina egna sidor, filer och anrop, med bara Scouts kaka och utan webbens säkerhetsregel', () => {

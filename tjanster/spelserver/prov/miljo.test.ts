@@ -1,9 +1,13 @@
 // Varje variabel prövas, och felet bär dess namn men aldrig värdet. Siffran är raden i det gamla provet.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sparradPool, INGRESS, INGRESSMILJO, MOTOR, PUBLIK } from './hjalp.ts';
+import { secureRandom } from '@scout/grund-slump/kalla';
+import { skapaSpelserver } from '@scout/tjanster-spelserver';
+import { sparradPool, INGRESS, INGRESSMILJO, MOTOR, PUBLIK, START } from './hjalp.ts';
+import { stangServern } from '../avstangning.ts';
 import { lasMiljo, StartFel, type Startmiljo } from '../miljo.ts';
-import { provaDatabasen } from '../startkontroll.ts';
+import { oppnaEfterProv } from '../start.ts';
+import { provaDatabasen, provaServern } from '../startkontroll.ts';
 
 type Miljo = Record<string, string | undefined>;
 
@@ -14,6 +18,11 @@ const COMMIT = 'abcdef0123456789abcdef0123456789abcdef01';
 const LOKALT: Miljo = { PORT: '4710', ...INGRESSMILJO, SPELSERVER_DATABAS_URL: adress() };
 const PRODUKTION: Miljo = {
   ...LOKALT, NODE_ENV: 'production', SPELSERVER_COMMIT: COMMIT, SPELSERVER_DATABAS_VARD: 'db.example.test', SPELSERVER_DATABAS_NAMN: 'spel',
+};
+/** Allt på samma dator: webben på localhost, spelservern och databasen på 127.0.0.1. */
+const EGEN_DATOR: Miljo = {
+  ...LOKALT, PUBLIK_ADRESS: 'http://localhost:4720', SPELSERVER_ADRESS: 'http://127.0.0.1:4710', INGRESS_LAGE: 'lokalt',
+  SPELSERVER_DATABAS_URL: adress({ vard: '127.0.0.1:5432' }),
 };
 
 /** Felet ska vara exakt koden och variabelns namn. Då kan inget värde stå i det. */
@@ -37,8 +46,8 @@ test('bara de listade variablerna läses, och inget annat följer med', () => {
   });
   const last = lasMiljo(miljo);
   assert.deepEqual([...lasta].sort(), [
-    'INGRESS_HEMLIGHET', 'NODE_ENV', 'PORT', 'PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'SPELSERVER_COMMIT', 'SPELSERVER_DATABAS_NAMN',
-    'SPELSERVER_DATABAS_URL', 'SPELSERVER_DATABAS_VARD',
+    'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_ENV', 'PORT', 'PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'SPELSERVER_COMMIT',
+    'SPELSERVER_DATABAS_NAMN', 'SPELSERVER_DATABAS_URL', 'SPELSERVER_DATABAS_VARD',
   ]);
   assert.deepEqual(last, {
     port: 4710, vard: '0.0.0.0', produktion: true, ingress: INGRESS, commit: COMMIT,
@@ -89,6 +98,63 @@ test('spelservern startar aldrig utan hela ingressen', () => {
   nekas({ ...LOKALT, INGRESS_HEMLIGHET: 'for-kort' }, 'ingress_ogiltig', 'INGRESS_HEMLIGHET');
   nekas({ ...LOKALT, SPELSERVER_ADRESS: 'http://motor.example.test' }, 'ingress_ogiltig', 'SPELSERVER_ADRESS');
   nekas({ ...LOKALT, SPELSERVER_ADRESS: PUBLIK }, 'ingress_ogiltig', 'SPELSERVER_ADRESS');
+});
+
+test('med INGRESS_LAGE=lokalt ligger båda adresserna på den egna datorn, och servern lyssnar bara där', () => {
+  for (const NODE_ENV of [undefined, '']) {
+    const { ingress, vard, produktion } = lasMiljo({ ...EGEN_DATOR, NODE_ENV });
+    assert.deepEqual([ingress, vard, produktion], [
+      { publikAdress: 'http://localhost:4720', spelserverAdress: 'http://127.0.0.1:4710', hemlighet: INGRESSMILJO.INGRESS_HEMLIGHET }, '127.0.0.1', false,
+    ]);
+  }
+  for (const INGRESS_LAGE of [undefined, '']) nekas({ ...EGEN_DATOR, INGRESS_LAGE }, 'ingress_ogiltig', 'PUBLIK_ADRESS', 'utan läget');
+  for (const INGRESS_LAGE of ['Lokalt', 'lokal', ' lokalt', 'lokalt\n', 'produktion', '1']) {
+    nekas({ ...EGEN_DATOR, INGRESS_LAGE }, 'miljo_ogiltig', 'INGRESS_LAGE', INGRESS_LAGE);
+    nekas({ ...PRODUKTION, INGRESS_LAGE }, 'miljo_ogiltig', 'INGRESS_LAGE', INGRESS_LAGE);
+  }
+  // En på den egna datorn och en på nätet går aldrig ihop, i något av lägena.
+  nekas({ ...EGEN_DATOR, PUBLIK_ADRESS: PUBLIK }, 'ingress_ogiltig', 'PUBLIK_ADRESS');
+  nekas({ ...EGEN_DATOR, SPELSERVER_ADRESS: MOTOR }, 'ingress_ogiltig', 'SPELSERVER_ADRESS');
+  nekas({ ...LOKALT, PUBLIK_ADRESS: EGEN_DATOR['PUBLIK_ADRESS'] }, 'ingress_ogiltig', 'PUBLIK_ADRESS');
+  nekas({ ...LOKALT, SPELSERVER_ADRESS: EGEN_DATOR['SPELSERVER_ADRESS'] }, 'ingress_ogiltig', 'SPELSERVER_ADRESS');
+});
+
+test('i det lokala läget ligger också databasen på den egna datorn, i det vanliga får den ligga på nätet', () => {
+  for (const vard of ['127.0.0.1', '127.0.0.1:5433', 'localhost:5432', '[::1]:5432']) {
+    const SPELSERVER_DATABAS_URL = adress({ vard });
+    assert.equal(lasMiljo({ ...EGEN_DATOR, SPELSERVER_DATABAS_URL }).databas.adress, SPELSERVER_DATABAS_URL);
+  }
+  const andra = [
+    'db.example.test', '192.0.2.1', '0.0.0.0', '127.0.0.2', '[::2]', 'localhost.', 'localhost.example.test', '127.0.0.1.example.test',
+    '127.0.0.1%2Cdb.example.test',
+  ];
+  for (const vard of andra) {
+    const SPELSERVER_DATABAS_URL = adress({ vard });
+    nekas({ ...EGEN_DATOR, SPELSERVER_DATABAS_URL }, 'miljo_ogiltig', 'SPELSERVER_DATABAS_URL', vard);
+    // Den väntade värden öppnar inte heller läget.
+    nekas({ ...EGEN_DATOR, SPELSERVER_DATABAS_URL, SPELSERVER_DATABAS_VARD: 'db.example.test' }, 'miljo_ogiltig', 'SPELSERVER_DATABAS_URL', vard);
+    assert.equal(lasMiljo({ ...LOKALT, SPELSERVER_DATABAS_URL }).databas.adress, SPELSERVER_DATABAS_URL, vard);
+  }
+});
+
+test('i molnet stoppar det lokala läget starten, också med rätta adresser', () => {
+  for (const tecken of [{ NODE_ENV: 'production' }, { RENDER: 'true' }, { RENDER_SERVICE_ID: 'prov' }, { RENDER_GIT_COMMIT: COMMIT }, { VERCEL: '1' }]) {
+    nekas({ ...EGEN_DATOR, ...tecken }, 'ingress_ogiltig', 'INGRESS_LAGE', JSON.stringify(tecken));
+    nekas({ ...PRODUKTION, INGRESS_LAGE: 'lokalt', ...tecken }, 'ingress_ogiltig', 'INGRESS_LAGE', JSON.stringify(tecken));
+  }
+  // Tecknen betyder inget i det vanliga läget.
+  assert.deepEqual(lasMiljo({ ...PRODUKTION, RENDER: 'true', RENDER_SERVICE_ID: 'prov' }), lasMiljo(PRODUKTION));
+});
+
+test('på den egna datorn går de sju frågorna i starten igenom, utan att röra databasen', async (t) => {
+  const { ingress, vard } = lasMiljo(EGEN_DATOR);
+  const pool = sparradPool();
+  const { server } = skapaSpelserver({ ingress, pool, slump: secureRandom(), klocka: { nu: () => START }, commit: null, karnsumma: null });
+  t.after(() => stangServern(server, 0));
+  await oppnaEfterProv(server, { port: 0, vard, stopp: new AbortController().signal }, (bas) => provaServern(bas, ingress));
+  const adress = server.address();
+  assert.ok(adress && typeof adress === 'object');
+  assert.deepEqual([adress.address, pool.fragor], ['127.0.0.1', []]);
 });
 
 // single-origin 67

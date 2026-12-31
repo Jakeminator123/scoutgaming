@@ -75,7 +75,8 @@ Bara `start.ts` läser miljön. En tom text räknas som osatt.
 | `PORT` | 1–65535 |
 | `NODE_ENV` | `production` lyssnar på 0.0.0.0. Osatt lyssnar på 127.0.0.1. Allt annat nekas |
 | `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Alla tre krävs, se [ingressen](../../grund/ingress/LAS-MIG.md) |
-| `SPELSERVER_DATABAS_URL` | Rollen `spelserver`, och `sslmode` är `require`, `verify-ca` eller `verify-full`. Certifikatet prövas alltid |
+| `INGRESS_LAGE` | Osatt, eller `lokalt` när båda adresserna och databasen ligger på den egna datorn, se [ingressen](../../grund/ingress/LAS-MIG.md). Allt annat nekas. Sätts aldrig i molnet: med `NODE_ENV=production` eller ett annat tecken på molnet startar servern inte |
+| `SPELSERVER_DATABAS_URL` | Rollen `spelserver`, och `sslmode` är `require`, `verify-ca` eller `verify-full`. Certifikatet prövas alltid. Med `INGRESS_LAGE=lokalt` ska värden vara `127.0.0.1`, `localhost` eller `::1` |
 | `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` | Det som adressen ska peka på. Krävs i `production`. Tillägget `-pooler` i värdens första led räknas inte |
 | `SPELSERVER_COMMIT` | 40 hexsiffror. Är den osatt används värdens egen `RENDER_GIT_COMMIT`, och saknas båda svarar `/version` 503 |
 
