@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Bolagetsspel } from '../../../delar/spellage.ts';
 import { start } from '../../../texter/spelbolag/start.ts';
-import { kortet, type Spelkortet, utlagt } from '../[bolag]/spelen.ts';
+import { knapparna, kortet, sparat, type Spelkortet, utlagt } from '../[bolag]/spelen.ts';
 
 const spel = (andrat: Partial<Bolagetsspel> = {}): Bolagetsspel => ({
   id: 'spel-1', operatorId: 'bolag-1', spel: 'blackjack', namn: 'Kvällsbordet', adress: 'kvallsbordet', valuta: 'SEK',
@@ -52,4 +52,32 @@ test('gräns, språk och dag kommer ur det som är publicerat, och utan det visa
 
   const utkast = kortet(spel({ lage: 'draft', version: null, publicerat: null }), BOLAGET, new Map());
   assert.deepEqual(utkast.fakta.map(({ varde: ett }) => ett), ['0', 'Inte än']);
+});
+
+const UTKAST = { lage: 'draft', version: null, publicerat: null } as const;
+
+test('bara administratören får knappar: Pausa på ett öppet, Öppna på bolagets egen paus, och inget läge att byta i Scouts', () => {
+  const fall = [
+    ['öppet', {}, 'paused'],
+    ['pausat av bolaget', { lage: 'paused', pausadAv: 'operator' }, 'live'],
+    ['pausat av Scout', { lage: 'paused', pausadAv: 'scout' }, null],
+    ['en person tas bort', { lage: 'paused', pausadAv: 'erasure' }, null],
+    ['utlagt men inte öppnat', { lage: 'draft' }, 'live'],
+  ] as const;
+  for (const [namn, andrat, till] of fall) {
+    const ett = spel({ ...andrat, revision: 7 });
+    // Ändra finns kvar också när läget inte går att byta.
+    const vantat = { andra: '/spelbolag/bolag-a/spel/kvallsbordet', lage: till && { till, revision: 7 } };
+    assert.deepEqual(knapparna(ett, 'bolag-a', true), vantat, namn);
+    assert.equal(knapparna(ett, 'bolag-a', false), null, `en läsare, ${namn}`);
+  }
+  assert.equal(knapparna(spel(UTKAST), 'bolag-a', true), null, 'aldrig utlagt');
+});
+
+test('beskedet efter Spara säger om spelet är pausat, och gäller bara ett utlagt spel som sidan själv har läst', () => {
+  const [oppet, pausat] = [spel(), spel({ id: 'spel-2', namn: 'Nattbordet', adress: 'nattbordet', lage: 'paused', pausadAv: 'scout' })];
+  const spelen = [oppet, pausat, spel({ id: 'spel-3', adress: 'utkastet', ...UTKAST })];
+  assert.deepEqual(sparat(spelen, 'kvallsbordet'), { namn: 'Kvällsbordet', pausat: false });
+  assert.deepEqual(sparat(spelen, 'nattbordet'), { namn: 'Nattbordet', pausat: true });
+  for (const adress of [null, '', 'finns-inte', 'Kvällsbordet', 'utkastet']) assert.equal(sparat(spelen, adress), null, String(adress));
 });

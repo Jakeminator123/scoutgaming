@@ -23,6 +23,7 @@ import { utanSidbytet } from '../../webblasare.ts';
 import {
   ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
 } from './allt.ts';
+import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
@@ -818,6 +819,15 @@ test('bolaget lägger ut ett spel med bara tangentbordet, och det står i lobbyn
   await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
   await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
   await provaNyttSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen, på samma adress hela vägen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaAndraSpelet(sida, adress, oppna);
   assert.deepEqual(utanSidbytet(fel), []);
 });
 

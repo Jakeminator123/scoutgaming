@@ -4,9 +4,12 @@ import type { Aktor } from '@scout/grund-bolag';
 import type { Tx } from '@scout/grund-databas';
 import { PubliceringsFel, skapaSpel } from '@scout/grund-publicering';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
-import { lasNyttSpel } from '../../api/bolagskroppar.ts';
+import { lasNyttSpel, lasSpelandring } from '../../api/bolagskroppar.ts';
 import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
-import { andrat, bytDealer, type Forsokslage, forvalt, kropp, lobbykort, NIVAER, REDO, skapaSpelforsok, type Spelval } from '../spelval.ts';
+import { EGET } from '../bolagsval.ts';
+import {
+  andrat, andringsfel, andringskropp, bytDealer, type Forsokslage, forvalt, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+} from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
 const dealer = (nr: number, spelnamn: string): Dealerrad => (
@@ -79,12 +82,18 @@ const [JA, BRUTET, LAGRING]: Svara[] = [
 ] as [Svara, Svara, Svara];
 const nej = (kod: string, status: number): Svara => () => json({ kod, text: 'PRIVAT' }, status);
 
+type Forsoksdel = Parameters<typeof skapaSpelforsok>[0];
+
 /** Formuläret utan React. Svaren tas i ordning. */
 function formular(...svaren: Svara[]) {
+  return formularet(skapaSpelforsok, forst, valen, svaren);
+}
+
+function formularet(skapa: (p: Forsoksdel) => Spelforsok, fran: Spelval, valbara: Valen, svaren: Svara[]) {
   const lagen: Forsokslage[] = [];
   const sidor: string[] = [];
   const anrop: { vag: string; kropp: { nyckel: string } }[] = [];
-  const { publicera } = skapaSpelforsok({
+  const { publicera } = skapa({
     visa: (lage) => void lagen.push(lage),
     ga: (vag) => void sidor.push(vag),
     hamta: async (vag, val) => {
@@ -92,7 +101,7 @@ function formular(...svaren: Svara[]) {
       return svaren.shift()!();
     },
   });
-  return { lagen, sidor, anrop, tryck: (val: Spelval = forst) => publicera({ bolag: 'nord', val, valen }) };
+  return { lagen, sidor, anrop, tryck: (val: Spelval = fran) => publicera({ bolag: 'nord', val, valen: valbara }) };
 }
 const LADDAR = { ...REDO, laddar: true };
 
@@ -157,4 +166,72 @@ test('ett säkert nej låser inget, och nästa försök har en ny nyckel och de 
     assert.equal(new Set([a!.nyckel, b!.nyckel, d!.nyckel]).size, 3);
     assert.deepEqual(d, kropp(bytDealer(forst, tva, valen), valen, d!.nyckel));
   }
+});
+
+// Ändra spel -----------------------------------------------------------------------------------------------------
+
+/** Spelets dealer, bakgrund och bord går inte att välja längre: bakgrunden är dealerns egen, och bordet är spelets eget val. */
+const kvarDealer: Dealerrad = { ...dealer(4, ''), bakgrund: EGET, bord: EGET, kvar: 'gar' };
+const andringsvalen: Valen = {
+  ...valen,
+  dealers: [kvarDealer, ...DEALERS.map((en) => ({ ...en, spelnamn: '' }))],
+  kvar: { bakgrunder: [{ id: EGET, slag: 'eget' }], bord: [{ id: EGET, slag: 'eget' }, { id: id(50), slag: 'nu' }] },
+};
+const nu: Spelval = { scen: kvarDealer.scen, bakgrund: EGET, bord: id(50), namn: 'Kvällsbordet', sprak: 'sv', grans: 'prive' };
+const andringen = (...svaren: Svara[]) =>
+  formularet((p) => skapaAndringsforsok({ ...p, spel: 'kvallsbordet', revision: 7 }), nu, andringsvalen, svaren);
+
+test('Ändra spel: dealerns egen skickas som null, det kvarvarande som det är, och rutten godtar kroppen', () => {
+  const kroppen = andringskropp({ ...nu, namn: ' Fredagsbordet ' }, andringsvalen, 7);
+  assert.deepEqual(kroppen, {
+    revision: 7, namn: 'Fredagsbordet', sprak: 'sv', grans: 'prive', scen: kvarDealer.scen, version: 4, bakgrund: null, bord: id(50),
+  });
+  assert.deepEqual(lasSpelandring(kroppen), kroppen);
+  assert.equal(andringskropp({ ...nu, bord: EGET }, andringsvalen, 7).bord, null);
+  // EGET är sidans eget ord och skickas aldrig, vilken dealer som än är vald.
+  assert.equal(andringskropp({ ...nu, scen: tva.scen }, andringsvalen, 7).bakgrund, null);
+});
+
+test('Ändra spel: ett byte av dealer byter bakgrund och bord men aldrig namnet, och det okända egna följer inte med', () => {
+  const bytt = bytDealer({ ...nu, bord: EGET }, andringsvalen.dealers[2]!, andringsvalen);
+  assert.deepEqual(bytt, { ...nu, scen: tva.scen, bakgrund: tva.bakgrund, bord: tva.bord });
+  assert.equal(bytDealer({ ...nu, namn: '' }, andringsvalen.dealers[2]!, andringsvalen).namn, '');
+  assert.deepEqual(kvarvalen(nu, andringsvalen), andringsvalen.kvar);
+  // Hos en annan dealer hade Dealerns egen betytt något annat. Det spelet självt har kvar går att behålla.
+  assert.deepEqual(kvarvalen(bytt, andringsvalen), { bakgrunder: [], bord: [{ id: id(50), slag: 'nu' }] });
+  assert.deepEqual(bytDealer(bytt, kvarDealer, andringsvalen), { ...nu, bord: EGET });
+  assert.deepEqual(kvarvalen(forst, valen), { bakgrunder: [], bord: [] });
+});
+
+test('Ändra spel: två tryck sparar en gång, och ett oklart svar låser utan att något skickas igen', async () => {
+  const klart = andringen(() => json({ adress: 'kvallsbordet' }));
+  await Promise.all([klart.tryck(), klart.tryck()]);
+  await klart.tryck();
+  assert.deepEqual([klart.anrop.map(({ vag }) => vag), klart.sidor], [['/api/spelbolag/nord/spel/kvallsbordet'], ['/spelbolag/nord?sparat=kvallsbordet']]);
+  assert.deepEqual(klart.anrop[0]!.kropp, andringskropp(nu, andringsvalen, 7));
+
+  for (const [oklart, kod] of [[BRUTET, 'okant'], [LAGRING, 'lagring'], [() => json({ ok: true }), 'okant']] as const) {
+    const { lagen, sidor, anrop, tryck } = andringen(oklart, JA);
+    await tryck();
+    await tryck({ ...nu, namn: 'Ett annat namn' });
+    assert.deepEqual([anrop.length, sidor, lagen], [1, [], [LADDAR, { ...REDO, last: true, fel: { ok: false, kod } }]], kod);
+  }
+});
+
+test('Ändra spel: den som kom efter får läsa in igen, och ett annat nej går att rätta', async () => {
+  const efter = andringen(nej('inaktuell', 409), JA);
+  await efter.tryck();
+  await efter.tryck();
+  assert.deepEqual([efter.anrop.length, efter.lagen.at(-1)], [1, { ...REDO, last: true, fel: { ok: false, kod: 'inaktuell' } }]);
+  assert.match(andringsfel(efter.lagen.at(-1)!.fel!), /^Någon annan hann ändra spelet\. .*Läs in igen/);
+  assert.equal(andringsfel({ kod: 'lagring' }), andringsfel({ kod: 'okant' }));
+
+  const rattat = andringen(nej('scen_ej_godkand', 422), () => json({ adress: 'kvallsbordet' }));
+  await rattat.tryck({ ...nu, namn: ' ' });
+  await rattat.tryck({ ...nu, grans: 'high' });
+  await rattat.tryck({ ...nu, namn: 'Fredagsbordet' });
+  assert.deepEqual(rattat.lagen.map(({ brist, last, fel }) => [brist, last, fel?.kod]), [
+    [true, false, undefined], [false, false, undefined], [false, false, 'scen_ej_godkand'], [false, false, undefined],
+  ]);
+  assert.equal(rattat.sidor.length, 1);
 });
