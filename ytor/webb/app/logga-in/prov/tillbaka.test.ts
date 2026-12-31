@@ -61,7 +61,7 @@ const ONDA: readonly (string | null)[] = [
   '/chef?a=1&a=2', '/chef?a=1&%61=2', '/provbolaget/blackjack/kvallsbordet?a=1&a=2', `/chef?a=${'x'.repeat(1000)}`,
   // Okänd sida, en sida som kommer, inloggningen själv och förhandsvisningen.
   '/chef/okand', '/spelbolag/nord/okand', '/chef/konton',
-  '/', '/logga-in', '/logga-in?till=/chef', '/logga-in/roll', '/logga-in/valj-losenord?t=x', '/visning', '/visning/nytt-spel', '/visning/studio/scen',
+  '/', '/logga-in', '/logga-in?till=/chef', '/logga-in/roll', '/logga-in/valj-losenord?t=x', '/visning', '/visning/studio', '/visning/studio/scen',
   '/api/halsa', '/api/konto/logga-ut', '/_next/static/x',
   // Ett namn som inget bolag och inget spelbord kan ha.
   '/spelbolag/Nord', '/spelbolag/chef', '/spelbolag/a--b', '/spelbolag/-nord', `/spelbolag/${'a'.repeat(64)}`, '/spelbolag/[bolag]',
