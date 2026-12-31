@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "innehall/personer/lagring.ts (knytPerson) och grund/databas/schema/067-dealerns-filslag.sql",
+      "vad": "erase_person kan fortfarande svara klart med en privat fil från personens dealer kvar. Det sker när filen också står i en av paketets rörelser. knytPerson säger inget: den går igenom, lämnar filen omärkt, och raderingsfoljd räknar inte med den. plan.md avsnitt 5 punkt 4 nämner luckan för en dealer som får sin person efteråt, men säger att det redan nekas för en dealer med person. Det stämmer bara åt ena hållet, så ledaren får ett för gott underlag. Förslaget där gäller dessutom bara dockan, inte dealerns egen rörelse.",
+      "bevis": "Kört i en tillfällig fil utanför repot, med mappens egna hjälpare. 1: En dealer utan person har ett privat original och en egen rörelse med ett privat spår. Rollen studio lägger in två nya versioner av paketets rörelse med de två filerna, och det går igenom. knytPerson går igenom. Efter borjaRadera, korRadering och markeraRaderad på allt i kvarAttRadera svarar korRadering klar: true med noll kvar. Båda filerna har då person_id, delete_requested_at och deleted_at tomma, och dealern heter Raderad dealer. 2: En dealer som redan har en person får en ny dockversion vars original är en fil i paketets rörelse, och databasen tar emot den. Bara omvänt håll nekas (file_has_one_person). Provet i filslag.test.ts rad 119 visar samma sak med person A:s dealer. Orsaken är undantaget för paketets filer i vyn studio.dealer_files (062), som både märkningen, spärrarna och räkningen läser. Genom grund/filer krävs att filens slag stämmer, så dockan är svår att få dit med koden, men dealerns spår och paketets spår har samma slag.",
+      "forslag": "Lägg en egen spärr i 067, som ändå är ny: neka att dealers.person_id fylls när någon av dealerns filer, läst ur tabellerna och inte ur vyn, också står i en rörelse utan dealer, och neka en ny rad åt samma håll för en dealer med person. Lägg provet i knyt.test.ts. Ska luckan i stället vänta till 6.3-3: rätta punkt 4 i planen, så att den säger att det inte nekas för en dealer med person när paketets fil kom först, och att det också gäller dealerns egna rörelser."
+    },
+    {
+      "id": "G2",
+      "allvar": 3,
+      "fil": "innehall/personer/lagring.ts:245-249",
+      "vad": "Ett jobb på personens dealer som köas efter trycket ombeds aldrig sluta så länge raderingsjobbet är öppet. Ett nytt tryck på Radera ger bara tillbaka det öppna jobbet, före slingan som begär avbrott. Raderingen väntar då på jobbet (jobb: 1), och hämtas det aldrig, till exempel för att datorn som filmar är avstängd, blir raderingen inte klar. Förutsättningen är att den som köar anger person: null för en dealer som har en person. Kön och databasen tar emot det, fast grund/jobb/LAS-MIG.md säger att en person som raderas inte får något nytt jobb.",
+      "bevis": "Kört i en tillfällig fil utanför repot: efter borjaRadera köar koa som rollen studio ett baka-rorelser med målet dealer/<personens dealer>/2, utan beställning och bevis, och svarar ny: true. Ett andra borjaRadera svarar ny: false med samma jobbId, och det nya jobbet har cancel_requested_at tomt. Jobbet som köades före trycket fick sin tid. Leveransens eget prov (dubbelt tryck ger samma jobb, och ett misslyckat ger ett nytt) räknar med att ett sådant jobb kan köas under tiden, men prövar bara att det avbryts när det förra raderingsjobbet redan har misslyckats.",
+      "forslag": "Begär avbrott för alla jobb utom radera-person innan det öppna jobbet ges tillbaka, så att ett nytt tryck alltid gör det. Utöka provet av dubbelt tryck med ett jobb som köas medan raderingsjobbet är öppet. Rätta meningen i grund/jobb/LAS-MIG.md: nejet gäller ett jobb med bevis eller beställning, inte ett som bara har dealern i målet."
+    }
+  ]
+}

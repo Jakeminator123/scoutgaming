@@ -6,12 +6,12 @@ import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, NU } from '@scout/prov-fixtur';
 import { lasFilerForPekare, lasScenensFiler } from '../pekare.ts';
-import { begarRadering, markeraRaderad, skrivGravsten } from '../radering.ts';
+import { begarPersonensRadering, begarRadering, markeraRaderad, skrivGravsten } from '../radering.ts';
 import { lasFil } from '../register.ts';
 import { lasTillstand, provaUppladdning, slutforUppladdning } from '../tillstand.ts';
 import type { Fil } from '../typer.ts';
-import { bestall, efter, laggInUnderlag, medKod, MINUT, pahittatLager, SKAPARE } from './hjalp-register.ts';
-import { iKo, lagen, laggInFil, lasScen, nyBakgrund, oppen } from './hjalp-radering.ts';
+import { bestall, efter, laggInUnderlag, medKod, MINUT, pahittatLager, PERSON, SKAPARE } from './hjalp-register.ts';
+import { dealrarna, iKo, knyt, lagen, laggInFil, lasScen, nyBakgrund, nyDockversion, oppen } from './hjalp-radering.ts';
 
 const SCEN = { sceneId: ID.scener.scen1, version: 3 };
 const SENT = efter(NU, 60 * MINUT);
@@ -115,6 +115,29 @@ test('begäran låser i id-ordning, så att två om samma filer aldrig fastnar i
   await haller.klar;
   await sedan;
   for (const { id } of [lag, hog]) assert.ok((await lagen(admin)).get(id)?.begard);
+});
+
+test('personens filer låses också i id-ordning, både när de begärs bort och när de märks', async (t) => {
+  const { admin, ena, andra, worker, vantar } = await tvaSidor(t);
+  const [dealer] = await dealrarna(admin);
+  assert.ok(dealer);
+  // Den högsta skrivs först här också.
+  const docka = { slag: 'dockor', contentType: 'model/gltf-binary' } as const;
+  const [hog, lag] = [await laggInFil(ena, 922, docka), await laggInFil(ena, 921, docka)];
+  await nyDockversion(ena, dealer.id, { source_asset_id: hog.id, play_desktop_asset_id: lag.id });
+  /** Håller den lägsta och tar sedan den högsta, medan den andra kör. Utan ordningen avbryter databasen en av dem. */
+  const motas = async <T>(gor: () => Promise<T>): Promise<T> => {
+    const las = (fil: Fil) => (tx: Tx) => tx.query('SELECT 1 FROM studio.assets WHERE id = $1 FOR UPDATE', [fil.id]);
+    const haller = await oppen(ena, las(lag), las(hog));
+    const sedan = gor();
+    await vantar();
+    haller.slapp();
+    await haller.klar;
+    return sedan;
+  };
+  assert.equal(await motas(() => knyt(andra, [dealer.id], PERSON)), 7);
+  await ena.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [PERSON]);
+  assert.equal(await motas(() => transaktion(worker, (tx) => begarPersonensRadering(tx, { personId: PERSON }))), 8);
 });
 
 test('två som markerar samma fil: en gör det, och den andra får false', async (t) => {

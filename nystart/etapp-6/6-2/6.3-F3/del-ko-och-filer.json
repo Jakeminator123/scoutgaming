@@ -1,0 +1,60 @@
+{
+  "filer": [
+    "grund/filer/radering.ts",
+    "grund/filer/index.ts",
+    "grund/filer/lager.ts",
+    "grund/filer/LAS-MIG.md",
+    "grund/filer/prov/hjalp-radering.ts",
+    "grund/filer/prov/radering.test.ts",
+    "grund/filer/prov/radering-samtidigt.test.ts",
+    "grund/filer/prov/ta-bort.test.ts",
+    "grund/jobb/koa.ts",
+    "grund/jobb/ko.ts",
+    "grund/jobb/LAS-MIG.md",
+    "grund/jobb/prov/koa.test.ts",
+    "tjanster/dealerworker/typer.ts",
+    "tjanster/dealerworker/forsok.ts",
+    "tjanster/dealerworker/LAS-MIG.md",
+    "tjanster/dealerworker/prov/forsok.test.ts",
+    "grund/bolag/journal.ts",
+    "grund/bolag/prov/journal.test.ts"
+  ],
+  "prov": {
+    "fall": 459,
+    "grona": 459,
+    "roda": [],
+    "per_mapp": { "grund/filer": 147, "grund/jobb": 85, "tjanster/dealerworker": 107, "grund/bolag": 120 },
+    "nya_fall": 8,
+    "kommandon": [
+      "node prov/databas/kor.ts grund/filer",
+      "node prov/databas/kor.ts grund/jobb",
+      "node prov/databas/kor.ts tjanster/dealerworker",
+      "node prov/databas/kor.ts grund/bolag",
+      "node verktyg/prov.ts <samma fyra mappar, en i taget>",
+      "npm run typer",
+      "npm run lint",
+      "npm run granser",
+      "npm run form",
+      "node verktyg/repo.ts"
+    ],
+    "brutna_granser": "21 gränser togs bort en i taget i en tillfällig kopia av de fyra mapparna, och minst ett prov föll varje gång: läget erasing, skrivande transaktion och id-formen i båda funktionerna, den första tiden, låsordningen i båda, stillbilden, det privata lagret, redan märkta filer, listan genom vyn, avbruten borttagning, målets regel (hela, id:t efter ordet, undantaget för bevis och för beställning), taBort för andra typer, stängningen, väntan före tömningen och journalens krav."
+  },
+  "avvikelser": [
+    "grund/filer/lager.ts, en rad utöver planen: taBort nekar en redan bruten signal före allt annat, som de andra anropen i lagret gör. Förut togs kopian i cachen bort ändå. Ett försök som är slut hade då kunnat ta bort nästa försöks kopia i samma mapp. Prov i ta-bort.test.ts.",
+    "begarPersonensRadering ger 0 och inte ogiltigt för en person utan filer, vilket läge den än har. Vyn har då ingen rad, och grund/filer får inte läsa studio.persons. Inget ändras.",
+    "Raderingslager är en typparameter: Jobbkod<Raderingslager>. korForsok tar en sådan kod, eftersom en vanlig Jobbkod också går att skicka dit. Jobbkoder kopplar typen till koden, och bind lämnar bort taBort när jobbet är av en annan typ. Där finns en enda typomvandling.",
+    "Raden för raderingen i forsok.test.ts läggs in direkt i databasen, eftersom bara innehall/personer får utfärda beviset.",
+    "only_active_person i NEJ var redan rättad på main. Inget gjordes.",
+    "npm run kontroll och npm run bygg kördes inte, och inte heller prov/klick. prov/klick/startprogram/dealerworker.ts köar med målet dealer/<id>/1, som regeln tar emot. Det är läst, inte kört."
+  ],
+  "till_hopsattningen": [
+    "begarPersonensRadering(tx, { personId }) och markeraDealerfiler(tx, { dealerIds, personId }) ligger i @scout/grund-filer med planens signaturer. Båda svarar med antalet ändrade filer, och en gång till ger 0.",
+    "markeraDealerfiler anropas efter att dealrarna har fått personen, i samma transaktion. Annars nekar databasen med file_person_follows_dealer, ibland först vid commit.",
+    "koa nekar med felformad och fältet mal när beställning och bevis saknas och målet inte har dealer eller person följt av ett id. Prov som köar utan båda behöver ett sådant mål."
+  ],
+  "till_ledaren": [
+    "6.3-2: koden för radera-person skrivs som Jobbkod<Raderingslager>. erase_person anropas i las och kastar om svaret inte är klart. taBort där gäller bara det privata lagret. Det publika lagret är inte öppnat, så dealerns publika filer och stillbilderna kan jobbet inte ta bort än.",
+    "Bryts låsordningen i markeraDealerfiler faller provet direkt, men provprocessen kan stå kvar i flera minuter innan den avslutas. Det händer bara när provet är rött.",
+    "Inget beroende, ingen rad i granser.json och ingen databasfil är ändrad av den här delen."
+  ]
+}

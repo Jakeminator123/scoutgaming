@@ -358,11 +358,23 @@ test('raderingens urval hittar ett jobb utan person och beställning bara genom 
   await admin.query("INSERT INTO studio.dealers (id, slug, label, person_id) VALUES ($1, 'dealer-818', 'Dealer 8', $2)", [dealerId, personId]);
   const koat = async (typ: Jobbtyp, mal: string) => (await skriv((tx) => koa(tx, jobbet(mal, { typ })))).jobb.id;
   const ids = [await koat('ta-emot-docka', `dealer/${dealerId}/1`), await koat('tvatta-bild', `person:${personId}`)];
-  // Gränsen, som den står i LAS-MIG.md: målet nämner varken dealern eller personen, så ingen fråga når jobbet.
-  await koat('tvatta-bild', `fil/${nyttId(905)}`);
   const las = async (dealerIds: string[]) => (await lasJobb(studio, { personId, dealerIds })).map(({ id }) => id).sort();
   assert.deepEqual(await las([dealerId]), ids.toSorted());
   assert.deepEqual(await las([]), [ids[1]]);
+});
+
+test('ett jobb utan person och beställning nekas när målet inte säger vem det gäller, för då hittar raderingen det aldrig', async () => {
+  const id = nyttId(905);
+  const mal = [`fil/${id}`, `rorelse:${id}:1`, id, 'dealer', 'person/3', `dealer/1/${id}`, `${id}/dealer`, `fil/${id}/person`, `dealer/${'ab'.repeat(32)}`];
+  for (const ett of mal) {
+    await assert.rejects(skriv((tx) => koa(tx, jobbet(ett))), (fel: unknown) => medKod('felformad')(fel) && (fel as JobbFel).falt === 'mal', ett);
+    assert.equal(await antalMed(ett), 0, ett);
+  }
+  // Med ett bevis eller en beställning leder jobbet till personen, vad målet än är. Ordet får också stå längre in i målet.
+  const bestallning = await laggInBestallning(admin, 844);
+  assert.equal((await skriv((tx) => koa(tx, { ...jobbet(`fil/${id}`), person: bevis(tx) }))).ny, true);
+  assert.equal((await skriv((tx) => koa(tx, jobbet(`rorelse/${id}`, { bestallning })))).ny, true);
+  assert.equal((await skriv((tx) => koa(tx, jobbet(`fil:${id}:dealer:${DEALER.utanPerson}`)))).ny, true);
 });
 
 test('lasBestallningar ger de nyaste först, med jobben, och går att bläddra i', async () => {

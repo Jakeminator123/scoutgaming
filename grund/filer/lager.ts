@@ -239,6 +239,8 @@ export function skapaPrivatLager(val: Lagerval): PrivatLager {
     lamnaUt: (post, begaran) => lamnaUt({ cache, krav: (ra) => krav(ra).post, hamta: (provad) => hamta(provad, kravNyckel(val)) }, post, begaran),
 
     async taBort(fil, avbryt) {
+      // Före allt annat, som i de andra: kopian i cachen kan höra till någon som har tagit över mappen.
+      kravInteAvbruten(avbryt);
       const delar = kravBorttagning(fil, 'blob');
       const nyckel = kravNyckel(val);
       try {

@@ -1,0 +1,79 @@
+{
+  "filer": [
+    "innehall/personer/format.ts",
+    "innehall/personer/kontroll.ts",
+    "innehall/personer/fel.ts",
+    "innehall/personer/lagring.ts",
+    "innehall/personer/package.json",
+    "innehall/personer/LAS-MIG.md",
+    "innehall/personer/prov/hjalp.ts",
+    "innehall/personer/prov/samtycke.test.ts",
+    "innehall/personer/prov/radering.test.ts",
+    "innehall/personer/prov/knyt.test.ts",
+    "innehall/personer/prov/roller.test.ts",
+    "granser.json",
+    "package-lock.json"
+  ],
+  "prov": {
+    "fall": 34,
+    "grona": 34,
+    "roda": [],
+    "per_fil": { "samtycke": 11, "radering": 8, "knyt": 6, "roller": 4, "lagring (från 6.3-F3a, oförändrad)": 5 }
+  },
+  "kommandon": [
+    "node prov/databas/kor.ts innehall/personer: grönt, 34 prov i 5 filer, efter sista ändringen",
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: slutkod 0, med de andra delarnas filer som de såg ut då",
+    "node verktyg/prov.ts innehall/personer: slutkod 0, kört innan de sista provfallen skrevs. Det kör samma fem filer",
+    "Inte körda: hela npm run kontroll, npm run bygg, prov/klick och de andra mapparnas prov"
+  ],
+  "rader": {
+    "del_b": "omkring 1 270 nya rader: 780 prov, 380 kod och resten text och listor",
+    "hela_leveransen": "omkring 1 990 nya rader utan kvittona. Det är över gränsen 1 500, så knytPerson ska enligt uppdraget flyttas till 6.3-3. Jag har inte flyttat den: markeraDealerfiler ligger i en annan del.",
+    "det_som_flyttas": "Avsnittet Knytningen i lagring.ts och importen av markeraDealerfiler, prov/knyt.test.ts, nyRorelse och nyBakning i prov/hjalp.ts, raden knytPerson i roller.test.ts och samtycke.test.ts, avsnittet Knytningen i LAS-MIG.md, och i grund/filer markeraDealerfiler med prov. Det är omkring 250 rader, så leveransen blir ändå över 1 500. Raden i granser.json om studio.dealers behövs även utan den."
+  },
+  "brutet_med_flit": {
+    "hur": "En ändring i taget i texten när provet läser den, utan att filen i arbetskopian rördes. 89 ändringar i lagring.ts och kontroll.ts. Oförändrat var det grönt.",
+    "utfall": "88 av 89 fäller minst ett prov",
+    "forst_grona": "Fyra var gröna i första omgången. Proven är skärpta, och nu faller de: ett återkallat ja som ges tillbaka som om det gällde, ett kvitto som bara räknar filerna, ett kvitto utan personen, och dealrarnas lås före personens i knytPerson. Provet av det sista prövade ingenting förut.",
+    "fortfarande_gron": "Tar korRadering personens lås själv före erase_person faller inget prov här. Det är ingen borttagen gräns utan en extra rad, men den hade vänt på ordningen bolag, person. Ordningen inne i erase_person prövas i grund/databas.",
+    "svagast": "Låset i skapaPerson fälls bara av provet med en läsande transaktion. Två tryck samtidigt skyddas av ON CONFLICT, som har ett eget prov.",
+    "provat": [
+      "Låsen: borttagna och delade i stället för ensamma i lamnaSamtycke, draTillbaka, borjaRadera och knytPerson, ensamt i stället för delat i kravPerson, och dealrarna utan id-ordning",
+      "Personen: läget prövas inte (i fyra funktioner), och raderas förväxlas med raderad",
+      "Samtycket: utan bevisfil, återkallat, lämnat i framtiden, bevisfil på väg bort, någon annans, leverantor utan det första och tvärtom",
+      "Bevisfilen: personen, slaget och hela prövningen",
+      "Beviset: ändamålet radera, ett ärvt ord som ändamål, och fel ändamål",
+      "Raderingen: namnet, kvittot och dess fyra delar, läget, återkallandet, avbrotten, dubbelt tryck, spelen, filerna och läsande transaktion",
+      "Knytningen: tom lista, samtycket, okänd dealer, någon annans dealer, efterläsningen, filernas märke och skrivningens fel",
+      "Formerna: id, versaler, dubbletter, namn, textversion, sätt och samtyckets kod, och att databasens fel tvättas"
+    ]
+  },
+  "delade_filer": [
+    "granser.json, raden studio.dealers: \"lasare\" är nu [\"innehall/filmklipp\", \"innehall/scener\", \"innehall/personer\"]",
+    "granser.json, vantar: raderna \"innehall/personer/format.ts\" och \"innehall/personer/kontroll.ts\" är strukna",
+    "package-lock.json, posten innehall/personer, dependencies: raderna \"@scout/grund-filer\": \"0.0.0\" och \"@scout/grund-jobb\": \"0.0.0\" är nya, och raden före fick ett kommatecken. Skriven av npm install --ignore-scripts --no-audit --no-fund"
+  ],
+  "avvikelser": [
+    "lamnaSamtycke tar personens lås ensamt. Med ett delat lås gav två tryck samtidigt två rader.",
+    "Samma ja en gång till ger samma rad, och ett återkallat ja ger en ny. draTillbaka gör inget när ja:et saknas. Planen sade inget om det.",
+    "Ett ja gäller inte om det är lämnat efter nu, eller om bevisfilen är begärd bort. Planen nämner bara återkallat och utan bevisfil.",
+    "Att bevisfilen är privat prövas inte för sig: assets_person_private kräver det av varje fil med en persons märke, och märket prövas.",
+    "Raderas personen redan prövar borjaRadera namnet men inte kvittot. Planen är då redan godkänd, och kvittot ändras för varje fil som försvinner.",
+    "Ett fel ur skrivningen som skickas till knytPerson tvättas också, så att det aldrig bär en rad.",
+    "samtycke.test.ts har 11 fall mot planens 9, och radering.test.ts 8 mot 10: planens fall är med, men några är sammanslagna.",
+    "Samma nej som databasen ger vid commit kan inte bytas mot PersonFel i knytPerson, för det kommer när funktionen redan har svarat. LAS-MIG.md säger var det fångas."
+  ],
+  "till_hopsattningen": [
+    "Leveransen är över 1 500 rader. Avgör om knytPerson flyttas, se rader.det_som_flyttas.",
+    "Mappen läser begarPersonensRadering och markeraDealerfiler ur grund/filer. Ändras de ska node prov/databas/kor.ts innehall/personer köras om.",
+    "Proven i innehall/personer ger dealern filer av slagen dockor, rorelser och scener, aldrig av de tre som 067 nekar."
+  ],
+  "till_ledaren": [
+    "6.3-1: textversion och satt prövas bara på formen. Rutten ska skicka fasta koder, aldrig något som någon har skrivit.",
+    "6.3-1: registreras bevisfilen i samma transaktion som ja:et ska taPersonlas(tx, personId, 'ensamt') tas allra först. Annars kan två tryck vänta på varandra.",
+    "6.3-2: korRadering ska anropas först i transaktionen, före klart. Ett fel med orsaken 40001 eller 40P01 betyder att hela transaktionen ska köras om. Det gör anroparen.",
+    "6.3-2: spelIds prövas bara på formen. Rutten ska pröva dem mot bolagens spel.",
+    "6.3-3: bygger sattDealerperson i innehall/dockor och skickar den till knytPerson. Nejet för en delad rörelse eller fil kommer vid commit, med regeln motion_copy_follows_dealer eller file_person_follows_dealer. Det är databasens eget fel och bär raden, så det ska inte loggas helt.",
+    "Förlagan i casino har personnamn i sina provdata. Inget av dem är fört över. Personerna i proven är påhittade."
+  ]
+}

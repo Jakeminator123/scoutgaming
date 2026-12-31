@@ -16,10 +16,12 @@ export {
 export { skapaPrivatLager } from './lager.ts';
 export { skapaPubliktLager } from './publikt.ts';
 export {
+  begarPersonensRadering,
   begarRadering,
   type Foraldralos,
   foraldralosa,
   kvarAttRadera,
+  markeraDealerfiler,
   markeraRaderad,
   type Raderingsrad,
   sistaTillstandForPerson,

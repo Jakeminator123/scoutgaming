@@ -1,0 +1,35 @@
+{
+  "fynd": 3,
+  "atgardade": [
+    {
+      "id": "granser:G1",
+      "hur": "Stämmer åt båda hållen. 067 har en egen spärr till, studio.package_file_has_no_person: en dealer med person får ingen fil som står i paketets rörelser, varken privat eller publik, och en dealer som har en sådan fil går inte att knyta. Filerna läses ur tabellerna, inte ur vyn. Regeln är file_has_one_person, samma som 062 har när paketet får en persons fil. Utlösarna heter så att de körs efter 062:s, som tar låsen. Filen stannar om en persons dealer redan har en sådan fil. Prov: varje filkolumn i filslag.test.ts och schema-person.test.ts, och knyt.test.ts med paketets version före, samtidigt med knytningen och samtidigt med en ny rad. Punkt 4 och avgörande 7 i plan.md är rättade."
+    },
+    {
+      "id": "granser:G2",
+      "hur": "Stämmer. borjaRadera ber nu alla personens jobb att sluta innan det öppna raderingsjobbet ges tillbaka. Raderingsjobbet självt rörs inte: kön svarar gar_inte för den typen. Provet av dubbelt tryck har ett jobb som köas medan raderingen pågår, ett fel namn som inte ber någon sluta och grannens jobb som är orört. Meningen i grund/jobb/LAS-MIG.md säger nu att ett jobb som bara har dealern i målet inte nekas."
+    },
+    {
+      "id": "kod:K1",
+      "hur": "Stämmer. Nytt prov i radering.test.ts: personen har ett tillstånd och två köp, grannen tvärtom. Svaret ska vara tillstand 1 och kop 2, och kop 1 när leverantören har raderat det ena."
+    }
+  ],
+  "avvisade": [],
+  "brutet_med_flit": "En ändring i taget, och filen återställd efteråt. Rött i minst ett prov: de två talen i byte, det öppna jobbet tillbaka före avbrotten, var och en av spärrens fem utlösare, utlösaren före låsen på dealern och på rörelsens version, var och en av dealerns fyra tabeller, paketets referens, en dealer utan person nekad, och frågan om gamla rader på två sätt. Ett extra villkor i borjaRadera gav inget rött, eftersom kön redan nekar, och är borttaget.",
+  "andrade_prov": [
+    "schema-person.test.ts, 'en publik fil och en fil i paketets rörelser prövas inte...': heter nu 'en publik fil bär inget märke, och en fil i paketets rörelser hör aldrig till en persons dealer'. Den väntade sig att paketets fil gick in hos en persons dealer, och väntar sig nu nejet.",
+    "schema-person.test.ts, 'bord, stol, bakgrund, rigg...': paketets fil som dockans original nekas nu. Det som vyn visar är oförändrat.",
+    "filslag.test.ts: samma ändring för person A:s docka.",
+    "innehall/personer/prov/hjalp.ts: nyRorelse kopierar bara version 1 av paketets rörelse."
+  ],
+  "kvar_for_ledaren": [
+    "067 har ny summa i SUMMOR. Den ersätter fortfarande ingen funktion, men skapar nu två: studio.dealer_file_kind och studio.package_file_has_no_person, med nio utlösare. 064 och 065 får inte skapa eller ersätta någon av dem.",
+    "Får 064 eller 065 en tabell med både dealer och fil behöver den båda spärrarna, och dess filer ska in i listan i studio.package_file_has_no_person. filslag.test.ts blir rött tills tabellen har en rad där.",
+    "I molnet kräver 067 ägarens ja. Installationen stannar nu också om en persons dealer redan pekar på en fil i paketets rörelser.",
+    "En dealer utan person som delar en fil med paketet går aldrig att knyta, för raderna är fasta. 6.3-3 behöver en text för nejet file_has_one_person. Det ersätter förslaget om dockan i hopsattning.json.",
+    "Ett jobb som bara har dealern i målet går fortfarande att köa medan personen raderas. Raderingen väntar in det, och nästa tryck ber det sluta. Ingen gör det av sig själv: 6.3-2 bör be personens jobb sluta i varje varv. Rollen dealerworker får inte skriva den begäran i dag, enligt rollmatrisen.",
+    "Hela npm run kontroll och npm run bygg är inte körda lokalt. CI ska vara grön innan PR:en mergas."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om datorns last. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts. node verktyg/prov.ts: innehall/personer 36, grund/filer 147, grund/jobb 85, tjanster/dealerworker 107, grund/bolag 120 och grund/databas 371, alla gröna. prov/klick och de andra mapparnas prov är inte körda i rättningen.",
+  "bygg": "npm run bygg är inte körd, enligt samma avgörande. CI bygger på PR:en."
+}

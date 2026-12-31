@@ -232,7 +232,7 @@ test('en privat fil i en dealers rad har dealerns person, i varje kolumn med en 
   }
 });
 
-test('en publik fil och en fil i paketets rörelser prövas inte, men en annan dealers rörelse gör det', async (t) => {
+test('en publik fil bär inget märke, och en fil i paketets rörelser hör aldrig till en persons dealer', async (t) => {
   const { pool, kolumner, utan, medA, skriv } = await medFilkolumner(t);
   let version = 700;
   const iRorelse = (slug: string, kolumn: string) => (fil: string): Promise<unknown> =>
@@ -240,11 +240,48 @@ test('en publik fil och en fil i paketets rörelser prövas inte, men en annan d
   for (const { tabell, kolumn } of kolumner) {
     const vad = `${tabell}.${kolumn}`;
     await skriv(tabell, kolumn, medA, null, undefined, { store: 'public' });
-    for (const del of ['asset_id', 'reference_asset_id']) await skriv(tabell, kolumn, medA, null, iRorelse('vila', del));
+    for (const store of ['blob', 'public']) {
+      for (const del of ['asset_id', 'reference_asset_id']) {
+        await assert.rejects(skriv(tabell, kolumn, medA, null, iRorelse('vila', del), { store }), TVA_PERSONER, `${vad}: ${del} i ${store}`);
+      }
+    }
     await assert.rejects(skriv(tabell, kolumn, medA, null, iRorelse('egen-801', 'asset_id')), FEL_FIL, vad);
   }
   // Paketets egen rörelse har ingen dealer, så dess fil jämförs inte med någon.
   await skriv('motion_versions', 'asset_id', { ...utan, rorelse: String((await las(pool, "SELECT id FROM studio.motions WHERE slug = 'vila'"))[0]!['id']) }, null);
+});
+
+test('en dealer med en fil i paketets rörelser går inte att knyta till en person, i vilken kolumn filen än står', async (t) => {
+  const { pool, kolumner, utan } = await medFilkolumner(t);
+  // Dealern i raden: klippet hör till filmdealern och resten till dockan.
+  const dealern = (tabell: string): string => (tabell === 'film_clips' ? FILMDEALER : utan.docka);
+  const klient = await pool.connect();
+  try {
+    let nr = 950;
+    for (const { tabell, kolumn } of kolumner) {
+      for (const [forst, del] of [['dealern', 'asset_id'], ['paketet', 'reference_asset_id']] as const) {
+        const vad = `${tabell}.${kolumn}, ${forst} först`;
+        const fil = B.id((nr += 1));
+        const steg = [
+          () => medFil(klient, tabell, utan, nr, kolumn, fil),
+          () => kopiera(klient, 'studio.motion_versions', "r.version = 1 AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')", { version: nr, [del]: fil }),
+        ];
+        await klient.query('BEGIN');
+        await nyFil(klient, fil, 'dockor', null);
+        const [ett, tva] = forst === 'dealern' ? steg : steg.toReversed();
+        await ett!();
+        // Med bara det ena går det bra, så det är delningen som nekas.
+        await klient.query('SAVEPOINT ensam');
+        await satt(klient, 'dealers', dealern(tabell), A);
+        await klient.query('ROLLBACK TO SAVEPOINT ensam');
+        await tva!();
+        await assert.rejects(satt(klient, 'dealers', dealern(tabell), A), TVA_PERSONER, vad);
+        await klient.query('ROLLBACK');
+      }
+    }
+  } finally {
+    klient.release();
+  }
 });
 
 test('ett tomt person_id går att fylla men aldrig att byta eller tömma', async (t) => {
@@ -688,7 +725,7 @@ test('bord, stol, bakgrund, rigg, paketets rörelser och en annan persons fil ä
      WHERE l.scene_id = $1 AND NOT a.id = ANY ($2::uuid[]) ORDER BY a.kind`, [A.scen.docka, Object.values(A.fil)]);
   assert.deepEqual(delade.map(({ kind }) => kind), ['bakgrunder', 'bord']);
 
-  // Samma sak om en delad fil väljs på fel plats: som scenens stillbild eller som dockans original.
+  // Samma sak om en delad fil väljs på fel plats, som scenens stillbild. Som dockans original nekas den (067).
   let version = 1;
   const stillbild = (fil: string): Promise<unknown> =>
     kopiera(pool, 'studio.scene_versions', `r.scene_id = '${A.scen.docka}' AND r.version = 1`, { version: (version += 1), still_asset_id: fil });
@@ -697,7 +734,8 @@ test('bord, stol, bakgrund, rigg, paketets rörelser och en annan persons fil ä
   await nyFil(pool, A.id(901), 'rigg', null);
   await nyFil(pool, A.id(902), 'scener', null, { store: 'repo' });
   for (const fil of [...delade.map(({ id }) => String(id)), A.id(901), A.id(902), paketets[0]!]) await stillbild(fil);
-  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${A.dealer}' AND r.version = 1`, { version: 2, source_asset_id: paketets[1] });
+  await assert.rejects(
+    kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${A.dealer}' AND r.version = 1`, { version: 2, source_asset_id: paketets[1] }), TVA_PERSONER);
   assert.deepEqual(await dealrarnas(pool, A), DELAR);
   assert.deepEqual(await personens(pool, A), Object.values(A.fil).sort());
 
