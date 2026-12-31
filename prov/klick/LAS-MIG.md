@@ -58,12 +58,13 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | Hur | Skriv |
 |---|---|
 | För hand och till skärmbilder | `node prov/klick/start.ts --med-spel --port 4720`, sedan `http://localhost:4720`. Spelserverns hälsa är `http://127.0.0.1:4723/halsa` och ska säga `klar: true` |
-| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i `startat/sidan/start.test.ts`, som redan startar allt: lägg ett fall där |
+| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i `startat/sidan/start.test.ts` och `spelaren.test.ts`, som redan startar allt: lägg ett fall där, se [Provet av hela webben](#provet-av-hela-webben) |
 
 - **Öppna alltid `localhost`,** aldrig `127.0.0.1`: spelservern, kanalen och webben prövar att ursprunget är exakt den utskrivna adressen.
 - **Bordets id och en anslutning i ett prov:** `bordetFor`, `anslut` och `handslag` i `startat/sidan/spelet.ts`. Borden finns bara med `--med-spel` eller efter `laggUtSpelen`.
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
 - **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
+- **Bygget delas** av alla som startar ur samma arbetskopia, i `startprogram/bygget.ts`. En bygger i taget. Den som kommer medan det pågår väntar, och är koden densamma används bygget som det är. Måste det byggas om medan ett annat startprogram kör det gamla säger starten nej: stäng det andra först. Dödas ett startprogram släpper datorn låset. `npm run bygg` går förbi låset, så kör det inte samtidigt.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in en annan spelserver eller studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
@@ -274,7 +275,7 @@ node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
 | `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och de två filerna som startar allt: `start.test.ts` och `spelaren.test.ts` |
 | `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
@@ -285,11 +286,20 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 
 ## Provet av hela webben
 
-`startat/sidan/start.test.ts` bygger och startar allt en gång, och har en enda Chrome. **Allt som startar webben ligger i den filen:** två filer som bygger samma yta samtidigt förstör för varandra.
+Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda Chrome. De tål att köras samtidigt: bygget delas, och de har var sina portar, databas och mappar.
+
+| Fil | Prövar | Portar |
+|---|---|---|
+| `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, studion, bolagets och chefens sidor, och samma bygge utan databas eller studion | De vanliga, från 4440 |
+| `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och bordet | 4490–4514, fem i taget |
+
+- **Ett nytt fall** läggs i den fil som det hör till, före det sista, som stänger. Det båda behöver ligger i `allt.ts`: `startaProvet` startar och ger kontona, poolen, `skicka`, `oppna`, `kakaFor` och fönstren.
+- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, och i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom.
+- **Tar en av filerna mer än 3 minuter i CI:** flytta fall till den andra, eller dela en gång till. En tredje fil behöver egna portar, och ett namn som gör att den inte hamnar i samma jobb som de andra. Provet i `verktyg/ci.test.ts` faller annars.
 
 - **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
-- **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
+- **Ett nytt fönster** öppnas med `fonster()` eller `iChrome()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
 - **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan `spelserver` i dess databas startas varken spelservern eller kanalen. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
@@ -315,7 +325,7 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 | `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
 | `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla fyra. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. De två filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb. Lägg ingen ny fil mellan dem. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -331,6 +341,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, spelservern, kanalen, dealerworkern, kontona, spelen och fördelaren framför allt. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `startprogram/bygget.ts` | Ett bygge i taget, och samma bygge när koden är densamma. Här står också låset |
 | `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
 | `startprogram/spelservern.ts`, `startprogram/stoppa.ts` | Spelserverns miljö och process, de fyra gemensamma värdena, och det som stoppar processen i ordning |
 | `startprogram/kanalen.ts` | Realtidskanalen på 127.0.0.1 |
@@ -348,7 +359,8 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Spela en hand |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och de två proven av hela webben |
+| `startat/sidan/allt.ts` | Det som de två har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/spelet.ts` | Ett handslag, en anslutning och bordets id, till proven av spelservern och kanalen |
 | `startat/sidan/bordet.ts` | Lägger skon, noterar när varje kort och summa kommer på sidan, och mäter rutorna |
@@ -361,7 +373,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
-**Bara en fil får starta allt.** Två starter samtidigt bygger webben två gånger i samma mapp. Ett prov som behöver den startade webben är därför ett fall i `start.test.ts`, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
+**Bara två filer startar allt,** `start.test.ts` och `spelaren.test.ts`. En start tar omkring 20 sekunder i CI, så ett prov som behöver den startade webben är ett fall i en av dem, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 
