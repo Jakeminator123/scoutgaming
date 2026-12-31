@@ -71,7 +71,7 @@ test('tystnar databasen mitt i ett jobb eller i vilan töms mappen ändå, och s
   };
   let tystMittI = true;
   const slinga = skapaSlinga({
-    db, mappar, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])),
+    db, mappar, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])),
     privat: () => new Proxy({} as PrivatLager, { get: () => assert.fail('fillagret används inte här') }),
     jobbkoder: {
       [PROVTYP]: async () => {

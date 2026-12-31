@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { Kortfoljd, Lista, Mal, Rad } from '@scout/innehall-rorelser/paket/format';
 import { SKON, VILAN, grafUr } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { KRAVDA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { forLanga, ospelbara, saknas, uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
@@ -78,6 +78,11 @@ test('varje rad börjar i det ankare och den version där den förra slutade, fr
     }
     assert.equal(forra.namn, VILAN, en.namn);
   }
+});
+
+test('tiderna som ett schema låses mot är bordets, och varje grundrunda går med de första raderna', () => {
+  assert.deepEqual(BORDETS_TIDER, { ledMs: RORELSETIDER.leadMs, kortMs: RORELSETIDER.cardMs });
+  assert.deepEqual(alla(FORSTA_RADERNA), []);
 });
 
 test('klippen ryms i bordets tider', () => {

@@ -80,16 +80,28 @@ const tidpunkt = (vid: number, sprak: Bordsbild['sprak']): string => new Intl.Da
 }).format(vid);
 
 /**
- * Rundans resultat på en rad, med serverns belopp, och sidoinsatserna under. Raden är hela rundans netto: en vunnen hand med en
- * större förlorad sidoinsats är ingen vinst. null när servern inte har sagt något om mig.
+ * Rundans resultat på en rad, med serverns belopp. Under den står handen och försäkringen var för sig när jag har försäkrat, och
+ * sidoinsatserna. Raden är hela rundans netto: en vunnen hand med en större förlorad sidoinsats är ingen vinst. Går rundan jämnt
+ * upp säger raden Lika bara när varje hand blev lika. null när servern inte har sagt något om mig.
  */
-function resultatet({ fas, avgjord, valuta, sprak }: Bordsbild, ord: Bordstexter): Pick<Skarm, 'rad' | 'utfall' | 'orsak'> | null {
+function resultatet({ fas, rutor, avgjord, valuta, sprak }: Bordsbild, ord: Bordstexter): Pick<Skarm, 'rad' | 'utfall' | 'orsak'> | null {
   if (fas !== 'avgjord' || !avgjord?.netto) return null;
-  const { netto: { netto, utfall }, sido } = avgjord;
+  const { netto: { netto, utfall }, platser, forsakring, sido } = avgjord;
   const pengar = (oren: number): string => belopp(Math.abs(oren), valuta, sprak);
-  const flera = sido.some(({ box }) => box !== sido[0]!.box);
-  const sidorna = sido.map((en) => ord.sidoutfall(`${flera ? `${rutnummer(en.box, ord)}, ` : ''}${ord.fler[en.falt]}`, en.utfall, pengar(en.ater - en.insats)));
-  return { rad: utfall === 'lika' ? ord.resultat.lika : `${ord.resultat[utfall]} ${pengar(netto)}`, utfall, orsak: sidorna.join(' ') || null };
+  // Servern spelar från höger, så platserna läses baklänges.
+  const delar = [
+    ...forsakring.toReversed().flatMap((en) => [
+      ...platser.filter(({ box }) => box === en.box).map((plats) => ({ ...plats, namn: rutor[en.box]!.hander.length > 1 ? ord.delning.mina : ord.forsakring.hand })),
+      { ...en, namn: ord.forsakring.namn },
+    ]),
+    ...sido.map((en) => ({ ...en, namn: ord.fler[en.falt] })),
+  ];
+  const flera = delar.some(({ box }) => box !== delar[0]!.box);
+  const under = delar.map((en) => ord.sidoutfall(`${flera ? `${rutnummer(en.box, ord)}, ` : ''}${en.namn}`, en.utfall, pengar(en.ater - en.insats)));
+  // Andras händer har aldrig ett utfall. Har ingen hand det vet vi inte om den blev lika, och då lovas ingen insats tillbaka.
+  const utfallen = rutor.flatMap(({ hander }) => hander.flatMap((hand) => hand.utfall ?? []));
+  const jamnt = utfallen.length > 0 && utfallen.every((ett) => ett === 'lika') ? ord.resultat.lika : ord.jamntUpp;
+  return { rad: utfall === 'lika' ? jamnt : `${ord.resultat[utfall]} ${pengar(netto)}`, utfall, orsak: under.join(' ') || null };
 }
 
 /** Raden vid ett anslutet bord. Pausen tar raden, men inte från en hand som spelas eller ett resultat: då står den under. */
@@ -134,7 +146,9 @@ export function skarmen({ oppning, tryck, ord }: { oppning: Oppning | null; tryc
   // Ett nej med en väg ut gäller också medan bordet ansluter igen. Ett vanligt nej får vänta på bordet.
   if (nej && (ansluten || vag)) return { ...lugn(felord(ord, nej.kod)), larm: true, vag };
   if (ansluten) return { ...lugn(''), ...bordets(bild, ord) };
-  return { ...lugn(vantar), orsak: anslutning.lage === 'ansluter_igen' ? ord.avbrott[anslutning.kod] : null, knapp: sen ? laddaOm : null };
+  // Knappen kommer där Försök igen nyss var. Ett dubbeltryck får inte ladda om sidan medan det osäkra trycket skickas om.
+  const omforsok = kommando.lage === 'skickar' && kommando.osaker;
+  return { ...lugn(vantar), orsak: anslutning.lage === 'ansluter_igen' ? ord.avbrott[anslutning.kod] : null, knapp: sen && !omforsok ? laddaOm : null };
 }
 
 /** Räkningen av tryck börjar om först när bordet är anslutet igen, inte när ett nytt försök börjar. */
@@ -147,6 +161,9 @@ export const sekunderKvar = (oppning: Oppning | null): number | null =>
 /** Huvudinsatsen på rutan i hela ören: det händerna bär, med dubbling och delning, annars det som lades i fönstret. */
 export const rutinsats = ({ hander, insats }: Rutbild): number =>
   (hander.length > 0 ? hander.reduce((summa, hand) => summa + hand.insats, 0) : insats.main);
+
+/** Handens valörer i den ordning de kom, för raden med delade händer. Bara kort som syns. */
+export const valorerna = ({ kort }: Pick<Handbild, 'kort'>): string => kort.flatMap(({ kort: k }) => k?.r ?? []).join(' ');
 
 /** Numret spelaren ser. Ruta 6 är nummer 1, närmast skon: där börjar given och turen, och så räknar också scenens platser. */
 export const synligtNummer = (ruta: number): number => 7 - ruta;

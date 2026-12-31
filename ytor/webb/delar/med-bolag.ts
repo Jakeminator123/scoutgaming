@@ -3,8 +3,8 @@
 import { type Bolag, bolagBakom, type BolagsAktor, BolagsFel, type Ratt, type ScoutAktor } from '@scout/grund-bolag';
 import type { Lasbevis, Tx } from '@scout/grund-databas';
 
-/** bevis gäller bara det här bolaget, den här rätten och den här transaktionen. */
-export type Bolagslage = { tx: Tx; aktor: BolagsAktor; bolag: Bolag; bevis: Lasbevis };
+/** bevis gäller bara det här bolaget, den här rätten och den här transaktionen. delar är platshållarna i adressen, som de står där. */
+export type Bolagslage = { tx: Tx; aktor: BolagsAktor; bolag: Bolag; bevis: Lasbevis; delar: Readonly<Record<string, string>> };
 export type Chefslage = { tx: Tx; aktor: ScoutAktor; bolag: Bolag; bevis: Lasbevis };
 /** Finns både i en sida och i en rutt. */
 type Med = { delar: Readonly<Record<string, string>> };
@@ -19,7 +19,7 @@ export function medBolag<T>(ratt: Ratt, gor: (p: Bolagslage) => Promise<T>): (tx
     // Typen säger det redan. bolagBakom släpper också in Scout, så den som kommer hit med fel konto stoppas här.
     if (aktor.slag !== 'operator') throw new BolagsFel('nekad');
     const { bolag, bevis } = await bolagBakom(tx, aktor, delar.bolag ?? '', ratt);
-    return gor({ tx, aktor, bolag, bevis });
+    return gor({ tx, aktor, bolag, bevis, delar });
   };
 }
 

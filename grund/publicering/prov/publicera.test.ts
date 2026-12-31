@@ -649,6 +649,32 @@ test('en återkallad stillbildsscen: scenen står för dealern, så samma scen g
   await publicera(v, aktor, stillbild(annan.sceneId, 1, 3));
 });
 
+test('bara en dealer som är ready är ett nytt val, men spelet som redan visar den får nya versioner', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const { spel } = await skriver(v, (tx) => skapaSpel(tx, aktor, skapande()));
+  let expectedRevision = 1;
+  let rummet: Andrat = {};
+  for (const dealer of ['docka', 'film'] as const) {
+    const egen = await egenScen(v, { bolag: [A], dealer });
+    const scen = { scenprov: scenprov({ sceneId: egen.sceneId, dealer }) };
+    await publicera(v, aktor, { ...scen, expectedRevision: expectedRevision++ });
+    for (const status of ['draft', 'retired']) {
+      await v.admin.query(
+        `UPDATE studio.dealers d SET status = $2 FROM studio.scene_versions s
+         WHERE s.scene_id = $1 AND d.id = coalesce(s.dealer_id, s.film_dealer_id)`,
+        [egen.sceneId, status],
+      );
+      await nekas(v, aktor, 'scen_ej_tilldelad', { ...scen, gameId: spel.id }, `${dealer} som är ${status}`);
+      await publicera(v, aktor, { ...scen, expectedRevision: expectedRevision++ });
+    }
+    rummet = { backgroundId: egen.backgroundId, tableDesignId: egen.tableDesignId };
+  }
+  // En stillbild har ingen dealer och går alltid. Rummet ur en scen vars dealer inte är klar är fortfarande ett val.
+  const { sceneId } = await egenScen(v, { bolag: [A], dealer: 'stillbild' });
+  await publicera(v, aktor, { ...rummet, gameId: spel.id, scenprov: scenprov({ sceneId, dealer: 'stillbild', valtBordsform: 'form-1' }) });
+});
+
 test('beviset ska säga samma dealerslag som scenens rad, åt alla håll', async (t) => {
   const v = await varld(t);
   const aktor = await v.aktor('aAdmin');

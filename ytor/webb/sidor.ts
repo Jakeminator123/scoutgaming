@@ -35,12 +35,11 @@ export const SIDOR = [
   { vag: '/chef/konton', sok: ['sok'], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
   { vag: '/chef/bolag/[bolag]', sok: ['dagar', 'valuta'], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
-  { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]', sok: ['utlagt', 'sparat'], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/rapport', sok: ['dagar', 'valuta'], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/team', sok: [], skydd: { yta: 'operator' } },
 
   { vag: '/visning', sok: [], skydd: 'oppen' },
-  { vag: '/visning/nytt-spel', sok: ['bakgrund', 'bord', 'bolag'], skydd: 'oppen' },
   { vag: '/visning/studio', sok: [], skydd: 'oppen' },
   { vag: '/visning/studio/[steg]', sok: ['bakgrund', 'bord'], skydd: 'oppen' },
 
@@ -53,6 +52,8 @@ export const SIDOR = [
   { vag: '/logga-in/registrera', sok: ['bolag', 'till'], skydd: 'oppen' },
   { vag: '/chef/bolag/nytt', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.skapa' } },
   { vag: '/chef/bolag/[bolag]/team', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'team.lasa' } },
+  { vag: '/spelbolag/[bolag]/nytt', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]/spel/[spel]', sok: [], skydd: { yta: 'operator' } },
   { vag: '/chef/konton/personal', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' } },
   { vag: '/chef/konton/[spelare]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
 ] as const satisfies readonly Sidrad[];

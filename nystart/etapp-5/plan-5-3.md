@@ -398,7 +398,7 @@ Inget krävs för den här delen. Sidorna har varken 3D eller film. Ägaren bör
 
 ## 6. Leveranser i ordning
 
-Rader med prov, skattade. Gränsen är 1 500 rader per PR.
+Rader med prov, skattade. Gränsen är 1 500 rader per PR. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)*
 
 | PR | Namn | Det man ser | Beror på | Rader (skattat) |
 |---:|---|---|---|---:|

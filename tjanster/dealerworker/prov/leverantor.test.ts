@@ -65,7 +65,7 @@ async function varld(t: TestContext) {
       (await admin.query('SELECT state AS lage, provider_task_id AS uppgift FROM studio.purchases WHERE job_id = $1', [id])).rows[0],
     slinga(kod: Jobbkod, nu?: () => Date): Slinga {
       const ny = skapaSlinga({
-        db: worker, mappar, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])), jobbkoder: { [PROVTYP]: kod },
+        db: worker, mappar, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])), jobbkoder: { [PROVTYP]: kod },
         privat: () => new Proxy({} as PrivatLager, { get: () => assert.fail('fillagret används inte här') }),
         tider: { vilaMs: 5, langstaVilaMs: 20, langstaFelMs: 20 }, ...(nu && { nu }),
       });

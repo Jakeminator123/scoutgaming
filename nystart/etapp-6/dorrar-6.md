@@ -281,7 +281,7 @@ Alla rader är införda i planerna.
 
 - **3, 4, 7 och 8 är oberoende av varandra**, men alla skriver om `erase_person` eller vyn. Den som går in sist tar med de andras tabeller och får högst nummer. Ordningen ovan är vågornas. Byts den byts numren med.
 - **5 och 6 rör varken `erase_person` eller vyn**, så deras nummer får ligga före eller efter de andras. 6 är den enda filen i 6.1. Alla andra tabeller där finns (läst).
-- Varje fil i molnets databas kräver ägarens ja.
+- En fil som ligger på `main` körs i molnets databas av ledaren, som säger till efteråt (ägaren 31 december). En fil som tar bort data kräver ägarens ja. Regeln står i [AGENTS.md](../../AGENTS.md).
 
 ### Låsklasser
 
@@ -396,6 +396,6 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 | Vad | Vilka |
 |---|---|
 | Två granskare | 6.3-F1, 6.3-2, 6.7-F2 (personuppgifter och rättigheter), 6.4-F5, 6.7-F7, 6.7-6, 6.7-7, 6.8-4 (pengar), 6.1-F2 och 6.1-F3 (behörighet: publiceringen får öppna ett nytt spel) |
-| Ägarens ja före | Varje databasfil i molnet. Samtyckets text (6.3-1). Dealerworkern i molnet, 25 till 85 USD i månaden (skattat, grinden). Nycklar till lagren (6.1-4, 6.3-3). Nycklar och tak hos leverantörerna (6.7-6, 6.8-2). Varje köp, i USD på skärmen. Att en verklig person skickas till en leverantör, när en påhittad figur har raderats där |
+| Ägarens ja före | En databasfil som tar bort data. Samtyckets text, innan ett samtycke gäller (6.3-1 byggs med ett utkast, se [protokollet](../PROTOKOLL.md), Beslut, nummer 14 från 31 december på kvällen). Dealerworkern i molnet, 25 till 85 USD i månaden (skattat, grinden). Nycklar till lagren (6.1-4, 6.3-3). Nycklar och tak hos leverantörerna (6.7-6, 6.8-2). Varje köp, i USD på skärmen. Att en verklig person skickas till en leverantör, när en påhittad figur har raderats där |
 | Rörs aldrig | GPU-workern och läppsynkkedjan (avgörande 15). Ingen leverans stänger, raderar eller ändrar något där |
 | Aldrig fast i kod, databas eller prov | Antal klipp, listor av id:n och filtyper för rörelser. Allt läses ur formatet i paketets lista |

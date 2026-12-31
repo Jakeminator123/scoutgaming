@@ -8,6 +8,9 @@ import konfiguration from '../next.config.ts';
 import { config, proxy } from '../proxy.ts';
 import { SIDOR } from '../sidor.ts';
 import { studioadress } from '../steg.ts';
+import { PUBLIK, tomMiljo } from './miljohjalp.ts';
+
+tomMiljo();
 
 const STUDION = 'https://studion.example.test';
 const nextConfig = { basePath: konfiguration.basePath! };
@@ -67,7 +70,7 @@ test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop'
     for (const [, nasta] of readFileSync(join(import.meta.dirname, '..', fil), 'utf8').matchAll(/^import (?!type ).* from '\.\/([^']+)';$/gm)) folj(nasta!);
   };
   folj('proxy.ts');
-  assert.deepEqual([...lasta].sort(), ['filer.ts', 'proxy.ts', 'sidor.ts', 'steg.ts']);
+  assert.deepEqual([...lasta].sort(), ['filer.ts', 'proxy.ts', 'sidor.ts', 'steg.ts', 'varden.ts']);
 });
 
 test('sidan får hela den publika vägen, med /studio och frågan', () => {
@@ -97,6 +100,30 @@ test('kakan, värden och det som webbläsaren säger om avsändaren går orört 
   const huvuden = { cookie: '__Host-scout=a', host: 'studion.example.test', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site' };
   const svar = kor('/studio', huvuden);
   for (const [namn, varde] of Object.entries(huvuden)) assert.equal(vidare(svar, namn), varde);
+});
+
+test('bara rutterna får webbens adress som värd, och avsändaren skrivs aldrig om', (t) => {
+  t.after(tomMiljo);
+  const fraga = { host: 'studion.example.test', 'x-forwarded-host': 'studion.example.test', 'x-forwarded-proto': 'http' };
+  const avsandaren = { cookie: '__Host-scout=a', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' };
+  const fick = (vag: string) => {
+    const svar = kor(vag, { ...fraga, ...avsandaren });
+    for (const [namn, varde] of Object.entries(avsandaren)) assert.equal(vidare(svar, namn), varde, `${vag} ${namn}`);
+    return Object.fromEntries(Object.keys(fraga).map((namn) => [namn, vidare(svar, namn)]));
+  };
+  // Utan webbens adress ändras inget, och då nekar rutten.
+  assert.deepEqual(fick('/studio/api/filer/tillstand'), fraga);
+  process.env.PUBLIK_ADRESS = PUBLIK;
+  for (const vag of ['/studio/api/filer/tillstand', '/studio/api/fil/x']) {
+    assert.deepEqual(fick(vag), { host: 'webb.example.test', 'x-forwarded-host': 'webb.example.test', 'x-forwarded-proto': 'https' }, vag);
+  }
+  for (const vag of ['/studio', '/studio/2-docka', '/studio/apiet', '/studio/x/api/fil']) assert.deepEqual(fick(vag), fraga, vag);
+});
+
+test('ett svar från en rutt kan aldrig köras som en sida', () => {
+  for (const vag of ['/studio/api/fil/x', '/studio/api/filer/tillstand']) {
+    assert.equal(kor(vag).get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'; sandbox", vag);
+  }
 });
 
 test('proxyn körs för varje sida i studion, också den första, men inte för färdiga filer', () => {

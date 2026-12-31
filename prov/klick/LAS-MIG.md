@@ -13,7 +13,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 | Flagga | Gör |
 |---|---|
-| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Utan den är lobbyn tom |
+| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Ger också Provbolaget tre scener att välja i *Nytt spel*. Utan den är lobbyn tom |
 | `--utan-bygge` | Startar det som redan är byggt |
 | `--filer <mapp>` | Visar bordets riktiga fil i studion, `bord.glb` i mappen. Utan den visas provbordet |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
@@ -40,8 +40,11 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
+| `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas* |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja. Valen står i adressen |
+| `/studio/2-docka` | Ladda upp en egen docka: dra in en 3D-fil, svara *Nej* på om en verklig person syns och tryck *Ladda upp* |
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
+| `/lokala-filer/lager/…` | Studions fillager. Bara för en signerad adress eller nyckeln, annars 403 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
 | `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
@@ -85,6 +88,18 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Allt läses före bygget** och ligger i minnet. Starta om med `--utan-bygge` när en fil är ny.
 - **Inget filnamn läses ur en adress,** och en adress svarar bara på GET.
 - Kopiera aldrig in filerna i repot. Provbordet och provrummen görs i kod vid varje start, och varje provrum har sin egen färg.
+
+**Studions fillager** svarar framför fördelaren, i `startprogram/fillagret.ts`, och sparar i en egen tillfällig mapp genom `skapaLokalKlient` i `grund/filer`. Protokollet står överst i `ytor/studio/lager.ts`. Filerna försvinner när allt stängs, också kopiorna som studion har visat: de ligger i dess egen mapp. Dödas startprogrammet ligger fillagrets mapp kvar bland datorns tillfälliga filer, som `scout-fillager-…`: ta bort den för hand.
+
+| Inställning till studion | Värde |
+|---|---|
+| `FILLAGER` | Adressen och `/lokala-filer/lager` |
+| `FILLAGER_NYCKEL` | Ny vid varje start, och skrivs aldrig ut |
+| `PERSONFILER_OPPNA` | Tom. `ja` bara när den som startar själv har satt den till exakt `ja` i sitt terminalfönster, och då säger utskriften det |
+
+- **Utan `ja` nekar studion varje fil med en verklig person,** också beviset för samtycket. Skriv aldrig in värdet i en fil, och öppna bara mot den egna databasen. Det finns inget förval och ingen flagga.
+- **Webbläsaren** får bara lägga upp den fil som adressen är signerad för: rätt sökväg, typ, storlek och tid. En fil skrivs aldrig över, och en avbruten sändning lämnar ingen. Allt annat kräver nyckeln, och nejet är detsamma vare sig filen finns eller inte.
+- **Dealerworkern har ett eget fillager** än. Den ser inte det som laddas upp i studion.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
@@ -132,6 +147,7 @@ Startar databasen och dealerworkern med `tjanster/dealerworker/prov/pahittad.ts`
 | `jobb_klart` | Resultatet är sparat |
 | `mapp_tom` | Mappen är tömd och läst tillbaka, och databasen har fått svaret |
 | `stoppad` | Processen är på väg att sluta |
+| `stadning_klar` | Dygnets städning är gjord, och `antal` är filerna som togs bort. Kommer när kön är tom, så den kan utebli |
 
 ## Se provsidan
 
@@ -299,7 +315,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, och i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom.
 - **Tar en av filerna mer än 3 minuter i CI:** flytta fall till den andra, eller dela en gång till. En tredje fil behöver egna portar, och ett namn som gör att den inte hamnar i samma jobb som de andra. Provet i `verktyg/ci.test.ts` faller annars.
 
-- **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
+- **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` i `ytor/webb` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
 - **Ett nytt fönster** öppnas med `fonster()` eller `iChrome()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
@@ -308,9 +324,14 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
 - **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
 - **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
+- **Uppladdningen av en egen docka** prövas genom Chrome, webben och studion i ett fall: filen, frågan, slutanropet, och hämtningen med och utan rätten. Det bevisar att värden skrivs om rätt på vägen.
+- **Personerna på steg 1** prövas med `startat/sidan/personerna.ts`, i ett fall på omkring 4 sekunder: dubbelklick, texten, samtycket, omladdning och 320 punkter. Fallet ska ligga efter det som går igenom stegen, för det kräver att ingen person finns.
+- **Studions rutter för filer** prövas i `startat/sidan/uppladdningen.test.ts`: rutternas egna filer mot en riktig databas och fillagret, utan webb och Chrome. Där står grinden för filer med en person, samtycket, slutanropet och vem som får hämta. En ny rutt för filer prövas där, med ett avtryck av tabellerna före och efter varje nej. De är inte med i provet av varje rutt mot sju konton, som bara läser webbens.
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar och fält som provet räknar upp. Får en sida en knapp eller ett fält till: lägg till det i listan, och pröva den.
+- **Nytt spel** prövas med `startat/sidan/nytt-spel.ts`, i ett fall under tio sekunder som ligger efter bolagets team: med bara tangentbordet från *Era spel* till *Publicera*, och sedan beskedet, kortet hos bolaget och kortet i lobbyn. Provbolaget har ett spel mer efteråt.
+- **Ändra spel, Pausa och Öppna** prövas med `startat/sidan/andra-spel.ts`, i fallet efter *Nytt spel* och på spelet därifrån: nytt namn och ny gräns på samma adress, frågan före pausen, lobbyn och bordet utan konto i varje läge, och *Öppna* med tangentbordet. Spelet heter *Lördagsspelet* och är öppet efteråt. Vad pausen gör med en runda prövas i `prov/hand`.
 - **Chefens sida Konton** prövas med `startat/sidan/konton.ts`, i ett kort fall före stängningen: sökningen, startkrediten, *Spärra*, *Öppna* och *Personal*, i 390 och 1280 punkter. Spelaren är `spelare-prov`, som har ett fast id (`SPELAREN` i `startprogram/matris.ts`). Lämna kontot öppet.
 - **Rutterna som ändrar ett bolag, en spelare eller personalen** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar, också chefens konton: ett bolag får samma nej för sin egen spelare, en annans och en som inte finns.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
@@ -323,6 +344,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
 - **Bolagets rapport och chefens översikt** prövas med `startat/sidan/rapporten.ts`, sist i `spelaren.test.ts` före stängningen: talen räknas ur `play.settlements` för händerna som filen redan har spelat, och ska stå lika hos bolaget, i översikten och på chefens sida för bolaget. Fallet tar omkring 6 sekunder. Spelar ett nytt fall vid ett annat spelbord eller bolag: ändra `avraknat` där. Vem som når rapporten prövas i `bolagsgrans.test.ts`.
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
+- **Ångra efter en omladdning** prövas med `startat/sidan/angra.ts`, i ett fall på några sekunder: insats, *Rensa*, ny sida och *Ångra* vid det riktiga bordet, med ett eget konto som sedan lämnar. Tappade svar, en omstart och två spelare prövas i `prov/hand`.
 
 ## Klickjobben i CI
 
@@ -355,12 +377,14 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, spelservern, kanalen, dealerworkern, kontona, spelen och fördelaren framför allt. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/bygget.ts` | Ett bygge i taget, och samma bygge när koden är densamma. Här står också låset |
 | `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
+| `startprogram/fillagret.ts` | Studions fillager: den signerade adressen, nyckeln och den tillfälliga mappen |
 | `startprogram/spelservern.ts`, `startprogram/stoppa.ts` | Spelserverns miljö och process, de fyra gemensamma värdena, och det som stoppar processen i ordning |
 | `startprogram/kanalen.ts` | Realtidskanalen på 127.0.0.1 |
 | `startprogram/klar.ts` | `vantaPaKlar` väntar på en hälsa, och `ledigPort` hittar en port |
 | `startprogram/portkrock.ts` | Ett annat program som tar spelserverns port mitt i starten. Bara till proven |
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
+| `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -379,9 +403,13 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/handen.ts` | Hjälpen till provet av en hel hand: tryck och tangenter, nätet som bryts, måtten, när utfallet syns och det som är sparat |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
+| `startat/sidan/nytt-spel.ts` | Stegen i *Nytt spel*: valen som följer dealern, ett tomt namn, frågan om osparat, och beskedet och kortet efteråt |
+| `startat/sidan/andra-spel.ts` | Stegen i *Ändra spel*, *Pausa* och *Öppna*: beskedet, kortet, lobbyn och bordets adress efter varje steg |
 | `startat/sidan/konton.ts` | Stegen på chefens sida Konton |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
+| `startat/sidan/personerna.ts` | Stegen på studions steg 1: personen, texten och samtycket |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
+| `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 

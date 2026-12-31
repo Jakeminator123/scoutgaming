@@ -7,7 +7,8 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typen `Dealer` och `provaDealer`. Får läsas av webbläsaren |
 | `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningen `dockanKlar`. Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
-| `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem |
+| `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
+| `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem. Dörren `./prova-docka` är samma sak för ett annat urval: `provaDocka(val, kalla)`, och `delUr`, `franSkon` och `medNyckel` som gör rörelserna |
 
 ## Dealern
 
@@ -74,3 +75,12 @@ node innehall/dockor/prova-docka.ts <basdockans 3D-fil> <mapp med uppackat paket
 ```
 
 3D-filer, bilder och bakade rörelser läggs aldrig i Git. Mappen för utdata ska ligga utanför repot. Proven bygger sin docka i kod.
+
+## Dockmappen
+
+`tjanster/dealerworker/jobb/gor-docka.ts` tar samma ord och gör mappen som startinnehållet lägger in: samma kommando, men med dockans första rader i stället för urvalet här.
+
+- Mappen har den lätta dockan (`.glb`), en `.bakad` per rörelse och `docka.json`: basdockans avtryck, raden som bakningen gav (`Bakrad`) och källans höjd.
+- **`docka.json` skrivs sist, när allt är mätt.** En mapp utan den är inte färdig. Den skrivs också när något är över sin gräns: läs slutkoden och *Över gränsen* innan mappen används.
+- **Källans höjd är inte höjden i scenen.** Figurmodellen skalar också den neutrala dockan, så att armarna blir lika långa som grunddockans. Höjden räknas därför tillbaka med den skalan.
+- Kör en ny lista i en ny mapp. Gamla `.bakad`-filer tas inte bort.

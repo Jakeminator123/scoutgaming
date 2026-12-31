@@ -6,11 +6,14 @@ import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage, HandNr, Insats, Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { korttider, nastaTid, turOppen, utfallSyns } from './klocka.ts';
 import { rundansNetto } from './netto.ts';
-import { handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
+import { forsakringsutfall, handensForsakring, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
 import { konsolen, type Konsolbild } from './tryck.ts';
 import { vantarPaPlats } from './vanta.ts';
 
-/** rensat är fönstret där Rensa var mitt senaste insatskommando. koat är sant när jag har väntat på en ruta vid ett fullt bord. */
+/**
+ * rensat är fönstret där Rensa var mitt senaste insatskommando, och läses bara när läget saknar me.kanAngra. koat är sant när
+ * jag har väntat på en ruta vid ett fullt bord.
+ */
 export type Val = Readonly<{ ruta: number | null; rensat?: string | null; koat?: boolean }>;
 /** plan är presentationen som rundans kort följer. Den kan vara äldre än läget: taEmot i bordslage.ts väljer den. */
 export type Underlag = Readonly<{ lage: Bordslage; plan: Presentation | null }>;
@@ -33,7 +36,9 @@ export type Rutbild = Readonly<{
   ruta: number; agare: 'jag' | 'annan' | null; ledig: boolean; vald: boolean; redo: boolean; borta: boolean;
   insats: Insats; marker: readonly number[]; hander: readonly Handbild[];
 }>;
-export type Avgjord = Readonly<{ netto: ReturnType<typeof rundansNetto>; platser: ReturnType<typeof platsutfall>; sido: ReturnType<typeof sidoutfall> }>;
+export type Avgjord = Readonly<{
+  netto: ReturnType<typeof rundansNetto>; platser: ReturnType<typeof platsutfall>; forsakring: ReturnType<typeof forsakringsutfall>; sido: ReturnType<typeof sidoutfall>;
+}>;
 export type Bordsbild = Readonly<{
   fas: Bordsfas; rutor: readonly Rutbild[]; dealer: Readonly<{ kort: readonly Kortbild[]; summa: string }>;
   sekunder: number | null; saldo: number; valuta: string; sprak: Sprak; pausadTill: number | null; knappar: Knappar; avgjord: Avgjord | null;
@@ -123,7 +128,7 @@ function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number, akt
         aktuell: i === aktuell, handNr: hand.handNr, iTur: i === active, kort, summa: summan(kort),
         // Läget säger det redan när kortet är draget. Före kortet hade ordet avslöjat det.
         sprucken: hand.busted === true && kort.length === hand.cards.length,
-        dubblad: hand.doubled, insats: hand.stake, forsakring: hand.insured,
+        dubblad: hand.doubled, insats: hand.stake, forsakring: handensForsakring(lage, hand),
       };
     });
 }
@@ -179,8 +184,8 @@ export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
 }
 
 /**
- * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. platser
- * och sido är mina, ur kvittot. De är tomma för den som inte var med, och när servern är för gammal för att skicka händerna.
+ * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. platser,
+ * forsakring och sido är mina, ur kvittot. De är tomma för den som inte var med, och när servern är för gammal för att skicka händerna.
  */
 export function avgjord(underlag: Underlag, nu: number): Avgjord | null {
   const { lage, plan } = medKvittot(underlag, nu);
@@ -188,7 +193,7 @@ export function avgjord(underlag: Underlag, nu: number): Avgjord | null {
   const ligger = liggande(plan, nu);
   const synliga = [...(lage.round?.hands ?? []).flatMap(({ cards }) => cards), ...(lage.round?.dealer ?? [])]
     .flatMap(({ shoeDraw }) => (shoeDraw !== undefined && ligger(shoeDraw) ? shoeDraw : []));
-  return { netto: rundansNetto(lage, nu), platser: platsutfall(lage, nu), sido: sidoutfall(lage, new Set(synliga)) };
+  return { netto: rundansNetto(lage, nu), platser: platsutfall(lage, nu), forsakring: forsakringsutfall(lage, nu), sido: sidoutfall(lage, new Set(synliga)) };
 }
 
 /** Nästa tid efter nu då bilden kan ändras utan ett nytt läge: nastaTid, och varje hel sekund i nedräkningen. */

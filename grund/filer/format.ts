@@ -32,6 +32,7 @@ export const FILTYPER: Readonly<Record<string, string>> = Object.freeze({
   'model/gltf+json': 'gltf',
   'application/json': 'json',
   'application/pdf': 'pdf',
+  'application/gzip': 'gz',
 });
 
 const FILSLUT: ReadonlySet<string> = new Set(Object.values(FILTYPER));
