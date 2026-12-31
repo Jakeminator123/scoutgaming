@@ -1,4 +1,4 @@
-// Webbens sex rutter som ändrar ett bolag, mot en riktig databas: node --test prov/klick/startat/sidan/bolagsskrivning.test.ts
+// Webbens rutter som ändrar ett bolag, en spelare eller personalen, mot en riktig databas: node --test prov/klick/startat/sidan/bolagsskrivning.test.ts
 // Det är rutternas egna filer som körs, genom webbens egen miljö.ts och som rollen webb, med riktiga inloggningar. Bara
 // databasen startas. Läsningarna prövas i bolagsgrans.test.ts.
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 
-const { bolag: BOLAG, konton: KONTON, scener: SCENER } = ID;
+const { bolag: BOLAG, bord: BORD, konton: KONTON, scener: SCENER, spelare: SPELARE } = ID;
 const URSPRUNG = 'http://localhost';
 
 // Databasen, och webbens egen miljö ------------------------------------------------------------------------------
@@ -32,14 +32,17 @@ await laggInFixtur(admin);
 await admin.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active')`, [
   BOLAG.avstangt, KONTON.aAdmin,
 ]);
-// En utvecklare hos Scout, med samma lösenord som fixturens konton.
-await admin.query(
-  `WITH ny AS (
-     INSERT INTO identity.accounts (role, display_name, password_salt, password_hash)
-     SELECT 'developer', 'Utvecklare prov', a.password_salt, a.password_hash FROM identity.accounts a WHERE a.id = $1 RETURNING id
-   ) INSERT INTO identity.account_logins (name_key, account_id, kind) SELECT 'utvecklare-prov', id, 'name' FROM ny`,
-  [KONTON.scout],
-);
+// Tre konton till hos Scout, med samma lösenord som fixturens konton. Kollegan är en administratör som det första provet tar bort.
+const KOLLEGAN = '00000000-0000-4000-8000-0000000001fe';
+for (const [roll, namn, id] of [['developer', 'utvecklare-prov', null], ['chief', 'chef-prov', null], ['admin', 'kollega-prov', KOLLEGAN]]) {
+  await admin.query(
+    `WITH ny AS (
+       INSERT INTO identity.accounts (id, role, display_name, password_salt, password_hash)
+       SELECT coalesce($4::uuid, gen_random_uuid()), $2, 'Extra prov', a.password_salt, a.password_hash FROM identity.accounts a WHERE a.id = $1 RETURNING id
+     ) INSERT INTO identity.account_logins (name_key, account_id, kind) SELECT $3, id, 'name' FROM ny`,
+    [KONTON.scout, roll, namn, id],
+  );
+}
 
 // Allt före importen av rutterna: de läser adressen en gång, och poolen tar Nodes egna certifikat.
 tls.setDefaultCACertificates([...tls.getCACertificates('default'), databas.ca]);
@@ -58,6 +61,7 @@ type Inbjudningen = {
   bjudInEnGang(p: Lage<BolagsAktor | ScoutAktor> & { begaran: string }, u: Inbjudan, brevet?: Mejl | null): Promise<() => Promise<Svar>>;
   lasTeamet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, farLasaJournalen: boolean): Promise<{ adresser: ReadonlyMap<string, string>; sedd: number }>;
 };
+type Personalen = { bjudInPersonal(p: { tx: Tx; aktor: ScoutAktor }, epost: string, brevet?: Mejl | null): Promise<() => Promise<Svar>> };
 const webbens = async <T>(fil: string): Promise<T> =>
   (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
 
@@ -66,22 +70,28 @@ webbpool = await pool();
 const app = hamtaApp();
 const { medBolag, medBolagHosChefen } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { bjudInEnGang, lasTeamet } = await webbens<Inbjudningen>('delar/inbjudan.ts');
+const { bjudInPersonal } = await webbens<Personalen>('app/chef/konton/personal/personalen.ts');
 
 const VAGAR = {
   nytt: 'chef/bolag', scener: 'chef/bolag/[bolag]/scener', chefensTeam: 'chef/bolag/[bolag]/team', chefensMedlem: 'chef/bolag/[bolag]/team/medlem',
   team: 'spelbolag/[bolag]/team', medlem: 'spelbolag/[bolag]/team/medlem',
+  spelare: 'chef/spelare', personal: 'chef/personal', personBort: 'chef/personal/ta-bort',
 } as const;
 type Ruttnamn = keyof typeof VAGAR;
 const RUTTER = Object.fromEntries(await Promise.all(Object.entries(VAGAR).map(async ([namn, vag]) =>
   [namn, (await webbens<{ POST: Rutt }>(`app/api/${vag}/route.ts`)).POST]))) as Record<Ruttnamn, Rutt>;
-const CHEFENS = ['nytt', 'scener', 'chefensTeam', 'chefensMedlem'] as const;
+/** Chefens rutter med bolaget i adressen. */
+const HOS_BOLAGET = ['scener', 'chefensTeam', 'chefensMedlem'] as const;
+const KONTONAS = ['spelare', 'personal', 'personBort'] as const;
+const CHEFENS = ['nytt', ...HOS_BOLAGET, ...KONTONAS] as const;
 const BOLAGETS = ['team', 'medlem'] as const;
 
 // Personerna, trycken och det som är sparat ----------------------------------------------------------------------
 
-const NAMN = { ...INLOGGNING, utvecklare: 'utvecklare-prov' };
+/** chef är en chef utan administratörens roll. */
+const NAMN = { ...INLOGGNING, utvecklare: 'utvecklare-prov', chef: 'chef-prov' };
 type Person = keyof typeof NAMN;
-const YTAN: Partial<Record<Person, Yta>> = { scout: 'scout', utvecklare: 'scout', a1: 'player' };
+const YTAN: Partial<Record<Person, Yta>> = { scout: 'scout', utvecklare: 'scout', chef: 'scout', a1: 'player' };
 const kakan = (inne: Response): string => inne.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ');
 const kakor = new Map<Person, Promise<string>>();
 /** En inloggning per person. Kakan stannar i minnet. */
@@ -106,7 +116,10 @@ const tryck = async (vem: Person | null, rutt: Ruttnamn, slug: string, kropp: un
 const svarade = ({ status, kropp }: Utfall): [number, unknown] => [status, kropp.kod ?? kropp];
 const sorterade = (utfall: readonly Utfall[]): [number, unknown][] => utfall.map(svarade).sort(([a], [b]) => a - b);
 
-const TABELLER = ['identity.operators', 'identity.accounts', 'identity.operator_memberships', 'identity.account_tokens', 'identity.journal', 'publish.operator_scenes'];
+const TABELLER = [
+  'identity.operators', 'identity.accounts', 'identity.operator_memberships', 'identity.account_tokens', 'identity.journal', 'publish.operator_scenes',
+  'play.players', 'play.ledger',
+];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -131,6 +144,9 @@ const KROPPAR: Readonly<Record<Ruttnamn, object>> = {
   chefensMedlem: { konto: KONTON.aLasare, revision: 1, lage: 'suspended' },
   team: { epost: 'ny@bolag-a.test', igen: null },
   medlem: { konto: KONTON.aLasare, revision: 2, lage: 'active' },
+  spelare: { spelare: SPELARE.a2, lage: 'blocked', skal: 'Provet' },
+  personal: { epost: 'ny@scout.test' },
+  personBort: { konto: KOLLEGAN },
 };
 
 test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är allt som förut', async () => {
@@ -140,13 +156,14 @@ test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är 
     ['aAdmin', CHEFENS, 'bolag-a', [401, 'ej_inloggad']],
     ['scout', BOLAGETS, 'bolag-a', [401, 'ej_inloggad']],
     ['utvecklare', CHEFENS, 'bolag-a', [403, 'nekad']],
+    ['chef', ['personal'], 'bolag-a', [403, 'nekad']],
     ['aLasare', BOLAGETS, 'bolag-a', [403, 'nekad']],
     ['avstangtMedlemskap', BOLAGETS, 'bolag-a', [404, 'saknas']],
     ['bAdmin', BOLAGETS, 'bolag-a', [404, 'saknas']],
     ['aAdmin', BOLAGETS, 'finns-inte', [404, 'saknas']],
     ['aAdmin', BOLAGETS, 'bolag-c', [404, 'saknas']],
-    ['scout', CHEFENS.slice(1), 'finns-inte', [404, 'saknas']],
-    ['scout', CHEFENS.slice(1), 'bolag-c', [403, 'nekad']],
+    ['scout', HOS_BOLAGET, 'finns-inte', [404, 'saknas']],
+    ['scout', HOS_BOLAGET, 'bolag-c', [403, 'nekad']],
   ];
   const fore = await sparat();
   for (const [vem, rutter, slug, nej] of fall) {
@@ -454,4 +471,108 @@ test('sidan får den maskerade adressen till den som är inbjuden, men bara för
   assert.deepEqual([[...sett[1]!.adresser], sett[1]?.sedd], [[], 0]);
   // Skulle sidan fråga ändå säger journalen nej.
   assert.equal(await hamta('aLasare', true), 403);
+});
+
+// Spelarna och personalen ----------------------------------------------------------------------------------------
+
+/** Ett id som ingen har. */
+const INGEN = '00000000-0000-4000-8000-0000000002ff';
+const spelarens = (spelare: string, lage: 'active' | 'blocked' | 'closed') => ({ spelare, lage, skal: 'Provet' });
+
+test('spelaren och personalen: bara chefen får veta om någon finns, och alla andra får samma nej, också med en trasig kropp', async () => {
+  const riktiga: Readonly<Record<(typeof KONTONAS)[number], readonly object[]>> = {
+    spelare: [SPELARE.a1, SPELARE.b1, KONTON.scout, INGEN].map((id) => spelarens(id, 'blocked')),
+    personal: [{ epost: 'en-till@scout.test' }, { epost: 'chefens@bolag-a.test' }],
+    personBort: [KONTON.scout, KONTON.aAdmin, INGEN].map((konto) => ({ konto })),
+  };
+  const fore = await sparat();
+  for (const rutt of KONTONAS) {
+    const trasiga = [{}, { ...riktiga[rutt][0], roll: 'admin' }, '{'];
+    for (const [vem, status, kod] of [
+      [null, 401, 'ej_inloggad'], ['a1', 401, 'ej_inloggad'], ['aAdmin', 401, 'ej_inloggad'], ['aLasare', 401, 'ej_inloggad'], ['utvecklare', 403, 'nekad'],
+    ] as const) {
+      for (const kropp of [...riktiga[rutt], ...trasiga]) {
+        assert.deepEqual(await tryck(vem, rutt, '', kropp), { status, kropp: { kod }, vanta: null }, `${vem} ${rutt} ${JSON.stringify(kropp)}`);
+      }
+    }
+    for (const kropp of trasiga) assert.deepEqual(svarade(await tryck('scout', rutt, '', kropp)), kropp === '{' ? [400, 'felformad'] : [422, 'ogiltigt'], rutt);
+  }
+  // Personalen är inga spelare, och bolagets folk är ingen personal hos Scout.
+  for (const id of [INGEN, KONTON.scout, KONTON.aAdmin]) assert.deepEqual(svarade(await tryck('scout', 'spelare', '', spelarens(id, 'blocked'))), [404, 'saknas'], id);
+  for (const konto of [INGEN, KONTON.aAdmin, SPELARE.a1]) assert.deepEqual(svarade(await tryck('scout', 'personBort', '', { konto })), [404, 'saknas'], konto);
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('två samtidiga Spärra ger en ändring, och varken saldot, bokföringen eller en lagd insats rörs', async () => {
+  const id = SPELARE.b1;
+  await admin.query("INSERT INTO play.wallet_reservations (reservation_id, player_id, table_id, kind, amount_minor) VALUES (gen_random_uuid()::text, $1, $2, 'stake', 500)", [id, BORD.bOppet]);
+  const pengarna = () => rader(
+    `SELECT p.balance_minor, (SELECT json_agg(l ORDER BY l.id) FROM play.ledger l) AS bokforing, (SELECT json_agg(r) FROM play.wallet_reservations r) AS reserverat
+     FROM play.players p WHERE p.id = $1`, [id]);
+  const fore = await pengarna();
+  for (const [lage, handling] of [['blocked', 'player.blocked'], ['active', 'player.unblocked']] as const) {
+    const utfall = await Promise.all([1, 2].map(() => tryck('scout', 'spelare', '', spelarens(id, lage))));
+    assert.deepEqual(utfall.map(svarade), [[200, { ok: true }], [200, { ok: true }]], lage);
+    assert.deepEqual(await rader('SELECT status FROM play.players WHERE id = $1', [id]), [{ status: lage }]);
+    // Orsaken och vem som ändrade står i den enda raden.
+    assert.deepEqual(await rader('SELECT actor_id, subject_id, detail FROM identity.journal WHERE operator_id = $1 AND action = $2', [BOLAG.b, handling]), [
+      { actor_id: KONTON.scout, subject_id: id, detail: { reason: 'Provet' } },
+    ]);
+    assert.deepEqual(await pengarna(), fore, lage);
+  }
+  await admin.query('DELETE FROM play.wallet_reservations WHERE player_id = $1', [id]);
+});
+
+test('Stäng för gott nekas medan spelaren har en insats eller en hand ute, och ett stängt konto öppnas aldrig', async () => {
+  const id = SPELARE.b2;
+  const andra = async (lage: 'active' | 'closed') => svarade(await tryck('scout', 'spelare', '', spelarens(id, lage)));
+  for (const [tabell, lagg] of [
+    ['play.wallet_reservations', "(reservation_id, player_id, table_id, kind, amount_minor) VALUES (gen_random_uuid()::text, $1, $2, 'stake', 500)"],
+    ['play.wallet_hands', '(player_id, table_id) VALUES ($1, $2)'],
+  ] as const) {
+    await admin.query(`INSERT INTO ${tabell} ${lagg}`, [id, BORD.bOppet]);
+    const fore = await sparat();
+    assert.deepEqual(await andra('closed'), [409, 'pagaende_spel'], tabell);
+    assert.deepEqual(await sparat(), fore, tabell);
+    await admin.query(`DELETE FROM ${tabell} WHERE player_id = $1`, [id]);
+  }
+  assert.deepEqual(await andra('closed'), [200, { ok: true }]);
+  const stangt = await sparat();
+  assert.deepEqual(await andra('active'), [409, 'stangt']);
+  assert.deepEqual(await sparat(), stangt);
+});
+
+test('personalen: två tryck på Bjud in ger ett konto, länken står bara i brevet, och det egna och det sista kontot blir kvar', async (t) => {
+  await admin.query('DELETE FROM identity.login_attempts');
+  const loggen = lyssna(t);
+  const kontona = (epost: string) => rader<{ id: string; role: string; status: string }>(
+    'SELECT a.id, a.role, a.status FROM identity.accounts a JOIN identity.account_logins l ON l.account_id = a.id WHERE l.name_key = $1', [epost]);
+  // Webbens eget mejl är null, och svaret säger det.
+  const utfall = await Promise.all(['tva@scout.test', ' TVA@scout.test'].map((epost) => tryck('scout', 'personal', '', { epost })));
+  assert.deepEqual(sorterade(utfall), [[200, { skickat: false }], [409, 'upptaget']]);
+  assert.deepEqual((await kontona('tva@scout.test')).map(({ role, status }) => [role, status]), [['admin', 'active']]);
+
+  const { breven, mejl } = brevlada(true);
+  const medBrev = skyddad(app, { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'konto.bjud_in', tak: 'inbjudan', indata: (ra) => ra as { epost: string } },
+    async ({ tx, aktor, indata: { epost } }) => bjudInPersonal({ tx, aktor }, epost, mejl));
+  const bjuden = await kor(medBrev, await kakaFor('scout'), '', { epost: 'brev@scout.test' });
+  assert.deepEqual(bjuden, { status: 200, kropp: { skickat: true }, vanta: null });
+  // Utan värdet i felet: en länk är en hemlighet.
+  assert.deepEqual(breven.map((brev) => ({ ...brev, lank: '' })), [{ till: 'brev@scout.test', slag: 'invite', lank: '', mottagare: 'scout' }]);
+  const [{ sparad } = { sparad: true }] = await rader<{ sparad: boolean }>(
+    `SELECT EXISTS (SELECT FROM identity.account_tokens t WHERE strpos(t::text, $1) > 0) OR EXISTS (SELECT FROM identity.journal j WHERE strpos(j::text, $1) > 0) AS sparad`,
+    [breven[0]!.lank]);
+  assert.deepEqual([breven[0]!.lank.length > 20, sparad, loggen()], [true, false, '[]'], 'länken står någon annanstans än i brevet');
+
+  // De två inbjudna har inget lösenord, så Scouts eget konto är den enda administratören som kan logga in.
+  const fore = await sparat();
+  assert.deepEqual(svarade(await tryck('scout', 'personBort', '', { konto: KONTON.scout })), [403, 'nekad']);
+  assert.deepEqual(svarade(await tryck('chef', 'personBort', '', { konto: KONTON.scout })), [409, 'sista_admin']);
+  assert.deepEqual(await sparat(), fore);
+
+  const konto = (await kontona('brev@scout.test'))[0]?.id;
+  assert.ok(konto);
+  const bort = await Promise.all([1, 2].map(() => tryck('scout', 'personBort', '', { konto })));
+  assert.deepEqual(sorterade(bort), [[200, { ok: true }], [409, 'stangt']]);
+  assert.deepEqual(await kontona('brev@scout.test'), []);
 });

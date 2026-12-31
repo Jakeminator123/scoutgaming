@@ -24,6 +24,7 @@ import {
 } from './allt.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import { provaKonton } from './konton.ts';
 import { brister } from './lobbyn.ts';
 import { handslag } from './spelet.ts';
 
@@ -810,6 +811,15 @@ test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolag
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
   await provaNekade(sida, adress, '/team');
+});
+
+test('chefen söker upp en spelare, ser startkrediten, spärrar och öppnar kontot, och ser sig själv i personalen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaKonton(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

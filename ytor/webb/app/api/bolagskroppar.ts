@@ -1,5 +1,7 @@
-// Kropparna till rutterna som ändrar ett bolag. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+// Kropparna till rutterna som ändrar ett bolag, en spelare eller personalen. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+import type { Spelarstatus } from '@scout/grund-planbok/konto';
 import { arNyAdress } from '../chef/bolag/nytt/adress.ts';
+import { lasOrsak } from '../chef/konton/atgarder.ts';
 
 type Roll = 'admin' | 'member';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -12,6 +14,9 @@ const arSedd = (varde: unknown): varde is number | null => varde === null || (Nu
 const arRoll = (varde: unknown): varde is Roll => varde === 'admin' || varde === 'member';
 const arRevision = (varde: unknown): varde is number => Number.isSafeInteger(varde) && Number(varde) > 0;
 const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
+const arSpelarstatus = (varde: unknown): varde is Spelarstatus => varde === 'active' || varde === 'blocked' || varde === 'closed';
+/** Redan städad av sidan. Den sparas som den står. */
+const arOrsak = (varde: unknown): varde is string => arText(varde) && lasOrsak(varde) === varde;
 
 /** Ett prov per fält. Ett fält för mycket är ett nej: annars hade en roll från bolaget försvunnit utan att det syntes. */
 function kropp<T extends object>(falt: { [F in keyof T]-?: (varde: unknown) => varde is T[F] }): (ra: unknown) => T | null {
@@ -36,3 +41,11 @@ export const lasChefsinbjudan = kropp<{ epost: string; roll: Roll; igen: number 
 export const lasMedlemsandring = kropp<{ konto: string; revision: number; lage: 'active' | 'suspended' }>({
   konto: arId, revision: arRevision, lage: arLage,
 });
+
+/** lage är läget efteråt. skal är orsaken, 1 till 500 tecken. Vem som ändrar står aldrig i kroppen. */
+export const lasSpelarlage = kropp<{ spelare: string; lage: Spelarstatus; skal: string }>({ spelare: arId, lage: arSpelarstatus, skal: arOrsak });
+
+/** Rollen går inte att skicka med. */
+export const lasPersoninbjudan = kropp<{ epost: string }>({ epost: arText });
+
+export const lasPersonborttag = kropp<{ konto: string }>({ konto: arId });

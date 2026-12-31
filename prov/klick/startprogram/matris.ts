@@ -22,9 +22,12 @@ const ROLLVALET = '/logga-in/roll';
 const REGISTRERINGEN = '/logga-in/registrera';
 export const STUDION = '/studio';
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
+/** Kontot spelare-prov, med ett fast id så att hennes sida hos chefen går att öppna. */
+export const SPELAREN = '00000000-0000-4000-8000-0000000002fe';
 /** Ett riktigt värde för varje platshållare i en adress. */
 const EXEMPEL: Readonly<Record<string, string>> = {
   '[bolag]': PROVBOLAG.slug, '[steg]': '1-input', '[spel]': 'blackjack', '[spelbord]': PROVSPEL[0].adress,
+  '[spelare]': SPELAREN,
 };
 
 // Listorna -------------------------------------------------------------------------------------------------------
@@ -115,10 +118,10 @@ export async function laggInExtra(pool: Databaspool, mall: string): Promise<void
   for (const { roll, namn } of EXTRAKONTON) {
     const { rowCount } = roll === 'player'
       ? await pool.query(
-        `SELECT play.create_player(gen_random_uuid(), o.id, $2, NULL, 'Spelare prov', 'sv', a.password_salt, a.password_hash, NULL)
+        `SELECT play.create_player($4, o.id, $2, NULL, 'Spelare prov', 'sv', a.password_salt, a.password_hash, NULL)
          FROM identity.operators o, identity.accounts a JOIN identity.account_logins l ON l.account_id = a.id
          WHERE l.name_key = $1 AND o.slug = $3`,
-        [mall, namn, PROVBOLAG.slug],
+        [mall, namn, PROVBOLAG.slug, SPELAREN],
       )
       : await pool.query(
         `WITH ny AS (
