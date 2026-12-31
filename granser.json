@@ -195,8 +195,6 @@
     "innehall/filmklipp/prov",
     "innehall/personer/format.ts",
     "innehall/personer/kontroll.ts",
-    "innehall/personer/lagring.ts",
-    "innehall/personer/prov",
     "innehall/rigg/lagring.ts",
     "innehall/rorelser/lagring.ts",
     "innehall/rorelsescheman/kontroll.ts",
