@@ -1,50 +1,18 @@
 // Bordet öppnas av det första läget, hur sent det än kommer.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { oppnaBordet } from '../uppstart.ts';
-import { BORD, JAG, nyttLage } from './lage.ts';
+import { nyttLage } from './lage.ts';
+import { oppnat, ramtext } from './oppnat.ts';
 
-const LAGET = JSON.stringify({ type: 'shared-room-state', roomId: BORD, snapshot: nyttLage({ mina: [0] }), presentation: null });
-
-function bygg() {
-  const timrar = new Map<number, { gor: () => void; vid: number }>();
-  const kontakter: { hand: Map<string, (handelse: unknown) => void>; readyState: number }[] = [];
-  const natet = new Map<string, unknown>();
-  let nu = 0, nr = 0;
-  class Kontakten {
-    readyState = 1;
-    hand = new Map<string, (handelse: unknown) => void>();
-    constructor() { kontakter.push(this); }
-    addEventListener(slag: string, gor: (handelse: unknown) => void) { this.hand.set(slag, gor); }
-    removeEventListener(slag: string) { this.hand.delete(slag); }
-    close() { this.readyState = 3; }
-  }
-  const bord = oppnaBordet({
-    ursprung: 'https://spel.invalid', bordId: BORD, spelareId: JAG, WebSocket: Kontakten, lokalt: () => nu,
-    tid: {
-      satt(gor, ms) { timrar.set(++nr, { gor, vid: nu + ms }); return nr; },
-      rensa(id) { timrar.delete(id as number); },
-    },
-    vackare: { natet: { addEventListener: (slag, gor) => void natet.set(slag, gor), removeEventListener: (slag) => void natet.delete(slag) } },
-  });
-  function ga(ms: number) {
-    const till = nu + ms;
-    for (;;) {
-      const nasta = [...timrar].filter(([, t]) => t.vid <= till).sort((a, b) => a[1].vid - b[1].vid)[0];
-      if (!nasta) break;
-      timrar.delete(nasta[0]); nu = nasta[1].vid; nasta[1].gor();
-    }
-    nu = till;
-  }
-  const hand = (slag: string, handelse: unknown) => kontakter.at(-1)!.hand.get(slag)!(handelse);
-  return { bord, kontakter, timrar, natet, ga, hand };
-}
+const LAGET = ramtext(nyttLage({ mina: [0] }));
+const LEDIG = { lage: 'ledig', nej: null };
+const bygg = () => oppnat(() => assert.fail('inget kommando ska skickas'));
 
 test('bara ett godkänt läge öppnar bordet, och då finns ingen tidsgräns kvar', () => {
   const h = bygg();
   let hort = 0;
   h.bord.lyssna(() => { hort++; });
-  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' }, sen: false });
+  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' }, sen: false, kommando: LEDIG });
   h.hand('message', { data: '{"type":"annat"}' });
   assert.equal(h.bord.las().bild, null);
   h.hand('message', { data: LAGET });
@@ -95,7 +63,7 @@ test('ett nej är inget att ladda om', () => {
   const h = bygg();
   h.ga(30_000);
   h.hand('close', { code: 1008, reason: 'spelet_stangt' }); h.ga(250); h.hand('close', { code: 1008, reason: 'spelet_stangt' });
-  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false }]);
+  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false, kommando: LEDIG }]);
   assert.equal(h.timrar.size, 0);
 });
 
