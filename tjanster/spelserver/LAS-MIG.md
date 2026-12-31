@@ -110,7 +110,7 @@ Saknar en inloggad spelare tillträde till bordet får webbläsaren 101 och seda
 
 Bara de som är inne räknas, aldrig en nekad eller en som håller på att stängas.
 
-Servern skickar en ping var 25:e sekund och skriver spelarens närvaro var tionde. En stängd anslutning bryts efter en sekund. En vilande HTTP-förbindelse lever i 120 sekunder, längre än nätet framför håller den.
+Servern skickar en ping var 25:e sekund och skriver spelarens närvaro var tionde. Den som inte har svarat på en ping när nästa ska gå stängs med 1011, så att en förbindelse som dog utan att stängas inte håller en plats eller en närvaro. En stängd anslutning bryts efter en sekund. En vilande HTTP-förbindelse lever i 120 sekunder, längre än nätet framför håller den.
 
 ## Loggraderna
 
