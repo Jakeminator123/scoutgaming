@@ -1,7 +1,10 @@
 // Startprogrammets flaggor med ett värde efter sig: --filer <mapp>, --bilder <mapp> och --port <nr>.
 import type { Filmappar } from './filerna.ts';
 
-/** port är fördelarens. Webben tar nästa och studion den därefter. Utan port tas de första lediga, som står i start.ts och ytan.ts. */
+/**
+ * port är fördelarens. Webben, studion, spelservern och kanalen tar de fyra närmast efter, i den ordningen. Utan port tas
+ * de första lediga, som står i start.ts, ytan.ts, spelservern.ts och kanalen.ts.
+ */
 export type Startval = Filmappar & { port?: number | undefined };
 
 const MED_VARDE = { '--filer': 'en mapp', '--bilder': 'en mapp', '--port': 'ett nummer' } as const;
@@ -29,6 +32,6 @@ export function taVarden(flaggor: readonly string[]): { ovriga: readonly string[
 
 function lasPort(varde: string): number {
   const port = /^\d{4,5}$/.test(varde) ? Number(varde) : NaN;
-  if (!(port >= 1024 && port <= 65_533)) throw new Error('Porten ska vara ett heltal från 1024 till 65533. De två närmast efter används också.');
+  if (!(port >= 1024 && port <= 65_531)) throw new Error('Porten ska vara ett heltal från 1024 till 65531. De fyra närmast efter används också.');
   return port;
 }

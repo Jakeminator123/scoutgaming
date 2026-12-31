@@ -1,0 +1,56 @@
+{
+  "fynd": 4,
+  "atgardade": [
+    {
+      "id": "granser:G1",
+      "hur": "Stämde. prov/klick/demo/val.test.ts kräver nu startprogrammets mening utan den övre gränsens tal, och porten 65535 i stället för 65534. Provat med flaggor.ts ur ledet med startprogrammet: 4 av 4 gröna, och gröna med den egna."
+    },
+    {
+      "id": "kod:K1",
+      "hur": "Samma fel som G1, rättat där. Raderna i demo.ts räknar inte längre upp vilka delar som startas, så de stämmer också när spelservern och kanalen är med."
+    },
+    {
+      "id": "kod:K2",
+      "hur": "Stämde. Nytt prov, prov/klick/demo/kommandot.test.ts, fyra fall: demo.ts som egen process mot en egen databas, med webbens adress i miljön och en terminal gjord i kod. Fel databaslösenord ger slutkod 1 och bara en fast kod. En databasfil med en annan text stoppar före första frågan, och felet räknar upp alla sju. Ctrl+C mellan två steg ger slutkod 1. En körning till gör klart resten med slutkod 0, ett spel hos vart bolag och provspelaren. Inget lösenord och inte adressen får stå i utskriften."
+    },
+    {
+      "id": "kod:K2, nytt fel som provet hittade",
+      "hur": "Vid Ctrl+C mellan två steg försökte nästa steg använda en stängd anslutning, och en loggrad med stack och lokala sökvägar skrevs i terminalen. Nu görs steget som pågår klart och nästa börjar aldrig (avbryt i demo/utlaggning.ts). Det gäller också den egna datorns väg."
+    },
+    {
+      "id": "kod:K3",
+      "hur": "Stämde. Ett nytt fall i prov/klick/demo.test.ts kör om demot med andra tal och sedan med en ny scenversion: samma spel, samma bord, version 2 och 3, en gång var, och ett pausat spel förblir pausat. laggUtDemot tar därför scenen och nivån som ett val med dagens som förval. Kantfallet sägs nu av kommandot: spelet visar en senare version än demots. Det står i LAS-MIG.md och prövas."
+    }
+  ],
+  "avvisade": [],
+  "provat_att_provet_faller": [
+    "Scenen borttagen ur versionens nyckel: 1 rött",
+    "Reglerna borttagna ur versionens nyckel: 1 rött",
+    "Raden om en senare version borttagen: 1 rött",
+    "kravSchema borttagen: 1 rött",
+    "Databasfil 040 borttagen ur listan: 1 rött",
+    "Drivrutinens text visas i felet: 1 rött",
+    "Nästa steg börjar efter Ctrl+C: 1 rött",
+    "Scoutkontots namn frågas inte efter: 1 rött",
+    "Slutkod 0 efter ett fel: 3 röda"
+  ],
+  "kvar_for_ledaren": [
+    "kravRoll i demo.ts har inget eget prov här. Adressen måste redan ha rollen webb, vilket är prövat, och migrator får inte ändra roller i provdatabasen. Frågan själv prövas i grund/databas.",
+    "Tiderna är inte ändrade för sig i provet, bara nivån och scenen. De ligger i samma del av versionens nyckel som talen.",
+    "Kommandot är inte provat med ett riktigt produktionsbygge, enligt ledarens besked.",
+    "Molnet saknar fortfarande startscenen, och startinnehållets kommando nekar varje annan värd än den egna datorn. Utan scenen stannar demokommandot och skriver inget. Ordningen och det som skrivs in står i hopsattning.json och LAS-MIG.md och är oförändrade.",
+    "Inget nytt CI-jobb behövs: kommandot.test.ts körs av jobbet kod och tar 12 till 40 sekunder på den här datorn beroende på lasten. Det mesta är databasens start."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens besked. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts prov/klick/demo (12 av 12), node --test prov/klick/demo.test.ts prov/klick/start.test.ts prov/klick/demo/kommandot.test.ts (18 av 18, två gånger) och node --test på verktygens prov ci, prov, repo, form och granser (120 gröna, 1 hoppades över). Resten av prov/klick och databassviten körs av CI.",
+  "bygg": "Inte kört, enligt ledarens besked.",
+  "sett": "demo.ts --utan-bygge --port 4740 med Nexts utvecklingsläge och en terminal i kod: båda spelen utlagda, /scout visar Demobordet och /provbolaget Provbordet, Ctrl+C gav slutkod 0 och fri port. Ctrl+C i lösenordet gav slutkod 1. Ingen sida är ändrad, så inga nya skärmbilder är tagna.",
+  "efter_granskningen_pa_pr": [
+    {
+      "fynd": "En provspelare som redan finns godtogs så länge lösenordet stämde, också när kontot hör till ett annat bolag. Den spelaren når inte Scouts bord (fel_bolag), och kommandot sade ändå att allt var klart",
+      "hur": "ordnaSpelaren läser spelarens eget konto med spelarens läsbevis efter inloggningen. Är bolaget inte Scouts stannar kommandot med en egen mening. Kontot flyttas inte och saldot rörs inte",
+      "prov": "demo.test.ts: en spelare registreras hos Provbolaget genom den vanliga dörren och ges som provspelare. Kommandot stannar, och databasen och kontot är oförändrade. Sett falla: utan regeln går körningen igenom och provet är rött",
+      "kommandon": "node --test prov/klick/demo.test.ts: 11 av 11 med regeln, 10 av 11 utan. node verktyg/prov.ts prov/klick/demo: 12 av 12. npm run typer, npm run lint och npm run form: slutkod 0",
+      "andrat": "laggUtDemot tar provspelarens namn som ett val, med provspelare som förval, så att provet kan använda ett eget namn"
+    }
+  ]
+}
