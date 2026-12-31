@@ -74,6 +74,10 @@ webbpool = await pool();
 const app = hamtaApp();
 const { medBolag, medBolagHosChefen } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { bjudInEnGang, lasTeamet } = await webbens<Inbjudningen>('delar/inbjudan.ts');
+/** Ändra spel som webbläsaren får det, och kroppen som formuläret gör av valen. */
+type Andringssidan = { spel: { revision: number }; valen: object; nu: { bakgrund: string; bord: string; namn: string } };
+const { lasSpeletssida } = await webbens<{ lasSpeletssida(p: Lage<BolagsAktor> & Med): Promise<Andringssidan | null> }>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
+const { andringskropp } = await webbens<{ andringskropp(val: object, valen: object, revision: number): object }>('app/spelbolag/spelval.ts');
 
 const VAGAR = {
   nytt: 'chef/bolag', scener: 'chef/bolag/[bolag]/scener', chefensTeam: 'chef/bolag/[bolag]/team', chefensMedlem: 'chef/bolag/[bolag]/team/medlem',
@@ -624,6 +628,40 @@ test('ett nytt namn ger ingen ny version, en ny gräns ger en och rör inte den 
   assert.deepEqual(await andra({ ...grans, revision: utlagt.revision + 2, namn: 'Aldrig', scen: OKAND }), NEKAS);
   assert.deepEqual(await andra({ revision: utlagt.revision }), [409, 'inaktuell']);
   assert.deepEqual(await sparat(), fore);
+});
+
+test('ett nytt namn i formuläret behåller den sparade bakgrunden och bordet som är dealerns egna, och bara Dealerns egen släpper dem', async () => {
+  const egna = await delarna(STUDIO);
+  const { adress } = await laggUtSpelet('Sparade delar', egna);
+  /** Sidan läses, det bolaget rör byts, och formuläret skickar. */
+  const spara = async (byt: object): Promise<[number, unknown]> => {
+    let sidan: Andringssidan | null = null;
+    const las = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+      sidan = await medBolag('spel.publicera', (p) => lasSpeletssida({ ...p, delar }))(tx, aktor, { delar });
+      return svar(200, { ok: true });
+    });
+    const svaret = await las(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor('aAdmin') } }), { params: Promise.resolve({ bolag: 'bolag-a', spel: adress }) });
+    assert.equal(svaret.status, 200);
+    const { spel, valen, nu } = (sidan as Andringssidan | null) ?? assert.fail('sidan finns inte');
+    return svarade(await tryck('aAdmin', 'andra', 'bolag-a', andringskropp({ ...nu, ...byt }, valen, spel.revision), adress));
+  };
+  const nu = async () => {
+    const { id, namn } = await speletHos(adress);
+    const { version } = (await lasAktuellVersion(webbpool!, id)) ?? assert.fail(adress);
+    return { namn, version: version.version, bakgrund: version.backgroundId, bord: version.tableDesignId, antal: (await versionerna(adress)).length };
+  };
+  const ja: [number, unknown] = [200, { adress }];
+
+  assert.deepEqual(await spara({ namn: 'Bara namnet' }), ja);
+  assert.deepEqual(await nu(), { namn: 'Bara namnet', version: 1, ...egna, antal: 1 });
+  // En ny gräns ger en ny version, med samma sparade delar.
+  assert.deepEqual(await spara({ grans: 'high' }), ja);
+  assert.deepEqual(await nu(), { namn: 'Bara namnet', version: 2, ...egna, antal: 2 });
+  assert.deepEqual(await spara({ bakgrund: 'eget' }), ja);
+  assert.deepEqual(await nu(), { namn: 'Bara namnet', version: 3, bakgrund: null, bord: egna.bord, antal: 3 });
+  // Det som följer dealern får inget id av ett nytt namn.
+  assert.deepEqual(await spara({ namn: 'Namnet igen' }), ja);
+  assert.deepEqual(await nu(), { namn: 'Namnet igen', version: 3, bakgrund: null, bord: egna.bord, antal: 3 });
 });
 
 test('ett annat bolags spel, ett borttaget och ett okänt ger samma svar i båda rutterna, och ett utkast öppnas aldrig', async () => {
