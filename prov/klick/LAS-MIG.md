@@ -132,6 +132,7 @@ Startar databasen och dealerworkern med `tjanster/dealerworker/prov/pahittad.ts`
 | `jobb_klart` | Resultatet är sparat |
 | `mapp_tom` | Mappen är tömd och läst tillbaka, och databasen har fått svaret |
 | `stoppad` | Processen är på väg att sluta |
+| `stadning_klar` | Dygnets städning är gjord, och `antal` är filerna som togs bort. Kommer när kön är tom, så den kan utebli |
 
 ## Se provsidan
 
