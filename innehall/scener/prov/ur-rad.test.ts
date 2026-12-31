@@ -33,7 +33,7 @@ const RAD: Scenrad = {
   },
 };
 
-const VAL: Valrad = { ...RAD, namn: 'Scen 1', dealernamn: 'Dealer 1', rattighet: 'cleared', bakgrund_id: 'bakgrund-1', bakgrundsnamn: 'Bakgrund 1' };
+const VAL: Valrad = { ...RAD, namn: 'Scen 1', dealernamn: 'Dealer 1', dealer_klar: true, rattighet: 'cleared', bakgrund_id: 'bakgrund-1', bakgrundsnamn: 'Bakgrund 1' };
 
 test('en docka i ett rum blir en scen med varje fält på sin plats', () => {
   assert.deepEqual(scenUr(RAD, adress), {
@@ -149,15 +149,16 @@ test('en spärrad dealer är inget val, men dess bakgrund och bord är kvar', ()
   assert.deepEqual(nasta.map(({ sceneId, scener }) => [sceneId, scener]), [['scen-2', ['scen-2']]]);
 });
 
-test('en spärrad scens bild visas aldrig, heller inte som bild på bordet', () => {
-  const sparrad: Valrad = { ...VAL, rattighet: 'blocked' };
+test('bilden ur en scen som är spärrad, eller vars dealer inte är klar, visas aldrig, heller inte som bild på bordet', () => {
   const klar: Valrad = { ...VAL, scene_id: 'scen-2', dealer_id: 'dealer-2', filer: { ...RAD.filer, still: fil('scen-2.webp') } };
   const bilder = (rader: readonly Valrad[]) => {
     const { dealers, bord } = bolagsvalUr(rader, adress);
     return { dealers: dealers.map(({ bild }) => bild), bord: bord.map(({ bild }) => bild) };
   };
-  assert.deepEqual(bilder([sparrad]), { dealers: [], bord: [null] });
-  for (const rader of [[sparrad, klar], [klar, sparrad]]) assert.deepEqual(bilder(rader), { dealers: ['/scen-2.webp'], bord: ['/scen-2.webp'] });
+  for (const utanDealer of [{ ...VAL, rattighet: 'blocked' }, { ...VAL, dealer_klar: false }] satisfies Valrad[]) {
+    assert.deepEqual(bilder([utanDealer]), { dealers: [], bord: [null] });
+    for (const rader of [[utanDealer, klar], [klar, utanDealer]]) assert.deepEqual(bilder(rader), { dealers: ['/scen-2.webp'], bord: ['/scen-2.webp'] });
+  }
 });
 
 test('saknar den första scenen stillbild tas bilden ur nästa, men allt annat ur den första', () => {

@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Aktor } from '@scout/grund-bolag';
+import type { Tx } from '@scout/grund-databas';
+import { PubliceringsFel, skapaSpel } from '@scout/grund-publicering';
+import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
+import { lasNyttSpel } from '../../api/bolagskroppar.ts';
+import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
+import { andrat, bytDealer, type Forsokslage, forvalt, kropp, lobbykort, NIVAER, REDO, skapaSpelforsok, type Spelval } from '../spelval.ts';
+
+const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
+const dealer = (nr: number, spelnamn: string): Dealerrad => (
+  { scen: id(nr), version: nr, slag: 'stillbild', namn: `Dealer ${nr}`, spelnamn, bild: null, bakgrund: id(10 + nr), bord: id(20 + nr) });
+const [ett, tva, tre] = [dealer(1, 'Rum ett'), dealer(2, 'Rum två'), dealer(3, 'Rum tre')];
+const DEALERS = [ett, tva, tre];
+const valen: Valen = {
+  dealers: DEALERS,
+  ejKlara: [],
+  bakgrunder: DEALERS.map(({ bakgrund }) => ({ id: bakgrund, namn: 'Rum', bild: null, visning: { slag: 'studio' } })),
+  bord: DEALERS.map(({ bord }) => ({ bild: null, bord: { id: bord, namn: 'Bord', form: 'halvcirkel', filt: '#000000', tryck: '#ffffff', tra: '#000000' } })),
+};
+const FORVAL: Forval = { scen: ett.scen, sprak: 'sv', grans: 'prive' };
+const forst = forvalt(valen, FORVAL);
+const NYCKEL = id(99);
+
+test('allt är ifyllt från början, med scenens bakgrund, bord och namn, och scenens egna skickas som null', () => {
+  assert.deepEqual(forst, { scen: ett.scen, bakgrund: ett.bakgrund, bord: ett.bord, namn: 'Rum ett', sprak: 'sv', grans: 'prive' });
+  assert.deepEqual(kropp(forst, valen, NYCKEL), {
+    nyckel: NYCKEL, namn: 'Rum ett', sprak: 'sv', grans: 'prive', scen: ett.scen, version: 1, bakgrund: null, bord: null,
+  });
+});
+
+test('bakgrund, bord och namn följer dealern, också när namnet är tömt, och språk och gräns rörs inte', () => {
+  const nu: Spelval = { ...forst, namn: '  ', sprak: 'en', grans: 'high' };
+  assert.deepEqual(bytDealer(nu, tva, valen), { scen: tva.scen, bakgrund: tva.bakgrund, bord: tva.bord, namn: 'Rum två', sprak: 'en', grans: 'high' });
+});
+
+test('det bolaget har ändrat står kvar när dealern byts, och resten följer med', () => {
+  const eget = { ...forst, namn: 'Fredagsbordet', bord: tre.bord };
+  const bytt = bytDealer(eget, tva, valen);
+  assert.deepEqual(bytt, { ...eget, scen: tva.scen, bakgrund: tva.bakgrund });
+  const { version, bakgrund, bord, namn } = kropp(bytt, valen, NYCKEL);
+  assert.deepEqual({ version, bakgrund, bord, namn }, { version: 2, bakgrund: null, bord: tre.bord, namn: 'Fredagsbordet' });
+  // Väljer man scenens eget igen är det inget eget val längre.
+  assert.equal(kropp({ ...bytt, bord: tva.bord }, valen, NYCKEL).bord, null);
+});
+
+test('orörda förval är inte ändrade, inte heller efter att dealern bytts fram och tillbaka, men varje annat val är det', () => {
+  assert.equal(andrat(forst, forvalt(valen, FORVAL)), false);
+  assert.equal(andrat(bytDealer(bytDealer(forst, tva, valen), ett, valen), forst), false);
+  assert.equal(andrat({ ...forst, namn: 'Rum ett ' }, forst), false);
+  for (const andring of [
+    { scen: tva.scen }, { bakgrund: tva.bakgrund }, { bord: tva.bord }, { namn: 'Fredagsbordet' }, { namn: '' }, { sprak: 'en' }, { grans: 'high' },
+  ] as const) assert.equal(andrat({ ...forst, ...andring }, forst), true, JSON.stringify(andring));
+});
+
+// room-limit-profiles.
+test('nivåerna heter Låg, Mellan och Hög, och kortet visar gränserna som spelet får', () => {
+  const lika = (text: string) => text.replaceAll(/\s/g, ' ');
+  assert.deepEqual(NIVAER.map(({ varde, namn, rad }) => [varde, namn, lika(rad)]), [
+    ['casual', 'Låg', '1 till 500'], ['prive', 'Mellan', '5 till 2 000'], ['high', 'Hög', '100 till 25 000'],
+  ]);
+  for (const { varde } of NIVAER) {
+    const { minMinor, maxMinor } = spelgranser(varde);
+    assert.deepEqual(lobbykort({ ...forst, namn: ' Åkes bord nr 2! ', grans: varde }, 'EUR'), {
+      namn: 'Åkes bord nr 2!', adress: 'akes-bord-nr-2', sprak: 'sv', valuta: 'EUR', minMinor, maxMinor,
+    });
+  }
+  const { namn, adress } = lobbykort({ ...forst, namn: ' ' }, 'SEK');
+  assert.deepEqual([namn, adress], ['Namn saknas', 'spel']);
+});
+
+// Publicera ------------------------------------------------------------------------------------------------------
+
+type Svara = () => Response | Promise<Response>;
+const json = (varde: object, status = 200): Response => Response.json(varde, { status });
+const [JA, BRUTET, LAGRING]: Svara[] = [
+  () => json({ adress: 'rum-ett' }), () => Promise.reject(new Error('PRIVAT')), () => json({ kod: 'lagring' }, 503),
+] as [Svara, Svara, Svara];
+const nej = (kod: string, status: number): Svara => () => json({ kod, text: 'PRIVAT' }, status);
+
+/** Formuläret utan React. Svaren tas i ordning. */
+function formular(...svaren: Svara[]) {
+  const lagen: Forsokslage[] = [];
+  const sidor: string[] = [];
+  const anrop: { vag: string; kropp: { nyckel: string } }[] = [];
+  const { publicera } = skapaSpelforsok({
+    visa: (lage) => void lagen.push(lage),
+    ga: (vag) => void sidor.push(vag),
+    hamta: async (vag, val) => {
+      anrop.push({ vag: String(vag), kropp: JSON.parse(String(val?.body)) as { nyckel: string } });
+      return svaren.shift()!();
+    },
+  });
+  return { lagen, sidor, anrop, tryck: (val: Spelval = forst) => publicera({ bolag: 'nord', val, valen }) };
+}
+const LADDAR = { ...REDO, laddar: true };
+
+test('formuläret och servern nekar samma namn, och ett nej i formuläret skickar inget', async () => {
+  /** Namnet prövas före databasen. Kommer det förbi faller anropet på att transaktionen är tom. */
+  const servernsNej = async (namn: string): Promise<boolean> => {
+    const u = { operatorId: id(1), spel: 'blackjack', namn, adress: null, requestId: NYCKEL } as const;
+    const fel: unknown = await skapaSpel({} as Tx, {} as Aktor, u).then(() => null, (orsak: unknown) => orsak);
+    assert.ok(fel !== null);
+    return fel instanceof PubliceringsFel && fel.kod === 'ogiltigt';
+  };
+  for (const [namn, nekas] of [
+    ['', true], ['   ', true], ['a'.repeat(101), true], ['Rum\nett', true], ['Rum\u200Bett', true], ['\uD83C', true],
+    [' Rum ett ', false], ['a'.repeat(100), false], ['\u{1F0A1}'.repeat(100), false],
+  ] as const) {
+    const { lagen, anrop, tryck } = formular(JA);
+    await tryck({ ...forst, namn });
+    assert.equal(anrop.length, nekas ? 0 : 1, JSON.stringify(namn));
+    assert.deepEqual(lagen, [nekas ? { ...REDO, brist: true } : LADDAR], JSON.stringify(namn));
+    assert.equal(await servernsNej(namn), nekas, JSON.stringify(namn));
+  }
+});
+
+test('två tryck skickar en gång, rutten godtar kroppen, och bara ett ja med en adress öppnar Era spel, med beskedet om spelet', async () => {
+  const { lagen, sidor, anrop, tryck } = formular(JA);
+  await Promise.all([tryck(), tryck()]);
+  await tryck();
+  assert.deepEqual([anrop.length, anrop[0]!.vag, sidor], [1, '/api/spelbolag/nord/spel', ['/spelbolag/nord?utlagt=rum-ett']]);
+  assert.deepEqual(lasNyttSpel(anrop[0]!.kropp), kropp(forst, valen, anrop[0]!.kropp.nyckel));
+  // Knappen laddar fortfarande: ingen ritning efter den första.
+  assert.deepEqual(lagen, [LADDAR]);
+
+  for (const svar of [{ ok: true }, { adress: '/annan' }, { adress: 'rum-ett', id: 'x' }]) {
+    const oklart = formular(() => json(svar));
+    await oklart.tryck();
+    assert.deepEqual([oklart.sidor, oklart.lagen.at(-1)], [[], { ...REDO, last: true, fel: { ok: false, kod: 'okant' } }], JSON.stringify(svar));
+  }
+});
+
+test('efter ett oklart svar är valen låsta, och nästa försök skickar samma nyckel och samma val', async () => {
+  for (const [oklart, kod] of [[BRUTET, 'okant'], [LAGRING, 'lagring']] as const) {
+    // Ett nej som inte säger något om spelet låser inte upp.
+    const { lagen, sidor, anrop, tryck } = formular(oklart, nej('for_manga', 429), nej('ej_inloggad', 401), JA);
+    await tryck();
+    for (const andring of [{ namn: 'Ett annat namn' }, { grans: 'high' }, { scen: tva.scen }] as const) await tryck({ ...forst, ...andring });
+    assert.deepEqual(anrop.map((ett) => ett.kropp), Array.from({ length: 4 }, () => anrop[0]!.kropp));
+    assert.deepEqual(sidor, ['/spelbolag/nord?utlagt=rum-ett']);
+    assert.deepEqual(lagen.map(({ last, fel }) => [last, fel?.kod]), [
+      [false, undefined], [true, kod], [true, undefined], [true, 'for_manga'], [true, undefined], [true, 'ej_inloggad'], [true, undefined],
+    ]);
+  }
+});
+
+test('ett säkert nej låser inget, och nästa försök har en ny nyckel och de nya valen', async () => {
+  for (const kod of ['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt']) {
+    // Först direkt, sedan efter ett oklart svar: då finns inget spel med nyckeln.
+    const { lagen, anrop, tryck } = formular(nej(kod, 422), BRUTET, nej(kod, 422), JA);
+    for (const val of [forst, forst, forst, bytDealer(forst, tva, valen)]) await tryck(val);
+    assert.deepEqual(lagen.flatMap(({ fel, last }) => (fel ? [[fel.kod, last]] : [])), [[kod, false], ['okant', true], [kod, false]]);
+    const [a, b, c, d] = anrop.map((ett) => ett.kropp);
+    assert.deepEqual(b, c);
+    assert.equal(new Set([a!.nyckel, b!.nyckel, d!.nyckel]).size, 3);
+    assert.deepEqual(d, kropp(bytDealer(forst, tva, valen), valen, d!.nyckel));
+  }
+});

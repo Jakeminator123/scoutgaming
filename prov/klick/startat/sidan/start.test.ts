@@ -12,6 +12,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { taPort } from '../../provsida.ts';
 import { oppnaWebben } from '../../start.ts';
+import { geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { ledigPort } from '../../startprogram/klar.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import { adressFor, ANNAT_BOLAG, byggdaSidor, rutterna, sattMedlemskap, STUDION, vantadRutt, vantadSida } from '../../startprogram/matris.ts';
@@ -25,6 +26,7 @@ import {
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
+import { provaNyttSpel } from './nytt-spel.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -807,6 +809,16 @@ test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolag
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
   await provaNekade(sida, adress, '/team');
+});
+
+test('bolaget lägger ut ett spel med bara tangentbordet, och det står i lobbyn, i 390 och 1280 punkter', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await geEgnaScener({ databas, bolag: PROVBOLAG.slug });
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaNyttSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

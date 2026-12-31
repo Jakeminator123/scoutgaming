@@ -10,7 +10,6 @@ export const start = {
   delar: 'Välj vad du vill se',
   rader: [
     { namn: 'Chefens översikt', rad: 'Pengarna, spelen och bolagen', href: '/visning/chef' },
-    { namn: 'Nytt spel', rad: 'Bolaget väljer en scen och publicerar', href: '/visning/nytt-spel' },
     { namn: 'Studion', rad: 'Från underlag till färdig scen i fem steg', href: '/visning/studio' },
   ],
 } as const;

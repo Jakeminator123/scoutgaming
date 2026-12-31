@@ -2,6 +2,8 @@
 export const start = {
   rubrik: 'Era spel',
   demo: 'Allt spel är med demokrediter.',
+  nytt: 'Nytt spel',
+  utlagt: { rad: (namn: string) => `${namn} är öppet och står i er lobby.`, lank: 'Visa i lobbyn' },
   lobbyn: { rubrik: 'Er lobby', rad: 'Dela adressen med era spelare. Där står de spel som är öppna.' },
   tomt: { rubrik: 'Inga spel än', rad: 'Här kommer era spel att stå, med gräns, språk och hur mycket de spelas.' },
   kort: {

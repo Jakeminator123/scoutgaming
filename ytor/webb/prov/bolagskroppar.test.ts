@@ -1,7 +1,7 @@
 // Kropparna till rutterna som ändrar ett bolag. Ett fält för mycket är ett nej, aldrig något som tyst försvinner.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasScenandring } from '../app/api/bolagskroppar.ts';
+import { lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasNyttSpel, lasScenandring } from '../app/api/bolagskroppar.ts';
 
 const ID = '00000000-0000-4000-8000-000000000301';
 const INBJUDAN = { epost: 'ny@prov.test', igen: null };
@@ -20,6 +20,15 @@ const FALL: readonly { las(ra: unknown): object | null; ratt: Record<string, unk
     las: lasMedlemsandring,
     ratt: { konto: ID, revision: 1, lage: 'suspended' },
     fel: [{ konto: 'jag' }, { revision: '1' }, { revision: 0 }, { revision: 1.5 }, { lage: 'removed' }, { lage: 'invited' }],
+  },
+  {
+    las: lasNyttSpel,
+    ratt: { nyckel: ID, namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen: ID, version: 1, bakgrund: null, bord: ID },
+    // Gränsen är nivåns nyckel, aldrig ett belopp. En nivå som bara finns på alla objekt är ingen nivå.
+    fel: [
+      { nyckel: 'nyckel-1' }, { nyckel: null }, { namn: null }, { sprak: 'de' }, { grans: 500 }, { grans: 'constructor' }, { grans: ['prive'] },
+      { scen: null }, { version: 0 }, { version: '1' }, { bakgrund: '' }, { bakgrund: 'gron' }, { bord: 1 },
+    ],
   },
 ];
 

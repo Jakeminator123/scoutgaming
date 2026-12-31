@@ -179,7 +179,7 @@ export async function laggInFilm(pool: Databaspool, version: number): Promise<vo
   const [film, original] = [nyttId(1005), nyttId(1006)];
   await nyFil(pool, film, 'filmklipp', 'prov/film.mp4');
   await nyFil(pool, original, 'filmklipp', 'prov/privat-original.mp4');
-  await laggIn(pool, 'studio.dealers', { id: FILMDEALER, kind: 'film', slug: 'filmdealer-1', label: 'Filmdealer 1' });
+  await laggIn(pool, 'studio.dealers', { id: FILMDEALER, kind: 'film', slug: 'filmdealer-1', label: 'Filmdealer 1', status: 'ready' });
   for (const id of Object.values(KLIPP)) {
     await laggIn(pool, 'studio.film_clips', {
       id, dealer_id: FILMDEALER, action: 'vila', start_anchor: 'vila', start_anchor_version: 'vila-1', end_anchor: 'vila', end_anchor_version: 'vila-1',

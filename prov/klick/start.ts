@@ -9,6 +9,7 @@ import { taPort } from './provsida.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { startaDealerworker } from './startprogram/dealerworker.ts';
+import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
@@ -82,7 +83,7 @@ export async function oppnaWebben(
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, och ger Provbolaget scener till Nytt spel. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
@@ -129,7 +130,10 @@ export async function startaAllt(
     }
     const { migrator, webb, studio, spelserver: spelserverns, ca } = databas;
     const igang = { adress, konton, filer, databas: { migrator, webb, studio, spelserver: spelserverns, ca } };
-    if (medSpel) await laggUtSpelen(igang);
+    if (medSpel) {
+      await laggUtSpelen(igang);
+      await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
+    }
     avbryt?.throwIfAborted();
     return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };
   } catch (fel) {
