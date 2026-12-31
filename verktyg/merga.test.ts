@@ -26,6 +26,7 @@ const KLAR: Lage = {
   pr: { oppen: true, mergad: false, utkast: false, head: COMMIT, mergebar: true, lage: 'clean' },
   checkar: GRONA,
   kommentarer: [besked(utanFynd())],
+  pushad: '2026-01-01T09:30:00Z',
 };
 const med = (andrat: Partial<Lage>, pr: Partial<Lage['pr']> = {}): Lage => ({ ...KLAR, ...andrat, pr: { ...KLAR.pr, ...pr } });
 
@@ -123,15 +124,34 @@ test('en krock stoppar, och ett okänt läge hos GitHub väntas in', () => {
   }
 });
 
-test('programmet ber om en granskning högst en gång per besked', () => {
-  const fraga = (andrad: string): Kommentar => ({ konto: 'agaren', bot: false, andrad, text: ` ${BEGARAN}\n` });
-  assert.equal(bordeBe([]), true);
-  assert.equal(bordeBe([fraga('2026-01-01T09:00:00Z')]), false);
-  // En fråga före granskarens senaste besked är redan besvarad.
-  assert.equal(bordeBe([fraga('2026-01-01T09:00:00Z'), besked(utanFynd(ANNAN), null, '2026-01-01T10:00:00Z')]), true);
-  assert.equal(bordeBe([besked(utanFynd(ANNAN), null, '2026-01-01T10:00:00Z'), fraga('2026-01-01T11:00:00Z')]), false);
+const fraga = (andrad: string): Kommentar => ({ konto: 'agaren', bot: false, andrad, text: ` ${BEGARAN}\n` });
+const PUSHAD = '2026-01-01T10:00:00Z';
+
+test('en obesvarad begäran på en äldre commit hindrar inte en ny, och den görs en gång', () => {
+  for (const tidigare of [[], [besked(utanFynd(ANNAN), null, '2026-01-01T08:00:00Z')]]) {
+    const lage = med({ pushad: PUSHAD, kommentarer: [...tidigare, fraga('2026-01-01T09:00:00Z')] });
+    const beslut = avgor(lage);
+    assert.equal(beslut.gor === 'vanta' && beslut.saknarGranskning, true);
+    assert.equal(bordeBe(lage, false), true);
+    // Samma körning ber inte igen, även om GitHub ännu inte visar kommentaren.
+    assert.equal(bordeBe(lage, true), false);
+    // Nästa körning ser kommentaren och ber inte heller.
+    assert.equal(bordeBe({ ...lage, kommentarer: [...lage.kommentarer, fraga('2026-01-01T10:01:00Z')] }, false), false);
+  }
+});
+
+test('en begäran som är gjord för den aktuella commiten räcker', () => {
+  const gjord = fraga('2026-01-01T10:01:00Z');
+  assert.equal(bordeBe({ pushad: PUSHAD, kommentarer: [gjord] }, false), false);
+  // Ett sent besked om den äldre commiten är inget svar på den nya begäran.
+  assert.equal(bordeBe({ pushad: PUSHAD, kommentarer: [gjord, besked(utanFynd(ANNAN), null, '2026-01-01T10:02:00Z')] }, false), false);
+});
+
+test('programmet ber om en granskning när ingen har bett, men inte innan det vet när commiten pushades', () => {
+  assert.equal(bordeBe({ pushad: PUSHAD, kommentarer: [] }, false), true);
+  assert.equal(bordeBe({ pushad: null, kommentarer: [] }, false), false);
   // Granskarens egen text om hur man ber räknas inte som en fråga.
-  assert.equal(bordeBe([{ konto: GRANSKARE, bot: true, andrad: '2026-01-01T11:00:00Z', text: BEGARAN }]), true);
+  assert.equal(bordeBe({ pushad: PUSHAD, kommentarer: [{ ...fraga('2026-01-01T11:00:00Z'), konto: GRANSKARE, bot: true }] }, false), true);
 });
 
 test('fel argument ger slutkod 1 utan att något anropas', () => {

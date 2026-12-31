@@ -6,6 +6,8 @@ import type { ForstaKonto, Fragare } from './typer.ts';
 
 // eslint-disable-next-line no-control-regex
 const STYRTECKEN = /[\u0000-\u001f\u007f-\u009f]/;
+/** Samma lägsta längd som den personal som väljer sitt lösenord själv, se LOSENORD i grund/konton. Ägarens beslut 31 december 2026. */
+const KORTAST = 8;
 
 /** Felet säger vilken regel som bröts, aldrig vad som skrevs. */
 function provaKonto({ anvandarnamn, visningsnamn, losenord }: ForstaKonto): void {
@@ -19,8 +21,8 @@ function provaKonto({ anvandarnamn, visningsnamn, losenord }: ForstaKonto): void
   if (langd < 2 || langd > 40 || visningsnamn !== visningsnamn.trim() || STYRTECKEN.test(visningsnamn)) {
     nej('Visningsnamnet ska ha 2 till 40 tecken utan blanksteg i kanterna.');
   }
-  if (losenord.length < 16 || losenord.length > 256 || STYRTECKEN.test(losenord)) {
-    nej('Lösenordet ska ha 16 till 256 tecken utan styrtecken.');
+  if (losenord.length < KORTAST || losenord.length > 256 || STYRTECKEN.test(losenord)) {
+    nej(`Lösenordet ska ha ${KORTAST} till 256 tecken utan styrtecken.`);
   }
 }
 

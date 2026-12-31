@@ -6,7 +6,8 @@ import { after, before, mock, test } from 'node:test';
 import { bjudIn, hittaBolag } from '@scout/grund-bolag';
 import { type Databaspool, type Rad, skapaPool, transaktion, type Tx } from '@scout/grund-databas';
 import { skapaForstaScoutkonto } from '@scout/grund-databas/installera';
-import { type Aktor, skyddad, svar } from '@scout/grund-konton';
+import { type Aktor, oppen, registreraSpelare, skyddad, svar } from '@scout/grund-konton';
+import { skapaSpelare } from '@scout/grund-planbok/konto';
 import { bytNamn, lasAktuellVersion, lasBolagslista, lasBolagslobby, sattLage, type Spel } from '@scout/grund-publicering';
 import { lasBordForSpel } from '@scout/grund-spelbord/uppslag';
 import { frysStillbild } from '@scout/innehall-scener/lagring';
@@ -50,7 +51,7 @@ type Korning = { demo: Demo | undefined; fel: unknown; fragor: readonly string[]
  * inget ur databasens adress får stå i utskriften eller i felet.
  */
 async function kor(
-  val: { scout?: Demokonto; bolagets?: Demokonto; svara?: Record<string, string> } & Pick<Parameters<typeof laggUtDemot>[0], 'innehall'> = {},
+  val: { scout?: Demokonto; bolagets?: Demokonto; svara?: Record<string, string> } & Pick<Parameters<typeof laggUtDemot>[0], 'innehall' | 'spelare'> = {},
 ): Promise<Korning> {
   const svara: Record<string, string> = { Scouts: SCOUT.losenord, bolagets: BOLAGETS.losenord, [DEMOSPELARE]: SPELARENS, ...val.svara };
   const [fragor, rader]: [string[], string[]] = [[], []];
@@ -71,6 +72,7 @@ async function kor(
       },
       rad: (text) => void rader.push(text),
       ...(val.innehall && { innehall: val.innehall }),
+      ...(val.spelare && { spelare: val.spelare }),
     });
   } catch (orsak) {
     fel = orsak;
@@ -185,6 +187,26 @@ test('provspelaren hör till Scout och har en enda startkredit', async () => {
   assert.deepEqual(sparad.rader, EN_STARTKREDIT);
   const { roll, bolag, valuta, saldo, status } = sparad.konto;
   assert.deepEqual([roll, bolag, valuta, saldo, status], ['player', 'scout', 'SEK', EN_STARTKREDIT[0].belopp, 'active']);
+});
+
+test('ett namn som redan är spelare hos ett annat bolag godtas inte som provspelare, och kontot lämnas orört', async () => {
+  const [namn, losenord] = ['bolagsspelare', hemligt()];
+  const app = provapp(URSPRUNG, webb);
+  const { rows: [provbolaget] } = await agaren.query<{ id: string }>("SELECT id FROM identity.operators WHERE slug = 'provbolaget'");
+  const rutt = oppen(app, { slag: 'skriv' }, ({ begaran }) =>
+    registreraSpelare(app, { namn, losenord, sprak: 'sv', bolagId: provbolaget!.id, begaran }, skapaSpelare));
+  const svaret = await rutt(new Request(`${URSPRUNG}/prov`, { method: 'POST', headers: { origin: URSPRUNG } }), { params: Promise.resolve({}) });
+  assert.equal(svaret.status, 200, await svaret.text());
+  const [fore, kontot] = [await lasAllt(), await lasSparad(agaren, namn)];
+  assert.equal(kontot?.konto.bolag, 'provbolaget');
+
+  // Lösenordet stämmer, men spelaren når inte Scouts bord. Kommandot får inte säga att allt är klart.
+  const { demo, fel } = await kor({ spelare: namn, svara: { [namn]: losenord } });
+  assert.equal(demo, undefined);
+  assert.ok(fel instanceof Demostopp, String(fel));
+  assert.match(fel.message, /^bolagsspelare är redan spelare hos ett annat bolag än /);
+  assert.deepEqual(await lasAllt(), fore);
+  assert.deepEqual(await lasSparad(agaren, namn), kontot);
 });
 
 const lasMedlemskap = async (namn: string): Promise<Rad[]> => (await agaren.query(

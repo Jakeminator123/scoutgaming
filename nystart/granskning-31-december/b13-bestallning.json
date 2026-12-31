@@ -1,0 +1,28 @@
+{
+  "fynd": "B13: en beställning för en person som raderas nekades av databasen (only_active_person), men koden gav det allmänna Lagringsfel med koden ogiltig_data. Felet fanns kvar på main när arbetet började: utan rättningen svarar båda de nya proven Lagringsfel: ogiltig_data.",
+  "rattning": [
+    "grund/jobb/fel.ts: ny kod person_raderas, status 409.",
+    "grund/jobb/bestall.ts: databasens regel only_active_person översätts till person_raderas i samma lista som mappens andra nej. koa använder samma väg, så ett nytt jobb får samma avslag.",
+    "grund/jobb/LAS-MIG.md: regeln, också att ett sent klick med en nyckel som redan har en beställning nekas.",
+    "Ingen databasfil är ändrad eller tillagd."
+  ],
+  "prov": {
+    "koa.test.ts": "en person som raderas eller är raderad får varken beställning eller jobb: ny nyckel, använd nyckel, beställningens jobb och ett jobb utan beställning, i båda lägena. Antalet rader är oförändrat, och felet bär varken databasens text, ett id eller noteringen.",
+    "tva-klick.test.ts": "en beställning samtidigt med att personen börjar raderas, med två anslutningar i riktig PostgreSQL: beställningen väntar på personens lås, nekas när raderingen sparas och går in när den ångras."
+  },
+  "provat_att_de_faller": "Raden med only_active_person togs bort ur bestall.ts och lades sedan tillbaka. Utan den: 84 prov, 82 gröna, 2 röda, och de röda är de två nya.",
+  "vem_laser_koderna": {
+    "tjanster/dealerworker": "Berörs inte. Den jämför bara med forlorat, avbrutet och felformad, och köar eller beställer inget. Ett annat JobbFel blir okant utan omtag, som förut.",
+    "ytorna": "Ingen yta läser koderna än. Den första som beställer behöver en mening för person_raderas.",
+    "FELKODER": "Oförändrad: person_raderas är ett svar till den som beställer och står aldrig i ett jobbs rad."
+  },
+  "kommandon": [
+    { "kommando": "node verktyg/prov.ts grund/jobb", "utfall": "slutkod 0, 84 prov gröna. Två tidigare körningar hade ett rött prov var: det nya provet använde ett id som ett annat prov redan hade. Det nya provet fick ett eget" },
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "slutkod 0" }
+  ],
+  "inte_kort": "Hela npm run kontroll, bygget och node prov/databas/kor.ts är inte körda. Mappens databasprov kördes genom verktyg/prov.ts."
+}

@@ -6,7 +6,7 @@ Grundschemat, rollerna, installationen och transaktionen. Allt som når PostgreS
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR`, `kravRoll`, `databasensTid` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
+| `@scout/grund-databas` | `skapaPool`, `transaktion`, `pagar`, `skapaPooltryck`, `RADTOLKAR`, `SakertFel`, `Lagringsfel`, `saktDatabasfel`, `kravLasbevis`, kanonisk JSON och hash, lösenordets hash, `kravSchema` med summorna `SUMMOR`, `kravRoll`, `databasensTid`, `databasensNamn` och typerna, bland dem `Tx` och `Las` | Tjänsterna och de andra mapparna |
 | `@scout/grund-databas/installera` | `lasSchemafiler`, `planera`, `installera`, `skapaForstaScoutkonto`, `Installationsfel` | Kommandot, utrullningen och proven |
 | `@scout/grund-databas/roller` | `MATRIS`, `FUNKTIONER`, `MED_AGARENS_RATT`, `ROLLER`, `jamforRattigheter`, `lasRollfil`, `scramVerifierare` | Installationen och proven |
 | `@scout/grund-databas/utfarda` | `utfardaLasbevis` | Bara `grund/konton`, `grund/bolag` och prov |
@@ -90,7 +90,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 |---|---|
 | `node grund/databas/installera.ts` | Visar planen och skriver inget |
 | `... --kor --vard <v> --databas <d> --roll migrator` | Kör filerna som saknas och lägger rättigheterna. Målet måste stämma exakt |
-| `... --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator` | Skapar det första Scout-kontot, en enda gång. Lösenordet, 16 till 256 tecken, skickas in genom ett rör |
+| `... --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator` | Skapar det första Scout-kontot, en enda gång. Lösenordet, 8 till 256 tecken som för annan personal, skickas in genom ett rör |
 
 - Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.
 - Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.

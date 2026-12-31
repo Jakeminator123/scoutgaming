@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nyProvdatabas } from '@scout/prov-databas';
-import { databasensTid, kravRoll } from '../rollkrav.ts';
+import { databasensNamn, databasensTid, kravRoll } from '../rollkrav.ts';
 
 const NEKAD = { name: 'Lagringsfel', kod: 'fel_roll', status: 503, message: 'Tjänsten ska vara inloggad som rollen dealerworker.' };
 
@@ -34,6 +34,11 @@ test('en roll som är bytt med SET ROLE nekas, åt båda hållen', async (t) => 
     await klient.query('RESET SESSION AUTHORIZATION; RESET ROLE; REVOKE studio FROM dealerworker');
     klient.release(true);
   }
+});
+
+test('databasens namn är det som databasen själv svarar', async (t) => {
+  const db = await nyProvdatabas(t);
+  assert.equal(await databasensNamn(db.som('studio')), db.namn);
 });
 
 test('databasens tid är klockan just nu, också inne i en transaktion', async (t) => {

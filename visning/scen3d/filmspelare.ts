@@ -174,7 +174,9 @@ export function skapaFilmspelare(led: readonly Filmled[], huvuden: readonly [Fil
         const { klipp, sista } = led[denna.led]!;
         const rutan = 1000 / klipp.bilderPerSekund;
         const kommande = denna.led + 1;
-        if (!nasta && kommande < led.length && (sista - denna.ruta + 1) * rutan <= FRAM) {
+        // Vid låg takt är den sista rutan ensam längre än FRAM. Nästa film ställs då fram i den, annars kommer den aldrig.
+        const snart = denna.ruta === sista || (sista - denna.ruta + 1) * rutan <= FRAM;
+        if (!nasta && kommande < led.length && snart) {
           nasta = stallFram(kommande, borjan(kommande), andra()).fram;
         }
         if (denna.ruta < sista || tid - denna.sedan < SETT * rutan) return;

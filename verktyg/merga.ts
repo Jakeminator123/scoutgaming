@@ -48,6 +48,8 @@ export interface Lage {
   pr: { oppen: boolean; mergad: boolean; utkast: boolean; head: string; mergebar: boolean | null; lage: string };
   checkar: readonly Check[];
   kommentarer: readonly Kommentar[];
+  /** När commiten kom till GitHub. Null tills GitHub har hunnit skapa den första checksviten. */
+  pushad: string | null;
 }
 
 export type Beslut =
@@ -133,10 +135,14 @@ export function avgor({ commit, pr, checkar, kommentarer }: Lage): Beslut {
   return { gor: 'merga' };
 }
 
-/** Sant när ingen redan har bett om en granskning efter granskarens senaste besked. */
-export function bordeBe(kommentarer: readonly Kommentar[]): boolean {
-  const senast = granskning(kommentarer)?.andrad ?? '';
-  return !kommentarer.some((k) => !k.bot && k.text.trim() === BEGARAN && k.andrad > senast);
+/**
+ * Sant när ingen har bett om en granskning sedan commiten pushades. En äldre begäran gäller en äldre commit, även om
+ * den aldrig fick svar. `bett` är sant när den här körningen redan har bett: då räcker det, också innan GitHub visar
+ * kommentaren.
+ */
+export function bordeBe({ kommentarer, pushad }: Pick<Lage, 'kommentarer' | 'pushad'>, bett: boolean): boolean {
+  if (bett || pushad === null) return false;
+  return !kommentarer.some((k) => !k.bot && k.text.trim() === BEGARAN && k.andrad > pushad);
 }
 
 function gh(...argument: string[]): string {
@@ -156,6 +162,11 @@ function las(nr: string, commit: string): Lage {
   const checkar = rader<{ id: number; name: string; status: string; conclusion: string | null }>(
     gh('api', '--paginate', `repos/{owner}/{repo}/commits/${commit}/check-runs?per_page=100`, '--jq', '.check_runs[] | {id, name, status, conclusion} | @json'),
   );
+  // En commits datum säger när den skrevs, inte när den pushades. GitHub skapar de första checksviterna vid pushen, och
+  // tiden står kvar när en check körs om.
+  const sviter = rader<string>(
+    gh('api', '--paginate', `repos/{owner}/{repo}/commits/${commit}/check-suites?per_page=100`, '--jq', '.check_suites[].created_at | strings | @json'),
+  );
   const kommentarer = rader<{ konto: string; typ: string; text: string; andrad: string }>(
     gh('api', '--paginate', `repos/{owner}/{repo}/issues/${nr}/comments?per_page=100`, '--jq', '.[] | {konto: .user.login, typ: .user.type, text: .body, andrad: .updated_at} | @json'),
   );
@@ -164,6 +175,7 @@ function las(nr: string, commit: string): Lage {
     pr: { oppen: pr.state === 'open', mergad: pr.merged, utkast: pr.draft, head: pr.sha, mergebar: pr.mergeable, lage: pr.mergeable_state },
     checkar: checkar.map((c) => ({ id: c.id, namn: c.name, klar: c.status === 'completed', utfall: c.conclusion })),
     kommentarer: kommentarer.map((k) => ({ konto: k.konto, bot: k.typ === 'Bot', text: k.text ?? '', andrad: k.andrad })),
+    pushad: sviter.toSorted()[0] ?? null,
   };
 }
 
@@ -211,9 +223,9 @@ async function main([nr = '', commit = '', ...fler]: string[]): Promise<number> 
     }
     if (beslut.pa !== forra) console.log(`Väntar på ${beslut.pa}.`);
     forra = beslut.pa;
-    if (beslut.saknarGranskning && !bett && Date.now() - start >= BE_EFTER && bordeBe(lage.kommentarer)) {
+    if (beslut.saknarGranskning && Date.now() - start >= BE_EFTER && bordeBe(lage, bett)) {
       gh('pr', 'comment', nr, '--body', BEGARAN);
-      console.log(`Bad om en granskning: ${BEGARAN}`);
+      console.log(`Bad om en granskning av ${commit}: ${BEGARAN}`);
       bett = true;
     }
     if (Date.now() - start >= TAK) {
