@@ -110,8 +110,9 @@ Rundan är avgjord innan pengarna är bokförda. Klockhändelsen `round.settle` 
 |---|---|
 | Rundan spelas | Inget resultat och inget om sidoinsatserna. Av dealerns kort bara det öppna |
 | Avgjord, inte bokförd | Detsamma, visat som dealerns tur utan val |
-| Bokförd, `phase` är `settled` | `round` är `null`. Insatsen och det som kom tillbaka står i `me.lastSettlement` |
+| Bokförd, `phase` är `settled` | `round` är `null`. Rundan står i `me.lastSettlement`: insatsen, det som kom tillbaka, spelarens egna händer med utfallet och dealerns alla kort |
 
+- **Kvittot `me.lastSettlement`** har händerna i `hands` och dealerns kort i `dealer`, med samma form som i `round`, så att en avräknad hand ritas med samma kod som en pågående. Det står kvar tills spelarens nästa runda är bokförd. Så länge `phase` är `round` fäller urvalet ett kvitto för rundan på bordet, och alltid en hand utan utfall. Ett läge som sparades innan `hands` och `dealer` fanns saknar dem.
 - **Presentationen** bär aldrig `settle` eller försäkringens belopp tillbaka. Dealerns vända kort och extrakort följer med, för rörelsen behöver dem.
 - **Ett nytt fält syns inte av sig självt.** Skriv det i typen och i urvalet, och bestäm om det säger något om utfallet före bokföringen. Då döljs det till dess.
 - **Ett dolt kort som ändå finns i läget fäller det.** Urvalet lagar aldrig ett läge som är fel.
