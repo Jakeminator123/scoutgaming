@@ -272,7 +272,7 @@ test('bara bordets sida får kanalens adress, och värden kommer ur inställning
 });
 
 test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i proxyn', async () => {
-  const [alla, ...fler] = (await konfiguration.headers?.()) ?? [];
+  const [alla, ...fler] = (await konfiguration('phase-development-server').headers?.()) ?? [];
   assert.equal(fler.length, 0);
   assert.equal(alla?.source, '/:path*');
   assert.deepEqual(

@@ -1,4 +1,5 @@
-// Hjälpen till proven av spelservern och kanalen i start.test.ts: ett handslag, en anslutning och bordets id. Filen har inga egna prov.
+// Hjälpen till proven av spelservern och kanalen i start.test.ts och spelaren.test.ts: ett handslag, en anslutning och bordets id.
+// Filen har inga egna prov.
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { type IncomingMessage, request } from 'node:http';

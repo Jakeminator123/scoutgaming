@@ -5,10 +5,10 @@ import { type Databaspool, type Rad, SakertFel, transaktion } from '@scout/grund
 import { MATT } from '@scout/innehall-bord/matt';
 import { ID } from '@scout/prov-fixtur';
 import { provaScen } from '../kontroll.ts';
-import { lasScenunderlag } from '../lagring.ts';
+import { frysDocka, lasScenunderlag, lasScenval } from '../lagring.ts';
 import {
-  bordet, type Delar, kopiera, laggIn, laggInDelar, laggInFilm, medScener, nyFil, nyScen, nyScenversion, nyttBord, nyttId, nyttRum, nyttTillbehor, PLACERING,
-  SOM_STILLBILD, somFilm, taBortFil,
+  adress, bordet, type Delar, dockscenen, fixturdocka, granska, kopiera, laggIn, laggInDelar, laggInFilm, medScener, nyFil, nyScen, nyScenversion, nyttBord, nyttId, nyttRum,
+  nyttTillbehor, PLACERING, publikDocka, raden, rorelsensRatt, SOM_STILLBILD, somFilm, taBortFil,
 } from './hjalp.ts';
 
 const { scen1 } = ID.scener;
@@ -35,6 +35,7 @@ test('en hel stillbild går att lägga ut, och både webb och studio läser samm
   const underlag = await las(webb, 1);
   assert.deepEqual(underlag, {
     sceneId: SCEN, version: 1, slag: 'stillbild', rattighet: 'cleared', bordsform: MATT.form, valtBordsform: null, raderade: [], privata: [],
+    docka: null, nyare: null,
     scen: {
       sceneId: SCEN, version: 1, dealer: { slag: 'stillbild' }, bord: bordet(delar.bord), ...PLACERING, bakgrund: FARG,
       sko: { id: delar.sko, namn: 'Sko 1', slag: 'sko', form: MATT.form }, slask: { id: delar.slask, namn: 'Slask 1', slag: 'slask', form: MATT.form },
@@ -183,17 +184,204 @@ test('en okänd scenversion, ett okänt bord och fel form ger saknas, och transa
   }, { lage: 'las' });
 });
 
-test('en docka och en film nekas tills vidare, men slaget och rätten kommer ur raderna', async (t) => {
+test('en film nekas tills vidare, men slaget och rätten kommer ur raderna', async (t) => {
   const { pool, webb, studio } = await medScener(t);
   await laggInFilm(pool, 7);
   await nyScenversion(pool, scen1, 3, somFilm(7));
   for (const pooler of [webb, studio]) {
-    const [docka, film] = [await provad(pooler, 1, null, scen1), await provad(pooler, 3, null, scen1)];
-    assert.deepEqual([docka.dealer, docka.godkand, docka.rattighet], ['docka', false, 'cleared']);
+    assert.equal((await las(pooler, 3, null, scen1)).docka, null);
+    const film = await provad(pooler, 3, null, scen1);
     assert.deepEqual([film.dealer, film.godkand, film.rattighet], ['film', false, 'cleared']);
-    assert.ok(docka.brister.includes('En scen med en docka går inte att lägga ut än.'));
     assert.ok(film.brister.includes('En scen med en filmad dealer går inte att lägga ut än.'));
   }
+});
+
+// Dockan ---------------------------------------------------------------------------------------------------------------
+
+/** Scenversionens rad: dockans version med provets delar, utan stol och bild. Schemat är fixturens: vila och ge-kort. */
+const medDocka = (d: Delar, dealer_id: string, dealer_version: number, andrat: Rad = {}): Rad => ({
+  dealer_id, dealer_version, table_design_id: d.bord, background_id: d.bakgrund, shoe_id: d.sko, discard_id: d.slask, chair_asset_id: null,
+  still_asset_id: null, ...andrat,
+});
+const KLARA = [{ handling: 'vila', lage: 'klar' }, { handling: 'ge-kort', lage: 'klar' }];
+const SAKNAR_KORT = 'Dockan saknar en rörelse: ge kort.';
+
+test('en hel docka går att lägga ut, och slaget, rätten och båda bordens form kommer ur raderna', async (t) => {
+  const { pool, webb, studio } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2);
+  await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2));
+  const valt = await nyttBord(pool, 2010, { table_shape: FORM_2 });
+  for (const pooler of [webb, studio]) {
+    const { scen, ...underlag } = await las(pooler, 1, valt);
+    assert.deepEqual(underlag, {
+      sceneId: SCEN, version: 1, slag: 'docka', rattighet: 'cleared', bordsform: MATT.form, valtBordsform: FORM_2, raderade: [], privata: [],
+      docka: { godkand: true, rorelser: KLARA }, nyare: null,
+    });
+    assert.deepEqual((scen as { dealer: unknown }).dealer, {
+      slag: 'docka', docka: dealer, version: 2, riggversion: 'rigg-1', fil: '/prov/2000-dator.glb',
+    });
+    assert.deepEqual(await provad(pooler, 1, valt), {
+      sceneId: SCEN, sceneVersion: 1, godkand: true, rattighet: 'cleared', dealer: 'docka', bordsform: MATT.form, valtBordsform: FORM_2, brister: [],
+    });
+  }
+  await rorelsensRatt(pool, 'kort-1', 'blocked');
+  assert.equal((await provad(webb, 1)).rattighet, 'blocked');
+});
+
+test('en raderad docka, telefondocka eller rörelse nekas', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  const fall = [
+    ['telefon', ['Filen till dockan för telefon är borta.']],
+    ['kort-1', ['Filen till en rörelse är borta.', SAKNAR_KORT]],
+    ['dator', ['Filen till dockan är borta.', 'Dealern: dockans fil saknar en adress som går att använda.']],
+  ] as const;
+  await laggIn(pool, 'studio.scenes', { id: SCEN, label: 'Scen 3', created_by: ID.konton.scout });
+  for (const [nr, [del, brister]] of fall.entries()) {
+    await publikDocka(pool, 2000 + nr * 10, dealer, 2 + nr);
+    await kopieraScen(pool, nr + 1, medDocka(delar, dealer, 2 + nr));
+    assert.deepEqual((await provad(webb, nr + 1)).brister, [], `${del} finns`);
+    await taBortFil(pool, `prov/${2000 + nr * 10}-${del}.glb`);
+    const svar = await provad(webb, nr + 1);
+    assert.deepEqual([svar.godkand, svar.brister], [false, brister], del);
+  }
+  // En rad utan telefonens fil har aldrig haft någon. Webben ser inte skillnaden, och spelaren får den inte heller.
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${dealer}' AND r.version = 2`, { version: 9, play_mobile_asset_id: null });
+  await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${dealer}' AND r.dealer_version = 2`, { dealer_version: 9 });
+  await kopieraScen(pool, 4, medDocka(delar, dealer, 9));
+  assert.deepEqual((await las(webb, 4)).raderade, ['dockan för telefon']);
+});
+
+test('en rörelse som inte är bakad, och en docka eller rörelse i det privata lagret, nekas', async (t) => {
+  const { pool, webb, studio } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  const privat = (vad: string): string => `Filen till ${vad} ligger inte där spelaren kan hämta den.`;
+  const fall: readonly (readonly [Parameters<typeof publikDocka>[4], readonly string[], readonly string[]])[] = [
+    [{ bakade: ['vila'] }, [], ['En rörelse är inte gjord för dockan än.', SAKNAR_KORT]],
+    [{ privat: 'kort-1' }, [], [privat('en rörelse'), SAKNAR_KORT]],
+    [{ privat: 'telefon' }, ['dockan för telefon'], [privat('dockan för telefon')]],
+    [{ privat: 'dator' }, ['dockan'], [privat('dockan'), 'Dealern: dockans fil saknar en adress som går att använda.']],
+  ];
+  await laggIn(pool, 'studio.scenes', { id: SCEN, label: 'Scen 3', created_by: ID.konton.scout });
+  for (const [nr, [val, privata, brister]] of fall.entries()) {
+    await publikDocka(pool, 2000 + nr * 10, dealer, 2 + nr, val);
+    await kopieraScen(pool, nr + 1, medDocka(delar, dealer, 2 + nr));
+    for (const pooler of [webb, studio]) {
+      assert.deepEqual((await las(pooler, nr + 1)).privata, privata);
+      const svar = await provad(pooler, nr + 1);
+      assert.deepEqual([svar.godkand, svar.brister], [false, brister], brister[0]);
+    }
+  }
+});
+
+test('en bortvald rörelse behöver ingen fil men räknas inte heller, och ett schema utan rader nekas', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2, { bakade: ['vila'] });
+  const { schedule_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${scen1}' AND version = 1`);
+  const rader = `r.schedule_id = '${String(schedule_id)}' AND r.schedule_version = 1`;
+  for (const version of [2, 3]) {
+    await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(schedule_id)}' AND r.version = 1`, { version });
+  }
+  await kopiera(pool, 'studio.motion_schedule_items', `${rader} AND r.action = 'vila'`, { schedule_version: 2 });
+  await kopiera(pool, 'studio.motion_schedule_items', `${rader} AND r.action = 'ge-kort'`, { schedule_version: 2, choice: 'bortvald' });
+  await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2, { schedule_version: 2 }));
+  const underlag = await las(webb, 1);
+  assert.deepEqual(underlag.docka?.rorelser, [{ handling: 'vila', lage: 'klar' }]);
+  assert.deepEqual(provaScen(underlag, KRAV).brister, [SAKNAR_KORT]);
+  assert.equal(provaScen(underlag, { ...KRAV, handlingar: ['vila'] }).godkand, true);
+  await kopieraScen(pool, 2, medDocka(delar, dealer, 2, { schedule_version: 3 }));
+  assert.deepEqual((await provad(webb, 2)).brister, ['Dockan har inga rörelser.', SAKNAR_KORT]);
+});
+
+test('en docka som väntar på granskning nekas, och räknas som scenens nyare version först när den är godkänd', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2);
+  await nyScen(pool, SCEN, 'Scen 3', medDocka(delar, dealer, 2));
+  const ogranskad = { review: 'pending', reviewed_by: null, reviewed_at: null };
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${dealer}' AND r.version = 2`, { version: 3, ...ogranskad });
+  await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${dealer}' AND r.dealer_version = 2`, { dealer_version: 3 });
+  await kopieraScen(pool, 2, medDocka(delar, dealer, 3));
+  assert.deepEqual([(await provad(webb, 1)).brister, (await provad(webb, 2)).brister], [[], ['Dockan är inte godkänd.']]);
+  await granska(pool, 'dealer_versions', dealer, 3, 'rejected');
+  assert.deepEqual([(await provad(webb, 1)).brister, (await provad(webb, 2)).brister], [[], ['Dockan är inte godkänd.']], 'underkänd');
+  await granska(pool, 'dealer_versions', dealer, 3, 'approved');
+  // En stillbild har ingen dealer att godkänna och räknas direkt. Numret är den högstas.
+  assert.equal((await las(webb, 1)).nyare, 2);
+  await kopieraScen(pool, 3, stillbild(delar));
+  assert.deepEqual([(await las(webb, 1)).nyare, (await las(webb, 2)).nyare, (await las(webb, 3)).nyare], [3, 3, null]);
+  const gammal = await provad(webb, 1);
+  assert.deepEqual([gammal.godkand, gammal.brister], [false, ['Scenen har fått en nyare version. Välj den igen.']]);
+});
+
+test('spärras en rörelse i den nya versionen går den förra att lägga ut igen, och listan visar den', async (t) => {
+  const { pool, webb, studio } = await medScener(t);
+  const [delar, dealer] = [await laggInDelar(pool), await fixturdocka(pool, 1)];
+  await publikDocka(pool, 2000, dealer, 2);
+  const forst = await dockscenen(pool, SCEN, 1, delar, dealer, 2);
+  // Rörelsen kort-1 i en version till, bakad för samma docka, och ett schema som spelar den i stället för den förra.
+  const { id: kort } = await raden(pool, 'studio.motions', "slug = 'kort-1'");
+  const [detta, schemat] = [`r.motion_id = '${String(kort)}'`, `r.schedule_id = '${forst.schema.id}' AND r.schedule_version = 1`];
+  await kopiera(pool, 'studio.motion_versions', `${detta} AND r.version = 1`, { version: 2 });
+  await kopiera(pool, 'studio.motion_bakes', `${detta} AND r.dealer_id = '${dealer}' AND r.dealer_version = 2`, { motion_version: 2 });
+  await kopiera(pool, 'studio.motion_schedules', `r.id = '${forst.schema.id}' AND r.version = 1`, { version: 2 });
+  await kopiera(pool, 'studio.motion_schedule_items', `${schemat} AND ${detta}`, { schedule_version: 2, motion_version: 2 });
+  await kopiera(pool, 'studio.motion_schedule_items', `${schemat} AND NOT ${detta}`, { schedule_version: 2 });
+  await laggIn(pool, 'studio.scenes', { id: SCEN, label: 'Scen 3', created_by: ID.konton.scout });
+  await transaktion(studio, async (tx) => {
+    await frysDocka(tx, forst);
+    await frysDocka(tx, { ...forst, version: 2, schema: { ...forst.schema, version: 2 } });
+  });
+  const ratten = (version: number, rights: string) =>
+    pool.query('UPDATE studio.motion_versions SET rights = $3 WHERE motion_id = $1 AND version = $2', [kort, version, rights]);
+  /** Vad prövningen säger om de två versionerna, och vilken version listan visar. */
+  const laget = async () => {
+    const provade = [await provad(webb, 1), await provad(webb, 2)].map(({ godkand, rattighet }) => [godkand, rattighet]);
+    const [listad] = await lasScenval(webb, [SCEN], adress);
+    return [...provade, [listad?.version, listad?.rattighet]];
+  };
+  const NYAST = [[false, 'cleared'], [true, 'cleared'], [2, 'cleared']];
+  assert.deepEqual(await laget(), NYAST);
+  await ratten(2, 'blocked');
+  assert.deepEqual(await laget(), [[true, 'cleared'], [true, 'blocked'], [1, 'cleared']], 'den förra gäller igen');
+  await ratten(2, 'cleared');
+  assert.deepEqual(await laget(), NYAST, 'spärren är hävd');
+  for (const version of [1, 2]) await ratten(version, 'blocked');
+  assert.deepEqual(await laget(), [[true, 'blocked'], [true, 'blocked'], [2, 'blocked']], 'allt är spärrat, och den senaste visas med märket');
+});
+
+test('dealerns lås tas delat bara när transaktionen skriver, och en stillbild tar inget', async (t) => {
+  const { pool, webb } = await medScener(t);
+  await laggInFilm(pool, 7);
+  await nyScenversion(pool, scen1, 3, somFilm(7));
+  await nyScenversion(pool, scen1, 4, SOM_STILLBILD);
+  const { film_dealer_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${scen1}' AND version = 3`);
+  const dockan = await fixturdocka(pool, 1);
+  const lasen = (version: number, lage: 'las' | 'skriv') => transaktion(webb, async (tx) => {
+    await lasScenunderlag(tx, scen1, version, null);
+    // Klass 11 är dealern, och numret är hashen av id:t.
+    const { rows } = await tx.query(
+      `SELECT classid::integer AS klass, objid::bigint = hashtext($1)::bigint & 4294967295 AS ratt, mode AS lage
+      FROM pg_locks WHERE locktype = 'advisory' AND granted`,
+      [version === 3 ? film_dealer_id : dockan],
+    );
+    return rows;
+  }, { lage });
+  const delat = [{ klass: 11, ratt: true, lage: 'ShareLock' }];
+  assert.deepEqual([await lasen(1, 'skriv'), await lasen(3, 'skriv'), await lasen(4, 'skriv')], [delat, delat, []]);
+  for (const version of [1, 3, 4]) assert.deepEqual(await lasen(version, 'las'), [], `version ${version} i läsläge`);
+});
+
+test('i en skrivande transaktion ger en okänd scenversion och ett okänt bord också saknas', async (t) => {
+  const { webb } = await medScener(t);
+  await transaktion(webb, async (tx) => {
+    for (const [scen, version, bord] of [[scen1, 99, null], [nyttId(1599), 1, null], [scen1, 1, nyttId(1599)]] as const) {
+      await assert.rejects(lasScenunderlag(tx, scen, version, bord), { kod: 'saknas', status: 404 }, `${scen} ${version} ${bord}`);
+    }
+    assert.equal((await lasScenunderlag(tx, scen1, 1, null)).version, 1);
+  });
 });
 
 /** En version till av provets scen, med fixturens första scen som mall. */

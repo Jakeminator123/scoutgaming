@@ -1,20 +1,25 @@
 // Det som databasproven delar. Data läggs in med superanvändaren. Läsningen som provas går genom rollen webb, och
 // skrivningen genom studio.
+import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
-import type { Databaspool, Rad } from '@scout/grund-databas';
+import { type Aktor, lasBolagEnsam } from '@scout/grund-bolag';
+import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
+import { publiceraVersion, type Regelprov, type Spel } from '@scout/grund-publicering';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
-import type { Filadress } from '../lagring.ts';
+import type { Scenunderlag } from '../format.ts';
+import { provaScen } from '../kontroll.ts';
+import { type Filadress, type frysDocka, lasScenunderlag } from '../lagring.ts';
 
 /** `pool` är superanvändaren, bara för att ordna data och läsa facit. */
-export async function medScener(t: TestContext): Promise<{ pool: Databaspool; webb: Databaspool; studio: Databaspool }> {
+export async function medScener(t: TestContext) {
   const { pool, som } = await nyPglite(t);
   await laggInFixtur(pool);
-  return { pool, webb: som('webb'), studio: som('studio') };
+  return { pool, som, webb: som('webb'), studio: som('studio') };
 }
 
 /** Alla filer får en adress, med lagret först. */
@@ -111,6 +116,41 @@ export async function nyDockversion(pool: Databaspool, dealer: unknown, version:
   await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${String(dealer)}' AND r.dealer_version = 1`, { dealer_version: version });
 }
 
+/** Fixturens docka med det numret. */
+export const fixturdocka = async (pool: Databaspool, nr: 1 | 2): Promise<string> =>
+  String((await raden(pool, 'studio.dealers', `slug = 'dealer-${nr}'`)).id);
+
+/**
+ * En ny, godkänd version av fixturens docka med egna filer i det publika lagret: `prov/<nr>-dator.glb`, `-telefon`, `-vila` och
+ * `-kort-1`. Fixturens egna ligger i det privata. Bakningen har nummer 1 och de rörelser som står i `bakade`. `privat` är den
+ * fil som i stället ligger i det privata lagret.
+ */
+export async function publikDocka(
+  pool: Databaspool, nr: number, dealer: string, version: number, val: { bakade?: readonly string[]; privat?: string } = {},
+): Promise<void> {
+  const fil = async (steg: number, kind: string, del: string): Promise<string> => {
+    await nyFil(pool, nyttId(nr + steg), kind, `prov/${nr}-${del}.glb`, del === val.privat ? 'blob' : 'public');
+    return nyttId(nr + steg);
+  };
+  const [play_desktop_asset_id, play_mobile_asset_id] = [await fil(0, 'dockor', 'dator'), await fil(1, 'dockor', 'telefon')];
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${dealer}' AND r.version = 1`, { version, play_desktop_asset_id, play_mobile_asset_id });
+  for (const [steg, slug] of (val.bakade ?? ['vila', 'kort-1']).entries()) {
+    const { id } = await raden(pool, 'studio.motions', `slug = '${slug}'`);
+    await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${dealer}' AND r.dealer_version = 1 AND r.motion_id = '${String(id)}'`,
+      { dealer_version: version, asset_id: await fil(2 + steg, 'rorelser', slug) });
+  }
+}
+
+type Dockscen = Parameters<typeof frysDocka>[1];
+/** Det som frysDocka tar för en scen med dockans version, fixturens schema och provets delar. Utan stol och stillbild. */
+export async function dockscenen(pool: Databaspool, sceneId: string, version: number, delar: Delar, dealer: string, dockversion: number): Promise<Dockscen> {
+  const { schedule_id, schedule_version } = await raden(pool, 'studio.scene_versions', `scene_id = '${ID.scener.scen1}' AND version = 1`);
+  return {
+    sceneId, version, ...delar, dealer: { id: dealer, version: dockversion, bakning: 1 },
+    schema: { id: String(schedule_id), version: Number(schedule_version) }, stol: null, stillbild: null, skapadAv: ID.konton.scout,
+  };
+}
+
 type Dealertabell = 'dealer_versions' | 'film_dealer_versions';
 export const granska = (pool: Databaspool, tabell: Dealertabell, dealer: unknown, version: number, svar: string): Promise<unknown> =>
   pool.query(
@@ -162,6 +202,32 @@ export const tilldela = (pool: Databaspool, bolag: string, scen: string, timmar:
   laggIn(pool, 'publish.operator_scenes', { operator_id: bolag, scene_id: scen, granted_by: ID.konton.scout, granted_at: new Date(NU.getTime() + timmar * 3_600_000) });
 export const aterkalla = (pool: Databaspool, bolag: string, scen: string): Promise<unknown> =>
   pool.query('UPDATE publish.operator_scenes SET revoked_at = $3 WHERE operator_id = $1 AND scene_id = $2', [bolag, scen, NU]);
+
+/** Beviset byggs av provaRegler i spelbordet, som scenerna aldrig läser. Samma omvandling som i publiceringens prov. */
+const regelprov = {
+  spel: 'blackjack', sprak: 'sv',
+  granser: { forval: 'casual', minMinor: 100, maxMinor: 50_000, sidoMaxMinor: 5_000, pafyllningMinor: 50_000, markerMinor: [100, 500, 1_000] },
+  tider: { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 },
+} as unknown as Regelprov;
+const KRAV = { handlingar: ['ge-kort'], tider: regelprov.tider };
+
+/**
+ * Så lägger en yta ut en scen: bolagets lås, underlaget under dealerns lås, prövningen och publiceringen, i en transaktion.
+ * `sett` får underlaget också när publiceringen sedan nekas.
+ */
+export async function publicera(
+  tx: Tx, aktor: Aktor, spel: Spel, scen: { sceneId: string; version: number; bord?: string; bakgrund?: string },
+  sett: (underlag: Scenunderlag) => void = () => {},
+): Promise<Spel> {
+  const { sceneId, version, bord: tableDesignId = null, bakgrund: backgroundId = null } = scen;
+  await lasBolagEnsam(tx, spel.operatorId);
+  const underlag = await lasScenunderlag(tx, sceneId, version, tableDesignId);
+  sett(underlag);
+  return (await publiceraVersion(tx, aktor, {
+    operatorId: spel.operatorId, gameId: spel.id, expectedRevision: spel.revision, regelprov, scenprov: provaScen(underlag, KRAV), backgroundId,
+    tableDesignId, requestId: randomUUID(),
+  })).spel;
+}
 
 // Facit för fixturens rader ---------------------------------------------------------------------------------------------
 

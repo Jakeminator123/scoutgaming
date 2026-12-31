@@ -148,8 +148,9 @@ export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
     rensa: satsat,
     dubbla: satsa && satsat,
     allaRutor: satsa && mina.length > 1,
-    // Läget säger inte vilka rutor förra insatsen låg på, så servern kan svara att det inte finns något att upprepa.
-    upprepa: satsa && mina.length > 0 && !satsat && me.lastSettlement !== null,
+    // Bordet upprepar bara det som låg på en ruta som spelaren har kvar. Ett äldre kvitto saknar händer, och då avgör servern.
+    upprepa: satsa && mina.length > 0 && !satsat && me.lastSettlement !== null
+      && (!me.lastSettlement.hands?.length || me.lastSettlement.hands.some(({ box }) => me.seats.includes(box))),
     redo: satsa && mina.some(({ main }) => main > 0),
     // Vem som helst vid bordet får öppna nästa fönster, också den som bara tittar.
     nasta: roundId !== null && utfallSyns(lage, nu),

@@ -12,7 +12,7 @@ import { skapaFilmyta } from './filmyta.ts';
 import { ritaKortbild } from './kortbild.ts';
 import { placera, skapaKortlager } from './kortlager.ts';
 import { matGront } from './nyckel.ts';
-import { tillSkarm } from './platser.ts';
+import { skarmpunkt, tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
 import { skapaStudio } from './studio.ts';
 import { skapaTillbehor } from './tillbehor.ts';
@@ -28,6 +28,7 @@ import {
   type Uppspelare,
   type Uppspelarval,
   webb,
+  type Posedel,
 } from './typer.ts';
 
 export type {
@@ -50,15 +51,23 @@ export type {
   Uppspelare,
   Uppspelarval,
   Tillbehorsval,
+  Pose,
+  Posedel,
+  Skarmpunkt,
 } from './typer.ts';
-export { videohuvud } from './filmkalla.ts';
+export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
-export { matGront, TOLERANS } from './nyckel.ts';
+export { matGront, matMask, TOLERANS } from './nyckel.ts';
 
 /** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
 /** Den enkla nivån ritar dockan högst 30 gånger i sekunden. Skärmens bilder kommer inte exakt i takt, så en ms räknas av. */
 const GLESAST = 1000 / 30 - 1;
+/** Lederna som en hand och en armbåge läses ur. */
+const POSELEDER: Readonly<Record<Exclude<Posedel, 'blick'>, Readonly<Record<'R' | 'L', string>>>> = {
+  hand: { R: 'RightHand', L: 'LeftHand' },
+  armbage: { R: 'RightForeArm', L: 'LeftForeArm' },
+};
 
 function kravForm({ namn, form }: Bord): void {
   if (form !== MATT.form) throw new Error(`Bordet ${namn} har formen ${form}, och scenen är byggd för formen ${MATT.form}.`);
@@ -154,6 +163,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   });
 
   let dockan: Docka | null = null;
+  /** Dockans förlopp, för posen. Den som har dockan når den inte. */
+  let dockans: Dockspelare | null = null;
   /** Räknas upp för varje ny docka, så att en som laddas långsamt inte ersätter en senare. */
   let dockvarv = 0;
   const stallFram = async ({ fil, vila }: Dockval): Promise<Docka> => {
@@ -201,7 +212,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       spelare.tick(nu);
       starta();
     };
-    const { tick: _tick, gar: _gar, ...styrning } = spelare;
+    const { tick: _tick, gar: _gar, visaPose: _visaPose, pose: _pose, ...styrning } = spelare;
     const denna: Docka = {
       ...styrning,
       spela(led, spelval) {
@@ -216,7 +227,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       handhojd: figur.handhojd,
       stang() {
         if (dockan !== denna) return;
-        dockan = null;
+        [dockan, dockans] = [null, null];
         if (nasta !== null) webb.cancelAnimationFrame(nasta);
         spelare.stang();
         figur.slapp();
@@ -224,7 +235,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
         grund.rita();
       },
     };
-    dockan = denna;
+    [dockan, dockans] = [denna, spelare];
     return denna;
   };
 
@@ -239,9 +250,10 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     const spelare = skapaFilmspelare(led, huvuden, {
       framme(nr, klipp) {
         const { bild } = huvuden[nr];
-        const gront = matta.get(klipp.adress) ?? matGront(lasPunkter(bild));
-        if (!gront) return false;
-        matta.set(klipp.adress, gront);
+        const mask = klipp.genomskinlighet === 'mask';
+        const gront = mask ? null : (matta.get(klipp.adress) ?? matGront(lasPunkter(bild)));
+        if (!gront && !mask) return false;
+        if (gront) matta.set(klipp.adress, gront);
         filmyta.forbered(nr, bild, klipp, gront);
         return true;
       },
@@ -355,6 +367,17 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       tillbehor.byt(nya);
       grund.nySkugga();
       grund.rita();
+    },
+    visaPose(pose) {
+      if (stangd) return;
+      if (!dockans) throw new Error('Ingen dealer står vid bordet, så posen går inte att visa.');
+      dockans.visaPose(pose);
+    },
+    punkt(del, sida) {
+      const yta = grund.matt();
+      if (!yta || !dockan) return null;
+      const punkt = del === 'blick' ? dockans?.pose()?.blick : sida && dockan.punkt(POSELEDER[del][sida]);
+      return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
     stang() {
       if (stangd) return;

@@ -2,7 +2,7 @@
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type {
-  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Placering, Rattighet, Scenunderlag, Scenval,
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
 } from './format.ts';
 import { provaBordsscen } from './kontroll.ts';
 
@@ -61,6 +61,8 @@ export type Valrad = Scenrad & {
 
 /** Delarna som har en egen fil, med vyns namn och med ordet i en brist. `valt_bord` är 3D-filen till bordet som bolaget valde. */
 const DELAR = {
+  dealer_desktop: 'dockan',
+  dealer_mobile: 'dockan för telefon',
   background: 'bakgrunden',
   background_mobile: 'telefonens bakgrund',
   table: 'bordet',
@@ -72,8 +74,9 @@ const DELAR = {
 } as const;
 
 /**
- * Raden bakom frågan om en låst scen får läggas ut. `borta` är delarna som raderna pekar på men som vyn inte visar.
- * `privata` är de som vyn visar men som inte ligger i det publika lagret.
+ * Raden bakom frågan om en låst scen får läggas ut. `borta` är delarna som raderna pekar på men som vyn inte visar. En docka
+ * har alltid båda sina filer där: webben ser inte om raden saknar en. `privata` är de som vyn visar men som inte ligger i det
+ * publika lagret.
  */
 export type Underlagsrad = Scenrad & {
   readonly rattighet: Rattighet;
@@ -81,6 +84,8 @@ export type Underlagsrad = Scenrad & {
   readonly vald_form: string | null;
   readonly borta: readonly (keyof typeof DELAR)[];
   readonly privata: readonly (keyof typeof DELAR)[];
+  readonly docka: Dockunderlag | null;
+  readonly nyare: number | null;
 };
 
 /** Slaget avgör vilka fält som följer med. En bild eller ett tal som saknas nekas sedan av kontrollen. */
@@ -144,6 +149,8 @@ export function underlagUr(rad: Underlagsrad): Scenunderlag {
     scen: rad.har_stol && rad.stol === null ? { ...utkast, stol: undefined } : utkast,
     raderade: orden(rad.borta),
     privata: orden(rad.privata),
+    docka: rad.docka,
+    nyare: rad.nyare,
   };
 }
 

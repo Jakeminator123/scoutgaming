@@ -1,4 +1,4 @@
-import { Listrad, Marke, Sida } from '@scout/visning-utseende';
+import { Lankknapp, Listrad, Marke, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { lasKalla } from '../../../delar/las.ts';
 import { menyFor } from '../../../delar/meny.ts';
@@ -16,7 +16,15 @@ export default skyddadSida<'/chef/bolag', readonly Listat[]>(
     const resultaten = await lasKalla('Bolagens resultat', (tx) => lasResultaten(tx, aktor, new Date()));
     return (
       <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/bolag')}>
-        <Sida rubrik={lista.rubrik} ingress={lista.ingress}>
+        <Sida
+          rubrik={lista.rubrik}
+          ingress={lista.ingress}
+          atgarder={
+            <Lankknapp href="/chef/bolag/nytt" slag="primar">
+              {lista.nytt}
+            </Lankknapp>
+          }
+        >
           <ul aria-label={lista.rubrik} className="grid gap-3">
             {bolagsrader(data, resultaten).map(({ id, namn, href, avstangt, oppna, resultat }) => (
               <Listrad
