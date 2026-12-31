@@ -18,11 +18,11 @@ Allvaret är granskarens, 1 till 5.
 | B08 | En osynlig kortbild kan flytta ett synligt kort | 3 | Inne. Samma fel fanns i kontrollen av en rörelse och är rättat där också | #1451 |
 | B09 | Inloggningen kan fastna innan anropet skickas | 3 | Inne i webben. Studions utloggning har samma anrop och är inte ändrad | #1443 |
 | B10 | En gammal fråga till den automatiska granskaren kan försena nästa | 2 | Inne | #1452 |
-| B11 | Studions länkkopiering saknar reservväg | 2 | Inte påbörjad | |
+| B11 | Studions länkkopiering saknar reservväg | 2 | Inne. Båda ytorna visar länken i ett fält när urklippet saknas eller nekar | #1457 |
 | B12 | Fem bildrutor vid samma tid godkänns som jämn film | 2 | Inne | #1453 |
 | B13 | En beställning under en personradering kan ge fel besked | 2 | Inne. Beställningen får avslaget `person_raderas` | #1454 |
 | B14 | Bolagets lobby kan tappa vägen tillbaka | 2 | Inne | #1443 |
-| B15 | Klipp vid en bild per sekund går aldrig vidare | 1 | Inte påbörjad | |
+| B15 | Klipp vid en bild per sekund går aldrig vidare | 1 | Inne. Nästa film ställs fram senast vid ledets sista ruta | #1458 |
 
 ## Kända risker
 
