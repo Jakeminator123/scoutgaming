@@ -168,9 +168,9 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 1 | De tolv beställningarna | Läget står per rad i tabellen ovan. Nummer 1 och 12 tas av 6.1-F3, och nummer 2 fanns redan |
 | 2 | En femte funktion med ägarens rätt, *äldre spelversioner i bruk* (6.2-F1) | Ja. Studion får köra den, och svaret är bara spel och version |
 | 3 | Omfånget | 79 PR:er, 2,8 gånger målbildens tal. De fyra stoppen i avsnitt 5 gäller. Det B saknar byggs direkt efter B och stryks bara av ägaren |
-| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna: `001` till `003`, `010`, `011`, `030`, `031`, `032` och `060`. Utdelade: `040` till spelbordet, `061` till *beställning* (6.4-F1) `033` till *bolagets bord* (6.1-F3) och `063` till *justerad* (6.6-F1). Nästa i 06x är `062` till *person* (6.3-F1) |
+| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna 31 december, alla på `main`: `001` till `003`, `010`, `011`, `030` till `033`, `040` och `060` till `068`. Nästa lediga i etapp 6 är `069` |
 | 5 | Två nya låsklasser, en person och en dealer | Ja. Klass 1 till 9 är upptagna, och numren delas ut vid merge, som för databasfilerna |
-| 6 | Bolagens spelnamn när en person raderas helt | De spel som kryssas i rutan byts av raderingen. Det är förvalet, och ägaren tillfrågas |
+| 6 | Bolagens spelnamn när en person raderas helt | Raderingen byter namn och adress på alla spel som visar eller har visat personen, hos alla bolag och utan kryssruta. Avgjort 31 december (databasfil `068`) |
 | 7 | Bolagets bord byts till scenens när en ny film kräver en annan form | Godkänt, eftersom bolaget ser det och valet sparas (nummer 12, i 6.1-F3) |
 | 8 | Ändringar i `ci.yml` och `ci.test.ts` i fyra PR:er: 6.1-F5, 6.5-F1, 6.1-F4 och 6.7-F4 | Ja, en PR i taget |
 | 9 | Nya rättigheter i databasen (6.3-F1) | Ja, med två granskare |

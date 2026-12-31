@@ -1,6 +1,6 @@
 # Etapp 6: studion
 
-**Läget 30 december:** 2 av 79 PR:er (3 %), den klickbara visningen (6.7-0) och tre delar i utseendet (6.7-F1). Etapp 4 är 79 % och etapp 5 är 46 %. Våg 0 är igång: kön för studions jobb (6.4-F1 till F3), kontrakten för bolagets bord (6.1-F1 till F3), rörelseprovet (6.8-1), raderingen av filer (6.3-F2) och finlirets förarbeten (6.6-F1 och F3) byggs. Studion är en egen app i en egen mapp, så den går att flytta ut.
+**Läget 31 december, sent på kvällen:** 28 av 79 PR:er (35 %). Fyra syns: den klickbara visningen (6.7-0), rörelseprovet (6.8-1), personer och samtycke (6.3-1) och radera allt om en person (6.3-2). Resten är förarbeten: 6.1-F1 till F3, 6.2-F1 till F3, 6.3-F1 till F5, 6.4-F1 till F3 och F5, 6.5-F1, F2, F4 och F5, 6.6-F1 till F3, 6.7-F1 och 6.8-F1. Etapp 4 är klar och etapp 5 är 79 %. Av våg 0 är 6.4-F4 och 6.8-F2 kvar. Studion är en egen app i en egen mapp, så den går att flytta ut.
 
 **För ägaren, i ordning**
 
@@ -75,6 +75,6 @@ Numren är frågans nummer i [målbilden](../MALBILD.md), avsnitt 14.
 | 15 | Efter B: stanna, eller fortsätta? | Fortsätta med beställa, variant och bygga en dealer |
 | 16 | Krävs en fil som bevis för samtycke? | Ja, till exempel ett foto av ett undertecknat papper |
 | 17 | Vem får säga ja till köp? | Bara ditt eget konto |
-| 18 | Får bolagens spelnamn bytas om de bär namnet på en person som raderas? | Ja, de som kryssas i |
+| 18 | Får bolagens spelnamn bytas om de bär namnet på en person som raderas? | **Avgjord 31 december:** ja, alltid, hos alla bolag och utan kryssruta |
 | 19 | Får handmått ur två filmade förlagor användas? Rätten är oklar | De används, och byts utan ny kod om du säger nej |
 | 13 | Hand 3 och 4 i rörelserna? | Dealern står kvar och visningen gör resten |
