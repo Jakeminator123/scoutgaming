@@ -1,0 +1,32 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-4-status-under-las",
+      "hur": "Stämmer i huvudsak. Skälet i del-tjansten.json är rättat: sex av de tio fallen ströks för Studions lås, och de fyra om behörighet har egna rader. Två av dem var tappade och har nu prov i en ny fil, tjanster/spelserver/prov/kommando-indragen.test.ts: spelaren spärras, och lösenordet byts, medan kommandot väntar på raden",
+      "provet": [
+        "Går genom hela servern, med webbens egna funktioner sattSpelarstatus och sattSpelarlosenord i en öppen transaktion. Först när kommandots egen fråga står på låset sparas ändringen",
+        "Spärrad ger 403 spelaren_stangd och bytt lösenord 401 ej_inloggad. Båda gäller både ett nytt kommando och ett omförsök av ett sparat. Svaret bär bara kod och begaran, och saldo, bokföring, kvitton och kedja är oförändrade",
+        "Klockan står still i provet, så att bara kommandot tar spelarens lås"
+      ],
+      "varfor_en_egen_fil": "kommando-databas.test.ts hör till delen tjansten, och den rättades samtidigt",
+      "stammer_inte_i_fyndet": "Att inget prov faller när omläsningen tas bort. Utan provaIgen i provaKommandot faller 13 av 30 prov i tilltrade.test.ts och kommando-databas.test.ts. Det som saknades var fallet där spärren kommer medan kommandot väntar",
+      "mutationer": [
+        "Kopian utan ändring: båda proven gröna",
+        "provaIgen borta ur provaKommandot: provet av spärren faller. Svaret blir 401 ej_inloggad, för spärren höjer också kontots epok",
+        "provaUnderLas borta: provet av lösenordet faller. Kommandot väntar då aldrig på kontot",
+        "Båda borta: båda proven faller. Plånboken nekar ändå den spärrade spelarens nya påfyllning med 409 REFILL_REFUSED"
+      ]
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "rattning-tjansten.json lämnar två rader, en till tjanster/spelserver/LAS-MIG.md och en till del-tjansten.json. De är inte införda här",
+    "Den nya provfilen läser @scout/grund-konton, @scout/grund-bolag och @scout/grund-planbok/konto. Alla tre står redan i paketets package.json. Inget i package.json, granser.json eller package-lock.json är ändrat i den här rättningen"
+  ],
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0",
+    "node prov/databas/kor.ts tjanster/spelserver: kod 0, 263 prov i 26 filer, 79 sekunder. Andra rättares ändringar låg i mappen under körningen",
+    "Mutationerna kördes i en tillfällig kopia, som är borttagen",
+    "Inte kört: npm run kontroll, npm run bygg och databasproven i andra mappar"
+  ]
+}

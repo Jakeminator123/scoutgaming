@@ -24,6 +24,7 @@ declare module 'ws' {
     on(slag: 'close', gor: (kod: number, skal: Buffer) => void): this;
     on(slag: 'error', gor: (fel: Error) => void): this;
     on(slag: 'ping', gor: (data: Buffer) => void): this;
+    on(slag: 'pong', gor: (data: Buffer) => void): this;
     once(slag: 'open', gor: () => void): this;
     once(slag: 'close', gor: (kod: number, skal: Buffer) => void): this;
     once(slag: 'error', gor: (fel: Error) => void): this;

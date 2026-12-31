@@ -1,0 +1,57 @@
+{
+  "filer": [
+    "tjanster/spelserver/kanal/http.ts: somBegaran, skrivSvar, svara och bordUrBegaran, och för delens egna filer sokUrBegaran och medKod",
+    "tjanster/spelserver/kanal/kommando.ts: svaraKommando",
+    "tjanster/spelserver/skobevis.ts: svaraSkobevis",
+    "tjanster/spelserver/prov/kommando.test.ts: ny, 16 prov",
+    "tjanster/spelserver/prov/http.test.ts: ny, 16 prov",
+    "tjanster/spelserver/prov/skobevis.test.ts: ny, 6 prov"
+  ],
+  "prov": {
+    "gamla_fall": 26,
+    "nya_fall": 12,
+    "grona": 38,
+    "roda": [],
+    "gamla_fall_var": [
+      "test/rooms/shared-room-command.mjs: 14 av 14, i kommando.test.ts. Den gamla radens nummer står före varje fall",
+      "test/rooms/shared-room-http.mjs: 9 av 10, i http.test.ts",
+      "apps/admin/test/rooms/shared-table-proof-readout.test.mjs: rad 77, 85 och 91, i skobevis.test.ts"
+    ],
+    "kommandon": [
+      "npm run typer, npm run lint, npm run granser, npm run form: kod 0",
+      "node verktyg/repo.ts: kod 0, innan kvittot skrevs och med de nya filerna utanför Git",
+      "node --test för delens tre filer, fem gånger var: 38 av 38 gröna varje gång",
+      "node verktyg/prov.ts tjanster/spelserver: kod 1. 232 av 234 gröna, 1 föll och 1 avbröts, medan andra delar skrev i mappen. Ingen av de två hör till delen: 'ett kommando som inte hinner klart håller databasen öppen' i avstangning.test.ts, grönt vid nästa körning, och 'hela processen: startar mot databasen, släpper in en spelare och stängs i ordning', som avbröts efter 180 s och var grönt på 10 s när det kördes om ensamt",
+      "node --test för kommando-databas, avstangning och server, som går genom den här delens rutt mot riktig databas: 39 av 39 gröna",
+      "Inte kört: npm run kontroll, npm run bygg och prov/databas/kor.ts"
+    ],
+    "mutationer": "47 ändringar, en i taget, när filen lästes in: filerna på disk rördes aldrig. 46 föll. Den som överlevde är likvärdig: skrivSvar läser inte kroppen vid HEAD, och Node skickar den ändå aldrig. Den första omgången hade sju överlevande. Tre var kod som inte behövdes och är struken, resten fick bättre prov eller skrevs om. Bland de fällda: metoden, frågan, en annan inloggning, taket i byte, uppgiven längd, strikt UTF-8, JSON-typen, avbrottet före och under läsningen och under arbetet, tabellens status, det dolda felet, x-scout-fraga utifrån, vägen som räknas om, sparhuvudena och förbindelsen efter ett nej"
+  },
+  "struket": [
+    { "vad": "shared-room-http.mjs rad 214, filmrapporten", "varfor": "Film finns inte i den nya kedjan. Flyttlistan säger stryk" },
+    { "vad": "Att rutten svarar null på vägar utanför /api/shared-room, i shared-room-command.mjs rad 48 och shared-room-http.mjs rad 123", "varfor": "Rutten väljer inte väg längre. Ingressen svarar 421 på allt som inte är en av de tre signerade vägarna, och det prövas i http.test.ts" },
+    { "vad": "Spelserverns egen adress som godkänt ursprung, i shared-room-command.mjs rad 73", "varfor": "Ingressen byter värden mot den publika före rutten. Fallet prövar nu att den egna adressen nekas" },
+    { "vad": "Taket som ett val, i shared-room-command.mjs rad 213", "varfor": "Taket är fast på 16 384 byte. Fallet prövar i stället att ett felskrivet ursprung stänger rutten för alla" },
+    { "vad": "Privata fält inne i result, i shared-room-command.mjs rad 187", "varfor": "De tas bort av speltypens synligtSvar och prövas i spel/blackjack/prov/kommandon.test.ts. Rutten släpper bara igenom de tre fälten och prövar att svaret hör till kommandot" },
+    { "vad": "Kravet på blackjack-table/1", "varfor": "Noten i flyttlistan: det får inte stå i kanalen. Speltypens urval prövar det" },
+    { "vad": "Huvudet Allow på 405", "varfor": "Varken ingressen eller kontonas skyddad skickar det. Ett ensamt undantag här hade inte hjälpt någon" }
+  ],
+  "avvikelser": [
+    "En avstängd kanal (shared-room-http.mjs rad 140) finns inte längre. Motsvarigheten är en körning som inte är igång: 503 inte_igang",
+    "En klient som har gått ger ingen loggrad. Annars hade den som bryter många anrop kunnat fylla taket för konto_fel och gömma riktiga fel. Koden avbruten returneras därför i stället för att kastas",
+    "Ett AbortError som inte kommer från klienten är ett internt fel, 503 bordet_otillgangligt med loggrad. Förut blev det samma svar som ett avbrott",
+    "Ett Lagringsfel med status 409, 422 eller 423 blir 503. Ett 409 hade sagt till klienten att kommandot inte hände",
+    "Loggraden för ett internt fel har felets kod och var det uppstod, men aldrig dess text. medKod flyttar platsen till felet som skyddad loggar, för SakertFel tar annars bara med koden",
+    "Cache-Control, CDN-Cache-Control och nosniff sätts av skrivSvar på varje svar, också hälsa och version, i stället för av varje rutt",
+    "En trasig väg ger 404 saknas, som i kontona. Den gamla koden svarade 400. I drift svarar ingressen 421 före det",
+    "somBegaran prövar själv att vägen inte räknas om av URL, så att skyddet inte bara hänger på ingressen",
+    "Skobevisets rutt svarar 503 bordet_otillgangligt på varje fel ur läsningen eller prövningen, inte kontonas lagring"
+  ],
+  "till_ledaren": [
+    "Till tjansten: rutten ser inte om kommandot är sparat. Ett fel efter commit med en kod som står i FELKODER, till exempel NO_ROOM ur koordinatorns läsning, hade gått ut som ett nej. Tjänsten måste göra varje fel efter commit till bordet_otillgangligt. kommando-databas.test.ts prövar det och är grönt",
+    "Till processen, för LAS-MIG.md: kroppen är application/json i UTF-8, högst 16 384 byte. 400 felformad, 401 ej_inloggad, 403 nekad, spelet_stangt eller spelaren_stangd, 404 saknas, 405 fel_metod, 413 for_stor, 415 fel_typ, 409 bordets egna nej, 503 lagring, avbruten, bordet_otillgangligt, inte_igang eller bordet_vilar. Efter ett 503 vet klienten inte om kommandot sparades, och försöker om med samma commandId",
+    "Går begäran inte att bygga svarar svara 503 utan loggrad, för den får ingen logga. Det händer bara om något har gått förbi ingressen",
+    "När Kanalkrav får sok försvinner FRAGEHUVUD och sokUrBegaran, och svaraSkobevis läser frågan ur adressen",
+    "sessionspool, en pool som bara svarar på kontonas fråga om sessionen, finns i lite olika form i delens tre prov. Den kan flyttas till prov/hjalp.ts"
+  ]
+}

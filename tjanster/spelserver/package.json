@@ -1,0 +1,25 @@
+{
+  "name": "@scout/tjanster-spelserver",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./server.ts"
+  },
+  "dependencies": {
+    "@scout/grund-bolag": "0.0.0",
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-ingress": "0.0.0",
+    "@scout/grund-konton": "0.0.0",
+    "@scout/grund-planbok": "0.0.0",
+    "@scout/grund-publicering": "0.0.0",
+    "@scout/grund-slump": "0.0.0",
+    "@scout/grund-spelbord": "0.0.0",
+    "@scout/spel-blackjack": "0.0.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
+  }
+}

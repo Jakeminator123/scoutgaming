@@ -1,0 +1,75 @@
+{
+  "filer": [
+    "tjanster/spelserver/kanal/tjanst.ts: skapaKanaltjanst",
+    "tjanster/spelserver/spellista.ts: speltyp(slag), den enda filen som läser kod ur @scout/spel-*",
+    "tjanster/spelserver/rutter.ts: hälsan och versionen är oppen(), kommandot och skobeviset är skyddad()",
+    "tjanster/spelserver/prov/kommando-databas.test.ts: 9 prov, skrivna före koden",
+    "tjanster/spelserver/prov/kommandotjanst.test.ts: 18 prov",
+    "tjanster/spelserver/prov/tjanst.test.ts: 12 prov",
+    "tjanster/spelserver/prov/overlapp.test.ts: 4 prov",
+    "tjanster/spelserver/prov/behorighet.test.ts: 5 prov",
+    "tjanster/spelserver/prov/omstart.test.ts: 2 prov",
+    "tjanster/spelserver/prov/kanalens-granser.test.ts: 4 prov"
+  ],
+  "prov": {
+    "gamla_fall": 36,
+    "nya_fall": 18,
+    "grona": 54,
+    "roda": [],
+    "vantar_pa_hopsattningen": "Inget. De fyra provfilerna som behöver andra delar kördes mot delarnas färdiga filer och är gröna",
+    "kommandon": [
+      "npm run typer, npm run granser, npm run form och oxlint: kod 0 vid sista körningen",
+      "node verktyg/repo.ts: kod 0, med de nya filerna utanför Git",
+      "node verktyg/prov.ts tjanster/spelserver: 253 av 253 gröna, 0 överhoppade, 86 s. Kördes före den sista ändringen av loggfältet omforsok",
+      "node prov/databas/kor.ts tjanster/spelserver, efter den sista ändringen: kod 0, 253 prov i 25 filer, 62 s. Gången före tog 93 s med mer last på datorn. CI:s gräns är tio minuter per jobb",
+      "Inte kört: npm run kontroll, npm run bygg och databasproven i andra mappar"
+    ],
+    "gamla_fall_var": [
+      "shared-room-command-service: 17 fall, rad 80, 91, 102, 110, 116, 123, 130, 137, 144, 157, 164, 171, 249, 262, 274, 288 och 299, i kommandotjanst.test.ts",
+      "shared-room-service: 10 fall, rad 174, 185, 200, 213, 223, 234, 247, 266, 321 och 329, i tjanst.test.ts",
+      "postgres-shared-command: 3 fall, i kommando-databas.test.ts",
+      "postgres-shared-command rad 276, spelarens status och lösenordet: 2 fall, i kommando-indragen.test.ts. De saknades när delen lämnades och kom till i rättningen, så de ingår inte i antalen ovan",
+      "shared-room-overlap: 3 fall, rad 69, 130 och 144, i overlapp.test.ts",
+      "game-entry-auth-http: 1 fall, rad 11, i behorighet.test.ts",
+      "vercel-frontend-origin: 1 fall, rad 37, i behorighet.test.ts. Rad 82 ingår i det nya provet att allt annat nekas",
+      "blackjack-entry-http: 1 fall, rad 99, i omstart.test.ts"
+    ],
+    "mutationer": [
+      "30 ändringar i en tillfällig kopia, en i taget. 28 skulle fällas, och alla 28 fälldes. Kopian är borttagen",
+      "Planens elva rader är alla prövade: urvalet före commit, kvittot som inte läses, spelarens lås, avbrottet under COMMIT läst som ett nej, prövningen under lås borttagen (både mellan och under kommandon), vidCommit som hänger, kvittot i minnet över en omstart, vidObservation bortkopplad, en rutt bytt till oppen och en import i kanalen",
+      "Två ändringar skulle inte fällas, och gjorde det inte. Med bara spelarens lås borta är provet av två anslutningar grönt, för kedjans lås, ett för alla bord till steg 8, ställer ändå kommandona på kö. Med bara kedjans lås borta är det också grönt, så spelarens lås räcker ensamt",
+      "Med båda låsen borta faller provet. Den andra anslutningen stoppas då av kedjans unika nummer med 503, inte av att båda vinner. Provet säger alltså inte vad som händer med saldot utan både lås och kedja. Kör om det i steg 8 när kedjans lås blir ett per bord",
+      "En ändring överlevde först: presentationens version i notisen. Provet från rad 157 är skärpt och fäller den nu"
+    ]
+  },
+  "struket": [
+    { "vad": "shared-room-command-service rad 179 och 194", "varfor": "Valet av film och media finns inte i spelservern längre" },
+    { "vad": "shared-room-command-service rad 344 och 361", "varfor": "Tidsbudgeten för film och tal finns inte längre. Handens tider kommer ur spelversionen" },
+    { "vad": "shared-room-service, de 10 andra fallen", "varfor": "Chatt, persona, uppspelning, tal och media ligger inte i spelservern" },
+    { "vad": "postgres-shared-command rad 313 (två fall) och 361 (fyra fall)", "varfor": "Studions lås och urval i samma transaktion. Kommandot läser inget ur Studion längre" },
+    { "vad": "postgres-shared-command rad 262", "varfor": "Sessionen bär inte längre vilken inloggning den kom ifrån, så den övergången finns inte. Att en indragen session inte får ut sitt gamla kvitto provas i kommando-databas.test.ts, 'en session som tas bort väntar på kommandot'" },
+    { "vad": "postgres-shared-command rad 276, kopplingen till bolaget", "varfor": "Kopplingen är nu en kolumn i play.players som databasen aldrig låter någon ändra. Att bolaget stängs medan ett kommando väntar provas i kommando-databas.test.ts, 'bolaget stängs medan ett kommando pågår'" },
+    { "vad": "blackjack-entry-http rad 79", "varfor": "Inloggningens sida ligger i webben. Fallet hör till etapp 5, steg 2" },
+    { "vad": "Den gamla summafrågan i shared-room-overlap rad 130", "varfor": "kontrolleraBocker i stället, som planen säger. Provet läser också avräkningen och kedjan för spelaren som inte fick något tillbaka" }
+  ],
+  "avvikelser": [
+    "Ett kommando som pågår när tjänsten stängs går klart och får sitt svar (D15). Förut avbröts det (command-service rad 144, overlap rad 144)",
+    "Ett svar som inte går att bygga rullar inte längre tillbaka kommandot. Det står, svaret är 503 bordet_otillgangligt och samma commandId ger svaret (command-service rad 80 och 130, overlap rad 69)",
+    "Notiserna skickas också när svaret faller efter commit. Annars hade de andra vid bordet sett ett gammalt läge tills nästa varv",
+    "Har klockan fallit tas inga nya kommandon och handslag emot förrän ett varv har lyckats, som i den gamla tjänsten. /halsa säger då klar: false men svarar fortfarande 200, så att värden inte startar om servern. Den som redan är inne står kvar, till skillnad från i den gamla tjänsten. Se rattning-tjansten.json",
+    "Kanaldelar har två fält mer än förslaget: skapaAnslutning och skapaBordskanal. Bara prov använder dem",
+    "Bara serverns egna fel, 500 och uppåt, ger raden kommando_fel. Ett nej till en spelare loggas inte, för då hade många nej kunnat tränga undan de riktiga felen. En klient som har gått loggas inte heller",
+    "Rad 130 i shared-room-overlap är omskriven till en hel hand med två servrar vars klockor ser samma händelser i tur samtidigt. Varje händelse gäller en gång",
+    "Ett id som klienten skickar med i kommandot nekas med 400. Förut ignorerades det (entry rad 99)",
+    "Ett bolags spelare vid ett annat bolags bord får 403 på kommandot. Anslutningen öppnas och stängs med 1008 nekad, för webbläsaren kan inte läsa ett nekat handslag. Svaret är detsamma som för ett bord som inte finns",
+    "Att spelet pausas eller bolaget stängs medan ett kommando håller låsen stoppar inte det kommandot, bara nästa. Provet säger att steg 8 kan ändra det"
+  ],
+  "till_ledaren": [
+    "Granskningen rör pengar. Börja med catch-delen i kommando() i kanal/tjanst.ts: steg.sparat avgör om ett fel är ett nej eller ett sparat kommando utan svar",
+    "stang() har ingen egen tidsgräns för en databasfråga som hänger. Processen ger körningen 60 sekunder, och databasens roller har egna gränser",
+    "Till steg 8: när det globala låset och kedjans gemensamma lås försvinner är spelarens lås det enda mellan två bord. Provet 'två anslutningar för samma spelare satsar tillsammans mer än saldot' ska då fällas när spelarens lås tas bort",
+    "Till verktyg/form.ts, när regeln byggs: kanalens-granser.test.ts har samma tre regler och ett minsta exempel på var och en. Provet använder stripTypeScriptTypes i Node, som varnar för att den är på försök",
+    "S/LAS-MIG.md, delen processen: tabellraden för kanal/tjanst.ts stämmer. Lägg gärna till att ett kommando inte tas emot medan klockan har fallit, och att klar då är false i /halsa",
+    "Fyra av delens prov har egna små hjälpare för samma sak: en pool med hinder, laggSko mot databasen och ett commandId ur ett nummer. De kan flyttas till prov/hjalp.ts och prov/starta.ts"
+  ]
+}

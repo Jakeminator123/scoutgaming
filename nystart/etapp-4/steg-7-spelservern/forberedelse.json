@@ -1,0 +1,61 @@
+{
+  "filer": [
+    "granser.json",
+    "package-lock.json",
+    "nystart/etapp-4/dorrar.md: pagar (2.1), fel i vidFel (2.10), de ändrade signaturerna i kontraktet (2.4) och internaKoder (2.13)",
+    "spel/blackjack/kontrakt/lage.ts: KontraktFel och Lagesbindning klara, synligtLage som stubb",
+    "spel/blackjack/kontrakt/handelser.ts: synligPresentation som stubb. Dubbletten mot hand.ts är kvar till delen kontraktet",
+    "spel/blackjack/kontrakt/kommandon.ts: Bordsresultat, Kommandosvar, FELKODER, INTERNA_KODER och Stangningsskal klara, tolkaKommando och synligtSvar som stubbar",
+    "spel/blackjack/kontrakt/skoredovisning.ts: Skobevissvar klar, två stubbar",
+    "grund/bolag/spelartilltrade.ts (stubb), index.ts och prov/dorr.test.ts",
+    "tjanster/spelserver/package.json, LAS-MIG.md, typer.ts (klar), server.ts, start.ts, rutter.ts, spellista.ts, skobevis.ts, miljo.ts, startkontroll.ts, logg.ts, karnsumma.ts, uppgradering.ts, avstangning.ts",
+    "tjanster/spelserver/kanal/tilltrade.ts, kommando.ts, http.ts, ursprung.ts, anslutning.ts, bordskanal.ts, tjanst.ts",
+    "tjanster/spelserver/prov/dorr.test.ts, hjalp.ts, starta.ts",
+    "prov/hand/package.json, LAS-MIG.md"
+  ],
+  "beroenden": [
+    "Inget nytt paket utifrån. ws 8.23.4 i dependencies i tjanster/spelserver, samma version som i tjanster/realtidskanal",
+    "tjanster/spelserver, dependencies, alla 0.0.0: @scout/grund-bolag, grund-databas, grund-ingress, grund-konton, grund-planbok, grund-publicering, grund-slump, grund-spelbord, spel-blackjack",
+    "tjanster/spelserver, devDependencies, 0.0.0: @scout/prov-databas, @scout/prov-fixtur",
+    "prov/hand har inga beroenden",
+    "package-lock.json, omräknad med npm install: bara tillägg. Två länkar under node_modules/@scout (prov-hand, tjanster-spelserver) och de två paketens egna poster (prov/hand, tjanster/spelserver)"
+  ],
+  "granser": [
+    "Före: \"tjanster/spelserver\": { \"laser_aldrig\": [\"visning\", \"innehall\", \"spel/*/klient\"] },",
+    "Efter: \"tjanster/spelserver\": { \"laser_aldrig\": [\"visning\", \"innehall\", \"spel/*/klient\", \"grund/filer\", \"grund/jobb\"] },"
+  ],
+  "till_byggarna": [
+    "Stubbarnas argument börjar med understreck för lintens skull. Ta bort strecket när kroppen skrivs. Signaturen är dörren",
+    "prov/hjalp.ts och prov/starta.ts ägs av ingen del. En hjälpare till skrivs i delens egen provfil, och en ändring begärs i kvittot",
+    "starta.ts: anropa nyBas(t) först, sedan startaSpelserver(t, bas). nyBas stänger servrarna, prövar böckerna och stänger databasen, i den ordningen. Startas servern på något annat sätt stängs databasen under den",
+    "Fixturens sessioner gäller från 2030-01-01 kl 12 UTC i ett dygn. Provserverns klocka börjar där och går i vanlig takt. En egen klocka måste ligga i samma dygn, annars är varje spelare utloggad",
+    "latsadTid(t) byter timrarna i hela processen. Den går inte ihop med en riktig server, anslutning eller databas i samma prov",
+    "tilltradet och kommandot: TilltradeFel har alltid status 403, också för utloggad. Koden utloggad står inte i FELKODER: kommando.ts gör den till ej_inloggad, 401",
+    "kommandot: ett databasfel ur @scout/grund-databas kan ha status 409, 422 eller 423 (konflikt, ogiltig_data, upptaget). De koderna står inte i FELKODER. Kanalen måste själv göra dem till en kod som gör det",
+    "tjansten: Kanaldelar i kanal/tjanst.ts är ett förslag till vilka portar provet får byta. Delen äger typen",
+    "anslutningen: Anslutningstak och Kanaltider har planens tal i kommentarerna. Själva förvalen skrivs i koden av delen",
+    "processen: Stangningsutfall och Startmiljo är förberedelsens förslag. Planen säger bara namnen",
+    "processen: LAS-MIG.md har rubriker utan text och en ruta överst om skelettet. Båda ska vara borta när delen är klar"
+  ],
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form: gröna, både före ändringarna och sist",
+    "node verktyg/repo.ts: kod 0. De nya filerna är inte tillagda i Git än, så kör den igen efter det",
+    "node prov/databas/kor.ts tjanster/spelserver: 2 prov i 1 fil gröna, 14 s. Det är bara dörrprovet",
+    "node --test för dörrproven i grund/bolag och spel/blackjack, typprofilen och handelser.test.ts: 28 av 28 gröna",
+    "node verktyg/prov.ts verktyg: 170 av 171 gröna och 1 överhoppat, 33 s. Vilket prov som hoppades över lästes inte ut",
+    "hjalp.ts och starta.ts kördes i en tillfällig mapp mot provdatabasen, med en liten låtsad server i stället för stubben: signerad fråga, osignerad fråga 421, kaka, rollen spelserver, ramar, nekat handslag och stängning med 1012. Först rött: hjälparen bröt klienten innan stängningskoden kom fram. Rättat, sedan grönt. Mappen är borttagen",
+    "Inte kört: npm run kontroll, npm run bygg och resten av databasproven"
+  ],
+  "avvikelser": [
+    "Uppdraget säger bara typen där en funktion saknas. Planens avsnitt 7 säger en stubb som kastar, och den följdes: annars går dörrarna inte att läsa in när delarna byggs samtidigt",
+    "KontraktFel, TilltradeFel och StartFel är riktiga klasser, inte stubbar",
+    "startaSpelserver tar en bas ur nyBas i stället för en provdatabas direkt. Node kör städningen i den ordning den läggs till, så databasen hade annars stängts före servern",
+    "prov/hand är en mapp utan kod, fast regeln säger att en mapp skapas med sin första fil. Uppdraget ber uttryckligen om skelettet"
+  ],
+  "till_ledaren": [
+    "Före merge: sökningen efter 'Byggs i delen' i spel, grund och tjanster ska ge noll träffar. Ingen kontroll fäller en kvarglömd stubb",
+    "grund/bolag/LAS-MIG.md är inte ändrad, för den står inte bland filerna som steget får röra. Två rader behövs. I tabellen över dörrar, raden för @scout/grund-bolag: '`kravBehorighet`, `bolagBakom` och `provaSpelartilltrade`'. Under Importerna, punkt 2: '`slug`, `behorighet`, `spelartilltrade`'",
+    "dorrar.md, 2.10: observeRoom i Koordinator har fältet spelversion i koden men inte i signaturen. Det står i tilläggstabellen, rad 3, så signaturen är orörd",
+    "prov/hand kan vänta till nästa körning om du hellre följer regeln om tomma mappar. Då stryks mappen och dess två poster i låsfilen räknas bort med npm install"
+  ]
+}

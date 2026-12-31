@@ -1,0 +1,149 @@
+# Spelservern
+
+Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem som sitter vid bordet. Den enda processen som ändrar ett saldo, och det gör den genom plånbokens dörr.
+
+| Fil | Innehåll |
+|---|---|
+| `start.ts` | Processen. Den enda filen som läser miljön och kopplar in slumpen |
+| `server.ts` | Dörren `@scout/tjanster-spelserver`: `skapaSpelserver`, alltid med de riktiga delarna. Den enda filen med `createServer` |
+| `rutter.ts` | De fyra vägarna över HTTP, var och en `skyddad()` eller `oppen()` |
+| `spellista.ts` | En post per speltyp. Den enda filen som importerar `@scout/spel-*` som kod |
+| `skobevis.ts` | Chefens rutt för skons bevis |
+| `miljo.ts`, `startkontroll.ts` | Prövningen av miljön, databasen och den egna servern före start |
+| `uppgradering.ts` | `kopplaServer`: ingressen före varje anrop och varje uppgradering. Den enda lyssnaren på `request` och `upgrade` |
+| `avstangning.ts` | Ordningen vid stopp |
+| `logg.ts`, `karnsumma.ts` | De tillåtna loggraderna och koden för ett okänt fel, och summan över filerna som avgör spelet |
+| `typer.ts` | Typerna som filerna delar |
+| `kanal/tilltrade.ts` | `provaBindning`, den enda prövningen av tillträdet, och `behorig` under låsen |
+| `kanal/kommando.ts`, `kanal/http.ts` | Kommandots kropp och felkoder, och vägen mellan Nodes anrop och `Request` |
+| `kanal/anslutning.ts`, `kanal/bordskanal.ts` | Handslaget med sina tak, och vilka som lyssnar på ett bord |
+| `kanal/ursprung.ts`, `kanal/tjanst.ts` | Den publika adressen som enda ursprung, och det som håller ihop kanalen |
+
+## Starta
+
+| Kommando i den här mappen | Gör |
+|---|---|
+| `node start.ts` | Hela starten. Porten är öppen tills `SIGTERM` eller `SIGINT` kommer |
+| `node start.ts --prova` | Prövar bara inställningarna. Öppnar varken databasen eller en port |
+
+Starten går i fyra steg, och ett fel i ett steg stoppar resten:
+
+1. `miljo`: varje variabel, och att databasens adress har rätt roll, värd, namn och krav på certifikat.
+2. `databas`: en riktig anslutning, och att databasfilerna 1, 10, 11, 30, 32, 33 och 40 är körda.
+3. `korning`: bordens klocka och kanalen.
+4. `lyssna`: sju frågor till den egna servern på 127.0.0.1 och en ledig port. Sedan öppnas den publika porten.
+
+- En nekad start slutar med koden 1 och en rad på stderr: `Spelservern startade inte. <kod>: <variabel>`. Raden säger aldrig en variabels värde. Ett annat fel ger sin kod, och saknas den sin text: högst 200 tecken, med varje adress maskad.
+- Processen läser ingen fil med inställningar. Sätt variablerna i skalet eller i värdens inställningar.
+- Har databasen ett eget certifikat, som en lokal databas, pekar `NODE_EXTRA_CA_CERTS` ut filen. Kravet på certifikat går inte att stänga av.
+- Kör lokalt mot en databas från `grund/databas`, aldrig mot en databas på nätet. `prov/avstangning-process.ts` och provet "hela processen" i `prov/start.test.ts` visar hela kedjan mot en provdatabas.
+- Startas processen med den riktiga klockan mot fixturen måste sessionernas `expires_at` flyttas till det närmaste dygnet. De är satta till 2030.
+
+Vid stopp:
+
+1. Nya anrop och anslutningar nekas. Körningen får 60 sekunder på sig och HTTP 5, samtidigt.
+2. Databasen stängs, inom 10 sekunder. Hann körningen inte klart stängs den inte, för den är det sista stället körningen kan spara i.
+
+Tillsammans ryms det i värdens 90 sekunder. Slutkoden är 0 när allt hann klart, annars 1. Loggraden `stopp` säger vilket steg som fastnade. Ett fel som ingen fångar ger `Spelservern föll. <kod>` och koden 1. Har felet ingen kod står namnet på dess typ, aldrig dess text: den kan bära en spelare eller ett belopp.
+
+## Miljön
+
+Bara `start.ts` läser miljön. En tom text räknas som osatt.
+
+| Variabel | Krav |
+|---|---|
+| `PORT` | 1–65535 |
+| `NODE_ENV` | `production` lyssnar på 0.0.0.0. Osatt lyssnar på 127.0.0.1. Allt annat nekas |
+| `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Alla tre krävs, se [ingressen](../../grund/ingress/LAS-MIG.md) |
+| `SPELSERVER_DATABAS_URL` | Rollen `spelserver`, och `sslmode` är `require`, `verify-ca` eller `verify-full`. Certifikatet prövas alltid |
+| `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` | Det som adressen ska peka på. Krävs i `production`. Tillägget `-pooler` i värdens första led räknas inte |
+| `SPELSERVER_COMMIT` | 40 hexsiffror. Är den osatt används värdens egen `RENDER_GIT_COMMIT`, och saknas båda svarar `/version` 503 |
+
+## Vägarna
+
+Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan cache, och rör varken en session eller databasen.
+
+| Väg | För | Svar |
+|---|---|---|
+| `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
+| `GET` och `HEAD /version` | Alla | `{ schemaVersion: 1, commitSha, coreSha }`. 503 utan commit |
+| `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
+| `GET /api/shared-room/<bord>/skobevis?sko=<sko>` | Scouts chef med `skobevis.lasa` | Skons bevis |
+| `GET /shared-room/<bord>` som uppgradering | Spelaren | Kanalen, bara för läsning. Utan ett riktigt handslag 426 |
+
+Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
+
+Har bordens klocka fallit nekas nya kommandon med 503 `inte_igang` och nya anslutningar med 503. Den som redan är inne står kvar: läget läses, tillträdet prövas och närvaron räknas, så att ingen förlorar sin plats på ett avbrott hos servern. Ett försök till och sedan 1011 gäller bara när läsningen själv faller.
+
+`coreSha` är summan över filerna som avgör spelet: kärnan, kontraktet, spelbordet, slumpen, plånboken, transaktionen i `grund/databas` och spelversionen i `grund/publicering`. Listan står i `karnsumma.ts`.
+
+- Ett paket som kärnan importerar ska stå i listan, och ett prov kräver det. Undantaget är `grund/bolag`, som bara publiceringen läser: det avgör vem som får publicera, inte hur en runda går.
+- Prov, radslut och databasfilerna (`.sql`) räknas inte. Databasfilerna säger hur databasen ser ut, och starten prövar dem för sig.
+- Går filerna inte att läsa är den `null`. Servern startar ändå, och loggraden `karnsumma_saknas` säger varför. `ENOENT` är en mapp som saknas i avbilden, `tom_mapp` en mapp utan källfiler.
+
+## Stängningskoderna
+
+| Kod | Skäl | När |
+|---:|---|---|
+| 1008 | `utloggad`, `spelet_stangt`, `spelaren_stangd` eller `nekad` | Tillträdet saknas eller gäller inte längre. `nekad` också när webbläsaren skickar ett meddelande eller för många ping |
+| 1011 | `otillganglig` | En läsning gick inte, läget och presentationen fick aldrig samma version, eller samma version med olika fönster |
+| 1012 | `omstart` | Servern stänger |
+| 1013 | `fullt` | Taket för öppna anslutningar, kontots nionde anslutning (den äldsta stängs) eller för mycket som väntar på att skickas |
+
+Efter 1008 hjälper det inte att ansluta igen utan att något har ändrats. Efter de andra tre gör det det.
+
+Saknar en inloggad spelare tillträde till bordet får webbläsaren 101 och sedan 1008, för annars når skälet den aldrig. Allt annat nekas före 101 med en status: ingressens 421 eller 405, 404 för hälsan och versionen, 401, 403, 409 eller 429 från sessionen, 504 när handslaget tog för lång tid och annars 503.
+
+## Taken
+
+| Vad | Tak | Sedan |
+|---|---|---|
+| Ett handslag | 2 s | 504 |
+| Handslag i kö | 128 | 503 |
+| Öppna anslutningar | 128 | 1013 |
+| Öppna anslutningar för samma konto | 8 | Kontots äldsta stängs med 1013, och den nya kommer in |
+| Meddelanden in | Inga | 1008, och 1009 över 1 024 byte |
+| Ping in | 10 på 10 s | 1008 |
+| Byte som väntar ut | 262 144 | 1013 |
+| En läsning | 4 s, och ett försök till efter 250 ms | 1011 |
+| Väntan på samma version av läge och presentation | 10 s | 1011 |
+
+Bara de som är inne räknas, aldrig en nekad eller en som håller på att stängas.
+
+Servern skickar en ping var 25:e sekund och skriver spelarens närvaro var tionde. Den som inte har svarat på en ping när nästa ska gå stängs med 1011, så att en förbindelse som dog utan att stängas inte håller en plats eller en närvaro. En stängd anslutning bryts efter en sekund. En vilande HTTP-förbindelse lever i 120 sekunder, längre än nätet framför håller den.
+
+## Loggraderna
+
+En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och fälten. Ett okänt fält faller bort, och en okänd rad skrivs inte.
+
+| `slag` | Fält | Högst per timme |
+|---|---|---:|
+| `bord_ansluten` | `anslutning`, `tidMs` | 2 000 |
+| `bord_stangd` | `anslutning`, `av`, `kod`, `skal`, `orsak`, `alderMs`, `ramar`, `senasteLasningMs`, `lasningMs`, `lassteg` | 2 000 |
+| `bord_lasning` | `anslutning`, `utfall`, `orsak`, `omforsok`, `totalMs`, `provaMs`, `lageMs`, `presentationMs`, `vantandeMax` | 500 |
+| `kommando` | `op`, `provaMs`, `transaktionMs`, `omforsok` | 5 000 |
+| `kommando_fel` | `op`, `kod`, `status`, `efterCommit` | 500 |
+| `korning_fel` | `kod`, `bordId`, `orsak` | 500 |
+| `konto_fel` | `rad`, kontonas egen tvättade rad, högst 4 000 tecken | 200 |
+| `karnsumma_saknas` | `kod` | 50 |
+| `start`, `stopp` | `steg`, `utfall`, `tidMs` | 50 |
+
+- Ett ord i loggen är högst 63 bokstäver, siffror och understreck. Ett id, en kaka eller en adress har aldrig den formen.
+- `skal` skrivs bara när servern stängde. Webbläsarens eget skäl är fri text.
+- Ett nytt fält behöver en rad i `logg.ts` och en här.
+
+## Proven
+
+`node prov/databas/kor.ts tjanster/spelserver` i roten kör dem mot en riktig PostgreSQL.
+
+- `prov/hjalp.ts` är för prov utan databas: en signerad fråga, låtsad tid, en låtsad anslutning, en pool som nekar allt och en som bara svarar på frågan om sessionen.
+- `prov/starta.ts` är för prov med databas. `nyBas(t)` ger fixturen och prövar böckerna efter provet. `startaSpelserver(t, bas)` ger en server på en ledig port, med `fraga` och `anslut`.
+- `kopplaServer` tar en låtsad tjänst eller egna rutter. Bara mappens egna prov når den: dörren tar inte emot några.
+- Fixturens tid börjar 2030, och sessionerna gäller ett dygn. Därför går provserverns klocka därifrån.
+
+## Det mappen aldrig gör
+
+- Den har ingen SQL och äger ingen tabell.
+- Den läser aldrig `visning/`, `innehall/`, `grund/filer`, `grund/jobb` eller en speltyps klient.
+- Den skickar aldrig ett rått läge. Allt går genom speltypens urval, och först efter commit.
+- Den skriver aldrig en spelare, ett konto, en session, en kaka, ett belopp eller en adress i loggen.
