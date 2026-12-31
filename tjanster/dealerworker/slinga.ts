@@ -23,9 +23,9 @@ type Val = Omit<Omvarld, 'nu' | 'tider'> & {
   readonly tider?: Partial<Tider>;
 };
 
-export function skapaSlinga({ db, jobbkoder, mappar, privat, stada, logg, nu = () => new Date(), tider: andrade }: Val): Slinga {
+export function skapaSlinga({ db, jobbkoder, mappar, privat, offentligt, stada, logg, nu = () => new Date(), tider: andrade }: Val): Slinga {
   const tider = { ...TIDER, ...andrade };
-  const omvarld: Omvarld = { db: markDatabasen(db), mappar, privat, logg, nu, tider };
+  const omvarld: Omvarld = { db: markDatabasen(db), mappar, privat, offentligt, logg, nu, tider };
   const stadning = stada && skapaStadning({ db: omvarld.db, mappar, lager: stada, logg, nu });
   const typer = (Object.keys(jobbkoder) as Jobbtyp[]).filter((typ) => jobbkoder[typ]);
   const avbrott = new AbortController();

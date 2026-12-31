@@ -8,7 +8,7 @@ export const publiceringsfel: Readonly<Record<FelKod, string>> = {
   inaktuell: 'Någon annan hann ändra spelet. Ladda om sidan och försök igen.',
   nyckel_anvand: 'Du har redan sparat det här med andra val. Ladda om sidan och försök igen.',
   scout_paus: 'Scout har pausat spelet. Bara Scout kan öppna det igen.',
-  radering_paus: 'Spelet är pausat för att dealern är borttagen. Det går inte att öppna igen.',
+  radering_paus: 'Dealern är borttagen. Välj en ny dealer innan du öppnar spelet.',
   opublicerat: 'Spelet är inte publicerat än. Publicera det först.',
   borttaget: 'Spelet är borttaget och går inte att ändra.',
   adress_upptagen: 'Ett annat spel har redan den adressen. Välj en annan.',

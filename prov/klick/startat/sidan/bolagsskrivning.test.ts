@@ -885,6 +885,51 @@ test('ett spel får behålla en återkallad scen, bakgrund och bord, men inget a
   await ge('bolag-a', SALONG);
 });
 
+test('ett spel vars dealer är borttagen öppnas inte förrän en ny dealer är sparad, och sedan som vanligt', async () => {
+  const { adress, andra } = await laggUtSpelet('Utan dealer');
+  const { id } = await speletHos(adress);
+  const satt = async (lage: string) => svarade(await tryck('aAdmin', 'lage', 'bolag-a', { lage, revision: (await speletHos(adress)).revision }, adress));
+  const laget = async () => {
+    const { lage, av } = await speletHos(adress);
+    return [lage, av, (await lasBolagslobby(webbpool!, 'bolag-a')).spel.some((ett) => ett.id === id)];
+  };
+  // Så lämnar raderingen spelet och scenen.
+  await admin.query("UPDATE publish.games SET status = 'paused', paused_by = 'erasure', revision = revision + 1 WHERE id = $1", [id]);
+  await admin.query("UPDATE studio.scenes SET status = 'retired' WHERE id = $1", [STUDIO]);
+  const nej: [number, unknown] = [409, 'radering_paus'];
+  const fore = await sparat();
+  for (const lage of ['live', 'paused']) assert.deepEqual(await satt(lage), nej, lage);
+  assert.deepEqual(await sparat(), fore);
+  // Ett nytt namn räcker inte.
+  assert.deepEqual(await andra({ namn: 'Fortfarande utan' }), [200, { adress }]);
+  assert.deepEqual([await satt('live'), await laget()], [nej, ['paused', 'erasure', false]]);
+
+  assert.deepEqual(await andra({ scen: SALONG }), [200, { adress }]);
+  assert.deepEqual(await laget(), ['paused', 'operator', false], 'att spara öppnar aldrig spelet');
+  assert.deepEqual([await satt('live'), await laget()], [[200, { ok: true }], ['live', null, true]]);
+});
+
+test('har scenen fått en ny dealer i en senare version går den att spara, och sedan går spelet att öppna', async () => {
+  const { adress, andra } = await laggUtSpelet('Samma scen', { scen: SALONG });
+  // Version 2 visar en annan stillbild. Allt annat är detsamma.
+  await admin.query("UPDATE studio.assets SET store = 'public' WHERE store = 'blob' AND path LIKE 'prov/%'");
+  await admin.query(
+    `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, jsonb_build_object('version', 2, 'still_asset_id',
+       (SELECT still_asset_id FROM studio.scene_versions WHERE scene_id = $2 AND version = 1)))).*
+     FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`, [SALONG, SCENER.scen1]);
+  // Utan radering byter ett nytt namn aldrig scenens version.
+  const lagetNu = async () => {
+    const { lage, av, nu } = await speletHos(adress);
+    return [lage, av, nu];
+  };
+  assert.deepEqual([await andra({ version: 2, namn: 'Bara namnet' }), await lagetNu()], [[200, { adress }], ['live', null, 1]]);
+
+  await admin.query("UPDATE publish.games SET status = 'paused', paused_by = 'erasure', revision = revision + 1 WHERE id = $1", [(await speletHos(adress)).id]);
+  assert.deepEqual([await andra({ version: 2, namn: 'Bara namnet' }), await lagetNu()], [[200, { adress }], ['paused', 'operator', 2]]);
+  const oppna = await tryck('aAdmin', 'lage', 'bolag-a', { lage: 'live', revision: (await speletHos(adress)).revision }, adress);
+  assert.deepEqual([svarade(oppna), await lagetNu()], [[200, { ok: true }], ['live', null, 2]]);
+});
+
 // Spelarna och personalen ----------------------------------------------------------------------------------------
 
 /** Ett id som ingen har. */

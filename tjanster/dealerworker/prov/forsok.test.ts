@@ -19,7 +19,7 @@ import { Hanger, korForsok, type Omvarld, TIDER } from '../forsok.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { type Jobbkod, type Jobbkoder, Jobbstopp, type Raderingslager } from '../typer.ts';
-import { begarAvbrottFor, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
+import { begarAvbrottFor, INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Varld = Omvarld & {
   admin: Databaspool; studio: Databaspool; worker: Databaspool; rot: string; rader: string[];
@@ -42,6 +42,7 @@ async function varld(t: TestContext): Promise<Varld> {
   return {
     admin: pool, studio, worker, rot, rader, db, mappar,
     privat: (cacheMapp) => skapaPrivatLager({ klient: async () => skapaLokalKlient(join(rot, 'filer')), nyckel: () => 'lokal', cacheMapp }),
+    offentligt: INGET_OFFENTLIGT,
     logg: skapaLogg((rad) => void rader.push(rad)),
     nu: () => new Date(),
     tider: { ...TIDER, livsteckenMs: 20 },
@@ -288,6 +289,15 @@ test('framsteget går med livstecknet medan koden kör, och det sista skickas f�
   assert.deepEqual([lage, framsteg], ['succeeded', { steg: 'skriver', tal: { klara: 2 } }]);
 });
 
+test('framsteget skickas också före vanta, när varvet är kortare än takten på livstecknen', async (t) => {
+  const v = await varld(t);
+  const hamtat = await v.ta();
+  const kod: Jobbkod = async ({ framsteg }) => (framsteg({ steg: 'vantar', tal: { jobb: 1 } }), { lage: 'vanta', till: new Date('2040-01-01') });
+  await korForsok({ ...v, tider: TIDER }, hamtat, kod, ALDRIG);
+  const { lage, forsok, framsteg } = await jobbraden(v.admin, hamtat.id);
+  assert.deepEqual([lage, forsok, framsteg], ['queued', 0, { steg: 'vantar', tal: { jobb: 1 } }]);
+});
+
 test('en kod som inte slutar när den ombeds ger Hanger, och varken mappen, raden eller jobbet rörs', async (t) => {
   const v = await varld(t);
   const hamtat = await v.ta();
@@ -426,8 +436,19 @@ async function taRadering(v: Varld): Promise<Hamtat> {
   return hamtat;
 }
 
-test('bara raderingen av en person får taBort, och den slutar gälla med försöket', async (t) => {
-  const v = await varld(t);
+test('bara raderingen av en person får taBort och det publika lagret, och de slutar gälla med försöket', async (t) => {
+  // Tar emot signalen som lagren gör: är den bruten nekas anropet.
+  const publika: string[] = [];
+  const nekaBrutet = (avbryt?: AbortSignal): void => {
+    if (avbryt?.aborted) throw new FilFel('avbruten');
+  };
+  const v: Varld = {
+    ...(await varld(t)),
+    offentligt: {
+      publikt: { taBort: async ({ path }, avbryt) => (nekaBrutet(avbryt), void publika.push(path)) },
+      adressenNekar: async (_, avbryt) => (nekaBrutet(avbryt), true),
+    },
+  };
   const innehall = Buffer.from('{"rutor":1}');
   const [fil, granne] = [post(innehall).fil, post(innehall).fil];
   const utanfor = v.privat(join(v.rot, 'cache'));
@@ -436,23 +457,27 @@ test('bara raderingen av en person får taBort, och den slutar gälla med förs�
   // En annan typ har den inte när koden kör, också om koden skriver sig förbi typen.
   let sett: unknown;
   await korForsok(v, await v.ta(501), async ({ privat }) => {
-    sett = ['taBort' in privat, (privat as Partial<PrivatLager>).taBort];
+    sett = (['taBort', 'publikt', 'adressenNekar'] satisfies (keyof Raderingslager)[]).map((namn) => namn in privat);
     return { lage: 'klart' };
   }, ALDRIG);
-  assert.deepEqual(sett, [false, undefined]);
+  assert.deepEqual(sett, [false, false, false]);
 
   const hamtat = await taRadering(v);
   let sparat: Raderingslager | undefined;
   const radera: Jobbkod<Raderingslager> = async ({ privat }) => {
     sparat = privat;
     await privat.taBort(fil);
+    await privat.publikt.taBort(fil);
+    assert.equal(await privat.adressenNekar(fil.path), true);
     return { lage: 'klart' };
   };
   await korForsok(v, hamtat, radera, ALDRIG);
   assert.equal((await jobbraden(v.admin, hamtat.id)).lage, 'succeeded');
   assert.deepEqual([await utanfor.provaMetadata(fil), await utanfor.provaMetadata(granne)], [404, 200]);
-  await assert.rejects(sparat!.taBort(granne), { kod: 'avbruten' });
-  assert.equal(await utanfor.provaMetadata(granne), 200, 'efter försöket tas ingenting bort');
+  for (const sent of [() => sparat!.taBort(granne), () => sparat!.publikt.taBort(granne), () => sparat!.adressenNekar(granne.path)]) {
+    await assert.rejects(sent, { kod: 'avbruten' });
+  }
+  assert.deepEqual([await utanfor.provaMetadata(granne), publika], [200, [fil.path]], 'efter försöket tas ingenting bort');
 
   // Listan i jobb/index.ts tar bara emot en sådan kod under radera-person. Går det andra igenom fäller npm run typer raden.
   const ratt: Jobbkoder = { 'radera-person': radera, [PROVTYP]: async () => ({ lage: 'klart' }) };

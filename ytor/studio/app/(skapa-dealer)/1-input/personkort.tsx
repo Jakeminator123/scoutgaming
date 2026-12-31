@@ -6,24 +6,34 @@ import { Dialog, Knapp, Kort, Marke } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { useEffect, useId, useRef, useState } from 'react';
+import type { Jobbuppgift } from '../../../delar/jobblage.ts';
 import { personer as ord } from '../../../texter/personer.ts';
 import { type Personfel, skapaSamtycke } from './personforsok.ts';
 import { arUtkast, kortvisning } from './personlage.ts';
+import { Radering } from './radera.tsx';
 
 /**
- * Ett kort per person, i ett enda läge. levande är falskt tills sidans kod är igång, och då är knapparna låsta. onLamnat läser om
- * listan när samtycket är sparat.
+ * Ett kort per person, i ett enda läge. jobb är det senaste försöket att radera personen. levande är falskt tills sidans kod är
+ * igång, och då är knapparna låsta. onAndrat läser om listan när något är sparat.
  */
-export function Personkort({ person, levande, onLamnat }: { person: Person; levande: boolean; onLamnat(): void }) {
+export function Personkort({ person, jobb, levande, onAndrat }: {
+  person: Person;
+  jobb: Jobbuppgift | null;
+  levande: boolean;
+  onAndrat(): void;
+}) {
   const id = useId();
   const [sparat, setSparat] = useState(false);
+  const [borjat, setBorjat] = useState<Jobbuppgift | null>(null);
   const besked = useRef<HTMLOutputElement>(null);
-  const { ton, ord: laget, lasTexten, last, rad } = kortvisning(person.lage);
+  // Servern har sagt ja till raderingen, men listan är inte omläst än.
+  const lage = borjat !== null && person.lage !== 'raderad' ? 'raderas' : person.lage;
+  const { ton, ord: laget, lasTexten, last, rad, taTillbaka } = kortvisning(lage);
 
-  // Läs texten försvinner när kortet byter läge, och fokus med den.
+  // Knappen som hade fokus försvinner när kortet byter läge, och fokus med den.
   useEffect(() => {
-    if (sparat && document.activeElement === document.body) besked.current?.focus();
-  }, [sparat, person.lage]);
+    if ((sparat || borjat !== null) && document.activeElement === document.body) besked.current?.focus();
+  }, [sparat, borjat, lage]);
 
   return (
     <Kort className="flex h-full flex-col gap-4">
@@ -34,12 +44,10 @@ export function Personkort({ person, levande, onLamnat }: { person: Person; leva
         <Marke ton={ton}>{laget}</Marke>
       </div>
       {/* Ovanför knapparna, så att det syns där man tryckte. Finns från början, så att skärmläsaren läser det som kommer. */}
-      <output ref={besked} tabIndex={-1} className="text-base text-pretty text-godkant empty:absolute">
-        {sparat ? (arUtkast ? ord.texten.sparatUtkast : ord.texten.sparat) : null}
+      <output ref={besked} tabIndex={-1} className={klassnamn('text-base text-pretty empty:absolute', rad === null ? 'text-godkant' : 'text-svag')}>
+        {rad ?? (sparat ? (arUtkast ? ord.texten.sparatUtkast : ord.texten.sparat) : null)}
       </output>
-      {last === null ? (
-        <p className="text-base text-pretty text-svag">{rad}</p>
-      ) : (
+      {last === null ? null : (
         <div className="mt-auto flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             {lasTexten ? (
@@ -50,7 +58,7 @@ export function Personkort({ person, levande, onLamnat }: { person: Person; leva
                 onOppna={() => setSparat(false)}
                 onLamnat={() => {
                   setSparat(true);
-                  onLamnat();
+                  onAndrat();
                 }}
               />
             ) : null}
@@ -62,6 +70,21 @@ export function Personkort({ person, levande, onLamnat }: { person: Person; leva
             {last}
           </p>
         </div>
+      )}
+      {lage === 'raderad' ? null : (
+        <Radering
+          person={person}
+          lage={lage}
+          jobb={borjat !== null && jobb?.id !== borjat.id ? borjat : jobb}
+          taTillbaka={taTillbaka}
+          beskrivs={`${id}-namn`}
+          levande={levande}
+          onBorjat={(nytt) => {
+            setBorjat(nytt);
+            onAndrat();
+          }}
+          onAndrat={onAndrat}
+        />
       )}
     </Kort>
   );

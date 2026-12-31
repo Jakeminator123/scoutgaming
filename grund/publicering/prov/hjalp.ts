@@ -237,9 +237,9 @@ export async function egenScen(
   return { sceneId, sceneVersion: 1, backgroundId, tableDesignId };
 }
 
-/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur, med slag och schema. */
+/** En ny version av scenen, lik dess första utom det som anges. dealerUr: scenen som dealern tas ur, med slag och schema. utanStillbild: ingen egen bild. */
 export async function nyScenversion(
-  v: Varld, sceneId: string, version: number, andrat: { dealerUr?: string; backgroundId?: string; tableDesignId?: string } = {},
+  v: Varld, sceneId: string, version: number, andrat: { dealerUr?: string; backgroundId?: string; tableDesignId?: string; utanStillbild?: true } = {},
 ): Promise<void> {
   const { rows } = await v.admin.query(
     `INSERT INTO studio.scene_versions
@@ -247,10 +247,11 @@ export async function nyScenversion(
        'version', $2::int, 'table_design_id', coalesce($4::uuid, s.table_design_id), 'background_id', coalesce($5::uuid, s.background_id),
        'dealer_kind', d.dealer_kind, 'dealer_id', d.dealer_id, 'dealer_version', d.dealer_version, 'bake_version', d.bake_version,
        'film_dealer_id', d.film_dealer_id, 'film_dealer_version', d.film_dealer_version,
-       'schedule_id', d.schedule_id, 'schedule_version', d.schedule_version))).*
+       'schedule_id', d.schedule_id, 'schedule_version', d.schedule_version,
+       'still_asset_id', CASE WHEN NOT $6 THEN s.still_asset_id END))).*
      FROM studio.scene_versions s JOIN studio.scene_versions d ON d.scene_id = coalesce($3::uuid, s.scene_id) AND d.version = 1
      WHERE s.scene_id = $1 AND s.version = 1 RETURNING version`,
-    [sceneId, version, andrat.dealerUr ?? null, andrat.tableDesignId ?? null, andrat.backgroundId ?? null],
+    [sceneId, version, andrat.dealerUr ?? null, andrat.tableDesignId ?? null, andrat.backgroundId ?? null, andrat.utanStillbild ?? false],
   );
   assert.equal(rows.length, 1);
 }

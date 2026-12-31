@@ -56,10 +56,13 @@ export function sparat(spelen: readonly Bolagetsspel[], adress: string | null): 
   return spel ? { namn: spel.namn, pausat: spellage(spel) !== 'oppet' } : null;
 }
 
-/** andra är vägen till Ändra spel. lage är det som knappen byter till, och null när bolaget inte får byta. */
-export type Spelknappar = { andra: string; lage: { till: 'live' | 'paused'; revision: number } | null };
+/**
+ * andra är vägen till Ändra spel. valjDealer: dealern är borttagen, och samma väg heter då Välj dealer. lage är det som knappen
+ * byter till, och null när bolaget inte får byta.
+ */
+export type Spelknappar = { andra: string; valjDealer: boolean; lage: { till: 'live' | 'paused'; revision: number } | null };
 
-/** Bara Scout häver Scouts paus, och ingen öppnar ett spel medan en person tas bort. */
+/** Bara Scout häver Scouts paus. Ett spel vars dealer är borttagen öppnas inte förrän det har fått en ny. */
 const BYTER_TILL: Readonly<Record<Lagesord, 'live' | 'paused' | null>> = {
   oppet: 'paused', pausat: 'live', inte_oppnat: 'live', pausat_av_scout: null, pausat_radering: null,
 };
@@ -67,8 +70,9 @@ const BYTER_TILL: Readonly<Record<Lagesord, 'live' | 'paused' | null>> = {
 /** bolag är bolagets adress. null: inga knappar, för en läsare och för ett spel som aldrig har lagts ut. */
 export function knapparna(spel: Bolagetsspel, bolag: string, farSkapa: boolean): Spelknappar | null {
   if (!farSkapa || spel.publicerat === null) return null;
-  const till = BYTER_TILL[spellage(spel)];
-  return { andra: speletsSida(bolag, spel.adress), lage: till && { till, revision: spel.revision } };
+  const lage = spellage(spel);
+  const till = BYTER_TILL[lage];
+  return { andra: speletsSida(bolag, spel.adress), valjDealer: lage === 'pausat_radering', lage: till && { till, revision: spel.revision } };
 }
 
 /** Spelets kort i lobbyn. Ett spel hos Scout ligger i den gemensamma lobbyn, och ett som inte är öppet ligger inte i någon. */

@@ -1,5 +1,5 @@
 // Publicera en ny version av ett spel: versionen, pekaren och journalen i en transaktion.
-import type { Aktor } from '@scout/grund-bolag';
+import { type Aktor, lasJournal } from '@scout/grund-bolag';
 import { kanoniskJson, type Tx } from '@scout/grund-databas';
 import { PubliceringsFel } from '../fel.ts';
 import type { Granser, Regelprov, Scenprov, Spel, Tider } from '../typer.ts';
@@ -16,6 +16,10 @@ type Bolagsval = { backgroundId: string | null; tableDesignId: string | null };
  *
  * Med oppna öppnas ett spel som aldrig har varit öppet eller pausat, alltså ett utkast. Alla andra lägen är orörda: dem
  * ändrar bara sattLage. Scout öppnar så bara i sitt eget bolag.
+ *
+ * Raderingens paus gäller dealern som togs bort. Får spelet en annan dealer blir pausen den som gällde före raderingen: Scouts
+ * om Scout hade pausat spelet, annars bolagets egen. Sedan går det att öppna med sattLage, av den som får häva den pausen.
+ * Med samma dealer står raderingens paus kvar.
  */
 export async function publiceraVersion(
   tx: Tx,
@@ -58,18 +62,45 @@ export async function publiceraVersion(
   if (!scen.godkand || scen.rattighet === 'blocked') throw new PubliceringsFel('scen_ej_godkand');
   kravBordsform(scen, val);
   const nu = await lasNuvarande(tx, spel);
-  await kravTillgang(tx, spel, scen, val, nu);
+  const visas = await kravTillgang(tx, spel, scen, val, nu);
 
   // Samma scen och inget nytt val: bordet som bolaget har sparat följer med. Annars hade en ny gräns raderat det.
   const sparatBord = val.tableDesignId === null && nu?.sceneId === scen.sceneId ? nu.ownTableDesignId : null;
   const version = await skrivVersion(tx, aktor, spel, tillKolumner(regler, scen, val), sparatBord, nyckel);
-  const publicerat = await sparaSpel(tx, aktor, spel, { version }, {
+  const pausadAv = spel.pausadAv === 'erasure' && visas !== nu?.visas ? await pausenUnder(tx, aktor, spel) : spel.pausadAv;
+  const publicerat = await sparaSpel(tx, aktor, spel, { version, pausadAv }, {
     handling: 'game.published', requestId: nyckel,
-    detalj: { version, sceneId: scen.sceneId, sceneVersion: scen.sceneVersion, ...val, sprak: regler.sprak, forval: regler.granser.forval },
+    detalj: {
+      version, sceneId: scen.sceneId, sceneVersion: scen.sceneVersion, ...val, sprak: regler.sprak, forval: regler.granser.forval,
+      ...(pausadAv !== spel.pausadAv && { pausadAv: { fran: spel.pausadAv, till: pausadAv } }),
+    },
   });
   // Ingen väg leder tillbaka till draft, så läget betyder att spelet aldrig har varit öppet eller pausat.
   const efter = oppna && spel.lage === 'draft' ? await sparaLage(tx, aktor, publicerat, 'live', null, nyckel) : publicerat;
   return { spel: efter, version, upprepad: false };
+}
+
+const STORSTA_SIDA = 100;
+
+/**
+ * Pausen som raderingen skrev över. Raden säger bara erasure, men journalen har kvar vem som pausade: den senaste raden om spelets
+ * paus gäller. Bara den som får läsa bolagets journal kan få veta det, och det får inte vyn Utvecklare. Vet ingen säkert är pausen
+ * Scouts, för bolaget häver den aldrig.
+ */
+async function pausenUnder(tx: Tx, aktor: Aktor, spel: Spel): Promise<'scout' | 'operator'> {
+  if (aktor.slag === 'scout') return 'scout';
+  for (let fore: number | null | undefined; fore !== null;) {
+    const sida = await lasJournal(tx, aktor, { operatorId: spel.operatorId, urval: 'allt', antal: STORSTA_SIDA, ...(fore !== undefined && { fore }) });
+    for (const { slag, id, handling, detalj } of sida.rader) {
+      if (slag !== 'game' || id !== spel.id) continue;
+      const { pausadAv } = detalj as { pausadAv?: { till: Spel['pausadAv'] } };
+      if (pausadAv) return pausadAv.till === 'scout' ? 'scout' : 'operator';
+      // Den första raden: ingen har pausat spelet före raderingen.
+      if (handling === 'game.created') return 'operator';
+    }
+    fore = sida.nasta;
+  }
+  return 'scout';
 }
 
 // Bevisens form --------------------------------------------------------------------------------------------------
@@ -140,16 +171,19 @@ const VALBAR = "t.revoked_at IS NULL AND c.status = 'active'";
 /** Dockan eller filmdealern. En stillbild har ingen, och då står scenen själv för den. Tom bara när scenversionen saknas. */
 const DEALER = 'coalesce(s.dealer_id, s.film_dealer_id, s.scene_id)';
 
+/** Den som syns: dealern, eller stillbildens fil. En ny version av samma scen kan visa en annan. */
+const VISAS = 'coalesce(s.dealer_id, s.film_dealer_id, s.still_asset_id, s.scene_id)';
+
 /** Dealern är klar att väljas. En stillbild har ingen dealer och är alltid klar. */
 const KLAR = `(coalesce(s.dealer_id, s.film_dealer_id) IS NULL OR EXISTS (
   SELECT FROM studio.dealers e WHERE e.id = coalesce(s.dealer_id, s.film_dealer_id) AND e.status = 'ready'))`;
 
-type Nuvarande = Innehall & { sceneId: string; ownTableDesignId: string | null };
+type Nuvarande = Innehall & { sceneId: string; ownTableDesignId: string | null; visas: string };
 
 /** Det spelets nuvarande version visar. null för ett spel utan version. */
 async function lasNuvarande(tx: Tx, spel: Spel): Promise<Nuvarande | null> {
   const { rows } = await tx.query<Nuvarande>(
-    `SELECT n.scene_id AS "sceneId", ${DEALER} AS "dealerId", coalesce(n.background_id, s.background_id) AS "backgroundId",
+    `SELECT n.scene_id AS "sceneId", ${DEALER} AS "dealerId", ${VISAS} AS visas, coalesce(n.background_id, s.background_id) AS "backgroundId",
        coalesce(n.table_design_id, s.table_design_id) AS "tableDesignId", n.own_table_design_id AS "ownTableDesignId"
      FROM publish.game_versions n JOIN studio.scene_versions s ON s.scene_id = n.scene_id AND s.version = n.scene_version
      WHERE n.game_id = $1 AND n.version = $2`,
@@ -161,12 +195,12 @@ async function lasNuvarande(tx: Tx, spel: Spel): Promise<Nuvarande | null> {
 /**
  * Dealern, bakgrunden och bordet, var för sig: de ska finnas i en scen som bolaget får välja nu, eller redan visas av
  * spelets nuvarande version. En återkallad scen stoppar alltså bara nya val, men också när valet är null eller en senare
- * version av samma scen. Dealern ska dessutom vara klar för att vara ett nytt val. Läses under bolagets lås.
+ * version av samma scen. Dealern ska dessutom vara klar för att vara ett nytt val. Läses under bolagets lås. Ger id:t på den som syns.
  */
-async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, nu: Nuvarande | null): Promise<void> {
+async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, nu: Nuvarande | null): Promise<string> {
   // Som text, för ett val med fel form är inget uuid.
-  const { rows: [vald] } = await tx.query<{ valbar: boolean; slag: string; dealerId: string | null } & Omit<Innehall, 'dealerId'>>(
-    `SELECT ${VALBAR} AS valbar, s.dealer_kind AS slag, ${DEALER} AS "dealerId",
+  const { rows: [vald] } = await tx.query<{ valbar: boolean; slag: string; dealerId: string | null; visas: string } & Omit<Innehall, 'dealerId'>>(
+    `SELECT ${VALBAR} AS valbar, s.dealer_kind AS slag, ${DEALER} AS "dealerId", ${VISAS} AS visas,
        coalesce($4, s.background_id::text) AS "backgroundId", coalesce($5, s.table_design_id::text) AS "tableDesignId"
      FROM publish.operator_scenes t JOIN studio.scenes c ON c.id = t.scene_id
      LEFT JOIN studio.scene_versions s ON s.scene_id = t.scene_id AND s.version = $3
@@ -190,6 +224,7 @@ async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, 
   const bakgrundenGar = fritt?.bakgrund || vald.backgroundId === nu?.backgroundId;
   const bordetGar = fritt?.bord || vald.tableDesignId === nu?.tableDesignId;
   if (!dealernGar || !bakgrundenGar || !bordetGar) throw new PubliceringsFel('scen_ej_tilldelad');
+  return vald.visas;
 }
 
 // Versionen ------------------------------------------------------------------------------------------------------
