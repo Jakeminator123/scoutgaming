@@ -1,6 +1,6 @@
 # Krav ur filer som raderas
 
-Raderingskontrollen öppnade varje fil som raderas genom ett gruppbeslut. De här kraven fanns bara där. Filerna raderas ändå, och kraven skrivs som nya prov när platsen byggs. Skriven av [sparkoll.mjs](../sparkoll.mjs) ur domarnas filer i [raderingskoll/](raderingskoll/). Den gamla filen läses med `git show 09a3002b:<sökväg>`.
+Raderingskontrollen öppnade varje fil som raderas genom ett gruppbeslut. De här kraven fanns bara där. Filerna raderas ändå, och kraven skrivs som nya prov när platsen byggs. Skriven med skript ur domarnas filer, som finns i historiken. Den gamla filen läses med `git show 09a3002b:<sökväg>`.
 
 | Nr | Krav | Plats i det nya trädet | Fanns i |
 |---:|---|---|---|

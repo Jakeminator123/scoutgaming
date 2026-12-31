@@ -28,7 +28,9 @@ type Bolagets = {
 type Chefens = {
   lasBolaget(tx: Tx, aktor: ScoutAktor, slug: string): Promise<{ bolag: Bolag; spelen: Spelen } | null>;
   lasVeckan(tx: Tx, aktor: ScoutAktor, bolagId: string, nu: Date): Promise<Summor>;
+  lasScener(tx: Tx, aktor: ScoutAktor, bolagId: string): Promise<readonly { namn: string; rattighet: string | null }[]>;
 };
+type Teamets = { lasTeamsidan: Arbete<{ rader: readonly { konto: string; kan: string | null }[]; farBjudaIn: boolean }> };
 type Listan = {
   lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly { bolag: Bolag; oppna: number }[]>;
   lasResultaten(tx: Tx, aktor: ScoutAktor, nu: Date): Promise<ReadonlyMap<string, Summor>>;
@@ -40,7 +42,8 @@ const webbens = async <T>(fil: string): Promise<T> =>
 const { medBolag } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { lasKalla } = await webbens<Lasningen>('delar/las.ts');
 const { lasSpelsidan, lasRundor } = await webbens<Bolagets>('app/spelbolag/[bolag]/spelen.ts');
-const { lasBolaget, lasVeckan } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
+const { lasBolaget, lasScener, lasVeckan } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
+const { lasTeamsidan } = await webbens<Teamets>('app/spelbolag/[bolag]/team/teamet.ts');
 const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
 const { SIDOR } = await webbens<Sidlistan>('sidor.ts');
 
@@ -202,6 +205,35 @@ test('en läsare får nej till det som bara administratören får, och arbetet k
     assert.deepEqual(korda, [], ratt);
     assert.equal((await rutt(await som('aAdmin', 'operator'), 'bolag-a', ratt, gor)).status, 200, ratt);
     assert.deepEqual(korda, [KONTON.aAdmin], ratt);
+  }
+});
+
+test('teamsidan visas för båda rollerna, med knappar och formulär bara för administratören', async () => {
+  const sidan = async (vem: Person) => data(await bolagets(await som(vem, 'operator'), 'bolag-a', 'team.lasa', lasTeamsidan));
+  const [admin, lasare] = [await sidan('aAdmin'), await sidan('aLasare')];
+  assert.deepEqual([admin.farBjudaIn, lasare.farBjudaIn], [true, false]);
+  assert.deepEqual(lasare.rader.map(({ konto }) => konto), admin.rader.map(({ konto }) => konto));
+  assert.ok(admin.rader.some(({ kan }) => kan !== null) && lasare.rader.every(({ kan }) => kan === null));
+  assert.deepEqual(await bolagets(await som('bAdmin', 'operator'), 'bolag-a', 'team.lasa', lasTeamsidan), { nej: 'nekad' });
+});
+
+test('chefen ser i listan när rättigheterna till en scen är oklara eller spärrade', async () => {
+  const chefen = await som('scout', 'scout');
+  const ratten = async () => new Set(data(await oppna<'scout', Awaited<ReturnType<typeof lasScener>>>(
+    '/chef/bolag/[bolag]', 'bolag-a', chefen, (tx, aktor) => lasScener(tx, aktor, BOLAG.a))).map(({ rattighet }) => rattighet));
+  const satt = (villkor: string) => somMigrator(async (admin) => void (await admin.query(`UPDATE studio.motion_versions SET rights = ${villkor}`)));
+  assert.deepEqual(await ratten(), new Set(['cleared']));
+  try {
+    for (const slag of ['unclear', 'blocked']) {
+      await satt(`'${slag}'`);
+      assert.deepEqual(await ratten(), new Set([slag]));
+    }
+    // Utan godkänd version finns scenen kvar i listan, utan ett ord om rättigheterna.
+    await somMigrator(async (admin) => void (await admin.query("UPDATE studio.dealer_versions SET review = 'rejected'")));
+    assert.deepEqual(await ratten(), new Set([null]));
+  } finally {
+    await satt("'cleared'");
+    await somMigrator(async (admin) => void (await admin.query("UPDATE studio.dealer_versions SET review = 'approved'")));
   }
 });
 

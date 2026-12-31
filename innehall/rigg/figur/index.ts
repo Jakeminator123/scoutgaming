@@ -1,5 +1,6 @@
 // Dörren till figurmodellen: ladda en docka och ställ den i en pose. Den når aldrig spelarens sidor eller bordets klient,
 // som bara spelar upp det som redan är bakat.
+export { avlasare } from '../avlas.ts';
 export { forScen } from '../glb.ts';
 export { dealerlage, fotstod, lyftkurva } from './armbagslyft.ts';
 export { loadFigure, poseOfFrame } from './figure-model.ts';

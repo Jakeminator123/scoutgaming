@@ -4,7 +4,7 @@ import type { Handelse, Presentation } from '@scout/spel-blackjack/kontrakt/hand
 import type { Bordshand, Bordslage, HandNr, Kort, Valor } from '@scout/spel-blackjack/kontrakt/lage';
 import { bordsvy, type Bordsbild, nastaAndring, type Underlag } from '../bordsvy.ts';
 import { korttider } from '../klocka.ts';
-import { avgjortLage, giv, korten, nyHand, nyPresentation, nyttLage, rundlage } from './lage.ts';
+import { avgjortLage, giv, korten, nyHand, nyPresentation, nyttLage, RUNDA, rundlage } from './lage.ts';
 
 const INGET = { ruta: null };
 const se = (underlag: Underlag, nu: number): Bordsbild => bordsvy(underlag, nu, INGET);
@@ -86,8 +86,58 @@ test('dealerns vända kort och extrakort kommer ur planen, ett i taget, och utfa
   assert.deepEqual([fore.fas, fore.avgjord, fore.knappar.nasta], ['given', null, false]);
   assert.deepEqual([vid.fas, vid.avgjord?.netto?.netto, vid.knappar.nasta], ['avgjord', -2_500, true]);
   assert.deepEqual(sett(5_000, betald), [['4', '3', '2', 'K'], '19']);
-  // Läget har inget resultat per hand. Då står det inget, och aldrig en förlust som klienten har räknat ut.
-  assert.deepEqual([vid.avgjord?.platser, vid.avgjord?.sido], [[], []]);
+  // Kvittot har inga händer. Då står det inget, och aldrig en förlust som klienten har räknat ut.
+  assert.deepEqual([vid.avgjord?.platser, vid.avgjord?.sido, handen(vid).utfall], [[], [], null]);
+});
+
+/** Efter bokföringen: läget har ingen runda, men mitt kvitto har mina händer och dealerns kort. */
+const bokford = (hands: readonly Bordshand[], { dealer = korten(['10', '9'], 4), roundId = RUNDA, ...over }: { dealer?: Kort[]; roundId?: string; kvar?: Bordslage['round'] } = {}): Bordslage => {
+  const lage = avgjortLage([], { mina: [3], andras: [5], me: { lastSettlement: { roundId, insats: 2_500, ater: 5_000, hands, dealer } } });
+  return { ...lage, round: over.kvar ?? null };
+};
+const utfallen = (bild: Bordsbild): string[] => bild.rutor.flatMap(({ ruta, hander }) => hander.map(({ handNr, summa, utfall }) => `${ruta}:${handNr}:${summa}:${utfall}`));
+
+test('kvittots runda ritas från endAt och aldrig före, också för den som just har kommit', () => {
+  const lage = bokford([nyHand(3, { result: 5_000 })]);
+  const fore = se({ lage, plan: null }, 4_999), vid = se({ lage, plan: null }, 5_000);
+  assert.deepEqual([utfallen(fore), fore.dealer, fore.avgjord, fore.fas], [[], { kort: [], summa: '' }, null, 'given']);
+  assert.deepEqual([utfallen(vid), valorer(vid.dealer.kort), vid.dealer.summa], [['3:1:19:vinst'], ['10', '9'], '19']);
+  assert.deepEqual([vid.avgjord?.platser, vid.avgjord?.netto?.netto], [[{ box: 3, insats: 2_500, ater: 5_000, utfall: 'vinst' }], 2_500]);
+  assert.equal(nastaAndring({ lage, plan: null }, 0), 5_000, 'bordet ritas om av sig självt då');
+});
+
+test('ett kvitto från en annan runda, eller i nästa fönster, ritas inte', () => {
+  const annan = se({ lage: bokford([nyHand(3, { result: 5_000 })], { roundId: 'runda-0' }), plan: null }, 9_000);
+  assert.deepEqual([utfallen(annan), annan.dealer.kort, annan.avgjord], [[], [], { netto: null, platser: [], sido: [] }]);
+  const { me } = bokford([nyHand(3, { result: 5_000 })]);
+  const fonster = se({ lage: nyttLage({ mina: [3], me: { lastSettlement: me.lastSettlement } }), plan: null }, 9_000);
+  assert.deepEqual([utfallen(fonster), fonster.dealer.kort, fonster.avgjord], [[], [], null]);
+});
+
+test('den som satt med: före endAt ligger korten kvar utan utfall, sedan får mina delade händer var sitt och andras inget', () => {
+  const mina = [nyHand(3, { splitFrom: 3 }), nyHand(3, { splitFrom: 3, handNr: 2, cards: korten(['10', '7'], 12) }), nyHand(3, { splitFrom: 3, handNr: 3, cards: korten(['10', '8'], 14) })];
+  const andras = nyHand(5, { cards: korten(['K', 'Q'], 20) });
+  // Så ligger rundan kvar i klienten: dealerns tur, utan resultat och utan dealerns vända kort.
+  const kvar = rundlage([andras, ...mina], { mina: [3], andras: [5], runda: { phase: 'dealer', legalActions: [], dealer: korten(['10'], 4), holeDraw: 5 } }).round;
+  const lage = bokford(mina.map((hand, i) => ({ ...hand, result: [5_000, 0, 2_500][i]! })), { dealer: korten(['10', '8'], 4), kvar });
+  const plan = nyPresentation([vand(5, '8')]);
+  assert.deepEqual(utfallen(se({ lage, plan }, 4_999)), ['3:3:18:null', '3:2:17:null', '3:1:19:null', '5:1:20:null']);
+  const vid = se({ lage, plan }, 5_000);
+  assert.deepEqual(utfallen(vid), ['3:3:18:lika', '3:2:17:forlust', '3:1:19:vinst', '5:1:20:null']);
+  assert.deepEqual([valorer(vid.dealer.kort), vid.avgjord?.platser.map(({ box }) => box)], [['10', '8'], [3]]);
+  assert.equal(handen(vid).iTur, false);
+});
+
+test('ett kvitto utan händer rör inte bordet, och försäkringen räknas inte in i handens utfall', () => {
+  const kvar = rundlage([nyHand(3)], { runda: { phase: 'dealer', legalActions: [] } }).round;
+  for (const hands of [undefined, []]) {
+    const lage = bokford([], { kvar });
+    const utan: Bordslage = { ...lage, me: { ...lage.me, lastSettlement: { roundId: RUNDA, insats: 2_500, ater: 5_000, ...(hands && { hands, dealer: [] }) } } };
+    const bild = se({ lage: utan, plan: null }, 5_000);
+    assert.deepEqual([utfallen(bild), bild.avgjord?.netto?.netto], [['3:1:19:null'], 2_500]);
+  }
+  const forsakrad = bokford([nyHand(3, { insured: 1_250, result: 3_750 })], { dealer: korten(['A', 'K'], 4) });
+  assert.deepEqual(utfallen(se({ lage: forsakrad, plan: null }, 5_000)), ['3:1:19:forlust']);
 });
 
 test('ett läge som redan bär dealerns alla kort visar dem ändå inte före planen', () => {

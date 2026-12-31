@@ -32,7 +32,7 @@ test('bolagets meny är Spel, Rapport och Team, med bolagets namn i adressen', (
   assert.deepEqual(kort(menyFor('spelbolag', '/spelbolag/[bolag]', 'nord')), [
     ['Spel', '/spelbolag/nord', true, false],
     ['Rapport', '/spelbolag/nord/rapport', false, true],
-    ['Team', '/spelbolag/nord/team', false, true],
+    ['Team', '/spelbolag/nord/team', false, false],
   ]);
 });
 

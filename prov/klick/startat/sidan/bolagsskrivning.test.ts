@@ -1,0 +1,457 @@
+// Webbens sex rutter som ändrar ett bolag, mot en riktig databas: node --test prov/klick/startat/sidan/bolagsskrivning.test.ts
+// Det är rutternas egna filer som körs, genom webbens egen miljö.ts och som rollen webb, med riktiga inloggningar. Bara
+// databasen startas. Läsningarna prövas i bolagsgrans.test.ts.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import process from 'node:process';
+import { after, test, type TestContext } from 'node:test';
+import tls from 'node:tls';
+import { pathToFileURL } from 'node:url';
+import { type Bolag, type BolagsAktor, lasTeam, type Medlem, type Ratt, type ScoutAktor, valjLosenord } from '@scout/grund-bolag';
+import { type Databaspool, skapaPool, type Tx } from '@scout/grund-databas';
+import { type App, type Brev, type Mejl, oppen, type Rutt, skyddad, type Svar, svar, type Yta } from '@scout/grund-konton';
+import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
+import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
+import { loggaInMed } from '../../startprogram/spelen.ts';
+
+const { bolag: BOLAG, konton: KONTON, scener: SCENER } = ID;
+const URSPRUNG = 'http://localhost';
+
+// Databasen, och webbens egen miljö ------------------------------------------------------------------------------
+
+const databas = await startaDatabas();
+const admin = skapaPool({ adress: kravEgenDator(databas.migrator), ca: databas.ca, max: 2, namn: 'prov' });
+let webbpool: Databaspool | undefined;
+after(async () => {
+  await webbpool?.end();
+  await admin.end();
+  await databas.stang();
+});
+await laggInFixtur(admin);
+// Med i det avstängda bolaget, så att det är bolagets läge som prövas och inte ett medlemskap som saknas.
+await admin.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active')`, [
+  BOLAG.avstangt, KONTON.aAdmin,
+]);
+// En utvecklare hos Scout, med samma lösenord som fixturens konton.
+await admin.query(
+  `WITH ny AS (
+     INSERT INTO identity.accounts (role, display_name, password_salt, password_hash)
+     SELECT 'developer', 'Utvecklare prov', a.password_salt, a.password_hash FROM identity.accounts a WHERE a.id = $1 RETURNING id
+   ) INSERT INTO identity.account_logins (name_key, account_id, kind) SELECT 'utvecklare-prov', id, 'name' FROM ny`,
+  [KONTON.scout],
+);
+
+// Allt före importen av rutterna: de läser adressen en gång, och poolen tar Nodes egna certifikat.
+tls.setDefaultCACertificates([...tls.getCACertificates('default'), databas.ca]);
+for (const namn of ['VERCEL', 'VERCEL_PROJECT_PRODUCTION_URL', 'PORT']) delete process.env[namn];
+Object.assign(process.env, { PUBLIK_ADRESS: URSPRUNG, WEBB_DATABAS_URL: kravEgenDator(databas.webb) });
+
+// Webben är inget paket som andra läser. Därför laddas filerna, och dörrarna står här en gång till.
+type Lage<A> = { tx: Tx; aktor: A; bolag: Bolag };
+type Med = { delar: Readonly<Record<string, string>> };
+type Skyddet = {
+  medBolag<T>(ratt: Ratt, gor: (p: Lage<BolagsAktor>) => Promise<T>): (tx: Tx, aktor: BolagsAktor, p: Med) => Promise<T>;
+  medBolagHosChefen<T>(ratt: Ratt, gor: (p: Lage<ScoutAktor>) => Promise<T>): (tx: Tx, aktor: ScoutAktor, p: Med) => Promise<T>;
+};
+type Inbjudan = { epost: string; roll: 'admin' | 'member'; igen: number | null };
+type Inbjudningen = {
+  bjudInEnGang(p: Lage<BolagsAktor | ScoutAktor> & { begaran: string }, u: Inbjudan, brevet?: Mejl | null): Promise<() => Promise<Svar>>;
+  lasTeamet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, farLasaJournalen: boolean): Promise<{ adresser: ReadonlyMap<string, string>; sedd: number }>;
+};
+const webbens = async <T>(fil: string): Promise<T> =>
+  (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
+
+const { app: hamtaApp, pool } = await webbens<{ app(): App; pool(): Promise<Databaspool> }>('miljo.ts');
+webbpool = await pool();
+const app = hamtaApp();
+const { medBolag, medBolagHosChefen } = await webbens<Skyddet>('delar/med-bolag.ts');
+const { bjudInEnGang, lasTeamet } = await webbens<Inbjudningen>('delar/inbjudan.ts');
+
+const VAGAR = {
+  nytt: 'chef/bolag', scener: 'chef/bolag/[bolag]/scener', chefensTeam: 'chef/bolag/[bolag]/team', chefensMedlem: 'chef/bolag/[bolag]/team/medlem',
+  team: 'spelbolag/[bolag]/team', medlem: 'spelbolag/[bolag]/team/medlem',
+} as const;
+type Ruttnamn = keyof typeof VAGAR;
+const RUTTER = Object.fromEntries(await Promise.all(Object.entries(VAGAR).map(async ([namn, vag]) =>
+  [namn, (await webbens<{ POST: Rutt }>(`app/api/${vag}/route.ts`)).POST]))) as Record<Ruttnamn, Rutt>;
+const CHEFENS = ['nytt', 'scener', 'chefensTeam', 'chefensMedlem'] as const;
+const BOLAGETS = ['team', 'medlem'] as const;
+
+// Personerna, trycken och det som är sparat ----------------------------------------------------------------------
+
+const NAMN = { ...INLOGGNING, utvecklare: 'utvecklare-prov' };
+type Person = keyof typeof NAMN;
+const YTAN: Partial<Record<Person, Yta>> = { scout: 'scout', utvecklare: 'scout', a1: 'player' };
+const kakan = (inne: Response): string => inne.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ');
+const kakor = new Map<Person, Promise<string>>();
+/** En inloggning per person. Kakan stannar i minnet. */
+const kakaFor = (vem: Person): Promise<string> => {
+  const inne = kakor.get(vem) ?? loggaInMed(app, { namn: NAMN[vem], losenord: PROVLOSENORD }, YTAN[vem] ?? 'operator').then(kakan);
+  kakor.set(vem, inne);
+  return inne;
+};
+
+type Utfall = { status: number; kropp: Record<string, unknown>; vanta: string | null };
+/** En sträng som kropp skickas som den är. begaran är begärans nummer, och nytt varje gång. */
+async function kor(rutt: Rutt, cookie: string, slug: string, kropp: unknown): Promise<Utfall> {
+  const svaret = await rutt(new Request(`${URSPRUNG}/api/prov`, {
+    method: 'POST', headers: { origin: URSPRUNG, 'content-type': 'application/json', cookie },
+    body: typeof kropp === 'string' ? kropp : JSON.stringify(kropp),
+  }), { params: Promise.resolve({ bolag: slug }) });
+  const { begaran: _, ...resten } = (await svaret.json()) as Record<string, unknown>;
+  return { status: svaret.status, kropp: resten, vanta: svaret.headers.get('retry-after') };
+}
+const tryck = async (vem: Person | null, rutt: Ruttnamn, slug: string, kropp: unknown): Promise<Utfall> =>
+  kor(RUTTER[rutt], vem ? await kakaFor(vem) : '', slug, kropp);
+const svarade = ({ status, kropp }: Utfall): [number, unknown] => [status, kropp.kod ?? kropp];
+const sorterade = (utfall: readonly Utfall[]): [number, unknown][] => utfall.map(svarade).sort(([a], [b]) => a - b);
+
+const TABELLER = ['identity.operators', 'identity.accounts', 'identity.operator_memberships', 'identity.account_tokens', 'identity.journal', 'publish.operator_scenes'];
+/** Antalet rader och ett avtryck av dem, för varje tabell som rutterna skriver i. */
+const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
+  `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
+const rader = async <T extends object>(fraga: string, varden: unknown[]): Promise<T[]> => (await admin.query(fraga, varden)).rows as T[];
+const journalen = async (bolagId: string, handling: string): Promise<number> =>
+  (await rader('SELECT 1 FROM identity.journal WHERE operator_id = $1 AND action = $2', [bolagId, handling])).length;
+/** Det som sidan får veta när teamet läses nu, och skickar tillbaka med Skicka igen. */
+const seddNu = async (bolagId: string): Promise<number> =>
+  Number((await rader<{ nr: string | null }>('SELECT max(id) AS nr FROM identity.journal WHERE operator_id = $1', [bolagId]))[0]?.nr ?? 0);
+type Medlemsrad = { konto: string; roll: string; lage: string; revision: number; lank: string | null };
+/** Medlemmen med den e-posten eller det inloggningsnamnet, och avtrycket av kontots länk. */
+const medlemmen = async (bolagId: string, namn: string): Promise<Medlemsrad | undefined> => (await rader<Medlemsrad>(
+  `SELECT m.account_id AS konto, m.role AS roll, m.status AS lage, m.revision, t.digest AS lank
+   FROM identity.operator_memberships m JOIN identity.account_logins l ON l.account_id = m.account_id
+   LEFT JOIN identity.account_tokens t ON t.account_id = m.account_id WHERE m.operator_id = $1 AND l.name_key = $2`, [bolagId, namn]))[0];
+
+/** Kroppar som ändrar något när rätt konto skickar dem till bolag A. Sist i det första provet gör de det. */
+const KROPPAR: Readonly<Record<Ruttnamn, object>> = {
+  nytt: { namn: 'Nytt bolag', adress: 'nytt-bolag' },
+  scener: { scen: SCENER.scen2, far: true },
+  chefensTeam: { epost: 'chefens@bolag-a.test', roll: 'admin', igen: null },
+  chefensMedlem: { konto: KONTON.aLasare, revision: 1, lage: 'suspended' },
+  team: { epost: 'ny@bolag-a.test', igen: null },
+  medlem: { konto: KONTON.aLasare, revision: 2, lage: 'active' },
+};
+
+test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är allt som förut', async () => {
+  const fall: [Person | null, readonly Ruttnamn[], string, [number, string]][] = [
+    [null, [...CHEFENS, ...BOLAGETS], 'bolag-a', [401, 'ej_inloggad']],
+    ['a1', [...CHEFENS, ...BOLAGETS], 'bolag-a', [401, 'ej_inloggad']],
+    ['aAdmin', CHEFENS, 'bolag-a', [401, 'ej_inloggad']],
+    ['scout', BOLAGETS, 'bolag-a', [401, 'ej_inloggad']],
+    ['utvecklare', CHEFENS, 'bolag-a', [403, 'nekad']],
+    ['aLasare', BOLAGETS, 'bolag-a', [403, 'nekad']],
+    ['avstangtMedlemskap', BOLAGETS, 'bolag-a', [404, 'saknas']],
+    ['bAdmin', BOLAGETS, 'bolag-a', [404, 'saknas']],
+    ['aAdmin', BOLAGETS, 'finns-inte', [404, 'saknas']],
+    ['aAdmin', BOLAGETS, 'bolag-c', [404, 'saknas']],
+    ['scout', CHEFENS.slice(1), 'finns-inte', [404, 'saknas']],
+    ['scout', CHEFENS.slice(1), 'bolag-c', [403, 'nekad']],
+  ];
+  const fore = await sparat();
+  for (const [vem, rutter, slug, nej] of fall) {
+    for (const rutt of rutter) {
+      assert.deepEqual(svarade(await tryck(vem, rutt, slug, KROPPAR[rutt])), nej, `${vem} ${rutt} ${slug}`);
+      assert.deepEqual(await sparat(), fore, `${vem} ${rutt} ${slug} ändrade något`);
+    }
+  }
+  // Samma kroppar från rätt konto. Annars hade nejen ovan kunnat bero på kroppen.
+  for (const rutt of [...CHEFENS, ...BOLAGETS]) {
+    const innan = await sparat();
+    const utfall = await tryck(rutt === 'team' || rutt === 'medlem' ? 'aAdmin' : 'scout', rutt, 'bolag-a', KROPPAR[rutt]);
+    assert.equal(utfall.status, 200, `${rutt}: ${JSON.stringify(utfall.kropp)}`);
+    assert.notDeepEqual(await sparat(), innan, rutt);
+  }
+});
+
+test('ett annat bolag, ett okänt och ett avstängt ger samma svar, också med en trasig kropp', async () => {
+  const fore = await sparat();
+  for (const rutt of BOLAGETS) {
+    const kroppar = [KROPPAR[rutt], {}, { ...KROPPAR[rutt], roll: 'admin' }, { epost: 1, igen: 1 }];
+    for (const kropp of kroppar) {
+      for (const slug of ['finns-inte', 'bolag-b', 'bolag-c', 'scout', 'Bolag-B', '']) {
+        assert.deepEqual(await tryck('aAdmin', rutt, slug, kropp), { status: 404, kropp: { kod: 'saknas' }, vanta: null }, `${rutt} ${slug} ${JSON.stringify(kropp)}`);
+      }
+    }
+    // I det egna bolaget säger samma kropp vad som är fel.
+    for (const kropp of kroppar.slice(1)) assert.deepEqual(svarade(await tryck('aAdmin', rutt, 'bolag-a', kropp)), [422, 'ogiltigt'], rutt);
+    // Det som inte ens är en kropp stoppas före bolaget, lika för alla.
+    for (const slug of ['bolag-a', 'bolag-b', 'finns-inte']) assert.deepEqual(svarade(await tryck('aAdmin', rutt, slug, '{')), [400, 'felformad'], slug);
+  }
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('två samtidiga tryck på Skapa bolag ger ett bolag med Scouts valuta, och en adress som inte duger ger inget', async () => {
+  // En annan valuta än fixturens, så att en fast valuta i koden syns.
+  await admin.query("UPDATE identity.operators SET default_currency = 'NOK' WHERE is_house");
+  const nytt = { namn: ' Norra Kasinot ', adress: 'norra-kasinot' };
+  const utfall = await Promise.all([1, 2].map(() => tryck('scout', 'nytt', '', nytt)));
+  assert.deepEqual(sorterade(utfall), [[200, { adress: 'norra-kasinot' }], [409, 'adress_upptagen']]);
+  const bolagen = await rader<{ id: string }>('SELECT id, name, status, is_house, default_currency FROM identity.operators WHERE slug = $1', ['norra-kasinot']);
+  const id = bolagen[0]?.id ?? assert.fail('bolaget saknas');
+  assert.deepEqual(bolagen, [{ id, name: 'Norra Kasinot', status: 'active', is_house: false, default_currency: 'NOK' }]);
+  assert.equal(await journalen(id, 'operator.created'), 1);
+
+  const fore = await sparat();
+  // Upptagen också för ett bolag som är avstängt eller borttaget.
+  await admin.query("UPDATE identity.operators SET status = 'removed' WHERE id = $1", [id]);
+  const efter = await sparat();
+  assert.notDeepEqual(efter, fore);
+  for (const adress of ['norra-kasinot', 'bolag-c', 'scout']) assert.deepEqual(svarade(await tryck('scout', 'nytt', '', { ...nytt, adress })), [409, 'adress_upptagen'], adress);
+  for (const fel of [
+    { adress: 'nytt' }, { adress: 'chef' }, { adress: 'lobby' }, { adress: 'Norra' }, { adress: '' }, { adress: 'a'.repeat(64) },
+    { namn: ' ' }, { namn: 'a'.repeat(121) }, { namn: 'Rad\nbrott' }, { valuta: 'EUR' },
+  ]) assert.deepEqual(svarade(await tryck('scout', 'nytt', '', { namn: 'Södra', adress: 'sodra', ...fel })), [422, 'ogiltigt'], JSON.stringify(fel));
+  assert.deepEqual(await sparat(), efter);
+});
+
+test('samma scen två gånger ger en rad i journalen, och en scen som inte är godkänd går inte att lägga till', async () => {
+  const lagg = (scen: string, far: boolean) => tryck('scout', 'scener', 'bolag-b', { scen, far });
+  const hos = async () => (await rader<{ id: string }>(
+    'SELECT scene_id AS id FROM publish.operator_scenes WHERE operator_id = $1 AND revoked_at IS NULL ORDER BY scene_id', [BOLAG.b])).map(({ id }) => id);
+  const ja: [number, unknown] = [200, { ok: true }];
+
+  assert.deepEqual((await Promise.all([lagg(SCENER.scen1, true), lagg(SCENER.scen1, true)])).map(svarade), [ja, ja]);
+  assert.deepEqual([await hos(), await journalen(BOLAG.b, 'scene.assigned')], [[SCENER.scen1, SCENER.scen2], 1]);
+  assert.deepEqual((await Promise.all([lagg(SCENER.scen1, false), lagg(SCENER.scen1, false)])).map(svarade), [ja, ja]);
+  assert.deepEqual([await hos(), await journalen(BOLAG.b, 'scene.revoked')], [[SCENER.scen2], 1]);
+
+  const fore = await sparat();
+  const okand = '00000000-0000-4000-8000-0000000003ff';
+  assert.deepEqual(svarade(await lagg(okand, true)), [422, 'scen_ej_godkand']);
+  assert.deepEqual(svarade(await lagg(okand, false)), [404, 'saknas']);
+  assert.deepEqual(svarade(await lagg('scen-1', true)), [422, 'ogiltigt']);
+  const dealern = '(SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1)';
+  for (const [sparra, slapp, varden] of [
+    [`UPDATE studio.dealer_versions SET review = 'rejected' WHERE dealer_id = ${dealern}`, `UPDATE studio.dealer_versions SET review = 'approved' WHERE dealer_id = ${dealern}`, [SCENER.scen1]],
+    ["UPDATE studio.motion_versions SET rights = 'blocked'", "UPDATE studio.motion_versions SET rights = 'cleared'", []],
+  ] as const) {
+    await admin.query(sparra, [...varden]);
+    assert.deepEqual(svarade(await lagg(SCENER.scen1, true)), [422, 'scen_ej_godkand'], sparra);
+    assert.deepEqual(await sparat(), fore);
+    await admin.query(slapp, [...varden]);
+  }
+  // En scen som har spärrats efteråt går ändå att ta bort.
+  await admin.query("UPDATE studio.motion_versions SET rights = 'blocked'");
+  assert.deepEqual(svarade(await lagg(SCENER.scen2, false)), ja);
+  await admin.query("UPDATE studio.motion_versions SET rights = 'cleared'");
+  assert.deepEqual(await hos(), []);
+});
+
+test('samma inbjudan två gånger ger en medlem och en länk, igen byter länken, och den sjätte på en timme stoppas', async () => {
+  const bjud = (epost: string, igen: number | null = null) => tryck('bAdmin', 'team', 'bolag-b', { epost, igen });
+  // Utan mejl säger svaret det, och ingenting mer.
+  const ja: [number, unknown] = [200, { skickat: false }];
+  const nej: [number, unknown] = [409, 'inbjuden'];
+  assert.deepEqual(sorterade(await Promise.all([bjud('ny@bolag-b.test'), bjud(' NY@bolag-b.test')])), [ja, nej]);
+  const forsta = await medlemmen(BOLAG.b, 'ny@bolag-b.test');
+  assert.deepEqual([forsta?.roll, forsta?.lage, forsta?.revision], ['member', 'invited', 1]);
+  assert.ok(forsta?.lank);
+  assert.deepEqual([await journalen(BOLAG.b, 'member.invited'), await journalen(BOLAG.b, 'account.link_sent')], [1, 0]);
+
+  const fore = await sparat();
+  assert.deepEqual(svarade(await bjud('ny@bolag-b.test')), nej);
+  // Den första länken gäller fortfarande.
+  assert.deepEqual(await sparat(), fore);
+
+  assert.deepEqual(svarade(await bjud('ny@bolag-b.test', await seddNu(BOLAG.b))), ja);
+  const andra = await medlemmen(BOLAG.b, 'ny@bolag-b.test');
+  assert.ok(andra?.lank && andra.lank !== forsta.lank, 'länken är inte bytt');
+  assert.deepEqual({ ...andra, lank: null }, { ...forsta, lank: null });
+
+  for (const nr of [3, 4, 5]) assert.deepEqual(svarade(await bjud(`nr${nr}@bolag-b.test`)), ja, String(nr));
+  const fullt = await sparat();
+  const sjatte = await bjud('nr6@bolag-b.test');
+  assert.deepEqual(svarade(sjatte), [429, 'for_manga']);
+  assert.ok(Number(sjatte.vanta) > 0 && Number(sjatte.vanta) <= 3600);
+  assert.deepEqual(await sparat(), fullt);
+});
+
+test('taket räknar personen över alla bolag, i båda ytorna', async () => {
+  // Fem är räknade i bolag B ovan. I bolag A har hon inte bjudit in någon, så där är det ruttens tak som stoppar.
+  await admin.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active')`, [BOLAG.a, KONTON.bAdmin]);
+  const fore = await sparat();
+  assert.deepEqual(svarade(await tryck('bAdmin', 'team', 'bolag-a', { epost: 'nr6@bolag-a.test', igen: null })), [429, 'for_manga']);
+  assert.deepEqual(await sparat(), fore);
+  await admin.query('DELETE FROM identity.operator_memberships WHERE operator_id = $1 AND account_id = $2', [BOLAG.a, KONTON.bAdmin]);
+
+  await admin.query('DELETE FROM identity.login_attempts');
+  const chefens = (slug: string, nr: number) => tryck('scout', 'chefensTeam', slug, { epost: `chefens${nr}@prov.test`, roll: 'member', igen: null });
+  for (const [nr, slug] of ['bolag-a', 'bolag-b', 'scout', 'bolag-a', 'bolag-b'].entries()) assert.equal((await chefens(slug, nr)).status, 200, `${nr} ${slug}`);
+  assert.deepEqual(svarade(await chefens('scout', 6)), [429, 'for_manga']);
+  await admin.query('DELETE FROM identity.login_attempts');
+});
+
+test('bolagets administratör rör aldrig en annan administratör eller sig själv, och delar aldrig ut rollen', async () => {
+  // Inbjuden av chefen i det första provet.
+  const annan = await medlemmen(BOLAG.a, 'chefens@bolag-a.test');
+  assert.deepEqual([annan?.roll, annan?.lage], ['admin', 'invited']);
+  const jag = await medlemmen(BOLAG.a, INLOGGNING.aAdmin);
+  const fore = await sparat();
+  for (const mal of [annan, jag]) {
+    assert.deepEqual(svarade(await tryck('aAdmin', 'medlem', 'bolag-a', { konto: mal!.konto, revision: mal!.revision, lage: 'suspended' })), [403, 'nekad']);
+  }
+  for (const roll of ['admin', 'member']) {
+    assert.deepEqual(svarade(await tryck('aAdmin', 'team', 'bolag-a', { epost: 'en-till@bolag-a.test', igen: null, roll })), [422, 'ogiltigt'], roll);
+  }
+  // En ny länk till administratören hade varit en väg in i hennes konto.
+  assert.deepEqual(svarade(await tryck('aAdmin', 'team', 'bolag-a', { epost: 'chefens@bolag-a.test', igen: await seddNu(BOLAG.a) })), [409, 'finns']);
+  // En medlem i ett annat bolag är okänd här, också för chefen.
+  const frammande = { konto: KONTON.bLasare, revision: 1, lage: 'suspended' };
+  assert.deepEqual(svarade(await tryck('aAdmin', 'medlem', 'bolag-a', frammande)), [404, 'saknas']);
+  assert.deepEqual(svarade(await tryck('scout', 'chefensMedlem', 'bolag-a', frammande)), [404, 'saknas']);
+  assert.deepEqual(await sparat(), fore);
+  assert.equal((await medlemmen(BOLAG.a, 'ny@bolag-a.test'))?.roll, 'member');
+});
+
+test('två tryck med samma revision ger en ändring, och en gammal revision ändrar inget, i båda ytorna', async () => {
+  for (const [vem, rutt, handling, lage] of [
+    ['aAdmin', 'medlem', 'member.suspended', 'suspended'], ['scout', 'chefensMedlem', 'member.reactivated', 'active'],
+  ] as const) {
+    const { konto, revision } = (await medlemmen(BOLAG.a, INLOGGNING.aLasare))!;
+    const innan = await journalen(BOLAG.a, handling);
+    const utfall = await Promise.all([1, 2].map(() => tryck(vem, rutt, 'bolag-a', { konto, revision, lage })));
+    assert.deepEqual(sorterade(utfall), [[200, { ok: true }], [409, 'inaktuell']], rutt);
+    const efter = await medlemmen(BOLAG.a, INLOGGNING.aLasare);
+    assert.deepEqual([efter?.lage, efter?.revision, await journalen(BOLAG.a, handling)], [lage, revision + 1, innan + 1], rutt);
+    const fore = await sparat();
+    const motsatt = lage === 'active' ? 'suspended' : 'active';
+    assert.deepEqual(svarade(await tryck(vem, rutt, 'bolag-a', { konto, revision, lage: motsatt })), [409, 'inaktuell'], rutt);
+    assert.deepEqual(await sparat(), fore, rutt);
+  }
+});
+
+// Med ett mejl i minnet. Webbens eget är null, så rutten byggs här med samma delar som den riktiga.
+const brevlada = (skickat: boolean): { breven: Brev[]; mejl: Mejl } => {
+  const breven: Brev[] = [];
+  return { breven, mejl: { skicka: async (brev) => { breven.push(brev); return { skickat }; } } };
+};
+const bolagetsRutt = (mejl: Mejl): Rutt => skyddad(app, { slag: 'skriv', yta: 'operator', tak: 'inbjudan', indata: (ra) => ra as Inbjudan },
+  async ({ tx, aktor, delar, indata, begaran }) =>
+    medBolag('team.bjud_in', ({ bolag }) => bjudInEnGang({ tx, aktor, bolag, begaran }, indata, mejl))(tx, aktor, { delar }));
+const chefensRutt = (mejl: Mejl): Rutt => skyddad(app, { slag: 'skriv', yta: 'scout', vy: 'chef', ratt: 'team.administrator', tak: 'inbjudan', indata: (ra) => ra as Inbjudan },
+  async ({ tx, aktor, delar, indata, begaran }) =>
+    medBolagHosChefen('team.administrator', ({ bolag }) => bjudInEnGang({ tx, aktor, bolag, begaran }, indata, mejl))(tx, aktor, { delar }));
+
+function lyssna(t: TestContext): () => string {
+  const metoder = (['log', 'info', 'warn', 'error', 'debug'] as const).map((namn) => t.mock.method(console, namn, () => {}));
+  return () => JSON.stringify(metoder.flatMap(({ mock }) => mock.calls.map(({ arguments: rad }) => rad)));
+}
+
+test('länken står bara i brevet, den inbjudna blir läsare med den, och ett mejl som faller tar inte tillbaka inbjudan', async (t) => {
+  const loggen = lyssna(t);
+  const epost = 'lasare@bolag-a.test';
+  const inbjudan = { epost, roll: 'member', igen: null };
+  const { breven, mejl } = brevlada(true);
+  const bjudIn = await kor(bolagetsRutt(mejl), await kakaFor('aAdmin'), 'bolag-a', inbjudan);
+  assert.deepEqual(bjudIn, { status: 200, kropp: { skickat: true }, vanta: null });
+  // Utan värdet i felet: en länk är en hemlighet.
+  assert.deepEqual(breven.map((brev) => ({ ...brev, lank: '' })), [{ till: epost, slag: 'invite', lank: '', mottagare: 'operator', bolag: 'Bolag A', roll: 'member' }]);
+  const { lank } = breven[0]!;
+  assert.ok(lank.length > 20 && !loggen().includes(lank), 'länken står i loggen');
+
+  const losenord = 'den inbjudnas provord 1';
+  const valj = oppen(app, { slag: 'skriv', indata: () => true }, ({ begaran }) => valjLosenord(app, { nyckel: lank, losenord, begaran }));
+  assert.equal((await kor(valj, '', '', {})).status, 200);
+  const cookie = kakan(await loggaInMed(app, { namn: epost, losenord }, 'operator'));
+  let teamet: readonly Medlem[] = [];
+  const las = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+    teamet = await medBolag('team.lasa', ({ bolag }) => lasTeam(tx, aktor, bolag.id))(tx, aktor, { delar });
+    return svar(200, { ok: true });
+  });
+  assert.equal((await las(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie } }), { params: Promise.resolve({ bolag: 'bolag-a' }) })).status, 200);
+  const { konto } = (await medlemmen(BOLAG.a, epost))!;
+  assert.deepEqual(teamet.filter(({ kontoId }) => kontoId === konto).map(({ roll, lage }) => [roll, lage]), [['member', 'active']]);
+  assert.ok(teamet.length > 1 && teamet.every(({ far }) => far.length === 0));
+  assert.deepEqual(svarade(await kor(RUTTER.team, cookie, 'bolag-a', { epost: 'en-till@bolag-a.test', igen: null })), [403, 'nekad']);
+
+  // Ett konto som redan är klart behöver inget brev, och svaret är detsamma som med ett.
+  assert.deepEqual(await kor(chefensRutt(mejl), await kakaFor('scout'), 'bolag-b', { ...inbjudan, roll: 'admin' }), bjudIn);
+  assert.equal(breven.length, 1);
+  assert.deepEqual([(await medlemmen(BOLAG.b, epost))?.lage, (await medlemmen(BOLAG.b, epost))?.roll], ['active', 'admin']);
+
+  const trasig = brevlada(false);
+  const utan = await kor(bolagetsRutt(trasig.mejl), await kakaFor('aAdmin'), 'bolag-a', { ...inbjudan, epost: 'utan-brev@bolag-a.test' });
+  assert.deepEqual([svarade(utan), trasig.breven.length], [[200, { skickat: false }], 1]);
+  const kvar = await medlemmen(BOLAG.a, 'utan-brev@bolag-a.test');
+  assert.ok(kvar?.lage === 'invited' && kvar.lank !== null);
+  assert.equal(loggen(), '[]');
+});
+
+test('två samtidiga Skicka igen ger en ny länk och ett brev, också från två personer, och det gäller i båda ytorna', async () => {
+  await admin.query('DELETE FROM identity.login_attempts');
+  // Taket i grund/bolag räknar journalen, som bara går att lägga till i. Därför ett nytt bolag.
+  const slug = 'igen-ab';
+  assert.equal((await tryck('scout', 'nytt', '', { namn: 'Igen AB', adress: slug })).status, 200);
+  const [bolaget] = await rader<{ id: string }>('SELECT id FROM identity.operators WHERE slug = $1', [slug]);
+  const id = bolaget!.id;
+  await admin.query(`INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active')`, [id, KONTON.aAdmin]);
+  const { breven, mejl } = brevlada(true);
+  const [chef, bolagets] = [chefensRutt(mejl), bolagetsRutt(mejl)];
+  const inbjudan = { epost: 'tva@igen.test', roll: 'member', igen: null };
+  assert.equal((await kor(bolagets, await kakaFor('aAdmin'), slug, inbjudan)).status, 200);
+
+  for (const [forsta, andra] of [
+    [[bolagets, 'aAdmin'], [bolagets, 'aAdmin']], [[chef, 'scout'], [bolagets, 'aAdmin']],
+  ] as const) {
+    const [antal, lankar] = [breven.length, await journalen(id, 'account.link_sent')];
+    const omigen = { ...inbjudan, igen: await seddNu(id) };
+    const utfall = await Promise.all([forsta, andra].map(async ([rutt, vem]) => kor(rutt, await kakaFor(vem), slug, omigen)));
+    assert.deepEqual(sorterade(utfall), [[200, { skickat: true }], [409, 'inaktuell']]);
+    assert.deepEqual([breven.length, await journalen(id, 'account.link_sent')], [antal + 1, lankar + 1]);
+    // Den som gick iväg är den som gäller, också efter ett omförsök med samma gamla läsning.
+    const lanken = (await medlemmen(id, 'tva@igen.test'))?.lank;
+    assert.deepEqual(svarade(await kor(bolagets, await kakaFor('aAdmin'), slug, omigen)), [409, 'inaktuell']);
+    assert.equal((await medlemmen(id, 'tva@igen.test'))?.lank, lanken);
+  }
+  assert.equal(new Set(breven.map(({ lank }) => lank)).size, 3);
+});
+
+test('Skicka igen gäller inbjudan med den roll den har, och en avstängd får aldrig en ny länk', async () => {
+  await admin.query('DELETE FROM identity.login_attempts');
+  const slug = 'roll-ab';
+  assert.equal((await tryck('scout', 'nytt', '', { namn: 'Roll AB', adress: slug })).status, 200);
+  const [bolaget] = await rader<{ id: string }>('SELECT id FROM identity.operators WHERE slug = $1', [slug]);
+  const id = bolaget!.id;
+  const { breven, mejl } = brevlada(true);
+  const epost = 'chef@roll.test';
+  const bjud = async (roll: 'admin' | 'member', igen: number | null) => svarade(await kor(chefensRutt(mejl), await kakaFor('scout'), slug, { epost, roll, igen }));
+  assert.deepEqual(await bjud('admin', null), [200, { skickat: true }]);
+  const forsta = await medlemmen(id, epost);
+
+  // Rollvalet har bytt till läsare av sig självt. En ny inbjudan är ett nej, och byter varken roll eller länk.
+  for (const roll of ['member', 'admin'] as const) assert.deepEqual(await bjud(roll, null), [409, 'inbjuden'], roll);
+  assert.deepEqual(await medlemmen(id, epost), forsta);
+  assert.deepEqual(await bjud('member', await seddNu(id)), [200, { skickat: true }]);
+  assert.deepEqual(breven.map(({ roll }) => roll), ['admin', 'admin']);
+  const efter = await medlemmen(id, epost);
+  assert.deepEqual([efter?.roll, efter?.lage], ['admin', 'invited']);
+  assert.notEqual(efter?.lank, forsta?.lank);
+
+  await admin.query('DELETE FROM identity.login_attempts');
+  assert.equal((await tryck('scout', 'chefensMedlem', slug, { konto: efter!.konto, revision: efter!.revision, lage: 'suspended' })).status, 200);
+  const fore = await sparat();
+  for (const igen of [null, await seddNu(id)]) assert.deepEqual(await bjud('admin', igen), [409, 'finns'], String(igen));
+  assert.deepEqual(await sparat(), fore);
+  assert.equal(breven.length, 2);
+});
+
+test('sidan får den maskerade adressen till den som är inbjuden, men bara för den som får läsa journalen', async () => {
+  const sett: Awaited<ReturnType<typeof lasTeamet>>[] = [];
+  const las = (far: boolean): Rutt => skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+    sett.push(await medBolag('team.lasa', ({ bolag }) => lasTeamet(tx, aktor, bolag.id, far))(tx, aktor, { delar }));
+    return svar(200, { ok: true });
+  });
+  const hamta = async (vem: Person, far: boolean): Promise<number> =>
+    (await las(far)(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor(vem) } }), { params: Promise.resolve({ bolag: 'bolag-a' }) })).status;
+  assert.equal(await hamta('aAdmin', true), 200);
+  const { konto } = (await medlemmen(BOLAG.a, 'chefens@bolag-a.test'))!;
+  assert.equal(sett[0]?.adresser.get(konto), 'c***@bolag-a.test');
+  assert.equal(sett[0]?.sedd, await seddNu(BOLAG.a));
+  assert.ok(!JSON.stringify([...sett[0]!.adresser]).includes('chefens@'), 'hela adressen står i svaret');
+
+  assert.equal(await hamta('aLasare', false), 200);
+  assert.deepEqual([[...sett[1]!.adresser], sett[1]?.sedd], [[], 0]);
+  // Skulle sidan fråga ändå säger journalen nej.
+  assert.equal(await hamta('aLasare', true), 403);
+});

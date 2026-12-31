@@ -88,6 +88,38 @@ test('las ger samma objekt tills något ändras', () => {
   assert.equal(bord.las().bild!.rutor[4]!.vald, true);
 });
 
+test('en vald ledig ruta utan insats är inte vald längre när insatserna har stängt, men min egen är det', () => {
+  for (const [vald, mina, kvar] of [[5, [3], [3]], [5, [3, 5], [5]]] as [number, number[], number[]][]) {
+    const t = provtid(), bord = skapaBordslage(t);
+    bord.nyRam(nyRam(nyttLage({ mina, serverNow: 0 })));
+    bord.valjRuta(vald);
+    bord.nyRam(nyRam(nyttLage({ mina, serverNow: 0, version: 2 })));
+    const valda = () => bord.las().bild!.rutor.filter((ruta) => ruta.vald).map(({ ruta }) => ruta);
+    assert.deepEqual(valda(), [vald], 'ett nytt läge i samma fönster ändrar inte valet');
+    bord.nyRam(nyRam(rundan({ mina })));
+    bord.nyRam(nyRam(nyttLage({ mina, serverNow: 0, version: 3 })));
+    assert.deepEqual(valda(), kvar);
+  }
+});
+
+test('ett tryck tolkas mot läget och klockan just nu, och bara när bordet är anslutet', () => {
+  const t = provtid(), bord = skapaBordslage(t);
+  const stanna = { slag: 'drag', drag: 'stand' } as const;
+  assert.equal(bord.tolka(stanna), null, 'inget läge än');
+  bord.nyRam(nyRam(rundan(), plan));
+  t.till(6_000);
+  assert.equal(bord.tolka(stanna), null, 'inte anslutet');
+  bord.nyStatus({ lage: 'ansluten' });
+  assert.deepEqual(bord.tolka(stanna), { op: 'act', roundId: 'runda-1', turnSeq: 1, box: 3, handIndex: 0, action: 'stand' });
+  bord.nyRam(nyRam(nyttLage({ mina: [3], version: 3, serverNow: 6_000 })));
+  assert.deepEqual([bord.tolka({ slag: 'ruta', ruta: 4 }), bord.tolka({ slag: 'ruta', ruta: 9 }), bord.las().bild!.rutor[4]!.vald], ['val', null, false], 'att tolka ändrar inget');
+  bord.nyStatus({ lage: 'bruten', kod: 1006 });
+  assert.equal(bord.tolka({ slag: 'lamna' }), null);
+  bord.nyStatus({ lage: 'ansluten' });
+  bord.stoppa();
+  assert.equal(bord.tolka({ slag: 'lamna' }), null);
+});
+
 test('en lyssnare som aldrig svarar, kastar, svarar sent eller två gånger ändrar ingenting', () => {
   type Provbord = ReturnType<typeof skapaBordslage>;
   type Svar = (gor: () => void) => void;

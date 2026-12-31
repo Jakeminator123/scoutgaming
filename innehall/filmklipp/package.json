@@ -1,0 +1,19 @@
+{
+  "name": "@scout/innehall-filmklipp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./format": "./format.ts",
+    "./kontroll": "./kontroll.ts",
+    "./kortspar": "./kortspar.ts",
+    "./foljd": "./foljd.ts",
+    "./paketet": "./paketet.ts",
+    "./filmfil": "./filmfil.ts",
+    "./tagning": "./tagning.ts"
+  },
+  "dependencies": {
+    "@scout/innehall-bord": "0.0.0",
+    "@scout/innehall-rorelser": "0.0.0"
+  }
+}

@@ -51,7 +51,7 @@ export async function startaBordet(yta: unknown, val: Readonly<Record<string, st
     throw fel;
   }
 
-  const { bytBord, bytBakgrund, lagg, film, docka, ritning, vidPlatser, minne, stang } = uppspelare;
+  const { bytBord, bytBakgrund, lagg, film, docka, ritning, vidPlatser, minne, stang, visaPose, punkt: skarmpunkt } = uppspelare;
   return {
     bytBord,
     bytBakgrund,
@@ -62,6 +62,8 @@ export async function startaBordet(yta: unknown, val: Readonly<Record<string, st
     vidPlatser,
     minne,
     stang,
+    visaPose,
+    skarmpunkt,
     rutor: 1,
     stall(ruta) {
       if (ruta !== 0) throw new RangeError(`Rutan ${ruta} finns inte. Bordet står still och har bara ruta 0.`);

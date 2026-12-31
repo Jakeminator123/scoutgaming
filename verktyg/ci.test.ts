@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { LANGSTA_TID as AVBILDENS_LANGSTA_TID } from './avbild.ts';
-import { hittaProv, langstaTid } from './prov.ts';
+import { lasImporter } from './granser.ts';
+import { hittaProv, langstaTid, valjDel } from './prov.ts';
 
 const MAPP = join(import.meta.dirname, '../.github/workflows');
 // Kommentarer på egen rad tas bort, så att de varken uppfyller eller bryter en regel.
@@ -48,8 +49,10 @@ const DATABASJOBB = ['databas-1', 'databas-2', 'databas-3', 'databas-4'];
 const TUNGA: Record<string, string> = {
   ...Object.fromEntries(DATABASJOBB.map((id, i) => [id, `node prov/databas/kor.ts --del ${i + 1}/${DATABASJOBB.length}`])),
   'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
-  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/2',
-  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/2',
+  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/4',
+  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
+  'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',
+  'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/4',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   // Bygger och startar spelserverns avbild. Docker finns på maskinen, så jobbet installerar inget.
   spelserver: 'node verktyg/avbild.ts',
@@ -186,6 +189,30 @@ test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
     const kors = KLICK.filter((mapp) => fil.startsWith(`${mapp}/`));
     assert.equal(kors.length, 1, `${fil} körs av ${kors.length} jobb. Lägg den i ${KLICK.join(' eller ')}.`);
   }
+});
+
+/** Sant när filen, själv eller genom sina hjälpfiler, hämtar programmet som bygger webben och studion och startar allt. */
+function startarAllt(fil: string, sedda = new Set<string>()): boolean {
+  if (fil === 'prov/klick/start.ts') return true;
+  if (sedda.has(fil)) return false;
+  sedda.add(fil);
+  return lasImporter(readFileSync(join(import.meta.dirname, '..', fil), 'utf8')).importer
+    .some(({ mal, typ }) => !typ && mal?.startsWith('.') && mal.endsWith('.ts') && startarAllt(posix.join(posix.dirname(fil), mal), sedda));
+}
+
+// En sådan fil tar omkring halva jobbets tid. En ny fil i mappen flyttar de andra till nya delar, och då syns en krock bara här.
+test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
+  const hittade: string[] = [];
+  for (const [id, kommando] of Object.entries(TUNGA)) {
+    const [, mapp, del] = /^node verktyg\/prov\.ts (\S+)(?: --del (\S+))?$/.exec(kommando) ?? [];
+    if (mapp === undefined) continue;
+    const { filer } = hittaProv(join(import.meta.dirname, '..').replaceAll('\\', '/'), mapp);
+    const startar = (del === undefined ? filer : (valjDel(filer, del) ?? [])).filter((fil) => startarAllt(fil));
+    assert.ok(startar.length <= 1, `${id} kör ${startar.join(' och ')}. Byt namn på en av dem, så att de står bredvid varandra i bokstavsordning.`);
+    hittade.push(...startar);
+  }
+  // Hittas inte de två som finns i dag prövar provet ingenting.
+  assert.ok(hittade.length >= 2, hittade.join());
 });
 
 test('npm run kontroll kör samma kontroller som jobbet kod och databasjobben, i samma ordning och utan delning', () => {

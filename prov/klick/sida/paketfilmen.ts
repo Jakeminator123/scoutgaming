@@ -1,5 +1,5 @@
 // Scenen Paketfilmen: en hel runda med rörelsepaketets filmer över vårt bord och våra kort. Har servern inget paket ritas
-// filmerna, så att scenen alltid går att starta.
+// filmerna, så att scenen alltid går att starta. Paketets filmer är gröna, så med mask ritas de alltid.
 import { MATT } from '@scout/innehall-bord/matt';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { type Filmklipp, matGront, videohuvud } from '@scout/visning-scen3d';
@@ -14,21 +14,22 @@ import { fonster } from './webbtyper.ts';
 const TECKEN = 12;
 
 /** Paketets filmer visar hela kamerans bild. */
-const klippet = (avtryck: string): Filmklipp => ({
+const klippet = (avtryck: string, genomskinlighet: Filmklipp['genomskinlighet']): Filmklipp => ({
   adress: `${FILMADRESS}${avtryck.slice(0, TECKEN)}.mp4`,
   bilderPerSekund: LISTA.bilderPerSekund,
   bild: LISTA.bild,
   utsnitt: { x: 0, y: 0, ...MATT.kamera.bild },
-  genomskinlighet: 'gron',
+  genomskinlighet,
 });
 
 export async function startaPaketfilmen(yta: unknown, val: Readonly<Record<string, string>>): Promise<Filmsida> {
   const { plan, kort, plats } = planera(LISTA);
-  const huvud = fonster.document.body.dataset.paket === 'ja' ? () => videohuvud() : ritadFilm;
+  const genomskinlighet = val.genomskinlighet === 'mask' ? 'mask' : 'gron';
+  const huvud = genomskinlighet === 'gron' && fonster.document.body.dataset.paket === 'ja' ? () => videohuvud() : ritadFilm;
   const bordet = await startaBordet(yta, val);
   const starta = async () => {
     const film = bordet.film({
-      led: plan.led.map(({ avtryck, forsta, sista }) => ({ klipp: klippet(avtryck), forsta, sista })),
+      led: plan.led.map(({ avtryck, forsta, sista }) => ({ klipp: klippet(avtryck, genomskinlighet), forsta, sista })),
       huvud,
       kort,
       klar: () => film.spela(),
@@ -66,7 +67,7 @@ export async function startaPaketfilmen(yta: unknown, val: Readonly<Record<strin
       if (!LISTA.rader.some((rad) => rad.avtryck.startsWith(avtryck)) || avtryck.length < TECKEN) throw new Error('Filmen finns inte i listan.');
       const matning = huvud();
       try {
-        await matning.ladda(klippet(avtryck), 0);
+        await matning.ladda(klippet(avtryck, genomskinlighet), 0);
         const duk = fonster.document.createElement('canvas');
         [duk.width, duk.height] = [160, 90];
         const pensel = duk.getContext('2d', { willReadFrequently: true });

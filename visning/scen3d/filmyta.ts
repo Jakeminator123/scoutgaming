@@ -1,5 +1,5 @@
 // Filmens bild i scenen: en yta i kamerans siktlinjer, så att varje punkt hamnar där filmkameran såg den. Det gröna tas bort
-// i grafikkortet, med nivån som mättes i filmen. Se nyckel.ts för gränserna.
+// i grafikkortet, med nivån som mättes i filmen. Se nyckel.ts för gränserna. En film med mask har bilden överst och masken under.
 import type { Kamera, Punkt } from '@scout/innehall-bord/format';
 import { kameraram } from '@scout/innehall-bord/geometri';
 import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, VideoTexture } from 'three';
@@ -21,14 +21,26 @@ void main() {
 /**
  * I kanten har punkten blandats med bakgrunden. Ljuset som bakgrunden stod för räknas bort, och grönt dras ner: annars till
  * det största av rött och blått, och bredvid något grönt till deras medel, så att en röd sak inte får en olivgrön rand.
+ *
+ * Med mask är färgen ritad på svart och ska inte räknas om. Halvorna läses en halv punkt innanför skarven, så att de aldrig
+ * blandas.
  */
 const PUNKT = `
 varying vec2 lage;
 uniform sampler2D bild;
 uniform float niva;
+uniform bool mask;
 float gronhet(vec3 f) { return max(f.g - max(f.r, f.b), 0.0) / niva; }
 float bredvid(vec2 steg) { return gronhet(texture2D(bild, lage + steg).rgb); }
-void main() {
+void medMask() {
+  float skarv = 0.5 / float(textureSize(bild, 0).y);
+  float vitt = texture2D(bild, vec2(lage.x, min(lage.y * 0.5, 0.5 - skarv))).g;
+  float tackning = smoothstep(0.02, 0.98, vitt);
+  if (tackning <= 0.0) discard;
+  vec3 film = texture2D(bild, vec2(lage.x, max(0.5 + lage.y * 0.5, 0.5 + skarv))).rgb;
+  gl_FragColor = vec4(min(film, vec3(tackning)), tackning);
+}
+void utanGront() {
   vec3 film = texture2D(bild, lage).rgb;
   float gront = gronhet(film);
   float tackning = 1.0 - smoothstep(${KANT.toFixed(3)}, ${(1 - TOLERANS).toFixed(3)}, gront);
@@ -41,6 +53,10 @@ void main() {
   float tak = mix(max(film.r, film.b), (film.r + film.b) * 0.5, min(kant, 1.0));
   vec3 ren = min(vec3(film.r, min(film.g, tak), film.b) / (1.0 - gront), 1.0);
   gl_FragColor = vec4(ren * tackning, tackning);
+}
+void main() {
+  if (mask) medMask();
+  else utanGront();
 }`;
 
 /** Utsnittets hörn i scenen: nere till vänster, nere till höger, uppe till höger, uppe till vänster. */
@@ -74,10 +90,11 @@ function skapaHuvud(nr: number) {
   form.setIndex([0, 1, 2, 0, 2, 3]);
   const syns = { value: false };
   const niva = { value: 1 };
+  const mask = { value: false };
   const material = new ShaderMaterial({
     vertexShader: HORN,
     fragmentShader: PUNKT,
-    uniforms: { bild: { value: bild }, niva, syns },
+    uniforms: { bild: { value: bild }, niva, mask, syns },
     transparent: true,
     premultipliedAlpha: true,
     depthTest: false,
@@ -91,7 +108,7 @@ function skapaHuvud(nr: number) {
   nat.renderOrder = 100;
   nat.frustumCulled = false;
   nat.visible = false;
-  return { nat, bild, form, lagen, material, syns, niva };
+  return { nat, bild, form, lagen, material, syns, niva, mask };
 }
 
 export const skapaFilmyta: SkapaFilmyta = (scen, kamera) => {
@@ -107,7 +124,8 @@ export const skapaFilmyta: SkapaFilmyta = (scen, kamera) => {
         del.bild.needsUpdate = true;
         del.nat.visible = true;
       }
-      detta.niva.value = gront.niva;
+      detta.mask.value = klipp.genomskinlighet === 'mask';
+      if (gront) detta.niva.value = gront.niva;
       detta.lagen.set(hornen(klipp.utsnitt, kamera).flat());
       detta.lagen.needsUpdate = true;
     },
