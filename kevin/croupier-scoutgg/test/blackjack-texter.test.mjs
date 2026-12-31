@@ -95,3 +95,11 @@ test('part 3 review (4292): the panel buttons and the Settings room heading foll
   assert.match(pub('index.html'), /<h2 data-t="studioRoom">Room<\/h2>/);
   assert.equal(SV.studioRoom, 'Rum');
 });
+
+test('SV2-885 on kevin-staging: the Swedish demo page follows the English one (no provider names, same decision time)', () => {
+  const en = pub('demo-information.html'), sv = pub('demo-information.sv.html');
+  for (const p of [/gemini/i, /cartesia/i, /runpod/i]) { assert.doesNotMatch(en, p); assert.doesNotMatch(sv, p); }
+  const secs = (h, re) => Number(re.exec(h)?.[1]);
+  assert.equal(secs(sv, /Beslut har (\d+) sekunder/), secs(en, /Decisions have (\d+) seconds/));
+  for (const s of ['filter för ansvarsfullt spelande', 'AI-genererade', 'Dealern minns återkommande besökare']) assert.ok(sv.includes(s), `sv page lacks ${s}`);
+});
