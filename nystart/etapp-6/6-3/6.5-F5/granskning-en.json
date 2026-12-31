@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "F5-1",
+      "allvar": 3,
+      "fil": "innehall/filmklipp/kortfoljd.ts:61",
+      "vad": "kortUrFilm nekar varje led som börjar efter landningen, fast handen fortfarande är flyttad där. Kravet på en knut i landningens ruta gäller alla led, också de som inte innehåller landningen. När en giv är delad vid kortet går läggningen att räkna fram men inte vägen hem. Det framräknade klippet slutar då med handen vid det nya kortet, och ingen framräknad film tar vid där. Meningen som visas säger att en knut saknas, men en sådan knut går inte att lägga i ledet. Varken LAS-MIG.md eller kvittona nämner gränsen.",
+      "bevis": "Körd med den påhittade helgiven till P4H1C1 och målet P4H1C5. Hela given: flytten är 26,96 kamerapunkter i landningen (ruta 44), 25,15 i ruta 48 och 12,51 i ruta 56. Delad i tre led: 22-44-48 går bra och slutar med 25,15 punkters flytt, men 48-70 nekas med 'Ledet har ingen knut i rutan där kortet i Hel giv landar.' Delningen kommer ur studions egen räkning: foreslaSnitt på dra-kort, ge-kort till A3 och hand-hem ur den riktiga listan ger tre led, och hand-hem får bara knutar i ändarna. Listan har 91 ge-kort som slutar i A3 och 273 hand-hem. Förplanens avsnitt 1 säger att en giv delad i fler led inte ska kräva någon kodändring.",
+      "forslag": "Kräv knuten bara när landningen ligger i ledet, alltså när den första knutens rörelseruta är högst landningen och den sistas är minst landningen. Provet som nekar ett led utan knut i landningen står kvar. Lägg till ett prov där en helgiv delas efter landningen: flytten i det andra ledets första ruta ska vara densamma som i det förstas sista, och 0 i slutet. Ska gränsen stå kvar: skriv den i LAS-MIG.md under Kända gränser och till 6.5-5, och ge ledet en egen mening."
+    },
+    {
+      "id": "F5-2",
+      "allvar": 3,
+      "fil": "innehall/filmklipp/prov/flytta-hand.test.ts",
+      "vad": "Inget prov faller om underarmen slutar följa med. Att underarmen böjs med är halva uppdraget för flyttaHanden, men proven ser bara på handen, på det som ska vara orört och på att bilden inte viks.",
+      "bevis": "I en kopia byttes mjuk(1 - langs / langd) * mot 0 * på rad 47 i flytta-hand.ts, så att armen aldrig ger någon vikt. Alla 19 fall i leveransens tre provfiler var gröna. Kvittot del-handen.json säger att elva av tolv inlagda fel fälldes, och nämner inte det här.",
+      "forslag": "Lägg ett prov med en märkt punkt på linjen mellan handen och armbågen, utanför handens egen avtoning, till exempel halvvägs i den ritade bilden. Den ska flyttas åt flyttens håll med den del som avtoningen längs armen ger, här omkring hälften."
+    },
+    {
+      "id": "F5-3",
+      "allvar": 3,
+      "fil": "innehall/filmklipp/prov/kortfoljd.test.ts",
+      "vad": "Två saker som kortUrFilm lovar går att ta bort utan att något prov faller: att en hand som flyttas ut ur filmens bild nekas, och att armbågen är armbågen. Provet 'ett kort eller en flyttad hand utanför filmens bild nekas' prövar bara källans hand. Dessutom prövas bara bildens sidor, aldrig över- och underkanten.",
+      "bevis": "I en kopia, ett fel i taget, med alla 19 fall gröna varje gång: 1) villkoret för den flyttade punkten på rad 107 borttaget, så att bara iBilden(p) är kvar, 2) armbage läst ur handleden (w) i stället för armbågen (e) på rad 92, 3) villkoren för y i iBilden på rad 75 borttagna. Med fel 2 får flyttaHanden en underarm utan längd. Kvittot del-sparet.json säger att varje inlagt fel fällde minst ett prov.",
+      "forslag": "Jämför armbage i varje ruta med källans e genom kameran, som provet redan gör med fingertoppen. Lägg ett fall där källans hand ryms i utsnittet men den flyttade inte gör det, till exempel ett mål där flytten går mot den kant som utsnittet är kapat vid, och ett fall med utsnittet kapat i höjdled."
+    }
+  ]
+}

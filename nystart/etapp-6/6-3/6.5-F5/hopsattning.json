@@ -1,0 +1,26 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om datorns last. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts innehall/filmklipp (97 av 97) och node verktyg/prov.ts ytor/studio (62 av 62, för studion läser kortIRuta ur kortspar.ts). CI kör resten.",
+  "bygg": "Inte kört, enligt samma avgörande. Ingen yta läser de nya dörrarna än.",
+  "prov": { "filer": 3, "fall": 19 },
+  "rader": 814,
+  "syns": "Inget syns för ägaren. Dörrarna är prövade med ett tillfälligt anrop från dealerworkerns plats, genom paketets exports: ett påhittat spår för kort 1 gav kort 5 på samma plats, i en bild på 864 x 486. En ritad hand med ett märke på pekfingret frilades och flyttades i sex av klippets 71 rutor. Märket låg högst 0,21 punkter från läget som kortföljden säger, och hamnade högst 0,04 punkter från rätt ställe efter flytten. Kortföljden och handens flytt räknar alltså från samma nollpunkt. En för låg gräns nekades med en mening, och maskkurva.ts går inte att nå utifrån. Anropet är borttaget.",
+  "rattat": [
+    "LAS-MIG.md säger nu att kantens färg och täckning fortsätter utanför bilden, som byggaren av handen bad om."
+  ],
+  "kvar": [
+    "Leveransens tre provfiler är körda tre gånger var, 19 av 19 varje gång. Inget svajar.",
+    "Raderna är 814 nya och 31 borttagna, utan kvittona: 316 kod, 463 prov och 35 i LAS-MIG.md och package.json. Förplanen säger 520 och planen omkring 650. Mest skiljer proven, 463 rader mot planens 370.",
+    "Inget prov i repot kör kortUrFilm och flyttaHanden efter varandra. Det är bara prövat för hand, en gång.",
+    "Flytten är bara prövad på ritade rutor och påhittade spår, aldrig på riktig film."
+  ],
+  "till_ledaren": [
+    "Delad fil: innehall/filmklipp/package.json har fått dörrarna ./kortfoljd och ./flytta-hand sist i exports. granser.json, låsfilen och övriga delade filer är orörda.",
+    "frilagg.ts från 6.5-F4 är ändrad: maskens kurva ligger nu i maskkurva.ts. prov/frilagg.test.ts är oförändrad och grön. Rättas de raderna i 6.5-F4:s PR blir det en krock här.",
+    "Till 5.1 och visning/scen3d: ändras kurvan i medMask i filmyta.ts måste den ändras i maskkurva.ts, prov/frilagg.test.ts och prov/flytta-hand.test.ts. Det här ersätter raden i kvittot för 6.5-F4.",
+    "Till 6.5-5: gränsen langstaFlytt har inget förval och ska sättas mot riktig film. På de påhittade spåren flyttas handen högst 57 av kamerans punkter för kort 1 till 7 i hand 1, men upp till 211 till hand 2 till 4 (byggarens mätning).",
+    "Till 6.5-5: knutarna ska vara räknade i den rörelse som skickas in. Räkningen ser inte om de hör till en annan.",
+    "Till 6.5-5: lägg ett prov som kör kortUrFilm, friläggningen och flyttaHanden i följd när jobbet finns.",
+    "Namnkontrollen gav inga hårda och inga mjuka träffar.",
+    "Den tomma mappen prof ligger kvar bland ledets tillfälliga filer, som i kvittot för 6.5-F4. Hopsättningen har inte rört den."
+  ]
+}
