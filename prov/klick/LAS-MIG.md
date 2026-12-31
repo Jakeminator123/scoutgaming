@@ -322,6 +322,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 - **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
+- **Ångra efter en omladdning** prövas med `startat/sidan/angra.ts`, i ett fall på några sekunder: insats, *Rensa*, ny sida och *Ångra* vid det riktiga bordet, med ett eget konto som sedan lämnar. Tappade svar, en omstart och två spelare prövas i `prov/hand`.
 
 ## Klickjobben i CI
 
@@ -380,6 +381,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
+| `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 

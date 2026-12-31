@@ -15,6 +15,7 @@ import { type OppenSida, utanSidbytet } from '../../webblasare.ts';
 import {
   ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, enRad, extra, fyllHemligt, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet,
 } from './allt.ts';
+import { provaAngra } from './angra.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
 import {
   bokfort, enter, fokus, harLamnat, iMer, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat,
@@ -742,6 +743,8 @@ test('den som vann handen loggar in till sin historik, byter namn och språk i s
 });
 
 test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i fyra bredder', async (t) => provaHelaSpelet(await iChrome(t), igang, pool));
+
+test('en omladdning efter Rensa: Ångra finns kvar och lägger tillbaka insatsen', async (t) => provaAngra(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

@@ -2,7 +2,7 @@
 // provet för klienten (test/rooms/shared-room-command-client.mjs) ligger här: de som handlar om vad servern gör med samma
 // tryck en gång till. De nio andra behöver ingen server och står i spel/blackjack/klient/prov/kommandon.test.ts.
 // Varje fall räknar i databasen: ett kvitto för varje nummer, och en reservation med rätt belopp för insatsen.
-// De tre sista fallen är nya. De trycker på hela bordet, som sidan öppnar det: dubbla, dela, försäkra och sidoinsats.
+// De fyra sista fallen är nya. De trycker på hela bordet, som sidan öppnar det: dubbla, dela, försäkra, sidoinsats och Ångra.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
@@ -333,8 +333,8 @@ test('ett avbrott från sidan före och under anropet ger osäkert utan omförs�
 type Oppet = { k: Kedja; webblasare: Webblasare; bord: Bordet; lyssnar: Anslutning };
 const bilden = ({ bord }: Oppet): Bordsbild => bord.las().bild!;
 
-async function oppet(k: Kedja, vem: Provperson): Promise<Oppet> {
-  const webblasare = await k.webblasare(vem);
+const oppet = async (k: Kedja, vem: Provperson): Promise<Oppet> => oppna(k, await k.webblasare(vem));
+async function oppna(k: Kedja, webblasare: Webblasare): Promise<Oppet> {
   const bord = webblasare.oppnaBordet();
   await tills(() => bord.las().anslutning.lage === 'ansluten', 'Klienten anslöt');
   return { k, webblasare, bord, lyssnar: await webblasare.lyssna() };
@@ -370,9 +370,9 @@ const minTur = (drag: 'double' | 'split' | 'stand') => ({ konsol }: Bordsbild): 
 /**
  * Servern sparar trycket men två svar i rad tappas, och sedan startas spelservern om. Klienten ansluter igen av sig själv, och
  * när nästa hand kan spela görs trycket om. Samma knapp trycks igen hela vägen: inget av det får bli ett kommando till, och
- * inget får hamna på nästa hand. Ger numret som trycket fick.
+ * inget får hamna på nästa hand. foreOmstarten körs medan ingen vet om trycket hände. Ger numret som trycket fick.
  */
-async function tappatOchAvbrutet(s: Oppet, t: Tryck): Promise<string> {
+async function tappatOchAvbrutet(s: Oppet, t: Tryck, foreOmstarten: () => Promise<void> = async () => {}): Promise<string> {
   const { k, webblasare, bord } = s;
   const fore = webblasare.anrop.length;
   const skickade = (): number => webblasare.anrop.length - fore;
@@ -387,6 +387,7 @@ async function tappatOchAvbrutet(s: Oppet, t: Tryck): Promise<string> {
   assert.equal(skickade(), 1, `${t.slag}: ett dubbeltryck är ett tryck`);
   await tills(() => bord.las().kommando.lage === 'osakert', `${t.slag} blev osäkert`);
   assert.equal(skickade(), 2, `${t.slag}: ett omförsök av sig självt`);
+  await foreOmstarten();
 
   await k.startaSpelservern();
   await tills(() => avbrott > 0 && bord.las().anslutning.lage === 'ansluten', 'Klienten anslöt igen');
@@ -451,6 +452,7 @@ test('dubbla och dela: två tappade svar och en omstart mitt i handen ger en dra
 test('försäkra: beloppet i frågan är exakt det som servern reserverar, en gång, och dras när alla har svarat', async (t) => {
   const k = await nyKedja(t);
   const [s, andra] = [await oppet(k, 'a1'), await k.webblasare('a2')];
+  const andras = [await andra.lyssna()];
   await satsa(s, 4, 1_000);
   await satsa(s, 2, 2_500);
   const { snapshot: { windowId } } = await andra.skicka('join', platsen(6));
@@ -462,11 +464,29 @@ test('försäkra: beloppet i frågan är exakt det som servern reserverar, en g�
   const { konsol } = await framTill(s, 'Frågan om försäkring kom', ({ konsol: { forsakra } }) => forsakra !== null);
   // Halva 1 000 och halva 2 500.
   assert.deepEqual(konsol.forsakra, { belopp: 1_750, ja: true });
-  await tappatOchAvbrutet(s, { slag: 'forsakra', ja: true });
+  /** Beloppet vid varje hand på skärmen, medan den andra inte har svarat. Tillsammans är de precis det som är reserverat. */
+  const vidHanden = async (): Promise<void> => {
+    const synligt = () => bilden(s).rutor.flatMap(({ ruta, hander }) => hander.map(({ forsakring }) => [ruta, forsakring] as const));
+    await tills(() => synligt().some(([, belopp]) => belopp > 0), 'Försäkringen syns vid handen');
+    assert.deepEqual([bilden(s).fas, synligt()], ['forsakring_andra', [[2, 1_250], [4, 500], [6, 0]]]);
+    assert.deepEqual((await bokfort(k, s.webblasare)).reservationer, [['insurance', synligt().reduce((summa, [, belopp]) => summa + belopp, 0)]]);
+    // Den andra har samma version, och inget i ramen säger vad som svarades.
+    const { snapshot: { version } } = await s.lyssnar.ram(({ snapshot: { me } }) => me.insurance !== undefined);
+    const { snapshot } = await andras.at(-1)!.ram((ram) => ram.snapshot.version >= version);
+    assert.deepEqual([snapshot.round!.phase, snapshot.me.insuranceDue], ['insurance', true]);
+  };
+  await tappatOchAvbrutet(s, { slag: 'forsakra', ja: true }, vidHanden);
+  andras.push(await andra.lyssna());
+  await vidHanden();
   await provaBoken(s, { reservationer: [['insurance', konsol.forsakra!.belopp!]], rorelser: [['stake', -3_500]], saldo: SALDO - 3_500 });
+  for (const { ramar } of andras) for (const ram of ramar) assert.doesNotMatch(JSON.stringify(ram), /"insurance":|"insured":[^0]/, 'den andra ser ett svar som inte är hans');
 
   // Den andra tackar nej, och då dras försäkringen. Den ger tre gånger beloppet, så rundan går jämnt ut.
   await andra.skicka('insurance', { roundId: s.lyssnar.ramar.at(-1)!.snapshot.roundId, phase: 'insurance', take: false });
+  for (const { ram } of [s.lyssnar, andras.at(-1)!]) {
+    const { snapshot: { round, me } } = await ram(({ snapshot }) => snapshot.round != null && snapshot.round.phase !== 'insurance');
+    assert.deepEqual([round!.hands.map(({ box, insured }) => [box, insured]).sort(), me.insurance], [[[2, 1_250], [4, 500], [6, 0]], undefined], 'nu ser alla den på handen');
+  }
   assert.deepEqual(await nettot(s), { insats: 5_250, ater: 5_250, netto: 0, utfall: 'lika' });
   await provaBoken(s, { reservationer: [], rorelser: [['stake', -3_500], ['insurance', -1_750], ['payout', 5_250]], saldo: SALDO });
 });
@@ -486,4 +506,25 @@ test('sidoinsats: två tappade svar och en omstart ger en enda insats, och en vu
   assert.deepEqual(await nettot(s), { insats: 2_500, ater: 2_000, netto: -500, utfall: 'forlust' });
   assert.deepEqual(bilden(s).avgjord!.platser, [{ box: 2, insats: 1_000, ater: 2_000, utfall: 'vinst' }]);
   await provaBoken(s, { reservationer: [], rorelser: [['stake', -2_500], ['payout', 2_000]], saldo: SALDO - 500 });
+});
+
+test('Ångra efter Rensa och en omladdning: två tappade svar och en omstart ger insatserna tillbaka, en gång', async (t) => {
+  const fore = await oppet(await nyKedja(t), 'a1');
+  await satsa(fore, 2, 1_000);
+  await tryck(fore, { slag: 'sido', falt: 'pp', mark: 500 });
+  const lagd = { reservationer: [['stake', 1_500]] as Belopp[], rorelser: [], saldo: SALDO };
+  await provaBoken(fore, lagd);
+  await tryck(fore, { slag: 'rensa' });
+  assert.deepEqual(bilden(fore).rutor[2]!.insats, { main: 0, pp: 0, tp: 0 });
+  await provaBoken(fore, { ...lagd, reservationer: [] });
+
+  // Omladdningen: samma inloggning, men klienten är ny och minns inget av det som trycktes.
+  fore.bord.stang();
+  fore.lyssnar.ws.close();
+  const s = await oppna(fore.k, fore.webblasare);
+  assert.deepEqual([bilden(s).konsol.angra, bilden(s).konsol.rensa], [true, false]);
+  await tappatOchAvbrutet(s, { slag: 'angra' });
+  assert.deepEqual(bilden(s).rutor[2]!.insats, { main: 1_000, pp: 500, tp: 0 });
+  await provaBoken(s, lagd);
+  assert.equal(new Set(s.webblasare.anrop.map(({ kropp }) => kropp)).size, 5, 'rutan, två insatser, Rensa och ett Ångra');
 });
