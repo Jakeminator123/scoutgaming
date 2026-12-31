@@ -20,7 +20,7 @@ import { laggUtSpelen } from '../../startprogram/spelen.ts';
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { utanSidbytet } from '../../webblasare.ts';
 import {
-  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
+  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, enRad, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
 } from './allt.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
@@ -221,7 +221,10 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
   assert.equal(await sidrubrik(sida), 'Översikt');
   const menyn = await sida.getByRole('navigation').first().innerText();
   assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
-  assert.equal(await sida.getByRole('main').getByText('—', { exact: true }).count(), 4);
+  // Ingen har spelat. Talen är riktiga nollor, och inget är ett streck eller gick inte att läsa.
+  const oversikten = await enRad(sida.getByRole('main'));
+  assert.match(oversikten, /0,00 kr Insats 0,00 kr Utbetalning 0,00 kr Resultat 0 Rundor Aktiva spelare 0 .*Inga rundor under perioden/);
+  assert.doesNotMatch(oversikten, /—|Kunde inte läsas/);
 
   const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
   await loggaUt(sida);

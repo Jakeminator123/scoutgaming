@@ -22,6 +22,7 @@ import {
 } from './handen.ts';
 import { provaHelaSpelet } from './hela-spelet.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
+import { provaRapporten } from './rapporten.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
 } from './registreringen.ts';
@@ -742,6 +743,8 @@ test('den som vann handen loggar in till sin historik, byter namn och språk i s
 });
 
 test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i fyra bredder', async (t) => provaHelaSpelet(await iChrome(t), igang, pool));
+
+test('händerna som är spelade ovan har samma tal i bolagets rapport och hos chefen', async (t) => provaRapporten(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

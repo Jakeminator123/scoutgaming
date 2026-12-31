@@ -92,7 +92,7 @@ test('visningen läser inte kärnan, anropar inte nätet och sparar inget', () =
 });
 
 test('en fil i visningen som når anropen, utloggningen eller sidans skydd fälls, också genom en annan fil', () => {
-  const sida = 'app/visning/chef/page.tsx';
+  const sida = 'app/visning/nytt-spel/page.tsx';
   const brottMed = (kod: string, extra: Record<string, string> = {}) =>
     brotten(egna, (fil) => utanTyper(fil === sida ? `${las(fil)}\n${kod}` : (extra[fil] ?? las(fil))));
   assert.match(brottMed("import { skicka } from '../../../delar/skicka.ts';").join(), /delar\/skicka\.ts: fetch/);
