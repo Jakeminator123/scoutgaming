@@ -10,5 +10,5 @@ export function databasadress(roll: string, tls = 'verify-full'): string {
 
 /** Datorn som kör provet kan ha egna värden. */
 export function tomMiljo(): void {
-  for (const namn of ['PUBLIK_ADRESS', 'STUDIO_DATABAS_URL']) delete process.env[namn];
+  for (const namn of ['PUBLIK_ADRESS', 'STUDIO_DATABAS_URL', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA']) delete process.env[namn];
 }
