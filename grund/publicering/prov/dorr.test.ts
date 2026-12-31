@@ -14,8 +14,9 @@ const LOBBYFORM = ['provaBolagslista', 'provaBolagslobby'];
 test('huvuddörren släpper ut exakt de här namnen, och allt i de två andra', () => {
   assert.deepEqual(namnen(huvud), [
     'PubliceringsFel', 'aterkallaScen', 'bytAdress', 'bytNamn', 'foljScenen', 'lasAktuellVersion', 'lasBolagetsSpel', 'lasBolagslista',
-    'lasBolagslobby', 'lasChefensSpel', 'lasSpelMedScen', 'lasSpelstart', 'lasSpelversion', 'lasTilldelade', 'provaBolagsborttagning',
-    'provaBorttagning', 'publiceraVersion', 'sattLage', 'skapaSpel', 'slaUppAdress', 'taBortBolagMedSpel', 'taBortSpel', 'tilldelaScen',
+    'lasBolagslobby', 'lasChefensSpel', 'lasSpelMedScen', 'lasSpelnamn', 'lasSpelstart', 'lasSpelversion', 'lasTilldelade',
+    'provaBolagsborttagning', 'provaBorttagning', 'publiceraVersion', 'sattLage', 'skapaSpel', 'slaUppAdress', 'taBortBolagMedSpel',
+    'taBortSpel', 'tilldelaScen',
     ...ADRESS, ...LOBBYFORM,
   ].sort());
 });

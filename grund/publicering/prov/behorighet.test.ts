@@ -8,10 +8,11 @@ import type { Behorighetsrad } from './hjalp.ts';
 const PUBLIK = 'publik läsning: visar bara det som går att spela nu';
 const SPELSERVERN = 'spelserverns läsning: den som anropar har prövat spelaren eller läser åt bordet';
 const REN = 'ren kod: läser inget';
+const MED_BEVIS = 'tar ett läsbevis i stället för aktören: varje omfång och rätt prövas i spelnamn.test.ts';
 /** Funktionerna utan aktör. */
 const UTAN_RAD: Readonly<Record<string, string>> = {
   lasBolagslista: PUBLIK, lasBolagslobby: PUBLIK, slaUppAdress: PUBLIK, lasSpelstart: PUBLIK,
-  lasSpelversion: SPELSERVERN, lasAktuellVersion: SPELSERVERN,
+  lasSpelversion: SPELSERVERN, lasAktuellVersion: SPELSERVERN, lasSpelnamn: MED_BEVIS,
   arSpeladress: REN, lasSpeladress: REN, lasSpeltyp: REN, speladress: REN, provaBolagslista: REN, provaBolagslobby: REN,
   PubliceringsFel: 'felklassen',
 };
