@@ -7,7 +7,8 @@ import { kortHorn, overlappar } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { type Bakning, type Stallning, stallningVid } from '@scout/innehall-rigg/bakfil';
-import type { Bordsbild, Bordskort, Docka, Dockled, Figur, Forlopp, Lostkort, Pose } from './typer.ts';
+import { KAST_MS, kastbana } from '@scout/visning-klippvaljare';
+import type { Bordsandring, Bordsbild, Bordskort, Docka, Dockled, Figur, Forlopp, Lostkort, Pose } from './typer.ts';
 
 /** Förloppets rutor per sekund, vad de bakade filerna än har. */
 export const PER_SEKUND = 30;
@@ -17,14 +18,18 @@ export const OVERGANG = 18;
 const ANNAT_KORT = 0.15;
 /** Längre än så räknas inte mellan två bilder, i ms. Annars hoppar hon när en dold flik visas igen. */
 const LANGSTA_STEG = 250;
+/** Så nära slutet av ett led är det slutet, i rutor. Med en väntan eller en annan fart går det inte alltid jämnt ut. */
+const HARSMAN = 1e-6;
 
 type Ankare = Bakning['huvud']['fran'];
 /** En ställning med ankaret som den hör till. Utan ankare är den en ruta mitt i en rörelse. */
 export type Lagan = { readonly stallning: Stallning; readonly ankare: Ankare | null };
 export type Vila = Lagan & { readonly ankare: Ankare };
 type Kort = NonNullable<Stallning['kort']>;
-type Bit = { readonly start: number; vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null } };
+type Syn = { readonly stallning: Stallning; readonly hand: Lostkort | null };
+type Bit = { readonly start: number; vid(ruta: number): Syn };
 
+const rutorna = (ms: number): number => (ms * PER_SEKUND) / 1000;
 const mots = (a: Ankare | null, b: Ankare): boolean => a?.namn === b.namn && a.version === b.version;
 const forsta = (b: Bakning): number => b.huvud.tider[0]!;
 const sista = (b: Bakning): number => b.huvud.tider.at(-1)!;
@@ -73,13 +78,38 @@ export function overKorten({ horn, motiv }: Lostkort, liggande: readonly Lostkor
   return { horn: lyft(horn, Math.max(0, ...under)), motiv };
 }
 
+/** Rutan där ledets kort ligger. Ett kort som tas från bordet och läggs igen har landat i den sista, om filen inte säger något annat. */
+const landningen = (b: Bakning, { lagger, tar }: Dockled): number | null => b.huvud.landning ?? (lagger && tar?.length ? sista(b) : null);
+
 /** 1 när spårets långsida pekar mot kortets överkant på platsen där det landar, annars -1. */
-function hallet({ bakning, lagger }: Dockled): number {
-  const landning = bakning?.huvud.landning;
-  const kort = bakning && landning != null ? stallningVid(bakning, landning).kort : null;
+function hallet(ledet: Dockled): number {
+  const { bakning, lagger } = ledet;
+  const landning = bakning && landningen(bakning, ledet);
+  const kort = bakning && landning !== null ? stallningVid(bakning, landning).kort : null;
   if (!kort || !lagger) return 1;
   const [a, , , d] = kortHorn(kortplats(lagger.id));
   return kort.l[0]! * (d![0] - a![0]) + kort.l[2]! * (d![2] - a![2]) < 0 ? -1 : 1;
+}
+
+const ORORT: Bordsandring = { lagda: [], borta: [] };
+const tagit = ({ lagda, borta }: Bordsandring, tar: Dockled['tar'] = []): Bordsandring =>
+  ({ lagda: lagda.filter(({ id }) => !tar.includes(id)), borta: [...borta, ...tar] });
+const lagt = ({ lagda, borta }: Bordsandring, kort: Bordskort): Bordsandring => ({ lagda: [...lagda, kort], borta });
+/** Bordet efter ändringen. */
+const andrad = (bild: Bordsbild, { lagda, borta }: Bordsandring): Bordsbild =>
+  ({ ...bild, kort: [...bild.kort.filter(({ id }) => !borta.includes(id)), ...lagda] });
+
+/** `prova` får bilden varje gång den är som fullast, så att ett led aldrig stoppas mitt i. De tagna korten räknas bort. */
+function provaLeden(bord: Bordsbild, led: readonly Dockled[], prova: (bild: Bordsbild) => void): void {
+  let nu = ORORT;
+  for (const { lagger, tar } of led) {
+    if (tar?.length) {
+      prova(andrad(bord, nu));
+      nu = tagit(nu, tar);
+    }
+    if (lagger) nu = lagt(nu, lagger);
+  }
+  prova(andrad(bord, nu));
 }
 
 /** Kastar en mening som går att visa om två led i följd inte möts. Det prövas först, innan någon övergång räknas. */
@@ -89,60 +119,81 @@ export function skapaForlopp(
 ): Forlopp {
   kravMoten(led);
   const bitar: Bit[] = [];
-  const laggs: { readonly vid: number; readonly kort: Bordskort }[] = [];
+  /** Bordet efter varje ändring. Samma objekt så länge inget nytt har hänt. */
+  const bordet: { readonly vid: number; readonly andring: Bordsandring }[] = [{ vid: 0, andring: ORORT }];
+  const andra = (vid: number, hur: (nu: Bordsandring) => Bordsandring): void => void bordet.push({ vid, andring: hur(bordet.at(-1)!.andring) });
   let langd = 0;
   let nu = fran;
+  /** Kortet i handen där hon står nu. */
+  let hand: Lostkort | null = null;
   const gaTill = (mal: Vila): void => {
     if (mots(nu.ankare, mal.ankare)) return;
     const vagen = overgang(nu.stallning, mal.stallning);
     bitar.push({ start: langd, vid: (ruta) => ({ stallning: vagen(ruta / OVERGANG), hand: null }) });
     langd += OVERGANG;
+    [nu, hand] = [mal, null];
+  };
+  /** Hon står still tills ledet får börja. */
+  const vantaTill = (tidigast: number): void => {
+    if (rutorna(tidigast) <= langd) return;
+    const still: Syn = { stallning: nu.stallning, hand };
+    bitar.push({ start: langd, vid: () => still });
+    langd = rutorna(tidigast);
+  };
+  /** Kortet glider själv till sin plats medan hon står still. */
+  const kasta = ({ id, motiv }: Bordskort, tid: number): void => {
+    const { stallning } = nu;
+    bitar.push({ start: langd, vid: (ruta) => ({ stallning, hand: ruta < tid - HARSMAN ? { horn: kastbana(id, ruta / tid), motiv } : null }) });
+    langd += tid;
+    hand = null;
   };
 
   for (const [nr, ledet] of led.entries()) {
-    const { bakning: b, lagger } = ledet;
+    const { bakning: b, lagger, tar = [], kast = false, tidigast = 0, fart = 1 } = ledet;
+    if (b) gaTill(borjan(b));
+    vantaTill(tidigast);
+    const ta = (): void => andra(langd, (fore) => tagit(fore, tar));
+    if (lagger && tar.length) ta();
     if (!b) {
-      if (lagger) laggs.push({ vid: langd, kort: lagger });
+      if (lagger && kast) kasta(lagger, rutorna(KAST_MS) / fart);
+      if (lagger) andra(langd, (fore) => lagt(fore, lagger));
+      else if (tar.length) ta();
       continue;
     }
-    gaTill(borjan(b));
-    const { landning, bilderPerSekund } = b.huvud;
-    const takt = PER_SEKUND / bilderPerSekund;
+    const landning = landningen(b, ledet);
+    const takt = PER_SEKUND / b.huvud.bilderPerSekund / fart;
     const landat = landning === null ? null : stallningVid(b, landning).kort;
     // Kortet hör till ledet som lägger det. Ett draget kort läggs av ett senare led, och har redan i skon det ledets framsida.
     const nasta = led.slice(nr + 1).find((ett) => ett.lagger);
     const fore = landning === null && !lagger ? nasta : ledet;
     const agare = [fore, nasta].map((ett) => ({ motiv: ett?.lagger?.motiv ?? null, at: ett ? hallet(ett) : 1 }));
-    bitar.push({
-      start: langd,
-      vid(ruta) {
-        const tid = forsta(b) + ruta / takt;
-        const stallning = stallningVid(b, tid);
-        const { kort } = stallning;
-        const efter = landning !== null && tid >= landning;
-        if (!kort || (efter && landat && Math.hypot(...kort.c.map((x, i) => x - landat.c[i]!)) <= ANNAT_KORT)) return { stallning, hand: null };
-        const { motiv, at } = agare[efter ? 1 : 0]!;
-        return { stallning, hand: { horn: hornen(kort, at), motiv } };
-      },
-    });
+    const syn = (tid: number): Syn => {
+      const stallning = stallningVid(b, tid);
+      const { kort } = stallning;
+      const efter = landning !== null && tid >= landning;
+      if (!kort || (efter && landat && Math.hypot(...kort.c.map((x, i) => x - landat.c[i]!)) <= ANNAT_KORT)) return { stallning, hand: null };
+      const { motiv, at } = agare[efter ? 1 : 0]!;
+      return { stallning, hand: { horn: hornen(kort, at), motiv } };
+    };
+    const slutar = (sista(b) - forsta(b)) * takt;
+    bitar.push({ start: langd, vid: (ruta) => syn(ruta >= slutar - HARSMAN ? sista(b) : forsta(b) + ruta / takt) });
     const vidRutan = (tid: number): number => langd + (Math.min(sista(b), Math.max(forsta(b), tid)) - forsta(b)) * takt;
-    if (lagger) laggs.push({ vid: vidRutan(landning ?? sista(b)), kort: lagger });
+    if (lagger) andra(vidRutan(landning ?? sista(b)), (fore) => lagt(fore, lagger));
     langd = vidRutan(sista(b));
-    nu = slutet(b);
+    if (!lagger && tar.length) ta();
+    const sist = syn(sista(b));
+    [nu, hand] = [{ stallning: sist.stallning, ankare: b.huvud.till }, sist.hand];
   }
   if (vila) gaTill(vila);
 
-  /** Samma lista så länge inget nytt kort har lagts. */
-  const lagda = [[], ...laggs.map((_, i) => laggs.slice(0, i + 1).map(({ kort }) => kort))];
-  const slut = nu.stallning;
   return {
     rutor: Math.ceil(langd) + 1,
     vid(ruta) {
       const tid = Math.min(langd, Math.max(0, ruta));
       // I skarven gäller det senare ledet, så att rutan som de delar visas en gång.
       const biten = bitar.findLast(({ start }) => start <= tid);
-      const { stallning, hand } = biten?.vid(tid - biten.start) ?? { stallning: slut, hand: null };
-      return { stallning, hand, lagda: lagda[laggs.filter(({ vid }) => vid <= tid).length]! };
+      const syn = biten?.vid(tid - biten.start) ?? { stallning: nu.stallning, hand: null };
+      return { ...syn, ...(bordet.findLast(({ vid }) => vid <= tid)?.andring ?? ORORT) };
     },
   };
 }
@@ -176,7 +227,6 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
     overgang: figur.overgang,
   });
   let bas: Bordsbild = { kort: [] };
-  let laggs: readonly Bordskort[] = [];
   let vidSlutet: (() => void) | undefined;
   let ruta = 0;
   let gar = false;
@@ -192,32 +242,30 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
   let posen: Pose | null = null;
 
   const framme = (): boolean => ruta >= forlopp.rutor - 1;
-  const medAlla = (bild: Bordsbild, kort: readonly Bordskort[]): Bordsbild => ({ ...bild, kort: [...bild.kort, ...kort] });
   const visa = (): void => {
     const nu = forlopp.vid(ruta);
     figur.stall(nu.stallning);
     const nytt = nu.hand !== null || hadeKort || nu.lagda !== lagda;
     // Efter en pose vid samma kort gäller det som ligger: i vila kan det ha lagts av någon annan.
-    const bild = posen && nu.lagda === lagda ? bord.ligger() : medAlla(bas, nu.lagda);
+    const bild = posen && nu.lagda === lagda ? bord.ligger() : andrad(bas, nu);
     [lagda, hadeKort, posen] = [nu.lagda, nu.hand !== null, null];
     bord.visa(nytt ? bild : null, nu.hand);
   };
   const synlig = (): Stallning => posen?.stallning ?? forlopp.vid(ruta).stallning;
-  /** Bordet när allt i förloppet är lagt. Ett avbrutet led lägger också sitt kort. */
-  const klartBord = (): Bordsbild => (framme() ? bord.ligger() : medAlla(bas, laggs));
+  /** Bordet när allt i förloppet är gjort. Ett avbrutet led lägger också sitt kort, och tar bort sina. */
+  const klartBord = (): Bordsbild => (framme() ? bord.ligger() : andrad(bas, forlopp.vid(forlopp.rutor)));
   visa();
 
   return {
     spela(led, val = {}) {
       if (slut) return;
       const nyBas = val.bord ?? klartBord();
-      const nyaKort = led.flatMap(({ lagger }) => lagger ?? []);
       const forst = led.find(({ bakning }) => bakning)?.bakning;
       const nyVila = vila ?? (forst ? borjan(forst) : null);
       const fran = framme() && nyVila && !posen ? nyVila : { stallning: synlig(), ankare: null };
       let nytt: Forlopp;
       try {
-        bord.prova(medAlla(nyBas, nyaKort));
+        provaLeden(nyBas, led, bord.prova);
         // En rörelse för en annan docka stoppas här och inte mitt i bilden.
         for (const { bakning } of led) if (bakning) figur.stall(borjan(bakning).stallning);
         nytt = skapaForlopp(led, { fran, vila: nyVila, overgang: figur.overgang });
@@ -225,7 +273,7 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
         figur.stall(synlig());
         throw fel;
       }
-      [forlopp, vila, bas, laggs, vidSlutet] = [nytt, nyVila, nyBas, nyaKort, val.klar];
+      [forlopp, vila, bas, vidSlutet] = [nytt, nyVila, nyBas, val.klar];
       [ruta, gar, klart, forra, lagda] = [0, true, false, null, null];
       visa();
     },

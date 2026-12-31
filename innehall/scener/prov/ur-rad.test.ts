@@ -121,13 +121,16 @@ test('samma dealer, bakgrund och bord i två scener blir ett val var, med den f�
   };
   const tredje: Valrad = { ...VAL, scene_id: 'scen-3', dealer_id: 'dealer-2', dealernamn: 'Dealer 2', bord: { ...RAD.bord, id: 'bord-2' } };
   const { dealers, bakgrunder, bord } = bolagsvalUr([VAL, andra, tredje], adress);
+  const scen1 = { sceneId: 'scen-1', version: 3, form: FORM, forval: { bakgrund: 'bakgrund-1', bord: 'bord-1' } };
+  const scen2 = { sceneId: 'scen-2', version: 1, form: FORM, forval: { bakgrund: 'bakgrund-2', bord: 'bord-1' } };
+  const scen3 = { ...scen1, sceneId: 'scen-3', forval: { bakgrund: 'bakgrund-1', bord: 'bord-2' } };
   const forsta = {
-    id: 'dealer-1', namn: 'Dealer 1', slag: 'docka', bild: '/scen.webp', rattighet: 'cleared', sceneId: 'scen-1', version: 3,
-    scener: ['scen-1', 'scen-2'], form: FORM, forval: { bakgrund: 'bakgrund-1', bord: 'bord-1' },
+    id: 'dealer-1', namn: 'Dealer 1', slag: 'docka', bild: '/scen.webp', rattighet: 'cleared', ...scen1,
+    scener: ['scen-1', 'scen-2'], perScen: [scen1, scen2],
   };
   assert.deepEqual(dealers, [
     forsta,
-    { ...forsta, id: 'dealer-2', namn: 'Dealer 2', sceneId: 'scen-3', scener: ['scen-3'], forval: { bakgrund: 'bakgrund-1', bord: 'bord-2' } },
+    { ...forsta, id: 'dealer-2', namn: 'Dealer 2', ...scen3, scener: ['scen-3'], perScen: [scen3] },
   ]);
   assert.deepEqual(bakgrunder.map(({ id, namn, bild }) => [id, namn, bild]), [
     ['bakgrund-1', 'Bakgrund 1', '/rum-telefon.webp'],
@@ -138,6 +141,7 @@ test('samma dealer, bakgrund och bord i två scener blir ett val var, med den f�
   // I omvänd ordning är det den andra scenens förval som gäller.
   const omvand = bolagsvalUr([andra, VAL], adress).dealers[0];
   assert.deepEqual([omvand?.sceneId, omvand?.scener, omvand?.forval.bakgrund, omvand?.rattighet], ['scen-2', ['scen-2', 'scen-1'], 'bakgrund-2', 'unclear']);
+  assert.deepEqual(omvand?.perScen, [scen2, scen1]);
 });
 
 test('en spärrad dealer är inget val, men dess bakgrund och bord är kvar', () => {
@@ -146,7 +150,8 @@ test('en spärrad dealer är inget val, men dess bakgrund och bord är kvar', ()
   assert.deepEqual([dealers.length, bakgrunder.length, bord.length], [0, 1, 1]);
   // Är bara den första scenen spärrad gäller nästa, och den spärrade scenen är inte med.
   const nasta = bolagsvalUr([sparrad, { ...VAL, scene_id: 'scen-2' }], adress).dealers;
-  assert.deepEqual(nasta.map(({ sceneId, scener }) => [sceneId, scener]), [['scen-2', ['scen-2']]]);
+  const scenerna = nasta.map(({ sceneId, scener, perScen }) => [sceneId, scener, perScen.map((en) => en.sceneId)]);
+  assert.deepEqual(scenerna, [['scen-2', ['scen-2'], ['scen-2']]]);
 });
 
 test('bilden ur en scen som är spärrad, eller vars dealer inte är klar, visas aldrig, heller inte som bild på bordet', () => {
@@ -169,7 +174,9 @@ test('saknar den första scenen stillbild tas bilden ur nästa, men allt annat u
   const bara = bolagsvalUr([utan], adress);
   assert.deepEqual([bara.dealers[0]?.bild, bara.bord[0]?.bild], [null, null]);
   const { dealers, bord } = bolagsvalUr([utan, andra, tredje], adress);
-  assert.deepEqual(dealers, [{ ...bara.dealers[0], bild: '/scen-2.webp', scener: ['scen-1', 'scen-2', 'scen-3'] }]);
+  const [forsta] = bara.dealers;
+  const [scen2, scen3] = ['scen-2', 'scen-3'].map((sceneId) => ({ sceneId, version: 1, form: FORM, forval: { bakgrund: 'bakgrund-2', bord: 'bord-1' } }));
+  assert.deepEqual(dealers, [{ ...forsta, bild: '/scen-2.webp', scener: ['scen-1', 'scen-2', 'scen-3'], perScen: [...forsta!.perScen, scen2, scen3] }]);
   assert.deepEqual(bord, [{ bild: '/scen-2.webp', bord: RAD.bord }]);
 });
 

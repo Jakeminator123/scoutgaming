@@ -50,6 +50,12 @@ export function skapaBolagsforsok({ visa, ga, hamta }: {
   return { skapa };
 }
 
+/** Prövar bara. Mellanslag i kanterna räknas inte. */
+export function arBolagsnamn(namn: string): boolean {
+  const langd = [...namn.trim()].length;
+  return langd >= 1 && langd <= LANGST && !FORBJUDET.test(namn.trim());
+}
+
 // Inre -----------------------------------------------------------------------------------------------------------
 
 /** Samma tecken som grund/bolag nekar: styrtecken, radbrytare, osynliga tecken och halva teckenpar. */
@@ -57,8 +63,7 @@ const FORBJUDET = /[\p{Cc}\p{Zl}\p{Zp}\p{Cf}\p{Cs}]/u;
 const LANGST = 120;
 
 function bristen(namn: string, adress: string): Brist | null {
-  const langd = [...namn.trim()].length;
-  if (langd < 1 || langd > LANGST || FORBJUDET.test(namn.trim())) return 'namn';
+  if (!arBolagsnamn(namn)) return 'namn';
   if (arNyAdress(adress)) return null;
   // En adress med rätt form är sitt eget förslag.
   return adress !== '' && adressUr(adress) === adress ? 'upptagen' : 'adress';

@@ -13,7 +13,8 @@
     "@scout/innehall-rigg": "0.0.0",
     "@scout/innehall-scener": "0.0.0",
     "meshoptimizer": "1.3.0",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "@scout/visning-klippvaljare": "0.0.0"
   },
   "devDependencies": {
     "@scout/prov-klick": "0.0.0",

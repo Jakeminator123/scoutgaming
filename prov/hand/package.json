@@ -16,6 +16,7 @@
     "ws": "8.23.4",
     "@scout/spel-blackjack-klient": "0.0.0",
     "@scout/grund-konton": "0.0.0",
+    "@scout/grund-bolag": "0.0.0",
     "@scout/grund-publicering": "0.0.0"
   }
 }
