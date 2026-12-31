@@ -1,4 +1,4 @@
-// Varje rutt mot sin rad, kroppen till tillståndet och vilken fil som får lämnas ut. Rutterna mot en riktig databas provas i
+// Varje rutt mot sin rad, kropparna som rutterna tar emot och vilken fil som får lämnas ut. Rutterna mot en riktig databas provas i
 // prov/klick/startat/sidan/uppladdningen.test.ts.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -7,8 +7,10 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
+import type { Personlage } from '@scout/innehall-personer/format';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
+import { lasNyPerson, lasSamtycke } from '../app/api/personer/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
 import { TILLATNA } from '../filrutter.ts';
 
@@ -18,7 +20,7 @@ const mappar = (namn: RegExp) => filer.filter((fil) => namn.test(fil)).map(dirna
 const RUTTER = mappar(/(?:^|[\\/])route\.[jt]sx?$/);
 
 test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', async () => {
-  assert.ok(RUTTER.length >= 3);
+  assert.ok(RUTTER.length >= 5);
   assert.deepEqual(mappar(/(?:^|[\\/])rutt\.ts$/), RUTTER);
   for (const mapp of RUTTER) {
     const { RUTT } = (await import(pathToFileURL(join(APP, mapp, 'rutt.ts')).href)) as { RUTT: Ruttrad };
@@ -33,17 +35,6 @@ test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', as
       assert.deepEqual({ yta, vy, ratt }, RUTT.skydd, `${metod} ${RUTT.vag}`);
       assert.equal(slag, RUTT.metod === 'GET' ? 'las' : 'skriv', `${metod} ${RUTT.vag}`);
     }
-  }
-});
-
-test('personens underlag skrivs inte förrän rutten för filer läser läget ur databasens lista', () => {
-  // Underlaget får sakna personens märke, och rutten ser bara märket. Bara innehall/personer får skriva tabellen. När dörren
-  // finns: läs den i filregler.ts, och lägg fallet med en omärkt fil i uppladdningen.test.ts.
-  const personer = join(import.meta.dirname, '../../../innehall/personer');
-  const kod = readdirSync(personer).filter((fil) => fil.endsWith('.ts')).map((fil) => readFileSync(join(personer, fil), 'utf8')).join('\n');
-  assert.match(kod, /INSERT INTO studio\.persons\b/, 'provet läser rätt filer');
-  if (/INSERT\s+INTO\s+studio\.person_inputs\b/i.test(kod)) {
-    assert.match(readFileSync(join(APP, 'api/filregler.ts'), 'utf8'), /await lasFilensPersonlage\(/);
   }
 });
 
@@ -67,6 +58,24 @@ test('kroppen till tillståndet har exakt fem fält, och bara det som står i ta
   assert.ok(lasTillstandsfraga({ ...RATT, bytes: TILLATNA.dockor.hogst }));
 });
 
+test('kropparna för en person har exakt sina fält, och namnet kommer ut rensat', () => {
+  assert.deepEqual(lasNyPerson({ namn: '  Provperson   A ', id: PERSON }), { id: PERSON, namn: 'Provperson A' });
+  const ny = { id: PERSON, namn: 'Provperson A' };
+  const trasiga: unknown[] = [
+    null, [], {}, { id: PERSON }, { namn: ny.namn }, { ...ny, kontoId: PERSON }, { ...ny, id: PERSON.replace('8000', 'A000') }, { ...ny, id: `${PERSON} ` },
+    { ...ny, id: [PERSON] }, { ...ny, namn: '' }, { ...ny, namn: ' ' }, { ...ny, namn: 'a'.repeat(121) }, { ...ny, namn: 'Prov\u200bperson' }, { ...ny, namn: null }, { ...ny, namn: [ny.namn] },
+  ];
+  for (const ra of trasiga) assert.equal(lasNyPerson(ra), null, JSON.stringify(ra));
+
+  assert.deepEqual(lasSamtycke({ textversion: 'utkast-1' }), { textversion: 'utkast-1' });
+  // Rutten säger sättet, ändamålet och beviset, aldrig kroppen.
+  const samtycken: unknown[] = [
+    null, [], {}, { textversion: '' }, { textversion: 'Utkast 1' }, { textversion: 1 }, { textversion: ['utkast-1'] },
+    { textversion: 'utkast-1', satt: 'papper' }, { textversion: 'utkast-1', samtycke: 'leverantor' }, { textversion: 'utkast-1', bevisFilId: PERSON },
+  ];
+  for (const ra of samtycken) assert.equal(lasSamtycke(ra), null, JSON.stringify(ra));
+});
+
 test('tabellen har bara typer som lagret tar emot', () => {
   for (const [slag, { typer, hogst }] of Object.entries(TILLATNA)) {
     assert.ok(typer.length > 0 && hogst <= STORSTA_FIL, slag);
@@ -77,22 +86,23 @@ test('tabellen har bara typer som lagret tar emot', () => {
 test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma saknas', async () => {
   const ID = '00000000-0000-4000-8000-000000000002';
   const TYP: Partial<Record<Slag, string>> = { dockor: 'model/gltf-binary', rorelser: 'model/gltf-binary', filmklipp: 'video/mp4' };
-  const med = (slag: Slag, { store = 'blob', person = null as string | null, lage = 'active' } = {}): Las => {
+  const med = (slag: Slag, { store = 'blob', lage = null as Personlage | null } = {}): Las => {
     const content_type = TYP[slag] ?? 'image/png';
-    const rad = { id: ID, kind: slag, store, path: filsokvag(slag, ID, RATT.sha256, content_type), sha256: RATT.sha256, bytes: 5, content_type, person_id: person };
+    const rad = { id: ID, kind: slag, store, path: filsokvag(slag, ID, RATT.sha256, content_type), sha256: RATT.sha256, bytes: 5, content_type, person_id: null };
     const query = async (sql: string) => ({
-      rows: sql.includes('FROM studio.assets WHERE id') ? [rad] : sql.includes('FROM studio.persons') ? [{ label: 'Prov', status: lage }] : [],
+      rows: sql.includes('FROM studio.assets WHERE id') ? [rad] : sql.includes('FROM studio.person_files') && lage !== null ? [{ lage }] : [],
     });
     return { query } as unknown as Las;
   };
   for (const slag of ['dockor', 'rorelser', 'filmklipp'] as const) assert.equal((await lasUtlamnad(med(slag), ID)).sha256, RATT.sha256, slag);
-  assert.equal((await lasUtlamnad(med('personer', { person: PERSON }), ID)).store, 'blob');
+  assert.equal((await lasUtlamnad(med('personer', { lage: 'active' }), ID)).store, 'blob');
 
   const saknas = { kod: 'saknas', status: 404 };
   for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag), ID), saknas, slag);
   await assert.rejects(lasUtlamnad(med('dockor', { store: 'public' }), ID), saknas);
-  for (const lage of ['erasing', 'erased']) {
-    for (const slag of ['personer', 'dockor'] as const) await assert.rejects(lasUtlamnad(med(slag, { person: PERSON, lage }), ID), saknas, `${slag} ${lage}`);
+  // Filerna saknar personens märke. Det är läget i databasens lista som nekar.
+  for (const lage of ['erasing', 'erased'] as const) {
+    for (const slag of ['personer', 'dockor'] as const) await assert.rejects(lasUtlamnad(med(slag, { lage }), ID), saknas, `${slag} ${lage}`);
   }
   // Fel form och okänt id.
   for (const id of ['', 'x', ID.toUpperCase().replace('8', 'A')]) await assert.rejects(lasUtlamnad(med('dockor'), id), saknas, id);

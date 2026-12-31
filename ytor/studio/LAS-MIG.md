@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt, och på steg 1 personerna och deras samtycke. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -14,7 +14,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
+| `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de två rutterna. Se *Steg 1, Input* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
+| `delar/posta.ts` | `posta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
 | `vercel.json` | Projektets eget bygge. Rotens `vercel.json` gäller webben och realtidskanalen |
@@ -32,6 +34,28 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Säg deras typ: `skyddadSida<Mina>(…)`.
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
+
+## Steg 1, Input
+
+Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, och listan *Ny dealer*. Läget räknas av `lasPersoner` i [personer](../../innehall/personer/LAS-MIG.md), aldrig här.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/personer`, med `{ id, namn }` | `innehall.skriva` | En ny person. Webbläsaren gör id:t, och samma fråga igen ger samma person. Svaret bär bara id:t |
+| `POST /api/personer/[id]/samtycke`, med `{ textversion }` | `innehall.skriva` | Personens ja till att bygga och visa, utan bevis. Är texten på skärmen en annan än serverns blir svaret `inaktuell`, och inget sparas |
+
+| Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
+|---|---|
+| `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten*, *Samtycket är lämnat* och *Ta emot* |
+| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, om texten går att läsa och varför *Ta emot* är låst |
+| `personforsok.ts` | Försöket att spara, utan React: ett id per namn, samma id när svaret tappas, en fråga i taget |
+| `ny-dealer.tsx` | `SATTEN`: sätten att få en ny dealer |
+
+- **Ett nytt sätt i *Ny dealer*:** skriv en egen fil bredvid, med `'use client'` och en komponent som tar `personer`, och byt `null` mot den på din rad i `SATTEN`. Kommentaren före raden säger vilken leverans den hör till. Då försvinner *Kommer*, och rutan står under raden. Ändra inget annat på sidan. Orden står i `nyDealer` i `texter/personer.ts`.
+- **Rutan får alla personer,** också de som inte är klara att använda. Servern prövar samtycket igen.
+- **Namnet står bara i databasen och på sidan.** Fältet har inget `name`, knappen är låst tills sidans kod är igång, och inget fel, ingen adress och ingen logg bär det.
+- **Så länge texten är ett utkast** säger sidan det, och ett ja sparas utan att räknas. Det styrs av `SAMTYCKESTEXT.version`, så raderna försvinner av sig själva när texten är godkänd.
+- **Inget går att ta bort eller ångra här än.** Raderingen kommer i 6.3-2, i `personkort.tsx`. Ett kort som raderas eller är raderat har inga knappar.
 
 ## Steg 4, Grå studio
 
@@ -91,7 +115,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 - **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `2-docka/egen-docka.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
-- **Bara filens eget märke prövas.** Personens underlag (`studio.person_inputs`) får sakna märke, och en sådan fil lämnas ut också när personen raderas. Inget skriver tabellen i dag. Innan något gör det ska dörren `lasFilensPersonlage` finnas i `innehall/personer/lagring` och användas i `app/api/filregler.ts`. `prov/rutter.test.ts` fäller den som går före.
+- **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.
 - **Fel är koder.** Ett filnamn, ett personnamn eller en adress står aldrig i ett svar eller i loggen.
 - **En ny rutt** är `route.ts` med `export const METOD = skyddad(ruttapp(), …)` och `rutt.ts` med samma skydd. `prov/rutter.test.ts` jämför dem.
 

@@ -153,12 +153,13 @@ export async function skapaPerson(
 /**
  * Sparar ett ja. Utan bevisfil sparas det, men det gäller inte förrän ett nytt ja lämnas med filen. Ett ja till ett utkast av
  * texten sparas också, men gäller aldrig. leverantor kräver att bygga-och-visa redan gäller. Bevisfilen är av slaget personer
- * och bär personens märke, och är därför privat (assets_person_private). Samma ja en gång till ger samma rad.
+ * och bär personens märke, och är därför privat (assets_person_private). Samma ja en gång till ger samma rad, och då är ny
+ * falskt: bara ett nytt ja får en rad i journalen.
  */
 export async function lamnaSamtycke(
   tx: Tx,
   val: { personId: string; samtycke: Samtycke; textversion: string; satt: string; bevisFilId: string | null; kontoId: string; nu: Date },
-): Promise<{ samtyckeId: string }> {
+): Promise<{ samtyckeId: string; ny: boolean }> {
   const { samtycke, textversion, satt, nu } = val;
   const personId = kravId(val.personId, 'personId');
   const kontoId = kravId(val.kontoId, 'kontoId');
@@ -182,14 +183,14 @@ export async function lamnaSamtycke(
        AND document_asset_id IS NOT DISTINCT FROM $5::uuid AND withdrawn_at IS NULL`,
     varden,
   );
-  if (finns) return { samtyckeId: finns.id };
+  if (finns) return { samtyckeId: finns.id, ny: false };
   const [nytt] = await fraga<{ id: string }>(
     tx,
     `INSERT INTO studio.person_consents (person_id, scope, text_version, how, document_asset_id, given_at, recorded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
     [...varden, nu, kontoId],
   );
-  return { samtyckeId: nytt!.id };
+  return { samtyckeId: nytt!.id, ny: true };
 }
 
 /** Bara leverantor går att dra tillbaka för sig. Att ta tillbaka det första är en radering. Saknas det händer inget. */

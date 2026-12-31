@@ -71,7 +71,7 @@ export const skapa = (pool: Databaspool, { id, namn }: Pick<Person, 'id' | 'namn
 export const JA = { samtycke: 'bygga-och-visa', textversion: 'text-1', satt: 'papper', kontoId: KONTO, nu: NU } as const;
 export const sagJa = (
   pool: Databaspool, p: Person, andrat: Partial<Parameters<typeof lamnaSamtycke>[1]> = {},
-): Promise<{ samtyckeId: string }> => gor(pool, (tx) => lamnaSamtycke(tx, { ...JA, personId: p.id, bevisFilId: p.bevis, ...andrat }));
+): Promise<{ samtyckeId: string; ny: boolean }> => gor(pool, (tx) => lamnaSamtycke(tx, { ...JA, personId: p.id, bevisFilId: p.bevis, ...andrat }));
 
 export type Raderingsval = Parameters<typeof borjaRadera>[1];
 /** Trycket på Radera. Utan ett eget kvitto är det kvittot som rutan visar just nu. */
