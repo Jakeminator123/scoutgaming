@@ -1,0 +1,24 @@
+{
+  "filer": ["innehall/filmklipp/matning.ts", "innehall/filmklipp/prov/matning.test.ts"],
+  "prov": { "fall": 6, "grona": 6, "roda": [] },
+  "korda_kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/prov.ts innehall/filmklipp: 57 av 57 gröna, innan den andra delens frilagg.ts och prov fanns"
+  ],
+  "provat_att_proven_faller": "matning.ts bröts på 11 sätt i en tillfällig kopia utanför repot, aldrig i arbetskopian. 8 gav rött direkt. 3 överlevde: nämnaren för gront, jämförelsen med källans steg och jämförelsen med stegen intill. Proven skärptes och fäller nu också dem.",
+  "avvikelser": [
+    "Steget är medelskillnaden över rött, grönt och blått, som i ankaravstand. Förlagan till upprepade rutor räknade i grått. Gränsen för stilla, 0,02, är densamma och är inte prövad mot riktig film.",
+    "Grönt avgörs av gront.ts, inte av förlagans egen gräns för upprepade rutor.",
+    "hoppMellan nekar också rutor vars längd inte är delbar med tre."
+  ],
+  "till_hopsattningen": [
+    "Kör om typer, lint, granser, form och provet när frilagg.ts finns: exports pekar redan på den."
+  ],
+  "till_ledaren": [
+    "Till 6.5-1 och 6.5-3: läs källan och klippet i liten bild, 160 punkter bred, innan stegen räknas. Har klippet mask läses bara den övre halvan.",
+    "Känd gräns, ärvd ur förlagan och utläst ur villkoret: fryser klippet i flera rutor i rad med lite brus kvar hittas bara den första och den sista av dem. Är hela klippet fryst med brus hittas ingen. Är rutorna exakt lika hittas alla."
+  ]
+}

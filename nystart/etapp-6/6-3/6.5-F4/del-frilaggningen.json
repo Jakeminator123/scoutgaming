@@ -1,0 +1,37 @@
+{
+  "filer": [
+    "innehall/filmklipp/gront.ts",
+    "innehall/filmklipp/frilagg.ts",
+    "innehall/filmklipp/package.json",
+    "innehall/filmklipp/LAS-MIG.md",
+    "innehall/filmklipp/prov/frilagg.test.ts"
+  ],
+  "prov": { "fall": 14, "grona": 14, "roda": [] },
+  "korda_kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node verktyg/prov.ts innehall/filmklipp: 71 av 71 gröna, med den andra delens prov"
+  ],
+  "provat_att_proven_faller": "frilagg.ts bröts tillfälligt på 12 sätt och återställdes varje gång: maskkurvan, de två spärrarna, kontaktskuggans bredd, rött mot grönt, kantens linje, skuggans tak, brus som skugga, det ljusaste gröna, svaga fält, skalan och delens plats. Alla 12 gav minst ett rött prov.",
+  "fart": "Omkring 0,5 s per ruta om 1152 x 960 (median av 20 rutor i två körningar: 0,48 och 0,53 s, kortast 0,35 s), mätt på en lastad dator med en ritad ruta. Starten tar 0,2 s och mätningen av det gröna 0,1 s per ruta. Ett klipp på 48 rutor tar då omkring 25 s (räknat). Första versionen tog 0,76 s.",
+  "avvikelser": [
+    "frilagg.ts är 524 rader i stället för planens 230. Avstånden, summorna och spridningen över bilden är egen kod.",
+    "Täckningen räknas ur färgen fyra punkter in och går sedan mjukt till hel vid sex. Förlagan börjar redan vid två. Med två blev kanten på en hand som är suddig av fart för tät i provet.",
+    "En ljusgrön yta inne i dealern fäller också spärren, inte bara en mörkgrön.",
+    "Ett fält som är svagare än 0,4 av det vanliga fältet räknas som täckt i mätningen, så att ett mörkgrönt plagg inte blir det rena gröna. Planen säger det inte.",
+    "Slår spärren till på flera ställen är hal en enda ruta runt alla, med punkterna ihopräknade."
+  ],
+  "till_hopsattningen": [
+    "Dörrarna ./frilagg och ./matning står sist i exports. LAS-MIG.md har en rad om var och en.",
+    "En ritad ruta med filmens halva färgupplösning provades för hand mot vitt: ingen grön rand, men en punkt bred mörkare kant vid mörkt tyg. Det är inget prov."
+  ],
+  "till_ledaren": [
+    "Ändrade rader i package.json för innehall/filmklipp: ./frilagg och ./matning sist i exports. Ingen annan delad fil är ändrad.",
+    "Till 5.1 och visning/scen3d: ändras kurvan i medMask i filmyta.ts måste den ändras i frilagg.ts och prov/frilagg.test.ts också.",
+    "Till 6.5-3: ett klipp där någon ruta har hal ska inte bli färdigt. En bred skugga som är mörkare än hälften av det rena gröna fäller också spärren. Gränserna är bara prövade på ritade rutor och behöver prövas mot den första riktiga filmen.",
+    "Till 6.5-3: räkna med omkring 0,5 s per ruta på en lastad dator. Rutorna är oberoende av varandra, så arbetet går att dela på flera trådar."
+  ]
+}

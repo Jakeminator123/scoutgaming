@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "F4-1",
+      "allvar": 4,
+      "fil": "innehall/filmklipp/frilagg.ts:101-115 och 414-428",
+      "vad": "Ändras ljuset under tagningen läggs en grå slöja över hela den tomma bakgrunden, utan att något säger till. Det rena gröna är varje fälts ljusaste värde i hela tagningen, och skuggan är rutans ljus mot det värdet. Ingen av dem räknar med hur ljus rutan är i sin helhet. En enda ljus ruta, eller en telefon som ändrar exponeringen, räcker. Hela filmens rektangel syns då mörkare än bordet, i alla klipp ur tagningen. Förlagan skyddade mot detta: den mätte det rena gröna mot rutans eget gröna, så att filmens glidning i ton inte räknades in (casino lagg-pa-bord.ts rad 338-348), och delade med samma tal när skuggan räknades (rad 1088). Det har tappats, och varken planen, LAS-MIG.md eller kvittona säger det.",
+      "bevis": "Kört med skapaGronmatning och skapaFrilaggning, läst genom ytans kurva, i den tomma bakgrunden långt från dealern. Tio vanliga rutor och en som är 1,2 gånger ljusare: täckningen blir 0,169 i de vanliga rutorna. 1,3 gånger ger 0,229. Ljus som sjunker jämnt under sex rutor: 10 procent ger 0,071, 15 procent ger 0,150 och 20 procent ger 0,198 över hela bakgrunden. hal är null i alla fallen. Rätt svar är 0.",
+      "forslag": "Räkna fram rutans eget ljus med ett tal per ruta, till exempel en hög kvantil av ljuset mot det rena gröna bland de tydligt gröna punkterna. Dela med det både i lagg och i raknaSkuggan (och där motSkarmen räknas). Prov: mät en tagning där en ruta är 1,2 gånger ljusare och en är 0,85 gånger så ljus, och kräv att bakgrunden får täckningen 0 i alla rutor medan en riktig skugga behåller sin kvot."
+    },
+    {
+      "id": "F4-2",
+      "allvar": 3,
+      "fil": "innehall/filmklipp/frilagg.ts:327-329, 334-342 och 389-403; plan.md:37; innehall/filmklipp/LAS-MIG.md:59",
+      "vad": "Ett vanligt mellangrönt plagg blir ett hål i dealern och spärren slår inte till. Allt som har minst hälften av skärmens grönhet och nästan lika lite rött räknas som bakgrund, också mitt inne i dealern, och hittaGrontInne letar aldrig bland de punkterna. Förplanen kräver motsatsen: ett grönt plagg fäller spärren i stället för att bli hål (plan-6-3.md rad 275). Planen kallar gränsen precis skärmens gröna, och LAS-MIG.md skärmens egen gröna färg. Området är mycket större än så. Provets två plagg, [25, 90, 35] och [150, 235, 150], ligger båda utanför det, så provet visar inte luckan.",
+      "bevis": "Rent grönt [20, 180, 30], ett plagg om 60 x 40 punkter inne i en figur i hudfärg. [40, 140, 60] ger täckningen 0,164 och hal null. [30, 160, 50] ger 0,036, [50, 150, 60] ger 0,061, [60, 170, 70] ger 0 och [45, 130, 50] ger 0,213, alla med hal null. En hel skjorta om 160 x 140 punkter i [40, 140, 60] ger också 0,164 och hal null.",
+      "forslag": "En glipa har skärmens egen färgton, bara mörkare. Pröva därför varje stycke TYDLIG som är större än gränsen mot det rena gröna på platsen: skiljer sig rött mot grönt eller blått mot grönt mer än bruset, så är det ett plagg och ska ge hal. Lägg till [40, 140, 60] och [60, 170, 70] i provet, och behåll glipan i ljus och i skugga som motprov. Går det inte att skilja säkert: skriv den verkliga gränsen, ungefär halva skärmens grönhet, i LAS-MIG.md, plan.md och till ledaren."
+    },
+    {
+      "id": "F4-3",
+      "allvar": 3,
+      "fil": "innehall/filmklipp/frilagg.ts:119-148",
+      "vad": "En skugga som ligger på samma ställe hela tagningen, till exempel dealerns egen skugga på underlaget, blir en mörk kontur med tom mitt. Fälten mitt i skuggan har aldrig varit ljusare och tar skuggans färg som det rena gröna, medan fälten vid skuggans kant har ljust grönt i sig. Då syns skuggan bara i kantfälten. Bara fält under 0,4 av det vanliga fylls från grannarna. Förlagan jämnade ut rutnätet i tre varv just för att en skugga som låg kvar på ett ställe hela filmen skulle fyllas i av det omkring. Det har tappats och nämns inte som en känd gräns.",
+      "bevis": "Bild 1280 x 720, en skugga om 420 x 140 punkter under dealern med 20 punkters mjuk kant, lika i alla rutor. Skugga 0,5: täckningen längs en rad genom skuggan är 0,30 och 0,21 vid kanten, 0,00 i hela mitten och 0,21 och 0,29 vid andra kanten. Lodrätt syns bara nederkanten, med 0,10 till 0,27. Skugga 0,35: 0,15 till 0,16 vid kanterna och 0,00 i mitten. hal är null.",
+      "forslag": "Jämna ut rutnätet efter mätningen så att ett fält som är tydligt mörkare än fälten runt om dras upp mot dem, som förlagans tre varv med snittet och det största. Ojämnt ljus som ändras långsamt över bilden ska vara kvar. Prov: samma skugga i alla rutor ska ge antingen en hel skugga eller ingen, aldrig mörkare vid kanten än i mitten."
+    }
+  ]
+}

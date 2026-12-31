@@ -1,0 +1,24 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om datorns last. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts innehall/filmklipp (71 av 71) och node --test ytor/studio/prov/egna-klipp.test.ts (6 av 6, för studion läser paketet). CI kör resten.",
+  "bygg": "Inte kört, enligt samma avgörande. Ingen yta läser de nya dörrarna än.",
+  "prov": { "filer": 2, "fall": 20 },
+  "rader": 895,
+  "syns": "Inget syns för ägaren. Dörrarna är prövade med ett tillfälligt anrop från dealerworkerns plats, genom paketets exports och med workerns egna medRutor och skrivFilm: en ritad film om 10 rutor i 1280 x 720 med brus, ojämnt ljus, en glipa och en skugga skrevs som H.264, mättes, frilades, skrevs med masken under och lästes tillbaka. Mätningen gick genom JSON emellan. Spärren slog inte till i någon ruta. Åtta punkter från kanten släppte inget inne i figuren igenom, och inget syntes i bakgrunden utanför skuggans band. Ett rent klipp gav inga upprepade rutor, och ett klipp där ruta 4 hölls gav precis [4]. gront.ts går inte att nå utifrån. Anropet är borttaget.",
+  "rattat": [],
+  "kvar": [
+    "Paketets prov är körda tre gånger i följd, 71 av 71 varje gång. Inget svajar.",
+    "Raderna är 894 nya och 1 borttagen, utan kvittona: 572 kod, 301 prov och 22 i LAS-MIG.md och package.json. Förplanen säger 520 och planen omkring 650. Det mesta av skillnaden är frilagg.ts, 524 rader mot planens 230.",
+    "Spärrens gränser och gränsen för stilla är bara prövade på ritade rutor, aldrig på riktig film.",
+    "Provet med riktig H.264 är gjort för hand en gång och finns inte som prov i repot, för leveransen startar inga program.",
+    "Kanten närmast figuren mättes inte efter H.264. Den prövas bara i de ritade proven, utan kodning."
+  ],
+  "till_ledaren": [
+    "Delad fil: innehall/filmklipp/package.json har fått dörrarna ./frilagg och ./matning sist i exports. granser.json, låsfilen och övriga delade filer är orörda.",
+    "Till 5.1 och visning/scen3d: ändras kurvan i medMask i filmyta.ts måste den ändras i frilagg.ts och prov/frilagg.test.ts också. Inget prov fäller om bara den ena ändras.",
+    "Till 6.5-3: ett klipp där någon ruta har hal ska inte bli färdigt. Räkna med omkring 0,5 s per ruta på en lastad dator (byggarens mätning).",
+    "Till 6.5-1 och 6.5-3: läs källan och klippet 160 punkter breda innan stegen räknas, och bara den övre halvan när klippet har mask.",
+    "Till 6.5-3: ett prov av hela vägen med FFmpeg, med ritad film, hör hemma i prov/klick/startat/film när jobbet finns.",
+    "Namnkontrollen gav inga hårda och inga mjuka träffar.",
+    "En tom mapp, prof, ligger kvar bland ledets tillfälliga filer. Hopsättningen skapade den inte och har inte rört den."
+  ]
+}
