@@ -287,19 +287,20 @@ export async function rullaUt(argument: readonly string[], omvarld: Omvarld): Pr
 
   // 10. Den gamla och den nya processen kan svara om vartannat en stund.
   for (let forsok = 1; ; forsok++) {
-    const { version, halsa } = await fragaSpelservern(hamta, miljo.SPELSERVER_ADRESS);
-    if (version === commit && halsa === 200) break;
+    const { version, halsa, klar } = await fragaSpelservern(hamta, miljo.SPELSERVER_ADRESS);
+    // Hälsan är 200 också när bordens klocka står stilla. Då tas inga kommandon emot, så klar ska vara sann.
+    if (version === commit && halsa === 200 && klar) break;
     if (forsok === VERSIONSFORSOK) {
-      const svarat = `Version: ${version ?? 'inget svar'}. Hälsa: ${halsa ?? 'inget svar'}.`;
-      fall('svarar_inte_ratt', `Render säger att utrullningen lever, men spelservern svarar inte med commiten. ${svarat}`);
+      const svarat = `Version: ${version ?? 'inget svar'}. Hälsa: ${halsa ?? 'inget svar'}. Klar: ${klar ? 'ja' : 'nej'}.`;
+      fall('svarar_inte_ratt', `Render säger att utrullningen lever, men spelservern svarar inte med commiten eller är inte klar. ${svarat}`);
     }
     await vantaMs(FRAGA_VAR_MS);
   }
-  logga('Spelservern svarar med commiten och är frisk.');
+  logga('Spelservern svarar med commiten och är klar.');
   return { resultat: 'lever', commit, utrullning: id };
 }
 
-async function fragaSpelservern(hamta: typeof fetch, adress: string): Promise<{ version: string | null; halsa: number | null }> {
+async function fragaSpelservern(hamta: typeof fetch, adress: string): Promise<{ version: string | null; halsa: number | null; klar: boolean }> {
   const fraga = (vag: string) =>
     hamta(`${adress}${vag}`, { redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { Accept: 'application/json' } }).catch(() => null);
   let version: string | null = null;
@@ -310,8 +311,12 @@ async function fragaSpelservern(hamta: typeof fetch, adress: string): Promise<{ 
     if (COMMIT.test(varde)) version = varde;
   } else await versionssvar?.body?.cancel().catch(() => {});
   const halsosvar = await fraga('/halsa');
-  await halsosvar?.body?.cancel().catch(() => {});
-  return { version, halsa: halsosvar?.status ?? null };
+  let klar = false;
+  if (halsosvar?.status === 200) {
+    const innehall = (await halsosvar.json().catch(() => null)) as { klar?: unknown } | null;
+    klar = innehall?.klar === true;
+  } else await halsosvar?.body?.cancel().catch(() => {});
+  return { version, halsa: halsosvar?.status ?? null, klar };
 }
 
 /** Git i arbetskopian. Gits egen text visas aldrig, eftersom den kan bära repots adress. */
