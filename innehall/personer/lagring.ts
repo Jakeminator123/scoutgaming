@@ -1,4 +1,4 @@
-// Personen i databasen: låsen, samtycket, beviset, raderingen och knytningen. Bara för servern.
+// Personen i databasen: låsen, listan, samtycket, beviset, raderingen och knytningen. Bara för servern.
 //
 // Rollen studio kör allt utom korRadering, som är dealerworkerns. kravPerson och dealerbevis kör båda. Ingen funktion prövar
 // kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär ett namn.
@@ -12,8 +12,9 @@ import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { begarAvbrott, koa, lasJobb } from '@scout/grund-jobb';
 import { type Personbevis, utfardaPersonbevis } from '@scout/grund-jobb/utfarda';
 import { PersonFel } from './fel.ts';
-import type { Personlage, Raderingsfoljd, Raderingslage, Samtycke } from './format.ts';
+import type { Kortlage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Samtycke } from './format.ts';
 import { arSamtycke, arSatt, arTextversion, renatNamn } from './kontroll.ts';
+import { UTKAST } from './samtyckestext.ts';
 
 export type { Raderingsfoljd, Raderingslage } from './format.ts';
 
@@ -74,15 +75,52 @@ async function kravAktiv(tx: Tx, personId: string): Promise<{ label: string }> {
   return person;
 }
 
-/** Ett samtycke gäller när det är lämnat, inte är återkallat och har en bevisfil som inte är på väg bort. */
+/**
+ * Varje ja som är lämnat före $1, inte är återkallat och inte är till ett utkast av texten ($2). Det gäller bara när bevis är
+ * sant: då finns bevisfilen och är inte på väg bort. Både kravPerson och listan läser härifrån, så att de aldrig säger olika.
+ */
+const LAMNADE = `SELECT c.person_id, c.scope, a.id IS NOT NULL AS bevis
+  FROM studio.person_consents c LEFT JOIN studio.assets a ON a.id = c.document_asset_id AND a.delete_requested_at IS NULL
+  WHERE c.withdrawn_at IS NULL AND c.given_at <= $1 AND NOT starts_with(c.text_version, $2)`;
+
 async function kravSamtycke(tx: Tx, personId: string, kravs: readonly Samtycke[], nu: Date): Promise<void> {
   const galler = await fraga<{ scope: string }>(
     tx,
-    `SELECT c.scope FROM studio.person_consents c JOIN studio.assets a ON a.id = c.document_asset_id
-     WHERE c.person_id = $1 AND c.withdrawn_at IS NULL AND c.given_at <= $2 AND a.delete_requested_at IS NULL`,
-    [personId, nu],
+    `SELECT ja.scope FROM (${LAMNADE}) ja WHERE ja.person_id = $3 AND ja.bevis`,
+    [nu, UTKAST, personId],
   );
   if (!kravs.every((samtycke) => galler.some(({ scope }) => scope === samtycke))) throw new PersonFel('samtycke_saknas');
+}
+
+// Läsningen -------------------------------------------------------------------------------------------------------------
+
+/** bevis är null när inget ja till att bygga och visa är lämnat. */
+function kortlage(status: Personlage, bevis: boolean | null): Kortlage {
+  if (status !== 'active') return status === 'erasing' ? 'raderas' : 'raderad';
+  if (bevis === null) return 'samtycke-saknas';
+  return bevis ? 'klar' : 'bevis-saknas';
+}
+
+/** Alla personer, den nyaste först, också de raderade. Namnen är bara för Scouts egen sida: skriv dem aldrig i en logg. */
+export async function lasPersoner(db: Las, nu: Date): Promise<Personkort[]> {
+  const rader = await fraga<{ id: string; label: string; status: Personlage; bevis: boolean | null }>(
+    db,
+    `SELECT p.id, p.label, p.status,
+       (SELECT bool_or(ja.bevis) FROM (${LAMNADE}) ja WHERE ja.person_id = p.id AND ja.scope = 'bygga-och-visa') AS bevis
+     FROM studio.persons p ORDER BY p.created_at DESC, p.id`,
+    [nu, UTKAST],
+  );
+  return rader.map(({ id, label, status, bevis }) => ({ id, namn: status === 'erased' ? null : label, lage: kortlage(status, bevis) }));
+}
+
+/**
+ * Läget för den person som filen hör till, genom märket, underlaget, beviset eller dealern. null när filen inte hör till någon,
+ * och också när den inte finns: pröva filen för sig. En fil hör till högst en person (file_has_one_person).
+ */
+export async function lasFilensPersonlage(db: Las, filId: string): Promise<Personlage | null> {
+  const id = kravId(filId, 'filId');
+  const [rad] = await fraga<{ lage: Personlage }>(db, 'SELECT person_status AS lage FROM studio.person_files WHERE asset_id = $1', [id]);
+  return rad?.lage ?? null;
 }
 
 // Personen och samtycket ------------------------------------------------------------------------------------------------
@@ -113,9 +151,9 @@ export async function skapaPerson(
 }
 
 /**
- * Sparar ett ja. Utan bevisfil sparas det, men det gäller inte förrän ett nytt ja lämnas med filen. leverantor kräver att
- * bygga-och-visa redan gäller. Bevisfilen är av slaget personer och bär personens märke, och är därför privat
- * (assets_person_private). Samma ja en gång till ger samma rad.
+ * Sparar ett ja. Utan bevisfil sparas det, men det gäller inte förrän ett nytt ja lämnas med filen. Ett ja till ett utkast av
+ * texten sparas också, men gäller aldrig. leverantor kräver att bygga-och-visa redan gäller. Bevisfilen är av slaget personer
+ * och bär personens märke, och är därför privat (assets_person_private). Samma ja en gång till ger samma rad.
  */
 export async function lamnaSamtycke(
   tx: Tx,
