@@ -56,7 +56,7 @@ export function createTableService(filename, { shared } = {}) {
       res.setHeader("Set-Cookie", [`astrid_guest=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${secure}`,`astrid_demo=; Path=/api/table; HttpOnly; SameSite=Strict; Max-Age=0${secure}`]);
     }
     try {
-      if(shared&&!input.session)throw new Error('A shared table session is required');
+      if(shared&&!input.session){const e=new Error('A shared table session is required');e.key='session_required';throw e;}
       const snapshot = input.session && shared ? shared.run(token,input) : run(token,input);
       // Emil 12 Nov: every page asks for the table's state every 0.7 s, and nearly every answer is the one it already has
       // (~5 kB each, 86 a minute: 7 kB/s on a line that also carries the clips). The answer carries a signature of the
@@ -72,7 +72,8 @@ export function createTableService(filename, { shared } = {}) {
       }
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(snapshot));
     } catch (error) {
-      res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: error.message }));
+      // SV2-885 part 7: the message's key and values beside the English (texter.js srv_<key> on the page)
+      res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: error.message, ...(error.key ? { key: error.key } : {}), ...(error.values ? { values: error.values } : {}) }));
     }
   }
   return { run, handle, close: () => db.close() };

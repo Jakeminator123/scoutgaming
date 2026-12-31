@@ -20,13 +20,16 @@ const money = n => `$${n.toLocaleString('en-US')}`;
 // The table's limits on every box: a main bet from min to max, side bets up to sideMax.
 function checkLimits(bets,L) {
   for(const b of bets) {
-    if(b.main>L.max)throw new Error(`Maximum ${money(L.max)} per bet`);
-    if(b.pp>L.sideMax||b.tp>L.sideMax)throw new Error(`Side bets up to ${money(L.sideMax)}`);
-    if(b.main>0&&b.main<L.min)throw new Error(`Minimum ${money(L.min)} per box`);
+    if(b.main>L.max)fail('max_bet',`Maximum ${money(L.max)} per bet`,{amount:money(L.max)});
+    if(b.pp>L.sideMax||b.tp>L.sideMax)fail('side_max',`Side bets up to ${money(L.sideMax)}`,{amount:money(L.sideMax)});
+    if(b.main>0&&b.main<L.min)fail('min_box',`Minimum ${money(L.min)} per box`,{amount:money(L.min)});
   }
 }
+// SV2-885 part 7: every message a player can see carries a fixed key (and its values) beside the English text;
+// the page looks the key up in texter.js (srv_<key>), and shows the English when it does not know it.
+export function fail(key,message,values){const e=new Error(message);e.key=key;if(values)e.values=values;throw e;}
 export function sessionName(value='astrid') {
-  if (typeof value!=='string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(value)) throw new Error('Invalid table link');
+  if (typeof value!=='string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(value)) fail('bad_link','Invalid table link');
   return value.toLowerCase();
 }
 // The audit room of an export (GET /api/internal/game-audit?room=): a table's session name, or roulette:<table> for the
@@ -37,7 +40,7 @@ export function auditRoomName(value='astrid') {
 }
 export function cleanPlayerName(value) {
   const name=String(value??'').normalize('NFC').trim().replace(/\s+/g,' ');
-  if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '.-]{0,17}$/u.test(name)) throw new Error('Enter a name using 1 to 18 letters or numbers');
+  if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '.-]{0,17}$/u.test(name)) fail('bad_name','Enter a name using 1 to 18 letters or numbers');
   return name;
 }
 const keyFor=token=>createHash('sha256').update(token).digest('hex');
@@ -420,8 +423,8 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     return Math.min(wall,steady)<min;
   }
   function start(id,r) {
-    if(r.phase!=='bets'||!r.bets.some(b=>b.main))throw new Error('Place your bets please');
-    for(const p of players(id))if(owned(r,p.id).reduce((n,i)=>n+sum(r.bets[i]),0)>p.balance)throw new Error('Insufficient demo balance');
+    if(r.phase!=='bets'||!r.bets.some(b=>b.main))fail('place_bets','Place your bets please');
+    for(const p of players(id))if(owned(r,p.id).reduce((n,i)=>n+sum(r.bets[i]),0)>p.balance)fail('insufficient','Insufficient demo balance');
     // ON-042 (GR): too soon after the previous deal: the deal waits for its earliest time (advance() starts it then)
     const T=timingFor(id),earliest=(r.lastStartAt??-Infinity)+T.minCycleStartMs;
     if(T.minCycleStartMs&&now()<earliest){r.deadline=earliest;return false;}
@@ -433,6 +436,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     audit.event(id,r.roundId,'round.started',{owners:[...r.owners],bets:structuredClone(r.bets),triggerEvent:contexts.get(r).parent,...rules,...(featureOff.length?{featureOff}:{})});
     // SV2-904: each player whose side bet was taken off is told so, in this round's view (not staked, nothing to return)
     r.featureNotice={};for(const x of featureOff){const owner=r.owners[x.box];if(!owner)continue;const n=(r.featureNotice[owner]??={roundId:r.roundId,items:[]});n.items.push(x);}
+    for(const n of Object.values(r.featureNotice)){const names=[...new Set(n.items.map(x=>({pp:'Perfect Pairs',tp:'21+3'})[x.field]))],amt=n.items.reduce((a,x)=>a+x.amount,0);n.key=names.length>1?'side_off_two':'side_off_one';n.values=names.length>1?{a:names[0],b:names[1],amount:amt}:{feature:names[0],amount:amt};}
     for(const n of Object.values(r.featureNotice))n.message=`${[...new Set(n.items.map(x=>({pp:'Perfect Pairs',tp:'21+3'})[x.field]))].join(' and ')} ${n.items.length>1?'are':'is'} switched off by the operator: your side bet of ${n.items.reduce((a,x)=>a+x.amount,0)} was not placed.`;
     const L=limitsFor(id);checkLimits(r.bets,L);
     r.round=move(r,'start',{bets:r.bets,limits:{min:L.min,max:L.max,sideMax:L.sideMax}}).round;
@@ -534,7 +538,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const all=players(id),me=all.find(p=>p.token===token);
     const roster=all.filter(p=>owned(r,p.id).length).map(p=>({id:p.id,name:p.name,seats:owned(r,p.id),online:now()-p.seen<15000,ready:r.ready.includes(p.id)}));
     const insuranceDue=r.phase==='round'&&r.round?.phase==='insurance'&&me&&r.round.hands.some(h=>r.owners[h.box]===me.id)&&!Object.hasOwn(r.insurance,me.id);
-    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:spokenIn(id,r),availableLanguages:roomLanguages(id),pausedUntil:pausedUntil(token),featureNotice:me&&r.featureNotice?.[me.id]?.roundId===r.roundId&&r.phase!=='bets'?{message:r.featureNotice[me.id].message,items:r.featureNotice[me.id].items}:null,operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),insuranceTaken:r.phase==='round'&&r.round?.phase==='insurance'?[...new Set(r.round.hands.filter(h=>r.insurance[r.owners[h.box]]===true).map(h=>h.box))]:[],me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
+    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:spokenIn(id,r),availableLanguages:roomLanguages(id),pausedUntil:pausedUntil(token),featureNotice:me&&r.featureNotice?.[me.id]?.roundId===r.roundId&&r.phase!=='bets'?{key:r.featureNotice[me.id].key,values:r.featureNotice[me.id].values,message:r.featureNotice[me.id].message,items:r.featureNotice[me.id].items}:null,operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),insuranceTaken:r.phase==='round'&&r.round?.phase==='insurance'?[...new Set(r.round.hands.filter(h=>r.insurance[r.owners[h.box]]===true).map(h=>h.box))]:[],me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
   }
   function readGameState(room='astrid',token=null,displayName=null) {
     const id=sessionName(room),row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);
@@ -575,31 +579,31 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       advance(id,r);
       const op=input.op??'state';
       if(op!=='state') {
-        if(typeof input.requestId!=='string'||!input.requestId||input.requestId.length>100)throw new Error('Request ID required');
+        if(typeof input.requestId!=='string'||!input.requestId||input.requestId.length>100)fail('request_id','Request ID required');
         const previous=db.prepare('SELECT input FROM shared_requests WHERE room=? AND token=? AND id=?').get(id,key,input.requestId);
-        if(previous){if(previous.input!==JSON.stringify(input))throw new Error('Request ID reused with different input');}
+        if(previous){if(previous.input!==JSON.stringify(input))fail('request_reused','Request ID reused with different input');}
         else {
           const context=contexts.get(r);context.parent=audit.event(id,r.phase==='bets'?null:r.roundId,'player.'+op,{playerId:p?.id??null,name:p?.name??null,requestId:input.requestId,action:input.action??null,seat:input.seat??null,field:input.field??null,chip:input.chip??null,take:input.take??null});
           // Betting on separate owned boxes commutes. Only a hand decision needs
           // the exact snapshot; otherwise one guest could block another's chip.
-          if(op==='act'&&input.version!==r.version)throw new Error('Table changed. Please try again');
+          if(op==='act'&&input.version!==r.version)fail('table_changed','Table changed. Please try again');
           const paused=pausedUntil(key)>now();
-          if(paused&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&input.action!=='stand')||(op==='insurance'&&input.take)))throw new Error('Your demo break is active for 24 hours');
+          if(paused&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&input.action!=='stand')||(op==='insurance'&&input.take)))fail('break_active','Your demo break is active for 24 hours');
           // operator block or blackjack off (ON-032/ON-033): no new bets and no new money in the hand; a dealt hand plays on
           const closed=closedFor(id,key);
-          if(closed&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&['double','split'].includes(input.action))||(op==='insurance'&&input.take)))throw new Error(closed.message);
-          if(op==='insurance'&&input.take){const off=operatorFeature({feature:'insurance',room:id});if(off)throw new Error(off.message);}
+          if(closed&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&['double','split'].includes(input.action))||(op==='insurance'&&input.take)))fail(closed.key??closed.code,closed.message,closed.values);
+          if(op==='insurance'&&input.take){const off=operatorFeature({feature:'insurance',room:id});if(off)fail(off.key??off.code,off.message,off.values);}
           if(op==='pause'){
             db.prepare('INSERT INTO demo_breaks VALUES (?,?) ON CONFLICT(token) DO UPDATE SET until_ms=MAX(until_ms,excluded.until_ms)').run(key,now()+86400000);
             for(const {id:other} of db.prepare('SELECT id FROM shared_rooms').all()){
               const room=other===id?r:load(other);advance(other,room);save(other,room);
             }
           } else if(op==='join') {
-            if(p&&(r.leaving??[]).includes(p.id))throw new Error('Your current hand is finishing before you leave');
+            if(p&&(r.leaving??[]).includes(p.id))fail('leaving','Your current hand is finishing before you leave');
             const name=cleanPlayerName(input.name),seats=input.seats;
-            if(!Array.isArray(seats)||!seats.length||seats.length>7||new Set(seats).size!==seats.length||seats.some(i=>!Number.isInteger(i)||i<0||i>6))throw new Error('Choose one or more boxes');
-            if(seats.some(i=>r.owners[i]&&r.owners[i]!==p?.id))throw new Error('That box was just taken. Choose another');
-            if(players(id).some(x=>x.id!==p?.id&&owned(r,x.id).length&&x.name.toLowerCase()===name.toLowerCase()))throw new Error('That name is already at this table');
+            if(!Array.isArray(seats)||!seats.length||seats.length>7||new Set(seats).size!==seats.length||seats.some(i=>!Number.isInteger(i)||i<0||i>6))fail('choose_boxes','Choose one or more boxes');
+            if(seats.some(i=>r.owners[i]&&r.owners[i]!==p?.id))fail('box_taken','That box was just taken. Choose another');
+            if(players(id).some(x=>x.id!==p?.id&&owned(r,x.id).length&&x.name.toLowerCase()===name.toLowerCase()))fail('name_taken','That name is already at this table');
             if(!p) {
               const previousWallet=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='demo_tables'").get();
               // A studio table opens with its preset's balance; only the original demo room carries a solo-wallet balance over.
@@ -609,18 +613,18 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
             // feedback #7: mid-round, a box that still holds a hand is released after the round, never refused
             const inPlay=new Set(r.phase==='bets'?[]:(r.round?.hands??[]).map(h=>h.box));
             const later=[];
-            for(const i of owned(r,p.id))if(!seats.includes(i)){if(inPlay.has(i)){later.push(i);continue;}if(sum(r.bets[i]))throw new Error('Clear your bets before changing boxes');r.owners[i]=null;}
+            for(const i of owned(r,p.id))if(!seats.includes(i)){if(inPlay.has(i)){later.push(i);continue;}if(sum(r.bets[i]))fail('clear_before_boxes','Clear your bets before changing boxes');r.owners[i]=null;}
             r.boxesAfterRound??={};if(later.length)r.boxesAfterRound[p.id]=[...seats].sort();else delete r.boxesAfterRound[p.id];
             for(const i of seats)r.owners[i]=p.id;
             if(r.phase!=='bets')r.chosenInRound=[...new Set([...(r.chosenInRound??[]),...seats])];   // kept after the round (resetRound)
           } else {
-            if(!p||!owned(r,p.id).length)throw new Error('Choose your boxes and enter your name first');
-            if(r.leaving.includes(p.id)&&op!=='leave')throw new Error('Your current hand is finishing before you leave');
+            if(!p||!owned(r,p.id).length)fail('boxes_name_first','Choose your boxes and enter your name first');
+            if(r.leaving.includes(p.id)&&op!=='leave')fail('leaving','Your current hand is finishing before you leave');
             // decisions open once the last card has landed (plan.turnAt); the next round waits for the whole plan
             const own=owned(r,p.id),busy=r.plan&&now()<r.plan.endAt,turnBusy=r.plan&&now()<(r.plan.turnAt??r.plan.endAt);
             if(op==='language') {
-              if(!roomLanguages(id).includes(input.language))throw new Error('Choose an available dealer language');
-              if(r.phase!=='bets'||r.bets.some(b=>sum(b)>0))throw new Error('Change dealer language before placing bets');
+              if(!roomLanguages(id).includes(input.language))fail('bad_language','Choose an available dealer language');
+              if(r.phase!=='bets'||r.bets.some(b=>sum(b)>0))fail('language_before_bets','Change dealer language before placing bets');
               r.language=input.language;
               audit.event(id,null,'presentation.language',{language:r.language,playerId:p.id},context.parent);
             }
@@ -629,54 +633,54 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
               if(r.phase==='round'){if(!r.leaving.includes(p.id))r.leaving.push(p.id);advance(id,r);}
               else releaseSeats(r,p.id);
             } else if(['bet','undo','clear','doubleBets','allSeats','repeat'].includes(op)) {
-              if(r.phase!=='bets')throw new Error('Betting is closed');
-              if(r.ready.includes(p.id))throw new Error('You are ready for this round');
+              if(r.phase!=='bets')fail('betting_closed','Betting is closed');
+              if(r.ready.includes(p.id))fail('already_ready','You are ready for this round');
               const prior=structuredClone(r.bets),next=structuredClone(r.bets);
               if(op==='bet') {
                 // CH: a seated player opens a free box by putting a main bet on it, as at a real table
                 if(own.length&&!own.includes(input.seat)&&input.field==='main'&&Number.isInteger(input.seat)&&input.seat>=0&&input.seat<7&&!r.owners[input.seat]){r.owners[input.seat]=p.id;own.push(input.seat);}
-                if(!own.includes(input.seat)||!['main','pp','tp'].includes(input.field))throw new Error('Choose one of your boxes');
-                {const off=fieldOff(id,input.field);if(off)throw new Error(off.message);}
-                if(!limitsFor(id).chips.includes(input.chip))throw new Error('Choose a chip from this table');
-                if(input.field!=='main'&&!next[input.seat].main)throw new Error('Place your bets please');
+                if(!own.includes(input.seat)||!['main','pp','tp'].includes(input.field))fail('choose_own_box','Choose one of your boxes');
+                {const off=fieldOff(id,input.field);if(off)fail(off.key??off.code,off.message,off.values);}
+                if(!limitsFor(id).chips.includes(input.chip))fail('bad_chip','Choose a chip from this table');
+                if(input.field!=='main'&&!next[input.seat].main)fail('place_bets','Place your bets please');
                 next[input.seat][input.field]+=input.chip;
               } else if(op==='repeat') {
                 // Repeat bet: last round's stakes back on the boxes this player still owns
                 const last=Object.entries(r.lastBets?.[p.id]??{}).filter(([i])=>own.includes(Number(i)));
-                if(!last.length)throw new Error('No previous bet to repeat');
+                if(!last.length)fail('no_repeat','No previous bet to repeat');
                 for(const [i,b] of last)next[i]={...b};
               } else if(op==='undo') {
                 const old=r.history[p.id]?.pop();if(old)for(const i of own)next[i]=old[i];
               } else for(const i of own)for(const f of ['main','pp','tp']) {
                 if(op==='clear')next[i][f]=0;
                 if(op==='doubleBets')next[i][f]*=2;
-                if(op==='allSeats'&&f==='main'){if(!limitsFor(id).chips.includes(input.chip))throw new Error('Choose a chip from this table');next[i].main+=input.chip;}
+                if(op==='allSeats'&&f==='main'){if(!limitsFor(id).chips.includes(input.chip))fail('bad_chip','Choose a chip from this table');next[i].main+=input.chip;}
               }
               for(const i of own)for(const f of ['pp','tp'])if(next[i][f]>prior[i][f]&&fieldOff(id,f))next[i][f]=prior[i][f];   // ON-032: a switched-off side bet does not grow (repeat, double)
               checkLimits(next,limitsFor(id));
-              if(own.reduce((n,i)=>n+sum(next[i]),0)>p.balance)throw new Error('Insufficient demo balance');
+              if(own.reduce((n,i)=>n+sum(next[i]),0)>p.balance)fail('insufficient','Insufficient demo balance');
               if(op!=='undo'){(r.history[p.id]??=[]).push(prior);r.history[p.id]=r.history[p.id].slice(-100);}
               r.bets=next;if(!r.deadline&&next.some(b=>b.main))r.deadline=now()+betMs;
               if(!next.some(b=>b.main))r.deadline=null;
             } else if(op==='ready') {
-              if(r.phase!=='bets'||!own.some(i=>r.bets[i].main))throw new Error('Place your bets please');
+              if(r.phase!=='bets'||!own.some(i=>r.bets[i].main))fail('place_bets','Place your bets please');
               if(!r.ready.includes(p.id))r.ready.push(p.id);
               const seated=players(id).filter(x=>owned(r,x.id).length&&now()-x.seen<15000);
               if(seated.every(x=>r.ready.includes(x.id)))start(id,r);
             } else if(op==='act') {
-              if(turnBusy||r.phase!=='round'||r.round.phase!=='decisions')throw new Error('Wait for your turn');
-              const h=r.round.hands[r.round.active];if(r.owners[h.box]!==p.id)throw new Error('It is another player’s turn');
-              if(['double','split'].includes(input.action)&&h.stake>p.balance)throw new Error('Insufficient demo balance');
+              if(turnBusy||r.phase!=='round'||r.round.phase!=='decisions')fail('wait_turn','Wait for your turn');
+              const h=r.round.hands[r.round.active];if(r.owners[h.box]!==p.id)fail('other_turn','It is another player’s turn');
+              if(['double','split'].includes(input.action)&&h.stake>p.balance)fail('insufficient','Insufficient demo balance');
               action(id,r,input.action);
             } else if(op==='insurance') {
-              if(turnBusy||r.phase!=='round'||r.round.phase!=='insurance'||typeof input.take!=='boolean'||Object.hasOwn(r.insurance,p.id)||!r.round.hands.some(h=>own.includes(h.box)))throw new Error('Insurance is not available');
+              if(turnBusy||r.phase!=='round'||r.round.phase!=='insurance'||typeof input.take!=='boolean'||Object.hasOwn(r.insurance,p.id)||!r.round.hands.some(h=>own.includes(h.box)))fail('no_insurance','Insurance is not available');
               const cost=r.round.hands.filter(h=>own.includes(h.box)).reduce((n,h)=>n+h.stake/2,0);
-              if(input.take&&cost>p.balance)throw new Error('Insufficient demo balance');
+              if(input.take&&cost>p.balance)fail('insufficient','Insufficient demo balance');
               r.insurance[p.id]=input.take;insurance(id,r);
             } else if(op==='next') {
-              if(r.phase!=='settled'||busy)throw new Error('The round is still in progress');
+              if(r.phase!=='settled'||busy)fail('round_in_progress','The round is still in progress');
               resetRound(r);
-            } else throw new Error('Unknown table command');
+            } else fail('unknown_command','Unknown table command');
           }
           r.version++;db.prepare('INSERT INTO shared_requests VALUES (?,?,?,?)').run(id,key,input.requestId,JSON.stringify(input));
         }

@@ -46,7 +46,7 @@ test('a blocked player cannot bet, join, refill or start a round; undealt bets a
   const v=t.state();
   assert.equal(v.bets[3].main,0,'the blocked player\'s undealt bet is cleared');assert.equal(v.bets[4].main,10,'other players keep theirs');
   assert.equal(v.me.balance,1000,'nothing was taken');
-  assert.deepEqual(v.operator,{code:'player_blocked',message:MESSAGES.player});assert.equal(t.state('john').operator,null);
+  assert.deepEqual(v.operator,{code:'player_blocked',key:'op_player',message:MESSAGES.player});assert.equal(t.state('john').operator,null);
   for(const [op,extra] of [['bet',{seat:3,field:'main',chip:5}],['refill',{}],['ready',{}],['repeat',{}],['doubleBets',{}],['allSeats',{chip:5}]])
    assert.throws(()=>t.send('kevin',op,extra),{message:MESSAGES.player},op);
   assert.throws(()=>t.send('kevin','join',{name:'Kevin',seats:[3]},'another'),{message:MESSAGES.player});
@@ -86,7 +86,7 @@ test('blackjack switched off for one table: the round in play settles, no new ro
   t.controls.setGame({game:'blackjack',scope:'party',on:false,reason:'maintenance'},ADMIN);
   for(let i=0;i<8&&t.state().phase==='round';i++){if(t.state().round?.phase==='decisions')t.send('kevin','act',{action:'stand'});else t.finish();}
   const v=t.state();assert.equal(v.phase,'settled');assert.ok(v.me.lastSettlement,'accepted round settled');
-  assert.deepEqual(v.operator,{code:'game_off',message:MESSAGES.game('blackjack')});
+  assert.deepEqual(v.operator,{code:'game_off',key:'op_game',values:{game:'Blackjack'},message:MESSAGES.game('blackjack')});
   t.send('kevin','next');
   assert.throws(()=>t.send('kevin','bet',{seat:3,field:'main',chip:5}),{message:MESSAGES.game('blackjack')});
   assert.throws(()=>t.send('anna','join',{name:'Anna',seats:[1]}),{message:MESSAGES.game('blackjack')});

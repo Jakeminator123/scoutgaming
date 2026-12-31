@@ -138,7 +138,7 @@ export function createOperatorControls(source, { now = Date.now, games = ['black
   function checkFeature({ feature, room = null }) {
     if (!anyFeature) return null;
     const off = db.prepare("SELECT 1 FROM operator_feature_switches WHERE feature=? AND (scope='*' OR scope=?)").get(feature, String(room ?? '').toLowerCase());
-    return off ? { code: 'feature_off', message: MESSAGES.feature(feature) } : null;
+    return off ? { code: 'feature_off', key: 'op_feature', values: { feature: FEATURES[feature].title }, message: MESSAGES.feature(feature) } : null;
   }
   // the rounds that were in play when a switch was made (started before it, not settled before it) and when the last of
   // them settled: completeAt is null while one still plays, else that time (or the switch's own time when none played)
@@ -178,9 +178,9 @@ export function createOperatorControls(source, { now = Date.now, games = ['black
   /** null when this player may start new bets in this game at this table, else { code, message } */
   function check({ game, room = null, player = null }) {
     if (!any) return null;
-    if (player && db.prepare('SELECT 1 FROM operator_player_blocks WHERE player=?').get(player)) return { code: 'player_blocked', message: MESSAGES.player };
+    if (player && db.prepare('SELECT 1 FROM operator_player_blocks WHERE player=?').get(player)) return { code: 'player_blocked', key: 'op_player', message: MESSAGES.player };
     const off = db.prepare("SELECT game FROM operator_game_switches WHERE (game=? OR game='*') AND (scope='*' OR scope=?) ORDER BY game='*' DESC LIMIT 1").get(game, String(room ?? '').toLowerCase());
-    return off ? { code: 'game_off', message: off.game === '*' ? MESSAGES.all : MESSAGES.game(game) } : null;
+    return off ? { code: 'game_off', ...(off.game === '*' ? { key: 'op_all' } : { key: 'op_game', values: { game: TITLE[game] } }), message: off.game === '*' ? MESSAGES.all : MESSAGES.game(game) } : null;
   }
   function state() {
     return {

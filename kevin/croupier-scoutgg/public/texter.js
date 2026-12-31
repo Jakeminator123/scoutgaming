@@ -125,6 +125,25 @@ export const EN = {
   ownRoomNote: '{dealer} is filmed in her own room.', refillAdded: 'Added {amount} in demo funds',
   breakConfirm: 'Start a 24-hour demo break on this browser profile? New bets and refills will be blocked on every table. This break cannot be cancelled. Existing hands can stand or time out.',
   handWin: 'HAND WIN', winToastAria: '{title}: {amount} profit', cardBack: 'Black Scout card back',
+  // SV2-885 part 7: the server's messages by key (server/shared-table.mjs fail(key), operator-controls.mjs, table-service.mjs)
+  srv_bad_link: 'Invalid table link', srv_bad_name: 'Enter a name using 1 to 18 letters or numbers', srv_place_bets: 'Place your bets please',
+  srv_insufficient: 'Insufficient demo balance', srv_request_id: 'Request ID required', srv_request_reused: 'Request ID reused with different input',
+  srv_table_changed: 'Table changed. Please try again', srv_break_active: 'Your demo break is active for 24 hours',
+  srv_leaving: 'Your current hand is finishing before you leave', srv_choose_boxes: 'Choose one or more boxes',
+  srv_box_taken: 'That box was just taken. Choose another', srv_name_taken: 'That name is already at this table',
+  srv_clear_before_boxes: 'Clear your bets before changing boxes', srv_boxes_name_first: 'Choose your boxes and enter your name first',
+  srv_bad_language: 'Choose an available dealer language', srv_language_before_bets: 'Change dealer language before placing bets',
+  srv_betting_closed: 'Betting is closed', srv_already_ready: 'You are ready for this round', srv_choose_own_box: 'Choose one of your boxes',
+  srv_bad_chip: 'Choose a chip from this table', srv_no_repeat: 'No previous bet to repeat', srv_wait_turn: 'Wait for your turn',
+  srv_other_turn: 'It is another player’s turn', srv_round_in_progress: 'The round is still in progress', srv_unknown_command: 'Unknown table command',
+  srv_no_insurance: 'Insurance is not available', srv_session_required: 'A shared table session is required',
+  srv_max_bet: 'Maximum {amount} per bet', srv_side_max: 'Side bets up to {amount}', srv_min_box: 'Minimum {amount} per box',
+  srv_op_player: 'Your account has been suspended by the operator. A hand or round already in play will finish.',
+  srv_op_game: '{game} is closed by the operator. Rounds already in play will finish.',
+  srv_op_all: 'All games are closed by the operator. Rounds already in play will finish.',
+  srv_op_feature: '{feature} is switched off by the operator. A round already dealt settles as it was dealt.',
+  srv_side_off_one: '{feature} is switched off by the operator: your side bet of {amount} was not placed.',
+  srv_side_off_two: '{a} and {b} are switched off by the operator: your side bet of {amount} was not placed.',
   maintenanceDefault: 'We are currently doing maintenance work. The dealer may not speak for a while.',
 };
 
@@ -235,6 +254,24 @@ export const SV = {
   ownRoomNote: '{dealer} är filmad i sitt eget rum.', refillAdded: '{amount} i demopengar har lagts till',
   breakConfirm: 'Starta en demopaus på 24 timmar i den här webbläsarprofilen? Nya insatser och påfyllningar spärras vid alla bord. Pausen kan inte avbrytas. Pågående händer kan stanna eller gå ut på tid.',
   handWin: 'VINST', winToastAria: '{title}: {amount} i vinst', cardBack: 'Scouts svarta kortbaksida',
+  srv_bad_link: 'Ogiltig bordslänk', srv_bad_name: 'Skriv ett namn med 1 till 18 bokstäver eller siffror', srv_place_bets: 'Lägg dina insatser',
+  srv_insufficient: 'Demosaldot räcker inte', srv_request_id: 'Begärans id saknas', srv_request_reused: 'Begärans id användes igen med andra uppgifter',
+  srv_table_changed: 'Bordet har ändrats. Försök igen', srv_break_active: 'Din demopaus gäller i 24 timmar',
+  srv_leaving: 'Din pågående hand spelas klart innan du lämnar', srv_choose_boxes: 'Välj en eller flera platser',
+  srv_box_taken: 'Den platsen togs nyss. Välj en annan', srv_name_taken: 'Det namnet finns redan vid bordet',
+  srv_clear_before_boxes: 'Rensa dina insatser innan du byter platser', srv_boxes_name_first: 'Välj platser och skriv ditt namn först',
+  srv_bad_language: 'Välj ett språk som dealern har', srv_language_before_bets: 'Byt dealerns språk innan insatserna läggs',
+  srv_betting_closed: 'Insatserna är stängda', srv_already_ready: 'Du är redo för den här rundan', srv_choose_own_box: 'Välj en av dina platser',
+  srv_bad_chip: 'Välj en marker från det här bordet', srv_no_repeat: 'Det finns ingen tidigare insats att upprepa', srv_wait_turn: 'Vänta på din tur',
+  srv_other_turn: 'Det är en annan spelares tur', srv_round_in_progress: 'Rundan pågår fortfarande', srv_unknown_command: 'Okänt bordskommando',
+  srv_no_insurance: 'Försäkring går inte att ta', srv_session_required: 'Ett delat bord krävs',
+  srv_max_bet: 'Högst {amount} per insats', srv_side_max: 'Sidospel upp till {amount}', srv_min_box: 'Minst {amount} per plats',
+  srv_op_player: 'Ditt konto har stängts av operatören. En hand eller runda som redan pågår spelas klart.',
+  srv_op_game: '{game} är stängt av operatören. Rundor som redan pågår spelas klart.',
+  srv_op_all: 'Alla spel är stängda av operatören. Rundor som redan pågår spelas klart.',
+  srv_op_feature: '{feature} är avstängt av operatören. En runda som redan delats ut avgörs som den delades ut.',
+  srv_side_off_one: '{feature} är avstängt av operatören: ditt sidospel på {amount} lades inte.',
+  srv_side_off_two: '{a} och {b} är avstängda av operatören: ditt sidospel på {amount} lades inte.',
   maintenanceDefault: 'Vi gör underhållsarbete just nu. Dealern kanske inte pratar på en stund.',
 };
 
@@ -274,6 +311,14 @@ const DEFAULT_NAME = /^(Guest|Visitor|Player|Friend|Newcomer|Regular) (\d+)$/;
 export function shownName(name) {
   const m = DEFAULT_NAME.exec(String(name ?? ''));
   return m ? t('name' + m[1], { n: m[2] }) : name;
+}
+
+/** A server message ({key, values, message} or {key, values, error}) in the page's language: srv_<key> from the table,
+    or the server's English as sent when the key is unknown or missing (an older server). */
+export function serverText(o) {
+  if (!o) return '';
+  const k = o.key && 'srv_' + o.key;
+  return k && k in EN ? t(k, o.values ?? {}) : (o.message ?? o.error ?? '');
 }
 
 // maintenance-notice.js is a classic script that runs before the modules: it reads the texts from here once they exist.

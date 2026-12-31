@@ -10,7 +10,9 @@ import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
 import { boxLabel } from './box-label.js';
 import { createClockSync } from './clock-sync.js';
 import { t as txt } from './texter.js';
-import { shownName } from './texter.js';
+import { shownName, serverText } from './texter.js';
+// SV2-885 part 7: a refused move's key (server fail(key)); the join retry below asks for the name keys, not English words
+const NAME_KEYS=new Set(['bad_name','name_taken']);let noticeKey=null;
 const $=s=>document.querySelector(s);
 // Emil 7 Nov: how long before her body is needed for a talk her own idles stop (a 3 s idle that just began lands on VILA
 // in this at 2.5x, app.js settleIdleBy)
@@ -161,9 +163,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     try {
       let response,sentAt;
       for(let attempt=0;attempt<2;attempt++){try{sentAt=Date.now();response=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});break;}catch(e){if(attempt)throw e;}}
-      const body=await response.json();if(!response.ok)throw new Error(body.error||txt('unreachable'));
+      const body=await response.json();if(!response.ok)throw Object.assign(new Error(serverText(body)||txt('unreachable')),{key:body.key??null});
       accept(body,sentAt);connection?.ok();return true;
-    } catch(e){notice=e.message||txt('unreachable');audio?.play('error');return false;}
+    } catch(e){notice=e.message||txt('unreachable');noticeKey=e.key??null;audio?.play('error');return false;}
     finally{sending=false;render();}
   }
   // Nickname is asked once and remembered in this browser (feedback #2).
@@ -192,7 +194,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     $('#enter').disabled=sending||!state||!seats.length;
     // the one click is taken: show it working while the video loads, and don't take a second one
     if(preparing){$('#enter').textContent=txt('preparingVideo');$('#enter').disabled=true;}
-    $('#entryError').textContent=mediaNotice||notice||state?.operator?.message||(state?.pausedUntil>time()?txt('breakActiveNotice'):'');   // operator block / table closed (ON-032/033)
+    $('#entryError').textContent=mediaNotice||notice||serverText(state?.operator)||(state?.pausedUntil>time()?txt('breakActiveNotice'):'');   // operator block / table closed (ON-032/033)
   }
   function renderRoster() {
     const list=$('#playersAtTable');list.replaceChildren();
@@ -300,7 +302,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=txt('cardsInShoe',{n:state.shoe.remaining});
     $('#lastReturnLabel').textContent=state.phase==='round'?txt('previousReturn'):txt('lastReturn');
     $('#gameControls').dataset.phase=state.phase==='bets'?'bets':state.phase==='settled'?'settled':round?.phase;
-    $('#gameStatus').textContent=(state.featureNotice&&!notice)?state.featureNotice.message:(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):peekNote(round)??(b?(document.documentElement.classList.contains('desk')?'':txt('dealerDealing',{dealer:dealer.name})):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())})));
+    $('#gameStatus').textContent=(state.featureNotice&&!notice)?serverText(state.featureNotice):(state.operator&&!notice)?serverText(state.operator):(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):peekNote(round)??(b?(document.documentElement.classList.contains('desk')?'':txt('dealerDealing',{dealer:dealer.name})):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())})));
     $('#betControls').hidden=!betting;$('#betActions').hidden=!betting;
     $('#actionControls').hidden=!turn||b||!entered;
     for(const btn of document.querySelectorAll('[data-action]'))btn.disabled=sending||b||(paused&&btn.dataset.action!=='stand')||!turn||!round.legalActions.includes(btn.dataset.action)||(['double','split'].includes(btn.dataset.action)&&round.hands[round.active].stake>me.balance);
@@ -477,8 +479,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       entered=true;unlock();$('#gate').classList.add('off');document.querySelector('.app').classList.add('seated');
       onEnter?.(state.me.name);render();syncPlayback();
     // On a studio table a taken nickname never brings the door back: sit down once more under a guest name.
-    }else if(quick&&!retry&&studioTableLink&&/name|already/i.test(notice))return joinTable(guestName());
-    else if(quick&&/name|already/i.test(notice)){entryStep=2;$('#gate').classList.remove('off');$('#playerName').value=quick;render();$('#playerName').focus();}
+    }else if(quick&&!retry&&studioTableLink&&(NAME_KEYS.has(noticeKey)||/name|already/i.test(notice)))return joinTable(guestName());
+    else if(quick&&(NAME_KEYS.has(noticeKey)||/name|already/i.test(notice))){entryStep=2;$('#gate').classList.remove('off');$('#playerName').value=quick;render();$('#playerName').focus();}
     else $('#gate').classList.remove('off');
   };
   $('#enter').addEventListener('click',()=>joinTable());

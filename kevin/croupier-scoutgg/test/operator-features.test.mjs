@@ -42,7 +42,7 @@ test('all games off at once: blackjack and roulette refuse new play with the all
  const t=setup();try{
   t.send('kevin','join',{name:'Kevin',seats:[3]});
   t.controls.setGame({game:'*',on:false,reason:'incident'},ADMIN);
-  assert.deepEqual(t.state().operator,{code:'game_off',message:MESSAGES.all});
+  assert.deepEqual(t.state().operator,{code:'game_off',key:'op_all',message:MESSAGES.all});
   assert.throws(()=>t.send('kevin','bet',{seat:3,field:'main',chip:5}),{message:MESSAGES.all});
   assert.equal(t.roulette.lage('demo','ann',ropt).stopp,MESSAGES.all,'the roulette page says all games are closed');
   assert.deepEqual(t.roulette.lage('demo',null,ropt).rundor,[],'a roulette table first visited while all games are off opens no round');
@@ -174,7 +174,7 @@ test('SV2-904: a player whose side bet is taken off at the deal is told so in th
   assert.deepEqual(v.featureNotice.items,[{box:3,field:'pp',amount:5}]);
   assert.equal(t.state('john').featureNotice,null,'a player without a side bet is not told');
   const page=readFileSync(new URL('../public/shared-table.js',import.meta.url),'utf8');
-  assert.match(page,/state\.featureNotice&&!notice\)\?state\.featureNotice\.message/,'the page shows it in the game status line');
+  assert.match(page,/state\.featureNotice&&!notice\)\?serverText\(state\.featureNotice\)/,'the page shows it in the game status line (in its language, SV2-885 part 7)');
  }finally{t.close();}
 });
 
