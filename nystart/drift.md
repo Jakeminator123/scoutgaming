@@ -32,7 +32,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
 | Team `scoutgaming` | `team_Scxorb9qtZHjNae1YEQnFCaT` | Används | Nej, är ett konto | Behålls | – | E, 7 nov; inte läst mot tjänsten |
-| Projekt `scoutgaming` | `prj_VwxGpN2kOJ5gXStgM9wMWE0EbULD` | Används. Har elva inställningar sedan städningen 31 december, se Övriga | **Ja** | Bygger stommen och varje etapp efter den | 3 och framåt | E, 7 nov; L, läst 31 dec |
+| Projekt `scoutgaming` | `prj_VwxGpN2kOJ5gXStgM9wMWE0EbULD` | Används. Har elva inställningar som koden läser sedan städningen 31 december, se Övriga, och sju som ingen kod läser: ägarens och provkontonas inloggning, lagda där på hans uppdrag samma dag. Ledarens råd: bort ur Preview och Development före riktiga spelare | **Ja** | Bygger stommen och varje etapp efter den | 3 och framåt | E, 7 nov; L, läst 31 dec |
 | Domän `www.scoutgaming.tech` | – | Kopplad till `scoutgaming`. DNS-zonen ligger på Vercel. | Följer projektet | Behålls | – | E, 7 nov; M, 11 nov; inte läst mot tjänsten |
 | Domän `croupier-lab-ui.vercel.app` | – | Gammal adress, kvar i `scoutgaming` | Följer projektet | Tas bort (förslag; målbilden nämner den inte) | 7 | N, 11 nov; panelen läst 29 okt |
 | Projekt `scoutgaming-preview` | `prj_7dgyvW5zakx1qJ8YaH5pueVTVi14` | Används inte av den nya produkten | Nej, bara från grenen `preview` | Raderas | 7 | E, 7 nov; S, 18 nov; inte läst mot tjänsten |
@@ -65,7 +65,7 @@ Neon läser inte GitHub, så inget här byggs från `main`.
 |---|---|---|---|---|---|---|
 | Organisationen för scoutgaming | `org-green-butterfly-00780270` | Används | Nej | Behålls | – | S, 18 nov; inte läst mot tjänsten |
 | Projekt `croupier-production` | `wandering-hill-60561912` | Kvar, tömt. Används inte av den nya produkten | Nej | Rörs inte (ägaren, 31 dec). Raderas tidigast i etapp 7, efter ägarens ja | 7 | E, 7 nov; T, 29 dec; P, 31 dec |
-| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt, alla 15 databasfiler och sex roller. Skapat genom Vercels koppling till Neon, utan koppling till något projekt | Nej | Behålls | – | L, läst 31 dec |
+| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt, alla 15 databasfiler och sex roller, där `migrator`, `webb`, `spelserver` och `studio` har lösenord. Här ligger Scouts första konto, startscenen och demospelet sedan 31 december. Skapat genom Vercels koppling till Neon, utan koppling till något projekt | Nej | Behålls | – | L, läst 31 dec |
 | Kopplingen från Vercel till `croupier-production` | `store_f0uLTbYiQKqQjLCY` | Bortkopplad från projektet `scoutgaming` 31 december, på ägarens uppdrag. De 16 namnen `CROUPIER_NEON_*` är borta ur Vercel. Resursen finns kvar | Nej | Klart. **Radera aldrig resursen, då försvinner projektet.** | – | L, läst 31 dec |
 | Grenen `main` i `croupier-production` | `br-flat-fog-b161a6r8` | Enda grenen | Nej | Behålls | – | E, 7 nov; T, 29 dec |
 | Grenens anslutningspunkt | `ep-fragrant-meadow-b1qzb0qv` | Kvar | Nej | Behålls | – | E, 7 nov; inte läst mot tjänsten |
