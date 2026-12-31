@@ -49,7 +49,7 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `minnet.ts` | De senaste valen i fliken |
 | `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
 | `valj.tsx`, `lagg-till.tsx` | Bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
-| `kopiera.tsx` | *Kopiera länken* |
+| `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
 | `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-film.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
 
 Dealern har en egen rubrik i `valj.tsx` och syns inte än. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
