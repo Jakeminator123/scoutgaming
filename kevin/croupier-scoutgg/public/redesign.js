@@ -183,6 +183,9 @@ if (stage && frame && header && settings) {
     const close = el('button', 'rd-x', icon('close')); close.type = 'button'; close.setAttribute('aria-label', txt('closeChat'));
     close.addEventListener('click', () => $('#chatIcon')?.click());
     head.append(close); side.prepend(head);
+    // SV2-885 part 6: with Demo information open in the sheet its heading says so (demo-info-panel.js raises 'demoinfo')
+    const title = head.querySelector('b');
+    document.addEventListener('demoinfo', e => { const open = !!e.detail?.open; title.textContent = txt(open ? 'demoInformation' : 'tableChat'); head.querySelector('#rdChatCount').hidden = open; });
     const roster = $('#playersAtTable'), count = $('#rdChatCount');
     const syncCount = () => { const n = roster?.querySelectorAll('.player-tag').length ?? 0; count.textContent = n ? txt('atTableCount', { n }) : ''; };
     if (roster) { new MutationObserver(syncCount).observe(roster, { childList: true }); syncCount(); }
@@ -194,7 +197,7 @@ if (stage && frame && header && settings) {
   chatBtn.replaceWith(chatBtn.cloneNode(true)); const chatBtn2 = status.querySelector('.rd-chat'); chatBtn2.addEventListener('click', openChat);
   const syncBadge2 = () => { const em = chatBtn2.querySelector('em'); em.hidden = !badgeSrc || badgeSrc.hidden; em.textContent = badgeSrc?.textContent ?? ''; };
   if (badgeSrc) new MutationObserver(syncBadge2).observe(badgeSrc, { attributes: true, childList: true, characterData: true, subtree: true });
-  side?.querySelector('.rd-x')?.replaceWith(Object.assign(el('button', 'rd-x', icon('close')), { type: 'button', onclick: () => $('#toggleChat')?.click() }));
+  side?.querySelector('.rd-x')?.replaceWith(Object.assign(el('button', 'rd-x', icon('close')), { type: 'button', onclick: () => { document.dispatchEvent(new Event('demoinfo:close')); $('#toggleChat')?.click(); } }));
   side?.querySelector('.rd-x')?.setAttribute('aria-label', txt('closeChat'));
   const float = el('div', 'rd-float');
   const floatMsgs = el('div', 'rd-float-msgs');

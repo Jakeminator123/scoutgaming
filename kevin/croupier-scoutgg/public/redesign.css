@@ -153,7 +153,10 @@ html.rd .side .rd-sheet-head { display: none; }
   html.rd .side.chat-open { display: flex !important; flex-direction: column; gap: 12px; top: 430px; bottom: 0; max-height: none !important; height: auto; z-index: 7;
     padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); box-sizing: border-box; overflow: hidden;
     background: var(--rd-sheet); border-top: 1px solid var(--rd-line); border-radius: 30px 30px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,.5); }
-  html.rd .side.chat-open > :not(.rd-sheet-head):not(.log):not(.compose) { display: none !important; }
+  html.rd .side.chat-open > :not(.rd-sheet-head):not(.log):not(.compose):not(.demo-info) { display: none !important; }
+  /* SV2-885 part 6 (Testaren 12:27Z): Demo information opens in the sheet in place of the chat (demo-info-panel.js hides
+     the log and the input); the rule above hid it too, so the sheet showed 'Table chat' over an empty, 0x0 panel. */
+  html.rd .side.chat-open > .demo-info:not([hidden]) { display: block; flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; background: none; border-radius: 0; }
   html.rd .side.chat-open .rd-sheet-head { display: flex; flex: none; justify-content: space-between; align-items: center; padding: 0 4px; }
   html.rd .side.chat-open .log { flex: 1 1 auto; min-height: 0; max-height: none; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; overflow-y: auto; -webkit-mask-image: none; mask-image: none; }
   html.rd .side.chat-open .compose { flex: none; padding: 0; gap: 8px; background: none; border: 0; }
@@ -259,7 +262,10 @@ html.rd .gate #enter[data-rd-label]:not([data-rd-label=""])::after { content: at
     font: 800 10px var(--rd-font); font-style: normal; display: flex; align-items: center; justify-content: center; }
   html.rd .side.chat-open { display: flex !important; flex-direction: column; gap: 12px; position: fixed; left: 24px; top: 96px; width: 340px; height: 384px; max-height: calc(100dvh - 120px); z-index: 20;
     padding: 14px; box-sizing: border-box; border: 1px solid var(--rd-line); border-radius: 22px; background: rgba(14,15,16,.84); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); overflow: hidden; }
-  html.rd .side.chat-open > :not(.rd-sheet-head):not(.log):not(.compose) { display: none !important; }
+  html.rd .side.chat-open > :not(.rd-sheet-head):not(.log):not(.compose):not(.demo-info) { display: none !important; }
+  /* SV2-885 part 6 (Testaren 12:27Z): Demo information opens in the sheet in place of the chat (demo-info-panel.js hides
+     the log and the input); the rule above hid it too, so the sheet showed 'Table chat' over an empty, 0x0 panel. */
+  html.rd .side.chat-open > .demo-info:not([hidden]) { display: block; flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; background: none; border-radius: 0; }
   html.rd .side.chat-open .rd-sheet-head { display: flex; flex: none; justify-content: space-between; align-items: center; padding: 0 2px; }
   html.rd .side.chat-open .rd-sheet-head b { font-size: 16px; }
   html.rd .side.chat-open .rd-x { width: 32px; height: 32px; }

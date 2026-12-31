@@ -204,3 +204,15 @@ test('part 6 sweep: the roulette screens that bypassed text.mjs', () => {
   assert.ok(!rt('chatt-mobil.mjs').includes('`Guest ${'));
   assert.ok(!/\} and \$\{/.test(rt('chatt-mobil.mjs')), 'the mobile chat still joins names with English "and"');
 });
+
+test('part 6 (6b, Testaren 12:27Z): Demo information shows in the menu-opened sheet, under its own heading', () => {
+  const css = pub('redesign.css');
+  const hide = [...css.matchAll(/html\.rd \.side\.chat-open > :not\([^{]+\{ display: none !important; \}/g)].map((m) => m[0]);
+  assert.ok(hide.length >= 2, 'the sheet rules (phone and wide) are where they were');
+  for (const r of hide) assert.ok(r.includes(':not(.demo-info)'), `the sheet still hides the panel: ${r.slice(0, 90)}`);
+  assert.equal((css.match(/html\.rd \.side\.chat-open > \.demo-info:not\(\[hidden\]\) \{ display: block; flex: 1 1 auto; min-height: 0;/g) ?? []).length, hide.length, 'the open panel takes the sheet in both layouts');
+  const src = rd();
+  assert.match(src, /addEventListener\('demoinfo'/, 'the sheet heading does not follow the panel');
+  assert.match(src, /txt\(open \? 'demoInformation' : 'tableChat'\)/);
+  assert.match(src, /dispatchEvent\(new Event\('demoinfo:close'\)\)/, 'closing the sheet leaves the panel open for next time');
+});
