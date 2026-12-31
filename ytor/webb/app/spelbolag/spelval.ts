@@ -40,11 +40,12 @@ export function forvalt(valen: Valen, { scen, sprak, grans }: Forval): Spelval {
 /** Bakgrund, bord och namn följer dealern tills de är ändrade. Ett tomt namn är inget eget namn. I Ändra spel har dealern inget namn att ge. */
 export function bytDealer(val: Spelval, till: Dealerrad, valen: Valen): Spelval {
   const fran = dealern(valen, val.scen);
+  const folj = (falt: 'bakgrund' | 'bord') => (val[falt] === egetHos(fran, falt, valen) ? egetHos(till, falt, valen) : val[falt]);
   return {
     ...val,
     scen: till.scen,
-    bakgrund: val.bakgrund === fran.bakgrund ? till.bakgrund : val.bakgrund,
-    bord: val.bord === fran.bord ? till.bord : val.bord,
+    bakgrund: folj('bakgrund'),
+    bord: folj('bord'),
     namn: ['', fran.spelnamn].includes(val.namn.trim()) ? till.spelnamn : val.namn,
   };
 }
@@ -53,17 +54,23 @@ export function bytDealer(val: Spelval, till: Dealerrad, valen: Valen): Spelval 
 export const andrat = (val: Spelval, forst: Spelval): boolean =>
   (Object.keys(forst) as (keyof Spelval)[]).some((falt) => val[falt].trim() !== forst[falt].trim());
 
-/** Det som bara spelet har kvar, först i raderna. Dealerns egen är okänd bara för dealern som spelet har, så den står bara vid den. */
+/**
+ * Det som bara spelet har kvar, först i raderna. Dealerns egen är okänd bara för dealern som spelet har, så den står bara vid den,
+ * och vid en dealer vars egen är den som spelet har sparat som ett eget val.
+ */
 export function kvarvalen({ scen }: Spelval, valen: Valen): NonNullable<Valen['kvar']> {
-  const { bakgrund, bord } = dealern(valen, scen);
-  const vid = (egen: string) => ({ id }: Kvarval) => id !== EGET || egen === EGET;
-  return { bakgrunder: (valen.kvar?.bakgrunder ?? []).filter(vid(bakgrund)), bord: (valen.kvar?.bord ?? []).filter(vid(bord)) };
+  const rad = dealern(valen, scen);
+  const raderna = (falt: 'bakgrund' | 'bord', kvar: readonly Kvarval[] = []): readonly Kvarval[] => [
+    ...kvar.filter(({ id }) => id !== EGET || rad[falt] === EGET),
+    ...(rad[falt] === valen.sparat?.[falt] ? [{ id: EGET, slag: 'eget' } as const] : []),
+  ];
+  return { bakgrunder: raderna('bakgrund', valen.kvar?.bakgrunder), bord: raderna('bord', valen.kvar?.bord) };
 }
 
 /** Det som skickas. Scenens egen bakgrund och eget bord skickas som null, och då följer spelet scenen. */
 export const kropp = (val: Spelval, valen: Valen, nyckel: string): NyttSpel => ({ nyckel, ...innehall(val, valen) });
 
-/** Allt skickas, också det som är orört. revision är den som sidan läste, och servern avgör vad som är nytt. */
+/** Allt skickas, också det som är orört, och då som det är sparat. revision är den som sidan läste, och servern avgör vad som är nytt. */
 export const andringskropp = (val: Spelval, valen: Valen, revision: number): Spelandring => ({ revision, ...innehall(val, valen) });
 
 /** Kortet som spelaren får se. Bildens ljus räknas ur adressen, som servern bildar av namnet på samma sätt. En färdig adress står kvar. */
@@ -146,10 +153,16 @@ function dealern({ dealers }: Valen, scen: string): Dealerrad {
 }
 
 function innehall({ namn, sprak, grans, ...val }: Spelval, valen: Valen): Omit<NyttSpel, 'nyckel'> {
-  const { scen, version, bakgrund, bord } = dealern(valen, val.scen);
-  const valt = (id: string, egen: string) => (id === egen || id === EGET ? null : id);
-  return { namn: namn.trim(), sprak, grans, scen, version, bakgrund: valt(val.bakgrund, bakgrund), bord: valt(val.bord, bord) };
+  const rad = dealern(valen, val.scen);
+  const valt = (falt: 'bakgrund' | 'bord') => ([EGET, egetHos(rad, falt, valen)].includes(val[falt]) ? null : val[falt]);
+  return { namn: namn.trim(), sprak, grans, scen: rad.scen, version: rad.version, bakgrund: valt('bakgrund'), bord: valt('bord') };
 }
+
+/**
+ * Det som betyder dealerns egen i valet. Har spelet sparat samma id som ett eget val betyder id:t det valet, och bara EGET är
+ * dealerns egen. Annars hade ett nytt namn släppt valet, och spelet hade bytt när scenen gör det.
+ */
+const egetHos = (rad: Dealerrad, falt: 'bakgrund' | 'bord', { sparat }: Valen): string => (rad[falt] === sparat?.[falt] ? EGET : rad[falt]);
 
 /** Ett ja har spelets adress och inget mer. Allt annat är ett oklart svar. */
 const lasAdress = (ra: unknown): string | null =>

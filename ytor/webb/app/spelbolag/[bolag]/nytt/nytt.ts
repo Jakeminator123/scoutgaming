@@ -2,7 +2,7 @@
 import { type Bolag, minaBolag } from '@scout/grund-bolag';
 import type { Tx } from '@scout/grund-databas';
 import { lasBolagetsSpel, lasTilldelade, type Tilldelning } from '@scout/grund-publicering';
-import type { Bakgrundsval, Bordsval, Dealerslag, Dealerval } from '@scout/innehall-scener/format';
+import type { Bakgrundsval, Bordsval, Dealerscen, Dealerslag, Dealerval } from '@scout/innehall-scener/format';
 import { provaScen } from '@scout/innehall-scener/kontroll';
 import { lasBolagsval, lasScenunderlag } from '@scout/innehall-scener/lagring';
 import type { Gransniva, Sprak } from '@scout/spel-blackjack/kontrakt/granser';
@@ -20,12 +20,16 @@ export type Dealerrad = {
   scen: string; version: number; slag: Dealerslag; namn: string; spelnamn: string; bild: string | null; bakgrund: string; bord: string;
   kvar?: 'gar' | 'maste_bytas';
 };
-/** Ett val som spelet har men som bolaget inte kan välja på nytt. eget är dealerns egen, med id:t EGET. Orden står i texterna. */
+/** Ett val som inte står bland bolagets: spelets eget, eller dealerns egen, med id:t EGET. Orden står i texterna. */
 export type Kvarval = { id: string; slag: 'eget' | 'nu' };
-/** ejKlara är namnen på de dealers som inte går att lägga ut än. kvar finns bara i Ändra spel, och står först i raderna. */
+/**
+ * ejKlara är namnen på de dealers som inte går att lägga ut än. kvar finns bara i Ändra spel, och står först i raderna. sparat är
+ * också bara där: bakgrunden och bordet som bolaget en gång valde, och null när spelet följer scenen.
+ */
 export type Valen = {
   dealers: readonly Dealerrad[]; ejKlara: readonly string[]; bakgrunder: readonly Bakgrundsval[]; bord: readonly Bordsval[];
   kvar?: { bakgrunder: readonly Kvarval[]; bord: readonly Kvarval[] };
+  sparat?: { bakgrund: string | null; bord: string | null };
 };
 export type Forval = { scen: string; sprak: Sprak; grans: Gransniva };
 /** forval är null när det inte finns någon dealer att välja. */
@@ -41,7 +45,31 @@ const KRAV = {
 export const scenprovet = async (tx: Tx, scen: string, version: number, bord: string | null) =>
   provaScen(await lasScenunderlag(tx, scen, version, bord), KRAV);
 
-/** Det bolaget får välja nu. klara är dealrarna i samma ordning som raderna. tilldelade har också de återkallade. */
+/**
+ * Raderna att välja bland. En dealer med flera scener får den första som godkand säger ja till, och är inte klar bara när ingen
+ * går. klara är dealrarna i samma ordning som raderna, med scenen som raden har. spelnamn är scenernas namn.
+ */
+export async function provaDealrarna(
+  alla: readonly Dealerval[], spelnamn: ReadonlyMap<string, string>, godkand: (scen: Dealerscen) => Promise<boolean>,
+): Promise<{ rader: Dealerrad[]; klara: Dealerval[]; ejKlara: string[] }> {
+  const klara: Dealerval[] = [];
+  const ejKlara: string[] = [];
+  for (const dealer of alla) {
+    let vald: Dealerscen | undefined;
+    for (const scen of dealer.perScen) {
+      if (!(await godkand(scen))) continue;
+      vald = scen;
+      break;
+    }
+    if (vald) klara.push({ ...dealer, ...vald });
+    else ejKlara.push(dealer.namn);
+  }
+  const rader = klara.map(({ sceneId: scen, version, slag, namn, bild, forval }) => (
+    { scen, version, slag, namn, spelnamn: spelnamn.get(scen) ?? namn, bild: bildadress(bild), ...forval }));
+  return { rader, klara, ejKlara };
+}
+
+/** Det bolaget får välja nu. klara är som i provaDealrarna. tilldelade har också de återkallade. */
 export async function lasValen(
   { tx, aktor, bolag }: Bolagslage,
 ): Promise<{ valen: Valen; klara: readonly Dealerval[]; tilldelade: readonly Tilldelning[] }> {
@@ -49,17 +77,11 @@ export async function lasValen(
   const tilldelade = await lasTilldelade(tx, aktor, bolag.id);
   const spelnamn = new Map(tilldelade.map(({ sceneId, namn }) => [sceneId, namn]));
 
-  const klara: Dealerval[] = [];
-  const ejKlara: string[] = [];
-  for (const dealer of alla) {
-    const { godkand } = await scenprovet(tx, dealer.sceneId, dealer.version, null);
-    if (godkand) klara.push(dealer);
-    else ejKlara.push(dealer.namn);
-  }
+  const { rader, klara, ejKlara } = await provaDealrarna(
+    alla, spelnamn, async ({ sceneId, version }) => (await scenprovet(tx, sceneId, version, null)).godkand);
   return {
     valen: {
-      dealers: klara.map(({ sceneId: scen, version, slag, namn, bild, forval }) => (
-        { scen, version, slag, namn, spelnamn: spelnamn.get(scen) ?? namn, bild: bildadress(bild), ...forval })),
+      dealers: rader,
       ejKlara,
       bakgrunder: bakgrunder.map((en) => ({ ...en, bild: bildadress(en.bild) })),
       bord: bord.map((ett) => ({ ...ett, bild: bildadress(ett.bild) })),
