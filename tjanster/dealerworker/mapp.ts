@@ -1,6 +1,7 @@
-// Jobbens mappar på disken: filen arbetare och jobb/<jobbets id> i DEALERWORKER_MAPP. Inget annat där läses eller raderas härifrån.
+// Jobbens mappar på disken: filerna arbetare och stadad, och jobb/<jobbets id>, i DEALERWORKER_MAPP. Inget annat där läses eller
+// raderas härifrån.
 import { createHash, randomUUID } from 'node:crypto';
-import { link, lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ListenOptions, type Server } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -124,14 +125,21 @@ async function radera(mapp: string): Promise<void> {
   }
 }
 
+/** Tidpunkten i filen, skriven av sparaStadat. Allt annat är en trasig fil. */
+function somTid(text: string): Date | null {
+  const tid = new Date(text);
+  return Number.isNaN(tid.getTime()) || tid.toISOString() !== text ? null : tid;
+}
+
 /** Tar mappen i bruk för den här processen. Kastar Startfel om den inte går att använda. Mappar som blev kvar står i kvar(). */
 export async function oppnaMappar(onskad: string): Promise<Mappar> {
   let server: Server | undefined;
   let id: string;
+  let rot: string;
   let jobbrot: string;
   try {
     await mkdir(onskad, { recursive: true });
-    const rot = await realpath(onskad);
+    rot = await realpath(onskad);
     id = await lasId(rot);
     server = await sparra(id);
     jobbrot = await oppnaJobbroten(rot);
@@ -140,6 +148,7 @@ export async function oppnaMappar(onskad: string): Promise<Mappar> {
     throw fel instanceof Startfel ? fel : new Startfel('lagring', 'DEALERWORKER_MAPP går inte att läsa eller skriva i.');
   }
   const sparr = server;
+  const stadad = join(rot, 'stadad');
 
   const tom = async (jobbId: string): Promise<boolean> => {
     // Utan spärren kan mappen vara en annan process.
@@ -171,6 +180,18 @@ export async function oppnaMappar(onskad: string): Promise<Mappar> {
         throw diskfel();
       });
       return poster.filter((namn) => UUID.test(namn));
+    },
+    // En fil som inte går att läsa hindrar inget: det är skrivningen efter som avgör om det städas.
+    senastStadat: () => readFile(stadad, 'utf8').then(somTid, () => null),
+    async sparaStadat(nu) {
+      if (!sparr.listening) throw diskfel();
+      try {
+        // Namnet kommer sist, så ett avbrott lämnar den gamla tidpunkten hel. Mappen har bara en process, så ett namn räcker.
+        await writeFile(`${stadad}-ny`, nu.toISOString(), { flush: true });
+        await rename(`${stadad}-ny`, stadad);
+      } catch {
+        throw diskfel();
+      }
     },
     slapp: () => new Promise((klar) => void sparr.close(() => klar())),
   };

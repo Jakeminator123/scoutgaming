@@ -2,7 +2,7 @@
 // processen kvar på Windows. webben.ts och studion.ts säger vilken miljö var och en får.
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -46,7 +46,8 @@ export async function startaYtan(
   yta: Ytnamn,
   val: { adress: string; ca: string; port?: number | undefined; miljo(cafil: string): Record<string, string> },
 ): Promise<Webb> {
-  const mapp = await mkdtemp(join(tmpdir(), 'scout-startprogram-'));
+  // Den verkliga sökvägen: Windows kan ge den tillfälliga mappen ett kort namn, och grund/filer nekar en omväg.
+  const mapp = await realpath(await mkdtemp(join(tmpdir(), 'scout-startprogram-')));
   // Processen tar själv bort mappen när den slutar. Det här är för den som dödades.
   const stada = (): Promise<void> => rm(mapp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   try {

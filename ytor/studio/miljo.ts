@@ -3,15 +3,9 @@ import { type Databaspool, provaAdress, skapaPool } from '@scout/grund-databas';
 import { type App, skapaApp } from '@scout/grund-konton';
 import { LANKRAD, SIDOR } from './sidor.ts';
 import { studioadress } from './steg.ts';
+import { ursprung } from './varden.ts';
 
 export type Miljo = Readonly<Record<string, string | undefined>>;
-
-/** Adressens origin, eller null när värdet inte går att använda. http går bara för den egna datorn. */
-function ursprung(varde: string | undefined): string | null {
-  const url = URL.parse(varde ?? '');
-  const duger = url?.protocol === 'https:' || (url?.protocol === 'http:' && url.hostname === 'localhost');
-  return url && duger && url.origin === varde ? varde : null;
-}
 
 /** Databasens adress måste vara rollen studio. Webbens roll når lösenord och inloggningsnamn. */
 function databasadress(varde: string | undefined): string | null {
@@ -45,23 +39,37 @@ export function publikAdress(miljo: Miljo = process.env): string {
 }
 
 let appen: App | undefined;
+let poolen: Databaspool | undefined;
 
 /** En per process. Kastar bara om PUBLIK_ADRESS saknas. Databasen läses först när en sida behöver den. */
 export function app(): App {
-  return (appen ??= skapaApp({
-    ursprung: publikAdress(),
-    pool,
+  return (appen ??= byggApp(publikAdress()));
+}
+
+/**
+ * Till rutterna, som skapas när filen läses. Bygget läser dem utan en enda inställning, så den här kastar aldrig. Utan
+ * PUBLIK_ADRESS nekar den allt: ingen begäran har den adressen, och pool() kastar.
+ */
+export function ruttapp(): App {
+  return ursprung(process.env.PUBLIK_ADRESS) === null ? byggApp('https://studion.invalid') : app();
+}
+
+/** Samma pool som appens, en per process. Kastar om ett krav saknas, och felet har bara variablernas namn. */
+export function pool(): Databaspool {
+  if (poolen) return poolen;
+  const borta = saknade();
+  if (borta.length > 0) throw fel(borta);
+  return (poolen = skapaPool({ adress: process.env.STUDIO_DATABAS_URL!, namn: 'studio' }));
+}
+
+function byggApp(adress: string): App {
+  return skapaApp({
+    ursprung: adress,
+    pool: async () => pool(),
     // Studion loggar inte in någon och skickar inga mejl. Det gör webben.
     mejl: null,
     lankvag: LANKRAD.vag,
     sidor: [...SIDOR.map(({ vag, sok }) => ({ vag: studioadress(vag), sok })), LANKRAD],
     klientadress: () => null,
-  }));
-}
-
-/** Kastar om ett krav saknas, och felet har bara variablernas namn. */
-async function pool(): Promise<Databaspool> {
-  const borta = saknade();
-  if (borta.length > 0) throw fel(borta);
-  return skapaPool({ adress: process.env.STUDIO_DATABAS_URL!, namn: 'studio' });
+  });
 }

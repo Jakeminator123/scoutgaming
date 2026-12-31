@@ -2,15 +2,16 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
 
-Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns inga jobbkoder än. Programmet startar, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
 | `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
 | `miljo.ts` | Läser de tre variablerna ur processens miljö |
-| `slinga.ts` | Hämtar jobb, vilar och stannar |
+| `slinga.ts` | Hämtar jobb, städar när kön är tom, vilar och stannar |
+| `stadning.ts` | Tar bort filer en gång per dygn, se [Städningen](#städningen) |
 | `forsok.ts`, `felkod.ts` | Ett försök från hämtat jobb till tom mapp, och vilken kod ett fel får |
-| `mapp.ts` | En mapp per jobb, spärren mot två processer och tömningen |
+| `mapp.ts` | En mapp per jobb, spärren mot två processer, tömningen och tidpunkten för städningen |
 | `logg.ts` | En rad JSON per händelse |
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
@@ -54,6 +55,20 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 - **En kod som inte slutar inom 20 s** gör att processen avslutas utan att svara för mappen. Nästa start tömmer den. Resultatet får ta 40 s att spara, och allt som är kvar efter ett stopp lika länge. Därtill högst 5 s för att stänga databasen. En mapp som någon skriver i räknas aldrig som tom.
 - **Loggen bär bara id:n, tal och koder** ur listorna i `typer.ts`. Den tar aldrig emot ett fel. `last_error` får bara en `Felkod`.
 - Programmet läser aldrig konton, bolag, plånbok, publicering, spelbord eller `spel/`. Rollen `dealerworker` når dem inte heller.
+
+## Städningen
+
+En gång per dygn, när kön är tom, tar dealerworkern bort filer ur lagret. Det går inte att ångra.
+
+- **Bara två sorter tas:** filer som är begärda bort, och uppladdningar som aldrig fick en rad. Listorna kommer ur [grund/filer](../../grund/filer/LAS-MIG.md#ta-bort-en-fil). Städningen listar aldrig lagret, så en fil som ingen har begärt bort kan inte komma med.
+- **En låst scen skyddas där filen begärs bort,** inte här. Lägg aldrig till en egen väg in i listan.
+- **Ett dygn efter att tillståndet gick ut, tidigast.** En uppladdning som började i tid kan bli klar efteråt. Databasens klocka avgör det. Datorns klocka styr bara hur ofta det städas.
+- **En fil per varv i slingan.** Ett jobb som köas under städningen väntar högst på en fil.
+- **Tidpunkten står i filen `stadad` i `DEALERWORKER_MAPP`** och skrivs före den första filen, så en omstart städar inte igen. Går den inte att skriva städas inget det dygnet. Är den trasig städas det.
+- **Ett fel på en fil räknas,** och nästa fil tas. Den som föll tas nästa dygn, liksom resten efter ett stopp.
+- **Bara mot en databas på den egna datorn.** Den lokala filklienten ser inte molnets filer: den hade svarat att de är borta, och raden hade sagt det för alltid. Mot en annan värd loggas `stadning_avstangd` en gång, och jobben går som vanligt.
+- **Den når bara `taBort`,** i typen `Stadlager`, i det privata och det publika lagret. Dess cachemapp är `stadcache` i `DEALERWORKER_MAPP` och är alltid tom.
+- **Loggen bär bara antal och kod:** `stadning_klar` med filerna som togs, och `stadning_fel` en gång per kod.
 
 ## Lägga till en jobbkod
 

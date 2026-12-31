@@ -325,7 +325,7 @@ En kredit är 0,01 USD. Priserna är lästa i casino: 28,2 krediter per sekund i
 
 | Nr | Vad | När | Belopp | Ja |
 |---:|---|---|---|---|
-| 1 | De två databasfilerna och rättigheterna i molnets databas | Med 6.5-F3 och 6.8-F1 | 0 USD | Ja, som varje ändring i molnet |
+| 1 | De två databasfilerna och rättigheterna i molnets databas | Med 6.5-F3 och 6.8-F1 | 0 USD | Nej, ledaren kör dem och säger till efteråt (ägaren 31 december) |
 | 2 | Dealerworkern med FFmpeg | 6.4 frågar. Här krävs bara att FFmpeg ingår | Ingår i 6.4 | 6.4:s ja |
 | 3 | Lagring av original och klipp | Från 6.5-1 | Under 1 USD i månaden (skattat, priset inte läst) | Täcks av lagrets ja (antar) |
 | 4 | Filmtjänstens nyckel i dealerworkern | Före 6.8-2 | 0 USD | Ja |
