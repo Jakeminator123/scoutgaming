@@ -8,6 +8,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 - **Läst** betyder att filen säger att tjänsten lästes den dagen. **Inte läst mot tjänsten** betyder att uppgiften bara står i ett dokument eller en inställningsfil. Läs tjänsten innan något raderas.
 - Allt annat på samma konton hör till andra och står utan id, märkt **rörs inte**.
 - Radering, ny kostnad, ändrade nycklar och roller kräver ägarens ja, per resurs.
+- En ny databasfil som ligger på `main` kör ledaren i produktens databas utan att fråga, och säger till efteråt (ägaren 31 december). En fil som tar bort data kräver ägarens ja.
 
 ## Före merge av stommen
 
@@ -65,7 +66,7 @@ Neon läser inte GitHub, så inget här byggs från `main`.
 |---|---|---|---|---|---|---|
 | Organisationen för scoutgaming | `org-green-butterfly-00780270` | Används | Nej | Behålls | – | S, 18 nov; inte läst mot tjänsten |
 | Projekt `croupier-production` | `wandering-hill-60561912` | Kvar, tömt. Används inte av den nya produkten | Nej | Rörs inte (ägaren, 31 dec). Raderas tidigast i etapp 7, efter ägarens ja | 7 | E, 7 nov; T, 29 dec; P, 31 dec |
-| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt, alla 15 databasfiler och sex roller, där `migrator`, `webb`, `spelserver` och `studio` har lösenord. Här ligger Scouts första konto, startscenen och demospelet sedan 31 december. Skapat genom Vercels koppling till Neon, utan koppling till något projekt | Nej | Behålls | – | Y, läst 31 dec |
+| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt, 16 databasfiler (`067` kördes 31 december på kvällen) och sex roller, där `migrator`, `webb`, `spelserver` och `studio` har lösenord. Här ligger Scouts första konto, startscenen och demospelet sedan 31 december. Skapat genom Vercels koppling till Neon, utan koppling till något projekt | Nej | Behålls | – | Y, läst 31 dec |
 | Kopplingen från Vercel till `croupier-production` | `store_f0uLTbYiQKqQjLCY` | Bortkopplad från projektet `scoutgaming` 31 december, på ägarens uppdrag. De 16 namnen `CROUPIER_NEON_*` är borta ur Vercel. Resursen finns kvar | Nej | Klart. **Radera aldrig resursen, då försvinner projektet.** | – | Y, läst 31 dec |
 | Grenen `main` i `croupier-production` | `br-flat-fog-b161a6r8` | Enda grenen | Nej | Behålls | – | E, 7 nov; T, 29 dec |
 | Grenens anslutningspunkt | `ep-fragrant-meadow-b1qzb0qv` | Kvar | Nej | Behålls | – | E, 7 nov; inte läst mot tjänsten |

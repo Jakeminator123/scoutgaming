@@ -200,6 +200,39 @@ test('en fil som inte går att ta bort ger aldrig svaret tom', async (t) => {
   assert.deepEqual(await mappar.kvar(), []);
 });
 
+test('tidpunkten för städningen överlever en omstart, och en trasig fil räknas som aldrig städat', async (t) => {
+  const { rot } = await plats(t);
+  const forsta = await oppnaMappar(rot);
+  assert.equal(await forsta.senastStadat(), null);
+  const [igar, nu] = [new Date('2026-01-01T03:04:05.678Z'), new Date('2026-01-02T03:04:05.678Z')];
+  await forsta.sparaStadat(igar);
+  await forsta.sparaStadat(nu);
+  assert.deepEqual((await readdir(rot)).sort(), ['arbetare', 'jobb', 'stadad'], 'inget halvt ligger kvar');
+  await forsta.slapp();
+  const mappar = await oppna(t, rot);
+  assert.deepEqual(await mappar.senastStadat(), nu);
+
+  const hel = nu.toISOString();
+  for (const text of ['', 'igår', hel.slice(0, 10), hel.slice(0, -1), `${hel}\n`, '2026-13-01T00:00:00.000Z', '0']) {
+    await writeFile(join(rot, 'stadad'), text);
+    assert.equal(await mappar.senastStadat(), null, JSON.stringify(text));
+  }
+});
+
+test('en tidpunkt som inte går att skriva ger lagring utan sökväg, och den gamla står kvar', async (t) => {
+  const { rot } = await plats(t);
+  const gammal = await oppnaMappar(rot);
+  const nu = new Date('2026-01-01T03:04:05.678Z');
+  await gammal.sparaStadat(nu);
+  await gammal.slapp();
+  const mappar = await oppna(t, rot);
+  await assert.rejects(gammal.sparaStadat(new Date()), arStopp('lagring', true), 'efter slapp kan mappen vara en annan process');
+  // En mapp med samma namn som den nya filen: skrivningen faller innan den gamla är rörd.
+  await mkdir(join(rot, 'stadad-ny'));
+  await assert.rejects(mappar.sparaStadat(new Date()), arStopp('lagring', true));
+  assert.deepEqual(await mappar.senastStadat(), nu);
+});
+
 test('försvinner jobb/ går det inte att läsa att mappen är tom', async (t) => {
   const { rot, jobb } = await plats(t);
   const mappar = await oppna(t, rot);

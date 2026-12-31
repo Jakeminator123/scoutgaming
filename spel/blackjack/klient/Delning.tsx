@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import type { Bordsbild, Rutbild } from './bordsvy.ts';
 import { kortBelopp } from './Mer.tsx';
 import type { Utfall } from './regler.ts';
-import { rutnummer } from './skarm.ts';
+import { rutnummer, valorerna } from './skarm.ts';
 import type { Bordstexter } from './texter.ts';
 
 export const UTFALLET: Readonly<Record<Utfall, { tecken: string; farg: string }>> = {
@@ -15,19 +15,22 @@ export function Utfallsord({ utfall, ord, className }: { utfall: Utfall; ord: Bo
 }
 
 /**
- * Den delade rutans händer på telefon, ovanför den stora handen: numret, summan och utfallet i ord. Ordningen är
+ * Den delade rutans händer på telefon, ovanför den stora handen: numret, valörerna, summan och utfallet i ord. Ordningen är
  * numrets, som på dator. Den i tur är märkt: servern spelar det högsta numret först. Utfallets rad finns hela tiden, så att inget flyttar sig när det kommer.
+ * Den stora handen byts i samma stund som en hands sista kort syns, och här går kortet att läsa också efter bytet.
  */
 export function Delning({ ruta, ord }: { ruta: Rutbild; ord: Bordstexter }): ReactElement | null {
   if (ruta.hander.length < 2) return null;
   return (
     <ol data-delning aria-label={ruta.agare === 'jag' ? ord.delning.mina : rutnummer(ruta.ruta, ord)} className="flex flex-wrap justify-center gap-1">
-      {ruta.hander.toReversed().map(({ handNr, summa, iTur, utfall }) => (
+      {ruta.hander.toReversed().map(({ handNr, kort, summa, iTur, utfall }) => (
         <li
           key={handNr} data-hand={handNr} aria-current={iTur || undefined}
           className={klassnamn('grid min-w-[58px] justify-items-center rounded-md border border-svag bg-bakgrund px-1 text-2xs text-skrift', iTur && 'border-accent text-accent')}
         >
           <span>{ord.delning.hand(handNr)}</span>
+          <span aria-hidden className="min-h-[1lh] font-tal tracking-tighter">{valorerna({ kort })}</span>
+          <span className="sr-only">{kort.map(({ kort: k }) => (k ? ord.kort.namn(k) : ord.kort.vant)).join(', ')}</span>
           <span data-summa className="min-h-[1lh] font-tal text-sm leading-tight font-semibold">{summa}</span>
           <span className={klassnamn('min-h-[1lh]', utfall && UTFALLET[utfall].farg)}>{utfall ? <Utfallsord utfall={utfall} ord={ord} /> : null}</span>
         </li>

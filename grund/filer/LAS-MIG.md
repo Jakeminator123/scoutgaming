@@ -82,6 +82,7 @@ for (const fil of await kvarAttRadera(pool)) {
 }
 ```
 
+- **Steg 2 och 3 görs av städningen i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#städningen),** en gång per dygn, tillsammans med de föräldralösa filerna. Den som begär bort en fil gör inget mer.
 - **Används** betyder att en låst scenversion pekar på filen, hos vilket bolag som helst, också i en gammal version och i en återkallad eller pensionerad scen. Svaret kommer ur vyn `studio.locked_scene_assets` (databasfil `066`), som bara rollen `studio` läser.
 - Ett utkast räknas inte, inte heller en bakgrund som ingen låst scen har eller en rörelse eller ett klipp som är bortvalt. Underlag, som dockans original, räknas inte för sin egen skull.
 - **En fil som är både underlag och del av en låst scen används.** Sök aldrig i `studio.scene_files` efter det: den säger vad en spelare får se, och döljer en sådan fil. Återanvänd ändå aldrig en scens fil som underlag, för då försvinner den ur scenen. Behövs den läggs den in som en egen fil.

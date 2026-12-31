@@ -336,6 +336,16 @@ test('bryts svaret efter att kontot skapats står det att det kan vara skapat, i
   assert.equal(alla.length, 2);
   assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
 
+  // Efter en omladdning minns sidan inte försöket. Vägen till inloggningen står kvar, nu vid namnet.
+  await sida.reload();
+  await knappen.and(sida.locator(':enabled')).waitFor();
+  await fyllRegistreringen(sida, 'bruten.prov', SVENSKA);
+  await knappen.click();
+  assert.match(await enRad(besked), /Namnet är upptaget\. .*Prova att logga in\./);
+  assert.equal(await sida.getByText('Välj ett annat').count(), 0);
+  assert.equal(alla.length, 3);
+  assert.deepEqual(await raknaAllt(pool), medEnTill(fore));
+
   await besked.getByRole('link', { name: 'Logga in' }).click();
   await framme(sida, `/logga-in?${new URLSearchParams({ till: lobbyn })}`);
   // Den som ändå är ny kommer till samma registrering, hos samma bolag.
@@ -372,7 +382,7 @@ test('registreringen ryms på 320 och 390 punkter och med dubbel textstorlek, oc
   await ryms('formuläret');
   await fyllRegistreringen(sida, extra('spelare'), SVENSKA);
   await knappen.click();
-  await sida.getByText('Namnet är upptaget. Välj ett annat.').waitFor();
+  await sida.getByText('Namnet är upptaget. Är kontot redan ditt? Prova att logga in.').waitFor();
   // Den som använder skärmläsare hamnar i fältet som ska ändras.
   await sida.getByLabel(SVENSKA.namn, { exact: true }).and(sida.locator(':focus')).waitFor();
   await ryms('felet');

@@ -167,6 +167,24 @@ test('sju på rad ryms från 376 px, och fyra och tre på den smalaste telefonen
   assert.ok(RUTMITT > MINSTA_RUTA);
 });
 
+test('raden med delade händer visar valörerna, och ryms med två rader insatser och den stora handen i samma höjd', () => {
+  const [bordet, raden] = [lasFilen('PlattBord.tsx'), lasFilen('Delning.tsx')];
+  assert.match(raden, /<span aria-hidden className="min-h-\[1lh\] [^"]*">\{valorerna\(\{ kort \}\)\}<\/span>/);
+  const [, hojd, kort] = / min-h-\[(\d+)px\] flex-col items-center gap-1\.5 [^\n]*delad && '\[--kort:(\d+)px\]'/.exec(bordet) ?? [];
+  // Numret, valörerna och utfallet i 11 px, summan i 13 px och ramen. Sedan två mellanrum och korten.
+  // Insatsen, sidoinsatserna och försäkringen tar två rader på en telefon.
+  const inne = 3 * 11 * 1.4 + 13 * 1.25 + 2 + 2 * 13 * 1.5 + 2 * 6 + Number(kort) * KORTHOJD;
+  assert.ok(inne <= Number(hojd), `${inne} px i ${hojd} px`);
+});
+
+test('raden ovanför bordet har plats för två rader på telefon, så att bordet ligger still när det blir fullt', () => {
+  assert.match(lasFilen('Spelbord.tsx'), new RegExp(`<div className="flex min-h-\\[2lh\\] [^"]* text-lg min-\\[${TELEFON + 1}px\\]:min-h-11">\\s*<output `));
+});
+
+test('inget i Fler val ligger fast över valen: dialogens fasta knappar är högre än luften den lämnar för fokus', () => {
+  assert.doesNotMatch(lasFilen('Mer.tsx'), /\sknappar=\{/);
+});
+
 test('klasserna har samma tal som matt.ts, och inga andra brytpunkter', () => {
   const [bordet, sidan, kortet, markerna] = ['PlattBord.tsx', 'Spelbord.tsx', 'Kortbild.tsx', 'Mer.tsx'].map(lasFilen) as [string, string, string, string];
   const villkor = new Set([bordet, sidan, markerna, ...['Konsol.tsx', 'Forsakring.tsx', 'Delning.tsx'].map(lasFilen)].join('').match(/(?:(?:min|max)-\[\d+px\]|(?<![\w-])(?:sm|md|lg|xl|2xl)|max-(?:sm|md|lg|xl)):/g));

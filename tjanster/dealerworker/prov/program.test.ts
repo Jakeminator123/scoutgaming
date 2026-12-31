@@ -1,17 +1,21 @@
 // Hela programmet som egen process mot riktig PostgreSQL: dödad mitt i ett jobb, stoppad, kraschad och nekad.
 import assert from 'node:assert/strict';
 import { type ChildProcess, fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
-import type { Databaspool } from '@scout/grund-databas';
-import { nyProvdatabas, type Provdatabas } from '@scout/prov-databas';
+import { type Databaspool, transaktion } from '@scout/grund-databas';
+import { begarRadering, registreraFil } from '@scout/grund-filer';
+import { filsokvag } from '@scout/grund-filer/format';
+import { skapaLokalKlient } from '@scout/grund-filer/lokal';
+import { nyProvdatabas, provadress, type Provdatabas } from '@scout/prov-databas';
 import { TIDER } from '../forsok.ts';
-import { kravKlocka, LANGSTA_SVAR } from '../program.ts';
+import { farStada, kravKlocka, LANGSTA_SVAR } from '../program.ts';
 import { jobbraden, koaJobb, laggInUnderlag, mapprader } from './hjalp.ts';
 
 /** Lång, för datorn kör ofta flera sviter samtidigt. */
@@ -21,9 +25,17 @@ const LANGT_JOBB = { vantaMs: 3_600_000 };
 
 /**
  * Provet styr processen genom kanalen: ett fel som ingen fångar, eller SIGTERM. Windows har inga signaler, så där skickas
- * händelsen. PROVETS_KLOCKA ställer processens klocka så många millisekunder fel.
+ * händelsen. PROVETS_KLOCKA ställer processens klocka så många millisekunder fel. Med PROVETS_VARD leder varje värdnamn till den
+ * egna datorn, så att databasen kan heta som en i molnet.
  */
-const STYRNING = `data:text/javascript,process.on('message', ({ krasch }) => {
+const STYRNING = `data:text/javascript,import dns from 'node:dns';
+import tls from 'node:tls';
+if (process.env.PROVETS_VARD) {
+  const sla = dns.lookup;
+  dns.lookup = (namn, val, svar) => sla('127.0.0.1', val, svar);
+  tls.checkServerIdentity = () => undefined;
+}
+process.on('message', ({ krasch }) => {
   if (krasch) setTimeout(() => { throw new Error(krasch); });
   else if (process.platform === 'win32') process.emit('SIGTERM');
   else process.kill(process.pid, 'SIGTERM');
@@ -37,7 +49,7 @@ if (fel) {
   };
 }`;
 
-type Rad = { handelse: string; jobb?: string; kod?: string; lage?: string };
+type Rad = { handelse: string; jobb?: string; kod?: string; lage?: string; antal?: number };
 type Korning = {
   barn: ChildProcess;
   rader: Rad[];
@@ -50,7 +62,7 @@ type Korning = {
   slutkod(): Promise<number | null>;
   klar: boolean;
 };
-type Varld = { databas: Provdatabas; admin: Databaspool; studio: Databaspool; mapp: string; starta(andrat?: Record<string, string | undefined>): Korning };
+type Varld = { databas: Provdatabas; admin: Databaspool; studio: Databaspool; mapp: string; filmapp: string; starta(andrat?: Record<string, string | undefined>): Korning };
 
 async function vantaTills(sant: () => boolean | Promise<boolean>, vad: string): Promise<void> {
   for (const slut = Date.now() + LANGST; !(await sant()); await vila(25)) assert.ok(Date.now() < slut, `${vad} kom aldrig`);
@@ -117,7 +129,7 @@ async function varld(t: TestContext): Promise<Varld> {
     barnen.push(korning);
     return korning;
   };
-  return { databas, admin: databas.admin, studio: databas.som('studio'), mapp: join(rot, 'arbete', 'jobb'), starta };
+  return { databas, admin: databas.admin, studio: databas.som('studio'), mapp: join(rot, 'arbete', 'jobb'), filmapp: join(rot, 'filer'), starta };
 }
 
 /** Köar ett jobb och väntar tills det har skrivit sin fil och står mitt i arbetet. */
@@ -126,6 +138,28 @@ async function mittIJobbet({ studio, mapp }: Varld, korning: Korning, nr: number
   await korning.tills('mapp_oppnad', id);
   await vantaTills(() => readdirSync(join(mapp, id), { recursive: true }).length === 2, 'filen');
   return id;
+}
+
+/** En fil på disken och i registret, begärd bort. Svaret är id:t och platsen på disken. */
+async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' | 'public'): Promise<{ id: string; plats: string }> {
+  const id = `00000000-0000-4000-8000-000000000${nr}`;
+  const innehall = Buffer.from(`fil ${nr}`);
+  const sha256 = createHash('sha256').update(innehall).digest('hex');
+  const contentType = 'image/webp';
+  const path = filsokvag('bakgrunder', id, sha256, contentType);
+  const access = store === 'public' ? 'public' : 'private';
+  await skapaLokalKlient(filmapp).put(path, innehall, { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(LANGST) });
+  await transaktion(studio, (tx) => registreraFil(tx, { id, slag: 'bakgrunder', store, path, sha256, bytes: innehall.length, contentType, personId: null }));
+  await transaktion(studio, (tx) => begarRadering(tx, { ids: [id] }));
+  const plats = join(filmapp, access, path);
+  assert.ok(existsSync(plats));
+  return { id, plats };
+}
+
+/** Väntar tills kön har stått tom ett tag: jobbet får hämtas först en stund efter starten. Då har städningen haft sin tur. */
+async function efterTomKo({ studio }: Varld, korning: Korning, nr: number): Promise<void> {
+  await korning.tills('startad');
+  await korning.tills('mapp_tom', await koaJobb(studio, nr, { nu: new Date(Date.now() + 1_500) }));
 }
 
 test('dödad mitt i jobbet: nästa start tömmer mappen och svarar för den innan den hämtar något', async (t) => {
@@ -144,7 +178,9 @@ test('dödad mitt i jobbet: nästa start tömmer mappen och svarar för den inna
   const nasta = await koaJobb(v.studio, 102);
   const andra = v.starta();
   await andra.tills('mapp_tom', nasta);
-  assert.deepEqual(andra.rader.map(({ handelse, jobb }) => [handelse, jobb]), [
+  // Städningen kommer när kön är tom, och när det är hör inte hit.
+  const jobbens = andra.rader.filter(({ handelse }) => handelse !== 'stadning_klar');
+  assert.deepEqual(jobbens.map(({ handelse, jobb }) => [handelse, jobb]), [
     ['startad', undefined], ['mapp_tom', dodat], ['jobb_hamtat', nasta], ['mapp_oppnad', nasta], ['jobb_klart', nasta], ['mapp_tom', nasta],
   ]);
   assert.deepEqual(readdirSync(v.mapp), []);
@@ -189,6 +225,47 @@ test('ett fel som ingen fångade räknar försöket, tömmer mappen och slutar m
   const { lage, forsok, fel } = await jobbraden(v.admin, id);
   assert.deepEqual({ lage, forsok, fel }, { lage: 'queued', forsok: 1, fel: 'okant' });
   assert.deepEqual(readdirSync(v.mapp), []);
+});
+
+test('en begärd fil i vart lager försvinner från disken, och en omstart samma dygn städar inte igen', async (t) => {
+  const v = await varld(t);
+  const borta = async (id: string): Promise<boolean> =>
+    (await v.admin.query('SELECT 1 FROM studio.assets WHERE id = $1 AND deleted_at IS NOT NULL', [id])).rows.length === 1;
+  const filer = [await begardFil(v, 901, 'blob'), await begardFil(v, 902, 'public')];
+  const forsta = v.starta();
+  await forsta.tills('stadning_klar');
+  for (const { id, plats } of filer) assert.deepEqual([existsSync(plats), await borta(id)], [false, true]);
+  assert.deepEqual(forsta.rader.filter(({ handelse }) => handelse.startsWith('stadning')).map(({ handelse, antal }) => [handelse, antal]), [['stadning_klar', 2]]);
+  forsta.barn.disconnect();
+  assert.equal(await forsta.slutkod(), 0);
+
+  const sen = await begardFil(v, 903, 'blob');
+  const kvar = async (korning: Korning, stadningen: string[]): Promise<void> => {
+    assert.deepEqual(korning.rader.map(({ handelse }) => handelse).filter((handelse) => handelse.startsWith('stadning')), stadningen);
+    assert.deepEqual([existsSync(sen.plats), await borta(sen.id)], [true, false]);
+    korning.barn.disconnect();
+    assert.equal(await korning.slutkod(), 0);
+  };
+  const andra = v.starta();
+  await efterTomKo(v, andra, 141);
+  await kvar(andra, []);
+
+  // En ny mapp har aldrig städat. Här är det bara databasens värd som hindrar.
+  const adress = new URL(v.databas.adress('dealerworker'));
+  adress.hostname = 'db.example.test';
+  const annanVard = v.starta({
+    DEALERWORKER_DATABAS_URL: adress.href, DEALERWORKER_MAPP: join(v.mapp, '../../annan'), PROVETS_VARD: adress.hostname,
+  });
+  await efterTomKo(v, annanVard, 142);
+  await kvar(annanVard, ['stadning_avstangd']);
+});
+
+test('bara en databas på den egna datorn städas', () => {
+  const adress = (vard: string): string => provadress(`postgresql://${vard}/prov?sslmode=verify-full`, 'dealerworker');
+  for (const vard of ['localhost', 'localhost:5433', '127.0.0.1', '[::1]']) assert.equal(farStada(adress(vard)), true, vard);
+  for (const vard of ['db.example.test', 'localhost.example.test', 'xlocalhost', '127.0.0.1.example.test', '127.0.0.2', '192.0.2.1', '[::2]']) {
+    assert.equal(farStada(adress(vard)), false, vard);
+  }
 });
 
 test('fel roll, en variabel som saknas, en klocka som går fel och en mapp som inte går att skriva i nekar starten med 1, och inget jobb hämtas', async (t) => {
