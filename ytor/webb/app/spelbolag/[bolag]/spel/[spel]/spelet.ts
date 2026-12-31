@@ -42,6 +42,7 @@ export async function lasSpeletssida(p: Bolagslage): Promise<Speletssida | null>
         bakgrunder: kvarvalen(eget, backgroundId, valen.bakgrunder.some(({ id }) => id === backgroundId)),
         bord: kvarvalen(eget, tableDesignId, valen.bord.some(({ bord }) => bord.id === tableDesignId)),
       },
+      sparat: { bakgrund: backgroundId, bord: tableDesignId },
     },
     nu: {
       scen: dealern.scen,

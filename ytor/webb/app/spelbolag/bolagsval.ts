@@ -7,7 +7,10 @@ export const bolagetsAdress = (slug: string): string => `/spelbolag/${slug}`;
 /** Era spel med beskedet om spelet som just lades ut. Sidan visar bara ett spel som den själv har läst. */
 export const utlagtAdress = (slug: string, spel: string): string => `${bolagetsAdress(slug)}?${new URLSearchParams({ utlagt: spel })}`;
 
-/** Dealerns egen bakgrund eller eget bord i Ändra spel, när sidan inte vet vilket det är. Skickas som null, aldrig som det står. */
+/**
+ * Dealerns egen bakgrund eller eget bord i Ändra spel, när sidan inte vet vilket det är eller när spelet har sparat samma som ett
+ * eget val. Skickas som null, aldrig som det står.
+ */
 export const EGET = 'eget';
 
 /** Ändra spel. spel är spelets adress, aldrig ett id. */
