@@ -34,7 +34,8 @@ export default oppenSida('/[bolag]', async ({ delar: { bolag: slug = '' }, sprak
   const [svar, spelare] = await Promise.all([las(slug, bord), lasSpelaren(huvuden)]);
   if (svar.lage === 'saknas') notFound();
   if (svar.lage !== 'klar') {
-    return <Lobbybesked slag={svar.lage} sprak={sprak} spelare={spelare} tillbaka={egenvag(slug, bord ?? undefined)} />;
+    // Bolaget gick inte att läsa. Ledet ur adressen håller spelaren kvar hos sitt bolag, också efter Logga ut.
+    return <Lobbybesked slag={svar.lage} sprak={sprak} spelare={spelare} tillbaka={egenvag(slug, bord ?? undefined)} egen={slug} />;
   }
 
   const ord = lobby[sprak];

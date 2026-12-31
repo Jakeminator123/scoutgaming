@@ -1,0 +1,96 @@
+{
+  "uppdrag": "Tre fynd i spelserverns kanal från en utomstående granskning: B05, K04 och B07. Två är rättade. Det tredje, K04, var redan rättat och har fått prov som visar det",
+  "atgardade": [
+    {
+      "id": "B05",
+      "allvar": "4 av 5",
+      "fyndet": "Täta notiser fryser bilden. I tjanster/spelserver/kanal/bordskanal.ts kastade lasTillsKlart det lästa paret varje gång en notis hade kommit under läsningen. Kom notiserna tätare än en läsning tar fick lyssnaren aldrig ett läge",
+      "fanns_kvar": "Ja. De två nya proven föll på koden före rättningen: ingen ram kom efter den första läsningen, och anslutningen stängdes aldrig med 1011 fast presentationen aldrig kom ikapp",
+      "hur": [
+        "Ett läst par som går att skicka skickas alltid. Kom en notis under läsningen läser slingan om direkt efteråt, som förut",
+        "Går paret inte att skicka börjar väntan på samma version, också när en notis kom under läsningen. Förut började de tio sekunderna aldrig gå under täta notiser",
+        "Loggens utfall omlast finns inte längre. En läsning är skickad, vantar eller ett fel"
+      ],
+      "provet": [
+        "bordskanal.test.ts, täta notiser fryser inte bilden: 25 läsningar på en halv sekund var, med en notis mitt i varje. Varje läsning ger sin ram, i ordning",
+        "bordskanal.test.ts, täta notiser håller inte väntan på paret vid liv: en presentation som aldrig kommer ikapp stänger med 1011 efter tio sekunder",
+        "bordskanal.test.ts, 158: notiser under en läsning ger en ny läsning efter den, och det lästa skickas ändå"
+      ],
+      "mutationer": [
+        "Det lästa kastas igen när en notis kom under läsningen: de tre proven ovan faller",
+        "Väntan på paret börjar inte när en notis kom under läsningen: provet av de tio sekunderna faller"
+      ]
+    },
+    {
+      "id": "B07",
+      "allvar": "3 av 5",
+      "fyndet": "Saldot är ett för alla bord, men en server säger bara till sina egna lyssnare. Sparade en annan server spelarens insats vid ett annat bord stod det gamla disponibla saldot kvar vid det första bordet, tills något hände där",
+      "fanns_kvar": "Ja. Provet med två tjänster över samma lager föll på koden före rättningen: saldot vid det första bordet ändrades aldrig",
+      "hur": [
+        "Varvet läser redan varje bords version. När ett bord har en ny version säger tjänsten till lyssnarna vid alla andra bord, annatBordAndrat i bordskanalen",
+        "Varje sådan anslutning frågar efter sitt eget disponibla saldo, genom lagrets egen läsning available, den som läget läser. Är det ett annat än i den senast skickade ramen läses läget om, med tillträdet prövat som vid varje läsning. Annars skickas ingenting",
+        "En fråga i taget och högst en på två sekunder för varje anslutning. Före den första ramen och medan en läsning pågår väntar frågan till efter pausen. Ett fel i frågan stänger ingenting, och frågan ställs igen",
+        "Gränsen: ett varv, 250 ms, högst två sekunder till och en läsning",
+        "Ingen databasfil, ingen ny fråga i SQL, inget nytt beroende. Inget som bokförs, reserveras eller hashas är ändrat. grund/planbok och grund/spelbord är orörda"
+      ],
+      "provet": [
+        "kommandotjanst.test.ts, en insats vid ett bord i en annan server: två tjänster över samma lager. Spelaren lyssnar vid ett bord i den ena och satsar 2 500 vid ett annat genom den andra. Efter varvet visar det första bordet saldot minus 2 500. Den andra spelarens lyssnare får ingen ram",
+        "overlapp.test.ts, en insats vid ett annat bord, sparad av den andra servern: samma sak med två riktiga servrar mot PostgreSQL, inom sex sekunder på en lastad dator. Den andra spelaren får ingen ram",
+        "bordskanal.test.ts, ett annat bord har ändrats: bara lyssnare vid andra bord frågar, högst en fråga på två sekunder, omläsning bara vid ett annat saldo, ett fel stänger ingenting, och en pågående läsning väntas in",
+        "bordskanal.test.ts, före den första ramen finns inget saldo att jämföra med",
+        "tjanst.test.ts: en ny version säger till lyssnarna vid andra bord, en upprepad observation gör det inte, och frågan om saldot nekas när tjänsten är stängd"
+      ],
+      "mutationer": [
+        "Varvet säger inte till: provet i kommandotjanst.test.ts och provet i tjanst.test.ts faller",
+        "Varje observation räknas som en ny version: provet i tjanst.test.ts faller",
+        "Ett annat saldo läser inte om: tre prov faller, två i bordskanal.test.ts och det i kommandotjanst.test.ts",
+        "Ingen paus mellan två frågor: provet av de två sekunderna faller",
+        "Frågan väntar varken på den första ramen eller på en pågående läsning: två prov i bordskanal.test.ts faller",
+        "Bordets egna lyssnare frågar också: två prov i bordskanal.test.ts faller",
+        "Ett fel i frågan glöms: provet i bordskanal.test.ts faller"
+      ],
+      "inte_provat_med_mutation": "Provet i overlapp.test.ts går mot databasen och kördes en gång, på den rättade koden. Samma regel fälls av provet med två tjänster över samma lager"
+    }
+  ],
+  "redan_rattat": [
+    {
+      "id": "K04",
+      "allvar": "2 av 5",
+      "fyndet": "Ett nej från kommandots väg saknade en kod ur kontraktet: 423 upptaget och 409 konflikt när sessionen lästes",
+      "fanns_kvar": "Nej. Det rättades i commit 968dcd6b4, Nystart etapp 4: steg 7, klockan vid tyst databas och koder ur kontraktet. rutter.ts läser sessionen genom kommandokanal, som gör varje fel i frågan till 503 bordet_otillgangligt",
+      "bevis": [
+        "Det nya provet i kommando.test.ts, vad tjänsten och sessionsläsningen än kastar, går på koden som den var: ingen rad utanför proven är ändrad för K04",
+        "Provet kastar var och en av kontonas fjorton koder, lagringens nio, tio av databasens egna koder, fel med en egen kod och status 409, 422, 423, 429 och 500, och fel utan kod. Det kastar dem både ur tjänsten och ur frågan om sessionen. Varje svar är exakt kod och begaran, koden står i kontraktet med just svarets status, och inget svar bär Retry-After",
+        "Hjälpen nekas i kommando.test.ts och i http.test.ts kräver nu detsamma av varje nej i de två filerna: 404 saknas, 405 fel_metod, 403 nekad, 401 ej_inloggad, 400 felformad, 413 for_stor, 415 fel_typ, 503 avbruten, inte_igang, bordet_vilar och bordet_otillgangligt, tillträdets fyra skäl och bordets egna koder",
+        "Tagen ur bruk faller proven: utan kommandokanal i rutter.ts faller två prov, och utan översättningen i kanal/kommando.ts faller tolv av arton"
+      ],
+      "genomgangen": [
+        "kanal/http.ts: en väg som inte går att bygga är 404 saknas, och ett verk som ändå kastar 503 bordet_otillgangligt",
+        "Kontonas skyddad: nekad, saknas, felformad, fel_metod, ej_inloggad och lagring. Alla sex står i kontraktet med samma status",
+        "kanal/kommando.ts: fel_metod, saknas, felformad, nekad, fel_typ, for_stor och avbruten. Allt annat går genom oversatt, som bara släpper fram en kod ur kontraktets tabell och tar statusen därifrån",
+        "kanal/tjanst.ts: inte_igang, bordet_vilar, felformad, tillträdets skäl och bordets koder. Efter commit alltid 503 bordet_otillgangligt",
+        "Kontraktet behövde ingen ny kod. spel/blackjack/kontrakt/kommandon.ts och klientens kommandon.ts är orörda, och det finns ingen egen commit för kontraktet"
+      ]
+    }
+  ],
+  "inte_rattat": [
+    "Ingressens eget nej, 421 eller 405, har ingen kropp och därmed ingen kod. Det kommer före rutten och är med flit lika för en väg som finns och en som inte finns, se grund/ingress/LAS-MIG.md. Klienten räknar ett svar utan kod som osäkert och frågar igen med samma commandId, så inget kommando går förlorat eller dubbelt. En kod där kräver status 421 i kontraktet och en ändrad regel i grund/ingress. Det är inte gjort. Samma gäller 426 på bordets väg utan handslag och Nodes egna svar på ett anrop som inte är HTTP",
+    "B07 är rättat med en fråga, inte med en händelse. En notis från plånboken när ett saldo ändras hade gett samma sak utan frågor, men kräver en databasfil och rör bokföringens transaktion. Det är ett förslag till ledaren, som delar ut numret. Inget av det är byggt",
+    "me.pausedUntil vid ett bord där spelaren bara tittar kan stå kvar på samma sätt när pausen sparades av en annan server. Det hör inte till fyndet och är inte ändrat"
+  ],
+  "till_slutkontrollen": [
+    "Kostnaden för B07: medan andra bord ändras ställer varje öppen anslutning högst en fråga på två sekunder om sitt saldo. Med 128 anslutningar är det högst 64 frågor i sekunden, var och en en läsning av en spelares rad. Ett stilla hus kostar ingenting",
+    "Grenen utgår från d46a92797. Main har sedan fått två merger. De rör tjanster/spelserver/LAS-MIG.md i ett annat avsnitt och ingen fil under kanal/. Grenen är inte uppdaterad mot dem",
+    "Ändrat utanför proven: kanal/bordskanal.ts, kanal/tjanst.ts och LAS-MIG.md i tjanster/spelserver. Inget i package.json, granser.json eller package-lock.json"
+  ],
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0",
+    "node --test på de femton provfilerna utan databas i tjanster/spelserver/prov: kod 0, 184 prov",
+    "node prov/databas/kor.ts tjanster/spelserver, en gång: kod 0, 282 prov i 27 filer, 79 sekunder. Inget prov behövde köras om",
+    "node verktyg/prov.ts tjanster/spelserver kördes inte: den startar mappens databasprov utan databasen. Körningen ovan går igenom samma filer",
+    "Mutationerna: elva stycken, en regel i taget i arbetskopian, med node --test på de berörda filerna utan databas. Filen lades tillbaka efter varje och jämfördes byte för byte",
+    "Före rättningen: de två proven av täta notiser och provet med två tjänster föll på den orörda koden",
+    "Inte kört: npm run kontroll, npm run bygg, npm run prov och databasproven i andra mappar. Kontraktet och dörrarna som andra mappar läser är orörda, så deras prov är inte körda"
+  ],
+  "commitar": "En commit, den som bär den här filen"
+}

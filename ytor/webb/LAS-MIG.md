@@ -6,7 +6,7 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 |---|---|
 | `app/` | Sidorna. De ritar bara |
 | `sidor.ts` | Enda listan över sidor: adress, sökfrågor och vem som får se dem |
-| `adress.ts` | Känner igen en adress mot listan och bygger om den, med bara sidans egna sökfrågor. Ren kod |
+| `adress.ts` | Känner igen en adress mot listan och bygger om den, med bara sidans egna sökfrågor. `egnaFragor` stryker en fråga som står två gånger, och `allaFragor` behåller varje värde. Ren kod |
 | `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem. `inloggade` säger på vilka ytor besökaren redan är inne |
 | `studion.ts` | Var studion finns, och om den är öppen. Ren kod |
 | `ursprung.ts` | Prövar en adress ur inställningarna. Ren kod |
@@ -47,8 +47,8 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 
 - **Menyn** räknas ur `sidor.ts` av `menyFor` i `delar/meny.ts`. En rad med `kommer` blir ordet *Kommer* i menyn. När sidan byggs räcker det att ta bort `kommer`. En ny huvudsida under `/chef` eller `/spelbolag/[bolag]` kräver också ett menyval, och `delar/prov/meny.test.ts` fäller den som glöms. En sida längre ner, som `/chef/bolag/<bolag>`, skickar in adressen till det menyval den hör till: `menyFor('chef', '/chef/bolag')`.
 - **`vem`** är personen hos Scout och bolaget hos ett spelbolag. Alla inbjudna heter likadant tills de kan byta namn. På telefon, stående och på tvären, står `vem` och `hoger` på en egen rad ovanför rubriken. De finns därför två gånger i sidans kod men syns bara en gång.
-- **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut. Efteråt visas startsidan. I ett bolags egen lobby är man kvar i lobbyn: `efterUtloggning` i `app/lobby/lobbyval.ts` räknar adressen ur bolaget som servern läste. Skicka aldrig in något ur begäran som `till`.
-- **`skicka`** i `delar/skicka.ts` är enda vägen till våra egna rutter från en knapp: ett försök per klick, och ett svar som inte går att läsa är aldrig lyckat. Meningen till felet kommer ur `texter/fel/`, en fil per del av kärnan: `felmening(bolagsfel)(nej)` väljer den egna meningen, annars kontots. En ny kod i `grund/` utan rad i `skicka.ts` och `texter/fel/` är ett typfel.
+- **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut. Efteråt visas startsidan. I ett bolags egen lobby är man kvar i lobbyn: `efterUtloggning` i `app/lobby/lobbyval.ts` räknar adressen ur bolaget som servern läste. Gick bolaget inte att läsa räknas den ur ledet i sidans egen adress, som prövas där: annars hamnar spelaren på Scouts startsida. Skicka aldrig in något annat ur begäran som `till`.
+- **`skicka`** i `delar/skicka.ts` är enda vägen till våra egna rutter från en knapp: ett försök per klick, och ett svar som inte går att läsa är aldrig lyckat. Tidsgränsen är skriven där med `AbortController`: `AbortSignal.timeout` saknas i äldre webbläsare, och då gick inget anrop iväg. Meningen till felet kommer ur `texter/fel/`, en fil per del av kärnan: `felmening(bolagsfel)(nej)` väljer den egna meningen, annars kontots. En ny kod i `grund/` utan rad i `skicka.ts` och `texter/fel/` är ett typfel.
 
 **Vem som kommer vart**
 
@@ -70,6 +70,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 
 - **Bolaget tas ur adressen, aldrig ur ett fält.** `registreringsvag` i `app/logga-in/registrera/vag.ts` bildar länken ur lobbyns egen adress: `/<bolag>` ger det bolaget, och `/lobby` ger Scout, som får spela hos alla. Från andra sidor visas ingen länk. Bolaget går inte att byta efteråt, så sidan säger alltid var kontot gäller.
 - **Ett okänt, pausat eller felskrivet bolag ger ett nej utan formulär.** Det blir aldrig ett konto hos Scout i stället. Sidan och rutten slår upp bolaget med samma `bolaget.ts`. Svarar inte databasen visar sidan *Nya konton är stängda*, och loggen får bara en kod.
+- **Står `bolag` två gånger i adressen är det också ett nej,** vare sig värdena är lika eller olika. `bolaget.ts` tar därför alla värden: sidan ger `alla.getAll('bolag')` och rutten `sok.getAll('bolag')`. Sidans `sok` har redan strukit en dubbel fråga, och ser då ut som en adress utan bolag. Bara en adress helt utan `bolag` är Scout.
 - `skicka.ts` prövar serverns regler före anropet och skickar en gång. Vid ett oklart svar (`okant` och `lagring`) kan kontot vara skapat: då visas en länk till inloggningen, och inget nytt försök görs. Trycker spelaren igen och namnet är upptaget visas samma besked, aldrig *Välj ett annat*: då hade det blivit två konton.
 - Startkrediten sätts av databasen. Den finns varken i begäran, i rutten eller på sidan.
 

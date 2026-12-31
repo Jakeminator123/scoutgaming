@@ -20,6 +20,8 @@ const SALDO = 100_000;
 const PAFYLLNING = 100_000;
 /** Så snart ska det som en server har sparat synas hos den andras lyssnare. */
 const GRANS_MS = 2_000;
+/** Saldot vid ett annat bord: ett varv, högst två sekunder mellan två frågor och en läsning. Resten är för en lastad dator. */
+const SALDOGRANS_MS = 6_000;
 
 type Falt = Record<string, unknown>;
 type Ram = Readonly<{ snapshot: Bordslage; presentation: Presentation | null }>;
@@ -29,10 +31,10 @@ const OMSTART = { kod: 1012, skal: 'omstart' };
 const ramarna = ({ ramar }: Provanslutning): readonly Ram[] => ramar as readonly Ram[];
 const senaste = (anslutning: Provanslutning): Ram => ramarna(anslutning).at(-1)!;
 
-/** En spelare. Servern väljs för varje kommando, och ett eget commandId används för ett omförsök. */
-function spelare({ cookie }: Huvuden) {
+/** En spelare vid ett bord. Servern väljs för varje kommando, och ett eget commandId används för ett omförsök. */
+function spelare({ cookie }: Huvuden, bord: string = BORDET) {
   const fraga = (server: Provserver, op: string, falt: Falt = {}, commandId: string = randomUUID()): Promise<Provsvar> =>
-    server.fraga(`/api/shared-room/${BORDET}/command`, { huvuden: { cookie }, kropp: { op, commandId, ...falt } });
+    server.fraga(`/api/shared-room/${bord}/command`, { huvuden: { cookie }, kropp: { op, commandId, ...falt } });
   return {
     fraga,
     async skicka(server: Provserver, op: string, falt?: Falt, commandId?: string): Promise<Kommandosvar> {
@@ -41,13 +43,13 @@ function spelare({ cookie }: Huvuden) {
       return svar.json() as Kommandosvar;
     },
     async lyssna(server: Provserver): Promise<Provanslutning> {
-      const anslutning = server.anslut(BORDET, { cookie });
+      const anslutning = server.anslut(bord, { cookie });
       await anslutning.ram(() => true);
       return anslutning;
     },
   };
 }
-const inloggad = async (bas: Provbas, vem: 'a1' | 'a2') => spelare({ cookie: (await provaktor(bas, vem)).huvuden.get('cookie')! });
+const inloggad = async (bas: Provbas, vem: 'a1' | 'a2', bord?: string) => spelare({ cookie: (await provaktor(bas, vem)).huvuden.get('cookie')! }, bord);
 const platsen = (nr: number, memberGen = 0, seatGen = 0): Falt => ({ memberGen, seats: [nr], seatGens: { [nr]: seatGen } });
 
 /** Serverns egen klocka. Provet kan flytta fram den, så att bara den ena servern ser att något är i tur. */
@@ -117,6 +119,38 @@ test('ett kommando i den ena servern syns hos den andras lyssnare inom två seku
   assert.equal(senaste(lyssnare[0]!).snapshot.me.available, SALDO + PAFYLLNING - 500);
   assert.equal((await raderna(bas, "SELECT id FROM play.ledger WHERE player_id = $1 AND kind = 'refill'", A1)).length, 1);
   for (const en of lyssnare) provaRamarna(en, 'båda servrarna');
+});
+
+// En server säger bara till sina egna lyssnare. Insatsen vid det andra bordet sparas av den andra servern, och saldot är ett
+// för alla bord. Förut stod det gamla saldot kvar vid det första bordet tills något hände där.
+test('en insats vid ett annat bord, sparad av den andra servern, syns i saldot vid spelarens första bord', async (t) => {
+  const bas = await nyBas(t);
+  const annat = randomUUID();
+  await bas.admin.query(
+    `INSERT INTO play.tables (id, operator_id, game_id, table_no, game_version, state)
+     SELECT $1, operator_id, game_id, 2, game_version, 'null'::json FROM play.tables WHERE id = $2`,
+    [annat, BORDET],
+  );
+  const [ett, tva, ettVidAnnat] = await Promise.all([inloggad(bas, 'a1'), inloggad(bas, 'a2'), inloggad(bas, 'a1', annat)]);
+  const [ena, andra] = [await startaSpelserver(t, bas), await startaSpelserver(t, bas)];
+  await ett.skicka(ena, 'join', platsen(0));
+  await tva.skicka(ena, 'join', platsen(1));
+  const lyssnare = [await ett.lyssna(ena), await tva.lyssna(ena)];
+  assert.deepEqual(lyssnare.map((en) => senaste(en).snapshot.me.available), [SALDO, SALDO]);
+  const fore = lyssnare.map(({ ramar }) => ramar.length);
+
+  const { windowId } = (await ettVidAnnat.skicka(andra, 'join', platsen(0))).snapshot;
+  const satsat = (await ettVidAnnat.skicka(andra, 'bet', { windowId, seat: 0, field: 'main', chip: 2_500 })).snapshot;
+  assert.deepEqual([satsat.roomId, satsat.me.available], [annat, SALDO - 2_500]);
+  await lyssnare[0]!.ram((ram) => (ram as Ram).snapshot.me.available === SALDO - 2_500, SALDOGRANS_MS);
+  const { snapshot } = senaste(lyssnare[0]!);
+  assert.deepEqual([snapshot.roomId, snapshot.me.seats, snapshot.bets[0]!.main], [BORDET, [0], 0], 'det första bordet är orört');
+
+  // Den andra spelarens saldo står kvar, så frågan kostar den lyssnaren ingen ram. Den förstas kostade en.
+  await vanta(700);
+  assert.deepEqual(lyssnare.map(({ ramar }, nr) => ramar.length - fore[nr]!), [1, 0]);
+  assert.equal(senaste(lyssnare[1]!).snapshot.me.available, SALDO);
+  for (const en of lyssnare) provaRamarna(en, 'ett annat bord');
 });
 
 test('två klockor vid samma bord: varje händelse gäller en gång, och böckerna har med den som inte fick något tillbaka (130)', async (t) => {

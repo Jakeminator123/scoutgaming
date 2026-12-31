@@ -72,6 +72,7 @@ function rigg(t: TestContext, val: Ingrepp = {}) {
     anslut: (_ws, { bordId }, id) => void anrop.push(['anslut', bordId, id]),
     sparat: (bordId) => void anrop.push(['sparat', bordId]),
     spelareAndrad: (spelare, { utom } = {}) => void anrop.push(['spelare', ...spelare, utom]),
+    annatBordAndrat: (bordId) => void anrop.push(['annat bord', bordId]),
     observerat: ({ bordId, version, presentationVer }) => void anrop.push(['observerat', bordId, version, presentationVer]),
     harLyssnare: (bordId) => bordId === BORD,
     antal: 0,
@@ -250,7 +251,7 @@ test('ett stopp under starten väntar in både starten och stoppet, och varje an
 // Klockans händelser och läsportarna ----------------------------------------------------------------------------------------------
 
 // Gammalt 234. Leveransen hör nu till körningen, och tjänsten hör den genom observationen.
-test('bordet läses om när varvet har levererat, spelarnas andra bord direkt, och svaret till klockan kommer genast', async (t) => {
+test('bordet läses om när varvet har levererat, spelarnas andra bord direkt, och en ny version säger till lyssnarna vid andra bord', async (t) => {
   const h = rigg(t);
   const { vidCommit, vidObservation, vidFel } = h.korningsval as Required<Korningsval>;
   const [ett, tva] = [spelaren().kontoId, ANNAT_BORD];
@@ -262,10 +263,19 @@ test('bordet läses om när varvet har levererat, spelarnas andra bord direkt, o
 
   assert.equal(vidCommit({ bordId: BORD, spelare: [ett, tva] }), undefined, 'aldrig ett löfte');
   assert.deepEqual(h.anrop, [['spelare', ett, tva, BORD]]);
-  assert.equal(vidObservation(sedd), undefined);
-  assert.deepEqual(h.anrop.slice(1), [['observerat', BORD, 7, 3], ['sparat', BORD]]);
+  assert.equal(vidObservation(sedd), undefined, 'aldrig ett löfte');
+  // Versionen är ny för tjänsten. Vem som sparade den vet den inte: det kan vara en annan server.
+  assert.deepEqual(h.anrop.slice(1), [['observerat', BORD, 7, 3], ['sparat', BORD], ['annat bord', BORD]]);
   vidObservation(sedd);
-  assert.deepEqual(h.anrop.slice(3), [['observerat', BORD, 7, 3]], 'utan en egen händelse räcker observationen');
+  assert.deepEqual(h.anrop.slice(4), [['observerat', BORD, 7, 3]], 'utan en egen händelse och utan en ny version räcker observationen');
+  // Varje bord räknas för sig, och en ny version av presentationen ensam är inget nytt saldo.
+  h.anrop.length = 0;
+  vidObservation({ ...sedd, presentationVer: 4 });
+  vidObservation({ ...sedd, bordId: ANNAT_BORD });
+  vidObservation({ ...sedd, version: 8, presentationVer: 4 });
+  assert.deepEqual(h.anrop, [
+    ['observerat', BORD, 7, 4], ['observerat', ANNAT_BORD, 7, 3], ['annat bord', ANNAT_BORD], ['observerat', BORD, 8, 4], ['annat bord', BORD],
+  ]);
 
   // Larmet bär felets kod, aldrig dess text.
   const databasfel = Object.assign(new Error(`saldot för ${ett}`), { code: '55P03' });
@@ -300,6 +310,8 @@ test('läsportarna frågar för bindningens bord och spelare, och stoppet avbryt
   await h.portar.galler(bindning, ALDRIG_AVBRUTEN);
   await h.portar.narvarande(bindning);
   assert.deepEqual(h.anrop, [['lage', BORD, kontoId], ['presentation', BORD], ['galler', bindning, 'blackjack'], ['narvarande', BORD, kontoId]]);
+  // Saldot läses i lagret som körningen ger koordinatorn. Den låtsade körningen bygger ingen, och då finns inget att fråga.
+  await assert.rejects(h.portar.saldo(bindning, ALDRIG_AVBRUTEN), STANGT);
 
   // Kanalens egen avbrytning.
   await assert.rejects(h.portar.galler(bindning, AbortSignal.abort()), AVBRUTET);

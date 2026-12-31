@@ -147,9 +147,16 @@ export function skapaKanaltjanst(
 
   /** Borden där klockan har ändrat något under varvet. De läses om när varvet har levererat presentationen. */
   const tickade = new Set<string>();
+  /** Bordens versioner vid det förra varvet. */
+  const sedda = new Map<string, number>();
+  /** Lagrets läsning, som koordinatorn får den: saldot läses där läget läser det. */
+  let bordslasning: Bordslager['read'] | undefined;
   const korning: Bordskorning = del.skapaKorning({
     pool, klocka, slump, behorig,
-    skapaKoordinator: (beroenden) => typ.skapaKoordinator({ ...beroenden, store: medMarke(beroenden.store) }),
+    skapaKoordinator: (beroenden) => {
+      bordslasning = beroenden.store.read;
+      return typ.skapaKoordinator({ ...beroenden, store: medMarke(beroenden.store) });
+    },
     oversatt: typ.oversattPresentation,
     harLyssnare: (bordId) => bordskanal.harLyssnare(bordId),
     vidCommit({ bordId, spelare }) {
@@ -160,8 +167,13 @@ export function skapaKanaltjanst(
     vidObservation({ bordId, version, presentationVer }) {
       const tickad = tickade.delete(bordId);
       sagTill(() => {
+        const andrat = sedda.get(bordId) !== version;
+        sedda.set(bordId, version);
         bordskanal.observerat({ bordId, version, presentationVer });
         if (tickad) bordskanal.sparat(bordId);
+        // En annan server säger bara till sina egna lyssnare. Spelarna vid bordet kan lyssna här vid andra bord, och varje
+        // ändring av ett saldo sparas tillsammans med en ny version av ett bord.
+        if (andrat) bordskanal.annatBordAndrat(bordId);
       });
     },
     vidFel({ kod, bordId, fel }) {
@@ -181,6 +193,10 @@ export function skapaKanaltjanst(
       return { lage: typ.synligtLage(ratt, { bordId, spelareId }), presentation: typ.synligPresentation(presentation, bordId) };
     }),
     narvarande: ({ bordId, aktor }) => lasning(livet.signal, () => korning.narvarande(bordId, aktor.kontoId)),
+    saldo: ({ aktor }, avbryt) => lasning(avbryt, async () => {
+      if (!bordslasning) throw new BordskorningsFel('inte_igang');
+      return bordslasning.available(aktor.kontoId);
+    }),
   }, del.tider);
 
   const anslutning = del.skapaAnslutning({
