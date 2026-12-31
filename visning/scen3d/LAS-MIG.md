@@ -65,8 +65,10 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **`kort(led, ruta)`** svarar med korten för rutan, och de ritas i samma bild som filmen. Skicka samma objekt när inget har ändrats, annars räknas skuggan om för varje ruta. Kortet i handen är filmens, så utelämna det medan hon håller i det.
 - **Filmen ligger över korten**, så att handen täcker dem.
 - **Bytet** går efter filmens egen ruta, aldrig efter klockan. Nästa film ställs fram 0,75 s före skarven, och senast vid ledets sista ruta. Tidigare gav hack i mätningen, så ändra inte det utan att mäta igen.
-- **En film som faller bort stoppar aldrig rundan.** Går den inte att läsa, saknar den grönt eller kommer ingen ny ruta på 3 s, står den senaste bilden kvar. Har ingen bild visats än syns ingen film förrän nästa led börjar. Klockan räknar ledets rutor och korten läggs ändå. Inget fel kastas.
+- **En film som faller bort stoppar aldrig rundan.** Går den inte att läsa, saknar en grön film sitt gröna eller kommer ingen ny ruta på 3 s, står den senaste bilden kvar. Har ingen bild visats än syns ingen film förrän nästa led börjar. Klockan räknar ledets rutor och korten läggs ändå. Inget fel kastas.
 - **Det gröna** mäts en gång per film med `matGront`, i rutan där den ställs fram. Ingen färg står i koden.
+- **Masken** är det andra sättet, `genomskinlighet: 'mask'`. Filmen är dubbelt så hög, med bilden överst, ritad på svart, och masken under. Vitt syns, svart är genomskinligt. `bild` är storleken utan masken. Inget grönt mäts, och filmer av båda slagen får blandas i samma runda.
+- **Vilket sätt en okänd film har** svarar `matGront(lasPunkter(bild))` och `matMask(lasPunkter(bild), 160)` på. Scenen prövar det inte själv: en film som sägs ha mask men saknar den visas fel. Korten påverkas aldrig.
 - **`stall`** stannar på en ruta. **`stang`** släpper filmerna, men korten ligger kvar.
 
 ## Dockan
@@ -112,11 +114,11 @@ För studions finlir. Spelarens sidor behöver den inte.
 | `kortbana.ts` | Ren räkning: kortets hörn under en vändning, och korten under insamlingen |
 | `filmspelare.ts` | Filmens kö: två huvuden, bytet i skarven och vakten. Varken three eller webbläsare, och tiden skickas in |
 | `filmkalla.ts` | Huvudet med ett videoelement. Filmen hämtas hel och spelas ur minnet |
-| `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna i grafikkortet |
+| `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna, eller läser masken, i grafikkortet |
 | `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus, steg och en pose mitt i. Tiden skickas in |
 | `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
-| `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild |
+| `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild, och om bilden har en mask under sig |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
 | `bakgrund.ts` | Byter bakgrund, och ser till att det sista valet vinner |
 | `rum.ts` | Hämtar rummets bild genom `modell.ts` och lägger den runt kameran |
@@ -138,7 +140,7 @@ För studions finlir. Spelarens sidor behöver den inte.
 |---|---|
 | Dockan | Finns. Kvar är att `scen.dealer` ska säga vilken fil, en rörlig vila, och en stillbild när `enkel` inte räcker. Korten i hand 3 och 4 är mindre på bordet än i handen, och byter storlek när de landar. |
 | Korten | Finns. Dockan lägger dem själv. Reservtrappan skickar samma bild med `lagg`, utan docka. |
-| Filmen | Finns, för filmer med grön bakgrund. Mask och övertoning kommer med de egna filmklippen: ett nytt slag i `genomskinlighet`. |
+| Filmen | Finns, för filmer med grön bakgrund och med mask. Övertoning mellan två filmer finns inte: leden möts i samma bild. |
 | Platt bild | Ett nytt fall i `bakgrund.ts` |
 | Rummets ljus på bordet | `visning.ljus` skickas till `studio.ts` |
 

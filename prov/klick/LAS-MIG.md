@@ -185,6 +185,7 @@ node prov/klick/provsida.ts --paket <mapp med uppackat paket> --filer <mapp med 
 Öppna `http://127.0.0.1:4520/?scen=paketfilmen`. Bakgrunden är Studio tills man väljer en annan.
 
 - **Utan `--paket`** spelas samma runda med ritade bilder, och sidan säger det. Så körs scenen i proven och i CI. Utan `--filer` visas provbordet.
+- **Filmens bakgrund** väljer sättet. *Grön film* är paketets. *Film med mask* visar samma runda med en mask under bilden, och den är alltid ritad, också med `--paket`.
 - **Filmens egna saker:** kortet i handen är vitt tills vårt kort tar över, och skon och slasken har tunna streck i kanten. Sidan säger det.
 - **Insamlingen:** filmerna visar inga kort där, så våra följer handen längs hållpunkterna i `sida/rundan.ts`. De är inställda för ögat för plats 2. Byts filmerna: titta på insamlingen igen.
 - **Rätt paket:** mappen måste ha just det paket som listan i `innehall/rorelser/paket` är gjord ur. Annars startar inte sidan, och felet säger det.

@@ -161,9 +161,9 @@ export function sidansHtml(
         scen.id === 'paketfilmen'
           ? `
       <p class="filmen">${
-        paket
+        paket && val.genomskinlighet !== 'mask'
           ? 'Dealern är filmad. Kortet i handen är vitt tills dealern har lagt det på sin plats. Skon och slasken är också filmens, med tunna streck i kanten, tills våra egna finns.'
-          : 'Dealern är en ritad fyrkant, eftersom filmerna saknas.'
+          : `Dealern är en ritad fyrkant, eftersom ${paket ? 'paketets filmer inte har någon mask' : 'filmerna saknas'}.`
       }</p>`
           : ''
       }${dealern ? dealerrad(dealern) : ''}${
