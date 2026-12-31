@@ -43,5 +43,14 @@
   ],
   "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens besked. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts prov/klick/demo (12 av 12), node --test prov/klick/demo.test.ts prov/klick/start.test.ts prov/klick/demo/kommandot.test.ts (18 av 18, två gånger) och node --test på verktygens prov ci, prov, repo, form och granser (120 gröna, 1 hoppades över). Resten av prov/klick och databassviten körs av CI.",
   "bygg": "Inte kört, enligt ledarens besked.",
-  "sett": "demo.ts --utan-bygge --port 4740 med Nexts utvecklingsläge och en terminal i kod: båda spelen utlagda, /scout visar Demobordet och /provbolaget Provbordet, Ctrl+C gav slutkod 0 och fri port. Ctrl+C i lösenordet gav slutkod 1. Ingen sida är ändrad, så inga nya skärmbilder är tagna."
+  "sett": "demo.ts --utan-bygge --port 4740 med Nexts utvecklingsläge och en terminal i kod: båda spelen utlagda, /scout visar Demobordet och /provbolaget Provbordet, Ctrl+C gav slutkod 0 och fri port. Ctrl+C i lösenordet gav slutkod 1. Ingen sida är ändrad, så inga nya skärmbilder är tagna.",
+  "efter_granskningen_pa_pr": [
+    {
+      "fynd": "En provspelare som redan finns godtogs så länge lösenordet stämde, också när kontot hör till ett annat bolag. Den spelaren når inte Scouts bord (fel_bolag), och kommandot sade ändå att allt var klart",
+      "hur": "ordnaSpelaren läser spelarens eget konto med spelarens läsbevis efter inloggningen. Är bolaget inte Scouts stannar kommandot med en egen mening. Kontot flyttas inte och saldot rörs inte",
+      "prov": "demo.test.ts: en spelare registreras hos Provbolaget genom den vanliga dörren och ges som provspelare. Kommandot stannar, och databasen och kontot är oförändrade. Sett falla: utan regeln går körningen igenom och provet är rött",
+      "kommandon": "node --test prov/klick/demo.test.ts: 11 av 11 med regeln, 10 av 11 utan. node verktyg/prov.ts prov/klick/demo: 12 av 12. npm run typer, npm run lint och npm run form: slutkod 0",
+      "andrat": "laggUtDemot tar provspelarens namn som ett val, med provspelare som förval, så att provet kan använda ett eget namn"
+    }
+  ]
 }

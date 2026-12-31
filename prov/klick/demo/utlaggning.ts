@@ -4,10 +4,12 @@
 import { bjudIn, type Bolag, hittaBolag, lasTeam, type Medlem, skapaBolag, valjLosenord } from '@scout/grund-bolag';
 import { type Databaspool, innehallshash, type Tx } from '@scout/grund-databas';
 import {
-  type Aktor, type App, type Brev, hittaKonto, type Konto, oppen, registreraSpelare, type Rutt, skyddad, type Svar, svar, type Yta,
+  type Aktor, type App, type Brev, egetBevis, hittaKonto, type Konto, oppen, registreraSpelare, type Rutt, skyddad, type Svar, svar,
+  type Yta,
 } from '@scout/grund-konton';
 import { kontobrist, LOSENORD, losenordDuger, normaliseraEpost } from '@scout/grund-konton/regler';
 import { skapaSpelare } from '@scout/grund-planbok/konto';
+import { spelarkonto } from '@scout/grund-planbok/rapport';
 import { lasTilldelade, publiceraVersion, PubliceringsFel, skapaSpel, type Spellage, tilldelaScen } from '@scout/grund-publicering';
 import { lasBordForSpel } from '@scout/grund-spelbord/uppslag';
 import { provaScen } from '@scout/innehall-scener/kontroll';
@@ -42,6 +44,8 @@ type Val = {
   avbryt?: AbortSignal | undefined;
   /** Det som spelen visar och spelar med. Utan: DEMOT. */
   innehall?: Innehall;
+  /** Provspelarens namn. Utan: DEMOSPELARE. */
+  spelare?: string;
 };
 /** forval är nivån. */
 type Innehall = { scen: { sceneId: string; version: number; namn: string }; forval: string };
@@ -57,7 +61,7 @@ const regelprovet = (forval: string) => provaRegler({ sprak: 'sv', forval });
 const URSPRUNG = 'http://localhost';
 const FLEST_FORSOK = 3;
 
-export async function laggUtDemot({ pool, scout, bolagets, fraga, rad, avbryt, innehall = DEMOT }: Val): Promise<Demo> {
+export async function laggUtDemot({ pool, scout, bolagets, fraga, rad, avbryt, innehall = DEMOT, spelare = DEMOSPELARE }: Val): Promise<Demo> {
   const app = provapp(URSPRUNG, pool);
   const hos: Hos = { app, fraga, rad, avbryt, innehall };
 
@@ -78,8 +82,8 @@ export async function laggUtDemot({ pool, scout, bolagets, fraga, rad, avbryt, i
       skyddad(app, { slag: 'skriv', yta: 'operator' }, async ({ tx, aktor }) => klar(await arbete(tx, aktor))))),
   ];
   const spel = await medBord(hos, scouts, utlagda);
-  await ordnaSpelaren(hos, scouts, huset);
-  return { spel, spelare: DEMOSPELARE };
+  await ordnaSpelaren(hos, scouts, huset, spelare);
+  return { spel, spelare };
 }
 
 // Bolaget och dess konto -------------------------------------------------------------------------------------------
@@ -252,23 +256,28 @@ async function medBord(hos: Hos, scouts: string, spelen: readonly Omit<Demospel,
 // Provspelaren -----------------------------------------------------------------------------------------------------
 
 /** Hos Scout, så att kontot går hos alla bolag. Startkrediten ger databasen, en enda gång, när spelaren skapas. */
-async function ordnaSpelaren(hos: Hos, scouts: string, huset: Bolag): Promise<void> {
+async function ordnaSpelaren(hos: Hos, scouts: string, huset: Bolag, namn: string): Promise<void> {
   const { app, rad } = hos;
   const konto = await las<Konto | null>(hos, 'Sökningen efter provspelaren', scouts, (klar) =>
-    skyddad(app, { slag: 'las', yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' }, async ({ tx }) =>
-      klar(await hittaKonto(tx, { namn: DEMOSPELARE }))));
+    skyddad(app, { slag: 'las', yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' }, async ({ tx }) => klar(await hittaKonto(tx, { namn }))));
   if (konto) {
-    if (konto.roll !== 'player') throw new Demostopp(`Namnet ${DEMOSPELARE} hör redan till ett annat slags konto.`);
-    if (konto.status !== 'active') throw new Demostopp(`Kontot ${DEMOSPELARE} är spärrat.`);
-    await slappIn(hos, DEMOSPELARE, { namn: DEMOSPELARE }, 'player');
-    return rad(`${DEMOSPELARE} fanns redan, och lösenordet stämmer.`);
+    if (konto.roll !== 'player') throw new Demostopp(`Namnet ${namn} hör redan till ett annat slags konto.`);
+    if (konto.status !== 'active') throw new Demostopp(`Kontot ${namn} är spärrat.`);
+    const inne = await slappIn(hos, namn, { namn }, 'player');
+    // Namnet kan vara taget av en spelare hos ett annat bolag. Den når inte Scouts bord, och ett konto flyttas aldrig.
+    const eget = await las<{ bolagId: string } | null>(hos, 'Läsningen av provspelarens konto', inne, (klar) =>
+      skyddad(app, { slag: 'las', yta: 'player' }, async ({ tx, aktor }) => klar(await spelarkonto(tx, egetBevis(tx, aktor)))));
+    if (eget?.bolagId !== huset.id) {
+      throw new Demostopp(`${namn} är redan spelare hos ett annat bolag än ${huset.namn} och kan inte spela hos alla. Kontot lämnas orört.`);
+    }
+    return rad(`${namn} fanns redan, och lösenordet stämmer.`);
   }
-  const losenord = await nyttLosenord(hos, DEMOSPELARE, 'player');
-  if (kontobrist(DEMOSPELARE, losenord)) throw new Demostopp(kravText(DEMOSPELARE, 'player'));
-  await skriv<null>(hos, `Registreringen av ${DEMOSPELARE}`, '', () =>
+  const losenord = await nyttLosenord(hos, namn, 'player');
+  if (kontobrist(namn, losenord)) throw new Demostopp(kravText(namn, 'player'));
+  await skriv<null>(hos, `Registreringen av ${namn}`, '', () =>
     oppen(app, { slag: 'skriv' }, ({ begaran }) =>
-      registreraSpelare(app, { namn: DEMOSPELARE, losenord, sprak: 'sv', bolagId: huset.id, begaran }, skapaSpelare)));
-  rad(`${DEMOSPELARE} är skapad.`);
+      registreraSpelare(app, { namn, losenord, sprak: 'sv', bolagId: huset.id, begaran }, skapaSpelare)));
+  rad(`${namn} är skapad.`);
 }
 
 // Lösenorden -------------------------------------------------------------------------------------------------------
