@@ -221,3 +221,31 @@ test('ett svar som kommer när båda huvudena är stängda blir inte kvar i minn
   await ga(0);
   assert.deepEqual([hamtningar.length, iMinnet.size], [2, 0]);
 });
+
+test('när det sista huvudet stängs bryts varje hämtning som är kvar, men inte när det första stängs', async (t) => {
+  const { ga, ladda } = uppstallning(t);
+  const signaler: AbortSignal[] = [];
+  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => {
+    signaler.push(signal);
+    return new Promise((_klart, neka) => signal.addEventListener('abort', () => neka(signal.reason)));
+  });
+  const brutna = (): boolean[] => signaler.map(({ aborted }) => aborted);
+  const [ena, andra] = [videohuvud(), videohuvud()];
+  ena.hamta!(klipp('a'));
+  await ga(11);
+  // Den första hänger, så en till börjar.
+  const laddningar = [ladda(ena, 'a'), ladda(andra, 'a')];
+  ena.slapp();
+  ena.slapp();
+  await ga(0);
+  assert.deepEqual([brutna(), laddningar.map(({ klar }) => klar)], [[false, false], [false, null]]);
+  andra.slapp();
+  await ga(0);
+  assert.deepEqual([brutna(), laddningar.map(({ klar }) => klar)], [[true, true], [false, false]]);
+  // Ett nytt huvud börjar om med en egen hämtning.
+  const nytt = videohuvud();
+  nytt.hamta!(klipp('a'));
+  assert.deepEqual(brutna(), [true, true, false]);
+  nytt.slapp();
+  await ga(0);
+});

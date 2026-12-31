@@ -191,8 +191,7 @@
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
   "vantar": [
-    "innehall/filmklipp/lagring.ts",
-    "innehall/rorelser/lagring.ts"
+    "innehall/filmklipp/lagring.ts"
   ],
   "json_i_innehall": [
     "innehall/*/package.json",

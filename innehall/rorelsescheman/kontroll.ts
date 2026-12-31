@@ -89,6 +89,7 @@ export function provaSchema(rader: readonly Schemarad[]): readonly string[] {
   });
 }
 
+const uppgiften = ({ handling, mal }: Uppgift): Uppgift => ({ handling, mal });
 /** Varje uppgift en gång, i ordning. */
 const unika = (alla: readonly Uppgift[]): readonly Uppgift[] => [...Map.groupBy(alla, uppgiftnyckel).values()].map(([en]) => en!);
 
@@ -97,7 +98,7 @@ const unika = (alla: readonly Uppgift[]): readonly Uppgift[] => [...Map.groupBy(
  * efter en delning och krävs inte.
  */
 export function uppgifter(rader: readonly Schemarad[]): readonly Uppgift[] {
-  return unika(rader.filter(({ val, mal }) => val === 'forval' && (mal.hand ?? 1) === 1).map(({ handling, mal }) => ({ handling, mal })));
+  return unika(rader.filter(({ val, mal }) => val === 'forval' && (mal.hand ?? 1) === 1).map(uppgiften));
 }
 
 /** Uppgifterna i `ska` som inte finns i `har`. */
@@ -125,21 +126,26 @@ function naddaFran(start: string, rader: readonly Schemarad[], bakat = false): R
 }
 
 /**
- * De krävda uppgifterna som schemat har men som inte går att spela från vilan och tillbaka dit med schemats egna förval. Då
- * blir dealern stående mitt i rundan. En uppgift som schemat inte har alls finns i `saknas`. Vad som krävs avgör `KRAVDA`,
- * aldrig radens egen `kravs`: annars kunde ett schema stänga av kontrollen.
+ * Uppgifterna som schemat har men som gör att dealern blir stående mitt i rundan, med schemats egna förval. En uppgift som
+ * schemat inte har alls finns i `saknas`. Vad som krävs avgör `KRAVDA`, aldrig radens egen `kravs`: annars kunde ett schema
+ * stänga av kontrollen.
  *
+ * **Det som krävs** ska gå att spela från vilan och tillbaka dit:
  * - Vilan spelas medan dealern väntar, så den ska börja och sluta där.
  * - Efter ett kort väntar handen ibland vid skon, så också därifrån ska den komma hem.
  * - Drag och vägar till skon behöver bara gå att nå. Vägen vidare prövas med korten.
+ *
+ * **Det som inte krävs** ska ha en väg hem till vilan, varje förval för sig och för alla händer. Går det inte att nå är det
+ * ingen brist, för då spelas det aldrig. `fran-skon` och `hand-hem` är själva vägar hem och prövas med det de binder ihop.
  */
 export function ospelbara(rader: readonly Schemarad[]): readonly Uppgift[] {
   const forval = rader.filter(({ val }) => val === 'forval');
   const kravda = uppgifter(forval.filter(({ handling }) => KRAVDA.has(handling)));
+  const frivilliga = forval.filter(({ handling }) => !KRAVDA.has(handling) && !FORBINDELSER.has(handling) && handling !== 'hand-hem');
   const vilan = forval.find(({ fran }) => fran.namn === VILAN)?.fran;
   const skon = forval.find(({ till }) => till.namn === SKON)?.till;
-  if (!vilan) return kravda;
-  const vagar = new Map([...new Set(kravda.map(({ handling }) => handling))].map((handling) => {
+  if (!vilan) return unika([...kravda, ...frivilliga.map(uppgiften)]);
+  const vagar = new Map([...new Set([...kravda, ...frivilliga].map(({ handling }) => handling))].map((handling) => {
     const mellan = forval.filter(binder(handling));
     return [handling, { ut: naddaFran(ankarnyckel(vilan), mellan), hem: naddaFran(ankarnyckel(vilan), mellan, true) }];
   }));
@@ -150,7 +156,10 @@ export function ospelbara(rader: readonly Schemarad[]): readonly Uppgift[] {
     if (FORBINDELSER.has(handling)) return true;
     return hem.has(ankarnyckel(till)) && (handling !== 'ge-kort' || (skon !== undefined && hem.has(ankarnyckel(skon))));
   };
-  return kravda.filter((uppgift) => !forval.some((rad) => uppgiftnyckel(rad) === uppgiftnyckel(uppgift) && gar(rad)));
+  const stannar = frivilliga.filter(({ handling, till }) => !vagar.get(handling)!.hem.has(ankarnyckel(till)));
+  return unika([
+    ...kravda.filter((uppgift) => !forval.some((rad) => uppgiftnyckel(rad) === uppgiftnyckel(uppgift) && gar(rad))), ...stannar.map(uppgiften),
+  ]);
 }
 
 /** Tiden som raden ska rymmas i, eller null när bordet inte väntar på den för sig. */

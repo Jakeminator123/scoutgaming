@@ -58,3 +58,28 @@ test('det som blir utanför räknas upp i den ordning det kom, och den längsta 
   assert.deepEqual(iFoljd([]), { foljd: [], utanfor: [] });
   assert.equal(namnen(iFoljd([ensam]).foljd), 'P1C1');
 });
+
+test('den längsta följden hittas också när ett tidigt val hade stängt vägen, hur klippen än är valda', () => {
+  const alla = ['BA', 'DA', 'AB', 'DB', 'BC'].map((namn) => klipp(namn, namn[0]!, namn[1]!));
+  for (let i = 0; i < alla.length; i++) {
+    const { foljd, utanfor } = iFoljd([...alla.slice(i), ...alla.slice(0, i)]);
+    assert.equal(namnen(foljd), 'DB BA AB BC');
+    assert.equal(namnen(utanfor), 'DA');
+  }
+  // Vilan är början bara när ingen annan början ger en längre följd.
+  const hem = [klipp('hem-1', 'skon', 'A1'), klipp('hem-2', 'skon', 'A1')];
+  assert.equal(namnen(iFoljd([klipp('till', 'A1', 'skon'), ...hem]).foljd), 'hem-1 till hem-2');
+  assert.equal(namnen(iFoljd([klipp('till', 'A1', 'skon'), hem[0]!]).foljd), 'till hem-1');
+});
+
+test('många klipp med för många vägar att pröva ger ändå en följd där varje par möts', () => {
+  const mellan = (stallen: string, finns: (i: number, j: number) => boolean): Namngivet[] =>
+    [...stallen].flatMap((a, i) => [...stallen].flatMap((b, j) => (i !== j && finns(i, j) ? [klipp(a + b, a, b)] : [])));
+  const alla = mellan('ABCDEFGH', (i, j) => (i * 3 + j) % 4 !== 0);
+  const { foljd, utanfor } = iFoljd(alla);
+  for (const [i, ett] of foljd.slice(1).entries()) assert.ok(motas(foljd[i]!, ett));
+  assert.equal(foljd.length + utanfor.length, alla.length);
+  // Hittar den avbrutna sökningen inget längre gäller följden utan sökning.
+  const farre = mellan('ABCDE', (i, j) => (i * i + j * 2) % 5 !== 4);
+  assert.equal(namnen(iFoljd(farre).foljd), 'AB BA AD DB BC CB BD DC CD DE EA AE EC CE EB');
+});

@@ -14,7 +14,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 
 | Fil | Gör |
 |---|---|
-| `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer |
+| `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när läget dröjer |
 | `anslutning.ts` | WebSocket till bordet. Prövar varje läge, går aldrig bakåt och ansluter igen |
 | `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning. Minns också *Rensa* och att spelaren har väntat på en ruta |
 | `bordsvy.ts` | Läge, klocka och val in, allt som visas ut. Ren funktion |
@@ -25,7 +25,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `Konsol.tsx`, `fokus.ts` | Knapparna under bordet, vart fokus går när en knapp försvinner, när en dialog stängs (`dialogEfter`), och spärren mot ett dubbeltryck |
 | `Mer.tsx` | *Fler val* och *Mer* med sina dialoger, pausfrågan och raden med marker |
 | `Forsakring.tsx` | *Ja* och *Nej* till försäkring, med beloppet |
-| `Delning.tsx` | En delad rutas händer på telefon, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
+| `Delning.tsx` | En delad rutas händer på telefon med valörer och summa, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
 | `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort på telefon, och vad skärmläsaren säger om en ruta och om korten (`lasUpp`) |
 | `matt.ts` | Rutornas läge på filten, minsta tryckyta, de två brytpunkterna, och hur breda en rutas kort får vara |
 | `texter.ts` | Bordets ord på svenska och engelska, kortens namn, en text per stängning och en per felkod. Typen fäller en kod som saknas |
@@ -43,7 +43,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 2. **Inget belopp som servern inte har sagt.** Ett belopp som saknas är inget, aldrig 0. Allt räknas i hela ören.
 3. **Klienten avgör aldrig ett utfall.** Den visar det servern har avgjort, och först när planens tid är slut. Knapparna säger vad som är möjligt, men servern har sista ordet.
 4. **Saldot är lägets.** Ur svaret på ett kommando läses bara versionen, och knapparna väntar tills läget har nått den. Pausens svar har ingen version: då väntar de tills `me.pausedUntil` har nått svarets.
-5. **Ett belopp räknas fram: försäkringens.** Läget bär det inte. `forsakringsbelopp` tar halva insatsen på varje egen hand, som kontraktet säger, och `spel/blackjack/prov/klientens-bord.test.ts` kräver att det är precis det servern drar från saldot. Går det inte jämnt ut är beloppet `null`, och då går bara *Nej*.
+5. **Ett belopp räknas fram: försäkringens.** Läget bär det inte. `forsakringsbelopp` tar halva insatsen på varje egen hand, som kontraktet säger, och `spel/blackjack/prov/klientens-bord.test.ts` kräver att det är precis det servern drar från saldot. Går det inte jämnt ut är beloppet `null`, och då går bara *Nej*. Efter rundan ligger försäkringen i handens `result`: `forsakringsutfall` tar ut den del som `platsutfall` drar av, tre gånger beloppet när serverns kort ger dealern blackjack, annars inget.
 
 ## Ett tryck
 
@@ -84,15 +84,18 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - **Ett träd, två ordningar.** Över 860 px ligger rutorna runt filten med sina händer. Från 860 px kommer dealern, sju rutor på rad med summor, den stora handen och konsolen. Under 376 px blir rutorna fyra och tre. Ruta 6 i läget ligger alltid längst till höger, närmast skon, och heter 1 för spelaren: given och turen går från höger till vänster. Numret är samma som scenens plats, 7 minus rutan.
 - **Inget täcker grannens kort eller summa på dator.** `handmatt` gör korten smalare när en ruta har delade eller långa händer. Två händer ligger bredvid varandra, tre och fyra i två rader. Summan sitter på kortens nederkant, så att valörerna alltid syns.
 - Raden följer rundans netto ur `netto.ts`, och sidoinsatserna står under den. En vunnen hand med en större förlorad sidoinsats är ingen vinst.
+- **Lika sägs bara när varje egen hand blev lika.** Går rundan jämnt upp på annat sätt, eller saknas handens utfall, säger raden *Rundan gick jämnt upp*. Den som har försäkrat får handen och försäkringen var för sig under raden, vad nettot än är.
+- Raden är två rader hög på telefon också när texten tar en, så att bordet ligger still när beskedet om ett fullt bord kommer.
 - Pausens slut tar raden, men aldrig från en hand som spelas eller ett resultat: då står det under. Dagen och klockslaget är webbläsarens.
 - Texten vid ett stängt spel gäller också den som tittar. *Din hand avgörs ändå* står under den, bara för den som har en hand. *Se Historik* läggs till när sidan finns (PR 5).
 - Tailwind läser klasserna ur texten, så brytpunkterna står utskrivna i `.tsx`. `prov/matt.test.ts` jämför dem med `matt.ts`.
-- Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Medan bordet ansluter igen går den texten före ett vanligt nej, resultatet och fasen, för den senaste bilden ligger kvar. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
+- Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Medan bordet ansluter igen går den texten före ett vanligt nej, resultatet och fasen, för den senaste bilden ligger kvar. Har inget läge kommit 30 s efter avbrottet, eller efter att bordet öppnades, finns *Ladda om* tills läget kommer, också när den nya anslutningen är öppen. Fler avbrott flyttar inte fram tiden, och ett anslutet bord som är tyst räknas aldrig som sent. Skickas ett osäkert tryck om (`osaker`) medan bordet ansluter igen finns *Ladda om* inte förrän servern har svarat: den hade kommit där *Försök igen* nyss var, och numret hade gått förlorat. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
 - Konsolen skickas in i `PlattBord` som `konsol`, och trycket på en ruta som `onRuta`. Bara rutorna i `bild.konsol.rutor` är knappar, och utan `onRuta` ingen.
 - En väntande knapp får `aria-disabled`, aldrig `disabled`, så att fokus stannar. Bokstäverna H och S gäller bara när en knapp i konsolen har fokus.
 - **Varje knapp i konsolen har sin fasta plats.** Markerna, knapparna, och *Fler val* med *Mer* är tre kolumner på dator, och på telefon ligger *Fler val* och *Mer* alltid längst ner. *Dubbla* och *Dela* ligger under *Ta kort* och *Stanna*, på dator i markernas kolumn. *Ångra*, *Upprepa* och *Redo* har var sin plats (`PLATS` i `Konsol.tsx`). Den som trycker en gång till på samma punkt får då samma knapp eller ingen. Spärren på 400 ms räcker inte till det. En ny knapp i insatsfönstret får en egen plats.
+- **Fler val har inga fasta knappar.** *Rensa* och *Dubbla insatsen* rullar med valen. Med dubbel textstorlek på 320 px är två fasta knappar högre än den luft dialogen lämnar, och då skymmer de det som har fokus.
 - **En dialog** stängs när fönstret byts, valet försvinner, anslutningen bryts eller svaret är osäkert. I 400 ms efter att en har öppnats, bytts eller stängts tar bordet inget pektryck. *Dubbla*, *Dela*, *Ja*, *Rensa*, *Fler val*, *Mer* och *Lämna bordet* får aldrig fokus av sig själva.
-- **Den stora handen på telefon** är min hand i tur. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist.
+- **Den stora handen på telefon** är min hand i tur. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist. Den byts i samma stund som en hands sista kort syns, så raden med delade händer visar varje hands valörer och summa.
 - **Fokus hamnar aldrig på sidan.** En ruta slutar vara en knapp när platsen är tagen mitt i en runda, när insatserna stänger och utan kontakt. Hade den fokus tar konsolen över det (`rutfokus` i `Spelbord.tsx`), och det går vidare till nästa knapp som kommer.
 - **Skärmläsaren får höra summorna** i ett eget område, mina händer och dealerns: när ett kort har ändrat en av dem, och när min tur öppnar. `lasUpp` tar dem ur bilden, så de sägs aldrig före kortet. Raden säger resten. Den som bara tittar hör inget. Delade händer har var sitt namn: *Hand 1 har 12. Hand 2 har 18*, och *Ruta 4, hand 1* när jag har flera rutor.
 - `scen` och `hamtaScen` används inte än: bordet är alltid platt.

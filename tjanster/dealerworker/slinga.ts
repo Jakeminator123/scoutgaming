@@ -1,8 +1,9 @@
-// Slingan: hämta ett jobb, kör det, vila när kön är tom och vänta längre efter varje fel. Ett jobb åt gången.
+// Slingan: hämta ett jobb, kör det, städa och vila när kön är tom, och vänta längre efter varje fel. Ett jobb åt gången.
 import { hamta, type Jobbtyp, lasOppnaMappar } from '@scout/grund-jobb';
 import { loggkodFor, markDatabasen } from './felkod.ts';
 import { Hanger, inom, korForsok, lamnaOkord, type Omvarld, TIDER, type Tider, tomOchSvara, vila } from './forsok.ts';
-import { type Jobbkoder, Jobbstopp } from './typer.ts';
+import { skapaStadning } from './stadning.ts';
+import { type Jobbkoder, Jobbstopp, type Stadlager } from './typer.ts';
 
 export type Slinga = {
   /**
@@ -14,11 +15,18 @@ export type Slinga = {
   stoppa(skal: 'stopp' | 'krasch'): Promise<void>;
 };
 
-type Val = Omit<Omvarld, 'nu' | 'tider'> & { readonly jobbkoder: Jobbkoder; readonly nu?: () => Date; readonly tider?: Partial<Tider> };
+type Val = Omit<Omvarld, 'nu' | 'tider'> & {
+  readonly jobbkoder: Jobbkoder;
+  /** Lagren som städningen tar filer ur. null stänger av den. */
+  readonly stada: Stadlager | null;
+  readonly nu?: () => Date;
+  readonly tider?: Partial<Tider>;
+};
 
-export function skapaSlinga({ db, jobbkoder, mappar, privat, logg, nu = () => new Date(), tider: andrade }: Val): Slinga {
+export function skapaSlinga({ db, jobbkoder, mappar, privat, stada, logg, nu = () => new Date(), tider: andrade }: Val): Slinga {
   const tider = { ...TIDER, ...andrade };
   const omvarld: Omvarld = { db: markDatabasen(db), mappar, privat, logg, nu, tider };
+  const stadning = stada && skapaStadning({ db: omvarld.db, mappar, lager: stada, logg, nu });
   const typer = (Object.keys(jobbkoder) as Jobbtyp[]).filter((typ) => jobbkoder[typ]);
   const avbrott = new AbortController();
   const stopp = avbrott.signal;
@@ -57,9 +65,11 @@ export function skapaSlinga({ db, jobbkoder, mappar, privat, logg, nu = () => ne
       try {
         await tomKvar();
         if (stopp.aborted) return;
-        const korde = await ettVarv();
+        let merAttGora = await ettVarv();
+        // En fil per varv, så att ett jobb som just köades aldrig väntar på mer än en.
+        if (!merAttGora && stadning && !stopp.aborted) merAttGora = await stadning.steg(stopp);
         felIRad = 0;
-        if (korde) {
+        if (merAttGora) {
           paus = tider.vilaMs;
           continue;
         }
