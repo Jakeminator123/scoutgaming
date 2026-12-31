@@ -394,7 +394,7 @@ S är sannolikhet och P påverkan, 1 till 5 (skattat).
 | 7 | Stillbilden blir svart eller nekas av webbläsaren | 3 | 2 | Scenen går att lägga ut utan bild. Egen PR |
 | 8 | Funktionen med ägarens rätt läcker mer än den ska | 1 | 5 | Svarar bara med spel och version. Eget prov |
 | 9 | *Lägg ut* håller låsen länge när många spel visar scenen | 2 | 3 | Raderna skrivs i en sats per tabell. Tiden mäts i 6.1-2 med 50 påhittade spel |
-| 10 | Skattningen är för låg | 3 | 2 | Målbildens tal var mindre än hälften. 6.1-2 delas vid 1 500 rader: förkontrollen går först |
+| 10 | Skattningen är för låg | 3 | 2 | Målbildens tal var mindre än hälften. 6.1-2 delas vid 1 500 rader: förkontrollen går först. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)* |
 
 ### Avvikelser
 
