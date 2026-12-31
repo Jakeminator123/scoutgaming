@@ -39,6 +39,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   // ==== Etapp 6: klippval (064) ====
   64: 'a836cadddddfe176c8eeab5be3a3a4f6a252c668ad86373be5ad93b7ea7cbafe',
 
+  // ==== Etapp 6: ankarbilder (065) ====
+  65: '19c4d83c5b7ba5c3cfe06d3c6cc34502ad384293e0d8d8ee24f3158a9a95bb98',
+
   // ==== Etapp 6: raderingens spärr (066) ====
   66: '2172a119fe33262d46c390973d208d59c9b1b518c4b91e8cf4ea94d3140ba144',
 

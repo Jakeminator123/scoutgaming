@@ -5,6 +5,7 @@ import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Fyrhorning, Kamera, KortId, Kortlage, Plats, Punkt, Tillbehor } from '@scout/innehall-bord/format';
 import type { Bakning, Stallning } from '@scout/innehall-rigg/bakfil';
 import type { Bordsscen } from '@scout/innehall-scener/format';
+import type { Bordsbild, Bordskort, Kortmotiv, Lostkort } from '@scout/visning-klippvaljare';
 import type { Scene, Texture, WebGLRenderer } from 'three';
 
 /** `dator` och `telefon` har skugga och högst två bildpunkter per punkt. `enkel` har ingen skugga och en bildpunkt per punkt. */
@@ -30,22 +31,8 @@ export type Uppspelarval = {
   fel(orsak: string): void;
 };
 
-/** Samma r och s som speltypens Kort, som scenen inte får läsa. */
-export type Kortmotiv = {
-  readonly r: 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K';
-  readonly s: '♠' | '♥' | '♦' | '♣';
-};
-
-/** Ett kort på sin plats. Med motiv ligger det med framsidan upp, utan med baksidan upp. */
-export type Bordskort = { readonly id: KortId; readonly motiv: Kortmotiv | null };
-
-/**
- * Ett kort i rörelse, i meter i bordets koordinater. Hörnen står i kortHorn:s ordning, sett på framsidan. Utan motiv har det
- * baksida på båda sidor.
- */
-export type Lostkort = { readonly horn: Fyrhorning; readonly motiv: Kortmotiv | null };
-
-export type Bordsbild = { readonly kort: readonly Bordskort[]; readonly losa?: readonly Lostkort[] };
+// Korten på bordet bor i visning/klippvaljare, så att klienten kan läsa dem utan scenen.
+export type { Bordsbild, Bordskort, Kortmotiv, Lostkort };
 
 export type Uppspelare = {
   /** Bordet och bakgrunden syns. Nekas om bordets fil inte går att läsa, eller om scenen stängs innan den är klar. */
@@ -253,8 +240,19 @@ export type Rumsbitmap = { readonly width: number; readonly height: number; clos
 
 // Dockan. En ruta räknas här från 0 i hela förloppet, 30 per sekund, med övergångarna medräknade.
 
-/** Ett led är en bakad rörelse. `bakning` är null när filen saknas eller är trasig: då läggs kortet direkt. */
-export type Dockled = { readonly bakning: Bakning | null; readonly lagger: Bordskort | null };
+/** Ett led är en bakad rörelse. `bakning` är null när filen saknas eller är trasig: då läggs kortet direkt, eller kastas med `kast`. */
+export type Dockled = {
+  readonly bakning: Bakning | null;
+  readonly lagger: Bordskort | null;
+  /** Korten som lämnar bordet: från ledets första ruta när det också lägger ett kort, annars i den sista. */
+  readonly tar?: readonly KortId[];
+  /** Utan bakning glider kortet själv från skon till sin plats, och dealern står still. */
+  readonly kast?: boolean;
+  /** Ledet börjar tidigast så här många ms från planens början, och dealern står still till dess. */
+  readonly tidigast?: number;
+  /** 1 är rörelsens egen fart. 1,5 är en och en halv gång så fort. */
+  readonly fart?: number;
+};
 
 /** `fil` är adressen till dockans 3D-fil. Vilan är sista rutan i `vila`. Utan den syns hon först när en rörelse börjar, och vilan är den rörelsens början. */
 export type Dockval = { readonly fil: string; readonly vila: Bakning | null };
@@ -300,10 +298,13 @@ export type Figur = Scendel & {
 /** docka.ts. Löftet nekas som i `LaddaBord`. Dockan läggs i scenen när den är hel, och `castShadow` är då satt. */
 export type LaddaDocka = (scen: Scene, adress: string, avbryt?: AbortSignal) => Promise<Figur>;
 
-/** dockspelare.ts. Allt som syns i en ruta: ställningen, kortet i handen och de kort som leden har lagt. */
+/** Det leden har gjort med korten: de lagda som ligger kvar, och platserna som är tomma i bilden från början. */
+export type Bordsandring = { readonly lagda: readonly Bordskort[]; readonly borta: readonly KortId[] };
+
+/** dockspelare.ts. Allt som syns i en ruta: ställningen, kortet i handen och det leden har gjort med korten på bordet. */
 export type Forlopp = {
   readonly rutor: number;
-  vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null; readonly lagda: readonly Bordskort[] };
+  vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null } & Bordsandring;
 };
 
 // Posen. Den räknas av den som visar den: scenen når aldrig figurmodellen.

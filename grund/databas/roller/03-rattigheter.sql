@@ -266,6 +266,14 @@ BEGIN
   -- Kör med ägarens rätt, eftersom studion inte når play. Svaret är bara spel och version.
   GRANT EXECUTE ON FUNCTION publish.older_versions_in_use(uuid[]) TO studio;
 
+  -- ==== Etapp 6: ankarbilder (065) =============================================================================
+
+  -- Dealerworkern lägger till allt utom granskningen. En ny bild väntar alltid på en person i studion.
+  GRANT SELECT, UPDATE (review, reviewed_by, reviewed_at) ON studio.film_anchor_images TO studio;
+  GRANT SELECT, INSERT (id, dealer_id, dealer_kind, anchor, anchor_version, seat, hand, card, direction, camera, table_shape,
+    light, motion_id, motion_version, motion_frame, dock_asset_id, image_asset_id, job_id, created_at)
+    ON studio.film_anchor_images TO dealerworker;
+
   -- ==== Etapp 6: raderingens spärr (066) =======================================================================
 
   -- Bara studion låser scener och begär bort filer. Webben behöver aldrig veta om en dold fil används.

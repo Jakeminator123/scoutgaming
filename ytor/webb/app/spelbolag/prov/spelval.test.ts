@@ -203,6 +203,40 @@ test('Ändra spel: ett byte av dealer byter bakgrund och bord men aldrig namnet,
   assert.deepEqual(kvarvalen(forst, valen), { bakgrunder: [], bord: [] });
 });
 
+/** Spelet har sparat den första dealerns egen bakgrund och eget bord som egna val, eller följer den (null). */
+const medSparat = (bakgrund: string | null, bord: string | null): Valen => ({
+  ...valen, dealers: DEALERS.map((en) => ({ ...en, spelnamn: '' })), kvar: { bakgrunder: [], bord: [] }, sparat: { bakgrund, bord },
+});
+const EGETVAL = { id: EGET, slag: 'eget' } as const;
+
+test('Ändra spel: ett nytt namn skickar bakgrund och bord som de är sparade, också när de är dealerns egna', () => {
+  const nytt: Spelval = { ...forst, namn: 'Fredagsbordet' };
+  const delarna = (val: Spelval, valbara: Valen) => {
+    const { bakgrund, bord } = andringskropp(val, valbara, 7);
+    return [bakgrund, bord];
+  };
+  for (const [bakgrund, bord] of [[ett.bakgrund, ett.bord], [ett.bakgrund, null], [null, ett.bord], [null, null]] as const) {
+    assert.deepEqual(delarna(nytt, medSparat(bakgrund, bord)), [bakgrund, bord]);
+  }
+  // Bara Dealerns egen släpper det sparade, och den går att välja just då.
+  const sparade = medSparat(ett.bakgrund, ett.bord);
+  assert.deepEqual(kvarvalen(nytt, sparade), { bakgrunder: [EGETVAL], bord: [EGETVAL] });
+  assert.deepEqual(kvarvalen(nytt, medSparat(null, tva.bord)), { bakgrunder: [], bord: [] });
+  assert.deepEqual(delarna({ ...nytt, bakgrund: EGET }, sparade), [null, ett.bord]);
+  // Ett annat sparat val, bytt till det som dealern har, är Dealerns egen som förut.
+  assert.deepEqual(delarna(nytt, medSparat(tva.bakgrund, tva.bord)), [null, null]);
+});
+
+test('Ändra spel: ett sparat val följer inte med dealern, men Dealerns egen gör det, också fram och tillbaka', () => {
+  const sparade = medSparat(ett.bakgrund, ett.bord);
+  const [forsta, andra] = sparade.dealers as [Dealerrad, Dealerrad];
+  const bytt = bytDealer({ ...forst, bord: EGET }, andra, sparade);
+  assert.deepEqual([bytt.bakgrund, bytt.bord], [ett.bakgrund, tva.bord]);
+  const { bakgrund, bord } = andringskropp(bytt, sparade, 7);
+  assert.deepEqual([bakgrund, bord], [ett.bakgrund, null]);
+  assert.deepEqual(bytDealer(bytt, forsta, sparade), { ...forst, bord: EGET });
+});
+
 test('Ändra spel: två tryck sparar en gång, och ett oklart svar låser utan att något skickas igen', async () => {
   const klart = andringen(() => json({ adress: 'kvallsbordet' }));
   await Promise.all([klart.tryck(), klart.tryck()]);

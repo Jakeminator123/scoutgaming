@@ -30,6 +30,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, personen | 062 |
 | Etapp 6, en justerad rörelse | 063 |
 | Etapp 6, klippval | 064 |
+| Etapp 6, ankarbilder | 065 |
 | Etapp 6, raderingens spärr | 066 |
 | Etapp 6, dealerns filslag | 067 |
 | Etapp 6, raderingens spel | 068 |
@@ -80,6 +81,9 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Texterna i korten, valen och dealerns eget schema töms av utlösaren `person_texts_erased` på `studio.persons`, när `erase_person` sätter läget `erased`. Den tömmer också `mood` och `suffix` i filmdealerns klipp, där `erase_person` själv tömmer `description`. Dealerns eget schema har dealerns id. Ett schema med ett annat id töms aldrig, och schemats `label` är fast: skriv aldrig ett namn där.
 - En ny version eller rad i dealerns eget schema kräver en aktiv person, som korten och valen (`only_active_person`, genom `studio.schedule_only_active_person`).
 - Ett klippval för en rörelse följer samma regel som en bakning (`motion_copy_follows_dealer`): rörelsen är paketets, eller hör till en dealer med samma person.
+- `studio.film_anchor_images` (`065`) är bilder av en filmdealer i ett ankare, bredvid dockans ruta. Raden är fast utom granskningen: en ny bild är en ny rad, och koden avgör vilken som gäller. Bara dealerworkern lägger till, och bara studion granskar.
+- Ankarbildens två filer ligger i det privata lagret (`film_anchor_images_private`). När raden skrivs bär de därför dealerns märke, eller inget om dealern saknar person.
+- Tabellen har egna spärrar med samma regler som `067` (`dealer_file_kind`, `file_has_one_person`), eftersom `065` körs före `067` i en ny databas och efter den i en äldre. När dealern får sin person prövas ankarbilderna vid commit (`anchor_images_fit_person`).
 - `publish.older_versions_in_use` säger vilka äldre spelversioner som ett bord eller en oavgjord runda använder. Bara `studio` kör den, och svaret är bara spel och version. Ett stilla bord räknas så länge det står kvar i sin gamla version. Det byter först när ett nytt insatsfönster öppnas.
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
@@ -94,7 +98,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla. En vy som ingen roll läser får en tom rad i `matris.ts`, som `studio.person_scenes`.
 3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
-5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, med texten ur den fil med högst nummer som skriver den, och skriv kolumnen i `prov/raderingslista.ts`. Fri text kan också tömmas av en utlösare på `studio.persons`, som i `064`. Då behöver funktionen inte ersättas.
+5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. En fil med lägre nummer än `067` körs före den i en ny databas och skriver egna funktioner i stället, som `065`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, med texten ur den fil med högst nummer som skriver den, och skriv kolumnen i `prov/raderingslista.ts`. Fri text kan också tömmas av en utlösare på `studio.persons`, som i `064`. Då behöver funktionen inte ersättas.
 6. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
 
 En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `matris.ts`. Det är ett beslut som först står i målbilden.

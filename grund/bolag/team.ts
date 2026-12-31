@@ -5,21 +5,26 @@ import type { Tx } from '@scout/grund-databas';
 import {
   type Aktor, type Brev, fornyaInbjudan, hittaKonto, KontoFel, kontonamn, type Ratt, skapaInbjudet,
 } from '@scout/grund-konton';
-import { maskeraEpost, normaliseraEpost } from '@scout/grund-konton/regler';
-import { type Bolagsroll, farAndraMedlem, type Teamhandling } from './behorighet.ts';
+import { maskeraEpost, normaliseraEpost, scoutHarRatt } from '@scout/grund-konton/regler';
+import { type Bolagsroll, bolagsrollHarRatt, farAndraMedlem, type Teamhandling } from './behorighet.ts';
 import { kravScout, lasBolagEnsam } from './bolag.ts';
 import { BolagsFel } from './fel.ts';
 import { skrivJournal } from './journal.ts';
 import { provaBolag } from './krav.ts';
 import { andraMedlem, laggTillMedlem, lasMedlem, lasMedlemmar } from './medlemmar.ts';
-import type { Bolag, Handling, Medlem, Medlemsrad, Medlemsval, Vem } from './typer.ts';
+import type { Bolag, Handling, Kannetecken, Medlem, Medlemsrad, Medlemsval, Vem } from './typer.ts';
 
-/** Namnet kommer ur kontot. far är tom i ett avstängt bolag och för den som bara får läsa. */
+/**
+ * Namnet kommer ur kontot. far är tom i ett avstängt bolag och för den som bara får läsa. epost och tillagd är null för den
+ * som inte får läsa journalen.
+ */
 export async function lasTeam(tx: Tx, aktor: Aktor, operatorId: string): Promise<readonly Medlem[]> {
   const { bolag, vem, bevis } = await provaBolag(tx, aktor, operatorId, 'team.lasa');
   const rader = await lasMedlemmar(tx, bolag.id);
-  const namn = await kontonamn(tx, bevis, rader.map(({ kontoId }) => kontoId));
-  return rader.map((rad) => somMedlem(rad, namn.get(rad.kontoId)!.visningsnamn, { aktor, bolag, vem }));
+  const ids = rader.map(({ kontoId }) => kontoId);
+  const namn = await kontonamn(tx, bevis, ids);
+  const kannetecken = await lasKannetecken(tx, ids, { aktor, bolag, vem });
+  return rader.map((rad) => somMedlem(rad, namn.get(rad.kontoId)!.visningsnamn, { aktor, bolag, vem, kannetecken }));
 }
 
 /**
@@ -158,12 +163,38 @@ async function andra(tx: Tx, aktor: Aktor, u: Medlemsval, a: Andring): Promise<M
     detalj: a.detalj(fore), requestId: u.requestId,
   });
   const konto = await hittaKonto(tx, { id: fore.kontoId });
-  return somMedlem(efter, konto!.visningsnamn, { aktor, bolag, vem });
+  const kannetecken = await lasKannetecken(tx, [fore.kontoId], { aktor, bolag, vem });
+  return somMedlem(efter, konto!.visningsnamn, { aktor, bolag, vem, kannetecken });
 }
 
 const arRoll = (varde: unknown): varde is Bolagsroll => varde === 'admin' || varde === 'member';
 
-function somMedlem(rad: Medlemsrad, visningsnamn: string, las: { aktor: Aktor; bolag: Bolag; vem: Vem }): Medlem {
+type Lasare = { aktor: Aktor; bolag: Bolag; vem: Vem };
+
+/**
+ * Adressen står i bolagets egna rader om inbjudningar, hur gamla de än är. Raderna läses därför bara åt den som får läsa
+ * journalen, och aldrig ur ett annat bolag. bolag och vem kommer ur provaBolag.
+ */
+async function lasKannetecken(tx: Tx, ids: readonly string[], { aktor, bolag, vem }: Lasare): Promise<ReadonlyMap<string, Kannetecken>> {
+  const farLasa = aktor.slag === 'scout'
+    ? scoutHarRatt(aktor.roll, aktor.vy, 'journal.lasa')
+    : vem !== 'scout' && bolagsrollHarRatt(vem.roll, 'journal.lasa');
+  if (!farLasa) return new Map();
+  const { rows } = await tx.query<{ id: string; tillagd: Date; epost: string | null }>(
+    `SELECT m.account_id AS id, m.created_at AS tillagd, (
+       SELECT j.detail->>'epost' FROM identity.journal j
+       WHERE j.subject_kind IN ('member', 'account') AND j.subject_id = m.account_id::text AND j.operator_id = m.operator_id
+         AND j.action = ANY($3::text[]) AND jsonb_typeof(j.detail->'epost') = 'string'
+       ORDER BY j.id DESC LIMIT 1
+     ) AS epost
+     FROM identity.operator_memberships m WHERE m.operator_id = $1 AND m.account_id = ANY($2::uuid[])`,
+    [bolag.id, ids, INBJUDNINGAR],
+  );
+  // En maskerad adress maskas till sig själv. Skulle en hel stå i journalen stannar den här.
+  return new Map(rows.map(({ id, tillagd, epost }) => [id, { tillagd, epost: epost === null ? null : maskeraEpost(epost) }]));
+}
+
+function somMedlem(rad: Medlemsrad, visningsnamn: string, las: Lasare & { kannetecken: ReadonlyMap<string, Kannetecken> }): Medlem {
   const mal = { roll: rad.roll, sigSjalv: rad.kontoId === las.aktor.kontoId };
   const annanRoll = rad.roll === 'admin' ? 'member' : 'admin';
   const mojliga: Readonly<Record<Medlem['lage'], readonly Teamhandling[]>> = {
@@ -172,5 +203,6 @@ function somMedlem(rad: Medlemsrad, visningsnamn: string, las: { aktor: Aktor; b
   const far = las.bolag.lage === 'active'
     ? mojliga[rad.lage].filter((handling) => farAndraMedlem(las.vem, mal, handling, handling === 'roll' ? annanRoll : undefined))
     : [];
-  return { kontoId: rad.kontoId, visningsnamn, roll: rad.roll, lage: rad.lage, revision: rad.revision, far };
+  const { epost, tillagd } = las.kannetecken.get(rad.kontoId) ?? { epost: null, tillagd: null };
+  return { kontoId: rad.kontoId, visningsnamn, roll: rad.roll, lage: rad.lage, revision: rad.revision, far, epost, tillagd };
 }

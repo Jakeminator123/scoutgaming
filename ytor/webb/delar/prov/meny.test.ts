@@ -15,7 +15,7 @@ test('chefens meny är Översikt, Bolag och Konton, och det som inte är byggt �
   assert.deepEqual(kort(menyFor('chef', '/chef')), [
     ['Översikt', '/chef', true, false],
     ['Bolag', '/chef/bolag', false, false],
-    ['Konton', '/chef/konton', false, true],
+    ['Konton', '/chef/konton', false, false],
   ]);
 });
 
