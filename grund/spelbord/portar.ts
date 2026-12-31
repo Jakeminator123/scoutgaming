@@ -25,6 +25,7 @@ export type {
   Kvitto,
   Kvittonyckel,
   Kvittoport,
+  Lagesunderlag,
   Lasplan,
   Medlem,
   Medlemsport,

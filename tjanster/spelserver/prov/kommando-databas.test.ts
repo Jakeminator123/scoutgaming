@@ -215,7 +215,7 @@ async function startaHand(t: TestContext, hinder: Hinder) {
 
   let efterCommit = false;
   h.krok = async ({ sql, klient }, vidare) => {
-    const drabbad = efterCommit && !klient
+    const drabbad = efterCommit
       && ((hinder === 'närvaron' && sql.includes('INTO play.table_presence')) || (hinder === 'läsningen' && sql.includes('FROM play.tables')));
     if (drabbad) {
       efterCommit = false;
@@ -299,7 +299,12 @@ test('genom hela servern: 503 efter commit säger inget om varför, och samma co
 
 /** Allt kommandot läste och skrev under lås gick på en enda anslutning, och sessionen låstes före kvittot. */
 function provaTransaktionen(fragor: readonly Fraga[], slut: 'COMMIT' | 'ROLLBACK', laserKvittot: boolean): void {
-  const rader = fragor.filter(({ klient }) => klient);
+  // Läget efteråt läses i en egen transaktion. Den är skrivskyddad, så där kan inget sparas.
+  const laget = fragor.flatMap(({ klient, sql }) => (sql.startsWith('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY') ? [klient!.nr] : []));
+  const rader = fragor.filter(({ klient }) => klient && !laget.includes(klient.nr));
+  assert.equal(laget.length, slut === 'COMMIT' ? 1 : 0, 'läget läses en gång, och aldrig efter ett nej');
+  const fore = fragor.slice(0, fragor.indexOf(rader.at(-1)!));
+  assert.ok(fore.every(({ klient }) => !klient || !laget.includes(klient.nr)), 'läget läses när kommandot är sparat');
   assert.equal(new Set(rader.map(({ klient }) => klient!.nr)).size, 1, 'en anslutning');
   assert.ok(rader[0]!.sql.startsWith('BEGIN'));
   assert.deepEqual(rader.map(({ sql }) => sql).filter((sql) => /^(?:BEGIN|COMMIT|ROLLBACK)/.test(sql)).slice(1), [slut], 'en transaktion');

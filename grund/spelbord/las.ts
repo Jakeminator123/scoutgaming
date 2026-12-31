@@ -1,5 +1,5 @@
 // Läsningarna mot databasen. Enheten och read delar dem, så att samma rad alltid tolkas lika.
-import type { Databaspool, Las } from '@scout/grund-databas';
+import { type Databaspool, type Las, transaktion } from '@scout/grund-databas';
 import { lasPlanbok } from '@scout/grund-planbok';
 import { lasAktuellVersion, lasSpelversion, type Spelversion } from '@scout/grund-publicering';
 import { arId, lasBord } from './bord.ts';
@@ -103,7 +103,7 @@ export function skapaVersionslasning() {
   };
 }
 
-// Läsningen utanför enheten: en fråga var, direkt på poolen. Rollen bär tidsgränserna ----------------------------------
+// Läsningen utanför enheten: en fråga var, direkt på poolen, utom lägets underlag. Rollen bär tidsgränserna -------------
 
 export function skapaLasning(pool: Databaspool): Bordslasning {
   const version = skapaVersionslasning();
@@ -112,6 +112,19 @@ export function skapaLasning(pool: Databaspool): Bordslasning {
     async room(bordId) {
       kravId(bordId, 'bordet');
       return lasBordsrad(pool, bordId);
+    },
+    async lagesunderlag(bordId, spelarId) {
+      kravId(bordId, 'bordet');
+      if (spelarId !== null) kravId(spelarId, 'spelaren');
+      // En skrivskyddad ögonblicksbild: den låser ingen rad, så en insats väntar aldrig på den. Den håller en av poolens
+      // anslutningar hela tiden, så här står bara det som måste höra ihop.
+      return transaktion(pool, async (tx) => {
+        const rad = await lasBordsrad(tx, bordId);
+        if (!rad) return null;
+        const medlemmar = rad.tillstand === null ? [] : await lasMedlemmar(tx, bordId);
+        const konto = spelarId === null ? null : { ...(await lasPlanbok(tx).funds(spelarId)), pausedUntil: await lasPaus(tx, spelarId) };
+        return { rad, medlemmar, konto };
+      }, { lage: 'las' });
     },
     async version(bordId, nr) {
       kravId(bordId, 'bordet');
