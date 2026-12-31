@@ -5,7 +5,7 @@ import { MED_AGARENS_RATT } from '@scout/grund-databas/roller';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur, laggInRunda, NU } from '@scout/prov-fixtur';
 import type { Databaspool, Rad } from '../typer.ts';
-import { laggInFilm } from './hjalp-film.ts';
+import { FILMFIL, KLIPP, laggInFilm } from './hjalp-film.ts';
 
 const EGNA = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'";
 const HASH = 'a'.repeat(64);
@@ -43,6 +43,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'studio.backgrounds': [],
   'studio.dealer_version_checks': [],
   'studio.dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
+  'studio.film_anchor_images': ['review', 'reviewed_by', 'reviewed_at'],
   'studio.film_clips': ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'],
   'studio.film_dealer_clips': [],
   'studio.film_dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
@@ -92,6 +93,16 @@ async function fyllResten(pool: Databaspool): Promise<void> {
     `INSERT INTO studio.orders (request_key, dealer_id, method, recipe, plan_hash, created_by)
      SELECT $1, id, 'prov-steg', '{}', $2, $3 FROM studio.dealers ORDER BY slug LIMIT 1`,
     [RUNDA, HASH, ID.konton.scout],
+  );
+  await pool.query("INSERT INTO studio.jobs (id, kind, payload, max_attempts, lease_seconds, created_by) VALUES ($1, 'prov-steg', '{}', 1, 60, $2)", [
+    RUNDA, ID.konton.scout,
+  ]);
+  await pool.query(
+    `INSERT INTO studio.film_anchor_images (dealer_id, anchor, anchor_version, camera, table_shape, light, motion_id, motion_version, motion_frame,
+       dock_asset_id, image_asset_id, job_id)
+     SELECT dealer_id, start_anchor, start_anchor_version, camera, table_shape, 'ljus-1', motion_id, motion_version, 0, $2, $3, $4
+     FROM studio.film_clips WHERE id = $1`,
+    [KLIPP.forsta, FILMFIL.referens.id, FILMFIL.bearbetad.id, RUNDA],
   );
 }
 
@@ -224,6 +235,10 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   dealer_versions_reviewed_by_fkey: ALDRIG_RADERAD,
   dealer_versions_rig_id_fkey: ALDRIG_RADERAD,
   dealer_versions_source_asset_id_fkey: FILRAD,
+  film_anchor_images_dock_asset_id_fkey: FILRAD,
+  film_anchor_images_image_asset_id_fkey: FILRAD,
+  film_anchor_images_motion_version: 'rörelseversioner är fasta',
+  film_anchor_images_reviewed_by_fkey: ALDRIG_RADERAD,
   film_clips_derived: 'klipp raderas aldrig',
   film_clips_film_asset_id_fkey: FILRAD,
   film_clips_motion_version: 'rörelseversioner är fasta',
