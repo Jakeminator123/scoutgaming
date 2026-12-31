@@ -71,6 +71,29 @@ test('drag, kort och hem blir en hel giv som kontrollen och flytten godtar', asy
   assert.deepEqual(flyttad.spar.frames[giv.landning!]!.card!.c.filter((_, i) => i !== 1), mal.lage.mitt.filter((_, i) => i !== 1));
 });
 
+test('ett kort som inte syns ändrar aldrig rutan där kortet lämnar skon', async (t) => {
+  const lamnar = async (dolda: readonly number[], flytt?: number): Promise<number> => {
+    const { avtryck, spar } = await oppna(t, {
+      kalla: ({ filmer, poster }) => {
+        const { bilder } = filmer.find(({ fil }) => fil === FILMER.drag)!;
+        for (const n of dolda) {
+          const post = poster.find(({ id }) => id === bilder[n])!;
+          post.synlig = false;
+          if (flytt !== undefined) post.f.card!.c = post.f.card!.c.map((x) => x + flytt);
+        }
+      },
+    });
+    return spar.helGiv([avtryck('drag'), avtryck('tillSkon')], NY).spar.leavesShoe!;
+  };
+  const facit = await lamnar([]);
+  // Den första rutan är dold redan i minipaketet. De andra ligger före rutan där kortet lämnar skon, och i den.
+  for (const n of [0, 3, facit]) {
+    const orord = await lamnar([n]);
+    assert.equal(orord, n === facit ? facit + 1 : facit);
+    for (const flytt of [-1, 0.04, 1]) assert.equal(await lamnar([n], flytt), orord, `dold ruta ${n}, flytt ${flytt}`);
+  }
+});
+
 test('tre delar och två hela filmer ger samma giv, och skarvrutan räknas en gång', async (t) => {
   const { avtryck, spar } = await oppna(t);
   const delar = ['drag', 'giv', 'hem'] as const;
