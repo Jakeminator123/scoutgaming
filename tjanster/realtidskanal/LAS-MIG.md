@@ -23,8 +23,9 @@ Bordets öppna anslutning mellan webbläsaren och spelservern. Den körs på Ver
 | `PORT` | Porten, annars 3000 |
 | `VERCEL_GIT_COMMIT_SHA` | Commiten i hälsosvaret, annars `null` |
 | `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Se [ingressen](../../grund/ingress/LAS-MIG.md) |
+| `INGRESS_LAGE` | `lokalt` när spelservern går på samma dator, se [ingressen](../../grund/ingress/LAS-MIG.md). Sätts aldrig i molnet: där stänger det bordets väg |
 
-Saknas de tre sista svarar bordets väg 503 och hälsofrågan 200. Är någon av dem fel gäller samma sak. Loggen får i båda fallen en rad vid start som börjar med `Bordets väg är stängd`. Den säger variabelns namn men aldrig värdet.
+Saknas adresserna och hemligheten svarar bordets väg 503 och hälsofrågan 200. Är någon av dem fel gäller samma sak. Loggen får i båda fallen en rad vid start som börjar med `Bordets väg är stängd`. Den säger variabelns namn men aldrig värdet.
 
 ## Vanliga anrop
 
@@ -61,11 +62,14 @@ Uppströms går bara `cookie`, `origin` och de fyra huvudena ur ingressens `sign
 | Mer än 256 kB väntar åt något håll, eller mer än 256 ramar före webbläsarens 101 | 1013 |
 | 590 sekunder har gått. Vercel kapar vid 600 | 1001 |
 | Webbläsaren skickar mer än 25 ping på 25 sekunder. En sida kan inte skicka ping, så det är aldrig en vanlig spelare | 1008 |
+| En sida har inte svarat på bryggans ping när nästa ska gå, alltså inom 25 sekunder | 1011 |
 | Skrivfel, kanalen stänger, eller webbläsaren kopplades inte in på 10 sekunder | 1011 |
 | En ram är större än 256 kB från spelservern eller 1 kB från webbläsaren | 1009 till den som skickade, 1011 till den andra |
 
 - En kod som kanalen väljer själv har skälet `Transport closed`. Det får också ett skäl som är över 123 byte eller inte är giltig UTF-8.
-- Båda sidor pingas var 25:e sekund. Den som inte svarar på stängningen på 2 sekunder bryts.
+- Båda sidor pingas var 25:e sekund, och svaret räknas för varje sida för sig. En telefon som tappar nätet stänger inte själv. Utan vakten svarar bryggan på spelserverns ping i dess ställe, och spelaren står som närvarande tills livstiden är slut.
+- Den tysta sidan ger 1011 åt båda håll, samma kod som spelservern själv har för ett uteblivet svar. 1012 säger att spelservern har startat om, och det vet bryggan inte. Klienten ansluter igen efter 1011.
+- Den som inte svarar på stängningen på 2 sekunder bryts.
 - Svaren på motpartens ping räknas in i de 256 kB. Annars fyller en motpart som inte läser minnet. `ws` svarar själv på spelserverns ping, och bryggan på webbläsarens.
 - `ws` lämnar över högst en ram från varje webbläsare per varv (`allowSynchronousEvents: false`). Annars låser en enda webbläsare med många små ramar processen, och därmed alla bord.
 - Kanalen har inget tak för hur många meddelanden en webbläsare skickar. De går vidare, så det taket hör till spelservern.
@@ -80,6 +84,7 @@ Uppströms går bara `cookie`, `origin` och de fyra huvudena ur ingressens `sign
 ## Proven
 
 - `prov/hjalp.ts` har en låtsad spelserver, en låtsad anslutning och nekade försök. `lasIngress` nekar den egna datorn, så provet skickar in en `WebSocket` som byter spelserverns adress mot den lokala porten.
+- `prov/lokalt.test.ts` går utan den utbytta `WebSocket`. Med `INGRESS_LAGE=lokalt` ansluter kanalen själv till en spelserver på samma dator.
 - `prov/bunt.test.ts` kör kommandot `bygg` ur `package.json`, med `prov/buntprov.ts` som ingång. Den buntade `start.ts` startas av jobbet `bygg` i CI. Byter ingången eller `--outfile` form ska provet ändras också.
 
 ## Vercel

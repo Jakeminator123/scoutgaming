@@ -39,6 +39,8 @@ export class LatsadAnslutning extends EventEmitter {
   brutna = 0;
   /** Sann: svarar inte på stängningen. */
   tyst = false;
+  /** Falsk: svarar inte på bryggans ping, som en telefon utan nät. */
+  svararPing = true;
   readonly skickat: { data: Buffer; binary: boolean }[] = [];
   readonly koder: (number | undefined)[] = [];
   readonly skal: (string | undefined)[] = [];
@@ -49,6 +51,7 @@ export class LatsadAnslutning extends EventEmitter {
   }
   ping(): void {
     this.pingar++;
+    if (this.svararPing) this.emit('pong', Buffer.alloc(0));
   }
   pong(): void {
     this.pongar++;

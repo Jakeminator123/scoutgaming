@@ -1,6 +1,6 @@
 // Realtidskanalens server: hälsofrågan, bordets väg och 404 för allt annat.
 import http from 'node:http';
-import { bordUrVag, IngressFel, lasIngress, type Ingress } from '@scout/grund-ingress';
+import { bordUrVag, IngressFel, lasIngress, lasLokalIngress, type Ingress } from '@scout/grund-ingress';
 import { skapaHandslag } from './handslag.ts';
 
 const HALSA = '/shared-room/halsa';
@@ -8,7 +8,8 @@ const HALSA = '/shared-room/halsa';
 /** Utan inställning, eller med en trasig, stängs bordets väg men inte hälsofrågan. Loggen säger alltid varför, men aldrig ett värde. */
 function ingressUr(miljo: Readonly<Record<string, string | undefined>>): Ingress | null {
   try {
-    const ingress = lasIngress(miljo);
+    // Den egna datorn godtas bara när miljön uttryckligen säger det. Läget gissas aldrig ur adresserna.
+    const ingress = miljo['INGRESS_LAGE'] === 'lokalt' ? lasLokalIngress(miljo) : lasIngress(miljo);
     if (!ingress) console.error('Bordets väg är stängd: ingen inställning.');
     return ingress;
   } catch (fel) {

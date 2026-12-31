@@ -54,6 +54,8 @@ export function skapaBrygga(spelservern: Anslutning, tak: Partial<Record<keyof t
   let koByte = 0;
   /** Webbläsarens pingar sedan klockan för ping gick senast. */
   let pingar = 0;
+  /** Sidorna som har fått en ping och inte svarat än. */
+  const utanSvar = new Set<Anslutning>();
   let webblasaren: Anslutning | undefined;
   /** Den första stängningen. */
   let slut: { kod: number; skal: string } | undefined;
@@ -115,11 +117,13 @@ export function skapaBrygga(spelservern: Anslutning, tak: Partial<Record<keyof t
       stang(1011);
     }
   };
-  /** Läser motparten inte svaren på sina pingar växer de i minnet, så de räknas in i taket. */
-  const vaktaPing = (sida: Anslutning) =>
+  const vaktaPing = (sida: Anslutning) => {
+    // Läser motparten inte svaren på sina pingar växer de i minnet, så de räknas in i taket.
     sida.on('ping', () => {
       if (sida.bufferedAmount > maxBuffrat) stang(1013);
     });
+    sida.on('pong', () => utanSvar.delete(sida));
+  };
 
   const kopplaTimer = setTimeout(() => stang(1011), kopplaMs);
   const livstidTimer = setTimeout(() => stang(1001), livstidMs);
@@ -127,6 +131,12 @@ export function skapaBrygga(spelservern: Anslutning, tak: Partial<Record<keyof t
     pingar = 0;
     for (const sida of [webblasaren, spelservern]) {
       if (sida?.readyState !== WebSocket.OPEN) continue;
+      // Inget svar på en hel period: sidan är borta utan att ha stängt. Annars håller bryggan spelarens närvaro vid liv.
+      if (utanSvar.has(sida)) {
+        stang(1011);
+        return;
+      }
+      utanSvar.add(sida);
       try {
         sida.ping();
       } catch {

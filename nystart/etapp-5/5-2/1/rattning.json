@@ -1,0 +1,31 @@
+{
+  "fynd": 1,
+  "atgardade": [
+    {
+      "id": "en:en-1",
+      "hur": "startaSpelservern väljer porten själv, ur listan portar. Tar ett annat program porten under starten provas nästa. Är porten ledig när processen har slutat gällde felet något annat, och då kastas det direkt. Med --port är listan en enda port, och felet säger att just den är upptagen. Hälsan räknas först när ett signerat kommando utan inloggning får 401: en spelserver med en annan hemlighet svarar 421. Prov: ett utan databas i startprogram/spelservern.test.ts och ett med databasen i startat/sidan/start.test.ts. I båda tar ett annat program porten när den är vald men inte tagen, med startprogram/portkrock.ts, så krocken inträffar varje gång"
+    }
+  ],
+  "avvisade": [],
+  "sedda_falla": [
+    "Utan prövningen av signaturen svarar startaSpelservern klar med en död process: provet utan databas faller",
+    "Utan nästa port faller provet med databasen: Spelservern avslutades innan den var klar"
+  ],
+  "avvikelser": [
+    "Två riktiga starter samtidigt, som i förslaget, är inte provet: de krockar bara ibland. Ett låtsat annat program på porten krockar alltid",
+    "startaSpelservern tar publik, hemlighet och portar i stället för koppling, som i plan.md. Bara start.ts och proven läser den",
+    "Startat.databas har fått fältet spelserver, till provet med databasen",
+    "Provet av en upptagen port skickar nu in spelserverns riktiga databasadress: adressen prövas före porten"
+  ],
+  "delade_filer": [
+    "prov/klick/package.json: @scout/grund-ingress sist i devDependencies, för signera. Samma rad i package-lock.json. Inget yttre beroende"
+  ],
+  "kvar_for_ledaren": [
+    "Realtidskanalen har samma mönster, men mellan ledigPort och listen går bara ett ögonblick i samma process. Krockar den faller starten med EADDRINUSE. Inte rättat: fyndet gällde spelservern, och det är inte sett hända",
+    "Tar någon porten mitt i starten och släpper den igen innan felet prövas provas inte nästa port. Då faller starten med spelserverns eget fel i terminalen",
+    "Provet med databasen tar omkring 2 s i startat/sidan/start.test.ts, som redan ligger nära taket på 4 minuter. Följ tiden på PR:en",
+    "Dödas startprogrammet hårt ligger dealerworkerns mapp kvar, med certifikatet i. Det var så före leveransen"
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, efter ledarens avgörande. Gröna: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. node verktyg/prov.ts prov/klick: 193 av 194, rött på bolagsgrans.test.ts, där provklustret inte gick att stoppa och filens 6 prov aldrig började. Omkörningen var grön: node verktyg/prov.ts prov/klick/startat/sidan --del 1/2, 14 av 14, och node --test prov/klick/startat/sidan/bolagsgrans.test.ts, 6 av 6",
+  "bygg": "npm run bygg är inte körd, efter ledarens avgörande. Webben och studion byggdes av startat/sidan/start.test.ts, och båda byggena gick igenom"
+}

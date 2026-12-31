@@ -1,0 +1,75 @@
+{
+  "filer": [
+    "prov/klick/demo.ts",
+    "prov/klick/demo/val.ts",
+    "prov/klick/demo/val.test.ts",
+    "prov/klick/demo/inskrivning.ts",
+    "prov/klick/demo/inskrivning.test.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 8,
+    "grona": 8,
+    "roda": []
+  },
+  "kommandon": [
+    {
+      "kor": "npm run typer",
+      "slutkod": 0
+    },
+    {
+      "kor": "npm run lint",
+      "slutkod": 0
+    },
+    {
+      "kor": "npm run granser",
+      "slutkod": 0
+    },
+    {
+      "kor": "npm run form",
+      "slutkod": 0
+    },
+    {
+      "kor": "node verktyg/prov.ts prov/klick/demo",
+      "slutkod": 0
+    }
+  ],
+  "provat_for_hand": [
+    "Kommandot mot en egen databas på den egna datorn, med --vard och --databas och en terminal som var gjord i kod: utan startscenen, fel Scoutlösenord, Ctrl+C mitt i lösenordet, första gången, en gång till, fel lösenord till databasen och ingen databas på adressen. Slutkod 0 bara för första gången och en gång till. Inget lösenord stod i utskriften i något av fallen.",
+    "Den egna datorns väg med --utan-bygge --port 4740, utan ett bygge i arbetskopian: startprogrammet sa nej, allt stängdes, slutkod 1 och porten var fri igen."
+  ],
+  "inte_kort": "npm run kontroll, npm run bygg, hela prov/klick och databasproven. Den egna datorns väg är inte körd hela vägen, eftersom den kräver ett bygge. Ett riktigt terminalfönster är inte heller provat: terminalen var strömmar i minnet.",
+  "provat_att_provet_faller": [
+    "Det dolda svaret visas: 2 fall röda",
+    "Terminalen prövas inte: 2 röda",
+    "Ett halvt svar tas emot när terminalen försvinner: 1 rött",
+    "Inget nej när frågan stängs: 1 fall avbrutet av tidsgränsen",
+    "Rollen prövas inte: 1 rött",
+    "Nejet upprepar det som skrevs: 1 rött",
+    "--vard räcker utan --databas: 1 rött",
+    "Kommandot ansluter innan terminalen prövas: 1 rött"
+  ],
+  "avvikelser": [
+    "En terminal som inte kan dölja det som skrivs räknas som ingen terminal. Då säger kommandot nej.",
+    "Databasfilerna som krävs är 001, 010, 030, 032, 033, 040 och 060: kontona, spelaren, spelets version med bolagets val, bordet och scenytan.",
+    "Ctrl+C innan allt är klart ger slutkod 1. När spelen ligger ute på den egna datorn är Ctrl+C den vanliga stängningen och ger 0.",
+    "Vid Ctrl+C mot en databas som redan finns väntas det pågående steget ut, och nästa börjar aldrig. Det som hann sparas ligger kvar tills kommandot körs igen.",
+    "Slutar frågan med Ctrl+C eller en terminal som försvinner är halva svaret inget svar.",
+    "Ett fel ur startprogrammet visas med sin egen mening om det saknar kod. Ett fel med kod kommer ur Node eller databasen, och då visas bara koden.",
+    "Webbens och studions egna processer skriver sina fel direkt till terminalen, som med start.ts."
+  ],
+  "till_hopsattningen": [
+    "Kör kommandot en gång i ett riktigt terminalfönster (PowerShell): lösenordet ska inte synas, backsteg och inklistring ska fungera, och Ctrl+C ska stänga allt både under och efter frågorna.",
+    "Den egna datorns väg behöver ett bygge, så den återstår att se hela vägen: node prov/klick/demo.ts --port 4740.",
+    "Raden Senare: demo.ts ... kommer med 5.2 i prov/klick/LAS-MIG.md, i avsnittet Var saker ligger, är inaktuell. Den ändrades inte, eftersom bara det nya avsnittet sist var tillåtet. Ta bort den, eller lämna den till ledaren.",
+    "Tabellen i samma avsnitt nämner inte demo.ts och demo/. Det nya avsnittet säger var delarna ligger."
+  ],
+  "till_ledaren": [
+    "Startscenen måste finnas i molnets databas först. Startinnehållets kommando nekar varje annan värd än den egna datorn, så den vägen saknas än. Utan scenen säger demokommandot det och skriver inget.",
+    "Före demokommandot, i ordning: databasfilerna, Scouts första konto, startscenen. Och ägarens ja.",
+    "Kör i ett vanligt PowerShell 7-fönster, från repots rot efter npm ci: 1. $env:SCOUT_WEBB_ADRESS = Read-Host -MaskInput och klistra in webbens adress, med rollen webb och sslmode=verify-full. 2. node prov/klick/demo.ts --vard <värd> --databas <namn>, exakt som i adressen. 3. Remove-Item Env:SCOUT_WEBB_ADRESS.",
+    "Det som skrivs in första gången: Scoutkontots användarnamn (syns), Scoutkontots lösenord, ett nytt lösenord till bolagets konto två gånger (8 till 128 tecken) och ett nytt till provspelaren två gånger (12 till 128 tecken). Inget av lösenorden syns.",
+    "Det som skrivs in nästa gång: Scoutkontots namn och lösenord, bolagets lösenord en gång och provspelarens en gång.",
+    "Kommandot kräver ett fönster där en människa skriver. En agent utan terminal får nej och slutkod 1, med flit."
+  ]
+}

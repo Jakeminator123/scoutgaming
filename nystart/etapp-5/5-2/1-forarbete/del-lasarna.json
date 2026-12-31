@@ -1,0 +1,73 @@
+{
+  "filer": [
+    "ytor/webb/proxy.ts",
+    "ytor/webb/prov/proxy.test.ts",
+    "ytor/webb/LAS-MIG.md",
+    "tjanster/realtidskanal/kanal.ts",
+    "tjanster/realtidskanal/prov/lokalt.test.ts",
+    "tjanster/realtidskanal/LAS-MIG.md",
+    "tjanster/spelserver/miljo.ts",
+    "tjanster/spelserver/prov/miljo.test.ts",
+    "tjanster/spelserver/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 123,
+    "grona": 123,
+    "roda": [],
+    "nya": "9 nya fall: 3 i webben, 3 i kanalen och 3 i spelservern.",
+    "korda": [
+      {
+        "kommando": "npm run typer",
+        "utfall": "grön"
+      },
+      {
+        "kommando": "npm run lint",
+        "utfall": "grön"
+      },
+      {
+        "kommando": "npm run granser",
+        "utfall": "grön"
+      },
+      {
+        "kommando": "npm run form",
+        "utfall": "grön"
+      },
+      {
+        "kommando": "node verktyg/repo.ts",
+        "utfall": "grön"
+      },
+      {
+        "kommando": "node verktyg/prov.ts tjanster/realtidskanal",
+        "utfall": "57 av 57"
+      },
+      {
+        "kommando": "node --test ytor/webb/prov/proxy.test.ts ytor/webb/prov/miljo.test.ts",
+        "utfall": "22 av 22"
+      },
+      {
+        "kommando": "node --test tjanster/spelserver/prov/miljo.test.ts tjanster/spelserver/prov/logg.test.ts tjanster/spelserver/prov/startkontroll.test.ts tjanster/spelserver/prov/ingress.test.ts tjanster/spelserver/prov/server.test.ts",
+        "utfall": "44 av 44"
+      }
+    ],
+    "inte_korda": "Hela npm run kontroll, npm run bygg, resten av proven i ytor/webb, databasproven och prov/klick.",
+    "kan_falla": "Nio tillfälliga fel i koden, tre per läsare, fällde vart och ett minst ett av de nya proven: NODE_ENV prövas fel, varje värde på läget godtas, läget läses inte och molnets tecken tas bort. Koden är återställd."
+  },
+  "avvikelser": [
+    "Webbens val står i en egen liten funktion, lasUppgifter i proxy.ts, som ingress() anropar. Felhanteringen är oförändrad.",
+    "Provet i webben går igenom alla elva tecknen på molnet, inte bara VERCEL, både med lokala och med rätta adresser. Det visar också att tecknen inte stör det vanliga läget.",
+    "I prov/lokalt.test.ts är PUBLIK_ADRESS http://localhost:4720, alltså webbens adress och inte kanalens egen port, som i verkligheten. Inget lyssnar på 4720 i provet: webbläsaren ansluter till kanalens lediga port med värden localhost:4720."
+  ],
+  "till_hopsattningen": [
+    "Provet för hand i planen är inte gjort här: hur Next själv skickar huvudena vidare till 127.0.0.1 prövas bara där.",
+    "tjanster/spelserver/prov/start.test.ts är inte ändrad och inte körd, för den kräver databasen."
+  ],
+  "till_ledaren": [
+    "INGRESS_LAGE sätts aldrig i Vercel eller Render.",
+    "Webbens rad står i proxy.ts, inte i miljo.ts: proxyn läser med flit inte miljo.ts.",
+    "Startprogrammet: sätt INGRESS_LAGE=lokalt för webben, kanalen och spelservern, PUBLIK_ADRESS=http://localhost:<port> (webben och kontona godtar bara localhost med http) och SPELSERVER_ADRESS=http://127.0.0.1:<port> (där lyssnar spelservern).",
+    "Startprogrammet: ge inte spelservern eller kanalen NODE_ENV=production.",
+    "Startprogrammet: lägg INGRESS_LAGE som tom text i webbens TOMMA, så att en lokal miljöfil inte fyller i den i bygget.",
+    "Startprogrammet: kanalens start.ts lyssnar på alla nät. Starta den genom dörren skapaRealtidskanal på 127.0.0.1.",
+    "Startprogrammet: spelserverns PORT ska vara samma port som i SPELSERVER_ADRESS. Inget prövar det: starten går igenom ändå, och då når webben och kanalen inte fram."
+  ]
+}

@@ -1,6 +1,6 @@
 // Prövar varje variabel i miljön och stoppar med dess namn, aldrig värdet.
 import { provaAdress } from '@scout/grund-databas';
-import { type Ingress, IngressFel, lasIngress } from '@scout/grund-ingress';
+import { type Ingress, IngressFel, lasIngress, lasLokalIngress } from '@scout/grund-ingress';
 
 /** variabel är namnet på det som saknas eller är fel. orsak är en fast kod eller text som går att skriva ut. */
 export class StartFel extends Error {
@@ -35,6 +35,10 @@ type Miljo = Readonly<Record<string, string | undefined>>;
 
 const PORT = /^[1-9]\d{0,4}$/;
 const COMMIT = /^[0-9a-f]{40}$/i;
+/** Det enda värdet: då ska båda adresserna i ingressen och databasen ligga på den egna datorn. */
+const LOKALT = /^lokalt$/;
+/** Databasens värd så som provaAdress ger den, alltså ::1 utan hakar. */
+const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Samma former som i verktyg/utrullning.ts, som skriver de två variablerna. */
 const VARD = /^[a-z\d][a-z\d.-]{0,252}$/;
 const NAMN = /^[a-z_][\w-]{0,62}$/i;
@@ -56,9 +60,10 @@ function lasPort(miljo: Miljo): number {
   return port;
 }
 
-function lasIngressen(miljo: Miljo): Ingress {
+function lasIngressen(miljo: Miljo, lokalt: boolean): Ingress {
   try {
-    const ingress = lasIngress(miljo);
+    // Det lokala läget nekas av NODE_ENV=production, så med det lyssnar servern alltid på 127.0.0.1.
+    const ingress = lokalt ? lasLokalIngress(miljo) : lasIngress(miljo);
     if (ingress) return ingress;
   } catch (fel) {
     if (fel instanceof IngressFel) throw new StartFel(fel.kod, fel.variabel);
@@ -68,14 +73,17 @@ function lasIngressen(miljo: Miljo): Ingress {
   throw new StartFel('ingress_saknas', 'PUBLIK_ADRESS');
 }
 
-function lasDatabasen(miljo: Miljo, produktion: boolean): Startmiljo['databas'] {
+function lasDatabasen(miljo: Miljo, produktion: boolean, lokalt: boolean): Startmiljo['databas'] {
   const variabel = 'SPELSERVER_DATABAS_URL';
   const adress = las(miljo, variabel, /^/, true)!;
+  let vard: string;
   try {
-    provaAdress(adress);
+    vard = provaAdress(adress).vard;
   } catch {
     throw new StartFel('miljo_ogiltig', variabel);
   }
+  // En server på den egna datorn, med kod som inte är utrullad, ändrar aldrig saldon i en databas på nätet.
+  if (lokalt && !EGEN_DATOR.has(vard)) throw new StartFel('miljo_ogiltig', variabel);
   return Object.freeze({
     adress,
     vantadVard: las(miljo, 'SPELSERVER_DATABAS_VARD', VARD, produktion),
@@ -86,13 +94,14 @@ function lasDatabasen(miljo: Miljo, produktion: boolean): Startmiljo['databas'] 
 /** Kastar StartFel. Rollen, värden och namnet jämförs i startkontroll.ts. */
 export function lasMiljo(miljo: Miljo): Startmiljo {
   const produktion = las(miljo, 'NODE_ENV', /^production$/) !== null;
+  const lokalt = las(miljo, 'INGRESS_LAGE', LOKALT) !== null;
   const commit = las(miljo, 'SPELSERVER_COMMIT', COMMIT) ?? las(miljo, 'RENDER_GIT_COMMIT', COMMIT);
   return Object.freeze({
     port: lasPort(miljo),
     vard: produktion ? '0.0.0.0' : '127.0.0.1',
     produktion,
-    ingress: lasIngressen(miljo),
-    databas: lasDatabasen(miljo, produktion),
+    ingress: lasIngressen(miljo, lokalt),
+    databas: lasDatabasen(miljo, produktion, lokalt),
     commit: commit?.toLowerCase() ?? null,
   });
 }

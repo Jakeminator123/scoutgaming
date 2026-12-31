@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type RequestListener, type RequestOptions } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, createServer as skapaUttag, type AddressInfo, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test, type TestContext } from 'node:test';
-import { lasRegler, skapaFordelare } from './fordelare.ts';
+import { taPort } from '../provsida.ts';
+import { lasRegler, skapaFordelare, skapaUppgradering } from './fordelare.ts';
 
 const vercelJson: unknown = JSON.parse(await readFile(join(import.meta.dirname, '../../../vercel.json'), 'utf8'));
 const regler = lasRegler(vercelJson);
@@ -201,4 +202,156 @@ test('avbryter besökaren anropet avbryts det också mot tjänsten', TID, async 
     ut.destroy();
     await stangs;
   }
+});
+
+/** En tjänst som bara är ett uttag, så att varje byte som kommer fram syns. */
+async function startaUttag(t: TestContext, svara: (uttag: Socket) => void): Promise<number> {
+  const alla = new Set<Socket>();
+  const server = skapaUttag((uttag) => {
+    alla.add(uttag.on('error', () => {}));
+    svara(uttag);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.close();
+    for (const uttag of alla) uttag.destroy();
+  });
+  return (server.address() as AddressInfo).port;
+}
+
+async function ledigPort(): Promise<number> {
+  const server = skapaUttag().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  await new Promise((klar) => server.close(klar));
+  return port;
+}
+
+/** Fördelaren som startprogrammet har den: taPort med uppgraderingar. stang bryter dem först och stänger sedan servern. */
+async function fordelaUttag(t: TestContext, portar: ReadonlyMap<string, number>) {
+  const uppgradering = skapaUppgradering(regler, portar);
+  const { port, stang: stangServern } = await taPort(skapaFordelare(regler, portar), ['127.0.0.1'], [await ledigPort()], uppgradering.ta);
+  const stang = (): Promise<void> => {
+    uppgradering.stang();
+    return stangServern();
+  };
+  t.after(stang);
+  return { port, stang };
+}
+
+function anslut(t: TestContext, port: number, skicka: string | Buffer): Socket {
+  const uttag = connect(port, '127.0.0.1').on('error', () => {});
+  t.after(() => uttag.destroy());
+  uttag.write(skicka);
+  return uttag;
+}
+
+/** Läser så många byte, och kastar om det tar slut innan. Kommer det fler syns det i jämförelsen. */
+const las = (uttag: Socket, antal: number): Promise<Buffer> =>
+  new Promise((klar, avbruten) => {
+    let fick = Buffer.alloc(0);
+    const slut = (): void => avbruten(new Error(`Det kom bara ${fick.length} byte av ${antal}.`));
+    const bit = (mer: Buffer): void => {
+      fick = Buffer.concat([fick, mer]);
+      if (fick.length < antal) return;
+      uttag.pause().off('data', bit).off('close', slut);
+      klar(fick);
+    };
+    uttag.on('data', bit).once('close', slut).resume();
+  });
+
+const HANDSLAG = 'GET /shared-room/bord-1?x=%2F HTTP/1.1\r\nHost: localhost:4440\r\nConnection: keep-alive, Upgrade\r\nUpgrade: websocket\r\n';
+const ALLA_BYTE = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+
+test('en WebSocket går fram bit för bit åt båda hållen, och bara plattformens huvuden byts', TID, async (t) => {
+  const { promise, resolve } = Promise.withResolvers<Socket>();
+  const { port } = await fordelaUttag(t, new Map([['realtidskanal', await startaUttag(t, resolve)]]));
+  const egna =
+    'Origin: http://localhost:4440\r\nCookie: a=1\r\nCookie: b=\xe5\r\nSec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\n' +
+    'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: ett\r\nsec-websocket-protocol: tva\r\n';
+  const pahittade =
+    'X-Forwarded-For: 203.0.113.9\r\nx-forwarded-host: annan.test\r\nX-Forwarded-Proto: https\r\nx-forwarded-port: 443\r\n' +
+    'Forwarded: for=203.0.113.9\r\nX-Real-IP: 203.0.113.9\r\nX-Vercel-Id: arn1\r\nx-vercel-forwarded-for: 203.0.113.9\r\n';
+  // De första bitarna kommer i samma skrivning som handslaget.
+  const besokare = anslut(t, port, Buffer.concat([Buffer.from(`${HANDSLAG}${pahittade}${egna}\r\n`, 'latin1'), ALLA_BYTE]));
+  const vantat = Buffer.concat([
+    Buffer.from(`${HANDSLAG}${egna}x-forwarded-for: 127.0.0.1\r\nx-forwarded-proto: http\r\nx-forwarded-host: localhost:4440\r\n\r\n`, 'latin1'),
+    ALLA_BYTE,
+  ]);
+  const tjanst = await promise;
+  assert.equal((await las(tjanst, vantat.length)).toString('latin1'), vantat.toString('latin1'));
+
+  const svar = Buffer.concat([Buffer.from('HTTP/1.1 101 Egen text\r\nUpgrade: websocket\r\nX-Eget: 1\r\n\r\n'), ALLA_BYTE]);
+  tjanst.write(svar);
+  assert.deepEqual(await las(besokare, svar.length), svar);
+  // Mer än vad buffertarna rymmer, åt båda hållen.
+  const mycket = Buffer.alloc(2_000_000, ALLA_BYTE);
+  for (const [fran, till] of [[besokare, tjanst], [tjanst, besokare]] as const) {
+    fran.write(mycket);
+    assert.ok((await las(till, mycket.length)).equals(mycket));
+  }
+});
+
+test('ett nej till en WebSocket kommer fram helt: tjänstens eget, 503 och 502', TID, async (t) => {
+  const portar = new Map<string, number>();
+  const { port } = await fordelaUttag(t, portar);
+  const nej = async (): Promise<string> => text(anslut(t, port, `${HANDSLAG}\r\n`));
+  const egetNej = (status: string, kropp: string): string =>
+    `HTTP/1.1 ${status}\r\ncontent-type: text/plain; charset=utf-8\r\ncache-control: no-store\r\ncontent-length: ${Buffer.byteLength(kropp)}\r\nconnection: close\r\n\r\n${kropp}`;
+
+  assert.equal(await nej(), egetNej('503 Service Unavailable', 'Bordets anslutning är inte startad.'));
+
+  const tjanstens = `HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 300000\r\n\r\n${'x'.repeat(300_000)}`;
+  portar.set('realtidskanal', await startaUttag(t, (uttag) => uttag.once('data', () => uttag.end(tjanstens))));
+  assert.equal(await nej(), tjanstens);
+
+  // En tjänst som lägger på utan ett ord, och en som inte finns.
+  portar.set('realtidskanal', await startaUttag(t, (uttag) => uttag.once('data', () => uttag.end())));
+  assert.equal(await nej(), egetNej('502 Bad Gateway', 'Bordets anslutning svarar inte.'));
+  portar.set('realtidskanal', await ledigPort());
+  assert.equal(await nej(), egetNej('502 Bad Gateway', 'Bordets anslutning svarar inte.'));
+
+  // Utan en regel som passar.
+  const utanRegel = createServer().on('upgrade', skapaUppgradering([], portar).ta).listen(0, '127.0.0.1');
+  t.after(() => utanRegel.close());
+  await once(utanRegel, 'listening');
+  const svar = await text(anslut(t, (utanRegel.address() as AddressInfo).port, `${HANDSLAG}\r\n`));
+  assert.equal(svar, egetNej('404 Not Found', 'Ingen tjänst har den adressen.'));
+});
+
+test('stänger eller faller en sida av en WebSocket stängs den andra, och stang bryter resten', TID, async (t) => {
+  let iTjansten = Promise.withResolvers<Socket>();
+  const portar = new Map([['realtidskanal', await startaUttag(t, (uttag) => iTjansten.resolve(uttag))]]);
+  const { port, stang } = await fordelaUttag(t, portar);
+  const oppna = async (): Promise<{ besokare: Socket; tjanst: Socket }> => {
+    iTjansten = Promise.withResolvers<Socket>();
+    const besokare = anslut(t, port, `${HANDSLAG}\r\n`);
+    const tjanst = await iTjansten.promise;
+    tjanst.write('101');
+    await las(besokare, 3);
+    tjanst.resume();
+    besokare.resume();
+    return { besokare, tjanst };
+  };
+  for (const vem of ['besokare', 'tjanst'] as const) {
+    for (const hur of ['end', 'destroy', 'resetAndDestroy'] as const) {
+      const par = await oppna();
+      const andra = once(par[vem === 'besokare' ? 'tjanst' : 'besokare'], 'close', { signal: t.signal });
+      par[vem][hur]();
+      await andra;
+    }
+  }
+  const { besokare, tjanst } = await oppna();
+  const bada = Promise.all([once(besokare, 'close', { signal: t.signal }), once(tjanst, 'close', { signal: t.signal })]);
+  // Hänger servern på en öppen anslutning går provets tid ut här.
+  await stang();
+  await bada;
+
+  // En ny efter stang nekas, också på en server som fortfarande lyssnar.
+  const uppgradering = skapaUppgradering(regler, portar);
+  const server = createServer().on('upgrade', uppgradering.ta).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  uppgradering.stang();
+  assert.equal(await text(anslut(t, (server.address() as AddressInfo).port, `${HANDSLAG}\r\n`)), '');
 });

@@ -321,6 +321,69 @@ test('webbläsaren får svar på 25 pingar på 25 sekunder, och nästa stänger 
   assert.ok(await klar());
 });
 
+test('en sida som inte har svarat på bryggans ping när nästa ska gå stänger båda med 1011, hur ofta den andra än svarar', async (t) => {
+  klocka(t);
+  for (const [tyst, svarar] of [['webblasaren', 'spelservern'], ['spelservern', 'webblasaren']] as const) {
+    for (const perioderMedSvar of [0, 3]) {
+      const allt = brygga(t);
+      const fall = `${tyst} tystnar efter ${perioderMedSvar} svar`;
+      t.mock.timers.tick(perioderMedSvar * TAK.pingMs);
+      // Borta utan att ha stängt: den svarar varken på ping eller på stängningen.
+      Object.assign(allt[tyst], { svararPing: false, tyst: true });
+      t.mock.timers.tick(TAK.pingMs);
+      // Den andra sidans svar räknas aldrig hit.
+      for (let i = 0; i < 100; i++) allt[svarar].emit('pong', Buffer.alloc(0));
+      t.mock.timers.tick(TAK.pingMs - 1);
+      assert.deepEqual([allt.spelservern.koder, allt.webblasaren.koder], [[], []], fall);
+      t.mock.timers.tick(1);
+      for (const sida of [allt.spelservern, allt.webblasaren]) assert.deepEqual([sida.koder, sida.skal], [[1011], ['Transport closed']], fall);
+      assert.equal(allt[svarar].readyState, WebSocket.CLOSED, fall);
+
+      // Ett svar som kommer nu är för sent.
+      allt[tyst].emit('pong', Buffer.alloc(0));
+      t.mock.timers.tick(TAK.stangMs);
+      assert.deepEqual([allt[tyst].brutna, allt[svarar].brutna], [1, 0], fall);
+      assert.ok(await allt.klar(), fall);
+    }
+  }
+});
+
+test('två sidor som svarar på ping står kvar tills livstiden är slut', (t) => {
+  klocka(t);
+  const { spelservern, webblasaren } = brygga(t);
+  t.mock.timers.tick(10 * TAK.pingMs);
+  assert.deepEqual([spelservern.pingar, webblasaren.pingar], [10, 10]);
+  t.mock.timers.tick(TAK.livstidMs - 10 * TAK.pingMs - 1);
+  assert.deepEqual([spelservern.koder, webblasaren.koder], [[], []]);
+  t.mock.timers.tick(1);
+  assert.deepEqual([spelservern.koder, webblasaren.koder], [[1001], [1001]]);
+});
+
+test('en riktig anslutning svarar själv på bryggans ping, och när den slutar läsa stängs spelserverns sida', { timeout: 5_000 }, async (t) => {
+  const oppnad = Promise.withResolvers<WebSocket>();
+  const server = await latsadSpelserver(t, taEmot(oppnad.resolve));
+  const klient = new server.WebSocket('wss://motor.example.test/', [], {
+    headers: {}, followRedirects: false, perMessageDeflate: false, handshakeTimeout: 3_000, maxPayload: 1024,
+  });
+  t.after(() => klient.terminate());
+  const [webblasaren] = await Promise.all([oppnad.promise, once(klient, 'open')]);
+  klocka(t);
+  const { bryggan, spelservern } = brygga(t, { kopplad: false });
+  void bryggan.koppla(webblasaren);
+  for (let i = 0; i < 3; i++) {
+    const svar = once(webblasaren, 'pong');
+    t.mock.timers.tick(TAK.pingMs);
+    await svar;
+  }
+  (klient as unknown as { _socket: Socket })._socket.pause();
+  t.mock.timers.tick(TAK.pingMs);
+  assert.deepEqual(spelservern.koder, []);
+  t.mock.timers.tick(TAK.pingMs);
+  assert.deepEqual(spelservern.koder, [1011]);
+  t.mock.timers.tick(TAK.stangMs);
+  await bryggan.klar;
+});
+
 test('avbryt stänger båda med 1011, och utan webbläsare är bryggan klar när spelservern är stängd', async (t) => {
   const { bryggan, spelservern, webblasaren, klar } = brygga(t);
   bryggan.avbryt();
