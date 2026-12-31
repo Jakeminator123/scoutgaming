@@ -56,18 +56,18 @@ test('gräns, språk och dag kommer ur det som är publicerat, och utan det visa
 
 const UTKAST = { lage: 'draft', version: null, publicerat: null } as const;
 
-test('bara administratören får knappar: Pausa på ett öppet, Öppna på bolagets egen paus, och inget läge att byta i Scouts', () => {
+test('bara administratören får knappar: Pausa på ett öppet, Öppna på bolagets egen paus, och Välj dealer men ingen Öppna när dealern är borttagen', () => {
   const fall = [
     ['öppet', {}, 'paused'],
     ['pausat av bolaget', { lage: 'paused', pausadAv: 'operator' }, 'live'],
     ['pausat av Scout', { lage: 'paused', pausadAv: 'scout' }, null],
-    ['en person tas bort', { lage: 'paused', pausadAv: 'erasure' }, null],
+    ['dealern är borttagen', { lage: 'paused', pausadAv: 'erasure' }, null],
     ['utlagt men inte öppnat', { lage: 'draft' }, 'live'],
   ] as const;
   for (const [namn, andrat, till] of fall) {
     const ett = spel({ ...andrat, revision: 7 });
     // Ändra finns kvar också när läget inte går att byta.
-    const vantat = { andra: '/spelbolag/bolag-a/spel/kvallsbordet', lage: till && { till, revision: 7 } };
+    const vantat = { andra: '/spelbolag/bolag-a/spel/kvallsbordet', valjDealer: namn === 'dealern är borttagen', lage: till && { till, revision: 7 } };
     assert.deepEqual(knapparna(ett, 'bolag-a', true), vantat, namn);
     assert.equal(knapparna(ett, 'bolag-a', false), null, `en läsare, ${namn}`);
   }

@@ -109,3 +109,12 @@ export type SpelMedScen = {
 export type Bordsformer = Readonly<Record<string, string>>;
 /** bordBytt: scenens bord används, och bolagets eget är sparat. */
 export type Foljt = { spel: Spel; version: number; bordBytt: boolean };
+
+export type Scenversion = { sceneId: string; sceneVersion: number };
+/** Ett spel som använder någon av scenversionerna i frågan. Säger aldrig något om bord, spelare eller pengar. */
+export type Spelanvandning = {
+  bolag: { id: string; slug: string; namn: string };
+  spel: Spel;
+  /** Spelets versioner med någon av dem, äldst först. visas: spelet visar den nu. Annars spelas den bara klart. */
+  versioner: readonly (Scenversion & { version: number; visas: boolean })[];
+};

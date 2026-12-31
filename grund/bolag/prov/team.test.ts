@@ -66,7 +66,7 @@ const i = (huvuden: Headers, kropp?: unknown, bolag = 'bolag-a') => ({ huvuden, 
 // Listan ---------------------------------------------------------------------------------------------------------
 
 // partner-team-api:182, operator-admin-api:100 och 236
-test('listan ger det valda bolagets medlemmar med namn och knappar, och aldrig en e-post', async (t) => {
+test('listan ger det valda bolagets medlemmar med namn och knappar, och aldrig en hel e-post', async (t) => {
   const v = await varld(t);
   const [chef, admin] = [await chefen(v), await administratoren(v)];
   const annan = await nyttKonto(v, 'andra.administratoren@bolag.example');
@@ -89,7 +89,9 @@ test('listan ger det valda bolagets medlemmar med namn och knappar, och aldrig e
   // Scout hittar bolaget med adressen, som sidan gör.
   const chefensLista = await laser(v, async (tx) => lasTeam(tx, chef, (await bolagBakom(tx, chef, 'bolag-a', 'team.lasa')).bolag.id));
   assert.deepEqual(somText(chefensLista), vantat({ admin: alla, annan: alla, lasare: alla, avstangd: ['slapp_in'] }));
-  assert.equal(JSON.stringify([adminsLista, chefensLista]).includes('@'), false);
+  for (const lista of [adminsLista, chefensLista]) {
+    assert.deepEqual(lista.flatMap(({ kontoId, epost }) => (epost === null ? [] : [[kontoId, epost]])), [[inbjuden, 'i***@bolag.example']]);
+  }
 
   const bolagB = await laser(v, (tx) => lasTeam(tx, chef, B));
   assert.deepEqual(bolagB.map(({ kontoId }) => kontoId), [ID.konton.bAdmin, ID.konton.bLasare]);
@@ -99,6 +101,38 @@ test('listan ger det valda bolagets medlemmar med namn och knappar, och aldrig e
   // Scout ser teamet i ett avstängt bolag, men utan knappar.
   await v.admin.query("UPDATE identity.operators SET status = 'suspended' WHERE id = $1", [B]);
   assert.deepEqual((await laser(v, (tx) => lasTeam(tx, chef, B))).map(({ far }) => far), [[], []]);
+});
+
+test('den maskerade adressen följer med hur gammal inbjudan än är, men bara åt den som får läsa journalen och bara ur det egna bolaget', async (t) => {
+  const v = await varld(t);
+  const [chef, admin, lasare] = [await chefen(v), await administratoren(v), (await v.aktor('aLasare')).aktor];
+  for (const [vem, operatorId, epost] of [[admin, A, 'anna@bolag.example'], [admin, A, 'bo@bolag.example'], [chef, B, 'bara.b@bolag.example']] as const) {
+    await skriver(v, (tx) => bjudIn(tx, vem, { operatorId, epost, roll: 'member', requestId }));
+  }
+  const [anna, bo, baraB] = [await kontoFor(v, 'anna@bolag.example'), await kontoFor(v, 'bo@bolag.example'), await kontoFor(v, 'bara.b@bolag.example')];
+  // Med i båda, men inbjuden bara av bolag B. Bolag A får inte veta det.
+  await v.admin.query("INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'member', 'active')", [A, baraB]);
+  // En rad som bryter mot regeln att journalen aldrig bär en hel adress.
+  await v.admin.query(
+    `INSERT INTO identity.journal (operator_id, actor_id, action, subject_kind, subject_id, detail)
+     VALUES ($1, $2, 'member.added', 'member', $3, '{"epost":"hel.adress@bolag.example"}')`, [A, aAdmin, aLasare]);
+  await v.admin.query(
+    `INSERT INTO identity.journal (operator_id, actor_id, action, subject_kind, subject_id) SELECT $1, $2, 'game.paused', 'game', 'prov' FROM generate_series(1, 101)`, [A, aAdmin]);
+
+  const vantat = { [anna!]: 'a***@bolag.example', [bo!]: 'b***@bolag.example', [baraB!]: null, [aLasare]: 'h***@bolag.example', [aAdmin]: null, [avstangtMedlemskap]: null };
+  for (const aktor of [admin, chef]) {
+    const team = await laser(v, (tx) => lasTeam(tx, aktor, A));
+    assert.deepEqual(Object.fromEntries(team.map(({ kontoId, epost }) => [kontoId, epost])), vantat);
+    assert.ok(team.every(({ tillagd }) => tillagd instanceof Date));
+    assert.doesNotMatch(JSON.stringify(team), /anna|bo@|bara|hel\.adress/);
+  }
+  const lasarens = await laser(v, (tx) => lasTeam(tx, lasare, A));
+  assert.equal(lasarens.length, 6);
+  assert.ok(lasarens.every(({ epost, tillagd }) => epost === null && tillagd === null));
+  for (const aktor of [admin, lasare]) await assert.rejects(laser(v, (tx) => lasTeam(tx, aktor, B)), { kod: 'saknas' });
+  // Svaret på en ändring bär samma uppgifter.
+  const { epost } = await skriver(v, (tx) => sattMedlemslage(tx, admin, { operatorId: A, kontoId: bo!, lage: 'suspended', expectedRevision: 1, requestId }));
+  assert.equal(epost, 'b***@bolag.example');
 });
 
 // Inbjudan -------------------------------------------------------------------------------------------------------
@@ -353,7 +387,9 @@ test('rollen och läget följer revisionen, och varje ändring har en rad i jour
     skriver(v, (tx) => bytMedlemsroll(tx, vem, { ...val, expectedRevision: 1, ...u, roll }));
   const satt = (vem: Vem, u: object, lage: 'active' | 'suspended'): Promise<Medlem> =>
     skriver(v, (tx) => sattMedlemslage(tx, vem, { ...val, expectedRevision: 1, ...u, lage }));
-  const lasare = { kontoId: aLasare, visningsnamn: 'Läsare A' };
+  const { rows: [raden] } = await v.admin.query<{ tillagd: Date }>(
+    'SELECT created_at AS tillagd FROM identity.operator_memberships WHERE operator_id = $1 AND account_id = $2', [A, aLasare]);
+  const lasare = { kontoId: aLasare, visningsnamn: 'Läsare A', epost: null, tillagd: raden!.tillagd };
 
   assert.deepEqual(await byt(chef, {}, 'admin'), { ...lasare, roll: 'admin', lage: 'active', revision: 2, far: ['roll', 'avstang'] });
   await assert.rejects(byt(chef, {}, 'member'), { kod: 'inaktuell' });

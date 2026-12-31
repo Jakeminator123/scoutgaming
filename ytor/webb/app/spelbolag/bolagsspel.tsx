@@ -50,7 +50,8 @@ export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar
       {href === null ? <div className={klass}>{innehall}</div> : <a href={href} className={klass}>{innehall}</a>}
       {knappar ? (
         <div className="flex flex-wrap gap-2 rounded-b-xl border border-t-0 border-linje bg-yta p-4 sm:px-5">
-          <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{start.andra}</Lankknapp>
+          {knappar.valjDealer ? <p className="basis-full text-base">{start.nyDealer.rad}</p> : null}
+          <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{knappar.valjDealer ? start.nyDealer.knapp : start.andra}</Lankknapp>
           {knappar.lage ? (
             <Lagesknapp vag={`/api/spelbolag/${bolag}/spel/${adress}/lage`} namn={namn} beskrivs={rubrik} lage={knappar.lage} />
           ) : null}

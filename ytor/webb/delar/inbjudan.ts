@@ -7,24 +7,18 @@ import { SakertFel, type Tx } from '@scout/grund-databas';
 import { type Brev, type Mejl, type Svar, svar } from '@scout/grund-konton';
 import { mejl } from '../miljo.ts';
 
-/** Det bjudIn skriver i journalen: en rad för varje inbjudan, med kontots id och den maskerade adressen. */
+/** Det bjudIn skriver i journalen: en rad för varje inbjudan, med kontots id. */
 const INBJUDAN: ReadonlySet<Handling> = new Set<Handling>(['member.invited', 'member.added', 'account.link_sent']);
 /** Så många rader läses, de nyaste först. */
 const ANTAL = 100;
 
-/** sedd är journalens nyaste rad när sidan lästes. Skicka igen skickar den tillbaka. adresser har kontots id som nyckel. */
-export type Teamet = { team: readonly Medlem[]; adresser: ReadonlyMap<string, string>; sedd: number };
+/** sedd är journalens nyaste rad när sidan lästes. Skicka igen skickar den tillbaka. Den är 0 för den som inte får läsa journalen. */
+export type Teamet = { team: readonly Medlem[]; sedd: number };
 
-/**
- * Den maskerade adressen kommer ur journalen, tills Medlem i grund/bolag bär den. Därför får bara den som får läsa journalen
- * den, och bara för den som är inbjuden bland de senaste raderna.
- */
 export async function lasTeamet(tx: Tx, aktor: Aktor, bolagId: string, farLasaJournalen: boolean): Promise<Teamet> {
   // Journalen före teamet. Hinner någon bjuda in emellan är sedd för gammal, och det ger ett nej och aldrig ett brev för mycket.
   const rader = farLasaJournalen ? await lasRader(tx, aktor, bolagId) : [];
-  const adresser = rader.flatMap(({ handling, id, detalj }) =>
-    INBJUDAN.has(handling) && 'epost' in detalj && typeof detalj.epost === 'string' ? [[id, detalj.epost] as const] : []);
-  return { team: await lasTeam(tx, aktor, bolagId), adresser: new Map(adresser), sedd: rader[0]?.nr ?? 0 };
+  return { team: await lasTeam(tx, aktor, bolagId), sedd: rader[0]?.nr ?? 0 };
 }
 
 /** igen: null är en ny inbjudan. Annars sidans sedd, och då får en öppen inbjudan en ny länk. Den förra slutar gälla. */

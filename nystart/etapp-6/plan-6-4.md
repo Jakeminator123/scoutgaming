@@ -118,7 +118,7 @@ Sömmen byggs i 5.1 PR 6a ([plan-5-1](../etapp-5/plan-5-1.md)). Dörren och minn
 
 | Fråga | Svar |
 |---|---|
-| Var sker valet av variant? | `visning/scen3d/valjare.ts` väljer klipp för en väg. `spel/blackjack/klient/valj-rorelse.ts` ger den handlingen, slumpen och ett frivilligt argument med vikter (5.1 PR 6a) |
+| Var sker valet av variant? | `visning/klippvaljare/valjare.ts` väljer klipp för varje moment. `spel/blackjack/klient/valj-rorelse.ts` ger den momenten, slumpen och vikterna, som räknas ur en frivillig önskan (5.1 PR 6a, inne) |
 | Vad skickar en regissör? | En stämning ur `spel/blackjack/kontrakt/onskan.ts`. Aldrig ett klipp, ett id eller en tid |
 | Var sätts dörren senare? | Klienten får önskan med bordets presentation och ger den som argument. Väljaren, korten och låsta scener ändras inte |
 | Vad fyller etapp 6 i? | `mood`, `steerable`, `frequency` och `description` på varje variant. Kolumnerna finns (läst) |
@@ -265,7 +265,7 @@ Ordningen är alltid bolag, person, dealer, bygge, köptak, jobb.
 | `innehall/rigg/baka.ts` | Bakar en rörelse på en docka | Justerad variant | Finns (5.1 F10) |
 | `innehall/dockor/latt.ts` | De två lätta varianterna | Dockbyggets sista steg | Finns (5.1 F10) |
 | `visning-scen3d` | `skapaUppspelare(val)`, i dag med bord, bakgrund och kort (läst) | Finlir, granska | Dealern kommer med 5.1 PR 2 |
-| `visning-scen3d` | `valjare.ts` med frivilliga vikter | Stämningen | 5.1 PR 6a |
+| `visning-klippvaljare` | `valjKlipp(moment, rader, slump, vikt)`, med en frivillig vikt per rad | Stämningen | Finns (5.1 PR 6a) |
 | `grund/jobb` | `bestall`, `koa`, `lasJobb`, `begarAvbrott`, `planera`, `godkannKop` | Alla tre jobben | 6.4-F2 och F5 |
 | `innehall/personer` | `kravPerson`, underlag, `taDealerlas` | Underlag, köp, versionsnummer | 6.3-F3 och 5.1 PR 5a |
 | `innehall/dockor/lagring` | `sparaDockversion`, `oppenBakning` | Dockbyggets sista steg, ny bakning efter en justering | 6.3-3 och 6.4-1 |

@@ -24,7 +24,7 @@ PR-namnen: `6.3-1` syns, `6.3-F1` är ett förarbete som inte syns. Förarbetet 
 | Leverans | Ägaren ser | Ägaren klickar på |
 |---|---|---|
 | Person och samtycke (6.3-1) | *Skapa dealer*, steg 1: ett kort per person med ett enda läge: *Samtycke saknas*, *Bevis saknas*, *Klar att använda*, *Raderas*, *Raderad* | *Ny person*, läser texten, *Samtycket är lämnat*. Kortet säger *Bevis saknas* tills filen med beviset finns (6.3-3) |
-| Radera (6.3-2) | En ruta som säger vad som försvinner: antal filer, dealrar och spel som pausas, och namnen på bolagens spel. Sedan förloppet, rad för rad, med det som väntas in | *Radera allt om personen*, kryssar i de spelnamn som bär personens namn, skriver personens namn, *Radera för gott* |
+| Radera (6.3-2) | En ruta som säger vad som försvinner: antal filer, dealrar och spel som pausas, och namnen på alla spel som byter namn, per bolag. Sedan förloppet, rad för rad, med det som väntas in | *Radera allt om personen*, skriver personens namn, *Radera för gott* |
 | Hos bolaget (6.3-2) | *Pausat: dealern är borttagen. Välj en ny dealer.* | *Välj dealer* |
 | Ta emot en docka (6.3-3) | En ruta att släppa filen i. Kontrollen svarar i fliken på några sekunder: grönt, eller en mening per brist som säger följden och nästa steg | *Välj fil*, svarar på *Syns en verklig person?* (förval *Ja*), *Ta emot*. Handens storlek bara när ingen passar av sig själv. Tre bilder kan läggas till |
 | Rörelseprov och godkänn (6.3-4) | Dockan vilar, ger ett kort och går hem, i närbild på ansikte, ögon och händer | *Spela igen*, tre bockar, *Godkänn dealern* eller *Godkänn inte* |
@@ -230,14 +230,14 @@ Varje steg går att ta om. Står raderingen still i mer än en timme visar korte
 1. Vägrar om personen inte är `erasing` eller om jobbet inte är ett pågående `radera-person` för just den personen.
 2. Tar låsen i samma ordning som *Lägg ut*: bolagen i id-ordning, personen, dealrarna. Läser spelen igen efteråt och börjar om om ett nytt bolag har kommit till. Pausar sedan alla spel som visar personens dealer med `paused_by = 'erasure'`, också de som redan är pausade av någon annan.
 3. Räknar filer utan `deleted_at` och köp utan `provider_erased_at`. Finns något kvar svarar den med antalen och slutar där.
-4. Ger Scouts egna spel som visar eller har visat dealern ett neutralt namn och en ny adress, och tar bort de gamla adresserna. *Lägg ut* ger spelet scenens namn, och adressen bildas ur namnet, så båda kan bära personens. Det gör den utan att jämföra namn: ett bytt namn på Scouts eget spel kostar inget, ett missat kostar mycket. Samma sak görs med de spel hos bolagen som kryssades i rutan. Deras id:n står i jobbet, aldrig namnen.
+4. Ger varje spel som visar eller har visat personen, hos alla bolag, ett neutralt namn och en ny adress, och tar bort de gamla adresserna. *Lägg ut* ger spelet scenens namn, och adressen bildas ur namnet, så båda kan bära personens. Det gör den utan att jämföra namn: ett bytt namn kostar lite, ett missat kostar mycket. Spelen läses ur databasen när raderingen körs, och jobbet bär varken deras id:n eller namn (databasfil `068`).
 5. Tömmer sedan namn och fri text: `persons.label`, `dealers.label`, `scenes.label` och `scenes.draft` för scener med dealern, de egna rörelsernas `label` och `remarks`, anmärkningar, `note` och beskrivningar, också klippkortens och klippvalens (6.2-F1). Den drar tillbaka dealern och scenen, skriver `person.erased` i journalen med kontot som startade jobbet, och sätter `erased`.
 
 - **Raderna ligger kvar, filerna är borta.** Versionerna är fasta och spelhistoriken pekar på dem. Så är det avgjort i datamodellens fråga 3 (läst), och målbildens rad om raderingen säger samma sak.
 - **Samma funktion anropas två gånger, minst en minut isär.** Ett spel som hann läggas ut medan raderingen började pausas då av det andra anropet. När filerna är begärda bort nekar dessutom scenens egen kontroll en ny utläggning, och *Lägg ut* prövar själv att personen är aktiv.
 - **Namn hör bara hemma i `label`.** `slug` på personer, dealrar och rörelser går inte att ändra av någon tjänst (läst). Den görs därför av slumpade tecken, aldrig av ett namn.
-- **Bolagens spelnamn:** rutan i 6.3-2 visar dem, och bara de som kryssas byts. Det är ledarens förval, och ägaren tillfrågas. Spelet är ändå pausat, och bolaget döper om det när det väljer en ny dealer. Att vänta på att bolaget gör det själv går inte: då kan ett bolag hålla kvar ett namn hur länge som helst, och den gamla adressen ligger kvar som reserverad (läst).
-- **Varning i förväg:** heter scenen som personen säger steg 4 *Namnet syns för spelare och finns kvar i spelens adresser. Välj ett annat.* Byggs i 6.3-2.
+- **Bolagens spelnamn:** rutan i 6.3-2 visar dem, och alla byts, utan kryssruta. Så är det avgjort 31 december (se [protokollet](../PROTOKOLL.md), Beslut, nummer 17 från den kvällen). Bolaget kan döpa om spelet efteråt. Att vänta på att bolaget gör det själv går inte: då kan ett bolag hålla kvar ett namn hur länge som helst, och den gamla adressen ligger kvar som reserverad (läst). Efter raderingen är den gamla adressen ledig och spärras inte: en spärr hade krävt att den sparades.
+- **Varning i förväg:** heter scenen som personen säger steg 4 *Namnet syns för spelare och finns kvar i spelens adresser. Välj ett annat.* Byggs i 6.1-1, vid namnfältet i *Spara scenen*. Steg 4 har inget namnfält än.
 
 ### Rättigheter
 
@@ -341,7 +341,7 @@ kopLage(db, { leverantor, nu }): Promise<{ avstangt: boolean; anvant; kvar }>
 
 // @scout/innehall-personer/lagring (6.3-F3)
 kravPerson(tx, { personId, andamal, nu }): Promise<Personbevis>   // delat lås, aktiv person, giltigt samtycke med bevisfil
-skapaPerson, lamnaSamtycke, draTillbaka, raderingsfoljd(db, personId), borjaRadera(tx, { personId, kvitto, spelIds, kontoId, nu })
+skapaPerson, lamnaSamtycke, draTillbaka, raderingsfoljd(db, personId), borjaRadera(tx, { personId, namn, kvitto, kontoId, nu })
 korRadering(tx, { personId, jobbId }): Promise<Raderingslage>       // enda anropet av studio.erase_person. SQL får bara ligga i lagring.ts
 knytPerson(tx, { dealerId, personId, kontoId, nu })                 // rättar ett fel svar, kräver samtycke
 taPersonlas(tx, personId, 'ensamt' | 'delat')
@@ -561,7 +561,7 @@ Alla radtal är skattade och räknar prov.
 | 2 | En kopia ligger kvar hos en leverantör | 3 | 4 | Raderingen blir inte klar utan bevis per köp. Ingen verklig person skickas till en leverantör förrän en påhittad figur har raderats där |
 | 3 | Namnet finns kvar i databasens historik efter raderingen | 4 | 3 | Historiken tar slut efter en viss tid (antaget, läses hos Neon). Samtyckets text säger den tiden |
 | 4 | En privat fil ligger kvar på en disk: webbfunktionens en stund, den egna datorns tills den startas igen | 3 | 4 | Registret prövas före varje utlämning. Den egna datorn har en mapp per jobb, och raderingen väntar på dess svar |
-| 5 | Ett namn hamnar i fri text: spelnamn, scennamn, anmärkning | 4 | 3 | Funktionen tömmer det studion äger, byter Scouts spelnamn och adresser, och byter de namn hos bolagen som kryssas i rutan |
+| 5 | Ett namn hamnar i fri text: spelnamn, scennamn, anmärkning | 4 | 3 | Funktionen tömmer det studion äger, och byter namn och adress på varje spel som visar eller har visat personen, hos alla bolag |
 | 6 | Två klick ger två köp | 1 | 5 | Nyckel, mål och tak i databasen, provat med två anslutningar |
 | 7 | Dealerworkern får slut på minne | 3 | 3 | Mäts i 6.4-F4. Ett jobb i taget. Betalda jobb köas aldrig om |
 | 8 | `erase_person` har ägarens rätt och pausar fel spel | 2 | 5 | Kräver ett pågående jobb för personen, två granskare, prov med grannens spel |
