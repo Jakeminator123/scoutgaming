@@ -51,9 +51,9 @@ export type {
   Uppspelarval,
   Tillbehorsval,
 } from './typer.ts';
-export { videohuvud } from './filmkalla.ts';
+export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
-export { matGront, TOLERANS } from './nyckel.ts';
+export { matGront, matMask, TOLERANS } from './nyckel.ts';
 
 /** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
@@ -239,9 +239,10 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     const spelare = skapaFilmspelare(led, huvuden, {
       framme(nr, klipp) {
         const { bild } = huvuden[nr];
-        const gront = matta.get(klipp.adress) ?? matGront(lasPunkter(bild));
-        if (!gront) return false;
-        matta.set(klipp.adress, gront);
+        const mask = klipp.genomskinlighet === 'mask';
+        const gront = mask ? null : (matta.get(klipp.adress) ?? matGront(lasPunkter(bild)));
+        if (!gront && !mask) return false;
+        if (gront) matta.set(klipp.adress, gront);
         filmyta.forbered(nr, bild, klipp, gront);
         return true;
       },

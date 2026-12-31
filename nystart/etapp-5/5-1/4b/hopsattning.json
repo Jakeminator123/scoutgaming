@@ -1,0 +1,39 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. CI kör hela sviten.",
+  "bygg": "npm run bygg är inte kört för sig, enligt ledarens avgörande. Startprogrammet byggde webben och studion utan fel när sidan startades för skärmbilderna.",
+  "prov": {
+    "filer": 35,
+    "fall": 261
+  },
+  "prov_not": "Antalet är filer och fall som kördes i mapparna, inte bara leveransens nya.",
+  "prov_korda": [
+    "Tre gånger var, alla gröna varje gång: node verktyg/prov.ts innehall/filmklipp (24), node verktyg/prov.ts visning/scen3d (132), node verktyg/prov.ts ytor/studio (62), node --test prov/klick/provsida.test.ts (19), prov/klick/startat/sidan/masken.test.ts (4), paketfilmen.test.ts (3) och scenlistan.test.ts (2)",
+    "En gång, gröna: node --test på provfilerna i prov/klick/sida (15), och verktyg/avbild.test.ts med verktyg/granser.test.ts (54, inte med i summan)",
+    "Inte körda: prov/klick/startat/sidan/start.test.ts, där leveransen har ett nytt fall, och databasproven. CI kör dem"
+  ],
+  "rader": 2388,
+  "rader_not": "Tillagda rader, utan package-lock.json och kvittomappen. 58 rader är borttagna. Omkring 950 av raderna är prov.",
+  "syns": "Gör först bordets fil: node tjanster/dealerworker/jobb/latt-bord.ts <casinos standardbord_live.glb> <mapp utanför repot>. Starta sedan: node prov/klick/start.ts --filer <samma mapp> --bilder <mapp med rummens bilder> --port 4810. Utan --filer och --bilder visas ett provbord och ritade rum. Logga in med kontot scout-prov, lösenordet skrivs ut i fönstret. Öppna http://localhost:4810/studio/4-gra-studio?dealer=film, tryck Välj filmer, välj MP4-filer och tryck Spela eller Spela alla.",
+  "sett": [
+    "Datorns Chrome utan fönster, 1366, 390 och 320 punkter brett, med nio påhittade filmer: fyra med mask och uppgiftsfil, en med mask och kortet i filnamnet, en grön, en okänd, en utan bakgrund och en som inte är en film",
+    "Listan säger rätt sak om alla nio. Spela alla lägger fyra kort i följd på rätt platser. Den gröna filmen lägger dealerns kort 2 med baksidan upp. Rummet Venedig syns bakom dealern utan synlig rand i skärmbilderna",
+    "Bordet byttes medan filmen gick. Ta bort på klippet som spelades stoppade filmen och korten låg rätt. Töm bordet och Docka fungerar. Inget sticker ut i sidled och konsolen är tom"
+  ],
+  "rattat": [
+    "prov/klick/provsida.test.ts: två förväntade listor fick valet Grön film sist. Provet var rött utan det",
+    "prov/klick/LAS-MIG.md: en rad om valet Filmens bakgrund i scenen Paketfilmen",
+    "plan.md: det räknade antalet rader, och varför uppgiftsfilen är kvar"
+  ],
+  "kvar": [
+    "Inte prövat på telefon, bara i en smal ruta på datorn",
+    "Inte prövat med ägarens egna filer eller med en film ur rörelsepaketet",
+    "Kortspår i webbläsaren är inte prövat, bara räkningen",
+    "En film som slutar gå under uppspelningen ger ingen text. Korten hamnar rätt ändå"
+  ],
+  "till_ledaren": [
+    "Leveransen är 2 388 rader mot förplanens 950 och planens gräns 1 500. Vill du dela den är uppgiftsfilen det som går att lyfta ut till 5b, men då går egna filmer utanför rörelsepaketet inte att spela i följd",
+    "masken.test.ts flyttar om filerna mellan klick-sidan-1 och klick-sidan-2, eftersom varannan fil i bokstavsordning går till varje jobb. Del 1 får bolagsgrans, masken, provsida och start. Del 2 får jamfor, paketfilmen, scenlistan och webblasare. Se tiderna på PR:en mot taket. Lokalt tog masken omkring 22 s, paketfilmen 18 s och scenlistan 107 s",
+    "Delade filer med ändrade rader: se delkvittona. Hopsättningen lade till prov/klick/LAS-MIG.md (en rad, i avsnittet Scenen Paketfilmen) och prov/klick/provsida.test.ts (två rader)",
+    "Namnkontrollen: 0 hårda och 0 mjuka träffar"
+  ]
+}

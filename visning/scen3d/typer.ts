@@ -181,11 +181,12 @@ export const webb = globalThis as unknown as Webblasare;
 export type Filmklipp = {
   readonly adress: string;
   readonly bilderPerSekund: number;
-  /** Filmens egna punkter. */
+  /** Filmens egna punkter, utan masken. */
   readonly bild: { readonly bredd: number; readonly hojd: number };
   /** Var i kamerans bild filmen ligger, i kamerans punkter. */
   readonly utsnitt: { readonly x: number; readonly y: number; readonly bredd: number; readonly hojd: number };
-  readonly genomskinlighet: 'gron';
+  /** Grön bakgrund, eller en dubbelt så hög film med bilden överst och masken under. Vitt i masken syns. */
+  readonly genomskinlighet: 'gron' | 'mask';
 };
 
 /** Rutorna i filmen, båda med. Ett led börjar i den bild där det förra slutade. */
@@ -228,9 +229,9 @@ export type Film = {
 /** Hur grön bakgrunden är: grönt minus det största av rött och blått, 0 till 1. `andel` är hur mycket av bilden som är grönt. */
 export type Gronmatt = { readonly niva: number; readonly spridning: number; readonly andel: number };
 
-/** filmyta.ts. `forbered` laddar upp bilden utan att visa den. `visa` tar huvudets bild som den är nu. */
+/** filmyta.ts. `forbered` laddar upp bilden utan att visa den, och `gront` är null när filmen har mask. `visa` tar huvudets bild som den är nu. */
 export type SkapaFilmyta = (scen: Scene, kamera: Kamera) => Scendel & {
-  forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt): void;
+  forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt | null): void;
   visa(huvud: 0 | 1): void;
 };
 

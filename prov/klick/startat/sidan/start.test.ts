@@ -577,6 +577,37 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
   await stangAnnan();
 });
 
+test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await sida.goto(`${adress}${GRA_STUDION}`);
+  await vantaPaScenen(sida, FASTA[0].id);
+  const rutan = sida.getByRole('heading', { name: 'Prova egna filmklipp' });
+  assert.equal(await rutan.count(), 0);
+  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
+  await rutan.waitFor();
+  await sida.waitForURL((nu) => nu.searchParams.get('dealer') === 'film');
+
+  await sida.locator('input[type="file"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
+  const raden = sida.getByRole('list', { name: 'Dina klipp' }).getByRole('listitem');
+  // Hela meningen: filnamnet syns redan medan filen läses, och då saknas knappen Spela också.
+  await raden.filter({ hasText: 'Filen är inte en film i formatet MP4.' }).waitFor();
+  assert.match(await raden.innerText(), /P4C1 anteckning\.mp4/);
+  assert.equal(await raden.getByRole('button', { name: /^Spela/ }).count(), 0);
+  await sida.setViewportSize({ width: 320, height: 700 });
+  assert.deepEqual(await brister(sida), []);
+  assert.ok(!sida.url().includes('anteckning'));
+
+  await sida.getByRole('radio', { name: 'Docka', exact: true }).check();
+  assert.equal(await rutan.count(), 0);
+  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
+  await rutan.waitFor();
+  assert.equal(await raden.count(), 0);
+  assert.deepEqual(riktiga(fel), []);
+});
+
 test('den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen', async () => {
   const cookie = await kakaFor(extra('chief'), scout.losenord);
   for (const fraga of ['', `?bakgrund=${RUMMEN[0]!.id}`, '?bakgrund=finns-inte', '?bord=a&bord=b&utm_source=chatt']) {

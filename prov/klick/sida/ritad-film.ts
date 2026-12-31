@@ -1,4 +1,5 @@
-// En film som ritas i stället för att hämtas: grönt, och en form som rör sig med rutan. Med den startar scenen utan paketet.
+// En film som ritas i stället för att hämtas: en form som rör sig med rutan, på grönt eller med en mask under bilden. Med den
+// startar scenen utan paketet.
 import type { Filmhuvud } from '@scout/visning-scen3d';
 import { fonster } from './webbtyper.ts';
 
@@ -25,6 +26,7 @@ export function ritadFilm(): Filmhuvud {
   if (!pensel) throw new Error('Webbläsaren kan inte rita.');
 
   let farg = '';
+  let mask = false;
   let takt = 1;
   /** Rutan där bilden står, eller där den började gå. */
   let fran: number | null = null;
@@ -42,12 +44,19 @@ export function ritadFilm(): Filmhuvud {
     const { x, y, bredd, hojd } = formen(ruta);
     pensel.fillStyle = 'rgb(205, 190, 200)';
     pensel.fillRect(x * BREDD, y * HOJD, bredd * BREDD, hojd * HOJD);
+    if (!mask) return;
+    pensel.fillStyle = 'black';
+    pensel.fillRect(0, HOJD, BREDD, HOJD);
+    pensel.fillStyle = 'white';
+    pensel.fillRect(x * BREDD, (1 + y) * HOJD, bredd * BREDD, hojd * HOJD);
   };
 
   return {
     bild: duk,
     ladda(klipp, ruta) {
-      farg = gront(klipp.adress);
+      mask = klipp.genomskinlighet === 'mask';
+      farg = mask ? 'black' : gront(klipp.adress);
+      duk.height = mask ? 2 * HOJD : HOJD;
       takt = klipp.bilderPerSekund;
       fran = ruta;
       sedan = null;

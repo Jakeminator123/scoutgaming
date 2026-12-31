@@ -1,0 +1,31 @@
+// Ett helt påhittat klipp till proven: kort 1 till plats 4.
+import type { Filmklipp } from '../format.ts';
+
+export const KLIPP: Filmklipp = {
+  id: 'klipp-1',
+  dealer: 'dealer-1',
+  handling: 'ge-kort',
+  plats: 4,
+  hand: 1,
+  kort: 1,
+  riktning: null,
+  fran: { namn: 'A2.3', version: 'v1' },
+  till: { namn: 'A2.3', version: 'v1' },
+  tagning: { forsta: 100, sista: 147 },
+  rorelse: { id: 'rorelse-1', version: 1, forsta: 0, sista: 59 },
+  handbyte: 12,
+  slappruta: 30,
+  metod: 'docka-filmad',
+  kvalitet: null,
+  gjordUr: null,
+  rutor: 48,
+  bilderPerSekund: 24,
+  bild: { bredd: 1152, hojd: 960 },
+  utsnitt: { x: 288, y: 0, bredd: 1152, hojd: 960 },
+  genomskinlighet: 'mask',
+  generation: 'prov-1',
+  kamera: 'kamera-1',
+  bordsform: 'halvcirkel',
+  rattighet: 'unclear',
+  granskning: 'pending',
+};
