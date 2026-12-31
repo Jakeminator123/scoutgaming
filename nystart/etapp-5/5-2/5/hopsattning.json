@@ -1,0 +1,39 @@
+{
+  "kontroll": "npm run kontroll är inte körd, enligt ledarens avgörande. Var för sig, efter rättningarna: npm run typer 0, npm run lint 0, npm run granser 0, npm run form 0, node verktyg/repo.ts 0, node verktyg/prov.ts verktyg 199 prov (198 gröna, 0 röda, 1 överhoppat)",
+  "bygg": "npm run bygg är inte körd, enligt ledarens avgörande. startaAllt i prov/klick/start.ts byggde webben och studion efter rättningarna, och sidorna är sedda i det bygget",
+  "prov": { "filer": 5, "fall": 28 },
+  "prov_not": "historiken.test.ts 1, uppgifterna.test.ts 6, profil.test.ts 7, spelaruppgifter.test.ts 9 och spelare.test.ts 5. Det nya och det ändrade fallet i start.test.ts är inte med i talen: filen är inte körd.",
+  "kommandon": [
+    { "kommando": "node prov/databas/kor.ts --del 3/4 prov/hand", "utfall": "tre gånger, 1 av 1 grönt varje gång" },
+    { "kommando": "node --test --test-timeout=280000 prov/klick/startat/sidan/uppgifterna.test.ts", "utfall": "tre gånger, 6 av 6 gröna varje gång" },
+    { "kommando": "node verktyg/prov.ts ytor/webb", "utfall": "tre gånger efter rättningarna, 289 av 289 gröna varje gång" },
+    { "kommando": "En tillfällig fil utanför repot, borttagen: startaAllt({ medSpel: true, port: 4860 }), och tre varv med ett nytt konto som vinner en hand i Chrome och sedan går genom provaHistoriken och provaProfilen", "utfall": "tre av tre gröna. 11,7, 8,6 och 10,3 sekunder med inloggningen, på en lastad dator. Tom konsol och inga kakor kvar" },
+    { "kommando": "En tillfällig fil utanför repot, borttagen: rollmatrisen i startprogram/matris.ts för /profil, /historik, /lobby, /provbolaget och PUT /api/spelare/profil mot sju slags konton", "utfall": "35 av 35 som väntat. Bara en spelare får 200 på de två sidorna. De andra går till inloggningen med återvägen kvar, och rutten svarar 401" }
+  ],
+  "inte_kort": [
+    "prov/klick/startat/sidan/start.test.ts, enligt uppdraget. CI är första gången det nya och det ändrade fallet körs i sin egen fil",
+    "De andra filerna i prov/hand och resten av prov/klick"
+  ],
+  "rader": 1417,
+  "rader_not": "Tillagda rader i kod, prov och LAS-MIG.md, utan package-lock.json och utan kvittona. 44 rader är borttagna. Förplanen sa omkring 600, leveransens plan 1 250. Proven är omkring hälften.",
+  "syns": "node prov/klick/start.ts --med-spel --port 4860, sedan http://localhost:4860/provbolaget (alltid localhost). Skapa konto, öppna Kvällsbordet, spela en hand, Lämna bordet, Till lobbyn. Historik i huvudet: handen överst med spelets namn, insats, tillbaka och resultat. Profil i huvudet: byt namn, välj English, Spara. Log out. Öppna http://localhost:4860/historik utloggad: inloggningen kommer, och sedan historiken. Sett i 1280 och 390 punkter: historik (tom, två händer, engelska), profil (vanlig, fel, sparad på engelska), Scouts lobby och bolagets lobby inloggad. Inga brister i måtten.",
+  "rattat": [
+    "ytor/webb/app/historik/page.tsx: Totalt är fyra i bredd från 768 punkter. Resultat stod ensamt på en andra rad i 1280",
+    "ytor/webb/delar/spelarhuvud.tsx: menyn har samma mörka botten som namnet och saldot. Profil och Historik låg ovanpå bilden av bordet i lobbyn på en telefon och var svåra att läsa"
+  ],
+  "kvar": [
+    "På en telefon står Resultat ensamt sist i Totalt, eftersom det är sju tal i två spalter",
+    "Klickprovets nya fall ligger nära gränsen på tio sekunder på en lastad dator. Tiden i CI är inte mätt",
+    "Historik är ett tryck från lobbyn, inte två, eftersom valen syns i huvudet",
+    "Äldre rundor än de 50 senaste visas inte. Sidan säger det",
+    "Startsidan, felsidorna och beskeden vid bordet följer än webbläsarens språk"
+  ],
+  "till_ledaren": [
+    "Det nya fallet i start.test.ts loggar in som hand.telefon och kräver att fallet med en hel hand har körts före, i samma fil och med samma lösenord. Flytta dem tillsammans när filen delas",
+    "Delade filer: ytor/webb/sidor.ts (kommer struket på /profil och /historik), prov/klick/startat/sidan/start.test.ts (en import, ett ändrat fall i lobbyn, ett nytt fall efter den hela handen), prov/klick/LAS-MIG.md (fem rader), prov/hand/LAS-MIG.md (en rad), prov/hand/package.json och package-lock.json (@scout/grund-konton sist under prov/hand). Raderna står i del-proven.json",
+    "Lobbyns tre filer är ändrade bara för språket: app/lobby/page.tsx, app/lobby/lobbyskal.tsx och app/[bolag]/page.tsx",
+    "uppgifterna.test.ts ändrar hur filerna fördelas mellan klickjobben i CI. Räkna om när startprovet är delat",
+    "nystart/etapp-5/dorrar-5.md rad 75 och 126 säger att lasSpelnamn saknas. Den är inne",
+    "Visningsnamnet syns i spelarens huvud, men spelbordet läser det inte än"
+  ]
+}

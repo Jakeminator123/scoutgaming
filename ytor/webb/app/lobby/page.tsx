@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import { cache } from 'react';
-import { lasSpelaren } from '../../delar/spelare.ts';
+import { lasVem } from '../../delar/spelare.ts';
 import { oppenSida } from '../../sida.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
-import { valjSprak } from '../../texter/sprak.ts';
 import { Bolagslista } from './bolagslista.tsx';
 import { DittVal } from './ditt-val.tsx';
 import { lasScoutlobby } from './katalog.ts';
@@ -24,8 +22,8 @@ const las = cache((bolag: string | null, bord: string | null) =>
 
 /** Fliken säger samma sak som rubriken. */
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, Fraga>> }): Promise<Metadata> {
-  const [{ bolag, bord }, huvuden] = await Promise.all([searchParams, headers()]);
-  const ord = lobby[valjSprak(huvuden)];
+  const [{ bolag, bord }, { sprak }] = await Promise.all([searchParams, lasVem()]);
+  const ord = lobby[sprak];
   const svar = await las(ett(bolag), ett(bord));
   if (svar.lage !== 'klar') return { title: ord[svar.lage].rubrik };
   if (svar.bolagen.length === 0 || svar.val?.spelen.length === 0) return { title: ord.tomt.rubrik };
@@ -33,10 +31,9 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 }
 
 // Scouts lobby i två steg: spelbolag, sedan spelbord. Valet ligger i adressen, så varje val är en vanlig länk.
-export default oppenSida('/lobby', async ({ sprak, sok }) => {
-  const huvuden = await headers();
+export default oppenSida('/lobby', async ({ sok }) => {
   const begart = { bolag: sok.get('bolag'), bord: sok.get('bord') };
-  const [svar, spelare] = await Promise.all([las(begart.bolag, begart.bord), lasSpelaren(huvuden)]);
+  const [svar, { spelare, sprak }] = await Promise.all([las(begart.bolag, begart.bord), lasVem()]);
   const ord = lobby[sprak];
   if (svar.lage !== 'klar') {
     const tillbaka = lobbyvag({ bolag: begart.bolag ?? undefined, bord: begart.bord ?? undefined });

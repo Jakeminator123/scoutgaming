@@ -1,0 +1,37 @@
+{
+  "fynd": 1,
+  "atgardade": [
+    {
+      "id": "agaren:A1",
+      "hur": "Stämmer. Mätt i bygget före rättningen: i 390 x 664 började den första rundan 816 punkter ner och dess resultat slutade på 888, och i 360 och 320 började den på 1023. Nu börjar den på 543 i 320, 360 och 390, och i 390 slutar resultatet på 616. Före listan står bara Spelade rundor och Resultat på en telefon, bredvid varandra, och de andra fyra ligger bakom Visa mer, en vanlig details utan eget skript. På en dator syns alla sex, tre i bredd: antalen överst, beloppen under. Saldot är struket ur Totalt och står i huvudet. Ingressen är borttagen, så att Till lobbyn får plats bredvid rubriken. Inga tal räknas om: samma sex värden ur plånbokens summor, bara på en annan plats. Nytt prov i ytor/webb/prov/spelaruppgifter.test.ts: vilka två tal som står först. Nytt mått i provaHistoriken i prov/klick/startat/sidan/spelaren.ts: rundans resultat slutar inom 390 x 664, Vunna syns inte förrän Visa mer är tryckt, och då stämmer alla sex"
+    }
+  ],
+  "avvisade": [],
+  "sett_falla": [
+    "Med Vunna märkt som ett av talen som står först faller provet på en telefon står bara antalet rundor och resultatet före listan. Koden är återställd",
+    "Klickprovets mått är inte kört mot det gamla bygget. Gränsen är 664 och mätningen där gav 888"
+  ],
+  "avvikelser": [
+    "Förslaget var ett mått på att första rundan börjar inom skärmen. Provet kräver mer: att rundans resultat syns helt",
+    "I 320 x 664 slutar rundans resultat precis vid skärmens kant. Med ett belopp på en miljon står de två talen under varandra där, så att beloppet inte bryts mitt i, och då börjar rundan på 612"
+  ],
+  "kvar_for_ledaren": [
+    "Klickprovets nya fall har fått ett mått till. Stegen med inloggning tog 8,3 och 6,8 sekunder på en lastad dator, mot gränsen på tio. Tiden i CI är inte mätt",
+    "Punkten om att Resultat står ensamt på en telefon i hopsattning.json gäller inte längre. Resten under kvar och till_ledaren där gäller",
+    "Profil har kvar sin ingress. Bara Historik är ändrad"
+  ],
+  "kommandon": [
+    { "kommando": "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts", "utfall": "slutkod 0 på alla fem, efter sista kodändringen" },
+    { "kommando": "node verktyg/prov.ts ytor/webb", "utfall": "290 av 290 gröna" },
+    { "kommando": "node prov/databas/kor.ts --del 3/4 prov/hand", "utfall": "1 av 1 grönt" },
+    { "kommando": "node --test --test-timeout=280000 prov/klick/startat/sidan/uppgifterna.test.ts", "utfall": "6 av 6 gröna" },
+    { "kommando": "En tillfällig fil utanför repot, borttagen: startaAllt({ medSpel: true, port: 4860 }), ett nytt konto som vinner en hand i Chrome, måtten i 320, 360, 390, 768 och 1280, och sedan provaHistoriken och provaProfilen", "utfall": "gröna i de två sista byggena. Inga brister i måtten" },
+    { "kommando": "En tillfällig fil utanför repot, borttagen: historiken laddad om och om igen med konsolen avläst", "utfall": "0 fel på 50 vanliga laddningar, varav 10 med Visa mer tryckt direkt, och 0 på 16 med sena skript. Ett konsolfel i en tidigare mätning kom av att mätskriptet självt bytte text i sidan innan skripten var igång: 8 av 8 när det gjordes med flit" }
+  ],
+  "inte_kort": [
+    "prov/klick/startat/sidan/start.test.ts, enligt ledarens avgörande. CI är första gången stegen körs i sin egen fil",
+    "De andra filerna i prov/hand och resten av prov/klick"
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Delarna under kommandon är gröna. CI kör hela sviten på PR:en",
+  "bygg": "npm run bygg är inte kört, enligt samma avgörande. startaAllt i prov/klick/start.ts byggde webben och studion efter sista kodändringen, och sidorna är sedda i det bygget. CI bygger på PR:en"
+}

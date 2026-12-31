@@ -1,0 +1,59 @@
+{
+  "filer": [
+    "ytor/webb/delar/spelare.ts",
+    "ytor/webb/delar/spelarhuvud.tsx",
+    "ytor/webb/delar/spelarsida.tsx (ny)",
+    "ytor/webb/app/profil/spelaruppgifter.ts (ny)",
+    "ytor/webb/app/historik/historiken.ts (ny)",
+    "ytor/webb/app/historik/page.tsx (ny)",
+    "ytor/webb/texter/spelare/historik.ts (ny)",
+    "ytor/webb/app/lobby/page.tsx",
+    "ytor/webb/app/lobby/lobbyskal.tsx",
+    "ytor/webb/app/[bolag]/page.tsx",
+    "ytor/webb/sidor.ts",
+    "ytor/webb/LAS-MIG.md",
+    "ytor/webb/prov/spelare.test.ts",
+    "ytor/webb/prov/spelaruppgifter.test.ts (ny)"
+  ],
+  "prov": { "fall": 289, "grona": 289, "roda": [] },
+  "prov_not": "Hela ytor/webb, också delen profils prov. Egna: 9 fall i spelaruppgifter.test.ts och 5 i spelare.test.ts, varav 1 nytt.",
+  "kommandon": [
+    { "kommando": "node verktyg/prov.ts ytor/webb", "utfall": "289 av 289 gröna" },
+    { "kommando": "npm run typer", "utfall": "slutkod 0" },
+    { "kommando": "npm run granser", "utfall": "slutkod 0" },
+    { "kommando": "npm run form", "utfall": "slutkod 0" },
+    { "kommando": "node verktyg/repo.ts", "utfall": "slutkod 0" },
+    { "kommando": "npm run lint", "utfall": "slutkod 1: två fel i prov/hand/historiken.test.ts, rad 119 och 125 (parametern _ används inte). Filen är delen provens och skrevs medan lint kördes. Inget fel i den här delens filer" }
+  ],
+  "sedda_falla": [
+    { "brott": "Ett oläsbart netto blir 0 i stället för ett streck", "fall": "ett belopp som inte går att läsa blir ett streck och inget utfall, aldrig 0" },
+    { "brott": "Prövningen av ett helt tal struken i utfallet", "fall": "samma fall" },
+    { "brott": "Summor som är null blir nollor", "fall": "summor som inte gick att läsa blir aldrig nollor, och sidan säger inte att historiken är tom" },
+    { "brott": "Spelarens valuta på varje rad i stället för rundans", "fall": "två valutor står var för sig, i ordningen från plånboken" },
+    { "brott": "En rad utan spelnamn hoppas över", "fall": "ett spel utan namn heter Borttaget spel, med samma belopp" },
+    { "brott": "Webben räknar netto ur åter minus insats", "fall": "saldot och summorna är plånbokens tal, på spelarens språk" },
+    { "brott": "Tiden i UTC", "fall": "en runda har spelets namn, svensk tid och utfallet efter tecknet på netto" },
+    { "brott": "Ett bolag som inte är öppet räknas som öppet", "fall": "hemmet är bolagets lobby för ett öppet bolags spelare, annars Scouts" },
+    { "brott": "Profilens språk läses inte", "fall": "profilens språk går före webbläsarens, och utan profil gäller webbläsarens" }
+  ],
+  "sedda_falla_not": "Koden bröts i minnet när provet laddades, aldrig i filen, eftersom de andra delarna läste samma filer samtidigt.",
+  "avvikelser": [
+    "Två dörrar utöver planens avsnitt 3: lasVem i delar/spelare.ts (vem som tittar och sidans språk, en läsning för fliken och sidan) och oppetBolag i app/profil/spelaruppgifter.ts (så att ett stängt bolag går att pröva utan databas).",
+    "Fliken på Profil och Historik läser språket med lasVem, i en egen läsning bredvid sidans. Next räknar flikens namn för sig, så det är en läsning till per sidvisning.",
+    "Till lobbyn återanvänder ordet i texter/spelare/bordet.ts, och sidfoten det i lobby.ts. Inga nya ord för samma sak.",
+    "Saldot är den första av summorna i Historik. Är summorna null står Kunde inte läsas, och då syns saldot bara i huvudet.",
+    "Beloppet efter Förlust har minustecken, eftersom webben visar plånbokens netto som det är.",
+    "page.tsx går inte att köra i Node. Att Inga rundor än aldrig visas när summorna är oläsbara prövas därför mot sidans kod, som i lobbyval.test.ts."
+  ],
+  "till_hopsattningen": [
+    "lasSpelaruppgifter, lasHuvudet och lasHistoriken är inte körda mot en databas i den här delen. Det gör prov/klick/startat/sidan/uppgifterna.test.ts, delen provens.",
+    "Ingen sida är sedd i en webbläsare av den här delen, eftersom den inte startar servrar. Kvar att se: menyns märke på sidan man är på (aria-current), html lang efter sidladdning, efter en länk och efter Spara, och huvudet i 320 och 390 px nu när menyn har två länkar till.",
+    "Klickprovet läser raden så här: spelets namn, tiden, Insats med beloppet, Tillbaka med beloppet, och Vinst, Förlust eller Lika med beloppet. Rutorna överst heter Saldo, Spelade rundor, Vunna, Förlorade, Insats, Tillbaka och Resultat, i en dl under rubriken Totalt.",
+    "Rätta lintfelen i prov/hand/historiken.test.ts, rad 119 och 125, om delen proven inte redan har gjort det."
+  ],
+  "till_ledaren": [
+    "Delad fil ytor/webb/sidor.ts: kommer: true struket på raderna /profil och /historik. Inget annat ändrat.",
+    "Lobbyns tre filer: bara språket. page.tsx i app/lobby och app/[bolag] läser lasVem i stället för lasSpelaren och valjSprak, och lobbyskal.tsx har lang och Sidsprak i Ram.",
+    "nystart/etapp-5/dorrar-5.md rad 75 och 126 säger att lasSpelnamn saknas. Den är inne och används här."
+  ]
+}

@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag` och `/spelbolag/<bolag>`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. `/chef` visar en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag` och `/spelbolag/<bolag>`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. `/chef` visar en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -14,7 +14,7 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `snart.tsx` är kortet på en första sida som inte har sitt innehåll än. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `snart.tsx` är kortet på en första sida som inte har sitt innehåll än. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -35,7 +35,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - Utan inloggning går `skyddadSida` till `/logga-in?till=<adress>`. Utan rätt till sidan ritas `app/forbidden.tsx` med 403. Går något sönder ritas `app/error.tsx` med 500.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`: de ska fungera när inget annat gör det. `npm run form` fäller det.
 - `error.tsx` körs i webbläsaren, visar aldrig felets egen text och läser språket ur `<html lang>`.
-- `<html lang>` följer sidan: svenska under `/visning`, `/chef`, `/spelbolag` och `/logga-in/roll`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
+- `<html lang>` följer sidan: svenska under `/visning`, `/chef`, `/spelbolag` och `/logga-in/roll`, annars profilens språk i lobbyerna, på *Profil* och i *Historik*, och webbläsarens på resten. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter webbläsarens språk när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. En sida på profilens språk ritar en egen `Sidsprak`, som körs efter layoutens. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
 - En sida som läser uppgifter säger deras typ: `skyddadSida<'/spelbolag', Mina>(…)`. TypeScript kan inte räkna ut den ur det tredje argumentet.
 
 - Det fjärde argumentet, `fore`, körs före kontots prövning. Det är för en sida som svarar 404 eller 308 också för den som är utloggad, som spelbordet. Den vet inte vem som tittar.
@@ -153,7 +153,22 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - **Ingen `loading.tsx` här.** Då skickas *Sidan finns inte* med 200 i stället för 404.
 - `Spelkort` utan `href` är bara en bild av kortet, till bolagets förhandsvisning. Färgen på bilden räknas ur spelbordets adress i `delar/bildton.ts`. Ingen person ritas.
 - En sida i `SIDOR` går alltid före ett bolag med samma namn.
-- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
+- Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn, språk och saldo, och frågar aldrig databasen utan spelarens kaka. `lasVem` där ger också sidans språk: profilens för den som är inne, annars webbläsarens. Fliken och sidan delar den läsningen. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
+
+## Profil och historik
+
+`/profil` och `/historik` är spelarens egna. Båda ritas i `Spelarsida` i `delar/spelarsida.tsx`, med samma huvud som lobbyn, och läser `lasSpelaruppgifter` i `app/profil/spelaruppgifter.ts`.
+
+- **Ingen läsning tar en spelares id.** Allt följer kontot som är inne, med `egetBevis`. Utan inloggning går man till `/logga-in` och sedan tillbaka till sidan.
+- **Webben räknar inga pengar.** Saldot, summorna och rundorna kommer ur `@scout/grund-planbok/rapport`, i samma läsning, så att de är ur samma ögonblick. `visaHistoriken` i `app/historik/historiken.ts` gör dem till text och väljer bara *Vinst*, *Förlust* eller *Lika* efter tecknet på `netto`.
+- **Det som inte går att läsa blir ett streck, aldrig 0.** Saknas summorna står *Kunde inte läsas*, och då säger sidan inte heller *Inga rundor än*.
+- **Varje rad har sin egen valuta.** Två valutor läggs aldrig ihop.
+- **Ett spel som saknas i svaret från `lasSpelnamn`** heter *Borttaget spel*. Raden och beloppen står kvar.
+- Listan har de 50 senaste rundorna, och sidan säger till när det finns äldre. Summorna gäller alla. Tiden är svensk.
+- **På en telefon syns den senaste rundan i första skärmen.** Före listan står bara *Spelade rundor* och *Resultat*, och resten av *Totalt* ligger bakom *Visa mer*. Klickprovet mäter det i 390 x 664. Saldot står i huvudet och inte en gång till på sidan.
+- **Hemmet:** en spelare hos ett öppet bolag har bolagets namn i huvudet, och *Till lobbyn* och *Logga ut* leder till bolagets lobby. Scouts egna spelare, och den vars bolag inte är öppet, får `/lobby` och startsidan. Det avgörs av `oppetBolag` och `hemmet`.
+- **Att spara profilen** är `PUT /api/spelare/profil`, med exakt `visningsnamn` och `sprak` i kroppen. Ett id eller ett saldo i kroppen är ett nej. Det som händer bakom *Spara* ligger i `app/profil/spara.ts`, utan React.
+- Orden står i `texter/spelare/historik.ts` och `profil.ts`. Startsidan, felsidorna och beskeden vid bordet följer än webbläsarens språk.
 
 ## Spelbordet
 

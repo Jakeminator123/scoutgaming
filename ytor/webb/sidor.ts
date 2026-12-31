@@ -46,8 +46,8 @@ export const SIDOR = [
   { vag: '/visning/studio/[steg]', sok: ['bakgrund', 'bord'], skydd: 'oppen' },
 
   { vag: '/lobby', sok: ['bolag', 'bord'], skydd: 'oppen' },
-  { vag: '/profil', sok: [], skydd: { yta: 'player' }, kommer: true },
-  { vag: '/historik', sok: [], skydd: { yta: 'player' }, kommer: true },
+  { vag: '/profil', sok: [], skydd: { yta: 'player' } },
+  { vag: '/historik', sok: [], skydd: { yta: 'player' } },
   // Ett bolag är ett eget första led. Next väljer alltid en sida med fast namn före det.
   { vag: '/[bolag]', sok: ['bord'], skydd: 'oppen' },
   { vag: '/[bolag]/[spel]/[spelbord]', sok: [], skydd: { yta: 'player' } },
