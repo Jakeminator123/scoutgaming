@@ -17,7 +17,7 @@ import { oversattPresentation } from '../spelbord/oversattare.ts';
 import { shoeClosingEvidence } from '../spelbord/skoavslut.ts';
 import { regler } from '../spelbord/spelversion.ts';
 import type { Bordstillstand } from '../spelbord/typer.ts';
-import { BORD, kommandoId, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
+import { BORD, kommandoId, kvittotal, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
 import { capacityShoeFixture } from './full-sko.ts';
 import { skapaVisningsgrind } from './visningsgrind.ts';
 
@@ -438,7 +438,7 @@ test('avbrott: läget och tiderna finns kvar efter en omstart, och frånvaro, st
   assert.deepEqual([slut.owners[3], slut.owners[4]], [null, tva]);
   assert.deepEqual([slut.me.active, slut.me.memberGen], [false, 2], 'medlemskapets generation ökar när platsen släpps');
   const avrakning = bord.kontroll.settlements().find(({ spelarId }) => spelarId === ett)!;
-  assert.deepEqual(slut.me.lastSettlement, { roundId: avrakning.rundaId, insats: avrakning.insats, ater: avrakning.ater }, 'kvittot är kvar åt den som kommer tillbaka');
+  assert.deepEqual(kvittotal(slut.me.lastSettlement), { roundId: avrakning.rundaId, insats: avrakning.insats, ater: avrakning.ater }, 'kvittot är kvar åt den som kommer tillbaka');
   assert.equal(slut.me.currency, 'SEK');
 });
 
