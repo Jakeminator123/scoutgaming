@@ -1,8 +1,9 @@
-// Kropparna till rutterna som ändrar ett bolag. Ett fält för mycket är ett nej, aldrig något som tyst försvinner.
+// Kropparna till rutterna som ändrar ett bolag, en spelare eller personalen. Ett fält för mycket är ett nej, aldrig något som tyst försvinner.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasNyttSpel, lasScenandring, lasSpelandring, lasSpellage,
+  lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasNyttSpel, lasPersonborttag, lasPersoninbjudan, lasScenandring, lasSpelandring,
+  lasSpelarlage, lasSpellage,
 } from '../app/api/bolagskroppar.ts';
 
 const ID = '00000000-0000-4000-8000-000000000301';
@@ -46,6 +47,14 @@ const FALL: readonly { las(ra: unknown): object | null; ratt: Record<string, unk
     ratt: { revision: 3, lage: 'paused' },
     fel: [{ revision: 0 }, { revision: '3' }, { lage: 'removed' }, { lage: 'draft' }, { lage: 'pausat' }, { lage: null }],
   },
+  {
+    las: lasSpelarlage,
+    ratt: { spelare: ID, lage: 'blocked', skal: 'Spelaren bad om det' },
+    // Orsaken är redan städad av sidan. Den som ändrar läses aldrig ur kroppen.
+    fel: [{ spelare: 'jag' }, { lage: 'suspended' }, { lage: 'toString' }, ...['', ' ', ' x', 'x\u0000', 'x'.repeat(501), null].map((skal) => ({ skal })), { aktorId: ID }],
+  },
+  { las: lasPersoninbjudan, ratt: { epost: 'ny@prov.test' }, fel: [{ epost: null }, { epost: ['ny@prov.test'] }, { roll: 'admin' }] },
+  { las: lasPersonborttag, ratt: { konto: ID }, fel: [{ konto: 'jag' }, { konto: null }, { konto: [ID] }] },
 ];
 
 test('varje kropp är exakt sina fält med rätt sorts värde, annars null', () => {

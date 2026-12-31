@@ -27,6 +27,7 @@ import {
 import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import { provaKonton } from './konton.ts';
 import { brister } from './lobbyn.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
@@ -890,6 +891,15 @@ test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen,
   await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
   await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
   await provaAndraSpelet(sida, adress, oppna);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('chefen söker upp en spelare, ser startkrediten, spärrar och öppnar kontot, och ser sig själv i personalen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaKonton(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
 });
 

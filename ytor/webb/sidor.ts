@@ -32,7 +32,7 @@ export const SIDOR = [
 
   { vag: '/chef', sok: ['dagar', 'valuta'], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
   { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
-  { vag: '/chef/konton', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, kommer: true },
+  { vag: '/chef/konton', sok: ['sok'], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
   { vag: '/chef/bolag/[bolag]', sok: ['dagar', 'valuta'], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]', sok: ['utlagt', 'sparat'], skydd: { yta: 'operator' } },
@@ -54,6 +54,8 @@ export const SIDOR = [
   { vag: '/chef/bolag/[bolag]/team', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'team.lasa' } },
   { vag: '/spelbolag/[bolag]/nytt', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/spel/[spel]', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/chef/konton/personal', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' } },
+  { vag: '/chef/konton/[spelare]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
 ] as const satisfies readonly Sidrad[];
 
 const RADER: readonly Sidrad[] = SIDOR;

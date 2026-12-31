@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag`, `/spelbolag/<bolag>` och `/spelbolag/<bolag>/rapport`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, bolaget lägger ut spel på `/spelbolag/<bolag>/nytt` och ändrar dem på `/spelbolag/<bolag>/spel/<spel>`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. `/chef` är översikten: pengarna hos alla bolag, och det som väntar på chefen. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag`, `/spelbolag/<bolag>` och `/spelbolag/<bolag>/rapport`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, bolaget lägger ut spel på `/spelbolag/<bolag>/nytt` och ändrar dem på `/spelbolag/<bolag>/spel/<spel>`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. På `/chef/konton`, `/chef/konton/<spelare>` och `/chef/konton/personal` finns spelarna och Scouts personal. `/chef` är översikten: pengarna hos alla bolag, och det som väntar på chefen. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -117,6 +117,32 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
 - Ett bolag med pengar som inte står i `lasBolagen` heter *Borttaget bolag* och är ingen länk.
 - *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
+
+## Konton
+
+*Konton* är bara chefens, och chefen ser alla bolags spelare. Bolaget har ingen egen lista.
+
+| Fil i `app/chef/konton/` | Gör |
+|---|---|
+| `spelare.ts` | Läser listan, en spelare och händelserna, och städar sökordet |
+| `atgarder.ts` | Vad som går att göra i varje läge, och orsaken på 1 till 500 tecken. Ren kod |
+| `handelser.ts` | Namnen på det som ändrar saldot. Ett okänt slag heter *Annan händelse*. Ren kod |
+| `flikar.tsx` | Länkarna *Spelare* och *Personal* |
+| `[spelare]/` | Spelarens sida, knapparna för läget och *Spelaren finns inte* |
+| `personal/` | Scouts personal: listan, *Bjud in* och *Ta bort* |
+
+| Rutt, alla `POST` | Gör | Rätt |
+|---|---|---|
+| `/api/chef/spelare` | Spärrar, öppnar eller stänger för gott | `spelare.sparra` |
+| `/api/chef/personal` | Bjuder in en administratör | `konto.bjud_in` |
+| `/api/chef/personal/ta-bort` | Tar bort ett konto hos Scout | `konto.tabort` |
+
+- **Sökningen** är ett vanligt formulär med ordet i adressen, `?sok=`. Den söker i visningsnamnet och användarnamnet, och lämnar högst 100. Utan ord visas de 500 nyaste. En kapad lista säger att den är det. Raden under namnet är användarnamnet när det skiljer sig från visningsnamnet, som spelaren väljer själv.
+- **E-post visas aldrig.** Den som bara loggar in med e-post har raden *Loggar in med e-post*, och ett visningsnamn som är en adress maskeras. `sokSpelare` söker också i adresser, så chefen kan bekräfta en hon redan har. Personalens adress maskeras i `personalen.ts`, på servern. Två med samma namn och samma mask får längre början (`ka***@` och `ko***@`), så att *Ta bort* alltid pekar ut en enda.
+- **Ett okänt id, ett felskrivet och ett som hör till personalen** ger samma 404.
+- **En spärr rör aldrig pengar.** Rutten anropar `lasOmAktor` före `sattSpelarstatus`: utan den svarar rutten 503, och efteråt kan spärren och en utloggning låsa varandra. Vem som ändrade kommer ur inloggningen, aldrig ur kroppen. En insats som redan är lagd gäller, och en spelare mitt i en runda går inte att stänga för gott.
+- Orsaken sparas i journalen, men visas inte än, och hjälptexten säger det: `lasJournal` kan inte läsa en enda spelares rader.
+- **Frågan före *Ta bort*** följer mejlet: utan det når ingen ny länk personen, så då lovar den ingen väg tillbaka.
 
 ## Ändra ett bolag
 
