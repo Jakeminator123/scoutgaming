@@ -89,6 +89,17 @@ test('händerna är kvar när servern tar bort den betalda rundan, men bara för
   assert.equal(behallRundan(forra, fonster), fonster, 'nästa fönster har inga händer');
 });
 
+test('servern visar en avgjord men obetald runda som dealerns tur, och den behålls. En runda där någon väljer behålls inte', () => {
+  const nytt = { ...avgjortLage([], { mina: [3], version: 2 }), round: null };
+  const dealern = rundlage([nyHand(3)], { mina: [3], runda: { phase: 'dealer', legalActions: [] }, actionDeadline: null });
+  const kvar = behallRundan(dealern, nytt);
+  assert.deepEqual([kvar.version, kvar.phase, kvar.round], [2, 'settled', dealern.round]);
+  assert.equal(behallRundan(kvar, { ...nytt, version: 3 }).round, dealern.round, 'också när läget kommer en gång till');
+  for (const phase of ['dealing', 'insurance', 'decisions'] as const) {
+    assert.equal(behallRundan(rundlage([nyHand(3)], { mina: [3], runda: { phase } }), nytt), nytt, `${phase}: då saknas kort`);
+  }
+});
+
 test('en ledig ruta är utan ägare, eller vald av någon som inte har satsat', () => {
   const lage = nyttLage({ mina: [0], andras: [1, 2], insatser: { 2: { main: 500 } } });
   assert.deepEqual([0, 1, 2, 3, 7, -1].map((box) => ledigRuta(lage, box)), [false, true, false, true, false, false]);

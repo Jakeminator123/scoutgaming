@@ -2,6 +2,7 @@
 // Belopp är hela ören och tider millisekunder på serverns klocka.
 import type { Handelse, Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordshand, Bordslage, Bordsrunda, Insats, Kort, Valor } from '@scout/spel-blackjack/kontrakt/lage';
+import type { Lagesram } from '../anslutning.ts';
 
 export const BORD = 'provbordet';
 export const JAG = 'spelare-jag';
@@ -76,3 +77,9 @@ export const giv = (shoeDraw: number, box: number | null = 3, dolt = false): Han
   card: dolt ? null : { r: '8', s: '♥' }, faceDown: dolt, shoeDraw,
 });
 export const vandning = (shoeDraw: number): Handelse => ({ type: 'reveal', to: 'dealer', card: { r: '9', s: '♦' }, shoeDraw });
+
+/** En ram från anslutningen, mottagen utan fördröjning. Presentationen är med när läget säger dess nummer. */
+export const nyRam = (lage: Bordslage, presentation: Presentation | null = null, over: Partial<Lagesram> = {}): Lagesram => ({
+  lage: { ...lage, presentationVer: presentation?.ver ?? lage.presentationVer }, presentation, ny: presentation !== null, forsta: false,
+  mottaget: lage.serverNow, ...over,
+});
