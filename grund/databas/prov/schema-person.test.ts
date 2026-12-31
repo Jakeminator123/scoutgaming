@@ -8,6 +8,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Databaspool, Fragare, Rad } from '../typer.ts';
 import { bestallning, jobb, KORS, nekas } from './hjalp-bestallning.ts';
 import { FILMDEALER, iVersion, KLIPP, kopiera, laggIn, nyVersion } from './hjalp-film.ts';
+import { egetSchema, schemarad } from './hjalp-klippval.ts';
 import {
   A, B, borjaRadera, dealerUtanPerson, FILNAMN, laggInPersoner, nyFil, nyttKop, nyttTillstand, type Person, radera, SAMTYCKE, spelhandelse, taBortFilerna,
 } from './hjalp-person.ts';
@@ -88,6 +89,14 @@ test('filen kräver att samtyckena är tomma: annars faller den med tabellens na
 /** En ny rad om personen i varje tabell som spärren vaktar. Några av dem når personen bara genom dealern. */
 const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) => Promise<unknown>>> = {
   assets: (f, p, nr) => nyFil(f, p.id(nr), 'personer', p.person),
+  clip_cards: (f, p, nr) => laggIn(f, 'studio.clip_cards', { dealer_id: p.dealer, action: 'vinka', card: nr, start_anchor: 'A2.3', end_anchor: 'A2.3' }),
+  // Ett nytt klipp i samma sats: paketets rörelse har ingen person, så det är valets egen spärr som nekar.
+  clip_choices: (f, p, nr) => f.query(`
+    WITH ny AS (
+      INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, $2::jsonb)).* FROM studio.motion_versions v
+        JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila' AND v.version = 1 RETURNING motion_id, version, $3::text AS sha256)
+    INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, sha256, choice) SELECT $1, motion_id, version, sha256, 'bortvald' FROM ny`,
+  [p.dealer, JSON.stringify({ version: nr }), 'a'.repeat(64)]),
   dealer_versions: (f, p, nr) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, { version: nr }),
   dealers: (f, p, nr) => laggIn(f, 'studio.dealers', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', person_id: p.person }),
   film_clips: (f, p, nr) => kopiera(f, 'studio.film_clips', `r.id = '${p.klipp}'`, { id: p.id(nr) }),
@@ -97,6 +106,9 @@ const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) 
   },
   jobs: (f, p, nr) => jobb(f, 0, { id: p.id(nr), person_id: p.person }),
   motion_bakes: (f, p, nr) => kopiera(f, 'studio.motion_bakes', `r.dealer_id = '${p.dealer}' AND r.motion_id = '${p.rorelse}' AND r.bake_version = 1`, { bake_version: nr }),
+  // Dealerns eget schema har dealerns id. Version 1 finns sedan innan.
+  motion_schedule_items: (f, p, nr) => schemarad(f, p, nr),
+  motion_schedules: (f, p, nr) => egetSchema(f, p, nr),
   motion_versions: (f, p, nr) => kopiera(f, 'studio.motion_versions', `r.motion_id = '${p.rorelse}' AND r.version = 1`, { version: nr }),
   motions: (f, p, nr) => laggIn(f, 'studio.motions', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', action: 'vinka', dealer_id: p.dealer }),
   orders: (f, p, nr) => bestallning(f, 0, { id: p.id(nr), request_key: p.id(nr), dealer_id: p.filmdealer, person_id: p.person }),
@@ -111,6 +123,7 @@ test('en person som raderas eller är raderad får ingen ny rad i någon tabell,
   const { pool } = await medPersoner(t);
   const vaktade = await las(pool, `SELECT c.relname AS tabell FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgname = 'only_active_person' ORDER BY 1`);
   assert.deepEqual(vaktade.map(({ tabell }) => tabell), Object.keys(NY_RAD).sort(), 'Listan i provet är inte densamma som i databasen.');
+  for (const p of [A, B]) await egetSchema(pool, p, 1);
   // Samma rader går in så länge personen är aktiv. Då är det personens läge som nekar nedan, och inget annat i raden.
   let nr = 900;
   for (const [tabell, ny] of Object.entries(NY_RAD)) await ny(pool, A, (nr += 1)).catch((fel) => assert.fail(`${tabell}: ${String(fel)}`));
@@ -612,23 +625,39 @@ test('i en ögonblicksbild nekas allt som prövar en person eller en dealer', as
 
 // De fasta raderna som kan bära ett namn --------------------------------------------------------------------------
 
-test('bara beskrivningen av ett filmklipp i en version går att tömma', async (t) => {
+test('bara de tre texterna på ett filmklipp i en version går att tömma', async (t) => {
   const { pool } = await medPersoner(t);
   await nyVersion(pool, 2);
-  await iVersion(pool, 2, 1, KLIPP.forsta, { description: 'Ger kortet', mood: 'glad' });
+  await iVersion(pool, 2, 1, KLIPP.forsta, { choice: 'variant', frequency: 'ibland', description: 'Ger kortet', mood: 'glad', suffix: 'nick' });
   await iVersion(pool, 2, 2, KLIPP.andra);
-  const andra = (position: number, sats: string): Promise<unknown> =>
-    pool.query(`UPDATE studio.film_dealer_clips SET ${sats} WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 AND position = $1`, [position]);
+  const andra = (position: number, sats: string, ...varden: unknown[]): Promise<unknown> =>
+    pool.query(`UPDATE studio.film_dealer_clips SET ${sats} WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 AND position = $1`, [position, ...varden]);
   const raderna = (): Promise<Rad[]> => las(pool, `SELECT * FROM studio.film_dealer_clips WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 ORDER BY position`);
   const fore = await raderna();
-  for (const sats of [`description = 'Annat'`, 'description = description', 'mood = NULL', `choice = 'bortvald'`, 'description = NULL, mood = NULL', 'description = NULL, position = 7']) {
-    await assert.rejects(andra(1, sats), FAST, sats);
+  const TEXTER = ['description', 'mood', 'suffix'];
+  const annat: Rad = {
+    dealer_id: A.filmdealer, dealer_version: 1, position: 7, clip_id: A.klipp, choice: 'bortvald', frequency: 'ofta', description: 'Annat', mood: 'arg',
+    steerable: true, calm: true, suffix: 'vink',
+  };
+  assert.deepEqual(Object.keys(annat).sort(), Object.keys(fore[0]!).sort(), 'Varje kolumn i tabellen prövas.');
+  for (const [falt, varde] of Object.entries(annat)) {
+    await assert.rejects(andra(1, `${falt} = $2`, varde), FAST, falt);
+    const tomda = TEXTER.filter((text) => text !== falt).map((text) => `${text} = NULL`).join(', ');
+    await assert.rejects(andra(1, `${tomda}, ${falt} = $2`, varde), FAST, `${falt} med tömningen`);
   }
-  for (const sats of ['description = NULL', `description = 'Ny'`]) await assert.rejects(andra(2, sats), FAST, `en tom beskrivning: ${sats}`);
+  await assert.rejects(andra(1, 'mood = mood'), FAST, 'en ändring utan skillnad');
+  for (const text of TEXTER) {
+    for (const varde of [null, 'ny']) await assert.rejects(andra(2, `${text} = $2`, varde), FAST, `${text} är redan tom: ${varde}`);
+  }
   await assert.rejects(pool.query('DELETE FROM studio.film_dealer_clips'), FAST);
   assert.deepEqual(await raderna(), fore);
-  await andra(1, 'description = NULL');
-  assert.deepEqual(await raderna(), [{ ...fore[0], description: null }, fore[1]]);
+  // En text i taget: först är alla tre ifyllda, sist bara en.
+  const vantat: Rad = { ...fore[0] };
+  for (const text of TEXTER) {
+    await andra(1, `${text} = NULL`);
+    vantat[text] = null;
+    assert.deepEqual(await raderna(), [vantat, fore[1]], text);
+  }
 });
 
 test('bara namn och adress går att ta bort ur journalen, och bara ur de fyra orden om ett spel', async (t) => {

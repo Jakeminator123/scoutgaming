@@ -3,7 +3,7 @@ import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
-  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
 } from './format.ts';
 import { provaBordsscen } from './kontroll.ts';
 
@@ -55,6 +55,8 @@ export type Listrad = {
 export type Valrad = Scenrad & {
   readonly namn: string;
   readonly dealernamn: string | null;
+  /** Dealern har status ready. Alltid sant för en stillbild, som inte har någon dealer. */
+  readonly dealer_klar: boolean;
   readonly rattighet: Rattighet;
   readonly bakgrund_id: string;
   readonly bakgrundsnamn: string;
@@ -174,9 +176,10 @@ export function scenvalUr(rader: readonly Listrad[], adress: Filadress): readonl
 
 /**
  * Bolagets val. Raderna står i den ordning bolaget fick scenerna, och den första scenen med en dealer, en bakgrund eller ett
- * bord gäller. En scen som inte går att visa ger inga val. En spärrad scen ger bakgrund och bord men ingen dealer.
+ * bord gäller. En scen som inte går att visa ger inga val. En scen som är spärrad, eller vars dealer inte är klar, ger bakgrund
+ * och bord men ingen dealer.
  *
- * Bilden väljs för sig: den första som finns. Stillbilden visar hela scenen med dealern, så en spärrad scens bild tas aldrig.
+ * Bilden väljs för sig: den första som finns. Stillbilden visar hela scenen med dealern, så en sådan scens bild tas aldrig.
  */
 export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolagsval {
   const dealers = new Map<string, Dealerval>();
@@ -190,23 +193,22 @@ export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolags
     // Samma bakgrund är lika i alla scener och behåller sin första plats i listan.
     const egen = 'bild' in visning ? (visning.telefonbild ?? visning.bild) : null;
     bakgrunder.set(bakgrund, { id: bakgrund, namn: rad.bakgrundsnamn, bild: egen, visning });
-    const sparrad = rattighet === 'blocked';
-    bord.set(scen.bord.id, { bild: bord.get(scen.bord.id)?.bild ?? (sparrad ? null : bild), bord: scen.bord });
-    if (sparrad) continue;
+    const utanDealer = rattighet === 'blocked' || !rad.dealer_klar;
+    bord.set(scen.bord.id, { bild: bord.get(scen.bord.id)?.bild ?? (utanDealer ? null : bild), bord: scen.bord });
+    if (utanDealer) continue;
     const id = rad.dealer_id ?? sceneId;
+    const scenen: Dealerscen = { sceneId, version, form: scen.bord.form, forval: { bakgrund, bord: scen.bord.id } };
     const forst = dealers.get(id) ?? {
       id,
       namn: rad.dealernamn ?? rad.namn,
       slag,
       bild,
       rattighet,
-      sceneId,
-      version,
+      ...scenen,
       scener: [],
-      form: scen.bord.form,
-      forval: { bakgrund, bord: scen.bord.id },
+      perScen: [],
     };
-    dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId] });
+    dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId], perScen: [...forst.perScen, scenen] });
   }
   return { dealers: [...dealers.values()], bakgrunder: [...bakgrunder.values()], bord: [...bord.values()] };
 }

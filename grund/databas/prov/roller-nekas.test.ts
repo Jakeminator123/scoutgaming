@@ -309,6 +309,19 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     });
   });
 
+  await t.test('studion: ett klippkort och ett klippval, ändrade och raderade, och frågan om äldre spelversioner', () => iTransaktion('studio', async (tx) => {
+    const [kort, val] = [randomUUID(), randomUUID()];
+    const plats = { action: 'ge-kort', seat: 1, hand: 1, card: 2, start_anchor: 'A2.3', end_anchor: 'A2.3' };
+    await laggIn(tx, 'studio.clip_cards', { id: kort, dealer_id: FILMDEALER, ...plats, description: 'Ett lugnt kort' });
+    await tx.query(`UPDATE studio.clip_cards SET description = 'Lugnt', mood = 'glad', calm = true, revision = revision + 1 WHERE id = $1`, [kort]);
+    await laggIn(tx, 'studio.clip_choices', { id: val, dealer_id: FILMDEALER, clip_id: KLIPP.andra, sha256: HEX64, ...plats, choice: 'forval' });
+    await tx.query(`UPDATE studio.clip_choices SET card = 3, choice = 'variant', frequency = 'ibland', suffix = 'nick', resting = true, revision = revision + 1 WHERE id = $1`, [val]);
+    await tx.query(
+      `UPDATE studio.clip_choices SET suffix = NULL, withdrawn_at = now(), withdrawn_by = $2, removed_at = now(), removed_by = $2, revision = revision + 1 WHERE id = $1`,
+      [val, ID.konton.scout]);
+    await tx.query('SELECT game_id, game_version FROM publish.older_versions_in_use($1::uuid[])', [[ID.spel.oppet]]);
+  }));
+
   const person_id = randomUUID();
   const personfil = (id: string, person: string | null): Record<string, unknown> =>
     ({ id, kind: 'personer', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });

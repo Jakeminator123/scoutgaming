@@ -476,7 +476,7 @@ En telefon med strypt processor på datorn räcker inte: grafikkretsen stryps in
 
 ## 6. Leveranser i ordning
 
-Rader med prov, skattade. Gränsen är 1 500 rader per PR.
+Rader med prov, skattade. Gränsen är 1 500 rader per PR. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)*
 
 | PR | Namn | Det man ser | Beror på | Rader (skattat) |
 |---:|---|---|---|---:|

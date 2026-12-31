@@ -1,11 +1,10 @@
 'use client';
 
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
-import { PilHoger } from '@scout/visning-utseende/ikoner';
 import { useState } from 'react';
 import { exempel } from '../../../texter/visning/exempel.ts';
 import { studio } from '../../../texter/visning/studio.ts';
-import { nyttSpelAdress, scennamn, visatBolag } from '../scen.ts';
+import { scennamn } from '../scen.ts';
 import { Bockruta } from './bockruta.tsx';
 import { TVA_SPALTER, useScen } from './meny.tsx';
 import { Scenkort } from './scenkort.tsx';
@@ -20,7 +19,6 @@ export function LaggUt() {
   const [lage, bytLage] = useState<'val' | 'saknas' | 'klart'>('val');
   const namn = scennamn(scen);
   const bolagen = exempel.bolag.filter(({ id }) => valda.includes(id));
-  const visat = visatBolag(bolagen);
   return (
     <div className={TVA_SPALTER}>
       <div className="flex min-w-0 flex-col items-start gap-1 self-start">
@@ -39,10 +37,7 @@ export function LaggUt() {
           </h2>
           <p className="text-lg text-pretty">{ord.klartRad(namn, new Intl.ListFormat('sv').format(bolagen.map((bolag) => bolag.namn)))}</p>
           <p className="text-md text-svag">{ord.sedan}</p>
-          <Lankknapp href={nyttSpelAdress(scen, visat)} slag="primar" storlek="stor" ikonEfter={<PilHoger aria-hidden />} className="w-full sm:w-auto">
-            {ord.vidare(visat.namn)}
-          </Lankknapp>
-          <Knapp slag="tyst" onClick={() => bytLage('val')} className="w-full sm:w-auto">
+          <Knapp onClick={() => bytLage('val')} className="w-full sm:w-auto">
             {ord.igen}
           </Knapp>
         </div>

@@ -12,6 +12,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { taPort } from '../../provsida.ts';
 import { oppnaWebben } from '../../start.ts';
+import { geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { ledigPort } from '../../startprogram/klar.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
@@ -21,11 +22,14 @@ import { laggUtSpelen } from '../../startprogram/spelen.ts';
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { utanSidbytet } from '../../webblasare.ts';
 import {
-  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
+  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, enRad, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
 } from './allt.ts';
+import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
+import { provaNyttSpel } from './nytt-spel.ts';
+import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -222,7 +226,10 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
   assert.equal(await sidrubrik(sida), 'Översikt');
   const menyn = await sida.getByRole('navigation').first().innerText();
   assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
-  assert.equal(await sida.getByRole('main').getByText('—', { exact: true }).count(), 4);
+  // Ingen har spelat. Talen är riktiga nollor, och inget är ett streck eller gick inte att läsa.
+  const oversikten = await enRad(sida.getByRole('main'));
+  assert.match(oversikten, /0,00 kr Insats 0,00 kr Utbetalning 0,00 kr Resultat 0 Rundor Aktiva spelare 0 .*Inga rundor under perioden/);
+  assert.doesNotMatch(oversikten, /—|Kunde inte läsas/);
 
   const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
   await loggaUt(sida);
@@ -281,7 +288,11 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       if (vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
       // Uppladdningen av en egen docka har också ett eget prov. Innan en fil är vald finns bara en knapp.
       else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
-      else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
+      // Personerna på steg 1 likaså. Innan den första finns går bara Ny person att trycka på, och den är låst tills sidans kod är igång.
+      else if (vag === INPUTSTEGET) {
+        await innehall.getByRole('button', { name: 'Ny person' }).and(sida.locator(':enabled')).waitFor();
+        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 1, `${vag} har mer än Ny person att trycka på`);
+      } else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
       // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
       const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
         rad.ownerDocument.defaultView!.getComputedStyle(rad).borderLeftWidth !== '0px' && rad.querySelector('a') === null).map((rad) => rad.textContent));
@@ -299,7 +310,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
       rubriker.push(await sidrubrik(sida));
-      // Steg 1 är tre sätt att börja, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
+      // Steg 1 är byggt och har ingen bild, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
       const byggt = `${STUDION}/${steg}` === GRA_STUDION;
       assert.equal(await innehall.getByRole('img').count(), plats === 0 || byggt ? 0 : 1, steg);
       assert.equal(await innehall.getByRole('figure', { name: /^Bordet .+ med bakgrunden / }).count(), byggt ? 1 : 0, steg);
@@ -597,6 +608,15 @@ test('utloggad på ett av studions steg: ett vidareskick till inloggningen, och 
   await stangFonster();
 });
 
+test('steg 1: Ny person med dubbelklick ger ett kort, texten går att läsa och säga ja till, och namnet står aldrig i en adress', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaPersonerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {
   const attStanga: (() => Promise<void>)[] = [];
   try {
@@ -852,6 +872,25 @@ test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolag
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
   await provaNekade(sida, adress, '/team');
+});
+
+test('bolaget lägger ut ett spel med bara tangentbordet, och det står i lobbyn, i 390 och 1280 punkter', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await geEgnaScener({ databas, bolag: PROVBOLAG.slug });
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaNyttSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen, på samma adress hela vägen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaAndraSpelet(sida, adress, oppna);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

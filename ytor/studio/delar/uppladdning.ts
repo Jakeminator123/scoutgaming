@@ -4,7 +4,7 @@
 // Ett filnamn kan bära ett personnamn. Det läses för filslutet och lämnar aldrig den här filen: inte i ett anrop, ett fel eller en logg.
 import { FILTYPER } from '@scout/grund-filer/format';
 import { type Klarsvar, TILLATNA, type Tillstandsfraga, type Tillstandssvar, type Uppladdningsslag } from '../filrutter.ts';
-import { studioadress } from '../steg.ts';
+import { arObjekt, posta } from './posta.ts';
 
 export type Uppladdningsfel = 'fel_typ' | 'for_stor' | 'tom' | 'nekad' | 'samtycke' | 'utloggad' | 'natet' | 'gick_inte';
 /** andel går från 0 till 1 och gäller bara sändningen. */
@@ -93,7 +93,7 @@ export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, a
 
     visa({ steg: 'skickar', andel: 0 });
     const fraga: Tillstandsfraga = { slag, person, sha256, bytes: fil.size, typ: typFor(fil, slag)! };
-    const tillstand = await posta(hamta, '/api/filer/tillstand', fraga, { avbrott, tid: TILLSTANDET_MS, koder, las: lasTillstandssvar });
+    const tillstand = await fragaServern('/api/filer/tillstand', fraga, lasTillstandssvar, { avbrott, tid: TILLSTANDET_MS, koder, hamta });
     avbrott.throwIfAborted();
 
     const status = await sand({
@@ -113,7 +113,7 @@ export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, a
     visa({ steg: 'sparar', andel: 1 });
     for (let forsok = 0; ; forsok++) {
       try {
-        return await posta(hamta, `/api/filer/${encodeURIComponent(tillstand.id)}/klar`, {}, { avbrott, tid: SLUTET_MS, koder, las: (ra) => lasKlarsvar(ra, sha256) });
+        return await fragaServern(`/api/filer/${encodeURIComponent(tillstand.id)}/klar`, {}, (ra) => lasKlarsvar(ra, sha256), { avbrott, tid: SLUTET_MS, koder, hamta });
       } catch (fel) {
         const paus = OMFRAGOR_MS[forsok];
         if (!(fel instanceof Stopp) || !fel.tappat || paus === undefined) throw fel;
@@ -147,45 +147,20 @@ export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, a
   };
 }
 
-/** En fråga till studions egen server. Kastar Stopp vid allt utom ett ja som las godtar. */
-async function posta<T>(
-  hamta: typeof fetch,
+/** Kastar Stopp vid allt utom ett ja som las godtar. */
+async function fragaServern<T>(
   vag: `/${string}`,
   kropp: object,
-  { avbrott, tid, koder, las }: { avbrott: AbortSignal; tid: number; koder: typeof FEL_FOR_KOD; las(ra: unknown): T | null },
+  las: (ra: unknown) => T | null,
+  { koder, ...val }: { avbrott: AbortSignal; tid: number; koder: typeof FEL_FOR_KOD; hamta: typeof fetch },
 ): Promise<T> {
-  // Egen klocka: AbortSignal.any och AbortSignal.timeout saknas i äldre webbläsare.
-  const styr = new AbortController();
-  const stoppa = () => styr.abort();
-  const klocka = setTimeout(stoppa, tid);
-  avbrott.addEventListener('abort', stoppa, { once: true });
-  try {
-    const svar = await hamta(studioadress(vag), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(kropp),
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: styr.signal,
-    });
-    const ra: unknown = await svar.json().catch(() => null);
-    if (!svar.ok) throw new Stopp(felFor(ra, koder), svar.status >= 500);
-    const last = las(ra);
-    if (last === null) throw new Stopp('gick_inte', true);
-    return last;
-  } catch (fel) {
-    throw fel instanceof Stopp ? fel : new Stopp('natet', true);
-  } finally {
-    clearTimeout(klocka);
-    avbrott.removeEventListener('abort', stoppa);
-  }
+  const svar = await posta(vag, kropp, las, val);
+  if (svar.ok) return svar.data;
+  throw new Stopp(felFor(svar.kod, koder), svar.tappat);
 }
 
-const arObjekt = (ra: unknown): ra is Record<string, unknown> => typeof ra === 'object' && ra !== null;
-
-function felFor(ra: unknown, koder: typeof FEL_FOR_KOD): Uppladdningsfel {
-  const kod = arObjekt(ra) && typeof ra.kod === 'string' ? ra.kod : '';
+function felFor(kod: string | null, koder: typeof FEL_FOR_KOD): Uppladdningsfel {
+  if (kod === null) return 'natet';
   return Object.hasOwn(koder, kod) ? koder[kod]! : 'gick_inte';
 }
 

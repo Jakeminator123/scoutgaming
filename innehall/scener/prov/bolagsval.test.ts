@@ -25,13 +25,9 @@ async function vantat(pool: Databaspool, sceneId: string, nr: 1 | 2): Promise<Bo
   const rad = await versionen(pool, sceneId);
   const [dealer, bakgrund, bord] = [rad.dealer_id, rad.background_id, rad.table_design_id].map(String) as [string, string, string];
   const bild = `/public/prov/scen-${nr}.webp`;
+  const scenen = { sceneId, version: 2, form: MATT.form, forval: { bakgrund, bord } };
   return {
-    dealers: [
-      {
-        id: dealer, namn: `Dealer ${nr}`, slag: 'docka', bild, rattighet: 'cleared', sceneId, version: 2, scener: [sceneId], form: MATT.form,
-        forval: { bakgrund, bord },
-      },
-    ],
+    dealers: [{ id: dealer, namn: `Dealer ${nr}`, slag: 'docka', bild, rattighet: 'cleared', ...scenen, scener: [sceneId], perScen: [scenen] }],
     bakgrunder: [{ id: bakgrund, namn: 'Bakgrund 2', bild: '/blob/prov/bakgrund-2.webp', visning: BAKGRUND[2] }],
     bord: [{ bild, bord: bordet(bord) }],
   };
@@ -56,9 +52,12 @@ async function valen(webb: Databaspool, bolag: string): Promise<Bolagsval> {
   const val = await lasBolagsval(webb, bolag, adress);
   const listor = { dealers: val.dealers.map(({ id }) => id), bakgrunder: val.bakgrunder.map(({ id }) => id), bord: val.bord.map(({ bord }) => bord.id) };
   for (const [vad, lista] of Object.entries(listor)) assert.equal(new Set(lista).size, lista.length, `${vad} har en dubblett`);
-  for (const { namn, forval, sceneId, scener } of val.dealers) {
-    assert.ok(listor.bakgrunder.includes(forval.bakgrund) && listor.bord.includes(forval.bord), `förvalet för ${namn} finns inte att välja`);
-    assert.equal(scener[0], sceneId);
+  for (const { namn, sceneId, version, form, forval, scener, perScen } of val.dealers) {
+    for (const { forval: egna } of perScen) {
+      assert.ok(listor.bakgrunder.includes(egna.bakgrund) && listor.bord.includes(egna.bord), `förvalet för ${namn} finns inte att välja`);
+    }
+    assert.deepEqual(perScen[0], { sceneId, version, form, forval });
+    assert.deepEqual(perScen.map((scen) => scen.sceneId), scener);
   }
   return val;
 }
@@ -112,16 +111,15 @@ test('samma dealer i två scener är ett val, med förvalet ur scenen som bolage
   await tilldela(pool, a, FORE, 1);
   const [dealer] = (await vantat(pool, scen1, 1)).dealers as [Dealerval];
   const val = await valen(webb, a);
-  assert.deepEqual(val.dealers, [{ ...dealer, scener: [scen1, FORE] }]);
+  const fores = { sceneId: FORE, version: 1, form: MATT.form, forval: { bakgrund: rum.background_id, bord: rum.table_design_id } };
+  assert.deepEqual(val.dealers, [{ ...dealer, scener: [scen1, FORE], perScen: [...dealer.perScen, fores] }]);
   assert.deepEqual(namnen(val), { dealers: ['Dealer 1'], bakgrunder: ['Bakgrund 2', 'Rum 3'], bord: ['Bord 1', 'Bord 3'] });
 
   // Ett annat bolag fick scenerna i den andra ordningen. Den första saknar stillbild, så bilden kommer ur den andra.
   await tilldela(pool, avstangt, scen1, 2);
   await tilldela(pool, avstangt, FORE, 1);
   const omvant = await valen(webb, avstangt);
-  assert.deepEqual(omvant.dealers, [
-    { ...dealer, sceneId: FORE, version: 1, scener: [FORE, scen1], forval: { bakgrund: rum.background_id, bord: rum.table_design_id } },
-  ]);
+  assert.deepEqual(omvant.dealers, [{ ...dealer, ...fores, scener: [FORE, scen1], perScen: [fores, ...dealer.perScen] }]);
   assert.deepEqual(namnen(omvant), { dealers: ['Dealer 1'], bakgrunder: ['Rum 3', 'Bakgrund 2'], bord: ['Bord 3', 'Bord 1'] });
 });
 
@@ -146,14 +144,15 @@ test('en scen utan dealer är ett eget val med scenens namn, och en film är ett
   await nyScen(pool, FORE, 'scen-5', somFilm(7));
   for (const [nr, scen] of [SCEN3, SCEN4, FORE].entries()) await tilldela(pool, avstangt, scen, nr);
   const rad = await versionen(pool, scen1, 1);
-  const gemensamt = {
-    bild: '/public/prov/scen-1.webp', rattighet: 'cleared', version: 1, form: MATT.form,
-    forval: { bakgrund: String(rad.background_id), bord: String(rad.table_design_id) },
-  } as const;
+  const gemensamt = { bild: '/public/prov/scen-1.webp', rattighet: 'cleared' } as const;
+  const scenen = (sceneId: string) => {
+    const egna = { sceneId, version: 1, form: MATT.form, forval: { bakgrund: String(rad.background_id), bord: String(rad.table_design_id) } };
+    return { ...egna, scener: [sceneId], perScen: [egna] };
+  };
   assert.deepEqual((await valen(webb, avstangt)).dealers, [
-    { ...gemensamt, id: SCEN3, namn: 'scen-3', slag: 'stillbild', sceneId: SCEN3, scener: [SCEN3] },
-    { ...gemensamt, id: SCEN4, namn: 'scen-4', slag: 'stillbild', sceneId: SCEN4, scener: [SCEN4] },
-    { ...gemensamt, id: FILMDEALER, namn: 'Filmdealer 1', slag: 'film', sceneId: FORE, scener: [FORE] },
+    { ...gemensamt, id: SCEN3, namn: 'scen-3', slag: 'stillbild', ...scenen(SCEN3) },
+    { ...gemensamt, id: SCEN4, namn: 'scen-4', slag: 'stillbild', ...scenen(SCEN4) },
+    { ...gemensamt, id: FILMDEALER, namn: 'Filmdealer 1', slag: 'film', ...scenen(FORE) },
   ]);
 });
 
@@ -184,6 +183,24 @@ test('en spärrad dealer är inget val, men dess bakgrund och bord är kvar, uta
   assert.deepEqual((await valen(webb, a)).dealers.map(({ rattighet }) => rattighet), ['unclear'], 'en oklar dealer är ett val med ett märke');
   await rorelsensRatt(pool, 'kort-1', 'blocked');
   assert.deepEqual(await valen(webb, a), { dealers: [], bakgrunder, bord: bord.map((val) => ({ ...val, bild: null })) });
+});
+
+test('bara en dealer som är ready är ett val: bakgrund och bord är kvar utan bilden av dealern, och en stillbild går', async (t) => {
+  const { pool, webb } = await medScener(t);
+  await laggInFilm(pool, 7);
+  await nyScen(pool, SCEN3, 'scen-3', { ...somFilm(7), ...(await nyttRum(pool, 3)) });
+  await tilldela(pool, avstangt, SCEN3, 1);
+  await nyScen(pool, SCEN4, 'scen-4', SOM_STILLBILD);
+  await tilldela(pool, avstangt, SCEN4, 2);
+  const { bakgrunder, bord } = await vantat(pool, scen1, 1);
+  for (const status of ['draft', 'retired']) {
+    await pool.query('UPDATE studio.dealers SET status = $1', [status]);
+    assert.deepEqual(await valen(webb, a), { dealers: [], bakgrunder, bord: bord.map((val) => ({ ...val, bild: null })) }, status);
+    assert.deepEqual(namnen(await valen(webb, avstangt)), { dealers: ['scen-4'], bakgrunder: ['Rum 3', 'Bakgrund 1'], bord: ['Bord 3', 'Bord 1'] }, status);
+  }
+  await pool.query("UPDATE studio.dealers SET status = 'ready'");
+  assert.deepEqual(await valen(webb, a), await vantat(pool, scen1, 1));
+  assert.deepEqual(namnen(await valen(webb, avstangt)).dealers, ['Filmdealer 1', 'scen-4']);
 });
 
 test('en pensionerad scen ger inga val', async (t) => {

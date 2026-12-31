@@ -30,18 +30,16 @@ export const SIDOR = [
   // Den enda raden med valfri: båda vyerna har rätten bolag.lasa.
   { vag: '/logga-in/roll', sok: [], skydd: { yta: 'scout', vy: 'valfri', ratt: 'bolag.lasa' } },
 
-  { vag: '/chef', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
+  { vag: '/chef', sok: ['dagar', 'valuta'], skydd: { yta: 'scout', vy: 'chef', ratt: 'oversikt.lasa' } },
   { vag: '/chef/bolag', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/chef/konton', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, kommer: true },
-  { vag: '/chef/bolag/[bolag]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
+  { vag: '/chef/bolag/[bolag]', sok: ['dagar', 'valuta'], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
-  { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
-  { vag: '/spelbolag/[bolag]/rapport', sok: [], skydd: { yta: 'operator' }, kommer: true },
+  { vag: '/spelbolag/[bolag]', sok: ['utlagt', 'sparat'], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]/rapport', sok: ['dagar', 'valuta'], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/team', sok: [], skydd: { yta: 'operator' } },
 
   { vag: '/visning', sok: [], skydd: 'oppen' },
-  { vag: '/visning/chef', sok: [], skydd: 'oppen' },
-  { vag: '/visning/nytt-spel', sok: ['bakgrund', 'bord', 'bolag'], skydd: 'oppen' },
   { vag: '/visning/studio', sok: [], skydd: 'oppen' },
   { vag: '/visning/studio/[steg]', sok: ['bakgrund', 'bord'], skydd: 'oppen' },
 
@@ -54,6 +52,8 @@ export const SIDOR = [
   { vag: '/logga-in/registrera', sok: ['bolag', 'till'], skydd: 'oppen' },
   { vag: '/chef/bolag/nytt', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.skapa' } },
   { vag: '/chef/bolag/[bolag]/team', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'team.lasa' } },
+  { vag: '/spelbolag/[bolag]/nytt', sok: [], skydd: { yta: 'operator' } },
+  { vag: '/spelbolag/[bolag]/spel/[spel]', sok: [], skydd: { yta: 'operator' } },
 ] as const satisfies readonly Sidrad[];
 
 const RADER: readonly Sidrad[] = SIDOR;

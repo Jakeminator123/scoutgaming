@@ -57,7 +57,10 @@ test('ett o√∂ppnat bord visas som tomt med spelarens saldo och paus, utan att n√
     contract: TABLE_CONTRACT, roomId: BORD, version: 0, configVersion: 2, windowId: 'unopened', phase: 'bets', roundId: null, turnSeq: 0,
     owners: Array(7).fill(null), seatGen: Array(7).fill(0), bets: tomtInsatsbord(), deadline: null, actionDeadline: null, plan: null, round: null,
     shoe: null, presentationVer: 0, players: [], serverNow: bord.tid,
-    me: { id: ett, seats: [], memberGen: 0, active: false, available: 37_500, currency: 'SEK', pausedUntil: 200_000, insuranceDue: false, lastSettlement: null },
+    me: {
+      id: ett, seats: [], memberGen: 0, active: false, available: 37_500, currency: 'SEK', pausedUntil: 200_000, insuranceDue: false, kanAngra: false,
+      lastSettlement: null,
+    },
     unopened: true, settings: installningar(version),
   };
   assert.deepEqual(await koordinator.snapshot(BORD, ett, { client: true }), vantat);

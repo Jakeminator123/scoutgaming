@@ -1,4 +1,4 @@
-// Studions tre rutter för filer, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer och personer, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/sidan/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna är påhittade, och filerna är några byte som görs här.
@@ -17,7 +17,8 @@ import { pathToFileURL } from 'node:url';
 import { type Databaspool, skapaPool, transaktion } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
 import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
-import { borjaRadera, lamnaSamtycke, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
+import { borjaRadera, lamnaSamtycke, lasPersoner, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
+import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
@@ -77,6 +78,8 @@ pooler.push((await studionsFil<{ pool(): Databaspool }>('miljo.ts')).pool());
 const { POST: TILLSTAND } = await studionsFil<{ POST: Rutt }>('app/api/filer/tillstand/route.ts');
 const { POST: KLAR } = await studionsFil<{ POST: Rutt }>('app/api/filer/[tillstand]/klar/route.ts');
 const FILEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/fil/[id]/route.ts');
+const { POST: PERSONER } = await studionsFil<{ POST: Rutt }>('app/api/personer/route.ts');
+const { POST: SAMTYCKET } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/samtycke/route.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -123,6 +126,9 @@ const svarade = async (svaret: Response): Promise<Utfall> => {
   const kropp = (await svaret.json()) as Record<string, unknown>;
   return [svaret.status, kropp.kod ?? kropp];
 };
+/** Allt som den som frågar kan se, utom begärans eget id. */
+const heltSvar = async (svaret: Response) =>
+  ({ status: svaret.status, huvuden: [...svaret.headers], kropp: (await svaret.text()).replace(/"begaran":"[^"]+"/, '') });
 
 const TYP: Partial<Record<Slag, string>> = { personer: 'application/pdf', filmklipp: 'video/mp4' };
 let antal = 0;
@@ -363,10 +369,7 @@ test('en person som raderas och en fil som är begärd bort ger exakt samma svar
   await radera(person);
   await transaktion(studions, (tx) => begarRadering(tx, { ids: [neutral.id] }));
 
-  const allt = async (id: string, metod: 'GET' | 'HEAD') => {
-    const svaret = await hamta('scout', id, metod);
-    return { status: svaret.status, huvuden: [...svaret.headers], kropp: (await svaret.text()).replace(/"begaran":"[^"]+"/, '') };
-  };
+  const allt = async (id: string, metod: 'GET' | 'HEAD') => heltSvar(await hamta('scout', id, metod));
   const [annatSlag, publik] = [await registrera('bord', null), await registrera('dockor', null, 'public')];
   for (const metod of ['GET', 'HEAD'] as const) {
     const okant = await allt(randomUUID(), metod);
@@ -376,4 +379,140 @@ test('en person som raderas och en fil som är begärd bort ger exakt samma svar
   assert.equal((await raden(personens.id))?.begard, false, 'det är personens läge som nekar, inte filens');
   // En annan persons fil berörs inte.
   assert.equal((await hamta('scout', kvar.id)).status, 200);
+});
+
+test('en omärkt fil i en persons underlag visas, men aldrig när raderingen har börjat', async () => {
+  const [person, granne] = [await nyPerson(), await nyPerson()];
+  const [underlag, grannens] = [await uppladdad('dockor', null), await uppladdad('dockor', null)];
+  for (const [{ id }, vems] of [[underlag, person], [grannens, granne]] as const) {
+    await admin.query("INSERT INTO studio.person_inputs (person_id, kind, asset_id) VALUES ($1, 'scan', $2)", [vems.id, id]);
+  }
+  const fragor: Record<string, (id: string) => Promise<Response>> = {
+    GET: (id) => hamta('scout', id),
+    HEAD: (id) => hamta('scout', id, 'HEAD'),
+    slutanropet: (id) => anropa(KLAR, 'POST', `filer/${id}/klar`, { tillstand: id }, 'scout', {}),
+  };
+  for (const [vad, fraga] of Object.entries(fragor)) assert.equal((await fraga(underlag.id)).status, 200, vad);
+
+  await radera(person);
+  assert.deepEqual(await raden(underlag.id), { person: null, slag: 'dockor', begard: false }, 'det är personens läge som nekar, inte filens');
+  for (const [vad, fraga] of Object.entries(fragor)) {
+    const okant = await heltSvar(await fraga(randomUUID()));
+    assert.equal(okant.status, 404, vad);
+    assert.deepEqual(await heltSvar(await fraga(underlag.id)), okant, vad);
+    assert.equal((await fraga(grannens.id)).status, 200, `${vad}: grannens fil berörs inte`);
+  }
+});
+
+// Personerna och samtycket ---------------------------------------------------------------------------------------
+
+const TEXTEN = { textversion: SAMTYCKESTEXT.version };
+const provperson = () => ({ id: randomUUID(), namn: `Provperson ${++antal}` });
+const laggTill = (vem: Vem | null, kropp: object): Promise<Response> => anropa(PERSONER, 'POST', 'personer', {}, vem, kropp);
+const sagJa = (vem: Vem | null, id: string, kropp: object = TEXTEN): Promise<Response> => anropa(SAMTYCKET, 'POST', `personer/${id}/samtycke`, { id }, vem, kropp);
+const journalen = async (id: string): Promise<unknown[]> => (await admin.query(
+  "SELECT action, operator_id AS bolag, actor_id AS vem, detail - 'av' AS detalj FROM identity.journal WHERE subject_kind = 'person' AND subject_id = $1 ORDER BY id", [id])).rows;
+const OGILTIGT: Utfall = [422, 'ogiltigt'];
+
+test('bara Scouts utvecklare lägger till en person och sparar ett ja, och ett nej säger aldrig om personen finns', async () => {
+  const [finns, raderas] = [await nyPerson('inget'), await nyPerson('inget')];
+  await radera(raderas);
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const fore = await sparat();
+  for (const [vem, nej] of fall) {
+    const okant = provperson();
+    const [nyOkand, jaOkand] = [await laggTill(vem, okant), await sagJa(vem, okant.id)];
+    assert.deepEqual([await svarade(nyOkand.clone()), await svarade(jaOkand.clone())], [nej, nej], `${vem}`);
+    const [nyttNej, jaNej] = [await heltSvar(nyOkand), await heltSvar(jaOkand)];
+    for (const person of [finns, raderas]) {
+      for (const kropp of [person, { ...person, namn: okant.namn }, {}]) assert.deepEqual(await heltSvar(await laggTill(vem, kropp)), nyttNej, `${vem} ny person`);
+      for (const kropp of [TEXTEN, { textversion: 'text-0' }, {}]) assert.deepEqual(await heltSvar(await sagJa(vem, person.id, kropp)), jaNej, `${vem} samtycke`);
+    }
+  }
+  assert.deepEqual(await sparat(), fore);
+  // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
+  const ny = provperson();
+  assert.deepEqual(await svarade(await laggTill('utvecklare', ny)), [200, { person: { id: ny.id } }]);
+  assert.equal((await sagJa('utvecklare', ny.id)).status, 200);
+});
+
+test('dubbla tryck och ett omförsök ger en person, ett samtycke och en rad var i journalen', async () => {
+  const person = provperson();
+  const ja: Utfall = [200, { person: { id: person.id } }];
+  const tryck = async (): Promise<Utfall> => svarade(await laggTill('scout', person));
+  assert.deepEqual(await Promise.all([tryck(), tryck()]), [ja, ja]);
+  const skapad = { action: 'person.created', bolag: null, vem: KONTON.scout, detalj: {} };
+  assert.deepEqual(await journalen(person.id), [skapad]);
+  const enPerson = await sparat();
+  // Svaret kom aldrig fram, och webbläsaren frågar igen.
+  assert.deepEqual(await tryck(), ja);
+  assert.deepEqual(await svarade(await laggTill('scout', { ...person, namn: 'Provperson med annat namn' })), [409, 'annan_person']);
+  for (const fel of [{ id: person.id }, { ...person, id: 'x' }, { ...person, id: person.id.toUpperCase() }, { ...person, namn: ' ' }, { ...person, kontoId: KONTON.aAdmin }]) {
+    assert.deepEqual(await svarade(await laggTill('scout', fel)), OGILTIGT, JSON.stringify(fel));
+  }
+  assert.deepEqual(await sparat(), enPerson);
+
+  const samtyck = async (): Promise<Utfall> => svarade(await sagJa('scout', person.id));
+  const [forsta, andra] = await Promise.all([samtyck(), samtyck()]);
+  const { rows } = await admin.query<{ id: string }>(
+    'SELECT id, scope, text_version, how, document_asset_id, withdrawn_at, recorded_by FROM studio.person_consents WHERE person_id = $1', [person.id]);
+  const samtyckeId = rows[0]?.id;
+  assert.deepEqual(rows, [{
+    id: samtyckeId, scope: 'bygga-och-visa', text_version: SAMTYCKESTEXT.version, how: 'last-pa-skarmen', document_asset_id: null, withdrawn_at: null, recorded_by: KONTON.scout,
+  }]);
+  assert.deepEqual([forsta, andra], [[200, { samtycke: { id: samtyckeId } }], [200, { samtycke: { id: samtyckeId } }]]);
+  assert.deepEqual(await journalen(person.id), [skapad, { ...skapad, action: 'person.consented', detalj: { samtyckeId } }]);
+  const ettJa = await sparat();
+  assert.deepEqual(await samtyck(), forsta);
+  for (const fel of [{}, { ...TEXTEN, satt: 'papper' }, { ...TEXTEN, bevisFilId: randomUUID() }, { textversion: 'Text 1' }]) {
+    assert.deepEqual(await svarade(await sagJa('scout', person.id, fel)), OGILTIGT, JSON.stringify(fel));
+  }
+  assert.deepEqual(await svarade(await sagJa('scout', 'inget-id')), OGILTIGT);
+  assert.deepEqual(await sparat(), ettJa);
+});
+
+test('en person som raderas, är raderad eller inte finns får inget samtycke, och id:t går inte att använda igen', async () => {
+  const [raderas, raderad] = [await nyPerson('inget'), await nyPerson('inget')];
+  for (const person of [raderas, raderad]) await radera(person);
+  // Raderingens sista steg, förbi koden.
+  await admin.query("UPDATE studio.persons SET status = 'erased', erased_at = now(), label = 'Raderad person' WHERE id = $1", [raderad.id]);
+  const fore = await sparat();
+  assert.deepEqual(await svarade(await sagJa('scout', randomUUID())), SAKNAS);
+  for (const [person, nej] of [[raderas, [409, 'person_raderas']], [raderad, [409, 'raderad']]] as const) {
+    assert.deepEqual(await svarade(await sagJa('scout', person.id)), nej);
+    for (const namn of [person.namn, 'Raderad person', 'Provperson med annat namn']) assert.deepEqual(await svarade(await laggTill('scout', { id: person.id, namn })), nej, namn);
+  }
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('den som läste en annan version av texten får inaktuell, och inget sparas', async () => {
+  const { id } = await nyPerson('inget');
+  const fore = await sparat();
+  for (const textversion of ['text-1', `${UTKAST}0`, `${SAMTYCKESTEXT.version}.1`]) {
+    for (const vems of [id, randomUUID()]) assert.deepEqual(await svarade(await sagJa('scout', vems, { textversion })), [409, 'inaktuell'], textversion);
+  }
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('ett ja på sidan i dag räcker inte till något, och namnet står varken i svaren eller i journalen', async () => {
+  const person = { id: randomUUID(), namn: 'Provperson Hemlig' };
+  const svaren = [
+    await laggTill('scout', person), await laggTill('scout', { ...person, namn: `${person.namn} Två` }), await laggTill('scout', { ...person, namn: `${person.namn}\u200b` }),
+    await sagJa('scout', person.id), await sagJa('scout', person.id, { textversion: 'text-1' }),
+  ];
+  assert.deepEqual(svaren.map(({ status }) => status), [200, 409, 422, 200, 409]);
+  for (const svaret of svaren) assert.doesNotMatch(JSON.stringify(await heltSvar(svaret)), /Hemlig/);
+  assert.equal((await journalen(person.id)).length, 2);
+  assert.deepEqual((await admin.query("SELECT FROM identity.journal j WHERE j::text LIKE '%Hemlig%'")).rows, []);
+
+  // Med en godkänd text saknas beviset i stället. Inget av dem öppnar vägen för en fil.
+  const lage = SAMTYCKESTEXT.version.startsWith(UTKAST) ? 'samtycke-saknas' : 'bevis-saknas';
+  assert.deepEqual((await lasPersoner(studions, new Date())).find(({ id }) => id === person.id), { ...person, lage });
+  const fore = await sparat();
+  await medOppenGrind(async () => {
+    for (const slag of ['dockor', 'filmklipp', 'personer']) assert.deepEqual(await begar('scout', fragan(slag, person.id)), [409, 'samtycke_saknas'], slag);
+  });
+  assert.deepEqual(await sparat(), fore);
 });

@@ -223,7 +223,8 @@ async function laggInStudion(fragare: Fragare, p: Person): Promise<void> {
     reference_asset_id: p.fil.referens, processed_asset_id: p.fil.bearbetad, film_asset_id: p.fil.film, track_asset_id: p.fil.spar,
   });
   await laggIn(fragare, 'studio.film_dealer_clips', {
-    dealer_id: p.filmdealer, dealer_version: 1, position: 1, clip_id: p.klipp, description: `${p.namn} ger kortet`,
+    dealer_id: p.filmdealer, dealer_version: 1, position: 1, clip_id: p.klipp, choice: 'variant', description: `${p.namn} ger kortet`, mood: p.namn,
+    suffix: p.adress,
   });
 }
 

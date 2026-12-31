@@ -1,7 +1,7 @@
 import { FilFel, lasFil, lasTillstand, provaUppladdning, slutforUppladdning } from '@scout/grund-filer';
 import { lasOmAktor, skyddad, svar } from '@scout/grund-konton';
 import { pool, ruttapp } from '../../../../../miljo.ts';
-import { klarsvar, kravAktivPerson, kravGrind, kravLager, kravPersonfil } from '../../../filregler.ts';
+import { klarsvar, kravFilensPerson, kravGrind, kravLager, kravPersonfil } from '../../../filregler.ts';
 
 const saknas = (fel: unknown): null => {
   if (fel instanceof FilFel && fel.kod === 'saknas') return null;
@@ -21,7 +21,7 @@ export const POST = skyddad(
       const fil = await lasFil(tx, id).catch(saknas);
       if (fil === null) return null;
       kravGrind(fil.personId);
-      await kravAktivPerson(tx, fil.personId);
+      await kravFilensPerson(tx, fil.id);
       return svar(200, klarsvar(fil));
     },
     // Filen kan ta minuter att läsa. gor använder samma nu, så att ett tillstånd inte går ut under tiden.

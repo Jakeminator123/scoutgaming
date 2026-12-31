@@ -73,6 +73,21 @@ test('försäkringen får ingen rad utan att servern har sagt hur det gick', () 
   assert.deepEqual(rader({ insured: 1_250, result: 3_750 }, korten(['A'], 6)), [], 'bara dealerns öppna kort: då vet vi inte om det blev blackjack');
 });
 
+test('serverns belopp för försäkringen går före regeln om tre gånger', () => {
+  const delar = (hander: Parameters<typeof avgjortLage>[0], dealer: Valor[]) => {
+    const lage = avgjortLage(hander, { runda: { dealer: korten(dealer, 6) } });
+    return [platsutfall(lage, 5_000), forsakringsutfall(lage, 5_000)].map((rader) => rader.map(({ insats, ater, utfall }) => [insats, ater, utfall]));
+  };
+  // Inget av beloppen är tre gånger försäkringen, eller inget, så regeln kan inte ge dem.
+  const hand = (insuranceReturn: number, result: number) => nyHand(2, { stake: 5_000, insured: 2_500, insuranceReturn, result });
+  assert.deepEqual(delar([hand(6_000, 6_000)], ['A', 'K']), [[[5_000, 0, 'forlust']], [[2_500, 6_000, 'vinst']]]);
+  assert.deepEqual(delar([hand(0, 5_000)], ['A', 'K']), [[[5_000, 5_000, 'lika']], [[2_500, 0, 'forlust']]], '0 är också ett svar');
+  assert.deepEqual(delar([hand(1_000, 11_000)], ['A', '7']), [[[5_000, 10_000, 'vinst']], [[2_500, 1_000, 'forlust']]]);
+  assert.deepEqual(delar([hand(6_000, 6_000)], ['A']), [[[5_000, 0, 'forlust']], [[2_500, 6_000, 'vinst']]], 'dealerns kort behövs inte');
+  const delad = [{ ...hand(1_000, 11_000), splitFrom: 2 }, nyHand(2, { stake: 5_000, splitFrom: 2, handNr: 2, insuranceReturn: 0, result: 0 })];
+  assert.deepEqual(delar(delad, ['A', '7']), [[[10_000, 10_000, 'lika']], [[2_500, 1_000, 'forlust']]], 'en delad ruta har en försäkring');
+});
+
 test('en sidoinsats visas när alla kort den lästes ur syns, också på en delad hand', () => {
   const sideResults = {
     pp: { stake: 500, returned: 3_500, profit: 3_000, label: 'Mixed pair', draws: [2, 5] },

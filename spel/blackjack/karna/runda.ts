@@ -256,8 +256,8 @@ export class Round {
     const dealerBJ = arBlackjack(this.dealer);
     for (const b of this.live()) {
       const p = handsumma(b.cards).total;
-      let payout = 0; // allt som går tillbaka till spelaren, med insatsen inräknad vid vinst och lika
-      if (b.insured) payout += dealerBJ ? b.insured * 3 : 0;
+      const insuranceReturn = dealerBJ ? b.insured * 3 : 0;
+      let payout = insuranceReturn; // allt som går tillbaka till spelaren, med insatsen inräknad vid vinst och lika
       // En tjock hand får aldrig tillbaka huvudinsatsen, inte heller när dealern också blir tjock.
       if (p > 21 || b.busted) {
         b.busted = true;
@@ -271,6 +271,7 @@ export class Round {
         payout += b.stake;
       }
       b.result = payout;
+      b.insuranceReturn = insuranceReturn;
     }
     this.emit('round.settled');
   }

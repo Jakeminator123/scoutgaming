@@ -1,4 +1,5 @@
-// Personen bakom en dealer: samtyckets två ändamål, personens lägen och svaren om raderingen. Ren kod, också för skärmen.
+// Personen bakom en dealer: samtyckets två ändamål, personens lägen, kortet i listan och svaren om raderingen. Ren kod, också för
+// skärmen.
 
 /** Vad personen säger ja till. leverantor gäller bara så länge bygga-och-visa gäller. */
 export const SAMTYCKEN = ['bygga-och-visa', 'leverantor'] as const;
@@ -7,6 +8,16 @@ export type Samtycke = (typeof SAMTYCKEN)[number];
 /** Databasens ord. Läget går bara framåt: aktiv, raderas, raderad. */
 export const PERSONLAGEN = ['active', 'erasing', 'erased'] as const;
 export type Personlage = (typeof PERSONLAGEN)[number];
+
+/**
+ * Läget på personens kort i studion. Orden hör till skärmen. klar betyder att kravPerson ger ett bevis för att bygga, och
+ * bevis-saknas att ja:et är lämnat men saknar sin fil.
+ */
+export const KORTLAGEN = ['samtycke-saknas', 'bevis-saknas', 'klar', 'raderas', 'raderad'] as const;
+export type Kortlage = (typeof KORTLAGEN)[number];
+
+/** En person i listan. En raderad har inget namn: databasen har bytt det mot samma ord för alla. */
+export type Personkort = { readonly id: string; readonly namn: string | null; readonly lage: Kortlage };
 
 /** Det som rutan visar före en radering. */
 export type Raderingsfoljd = {

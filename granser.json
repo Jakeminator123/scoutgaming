@@ -161,7 +161,7 @@
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_inputs": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.rigs": { "agare": "innehall/rigg", "lasare": ["innehall/dockor", "innehall/scener"] },
-    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer"] },
+    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer", "grund/publicering"] },
     "studio.dealer_versions": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
     "studio.dealer_version_checks": { "agare": "innehall/dockor", "lasare": [] },
     "studio.motion_bakes": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
@@ -182,6 +182,8 @@
     "studio.purchase_limits": { "agare": "grund/jobb", "lasare": [] },
     "studio.orders": { "agare": "grund/jobb", "lasare": [] },
     "studio.job_workdirs": { "agare": "grund/jobb", "lasare": [] },
+    "studio.clip_cards": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
+    "studio.clip_choices": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
   },

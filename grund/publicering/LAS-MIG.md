@@ -50,7 +50,7 @@ await transaktion(pool, async (tx) => {
 - **`lasSpelMedScen` tar inga bolagslås.** Läs den i en läsande transaktion, eller efter bolagens lås. Den läser om aktören, och i en skrivande transaktion låser det kontot, som ska låsas sist.
 - **En återkallad eller avvecklad scen stoppar bara nya val.** Ett spel som redan använder den fortsätter, men en ny version av scenen får inte ge spelet en ny dealer, bakgrund eller ett nytt bord. En stillbild har ingen dealer, så där räknas scenen själv som den.
 - **Dealerns slag i `Scenprov` prövas mot scenens rad.** Säger de olika blir svaret `ogiltigt`.
-- **Dealerns status prövas inte** (`draft`, `ready` eller `retired` i `studio.dealers`). Villkoret att bara en dealer med status `ready` är ett nytt val läggs i `lasBolagsval` och i dörren i samma leverans (5.3 PR 3a).
+- **Bara en dealer med status `ready` är ett nytt val** (`studio.dealers`). En `draft` eller `retired` ger `scen_ej_tilldelad`, som en scen bolaget inte har. Ett spel som redan visar dealern får nya versioner, scenens bakgrund och bord går att välja, och en stillbild har ingen dealer och går alltid. `lasBolagsval` i `innehall/scener` har samma villkor: ändra dem tillsammans. `foljScenen` prövar inte status.
 - **Ett gammalt namn är upptaget för alltid,** också ett borttaget spels.
 - **Ett bolag vars adress en sida har tagit över** (`UPPTAGNA`) är inte med i den publika listan.
 - **Taken står i `tak.ts`:** 1000 bolag, 128 spel per bolag, 256 KB till lobbyn, 2 MB för chefens lista och tio gamla namn. För mycket är ett fel.

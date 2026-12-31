@@ -17,7 +17,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 |---|---|
 | `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när läget dröjer |
 | `anslutning.ts` | WebSocket till bordet. Prövar varje läge, går aldrig bakåt och ansluter igen |
-| `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning. Minns också *Rensa* och att spelaren har väntat på en ruta |
+| `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning. Minns också att spelaren har väntat på en ruta, och *Rensa* som reserv mot en äldre spelserver |
 | `bordsvy.ts` | Läge, klocka och val in, allt som visas ut. Ren funktion |
 | `tryck.ts` | Vad som går att trycka på (`konsolen`), och kommandot ett tryck blir (`avsiktFor`). Ren kod |
 | `spela.ts` | Ett tryck i taget genom `kommandon.ts`: på väg, osäkert, nej, och vägen ut |
@@ -34,7 +34,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `kommandon.ts` | Skickar ett kommando i taget till spelservern, med samma nummer vid omförsök |
 | `vanta.ts` | Förnyar köplatsen vid ett fullt bord. `uppstart.ts` startar den |
 | `klocka.ts` | Serverns tid, och när ett kort, en tur och ett utfall får synas |
-| `regler.ts` | Summor som text, markstaplar, utfall per plats, lediga rutor, möjliga knappar och försäkringens belopp |
+| `regler.ts` | Summor som text, markstaplar, utfall per plats, lediga rutor, möjliga knappar, försäkringens belopp i frågan och på handen (`handensForsakring`) |
 | `netto.ts` | Rundans resultat för spelaren, bara ur det servern har sagt |
 | `genvagar.ts` | Tangenterna H, S, D och P till ett drag |
 | `moment.ts` | Serverns händelser blir moment, och korten som låg på bordet före planen |
@@ -47,7 +47,10 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 2. **Inget belopp som servern inte har sagt.** Ett belopp som saknas är inget, aldrig 0. Allt räknas i hela ören.
 3. **Klienten avgör aldrig ett utfall.** Den visar det servern har avgjort, och först när planens tid är slut. Knapparna säger vad som är möjligt, men servern har sista ordet.
 4. **Saldot är lägets.** Ur svaret på ett kommando läses bara versionen, och knapparna väntar tills läget har nått den. Pausens svar har ingen version: då väntar de tills `me.pausedUntil` har nått svarets.
-5. **Ett belopp räknas fram: försäkringens.** Läget bär det inte. `forsakringsbelopp` tar halva insatsen på varje egen hand, som kontraktet säger, och `spel/blackjack/prov/klientens-bord.test.ts` kräver att det är precis det servern drar från saldot. Går det inte jämnt ut är beloppet `null`, och då går bara *Nej*. Efter rundan ligger försäkringen i handens `result`: `forsakringsutfall` tar ut den del som `platsutfall` drar av, tre gånger beloppet när serverns kort ger dealern blackjack, annars inget.
+5. **Ett belopp räknas fram: försäkringens i frågan.** Före svaret bär läget det inte. `forsakringsbelopp` tar halva insatsen på varje egen hand, som kontraktet säger, och `spel/blackjack/prov/klientens-bord.test.ts` kräver att det är precis det servern drar från saldot. Går det inte jämnt ut är beloppet `null`, och då går bara *Nej*. Efter svaret är varje belopp serverns:
+   - Medan de andra väljer står det i `me.insurance`, per ruta. Sedan står det i handens `insured`. `handensForsakring` tar det ena eller det andra och lägger aldrig ihop dem.
+   - Efter rundan ligger försäkringen i handens `result`, och `insuranceReturn` säger hur mycket av det som är dess. `platsutfall` drar av den delen, och `forsakringsutfall` visar den.
+   - **Reserv:** saknas `insuranceReturn` är delen tre gånger beloppet när serverns kort ger dealern blackjack, annars inget. Den gäller en äldre spelserver och ett kvitto från före fältet. Den kan tas bort när spelservern med fältet är utrullad och varje bord har spelat en runda sedan dess.
 
 ## Ett tryck
 
@@ -65,7 +68,8 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - Laddas sidan om med ett osäkert tryck är numret borta. Läget säger då vad som hände, och inget skickas om.
 - **Dubbla och Dela syns bara när de står i serverns `legalActions`.** Saldot prövas inte i klienten: räcker det inte säger servern nej, och raden varför. Detsamma gäller *Dubbla insatsen* och *Ja* till försäkring.
 - **En sidoinsats** kräver en huvudinsats på samma ruta och stannar vid `sideMax`. *Alla mina rutor* prövas mot varje egen ruta, och saldot ska räcka till alla. En tom lista i `konsol.sido` eller `konsol.alla` betyder att valet inte finns.
-- **Ångra** syns när en insats ligger, och efter *Rensa* så länge det var det senaste insatskommandot som servern sa ja till i fönstret (`val.rensat`). Den som laddar om sidan efter *Rensa* ser den inte: läget säger inte att något finns att ångra.
+- **Ångra** syns när läget säger `me.kanAngra`, också efter *Rensa* och en omladdning. Servern går alltid före klientens minne, också när den säger nej.
+- **Reserv för *Ångra*:** saknas fältet, som från en äldre spelserver, syns knappen när en insats ligger, och efter *Rensa* så länge det var det senaste insatskommandot som servern sa ja till i fönstret (`val.rensat`). Då är den borta efter en omladdning. Reserven, `val.rensat` och `harHant` i `bordslage.ts` kan tas bort när spelservern med fältet är utrullad.
 - **Pausen** går att ta för alla, också den som tittar eller lämnar bordet. Sedan går bara *Stanna*, *Nej*, *Rensa* och *Lämna bordet*.
 
 ## Kön vid ett fullt bord
@@ -125,7 +129,8 @@ Proven i webbläsaren läser det här:
 
 - Ett nej från servern är `{ kod, begaran }`. Ett 401 eller 403 efter ett försök utan svar behåller numret, för behörigheten prövas innan bordet letar efter numret. Undantaget är koderna i `NEJ_EFTER_KVITTOT` i `kommandon.ts`: en ny 403-kod som bordet ger senare läggs till där.
 - Spelservern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Varje läge går därför genom `taEmot`, som använder `behallRundan(forra, nytt)` och behåller planen. Den behåller en runda i fasen `dealer` eller `settled`, för servern visar en avgjord men obetald runda som dealerns tur. I `decisions` kan kort saknas, så då behålls inget. Den som ansluter när rundan redan är betald ser sina egna händer och dealerns kort ur kvittot, men inte andras.
-- Läget säger inte om det finns något att ångra. I `regler.ts` gäller *Ångra* därför för den som har en ruta så länge insatsfönstret är öppet, och `tryck.ts` avgör när knappen syns. Finns inget att ångra ändrar servern ingen insats.
+- *Ångra* prövas på två ställen. `regler.ts` kräver en egen ruta och ett öppet insatsfönster, utan paus och utan *Redo*. `tryck.ts` lägger till om något finns att ångra, ur `me.kanAngra`. Finns inget att ångra ändrar servern ingen insats.
+- Fälten `me.kanAngra`, `me.insurance` och handens `insuranceReturn` får alla saknas. Webben rullas ut före spelservern, så klienten ska klara ett läge utan dem. Saknas `me.insurance` syns försäkringen vid handen först när alla har svarat.
 - Varje tid som skickas in är serverns tid just nu, klockans `nu()`, också till `skapaVantan`. Lägets `serverNow` ställer bara klockan: ett läge som ligger kvar kan vara äldre än en paus som har tagit slut.
 - Paketet läser bara `kontrakt/` av speltypen, aldrig kärnan eller spelbordet.
 - Rotens `tsconfig.json` hoppar över mappen. `npm run typer` prövar den med mappens egen `tsconfig.json`.

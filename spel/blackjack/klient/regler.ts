@@ -1,7 +1,7 @@
 // Vad läget betyder för den som tittar: summor, markstaplar, utfall och möjliga knappar.
 // Ren kod. Servern har redan avgjort varje utfall och varje belopp, och den har sista ordet om en knapp går att trycka på.
 import { arBlackjack, handsumma } from '@scout/spel-blackjack/kontrakt/hand';
-import type { Atgard, Bordslage, Kort } from '@scout/spel-blackjack/kontrakt/lage';
+import type { Atgard, Bordshand, Bordslage, Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { turOppen, utfallSyns } from './klocka.ts';
 
 export type Utfall = 'vinst' | 'lika' | 'forlust';
@@ -56,21 +56,25 @@ export function behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslag
   return samma ? { ...nytt, round: forra.round } : nytt;
 }
 
-/** En försäkring ger tre gånger sitt belopp när dealern har blackjack, insatsen inräknad, annars inget. */
-const forsakringenGer = (dealer: readonly Kort[]): number => (arBlackjack(dealer) ? 3 : 0);
+/**
+ * Försäkringens del av handens result, insatsen inräknad: serverns belopp. Reserv mot en äldre spelserver, och mot ett kvitto
+ * från före fältet: tre gånger beloppet när dealern har blackjack, annars inget.
+ */
+const forsakringensDel = ({ insured, insuranceReturn }: Bordshand, dealer: readonly Kort[]): number =>
+  insuranceReturn ?? (arBlackjack(dealer) ? insured * 3 : 0);
 
 /**
- * Huvudinsatsen per plats när utfallet får synas, delade händer ihop. Försäkringen är ett eget vad och räknas inte med:
- * vid dealerns blackjack ligger tre gånger dess belopp i handens result. Saknar en hand sitt resultat får platsen ingen rad.
+ * Huvudinsatsen per plats när utfallet får synas, delade händer ihop. Försäkringen är ett eget vad och räknas inte med: dess
+ * del av handens result dras av. Saknar en hand sitt resultat får platsen ingen rad.
  */
 export function platsutfall(lage: Bordslage, nu: number): readonly { box: number; insats: number; ater: number; utfall: Utfall }[] {
   if (!lage.round || !utfallSyns(lage, nu)) return [];
   const { hands, dealer } = lage.round;
-  const forsakringen = forsakringenGer(dealer);
   return [...new Set(hands.map(({ box }) => box))].sort((a, b) => a - b).flatMap((box) => {
     let insats = 0, ater = 0;
-    for (const { stake, result, insured } of hands.filter((hand) => hand.box === box)) {
-      const huvuddel = result === null ? null : result - insured * forsakringen;
+    for (const hand of hands.filter((en) => en.box === box)) {
+      const { stake, result } = hand;
+      const huvuddel = result === null ? null : result - forsakringensDel(hand, dealer);
       if (!arBelopp(stake) || !arBelopp(huvuddel)) return [];
       insats += stake;
       ater += huvuddel;
@@ -80,14 +84,16 @@ export function platsutfall(lage: Bordslage, nu: number): readonly { box: number
 }
 
 /**
- * Försäkringen per plats när utfallet får synas. Servern lägger den i handens result, och den är den del som platsutfall drar
- * av. Saknar platsen resultat, eller saknas dealerns kort, blir det ingen rad.
+ * Försäkringen per plats när utfallet får synas: den del som platsutfall drar av. Saknar platsen resultat blir det ingen rad.
+ * Reserven kräver också dealerns kort: med bara det öppna vet ingen om det blev blackjack.
  */
 export function forsakringsutfall(lage: Bordslage, nu: number): ReturnType<typeof platsutfall> {
   const { hands = [], dealer = [] } = lage.round ?? {};
-  if (dealer.length < 2) return [];
   return platsutfall(lage, nu).flatMap(({ box }) => {
-    const insats = hands.reduce((summa, hand) => summa + (hand.box === box ? hand.insured : 0), 0), ater = insats * forsakringenGer(dealer);
+    const platsens = hands.filter((hand) => hand.box === box);
+    if (dealer.length < 2 && platsens.some(({ insuranceReturn }) => insuranceReturn === undefined)) return [];
+    const insats = platsens.reduce((summa, { insured }) => summa + insured, 0);
+    const ater = platsens.reduce((summa, hand) => summa + forsakringensDel(hand, dealer), 0);
     return insats > 0 && arBelopp(insats) && arBelopp(ater) ? [{ box, insats, ater, utfall: jamfor(insats, ater) }] : [];
   });
 }
@@ -131,6 +137,15 @@ export function forsakringsbelopp({ round, owners, me }: Bordslage): number | nu
   return halvor.length > 0 && halvor.every(arBelopp) ? halvor.reduce((summa, halva) => summa + halva, 0) : null;
 }
 
+/**
+ * Handens försäkring. Medan de andra väljer står den bara i mitt eget svar, per ruta, och hör till rutans första hand. Sedan
+ * har handen den själv. De två är samma pengar och läggs aldrig ihop.
+ */
+export function handensForsakring({ me }: Bordslage, { box, handNr, insured }: Bordshand): number {
+  if (insured > 0 || handNr !== 1) return insured;
+  return me.insurance?.find((svar) => svar.box === box)?.insats ?? 0;
+}
+
 export type Knappar = Readonly<{
   drag: readonly Atgard[]; forsakraJa: boolean; forsakraNej: boolean; satsa: boolean; angra: boolean; rensa: boolean;
   dubbla: boolean; allaRutor: boolean; upprepa: boolean; redo: boolean; nasta: boolean; lamna: boolean; pafyllning: boolean; paus: boolean;
@@ -163,8 +178,8 @@ export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
     forsakraJa: forsakring && !pausad,
     forsakraNej: forsakring,
     satsa,
-    // Bordet minns varje insatskommando i fönstret, också Rensa, och Ångra tar tillbaka det senaste. Läget säger inte om
-    // något finns kvar att ångra, så regeln gäller för den som har en ruta. tryck.ts avgör när knappen syns.
+    // Bordet minns varje insatskommando i fönstret, också Rensa, och Ångra tar tillbaka det senaste. Här prövas bara att
+    // fönstret är öppet för den som har en ruta. Om något finns kvar att ångra säger me.kanAngra, och det läser tryck.ts.
     angra: satsa && mina.length > 0,
     // Den som inte kunde dras får alltid ta tillbaka sin insats: också klar, pausad och efter tiden.
     rensa: satsat,
