@@ -338,6 +338,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 - **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
+- **Bolagets rapport och chefens översikt** prövas med `startat/sidan/rapporten.ts`, sist i `spelaren.test.ts` före stängningen: talen räknas ur `play.settlements` för händerna som filen redan har spelat, och ska stå lika hos bolaget, i översikten och på chefens sida för bolaget. Fallet tar omkring 6 sekunder. Spelar ett nytt fall vid ett annat spelbord eller bolag: ändra `avraknat` där. Vem som når rapporten prövas i `bolagsgrans.test.ts`.
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 
 ## Klickjobben i CI

@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { Bolag, BolagsAktor, Ratt, ScoutAktor } from '@scout/grund-bolag';
 import { type Databaspool, type Lasbevis, SakertFel, skapaPool, transaktion, type Tx } from '@scout/grund-databas';
+import type { Ekonomirad, Scoutdel } from '@scout/grund-planbok/rapport';
 import { type Aktor, type AktorFor, provaSida, type Sidkrav, skapaApp, skyddad, svar, type Yta } from '@scout/grund-konton';
 import { type Fixturid, ID, INLOGGNING, laggInFixtur, laggInRunda, NU, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
@@ -26,9 +27,20 @@ type Bolagets = {
   lasSpelsidan: Arbete<{ bolag: Bolag; harFlera: boolean; farSkapa: boolean; spelen: Spelen }>;
   lasRundor(nu: Date): Arbete<ReadonlyMap<string, number>>;
 };
+type I = { val: { dagar: 7 | 30; valuta: string | null }; nu: Date };
+type Rapport = {
+  valutor: readonly string[];
+  summa: Ekonomirad;
+  fore: Ekonomirad | null;
+  scout: Scoutdel | null;
+  spelen: readonly { namn: string; rundor: number }[];
+};
+type Rapporten = { lasEgenRapport(tx: Tx, aktor: BolagsAktor, slug: string, i: I): Promise<Rapport> };
+type Oversikten = { lasOversikten(tx: Tx, aktor: ScoutAktor, i: I): Promise<Pick<Rapport, 'valutor' | 'summa'> & { bolagen: readonly { namn: string | null }[] }> };
+type Vantar = { lasVantar(tx: Tx, aktor: ScoutAktor): Promise<readonly { slag: string; namn: string; slug: string }[]> };
 type Chefens = {
   lasBolaget(tx: Tx, aktor: ScoutAktor, slug: string): Promise<{ bolag: Bolag; spelen: Spelen } | null>;
-  lasVeckan(tx: Tx, aktor: ScoutAktor, bolagId: string, nu: Date): Promise<Summor>;
+  lasBolagetsRapport(tx: Tx, aktor: ScoutAktor, bolag: Bolag, i: I): Promise<Rapport>;
   lasScener(tx: Tx, aktor: ScoutAktor, bolagId: string): Promise<readonly { namn: string; rattighet: string | null }[]>;
 };
 type Teamets = { lasTeamsidan: Arbete<{ rader: readonly { konto: string; kan: string | null }[]; farBjudaIn: boolean }> };
@@ -52,7 +64,10 @@ const webbens = async <T>(fil: string): Promise<T> =>
 const { medBolag } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { lasKalla } = await webbens<Lasningen>('delar/las.ts');
 const { lasSpelsidan, lasRundor } = await webbens<Bolagets>('app/spelbolag/[bolag]/spelen.ts');
-const { lasBolaget, lasScener, lasVeckan } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
+const { lasBolaget, lasBolagetsRapport, lasScener } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
+const { lasEgenRapport } = await webbens<Rapporten>('app/spelbolag/[bolag]/rapport/rapporten.ts');
+const { lasOversikten } = await webbens<Oversikten>('app/chef/oversikten.ts');
+const { lasVantar } = await webbens<Vantar>('app/chef/vantar.ts');
 const { lasTeamsidan } = await webbens<Teamets>('app/spelbolag/[bolag]/team/teamet.ts');
 const { lasNyttSpelsidan } = await webbens<Nytts>('app/spelbolag/[bolag]/nytt/nytt.ts');
 const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
@@ -109,10 +124,13 @@ const app = skapaApp({
 
 type Person = keyof Fixturid['konton'] | keyof Fixturid['spelare'];
 const kakor = new Map<Person, Promise<Headers>>();
+const kakan = async (namn: string, yta: Yta): Promise<Headers> => {
+  const svaret = await loggaInMed(inloggningen, { namn, losenord: PROVLOSENORD }, yta);
+  return new Headers({ cookie: svaret.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ') });
+};
 /** En inloggning per person. Kakan stannar i minnet. */
 const som = (vem: Person, yta: Yta): Promise<Headers> => {
-  const inne = kakor.get(vem) ?? loggaInMed(inloggningen, { namn: INLOGGNING[vem], losenord: PROVLOSENORD }, yta)
-    .then((svaret) => new Headers({ cookie: svaret.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ') }));
+  const inne = kakor.get(vem) ?? kakan(INLOGGNING[vem], yta);
   kakor.set(vem, inne);
   return inne;
 };
@@ -138,6 +156,10 @@ async function rutt<T>(huvuden: Headers, slug: string, ratt: Ratt, gor: Arbete<T
 
 const data = <T>(utfall: { data: T } | { nej: string }): T => ('data' in utfall ? utfall.data : assert.fail(`Sidan sa ${utfall.nej}`));
 const namnen = (spelen: Spelen): string[] => spelen.map(({ namn }) => namn).sort();
+/** De senaste sju dagarna, i valutan som sidan väljer själv. */
+const VECKAN: I = { val: { dagar: 7, valuta: null }, nu: NU };
+/** Bolag A:s två rundor i VECKAN, räknade för hand. */
+const A_VECKAN = { valuta: 'SEK', rundor: 2, insats: 15_000, ater: 12_500, netto: 2_500 };
 /** Allt som hade avslöjat något om bolag B eller C. */
 const AVSLOJAR = ['Bolag B', 'Bolag C', 'bolag-b', 'bolag-c', 'Spel B', 'EUR', BOLAG.b, BOLAG.avstangt, SPEL.bOppet];
 
@@ -270,6 +292,7 @@ test('går pengarna inte att läsa blir de null, och spelen och bolagen står kv
     const bolaget = await oppna<'scout', Awaited<ReturnType<typeof lasBolaget>>>('/chef/bolag/[bolag]', 'bolag-a', chefen, (tx, aktor) => lasBolaget(tx, aktor, 'bolag-a'));
     const sidan = await bolagets(a, 'bolag-a', 'spel.lasa', lasSpelsidan);
     if (!('aktor' in listan) || !('aktor' in sidan)) assert.fail('En sida gick inte att läsa');
+    const { bolag: bolagA } = listan.data.find(({ bolag }) => bolag.id === BOLAG.a)!;
     return {
       // Det som sidan kräver.
       bolagen: listan.data.map(({ bolag, oppna: antal }) => [bolag.namn, bolag.lage, antal]),
@@ -277,7 +300,7 @@ test('går pengarna inte att läsa blir de null, och spelen och bolagen står kv
       spelen: namnen(sidan.data.spelen),
       // Det som läses för sig, som sidorna gör det.
       resultaten: await lasKalla('Resultaten', (tx) => lasResultaten(tx, listan.aktor, NU), hamtaPool),
-      veckan: await lasKalla('Veckan', (tx) => lasVeckan(tx, listan.aktor, BOLAG.a, NU), hamtaPool),
+      veckan: await lasKalla('Veckan', (tx) => lasBolagetsRapport(tx, listan.aktor, bolagA, VECKAN), hamtaPool),
       rundor: await lasKalla('Rundorna', (tx) => medBolag('rapport.lasa', lasRundor(NU))(tx, sidan.aktor, { delar: { bolag: 'bolag-a' } }), hamtaPool),
     };
   };
@@ -285,9 +308,9 @@ test('går pengarna inte att läsa blir de null, och spelen och bolagen står kv
   const fore = await las();
   assert.deepEqual(fore.bolagen.slice(1), [['Bolag A', 'active', 1], ['Bolag B', 'active', 1], ['Bolag C', 'suspended', 0]]);
   assert.deepEqual([fore.chefens, fore.spelen], [['Spel A1', 'Spel A2'], ['Spel A1', 'Spel A2']]);
-  assert.deepEqual(fore.veckan, [{ valuta: 'SEK', rundor: 2, insats: 15_000, ater: 12_500, netto: 2_500 }]);
+  assert.deepEqual([fore.veckan?.summa, fore.veckan?.valutor], [A_VECKAN, ['SEK']]);
   assert.deepEqual(fore.resultaten, new Map([
-    [BOLAG.a, fore.veckan], [BOLAG.b, [{ valuta: 'EUR', rundor: 1, insats: 33_300, ater: 0, netto: 33_300 }]],
+    [BOLAG.a, [A_VECKAN]], [BOLAG.b, [{ valuta: 'EUR', rundor: 1, insats: 33_300, ater: 0, netto: 33_300 }]],
   ]));
   assert.deepEqual(fore.rundor, new Map([[SPEL.oppet, 2]]));
   assert.equal(mock.callCount(), 0);
@@ -339,4 +362,117 @@ test('Nytt spel visar bara bolagets egna val med den senaste scenen förvald, oc
     [await som('scout', 'scout'), 'bolag-a', 'logga_in'], [await som('a1', 'player'), 'bolag-a', 'logga_in'], [new Headers(), 'bolag-a', 'logga_in'],
   ] as const) assert.deepEqual(await las(huvuden, slug), { nej }, `${slug} ${nej}`);
   assert.equal(korda, 0);
+});
+
+// Rapporten och översikten ---------------------------------------------------------------------------------------
+
+/** Bolagets rapport på sin egen rad i listan. fel är det som läsningen kastade: samma nej ska ha samma orsak. */
+async function rapporten(huvuden: Headers, slug: string, i: I = VECKAN) {
+  let fel: unknown = null;
+  const utfall = await oppna<'operator', Rapport>('/spelbolag/[bolag]/rapport', slug, huvuden, async (tx, aktor) => {
+    try {
+      return await lasEgenRapport(tx, aktor, slug, i);
+    } catch (orsak) {
+      fel = orsak instanceof SakertFel ? [orsak.kod, orsak.status, orsak.message] : 'okant';
+      throw orsak;
+    }
+  });
+  return 'data' in utfall ? { rapport: utfall.data, fel } : { nej: utfall.nej, fel };
+}
+
+test('rapporten är bolagets egen: ett annat, ett okänt och ett avstängt bolag ger samma svar, och andra konton når den inte', async () => {
+  for (const vem of ['aAdmin', 'aLasare'] as const) {
+    const { rapport } = await rapporten(await som(vem, 'operator'), 'bolag-a');
+    assert.ok(rapport, vem);
+    // Rundan för åtta dagar sedan är med i jämförelsen, men inte i summan.
+    assert.deepEqual([rapport.summa, rapport.fore, rapport.valutor], [A_VECKAN, { valuta: 'SEK', rundor: 1, insats: 70_000, ater: 0, netto: 70_000 }, ['SEK']]);
+    assert.deepEqual([rapport.spelen.map(({ namn, rundor }) => [namn, rundor]), rapport.scout], [[['Spel A1', 2]], null], vem);
+    for (const ord of AVSLOJAR) assert.ok(!JSON.stringify(rapport).includes(ord), `${vem}: ${ord}`);
+  }
+  const b = await rapporten(await som('bLasare', 'operator'), 'bolag-b');
+  assert.deepEqual(b.rapport?.summa, { valuta: 'EUR', rundor: 1, insats: 33_300, ater: 0, netto: 33_300 });
+  // En annan valuta i adressen visar inget om någon annan.
+  const euro = await rapporten(await som('aAdmin', 'operator'), 'bolag-a', { ...VECKAN, val: { dagar: 7, valuta: 'EUR' } });
+  assert.deepEqual([euro.rapport?.summa, euro.rapport?.valutor], [A_VECKAN, ['SEK']]);
+
+  const okant = await rapporten(await som('aAdmin', 'operator'), 'finns-inte');
+  assert.ok(okant.nej === 'nekad' && Array.isArray(okant.fel) && okant.fel[0] === 'saknas', JSON.stringify(okant));
+  for (const [vem, slug] of [
+    ['aAdmin', 'bolag-b'], ['aLasare', 'bolag-b'], ['bAdmin', 'bolag-a'], ['aAdmin', 'bolag-c'], ['aAdmin', 'scout'], ['avstangtMedlemskap', 'bolag-a'],
+  ] as const) assert.deepEqual(await rapporten(await som(vem, 'operator'), slug), okant, `${vem} ${slug}`);
+
+  const scout = await som('scout', 'scout');
+  for (const huvuden of [scout, await som('a1', 'player'), new Headers()]) {
+    assert.deepEqual(await rapporten(huvuden, 'bolag-a'), { nej: 'logga_in', fel: null });
+  }
+  // Läsningen nekar själv ett Scoutkonto, också från en sida som släpper in det. Chefen har en egen läsning.
+  const fran = await oppna<'scout', Rapport>('/chef', '', scout, (tx, aktor) => lasEgenRapport(tx, aktor as unknown as BolagsAktor, 'bolag-a', VECKAN));
+  assert.deepEqual(fran, { nej: 'nekad' });
+});
+
+test('översikten och chefens rapport nekar bolagets konto och en utvecklare', async () => {
+  const UTVECKLAREN = 'utvecklare-prov';
+  // Fixturen har ingen utvecklare. Kontot får samma avtryck av lösenordet som Scouts.
+  await somMigrator(async (admin) => void (await admin.query(
+    `WITH ny AS (
+       INSERT INTO identity.accounts (role, display_name, password_salt, password_hash)
+       SELECT 'developer', 'Utvecklare prov', password_salt, password_hash FROM identity.accounts WHERE id = $1 RETURNING id
+     ) INSERT INTO identity.account_logins (name_key, account_id, kind) SELECT $2, id, 'name' FROM ny`, [KONTON.scout, UTVECKLAREN],
+  )));
+  const [chefen, utvecklaren, aAdmins] = [await som('scout', 'scout'), await kakan(UTVECKLAREN, 'scout'), await som('aAdmin', 'operator')];
+  const LASNINGAR: Record<string, (tx: Tx, aktor: ScoutAktor) => Promise<unknown>> = {
+    oversikten: (tx, aktor) => lasOversikten(tx, aktor, VECKAN),
+    vantar: lasVantar,
+    rapporten: async (tx, aktor) => lasBolagetsRapport(tx, aktor, (await lasBolaget(tx, aktor, 'bolag-a'))!.bolag, VECKAN),
+  };
+  for (const [namn, las] of Object.entries(LASNINGAR)) {
+    let korda = 0;
+    const gor = (tx: Tx, aktor: ScoutAktor): Promise<unknown> => {
+      korda += 1;
+      return las(tx, aktor);
+    };
+    assert.ok(data(await oppna<'scout', unknown>('/chef', '', chefen, gor)), namn);
+    assert.deepEqual(await oppna<'scout', unknown>('/chef', '', utvecklaren, gor), { nej: 'nekad' }, namn);
+    for (const huvuden of [aAdmins, new Headers()]) assert.deepEqual(await oppna<'scout', unknown>('/chef', '', huvuden, gor), { nej: 'logga_in' }, namn);
+    assert.equal(korda, 1, `${namn} kördes bara för chefen`);
+  }
+  // Pengarna nekas också av läsningen själv, från en sida som en utvecklare når. Där är Scouts eget konto också utvecklare.
+  for (const huvuden of [utvecklaren, chefen]) {
+    for (const namn of ['oversikten', 'rapporten']) {
+      const utfall = await provaSida<'scout', unknown>(app, { yta: 'scout', vy: 'utvecklare', ratt: 'bolag.lasa' }, { huvuden, vag: '/chef' }, LASNINGAR[namn]!);
+      assert.deepEqual(utfall, { nej: 'nekad' }, namn);
+    }
+  }
+});
+
+test('utan läsrätt på avräkningarna blir rapporten och översiktens tal null, och Väntar står kvar', async (t) => {
+  const { mock } = t.mock.method(console, 'error', () => {});
+  const [chefens, aAdmins] = [
+    await oppna<'scout', Awaited<ReturnType<typeof lasBolaget>>>('/chef/bolag/[bolag]', 'bolag-a', await som('scout', 'scout'), (tx, aktor) => lasBolaget(tx, aktor, 'bolag-a')),
+    await bolagets(await som('aAdmin', 'operator'), 'bolag-a', 'rapport.lasa', async ({ bolag }) => bolag),
+  ];
+  if (!('aktor' in chefens) || !chefens.data || !('aktor' in aAdmins)) assert.fail('En sida gick inte att läsa');
+  const { aktor, data: { bolag } } = chefens;
+  // Var källa för sig, som sidorna läser dem.
+  const las = async () => ({
+    egen: await lasKalla('Rapporten', (tx) => lasEgenRapport(tx, aAdmins.aktor, 'bolag-a', VECKAN), hamtaPool),
+    chefens: await lasKalla('Chefens', (tx) => lasBolagetsRapport(tx, aktor, bolag, VECKAN), hamtaPool),
+    oversikten: await lasKalla('Översikten', (tx) => lasOversikten(tx, aktor, VECKAN), hamtaPool),
+    vantar: await lasKalla('Väntar', (tx) => lasVantar(tx, aktor), hamtaPool),
+  });
+  const fore = await las();
+  assert.deepEqual([fore.egen?.summa, fore.chefens?.summa], [A_VECKAN, A_VECKAN]);
+  // Två valutor, en i taget. Bolag B har störst insats, och det är en annan valuta än A:s.
+  assert.deepEqual([fore.oversikten?.summa.valuta, fore.oversikten?.valutor, fore.oversikten?.bolagen.map(({ namn }) => namn)], ['EUR', ['EUR', 'SEK'], ['Bolag B']]);
+  assert.deepEqual(fore.vantar?.filter(({ slug }) => slug === 'bolag-a').map(({ slag, namn }) => [slag, namn]), [['pausat', 'Spel A2']]);
+  assert.equal(mock.callCount(), 0);
+
+  await somMigrator(async (admin) => void (await admin.query('REVOKE SELECT ON play.settlements FROM webb')));
+  try {
+    assert.deepEqual(await las(), { egen: null, chefens: null, oversikten: null, vantar: fore.vantar });
+  } finally {
+    await somMigrator(async (admin) => void (await admin.query('GRANT SELECT ON play.settlements TO webb')));
+  }
+  assert.deepEqual(mock.calls.map(({ arguments: rad }) => rad), ['Rapporten', 'Chefens', 'Översikten'].map((namn) => [`${namn} kunde inte läsas: otillganglig 42501`]));
+  assert.deepEqual(await las(), fore);
 });
