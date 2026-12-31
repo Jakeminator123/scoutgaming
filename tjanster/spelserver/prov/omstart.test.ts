@@ -129,7 +129,10 @@ test('omstart mitt i handen: samma kort, samma insats och rätt saldo efter avr�
   assert.equal((await h.skicka(4, 'act', dubbla)).replay, true);
   h.till(dubblad.snapshot.plan!.endAt);
   const { snapshot: slut } = await h.visat(({ phase }) => phase === 'settled');
-  assert.deepEqual(slut.me.lastSettlement, { roundId, insats: 20_000, ater: 40_000 });
+  const { hands, dealer, ...kvitto } = slut.me.lastSettlement!;
+  assert.deepEqual(kvitto, { roundId, insats: 20_000, ater: 40_000 });
+  // Rundan är borta ur läget. Handen och dealerns kort når klienten i kvittot.
+  assert.deepEqual([slut.round, hands!.map(({ stake, result }) => [stake, result]), dealer!.map(({ r }) => r)], [null, [[20_000, 40_000]], ['10', '7']]);
   assert.equal(slut.me.available, SALDO + 20_000);
   await h.startaOm();
   assert.equal((await h.visat()).snapshot.me.available, SALDO + 20_000);

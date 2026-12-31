@@ -81,6 +81,7 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - **Valutan prövas vid `join`**, före första skrivningen, eftersom det är enda vägen till en plats. Fel valuta ger `WRONG_CURRENCY`.
 - **Avräkningen binder aldrig en ny version.** Det gör nästa fönster. Går versionen inte att använda står bordet kvar i `settled` med rätt pengar.
 - **En insats som inte är delbar med 100 ören nekas** med `LIMITS`, innan kärnan anropas.
+- **Kvittot skrivs i avräkningens enhet.** `lastSettlement` får spelarens egna händer och dealerns alla kort när pengarna bokförs, aldrig tidigare, och beloppen är de bokförda. Ett bord som sparades före dealerns kort ger en tom lista. `prov/kvitto.test.ts` jämför kvittot med avräkningen, kedjan och saldot.
 - **Ett stängt spel** släpper insatser som är lagda men inte dragna och börjar ingen ny runda. En dragen runda spelas klart, och ingen hindras från att lämna. `join` och insatserna nekas inte här: det gör den som släpper in spelaren.
 - **Ett tomt bord i ett stängt spel** håller inte klockan vaken, men prövas varje lugnt varv så att fönstret öppnas när spelet gör det.
 - **Svaret på ett kommando** säger aldrig något om en annan spelares pengar.

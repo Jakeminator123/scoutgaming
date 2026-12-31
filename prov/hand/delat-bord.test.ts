@@ -23,6 +23,7 @@ type Rabord = {
 };
 /** Det bara databasen vet om en runda: varje kort efter sin plats i skon, också de som inte är dragna, och det dolda kortets plats. */
 type Facit = { roundId: string; kort: ReadonlyMap<number, string>; dolt: number };
+type Kvitto = NonNullable<Bordslage['me']['lastSettlement']>;
 
 const namn = ({ r, s }: { r: string; s: string }): string => r + s;
 const senaste = ({ ramar }: Anslutning): Ram => ramar.at(-1)!;
@@ -67,20 +68,48 @@ function kortenI(varde: unknown, arvd: Omit<Synligt, 'kort'> = { plats: undefine
 }
 
 /**
+ * Kvittot i me.lastSettlement bär en bokförd rundas kort, också dealerns dolda, och står kvar i nästa insatsfönster och under
+ * nästa runda. Det prövas därför mot facit för sin egen runda, och gäller aldrig en runda som pågår. Så länge lägets runda är
+ * kvittots är skon den rundans, och då står inget kort på en plats som skon inte har dragit.
+ */
+function provaKvittot(snapshot: Bordslage, rundor: readonly Facit[], har: string): Kvitto | null {
+  const kvitto = snapshot.me.lastSettlement;
+  if (!kvitto) return null;
+  const facit = rundor.find(({ roundId }) => roundId === kvitto.roundId);
+  assert.ok(facit, `${har}: ett kvitto för en okänd runda`);
+  const lagetsRunda = snapshot.roundId === kvitto.roundId;
+  if (lagetsRunda) assert.deepEqual([snapshot.phase === 'round', snapshot.round], [false, null], `${har}: kvittot gäller en runda som pågår`);
+  for (const { kort, plats } of kortenI(kvitto)) {
+    assert.ok(
+      plats !== undefined && (!lagetsRunda || plats <= snapshot.shoe!.dealt), `${har}: ${kort} i kvittot står på en plats som skon inte har dragit`,
+    );
+    assert.equal(kort, facit.kort.get(plats), `${har}: fel kort på plats ${plats} i kvittot`);
+  }
+  assert.equal(kvitto.dealer?.[1]?.shoeDraw, facit.dolt, `${har}: dealerns dolda kort är det andra i kvittot`);
+  return kvitto;
+}
+
+/**
  * Söker igenom varje ram som anslutningen fick. Ett kort får bara stå på en plats som skon har dragit, och ska vara det som
  * facit har där: då står inget av skons kommande kort i ramen. Kortet på den dolda platsen, och dealerns kort efter det, står
- * aldrig i läget, och i presentationen först när alla har spelat. Ger antalet ramar före dealerns tur och antalet där det dolda
- * kortet vändes.
+ * aldrig i läget utanför kvittot, och i presentationen först när alla har spelat. Kvittot prövas för sig, och är detsamma i
+ * varje ram. Ger antalet ramar före dealerns tur, antalet där det dolda kortet vändes och rundorna som fick ett kvitto.
  */
-function sokDolda({ ramar }: Anslutning, rundor: readonly Facit[], vad: string): { fore: number; vanda: number } {
+function sokDolda({ ramar }: Anslutning, rundor: readonly Facit[], vad: string): { fore: number; vanda: number; kvitton: string[] } {
   let [fore, vanda] = [0, 0];
+  const kvitton = new Map<string, Kvitto>();
   for (const ram of ramar) {
     const { snapshot, presentation } = ram;
     const har = `${vad}, version ${snapshot.version}`;
     const text = JSON.stringify(ram);
     assert.ok(!text.includes('"serial"') && !text.includes('"holeCard"'), `${har}: kortets nummer före blandningen eller det dolda kortet`);
+    const kvitto = provaKvittot(snapshot, rundor, har);
+    if (kvitto) {
+      assert.deepEqual(kvitto, kvitton.get(kvitto.roundId) ?? kvitto, `${har}: kvittot har ändrats`);
+      kvitton.set(kvitto.roundId, kvitto);
+    }
     const facit = rundor.find(({ roundId }) => roundId === snapshot.roundId);
-    const [iLaget, visade] = [kortenI(snapshot), kortenI(presentation)];
+    const [iLaget, visade] = [kortenI({ ...snapshot, me: { ...snapshot.me, lastSettlement: null } }), kortenI(presentation)];
     if (!facit) {
       assert.deepEqual([...iLaget, ...visade], [], `${har}: kort utan en runda`);
       continue;
@@ -100,7 +129,7 @@ function sokDolda({ ramar }: Anslutning, rundor: readonly Facit[], vad: string):
     }
     if (presentation?.events.some((h) => h.type === 'reveal' && h.shoeDraw === facit.dolt)) vanda++;
   }
-  return { fore, vanda };
+  return { fore, vanda, kvitton: [...kvitton.keys()] };
 }
 
 /** Det plånboken har sparat för bordet: saldon, rörelser i den ordning de bokfördes, reservationer och avräkningar. */
@@ -192,9 +221,17 @@ test('en hel hand för två: insatsen, omförsöket, omstarten mitt i handen och
 
   // Egen uträkning: ettan förlorar 1 000 med 17 mot 18. Tvåan har dubblat till 5 000 och får dubbelt tillbaka med 21 mot 18.
   const vantat = [SALDO - 1_000, SALDO - 5_000 + 10_000];
-  assert.deepEqual(slut.map(({ snapshot: { me } }) => [me.available, me.lastSettlement]), [
-    [vantat[0], { roundId, insats: 1_000, ater: 0 }], [vantat[1], { roundId, insats: 5_000, ater: 10_000 }],
+  assert.deepEqual(slut.map(({ snapshot: { me } }) => [me.available, me.lastSettlement!.roundId, me.lastSettlement!.insats, me.lastSettlement!.ater]), [
+    [vantat[0], roundId, 1_000, 0], [vantat[1], roundId, 5_000, 10_000],
   ]);
+  // Rundan är borta ur läget. Var och en får sin egen hand i kvittot, med utfallet, och båda dealerns alla kort.
+  const dealerns = ['7♣', '9♥', '2♣'];
+  assert.deepEqual(
+    slut.map(({ snapshot: { round: kvar, me: { lastSettlement: kvitto } } }) => [
+      kvar, kvitto!.hands!.map(({ box, cards, stake, result }) => [box, cards.map(namn).join(' '), stake, result]), kvitto!.dealer!.map(namn),
+    ]),
+    [[null, [[PLATS_ETT, '10♠ 7♦', 1_000, 0]], dealerns], [null, [[PLATS_TVA, '6♠ 5♦ 10♦', 5_000, 10_000]], dealerns]],
+  );
   // Plånbokens böcker: en rörelse för varje ja, också för de två som skickades två gånger, och ingen reservation kvar.
   assert.deepEqual(await bockerna(k, [ett, tva]), {
     saldon: vantat,
@@ -212,6 +249,7 @@ test('en hel hand för två: insatsen, omförsöket, omstarten mitt i handen och
   });
   assert.ok(sedda.every(({ fore: antal }) => antal > 0), 'varje anslutning har ramar från före dealerns tur');
   assert.deepEqual(sedda.map(({ vanda }) => vanda > 0), [false, false, true, true], 'det dolda kortet vänds för båda, och först efter omstarten');
+  assert.deepEqual(sedda.map(({ kvitton: fick }) => fick), [[], [], [roundId], [roundId]], 'kvittot kommer först med avräkningen');
 });
 
 /** Ingen trycker: klockan försäkrar inte, stannar på varje hand och avräknar. Ger ramarna där rundan är avräknad. */
@@ -290,8 +328,10 @@ test('skobytet: nästa runda dras ur en ny sko, chefen ser den gamla stängd, oc
 
   // Varje ram från båda rundorna, mot var sin skos facit. Korten är slumpade här, så antalet ramar före dealerns tur
   // prövas inte: det gör provet ovan, där skon är lagd.
+  // Den första rundans kvitto står kvar under den andra, som dras ur en annan sko, och prövas mot sin egen skos facit.
   lyssnare.forEach((anslutning, nr) => {
     provaRamarna(anslutning, spelare[nr]!.kontoId, `spelare ${nr + 1}`);
-    sokDolda(anslutning, rundor.map((en) => en.facit), `spelare ${nr + 1}`);
+    const { kvitton } = sokDolda(anslutning, rundor.map((en) => en.facit), `spelare ${nr + 1}`);
+    assert.deepEqual(kvitton, rundor.map((en) => en.facit.roundId), `spelare ${nr + 1}: ett kvitto för varje runda`);
   });
 });

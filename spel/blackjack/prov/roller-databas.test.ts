@@ -2,7 +2,7 @@
 // med bara de rättigheter som spelservern har. PGlite prövar rättigheterna men inte inloggningen. Belopp är hela ören.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bordMot, SPELARE } from './bordshjalp.ts';
+import { bordMot, kvittotal, SPELARE } from './bordshjalp.ts';
 import { allt, lagret, laggSko, laggUtSpel, riktig, START } from './databashjalp.ts';
 
 const { ett } = SPELARE;
@@ -31,7 +31,7 @@ test('en hel hand går igenom som spelserver, med rader i kedjan och ledgern och
   await bord.gor(ett, 'double');
   const { phase, roundId, me } = await bord.spelaKlart();
   // 21 vinner 2 000 mot 18, den andra handen får tillbaka sin insats, och försäkringen är förlorad.
-  assert.deepEqual([phase, me.available, me.lastSettlement], ['settled', 101_500, { roundId, insats: 3500, ater: 5000 }]);
+  assert.deepEqual([phase, me.available, kvittotal(me.lastSettlement)], ['settled', 101_500, { roundId, insats: 3500, ater: 5000 }]);
 
   const { rows: ledger } = await bas.admin.query('SELECT kind, amount_minor FROM play.ledger WHERE round_id = $1 ORDER BY id', [roundId]);
   assert.deepEqual(ledger.map(({ kind, amount_minor }) => [kind, amount_minor]), [

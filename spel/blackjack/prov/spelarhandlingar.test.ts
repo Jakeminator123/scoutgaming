@@ -381,8 +381,8 @@ test('den som lämnar under sitt beslut får varje hand stannad när turen komme
   assert.ok(gick.stannade[0]! < gick.given.actionDeadline! && gick.stannade[1]! < gick.sista.actionDeadline!);
   // Kort, sko, utbetalning och saldo är precis som för den som själv stannade.
   assert.deepEqual(gick.hander, stannade.hander);
-  const { roundId: _, ...kvitto } = gick.avraknad.me.lastSettlement!;
-  assert.deepEqual(kvitto, { insats: 2000, ater: 4000 });
+  const { insats, ater } = gick.avraknad.me.lastSettlement!;
+  assert.deepEqual({ insats, ater }, { insats: 2000, ater: 4000 });
   assert.deepEqual(gick.avraknad.me.lastSettlement, stannade.avraknad.me.lastSettlement);
   assert.deepEqual([gick.avraknad.me.available, stannade.avraknad.me.available], [102_000, 102_000], 'två 19 mot 17');
   assert.deepEqual(gick.avraknad.shoe, stannade.avraknad.shoe);

@@ -110,14 +110,21 @@ const presentationer = (bord: Provbord): unknown[] => bord.kontroll.outbox().map
 
 for (const scen of SCENER) {
   test(`en hel runda, steg för steg: inget resultat och inget dolt kort före avräkningen, ${scen.namn}`, async () => {
-    let [steg, vantade, resultat, sidoutfall] = [0, 0, 0, 0];
+    let [steg, vantade, resultat, sidoutfall, kvitton] = [0, 0, 0, 0, 0];
     await spela(scen, async (bord) => {
       const { game } = await tillstand(bord);
       for (const vem of [ett, tva, SPELARE.tre]) {
         const ratt = await bord.lage(vem);
         const lage = synligt(ratt, vem);
         for (const { serial } of objekten(lage)) assert.equal(serial, undefined, 'kortets plats före blandningen');
-        for (const ord of ['holeCard', 'nonce', 'samples', 'proof', 'draws', 'ledgerId']) assert.ok(!JSON.stringify(lage).includes(ord), ord);
+        for (const ord of ['holeCard', 'nonce', 'samples', 'proof', 'ledgerId']) assert.ok(!JSON.stringify(lage).includes(ord), ord);
+        // Skons dragningar följer aldrig med. Ordet står bara i kvittots sidoresultat, och pekar där på spelarens egna kort och dealerns öppna.
+        const kvitto = lage.me.lastSettlement;
+        const sidor = (kvitto?.hands ?? []).flatMap(({ sideResults }) => Object.values(sideResults ?? {}));
+        assert.deepEqual([...objekten(lage)].filter((en) => Object.hasOwn(en, 'draws')), sidor);
+        const egna = [...(kvitto?.hands ?? []).flatMap(({ cards }) => cards), ...(kvitto?.dealer ?? []).slice(0, 1)].map(({ shoeDraw }) => shoeDraw);
+        for (const { draws } of sidor) assert.ok(draws.every((drag) => egna.includes(drag)), `sidoresultatet pekar på ${draws.join(' ')}`);
+        kvitton += sidor.length;
         if (lage.phase !== 'round') continue;
         steg++;
 
@@ -142,6 +149,7 @@ for (const scen of SCENER) {
       }
     });
     assert.ok(steg > 0 && vantade > 0 && resultat > 0 && sidoutfall > 0, `steg ${steg}, väntade ${vantade}, resultat ${resultat}, sidor ${sidoutfall}`);
+    assert.equal(kvitton, 4, 'efter avräkningen bär kvittot båda sidoinsatserna på de två platserna');
   });
 }
 
@@ -179,10 +187,13 @@ test('efter avräkningen syns det spelaren satsade och fick tillbaka, och saldot
     const lage = synligt(await bord.lage(vem), vem);
     const rad = bord.kontroll.settlements().find(({ spelarId }) => spelarId === vem)!;
     assert.equal(lage.phase, 'settled');
-    assert.deepEqual(lage.me.lastSettlement, { roundId: lage.roundId, insats: rad.insats, ater: rad.ater });
+    const { hands, dealer, ...tal } = lage.me.lastSettlement!;
+    assert.deepEqual(tal, { roundId: lage.roundId, insats: rad.insats, ater: rad.ater });
     assert.equal(lage.me.available, 100_000 - rad.insats + rad.ater);
-    // Rundan är betald, och koordinatorn lämnar den aldrig efter det. Utfallet per hand finns alltså inte i läget.
+    // Rundan är betald, och koordinatorn lämnar den aldrig efter det. Utfallet per hand och dealerns kort står i kvittot.
     assert.equal(lage.round, null);
+    assert.deepEqual([hands!.map(({ box }) => box), dealer!.length], [vem === ett ? [2, 3, 3] : [5], 3]);
+    assert.equal(hands!.reduce((n, { result, sideReturn }) => n + result! + sideReturn, 0), rad.ater);
   }
 });
 

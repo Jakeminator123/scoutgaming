@@ -187,9 +187,11 @@ test('två klockor vid samma bord: varje händelse gäller en gång, och böcker
   klocka.till(svar[0]!.snapshot.plan!.endAt);
   await bada(({ phase }) => phase === 'settled');
   const slutet = lyssnare.map((en) => ramarna(en).find(({ snapshot }) => snapshot.phase === 'settled')!.snapshot.me);
-  assert.deepEqual(slutet.map(({ available, lastSettlement }) => [available, lastSettlement]), [
-    [SALDO - 1_000, { roundId, insats: 1_000, ater: 0 }], [SALDO + 1_000, { roundId, insats: 1_000, ater: 2_000 }],
-  ]);
+  const kvitton = slutet.map(({ available, lastSettlement }) => [available, lastSettlement!.roundId, lastSettlement!.insats, lastSettlement!.ater]);
+  assert.deepEqual(kvitton, [[SALDO - 1_000, roundId, 1_000, 0], [SALDO + 1_000, roundId, 1_000, 2_000]]);
+  // Var och en får sin egen hand i kvittot, och båda samma kort för dealern.
+  assert.deepEqual(slutet.map(({ lastSettlement }) => lastSettlement!.hands!.map(({ result }) => result)), [[0], [2_000]]);
+  assert.deepEqual(slutet[0]!.lastSettlement!.dealer, slutet[1]!.lastSettlement!.dealer);
   for (const en of lyssnare) provaRamarna(en, 'två klockor');
 
   // Bokföringen, avräkningen och kedjan säger samma sak, också om den som förlorade allt. nyBas prövar böckerna efteråt.

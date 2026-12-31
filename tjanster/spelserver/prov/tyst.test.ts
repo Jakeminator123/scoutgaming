@@ -200,7 +200,10 @@ for (const [nar, { tystaVid, sparad }] of Object.entries(NAR)) {
     const anslutning = server.anslut(BORDET, kaka);
     const { snapshot: slut } = (await anslutning.ram((ram) => (ram as { snapshot: Bordslage }).snapshot.phase === 'settled')) as { snapshot: Bordslage };
     anslutning.ws.close();
-    assert.deepEqual(slut.me.lastSettlement, { roundId, insats: INSATS, ater: 2 * INSATS });
+    const { hands, dealer, ...kvitto } = slut.me.lastSettlement!;
+    assert.deepEqual(kvitto, { roundId, insats: INSATS, ater: 2 * INSATS });
+    // Rundan är borta ur läget. Handen och dealerns kort står i kvittot, en gång, också när avräkningen fick göras om.
+    assert.deepEqual([slut.round, hands!.map(({ stake, result }) => [stake, result]), dealer!.map(({ r }) => r)], [null, [[INSATS, 2 * INSATS]], ['7', '10']]);
     assert.equal(slut.me.available, SALDO + INSATS);
 
     // Kommandot som nekades är inte gjort. Samma id går igenom nu, en gång.

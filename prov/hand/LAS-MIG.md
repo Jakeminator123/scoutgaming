@@ -31,6 +31,8 @@ Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 
 `delat-bord.test.ts` läser facit ur databasen när korten är givna: varje kort efter sin plats i skon, också de som inte är dragna. Sedan söks varje ram igenom. Ett kort får bara stå på en plats som skon har dragit, och kortet på den dolda platsen får bara stå i presentationen när alla har spelat.
 
+Kvittot `me.lastSettlement` prövas för sig. Det bär den bokförda rundans kort, också dealerns dolda, och står kvar under nästa runda, som kan dras ur en annan sko. Det jämförs därför med facit för sin egen runda, och får aldrig gälla en runda som pågår.
+
 ## Det mappen aldrig gör
 
 - Den når aldrig molnet. Varje server startas på `127.0.0.1`.
