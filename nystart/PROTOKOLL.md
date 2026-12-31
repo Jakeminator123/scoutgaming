@@ -12,18 +12,18 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 1 | Inventering | 8 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
 | 2 | Målbild | 8 % | 100 % | Ägaren har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 6 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
-| 4 | Kärnan in | 21 % | 97 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
-| 5 | Ytorna in | 21 % | 57 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
+| 4 | Kärnan in | 21 % | 100 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
+| 5 | Ytorna in | 21 % | 60 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
 | 6 | Studion | 25 % | 18 % | En dealer kan skapas från input till publicerat spel i den nya studion |
 | 7 | Drift | 6 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
-Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 0,97 + 21 × 38/67 + 25 × 14/79 = 61 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
+Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 40/67 + 25 × 14/79 = 62 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
 
-- **Etapp 4 räknas i steg.** Steg 1 till 6 väger 15 var (databas, spelkärna, plånbok, konton och bolag, publicering och filer, spelbord), och steg 7 (kanal och utrullning) väger 10. Inne är steg 1 till 6, och av steg 7 del 0a, 0b, A, B, C, D och processen i E, som räknas som 7 av stegets 10: 6 × 15 + 7 = 97 %. Kvar är avbilden med CI-jobbet och del F.
-- **Etapp 5 räknas i PR:er.** 38 av 67 är inne, 57 %. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
+- **Etapp 4 räknas i steg.** Steg 1 till 6 väger 15 var (databas, spelkärna, plånbok, konton och bolag, publicering och filer, spelbord), och steg 7 (kanal och utrullning) väger 10. Alla sju är inne: 6 × 15 + 10 = 100 %. Sist kom rättningen av klockan (#1436), provet med en hel hand genom kanalen (#1437) och avbilden med CI-jobbet `spelserver` (#1438). Uppföljningarna efter granskningen 31 december har ingen egen rad och räknas inte (se Beslut).
+- **Etapp 5 räknas i PR:er.** 40 av 67 är inne, 60 %. Sedan sist: 5.2 rad 1 (startprogrammet, #1448) och 2b (demospelet, #1447). Rad 3 (bordet syns) är delad i 3a och 3b och räknas först när 3b är inne; 3a (#1439) och förarbetet i ingressen (#1445) har ingen egen rad. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
 - **Etapp 6 räknas i PR:er.** 14 av 79 är inne, 18 %: 6.7-0 och 6.7-F1, 6.1-F1 till F3, 6.3-F1 och F2, 6.4-F1 till F3, 6.5-F1, 6.6-F1 och F3 och 6.8-1.
-- **Byggt men inte inne räknas inte.** Rättningen av klockan vid tyst databas (steg 7) är byggd och går in i en egen PR. Inget annat är byggt utanför `main`.
+- **Byggt men inte inne räknas inte.** Bordssidan (3b) och första handen (4a) byggs i ett led. Fem rättningar ur granskningen 31 december byggs i egna arbetskopior (B04, B08, B10, B12 och B13).
 
 ## Reglage
 
@@ -40,7 +40,9 @@ Jakob ställer Ultracode och sin egen nivå. Ledaren sätter modell och nivå p�
 | 7 Drift | av | hög | Inga svärmar |
 | 8 Slutstädning | av | hög | Inga svärmar |
 
-Från 31 december till första spelbara handen gäller i stället: Ultracode av, ledaren på hög och högst två underagenter åt gången, eftersom vägen dit är en kedja. Ultracode slås på igen när studion byggs vidare.
+Från 31 december till första spelbara handen gäller i stället: Ultracode på och ledaren på hög. Vägen till handen är en kedja, men delarna bredvid den byggs samtidigt i egna arbetskopior: ägaren bad 31 december om högre fart. Ledaren säger antalet agenter och en sluttid innan antalet går upp.
+
+Ägaren, 31 december: den som startar en underagent väljer modell och nivå efter uppgiften och anger båda i anropet. Fördelningen ska likna en klockkurva med Opus i mitten: Opus hög för vanliga uppgifter, Opus extra hög för svårare och för granskning av pengar och behörighet, och Sonnet för det enkla och den största modellen bara när uppgiften kräver det, båda sällan. Det går före tabellens kolumn där de säger olika.
 
 Ledaren säger till i sin rapport när ett reglage ska ändras. Arbetsflödenas storlek är satt till `large` (upp till 50 agenter) med `workflowSizeGuideline` i `.claude/settings.local.json` och kan stå kvar.
 
@@ -288,6 +290,20 @@ Ledaren, 31 december, efter granskningen av spelservern. Två egna granskare och
 | 2 | Efter ett avbrott på över två minuter stänger första varvet fönstret och drar insatserna, och nästa märker alla som frånvarande. Handen spelas utan spelaren. Beloppen avräknas rätt. | 3 | Före riktiga spelare. Förslag: frånvaron hålls tillbaka i första varvet efter ett uppehåll och en kort frist efteråt, så att bara urvalet av händelser ändras. |
 | 3 | Det finns inget tak för samtidiga kommandon per konto, och sexton konton kan fylla alla 128 platser för alla bolag. | 3 | Före riktiga spelare, tillsammans med taken 128 och 8. |
 | 4 | När två servrar överlappar under en utrullning kan en spelare med två bord se ett gammalt saldo vid det ena. Inga pengar går fel. | 2 | Tas med det som planen för steg 7 lämnar till steg 8 ([plan-7](etapp-4/plan-7.md), avsnitt 9). |
+
+Ledaren, 31 december, efter en utomstående granskning av hela repot (21 fynd och två beslut). Varje fynd prövades först med ett prov som faller. Bedömningen fynd för fynd står i [granskning-31-december](granskning-31-december/LAS-MIG.md).
+
+| Nr | Avgörande | Skäl |
+|---:|---|---|
+| 5 | Fyndet om saldot vid ett annat bord (nr 4 ovan) är rättat i #1442 och väntar inte till steg 8. | Varvet ser redan vad en annan server har sparat, så det gick utan en ny databasfil. |
+| 6 | Kvittot efter en runda bär spelarens händer och dealerns kort: `me.lastSettlement` har `hands` och `dealer` (#1441 kontraktet, #1444 koden). | Efter avräkningen är `round` null, och spelaren såg bara nettot. |
+| 7 | Ingressen har ett lokalt läge, `lasLokalIngress` (#1445). Det väljs bara med `INGRESS_LAGE=lokalt`, nekas vid varje tecken på molnet och kräver en databas på den egna datorn. | Annars går webben, kanalen och spelservern inte att köra ihop lokalt. |
+| 8 | 5.2 rad 3 är delad i 3a (logiken, #1439) och 3b (bordssidan och det som ritar). | Raden gick över planens gräns på 1 500 rader. |
+| 9 | `kanAngra` i `me` väntar till 4b. Första handen visar *Ångra* när spelaren har en insats i fönstret, och servern nekar annars. | Det sparar en kontraktsändring på vägen till första handen. |
+| 10 | Bryggan stänger en länk som inte svarar på ping (#1446). Före första handen i produktionen hålls ett tyst bord öppet i mer än en minut. | Det är inte prövat i drift att lagren framför kanalen släpper igenom svaren. Gör de inte det stängs varje bord efter 50 sekunder. |
+| 11 | Startscenen läggs i molnets databas av ett eget läge i dealerworkerns kommando för startinnehåll, utan filer. Det byggs före demokommandot körs där. | Demokommandot kräver scenen, och kommandot som lägger in den nekar i dag varje annan värd än den egna datorn. |
+
+Molnet, 31 december, efter ägarens ja: en ny databas (PostgreSQL 18, Frankfurt) med alla 15 databasfiler, spelservern som en egen tjänst hos Render, och fyra inställningar i webbens projekt. Lösenorden finns bara hos tjänsterna och krypterade hos ledaren. Kostnaden är omkring 26 USD i månaden (skattning). Kvar före första handen i produktionen: Scouts första konto, som ägaren skapar själv, startscenen, demokommandot och en ny utrullning av spelservern, som kräver ägarens ja.
 
 Öppna frågor till ägaren står i [målbilden](MALBILD.md), avsnitt 14, som äger listan. Ingen av dem stoppar arbetet, och förvalet byggs tills han svarar.
 
@@ -577,3 +593,6 @@ node nystart/flyttkoll.mjs
 - 30 dec 2026: Elva PR:er mergade under kvällen, alla med grön CI: #1420 (6.5-F1, programstarten och FFmpeg), #1424 (spelbordet del 3, rundan), #1419 (6.4-F2, kön), #1425 (pengaproven för spelbordet), #1426 (5.0 PR 5, registreringen), #1427 (5.3 PR 1, chefens och bolagets sidor), #1429 (6.4-F3, dealerworkerns skal), #1428 (5.2 PR 0, klientens rena filer), #1415 (5.1 PR 2, dockspelaren), #1431 (5.1 PR 3b, grå studion) och #1430 (6.3-F1, databasfil `062` med personen och raderingen). Granskaren hade fynd på #1419, #1428, #1415 och #1430, och alla rättades före merge. Jobbkoden i dealerworkern får fillagret utan rätten att radera.
 - 31 dec 2026: Läget efter #1430: 94 % av etapp 4, 38 av 67 PR:er i etapp 5 (57 %) och 14 av 79 i etapp 6 (18 %), 60 % totalt (skattning). Arbetet är pausat vid ett rent läge på ägarens begäran: inga led kör och ledaren har inga öppna PR:er. Spelservern är byggd (269 prov gröna, tio fynd rättade i ledet) och ligger på en gren utan PR. Nästa steg är att dela den i tre PR:er (kontraktet, kanalen, processen) med två granskare, sedan avbilden och provet med en hel hand, och bordets klient. Databasfilernas nummer 064 (klippval) och 065 (ankarbilder) är utdelade men inte använda, och nästa lediga i etapp 6 är 067. Ett krav till 6.3-F3: databasen ska neka en dealer som pekar på en fil av slaget bord, bakgrund eller rigg, för annars kan raderingen av en person svara klart med dockfilen kvar.
 - 31 dec 2026: Ny ledarsession efter ägarens byte av konto. Molnet lästes av: databasen är tom och Vercel saknar fyra inställningar (se läget överst). Spelservern lades ovanpå 44 nyare commits utan krockar och gick in i två PR:er i stället för tre, eftersom kanalens databasprov startar hela servern: #1433 (kontraktet) och #1434 (tjänsten). I #1434 rättades ett skört prov och granskarens fynd att en förbindelse som dog utan att stängas höll en plats och en närvaro: den som inte svarar på serverns ping stängs nu. Läget: 97 % av etapp 4 och 61 % totalt (skattning). Ägarens tre besked och de fyra fynd som är kvar står under Beslut.
+- 31 dec 2026: Molnet är uppe efter ägarens ja: ny databas med hela installationen, spelservern hos Render och webbens fyra inställningar. Webbens och spelserverns hälsa säger `klar: true`, inloggningen når databasen och kanalens handslag når spelservern (401 utan session).
+- 31 dec 2026: En utomstående granskning av repot gav 21 fynd och två beslut. Tio är rättade och inne: B01 (#1441, #1444), B02, B09 och B14 (#1443), B03 (#1440), B05, B07 och K04 (#1442), B06 (#1446) och K01 (#1436). Fem byggs. Bedömningen står i `nystart/granskning-31-december/`.
+- 31 dec 2026: Läget efter #1448: etapp 4 är inne (100 %), 40 av 67 PR:er i etapp 5 (60 %) och 14 av 79 i etapp 6 (18 %), 62 % totalt (skattning). Startprogrammet startar databasen, webben, kanalen och spelservern på den egna datorn, och demokommandot lägger ut ett spelbord hos Scout och ett hos provbolaget. Bordssidan (3b) och första handen (4a) byggs i ett led.

@@ -11,17 +11,23 @@
     "@scout/grund-databas": "0.0.0",
     "@scout/grund-jobb": "0.0.0",
     "@scout/grund-konton": "0.0.0",
+    "@scout/grund-planbok": "0.0.0",
     "@scout/grund-publicering": "0.0.0",
+    "@scout/grund-spelbord": "0.0.0",
     "@scout/innehall-bakgrunder": "0.0.0",
     "@scout/innehall-bord": "0.0.0",
     "@scout/innehall-rigg": "0.0.0",
     "@scout/innehall-rorelser": "0.0.0",
+    "@scout/innehall-scener": "0.0.0",
     "@scout/prov-fixtur": "0.0.0",
+    "@scout/spel-blackjack": "0.0.0",
     "@scout/visning-scen3d": "0.0.0",
     "@scout/tjanster-dealerworker": "0.0.0",
     "@types/three": "0.180.0",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.1",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "@scout/tjanster-realtidskanal": "0.0.0",
+    "@scout/grund-ingress": "0.0.0"
   }
 }

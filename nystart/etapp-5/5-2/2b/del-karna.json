@@ -1,0 +1,67 @@
+{
+  "filer": [
+    "prov/klick/demo/utlaggning.ts",
+    "prov/klick/demo/startinnehall.ts",
+    "prov/klick/demo.test.ts",
+    "prov/klick/package.json",
+    "package-lock.json"
+  ],
+  "prov": { "fall": 9, "grona": 9, "roda": [] },
+  "kommandon": [
+    { "kor": "npm run typer", "slutkod": 0 },
+    { "kor": "npm run lint", "slutkod": 1, "varfor": "Ett fel, i den andra delens fil prov/klick/demo/inskrivning.test.ts rad 30 (prefer-string-starts-ends-with). Delens egna tre filer ger slutkod 0 med samma regler." },
+    { "kor": "npm run granser", "slutkod": 0 },
+    { "kor": "npm run form", "slutkod": 0 },
+    { "kor": "node verktyg/repo.ts", "slutkod": 0 },
+    { "kor": "node --test prov/klick/demo.test.ts", "slutkod": 0 },
+    { "kor": "npm ci --dry-run --offline --ignore-scripts", "slutkod": 0, "varfor": "Låsfilen stämmer med package.json." }
+  ],
+  "inte_kort": "npm run kontroll, npm run bygg, hela prov/klick och databasproven. Ingen dörr i exports är ändrad.",
+  "provat_att_provet_faller": [
+    "Slumpad nyckel i stället för fast: 4 fall röda",
+    "Utan oppna: 1 rött",
+    "Utan hanteringen av omdöpt och borttaget spel: 1 rött",
+    "Bolagets konto bjuds in till Scout i stället för Provbolaget: 7 röda",
+    "Utan prövningen av startscenen i början: 2 röda",
+    "Provspelaren hos Provbolaget: 6 röda",
+    "Provspelarens lösenord prövas inte: 4 röda",
+    "Lösenordet skrivs ut: 4 röda",
+    "Nivån Hög i stället för Mellan: 1 rött",
+    "Ett inbjudet konto utan lösenord behandlas som klart: 1 rött"
+  ],
+  "B8": "Stämmer. Ett spel som läggs ut genom skapaSpel och publiceraVersion får bord 1 i samma transaktion. lasBordForSpel hittar det, lobbyn visar spelet och regler() godtar versionen. Saknar ett utlagt spel ändå bord stannar kommandot med en mening om databasfil 040.",
+  "delade_filer": {
+    "prov/klick/package.json": [
+      "+ \"@scout/grund-planbok\": \"0.0.0\", efter grund-konton",
+      "+ \"@scout/grund-spelbord\": \"0.0.0\", efter grund-publicering",
+      "+ \"@scout/innehall-scener\": \"0.0.0\", efter innehall-rorelser",
+      "+ \"@scout/spel-blackjack\": \"0.0.0\", efter prov-fixtur"
+    ],
+    "package-lock.json": [
+      "Samma fyra rader under prov/klick, på samma platser. Inget annat är ändrat."
+    ]
+  },
+  "avvikelser": [
+    "Nio fall i stället för planens sju: startinnehållet (annan värd, okänt konto, rätt konto) och ett avbrott mellan inbjudan och lösenordet är egna fall.",
+    "De fyra beroendena står i bokstavsordning och inte sist: då läggs fyra rader till och ingen befintlig rad ändras.",
+    "Ett nytt lösenord som inte duger eller inte skrivs lika frågas om upp till tre gånger innan det blir stopp. Ett fel lösenord till ett konto som finns stoppar direkt.",
+    "Finns bolagets konto men inte som medlem i Provbolaget loggar det in först och bjuds in sedan, så att ett konto som någon annan har aldrig får en plats i bolaget.",
+    "Meningen vid fel lösenord säger Fel namn eller lösenord, eftersom dörren svarar likadant för båda.",
+    "loggaInMed kastar ett vanligt fel med svaret i texten. Bara koden läses ur det, och resten kastas bort.",
+    "Vid ett driftfel (503) skriver provapp en egen loggrad med fasta koder till console.error, utanför rad(). spelen.ts fick inte ändras.",
+    "Bordets id läses i en egen läsande rutt som Scout med rätten spel.lasa, efter att båda spelen är sparade.",
+    "utlaggning.ts är 320 rader. Delens tre filer är omkring 600 rader med prov, mot planens skattade 480."
+  ],
+  "till_hopsattningen": [
+    "npm run lint är röd på prov/klick/demo/inskrivning.test.ts rad 30: använd startsWith. Filen hör till delen kommando.",
+    "Frågorna slutar med kolon utan blanksteg. inskrivning.ts lägger till blanksteget.",
+    "laggInStartinnehallet låter dealerworkerns kommando skriva sina fel till terminalen (egna meningar och koder, aldrig adressen) och ger sedan ett Demostopp med slutkoden.",
+    "Rummens bilder läggs aldrig in av demot: ingen mapp med bilder skickas med, så inget i databasen pekar på en fil i den tillfälliga mappen. Startscenen behöver dem inte."
+  ],
+  "till_ledaren": [
+    "I molnet stannar kommandot i steg 1 tills startscenen finns där, och skriver då inget. tjanster/dealerworker/jobb/startinnehall.ts nekar varje annan värd än den egna datorn, se planens avsnitt 5.",
+    "Efter ägarens ja, med databasfilerna, Scouts första konto och startscenen på plats: node prov/klick/demo.ts --vard <värd> --databas <namn>, med adressen för rollen webb i SCOUT_WEBB_ADRESS. Då skrivs in: Scoutkontots användarnamn och lösenord, ett nytt lösenord till bolagets konto två gånger (8 till 128 tecken) och ett nytt till provspelaren två gånger (12 till 128 tecken). Nästa gång skrivs varje lösenord in en gång.",
+    "prov/klick/demo.test.ts är det första provet utanför prov/klick/startat i paketet som startar en databas. Det körs av jobbet kod med npm run prov, tar omkring tio sekunder på den här datorn och kräver ingen ändring i ci.yml.",
+    "Byts scenversionen, talen för nivån Mellan eller bordets tider ger nästa körning varje demospel en ny version, en gång. Ett pausat spel förblir pausat."
+  ]
+}

@@ -2,8 +2,9 @@
 // Allt som startar webben ligger här. Två filer som bygger webben samtidigt förstör för varandra.
 // Lösenorden finns bara i minnet. Inget fel får visa dem, inte heller ett fel från Playwright.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { connect } from 'node:net';
 import process from 'node:process';
 import { after, test, type TestContext } from 'node:test';
@@ -14,12 +15,16 @@ import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import type { Locator, Page } from 'playwright-core';
+import { taPort } from '../../provsida.ts';
 import { oppnaWebben, startaAllt } from '../../start.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import {
   adressFor, ANNAT_BOLAG, byggdaSidor, EXTRAKONTON, laggInExtra, rutterna, sattMedlemskap, type Slag, STUDION, vantadRutt, vantadSida,
 } from '../../startprogram/matris.ts';
+import { ledigPort } from '../../startprogram/klar.ts';
+import { medEgenPlats, taPortenUnderStarten } from '../../startprogram/portkrock.ts';
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
+import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
 import { provaChefensBolag, provaEraSpel, provaNekade, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
@@ -27,6 +32,7 @@ import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
   EN_STARTKREDIT, lasSparad, medEnTill, oppnaBolagetIgen, raknaAllt, sattBolagslage, STARTKREDIT,
 } from './registreringen.ts';
+import { ANNANS_BORD, anslut, bordetFor, handslag } from './spelet.ts';
 
 const svarar = (port: number): Promise<boolean> =>
   new Promise((klar) => {
@@ -37,7 +43,7 @@ const svarar = (port: number): Promise<boolean> =>
   });
 
 const igang = await startaAllt();
-const { adress, konton, databas, ytor, dealerworker, slut, stang } = igang;
+const { adress, konton, databas, ytor, dealerworker, spelserver, kanal, slut, stang } = igang;
 after(stang);
 const [scout, bolagets] = konton;
 assert.ok(scout && bolagets);
@@ -90,6 +96,32 @@ test('hälsan säger klar: true genom fördelaren', async () => {
   const halsan = await fetch(`${adress}/api/halsa`);
   assert.equal(halsan.status, 200);
   assert.equal(((await halsan.json()) as { klar: unknown }).klar, true);
+});
+
+/** Ett bord som inte finns. Utan inloggning svarar spelservern aldrig om bordet. */
+const INGET_BORD = '00000000-0000-4000-8000-0000000005ff';
+const kommandovag = (bord: string): string => `/api/shared-room/${bord}/command`;
+const arKlar = async (): Promise<unknown> => ((await (await fetch(`${spelserver.adress}/halsa`)).json()) as { klar: unknown }).klar;
+
+test('spelservern och kanalen är igång bakom samma adress, och utan inloggning är varje svar ett nej', async () => {
+  assert.equal(await arKlar(), true);
+  const kanalens = await fetch(`${adress}/shared-room/halsa`);
+  assert.deepEqual([kanalens.status, ((await kanalens.json()) as { lever: unknown }).lever], [200, true]);
+
+  // Förbi webben finns ingen signatur.
+  const osignerat = await fetch(`${spelserver.adress}${kommandovag(INGET_BORD)}`, {
+    method: 'POST', headers: { origin: adress, 'content-type': 'application/json' }, body: '{}',
+  });
+  assert.equal(osignerat.status, 421);
+  // ej_inloggad kommer från spelservern: webben har signerat och skickat vidare.
+  const utan = await skicka(kommandovag(INGET_BORD), {});
+  assert.deepEqual([utan.status, ((await utan.json()) as { kod: unknown }).kod], [401, 'ej_inloggad']);
+  assert.equal((await skicka(kommandovag(INGET_BORD), {}, { origin: 'http://localhost:1' })).status, 403);
+
+  const ogiltig = `__Host-spelare=${'a'.repeat(64)}`;
+  assert.equal(await handslag(adress, INGET_BORD, { origin: adress }), 401, 'utan kaka');
+  assert.equal(await handslag(adress, INGET_BORD, { origin: adress, cookie: ogiltig }), 401, 'med en ogiltig kaka');
+  assert.equal(await handslag(adress, INGET_BORD, { origin: 'http://localhost:1', cookie: ogiltig }), 403, 'från fel ursprung');
 });
 
 test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare eller svaret', async (t) => {
@@ -790,6 +822,27 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   await felfri();
 });
 
+test('en inloggad spelare når sitt eget bolags bord genom kanalen och webben, men inte ett annat bolags', async (t) => {
+  const cookie = await kakaFor(extra('spelare'), scout.losenord);
+  const bord = await bordetFor(pool, PROVBOLAG.slug, PROVSPEL[0].adress);
+  assert.equal(await handslag(adress, bord, { origin: adress, cookie }), 101);
+  const inne = anslut(adress, bord, cookie);
+  t.after(inne.stang);
+  const { type, roomId } = await inne.forsta;
+  assert.deepEqual([type, roomId], ['shared-room-state', bord]);
+
+  // Spelservern har släppt in spelaren och läst kroppen. Formen är fel med flit, så inget saldo ändras.
+  const fel = await skicka(kommandovag(bord), { op: 'finns-inte', commandId: randomUUID() }, { cookie });
+  assert.deepEqual([fel.status, ((await fel.json()) as { kod: unknown }).kod], [400, 'felformad']);
+
+  // Skälet når bara fram efter 101.
+  const annans = anslut(adress, ANNANS_BORD, cookie);
+  t.after(annans.stang);
+  assert.deepEqual(await annans.stangd, { kod: 1008, skal: 'nekad' });
+  // Borden som laggUtSpelen lade in får inte fälla spelserverns klocka.
+  assert.equal(await arKlar(), true);
+});
+
 test('en inloggad spelare ser sitt namn och saldo i lobbyn, men inga sidor som inte finns, och kan logga ut', async (t) => {
   const { sida, fel } = await iChrome(t);
   await loggaInSpelaren(sida, igang);
@@ -1066,6 +1119,45 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
   }
 });
 
+test('är spelserverns port upptagen faller starten, och det som hann starta går att stänga', async () => {
+  const upptagen = await taPort((_fraga, svar) => void svar.end(), ['127.0.0.1'], [4468, 4478, 4488]);
+  const attStanga: (() => Promise<void>)[] = [];
+  const port = upptagen.port - 3;
+  try {
+    await assert.rejects(oppnaWebben(
+      { webb: databas.webb, spelserver: databas.spelserver, ca: databas.ca }, attStanga, { port },
+    ), new RegExp(`Porten ${upptagen.port} är upptagen`));
+    assert.equal(await svarar(port), true);
+  } finally {
+    for (const ett of attStanga.toReversed()) await ett();
+    await upptagen.stang();
+  }
+  assert.equal(await svarar(port), false);
+});
+
+test('tar ett annat program porten medan spelservern startar provas nästa, och den egna är den som svarar', () => medEgenPlats(async (plats) => {
+  const [forsta, andra] = [await ledigPort([4480, 4481, 4482]), await ledigPort([4483, 4484, 4485])];
+  const start = startaSpelservern({
+    publik: 'http://localhost:4440', hemlighet: randomBytes(32).toString('base64url'), databas: databas.spelserver, ca: databas.ca,
+    portar: [forsta, andra],
+  });
+  // Faller taPortenUnderStarten är det dess fel som ska synas.
+  start.catch(() => {});
+  const annan = await taPortenUnderStarten(plats, forsta);
+  try {
+    const egen = await start;
+    try {
+      assert.equal(egen.adress, `http://127.0.0.1:${andra}`);
+      assert.equal(await Promise.race([egen.slut.then(() => 'död'), vila(500, 'lever')]), 'lever');
+    } finally {
+      await egen.stang();
+    }
+    assert.deepEqual(await readdir(plats), []);
+  } finally {
+    await annan.stang();
+  }
+}));
+
 test('svarar inte databasen visar registreringen ett lugnt besked, inte felsidan', async () => {
   const attStanga: (() => Promise<void>)[] = [];
   try {
@@ -1103,18 +1195,21 @@ test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt 
   await provaOkantBolag(sida, adress);
 });
 
-test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, dealerworkern och databasen borta, och mapparna', async () => {
+test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {
   // Bara det egna. Ett annat startprogram på samma dator kan ta porten 4440 direkt när den blir ledig.
   const kvar = async () => ({
     fordelaren: process.getActiveResourcesInfo().includes('TCPServerWrap'),
     ytorna: await Promise.all(ytor.map((yta) => Promise.race([yta.slut.then(() => false), vila(500, true)]))),
     dealerworkern: await Promise.race([dealerworker.slut.then(() => false), vila(500, true)]),
+    spelservern: await Promise.race([spelserver.slut.then(() => false), vila(500, true)]),
+    kanalen: await svarar(kanal.port),
     databasen: await svarar(Number(new URL(databas.webb).port)),
-    // Studions, webbens och dealerworkerns.
-    mapparna: [...ytor, dealerworker].map(({ mapp }) => existsSync(mapp)),
+    // Studions, webbens, dealerworkerns och spelserverns.
+    mapparna: [...ytor, dealerworker, spelserver].map(({ mapp }) => existsSync(mapp)),
   });
   assert.deepEqual(await kvar(), {
-    fordelaren: true, ytorna: [true, true], dealerworkern: true, databasen: true, mapparna: [true, true, true],
+    fordelaren: true, ytorna: [true, true], dealerworkern: true, spelservern: true, kanalen: true, databasen: true,
+    mapparna: [true, true, true, true],
   });
   await stangPool();
   // Studion startas först. slut är det som startprogrammet väntar på innan det stänger resten.
@@ -1122,6 +1217,7 @@ test('dör studion är allt slut, och efter stängningen är fördelaren, webben
   assert.equal(await Promise.race([slut.then(() => 'slut'), vila(5_000, 'igång')]), 'slut');
   await stang();
   assert.deepEqual(await kvar(), {
-    fordelaren: false, ytorna: [false, false], dealerworkern: false, databasen: false, mapparna: [false, false, false],
+    fordelaren: false, ytorna: [false, false], dealerworkern: false, spelservern: false, kanalen: false, databasen: false,
+    mapparna: [false, false, false, false],
   });
 });
