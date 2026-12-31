@@ -1,5 +1,7 @@
 // Hjälpen till klickprovet av bolagets och chefens sidor i start.test.ts. Filen har inga egna prov. Kräver laggUtSpelen.
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Locator, Page } from 'playwright-core';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import { ANNAT_BOLAG } from '../../startprogram/matris.ts';
@@ -9,6 +11,18 @@ import { brister } from './lobbyn.ts';
 const LOBBYN = `/${PROVBOLAG.slug}`;
 /** Fixturens avstängda bolag. */
 const AVSTANGT = { slug: 'bolag-c', namn: 'Bolag C' } as const;
+/** Bolaget som chefen skapar i provet. */
+const NYTT = { slug: 'norra-kasinot', namn: 'Norra Kasinot' } as const;
+
+type Teamord = {
+  team: { rubrik: string; lista: string; roll: { admin: string; member: string }; lage: { invited: string; suspended: string } };
+  andra: { dra_tillbaka: { knapp: string; fraga: string; klart: string }; slapp_in: { knapp: string } };
+  bjudIn: { epost: string; roll: string; rollrad: { admin: string; member: string }; knapp: string; igen: string } & Record<'mejletAv' | 'inbjuden' | 'finns', (epost: string) => string>;
+  osparat: { rubrik: string; stanna: string };
+};
+/** Webben är inget paket som andra läser, så orden laddas ur filen, som i matris.ts. */
+const TEAMORD = join(import.meta.dirname, '../../../../ytor/webb/texter/team.ts');
+const { team, andra, bjudIn, osparat } = (await import(pathToFileURL(TEAMORD).href)) as Teamord;
 
 /** Från listan över kontots bolag. Lobbyadressen, Kopiera och de två spelen, och vägen till spelets kort i lobbyn. */
 export async function provaEraSpel(sida: Page, adress: string): Promise<void> {
@@ -39,14 +53,17 @@ export async function provaEraSpel(sida: Page, adress: string): Promise<void> {
   await provaScoutsLobby(sida, adress);
 }
 
-/** Någon annans bolag, ett avstängt och ett som inte finns: samma sida, utan ett ord om bolaget. */
-export async function provaNekade(sida: Page, adress: string): Promise<void> {
+/** Någon annans bolag, ett avstängt och ett som inte finns: samma sida, utan ett ord om bolaget. under är sidan i bolaget. */
+export async function provaNekade(sida: Page, adress: string, under: '' | '/team' = ''): Promise<void> {
   const svaren: string[] = [];
-  for (const slug of ['bolag-a', AVSTANGT.slug, ANNAT_BOLAG, 'finns-inte']) {
-    const svaret = await sida.goto(`${adress}/spelbolag/${slug}`);
+  // Sidans egen titel kommer när skripten är igång, så den väntas in. hasText ser inte det som står i head.
+  const titeln = sida.locator(`xpath=//title[.="${under ? team.rubrik : 'Era spel'}"]`);
+  for (const slug of ['bolag-a', AVSTANGT.slug, ANNAT_BOLAG, NYTT.slug, 'finns-inte']) {
+    const svaret = await sida.goto(`${adress}/spelbolag/${slug}${under}`);
+    await titeln.waitFor({ state: 'attached' });
     svaren.push(`${svaret?.status()} ${await sida.title()} ${await enRad(sida.locator('body'))}`);
     const html = await sida.content();
-    for (const ord of [...FIXTURBOLAG.flatMap(({ namn, spel }) => [namn, spel]), AVSTANGT.namn, 'Annat bolag']) {
+    for (const ord of [...FIXTURBOLAG.flatMap(({ namn, spel }) => [namn, spel]), AVSTANGT.namn, NYTT.namn, 'Annat bolag']) {
       assert.ok(!html.includes(ord), `${ord} står i svaret för ${slug}`);
     }
   }
@@ -77,10 +94,92 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   assert.equal(await innehall.getByRole('link', { name: `${adress}${LOBBYN}`, exact: true }).count(), 1);
   for (const { namn } of PROVSPEL) assert.match(await enRad(innehall.getByRole('listitem').filter({ hasText: namn })), /Öppet/, namn);
   assert.doesNotMatch(await enRad(innehall), /Kunde inte läsas|Inga scener än/);
-  await provaSidan(sida, ['Kopiera']);
+  // Provbolaget har den ena av fixturens två scener.
+  await provaSidan(sida, ['Kopiera', 'Ta bort', 'Lägg till']);
 
   await sida.goto(`${adress}/chef/bolag/scout`);
   await provaScoutsLobby(sida, adress);
+
+  await sida.goto(`${adress}/chef/bolag/${AVSTANGT.slug}`);
+  assert.match(await enRad(innehall), /Bolaget är avstängt/);
+  assert.equal(await innehall.getByRole('button').count(), 0, 'ett avstängt bolag går inte att ändra');
+}
+
+/** Från /chef/bolag: formuläret, scenerna och teamet. Scenerna läggs bara till och tas bort hos det nya bolaget. */
+export async function provaNyttBolag(sida: Page, adress: string): Promise<void> {
+  const innehall = sida.getByRole('main');
+  await innehall.getByRole('link', { name: 'Nytt bolag' }).click();
+  await sida.waitForURL(`${adress}/chef/bolag/nytt`);
+  await provaSidan(sida, ['Skapa bolag'], ['Namn', 'Adress']);
+
+  const [namn, adressen] = [innehall.getByLabel('Namn'), innehall.getByLabel('Adress')];
+  const skapa = innehall.getByRole('button', { name: 'Skapa bolag' });
+  await namn.fill(NYTT.namn);
+  assert.equal(await adressen.inputValue(), NYTT.slug);
+  assert.match(await enRad(innehall), new RegExp(`${adress}/${NYTT.slug} .*går inte att ändra`));
+  await provaOsparat(sida, adress, namn);
+
+  // En adress som en sida har stoppas i fältet, och en som ett bolag har av servern. Meningen är samma.
+  const nekade = raknaAnrop(sida, '/api/chef/bolag');
+  for (const [upptagen, antal] of [['lobby', 0], ['nytt', 0], [PROVBOLAG.slug, 1]] as const) {
+    await adressen.fill(upptagen);
+    await skapa.click();
+    await innehall.getByRole('alert').getByText('Adressen är upptagen.').waitFor();
+    assert.equal(nekade.length, antal, upptagen);
+    await harFokus(adressen);
+  }
+
+  await adressen.fill(NYTT.slug);
+  await skapa.click();
+  await sida.waitForURL(`${adress}/chef/bolag/${NYTT.slug}`);
+  assert.equal(await sida.getByRole('heading', { level: 1 }).innerText(), NYTT.namn);
+  await innehall.getByText('Inga scener än').waitFor();
+  // Bakåt leder till listan, och inte till ett formulär som skapar bolaget en gång till.
+  await sida.goBack();
+  await sida.waitForURL(`${adress}/chef/bolag`);
+  await innehall.getByRole('link', { name: NYTT.namn, exact: true }).click();
+  await sida.waitForURL(`${adress}/chef/bolag/${NYTT.slug}`);
+
+  await provaScenerna(sida, adress);
+  await provaChefensTeam(sida, adress);
+}
+
+/** Bolagets administratör: ingen roll att välja, och en inbjudan som går att dra tillbaka. */
+export async function provaErtTeam(sida: Page, adress: string): Promise<void> {
+  const innehall = sida.getByRole('main');
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await sida.getByRole('navigation').first().getByRole('link', { name: team.rubrik }).click();
+  await sida.waitForURL(`${adress}/spelbolag/${PROVBOLAG.slug}/team`);
+  await provaSidan(sida, [bjudIn.knapp], [bjudIn.epost]);
+
+  const epost = 'lasare@provbolaget.test';
+  const bjud = async (): Promise<void> => {
+    await innehall.getByLabel(bjudIn.epost).fill(epost);
+    await innehall.getByRole('button', { name: bjudIn.knapp, exact: true }).click();
+  };
+  await innehall.getByLabel(bjudIn.epost).fill(epost);
+  // Frågan kommer före utloggningen. Annars hade nästa steg hamnat på inloggningen.
+  await sida.getByRole('button', { name: 'Logga ut' }).click();
+  const fragan = sida.getByRole('alertdialog', { name: osparat.rubrik });
+  await fragan.getByRole('button', { name: osparat.stanna }).click();
+  await fragan.waitFor({ state: 'detached' });
+  await innehall.getByRole('button', { name: bjudIn.knapp, exact: true }).click();
+  await innehall.getByText(bjudIn.mejletAv(epost)).waitFor();
+  // Kontot som provar är administratör, så den enda läsaren är den som bjöds in.
+  const raden = innehall.getByRole('list', { name: team.lista }).getByRole('listitem').filter({ hasText: team.roll.member });
+  await raden.getByText(team.lage.invited, { exact: true }).waitFor();
+  assert.match(await enRad(raden), new RegExp(`^l\\*\\*\\*@provbolaget\\.test ${team.roll.member}`));
+
+  const { knapp, fraga, klart } = andra.dra_tillbaka;
+  await provaFragan(sida, raden.getByRole('button', { name: knapp }), { ja: knapp, text: fraga, rutt: `/api/spelbolag/${PROVBOLAG.slug}/team/medlem` });
+  await innehall.getByText(klart).waitFor();
+  await raden.getByText(team.lage.suspended, { exact: true }).waitFor();
+  assert.equal(await raden.getByRole('button').innerText(), andra.slapp_in.knapp);
+
+  // En avstängd går inte att bjuda in. Beskedet säger vägen, och Skicka igen finns inte.
+  await bjud();
+  await innehall.getByText(bjudIn.finns(epost)).waitFor();
+  assert.equal(await innehall.getByRole('button', { name: bjudIn.igen }).count(), 0);
 }
 
 /** Chefen får veta att bolaget inte finns. Där finns inget att dölja. */
@@ -94,6 +193,136 @@ export async function provaOkantBolag(sida: Page, adress: string): Promise<void>
 
 /** Den synliga texten på en rad. Beloppen har hårda mellanslag. */
 const enRad = async (del: Locator): Promise<string> => (await del.innerText()).replaceAll(/\s+/g, ' ').trim();
+/** Väntar tills delen har fokus. Rutan lämnar tillbaka det strax efter att den är borta. Kommer det aldrig faller provet. */
+const harFokus = (del: Locator): Promise<void> => del.and(del.page().locator(':focus')).waitFor({ timeout: 5000 });
+
+/** Fylls på med varje anrop till rutten, från och med nu. */
+function raknaAnrop(sida: Page, rutt: `/api/${string}`): readonly string[] {
+  const anrop: string[] = [];
+  sida.on('request', (fraga) => {
+    if (new URL(fraga.url()).pathname === rutt) anrop.push(fraga.method());
+  });
+  return anrop;
+}
+
+/** Något är skrivet i faltet. En länk och Logga ut ger sidans egen fråga, och bakåt ger webbläsarens. */
+async function provaOsparat(sida: Page, adress: string, falt: Locator): Promise<void> {
+  const [har, skrivet] = [sida.url(), await falt.inputValue()];
+  const fragan = sida.getByRole('alertdialog', { name: 'Lämna utan att skapa bolaget?' });
+  const kvar = async (): Promise<void> => assert.deepEqual([sida.url(), await falt.inputValue()], [har, skrivet]);
+  const utloggningar = raknaAnrop(sida, '/api/konto/logga-ut');
+  const lanken = sida.getByRole('navigation').first().getByRole('link', { name: 'Översikt' });
+  for (const knapp of [lanken, sida.getByRole('button', { name: 'Logga ut' })]) {
+    await knapp.click();
+    await fragan.getByRole('button', { name: 'Stanna kvar' }).click();
+    await fragan.waitFor({ state: 'detached' });
+    await kvar();
+  }
+  assert.deepEqual(utloggningar, [], 'frågan kom efter utloggningen');
+
+  const [webblasarens] = await Promise.all([sida.waitForEvent('dialog'), sida.evaluate('history.back()')]);
+  assert.equal(webblasarens.type(), 'beforeunload');
+  await webblasarens.dismiss();
+  await kvar();
+
+  // Lämna går dit länken ledde. Tillbaka från listan är formuläret tomt.
+  await lanken.click();
+  await fragan.getByRole('button', { name: 'Lämna' }).click();
+  await sida.waitForURL(`${adress}/chef`);
+  await sida.goto(`${adress}/chef/bolag`);
+  await sida.getByRole('main').getByRole('link', { name: 'Nytt bolag' }).click();
+  await sida.waitForURL(har);
+  await sida.locator('main:not(:has(button:disabled))').waitFor();
+  assert.equal(await falt.inputValue(), '');
+  await falt.fill(skrivet);
+}
+
+/**
+ * Frågan före en ändring. Den börjar på Avbryt, som ger fokus tillbaka till knappen. Medan ändringen körs går rutan varken att
+ * stänga eller att svara på en gång till.
+ */
+async function provaFragan(sida: Page, knapp: Locator, { ja, text, rutt }: { ja: string; text: string; rutt: `/api/${string}` }): Promise<void> {
+  const rutan = sida.getByRole('alertdialog');
+  await knapp.click();
+  assert.ok((await enRad(rutan)).includes(text), text);
+  await harFokus(rutan.getByRole('button', { name: 'Avbryt' }));
+  await sida.keyboard.press('Enter');
+  await rutan.waitFor({ state: 'detached' });
+  await harFokus(knapp);
+
+  const anrop = raknaAnrop(sida, rutt);
+  let slapp = (): void => {};
+  const fritt = new Promise<void>((klar) => {
+    slapp = klar;
+  });
+  await sida.route(`**${rutt}`, async (fraga) => {
+    await fritt;
+    await fraga.continue();
+  });
+  await knapp.click();
+  await rutan.getByRole('button', { name: ja }).click();
+  await sida.locator('[role="alertdialog"][aria-busy="true"]').waitFor();
+  // Fokus är kvar på knappen, så Enter är ett tryck till.
+  for (const tangent of ['Enter', 'Escape']) await sida.keyboard.press(tangent);
+  await rutan.getByRole('button', { name: 'Avbryt' }).dispatchEvent('click');
+  assert.ok(await rutan.isVisible(), 'rutan stängdes medan ändringen kördes');
+  slapp();
+  await rutan.waitFor({ state: 'detached' });
+  await sida.unroute(`**${rutt}`);
+  assert.equal(anrop.length, 1, `${ja} skickades ${anrop.length} gånger`);
+}
+
+/** Lägg till en scen, ta bort den och svara på frågan. Efteråt har bolaget ingen scen, som före. */
+async function provaScenerna(sida: Page, adress: string): Promise<void> {
+  const innehall = sida.getByRole('main');
+  const [har, kvar] = [innehall.getByRole('list', { name: 'Scener', exact: true }), innehall.getByRole('list', { name: 'Lägg till en scen' })];
+  const antal = await kvar.getByRole('listitem').count();
+  assert.ok(antal >= 2, `${antal} scener att lägga till`);
+  const scen = (await kvar.getByRole('listitem').first().innerText()).split('\n')[0]!;
+
+  await kvar.getByRole('button', { name: `Lägg till ${scen}` }).click();
+  const taBort = har.getByRole('button', { name: `Ta bort ${scen}` });
+  await taBort.waitFor();
+  assert.deepEqual([await har.getByRole('listitem').count(), await kvar.getByRole('listitem').count()], [1, antal - 1]);
+
+  await provaFragan(sida, taBort, {
+    ja: 'Ta bort', text: 'Spel som redan använder scenen fortsätter som vanligt.', rutt: `/api/chef/bolag/${NYTT.slug}/scener`,
+  });
+  await innehall.getByText('Inga scener än').waitFor();
+  assert.equal(await kvar.getByRole('listitem').count(), antal);
+  assert.equal(sida.url(), `${adress}/chef/bolag/${NYTT.slug}`);
+}
+
+/** Den första blir administratör. Samma person en gång till är ett nej, också när rollvalet har bytt till läsare av sig självt. */
+async function provaChefensTeam(sida: Page, adress: string): Promise<void> {
+  const innehall = sida.getByRole('main');
+  await innehall.getByRole('link', { name: team.rubrik, exact: true }).click();
+  await sida.waitForURL(`${adress}/chef/bolag/${NYTT.slug}/team`);
+  await provaSidan(sida, [bjudIn.knapp], [
+    bjudIn.epost, `${team.roll.admin} ${bjudIn.rollrad.admin}`, `${team.roll.member} ${bjudIn.rollrad.member}`,
+  ]);
+
+  const administrator = innehall.getByRole('radio', { name: new RegExp(`^${team.roll.admin}`) });
+  assert.ok(await administrator.isChecked(), 'den första ska bli administratör');
+  const raden = innehall.getByRole('list', { name: team.lista }).getByRole('listitem');
+  const epost = 'chef@norra.test';
+  const bjud = async (): Promise<void> => {
+    await innehall.getByLabel(bjudIn.epost).fill(epost);
+    await innehall.getByRole('button', { name: bjudIn.knapp, exact: true }).click();
+  };
+  await bjud();
+  await innehall.getByText(bjudIn.mejletAv(epost)).waitFor();
+  await raden.getByText(team.lage.invited, { exact: true }).waitFor();
+  assert.match(await enRad(raden), new RegExp(`^c\\*\\*\\*@norra\\.test ${team.roll.admin}`));
+
+  // Rollvalet rörs inte: en har redan rollen, så nu föreslås läsare. Utan mejl hjälper det inte att skicka igen.
+  assert.ok(await innehall.getByRole('radio', { name: new RegExp(`^${team.roll.member}`) }).isChecked());
+  await bjud();
+  await innehall.getByText(bjudIn.inbjuden(epost), { exact: true }).waitFor();
+  assert.equal(await innehall.getByRole('button', { name: bjudIn.igen }).count(), 0);
+  assert.equal(await raden.count(), 1);
+  assert.match(await enRad(raden), new RegExp(team.roll.admin));
+}
 
 /** Scouts lobby är den gemensamma. /scout finns också, men där står bara Scouts egna spel. */
 async function provaScoutsLobby(sida: Page, adress: string): Promise<void> {
@@ -127,9 +356,10 @@ async function provaKopiera(sida: Page, adress: string): Promise<void> {
 }
 
 type Fokus = { plats: number; antal: number; syns: boolean };
-/** Var fokus är, räknat bland allt som syns och går att trycka på, och om det har en ram. */
+/** Var fokus är, räknat bland allt som syns och går att trycka på eller skriva i, och om det har en ram. Ett rollval är ett enda stopp. */
 const FOKUS = `(() => {
-  const alla = [...document.querySelectorAll('a[href], button')].filter((en) => en.checkVisibility({ visibilityProperty: true }));
+  const alla = [...document.querySelectorAll('a[href], button, input, select, textarea')]
+    .filter((en) => en.checkVisibility({ visibilityProperty: true }) && (en.type !== 'radio' || en.checked));
   const { outlineStyle, outlineWidth } = getComputedStyle(document.activeElement);
   return { plats: alla.indexOf(document.activeElement), antal: alla.length, syns: outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2 };
 })()`;
@@ -141,14 +371,22 @@ const UTAN_KANT = `[...document.querySelectorAll('main a, main button')].filter(
   ![en, en.closest('li') ?? en].some((del) => getComputedStyle(del).borderLeftWidth !== '0px')
   && !getComputedStyle(en).textDecorationLine.includes('underline')).map((en) => en.textContent.trim())`;
 
-/** Det som gäller varje sida här: inget går att ändra, och den går att använda på telefon, med tangenter och med tvingade färger. */
-async function provaSidan(sida: Page, knappar: readonly string[]): Promise<void> {
+/** Etiketten till varje fält på sidan, på en rad. */
+const FALTEN = `[...document.querySelectorAll('main :is(input, select, textarea)')].map((en) => (en.labels[0]?.innerText ?? '').replaceAll(/\\s+/g, ' ').trim())`;
+
+/**
+ * Det som gäller varje sida här: bara de knappar och fält som provet räknar upp går att ändra något med, och sidan går att använda
+ * på telefon, med tangenter och med tvingade färger.
+ */
+async function provaSidan(sida: Page, knappar: readonly string[], falt: readonly string[] = []): Promise<void> {
   const vag = new URL(sida.url()).pathname;
   const innehall = sida.getByRole('main');
-  // Från början: fokus överst, och Kopiera som den var.
+  // Från början: fokus överst, och Kopiera som den var. En knapp som skickar är avstängd tills skripten är igång.
   await sida.reload();
+  await sida.locator('main:not(:has(button:disabled))').waitFor();
   assert.deepEqual(await innehall.getByRole('button').allInnerTexts(), knappar, `${vag} har andra knappar`);
-  assert.equal(await innehall.locator('form, input, select, textarea').count(), 0, vag);
+  assert.deepEqual(await sida.evaluate<string[]>(FALTEN), falt, `${vag} har andra fält`);
+  assert.equal(await innehall.locator('form').count(), falt.length > 0 ? 1 : 0, vag);
 
   const { antal } = await sida.evaluate<Fokus>(FOKUS);
   for (let plats = 0; plats < antal; plats += 1) {

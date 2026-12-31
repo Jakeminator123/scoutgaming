@@ -1,0 +1,73 @@
+{
+  "filer": [
+    "ytor/webb/app/chef/bolag/nytt/page.tsx",
+    "ytor/webb/app/chef/bolag/nytt/nytt-bolag.tsx",
+    "ytor/webb/app/chef/bolag/nytt/nytt-bolag.ts",
+    "ytor/webb/app/chef/bolag/page.tsx",
+    "ytor/webb/app/chef/bolag/[bolag]/page.tsx",
+    "ytor/webb/app/chef/bolag/[bolag]/scener.tsx",
+    "ytor/webb/app/chef/bolag/[bolag]/scenknapp.tsx",
+    "ytor/webb/app/chef/bolag/[bolag]/lagg-till.tsx",
+    "ytor/webb/app/chef/bolag/prov/chef-bolag.test.ts",
+    "ytor/webb/texter/chef/bolag.ts",
+    "ytor/webb/texter/chef/nytt-bolag.ts",
+    "prov/klick/startat/sidan/bolagen.ts",
+    "prov/klick/startat/sidan/start.test.ts"
+  ],
+  "prov": {
+    "fall": 5,
+    "grona": 5,
+    "roda": []
+  },
+  "klickprov": {
+    "nya_fall": 2,
+    "kort_i_start_test": false,
+    "hur": "start.test.ts är inte körd: den har fasta portar, så CI kör de två fallen första gången. Stegen de anropar (provaNyttBolag, provaErtTeam, provaNekade med och utan /team) och det ändrade provaChefensBolag är körda ur en tillfällig fil utanför repot, mot startprogrammet på port 4820 med webben byggd ur den här arbetskopian.",
+    "utfall": "Alla steg gröna i sista körningen. provaNekade kördes 15 varv i rad för varje sida. Det nya bolaget gav exakt de fyra felrader som fallet kräver, och bolagets team gav inga.",
+    "rott_pa_vagen": [
+      "Bakåt efter att bolaget skapats hamnade på /chef: provets egen historik var fel. Rättat i provet.",
+      "Raden för den inbjudna hittades på namnet, men administratören heter också Utan namn. Provet letar nu efter rollen Läsare.",
+      "Fokus efter Avbryt lästes innan det hade flyttats. Mätt i webbläsaren: det kommer tillbaka till knappen. Provet väntar nu på det, och faller om det aldrig kommer.",
+      "provaNekade jämförde sidans titel innan skripten var igång. I 23 av 40 besök stod grundtiteln kvar direkt efter laddningen, och i alla 40 kom rätt titel strax efter. Servern skickar samma titel för alla bolagen, så det är ingen läcka. Samma kapplöpning finns i provet på main. Provet väntar nu in sidans egen titel."
+    ]
+  },
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0. Nya filer som git inte känner till än kan den ha missat",
+    "node verktyg/prov.ts ytor/webb/app/chef: 9 av 9 gröna, varav 5 nya",
+    "node --test ytor/webb/prov/texter.test.ts ytor/webb/prov/sidor.test.ts ytor/webb/prov/spelbolag-atkomst.test.ts ytor/webb/delar/prov/meny.test.ts: 17 av 17 gröna",
+    "Sju tillfälliga fel i nytt-bolag.ts fällde vart och ett minst ett fall i chef-bolag.test.ts. Koden är återställd"
+  ],
+  "ej_kort": [
+    "start.test.ts, bolagsskrivning.test.ts, npm run kontroll och npm run bygg. Startprogrammet byggde webben för klickstegen."
+  ],
+  "gamla_fall": [
+    "admin-company-pages rad 48 och rad 54: två av fallen i chef-bolag.test.ts."
+  ],
+  "avvikelser": [
+    "LaggTill tar aktor och bolag, och läser själv både bolagets och alla scener i en transaktion. Då räcker en import och en rad i page.tsx.",
+    "Orden i lagg-till.tsx ligger i filen, eftersom den ska gå att ta bort hel. texter.test.ts ser dem därför inte. De sju texterna är prövade för hand mot samma ordlista, utan träff.",
+    "Efter en ändrad scen laddas sidan om helt. Knappen är låst tills den nya sidan är framme.",
+    "Mellanslag först och sist i namn och adress tas bort i fältet innan de skickas, så att det som skickas är det som visas.",
+    "useOsparat fångar länkar men inte Logga ut, som loggar ut före sidbytet. Frågan före Logga ut ligger därför som en egen lyssnare i nytt-bolag.tsx.",
+    "Efter ett oklart svar frågar sidan inte om osparat: då är länken till listan rätt väg.",
+    "provaSidan tar nu också sidans fält, och kräver exakt de knappar och fält som räknas upp. Utan uppräkning gäller inga fält, som förut."
+  ],
+  "till_hopsattningen": [
+    "prov/klick/startat/sidan/start.test.ts: importraden för ./bolagen.ts (rad 31, provaErtTeam och provaNyttBolag tillagda) och två nya fall med tomrad efter (rad 1210 till 1230), före avsnittet Bordet. Inget annat är ändrat.",
+    "prov/klick/LAS-MIG.md, ägs av karna: punkten om bolagets och chefens sidor säger ännu 'och inget fält'. provaSidan tar nu fälten som tredje argument. bolagen.ts läser också orden ur ytor/webb/texter/team.ts.",
+    "Teamsidan har också useOsparat men ingen fråga före Logga ut. Flyttas lyssnaren från nytt-bolag.tsx till delar/osparat.ts får båda sidorna den. Ingen del äger filen.",
+    "lasJa finns i både delar/utloggning.ts och scenknapp.tsx.",
+    "Teamets frågor till hopsättningen: fokus tillbaka till radens knapp efter Avbryt och efter Dra tillbaka är sett i webbläsaren. Fokus på Läs in igen efter ett oklart svar på teamsidan är inte prövat.",
+    "Listan, bolagets sida, det avstängda bolaget och formuläret är sedda i 390 och 1280 punkter, också med fel och oklart svar. Teamsidorna är mätta av provaSidan i båda bredderna men inte granskade på bild."
+  ],
+  "till_ledaren": [
+    "Filen som 6.1-3 tar bort är ytor/webb/app/chef/bolag/[bolag]/lagg-till.tsx, med importen (rad 12) och raden (rad 44) i page.tsx bredvid. Scenrutten använder fortfarande @scout/innehall-scener. I klickprovet ändras då listan Kopiera, Ta bort, Lägg till i provaChefensBolag, och provaScenerna.",
+    "Startprogrammet använder två av chefens fem inbjudningar per timme, och klickprovet två till. Ägaren kan alltså bjuda in tre den första timmen i startprogrammet, och ett nytt klicksteg med mer än en inbjudan slår i taket.",
+    "Scenerna heter scen-1 och scen-2 i fixturen, så det är namnen som syns i startprogrammet.",
+    "Väntar på mejlet (5.0 PR 3b): ingen inbjuden kan välja lösenord än."
+  ]
+}

@@ -28,7 +28,7 @@ import { medEgenPlats, taPortenUnderStarten } from '../../startprogram/portkrock
 import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.ts';
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
-import { provaChefensBolag, provaEraSpel, provaNekade, provaOkantBolag } from './bolagen.ts';
+import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import {
@@ -1239,6 +1239,29 @@ test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt 
   await provaChefensBolag(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
   await provaOkantBolag(sida, adress);
+});
+
+test('chefen skapar ett bolag, lägger till och tar bort en scen och bjuder in, och frågan om osparat kommer först', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef/bolag`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef/bolag');
+  await provaNyttBolag(sida, adress);
+  // Den upptagna adressen och personen som redan var inbjuden. Chrome skriver två rader om varje nej.
+  const nekade = utanSidbytet(fel);
+  assert.ok(nekade.length === 4 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
+});
+
+test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolagets team är lika stängt som ett som inte finns', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/logga-in`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, '/spelbolag');
+  await provaErtTeam(sida, adress);
+  // Den avstängda som bjuds in igen.
+  const nekade = utanSidbytet(fel);
+  assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
+  await provaNekade(sida, adress, '/team');
 });
 
 // Bordet ---------------------------------------------------------------------------------------------------------

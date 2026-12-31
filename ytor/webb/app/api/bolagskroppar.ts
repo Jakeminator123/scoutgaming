@@ -1,0 +1,38 @@
+// Kropparna till rutterna som ändrar ett bolag. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+import { arNyAdress } from '../chef/bolag/nytt/adress.ts';
+
+type Roll = 'admin' | 'member';
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const arText = (varde: unknown): varde is string => typeof varde === 'string';
+const arId = (varde: unknown): varde is string => arText(varde) && UUID.test(varde);
+const arJaNej = (varde: unknown): varde is boolean => typeof varde === 'boolean';
+/** null, eller numret som sidan fick när den lästes. */
+const arSedd = (varde: unknown): varde is number | null => varde === null || (Number.isSafeInteger(varde) && Number(varde) >= 0);
+const arRoll = (varde: unknown): varde is Roll => varde === 'admin' || varde === 'member';
+const arRevision = (varde: unknown): varde is number => Number.isSafeInteger(varde) && Number(varde) > 0;
+const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
+
+/** Ett prov per fält. Ett fält för mycket är ett nej: annars hade en roll från bolaget försvunnit utan att det syntes. */
+function kropp<T extends object>(falt: { [F in keyof T]-?: (varde: unknown) => varde is T[F] }): (ra: unknown) => T | null {
+  const namnen = Object.keys(falt) as (keyof T & string)[];
+  return (ra) => {
+    if (typeof ra !== 'object' || ra === null || Array.isArray(ra) || Object.keys(ra).length !== namnen.length) return null;
+    return namnen.every((namn) => Object.hasOwn(ra, namn) && falt[namn]((ra as T)[namn])) ? (ra as T) : null;
+  };
+}
+
+/** Namnet prövas av grund/bolag. */
+export const lasNyttBolag = kropp<{ namn: string; adress: string }>({ namn: arText, adress: arNyAdress });
+
+/** far är läget efteråt: true lägger till scenen och false tar bort den. */
+export const lasScenandring = kropp<{ scen: string; far: boolean }>({ scen: arId, far: arJaNej });
+
+/** Bolagets inbjudan har ingen roll. igen är null för en ny inbjudan, och annars det sidan såg när den inbjudna ska få en ny länk. */
+export const lasInbjudan = kropp<{ epost: string; igen: number | null }>({ epost: arText, igen: arSedd });
+export const lasChefsinbjudan = kropp<{ epost: string; roll: Roll; igen: number | null }>({ epost: arText, roll: arRoll, igen: arSedd });
+
+/** revision är medlemmens, så som sidan visade den. */
+export const lasMedlemsandring = kropp<{ konto: string; revision: number; lage: 'active' | 'suspended' }>({
+  konto: arId, revision: arRevision, lage: arLage,
+});
