@@ -4,7 +4,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 
 | Dörr | Ger |
 |---|---|
-| `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore` |
+| `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`. `las` bär också `sen` och byter objekt när den ändras |
 | `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `TEXTER` och deras typer |
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
 

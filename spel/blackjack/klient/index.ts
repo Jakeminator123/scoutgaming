@@ -17,4 +17,4 @@ export type { Knappar, Utfall } from './regler.ts';
 export { TEXTER } from './texter.ts';
 export type { Bordstexter, Vag } from './texter.ts';
 export { oppnaBordet } from './uppstart.ts';
-export type { Bordet } from './uppstart.ts';
+export type { Bordet, Oppning } from './uppstart.ts';

@@ -44,7 +44,7 @@ test('bara ett godkänt läge öppnar bordet, och då finns ingen tidsgräns kva
   const h = bygg();
   let hort = 0;
   h.bord.lyssna(() => { hort++; });
-  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' } });
+  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' }, sen: false });
   h.hand('message', { data: '{"type":"annat"}' });
   assert.equal(h.bord.las().bild, null);
   h.hand('message', { data: LAGET });
@@ -75,11 +75,27 @@ test('30 s utan läge: lyssnarna får veta det, försöken fortsätter och ett s
   assert.equal(horda.length, antal);
 });
 
+test('las byter objekt när bara sen ändras, och är annars samma objekt', () => {
+  // useSyncExternalStore jämför objekten. Med samma objekt ritas Ladda om aldrig.
+  const h = bygg();
+  const forst = h.bord.las();
+  h.ga(29_999);
+  assert.equal(h.bord.las(), forst, 'inget har ändrats');
+  h.ga(1);
+  const sent = h.bord.las();
+  assert.notEqual(sent, forst);
+  assert.deepEqual([sent.sen, sent.bild, h.bord.las() === sent], [true, null, true]);
+  h.hand('message', { data: LAGET });
+  const oppet = h.bord.las();
+  assert.notEqual(oppet, sent);
+  assert.deepEqual([oppet.sen, oppet.bild?.saldo, h.bord.las() === oppet], [false, 100_000, true]);
+});
+
 test('ett nej är inget att ladda om', () => {
   const h = bygg();
   h.ga(30_000);
   h.hand('close', { code: 1008, reason: 'spelet_stangt' }); h.ga(250); h.hand('close', { code: 1008, reason: 'spelet_stangt' });
-  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' } }]);
+  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false }]);
   assert.equal(h.timrar.size, 0);
 });
 
