@@ -3,6 +3,7 @@ import { Marke, Sektion } from '@scout/visning-utseende';
 import { Bilder, Film } from '@scout/visning-utseende/ikoner';
 import type { ComponentType, ReactNode } from 'react';
 import { nyDealer as ord } from '../../../texter/personer.ts';
+import { Filmdealer } from './filmdealer.tsx';
 
 /**
  * Ett sätt att få en ny dealer. Leveransen som bygger sättet skriver sin egen fil bredvid, med 'use client', och byter null på
@@ -23,7 +24,7 @@ export const SATTEN: readonly Satt[] = [
   // 6.3-3
   { id: 'fardig-docka', Ruta: null },
   // 6.3-5
-  { id: 'filmdealer', Ruta: null },
+  { id: 'filmdealer', Ruta: Filmdealer },
 ];
 
 /** En figur i linjer, som i förhandsvisningen. En färdig docka har leder, en färdig figur har inga. */

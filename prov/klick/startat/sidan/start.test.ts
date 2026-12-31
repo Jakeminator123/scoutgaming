@@ -26,6 +26,7 @@ import {
 } from './allt.ts';
 import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
+import { provaFilmdealern } from './filmdealern.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
@@ -291,10 +292,10 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       if (vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
       // Uppladdningen av en egen docka har också ett eget prov. Innan en fil är vald finns bara en knapp.
       else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
-      // Personerna på steg 1 likaså. Innan den första finns går bara Ny person att trycka på, och den är låst tills sidans kod är igång.
+      // Steg 1 likaså. Innan den första personen finns går bara de två att trycka på, och de är låsta tills sidans kod är igång.
       else if (vag === INPUTSTEGET) {
-        await innehall.getByRole('button', { name: 'Ny person' }).and(sida.locator(':enabled')).waitFor();
-        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 1, `${vag} har mer än Ny person att trycka på`);
+        for (const name of ['Ny person', 'Ny filmdealer']) await innehall.getByRole('button', { name }).and(sida.locator(':enabled')).waitFor();
+        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 2, `${vag} har mer än Ny person och Ny filmdealer att trycka på`);
       } else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
       // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
       const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
@@ -626,6 +627,15 @@ test('steg 1: rutan säger vad som försvinner, fel namn låser knappen, och eft
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   t.diagnostic(`raderingen tog ${Math.round(await provaRaderingen(sida, adress))} ms`);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1: Ny filmdealer med bara tangentbordet ger en dealer, som går att välja under Film i steg 4', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaFilmdealern(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 
