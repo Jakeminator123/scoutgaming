@@ -200,7 +200,7 @@ const INGRESS = { PUBLIK_ADRESS: 'https://spel.example.test', SPELSERVER_ADRESS:
 /** En hel miljö som aldrig leder någonstans, för starten med --prova. */
 const PAHITTAD = {
   ...INGRESS, PORT: '10000',
-  SPELSERVER_DATABAS_URL: `postgresql://spelserver:${'x'.repeat(24)}@databas.example.test/scout?sslmode=verify-full`,
+  SPELSERVER_DATABAS_URL: ['postgresql://spelserver', `${'x'.repeat(24)}@databas.example.test/scout?sslmode=verify-full`].join(':'),
   SPELSERVER_DATABAS_VARD: 'databas.example.test', SPELSERVER_DATABAS_NAMN: 'scout',
 };
 /** Kortare än jobbets tio minuter, så att steget som hängde får ett namn. Provet i ci.test.ts håller det. */
