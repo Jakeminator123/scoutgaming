@@ -61,11 +61,14 @@ Uppströms går bara `cookie`, `origin` och de fyra huvudena ur ingressens `sign
 | Mer än 256 kB väntar åt något håll, eller mer än 256 ramar före webbläsarens 101 | 1013 |
 | 590 sekunder har gått. Vercel kapar vid 600 | 1001 |
 | Webbläsaren skickar mer än 25 ping på 25 sekunder. En sida kan inte skicka ping, så det är aldrig en vanlig spelare | 1008 |
+| En sida har inte svarat på bryggans ping när nästa ska gå, alltså inom 25 sekunder | 1011 |
 | Skrivfel, kanalen stänger, eller webbläsaren kopplades inte in på 10 sekunder | 1011 |
 | En ram är större än 256 kB från spelservern eller 1 kB från webbläsaren | 1009 till den som skickade, 1011 till den andra |
 
 - En kod som kanalen väljer själv har skälet `Transport closed`. Det får också ett skäl som är över 123 byte eller inte är giltig UTF-8.
-- Båda sidor pingas var 25:e sekund. Den som inte svarar på stängningen på 2 sekunder bryts.
+- Båda sidor pingas var 25:e sekund, och svaret räknas för varje sida för sig. En telefon som tappar nätet stänger inte själv. Utan vakten svarar bryggan på spelserverns ping i dess ställe, och spelaren står som närvarande tills livstiden är slut.
+- Den tysta sidan ger 1011 åt båda håll, samma kod som spelservern själv har för ett uteblivet svar. 1012 säger att spelservern har startat om, och det vet bryggan inte. Klienten ansluter igen efter 1011.
+- Den som inte svarar på stängningen på 2 sekunder bryts.
 - Svaren på motpartens ping räknas in i de 256 kB. Annars fyller en motpart som inte läser minnet. `ws` svarar själv på spelserverns ping, och bryggan på webbläsarens.
 - `ws` lämnar över högst en ram från varje webbläsare per varv (`allowSynchronousEvents: false`). Annars låser en enda webbläsare med många små ramar processen, och därmed alla bord.
 - Kanalen har inget tak för hur många meddelanden en webbläsare skickar. De går vidare, så det taket hör till spelservern.

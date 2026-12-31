@@ -1,0 +1,45 @@
+{
+  "uppdrag": "Ett fynd i realtidskanalens brygga från en utomstående granskning: B06, en frånkopplad spelare kan stå som närvarande",
+  "atgardade": [
+    {
+      "id": "B06",
+      "allvar": "3 av 5",
+      "fyndet": "Bryggan pingade båda sidor var 25:e sekund men såg aldrig efter om svaret kom. En telefon som tappade nätet utan att stänga stod kvar som öppen, bryggan svarade på spelserverns ping i dess ställe, och närvaron förnyades tills livstiden på 590 sekunder var slut",
+      "fanns_kvar": "Ja. De två nya proven av en tyst sida föll på koden före rättningen: ingen sida stängdes",
+      "hur": [
+        "tjanster/realtidskanal/brygga.ts minns vilka sidor som har fått en ping och inte svarat. Har en sida inte svarat när nästa ping ska gå stänger bryggan båda sidor",
+        "Svaret räknas för varje sida för sig, och vakten gäller både webbläsaren och spelservern",
+        "Koden är 1011 med skälet Transport closed åt båda håll. Bryggan använder den redan, och spelservern har samma kod för ett uteblivet svar. 1012 säger att spelservern har startat om, och det vet bryggan inte. Klienten ansluter igen efter 1011. Det står i LAS-MIG.md",
+        "En tyst sida som inte heller svarar på stängningen bryts efter 2 sekunder, som förut. TAK är oförändrat"
+      ],
+      "provet": [
+        "brygga.test.ts, en sida som inte har svarat på bryggans ping när nästa ska gå: webbläsaren tyst och spelservern tyst, från början och efter tre svar. Den andra sidan svarar hela tiden, med hundra extra svar. Öppen en millisekund före andra pingen, stängd åt båda håll vid den. Ett sent svar räddar inte",
+        "brygga.test.ts, två sidor som svarar på ping: tio perioder utan stängning, och sedan kvar tills livstiden är slut",
+        "brygga.test.ts, en riktig anslutning: ws svarar själv på bryggans ping, och när klienten slutar läsa stängs spelserverns sida",
+        "prov/hjalp.ts: den låtsade anslutningen svarar nu på ping som en riktig, om provet inte säger annat"
+      ],
+      "mutationer": [
+        "Vakten borta: provet av den tysta sidan och provet med en riktig anslutning faller",
+        "Bara webbläsaren vaktas: provet av den tysta sidan faller",
+        "Bara spelservern vaktas: provet av den tysta sidan och provet med en riktig anslutning faller",
+        "Ett svar från en sida räknas för båda: provet av den tysta sidan och provet med en riktig anslutning faller",
+        "Svaren räknas inte alls: fem prov faller, bland dem de två sidorna som svarar"
+      ],
+      "kedjan": "Provet fanns redan, och tjanster/spelserver är orörd. bordskanal.test.ts, 375: en öppen anslutning markerar närvaro var tionde sekund, och efter stängningen kommer inget märke på tre perioder. Med timern kvar efter stängningen faller det. Provet stänger med 1000, men koden läses inte där: varje stängning går samma väg"
+    }
+  ],
+  "till_slutkontrollen": [
+    "Räknat från avbrottet stängs länken mellan 25 och 50 sekunder senare, och närvaron slutar förnyas då",
+    "Inte provat i drift: att lagret framför kanalen släpper igenom webbläsarens svar på ping. Gör det inte det stängs varje bord efter 50 sekunder. Håll ett tyst bord öppet i mer än en minut efter utrullningen",
+    "Svarar ett lager själv på bryggans ping i webbläsarens ställe ser vakten inte att webbläsaren är borta"
+  ],
+  "kommandon": [
+    "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0",
+    "node verktyg/prov.ts tjanster/realtidskanal: kod 0, 57 prov",
+    "node --test spel/blackjack/klient/prov/texter.test.ts: kod 0, 4 prov. Det läser stängningskoderna i brygga.ts",
+    "node --test --test-name-pattern \"^375\" tjanster/spelserver/prov/bordskanal.test.ts: kod 0, ett prov",
+    "Mutationerna: fem i brygga.ts med node --test tjanster/realtidskanal/prov/brygga.test.ts, och en i spelserverns bordskanal.ts med prov 375. Filerna är återställda",
+    "Inte kört: npm run kontroll, npm run bygg, databasproven, resten av proven i tjanster/spelserver och prov/hand"
+  ],
+  "commitar": "En commit, den som bär den här filen"
+}
