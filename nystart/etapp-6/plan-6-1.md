@@ -370,7 +370,7 @@ KRAV 1 och 13 (en fil är borta först när den inte kan laddas upp igen) hör t
 | Vad | När | Belopp | Ägarens ja |
 |---|---|---|---|
 | Köpt film, bild eller modell | Aldrig i den här delen | 0 krediter | – |
-| Databasfilen *klippval* körs i molnets databas | När 6.2-F1 rullas ut, före 6.2-1 | 0 | **Ja** |
+| Databasfilen *klippval* körs i molnets databas | När 6.2-F1 rullas ut, före 6.2-1 | 0 | Nej, ledaren kör den och säger till efteråt (ägaren 31 december) |
 | Databasfilen *bolagets bord* körs i molnets databas | När 6.1-F3 rullas ut, före 6.1-2 | 0 | **Ja** |
 | Studions första riktiga skrivningar i molnets databas | När 6.1-1 mergas, om studion är utrullad | 0 | **Ja, om det inte täcks av ja:et till studions projekt** (antaget att det finns) |
 | Studions nyckel till det publika lagret | Före 6.1-4 | 0 | **Ja**, en ny inställning i molnet |
