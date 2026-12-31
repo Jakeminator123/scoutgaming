@@ -310,8 +310,10 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 | Jobb | Kör |
 |---|---|
 | `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
-| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/2` |
-| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
+| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/4` |
+| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/4` |
+| `klick-sidan-3` | `node verktyg/prov.ts prov/klick/startat/sidan --del 3/4` |
+| `klick-sidan-4` | `node verktyg/prov.ts prov/klick/startat/sidan --del 4/4` |
 | `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
 De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla fyra. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
