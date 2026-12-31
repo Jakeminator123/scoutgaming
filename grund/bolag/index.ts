@@ -19,4 +19,5 @@ export { JOURNALHANDLINGAR, skrivJournal } from './journal.ts';
 export { lasJournal } from './journallasning.ts';
 export { bolagBakom, kravBehorighet } from './krav.ts';
 export { minaBolag } from './medlemmar.ts';
+export { provaSpelartilltrade, type Tilltrade } from './spelartilltrade.ts';
 export { bjudIn, bytMedlemsroll, lasTeam, sattMedlemslage } from './team.ts';

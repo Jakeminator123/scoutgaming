@@ -1,6 +1,7 @@
 // Det som har hänt vid bordet, i den ordning dealern visar det.
 // Räknas bara ur de två vyerna som sparades före och efter steget, så att ett fel här aldrig når rundan.
-import type { Atgard, Bordshand, Bordsrunda, Bordsvy, HandNr, Kort } from './lage.ts';
+import { arBlackjack, handsumma } from './hand.ts';
+import { type Atgard, type Bordshand, type Bordsrunda, type Bordsvy, type HandNr, type Kort, lasare } from './lage.ts';
 
 export type Handelse =
   /** card är null när kortet ligger med baksidan upp. */
@@ -33,17 +34,8 @@ export type Presentation = {
 
 type Kortgiv = Extract<Handelse, { type: 'deal' }>;
 
-const vardTio = (kort: Kort): boolean => ['10', 'J', 'Q', 'K'].includes(kort.r);
-function summa(kort: readonly Kort[]): number {
-  let total = 0, ess = 0;
-  for (const k of kort) {
-    if (k.r === 'A') ess++;
-    total += k.r === 'A' ? 11 : vardTio(k) ? 10 : Number(k.r);
-  }
-  while (total > 21 && ess-- > 0) total -= 10;
-  return total;
-}
-const arBlackjack = (kort: readonly Kort[]): boolean => kort.length === 2 && summa(kort) === 21;
+const summa = (kort: readonly Kort[]): number => handsumma(kort).total;
+const vardTio = (kort: Kort): boolean => summa([kort]) === 10;
 const oppetKort = ({ r, s }: Kort): Kort => ({ r, s });
 
 /** ater är det handen fick tillbaka, insatsen inräknad. Två kort som blir 21 efter en delning är ingen blackjack. */
@@ -151,4 +143,69 @@ export function settlementLine(
   if (vinster * 2 > alla.length) return antal('blackjack') > 0 ? 'blackjack' : 'win';
   for (const ord of ['push', 'lose'] as const) if (antal(ord) * 2 > alla.length) return ord;
   return null;
+}
+
+// Urvalet --------------------------------------------------------------------------------------------------------
+
+const { fel, ett, post, id, ja, tal, kanske, lista, plats, handNr, handIndex, valor, farg, atgard } = lasare('lage_ogiltigt');
+const FLEST_HANDELSER = 128;
+const slaget = ett<Presentation['kind']>('plan', 'collect', 'window');
+const typen = ett<Handelse['type']>('deal', 'reveal', 'settle', 'turn', 'split', 'double', 'insurance', 'peek', 'idle');
+const till = ett('player', 'dealer');
+const steget = ett('erbjuden', 'svar', 'avgjord');
+const belopp = (varde: unknown): number => tal(varde);
+
+function kortet(varde: unknown): Kort {
+  const { r, s } = post(varde);
+  return { r: valor(r), s: farg(s) };
+}
+/** null för resultatet: pengarna är inte bokförda när rörelsen börjar. */
+function synligHandelse(varde: unknown): Handelse | null {
+  const h = post(varde);
+  const type = typen(h.type);
+  switch (type) {
+    case 'deal': {
+      const card = kanske(h.card, kortet);
+      const faceDown = ja(h.faceDown);
+      if (faceDown !== (card === null)) fel();
+      return {
+        type, to: till(h.to), box: kanske(h.box, plats), handIndex: kanske(h.handIndex, handIndex), handNr: kanske(h.handNr, handNr),
+        card, faceDown, shoeDraw: tal(h.shoeDraw, 1),
+      };
+    }
+    case 'reveal':
+      return h.to === 'dealer' ? { type, to: 'dealer', card: kortet(h.card), shoeDraw: tal(h.shoeDraw, 1) } : fel();
+    case 'settle':
+      return null;
+    case 'turn':
+      return { type, box: plats(h.box), handIndex: handIndex(h.handIndex), handNr: handNr(h.handNr), legalActions: lista(h.legalActions, atgard, 4) };
+    case 'split':
+      return { type, box: plats(h.box), handNr: handNr(h.handNr), nyttHandNr: handNr(h.nyttHandNr), insats: tal(h.insats) };
+    case 'double':
+      return { type, box: plats(h.box), handNr: handNr(h.handNr), insats: tal(h.insats) };
+    case 'insurance':
+      return { type, steg: steget(h.steg), box: kanske(h.box, plats), tagen: kanske(h.tagen, ja), insats: kanske(h.insats, belopp), ater: null };
+    case 'peek':
+      return { type, dealerBlackjack: ja(h.dealerBlackjack) };
+    case 'idle':
+      return { type };
+  }
+}
+
+/**
+ * null för null. Bara fälten i listan, och bara för det bordet. Resultatet och försäkringens belopp tillbaka följer aldrig
+ * med: klienten läser det ur me.lastSettlement i läget när phase är 'settled'. Då är pengarna bokförda och round är null.
+ * Det vända kortet och dealerns extrakort står kvar, för rörelsen behöver dem, och de säger kort, inte belopp.
+ * Urvalet av ett urval är samma värde.
+ */
+export function synligPresentation(ratt: unknown, bordId: string): Presentation | null {
+  if (ratt === null) return null;
+  const p = post(ratt);
+  if (p.roomId !== bordId) fel();
+  const [startAt, endAt] = [tal(p.startAt), tal(p.endAt)];
+  if (endAt < startAt) fel();
+  return {
+    roomId: id(p.roomId), ver: tal(p.ver), kind: slaget(p.kind), windowId: id(p.windowId), configVersion: tal(p.configVersion), startAt, endAt,
+    events: lista(p.events, synligHandelse, FLEST_HANDELSER).filter((h) => h !== null),
+  };
 }

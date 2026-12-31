@@ -108,6 +108,7 @@ const TAR_INGET_BOLAG: Readonly<Record<string, string>> = {
   lasBolagEnsam: 'Som lasBolagDelat.',
   lasBolagen: 'Ger alla bolag och kräver Scout, se provet av omfånget alla.',
   minaBolag: 'Ger aktörens egna bolag, se provet längre ner.',
+  provaSpelartilltrade: 'En ren regel. Läser inget och tar ingen aktör, se spelartilltrade.test.ts.',
   skapaBolag: 'Bolaget finns inte än. Kräver Scout.',
   skrivJournal: 'Skriver bara, efter prövningen, se journal.test.ts.',
   valjLosenord: 'Länken är beviset. Tar varken aktör eller bolag.',

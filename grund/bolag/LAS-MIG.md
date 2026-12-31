@@ -4,7 +4,7 @@ Bolagen, deras medlemmar och journalen. Här prövas om en aktör får göra nå
 
 | Dörr | Släpper ut | Läses av |
 |---|---|---|
-| `@scout/grund-bolag` | Bolagslåset, bolag, team, valet av lösenord med länk, journalen, `kravBehorighet` och `bolagBakom` | Publiceringen, spelservern och ytornas server |
+| `@scout/grund-bolag` | Bolagslåset, bolag, team, valet av lösenord med länk, journalen, `kravBehorighet`, `bolagBakom` och `provaSpelartilltrade` | Publiceringen, spelservern och ytornas server |
 | `@scout/grund-bolag/slug` | Adressens form, `UPPTAGNA` och valet av bolag ur adressen. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-bolag/behorighet` | Bolagsrollernas rätter, `VYNS_RATT` och vem som får ändra vem. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-bolag/borttagning` | `taBortBolag` och listan över det som alltid behålls | Bara `grund/publicering` |
@@ -66,7 +66,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`.
 De går bara nedåt, så att `import/no-cycle` är grön:
 
 1. `typer`, `fel`
-2. `slug`, `behorighet`
+2. `slug`, `behorighet`, `spelartilltrade`
 3. `journal`
 4. `bolag`
 5. `medlemmar`, `borttagning`

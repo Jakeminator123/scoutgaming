@@ -67,6 +67,7 @@ export function saktDatabasfel(fel: unknown): Lagringsfel;
 
 export interface Transaktionsval { lage?: 'skriv' | 'las'; granser?: Tidsgranser; globalaLas?: readonly ('spel' | 'studio')[] }
 export function transaktion<T>(pool: Databaspool, arbete: (tx: Tx) => Promise<T>, val?: Transaktionsval): Promise<T>;
+export function pagar(pool: Databaspool): boolean;      // sant när koden står i en öppen transaktion på just den poolen
 
 /** Kvittot på att någon har prövat rätten att läsa. Går inte att skriva för hand och dör med transaktionen. Ny, avsnitt 6. */
 declare const lasbevis: unique symbol;
@@ -170,14 +171,14 @@ export function secureRandom(): RandomPort;                              // den 
 
 | Fil | Steg 2 | Steg 6 lägger till | Steg 7 lägger till |
 |---|---|---|---|
-| `lage.ts` | `Kort`, `Atgard`, `Fas`, `Insats`, `Hand`, `Skovy`, `Rundvy`, `Spelvy` | `Bordslage`, `Bordsrunda` och `Bordsvy` med `handNr` | `synligtLage`, `KontraktFel` |
+| `lage.ts` | `Kort`, `Atgard`, `Fas`, `Insats`, `Hand`, `Skovy`, `Rundvy`, `Spelvy` | `Bordslage`, `Bordsrunda` och `Bordsvy` med `handNr` | `synligtLage`, `KontraktFel`, `Lagesbindning` |
 | `granser.ts` | `Gransniva`, `Sprak`, `Insatsgranser`, `ROOM_LIMIT_PRESETS`, `validateRoomGameConfig`, och `spelgranser` (avsnitt 6) | – | – |
 | `gransnivaer.ts` | `roomLimitProfiles`, `formatAmount` | – | – |
 | `tider.ts` | `ROOM_GAME_TIMERS`, `RORELSETIDER`, och `speltider` (avsnitt 6) | – | – |
 | `handelser.ts` | – | Skapas: `Handelse`, `Presentation`, `presentationEvents`, `settlementLine` | `synligPresentation` |
-| `kommandon.ts` | – | Skapas: `Bordskommando` | `FELKODER`, `Stangningsskal`, `tolkaKommando`, `synligtSvar`, `Kommandosvar` |
+| `kommandon.ts` | – | Skapas: `Bordskommando` | `FELKODER`, `INTERNA_KODER`, `Stangningsskal`, `tolkaKommando`, `synligtSvar`, `Bordsresultat`, `Kommandosvar` |
 | `ateranslutning.ts` | – | Skapas: `reconnectPresentation` | – |
-| `skoredovisning.ts` | – | Skapas: `Skoredovisning` | `tolkaSkoredovisning` |
+| `skoredovisning.ts` | – | Skapas: `Skoredovisning` | `Skobevissvar`, `tolkaSkoredovisning`, `tolkaSkobevissvar` |
 | `handlingar.ts`, `hand.ts` | – | – | Finns först i etapp 5 |
 
 ```ts
@@ -215,9 +216,15 @@ export type Bordskommando = { readonly roomId: string; readonly commandId: strin
   | { op: 'pause' | 'refill' | 'wait' });
 
 // kommandon.ts (steg 7)
-export type Kommandosvar = { op: Bordskommando['op']; version?: number; memberGen?: number; seats?: readonly number[];
-  seatGen?: readonly number[]; reserved?: number; started?: boolean; roundId?: string; waiting?: boolean; pausedUntil?: number;
-  debits?: readonly { kind: 'double' | 'split'; amount: number }[] };
+export type Bordsresultat =
+  | { op: 'join'; version: number; memberGen: number; seats: readonly number[]; seatGen: readonly number[] }
+  | { op: 'bet' | 'undo' | 'clear' | 'doubleBets' | 'allSeats' | 'repeat'; version: number; reserved: number }
+  | { op: 'ready'; version: number; started: boolean; roundId?: string }
+  | { op: 'act'; version: number; debits?: readonly { kind: 'double' | 'split'; amount: number }[] }
+  | { op: 'wait'; version: number; waiting: boolean }
+  | { op: 'pause'; pausedUntil: number }
+  | { op: 'leave' | 'insurance' | 'next' | 'refill'; version: number };
+export type Kommandosvar = { result: Bordsresultat; replay: boolean; snapshot: Bordslage };
 
 // handelser.ts (steg 6)
 export type Handelse =
@@ -240,22 +247,28 @@ export function settlementLine(runda: Bordsrunda | null): 'lose' | 'dealerblackj
 
 // lage.ts (tillägg; typen Bordslage skrivs i steg 6)
 export class KontraktFel extends Error { readonly kod: 'lage_ogiltigt' | 'kommando_ogiltigt' | 'svar_ogiltigt' }
+export type Lagesbindning = Readonly<{ bordId: string; spelareId: string }>;
 /** Tar bara med fält som står i listan. Kastar om bord eller spelare inte stämmer, eller om dealerns
- *  dolda kort finns med innan rundan är avräknad. */
-export function synligtLage(ratt: unknown, bindning: { bordId: string; spelareId: string }): Bordslage;
+ *  dolda kort finns med innan rundan är avräknad. Resultatet är dolt så länge phase är 'round', alltså tills
+ *  round.settle har bokfört pengarna. */
+export function synligtLage(ratt: unknown, bindning: Lagesbindning): Bordslage;
 
 // handelser.ts (tillägg; typerna Presentation och Handelse skrivs i steg 6)
-export function synligPresentation(ratt: unknown, bordId: string): Presentation | null;
+export function synligPresentation(ratt: unknown, bordId: string): Presentation | null;   // aldrig resultatet eller försäkringens ater
 
 // kommandon.ts (tillägg; typen Bordskommando skrivs i steg 6)
-export type Felkod = /* bordets 28 koder, plånbokens nekade köp och kanalens egna */ string;     // en union i koden
-export const FELKODER: Readonly<Record<Felkod, 400 | 401 | 403 | 409>>;
+export type Felkod = /* bordets 29 koder, kärnans och plånbokens som når ut, kontonas och kanalens egna */ string;   // en union i koden
+export const FELKODER: Readonly<Record<Felkod, 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 503>>;
+export const INTERNA_KODER: ReadonlySet<string>;                     // når aldrig en spelare: bordet_otillgangligt, 503, och en loggrad
 export type Stangningsskal = 'utloggad' | 'spelet_stangt' | 'spelaren_stangd' | 'nekad';
 export function tolkaKommando(bordId: string, kropp: unknown): Bordskommando;
-export function synligtSvar(ratt: unknown): Kommandosvar;            // aldrig bokförings-id, journal eller andra bord
+export function synligtSvar(ratt: unknown, bindning: Lagesbindning): Kommandosvar;   // aldrig bokförings-id, journal eller andra bord
 
 // skoredovisning.ts (tillägg)
-export function tolkaSkoredovisning(varde: unknown): Skoredovisning;  // ytan prövar svaret från skobevisrutten
+export type Skobevissvar = { skor: readonly { skoId: string; commitment: string; oppnad: number; stangd: number | null }[];
+  vald: Skoredovisning | null };                                      // det skobevisrutten svarar
+export function tolkaSkoredovisning(varde: unknown): Skoredovisning;
+export function tolkaSkobevissvar(varde: unknown): Skobevissvar;      // ytan prövar svaret från skobevisrutten
 
 // ateranslutning.ts
 export function reconnectPresentation(lage: Pick<Bordslage, 'roomId' | 'presentationVer'> | null, presentation: Presentation | null,
@@ -1005,7 +1018,7 @@ export function skapaBordskorning(val: {
   harLyssnare: (bordId: string) => boolean;
   vidCommit?: (h: { bordId: string; spelare: readonly string[] }) => void;
   vidObservation?: (h: { bordId: string; version: number; presentationVer: number; spelversion: number }) => void;
-  vidFel?: (h: { kod: Korningskod; bordId: string | null }) => void;
+  vidFel?: (h: { kod: Korningskod; bordId: string | null; fel: unknown }) => void;   // fel skrivs aldrig ut till en klient
   intervallMs?: number;                                                          // 250
 }): Bordskorning;
 
@@ -1135,11 +1148,11 @@ export function skapaSpelserver(beroenden: {
 
 export type Halsa = { lever: boolean; klar: boolean; commit: string | null; coreSha: string | null };
 
-// spellista.ts, bara inne i paketet
+// typer.ts och spellista.ts, bara inne i paketet
 export type Speltyp = Readonly<{
   slag: 'blackjack';
   tolkaKommando: typeof tolkaKommando; synligtSvar: typeof synligtSvar; synligtLage: typeof synligtLage;
-  synligPresentation: typeof synligPresentation; felkoder: typeof FELKODER;
+  synligPresentation: typeof synligPresentation; felkoder: typeof FELKODER; internaKoder: typeof INTERNA_KODER;
   skapaKoordinator: typeof skapaKoordinator; oversattPresentation: typeof oversattPresentation; provaSkobevis: typeof provaSkobevis;
 }>;
 export function speltyp(slag: string): Speltyp;      // okänt slag kastar
