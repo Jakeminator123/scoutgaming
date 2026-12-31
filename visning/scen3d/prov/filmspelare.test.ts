@@ -1,18 +1,18 @@
-// Kön med påhittade huvuden och egen klocka. Klockan går 60 bilder i sekunden, och filmerna har 20 rutor i sekunden.
+// Kön med påhittade huvuden och egen klocka. Klockan går 60 bilder i sekunden, och filmerna har 20 rutor i sekunden när inget annat sägs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { kravLed, skapaFilmspelare } from '../filmspelare.ts';
 import type { Filmhuvud, Filmklipp, Filmled } from '../typer.ts';
 
 const PER_SEKUND = 20;
-const klipp = (adress: string): Filmklipp => ({
+const klipp = (adress: string, bilderPerSekund: number): Filmklipp => ({
   adress,
-  bilderPerSekund: PER_SEKUND,
+  bilderPerSekund,
   bild: { bredd: 16, hojd: 9 },
   utsnitt: { x: 0, y: 0, bredd: 16, hojd: 9 },
   genomskinlighet: 'gron',
 });
-const led = (adress: string, forsta: number, sista: number): Filmled => ({ klipp: klipp(adress), forsta, sista });
+const led = (adress: string, forsta: number, sista: number, takt = PER_SEKUND): Filmled => ({ klipp: klipp(adress, takt), forsta, sista });
 
 /** Vad en film gör. Utan rad går den som den ska. */
 type Beteende = {
@@ -34,18 +34,19 @@ function uppstallning(leden: readonly Filmled[], beteenden: Readonly<Record<stri
   const spelar = [false, false];
   const huvud = (nr: 0 | 1): Filmhuvud => {
     let film = '';
+    let takt = PER_SEKUND;
     let fran = 0;
     let start: number | null = null;
     const rutan = (): number => {
       if (start === null) return fran;
-      const vanlig = (fr: number, ms: number): number => fr + Math.floor((ms * PER_SEKUND) / 1000 + 0.01);
+      const vanlig = (fr: number, ms: number): number => fr + Math.floor((ms * takt) / 1000 + 0.01);
       return (beteenden[film]?.ruta ?? vanlig)(fran, nu - start);
     };
     return {
       bild: nr,
       ladda(ett, ruta) {
         laddade.push({ huvud: nr, adress: ett.adress, ruta, nu });
-        [film, fran, start] = [ett.adress, ruta, null];
+        [film, takt, fran, start] = [ett.adress, ett.bilderPerSekund, ruta, null];
         return beteenden[film]?.ladda?.();
       },
       spela() {
@@ -130,6 +131,27 @@ test('nästa film ställs fram 0,75 s före skarven, och direkt när ledet är k
   assert.ok(Math.abs(skarv(1) - b!.nu - 750) < 60, `${skarv(1) - b!.nu} ms före`);
   assert.ok(c!.nu - skarv(1) < 20);
   assert.notEqual(b!.huvud, c!.huvud);
+});
+
+test('inget led fastnar, hur låg takten än är: nästa film ställs fram senast vid den sista rutan', async () => {
+  for (const takt of [0.25, 0.5, 1, 1.3, 2, 30]) {
+    const { visade, laddade, ga, starta, rutor, klara } = uppstallning([led('a', 0, 2, takt), led('b', 0, 2, takt), led('c', 4, 4, takt)]);
+    await starta();
+    ga(12 + 10 / takt);
+    assert.deepEqual([rutor(0), rutor(1), rutor(2), klara()], [fran(0, 2), fran(1, 2), [4], 1], `${takt} bilder per sekund`);
+    const sista = visade.find((en) => en.led === 0 && en.ruta === 2)!.nu;
+    assert.ok(laddade[1]!.nu <= sista, `${takt} bilder per sekund: ${laddade[1]!.nu - sista} ms efter den sista rutan`);
+  }
+});
+
+test('vid vanliga takter ställs nästa film fram i samma ruta som alltid: den första med högst 0,75 s kvar', async () => {
+  for (const [takt, ruta] of [[24, 43], [25, 43], [30, 39], [60, 16]] as const) {
+    const { visade, laddade, ga, starta, rutor } = uppstallning([led('a', 0, 60, takt), led('b', 0, 6, takt)]);
+    await starta();
+    ga(4);
+    assert.deepEqual([rutor(0), rutor(1)], [fran(0, 60), fran(1, 6)], `${takt} bilder per sekund`);
+    assert.equal(visade.findLast(({ nu }) => nu <= laddade[1]!.nu)!.ruta, ruta, `${takt} bilder per sekund`);
+  }
 });
 
 test('en start som uteblir: efter 3 s räknar klockan rutorna, och nästa led går som vanligt', async () => {

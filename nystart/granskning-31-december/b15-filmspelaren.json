@@ -1,0 +1,36 @@
+{
+  "fynd": [
+    {
+      "id": "B15",
+      "fil": "visning/scen3d/filmspelare.ts",
+      "text": "Ett led med en bild per sekund gick aldrig vidare till nästa.",
+      "provat": "Stämmer på dagens main. Nästa film ställdes fram först med högst 750 ms kvar, och den sista rutan räknas som 1 000 ms. Alla takter under 4/3 bilder per sekund fastnade: 0,25, 0,5, 1 och 1,3 föll, 2 och 30 gick.",
+      "hur": [
+        "Nästa film ställs fram med högst 750 ms kvar, som förut, och annars när ledet har kommit till sin sista ruta.",
+        "Bytet väntar som förut tills den sista rutan har synts i tre fjärdedelar av sin tid. Vid en bild per sekund blir det 750 ms efter att nästa film ställdes fram."
+      ],
+      "vagval": "Nästa film ställs fram senast i den sista rutan, i stället för att låga takter nekas. Det är ett villkor till på ett ställe, inget klipp som godtas i dag börjar nekas, och en film ska aldrig kunna stoppa rundan.",
+      "vanliga_takter": "Från 4/3 bilder per sekund och uppåt är det gamla villkoret redan sant i den sista rutan, så regeln ändrar inget där. Koden före och efter jämfördes med ett tillfälligt skript: varje anrop till huvudena och bilden, med tider, var lika vid 2, 24, 25, 30 och 60 bilder per sekund, på skärmar med 30, 60 och 144 bilder per sekund och för led med 1, 2, 6 och 61 rutor."
+    }
+  ],
+  "provfil": "visning/scen3d/prov/filmspelare.test.ts",
+  "prov_som_faller": [
+    { "regel": "nästa film ställs fram senast vid den sista rutan", "prov": "inget led fastnar, hur låg takten än är: nästa film ställs fram senast vid den sista rutan", "nar": "före rättningen, och när regeln tas bort. Kört med en takt i taget: 0,25, 0,5, 1 och 1,3 faller, 2 och 30 går" },
+    { "regel": "0,75 s före skarven vid vanliga takter (fanns redan)", "prov": "vid vanliga takter ställs nästa film fram i samma ruta som alltid: den första med högst 0,75 s kvar", "nar": "när 750 ms ändras till 800. Provet är grönt både före och efter rättningen" }
+  ],
+  "kvar": [
+    "Under en bild per sekund ställs nästa film fram tidigare än 0,75 s före skarven. Hacket som mättes vid tidig framställning är inte mätt där.",
+    "Under en bild var tredje sekund hinner vakten på 3 s före nästa ruta. Klockan tar då över rutorna och filmens bild står kvar. Så var det också förut, och ledet går vidare.",
+    "Inte prövat med en riktig film i en webbläsare."
+  ],
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0",
+    "node verktyg/prov.ts visning/scen3d: 126 av 126 gröna före ändringen, 128 av 128 efter",
+    "node --test visning/scen3d/prov/filmspelare.test.ts: 1 av 16 röd före rättningen"
+  ],
+  "inte_kort": "Hela npm run kontroll, inget bygge, inga databasprov och inga klickprov. CI är provet."
+}
