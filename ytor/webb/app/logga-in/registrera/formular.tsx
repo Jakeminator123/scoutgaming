@@ -26,7 +26,7 @@ export function Formular({ sprak, bolag, till }: { sprak: Sprak; bolag: string |
   const [registrering] = useState(() => skapaRegistrering({ visa: setLage, bolag, till, ga: (adress) => window.location.replace(adress) }));
 
   const inloggningen = `/logga-in?${new URLSearchParams({ till })}`;
-  // Ett upptaget namn hör till namnfältet. Alla andra nej från servern står i rutan.
+  // Ett upptaget namn hör till namnfältet, med länken till inloggningen: kontot kan vara besökarens eget. Alla andra nej från servern står i rutan.
   const upptaget = fel?.kod === 'upptaget';
   const iRutan = fel !== null && !upptaget;
 
@@ -64,7 +64,16 @@ export function Formular({ sprak, bolag, till }: { sprak: Sprak; bolag: string |
           ref={namn}
           etikett={ord.namn}
           hjalp={brist === 'namn' ? undefined : ord.hjalp.namn}
-          fel={brist === 'namn' ? ord.brist.namn : upptaget ? registreringsfel(fel, sprak) : undefined}
+          fel={
+            brist === 'namn' ? ord.brist.namn : upptaget ? (
+              <>
+                {registreringsfel(fel, sprak)}{' '}
+                <a href={inloggningen} className={`${LANK} inline-flex min-h-11 items-center`}>
+                  {ord.loggaIn}
+                </a>
+              </>
+            ) : undefined
+          }
           name="namn"
           autoComplete="username"
           autoCapitalize="none"

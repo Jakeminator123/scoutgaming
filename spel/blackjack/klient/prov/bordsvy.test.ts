@@ -108,7 +108,7 @@ test('kvittots runda ritas från endAt och aldrig före, också för den som jus
 
 test('ett kvitto från en annan runda, eller i nästa fönster, ritas inte', () => {
   const annan = se({ lage: bokford([nyHand(3, { result: 5_000 })], { roundId: 'runda-0' }), plan: null }, 9_000);
-  assert.deepEqual([utfallen(annan), annan.dealer.kort, annan.avgjord], [[], [], { netto: null, platser: [], sido: [] }]);
+  assert.deepEqual([utfallen(annan), annan.dealer.kort, annan.avgjord], [[], [], { netto: null, platser: [], forsakring: [], sido: [] }]);
   const { me } = bokford([nyHand(3, { result: 5_000 })]);
   const fonster = se({ lage: nyttLage({ mina: [3], me: { lastSettlement: me.lastSettlement } }), plan: null }, 9_000);
   assert.deepEqual([utfallen(fonster), fonster.dealer.kort, fonster.avgjord], [[], [], null]);

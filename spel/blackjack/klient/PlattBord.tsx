@@ -164,8 +164,8 @@ export function PlattBord({ bild, skarm: { stor }, ord, vantar = false, onRuta, 
               );
             })}
           </ol>
-          {/* Med delade händer säger deras rad summan och utfallet, och korten är mindre: då ryms allt i samma höjd. */}
-          <div className={klassnamn('flex min-h-[192px] flex-col items-center gap-1.5 px-4 [--kort:80px] min-[861px]:hidden', delad && '[--kort:64px]')}>
+          {/* Med delade händer säger deras rad summan och utfallet, och korten är mindre: då ryms också två rader insatser i samma höjd. */}
+          <div className={klassnamn('flex min-h-[192px] flex-col items-center gap-1.5 px-4 [--kort:80px] min-[861px]:hidden', delad && '[--kort:54px]')}>
             {bild && stor && storRuta ? (
               <>
                 {delad ? <Delning ruta={storRuta} ord={ord} /> : null}

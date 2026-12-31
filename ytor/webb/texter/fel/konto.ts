@@ -67,24 +67,30 @@ export function inloggningsfel(nej: Nej, sprak: Sprak): string {
   return nej.kod === 'nekad' || nej.kod === 'lagring' ? inloggningsnej[sprak].stangt : feltext(nej, sprak);
 }
 
-/** Vid registreringen. okant: kontot kan finnas fast svaret eller databasens anslutning bröts, så här står aldrig att det misslyckades. */
-export const registreringsnej: Tvasprakig<{ stangt: string; saknas: string; okant: string }> = {
+/**
+ * Vid registreringen. okant: kontot kan finnas fast svaret eller databasens anslutning bröts, så här står aldrig att det misslyckades.
+ * upptaget: efter en omladdning minns sidan inte det oklara försöket, så kontot kan vara besökarens eget.
+ */
+export const registreringsnej: Tvasprakig<{ stangt: string; saknas: string; upptaget: string; okant: string }> = {
   sv: {
     stangt: 'Det går inte att skapa konto just nu. Försök igen om en stund.',
     saknas: 'Det går inte att skapa konto här.',
+    upptaget: 'Namnet är upptaget. Är kontot redan ditt? Prova att logga in.',
     okant: 'Vi fick inget tydligt svar. Kontot kan redan vara skapat. Prova att logga in.',
   },
   en: {
     stangt: 'You cannot create an account right now. Try again in a while.',
     saknas: 'You cannot create an account here.',
+    upptaget: 'That name is taken. Is the account already yours? Try logging in.',
     okant: 'We did not get a clear answer. Your account may already be created. Try logging in.',
   },
 };
 
 /** Som feltext, men kontot finns inte än. nekad är då adressen, och saknas är bolaget. lagring och en okänd kod är oklara svar. */
 export function registreringsfel(nej: Nej, sprak: Sprak): string {
-  const { stangt, saknas, okant } = registreringsnej[sprak];
+  const { stangt, saknas, upptaget, okant } = registreringsnej[sprak];
   if (nej.kod === 'nekad') return stangt;
   if (nej.kod === 'saknas') return saknas;
+  if (nej.kod === 'upptaget') return upptaget;
   return nej.kod === 'okant' || nej.kod === 'lagring' || !Object.hasOwn(kontofel[sprak], nej.kod) ? okant : feltext(nej, sprak);
 }

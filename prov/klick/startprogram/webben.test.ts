@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BORDSFIL, RUMSBILDER } from './filerna.ts';
+import { LAGERVAG } from './fillagret.ts';
 import { studiomiljo } from './studion.ts';
 import { webbmiljo } from './webben.ts';
 
@@ -8,10 +9,11 @@ import { webbmiljo } from './webben.ts';
 const ARVT = Object.fromEntries([
   'WEBB_DATABAS_URL', 'STUDIO_DATABAS_URL', 'STUDIO_ADRESS', 'SCOUT_MIGRATOR_ADRESS', 'PUBLIK_ADRESS', 'VERCEL',
   'VERCEL_PROJECT_PRODUCTION_URL', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_OPTIONS', 'NODE_ENV',
-  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER',
+  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA',
 ].map((namn) => [namn, '1']));
-const DATORNS = { Path: 'program', SystemRoot: 'windows' };
+const DATORNS = { Path: 'program', SystemRoot: 'windows', TEMP: 'datorns' };
 const VAL = { adress: 'http://localhost:4440', databas: 'databasens adress', cafil: 'ca.crt' };
+const STUDIONS = { ...VAL, cafil: 'egen mapp/ca.crt', nyckel: 'n'.repeat(43) };
 const EGET = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
 const TOMMA = { INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', VERCEL: '' };
 
@@ -32,18 +34,26 @@ test('bygget och starten har de fem inställningarna som tom text, så att en lo
   for (const [namn, varde] of Object.entries(TOMMA)) assert.equal(webbmiljo(VAL, {})[namn], varde, namn);
 });
 
-test('studion får sin egen databasadress, den publika adressen och var filerna ligger, och inget annat', () => {
-  assert.deepEqual(studiomiljo(VAL, { ...ARVT, ...DATORNS }), {
-    ...DATORNS, ...EGET, PUBLIK_ADRESS: VAL.adress, STUDIO_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: VAL.cafil,
-    BORDSFIL, RUMSBILDER,
+test('studion får sin egen databasadress, den publika adressen, var filerna ligger och nyckeln till fillagret, och inget annat', () => {
+  // Kopiorna av filerna som studion visar ska försvinna med processens egen mapp.
+  const egen = { TEMP: 'egen mapp', TMP: 'egen mapp', TMPDIR: 'egen mapp' };
+  assert.deepEqual(studiomiljo(STUDIONS, { ...ARVT, ...DATORNS }), {
+    ...DATORNS, ...EGET, ...egen, PUBLIK_ADRESS: VAL.adress, STUDIO_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: STUDIONS.cafil,
+    BORDSFIL, RUMSBILDER, FILLAGER: `${VAL.adress}${LAGERVAG}`, FILLAGER_NYCKEL: STUDIONS.nyckel, PERSONFILER_OPPNA: '',
   });
-  assert.deepEqual([BORDSFIL, RUMSBILDER], ['/lokala-filer/bord.glb', '/lokala-filer/rum/']);
-  assert.deepEqual(studiomiljo(undefined, ARVT), EGET);
+  assert.deepEqual([BORDSFIL, RUMSBILDER, LAGERVAG], ['/lokala-filer/bord.glb', '/lokala-filer/rum/', '/lokala-filer/lager']);
+  assert.deepEqual(studiomiljo(undefined, { ...ARVT, PERSONFILER_OPPNA: 'ja' }), EGET);
 });
 
-test('webben når aldrig studions databasadress, och studion varken webbens eller ingressens hemlighet', () => {
-  for (const val of [undefined, VAL]) {
-    assert.ok(!('STUDIO_DATABAS_URL' in webbmiljo(val, ARVT)));
+test('grinden för filer med en person öppnas bara av exakt ja, satt av den som startar', () => {
+  assert.equal(studiomiljo(STUDIONS, { PERSONFILER_OPPNA: 'ja' }).PERSONFILER_OPPNA, 'ja');
+  // Tom text, inte borta: annars hade ja i en lokal miljöfil öppnat den.
+  for (const varde of [undefined, '', '1', 'true', 'Ja', 'JA', ' ja', 'ja ', 'nej']) assert.equal(studiomiljo(STUDIONS, { PERSONFILER_OPPNA: varde }).PERSONFILER_OPPNA, '', String(varde));
+});
+
+test('webben når aldrig studions databasadress eller fillager, och studion varken webbens eller ingressens hemlighet', () => {
+  for (const val of [undefined, STUDIONS]) {
+    for (const namn of ['STUDIO_DATABAS_URL', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA']) assert.ok(!(namn in webbmiljo(val, ARVT)), namn);
     for (const namn of ['WEBB_DATABAS_URL', 'INGRESS_LAGE', 'INGRESS_HEMLIGHET', 'SPELSERVER_ADRESS']) assert.ok(!(namn in studiomiljo(val, ARVT)), namn);
   }
 });
