@@ -37,7 +37,7 @@ En meddelandetyp bär spelet: `shared-room-state` = `{roomId, snapshot, presenta
 | Tid | `serverNow`, `deadline`, `actionDeadline`, `plan{startAt,endAt,turnAt}` |
 | Bord | `phase` (bets, round, settled), `owners[7]`, `seatGen[7]`, `bets[7]{main,pp,tp}`, `players` |
 | Kort | `round{active,dealer,hands,legalActions,holeDraw}`; det dolda kortet skickas aldrig (servern nekar, kanalen 112–113) |
-| Jag | `me{seats,available,currency,pausedUntil,insuranceDue,lastSettlement}` |
+| Jag | `me{seats,available,currency,pausedUntil,insuranceDue,lastSettlement}`. `lastSettlement` bär sedan 31 december också `hands` och `dealer`, valfria och med tom lista som förval |
 | Regler | `settings{language,betMs,actionMs,limits,chips,refill}` |
 | Presentation | `kind` (plan, collect, window), `events` (speak, idle, deal, reveal, settle, turn), `lines`, `startAt`, `endAt` |
 
