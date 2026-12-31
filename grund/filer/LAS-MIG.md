@@ -90,12 +90,24 @@ for (const fil of await kvarAttRadera(pool)) {
 - Vänta alltid ut `vantarTill` innan filen tas bort i steg 2. Så länge tillståndet gäller kan samma nyckel lägga upp filen igen, och `markeraRaderad` nekar med `anvands`.
 - **Ingen funktion här prövar vems filen är.** `begarRadering` prövar bara att filen inte används, och tar vilka id:n som helst. Den som anropar prövar kontots rätt till varje fil först. `taBort` prövar varken behörighet eller användning.
 - `taBort` tar raden, inte bara sökvägen. Hör filens `store` till det andra lagret blir det `ogiltigt` utan anrop. Annars hade fel lager svarat att filen är borta, fast den ligger kvar.
-- Bara rollen `studio` kan begära bort. `dealerworker` nekas (42501), eftersom den inte får läsa `studio.locked_scene_assets`. Den tar bort och markerar det som redan är begärt. När en hel person raderas ska den begära själv, och då genom vyn `person_files` (6.3-F1).
+- Bara rollen `studio` kan begära bort enskilda filer. `dealerworker` nekas (42501), eftersom den inte får läsa `studio.locked_scene_assets`. Den tar bort och markerar det som redan är begärt, och begär själv bara när en hel person raderas.
 - `taBort` tömmer bara den egna processens cache. En kopia som en annan process har laddat ned ligger kvar på dess disk tills den rensas. Den lämnas inte ut, eftersom `lasFil` nekar filen.
 - Raden i `studio.assets` stryks aldrig. Den är beviset på att filen är borta, och hindrar att den kommer tillbaka.
-- **Alla filer om en person går inte att lista än.** `kvarAttRadera(db, { personId })` ger bara privata filer som bär personens märke och redan är begärda. En fil som ingen har begärt bort syns inte, och inte heller dealerns publika filer, som aldrig kan bära en person. En tom lista är därför inget bevis för att personens filer är borta. Hela listan ger vyn `person_files` i 6.3-F1.
+- `kvarAttRadera(db, { personId })` ger allt som är begärt och hör till personen, också dealerns publika filer, som aldrig kan bära ett märke. En tom lista är ändå inget bevis för att filerna är borta: en fil som ingen har begärt syns inte. Beviset ger `studio.erase_person`.
 - `sistaTillstandForPerson` säger när ingen ny fil med personens märke kan komma upp.
-- Att begära bort en persons filer fast de ligger i låsta scener, och att lista per dealer, väntar också på 6.3-F1.
+
+### En persons filer
+
+Vilka filer som hör till en person säger vyn `studio.person_files`: de som bär märket, underlaget, samtyckets dokument och allt som hör till personens dealrar. De här två kör `innehall/personer`, i sin egen transaktion och efter låsen på personen och dealrarna.
+
+| Funktion | Roll | Gör |
+|---|---|---|
+| `begarPersonensRadering(tx, { personId })` | `dealerworker` | Begär bort allt på en gång, **också filer i låsta scener**: raderingen går före. Personen ska vara `erasing`, annars `ogiltigt`. En person utan filer ger 0 |
+| `markeraDealerfiler(tx, { dealerIds, personId })` | `studio` | Märker dealrarnas privata filer som saknar person. Anropas efter att dealrarna har fått personen, i samma transaktion |
+
+- Båda svarar med antalet ändrade filer, och en gång till ger 0.
+- En fil som bara är en scens stillbild lämnas omärkt av `markeraDealerfiler`. Raderingen hittar den ändå, genom dealern.
+- Stämmer märkningen inte med dealerns person nekar databasen med `file_person_follows_dealer`, ibland först vid commit. Då sparas inget.
 
 ### Föräldralösa filer
 
@@ -109,7 +121,7 @@ Raden hör till låstabellen i [nystart/etapp-4/dorrar.md](../../nystart/etapp-4
 
 | Lås | Hur | Tas av |
 |---|---|---|
-| Filernas rader i `studio.assets`, i id-ordning. Efter bolag, person och dealer | Radlås: `FOR SHARE` av den som sparar en pekare eller låser en scen, `FOR UPDATE` av den som begär bort | `lasFilerForPekare`, `lasScenensFiler`, `begarRadering` |
+| Filernas rader i `studio.assets`, i id-ordning. Efter bolag, person och dealer | Radlås: `FOR SHARE` av den som sparar en pekare eller låser en scen, `FOR UPDATE` av den som begär bort | `lasFilerForPekare`, `lasScenensFiler`, `begarRadering`, `begarPersonensRadering`, `markeraDealerfiler` |
 
 - Den som begär bort gör det sist i sin transaktion. `markeraRaderad` tar `FOR UPDATE` på en enda rad.
 - `lasScenensFiler` kommer efter `lasFilerForPekare`, så den som låser en scen tar sina rader i två omgångar. Möter den en begäran om flera av scenens filer kan de fastna i varandra. Databasen avbryter då en av dem (`40P01`, som blir `konflikt`), inget blir halvt gjort, och anropet går att göra om.
@@ -140,7 +152,7 @@ Varje fel är ett `FilFel` med en fast kod och en status, se `fel.ts`. `lamnaUt`
 
 - Lägger aldrig en persons fil i det publika lagret. Det stoppas före anropet till leverantören, i `registreraFil` och av spärren `assets_person_private`.
 - Anropar aldrig leverantören inne i en transaktion.
-- Tar aldrig bort en fil som en låst scen pekar på, inte heller när filen också är underlag.
+- Tar aldrig bort en fil som en låst scen pekar på, inte heller när filen också är underlag. Undantaget är raderingen av en person.
 - Tar aldrig emot eller lämnar ut SVG.
 - Prövar aldrig behörighet vid radering. Den som anropar `begarRadering` gör det först, för varje fil.
 - Prövar aldrig behörighet vid utlämning. Den som anropar gör det först och läser posten ur registret, aldrig ur adressen.

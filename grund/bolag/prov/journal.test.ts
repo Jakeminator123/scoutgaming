@@ -30,8 +30,9 @@ const skriv = (pool: Databaspool, aktor: Aktor, rader: readonly Mer[]): Promise<
 const las = (v: Varld, aktor: Aktor, u: Partial<Urval> = {}) =>
   laser(v, (tx) => lasJournal(tx, aktor, { operatorId: A, urval: 'allt', ...u }));
 const AVTRYCK = '0f'.repeat(32);
-/** Orden från etapp 6, radens slag och alla deras fält, skrivna för hand: ett ord eller ett fält som ändras i listan fäller provet. */
+/** Orden med ett krav: person.erased och de från etapp 6. Radens slag och alla deras fält, skrivna för hand: ett ord eller ett fält som ändras i listan fäller provet. */
 const NYA: readonly (readonly [Handling, string, Readonly<Record<string, unknown>>])[] = [
+  ['person.erased', 'person', { jobbId: ID.spel.pausat }],
   ['scene.released', 'scene', { dealerId: ID.spel.pausat, version: 3, antal: 2 }],
   ['game.followed', 'game', { sceneId: ID.spel.pausat, sceneVersion: 3, version: 4 }],
   ['clip.withdrawn', 'clip', { dealerId: ID.spel.pausat, version: 1 }],
@@ -131,7 +132,7 @@ test('en aktör som inte är omläst, en länk med en annan handling och ett tra
 test('de nya orden tar sina fält med id:n, avtryck, tal och kända koder, oförändrade', async (t) => {
   const v = await varld(t);
   const { aktor } = await v.aktor('scout');
-  assert.deepEqual(JOURNALHANDLINGAR.slice(31), NYA.map(([handling]) => handling));
+  assert.deepEqual(JOURNALHANDLINGAR.slice(30), NYA.map(([handling]) => handling));
   await skriv(v.webb, aktor, NYA.flatMap((en) => [ny(en), ny(en, { id: AVTRYCK, detalj: {} })]));
   const av = { slag: 'scout', roll: 'admin', vy: 'chef' };
   assert.deepEqual(

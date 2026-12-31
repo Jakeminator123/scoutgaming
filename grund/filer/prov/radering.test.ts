@@ -5,11 +5,13 @@ import { type Databaspool, type Roll, transaktion } from '@scout/grund-databas';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, NU } from '@scout/prov-fixtur';
 import { lasFilerForPekare, lasScenensFiler } from '../pekare.ts';
-import { begarRadering, foraldralosa, kvarAttRadera, markeraRaderad, sistaTillstandForPerson, skrivGravsten } from '../radering.ts';
+import {
+  begarPersonensRadering, begarRadering, foraldralosa, kvarAttRadera, markeraDealerfiler, markeraRaderad, sistaTillstandForPerson, skrivGravsten,
+} from '../radering.ts';
 import { lasFil } from '../register.ts';
 import type { Tillstandsrad } from '../typer.ts';
 import { avtryck, bestall, efter, laggInUnderlag, medKod, MINUT, nyttId, pahittatLager, PERSON, SKAPARE, slutanrop } from './hjalp-register.ts';
-import { andrade, lagen, laggInFil, lasScen, nyBakgrund } from './hjalp-radering.ts';
+import { andrade, dealrarna, knyt, lagen, laggInFil, lasScen, lasScenMedStillbild, nyBakgrund, nyDockversion } from './hjalp-radering.ts';
 
 const NEKAD = { code: '42501' };
 const ANNAN_PERSON = nyttId(942);
@@ -20,11 +22,20 @@ const markera = (pool: Databaspool, id: string, nu: Date): Promise<boolean> => t
 const gravsten = (pool: Databaspool, tillstandId: string, nu: Date): Promise<boolean> =>
   transaktion(pool, (tx) => skrivGravsten(tx, { tillstandId, nu }));
 
-async function medUnderlag(t: TestContext): Promise<{ pool: Databaspool; studio: Databaspool }> {
+const begarForPerson = (pool: Databaspool, personId = PERSON): Promise<number> => transaktion(pool, (tx) => begarPersonensRadering(tx, { personId }));
+const sattLage = (pool: Databaspool, lage: string): Promise<unknown> =>
+  pool.query(`UPDATE studio.persons SET status = $2, erased_at = CASE $2 WHEN 'erased' THEN now() END WHERE id = $1`, [PERSON, lage]);
+/** Filerna och deras märken. */
+const marken = async (pool: Databaspool): Promise<Map<string, string | null>> =>
+  new Map((await pool.query<{ id: string; person_id: string | null }>('SELECT id, person_id FROM studio.assets')).rows.map((rad) => [rad.id, rad.person_id]));
+const marktaMed = async (pool: Databaspool, personId: string): Promise<string[]> =>
+  [...await marken(pool)].filter(([, person]) => person === personId).map(([id]) => id).sort();
+
+async function medUnderlag(t: TestContext): Promise<{ pool: Databaspool; studio: Databaspool; worker: Databaspool }> {
   const { pool, som } = await nyPglite(t);
   await laggInUnderlag(pool);
   await pool.query("INSERT INTO studio.persons (id, slug, label, created_by) VALUES ($1, 'person-942', 'Person 942', $2)", [ANNAN_PERSON, SKAPARE]);
-  return { pool, studio: som('studio') };
+  return { pool, studio: som('studio'), worker: som('dealerworker') };
 }
 
 /** Begäran nekas, och ingen fil i registret får en tid. */
@@ -171,7 +182,7 @@ test('en persons lista och sista tillstånd tar aldrig med någon annans', async
   const ingens = await laggInFil(studio, 914);
   const idn = async (personId?: string): Promise<string[]> =>
     (await kvarAttRadera(studio, personId === undefined ? {} : { personId })).map(({ id }) => id).sort();
-  // En tom lista är inget bevis: ingen har begärt filerna än, och en publik fil kan aldrig bära personens märke.
+  // En tom lista är inget bevis: ingen har begärt filerna än.
   assert.deepEqual(await idn(PERSON), []);
   assert.deepEqual(await lasFil(studio, egen.id), egen);
   await assert.rejects(laggInFil(studio, 915, { store: 'public', personId: PERSON }), medKod('nekad'));
@@ -191,6 +202,100 @@ test('en persons lista och sista tillstånd tar aldrig med någon annans', async
   assert.deepEqual(await sistaTillstandForPerson(studio, PERSON), efter(NU, MINUT + KVART));
   for (const gor of [() => idn('person-1'), () => sistaTillstandForPerson(studio, 'person-1')]) await assert.rejects(gor(), medKod('felformad'));
   assert.equal((await pool.query('SELECT 1 FROM studio.assets WHERE deleted_at IS NOT NULL')).rows.length, 0);
+});
+
+test('raderingen av en person begär alla dess filer, också de publika och de i låsta scener, och grannen är orörd', async (t) => {
+  const { pool, studio, worker } = await medUnderlag(t);
+  const [ett, tva] = await dealrarna(pool);
+  assert.ok(ett && tva);
+  // Personens egna: en fil som ingen rad pekar på, en skanning och en publik docka. Grannen har sin egen skanning.
+  const personer = { slag: 'personer', store: 'blob' } as const;
+  const egen = await laggInFil(studio, 911, { ...personer, personId: PERSON });
+  const skanning = await laggInFil(studio, 912, { ...personer, personId: PERSON });
+  await studio.query("INSERT INTO studio.person_inputs (person_id, kind, asset_id) VALUES ($1, 'scan', $2)", [PERSON, skanning.id]);
+  const publik = await laggInFil(studio, 913, { slag: 'dockor', store: 'public', contentType: 'model/gltf-binary' });
+  await nyDockversion(studio, ett.id, { play_desktop_asset_id: publik.id });
+  await laggInFil(studio, 914, { ...personer, personId: ANNAN_PERSON });
+  await laggInFil(studio, 915);
+  await knyt(studio, [ett.id], PERSON);
+  await knyt(studio, [tva.id], ANNAN_PERSON);
+  // Den låsta scenen hindrar studions vanliga borttagning.
+  for (const id of [ett.privata[1]!, ett.stillbild]) await nekas(pool, studio, [id], 'anvands', 'i en låst scen');
+
+  await sattLage(pool, 'erasing');
+  await pool.query("UPDATE studio.assets SET delete_requested_at = '2026-01-02' WHERE id = $1", [egen.id]);
+  const fore = await lagen(pool);
+  const nya = [...ett.privata, ett.stillbild, skanning.id, publik.id].sort();
+  assert.equal(await begarForPerson(worker), nya.length, 'den som redan var begärd räknas inte');
+  const sedan = await lagen(pool);
+  assert.deepEqual(andrade(fore, sedan).sort(), nya, 'den första tiden står kvar, och ingen annans fil är med');
+  assert.ok(nya.every((id) => sedan.get(id)?.begard && !sedan.get(id)?.borta));
+  assert.equal(await begarForPerson(worker), 0);
+  assert.deepEqual(andrade(sedan, await lagen(pool)), []);
+
+  // Listan har allt som är begärt, också det publika, tills var och en är markerad.
+  const kvar = async (personId: string): Promise<string[]> => (await kvarAttRadera(worker, { personId })).map(({ id }) => id).sort();
+  assert.deepEqual(await kvar(PERSON), [...nya, egen.id].sort());
+  assert.deepEqual((await kvarAttRadera(worker, { personId: PERSON })).filter(({ store }) => store === 'public').map(({ id }) => id).sort(), [ett.stillbild, publik.id].sort());
+  assert.deepEqual(await kvar(ANNAN_PERSON), []);
+  assert.equal(await markera(worker, publik.id, NU), true);
+  assert.deepEqual(await kvar(PERSON), [...nya, egen.id].filter((id) => id !== publik.id).sort());
+});
+
+test('bara filerna för en person som raderas går att begära: en aktiv, en raderad och en okänd person ändrar inget', async (t) => {
+  const { pool, studio, worker } = await medUnderlag(t);
+  await laggInFil(studio, 911, { slag: 'personer', personId: PERSON });
+  const fore = await lagen(pool);
+  await assert.rejects(begarForPerson(worker), medKod('ogiltigt'), 'aktiv');
+  await sattLage(pool, 'erasing');
+  await sattLage(pool, 'erased');
+  await assert.rejects(begarForPerson(worker), medKod('ogiltigt'), 'raderad');
+  await assert.rejects(begarForPerson(worker, 'person-1'), medKod('felformad'));
+  // Vyn har ingen rad för den som saknar filer.
+  for (const personId of [ANNAN_PERSON, nyttId(999)]) assert.equal(await begarForPerson(worker, personId), 0);
+  assert.deepEqual(andrade(fore, await lagen(pool)), []);
+});
+
+test('dealrarnas privata filer får personens märke, men aldrig stillbilden, en publik fil eller grannens', async (t) => {
+  const { pool, studio } = await medUnderlag(t);
+  const [ett, tva] = await dealrarna(pool);
+  assert.ok(ett && tva);
+  const [stillbild, original] = [await laggInFil(studio, 911, { slag: 'scener' }), await laggInFil(studio, 912, { slag: 'dockor', contentType: 'model/gltf-binary' })];
+  await lasScenMedStillbild(studio, 3, stillbild.id);
+  await nyDockversion(studio, ett.id, { source_asset_id: original.id });
+  const fore = await marken(pool);
+  assert.deepEqual([...new Set(fore.values())], [null]);
+
+  assert.equal(await transaktion(studio, (tx) => markeraDealerfiler(tx, { dealerIds: [], personId: PERSON })), 0);
+  assert.equal(await knyt(studio, [ett.id], PERSON), 6);
+  assert.deepEqual(await marktaMed(pool, PERSON), [...ett.privata, original.id].sort());
+  const { rows } = await pool.query('SELECT part FROM studio.dealer_files WHERE dealer_id = $1 AND asset_id = $2', [ett.id, stillbild.id]);
+  assert.deepEqual(rows, [{ part: 'still' }], 'den omärkta filen hör till dealern, men bara som stillbild');
+  assert.equal(await knyt(studio, [ett.id], PERSON), 0, 'en gång till märker inget');
+
+  // Två dealrar i ett anrop, där den ena är klar sedan förut.
+  assert.equal(await knyt(studio, [tva.id, ett.id], PERSON), 5);
+  assert.deepEqual(await marktaMed(pool, PERSON), [...ett.privata, ...tva.privata, original.id].sort());
+  // Sedan är också de omärkta med i raderingen, genom dealern.
+  await sattLage(pool, 'erasing');
+  assert.equal(await begarForPerson(studio), 14);
+  assert.ok((await lagen(pool)).get(stillbild.id)?.begard);
+});
+
+test('en märkning som inte följer dealerns person sparas inte', async (t) => {
+  const { pool, studio } = await medUnderlag(t);
+  const [ett, tva] = await dealrarna(pool);
+  assert.ok(ett && tva);
+  const markeraBara = (personId: string, ...dealerIds: string[]) => transaktion(studio, (tx) => markeraDealerfiler(tx, { dealerIds, personId }));
+  const FOLJER = { constraint: 'file_person_follows_dealer' };
+  await assert.rejects(markeraBara(PERSON, ett.id), FOLJER, 'dealern har ingen person');
+  // En annan persons dealer. Dess publika stillbild kan aldrig bära ett märke, och resten är redan den andras.
+  await knyt(studio, [tva.id], ANNAN_PERSON);
+  const fore = await marken(pool);
+  assert.equal(await markeraBara(PERSON, tva.id), 0);
+  await assert.rejects(markeraBara(PERSON, tva.id, ett.id), FOLJER);
+  for (const [dealer, person] of [['dealer-1', PERSON], [ett.id, 'person-1']] as const) await assert.rejects(markeraBara(person, dealer), medKod('felformad'));
+  assert.deepEqual(await marken(pool), fore);
 });
 
 test('en obegärd fil markeras aldrig som borta, och en begärd bara en gång', async (t) => {
@@ -306,6 +411,8 @@ test('scenens filer är just den versionens, och en läsande transaktion nekas �
   const rad = await bestall(studio, 'bild', NU);
   for (const [vad, gor] of Object.entries({
     begarRadering: () => transaktion(studio, (tx) => begarRadering(tx, { ids: [] }), { lage: 'las' }),
+    begarPersonensRadering: () => transaktion(studio, (tx) => begarPersonensRadering(tx, { personId: PERSON }), { lage: 'las' }),
+    markeraDealerfiler: () => transaktion(studio, (tx) => markeraDealerfiler(tx, { dealerIds: [], personId: PERSON }), { lage: 'las' }),
     markeraRaderad: () => transaktion(studio, (tx) => markeraRaderad(tx, fil.id, NU), { lage: 'las' }),
     skrivGravsten: () => transaktion(studio, (tx) => skrivGravsten(tx, { tillstandId: rad.id, nu: NU }), { lage: 'las' }),
     lasScenensFiler: () => transaktion(studio, (tx) => lasScenensFiler(tx, { sceneId: ID.scener.scen1, version: 99 }), { lage: 'las' }),
@@ -314,22 +421,30 @@ test('scenens filer är just den versionens, och en läsande transaktion nekas �
   }
 });
 
-test('bara studion begär bort. Dealerworkern tar resten, och webben, spelservern och läsrollen ingenting', async (t) => {
+test('studion begär bort en fil och märker dealerns, dealerworkern begär bort en person, och webben, spelservern och läsrollen gör ingenting', async (t) => {
   const db = await nyProvdatabas(t);
   await laggInUnderlag(db.admin);
+  await db.admin.query("INSERT INTO studio.persons (id, slug, label, created_by) VALUES ($1, 'person-942', 'Person 942', $2)", [ANNAN_PERSON, SKAPARE]);
   const [studio, worker] = [db.som('studio'), db.som('dealerworker')];
   const fil = await laggInFil(studio, 911);
   const avbruten = await bestall(studio, 'skanning', NU, { slag: 'personer', personId: PERSON });
   const sent = efter(NU, 60 * MINUT);
 
+  const [dealer] = await dealrarna(db.admin);
+  assert.ok(dealer);
+  await knyt(studio, [dealer.id], ANNAN_PERSON);
+  await studio.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [ANNAN_PERSON]);
+
   const fore = await lagen(db.admin);
   for (const roll of ['webb', 'spelserver', 'lasning', 'dealerworker'] satisfies Roll[]) {
     await assert.rejects(begar(db.som(roll), fil.id), NEKAD, roll);
+    await assert.rejects(transaktion(db.som(roll), (tx) => markeraDealerfiler(tx, { dealerIds: [dealer.id], personId: ANNAN_PERSON })), NEKAD, roll);
   }
   for (const roll of ['webb', 'spelserver', 'lasning'] satisfies Roll[]) {
     const pool = db.som(roll);
     for (const [vad, gor] of Object.entries({
       kvarAttRadera: () => kvarAttRadera(pool),
+      begarPersonensRadering: () => begarForPerson(pool, ANNAN_PERSON),
       markeraRaderad: () => markera(pool, fil.id, sent),
       sistaTillstandForPerson: () => sistaTillstandForPerson(pool, PERSON),
       foraldralosa: () => foraldralosa(pool, { fore: sent }),
@@ -348,4 +463,10 @@ test('bara studion begär bort. Dealerworkern tar resten, och webben, spelserver
   assert.deepEqual((await kvarAttRadera(worker)).map(({ id }) => id).sort(), [fil.id, avbruten.id].sort());
   for (const id of [fil.id, avbruten.id]) assert.equal(await markera(worker, id, sent), true);
   assert.deepEqual(await kvarAttRadera(worker), []);
+
+  assert.equal(await begarForPerson(worker, ANNAN_PERSON), 6);
+  const kvar = await kvarAttRadera(worker, { personId: ANNAN_PERSON });
+  assert.deepEqual(kvar.map(({ id }) => id).sort(), [...dealer.privata, dealer.stillbild].sort());
+  for (const { id } of kvar) assert.equal(await markera(worker, id, sent), true);
+  assert.deepEqual(await kvarAttRadera(worker, { personId: ANNAN_PERSON }), []);
 });
