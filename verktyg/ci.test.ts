@@ -308,8 +308,9 @@ test('allt som styr proven själva ger alla jobb, och det gör också ett nytt p
   for (const fil of ['nytt/paket/index.ts', 'grund/nytt/index.ts', '.github/actions/ny/action.yml']) assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
 });
 
+// Webben står inte här: prov/hand/historiken.test.ts läser dess historik mot en databas, så webben ger databasjobb.
 test('det som bara syns ger inga databasjobb, och planer och kvitton ger bara kod', () => {
-  for (const fil of ['visning/scen3d/index.ts', 'ytor/webb/package.json', 'ytor/studio/package.json']) {
+  for (const fil of ['visning/scen3d/index.ts', 'ytor/studio/package.json']) {
     assert.ok(repot.finns.has(fil), fil);
     const { jobb } = valjJobb(repot, ['nystart/PLAN.md', fil]);
     assert.ok(jobb.length > 1 && !jobb.some((id) => id.startsWith('databas-')), `${fil}: ${jobb.join()}`);
