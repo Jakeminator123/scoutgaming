@@ -52,22 +52,28 @@ export type Scenval = {
   readonly rattighet: Rattighet;
 };
 
+/** En av bolagets scener med en dealer, i den version som är valet. `form` är bordets form, och `forval` scenens egna delar. */
+export type Dealerscen = {
+  readonly sceneId: string;
+  readonly version: number;
+  readonly form: string;
+  readonly forval: { readonly bakgrund: string; readonly bord: string };
+};
+
 /**
- * `id` är dealerns, eller scenens när den saknar dealer. `sceneId` är den scen bolaget fick först med dealern, och `scener`
- * är alla bolagets scener med den, `sceneId` först. `form` är bordets form i den första scenen. `bild` är stillbilden ur den
+ * `id` är dealerns, eller scenens när den saknar dealer. `sceneId`, `version`, `form` och `forval` är den scens som bolaget fick
+ * först med dealern. `scener` är alla bolagets scener med den, och `perScen` är samma scener med sina egna uppgifter, båda i den
+ * ordning bolaget fick dem. Ingen av dem är prövad: `provaScen` säger om en scen får läggas ut. `bild` är stillbilden ur den
  * första av scenerna som har en.
  */
-export type Dealerval = {
+export type Dealerval = Dealerscen & {
   readonly id: string;
   readonly namn: string;
   readonly slag: Dealerslag;
   readonly bild: string | null;
   readonly rattighet: Rattighet;
-  readonly sceneId: string;
-  readonly version: number;
   readonly scener: readonly string[];
-  readonly form: string;
-  readonly forval: { readonly bakgrund: string; readonly bord: string };
+  readonly perScen: readonly Dealerscen[];
 };
 
 /** `bild` är telefonens bild om den finns. Den är null för färg och studio, som ritas ur `visning`. */
