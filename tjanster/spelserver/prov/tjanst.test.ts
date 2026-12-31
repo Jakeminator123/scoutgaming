@@ -38,7 +38,7 @@ function rigg(t: TestContext, val: Ingrepp = {}) {
   const logg: Falt[] = [];
   const pool = sparradPool();
   const kanal = latsadKanal({ pool });
-  const halsa = { lage: 'stopped' as 'stopped' | 'running', failed: false, senasteFel: null as unknown };
+  const halsa = { lage: 'stopped' as 'stopped' | 'running', failed: false, senasteFel: null as unknown, varvSedan: null as number | null };
   let korningsval: Korningsval | undefined;
   let kanalportar: Parameters<Kanaldelar['skapaBordskanal']>[0] | undefined;
   let anslutningsportar: Parameters<Kanaldelar['skapaAnslutning']>[0] | undefined;
@@ -346,6 +346,27 @@ test('hälsan har fyra fält, och en klocka som har fallit stänger antagningen 
   await assert.rejects(h.kommando(), STANGT);
   await assert.rejects(h.handslag(), STANGT);
   assert.equal(h.antal('provaBindning'), 0);
+  h.halsa.failed = false;
+  assert.equal(h.tjanst.halsa().klar, true);
+  await h.kommando();
+});
+
+test('ett varv som hänger stänger antagningen innan klockan har fallit, och den öppnas när varvet är klart', async (t) => {
+  const h = rigg(t);
+  await h.tjanst.starta();
+  // Varvet väntar på ett svar från databasen. Det har varken lyckats eller fallit, och ingen loggrad är skriven.
+  h.halsa.varvSedan = START - 9_999;
+  assert.equal(h.tjanst.halsa().klar, true, 'ett varv får ta sin tid');
+  await h.kommando();
+  h.halsa.varvSedan = START - 10_000;
+  assert.deepEqual(h.tjanst.halsa(), { lever: true, klar: false, commit: COMMIT, coreSha: KARNA });
+  await assert.rejects(h.kommando(), STANGT);
+  await assert.rejects(h.handslag(), STANGT);
+  assert.deepEqual([h.antal('provaBindning'), h.antal('korning.kommando')], [1, 1], 'inget nytt nådde databasen');
+
+  // Poolens svarMs bryter frågan, och varvet faller. Antagningen är stängd tills ett varv har lyckats.
+  Object.assign(h.halsa, { varvSedan: null, failed: true });
+  assert.equal(h.tjanst.halsa().klar, false);
   h.halsa.failed = false;
   assert.equal(h.tjanst.halsa().klar, true);
   await h.kommando();

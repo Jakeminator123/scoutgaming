@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { type Installning, provaGranser } from './granser.ts';
+import { type Installning, provaGranser, spelservernNar } from './granser.ts';
 
 // Körs proven från en Git-hook pekar GIT_DIR på det riktiga repot, också för det tillfälliga repot nedan.
 for (const namn of Object.keys(process.env)) if (namn.startsWith('GIT_')) delete process.env[namn];
@@ -67,8 +67,8 @@ const HELT: Filer = {
   'nystart/skript.mjs': "import '../grund/planbok/saldo.ts';\n",
 };
 
-/** Brotten i det hela trädet med några filer tillagda, som [regel, fil, rad]. Med baklanges läses filerna i omvänd ordning. */
-function brott(filer: Filer, installning = INSTALLNING, baklanges = false): { platser: [number, string, number][]; text: string } {
+/** Det hela trädet med några filer tillagda, i en tillfällig mapp. Med baklanges ges filerna i omvänd ordning. */
+function iTrad<T>(filer: Filer, kor: (rot: string, ordning: string[]) => T, baklanges = false): T {
   const rot = mkdtempSync(join(tmpdir(), 'granser-'));
   try {
     const alla = { ...HELT, ...filer };
@@ -76,12 +76,16 @@ function brott(filer: Filer, installning = INSTALLNING, baklanges = false): { pl
       mkdirSync(join(rot, dirname(fil)), { recursive: true });
       writeFileSync(join(rot, fil), innehall);
     }
-    const ordning = baklanges ? Object.keys(alla).reverse() : Object.keys(alla);
-    const svar = provaGranser(rot, installning, ordning);
-    return { platser: svar.map((b) => [b.regel, b.fil, b.rad]), text: svar.map((b) => b.text).join('\n') };
+    return kor(rot, baklanges ? Object.keys(alla).reverse() : Object.keys(alla));
   } finally {
     rmSync(rot, { recursive: true, force: true });
   }
+}
+
+/** Brotten i det hela trädet med några filer tillagda, som [regel, fil, rad]. */
+function brott(filer: Filer, installning = INSTALLNING, baklanges = false): { platser: [number, string, number][]; text: string } {
+  const svar = iTrad(filer, (rot, ordning) => provaGranser(rot, installning, ordning), baklanges);
+  return { platser: svar.map((b) => [b.regel, b.fil, b.rad]), text: svar.map((b) => b.text).join('\n') };
 }
 
 /** Kräver exakt ett brott, på rätt plats. */
@@ -728,6 +732,49 @@ test('regel 8: spelservern når varken visning eller innehall, inte ens för en 
   const filer = { ...spel, [mellan]: "import type { MATT } from '@scout/innehall-bord/matt';\nexport type Matt = typeof MATT;\n" };
   inga(filer);
   ettBrott({ ...filer, 'tjanster/spelserver/a.ts': "export type { Matt } from '@scout/spel-blackjack/spelbord/mellan';\n" }, 8, mellan, 1, /dras in av tjanster\/spelserver\/a\.ts/);
+});
+
+// Kedjan i regel 8 är också listan som verktyg/avbild.test.ts jämför med Dockerfilen.
+const SERVERNS_KEDJA = [
+  'grund/databas/pool.ts', 'grund/planbok/saldo.ts', 'grund/slump/kvitto.ts', 'spel/blackjack/karna/regler.ts', 'spel/blackjack/kontrakt/lage.ts',
+  'spel/blackjack/spelbord/koordinator.ts', 'tjanster/spelserver/start.ts',
+];
+
+test('spelservernNar: serverns egna filer och allt de drar in, också för en typ, men inga prov och inget annat', () => {
+  // saldo.ts och lage.ts nås bara genom import type. Klienten, visningen, innehållet, sidorna och slumpens källa nås inte.
+  for (const baklanges of [false, true]) assert.deepEqual(iTrad({}, (rot, ordning) => spelservernNar(rot, INSTALLNING, ordning), baklanges), SERVERNS_KEDJA);
+  const med = iTrad({
+    'tjanster/spelserver/kanal/tjanst.ts': "import { kasta } from '@scout/grund-slump/kalla';\nimport './lokal.ts';\nexport const a = kasta;\n",
+    'tjanster/spelserver/kanal/lokal.ts': 'export {};\n',
+    'tjanster/spelserver/oanvand.ts': 'export {};\n',
+    // Ett prov är ingen start, och det ett prov drar in följer inte med.
+    'tjanster/spelserver/prov/starta.ts': "import '@scout/prov-fixtur/scen';\nimport '../bara-i-prov.ts';\n",
+    'tjanster/spelserver/kanal/tjanst.test.ts': "import '@scout/prov-fixtur/scen';\n",
+    'spel/blackjack/spelbord/oanvand.ts': 'export {};\n',
+  }, (rot, ordning) => spelservernNar(rot, INSTALLNING, ordning));
+  const nya = ['grund/slump/kalla.ts', 'tjanster/spelserver/kanal/lokal.ts', 'tjanster/spelserver/kanal/tjanst.ts', 'tjanster/spelserver/oanvand.ts'];
+  assert.deepEqual(med, [...SERVERNS_KEDJA, ...nya].sort());
+});
+
+test('spelservernNar: kedjan stannar vid det som regel 8 förbjuder', () => {
+  const filer = {
+    ...paket('tjanster/spelserver', ['spel/blackjack', 'grund/planbok', 'visning/scen3d']),
+    'tjanster/spelserver/fel.ts': "import { rita } from '@scout/visning-scen3d/rita';\nexport const a = rita;\n",
+  };
+  assert.ok(brott(filer).platser.some(([regel]) => regel === 8));
+  // Varken visningen eller innehållet den drar in står i listan. Brottet fälls av regel 8, inte av en tyst kopia till avbilden.
+  assert.deepEqual(iTrad(filer, (rot, ordning) => spelservernNar(rot, INSTALLNING, ordning)), [...SERVERNS_KEDJA, 'tjanster/spelserver/fel.ts'].sort());
+});
+
+test('spelservernNar: i repot når spelservern sin start, kärnan och pengarna, men inget prov och inget ur visning, innehall eller ytor', () => {
+  const nar = spelservernNar(ROT, RIKTIG);
+  for (const fil of ['tjanster/spelserver/start.ts', 'tjanster/spelserver/rutter.ts', 'grund/planbok/index.ts', 'grund/databas/pool.ts', 'grund/slump/kalla.ts']) {
+    assert.ok(nar.includes(fil), fil);
+  }
+  assert.ok(nar.some((fil) => fil.startsWith('spel/blackjack/karna/')) && nar.some((fil) => fil.startsWith('spel/blackjack/spelbord/')));
+  assert.deepEqual(nar.filter((fil) => /^(?:visning|innehall|ytor|prov|verktyg|nystart)\/|\/prov\/|\/klient\/|\.test\.ts$/.test(fil)), []);
+  assert.deepEqual(nar, nar.toSorted());
+  assert.equal(new Set(nar).size, nar.length);
 });
 
 test('regel 9: syskon läser inte varandra utan en rad i granser.json', () => {

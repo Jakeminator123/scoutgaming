@@ -1,6 +1,6 @@
 // De fyra vägarna över HTTP. Varje rad är skapad med skyddad() eller oppen(). Uppgraderingen går genom kanal/anslutning.ts.
 import { oppen, skyddad } from '@scout/grund-konton/kanal';
-import { svaraKommando } from './kanal/kommando.ts';
+import { kommandokanal, svaraKommando } from './kanal/kommando.ts';
 import { svaraSkobevis } from './skobevis.ts';
 import { speltyp } from './spellista.ts';
 import type { Kanaltjanst, Rutt } from './typer.ts';
@@ -24,7 +24,8 @@ export function rutter(tjanst: Kanaltjanst): readonly Rutt[] {
         return Response.json({ schemaVersion: 1, commitSha: commit, coreSha }, { status: commit === null ? 503 : 200 });
       }),
     },
-    { slag: 'kommando', verk: skyddad(kanal, { yta: 'player' }, svaraKommando(tjanst, felkoder)) },
+    // Varje svar till spelaren har en kod ur kontraktet, också när sessionen inte gick att läsa.
+    { slag: 'kommando', verk: skyddad(kommandokanal(kanal), { yta: 'player' }, svaraKommando(tjanst, felkoder)) },
     { slag: 'skobevis', verk: skyddad(kanal, { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }, svaraSkobevis(tjanst)) },
   ];
 }

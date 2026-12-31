@@ -14,6 +14,7 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 | `avstangning.ts` | Ordningen vid stopp |
 | `logg.ts`, `karnsumma.ts` | De tillåtna loggraderna och koden för ett okänt fel, och summan över filerna som avgör spelet |
 | `typer.ts` | Typerna som filerna delar |
+| `Dockerfile` | Avbilden som värden bygger och kör, se [Avbilden](#avbilden) |
 | `kanal/tilltrade.ts` | `provaBindning`, den enda prövningen av tillträdet, och `behorig` under låsen |
 | `kanal/kommando.ts`, `kanal/http.ts` | Kommandots kropp och felkoder, och vägen mellan Nodes anrop och `Request` |
 | `kanal/anslutning.ts`, `kanal/bordskanal.ts` | Handslaget med sina tak, och vilka som lyssnar på ett bord |
@@ -46,6 +47,25 @@ Vid stopp:
 
 Tillsammans ryms det i värdens 90 sekunder. Slutkoden är 0 när allt hann klart, annars 1. Loggraden `stopp` säger vilket steg som fastnade. Ett fel som ingen fångar ger `Spelservern föll. <kod>` och koden 1. Har felet ingen kod står namnet på dess typ, aldrig dess text: den kan bära en spelare eller ett belopp.
 
+## Avbilden
+
+```
+docker build --file tjanster/spelserver/Dockerfile --build-arg SPELSERVER_COMMIT=<40 hex> .
+```
+
+Kontexten är repots rot, där `.dockerignore` ligger. Avbilden startar med `node start.ts` i den här mappen, som användaren `node`.
+
+- Node är versionen i `engines` i rotens `package.json`, låst med tagg och summa.
+- Beroendena installeras ur rotens låsfil med `npm ci` för den här arbetsytan, utan utvecklingsberoenden och utan skript.
+- Bara paketen som spelservern når kopieras in, på samma plats som i repot: `karnsumma.ts` läser kärnans mappar därifrån. Proven och speltypens klient tas bort av `.dockerignore`.
+- Avbilden sätter `NODE_ENV` till `production`, annars lyssnar servern på 127.0.0.1 inne i containern. Då krävs också `SPELSERVER_DATABAS_VARD` och `SPELSERVER_DATABAS_NAMN`.
+- `SPELSERVER_COMMIT` är ett byggargument och blir en miljövariabel i avbilden. Utan argumentet är den tom, och då gäller värdens `RENDER_GIT_COMMIT`. Inget annat är ett byggargument, så ingen hemlighet hamnar i avbilden.
+- Avbilden har varken FFmpeg, prov eller något ur `ytor/`, `visning/` och `innehall/`.
+- Hälsofrågan är `GET /halsa` med spelserverns värd i `host`, den som står i `SPELSERVER_ADRESS`. En annan värd får 421.
+- Värden stoppar med `SIGTERM` och ska vänta 90 sekunder, se stoppet ovan.
+
+Ett nytt beroende till ett paket i repot behöver två rader `COPY` i Dockerfilen. [verktyg/avbild.test.ts](../../verktyg/LAS-MIG.md#avbilden-för-spelservern) säger vilka, och jobbet `spelserver` i CI bygger avbilden och startar den mot en provdatabas.
+
 ## Miljön
 
 Bara `start.ts` läser miljön. En tom text räknas som osatt.
@@ -65,7 +85,7 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 
 | Väg | För | Svar |
 |---|---|---|
-| `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
+| `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit eller hänger, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
 | `GET` och `HEAD /version` | Alla | `{ schemaVersion: 1, commitSha, coreSha }`. 503 utan commit |
 | `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
 | `GET /api/shared-room/<bord>/skobevis?sko=<sko>` | Scouts chef med `skobevis.lasa` | Skons bevis |
@@ -74,6 +94,11 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
 
 Har bordens klocka fallit nekas nya kommandon med 503 `inte_igang` och nya anslutningar med 503. Den som redan är inne står kvar: läget läses, tillträdet prövas och närvaron räknas, så att ingen förlorar sin plats på ett avbrott hos servern. Ett försök till och sedan 1011 gäller bara när läsningen själv faller.
+
+Klockan räknas som fallen också när ett varv har pågått i 10 sekunder: då väntar det på databasen, och ingen runda avräknas. Den är igång igen när ett varv har lyckats.
+
+- **Poolen väntar högst 18 sekunder på ett svar,** `LANGSTA_SVAR_MS` i `start.ts`. Det är längre än serverns egna gränser, 15 sekunder för en sats och 5 för ett lås, så en frisk fråga bryts aldrig härifrån. Tystnar nätet utan att anslutningen bryts faller varvet i stället för att vänta för alltid, som ett driftfel.
+- **Varje svar på ett kommando har en kod ur kontraktet.** Går sessionen inte att läsa, till exempel för att raden är låst, är svaret 503 `bordet_otillgangligt`, aldrig lagringens 423 eller 409.
 
 `coreSha` är summan över filerna som avgör spelet: kärnan, kontraktet, spelbordet, slumpen, plånboken, transaktionen i `grund/databas` och spelversionen i `grund/publicering`. Listan står i `karnsumma.ts`.
 

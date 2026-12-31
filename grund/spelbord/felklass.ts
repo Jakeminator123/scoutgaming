@@ -9,9 +9,9 @@ const DRIFT = /^(08|28|3D|3F|42|53|57P|58|XX)/;
 /** Låsväntan, satsens tid, krock mellan transaktioner och dödläge. De säger inget om bordet. */
 const TRANGSEL = new Set(['55P03', '57014', '40001', '40P01']);
 const NATKODER = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH']);
-/** Drivrutinens fel utan kod. */
+/** Drivrutinens fel utan kod. Det sista kommer när poolens svarMs går ut: svaret på en fråga kom aldrig. */
 const TEXTER =
-  /connection terminated|connection (?:is )?closed|client was closed|client has encountered a connection error|timeout exceeded when trying to connect|cannot use a pool after calling end/i;
+  /connection terminated|connection (?:is )?closed|client was closed|client has encountered a connection error|timeout exceeded when trying to connect|cannot use a pool after calling end|query read timeout/i;
 /** Ett Lagringsfel utan sin SQLSTATE räknas som den här koden. De som saknas hör till bordet. */
 const LAGRING: Partial<Record<Lagringskod, string>> = {
   upptaget: '55P03',

@@ -2,16 +2,15 @@
 // Siffran före varje fall är raden i det gamla provet, test/rooms/shared-room-command.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Lagringsfel } from '@scout/grund-databas';
+import { type Databaspool, Lagringsfel } from '@scout/grund-databas';
 import { KontoFel } from '@scout/grund-konton';
-import { skyddad } from '@scout/grund-konton/kanal';
 import { BordskorningsFel, TableError } from '@scout/grund-spelbord';
-import { FELKODER, INTERNA_KODER, type Kommandosvar, type Stangningsskal, tolkaKommando } from '@scout/spel-blackjack/kontrakt/kommandon';
+import { type Felkod, FELKODER, INTERNA_KODER, type Kommandosvar, type Stangningsskal, tolkaKommando } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { KontraktFel } from '@scout/spel-blackjack/kontrakt/lage';
-import { svaraKommando } from '../kanal/kommando.ts';
 import { TilltradeFel } from '../kanal/tilltrade.ts';
+import { rutter } from '../rutter.ts';
 import type { Kanaltjanst } from '../typer.ts';
-import { BORD, KOMMANDOVAG, latsadKanal, MOTOR, NYCKEL, PUBLIK, sessionspool, spelaren, tvattade, varv } from './hjalp.ts';
+import { BORD, KOMMANDOVAG, latsadKanal, latsadKanaltjanst, MOTOR, NYCKEL, PUBLIK, sessionspool, spelaren, tvattade, varv } from './hjalp.ts';
 
 const STORST = 16_384;
 const KAKA = `__Host-spelare=${NYCKEL}`;
@@ -35,16 +34,17 @@ function begaran({ vag = PUBLIK + KOMMANDOVAG, metod = 'POST', huvuden = {}, uta
 }
 
 type Anrop = { kontoId: string; bordId: string; kropp: unknown; avbryt: AbortSignal };
-/** Rutten som rutter.ts bygger den. */
-function rutten(kommando: Kanaltjanst['kommando'] = async () => svaret(), ursprung = PUBLIK) {
+/** Rutten ur rutter.ts, med en låtsad tjänst bakom. */
+function rutten(kommando: Kanaltjanst['kommando'] = async () => svaret(), ursprung = PUBLIK, pool: Databaspool = sessionspool()) {
   const anrop: Anrop[] = [];
   const rader: string[] = [];
-  const verk = skyddad(latsadKanal({ pool: sessionspool(), ursprung, logg: (text) => rader.push(text) }), { yta: 'player' }, svaraKommando({
+  const { verk } = rutter(latsadKanaltjanst({
+    kanal: latsadKanal({ pool, ursprung, logg: (text) => rader.push(text) }),
     async kommando(aktor, bordId, kropp, avbryt) {
       anrop.push({ kontoId: aktor.kontoId, bordId, kropp, avbryt });
       return kommando(aktor, bordId, kropp, avbryt);
     },
-  }, FELKODER));
+  })).find(({ slag }) => slag === 'kommando')!;
   return { verk, anrop, rader };
 }
 
@@ -329,6 +329,41 @@ test('kontonas fel och tillträdets nej har samma status som speltypens tabell',
   ]);
   for (const [kod, kontots, tabellens] of gemensamma) assert.equal(tabellens, kontots, kod);
   for (const skal of ['nekad', 'spelet_stangt', 'spelaren_stangd'] satisfies Stangningsskal[]) assert.equal(new TilltradeFel(skal).status, FELKODER[skal]);
+});
+
+// Kontonas skyddad läser sessionen före kommandot. Dess egna koder för ett databasfel, som 423 upptaget för en låst rad
+// och 409 konflikt för en krock, står inte i kontraktet.
+test('ett databasfel när sessionen läses är 503 med en kod ur kontraktet, och ett vanligt nej är oförändrat', async () => {
+  const kodat = (code: string): Error => Object.assign(new Error('SELECT hemligt FROM identity.sessions'), { code });
+  /** Statusen är kontraktets egen för koden. */
+  const urKontraktet = async (svar: Response, status: number, kod: Felkod): Promise<void> => {
+    assert.equal(FELKODER[kod], status, kod);
+    await nekas(svar, status, kod);
+  };
+  // Låst rad, krock, dödläge, dubblett, fel form, saknad tabell, avstängd databas, bruten anslutning och ett svar som uteblev.
+  const fel = [
+    ...['55P03', '40001', '40P01', '23505', '22P02', '42P01', '57P01', 'ECONNRESET'].map(kodat), new Error('Query read timeout'),
+  ];
+  for (const ett of fel) {
+    const namn = (ett as { code?: string }).code ?? ett.message;
+    const { verk, anrop, rader } = rutten(undefined, PUBLIK, { ...sessionspool(), query: () => Promise.reject(ett) });
+    await urKontraktet(await verk(begaran()), 503, 'bordet_otillgangligt');
+    assert.deepEqual(anrop, [], `${namn}: kommandot når aldrig tjänsten`);
+    assert.equal(rader.length, 1, `${namn}: felet är vårt eget och loggas`);
+    const rad = JSON.parse(rader[0]!) as { kod: string; orsak: { kod: string } | null };
+    assert.deepEqual([rad.kod, rad.orsak?.kod ?? null], ['bordet_otillgangligt', (ett as { code?: string }).code ?? null], namn);
+    assert.equal(rader[0]!.includes('hemligt'), false, namn);
+  }
+
+  // Ett nej som inte är databasens går igenom som förut, och loggas inte.
+  const utan = rutten();
+  await urKontraktet(await utan.verk(begaran({ utan: ['cookie'] })), 401, 'ej_inloggad');
+  await urKontraktet(await utan.verk(begaran({ huvuden: { cookie: `__Host-spelare=${'d'.repeat(64)}` } })), 401, 'ej_inloggad');
+  await urKontraktet(await utan.verk(begaran({ utan: ['origin'] })), 403, 'nekad');
+  assert.deepEqual([utan.anrop, utan.rader], [[], []]);
+  const bordets = rutten(async () => { throw new TableError('BETTING_CLOSED', 'hemligt'); });
+  await urKontraktet(await bordets.verk(begaran()), 409, 'BETTING_CLOSED');
+  assert.deepEqual([bordets.anrop.length, bordets.rader], [1, []]);
 });
 
 test('ett internt fel ger en loggrad som säger var, aldrig vem eller hur mycket', async () => {
