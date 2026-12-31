@@ -28,8 +28,8 @@ const VYER = ['studio.dealer_files', 'studio.locked_scene_assets', 'studio.perso
 const TABELLER = Object.keys(GRANSER.tabeller).filter((ett) => !VYER.includes(ett)).sort();
 
 /**
- * Fasta tabeller, och de kolumner som ändå får ändras. Journalen och filmdealerns klipp har en egen spärr, som släpper just
- * det som raderingen av en person tömmer. Den provas i schema-person.test.ts.
+ * Fasta tabeller, och de kolumner som ändå får ändras. Journalen, filmdealerns klipp och schemats rader har en egen spärr, som
+ * släpper just det som raderingen av en person tömmer. Den provas i schema-person.test.ts och schema-klippval.test.ts.
  */
 const FASTA: Readonly<Record<string, readonly string[]>> = {
   'identity.journal': [],
@@ -155,7 +155,10 @@ test('fasta tabeller nekar ändring, radering och tömning', async (t) => {
   assert.deepEqual(vaktade.sort(), Object.keys(FASTA).sort(), 'Listan i provet är inte densamma som i databasen.');
   const egna = await namn(pool, `SELECT tgrelid::regclass || ' ' || tgfoid::regproc AS namn FROM pg_trigger
     WHERE tgname = 'append_only' AND tgfoid <> 'ops.append_only'::regproc`);
-  assert.deepEqual(egna.sort(), ['identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.film_dealer_clip_is_fixed']);
+  assert.deepEqual(egna.sort(), [
+    'identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.film_dealer_clip_is_fixed',
+    'studio.motion_schedule_items studio.frozen_texts_are_fixed',
+  ]);
 
   for (const [tabell, undantag] of Object.entries(FASTA)) {
     const fore = await las(pool, `SELECT * FROM ${tabell}`);
@@ -212,6 +215,8 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   backgrounds_asset_id_fkey: FILRAD,
   backgrounds_mobile_asset_id_fkey: FILRAD,
   backgrounds_replaces_id_fkey: ALDRIG_RADERAD,
+  clip_choices_removed_by_fkey: ALDRIG_RADERAD,
+  clip_choices_withdrawn_by_fkey: ALDRIG_RADERAD,
   dealer_version_checks_checked_by_fkey: ALDRIG_RADERAD,
   dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',
   dealer_versions_play_desktop_asset_id_fkey: FILRAD,

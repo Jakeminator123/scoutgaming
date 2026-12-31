@@ -29,6 +29,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, beställningen | 061 |
 | Etapp 6, personen | 062 |
 | Etapp 6, en justerad rörelse | 063 |
+| Etapp 6, klippval | 064 |
 | Etapp 6, raderingens spärr | 066 |
 | Etapp 6, dealerns filslag | 067 |
 
@@ -66,7 +67,15 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - `studio.erase_person` avslutar raderingen av en person, och bara `dealerworker` får köra den. Första anropet pausar spelen. Är en fil, ett tillstånd, ett köp, ett jobb eller en arbetares mapp kvar svarar den med antalen och tömmer inget. Den kastar `40001` när ett nytt bolag har kommit till: ta om hela transaktionen. Jobbet ska pågå, så `klart` i `grund/jobb` anropas efter den i samma transaktion, inte före.
 - Raderna ligger kvar efter en radering, med neutrala namn. En scen vars senaste version visar personen, eller vars utkast nämner dealern, töms och pensioneras. En scen som har bytt till en annan dealer byter bara namn.
 - Det tömda är fast (`erased_is_final`): namnet på personen, dealern, rörelsen och scenen, anmärkningarna och dealerns läge. En tömd scen har `erased_at` och ändras aldrig.
-- Två fasta tabeller släpper var sin fri text till raderingen: `description` i `studio.film_dealer_clips` får bli tom, och `namn` och `adress` får tas bort ur journalens rader om ett spels namn och adress. Ingen roll har rätten.
+- Tre fasta tabeller släpper sin fria text till raderingen: `description` i `studio.film_dealer_clips` får bli tom, `description`, `mood` och `suffix` i `studio.motion_schedule_items` likaså (`frozen_texts_are_fixed`), och `namn` och `adress` får tas bort ur journalens rader om ett spels namn och adress. Ingen roll har rätten.
+- **`mood` och `suffix` i `studio.film_dealer_clips` ligger kvar efter en radering.** Spärren ur `062` släpper bara `description`. Den som skriver dem tar dem ur en fast lista, aldrig fri text.
+- `studio.clip_cards` (`064`) är ägarens direktiv till ett klippkort, och `studio.clip_choices` är valet för ett klipp: en rörelses version eller ett filmklipp. Ett tomt mål är lika med ett annat tomt mål.
+- Ett kort har högst ett förval (`clip_choices_one_default`), också bland vilande och tillbakadragna. Den som byter förval ändrar det gamla först.
+- Ett raderat klippval är fast och bär ingen fri text. Den som raderar tömmer `description`, `mood` och `suffix` i samma ändring. Raden ligger kvar som minne av avtrycket.
+- Texterna i korten, valen och dealerns eget schema töms av utlösaren `person_texts_erased` på `studio.persons`, när `erase_person` sätter läget `erased`. Dealerns eget schema har dealerns id. Ett schema med ett annat id töms aldrig, och schemats `label` är fast: skriv aldrig ett namn där.
+- En ny version eller rad i dealerns eget schema kräver en aktiv person, som korten och valen (`only_active_person`, genom `studio.schedule_only_active_person`).
+- Ett klippval för en rörelse följer samma regel som en bakning (`motion_copy_follows_dealer`): rörelsen är paketets, eller hör till en dealer med samma person.
+- `publish.older_versions_in_use` säger vilka äldre spelversioner som ett bord eller en oavgjord runda använder. Bara `studio` kör den, och svaret är bara spel och version. Ett stilla bord räknas så länge det står kvar i sin gamla version. Det byter först när ett nytt insatsfönster öppnas.
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
@@ -80,7 +89,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla.
 3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
-5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, och skriv kolumnen i `prov/raderingslista.ts`.
+5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, och skriv kolumnen i `prov/raderingslista.ts`. Fri text kan också tömmas av en utlösare på `studio.persons`, som i `064`. Då behöver funktionen inte ersättas.
 6. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
 
 En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `matris.ts`. Det är ett beslut som först står i målbilden.

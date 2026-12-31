@@ -8,6 +8,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Databaspool, Fragare, Rad } from '../typer.ts';
 import { bestallning, jobb, KORS, nekas } from './hjalp-bestallning.ts';
 import { FILMDEALER, iVersion, KLIPP, kopiera, laggIn, nyVersion } from './hjalp-film.ts';
+import { egetSchema, schemarad } from './hjalp-klippval.ts';
 import {
   A, B, borjaRadera, dealerUtanPerson, FILNAMN, laggInPersoner, nyFil, nyttKop, nyttTillstand, type Person, radera, SAMTYCKE, spelhandelse, taBortFilerna,
 } from './hjalp-person.ts';
@@ -88,6 +89,14 @@ test('filen kräver att samtyckena är tomma: annars faller den med tabellens na
 /** En ny rad om personen i varje tabell som spärren vaktar. Några av dem når personen bara genom dealern. */
 const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) => Promise<unknown>>> = {
   assets: (f, p, nr) => nyFil(f, p.id(nr), 'personer', p.person),
+  clip_cards: (f, p, nr) => laggIn(f, 'studio.clip_cards', { dealer_id: p.dealer, action: 'vinka', card: nr, start_anchor: 'A2.3', end_anchor: 'A2.3' }),
+  // Ett nytt klipp i samma sats: paketets rörelse har ingen person, så det är valets egen spärr som nekar.
+  clip_choices: (f, p, nr) => f.query(`
+    WITH ny AS (
+      INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(v, $2::jsonb)).* FROM studio.motion_versions v
+        JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila' AND v.version = 1 RETURNING motion_id, version, $3::text AS sha256)
+    INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, sha256, choice) SELECT $1, motion_id, version, sha256, 'bortvald' FROM ny`,
+  [p.dealer, JSON.stringify({ version: nr }), 'a'.repeat(64)]),
   dealer_versions: (f, p, nr) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, { version: nr }),
   dealers: (f, p, nr) => laggIn(f, 'studio.dealers', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', person_id: p.person }),
   film_clips: (f, p, nr) => kopiera(f, 'studio.film_clips', `r.id = '${p.klipp}'`, { id: p.id(nr) }),
@@ -97,6 +106,9 @@ const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) 
   },
   jobs: (f, p, nr) => jobb(f, 0, { id: p.id(nr), person_id: p.person }),
   motion_bakes: (f, p, nr) => kopiera(f, 'studio.motion_bakes', `r.dealer_id = '${p.dealer}' AND r.motion_id = '${p.rorelse}' AND r.bake_version = 1`, { bake_version: nr }),
+  // Dealerns eget schema har dealerns id. Version 1 finns sedan innan.
+  motion_schedule_items: (f, p, nr) => schemarad(f, p, nr),
+  motion_schedules: (f, p, nr) => egetSchema(f, p, nr),
   motion_versions: (f, p, nr) => kopiera(f, 'studio.motion_versions', `r.motion_id = '${p.rorelse}' AND r.version = 1`, { version: nr }),
   motions: (f, p, nr) => laggIn(f, 'studio.motions', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', action: 'vinka', dealer_id: p.dealer }),
   orders: (f, p, nr) => bestallning(f, 0, { id: p.id(nr), request_key: p.id(nr), dealer_id: p.filmdealer, person_id: p.person }),
@@ -111,6 +123,7 @@ test('en person som raderas eller är raderad får ingen ny rad i någon tabell,
   const { pool } = await medPersoner(t);
   const vaktade = await las(pool, `SELECT c.relname AS tabell FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgname = 'only_active_person' ORDER BY 1`);
   assert.deepEqual(vaktade.map(({ tabell }) => tabell), Object.keys(NY_RAD).sort(), 'Listan i provet är inte densamma som i databasen.');
+  for (const p of [A, B]) await egetSchema(pool, p, 1);
   // Samma rader går in så länge personen är aktiv. Då är det personens läge som nekar nedan, och inget annat i raden.
   let nr = 900;
   for (const [tabell, ny] of Object.entries(NY_RAD)) await ny(pool, A, (nr += 1)).catch((fel) => assert.fail(`${tabell}: ${String(fel)}`));

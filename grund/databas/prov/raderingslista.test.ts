@@ -7,6 +7,7 @@ import { installera, lasSchemafiler, planera } from '../installera.ts';
 import { versionsnamn } from '../schemafiler.ts';
 import type { Fragare, Schemafil } from '../typer.ts';
 import { laggIn } from './hjalp-film.ts';
+import { laggInKlippval } from './hjalp-klippval.ts';
 import { A, B, borjaRadera, laggInPersoner, type Person, radera, spelhandelse, taBortFilerna } from './hjalp-person.ts';
 import { type Raderingspost, type Satt, TILL_DEALER, TILL_FIL, TILL_PERSON } from './raderingslista.ts';
 
@@ -80,6 +81,7 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
   const admin = prov.pool;
   await laggInFixtur(admin);
   await laggInPersoner(admin);
+  for (const p of [A, B]) await laggInKlippval(admin, p);
   // Scouts spel döptes efter scenen. Sedan byttes både namnet och adressen, och ett annat spel togs bort.
   const { scout } = ID.bolag;
   await admin.query("UPDATE publish.game_addresses SET state = 'previous' WHERE game_id = $1", [A.spel.scout]);
@@ -90,9 +92,11 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
   await spelhandelse(admin, scout, A.spel.borttaget, 'game.removed', { namn: `${A.namn} slut`, adress: `${A.adress}-slut` });
 
   const overallt = [
-    'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.dealers.label', 'studio.film_clips.remarks',
-    'studio.film_dealer_clips.description', 'studio.motion_versions.remarks', 'studio.motions.label', 'studio.orders.note',
-    'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
+    'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.clip_cards.description',
+    'studio.clip_cards.mood', 'studio.clip_choices.description', 'studio.clip_choices.mood', 'studio.clip_choices.suffix',
+    'studio.dealers.label', 'studio.film_clips.remarks', 'studio.film_dealer_clips.description', 'studio.motion_schedule_items.description',
+    'studio.motion_schedule_items.mood', 'studio.motion_schedule_items.suffix', 'studio.motion_versions.remarks', 'studio.motions.label',
+    'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
   ];
   assert.deepEqual(await medNamnet(admin, A), overallt, 'Fixturen har namnet i varje fält som människor skriver.');
   await borjaRadera(admin, A, [A.spel.bolagA, A.spel.bolagB]);
@@ -108,7 +112,7 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
 });
 
 /** Filer som gick in efter en fil med högre nummer, i den ordning de gick in: filens nummer och det högsta som redan var inne. */
-const SENARE_AN: readonly (readonly [number, number])[] = [[62, 66]];
+const SENARE_AN: readonly (readonly [number, number])[] = [[62, 66], [64, 67]];
 
 const FORM = `
   SELECT 'funktion ' || p.oid::regprocedure || ' ' || pg_get_functiondef(p.oid) AS rad
@@ -160,6 +164,7 @@ test('den fil med högst nummer som skriver raderingen och vyerna har med varje 
     tabeller.filter((tabell) => !new RegExp(`${tabell.replace('.', '\\.')}\\b`).test(text)).map((tabell) => `${tabell} i ${fil}`);
   const funktionen = senaste('FUNCTION', 'studio.erase_person');
   assert.deepEqual(saknas([...tabellerMed('töms'), ...tabellerMed('räknas')], funktionen), []);
+  assert.deepEqual(saknas(tabellerMed('följer'), senaste('FUNCTION', 'studio.erase_clip_texts')), []);
   const [dealerns, personens] = [senaste('VIEW', 'studio.dealer_files'), senaste('VIEW', 'studio.person_files')];
   const direkt = Object.entries<Raderingspost>(TILL_PERSON).filter(([, rad]) => rad.satt.includes('vyn')).map(([namn]) => namn.slice(0, namn.lastIndexOf('.')));
   assert.deepEqual(saknas(direkt, personens), []);
