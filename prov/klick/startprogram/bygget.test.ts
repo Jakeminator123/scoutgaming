@@ -130,3 +130,14 @@ test('den som väntar på bygget går att avbryta, och den dödade processens na
   assert.ok(lamna, 'namnet är kvar hos en död process');
   await lamna();
 });
+
+test('åtta som tar samma namn samtidigt: bara en får det, och nästa får det när det är lämnat', async () => {
+  const namn = `scout-prov-${randomUUID()}`;
+  const svar = await Promise.all(Array.from({ length: 8 }, () => taNamnet(namn)));
+  const fick = svar.filter((lamna) => lamna !== null);
+  assert.equal(fick.length, 1);
+  await fick[0]!();
+  const igen = await taNamnet(namn);
+  assert.ok(igen, 'namnet blev inte ledigt');
+  await igen();
+});
