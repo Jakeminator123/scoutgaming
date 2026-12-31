@@ -15,6 +15,14 @@ const BORDETS_VAL = [
 const FILMENS_VAL = [
   BORDETS_VAL[0],
   { ...BORDETS_VAL[1], svar: svaren([...FASTA].sort((a, b) => Number(b.id === 'studio') - Number(a.id === 'studio'))) },
+  {
+    id: 'genomskinlighet',
+    namn: 'Filmens bakgrund',
+    svar: [
+      { id: 'gron', namn: 'Grön film' },
+      { id: 'mask', namn: 'Film med mask' },
+    ],
+  },
 ] as const satisfies readonly Provval[];
 
 export const SCENER = [

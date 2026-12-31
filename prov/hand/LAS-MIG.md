@@ -11,6 +11,7 @@ Prov som spelar en hel hand genom hela kedjan: webbens signering, realtidskanale
 | `kedja.ts` | `nyKedja`: tre lyssnare på `127.0.0.1` mot en egen provdatabas med fixturen, och webbläsare som bara känner den publika adressen |
 | `genom-kanalen.test.ts` | Ett kommando i den ena anslutningen syns i den andra, genom alla tre lyssnarna. Sju fall |
 | `delat-bord.test.ts` | Två spelare vid samma bord, från plats till saldo efter avräkningen, och ett skobyte |
+| `klientens-kommandon.test.ts` | Klientens egen kod för kommandon, `@scout/spel-blackjack-klient/kommandon`, mot spelservern. Åtta fall |
 
 Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 
@@ -24,8 +25,20 @@ Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 
 - **Klockan** går som vanligt från fixturens tid, och ett prov flyttar fram den med `klocka.till`. Ett prov väntar på ett läge, aldrig på en tid: `ram(villkor)` för en ram och `tills(villkor)` för något annat.
 - **Ett kommando** skickas som klienten skickar det, till webbens adress. Varje ram kommer genom kanalen.
+- **Klientens egen kod** får webbläsarens `fetch(vag, val)`. Den skickar klientens byte som de är, svarar med ett `Response` och kastar när förbindelsen bryts eller klienten avbryter.
 - **Stopp och start:** `stoppaTjansten`, `stoppaSpelservern`, `startaSpelservern`, `stangKanalen` och `startaKanalen`. `tappaNastaSvar` låter webben tappa ett svar som spelservern redan har gett.
 - **Efter provet** stängs varje anslutning och server, också när provet har fallit, och plånbokens böcker prövas med `kontrolleraBocker`.
+
+## Ett tryck, ett kvitto
+
+`klientens-kommandon.test.ts` räknar i databasen efter varje fall: ett kvitto per `commandId` och en reservation per insats. Svaret till klienten räcker inte som bevis.
+
+| Fall | Så blir det |
+|---|---|
+| Svaret försvinner efter att servern sparat | `tappaNastaSvar`. Klienten frågar igen med samma nummer och samma byte |
+| 503 innan något är sparat | `stoppaTjansten` |
+| 503 efter att kommandot är sparat | Rollen `spelserver` får inte skriva i `play.table_presence`, som skrivs efter kommandot |
+| Kommandot väntar längre än klientens gräns | Provet låser spelarens rad i databasen och släpper den efteråt |
 
 ## Det dolda kortet
 

@@ -1,6 +1,8 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts.
 export const graStudio = {
   dealer: 'Dealer',
+  valjDealer: 'Välj dealer',
+  dealrar: { docka: 'Docka', film: 'Film' },
   dealerKommer: 'Dealern kommer senare i bygget. Nu ser du bordet och rummet.',
   okant: 'Något i länken finns inte. Du ser det vanliga i stället.',
 
@@ -43,7 +45,6 @@ export const graStudio = {
   visaMer: 'Visa mer',
   korten: { rubrik: 'Korten', rad: 'Här ska du trycka på ett kort och se dealern dela det.' },
   rundan: { rubrik: 'Rundan', rad: 'Här ska du följa rundan steg för steg och byta klipp.' },
-  provaFilm: { rubrik: 'Prova egna filmklipp', rad: 'Här ska du prova dina egna filmer vid bordet.' },
   provaDocka: { rubrik: 'Prova en egen docka', rad: 'Här ska du se om en egen docka passar vid bordet.' },
   kommer: 'Kommer senare i bygget.',
 } as const;

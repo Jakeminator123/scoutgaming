@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 4,
+      "fil": "spel/blackjack/klient/Konsol.tsx",
+      "vad": "På dator flyttas markerna i sidled när den första marken har lagts. Raden är centrerad, och Ångra och Redo läggs till i samma rad. Den som klickar en gång till på samma ställe träffar då en annan knapp: Ångra tar bort insatsen, eller en mark som är mycket större läggs. Spärren på 400 ms hjälper bara den som klickar snabbare än så, och då försvinner klicket utan besked.",
+      "bevis": "Provat i Chrome, 1280 x 800, mot startprogrammets spelserver. Kvällsbordet: marken 50 kr låg på x 516 till 564. Efter första klicket låg den på 362 till 410, och under pekaren låg Ångra (478 till 622). Två klick på samma punkt gav saldot 1 000,00 kr, alltså ingen insats alls. Med sex marker (bytta i läget på väg till sidan, 1281 px) låg marken 200 kr under pekaren efter ett klick på 50 kr: raden flyttas 154 px och markerna ligger 56 px isär. Gränsnivåerna i kontrakt/granser.ts har sex marker var, så på nivån casual (1, 5, 10, 25, 50, 100) blir ett andra klick på 1 kr 25 kr. Klickprovet pekar bara i 390 px, där markerna har en egen rad, och går med tangentbordet på dator. Därför syns felet inte där.",
+      "forslag": "Låt markerna ligga stilla när Ångra, Upprepa och Redo kommer och går: en fast plats för knapparna på dator, eller markerna och knapparna i var sin kolumn med fast bredd. Lägg ett klickprov i 1280 px som klickar två gånger på samma punkt med minst 450 ms emellan och kräver två lika insatser."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "spel/blackjack/klient/PlattBord.tsx",
+      "vad": "Fokus tappas till sidan när en ruta slutar vara en knapp. Ruta byter button mot div, och Konsol.tsx räddar bara fokus som låg i konsolen. Den som tar plats med tangentbordet mitt i en runda står utan fokus direkt. Samma kod gäller när insatserna stänger eller anslutningen bryts medan fokus ligger på en ruta (läst i koden, inte provat). H och S fungerar då inte när turen kommer, och spelaren får gå med Tab från sidans början medan de 15 sekunderna går.",
+      "bevis": "Provat i Chrome, 1280 x 800, med två spelare: den ena var i en runda, den andra ställde fokus på en ledig ruta och tryckte Enter. Före: document.activeElement var rutans knapp. 2,5 s efter: BODY, med raden Korten delas ut. I koden: PlattBord.tsx, Ruta, if (!onRuta) return <div>, och Konsol.tsx, där fokus.current är null när fokus inte låg på en av konsolens knappar. Ledarens krav är att fokus stannar när bordet ritas om, och den gamla vyn hade keepFocus för rutorna också.",
+      "forslag": "Låt en ruta som hade fokus vara kvar som knapp med aria-disabled, eller flytta fokus till konsolen när rutans knapp försvinner och document.activeElement är body. Lägg fallet i klickprovet: ta plats med Enter mitt i den andras runda, och kräv att fokus inte är body."
+    },
+    {
+      "id": "K3",
+      "allvar": 3,
+      "fil": "spel/blackjack/klient/Spelbord.tsx",
+      "vad": "En skärmläsare får aldrig höra kortet eller summan. Det enda området som läses upp är raden med läget, och den säger bara Korten delas ut, Din tur och resultatet. Efter Ta kort måste spelaren själv leta upp handen i sidan medan tiden går. Planens avsnitt 3, raden om shared-room-view, kräver uppläsning av varje hand i 3, 4a och 4b. Det är inte gjort, och det står inte som avvikelse i något kvitto.",
+      "bevis": "I klientens .tsx finns ett enda uppläst område: output i Spelbord.tsx. Provat i Chrome: varje ändring i områden med aria-live, role=status, role=alert och output noterades under en runda. Handen gick från 20 till 30 och sprack. Det som stod i områdena var i ordning Korten delas ut, Din tur, Din tur och Arbetar, Korten delas ut, Du förlorade 50,00 kr. Varken 20, 30 eller ett kort nämndes.",
+      "forslag": "Lägg ett eget område för skärmläsare (role=status, bara för uppläsning) som säger min hands summa och dealerns när turen öppnar och när ett nytt kort syns, till exempel Du har 16, dealern har 7. Ta texten ur bilden, så att den aldrig kommer före kortet. Pröva i skarm.test.ts att den följer korten som syns."
+    }
+  ]
+}

@@ -6,19 +6,22 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 |---|---|---|
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
 | `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
-| `./figur` | Laddar en docka och ställer den i en pose | Nej. Spelarens sidor och bordets klient når den aldrig |
+| `./figur` | Laddar en docka, ställer den i en pose och läser av hur den står | Nej. Spelarens sidor och bordets klient når den aldrig |
 | `./baka` | Bakar rörelser för en docka | Nej. Samma regel som för `./figur` |
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
+| `./handprov` | Säger vad som är fel på en hand (`handFaults`) eller en handled (`handledensFel`), och handledens gränser (`HANDLED`) | Nej. Bara studion. Webben, bordets klient och uppspelaren når den aldrig |
 | `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
 | `./lagring` | `sparaRigg` skriver riggen i databasen, som rollen `studio` | Nej |
 
 `./format`, `./kontroll` och `./bakfil` når varken `three` eller `figur/`. Det ska förbli så.
 
+Spärren för webben, bordets klient och uppspelaren står under `nar_aldrig` i `granser.json`. En ny dörr som räknar på dockan får sin rad där.
+
 ## Skrivet för hand och speglat
 
 | Filer | Ändras |
 |---|---|
-| `format.ts`, `kontroll.ts`, `lagring.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
+| `format.ts`, `kontroll.ts`, `lagring.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `avlas.ts`, `handprov.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
 | `leder.json`, `mimik.json`, `handprofiler.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
 | Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
 
@@ -62,6 +65,13 @@ Det här gäller filen:
 
 Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Varje kanal har 16 bitar i sitt eget spann, och talen ligger som skillnader mellan rutorna.
 
+## Visa en pose som inte är bakad
+
+`avlasare(figur)` i `./figur` ger en funktion som läser av figuren som den står, med samma lednamn och former som i en bakad fil. Studion ställer figuren med `figur.pose(poseOfFrame(...))`, läser av den och skickar ställningen till uppspelaren. Uppspelaren når aldrig figurmodellen själv. Bakningen läser av med samma funktion.
+
+- **Kortet skickas med.** Figuren vet inte vilket kort som syns: `avlasare(figur)(kort)`, eller `null` utan kort.
+- **Händerna lyfts inte.** Bakningen lyfter en hand som hamnar under filten. Avläsningen gör det inte.
+
 ## Mäta en justering
 
 `matJustering(figur, fore, efter)` ställer dockan före och efter och svarar med ett utfall per ändring i receptet. Blev mindre än hälften av det begärda är `racker` falskt.
@@ -69,6 +79,10 @@ Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Va
 - **Dockan står kvar i den sista posen.** Ställ den på nytt innan den visas.
 - **En person mäts med sitt eget tillägg till posen.** Utan `tillagg` mäts den neutrala dockan, och där följer armbågen med mycket mer.
 - **`samre` jämför med källan.** Ett fel som källan redan har räknas bara till den del det har vuxit. Ett kort som spåret säger inte syns räknas inte.
+
+## Mäta armbågen
+
+`node innehall/rigg/prov/armbagen.ts` mäter hur mycket av en flyttad armbåge som blir av, med `matJustering`, på påhittade rörelser och provdockan. Den visar medianen och spridningen för den neutrala dockan och för en person. Dealrarna är personer, så personens tal avgör om studion får visa *Armbåge*: minst hälften i median. Kör om den när games har tagits in på nytt.
 
 ## Ta in games på nytt
 

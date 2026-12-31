@@ -37,7 +37,7 @@ export const SIDOR = [
   { vag: '/spelbolag', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]', sok: [], skydd: { yta: 'operator' } },
   { vag: '/spelbolag/[bolag]/rapport', sok: [], skydd: { yta: 'operator' }, kommer: true },
-  { vag: '/spelbolag/[bolag]/team', sok: [], skydd: { yta: 'operator' }, kommer: true },
+  { vag: '/spelbolag/[bolag]/team', sok: [], skydd: { yta: 'operator' } },
 
   { vag: '/visning', sok: [], skydd: 'oppen' },
   { vag: '/visning/chef', sok: [], skydd: 'oppen' },
@@ -52,6 +52,8 @@ export const SIDOR = [
   { vag: '/[bolag]', sok: ['bord'], skydd: 'oppen' },
   { vag: '/[bolag]/[spel]/[spelbord]', sok: [], skydd: { yta: 'player' } },
   { vag: '/logga-in/registrera', sok: ['bolag', 'till'], skydd: 'oppen' },
+  { vag: '/chef/bolag/nytt', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.skapa' } },
+  { vag: '/chef/bolag/[bolag]/team', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'team.lasa' } },
 ] as const satisfies readonly Sidrad[];
 
 const RADER: readonly Sidrad[] = SIDOR;

@@ -42,8 +42,11 @@ export type Spelplan = {
   readonly landar: readonly { readonly id: KortId; readonly ruta: number }[];
 };
 
+/** En färdig pose, och var den syns på ytan. `punkt` är redan ledens plats i världen. */
+type Posesida = Pick<Uppspelare, 'visaPose'> & { skarmpunkt: Uppspelare['punkt'] };
+
 /** Det tomma bordet, som de andra scenerna med ett bord bygger på. */
-export type Bordsstart = Kortsida & Pick<Uppspelare, 'film' | 'docka' | 'ritning'>;
+export type Bordsstart = Kortsida & Pick<Uppspelare, 'film' | 'docka' | 'ritning'> & Posesida;
 
 /** Scenen Paketfilmen. `stall` räknar rutor över hela rundan och är klar genast när filmerna är ritade. */
 export type Filmsida = Omit<Kortsida, 'stall'> & {
@@ -56,7 +59,8 @@ export type Filmsida = Omit<Kortsida, 'stall'> & {
 /** Scenen Dealern. `rutor` gäller rörelsen som är vald, och vilan har en enda ruta. */
 export type Dealersida = Provsida &
   Pick<Docka, 'handhojd' | 'ruta'> &
-  Pick<Uppspelare, 'ritning' | 'vidPlatser'> & {
+  Pick<Uppspelare, 'ritning' | 'vidPlatser'> &
+  Posesida & {
     /** Spelar en rad i listan, räknat från 0. Klar när rörelsen har startat, eller när sidan har sagt varför den inte gick. */
     spela(rad: number): Promise<void>;
   };

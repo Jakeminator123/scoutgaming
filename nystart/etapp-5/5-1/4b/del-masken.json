@@ -1,0 +1,77 @@
+{
+  "filer": [
+    "visning/scen3d/typer.ts",
+    "visning/scen3d/index.ts",
+    "visning/scen3d/nyckel.ts",
+    "visning/scen3d/filmyta.ts",
+    "visning/scen3d/filmkalla.ts (bara en kommentar)",
+    "visning/scen3d/LAS-MIG.md",
+    "visning/scen3d/prov/filmyta.test.ts",
+    "prov/klick/sida/ritad-film.ts",
+    "prov/klick/sida/paketfilmen.ts",
+    "prov/klick/sida/lista.ts",
+    "prov/klick/sida/mall.ts",
+    "prov/klick/startat/sidan/masken.test.ts"
+  ],
+  "prov": {
+    "fall": 175,
+    "grona": 174,
+    "roda": [
+      "prov/klick/provsida.test.ts: ett klick på Paketfilmen i listan ger bakgrunden Studio, och Grön går att välja. Provet räknar upp valen i scenen, och scenen har fått ett val till. Filen är inte den här delens. Rättningen står under till_hopsattningen."
+    ],
+    "nya": 8,
+    "korda": [
+      "node verktyg/prov.ts visning/scen3d: 132 av 132, och en gång till med node --test efter sista ändringen där",
+      "node --test prov/klick/startat/sidan/masken.test.ts: 4 av 4",
+      "node --test prov/klick/startat/sidan/paketfilmen.test.ts: 3 av 3",
+      "node --test prov/klick/startat/sidan/scenlistan.test.ts: 2 av 2, före att de två nya svaren bytte namn och mall.ts fick sin mening",
+      "node --test på provfilerna i prov/klick/sida: 15 av 15",
+      "node --test prov/klick/provsida.test.ts: 18 av 19",
+      "npm run typer, npm run lint, npm run granser, npm run form: slutkod 0"
+    ],
+    "brutet_med_flit": [
+      "Skarven i masken borta: fall 2 i masken.test.ts faller i överkanten",
+      "Skarven i färgen borta: fall 2 faller i nederkanten",
+      "Masken läses inte: fall 1, 2 och 4 faller",
+      "Grönt krävs också av en film med mask: fall 1, 2 och 4 faller",
+      "Köns vakt för en film som stannar borta: fall 4 faller",
+      "Kön väntar på en film som aldrig kommer: fall 3 faller",
+      "Masken blir kvar när huvudet får en grön film: provet av bytet i filmyta.test.ts faller",
+      "matMask utan kravet på svart och vitt, utan kravet på båda, och med hela bilden: ett prov faller för varje"
+    ]
+  },
+  "delade_rader": {
+    "visning/scen3d/index.ts": [
+      "export { lasPunkter, videohuvud } from './filmkalla.ts';",
+      "export { matGront, matMask, TOLERANS } from './nyckel.ts';",
+      "framme(): const mask = klipp.genomskinlighet === 'mask';",
+      "framme(): const gront = mask ? null : (matta.get(klipp.adress) ?? matGront(lasPunkter(bild)));",
+      "framme(): if (!gront && !mask) return false;",
+      "framme(): if (gront) matta.set(klipp.adress, gront);"
+    ],
+    "visning/scen3d/typer.ts": [
+      "Filmklipp: kommentaren över bild säger utan masken",
+      "Filmklipp: readonly genomskinlighet: 'gron' | 'mask'; med en kommentar över",
+      "SkapaFilmyta: gront: Gronmatt | null i forbered, och kommentaren över typen"
+    ],
+    "prov/klick/sida/lista.ts": ["FILMENS_VAL: ett tredje val sist, genomskinlighet, med svaren gron (Grön film) och mask (Film med mask)"]
+  },
+  "avvikelser": [
+    "prov/klick/sida/mall.ts ändrades också, två rader: med paket och mask säger sidan att dealern är en ritad fyrkant eftersom paketets filmer inte har någon mask. Annars hade den sagt att dealern är filmad.",
+    "Svaren heter Grön film och Film med mask, eftersom provsidans prov kräver att två svar i en scen aldrig har samma namn, och Grön finns bland bakgrunderna.",
+    "Filmen som aldrig kommer nekas av det påhittade huvudet efter 0,2 s, som videohuvud gör efter 15 s. Ett huvud som varken svarar eller nekar finns inte i sidorna, och med ett sådant blir redo aldrig klart.",
+    "matMask kräver att minst 85 procent av nedre halvan är svart eller vit, och minst 0,5 procent av varje. Gränserna prövades mot första bilden i de 109 filmerna i casinos frysta kopia, med FFmpeg och bara läsning: 2 kändes igen som mask, med 95 och 97 procent svart och vitt, 74 som gröna och 33 som ingetdera. Ingen film var båda."
+  ],
+  "till_hopsattningen": [
+    "prov/klick/provsida.test.ts, raderna 187 och 188: lägg 'Grön film' sist i båda listorna, alltså ['Paketfilmen', 'Grafit', 'Studio', 'Grön film'] och ['Paketfilmen', 'Grafit', 'Grön', 'Grön film']. Utan det är provet rött.",
+    "prov/klick/LAS-MIG.md, Scenen Paketfilmen: lägg till att valet Filmens bakgrund visar samma runda med mask, och att den alltid är ritad, också med --paket.",
+    "Rutan: lasPunkter ger 160 gånger 90 punkter, så bredden till matMask är 160. Fråga matGront först och matMask sedan.",
+    "Scenen prövar inte själv att en film med mask har en mask. Rutan måste göra det innan klippet spelas.",
+    "Går den första filmen inte att ställa fram väntar redo upp till 15 s innan korten börjar läggas, som för gröna filmer.",
+    "Inte prövat här: en riktig packad film med mask genom videohuvud i Chrome. Det hör till provet för hand i planens avsnitt 4. Inget är prövat på telefon."
+  ],
+  "till_ledaren": [
+    "scenlistan.test.ts får en start till, för valet mask. Den tog 130 s på den lastade datorn. Taket i CI är fyra minuter för hela delen.",
+    "filmspelare.ts och dess prov är orörda. Övertoning är inte byggd."
+  ]
+}

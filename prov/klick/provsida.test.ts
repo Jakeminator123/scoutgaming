@@ -184,8 +184,8 @@ test('Paketfilmen säger vad som är filmat, och att dealern är en fyrkant när
 test('ett klick på Paketfilmen i listan ger bakgrunden Studio, och Grön går att välja', async () => {
   const lanken = (html: string, namn: string): string => new RegExp(`href="/([^"]*)"[^>]*>${namn}<`).exec(html)![1]!.replaceAll('&amp;', '&');
   const filmen = await hamta(lanken(await hamta('?scen=korten'), 'Paketfilmen'));
-  assert.deepEqual(valda(filmen), ['Paketfilmen', 'Grafit', 'Studio']);
-  assert.deepEqual(valda(await hamta(lanken(filmen, 'Grön'))), ['Paketfilmen', 'Grafit', 'Grön']);
+  assert.deepEqual(valda(filmen), ['Paketfilmen', 'Grafit', 'Studio', 'Grön film']);
+  assert.deepEqual(valda(await hamta(lanken(filmen, 'Grön'))), ['Paketfilmen', 'Grafit', 'Grön', 'Grön film']);
 });
 
 test('givens adress svarar bara för givarna i listan, och de gamla filmerna svarar som paketets', async () => {

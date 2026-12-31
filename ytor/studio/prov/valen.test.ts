@@ -22,12 +22,14 @@ test('en adress utan något av valen säger inget om scenen, vad som än står i
 
 test('varje val går fram och tillbaka genom adressen', () => {
   const alla: Scenval[] = [
+    ...utbud.dealers.map(({ id }) => ({ ...FORVALT, dealer: id })),
     ...[...utbud.bakgrunder.map(({ id }) => id), 'farg-1a7f4b', 'farg-000000'].map((bakgrund) => ({ ...FORVALT, bakgrund })),
     ...utbud.bord.map(({ id }) => ({ ...FORVALT, bord: id })),
     ...utbud.skor.map(({ id }) => ({ ...FORVALT, sko: id })),
     ...utbud.slaskar.map(({ id }) => ({ ...FORVALT, slask: id })),
   ];
   assert.ok(alla.length > 30);
+  assert.ok(alla.some(({ dealer }) => dealer === 'film'));
   for (const val of alla) assert.deepEqual(las(skrivValen(val)), { val, okant: false });
   assert.equal(skrivValen({ ...FORVALT, bakgrund: 'venedig', bord: 'vinrod' }), '?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar');
 });
@@ -41,7 +43,7 @@ test('adressen har bara korta koder, aldrig ett namn, och bara frågorna som sid
 
 test('ett värde som inte finns, inte går att visa eller står två gånger ger samma svar: förvalet och okänt', () => {
   const utanRum = byggUtbud(null);
-  for (const fraga of ['bord=finns-inte', 'bord=', 'bord=Vinröd', 'bord=vinrod&bord=nattbla', 'sko=__proto__', 'slask=rum', 'dealer=film', 'bakgrund=Venedig']) {
+  for (const fraga of ['bord=finns-inte', 'bord=', 'bord=Vinröd', 'bord=vinrod&bord=nattbla', 'sko=__proto__', 'slask=rum', 'dealer=finns-inte', 'bakgrund=Venedig']) {
     assert.deepEqual(las(fraga), { val: FORVALT, okant: true }, fraga);
   }
   // Ett rum som finns men saknar bild här, och ett som inte finns.

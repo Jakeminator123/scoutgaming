@@ -65,6 +65,8 @@ export type Webblasare = Readonly<{
   skicka(op: string, falt?: Falt, commandId?: string): Promise<Kommandosvar>;
   /** En läsning genom webben. */
   hamta(vag: string): Promise<Provsvar>;
+  /** Webbläsarens fetch, för klientens egen kod: kroppen går fram byte för byte. Kastar när förbindelsen bryts, och vid ett avbrott. */
+  fetch(vag: string, val: RequestInit): Promise<Response>;
   anslut(val?: { bordId?: string; vag?: string; huvuden?: Huvuden }): Anslutning;
   /** Ansluter och väntar på den första ramen. */
   lyssna(): Promise<Anslutning>;
@@ -93,7 +95,7 @@ export type Kedja = Readonly<{
 }>;
 
 type Lyssnare = { port: number; stang(): Promise<number> };
-type Fraga = { metod?: string; huvuden: Huvuden; kropp?: string };
+type Fraga = { metod?: string; huvuden: Huvuden; kropp?: string; avbryt?: AbortSignal };
 
 const satta = (huvuden: Huvuden): Record<string, string> =>
   Object.fromEntries(Object.entries(huvuden).filter((ett): ett is [string, string] => ett[1] !== undefined));
@@ -130,10 +132,11 @@ async function lyssna(server: http.Server, stangServern: () => unknown = () => s
   };
 }
 
-async function hamta(port: number, vag: string, { metod, huvuden, kropp }: Fraga): Promise<Provsvar> {
+async function hamta(port: number, vag: string, { metod, huvuden, kropp, avbryt }: Fraga): Promise<Provsvar> {
   // Inte fetch: den väljer själv värden.
   const begaran = http.request({
     host: '127.0.0.1', port, path: vag, method: metod ?? (kropp === undefined ? 'GET' : 'POST'), headers: satta(huvuden), agent: false,
+    ...(avbryt && { signal: avbryt }),
   });
   begaran.end(kropp);
   const [svar] = (await once(begaran, 'response')) as [http.IncomingMessage];
@@ -321,6 +324,14 @@ export async function nyKedja(t: TestContext): Promise<Kedja> {
         return svar.json() as Kommandosvar;
       },
       hamta: (vag) => tillWebben(vag, { huvuden: egna }),
+      async fetch(vag, { method, headers, body, signal }) {
+        assert.ok(method !== undefined && typeof body === 'string', 'klienten skickar en metod och en färdig text');
+        const huvuden = { ...egna, origin: PUBLIK, ...Object.fromEntries(new Headers(headers)) };
+        const { status, huvuden: { 'content-type': slag = '' }, text } = await tillWebben(vag, {
+          metod: method, huvuden, kropp: body, ...(signal && { avbryt: signal }),
+        });
+        return new Response(text, { status, headers: { 'content-type': slag } });
+      },
       anslut: (val) => anslut(kaka, val),
       async lyssna() {
         const anslutning = anslut(kaka);

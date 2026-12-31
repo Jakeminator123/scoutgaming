@@ -1,0 +1,25 @@
+{
+  "fynd": 2,
+  "atgardade": [
+    {
+      "id": "en:EN-1",
+      "hur": "iFoljd i innehall/filmklipp/foljd.ts är omskriven. Går klippen runt börjar följden i vilan (A1), och annars där den blir längst. Varje klipp har en tur i handen: korten i given, titta och försäkring, platsernas spel, vändningen, dealerns fler kort, marker och insamlingen. Vägen till skon och andra klipp utan tur spelas när de leder till nästa tur. Ett klipp som gör att andra inte längre går att nå väntar. Filernas ordning avgör inget. Nya prov i paketet.test.ts med paketets riktiga rader: till skon, dra, tre kort och hem börjar med till skon, och en hel hand med 14 klipp ger samma följd med alla 14 i 28 filordningar. Proven faller när valet av vilan, turen för vändningen eller regeln om att nå de andra tas bort. Sett i studion i Chrome med fem ritade gröna filmer som fick avtryck ur paketlistan, i två filordningar: Går till skon, Drar ett kort ur skon, Kort 1 till plats 1, 4 och 7."
+    },
+    {
+      "id": "en:EN-2",
+      "hur": "Fallet i prov/klick/startat/sidan/start.test.ts väntar nu på hela meningen 'Filen är inte en film i formatet MP4.' innan knapparna räknas. Fallets steg är prövade i en egen tillfällig fil utanför repot mot den startade studion: grönt som det ska, och rött när läsningen av filen fastnar. Det gamla filtret var grönt också då. Hela start.test.ts är inte körd lokalt, CI kör den."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Följden är inte alltid den längsta som finns. I 1 500 slumpade val med högst åtta filmer ur paketets lista blev den kortare än den längsta i omkring 2 %, oftast för att den börjar i vilan eller för att två klipp leder åt olika håll. Klippen som blir utanför går att spela för sig.",
+    "Inte prövat på telefon, och inte med ägarens egna filer eller en riktig film ur rörelsepaketet.",
+    "Uppdraget angav en annan modell i commitens sista rad. Raden säger den modell som gjorde rättningen."
+  ],
+  "ersatter": "I del-formatet.json gäller inte längre raden under till_hopsattningen om att följden börjar med det första kortet när klippen går runt.",
+  "andrade_rader_i_delade_filer": {
+    "prov/klick/startat/sidan/start.test.ts": ["i fallet 'egna filmklipp i den grå studion': filtret på raden, och en kommentar över det"]
+  },
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om last. Slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts. node verktyg/prov.ts, alla gröna: innehall/filmklipp 26, ytor/studio 62, visning/scen3d 132, innehall/rorelser 187. Proven i prov/klick är inte omkörda efter rättningen.",
+  "bygg": "npm run bygg är inte kört för sig, enligt ledarens avgörande. Startprogrammet byggde webben och studion utan fel när sidan startades."
+}

@@ -48,8 +48,10 @@ const DATABASJOBB = ['databas-1', 'databas-2', 'databas-3', 'databas-4'];
 const TUNGA: Record<string, string> = {
   ...Object.fromEntries(DATABASJOBB.map((id, i) => [id, `node prov/databas/kor.ts --del ${i + 1}/${DATABASJOBB.length}`])),
   'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
-  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/2',
-  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/2',
+  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/4',
+  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
+  'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',
+  'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/4',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   // Bygger och startar spelserverns avbild. Docker finns på maskinen, så jobbet installerar inget.
   spelserver: 'node verktyg/avbild.ts',

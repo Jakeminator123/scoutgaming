@@ -1,6 +1,6 @@
 'use client';
 
-import type { Niva } from '@scout/visning-scen3d';
+import type { Niva, Uppspelare } from '@scout/visning-scen3d';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { graStudio as ord } from '../../../texter/gra-studio.ts';
@@ -38,6 +38,8 @@ export function GraStudio({ utbud, bordsfil }: { utbud: Utbud; bordsfil: string 
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
   const vantar = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [niva, setNiva] = useState<Niva>('dator');
+  /** Scenen, från det att den är klar tills den stängs. En ny nivå är en ny scen. */
+  const [uppspelare, setUppspelare] = useState<Uppspelare | null>(null);
   // Servern vet inte bredden och svarar som för en bred skärm.
   const bred = useSyncExternalStore(foljBredden, () => window.matchMedia(BRED).matches, () => true);
 
@@ -82,15 +84,14 @@ export function GraStudio({ utbud, bordsfil }: { utbud: Utbud; bordsfil: string 
       */}
       <div className="flex min-w-0 flex-col gap-8 max-lg:**:scroll-mt-[calc(45svh+4rem)] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
         <div className={`flex min-w-0 flex-col gap-6 lg:top-6 lg:self-start ${bordsfil === null ? '' : 'sticky max-lg:top-0 max-lg:z-10 max-lg:bg-bakgrund max-lg:py-2'}`}>
-          <Scen val={val} utbud={utbud} bordsfil={bordsfil} niva={niva} />
+          <Scen val={val} utbud={utbud} bordsfil={bordsfil} niva={niva} vidScen={setUppspelare} />
           {bred ? omScenen : null}
         </div>
         <div className="flex min-w-0 flex-col gap-8">
-          <Valj val={val} utbud={utbud} andra={andra} />
+          <Valj val={val} utbud={utbud} andra={andra} provaFilm={<ProvaFilm uppspelare={uppspelare} />} />
           <Utfallt namn={ord.visaMer}>
             <Korten />
             <Rundan />
-            <ProvaFilm />
             <ProvaDocka />
           </Utfallt>
           {bred ? null : omScenen}

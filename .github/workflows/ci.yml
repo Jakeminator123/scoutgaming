@@ -140,7 +140,8 @@ jobs:
       - run: npm ci
       - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/bordet
 
-  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas. Två jobb med varannan fil.
+  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas. Fyra jobb med var fjärde fil:
+  # startprovet är längst, och med två jobb låg det som mest elva sekunder från körarens tak.
   klick-sidan-1:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -153,7 +154,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 1/2
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 1/4
 
   klick-sidan-2:
     runs-on: ubuntu-24.04
@@ -167,7 +168,35 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 2/2
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 2/4
+
+  klick-sidan-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 3/4
+
+  klick-sidan-4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/sidan --del 4/4
 
   # Proven av filmen i dealerworkern. FFmpeg är Ubuntus eget paket i en låst version: finns inte just den blir jobbet
   # rött. Bara Ubuntus egna källor läses, så att ett fel hos någon annan inte stoppar CI.
@@ -210,7 +239,7 @@ jobs:
   # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
   slut:
     name: CI
-    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-film, spelserver]
+    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-film, spelserver]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

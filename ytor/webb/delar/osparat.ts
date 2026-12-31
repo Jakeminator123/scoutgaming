@@ -100,3 +100,17 @@ export function useOsparat(andrat: boolean): Pick<Vakt, 'provaLamna' | 'lamna' |
   const { provaLamna, lamna, stanna, slapp, aterstall } = vakt;
   return { fragar, provaLamna, lamna, stanna, slapp, aterstall };
 }
+
+/** Logga ut sitter i sidhuvudet och är ingen länk. Frågan ställs före utloggningen: efteråt går det inte att stanna. */
+export function useFragaForeUtloggning(provaLamna: Vakt['provaLamna']): void {
+  useEffect(() => {
+    const klick = (handelse: MouseEvent) => {
+      const knapp = handelse.target instanceof Element ? handelse.target.closest<HTMLButtonElement>('header button') : null;
+      if (!knapp || provaLamna(() => knapp.click())) return;
+      handelse.preventDefault();
+      handelse.stopPropagation();
+    };
+    document.addEventListener('click', klick, true);
+    return () => document.removeEventListener('click', klick, true);
+  }, [provaLamna]);
+}
