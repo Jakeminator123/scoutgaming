@@ -167,6 +167,23 @@ test('försäkringen frågas vid turnAt, och bara den som inte har svarat', () =
   assert.equal(handen(se({ lage, plan: null }, 9_000)).iTur, false, 'ingen enskild hand är i tur');
 });
 
+test('mitt svar om försäkring syns på min hand direkt, aldrig på en annans och aldrig dubbelt', () => {
+  const FRAGAN = { runda: { phase: 'insurance' as const, legalActions: [] } };
+  const svar = [{ box: 3, insats: 2_500 }, { box: 2, insats: 1_250 }];
+  const hander = [nyHand(5), nyHand(3, { stake: 5_000 }), nyHand(2)];
+  const sett = (hands: readonly Bordshand[], insurance?: Bordslage['me']['insurance'], over: Parameters<typeof rundlage>[1] = FRAGAN) => {
+    const bild = se({ lage: rundlage(hands, { mina: [2, 3], andras: [5], me: { available: 73_250, ...(insurance && { insurance }) }, ...over }), plan: null }, 6_000);
+    return [bild.fas, bild.saldo, ...bild.rutor.flatMap(({ ruta, hander: h }) => h.map(({ handNr, forsakring }) => `${ruta}:${handNr}:${forsakring}`))];
+  };
+  assert.deepEqual(sett(hander, svar), ['forsakring_andra', 73_250, '2:1:1250', '3:1:2500', '5:1:0'], 'medan de andra väljer, och saldot är lägets');
+  const inget = ['forsakring_andra', 73_250, '2:1:0', '3:1:0', '5:1:0'];
+  assert.deepEqual([sett(hander, []), sett(hander)], [inget, inget], 'ett nej, och en äldre spelserver');
+  // Alla har svarat: handen har beloppet själv. Också om svaret låg kvar vore det samma pengar.
+  const alla = [nyHand(5, { insured: 1_250 }), nyHand(3, { stake: 5_000, insured: 2_500, splitFrom: 3 }), nyHand(3, { stake: 5_000, splitFrom: 3, handNr: 2 }), nyHand(2, { insured: 1_250 })];
+  const efter = ['annans_tur', 73_250, '2:1:1250', '3:2:0', '3:1:2500', '5:1:1250'];
+  assert.deepEqual([sett(alla, undefined, {}), sett(alla, svar, {})], [efter, efter]);
+});
+
 test('beloppen på varje hand är lägets, i hela ören, och valutan är spelarens', () => {
   const hander = [
     nyHand(2, { stake: 5_000, doubled: true }), nyHand(3, { stake: 2_500, insured: 1_250 }),
