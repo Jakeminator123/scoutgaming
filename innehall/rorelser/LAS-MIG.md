@@ -13,6 +13,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
+| `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |
 
 **I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
 

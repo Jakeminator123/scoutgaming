@@ -6,7 +6,7 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { type Bakhuvud, type Bakning, bakningUr, type Stallning } from '@scout/innehall-rigg/bakfil';
 import { OVERGANG, overKorten, skapaDockspelare, skapaForlopp, slutet } from '../dockspelare.ts';
-import type { Bordsbild, Bordskort, Figur, Forlopp, Lostkort } from '../typer.ts';
+import type { Bordsbild, Bordskort, Figur, Forlopp, Lostkort, Pose } from '../typer.ts';
 
 type Tre = [number, number, number];
 type Provkort = { c: Tre; l: Tre; n: Tre };
@@ -87,8 +87,8 @@ function uppstallning(start: Bordsbild = { kort: [] }, { vila = vilan, glesast =
     },
     visa(bild, hand) {
       bilder++;
-      if (bild) bordet.bild = bild;
-      bordet.hand = hand;
+      // Som i index.ts: utan en ny bild syns korten som förut, också det i handen.
+      if (bild) [bordet.bild, bordet.hand] = [bild, hand];
     },
   }, glesast);
   return {
@@ -319,4 +319,85 @@ test('inget hopp i ställningen eller kortet mellan två närliggande tider', ()
     assert.ok(Math.abs(lasX(b.stallning) - lasX(a.stallning)) < 0.2 * STEG, `handen hoppar vid ruta ${ruta}`);
     if (a.hand && b.hand) nara(b.hand.horn[0], a.hand.horn[0], 0.05 * STEG, `kortet hoppar vid ruta ${ruta}`);
   }
+});
+
+/** En pose med handen på `x`, och ett kort i luften om `kort` är sant. */
+const posen = (x: number, kort = false): Pose => ({ stallning: stallning(x, kort ? { c: [0.2, 0.2, -1.2], l: [0, 0, -1], n: [0, 1, 0] } : null) });
+const NEKAD: Pose = { stallning: { leder: { fel: {} }, kort: null, former: {} } };
+
+test('en pose mitt i en rörelse stannar den, och stall och fortsatt går tillbaka till rutan', () => {
+  const { spelare, bordet, stallda, kort, ga, klar, klara, bilder } = uppstallning({ kort: [SEXA] });
+  spelare.spela([{ bakning: ge, lagger: ESS }, { bakning: hem, lagger: null }], { klar });
+  // Kortet har landat, och handen är på väg till skon.
+  spelare.stall(OVERGANG + 12);
+  spelare.fortsatt();
+  ga(50);
+  const [ruta, x] = [spelare.ruta(), stallda.at(-1)!];
+  assert.ok(ruta > OVERGANG + 12 && ruta < spelare.rutor() - 1);
+  spelare.visaPose(posen(5, true));
+  assert.deepEqual([stallda.at(-1), spelare.gar(), spelare.pose()?.stallning.kort !== null, kort()], [5, false, true, [SEXA.id, ESS.id]]);
+  assert.equal(bordet.hand?.motiv, null);
+  const vidPosen = bilder();
+  ga(500);
+  assert.deepEqual([bilder(), spelare.ruta(), klara()], [vidPosen, ruta, 0]);
+
+  spelare.stall(ruta);
+  assert.deepEqual([stallda.at(-1), bordet.hand, spelare.pose(), kort()], [x, null, null, [SEXA.id, ESS.id]]);
+  // Till en ruta innan kortet har landat: då är det i handen och inte på bordet.
+  spelare.visaPose(posen(5));
+  spelare.stall(OVERGANG + 3);
+  assert.deepEqual([kort(), bordet.hand?.motiv], [[SEXA.id], ESS.motiv]);
+  spelare.visaPose(posen(5));
+  assert.deepEqual([bordet.hand], [null]);
+  spelare.fortsatt();
+  assert.deepEqual([spelare.gar(), spelare.pose(), bordet.hand?.motiv], [true, null, ESS.motiv]);
+  ga(3000);
+  assert.deepEqual([klara(), kort(), stallda.at(-1)], [1, [SEXA.id, ESS.id], lasX(slutet(vilan).stallning)]);
+});
+
+test('spela börjar från posen som syns, och en nekad rörelse lämnar posen', () => {
+  const { spelare, bordet, stallda, kort, ga } = uppstallning();
+  spelare.visaPose(posen(5, true));
+  assert.throws(() => spelare.spela([{ bakning: dra, lagger: null }, { bakning: dra, lagger: null }]), /efter varandra/);
+  assert.deepEqual([stallda.at(-1), spelare.pose() !== null, bordet.hand !== null], [5, true, true]);
+  spelare.spela([{ bakning: ge, lagger: ESS }]);
+  assert.deepEqual([stallda.at(-1), spelare.pose(), bordet.hand], [5, null, null]);
+  spelare.stall(1);
+  assert.ok(stallda.at(-1)! < 5 && stallda.at(-1)! > 4, `hon hoppade till ${stallda.at(-1)}`);
+  // Avbryts en rörelse av en pose och sedan av en ny rörelse läggs dess kort ändå.
+  spelare.visaPose(posen(5));
+  assert.deepEqual(kort(), []);
+  spelare.spela([{ bakning: null, lagger: SEXA }]);
+  assert.deepEqual([kort(), stallda.at(-1)], [[ESS.id, SEXA.id], 5]);
+  ga(3000);
+  assert.equal(stallda.at(-1), lasX(slutet(vilan).stallning));
+});
+
+test('en pose i vila behåller kort som någon annan har lagt, också när posen går bort', () => {
+  for (const bort of ['stall', 'fortsatt', 'stang'] as const) {
+    const { spelare, bordet, stallda, kort, klara, klar, ga } = uppstallning();
+    spelare.spela([{ bakning: ge, lagger: ESS }], { klar });
+    ga(3000);
+    // Som lagg i index.ts.
+    bordet.bild = { kort: [SEXA] };
+    spelare.visaPose(posen(5, true));
+    assert.deepEqual([kort(), bordet.hand?.motiv], [[SEXA.id], null]);
+    spelare[bort](spelare.ruta());
+    assert.deepEqual([kort(), bordet.hand, klara()], [[SEXA.id], null, 1], bort);
+    if (bort !== 'stang') assert.deepEqual([stallda.at(-1), spelare.gar()], [lasX(slutet(vilan).stallning), false]);
+  }
+});
+
+test('en pose för en annan docka kastar, och hon fortsätter med det hon gjorde', () => {
+  const { spelare, bordet, kort, ga, klar, klara } = uppstallning();
+  spelare.spela([{ bakning: ge, lagger: ESS }], { klar });
+  ga(400);
+  const [ruta, fore] = [spelare.ruta(), structuredClone(bordet)];
+  assert.throws(() => spelare.visaPose(NEKAD), /Leden finns inte/);
+  assert.deepEqual([spelare.ruta(), spelare.gar(), spelare.pose(), bordet], [ruta, true, null, fore]);
+  ga(3000);
+  assert.deepEqual([kort(), klara()], [[ESS.id], 1]);
+  spelare.stang();
+  spelare.visaPose(posen(5));
+  assert.equal(spelare.pose(), null);
 });
