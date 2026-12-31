@@ -90,7 +90,7 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 |---|---|
 | `node grund/databas/installera.ts` | Visar planen och skriver inget |
 | `... --kor --vard <v> --databas <d> --roll migrator` | Kör filerna som saknas och lägger rättigheterna. Målet måste stämma exakt |
-| `... --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator` | Skapar det första Scout-kontot, en enda gång. Lösenordet, 16 till 256 tecken, skickas in genom ett rör |
+| `... --forsta-konto <namn> --visningsnamn <namn> --vard <v> --databas <d> --roll migrator` | Skapar det första Scout-kontot, en enda gång. Lösenordet, 8 till 256 tecken som för annan personal, skickas in genom ett rör |
 
 - Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.
 - Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.
