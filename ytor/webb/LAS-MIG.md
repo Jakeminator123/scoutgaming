@@ -130,9 +130,11 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `WEBB_DATABAS_URL` | Databasen, med rollen `webb` | `/logga-in` säger *Inloggningen är stängd*, `/lobby` är *inte öppen än*, och inget bolag har en egen lobby. En inloggad får *Något gick fel*. Resten fungerar |
 | `PUBLIK_ADRESS` | Webbens egen adress | Som ovan, och hälsan säger `klar: false` |
 | `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Bara spelet saknas |
+| `INGRESS_LAGE` | `lokalt` när webben och spelservern går på den egna datorn, se [ingressen](../../grund/ingress/LAS-MIG.md). Sätts aldrig i molnet | Som vanligt: bara adresser på nätet godtas |
 | `STUDIO_ADRESS` | Studions egen adress, med `https://` och utan snedstreck sist. Sätts sist, när studion svarar | Studion är inte öppen. Resten fungerar |
 
 - **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
+- **Det lokala läget** väljs i `proxy.ts`, inte i `miljo.ts`, för proxyn läser inte den filen. Next kör varje bygge som `production`, också på den egna datorn. Därför tar proxyn bort just `NODE_ENV` innan den frågar ingressen. Alla andra tecken på molnet gäller: med ett enda av dem är spelet stängt, och loggen säger `ingress_ogiltig INGRESS_LAGE`.
 - På Vercel ska `VERCEL` vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak för antalet försök.
 - Inget av dem behövs för att bygga eller starta. Av de öppna sidorna läser bara lobbyn och inloggningen dem.
 - `GET /api/halsa` svarar 200 med `klar`, också utan inställningar. Namnet på det som saknas står bara i loggen.

@@ -18,7 +18,8 @@ try {
   const { adress, ca } = await provkluster(await grundlagg(await startaKluster({ fsync: false }))).nyDatabas();
   // Har mottagaren försvunnit under starten går meddelandet inte fram. Då är slut redan löst.
   process.send?.({
-    migrator: adress('migrator'), webb: adress('webb'), studio: adress('studio'), dealerworker: adress('dealerworker'), ca,
+    migrator: adress('migrator'), webb: adress('webb'), studio: adress('studio'), dealerworker: adress('dealerworker'),
+    spelserver: adress('spelserver'), ca,
   }, () => {});
 } catch (fel) {
   console.error(`Databasen startade inte: ${(fel as Error).message}`);

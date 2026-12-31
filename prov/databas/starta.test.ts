@@ -11,7 +11,7 @@ import { skapaPool } from '@scout/grund-databas';
 import { stadaDoda, VARD } from './kluster.ts';
 import { rensadMiljo } from './miljo.ts';
 
-const ROLLER = ['migrator', 'webb', 'studio', 'dealerworker'] as const;
+const ROLLER = ['migrator', 'webb', 'studio', 'dealerworker', 'spelserver'] as const;
 type Besked = Record<(typeof ROLLER)[number] | 'ca', string>;
 
 /** Startar programmet som en annan process gör, med en egen tillfällig mapp så att klustret syns. */
@@ -54,7 +54,7 @@ const svarar = (port: number): Promise<boolean> =>
 
 test('beskedet har en adress per roll på den egna datorn, och databasen har grundschemat', async (t) => {
   const { besked, meddelanden, utdata, bryt } = await startaProgrammet(t);
-  assert.deepEqual(Object.keys(besked).sort(), ['ca', 'dealerworker', 'migrator', 'studio', 'webb']);
+  assert.deepEqual(Object.keys(besked).sort(), ['ca', 'dealerworker', 'migrator', 'spelserver', 'studio', 'webb']);
   for (const roll of ROLLER) {
     const { hostname, username } = new URL(besked[roll]);
     assert.deepEqual({ hostname, username }, { hostname: '127.0.0.1', username: roll });
