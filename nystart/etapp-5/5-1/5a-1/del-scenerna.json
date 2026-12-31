@@ -1,0 +1,60 @@
+{
+  "filer": [
+    "innehall/scener/format.ts",
+    "innehall/scener/ur-rad.ts",
+    "innehall/scener/kontroll.ts",
+    "innehall/scener/lagring.ts",
+    "innehall/scener/LAS-MIG.md",
+    "innehall/scener/prov/hjalp.ts",
+    "innehall/scener/prov/samtidigt.ts",
+    "innehall/scener/prov/kontroll.test.ts",
+    "innehall/scener/prov/ur-rad.test.ts",
+    "innehall/scener/prov/underlag.test.ts",
+    "innehall/scener/prov/frys-docka.test.ts",
+    "innehall/scener/prov/publicering-samtidigt.test.ts",
+    "innehall/scener/prov/hela-vagen.test.ts",
+    "innehall/scener/prov/skrivning-samtidigt.test.ts"
+  ],
+  "prov": {
+    "fall": 108,
+    "grona": 108,
+    "roda": [],
+    "rott_utanfor_delen": "prov/klick/demo.test.ts: 1 av 11 rött av den nya regeln om en nyare version, se till_hopsattningen. CI blir röd tills ändringen är inlagd."
+  },
+  "kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node prov/databas/kor.ts innehall/scener: 108 av 108 gröna i 11 filer",
+    "node --test tjanster/dealerworker/jobb/startinnehall.test.ts tjanster/dealerworker/jobb/dealern.test.ts: 22 av 22 gröna, eftersom de läser dörrar som ändrades här",
+    "node --test prov/klick/demo.test.ts: 10 av 11 gröna, 1 rött. Med ändringen i till_hopsattningen, inlagd i minnet och inte i filen: 11 av 11",
+    "Hela npm run kontroll och npm run bygg är inte körda"
+  ],
+  "provat_att_falla": [
+    "17 ändringar i koden, en i taget och bara i minnet, fällde alla minst ett prov. Låsen: inget lås i underlaget, låset taget ensamt, låset efter läsningen, bara den nya dealern låst, ingen omläsning efter låsen, dealrarna låsta delat, inga personlås, scenens filer inte låsta.",
+    "Reglerna: nyare version läses inte, telefonens docka krävs inte, privat docka godtas, privat rörelse godtas, datorns docka krävs inte, bortvald rörelse räknas, granskningen läses inte, innehållet jämförs inte, prövningen hoppas över."
+  ],
+  "avvikelser": [
+    "frysDocka läser om scenens dealers när låsen är tagna. Har scenen fått en dealer till, eller en dealer sin person, blir svaret inaktuell och anroparen gör om. Utan det kunde en dealer som kom till under väntan bli olåst.",
+    "En bakning utan rader ger ogiltigt (422), och en okänd dealer eller version ger saknas (404). Databasens spärr nekar annars med ett rått fel.",
+    "nyare räknar varje senare version vars dealer är godkänd, också en senare stillbild. Samma villkor som listorna har för senaste godkända.",
+    "Vyn studio.scene_files läses en gång för alla rörelser. Med 1 200 rörelser tog frågan annars omkring 4,9 s i en databas utan statistik, och studio har en gräns på 5 s. Nu 1,7 s utan statistik och 0,3 s med. Mätt i PGlite på en belastad dator, så talen är ungefärliga.",
+    "Fler prov än planen: en brist rullar tillbaka allt, och två som låser samma scen samtidigt.",
+    "krav.tider läses inte än. Det står i koden och i LAS-MIG.md."
+  ],
+  "till_hopsattningen": [
+    "prov/klick/demo.test.ts måste ändras i samma PR, annars blir CI röd. Fallet \"nya tal och en ny scen ger samma spel och bord en ny version var, och pausat förblir pausat\" låser version 2 av startscenen och lägger sedan ut version 1. Det nekar provaScen nu, enligt beslut 2 i planen. Filen hör inte till någon av delarna. Ändringen nedan behåller det fallet prövade, låser version 2 först när den ska läggas ut och prövar också att ett äldre kommando nekas. git apply --check godtar den. Den är inte typprövad inne i repot: kör npm run typer när den ligger där.",
+    "--- a/prov/klick/demo.test.ts\n+++ b/prov/klick/demo.test.ts\n@@ -286,9 +286,11 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus\n   await gor('utvecklare', (tx, aktor, requestId) =>\n     bytNamn(tx, aktor, { operatorId, gameId: forsta.spel[0]!.gameId!, expectedRevision: revision, namn: 'Demobordet', requestId }));\n-  await frysNastaScen(2);\n \n   const samma = forsta.spel.map((ett) => ({ ...ett, lage: 'fanns' }));\n-  const [hog, nyScen] = [{ scen: STARTSCEN, forval: 'high' }, { scen: { ...STARTSCEN, version: 2 }, forval: 'high' }];\n-  for (const [innehall, version, sceneVersion] of [[hog, 2, 1], [nyScen, 3, 2]] as const) {\n+  const scen = { ...STARTSCEN, version: 2 };\n+  const [hog, nyScen, bada] = [{ scen: STARTSCEN, forval: 'high' }, { scen, forval: 'prive' }, { scen, forval: 'high' }];\n+  for (const [innehall, version] of [[hog, 2], [nyScen, 3], [bada, 4]] as const) {\n+    // När scenen har fått en nyare version går den gamla inte att lägga ut, så den låses först här.\n+    if (innehall === nyScen) await frysNastaScen(2);\n     const { demo, utskrift } = await klart({ innehall });\n     assert.deepEqual(demo.spel, samma, 'Samma spel och samma bord.');\n@@ -296,5 +298,5 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus\n       const { gameId, namn, bolag } = forsta.spel[nr]!;\n       const nu = (await lasAktuellVersion(webb, gameId!))!;\n-      assert.deepEqual([nu.version.version, nu.version.sceneVersion, nu.version.granser.forval, nu.lage], [version, sceneVersion, 'high', lage]);\n+      assert.deepEqual([nu.version.version, nu.version.sceneVersion, nu.version.granser.forval, nu.lage], [version, innehall.scen.version, innehall.forval, lage]);\n       assert.ok(utskrift.includes(`${namn} hos ${bolag} har fått en ny version.`));\n     }\n@@ -305,9 +307,12 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus\n   }\n \n-  // Tillbaka till de första talen: inget ändras, och kommandot säger att spelen visar något annat.\n+  // Tillbaka till talen före: inget ändras, och kommandot säger att spelen visar något annat.\n   const fore = await lasAllt();\n-  const { demo, utskrift } = await klart();\n+  const { demo, utskrift } = await klart({ innehall: nyScen });\n   assert.deepEqual(demo.spel, samma);\n   for (const { namn, bolag } of samma) assert.ok(utskrift.includes(`${namn} hos ${bolag} visar en senare version än demots.`));\n+  // Den första scenen har fått en nyare version, så ett äldre kommando stannar innan något är skrivet.\n+  const { fel } = await kor();\n+  assert.ok(fel instanceof Demostopp && /Scenen har fått en nyare version/.test(fel.message), String(fel));\n   assert.deepEqual(await lasAllt(), fore);\n });\n"
+  ],
+  "till_ledaren": [
+    "Den som lägger ut en scen tar bolagets lås (lasBolagEnsam) före lasScenunderlag. Annars blir ordningen dealer, bolag, och två kan vänta på varandra. Det gäller 5.3 PR 3a. Demokommandot gör det redan. publicera i innehall/scener/prov/hjalp.ts visar ordningen.",
+    "När en scen får en nyare version går den gamla inte att lägga ut igen, inte heller för ett spel som redan har den. Lägg ut (6.1-2) måste därför flytta spelen med foljScenen, och 5.3 PR 3a måste hantera ett spel som ändras medan det har den gamla scenen.",
+    "K03 är stängt för docka och film men inte för en stillbild. Den har ingen dealer och tar inget lås, så ett bolag som väljer scenen i samma stund kan bli kvar på den förra versionen.",
+    "Två texter utanför delen stämmer inte längre: raden \"Dealerlåset finns inte än\" i grund/publicering/LAS-MIG.md och kommentaren om dealerlåset i grund/publicering/lagring/folj.ts. Lägg ut tar låset genom frysDocka.",
+    "Bristen \"Scenen har fått en nyare version. Välj den igen.\" har ordet version, som står bland de förbjudna orden i visning/utseende/ordlista.ts. Texten är planens. En yta som visar den behöver egna ord.",
+    "Får STARTSCEN en version 2 måste demokommandot lägga ut den senaste, annars stannar det på samma brist.",
+    "Den här delen ändrar inget i startinnehållets rader, och har inget nytt yttre beroende och ingen databasfil."
+  ]
+}

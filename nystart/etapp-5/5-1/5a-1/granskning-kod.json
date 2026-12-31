@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "kod-01",
+      "allvar": 3,
+      "fil": "innehall/scener/lagring.ts:286-289 (frysStillbild)",
+      "vad": "K03 är öppet när en scen med docka får en stillbild som nästa version. frysStillbild tar inget dealerlås, inte ens för dealrarna i scenens tidigare versioner, medan frysDocka gör det (taScenensLas). Bolaget som lägger ut version 1 och den som låser version 2 väntar därför inte på varandra, och spelet kan bli kvar en version efter. nyare räknar en senare stillbild som nyare, så bytet är en väg som koden räknar med. Kvittona säger att K03 är stängt för docka och film, och LAS-MIG.md nämner bara luckan för en scen som redan är en stillbild. Samma fynd som G1 i granskning-granser.json, belagt för sig.",
+      "bevis": "Kört mot en riktig PostgreSQL med provens hjälpare, i en tillfällig fil utanför repot: version 1 låst med frysDocka och tilldelad, sedan frysStillbild av version 2 i en osparad transaktion. publicera av version 1 blev klar på 99 ms utan att vänta, och den som låste version 2 hade sett 0 spel. Efteråt pekar spelet på version 1 medan scenens senaste är 2. publicering-samtidigt.test.ts har bara den omvända ordningen, stillbild och sedan docka.",
+      "forslag": "Låt frysStillbild ta samma lås för de dealrar som scenens tidigare versioner har (taScenensLas utan ny dealer). En scen med bara stillbilder tar fortfarande inget. Lägg till fallet docka och sedan stillbild, åt båda hållen, i publicering-samtidigt.test.ts, och rätta LAS-MIG.md och kvittot."
+    },
+    {
+      "id": "kod-02",
+      "allvar": 3,
+      "fil": "innehall/scener/lagring.ts:282 (frys) och 58-62 (HOGSTA_GODKANDA, som nyare läser), innehall/scener/kontroll.ts:124",
+      "vad": "En ny version med en spärrad rörelse stänger hela scenen. frysDocka prövar bara scenbrister, där rättigheten inte ingår, så en version med rättigheten blocked låses utan fel. Den räknas sedan som nyare, så den hela version 1 nekas med 'Välj den igen', och version 2 nekas av publiceringen för att den är spärrad. Ett bolag som har scenen kan då inte lägga ut något med den, inte heller nya gränser i ett spel som redan visar version 1, förrän studion har låst en version 3. Samma sak händer om en rörelse i den nya versionen spärras efteråt. Inget prov täcker det, och det står inte i LAS-MIG.md.",
+      "bevis": "Kört i PGlite med provens hjälpare, i en tillfällig fil utanför repot: version 1 lades ut. Sedan låstes version 2 med en ny rörelseversion som har rights = blocked, och frysDocka svarade ny. provaScen för version 1: cleared, godkand false, bristen om en nyare version. provaScen för version 2: blocked, godkand true, inga brister. publicera nekades med scen_ej_godkand för båda.",
+      "forslag": "Neka blocked i frysDocka (ogiltigt), så att en spärrad version aldrig låses. Avgör också om nyare ska hoppa över en senare version som är spärrad, så att en rörelse som spärras efteråt inte stänger den hela versionen. Lägg till ett prov för båda och skriv regeln i LAS-MIG.md."
+    }
+  ]
+}
