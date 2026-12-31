@@ -58,7 +58,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 3 | `spelarkonto`: spelaren läser sitt eget saldo och bolag. **Inne** | **Bordssidan kan inte släppa in någon** |
 | 3 | `spelarrundor`: listan med spelade händer. **Inne** | Historiken visar bara summor |
 | 4 | Sidlistan tar adresser med namn i. Scouts sidor måste säga vilken vy och rätt som krävs. **Inne** | Varje bolagssida blir ett undantag. En utvecklare kan nå ekonomin av misstag |
-| 5 | `lasSpelnamn`, också för borttagna spel. Kvar: publiceringen gick in utan den, och den behövs före 5.3 PR 4 | Rapporten säger *Borttaget spel* |
+| 5 | `lasSpelnamn`, också för borttagna spel. Inne (#1474), och spelarens historik läser den (#1482) | Rapporten säger *Borttaget spel* |
 | 5 | Bolagets val av bakgrund och bord i spelversionen: två kolumner som får vara tomma (databasfil `032`, del D), och dörren som publicerar prövar valet. **Inne** | *Nytt spel* kan bara lägga ut scenens egen bakgrund och bord |
 | 6 | `provaRegler` först, i en egen liten PR. Kom för sent: spelbordet byggs som ett steg | **Inget spel går att lägga ut förrän hela steg 6 är klart**, och så blir det |
 | 6 | Bord också åt spel som redan är utlagda | Demospelen får läggas ut på nytt |

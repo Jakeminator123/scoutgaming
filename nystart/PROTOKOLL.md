@@ -13,17 +13,17 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 2 | Målbild | 8 % | 100 % | Ägaren har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 6 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
 | 4 | Kärnan in | 21 % | 100 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
-| 5 | Ytorna in | 21 % | 66 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
-| 6 | Studion | 25 % | 19 % | En dealer kan skapas från input till publicerat spel i den nya studion |
+| 5 | Ytorna in | 21 % | 67 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
+| 6 | Studion | 25 % | 23 % | En dealer kan skapas från input till publicerat spel i den nya studion |
 | 7 | Drift | 6 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
-Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 44/67 + 25 × 15/79 = 64 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
+Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 45/67 + 25 × 18/79 = 65 % (skattning). Vikterna ändrades 30 december (se Beslut). På den gamla skalan hade talet varit 61 %. Det sjunker för att arbetet som är kvar visade sig större, inte för att något har gått bakåt.
 
 - **Etapp 4 räknas i steg.** Steg 1 till 6 väger 15 var (databas, spelkärna, plånbok, konton och bolag, publicering och filer, spelbord), och steg 7 (kanal och utrullning) väger 10. Alla sju är inne: 6 × 15 + 10 = 100 %. Sist kom rättningen av klockan (#1436), provet med en hel hand genom kanalen (#1437) och avbilden med CI-jobbet `spelserver` (#1438). Uppföljningarna efter granskningen 31 december har ingen egen rad och räknas inte (se Beslut).
-- **Etapp 5 räknas i PR:er.** 44 av 67 är inne, 66 %. Sedan sist: 5.2 rad 3 (bordet syns, räknad när 3b gick in, #1461) och 4a (första handen, #1467), 5.1 PR 4b (filmen i studion, #1468) och 5.3 PR 2 (chefen tar in ett bolag, #1470). 3a (#1439) och förarbetet i ingressen (#1445) har ingen egen rad. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
-- **Etapp 6 räknas i PR:er.** 15 av 79 är inne, 19 %: 6.7-0 och 6.7-F1, 6.1-F1 till F3, 6.3-F1 och F2, 6.4-F1 till F3, 6.5-F1, 6.6-F1 till F3 och 6.8-1. Låsen för person och dealer (#1465) är brutna ur 6.3-F3 och räknas när resten av den är inne.
-- **Byggt men inte inne räknas inte.** Hela spelet, profil och historik, scenerna, personerna och filmens räkning byggs i fem led.
+- **Etapp 5 räknas i PR:er.** 45 av 67 är inne, 67 %. Sedan sist: 5.2 PR 5 (spelarens profil och historik, #1482). 5.1 PR 5a går in i tre delar och räknas när alla är inne: scenernas lagring är inne (#1472), `standard-1` med tre låsta scener är under granskning (#1480), och den tredje delen ger dörren som sparar rörelser och en väg för rummens bilder. Dörren `lasSpelnamn` (#1474) har ingen egen rad. Före det: 5.2 rad 3 (bordet syns, räknad när 3b gick in, #1461) och 4a (första handen, #1467), 5.1 PR 4b (filmen i studion, #1468) och 5.3 PR 2 (chefen tar in ett bolag, #1470). 3a (#1439) och förarbetet i ingressen (#1445) har ingen egen rad. En PR är en rad i planernas tabeller. Rörelsepaketet lade 30 december till nio: åtta förarbeten i 5.1 (F14a, F14, F14b, F15a, F15, F15b, F5b och F16), och 5.1 PR 4 delades i 4a och 4b. F14b och F15b kom sist och höjde talet från 65 till 67. F15b och F8 gick in i samma PR (#1393) men är två rader. En ren uppföljning utan egen rad (#1388, #1395) räknas inte.
+- **Etapp 6 räknas i PR:er.** 18 av 79 är inne, 23 %: 6.7-0 och 6.7-F1, 6.1-F1 till F3, 6.3-F1 till F3, 6.4-F1 till F3, 6.5-F1, F2 och F4, 6.6-F1 till F3 och 6.8-1. Sedan sist: 6.5-F2 (#1473), 6.5-F4 (#1479) och 6.3-F3 (#1481, med låsen i #1465).
+- **Byggt men inte inne räknas inte.** Hela spelet (5.2 PR 4b), köpen (6.4-F5) och filmens räkning (6.5-F5) byggs i tre led.
 - **Etapp 7 står på 0 %**, fast en hand är spelad online och molnet bygger från de nya sökvägarna: de gamla tjänsterna, lagren och hemligheterna är inte raderade, och etappen räknas när det är gjort.
 
 ## Reglage
@@ -487,35 +487,13 @@ Workflow({
 
 | Körfil | Gör | Argument |
 |---|---|---|
-| `etapp-1-inventering.mjs` | 22 läsare, 6 granskare och ett sista led | `etapp`, `scout`, `casino`, `games`, `sha`, `ut` |
-| `etapp-2a-underlag.mjs` | 3 förslag, 5 underlag och 3 domare | `etapp`, `scout`, `casino`, `games`, `nystart`, `sha`, `ut` |
-| `etapp-2b-slutdomar.mjs` | en slutdom och en motläsare per område | `etapp` (`'2b'`), `scout`, `casino`, `games`, `nystart`, `sha` |
-| `etapp-2c-malbild.mjs` | skribent, läsare av games, fyra kritiker och slutversion | `scout`, `casino`, `games`, `nystart`, `sha` |
-| `etapp-2c-sidoprov.mjs` | facit och telefonprov | `scout`, `casino`, `games`, `nystart`, `sha`, `arbete` |
-| `etapp-2d-raderingskoll-flyttlista.mjs` | raderingskontroll, flyttlista och två domare | `rot`, `sha`, `omgangar`, `uppdrag` |
-| `etapp-3-stommen.mjs` | kedja, sex delar, hopsättning, fyra granskare och rättning | `rot`, `sha`, `casino` |
-| `underlag-scenytan.mjs` | fyra läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `ut` |
 | `etapp-4-steg.mjs` | ett steg i etapp 4 i en egen arbetskopia: plan, paketskelett, en byggare per del, hopsättning med mutationsprov, granskning och rättning. Utan `granskare` körs en enda granskare, `en` | `rot`, `gren`, `nystart`, `facit`, `sha`, `steg`, `namn`, `ledarord`, `underlag`, `del` (när ett steg går in i flera delar), `granskare` (lista av `beteende`, `granser`, `kod` och `en`; `en` är en enda granskare som tar alla tre uppdragen, gränserna först, och bara rapporterar fynd med allvar 3 eller högre; pengar och behörighet får två, `['granser', 'beteende']`; en tom lista eller ett okänt id stoppar körningen innan något byggs) |
-| `etapp-4-dorrar.mjs` | förplan för steg 3 till 7: fem planerare, en som jämkar ihop paketens dörrar, två kritiker och slutversion | `nystart`, `facit`, `sha`, `stomme`, `steg1`, `steg2`, `ut` |
-| `etapp-4-in.mjs` | gör byggda steg klara för `main` när ledaren lagt om grenen: en agent per steg, eller en per del med åtskilda filer och sedan en som sätter ihop, för in dörrarnas ändringar och ledarens avgöranden och rättar det stommens kontroller fäller, och en annan prövar varje punkt | `nystart`, `underlag`, `steg` (lista med `nr`, `namn`, `rot`, `gren`, `punkter`, `ledarord`, `extra_hog`, `delar`) |
-| `sidoprov-etapp-5.mjs` | två sidoprov utanför repot: provsida för film med mask på telefon, och återläsning av games-kopian med egna prov och en bakad docka; en kontrollant per prov | `arbete`, `nystart`, `casino`, `games`, `telefonprov`, `ut` |
-| `etapp-5-forplan.mjs` | förplan för ytorna: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4, tre kritiker och slutversion | `nystart`, `facit`, `sha`, `casino`, `games`, `stomme`, `e4`, `ut` |
-| `underlag-studio-kort.mjs` | underlag före etapp 6 om hur dealerbygget lämnar över till studion och hur klipp läggs i kort, raderas, beställs och styrs: sex läsare, förslag, tre kritiker och slutversion | `nystart`, `casino`, `games`, `facit`, `ut` |
-| `underlag-klippmetod.mjs` | underlag före etapp 6 om hur en dealers klipp tillverkas: ankare, ankarbilder, hela sekvenser, kapning, och vad som spelas in och vad som härleds. Sju läsare, metod, tre kritiker och slutversion | `nystart`, `casino`, `games`, `gamesGammal`, `forlaga`, `studiokort`, `ut` |
-| `etapp-6-forplan.mjs` | förplan för studion: sex läsare, fyra planerare, en som jämkar ihop dörrarna mot etapp 4 och 5, två kritiker och slutversion. Körd 30 december; resultatet ligger i [etapp-6/](etapp-6/PLAN-6.md) | `main`, `mainSha`, `facit`, `sha`, `casino`, `games`, `gamesSha`, `ut` |
 | `etapp-5-led.mjs` | ett led av leveranser ur en förplan i etapp 5, en i taget i samma arbetskopia: plan, en byggare per del, hopsättning med skärmbilder, granskning, rättning och en lokal commit per leverans. Utan `granskare` körs en enda granskare, `en`; en liten leverans har alltid sin enda, `allt`. Ledaren pushar varje commit som egen gren och öppnar en PR per commit | `rot`, `gren`, `nystart`, `underlag`, `e4`, `casino`, `games`, `facit`, `sha`, `plan`, `port`, `led` (lista med `id`, `namn`, `liten`, `syns`, `extra_hog`, `ord` och `granskare`: en lista av `agaren` (bara när leveransen syns), `granser`, `kod` och `en`, där `en` tar alla uppdragen, gränserna först, och bara rapporterar fynd med allvar 3 eller högre; pengar och behörighet får två, `['granser', 'kod']`; en tom lista, ett okänt id eller en lista som inte ger någon granskare stoppar körningen innan något byggs), `ledarord`, `namnkoll` (ledarens lokala kontroll av namn och sökvägar, utanför repot) |
 | `etapp-6-led.mjs` | samma led för studion, etapp 6: leveranserna står i förplanens avsnitt 7 och bär planens egna id:n (till exempel `6.8-1`), `dorrar-6.md` går före förplanen, och kvittona hamnar i `nystart/etapp-6/<plan>/<leverans>/` | som `etapp-5-led.mjs`, och därtill `e5` (mappen med etapp 5:s `dorrar-5.md`); `plan` är till exempel `6-3` |
 
-Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som etappen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument: `omgangar` skrivs av `node nystart/sparkoll.mjs --omgangar` och `uppdrag` av `node nystart/flyttkoll.mjs --uppdrag`. Formatet på etappens filer står i körfilens uppdragstexter.
+Körfilerna för etapp 1 till 3, förplanerna och underlagen togs bort ur Git 31 december (#1478), tillsammans med räkneskripten. De finns i historiken.
 
-Efter en körning räknar ledaren om med fyra skript, i den här ordningen, från arbetskopians rot:
-
-```
-node nystart/sammanstall.mjs <fryst commit>
-node nystart/importkoll.mjs <arbetskopians rot>
-node nystart/sparkoll.mjs
-node nystart/flyttkoll.mjs
-```
+Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvudcheckouten eller den frysta commiten och skriver resultatet till arbetskopian som leveransen committas från. Arbetskopian ligger utanför projektmappen. Körfilen kan inte läsa filer själv, så listor skickas in som argument. Kvittona i JSON går inte in i Git: ledaren sparar dem utanför repot, och bara leveransens `plan.md` följer med in.
 
 ## Logg
 
@@ -613,3 +591,12 @@ node nystart/flyttkoll.mjs
 - 31 dec 2026: Chefen tar in ett bolag (#1470, 5.3 PR 2): nytt bolag utan val av valuta, bolagets scener, och team i båda ytorna. Sex skrivande rutter, prövade för fel konto, fel bolag och dubbla tryck. Mejlet är inte kopplat (5.0 PR 3b): inbjudan sparas, och sidan säger att ingen länk går iväg. Kvar: teamets rader visar en maskerad adress bara för den som får läsa journalen, och en inbjudan med fel roll går inte att rätta före PR 6.
 - 31 dec 2026: Klickproven för sidan går i fyra jobb i stället för två (#1469). Delen med startprovet tog ändå 218 av 240 sekunder på #1470, så startprovet delas i två filer. Taket höjs inte.
 - 31 dec 2026: Läget efter #1470: 44 av 67 PR:er i etapp 5 (66 %) och 15 av 79 i etapp 6 (19 %), 64 % totalt (skattning).
+- 31 dec 2026: Scenernas lagring är inne (#1472, 5.1 5a-1). `standard-1` med tre låsta scener (#1480, 5a-2) är byggd och under granskning: schemat räknas ur rörelsepaketets lista, `frysSchema` låser det, och scenerna prövas mot schemat. Scenerna är låsta bara i prov. För en riktig databas saknas dörren som sparar rörelser och en väg för rummens bilder, och det är den tredje delen. 5.1 PR 5a räknas när alla tre är inne.
+- 31 dec 2026: Tagningens format (#1473, 6.5-F2) och friläggningens räkning (#1479, 6.5-F4) är inne i `innehall/filmklipp`. Friläggningen mäter det rena gröna, räknar bort rutans ljus och säger till om hål. Kvar att pröva mot den första riktiga filmen (6.5-3): spärren vid en arm som är suddig av fart, och en skärm i två gröna toner.
+- 31 dec 2026: Dörren `lasSpelnamn` är inne (#1474). Provet av klientens kommandon väntar på låset på en egen anslutning (#1476): felet låg i provet, inte i pengarna. `visning/scen3d` har inte längre fyra byggberoenden som ingen kod läser (#1477).
+- 31 dec 2026: Startprovet är delat i två filer som startar var sitt (#1475), `start.test.ts` och `spelaren.test.ts`. De ligger i var sitt klickjobb, på omkring 2 min 26 s och 2 min 12 s mot taket 4 min. Ett startprogram som dödas mitt i ett bygge lämnar byggets processer utan lås. Det är lämnat utan rättning och står i `prov/klick/LAS-MIG.md`.
+- 31 dec 2026: Rensningen (#1478): 750 filer bort ur `nystart/`, underlaget för etapp 1 till 3 med körfiler och räkneskript och kvittona i JSON för klara leveranser. Kvitton går inte längre in i Git. Nyckeln för kretsloppet hos Vercel är återkallad på ägarens ord, sju gamla miljöer hos GitHub är borttagna och två gamla flöden är avstängda.
+- 31 dec 2026: Personerna är inne (#1481, 6.3-F3) med databasfil 067: samtycke, bevis och radering i `innehall/personer`, och spärren mot att en dealer pekar på en delad fil. 067 är inte körd i molnet. Fyra kvitton för 6.3-F3a följde med in av misstag och togs bort i nästa PR.
+- 31 dec 2026: Spelarens Profil och Historik är inne (#1482, 5.2 PR 5). Historiken läser plånbokens egna belopp med spelarens bevis, och rutten som sparar namn och språk tar kontot ur sessionen.
+- 31 dec 2026: CI kör bara jobben som ändringen berör (#1483), i en PR och på `main`: jobbet `plan` räknar ur koden vilka jobb som behövs, och slutjobbet godkänner ett överhoppat jobb bara när planen inte har med det. Torrkörningen mot de tolv senaste PR:erna gav 37 % färre jobb och 51 % färre jobbminuter (skattning). `main` är inte längre ett fullt skyddsnät: före en utrullning av spelservern körs `CI` för hand på `main`.
+- 31 dec 2026: Läget efter #1483: 45 av 67 PR:er i etapp 5 (67 %) och 18 av 79 i etapp 6 (23 %), 65 % totalt (skattning).
