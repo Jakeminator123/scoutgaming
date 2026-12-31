@@ -74,6 +74,7 @@ async function bordet(t: TestContext, val: { typ?: Partial<Speltyp>; globaltLas?
     anslut: () => assert.fail('ingen ansluter i provet'),
     sparat: (bordId) => notiser.push(['sparat', bordId]),
     spelareAndrad: (spelare, { utom } = {}) => notiser.push(['spelare', ...spelare, utom]),
+    annatBordAndrat: () => {},
     observerat: () => {},
     harLyssnare: () => false,
     antal: 0,
