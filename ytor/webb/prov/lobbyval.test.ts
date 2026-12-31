@@ -10,6 +10,8 @@ import { efterUtloggning, egenvag, lobbyvag, valj } from '../app/lobby/lobbyval.
 const kalla = (bolagslobby: Lobbykalla['bolagslobby']): Lobbykalla => ({ bolagslista: async () => assert.fail('bolagets lobby läser aldrig listan'), bolagslobby });
 const egen = (slug: string, fran: Lobbykalla) => lasEgenlobby(slug, new URLSearchParams(), fran);
 const tom = (slug: string) => ({ bolag: { slug, namn: 'Provbolaget' }, spel: [] });
+/** Sidornas kod. De ritas inte i proven, så kopplingen läses här. */
+const kod = (fil: string) => readFileSync(join(import.meta.dirname, '../app', fil), 'utf8');
 
 test('bolagets lobby frågar bara efter sitt eget bolag, och ett svar för ett annat blir fel', async (t) => {
   t.mock.method(console, 'error', () => {});
@@ -50,10 +52,34 @@ test('efter Logga ut är man kvar i bolagets egen lobby, och från Scouts lobby 
   assert.equal(efterUtloggning({ slug: 'alpha' }), '/alpha');
   assert.equal(efterUtloggning(), '/');
   for (const slug of ['chef', '/ond.exempel.invalid', 'alpha?till=x', '']) assert.throws(() => efterUtloggning({ slug }), RangeError, slug);
-  // Ramen är densamma i båda lobbyerna. Den räknar målet ur bolaget, aldrig ur sidans adress.
-  const ramen = readFileSync(join(import.meta.dirname, '../app/lobby/lobbyskal.tsx'), 'utf8');
-  assert.match(ramen, /const \{ sprak, bolag \} = huvud;/);
-  assert.match(ramen, /<Utloggning yta="player" till=\{efterUtloggning\(bolag\)\} /);
+  // Ramen är densamma i båda lobbyerna. Den räknar hemmet en gång, och märket i huvudet och Logga ut leder dit.
+  const ramen = kod('lobby/lobbyskal.tsx');
+  assert.match(ramen, /const \{ sprak, bolag \} = huvud;\s+const hem = efterUtloggning\(bolag, egen\);/);
+  assert.match(ramen, /<Spelarhuvud \{\.\.\.huvud\} hem=\{hem\} loggaUt=\{<Utloggning yta="player" till=\{hem\} /);
+});
+
+test('går bolagets lobby inte att läsa är hemmet ändå bolagets adress, och ett led som inte går att pröva ger startsidan', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  assert.deepEqual(await egen('alpha', kalla(async () => { throw new Error('nere'); })), { lage: 'fel' });
+  // Inget bolag är läst. Hemmet byggs ur adressens eget led, och utan ledet var det Scouts startsida.
+  assert.equal(efterUtloggning(undefined, 'alpha'), '/alpha');
+  assert.equal(efterUtloggning(undefined), '/');
+  // Det som servern läste går före ledet.
+  assert.equal(efterUtloggning({ slug: 'alpha' }, 'beta'), '/alpha');
+  const oprovbara = [
+    '', 'chef', 'lobby', 'logga-in', 'api', 'Alpha', 'al pha', '/alpha', '/ond.exempel.invalid', '//ond.exempel.invalid', 'ond.exempel.invalid',
+    'alpha/beta', 'alpha?till=x', 'alpha#x', '..', '%61lpha', '\\ond', 'javascript:alert(1)', 'a'.repeat(64),
+  ];
+  for (const led of oprovbara) assert.equal(efterUtloggning(undefined, led), '/', led);
+
+  // Sidan ger ledet bara där bolaget inte gick att läsa. Ett bolag som inte finns är Sidan finns inte, och den leder till startsidan.
+  assert.deepEqual(await egen('finns-inte', kalla(async () => { throw new PubliceringsFel('saknas'); })), { lage: 'saknas' });
+  const sidan = kod('[bolag]/page.tsx');
+  assert.match(sidan, /if \(svar\.lage === 'saknas'\) notFound\(\);\s+if \(svar\.lage !== 'klar'\) \{[^}]*<Lobbybesked [^>]*tillbaka=\{egenvag\(slug, bord \?\? undefined\)\} egen=\{slug\} \/>;/);
+  assert.match(kod('not-found.tsx'), /href="\/"/);
+  // Knappen till Scouts startsida visas bara där hemmet är startsidan.
+  assert.match(kod('lobby/lobbyskal.tsx'), /\{efterUtloggning\(ram\.bolag, ram\.egen\) === '\/' \? \(\s*<Lankknapp href="\/"/);
+  assert.match(kod('../delar/spelarhuvud.tsx'), /<Link href=\{hem\} /);
 });
 
 test('en ensam rad är förvald, men aldrig i stället för en som inte finns', () => {
