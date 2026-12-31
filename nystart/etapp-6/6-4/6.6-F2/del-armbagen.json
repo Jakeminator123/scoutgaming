@@ -1,0 +1,42 @@
+{
+  "filer": [
+    "innehall/rigg/prov/armbagen.ts",
+    "innehall/rigg/prov/armbagen.test.ts",
+    "innehall/rorelser/package.json"
+  ],
+  "prov": { "fall": 191, "grona": 191, "roda": [] },
+  "korda_kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node --test innehall/rigg/prov/armbagen.test.ts: 4 av 4, omkring 4 s",
+    "node verktyg/prov.ts innehall/rorelser: 187 av 187",
+    "node innehall/rigg/prov/armbagen.ts: två körningar gav samma tabell, drygt tre minuter var på den lastade datorn"
+  ],
+  "brutna_med_flit": [
+    "Personens tillägg borttaget: rött, vila ger då 0,52 på personens docka",
+    "Kvartilen utan linje mellan grannarna: rött",
+    "En rörelse utan mätpunkter räknas som noll: rött",
+    "Halva vinkeln på cirkeln: rött",
+    "Andelen alltid noll: rött",
+    "Ingen ruta räknas som fri: rött"
+  ],
+  "avvikelser": [
+    "En arm räknas som fri när justera släpper igenom en provflytt på 1 mm till minst 99 procent. Nära ett grepp tonar justera ned flytten, och då hade mätningen visat greppet och inte dockan.",
+    "Provet mäter var tjugonde ruta och bara längs cirkeln, för att vara kort. Kommandot mäter var tionde ruta och båda riktningarna.",
+    "Rummets tre axlar mäts åt ett håll var, det positiva. Längs cirkeln mäts båda hållen."
+  ],
+  "till_hopsattningen": [
+    "Delad fil, innehall/rorelser/package.json: raden \"./prov/provspar\": \"./prov/provspar.ts\" är ny sist i exports, och raden före fick ett kommatecken. Låsfilen är orörd. Ingen kontroll fällde raden.",
+    "innehall/rorelser/LAS-MIG.md är inte ändrad, för den ingår inte i delens filer. Förslag i dörrtabellen: | `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |"
+  ],
+  "till_ledaren": [
+    "Gränsen nås inte. På personens docka längs cirkeln blir i median 0,03 av en flyttad armbåge på 5 cm av (kvartiler 0,02 och 0,03, minst 0,01, störst 0,18). Gränsen är 0,50. Mätt på 19 rörelser och 238 mätpunkter. Enligt planen visas då inte Armbåge i 6.6-1, och 6.6-3 behövs.",
+    "Person längs cirkeln, uppdelat: provdockans tre spår 0,16 (kvartiler 0,15 och 0,17, 34 punkter), de 16 påhittade rörelserna 0,02 (0,02 och 0,03, 204 punkter).",
+    "Neutral docka längs cirkeln: 0,97 på alla 19 (kvartiler 0,97 och 0,97, minst 0,89, störst 0,98). Provdockans tre spår 0,90, de 16 påhittade 0,97.",
+    "Längs rummets tre axlar, 19 rörelser och 357 punkter: person 0,01 (kvartiler 0,01 och 0,01, störst 0,04), neutral 0,41 (0,38 och 0,42). En del av en sådan flytt går längs armen eller ändrar armens längd, och kan aldrig bli av. Därför avgör cirkeln.",
+    "Talen kommer ur påhittade rörelser och provdockan, inte ur ägarens rörelsepaket eller en riktig docka. Den frysta kopian av games har inga rutor att mäta (enligt planen).",
+    "Planens provmätning gav 0,02 och 0,15 för personen och 0,96 och 0,86 för den neutrala. De nya talen är 0,02 och 0,16, och 0,97 och 0,90. Skillnaden är liten. En trolig orsak är att bara helt fria rutor räknas här, men det är inte prövat."
+  ]
+}

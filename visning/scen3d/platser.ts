@@ -1,9 +1,10 @@
 // Ren räkning mellan bordet och skärmen: hur mycket av kamerans bild som ryms på en yta, och var en punkt på bordet hamnar.
 // Varken three eller webbläsaren, så att sidan kan lägga knappar över ringarna med samma tal som scenen ritas med.
 import type { Kamera, Punkt } from '@scout/innehall-bord/format';
-import { kortHorn, tillBild } from '@scout/innehall-bord/geometri';
+import { kameraram, kortHorn, tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { HANDER, radkort } from '@scout/innehall-bord/platser';
+import type { Skarmpunkt } from './typer.ts';
 
 /** Ytans mått i CSS-punkter. */
 export type Ytmatt = { readonly bredd: number; readonly hojd: number };
@@ -56,4 +57,13 @@ export function tillSkarm(p: Punkt, yta: Ytmatt, k: Kamera): { x: number; y: num
   if (!bild) return null;
   const { skala } = utsnitt(yta, k);
   return { x: yta.bredd / 2 + (bild.x - k.mitt.x) * skala, y: yta.hojd / 2 + (bild.y - k.mitt.y) * skala };
+}
+
+/** Som `tillSkarm`, och hur lång en CSS-punkt är i meter där punkten är. Så räknas ett drag på skärmen om till en flytt. */
+export function skarmpunkt(p: Punkt, yta: Ytmatt, k: Kamera): Skarmpunkt | null {
+  const plats = tillSkarm(p, yta, k);
+  if (!plats) return null;
+  const { lage, fram } = kameraram(k);
+  const djup = fram.reduce((summa, x, i) => summa + x * (p[i]! - lage[i]!), 0);
+  return { ...plats, meter: djup / (k.brannvidd * utsnitt(yta, k).skala) };
 }

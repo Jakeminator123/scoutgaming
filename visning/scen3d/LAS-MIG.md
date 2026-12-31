@@ -14,6 +14,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
 - **`docka`** ställer dealern vid bordet. Se Dockan.
+- **`visaPose`** och **`punkt`** visar en färdig pose på dealern och säger var handen syns på ytan. Se Posen.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
@@ -85,6 +86,17 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
 - **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
 
+## Posen
+
+För studions finlir. Spelarens sidor behöver den inte.
+
+- **`visaPose({ stallning, blick })`** tar en färdig pose i samma form som en ruta i en bakad fil. Den som visar den räknar den: `poseOfFrame` och `avlasare` ur `@scout/innehall-rigg/figur`. Scenens kod når aldrig den dörren, `./baka` eller `./handprov`, eftersom bordets klient läser scenen. Bara prov får det.
+- **Posen gäller tills** `spela`, `stall` eller `fortsatt` körs. `stall` och `fortsatt` går tillbaka till rörelsen, och `spela` börjar från posen som syns.
+- **Korten på bordet ligger kvar**, också de som är lagda med `lagg` medan hon är i vila. Posens kort syns i handen med baksidan. `lagg` tar bort kortet ur handen, så kör `lagg` först och sedan `visaPose`.
+- **Fel** kastas när ingen dealer står framme och för en pose till en annan docka. Inget har då ändrats.
+- **`punkt(del, sida)`** ger handleden, armbågen eller blickpunkten i CSS-punkter. `sida` är hennes egen. Den gäller också utan pose, utom för blicken, som bara finns i en pose. Fråga igen när ytan ändrar storlek.
+- **`meter`** räknar om ett drag: så många punkter gånger `meter` är flytten längs bilden, på det avståndet från kameran.
+
 ## Filerna
 
 | Fil | Gör |
@@ -92,7 +104,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 | `index.ts` | Sätter ihop delarna |
 | `typer.ts` | Dörrens typer, delarnas signaturer och de få av webbläsarens typer som koden behöver |
 | `scen.ts` | Ritaren, kameran, nivåerna, tappad grafik och städningen |
-| `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, och var en punkt på bordet syns |
+| `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, var en punkt på bordet syns, och hur lång en CSS-punkt är där |
 | `modell.ts` | Hämtar en fil med en tidsgräns, och läser en 3D-fil, bordets eller dockans |
 | `bord.ts`, `tryck.ts` | Färgar bordets 3D-fil och lägger trycket på filten |
 | `kortlager.ts` | Alla kort som ett nät: framsida, baksida och kant med rundade hörn |
@@ -101,7 +113,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 | `filmspelare.ts` | Filmens kö: två huvuden, bytet i skarven och vakten. Varken three eller webbläsare, och tiden skickas in |
 | `filmkalla.ts` | Huvudet med ett videoelement. Filmen hämtas hel och spelas ur minnet |
 | `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna i grafikkortet |
-| `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus och steg. Tiden skickas in |
+| `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus, steg och en pose mitt i. Tiden skickas in |
 | `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild |
@@ -139,4 +151,4 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. Dörren prövas med en påhittad ritare när en hämtning hänger. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

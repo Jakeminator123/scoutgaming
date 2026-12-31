@@ -1,0 +1,49 @@
+{
+  "filer": [
+    "innehall/rigg/avlas.ts",
+    "innehall/rigg/handprov.ts",
+    "innehall/rigg/baka.ts",
+    "innehall/rigg/figur/index.ts",
+    "innehall/rigg/package.json",
+    "innehall/rigg/LAS-MIG.md",
+    "innehall/rigg/prov/handprov.test.ts",
+    "innehall/rigg/prov/avlas.test.ts",
+    "granser.json"
+  ],
+  "prov": {
+    "fall": 125,
+    "grona": 125,
+    "roda": [],
+    "om_talen": "innehall/rigg 109 (5 nya) och innehall/dockor 16, utan armbagen.test.ts. Sist kördes innehall/rigg om med den filen, som då byggdes av delen armbagen: 113 fall, 112 gröna. Det röda var dess fall 'armbågen följer flytten på den neutrala dockan men inte på en person'."
+  },
+  "kommandon": [
+    "npm run typer: grön med den här delens kod. Efter den sista ändringen, tre rader i handprov.test.ts, stannade den på visning/scen3d/prov/dockspelare.test.ts rad 353, som delen visningen då skrev i. Inget fel i den här delens filer",
+    "npm run lint: grön",
+    "npm run granser: grön",
+    "npm run form: grön",
+    "node verktyg/repo.ts: grön",
+    "node verktyg/prov.ts innehall/rigg: 109 av 109, och sist 112 av 113 med armbagen.test.ts",
+    "node verktyg/prov.ts innehall/dockor: 16 av 16"
+  ],
+  "provat_att_det_faller": [
+    "avlas.test.ts faller utan rotens namn, med de städade lednamnen, med fel läge och med former som är noll",
+    "handprov.test.ts faller när dörren släpper ut ett värde till, när den har ett eget HANDLED och när raden för uppspelaren i granser.json saknar handprov.ts",
+    "provaGranser på en tillfällig kopia: visning/scen3d/index.ts som läser handprov, figur eller baka fälls, också genom dockspelare.ts, och utan den nya raden fälls ingen av dem. En fil i ytor/webb som läser handprov fälls",
+    "Bakningen före och efter på provdockan, 13 rutor av varje av tre spår, neutral och person: fil, rad och mått är lika i alla sex fallen. KODVERSION är orörd"
+  ],
+  "avvikelser": [
+    "avlas.ts har två hjälpare till, naten och lederna, eftersom bakningen också behöver näten och lederna. Dörren ./figur släpper bara ut avlasare.",
+    "LAS-MIG.md har också ett kort stycke om att visa en pose som inte är bakad."
+  ],
+  "till_hopsattningen": [
+    "Kör npm run typer och node verktyg/prov.ts innehall/rigg när visningen och armbagen är klara. Båda hade var sitt fel i pågående filer när den här delen lämnades: dockspelare.test.ts rad 353 och ett fall i armbagen.test.ts.",
+    "LAS-MIG.md säger att armbagen.ts mäter på påhittade rörelser och provdockan och visar median och spridning för neutral och person. Jämför med det kommandot skriver."
+  ],
+  "till_ledaren": [
+    "granser.json, nar_aldrig, raden spel/*/klient: \"innehall/rigg/handprov.ts\" tillagt sist.",
+    "granser.json, nar_aldrig, raden ytor/webb: \"innehall/rigg/handprov.ts\" tillagt sist.",
+    "granser.json, nar_aldrig, ny rad sist: \"visning/scen3d/index.ts\": [\"innehall/rigg/figur\", \"innehall/rigg/baka.ts\", \"innehall/rigg/handprov.ts\"]. Raden före, tjanster/dealerworker, fick ett komma.",
+    "innehall/rigg/package.json, exports, ny rad sist: \"./handprov\": \"./handprov.ts\". Raden före, ./matjustering, fick ett komma.",
+    "innehall/rigg/figur/index.ts, ny rad: export { avlasare } from '../avlas.ts';"
+  ]
+}

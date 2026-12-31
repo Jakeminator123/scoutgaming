@@ -1,0 +1,11 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Granskningen gav inga fynd, så ingen kod är ändrad efter den.",
+    "Punkterna till ledaren i hopsattning.json gäller fortfarande. Viktigast: armbågen når inte gränsen. På en persons docka blir 0,03 av flytten av i median, och gränsen är 0,50. Enligt förplanen visas då inte Armbåge i 6.6-1, och 6.6-3 behövs."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om lasten. Körda i slutkontrollen med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts för visning/scen3d (135 av 135), innehall/rigg (113 av 113), innehall/rorelser (187 av 187), innehall/dockor (16 av 16) och ytor/studio (51 av 51), node --test prov/klick/startat/bordet/dealern.test.ts (11 av 11) och node --test prov/klick/startat/bordet/bordet.test.ts (5 av 5). Mätningen node innehall/rigg/prov/armbagen.ts kördes inte om i slutkontrollen, bara dess prov. Inga databasprov är körda. Leveransen rör ingen databasfil.",
+  "bygg": "npm run bygg är inte kört, enligt samma avgörande. CI bygger på PR:en."
+}
