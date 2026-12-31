@@ -94,9 +94,9 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
   const overallt = [
     'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.clip_cards.description',
     'studio.clip_cards.mood', 'studio.clip_choices.description', 'studio.clip_choices.mood', 'studio.clip_choices.suffix',
-    'studio.dealers.label', 'studio.film_clips.remarks', 'studio.film_dealer_clips.description', 'studio.motion_schedule_items.description',
-    'studio.motion_schedule_items.mood', 'studio.motion_schedule_items.suffix', 'studio.motion_versions.remarks', 'studio.motions.label',
-    'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
+    'studio.dealers.label', 'studio.film_clips.remarks', 'studio.film_dealer_clips.description', 'studio.film_dealer_clips.mood',
+    'studio.film_dealer_clips.suffix', 'studio.motion_schedule_items.description', 'studio.motion_schedule_items.mood', 'studio.motion_schedule_items.suffix',
+    'studio.motion_versions.remarks', 'studio.motions.label', 'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
   ];
   assert.deepEqual(await medNamnet(admin, A), overallt, 'Fixturen har namnet i varje fält som människor skriver.');
   await borjaRadera(admin, A, [A.spel.bolagA, A.spel.bolagB]);

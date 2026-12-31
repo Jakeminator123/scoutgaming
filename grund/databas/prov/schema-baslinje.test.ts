@@ -156,7 +156,7 @@ test('fasta tabeller nekar ändring, radering och tömning', async (t) => {
   const egna = await namn(pool, `SELECT tgrelid::regclass || ' ' || tgfoid::regproc AS namn FROM pg_trigger
     WHERE tgname = 'append_only' AND tgfoid <> 'ops.append_only'::regproc`);
   assert.deepEqual(egna.sort(), [
-    'identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.film_dealer_clip_is_fixed',
+    'identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.frozen_texts_are_fixed',
     'studio.motion_schedule_items studio.frozen_texts_are_fixed',
   ]);
 

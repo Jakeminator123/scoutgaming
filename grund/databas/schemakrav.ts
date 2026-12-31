@@ -37,7 +37,7 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   63: 'f0dfbc8cc4dd95dd930f7eac982fb63a1e53a04b5162c16c538789a4e7991472',
 
   // ==== Etapp 6: klippval (064) ====
-  64: 'aea5f30dc06ceac5deb6963f28ff1d5da0578d89d8852ce620578ba99619b617',
+  64: 'a836cadddddfe176c8eeab5be3a3a4f6a252c668ad86373be5ad93b7ea7cbafe',
 
   // ==== Etapp 6: raderingens spärr (066) ====
   66: '2172a119fe33262d46c390973d208d59c9b1b518c4b91e8cf4ea94d3140ba144',

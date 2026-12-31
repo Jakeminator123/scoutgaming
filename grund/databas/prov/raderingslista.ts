@@ -34,7 +34,7 @@ export const TILL_DEALER: Readonly<Record<string, Raderingspost>> = {
   'studio.dealer_version_checks.dealer_id': post('raden har bara delens kod och vem som godkände', 'kvar'),
   'studio.dealer_versions.dealer_id': post('vägen till dockans filer', 'vyn'),
   'studio.film_clips.dealer_id': post('vägen till filmens filer, och anmärkningen är fri text', 'vyn', 'töms'),
-  'studio.film_dealer_clips.dealer_id': post('beskrivningen är fri text', 'töms'),
+  'studio.film_dealer_clips.dealer_id': post('beskrivningen, stämningen och slutordet är fri text', 'töms', 'följer'),
   'studio.film_dealer_versions.dealer_id': post('raden har bara kamera, bordsform och schema', 'kvar'),
   'studio.motion_bakes.dealer_id': post('vägen till de bakade rörelserna', 'vyn'),
   'studio.motions.dealer_id': post('vägen till dealerns egna rörelser, med ett namn och en anmärkning', 'vyn', 'töms'),

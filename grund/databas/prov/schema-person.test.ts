@@ -625,23 +625,39 @@ test('i en ögonblicksbild nekas allt som prövar en person eller en dealer', as
 
 // De fasta raderna som kan bära ett namn --------------------------------------------------------------------------
 
-test('bara beskrivningen av ett filmklipp i en version går att tömma', async (t) => {
+test('bara de tre texterna på ett filmklipp i en version går att tömma', async (t) => {
   const { pool } = await medPersoner(t);
   await nyVersion(pool, 2);
-  await iVersion(pool, 2, 1, KLIPP.forsta, { description: 'Ger kortet', mood: 'glad' });
+  await iVersion(pool, 2, 1, KLIPP.forsta, { choice: 'variant', frequency: 'ibland', description: 'Ger kortet', mood: 'glad', suffix: 'nick' });
   await iVersion(pool, 2, 2, KLIPP.andra);
-  const andra = (position: number, sats: string): Promise<unknown> =>
-    pool.query(`UPDATE studio.film_dealer_clips SET ${sats} WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 AND position = $1`, [position]);
+  const andra = (position: number, sats: string, ...varden: unknown[]): Promise<unknown> =>
+    pool.query(`UPDATE studio.film_dealer_clips SET ${sats} WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 AND position = $1`, [position, ...varden]);
   const raderna = (): Promise<Rad[]> => las(pool, `SELECT * FROM studio.film_dealer_clips WHERE dealer_id = '${FILMDEALER}' AND dealer_version = 2 ORDER BY position`);
   const fore = await raderna();
-  for (const sats of [`description = 'Annat'`, 'description = description', 'mood = NULL', `choice = 'bortvald'`, 'description = NULL, mood = NULL', 'description = NULL, position = 7']) {
-    await assert.rejects(andra(1, sats), FAST, sats);
+  const TEXTER = ['description', 'mood', 'suffix'];
+  const annat: Rad = {
+    dealer_id: A.filmdealer, dealer_version: 1, position: 7, clip_id: A.klipp, choice: 'bortvald', frequency: 'ofta', description: 'Annat', mood: 'arg',
+    steerable: true, calm: true, suffix: 'vink',
+  };
+  assert.deepEqual(Object.keys(annat).sort(), Object.keys(fore[0]!).sort(), 'Varje kolumn i tabellen prövas.');
+  for (const [falt, varde] of Object.entries(annat)) {
+    await assert.rejects(andra(1, `${falt} = $2`, varde), FAST, falt);
+    const tomda = TEXTER.filter((text) => text !== falt).map((text) => `${text} = NULL`).join(', ');
+    await assert.rejects(andra(1, `${tomda}, ${falt} = $2`, varde), FAST, `${falt} med tömningen`);
   }
-  for (const sats of ['description = NULL', `description = 'Ny'`]) await assert.rejects(andra(2, sats), FAST, `en tom beskrivning: ${sats}`);
+  await assert.rejects(andra(1, 'mood = mood'), FAST, 'en ändring utan skillnad');
+  for (const text of TEXTER) {
+    for (const varde of [null, 'ny']) await assert.rejects(andra(2, `${text} = $2`, varde), FAST, `${text} är redan tom: ${varde}`);
+  }
   await assert.rejects(pool.query('DELETE FROM studio.film_dealer_clips'), FAST);
   assert.deepEqual(await raderna(), fore);
-  await andra(1, 'description = NULL');
-  assert.deepEqual(await raderna(), [{ ...fore[0], description: null }, fore[1]]);
+  // En text i taget: först är alla tre ifyllda, sist bara en.
+  const vantat: Rad = { ...fore[0] };
+  for (const text of TEXTER) {
+    await andra(1, `${text} = NULL`);
+    vantat[text] = null;
+    assert.deepEqual(await raderna(), [vantat, fore[1]], text);
+  }
 });
 
 test('bara namn och adress går att ta bort ur journalen, och bara ur de fyra orden om ett spel', async (t) => {

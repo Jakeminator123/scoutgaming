@@ -7,10 +7,11 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Fragare, Rad, Schemafil } from '../typer.ts';
 import { nekas } from './hjalp-bestallning.ts';
+import { kopiera, laggIn } from './hjalp-film.ts';
 import {
   AVTRYCK, egetSchema, filmval, KORT, laggInKlippval, nyRorelseversion, nyttKort, RADERAT, rorelseval, schemarad, TOMMA_TEXTER, UTAN_PLATS, VILA,
 } from './hjalp-klippval.ts';
-import { A, B, type Bild, bild, borjaRadera, laggInPersoner, radera, skillnad, taBortFilerna } from './hjalp-person.ts';
+import { A, B, type Bild, bild, borjaRadera, laggInPersoner, type Person, radera, skillnad, taBortFilerna } from './hjalp-person.ts';
 
 const av = ID.konton.scout;
 const FAST = nekas('append_only');
@@ -178,6 +179,32 @@ test('filen går in i en databas som har rader sedan tidigare: de är inte lugna
 });
 
 // Raderingen av en person -----------------------------------------------------------------------------------------
+
+test('raderingen tömmer de frysta raderna hos filmdealern och i det egna schemat, vilka av texterna de än har', async (t) => {
+  const { pool, som } = await medPersoner(t);
+  const FALL = [[], ['description'], ['mood'], ['suffix'], ['description', 'mood'], ['mood', 'suffix'], ['description', 'mood', 'suffix']];
+  for (const p of [A, B]) {
+    await egetSchema(pool, p, 1);
+    for (const [nr, falt] of FALL.entries()) {
+      const texter: Rad = { choice: 'variant', ...Object.fromEntries(falt.map((text) => [text, p.adress])) };
+      await schemarad(pool, p, nr, texter);
+      // Ett klipp ligger en gång i en version, så varje fall har en egen.
+      await kopiera(pool, 'studio.film_dealer_versions', `r.dealer_id = '${p.filmdealer}' AND r.version = 1`, { version: nr + 2 });
+      await laggIn(pool, 'studio.film_dealer_clips', { dealer_id: p.filmdealer, dealer_version: nr + 2, position: 1, clip_id: p.klipp, ...texter });
+    }
+  }
+  const frysta = async (p: Person): Promise<Rad[]> => [
+    ...await las(pool, 'SELECT * FROM studio.film_dealer_clips WHERE dealer_id = $1 ORDER BY dealer_version, position', [p.filmdealer]),
+    ...await las(pool, 'SELECT * FROM studio.motion_schedule_items WHERE schedule_id = $1 ORDER BY position', [p.dealer]),
+  ];
+  const [mina, grannens] = [await frysta(A), await frysta(B)];
+  assert.equal(mina.length, 1 + 2 * FALL.length);
+  await borjaRadera(pool, A);
+  await taBortFilerna(pool, A);
+  assert.equal((await radera(som('dealerworker'), A)).done, true);
+  assert.deepEqual(await frysta(A), mina.map((rad) => ({ ...rad, ...TOMMA_TEXTER })), 'Bara texterna är borta.');
+  assert.deepEqual(await frysta(B), grannens);
+});
 
 test('raderingen tömmer texterna i korten, valen och det egna schemat, och sedan är de fasta', async (t) => {
   const { pool, som } = await medPersoner(t);

@@ -1,7 +1,8 @@
 -- Klippkorten och klippvalen, lugn och öppna nivåer i schemat, raderingens tömning av dem och äldre spelversioner i bruk.
 --
--- Filen ersätter ingen funktion och ingen vy, och rör ingen utlösare ur 062, 066 eller 067. Den behöver 060 och 062, och går
--- att köra både före och efter 066 och 067: i en ny databas körs den före, i en äldre efter.
+-- Filen ersätter ingen vy. Ur 062 byter den spärren på filmdealerns klipp och tar bort dess funktion, och inget annat. Den rör
+-- inget ur 066 eller 067. Den behöver 060 och 062, och går att köra både före och efter 066 och 067: i en ny databas körs den
+-- före, i en äldre efter.
 --
 -- Ingen av tabellerna pekar på en fil. sha256 är källans avtryck, ett minne som ligger kvar när filen är borta.
 
@@ -110,8 +111,9 @@ ALTER TABLE studio.motion_schedule_items
   DROP CONSTRAINT motion_schedule_items_level_check,
   ADD CONSTRAINT motion_schedule_items_level_check CHECK (level >= 1);
 
--- En dealers eget schema har dealerns id. Raden får klippets eller kortets texter när scenen läggs ut, så raderingen får tömma
--- just de tre. Allt annat är fast som förut. Ingen roll har rätten, bara raderingen.
+-- En dealers eget schema har dealerns id. Raden får klippets eller kortets texter när scenen läggs ut, och det får också
+-- filmdealerns klipp. Raderingen får tömma just de tre, i båda tabellerna. Allt annat är fast som förut. Ingen roll har rätten,
+-- bara raderingen.
 CREATE FUNCTION studio.frozen_texts_are_fixed() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE
   texts CONSTANT text[] := ARRAY['description', 'mood', 'suffix'];
@@ -127,6 +129,11 @@ END $$;
 DROP TRIGGER append_only ON studio.motion_schedule_items;
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON studio.motion_schedule_items
   FOR EACH ROW EXECUTE FUNCTION studio.frozen_texts_are_fixed();
+-- Spärren ur 062 släppte bara beskrivningen. Ingen annan använder dess funktion.
+DROP TRIGGER append_only ON studio.film_dealer_clips;
+CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON studio.film_dealer_clips
+  FOR EACH ROW EXECUTE FUNCTION studio.frozen_texts_are_fixed();
+DROP FUNCTION studio.film_dealer_clip_is_fixed();
 
 -- Schemat har ingen dealer_id, så only_active_person ur 062 ser inte vems det är. Samma regel och samma lås, med dealern hittad
 -- genom schemats id. Ett schema som ingen dealer äger går igenom orört. Argumentet är kolumnen med schemats id.
@@ -178,6 +185,9 @@ BEGIN
     WHERE removed_at IS NULL AND dealer_id = ANY (person_dealers);
   UPDATE studio.motion_schedule_items SET description = NULL, mood = NULL, suffix = NULL
     WHERE num_nonnulls(description, mood, suffix) > 0 AND schedule_id = ANY (person_dealers);
+  -- Beskrivningen har erase_person redan tömt.
+  UPDATE studio.film_dealer_clips SET mood = NULL, suffix = NULL
+    WHERE num_nonnulls(mood, suffix) > 0 AND dealer_id = ANY (person_dealers);
   RETURN NEW;
 END $$;
 -- Utan erased_at nekar persons_erased_at_when_erased raden, så då behövs ingen tömning. Namnet kommer efter
