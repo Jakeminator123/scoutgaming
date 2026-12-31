@@ -9,7 +9,7 @@ const id = (nr: number): string => `00000000-0000-4000-8000-${String(nr).padStar
 const JAG = id(1);
 const EPOST = 'ny@bolaget.example';
 const medlem = (nr: number, andrat: Partial<Medlem> = {}): Medlem => ({
-  kontoId: id(nr), visningsnamn: `Person ${nr}`, roll: 'member', lage: 'active', revision: nr + 1, far: [], ...andrat,
+  kontoId: id(nr), visningsnamn: `Person ${nr}`, roll: 'member', lage: 'active', revision: nr + 1, far: [], epost: null, tillagd: null, ...andrat,
 });
 /** Så som bolagets administratör får listan. */
 const TEAMET: readonly Medlem[] = [
