@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { LANGSTA_TID as AVBILDENS_LANGSTA_TID } from './avbild.ts';
 import { hittaProv, langstaTid } from './prov.ts';
 
 const MAPP = join(import.meta.dirname, '../.github/workflows');
@@ -50,6 +51,8 @@ const TUNGA: Record<string, string> = {
   'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/2',
   'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/2',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
+  // Bygger och startar spelserverns avbild. Docker finns på maskinen, så jobbet installerar inget.
+  spelserver: 'node verktyg/avbild.ts',
 };
 /** Program som ett tungt jobb installerar före proven, ordagrant. Versionen är låst, och bara Ubuntus egna källor läses. */
 const INSTALLERAR: Record<string, string> = {
@@ -140,7 +143,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
     if (delar.includes('hel')) assert.deepEqual(delar, ['hel'], grund);
     else assert.deepEqual(delar.toSorted(), delar.map((_, i) => `${i + 1}/${delar.length}`), grund);
   }
-  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan']);
+  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
@@ -158,6 +161,17 @@ test('körarens längsta tid är kortare än taket för jobbet som kör den, med
   assert.ok(antal > 0);
   assert.ok(langstaTid(false, false) > langstaTid(true, false));
   assert.equal(langstaTid(false, true), langstaTid(false, false));
+});
+
+// Skriptet säger självt vilket steg som hängde. Avbryter GitHub jobbet först står det ingenstans.
+test('jobbet spelserver kör skriptet för avbilden, och skriptets längsta tid är kortare än jobbets tak', () => {
+  const jobb = jobben(CI).find(([namn]) => namn === 'spelserver')?.[1] ?? assert.fail('Jobbet spelserver saknas.');
+  assert.equal(TUNGA['spelserver'], 'node verktyg/avbild.ts');
+  assert.equal(jobb.match(/avbild\.ts/g)?.length, 1);
+  // Docker finns på maskinen. Ett steg som installerar eller loggar in hade stått här.
+  assert.doesNotMatch(jobb, /\b(?:docker|apt-get|login|registry)\b/);
+  const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
+  assert.ok(AVBILDENS_LANGSTA_TID <= (minuter - 1) * 60_000);
 });
 
 // npm run kontroll kör inte proven i Chrome. Stryks klickjobben finns ingen annan som märker det.

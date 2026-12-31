@@ -1,0 +1,24 @@
+{
+  "fynd": 3,
+  "atgardade": [
+    {
+      "id": "en:G1",
+      "hur": "ritaOm i bordslage.ts läser klockan en gång och ger samma tid till bordsvy och stallTimern. Nytt prov i bordslage.test.ts med en klocka som går 0,2 ms per läsning och ett läge 0,1 ms före ändringen: turen med det sista kortet, ett kort mitt i planen och en paus som tar slut. Sett falla med två läsningar"
+    },
+    {
+      "id": "en:G2",
+      "hur": "Koden var rätt. Nytt prov i anslutning.test.ts: version 2 efter version 3 med samma presentation hoppas över, på samma anslutning och efter ett avbrott, och version 4 tas emot. Sett falla när versionens del av villkoret togs bort"
+    },
+    {
+      "id": "en:G3",
+      "hur": "Koden var rätt. Två nya prov i bordsvy.test.ts: insats, försäkring och dubblering per hand i hela ören med valutan EUR, och sidoinsatsernas utfall som är borta före endAt och rätt från endAt. klientens-bord jämför nu varje hands belopp med läget vid varje händelse, och efter delningen med tre insatser på 1 000. Sett falla för sig: alla belopp nollade, bara försäkringen nollad, valutan fast till SEK och sidoutfallet tömt. När alla belopp nollades föll också klientens-bord"
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Det som står under till_ledaren och for_3b i hopsattning.json gäller fortfarande. Rättningen ändrar ingen signatur i dörren",
+    "klientens-bord har ingen dubblering och ingen försäkring i sin runda. De beloppen prövas bara mot påhittade lägen i bordsvy.test.ts"
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda efter sista kodändringen, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts spel/blackjack/klient (123 av 123) och node --test spel/blackjack/prov/klientens-bord.test.ts (1 av 1). Övriga prov i spel/blackjack, databasproven och klickproven är inte körda. CI kör hela sviten.",
+  "bygg": "Inte kört, enligt ledarens avgörande. Ingen sida läser paketet än."
+}

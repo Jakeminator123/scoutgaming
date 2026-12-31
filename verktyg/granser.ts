@@ -423,8 +423,8 @@ function lasTabeller(text: string, scheman: string[], kanda: Set<string>, sql: b
 
 type Kant = { fil: string; rad: number; mal: string | null; typ: boolean; dynamisk: boolean; namn: string[] | null; filer: string[]; yttre: string | null };
 
-/** Alla brott i repot. Listan över filer kan ges av den som inte har ett Git-repo. */
-export function provaGranser(rot: string, installning: Installning, filer = repotsFiler(rot).map(({ sokvag }) => sokvag)): Brott[] {
+/** Alla brott i repot, och filerna i spelserverns kedja. Listan över filer kan ges av den som inte har ett Git-repo. */
+function lasRepot(rot: string, installning: Installning, filer = repotsFiler(rot).map(({ sokvag }) => sokvag)): { brott: Brott[]; spelservern: string[] } {
   const brott = new Map<string, Brott>();
   const fall = (regel: number, fil: string, rad: number, text: string): void => {
     brott.set(`${regel} ${fil} ${rad} ${text}`, { regel, fil, rad, text });
@@ -651,7 +651,7 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
 
   // Regel 8: allt som spelservern läser, också typer.
   const servern = alla.filter((fil) => KOD.test(fil) && !arProv(fil) && nagon([SPELSERVERN], fil));
-  folj(servern, true, (kant, start) => {
+  const spelservern = folj(servern, true, (kant, start) => {
     const traffar = kant.filer.filter((mal) => nagon(installning.spelservern_laser_aldrig, mal));
     for (const mal of traffar) fall(8, kant.fil, kant.rad, `Spelservern läser aldrig ${mal}.${via(kant.fil, start)}`);
     return traffar.length > 0;
@@ -686,7 +686,23 @@ export function provaGranser(rot: string, installning: Installning, filer = repo
     }
   }
 
-  return [...brott.values()].sort((a, b) => a.fil.localeCompare(b.fil) || a.rad - b.rad || a.regel - b.regel);
+  return {
+    brott: [...brott.values()].sort((a, b) => a.fil.localeCompare(b.fil) || a.rad - b.rad || a.regel - b.regel),
+    spelservern: [...spelservern.keys()].sort(),
+  };
+}
+
+/** Alla brott i repot. Listan över filer kan ges av den som inte har ett Git-repo. */
+export function provaGranser(rot: string, installning: Installning, filer?: string[]): Brott[] {
+  return lasRepot(rot, installning, filer).brott;
+}
+
+/**
+ * Kodfilerna som spelservern når: dess egna utom proven, och allt de drar in, också för en typ. Det är kedjan i regel 8, som
+ * stannar vid det förbjudna. verktyg/avbild.test.ts jämför den med det som Dockerfilen kopierar in.
+ */
+export function spelservernNar(rot: string, installning: Installning, filer?: string[]): string[] {
+  return lasRepot(rot, installning, filer).spelservern;
 }
 
 if (import.meta.main) {
