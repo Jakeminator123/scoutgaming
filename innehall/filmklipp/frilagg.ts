@@ -3,6 +3,7 @@
 // Ordningen: hur grön varje punkt är mot det rena gröna på sin plats, vad som hänger ihop med bakgrunden, spärren mot hål,
 // kanten mellan dealern och bakgrunden, skuggan, och sist rutan. Mått i punkter gäller vid 1280 punkters bredd och följer bilden.
 import { arGron } from './gront.ts';
+import { maskkurvan } from './maskkurva.ts';
 
 export type Storlek = { readonly bredd: number; readonly hojd: number };
 /** Del av bilden, i andelar från 0 till 1. */
@@ -71,9 +72,6 @@ const HAL_PUNKTER = 30;
 /** Mörkgrönt som fyller nästan hela en ruta med den här radien är bredare än en kontaktskugga. */
 const KONTAKT_RADIE = 12;
 const FYLLD = 0.85;
-
-/** Kurvan som medMask i visning/scen3d/filmyta.ts läser masken genom: smoothstep(0.02, 0.98). Ändras den ändras den här. */
-const [KURVA_FRAN, KURVA_TILL] = [0.02, 0.98];
 
 const inom = (tal: number, minst: number, mest: number): number => Math.min(mest, Math.max(minst, tal));
 const gronhet = (r: number, g: number, b: number): number => g - Math.max(r, b);
@@ -288,19 +286,6 @@ function rentIVarjePunkt({ kolumner, rader, farger }: RentGront, { bredd, hojd }
     }
   }
   return ut;
-}
-
-/** Maskens värde för varje täckning, 0 till 255, och den ljusaste färg som ryms i täckningen när ytan har läst masken. */
-function maskkurvan(): { readonly mask: Uint8Array; readonly tak: Uint8Array } {
-  const mask = new Uint8Array(256);
-  const tak = new Uint8Array(256);
-  for (let i = 1; i < 256; i++) {
-    const baklanges = 0.5 - Math.sin(Math.asin(1 - (2 * i) / 255) / 3);
-    mask[i] = i === 255 ? 255 : Math.round((KURVA_FRAN + (KURVA_TILL - KURVA_FRAN) * baklanges) * 255);
-    const t = inom((mask[i]! / 255 - KURVA_FRAN) / (KURVA_TILL - KURVA_FRAN), 0, 1);
-    tak[i] = Math.floor(t * t * (3 - 2 * t) * 255 + 1e-6);
-  }
-  return { mask, tak };
 }
 
 /** Avstånden räknas i femtedelar av en punkt: 5 rakt och 7 snett. */

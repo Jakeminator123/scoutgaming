@@ -6,13 +6,15 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 |---|---|
 | `./format` | Typerna `Filmklipp`, `Kortspar` och `Uppgiftsfil`. Fälten är desamma som i databasens `studio.film_clips` |
 | `./kontroll` | `provaKlipp` och `provaUppgiftsfil` svarar med en lista med brister. En tom lista betyder godkänt. `overTaket` säger om filmen är större än en telefon måste klara |
-| `./kortspar` | `kortsparUr` räknar kortets fyra hörn i varje ruta av filmen ur rörelsen den följer. `kortIRuta` läser dem |
+| `./kortspar` | `kortsparUr` räknar kortets fyra hörn i varje ruta av filmen ur rörelsen den följer. `kortsparUrKnutar` gör det för ett led i en tagning, genom alla knutar. `kortIRuta` läser dem |
 | `./foljd` | `motas` säger om två klipp går att spela efter varandra. `iFoljd` ordnar klippen som en hand och räknar upp dem som blev utanför |
 | `./paketet` | `klippUrPaketet` känner igen en film ur ägarens rörelsepaket på filens SHA-256. Drar med sig hela paketlistan, så hämta den först när en fil har valts |
 | `./filmfil` | `lasFilmfil` läser storlek, antal rutor och takt ur en MP4, utan att läsa bilderna. Den nekas alltid med ett `Filmfel`, vars mening går att visa |
 | `./tagning` | Formatet för en version av snitten i en tagning. `provaSnitt` prövar den, `foreslaSnitt` räknar fram det första förslaget, `rorelserutaVid` läser knutarna och `lageMotListan` säger om ett led fortfarande passar i en rörelselista |
 | `./frilagg` | `skapaGronmatning` mäter det rena gröna över en tagning, en ruta i taget. `skapaFrilaggning` gör en ruta mot grönt till bilden på svart med masken under, och säger om spärren mot hål slog till |
 | `./matning` | `hoppMellan` säger hur mycket två rutor skiljer sig, med det gröna för sig. `upprepadeRutor` räknar upp rutorna i ett klipp som står stilla fast källan rör sig |
+| `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
+| `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 
 ## Det här gäller
 
@@ -29,6 +31,34 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 2. Mellan två av rörelsens rutor läggs kortet rakt emellan. Hoppar det längre än 15 cm är det nästa kort ur skon, och de två blandas aldrig.
 3. Hörnen är kortets undersida, i `kortHorn`:s ordning. Räkningen är densamma som `hornen` i `visning/scen3d/dockspelare.ts`, som den här mappen inte får läsa: ändras den ena ändras den andra. Här vet räkningen inte vilken plats kortet går till. Den läser i stället åt vilket håll kortet ligger när det är som lägst.
 4. Kortet är i full storlek. Rörelsen säger inte att korten i hand 3 och 4 är mindre.
+
+För ett led i en tagning räknas tiden genom alla knutar, med `rorelserutaVid` i `tagning.ts`. Klippets ruta 0 är ledets första, och ett kort som rörelsen säger är dolt finns inte i spåret. `kortsparUrKnutar` kastar en mening hellre än att gissa:
+
+- när ledet har färre än två knutar, som ett led utan rörelse,
+- när knutarna inte är hela rutor som ökar i både film och rörelse, inte börjar och slutar i ledets ändar eller pekar utanför rörelsen,
+- när ett synligt kort har ett läge som inte går att räkna med.
+
+Spåret säger aldrig valör eller plats. Vilka kort som ligger på bordet kommer ur spelet, med eller utan spår.
+
+## Så blir det ett nytt kort ur samma film
+
+1. `flyttaKort` i `innehall/rorelser` ger rörelsen till målet. Dess nej går vidare som de är.
+2. Ett led som visar landningen ska ha en knut i den rutan. Annars vet ingen vilken filmruta som visar släppet. Ett led före eller efter landningen behöver ingen.
+3. Kortspåret räknas ur den nya rörelsen med samma knutar. I landningen ligger kortet på målet.
+4. Handens flytt är skillnaden i bilden mellan den nya och den gamla rörelsens fingertopp, den som är närmast kortets mitt i landningen. Fingret stannar då på samma ställe på kortet fram till släppet.
+5. Punkterna går genom bordets kamera och klippets utsnitt till filmens egna punkter. En punkt räknas från sin mitt, så bildens kant ligger en halv punkt utanför, som i `visning/scen3d/filmyta.ts`. `langst` räknas i kamerans punkter och beror inte på filmens storlek.
+6. Svaret är nej när flytten är längre än `langstaFlytt`, när det flyttade kortet hamnar utanför filmens bild, och när en hand som flyttas är utanför den före eller efter flytten.
+
+Flytten är 0 i källans ändar. Slutar ledet i landningen slutar det med flytten kvar, och klippet hör då till målets ankare. Vägen hem i ett eget led börjar med samma flytt, så båda leden räknas till samma mål, med knutarna i hela given.
+
+`flyttaHanden` flyttar handen hel. Flytten avtar längs underarmen och ut från handen, så brett att bilden inte viks. Bild och mask flyttas med samma karta, var för sig, och täckningen läses och skrivs genom maskens kurva. Punkter utanför området är orörda. Utanför bilden fortsätter kantens färg och täckning, så att en arm som når kanten inte får ett hål.
+
+**Kända gränser**
+
+- Knutarnas rörelserutor ska räknas i den rörelse som lämnas in. Räkningen ser inte om de hör till en annan.
+- Bara handens 21 punkter prövas mot bildens kant, inte armbågen.
+- Kroppen tätt bakom handen böjs med vid en lång flytt.
+- Rörelsens hand är inte exakt den filmade personens. Hur väl flytten håller på riktig film är inte prövat, och `langstaFlytt` har därför inget förval.
 
 ## Så delas en tagning
 
@@ -65,7 +95,7 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 - En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
 - Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.
 
-**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så `frilagg.ts` skriver den genom samma kurva baklänges. Ändras kurvan i den ena ändras den i den andra och i `prov/frilagg.test.ts`.
+**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts` och `flytta-hand.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
 
 `gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 

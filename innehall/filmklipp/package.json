@@ -12,7 +12,9 @@
     "./filmfil": "./filmfil.ts",
     "./tagning": "./tagning.ts",
     "./frilagg": "./frilagg.ts",
-    "./matning": "./matning.ts"
+    "./matning": "./matning.ts",
+    "./kortfoljd": "./kortfoljd.ts",
+    "./flytta-hand": "./flytta-hand.ts"
   },
   "dependencies": {
     "@scout/innehall-bord": "0.0.0",
