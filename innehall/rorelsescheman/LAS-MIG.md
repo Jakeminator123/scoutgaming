@@ -8,7 +8,7 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 | `./blackjack/standard-1` | `STANDARD_1`, `standardUr(lista)` och `KRAVDA`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
 | `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga` och `vagen` |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
-| `./lagring` | `frysSchema`, som rollen `studio`. Når aldrig webbläsaren |
+| `./lagring` | `frysSchema` och `schematFinns`, som rollen `studio`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
 - Ett moment bär bara kortets dragnummer, aldrig valören.

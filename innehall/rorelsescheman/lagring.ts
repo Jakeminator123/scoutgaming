@@ -1,6 +1,6 @@
 // Skrivningen av ett rörelseschema. Bara för servern, och bara rollen studio skriver.
 import { isDeepStrictEqual } from 'node:util';
-import { SakertFel, type Tx } from '@scout/grund-databas';
+import { SakertFel, type Las, type Tx } from '@scout/grund-databas';
 import { text } from '@scout/innehall-bord/kontroll';
 import type { Klipptider, Schemarad } from './format.ts';
 import { forLanga, ospelbara, provaSchema } from './kontroll.ts';
@@ -90,4 +90,11 @@ export async function frysSchema(tx: Tx, schema: Schema): Promise<'ny' | 'fanns'
     isDeepStrictEqual(lagda.map((rad) => ({ ...rad })), rader);
   if (!lika) throw new SakertFel('inaktuell', 409);
   return 'fanns';
+}
+
+/** Är versionen låst? En låst version försvinner aldrig. Säger inget om dockan kan spela den. */
+export async function schematFinns(db: Las, { id, version }: { id: string; version: number }): Promise<boolean> {
+  if (!UUID.test(id) || !arVersion(version)) return false;
+  const { rows } = await db.query('SELECT FROM studio.motion_schedules WHERE id = $1 AND version = $2', [id, version]);
+  return rows.length > 0;
 }

@@ -50,7 +50,7 @@ export async function laggInStartinnehall(val: {
   const fasta = await transaktion(pool, (tx) => laggInUtanFiler(tx, skapadAv));
   const rummen = await laggInRummen({ pool, klient, bilder, rum });
   // Sist, för scenerna pekar på rummen.
-  return [...fasta, ...rummen, ...(await laggInDockscener(pool, skapadAv))];
+  return [...fasta, ...rummen, ...(await transaktion(pool, (tx) => laggInDockscener(tx, skapadAv)))];
 }
 
 /** Det som står efter --vard och --databas. */
@@ -67,7 +67,7 @@ export async function laggInIDatabasen({ pool, mal, skapadAv }: { pool: Databasp
     await kravSchema(tx, SCHEMA);
     const fasta = await laggInUtanFiler(tx, skapadAv);
     // Rummen läggs inte in här, så scenerna med dockan väntar. De prövas i samma transaktion som resten.
-    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta, ...(await laggInDockscener(pool, skapadAv))];
+    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta, ...(await laggInDockscener(tx, skapadAv))];
   });
 }
 

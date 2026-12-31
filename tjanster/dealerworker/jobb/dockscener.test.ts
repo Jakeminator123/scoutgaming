@@ -18,6 +18,7 @@ import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { frysSchema } from '@scout/innehall-rorelsescheman/lagring';
 import { provaScen } from '@scout/innehall-scener/kontroll';
 import { lasPublikScen, lasScenunderlag } from '@scout/innehall-scener/lagring';
+import { STARTSCEN } from '@scout/innehall-scener/startscen';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { laggInBord } from './startinnehall/bord.ts';
@@ -139,7 +140,7 @@ async function start(t: TestContext, databas?: Pick<Awaited<ReturnType<typeof ny
     await docka();
     await gor((tx) => godkannDockversion(tx, GODKANN));
   };
-  return { pool, som, studio, gor, rum, docka, allt, scenerna: () => laggInDockscener(studio, skapadAv) };
+  return { pool, som, studio, gor, rum, docka, allt, scenerna: () => gor((tx) => laggInDockscener(tx, skapadAv)) };
 }
 
 const TABELLER = [
@@ -460,4 +461,33 @@ test('startinnehållet låser scenerna sist, både på den egna datorn och i en 
 
   await allt();
   assert.deepEqual([await hemma(), await borta()], [svaren('inlagd'), svaren('fanns redan')]);
+});
+
+test('i en databas som redan finns stoppar en väntande scen aldrig resten, men ett verkligt fel stoppar allt', async (t) => {
+  const { pool, studio, gor, rum, docka } = await start(t);
+  const mal = { vard: 'databas.example', databas: await databasensNamn(pool) };
+  const kor = async () => (await laggInIDatabasen({ pool: studio, mal, skapadAv })).slice(-DOCKSCENER.length);
+  const scenerna = async () => (await pool.query<{ id: string }>(
+    'SELECT id FROM studio.scenes WHERE id = ANY ($1::uuid[]) ORDER BY label', [[STARTSCEN.sceneId, ...DOCKSCENER.map(({ sceneId }) => sceneId)]],
+  )).rows.map(({ id }) => id);
+  for (const nr of RUM.keys()) await rum(nr);
+  await docka();
+  await gor((tx) => godkannDockversion(tx, GODKANN));
+
+  assert.deepEqual(await kor(), svaren('väntar, rörelseschemat är inte inlagt'));
+  assert.deepEqual(await scenerna(), [STARTSCEN.sceneId], 'resten är inlagt');
+  // De här skälen syns först när scenen är skriven. Den tas bort igen, och resten ligger kvar.
+  await gor((tx) => frysSchema(tx, { ...SCHEMA, rader: [...SCHEMA.rader, till] }));
+  const utanScener = await raderna(pool);
+  assert.deepEqual(await kor(), svaren('väntar, dockan kan inte spela allt i rörelseschemat'));
+  assert.deepEqual(await raderna(pool), utanScener);
+
+  const annan = await start(t);
+  await annan.allt();
+  const iAnnan = async () => laggInIDatabasen({ pool: annan.studio, mal: { ...mal, databas: await databasensNamn(annan.pool) }, skapadAv });
+  // Den sista scenens namn är upptaget. Då sparas varken startscenen eller de två första.
+  await annan.pool.query(`INSERT INTO studio.scenes (id, label, created_by) VALUES ($1, 'En annan', $2)`, [DOCKSCENER[2]!.sceneId, skapadAv]);
+  const fore = await raderna(annan.pool);
+  await assert.rejects(iAnnan(), { name: 'Stopp', message: 'Scenen Akvariet: finns redan med annat innehåll. Det ändrades inte.' });
+  assert.deepEqual(await raderna(annan.pool), fore);
 });

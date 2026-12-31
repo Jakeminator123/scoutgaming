@@ -1,7 +1,8 @@
 // De tre låsta scenerna med en docka. Rummen, dockan och schemat läggs in av andra: saknas något väntar scenen, och inget låses.
-import { type Databaspool, SakertFel, saktDatabasfel, transaktion, type Tx } from '@scout/grund-databas';
+import { SakertFel, type Tx } from '@scout/grund-databas';
 import { lasBakgrundsfiler } from '@scout/innehall-bakgrunder/lagring';
 import { dockanKlar } from '@scout/innehall-dockor/lagring';
+import { schematFinns } from '@scout/innehall-rorelsescheman/lagring';
 import { frysDocka, skapaScen } from '@scout/innehall-scener/lagring';
 import { SKO, SLASK } from './bord.ts';
 import { DEALERN } from './dealern.ts';
@@ -23,33 +24,41 @@ export const DOCKSCENER: readonly Dockscen[] = [
   scen('Akvariet', 'akvarium', 'nattbla'),
 ];
 
-/** En transaktion per scen, så att en scen som faller inte lämnar något efter sig. I en öppen transaktion hör allt till den. */
-export async function laggInDockscener(pool: Databaspool, skapadAv: string): Promise<string[]> {
+/**
+ * Alla tre i anroparens transaktion. En scen som väntar rullas tillbaka till sin sparpunkt och lämnar inget efter sig, och
+ * resten av transaktionen lever vidare. Därför öppnas ingen egen transaktion här: ett fel i en nästlad fäller också den yttre.
+ */
+export async function laggInDockscener(tx: Tx, skapadAv: string): Promise<string[]> {
   const rader: string[] = [];
   for (const en of DOCKSCENER) {
     const vad = `Scenen ${en.namn}`;
-    const vantar = (skal: string): string => `${vad}: väntar, ${skal}`;
+    const hinder = await hindret(tx, en);
+    if (hinder !== null) {
+      rader.push(`${vad}: väntar, ${hinder}`);
+      continue;
+    }
+    await tx.query('SAVEPOINT dockscen');
     try {
-      rader.push(await transaktion(pool, async (tx) => {
-        const hinder = await hindret(tx, en);
-        return hinder === null ? sparaMedRad(vad, () => las(tx, en, skapadAv)) : vantar(hinder);
-      }));
+      rader.push(await sparaMedRad(vad, () => las(tx, en, skapadAv)));
     } catch (fel) {
       const skal = skalet(fel);
       if (skal === null) throw fel;
-      rader.push(vantar(skal));
+      await tx.query('ROLLBACK TO SAVEPOINT dockscen');
+      rader.push(`${vad}: väntar, ${skal}`);
     }
+    await tx.query('RELEASE SAVEPOINT dockscen');
   }
   return rader;
 }
 
-/** Det som saknas, prövat innan något skrivs. Ett kast hade fällt också den transaktion som är öppen runt omkring. */
+/** Det som saknas, prövat innan något skrivs. Ett fel från databasen går inte att fånga utan att hela transaktionen faller. */
 async function hindret(tx: Tx, { bakgrund }: Dockscen): Promise<string | null> {
   const rummet = await lasBakgrundsfiler(tx, bakgrund);
   if (!rummet) return 'rummet är inte inlagt';
   if (rummet.bild === null || rummet.bild === 'borttagen' || rummet.telefonbild === 'borttagen') return 'rummets bild är borttagen';
   const { id: dealerId, version, bakning } = DOCKAN;
-  return (await dockanKlar(tx, { dealerId, version, bakning })) ? null : 'dockan är inte klar';
+  if (!(await dockanKlar(tx, { dealerId, version, bakning }))) return 'dockan är inte klar';
+  return (await schematFinns(tx, SCHEMAT)) ? null : 'rörelseschemat är inte inlagt';
 }
 
 async function las(tx: Tx, { sceneId, namn, bakgrund, bord }: Dockscen, skapadAv: string): Promise<'ny' | 'fanns'> {
@@ -59,8 +68,8 @@ async function las(tx: Tx, { sceneId, namn, bakgrund, bord }: Dockscen, skapadAv
   });
 }
 
-/** Null för ett fel som ska stoppa kommandot. Schemat har ingen dörr som säger om det finns, så där svarar databasens spärr. */
+/** Skälen som syns först när scenen är skriven. Null för ett fel som ska stoppa kommandot, också varje rått fel från databasen. */
 function skalet(fel: unknown): string | null {
-  if (fel instanceof SakertFel) return fel.kod === 'saknas' ? 'en fil är borta' : fel.kod === 'ogiltigt' ? 'dockan kan inte spela allt i rörelseschemat' : null;
-  return saktDatabasfel(fel).regel === 'scene_versions_schedule' ? 'rörelseschemat är inte inlagt' : null;
+  if (!(fel instanceof SakertFel)) return null;
+  return fel.kod === 'saknas' ? 'en fil är borta' : fel.kod === 'ogiltigt' ? 'dockan kan inte spela allt i rörelseschemat' : null;
 }
