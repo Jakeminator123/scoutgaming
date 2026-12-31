@@ -2,6 +2,7 @@ import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import type { Bordsbild, Handbild, Rutbild } from './bordsvy.ts';
+import { Delning, Sidorna, UTFALLET, Utfallsord } from './Delning.tsx';
 import { Kortrad } from './Kortbild.tsx';
 import { FILT, handmatt, handsteg, KANT, platslage, YTA } from './matt.ts';
 import { rutinsats, rutnamn, rutnummer, type Skarm, synligtNummer, TOMMA_RUTOR } from './skarm.ts';
@@ -41,18 +42,12 @@ function Filten(): ReactElement {
 function Summa({ text, iTur = false }: { text: string; iTur?: boolean }): ReactElement | null {
   if (text === '') return null;
   return (
-    <span data-summa className={klassnamn('min-w-7 rounded-full px-1 text-center font-tal text-sm font-semibold min-[861px]:px-2', iTur ? 'bg-accent text-pa-accent' : 'bg-bakgrund text-skrift')}>
+    <span data-summa aria-current={iTur || undefined} className={klassnamn('min-w-7 rounded-full px-1 text-center font-tal text-sm font-semibold min-[861px]:px-2', iTur ? 'bg-accent text-pa-accent' : 'bg-bakgrund text-skrift')}>
       {text}
     </span>
   );
 }
 
-const UTFALLET: Readonly<Record<Utfall, { tecken: string; farg: string }>> = {
-  vinst: { tecken: '✓', farg: 'text-godkant' }, lika: { tecken: '=', farg: 'text-skrift' }, forlust: { tecken: '✕', farg: 'text-fel' },
-};
-function Utfallsord({ utfall, ord, className }: { utfall: Utfall; ord: Bordstexter; className?: string }): ReactElement {
-  return <span className="font-text whitespace-nowrap"><span aria-hidden>{UTFALLET[utfall].tecken}</span> <span className={className}>{ord.utfall[utfall]}</span></span>;
-}
 /**
  * Summan med handens utfall. På dator står ordet under summan när handen är ensam på sin ruta. Delade händer ryms bara med
  * tecknet, och det gör också rutorna på telefon: där står ordet vid den stora handen. Skärmläsaren får alltid ordet.
@@ -74,7 +69,7 @@ function Utfallsbricka({ summa, utfall, ord, ensam }: { summa: string; utfall: U
 /** Högst fem marker syns. Beloppet står bredvid. */
 function Marker({ antal }: { antal: number }): ReactElement {
   return (
-    <svg viewBox="0 0 40 40" className="size-9">
+    <svg viewBox="0 0 40 40" className="size-[36px]">
       {Array.from({ length: antal }, (_, i) => (
         <ellipse key={i} cx="20" cy={27 - i * 4} rx="16" ry="8" className="fill-accent stroke-bakgrund" />
       ))}
@@ -89,7 +84,7 @@ function Ruta({ ruta, ord, lyser, vantar, onRuta }: {
 }): ReactElement {
   const { agare, ledig, marker, redo, borta, vald } = ruta;
   const klass = klassnamn(
-    'grid size-[44px] place-items-center rounded-full border-2 border-svag/60 bg-bakgrund/25 font-tal text-md text-skrift min-[861px]:size-[max(44px,4.5cqw)]',
+    'grid size-[44px] place-items-center rounded-full border-2 border-svag/75 bg-bakgrund/25 font-tal text-md text-skrift min-[861px]:size-[max(44px,4.5cqw)]',
     agare === 'annan' && !ledig && 'border-skrift/80 bg-bakgrund/50', redo && 'border-godkant', (agare === 'jag' || vald) && 'border-accent', borta && 'opacity-60',
     onRuta && 'cursor-pointer hover:bg-bakgrund/60', onRuta && lyser && 'border-accent/80 bg-accent/10',
   );
@@ -105,11 +100,15 @@ function Ruta({ ruta, ord, lyser, vantar, onRuta }: {
   );
 }
 
-/** På dator korten med summan på nederkanten, så att den aldrig döljer en valör. På telefon bara summan. Den tar plats på bredden men inte på höjden, så två summor aldrig möts. */
-function Hand({ hand, ord, ensam }: { hand: Handbild; ord: Bordstexter; ensam: boolean }): ReactElement {
+/**
+ * På dator korten med summan på nederkanten, så att den aldrig döljer en valör. På telefon bara summan. Den tar plats på bredden
+ * men inte på höjden, så två summor aldrig möts. gomd: bara för skärmläsaren på telefon.
+ */
+function Hand({ hand, ord, ensam, gomd }: { hand: Handbild; ord: Bordstexter; ensam: boolean; gomd: boolean }): ReactElement {
   const { utfall } = hand;
   return (
-    <div data-utfall={utfall ?? undefined} style={{ '--nr': hand.handNr } as CSSProperties} className="flex flex-col items-center min-[861px]:order-(--nr)">
+    <div data-hand={hand.handNr} data-utfall={utfall ?? undefined} style={{ '--nr': hand.handNr } as CSSProperties} className={klassnamn('flex flex-col items-center min-[861px]:order-(--nr)', gomd && 'sr-only min-[861px]:not-sr-only')}>
+      {ensam ? null : <span className="sr-only">{ord.delning.hand(hand.handNr)}</span>}
       <Kortrad kort={hand.kort} ord={ord} className="hidden min-[861px]:flex" />
       <div className={klassnamn('flex items-start min-[861px]:z-10 min-[861px]:h-0 min-[861px]:-translate-y-[8px]', utfall && ensam && 'min-[861px]:-translate-y-[10px]')}>
         {utfall ? <Utfallsbricka summa={hand.summa} utfall={utfall} ord={ord} ensam={ensam} /> : <Summa text={hand.summa} iTur={hand.iTur} />}
@@ -117,6 +116,13 @@ function Hand({ hand, ord, ensam }: { hand: Handbild; ord: Bordstexter; ensam: b
     </div>
   );
 }
+
+/**
+ * En delad ruta visar en summa i taget på telefon, den aktuella eller hand 1, så att bordet inte växer när handen delas. De
+ * andra står i raden vid den stora handen. Utfallen syns alla, utom när den raden redan har dem.
+ */
+const gomd = ({ hander }: Rutbild, { handNr, aktuell, utfall }: Handbild, iRaden: boolean): boolean =>
+  hander.length > 1 && (utfall ? iRaden : !aktuell && (handNr !== 1 || hander.some((hand) => hand.aktuell)));
 
 /**
  * Bordet utan 3D. Bara rutorna i bildens konsol är knappar, och utan onRuta ingen. Medan ett tryck är på väg står de kvar men
@@ -127,7 +133,7 @@ export function PlattBord({ bild, skarm: { stor }, ord, vantar = false, onRuta, 
 }): ReactElement {
   const rutor = bild?.rutor ?? TOMMA_RUTOR;
   const pengar = (oren: number): string => belopp(oren, bild?.valuta, bild?.sprak);
-  const storRuta = stor && rutor[stor.ruta];
+  const storRuta = stor && rutor[stor.ruta], delad = storRuta ? storRuta.hander.length > 1 : false;
   const sitter = rutor.some(({ agare }) => agare === 'jag');
   /** Telefonen har inget belopp vid rutan. Före korten står det där handen kommer att ligga. */
   const satsad = stor ? undefined : rutor.find(({ agare, vald }) => agare === 'jag' && vald);
@@ -147,31 +153,38 @@ export function PlattBord({ bild, skarm: { stor }, ord, vantar = false, onRuta, 
               return (
                 <li key={ruta.ruta} data-ruta={ruta.ruta} style={laget(ruta.ruta)} className={RUTAN}>
                   <Ruta ruta={ruta} ord={ord} lyser={!sitter} vantar={vantar} onRuta={bild?.konsol.rutor.includes(ruta.ruta) ? onRuta : undefined} />
-                  {insats > 0 ? (
-                    <span className="absolute top-full left-1/2 hidden -translate-x-1/2 font-tal text-xs whitespace-nowrap text-skrift min-[861px]:block">{pengar(insats)}</span>
-                  ) : null}
+                  <div className="absolute top-full left-1/2 hidden -translate-x-1/2 text-center text-xs text-skrift min-[861px]:block">
+                    {insats > 0 ? <span className="font-tal whitespace-nowrap">{pengar(insats)}</span> : null}
+                    {bild ? <Sidorna ruta={ruta} bild={bild} ord={ord} className="text-2xs" /> : null}
+                  </div>
                   <div style={handernas(ruta.hander)} className={HANDERNA}>
-                    {ruta.hander.map((hand) => <Hand key={hand.handNr} hand={hand} ord={ord} ensam={ruta.hander.length === 1} />)}
+                    {ruta.hander.map((hand) => <Hand key={hand.handNr} hand={hand} ord={ord} ensam={ruta.hander.length === 1} gomd={gomd(ruta, hand, stor?.ruta === ruta.ruta)} />)}
                   </div>
                 </li>
               );
             })}
           </ol>
-          <div className="flex min-h-[172px] flex-col items-center gap-2 px-4 [--kort:80px] min-[861px]:hidden">
-            {stor && storRuta ? (
+          {/* Med delade händer säger deras rad summan och utfallet, och korten är mindre: då ryms allt i samma höjd. */}
+          <div className={klassnamn('flex min-h-[192px] flex-col items-center gap-1.5 px-4 [--kort:80px] min-[861px]:hidden', delad && '[--kort:64px]')}>
+            {bild && stor && storRuta ? (
               <>
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-skrift">
-                  <span>{storRuta.agare === 'jag' ? ord.rutor.min : rutnummer(stor.ruta, ord)}</span>
-                  <Summa text={stor.hand.summa} iTur={stor.hand.iTur} />
-                  {stor.hand.utfall ? (
+                {delad ? <Delning ruta={storRuta} ord={ord} /> : null}
+                <div className="flex flex-wrap items-center justify-center gap-x-3 text-sm text-skrift">
+                  <span>{delad ? ord.delning.hand(stor.hand.handNr) : storRuta.agare === 'jag' ? ord.rutor.min : rutnummer(stor.ruta, ord)}</span>
+                  {delad ? null : <Summa text={stor.hand.summa} iTur={stor.hand.iTur} />}
+                  {stor.hand.utfall && !delad ? (
                     <span className={klassnamn('font-semibold', UTFALLET[stor.hand.utfall].farg)}><Utfallsord utfall={stor.hand.utfall} ord={ord} /></span>
                   ) : null}
                   <span>{ord.insats} <span className="font-tal">{pengar(stor.hand.insats)}</span></span>
+                  <Sidorna ruta={storRuta} bild={bild} ord={ord} className="contents" />
                 </div>
                 <Kortrad kort={stor.hand.kort} ord={ord} />
               </>
-            ) : satsad && rutinsats(satsad) > 0 ? (
-              <span className="text-sm text-skrift">{ord.insats} <span className="font-tal">{pengar(rutinsats(satsad))}</span></span>
+            ) : bild && satsad && rutinsats(satsad) > 0 ? (
+              <div className="flex flex-wrap justify-center gap-x-3 text-sm text-skrift">
+                <span>{ord.insats} <span className="font-tal">{pengar(rutinsats(satsad))}</span></span>
+                <Sidorna ruta={satsad} bild={bild} ord={ord} className="contents" />
+              </div>
             ) : null}
           </div>
         </div>

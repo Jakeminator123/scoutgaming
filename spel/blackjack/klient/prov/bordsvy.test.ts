@@ -161,7 +161,9 @@ test('försäkringen frågas vid turnAt, och bara den som inte har svarat', () =
   const lage = rundlage([nyHand(3)], { mina: [3], me: { insuranceDue: true }, runda: { phase: 'insurance', legalActions: [] } });
   const sett = (l: Bordslage, nu: number) => { const { fas, sekunder, knappar } = se({ lage: l, plan: null }, nu); return [fas, sekunder, knappar.forsakraNej]; };
   assert.deepEqual([sett(lage, 1_000), sett(lage, 4_999), sett(lage, 5_000)], [['given', null, false], ['given', null, false], ['forsakring', 15, true]]);
-  assert.deepEqual(sett({ ...lage, me: { ...lage.me, insuranceDue: false } }, 9_000), ['annans_tur', 11, false]);
+  const svarat = { ...lage, me: { ...lage.me, insuranceDue: false } };
+  assert.deepEqual([sett(svarat, 4_999), sett(svarat, 9_000)], [['given', null, false], ['forsakring_andra', 11, false]], 'jag har svarat, och de andra väljer');
+  assert.deepEqual(sett(rundlage([nyHand(4)], { andras: [4], runda: { phase: 'insurance', legalActions: [] } }), 9_000), ['annans_tur', 11, false], 'den som tittar har inget att svara på');
   assert.equal(handen(se({ lage, plan: null }, 9_000)).iTur, false, 'ingen enskild hand är i tur');
 });
 
@@ -200,6 +202,20 @@ test('fasen säger vad spelaren ska göra', () => {
     ['dealerns tur', rundlage([nyHand(3)], { mina: [3], runda: { phase: 'dealer' } }), 'given'],
   ];
   for (const [namn, lage, fas] of fall) assert.equal(se({ lage, plan: null }, 6_000).fas, fas, namn);
+});
+
+test('kön: fullt bord också mitt i en runda, sedan ledig för den som har väntat, och inget med en ruta eller en paus', () => {
+  const alla = [0, 1, 2, 3, 4, 5, 6], sex = alla.slice(1);
+  const satsat = (rutor: number[], over: Parameters<typeof nyttLage>[0] = {}) => nyttLage({ andras: rutor, insatser: Object.fromEntries(rutor.map((i) => [i, { main: 500 }])), ...over });
+  const mittI = (rutor: number[], over: Parameters<typeof nyttLage>[0] = {}) => rundlage(alla.map((box) => nyHand(box)), { andras: rutor, ...over });
+  const ko = (lage: Bordslage, koat: boolean) => bordsvy({ lage, plan: null }, 6_000, { ruta: null, koat }).ko;
+  const fall: [string, Bordslage, (string | null)[]][] = [
+    ['fullt', satsat(alla), ['vantar', 'vantar']], ['fullt mitt i en runda', mittI(alla), ['vantar', 'vantar']],
+    ['en ledig', satsat(sex), [null, 'ledig']], ['en ledig mitt i en runda', mittI(sex), [null, 'ledig']],
+    ['fullt med paus', satsat(alla, { me: { pausedUntil: 90_000 } }), [null, null]], ['en ledig med paus', satsat(sex, { me: { pausedUntil: 90_000 } }), [null, null]],
+    ['jag har en ruta', satsat(sex, { mina: [0] }), [null, null]],
+  ];
+  for (const [namn, lage, vantat] of fall) assert.deepEqual([false, true].map((koat) => ko(lage, koat)), vantat, namn);
 });
 
 test('rutorna säger vems de är, vad som ligger där och var nästa marker hamnar', () => {

@@ -1,0 +1,17 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Granskarna lämnade inga fynd med allvar 3 eller högre. Ingen kod är ändrad efter hopsättningen, så det finns inga nya skärmbilder: hopsättningens visar den kod som checkas in",
+    "start.test.ts är inte kört lokalt. CI är första gången det nya fallet och de ändrade raderna om Mer körs i sin egen fil. Titta på tiden i klickjobbet: skattat 10 till 15 sekunder längre",
+    "Leveransen är omkring 550 rader över planens gräns på 1 500, utan kvittona. Ska den delas bestämmer ledaren",
+    "kanAngra saknas i läget: den som laddar om efter Rensa ser inte Ångra. Inga pengar står på spel. Förslaget står i plan.md avsnitt 5",
+    "Ljudet under Mer står i förplanens avgörande 10 men i ingen leverans",
+    "Skönhetsfel som är kvar står i hopsattning.json under kvar: den stora handen på telefon efter en delad hands sista kort, försäkringen vid handen först när alla har svarat, 7 px när raden om fullt bord blir två rader, och Fler val i 320 px med 200 % text",
+    "En riktig telefon och en riktig skärmläsare är inte prövade",
+    "Commitens sista rad anger den modell som gjorde slutkontrollen, Claude Opus 5.6, och inte den som stod i uppdraget"
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande om datorns last. Körda på den färdiga koden, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts spel/blackjack (849 av 849) och node prov/databas/kor.ts prov/hand (21 av 21). Inte körda: start.test.ts, resten av prov/klick och de andra databasproven. CI kör hela sviten.",
+  "bygg": "npm run bygg är inte kört, enligt samma avgörande. Hopsättningens startprogram byggde webben och studion, och koden är oförändrad sedan dess."
+}

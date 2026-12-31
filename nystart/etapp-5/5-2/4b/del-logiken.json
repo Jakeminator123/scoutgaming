@@ -1,0 +1,91 @@
+{
+  "filer": [
+    "spel/blackjack/klient/tryck.ts",
+    "spel/blackjack/klient/regler.ts",
+    "spel/blackjack/klient/spela.ts",
+    "spel/blackjack/klient/uppstart.ts",
+    "spel/blackjack/klient/bordslage.ts",
+    "spel/blackjack/klient/bordsvy.ts",
+    "spel/blackjack/klient/skarm.ts",
+    "spel/blackjack/klient/texter.ts",
+    "spel/blackjack/klient/index.ts",
+    "spel/blackjack/klient/LAS-MIG.md",
+    "spel/blackjack/klient/prov/{tryck,regler,spela,uppstart,bordslage,bordsvy,skarm,texter}.test.ts",
+    "spel/blackjack/prov/klientens-bord.test.ts",
+    "nystart/etapp-5/plan-5-2.md (rad 34 och 120)",
+    "Orörda fast de står i listan: vanta.ts, netto.ts, prov/vanta.test.ts, prov/lage.ts och prov/oppnat.ts"
+  ],
+  "prov": {
+    "fall": 848,
+    "grona": 848,
+    "roda": [],
+    "forklaring": "848 är hela spel/blackjack på den färdiga koden, med de andra delarnas filer som de låg då. Databasproven i mappen kör mot en tillfällig lokal databas. Nya fall i den här delen: 21 (tryck 3, regler 1, spela 5, uppstart 4, bordslage 1, bordsvy 1, skarm 5, klientens-bord 1).",
+    "kommandon": [
+      "npm run typer: 0",
+      "npm run lint: 0",
+      "npm run granser: 0",
+      "npm run form: 0",
+      "node verktyg/repo.ts: 0",
+      "node verktyg/prov.ts spel/blackjack: först avbruten efter 110 sekunder, sedan 848 av 848 på 158 sekunder",
+      "node verktyg/prov.ts spel/blackjack/klient: 210 av 210",
+      "Inte körda: npm run kontroll, produktionsbygget, prov/hand och prov/klick. Ingen server är startad för hand"
+    ],
+    "sedda_falla_sa": "Koden bröts i minnet när provet laddade den, så arbetskopian ändrades aldrig. 41 brott, och alla syntes. Två av dem syntes först när ett prov hade lagts till, och två syns som en hängning, se nedan.",
+    "sedda_falla": [
+      "S tryck: draget, sidoinsatsens och Alla mina rutors mark, Rensa, Dubbla insatsen, påfyllningen och pausen prövades inte mot konsolen i avsiktFor. tryck föll varje gång",
+      "S tryck: sidoinsats utan huvudinsats, över sideMax, över saldot och på fel fält. Alla mina rutor med saldo för bara en ruta. tryck föll varje gång",
+      "S försäkringen: Ja i en paus, Ja utan belopp, och fel runda i kommandot. tryck föll. Andras händer inräknade: regler föll. Avrundat belopp: regler och tryck föll",
+      "S den som lämnar fick ingen paus: tryck och regler föll",
+      "S Ångra syntes i ett äldre fönster, Rensa mindes inte, och Rensa glömdes aldrig: spela föll varje gång, och tryck eller bordslage",
+      "S osäkert öppnade knapparna: spela föll i fyra fall",
+      "S pausen väntade inte på läget, och pausen väntade på en paus som redan är slut: spela föll båda gångerna",
+      "S två tryck utan spärren, och knapparna väntade inte på versionen: spela.test.ts hängde i en evig slinga i stället för att falla, för lyssnaren i 4a:s första fall trycker vid varje ändring. Körningen avbröts efter 20 sekunder. I CI blir det en tidsgräns, inte ett rött fall med namn",
+      "S kön kopplades inte, och glömdes inte med en egen ruta: uppstart föll. Kön delade klient med trycken: uppstart föll i Kön låser aldrig en knapp. Det brottet är gjort om, för det första pekade på en klient som inte finns",
+      "S kön stoppades inte vid stang eller slut: syntes inte först, för kön skickar ändå inget utan kontakt. Ett nytt fall kräver att en köplats på väg avbryts, och då föll uppstart båda gångerna",
+      "S ledig sades till den som har paus, eller inte har väntat: bordsvy föll. Den som har svarat på försäkringen fick fel fas: bordsvy och skarm föll",
+      "S delade händer utan nummer, och utan ruta: skarm föll. Raden följde handen i stället för nettot: skarm föll i fyra fall",
+      "S sidoinsatserna, pausen och kön sades inte, pausen tog raden från handen, och tomt saldo sades trots en lagd insats: skarm föll varje gång"
+    ],
+    "gamla_fall": {
+      "kalla": "test/rooms/shared-room-app.mjs",
+      "burna": [
+        "713 sidoinsatsen är stängd utan en huvudinsats på rutan: tryck",
+        "845 paus med Stanna och Nej, och inget Ja: tryck",
+        "1715 frågan om försäkring kommer vid turnAt, aldrig före: tryck och bordsvy",
+        "1890 den som lämnar får inget val utom pausen: tryck och regler",
+        "1909 Rensa för den som är redo, efter tiden och i paus: tryck",
+        "2037 raden för den som väntar vid ett fullt bord: skarm",
+        "2048 kön skickas vid ett fullt bord och aldrig med en egen ruta: uppstart"
+      ],
+      "strukna": [
+        "651 gamla vyns HTML. Saldot ur läget, valet av ruta och felet med Försök igen står redan i spela.test.ts och skarm.test.ts"
+      ]
+    },
+    "en_gang_rott": "spel/blackjack/prov/omstart-databas.test.ts, fallet om mottagaren efter en omstart av databasen, föll en gång efter 12 sekunder i en körning som avbröts av en egen tidsgräns på 110 sekunder. Flera andra databaskörningar gick samtidigt på datorn. Felraden sparades inte, så orsaken är inte fastställd. Nästa körning, utan tidsgräns, var grön. Provet importerar inte klienten: i spel/blackjack/prov gör bara klientens-bord.test.ts det"
+  },
+  "avvikelser": [
+    "Större än skattat: 745 tillagda rader mot 610, varav 488 är prov. Alla mina rutor är ändå kvar, för den är redan ritad",
+    "val.koat sätts när spelaren har sett ett fullt bord utan egen ruta, inte när servern har svarat på köplatsen. Raden har då redan lovat att säga till, så löftet hålls också när ett svar försvinner",
+    "val.rensat tas bort när nästa insatskommando har fått ja, inte när det skickas. Ett nej ändrar inget på servern, så Rensa går fortfarande att ångra",
+    "Pausen: knapparna öppnas också när lägets serverNow har passerat svarets sluttid. Annars hade ett omförsök efter pausens slut låst dem för alltid",
+    "Saknar försäkringen ett jämnt belopp går bara Nej. Servern tar bara insatser i hela kronor, så det ska aldrig hända",
+    "Räcker inte saldot till Dubbla, Dela, Ja till försäkring eller Dubbla insatsen syns valet ändå, och raden säger serverns nej. Samma regel för alla fyra",
+    "Pausens slut skrivs med veckodag, datum och klockslag i webbläsarens tid. Den tar raden, men står under en hand som spelas och under ett resultat",
+    "Sidoinsatsernas utfall står under resultatet, som Perfekta par: vinst 55,00 kr. Med sidoinsatser på flera rutor sägs vilken",
+    "Den som tittar i en paus ser pausens slut i stället för Du tittar på. Därför är också den raden i skarm.test.ts ändrad, utöver de två fall planen nämner",
+    "Fasen forsakring_andra ändrade ett fall i bordsvy.test.ts, som väntade annans_tur för den som har svarat",
+    "texter.test.ts släpper igenom tal i tre namngivna texter: 21+3 och pausens 24 timmar",
+    "Vägarna i Bordstexter utöver planens lista: konsol.double, konsol.split och sidoutfall"
+  ],
+  "till_hopsattningen": [
+    "Delning.tsx har en egen konstant FORSAKRING för ordet Försäkring. Det finns nu i ord.forsakring.namn på båda språken: byt, och ta bort konstanten",
+    "prov/hand läser klientens dörr och är inte kört av den här delen. Kör det efter hopsättningen",
+    "Raderna klickprovet kan läsa: Vill du försäkra handen?, Vänta på de andra, Bordet är fullt. Vi säger till när en ruta blir ledig, En ruta är ledig. Tryck på den, Du har paus till, och Saldot räcker inte. Tryck på Mer och fyll på",
+    "Pröva för hand: pausen mitt i en egen hand. Då ska bara Stanna finnas kvar, och pausens slut stå under Din tur"
+  ],
+  "till_ledaren": [
+    "Kontraktet och spelservern bär redan me.pausedUntil och kommandot för pausen. Inget saknas där",
+    "kanAngra saknas i läget: den som laddar om sidan efter Rensa ser inte Ångra. Inga pengar står på spel. Förslaget står i planens avsnitt 5",
+    "Den som öppnar ett fullt bord bara för att titta ställer sig i kö av sig själv, som planen säger. Så länge någon köar behåller de som sitter högst tre rutor var i nästa fönster"
+  ]
+}

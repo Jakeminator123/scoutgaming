@@ -22,17 +22,24 @@ export const TOMMA_RUTOR: readonly Rutbild[] = Array.from({ length: 7 }, (_, rut
   ruta, agare: null, ledig: false, vald: false, redo: false, borta: false, insats: { main: 0, pp: 0, tp: 0 }, marker: [], hander: [],
 }));
 
-/** Händerna i den ordning de spelas: från höger, och hand 1 ligger sist på sin ruta. */
+/** Rutorna från höger, som de spelas, och varje rutas händer efter numret. Servern spelar en rutas högsta nummer först. */
 const iOrdning = (bild: Bordsbild | null): { ruta: number; hand: Handbild; min: boolean }[] =>
   (bild?.rutor ?? []).toReversed().flatMap(({ ruta, agare, hander }) => hander.toReversed().map((hand) => ({ ruta, hand, min: agare === 'jag' })));
 
-/** Min hand, också innan den har fått kort. Annars handen i tur, annars den första med kort, räknat från höger som given. Då byts den inte medan korten delas ut. */
+/** Min hand, den som är i tur eller får kort före de andra, också innan den har fått kort. Annars någon annans i tur, annars den första med kort, räknat från höger som given. Då byts den inte medan korten delas ut. */
 function storaHanden(bild: Bordsbild | null): Skarm['stor'] {
   const alla = iOrdning(bild);
   const mina = alla.filter(({ min }) => min);
-  const vald = mina.find(({ hand }) => hand.iTur) ?? mina.find(({ hand }) => hand.kort.length > 0) ?? mina[0]
-    ?? alla.find(({ hand }) => hand.iTur) ?? alla.find(({ hand }) => hand.kort.length > 0);
+  const vald = mina.find(({ hand }) => hand.aktuell) ?? mina.find(({ hand }) => hand.kort.length > 0) ?? mina[0]
+    ?? alla.find(({ hand }) => hand.aktuell) ?? alla.find(({ hand }) => hand.kort.length > 0);
   return vald ? { ruta: vald.ruta, hand: vald.hand } : null;
+}
+
+/** Handens namn: rutan när jag har flera, och numret när rutan är delad. null när handen är min enda. */
+function handnamnet(mina: readonly { ruta: number; hand: Handbild }[], { ruta, hand: { handNr } }: { ruta: number; hand: Handbild }, ord: Bordstexter): string | null {
+  const delad = mina.filter((min) => min.ruta === ruta).length > 1, flera = mina.some((min) => min.ruta !== ruta);
+  if (!flera) return delad ? ord.delning.hand(handNr) : null;
+  return delad ? ord.delning.paRuta(rutnummer(ruta, ord), handNr) : rutnummer(ruta, ord);
 }
 
 /** Det skärmläsaren får höra om korten. nr är nytt varje gång det ska sägas, också när orden är desamma. */
@@ -44,29 +51,53 @@ export const TYST: Upplast = { text: '', nr: 0, summor: '', tur: null };
  */
 export function lasUpp(forra: Upplast, bild: Bordsbild | null, ord: Bordstexter): Upplast {
   const { jag, annan, iTur } = ord.upplast;
-  const mina = iOrdning(bild).filter(({ hand, min }) => min && hand.kort.length > 0), vald = mina.find(({ hand }) => hand.iTur);
+  const mina = iOrdning(bild).filter(({ min }) => min).map((min, _, alla) => ({ ...min, namn: handnamnet(alla, min, ord) })).filter(({ hand }) => hand.kort.length > 0);
+  const vald = mina.find(({ hand }) => hand.iTur);
   const tur = vald ? `${vald.ruta}:${vald.hand.handNr}` : null;
   const summor = [
-    ...mina.map(({ ruta, hand }) => (mina.length === 1 ? jag(hand.summa) : annan(rutnummer(ruta, ord), hand.summa))),
+    ...mina.map(({ namn, hand }) => (namn === null ? jag(hand.summa) : annan(namn, hand.summa))),
     ...(bild && mina.length > 0 && bild.dealer.summa ? [annan(ord.dealern, bild.dealer.summa)] : []),
   ].join(' ');
   if (summor === forra.summor && (tur === null || tur === forra.tur)) return forra;
-  return { text: vald && mina.length > 1 ? `${summor} ${iTur(rutnummer(vald.ruta, ord))}` : summor, nr: forra.nr + 1, summor, tur };
+  return { text: vald?.namn ? `${summor} ${iTur(vald.namn)}` : summor, nr: forra.nr + 1, summor, tur };
 }
 
 /** Fasens text. Den som saknar ruta, eller håller på att lämna, lovas aldrig en tur. Ett tryck lovas bara när en ruta går att trycka på. */
-function fastext({ fas, rutor, konsol, lamnar }: Bordsbild, ord: Bordstexter): string {
+function fastext({ fas, rutor, konsol, lamnar, ko }: Bordsbild, ord: Bordstexter): string {
+  if (ko) return ord.ko[ko];
   const min = lamnar ? undefined : rutor.find(({ agare }) => agare === 'jag');
-  const vantarPaMig = fas === 'fullt' || fas === 'annans_tur' || fas === 'min_tur' || fas === 'forsakring' || (fas === 'utan_plats' && konsol.rutor.length === 0);
+  const vantarPaMig = fas === 'fullt' || fas === 'annans_tur' || fas === 'min_tur' || fas === 'forsakring' || fas === 'forsakring_andra' || (fas === 'utan_plats' && konsol.rutor.length === 0);
   if (!min && vantarPaMig) return ord.tittar;
-  return fas === 'insats' && min?.redo ? ord.vantar : ord.faser[fas];
+  if (fas !== 'insats') return ord.faser[fas];
+  // Ingen mark går att lägga och inget ligger: då är det saldot som saknas, och påfyllningen ligger under Mer.
+  const tomt = konsol.pafyllning !== null && !konsol.rensa && konsol.marker.length > 0 && !konsol.marker.some(({ valbar }) => valbar);
+  return min?.redo ? ord.vantar : tomt ? ord.mer.tomt : ord.faser.insats;
 }
 
-/** Rundans resultat på en rad, med serverns belopp. null när servern inte har sagt något om mig. */
-function resultatet({ fas, avgjord, valuta, sprak }: Bordsbild, ord: Bordstexter): Pick<Skarm, 'rad' | 'utfall'> | null {
+/** Dagen och klockslaget där spelaren är. */
+const tidpunkt = (vid: number, sprak: Bordsbild['sprak']): string => new Intl.DateTimeFormat(sprak === 'sv' ? 'sv-SE' : 'en-GB', {
+  weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+}).format(vid);
+
+/**
+ * Rundans resultat på en rad, med serverns belopp, och sidoinsatserna under. Raden är hela rundans netto: en vunnen hand med en
+ * större förlorad sidoinsats är ingen vinst. null när servern inte har sagt något om mig.
+ */
+function resultatet({ fas, avgjord, valuta, sprak }: Bordsbild, ord: Bordstexter): Pick<Skarm, 'rad' | 'utfall' | 'orsak'> | null {
   if (fas !== 'avgjord' || !avgjord?.netto) return null;
-  const { netto, utfall } = avgjord.netto;
-  return { rad: utfall === 'lika' ? ord.resultat.lika : `${ord.resultat[utfall]} ${belopp(Math.abs(netto), valuta, sprak)}`, utfall };
+  const { netto: { netto, utfall }, sido } = avgjord;
+  const pengar = (oren: number): string => belopp(Math.abs(oren), valuta, sprak);
+  const flera = sido.some(({ box }) => box !== sido[0]!.box);
+  const sidorna = sido.map((en) => ord.sidoutfall(`${flera ? `${rutnummer(en.box, ord)}, ` : ''}${ord.fler[en.falt]}`, en.utfall, pengar(en.ater - en.insats)));
+  return { rad: utfall === 'lika' ? ord.resultat.lika : `${ord.resultat[utfall]} ${pengar(netto)}`, utfall, orsak: sidorna.join(' ') || null };
+}
+
+/** Raden vid ett anslutet bord. Pausen tar raden, men inte från en hand som spelas eller ett resultat: då står den under. */
+function bordets(bild: Bordsbild, ord: Bordstexter): Pick<Skarm, 'rad' | 'utfall' | 'orsak'> {
+  const rad = resultatet(bild, ord) ?? { rad: fastext(bild, ord), utfall: null, orsak: null };
+  if (bild.pausadTill === null) return rad;
+  const paus = ord.paus.till(tidpunkt(bild.pausadTill, bild.sprak));
+  return rad.utfall || minHand(bild) ? { ...rad, orsak: [rad.orsak, `${paus}.`].filter(Boolean).join(' ') } : { ...rad, rad: paus };
 }
 
 /** Har jag en hand som inte är avgjord än? */
@@ -102,7 +133,7 @@ export function skarmen({ oppning, tryck, ord }: { oppning: Oppning | null; tryc
   }
   // Ett nej med en väg ut gäller också medan bordet ansluter igen. Ett vanligt nej får vänta på bordet.
   if (nej && (ansluten || vag)) return { ...lugn(felord(ord, nej.kod)), larm: true, vag };
-  if (ansluten) return { ...lugn(fastext(bild, ord)), ...resultatet(bild, ord) };
+  if (ansluten) return { ...lugn(''), ...bordets(bild, ord) };
   return { ...lugn(vantar), orsak: anslutning.lage === 'ansluter_igen' ? ord.avbrott[anslutning.kod] : null, knapp: sen ? laddaOm : null };
 }
 

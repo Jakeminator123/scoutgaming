@@ -109,6 +109,12 @@ export function insatsruta(lage: Bordslage, vald: number | null): number | null 
   return forsta < 0 ? null : forsta;
 }
 
+/** Försäkringens belopp för alla mina händer: halva insatsen på var och en. null utan hand, och när det inte går jämnt ut. */
+export function forsakringsbelopp({ round, owners, me }: Bordslage): number | null {
+  const halvor = (round?.hands ?? []).filter(({ box }) => owners[box] === me.id).map(({ stake }) => stake / 2);
+  return halvor.length > 0 && halvor.every(arBelopp) ? halvor.reduce((summa, halva) => summa + halva, 0) : null;
+}
+
 export type Knappar = Readonly<{
   drag: readonly Atgard[]; forsakraJa: boolean; forsakraNej: boolean; satsa: boolean; angra: boolean; rensa: boolean;
   dubbla: boolean; allaRutor: boolean; upprepa: boolean; redo: boolean; nasta: boolean; lamna: boolean; pafyllning: boolean; paus: boolean;
@@ -125,9 +131,9 @@ const INGA: Knappar = Object.freeze({
 export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
   const { phase, roundId, owners, bets, deadline, round, me, players, settings } = lage;
   const spelare = players.find(({ id }) => id === me.id);
-  // Den som lämnar har sagt sitt: servern spelar klart handen och svarar nej på allt annat.
-  if (spelare?.leaving) return INGA;
   const pausad = me.pausedUntil !== null && me.pausedUntil > nu;
+  // Den som lämnar har sagt sitt: servern spelar klart handen och svarar nej på allt annat. Pausen gäller kontot, inte bordet.
+  if (spelare?.leaving) return { ...INGA, paus: !pausad };
   const tur = turOppen(lage, nu);
   const iTur = round?.hands[round.active];
   const minTur = tur && round?.phase === 'decisions' && iTur !== undefined && owners[iTur.box] === me.id;
@@ -142,7 +148,7 @@ export function mojligaKnappar(lage: Bordslage, nu: number): Knappar {
     forsakraNej: forsakring,
     satsa,
     // Bordet minns varje insatskommando i fönstret, också Rensa, och Ångra tar tillbaka det senaste. Läget säger inte om
-    // något finns kvar att ångra, så knappen gäller för den som har en ruta. Utan något att ångra ändrar servern ingen insats.
+    // något finns kvar att ångra, så regeln gäller för den som har en ruta. tryck.ts avgör när knappen syns.
     angra: satsa && mina.length > 0,
     // Den som inte kunde dras får alltid ta tillbaka sin insats: också klar, pausad och efter tiden.
     rensa: satsat,

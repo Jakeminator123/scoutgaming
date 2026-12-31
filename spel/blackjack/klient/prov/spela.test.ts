@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
+import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Tryck } from '../tryck.ts';
-import { BORD, nyttLage } from './lage.ts';
+import { BORD, nyHand, nyttLage, rundlage } from './lage.ts';
 import { lugn, nummer, oppnat } from './oppnat.ts';
 
 const mark = (oren = 500): Tryck => ({ slag: 'mark', mark: oren });
@@ -16,10 +17,10 @@ const ok = (kropp: string, version: number, mer: object = {}) =>
 const nej = (kod: keyof typeof FELKODER) => Response.json({ kod, begaran: 'begaran-1' }, { status: FELKODER[kod] });
 const tappat = (): never => { throw new TypeError('Nätet försvann.'); };
 type Svara = Parameters<typeof oppnat>[0];
-/** Bordet är öppet i version 1. */
-function oppet(svara: Svara, nyttId?: (nr: number) => string) {
+/** Bordet är öppet i version 1. Rundans tur går vid tiden 0, för där börjar provets klocka. */
+function oppet(svara: Svara, nyttId?: (nr: number) => string, forst = fonstret(1)) {
   const h = oppnat(svara, nyttId);
-  h.lage(fonstret(1));
+  h.lage(forst);
   return { ...h, kommando: () => h.bord.las().kommando, ops: () => h.anrop.map(({ kropp }) => (JSON.parse(kropp) as { op: string }).op) };
 }
 
@@ -199,4 +200,113 @@ test('las byter objekt när bara kommandot ändras, och en lyssnare som kastar s
   await lugn();
   assert.deepEqual(sett, ['skickar', 'ledig']);
   assert.equal(h.bord.las(), h.bord.las());
+});
+
+const PLAN = { id: 'plan-1', startAt: 0, endAt: 0, turnAt: 0 };
+/** Min tur med alla drag, och frågan om försäkring. serverNow är 1 000. */
+const turen = (version: number, over: Parameters<typeof rundlage>[1] = {}) =>
+  rundlage([nyHand(3)], { version, mina: [3], plan: PLAN, turnSeq: version, runda: { legalActions: ['hit', 'stand', 'double', 'split'] }, ...over });
+const esset = (version: number, over: Parameters<typeof rundlage>[1] = {}) =>
+  turen(version, { me: { insuranceDue: true }, runda: { phase: 'insurance', legalActions: [] }, ...over });
+/** De nya trycken, läget de görs i, och nästa hand eller fönster där samma knapp finns igen. */
+const NYA: readonly [string, Tryck, Bordslage, Bordslage][] = [
+  ['dubbla', { slag: 'drag', drag: 'double' }, turen(1), turen(9, { roundId: 'runda-2' })],
+  ['dela', { slag: 'drag', drag: 'split' }, turen(1), turen(9, { roundId: 'runda-2' })],
+  ['försäkra', { slag: 'forsakra', ja: true }, esset(1), esset(9, { roundId: 'runda-2' })],
+  ['avstå försäkring', { slag: 'forsakra', ja: false }, esset(1), esset(9, { roundId: 'runda-2' })],
+  ['sidoinsats', { slag: 'sido', falt: 'pp', mark: 500 }, fonstret(1), fonstret(9, { windowId: 'fonster-2' })],
+  ['alla mina rutor', { slag: 'alla', mark: 500 }, fonstret(1, { mina: [3, 4] }), fonstret(9, { mina: [3, 4], windowId: 'fonster-2' })],
+  ['rensa', { slag: 'rensa' }, fonstret(1), fonstret(9, { windowId: 'fonster-2' })],
+  ['dubbla insatsen', { slag: 'dubblaInsatsen' }, fonstret(1), fonstret(9, { windowId: 'fonster-2' })],
+  ['fyll på', { slag: 'pafyllning' }, fonstret(1), fonstret(9, { windowId: 'fonster-2' })],
+];
+
+test('varje nytt tryck: två i samma ögonblick ger ett anrop, och knapparna väntar på läget', async () => {
+  for (const [namn, tryck, lage, nasta] of NYA) {
+    const h = oppet((_, { kropp }) => ok(kropp, 2), undefined, lage);
+    h.bord.tryck(tryck); h.bord.tryck(tryck);
+    await lugn();
+    h.bord.tryck(tryck);
+    await lugn();
+    assert.deepEqual([h.anrop.length, h.antalNummer(), h.kommando().lage], [1, 1, 'skickar'], namn);
+    h.lage(nasta);
+    assert.equal(h.kommando().lage, 'ledig', namn);
+  }
+});
+
+test('varje nytt tryck: ett tappat svar mitt i rundan skickas om med samma byte, också när nästa hand har börjat', async () => {
+  for (const [namn, tryck, lage, nasta] of NYA) {
+    const h = oppet((nr, { kropp }) => (nr < 3 ? tappat() : ok(kropp, 2, { replay: true })), undefined, lage);
+    h.bord.tryck(tryck);
+    await h.gaLugnt(500);
+    assert.deepEqual([h.kommando().lage, h.anrop.length], ['osakert', 2], namn);
+    h.hand('close', { code: 1006, reason: '' }); h.ga(250);
+    h.lage(nasta);
+    h.bord.tryck(tryck);
+    await lugn();
+    assert.equal(h.anrop.length, 2, `${namn}: ett nytt tryck går inte emellan`);
+    h.bord.forsokIgen();
+    await lugn();
+    assert.deepEqual([h.kommando().lage, h.anrop.length, new Set(h.anrop.map(({ kropp }) => kropp)).size, h.antalNummer()], ['ledig', 3, 1, 1], namn);
+    const { roundId, windowId } = JSON.parse(h.anrop[2]!.kropp) as Record<string, string>;
+    assert.ok(roundId !== 'runda-2' && windowId !== 'fonster-2', `${namn}: numret är den gamla handens`);
+  }
+});
+
+test('ett tryck från förra handen eller förra turen når aldrig nästa', async () => {
+  // Trycket tolkas mot läget som visas. Har bordet gått vidare bär det nästa läges nummer, eller så finns knappen inte.
+  const h = oppet((_, { kropp }) => ok(kropp, 2), undefined, turen(1));
+  h.lage(turen(2, { runda: { legalActions: ['hit', 'stand'] } }));
+  for (const drag of ['double', 'split'] as const) h.bord.tryck({ slag: 'drag', drag });
+  h.lage(esset(3, { me: { insuranceDue: false } }));
+  h.bord.tryck({ slag: 'forsakra', ja: true }); h.bord.tryck({ slag: 'forsakra', ja: false });
+  await lugn();
+  assert.equal(h.anrop.length, 0);
+});
+
+test('efter pausen väntar knapparna tills läget visar den, och inte på en version', async () => {
+  const paus: Tryck = { slag: 'paus' }, till = 90_000;
+  const svar = (kropp: string) => ok(kropp, 0, { result: { op: 'pause', pausedUntil: till } });
+  const h = oppet((_, { kropp }) => svar(kropp));
+  h.bord.tryck(paus); h.bord.tryck(paus);
+  await lugn();
+  for (const lage of [fonstret(1), fonstret(7), fonstret(8, { me: { pausedUntil: till - 1 } })]) h.lage(lage);
+  h.bord.tryck(mark());
+  assert.deepEqual([h.kommando(), h.anrop.length], [{ lage: 'skickar', tryck: paus }, 1], 'läget visar inte hela pausen');
+  h.lage(fonstret(8, { me: { pausedUntil: till } }));
+  assert.deepEqual([h.kommando(), h.bord.las().bild!.pausadTill, h.bord.las().bild!.konsol.paus], [{ lage: 'ledig', nej: null }, till, false]);
+  // Den som tittar får läget med samma version. Ett omförsök långt efteråt väntar inte på en paus som redan är slut.
+  const tittar = oppet((_, { kropp }) => svar(kropp), undefined, nyttLage());
+  tittar.bord.tryck(paus);
+  await lugn();
+  tittar.lage(nyttLage({ me: { pausedUntil: till } }));
+  assert.equal(tittar.kommando().lage, 'ledig');
+  const sent = oppet((_, { kropp }) => svar(kropp));
+  sent.bord.tryck(paus);
+  await lugn();
+  sent.lage(fonstret(2, { serverNow: till }));
+  assert.equal(sent.kommando().lage, 'ledig');
+});
+
+test('efter Rensa går det att ångra i samma fönster, tills servern har sagt ja till nästa insats', async () => {
+  const tomt = (version: number, over: Parameters<typeof nyttLage>[0] = {}) => nyttLage({ version, mina: [3], ...over });
+  const h = oppet((nr, { kropp }) => (nr === 2 ? nej('INSUFFICIENT_BALANCE') : ok(kropp, nr + 1)));
+  const angra = () => h.bord.las().bild!.konsol.angra;
+  h.bord.tryck({ slag: 'rensa' });
+  await lugn();
+  h.lage(tomt(2));
+  assert.equal(angra(), true);
+  h.bord.tryck(mark());
+  await lugn();
+  assert.equal(angra(), true, 'ett nej ändrar inget på servern');
+  h.bord.tryck(ANGRA);
+  await lugn();
+  h.lage(tomt(4));
+  assert.deepEqual([h.ops(), angra()], [['clear', 'bet', 'undo'], false]);
+  // I nästa fönster finns inget att ångra.
+  const g = oppet((_, { kropp }) => ok(kropp, 2));
+  g.bord.tryck({ slag: 'rensa' });
+  await lugn();
+  g.lage(tomt(3, { windowId: 'fonster-2' }));
+  assert.equal(g.bord.las().bild!.konsol.angra, false);
 });

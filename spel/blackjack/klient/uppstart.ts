@@ -1,10 +1,11 @@
-// Öppnar bordet: kopplar ihop anslutningen, bordsläget och trycken, och säger till när det första läget dröjer.
+// Öppnar bordet: kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer.
 import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { type Anslutningsval, skapaAnslutning } from './anslutning.ts';
 import { type Bordsvaljare, type Bordsvisning, skapaBordslage } from './bordslage.ts';
 import { skapaKommandoklient } from './kommandon.ts';
 import { type Kommandolage, skapaSpelaren } from './spela.ts';
 import type { Tryck } from './tryck.ts';
+import { skapaVantan } from './vanta.ts';
 
 /** sen: 30 s utan ett enda läge, visa Ladda om. Försöken fortsätter, och ett sent läge öppnar bordet och tar bort sen. */
 export type Oppning = Bordsvisning & { readonly sen: boolean; readonly kommando: Kommandolage };
@@ -50,7 +51,11 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       }
     }
   }
-  const spelaren = skapaSpelaren({ klient: skapaKommandoklient({ bordId, hamta, nyttId, tid, felkoder: FELKODER }), vidAndring: saga });
+  const nyKlient = () => skapaKommandoklient({ bordId, hamta, nyttId, tid, felkoder: FELKODER });
+  const spelaren = skapaSpelaren({ klient: nyKlient(), vidAndring: saga, vidJa: bordslage.harHant });
+  // Kön har en egen klient, så den låser aldrig en knapp. Bordsläget säger till vid varje läge, varje status och när pausen är slut.
+  const kon = skapaVantan({ nyKlient, bord: bordslage.laget, nu: bordslage.nu, tid });
+  bordslage.lyssna(kon.uppdatera);
   function sattSen(ny: boolean): void {
     if (sen === ny) return;
     sen = ny;
@@ -74,6 +79,7 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       // Ett nej har en egen text. Att ladda om hjälper inte.
       if (status.lage !== 'slut') return;
       spelaren.stoppa();
+      kon.stoppa();
       sluta();
     },
   });
@@ -105,6 +111,7 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       lyssnare.clear();
       anslutning.stoppa();
       spelaren.stoppa();
+      kon.stoppa();
       bordslage.stoppa();
       tid.rensa(vakt);
     },

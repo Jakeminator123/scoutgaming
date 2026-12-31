@@ -10,6 +10,10 @@ import { tabbaTill } from './gra-studio.ts';
 /** En knapp i konsolen som tar tryck just nu. Den som väntar på ett svar finns kvar men är märkt. */
 export const knappen = (sida: Page, namn: string): Locator =>
   sida.locator('[data-konsol]').getByRole('button', { name: namn, exact: true }).and(sida.locator(':not([aria-disabled="true"])'));
+/** Ett val under Mer, när dialogen är öppen. Den stängs när ett nytt insatsfönster öppnar, så öppna den aldrig strax före. */
+export const iMer = (sida: Page, namn: string): Locator => sida.getByRole('dialog', { name: 'Mer' }).getByRole('button', { name: namn, exact: true });
+/** Raden för den som inte sitter vid bordet när det finns en ledig ruta. Mer ligger kvar för den som bara tittar. */
+export const harLamnat = (sida: Page): Promise<void> => raden(sida).getByText('Tryck på en ruta').waitFor();
 /** Knappen i rutan, bara när rutan går att trycka på. ruta är numret i data-ruta, inte det som står i rutan. */
 export const rutan = (sida: Page, ruta: number): Locator => sida.locator(`[data-ruta="${ruta}"] button`);
 export const raden = (sida: Page): Locator => sida.getByRole('status');

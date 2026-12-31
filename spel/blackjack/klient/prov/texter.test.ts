@@ -6,9 +6,15 @@ import { test } from 'node:test';
 import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { hittaForbjudnaOrd } from '@scout/visning-utseende/ordlista';
 import { AVBROTTSKODER } from '../anslutning.ts';
-import { feltext, TEXTER } from '../texter.ts';
+import { type Bordstexter, feltext, TEXTER } from '../texter.ts';
 
 const SPRAK = ['sv', 'en'] as const;
+/** Spelets eget namn är samma på båda språken, och pausens längd är ett tal. Ingen annan text får ha en siffra. */
+const NAMN = '.fler.tp', MED_TAL: ReadonlySet<string> = new Set([NAMN, '.mer.paus', '.paus.fraga']);
+/** Orden där ett belopp, en tid eller en hand sätts in. */
+const medInsatt = ({ mer, paus, forsakring, delning, sidoutfall }: Bordstexter): string[] => [
+  mer.fyllPa('X'), paus.till('X'), forsakring.kostar('X'), delning.hand(2), delning.paRuta('X', 2), ...(['vinst', 'lika', 'forlust'] as const).map((utfall) => sidoutfall('X', utfall, 'Y')),
+];
 /** Varje text i trädet, med vägen dit. vag är ett val och ingen text. */
 const allaTexter = (varde: unknown, vag = ''): [string, string][] =>
   typeof varde === 'string' ? [[vag, varde]] : Object.entries(varde as object).filter(([namn]) => namn !== 'vag').flatMap(([namn, del]) => allaTexter(del, `${vag}.${namn}`));
@@ -33,17 +39,23 @@ test('ingen text är tom, bär en kod eller har ett ord som ingen ska behöva l�
     const texter = allaTexter(TEXTER[sprak]);
     assert.ok(texter.length > 30);
     for (const [vag, text] of texter) {
-      assert.match(text, /^\p{Lu}.*\p{L}/u, `${sprak}${vag}`);
+      if (vag !== NAMN) assert.match(text, /^\p{Lu}.*\p{L}/u, `${sprak}${vag}`);
       assert.deepEqual(hittaForbjudnaOrd(text), [], `${sprak}${vag}`);
-      assert.ok(!/\d|_/.test(text), `${sprak}${vag} visar en kod`);
+      assert.equal(/\d|_/.test(text), MED_TAL.has(vag), `${sprak}${vag} visar en kod`);
     }
+    for (const text of medInsatt(TEXTER[sprak])) assert.deepEqual(hittaForbjudnaOrd(text), [], text);
+    // Spelpaus är namnet på det nationella registret. Pausen här gäller bara vårt spel.
+    assert.doesNotMatch(JSON.stringify([texter, medInsatt(TEXTER[sprak])]), /spelpaus/i);
   }
 });
 
 test('språken har samma texter, och ingen är glömd på svenska', () => {
   const [sv, en] = SPRAK.map((sprak) => allaTexter(TEXTER[sprak]));
   assert.deepEqual(en!.map(([vag]) => vag), sv!.map(([vag]) => vag));
-  assert.deepEqual(en!.filter(([, text], i) => text === sv![i]![1]), []);
+  assert.deepEqual(en!.filter(([, text], i) => text === sv![i]![1]).map(([vag]) => vag), [NAMN]);
+  assert.deepEqual(medInsatt(TEXTER.sv), [
+    'Fyll på X', 'Du har paus till X', 'Det kostar X', 'Hand 2', 'X, hand 2', 'X: vinst Y.', 'X: lika.', 'X: förlust Y.',
+  ]);
 });
 
 test('bara den utloggade skickas till inloggningen', () => {
