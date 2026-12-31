@@ -38,11 +38,13 @@ const lasTakt = (text = ''): Takt | null => {
 
 /**
  * Sant om varje ruta ligger på sin plats i en jämn takt. Tiderna är heltal i filens tidsenhet, så ett steg fel är
- * avrundning, om steget inte är en stor del av en ruta. Filhuvudets två takter räcker inte: i MKV är de lika ändå.
+ * avrundning, om steget inte är en stor del av en ruta. Flera rutor kräver också att tiden går framåt: då är toleransen
+ * högst en fjärdedels ruta, så varje tid är senare än den förra. Filhuvudets två takter räcker inte: i MKV är de lika ändå.
  */
-function arJamn(tider: readonly number[]): boolean {
+export function arJamn(tider: readonly number[]): boolean {
   const [forsta = 0] = tider;
   const ruta = ((tider.at(-1) ?? 0) - forsta) / Math.max(1, tider.length - 1);
+  if (tider.length > 1 && ruta <= 0) return false;
   return tider.every((tid, i) => Math.abs(tid - forsta - i * ruta) <= Math.min(1.001, ruta / 4));
 }
 

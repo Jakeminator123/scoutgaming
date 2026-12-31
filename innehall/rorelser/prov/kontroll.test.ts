@@ -219,6 +219,27 @@ test('spårets egna fält prövas', () => {
   assert.deepEqual(efter(giv(), (r) => { r.spar.synligt = [1]; }), ['Spåret: listan över när kortet syns ska vara ja eller nej för varje ruta.']);
 });
 
+test('ett dolt kort efter landningen avgör aldrig om rörelsen godtas', () => {
+  /** Rutan `dold` räknat från landningen syns inte, och har kortet `card`. */
+  const dolj = (r: Fri, dold: number, card: (lagt: Fri) => Fri | null) => {
+    r.spar.synligt = r.spar.frames.map((_: unknown, n: number) => n !== r.landning + dold);
+    r.spar.frames[r.landning + dold].card = card(structuredClone(r.spar.frames[r.landning].card));
+  };
+  const bredvid = (meter: number) => (lagt: Fri) => ({ ...lagt, c: [lagt.c[0] + meter, lagt.c[1], lagt.c[2]] });
+  for (const card of [bredvid(0.01), bredvid(0.2), () => null]) {
+    assert.deepEqual(efter(giv(), (r) => dolj(r, 2, card)), []);
+    // Ett synligt kort som rör sig efter den dolda rutan nekas som förut.
+    assert.deepEqual(
+      efter(giv(), (r) => {
+        dolj(r, 2, card);
+        r.spar.frames[r.landning + 4].card.c[0] += 0.01;
+      }),
+      [`Ruta ${giv().landning! + 4}: kortet rör sig efter landningen.`],
+    );
+    assert.deepEqual(efter(giv(), (r) => dolj(r, 0, card)), ['Rörelsen: inget kort finns i landningens ruta.']);
+  }
+});
+
 test('rutorna kommer i ordning', () => {
   const FORE = 'Rörelsen: handbytet ska komma före landningen.';
   assert.deepEqual(efter(giv(), (r) => { r.handbyte = r.landning; }), [FORE]);

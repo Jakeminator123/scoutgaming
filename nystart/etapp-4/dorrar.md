@@ -984,7 +984,10 @@ export type Utkorgsrad = { roomId: string; auditSeq: number; talkId: string; ver
 export type Mottag = (rad: Utkorgsrad) => Promise<'applied' | 'stale'>;
 export interface Utkorgslasning { pending(): Promise<readonly Utkorgsrad[]>; deliveredVer(bordId: string): Promise<number>;
   ack(rad: Utkorgsrad, status: 'delivered' | 'superseded'): Promise<void> }
+export type Lagesunderlag = { rad: Bordsrad; medlemmar: readonly Medlem[];
+  konto: { available: Oren; currency: Valuta; pausedUntil: number | null } | null };
 export interface Bordslasning extends Planbokslasning {
+  lagesunderlag(bordId: string, spelarId: string | null): Promise<Lagesunderlag | null>; // ett ögonblick: insatserna och pengarna hör ihop
   room(bordId: string): Promise<Bordsrad | null>; version(bordId: string, version?: number): Promise<Spelversion>;
   oppet(bordId: string): Promise<boolean>;             // läses av dueTicks bara när window.close eller round.next är i tur
   members(bordId: string, val?: { activeOnly?: boolean }): Promise<readonly Medlem[]>;

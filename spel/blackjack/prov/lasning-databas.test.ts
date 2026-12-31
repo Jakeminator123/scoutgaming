@@ -1,15 +1,16 @@
 // Läget och medlemskapet mot databasen: vilken anslutning en läsning går på, och att en förlorad plats aldrig ger tillbaka
 // någon annans insats. Platsernas fall är samma som i lasning.test.ts, här med riktiga reservationer. Belopp är hela ören.
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { type TestContext, test } from 'node:test';
-import { type Databaspool, transaktion } from '@scout/grund-databas';
+import { type Databaspool, type Las, transaktion } from '@scout/grund-databas';
 import { skapaSpelare } from '@scout/grund-planbok/konto';
 import type { Bordslager, Klockhandelse, Spelversion } from '@scout/grund-spelbord/portar';
 import { ID } from '@scout/prov-fixtur';
 import { provaRegler } from '../spelbord/index.ts';
 import type { Bordstillstand } from '../spelbord/typer.ts';
 import { type Bordet, bordMot, nekas, SPELARE } from './bordshjalp.ts';
-import { allt, type Databasbas, lagret, laggUtSpel, nyVersion, pglite, sattSpelet, START, type Utlagt } from './databashjalp.ts';
+import { allt, type Databasbas, lagret, laggUtSpel, nyVersion, pglite, riktig, sattSpelet, START, type Utlagt } from './databashjalp.ts';
 
 const { ett, tva, tre } = SPELARE;
 /** Den fjärde spelaren i spelets valuta. Fixturens fjärde har euro, och databasen läser valutan ur hennes rad. */
@@ -56,6 +57,7 @@ function inspelad(pool: Databaspool, faller: (sql: string) => Error | null = () 
 
 const VERSIONSLASNING = /\bpublish\.game_versions\b/;
 const LAS = /pg_advisory|\bFOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)\b/;
+const KONTO = /\bplay\.(?:players|wallet_reservations)\b/;
 
 test('den aktuella versionen läses direkt på poolen, utan transaktion, skrivning eller lås', async (t) => {
   const bas = await pglite(t);
@@ -177,7 +179,6 @@ test('valutan och det tillgängliga beloppet kommer ur en enda fråga, utan skri
   await reservera(bas, spel, ett, 12_500);
   const { pool, anrop } = inspelad(bas.som('spelserver'));
   const lager = lagret(bas, { pool });
-  const KONTO = /\bplay\.(?:players|wallet_reservations)\b/;
   const fore = await allt(bas);
   for (const [vem, vantat] of [
     [ett, { available: 87_500, currency: 'SEK' }],
@@ -196,6 +197,97 @@ test('valutan och det tillgängliga beloppet kommer ur en enda fråga, utan skri
   }
   await nekas(lager.read.funds(OKANT), 'PLAYER_UNAVAILABLE');
   assert.deepEqual(await allt(bas), fore);
+});
+
+// Läget: insatserna och pengarna ur samma ögonblick ----------------------------------------------------------------------
+
+test('läget läser bordet, medlemmarna och pengarna i en enda ögonblicksbild utan lås, och resten när anslutningen är tillbaka', async (t) => {
+  const bas = await pglite(t);
+  const { bordId } = await laggUtSpel(bas);
+  let trasig = false;
+  const { pool, anrop, slappta } = inspelad(bas.som('spelserver'), (sql) => (trasig && KONTO.test(sql) ? new Error('läsningen föll') : null));
+  const bord = bordMot(lagret(bas, { pool }), { start: START, bordId });
+  const BILD = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
+  /** Varje fråga i ordning, med tabellen som står först i den. klient är null för en fråga direkt på poolen. */
+  const lasta = async (las: () => Promise<unknown>): Promise<[number | null, string][]> => {
+    anrop.length = 0;
+    slappta.length = 0;
+    await las();
+    assert.ok(anrop.every(({ sql }) => !LAS.test(sql)), 'spelet skriver raderna, så läget låser dem aldrig');
+    assert.deepEqual(slappta, [true], 'en enda anslutning, och den är tillbaka');
+    return anrop.map(({ klient, sql }) => [klient, /\bFROM (\w+\.\w+)/.exec(sql)?.[1] ?? sql.split(';')[0]!]);
+  };
+  assert.deepEqual(await lasta(async () => assert.equal(await bord.koordinator.snapshot(bordId, null), null)), [
+    [0, BILD], [0, 'play.tables'], [0, 'COMMIT'],
+  ]);
+  await bord.anslut(ett, [0]);
+  await bord.anslut(tva, [1]);
+  // Facit för vad ett läge kostar: åtta anrop, och ett för varje spelare vid bordet.
+  assert.deepEqual(await lasta(() => bord.lage(ett)), [
+    [0, BILD], [0, 'play.tables'], [0, 'play.table_members'], [0, 'play.wallet_reservations'], [0, 'play.player_breaks'], [0, 'COMMIT'],
+    [null, 'play.tables'], [null, 'publish.games'], [null, 'play.table_presence'], [null, 'play.table_presence'],
+  ]);
+  trasig = true;
+  assert.deepEqual((await lasta(() => assert.rejects(bord.lage(ett), /läsningen föll/))).at(-1), [0, 'ROLLBACK']);
+});
+
+/** Samma pool, där provet får stå före varje fråga. */
+function hejdad(pool: Databaspool, fore: (sql: string) => Promise<unknown>): Databaspool {
+  const med = (mal: Las): Las['query'] => async (sql, varden) => {
+    await fore(sql);
+    return mal.query(sql, varden);
+  };
+  return {
+    query: med(pool), end: () => pool.end(),
+    async connect() {
+      const klient = await pool.connect();
+      return { query: med(klient), release: (kasta) => klient.release(kasta) };
+    },
+  };
+}
+
+test('en insats som sparas mitt i läsningen ger aldrig ett blandat läge, väntar inte på läsningen, och ett bord som ändras hela tiden får svar', async (t) => {
+  const bas = await riktig(t);
+  const { bordId } = await laggUtSpel(bas);
+  const skrivare = bordMot(lagret(bas, { lockTimeoutMs: 1_000 }), { start: START, bordId });
+  await skrivare.anslut(ett, [0]);
+  let fore: (sql: string) => Promise<unknown> = async () => {};
+  let fragor = 0;
+  // Insatsen är en egen transaktion. Härinne hade den annars räknats till läsningens.
+  const utanfor = AsyncLocalStorage.snapshot();
+  const pool = hejdad(bas.som('spelserver'), (sql) => {
+    fragor++;
+    return utanfor(() => fore(sql));
+  });
+  const lasare = bordMot(lagret(bas, { pool }), { start: START, bordId });
+  const last = async (): Promise<[insatt: number, kvar: number]> => {
+    fragor = 0;
+    const { bets, me } = await lasare.lage(ett);
+    return [bets.reduce((n, { main }) => n + main, 0), me.available];
+  };
+
+  // Bordets rad är läst, och frågan om pengarna är på väg när insatsen sparas.
+  let sparade = 0;
+  fore = async (sql) => {
+    if (!KONTO.test(sql) || sparade > 0) return;
+    sparade++;
+    await skrivare.satsa(ett, 0, 2_500);
+  };
+  assert.deepEqual(await last(), [0, 100_000], 'läget före insatsen');
+  assert.equal(sparade, 1);
+  assert.deepEqual(await last(), [2_500, 97_500], 'läget efter insatsen');
+  const stilla = fragor;
+
+  // Bordet ändras före varje fråga som läsningen ställer.
+  fore = () => skrivare.satsa(ett, 0, 100);
+  let forra = 2_500;
+  for (let nr = 0; nr < 3; nr++) {
+    const [insatt, kvar] = await last();
+    assert.equal(insatt + kvar, 100_000);
+    assert.ok(insatt > forra, 'varje läge är nyare än det förra');
+    assert.equal(fragor, stilla, 'inget läses om');
+    forra = insatt;
+  }
 });
 
 // Platserna och medlemskapet: medlemskapet hänger inte på den sista tomma platsen -----------------------------------

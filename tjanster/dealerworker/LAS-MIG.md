@@ -136,4 +136,4 @@ Alla program startas med `korProgram`, `textUr` eller `raderUr` i `steg.ts`, ald
 - **Kommer det färre rutor kastar strömmen,** innan mottagaren är klar. Skriv därför alltid resultatet inne i `gor`.
 - **Bara MP4, MOV, MKV och WebM från disken.** En spellista nekas, vad den än heter.
 - **`skrivFilm` ger filen dess namn sist.** Finns filen är den hel.
-- **Flaggorna ska finnas i både FFmpeg 6.1 och 9.0.** CI har 6.1.1. Proven ligger i `prov/klick/startat/film` och kräver `ffmpeg` och `ffprobe` på datorn.
+- **Flaggorna ska finnas i både FFmpeg 6.1 och 9.0.** CI har 6.1.1. Proven ligger i `prov/klick/startat/film` och kräver `ffmpeg` och `ffprobe` på datorn. Kontrollen av jämn takt provas utan dem i `film/ffmpeg.test.ts`.

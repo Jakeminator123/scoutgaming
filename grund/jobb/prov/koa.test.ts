@@ -6,6 +6,7 @@ import { innehallshash, Lagringsfel, transaktion, type Tx } from '@scout/grund-d
 import { nyPglite } from '@scout/prov-databas';
 import { ID, NU } from '@scout/prov-fixtur';
 import { bestall, type Bestallningsval } from '../bestall.ts';
+import { JobbFel } from '../fel.ts';
 import { begarAvbrott, koa, type Kovarde } from '../koa.ts';
 import { lasBestallningar, lasJobb } from '../las.ts';
 import type { Jobbtyp } from '../typer.ts';
@@ -244,6 +245,35 @@ test('jobbets person är beställningens dealers, och bara ett bevis för raderi
   await assert.rejects(med((tx) => bevis(tx), radera), medKod('fel_person'));
   const { jobb } = await med((tx) => bevis(tx, PERSON.a, 'radera'), radera);
   assert.deepEqual([jobb.personId, jobb.hogstForsok], [PERSON.a, 20]);
+});
+
+test('en person som raderas eller är raderad får varken beställning eller jobb, och nejet bär inget ur databasen', async () => {
+  const [person, dealerId] = [nyttId(805), nyttId(815)];
+  await admin.query("INSERT INTO studio.persons (id, slug, label, created_by) VALUES ($1, 'person-e', 'Person E', $2)", [person, SKAPARE]);
+  await admin.query("INSERT INTO studio.dealers (id, slug, label, person_id) VALUES ($1, 'dealer-815', 'Dealer 5', $2)", [dealerId, person]);
+  const bestallE = (nr: number) => skriv((tx) => bestall(tx, bestallningen(nr, { dealerId, person: bevis(tx, person), notering: 'Fornamn Efternamn' })));
+  const koaE = (mal: string, bestallning: string | null) => skriv((tx) => koa(tx, jobbet(mal, { bestallning, person: bevis(tx, person) })));
+  const { bestallning } = await bestallE(828);
+  const antal = async (): Promise<unknown> => (await admin.query(
+    'SELECT (SELECT count(*) FROM studio.orders) AS bestallningar, (SELECT count(*) FROM studio.jobs) AS jobb')).rows;
+  const fore = await antal();
+
+  for (const lage of ["status = 'erasing'", "status = 'erased', erased_at = now()"]) {
+    await admin.query(`UPDATE studio.persons SET ${lage} WHERE id = $1`, [person]);
+    // En ny nyckel, nyckeln som redan har en beställning, beställningens jobb och ett jobb utan beställning.
+    for (const [vad, gor] of Object.entries({
+      ny: () => bestallE(829), samma: () => bestallE(828), jobb: () => koaE(malet(715), bestallning.id), utan: () => koaE(malet(716), null),
+    })) {
+      await assert.rejects(gor(), (fel: unknown) => {
+        assert.ok(fel instanceof JobbFel, `${vad}, ${lage}: ${String(fel)}`);
+        assert.deepEqual([fel.kod, fel.status, fel.message, fel.falt], ['person_raderas', 409, 'person_raderas', undefined]);
+        const text = `${String(fel.stack)}${JSON.stringify(fel)}${inspect(fel, { depth: null, showHidden: true })}`;
+        for (const ord of ['Personen raderas', 'only_active_person', 'Fornamn', person, dealerId]) assert.ok(!text.includes(ord), `${vad}: ${ord}`);
+        return true;
+      });
+    }
+    assert.deepEqual(await antal(), fore, lage);
+  }
 });
 
 // Avbrottet ------------------------------------------------------------------------------------------------------

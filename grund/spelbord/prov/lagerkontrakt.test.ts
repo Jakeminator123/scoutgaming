@@ -365,6 +365,34 @@ for (const { namn, nytt } of LAGREN) {
     await assert.rejects(lager.presence.touch(uuid(99), SPELARE, NU), { code: '23503' });
   });
 
+  test(`${namn}: lägets underlag är raden, medlemmarna och kontot som de läses var för sig`, async (t) => {
+    const { lager } = await nytt(t);
+    const { room, members, funds, pausedUntil, lagesunderlag } = lager.read;
+    const varForSig = async (spelarId: string) => ({
+      rad: await room(BORD), medlemmar: await members(BORD), konto: { ...(await funds(spelarId)), pausedUntil: await pausedUntil(spelarId) },
+    });
+    const { iSpel: _, ...tomt } = tomtBord;
+    assert.deepEqual(await lagesunderlag(BORD, SPELARE), { rad: tomt, medlemmar: [], konto: { available: 100_000, currency: 'SEK', pausedUntil: null } });
+    assert.deepEqual(await lagesunderlag(BORD, null), { rad: tomt, medlemmar: [], konto: null });
+    await kommando(lager, async (enhet) => {
+      await enhet.wallet.reserve(SPELARE, { reservationId: 'r-1', roomId: BORD, kind: 'stake', amount: 700 });
+      await enhet.members.put(BORD, { actorId: ANNAN, memberGen: 2, active: false, joinedAt: NU });
+      await enhet.members.put(BORD, { actorId: SPELARE, memberGen: 1, active: true, joinedAt: NU });
+      await enhet.pause.extend(SPELARE, NU + 500);
+      await enhet.rooms.write(BORD, { ...tomtBord, tillstand: { satsat: 700 }, version: 1 });
+    }, { rooms: [BORD], players: [ANNAN, SPELARE] });
+    const underlag = await lagesunderlag(BORD, SPELARE);
+    assert.deepEqual(underlag, await varForSig(SPELARE));
+    assert.deepEqual([underlag?.medlemmar.length, underlag?.konto], [2, { available: 99_300, currency: 'SEK', pausedUntil: NU + 500 }]);
+    assert.deepEqual(await lagesunderlag(BORD, ANNAN), await varForSig(ANNAN));
+    assert.deepEqual(await lagesunderlag(BORD, null), { ...underlag, konto: null });
+
+    assert.equal(await lagesunderlag(uuid(99), SPELARE), null);
+    await assert.rejects(lagesunderlag(BORD, uuid(98)), { code: 'PLAYER_UNAVAILABLE' });
+    await assert.rejects(lagesunderlag('bord-1', SPELARE), TypeError);
+    await assert.rejects(lagesunderlag(BORD, 'spelare-1'), TypeError);
+  });
+
   test(`${namn}: en klockhändelse skrivs en gång, och en okänd version kastar`, async (t) => {
     const { lager } = await nytt(t);
     const rad: Klockrad = {

@@ -104,17 +104,21 @@ export const bevis = (tx: Tx, personId: string = PERSON.a, andamal: Andamal = 'b
 /** Långa gränser, så att en lastad dator inte får ett prov av köandet att falla på väntan. */
 export const TALIG: Tidsgranser = { satsMs: 60_000, lasMs: 60_000 };
 
-/** Väntar tills någon i den här databasen står i kö på en rad som en annan transaktion håller. Kräver riktig PostgreSQL. */
-export async function vantarPaRad(admin: Fragare): Promise<void> {
+/** Väntar tills någon i den här databasen står i kö på låset som villkoret beskriver. Kräver riktig PostgreSQL. */
+async function vantarPa(admin: Fragare, villkor: string, vad: string): Promise<void> {
   for (let forsok = 0; ; forsok += 1) {
     const { rows } = await admin.query(
       `SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-       WHERE l.locktype IN ('transactionid', 'tuple') AND NOT l.granted AND a.datname = current_database()`);
+       WHERE ${villkor} AND NOT l.granted AND a.datname = current_database()`);
     if (rows.length > 0) return;
-    assert.ok(forsok < 1200, 'ingen väntade på en rad');
+    assert.ok(forsok < 1200, `ingen väntade på ${vad}`);
     await vanta(25);
   }
 }
+/** En rad som en annan transaktion håller. */
+export const vantarPaRad = (admin: Fragare): Promise<void> => vantarPa(admin, "l.locktype IN ('transactionid', 'tuple')", 'en rad');
+/** En persons lås, klass 10 i databasen. Raderingen håller det medan den byter personens läge. */
+export const vantarPaPerson = (admin: Fragare): Promise<void> => vantarPa(admin, "l.locktype = 'advisory' AND l.classid = 10", 'en person');
 
 /**
  * Gör arbetet i en transaktion och håller den öppen medan resten av provet körs. slut('spara') eller slut('angra') stänger

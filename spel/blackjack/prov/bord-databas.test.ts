@@ -624,6 +624,7 @@ test('låsen tas i ordning på en enda anslutning: bordet, spelaren, kedjan och 
     end: () => inre.end(),
   };
   const slag: readonly (readonly [RegExp, string])[] = [
+    [/^BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY\b/, 'lägets BEGIN'],
     [/^BEGIN\b/, 'BEGIN'], [/^COMMIT$/, 'COMMIT'], [/^ROLLBACK$/, 'ROLLBACK'], [/^släppt$/, 'släppt'],
     [/^SELECT [^;]* FROM play\.tables t [^;]* FOR NO KEY UPDATE$/, 'bordets lås'],
     [/^SELECT [^;]* FROM play\.players p [^;]* FOR NO KEY UPDATE$/, 'spelarens lås'],
@@ -641,12 +642,17 @@ test('låsen tas i ordning på en enda anslutning: bordet, spelaren, kedjan och 
   const bord = bordMot(lagret(bas, { pool, behorig }), { start: START });
   const satt = () => bord.skicka(ett, 'join', { memberGen: 0, seats: [0], seatGens: { 0: 0 } }, { commandId: kommandoId(40_001) });
   const LASEN = ['BEGIN', 'bordets lås', 'spelarens lås', 'kedjans lås', 'behörigheten'];
-  /** Raderna från BEGIN till klienten är tillbaka. Alla står på samma klient, och poolen används inte under tiden. */
+  /**
+   * Raderna från BEGIN till klienten är tillbaka. Alla står på samma klient, och poolen används inte under tiden. Läget efter
+   * kommandot läses i en egen, skrivskyddad transaktion, och bara när kommandot är sparat.
+   */
   const enheten = (): string[] => {
     const [fran, till] = [logg.findIndex(({ sql }) => steget(sql) === 'BEGIN'), logg.findIndex(({ sql }) => sql === 'släppt')];
     const rader = logg.slice(fran, till + 1);
-    assert.deepEqual([...new Set(rader.map((rad) => rad.var))], [`klient ${klienter}`]);
-    assert.equal(logg.filter(({ sql }) => steget(sql) === 'BEGIN').length, 1);
+    const lasta = logg.slice(till + 1).filter(({ sql }) => steget(sql) === 'lägets BEGIN').length;
+    assert.equal(lasta, rader.some(({ sql }) => steget(sql) === 'COMMIT') ? 1 : 0);
+    assert.deepEqual([...new Set(rader.map((rad) => rad.var))], [`klient ${klienter - lasta}`]);
+    assert.equal(logg.filter(({ sql }) => steget(sql).endsWith('BEGIN')).length, 1 + lasta);
     const [bordet, spelaren] = [rader[1]!, rader[2]!];
     assert.deepEqual([bordet.varden, spelaren.varden], [[[BORD]], [[ett]]]);
     return rader.map(({ sql }) => steget(sql));
