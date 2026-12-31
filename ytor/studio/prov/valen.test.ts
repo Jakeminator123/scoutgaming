@@ -61,3 +61,18 @@ test('en egen färg är sex tecken, och inget annat blir en färg', () => {
     assert.equal(las(new URLSearchParams({ bakgrund: kod }).toString()).okant, true, kod);
   }
 });
+
+test('en filmdealer står i adressen med sitt id och aldrig sitt namn, och en som inte finns ger förvalet och raden', () => {
+  const [forsta, andra] = ['00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000a2'];
+  const medFilm = byggUtbud('/rum/', [{ id: forsta!, namn: 'Provdealer A' }, { id: andra!, namn: 'Provdealer B' }]);
+  for (const dealer of ['docka', 'film', forsta!, andra!]) {
+    const adressen = skrivValen({ ...FORVALT, dealer });
+    assert.deepEqual(las(adressen, medFilm), { val: { ...FORVALT, dealer }, okant: false });
+    assert.doesNotMatch(adressen, /Provdealer/);
+  }
+  // Ett id som listan inte har, ett namn, och samma id när dealern är borta.
+  for (const [dealer, ur] of [['00000000-0000-4000-8000-0000000000a3', medFilm], ['Provdealer A', medFilm], [forsta!, utbud]] as const) {
+    assert.deepEqual(las(new URLSearchParams({ dealer }).toString(), ur), { val: FORVALT, okant: true }, dealer);
+  }
+  assert.deepEqual(las('', medFilm), { val: FORVALT, okant: false });
+});

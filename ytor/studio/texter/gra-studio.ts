@@ -3,6 +3,9 @@ export const graStudio = {
   dealer: 'Dealer',
   valjDealer: 'Välj dealer',
   dealrar: { docka: 'Docka', film: 'Film' },
+  filmdealer: 'Filmdealer',
+  baraEgna: 'Ingen, bara egna klipp',
+  filmdealernsKlipp: 'Dealerns klipp visas här senare. Så länge kan du prova egna filmklipp.',
   dealerKommer: 'Dealern kommer senare i bygget. Nu ser du bordet och rummet.',
   okant: 'Något i länken finns inte. Du ser det vanliga i stället.',
 

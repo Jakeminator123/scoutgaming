@@ -1,6 +1,6 @@
 'use client';
 
-import { Bildval, Knapp, Segment, Sektion } from '@scout/visning-utseende';
+import { Bildval, Knapp, Rullista, Segment, Sektion } from '@scout/visning-utseende';
 import Image from 'next/image';
 import { type ReactNode, useState } from 'react';
 import { DEALERSLAG } from '../../../dealerslag.ts';
@@ -69,20 +69,40 @@ function Bakgrunderna({ val, bakgrunder, andra }: { val: Scenval; bakgrunder: Ut
   );
 }
 
-const lista = (rader: Utbud['skor']) => rader.map(({ id, namn }) => ({ varde: id, namn }));
+const lista = (rader: readonly { readonly id: string; readonly namn: string }[]) => rader.map(({ id, namn }) => ({ varde: id, namn }));
+
+/** Filmdealrarna, och överst valet utan dealer. Listan finns när den första är skapad i steg 1. */
+function Filmdealrarna({ val, filmdealrar, andra }: { val: Scenval; filmdealrar: Utbud['filmdealrar']; andra: Andra }) {
+  if (filmdealrar.length === 0) return null;
+  return (
+    <Rullista
+      etikett={ord.filmdealer}
+      val={[{ varde: 'film', namn: ord.baraEgna }, ...lista(filmdealrar)]}
+      valt={val.dealer}
+      onByt={(dealer) => andra({ dealer })}
+      hjalp={val.dealer === 'film' ? undefined : ord.filmdealernsKlipp}
+    />
+  );
+}
 
 const DEALRAR = DEALERSLAG.map(({ id }) => ({ varde: id, namn: ord.dealrar[id] }));
 
-/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `provaFilm` visas direkt under valet Film. */
+/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `provaFilm` visas under valet Film. */
 export function Valj({ val, utbud, andra, provaFilm }: { val: Scenval; utbud: Utbud; andra: Andra; provaFilm: ReactNode }) {
-  const film = val.dealer === 'film';
+  // En vald filmdealer är också film. Då står dess id i valet.
+  const film = val.dealer !== 'docka';
   // En länk med en annan sko eller slask ska inte gömma det.
   const andrat = val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id;
   return (
     <>
       <Sektion rubrik={ord.dealer} rad={film ? undefined : ord.dealerKommer}>
         <Segment etikett={ord.valjDealer} val={DEALRAR} valt={film ? 'film' : 'docka'} onByt={(dealer) => andra({ dealer })} />
-        {film ? <div className="mt-6">{provaFilm}</div> : null}
+        {film ? (
+          <div className="mt-6 flex min-w-0 flex-col gap-6">
+            <Filmdealrarna val={val} filmdealrar={utbud.filmdealrar} andra={andra} />
+            {provaFilm}
+          </div>
+        ) : null}
       </Sektion>
       <Bakgrunderna val={val} bakgrunder={utbud.bakgrunder} andra={andra} />
       <Sektion rubrik={ord.bord}>

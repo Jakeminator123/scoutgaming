@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt, och på steg 1 personerna och deras samtycke. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -15,6 +15,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
+| `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
@@ -48,6 +49,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 | `POST /api/personer/[id]/samtycke`, med `{ textversion }` | `innehall.skriva` | Personens ja till att bygga och visa, utan bevis. Är texten på skärmen en annan än serverns blir svaret `inaktuell`, och inget sparas |
 | `GET /api/personer/[id]/foljd` | `person.radera` | Det som rutan visar före en radering: antalen, kvittot och spelens namn, också andra bolags. Läser bara |
 | `POST /api/personer/[id]/radera`, med `{ namn, kvitto }` | `person.radera` | Börjar raderingen. Går inte att ångra. Samma fråga igen ger samma jobb |
+| `POST /api/dealrar`, med `{ id, namn, slag: 'film' }` | `innehall.skriva` | En ny filmdealer utan klipp och utan person. Webbläsaren gör id:t, och samma fråga igen ger samma dealer. Svaret bär bara id:t. Är id:t en dockas blir svaret `inaktuell`, och heter en person i listan så blir det `personens_namn` |
 
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
@@ -57,12 +59,21 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 | `radera.tsx` | Knapparna *Ta tillbaka samtycket* och *Radera allt om personen*, rutan, och förloppet på kortet |
 | `raderingen.ts` | Raderna i rutan och i förloppet, jämförelsen av namnet och de två frågorna, utan React |
 | `ny-dealer.tsx` | `SATTEN`: sätten att få en ny dealer |
+| `filmdealer.tsx` | *Ny filmdealer*: rutan med namnet, och *Visa i Grå studio* när den är sparad |
+| `dealerforsok.ts` | Försöket att spara dealern, utan React. Samma regler som `personforsok.ts` |
 
 - **Ett nytt sätt i *Ny dealer*:** skriv en egen fil bredvid, med `'use client'` och en komponent som tar `personer`, och byt `null` mot den på din rad i `SATTEN`. Kommentaren före raden säger vilken leverans den hör till. Då försvinner *Kommer*, och rutan står under raden. Ändra inget annat på sidan. Orden står i `nyDealer` i `texter/personer.ts`.
 - **Rutan får alla personer,** också de som inte är klara att använda. Servern prövar samtycket igen.
 - **Namnet står bara i databasen och på sidan.** Fältet har inget `name`, knappen är låst tills sidans kod är igång, och inget fel, ingen adress och ingen logg bär det.
 - **Så länge texten är ett utkast** säger sidan det, och ett ja sparas utan att räknas. Det styrs av `SAMTYCKESTEXT.version`, så raderna försvinner av sig själva när texten är godkänd.
 - **Ett kort som raderas eller är raderat har inga knappar,** utom *Försök igen* när raderingen inte gick.
+
+### Ny filmdealer
+
+- **Namnet syns för spelarna,** och fältet säger det. Det står i databasen och på studions sidor, aldrig i ett svar, ett fel eller en adress.
+- **Ingen fråga om en verklig person här.** Den ställs när filmen laddas upp. Raderingen av en person når bara personens egna dealrar. Därför säger texten vid fältet att en verklig persons namn inte ska stå här, och servern nekar samma namn som en person i listan har. En person som läggs till efter dealern stoppas inte: den vägen täpps till när en dealer går att knyta till en person.
+- **Två dealrar får heta lika.** Varje sparad dealer har sitt eget id, och det är id:t som står i länken till steg 4.
+- **Att byta namn på och ta bort en dealer** kommer senare i bygget.
 
 ### Radera en person
 
@@ -96,8 +107,8 @@ Bordet i 3D med vald bakgrund, bord, sko och slask, och egna filmklipp som deale
 
 `?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar`
 
-- **Bara id:n och korta koder**, aldrig ett namn. En egen färg är `farg-` och sex tecken: `farg-1a7f4b`.
-- **Ett värde som inte går att använda** ger förvalet, det första i listan, och samma rad vad felet än är. Ett rum utan bild räknas dit.
+- **Bara id:n och korta koder**, aldrig ett namn. En egen färg är `farg-` och sex tecken: `farg-1a7f4b`. `dealer` är `docka`, `film` eller en filmdealers id.
+- **Ett värde som inte går att använda** ger förvalet, det första i listan, och samma rad vad felet än är. Ett rum utan bild räknas dit, och en filmdealer som inte går att välja längre.
 - **`utbud.ts` läses bara av servern.** Listan över rummen bär källa, licens och filnamn. En fil i webbläsaren tar bara typerna därifrån, och `prov/utbud.test.ts` fäller den annars.
 - **Stegens egna länkar bär inga val.** Fliken minns de senaste, i `minnet.ts`, och de gäller bara när adressen inte har något val.
 - **Ett nytt val** är en ny fråga i `sidor.ts`, `Scenval` och `VALEN` i `valen.ts` och en lista i `utbud.ts`.
@@ -109,12 +120,12 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `gra-studio.tsx` | Håller valen, skriver adressen och sätter ihop platserna. På en smal skärm följer scenen med överst, och det andra i dess spalt står efter valen |
 | `minnet.ts` | De senaste valen i fliken |
 | `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
-| `valj.tsx`, `lagg-till.tsx` | Bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
+| `valj.tsx`, `lagg-till.tsx` | Dealer, bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
 | `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
 | `prova-film.tsx` | Rutan för egna filmklipp, under valet *Film*. Stängs den släpps filmerna och bordet töms |
 | `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
 
-Under *Dealer* väljer man *Docka* eller *Film*. Dockan syns inte än. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+Under *Dealer* väljer man *Docka* eller *Film*. Dockan syns inte än. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Dealerns egna klipp visas inte än. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
 
 ### Egna filmklipp
 
