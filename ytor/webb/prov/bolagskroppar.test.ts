@@ -1,0 +1,42 @@
+// Kropparna till rutterna som ändrar ett bolag. Ett fält för mycket är ett nej, aldrig något som tyst försvinner.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasScenandring } from '../app/api/bolagskroppar.ts';
+
+const ID = '00000000-0000-4000-8000-000000000301';
+const INBJUDAN = { epost: 'ny@prov.test', igen: null };
+const FALL: readonly { las(ra: unknown): object | null; ratt: Record<string, unknown>; fel: readonly Record<string, unknown>[] }[] = [
+  {
+    las: lasNyttBolag,
+    ratt: { namn: 'Norra Kasinot', adress: 'norra-kasinot' },
+    // nytt är en egen sida, chef och lobby är webbens, och resten har fel form.
+    fel: [{ namn: 1 }, ...['nytt', 'chef', 'lobby', '[bolag]', 'Norra', 'norra kasinot', '-norra', '', 'a'.repeat(64), null].map((adress) => ({ adress }))],
+  },
+  { las: lasScenandring, ratt: { scen: ID, far: true }, fel: [{ scen: 'scen-1' }, { scen: null }, { far: 1 }, { far: 'false' }] },
+  { las: lasInbjudan, ratt: INBJUDAN, fel: [{ epost: ['ny@prov.test'] }, { igen: true }, { igen: false }, { igen: '7' }, { igen: -1 }, { igen: 1.5 }] },
+  { las: lasInbjudan, ratt: { ...INBJUDAN, igen: 7 }, fel: [] },
+  { las: lasChefsinbjudan, ratt: { ...INBJUDAN, roll: 'admin' }, fel: [{ roll: 'operator' }, { roll: 'toString' }, { roll: null }] },
+  {
+    las: lasMedlemsandring,
+    ratt: { konto: ID, revision: 1, lage: 'suspended' },
+    fel: [{ konto: 'jag' }, { revision: '1' }, { revision: 0 }, { revision: 1.5 }, { lage: 'removed' }, { lage: 'invited' }],
+  },
+];
+
+test('varje kropp är exakt sina fält med rätt sorts värde, annars null', () => {
+  for (const { las, ratt, fel } of FALL) {
+    const namn = Object.keys(ratt).join();
+    assert.deepEqual(las(ratt), ratt, namn);
+    for (const byt of fel) assert.equal(las({ ...ratt, ...byt }), null, JSON.stringify(byt));
+    for (const falt of Object.keys(ratt)) assert.equal(las(Object.fromEntries(Object.entries(ratt).filter(([en]) => en !== falt))), null, `utan ${falt}`);
+    for (const ra of [null, undefined, 'text', [], [ratt], {}]) assert.equal(las(ra), null, namn);
+  }
+});
+
+test('ett fält för mycket är ett nej: rollen från bolaget, valutan, och ett bolag i kroppen', () => {
+  assert.equal(lasInbjudan({ ...INBJUDAN, roll: 'admin' }), null);
+  assert.equal(lasInbjudan({ ...INBJUDAN, roll: 'member' }), null);
+  for (const { las, ratt } of FALL) {
+    for (const extra of [{ valuta: 'EUR' }, { operatorId: ID }, { bolag: 'bolag-b' }]) assert.equal(las({ ...ratt, ...extra }), null, JSON.stringify(extra));
+  }
+});

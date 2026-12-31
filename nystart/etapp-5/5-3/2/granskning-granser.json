@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "rattighetsmeningen",
+      "allvar": 3,
+      "fil": "ytor/webb/app/chef/bolag/[bolag]/scener.tsx",
+      "vad": "Chefen ser inte rättighetsmeningen som förplanen lovar i bolagets lista över scener. Listan visar bara scenens namn. Bara Lägg till har en mening, och den säger något annat: att det inte är klart att scenen får användas. Beslutet är att en oklar scen får användas med demokrediter. Meningen försvinner dessutom när etapp 6 raderar lagg-till.tsx. Avvikelsen står varken i planen eller i kvittona.",
+      "bevis": "Läst i koden. nystart/etapp-5/plan-5-3.md rad 55 (avgörande 15) och rad 119 ger platsen och ordalydelsen. scener.tsx rad 23 ritar bara id och namn, och lasScener i ytor/webb/app/chef/bolag/bolaget.ts rad 29 lämnar bara de två fälten. lagg-till.tsx rad 20 har den andra meningen. nystart/MALBILD.md säger att unclear får publiceras så länge alla spel går på demokrediter. Enligt förplanen är 148 av 215 spår oklara, så det gäller i stort sett varje scen.",
+      "forslag": "Läs rättigheten för bolagets tilldelade scener och visa planens mening i Scener: Rättigheterna till rörelserna är inte klara. Får bara användas med demokrediter. Använd samma mening i Lägg till, och lägg ett prov på en oklar scen i listan. Ska det vänta: skriv det som avvikelse med en namngiven PR."
+    },
+    {
+      "id": "skicka-igen-dubbelt",
+      "allvar": 3,
+      "fil": "ytor/webb/delar/inbjudan.ts",
+      "vad": "Två samtidiga Skicka igen till samma person ger två nya länkar och två mejl. Spärren på rad 24 gäller bara när igen är falskt. Länken i det första mejlet är redan död när den kommer fram, och två av fem inbjudningar per timme är förbrukade. Knappens lås i webbläsaren skyddar en flik, men inte två flikar, två administratörer eller ett omförsök efter ett oklart svar. Det gäller både chefens och bolagets teamrutt.",
+      "bevis": "Kört mot en lokal provdatabas med ett tillfälligt prov utanför repot: en inbjudan med igen: false, sedan två samtidiga med igen: true. Båda svarade 200 med skickat: true. Totalt tre brev med tre olika länkar, och två rader account.link_sent i journalen. prov/klick/startat/sidan/bolagsskrivning.test.ts prövar två samtidiga med igen: false och en ensam med igen: true, men aldrig två samtidiga med igen: true.",
+      "forslag": "Låt kroppen bära det sidan såg, till exempel medlemmens revision eller tiden för den senaste länken, och svara 409 under bolagets lås när den har ändrats. Alternativt nekas en ny länk en kort stund efter den förra. Lägg ett prov med två samtidiga igen: true som ger ett brev. Kräver det en ny dörr i grund/bolag: skriv den till ledaren."
+    }
+  ]
+}
