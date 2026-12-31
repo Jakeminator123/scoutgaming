@@ -1,54 +1,50 @@
 // Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--port <nr>]
-// Bygger webben och studion, startar en egen databas med två provkonton och öppnar allt bakom en adress. Rör aldrig molnet.
+// Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
+// bakom en adress. Rör aldrig molnet.
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
-import { setTimeout as vila } from 'node:timers/promises';
 import { taPort } from './provsida.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
-import { lasRegler, skapaFordelare } from './startprogram/fordelare.ts';
+import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
+import { startaKanalen } from './startprogram/kanalen.ts';
+import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
+import { startaSpelservern } from './startprogram/spelservern.ts';
 import { byggStudion, startaStudion } from './startprogram/studion.ts';
-import type { Adresser, Startat, Webb } from './startprogram/typer.ts';
+import type { Databas, Kanal, Koppling, Spelserver, Startat, Webb } from './startprogram/typer.ts';
 import { byggWebben, startaWebben } from './startprogram/webben.ts';
 
 const PORTAR = [4440, 4441, 4442, 4443, 4444];
-const LANGSTA_VANTAN = 60_000;
-
-/** Frågar hälsan genom fördelaren tills webben säger att allt är kopplat. */
-async function vantaPaKlar(adress: string, avbrott: AbortSignal): Promise<void> {
-  while (!avbrott.aborted) {
-    try {
-      const svar = await fetch(`${adress}/api/halsa`, { signal: AbortSignal.any([avbrott, AbortSignal.timeout(10_000)]) });
-      if (((await svar.json()) as { klar?: unknown }).klar === true) return;
-    } catch {
-      // Webben svarar inte än.
-    }
-    await vila(250);
-  }
-  throw new Error('Webben blev inte klar i tid.');
-}
+/** Allt som kan sluta av sig självt, som det står i ett fel. */
+const DELARNA = 'Webben, studion, spelservern, dealerworkern eller databasen';
 
 /**
  * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas den inte, och webben får
- * inte veta var den ligger. port är fördelarens, och ytorna tar de två närmast efter. Varje steg läggs i attStanga så
- * snart det är igång, så att den som ropar kan stänga allt.
+ * inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i svaret. port är
+ * fördelarens, och de andra tar de fyra närmast efter. Varje steg läggs i attStanga så snart det är igång, så att den som
+ * ropar kan stänga allt.
  */
 export async function oppnaWebben(
-  databas: Pick<Adresser, 'webb' | 'ca'> & Partial<Pick<Adresser, 'studio'>>,
+  databas: Pick<Databas, 'webb' | 'ca'> & Partial<Pick<Databas, 'studio' | 'spelserver'>>,
   attStanga: (() => Promise<void>)[],
   val: { filer?: LokalaFiler; port?: number | undefined } = {},
-): Promise<{ adress: string; ytor: readonly Webb[] }> {
+): Promise<{ adress: string; ytor: readonly Webb[]; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
   const portar = new Map<string, number>();
   const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
   const { port, filer = await oppnaFiler() } = val;
   const efter = (steg: number): number | undefined => (port === undefined ? undefined : port + steg);
-  const fordelare = await taPort(medFiler(skapaFordelare(regler, portar), filer), ['127.0.0.1'], port === undefined ? PORTAR : [port]);
-  attStanga.push(fordelare.stang);
+  const uppgradering = skapaUppgradering(regler, portar);
+  const fordelare = await taPort(
+    medFiler(skapaFordelare(regler, portar), filer), ['127.0.0.1'], port === undefined ? PORTAR : [port], uppgradering.ta,
+  );
+  // Fördelaren stänger inte förrän varje öppen anslutning är bruten.
+  attStanga.push(fordelare.stang, async () => uppgradering.stang());
   const adress = `http://localhost:${fordelare.port}`;
 
   const ytor: Webb[] = [];
@@ -60,11 +56,25 @@ export async function oppnaWebben(
   const studio = databas.studio === undefined ? undefined : igang(await startaStudion({
     adress, databas: databas.studio, ca: databas.ca, port: efter(2),
   }));
+  let koppling: Koppling | undefined;
+  let spel: { spelserver: Spelserver; kanal: Kanal } | undefined;
+  if (databas.spelserver !== undefined) {
+    const lika = { publik: adress, hemlighet: randomBytes(32).toString('base64url') };
+    const spelserver = await startaSpelservern({
+      ...lika, databas: databas.spelserver, ca: databas.ca, portar: port === undefined ? undefined : [port + 3],
+    });
+    attStanga.push(spelserver.stang);
+    koppling = { ...lika, spelserver: spelserver.adress };
+    const kanal = await startaKanalen(koppling, port === undefined ? undefined : [port + 4]);
+    attStanga.push(kanal.stang);
+    portar.set('realtidskanal', kanal.port);
+    spel = { spelserver, kanal };
+  }
   const webb = igang(await startaWebben({
-    adress, databas: databas.webb, ca: databas.ca, studio: studio && `http://localhost:${studio.port}`, port: efter(1),
+    adress, databas: databas.webb, ca: databas.ca, studio: studio && `http://localhost:${studio.port}`, koppling, port: efter(1),
   }));
   portar.set('webb', webb.port);
-  return { adress, ytor };
+  return { adress, ytor, ...(spel && { spel }) };
 }
 
 /**
@@ -94,25 +104,28 @@ export async function startaAllt(val: { bygg?: boolean; medSpel?: boolean; avbry
     avbryt?.throwIfAborted();
     const konton = await skapaProvkonton(databas);
 
-    const { adress, ytor } = await oppnaWebben(databas, attStanga, { filer, port });
+    const { adress, ytor, spel } = await oppnaWebben(databas, attStanga, { filer, port });
+    const { spelserver, kanal } = spel!;
     const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca });
     attStanga.push(dealerworker.stang);
 
-    const slut = Promise.race([...ytor.map((yta) => yta.slut), databas.slut, dealerworker.slut]);
+    const slut = Promise.race([...ytor.map((yta) => yta.slut), spelserver.slut, databas.slut, dealerworker.slut]);
     const sluta = new AbortController();
     try {
       await Promise.race([
-        vantaPaKlar(adress, AbortSignal.any([sluta.signal, AbortSignal.timeout(LANGSTA_VANTAN), ...(avbryt ? [avbryt] : [])])),
-        slut.then(() => Promise.reject(new Error('Webben, studion, dealerworkern eller databasen avslutades under starten.'))),
+        vantaPaKlar(
+          `${adress}/api/halsa`, AbortSignal.any([sluta.signal, AbortSignal.timeout(LANGSTA_VANTAN), ...(avbryt ? [avbryt] : [])]), 'Webben',
+        ),
+        slut.then(() => Promise.reject(new Error(`${DELARNA} avslutades under starten.`))),
       ]);
     } finally {
       sluta.abort();
     }
-    const { migrator, webb, studio, ca } = databas;
-    const igang = { adress, konton, filer, databas: { migrator, webb, studio, ca } };
+    const { migrator, webb, studio, spelserver: spelserverns, ca } = databas;
+    const igang = { adress, konton, filer, databas: { migrator, webb, studio, spelserver: spelserverns, ca } };
     if (medSpel) await laggUtSpelen(igang);
     avbryt?.throwIfAborted();
-    return { ...igang, ytor, dealerworker, slut, stang };
+    return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;
@@ -162,11 +175,11 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
     }
   });
   try {
-    console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion och webben …');
+    console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
     console.log(besked(igang, medSpel));
     await Promise.race([avbrutet, slut]);
-    if (!avbrott.signal.aborted) console.error('Webben, studion, dealerworkern eller databasen avslutades. Allt stängs.');
+    if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);
     await stang();
     return avbrott.signal.aborted ? 0 : 1;
   } catch (fel) {
