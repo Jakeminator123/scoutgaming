@@ -65,8 +65,12 @@ export type Bordslage = {
   me: {
     id: string; seats: readonly number[]; memberGen: number; active: boolean; available: number; currency: string;
     pausedUntil: number | null; insuranceDue: boolean;
-    /** insats är allt som drogs i rundan och ater allt som kom tillbaka. */
-    lastSettlement: { roundId: string; insats: number; ater: number } | null;
+    /**
+     * Rundan som senast bokfördes för spelaren. insats är allt som drogs i den och ater allt som kom tillbaka. hands är
+     * spelarens egna händer med utfallet, i rundans ordning, och dealer dealerns alla kort. De två saknas i ett läge som
+     * sparades innan de fanns.
+     */
+    lastSettlement: { roundId: string; insats: number; ater: number; hands?: readonly Bordshand[]; dealer?: readonly Kort[] } | null;
   };
 };
 
@@ -221,16 +225,31 @@ function installningarna(varde: unknown, spelversion: number): Bordslage['settin
     limits: { min, max, sideMax }, chips, refill: tal(val.refill),
   };
 }
-function spelaren(varde: unknown, spelareId: string): Bordslage['me'] {
+/** En hand i kvittot är alltid avgjord. */
+function avraknadHand(varde: unknown): Bordshand {
+  const hand = handen(varde, false);
+  return hand.result === null ? fel() : hand;
+}
+/**
+ * Kvittot för en bokförd runda, med händerna och dealerns kort där de finns. pagar är rundan på bordet så länge dess
+ * pengar inte är bokförda: ett kvitto för den fäller läget, för det bär resultatet och dealerns dolda kort.
+ */
+function kvittot(varde: unknown, pagar: string | null): NonNullable<Bordslage['me']['lastSettlement']> {
+  const { roundId, insats, ater, hands, dealer } = post(varde);
+  if (roundId === pagar) fel();
+  return {
+    roundId: id(roundId), insats: tal(insats), ater: tal(ater),
+    ...(hands === undefined ? {} : { hands: lista(hands, avraknadHand, FLEST_HANDER) }),
+    ...(dealer === undefined ? {} : { dealer: lista(dealer, kortet, FLEST_KORT) }),
+  };
+}
+function spelaren(varde: unknown, spelareId: string, pagar: string | null): Bordslage['me'] {
   const jag = post(varde);
   if (jag.id !== spelareId) fel();
   return {
     id: id(jag.id), seats: platser(jag.seats, 0), memberGen: tal(jag.memberGen), active: ja(jag.active), available: tal(jag.available),
     currency: valuta(jag.currency), pausedUntil: kanske(jag.pausedUntil, belopp), insuranceDue: ja(jag.insuranceDue),
-    lastSettlement: kanske(jag.lastSettlement, (kvitto) => {
-      const { roundId, insats, ater } = post(kvitto);
-      return { roundId: id(roundId), insats: tal(insats), ater: tal(ater) };
-    }),
+    lastSettlement: kanske(jag.lastSettlement, (kvitto) => kvittot(kvitto, pagar)),
   };
 }
 
@@ -239,6 +258,7 @@ function spelaren(varde: unknown, spelareId: string): Bordslage['me'] {
  *
  * Så länge phase är 'round' är pengarna inte bokförda, och då är resultatet dolt: handens utfall och sidoinsatsernas. Är
  * rundan redan avgjord visas den som dealerns tur, utan dealerns kort från det dolda och framåt. Presentationen visar dem.
+ * Kvittot i me.lastSettlement gäller då aldrig rundan på bordet. Efter bokföringen bär det spelarens händer och dealerns kort.
  *
  * Urvalet av ett urval är samma värde, så klienten kör det igen på det som kommer in.
  */
@@ -247,13 +267,14 @@ export function synligtLage(ratt: unknown, { bordId, spelareId }: Lagesbindning)
   if (lage.contract !== 'blackjack-table/1' || lage.roomId !== bordId) fel();
   const phase = fasen(lage.phase);
   const configVersion = tal(lage.configVersion);
+  const roundId = kanske(lage.roundId, id);
   return {
     contract: 'blackjack-table/1', roomId: id(lage.roomId), version: tal(lage.version), configVersion, windowId: id(lage.windowId),
-    phase, roundId: kanske(lage.roundId, id), turnSeq: tal(lage.turnSeq), unopened: ja(lage.unopened),
+    phase, roundId, turnSeq: tal(lage.turnSeq), unopened: ja(lage.unopened),
     owners: lista(lage.owners, (vem) => kanske(vem, id), 7, 7), seatGen: lista(lage.seatGen, belopp, 7, 7), bets: lista(lage.bets, insatsen, 7, 7),
     deadline: kanske(lage.deadline, belopp), actionDeadline: kanske(lage.actionDeadline, belopp), plan: kanske(lage.plan, planen),
     round: kanske(lage.round, (runda) => rundan(runda, phase === 'round')), shoe: kanske(lage.shoe, skon),
     presentationVer: tal(lage.presentationVer), serverNow: tal(lage.serverNow), players: spelarna(lage.players, spelareId),
-    settings: installningarna(lage.settings, configVersion), me: spelaren(lage.me, spelareId),
+    settings: installningarna(lage.settings, configVersion), me: spelaren(lage.me, spelareId, phase === 'round' ? roundId : null),
   };
 }

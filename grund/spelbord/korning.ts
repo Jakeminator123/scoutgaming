@@ -83,6 +83,7 @@ export function skapaBordskorning(
   let startar: Promise<void> | null = null;
   let stoppar: Promise<void> | null = null;
   let varvet: Promise<void> | null = null;
+  let varvSedan: number | null = null;
   let bakgrund: Promise<void> | null = null;
   let allaVilar = false;
   let vackt = false;
@@ -253,8 +254,9 @@ export function skapaBordskorning(
   /** Varvet sparar alltid för sig. Den som väntar på det i en egen transaktion får inte hålla ett lås som varvet behöver. */
   function pumpa(): Promise<void> {
     if (lage !== 'running') return Promise.reject(new BordskorningsFel('inte_igang'));
-    varvet ??= utanTransaktion(() =>
-      Promise.resolve()
+    varvet ??= utanTransaktion(() => {
+      varvSedan = halsotid();
+      return Promise.resolve()
         .then(korVarv)
         .then(
           () => {
@@ -268,8 +270,9 @@ export function skapaBordskorning(
         )
         .finally(() => {
           varvet = null;
-        }),
-    );
+          varvSedan = null;
+        });
+    });
     return varvet;
   }
 
@@ -359,6 +362,7 @@ export function skapaBordskorning(
         failed,
         senastLyckad,
         senasteFel,
+        varvSedan,
         bord: lista(bordsvila, bordsvy),
         utkorg: lista(utkorgsvila, (bordId, vila) => vy(bordId, vila, false)),
         trangsel,

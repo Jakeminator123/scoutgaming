@@ -36,7 +36,7 @@ const utrullning = (status: string, commit = COMMIT, id = NY) => ({ id, status, 
 
 type Val = {
   miljo?: Miljo; tjanst?: object; fore?: object[]; skapad?: () => Response; statusar?: string[]; fragefel?: (number | 'nat')[];
-  versioner?: string[]; halsa?: number; paMain?: boolean; hamtningFaller?: boolean; sammaFiler?: boolean; databasenKlar?: boolean;
+  versioner?: string[]; halsa?: number; klar?: unknown[]; paMain?: boolean; hamtningFaller?: boolean; sammaFiler?: boolean; databasenKlar?: boolean;
   repo?: string; lista?: () => Response;
   /** Så många gånger listan saknar den nya utrullningen efter att den skapats. */
   synsSent?: number;
@@ -50,7 +50,7 @@ function varld(val: Val = {}) {
   const statusar = val.statusar ?? ['build_in_progress', 'live'];
   const versioner = val.versioner ?? [COMMIT];
   const fore = val.fore ?? [utrullning('live', ANNAN, GAMMAL)];
-  let [klocka, fragor, lasta, versionsfragor, skrivet] = [0, 0, 0, 0, false];
+  let [klocka, fragor, lasta, versionsfragor, halsofragor, skrivet] = [0, 0, 0, 0, 0, false];
   let synsSent = val.synsSent ?? 0;
   const nasta = <T>(rad: T[], i: number): T => rad[Math.min(i, rad.length - 1)]!;
 
@@ -82,7 +82,11 @@ function varld(val: Val = {}) {
       return fel ? new Response(KROPP, { status: fel }) : json(utrullning(nasta(statusar, lasta++)));
     }
     if (adress === `${ADRESS}/version`) return json({ schemaVersion: 1, commitSha: nasta(versioner, versionsfragor++) });
-    if (adress === `${ADRESS}/halsa`) return new Response(KROPP, { status: val.halsa ?? 200 });
+    if (adress === `${ADRESS}/halsa`) {
+      const klar = nasta(val.klar ?? [true], halsofragor++);
+      // 'olasligt' är ett svar som inte är JSON. Kroppen bär alltid något som aldrig får synas.
+      return klar === 'olasligt' ? new Response(KROPP, { status: val.halsa ?? 200 }) : json({ lever: true, klar, commit: KROPP }, val.halsa ?? 200);
+    }
     return assert.fail(`Oväntat anrop: ${metod} ${adress}`);
   };
   const omvarld: Omvarld = {
@@ -292,6 +296,18 @@ test('att Render säger live räcker inte när versionen är fel eller hälsan i
     await nekas(prov.kor('--vanta'), 'svarar_inte_ratt', 1);
     assert.equal(prov.till(`${ADRESS}/version`), VERSIONSFORSOK);
     assert.equal(prov.till(`${ADRESS}/halsa`), 10);
+  }
+});
+
+test('hälsan 200 räcker inte: utrullningen väntar tills spelservern säger klar, och ger upp om den aldrig gör det', async () => {
+  // Bordens klocka kan stå stilla fast processen lever. Då är hälsan 200 med klar false, och inga kommandon tas emot.
+  const sent = varld({ klar: [false, false, true] });
+  assert.deepEqual(await sent.kor('--vanta'), { resultat: 'lever', commit: COMMIT, utrullning: NY });
+  assert.equal(sent.till(`${ADRESS}/halsa`), 3);
+  for (const klar of [[false], ['true'], [1], [null], ['olasligt']]) {
+    const prov = varld({ klar });
+    await nekas(prov.kor('--vanta'), 'svarar_inte_ratt', 1, /Hälsa: 200\. Klar: nej\./);
+    assert.equal(prov.till(`${ADRESS}/halsa`), VERSIONSFORSOK);
   }
 });
 

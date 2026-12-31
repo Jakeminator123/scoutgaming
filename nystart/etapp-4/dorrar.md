@@ -201,7 +201,9 @@ export type Bordslage = { contract: 'blackjack-table/1'; roomId: string; version
   settings: { configVersion: number; language: Sprak; betMs: number; actionMs: number;
     limits: { min: number; max: number; sideMax: number }; chips: readonly number[]; refill: number };
   me: { id: string; seats: readonly number[]; memberGen: number; active: boolean; available: number; currency: string;
-    pausedUntil: number | null; insuranceDue: boolean; lastSettlement: { roundId: string; insats: number; ater: number } | null } };
+    pausedUntil: number | null; insuranceDue: boolean;
+    // hands är spelarens egna händer med utfallet och dealer dealerns alla kort. Saknas i ett läge som sparades före dem.
+    lastSettlement: { roundId: string; insats: number; ater: number; hands?: readonly Bordshand[]; dealer?: readonly Kort[] } | null } };
 
 // kommandon.ts (steg 6). Fälten är dagens; chip är hela ören, commandId är ett uuid.
 export type Bordskommando = { readonly roomId: string; readonly commandId: string } & (
@@ -1333,7 +1335,7 @@ Låsen tas alltid i den här ordningen. En transaktion som inte behöver ett ste
 | B2, B6 | Steg 7 | `FELKODER` och `Stangningsskal` i `kontrakt/kommandon.ts` |
 | B3 | Steg 6 | `split`, `double`, `insurance` och `peek` i `Handelse` |
 | B4 | Steg 6 | `handNr` i läget och i händelserna |
-| B5 | Steg 6 och 7 | `me.lastSettlement` med `insats` och `ater` |
+| B5 | Steg 6 och 7 | `me.lastSettlement` med `insats` och `ater`, och rundan i `hands` och `dealer` |
 | D1, D2, D3 | Steg 5 | `lasBolagetsSpel`, `bytNamn`, `adress: null` |
 | D4, D6 | Steg 3 | `aktiva`, `varavScout`, `aktivaSpelare`, `spelarIds`, `antalSpelare` |
 | D5, D7 | Steg 4 | `kontonamn` öppen för ytor, `sokSpelare`, nytt brev för en öppen inbjudan |

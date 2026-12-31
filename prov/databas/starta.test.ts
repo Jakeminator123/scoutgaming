@@ -11,13 +11,13 @@ import { skapaPool } from '@scout/grund-databas';
 import { stadaDoda, VARD } from './kluster.ts';
 import { rensadMiljo } from './miljo.ts';
 
-const ROLLER = ['migrator', 'webb', 'studio', 'dealerworker', 'spelserver'] as const;
+const ROLLER = ['migrator', 'spelserver', 'webb', 'studio', 'dealerworker'] as const;
 type Besked = Record<(typeof ROLLER)[number] | 'ca', string>;
 
 /** Startar programmet som en annan process gör, med en egen tillfällig mapp så att klustret syns. */
-async function startaProgrammet(t: TestContext) {
+async function startaProgrammet(t: TestContext, argument: string[] = []) {
   const rot = realpathSync(mkdtempSync(join(tmpdir(), 'scout-starta-')));
-  const barn = fork(fileURLToPath(new URL('./starta.ts', import.meta.url)), [], {
+  const barn = fork(fileURLToPath(new URL('./starta.ts', import.meta.url)), argument, {
     env: { ...rensadMiljo(), TEMP: rot, TMP: rot, TMPDIR: rot }, execArgv: [], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   const slut = once(barn, 'exit') as Promise<[number | null, string | null]>;
@@ -71,6 +71,18 @@ test('beskedet har en adress per roll på den egna datorn, och databasen har gru
   assert.equal(meddelanden.length, 1, 'ett enda meddelande');
   assert.ok(!utdata().includes('postgresql:'), 'ingen adress i utdata');
   for (const roll of ROLLER) assert.ok(!utdata().includes(new URL(besked[roll]).password), 'inget lösenord i utdata');
+});
+
+test('med --tom har databasen roller och ägare men inget schema', async (t) => {
+  const { besked } = await startaProgrammet(t, ['--tom']);
+  const pool = skapaPool({ adress: besked.migrator, ca: besked.ca, max: 1 });
+  try {
+    const { rows } = await pool.query(`SELECT session_user::text AS roll,
+      (SELECT count(*)::int FROM pg_namespace WHERE nspname IN ('identity', 'play', 'publish', 'studio', 'ops')) AS scheman`);
+    assert.deepEqual(rows, [{ roll: 'migrator', scheman: 0 }]);
+  } finally {
+    await pool.end();
+  }
 });
 
 test('när kanalen bryts slutar processen, och varken servern eller klustrets mapp är kvar', async (t) => {

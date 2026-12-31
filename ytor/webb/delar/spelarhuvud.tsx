@@ -17,6 +17,8 @@ type Val = {
   tillbaka: string;
   /** Bolagets egen lobby har bolagets namn. Utan bolag är det Scouts märke. */
   bolag?: Bolagslobby['bolag'];
+  /** Dit märket leder när bolaget saknas: bolagets egen adress när lobbyn inte gick att läsa. Utan den är det startsidan. */
+  hem?: string;
   /** Knappen som loggar ut. Utan den visas inget val för det. */
   loggaUt?: ReactNode;
 };
@@ -24,7 +26,7 @@ type Val = {
 const HEM = 'inline-flex min-h-11 min-w-0 max-w-full items-center rounded-md';
 
 /** Spelarens huvud. Det är genomskinligt, så att bilden bakom lobbyn når skärmens kant. */
-export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
+export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, hem = '/', loggaUt }: Val) {
   const ord = huvud[sprak];
   // Aldrig ur bolag: den saknas när lobbyn visar ett fel, och då hade kontot hamnat hos Scout.
   const registreringen = spelare.lage === 'utloggad' ? registreringsvag(tillbaka) : null;
@@ -35,9 +37,9 @@ export function Spelarhuvud({ sprak, spelare, tillbaka, bolag, loggaUt }: Val) {
           <span className="truncate font-rubrik text-xl font-medium">{bolag.namn}</span>
         </a>
       ) : (
-        <Link href="/" className={HEM}>
+        <Link href={hem} className={HEM}>
           <Varumarke />
-          <span className="sr-only">, {ord.tillStartsidan}</span>
+          {hem === '/' ? <span className="sr-only">, {ord.tillStartsidan}</span> : null}
         </Link>
       )}
       <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">

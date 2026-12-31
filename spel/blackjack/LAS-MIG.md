@@ -81,6 +81,7 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - **Valutan prövas vid `join`**, före första skrivningen, eftersom det är enda vägen till en plats. Fel valuta ger `WRONG_CURRENCY`.
 - **Avräkningen binder aldrig en ny version.** Det gör nästa fönster. Går versionen inte att använda står bordet kvar i `settled` med rätt pengar.
 - **En insats som inte är delbar med 100 ören nekas** med `LIMITS`, innan kärnan anropas.
+- **Kvittot skrivs i avräkningens enhet.** `lastSettlement` får spelarens egna händer och dealerns alla kort när pengarna bokförs, aldrig tidigare, och beloppen är de bokförda. Ett bord som sparades före dealerns kort ger en tom lista. `prov/kvitto.test.ts` jämför kvittot med avräkningen, kedjan och saldot.
 - **Ett stängt spel** släpper insatser som är lagda men inte dragna och börjar ingen ny runda. En dragen runda spelas klart, och ingen hindras från att lämna. `join` och insatserna nekas inte här: det gör den som släpper in spelaren.
 - **Ett tomt bord i ett stängt spel** håller inte klockan vaken, men prövas varje lugnt varv så att fönstret öppnas när spelet gör det.
 - **Svaret på ett kommando** säger aldrig något om en annan spelares pengar.
@@ -110,8 +111,9 @@ Rundan är avgjord innan pengarna är bokförda. Klockhändelsen `round.settle` 
 |---|---|
 | Rundan spelas | Inget resultat och inget om sidoinsatserna. Av dealerns kort bara det öppna |
 | Avgjord, inte bokförd | Detsamma, visat som dealerns tur utan val |
-| Bokförd, `phase` är `settled` | `round` är `null`. Insatsen och det som kom tillbaka står i `me.lastSettlement` |
+| Bokförd, `phase` är `settled` | `round` är `null`. Rundan står i `me.lastSettlement`: insatsen, det som kom tillbaka, spelarens egna händer med utfallet och dealerns alla kort |
 
+- **Kvittot `me.lastSettlement`** har händerna i `hands` och dealerns kort i `dealer`, med samma form som i `round`, så att en avräknad hand ritas med samma kod som en pågående. Det står kvar tills spelarens nästa runda är bokförd. Så länge `phase` är `round` fäller urvalet ett kvitto för rundan på bordet, och alltid en hand utan utfall. Ett läge som sparades innan `hands` och `dealer` fanns saknar dem.
 - **Presentationen** bär aldrig `settle` eller försäkringens belopp tillbaka. Dealerns vända kort och extrakort följer med, för rörelsen behöver dem.
 - **Ett nytt fält syns inte av sig självt.** Skriv det i typen och i urvalet, och bestäm om det säger något om utfallet före bokföringen. Då döljs det till dess.
 - **Ett dolt kort som ändå finns i läget fäller det.** Urvalet lagar aldrig ett läge som är fel.

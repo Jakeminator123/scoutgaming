@@ -52,7 +52,7 @@ function paret({ bordId, aktor }: Bindning, { version = 1, presentationVer = 1, 
 
 /** Kanalen med låtsade portar. Raderna i loggen är de som skapaLogg släpper igenom, så ett fält som den inte känner syns inte. */
 function rigg(t: TestContext, tid: ReturnType<typeof latsadTid>, portar: Partial<Portar> = {}, tider: Partial<Kanaltider> = {}) {
-  const antal = { prova: 0, las: 0, narvarande: 0 };
+  const antal = { prova: 0, las: 0, narvarande: 0, saldo: 0 };
   const rader: Record<string, unknown>[] = [];
   const val: Portar = {
     klocka: tid,
@@ -60,6 +60,7 @@ function rigg(t: TestContext, tid: ReturnType<typeof latsadTid>, portar: Partial
     galler: async () => {},
     las: async (bindning) => paret(bindning),
     narvarande: async () => {},
+    saldo: async () => 10_000,
     ...portar,
   };
   const kanal = skapaBordskanal({
@@ -67,6 +68,7 @@ function rigg(t: TestContext, tid: ReturnType<typeof latsadTid>, portar: Partial
     galler: (...a) => (antal.prova++, val.galler(...a)),
     las: (...a) => (antal.las++, val.las(...a)),
     narvarande: (...a) => (antal.narvarande++, val.narvarande(...a)),
+    saldo: (...a) => (antal.saldo++, val.saldo(...a)),
   }, tider);
   t.after(() => kanal.stang());
   return {
@@ -100,6 +102,7 @@ async function slappt(h: ReturnType<typeof rigg>, ws: LatsadAnslutning, bordId =
   const ramar = ws.ramar.length;
   h.kanal.sparat(bordId);
   h.kanal.observerat({ bordId, version: 99, presentationVer: 99 });
+  h.kanal.annatBordAndrat(ANNAT_BORD === bordId ? BORD : ANNAT_BORD);
   await varv();
   assert.deepEqual([h.antal, ws.ramar.length], [fore, ramar]);
 }
@@ -112,7 +115,7 @@ test('125: läget läses när anslutningen är inne, och en notis når bara sitt
   const [a, b] = [await h.medRam(), await h.medRam({ bordId: ANNAT_BORD })];
   await varv();
   // En prövning före läsningen, en efter och en för närvaron.
-  assert.deepEqual([h.antal, h.kanal.antal], [{ prova: 6, las: 2, narvarande: 2 }, 2]);
+  assert.deepEqual([h.antal, h.kanal.antal], [{ prova: 6, las: 2, narvarande: 2, saldo: 0 }, 2]);
   const { type, roomId, snapshot, presentation, ...resten } = sista(a);
   assert.deepEqual([type, roomId, snapshot, presentation, resten], ['shared-room-state', BORD, paret(bindningen()).lage, presentationen(1), {}]);
   assert.equal(sista(b).roomId, ANNAT_BORD);
@@ -126,7 +129,8 @@ test('125: läget läses när anslutningen är inne, och en notis når bara sitt
   assert.deepEqual([h.kanal.antal, h.kanal.harLyssnare(ANNAT_BORD)], [1, true]);
 });
 
-test('158: notiser under en läsning ger en ny läsning, det gamla paret kastas och läsningarna går en i taget', async (t) => {
+// Det gamla provet kastade paret som lästes under notiserna. Här skickas det, och den nya läsningen kommer efter det.
+test('158: notiser under en läsning ger en ny läsning efter den, det lästa skickas ändå och läsningarna går en i taget', async (t) => {
   const vakt = Promise.withResolvers<void>();
   let [last, samtidigt, hogst] = [0, 0, 0];
   const h = rigg(t, latsadTid(t), {
@@ -142,13 +146,61 @@ test('158: notiser under en läsning ger en ny läsning, det gamla paret kastas 
   await tills(() => last === 1);
   for (let nr = 0; nr < 3; nr++) h.kanal.sparat(BORD);
   vakt.resolve();
-  await tills(() => ws.ramar.length === 1);
+  await tills(() => ws.ramar.length === 2);
   await varv();
-  assert.deepEqual([versioner(ws), last, hogst], [[[2, 2, 2]], 2, 1]);
+  assert.deepEqual([versioner(ws), last, hogst], [[[1, 1, 1], [2, 2, 2]], 2, 1]);
   // Flera notiser i samma varv är en läsning.
   for (let nr = 0; nr < 3; nr++) h.kanal.sparat(BORD);
   await varv();
-  assert.deepEqual([last, ws.ramar.length], [3, 2]);
+  assert.deepEqual([last, ws.ramar.length], [3, 3]);
+});
+
+// Förut kastades det lästa när en notis kom under läsningen. 25 läsningar på 500 ms gav då ingen ram på 12,5 sekunder.
+test('täta notiser fryser inte bilden: med en notis under varje läsning ger varje läsning ändå sin ram, i ordning', async (t) => {
+  const tid = latsadTid(t);
+  let version = 0;
+  const h = rigg(t, tid, {
+    las: async (bindning) => {
+      const par = paret(bindning, { version: ++version });
+      await new Promise((klar) => setTimeout(klar, 500));
+      return par;
+    },
+  });
+  const ws = h.anslut();
+  for (let nr = 1; nr <= 25; nr++) {
+    await tills(() => h.antal.las === nr, `läsning ${nr}`);
+    tid.stega(250);
+    h.kanal.sparat(BORD);
+    tid.stega(250);
+    await tills(() => ws.ramar.length === nr, `ramen efter läsning ${nr}`);
+  }
+  assert.deepEqual(versioner(ws), Array.from({ length: 25 }, (_, nr) => [nr + 1, 1, 1]));
+  assert.deepEqual([ws.stangningar, h.loggat('bord_lasning')], [[], []]);
+});
+
+test('täta notiser håller inte väntan på paret vid liv: en presentation som aldrig kommer ikapp stänger efter tio sekunder', async (t) => {
+  const tid = latsadTid(t);
+  const h = rigg(t, tid, {
+    las: async (bindning) => {
+      await new Promise((klar) => setTimeout(klar, 500));
+      return paret(bindning, { version: 2, presentationVer: 2, ver: 1 });
+    },
+  });
+  const ws = h.anslut();
+  await tills(() => h.antal.las === 1);
+  // Den första läsningen är klar efter 500 ms, och därifrån räknas de tio sekunderna.
+  for (let nr = 1; nr <= 20; nr++) {
+    tid.stega(250);
+    h.kanal.sparat(BORD);
+    tid.stega(250);
+    await tills(() => h.antal.las === nr + 1, `läsning ${nr + 1}`);
+  }
+  assert.deepEqual([ws.ramar, ws.stangningar], [[], []]);
+  tid.stega(499);
+  await varv();
+  assert.deepEqual(ws.stangningar, []);
+  tid.stega(1);
+  assert.deepEqual([ws.ramar, ws.stangningar, h.loggat('bord_stangd').map(({ orsak }) => orsak)], [[], stangd(1011, 'otillganglig'), ['olika_versioner']]);
 });
 
 test('en notis som kommer precis när en läsning slutar går inte förlorad', async (t) => {
@@ -213,6 +265,103 @@ test('74: en ändring hos spelaren når spelarens andra bord, men ingen annan sp
   await tills(() => a.ramar.length === 4);
   await varv();
   assert.deepEqual([lasta.length, lasta.at(-1), b.ramar.length, annan.ramar.length], [7, SPELARE, 2, 1]);
+});
+
+// Två servrar under en utrullning: den som sparar en insats vid ett annat bord säger bara till sina egna lyssnare.
+test('ett annat bord har ändrats: lyssnaren frågar efter sitt saldo, högst en gång på två sekunder, och läser om bara när det är ett annat', async (t) => {
+  const tid = latsadTid(t);
+  let saldo = 10_000;
+  let faller = false;
+  const fragade: string[] = [];
+  const h = rigg(t, tid, {
+    las: async (bindning) => paret(bindning, { saldo }),
+    saldo: async ({ bordId, aktor }) => {
+      fragade.push(`${bordId} ${aktor.kontoId}`);
+      if (faller) throw new Error('databasens lösenord');
+      return saldo;
+    },
+  });
+  const a = await h.medRam();
+  const annan = await h.medRam({ bordId: ANNAT_BORD, aktor: spelaren({ kontoId: ANNAN }) });
+  await varv();
+  const lasta = (): number[] => [h.antal.saldo, h.antal.las, a.ramar.length];
+
+  // Bordets egna lyssnare får observationen. Bara de vid andra bord frågar, var och en för sin egen spelare.
+  h.kanal.annatBordAndrat(BORD);
+  await varv();
+  assert.deepEqual([fragade, lasta()], [[`${ANNAT_BORD} ${ANNAN}`], [1, 2, 1]]);
+  h.kanal.annatBordAndrat(ANNAT_BORD);
+  await varv();
+  assert.deepEqual([fragade.at(-1), lasta()], [`${BORD} ${SPELARE}`, [2, 2, 1]], 'saldot står kvar, och då läses inget om');
+
+  // Insatsen vid det andra bordet sparas direkt efter frågan. Nästa fråga kommer när två sekunder har gått, och bara en.
+  saldo = 7_500;
+  for (let nr = 0; nr < 5; nr++) h.kanal.annatBordAndrat(ANNAT_BORD);
+  tid.stega(1_999);
+  await varv();
+  assert.deepEqual(lasta(), [2, 2, 1]);
+  tid.stega(1);
+  await tills(() => a.ramar.length === 2, 'ramen med det nya saldot');
+  assert.deepEqual([sista(a).snapshot.me.available, lasta(), annan.ramar.length], [7_500, [3, 3, 2], 1]);
+  // Utan en ny ändring frågar ingen.
+  tid.stega(10_000);
+  await varv();
+  assert.deepEqual(lasta(), [3, 3, 2]);
+
+  // Ett fel stänger ingenting, och frågan ställs igen efter pausen.
+  faller = true;
+  saldo = 5_000;
+  h.kanal.annatBordAndrat(ANNAT_BORD);
+  await varv();
+  assert.deepEqual([lasta(), a.stangningar], [[4, 3, 2], []]);
+  faller = false;
+  tid.stega(2_000);
+  await tills(() => a.ramar.length === 3, 'ramen efter felet');
+  assert.deepEqual([sista(a).snapshot.me.available, lasta(), h.rader], [5_000, [5, 4, 3], []]);
+
+  // En läsning som pågår kan ha börjat före ändringen. Frågan väntar då på den, och ställs efter pausen.
+  tid.stega(2_000);
+  h.kanal.sparat(BORD);
+  saldo = 2_500;
+  h.kanal.annatBordAndrat(ANNAT_BORD);
+  await tills(() => a.ramar.length === 4, 'ramen efter notisen');
+  await varv();
+  assert.deepEqual(lasta(), [5, 5, 4]);
+  tid.stega(2_000);
+  await varv();
+  assert.deepEqual(lasta(), [6, 5, 4], 'läsningen hann få det nya saldot');
+
+  a.stangs(1000);
+  await slappt(h, a);
+  tid.stega(10_000);
+  await varv();
+  assert.equal(h.antal.saldo, 6);
+});
+
+test('före den första ramen finns inget saldo att jämföra med: frågan ställs efter pausen, och då mot det som har skickats', async (t) => {
+  const tid = latsadTid(t);
+  const vakt = Promise.withResolvers<void>();
+  let saldo = 10_000;
+  const h = rigg(t, tid, {
+    las: async (bindning) => {
+      const par = paret(bindning, { saldo });
+      await vakt.promise;
+      return par;
+    },
+    saldo: async () => saldo,
+  });
+  const ws = h.anslut();
+  await tills(() => h.antal.las === 1);
+  // Läsningen har redan det gamla saldot när den andra servern sparar.
+  saldo = 7_500;
+  h.kanal.annatBordAndrat(ANNAT_BORD);
+  vakt.resolve();
+  await tills(() => ws.ramar.length === 1);
+  await varv();
+  assert.deepEqual([sista(ws).snapshot.me.available, h.antal.saldo, h.antal.las], [10_000, 0, 1]);
+  tid.stega(2_000);
+  await tills(() => ws.ramar.length === 2);
+  assert.deepEqual([sista(ws).snapshot.me.available, h.antal.saldo, h.antal.las], [7_500, 1, 2]);
 });
 
 // Versionerna --------------------------------------------------------------------------------------------------------

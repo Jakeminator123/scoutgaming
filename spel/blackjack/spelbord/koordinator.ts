@@ -448,7 +448,8 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
     const at = nu();
     const rundaId = r.roundId!;
     const cfg = regler(version);
-    const hander = handerna(r);
+    // Läses före collect: sedan är rundan betald och borta ur vyn. Dealerns dolda kort ligger bland korten först när rundan är avgjord.
+    const { hands: hander = [], dealer = [] } = vyn(r).round ?? {};
     const receipts: { playerId: string; returned: number; staked: number; ledgerId: string | null }[] = [];
     const { seq, fore } = await korKarnan(tx, r, cfg, { op: 'collect', roundId: rundaId }, undefined, orsak, async ({ effects }) => {
       const utbetalningar = effects.filter(({ kind }) => kind === 'payout');
@@ -457,7 +458,8 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
           rundaId, bordId: r.roomId, spelId: version.gameId, spelbolagId: version.operatorId, insats, ater, vid: new Date(at),
           key: nyckel(r, orsak, p, 'payout'),
         });
-        r.lastSettlement[p] = { roundId: rundaId, insats, ater, hander: egna };
+        // Det spelaren ser efter rundan. Beloppen är de som just bokfördes, och fasen blir settled i samma enhet.
+        r.lastSettlement[p] = { roundId: rundaId, insats, ater, hander: egna, dealer };
         const rad = { playerId: p, roundId: rundaId, settledAt: at, returned: ater, staked: insats, net: ater - insats, hands: egna, currency: valuta, ledgerId };
         await bokfor(tx, r.roomId, rundaId, 'wallet.settlement', rad, { parent: orsak.parent });
         receipts.push({ playerId: p, returned: ater, staked: insats, ledgerId });
@@ -1155,7 +1157,10 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
       me = {
         id: spelarId, seats: platserFor(r, spelarId), memberGen: medlem?.memberGen ?? 0, active: medlem?.active ?? false, ...(await konto(spelarId)),
         insuranceDue: r.roundPhase === 'insurance' && utanSvar(r).includes(spelarId),
-        lastSettlement: senast ? { roundId: senast.roundId, insats: senast.insats, ater: senast.ater } : null,
+        // Bara spelarens egen rad. En rad som sparades före dealerns kort ger en tom lista.
+        lastSettlement: senast
+          ? { roundId: senast.roundId, insats: senast.insats, ater: senast.ater, hands: senast.hander, dealer: senast.dealer ?? [] }
+          : null,
       };
     }
     const { version, configVersion, windowId, phase, roundId, owners, seatGen, bets, deadline, actionDeadline, plan, presentationVer } = r;

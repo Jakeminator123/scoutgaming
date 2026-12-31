@@ -36,7 +36,7 @@ Dörren är `@scout/prov-databas`. Bara prov läser den.
 
 ## Databasen för ett annat program
 
-`starta.ts` är ett program, ingen dörr. Startprogrammet i `prov/klick` startar det med `fork()` och får ett enda meddelande: `{ migrator, webb, studio, dealerworker, spelserver, ca }`, adresserna för de fem rollerna och certifikatet. Adresserna skrivs aldrig i utdata. Bryts kanalen, eller kommer Ctrl+C, stoppas klustret och mappen tas bort. Sker det under starten blir den klar först, vilket tar omkring tio sekunder (mätt på Windows).
+`starta.ts` är ett program, ingen dörr. Startprogrammet i `prov/klick` startar det med `fork()` och får ett enda meddelande: `{ migrator, spelserver, webb, studio, dealerworker, ca }`, adresserna för de fem rollerna och certifikatet. Med `--tom` har databasen roller och ägare men inget schema: så startar `verktyg/avbild.ts` den, och installerar sedan schemat med `grund/databas/installera.ts`. Adresserna skrivs aldrig i utdata. Bryts kanalen, eller kommer Ctrl+C, stoppas klustret och mappen tas bort. Sker det under starten blir den klar först, vilket tar omkring tio sekunder (mätt på Windows).
 
 Det är en egen process för att `prov/klick` inte ska bero på `@scout/prov-databas`. Med det beroendet hade alla paketets prov flyttat till `kor.ts`, också de som kräver Chrome.
 

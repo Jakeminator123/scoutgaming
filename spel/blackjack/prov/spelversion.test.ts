@@ -8,7 +8,7 @@ import { provversion } from '@scout/prov-fixtur/bordslager';
 import type { Valor } from '../kontrakt/lage.ts';
 import { RESULT_HOLD_MS } from '../spelbord/koordinator.ts';
 import { regler } from '../spelbord/spelversion.ts';
-import { BORD, korningen, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
+import { BORD, korningen, kvittotal, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
 
 const { ett, tva } = SPELARE;
 const ANDRA = ID.bord.bOppet;
@@ -128,7 +128,7 @@ test('en version med andra gränser och tider än dagens nivåer spelas, avräkn
   bord.tid += 3004;
   await bord.tomKlockan();
   const avgjord = await bord.lage();
-  assert.deepEqual([avgjord.phase, avgjord.me.lastSettlement], ['settled', { roundId: avgjord.roundId, insats: 4000, ater: 6600 }]);
+  assert.deepEqual([avgjord.phase, kvittotal(avgjord.me.lastSettlement)], ['settled', { roundId: avgjord.roundId, insats: 4000, ater: 6600 }]);
   assert.equal(bord.kontroll.balance(ett), 103_900);
   bord.tid += RESULT_HOLD_MS;
   await bord.tomKlockan();

@@ -630,7 +630,7 @@ async function starta(t: TestContext, val: Partial<Portar> = {}, tak: Partial<An
 function bordskanalen() {
   const antal = { las: 0 };
   const kanal = skapaBordskanal({
-    klocka: { nu: Date.now }, logga: () => {}, galler: async () => {}, narvarande: async () => {},
+    klocka: { nu: Date.now }, logga: () => {}, galler: async () => {}, narvarande: async () => {}, saldo: async () => 0,
     las: async ({ bordId, aktor }) => {
       antal.las++;
       return { lage: { roomId: bordId, version: 1, presentationVer: 0, me: { id: aktor.kontoId } } as Bordslage, presentation: null };

@@ -46,11 +46,13 @@ export function vinststapel(insats: number, ater: number, marker: readonly numbe
 
 /**
  * Servern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Klienten behåller därför
- * händerna från läget före, om det är samma runda vid samma bord och den redan var avgjord. Allt annat är det nya läget.
+ * händerna från läget före, om det är samma runda vid samma bord och ingen hade något kvar att välja. Servern visar en
+ * avgjord men obetald runda som dealerns tur. I decisions kan kort saknas. Allt annat är det nya läget.
  */
 export function behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslage {
   const samma = forra !== null && nytt.phase === 'settled' && nytt.round === null && nytt.roundId !== null
-    && forra.roundId === nytt.roundId && forra.roomId === nytt.roomId && forra.round?.phase === 'settled';
+    && forra.roundId === nytt.roundId && forra.roomId === nytt.roomId
+    && (forra.round?.phase === 'dealer' || forra.round?.phase === 'settled');
   return samma ? { ...nytt, round: forra.round } : nytt;
 }
 

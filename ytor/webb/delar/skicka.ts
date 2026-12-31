@@ -24,6 +24,7 @@ export async function skicka<T>(
   las: (ra: unknown) => T | null,
   { metod = 'POST', hamta = fetch }: { metod?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; hamta?: typeof fetch } = {},
 ): Promise<Utfall<T>> {
+  const grans = tidsgrans(TIDSGRANS);
   try {
     const svar = await hamta(vag, {
       method: metod,
@@ -32,7 +33,7 @@ export async function skicka<T>(
       credentials: 'same-origin',
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(TIDSGRANS),
+      signal: grans.signal,
     });
     if (svar.redirected) return { ok: false, kod: 'okant' };
     const ra: unknown = svar.status === 204 ? null : await svar.json();
@@ -41,6 +42,8 @@ export async function skicka<T>(
     return data === null ? { ok: false, kod: 'okant' } : { ok: true, data };
   } catch {
     return { ok: false, kod: 'okant' };
+  } finally {
+    grans.slapp();
   }
 }
 
@@ -53,6 +56,16 @@ export function ettITaget<A extends unknown[]>(gor: (...a: A) => Promise<void>):
 }
 
 // Inre -----------------------------------------------------------------------------------------------------------
+
+/**
+ * Tidsgränsen, skriven här: AbortSignal.timeout saknas i äldre webbläsare, och där skickades inget anrop alls.
+ * Den som är klar i tid anropar slapp. Samma reservväg som spelets klient har i avbryt.ts.
+ */
+function tidsgrans(ms: number): { signal: AbortSignal; slapp(): void } {
+  const styr = new AbortController();
+  const timer = setTimeout(() => styr.abort(new DOMException('Tiden tog slut.', 'TimeoutError')), ms);
+  return { signal: styr.signal, slapp: () => clearTimeout(timer) };
+}
 
 function nej(ra: unknown, huvuden: Headers): Utfall<never> {
   const kod = typeof ra === 'object' && ra !== null && 'kod' in ra ? ra.kod : undefined;
