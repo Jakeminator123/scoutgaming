@@ -37,6 +37,12 @@ test('bara delar/med-bolag.ts hämtar bolagBakom, och ingen i bolagets yta läse
   }
 });
 
+test('bara publicera.ts skapar ett spel eller en version eller byter namn, och bara den läser bordets egna regler', () => {
+  for (const ord of [/\bskapaSpel\b/, /\bpubliceraVersion\b/, /@scout\/spel-blackjack\/spelbord'/, /\bbytNamn\b/]) {
+    assert.deepEqual([...KOD].filter(([, kod]) => ord.test(kod)).map(([fil]) => fil), ['app/spelbolag/publicera.ts'], String(ord));
+  }
+});
+
 test('chefens och bolagets sidor läser inte varandra, och delarna ingen av dem', () => {
   const laser = (rot: string, mal: RegExp) =>
     under(rot).flatMap(([fil, kod]) => [...kod.matchAll(/(?:from|import)\s*\(?\s*'(\.[^']*)'/g)]

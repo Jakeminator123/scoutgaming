@@ -5,10 +5,11 @@ import { lasKalla } from '../../../../delar/las.ts';
 import { lobbylank } from '../../../../delar/lobbylank.ts';
 import { Lobbyrad } from '../../../../delar/lobbyrad.tsx';
 import { menyFor } from '../../../../delar/meny.ts';
+import { lasVal } from '../../../../delar/rapport.ts';
 import { Skal } from '../../../../delar/skal.tsx';
 import { skyddadSida } from '../../../../sida.ts';
 import { bolaget } from '../../../../texter/chef/bolag.ts';
-import { lasBolaget, lasScener, lasVeckan } from '../bolaget.ts';
+import { lasBolaget, lasBolagetsRapport, lasScener } from '../bolaget.ts';
 import { LaggTill } from './lagg-till.tsx';
 import { Resultat } from './resultat.tsx';
 import { Scener } from './scener.tsx';
@@ -18,11 +19,11 @@ export const metadata: Metadata = { title: bolaget.titel };
 
 export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasBolaget>>>(
   '/chef/bolag/[bolag]',
-  async ({ aktor, data }) => {
+  async ({ aktor, sok, data }) => {
     if (data === null) notFound();
     const { bolag, spelen } = data;
-    const [veckan, scenerna] = await Promise.all([
-      lasKalla('Bolagets resultat', (tx) => lasVeckan(tx, aktor, bolag.id, new Date())),
+    const [rapport, scenerna] = await Promise.all([
+      lasKalla('Bolagets rapport', (tx) => lasBolagetsRapport(tx, aktor, bolag, { val: lasVal(sok), nu: new Date() })),
       lasKalla('Bolagets scener', (tx) => lasScener(tx, aktor, bolag.id)),
     ]);
     const aktivt = bolag.lage === 'active';
@@ -39,7 +40,7 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
             </Sektion>
           ) : null}
           <Spel lage={bolag.lage} spelen={spelen} />
-          <Resultat rader={veckan} valuta={bolag.valuta} />
+          <Resultat rapport={rapport} slug={bolag.slug} />
           <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
           {aktivt ? <LaggTill aktor={aktor} bolag={bolag} /> : null}
         </Sida>

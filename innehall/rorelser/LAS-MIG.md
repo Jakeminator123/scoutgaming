@@ -13,6 +13,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
+| `./lagring` | `sparaPaketlistan` och `sparaRorelse` skriver paketets rörelser i databasen, som rollen `studio`. Når aldrig webbläsaren |
 | `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |
 
 **I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
@@ -34,6 +35,15 @@ De här filerna är interna:
 - `Spar` har samma fält som figurmodellen i `innehall/rigg/figur` läser, så ett spår lämnas över som det är. Paketet läser inte riggen: ändras fälten där ändras de här också.
 - Rutorna räknas från 0. `landning` är rutan där kortet eller markern ligger på bordet, och där ligger det helt stilla. Hur det räknas åt andra hållet står i `format.ts`.
 - Var korten ligger och hur många klipp som finns står aldrig här. Målet kommer som argument, ur `@scout/innehall-bord/platser`.
+
+## Lagringen
+
+- **Paketets rörelse har ingen dealer** och delas av alla dockor. Filen bakom den är listan i repot, en enda rad för alla rörelser. Inget spår ur paketet lämnar datorn.
+- **Listans sökväg bär dess avtryck.** Ett nytt paket ger en ny lista, och den behöver ett nytt id. Samma id med annat innehåll ger `inaktuell`.
+- **Id och slug kommer från den som anropar**, aldrig ur paketets egna id:n.
+- **En sparad version ändras aldrig.** Samma innehåll en gång till ger `fanns`, annat innehåll `inaktuell`, fel form `ogiltigt` och en fil som är okänd, borttagen eller av ett annat slag `saknas`. En ändring blir en ny version.
+- **Namnet, rättigheten och anmärkningen jämförs inte.** Dem får studion ändra i efterhand, och en ny körning ändrar dem aldrig tillbaka.
+- Spara rörelserna före schemat och bakningen, som pekar på dem. Provet mot databasen är `tjanster/dealerworker/jobb/rorelser.test.ts`.
 
 ## Så räknas ett flyttat kort
 
@@ -109,6 +119,7 @@ Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säg
 - **`helGiv` kräver skon i båda ändar.** Givens första och sista bild ska vara bilden där handen är redo vid skon. En kedja från handbyte till handbyte nekas.
 - **Går den sista filmen förbi skon kapas den där,** vid sin första skarv vid skon efter landningen. Så blir dealerns kort från nummer 3, som går vidare till vilan, en hel giv. Biten slutar i skarvens första ruta, som i grafen.
 - Den första filmen kapas aldrig, och ingen film mitt i kedjan.
+- **Kortet lämnar skon** i första rutan där det syns mer än 5 cm från den plats där det först syntes. Rutor där det inte syns räknas inte.
 
 ## Så tas ett nytt paket in
 

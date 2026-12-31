@@ -3,18 +3,19 @@
 //   node innehall/dockor/prova-docka.ts <basdockans 3D-fil> <mapp med uppackat paket> <mapp för utdata> --namnlista <fil utanför Git>
 //
 // Slutkod: 0 allt håller, 1 något är över sin gräns, 2 nekat. Då är inget skrivet, om inte sista raden säger något annat.
+// Mappens docka.json skrivs sist, när allt är mätt. En mapp utan den är inte färdig.
 //
 // Paketets id:n och filnamn kan bära personnamn och visas aldrig, och inte heller en sökväg eller en text som namnlistan
 // träffar. En film väljs på handling, mål och ankare. Mätningen räknar själv ut handens höjd ur de lästa filerna.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { KortId, Plats } from '@scout/innehall-bord/format';
 import { skomynning } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
-import { baknyckel, skapaBakare, type Matt } from '@scout/innehall-rigg/baka';
+import { baknyckel, skapaBakare, type Bakrad, type Matt } from '@scout/innehall-rigg/baka';
 import { lasBakning, packaBakning, stallningVid, type Bakning, type Stallning } from '@scout/innehall-rigg/bakfil';
 import { forScen, loadFigure, poseOfFrame, type Figure } from '@scout/innehall-rigg/figur';
 import type { Ankare, Rorelse, Spar } from '@scout/innehall-rorelser/format';
@@ -28,6 +29,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { Group, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GRANSER, lattaDocka, type Lattmatt } from './latt.ts';
+import { type Dockmapp, MAPPFIL } from './mapp.ts';
 
 /** Högst så långt från figurmodellen, i mm. Gäller också mellan två klipp som möts i samma ankare. */
 export const HOGST_IFRAN = 0.1;
@@ -139,8 +141,13 @@ export type Prov = { readonly vad: string; readonly avtryck: string; readonly ro
 
 const kortnamn = (plats: Plats | null, kort: number): KortId => (plats ? `P${plats}H1C${kort}` : `DC${kort}`);
 
-function delUr(lista: Lista, spar: Spar, rad: Rad, vad: string): Prov {
+/**
+ * En film i listan som en egen rörelse. Landningen gäller bara ett kort med nummer. Filmen som vänder dealerns kort lägger det
+ * också, men dess mål har inget nummer, och då nekar kontrollen både landningen och spårets `rests`.
+ */
+export function delUr(lista: Lista, { rests, ...spar }: Spar, rad: Rad, vad: string): Prov {
   const { plats = null, hand = null, kort = null } = rad.mal ?? {};
+  const landning = kort === null ? null : (rests ?? null);
   const ankare = (pos: string): Ankare => ({ namn: lista.poser[pos]!.ankare, version: lista.poser[pos]!.version });
   return {
     vad,
@@ -148,7 +155,7 @@ function delUr(lista: Lista, spar: Spar, rad: Rad, vad: string): Prov {
     rorelse: {
       id: 'del', version: 1, namn: vad, handling: rad.handling!, plats, hand, kort, riktning: null, bordsform: MATT.form,
       fran: ankare(rad.fran), till: ankare(rad.till), bilderPerSekund: lista.bilderPerSekund,
-      landning: spar.rests ?? null, handbyte: null, gjordUr: null, spar,
+      landning, handbyte: null, gjordUr: null, spar: { ...spar, ...(landning === null ? {} : { rests: landning }) },
     },
   };
 }
@@ -188,12 +195,14 @@ export function valjProv(lista: Lista, paket: Paketspar): Prov[] {
     delUr(lista, paket.klipp(drag.avtryck), drag, 'Dra kort'),
     ...dealerns,
   ];
-  return alla.map(({ vad, avtryck, rorelse }) => {
-    const [brist] = provaRorelse(rorelse);
-    if (brist) throw new Nekat(`${vad}: ${brist}`);
-    // Bakningen tar filens nyckel ur id:t. Nyckeln har ankarnas namn, och dem släpper kontrollen inte igenom i ett id.
-    return { vad, avtryck, rorelse: { ...rorelse, id: baknyckel(avtryck, rorelse) } };
-  });
+  return alla.map(medNyckel);
+}
+
+/** Prövar rörelsen och ger den id:t som bakningen kräver. Nyckeln har ankarnas namn, och dem släpper kontrollen inte igenom i ett id. */
+export function medNyckel({ vad, avtryck, rorelse }: Prov): Prov {
+  const [brist] = provaRorelse(rorelse);
+  if (brist) throw new Nekat(`${vad}: ${brist}`);
+  return { vad, avtryck, rorelse: { ...rorelse, id: baknyckel(avtryck, rorelse) } };
 }
 
 // ---- Dockan som mäts ----
@@ -402,7 +411,7 @@ async function lastid(fil: Uint8Array): Promise<number> {
   return snabbast;
 }
 
-type Fil = Prov & { readonly namn: string; readonly fil: Uint8Array; readonly matt: Matt };
+type Fil = Prov & { readonly namn: string; readonly fil: Uint8Array; readonly matt: Matt; readonly rad: Bakrad };
 
 export type Val = { readonly docka: string; readonly paket: string; readonly ut: string; readonly namnlista: string };
 
@@ -431,27 +440,34 @@ export async function provaDocka({ docka, paket, ut, namnlista }: Val, { basdock
     const bakare = await skapaBakare({ fil: bas, avtryck: basdocka, lage: 'docka' });
     const filer: Fil[] = [];
     for (const prov of proven) {
-      const { bakning, matt } = await bakare.bakad(prov.rorelse).catch((fel: Error) => {
+      const { bakning, matt, rad } = await bakare.bakad(prov.rorelse).catch((fel: Error) => {
         // Felet säger vilken ruta det är, men inte i vilken rörelse.
         if (fel.constructor === Error) fel.message = `${prov.vad}: ${fel.message}`;
         throw fel;
       });
       const { plats, kort } = prov.rorelse;
       const namn = [bakning.huvud.nyckel, ...(kort === null ? [] : [kortnamn(plats, kort)])].join('-');
-      filer.push({ ...prov, namn: `${namn}.bakad`, fil: await packaBakning(bakning), matt });
+      filer.push({ ...prov, namn: `${namn}.bakad`, fil: await packaBakning(bakning), matt, rad });
     }
+    const [forsta] = filer;
+    if (!forsta) throw new Nekat('Det finns ingen rörelse att baka.');
     if (new Set(filer.map(({ namn }) => namn)).size !== filer.length) throw new Nekat('Två bakade filer får samma namn.');
     steg = 'att göra dockan lätt';
     const { fil: latt, matt: lattmatt } = await lattaDocka(bas, { lage: 'docka' });
     const lattnamn = `docka-${basdocka.slice(0, 12)}-latt.glb`;
+    const figur = (): Promise<Figure> => loadFigure(forScen(bas, true));
+    // Figurmodellen skalar den neutrala dockan så att armarna blir lika långa som grunddockans. Källans höjd är den före skalan.
+    const kallhojdMm = Math.round(forsta.rad.scene_height_mm / (await figur()).root.scale.y);
+    const mappfil = JSON.stringify({ form: 1, basdocka, kallhojdMm, rad: forsta.rad } satisfies Dockmapp, null, 2);
 
     steg = 'att pröva namnlistan';
-    provaNamn(uttryck, [...filer, { vad: 'den lätta dockan', namn: lattnamn, fil: latt }]);
+    provaNamn(uttryck, [...filer, { vad: 'den lätta dockan', namn: lattnamn, fil: latt }, { vad: 'dockans uppgifter', namn: MAPPFIL, fil: Buffer.from(mappfil) }]);
 
     steg = 'att skriva filerna';
     mkdirSync(utmapp, { recursive: true });
     // Tar disken slut halvvägs ligger några av filerna redan där.
     skrivet = true;
+    rmSync(join(utmapp, MAPPFIL), { force: true });
     writeFileSync(join(utmapp, lattnamn), latt);
     for (const { namn, fil } of filer) writeFileSync(join(utmapp, namn), fil);
 
@@ -463,11 +479,12 @@ export async function provaDocka({ docka, paket, ut, namnlista }: Val, { basdock
       const fil = las(ett.namn);
       lasta.push({ ...ett, fil, tid: await lastid(fil) });
     }
-    const figur = (): Promise<Figure> => loadFigure(forScen(bas, true));
     const dockor = { figur: await figur(), bakad: kroppUr((await figur()).root), latt: await lasLatt(las(lattnamn)) };
     const matta: (Fil & { matning: Matning; tid: number })[] = [];
     for (const ett of lasta) matta.push({ ...ett, matning: mat(await lasBakning(ett.fil), ett.rorelse, dockor) });
     const moten = skarvar(matta.map(({ matning }) => matning));
+    steg = 'att skriva filerna';
+    writeFileSync(join(utmapp, MAPPFIL), mappfil);
     return svaret(matta, moten, lattmatt, las(lattnamn).length);
   } catch (fel) {
     if (fel instanceof Nekat) return nekat(fel.message);

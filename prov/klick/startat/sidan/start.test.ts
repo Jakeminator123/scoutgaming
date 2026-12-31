@@ -12,6 +12,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { taPort } from '../../provsida.ts';
 import { oppnaWebben } from '../../start.ts';
+import { geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { ledigPort } from '../../startprogram/klar.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
@@ -21,11 +22,13 @@ import { laggUtSpelen } from '../../startprogram/spelen.ts';
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { utanSidbytet } from '../../webblasare.ts';
 import {
-  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
+  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, enRad, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
 } from './allt.ts';
+import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
+import { provaNyttSpel } from './nytt-spel.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -222,7 +225,10 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
   assert.equal(await sidrubrik(sida), 'Översikt');
   const menyn = await sida.getByRole('navigation').first().innerText();
   assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
-  assert.equal(await sida.getByRole('main').getByText('—', { exact: true }).count(), 4);
+  // Ingen har spelat. Talen är riktiga nollor, och inget är ett streck eller gick inte att läsa.
+  const oversikten = await enRad(sida.getByRole('main'));
+  assert.match(oversikten, /0,00 kr Insats 0,00 kr Utbetalning 0,00 kr Resultat 0 Rundor Aktiva spelare 0 .*Inga rundor under perioden/);
+  assert.doesNotMatch(oversikten, /—|Kunde inte läsas/);
 
   const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
   await loggaUt(sida);
@@ -852,6 +858,25 @@ test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolag
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
   await provaNekade(sida, adress, '/team');
+});
+
+test('bolaget lägger ut ett spel med bara tangentbordet, och det står i lobbyn, i 390 och 1280 punkter', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await geEgnaScener({ databas, bolag: PROVBOLAG.slug });
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaNyttSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen, på samma adress hela vägen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaAndraSpelet(sida, adress, oppna);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

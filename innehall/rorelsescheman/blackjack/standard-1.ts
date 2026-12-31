@@ -6,9 +6,9 @@ import { grafUr, kedja, SKON } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Kedjebit, Schemarad } from '../format.ts';
 import { vagen } from '../kontroll.ts';
-import { KRAVDA } from './krav.ts';
+import { BORDETS_TIDER, KRAVDA } from './krav.ts';
 
-export { KRAVDA };
+export { BORDETS_TIDER, KRAVDA };
 
 type Film = Rad & { readonly handling: string };
 type Ankaret = (pos: string) => Schemarad['fran'];
@@ -75,3 +75,13 @@ export function standardUr(lista: Lista): readonly Schemarad[] {
 }
 
 export const STANDARD_1: readonly Schemarad[] = standardUr(LISTA);
+
+const helGiv = ({ fran, till }: Schemarad): boolean => fran.namn === SKON && till.namn === SKON;
+
+/**
+ * Raderna som en docka får först: förvalen som en grundrunda behöver, för hand 1 och för det som inte har någon hand. Ett kort
+ * är med bara som hel giv från skon till skon. `fran-skon` krävs inte i kontraktet, men utan den kommer handen aldrig hem från
+ * skon och inget kort går att spela.
+ */
+export const FORSTA_RADERNA: readonly Schemarad[] = STANDARD_1.filter((rad) =>
+  rad.val === 'forval' && (rad.mal.hand ?? 1) === 1 && (rad.kravs || rad.handling === 'fran-skon') && (rad.handling !== 'ge-kort' || helGiv(rad)));

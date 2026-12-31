@@ -59,11 +59,14 @@ function jamfor(a: Tur, b: Tur): number {
 /** Skiljer två klipp med samma tur på vad de är, så att filernas ordning inte avgör. */
 const kannetecken = (klipp: Motesklipp): string => JSON.stringify([bilden(klipp, 'till'), bilden(klipp, 'fran'), klipp.handling, klipp.plats, klipp.hand, klipp.kort]);
 
+/** Så många lägen får sökningen efter den längsta följden pröva. Sidan ordnar klippen varje gång den ritas. */
+const FLEST_LAGEN = 5000;
+
 /**
  * Klippen i en följd där varje klipp möter nästa, och de som blev utanför, i den ordning de kom. Varje klipp spelas högst en
- * gång. Följden börjar i vilan när inget annat ställe når fler klipp, som när klippen går runt, och annars där den blir längst.
- * Sedan tas alltid ett klipp som lämnar så många som möjligt kvar att nå, och bland dem det som leder till nästa tur i handen.
- * Klippens ordning in spelar ingen roll.
+ * gång. Den längsta följden gäller. Är flera lika långa börjar den i vilan om inget annat ställe når fler klipp, som när klippen
+ * går runt. Sedan tas alltid ett klipp som lämnar så många som möjligt kvar att nå, och bland dem det som leder till nästa tur i
+ * handen. Kräver sökningen fler lägen än FLEST_LAGEN kan en ännu längre följd finnas. Klippens ordning in spelar ingen roll.
  */
 export function iFoljd<K extends Motesklipp>(klipp: readonly K[]): { readonly foljd: readonly K[]; readonly utanfor: readonly K[] } {
   const alla = klipp
@@ -99,7 +102,28 @@ export function iFoljd<K extends Motesklipp>(klipp: readonly K[]): { readonly fo
     }
     return bast;
   };
-  const foljdFran = (bild: string): readonly Post[] => {
+  // Klipp mellan samma två bilder är lika långa vägar. Ett läge är därför en bild och hur många som är kvar av varje slag.
+  const slagen = [...Map.groupBy(alla, ({ fran, till }) => `${fran} ${till}`).values()].map((lika) => ({ fran: lika[0]!.fran, till: lika[0]!.till, lika }));
+  const lagen = new Map<string, number>();
+  let provade = 0;
+  /** Den längsta följden från bilden. Gäller bara så länge `provade` är inom gränsen. */
+  const langst = (bild: string, antal: readonly number[]): number => {
+    const lage = `${antal} ${bild}`;
+    const kant = lagen.get(lage);
+    if (kant !== undefined) return kant;
+    if (++provade > FLEST_LAGEN) return 0;
+    // Ett klipp som slutar där det börjar kostar inget att ta genast.
+    const runt = slagen.findIndex(({ fran, till }, i) => fran === bild && till === bild && antal[i]! > 0);
+    const langd =
+      runt >= 0
+        ? antal[runt]! + langst(bild, antal.with(runt, 0))
+        : Math.max(0, ...slagen.map(({ fran, till }, i) => (fran === bild && antal[i]! > 0 ? 1 + langst(till, antal.with(i, antal[i]! - 1)) : 0)));
+    lagen.set(lage, langd);
+    return langd;
+  };
+  const kvarAv = (kvar: ReadonlySet<Post>): readonly number[] => slagen.map(({ lika }) => lika.filter((ett) => kvar.has(ett)).length);
+
+  const foljdFran = (bild: string, sok: boolean): readonly Post[] => {
     const kvar = new Set(alla);
     const foljd: Post[] = [];
     for (let nu = bild; ; ) {
@@ -107,9 +131,9 @@ export function iFoljd<K extends Motesklipp>(klipp: readonly K[]): { readonly fo
         .map((ett) => {
           const sedan = new Set(kvar);
           sedan.delete(ett);
-          return { ett, nar: nabara(ett.till, sedan), mal: leder(ett, sedan) };
+          return { ett, langd: sok ? langst(ett.till, kvarAv(sedan)) : 0, nar: nabara(ett.till, sedan), mal: leder(ett, sedan) };
         })
-        .sort((a, b) => b.nar - a.nar || jamfor(a.mal, b.mal));
+        .sort((a, b) => b.langd - a.langd || b.nar - a.nar || jamfor(a.mal, b.mal));
       if (!nasta) return foljd;
       foljd.push(nasta.ett);
       kvar.delete(nasta.ett);
@@ -117,10 +141,14 @@ export function iFoljd<K extends Motesklipp>(klipp: readonly K[]): { readonly fo
     }
   };
 
-  const starter = [...franBild].map(([bild, [forst]]) => ({ namn: forst!.ett.fran.namn, nar: nabara(bild, new Set(alla)), foljd: foljdFran(bild) }));
+  const borja = (sok: boolean) =>
+    [...franBild].map(([bild, [forst]]) => ({ namn: forst!.ett.fran.namn, nar: nabara(bild, new Set(alla)), foljd: foljdFran(bild, sok) }));
+  const sokta = borja(true);
+  // Över gränsen gäller följden utan sökning, om sökningen inte ändå hann hitta en längre.
+  const starter = provade > FLEST_LAGEN ? [...borja(false), ...sokta] : sokta;
   const flest = Math.max(...starter.map(({ nar }) => nar));
   const iVilan = ({ namn, nar, foljd: { length } }: (typeof starter)[number]): number => Number(namn === VILAN && nar === flest && length > 1);
-  const [bast] = starter.sort((a, b) => iVilan(b) - iVilan(a) || b.foljd.length - a.foljd.length || jamfor(a.foljd[0]!.tur, b.foljd[0]!.tur));
+  const [bast] = starter.sort((a, b) => b.foljd.length - a.foljd.length || iVilan(b) - iVilan(a) || jamfor(a.foljd[0]!.tur, b.foljd[0]!.tur));
   const foljd = (bast?.foljd ?? []).map(({ ett }) => ett);
   return { foljd, utanfor: klipp.filter((ett) => !foljd.includes(ett)) };
 }
