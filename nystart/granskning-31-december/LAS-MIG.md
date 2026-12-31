@@ -11,16 +11,16 @@ Allvaret är granskarens, 1 till 5.
 | B01 | Resultatet per plats och sidoinsats försvinner efter avräkningen | 4 | Inne. Servern lämnar händerna och dealerns kort i kvittot. Klienten ritar dem med första handen | #1441, #1444 |
 | B02 | En registreringslänk kan välja fel bolag | 4 | Inne | #1443 |
 | B03 | Utrullningen kan godkänna en server som nekar spel | 4 | Inne. Utrullningen väntar på `klar` | #1440 |
-| B04 | Insatsen och saldot kan visa olika ögonblick | 3 | Byggs | |
+| B04 | Insatsen och saldot kan visa olika ögonblick | 3 | Inne. Läget läser bordet, medlemmarna och pengarna ur en skrivskyddad ögonblicksbild | #1450 |
 | B05 | Täta ändringar kan frysa bilden | 4 | Inne | #1442 |
 | B06 | En frånkopplad spelare kan stå som närvarande | 3 | Inne. Inte prövat i drift, se protokollets beslut 10 | #1446 |
 | B07 | Gammalt saldo vid ett annat bord när två servrar överlappar | 3 | Inne | #1442 |
-| B08 | En osynlig kortbild kan flytta ett synligt kort | 3 | Byggs | |
+| B08 | En osynlig kortbild kan flytta ett synligt kort | 3 | Inne. Samma fel fanns i kontrollen av en rörelse och är rättat där också | #1451 |
 | B09 | Inloggningen kan fastna innan anropet skickas | 3 | Inne i webben. Studions utloggning har samma anrop och är inte ändrad | #1443 |
-| B10 | En gammal fråga till den automatiska granskaren kan försena nästa | 2 | Byggs | |
+| B10 | En gammal fråga till den automatiska granskaren kan försena nästa | 2 | Inne | #1452 |
 | B11 | Studions länkkopiering saknar reservväg | 2 | Inte påbörjad | |
-| B12 | Fem bildrutor vid samma tid godkänns som jämn film | 2 | Byggs | |
-| B13 | En beställning under en personradering kan ge fel besked | 2 | Byggs | |
+| B12 | Fem bildrutor vid samma tid godkänns som jämn film | 2 | Inne | #1453 |
+| B13 | En beställning under en personradering kan ge fel besked | 2 | Inne. Beställningen får avslaget `person_raderas` | #1454 |
 | B14 | Bolagets lobby kan tappa vägen tillbaka | 2 | Inne | #1443 |
 | B15 | Klipp vid en bild per sekund går aldrig vidare | 1 | Inte påbörjad | |
 
