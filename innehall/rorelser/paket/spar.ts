@@ -1,7 +1,7 @@
 // Läser paketets spår som rörelser: ett klipps rutor, eller klipp i följd som en hel giv. Listan säger vilka klipp som finns
 // och vad de gör, och rutorna kommer ur mappen med det uppackade paketet.
 import { MATT } from '@scout/innehall-bord/matt';
-import type { Ankare, Rorelse, Ruta, Spar } from '../format.ts';
+import type { Ankare, Rorelse, Spar } from '../format.ts';
 import type { NyRorelse } from '../harled.ts';
 import type { Kvitto, Lista, Rad } from './format.ts';
 import { SKON } from './graf.ts';
@@ -103,7 +103,7 @@ export async function lasSpar(mapp: string, lista: Lista, kvitto: Kvitto): Promi
 
       const spar = sparUr(bilder.slice(0, starter[slut]! + kvar));
       const landning = starter[nr]! + lagt;
-      const leavesShoe = lamnarSkon(spar.frames, starter[drag ? nr - 1 : nr]!, landning);
+      const leavesShoe = lamnarSkon(spar, starter[drag ? nr - 1 : nr]!, landning);
       if (leavesShoe === undefined) throw new Paketfel('kortet lämnar aldrig skon före landningen.', film);
       return {
         id: ny.id,
@@ -127,11 +127,17 @@ export async function lasSpar(mapp: string, lista: Lista, kvitto: Kvitto): Promi
   };
 }
 
-/** Första rutan där kortet är borta från skon. I rutan `fran` ligger det kvar där. */
-function lamnarSkon(rutor: readonly Ruta[], fran: number, landning: number): number | undefined {
-  const iSkon = rutor[fran]?.card?.c;
-  if (!iSkon) return undefined;
-  const borta = (c: readonly number[]): boolean => Math.hypot(...c.map((x, i) => x - iSkon[i]!)) > UR_SKON;
-  const n = rutor.findIndex(({ card }, i) => i > fran && i <= landning && !!card && borta(card.c));
-  return n < 0 ? undefined : n;
+/**
+ * Första rutan där kortet är borta från skon. Läget där är kortets första synliga från rutan `fran`. Ett kort som spåret säger
+ * inte syns räknas som borta, som i harled.ts: var det står i rutan säger inget.
+ */
+function lamnarSkon({ frames, synligt }: Spar, fran: number, landning: number): number | undefined {
+  let iSkon: readonly number[] | undefined;
+  for (let n = fran; n <= landning; n++) {
+    const c = synligt?.[n] === false ? undefined : frames[n]?.card?.c;
+    if (!c) continue;
+    iSkon ??= c;
+    if (Math.hypot(...c.map((x, i) => x - iSkon![i]!)) > UR_SKON) return n;
+  }
+  return undefined;
 }
