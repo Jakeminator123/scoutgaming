@@ -1,0 +1,36 @@
+{
+  "filer": [
+    "innehall/filmklipp/tagning.ts",
+    "innehall/filmklipp/falt.ts",
+    "innehall/filmklipp/kontroll.ts",
+    "innehall/filmklipp/package.json",
+    "innehall/filmklipp/LAS-MIG.md",
+    "innehall/filmklipp/prov/tagning.test.ts"
+  ],
+  "prov": { "fall": 9, "grona": 9, "roda": [] },
+  "korda_kommandon": [
+    "npm run typer: grönt",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node verktyg/prov.ts innehall/filmklipp: 48 av 48 gröna, med den andra delens prov och kontroll.test.ts oförändrat"
+  ],
+  "provat_att_proven_faller": "provaSnitt och rorelserutaVid bröts på 20 sätt i minnet, aldrig i arbetskopian. 19 gav rött direkt. Ett överlevde, att hål i knutarnas lista hoppades över. Provet skärptes och fäller det nu. foreslaSnitt och lageMotListan bröts inte här: de prövas av den andra delens prov.",
+  "avvikelser": [
+    "Handling, ankarnamn och version i ett snitt får inte ha citattecken, omvänt snedstreck eller osynliga tecken. Planen har inte den regeln. Utan den kan jsonb skriva ett tecken som flera, och då ryms inte alltid den största listan i 200 000 tecken. Nolltecknet går inte heller att spara i jsonb. Reglerna i kontroll.ts är oförändrade.",
+    "Lägger en film flera kort blir varje landning en knut, inte bara den första. Planen talar om en landning.",
+    "Ett led utan handling får alltid läget utan-plats. Planen säger det inte uttryckligen.",
+    "Visar flera filmer med handling samma segment gäller den första i listan.",
+    "foreslaSnitt har två brister utöver planens: en ställning som inte finns i listan, och bristerna ur provaSnitt, till exempel fler än 150 led.",
+    "tagning.ts är 242 rader i stället för 210, och provfilen 190 i stället för 130."
+  ],
+  "till_hopsattningen": [
+    "Ett led utan handling har ändå rörelse och knutar när det kommer ur foreslaSnitt: seriens egen film och dess rutor.",
+    "Två led med rutor emellan prövas inte mot varandras ankare. Bara en delad ruta kräver samma ankare och version."
+  ],
+  "till_ledaren": [
+    "Ändrad rad i package.json för innehall/filmklipp: dörren ./tagning sist i exports. Ingen annan delad fil är ändrad.",
+    "Till 6.5-F3: provaSnitt tar värdet ur jsonb och tagningens antal rutor (film_takes.frames)."
+  ]
+}
