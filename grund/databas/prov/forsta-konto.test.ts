@@ -45,8 +45,8 @@ test('hashen är densamma som i den gamla koden, och bara rätt lösenord stämm
 test('ett svagt eller saknat lösenord och ett ogiltigt namn nekas, och inget konto skapas', async (t) => {
   const { pool, som } = await nyPglite(t);
   const fall: [RegExp, Partial<ForstaKonto>][] = [
-    ...['', 'kort', 'x'.repeat(15), 'x'.repeat(257), `${losenord}\n`, `\0${losenord}`].map(
-      (ett): [RegExp, Partial<ForstaKonto>] => [/^Lösenordet ska ha 16 till 256 tecken/, { losenord: ett }],
+    ...['', 'kort', 'x'.repeat(7), 'x'.repeat(257), `${losenord}\n`, `\0${losenord}`].map(
+      (ett): [RegExp, Partial<ForstaKonto>] => [/^Lösenordet ska ha 8 till 256 tecken/, { losenord: ett }],
     ),
     // Versaler hade gett ett namn som inloggningen aldrig hittar.
     ...['', 'ab', 'Scout-chef', 'SCOUT', '1scout', 'scout chef', 'scout@bolag', 'x'.repeat(65)].map(
@@ -60,6 +60,14 @@ test('ett svagt eller saknat lösenord och ett ogiltigt namn nekas, och inget ko
     await assert.rejects(skapaForstaScoutkonto(som('migrator'), { ...konto, ...del }), { name: 'Installationsfel', kod: 'ogiltigt_val', message: text });
   }
   assert.deepEqual(await konton(pool), [[], [], []]);
+});
+
+test('det kortaste lösenordet har åtta tecken, som för annan personal, och det längsta 256', async (t) => {
+  for (const ett of ['x'.repeat(8), 'x'.repeat(256)]) {
+    const { pool, som } = await nyPglite(t);
+    assert.deepEqual(await skapaForstaScoutkonto(som('migrator'), { ...konto, losenord: ett }), { skapat: true });
+    assert.equal((await konton(pool))[0].length, 1);
+  }
 });
 
 test('kontot skapas en gång, och en körning till ändrar inget konto', async (t) => {
@@ -199,7 +207,7 @@ test('kommandot visar planen, kör den och skapar kontot bara när det begärs',
   assert.deepEqual(rows, [{ commit_sha: commit }]);
   assert.deepEqual(await konton(db.admin), [[], [], []], 'installationen skapar inget konto');
 
-  for (const [svagt, text] of [['', /16 till 256/], ['kort\n', /16 till 256/]] as const) {
+  for (const [svagt, text] of [['', /8 till 256/], ['kort\n', /8 till 256/]] as const) {
     const nekad = kor(begaran, { in: svagt });
     assert.equal(nekad.kod, 2);
     assert.match(nekad.ut, text);

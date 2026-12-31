@@ -42,6 +42,7 @@ De här filerna är interna:
 4. Kommer kortet för nära en insatsring läggs den minsta omvägen som går fritt till. Den är som störst minst fyra rutor före landningen, så att handen hinner bromsa.
 5. Går höger hand för nära skon eller vänster hand på vägen hem tonas flytten bort fortare, men aldrig på färre än åtta rutor. Gränsen är 3 cm mellan händernas ben och 2 cm till skon, eller källans eget avstånd när det är mindre. Bara vägen hem prövas så, och bara handen, inte underarmen.
 6. Källans takt är orörd, och källan ändras aldrig.
+7. Ett kort som `synligt` säger inte syns räknas som borta. Det ger ingen omväg och säger inget om när nästa kort tar över. Syns kortet inte när det landar finns inget att flytta. `provaRorelse` räknar likadant.
 
 Baklänges är rutorna i omvänd ordning, med ankarna och riktningen omvända. Bara en rörelse *ut* går att spela baklänges.
 

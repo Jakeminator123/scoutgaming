@@ -27,6 +27,7 @@ export const lobbyrad = {
   kopiera: 'Kopiera',
   kopierad: 'Kopierad',
   gickInte: 'Det gick inte att kopiera. Markera adressen och kopiera den själv.',
+  kopieraSjalv: 'Kopiera adressen härifrån',
 } as const;
 
 export const valj = {

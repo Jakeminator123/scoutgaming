@@ -39,6 +39,14 @@ Bordets rad skapas av databasen när ett spel får sin första version. Spelserv
 
 Klockans enhet har varken kvitton eller behörighet, och plånboken tar där bara nycklar av slaget `tick`.
 
+## Läsningen utanför enheten
+
+`read` ställer en fråga i taget direkt på poolen, och varje fråga ser sitt eget ögonblick. Undantaget är `lagesunderlag`.
+
+- **`lagesunderlag(bord, spelare)` ger bordets rad, medlemmarna och spelarens pengar ur samma ögonblick.** Det är en transaktion med `lage: 'las'`. Ska insatser och saldo visas tillsammans läses de här, aldrig med `room` och `funds` var för sig: en insats som sparas mellan två frågor syns annars bara i den ena.
+- **Den låser ingen rad,** så ett kommando väntar aldrig på en läsning.
+- **Den håller en av poolens anslutningar tills den är klar.** Lägg bara till det som måste höra ihop, och aldrig något annat än frågor till databasen.
+
 ## Felen
 
 | Fel | Betyder |

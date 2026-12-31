@@ -193,8 +193,19 @@ export interface Utkorgslasning {
 
 // Läsningen utanför enheten --------------------------------------------------------------------------------------
 
+/** Bordets rad, medlemmarna och spelarens pengar ur samma ögonblick. */
+export type Lagesunderlag = {
+  rad: Bordsrad;
+  /** Tom vid ett bord som ingen har öppnat. */
+  medlemmar: readonly Medlem[];
+  /** null när ingen spelare angavs. */
+  konto: (Awaited<ReturnType<Planbokslasning['funds']>> & { pausedUntil: number | null }) | null;
+};
+
 export interface Bordslasning extends Planbokslasning {
   room(bordId: string): Promise<Bordsrad | null>;
+  /** Det enda som får visa insatser och saldo tillsammans: två frågor var för sig ser var sitt ögonblick. */
+  lagesunderlag(bordId: string, spelarId: string | null): Promise<Lagesunderlag | null>;
   /** Utan version: den aktuella. */
   version(bordId: string, version?: number): Promise<Spelversion>;
   /** Läses av dueTicks bara när window.close eller round.next är i tur. */

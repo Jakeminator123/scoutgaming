@@ -100,7 +100,7 @@ async function provaScoutsLobby(sida: Page, adress: string): Promise<void> {
   assert.equal(await sida.getByRole('main').getByRole('link', { name: `${adress}/lobby`, exact: true }).count(), 1);
 }
 
-/** Hela adressen hamnar i urklipp. Säger webbläsaren nej står det på sidan. */
+/** Hela adressen hamnar i urklipp. Säger webbläsaren nej, eller saknar den urklipp, står det på sidan med adressen i ett fält. */
 async function provaKopiera(sida: Page, adress: string): Promise<void> {
   const innehall = sida.getByRole('main');
   const lobbyn = `${adress}${LOBBYN}`;
@@ -110,10 +110,20 @@ async function provaKopiera(sida: Page, adress: string): Promise<void> {
   await innehall.getByRole('button', { name: 'Kopierad', exact: true }).waitFor();
   assert.equal(await sida.evaluate<string>('navigator.clipboard.readText()'), lobbyn);
 
-  await sida.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('nej'))");
-  await innehall.getByRole('button', { name: 'Kopierad', exact: true }).click();
-  await innehall.getByText('Det gick inte att kopiera.').waitFor();
-  assert.equal(await innehall.getByRole('button', { name: 'Kopiera', exact: true }).count(), 1);
+  const faltet = innehall.getByRole('textbox', { name: 'Kopiera adressen härifrån' });
+  const NEKAR = "navigator.clipboard.writeText = () => Promise.reject(new Error('nej'))";
+  const SAKNAS = "Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })";
+  for (const [gorOm, tillbaka] of [[SAKNAS, 'delete navigator.clipboard'], [NEKAR, 'delete navigator.clipboard.writeText']] as const) {
+    await sida.evaluate(gorOm);
+    await innehall.getByRole('button', { name: 'Kopierad', exact: true }).click();
+    await innehall.getByText('Det gick inte att kopiera.').waitFor();
+    assert.equal(await faltet.inputValue(), lobbyn);
+    // Går det igen försvinner fältet.
+    await sida.evaluate(tillbaka);
+    await innehall.getByRole('button', { name: 'Kopiera', exact: true }).click();
+    await innehall.getByRole('button', { name: 'Kopierad', exact: true }).waitFor();
+    assert.equal(await faltet.count(), 0);
+  }
 }
 
 type Fokus = { plats: number; antal: number; syns: boolean };

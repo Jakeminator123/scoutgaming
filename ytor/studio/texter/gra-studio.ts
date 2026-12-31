@@ -35,6 +35,7 @@ export const graStudio = {
 
   kopiera: 'Kopiera länken',
   kopierad: 'Länken är kopierad.',
+  gickInte: 'Det gick inte att kopiera länken.',
   kopieraSjalv: 'Kopiera länken härifrån',
   loggaInForst: 'Den som öppnar länken ska vara inloggad först.',
 

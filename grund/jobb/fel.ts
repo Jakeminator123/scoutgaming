@@ -8,6 +8,8 @@ export type JobbFelKod =
   | 'fel_person'
   /** Okänt jobb, okänd beställning eller okänd dealer. 404 */
   | 'saknas'
+  /** Personen raderas eller är raderad, så inget nytt får beställas eller köas. Ett nytt försök hjälper inte. 409 */
+  | 'person_raderas'
   /** Nyckeln är redan använd för en beställning med annat innehåll, eller beställningens jobb för samma mål har en annan payload. 409 */
   | 'annan_bestallning'
   /** Ett annat jobb för samma mål är köat eller pågår: ur en annan beställning, med en annan payload, för en annan person eller efter ett annat jobb. 409 */
@@ -23,6 +25,7 @@ const STATUS: Readonly<Record<JobbFelKod, number>> = {
   felformad: 400,
   fel_person: 403,
   saknas: 404,
+  person_raderas: 409,
   annan_bestallning: 409,
   pagar_redan: 409,
   avbryts: 409,

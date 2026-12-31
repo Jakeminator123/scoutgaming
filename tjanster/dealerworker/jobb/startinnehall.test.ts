@@ -6,18 +6,20 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import type { Databaspool } from '@scout/grund-databas';
+import { databasensNamn, type Databaspool, provaAdress, transaktion } from '@scout/grund-databas';
 import { lasBildform } from '@scout/grund-filer/bildform';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { type Rum, RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
+import { provaScen } from '@scout/innehall-scener/kontroll';
+import { lasScenunderlag } from '@scout/innehall-scener/lagring';
 import { STARTSCEN } from '@scout/innehall-scener/startscen';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import sharp from 'sharp';
 import { fastId, type Startslag } from './startinnehall/id.ts';
-import { laggInStartinnehall } from './startinnehall.ts';
+import { laggInIDatabasen, laggInStartinnehall } from './startinnehall.ts';
 
 type Provrum = { readonly rum: Rum; readonly innehall: Uint8Array };
 
@@ -300,4 +302,91 @@ test('kommandot säger till om kontot inte finns, och läser mappen med bilder u
   // Det som skrivs i kommandoraden går före.
   const { ut: annan } = kommando([...med(ID.konton.scout), '--bilder', join(mapp, 'fel')], { ...miljo, SCOUT_RUMSBILDER: mapp });
   assert.match(annan, /: saknas, mappen med bilder finns inte/);
+});
+
+// En databas som redan finns ---------------------------------------------------------------------------------------
+
+const MALET = ['--vard', '127.0.0.1', '--databas', 'prov'];
+const KONTOT = ['--konto', ID.konton.scout];
+
+test('en databas som redan finns: varje fel i flaggorna eller adressen nekas innan något ansluts', () => {
+  const miljo = { SCOUT_STUDIO_ADRESS: adress('127.0.0.1') };
+  // Den här datorn, men inte ett av de två namnen. Så når provet aldrig nätet, inte ens när en spärr är borta.
+  const annan = ['--vard', '127.0.0.2', '--databas', 'prov', ...KONTOT];
+  const require = (vard: string) => ({ SCOUT_STUDIO_ADRESS: adress(vard).replace('verify-full', 'require') });
+  const fall: [RegExp, readonly string[], Record<string, string>][] = [
+    [/^--vard och --databas anges tillsammans/, ['--vard', '127.0.0.1', ...KONTOT], miljo],
+    [/^--vard och --databas anges tillsammans/, ['--databas', 'prov', '--filer', 'filer', ...KONTOT], miljo],
+    [/^--filer och --bilder gäller bara den egna datorn/, [...MALET, ...KONTOT, '--filer', join(tmpdir(), 'filer')], miljo],
+    [/^--filer och --bilder gäller bara den egna datorn/, [...MALET, ...KONTOT, '--bilder', tmpdir()], miljo],
+    [/^Skriv: node /, MALET, miljo],
+    [/^Kontots id har fel form/, [...MALET, '--konto', 'scout-admin'], miljo],
+    [/körs aldrig i produktionen/, [...MALET, ...KONTOT], { ...miljo, NODE_ENV: 'production' }],
+    [/SCOUT_STUDIO_ADRESS saknas/, [...MALET, ...KONTOT], {}],
+    [/^Värden i SCOUT_STUDIO_ADRESS är en annan/, ['--vard', 'localhost', '--databas', 'prov', ...KONTOT], miljo],
+    [/^Värden i SCOUT_STUDIO_ADRESS är en annan/, ['--vard', 'databas.example', '--databas', 'prov', ...KONTOT], miljo],
+    [/^Databasen i SCOUT_STUDIO_ADRESS är en annan/, ['--vard', '127.0.0.1', '--databas', 'Prov', ...KONTOT], miljo],
+    [/ska ha rollen studio/, [...MALET, ...KONTOT], { SCOUT_STUDIO_ADRESS: adress('127.0.0.1', 'migrator') }],
+    [/ska ha sslmode=verify-full/, annan, require('127.0.0.2')],
+    // Alla spärrar är passerade, men ingen databas svarar på port 1.
+    [/^Det gick inte: otillganglig/, annan, { SCOUT_STUDIO_ADRESS: adress('127.0.0.2') }],
+    [/^Det gick inte: otillganglig/, [...MALET, ...KONTOT], require('127.0.0.1')],
+  ];
+  for (const [svar, argument, varden] of fall) {
+    const { kod, ut } = kommando(argument, varden);
+    assert.equal(kod, 1, ut);
+    assert.match(ut, svar);
+  }
+});
+
+test('en databas som redan finns: svarar den ett annat namn, en annan inloggning eller utan en version läggs inget in', async (t) => {
+  const [{ pool, som }, utanFiler] = [await nyPglite(t), await tillfallig(t)];
+  await laggInFixtur(pool);
+  const namn = await databasensNamn(pool);
+  const kor = (roll: 'studio' | 'migrator' | 'webb', databas = namn) =>
+    laggInIDatabasen({ pool: som(roll), mal: { vard: 'databas.example', databas }, skapadAv: ID.konton.scout });
+  const fore = await allt(pool, utanFiler);
+  await assert.rejects(kor('studio', 'en_annan'), { name: 'Stopp', message: /^Databasen svarar att den är en annan/ });
+  // migrator äger tabellerna och hade kunnat skriva i dem.
+  for (const roll of ['migrator', 'webb'] as const) await assert.rejects(kor(roll), { kod: 'fel_roll' }, roll);
+  await pool.query(`ALTER TABLE ops.schema_migrations DISABLE TRIGGER USER; DELETE FROM ops.schema_migrations WHERE version = 66;
+    ALTER TABLE ops.schema_migrations ENABLE TRIGGER USER`);
+  await assert.rejects(kor('studio'), { kod: 'saknar_schema' });
+  assert.deepEqual(await allt(pool, utanFiler), fore);
+});
+
+test('en databas som redan finns får borden, bakgrunderna och startscenen men inga rum, och en körning till ändrar inget', async (t) => {
+  const { databas, mapp, miljo } = await riktig(t);
+  const { vard, databas: namn } = provaAdress(miljo.SCOUT_STUDIO_ADRESS);
+  // Mappen med bilder i miljön läses inte här.
+  const kor = (konto: string) => kommando(['--vard', vard, '--databas', namn, '--konto', konto], { ...miljo, SCOUT_RUMSBILDER: mapp });
+  /** Demokommandots krav på startscenen, läst som rollen webb. */
+  const scenen = () => transaktion(databas.som('webb'), async (tx) =>
+    provaScen(await lasScenunderlag(tx, STARTSCEN.sceneId, STARTSCEN.version, null), {
+      handlingar: [], tider: { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 },
+    }));
+  const filerna = async () => (await databas.admin.query('SELECT id FROM studio.assets ORDER BY id')).rows;
+  const [fore, filerFore] = [await allt(databas.admin, mapp), await filerna()];
+
+  const okant = kor('00000000-0000-4000-8000-0000000000ff');
+  assert.deepEqual([okant.kod, okant.ut.trim()], [1, 'Kontot finns inte i databasen. Inget lades in.']);
+  assert.deepEqual(await allt(databas.admin, mapp), fore);
+  await assert.rejects(scenen(), { kod: 'saknas' });
+
+  const rader = (inlagt: string, inlagd: string) => [
+    `Mål: värd ${vard}, databas ${namn}, roll studio`,
+    ...BORDEN.map((bord) => `Bordet ${bord.namn}: ${inlagt}`), `Skon: ${inlagd}`, `Slasken: ${inlagd}`,
+    ...FASTA.map((bakgrund) => `Bakgrunden ${bakgrund.namn}: ${inlagd}`), `Scenen ${STARTSCEN.namn}: ${inlagd}`,
+  ];
+  const forst = kor(ID.konton.scout);
+  assert.deepEqual([forst.kod, forst.ut.trim().split(/\r?\n/)], [0, rader('inlagt', 'inlagd')]);
+  const { godkand, brister } = await scenen();
+  assert.deepEqual([godkand, brister], [true, []]);
+  assert.deepEqual(await filerna(), filerFore, 'ingen fil är registrerad');
+  assert.deepEqual(await readdir(mapp), ['ca.crt'], 'ingen fil är skriven');
+
+  const efter = await allt(databas.admin, mapp);
+  const igen = kor(ID.konton.scout);
+  assert.deepEqual([igen.kod, igen.ut.trim().split(/\r?\n/)], [0, rader('fanns redan', 'fanns redan')]);
+  assert.deepEqual(await allt(databas.admin, mapp), efter);
 });

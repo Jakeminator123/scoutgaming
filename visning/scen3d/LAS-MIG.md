@@ -63,7 +63,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **`huvud`** skapar det som visar filmen, och körs två gånger. `videohuvud()` är det vanliga. Ett huvud laddar i förväg medan det andra visar. Båda delar det som hämtas. Har en hämtning inte svarat på 10 s börjar en till när filmen behövs igen, och den som svarar först gäller.
 - **`kort(led, ruta)`** svarar med korten för rutan, och de ritas i samma bild som filmen. Skicka samma objekt när inget har ändrats, annars räknas skuggan om för varje ruta. Kortet i handen är filmens, så utelämna det medan hon håller i det.
 - **Filmen ligger över korten**, så att handen täcker dem.
-- **Bytet** går efter filmens egen ruta, aldrig efter klockan. Nästa film ställs fram 0,75 s före skarven. Tidigare gav hack i mätningen, så ändra inte det utan att mäta igen.
+- **Bytet** går efter filmens egen ruta, aldrig efter klockan. Nästa film ställs fram 0,75 s före skarven, och senast vid ledets sista ruta. Tidigare gav hack i mätningen, så ändra inte det utan att mäta igen.
 - **En film som faller bort stoppar aldrig rundan.** Går den inte att läsa, saknar den grönt eller kommer ingen ny ruta på 3 s, står den senaste bilden kvar. Har ingen bild visats än syns ingen film förrän nästa led börjar. Klockan räknar ledets rutor och korten läggs ändå. Inget fel kastas.
 - **Det gröna** mäts en gång per film med `matGront`, i rutan där den ställs fram. Ingen färg står i koden.
 - **`stall`** stannar på en ruta. **`stang`** släpper filmerna, men korten ligger kvar.

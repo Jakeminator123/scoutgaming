@@ -1119,29 +1119,32 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
   /**
    * Allt en spelare behöver för att börja om efter ett avbrott. Bara läsning: ett bord som ingen har öppnat visas som
    * tomt utan att öppnas. client utelämnar andra som är med utan plats.
+   *
+   * Insatserna, platserna och pengarna kommer ur ett och samma underlag. Läs aldrig något av dem för sig här: sparas en
+   * insats däremellan visar läget de gamla insatserna och det nya saldot.
    */
   async function snapshot(
     bordId: string, spelarId: string | null, { client = false }: { client?: boolean } = {},
   ): Promise<(Omit<Bordslage, 'me'> & { me: Bordslage['me'] | null }) | null> {
     const { read } = store;
-    const rad = await read.room(bordId);
+    const underlag = await read.lagesunderlag(bordId, spelarId);
+    if (!underlag) return null;
+    const { rad, medlemmar, konto } = underlag;
     const r = bordet(rad);
-    if (!rad || (!r && spelarId === null)) return null;
+    if (!r && spelarId === null) return null;
     const { limits, chips, ...ovrigt } = regler(await read.version(bordId, r?.configVersion));
     const { leadMs: _led, cardMs: _kort, ...tal } = ovrigt;
     const settings = { ...tal, limits: { ...limits }, chips: [...chips] };
-    const konto = async (p: string) => ({ ...(await read.funds(p)), pausedUntil: await read.pausedUntil(p) });
     if (!r) {
       const p = spelarId!;
       return {
         contract: TABLE_CONTRACT, roomId: bordId, version: rad.version, configVersion: settings.configVersion, windowId: 'unopened', phase: 'bets',
         roundId: null, turnSeq: 0, owners: Array<null>(7).fill(null), seatGen: Array<number>(7).fill(0), bets: tommaInsatser(), deadline: null,
         actionDeadline: null, plan: null, round: null, shoe: null, presentationVer: rad.presentationVer, players: [], serverNow: nu(),
-        me: { id: p, seats: [], memberGen: 0, active: false, ...(await konto(p)), insuranceDue: false, lastSettlement: null }, unopened: true, settings,
+        me: { id: p, seats: [], memberGen: 0, active: false, ...konto!, insuranceDue: false, lastSettlement: null }, unopened: true, settings,
       };
     }
     const { turnSeq, round, shoe } = vyn(r);
-    const medlemmar = await read.members(bordId);
     const serverNow = nu();
     const players: Bordslage['players'][number][] = [];
     for (const { actorId: id, active } of medlemmar) {
@@ -1155,7 +1158,7 @@ export function skapaKoordinator({ store, clock: nu, random, absentMs = 120_000,
       const medlem = medlemmar.find(({ actorId }) => actorId === spelarId);
       const senast = r.lastSettlement[spelarId];
       me = {
-        id: spelarId, seats: platserFor(r, spelarId), memberGen: medlem?.memberGen ?? 0, active: medlem?.active ?? false, ...(await konto(spelarId)),
+        id: spelarId, seats: platserFor(r, spelarId), memberGen: medlem?.memberGen ?? 0, active: medlem?.active ?? false, ...konto!,
         insuranceDue: r.roundPhase === 'insurance' && utanSvar(r).includes(spelarId),
         // Bara spelarens egen rad. En rad som sparades före dealerns kort ger en tom lista.
         lastSettlement: senast

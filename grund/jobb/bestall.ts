@@ -16,6 +16,7 @@ const NEJ: Readonly<Record<string, JobbFelKod>> = {
   jobs_after_job_id_fkey: 'saknas',
   job_person_follows_dealer: 'fel_person',
   order_person_follows_dealer: 'fel_person',
+  only_active_person: 'person_raderas',
 };
 
 /**
@@ -57,7 +58,8 @@ export type Bestallningsval = {
  * annan_bestallning. Avtrycket bär aldrig noteringen: det kan inte tömmas, och ett namn går att gissa ur det.
  *
  * Beviset ska gälla dealerns person. Mappen läser aldrig dealern: databasen prövar det när raden skrivs, och fel eller
- * glömd person ger fel_person. Inget sparas då. Raden går inte att rätta efteråt.
+ * glömd person ger fel_person. Inget sparas då. Raden går inte att rätta efteråt. Raderas personen, eller är den raderad,
+ * blir det person_raderas, också för en nyckel som redan har en beställning.
  */
 export async function bestall(tx: Tx, val: Bestallningsval): Promise<{ bestallning: Bestallning; ny: boolean }> {
   const { nyckel, dealerId, metod, person, skapadAv, nu } = val;

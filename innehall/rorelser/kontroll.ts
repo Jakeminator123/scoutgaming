@@ -141,12 +141,16 @@ function provaRutor(rutor: readonly unknown[]): readonly string[] {
 
 const nara = (a: readonly number[], b: readonly number[], hogst: number): boolean => Math.hypot(...a.map((x, i) => x - b[i]!)) <= hogst;
 
-/** Kortet ligger som i landningen, från den rutan till slutet eller tills nästa kort ur skon tar över. */
-function provaKortet(rutor: readonly Ruta[], landning: number): readonly string[] {
-  const lagt = rutor[landning]!.card;
+/**
+ * Kortet ligger som i landningen, från den rutan till slutet eller tills nästa kort ur skon tar över. Ett kort som spåret
+ * säger inte syns räknas som borta, och en sådan ruta hoppas över.
+ */
+function provaKortet(rutor: readonly Ruta[], landning: number, synligt?: readonly boolean[]): readonly string[] {
+  const syns = (n: number): boolean => synligt?.[n] !== false;
+  const lagt = syns(landning) ? rutor[landning]!.card : null;
   if (!lagt) return ['Rörelsen: inget kort finns i landningens ruta.'];
   for (const [n, { card }] of rutor.entries()) {
-    if (n <= landning) continue;
+    if (n <= landning || !syns(n)) continue;
     if (!card) return [`Ruta ${n}: kortet saknas efter landningen.`];
     if (!nara(card.c, lagt.c, NASTA_KORT)) return [];
     if (!nara(card.c, lagt.c, STILLA) || !nara(card.l, lagt.l, LIKA_VRIDET) || !nara(card.n, lagt.n, LIKA_VRIDET)) {
@@ -187,7 +191,7 @@ function provaSamband({ plats, hand: handen, kort, riktning, bilderPerSekund, la
   if (kort !== null && plats !== null && handbyte === null && leavesShoe !== undefined && leavesShoe < landning) {
     brister.push('Rörelsen: en hel giv till en plats kräver handbytets ruta.');
   }
-  if (kort !== null) return [...brister, ...provaKortet(frames, landning)];
+  if (kort !== null) return [...brister, ...provaKortet(frames, landning, synligt)];
   if (riktning !== null) return [...brister, ...provaMarkern(frames, landning, riktning)];
   return [...brister, 'Rörelsen: en landning kräver ett kort eller en riktning.'];
 }

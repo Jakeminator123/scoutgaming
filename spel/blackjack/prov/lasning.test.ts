@@ -38,7 +38,7 @@ const kommer = (bord: Provbord): Promise<readonly Klockhandelse[]> => bord.koord
 test('utan spelare, eller vid ett bord som inte finns, är ett oöppnat läge null utan fler läsningar', async () => {
   const { lager } = nyttBord();
   const koordinator = skapaKoordinator({
-    store: baraLasning(lager, { version: forbjudet, funds: forbjudet, available: forbjudet, pausedUntil: forbjudet, members: forbjudet }),
+    store: baraLasning(lager, { room: forbjudet, version: forbjudet, funds: forbjudet, available: forbjudet, pausedUntil: forbjudet, members: forbjudet }),
     clock: forbjudet, random: INGEN_SLUMP,
   });
   assert.equal(await koordinator.snapshot(BORD, null), null);
@@ -125,6 +125,51 @@ test('valutan visas bara för spelaren själv: vid ett oöppnat bord, vid bordet
   assert.ok(annan.players.length > 0 && annan.players.every((spelare) => !Object.hasOwn(spelare, 'currency')));
   const omstartad = skapaKoordinator({ store: baraLasning(bord.lager), clock: () => bord.tid, random: INGEN_SLUMP });
   assert.equal(((await omstartad.snapshot(BORD, ett)) as typeof annan).me.currency, 'SEK');
+});
+
+/** Samma lager, där något sparas efter varje läsning: den som frågar en gång till ser ett senare ögonblick. */
+function medSparat(lager: Bordslager, spara: () => Promise<unknown>) {
+  const lasta: string[] = [];
+  const efter = (namn: string, las: (...arg: never[]) => Promise<unknown>) => async (...arg: never[]): Promise<unknown> => {
+    const svar = await las(...arg);
+    lasta.push(namn);
+    await spara();
+    return svar;
+  };
+  const read = Object.fromEntries(Object.entries(lager.read).map(([namn, las]) => [namn, efter(namn, las)])) as unknown as Bordslager['read'];
+  return { lager: { ...lager, read }, lasta };
+}
+
+test('ett läge bär insatserna, platserna och spelarens pengar ur samma ögonblick, också när bordet ändras under hela läsningen', async () => {
+  const insatser = ({ bets }: Awaited<ReturnType<Provbord['lage']>>): number => bets.reduce((n, { main, pp, tp }) => n + main + pp + tp, 0);
+  const fall: Record<string, (bord: Provbord) => () => Promise<unknown>> = {
+    insatser: (bord) => () => bord.satsa(ett, 0, 500),
+    // Släpper insatsen, och platsen är kvar.
+    paus: (bord) => async () => (await bord.lager.read.pausedUntil(ett)) ?? bord.skicka(ett, 'pause'),
+    // Släpper både insatsen och platsen.
+    lamnar: (bord) => async () => (await bord.lage()).me.active && lamna(bord, ett),
+  };
+  for (const [namn, spara] of Object.entries(fall)) {
+    const bord = nyttBord();
+    await bord.anslut(ett, [0]);
+    await bord.anslut(tva, [1]);
+    await bord.satsa(ett, 0, 1000);
+    const fore = await bord.lage();
+    const { lager, lasta } = medSparat(bord.lager, spara(bord));
+    const lasare = skapaKoordinator({ store: lager, clock: () => bord.tid, random: INGEN_SLUMP });
+    for (let nr = 0; nr < 3; nr++) {
+      lasta.length = 0;
+      const lage = (await lasare.snapshot(BORD, ett)) as typeof fore;
+      if (nr === 0) assert.deepEqual({ ...lage, players: null }, { ...fore, players: null }, `${namn}: läget före det som sparades under läsningen`);
+      assert.equal(lage.me.available + insatser(lage), 100_000, `${namn}: insatserna och saldot hör ihop`);
+      assert.equal(lage.me.seats.length > 0, lage.me.active, `${namn}: platserna och medlemskapet hör ihop`);
+      if (lage.me.pausedUntil !== null) assert.equal(insatser(lage), 0, `${namn}: pausen och de släppta insatserna hör ihop`);
+      assert.deepEqual(lasta.filter((en) => en !== 'presence'), ['lagesunderlag', 'version'], `${namn}: inget läses om, hur ofta bordet än ändras`);
+    }
+    const efter = await bord.lage();
+    assert.notEqual(efter.version, fore.version, `${namn}: bordet ändrades under läsningen`);
+    assert.equal(efter.me.available + insatser(efter), 100_000);
+  }
 });
 
 // Platserna och medlemskapet: medlemskapet hänger inte på den sista tomma platsen -----------------------------------
@@ -272,20 +317,20 @@ test('läsningen faller efter att kommandot är sparat: anropet faller, pengarna
   await bord.anslut(ett, [0]);
   await bord.satsa(ett, 0, 1000);
   const falt = { windowId: (await bord.lage()).windowId }, id = { commandId: kommandoId(81_001) };
-  const { runLocked, read } = bord.lager, lasRad = read.room;
+  const { runLocked, read } = bord.lager, lasUnderlag = read.lagesunderlag;
   let sparat = false;
   bord.lager.runLocked = (async (...arg: Parameters<typeof runLocked>) => {
     const svar = await runLocked(...arg);
     sparat = true;
     return svar;
   }) as typeof runLocked;
-  read.room = async (bordId) => {
+  read.lagesunderlag = async (bordId, spelarId) => {
     if (sparat) throw new Error('läsningen föll');
-    return lasRad(bordId);
+    return lasUnderlag(bordId, spelarId);
   };
   await assert.rejects(bord.skicka(ett, 'ready', falt, id), /läsningen föll/);
   Object.assign(bord.lager, { runLocked });
-  read.room = lasRad;
+  read.lagesunderlag = lasUnderlag;
   assert.equal(bord.kontroll.balance(ett), 99_000);
   assert.equal(bord.kontroll.rundor().length, 1);
   const fore = await bord.helaLagret();

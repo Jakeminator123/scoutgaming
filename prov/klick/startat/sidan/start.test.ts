@@ -510,6 +510,11 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
   await sida.getByText('Länken är kopierad.').waitFor();
   const lank = await sida.evaluate<string>('navigator.clipboard.readText()');
   assert.equal(lank, sida.url());
+  // Utan urklipp står länken i ett fält i stället. Omladdningen efteråt ger tillbaka urklippet.
+  await sida.evaluate("Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })");
+  await sida.keyboard.press('Enter');
+  await sida.getByText('Det gick inte att kopiera länken.').waitFor();
+  assert.equal(await sida.getByRole('textbox', { name: 'Kopiera länken härifrån' }).inputValue(), lank);
 
   await sida.reload();
   await vantaPaScenen(sida, bakgrund!);

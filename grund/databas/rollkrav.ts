@@ -1,4 +1,4 @@
-// Tjänstens frågor vid start utöver kravSchema: är jag inloggad som rätt roll, och vad är klockan i databasen?
+// Tjänstens frågor vid start utöver kravSchema: är jag inloggad som rätt roll, vad är klockan i databasen, och vilken är den?
 import { Lagringsfel } from './fel.ts';
 import type { Fragare, Roll } from './typer.ts';
 
@@ -19,4 +19,10 @@ export async function kravRoll(fragare: Fragare, roll: Roll): Promise<void> {
 export async function databasensTid(fragare: Fragare): Promise<Date> {
   const { rows } = await fragare.query<{ nu: Date }>('SELECT clock_timestamp() AS nu');
   return rows[0]!.nu;
+}
+
+/** Databasens eget svar på vad den heter. För ett kommando som prövar att adressen ledde till den databas som någon angav. */
+export async function databasensNamn(fragare: Fragare): Promise<string> {
+  const { rows } = await fragare.query<{ namn: string }>('SELECT current_database()::text AS namn');
+  return rows[0]!.namn;
 }
