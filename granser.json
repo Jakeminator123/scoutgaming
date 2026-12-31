@@ -188,10 +188,7 @@
   },
   "vantar": [
     "innehall/filmklipp/lagring.ts",
-    "innehall/rorelser/lagring.ts",
-    "innehall/rorelsescheman/kontroll.ts",
-    "innehall/rorelsescheman/lagring.ts",
-    "innehall/rorelsescheman/prov"
+    "innehall/rorelser/lagring.ts"
   ],
   "json_i_innehall": [
     "innehall/*/package.json",

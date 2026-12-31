@@ -86,7 +86,7 @@ test('startinnehållets scen går att lägga ut, med sitt eget bord och med ett 
          (SELECT count(*) FROM studio.backgrounds) AS bakgrunder, (SELECT count(*) FROM studio.scene_versions) AS scener,
          (SELECT count(*) FROM studio.assets) AS filer`)).rows;
   const fore = await antal();
-  assert.deepEqual(kor().filter((rad) => !/: (?:fanns redan$|saknas, )/.test(rad)), [], 'den andra körningen lägger inte in något');
+  assert.deepEqual(kor().filter((rad) => !/: (?:fanns redan$|saknas, |väntar, )/.test(rad)), [], 'den andra körningen lägger inte in något');
   assert.deepEqual(await antal(), fore);
 
   // Utan tilldelning går den inte att använda.

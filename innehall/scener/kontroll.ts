@@ -4,6 +4,8 @@
 import type { Scenprov, Tider } from '@scout/grund-publicering';
 import { filadress, provaBakgrundsvisning } from '@scout/innehall-bakgrunder/kontroll';
 import { arPost, id, provaBord, provaPost, provaTillbehor, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { saknas } from '@scout/innehall-rorelsescheman/kontroll';
 import type { Dealerslag, Dockrorelse, Scenunderlag } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
@@ -104,23 +106,47 @@ export function scenbrister(underlag: Scenunderlag): readonly string[] {
   ];
 }
 
+/** Uppgiften i ord, till exempel "ge kort 5 till plats 2". Hand 1 sägs inte: den har varje plats. */
+function iOrd({ handling, mal: { plats, hand = 1, kort, riktning } }: Uppgift): string {
+  const vad = handling.replaceAll('-', ' ');
+  const handen = hand > 1 ? [`hand ${hand}`] : [];
+  if (handling === 'ge-kort' && kort) return [`${vad} ${kort} till ${plats ? `plats ${plats}` : 'dealern'}`, ...handen].join(', ');
+  return [vad, ...(plats ? [`plats ${plats}`] : []), ...handen, ...(kort ? [`kort ${kort}`] : []), ...(riktning ? [riktning] : [])].join(', ');
+}
+
+/**
+ * Luckorna i det som dockan kan spela, en mening per handling. Handlingen prövas mot varje plats och kort som den har i
+ * underlagets uppgifter. Har den inga räcker en rörelse med namnet.
+ */
+function tackningsbrister(docka: Scenunderlag['docka'], handlingar: readonly string[]): readonly string[] {
+  const klara = docka?.rorelser.filter(({ lage }) => lage === 'klar') ?? [];
+  return [...new Set(handlingar)].flatMap((handling) => {
+    const ska = docka?.uppgifter.filter((uppgift) => uppgift.handling === handling) ?? [];
+    if (ska.length === 0) return klara.some((rorelse) => rorelse.handling === handling) ? [] : [`Dockan saknar en rörelse: ${iOrd({ handling, mal: {} })}.`];
+    const [forst, ...fler] = saknas(klara, ska);
+    if (!forst) return [];
+    return [fler.length === 0 ? `Dockan saknar en rörelse: ${iOrd(forst)}.` : `Dockan saknar ${fler.length + 1} rörelser: ${iOrd(forst)}, och ${fler.length} till.`];
+  });
+}
+
 /**
  * Får scenen läggas ut? Svaret är beviset som publiceraVersion tar, och bristerna. Slaget och formerna kommer ur underlaget,
  * aldrig ur en begäran. En version som har fått en nyare nekas, så att den som väntade på dealerns lås väljer om.
  *
- * `krav.handlingar` är det som dockan måste kunna. En stillbild har inga rörelser, så där läses det inte. `krav.tider` läses
- * inte än: det kommer med täckningen per plats och hand.
+ * `krav.handlingar` är det som dockan måste kunna, till varje plats och kort. En stillbild har inga rörelser, så där läses det
+ * inte. En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas.
+ *
+ * `krav.tider` läses inte. En yta prövar scenen som rollen webb, och den får inte läsa hur många rutor en rörelse har eller
+ * hur fort de går. Tiderna prövas i stället när schemat låses, av rollen studio.
  */
 export function provaScen(
   underlag: Scenunderlag,
   krav: { handlingar: readonly string[]; tider: Tider },
 ): Scenprov & { readonly brister: readonly string[] } {
   const { sceneId, version: sceneVersion, slag: dealer, rattighet, bordsform, valtBordsform, docka, nyare } = underlag;
-  const klara = new Set(docka?.rorelser.filter(({ lage }) => lage === 'klar').map(({ handling }) => handling));
-  const saknade = dealer === 'docka' ? [...new Set(krav.handlingar)].filter((handling) => !klara.has(handling)) : [];
   const brister = [
     ...scenbrister(underlag),
-    ...saknade.map((handling) => `Dockan saknar en rörelse: ${handling.replaceAll('-', ' ')}.`),
+    ...(dealer === 'docka' ? tackningsbrister(docka, krav.handlingar) : []),
     ...(nyare === null ? [] : ['Scenen har fått en nyare version. Välj den igen.']),
   ];
   return { sceneId, sceneVersion, godkand: brister.length === 0, rattighet, dealer, bordsform, valtBordsform, brister };

@@ -1,6 +1,7 @@
 // Gör databasens rader till scener och till bolagets val. Ren kod utan SQL: frågorna står i lagring.ts.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
   Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
 } from './format.ts';
@@ -84,7 +85,7 @@ export type Underlagsrad = Scenrad & {
   readonly vald_form: string | null;
   readonly borta: readonly (keyof typeof DELAR)[];
   readonly privata: readonly (keyof typeof DELAR)[];
-  readonly docka: Dockunderlag | null;
+  readonly docka: Omit<Dockunderlag, 'uppgifter'> | null;
   readonly nyare: number | null;
 };
 
@@ -136,8 +137,11 @@ const publikt: Filadress = ({ store, path }) => (store === 'public' ? `/${path}`
 const orden = (delar: readonly (keyof typeof DELAR)[]): readonly string[] =>
   (Object.keys(DELAR) as (keyof typeof DELAR)[]).filter((del) => delar.includes(del)).map((del) => DELAR[del]);
 
-/** En stol vars fil saknar tillbehör hade försvunnit tyst för spelaren. Här blir den en brist. */
-export function underlagUr(rad: Underlagsrad): Scenunderlag {
+/**
+ * En stol vars fil saknar tillbehör hade försvunnit tyst för spelaren. Här blir den en brist. `uppgifter` är det som varje docka
+ * ska kunna.
+ */
+export function underlagUr(rad: Underlagsrad, uppgifter: readonly Uppgift[]): Scenunderlag {
   const utkast = utkastUr(rad, publikt);
   return {
     sceneId: rad.scene_id,
@@ -149,7 +153,7 @@ export function underlagUr(rad: Underlagsrad): Scenunderlag {
     scen: rad.har_stol && rad.stol === null ? { ...utkast, stol: undefined } : utkast,
     raderade: orden(rad.borta),
     privata: orden(rad.privata),
-    docka: rad.docka,
+    docka: rad.docka && { ...rad.docka, uppgifter },
     nyare: rad.nyare,
   };
 }

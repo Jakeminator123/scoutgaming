@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./format": "./format.ts"
+    "./format": "./format.ts",
+    "./blackjack/standard-1": "./blackjack/standard-1.ts",
+    "./lasbar-rad": "./lasbar-rad.ts",
+    "./kontroll": "./kontroll.ts",
+    "./lagring": "./lagring.ts"
+  },
+  "dependencies": {
+    "@scout/grund-databas": "0.0.0",
+    "@scout/innehall-bord": "0.0.0",
+    "@scout/innehall-rorelser": "0.0.0"
   }
 }
