@@ -2,7 +2,7 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { type Fil, FilFel, type Filpost, lasFil, type Slag } from '@scout/grund-filer';
 import { KontoFel } from '@scout/grund-konton';
-import { kravPerson, raderingsfoljd } from '@scout/innehall-personer/lagring';
+import { kravPerson, lasFilensPersonlage } from '@scout/innehall-personer/lagring';
 import type { Klarsvar } from '../../filrutter.ts';
 import { personfilerOppna } from '../../grind.ts';
 import { lagret, type Studiolager } from '../../lager.ts';
@@ -40,14 +40,15 @@ export async function lasUtlamnad(db: Las, id: string): Promise<Filpost> {
   });
   const { store } = fil;
   if (store !== 'blob' || !SLAPPS_UT.includes(fil.slag)) throw new FilFel('saknas');
-  await kravAktivPerson(db, fil.personId);
+  await kravFilensPerson(db, fil.id);
   return { ...fil, store };
 }
 
 /**
- * En person som raderas syns inte mer. raderingsfoljd räknar också allt som ska bort, men är den enda dörren som säger läget.
- * Ser bara filens eget märke. Personens underlag får sakna märke, så lasFilensPersonlage behövs innan något skriver det.
+ * En person som raderas syns inte mer. Läget läses med filens id, för en fil i personens underlag får sakna hennes märke. En fil
+ * som inte är någons går igenom.
  */
-export async function kravAktivPerson(db: Las, personId: string | null): Promise<void> {
-  if (personId !== null && (await raderingsfoljd(db, personId)).lage !== 'active') throw new FilFel('saknas');
+export async function kravFilensPerson(db: Las, filId: string): Promise<void> {
+  const lage = await lasFilensPersonlage(db, filId);
+  if (lage !== null && lage !== 'active') throw new FilFel('saknas');
 }

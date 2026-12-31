@@ -15,7 +15,8 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn` och `lage`. Den nyaste först, också de raderade | `studio` |
 | `lasFilensPersonlage(db, filId)` | Läget för den person som filen hör till, också när filen saknar eget märke. `null` när den inte är någons eller inte finns | `studio` |
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
-| `lamnaSamtycke`, `draTillbaka` | Sparar ett ja, eller tar tillbaka `leverantor` | `studio` |
+| `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
+| `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
 | `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person | `studio`, `dealerworker` |
 | `raderingsfoljd` | Läser vad en radering tar, med kvittot | `studio` |

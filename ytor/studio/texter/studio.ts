@@ -20,18 +20,17 @@ type Stegtext = {
 const steg: Readonly<Record<Stegid, Stegtext>> = {
   '1-input': {
     namn: 'Input',
-    rad: 'Skanna, filma eller ladda upp bilder',
-    ingress: 'Här ska du visa hur dealern ser ut.',
+    rad: 'Lägg till en person och läs texten',
+    ingress: 'Här börjar en dealer. Ska den likna en verklig person måste personen säga ja först.',
     delar: [
-      { namn: 'Skanna huvudet', rad: 'Bäst resultat', tips: ['Sätt dig i jämnt ljus.', 'Håll telefonen i ögonhöjd.', 'Vrid huvudet sakta åt båda hållen.'] },
-      { namn: 'Ladda upp film', rad: 'En kort film räcker', tips: ['Filma hela överkroppen.', 'Visa båda händerna.', 'Titta in i kameran och vrid sedan på huvudet.'] },
-      { namn: 'Ladda upp bilder', rad: 'Minst fem bilder', tips: ['Ta en bild rakt framifrån.', 'Ta två bilder från varje sida.', 'Ta en bild på händerna.'] },
+      { namn: 'Personer', rad: 'Ett kort för varje person, som säger vad som saknas.' },
+      { namn: 'Ny dealer', rad: 'Fyra sätt att börja.' },
     ],
-    gor: 'Du väljer ett av de tre sätten och följer några korta råd.',
-    lamnar: 'En skanning, en film eller bilder på en och samma person.',
-    ut: 'Underlaget till dockan i steg 2.',
-    knapp: 'Lämna in',
-    byggs: 'Kommer senare i bygget: att lämna in underlaget (etapp 6).',
+    gor: 'Du lägger till en person, och personen läser texten och säger ja.',
+    lamnar: 'Personens namn och samtycke.',
+    ut: 'En person som har sagt ja.',
+    knapp: 'Ny person',
+    byggs: 'Kommer senare i bygget: att ta emot underlaget till dockan (etapp 6).',
   },
   '2-docka': {
     namn: 'Docka',
