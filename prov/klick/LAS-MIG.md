@@ -358,7 +358,7 @@ Startar allt som `start.ts` och lägger ut ett riktigt spelbord hos Scout och et
 |---|---|---|
 | `scout-prov` | Scout. Lägger ut *Demobordet* hos Scout | Nytt vid varje start, skrivs ut |
 | `bolag-prov@provbolaget.test` | Administratör. Lägger ut *Provbordet* hos Provbolaget | Nytt vid varje start, skrivs ut |
-| `provspelare` | Spelare hos Scout, så att kontot går hos båda. Har bara startkrediten | Det du skriver in, minst 12 tecken |
+| `provspelare` | Spelare hos Scout, så att kontot går hos båda. Har bara startkrediten. Är namnet redan en spelare hos ett annat bolag stannar kommandot, och kontot lämnas orört | Det du skriver in, minst 12 tecken |
 
 - **Skillnaden mot `--med-spel`:** den flaggan fyller lobbyn med fixturen och påhittade gränser. Här kommer talen ur `provaRegler` och scenen ur `provaScen`, och spelen har bord som spelservern kan öppna.
 - **Kommandot går att köra om** mot samma databas. Det som finns lämnas orört, också ett spel som är pausat, omdöpt eller borttaget. Bara när scenen, talen eller tiderna är nya får spelet en ny version, en gång. Går de sedan tillbaka till något som redan har lagts ut ligger den senaste versionen kvar, och kommandot säger att spelet visar en senare version än demots. Samma sak när bolaget har lagt ut en egen.
