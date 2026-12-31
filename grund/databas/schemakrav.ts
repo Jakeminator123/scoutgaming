@@ -38,6 +38,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
 
   // ==== Etapp 6: raderingens spärr (066) ====
   66: '2172a119fe33262d46c390973d208d59c9b1b518c4b91e8cf4ea94d3140ba144',
+
+  // ==== Etapp 6: dealerns filslag (067) ====
+  67: 'd07d833f976491c4f0eaeadc134bd2a4a2527cd53ef32bbe709bee9afae3c4c1',
 };
 
 const lista = (nummer: readonly number[]): string => nummer.map((ett) => String(ett).padStart(3, '0')).join(', ');

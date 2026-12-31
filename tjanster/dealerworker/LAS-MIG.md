@@ -15,7 +15,7 @@ Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det so
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
-| `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, och en låst stillbildsscen |
+| `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer och en låst stillbildsscen |
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na och `rad.ts` raderna som skrivs ut |
 | `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
 | `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
@@ -43,6 +43,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 - **Namnet i kön hör till mappen, inte till processen.** Det slumpas första gången och ligger på disken. Tas `DEALERWORKER_MAPP` bort får arbetaren ett nytt namn, och ingen kan längre svara för den gamlas rader.
 - **En sökväg lämnar aldrig jobbets mapp.** En jobbkod får sina platser genom `mapp.plats(namn)` och bygger aldrig en egen.
 - **Det fillagret hämtar ligger i jobbets mapp** och töms med den. En jobbkod använder bara den `privat` som den får, aldrig ett eget lager.
+- **Ingen jobbkod får ta bort en fil ur lagret,** utom koden för `radera-person`. Bara den har `privat.taBort`, i typen `Raderingslager` och när den kör. En annan typ får aldrig samma undantag.
 - **När koden har svarat eller fallit är försöket slut.** Då bryts `avbryt`, och `privat` och `mapp.plats` nekar allt nytt. Mappen töms först när de anrop till `privat` som redan pågår har slutat.
 - **Ett svar från databasen får dröja högst 18 s.** Sedan byts anslutningen ut, och slingan gör som efter andra fel i databasen.
 - **Ett stopp lämnar tillbaka jobbet** utan att försöket räknas. En krasch räknas, annars snurrar den för alltid.
@@ -53,8 +54,8 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 ## Lägga till en jobbkod
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
-2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs.
+2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `radera-person` anropar `erase_person` i `las`, eftersom jobbet måste pågå då, och kastar om svaret inte är klart. `avbryt` är redan brutet när de körs.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
@@ -96,6 +97,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Svaret är en rad per sak:** *inlagd*, *fanns redan* eller *saknas* med skälet. Ett rum som saknas är inget fel, och resten läggs in.
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
 - **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
+- **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast utan docka, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
 - Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInUtanFiler`, eller i `laggInStartinnehall` om det har filer.
@@ -107,7 +109,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
 ```
 
-- **Läggs in:** borden, skon, slasken, de fasta bakgrunderna och startscenen, i en transaktion. Faller något läggs inget in.
+- **Läggs in:** borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in.
 - **Läggs inte in:** rummen och deras bilder. Raderna skulle peka på filer som inte finns där. `--filer` och `--bilder` nekas.
 - **Målet anges två gånger.** `--vard` och `--databas` ska vara exakt de i adressen, och databasen ska själv svara samma namn och rollen `studio`. Annars blir det nej innan något skrivs. Målet är den första raden i svaret.
 - En värd som inte är den egna datorn kräver `sslmode=verify-full`.

@@ -24,6 +24,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "@scout/grund-spelbord": "0.0.0",
-    "@scout/spel-blackjack-klient": "0.0.0"
+    "@scout/spel-blackjack-klient": "0.0.0",
+    "@scout/innehall-scener": "0.0.0"
   }
 }

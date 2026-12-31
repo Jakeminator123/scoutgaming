@@ -77,6 +77,10 @@ const inom = (tal: number, minst: number, mest: number): number => Math.min(mest
 const gronhet = (r: number, g: number, b: number): number => g - Math.max(r, b);
 const ljus = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+/** Säger om två gröna färger har samma ton, hur ljusa de än är. `i` och `j` är platserna för deras röda tal. */
+const sammaTon = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number): boolean =>
+  Math.abs(a[i]! / a[i + 1]! - b[j]! / b[j + 1]!) <= TON && Math.abs(a[i + 2]! / a[i + 1]! - b[j + 2]! / b[j + 1]!) <= TON;
+
 /** Rutans ljus mot tagningens, utan bruset. */
 function utanLjusbrus(kvot: number): number {
   const skillnad = kvot - 1;
@@ -88,6 +92,20 @@ function provaStorlek({ bredd, hojd }: Storlek): void {
 }
 function provaRuta(ruta: Uint8Array, { bredd, hojd }: Storlek): void {
   if (ruta.length !== bredd * hojd * 3) throw new Error('Rutan har inte samma storlek som bilden.');
+}
+
+/**
+ * Fälten i skärmens egen ton, som är den ton där det finns mest grönt. Skugga och ljusfall ändrar inte tonen, så ett fält i en
+ * annan ton är till exempel ett plagg, även när det täcker fältet hela tagningen och når bildens kant.
+ */
+function iSkarmensTon(farger: Float64Array, styrka: Float64Array, kanda: readonly number[]): Set<number> {
+  let [skarmen, mest]: [readonly number[], number] = [[], 0];
+  for (const falt of kanda) {
+    const lika = kanda.filter((q) => sammaTon(farger, q * 3, farger, falt * 3));
+    const gront = lika.reduce((summa, q) => summa + styrka[q]!, 0);
+    if (gront > mest) [skarmen, mest] = [lika, gront];
+  }
+  return new Set(skarmen);
 }
 
 /**
@@ -211,8 +229,7 @@ export function skapaGronmatning(bild: Storlek): { lagg(ruta: Uint8Array): void;
       if (storstaAndel < MINSTA_ANDEL || matta.length === 0) return null;
       const lagst = SVAGT_FALT * matta[matta.length >> 1]!;
       const ut = farger.slice();
-      const kanda = new Set<number>();
-      for (const [falt, styrka] of bast.entries()) if (styrka >= lagst) kanda.add(falt);
+      const kanda = iSkarmensTon(farger, bast, [...bast.keys()].filter((falt) => bast[falt]! >= lagst));
       for (const falt of stillaSkugga(bast, kanda, kolumner)) kanda.delete(falt);
       // Ett fält utan färg får snittet av de kända intill, varv för varv utåt.
       while (kanda.size < antal) {
@@ -390,10 +407,7 @@ export function skapaFrilaggning(gront: RentGront, bild: Storlek, del: Bilddel =
     }
   };
 
-  const skarmensTon = (ruta: Uint8Array, i: number): boolean => {
-    const [g, rentG] = [ruta[i + 1]!, rent[i + 1]!];
-    return Math.abs(ruta[i]! / g - rent[i]! / rentG) <= TON && Math.abs(ruta[i + 2]! / g - rent[i + 2]! / rentG) <= TON;
-  };
+  const skarmensTon = (ruta: Uint8Array, i: number): boolean => sammaTon(ruta, i, rent, i);
 
   /** Hur ljus rutan är mot det rena gröna. Kameran kan ändra ljuset mitt i en tagning, och det är ingen skugga. */
   let ljuset = 1;

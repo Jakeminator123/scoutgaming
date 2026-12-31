@@ -19,9 +19,9 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 - **Bara samma arbete ges tillbaka.** Har jobbet på målet en annan payload, en annan person eller ett annat jobb före sig (`efter`) blir det `pagar_redan`. Två olika listor på samma docka väntar alltså på varandra. Den som köar två steg utan beställning får `pagar_redan` när det förra steg ett är slut men steg två står kvar.
 - **I samma beställning jämförs bara payloaden**, och en annan payload blir `annan_bestallning`. Personen jämförs inte: den prövades när jobbet köades, och dealern kan ha fått sin efteråt. Inte heller `efter`: beställningens första steg ges också tillbaka. Ett sent klick med ett bevis för en annan person får alltså beställningens jobb.
 - **Målet** är det som jobbet ändrar, till exempel `dealer/<id>/3`: id:n, avtryck, tal på högst nio siffror utan inledande nolla och ord ur `MALORD`, med `/` eller `:` emellan men aldrig båda. Ingen kan ändra ett mål i efterhand. Målen jämförs som text: med `/` och med `:` är det två mål, så en jobbtyp ska alltid skriva sitt mål på samma sätt.
-- **Rör jobbet en dealer ska raderingen hitta det.** Det gör den genom jobbets person, beställningens dealer eller ett id i målet. Ett jobb utan beställning ska därför ha dealerns id i målet. Databasen prövar inte det, och inte heller att beviset är dealerns person när beställningen saknas.
+- **Rör jobbet en dealer ska raderingen hitta det.** Det gör den genom jobbets person, beställningens dealer eller ett id i målet. Saknar jobbet både beställning och bevis ska målet därför ha `dealer` eller `person` följt av ett id, annars nekar `koa` med `felformad` och fältet `mal`. Databasen prövar inte det, och inte heller att beviset är dealerns person när beställningen saknas. Ha därför dealerns id i målet också när jobbet har ett bevis.
 - **Beviset ska gälla dealerns person.** Databasen prövar det när beställningen och dess jobb skrivs. Fel eller glömd person ger `fel_person`, och inget sparas.
-- **En person som raderas eller är raderad** får ingen ny beställning och inget nytt jobb: `person_raderas`, och inget sparas. Det gäller också ett sent klick med en nyckel som redan har en beställning. Bara jobbet `radera-person` går in.
+- **En person som raderas eller är raderad** får ingen ny beställning, och inget nytt jobb med bevis eller beställning: `person_raderas`, och inget sparas. Det gäller också ett sent klick med en nyckel som redan har en beställning. Bara jobbet `radera-person` går in. **Ett jobb som bara har dealern i målet nekas inte**, för databasen läser inte målet. Raderingen hittar det och väntar in det, och ett nytt tryck på Radera ber det sluta.
 - **Ett begärt avbrott är slutgiltigt.** `klart` nekar då med `avbrutet`, och resultatets rader rullas tillbaka. Undantaget är ett jobb vars köp är skickat: det är betalt, så `livstecken` svarar `kvar`, resultatet sparas och `avbrutet` nekas.
 - **Ett betalt jobb köas aldrig om.** Betalt är en typ med `betald`, en typ som koden inte känner, eller ett jobb med en köprad. `vanta` på ett sådant ger `felformad`.
 - **Lås först, läs köpet sedan, i två frågor.** En sats som väntar på jobbets rad ser köpen som de var före väntan. Det gäller också en `UPDATE` med `RETURNING`. Låset hålls i en transaktion, därför tar `vanta` en pool och inte en `Las`.
@@ -43,6 +43,8 @@ await transaktion(pool, async (tx) => {
   // 2. Skriv resultatets rader. Faller något rullas också klart tillbaka.
 });
 ```
+
+Undantaget är jobbet `radera-person`. `erase_person` kräver att jobbet pågår, så den anropas först och `klart` sist, i samma transaktion. Är något kvar sparas inte jobbet som klart.
 
 Ett nytt försök börjar utan framsteg och felkod. `klart` tar inte emot något framsteg, så det sista steget skickas med `livstecken` före `klart`.
 

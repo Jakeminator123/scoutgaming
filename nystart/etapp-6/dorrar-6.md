@@ -9,7 +9,7 @@
 - **79 PR:er: 44 som syns och 35 förarbeten, omkring 49 600 rader med prov** (skattat), och omkring 8 350 rader flyttad Python (mätt) med högst 3 001 rader prov. Målbildens tal är 17 900 (skattat där).
 - **Minsta version som är ett helt stopp: 32 PR:er och 22 200 rader** (räknat på skattningar). Då går en docka från fil till utlagt spel utan kod, kartan överlever ett nytt rörelsepaket, och en person går att radera helt. **Den innehåller inte allt ägaren har bett om:** beställa, variant och bygga en dealer byggs direkt efter (avsnitt 5).
 - **18 PR:er, omkring 9 700 rader, får börja nu** utan något ur etapp 4 eller 5 (räknat). Två av dem syns för ägaren och går först: 6.8-1 (byggs) och 6.7-0 (inne).
-- **Kritiken:** 47 fynd är prövade. Svaret på vart och ett står i [slut-6.json](slut-6.json). Det är ett kvitto, så talen där är de som gällde före ledarens avgöranden.
+- **Kritiken:** 47 fynd är prövade. Svaret på vart och ett står i ett kvitto som finns i historiken. Talen där är de som gällde före ledarens avgöranden.
 
 **Så läses det.** *Läst* är öppnat av mig på `main` (7aa5d8329) eller i planerna. *Antaget* är inte prövat. Tal är *mätta*, *räknade* eller *skattade*. Inget är kört. Den här filen går före de fyra planerna där de skiljer sig.
 
@@ -56,8 +56,8 @@
 | `innehall-scener/kontroll` | `provaScen` | 6.1-2 | Stillbild inne (5.1 PR 3a). Docka i 5a |
 | `innehall-scener/lagring` | `skapaScen`, `sparaUtkast`, `lasScenposter`, `sattScenlage`, `sparaScenversion` | 6.1-1, 6.1-2 | 6.1-1 och 6.1-2. En enkel `skapaScen` (id, namn och vem som skapade) är inne sedan 5.1 PR 3a |
 | `innehall-bord`, `-bakgrunder` | Lagringen: läsa och spara en rad | 6.1-1, 6.1-5 | Inne (5.1 PR 3a) |
-| `innehall-personer/lagring` | `taDealerlas(tx, dealerId, 'ensamt' \| 'delat')` | 6.1-2, 6.2-1 till 5, 6.3-2 | **Beställt**, 5.1 PR 5a |
-| `innehall-personer/lagring` | `skapaPerson`, `lamnaSamtycke`, `draTillbaka`, `kravPerson`, `raderingsfoljd`, `borjaRadera`, `knytPerson`, `taPersonlas` | 6.3-1, 6.3-2, 6.3-3, 6.3-F5, 6.4-2, 6.7-4, 6.8-2 | 6.3-F3 |
+| `innehall-personer/lagring` | `taDealerlas(tx, dealerId, 'ensamt' \| 'delat')` | 6.1-2, 6.2-1 till 5, 6.3-2 | **Inne** (#1465), bruten ur 5.1 PR 5a och 6.3-F3 |
+| `innehall-personer/lagring` | `skapaPerson`, `lamnaSamtycke`, `draTillbaka`, `kravPerson`, `raderingsfoljd`, `borjaRadera`, `knytPerson`, `taPersonlas` | 6.3-1, 6.3-2, 6.3-3, 6.3-F5, 6.4-2, 6.7-4, 6.8-2 | 6.3-F3. `taPersonlas` är inne (#1465) |
 | `innehall-dockor/lagring` | `skapaDealer`, med en ägare som alltid är Scout | 6.3-3, 6.3-5, 6.7-1 | **Beställt**, 5.1 PR 5a |
 | `innehall-dockor/lagring` | Godkänn en version med tre kontroller | 6.3-4, 6.7-2 | 6.3-4 |
 | `innehall-dockor/lagring` | `sattDealerlage`: ta ur listan, ta tillbaka, radera | 6.7-10 | 6.7-10 |
@@ -96,7 +96,7 @@ Den får aldrig nå konton, bolag, plånbok, publicering, spelbord eller spel, i
 | `grund-filer` | `taBort`, `kvarAttRadera`, `markeraRaderad`, `sistaTillstandForPerson`, `foraldralosa` | 6.3-2, 6.3-F4 (städningen i slingan) | 6.3-F2 |
 | `innehall-personer/lagring` | `korRadering(tx, { personId, jobbId })`, enda anropet av `studio.erase_person`. SQL får bara ligga i `lagring.ts` (läst) | 6.3-2 | 6.3-F3, på funktionen i 6.3-F1 |
 | `innehall-personer/lagring` | `kravPerson`, när jobbet startar och före varje sparad fil | 6.3-3 och framåt | 6.3-F3 |
-| `innehall-personer/lagring` | `taDealerlas` | 6.3-3, 6.4-1, 6.7-1 | **Beställt**, 5.1 PR 5a |
+| `innehall-personer/lagring` | `taDealerlas` | 6.3-3, 6.4-1, 6.7-1 | **Inne** (#1465) |
 | `innehall-rigg/kontroll` | `kontrolleraLeder`, `kontrolleraHud` | 6.3-3, 6.7-1 | Inne |
 | `innehall/rigg/baka.ts` | Baka en rörelse på en docka | 6.3-3, 6.4-1, 6.6-2 | Inne (5.1 F10, #1389) |
 | `innehall/dockor/latt.ts` | De två lätta varianterna | 6.3-3, 6.7-1 | Inne (5.1 F10, #1389) |
@@ -161,7 +161,7 @@ Planen för 5.1 är [plan-5-1.md](../etapp-5/plan-5-1.md), och för 5.0 [plan-5-
 
 ### Ledarens avgöranden (30 december)
 
-Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i [slut-6.json](slut-6.json).
+Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i kvittot, som finns i historiken.
 
 | # | Sak | Avgörande |
 |---:|---|---|
