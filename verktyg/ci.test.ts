@@ -2,12 +2,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { LANGSTA_TID as AVBILDENS_LANGSTA_TID } from './avbild.ts';
-import { hittaProv, langstaTid } from './prov.ts';
+import { ALLTID, JOBB, lasRepot, valjJobb } from './ciplan.ts';
+import { lasImporter } from './granser.ts';
+import { hittaProv, langstaTid, valjDel } from './prov.ts';
 
 const MAPP = join(import.meta.dirname, '../.github/workflows');
+const REPOT = join(import.meta.dirname, '..').replaceAll('\\', '/');
 // Kommentarer på egen rad tas bort, så att de varken uppfyller eller bryter en regel.
 const las = (fil: string) => readFileSync(join(MAPP, fil), 'utf8').replaceAll('\r\n', '\n').replace(/^ *#.*\n/gm, '');
 
@@ -38,25 +41,18 @@ const PAKET = lasJson<{ scripts: Record<string, string>; allowScripts: Record<st
 
 const HAMTA_VERSIONER = "      - name: Hämta PR:ens filversioner\n        if: github.event_name == 'pull_request'\n        shell: bash\n";
 const UTAN_INLOGGNING = '          persist-credentials: false';
-/** Början på varje tungt jobb: två commits, så att bara-dokument.ts kan läsa vad PR:en ändrar. */
-const TVA_COMMITS = /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 2\n {10}persist-credentials: false$/;
+const HAMTA = /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/;
+/** Bara planen hämtar föräldrarna också: skillnaden mot den första är ändringen. */
+const HAMTA_TVA = /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 2\n {10}persist-credentials: false$/;
 const NODE = /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/;
-/** Genvägen för en PR som bara ändrar dokument. Utan den i precis den här formen räknas steget inte som ett provsteg. */
-const GENVAG = 'node verktyg/bara-dokument.ts || ';
-/** De tunga jobben och det de kör. Delarna av samma kommando ska tillsammans ta varje fil en gång. */
-const DATABASJOBB = ['databas-1', 'databas-2', 'databas-3', 'databas-4'];
-const TUNGA: Record<string, string> = {
-  ...Object.fromEntries(DATABASJOBB.map((id, i) => [id, `node prov/databas/kor.ts --del ${i + 1}/${DATABASJOBB.length}`])),
-  'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
-  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/4',
-  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
-  'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',
-  'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/4',
-  'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
-  // Bygger och startar spelserverns avbild. Docker finns på maskinen, så jobbet installerar inget.
-  spelserver: 'node verktyg/avbild.ts',
-};
-/** Program som ett tungt jobb installerar före proven, ordagrant. Versionen är låst, och bara Ubuntus egna källor läses. */
+/** Så börjar varje jobb som planen väljer: det väntar på planen och startar bara om det står i svaret. */
+const efterPlanen = (id: string, minuter: number): string =>
+  `  ${id}:\n    needs: plan\n    if: contains(fromJSON(needs.plan.outputs.jobb), '${id}')\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${minuter}\n    steps:\n`;
+/** Steget som kör jobbets prov. Databasjobben får mapparna ur planen, och tomt betyder alla. */
+const provsteget = (id: string): string => id.startsWith('databas-')
+  ? `      - name: Kör proven som ändringen berör\n        env:\n          MAPPAR: \${{ needs.plan.outputs.databasmappar }}\n        run: ${JOBB[id]} $MAPPAR`
+  : `      - run: ${JOBB[id]}`;
+/** Program som ett jobb installerar före proven, ordagrant. Versionen är låst, och bara Ubuntus egna källor läses. */
 const INSTALLERAR: Record<string, string> = {
   'klick-film': `      - name: Installera FFmpeg
         run: |
@@ -71,9 +67,16 @@ test('de två obligatoriska checknamnen finns på exakt ett jobb var', () => {
   assert.match(VAKT, /^ {4}name: Foreign branch guard$/m);
 });
 
-test('CI körs på varje PR, på push till main och för hand, och vakten på varje PR', () => {
-  assert.equal(block(CI, 'on'), '  pull_request:\n    types: [opened, synchronize, reopened, edited]\n  push:\n    branches: [main]\n  workflow_dispatch:\n');
+// Med edited hade en ändrad PR-text provat samma commit en gång till, och avbrutit körningen som pågår.
+test('CI körs på varje commit i en PR, på push till main och för hand, och vakten på varje PR', () => {
+  assert.equal(block(CI, 'on'), '  pull_request:\n    types: [opened, synchronize, reopened]\n  push:\n    branches: [main]\n  workflow_dispatch:\n');
   assert.equal(block(VAKT, 'on'), '  pull_request_target:\n');
+});
+
+// En delad grupp för main hade strukit den väntande körningen när nästa merge kommer, och den mergen blev aldrig provad.
+test('en ny push avbryter bara samma PR:s gamla körning, och varje annan körning har en egen grupp', () => {
+  assert.equal(block(CI, 'concurrency'), "  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n");
+  assert.equal(block(VAKT, 'concurrency'), '\n');
 });
 
 test('slutjobbet körs alltid och beror på alla andra jobb', () => {
@@ -81,18 +84,67 @@ test('slutjobbet körs alltid och beror på alla andra jobb', () => {
   assert.match(text, /^ {4}if: always\(\)$/m);
   const beror = /^ {4}needs: \[(.+)\]$/m.exec(text)?.[1]?.split(', ') ?? [];
   assert.deepEqual(beror.sort(), jobben(CI).map(([namn]) => namn).filter((namn) => namn !== id).sort());
-  assert.match(text, /^ {10}JOBB: \$\{\{ toJSON\(needs\) \}\}$/m);
+  assert.match(text, /^ {8}env:\n {10}JOBB: \$\{\{ toJSON\(needs\) \}\}\n {10}BAS: \$\{\{ github\.base_ref \}\}\n {8}shell: node \{0\}$/m);
 });
 
-test('slutjobbet godkänner bara om alla jobb lyckades', () => {
-  const skript = skripten(slutjobb[0]?.[1] ?? '')[0]?.replace(/^\|/, '') ?? '';
-  const kor = (jobb: Record<string, string>) => {
-    const JOBB = JSON.stringify(Object.fromEntries(Object.entries(jobb).map(([namn, result]) => [namn, { result, outputs: {} }])));
-    return spawnSync(process.execPath, ['-e', skript], { env: { ...process.env, JOBB } }).status;
-  };
-  assert.equal(kor({ kod: 'success', bygg: 'success' }), 0);
-  for (const utfall of ['failure', 'cancelled', 'skipped', '']) assert.equal(kor({ kod: 'success', bygg: utfall }), 1, utfall);
-  assert.equal(kor({}), 1);
+type Utfall = { result: string; outputs: Record<string, string> };
+/** Slutjobbets slutkod. behovs är planens svar som text, och utfall är det som inte är success. */
+const slutkoden = (behovs: string | undefined, utfall: Record<string, string> = {}, bas = 'main'): number | null => {
+  const [id, text] = slutjobb[0] ?? assert.fail('Jobbet CI saknas.');
+  const jobb: Record<string, Utfall> = Object.fromEntries(jobben(CI).filter(([namn]) => namn !== id).map(([namn]) => [namn, { result: utfall[namn] ?? 'success', outputs: {} }]));
+  if (behovs !== undefined) jobb['plan']!.outputs = { jobb: behovs, databasmappar: '' };
+  return spawnSync(process.execPath, ['-e', skripten(text)[0]?.replace(/^\|/, '') ?? ''], { env: { ...process.env, JOBB: JSON.stringify(jobb), BAS: bas } }).status;
+};
+const ALLA = JSON.stringify([ALLTID, ...Object.keys(JOBB)]);
+
+test('slutjobbet godkänner när alla jobb lyckades, och när bara de som planen inte har med hoppades över', () => {
+  assert.equal(slutkoden(ALLA), 0);
+  assert.equal(slutkoden(ALLA, {}, ''), 0);
+  assert.equal(slutkoden(JSON.stringify([ALLTID]), Object.fromEntries(Object.keys(JOBB).map((id) => [id, 'skipped']))), 0);
+  assert.equal(slutkoden(JSON.stringify([ALLTID, 'bygg']), { 'klick-film': 'skipped', spelserver: 'skipped' }), 0);
+});
+
+test('slutjobbet fäller ett jobb som inte lyckades, också ett överhoppat som planen har med', () => {
+  for (const id of [ALLTID, ...Object.keys(JOBB)]) {
+    for (const utfall of ['failure', 'cancelled', 'skipped', '']) assert.equal(slutkoden(ALLA, { [id]: utfall }), 1, `${id}: ${utfall}`);
+  }
+  // Ett jobb som inte behövdes men som ändå kördes och föll, eller avbröts, är inte överhoppat.
+  for (const utfall of ['failure', 'cancelled', '']) assert.equal(slutkoden(JSON.stringify([ALLTID]), { bygg: utfall }), 1, utfall);
+});
+
+test('slutjobbet fäller en plan som föll, som hoppades över eller som inte går att läsa', () => {
+  const overhoppade = Object.fromEntries(Object.keys(JOBB).map((id) => [id, 'skipped']));
+  for (const utfall of ['failure', 'cancelled', 'skipped', '']) assert.equal(slutkoden(ALLA, { ...overhoppade, plan: utfall }), 1, utfall);
+  for (const svar of [undefined, '', 'null', '{}', '"kod"', '[]', '["bygg"]', '["kod","okänt-jobb"]', '["kod"', '["kod",1]']) {
+    assert.equal(slutkoden(svar, overhoppade), 1, svar);
+    assert.equal(slutkoden(svar), 1, svar);
+  }
+});
+
+// Checken sitter på committen. Byter PR:en bas till main efteråt står den kvar, fast proven aldrig har körts mot main.
+test('slutjobbet blir aldrig grönt för en PR mot en annan gren än main', () => {
+  for (const bas of ['jakob/kod', 'Main', 'main2']) assert.equal(slutkoden(ALLA, {}, bas), 1, bas);
+});
+
+// Planen avgör vad som inte körs. Stegen och svaren jämförs därför ordagrant.
+test('jobbet plan hämtar två commits, kör ciplan.ts utan npm ci och lämnar sina två svar vidare', () => {
+  const plan = jobben(CI).find(([id]) => id === 'plan')?.[1] ?? assert.fail('Jobbet plan saknas.');
+  assert.equal(plan.split(/^ {6}- /m)[0], "  plan:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    outputs:\n      jobb: ${{ steps.plan.outputs.jobb }}\n      databasmappar: ${{ steps.plan.outputs.databasmappar }}\n    steps:\n");
+  const [hamta, node, ...resten] = stegen('plan');
+  assert.match(hamta ?? '', HAMTA_TVA);
+  assert.match(node ?? '', NODE);
+  assert.deepEqual(resten, ['      - id: plan\n        run: node verktyg/ciplan.ts']);
+});
+
+test('planen, jobben och deras villkor hör ihop: varje jobb utom plan, kod och slutjobbet väljs av planen', () => {
+  const utanPlan = ['plan', ALLTID, slutjobb[0]?.[0]];
+  assert.deepEqual(jobben(CI).map(([id]) => id).filter((id) => !utanPlan.includes(id)).sort(), Object.keys(JOBB).sort());
+  for (const [id, text] of jobben(CI)) {
+    const villkor = [...text.matchAll(/^ {4}(?:needs|if): .*$/gm)].map(([rad]) => rad.trim());
+    if (id in JOBB) assert.deepEqual(villkor, ['needs: plan', `if: contains(fromJSON(needs.plan.outputs.jobb), '${id}')`], id);
+    // Jobbet kod får aldrig ett villkor: det prövar dokumenten, gränserna och planen själv.
+    else if (id !== slutjobb[0]?.[0]) assert.deepEqual(villkor, [], id);
+  }
 });
 
 // Stegen jämförs ordagrant. Ett if, ett eget skal eller en miljövariabel på ett steg skulle annars kunna stänga av det.
@@ -100,44 +152,36 @@ test('jobbet kod har hela historiken och kör alla kontroller', () => {
   const [hamta, versioner, node, ...kontroller] = stegen('kod');
   assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false$/);
   assert.ok(versioner?.startsWith(`${HAMTA_VERSIONER}        run: |\n`));
-  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
+  assert.match(node ?? '', NODE);
   assert.deepEqual(kontroller, ['npm ci', 'npm run typer', 'npm run lint', 'npm run granser', 'npm run form', 'npm run prov'].map((k) => `      - run: ${k}`));
 });
 
 test('jobbet bygg bygger allt och frågar den buntade realtidskanalen', () => {
+  assert.equal(jobben(CI).find(([id]) => id === 'bygg')?.[1].split(/^ {6}/m)[0], efterPlanen('bygg', 10));
   const [hamta, node, ...resten] = stegen('bygg');
-  assert.match(hamta ?? '', /^ {6}- uses: actions\/checkout@.*\n {8}with:\n {10}persist-credentials: false$/);
-  assert.match(node ?? '', /^ {6}- uses: actions\/setup-node@.*\n {8}with:\n {10}node-version-file: package\.json$/);
-  assert.deepEqual(resten.slice(0, 2), ['      - run: npm ci', '      - run: npm run bygg']);
+  assert.match(hamta ?? '', HAMTA);
+  assert.match(node ?? '', NODE);
+  assert.deepEqual(resten.slice(0, 2), ['      - run: npm ci', provsteget('bygg')]);
   assert.equal(resten.length, 3);
   assert.match(resten[2] ?? '', /^ {6}- name: [^\n]+\n {8}env:\n {10}PORT: '3210'\n {8}run: \|\n {10}node tjanster\/realtidskanal\/dist\/start\.js &\n {10}curl --fail [^&|;]*"http:\/\/127\.0\.0\.1:\$PORT\/shared-room\/halsa" \| grep -F '"lever":true'$/);
 });
 
-// Stegen jämförs ordagrant också här. Ett jobb som saknas i listan fäller provet av slutjobbet längre ned.
-for (const [id, kommando] of Object.entries(TUNGA)) {
-  test(`jobbet ${id} kör sina prov bakom genvägen för dokument, och inget annat`, () => {
+// Stegen jämförs ordagrant också här. Jobbet bygg har ett steg till, och prövas ovan.
+for (const id of Object.keys(JOBB).filter((namn) => namn !== 'bygg')) {
+  test(`jobbet ${id} kör sina prov när planen säger det, och inget annat`, () => {
     const jobb = jobben(CI).find(([namn]) => namn === id)?.[1] ?? assert.fail(`Jobbet ${id} saknas.`);
-    const minuter = id.startsWith('klick-') ? 5 : 10;
-    assert.equal(jobb.split(/^ {6}/m)[0], `  ${id}:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${minuter}\n    steps:\n`);
+    assert.equal(jobb.split(/^ {6}/m)[0], efterPlanen(id, id.startsWith('klick-') ? 5 : 10));
     const [hamta, node, ...resten] = stegen(id);
-    assert.match(hamta ?? '', TVA_COMMITS);
+    assert.match(hamta ?? '', HAMTA);
     assert.match(node ?? '', NODE);
-    assert.deepEqual(resten, ['      - run: npm ci', ...(INSTALLERAR[id] ? [INSTALLERAR[id]] : []), `      - run: ${GENVAG}${kommando}`]);
+    assert.deepEqual(resten, ['      - run: npm ci', ...(INSTALLERAR[id] ? [INSTALLERAR[id]] : []), provsteget(id)]);
   });
 }
-
-test('de tunga jobben är precis de som står i listan, och bara de har genvägen', () => {
-  const medGenvag = jobben(CI).filter(([, text]) => text.includes('bara-dokument')).map(([id]) => id);
-  assert.deepEqual(medGenvag.sort(), Object.keys(TUNGA).sort());
-  assert.equal(CI.match(/bara-dokument/g)?.length, medGenvag.length);
-  // Jobbet kod prövar dokumenten själva (form, repo och commitprovet), så det har aldrig genvägen.
-  assert.ok(!medGenvag.includes('kod') && !medGenvag.includes('bygg'));
-});
 
 // Delarna väljs med plats modulo antal i en sorterad lista. Finns varje del 1 till n precis en gång körs varje fil en gång.
 test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () => {
   const perKommando = new Map<string, string[]>();
-  for (const kommando of Object.values(TUNGA)) {
+  for (const kommando of Object.values(JOBB)) {
     const [, grund, del] = /^(.+?)(?: --del (\d+\/\d+))?$/.exec(kommando) ?? [];
     perKommando.set(grund ?? '', [...(perKommando.get(grund ?? '') ?? []), del ?? 'hel']);
   }
@@ -145,14 +189,14 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
     if (delar.includes('hel')) assert.deepEqual(delar, ['hel'], grund);
     else assert.deepEqual(delar.toSorted(), delar.map((_, i) => `${i + 1}/${delar.length}`), grund);
   }
-  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan']);
+  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
 test('körarens längsta tid är kortare än taket för jobbet som kör den, med en minut åt hämtningen och npm ci', () => {
   let antal = 0;
   for (const [id, jobb] of jobben(CI)) {
-    const medMapp = /^ {6}- run: node verktyg\/bara-dokument\.ts \|\| node verktyg\/prov\.ts \S+(?: --del \d\/\d)?$/m.test(jobb);
+    const medMapp = /^ {6}- run: node verktyg\/prov\.ts \S+(?: --del \d\/\d)?$/m.test(jobb);
     if (!medMapp && !/^ {6}- run: npm run prov$/m.test(jobb)) continue;
     antal += 1;
     const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
@@ -168,7 +212,7 @@ test('körarens längsta tid är kortare än taket för jobbet som kör den, med
 // Skriptet säger självt vilket steg som hängde. Avbryter GitHub jobbet först står det ingenstans.
 test('jobbet spelserver kör skriptet för avbilden, och skriptets längsta tid är kortare än jobbets tak', () => {
   const jobb = jobben(CI).find(([namn]) => namn === 'spelserver')?.[1] ?? assert.fail('Jobbet spelserver saknas.');
-  assert.equal(TUNGA['spelserver'], 'node verktyg/avbild.ts');
+  assert.equal(JOBB['spelserver'], 'node verktyg/avbild.ts');
   assert.equal(jobb.match(/avbild\.ts/g)?.length, 1);
   // Docker finns på maskinen. Ett steg som installerar eller loggar in hade stått här.
   assert.doesNotMatch(jobb, /\b(?:docker|apt-get|login|registry)\b/);
@@ -181,13 +225,97 @@ const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan', 'prov/kl
 
 // Jobbet kod hoppar över hela startat/, så en fil utanför jobbens mappar hade aldrig körts i CI.
 test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
-  const { filer } = hittaProv(join(import.meta.dirname, '..').replaceAll('\\', '/'), 'prov/klick/startat');
+  const { filer } = hittaProv(REPOT, 'prov/klick/startat');
   assert.ok(filer.length > 0);
-  for (const mapp of KLICK) assert.ok(Object.values(TUNGA).some((kommando) => kommando.startsWith(`node verktyg/prov.ts ${mapp}`)), mapp);
+  for (const mapp of KLICK) assert.ok(Object.values(JOBB).some((kommando) => kommando.startsWith(`node verktyg/prov.ts ${mapp}`)), mapp);
   for (const fil of filer) {
     const kors = KLICK.filter((mapp) => fil.startsWith(`${mapp}/`));
     assert.equal(kors.length, 1, `${fil} körs av ${kors.length} jobb. Lägg den i ${KLICK.join(' eller ')}.`);
   }
+});
+
+/** Sant när filen, själv eller genom sina hjälpfiler, hämtar programmet som bygger webben och studion och startar allt. */
+function startarAllt(fil: string, sedda = new Set<string>()): boolean {
+  if (fil === 'prov/klick/start.ts') return true;
+  if (sedda.has(fil)) return false;
+  sedda.add(fil);
+  return lasImporter(readFileSync(join(import.meta.dirname, '..', fil), 'utf8')).importer
+    .some(({ mal, typ }) => !typ && mal?.startsWith('.') && mal.endsWith('.ts') && startarAllt(posix.join(posix.dirname(fil), mal), sedda));
+}
+
+/** Provfilerna som startar allt, per klickjobb. */
+const STARTAR_ALLT = Object.entries(JOBB).flatMap(([id, kommando]) => {
+  const [, mapp, del] = /^node verktyg\/prov\.ts (\S+)(?: --del (\S+))?$/.exec(kommando) ?? [];
+  if (mapp === undefined) return [];
+  const { filer } = hittaProv(REPOT, mapp);
+  const startar = (del === undefined ? filer : (valjDel(filer, del) ?? [])).filter((fil) => startarAllt(fil));
+  return startar.length > 0 ? [{ id, startar }] : [];
+});
+
+// En sådan fil tar omkring halva jobbets tid. En ny fil i mappen flyttar de andra till nya delar, och då syns en krock bara här.
+test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
+  for (const { id, startar } of STARTAR_ALLT) {
+    assert.equal(startar.length, 1, `${id} kör ${startar.join(' och ')}. Byt namn på en av dem, så att de står bredvid varandra i bokstavsordning.`);
+  }
+  // Hittas inte de två som finns i dag prövar provet ingenting.
+  assert.ok(STARTAR_ALLT.length >= 2);
+});
+
+// Skydden: varje fil för sig, i det riktiga repot. Jobben som startar allt letas upp utan planens hjälp.
+const SKYDDAT: { mapp: string; varfor: string; spelservern: boolean }[] = [
+  { mapp: 'grund/planbok', varfor: 'pengar', spelservern: true },
+  { mapp: 'grund/spelbord', varfor: 'pengar och utfall', spelservern: true },
+  { mapp: 'grund/slump', varfor: 'utfall', spelservern: true },
+  { mapp: 'spel/blackjack', varfor: 'utfall', spelservern: true },
+  { mapp: 'tjanster/spelserver', varfor: 'pengar och utfall', spelservern: true },
+  { mapp: 'grund/konton', varfor: 'behörighet', spelservern: true },
+  { mapp: 'grund/bolag', varfor: 'behörighet', spelservern: true },
+  { mapp: 'grund/ingress', varfor: 'behörighet', spelservern: true },
+  { mapp: 'grund/databas', varfor: 'databasens filer, roller och rättigheter', spelservern: true },
+  { mapp: 'grund/publicering', varfor: 'utlagda versioner', spelservern: true },
+  { mapp: 'spel/blackjack/klient', varfor: 'det spelaren ser av utfallet', spelservern: false },
+];
+const repot = lasRepot(REPOT);
+const DATABASJOBB = Object.keys(JOBB).filter((id) => id.startsWith('databas-'));
+
+for (const { mapp, varfor, spelservern } of SKYDDAT) {
+  test(`en ändring i ${mapp} (${varfor}) ger alltid databasjobben och proven som startar allt`, () => {
+    const filer = (repot.filerI.get(mapp) ?? []).filter((fil) => !/\.test\.ts$|\/prov\//.test(fil));
+    assert.ok(filer.length > 0);
+    // En ny fil finns inte i koden än, och en borttagen finns inte längre.
+    for (const fil of [...filer, `${mapp}/ny.ts`]) {
+      const { jobb } = valjJobb(repot, [fil]);
+      for (const id of [ALLTID, ...DATABASJOBB, ...STARTAR_ALLT.map((del) => del.id), ...(spelservern ? ['spelserver'] : [])]) assert.ok(jobb.includes(id), `${fil}: ${id}`);
+    }
+  });
+}
+
+test('en ändring i planboken, kontona eller databasen kör proven av alla som räknar pengar eller prövar behörighet', () => {
+  for (const fil of ['grund/planbok/index.ts', 'grund/konton/index.ts', 'grund/databas/index.ts']) {
+    assert.ok(repot.finns.has(fil), fil);
+    const { databasmappar } = valjJobb(repot, [fil]);
+    for (const prov of repot.databasproven().filter((namn) => /^(?:grund\/(?:planbok|konton|spelbord|bolag)|tjanster\/spelserver|spel\/blackjack)\/prov\//.test(namn))) {
+      assert.ok(databasmappar.length === 0 || databasmappar.some((mapp) => prov.startsWith(`${mapp}/`)), `${fil}: ${prov}`);
+    }
+  }
+});
+
+test('allt som styr proven själva ger alla jobb, och det gör också ett nytt paket som ingen har skrivit in', () => {
+  const alla = [ALLTID, ...Object.keys(JOBB)];
+  for (const fil of repot.finns) {
+    if (/^(?:\.github|\.githooks|verktyg)\/.*\.(?:yml|ts)$|^[^/]+\.(?:ts|json)$|^\.dockerignore$/.test(fil) && fil !== 'granser.json') assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
+  }
+  for (const fil of ['nytt/paket/index.ts', 'grund/nytt/index.ts', '.github/actions/ny/action.yml']) assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
+});
+
+// Webben står inte här: prov/hand/historiken.test.ts läser dess historik mot en databas, så webben ger databasjobb.
+test('det som bara syns ger inga databasjobb, och planer och kvitton ger bara kod', () => {
+  for (const fil of ['visning/scen3d/index.ts', 'ytor/studio/package.json']) {
+    assert.ok(repot.finns.has(fil), fil);
+    const { jobb } = valjJobb(repot, ['nystart/PLAN.md', fil]);
+    assert.ok(jobb.length > 1 && !jobb.some((id) => id.startsWith('databas-')), `${fil}: ${jobb.join()}`);
+  }
+  assert.deepEqual(valjJobb(repot, ['nystart/PLAN.md', 'AGENTS.md', 'verktyg/LAS-MIG.md']).jobb, [ALLTID]);
 });
 
 test('npm run kontroll kör samma kontroller som jobbet kod och databasjobben, i samma ordning och utan delning', () => {
@@ -224,7 +352,9 @@ for (const { fil, text } of FLODEN) {
   });
 
   test(`${fil}: inget uttryck står direkt i ett skript, bara som en miljövariabels hela värde`, () => {
-    for (const rad of text.split('\n').filter((r) => r.includes('${{'))) assert.match(rad, /^ {10}[A-Z_]+: \$\{\{ [\w.()]+ \}\}$/);
+    // Raderna i concurrency och planens svar når aldrig ett skal. De prövas ordagrant ovan.
+    const utanfor = `${block(text, 'concurrency')}${/^ {4}outputs:\n(?: {6}.*\n)*/m.exec(text)?.[0] ?? ''}`.split('\n');
+    for (const rad of text.split('\n').filter((r) => r.includes('${{') && !utanfor.includes(r))) assert.match(rad, /^ {10}[A-Z_]+: \$\{\{ [\w.()]+ \}\}$/);
     assert.ok(skripten(text).length > 0);
     for (const skript of skripten(text)) assert.doesNotMatch(skript, /\$\{\{/);
   });
@@ -236,11 +366,11 @@ for (const { fil, text } of FLODEN) {
       assert.match(rad, /^ *[\w-]+:(?: [^{&*!|>].*)?$|^permissions: \{\}$/, rad);
     }
     const varden = (nyckel: string) => [...utanSkript.matchAll(new RegExp(`^ *${nyckel}: *(.*)$`, 'gm'))].map((traff) => traff[1]);
-    assert.deepEqual(varden('if'), fil === 'ci.yml' ? ["github.event_name == 'pull_request'", 'always()'] : []);
+    assert.deepEqual(varden('if'), fil === 'ci.yml' ? ["github.event_name == 'pull_request'", ...Object.keys(JOBB).map((id) => `contains(fromJSON(needs.plan.outputs.jobb), '${id}')`), 'always()'] : []);
     for (const skal of varden('shell')) assert.ok(skal === 'bash' || skal === 'node {0}', skal);
     for (const nyckel of ['defaults', 'container', 'strategy', 'working-directory']) assert.deepEqual(varden(nyckel), [], nyckel);
     for (const namn of [...utanSkript.matchAll(/^( *)env:\n((?:\1 {2}.*\n)*)/gm)].flatMap(([, , rader = '']) => [...rader.matchAll(/^ *(\w+):/gm)].map((t) => t[1] ?? ''))) {
-      assert.match(namn, /^(?:PORT|JOBB|REPO|AGARE|FRAN_REPO|KONTO|GREN|PUSHARE)$/);
+      assert.match(namn, /^(?:PORT|JOBB|BAS|MAPPAR|REPO|AGARE|FRAN_REPO|KONTO|GREN|PUSHARE)$/);
     }
     // Ett namn inom citattecken eller med en kommentar efter är samma namn hos GitHub men ser olika ut här.
     for (const [id, jobb] of jobben(text)) assert.match(/^ {4}name: (.+)$/m.exec(jobb)?.[1] ?? id, /^[\p{L}\d]+(?:[ -][\p{L}\d]+)*$/u);

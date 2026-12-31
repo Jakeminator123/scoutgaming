@@ -1,19 +1,12 @@
 // Prövar ett filmklipp som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt. Reglerna är de som
 // databasen har för studio.film_clips.
 import { arPost, id, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
+import { ANKARE, heltal, MAL, nagot, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp } from './format.ts';
 
 /** Så många makroblock om 16 gånger 16 punkter måste en telefon klara i en bild. Större filmer kan bli svarta där. */
 const FLEST_MAKROBLOCK = 8704;
-/** Högsta heltalet i databasens kolumner. */
-const STORST = 2_147_483_647;
 
-const heltal = (minst: number, hogst = STORST): Prov => (v) =>
-  Number.isInteger(v) && (v as number) >= minst && (v as number) <= hogst
-    ? null
-    : `ska vara ett heltal från ${minst}${hogst === STORST ? '' : ` till ${hogst}`}`;
-const nagot = (...val: readonly string[]): Prov => (v) => (val.includes(v as string) ? null : `ska vara ${val.join(' eller ')}`);
-const tomt = (prov: Prov): Prov => (v) => (v === null ? null : prov(v));
 const tal: Prov = (v) => (Number.isFinite(v) ? null : 'ska vara ett tal');
 const langd: Prov = (v) => (Number.isFinite(v) && (v as number) > 0 ? null : 'ska vara ett tal över 0');
 
@@ -21,10 +14,7 @@ const KLIPP: Falt = {
   id: ['id', id],
   dealer: ['dealerns id', id],
   handling: ['handlingen', text(80)],
-  plats: ['platsen', tomt(heltal(1, 7))],
-  hand: ['handen', tomt(heltal(1, 4))],
-  kort: ['kortets nummer', tomt(heltal(1))],
-  riktning: ['riktningen', tomt(nagot('ut', 'in'))],
+  ...MAL,
   handbyte: ['handbytets ruta', tomt(heltal(0))],
   slappruta: ['släpprutan', tomt(heltal(0))],
   metod: ['metoden', nagot('docka-filmad', 'genererad-dockfilm', 'genererad-ankarbild', 'filmad-person')],
@@ -38,8 +28,6 @@ const KLIPP: Falt = {
   rattighet: ['rättigheten', nagot('unclear', 'cleared', 'blocked')],
   granskning: ['granskningen', nagot('pending', 'approved', 'rejected')],
 };
-const ANKARE: Falt = { namn: ['namnet', text(40)], version: ['versionen', text(100)] };
-const RUTOR: Falt = { forsta: ['första rutan', heltal(0)], sista: ['sista rutan', heltal(0)] };
 const RORELSE: Falt = { ...RUTOR, id: ['id', id], version: ['versionen', heltal(1)] };
 const GJORD_UR: Falt = { klipp: ['källans id', id], satt: ['sättet', nagot('flyttat-kort', 'baklanges')] };
 const BILD: Falt = { bredd: ['bredden', heltal(1)], hojd: ['höjden', heltal(1)] };

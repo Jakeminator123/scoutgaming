@@ -1,4 +1,4 @@
-// Hjälpen till klickprovet av hela spelet i start.test.ts. Först det riktiga bordet: sidoinsatsen under Fler val, Mer och
+// Hjälpen till klickprovet av hela spelet i spelaren.test.ts. Först det riktiga bordet: sidoinsatsen under Fler val, Mer och
 // pausfrågan. Sedan delade händer och försäkring, i ramar som provet skriver på väg till sidan: en riktig giv tar minst 14,7
 // sekunder. Att servern och klienten är överens om dem prövas i prov/hand. Filen har inga egna prov. Kräver laggUtSpelen.
 import assert from 'node:assert/strict';

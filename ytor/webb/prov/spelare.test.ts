@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spelarmeny } from '../delar/spelarmeny.ts';
-import { lasSpelaren, type Spelarprov } from '../delar/spelare.ts';
+import { lasSpelaren, sprakHos, type Spelarprov } from '../delar/spelare.ts';
 import { KAKNAMN } from '../kakor.ts';
-import { finns, SIDOR } from '../sidor.ts';
+import { finns } from '../sidor.ts';
+import { VAGHUVUD } from '../texter/sprak.ts';
 import { tomMiljo } from './miljohjalp.ts';
 
-const SPELAREN = { namn: 'Provspelaren', saldo: 125_050, valuta: 'SEK' };
+const SPELAREN = { namn: 'Provspelaren', sprak: 'sv', saldo: 125_050, valuta: 'SEK' } as const;
 const med = (cookie: string) => new Headers({ cookie });
 const inloggad = med(`${KAKNAMN.player}=x`);
 const svarar = (svar: Awaited<ReturnType<Spelarprov>>): Spelarprov => async () => svar;
@@ -53,7 +54,20 @@ test('menyn har bara sidor som finns', () => {
   assert.deepEqual(spelarmeny(() => true), ['/profil', '/historik']);
   assert.deepEqual(spelarmeny((vag) => vag === '/historik'), ['/historik']);
   assert.deepEqual(spelarmeny(() => false), []);
-  // Med den riktiga sidlistan: ett val finns bara när dess rad inte längre har kommer.
-  const oppna = SIDOR.filter((rad) => !('kommer' in rad)).map((rad): string => rad.vag);
-  assert.deepEqual(spelarmeny(finns), ['/profil', '/historik'].filter((vag) => oppna.includes(vag)));
+  // Med den riktiga sidlistan: båda sidorna är byggda.
+  assert.deepEqual(spelarmeny(finns), ['/profil', '/historik']);
+});
+
+test('profilens språk går före webbläsarens, och utan profil gäller webbläsarens', () => {
+  const huvuden = (webblasarens: string, vag = '/lobby') => new Headers({ 'accept-language': webblasarens, [VAGHUVUD]: vag });
+  const inne = (sprak: 'sv' | 'en') => ({ lage: 'inne', ...SPELAREN, sprak }) as const;
+  assert.equal(sprakHos(inne('en'), huvuden('sv-SE')), 'en');
+  assert.equal(sprakHos(inne('sv'), huvuden('en-GB')), 'sv');
+  for (const lage of ['utloggad', 'fel'] as const) {
+    assert.equal(sprakHos({ lage }, huvuden('en-GB')), 'en', lage);
+    assert.equal(sprakHos({ lage }, huvuden('sv-SE')), 'sv', lage);
+    assert.equal(sprakHos({ lage }, huvuden('')), 'sv', lage);
+  }
+  // Där bara svenska finns gäller den, också för en spelare med engelska.
+  assert.equal(sprakHos(inne('en'), huvuden('en-GB', '/visning')), 'sv');
 });

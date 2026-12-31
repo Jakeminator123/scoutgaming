@@ -6,22 +6,23 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 |---|---|---|
 | `granser.ts` | Läser alla importer och jämför med `granser.json` i roten: läsriktning, paketens dörrar, vem som får läsa en enskild dörr (`dorrar`), ren kod, egen slump runt spelkärnan, tabellernas ägare, vad webbläsaren och spelservern når och vad spelarens sidor och dealerworkern aldrig når. `spelservernNar` ger filerna i spelserverns kedja, för provet av avbilden | `npm run granser` |
 | `form.ts` | Prövar det som inte är importer: att varje rutt är `skyddad()` eller `oppen()` ur `grund/konton`, också varje post i spelserverns lista `tjanster/spelserver/rutter.ts`, att bara `tjanster/spelserver/server.ts` skapar spelserverns server, att `'use server'` och Nexts `pages/` inte används, att varje sida i en yta är `skyddadSida()` eller `oppenSida()` ur ytans `sida.ts`, att ramar och felsidor inte läser `sida.ts`, `miljo.ts` eller `grund/`, att ingen kod som `sitemap.ts` eller `icon.tsx` svarar själv, att `proxy.ts` bara skickar vidare och att `middleware.ts` inte används, att varje mapp har sina delar, att det som Vercel bygger säger sin Node-version, att tjänsterna i `vercel.json` har samma `installCommand` med `--include-workspace-root` och varje tjänsts paket efter `--workspace`, och att ett paket som rotens `tsconfig.json` hoppar över har egen `tsconfig.json` och eget `typer` | `npm run form` |
-| `prov.ts` | Kör alla filer som slutar på `.test.ts`. Det är ett fel om en fil inte kör något prov, om ett prov hoppas över, om en `prov/` saknar provfil och om en fil har prov men fel filslut. Undantagen står i `FAR_HOPPAS_OVER`. Utan mapp hoppar den över paketen i `harEgenKorare`: de som använder `@scout/prov-databas` körs av `prov/databas/kor.ts`. Utan mapp körs inte heller proven i `prov/klick/startat`, eftersom de behöver Chrome eller FFmpeg. De nämns, och körs med `node verktyg/prov.ts prov/klick`, i CI av jobben `klick-bordet`, `klick-sidan` och `klick-film`. Kommandot tar högst en mapp. Hela körningen får ta 8 minuter i CI utan mapp, 4 med mapp (klickjobben, som har taket 5) och 25 på en egen dator. Ett prov i `ci.test.ts` kräver att gränsen är kortare än taket för jobbet som kör den | `npm run prov` |
-| `bara-dokument.ts` | Svarar med slutkod 0 när en PR bara ändrar filer under `nystart/`. Då kör de tunga jobben i CI inte sina prov. Allt annat, också ett fel, ger slutkod 1 | Första ledet i de tunga jobbens provsteg |
+| `prov.ts` | Kör alla filer som slutar på `.test.ts`. Det är ett fel om en fil inte kör något prov, om ett prov hoppas över, om en `prov/` saknar provfil och om en fil har prov men fel filslut. Undantagen står i `FAR_HOPPAS_OVER`. Utan mapp hoppar den över paketen i `harEgenKorare`: de som använder `@scout/prov-databas` körs av `prov/databas/kor.ts`. Utan mapp körs inte heller proven i `prov/klick/startat`, eftersom de behöver Chrome eller FFmpeg. De nämns, och körs med `node verktyg/prov.ts prov/klick`, i CI av jobben `klick-bordet`, `klick-sidan-1` till `klick-sidan-4` och `klick-film`. Kommandot tar högst en mapp. Hela körningen får ta 8 minuter i CI utan mapp, 4 med mapp (klickjobben, som har taket 5) och 25 på en egen dator. Ett prov i `ci.test.ts` kräver att gränsen är kortare än taket för jobbet som kör den | `npm run prov` |
+| `ciplan.ts` | Säger vilka jobb i CI som en ändring behöver, och vilka mappar databasjobben kör, se nedan. Listan `JOBB` är jobben och deras kommandon. Skriver ett skäl per jobb i loggen. Ett fel ger alltid alla jobb | Jobbet `plan` i CI |
 | `repo.ts` | Säger vad som får ligga i Git: högst 1 MB per fil, inga dockor, spår, medier eller andra binära filer, inga nyckelfiler, inga brutna länkar i Markdown och ingen ny JavaScript | Hooken, och `repo.test.ts` |
-| `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också. Den prövar även att `npm run kontroll` kör samma kommandon som jobbet `kod` och databasjobben, att de tunga jobben är precis de i listan `TUNGA` och att delarna av samma kommando tillsammans tar varje fil en gång, att klickjobben har taket 5 minuter, och att inget paket får köra sitt installationsskript | `npm run prov` |
+| `ci.test.ts` | Prövar att arbetsflödena har rätt checknamn, exakt de steg de ska ha, inga hemligheter och låsta versioner. Ett nytt steg i `ci.yml` läggs till här också. Den prövar även att `npm run kontroll` kör samma kommandon som jobbet `kod` och databasjobben, att planen, jobben och deras villkor hör ihop, att slutjobbet bara godkänner det som lyckades eller som planen inte har med, att skydden kring pengar, utfall och behörighet alltid ger rätt jobb, att delarna av samma kommando tillsammans tar varje fil en gång, att klickjobben har taket 5 minuter, och att inget paket får köra sitt installationsskript | `npm run prov` |
 | `grenvakt.test.ts` | Kör grenvaktens regel ur arbetsflödet med rätt gren, fel gren, fel konto, en push från ett annat konto och en kopia av repot | `npm run prov` |
 | `merga.ts` | Mergar en PR när checkarna `CI` och `Foreign branch guard` är gröna och den automatiska granskaren har granskat just den commiten utan olösta fynd. Väntar i upp till 30 minuter, och ber själv om en granskning med `@codex review` om ingen har börjat efter 45 sekunder, samtidigt som checkarna går. Det ber högst en gång per körning, och bara om ingen har bett sedan commiten pushades: en obesvarad begäran på en äldre commit räknas inte. Slutkod 0: mergad. 1: röd check, ny commit, krock eller stängd PR. 2: olösta fynd. 3: tiden tog slut | `node verktyg/merga.ts <nr> <hela commit-id:t>` |
 | `avbild.ts` | Jobbet `spelserver`: bygger spelserverns avbild och provar den, se nedan. Överst står reglerna för `tjanster/spelserver/Dockerfile`, `.dockerignore` och avbildens fillista, som `avbild.test.ts` prövar utan docker | `node verktyg/avbild.ts` i CI. Utan docker: `node verktyg/avbild.ts --utan-docker` |
 | `utrullning.ts` | Rullar ut spelservern på Render, låst till en commit på `main`. Nekar om databasen inte är klar, eller om tjänsten inte heter `spelserver` och är en `web_service`. Med `--vanta` är den klar först när spelservern svarar med commiten och `/halsa` säger `klar`. Miljön ska ha `RENDER_API_KEY`, `RENDER_ARBETSYTA_ID`, `RENDER_SPELSERVER_ID`, `SPELSERVER_ADRESS`, `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` och `SCOUT_MIGRATOR_ADRESS` | `node verktyg/utrullning.ts --tjanst spelserver --commit <sha> --produktion`, efter ägarens ja |
 
-`granser.ts`, `form.ts`, `prov.ts`, `bara-dokument.ts`, `repo.ts`, `merga.ts`, `avbild.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
+`granser.ts`, `form.ts`, `prov.ts`, `ciplan.ts`, `repo.ts`, `merga.ts`, `avbild.ts` och `utrullning.ts` har var sitt prov bredvid sig med samma namn och slutet `.test.ts`.
 
 ## Jobben i CI
 
 | Jobb | Kör | Ingår i `npm run kontroll` |
 |---|---|---|
-| `kod` | Typer, lint, gränser, form och proven | Ja |
+| `plan` | `node verktyg/ciplan.ts`: väljer bland jobben under `kod` | Nej |
+| `kod` | Typer, lint, gränser, form och proven. Körs alltid, och väntar inte på planen | Ja |
 | `bygg` | `npm run bygg`, och startar realtidskanalen | Nej |
 | `databas-1` till `databas-4` | `node prov/databas/kor.ts --del 1/4` och så vidare: var fjärde provfil i varje jobb | Ja, som en hel körning utan `--del` |
 | `klick-bordet` | Webbläsarproven av bordet och korten, i maskinens egen Chrome | Nej, det kräver Chrome på datorn |
@@ -29,10 +30,40 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 | `klick-film` | Filmproven. Installerar först FFmpeg i låst version | Nej, det kräver FFmpeg på datorn |
 | `spelserver` | `node verktyg/avbild.ts`: bygger spelserverns avbild och startar den, i maskinens egen docker | Nej, det kräver docker på datorn |
 
-Checken `CI` är grön bara när alla elva lyckas. Jobben går samtidigt, så en körning tar så lång tid som det långsammaste av dem.
+Checken `CI` är grön när `plan`, `kod` och alla jobb som planen har med lyckas. Ett överhoppat jobb godkänns bara om planen inte har med det. Jobben går samtidigt, så en körning tar så lång tid som planen och det långsammaste av dem.
 
-- **Delningen:** `--del 2/4` väljer var fjärde fil ur den sorterade listan. En ny provfil hamnar i en del av sig själv. Blir ett jobb för långsamt: lägg till en del i `ci.yml` och i `TUNGA` i `ci.test.ts`.
-- **Bara dokument:** ändrar en PR bara filer under `nystart/` körs inte proven i de nio tunga jobben. De blir gröna på några sekunder, `klick-film` efter installationen, och jobbet `kod` prövar dokumenten. Det gäller bara en PR mot `main`: på `main` och i en PR mot en annan gren körs alltid allt. Är något av klickjobben rött: se [prov/klick](../prov/klick/LAS-MIG.md).
+### Vad som körs när
+
+| Ändring | Jobb |
+|---|---|
+| Bara filer under `nystart/`, eller dokument utanför paketen som inget jobb läser | `kod` |
+| En fil i ett paket | `kod` och de jobb som når paketet |
+| `granser.json` | `kod` och de jobb vars kod namnger filen |
+| `package-lock.json`, när bara raderna för våra egna paket är ändrade | `kod` och de jobb som når de paketen |
+| Något annat utanför paketen: `verktyg/`, `.github/`, `tsconfig.json`, ett paket utifrån i låsfilen | Alla |
+| En PR mot en annan gren än `main`, eller en körning för hand | Alla |
+| `main`: en mergad PR | Samma som i PR:en, räknat mot `main` före mergen |
+| `main`: en vanlig commit, flera commits i samma push eller fler än två föräldrar | Alla |
+| Ett fel i planen | Alla |
+
+- **Så räknas det:** `ciplan.ts` börjar i jobbets provfiler och följer varje sträng som namnger en fil, en mapp eller ett paket i repot. Ett paket som nås räknas helt, med sina `dependencies` i alla led. Ett nytt paket kommer därför med av sig självt. `devDependencies` räknas bara när en fil som jobbet når namnger paketet.
+- **Det planen inte ser** är en sökväg som räknas ut när koden körs, som `join(rot, namn)`. Skriv hela sökvägen i en sträng: `'../../grund/bolag/index.ts'`. Ett prov i `ciplan.test.ts` fäller en ny fil som går upp ur sitt paket utan att säga vart.
+- **Databasproven:** berörs högst hälften av provfilerna körs bara mapparna de ligger i. Annars körs alla. Ett databasjobb utan någon fil startar inte.
+- **Skydden:** `ci.test.ts` kräver att varje fil utom proven i paketen för pengar, utfall, behörighet och databasen ger alla databasjobb och varje klickjobb som startar allt. Tillkommer ett sådant paket: lägg det i `SKYDDAT` där.
+- **Varför kördes jobbet?** Loggen för `plan` har filen som avgjorde, per jobb. Lokalt på en sammanslagning: `GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main node verktyg/ciplan.ts`.
+- **Kör allt:** starta `CI` för hand på grenen (*Run workflow*). Gör det på `main` före en utrullning av spelservern: en grön `main` säger bara att det som den senaste mergen berör är grönt.
+
+### När en körning startar
+
+- **En ny push till en PR** avbryter PR:ens gamla körning. På `main` avbryts inget: varje merge får sin egen körning, och den räknar bara sin egen ändring. Är en äldre körning på `main` röd kan felet alltså finnas kvar, fast nästa är grön.
+- **En ändrad text i PR:en** startar inget och rör inte checken.
+- **Byter PR:en basgren till `main`** är `CI` röd tills PR:en stängs och öppnas igen eller får en ny commit. En PR mot en annan gren provas helt men blir aldrig grön, eftersom den är provad ihop med den grenens kod.
+
+### Ändra jobben
+
+- **Ett nytt jobb:** lägg det i `ci.yml` med `needs: plan` och samma slags `if` som de andra, i `needs` på slutjobbet, och i `JOBB` i `ciplan.ts` med sitt kommando. Saknas något av det blir `ci.test.ts` rött. Ett nytt slags kommando behöver en rad i `starten` i `ciplan.ts`.
+- **Delningen:** `--del 2/4` väljer var fjärde fil ur den sorterade listan. En ny provfil hamnar i en del av sig själv. Blir ett jobb för långsamt: lägg till en del.
+- **Är något av klickjobben rött:** se [prov/klick](../prov/klick/LAS-MIG.md).
 
 ## Avbilden för spelservern
 

@@ -4,7 +4,7 @@ import { type Journalrad, type Journalskrivare, kravOmlast } from '@scout/grund-
 import { BolagsFel } from './fel.ts';
 import type { Handling } from './typer.ts';
 
-/** Allt som får stå i detaljerna till orden från etapp 6: ett id eller ett avtryck, ett tal, eller en kod ur en fast lista. */
+/** Allt som får stå i detaljerna till orden med ett krav: ett id eller ett avtryck, ett tal, eller en kod ur en fast lista. */
 const FALT = {
   dealerId: 'id', personId: 'id', sceneId: 'id', samtyckeId: 'id', jobbId: 'id', filId: 'id', avtryck: 'id',
   version: 'tal', sceneVersion: 'tal', antal: 'tal', krediter: 'tal',
@@ -50,7 +50,7 @@ const HANDLINGAR: Readonly<Record<Handling, true | Krav>> = {
   'game.removed': true,
   'scene.assigned': true,
   'scene.revoked': true,
-  'person.erased': true,
+  'person.erased': scouts('jobbId'),
   'scene.released': scouts('dealerId', 'version', 'antal'),
   'game.followed': { bolag: true, falt: ['sceneId', 'sceneVersion', 'version'] },
   'clip.withdrawn': scouts('dealerId', 'version'),

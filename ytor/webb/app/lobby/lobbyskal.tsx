@@ -3,6 +3,7 @@ import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import type { ReactNode } from 'react';
 import { Bordsbild } from '../../delar/bordsbild.tsx';
+import { Sidsprak } from '../../delar/sidsprak.tsx';
 import type { Huvudlage } from '../../delar/spelare.ts';
 import { Spelarhuvud } from '../../delar/spelarhuvud.tsx';
 import { Utloggning } from '../../delar/utloggning.tsx';
@@ -29,7 +30,9 @@ function Ram({ children, klar = false, egen, ...huvud }: Skalval & { klar?: bool
   const { sprak, bolag } = huvud;
   const hem = efterUtloggning(bolag, egen);
   return (
-    <div className="relative isolate flex flex-1 flex-col overflow-x-clip">
+    <div lang={sprak} className="relative isolate flex flex-1 flex-col overflow-x-clip">
+      {/* Efter layoutens, som bara vet webbläsarens språk. */}
+      <Sidsprak onskat={sprak} />
       <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-svh max-h-full overflow-hidden">
         <Bordsbild
           tryck={entre[sprak].tryck}

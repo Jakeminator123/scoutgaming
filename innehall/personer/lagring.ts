@@ -1,9 +1,21 @@
-// Låsen för en person och en dealer. Bara för servern.
+// Personen i databasen: låsen, samtycket, beviset, raderingen och knytningen. Bara för servern.
+//
+// Rollen studio kör allt utom korRadering, som är dealerworkerns. kravPerson kör båda. Ingen funktion prövar kontot: det gör
+// rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär ett namn.
 //
 // Det är samma lås som spärrarna i grund/databas/schema/062-person.sql tar, så kod och spärrar väntar på varandra. Den som
 // sparar något om personen eller dealern tar låset delat. Den som ändrar det som de andra räknar med tar det ensamt.
 // Ordningen är bolag, person, dealer. Den håller anroparen själv, annars kan två vänta på varandra.
-import { Lagringsfel, SakertFel, type Tx } from '@scout/grund-databas';
+import { innehallshash, Lagringsfel, type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
+import { begarPersonensRadering, markeraDealerfiler } from '@scout/grund-filer';
+import { lasFilerForPekare } from '@scout/grund-filer/pekare';
+import { begarAvbrott, koa, lasJobb } from '@scout/grund-jobb';
+import { type Personbevis, utfardaPersonbevis } from '@scout/grund-jobb/utfarda';
+import { PersonFel } from './fel.ts';
+import type { Personlage, Raderingsfoljd, Raderingslage, Samtycke } from './format.ts';
+import { arSamtycke, arSatt, arTextversion, renatNamn } from './kontroll.ts';
+
+export type { Raderingsfoljd, Raderingslage } from './format.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -27,4 +39,270 @@ export async function taPersonlas(tx: Tx, personId: string, lage: 'ensamt' | 'de
 /** Dealerns lås. Som `taPersonlas`, men tas sist: efter bolagets och personens. */
 export async function taDealerlas(tx: Tx, dealerId: string, lage: 'ensamt' | 'delat'): Promise<void> {
   await taLas(tx, 11, dealerId, lage);
+}
+
+// Det som alla funktioner delar -----------------------------------------------------------------------------------------
+
+/** Drivrutinens eget fel bär hela raden, också namnet. Det byts mot ett utan värden. */
+async function utanVarden<T>(arbete: Promise<T>): Promise<T> {
+  try {
+    return await arbete;
+  } catch (fel) {
+    throw fel instanceof SakertFel ? fel : saktDatabasfel(fel);
+  }
+}
+const fraga = async <R extends Rad>(db: Las, sql: string, varden: readonly unknown[]): Promise<R[]> =>
+  (await utanVarden(db.query<R>(sql, varden))).rows;
+
+/** Id:t i gemener, eftersom kön och filerna inte godtar något annat. Prövas före frågan. */
+function kravId(id: unknown, falt: string): string {
+  if (typeof id !== 'string' || !UUID.test(id)) throw new PersonFel('felformad', { falt });
+  return id.toLowerCase();
+}
+/** Sorterade och utan dubbletter: låsen tas i id-ordning. */
+const kravIdn = (idn: readonly string[], falt: string): string[] => [...new Set(idn.map((id) => kravId(id, falt)))].sort();
+
+async function lasPerson(db: Las, personId: string): Promise<{ label: string; status: Personlage }> {
+  const [person] = await fraga<{ label: string; status: Personlage }>(db, 'SELECT label, status FROM studio.persons WHERE id = $1', [personId]);
+  if (!person) throw new PersonFel('saknas');
+  return person;
+}
+/** Kräver personens lås. Annars kan raderingen börja efter svaret. */
+async function kravAktiv(tx: Tx, personId: string): Promise<{ label: string }> {
+  const person = await lasPerson(tx, personId);
+  if (person.status !== 'active') throw new PersonFel(person.status === 'erasing' ? 'person_raderas' : 'raderad');
+  return person;
+}
+
+/** Ett samtycke gäller när det är lämnat, inte är återkallat och har en bevisfil som inte är på väg bort. */
+async function kravSamtycke(tx: Tx, personId: string, kravs: readonly Samtycke[], nu: Date): Promise<void> {
+  const galler = await fraga<{ scope: string }>(
+    tx,
+    `SELECT c.scope FROM studio.person_consents c JOIN studio.assets a ON a.id = c.document_asset_id
+     WHERE c.person_id = $1 AND c.withdrawn_at IS NULL AND c.given_at <= $2 AND a.delete_requested_at IS NULL`,
+    [personId, nu],
+  );
+  if (!kravs.every((samtycke) => galler.some(({ scope }) => scope === samtycke))) throw new PersonFel('samtycke_saknas');
+}
+
+// Personen och samtycket ------------------------------------------------------------------------------------------------
+
+/**
+ * Samma id och namn en gång till ger samma person. Är id:t taget av någon med ett annat namn blir det annan_person. Slug görs
+ * av id:t, aldrig av namnet: den står kvar efter raderingen.
+ */
+export async function skapaPerson(
+  tx: Tx,
+  val: { id: string; namn: string; kontoId: string; nu: Date },
+): Promise<{ id: string; ny: boolean }> {
+  const id = kravId(val.id, 'id');
+  const kontoId = kravId(val.kontoId, 'kontoId');
+  const namn = renatNamn(val.namn);
+  if (namn === null) throw new PersonFel('felformad', { falt: 'namn' });
+  await taPersonlas(tx, id, 'delat');
+  // Skriver någon annan samma person just nu väntar satsen tills den raden är sparad eller borta.
+  const nya = await fraga(
+    tx,
+    `INSERT INTO studio.persons (id, slug, label, created_by, created_at) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (id) DO NOTHING RETURNING id`,
+    [id, `person-${id}`, namn, kontoId, val.nu],
+  );
+  if (nya.length > 0) return { id, ny: true };
+  if ((await kravAktiv(tx, id)).label !== namn) throw new PersonFel('annan_person');
+  return { id, ny: false };
+}
+
+/**
+ * Sparar ett ja. Utan bevisfil sparas det, men det gäller inte förrän ett nytt ja lämnas med filen. leverantor kräver att
+ * bygga-och-visa redan gäller. Bevisfilen är av slaget personer och bär personens märke, och är därför privat
+ * (assets_person_private). Samma ja en gång till ger samma rad.
+ */
+export async function lamnaSamtycke(
+  tx: Tx,
+  val: { personId: string; samtycke: Samtycke; textversion: string; satt: string; bevisFilId: string | null; kontoId: string; nu: Date },
+): Promise<{ samtyckeId: string }> {
+  const { samtycke, textversion, satt, nu } = val;
+  const personId = kravId(val.personId, 'personId');
+  const kontoId = kravId(val.kontoId, 'kontoId');
+  const bevisFilId = val.bevisFilId === null ? null : kravId(val.bevisFilId, 'bevisFilId');
+  if (!arSamtycke(samtycke)) throw new PersonFel('felformad', { falt: 'samtycke' });
+  if (!arTextversion(textversion)) throw new PersonFel('felformad', { falt: 'textversion' });
+  if (!arSatt(satt)) throw new PersonFel('felformad', { falt: 'satt' });
+
+  // Ensamt, så att det andra av två tryck ser det förstas rad.
+  await taPersonlas(tx, personId, 'ensamt');
+  await kravAktiv(tx, personId);
+  if (samtycke === 'leverantor') await kravSamtycke(tx, personId, ['bygga-och-visa'], nu);
+  if (bevisFilId !== null) {
+    const [fil] = await lasFilerForPekare(tx, [{ id: bevisFilId, slag: 'personer' }]);
+    if (fil?.personId !== personId) throw new PersonFel('annan_person', { falt: 'bevisFilId' });
+  }
+  const varden = [personId, samtycke, textversion, satt, bevisFilId];
+  const [finns] = await fraga<{ id: string }>(
+    tx,
+    `SELECT id FROM studio.person_consents WHERE person_id = $1 AND scope = $2 AND text_version = $3 AND how = $4
+       AND document_asset_id IS NOT DISTINCT FROM $5::uuid AND withdrawn_at IS NULL`,
+    varden,
+  );
+  if (finns) return { samtyckeId: finns.id };
+  const [nytt] = await fraga<{ id: string }>(
+    tx,
+    `INSERT INTO studio.person_consents (person_id, scope, text_version, how, document_asset_id, given_at, recorded_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [...varden, nu, kontoId],
+  );
+  return { samtyckeId: nytt!.id };
+}
+
+/** Bara leverantor går att dra tillbaka för sig. Att ta tillbaka det första är en radering. Saknas det händer inget. */
+export async function draTillbaka(tx: Tx, val: { personId: string; nu: Date }): Promise<void> {
+  const personId = kravId(val.personId, 'personId');
+  await taPersonlas(tx, personId, 'ensamt');
+  await kravAktiv(tx, personId);
+  await fraga(
+    tx,
+    "UPDATE studio.person_consents SET withdrawn_at = $2 WHERE person_id = $1 AND scope = 'leverantor' AND withdrawn_at IS NULL",
+    [personId, val.nu],
+  );
+}
+
+const KRAVS: Readonly<Record<'bygga' | 'leverantor', readonly Samtycke[]>> = {
+  bygga: ['bygga-och-visa'],
+  leverantor: ['bygga-och-visa', 'leverantor'],
+};
+
+/**
+ * Prövar personens ja och ger beviset som kön kräver. Låset hålls till transaktionens slut, så varken raderingen eller ett
+ * återkallat ja hinner emellan. Beviset gäller bara i den här transaktionen. Beviset för att radera ges bara av borjaRadera.
+ */
+export async function kravPerson(tx: Tx, val: { personId: string; andamal: 'bygga' | 'leverantor'; nu: Date }): Promise<Personbevis> {
+  const personId = kravId(val.personId, 'personId');
+  // Typen nekar radera, men värdet kan komma ur en begäran.
+  if (!Object.hasOwn(KRAVS, val.andamal)) throw new PersonFel('felformad', { falt: 'andamal' });
+  await taPersonlas(tx, personId, 'delat');
+  await kravAktiv(tx, personId);
+  await kravSamtycke(tx, personId, KRAVS[val.andamal], val.nu);
+  return utfardaPersonbevis(tx, { personId, andamal: val.andamal });
+}
+
+// Raderingen ------------------------------------------------------------------------------------------------------------
+
+const lasDealrar = async (db: Las, personId: string): Promise<string[]> =>
+  (await fraga<{ id: string }>(db, 'SELECT id FROM studio.dealers WHERE person_id = $1 ORDER BY id', [personId])).map(({ id }) => id);
+
+/** Det som försvinner eller avbryts om personen raderas nu. */
+async function lasFoljd(db: Las, personId: string, dealrar: readonly string[]): Promise<Omit<Raderingsfoljd, 'lage'>> {
+  const filer = await fraga<{ id: string }>(
+    db,
+    `SELECT f.asset_id AS id FROM studio.person_files f JOIN studio.assets a ON a.id = f.asset_id
+     WHERE f.person_id = $1 AND a.deleted_at IS NULL ORDER BY 1`,
+    [personId],
+  );
+  const jobb = (await lasJobb(db, { personId, dealerIds: dealrar })).filter(({ typ }) => typ !== 'radera-person');
+  const kvitto = innehallshash({ personId, filer: filer.map(({ id }) => id), dealrar, jobb: jobb.map(({ id }) => id).sort() });
+  return { filer: filer.length, dealrar: dealrar.length, jobb: jobb.length, kvitto };
+}
+
+/** Läser bara. Kvittot skickas sedan till borjaRadera, som nekar om något har ändrats. */
+export async function raderingsfoljd(db: Las, personId: string): Promise<Raderingsfoljd> {
+  const id = kravId(personId, 'personId');
+  const { status } = await lasPerson(db, id);
+  return { lage: status, ...(await lasFoljd(db, id, await lasDealrar(db, id))) };
+}
+
+/**
+ * Går inte att ångra. Namnet och kvittot prövas under låsen, och ett nej ändrar inget. Sedan får personen inget nytt, alla ja
+ * är återkallade, jobben ombeds sluta och raderingen är köad. spelIds är bolagens spel som ska byta namn. De prövas inte här:
+ * ett spel som aldrig har visat dealern rörs inte av erase_person.
+ *
+ * Raderas personen redan prövas bara namnet. Ett öppet jobb ges tillbaka, och är det förra slut köas ett nytt. Varje tryck ber
+ * dealrarnas andra jobb att sluta: kön kan inte neka ett som bara har dealern i målet, så ett kan ha köats efter förra trycket.
+ */
+export async function borjaRadera(
+  tx: Tx,
+  val: { personId: string; namn: string; kvitto: string; spelIds: readonly string[]; kontoId: string; nu: Date },
+): Promise<{ jobbId: string; ny: boolean }> {
+  const { nu } = val;
+  const personId = kravId(val.personId, 'personId');
+  const kontoId = kravId(val.kontoId, 'kontoId');
+  const spel = kravIdn(val.spelIds, 'spelIds');
+
+  await taPersonlas(tx, personId, 'ensamt');
+  // Listan är hel: den som ger en dealer personen tar personens lås först.
+  const dealrar = await lasDealrar(tx, personId);
+  for (const dealerId of dealrar) await taDealerlas(tx, dealerId, 'ensamt');
+
+  const { label, status } = await lasPerson(tx, personId);
+  if (status === 'erased') throw new PersonFel('raderad');
+  const namn = renatNamn(val.namn);
+  if (namn === null || namn !== renatNamn(label)) throw new PersonFel('fel_namn');
+
+  if (status === 'active') {
+    if ((await lasFoljd(tx, personId, dealrar)).kvitto !== val.kvitto) throw new PersonFel('andrad_plan');
+    await fraga(tx, "UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [personId]);
+    await fraga(tx, 'UPDATE studio.person_consents SET withdrawn_at = $2 WHERE person_id = $1 AND withdrawn_at IS NULL', [personId, nu]);
+  }
+  // Ett köpt jobb går inte att avbryta. Raderingen väntar då tills det är klart. Kön ber aldrig raderingen själv att sluta.
+  for (const { id: jobbId } of await lasJobb(tx, { personId, dealerIds: dealrar })) await begarAvbrott(tx, { jobbId, kontoId, nu });
+  const mal = `person/${personId}`;
+  const oppet = (await lasJobb(tx, { typ: 'radera-person', mal })).find(({ lage }) => lage === 'queued' || lage === 'running');
+  if (oppet) return { jobbId: oppet.id, ny: false };
+  const person = utfardaPersonbevis(tx, { personId, andamal: 'radera' });
+  const { jobb, ny } = await koa(tx, { typ: 'radera-person', payload: { spel }, bestallning: null, mal, person, efter: null, skapadAv: kontoId, nu });
+  return { jobbId: jobb.id, ny };
+}
+
+/**
+ * Ett varv av raderingen, i jobbet radera-person som jobbId säger. Pausar spelen som visar personen. Är något kvar begärs
+ * personens filer bort, och svaret säger antalen. Är inget kvar töms namnen, och den som anropar kör klart sist i samma
+ * transaktion. Efter klar går samma anrop att göra om.
+ *
+ * Tar inga lås själv: erase_person tar bolagens före personens. Ett fel med orsaken 40001 eller 40P01 betyder att hela
+ * transaktionen ska köras om.
+ */
+export async function korRadering(tx: Tx, val: { personId: string; jobbId: string }): Promise<Raderingslage> {
+  const personId = kravId(val.personId, 'personId');
+  const jobbId = kravId(val.jobbId, 'jobbId');
+  if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
+  const [lage] = await fraga<Raderingslage>(
+    tx,
+    `SELECT done AS klar, files_left AS filer, permits_left AS tillstand, purchases_left AS kop, jobs_left AS jobb, workdirs_left AS mappar
+     FROM studio.erase_person($1, $2)`,
+    [personId, jobbId],
+  );
+  if (!lage!.klar) await begarPersonensRadering(tx, { personId });
+  return lage!;
+}
+
+// Knytningen ------------------------------------------------------------------------------------------------------------
+
+/** Skriver dealerns person. innehall/dockor äger tabellen, så den som anropar skickar med skrivningen. */
+export type SkrivDealerperson = (tx: Tx, val: { dealerId: string; personId: string }) => Promise<void>;
+
+/**
+ * Rättar en dealer som fick svaret att ingen person syns: dealern och dess privata filer får personen i samma transaktion.
+ * Kräver personens ja. Dealrar som delar en fil eller en rörelse knyts i samma anrop. Glöms en av dem kommer nejet först vid
+ * commit (file_person_follows_dealer eller motion_copy_follows_dealer), och då är inget sparat. Står en av dealerns filer
+ * också i paketets rörelser nekas det direkt (file_has_one_person): den filen är allas, så raderingen hade lämnat den.
+ */
+export async function knytPerson(
+  tx: Tx,
+  val: { dealerIds: readonly string[]; personId: string; nu: Date },
+  skrivDealer: SkrivDealerperson,
+): Promise<void> {
+  const personId = kravId(val.personId, 'personId');
+  const dealerIds = kravIdn(val.dealerIds, 'dealerIds');
+  if (dealerIds.length === 0) throw new PersonFel('felformad', { falt: 'dealerIds' });
+  await kravPerson(tx, { personId, andamal: 'bygga', nu: val.nu });
+  for (const dealerId of dealerIds) await taDealerlas(tx, dealerId, 'ensamt');
+
+  const personerna = (): Promise<{ person_id: string | null }[]> =>
+    fraga(tx, 'SELECT person_id FROM studio.dealers WHERE id = ANY ($1::uuid[])', [dealerIds]);
+  const fore = await personerna();
+  if (fore.length < dealerIds.length) throw new PersonFel('saknas', { falt: 'dealerIds' });
+  if (fore.some(({ person_id }) => person_id !== null && person_id !== personId)) throw new PersonFel('annan_person', { falt: 'dealerIds' });
+  for (const dealerId of dealerIds) await utanVarden(skrivDealer(tx, { dealerId, personId }));
+  // Utan personen på dealern hade filerna fått ett märke som raderingen av dealern aldrig ser.
+  if ((await personerna()).some(({ person_id }) => person_id !== personId)) throw new PersonFel('annan_person', { falt: 'dealerIds' });
+  await markeraDealerfiler(tx, { dealerIds, personId });
 }

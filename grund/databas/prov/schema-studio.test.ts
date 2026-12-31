@@ -162,6 +162,9 @@ test('vyn ger scenens filer och inget annat', async (t) => {
 const kopiera = (fragare: Fragare, tabell: string, urval: string, andrat: Rad): Promise<unknown> =>
   fragare.query(`INSERT INTO ${tabell} SELECT (jsonb_populate_record(r, $1::jsonb)).* FROM ${tabell} r WHERE ${urval} LIMIT 1`, [JSON.stringify(andrat)]);
 
+/** En dealer pekar aldrig på en fil av de slagen (067). */
+const DELADE = ['rigg', 'bord', 'bakgrunder'];
+
 test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
   const { pool, som } = await medFixtur(t);
   await person(pool);
@@ -188,20 +191,30 @@ test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
     `UPDATE studio.assets SET person_id = $1 WHERE store = 'blob' AND id IN (SELECT asset_id FROM studio.dealer_files WHERE dealer_id IN ($2, $3))`,
     [nyttId(941), scen!.dealer_id, FILMDEALER]);
   for (const [nr, [kind, vantat]] of Object.entries(delar).entries()) {
-    // Samma fil väljs till scenens alla delar.
+    // Samma fil väljs till scenens alla delar. Ett delat slag nekas i dealerns delar. De får då en stillbildsfil: den får en
+    // dealer peka på, och den är inte heller delarnas eget slag.
     const id = nyttId(910 + nr);
     await fil(pool, 910 + nr, { kind, person_id: nyttId(941) });
+    const delad = DELADE.includes(kind);
+    const dealerns = delad ? nyttId(990 + nr) : id;
+    if (delad) await fil(pool, 990 + nr, { kind: 'scener', person_id: nyttId(941) });
     await kopiera(pool, 'studio.backgrounds', 'true', { id: nyttId(920 + nr), asset_id: id, mobile_asset_id: id });
     await kopiera(pool, 'studio.table_designs', 'true', { id: nyttId(930 + nr), asset_id: id });
     await kopiera(pool, 'studio.table_props', "r.kind = 'sko'", { id: nyttId(950 + nr), asset_id: id });
     await kopiera(pool, 'studio.table_props', "r.kind = 'slask'", { id: nyttId(960 + nr), asset_id: id });
-    await kopiera(pool, 'studio.dealer_versions', `${docka} AND r.version = 1`, { version: 10 + nr, play_desktop_asset_id: id, play_mobile_asset_id: id });
-    await kopiera(pool, 'studio.motion_bakes', `${docka} AND r.dealer_version = 1`, { dealer_version: 10 + nr, asset_id: id });
+    const dockversion = (asset: string): Promise<unknown> =>
+      kopiera(pool, 'studio.dealer_versions', `${docka} AND r.version = 1`, { version: 10 + nr, play_desktop_asset_id: asset, play_mobile_asset_id: asset });
+    const bakning = (asset: string): Promise<unknown> =>
+      kopiera(pool, 'studio.motion_bakes', `${docka} AND r.dealer_version = 1`, { dealer_version: 10 + nr, asset_id: asset });
+    const klipp = (asset: string): Promise<unknown> => nyttKlipp(pool, nyttId(980 + nr), { film_asset_id: asset, track_asset_id: asset });
+    for (const skriv of [dockversion, bakning, klipp]) {
+      if (delad) await assert.rejects(skriv(id), nekas('dealer_file_kind'), kind);
+      await skriv(dealerns);
+    }
     const rummet = {
       background_id: nyttId(920 + nr), table_design_id: nyttId(930 + nr), shoe_id: nyttId(950 + nr), discard_id: nyttId(960 + nr), chair_asset_id: id, still_asset_id: id,
     };
     await scenversion(pool, 10 + nr, { ...rummet, dealer_version: 10 + nr });
-    await nyttKlipp(pool, nyttId(980 + nr), { film_asset_id: id, track_asset_id: id });
     await nyVersion(pool, 10 + nr);
     await iVersion(pool, 10 + nr, 1, nyttId(980 + nr));
     await scenversion(pool, 30 + nr, { ...rummet, ...somFilm(10 + nr) });
@@ -215,21 +228,29 @@ test('varje del av scenen visar bara sitt eget slag av fil', async (t) => {
 test('vyn visar aldrig ett underlag, inte ens när en scen pekar på det', async (t) => {
   const { pool } = await medFixtur(t);
   await person(pool);
-  // Filerna har stolens slag, så att bara deras rad som underlag kan dölja dem. De tre sista hör till paketets rörelser och en
-  // docka utan person.
-  for (const nr of [970, 971, 972, 973, 974, 975]) await fil(pool, nr, { kind: 'bord', person_id: nr < 973 ? nyttId(941) : null });
+  // Filerna har stolens slag, så att bara deras rad som underlag kan dölja dem. De två sista hör till paketets rörelser.
+  for (const nr of [970, 971, 972, 973, 974]) await fil(pool, nr, { kind: 'bord', person_id: nr < 973 ? nyttId(941) : null });
+  // En dealer pekar aldrig på en fil av stolens slag (067). Dockans original har därför stillbildens slag.
+  for (const nr of [975, 976]) await fil(pool, nr, { kind: 'scener' });
   await laggIn(pool, 'studio.person_inputs', { person_id: nyttId(941), kind: 'scan', asset_id: nyttId(971) });
   await laggIn(pool, 'studio.person_consents', { person_id: nyttId(941), scope: 'prov', document_asset_id: nyttId(972), given_at: '2026-01-01', recorded_by: av, ...SAMTYCKE });
   await kopiera(pool, 'studio.motion_versions', 'true', { version: 2, reference_asset_id: nyttId(973) });
   await kopiera(pool, 'studio.motion_versions', 'true', { version: 3, asset_id: nyttId(974) });
+  await assert.rejects(kopiera(pool, 'studio.dealer_versions', 'true', { version: 2, source_asset_id: nyttId(970) }), nekas('dealer_file_kind'));
   await kopiera(pool, 'studio.dealer_versions', 'true', { version: 2, source_asset_id: nyttId(975) });
 
-  const utanStol = SCEN1.filter((rad) => !rad.startsWith('chair '));
-  for (const nr of [970, 971, 972, 973, 974, 975]) {
-    await kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen1}' AND r.version = 1`, { version: nr, chair_asset_id: nyttId(nr) });
-    // Den första filen är inget underlag och syns.
-    const vantat = nr === 970 ? [...utanStol, 'chair prov/fil-970.glb'].sort() : utanStol;
-    assert.deepEqual(await iVyn(pool, scen1, nr), vantat, String(nr));
+  for (const [del, kolumn, syns, underlag] of [
+    ['chair', 'chair_asset_id', 970, [971, 972, 973, 974]],
+    ['still', 'still_asset_id', 976, [975]],
+  ] as const) {
+    const utan = SCEN1.filter((rad) => !rad.startsWith(`${del} `));
+    assert.equal(utan.length, SCEN1.length - 1);
+    for (const nr of [syns, ...underlag]) {
+      await kopiera(pool, 'studio.scene_versions', `r.scene_id = '${scen1}' AND r.version = 1`, { version: nr, [kolumn]: nyttId(nr) });
+      // Den första filen är inget underlag och syns.
+      const vantat = nr === syns ? [...utan, `${del} prov/fil-${nr}.glb`].sort() : utan;
+      assert.deepEqual(await iVyn(pool, scen1, nr), vantat, String(nr));
+    }
   }
 });
 

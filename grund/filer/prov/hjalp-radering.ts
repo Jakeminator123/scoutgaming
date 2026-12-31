@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, type Fragare, transaktion, type Tx } from '@scout/grund-databas';
 import { ID } from '@scout/prov-fixtur';
+import { markeraDealerfiler } from '../radering.ts';
 import { registreraFil } from '../register.ts';
 import type { Fil } from '../typer.ts';
 import { nyFil, nyttId } from './hjalp-register.ts';
@@ -34,6 +35,41 @@ export const lasScen = (
        $3, schedule_id, schedule_version, shoe_id, discard_id, chair_asset_id, still_asset_id, placement, created_by
      FROM studio.scene_versions WHERE scene_id = $1 AND version = 1`,
     [sceneId, version, bakgrund],
+  );
+
+/** En låst version av en scen i fixturen, med en egen stillbild. Resten är som i scenens första version. */
+export const lasScenMedStillbild = (fragare: Fragare, version: number, stillbild: string): Promise<unknown> =>
+  fragare.query(
+    `INSERT INTO studio.scene_versions
+     SELECT (jsonb_populate_record(s, $2::jsonb)).* FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+    [ID.scener.scen1, JSON.stringify({ version, still_asset_id: stillbild })],
+  );
+
+/** Fixturens två dealrar. Var och en har fem privata filer, och en låst scen som visar dealern och en publik stillbild. */
+export async function dealrarna(admin: Fragare): Promise<{ id: string; privata: string[]; stillbild: string }[]> {
+  const { rows } = await admin.query<{ id: string; privata: string[]; stillbild: string }>(
+    `SELECT d.id,
+       (SELECT array_agg(a.id ORDER BY a.id) FROM studio.assets a WHERE a.path LIKE 'prov/' || d.slug || '/%') AS privata,
+       (SELECT a.id FROM studio.assets a WHERE a.path = 'prov/' || replace(d.slug, 'dealer', 'scen') || '.webp') AS stillbild
+     FROM studio.dealers d ORDER BY d.slug`,
+  );
+  assert.deepEqual(rows.map(({ privata, stillbild }) => [privata.length, typeof stillbild]), [[5, 'string'], [5, 'string']]);
+  return rows;
+}
+
+/** Dealrarna får personen och sedan filerna, i en transaktion. */
+export const knyt = (studio: Databaspool, dealerIds: readonly string[], personId: string): Promise<number> =>
+  transaktion(studio, async (tx) => {
+    await tx.query('UPDATE studio.dealers SET person_id = $2 WHERE id = ANY($1::uuid[]) AND person_id IS NULL', [dealerIds, personId]);
+    return markeraDealerfiler(tx, { dealerIds, personId });
+  });
+
+/** Dockans andra version, gjord av den första med de filer som ges. */
+export const nyDockversion = (fragare: Fragare, dealerId: string, filer: Record<string, string>): Promise<unknown> =>
+  fragare.query(
+    `INSERT INTO studio.dealer_versions
+     SELECT (jsonb_populate_record(v, $2::jsonb)).* FROM studio.dealer_versions v WHERE v.dealer_id = $1 AND v.version = 1`,
+    [dealerId, JSON.stringify({ version: 2, ...filer })],
   );
 
 export type Lage = { begard: Date | null; borta: Date | null };

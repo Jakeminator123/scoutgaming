@@ -88,10 +88,21 @@ export type Bolagsval = {
 };
 
 /**
+ * En rörelse som scenens docka kan spela. `obakad` är inte gjord för dockan, `borta` har en raderad fil, och `privat` har en
+ * fil utanför det publika lagret, så att den aldrig når spelaren. Bara `klar` går att spela.
+ */
+export type Dockrorelse = { readonly handling: string; readonly lage: 'klar' | 'obakad' | 'borta' | 'privat' };
+
+/** Dockan i scenens version. `rorelser` är schemats rader i ordning. En bortvald rad spelas aldrig och är inte med. */
+export type Dockunderlag = { readonly godkand: boolean; readonly rorelser: readonly Dockrorelse[] };
+
+/**
  * Det som avgör om en låst scen får läggas ut, läst ur databasen av `lasScenunderlag`. Bara för servern. `scen` är scenen som
  * spelaren skulle få den, också när den har brister. Formen är bordets, och `valtBordsform` hör till bordet som bolaget
  * valde. Den är null när scenens eget bord gäller. `raderade` är de delar vars fil är borta, till exempel "bakgrunden", och
- * `privata` är de vars fil finns men inte i det publika lagret, så att den aldrig når spelaren.
+ * `privata` är de vars fil finns men inte i det publika lagret, så att den aldrig når spelaren. `docka` är null för en film
+ * och en stillbild. `nyare` är scenens högsta senare version med en godkänd dealer, eller null när den här är den senaste. En
+ * spärrad version räknas inte.
  */
 export type Scenunderlag = {
   readonly sceneId: string;
@@ -103,4 +114,6 @@ export type Scenunderlag = {
   readonly scen: unknown;
   readonly raderade: readonly string[];
   readonly privata: readonly string[];
+  readonly docka: Dockunderlag | null;
+  readonly nyare: number | null;
 };

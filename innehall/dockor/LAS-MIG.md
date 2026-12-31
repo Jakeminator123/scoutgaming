@@ -1,11 +1,20 @@
 # Dockorna
 
-Dockans 3D-fil görs lätt nog för en telefon här, och hela vägen från rörelse till bakad fil provas.
+Dealern läggs in här. Dockans 3D-fil görs lätt nog för en telefon, och hela vägen från rörelse till bakad fil provas.
 
 | Fil | Gör |
 |---|---|
+| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typen `Dealer` och `provaDealer`. Får läsas av webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, som rollen `studio`. Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem |
+
+## Dealern
+
+- **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person än: `person` är alltid `null` tills samtycket går att pröva.
+- **`slug` räknas ur id:t,** aldrig ur namnet. Den går inte att ändra och står kvar när en person raderas.
+- **Samma id och slag en gång till ger `fanns`,** också när studion har bytt namnet. Ett annat slag ger felet `inaktuell`, och en brist ger `ogiltigt`.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts`, hos den som anropar. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
 
 ## Gränserna
 

@@ -9,7 +9,10 @@
     "./kortspar": "./kortspar.ts",
     "./foljd": "./foljd.ts",
     "./paketet": "./paketet.ts",
-    "./filmfil": "./filmfil.ts"
+    "./filmfil": "./filmfil.ts",
+    "./tagning": "./tagning.ts",
+    "./frilagg": "./frilagg.ts",
+    "./matning": "./matning.ts"
   },
   "dependencies": {
     "@scout/innehall-bord": "0.0.0",

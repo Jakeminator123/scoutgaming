@@ -13,6 +13,7 @@ Prov som spelar en hel hand genom hela kedjan: webbens signering, realtidskanale
 | `delat-bord.test.ts` | Två spelare vid samma bord, från plats till saldo efter avräkningen, och ett skobyte |
 | `klientens-kommandon.test.ts` | Klientens egen kod mot spelservern: åtta fall för kommandona, `@scout/spel-blackjack-klient/kommandon`, och tre som trycker på hela bordet: dubbla och dela, försäkra, sidoinsats |
 | `fullt-bord.test.ts` | Två spelare fyller bordet, en tredje väntar och får en ruta efter rundan. Ett fall |
+| `historiken.test.ts` | En vunnen och en förlorad hand mot det som sidan Historik läser, med webbens egen fil, spelarens kaka och kedjans klocka |
 
 Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 
