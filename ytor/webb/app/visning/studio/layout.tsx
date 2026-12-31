@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: studio.titel };
 export default function Studiolayout({ children }: { children: ReactNode }) {
   return (
     <>
-      <Sidhuvud hem="/visning" hoger={<Lankknapp href="/visning/chef">{studio.tillChefen}</Lankknapp>} />
+      <Sidhuvud hem="/visning" hoger={<Lankknapp href="/chef">{studio.tillChefen}</Lankknapp>} />
       <Minne>{children}</Minne>
     </>
   );

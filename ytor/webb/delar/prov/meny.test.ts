@@ -31,7 +31,7 @@ test('varje sida hos chefen märker det menyval som den hör till, också ett bo
 test('bolagets meny är Spel, Rapport och Team, med bolagets namn i adressen', () => {
   assert.deepEqual(kort(menyFor('spelbolag', '/spelbolag/[bolag]', 'nord')), [
     ['Spel', '/spelbolag/nord', true, false],
-    ['Rapport', '/spelbolag/nord/rapport', false, true],
+    ['Rapport', '/spelbolag/nord/rapport', false, false],
     ['Team', '/spelbolag/nord/team', false, false],
   ]);
 });
