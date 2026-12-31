@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { Kortfoljd, Lista, Mal, Rad } from '@scout/innehall-rorelser/paket/format';
 import { SKON, VILAN, grafUr } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { BORDETS_TIDER, FORSTA_RADERNA, HANDLINGARNAS_MAL, KRAVDA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { forLanga, ospelbara, saknas, uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
@@ -56,6 +56,15 @@ test('kraven i standard-1 är kontraktets, och varje handling har ett stadium', 
       if (krav === 'aldrig') assert.equal(mal[falt], undefined, `${handling} har ${falt}`);
     }
   }
+});
+
+test('handlingarna och målen som ett klippkort får ha är kontraktets', () => {
+  const FALT = ['plats', 'hand', 'kort', 'riktning'] as const;
+  const med = (namn: Handling, krav: string): string[] => FALT.filter((falt) => HANDLINGAR[namn][falt] === krav).toSorted();
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(HANDLINGARNAS_MAL).map(([namn, { ska = [], kan = [] }]) => [namn, [ska.toSorted(), kan.toSorted()]])),
+    Object.fromEntries((Object.keys(HANDLINGAR) as Handling[]).map((namn) => [namn, [med(namn, 'maste'), med(namn, 'far')]])),
+  );
 });
 
 test('hela rundor går att spela med standard-1, och skrivs ut som läsbara rader', (t) => {

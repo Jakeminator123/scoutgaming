@@ -157,11 +157,11 @@
     "studio.dealer_files": { "agare": "grund/filer", "lasare": ["innehall/dockor"] },
     "studio.person_files": { "agare": "grund/filer", "lasare": ["innehall/personer"] },
     "studio.upload_permits": { "agare": "grund/filer", "lasare": [] },
-    "studio.persons": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
+    "studio.persons": { "agare": "innehall/personer", "lasare": ["innehall/dockor", "innehall/rorelsescheman"] },
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_inputs": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.rigs": { "agare": "innehall/rigg", "lasare": ["innehall/dockor", "innehall/scener"] },
-    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer", "grund/publicering"] },
+    "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer", "grund/publicering", "innehall/rorelsescheman"] },
     "studio.dealer_versions": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
     "studio.dealer_version_checks": { "agare": "innehall/dockor", "lasare": [] },
     "studio.motion_bakes": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
@@ -180,7 +180,7 @@
     "studio.jobs": { "agare": "grund/jobb", "lasare": [] },
     "studio.purchases": { "agare": "grund/jobb", "lasare": [] },
     "studio.purchase_limits": { "agare": "grund/jobb", "lasare": [] },
-    "studio.orders": { "agare": "grund/jobb", "lasare": [] },
+    "studio.orders": { "agare": "grund/jobb", "lasare": ["innehall/filmklipp"] },
     "studio.job_workdirs": { "agare": "grund/jobb", "lasare": [] },
     "studio.clip_cards": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
     "studio.clip_choices": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
@@ -194,9 +194,7 @@
     "speltyp": ["kontrakt", "karna", "spelbord", "klient", "prov"],
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
-  "vantar": [
-    "innehall/filmklipp/lagring.ts"
-  ],
+  "vantar": [],
   "json_i_innehall": [
     "innehall/*/package.json",
     "innehall/rigg/leder.json",

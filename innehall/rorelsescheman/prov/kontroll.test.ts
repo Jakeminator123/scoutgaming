@@ -18,13 +18,16 @@ const variant = (mer: Partial<Schemarad> = {}): Schemarad => ({ ...VILA, val: 'v
 
 test('ett helt schema har inga brister', () => {
   assert.deepEqual(provaSchema([VILA, variant(), variant({ slutord: null, hurOfta: null }), { ...VILA, val: 'bortvald' }, GIV]), []);
+  // Nivåerna är öppna uppåt, och en rad får vara lugn.
+  assert.deepEqual(provaSchema([{ ...VILA, niva: 5, lugn: true }]), []);
 });
 
 test('varje brist har sin mening', () => {
   const [drag, kort] = GIV.kedja as [Schemarad['kedja'][number], Schemarad['kedja'][number]];
   const nyVersion = { ...kort.fran, version: 'en annan' };
   const fall: readonly (readonly [Schemarad, string])[] = [
-    [{ ...VILA, niva: 5 as 4 }, 'nivån ska vara 1 till 4'],
+    [{ ...VILA, niva: 0 }, 'nivån ska vara ett heltal från 1'],
+    [{ ...VILA, niva: 1.5 }, 'nivån ska vara ett heltal från 1'],
     [{ ...VILA, handling: '', kravs: false }, 'handlingen saknas'],
     [{ ...VILA, mal: { plats: 8 } }, 'platsen ska vara 1 till 7'],
     [{ ...VILA, mal: { plats: 1, hand: 5 } }, 'handen ska vara 1 till 4'],
