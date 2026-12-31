@@ -94,10 +94,21 @@ test('ett anrop från en annan sajt, ett vanligt formulär eller en okänd sökf
     await nej(await skicka(vad, RATT[vad], {}, '?till=/chef'), 400, 'felformad', vad);
   }
   // Registreringen tar bolaget ur adressen, en gång. Bara den: de andra känner inte till frågan.
-  for (const sok of ['?bolag=a-bolaget&bolag=b-bolaget', '?bolag=a-bolaget&startkredit=1', '?bolagId=x', '?sprak=en']) {
+  const dubbla = ['?bolag=a-bolaget&bolag=b-bolaget', '?bolag=a-bolaget&bolag=a-bolaget', '?bolag=a-bolaget&bolag=', '?bolag=&bolag='];
+  for (const sok of [...dubbla, '?bolag=a-bolaget&startkredit=1', '?bolagId=x', '?sprak=en']) {
     await nej(await skicka('ny', RATT.ny, {}, sok), 400, 'felformad', sok);
   }
   for (const vad of ['in', 'ut'] as const) await nej(await skicka(vad, RATT[vad], {}, '?bolag=a-bolaget'), 400, 'felformad', vad);
+});
+
+test('ett bolag som inte går att läsa ur adressen nekas före databasen, och blir aldrig Scout', async (t) => {
+  const logg = tyst(t);
+  // Inget är inställt. Hade rutten valt Scout, eller frågat efter bolaget, hade svaret varit 503 som i provet nedan.
+  for (const sok of ['?bolag=', '?bolag', '?bolag=Fel%20Form', '?bolag=..%2Fscout', '?bolag=lobby', '?bolag=%20']) {
+    await nej(await skicka('ny', RATT.ny, {}, sok), 404, 'saknas', sok);
+  }
+  assert.equal(logg.mock.callCount(), 0);
+  await nej(await skicka('ny', RATT.ny), 503, 'lagring', 'utan bolag gäller Scout, och då frågas databasen');
 });
 
 test('utan inställningar svarar alla 503 med bara en kod, och varken svaret eller loggen har ett värde', async (t) => {

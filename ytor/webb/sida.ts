@@ -5,15 +5,18 @@ import { vyerFor, type Yta } from '@scout/grund-konton/regler';
 import { headers } from 'next/headers.js';
 import { forbidden, redirect } from 'next/navigation.js';
 import type { ReactNode } from 'react';
-import { egenAdress, egnaFragor } from './adress.ts';
+import { allaFragor, egenAdress, egnaFragor } from './adress.ts';
 import type { Inloggad } from './app/logga-in/tillbaka.ts';
 import { harKaka } from './kakor.ts';
 import { app } from './miljo.ts';
 import { type Oppenvag, SIDOR, type Sidrad, type Skyddadvag, type YtaFor } from './sidor.ts';
 import { type Sprak, VAGHUVUD, valjSprak } from './texter/sprak.ts';
 
-/** delar är platshållarna i adressen. sok har bara sidans egna sökfrågor, och bara dem som står en gång. */
-export type Sidindata = { delar: Readonly<Record<string, string>>; sok: URLSearchParams; sprak: Sprak };
+/**
+ * delar är platshållarna i adressen. sok har bara sidans egna sökfrågor, och bara dem som står en gång.
+ * alla har samma frågor med varje värde. Den läses bara av sidan som ska neka en dubbel fråga, som registreringens bolag.
+ */
+export type Sidindata = { delar: Readonly<Record<string, string>>; sok: URLSearchParams; alla: URLSearchParams; sprak: Sprak };
 type Sidval = { params: Promise<Record<string, string>>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 export type Nextsida = (p: Sidval) => Promise<ReactNode>;
 
@@ -95,5 +98,5 @@ function radFor(vag: string): Sidrad {
 
 async function indata({ sok: namn }: Sidrad, { params, searchParams }: Sidval, huvuden: Headers): Promise<Sidindata> {
   const sok = new URLSearchParams(Object.entries(await searchParams).flatMap(([ett, varde]) => [varde ?? []].flat().map((v) => [ett, v])));
-  return { delar: Object.freeze({ ...(await params) }), sok: egnaFragor(sok, namn), sprak: valjSprak(huvuden) };
+  return { delar: Object.freeze({ ...(await params) }), sok: egnaFragor(sok, namn), alla: allaFragor(sok, namn), sprak: valjSprak(huvuden) };
 }

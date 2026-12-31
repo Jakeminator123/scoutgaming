@@ -1,9 +1,16 @@
 // Ett okänt svar är aldrig lyckat, ett avbrott gör aldrig ett nytt försök, och serverns text når aldrig sidan.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { skapaRegistrering } from '../../app/logga-in/registrera/skicka.ts';
+import { skapaInloggning } from '../../app/logga-in/skicka.ts';
 import { ettITaget, skicka } from '../skicka.ts';
+import { skapaUtloggning } from '../utloggning.ts';
 
 const OKANT = { ok: false, kod: 'okant' };
+/** Samma gräns som i skicka.ts. Provet nedan fäller en som är en millisekund kortare eller längre. */
+const TIDSGRANS = 20_000;
+const LOSENORD = ['bara', 'ett', 'prov', 'i', 'minnet'].join('-');
+const VAGAR: Readonly<Record<string, string>> = { inloggning: 'logga-in', utloggning: 'logga-ut', registrering: 'registrera' };
 const HEMLIGT = 'text som bara servern ska se';
 const las = (ra: unknown): string | null =>
   (typeof ra === 'object' && ra !== null && 'yta' in ra && typeof ra.yta === 'string' ? ra.yta : null);
@@ -60,19 +67,66 @@ test('ett nätfel, ett avbrott och en kropp som bryts mitt i ger okänt efter et
   assert.deepEqual(await prova(() => new Response(bruten)), OKANT);
 });
 
-test('tidsgränsen avbryter ett svar som aldrig kommer', async (t) => {
-  const klocka = new AbortController();
-  const granser: number[] = [];
-  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
-    granser.push(ms);
-    return klocka.signal;
-  });
-  const vantar = prova(({ signal }) => new Promise((_, nej) => {
-    signal!.addEventListener('abort', () => nej(new DOMException('slut', 'TimeoutError')));
-  }));
-  klocka.abort();
+/** Ett svar som aldrig kommer. Det faller med signalens eget skäl, som i en webbläsare. */
+const hanger = ({ signal }: RequestInit) => new Promise<Response>((_, nej) => {
+  signal!.addEventListener('abort', () => nej(signal!.reason));
+});
+
+test('tidsgränsen avbryter ett svar som aldrig kommer, och släpps när svaret kom i tid', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { anrop, hamta } = nat(hanger);
+  const vantar = skicka('/api/konto/logga-in', {}, las, { hamta });
+  const { signal } = anrop[0]!.init;
+  t.mock.timers.tick(TIDSGRANS - 1);
+  assert.equal(signal!.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal((signal!.reason as DOMException).name, 'TimeoutError');
   assert.deepEqual(await vantar, OKANT);
-  assert.ok(granser.length === 1 && granser[0]! >= 5_000 && granser[0]! <= 30_000);
+  assert.equal(anrop.length, 1, 'ett avbrott gör aldrig ett nytt försök');
+
+  // I tid: klockan släpps, och ingen timer ligger kvar efter anropet.
+  const snabb = nat(() => Response.json({ yta: 'scout' }));
+  assert.deepEqual(await skicka('/api/konto/logga-in', {}, las, { hamta: snabb.hamta }), { ok: true, data: 'scout' });
+  t.mock.timers.tick(TIDSGRANS * 2);
+  assert.equal(snabb.anrop[0]!.init.signal!.aborted, false);
+});
+
+test('utan AbortSignal.timeout skickas ett anrop per åtgärd, och tidsgränsen gäller fortfarande', async (t) => {
+  // Äldre webbläsare saknar den. Då kastade skicka före anropet, och inget gick iväg.
+  const kvar = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout')!;
+  Reflect.deleteProperty(AbortSignal, 'timeout');
+  t.after(() => Object.defineProperty(AbortSignal, 'timeout', kvar));
+  assert.equal('timeout' in AbortSignal, false);
+
+  const spelare = () => Response.json({ yta: 'player', vyer: [] });
+  const atgarder: Record<string, (hamta: typeof fetch) => Promise<void>> = {
+    inloggning: async (hamta) => {
+      const { loggaIn, oppna } = skapaInloggning({ visa: () => {}, ga: () => {}, studion: false, hamta });
+      oppna();
+      await loggaIn({ namn: 'prov', losenord: { value: LOSENORD }, till: null });
+    },
+    utloggning: (hamta) => skapaUtloggning({ yta: 'player', visa: () => {}, gaTill: () => {}, hamta })(),
+    registrering: async (hamta) => {
+      const { registrera, oppna } = skapaRegistrering({ visa: () => {}, ga: () => {}, bolag: null, till: null, hamta });
+      oppna();
+      await registrera({ namn: 'ny.spelare', losenord: { value: LOSENORD }, upprepat: { value: LOSENORD } });
+    },
+  };
+  for (const [namn, gor] of Object.entries(atgarder)) {
+    const { anrop, hamta } = nat(() => (namn === 'utloggning' ? Response.json({ ok: true }) : spelare()));
+    await gor(hamta);
+    assert.deepEqual(anrop.map(({ vag }) => vag), [`/api/konto/${VAGAR[namn]}`], namn);
+    assert.ok(anrop[0]!.init.signal instanceof AbortSignal, namn);
+  }
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { anrop, hamta } = nat(hanger);
+  const vantar = skicka('/api/konto/logga-in', {}, las, { hamta });
+  t.mock.timers.tick(TIDSGRANS);
+  // Prövas före väntan: utan en tidsgräns hade provet annars hängt i stället för att falla.
+  assert.equal(anrop[0]!.init.signal!.aborted, true);
+  assert.deepEqual(await vantar, OKANT);
+  assert.equal(anrop.length, 1);
 });
 
 test('bara en känd kod går vidare, utan serverns text', async () => {
