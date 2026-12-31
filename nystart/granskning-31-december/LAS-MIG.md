@@ -10,7 +10,7 @@ Allvaret är granskarens, 1 till 5.
 
 | Nr | Fynd | Allvar | Läge | Var |
 |---|---|---:|---|---|
-| B01 | Resultatet per plats och sidoinsats försvinner efter avräkningen | 4 | Inne i servern och i klientens modell. Servern lämnar händerna och dealerns kort i kvittot. Bordet ritar dem först med första handen (5.2 PR 4a), och det är inte prövat i en webbläsare | #1439, #1441, #1444 |
+| B01 | Resultatet per plats och sidoinsats försvinner efter avräkningen | 4 | Inne. Servern lämnar händerna och dealerns kort i kvittot, och bordet visar utfallet per hand sedan första handen (5.2 PR 4a). Klickprovet kräver utfallet per hand i en webbläsare | #1439, #1441, #1444, #1467 |
 | B02 | En registreringslänk kan välja fel bolag | 4 | Inne | #1443 |
 | B03 | Utrullningen kan godkänna en server som nekar spel | 4 | Inne. Utrullningen väntar på `klar` | #1440 |
 | B04 | Insatsen och saldot kan visa olika ögonblick | 3 | Inne. Läget läser bordet, medlemmarna och pengarna ur en skrivskyddad ögonblicksbild | #1450 |
@@ -31,8 +31,8 @@ Allvaret är granskarens, 1 till 5.
 | Nr | Fynd | Allvar | Läge | Var |
 |---|---|---:|---|---|
 | K01 | En tyst databas kan stoppa avräkningen | 5 | Inne. Klockan har en tidsgräns, och hälsan säger `klar: false` när varvet hänger | #1436 |
-| K02 | En personfil kan bli kvar trots avslutad radering | 4 | Planerad till 6.3-F3, före den första verkliga personen | |
-| K03 | En nyvald scen kan ligga en version efter | 3 | Hör till låset i 5.1 PR 5a, som får ett prov med två samtidiga transaktioner | |
+| K02 | En personfil kan bli kvar trots avslutad radering | 4 | Inne med 6.3-F3 och databasfil `067`, som är körd i molnet. Ett sent jobb är ett eget fynd, K09 | #1481 |
+| K03 | En nyvald scen kan ligga en version efter | 3 | Delvis inne. Dealerns lås gäller scener med docka eller film, prövat med två samtidiga transaktioner. En scen med bara stillbilder är parkerad, se tredje omgången | #1472 |
 | K04 | En del sessionsfel saknar giltig svarskod | 2 | Var redan rättat på `main`. Ett svepprov visar det. Ingressens eget nej (421, 405) och 426 har med flit ingen kod | #1442 |
 
 ## Förbättringar att mäta
@@ -40,7 +40,7 @@ Allvaret är granskarens, 1 till 5.
 | Nr | Fynd | Allvar | Läge |
 |---|---|---:|---|
 | F01 | Bordsraden växer när spelare lämnar | 3 | Mäts med många unika spelare före riktiga spelare. Inte påbörjad |
-| F02 | En film kan fortsätta laddas efter att vyn stängts | 2 | Mäts när filmen delar bordet (5.2 rad 7). Inte påbörjad |
+| F02 | En film kan fortsätta laddas efter att vyn stängts | 2 | Inne (#1496). Prövat med en riktig hämtning mot en lokal server, inte i en webbläsare |
 
 ## Två beslut före riktiga spelare
 
@@ -65,6 +65,40 @@ Samma granskare läste om `main` fem gånger till under dagen. Fynden från för
 | F14 | Det första kontot får ett svagare lösenordskrav | Ägarens beslut (#1460). Inloggningen tar med flit emot upp till 256 tecken, så inget konto kan skapas som inte går att logga in med. Ledarens råd: byt lösenordet och överväg två steg före riktiga spelare |
 
 Önskemålen om fler prov för B10, B11, B12, B13 och B15 (inspelade svar, byggd sida, låg tidsenhet, ett prov genom ytan och riktig film) är inte gjorda.
+
+## Granskarens tredje omgång (eftermiddagens lista)
+
+Samma granskare lämnade en ny lista på eftermiddagen, läst mot `main` efter #1490. Numren fortsätter den första listans. K03, F01 och F02 kommer därifrån och har fått en ny bedömning. Listans övriga punkter är beslut, förbättringar och testluckor, inga fel.
+
+**Byggs** betyder att ett led arbetar med det. **Parkerat** betyder att fyndet tas i leveransen som står i raden.
+
+| Nr | Fynd | Bedömning |
+|---|---|---|
+| B16 | Efter ett avbrott kunde bordet stå kvar på *Ansluter igen* utan någon knapp | Inne (#1491) |
+| B17 | Efter ett tappat svar och en omladdning rådde registreringen till ett annat namn, vilket kunde ge ett extra konto | Inne (#1494). Felet visar vägen till inloggningen. Att en omladdning återupptar samma försök är inte gjort |
+| B18 | Två medlemmar utan namn ser likadana ut när en av dem ska stängas av | Näst på tur, efter 5.3 PR 5, som ändrar samma filer |
+| B19 | Den egna försäkringen syns vid handen först när alla har svarat | Byggs. Kontraktet är inne (#1501) |
+| B20 | Raden sade *Lika* när försäkringen vägde upp en förlorad hand | Inne (#1493) |
+| B21 | *Ångra* försvinner om sidan laddas om efter *Rensa* | Byggs. Kontraktet är inne (#1501) |
+| B22 | På en smal skärm med stor text skymde knapparna innehållet i *Fler val* | Inne (#1493) |
+| B23 | Det sista kortet i en delad hand hann inte synas på telefon | Inne (#1493) |
+| B24 | Bordet flyttade sig när beskedet om fullt bord tog två rader | Inne (#1493) |
+| B25 | Lobbyn svarar med vanlig status fast spelen inte gick att läsa, så en övervakning kan visa grönt | Näst på tur, efter 5.3 PR 5 |
+| B26 | *Spela alla* kunde utelämna klipp som gick att spela i följd | Inne (#1496) |
+| K03 | En ny version av en scen med bara stillbilder kan låsas samtidigt som ett bolag lägger ut den förra | Parkerat till 6.1-2. Det får följd först när *Lägg ut* flyttar spel till en ny version, och det byggs där |
+| K05 | Köpets nummer hos leverantören kan gå förlorat när det inte går att spara | Parkerat. Köp är avstängt med tre lås och ett prov. Tas i 6.4-5, 6.7-6 och 6.7-F7, före den första riktiga leverantören |
+| K06 | Ett sent svar från leverantören kan ge två köp av samma sak | Parkerat, som K05 |
+| K07 | En sänkt köpgräns kan missas av ett köp som just skickas | Parkerat, som K05 |
+| K08 | Köp kan visas som öppet fast taket är noll | Parkerat, som K05 |
+| K09 | Ett jobb som köas under raderingen av en person kan försena den | Parkerat till 6.3-2. Grinden för verkliga personers filer är stängd |
+| K10 | En dealer som inte är klar kunde väljas till ett nytt spel | Inne (#1497) |
+| K11 | Den som bara tittar vid ett bord kan se en gammal paus när två spelservrar överlappar | Parkerat tills flera spelservrar körs (steg 8) |
+| K12 | Namnet på ett borttaget utkast går att slå upp som om spelet hade varit öppet | Lämnat. Historiken frågar bara efter spel med avräknade rundor, och ett utkast har inga |
+| K13 | Databasen prövar inte att ett klipp och dess beställning gäller samma dealer | Parkerat till 6.2-F2, när klipp börjar sparas. Det kräver en ny databasfil |
+| K14 | Ett dolt kort kunde ändra tiden då kortet lämnar skon | Inne (#1496) |
+| K15 | Två justeringar av samma rörelse kan få samma nyckel | Parkerat. Tas före 6.6-2, som börjar spara varianter |
+| F01 | Bordets rad växer med spelare som har lämnat | Parkerat. Det kräver ett lastprov, före riktiga spelare |
+| F02 | En stängd filmvy kunde fortsätta ladda sin film | Inne (#1496) |
 
 ## Kvar efter rättningarna
 
