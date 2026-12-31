@@ -9,16 +9,16 @@ const ARVT = Object.fromEntries([
   'BLOB_READ_WRITE_TOKEN', 'NODE_OPTIONS', 'NODE_ENV', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS',
 ].map((namn) => [namn, '1']));
 
-test('dealerworkern ärver bara det som behövs för att starta en process, och de två mapparna ligger inte i varandra', () => {
-  const miljo = dealerworkermiljo({ databas: 'databasens adress', mapp: 'tillfallig', cafil: 'ca.crt' }, { ...ARVT, Path: 'program', SystemRoot: 'windows' });
+test('dealerworkern ärver bara det som behövs för att starta en process, och läser fillagret som den får', () => {
+  const miljo = dealerworkermiljo({ databas: 'databasens adress', mapp: 'tillfallig', filmapp: 'fillagret', cafil: 'ca.crt' }, { ...ARVT, Path: 'program', SystemRoot: 'windows' });
   assert.deepEqual(miljo, {
     Path: 'program', SystemRoot: 'windows', NODE_EXTRA_CA_CERTS: 'ca.crt', DEALERWORKER_DATABAS_URL: 'databasens adress',
-    DEALERWORKER_MAPP: join('tillfallig', 'arbete'), DEALERWORKER_FILMAPP: join('tillfallig', 'filer'),
+    DEALERWORKER_MAPP: join('tillfallig', 'arbete'), DEALERWORKER_FILMAPP: 'fillagret',
   });
 });
 
 test('en databas som inte ligger på den egna datorn nekas innan något startas', async () => {
   // Hopsatt av delar, så att den aldrig ser ut som en riktig adress.
   const adress = `${['postgresql', '//'].join(':')}${[['dealerworker', 'prov'].join(':'), 'db.example.test'].join('@')}/prov?sslmode=verify-full`;
-  await assert.rejects(startaDealerworker({ databas: adress, ca: 'ett certifikat' }), /egna datorn/);
+  await assert.rejects(startaDealerworker({ databas: adress, ca: 'ett certifikat', filmapp: undefined }), /egna datorn/);
 });

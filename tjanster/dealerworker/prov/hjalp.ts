@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
 import { begarAvbrott, type Felkod, type Jobblage, type Jobbtyp, koa, type Koder } from '@scout/grund-jobb';
+import { borjaRadera, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import type { Offentligt } from '../typer.ts';
 
 const SKAPARE = ID.konton.scout;
 
@@ -25,6 +27,22 @@ export async function koaJobb(
     koa(tx, { typ, payload, bestallning: null, mal: malet(nr), person: null, efter: null, skapadAv: SKAPARE, nu }));
   assert.ok(ny, `ett jobb med nummer ${nr} är redan köat`);
   return jobb.id;
+}
+
+/** Det publika lagret i ett prov som inte ska röra det. */
+export const INGET_OFFENTLIGT: Offentligt = {
+  publikt: { taBort: async () => assert.fail('det publika lagret används inte här') },
+  adressenNekar: async () => assert.fail('den publika adressen används inte här'),
+};
+
+/** En påhittad person, skapad som studion gör det. */
+export const nyPerson = async (studio: Databaspool, id: string, namn: string): Promise<void> =>
+  void (await transaktion(studio, (tx) => skapaPerson(tx, { id, namn, kontoId: SKAPARE, nu: new Date() })));
+
+/** Trycket på Radera, med kvittot som rutan visar just nu. Svaret är id:t på jobbet radera-person. */
+export async function borjaRaderingen(studio: Databaspool, personId: string, namn: string): Promise<string> {
+  const { kvitto } = await raderingsfoljd(studio, personId);
+  return (await transaktion(studio, (tx) => borjaRadera(tx, { personId, namn, kvitto, kontoId: SKAPARE, nu: new Date() }))).jobbId;
 }
 
 /** Begär avbrott som studion gör. */

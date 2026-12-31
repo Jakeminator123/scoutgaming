@@ -40,7 +40,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
-| `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas* |
+| `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas*. *Radera allt om personen* tar bort personen, inom omkring 15 sekunder |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja. Valen står i adressen |
 | `/studio/2-docka` | Ladda upp en egen docka: dra in en 3D-fil, svara *Nej* på om en verklig person syns och tryck *Ladda upp* |
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
@@ -76,7 +76,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Spelservern** är `tjanster/spelserver/start.ts`, oförändrad, som egen process och med rollen `spelserver`. `startprogram/stoppa.ts` laddas före den och gör en bruten kanal till `SIGTERM`, eftersom Windows inte har någon utifrån. Dess logg visas inte, bara varför den inte startade. Den tar porten först när den har prövat databasen och sig själv. Hinner ett annat program före provas nästa port, och med `--port` faller starten. Klar är den bara när den egna processen svarar: hälsan är öppen, så `startaSpelservern` prövar också sin signatur.
 - **Realtidskanalen** går i startprogrammets egen process, genom dörren `skapaRealtidskanal`.
 - **Webben, spelservern och kanalen får samma fyra värden,** ur `ingressmiljo` i `startprogram/spelservern.ts`: läget `lokalt`, de två adresserna och en hemlighet som är ny vid varje start och aldrig skrivs ut. Ge aldrig spelservern eller kanalen `NODE_ENV=production`: då nekas läget.
-- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten och en egen tillfällig mapp. Den har inga jobbkoder än, så den vilar. Dess logg visas inte, bara ett fel.
+- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten, studions fillager och en egen tillfällig arbetsmapp. Den har en jobbkod, `radera-person`, och tar inga andra jobb. När kön är tom vilar den upp till 15 sekunder, så ett nytt jobb kan dröja så länge. Dess logg visas inte, bara ett fel.
 - Webben, studion, spelservern, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Undantaget är dealerworkern: dess mapp, med certifikatet, ligger då kvar bland datorns tillfälliga filer. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
@@ -99,7 +99,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 - **Utan `ja` nekar studion varje fil med en verklig person,** också beviset för samtycket. Skriv aldrig in värdet i en fil, och öppna bara mot den egna databasen. Det finns inget förval och ingen flagga.
 - **Webbläsaren** får bara lägga upp den fil som adressen är signerad för: rätt sökväg, typ, storlek och tid. En fil skrivs aldrig över, och en avbruten sändning lämnar ingen. Allt annat kräver nyckeln, och nejet är detsamma vare sig filen finns eller inte.
-- **Dealerworkern har ett eget fillager** än. Den ser inte det som laddas upp i studion.
+- **Dealerworkern läser samma fillager,** så att en radering tar bort det som laddades upp i studion. Den stängs före fillagret. Utan studion får den ett eget.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
@@ -326,6 +326,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
 - **Uppladdningen av en egen docka** prövas genom Chrome, webben och studion i ett fall: filen, frågan, slutanropet, och hämtningen med och utan rätten. Det bevisar att värden skrivs om rätt på vägen.
 - **Personerna på steg 1** prövas med `startat/sidan/personerna.ts`, i ett fall på omkring 4 sekunder: dubbelklick, texten, samtycket, omladdning och 320 punkter. Fallet ska ligga efter det som går igenom stegen, för det kräver att ingen person finns.
+- **Raderingen av en person** prövas med `startat/sidan/raderingen.ts`, i fallet efter: rutan och dubbelklick på *Radera för gott*, fel namn på ett annat kort medan det väntar, omladdning, 320 punkter och *Raderad*. Personerna gör den själv. Fallet tar omkring 4 sekunder, och upp till 20 när dealerworkern hinner vila. Vad som raderas, och vem som får, prövas i `uppladdningen.test.ts` och i dealerworkern.
 - **Studions rutter för filer** prövas i `startat/sidan/uppladdningen.test.ts`: rutternas egna filer mot en riktig databas och fillagret, utan webb och Chrome. Där står grinden för filer med en person, samtycket, slutanropet och vem som får hämta. En ny rutt för filer prövas där, med ett avtryck av tabellerna före och efter varje nej. De är inte med i provet av varje rutt mot sju konton, som bara läser webbens.
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
@@ -406,6 +407,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/andra-spel.ts` | Stegen i *Ändra spel*, *Pausa* och *Öppna*: beskedet, kortet, lobbyn och bordets adress efter varje steg |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/sidan/personerna.ts` | Stegen på studions steg 1: personen, texten och samtycket |
+| `startat/sidan/raderingen.ts` | Stegen på samma sida när en person raderas |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |

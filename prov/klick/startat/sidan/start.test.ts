@@ -30,6 +30,7 @@ import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, 
 import { brister } from './lobbyn.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
+import { provaRaderingen } from './raderingen.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -614,6 +615,15 @@ test('steg 1: Ny person med dubbelklick ger ett kort, texten går att läsa och 
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaPersonerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1: rutan säger vad som försvinner, fel namn låser knappen, och efter Radera för gott blir kortet Raderad', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  t.diagnostic(`raderingen tog ${Math.round(await provaRaderingen(sida, adress))} ms`);
   assert.deepEqual(riktiga(fel), []);
 });
 

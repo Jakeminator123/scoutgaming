@@ -14,9 +14,11 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
-| `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de två rutterna. Se *Steg 1, Input* |
+| `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
+| `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
-| `delar/posta.ts` | `posta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
+| `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
+| `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
 | `vercel.json` | Projektets eget bygge. Rotens `vercel.json` gäller webben och realtidskanalen |
@@ -43,19 +45,49 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 |---|---|---|
 | `POST /api/personer`, med `{ id, namn }` | `innehall.skriva` | En ny person. Webbläsaren gör id:t, och samma fråga igen ger samma person. Svaret bär bara id:t |
 | `POST /api/personer/[id]/samtycke`, med `{ textversion }` | `innehall.skriva` | Personens ja till att bygga och visa, utan bevis. Är texten på skärmen en annan än serverns blir svaret `inaktuell`, och inget sparas |
+| `GET /api/personer/[id]/foljd` | `person.radera` | Det som rutan visar före en radering: antalen, kvittot och spelens namn, också andra bolags. Läser bara |
+| `POST /api/personer/[id]/radera`, med `{ namn, kvitto }` | `person.radera` | Börjar raderingen. Går inte att ångra. Samma fråga igen ger samma jobb |
 
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
 | `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten*, *Samtycket är lämnat* och *Ta emot* |
 | `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, om texten går att läsa och varför *Ta emot* är låst |
 | `personforsok.ts` | Försöket att spara, utan React: ett id per namn, samma id när svaret tappas, en fråga i taget |
+| `radera.tsx` | Knapparna *Ta tillbaka samtycket* och *Radera allt om personen*, rutan, och förloppet på kortet |
+| `raderingen.ts` | Raderna i rutan och i förloppet, jämförelsen av namnet och de två frågorna, utan React |
 | `ny-dealer.tsx` | `SATTEN`: sätten att få en ny dealer |
 
 - **Ett nytt sätt i *Ny dealer*:** skriv en egen fil bredvid, med `'use client'` och en komponent som tar `personer`, och byt `null` mot den på din rad i `SATTEN`. Kommentaren före raden säger vilken leverans den hör till. Då försvinner *Kommer*, och rutan står under raden. Ändra inget annat på sidan. Orden står i `nyDealer` i `texter/personer.ts`.
 - **Rutan får alla personer,** också de som inte är klara att använda. Servern prövar samtycket igen.
 - **Namnet står bara i databasen och på sidan.** Fältet har inget `name`, knappen är låst tills sidans kod är igång, och inget fel, ingen adress och ingen logg bär det.
 - **Så länge texten är ett utkast** säger sidan det, och ett ja sparas utan att räknas. Det styrs av `SAMTYCKESTEXT.version`, så raderna försvinner av sig själva när texten är godkänd.
-- **Inget går att ta bort eller ångra här än.** Raderingen kommer i 6.3-2, i `personkort.tsx`. Ett kort som raderas eller är raderat har inga knappar.
+- **Ett kort som raderas eller är raderat har inga knappar,** utom *Försök igen* när raderingen inte gick.
+
+### Radera en person
+
+- **Båda knapparna öppnar samma ruta,** för att ta tillbaka samtycket är en radering. Den säger det överst. *Ta tillbaka samtycket* finns när ett ja är lämnat. Ett ja till ett utkast syns inte i läget, så då finns knappen också på *Samtycke saknas*.
+- **Rutan öppnas när följden är läst,** och säger varje tal, också noll. Alla spel byter namn, så det finns inget att kryssa i. Saknas något i svaret visas bara ett fel, och inget går att radera.
+- **Kvittot skickas tillbaka oläst.** Svarar servern `andrad_plan` läses rutan om, namnet töms och rutan säger varför.
+- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. `raderad` är klart, inte ett fel.
+- **Förloppet hör till personen.** `page.tsx` läser det senaste jobbet för den som raderas, så det finns kvar efter en omladdning. *Försök igen* öppnar rutan, för namnet krävs igen.
+- **Ett nytt slag att vänta in** är ett tal i jobbets framsteg, en rad i `KVAR` i `raderingen.ts` och en mening i `radera.kvar` i `texter/personer.ts`.
+
+## Visa ett jobb
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `GET /api/jobb/[id]` | `innehall.lasa` | Läget, framsteget och felkoden. Aldrig jobbets mål, person eller konto |
+| `POST /api/jobb/[id]/avbryt`, med `{}` | `innehall.skriva` | Ber jobbet sluta. En radering, och ett köp som är skickat, svarar `gar_inte` |
+
+```tsx
+<Jobbrad jobb={jobb} rubrik="Raderingen" rader={(framsteg) => […]} igen={() => …} onKlar={() => router.refresh()} />
+```
+
+- **`Jobbrad` vet inget om vad jobbet gör.** Sidan skickar med rubriken och raderna. Lägg aldrig in något om ett visst jobb där.
+- **Raderna ritas bara när jobbet har ett framsteg.** Innan dess säger `Jobbrad` själv att det börjar strax, och efter en minut i kön att det väntar på sin tur. Kön tömmer framsteget varje gång jobbet hämtas, så raden behåller det senaste.
+- **Sidan läser jobbet först,** med `jobbuppgift()` i `delar/jobblage.ts`. Sedan frågar raden själv var tredje sekund, glesare när svaret uteblir, och slutar när jobbet är slut, när servern säger nej eller när sidan stängs.
+- **`avbryt` och `igen` ritas bara när de skickas med,** och när de gör något. `avbryt` är ett löfte som är klart när rutten har svarat.
+- **`onKlar` ropas en gång,** när jobbet blir klart medan raden syns.
 
 ## Steg 4, Grå studio
 

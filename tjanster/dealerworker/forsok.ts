@@ -5,7 +5,7 @@ import { type Databaspool, STUDIOGRANSER, transaktion } from '@scout/grund-datab
 import type { PrivatLager } from '@scout/grund-filer';
 import { type Felkod, type Framsteg, type Hamtat, JobbFel, type Jobblage, type Jobbtyp, klart, livstecken, oppnaMapp, svaraTom, vanta as lamna } from '@scout/grund-jobb';
 import { felkodFor, loggkodFor } from './felkod.ts';
-import { type Jobbkod, type Jobblager, Jobbstopp, type Logg, type Mappar, type Raderingslager, type Resultat } from './typer.ts';
+import { type Jobbkod, type Jobblager, Jobbstopp, type Logg, type Mappar, type Offentligt, type Raderingslager, type Resultat } from './typer.ts';
 
 export type Tider = {
   /** Mellan två livstecken. */
@@ -34,6 +34,8 @@ export type Omvarld = {
   readonly mappar: Mappar;
   /** Ger ett försök dess fillager, som lägger det hämtade i mappen. */
   readonly privat: (cacheMapp: string) => PrivatLager;
+  /** Det publika lagret. Bara jobbet radera-person får det. */
+  readonly offentligt: Offentligt;
   readonly logg: Logg;
   readonly nu: () => Date;
   readonly tider: Tider;
@@ -96,9 +98,10 @@ function efterNej(slut: Slut, fel: unknown): Slut {
  * Lagret bundet till försöket. När avbryt är brutet nekas varje nytt anrop innan det rör disken. Ett anrop som redan pågår kan
  * skapa mappen på nytt, så det står i pagar tills det har slutat.
  *
- * Bara jobbet radera-person får taBort. För en annan typ finns den inte alls, och Jobbkoder nekar redan en sådan kod.
+ * Bara jobbet radera-person får taBort och det publika lagret. För en annan typ finns de inte alls, och Jobbkoder nekar redan
+ * en sådan kod.
  */
-function bind(lager: PrivatLager, typ: Jobbtyp, avbryt: AbortSignal, pagar: Set<Promise<unknown>>): Raderingslager {
+function bind(lager: PrivatLager, offentligt: Offentligt, typ: Jobbtyp, avbryt: AbortSignal, pagar: Set<Promise<unknown>>): Raderingslager {
   const kor = <T>(egen: AbortSignal | undefined, anrop: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const svar = anrop(egen ? AbortSignal.any([avbryt, egen]) : avbryt);
     const slutat = (): void => void pagar.delete(svar);
@@ -113,12 +116,17 @@ function bind(lager: PrivatLager, typ: Jobbtyp, avbryt: AbortSignal, pagar: Set<
     medProvadFil: (post, gor, egen) => kor(egen, (signal) => lager.medProvadFil(post, gor, signal)),
   };
   if (typ !== 'radera-person') return alla as Raderingslager;
-  return { ...alla, taBort: (fil, egen) => kor(egen, (signal) => lager.taBort(fil, signal)) };
+  return {
+    ...alla,
+    taBort: (fil, egen) => kor(egen, (signal) => lager.taBort(fil, signal)),
+    publikt: { taBort: (fil, egen) => kor(egen, (signal) => offentligt.publikt.taBort(fil, signal)) },
+    adressenNekar: (sokvag, egen) => kor(egen, (signal) => offentligt.adressenNekar(sokvag, signal)),
+  };
 }
 
 /** Kör koden med livstecken och tidsgräns. Kastar bara Hanger. Efteråt är avbryt alltid brutet, och pagar har det som inte har slutat än. */
 async function korKoden(
-  { db, mappar, privat, logg, nu, tider }: Omvarld, hamtat: Hamtat, kod: Jobbkod<Raderingslager>, stopp: AbortSignal, pagar: Set<Promise<unknown>>,
+  { db, mappar, privat, offentligt, logg, nu, tider }: Omvarld, hamtat: Hamtat, kod: Jobbkod<Raderingslager>, stopp: AbortSignal, pagar: Set<Promise<unknown>>,
 ): Promise<Slut> {
   const eget = new AbortController();
   const avbryt = AbortSignal.any([stopp, eget.signal]);
@@ -167,10 +175,11 @@ async function korKoden(
         return plats(namn);
       },
     };
-    const resultat = await inom(kod({ hamtat, db, privat: bind(privat(cacheMapp), hamtat.typ, avbryt, pagar), mapp, avbryt, framsteg }), tider.slappMs, avbryt);
-    // klart tar inte emot något framsteg, så det sista skickas före.
+    const lager = bind(privat(cacheMapp), offentligt, hamtat.typ, avbryt, pagar);
+    const resultat = await inom(kod({ hamtat, db, privat: lager, mapp, avbryt, framsteg }), tider.slappMs, avbryt);
+    // Varken klart eller vanta tar emot något framsteg, så det sista skickas före.
     await slutaHoraAv();
-    if (resultat.lage === 'klart' && osant !== null) await horAv();
+    if (osant !== null) await horAv();
     avbryt.throwIfAborted();
     return resultat;
   } catch (fel) {
