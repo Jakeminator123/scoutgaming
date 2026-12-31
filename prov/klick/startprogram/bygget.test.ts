@@ -133,7 +133,13 @@ test('den dödade processens namn blir ledigt, och är låset en fil sägs vilke
     await slut;
     if (fil) {
       // Filen tas aldrig bort av koden: två som gör det samtidigt kan båda få namnet.
-      await assert.rejects(taNamnet(namn, fil), /blev kvar efter ett startprogram som dödades/);
+      await assert.rejects(taNamnet(namn, fil), (fel: Error) => {
+        assert.match(fel.message, /blev kvar efter ett startprogram som dödades/);
+        // Filens namn räcker. Mappen är datorns egen och får inte stå i ett fel, inte heller i felets orsak.
+        assert.ok(fel.message.includes(`${namn}.sock`) && !fel.message.includes(tmpdir()), 'felet bär en lokal sökväg');
+        assert.equal(fel.cause, undefined);
+        return true;
+      });
       rmSync(lasadress(namn, fil));
     }
     const lamna = await taNamnet(namn, fil);

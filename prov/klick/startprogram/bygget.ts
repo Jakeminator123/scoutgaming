@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as vila } from 'node:timers/promises';
 import { byggStudion } from './studion.ts';
@@ -138,7 +138,8 @@ export async function taNamnet(namn: string, fil = !UTAN_FIL): Promise<Lamna | n
   } catch (fel) {
     if ((fel as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw fel;
     if (!arFil || (await svarar(adress))) return null;
-    throw new Error(`Låset ${adress} blev kvar efter ett startprogram som dödades. Ta bort filen och försök igen.`, { cause: fel });
+    // Bara filens namn: mappen är datorns egen, och ett fel får aldrig bära en lokal sökväg. Därför följer inte heller orsaken med.
+    throw new Error(`Låset ${basename(adress)} bland datorns tillfälliga filer blev kvar efter ett startprogram som dödades. Ta bort filen och försök igen.`);
   }
   // Namnet håller aldrig en process vid liv.
   server.unref();
