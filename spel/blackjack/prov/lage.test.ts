@@ -224,17 +224,80 @@ test('dealerns dolda kort före rundans slut fäller läget, i varje fas av rund
   }
 });
 
+// Kvittot --------------------------------------------------------------------------------------------------------
+
+/** Kvittot som det ska se ut när rundan i läget är bokförd: händerna på platserna och dealerns alla kort, som de sparas. */
+const kvittoFor = (ratt: Post, platser: readonly number[] = [2, 3]): Post => {
+  const hands = ratt.round.hands.filter(({ box }: Post) => platser.includes(box));
+  return {
+    roundId: ratt.roundId, insats: hands.reduce((n: number, h: Post) => n + h.stake + h.pp + h.tp + h.insured, 0),
+    ater: hands.reduce((n: number, h: Post) => n + h.result + h.sideReturn, 0), hands, dealer: ratt.round.dealer,
+  };
+};
+const medKvitto = (ratt: Post, kvitto: unknown): Post => ({ ...ratt, me: { ...ratt.me, lastSettlement: kvitto } });
+
+test('kvittot bär spelarens händer med utfallet och dealerns alla kort, som en avräknad runda och utan kortens plats före blandningen', async () => {
+  for (const scen of SCENER) {
+    const ratt = await alltSyns(scen);
+    const kvitto = kvittoFor(ratt);
+    assert.ok(kvitto.hands.length >= 2 && kvitto.dealer.length >= 2 && kvitto.dealer[0].serial > 0, 'det råa kvittot har händer, dolt kort och serial');
+    const { round, me } = synligt(medKvitto(ratt, medHemligt(kvitto)));
+    // Samma form som rundan: klienten ritar en avräknad hand med samma kod som en pågående.
+    assert.deepEqual(me.lastSettlement, {
+      roundId: ratt.roundId, insats: kvitto.insats, ater: kvitto.ater, hands: round!.hands.filter(({ box }) => box !== 5), dealer: round!.dealer,
+    });
+    assert.ok(me.lastSettlement!.hands!.every(({ result }) => result !== null));
+    for (const { serial, hemligt } of objekten(me.lastSettlement)) assert.deepEqual([serial, hemligt], [undefined, undefined]);
+  }
+});
+
+test('kvittot för rundan på bordet fäller läget tills pengarna är bokförda, med eller utan händer', async () => {
+  const ratt = await foreAvrakningen(SCENER[0]!);
+  assert.equal(ratt.phase, 'round');
+  const kvitto = kvittoFor(ratt);
+  const forra = { ...kvitto, roundId: spelarnr(7) };
+  nekas(() => synligt(medKvitto(ratt, kvitto)), 'resultatet och dealerns dolda kort före bokföringen');
+  nekas(() => synligt(medKvitto(ratt, { roundId: ratt.roundId, insats: kvitto.insats, ater: kvitto.ater })), 'bara summan säger också hur det gick');
+  assert.equal(synligt(medKvitto(ratt, forra)).me.lastSettlement!.dealer!.length, 3, 'den förra rundans kvitto står kvar under nästa');
+  for (const phase of ['settled', 'bets']) assert.equal(synligt({ ...medKvitto(ratt, kvitto), phase }).me.lastSettlement!.roundId, ratt.roundId);
+});
+
+test('ett läge som sparades innan kvittot bar händer och kort går att läsa, och en hand utan utfall fäller det', async () => {
+  const ratt = await alltSyns();
+  const { hands, dealer, ...gammalt } = kvittoFor(ratt);
+  assert.deepEqual(synligt(medKvitto(ratt, gammalt)).me.lastSettlement, gammalt);
+  assert.deepEqual(synligt(medKvitto(ratt, { ...gammalt, hands: [], dealer: [] })).me.lastSettlement, { ...gammalt, hands: [], dealer: [] });
+  assert.equal(Object.hasOwn(synligt(medKvitto(ratt, { ...gammalt, dealer })).me.lastSettlement!, 'hands'), false);
+  for (const trasigt of [
+    { hands: [{ ...hands[0], result: null }] }, { hands: null }, { dealer: null }, { hands: {} }, { dealer: [{ r: 'A', s: '♠' }] },
+    { hands: Array.from({ length: 29 }, () => hands[0]) }, { dealer: Array.from({ length: 33 }, () => dealer[0]) },
+  ]) nekas(() => synligt(medKvitto(ratt, { ...gammalt, hands, dealer, ...trasigt })), JSON.stringify(trasigt).slice(0, 60));
+});
+
+test('en annan spelares kvitto syns aldrig: varken i listan över spelare eller för den som läget inte gäller', async () => {
+  const ratt = await alltSyns();
+  const annans = kvittoFor(ratt, [5]);
+  const players = ratt.players.map((en: Post) => ({ ...en, lastSettlement: annans, me: { lastSettlement: annans } }));
+  const lage = synligt({ ...medKvitto(ratt, kvittoFor(ratt)), players, lastSettlement: annans, settlements: { [tva]: annans } });
+  assert.deepEqual(lage.me.lastSettlement!.hands!.map(({ box }) => box).sort(), [2, 3, 3]);
+  assert.deepEqual(lage.players.map((en) => Object.keys(en).sort()), ratt.players.map(() => ['id', 'leaving', 'online', 'ready', 'seats']));
+  assert.deepEqual(Object.keys(lage).filter((namn) => /settle/i.test(namn)), []);
+  nekas(() => synligt(medKvitto(ratt, annans), tva), 'läget gäller en annan spelare');
+});
+
 // Vem läget gäller och vad som står i det ------------------------------------------------------------------------
 
 test('urvalet behåller skons öppna tal, och inget utanför listan följer med på någon nivå', async () => {
   // shared-room-channel.mjs:196
   const ratt = await alltSyns();
-  Object.assign(ratt, { me: { ...ratt.me, lastSettlement: { roundId: ratt.roundId, insats: 4000, ater: 1000 } }, actionDeadline: 5, deadline: 5 });
+  // Kvittot gäller en tidigare runda: läget prövas också som en runda som pågår, och då får det aldrig gälla den.
+  const kvitto = { roundId: spelarnr(7), insats: 4000, ater: 1000 };
+  Object.assign(ratt, { me: { ...ratt.me, lastSettlement: { ...kvittoFor(ratt), ...kvitto } }, actionDeadline: 5, deadline: 5 });
   const lage = synligt(ratt);
   const { id, total, remaining, dealt, cutAfter, cutReached, commitment, shufflePending, decks, burn } = ratt.shoe;
   assert.deepEqual(lage.shoe, { id, total, remaining, dealt, cutAfter, cutReached, commitment, shufflePending, decks, burn });
   assert.equal(lage.round!.hands[0]!.cards[0]!.shoeDraw, ratt.round.hands[0].cards[0].shoeDraw);
-  assert.deepEqual(lage.me.lastSettlement, { roundId: ratt.roundId, insats: 4000, ater: 1000 });
+  assert.deepEqual(lage.me.lastSettlement, { ...kvitto, hands: lage.round!.hands.filter(({ box }) => box !== 5), dealer: lage.round!.dealer });
   assert.deepEqual(synligt(medHemligt(ratt)), lage);
   for (const phase of ['round', 'settled']) assert.ok(!JSON.stringify(synligt(medHemligt({ ...ratt, phase }))).includes('hemligt'));
 
@@ -330,7 +393,7 @@ test('listan över spelare är de som har en plats och spelaren själv, genom ö
 
 test('varje fält i läget prövas: fel sort, eller borttaget, fäller läget', async () => {
   const ratt = await alltSyns();
-  Object.assign(ratt.me, { lastSettlement: { roundId: ratt.roundId, insats: 4000, ater: 1000 } });
+  Object.assign(ratt.me, { lastSettlement: kvittoFor(ratt) });
   const hela = synligt(ratt);
   assert.deepEqual(synligt(structuredClone(ratt)), hela);
   let fall = 0;
@@ -345,8 +408,9 @@ test('varje fält i läget prövas: fel sort, eller borttaget, fäller läget', 
       nekas(() => synligt(kopia), hit.join('.'));
       if (!Array.isArray(del)) {
         delete over[namn];
-        // De här får saknas. Utan holeDraw i en avräknad runda finns inget att dölja.
-        const valfritt = ['busted', 'sideResults', 'holeDraw'].includes(namn) || stig.at(-1) === 'sideResults';
+        // De här får saknas. Utan holeDraw i en avräknad runda finns inget att dölja, och ett äldre kvitto har inga händer.
+        const valfritt = ['busted', 'sideResults', 'holeDraw'].includes(namn) || stig.at(-1) === 'sideResults'
+          || (stig.at(-1) === 'lastSettlement' && ['hands', 'dealer'].includes(namn));
         if (valfritt) assert.doesNotThrow(() => synligt(kopia), hit.join('.'));
         else nekas(() => synligt(kopia), `utan ${hit.join('.')}`);
       }
