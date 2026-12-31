@@ -1,0 +1,33 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens regel om datorns last. Körda var för sig, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts innehall/dockor (18 av 18), node verktyg/prov.ts innehall/rigg (104 av 104), node verktyg/prov.ts verktyg (ett fall hoppas över på den här datorn), node prov/databas/kor.ts innehall/scener (108 av 108), node prov/databas/kor.ts tjanster/dealerworker/jobb (28 av 28) och node --test prov/klick/demo.test.ts (11 av 11). CI kör hela sviten.",
+  "bygg": "Inte kört, enligt samma regel. CI bygger.",
+  "prov": { "filer": 11, "fall": 165, "forklaring": "11 provfiler är nya eller ändrade. 165 är alla fall i de fyra körningarna som rör dem: innehall/scener 108, dealerworkerns jobb 28, innehall/dockor 18 och demokommandot 11. Alla fyra kördes tre gånger och var gröna varje gång." },
+  "rader": 1525,
+  "rader_forklaring": "1 363 nya och 162 borttagna, utan låsfilen och kvittona. Omkring 950 av de nya raderna är prov. Planens gräns för att dela var 1 500 rader.",
+  "syns": "Inget nytt på skärmen. Dörrarna provades med ett litet anrop utifrån, bara genom paketens exports och utanför repot. skapaDealer och sparaRigg gav ny och sedan fanns, nekade en person, och skapaDealer nekade rollen webb. lasScenunderlag och provaScen nekade fixturens docka med läsbara brister, och gav saknas för en okänd scen. frysDocka gav saknas för en dealer utan version och ogiltigt för en docka med privata filer, och ingen scenversion blev kvar.",
+  "rattat": [
+    "prov/klick/demo.test.ts: fallet om nya tal och en ny scen låste version 2 av startscenen och lade sedan ut version 1, som provaScen nu nekar. Version 2 låses nu först när den ska läggas ut, och fallet prövar också att ett äldre kommando stannar utan att skriva något. Det var byggarens föreslagna ändring, och bara provet är ändrat, inte demokommandot. De röda utfallen i byggarnas kvitton gällde det här fallet och är åtgärdade."
+  ],
+  "kontrollerat": [
+    "Låsfilen är oförändrad efter npm install --package-lock-only --ignore-scripts --no-audit --no-fund, och har inga nya yttre beroenden.",
+    "Demokommandot tar bolagets lås (i skapaSpel) före lasScenunderlag, alltså i rätt ordning.",
+    "Alla filer i diffen hör till leveransen. prov/klick/demo.test.ts är med för att regeln om en nyare version annars fäller CI.",
+    "Ledarens namnkontroll: inga hårda och inga mjuka träffar. Inga lokala sökvägar i de nya filerna."
+  ],
+  "kvar": [
+    "En stillbild har ingen dealer och tar inget lås. K03 är därför stängt för docka och film men inte för en stillbild.",
+    "krav.tider läses inte än. Det kommer i 5a-2 med täckningen per plats och hand.",
+    "En film nekas fortfarande alltid av provaScen."
+  ],
+  "till_ledaren": [
+    "En ny körning av startinnehållet mot en databas som redan har resten lägger till exakt tre rader: ledlistans fil i studio.assets (lagret repo, ingen fil skrivs), riggen standardrigg-1 i studio.rigs och utkastet Standarddealern i studio.dealers. Allt annat svarar fanns. Värdena står i del-dealern.json.",
+    "Den som lägger ut en scen tar bolagets lås (lasBolagEnsam) före lasScenunderlag. Det gäller 5.3 PR 3a.",
+    "En scen som har fått en nyare version går inte att lägga ut i den gamla, inte heller för ett spel som redan har den. Lägg ut (6.1-2) måste flytta spelen med foljScenen, och 5.3 PR 3a måste hantera ett spel som ändras medan det har den gamla scenen.",
+    "Får startscenen en version 2 måste demokommandot peka på den, annars stannar det.",
+    "Bristen om en nyare version innehåller ordet version, som inte får synas för en användare. Ytan som visar den behöver egna ord.",
+    "innehall/rorelser/lagring.ts har ingen ägare och behövs före 5a-2. Dörren står i plan.md, avsnitt 5.",
+    "Två texter utanför leveransen är inaktuella och är inte ändrade: raden om att dealerlåset inte finns i grund/publicering/LAS-MIG.md och kommentaren om dealerlåset i grund/publicering/lagring/folj.ts.",
+    "Delade filer som ändrades. granser.json: fyra rader strukna ur vantar (innehall/dockor/format.ts, kontroll.ts, lagring.ts och innehall/rigg/lagring.ts) och innehall/scener sist bland läsarna av studio.rigs. package-lock.json: bara interna beroenden för innehall/dockor, innehall/rigg, innehall/scener och tjanster/dealerworker. prov/klick/demo.test.ts: ett fall.",
+    "Inget nytt yttre beroende, ingen databasfil och inget nytt CI-jobb."
+  ]
+}

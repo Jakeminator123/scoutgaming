@@ -6,12 +6,15 @@
   "exports": {
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",
+    "./lagring": "./lagring.ts",
     "./figur": "./figur/index.ts",
     "./baka": "./baka.ts",
     "./bakfil": "./bakfil.ts",
     "./matjustering": "./matjustering.ts"
   },
   "dependencies": {
+    "@scout/grund-databas": "0.0.0",
+    "@scout/grund-filer": "0.0.0",
     "@scout/innehall-bord": "0.0.0",
     "@scout/innehall-rorelser": "0.0.0",
     "three": "0.180.0"

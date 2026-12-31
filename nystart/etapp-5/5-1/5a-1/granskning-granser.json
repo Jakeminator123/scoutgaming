@@ -1,0 +1,12 @@
+{
+  "fynd": [
+    {
+      "id": "G1",
+      "allvar": 3,
+      "fil": "innehall/scener/lagring.ts:286-289 (frysStillbild), mot taScenensDealerlas på rad 162 och taScenensLas på rad 297",
+      "vad": "K03 är fortfarande öppet för en scen med docka eller film när nästa version är en stillbild. frysStillbild tar inget dealerlås, inte heller för dealrarna i scenens tidigare versioner. Ett bolag som lägger ut version 1 (docka) håller dealerns lås delat, men den som låser version 2 (stillbild) väntar inte och ser inte spelet. Åt andra hållet väntar bolaget inte på den osparade version 2 och får den gamla godkänd. nyare räknar en senare stillbild som den nya versionen, så bytet är en väg som koden räknar med. Kvittona (hopsattning.json under kvar, del-scenerna.json) säger att K03 är stängt för docka och film. LAS-MIG.md beskriver luckan bara för en scen som är en stillbild, och kommentaren på rad 159 säger att den som låser en ny version alltid har låset ensamt. I dag låser bara startinnehållet stillbilder, så inget når det i drift förrän Lägg ut byggs.",
+      "bevis": "Kört mot en riktig PostgreSQL med provens egna hjälpare (laggInDelar, publikDocka, dockscenen, publicera, osparad, utfor), i en tillfällig fil utanför repot. Version 1 låst med frysDocka. Fall 1: publicera av version 1 hålls osparad med låsen i klass 1, 8 och 11 (delat). frysStillbild av version 2 blir klar direkt med svaret ny, och samma transaktion ser noll rader i publish.game_versions för scenen. Fall 2: frysStillbild av version 2 hålls osparad, och publicera av version 1 blir klar utan att vänta. Båda slutar med spelet på scenversion 1 medan den senaste är 2. Inget prov täcker docka följd av stillbild: publicering-samtidigt.test.ts har bara stillbild följd av docka.",
+      "forslag": "Låt frysStillbild ta samma lås som frysDocka för de dealrar som scenens tidigare versioner har: taScenensLas med dealerId som får vara null, anropad före frys. En scen som bara har haft stillbilder tar fortfarande inget lås. Lägg till de två fallen (bolaget först, studion först) med docka i version 1 och stillbild i version 2 i publicering-samtidigt.test.ts, och rätta raden i LAS-MIG.md och kvittot."
+    }
+  ]
+}

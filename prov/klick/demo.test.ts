@@ -285,17 +285,19 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus
   const { operatorId, revision } = await lasSpelrad(forsta.spel[0]!.gameId!);
   await gor('utvecklare', (tx, aktor, requestId) =>
     bytNamn(tx, aktor, { operatorId, gameId: forsta.spel[0]!.gameId!, expectedRevision: revision, namn: 'Demobordet', requestId }));
-  await frysNastaScen(2);
 
   const samma = forsta.spel.map((ett) => ({ ...ett, lage: 'fanns' }));
-  const [hog, nyScen] = [{ scen: STARTSCEN, forval: 'high' }, { scen: { ...STARTSCEN, version: 2 }, forval: 'high' }];
-  for (const [innehall, version, sceneVersion] of [[hog, 2, 1], [nyScen, 3, 2]] as const) {
+  const scen = { ...STARTSCEN, version: 2 };
+  const [hog, nyScen, bada] = [{ scen: STARTSCEN, forval: 'high' }, { scen, forval: 'prive' }, { scen, forval: 'high' }];
+  for (const [innehall, version] of [[hog, 2], [nyScen, 3], [bada, 4]] as const) {
+    // När scenen har fått en nyare version går den gamla inte att lägga ut, så den låses först här.
+    if (innehall === nyScen) await frysNastaScen(2);
     const { demo, utskrift } = await klart({ innehall });
     assert.deepEqual(demo.spel, samma, 'Samma spel och samma bord.');
     for (const [nr, lage] of ['live', 'paused'].entries()) {
       const { gameId, namn, bolag } = forsta.spel[nr]!;
       const nu = (await lasAktuellVersion(webb, gameId!))!;
-      assert.deepEqual([nu.version.version, nu.version.sceneVersion, nu.version.granser.forval, nu.lage], [version, sceneVersion, 'high', lage]);
+      assert.deepEqual([nu.version.version, nu.version.sceneVersion, nu.version.granser.forval, nu.lage], [version, innehall.scen.version, innehall.forval, lage]);
       assert.ok(utskrift.includes(`${namn} hos ${bolag} har fått en ny version.`));
     }
     assert.doesNotMatch(utskrift, /senare version/);
@@ -304,10 +306,13 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus
     assert.deepEqual(await lasAllt(), fore, 'Bara en gång.');
   }
 
-  // Tillbaka till de första talen: inget ändras, och kommandot säger att spelen visar något annat.
+  // Tillbaka till talen före: inget ändras, och kommandot säger att spelen visar något annat.
   const fore = await lasAllt();
-  const { demo, utskrift } = await klart();
+  const { demo, utskrift } = await klart({ innehall: nyScen });
   assert.deepEqual(demo.spel, samma);
   for (const { namn, bolag } of samma) assert.ok(utskrift.includes(`${namn} hos ${bolag} visar en senare version än demots.`));
+  // Den första scenen har fått en nyare version, så ett äldre kommando stannar innan något är skrivet.
+  const { fel } = await kor();
+  assert.ok(fel instanceof Demostopp && /Scenen har fått en nyare version/.test(fel.message), String(fel));
   assert.deepEqual(await lasAllt(), fore);
 });
