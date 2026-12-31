@@ -1,6 +1,8 @@
-// Bordet öppnas av det första läget, hur sent det än kommer.
+// Bordet öppnas av det första läget, hur sent det än kommer, och efter ett avbrott är det nästa läge som gör det färskt igen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { skarmen } from '../skarm.ts';
+import { TEXTER } from '../texter.ts';
 import { FORNYA_MS } from '../vanta.ts';
 import { BORD, nyHand, nyttLage, rundlage } from './lage.ts';
 import { type Anrop, lugn, oppnat, ramtext } from './oppnat.ts';
@@ -66,6 +68,68 @@ test('ett nej är inget att ladda om', () => {
   h.hand('close', { code: 1008, reason: 'spelet_stangt' }); h.ga(250); h.hand('close', { code: 1008, reason: 'spelet_stangt' });
   assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false, kommando: LEDIG }]);
   assert.equal(h.timrar.size, 0);
+});
+
+const bryt = (h: ReturnType<typeof bygg>, code = 1006, reason = ''): void => h.hand('close', { code, reason });
+/** Vägen ut som spelaren ser. */
+const knappen = (h: ReturnType<typeof bygg>) => skarmen({ oppning: h.bord.las(), tryck: 0, ord: TEXTER.sv }).knapp?.val ?? null;
+
+test('ett avbrott och en ny anslutning utan läge: Ladda om 30 s efter avbrottet, och ett sent läge tar bort den', () => {
+  const h = bygg();
+  h.lage(nyttLage({ version: 2, mina: [0] }));
+  h.ga(60_000);
+  bryt(h); h.ga(250); h.hand('open', {});
+  // Ett äldre läge gör inte bordet färskt.
+  h.lage(nyttLage({ version: 1, mina: [0] }));
+  h.ga(29_749);
+  assert.deepEqual([h.kontakter.length, h.bord.sen, knappen(h)], [2, false, null]);
+  h.ga(1);
+  assert.deepEqual([h.bord.sen, h.bord.las().sen, knappen(h), h.bord.las().bild?.saldo], [true, true, 'laddaOm', 100_000], 'den senaste bilden ligger kvar');
+  h.ga(40_000);
+  h.lage(nyttLage({ version: 2, mina: [0], me: { available: 90_000 } }));
+  assert.deepEqual([h.bord.sen, knappen(h), h.bord.las().anslutning.lage, h.bord.las().bild?.saldo], [false, null, 'ansluten', 90_000]);
+  h.ga(600_000);
+  assert.deepEqual([h.bord.sen, knappen(h)], [false, null], 'ett tyst bord som har fått sitt läge är lugnt');
+});
+
+test('de 30 sekunderna räknas från det första avbrottet, och börjar om först efter ett läge', () => {
+  const h = bygg();
+  h.ga(20_000); bryt(h); h.ga(9_999);
+  assert.equal(h.bord.sen, false);
+  h.ga(1);
+  assert.equal(h.bord.sen, true, 'före det första läget räknas de från att bordet öppnades');
+  h.hand('message', { data: LAGET });
+  // Varje kod är en ny status. Ingen av dem ger mer tid.
+  bryt(h, 1006); h.ga(10_000); bryt(h, 1012); h.ga(10_000); bryt(h, 1011); h.ga(9_999);
+  assert.equal(h.bord.sen, false);
+  h.ga(1);
+  assert.equal(h.bord.sen, true);
+  h.hand('message', { data: LAGET });
+  bryt(h); h.ga(20_000); h.hand('message', { data: LAGET }); h.ga(20_000);
+  assert.equal(h.bord.sen, false, 'läget kom i tid');
+  bryt(h); h.ga(29_999);
+  assert.equal(h.bord.sen, false);
+  h.ga(1);
+  assert.equal(h.bord.sen, true);
+});
+
+test('ett nej efter ett avbrott har sin egen väg ut, och ett bord som stängs under avbrottet lämnar ingen timer', () => {
+  for (const vantan of [250, 40_000]) {
+    const h = bygg();
+    h.hand('message', { data: LAGET });
+    bryt(h, 1008, 'spelet_stangt'); h.ga(vantan); bryt(h, 1008, 'spelet_stangt');
+    assert.deepEqual([h.bord.sen, knappen(h), h.timrar.size], [false, 'lobby', 0]);
+    h.ga(60_000);
+    assert.deepEqual([h.bord.sen, knappen(h)], [false, 'lobby']);
+  }
+  for (const fran of ['sidan', 'en lyssnare']) {
+    const h = bygg();
+    h.hand('message', { data: LAGET });
+    if (fran === 'en lyssnare') h.bord.lyssna(() => h.bord.stang());
+    bryt(h);
+    if (fran === 'sidan') h.bord.stang();
+    assert.deepEqual([h.bord.sen, h.timrar.size], [false, 0], fran);
+  }
 });
 
 test('Återanslut når anslutningen', () => {

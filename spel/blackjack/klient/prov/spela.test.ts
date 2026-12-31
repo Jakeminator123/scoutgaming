@@ -164,6 +164,29 @@ test('utan anslutning går inget tryck, men det osäkra går att skicka igen', a
   assert.deepEqual([h.kommando().lage, h.anrop.length, h.antalNummer()], ['ledig', 3, 1]);
 });
 
+test('avbrott mellan trycket och svaret: läget på den nya anslutningen öppnar inget, och omförsöket är samma kommando', async () => {
+  // Servern gör insatsen direkt och minns numret, men de två första svaren når aldrig fram.
+  const gjorda = new Set<string>();
+  const h = oppet((nr, { kropp }) => {
+    const { commandId } = JSON.parse(kropp) as { commandId: string }, replay = gjorda.has(commandId);
+    gjorda.add(commandId);
+    return nr < 3 ? new Promise(() => {}) : ok(kropp, 2, { replay });
+  });
+  h.bord.tryck(mark());
+  await lugn();
+  h.hand('close', { code: 1006, reason: '' });
+  await h.gaLugnt(250);
+  h.lage(fonstret(2, { insatser: { 3: { main: 1_000 } } }));
+  h.bord.tryck(mark());
+  await lugn();
+  assert.deepEqual([h.bord.las().anslutning.lage, h.kommando(), h.anrop.length], ['ansluten', { lage: 'skickar', tryck: mark() }, 1]);
+  await h.gaLugnt(30_000);
+  assert.deepEqual([h.kommando().lage, h.anrop.length], ['osakert', 2]);
+  h.bord.tryck(mark()); h.bord.forsokIgen();
+  await lugn();
+  assert.deepEqual([h.kommando().lage, h.anrop.length, new Set(h.anrop.map(({ kropp }) => kropp)).size, h.antalNummer(), [...gjorda]], ['ledig', 3, 1, 1, [nummer(1)]]);
+});
+
 test('ett stängt bord skickar inget mer: stang, och servern som säger slut', async () => {
   for (const hur of ['stang', 'slut'] as const) for (const nar of ['ledig', 'på väg', 'osäkert'] as const) {
     const h = oppet(() => (nar === 'på väg' ? new Promise(() => {}) : tappat()));
