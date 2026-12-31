@@ -5,6 +5,7 @@ import { menyFor } from '../../../delar/meny.ts';
 import { Skal } from '../../../delar/skal.tsx';
 import { skyddadSida } from '../../../sida.ts';
 import { lista, olast } from '../../../texter/chef/bolag.ts';
+import { journal } from '../../../texter/chef/journal.ts';
 import { bolagsrader, type Listat, lasBolagslistan, lasResultaten } from './bolagslista.ts';
 import { Fakta } from './fakta.tsx';
 
@@ -20,9 +21,12 @@ export default skyddadSida<'/chef/bolag', readonly Listat[]>(
           rubrik={lista.rubrik}
           ingress={lista.ingress}
           atgarder={
-            <Lankknapp href="/chef/bolag/nytt" slag="primar">
-              {lista.nytt}
-            </Lankknapp>
+            <>
+              <Lankknapp href="/chef/bolag/journal">{journal.rubrik}</Lankknapp>
+              <Lankknapp href="/chef/bolag/nytt" slag="primar">
+                {lista.nytt}
+              </Lankknapp>
+            </>
           }
         >
           <ul aria-label={lista.rubrik} className="grid gap-3">

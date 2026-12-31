@@ -1,5 +1,5 @@
 // Spelarna hos chefen: listan, en spelare och händelserna. Chefen ser alla bolags spelare, och ingen annan kommer hit.
-import { kravBehorighet, lasBolagen, type ScoutAktor } from '@scout/grund-bolag';
+import { kravBehorighet, lasBolag, type ScoutAktor } from '@scout/grund-bolag';
 import type { Lasbevis, Tx } from '@scout/grund-databas';
 import { kontonamn, sokSpelare } from '@scout/grund-konton';
 import { maskeraEpost, normaliseraEpost, normaliseraNamn } from '@scout/grund-konton/regler';
@@ -7,8 +7,8 @@ import { type Journalrad, type Lista, pengajournal, spelarlista, type Spelarrad 
 import { spelaren as ord } from '../../../texter/chef/konton.ts';
 
 /**
- * namn är null när kontot inte gick att läsa, och bolag när bolaget är borttaget. inloggning är null också för den som bara
- * loggar in med e-post: adressen lämnar aldrig servern.
+ * namn är null när kontot inte gick att läsa, och bolag när bolaget inte gick det. Ett borttaget bolag har kvar sitt namn.
+ * inloggning är null också för den som bara loggar in med e-post: adressen lämnar aldrig servern.
  */
 export type Spelaren = Spelarrad & { namn: string | null; inloggning: string | null; bolag: string | null };
 
@@ -29,11 +29,11 @@ export async function lasSpelarna(tx: Tx, aktor: ScoutAktor, sokord: string): Pr
   const bevis = await kravBehorighet(tx, aktor, null, 'spelare.lasa');
   if (sokord === '') {
     const nyaste = await spelarlista(tx, bevis);
-    return { rader: await medNamn(tx, aktor, bevis, nyaste.rader), fler: nyaste.fler };
+    return { rader: await medNamn(tx, bevis, nyaste.rader), fler: nyaste.fler };
   }
   const ids = await sokSpelare(tx, aktor, { text: sokord, antal: FLEST_TRAFFAR });
   const { rader, fler } = traffarna(ids, (await spelarlista(tx, bevis, { spelarIds: ids })).rader);
-  return { rader: await medNamn(tx, aktor, bevis, rader), fler };
+  return { rader: await medNamn(tx, bevis, rader), fler };
 }
 
 /** Raderna i sökningens ordning. sokSpelare säger inte om det finns fler, så en full lista räknas som kapad. */
@@ -56,7 +56,7 @@ export async function lasSpelaren(tx: Tx, aktor: ScoutAktor, id: string): Promis
   if (!UUID.test(id)) return null;
   const bevis = await kravBehorighet(tx, aktor, null, 'spelare.lasa');
   const { rader } = await spelarlista(tx, bevis, { spelarIds: [id] });
-  const [spelaren] = await medNamn(tx, aktor, bevis, rader);
+  const [spelaren] = await medNamn(tx, bevis, rader);
   return spelaren ?? null;
 }
 
@@ -66,22 +66,22 @@ export async function lasHandelserna(tx: Tx, aktor: ScoutAktor, id: string): Pro
   return pengajournal(tx, bevis, { spelarId: id, antal: FLEST_HANDELSER });
 }
 
+/** En spelare väljer sitt visningsnamn själv, och kan ha skrivit sin e-postadress. En som redan är maskerad ändras inte. */
+export const utanEpost = (namn: string): string => (normaliseraEpost(namn) === null ? namn : maskeraEpost(namn));
+
 // Inre -----------------------------------------------------------------------------------------------------------
 
-async function medNamn(tx: Tx, aktor: ScoutAktor, bevis: Lasbevis, rader: readonly Spelarrad[]): Promise<Spelaren[]> {
+async function medNamn(tx: Tx, bevis: Lasbevis, rader: readonly Spelarrad[]): Promise<Spelaren[]> {
   if (rader.length === 0) return [];
   const konton = await kontonamn(tx, bevis, rader.map(({ id }) => id));
-  const bolagen = new Map((await lasBolagen(tx, aktor)).map(({ id, namn }) => [id, namn]));
+  const bolagen = await lasBolag(tx, rader.map(({ bolagId }) => bolagId));
   return rader.map((rad) => {
     const konto = konton.get(rad.id);
     return {
       ...rad,
       namn: konto ? utanEpost(konto.visningsnamn) : null,
       inloggning: konto?.namn ?? null,
-      bolag: bolagen.get(rad.bolagId) ?? null,
+      bolag: bolagen.get(rad.bolagId)?.namn ?? null,
     };
   });
 }
-
-/** En spelare väljer sitt visningsnamn själv, och kan ha skrivit sin e-postadress. */
-const utanEpost = (namn: string): string => (normaliseraEpost(namn) === null ? namn : maskeraEpost(namn));

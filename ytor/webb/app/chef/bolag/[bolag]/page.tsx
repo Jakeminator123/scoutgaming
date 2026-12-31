@@ -9,7 +9,9 @@ import { lasVal } from '../../../../delar/rapport.ts';
 import { Skal } from '../../../../delar/skal.tsx';
 import { skyddadSida } from '../../../../sida.ts';
 import { bolaget } from '../../../../texter/chef/bolag.ts';
+import { installningar } from '../../../../texter/chef/kontroll.ts';
 import { lasBolaget, lasBolagetsRapport, lasScener } from '../bolaget.ts';
+import { Knapplas } from './knapplas.tsx';
 import { LaggTill } from './lagg-till.tsx';
 import { Resultat } from './resultat.tsx';
 import { Scener } from './scener.tsx';
@@ -32,17 +34,24 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
         <Sida
           rubrik={bolag.namn}
           ingress={aktivt ? undefined : bolaget.avstangt}
-          atgarder={<Lankknapp href={`/chef/bolag/${bolag.slug}/team`}>{bolaget.team}</Lankknapp>}
+          atgarder={
+            <>
+              <Lankknapp href={`/chef/bolag/${bolag.slug}/team`}>{bolaget.team}</Lankknapp>
+              <Lankknapp href={`/chef/bolag/${bolag.slug}/installningar`}>{installningar.titel}</Lankknapp>
+            </>
+          }
         >
-          {aktivt ? (
-            <Sektion rubrik={bolaget.lobbyn}>
-              <Lobbyrad adress={lobbylank(bolag)} />
-            </Sektion>
-          ) : null}
-          <Spel lage={bolag.lage} spelen={spelen} />
-          <Resultat rapport={rapport} slug={bolag.slug} />
-          <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
-          {aktivt ? <LaggTill aktor={aktor} bolag={bolag} /> : null}
+          <Knapplas>
+            {aktivt ? (
+              <Sektion rubrik={bolaget.lobbyn}>
+                <Lobbyrad adress={lobbylank(bolag)} />
+              </Sektion>
+            ) : null}
+            <Spel bolag={bolag} spelen={spelen} />
+            <Resultat rapport={rapport} slug={bolag.slug} />
+            <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
+            {aktivt ? <LaggTill aktor={aktor} bolag={bolag} /> : null}
+          </Knapplas>
         </Sida>
       </Skal>
     );

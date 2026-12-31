@@ -5,12 +5,12 @@ import test, { type TestContext } from 'node:test';
 import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import type { Databaspool, Fragare, Rad } from '../typer.ts';
+import type { Fragare, Rad } from '../typer.ts';
 import { bestallning, jobb, KORS, nekas } from './hjalp-bestallning.ts';
 import { FILMDEALER, iVersion, KLIPP, kopiera, laggIn, nyVersion } from './hjalp-film.ts';
 import { egetSchema, schemarad } from './hjalp-klippval.ts';
 import {
-  A, B, borjaRadera, dealerUtanPerson, FILNAMN, laggInPersoner, nyFil, nyttKop, nyttTillstand, type Person, radera, SAMTYCKE, spelhandelse, taBortFilerna,
+  A, B, borjaRadera, dealerUtanPerson, FILNAMN, iTransaktion, laggInPersoner, nyFil, nyttKop, nyttTillstand, type Person, radera, SAMTYCKE, spelhandelse, taBortFilerna,
 } from './hjalp-person.ts';
 
 const av = ID.konton.scout;
@@ -32,20 +32,6 @@ async function medPersoner(t: TestContext) {
 }
 const las = async (fragare: Fragare, sql: string, varden?: readonly unknown[]): Promise<Rad[]> => (await fragare.query(sql, varden)).rows;
 const antal = async (fragare: Fragare, tabell: string): Promise<unknown> => (await las(fragare, `SELECT count(*)::int AS n FROM studio.${tabell}`))[0]!['n'];
-/** Flera satser i en transaktion som sparas. */
-async function iTransaktion(pool: Databaspool, arbete: (tx: Fragare) => Promise<unknown>): Promise<void> {
-  const klient = await pool.connect();
-  try {
-    await klient.query('BEGIN');
-    await arbete(klient);
-    await klient.query('COMMIT');
-  } catch (fel) {
-    await klient.query('ROLLBACK');
-    throw fel;
-  } finally {
-    klient.release();
-  }
-}
 const satt = (fragare: Fragare, tabell: string, id: string, p: Person): Promise<unknown> =>
   fragare.query(`UPDATE studio.${tabell} SET person_id = $1 WHERE id = $2`, [p.person, id]);
 /** Fixturens dockor saknar person, och det gör deras filer också. */
@@ -99,6 +85,11 @@ const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) 
   [p.dealer, JSON.stringify({ version: nr }), 'a'.repeat(64)]),
   dealer_versions: (f, p, nr) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, { version: nr }),
   dealers: (f, p, nr) => laggIn(f, 'studio.dealers', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', person_id: p.person }),
+  // Jobbet är utan person, så det är tabellens egen spärr som nekar.
+  film_anchor_images: async (f, p, nr) => {
+    await jobb(f, 0, { id: p.id(nr) });
+    await kopiera(f, 'studio.film_anchor_images', `r.id = '${p.ankarbild}'`, { id: p.id(nr), job_id: p.id(nr) });
+  },
   film_clips: (f, p, nr) => kopiera(f, 'studio.film_clips', `r.id = '${p.klipp}'`, { id: p.id(nr) }),
   film_dealer_clips: async (f, p, nr) => {
     await kopiera(f, 'studio.film_dealer_versions', `r.dealer_id = '${p.filmdealer}' AND r.version = 1`, { version: nr });
@@ -715,7 +706,10 @@ const DELAR = {
     'bake bakadEgen', 'bake bakadKort', 'bake bakadVila', 'dealer_desktop dator', 'dealer_mobile telefon', 'dealer_source docka', 'motion egen',
     'motion_reference egenReferens', 'still stillbild',
   ],
-  film: ['card_track spar', 'film film', 'film_original tagning', 'film_processed bearbetad', 'film_reference referens', 'still filmstillbild'],
+  film: [
+    'anchor_dock dockruta', 'anchor_image ankarbild', 'card_track spar', 'film film', 'film_original tagning', 'film_processed bearbetad',
+    'film_reference referens', 'still filmstillbild',
+  ],
 };
 const personens = async (fragare: Fragare, p: Person): Promise<unknown[]> =>
   (await las(fragare, 'SELECT asset_id FROM studio.person_files WHERE person_id = $1 ORDER BY 1', [p.person])).map(({ asset_id }) => asset_id);

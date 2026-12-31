@@ -19,7 +19,7 @@ import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { EGNA_SCENER, geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 
-const { bolag: BOLAG, bord: BORD, konton: KONTON, scener: SCENER, spelare: SPELARE } = ID;
+const { bolag: BOLAG, bord: BORD, konton: KONTON, scener: SCENER, spel: SPEL, spelare: SPELARE } = ID;
 const URSPRUNG = 'http://localhost';
 
 // Databasen, och webbens egen miljö ------------------------------------------------------------------------------
@@ -89,12 +89,19 @@ const VAGAR = {
   team: 'spelbolag/[bolag]/team', medlem: 'spelbolag/[bolag]/team/medlem', spel: 'spelbolag/[bolag]/spel',
   andra: 'spelbolag/[bolag]/spel/[spel]', lage: 'spelbolag/[bolag]/spel/[spel]/lage',
   spelare: 'chef/spelare', personal: 'chef/personal', personBort: 'chef/personal/ta-bort',
+  spelLage: 'chef/bolag/[bolag]/spel/lage', spelProva: 'chef/bolag/[bolag]/spel/prova', spelBort: 'chef/bolag/[bolag]/spel/ta-bort',
+  bolagLage: 'chef/bolag/[bolag]/lage', bolagProva: 'chef/bolag/[bolag]/prova', bolagBort: 'chef/bolag/[bolag]/ta-bort',
+  bolagNamn: 'chef/bolag/[bolag]/namn',
 } as const;
 type Ruttnamn = keyof typeof VAGAR;
 const RUTTER = Object.fromEntries(await Promise.all(Object.entries(VAGAR).map(async ([namn, vag]) =>
   [namn, (await webbens<{ POST: Rutt }>(`app/api/${vag}/route.ts`)).POST]))) as Record<Ruttnamn, Rutt>;
+/** Chefens kontroll. Också en chef utan administratörens roll har rätten. */
+const KONTROLLEN = ['spelLage', 'spelProva', 'spelBort', 'bolagLage', 'bolagProva', 'bolagBort', 'bolagNamn'] as const;
+/** De enda som går i ett avstängt bolag. */
+const I_AVSTANGT: readonly Ruttnamn[] = ['spelProva', 'spelBort', 'bolagLage', 'bolagProva', 'bolagBort', 'bolagNamn'];
 /** Chefens rutter med bolaget i adressen. */
-const HOS_BOLAGET = ['scener', 'chefensTeam', 'chefensMedlem'] as const;
+const HOS_BOLAGET = ['scener', 'chefensTeam', 'chefensMedlem', ...KONTROLLEN] as const;
 const KONTONAS = ['spelare', 'personal', 'personBort'] as const;
 const CHEFENS = ['nytt', ...HOS_BOLAGET, ...KONTONAS] as const;
 const BOLAGETS = ['team', 'medlem', 'spel', 'andra', 'lage'] as const;
@@ -117,10 +124,13 @@ const kakaFor = (vem: Person): Promise<string> => {
 type Utfall = { status: number; kropp: Record<string, unknown>; vanta: string | null };
 /** Fixturens öppna spel hos bolag A. */
 const SPEL_A1 = 'spel-a1';
-/** En sträng som kropp skickas som den är. begaran är begärans nummer, och nytt varje gång. spel är spelets adress. */
-async function kor(rutt: Rutt, cookie: string, slug: string, kropp: unknown, spel = SPEL_A1): Promise<Utfall> {
+/**
+ * En sträng som kropp skickas som den är. begaran är begärans nummer, och nytt varje gång. spel är spelets adress, och origin
+ * sidan som knappen står på.
+ */
+async function kor(rutt: Rutt, cookie: string, slug: string, kropp: unknown, spel = SPEL_A1, origin = URSPRUNG): Promise<Utfall> {
   const svaret = await rutt(new Request(`${URSPRUNG}/api/prov`, {
-    method: 'POST', headers: { origin: URSPRUNG, 'content-type': 'application/json', cookie },
+    method: 'POST', headers: { origin, 'content-type': 'application/json', cookie },
     body: typeof kropp === 'string' ? kropp : JSON.stringify(kropp),
   }), { params: Promise.resolve({ bolag: slug, spel }) });
   const { begaran: _, ...resten } = (await svaret.json()) as Record<string, unknown>;
@@ -133,7 +143,7 @@ const sorterade = (utfall: readonly Utfall[]): [number, unknown][] => utfall.map
 
 const TABELLER = [
   'identity.operators', 'identity.accounts', 'identity.operator_memberships', 'identity.account_tokens', 'identity.journal', 'publish.operator_scenes',
-  'publish.games', 'publish.game_addresses', 'publish.game_versions', 'play.players', 'play.ledger',
+  'publish.games', 'publish.game_addresses', 'publish.game_versions', 'play.players', 'play.ledger', 'play.wallet_reservations',
 ];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
@@ -156,7 +166,17 @@ const nyttSpel = (byt: object = {}): object => ({
   nyckel: randomUUID(), namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen: START, version: 1, bakgrund: null, bord: null, ...byt,
 });
 
-/** Kroppar som ändrar något när rätt konto skickar dem till bolag A. Sist i det första provet gör de det. */
+/** Kvittot ur kontrollen, som den som är inne på sidan får det. */
+const kvittot = async (slug: string, spel?: string): Promise<string> => {
+  const { status, kropp } = await tryck('scout', spel ? 'spelProva' : 'bolagProva', slug, spel ? { spel } : {});
+  assert.ok(status === 200 && typeof kropp.kvitto === 'string', JSON.stringify(kropp));
+  return kropp.kvitto;
+};
+
+/**
+ * Kroppar som ändrar något när rätt konto skickar dem till bolag A. Sist i det första provet gör de det, utom de två som bara
+ * kontrollerar, och borttagningen av bolaget: den har ett eget bolag längre ner.
+ */
 const KROPPAR: Readonly<Record<Ruttnamn, object>> = {
   nytt: { namn: 'Nytt bolag', adress: 'nytt-bolag' },
   scener: { scen: SCENER.scen2, far: true },
@@ -170,6 +190,15 @@ const KROPPAR: Readonly<Record<Ruttnamn, object>> = {
   spelare: { spelare: SPELARE.a2, lage: 'blocked', skal: 'Provet' },
   personal: { epost: 'ny@scout.test' },
   personBort: { konto: KOLLEGAN },
+  // Efter andra och lage, på samma spel.
+  spelLage: { spel: SPEL.oppet, revision: 3, lage: 'paused' },
+  spelProva: { spel: SPEL.pausat },
+  spelBort: { spel: SPEL.pausat, namn: 'Spel A2', kvitto: await kvittot('bolag-a', SPEL.pausat) },
+  bolagLage: { revision: 1, lage: 'suspended' },
+  bolagProva: {},
+  bolagBort: { namn: 'Bolag A', kvitto: await kvittot('bolag-a') },
+  // Efter bolagLage, så att den går i ett stängt bolag.
+  bolagNamn: { namn: 'Bolag Nytt', revision: 2 },
 };
 
 test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är allt som förut', async () => {
@@ -186,7 +215,10 @@ test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är 
     ['aAdmin', BOLAGETS, 'finns-inte', [404, 'saknas']],
     ['aAdmin', BOLAGETS, 'bolag-c', [404, 'saknas']],
     ['scout', HOS_BOLAGET, 'finns-inte', [404, 'saknas']],
-    ['scout', HOS_BOLAGET, 'bolag-c', [403, 'nekad']],
+    ['scout', HOS_BOLAGET.filter((rutt) => !I_AVSTANGT.includes(rutt)), 'bolag-c', [403, 'nekad']],
+    // Ett annat bolags spel är okänt, och bolag C har spelare kvar.
+    ['scout', ['spelProva', 'spelBort'], 'bolag-c', [404, 'saknas']],
+    ['scout', ['bolagBort'], 'bolag-c', [409, 'har_spelare']],
   ];
   const fore = await sparat();
   for (const [vem, rutter, slug, nej] of fall) {
@@ -195,13 +227,30 @@ test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är 
       assert.deepEqual(await sparat(), fore, `${vem} ${rutt} ${slug} ändrade något`);
     }
   }
-  // Samma kroppar från rätt konto. Annars hade nejen ovan kunnat bero på kroppen.
-  for (const rutt of [...CHEFENS, ...BOLAGETS]) {
-    const innan = await sparat();
-    const utfall = await tryck(BOLAGETS.some((en) => en === rutt) ? 'aAdmin' : 'scout', rutt, 'bolag-a', KROPPAR[rutt]);
-    assert.equal(utfall.status, 200, `${rutt}: ${JSON.stringify(utfall.kropp)}`);
-    assert.notDeepEqual(await sparat(), innan, rutt);
+  // En knapp på en främmande sida, med chefens kaka.
+  for (const rutt of CHEFENS) {
+    assert.deepEqual(svarade(await kor(RUTTER[rutt], await kakaFor('scout'), 'bolag-a', KROPPAR[rutt], SPEL_A1, 'https://ond.exempel.invalid')), [403, 'nekad'], rutt);
   }
+  assert.deepEqual(await sparat(), fore);
+  // Samma kroppar från rätt konto. Annars hade nejen ovan kunnat bero på kroppen.
+  const kontrollen: readonly Ruttnamn[] = KONTROLLEN;
+  const ratt = (rutt: Ruttnamn): Person => (BOLAGETS.some((en) => en === rutt) ? 'aAdmin' : kontrollen.includes(rutt) ? 'chef' : 'scout');
+  // Chefens paus efter bolagets ändringar: bolaget kan inte ändra läget efter den. Stängningen sist: i ett stängt bolag går nästan inget av det andra.
+  const SIST: readonly Ruttnamn[] = ['spelLage', 'bolagLage', 'bolagNamn'];
+  const ordning = [...CHEFENS, ...BOLAGETS].filter((rutt) => !SIST.includes(rutt) && rutt !== 'bolagBort');
+  for (const rutt of [...ordning, ...SIST]) {
+    const innan = await sparat();
+    const utfall = await tryck(ratt(rutt), rutt, 'bolag-a', KROPPAR[rutt]);
+    assert.equal(utfall.status, 200, `${rutt}: ${JSON.stringify(utfall.kropp)}`);
+    // De två som bara kontrollerar skriver aldrig något.
+    if (rutt.endsWith('Prova')) assert.deepEqual(await sparat(), innan, rutt);
+    else assert.notDeepEqual(await sparat(), innan, rutt);
+  }
+  // Bolaget står stängt nu, med ett nytt namn. Resten av proven behöver det öppet, med sitt gamla namn, och spelet likaså.
+  assert.deepEqual(svarade(await tryck('chef', 'bolagNamn', 'bolag-a', { namn: 'Bolag A', revision: 3 })), [200, { ok: true }]);
+  assert.deepEqual(svarade(await tryck('chef', 'bolagLage', 'bolag-a', { revision: 4, lage: 'active' })), [200, { ok: true }]);
+  assert.deepEqual(svarade(await tryck('chef', 'spelLage', 'bolag-a', { spel: SPEL.oppet, revision: 4, lage: 'live' })), [200, { ok: true }]);
+  assert.deepEqual(svarade(await tryck('aAdmin', 'andra', 'bolag-a', { ...KROPPAR.andra, revision: 5, namn: 'Spel A1' })), [200, { adress: SPEL_A1 }]);
 });
 
 test('ett annat bolag, ett okänt och ett avstängt ger samma svar, också med en trasig kropp', async () => {
@@ -862,4 +911,159 @@ test('personalen: två tryck på Bjud in ger ett konto, länken står bara i bre
   const bort = await Promise.all([1, 2].map(() => tryck('scout', 'personBort', '', { konto })));
   assert.deepEqual(sorterade(bort), [[200, { ok: true }], [409, 'stangt']]);
   assert.deepEqual(await kontona('brev@scout.test'), []);
+});
+
+// Chefens kontroll -----------------------------------------------------------------------------------------------
+
+type Spelrad = { status: string; paused_by: string | null; revision: number };
+const spelet = async (id: string): Promise<Spelrad> => (await rader<Spelrad>('SELECT status, paused_by, revision::int FROM publish.games WHERE id = $1', [id]))[0]!;
+const bolagsraden = async (slug: string): Promise<{ id: string; name: string; status: string; revision: number }> =>
+  (await rader<{ id: string; name: string; status: string; revision: number }>('SELECT id, name, status, revision::int FROM identity.operators WHERE slug = $1', [slug]))[0]!;
+/** Kroppen och svaret på två tryck i samma ögonblick. */
+const tvaTryck = async (rutt: Ruttnamn, slug: string, kropp: object): Promise<[number, unknown][]> =>
+  sorterade(await Promise.all([1, 2].map(() => tryck('scout', rutt, slug, kropp))));
+const OK: [number, unknown] = [200, { ok: true }];
+
+test('två samtidiga tryck på Pausa, Öppna, Stäng och Ta bort ger en ändring och en rad i journalen var', async () => {
+  const [slug, id] = ['bolag-b', SPEL.bOppet];
+  const pengarna = () => rader('SELECT (SELECT json_agg(l ORDER BY l.id) FROM play.ledger l) AS bokforing, (SELECT json_agg(p ORDER BY p.id) FROM play.players p) AS spelarna', []);
+  const fore = await pengarna();
+  for (const [rutt, lage, handling] of [
+    ['spelLage', 'paused', 'game.paused'], ['spelLage', 'live', 'game.opened'],
+    ['bolagLage', 'suspended', 'operator.suspended'], ['bolagLage', 'active', 'operator.activated'],
+  ] as const) {
+    const las = async () => (rutt === 'spelLage' ? spelet(id) : bolagsraden(slug));
+    const { revision } = await las();
+    const innan = await journalen(BOLAG.b, handling);
+    assert.deepEqual(await tvaTryck(rutt, slug, { ...(rutt === 'spelLage' && { spel: id }), revision, lage }), [OK, [409, 'inaktuell']], handling);
+    const efter = await las();
+    assert.deepEqual([efter.status, efter.revision, await journalen(BOLAG.b, handling)], [lage, revision + 1, innan + 1], handling);
+  }
+
+  const bort = { spel: id, namn: 'Spel B1', kvitto: await kvittot(slug, id) };
+  assert.deepEqual(await tvaTryck('spelBort', slug, bort), [OK, [409, 'borttaget']]);
+  assert.deepEqual([(await spelet(id)).status, await journalen(BOLAG.b, 'game.removed')], ['removed', 1]);
+  // Det som är borttaget öppnas aldrig igen.
+  assert.deepEqual(svarade(await tryck('scout', 'spelLage', slug, { spel: id, revision: (await spelet(id)).revision, lage: 'live' })), [409, 'borttaget']);
+  assert.deepEqual(await pengarna(), fore);
+});
+
+test('Ta bort: ett fel kvitto, ett fel namn och ett spel som har ändrats sedan kontrollen ger nej, och svaret säger vad som följer med', async () => {
+  const [slug, id, namn] = ['bolag-a', SPEL.oppet, 'Spel A1'];
+  const bort = async (byt: object, kvitto: string) => svarade(await tryck('scout', 'spelBort', slug, { spel: id, namn, kvitto, ...byt }));
+  const kontroll = await tryck('scout', 'spelProva', slug, { spel: id });
+  const { kvitto } = kontroll.kropp as { kvitto: string };
+  assert.deepEqual(kontroll, { status: 200, kropp: { namn, oppet: true, spelen: [], hinder: null, kvar: null, kvitto }, vanta: null });
+
+  const fore = await sparat();
+  assert.deepEqual(await bort({}, 'x'), [409, 'inaktuell']);
+  assert.deepEqual(await bort({}, await kvittot(slug)), [409, 'inaktuell'], 'bolagets kvitto gäller inte spelet');
+  for (const fel of ['', 'spel a1', 'Spel A1 ', 'Spel A2']) assert.deepEqual(await bort({ namn: fel }, kvitto), [409, 'fel_namn'], fel);
+  // Ett annat bolags spel är okänt, och ett fält för mycket är ett nej.
+  assert.deepEqual(svarade(await tryck('scout', 'spelProva', 'bolag-b', { spel: id })), [404, 'saknas']);
+  assert.deepEqual(await bort({ bolag: 'bolag-b' }, kvitto), [422, 'ogiltigt']);
+  assert.deepEqual(await sparat(), fore);
+
+  // Någon annan pausar mellan kontrollen och bekräftelsen.
+  assert.deepEqual(svarade(await tryck('chef', 'spelLage', slug, { spel: id, revision: (await spelet(id)).revision, lage: 'paused' })), OK);
+  const pausat = await sparat();
+  assert.deepEqual(await bort({}, kvitto), [409, 'inaktuell']);
+  assert.deepEqual(await sparat(), pausat);
+  assert.deepEqual((await tryck('scout', 'spelProva', slug, { spel: id })).kropp.oppet, false);
+  assert.deepEqual(await bort({}, await kvittot(slug, id)), OK);
+});
+
+test('två samtidiga tryck på Spara ger ett namnbyte, adressen är kvar, och samma namn, ett trasigt och en gammal sida ändrar inget', async () => {
+  const slug = 'bolag-b';
+  const { id, revision } = await bolagsraden(slug);
+  const byt = async (namn: string, nr: number) => svarade(await tryck('scout', 'bolagNamn', slug, { namn, revision: nr }));
+  assert.deepEqual(await tvaTryck('bolagNamn', slug, { namn: ' Bolag Bé ', revision }), [OK, [409, 'inaktuell']]);
+  assert.deepEqual([await bolagsraden(slug), await journalen(id, 'operator.updated')], [{ id, name: 'Bolag Bé', status: 'active', revision: revision + 1 }, 1]);
+  const fore = await sparat();
+  assert.deepEqual(await byt('Bolag Bé', revision + 1), OK);
+  assert.deepEqual(await byt('Bolag B', revision), [409, 'inaktuell']);
+  for (const fel of ['', ' ', 'a'.repeat(121), 'Rad\nbrott']) assert.deepEqual(await byt(fel, revision + 1), [422, 'ogiltigt'], fel);
+  assert.deepEqual(await sparat(), fore);
+  assert.deepEqual(await byt('Bolag B', revision + 1), OK);
+});
+
+test('Scouts eget bolag går varken att stänga eller ta bort', async () => {
+  const { revision } = await bolagsraden('scout');
+  const fore = await sparat();
+  assert.deepEqual(svarade(await tryck('scout', 'bolagLage', 'scout', { revision, lage: 'suspended' })), [403, 'nekad']);
+  assert.deepEqual(svarade(await tryck('scout', 'bolagProva', 'scout', {})), [403, 'nekad']);
+  assert.equal((await tryck('scout', 'bolagBort', 'scout', { namn: 'Scout', kvitto: 'x' })).status, 409);
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('ett bolag tas bort först när det är stängt och varje spelarkonto är stängt, och pengarna och namnen är kvar', async () => {
+  const slug = 'slut-ab';
+  assert.equal((await tryck('scout', 'nytt', '', { namn: 'Slut AB', adress: slug })).status, 200);
+  const { id } = await bolagsraden(slug);
+  const spelarna = [1, 2].map((nr) => `00000000-0000-4000-8000-0000000002e${nr}`);
+  // Den andra har skrivit sin e-post som visningsnamn.
+  const namnen = ['Slut prov', 'slut@prov.test'];
+  for (const [nr, spelare] of spelarna.entries()) {
+    await admin.query(`SELECT play.create_player($1, $2, $3, NULL, $5, 'sv', a.password_salt, a.password_hash, NULL) FROM identity.accounts a WHERE a.id = $4`,
+      [spelare, id, `slut-${spelare.slice(-1)}`, KONTON.scout, namnen[nr]]);
+  }
+  const [{ spel } = { spel: '' }] = await rader<{ spel: string }>(
+    `INSERT INTO publish.games (operator_id, kind, name, currency, create_request_id) VALUES ($1, 'blackjack', 'Slutbordet', 'SEK', gen_random_uuid()) RETURNING id AS spel`, [id]);
+
+  const lage = async (till: 'active' | 'suspended') => svarade(await tryck('scout', 'bolagLage', slug, { revision: (await bolagsraden(slug)).revision, lage: till }));
+  const satt = async (spelare: string, till: string) => svarade(await tryck('scout', 'spelare', '', spelarens(spelare, till as 'closed')));
+  /** Kontrollen säger hindret och vilka spelare som är kvar, och Ta bort med dess eget kvitto säger nej och ändrar inget. */
+  const hindras = async (hinder: string, oppet: boolean, kvarlevande: readonly number[] = []): Promise<void> => {
+    const spelare = kvarlevande.map((nr) => ({ id: spelarna[nr], namn: ['Slut prov', 's***@prov.test'][nr] }));
+    const kvar = hinder === 'har_spelare' ? { antal: spelare.length, fler: false, spelare } : null;
+    const fore = await sparat();
+    const { status, kropp } = await tryck('scout', 'bolagProva', slug, {});
+    assert.deepEqual([status, { ...kropp, kvitto: '' }], [200, { namn: 'Slut AB', oppet, spelen: ['Slutbordet'], hinder, kvar, kvitto: '' }]);
+    assert.deepEqual(svarade(await tryck('scout', 'bolagBort', slug, { namn: 'Slut AB', kvitto: kropp.kvitto })), [409, hinder]);
+    assert.deepEqual(await sparat(), fore, hinder);
+  };
+  await hindras('bolaget_oppet', true);
+  assert.deepEqual(await lage('suspended'), OK);
+  // Den nyaste först.
+  await hindras('har_spelare', false, [1, 0]);
+  assert.deepEqual(await satt(spelarna[0]!, 'closed'), OK);
+  await hindras('har_spelare', false, [1]);
+  // Ett spärrat konto går att öppna igen, så dess saldo är inte avslutat.
+  assert.deepEqual(await satt(spelarna[1]!, 'blocked'), OK);
+  await hindras('har_spelare', false, [1]);
+  assert.deepEqual(await satt(spelarna[1]!, 'closed'), OK);
+  assert.deepEqual(await lage('active'), OK);
+  await hindras('bolaget_oppet', true);
+  assert.deepEqual(await lage('suspended'), OK);
+
+  const kvitto = await kvittot(slug);
+  const kropp = { namn: 'Slut AB', kvitto };
+  const pengarna = () => rader(
+    `SELECT p.id, p.balance_minor::int AS saldo, p.status, (SELECT sum(l.amount_minor)::int FROM play.ledger l WHERE l.player_id = p.id) AS summa
+     FROM play.players p WHERE p.operator_id = $1 ORDER BY p.id`, [id]);
+  const pengarFore = await pengarna();
+  assert.deepEqual(pengarFore, spelarna.map((spelare) => ({ id: spelare, saldo: 100_000, status: 'closed', summa: 100_000 })));
+  const fore = await sparat();
+  for (const [vem, nej] of [[null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['utvecklare', [403, 'nekad']]] as const) {
+    assert.deepEqual(svarade(await tryck(vem, 'bolagBort', slug, kropp)), nej, String(vem));
+  }
+  assert.deepEqual(svarade(await tryck('scout', 'bolagBort', slug, { namn: 'slut ab', kvitto })), [409, 'fel_namn']);
+  assert.deepEqual(svarade(await tryck('scout', 'bolagBort', slug, { namn: 'Slut AB', kvitto: 'x' })), [409, 'inaktuell']);
+  assert.deepEqual(await sparat(), fore);
+
+  assert.deepEqual(await tvaTryck('bolagBort', slug, kropp), [OK, [404, 'saknas']]);
+  assert.deepEqual([await journalen(id, 'operator.removed'), await journalen(id, 'game.removed')], [1, 1]);
+  const efter = await bolagsraden(slug);
+  assert.deepEqual([efter.name, efter.status, (await spelet(spel)).status], ['Slut AB', 'removed', 'removed']);
+  assert.deepEqual(await pengarna(), pengarFore);
+  for (const rutt of KONTROLLEN) assert.deepEqual(svarade(await tryck('scout', rutt, slug, KROPPAR[rutt])), [404, 'saknas'], rutt);
+});
+
+test('en spelarlista som är kapad hindrar också: den säger inget om dem som inte kom med', async () => {
+  type Hindret = { bolagshinder(bolag: { lage: string }, spelarna: { rader: { status: string }[]; fler: boolean }): string | null };
+  const { bolagshinder } = await webbens<Hindret>('app/chef/bolag/hinder.ts');
+  const stangda = [{ status: 'closed' }, { status: 'closed' }];
+  assert.equal(bolagshinder({ lage: 'suspended' }, { rader: stangda, fler: false }), null);
+  assert.equal(bolagshinder({ lage: 'suspended' }, { rader: [], fler: false }), null);
+  assert.equal(bolagshinder({ lage: 'suspended' }, { rader: stangda, fler: true }), 'har_spelare');
 });
