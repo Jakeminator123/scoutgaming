@@ -10,7 +10,7 @@ Allvaret är granskarens, 1 till 5.
 
 | Nr | Fynd | Allvar | Läge | Var |
 |---|---|---:|---|---|
-| B01 | Resultatet per plats och sidoinsats försvinner efter avräkningen | 4 | Inne. Servern lämnar händerna och dealerns kort i kvittot, och bordet visar utfallet per hand sedan första handen (5.2 PR 4a). Klickprovet kräver utfallet per hand i en webbläsare | #1439, #1441, #1444, #1467 |
+| B01 | Resultatet per plats och sidoinsats försvinner efter avräkningen | 4 | Inne. Servern lämnar händerna och dealerns kort i kvittot, och bordet visar utfallet per hand sedan första handen (5.2 PR 4a). Sidoinsatsen vid bordet kom med hela spelet (5.2 PR 4b). Klickprovet kräver utfallet per hand i en webbläsare, men inte sidoinsatsens utfall | #1439, #1441, #1444, #1467, #1486 |
 | B02 | En registreringslänk kan välja fel bolag | 4 | Inne | #1443 |
 | B03 | Utrullningen kan godkänna en server som nekar spel | 4 | Inne. Utrullningen väntar på `klar` | #1440 |
 | B04 | Insatsen och saldot kan visa olika ögonblick | 3 | Inne. Läget läser bordet, medlemmarna och pengarna ur en skrivskyddad ögonblicksbild | #1450 |
@@ -55,7 +55,7 @@ Samma granskare läste om `main` fem gånger till under dagen. Fynden från för
 |---|---|---|
 | F04 | Proven med en hel hand redovisas inte för sig i CI | Görs inte. Ett rött prov fäller CI var det än står |
 | F05 | Avbilden provas på värdens nät i CI | Görs inte nu. Utrullningen prövar den riktiga tjänsten: rätt commit och `klar` (#1440) |
-| F06, F08 | Ingen hel hand är prövad genom webbläsare, kanal, spelserver och databas | Halvvägs. Klickprovet i #1461 öppnar bordet i en webbläsare genom hela startkedjan medan en medspelare spelar en runda. Spelarens egna klick, resultatet per plats och sidoinsats och en omladdning kommer med 5.2 PR 4a |
+| F06, F08 | Ingen hel hand är prövad genom webbläsare, kanal, spelserver och databas | Inne (#1467, #1486). Klickprovet spelar en hel hand med spelarens egna tryck genom hela startkedjan, med en omladdning mitt i, och kräver utfallet per hand och saldot i databasen. Delade händer och försäkring visas i webbläsaren med påhittade lägen, och sidoinsatsens utfall provas bara utan webbläsare (`prov/hand`) |
 | F07 | Ingressens lokala läge får aldrig gälla i molnet | Inne (#1445). Läget nekas vid varje tecken på molnet |
 | F09 | Den lokala starten hänger ihop | Inget att göra |
 | F10 | `startaAllt` förutsätter spelservern, `oppnaWebben` gör det inte | Görs inte. `startaAllt` får alltid spelserverns adress av databasen, och `oppnaWebben` utan spelserver har egna prov |
