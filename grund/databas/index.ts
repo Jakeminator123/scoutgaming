@@ -23,6 +23,6 @@ export { hashaLosenord, stammerLosenord } from './losenord.ts';
 export { provaAdress, skapaPool } from './pool.ts';
 export { skapaPooltryck } from './pooltryck.ts';
 export { RADTOLKAR } from './radtolkar.ts';
-export { databasensTid, kravRoll } from './rollkrav.ts';
+export { databasensNamn, databasensTid, kravRoll } from './rollkrav.ts';
 export { kravSchema, SUMMOR } from './schemakrav.ts';
 export { pagar, SPELGRANSER, STUDIOGRANSER, transaktion } from './transaktion.ts';
