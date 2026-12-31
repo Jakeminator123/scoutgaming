@@ -1,12 +1,13 @@
 {
-  // Rotens inställningar hoppar över paketet, eftersom det får React i 5.2. Då läggs jsx och Reacts typer till här, som i visning/utseende.
+  // Paketet har React-komponenter, som rotens inställningar inte läser. Här prövas de för sig, som i visning/utseende.
   "extends": "../../../tsconfig.bas.json",
   "compilerOptions": {
     "target": "es2024",
     "lib": ["dom", "dom.iterable", "es2024"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["node"],
+    "jsx": "react-jsx",
+    "types": ["node", "react"],
     "skipLibCheck": true
   },
   "include": ["**/*.ts", "**/*.tsx"],

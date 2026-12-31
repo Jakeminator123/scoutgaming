@@ -2,11 +2,13 @@
 // Den läser inte miljo.ts, för då följer databasen med in i varje anrop.
 import { randomBytes } from 'node:crypto';
 import { IngressFel, lasIngress, lasLokalIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
+import { lasSpeladress } from '@scout/grund-publicering/adress';
 import { csp } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
 import { arStudions } from './adress.ts';
 import { egnaKakor } from './kakor.ts';
 import { studionsAdress } from './studion.ts';
+import { ursprung } from './ursprung.ts';
 
 /** Bara proxyn får sätta de här. Next läser sin nonce ur säkerhetsregeln på begäran. */
 const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-security-policy)/.test(namn);
@@ -69,6 +71,12 @@ function osparat(svar: NextResponse): NextResponse {
   return svar;
 }
 
+/** Bordets kanal går till webbens egen värd. Den skrivs ut på bordets sida, för äldre Safari räknar inte in WebSocket i 'self'. */
+function kanalen(stig: string): { bord?: string } {
+  const egen = lasSpeladress(stig) ? ursprung(process.env.PUBLIK_ADRESS) : null;
+  return egen ? { bord: new URL(egen).host } : {};
+}
+
 export function proxy(fraga: NextRequest): NextResponse {
   const vag = fraga.nextUrl.pathname + fraga.nextUrl.search;
   const huvuden = tvattade(fraga.headers);
@@ -77,7 +85,7 @@ export function proxy(fraga: NextRequest): NextResponse {
   if (studion) return studion;
 
   const nonce = randomBytes(16).toString('base64');
-  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development' });
+  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', ...kanalen(fraga.nextUrl.pathname) });
 
   let svar = tillSpelservern(fraga.method, vag, huvuden);
   if (!svar) {

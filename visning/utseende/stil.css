@@ -2,6 +2,7 @@
 
 /* Tailwind letar bara i appen som bygger. Utan raden saknas klasserna som bara finns här. */
 @source './*.{ts,tsx}';
+@source '../../spel/*/klient/*.tsx';
 
 /* Bara den latinska delen av typsnitten. Paketens index.css tar med alla skriftsystem. */
 @font-face {

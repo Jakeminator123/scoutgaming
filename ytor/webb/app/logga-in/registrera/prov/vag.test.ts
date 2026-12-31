@@ -28,18 +28,29 @@ test('bolagets egen lobby ger det bolaget, och valet i lobbyn följer med', () =
   assert.deepEqual(delar('/provbolaget?bolag=annat-bolag'), { vag: '/logga-in/registrera', fragor: { bolag: 'provbolaget', till: '/provbolaget' } });
 });
 
-test('länken leder till en sida i listan, och återvägen i den tar spelaren tillbaka till samma lobby', () => {
-  for (const till of ['/lobby', '/lobby?bolag=provbolaget&bord=kvall', '/provbolaget', '/provbolaget?bord=kvall']) {
+test('ett spelbord ger bolagets konto, och återvägen går till bordet utan frågor', () => {
+  const bordet = '/provbolaget/blackjack/kvallsbordet';
+  for (const till of [bordet, `${bordet}?bolag=annat-bolag&till=/lobby`]) {
+    assert.deepEqual(delar(till), { vag: '/logga-in/registrera', fragor: { bolag: 'provbolaget', till: bordet } });
+  }
+  // Det som publiceringen inte godtar som ett spelbord ger ingen länk.
+  for (const till of [`${bordet}/`, `${bordet}/mer`, '/provbolaget/okant/kvallsbordet', '/provbolaget/blackjack/Bord', '/provbolaget/blackjack/k', '/chef/blackjack/kvallsbordet', '/prov%62olaget/blackjack/kvallsbordet', `${bordet}#x`]) {
+    assert.equal(registreringsvag(till), null, till);
+  }
+});
+
+test('länken leder till en sida i listan, och återvägen i den tar spelaren tillbaka till samma lobby eller bord', () => {
+  for (const till of ['/lobby', '/lobby?bolag=provbolaget&bord=kvall', '/provbolaget', '/provbolaget?bord=kvall', '/provbolaget/blackjack/kvall']) {
     const lank = registreringsvag(till)!;
     assert.deepEqual([hittaSida(lank)?.rad.vag, hittaSida(lank)?.adress], ['/logga-in/registrera', lank]);
     assert.equal(landning({ yta: 'player', vyer: [] }, delar(till).fragor.till!, { studion: false }), till);
   }
 });
 
-test('allt som inte är en lobby ger ingen länk', () => {
+test('allt som varken är en lobby eller ett spelbord ger ingen länk', () => {
   const andra = [
     null, '', '/', '/logga-in', '/logga-in/registrera', '/logga-in/registrera?till=/lobby', '/chef', '/spelbolag', '/spelbolag/provbolaget',
-    '/visning', '/studio', '/provbolaget/blackjack/kvall', '/lobby/', '/provbolaget/', '/lobby/provbolaget',
+    '/visning', '/studio', '/provbolaget/okant/kvall', '/lobby/', '/provbolaget/', '/lobby/provbolaget',
     'https://ond.example/lobby', '//ond.example', '//ond.example/lobby', '/\\ond.example', 'javascript:alert(1)', 'lobby', 'provbolaget',
     '/Provbolaget', '/prov%62olaget', '/prov bolaget', '/prov.example', '/-prov', '/lobby#x', '/provbolaget#x', `/${'a'.repeat(64)}`,
   ];

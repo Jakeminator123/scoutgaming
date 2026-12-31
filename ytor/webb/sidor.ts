@@ -50,7 +50,7 @@ export const SIDOR = [
   { vag: '/historik', sok: [], skydd: { yta: 'player' }, kommer: true },
   // Ett bolag är ett eget första led. Next väljer alltid en sida med fast namn före det.
   { vag: '/[bolag]', sok: ['bord'], skydd: 'oppen' },
-  { vag: '/[bolag]/[spel]/[spelbord]', sok: [], skydd: { yta: 'player' }, kommer: true },
+  { vag: '/[bolag]/[spel]/[spelbord]', sok: [], skydd: { yta: 'player' } },
   { vag: '/logga-in/registrera', sok: ['bolag', 'till'], skydd: 'oppen' },
 ] as const satisfies readonly Sidrad[];
 

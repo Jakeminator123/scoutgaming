@@ -1,0 +1,20 @@
+{
+  "fynd": [
+    {
+      "id": "3b-g1",
+      "allvar": 3,
+      "fil": "spel/blackjack/klient/PlattBord.tsx",
+      "vad": "På dator täcker grannens kort en hands summa och en del av korten när en hand är delad eller har många kort. Rutorna ritas från vänster till höger, så den högra grannen hamnar överst och döljer summan, som sitter i handens övre högra hörn. Det gäller också den egna handen. Provet av överlapp i matt.test.ts räknar bara med två kort och en hand per ruta, och kvittot säger att en delad hand inte är sedd i webbläsaren. Medspelaren delar aldrig och tar aldrig kort, så felet syns inte i dagens klickprov, men det syns så snart spelare får egna knappar i 4a.",
+      "bevis": "Påhittade giltiga lägen skickade till den riktiga sidan i Chrome. 1) Min ruta (4) delad med 3 och 2 kort, och 3 kort på var sida: korten går 8 px in över varandra i 1280, 1920 och 861 px, och summan 17 på min andra hand är till största delen dold bakom grannens kort. 2) Tre rutor bredvid varandra med delade händer om 2 kort: 28 x 46 px överlapp i 1280 px. 3) Sju händer om 5 kort: mittrutans summa går inte att läsa. Telefonens ordning har inget överlapp.",
+      "forslag": "Lägg summan där grannen inte når den, till exempel över handens vänstra kant eller i ett eget lager ovanpå alla kort, och gör korten smalare (--kort) när rutan har flera händer eller fler än tre kort. Utöka provet av överlapp i matt.test.ts med en delad hand om 3 och 2 kort mellan två grannar med 3 kort, och se det falla först."
+    },
+    {
+      "id": "3b-g2",
+      "allvar": 3,
+      "fil": "spel/blackjack/klient/skarm.ts",
+      "vad": "Stängs spelet medan någon tittar står det: Spelet är stängt. Din hand avgörs ändå. Se Historik. I den här leveransen är alla åskådare och ingen har en hand, och Historik finns inte: sidan är märkt kommer i sidor.ts, och bara Till lobbyn visas. Texten lovar alltså två saker som inte finns. För fasernas texter har leveransen redan en egen text för den som tittar, men inte för stängningen. Planen nämner Historik under Till ledaren, men inte att handen saknas, och hopsattning.json nämner ingetdera.",
+      "bevis": "Sett i 390 och 1280 px: ett läge där bara en annan spelare har en ruta, och sedan stängning 1008 med skälet spelet_stangt två gånger. Raden blev ordagrant texten ovan, med Till lobbyn som enda väg. tjanster/spelserver/kanal/tilltrade.ts ger samma skäl till alla vid bordet när spelet pausas eller bolaget stängs, också till den som tittar.",
+      "forslag": "Låt skarmen() visa en kortare text när ingen ruta är min, till exempel Spelet är stängt. Ta med Din hand avgörs ändå bara för den som har en hand, och Se Historik först när sidan finns (PR 5). Lägg till fallet i skarm.test.ts: slut med spelet_stangt för en åskådare får varken nämna en hand eller Historik."
+    }
+  ]
+}

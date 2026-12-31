@@ -10,11 +10,13 @@ import process from 'node:process';
 import { after, test, type TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
 import { skapaPool } from '@scout/grund-databas';
+import { INLOGGNING, PROVLOSENORD } from '@scout/prov-fixtur';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import type { Locator, Page } from 'playwright-core';
+import { nyMedspelare } from '../../medspelaren.ts';
 import { taPort } from '../../provsida.ts';
 import { oppnaWebben, startaAllt } from '../../start.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
@@ -27,6 +29,7 @@ import { FIXTURBOLAG, laggUtSpelen, PROVSPEL } from '../../startprogram/spelen.t
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { type OppenSida, oppnaSida, utanSidbytet } from '../../webblasare.ts';
 import { provaChefensBolag, provaEraSpel, provaNekade, provaOkantBolag } from './bolagen.ts';
+import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
@@ -124,8 +127,12 @@ test('spelservern och kanalen är igång bakom samma adress, och utan inloggning
   assert.equal(await handslag(adress, INGET_BORD, { origin: 'http://localhost:1', cookie: ogiltig }), 403, 'från fel ursprung');
 });
 
+/** Bordets sida finns först när ett spel är utlagt, och prövas därför för sig, efter laggUtSpelen. */
+const BORDSSIDAN = '/[bolag]/[spel]/[spelbord]';
+
 test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare eller svaret', async (t) => {
-  const [sidor, rutter] = [await byggdaSidor(), await rutterna()];
+  const [alla, rutter] = [await byggdaSidor(), await rutterna()];
+  const sidor = alla.filter(({ vag }) => vag !== BORDSSIDAN);
   assert.equal(SLAG.length, 7);
   assert.ok(sidor.length >= 10 && rutter.length >= 3, `${sidor.length} sidor och ${rutter.length} rutter`);
   const ikoner = new Set<string>();
@@ -1193,6 +1200,189 @@ test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt 
   await provaChefensBolag(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
   await provaOkantBolag(sida, adress);
+});
+
+// Bordet ---------------------------------------------------------------------------------------------------------
+
+const [KVALLSBORDET] = PROVSPEL;
+const BORDSVAG = adressFor(BORDSSIDAN);
+const TILL_INLOGGNINGEN = `/logga-in?${new URLSearchParams({ till: BORDSVAG })}`;
+
+test('bordets sida mot sju konton, två andra bolags spelare, ett stängt konto och ett spel som inte är öppet', async () => {
+  const sidor = await byggdaSidor();
+  const rad = sidor.find(({ vag }) => vag === BORDSSIDAN);
+  assert.ok(rad, 'bordets sida är byggd');
+  const bord = await bordetFor(pool, PROVBOLAG.slug, KVALLSBORDET.adress);
+  const kakor = new Map(await Promise.all(SLAG.map(async ({ slag, namn, losenord }) =>
+    [slag, namn && losenord ? await kakaFor(namn, losenord) : ''] as const)));
+  const [fick, vantat]: Record<string, string>[] = [{}, {}];
+  for (const konto of SLAG) {
+    const { utfall, html } = await oppna(BORDSVAG, kakor.get(konto.slag));
+    fick![konto.slag] = utfall;
+    vantat![konto.slag] = vantadSida(rad, konto, sidor);
+    assert.equal(html.includes(bord), konto.slag === 'spelare', `${konto.slag}: bordets id i svaret`);
+  }
+  assert.deepEqual(fick, vantat);
+  assert.deepEqual([fick!.spelare, fick!.ingen], ['200', `307 ${TILL_INLOGGNINGEN}`]);
+
+  // Bolag A:s spelare är inloggad, men hos fel bolag. Scouts egna spelare får spela överallt.
+  const annans = await oppna(BORDSVAG, await kakaFor(INLOGGNING.a1, PROVLOSENORD));
+  assert.equal(annans.utfall, '200');
+  assert.match(annans.html, /Ditt konto gäller inte(?:<[^>]*>|\s)+vid det här bordet/);
+  assert.ok(!annans.html.includes(bord) && !annans.html.includes('data-bord'), 'nejet säger inget om bordet');
+  assert.equal((await registrera('scouts.bordsprov', nyttLosenord)).status, 200);
+  const scouts = await oppna(BORDSVAG, await kakaFor('scouts.bordsprov', nyttLosenord));
+  assert.deepEqual([scouts.utfall, scouts.html.includes(`data-bord="${bord}"`)], ['200', true]);
+
+  /** Samma 404 för den som är inloggad som för den som inte är det. */
+  const finnsInte = async (vag: string): Promise<void> => {
+    for (const slag of ['ingen', 'spelare']) {
+      const { utfall, html } = await oppna(vag, kakor.get(slag));
+      assert.equal(utfall, '404', `${slag} ${vag}`);
+      assert.match(html, /Spelbordet finns inte(?:<[^>]*>|\s)+eller är stängt just nu/, `${slag} ${vag}`);
+      assert.ok(!html.includes(bord) && !html.includes(KVALLSBORDET.namn), `${slag} ${vag}: svaret säger något om spelet`);
+    }
+  };
+  const vagTill = (...delar: string[]): string => `/${delar.join('/')}`;
+  await finnsInte(vagTill(PROVBOLAG.slug, 'blackjack', 'finns-inte'));
+  await finnsInte(vagTill(ANNAT_BOLAG, 'blackjack', KVALLSBORDET.adress));
+  await finnsInte(vagTill(PROVBOLAG.slug, 'finns-inte', KVALLSBORDET.adress));
+
+  const spelet = '(SELECT game_id FROM play.tables WHERE id = $1)';
+  const satt = async (sql: string, varden: unknown[]): Promise<void> => assert.equal((await pool.query(sql, varden)).rowCount, 1, sql);
+  const status = 'UPDATE play.players SET status = $2 WHERE id = (SELECT account_id FROM identity.account_logins WHERE name_key = $1)';
+  try {
+    await satt(`UPDATE publish.games SET status = 'paused', paused_by = 'operator' WHERE id = ${spelet}`, [bord]);
+    await finnsInte(BORDSVAG);
+  } finally {
+    await satt(`UPDATE publish.games SET status = 'live', paused_by = NULL WHERE id = ${spelet}`, [bord]);
+  }
+  try {
+    await satt(
+      `INSERT INTO publish.game_addresses (operator_id, address, game_id, state) SELECT operator_id, 'gamla-bordet', id, 'previous'
+       FROM publish.games WHERE id = ${spelet}`, [bord],
+    );
+    for (const slag of ['ingen', 'spelare']) {
+      assert.equal((await oppna(vagTill(PROVBOLAG.slug, 'blackjack', 'gamla-bordet'), kakor.get(slag))).utfall, `308 ${BORDSVAG}`, slag);
+    }
+  } finally {
+    await pool.query(`DELETE FROM publish.game_addresses WHERE address = 'gamla-bordet' AND game_id = ${spelet}`, [bord]);
+  }
+  // Databasen avslutar kontots sessioner när det stängs, så den gamla kakan leder till inloggningen och släpps inte in där.
+  const stangd = await kakaFor('scouts.bordsprov', nyttLosenord);
+  try {
+    await satt(status, ['scouts.bordsprov', 'blocked']);
+    assert.equal((await oppna(BORDSVAG, stangd)).utfall, `307 ${TILL_INLOGGNINGEN}`);
+    assert.equal((await loggaInMed('scouts.bordsprov', nyttLosenord)).status, 401);
+  } finally {
+    await satt(status, ['scouts.bordsprov', 'active']);
+  }
+  assert.equal((await oppna(BORDSVAG, kakor.get('spelare'))).utfall, '200', 'allt är återställt');
+});
+
+test('från lobbyn med ett nytt konto till bordet, och tillbaka till samma bord, med en startkredit', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  const bord = await bordetFor(pool, PROVBOLAG.slug, KVALLSBORDET.adress);
+  const spela = async (): Promise<void> => {
+    await sida.getByRole('main').getByRole('link', { name: KVALLSBORDET.namn }).click();
+    await sida.getByRole('region', { name: 'Ditt val' }).getByRole('link', { name: /^Spela/ }).click();
+  };
+  const vidBordet = async (): Promise<void> => {
+    await framme(sida, BORDSVAG);
+    await sida.getByRole('status').getByText('Du tittar på').waitFor();
+    assert.equal(await sida.locator('[data-bord]').getAttribute('data-bord'), bord);
+    assert.equal(await sida.locator('[data-ruta]').filter({ visible: true }).count(), 7);
+    assert.match(await enRad(sida.locator('body')), /1 000,00 kr/);
+  };
+  await sida.goto(`${adress}/${PROVBOLAG.slug}`);
+  await spela();
+  await framme(sida, TILL_INLOGGNINGEN);
+  await sida.getByRole('main').getByRole('link', { name: SVENSKA.skapa }).click();
+  await framme(sida, `/logga-in/registrera?${new URLSearchParams({ bolag: PROVBOLAG.slug, till: BORDSVAG })}`);
+  await fyllRegistreringen(sida, 'bordet.prov', SVENSKA);
+  await sida.getByRole('main').getByRole('button', { name: SVENSKA.skapa, exact: true }).click();
+  await vidBordet();
+  await sida.getByRole('link', { name: 'Till lobbyn' }).filter({ visible: true }).first().click();
+  await framme(sida, `/${PROVBOLAG.slug}`);
+  await spela();
+  await vidBordet();
+  const sparad = await lasSparad(pool, 'bordet.prov');
+  assert.deepEqual([sparad?.konto.bolag, sparad?.konto.saldo, sparad?.rader], [PROVBOLAG.slug, STARTKREDIT, EN_STARTKREDIT]);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+/**
+ * Den tidigaste tiden för rundans kort nr i en plan med antal kort, som kontraktet säger: planens längd delas som rörelsernas
+ * tider. 0 är vändningen, som kommer före dealerns extrakort. Skriven en gång till här, med talen ur kontrakt/tider.ts.
+ */
+const korttid = ({ startAt, endAt }: { startAt: number; endAt: number }, nr: number, antal: number): number =>
+  startAt + Math.ceil(((4_700 + nr * 2_500) * (endAt - startAt)) / (4_700 + antal * 2_500));
+/** Chromes klocka och Nodes är samma dators, men läses var för sig. Mellan två kort går det omkring hundra gånger så lång tid. */
+const KLOCKORNA = 15;
+
+test('en runda som en annan spelare spelar: varje kort och summa på sin tid, också för den som öppnar sidan mitt i given', async (t) => {
+  const medspelaren = await nyMedspelare(`${adress}${BORDSVAG}`);
+  assert.equal(medspelaren.bordId, await bordetFor(pool, PROVBOLAG.slug, KVALLSBORDET.adress));
+  /** Ett eget fönster med en inloggad spelare. Inloggningen leder tillbaka till sidan. */
+  const askadare = async (vag: string): Promise<OppenSida> => {
+    const oppen = await iChrome(t);
+    await noteraNar(oppen.sida);
+    await oppen.sida.goto(`${adress}/logga-in?${new URLSearchParams({ till: vag })}`);
+    await fyllOchSkicka(oppen.sida, extra('spelare'), scout.losenord);
+    await framme(oppen.sida, vag);
+    return oppen;
+  };
+  const [forsta, andra] = [await askadare(BORDSVAG), await askadare(`/${PROVBOLAG.slug}`)];
+  await forsta.sida.getByRole('status').getByText('Du tittar på').waitFor();
+
+  await medspelaren.taPlats();
+  await medspelaren.satsa();
+  await forsta.sida.getByText(/^50,00\skr$/).filter({ visible: true }).first().waitFor();
+  // Medspelaren får 17. Dealern har 7 och 9 och drar 2: 18.
+  await laggSko(pool, medspelaren.bordId, ['10♠', '7♣', '7♦', '9♥', '2♣']);
+  const given = await medspelaren.redo();
+  const [ett, tva, tre, fyra] = [1, 2, 3, 4].map((nr) => korttid(given.plan!, nr, 4)) as [number, number, number, number];
+  /** Allt som får stå på sidan under rundan, och den tidigaste tiden för det. */
+  const tidigast: Record<string, number> = {
+    'handen: kort Spader 10': ett, 'handen: summa 10': ett, 'dealern: kort Klöver 7': tva, 'dealern: summa 7': tva,
+    'handen: kort Ruter 7': tre, 'handen: summa 17': tre, 'dealern: kort Vänt kort': fyra,
+  };
+  assert.equal(fyra, given.plan!.endAt);
+
+  await forsta.sida.locator('[data-dealer] [data-kort]').first().waitFor();
+  await andra.sida.goto(`${adress}${BORDSVAG}`);
+  const vidTuren = { handen: ['17', 'Ruter 7', 'Spader 10'], dealern: ['7', 'Klöver 7', 'Vänt kort'] };
+  for (const { sida } of [forsta, andra]) {
+    await sida.locator('[data-dealer] [data-kort]').nth(1).waitFor();
+    assert.deepEqual(await syns(sida), vidTuren);
+  }
+  for (const [bredd, rader] of [[320, [4, 3]], [390, [7]], [860, [7]], [1280, null]] as const) {
+    await andra.sida.setViewportSize({ width: bredd, height: 844 });
+    const matt = await matRutorna(andra.sida);
+    assert.deepEqual([...matt.fel, ...(await brister(andra.sida))], [], `i ${bredd}`);
+    if (rader) assert.deepEqual(matt.rader, rader, `rutornas rader i ${bredd}`);
+  }
+
+  const { plan } = await medspelaren.stanna(given);
+  const vands = korttid(plan!, 0, 1);
+  Object.assign(tidigast, {
+    'dealern: kort Hjärter 9': vands, 'dealern: summa 16': vands,
+    'dealern: kort Klöver 2': plan!.endAt, 'dealern: summa 18': plan!.endAt, 'rad Rundan är klar': plan!.endAt,
+  });
+  for (const [namn, { sida, fel }] of Object.entries({ forsta, andra })) {
+    await sida.getByRole('status').getByText('Rundan är klar').waitFor();
+    assert.deepEqual((await syns(sida)).dealern, ['18', 'Hjärter 9', 'Klöver 2', 'Klöver 7'], namn);
+    const nar = Object.entries(await sedda(sida)).filter(([vad]) => vad in tidigast || !vad.startsWith('rad'));
+    const forTidigt = nar.filter(([vad, tid]) => tid < (tidigast[vad] ?? Infinity) - KLOCKORNA)
+      .map(([vad, tid]) => `${vad}: ${tidigast[vad] === undefined ? 'hör inte till rundan' : `${tidigast[vad] - tid} ms för tidigt`}`);
+    t.diagnostic(`${namn}, efter den tidigaste tiden: ${nar.map(([vad, tid]) => `${vad} ${tid - (tidigast[vad] ?? tid)} ms`).join(', ')}`);
+    assert.deepEqual(forTidigt, [], `${namn}: det som syntes för tidigt, eller aldrig skulle synas`);
+    // Den som kommer mitt i given kan ha hoppat över en summa på vägen, men aldrig ett kort.
+    const saknas = Object.keys(tidigast).filter((vad) => (namn === 'forsta' || !vad.includes('summa')) && !nar.some(([sett]) => sett === vad));
+    assert.deepEqual(saknas, [], `${namn}: det som aldrig kom`);
+    assert.deepEqual(riktiga(fel), [], namn);
+  }
+  await medspelaren.lamna();
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

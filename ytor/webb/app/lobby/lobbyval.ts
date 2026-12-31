@@ -34,6 +34,12 @@ export function efterUtloggning(bolag?: { slug: string }, egen?: string): string
   return arBolagsslug(egen) ? lobbyadress(egen) : '/';
 }
 
+/** Lobbyn för en sida under ett bolag, när bara adressen är känd. Har det första ledet inte ett bolags form är det Scouts lobby. */
+export function lobbynUr(adress: string): string {
+  const [, led] = adress.split(/[/?]/);
+  return arBolagsslug(led) ? lobbyadress(led) : LOBBY;
+}
+
 function medSok(vag: string, val: Readonly<Record<string, string | undefined>>): string {
   const sok = new URLSearchParams(Object.entries(val).flatMap(([namn, varde]) => (varde === undefined ? [] : [[namn, varde]])));
   return sok.size > 0 ? `${vag}?${sok}` : vag;

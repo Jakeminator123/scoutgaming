@@ -1,0 +1,44 @@
+{
+  "filer": [
+    "spel/blackjack/klient/Spelbord.tsx", "spel/blackjack/klient/PlattBord.tsx", "spel/blackjack/klient/Kortbild.tsx",
+    "spel/blackjack/klient/skarm.ts", "spel/blackjack/klient/matt.ts", "spel/blackjack/klient/texter.ts",
+    "spel/blackjack/klient/tsconfig.json", "spel/blackjack/klient/LAS-MIG.md",
+    "spel/blackjack/klient/prov/skarm.test.ts", "spel/blackjack/klient/prov/matt.test.ts", "spel/blackjack/klient/prov/texter.test.ts"
+  ],
+  "prov": {
+    "fall": 138,
+    "grona": 138,
+    "roda": [],
+    "nya_fall": "14: 9 i skarm.test.ts, 4 i matt.test.ts, 1 i texter.test.ts",
+    "kommandon": ["npm run typer", "npm run lint", "npm run granser", "npm run form", "node verktyg/repo.ts", "node verktyg/prov.ts spel/blackjack/klient"],
+    "sedda_falla": [
+      "skarm: fasens text visades också utan kontakt: provet om min tur föll",
+      "skarm: andra trycket försökte igen i stället för att ladda om: provet om bruten föll",
+      "skarm: slut utan knapp: provet om vägen ut föll",
+      "skarm: fasens text också för den som tittar: provet om åskådaren föll",
+      "matt: rutorna flyttades in på filten: provet om överlapp föll",
+      "matt: en brytpunkt i PlattBord.tsx ändrades till 360: provet om klasserna föll",
+      "texter: ordet för dam togs bort: provet om kortens namn föll"
+    ],
+    "sett_i_webblasare": "Utan server, med tillfälliga filer som är borttagna. Den ritade sidan i 320, 390, 861 och 1280 px. Spelbord i Reacts StrictMode med påhittad WebSocket: serverns HTML togs över utan konsolfel, turen och sekunderna syntes, ett avbrott gav Ansluter igen, efter 70 s Återanslut, nästa gång Ladda om, och omladdningen öppnade bordet. Inte körd mot den riktiga kanalen."
+  },
+  "avvikelser": [
+    "Läget ligger i <output>, som har rollen status, i stället för role=\"status\". Lintreglerna nekar både role=status på ett annat element och en utskriven roll på <output>",
+    "Bordet öppnas i den funktion som useSyncExternalStore lyssnar med, inte i en egen useEffect. React kör den i en effekt och städar med stang(). Lintregeln nekar setState direkt i en effekt",
+    "data-ruta sitter på rutans <li>. Händerna ligger inuti, och på dator räknas de inte in i rutans mått",
+    "På telefon visar rutorna marker och summa men inget belopp, för det ryms inte på 44 px. Beloppet står vid den stora handen",
+    "Texten på filten (utbetalning och försäkring) i casinos bord är inte med: reglerna ska komma ur spelet, inte ur en bild",
+    "Kortens röda färg står i Kortbild.tsx. Utseendet har ingen mörkröd, och stil.css hör till en annan del",
+    "Texterna fick också Saldo och Insats"
+  ],
+  "till_hopsattningen": [
+    "prov/klick/startat/sidan/bordet.ts letar efter [role=\"status\"] och hittar då inte raden. Byt till output",
+    "Den stora handen finns i trädet också på dator, gömd, med samma data-kort och data-summa som rutan. noteraNar räknar även gömda: tiderna är desamma",
+    "Spelbord har egen luft, 16 px på var sida, och högst 1280 px. Lägg ingen ram med luft runt den: då ryms inte sju på rad vid 376 px"
+  ],
+  "till_ledaren": [
+    "En färg för röda kort i stil.css, när någon ändå ändrar där",
+    "4a: skicka konsol och onRuta till PlattBord från Spelbord.tsx. Bara lediga och egna rutor blir knappar",
+    "Sidoinsatser visas inte på bordet än. De kommer med konsolen"
+  ]
+}

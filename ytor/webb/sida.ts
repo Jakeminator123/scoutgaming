@@ -29,11 +29,13 @@ export function oppenSida(vag: Oppenvag, rita: (p: Sidindata) => ReactNode | Pro
 /**
  * En sida för den som är inloggad på sidans yta. las hämtar sidans data i samma ögonblicksbild som prövningen.
  * Utan inloggning går besökaren till /logga-in, utan rätt visas forbidden.tsx och efter ett fel error.tsx.
+ * fore körs före kontots prövning, för en sida som ska svara 404 eller 308 också för den som är utloggad. Den vet inte vem som tittar.
  */
 export function skyddadSida<V extends Skyddadvag, T = undefined>(
   vag: V,
   rita: (p: Sidindata & { aktor: AktorFor<YtaFor<V>>; data: T }) => ReactNode | Promise<ReactNode>,
   las?: (tx: Tx, aktor: AktorFor<YtaFor<V>>, p: Sidindata) => Promise<T>,
+  fore?: (p: Sidindata) => Promise<void>,
 ): Nextsida {
   const rad = radFor(vag);
   // SIDOR är prövad mot Skydd. TypeScript kan bara inte följa raden genom V.
@@ -41,6 +43,7 @@ export function skyddadSida<V extends Skyddadvag, T = undefined>(
   return async (val) => {
     const huvuden = await headers();
     const p = await indata(rad, val, huvuden);
+    await fore?.(p);
     const beslut = await avgor<YtaFor<V>, T>({ ...rad, yta: krav.yta }, huvuden, (adress) =>
       provaSida<YtaFor<V>, T>(app(), krav, { huvuden, vag: adress }, las && ((tx, aktor) => las(tx, aktor, p))));
     if ('till' in beslut) redirect(beslut.till);

@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag` och `/spelbolag/<bolag>`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. På dem går inget att ändra än, och `/chef` visar en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag` och `/spelbolag/<bolag>`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. På dem går inget att ändra än, och `/chef` visar en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -8,6 +8,7 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `sidor.ts` | Enda listan över sidor: adress, sökfrågor och vem som får se dem |
 | `adress.ts` | Känner igen en adress mot listan och bygger om den, med bara sidans egna sökfrågor. `egnaFragor` stryker en fråga som står två gånger, och `allaFragor` behåller varje värde. Ren kod |
 | `sida.ts` | `oppenSida` och `skyddadSida`. Varje sida går genom en av dem. `inloggade` säger på vilka ytor besökaren redan är inne |
+| `spelklienter.ts` | Klienten för varje speltyp, som ritar bordet |
 | `studion.ts` | Var studion finns, och om den är öppen. Ren kod |
 | `ursprung.ts` | Prövar en adress ur inställningarna. Ren kod |
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
@@ -36,6 +37,8 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - `error.tsx` körs i webbläsaren, visar aldrig felets egen text och läser språket ur `<html lang>`.
 - `<html lang>` följer sidan: svenska under `/visning`, `/chef`, `/spelbolag` och `/logga-in/roll`, annars webbläsarens språk. Listan heter `BARA_SVENSKA` och ligger i `texter/sprak.ts`. Layouten sätter språket när sidan laddas, och `delar/sidsprak.tsx` när en länk byter sida. Märk aldrig bara innehållet: dialogen och rullistan ritas utanför det.
 - En sida som läser uppgifter säger deras typ: `skyddadSida<'/spelbolag', Mina>(…)`. TypeScript kan inte räkna ut den ur det tredje argumentet.
+
+- Det fjärde argumentet, `fore`, körs före kontots prövning. Det är för en sida som svarar 404 eller 308 också för den som är utloggad, som spelbordet. Den vet inte vem som tittar.
 
 ## Inloggade sidor
 
@@ -68,7 +71,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 
 `/logga-in/registrera` skapar ett spelarkonto, loggar in och går tillbaka till lobbyn man kom från. *Skapa konto* står i lobbyns huvud, och under inloggningen för den som kom från en lobby.
 
-- **Bolaget tas ur adressen, aldrig ur ett fält.** `registreringsvag` i `app/logga-in/registrera/vag.ts` bildar länken ur lobbyns egen adress: `/<bolag>` ger det bolaget, och `/lobby` ger Scout, som får spela hos alla. Från andra sidor visas ingen länk. Bolaget går inte att byta efteråt, så sidan säger alltid var kontot gäller.
+- **Bolaget tas ur adressen, aldrig ur ett fält.** `registreringsvag` i `app/logga-in/registrera/vag.ts` bildar länken ur lobbyns egen adress: `/<bolag>` ger det bolaget, och `/lobby` ger Scout, som får spela hos alla. Ett spelbord ger bordets bolag, och efteråt är man vid bordet, också om man kom från Scouts lobby: adressen säger inte vilken lobby det var. Från andra sidor visas ingen länk. Bolaget går inte att byta efteråt, så sidan säger alltid var kontot gäller.
 - **Ett okänt, pausat eller felskrivet bolag ger ett nej utan formulär.** Det blir aldrig ett konto hos Scout i stället. Sidan och rutten slår upp bolaget med samma `bolaget.ts`. Svarar inte databasen visar sidan *Nya konton är stängda*, och loggen får bara en kod.
 - **Står `bolag` två gånger i adressen är det också ett nej,** vare sig värdena är lika eller olika. `bolaget.ts` tar därför alla värden: sidan ger `alla.getAll('bolag')` och rutten `sok.getAll('bolag')`. Sidans `sok` har redan strukit en dubbel fråga, och ser då ut som en adress utan bolag. Bara en adress helt utan `bolag` är Scout.
 - `skicka.ts` prövar serverns regler före anropet och skickar en gång. Vid ett oklart svar (`okant` och `lagring`) kan kontot vara skapat: då visas en länk till inloggningen, och inget nytt försök görs. Trycker spelaren igen och namnet är upptaget visas samma besked, aldrig *Välj ett annat*: då hade det blivit två konton.
@@ -124,6 +127,26 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - En sida i `SIDOR` går alltid före ett bolag med samma namn.
 - Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn och saldo, och frågar aldrig databasen utan spelarens kaka. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
 
+## Spelbordet
+
+`app/[bolag]/[spel]/[spelbord]/` öppnar bordet. Servern läser allt ur adressen: webbläsaren skickar aldrig bolag, spel, version eller scen.
+
+| Steg | Prövar | Nej ger |
+|---:|---|---|
+| 1 | Adressen, i `fore`, före kontot | 404. Ett gammalt namn ger 308 till det nya. Saknas en inställning blir det 404 |
+| 2 | Inloggningen, i `skyddadSida` | `/logga-in`, och tillbaka till bordet |
+| 3 | Adressen igen, och att spelet är öppet nu | 404 |
+| 4 | Kontot mot bordets bolag, med `provaSpelartilltrade` | *Ditt konto gäller inte vid det här bordet*. Är spelarens eget konto stängt står det i stället |
+| 5 | Bordets id | 404 |
+
+- Steg 3 till 5 ligger i `bordsstart.ts`, som tar källorna som argument. `prov/bordssida.test.ts` prövar varje nej utan databas.
+- **Okänt, pausat, borttaget och fel form ger samma sida,** `not-found.tsx`. Inget nej bär bordets id.
+- **Ett lagringsfel är aldrig 404.** `slaUppAdress` säger *saknas* också när databasen inte svarar, med felet som orsak. `ellerSaknas` läser orsaken, och då visas *Något gick fel*.
+- Ingen `loading.tsx` här heller, av samma skäl som i lobbyn.
+- Bordet och raden under det är på spelets språk, beskeden på besökarens.
+- `bordet.tsx` väljer klienten ur `spelklienter.ts`. **En ny speltyp är en rad där**, med `lazy`, så att ett bord bara hämtar sitt eget spel. `prov/spelklienter.test.ts` jämför raderna med speltyperna och med mapparna `spel/*/klient`.
+- Bordet är platt: `scen` är alltid `null` tills sidan läser scenen.
+
 ## Inställningar
 
 | Namn | Till | Om det saknas |
@@ -145,6 +168,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 ## Säkerhetsregler för skript
 
 - `proxy.ts` sätter `Content-Security-Policy` på varje svar utom studions, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
+- Bara ett spelbords adress får kanalens värd i regeln, `wss:` till värden i `PUBLIK_ADRESS`: äldre Safari räknar inte in den i `'self'`. Regeln hör till sidan som laddades, så gå till ett bord med en vanlig länk, aldrig med Nexts `Link`.
 - Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
 - Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
 - `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.
@@ -181,7 +205,7 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 | `npm run dev` | Startar sidan lokalt |
 | `node prov/klick/start.ts`, i roten | Bygger och startar webben med en egen databas och två provkonton, se [prov/klick](../../prov/klick/LAS-MIG.md) |
 | `npm run typer` | Typkontroll; behöver inget bygge först |
-| `npm run bygg` | Bygger sidan med Turbopack och prövar att utseendets klasser kom med |
+| `npm run bygg` | Bygger sidan med Turbopack och prövar att klasserna ur utseendet och spelens klienter kom med |
 
 - Tailwind slås på i `postcss.config.json`. Stilfilen ligger i utseendet och läses i `app/layout.tsx`. `@tailwindcss/postcss` här och `tailwindcss` där ska ha samma version.
 - `next build` kan skriva i `tsconfig.json` om något som Next kräver saknas. Checka in ändringen i så fall.

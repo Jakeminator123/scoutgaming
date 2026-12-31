@@ -48,3 +48,15 @@ test('språken har samma texter, och ingen är glömd på svenska', () => {
 test('bara den utloggade skickas till inloggningen', () => {
   for (const sprak of SPRAK) assert.deepEqual(Object.entries(TEXTER[sprak].stangt).filter(([, { vag }]) => vag === 'loggaIn').map(([skal]) => skal), ['utloggad']);
 });
+
+test('varje kort har ett eget namn på båda språken', () => {
+  const { sv, en } = TEXTER;
+  assert.deepEqual([sv.kort.namn({ r: '7', s: '♦' }), sv.kort.namn({ r: 'Q', s: '♥' }), sv.kort.vant], ['Ruter 7', 'Hjärter dam', 'Vänt kort']);
+  assert.deepEqual([en.kort.namn({ r: '7', s: '♦' }), en.kort.namn({ r: 'Q', s: '♥' }), en.kort.vant], ['7 of diamonds', 'Queen of hearts', 'Face-down card']);
+  const valorer = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
+  for (const { kort } of [sv, en]) {
+    const namn = (['♠', '♥', '♦', '♣'] as const).flatMap((s) => valorer.map((r) => kort.namn({ r, s })));
+    assert.equal(new Set(namn).size, 52);
+    assert.ok(namn.every((ett) => !/undefined|\b[AKQJ]\b/.test(ett)));
+  }
+});

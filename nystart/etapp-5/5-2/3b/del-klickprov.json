@@ -1,0 +1,50 @@
+{
+  "filer": [
+    "prov/klick/medspelaren.ts",
+    "prov/klick/startat/sidan/bordet.ts",
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/startprogram/matris.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 44,
+    "grona": 44,
+    "roda": [],
+    "nya_fall": 3,
+    "tid": "170 s för hela filen i sista körningen och 205 s i den första, bygget inräknat. Taket är 240 s. De tre nya fallen tar omkring 24 s: 0,7 s, 6 s och 17 s.",
+    "kommandon": [
+      "node --test prov/klick/startat/sidan/start.test.ts: första körningen 43 av 44, sista 44 av 44",
+      "node --test prov/klick/start.test.ts prov/klick/startprogram/webben.test.ts prov/klick/demo.test.ts: 19 gröna, 0 röda",
+      "npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts: slutkod 0"
+    ],
+    "rott_pa_vagen": "Första körningen föll på raden Rundan är klar. Felet låg i provets hjälp: den letade efter role=status, och raden är ett output-element. Hjälpen är rättad.",
+    "sedda_falla": [
+      "En runda som en annan spelare spelar: i spel/blackjack/klient/bordsvy.ts visades kort och vändning 2,4 s för tidigt. Provet föll med nio rader: Klöver 7 och 7, Ruter 7 och 17, det vända kortet, Hjärter 9 och 16, Klöver 2 och 18, mellan 1,2 och 2,2 s för tidigt. Filen är återställd, och git diff är tom för den."
+    ],
+    "inte_sedda_falla": "De två andra nya fallen är bara sedda gröna. Planen märker dem inte med S.",
+    "uppmatt": "I den gröna körningen kom varje kort och summa 15 till 24 ms efter sin tid, och sidan som öppnades mitt i given visade samma kort och summor vid turen."
+  },
+  "provat_for_hand": [
+    "Medspelaren som kommando: två hela rundor och början på en tredje på 42 s, avbruten med en SIGINT som skickades inne i processen. Slutkod 0. Ett riktigt Ctrl+C i ett terminalfönster är inte prövat.",
+    "Två medspelare samtidigt vid samma bord spelade båda, och ingen fick ett nej.",
+    "127.0.0.1, https, en annan värd och en tom adress nekas med slutkod 1. Ett bord som inte finns ger en egen mening."
+  ],
+  "avvikelser": [
+    "Ett stängt spelarkonto får inte sidans text utan inloggningen (307), och 401 där. Databasen avslutar kontots sessioner i samma stund som det stängs, så texten Ditt konto är stängt går inte att nå genom webben med ett vanligt konto. Provet prövar det som händer. Texten prövas bara i bordssida.test.ts.",
+    "Medspelaren läser läget genom kanalen, som en webbläsare, och skickar kommandona genom kommandovägen. Utan kanalen vet den inte när turen kommer eller när nästa insats öppnar.",
+    "Den tidigaste tiden räknas som i korttider: planens längd delas som RORELSETIDER, inte med provspelets egna 2 000 och 1 500 ms. Klienten får inte bordets egna tal. Formeln står en gång till i provet.",
+    "Provet godtar 15 ms för tidigt, för Chromes och Nodes klockor läses var för sig. Mellan två kort går det omkring 1 360 ms.",
+    "Pausat spel, gammalt namn och stängt konto ställs om med SQL som migrator, som de andra fallen i filen gör med bolagets läge.",
+    "Omkring 500 rader i stället för 300: medspelaren 194, hjälpen 85, provet 190 och LAS-MIG 24."
+  ],
+  "till_hopsattningen": [
+    "Dubbel marginal: main i bordssidans page.tsx och section i Spelbord.tsx har båda px-4 py-3. På 390 px blir det 32 px på var sida, och de sju rutorna får 3 px mellan sig. Ta bort den ena.",
+    "Skärmbilder i 1280 och 390 px av lobbyn, bordet mitt i given och bordet efter rundan ligger utanför repot, i mappen bilder bland leveransens tillfälliga filer. De är tagna före en rättning av marginalen: ta nya om den ändras."
+  ],
+  "till_ledaren": [
+    "start.test.ts tog 170 och 205 s här med bygget. Följ klick-sidan på PR:en: taket är 240 s.",
+    "start.test.ts tar sina portar från 4440 och uppåt, som förut. Bara den startade servern för hand låg på 4780 till 4784. Allt är stängt.",
+    "Startprogrammet är inte ändrat, utom EXEMPEL i matris.ts och importen av PROVSPEL som det behöver.",
+    "Inget nytt CI-jobb behövs: fallen ligger i en fil som redan körs."
+  ]
+}

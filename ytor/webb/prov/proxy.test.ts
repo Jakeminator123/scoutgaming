@@ -253,6 +253,24 @@ test('varje svar säger att bara vår egen adress får rama in sidan', () => {
   }
 });
 
+test('bara bordets sida får kanalens adress, och värden kommer ur inställningen, aldrig ur begäran', () => {
+  const BORDET = '/provbolaget/blackjack/kvallsbordet';
+  const kallor = (vag: string, init = {}, bas = PUBLIK): string => /connect-src ([^;]*)/.exec(kor(vag, init, bas).get('content-security-policy') ?? '')?.[1] ?? '';
+  // Utan inställningen finns inget bord att öppna.
+  assert.equal(kallor(BORDET), "'self'");
+  satt({ PUBLIK_ADRESS: PUBLIK });
+  assert.equal(kallor(BORDET), "'self' wss://webb.example.test");
+  assert.equal(kallor(`${BORDET}?a=1`), "'self' wss://webb.example.test");
+  assert.equal(kallor(BORDET, { headers: { host: 'ond.example.test', 'x-forwarded-host': 'ond.example.test' } }, 'https://ond.example.test'), "'self' wss://webb.example.test");
+  for (const vag of ['/', '/lobby', '/provbolaget', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef/blackjack/kvallsbordet', '/provbolaget/blackjack/Bord']) {
+    assert.equal(kallor(vag), "'self'", vag);
+  }
+  satt({ PUBLIK_ADRESS: 'https://webb.example.test/x' });
+  assert.equal(kallor(BORDET), "'self'");
+  satt({ PUBLIK_ADRESS: LOKAL_PUBLIK });
+  assert.equal(kallor(BORDET), "'self' wss://localhost:4720");
+});
+
 test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i proxyn', async () => {
   const [alla, ...fler] = (await konfiguration.headers?.()) ?? [];
   assert.equal(fler.length, 0);
