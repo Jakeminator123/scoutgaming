@@ -1,0 +1,40 @@
+{
+  "fynd": [
+    {
+      "id": "B11",
+      "fil": "ytor/studio/app/(studion)/4-gra-studio/kopiera.tsx",
+      "text": "Saknas urklippet i webbläsaren kastas felet innan reservfältet visas.",
+      "provat": "Stämmer på dagens main. Den gamla komponenten i en webbläsare utan urklipp: felet kastas, inget besked och inget fält. När urklippet nekar kom fältet, men inget besked.",
+      "hur": "kopieraLanken i kopiera.ts fångar varje fel från urklippet, också att det saknas. Svaret är länken i ett fält och ett besked i samma output som Länken är kopierad."
+    },
+    {
+      "id": "B11",
+      "fil": "ytor/webb/delar/kopiera.tsx",
+      "text": "Går det inte att kopiera finns inget fält att kopiera ur.",
+      "provat": "Stämmer till hälften. Webben fångade redan båda felen och visade beskedet, men inget fält.",
+      "hur": "kopieraTexten i kopiera.ts ger också texten till ett fält. Fältet har en egen etikett. Beskedet är som förut."
+    }
+  ],
+  "gemensamt": "Fältet är utseendets Falt: etikett, bara läsning, och allt markeras när det får fokus. Lyckas kopieringen är allt som förut. Ytorna delar ingen kod.",
+  "provfiler": [
+    "ytor/studio/app/(studion)/4-gra-studio/prov/kopiera.test.ts",
+    "ytor/webb/delar/prov/kopiera.test.ts",
+    "prov/klick/startat/sidan/bolagen.ts",
+    "prov/klick/startat/sidan/start.test.ts"
+  ],
+  "prov_som_faller": [
+    { "regel": "varje fel från urklippet fångas", "prov": "saknas urklippet …, och nekar urklippet …, i båda ytorna", "nar": "när try och catch tas bort" },
+    { "regel": "det som inte gick att kopiera kommer i ett fält", "prov": "samma två, i båda ytorna", "nar": "när falt blir null i det svaret" }
+  ],
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 0",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0",
+    "node verktyg/prov.ts ytor/studio: 49 av 49 gröna",
+    "node verktyg/prov.ts ytor/webb: 236 av 236 gröna"
+  ],
+  "provat_for_hand": "De gamla och de nya komponenterna i Chrome på en tillfällig sida, med urklippet borta, nekat och fungerande, i 390 px. Fältet har etikett, rätt värde och markeras helt. Urklippet borta sågs också i 1000 px. Klickprovets nya följd för webben är körd mot komponenten där.",
+  "inte_kort": "Hela npm run kontroll, inget bygge och inga databasprov. Klickproven i prov/klick/startat är ändrade men inte körda mot de startade ytorna, för de kräver bygge och databas. CI är provet."
+}
