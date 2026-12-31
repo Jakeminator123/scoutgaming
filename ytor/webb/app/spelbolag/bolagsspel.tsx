@@ -1,8 +1,9 @@
-import { Marke, type Ton } from '@scout/visning-utseende';
+import { Lankknapp, Marke, type Ton } from '@scout/visning-utseende';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { Spelbild } from '../../delar/spelbild.tsx';
 import { start } from '../../texter/spelbolag/start.ts';
-import type { Spelkortet } from './[bolag]/spelen.ts';
+import type { Spelknappar, Spelkortet } from './[bolag]/spelen.ts';
+import { Lagesknapp } from './lagesknapp.tsx';
 
 const TON: Record<Spelkortet['lage'], Ton> = {
   oppet: 'godkant',
@@ -12,19 +13,24 @@ const TON: Record<Spelkortet['lage'], Ton> = {
   inte_oppnat: 'neutral',
 };
 
-const KORT = 'flex h-full min-w-0 flex-col overflow-hidden rounded-xl border bg-yta text-left text-skrift';
+const KORT = 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-yta text-left text-skrift';
 const LANK = 'border-faltkant transition-colors duration-150 hover:border-accent hover:bg-upphojd';
 
-/** Ett av bolagets spel. Bara ett öppet spel är en länk, till sitt kort i lobbyn. */
-export function Bolagsspel({ spel: { namn, ton, lage, href, fakta } }: { spel: Spelkortet }) {
+/**
+ * Ett av bolagets spel. Bara ett öppet spel är en länk, till sitt kort i lobbyn. Knapparna ligger på en egen rad under, för en
+ * knapp får inte ligga i en länk. bolag är bolagets adress.
+ */
+export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar: Spelknappar | null; bolag: string }) {
+  const { id, namn, adress, lage, href, fakta } = spel;
+  const rubrik = `spel-${id}`;
   const innehall = (
     <>
       <div className={klassnamn('h-32 overflow-hidden sm:h-36 [&>svg]:size-full', href === null && 'opacity-50')}>
-        <Spelbild ton={ton} />
+        <Spelbild ton={adress} />
       </div>
       <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <h2 className="min-w-0 text-xl wrap-anywhere">{namn}</h2>
+          <h2 id={rubrik} className="min-w-0 text-xl wrap-anywhere">{namn}</h2>
           <Marke ton={TON[lage]}>{start.lage[lage]}</Marke>
         </div>
         <dl className="mt-auto grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-6 gap-y-3">
@@ -38,10 +44,18 @@ export function Bolagsspel({ spel: { namn, ton, lage, href, fakta } }: { spel: S
       </div>
     </>
   );
-  if (href === null) return <article className={klassnamn(KORT, 'border-linje')}>{innehall}</article>;
+  const klass = klassnamn(KORT, knappar && 'rounded-b-none', href === null ? 'border-linje' : LANK);
   return (
-    <a href={href} className={klassnamn(KORT, LANK)}>
-      {innehall}
-    </a>
+    <article className="flex h-full min-w-0 flex-col">
+      {href === null ? <div className={klass}>{innehall}</div> : <a href={href} className={klass}>{innehall}</a>}
+      {knappar ? (
+        <div className="flex flex-wrap gap-2 rounded-b-xl border border-t-0 border-linje bg-yta p-4 sm:px-5">
+          <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{start.andra}</Lankknapp>
+          {knappar.lage ? (
+            <Lagesknapp vag={`/api/spelbolag/${bolag}/spel/${adress}/lage`} namn={namn} beskrivs={rubrik} lage={knappar.lage} />
+          ) : null}
+        </div>
+      ) : null}
+    </article>
   );
 }

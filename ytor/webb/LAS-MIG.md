@@ -1,6 +1,6 @@
 # Webben
 
-Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag` och `/spelbolag/<bolag>`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. `/chef` visar en bild med vad som kommer. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
+Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/lobby`, varje bolags egen lobby, `/<bolag>`, spelbordet, `/<bolag>/<spel>/<spelbord>`, spelarens egna sidor, `/profil` och `/historik`, inloggningen, `/logga-in`, registreringen, `/logga-in/registrera`, rollvalet, `/logga-in/roll`, chefens sidor, `/chef`, `/chef/bolag` och `/chef/bolag/<bolag>`, bolagets, `/spelbolag`, `/spelbolag/<bolag>` och `/spelbolag/<bolag>/rapport`, och förhandsvisningen, `/visning`. Chefens och bolagets sidor har meny och *Logga ut*. Chefen skapar bolag på `/chef/bolag/nytt`, bolaget lägger ut spel på `/spelbolag/<bolag>/nytt` och ändrar dem på `/spelbolag/<bolag>/spel/<spel>`, och båda bjuder in till bolagets team på `/chef/bolag/<bolag>/team` och `/spelbolag/<bolag>/team`. `/chef` är översikten: pengarna hos alla bolag, och det som väntar på chefen. *Sidan finns inte*, *Du har inte tillgång* och *Något gick fel* ser ut som entrén. *Logga in* står både på entrén, i `app/page.tsx`, och i lobbyn, i `delar/spelarhuvud.tsx`. Klickprovet kräver att de är lika. Webben är stängd för sökmotorer (`robots` i `app/layout.tsx`) tills ägaren öppnar den.
 
 | Mapp | Innehåll |
 |---|---|
@@ -14,7 +14,7 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `snart.tsx` är kortet på en första sida som inte har sitt innehåll än. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten* |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -48,7 +48,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef')}>…</Skal>
 ```
 
-- **Menyn** räknas ur `sidor.ts` av `menyFor` i `delar/meny.ts`. En rad med `kommer` blir ordet *Kommer* i menyn. När sidan byggs räcker det att ta bort `kommer`. En ny huvudsida under `/chef` eller `/spelbolag/[bolag]` kräver också ett menyval, och `delar/prov/meny.test.ts` fäller den som glöms. En sida längre ner, som `/chef/bolag/<bolag>`, skickar in adressen till det menyval den hör till: `menyFor('chef', '/chef/bolag')`.
+- **Menyn** räknas ur `sidor.ts` av `menyFor` i `delar/meny.ts`. En rad med `kommer` blir ordet *Kommer* i menyn. När sidan byggs räcker det att ta bort `kommer`. En ny huvudsida under `/chef` eller `/spelbolag/[bolag]` kräver också ett menyval, och `delar/prov/meny.test.ts` fäller den som glöms. En sida längre ner, som `/chef/bolag/<bolag>`, skickar in adressen till det menyval den hör till: `menyFor('chef', '/chef/bolag')`. *Nytt spel* och *Ändra spel* nås med en knapp på *Era spel* och märker därför *Spel*.
 - **`vem`** är personen hos Scout och bolaget hos ett spelbolag. Alla inbjudna heter likadant tills de kan byta namn. På telefon, stående och på tvären, står `vem` och `hoger` på en egen rad ovanför rubriken. De finns därför två gånger i sidans kod men syns bara en gång.
 - **Logga ut** är `delar/utloggning.tsx`, och det som händer bakom knappen ligger i `delar/utloggning.ts`, så att det går att pröva utan webbläsare. Bara den egna ytans konto loggas ut. Sidan byts först när servern har sagt ja. Annars står det att vi inte vet: svaret kan ha tappats efter att servern loggade ut. Efteråt visas startsidan. I ett bolags egen lobby är man kvar i lobbyn: `efterUtloggning` i `app/lobby/lobbyval.ts` räknar adressen ur bolaget som servern läste. Gick bolaget inte att läsa räknas den ur ledet i sidans egen adress, som prövas där: annars hamnar spelaren på Scouts startsida. Skicka aldrig in något annat ur begäran som `till`.
 - **`skicka`** i `delar/skicka.ts` är enda vägen till våra egna rutter från en knapp: ett försök per klick, och ett svar som inte går att läsa är aldrig lyckat. Tidsgränsen är skriven där med `AbortController`: `AbortSignal.timeout` saknas i äldre webbläsare, och då gick inget anrop iväg. Meningen till felet kommer ur `texter/fel/`, en fil per del av kärnan: `felmening(bolagsfel)(nej)` väljer den egna meningen, annars kontots. En ny kod i `grund/` utan rad i `skicka.ts` och `texter/fel/` är ett typfel.
@@ -74,7 +74,7 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - **Bolaget tas ur adressen, aldrig ur ett fält.** `registreringsvag` i `app/logga-in/registrera/vag.ts` bildar länken ur lobbyns egen adress: `/<bolag>` ger det bolaget, och `/lobby` ger Scout, som får spela hos alla. Ett spelbord ger bordets bolag, och efteråt är man vid bordet, också om man kom från Scouts lobby: adressen säger inte vilken lobby det var. Från andra sidor visas ingen länk. Bolaget går inte att byta efteråt, så sidan säger alltid var kontot gäller.
 - **Ett okänt, pausat eller felskrivet bolag ger ett nej utan formulär.** Det blir aldrig ett konto hos Scout i stället. Sidan och rutten slår upp bolaget med samma `bolaget.ts`. Svarar inte databasen visar sidan *Nya konton är stängda*, och loggen får bara en kod.
 - **Står `bolag` två gånger i adressen är det också ett nej,** vare sig värdena är lika eller olika. `bolaget.ts` tar därför alla värden: sidan ger `alla.getAll('bolag')` och rutten `sok.getAll('bolag')`. Sidans `sok` har redan strukit en dubbel fråga, och ser då ut som en adress utan bolag. Bara en adress helt utan `bolag` är Scout.
-- `skicka.ts` prövar serverns regler före anropet och skickar en gång. Vid ett oklart svar (`okant` och `lagring`) kan kontot vara skapat: då visas en länk till inloggningen, och inget nytt försök görs. Trycker spelaren igen och namnet är upptaget visas samma besked, aldrig *Välj ett annat*: då hade det blivit två konton.
+- `skicka.ts` prövar serverns regler före anropet och skickar en gång. Vid ett oklart svar (`okant` och `lagring`) kan kontot vara skapat: då visas en länk till inloggningen, och inget nytt försök görs. Trycker spelaren igen och namnet är upptaget visas samma besked. Efter en omladdning minns sidan inte försöket, så ett upptaget namn ger alltid en länk till inloggningen, aldrig *Välj ett annat*: då hade det blivit två konton.
 - Startkrediten sätts av databasen. Den finns varken i begäran, i rutten eller på sidan.
 
 ## Ett bolags uppgifter
@@ -93,6 +93,31 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - `lasKalla` öppnar en ny transaktion, så rätten prövas där igen, med `medBolag` eller `kravBehorighet`. Läsbeviset från sidans läsning gäller inte där.
 - `perValuta` i `delar/veckan.ts` lägger ihop hela ören, och aldrig två valutor.
 
+## Rapporten
+
+`/spelbolag/<bolag>/rapport` och chefens sida om bolaget visar samma tal med samma vy, `Rapportvy`. Bara chefens har *Varav Scouts spelare*: `medScout` är falskt för bolaget, och då följer den delen aldrig med i svaret.
+
+| Fil i `delar/` | Gör |
+|---|---|
+| `veckan.ts` | `perioder(nu, dagar)`: 7 eller 30 hela UTC-dygn till och med i dag, och lika lång tid före till samma klockslag. `veckan(nu)` är de sju, också i chefens lista och på bolagets kort |
+| `rapport.ts` | Valet ur adressen, valutan, dagarna, spelen och förändringen. Ren kod med prov, för Node kör inte `.tsx` |
+| `rapportlasning.ts` | `lasRapport`: planbokens rader för båda perioderna, och spelens namn. Beviset avgör bolaget |
+| `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx`, `valutavaxel.tsx` | Ritar bara. Ingen kod körs i webbläsaren: dagar och valuta är vanliga länkar, `?dagar=30&valuta=EUR` |
+
+- **Bolaget prövas två gånger:** när sidan öppnas, och igen i `lasEgenRapport` när pengarna läses med `lasKalla`.
+- **En valuta i taget.** Förvald är den med störst insats, och utan rundor bolagets egen. En okänd valuta eller period i adressen ger förvalet.
+- **0 betyder att läsningen lyckades.** Gick den inte är rapporten `null`, och då står *Kunde inte läsas* utan några tal. Ett tal som inte är hela ören stoppar hela rapporten.
+- **Förändringen** är pil, ord och det förra talet, ingen procent. Utan rundor före visas ingen.
+- Ett spel som saknas i svaret från `lasSpelnamn` heter *Borttaget spel* och står kvar med sina pengar.
+- En hand räknas när den är avgjord. Belopp i pågående händer visas inte: planboken har ingen dörr för dem än.
+
+## Chefens översikt
+
+- `app/chef/oversikten.ts` läser pengarna och `vantar.ts` det som väntar, var för sig med `lasKalla`. Går den ena inte att läsa står den andra kvar.
+- Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
+- Ett bolag med pengar som inte står i `lasBolagen` heter *Borttaget bolag* och är ingen länk.
+- *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
+
 ## Ändra ett bolag
 
 | Rutt, alla `POST` | Gör | Rätt |
@@ -103,6 +128,9 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `/api/chef/bolag/[bolag]/team/medlem` | Stänger av, släpper in, eller drar tillbaka en inbjudan | `team.lage` |
 | `/api/spelbolag/[bolag]/team` | Bjuder in en läsare. Någon roll går inte att skicka med | `team.bjud_in` |
 | `/api/spelbolag/[bolag]/team/medlem` | Som chefens, men bara för läsare | `team.lage` |
+| `/api/spelbolag/[bolag]/spel` | Lägger ut ett nytt spel, se nedan | `spel.skapa` |
+| `/api/spelbolag/[bolag]/spel/[spel]` | Byter namn, och lägger ut en ny version när något annat är ändrat, se nedan | `spel.publicera` |
+| `/api/spelbolag/[bolag]/spel/[spel]/lage` | Pausar eller öppnar spelet, se nedan | `spel.lage` |
 
 - **Chefens rutter under `[bolag]` går genom `medBolagHosChefen`,** bolagets genom `medBolag`. Båda låser bolaget tills allt är sparat.
 - **Kroppen under `[bolag]` går genom `formSist`,** och `las()` anropas inne i `medBolag`. `skyddad()` prövar annars kroppen före bolaget, och då syns det på svaret vilka bolag som finns. Kropparna står i `app/api/bolagskroppar.ts`: exakt sina fält, annars nej.
@@ -120,6 +148,45 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - **En knapp som ändrar något** använder `skapaAndring` i `delar/andring.ts`: ett anrop per klick, och låst efter ett oklart svar tills sidan har lästs om.
 - **Teamet** är samma vy i båda ytorna, `delar/teamvy.tsx`. Raderna, knapparna och beskeden räknas i `delar/team.ts`, ur det som `far` tillåter, och orden står i `texter/team.ts`. `forvald: null` ger inget rollval, som hos bolaget. Den som saknar ett eget namn visas med sin maskerade adress, `a***@bolaget.example`. Den läses ur journalens senaste 100 rader, tills `Medlem` i `grund/bolag` bär den. En läsare får inte läsa journalen, och ser *Utan namn*.
 - `route.ts` och det den läser är bara `.ts`, aldrig `.tsx` eller `next/*`. Annars går rutten inte att köra i [bolagsskrivning.test.ts](../../prov/klick/startat/sidan/bolagsskrivning.test.ts).
+
+## Nytt spel
+
+`/spelbolag/[bolag]/nytt` lägger ut ett spel: tre rader med bilder, namn, språk och gräns, allt ifyllt från början. Bara administratören ser länken på *Era spel*, och sidan prövar rätten själv.
+
+| Fil | Gör |
+|---|---|
+| `app/spelbolag/[bolag]/nytt/nytt.ts` | Läser valen och förvalen. `scenprovet` där svarar på om en scen får läggas ut, för sidan och för publiceringen |
+| `app/spelbolag/spelval.ts` | Det som följer dealern, det som skickas, kortet i lobbyn och försöken. Utan React |
+| `app/spelbolag/spelval.tsx`, `valbild.tsx` | Formuläret, och bilden i ett val |
+| `app/spelbolag/publicera.ts` | Enda vägen i webben till ett nytt spel och en ny version |
+| `delar/lager.ts` | Filens adress. Lagrets värd är inte känd i webben än, så bordets filt och bakgrundens färg ritas i stället för bilden |
+
+- **Bakgrund, bord och namn följer dealern** tills bolaget har ändrat dem. Scenens egna skickas som `null`.
+- **Nyckeln** i begäran är ny för varje försök, utom efter ett oklart svar (`okant` och `lagring`). Då är fälten låsta, och *Försök igen* skickar exakt samma begäran, så att det aldrig blir två spel. Låset släpper vid ett nej som visar att spelet inte finns (`AVGJORT` i `spelval.ts`).
+- **Gränserna** skickas som nivåns nyckel, aldrig som belopp. Sidan läser bara `@scout/spel-blackjack/kontrakt/`, aldrig `./spelbord`.
+- **En dealer som inte klarar prövningen** står i text under raden och går inte att välja. En stillbild är märkt *Utan dealer än*.
+- **Lobbyn och bordet visar inte valen än,** och det står vid kortet. Den PR som ritar dem stryker `lobbyn.rad` i `texter/spelbolag/nytt.ts`.
+- **Efter ett ja** öppnas *Era spel* med `?utlagt=<spelets adress>`, och överst står att spelet är öppet, med en länk till lobbyn. Sidan visar bara ett öppet spel som den själv har läst (`utlagt` i `spelen.ts`).
+
+## Ändra ett spel
+
+`/spelbolag/[bolag]/spel/[spel]` är samma formulär som *Nytt spel*, ifyllt med det som spelet har nu. `[spel]` är spelets adress, aldrig ett id. Vägen dit är *Ändra* på kortet i *Era spel*, och bredvid står *Pausa* eller *Öppna*.
+
+| Fil | Gör |
+|---|---|
+| `app/spelbolag/[bolag]/spel/[spel]/spelet.ts` | Läser spelets val, och det som spelet har kvar fast det inte går att välja på nytt. 404 för ett okänt spel, ett annat bolags och ett som aldrig har lagts ut |
+| `app/spelbolag/spelval.ts`, `spelval.tsx` | `Andringsformular` och `skapaAndringsforsok` |
+| `app/spelbolag/publicera.ts` | `andraSpel` och `bytLage`, bakom de två rutterna |
+| `app/spelbolag/[bolag]/spelen.ts` | `knapparna` på kortet, och `sparat`, beskedet efter *Spara* |
+| `app/spelbolag/lagesknapp.tsx` | *Pausa* med en fråga, *Öppna* med ett tryck |
+
+- **Adressen är densamma** vad spelet än heter, så en delad länk fungerar. Bordet visar det nya från nästa runda.
+- **Bara namnet ändrat** ger ingen ny version. *Spara* öppnar aldrig ett pausat spel.
+- **`revision`** är spelets, så som sidan läste det. Har någon annan hunnit före blir svaret `inaktuell`, och inget sparas.
+- **Efter ett oklart svar skickas inget igen.** Formuläret låses också efter `inaktuell`, och knappen blir *Läs in igen*. På kortet låses bara ett oklart svar: ett nej som visar att kortet är gammalt läser om listan.
+- **Knapparna** syns bara för administratören, på ett spel som har lagts ut. Har Scout pausat spelet, eller tas en person bort, finns bara *Ändra*. Knapparna är ingen spärr: `sattLage` i `grund/publicering` avgör vem som får häva en paus.
+- **En paus** tar bort spelet ur lobbyn och stänger bordet. Insatser före given går tillbaka, och en runda som pågår avgörs och betalas utan fler val. Det står i frågan före *Pausa*. Ändras det i spelservern ändras `lagesbyte.pausa` i `texter/spelbolag/start.ts`.
+- **Efter *Spara*** öppnas *Era spel* med `?sparat=<spelets adress>`. Beskedet säger om spelet är pausat, och gäller bara ett spel som sidan själv har läst.
 
 ## Studion
 
@@ -232,13 +299,13 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 - Ligger sidan kvar efter *Lämna* eller `slapp()`, till exempel för att utloggningen misslyckades: anropa `aterstall()`. Annars är vakten avstängd.
 - Webbläsarens bakåtknapp fångas bara när den laddar om sidan.
 
-`app/visning/nytt-spel/formular.tsx` är förlagan.
+`app/spelbolag/spelval.tsx` är förlagan.
 
 ## Förhandsvisningen
 
-`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: chefens översikt, bolagets *Nytt spel* och studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`, och studions uppgifter i `app/visning/studio/pahittat.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
+`/visning` visar hur sidorna ska se ut, innan de finns på riktigt: studions fem steg. Allt är påhittat och ligger i `texter/visning/exempel.ts`, och studions uppgifter i `app/visning/studio/pahittat.ts`. Bandet i `app/visning/layout.tsx` säger det på varje sida.
 
-- **En regel:** en scen är dealer, bord och bakgrund ihop, med namn och bild. Delarna väljs bara i studions *Grå studio*. Bolaget väljer en färdig scen, och har bara fyra val: scen, namn, språk och gräns. Scenen och bolaget följer med i adressen från steg 4 till *Nytt spel* (`app/visning/scen.ts`).
+- **En regel:** en scen är dealer, bord och bakgrund ihop, med namn och bild. Delarna väljs i studions *Grå studio*, och följer med i adressen till steg 5 (`app/visning/scen.ts`).
 - Visningen läser aldrig `grund`, anropar inte nätet och sparar inget. `app/visning/prov/visning.test.ts` följer varje import från visningen och ramen runt den och fäller det, hur djupt det än ligger. Därför kan visningen inte använda `Skal`, som når utloggningen. Enda undantaget är *Logga ut* i `app/forbidden.tsx`, som bara en skyddad sida kan visa.
 - **Den PR som bygger en riktig sida stryker sitt exempel här**, med text och prov. Med den sista går också `app/visning/`, `texter/visning/` och länken på entrén.
 

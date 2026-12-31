@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { KRAVDA, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
+import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
 import type { Schemarad } from '../format.ts';
-import { ospelbara, provaSchema, vagen } from '../kontroll.ts';
+import { forLanga, ospelbara, provaSchema, saknas, uppgifter, vagen } from '../kontroll.ts';
 import { BYTET, film, FILMER, lista } from './hjalp.ts';
 
 const KORT = { plats: 1, hand: 1, kort: 1 };
@@ -92,4 +92,24 @@ test('nollställda krav döljer inte att handen blir stående vid skon', () => {
   assert.ok(stannar.length > 0);
   assert.deepEqual(ospelbara(utanHem.map((rad) => ({ ...rad, kravs: false }))), stannar);
   assert.deepEqual(ospelbara(STANDARD_1), []);
+});
+
+test('de första raderna räcker för allt som krävs, går att spela och ryms i bordets tider', () => {
+  assert.deepEqual(provaSchema(FORSTA_RADERNA), []);
+  assert.deepEqual(ospelbara(FORSTA_RADERNA), []);
+  assert.deepEqual(saknas(uppgifter(FORSTA_RADERNA), uppgifter(STANDARD_1.filter(({ handling }) => KRAVDA.has(handling)))), []);
+  assert.deepEqual(forLanga(FORSTA_RADERNA, BORDETS_TIDER, LISTA.bilderPerSekund), []);
+  // Inget mer än så: ingen annan hand, inget som kan väntas med och inga delar av en giv.
+  for (const { val, handling, mal, fran, till } of FORSTA_RADERNA) {
+    assert.deepEqual([val, mal.hand ?? 1], ['forval', 1]);
+    assert.ok(KRAVDA.has(handling) || handling === 'fran-skon', handling);
+    if (handling === 'ge-kort') assert.deepEqual([fran.namn, till.namn], [SKON, SKON]);
+  }
+});
+
+test('fälls: utan fran-skon går inget kort i de första raderna att spela', () => {
+  const korten = FORSTA_RADERNA.filter(({ handling }) => handling === 'ge-kort');
+  const stannar = ospelbara(FORSTA_RADERNA.filter(({ handling }) => handling !== 'fran-skon'));
+  assert.ok(korten.length > 0);
+  assert.deepEqual(saknas(stannar, uppgifter(korten)), []);
 });

@@ -33,6 +33,10 @@ test('återvägen går till sidan som kontot får se, byggd ur listan', () => {
     ['operator', '/spelbolag', '/spelbolag'],
     ['operator', '/spelbolag/provbolaget', '/spelbolag/provbolaget'],
     ['operator', '/spelbolag/provbolaget?nyckel=x', '/spelbolag/provbolaget'],
+    // Rapporten och översikten, med dagarna och valutan kvar.
+    ['operator', '/spelbolag/nord/rapport', '/spelbolag/nord/rapport'],
+    ['operator', '/spelbolag/nord/rapport?dagar=30&valuta=EUR&nyckel=x', '/spelbolag/nord/rapport?dagar=30&valuta=EUR'],
+    ['chief', '/chef?dagar=30&valuta=EUR', '/chef?dagar=30&valuta=EUR'],
     ['player', '/provbolaget/blackjack/kvallsbordet', '/provbolaget/blackjack/kvallsbordet'],
     ['player', '/provbolaget/blackjack/kvallsbordet?nyckel=x', '/provbolaget/blackjack/kvallsbordet'],
     // Lobbyerna, med valet kvar.
@@ -56,8 +60,8 @@ const ONDA: readonly (string | null)[] = [
   // Dubbla sökfrågor och för långt.
   '/chef?a=1&a=2', '/chef?a=1&%61=2', '/provbolaget/blackjack/kvallsbordet?a=1&a=2', `/chef?a=${'x'.repeat(1000)}`,
   // Okänd sida, en sida som kommer, inloggningen själv och förhandsvisningen.
-  '/chef/okand', '/spelbolag/nord/okand', '/chef/konton', '/spelbolag/nord/rapport',
-  '/', '/logga-in', '/logga-in?till=/chef', '/logga-in/roll', '/logga-in/valj-losenord?t=x', '/visning', '/visning/chef', '/visning/studio/scen',
+  '/chef/okand', '/spelbolag/nord/okand', '/chef/konton',
+  '/', '/logga-in', '/logga-in?till=/chef', '/logga-in/roll', '/logga-in/valj-losenord?t=x', '/visning', '/visning/studio', '/visning/studio/scen',
   '/api/halsa', '/api/konto/logga-ut', '/_next/static/x',
   // Ett namn som inget bolag och inget spelbord kan ha.
   '/spelbolag/Nord', '/spelbolag/chef', '/spelbolag/a--b', '/spelbolag/-nord', `/spelbolag/${'a'.repeat(64)}`, '/spelbolag/[bolag]',
@@ -113,6 +117,7 @@ test('en annan ytas sida, eller en vy som kontot saknar, ger kontots start', () 
     ['/chef', ['admin', 'chief']],
     ['/spelbolag', ['operator']],
     ['/spelbolag/provbolaget', ['operator']],
+    ['/spelbolag/provbolaget/rapport', ['operator']],
     ['/provbolaget/blackjack/kvallsbordet', ['player']],
     ['/lobby', ['player']],
     ['/provbolaget', ['player']],

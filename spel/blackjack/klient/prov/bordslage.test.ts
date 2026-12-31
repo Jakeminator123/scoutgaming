@@ -215,3 +215,16 @@ test('Rensa minns sitt fönster tills nästa insats har fått ja, och andra komm
     assert.equal(angra(), false, avsikt.op);
   }
 });
+
+test('ett nyöppnat bord utan eget minne visar Ångra när läget säger det, och minnet går aldrig före', () => {
+  const t = provtid(), bord = skapaBordslage(t);
+  const laget = (version: number, kanAngra: boolean) => bord.nyRam(nyRam(nyttLage({ mina: [3], serverNow: 0, version, me: { kanAngra } })));
+  const angra = () => [bord.las().bild!.konsol.angra, bord.tolka({ slag: 'angra' })];
+  bord.nyStatus({ lage: 'ansluten' });
+  laget(1, true);
+  assert.deepEqual(angra(), [true, { op: 'undo', windowId: 'fonster-1' }], 'som efter Rensa och en omladdning');
+  laget(2, false);
+  assert.deepEqual(angra(), [false, null]);
+  bord.harHant({ op: 'clear', windowId: 'fonster-1' });
+  assert.deepEqual(angra(), [false, null], 'Rensa i minnet, men servern säger nej');
+});

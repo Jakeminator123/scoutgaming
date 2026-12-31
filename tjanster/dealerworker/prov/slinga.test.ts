@@ -8,8 +8,9 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
-import type { Databaspool } from '@scout/grund-databas';
-import type { PrivatLager } from '@scout/grund-filer';
+import { type Databaspool, transaktion } from '@scout/grund-databas';
+import { begarRadering, type PrivatLager, registreraFil } from '@scout/grund-filer';
+import { filsokvag } from '@scout/grund-filer/format';
 import { hamta, oppnaMapp } from '@scout/grund-jobb';
 import { nyPglite } from '@scout/prov-databas';
 import { Hanger, inom } from '../forsok.ts';
@@ -38,7 +39,7 @@ async function varld(t: TestContext) {
     /** Med korta tider. Slingan stoppas när provet är slut, också när det faller. Slutar den inte väntar ingen på den. */
     slinga(kod: Jobbkod | null, { tider, ...val }: Val = {}) {
       const ny = skapaSlinga({
-        db: worker, mappar, privat, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as Rad)), jobbkoder: kod ? { [PROVTYP]: kod } : {},
+        db: worker, mappar, privat, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as Rad)), jobbkoder: kod ? { [PROVTYP]: kod } : {},
         tider: { vilaMs: 5, langstaVilaMs: 20, langstaFelMs: 20, livsteckenMs: 1000, ...tider }, ...val,
       });
       t.after(() => inom(ny.stoppa('stopp'), 5_000).catch(() => {}));
@@ -60,6 +61,20 @@ function langKod(): { kod: Jobbkod; borjat: Promise<void> } {
     return new Promise((_, nekad) => avbryt.addEventListener('abort', () => nekad(new Error('avbruten'))));
   };
   return { kod, borjat: borjat.promise };
+}
+
+/** Filer i registret som är begärda bort. Sökvägarna, i den ordning de begärdes. */
+async function begardaFiler(studio: Databaspool, antal: number): Promise<string[]> {
+  const sokvagar: string[] = [];
+  for (let nr = 0; nr < antal; nr += 1) {
+    const id = `00000000-0000-4000-8000-00000000090${nr}`;
+    const path = filsokvag('bakgrunder', id, 'a'.repeat(64), 'image/webp');
+    await transaktion(studio, (tx) =>
+      registreraFil(tx, { id, slag: 'bakgrunder', store: 'blob', path, sha256: 'a'.repeat(64), bytes: 4, contentType: 'image/webp', personId: null }));
+    await transaktion(studio, (tx) => begarRadering(tx, { ids: [id] }));
+    sokvagar.push(path);
+  }
+  return sokvagar;
 }
 
 /** Poolen, med något som händer före varje fråga och varje anslutning. */
@@ -93,8 +108,9 @@ test('två jobb körs ett i taget i var sin mapp, och ett stopp i vilan avslutar
   assert.ok(performance.now() - fore < 30_000, 'vilan på en minut avbryts');
 });
 
-test('utan jobbkoder vilar slingan och frågar aldrig kön', { timeout: 120_000 }, async (t) => {
+test('utan jobbkoder vilar slingan och frågar aldrig kön, och utan lager städar den inte', { timeout: 120_000 }, async (t) => {
   const v = await varld(t);
+  await begardaFiler(v.studio, 1);
   const id = await koaJobb(v.studio, 101);
   const fragor: (string | null)[] = [];
   const slinga = v.slinga(null, { db: medFore(v.worker, async (sql) => void fragor.push(sql)) });
@@ -106,6 +122,32 @@ test('utan jobbkoder vilar slingan och frågar aldrig kön', { timeout: 120_000 
   assert.match(fragor[0] ?? '', /studio\.job_workdirs/);
   assert.deepEqual(v.rader, [], 'en vila är inget fel');
   assert.equal((await jobbraden(v.admin, id)).lage, 'queued');
+});
+
+test('ett jobb som köas medan den första av tre filer tas körs före den andra', { timeout: 120_000 }, async (t) => {
+  const v = await varld(t);
+  const sokvagar = await begardaFiler(v.studio, 3);
+  const gjort: string[] = [];
+  const slinga = v.slinga(async () => {
+    gjort.push('jobb');
+    return { lage: 'klart' };
+  }, {
+    stada: {
+      privat: {
+        async taBort({ path }) {
+          gjort.push(path);
+          if (gjort.length === 1) await koaJobb(v.studio, 101);
+        },
+      },
+      publikt: { taBort: async () => assert.fail('ingen av filerna är publik') },
+    },
+  });
+  const kor = slinga.kor();
+  await v.tills('stadning_klar');
+  await slinga.stoppa('stopp');
+  await kor;
+  assert.deepEqual(gjort, [sokvagar[0], 'jobb', ...sokvagar.slice(1)]);
+  assert.equal(v.rader.find(({ handelse }) => handelse === 'stadning_klar')?.antal, 3);
 });
 
 // shutdown-and-storage.test.mjs: stopp under en hämtning
@@ -124,6 +166,23 @@ test('ett stopp medan jobbet hämtas lämnar tillbaka det utan att köra det', {
   const { lage, forsok } = await jobbraden(v.admin, id);
   assert.deepEqual([lage, forsok, await mapprader(v.admin)], ['queued', 0, []]);
   assert.deepEqual(v.rader.map(({ handelse }) => handelse), ['jobb_lamnat']);
+});
+
+test('ett stopp medan en tom kö läses förbrukar inte dygnets städning', { timeout: 120_000 }, async (t) => {
+  const v = await varld(t);
+  await begardaFiler(v.studio, 1);
+  let stoppat: Promise<void> | undefined;
+  const nej = async (): Promise<void> => assert.fail('städade efter stoppet');
+  const slinga = v.slinga(async () => assert.fail('koden kördes'), {
+    db: medFore(v.worker, async (sql) => {
+      if (sql === null) stoppat ??= slinga.stoppa('stopp');
+    }),
+    stada: { privat: { taBort: nej }, publikt: { taBort: nej } },
+  });
+  await slinga.kor();
+  await stoppat;
+  assert.equal(await v.mappar.senastStadat(), null);
+  assert.deepEqual(v.rader, []);
 });
 
 // worker.test.mjs: stopp och krasch mitt i ett jobb

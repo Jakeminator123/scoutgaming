@@ -1,7 +1,14 @@
-// Chefens första sida. Talen kommer senare, och till dess står ett streck.
+// Chefens översikt. Orden för talen, perioden och det som inte gick att läsa står i texter/rapport.ts.
 export const oversikt = {
   rubrik: 'Översikt',
-  snart: 'Siffrorna kommer snart',
-  rad: 'Då kan du följa hur det går för spelen och bolagen.',
-  tal: { insats: 'Insats', utbetalning: 'Utbetalning', resultat: 'Resultat', rundor: 'Rundor' },
+  aktiva: 'Aktiva spelare',
+  bolagen: { rubrik: 'Bolagen', rad: 'Störst insats först.', borttaget: 'Borttaget bolag' },
+  vantar: {
+    rubrik: 'Väntar',
+    rad: 'Spel som inte är öppna, och bolag som saknar en scen eller ett spel.',
+    inget: 'Inget väntar',
+    spel: (bolag: string, lage: string) => `${bolag} · ${lage}`,
+    utan_scen: 'Har ingen scen. Lägg till en, så kan bolaget publicera ett spel.',
+    utan_spel: 'Har inget spel än.',
+  },
 } as const;

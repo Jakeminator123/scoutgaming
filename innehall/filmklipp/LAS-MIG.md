@@ -21,7 +21,7 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 - **Ett klipp säger aldrig vilken valör kortet har**, vem personen är eller var filen ligger. Kontrollen nekar varje fält som inte står i formatet. Den ser inte om ett ord är ett namn.
 - Rutorna räknas från 0. `bild` är filmens storlek utan masken: med mask är filen dubbelt så hög.
 - **Klipp möts bara** i samma ankare och version, och i samma generation, kamera, bordsform och dealer. En film ur paketet har ingen dealer, och dess generation är paketets avtryck.
-- **Följden** börjar i vilan när klippen går runt, och annars där den blir längst. Sedan kommer korten i givens ordning, platsernas spel, vändningen, dealerns fler kort och insamlingen. Ordningen som filerna valdes i spelar ingen roll.
+- **Följden** är den längsta som finns. Den börjar i vilan när klippen går runt. Har klippen för många vägar att pröva (`FLEST_LAGEN` i `foljd.ts`) kan en ännu längre följd finnas. Sedan kommer korten i givens ordning, platsernas spel, vändningen, dealerns fler kort och insamlingen. Ordningen som filerna valdes i spelar ingen roll.
 - `bilderPerSekund` ska vara ett heltal i ett klipp, som i databasen. `lasFilmfil` svarar med filens riktiga takt, som kan ha decimaler.
 - Paketets otolkade filmer ger null, eftersom listan inte vet vad de visar.
 

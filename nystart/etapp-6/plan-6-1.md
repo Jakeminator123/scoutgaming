@@ -370,7 +370,7 @@ KRAV 1 och 13 (en fil är borta först när den inte kan laddas upp igen) hör t
 | Vad | När | Belopp | Ägarens ja |
 |---|---|---|---|
 | Köpt film, bild eller modell | Aldrig i den här delen | 0 krediter | – |
-| Databasfilen *klippval* körs i molnets databas | När 6.2-F1 rullas ut, före 6.2-1 | 0 | **Ja** |
+| Databasfilen *klippval* körs i molnets databas | När 6.2-F1 rullas ut, före 6.2-1 | 0 | Nej, ledaren kör den och säger till efteråt (ägaren 31 december) |
 | Databasfilen *bolagets bord* körs i molnets databas | När 6.1-F3 rullas ut, före 6.1-2 | 0 | **Ja** |
 | Studions första riktiga skrivningar i molnets databas | När 6.1-1 mergas, om studion är utrullad | 0 | **Ja, om det inte täcks av ja:et till studions projekt** (antaget att det finns) |
 | Studions nyckel till det publika lagret | Före 6.1-4 | 0 | **Ja**, en ny inställning i molnet |
@@ -394,7 +394,7 @@ S är sannolikhet och P påverkan, 1 till 5 (skattat).
 | 7 | Stillbilden blir svart eller nekas av webbläsaren | 3 | 2 | Scenen går att lägga ut utan bild. Egen PR |
 | 8 | Funktionen med ägarens rätt läcker mer än den ska | 1 | 5 | Svarar bara med spel och version. Eget prov |
 | 9 | *Lägg ut* håller låsen länge när många spel visar scenen | 2 | 3 | Raderna skrivs i en sats per tabell. Tiden mäts i 6.1-2 med 50 påhittade spel |
-| 10 | Skattningen är för låg | 3 | 2 | Målbildens tal var mindre än hälften. 6.1-2 delas vid 1 500 rader: förkontrollen går först |
+| 10 | Skattningen är för låg | 3 | 2 | Målbildens tal var mindre än hälften. 6.1-2 delas vid 1 500 rader: förkontrollen går först. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)* |
 
 ### Avvikelser
 

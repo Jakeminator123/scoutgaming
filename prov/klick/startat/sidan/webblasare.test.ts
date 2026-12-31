@@ -56,6 +56,7 @@ test('konsolens fel säger vilken adress det gäller, och bara Chromes egen frå
   assert.deepEqual(fel.filter((en) => en.startsWith('Konsolen')).sort(), allaTre);
   // Playwright säger inget om en fråga efter favicon.ico, var den än ligger. Därför är konsolens rad den enda.
   assert.deepEqual(utanSidbytet(fel).sort(), [`Hämtningen av ${adress}/saknas.png: 404`, ...allaTre.slice(1)]);
-  const trasig = rad('/favicon.ico').replace('404', '500');
+  // Byts på sin plats i meningen: en port som bär 404 ska inte bytas i stället.
+  const trasig = rad('/favicon.ico').replace('status of 404', 'status of 500');
   assert.deepEqual(utanSidbytet([trasig, `Hämtningen av ${adress}/a: net::ERR_ABORTED`]), [trasig]);
 });

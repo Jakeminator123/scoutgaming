@@ -6,7 +6,7 @@ import type { Bordslage, HandNr } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Anslutningsstatus } from '../anslutning.ts';
 import { AVBROTTSKODER } from '../anslutning.ts';
 import { type Bordsbild, bordsvy, type Underlag } from '../bordsvy.ts';
-import { kvarTryck, lasUpp, rutinsats, rutnamn, sekunderKvar, type Skarm, skarmen, TOMMA_RUTOR, TYST } from '../skarm.ts';
+import { kvarTryck, lasUpp, rutinsats, rutnamn, sekunderKvar, type Skarm, skarmen, TOMMA_RUTOR, TYST, valorerna } from '../skarm.ts';
 import type { Kommandolage } from '../spela.ts';
 import { TEXTER } from '../texter.ts';
 import type { Oppning } from '../uppstart.ts';
@@ -134,6 +134,15 @@ test('den stora handen är den som får kort, och den byts inte medan ett kort �
   assert.deepEqual(stor(2, [till(2, 1), till(14, 1, 5)], 0), [5, 1], 'given: den första från höger, inte den som fick det sista kortet');
 });
 
+test('en delad hands sista kort går att läsa i raden också när den stora handen har bytts', () => {
+  const till: Handelse = { ...giv(11), handNr: 2 } as Handelse;
+  const hander = [nyHand(3, { cards: korten(['8', '3'], 2) }), nyHand(3, { handNr: 2, busted: true, cards: korten(['8', '6', 'K'], 9) })];
+  const o = (nu: number) => ({ ...oppning(ANSLUTEN), bild: bordsvy({ lage: rundlage(hander, { mina: [3], runda: { active: 0 } }), plan: nyPresentation([till]) }, nu, { ruta: null }) });
+  const sett = (nu: number) => { const oppnat = o(nu); return [se(oppnat).stor!.hand.handNr, ...oppnat.bild.rutor[3]!.hander.map((hand) => `${valorerna(hand)} = ${hand.summa}`)]; };
+  assert.deepEqual(sett(4_999), [2, '8 6 = 14', '8 3 = 11'], 'aldrig före kortet');
+  assert.deepEqual(sett(5_000), [1, '8 6 K = 24', '8 3 = 11'], 'kungen och bytet kommer samtidigt');
+});
+
 test('rutan läses upp med ägare och läge, och insatsen är serverns belopp', () => {
   const lage = nyttLage({ mina: [3], andras: [1], insatser: { 1: { main: 2_500 }, 3: { main: 1_000, pp: 500 } }, jag: { ready: true } });
   const { rutor } = bilden(lage);
@@ -199,20 +208,22 @@ test('raden säger resultatet med serverns belopp, och aldrig före utfallet', (
   };
   assert.deepEqual(rad(2_500, 6_250), ['Du vann 37,50 kr', 'vinst']);
   assert.deepEqual(rad(2_500, 0), ['Du förlorade 25,00 kr', 'forlust']);
-  assert.deepEqual(rad(2_500, 2_500), ['Lika. Du får tillbaka insatsen', 'lika']);
+  assert.deepEqual(rad(2_500, 2_500), ['Rundan gick jämnt upp', 'lika'], 'utan handens utfall lovas inte att den blev lika');
   assert.deepEqual(rad(2_500, 6_250, 4_999), ['Korten delas ut', null]);
   assert.deepEqual(rad(2_500, 6_250, 5_000), ['Du vann 37,50 kr', 'vinst']);
 });
 
+/** Raden, det som står under och utfallet, ur kvittot som servern skickar efter rundan. insats och ater är hela rundans. */
+function efterRundan(insats: number, ater: number, hands: ReturnType<typeof nyHand>[], sprak: 'sv' | 'en' = 'sv', dealer = korten(['10', '7'], 20)) {
+  const mina = [...new Set(hands.map(({ box }) => box))];
+  const lage = avgjortLage([], { mina, settings: { language: sprak }, me: { lastSettlement: { roundId: RUNDA, insats, ater, hands, dealer } } });
+  const { rad, orsak, utfall } = skarmen({ oppning: oppning(ANSLUTEN, { ...lage, round: null }), tryck: 0, ord: TEXTER[sprak] });
+  return [rad, orsak, utfall].map((del) => del?.replace(/\s/g, ' '));
+}
+const sida = (stake: number, returned: number) => ({ stake, returned, profit: returned - stake, label: '', draws: [2, 3] });
+
 test('raden är hela rundans netto: en vunnen hand med en större förlorad sidoinsats är ingen vinst', () => {
-  const sida = (stake: number, returned: number) => ({ stake, returned, profit: returned - stake, label: '', draws: [2, 3] });
-  /** Raden ur kvittot som servern skickar efter rundan. insats och ater är hela rundans. */
-  const rad = (insats: number, ater: number, hands: ReturnType<typeof nyHand>[], sprak: 'sv' | 'en' = 'sv') => {
-    const mina = [...new Set(hands.map(({ box }) => box))];
-    const lage = avgjortLage([], { mina, settings: { language: sprak }, me: { lastSettlement: { roundId: RUNDA, insats, ater, hands, dealer: korten(['10', '7'], 20) } } });
-    const { rad: text, orsak, utfall } = skarmen({ oppning: oppning(ANSLUTEN, { ...lage, round: null }), tryck: 0, ord: TEXTER[sprak] });
-    return [text, orsak, utfall].map((del) => del?.replace(/\s/g, ' '));
-  };
+  const rad = efterRundan;
   const forlorad = nyHand(3, { stake: 500, pp: 2_500, result: 1_000, sideResults: { pp: sida(2_500, 0) } });
   assert.deepEqual(rad(3_000, 1_000, [forlorad]), ['Du förlorade 20,00 kr', 'Perfekta par: förlust 25,00 kr.', 'forlust']);
   const vunnen = nyHand(3, { stake: 500, pp: 500, tp: 500, result: 0, sideResults: { pp: sida(500, 6_000), tp: sida(500, 0) } });
@@ -220,8 +231,32 @@ test('raden är hela rundans netto: en vunnen hand med en större förlorad sido
   assert.deepEqual(rad(1_500, 6_000, [vunnen], 'en').slice(0, 2), ['You won SEK 45.00', 'Perfect Pairs: win SEK 55.00. 21+3: loss SEK 5.00.']);
   const tva = [nyHand(5, { pp: 500, result: 0, sideResults: { pp: sida(500, 0) } }), nyHand(3, { tp: 500, result: 0, sideResults: { tp: sida(500, 0) } })];
   assert.equal(rad(6_000, 0, tva)[1], 'Ruta 2, Perfekta par: förlust 5,00 kr. Ruta 4, 21+3: förlust 5,00 kr.', 'med flera rutor sägs vilken');
-  // Dealern har blackjack: handen förlorar, försäkringen ger tre gånger sitt belopp, och rundan går jämnt ut.
-  assert.deepEqual(rad(3_750, 3_750, [nyHand(3, { insured: 1_250, result: 3_750 })]), ['Lika. Du får tillbaka insatsen', undefined, 'lika']);
+});
+
+test('hand och försäkring redovisas var för sig, och en förlorad hand är aldrig lika', () => {
+  const blackjack = korten(['A', 'K'], 20);
+  // Dealern har blackjack: handen förlorar, försäkringen ger tre gånger sitt belopp, och rundan går jämnt upp.
+  const forlorad = [nyHand(3, { insured: 1_250, result: 3_750 })];
+  assert.deepEqual(efterRundan(3_750, 3_750, forlorad, 'sv', blackjack), ['Rundan gick jämnt upp', 'Handen: förlust 25,00 kr. Försäkring: vinst 25,00 kr.', 'lika']);
+  assert.deepEqual(efterRundan(3_750, 3_750, forlorad, 'en', blackjack), ['The round broke even', 'Your hand: loss SEK 25.00. Insurance: win SEK 25.00.', 'lika']);
+  assert.deepEqual(efterRundan(3_750, 5_000, [nyHand(3, { insured: 1_250, result: 5_000 })]), ['Du vann 12,50 kr', 'Handen: vinst 25,00 kr. Försäkring: förlust 12,50 kr.', 'vinst']);
+  assert.deepEqual(efterRundan(3_750, 2_500, [nyHand(3, { insured: 1_250, result: 2_500 })]), ['Du förlorade 12,50 kr', 'Handen: lika. Försäkring: förlust 12,50 kr.', 'forlust']);
+  // Två rutor, den ena delad. Rutorna sägs från höger, som de spelas.
+  const flera = [nyHand(5, { insured: 1_250, result: 0 }), nyHand(3, { insured: 1_250, splitFrom: 3, result: 5_000 }), nyHand(3, { handNr: 2, splitFrom: 3, result: 5_000 })];
+  assert.equal(efterRundan(10_000, 10_000, flera)[1], [
+    'Ruta 2, Handen: förlust 25,00 kr.', 'Ruta 2, Försäkring: förlust 12,50 kr.', 'Ruta 4, Dina händer: vinst 50,00 kr.', 'Ruta 4, Försäkring: förlust 12,50 kr.',
+  ].join(' '));
+});
+
+test('raden säger Lika bara när varje hand blev lika', () => {
+  const lika = 'Lika. Du får tillbaka insatsen', jamnt = 'Rundan gick jämnt upp';
+  assert.deepEqual(efterRundan(2_500, 2_500, [nyHand(3, { result: 2_500 })]), [lika, undefined, 'lika']);
+  assert.equal(efterRundan(5_000, 5_000, [nyHand(5, { result: 2_500 }), nyHand(3, { result: 2_500 })])[0], lika);
+  const delad = [nyHand(3, { splitFrom: 3, result: 5_000 }), nyHand(3, { handNr: 2, splitFrom: 3, result: 0 })];
+  assert.equal(efterRundan(5_000, 5_000, delad)[0], jamnt, 'en delad hand vann och en förlorade');
+  const sidan = nyHand(3, { pp: 500, result: 0, sideResults: { pp: sida(500, 3_000) } });
+  assert.deepEqual(efterRundan(3_000, 3_000, [sidan]), [jamnt, 'Perfekta par: vinst 25,00 kr.', 'lika'], 'sidoinsatsen betalade handen');
+  assert.equal(efterRundan(5_500, 5_500, [nyHand(5, { result: 2_500 }), sidan])[0], jamnt, 'en hand blev lika men inte den andra');
 });
 
 test('radens ordning är stängt, bruten, osäkert, nej, resultat, fas', () => {

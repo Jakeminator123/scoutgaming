@@ -2,7 +2,7 @@
 // Spelarens väg står i spelaren.test.ts, som startar sitt eget. Startar en tredje fil allt: läs avsnittet Provet av hela
 // webben i LAS-MIG.md. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
@@ -12,6 +12,8 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { taPort } from '../../provsida.ts';
 import { oppnaWebben } from '../../start.ts';
+import { geEgnaScener } from '../../startprogram/egna-scener.ts';
+import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { ledigPort } from '../../startprogram/klar.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import { adressFor, ANNAT_BOLAG, byggdaSidor, rutterna, sattMedlemskap, STUDION, vantadRutt, vantadSida } from '../../startprogram/matris.ts';
@@ -20,11 +22,13 @@ import { laggUtSpelen } from '../../startprogram/spelen.ts';
 import { startaSpelservern } from '../../startprogram/spelservern.ts';
 import { utanSidbytet } from '../../webblasare.ts';
 import {
-  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
+  ALLT_BORTA, ALLT_IGANG, BORDSSIDAN, enRad, extra, fyllOchSkicka, igangNu, kaknamn, kommandovag, riktiga, satta, sidrubrik, startaProvet, svarar,
 } from './allt.ts';
+import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
+import { provaNyttSpel } from './nytt-spel.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -221,7 +225,10 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
   assert.equal(await sidrubrik(sida), 'Översikt');
   const menyn = await sida.getByRole('navigation').first().innerText();
   assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
-  assert.equal(await sida.getByRole('main').getByText('—', { exact: true }).count(), 4);
+  // Ingen har spelat. Talen är riktiga nollor, och inget är ett streck eller gick inte att läsa.
+  const oversikten = await enRad(sida.getByRole('main'));
+  assert.match(oversikten, /0,00 kr Insats 0,00 kr Utbetalning 0,00 kr Resultat 0 Rundor Aktiva spelare 0 .*Inga rundor under perioden/);
+  assert.doesNotMatch(oversikten, /—|Kunde inte läsas/);
 
   const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
   await loggaUt(sida);
@@ -263,6 +270,7 @@ test('Scouts konto väljer roll, och en främmande adress i till leder aldrig di
 });
 
 const STEGEN = ['1-input', '2-docka', '3-rorelser', '4-gra-studio', '5-lagg-ut'] as const;
+const DOCKSTEGET = `${STUDION}/2-docka`;
 
 test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd', async () => {
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
@@ -277,6 +285,8 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       const knappar = await innehall.locator('button:enabled, input, select, textarea').count();
       // Den grå studion är byggd, och har ett eget prov av sina knappar.
       if (vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
+      // Uppladdningen av en egen docka har också ett eget prov. Innan en fil är vald finns bara en knapp.
+      else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
       else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
       // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
       const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
@@ -506,6 +516,47 @@ test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag 
   await rutan.waitFor();
   assert.equal(await raden.count(), 0);
   assert.deepEqual(riktiga(fel), []);
+});
+
+test('en egen docka laddas upp genom webben och studion, går att hämta i delar, och nekas utan rätten eller med en person', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await sida.goto(`${adress}${DOCKSTEGET}`);
+  const innehall = Buffer.from('glTF en påhittad docka');
+  await sida.locator('input[type="file"]').setInputFiles({ name: 'pahittad.glb', mimeType: '', buffer: innehall });
+  const laddaUpp = sida.getByRole('button', { name: 'Ladda upp' });
+  // Ja är förvalt, och ingen person finns att välja.
+  assert.ok(await laddaUpp.isDisabled());
+  await sida.getByRole('radio', { name: 'Nej', exact: true }).check();
+  const slutet = sida.waitForResponse((svaret) => svaret.url().endsWith('/klar'));
+  await laddaUpp.click();
+  const { fil } = (await (await slutet).json()) as { fil: { id: string; bytes: number } };
+  await sida.getByText('Filen är mottagen.').waitFor();
+  assert.deepEqual(riktiga(fel), []);
+
+  const filen = `${adress}${STUDION}/api/fil/${fil.id}`;
+  const cookie = await kakaFor(extra('developer'), scout.losenord);
+  const del = await fetch(filen, { headers: { cookie, range: 'bytes=0-3' } });
+  assert.deepEqual([del.status, del.headers.get('content-range'), await del.text()], [206, `bytes 0-3/${innehall.length}`, 'glTF']);
+  assert.match(del.headers.get('content-security-policy') ?? '', /^default-src 'none'[^,]*sandbox$/);
+  assert.equal((await fetch(filen)).status, 401);
+  assert.equal((await fetch(filen, { headers: { cookie: await kakaFor(extra('chief'), scout.losenord) } })).status, 403);
+
+  // Värden skrivs om på vägen till studion, men aldrig ursprunget. Grinden för personer är stängd när ingen har öppnat den.
+  const fraga = { slag: 'dockor', person: null, sha256: createHash('sha256').update(innehall).digest('hex'), bytes: innehall.length, typ: 'model/gltf-binary' };
+  const begar = async (kropp: object, huvuden: Record<string, string> = {}): Promise<[number, Record<string, unknown>]> => {
+    const svaret = await skicka(`${STUDION}/api/filer/tillstand`, kropp, { cookie, ...huvuden });
+    return [svaret.status, (await svaret.json()) as Record<string, unknown>];
+  };
+  const [ja, tillstand] = await begar(fraga);
+  assert.equal(ja, 200);
+  assert.ok(String(tillstand.adress).startsWith(`${adress}${LAGERVAG}/dockor/`));
+  for (const [kropp, huvuden] of [[{ ...fraga, person: randomUUID() }, {}], [fraga, { origin: 'https://annan.example' }]] as const) {
+    const [nej, { kod }] = await begar(kropp, huvuden);
+    assert.deepEqual([nej, kod], [403, 'nekad']);
+  }
 });
 
 test('den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen', async () => {
@@ -807,6 +858,25 @@ test('bolaget bjuder in en läsare och drar tillbaka inbjudan, och det nya bolag
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 2 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));
   await provaNekade(sida, adress, '/team');
+});
+
+test('bolaget lägger ut ett spel med bara tangentbordet, och det står i lobbyn, i 390 och 1280 punkter', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await geEgnaScener({ databas, bolag: PROVBOLAG.slug });
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaNyttSpel(sida, adress);
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen, på samma adress hela vägen', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
+  await fyllOchSkicka(sida, bolagets.namn, bolagets.losenord);
+  await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
+  await provaAndraSpelet(sida, adress, oppna);
+  assert.deepEqual(utanSidbytet(fel), []);
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {

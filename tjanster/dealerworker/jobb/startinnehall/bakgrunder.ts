@@ -1,23 +1,20 @@
 // De fasta bakgrunderna och rummen. Rummens bilder läses ur en mapp på datorn, aldrig ur repot. Ett rum som inte går att
 // lägga in får en rad med skälet, och resten läggs in ändå.
-import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Databaspool, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
-import { type BlobKlient, type Fil, FilFel, filsokvag, registreraFil, skapaPubliktLager } from '@scout/grund-filer';
+import { type BlobKlient, type Fil, FilFel, registreraFil } from '@scout/grund-filer';
 import { lasBildform } from '@scout/grund-filer/bildform';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { lasBakgrundsfiler, sparaBakgrund } from '@scout/innehall-bakgrunder/lagring';
 import { type Rum, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
 import sharp from 'sharp';
 import { fastId } from './id.ts';
+import { avtryck, finnsHel, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad } from './rad.ts';
 
 /** Telefonens bild. Ett rum som inte är bredare än så får ingen. */
 const TELEFON = { bredd: 2048, hojd: 1024 } as const;
-/** Den lokala klienten har ingen nyckel, men gränssnittet frågar efter en. */
-const NYCKEL = 'lokal';
-const TID = 60_000;
 
 export async function laggInFasta(tx: Tx): Promise<string[]> {
   const rader: string[] = [];
@@ -28,7 +25,6 @@ export async function laggInFasta(tx: Tx): Promise<string[]> {
   return rader;
 }
 
-type Bildfil = { readonly fil: Fil; readonly innehall: Uint8Array };
 type Val = { readonly pool: Databaspool; readonly klient: BlobKlient; readonly bilder: string | null; readonly rum: readonly Rum[] };
 
 /** Skälet till att ett rum inte går att lägga in. Blir en rad, aldrig ett stopp. */
@@ -41,7 +37,8 @@ export async function laggInRummen(val: Val): Promise<string[]> {
     try {
       rader.push(await laggInRum(val, rum, utanMapp));
     } catch (fel) {
-      const skal = fel instanceof Saknas ? fel.message : fel instanceof FilFel && fel.kod === 'saknas' ? 'bilden är borttagen' : null;
+      const skal = fel instanceof Saknas ? fel.message : fel instanceof InteILagret ? 'bilden finns inte i lagret än'
+        : fel instanceof FilFel && fel.kod === 'saknas' ? 'bilden är borttagen' : null;
       if (skal === null) throw fel;
       rader.push(`${rum.namn}: saknas, ${skal}`);
     }
@@ -99,7 +96,7 @@ async function laggInRum({ pool, klient, bilder }: Val, rum: Rum, utanMapp: stri
 }
 
 /** Originalet ur mappen, prövat mot listan, och telefonens bild när originalet är större än den. */
-async function gorBilder(mapp: string, rum: Rum): Promise<{ bild: Bildfil; telefonbild: Bildfil | null }> {
+async function gorBilder(mapp: string, rum: Rum): Promise<{ bild: Lagerfil; telefonbild: Lagerfil | null }> {
   const innehall = await readFile(join(mapp, rum.fil)).catch((fel: NodeJS.ErrnoException) => {
     throw new Saknas(fel.code === 'ENOENT' ? 'bilden finns inte i mappen' : 'bilden går inte att läsa');
   });
@@ -107,29 +104,8 @@ async function gorBilder(mapp: string, rum: Rum): Promise<{ bild: Bildfil; telef
   if (avtryck(innehall) !== rum.sha256) throw new Saknas('bilden i mappen är en annan än den i listan');
   const form = lasBildform(innehall);
   if (!form) throw new Saknas('bilden har fel form');
-  const bild = tillFil('bild', rum.id, innehall, form.contentType);
+  const bild = tillLagerfil('bakgrunder', 'bild', rum.id, innehall, form.contentType);
   if (form.bredd <= TELEFON.bredd) return { bild, telefonbild: null };
   const liten = await sharp(innehall).resize(TELEFON.bredd, TELEFON.hojd).webp({ quality: 80, effort: 5 }).toBuffer();
-  return { bild, telefonbild: tillFil('telefonbild', rum.id, liten, 'image/webp') };
-}
-
-const avtryck = (innehall: Uint8Array): string => createHash('sha256').update(innehall).digest('hex');
-
-function tillFil(slag: 'bild' | 'telefonbild', rum: string, innehall: Uint8Array, contentType: string): Bildfil {
-  const [id, sha256] = [fastId(slag, rum), avtryck(innehall)];
-  const path = filsokvag('bakgrunder', id, sha256, contentType);
-  // Det publika lagret, annars når bilden aldrig spelaren.
-  return { fil: { id, slag: 'bakgrunder', store: 'public', path, sha256, bytes: innehall.byteLength, contentType, personId: null }, innehall };
-}
-
-async function finnsHel(klient: BlobKlient, fil: Fil): Promise<boolean> {
-  const svar = await klient.get(fil.path, { access: 'public', nyckel: NYCKEL, abortSignal: AbortSignal.timeout(TID) });
-  return svar !== null && avtryck(await new Response(svar.stream).bytes()) === fil.sha256;
-}
-
-/** En hel fil får ligga kvar. En trasig tas bort först, eftersom lagret aldrig skriver över. */
-async function skrivFil(klient: BlobKlient, { fil, innehall }: Bildfil): Promise<void> {
-  if (await finnsHel(klient, fil)) return;
-  await klient.del(fil.path, { nyckel: NYCKEL, abortSignal: AbortSignal.timeout(TID) });
-  await skapaPubliktLager({ klient: async () => klient, nyckel: () => NYCKEL }).spara(fil, innehall);
+  return { bild, telefonbild: tillLagerfil('bakgrunder', 'telefonbild', rum.id, liten, 'image/webp') };
 }
