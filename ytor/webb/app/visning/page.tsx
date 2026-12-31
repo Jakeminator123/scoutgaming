@@ -23,7 +23,7 @@ export default oppenSida('/visning', () => {
         </div>
         <section>
           <h2 className="mb-4 text-xl">{start.delar}</h2>
-          <ul className="grid gap-3 lg:grid-cols-3">
+          <ul className="grid gap-3 lg:grid-cols-2">
             {start.rader.map(({ namn, rad, href }) => (
               <Listrad key={href} rubrik={namn} rad={rad} href={href} atgarder={<PilHoger aria-hidden className="size-5 text-accent" />} />
             ))}

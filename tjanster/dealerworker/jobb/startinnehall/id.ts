@@ -1,7 +1,8 @@
 // Fasta id:n för startinnehållet. Samma slag och namn ger alltid samma id, så en körning till hittar det som redan finns.
 import { createHash } from 'node:crypto';
 
-export type Startslag = 'bord' | 'tillbehor' | 'bakgrund' | 'bild' | 'telefonbild' | 'rigg' | 'riggfil' | 'dealer' | 'scen' | 'schema';
+export type Startslag = 'bord' | 'tillbehor' | 'bakgrund' | 'bild' | 'telefonbild' | 'rigg' | 'riggfil' | 'dealer' | 'scen' | 'schema'
+  | 'rorelse' | 'rorelselista' | 'docka' | 'bakning';
 
 /** Ett uuid av version 8, den som är till för egna sätt att räkna. Byts texten nedan får allt nya id:n och läggs in en gång till. */
 export function fastId(slag: Startslag, namn: string): string {

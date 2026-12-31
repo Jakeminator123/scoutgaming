@@ -1,7 +1,9 @@
 // Kropparna till rutterna som ändrar ett bolag. Ett fält för mycket är ett nej, aldrig något som tyst försvinner.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasScenandring } from '../app/api/bolagskroppar.ts';
+import {
+  lasChefsinbjudan, lasInbjudan, lasMedlemsandring, lasNyttBolag, lasNyttSpel, lasScenandring, lasSpelandring, lasSpellage,
+} from '../app/api/bolagskroppar.ts';
 
 const ID = '00000000-0000-4000-8000-000000000301';
 const INBJUDAN = { epost: 'ny@prov.test', igen: null };
@@ -21,6 +23,29 @@ const FALL: readonly { las(ra: unknown): object | null; ratt: Record<string, unk
     ratt: { konto: ID, revision: 1, lage: 'suspended' },
     fel: [{ konto: 'jag' }, { revision: '1' }, { revision: 0 }, { revision: 1.5 }, { lage: 'removed' }, { lage: 'invited' }],
   },
+  {
+    las: lasNyttSpel,
+    ratt: { nyckel: ID, namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen: ID, version: 1, bakgrund: null, bord: ID },
+    // Gränsen är nivåns nyckel, aldrig ett belopp. En nivå som bara finns på alla objekt är ingen nivå.
+    fel: [
+      { nyckel: 'nyckel-1' }, { nyckel: null }, { namn: null }, { sprak: 'de' }, { grans: 500 }, { grans: 'constructor' }, { grans: ['prive'] },
+      { scen: null }, { version: 0 }, { version: '1' }, { bakgrund: '' }, { bakgrund: 'gron' }, { bord: 1 },
+    ],
+  },
+  {
+    las: lasSpelandring,
+    ratt: { revision: 3, namn: 'Nya namnet', sprak: 'en', grans: 'high', scen: ID, version: 1, bakgrund: ID, bord: null },
+    // eget är formulärets ord för dealerns egen, och ska ha blivit null.
+    fel: [
+      { revision: 0 }, { revision: '3' }, { revision: null }, { namn: 1 }, { sprak: 'de' }, { grans: 500 }, { scen: 'scen-1' }, { version: 0 },
+      { bakgrund: 'eget' }, { bord: 'eget' },
+    ],
+  },
+  {
+    las: lasSpellage,
+    ratt: { revision: 3, lage: 'paused' },
+    fel: [{ revision: 0 }, { revision: '3' }, { lage: 'removed' }, { lage: 'draft' }, { lage: 'pausat' }, { lage: null }],
+  },
 ];
 
 test('varje kropp är exakt sina fält med rätt sorts värde, annars null', () => {
@@ -36,6 +61,8 @@ test('varje kropp är exakt sina fält med rätt sorts värde, annars null', () 
 test('ett fält för mycket är ett nej: rollen från bolaget, valutan, och ett bolag i kroppen', () => {
   assert.equal(lasInbjudan({ ...INBJUDAN, roll: 'admin' }), null);
   assert.equal(lasInbjudan({ ...INBJUDAN, roll: 'member' }), null);
+  // Vem som har pausat kommer ur kontot, och en ändring rör aldrig läget.
+  assert.equal(lasSpellage({ revision: 3, lage: 'live', pausadAv: 'scout' }), null);
   for (const { las, ratt } of FALL) {
     for (const extra of [{ valuta: 'EUR' }, { operatorId: ID }, { bolag: 'bolag-b' }]) assert.equal(las({ ...ratt, ...extra }), null, JSON.stringify(extra));
   }

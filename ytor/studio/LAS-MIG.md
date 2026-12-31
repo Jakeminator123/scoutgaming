@@ -8,11 +8,14 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 |---|---|
 | `steg.ts` | Stegen, avdelningarna och `studioadress()`. Enda stället som skriver `/studio`. Ren kod |
 | `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, och om den ritar i 3D |
-| `sida.ts` | `skyddadSida`. Varje sida går genom den. `publikaHuvuden` sätter webbens adress. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
-| `miljo.ts` | De två inställningarna, och kopplingen till konton och databas |
-| `proxy.ts` | Körs före varje sida: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver |
+| `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
+| `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
+| `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
+| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
+| `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
+| `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
 | `vercel.json` | Projektets eget bygge. Rotens `vercel.json` gäller webben och realtidskanalen |
 
@@ -74,6 +77,40 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **Ett filnamn kan bära ett personnamn.** Det visas bara i raden, aldrig i adressen, i konsolen eller i ett fel. Ett fel är en kod i `Klippfel`, med sina ord i `texter/film.ts`.
 - **Minnet:** ett utbyte, *Ta bort*, *Docka* och en stängd sida släpper filmen. Filen hålls bara av `egna-klipp.ts` och, medan den visas, av scenen.
 
+## Ladda upp en fil
+
+Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som tar emot en fil, och vet inget om lagret.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/filer/tillstand` | `innehall.skriva` | Prövar slag, typ, storlek och person. Svarar med en adress som gäller den filen i 15 minuter |
+| `PUT` till adressen | Signaturen i adressen | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
+| `POST /api/filer/[tillstand]/klar`, med `{}` | `innehall.skriva` | Läser hela filen, räknar avtrycket och registrerar den. Först då är den klar. Samma fråga igen ger samma fil |
+| `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
+
+- **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `2-docka/egen-docka.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
+- **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
+- **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
+- **Bara filens eget märke prövas.** Personens underlag (`studio.person_inputs`) får sakna märke, och en sådan fil lämnas ut också när personen raderas. Inget skriver tabellen i dag. Innan något gör det ska dörren `lasFilensPersonlage` finnas i `innehall/personer/lagring` och användas i `app/api/filregler.ts`. `prov/rutter.test.ts` fäller den som går före.
+- **Fel är koder.** Ett filnamn, ett personnamn eller en adress står aldrig i ett svar eller i loggen.
+- **En ny rutt** är `route.ts` med `export const METOD = skyddad(ruttapp(), …)` och `rutt.ts` med samma skydd. `prov/rutter.test.ts` jämför dem.
+
+### Grinden
+
+Filer med en verklig person nekas (`nekad`) tills `PERSONFILER_OPPNA` är exakt `ja`. Allt annat är stängt. Det gäller också beviset för samtycket.
+
+- Servern prövar den när tillståndet begärs, i slutanropet och när ett klart slutanrop upprepas. Formuläret öppnar den aldrig.
+- Med öppen grind krävs `kravPerson` med ändamålet `bygga`: en aktiv person och ett ja som gäller. Prövas vid tillståndet och en gång till i slutanropet.
+- Slaget `personer` utan person nekas alltid (`felformad`). Annars gick grinden att gå runt.
+- En fil utan person, som den neutrala dockan, berörs inte.
+- Beviset för samtycket går inte att ladda upp här, för det kommer före samtycket. Den vägen byggs i 6.3-3.
+
+Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får öppna.
+
+### Lagret
+
+`lagret()` ger studions fillager, eller `null`: då svarar rutterna 503 (`lagring`). I dag godtas bara det på den egna datorn, på `http://localhost`. Molnets lager byts in i `lager.ts`, utan att skärmen ändras. Protokollet står överst i filen, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det.
+
 ## Vem som kommer in
 
 | Besökare | Får |
@@ -84,7 +121,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 
 *Något gick fel* har också *Logga ut*. Den som bara har vyn *Utvecklare* skickas hit av både inloggningen och rollvalet, och hittar annars ingen utloggning när studion är trasig.
 
-**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför skriver `publikaHuvuden` om värd och protokoll före prövningen. Värdprövningen skyddar alltså inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. En kommande rutt i studion måste gå genom `publikaHuvuden` den också.
+**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför skriver `publikaHuvuden` om värd och protokoll före prövningen. Värdprövningen skyddar alltså inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. En sida får värden i `sida.ts`. En rutt får den i proxyn, bara för `/api/`, eftersom `skyddad()` prövar begäran direkt. I molnet är rutternas värd inte provad än: gör det innan de används där.
 
 ## Inställningar
 
@@ -100,6 +137,14 @@ Tre till är valfria och gäller bara steg 4. De läses i `filer.ts`, och ett tr
 | `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 4 släpper fram den | Bara filer på den egna adressen går att hämta |
 | `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | *Bordet går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
+
+Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:
+
+| Namn | Till | Om det saknas |
+|---|---|---|
+| `FILLAGER` | Fillagrets adress, bara `http://localhost:<port>/…` | Rutterna för filer svarar 503 |
+| `FILLAGER_NYCKEL` | Nyckeln till det: 32 till 200 bokstäver, siffror, `_` och `-`. Startprogrammet gör en ny varje gång | Som ovan |
+| `PERSONFILER_OPPNA` | Grinden, se ovan | Varje fil med en verklig person nekas |
 
 **Rummen ur lagret återstår.** Där har varje bild en egen adress, med filens id och avtryck, så en gemensam början räcker inte. Den leverans som lägger dörren `lasStudioval` i `innehall/scener` byter ut `RUMSBILDER` mot adresserna därifrån.
 

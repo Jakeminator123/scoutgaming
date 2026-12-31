@@ -364,7 +364,6 @@ export const studio = {
     klart: 'Scenen är utlagd',
     klartRad: (scen: string, bolag: string) => `${scen} finns nu hos ${bolag}. Det här är ett exempel, så inget har lagts ut på riktigt.`,
     sedan: 'Nu väljer bolaget scenen i Nytt spel och publicerar.',
-    vidare: (bolag: string) => `Nytt spel hos ${bolag}`,
     igen: 'Välj andra bolag',
   },
 } as const;

@@ -9,7 +9,9 @@ import { taPort } from './provsida.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { startaDealerworker } from './startprogram/dealerworker.ts';
+import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
+import { oppnaFillagret } from './startprogram/fillagret.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
 import { startaKanalen } from './startprogram/kanalen.ts';
@@ -17,7 +19,7 @@ import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
 import { startaSpelservern } from './startprogram/spelservern.ts';
-import { startaStudion } from './startprogram/studion.ts';
+import { personerTasEmot, startaStudion } from './startprogram/studion.ts';
 import type { Databas, Kanal, Koppling, Spelserver, Startat, Webb } from './startprogram/typer.ts';
 import { startaWebben } from './startprogram/webben.ts';
 
@@ -28,9 +30,9 @@ const DELARNA = 'Webben, studion, spelservern, dealerworkern eller databasen';
 type Portval = { port?: number | readonly number[] | undefined };
 
 /**
- * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas den inte, och webben får
- * inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i svaret. Varje
- * steg läggs i attStanga så snart det är igång, så att den som ropar kan stänga allt.
+ * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas varken den eller dess fillager,
+ * och webben får inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i
+ * svaret. Varje steg läggs i attStanga så snart det är igång, så att den som ropar kan stänga allt.
  */
 export async function oppnaWebben(
   databas: Pick<Databas, 'webb' | 'ca'> & Partial<Pick<Databas, 'studio' | 'spelserver'>>,
@@ -42,9 +44,11 @@ export async function oppnaWebben(
   const { port, filer = await oppnaFiler() } = val;
   const egna = port === undefined ? undefined : [port].flat();
   const uppgradering = skapaUppgradering(regler, portar);
-  const fordelare = await taPort(
-    medFiler(skapaFordelare(regler, portar), filer), ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta,
-  );
+  const lager = databas.studio === undefined ? undefined : await oppnaFillagret();
+  // Före fördelaren, så att lagret stängs efter den och dess anslutningar.
+  if (lager) attStanga.push(lager.stang);
+  const svara = medFiler(skapaFordelare(regler, portar), filer);
+  const fordelare = await taPort(lager?.framfor(svara) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
   const efter = (steg: number): number | undefined => egna && fordelare.port + steg;
   // Fördelaren stänger inte förrän varje öppen anslutning är bruten.
   attStanga.push(fordelare.stang, async () => uppgradering.stang());
@@ -56,8 +60,8 @@ export async function oppnaWebben(
     ytor.push(yta);
     return yta;
   };
-  const studio = databas.studio === undefined ? undefined : igang(await startaStudion({
-    adress, databas: databas.studio, ca: databas.ca, port: efter(2),
+  const studio = databas.studio === undefined || !lager ? undefined : igang(await startaStudion({
+    adress, databas: databas.studio, nyckel: lager.nyckel, ca: databas.ca, port: efter(2),
   }));
   let koppling: Koppling | undefined;
   let spel: { spelserver: Spelserver; kanal: Kanal } | undefined;
@@ -82,7 +86,7 @@ export async function oppnaWebben(
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, och ger Provbolaget scener till Nytt spel. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
@@ -129,7 +133,10 @@ export async function startaAllt(
     }
     const { migrator, webb, studio, spelserver: spelserverns, ca } = databas;
     const igang = { adress, konton, filer, databas: { migrator, webb, studio, spelserver: spelserverns, ca } };
-    if (medSpel) await laggUtSpelen(igang);
+    if (medSpel) {
+      await laggUtSpelen(igang);
+      await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
+    }
     avbryt?.throwIfAborted();
     return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };
   } catch (fel) {
@@ -184,6 +191,7 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
     console.log(besked(igang, medSpel));
+    if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);
     await stang();

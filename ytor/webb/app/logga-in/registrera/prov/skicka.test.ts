@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { LOSENORD } from '@scout/grund-konton/regler';
+import { registreringsfel } from '../../../../texter/fel/konto.ts';
 import { type Registreringslage, skapaRegistrering } from '../skicka.ts';
 
 const HEMLIGT = ' hemligt lösenord ';
@@ -152,6 +155,32 @@ test('är namnet upptaget efter ett oklart svar står det att kontot kan finnas,
     assert.equal(anrop.length, 5);
     assert.deepEqual(lagen.flatMap(({ fel }) => fel?.kod ?? []), ['okant', 'for_manga', 'okant', 'okant', 'upptaget']);
   }
+});
+
+test('tappas svaret och sidan laddas om säger samma namn att logga in, aldrig att välja ett annat', async () => {
+  const konton = new Set<string>();
+  const svara = () => {
+    if (konton.has('ny.spelare')) return json({ kod: 'upptaget' }, 409);
+    konton.add('ny.spelare');
+    throw new Error('Kontot är sparat, och svaret är borta.');
+  };
+  await formular(svara).klicka();
+  // Omladdningen: en ny sida, som inte minns det oklara försöket.
+  const { lagen, sidor, klicka } = formular(svara);
+  await klicka();
+  const fel = lagen.at(-1)?.fel;
+  assert.ok(fel);
+  assert.deepEqual([fel.kod, sidor], ['upptaget', []]);
+  assert.match(registreringsfel(fel, 'sv'), /^Namnet är upptaget\. .*logga in/);
+  assert.match(registreringsfel(fel, 'en'), /^That name is taken\. .*logging in/);
+  assert.doesNotMatch(`${registreringsfel(fel, 'sv')} ${registreringsfel(fel, 'en')}`, /ett annat|another|choose/i);
+});
+
+test('felet vid ett upptaget namn har länken till inloggningen, med samma återväg som resten av sidan', () => {
+  const formularet = readFileSync(join(import.meta.dirname, '../formular.tsx'), 'utf8');
+  const namnfaltet = /<Falt\s+ref=\{namn\}.*?\sname="namn"/s.exec(formularet)?.[0] ?? '';
+  assert.match(namnfaltet, /upptaget \? .*registreringsfel\(fel, sprak\).*<a href=\{inloggningen\}.*\{ord\.loggaIn\}/s);
+  assert.match(formularet, /const inloggningen = `\/logga-in\?\$\{new URLSearchParams\(\{ till \}\)\}`/);
 });
 
 test('ett sent svar efter att sidan lämnats gör ingenting', async () => {

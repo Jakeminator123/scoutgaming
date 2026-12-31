@@ -43,7 +43,7 @@ export async function provaEraSpel(sida: Page, adress: string): Promise<void> {
     assert.ok(text.startsWith(`${namn} Öppet Gräns ${grans} Språk ${sprak} Rundor 7 dagar 0 Senast publicerat `), text);
   }
   await provaKopiera(sida, adress);
-  await provaSidan(sida, ['Kopiera']);
+  await provaSidan(sida, ['Kopiera', 'Pausa', 'Pausa']);
 
   await korten.getByRole('link', { name: PROVSPEL[0].namn }).click();
   await sida.waitForURL(`${adress}${LOBBYN}?bord=${PROVSPEL[0].adress}`);
@@ -241,7 +241,7 @@ async function provaOsparat(sida: Page, adress: string, falt: Locator): Promise<
  * Frågan före en ändring. Den börjar på Avbryt, som ger fokus tillbaka till knappen. Medan ändringen körs går rutan varken att
  * stänga eller att svara på en gång till.
  */
-async function provaFragan(sida: Page, knapp: Locator, { ja, text, rutt }: { ja: string; text: string; rutt: `/api/${string}` }): Promise<void> {
+export async function provaFragan(sida: Page, knapp: Locator, { ja, text, rutt }: { ja: string; text: string; rutt: `/api/${string}` }): Promise<void> {
   const rutan = sida.getByRole('alertdialog');
   await knapp.click();
   assert.ok((await enRad(rutan)).includes(text), text);

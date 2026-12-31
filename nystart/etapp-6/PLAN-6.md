@@ -49,7 +49,7 @@
 | Vad | När | Kostnad (skattad) |
 |---|---|---|
 | Dealerworkern i molnet (fråga 20) | Före grinden | 25 till 85 USD i månaden |
-| Åtta databasfiler, nycklar till lagren, samtyckets text, att öppna grinden | Var för sig | 0, och lagringen under 1 USD i månaden |
+| En databasfil som tar bort data, nycklar till lagren, samtyckets text, att öppna grinden | Var för sig | 0, och lagringen under 1 USD i månaden |
 | Köpta bilder och yta | Våg 6 | 1 till 2 USD per dealer |
 | Film: ankarbilder och skarvprov, sedan en hel dealer | Våg 6, den hela efter bedömt skarvprov | Omkring 6 USD, sedan 45 till 56 USD |
 

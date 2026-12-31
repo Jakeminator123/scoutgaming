@@ -28,6 +28,8 @@
     "playwright-core": "1.66.1",
     "three": "0.180.0",
     "@scout/tjanster-realtidskanal": "0.0.0",
-    "@scout/grund-ingress": "0.0.0"
+    "@scout/grund-ingress": "0.0.0",
+    "@scout/grund-filer": "0.0.0",
+    "@scout/innehall-personer": "0.0.0"
   }
 }
