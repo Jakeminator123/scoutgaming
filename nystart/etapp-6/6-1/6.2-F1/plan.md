@@ -101,7 +101,7 @@ Inga nya beroenden. Två rader under `tabeller`, sist bland `studio`-raderna: `s
 ## Till ledaren
 
 - **`erase_person` behöver inte ersättas.** Utlösaren räcker, och en senare fil som ersätter funktionen behöver inte känna till klippvalen.
-- **Kvar sedan `062`:** stämning och slutord i `studio.film_dealer_clips` töms inte, eftersom spärren där hör till `062`. Den går att byta till `studio.frozen_texts_are_fixed`, här eller i en senare fil. Till dess tar filmens frysning (6.2-1) dem ur en fast lista.
+- **Rättat efter granskning:** stämning och slutord i `studio.film_dealer_clips` töms också. `064` byter spärren där till `studio.frozen_texts_are_fixed` och tar bort den gamla funktionen ur `062`, som ingen längre använder.
 - **065 (ankarbilder) ska också få en rad i `SENARE_AN`**, `[65, 67]`, eftersom den går in efter 067.
 - **6.2-1 måste ge dealerns eget schema dealerns id och ett neutralt namn.** Annars missar tömningen texten, och schemats namn är en fast rad.
 - **6.2-4 tömmer texterna i samma ändring som den raderar.** Databasen nekar annars.
