@@ -33,7 +33,7 @@ function provrepo(t: TestContext) {
     for (const yta of ['webb', 'studio']) skriv(`ytor/${yta}/.next/BUILD_ID`, randomUUID());
     byggen.samtidigt -= 1;
   };
-  return { rot, skriv, byggen, ta: (val: Partial<Parameters<typeof taBygget>[0]> = {}) => taBygget({ bygg: true, rot, byggAllt, ...val }) };
+  return { rot, skriv, byggen, ta: (val: Partial<Parameters<typeof taBygget>[0]> = {}) => taBygget({ bygg: true, rot, byggen: [byggAllt], ...val }) };
 }
 
 test('tre som startar samtidigt ger ett bygge, och nästa start med samma kod använder det', async (t) => {
@@ -67,12 +67,12 @@ test('ändrad kod byggs om, men aldrig medan någon kör det gamla bygget', asyn
 
 test('faller bygget, eller ändras koden medan det pågår, bygger nästa om', async (t) => {
   const { byggen, ta, skriv } = provrepo(t);
-  await assert.rejects(ta({ byggAllt: () => Promise.reject(new Error('gick inte att bygga')) }), /gick inte att bygga/);
+  await assert.rejects(ta({ byggen: [() => Promise.reject(new Error('gick inte att bygga'))] }), /gick inte att bygga/);
   const medan = async (): Promise<void> => {
     for (const yta of ['webb', 'studio']) skriv(`ytor/${yta}/.next/BUILD_ID`, 'halvt');
     skriv('ytor/webb/sida.ts', 'två');
   };
-  await (await ta({ byggAllt: medan }))();
+  await (await ta({ byggen: [medan] }))();
   await (await ta())();
   assert.equal(byggen.antal, 1);
 });
@@ -102,9 +102,9 @@ test('den som väntar på bygget går att avbryta, och den dödade processens na
   const { byggen, ta } = provrepo(t);
   let slapp = (): void => {};
   const bygger = ta({
-    byggAllt: () => new Promise<void>((klar) => {
+    byggen: [() => new Promise<void>((klar) => {
       slapp = klar;
-    }),
+    })],
   });
   const avbrott = new AbortController();
   const vantar = ta({ avbryt: avbrott.signal });
@@ -140,4 +140,26 @@ test('åtta som tar samma namn samtidigt: bara en får det, och nästa får det 
   const igen = await taNamnet(namn);
   assert.ok(igen, 'namnet blev inte ledigt');
   await igen();
+});
+
+test('faller ett bygge medan det andra pågår väntar nästa start tills båda är klara', async (t) => {
+  const { byggen, ta } = provrepo(t);
+  let slapp = (): void => {};
+  const oppet = new Promise<void>((klar) => {
+    slapp = klar;
+  });
+  const forsta = ta({ byggen: [() => Promise.reject(new Error('studion föll')), () => oppet] });
+  forsta.catch(() => {});
+  let framme = false;
+  const nasta = ta().then((lamna) => {
+    framme = true;
+    return lamna;
+  });
+  // Längre än pausen mellan två försök att ta låset.
+  await new Promise((klar) => setTimeout(klar, 700));
+  assert.equal(framme, false, 'nästa start gick förbi ett bygge som pågår');
+  slapp();
+  await assert.rejects(forsta, /studion föll/);
+  await (await nasta)();
+  assert.equal(byggen.antal, 1);
 });

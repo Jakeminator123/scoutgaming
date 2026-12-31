@@ -17,9 +17,9 @@ export type Byggval = {
   /** false: använd det som redan är byggt, vad det än är. */
   bygg: boolean;
   avbryt?: AbortSignal | undefined;
-  /** Bara till proven: en annan mapp och ett annat bygge. */
+  /** Bara till proven: en annan mapp och andra byggen. */
   rot?: string;
-  byggAllt?: () => Promise<unknown>;
+  byggen?: readonly (() => Promise<unknown>)[];
 };
 
 const ROT = join(import.meta.dirname, '../../..');
@@ -30,7 +30,7 @@ const PLATSER = 8;
  * Klar när webben och studion är byggda. Svaret lämnar bygget, och ropas när allt som kör det är stängt. Den som kommer
  * medan ett annat startprogram bygger väntar. Måste det byggas om medan någon kör det gamla kastas ett fel.
  */
-export async function taBygget({ bygg, avbryt, rot = ROT, byggAllt = () => Promise.all([byggStudion(), byggWebben()]) }: Byggval): Promise<Lamna> {
+export async function taBygget({ bygg, avbryt, rot = ROT, byggen = [byggStudion, byggWebben] }: Byggval): Promise<Lamna> {
   const namn = lasnamn(rot);
   const platser = Array.from({ length: PLATSER }, (_, nr) => `${namn}-${nr}`);
   const slappLaset = await vantaPaNamnet(`${namn}-bygger`, avbryt);
@@ -43,7 +43,7 @@ export async function taBygget({ bygg, avbryt, rot = ROT, byggAllt = () => Promi
         await lamna();
       }
       rmSync(market(rot), { force: true });
-      await byggAllt();
+      await allaFardiga(byggen.map(async (ett) => ett()));
       // Har någon ändrat koden under tiden vet ingen vad som kom med. Då byggs det om nästa gång.
       if (kodensAvtryck(rot) === avtryck) writeFileSync(market(rot), marketsText(rot, avtryck));
     }
@@ -55,6 +55,12 @@ export async function taBygget({ bygg, avbryt, rot = ROT, byggAllt = () => Promi
   } finally {
     await slappLaset();
   }
+}
+
+/** Väntar på alla, också när ett faller: de andra skriver fortfarande i sina mappar, och låset släpps först när de är klara. */
+async function allaFardiga(arbeten: readonly Promise<unknown>[]): Promise<void> {
+  const fallet = (await Promise.allSettled(arbeten)).find((utfall) => utfall.status === 'rejected');
+  if (fallet) throw fallet.reason;
 }
 
 // Avtrycket ------------------------------------------------------------------------------------------------------
