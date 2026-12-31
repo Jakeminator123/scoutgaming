@@ -6,7 +6,7 @@ import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage, HandNr, Insats, Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { korttider, nastaTid, turOppen, utfallSyns } from './klocka.ts';
 import { rundansNetto } from './netto.ts';
-import { handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
+import { forsakringsutfall, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
 import { konsolen, type Konsolbild } from './tryck.ts';
 import { vantarPaPlats } from './vanta.ts';
 
@@ -33,7 +33,9 @@ export type Rutbild = Readonly<{
   ruta: number; agare: 'jag' | 'annan' | null; ledig: boolean; vald: boolean; redo: boolean; borta: boolean;
   insats: Insats; marker: readonly number[]; hander: readonly Handbild[];
 }>;
-export type Avgjord = Readonly<{ netto: ReturnType<typeof rundansNetto>; platser: ReturnType<typeof platsutfall>; sido: ReturnType<typeof sidoutfall> }>;
+export type Avgjord = Readonly<{
+  netto: ReturnType<typeof rundansNetto>; platser: ReturnType<typeof platsutfall>; forsakring: ReturnType<typeof forsakringsutfall>; sido: ReturnType<typeof sidoutfall>;
+}>;
 export type Bordsbild = Readonly<{
   fas: Bordsfas; rutor: readonly Rutbild[]; dealer: Readonly<{ kort: readonly Kortbild[]; summa: string }>;
   sekunder: number | null; saldo: number; valuta: string; sprak: Sprak; pausadTill: number | null; knappar: Knappar; avgjord: Avgjord | null;
@@ -179,8 +181,8 @@ export function bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild {
 }
 
 /**
- * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. platser
- * och sido är mina, ur kvittot. De är tomma för den som inte var med, och när servern är för gammal för att skicka händerna.
+ * Rundans resultat från planens slut, annars null. Bara det servern har sagt: klienten räknar aldrig ut ett utfall. platser,
+ * forsakring och sido är mina, ur kvittot. De är tomma för den som inte var med, och när servern är för gammal för att skicka händerna.
  */
 export function avgjord(underlag: Underlag, nu: number): Avgjord | null {
   const { lage, plan } = medKvittot(underlag, nu);
@@ -188,7 +190,7 @@ export function avgjord(underlag: Underlag, nu: number): Avgjord | null {
   const ligger = liggande(plan, nu);
   const synliga = [...(lage.round?.hands ?? []).flatMap(({ cards }) => cards), ...(lage.round?.dealer ?? [])]
     .flatMap(({ shoeDraw }) => (shoeDraw !== undefined && ligger(shoeDraw) ? shoeDraw : []));
-  return { netto: rundansNetto(lage, nu), platser: platsutfall(lage, nu), sido: sidoutfall(lage, new Set(synliga)) };
+  return { netto: rundansNetto(lage, nu), platser: platsutfall(lage, nu), forsakring: forsakringsutfall(lage, nu), sido: sidoutfall(lage, new Set(synliga)) };
 }
 
 /** Nästa tid efter nu då bilden kan ändras utan ett nytt läge: nastaTid, och varje hel sekund i nedräkningen. */

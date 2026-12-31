@@ -21,6 +21,8 @@ export type Bordstexter = Readonly<{
   utfall: Readonly<Record<Utfall, string>>;
   /** Rundans resultat på raden. Beloppet läggs till efter vinst och förlust. */
   resultat: Readonly<Record<Utfall, string>>;
+  /** I stället för lika när rundan gick jämnt upp utan att handen blev lika. */
+  jamntUpp: string;
   /** marker är gruppens namn, och lagg står före beloppet på en mark. lamnar är beskedet till den som väntar på att handen blir klar. */
   konsol: Readonly<Record<'marker' | 'lagg' | 'angra' | 'upprepa' | 'redo' | 'hit' | 'stand' | 'double' | 'split' | 'nasta' | 'lamna' | 'lamnar', string>>;
   /** knapp öppnar valen och är deras rubrik. Lämna bordet står i konsol. fyllPa får beloppet som text. tomt är radens text när saldot inte räcker. */
@@ -29,13 +31,13 @@ export type Bordstexter = Readonly<{
   fler: Readonly<Record<'knapp' | 'pp' | 'tp' | 'alla' | 'dubbla' | 'rensa', string>>;
   /** Frågan före pausen, en mening per rad i text. till är beskedet efteråt och får tiden som text. */
   paus: Readonly<{ fraga: string; text: readonly string[]; avbryt: string; ja: string; till(tid: string): string }>;
-  /** namn är ordet för en försäkring som ligger. */
-  forsakring: Readonly<{ namn: string; text: string; ja: string; nej: string; kostar(belopp: string): string }>;
+  /** namn är ordet för en försäkring som ligger, och hand det som står före handens eget utfall bredvid den. */
+  forsakring: Readonly<{ namn: string; hand: string; text: string; ja: string; nej: string; kostar(belopp: string): string }>;
   /** Mina händer på en delad ruta. hand får handens nummer, och paRuta också rutans namn. */
   delning: Readonly<{ mina: string; hand(nr: number): string; paRuta(ruta: string, nr: number): string }>;
   /** I stället för fasens text för den som väntar på en ruta. */
   ko: Readonly<Record<'vantar' | 'ledig', string>>;
-  /** En sidoinsats som är avgjord. namn är pp eller tp ur fler, och beloppet det som vanns eller förlorades. */
+  /** En del av rundan som är avgjord: en sidoinsats, handen eller försäkringen. Beloppet är det som vanns eller förlorades. */
   sidoutfall(namn: string, utfall: Utfall, belopp: string): string;
   /** När ingen vet om ett tryck gick fram. */
   osakert: Readonly<{ rad: string; forsokIgen: string }>;
@@ -72,6 +74,7 @@ const sv: Bordstexter = {
   tittar: 'Du tittar på', vantar: 'Vänta på de andra', dealern: 'Dealern', saldo: 'Saldo', insats: 'Insats',
   utfall: { vinst: 'Vinst', lika: 'Lika', forlust: 'Förlust' },
   resultat: { vinst: 'Du vann', lika: 'Lika. Du får tillbaka insatsen', forlust: 'Du förlorade' },
+  jamntUpp: 'Rundan gick jämnt upp',
   konsol: {
     marker: 'Marker', lagg: 'Lägg', angra: 'Ångra', upprepa: 'Upprepa', redo: 'Redo', hit: 'Ta kort', stand: 'Stanna', double: 'Dubbla', split: 'Dela',
     nasta: 'Nästa runda', lamna: 'Lämna bordet', lamnar: 'Du lämnar bordet när handen är klar',
@@ -88,7 +91,7 @@ const sv: Bordstexter = {
     avbryt: 'Avbryt', ja: 'Ja, pausa', till: (tid) => `Du har paus till ${tid}`,
   },
   forsakring: {
-    namn: 'Försäkring', text: 'Dealern har ett ess. Försäkringen vinner om dealern har blackjack.', ja: 'Ja', nej: 'Nej',
+    namn: 'Försäkring', hand: 'Handen', text: 'Dealern har ett ess. Försäkringen vinner om dealern har blackjack.', ja: 'Ja', nej: 'Nej',
     kostar: (belopp) => `Det kostar ${belopp}`,
   },
   delning: { mina: 'Dina händer', hand: (nr) => `Hand ${nr}`, paRuta: (ruta, nr) => `${ruta}, hand ${nr}` },
@@ -173,6 +176,7 @@ const en: Bordstexter = {
   tittar: 'You are watching', vantar: 'Wait for the others', dealern: 'Dealer', saldo: 'Balance', insats: 'Bet',
   utfall: { vinst: 'Win', lika: 'Push', forlust: 'Loss' },
   resultat: { vinst: 'You won', lika: 'Push. You get your bet back', forlust: 'You lost' },
+  jamntUpp: 'The round broke even',
   konsol: {
     marker: 'Chips', lagg: 'Bet', angra: 'Undo', upprepa: 'Repeat', redo: 'Ready', hit: 'Hit', stand: 'Stand', double: 'Double', split: 'Split',
     nasta: 'Next round', lamna: 'Leave the table', lamnar: 'You leave the table when the hand is over',
@@ -189,7 +193,7 @@ const en: Bordstexter = {
     avbryt: 'Cancel', ja: 'Yes, take a break', till: (tid) => `You are on a break until ${tid}`,
   },
   forsakring: {
-    namn: 'Insurance', text: 'The dealer has an ace. The insurance wins if the dealer has blackjack.', ja: 'Yes', nej: 'No',
+    namn: 'Insurance', hand: 'Your hand', text: 'The dealer has an ace. The insurance wins if the dealer has blackjack.', ja: 'Yes', nej: 'No',
     kostar: (belopp) => `It costs ${belopp}`,
   },
   delning: { mina: 'Your hands', hand: (nr) => `Hand ${nr}`, paRuta: (ruta, nr) => `${ruta}, hand ${nr}` },
