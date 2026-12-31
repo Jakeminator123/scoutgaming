@@ -86,6 +86,10 @@ test('faller en av läsningarna blir hela svaret fel, och loggen får bara felet
     logg.mock.calls.map(({ arguments: rad }) => rad),
     ['okant', 'okant', 'lagring', 'saknas', 'okant', 'okant'].map((kod) => [`Lobbyn kunde inte läsas: ${kod}`]),
   );
+  // Bolagets egen lobby skriver samma rad.
+  logg.mock.resetCalls();
+  assert.deepEqual(await lasEgenlobby('beta', sokI('/beta'), provkalla(fall[2]).kalla), { lage: 'fel' });
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), [['Lobbyn kunde inte läsas: lagring']]);
 });
 
 test('utan inställning är Scouts lobby stängd och inget bolag finns: inget kastas, och inget står i loggen', async (t) => {

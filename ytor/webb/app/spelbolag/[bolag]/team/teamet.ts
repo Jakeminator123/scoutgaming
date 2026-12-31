@@ -10,12 +10,12 @@ export type Teamsidan = { bolag: Bolag; harFlera: boolean; rader: readonly Teamr
 export async function lasTeamsidan({ tx, aktor, bolag }: Bolagslage): Promise<Teamsidan> {
   const mina = await minaBolag(tx, aktor);
   const roll = mina.find(({ id }) => id === bolag.id)?.roll;
-  // En läsare får inte läsa journalen, och ser därför ingen adress.
-  const { team, adresser, sedd } = await lasTeamet(tx, aktor, bolag.id, bolagsrollHarRatt(roll, 'journal.lasa'));
+  // En läsare får inte läsa journalen. lasTeam ger henne därför ingen adress.
+  const { team, sedd } = await lasTeamet(tx, aktor, bolag.id, bolagsrollHarRatt(roll, 'journal.lasa'));
   return {
     bolag,
     harFlera: mina.length > 1,
-    rader: teamrader(team, aktor.kontoId, adresser),
+    rader: teamrader(team, aktor.kontoId),
     // Bara om formuläret ska synas. Rutten prövar rätten själv.
     farBjudaIn: bolagsrollHarRatt(roll, 'team.bjud_in'),
     sedd,

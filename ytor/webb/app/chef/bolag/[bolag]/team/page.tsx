@@ -31,7 +31,7 @@ export default skyddadSida<'/chef/bolag/[bolag]/team', Bolag | null>(
             <Kort>{team.olast}</Kort>
           ) : (
             <Teamvy
-              rader={teamrader(teamet.team, aktor.kontoId, teamet.adresser)}
+              rader={teamrader(teamet.team, aktor.kontoId)}
               vag={`/api/chef/bolag/${bolag.slug}/team`}
               farBjudaIn={aktivt}
               forvald={forvaldRoll(teamet.team)}
