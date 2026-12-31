@@ -1,4 +1,5 @@
 // Senaste läget, vald ruta och när bordet ska ritas om. Läget tas emot direkt: inget här väntar på en bild eller en lyssnare.
+import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Anslutningsstatus, Lagesram } from './anslutning.ts';
 import type { Tidtagare } from './avbryt.ts';
@@ -13,6 +14,20 @@ import { vantarPaPlats } from './vanta.ts';
 export type Bordsvisning = Readonly<{ bild: Bordsbild | null; anslutning: Anslutningsstatus }>;
 /** las och lyssna passar Reacts useSyncExternalStore: las ger samma objekt tills något ändras. */
 export type Bordsvaljare = { las(): Bordsvisning; lyssna(gor: () => void): () => void; valjRuta(ruta: number | null): void };
+
+/**
+ * En ram så som den som ritar en scen får den. lage är läget med den behållna rundan. presentation är serverns egen, av alla
+ * slag: i slaget window ligger idle, dealerns insamling av korten, som bordets egen plan aldrig bär. ny och forsta är ramens
+ * egna, se Lagesram. En scen som börjar läsa sent räknar sin första ram som forsta: korten läggs direkt på plats, och ingen
+ * rörelse spelas i efterhand.
+ */
+export type Scenram = Readonly<{ lage: Bordslage; presentation: Presentation | null; ny: boolean; forsta: boolean }>;
+/**
+ * Bara läsning. las ger samma objekt tills nästa ram, och null före den första och efter att bordet har stängts. Ramen är
+ * scenens egen kopia. nu är serverns tid ur bordets klocka. lyssna säger till en gång per ram, efter bordets egna lyssnare.
+ * Läs ramen där: nästa ram ersätter den, och ny sägs bara en gång.
+ */
+export type Scenkalla = { las(): Scenram | null; nu(): number; lyssna(gor: () => void): () => void };
 
 /** En längre väntan delas upp. En webbläsares timer klarar högst 24 dygn, och en paus kan vara längre. */
 const LANGSTA_VANTAN_MS = 60_000;
@@ -37,10 +52,17 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
     /** Det senaste läget och serverns tid just nu, för kön. */
     laget(): { lage: Bordslage | null; ansluten: boolean };
     nu(): number;
+    readonly scenen: Scenkalla;
+    /** Säger till scenens lyssnare. Anropas sist för varje ram, när bordet är klart med den. */
+    sagaScenen(): void;
   } {
   const klocka = skapaKlocka(lokalt);
   const lyssnare = new Set<{ gor: () => void }>();
+  const scenlyssnare = new Set<{ gor: () => void }>();
   let underlag: Underlag | null = null;
+  let senaste: Lagesram | null = null;
+  /** Kopian av den senaste ramen. Den görs först när någon läser. */
+  let scenram: Scenram | null = null;
   let val: Val = { ruta: null };
   let visning: Bordsvisning = { bild: null, anslutning: { lage: 'ansluter' } };
   let timer: { id: unknown } | null = null;
@@ -103,6 +125,8 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
       if (ram.forsta) klocka.borjaOm();
       klocka.stall(ram.lage.serverNow, ram.mottaget);
       underlag = taEmot(underlag, ram);
+      senaste = ram;
+      scenram = null;
       // En ledig ruta som aldrig fick en insats är inte vald längre när insatserna har stängt.
       if (val.ruta !== null && ram.lage.phase !== 'bets' && ram.lage.owners[val.ruta] !== ram.lage.me.id) val = { ...val, ruta: null };
       ritaOm();
@@ -122,10 +146,38 @@ export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tid
     },
     laget: () => ({ lage: underlag?.lage ?? null, ansluten: !stoppad && visning.anslutning.lage === 'ansluten' }),
     nu: klocka.nu,
+    scenen: {
+      las() {
+        if (stoppad || !underlag || !senaste) return null;
+        const { presentation, ny, forsta } = senaste;
+        // En kopia: det som en scen skriver i sin ram når aldrig bordet.
+        scenram ??= structuredClone({ lage: underlag.lage, presentation, ny, forsta });
+        return scenram;
+      },
+      nu: klocka.nu,
+      lyssna(gor) {
+        const plats = { gor };
+        scenlyssnare.add(plats);
+        return () => void scenlyssnare.delete(plats);
+      },
+    },
+    sagaScenen() {
+      // En egen lista: den som anmäler sig på nytt i sitt svar hörs först vid nästa ram. Har någon stängt bordet hörs ingen mer.
+      const anmalda = [...scenlyssnare];
+      for (const plats of anmalda) {
+        if (!scenlyssnare.has(plats)) continue;
+        try {
+          plats.gor();
+        } catch {
+          // En scen som kastar får inte stoppa de andra, och aldrig bordet.
+        }
+      }
+    },
     stoppa() {
       stoppad = true;
       rensa();
       lyssnare.clear();
+      scenlyssnare.clear();
     },
   };
 }
