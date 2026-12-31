@@ -1,19 +1,22 @@
 // Programmet: prövar miljön, databasen och mappen, och kör slingan tills någon säger stopp. Slingan tömmer det som blev kvar
 // efter ett tidigare program innan den hämtar sitt första jobb.
 import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import process from 'node:process';
-import { databasensTid, type Databaspool, kravRoll, kravSchema, Lagringsfel, saktDatabasfel, skapaPool } from '@scout/grund-databas';
-import { skapaPrivatLager } from '@scout/grund-filer';
+import { databasensTid, type Databaspool, kravRoll, kravSchema, Lagringsfel, provaAdress, saktDatabasfel, skapaPool } from '@scout/grund-databas';
+import { type PrivatLager, skapaPrivatLager, skapaPubliktLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { skapaLogg } from './logg.ts';
 import { oppnaMappar } from './mapp.ts';
 import type { Omvarld } from './forsok.ts';
 import { lasMiljo, Startfel } from './miljo.ts';
 import { skapaSlinga, type Slinga } from './slinga.ts';
-import type { Jobbkoder, Loggkod, Mappar } from './typer.ts';
+import type { Jobbkoder, Loggkod, Mappar, Stadlager } from './typer.ts';
 
-/** Filerna i schema/ som dealerworkern bygger på: grunden och beställningen. */
-const SCHEMA = [1, 61];
+/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen och personen. */
+const SCHEMA = [1, 31, 61, 62];
+/** Databasens värd så som provaAdress ger den, alltså ::1 utan hakar. */
+const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Leasen är 300 s och tiden kommer från datorn. En klocka som går mer fel än så här kan ta ett jobb från en annan. */
 const STORSTA_SKILLNAD = 60_000;
 /**
@@ -42,11 +45,22 @@ async function provaDatabasen(db: Databaspool): Promise<void> {
   }
 }
 
-/** Fillagret på den egna datorn. Varje försök får sitt eget, så att det hämtade töms med jobbets mapp. */
-async function oppnaLagret(filmapp: string): Promise<Omvarld['privat']> {
+/**
+ * Sant när databasen ligger på samma dator som den lokala filklienten. Mot en annan databas hade den lokala mappen svarat att
+ * filen är borta, och raden hade sagt det för alltid medan filen låg kvar.
+ */
+export const farStada = (databas: string): boolean => EGEN_DATOR.has(provaAdress(databas).vard);
+
+/**
+ * Fillagren på den egna datorn. Varje försök får sitt eget privata lager, så att det hämtade töms med jobbets mapp. Städningen
+ * har ett eget utanför jobb/, och dess cache är alltid tom: den hämtar inget.
+ */
+async function oppnaLagren(filmapp: string, mapp: string): Promise<{ privat: Omvarld['privat']; stada: Stadlager }> {
   await mkdir(filmapp, { recursive: true });
   const klient = skapaLokalKlient(filmapp);
-  return (cacheMapp) => skapaPrivatLager({ klient: async () => klient, nyckel: () => 'lokal', cacheMapp });
+  const val = { klient: async () => klient, nyckel: () => 'lokal' };
+  const privat = (cacheMapp: string): PrivatLager => skapaPrivatLager({ ...val, cacheMapp });
+  return { privat, stada: { privat: privat(join(mapp, 'stadcache')), publikt: skapaPubliktLager(val) } };
 }
 
 /** Bara texter som är skrivna här eller i grund/databas visas. Alla andra fel kan bära en sökväg eller en adress. */
@@ -89,17 +103,19 @@ export async function korDealerworker({ jobbkoder, miljo }: { jobbkoder: Jobbkod
     const { databas, mapp, filmapp } = lasMiljo(miljo);
     db = skapaPool({ adress: databas, namn: 'dealerworker', svarMs: LANGSTA_SVAR });
     await provaDatabasen(db);
-    let privat: Omvarld['privat'];
+    let lagren: Awaited<ReturnType<typeof oppnaLagren>>;
     try {
       mappar = await oppnaMappar(mapp);
-      privat = await oppnaLagret(filmapp);
+      lagren = await oppnaLagren(filmapp, mapp);
     } catch (fel) {
       // Diskens eget fel bär sökvägen.
       throw fel instanceof Startfel ? fel : new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
     }
     if (skal) return;
-    slinga = skapaSlinga({ db, jobbkoder, mappar, privat, logg });
+    const stada = farStada(databas) ? lagren.stada : null;
+    slinga = skapaSlinga({ db, jobbkoder, mappar, privat: lagren.privat, stada, logg });
     logg('startad');
+    if (!stada) logg('stadning_avstangd');
     // Den som startade processen får veta att allt är klart. Har den försvunnit går det inte fram, och då är stoppet på väg.
     process.send?.('klar', () => {});
     await slinga.kor();

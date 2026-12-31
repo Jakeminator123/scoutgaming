@@ -89,7 +89,8 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
         </p>
         {knapp?.val === 'lobby' || vag?.val === 'lobby' ? null : <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>}
       </div>
-      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+      {/* På telefon två rader höjd hela tiden: beskedet om ett fullt bord tar två, och bordet ska inte flytta sig när det kommer. */}
+      <div className="flex min-h-[2lh] flex-wrap items-center gap-x-4 gap-y-2 text-lg min-[861px]:min-h-11">
         <output className="min-w-0 flex-1 basis-40">
           <span className={klassnamn('block text-lg font-medium', larm ? 'text-fel' : RADFARG[utfall ?? 'lika'])}>{rad}</span>
           {orsak ? <span className="block text-sm text-svag">{orsak}</span> : null}

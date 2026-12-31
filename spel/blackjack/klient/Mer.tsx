@@ -117,7 +117,10 @@ export function Mer(del: Dialogdel): ReactElement | null {
 }
 
 const FALTEN = ['pp', 'tp', 'alla'] as const;
-/** Sidoinsatserna och Alla mina rutor med en rad marker, och Rensa och Dubbla insatsen. */
+/**
+ * Sidoinsatserna och Alla mina rutor med en rad marker, och Rensa och Dubbla insatsen. De två sista rullar med innehållet och är
+ * inte dialogens fasta knappar: på den smalaste telefonen med dubbel textstorlek hade de täckt markerna och den som har fokus.
+ */
 export function Flerval(del: Dialogdel): ReactElement | null {
   const [val, setVal] = useState<(typeof FALTEN)[number]>('pp');
   const { bild, ansluten, ord, dialog, vidDialog } = del, { konsol, rutor, valuta, sprak } = bild;
@@ -132,12 +135,6 @@ export function Flerval(del: Dialogdel): ReactElement | null {
       <Oppnar val="fler" text={ord.fler.knapp} del={del} />
       <Dialog
         oppen={dialog?.val === 'fler'} onStang={() => vidDialog(null)} rubrik={ord.fler.knapp} sprak={sprak} rad={<Lagesrad bild={bild} ord={ord} ruta={ruta} />}
-        knappar={konsol.rensa || konsol.dubblaInsatsen ? (
-          <>
-            {konsol.rensa ? <Dialogknapp tryck={{ slag: 'rensa' }} del={del}>{ord.fler.rensa}</Dialogknapp> : null}
-            {konsol.dubblaInsatsen ? <Dialogknapp tryck={{ slag: 'dubblaInsatsen' }} del={del}>{ord.fler.dubbla}</Dialogknapp> : null}
-          </>
-        ) : null}
       >
         <Nej text={nejet(del)} />
         {valt === undefined ? null : (
@@ -146,6 +143,10 @@ export function Flerval(del: Dialogdel): ReactElement | null {
             <Markrad {...del} marker={markerna[valt]} namn={ord.fler[valt]} tryck={(mark) => (valt === 'alla' ? { slag: 'alla', mark } : { slag: 'sido', falt: valt, mark })} />
           </>
         )}
+        <div className="flex flex-wrap gap-2 *:grow *:basis-32 empty:hidden">
+          {konsol.rensa ? <Dialogknapp tryck={{ slag: 'rensa' }} del={del}>{ord.fler.rensa}</Dialogknapp> : null}
+          {konsol.dubblaInsatsen ? <Dialogknapp tryck={{ slag: 'dubblaInsatsen' }} del={del}>{ord.fler.dubbla}</Dialogknapp> : null}
+        </div>
       </Dialog>
     </>
   );

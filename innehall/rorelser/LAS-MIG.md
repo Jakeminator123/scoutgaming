@@ -109,6 +109,7 @@ Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säg
 - **`helGiv` kräver skon i båda ändar.** Givens första och sista bild ska vara bilden där handen är redo vid skon. En kedja från handbyte till handbyte nekas.
 - **Går den sista filmen förbi skon kapas den där,** vid sin första skarv vid skon efter landningen. Så blir dealerns kort från nummer 3, som går vidare till vilan, en hel giv. Biten slutar i skarvens första ruta, som i grafen.
 - Den första filmen kapas aldrig, och ingen film mitt i kedjan.
+- **Kortet lämnar skon** i första rutan där det syns mer än 5 cm från den plats där det först syntes. Rutor där det inte syns räknas inte.
 
 ## Så tas ett nytt paket in
 

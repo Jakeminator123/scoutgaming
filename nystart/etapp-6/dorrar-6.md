@@ -281,7 +281,7 @@ Alla rader är införda i planerna.
 
 - **3, 4, 7 och 8 är oberoende av varandra**, men alla skriver om `erase_person` eller vyn. Den som går in sist tar med de andras tabeller och får högst nummer. Ordningen ovan är vågornas. Byts den byts numren med.
 - **5 och 6 rör varken `erase_person` eller vyn**, så deras nummer får ligga före eller efter de andras. 6 är den enda filen i 6.1. Alla andra tabeller där finns (läst).
-- Varje fil i molnets databas kräver ägarens ja.
+- En fil som ligger på `main` körs i molnets databas av ledaren, som säger till efteråt (ägaren 31 december). En fil som tar bort data kräver ägarens ja. Regeln står i [AGENTS.md](../../AGENTS.md).
 
 ### Låsklasser
 

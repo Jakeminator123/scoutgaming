@@ -56,6 +56,9 @@ export function behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslag
   return samma ? { ...nytt, round: forra.round } : nytt;
 }
 
+/** En försäkring ger tre gånger sitt belopp när dealern har blackjack, insatsen inräknad, annars inget. */
+const forsakringenGer = (dealer: readonly Kort[]): number => (arBlackjack(dealer) ? 3 : 0);
+
 /**
  * Huvudinsatsen per plats när utfallet får synas, delade händer ihop. Försäkringen är ett eget vad och räknas inte med:
  * vid dealerns blackjack ligger tre gånger dess belopp i handens result. Saknar en hand sitt resultat får platsen ingen rad.
@@ -63,7 +66,7 @@ export function behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslag
 export function platsutfall(lage: Bordslage, nu: number): readonly { box: number; insats: number; ater: number; utfall: Utfall }[] {
   if (!lage.round || !utfallSyns(lage, nu)) return [];
   const { hands, dealer } = lage.round;
-  const forsakringen = arBlackjack(dealer) ? 3 : 0;
+  const forsakringen = forsakringenGer(dealer);
   return [...new Set(hands.map(({ box }) => box))].sort((a, b) => a - b).flatMap((box) => {
     let insats = 0, ater = 0;
     for (const { stake, result, insured } of hands.filter((hand) => hand.box === box)) {
@@ -72,6 +75,19 @@ export function platsutfall(lage: Bordslage, nu: number): readonly { box: number
       insats += stake;
       ater += huvuddel;
     }
+    return insats > 0 && arBelopp(insats) && arBelopp(ater) ? [{ box, insats, ater, utfall: jamfor(insats, ater) }] : [];
+  });
+}
+
+/**
+ * Försäkringen per plats när utfallet får synas. Servern lägger den i handens result, och den är den del som platsutfall drar
+ * av. Saknar platsen resultat, eller saknas dealerns kort, blir det ingen rad.
+ */
+export function forsakringsutfall(lage: Bordslage, nu: number): ReturnType<typeof platsutfall> {
+  const { hands = [], dealer = [] } = lage.round ?? {};
+  if (dealer.length < 2) return [];
+  return platsutfall(lage, nu).flatMap(({ box }) => {
+    const insats = hands.reduce((summa, hand) => summa + (hand.box === box ? hand.insured : 0), 0), ater = insats * forsakringenGer(dealer);
     return insats > 0 && arBelopp(insats) && arBelopp(ater) ? [{ box, insats, ater, utfall: jamfor(insats, ater) }] : [];
   });
 }
