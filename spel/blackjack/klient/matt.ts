@@ -1,0 +1,48 @@
+// Bordets mått. Klasserna i PlattBord.tsx måste skriva talen själva, för Tailwind läser dem ur texten. prov/matt.test.ts jämför dem.
+/** Minsta tryckyta, och avståndet mellan rutornas mitt när sju ligger på rad. Pixlar. */
+export const MINSTA_RUTA = 44, RUTMITT = 50;
+/** Till och med den här bredden gäller telefonens ordning. */
+export const TELEFON = 860;
+/** Under den här bredden ryms inte sju på rad med 16 px luft på var sida. Då blir det fyra och tre. */
+export const TVA_RADER_UNDER = 376;
+
+export type Lage = Readonly<{ x: number; y: number }>;
+/** Bordets yta på dator, som filten ritas i. y = KANT är dealerns kant, och filten är en halv ellips under den. */
+export const YTA = { b: 1600, h: 800 } as const, KANT = 70, FILT = { rx: 740, ry: 690 } as const;
+
+/** Ruta 6 ligger längst till höger i bilden, närmast skon, och ruta 0 till vänster: spelet delar ut och spelar från höger. */
+function pabagen(ruta: number, rx: number, ry: number): Lage {
+  const vinkel = ((22 + (6 - ruta) * (136 / 6)) * Math.PI) / 180;
+  const andel = (tal: number, hela: number): number => Math.round((tal / hela) * 10_000) / 100;
+  return { x: andel(YTA.b / 2 + rx * Math.cos(vinkel), YTA.b), y: andel(KANT + ry * Math.sin(vinkel), YTA.h) };
+}
+/** Rutans mitt i procent av bordets yta på dator. */
+export const platslage = (ruta: number): Lage => pabagen(ruta, 640, 570);
+/** Från rutans mitt in till mitten av dess kort. Båda talen är procent av bordets bredd, alltså cqw i klasserna. */
+export function handsteg(ruta: number): Lage {
+  const plats = platslage(ruta), hand = pabagen(ruta, 490, 410);
+  return { x: hand.x - plats.x, y: ((hand.y - plats.y) * YTA.h) / YTA.b };
+}
+
+/** Kortets höjd, det nästa kort skjuts åt sidan och luften mellan två händer, i kortbredder. */
+export const KORTHOJD = 1.41, KORTSTEG = 0.46, HANDLUFT = 0.25;
+/** Luften mellan två rader av händer, och hur mycket av summan som ligger på kortens nederkant och nedanför dem. Pixlar. */
+export const RADLUFT = 14, SUMMA_PA = 8, SUMMA_UNDER = 12;
+/** Så stor yta har rutans händer innan de når grannens. Procent av bordets bredd. */
+const HANDYTA = { b: 10.4, h: 7.6 } as const;
+
+/** En längd på dator: cqw är procent av bordets bredd. */
+export type Langd = Readonly<{ cqw: number; px: number }>;
+/**
+ * Rutans händer på dator, med antalet kort i hand 1 först. Två händer ligger bredvid varandra, fler i två rader. Kortets
+ * bredd är den minsta av gränserna, så att korten blir smalare i stället för att täcka grannens.
+ */
+export function handmatt(antal: readonly number[]): { kolumner: number; granser: readonly Langd[] } {
+  const kolumner = Math.min(2, Math.max(1, antal.length)), rader = Math.ceil(antal.length / kolumner);
+  const bredast = Array.from({ length: kolumner }, (_, kolumn) => Math.max(1, ...antal.filter((_antal, i) => i % kolumner === kolumn)));
+  const kortbredder = bredast.reduce((summa, kort) => summa + 1 + KORTSTEG * (kort - 1), HANDLUFT * (kolumner - 1));
+  const avrundat = (tal: number): number => Math.floor(tal * 1000) / 1000;
+  const granser = [{ cqw: 4, px: 0 }, { cqw: avrundat(HANDYTA.b / kortbredder), px: 0 }];
+  if (rader > 1) granser.push({ cqw: avrundat(HANDYTA.h / (rader * KORTHOJD)), px: -avrundat((RADLUFT + SUMMA_UNDER) / (rader * KORTHOJD)) });
+  return { kolumner, granser };
+}

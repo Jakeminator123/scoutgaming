@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import type { Databaspool } from '@scout/grund-databas';
 import { type Ratt, type Roll, scoutHarRatt, type Vy, vyerFor, type Yta, ytaFor } from '@scout/grund-konton/regler';
 import { PROVBOLAG } from './konton.ts';
+import { PROVSPEL } from './spelen.ts';
 
 type Skydd = 'oppen' | { yta: 'scout'; vy: Vy | 'valfri'; ratt: Ratt } | { yta: Exclude<Yta, 'scout'> };
 export type Sidrad = { vag: string; skydd: Skydd; kommer?: true };
@@ -22,7 +23,9 @@ const REGISTRERINGEN = '/logga-in/registrera';
 export const STUDION = '/studio';
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
 /** Ett riktigt värde för varje platshållare i en adress. */
-const EXEMPEL: Readonly<Record<string, string>> = { '[bolag]': PROVBOLAG.slug, '[steg]': '1-input' };
+const EXEMPEL: Readonly<Record<string, string>> = {
+  '[bolag]': PROVBOLAG.slug, '[steg]': '1-input', '[spel]': 'blackjack', '[spelbord]': PROVSPEL[0].adress,
+};
 
 // Listorna -------------------------------------------------------------------------------------------------------
 

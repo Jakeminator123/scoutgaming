@@ -1,0 +1,137 @@
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import { belopp } from '@scout/visning-utseende/belopp';
+import { klassnamn } from '@scout/visning-utseende/klassnamn';
+import type { Bordsbild, Handbild, Rutbild } from './bordsvy.ts';
+import { Kortrad } from './Kortbild.tsx';
+import { FILT, handmatt, handsteg, KANT, platslage, YTA } from './matt.ts';
+import { rutinsats, rutnamn, rutnummer, type Skarm, synligtNummer, TOMMA_RUTOR } from './skarm.ts';
+import type { Bordstexter } from './texter.ts';
+
+// Ett enda träd med två ordningar. Klasser utan villkor är telefonens. min-[861px] är datorn, max-[376px] den smalaste telefonen.
+// Talen står i matt.ts, och prov/matt.test.ts fäller ett som skiljer sig.
+// På dator ligger rutan på filten, och dess kort ett steg in från rutans mitt. Hand 2 ligger till höger om hand 1, och hand 3 och 4 under.
+const RUTAN = 'flex min-h-[72px] w-[44px] flex-col items-center gap-1 max-[376px]:w-1/4 '
+  + 'min-[861px]:absolute min-[861px]:top-(--y) min-[861px]:left-(--x) min-[861px]:block min-[861px]:min-h-0 min-[861px]:w-auto min-[861px]:-translate-1/2';
+const HANDERNA = 'flex flex-col gap-1 min-[861px]:absolute min-[861px]:top-[calc(50%+var(--dy))] min-[861px]:left-[calc(50%+var(--dx))] '
+  + 'min-[861px]:grid min-[861px]:w-max min-[861px]:-translate-1/2 min-[861px]:grid-cols-[repeat(var(--kolumner),auto)] min-[861px]:gap-x-[calc(var(--kort)*0.25)] min-[861px]:gap-y-[14px]';
+function laget(ruta: number): CSSProperties {
+  const { x, y } = platslage(ruta), steg = handsteg(ruta);
+  return { '--x': `${x}%`, '--y': `${y}%`, '--dx': `${steg.x}cqw`, '--dy': `${steg.y}cqw` } as CSSProperties;
+}
+/** Korten blir smalare när händerna är många eller långa. hander har hand 1 sist. */
+function handernas(hander: Rutbild['hander']): CSSProperties {
+  const { kolumner, granser } = handmatt(hander.map(({ kort }) => kort.length).toReversed());
+  return { '--kolumner': kolumner, '--kort': `min(${granser.map(({ cqw, px }) => `${cqw}cqw + ${px}px`).join(', ')})` } as CSSProperties;
+}
+
+function Filten(): ReactElement {
+  const { rx, ry } = FILT, mitt = YTA.b / 2;
+  const bage = (inat: number): string => `M ${mitt + rx - inat} ${KANT} A ${rx - inat} ${ry - inat} 0 0 1 ${mitt - rx + inat} ${KANT}`;
+  return (
+    <svg aria-hidden viewBox={`0 0 ${YTA.b} ${YTA.h}`} fill="none" className="absolute inset-0 hidden size-full min-[861px]:block">
+      <path d={`${bage(0)} Z`} className="fill-bordsgron" />
+      <path d={bage(34)} className="stroke-skrift/25" strokeWidth="2" />
+      {/* Kanten sist: den täcker linjens ändar. */}
+      <path d={`${bage(0)} Z`} className="stroke-upphojd" strokeWidth="44" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Summa({ text, iTur = false }: { text: string; iTur?: boolean }): ReactElement | null {
+  if (text === '') return null;
+  return (
+    <span data-summa className={klassnamn('min-w-7 rounded-full px-1 text-center font-tal text-sm font-semibold min-[861px]:px-2', iTur ? 'bg-accent text-pa-accent' : 'bg-bakgrund text-skrift')}>
+      {text}
+    </span>
+  );
+}
+
+/** Högst fem marker syns. Beloppet står bredvid. */
+function Marker({ antal }: { antal: number }): ReactElement {
+  return (
+    <svg viewBox="0 0 40 40" className="size-9">
+      {Array.from({ length: antal }, (_, i) => (
+        <ellipse key={i} cx="20" cy={27 - i * 4} rx="16" ry="8" className="fill-accent stroke-bakgrund" />
+      ))}
+      <ellipse cx="20" cy={31 - antal * 4} rx="10" ry="4.5" strokeWidth="1.5" strokeDasharray="4 2" className="fill-none stroke-pa-accent" />
+    </svg>
+  );
+}
+
+function Ruta({ ruta, ord, onRuta }: { ruta: Rutbild; ord: Bordstexter; onRuta?: (ruta: number) => void }): ReactElement {
+  const { agare, ledig, marker, redo, borta, vald } = ruta;
+  const klass = klassnamn(
+    'grid size-[44px] place-items-center rounded-full border-2 border-svag/60 bg-bakgrund/25 font-tal text-md text-skrift min-[861px]:size-[max(44px,4.5cqw)]',
+    agare === 'annan' && !ledig && 'border-skrift/80 bg-bakgrund/50', redo && 'border-godkant', (agare === 'jag' || vald) && 'border-accent', borta && 'opacity-60',
+    onRuta && 'cursor-pointer hover:bg-bakgrund/60',
+  );
+  const inne = (
+    <>
+      <span className="sr-only">{rutnamn(ruta, ord)}</span>
+      <span aria-hidden>{marker.length > 0 ? <Marker antal={marker.length} /> : synligtNummer(ruta.ruta)}</span>
+    </>
+  );
+  if (!onRuta || !(ledig || agare === 'jag')) return <div className={klass}>{inne}</div>;
+  return <button type="button" aria-pressed={vald} onClick={() => onRuta(ruta.ruta)} className={klass}>{inne}</button>;
+}
+
+/** På dator korten med summan på nederkanten, så att den aldrig döljer en valör. På telefon bara summan. Den tar plats på bredden men inte på höjden, så två summor aldrig möts. */
+function Hand({ hand, ord }: { hand: Handbild; ord: Bordstexter }): ReactElement {
+  return (
+    <div style={{ '--nr': hand.handNr } as CSSProperties} className="flex flex-col items-center min-[861px]:order-(--nr)">
+      <Kortrad kort={hand.kort} ord={ord} className="hidden min-[861px]:flex" />
+      <div className="flex items-start min-[861px]:z-10 min-[861px]:h-0 min-[861px]:-translate-y-[8px]"><Summa text={hand.summa} iTur={hand.iTur} /></div>
+    </div>
+  );
+}
+
+/** Bordet utan 3D. Utan onRuta är rutorna ingen knapp. konsol ligger längst ner i båda ordningarna. */
+export function PlattBord({ bild, skarm: { stor }, ord, onRuta, konsol }: {
+  bild: Bordsbild | null; skarm: Skarm; ord: Bordstexter; onRuta?: (ruta: number) => void; konsol?: ReactNode;
+}): ReactElement {
+  const rutor = bild?.rutor ?? TOMMA_RUTOR;
+  const pengar = (oren: number): string => belopp(oren, bild?.valuta, bild?.sprak);
+  const storRuta = stor && rutor[stor.ruta];
+  return (
+    <>
+      <div className="@container w-full">
+        <div className="relative flex flex-col gap-4 rounded-xl bg-bordsgron py-4 min-[861px]:block min-[861px]:aspect-2/1 min-[861px]:bg-transparent min-[861px]:py-0">
+          <Filten />
+          <div data-dealer className="relative flex flex-col items-center gap-1 [--kort:56px] min-[861px]:absolute min-[861px]:inset-x-0 min-[861px]:top-[13%] min-[861px]:[--kort:5cqw]">
+            <div className="flex min-h-6 items-center gap-2 text-sm text-skrift">{ord.dealern} <Summa text={bild?.dealer.summa ?? ''} /></div>
+            <Kortrad kort={bild?.dealer.kort ?? []} ord={ord} />
+          </div>
+          <ol className="mx-auto flex w-full max-w-[344px] justify-between max-[376px]:flex-wrap max-[376px]:justify-center min-[861px]:absolute min-[861px]:inset-0 min-[861px]:block min-[861px]:max-w-none">
+            {rutor.map((ruta) => {
+              const insats = rutinsats(ruta);
+              return (
+                <li key={ruta.ruta} data-ruta={ruta.ruta} style={laget(ruta.ruta)} className={RUTAN}>
+                  <Ruta ruta={ruta} ord={ord} onRuta={onRuta} />
+                  {insats > 0 ? (
+                    <span className="absolute top-full left-1/2 hidden -translate-x-1/2 font-tal text-xs whitespace-nowrap text-skrift min-[861px]:block">{pengar(insats)}</span>
+                  ) : null}
+                  <div style={handernas(ruta.hander)} className={HANDERNA}>
+                    {ruta.hander.map((hand) => <Hand key={hand.handNr} hand={hand} ord={ord} />)}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="flex min-h-[156px] flex-col items-center gap-2 px-4 [--kort:80px] min-[861px]:hidden">
+            {stor && storRuta ? (
+              <>
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-skrift">
+                  <span>{storRuta.agare === 'jag' ? ord.rutor.min : rutnummer(stor.ruta, ord)}</span>
+                  <Summa text={stor.hand.summa} iTur={stor.hand.iTur} />
+                  <span>{ord.insats} <span className="font-tal">{pengar(stor.hand.insats)}</span></span>
+                </div>
+                <Kortrad kort={stor.hand.kort} ord={ord} />
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {konsol}
+    </>
+  );
+}

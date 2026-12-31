@@ -32,6 +32,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/` och `/visning` | Som på webben |
 | `/lobby` | Lobbyn, utan konto: välj spelbolag och spelbord |
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
+| `/provbolaget/blackjack/kvallsbordet` | Spelbordet, för en inloggad spelare hos Provbolaget eller Scout. Finns med `--med-spel` |
 | `/api/halsa` | Säger `klar: true` |
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
 | `/logga-in/registrera?bolag=provbolaget` | Skapa ett spelarkonto hos Provbolaget. Utan `bolag` gäller kontot hos alla spelbolag. *Skapa konto* i lobbyerna leder hit |
@@ -84,6 +85,25 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - Kopiera aldrig in filerna i repot. Provbordet och provrummen görs i kod vid varje start, och varje provrum har sin egen färg.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
+
+## Se en runda
+
+```
+node prov/klick/start.ts --med-spel --port 4780
+```
+
+1. Öppna `http://localhost:4780/provbolaget`. Välj *Kvällsbordet*, *Spela* och *Skapa konto*. Nu är du vid spelbordet och ser sju rutor. Att ta plats kommer i en senare leverans.
+2. I ett annat terminalfönster:
+
+```
+node prov/klick/medspelaren.ts http://localhost:4780/provbolaget/blackjack/kvallsbordet
+```
+
+Medspelaren skapar ett eget konto, tar en ruta, satsar en marker, säger *Redo*, tackar nej till försäkring och stannar. Den spelar en runda i taget tills du stänger med Ctrl+C, och lämnar då sin ruta. En runda tar omkring 20 sekunder.
+
+- **Samma dörrar som en webbläsare:** registreringen, bordets sida, kommandona och kanalen. Uteblir ett svar skickas samma kommando igen med samma `commandId`, så insatsen dras aldrig två gånger.
+- **Bara `http://localhost`.** Varje annan adress nekas innan något skickas.
+- **I ett prov:** `nyMedspelare(adress)` ger samma steg ett i taget. `redo()` och `stanna()` ger läget med tiderna i `plan`.
 
 ## Se ett påhittat jobb
 
@@ -271,6 +291,8 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar som provet räknar upp, och inget fält. Får en sida en knapp som ändrar något: lägg till den i listan, och pröva den.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
+- **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i tre fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Provet spelar en enda runda på riktig klocka, omkring 15 sekunder: lägg ett nytt påstående i den, inte en runda till. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer.
+- **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 
 ## Klickjobben i CI
@@ -312,11 +334,13 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
 | `dockmappen.ts`, `provbakning.ts` | Dockan och de bakade rörelserna ur mappen i `--docka`, och provdockans egna när mappen saknas |
 | `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
+| `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Se en runda |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/spelet.ts` | Ett handslag, en anslutning och bordets id, till proven av spelservern och kanalen |
+| `startat/sidan/bordet.ts` | Lägger skon, noterar när varje kort och summa kommer på sidan, och mäter rutorna |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |

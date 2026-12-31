@@ -1,0 +1,49 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda på den färdiga koden, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, npm ci --dry-run --ignore-scripts. Inga databasprov är körda, för leveransen har inte lagt till eller ändrat något. CI kör hela sviten.",
+  "bygg": "npm run bygg är inte kört för sig. start.test.ts och startprogrammet bygger webben och studion på riktigt, och bygget lyckades varje gång, med kontrollen av klientens klasser.",
+  "prov": {
+    "filer": 9,
+    "fall": 31,
+    "forklaring": "Nya fall: bordssida 5, bordsadress 5, spelklienter 2, proxy 1, vag 1, skarm 9, matt 4, texter 1 och start.test.ts 3. Hopsättningen lade till en rad i ett fall och ändrade tre rader i fall som gällde rutornas ordning.",
+    "kommandon": [
+      "node --test prov/klick/startat/sidan/start.test.ts: 44 av 44 tre gånger i rad på den färdiga koden, 160, 160 och 169 s. Dessutom 44 av 44 tre gånger före de sista rättningarna, 186 till 202 s",
+      "node verktyg/prov.ts spel/blackjack/klient, tre gånger: 138 av 138 varje gång",
+      "node verktyg/prov.ts ytor/webb, tre gånger: 247 av 247 varje gång",
+      "node verktyg/prov.ts visning/utseende: 45 av 45",
+      "node --test prov/klick/start.test.ts prov/klick/startprogram/*.test.ts prov/klick/demo.test.ts: 43 av 43"
+    ],
+    "sedda_falla": [
+      "matt: med ruta 0 till höger föll provet om att ruta 6 ligger närmast skon",
+      "skarm: när den stora handen valdes från vänster föll provet av den stora handen"
+    ]
+  },
+  "rader": 1645,
+  "rader_not": "Tillagda rader, 40 borttagna. Utan package-lock.json (7 tillagda, 5 borttagna) och kvittona. Det är 145 över planens gräns på 1 500. Omkring 890 av raderna är prov och provhjälp (skattat). Inget i diffen ligger utanför leveransen.",
+  "syns": "Från repots rot: npm ci, sedan node prov/klick/start.ts --med-spel --port 4780. Öppna http://localhost:4780/provbolaget, välj Kvällsbordet, tryck Spela och sedan Skapa konto. Du kommer till http://localhost:4780/provbolaget/blackjack/kvallsbordet och tittar på. I ett annat fönster: node prov/klick/medspelaren.ts http://localhost:4780/provbolaget/blackjack/kvallsbordet. Den spelar en runda i taget tills den stängs med Ctrl+C. Sett i 1280 och 390 px: lobbyn, inloggningen, utan plats, insatsen, given, en annans tur, efter rundan, Ansluter igen, Ingen kontakt med Återanslut, och sidan för ett bord som inte finns. Andra trycket på Återanslut är Ladda om, och en utloggad kom då till inloggningen med vägen tillbaka till bordet. En runda med sju spelare är sedd i 390, 861 och 1280 px. Bordet är också sett eller mätt i 320, 344, 376, 1024 och 1920 px, utan sidrullning. Inga fel i konsolen utom 404 för bordet som inte finns.",
+  "rattat": [
+    "Bordet var spegelvänt mot reglerna. Spelet delar ut och spelar från höger, med den högsta rutan först, men ruta 0 ritades till höger. Nu ligger ruta 6 till höger, närmast skon. Spelaren ser numret 7 minus rutan, alltså 1 till höger, som casino räknar sina platser. Felet syntes först när sju spelade samtidigt. Rättat i matt.ts, skarm.ts, PlattBord.tsx, två provfiler och LAS-MIG.md",
+    "Den stora handen på telefon bytte ruta för varje kort i given. Nu väljs den första från höger, och den ligger still tills turen börjar",
+    "En delad hand ritas till höger om den första på dator, som i reglerna",
+    "Dubbel marginal: sidans main har ingen egen luft längre, bara klienten",
+    "Markern såg trasig ut i vanlig skärmtäthet. Den har nu en hel kant och en streckad ring",
+    "Linjen på filten stack upp på bordets kant. Kanten ritas nu sist",
+    "Summans bricka är smalare på telefon, så att 10/20 ryms bredvid grannens"
+  ],
+  "kvar": [
+    "Ta plats, insats, drag och utfall per hand kommer i 4a. Den som öppnar bordet kan bara titta",
+    "Steg 6, scenen i en egen transaktion, är inte byggt. scen är alltid null och bordet platt. Lämnas till PR 6",
+    "En delad hand är inte sedd i webbläsaren, för medspelaren delar aldrig. Delas den första handen en gång till ritas händerna i nummerordning och inte i den ordning de spelas. Ordningen kommer ur bordsvy.ts från 3a",
+    "Stängt spel och utloggad medan bordet är öppet är prövade i Node, inte sedda i webbläsaren",
+    "Sidan för ett konto hos ett annat bolag är prövad i start.test.ts, men det finns ingen skärmbild av den"
+  ],
+  "till_ledaren": [
+    "Rutan är inte scenens plats: plats = 7 minus rutan. Det gäller 5.1 PR 6a och PR 6, när korten läggs i 3D. synligtNummer i skarm.ts räknar ut den",
+    "När PR:en är mergad öppnas Spela i lobbyn hos alla. Spelservern och realtidskanalen ska vara igång i molnet då, annars står det Ansluter",
+    "start.test.ts tog 160 till 202 s här, och taket är 240 s. Följ klick-sidan på PR:en",
+    "Leveransen är 1 645 rader, över planens gräns på 1 500",
+    "Inget nytt CI-jobb behövs. granser.json är inte ändrad. Delade filer: package-lock.json, prov/klick/LAS-MIG.md, en rad i visning/utseende/stil.css och EXEMPEL i prov/klick/startprogram/matris.ts",
+    "matris.ts hör till startprogrammet, som inte skulle ändras. Raden behövs för att matrisen ska ha ett exempel för spel och spelbord",
+    "Kontrollen av namn: 0 hårda och 0 mjuka träffar",
+    "Skärmbilderna ligger kvar utanför repot, i mappen bilder bland leveransens tillfälliga filer"
+  ]
+}
