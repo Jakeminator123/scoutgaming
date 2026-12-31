@@ -32,6 +32,7 @@
     "spel/*/prov": { "far_lasa": ["spel/*/kontrakt", "spel/*/karna", "spel/*/spelbord", "spel/*/klient"] },
 
     "visning/*": { "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] },
+    "visning/scen3d": { "far_lasa": ["visning/klippvaljare"] },
 
     "innehall/*": { "laser_aldrig": ["spel", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "innehall/rorelser": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer"] },

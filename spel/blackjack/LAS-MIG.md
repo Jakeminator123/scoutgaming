@@ -14,11 +14,13 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 | `kontrakt/tider.ts` | Spelarens tid och rörelsernas tid, och `speltider()` som ger dem med spelversionens namn. Rörelsernas är räknade ur rörelsepaketets lista. Tiden för ett kort med överlapp står bredvid och används inte än | ja |
 | `kontrakt/hand.ts` | `handsumma()` och `arBlackjack()`. Kärnan och klienten räknar med samma kod | ja |
 | `kontrakt/handlingar.ts` | Det en dealer ska kunna göra: stadium, vilket mål som ska finnas och om en runda kräver det | ja |
+| `kontrakt/onskan.ts` | En regissörs önskan om dealerns stämning. Den gör en variant vanligare och når aldrig utfallet, saldot eller skon. Ingen väg in finns än | ja |
 | `karna/sko.ts` | Skons regler och hur många kort som måste finnas kvar före en runda | nej |
 | `karna/runda.ts` | Handens och rundans regler | nej |
 | `karna/skobevis.ts` | Beviset för att skons ordning låstes före första kortet och inte ändrades | nej |
 | `karna/regler.ts` | `newGame`, `step` och `publicView`: kommando in, nytt läge, händelser och effekter ut | nej |
 | `spelbord/` | Bordet på servern: kommandon, klockhändelser, avräkning, spelversion och skobevis | bara genom `./spelbord` |
+| `spelbord/provhand.ts` | Tolv fasta händer med fasta kort, ett steg i taget | bara genom `./spelbord/provhand` |
 | `prov/` | Proven för alla delar | nej |
 
 `klient/` är ett [eget paket](klient/LAS-MIG.md).
@@ -95,6 +97,18 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - `prov/bordshjalp.ts` ger proven ett bord med fast slump och en klocka som provet ställer: `nyttBord()` i minnet och `bordMot(lager)` mot vilket lager som helst.
 - `prov/databashjalp.ts` ger proven ett utlagt spel i databasen, genom publiceringens egen kod, och prövar böckerna efter varje prov. Paketets prov körs därför av `prov/databas/kor.ts`.
 - `prov/klusterhjalp.ts` ger proven en egen databasserver som går att starta om, och bordet i en process (`prov/bordsprocess.ts`) som går att döda när insatsen är dragen, mitt i avräkningen eller efter commit.
+
+## Provhanden
+
+Dörren `@scout/spel-blackjack/spelbord/provhand` är för den som vill visa en hel hand utan bord, konto eller databas. `PROVHANDER` är listan, och `provhand({ id, steg, startAt })` ger läget och presentationen i ett steg.
+
+- **Reglerna är de riktiga.** Korten ligger i en fast ordning och går genom `Round` i kärnan. Varje steg är det svar en spelare får av koordinatorn, och `prov/provhand.test.ts` jämför dem.
+- **Stegen** räknas från 1: given, ett per drag, avräkningen och nästa insatsfönster, där korten samlas in. Ett okänt id eller steg kastar `RangeError`.
+- **Det dolda kortet** finns inte i något svar före steget där det vänds. Därför hämtas ett steg i taget, och modulen får aldrig följa med till webbläsaren.
+- **En ny hand** är en rad i `HANDER`. Det dolda kortet är handens enda klöver, och ingen annan har dess valör. Annars hittar provet inte en läcka.
+- **Klippen** prövas i `prov/ordningen.test.ts`: alla händerna mot standardschemat, utan klipp och med ett val som kastar.
+
+Se händerna i [scenen En hand](../../prov/klick/LAS-MIG.md#scenen-en-hand).
 
 ## Det som lämnar servern
 

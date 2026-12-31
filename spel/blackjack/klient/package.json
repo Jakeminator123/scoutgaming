@@ -6,7 +6,8 @@
   "exports": {
     ".": "./index.ts",
     "./spelbord": "./Spelbord.tsx",
-    "./kommandon": "./kommandon.ts"
+    "./kommandon": "./kommandon.ts",
+    "./valj-rorelse": "./valj-rorelse.ts"
   },
   "scripts": {
     "typer": "tsc"
@@ -16,6 +17,8 @@
     "@scout/spel-blackjack": "0.0.0",
     "@scout/visning-utseende": "0.0.0",
     "@scout/innehall-scener": "0.0.0",
-    "react": "19.3.0"
+    "react": "19.3.0",
+    "@scout/visning-klippvaljare": "0.0.0",
+    "@scout/innehall-bord": "0.0.0"
   }
 }

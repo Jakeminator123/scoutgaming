@@ -18,6 +18,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
+- **Klippen och korten som typer** (`Bordskort`, `Bordsbild`, `Lostkort`, `Kortmotiv`) bor i [klippväljaren](../klippvaljare/LAS-MIG.md), utan 3D. Typerna går också att läsa här.
 - **`stang`** lämnar tillbaka allt, och `minne()` är sedan noll. Samma yta går att använda igen. Hämtas bordet eller dockan nekas löftet genast. Hämtas ett rum blir dess löfte klart genast, utan att rummet visas.
 
 | Nivå | Skugga | Bildpunkter per CSS-punkt | Dockan i rörelse |
@@ -76,6 +77,10 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 `docka({ fil, vila })` körs efter `klar` och ger en `Docka` som står i vila. `fil` är adressen till hennes 3D-fil, och `vila` en bakad rörelse som slutar i vilan. En ny docka stänger den förra, och den förra står kvar om den nya inte går att läsa.
 
 - **`spela(led, { bord, klar })`** spelar bakade rörelser efter varandra och går sedan till vilan. `lagger` är kortet som ledet lägger. `bord` är korten som ligger från början. Utelämnas den ligger de som redan är lagda.
+- **`tar`** är korten som lämnar bordet: i ledets första ruta när det också lägger ett kort, annars i den sista. Så byter ett kort plats eller vänds. Saknar filen en landning ligger kortet i den sista rutan.
+- **`tidigast`** är ms från planens början. Hon går till ledets början och står still där till dess, med kortet hon har i handen. En övergång eller ett bortfall skjuter därför bara upp det som inte ryms, aldrig resten av planen.
+- **`fart`** kortar ledet: 1,5 är en och en halv gång så fort.
+- **`kast`** gäller bara utan bakning: kortet glider själv från skon på 0,6 s medan hon står still, och ligger sedan. Utan `kast` läggs det direkt.
 - **Läs filerna** med `lasBakning` ur `@scout/innehall-rigg/bakfil`. Gick det inte: skicka ledet med `bakning: null`.
 - **Rutorna** räknas från 0 till `rutor() - 1`, 30 per sekund, med övergångarna medräknade. `stall` stannar på en ruta, också mellan två hela, och `fortsatt` går vidare därifrån. `klar` körs när hon själv har gått till slutet, aldrig av `stall`. En paus skjuter bara upp det, också före den första bilden.
 - **Ställningen kommer alltid ur `stallningVid`.** Räkna aldrig själv mellan två rutor: bakningen har prövat handen mot filten med just den.
@@ -84,7 +89,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **`forbered(led)`** räknar samma övergångar i förväg, från och till vilan. Kör den medan något ändå laddar eller står stilla. Ett avbrott mitt i en rörelse går inte att förbereda: det tar 10 till 30 ms på en dator, och flera gånger så länge på en långsam telefon.
 - **Kortet i handen** följer bakningens kortspår som `losa` fram till landningens ruta. Från den ligger det i kortlagret. Ett draget kort har redan i skon framsidan från det led som lägger det. Vet ingen valören är `motiv` null.
 - **Kortens hörn:** spårets långsida pekar oftast mot spelaren och inte mot kortets överkant. `dockspelare.ts` vänder dem efter platsen, annars står valören upp och ner tills kortet landar. Kortet lyfts över filten och över kort som ligger.
-- **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt. Går hennes 3D-fil inte att läsa, eller har den inte kommit på 30 s, nekas `docka`, och sidan lägger korten med `lagg`.
+- **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt, och de som skulle tas är borta. Går hennes 3D-fil inte att läsa, eller har den inte kommit på 30 s, nekas `docka`, och sidan lägger korten med `lagg`.
 - **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
 - **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
 

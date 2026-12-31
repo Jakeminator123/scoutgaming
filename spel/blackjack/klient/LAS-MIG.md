@@ -8,6 +8,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`, och `tryck` och `forsokIgen` för spelaren. `las` bär också `sen` och `kommando` och byter objekt när en av dem ändras |
 | `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `forsakringsbelopp`, `TEXTER`, `feltext` och deras typer |
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
+| `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. Bordssidan läser den inte än |
 | `./kommandon` | `skapaKommandoklient`, för `prov/hand` som kör den mot den riktiga spelservern. Sidan använder `oppnaBordet` |
 
 `genvagar.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
@@ -36,6 +37,9 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `regler.ts` | Summor som text, markstaplar, utfall per plats, lediga rutor, möjliga knappar och försäkringens belopp |
 | `netto.ts` | Rundans resultat för spelaren, bara ur det servern har sagt |
 | `genvagar.ts` | Tangenterna H, S, D och P till ett drag |
+| `moment.ts` | Serverns händelser blir moment, och korten som låg på bordet före planen |
+| `valj-rorelse.ts` | Klippet för varje moment, tidslinjen, det som utgår när tiden inte räcker, och regissörens önskan som vikter |
+| `vilosignal.ts` | När dealern vilar och varför, och slumpen |
 
 ## Reglerna för pengar
 
@@ -126,4 +130,15 @@ Proven i webbläsaren läser det här:
 - Paketet läser bara `kontrakt/` av speltypen, aldrig kärnan eller spelbordet.
 - Rotens `tsconfig.json` hoppar över mappen. `npm run typer` prövar den med mappens egen `tsconfig.json`.
 - Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen, presentationer och ramar åt dem, och `prov/oppnat.ts` ett öppnat bord med ett påhittat nät. `spel/blackjack/prov/klientens-bord.test.ts` kör en hel runda mot den riktiga koordinatorn.
-- Valet av rörelse kommer i etapp 5.1, PR 6a.
+
+## Ordningen: vad dealern gör
+
+`valjRorelser({ presentation, lage, rader })` svarar med `bord`, korten som låg före planen, och `steg`, ett led per klipp. Med filen som `bakning` går ett steg direkt till dockans `spela`.
+
+- **Momenten vet inget om dealern.** De räknas ur presentationen och läget, så docka och film får samma. `momentUr` bär bara kortets dragnummer. Vad kortet är står i stegets `lagger`, och ett dolt kort har `motiv: null`.
+- **Varje kort ligger senast när dess summa syns** (`korttider`). Farten är högst 1,5. Räcker det inte utgår först det som inte krävs, sedan kastas kort, det längsta först.
+- **Utan klipp står dealern still.** Kortet kastas eller läggs direkt, och vägarna räknas om, så hon går aldrig till skon för ett kort hon inte kan ge. Kommer en fil inte fram kastar den som spelar upp kortet själv, utan att välja om.
+- **Alla vid bordet ser samma klipp.** Slumpen räknas ur spelversion, runda och sändningens nummer, i vilan ur insatsfönstret och tiden. Lägg aldrig ett kort, ett belopp, ett saldo, ett namn eller anslutningens tid i nyckeln.
+- **Korten samlas in när nästa insatsfönster öppnas.** Då bär läget inga kort, så skicka med dem som `ligger`.
+- **Inget här får ändra eller försena bordet.** `bordsvy` läser det aldrig. Kastar `valjRorelser` lägger den som ritar korten direkt.
+- `synligPresentation` tar bort resultatet, så momentet för marker finns men kommer aldrig i dag.
