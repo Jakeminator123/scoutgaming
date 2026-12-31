@@ -46,6 +46,8 @@ type Ingrepp = {
   typ?: Partial<Speltyp>;
   delar?: Partial<Kanaldelar>;
   pool?: Databaspool;
+  /** En annan tjänsts lager, för två servrar mot samma lagring. Behörigheten är då den första tjänstens. */
+  minne?: ReturnType<typeof skapaMinneslager>;
   /** Körs under lås, efter behörigheten. */
   iPrövningen?: (fraga: Behorighetsfraga) => Promise<void>;
   /** Körs under lås, när kommandot är gjort men inte sparat. */
@@ -66,7 +68,7 @@ async function bordet(t: TestContext, val: Ingrepp = {}) {
   const klocka = { tid: START };
 
   // Lagret. Behörigheten är den som tilltrade.ts skriver i beviset, utan databasen.
-  const minnet = skapaMinneslager({
+  const minnet = val.minne ?? skapaMinneslager({
     bord: [A, B].map((id) => ({ id, versioner: [provversion()] })),
     behorig: async (fraga) => {
       const bevis = fraga.authority as Kommandobevis;
@@ -234,7 +236,7 @@ async function bordet(t: TestContext, val: Ingrepp = {}) {
     });
   }
   return {
-    tjanst, kontroll: minnet.provkontroll, spar, notiser, logg, bevisen, nekade, klocka, timrar, varvet, skicka, satt, satsa, anslut, lagesvy,
+    tjanst, minne: minnet, kontroll: minnet.provkontroll, spar, notiser, logg, bevisen, nekade, klocka, timrar, varvet, skicka, satt, satsa, anslut, lagesvy,
     tillsAvraknad, laggSko,
     /** Glömmer det som provet ordnade. */
     borja(): void {
@@ -609,6 +611,26 @@ test('en insats som klockan släpper syns vid det andra bordet utan ny presentat
   await varv();
   assert.deepEqual(vidB.stangningar, [{ kod: 1008, skal: 'spelet_stangt' }]);
   assert.equal(vidB.ramar.length, ramar, 'inget saldo följer med ett nej');
+});
+
+// Två servrar mot samma lagring, som under en utrullning. Den som sparar säger bara till sina egna lyssnare.
+test('en insats vid ett bord i en annan server syns vid spelarens andra bord här, och kostar ingen ram när saldot står kvar', async (t) => {
+  const pool = mottagarpool();
+  const ena = await bordet(t, { pool });
+  const andra = await bordet(t, { pool, minne: ena.minne });
+  const [vidA, annan] = [await ena.anslut(ETT), await ena.anslut(TVA)];
+  assert.deepEqual([saldot(vidA), saldot(annan)], [SALDO, SALDO]);
+
+  await andra.satt(ETT, 0, B);
+  await andra.satsa(ETT, 0, 2_500, B);
+  assert.equal(saldot(vidA), SALDO, 'den andra servern säger inget till den här');
+  await ena.varvet();
+  await tills(() => saldot(vidA) === SALDO - 2_500, 'saldot vid bord A');
+  assert.deepEqual([vidA.sista!.roomId, vidA.sista!.snapshot.me.active, vidA.stangningar], [A, false, []]);
+  assert.equal(ena.kontroll.balance(ETT), SALDO, 'insatsen är reserverad, inte dragen');
+  // Den andra spelarens saldo står kvar, och då läses ingenting om.
+  await varv();
+  assert.equal(annan.ramar.length, 1);
 });
 
 // Klockan ----------------------------------------------------------------------------------------------------------------------------

@@ -8,7 +8,7 @@ import type { Insats } from '../kontrakt/lage.ts';
 import { RORELSETIDER } from '../kontrakt/tider.ts';
 import { provaRegler, regler, SpelversionFel } from '../spelbord/spelversion.ts';
 import type { Bordstillstand } from '../spelbord/typer.ts';
-import { BORD, kommandoId, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
+import { BORD, kommandoId, kvittotal, nekas, nyttBord, type Provbord, SPELARE } from './bordshjalp.ts';
 
 const { ett, tva } = SPELARE;
 /** Rörelsernas tider räknas om med varje rörelsepaket, och prov/tider.test.ts vaktar talen. Här prövas att de når bordet. */
@@ -90,8 +90,8 @@ test('den som sitter över en runda behåller kvittot från sin egen senaste', a
   await bord.klar(ett);
   await bord.klar(tva);
   const forsta = await bord.spelaKlart();
-  const kvitto = { roundId: forsta.roundId, insats: 2500, ater: 5000 };
-  assert.deepEqual((await bord.lage(tva)).me.lastSettlement, kvitto);
+  const kvitto = (await bord.lage(tva)).me.lastSettlement;
+  assert.deepEqual(kvittotal(kvitto), { roundId: forsta.roundId, insats: 2500, ater: 5000 });
 
   bord.tidigast(forsta.plan!.endAt);
   await bord.nasta(ett);
@@ -101,8 +101,8 @@ test('den som sitter över en runda behåller kvittot från sin egen senaste', a
   await bord.klar(ett);
   const andra = await bord.spelaKlart();
   assert.notEqual(andra.roundId, forsta.roundId);
-  assert.deepEqual((await bord.lage(ett)).me.lastSettlement, { roundId: andra.roundId, insats: 1000, ater: 0 });
-  assert.deepEqual((await bord.lage(tva)).me.lastSettlement, kvitto);
+  assert.deepEqual(kvittotal((await bord.lage(ett)).me.lastSettlement), { roundId: andra.roundId, insats: 1000, ater: 0 });
+  assert.deepEqual((await bord.lage(tva)).me.lastSettlement, kvitto, 'med händerna och dealerns kort från hans egen runda');
 });
 
 // Hela kronor och publiceringen -----------------------------------------------------------------------------------

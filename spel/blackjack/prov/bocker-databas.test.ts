@@ -10,7 +10,7 @@ import { ledgerKey } from '@scout/grund-planbok/regler';
 import type { Bordslager, Klockenhet, Lasplan } from '@scout/grund-spelbord';
 import { ID } from '@scout/prov-fixtur';
 import type { Valor } from '../kontrakt/lage.ts';
-import { type Bordet, bordMot, nekas, SPELARE } from './bordshjalp.ts';
+import { type Bordet, bordMot, kvittotal, nekas, SPELARE } from './bordshjalp.ts';
 import { allt, type Databasbas, lagret, laggSko, laggUtSpel, pglite, START } from './databashjalp.ts';
 
 /** ett och tva hör till bolag A, scouts till Scout. Alla tre har SEK och 100 000 ören. */
@@ -218,7 +218,7 @@ test('spelarens historik är samma tal som ledgern och bordets kvitto, och en ru
   assert.deepEqual(bokfort, facit.map(({ vem, insats, ater }) => ({ spelare: vem, insats, ater })));
   for (const { vem, vunna, forlorade, utfall, ...tal } of facit) {
     const { insats, ater } = tal;
-    assert.deepEqual((await bord.lage(vem)).me.lastSettlement, { roundId: rundaId, insats, ater });
+    assert.deepEqual(kvittotal((await bord.lage(vem)).me.lastSettlement), { roundId: rundaId, insats, ater });
     const historik = await egna(bas, vem, spelarhistorik);
     assert.deepEqual(historik, { valuta: 'SEK', rundor: 1, vunna, forlorade, ...tal, senaste: { ...tal, utfall, vid } });
     assert.doesNotMatch(JSON.stringify(historik), /[0-9a-f]{8}-/, 'summorna bär inga id:n');

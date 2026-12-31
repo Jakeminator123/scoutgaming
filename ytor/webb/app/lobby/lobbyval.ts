@@ -1,4 +1,5 @@
 // Valet i lobbyn. Det ligger i adressen, så att en länk och bakåtknappen fungerar. Ren kod.
+import { arBolagsslug } from '@scout/grund-bolag/slug';
 import { lobbyadress, type Sidvag } from '../../sidor.ts';
 
 /**
@@ -23,9 +24,14 @@ export function egenvag(bolag: string, bord?: string): string {
   return medSok(lobbyadress(bolag), { bord });
 }
 
-/** Dit Logga ut går: i bolagets egen lobby är man kvar där, annars startsidan. bolag är det som servern läste, aldrig adressen i begäran. */
-export function efterUtloggning(bolag?: { slug: string }): string {
-  return bolag ? lobbyadress(bolag.slug) : '/';
+/**
+ * Hemmet i en lobby, dit märket i huvudet och Logga ut leder: i bolagets egen lobby är man kvar där, annars startsidan.
+ * bolag är det som servern läste. egen är ledet i adressen till bolagets egen lobby, för sidan där bolaget inte gick att läsa:
+ * det prövas här, och bara ett led med ett bolags form ger bolagets adress. Aldrig något som webbläsaren skickar med.
+ */
+export function efterUtloggning(bolag?: { slug: string }, egen?: string): string {
+  if (bolag) return lobbyadress(bolag.slug);
+  return arBolagsslug(egen) ? lobbyadress(egen) : '/';
 }
 
 function medSok(vag: string, val: Readonly<Record<string, string | undefined>>): string {

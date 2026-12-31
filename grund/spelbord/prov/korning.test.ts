@@ -87,6 +87,8 @@ test('felklasserna: driftfel går före trängsel, och resten hör till bordet e
   const drift = [
     kodat('57P01'), kodat('42P01'), kodat('53300'), kodat('XX000'), kodat('ECONNREFUSED'), new Error('Connection terminated unexpectedly'),
     new Error('Cannot use a pool after calling end on the pool'), new Error('Client was closed and is not queryable'),
+    // Poolens svarMs gick ut: svaret kom aldrig. Drivrutinen ger felet utan kod.
+    new Error('Query read timeout'), new Error('inslaget', { cause: new Error('Query read timeout') }),
     new Error('inslaget', { cause: kodat('28P01') }), samlat, new Lagringsfel('saknar_schema'), new Lagringsfel('saknar_tabell'),
     new Lagringsfel('otillganglig'), new Lagringsfel('otillganglig', { orsak: kodat('08006') }),
   ];
@@ -96,11 +98,11 @@ test('felklasserna: driftfel går före trängsel, och resten hör till bordet e
   ];
   // Bordet läser sin version genom publiceringen, som bara lämnar databasens kod. Klassen är ändå densamma som direkt.
   const genom = (orsak: unknown): Error => new PubliceringsFel('lagring', { orsak });
-  // Drivrutinen har ingen kod på de fyra första.
+  // Drivrutinen har ingen kod på de fem första.
   drift.push(
     ...[
       'Connection terminated unexpectedly', 'Client was closed and is not queryable', 'timeout exceeded when trying to connect',
-      'Cannot use a pool after calling end on the pool',
+      'Cannot use a pool after calling end on the pool', 'Query read timeout',
     ].map((text) => genom(new Error(text))),
     ...['08006', '42703', 'ECONNRESET', '57P01'].map((kod) => genom(kodat(kod))),
     new Error('inslaget', { cause: genom(undefined) }),
@@ -141,7 +143,7 @@ test('ett varv med alla fyra slagen: varje bord får sitt, det friska går vidar
   assert.deepEqual(korda, [A, B, C, D]);
   const vila = { fel: 1, sedan: START, nastaForsok: START + 250, sparrat: false };
   assert.deepEqual(r.korning.halsa(), {
-    lage: 'running', failed: true, senastLyckad: null, senasteFel: START, trangsel: 1,
+    lage: 'running', failed: true, senastLyckad: null, senasteFel: START, varvSedan: null, trangsel: 1,
     bord: [{ bordId: A, ...vila }], utkorg: [{ bordId: D, ...vila }],
   });
   assert.deepEqual(r.larm, [
@@ -244,6 +246,55 @@ test('vilan fördubblas från 250 ms till 30 s, och ett spärrat bord nekar komm
   assert.equal(r.korning.bordshalsa(A), null);
   await skicka(r, A);
   assert.equal(kommandon.length, 4);
+});
+
+test('ett svar som aldrig kommer är ett driftfel: bordet spärras aldrig, och klockan kommer igen när databasen svarar', async (t) => {
+  let tyst = true;
+  const r = rigg(t, {
+    dueTicks: async () => [handelse(A)],
+    async tick({ tickId }) {
+      // Det som drivrutinen kastar när poolens svarMs går ut.
+      if (tyst) throw new Error('Query read timeout');
+      return { tickId, outcome: 'superseded' };
+    },
+  });
+  await r.korning.starta();
+  for (let nr = 0; nr < 4; nr++) {
+    await assert.rejects(r.korning.pumpa(), /Query read timeout/);
+    r.vid += 30_000;
+  }
+  const { failed, bord } = r.korning.halsa();
+  assert.deepEqual([failed, bord, r.larm], [true, [], []], 'felet säger inget om bordet');
+  await skicka(r, A);
+
+  tyst = false;
+  await r.korning.pumpa();
+  assert.deepEqual([r.korning.halsa().failed, r.korning.halsa().senastLyckad], [false, r.vid]);
+});
+
+test('hälsan visar när varvet som pågår började: ett varv som hänger syns innan det har fallit', async (t) => {
+  const svaret = Promise.withResolvers<readonly Klockhandelse[]>();
+  const r = rigg(t, { dueTicks: () => svaret.promise });
+  await r.korning.starta();
+  assert.equal(r.korning.halsa().varvSedan, null);
+  const varvet = r.korning.pumpa();
+  r.vid += 60_000;
+  await andas();
+  const { failed, varvSedan, senastLyckad } = r.korning.halsa();
+  assert.deepEqual([failed, varvSedan, senastLyckad], [false, START, null], 'varvet har varken lyckats eller fallit');
+  // Den som pumpar under tiden får samma varv, inte ett nytt.
+  assert.equal(r.korning.pumpa(), varvet);
+  assert.equal(r.korning.halsa().varvSedan, START);
+
+  svaret.resolve([]);
+  await varvet;
+  assert.deepEqual([r.korning.halsa().varvSedan, r.korning.halsa().senastLyckad], [null, START + 60_000]);
+
+  // Också ett varv som har fallit är slut.
+  const fallen = rigg(t, { dueTicks: () => Promise.reject(kodat('08006')) });
+  await fallen.korning.starta();
+  await assert.rejects(fallen.korning.pumpa(), { code: '08006' });
+  assert.deepEqual([fallen.korning.halsa().failed, fallen.korning.halsa().varvSedan], [true, null]);
 });
 
 test('ett nytt kommando väcker klockan, men inte en upprepning eller ett nej, och en lyssnare håller den igång', async (t) => {

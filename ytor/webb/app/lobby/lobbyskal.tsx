@@ -12,8 +12,11 @@ import type { Sprak } from '../../texter/sprak.ts';
 import type { Bolag } from './katalog.ts';
 import { efterUtloggning } from './lobbyval.ts';
 
-/** Det som varje läge i lobbyn delar. tillbaka är sidans egen adress med valet. */
-export type Skalval = { sprak: Sprak; spelare: Huvudlage; tillbaka: string; bolag?: Bolag };
+/**
+ * Det som varje läge i lobbyn delar. tillbaka är sidans egen adress med valet.
+ * egen är ledet i adressen till bolagets egen lobby. Den behövs när bolaget inte gick att läsa: annars är hemmet Scouts startsida.
+ */
+export type Skalval = { sprak: Sprak; spelare: Huvudlage; tillbaka: string; bolag?: Bolag; egen?: string };
 
 /** Rubrikens storlek. Ett ord på tolv tecken ryms inte i den största på en telefon, och ett långt namn inte alls. */
 function rubrikstorlek(forsta: string): string {
@@ -22,8 +25,9 @@ function rubrikstorlek(forsta: string): string {
 }
 
 /** Ramen: bilden bakom, spelarens huvud, innehållet och sidfoten. Med klar syns bilden tydligt också på telefon: då får texten ligga under den. */
-function Ram({ children, klar = false, ...huvud }: Skalval & { klar?: boolean; children: ReactNode }) {
+function Ram({ children, klar = false, egen, ...huvud }: Skalval & { klar?: boolean; children: ReactNode }) {
   const { sprak, bolag } = huvud;
+  const hem = efterUtloggning(bolag, egen);
   return (
     <div className="relative isolate flex flex-1 flex-col overflow-x-clip">
       <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-svh max-h-full overflow-hidden">
@@ -38,7 +42,7 @@ function Ram({ children, klar = false, ...huvud }: Skalval & { klar?: boolean; c
         <div className="absolute inset-0 bg-linear-to-t from-bakgrund from-30% via-bakgrund/75 via-60% to-bakgrund/20 lg:from-4% lg:via-bakgrund/50 lg:via-40% lg:to-bakgrund/30" />
         <div className="absolute inset-0 hidden bg-linear-to-r from-bakgrund via-bakgrund/75 via-35% to-transparent to-75% lg:block" />
       </div>
-      <Spelarhuvud {...huvud} loggaUt={<Utloggning yta="player" till={efterUtloggning(bolag)} sprak={sprak} />} />
+      <Spelarhuvud {...huvud} hem={hem} loggaUt={<Utloggning yta="player" till={hem} sprak={sprak} />} />
       <main className="flex w-full flex-1 flex-col gap-8 px-kant pb-6 sm:pb-8">{children}</main>
       <Sidfot bred>{lobby[sprak].sidfot}</Sidfot>
     </div>
@@ -99,12 +103,12 @@ export function Lobbybesked({ slag, byt, ...ram }: Skalval & { slag: 'tomt' | 'f
               {ord.steg.bytBolag}
             </Lankknapp>
           ) : null}
-          {/* I bolagets egen lobby finns ingen väg till Scouts startsida. */}
-          {ram.bolag ? null : (
+          {/* I bolagets egen lobby finns ingen väg till Scouts startsida, inte heller när bolaget inte gick att läsa. */}
+          {efterUtloggning(ram.bolag, ram.egen) === '/' ? (
             <Lankknapp href="/" storlek="stor" rund className="bg-bakgrund/70 backdrop-blur">
               {ord.hem}
             </Lankknapp>
-          )}
+          ) : null}
         </div>
       </div>
     </Ram>

@@ -31,6 +31,14 @@ export function egenAdress({ vag, sok }: Pick<Sidrad, 'vag' | 'sok'>, adress: st
 /** Studion är ett eget projekt under /studio, så dess sidor står inte i listan. /studion är inte studion. */
 export const arStudions = (stig: string): boolean => stig === '/studio' || stig.startsWith('/studio/');
 
+/**
+ * Sidans egna sökfrågor med varje värde, också dem som står två gånger. Till sidan som ska neka en dubbel fråga:
+ * egnaFragor stryker den, och då ser den ut att saknas.
+ */
+export function allaFragor(sok: URLSearchParams, namn: readonly string[]): URLSearchParams {
+  return new URLSearchParams(namn.flatMap((ett) => sok.getAll(ett).map((varde) => [ett, varde])));
+}
+
 /** Bara sidans egna sökfrågor, och bara dem som står en gång. */
 export function egnaFragor(sok: URLSearchParams, namn: readonly string[]): URLSearchParams {
   return new URLSearchParams(namn.flatMap((ett) => {

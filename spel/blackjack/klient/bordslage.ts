@@ -1,0 +1,96 @@
+// Senaste läget, vald ruta och när bordet ska ritas om. Läget tas emot direkt: inget här väntar på en bild eller en lyssnare.
+import type { Anslutningsstatus, Lagesram } from './anslutning.ts';
+import type { Tidtagare } from './avbryt.ts';
+import { type Bordsbild, bordsvy, nastaAndring, type Underlag, type Val } from './bordsvy.ts';
+import { skapaKlocka } from './klocka.ts';
+import { behallRundan } from './regler.ts';
+
+/** bild är null tills det första läget har kommit. Den ligger kvar när anslutningen bryts. */
+export type Bordsvisning = Readonly<{ bild: Bordsbild | null; anslutning: Anslutningsstatus }>;
+/** las och lyssna passar Reacts useSyncExternalStore: las ger samma objekt tills något ändras. */
+export type Bordsvaljare = { las(): Bordsvisning; lyssna(gor: () => void): () => void; valjRuta(ruta: number | null): void };
+
+/** En längre väntan delas upp. En webbläsares timer klarar högst 24 dygn, och en paus kan vara längre. */
+const LANGSTA_VANTAN_MS = 60_000;
+
+/**
+ * Behålls rundan behålls också planen den följde, för avräkningen har en egen presentation utan kort. Annars gäller bara en
+ * presentation av slaget plan, och bara medan rundan pågår.
+ */
+export function taEmot(forra: Underlag | null, { lage: nytt, presentation }: Lagesram): Underlag {
+  const lage = behallRundan(forra?.lage ?? null, nytt);
+  if (forra && lage !== nytt) return { lage, plan: forra.plan };
+  return { lage, plan: lage.phase === 'round' && presentation?.kind === 'plan' ? presentation : null };
+}
+
+export function skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tidtagare }):
+  Bordsvaljare & { nyRam(ram: Lagesram): void; nyStatus(status: Anslutningsstatus): void; stoppa(): void } {
+  const klocka = skapaKlocka(lokalt);
+  const lyssnare = new Set<{ gor: () => void }>();
+  let underlag: Underlag | null = null;
+  let val: Val = { ruta: null };
+  let visning: Bordsvisning = { bild: null, anslutning: { lage: 'ansluter' } };
+  let timer: { id: unknown } | null = null;
+  let stoppad = false;
+
+  function rensa(): void {
+    if (timer) tid.rensa(timer.id);
+    timer = null;
+  }
+  /** nu är tiden som bilden räknades vid. En egen läsning här hade hoppat över det som hann bli synligt emellan. */
+  function stallTimern(nu: number): void {
+    rensa();
+    if (!underlag) return;
+    const nasta = nastaAndring(underlag, nu);
+    if (nasta === null) return;
+    const vantan = Math.max(1, Math.ceil(nasta - nu));
+    timer = { id: tid.satt(() => {
+      timer = null;
+      // En delad väntan, eller en timer som gick för tidigt: inget har ändrats än.
+      const nu = klocka.nu();
+      if (nu < nasta) stallTimern(nu);
+      else ritaOm();
+    }, Math.min(vantan, LANGSTA_VANTAN_MS)) };
+  }
+  function ritaOm(anslutning: Anslutningsstatus = visning.anslutning): void {
+    if (stoppad) return;
+    const nu = klocka.nu();
+    visning = { bild: underlag && bordsvy(underlag, nu, val), anslutning };
+    // Timern ställs före lyssnarna, så att ingen av dem kan stoppa nästa omritning.
+    stallTimern(nu);
+    for (const { gor } of lyssnare) {
+      try {
+        gor();
+      } catch {
+        // En lyssnare som kastar får inte stoppa de andra, och aldrig läget.
+      }
+    }
+  }
+
+  return {
+    las: () => visning,
+    lyssna(gor) {
+      const plats = { gor };
+      lyssnare.add(plats);
+      return () => void lyssnare.delete(plats);
+    },
+    valjRuta(ruta) {
+      if (ruta === val.ruta) return;
+      val = { ...val, ruta };
+      ritaOm();
+    },
+    nyRam(ram) {
+      if (stoppad) return;
+      if (ram.forsta) klocka.borjaOm();
+      klocka.stall(ram.lage.serverNow, ram.mottaget);
+      underlag = taEmot(underlag, ram);
+      ritaOm();
+    },
+    nyStatus: (status) => ritaOm(status),
+    stoppa() {
+      stoppad = true;
+      rensa();
+      lyssnare.clear();
+    },
+  };
+}

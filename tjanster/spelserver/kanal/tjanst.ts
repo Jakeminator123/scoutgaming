@@ -37,6 +37,12 @@ const DELAR: Kanaldelar = {
   tak: {}, tider: {},
 };
 
+/**
+ * Ett varv som har pågått så här länge räknas som hängt. Ett friskt varv tar millisekunder, och väntar det på ett lås ger
+ * databasen upp efter 5 s. Poolen bryter en fråga utan svar först efter 18 s, och till dess har varvet varken lyckats eller fallit.
+ */
+const LANGSTA_VARV_MS = 10_000;
+
 /** Kommandot som koden står i, och om det är sparat. */
 const kommandot = new AsyncLocalStorage<{ sparat: boolean }>();
 
@@ -141,9 +147,16 @@ export function skapaKanaltjanst(
 
   /** Borden där klockan har ändrat något under varvet. De läses om när varvet har levererat presentationen. */
   const tickade = new Set<string>();
+  /** Bordens versioner vid det förra varvet. */
+  const sedda = new Map<string, number>();
+  /** Lagrets läsning, som koordinatorn får den: saldot läses där läget läser det. */
+  let bordslasning: Bordslager['read'] | undefined;
   const korning: Bordskorning = del.skapaKorning({
     pool, klocka, slump, behorig,
-    skapaKoordinator: (beroenden) => typ.skapaKoordinator({ ...beroenden, store: medMarke(beroenden.store) }),
+    skapaKoordinator: (beroenden) => {
+      bordslasning = beroenden.store.read;
+      return typ.skapaKoordinator({ ...beroenden, store: medMarke(beroenden.store) });
+    },
     oversatt: typ.oversattPresentation,
     harLyssnare: (bordId) => bordskanal.harLyssnare(bordId),
     vidCommit({ bordId, spelare }) {
@@ -154,8 +167,13 @@ export function skapaKanaltjanst(
     vidObservation({ bordId, version, presentationVer }) {
       const tickad = tickade.delete(bordId);
       sagTill(() => {
+        const andrat = sedda.get(bordId) !== version;
+        sedda.set(bordId, version);
         bordskanal.observerat({ bordId, version, presentationVer });
         if (tickad) bordskanal.sparat(bordId);
+        // En annan server säger bara till sina egna lyssnare. Spelarna vid bordet kan lyssna här vid andra bord, och varje
+        // ändring av ett saldo sparas tillsammans med en ny version av ett bord.
+        if (andrat) bordskanal.annatBordAndrat(bordId);
       });
     },
     vidFel({ kod, bordId, fel }) {
@@ -175,6 +193,10 @@ export function skapaKanaltjanst(
       return { lage: typ.synligtLage(ratt, { bordId, spelareId }), presentation: typ.synligPresentation(presentation, bordId) };
     }),
     narvarande: ({ bordId, aktor }) => lasning(livet.signal, () => korning.narvarande(bordId, aktor.kontoId)),
+    saldo: ({ aktor }, avbryt) => lasning(avbryt, async () => {
+      if (!bordslasning) throw new BordskorningsFel('inte_igang');
+      return bordslasning.available(aktor.kontoId);
+    }),
   }, del.tider);
 
   const anslutning = del.skapaAnslutning({
@@ -193,10 +215,12 @@ export function skapaKanaltjanst(
   // Antagningen och hälsan --------------------------------------------------------------------------------------------------
 
   function klar(): boolean {
-    const { lage: korningens, failed } = korning.halsa();
-    return lage === 'igang' && korningens === 'running' && !failed;
+    const { lage: korningens, failed, varvSedan } = korning.halsa();
+    if (lage !== 'igang' || korningens !== 'running' || failed) return false;
+    // Ett varv som väntar på databasen har inte fallit än. Under tiden avräknas ingen runda, så inga insatser tas emot.
+    return varvSedan === null || klocka.nu() - varvSedan < LANGSTA_VARV_MS;
   }
-  /** Stängd före start, under stopp, och när klockan har fallit tills ett varv har lyckats. Då är inget gjort. */
+  /** Stängd före start, under stopp, och när klockan har fallit eller hänger, tills ett varv har lyckats. Då är inget gjort. */
   function kravOppet(): void {
     if (!klar()) throw new BordskorningsFel('inte_igang');
   }

@@ -22,7 +22,7 @@ type Observation = Parameters<NonNullable<Korningsval['vidObservation']>>[0];
 const A = BORD;
 const B = ID.bord.bOppet;
 const START = 100_000;
-const FRISK = { lage: 'running', failed: false, senastLyckad: null, senasteFel: null, bord: [], utkorg: [], trangsel: 0 } as const;
+const FRISK = { lage: 'running', failed: false, senastLyckad: null, senasteFel: null, varvSedan: null, bord: [], utkorg: [], trangsel: 0 } as const;
 
 const andas = (): Promise<void> => new Promise((klar) => setImmediate(klar));
 const kodat = (code: string, text = `fel ${code}`): Error => Object.assign(new Error(text), { code });
@@ -490,7 +490,8 @@ test('ett stopp väntar in varvet, tar bort timern och lämnar poolen öppen', a
   });
   await andas();
   assert.equal(stoppad, false);
-  assert.deepEqual(korning.halsa(), { ...FRISK, lage: 'stopping' });
+  // Varvet som stoppet väntar på pågår än.
+  assert.deepEqual(korning.halsa(), { ...FRISK, lage: 'stopping', varvSedan: START });
   await assert.rejects(korning.pumpa(), { kod: 'inte_igang' });
   await assert.rejects(korning.starta(), /stoppa/);
   grind.resolve();

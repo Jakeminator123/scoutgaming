@@ -2,16 +2,15 @@
 // Siffran före varje fall är raden i det gamla provet, test/rooms/shared-room-command.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Lagringsfel } from '@scout/grund-databas';
+import { type Databaspool, Lagringsfel } from '@scout/grund-databas';
 import { KontoFel } from '@scout/grund-konton';
-import { skyddad } from '@scout/grund-konton/kanal';
 import { BordskorningsFel, TableError } from '@scout/grund-spelbord';
-import { FELKODER, INTERNA_KODER, type Kommandosvar, type Stangningsskal, tolkaKommando } from '@scout/spel-blackjack/kontrakt/kommandon';
+import { type Felkod, FELKODER, INTERNA_KODER, type Kommandosvar, type Stangningsskal, tolkaKommando } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { KontraktFel } from '@scout/spel-blackjack/kontrakt/lage';
-import { svaraKommando } from '../kanal/kommando.ts';
 import { TilltradeFel } from '../kanal/tilltrade.ts';
+import { rutter } from '../rutter.ts';
 import type { Kanaltjanst } from '../typer.ts';
-import { BORD, KOMMANDOVAG, latsadKanal, MOTOR, NYCKEL, PUBLIK, sessionspool, spelaren, tvattade, varv } from './hjalp.ts';
+import { BORD, KOMMANDOVAG, latsadKanal, latsadKanaltjanst, MOTOR, NYCKEL, PUBLIK, sessionspool, spelaren, tvattade, varv } from './hjalp.ts';
 
 const STORST = 16_384;
 const KAKA = `__Host-spelare=${NYCKEL}`;
@@ -35,25 +34,30 @@ function begaran({ vag = PUBLIK + KOMMANDOVAG, metod = 'POST', huvuden = {}, uta
 }
 
 type Anrop = { kontoId: string; bordId: string; kropp: unknown; avbryt: AbortSignal };
-/** Rutten som rutter.ts bygger den. */
-function rutten(kommando: Kanaltjanst['kommando'] = async () => svaret(), ursprung = PUBLIK) {
+/** Rutten ur rutter.ts, med en låtsad tjänst bakom. */
+function rutten(kommando: Kanaltjanst['kommando'] = async () => svaret(), ursprung = PUBLIK, pool: Databaspool = sessionspool()) {
   const anrop: Anrop[] = [];
   const rader: string[] = [];
-  const verk = skyddad(latsadKanal({ pool: sessionspool(), ursprung, logg: (text) => rader.push(text) }), { yta: 'player' }, svaraKommando({
+  const { verk } = rutter(latsadKanaltjanst({
+    kanal: latsadKanal({ pool, ursprung, logg: (text) => rader.push(text) }),
     async kommando(aktor, bordId, kropp, avbryt) {
       anrop.push({ kontoId: aktor.kontoId, bordId, kropp, avbryt });
       return kommando(aktor, bordId, kropp, avbryt);
     },
-  }, FELKODER));
+  })).find(({ slag }) => slag === 'kommando')!;
   return { verk, anrop, rader };
 }
 
 const UUID = /^[0-9a-f-]{36}$/;
-/** Felsvaret är exakt koden och begärans id. */
+/** Kontraktets status för koden. undefined: koden står inte i kontraktet. */
+const iKontraktet = (kod: unknown): number | undefined => (typeof kod === 'string' && Object.hasOwn(FELKODER, kod) ? FELKODER[kod as Felkod] : undefined);
+
+/** Felsvaret är exakt koden och begärans id, och koden står i kontraktet med just den statusen. */
 async function nekas(svar: Response, status: number, kod: string): Promise<void> {
   const kropp = await svar.json() as Record<string, unknown>;
   assert.deepEqual([svar.status, Object.keys(kropp), kropp['kod']], [status, ['kod', 'begaran'], kod]);
   assert.match(String(kropp['begaran']), UUID);
+  assert.equal(iKontraktet(kod), status, `${kod} ${status}: koden och statusen är kontraktets`);
 }
 
 // Vägen, värden och inloggningen --------------------------------------------------------------------------------------
@@ -329,6 +333,74 @@ test('kontonas fel och tillträdets nej har samma status som speltypens tabell',
   ]);
   for (const [kod, kontots, tabellens] of gemensamma) assert.equal(tabellens, kontots, kod);
   for (const skal of ['nekad', 'spelet_stangt', 'spelaren_stangd'] satisfies Stangningsskal[]) assert.equal(new TilltradeFel(skal).status, FELKODER[skal]);
+});
+
+// Kontonas skyddad läser sessionen före kommandot. Dess egna koder för ett databasfel, som 423 upptaget för en låst rad
+// och 409 konflikt för en krock, står inte i kontraktet.
+test('ett databasfel när sessionen läses är 503 med en kod ur kontraktet, och ett vanligt nej är oförändrat', async () => {
+  const kodat = (code: string): Error => Object.assign(new Error('SELECT hemligt FROM identity.sessions'), { code });
+  /** Statusen är kontraktets egen för koden. */
+  const urKontraktet = async (svar: Response, status: number, kod: Felkod): Promise<void> => {
+    assert.equal(FELKODER[kod], status, kod);
+    await nekas(svar, status, kod);
+  };
+  // Låst rad, krock, dödläge, dubblett, fel form, saknad tabell, avstängd databas, bruten anslutning och ett svar som uteblev.
+  const fel = [
+    ...['55P03', '40001', '40P01', '23505', '22P02', '42P01', '57P01', 'ECONNRESET'].map(kodat), new Error('Query read timeout'),
+  ];
+  for (const ett of fel) {
+    const namn = (ett as { code?: string }).code ?? ett.message;
+    const { verk, anrop, rader } = rutten(undefined, PUBLIK, { ...sessionspool(), query: () => Promise.reject(ett) });
+    await urKontraktet(await verk(begaran()), 503, 'bordet_otillgangligt');
+    assert.deepEqual(anrop, [], `${namn}: kommandot når aldrig tjänsten`);
+    assert.equal(rader.length, 1, `${namn}: felet är vårt eget och loggas`);
+    const rad = JSON.parse(rader[0]!) as { kod: string; orsak: { kod: string } | null };
+    assert.deepEqual([rad.kod, rad.orsak?.kod ?? null], ['bordet_otillgangligt', (ett as { code?: string }).code ?? null], namn);
+    assert.equal(rader[0]!.includes('hemligt'), false, namn);
+  }
+
+  // Ett nej som inte är databasens går igenom som förut, och loggas inte.
+  const utan = rutten();
+  await urKontraktet(await utan.verk(begaran({ utan: ['cookie'] })), 401, 'ej_inloggad');
+  await urKontraktet(await utan.verk(begaran({ huvuden: { cookie: `__Host-spelare=${'d'.repeat(64)}` } })), 401, 'ej_inloggad');
+  await urKontraktet(await utan.verk(begaran({ utan: ['origin'] })), 403, 'nekad');
+  assert.deepEqual([utan.anrop, utan.rader], [[], []]);
+  const bordets = rutten(async () => { throw new TableError('BETTING_CLOSED', 'hemligt'); });
+  await urKontraktet(await bordets.verk(begaran()), 409, 'BETTING_CLOSED');
+  assert.deepEqual([bordets.anrop.length, bordets.rader], [1, []]);
+});
+
+// Varje väg ut ur rutten som inte är 200. Koderna som kontona och lagringen har för sig själva, som 409 inaktuell, 423 upptaget
+// och 429 for_manga, står inte i kontraktet. Klienten litar bara på ett 4xx vars kod och status är kontraktets.
+test('vad tjänsten och sessionsläsningen än kastar har svaret en kod och en status ur kontraktet', async () => {
+  const kontots = ['felformad', 'ej_inloggad', 'nekad', 'saknas', 'fel_metod', 'inaktuell', 'upptaget', 'sista_admin', 'stangt', 'for_stor', 'fel_typ', 'ogiltigt', 'for_manga', 'lagring'] satisfies KontoFel['kod'][];
+  const lagringens = ['konflikt', 'ogiltig_data', 'upptaget', 'saknar_tabell', 'saknar_schema', 'fel_roll', 'ogiltig_transaktion', 'laseskalering', 'otillganglig'] satisfies Lagringsfel['kod'][];
+  const kastat: unknown[] = [
+    ...kontots.map((kod) => new KontoFel(kod, { vanta: 30 })),
+    ...lagringens.map((kod) => new Lagringsfel(kod)),
+    ...['55P03', '40001', '40P01', '23505', '23503', '23514', '22P02', '42P01', '57P01', '08006'].map((code) => Object.assign(new Error('hemligt'), { code })),
+    ...[409, 422, 423, 429, 500].map((status) => Object.assign(new Error('hemligt'), { kod: 'egen_kod', status })),
+    new Error('hemligt'), 'en text', undefined,
+  ];
+  const provat = new Set<string>();
+  const prova = async (led: string, fel: unknown, verk: (begaran: Request) => Promise<Response>, vantad?: string): Promise<void> => {
+    const svar = await verk(begaran());
+    const kropp = await svar.json() as Record<string, unknown>;
+    const namn = `${led}: ${String((fel as { kod?: unknown } | undefined)?.kod ?? (fel as { code?: unknown } | undefined)?.code ?? fel)}`;
+    assert.deepEqual(Object.keys(kropp), ['kod', 'begaran'], namn);
+    assert.notEqual(svar.status, 200, namn);
+    assert.equal(iKontraktet(kropp['kod']), svar.status, `${namn} gav ${String(kropp['kod'])} ${svar.status}`);
+    assert.equal(svar.headers.has('retry-after'), false, namn);
+    if (vantad) assert.equal(kropp['kod'], vantad, namn);
+    provat.add(String(kropp['kod']));
+  };
+  for (const fel of kastat) {
+    await prova('tjänsten', fel, rutten(async () => { throw fel; }).verk);
+    // Ur sessionens fråga är allt 503: ett 4xx hade sagt att kommandot är nekat.
+    await prova('sessionen', fel, rutten(undefined, PUBLIK, { ...sessionspool(), query: () => Promise.reject(fel) }).verk, 'bordet_otillgangligt');
+  }
+  // Kontots koder som också är kontraktets går fram som de är. Resten blev 503.
+  assert.deepEqual([...provat].sort(), ['bordet_otillgangligt', 'ej_inloggad', 'fel_metod', 'fel_typ', 'felformad', 'for_stor', 'lagring', 'nekad', 'saknas']);
 });
 
 test('ett internt fel ger en loggrad som säger var, aldrig vem eller hur mycket', async () => {
