@@ -85,7 +85,7 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 
 | Väg | För | Svar |
 |---|---|---|
-| `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
+| `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit eller hänger, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
 | `GET` och `HEAD /version` | Alla | `{ schemaVersion: 1, commitSha, coreSha }`. 503 utan commit |
 | `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
 | `GET /api/shared-room/<bord>/skobevis?sko=<sko>` | Scouts chef med `skobevis.lasa` | Skons bevis |
@@ -94,6 +94,11 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
 
 Har bordens klocka fallit nekas nya kommandon med 503 `inte_igang` och nya anslutningar med 503. Den som redan är inne står kvar: läget läses, tillträdet prövas och närvaron räknas, så att ingen förlorar sin plats på ett avbrott hos servern. Ett försök till och sedan 1011 gäller bara när läsningen själv faller.
+
+Klockan räknas som fallen också när ett varv har pågått i 10 sekunder: då väntar det på databasen, och ingen runda avräknas. Den är igång igen när ett varv har lyckats.
+
+- **Poolen väntar högst 18 sekunder på ett svar,** `LANGSTA_SVAR_MS` i `start.ts`. Det är längre än serverns egna gränser, 15 sekunder för en sats och 5 för ett lås, så en frisk fråga bryts aldrig härifrån. Tystnar nätet utan att anslutningen bryts faller varvet i stället för att vänta för alltid, som ett driftfel.
+- **Varje svar på ett kommando har en kod ur kontraktet.** Går sessionen inte att läsa, till exempel för att raden är låst, är svaret 503 `bordet_otillgangligt`, aldrig lagringens 423 eller 409.
 
 `coreSha` är summan över filerna som avgör spelet: kärnan, kontraktet, spelbordet, slumpen, plånboken, transaktionen i `grund/databas` och spelversionen i `grund/publicering`. Listan står i `karnsumma.ts`.
 

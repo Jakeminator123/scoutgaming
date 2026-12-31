@@ -8,6 +8,7 @@ import { type AddressInfo, connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { SPELGRANSER } from '@scout/grund-databas';
 import { oppen } from '@scout/grund-konton/kanal';
 import type { RandomPort } from '@scout/grund-slump/kvitto';
 import { secureRandom } from '@scout/grund-slump/kalla';
@@ -16,11 +17,11 @@ import { startaBarn } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
 import { WebSocket } from 'ws';
-import { foljForbindelser, stangServern } from '../avstangning.ts';
+import { foljForbindelser, stangServern, TIDER } from '../avstangning.ts';
 import { raknaKarnsumma } from '../karnsumma.ts';
 import { StartFel } from '../miljo.ts';
 import { rutter } from '../rutter.ts';
-import { kor, oppnaEfterProv } from '../start.ts';
+import { kor, LANGSTA_SVAR_MS, oppnaEfterProv, oppnaPool } from '../start.ts';
 import { fragaStatus, provaServern } from '../startkontroll.ts';
 import { kopplaServer } from '../uppgradering.ts';
 import { INGRESS, INGRESSMILJO, latsadKanaltjanst, MOTOR, signeradFraga, sparradPool, START } from './hjalp.ts';
@@ -163,6 +164,17 @@ test('en uppgraderad förbindelse på den öppnade servern håller inte stoppet 
   await bruten;
   assert.ok(performance.now() - borjan < 2_000);
   assert.equal(serverns?.destroyed, true);
+});
+
+// Poolen -------------------------------------------------------------------------------------------------------------
+
+test('processens pool ger upp en fråga utan svar: senare än serverns gränser, och två väntningar ryms i stoppet', async (t) => {
+  const pool = oppnaPool(['postgresql://spelserver', 'hemligt@db.example.test/spel?sslmode=verify-full'].join(':'));
+  t.after(() => pool.end());
+  // Drivrutinens egen klocka per fråga. Poolen ansluter först vid en fråga, så provet rör ingen databas.
+  assert.equal((pool as unknown as { options: { query_timeout?: number } }).options.query_timeout, LANGSTA_SVAR_MS);
+  // En frisk fråga får sitt svar eller sitt fel från servern först. En transaktion utan svar tar satsen och dess ROLLBACK.
+  assert.ok(LANGSTA_SVAR_MS > Math.max(SPELGRANSER.satsMs, SPELGRANSER.lasMs) && 2 * LANGSTA_SVAR_MS < TIDER.korningMs, String(LANGSTA_SVAR_MS));
 });
 
 // Slumpen ------------------------------------------------------------------------------------------------------------
