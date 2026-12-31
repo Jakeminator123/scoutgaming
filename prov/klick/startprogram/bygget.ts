@@ -118,16 +118,18 @@ function lasnamn(rot: string): string {
  * fil, som blir kvar efter en process som dödades.
  */
 const UTAN_FIL = process.platform === 'win32' || process.platform === 'linux';
-const adressFor = (namn: string): string =>
-  process.platform === 'win32' ? `\\\\.\\pipe\\${namn}` : process.platform === 'linux' ? `\0${namn}` : join(tmpdir(), `${namn}.sock`);
+/** Var låset finns. fil väljer filen också i Linux, och finns bara till proven. Windows har aldrig någon fil. */
+export const lasadress = (namn: string, fil = !UTAN_FIL): string =>
+  process.platform === 'win32' ? `\\\\.\\pipe\\${namn}` : fil ? join(tmpdir(), `${namn}.sock`) : `\0${namn}`;
 
 /**
  * Ett namn som bara ett startprogram på datorn kan ha åt gången. null när någon annan har det. På Windows och Linux släpper
  * datorn det när processen slutar, också när den dödas, så ett lås blir aldrig kvar. En fil som har blivit kvar tas aldrig
  * bort härifrån: två som gör det samtidigt kan båda få namnet.
  */
-export async function taNamnet(namn: string): Promise<Lamna | null> {
-  const adress = adressFor(namn);
+export async function taNamnet(namn: string, fil = !UTAN_FIL): Promise<Lamna | null> {
+  const adress = lasadress(namn, fil);
+  const arFil = fil && process.platform !== 'win32';
   const server = createServer((uttag) => uttag.destroy());
   server.listen(adress);
   try {
@@ -135,7 +137,7 @@ export async function taNamnet(namn: string): Promise<Lamna | null> {
     await once(server, 'listening');
   } catch (fel) {
     if ((fel as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw fel;
-    if (UTAN_FIL || (await svarar(adress))) return null;
+    if (!arFil || (await svarar(adress))) return null;
     throw new Error(`Låset ${adress} blev kvar efter ett startprogram som dödades. Ta bort filen och försök igen.`, { cause: fel });
   }
   // Namnet håller aldrig en process vid liv.
