@@ -2,7 +2,7 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
 
-Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och två kommandon körs för hand på den egna datorn: bordets fil och startinnehållet, se sist.
+Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det som jobben ska starta program med finns redan, och två kommandon körs för hand från den egna datorn: bordets fil och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
@@ -90,16 +90,27 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 |---|---|
 | `SCOUT_STUDIO_ADRESS` | Databasens adress med rollen `studio`. Skrivs aldrig ut |
 | `NODE_EXTRA_CA_CERTS` | Databasens certifikat. Node läser den själv |
-| `SCOUT_RUMSBILDER` | Mappen med rummens bilder, när `--bilder` inte är skrivet |
+| `SCOUT_RUMSBILDER` | Mappen med rummens bilder, när `--bilder` inte är skrivet. Läses inte med `--vard` |
 
-- **Bara den egna datorn.** Kommandot nekar en annan värd än `localhost` och `127.0.0.1`, en annan roll än `studio`, `production` och en filmapp i repot.
+- **Bara den egna datorn,** utom med `--vard`, se nedan. Kommandot nekar en annan värd än `localhost` och `127.0.0.1`, en annan roll än `studio`, `production` och en filmapp i repot.
 - **Svaret är en rad per sak:** *inlagd*, *fanns redan* eller *saknas* med skälet. Ett rum som saknas är inget fel, och resten läggs in.
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
 - **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
-- Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInStartinnehall`.
+- Ett nytt slag får en egen fil i `jobb/startinnehall/` och en rad i `laggInUtanFiler`, eller i `laggInStartinnehall` om det har filer.
 - Kommandot tilldelar ingen scen och lägger inte ut något spel. Vägen dit provas i `innehall/scener/prov/hela-vagen.test.ts`.
+
+**En databas som redan finns.** Mot molnet kör bara ledaren det, efter ägarens ja. Då kan startscenen läggas in där demokommandot ska köras.
+
+```
+node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
+```
+
+- **Läggs in:** borden, skon, slasken, de fasta bakgrunderna och startscenen, i en transaktion. Faller något läggs inget in.
+- **Läggs inte in:** rummen och deras bilder. Raderna skulle peka på filer som inte finns där. `--filer` och `--bilder` nekas.
+- **Målet anges två gånger.** `--vard` och `--databas` ska vara exakt de i adressen, och databasen ska själv svara samma namn och rollen `studio`. Annars blir det nej innan något skrivs. Målet är den första raden i svaret.
+- En värd som inte är den egna datorn kräver `sslmode=verify-full`.
 
 ## Starta ett program
 

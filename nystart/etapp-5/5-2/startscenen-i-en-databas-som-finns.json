@@ -1,0 +1,72 @@
+{
+  "fynd": "Ledarens uppdrag, inget fynd från en granskare. Demokommandot kräver att startscenen finns i databasen, men startinnehållets kommando nekade varje annan värd än den egna datorn. Uppdraget är ett nytt läge, så inget fel är återskapat.",
+  "hur": [
+    "tjanster/dealerworker/jobb/startinnehall.ts tar --vard och --databas. Då läggs bara det in som inte har någon fil: borden, skon, slasken, de fasta bakgrunderna och startscenen, i en transaktion. Inga rum, inga bilder och ingen filmapp.",
+    "Innan något ansluts: --vard och --databas anges tillsammans, --filer och --bilder nekas, värden och databasen är exakt de i adressen, rollen är studio, och en värd som inte är den egna datorn kräver sslmode=verify-full. Spärren mot production gäller också här.",
+    "I samma transaktion som raderna skrivs i, före den första raden: databasen svarar själv vad den heter, vem som är inloggad (kravRoll) och vilka versioner som är körda (kravSchema).",
+    "Målet (värd, databas och roll) är den första raden i utskriften. Felen är egna meningar eller fasta koder.",
+    "Utan --vard gör kommandot som förut. Provet av spärrarna där är orört. Bara raden om hur kommandot skrivs har fått en rad till."
+  ],
+  "utanfor_mappen": "grund/databas har fått databasensNamn bredvid databasensTid, med ett eget prov och ett ord i LAS-MIG.md. Den behövs för att SQL bara får stå i grund, lagring.ts och prov (regel 4 i npm run granser). Inget i grund/databas/schema är rört.",
+  "prov": {
+    "nya": [
+      "startinnehall.test.ts: varje fel i flaggorna eller adressen nekas innan något ansluts",
+      "startinnehall.test.ts: svarar databasen ett annat namn, en annan inloggning eller utan en version läggs inget in",
+      "startinnehall.test.ts: borden, bakgrunderna och startscenen läggs in men inga rum, och en körning till ändrar inget. Ett okänt konto lägger inte in något",
+      "rollkrav.test.ts: databasens namn är det som databasen själv svarar"
+    ],
+    "provat_att_provet_faller": [
+      "Värden jämförs inte med adressen: 1 rött",
+      "Databasen jämförs inte med adressen: 1 rött",
+      "Rollen i adressen prövas inte: 1 rött",
+      "--filer och --bilder släpps igenom: 1 rött",
+      "verify-full krävs inte: 1 rött",
+      "En ensam --vard eller --databas godtas: 1 rött",
+      "production släpps igenom med --vard: 1 rött",
+      "Databasens eget namn prövas inte: 1 rött",
+      "Inloggningen prövas inte: 1 rött",
+      "Versionerna prövas inte: 1 rött",
+      "Borden sparas i en egen transaktion före resten: 2 röda",
+      "Rummen läggs in också: 1 rött",
+      "Målet skrivs inte ut: 1 rött",
+      "Drivrutinens text visas i felet: 1 rött",
+      "En annan värd godtas utan --vard: 1 rött, i provet som fanns"
+    ],
+    "demokommandots_krav": "Provet läser startscenen som rollen webb med lasScenunderlag och provaScen, samma läsning som kravStartscen gör. Före körningen saknas scenen, efter den är den godkänd utan brister. Inget nytt beroende behövdes.",
+    "utan_eget_prov": "Gränsen på 60 sekunder för databasens svar (svarMs) i det nya läget. Den är densamma som i demo.ts."
+  },
+  "kommandon": [
+    "npm run typer: slutkod 0",
+    "npm run lint: slutkod 0",
+    "npm run granser: slutkod 1 första gången (regel 4, SQL i tjanster), 0 efter att frågan flyttades till grund/databas",
+    "npm run form: slutkod 0",
+    "node verktyg/repo.ts: slutkod 0",
+    "node prov/databas/kor.ts tjanster/dealerworker: slutkod 0, 100 prov i 11 filer",
+    "node verktyg/prov.ts tjanster/dealerworker: slutkod 0, 100 av 100",
+    "node --test grund/databas/prov/rollkrav.test.ts: 4 av 4",
+    "node --test innehall/scener/prov/hela-vagen.test.ts: 2 av 2. Provet kör samma kommando utan --vard"
+  ],
+  "inte_kort": "Hela npm run kontroll, bygget, resten av grund/databas och prov/klick, enligt ledarens besked. De körs av CI. prov/klick har bara fått text i LAS-MIG.md.",
+  "sett": [
+    "Hela ordningen en gång med ett tillfälligt skript, mot en provdatabas på den egna datorn: demo.ts --vard stannade med att startscenen saknas, startinnehall.ts --vard gav slutkod 0, och demo.ts --vard gav sedan slutkod 0 med Demobordet hos Scout och Provbordet hos Provbolaget.",
+    "Innehållet i databasens alla 57 tabeller jämfört före och efter läget: bara fem tabeller i studio ändrades."
+  ],
+  "till_ledaren": {
+    "forst": "Ägarens ja. Databasfilerna 001, 060 och 066 ska vara körda, annars säger kommandot vilken som saknas. Scouts första konto ska finnas, och rollen studio ska kunna logga in.",
+    "kontots_id": "Skrivs inte ut av något kommando. Läs det med en fråga som bara läser: SELECT account_id FROM identity.account_logins WHERE name_key = '<Scoutkontots användarnamn med små bokstäver>'.",
+    "kor": [
+      "PowerShell 7, repots rot, efter npm ci",
+      "$env:SCOUT_STUDIO_ADRESS = Read-Host -MaskInput och klistra in studions adress (rollen studio, sslmode=verify-full)",
+      "node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>",
+      "Remove-Item Env:SCOUT_STUDIO_ADRESS"
+    ],
+    "skrivs_in": "10 rader: fyra bord (Grafit, Casinogrön, Vinröd och Nattblå), skon och slasken, två bakgrunder (Grön och Studio), scenen Startbordet och dess version 1. Inga filer, konton, bolag, spel eller pengar.",
+    "ratt_svar": "Slutkod 0. Först raden Mål med värd, databas och roll, sedan nio rader som slutar med inlagt eller inlagd. En körning till ger fanns redan på alla nio.",
+    "sedan": "Demokommandot, se avsnittet Demospelet i prov/klick/LAS-MIG.md.",
+    "att_veta": [
+      "Kommandot läser inte kontot. Ett id som inte finns stoppar allt, men ett annat konto än Scouts godtas och står då som den som skapade scenen.",
+      "Databasen kan inte svara på vilken värd den har. Värden prövas mot adressen och mot certifikatet.",
+      "Bryts anslutningen just när raderna sparas säger kommandot ett fel fast de kan ha sparats. Kör det igen: det som finns ändras inte."
+    ]
+  }
+}
