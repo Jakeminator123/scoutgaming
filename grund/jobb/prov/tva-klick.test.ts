@@ -10,7 +10,8 @@ import { JobbFel } from '../fel.ts';
 import { begarAvbrott, koa } from '../koa.ts';
 import type { Bestallning, Jobb } from '../typer.ts';
 import {
-  DEALER, efter, flyttaJobb, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, malet, medHallen, nyttId, radenFor, SKAPARE, TALIG, vantarPaRad,
+  bevis, DEALER, efter, flyttaJobb, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, malet, medHallen, nyttId, PERSON, radenFor, SKAPARE, TALIG,
+  vantarPaPerson, vantarPaRad,
 } from './hjalp.ts';
 
 // Proven delar databas, och varje fall har egna nycklar och mål.
@@ -38,11 +39,13 @@ const jobben = async (mal: string): Promise<Rad[]> => (await admin.query('SELECT
 const bestallningar = async (nr: number): Promise<number> => (await admin.query('SELECT FROM studio.orders WHERE request_key = $1', [nyttId(nr)])).rows.length;
 
 /** Det första klicket står kvar före COMMIT tills det andra väntar på det. */
-async function iFoljd<T, U>(forst: (tx: Tx) => Promise<T>, sedan: (tx: Tx) => Promise<U>, hur: 'spara' | 'angra', pool = studio): Promise<[T, U | string]> {
+async function iFoljd<T, U>(
+  forst: (tx: Tx) => Promise<T>, sedan: (tx: Tx) => Promise<U>, hur: 'spara' | 'angra', pool = studio, vantar = vantarPaRad,
+): Promise<[T, U | string]> {
   let svar: [T, U | string] | undefined;
   await medHallen(pool, forst, async (ett, slut) => {
     const andra = gor(sedan);
-    await vantarPaRad(admin);
+    await vantar(admin);
     await slut(hur);
     svar = [ett, await andra];
   });
@@ -181,4 +184,15 @@ test('två avbryter samma jobb samtidigt: båda får begart, och den första beg
   const avbryt = (nu: Date) => (tx: Tx) => begarAvbrott(tx, { jobbId: id, kontoId: SKAPARE, nu });
   assert.deepEqual(await iFoljd(avbryt(NU), avbryt(efter(NU, 60)), 'spara'), ['begart', 'begart']);
   assert.deepEqual((await radenFor(admin, id)).cancel_requested_at, NU);
+});
+
+test('en beställning samtidigt med att personen börjar raderas: person_raderas och inget sparat, men den går in om raderingen ångras', async () => {
+  const bestallA = (nr: number) => (tx: Tx) => bestall(tx, {
+    nyckel: nyttId(nr), dealerId: DEALER.medPersonA, metod: 'gor-klar', recept: { version: 1 }, notering: null, person: bevis(tx), skapadAv: SKAPARE, nu: NU,
+  });
+  const borjaRadera = (tx: Tx) => tx.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [PERSON.a]);
+  const [, svar] = await iFoljd(borjaRadera, bestallA(826), 'angra', admin, vantarPaPerson);
+  assert.equal(lyckat(svar).ny, true);
+  assert.equal((await iFoljd(borjaRadera, bestallA(827), 'spara', admin, vantarPaPerson))[1], 'person_raderas');
+  assert.deepEqual([await bestallningar(826), await bestallningar(827)], [1, 0]);
 });
