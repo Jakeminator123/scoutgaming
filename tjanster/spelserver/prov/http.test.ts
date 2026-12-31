@@ -113,9 +113,11 @@ async function server(t: TestContext, { kommando = async () => svaret(), verk, u
   return { anrop, sedda, klara, pagar, kommen: kommen.promise, lugnt, borja, skicka };
 }
 
+/** Koden står i kontraktet med just den statusen: annat litar klienten inte på. */
 function nekas({ status, text }: Provsvar, vantad: number, kod: string): void {
   const kropp = JSON.parse(text) as Record<string, unknown>;
   assert.deepEqual([status, Object.keys(kropp), kropp['kod']], [vantad, ['kod', 'begaran'], kod]);
+  assert.equal(Object.hasOwn(FELKODER, kod) ? FELKODER[kod as keyof typeof FELKODER] : undefined, vantad, `${kod} ${vantad}: koden och statusen är kontraktets`);
 }
 function osparat(huvuden: IncomingHttpHeaders): void {
   assert.deepEqual(

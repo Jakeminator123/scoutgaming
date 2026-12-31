@@ -22,11 +22,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** En ny spelares konto. Bolaget tas ur adressen, och sidan säger alltid var kontot gäller. Den som redan är inne som spelare går vidare. */
-export default oppenSida('/logga-in/registrera', async ({ sprak, sok }) => {
+export default oppenSida('/logga-in/registrera', async ({ sprak, sok, alla }) => {
   if (saknade().length > 0) return <Besked slag="stangt" sprak={sprak} />;
-  const begart = sok.get('bolag');
+  // Alla värden, aldrig sok: där är ett dubbelt bolag struket, och då hade kontot hamnat hos Scout.
+  const begarda = alla.getAll('bolag');
   const huvuden = await headers();
-  const [last, ytor] = await Promise.all([lasTillSidan(pool, begart), inloggade(huvuden)]);
+  const [last, ytor] = await Promise.all([lasTillSidan(pool, begarda), inloggade(huvuden)]);
   if (last === 'fel') return <Besked slag="stangt" sprak={sprak} />;
   const { bolag } = last;
 
@@ -56,7 +57,7 @@ export default oppenSida('/logga-in/registrera', async ({ sprak, sok }) => {
             </p>
           </div>
           <div className="w-full max-w-md lg:max-w-none">
-            <Formular sprak={sprak} bolag={begart} till={till} />
+            <Formular sprak={sprak} bolag={begarda[0] ?? null} till={till} />
           </div>
         </div>
       </Sida>

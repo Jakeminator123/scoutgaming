@@ -189,10 +189,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ffmpeg=7:6.1.1-3ubuntu5
       - run: node verktyg/bara-dokument.ts || node verktyg/prov.ts prov/klick/startat/film
 
+  # Avbilden för spelservern, byggd som värden bygger den: tjanster/spelserver/Dockerfile med repots rot som kontext.
+  # verktyg/avbild.ts bygger den, läser dess filer, startar den utan nät med --prova och sedan mot en provdatabas med
+  # TLS som grund/databas/installera.ts har installerat, och frågar /halsa tills klar är sann. Docker finns på maskinen.
+  # Alla värden är påhittade i skriptet: jobbet har inga miljövariabler och läser inga hemligheter.
+  spelserver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/bara-dokument.ts || node verktyg/avbild.ts
+
   # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid och kräver success av alla.
   slut:
     name: CI
-    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-film]
+    needs: [kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet, klick-sidan-1, klick-sidan-2, klick-film, spelserver]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

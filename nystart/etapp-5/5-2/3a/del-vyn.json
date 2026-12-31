@@ -1,0 +1,204 @@
+{
+  "filer": [
+    "spel/blackjack/klient/bordsvy.ts",
+    "spel/blackjack/klient/bordslage.ts",
+    "spel/blackjack/klient/regler.ts",
+    "spel/blackjack/klient/index.ts",
+    "spel/blackjack/klient/package.json",
+    "spel/blackjack/klient/LAS-MIG.md",
+    "spel/blackjack/klient/prov/bordsvy.test.ts",
+    "spel/blackjack/klient/prov/bordslage.test.ts",
+    "spel/blackjack/klient/prov/regler.test.ts",
+    "spel/blackjack/klient/prov/lage.ts",
+    "spel/blackjack/prov/klientens-bord.test.ts",
+    "spel/blackjack/package.json",
+    "package-lock.json"
+  ],
+  "prov": {
+    "fall": 39,
+    "grona": 39,
+    "roda": []
+  },
+  "kommandon": [
+    "npm run typer: 0",
+    "npm run lint: 0",
+    "npm run granser: 0",
+    "npm run form: 0",
+    "node verktyg/repo.ts: 0",
+    "node verktyg/prov.ts spel/blackjack/klient: 119 gröna av 119 i hela mappen, båda delarna",
+    "node --test spel/blackjack/prov/klientens-bord.test.ts: 1 grönt av 1",
+    "node --test verktyg/granser.test.ts: 39 gröna av 39. Hela npm run kontroll och övriga prov i spel/blackjack kördes inte"
+  ],
+  "signaturer": {
+    "bordsvy.ts": [
+      "type Val = Readonly<{ ruta: number | null }>",
+      "type Underlag = Readonly<{ lage: Bordslage; plan: Presentation | null }>",
+      "type Bordsfas = 'utan_plats' | 'fullt' | 'insats' | 'given' | 'min_tur' | 'annans_tur' | 'forsakring' | 'avgjord'",
+      "type Kortbild = Readonly<{ nyckel: number; kort: Kort | null }>. kort bär bara r och s",
+      "type Handbild = Readonly<{ handNr: HandNr; iTur: boolean; kort: readonly Kortbild[]; summa: string; sprucken: boolean; dubblad: boolean; insats: number; forsakring: number }>",
+      "type Rutbild = Readonly<{ ruta: number; agare: 'jag' | 'annan' | null; ledig: boolean; vald: boolean; redo: boolean; borta: boolean; insats: Insats; marker: readonly number[]; hander: readonly Handbild[] }>",
+      "type Avgjord = Readonly<{ netto: ReturnType<typeof rundansNetto>; platser: ReturnType<typeof platsutfall>; sido: ReturnType<typeof sidoutfall> }>",
+      "type Bordsbild = Readonly<{ fas: Bordsfas; rutor: readonly Rutbild[]; dealer: Readonly<{ kort: readonly Kortbild[]; summa: string }>; sekunder: number | null; saldo: number; valuta: string; sprak: Sprak; pausadTill: number | null; knappar: Knappar; avgjord: Avgjord | null }>",
+      "bordsvy(underlag: Underlag, nu: number, val: Val): Bordsbild",
+      "avgjord({ lage, plan }: Underlag, nu: number): Avgjord | null",
+      "nastaAndring({ lage, plan }: Underlag, nu: number): number | null"
+    ],
+    "bordslage.ts": [
+      "type Bordsvisning = Readonly<{ bild: Bordsbild | null; anslutning: Anslutningsstatus }>",
+      "type Bordsvaljare = { las(): Bordsvisning; lyssna(gor: () => void): () => void; valjRuta(ruta: number | null): void }",
+      "taEmot(forra: Underlag | null, ram: Lagesram): Underlag",
+      "skapaBordslage({ lokalt, tid }: { lokalt: () => number; tid: Tidtagare }): Bordsvaljare & { nyRam(ram: Lagesram): void; nyStatus(status: Anslutningsstatus): void; stoppa(): void }"
+    ],
+    "regler.ts": [
+      "behallRundan(forra: Bordslage | null, nytt: Bordslage): Bordslage. Oförändrad signatur"
+    ],
+    "index.ts": [
+      "Allt i planens avsnitt 3 utom feltext, och typerna Anslutning, Vag, Tidtagare, Knappar och Utfall. Moment, Handling och Stadium är kvar"
+    ]
+  },
+  "betydelser_for_3b": [
+    "fas utan_plats och fullt gäller bara medan insatserna är öppna. Under rundan ser den som tittar given, annans_tur och avgjord. Om det finns plats säger rutornas ledig.",
+    "vald är rutan som nästa marker hamnar på medan insatserna är öppna och spelaren är med vid bordet. Annars är det bara spelarens eget val.",
+    "insats och marker på rutan är det som lades i fönstret. Dubblingen och delningens insats står på varje hand.",
+    "När beslutstiden har gått ut men servern inte har svarat är fasen given och ingen hand är i tur."
+  ],
+  "sedda_falla": [
+    {
+      "brutet": "bordsvy.ts, liggande: syns > nu blev syns > nu + 1",
+      "foll": [
+        "varje kort och varje summa kommer på kortets tid",
+        "en hand spricker först när kortet syns",
+        "dealerns vända kort och extrakort",
+        "ett läge som redan bär dealerns alla kort",
+        "bilden ändras aldrig mellan två tider",
+        "klientens-bord"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, handerna: iTur utan turOppen",
+      "foll": [
+        "turen, sekunderna och knapparna kommer vid turnAt"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, fasen: utan raden om turOppen",
+      "foll": [
+        "turen, sekunderna och knapparna kommer vid turnAt",
+        "försäkringen frågas vid turnAt",
+        "fasen säger vad spelaren ska göra",
+        "två prov i bordslage"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, avgjord: utan raden om utfallSyns",
+      "foll": [
+        "dealerns vända kort och extrakort",
+        "ett läge som redan bär dealerns alla kort",
+        "klientens-bord"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, sprucken: utan villkoret att alla kort syns",
+      "foll": [
+        "en hand spricker först när kortet syns"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, dealerkorten: extrakorten utan sin tid",
+      "foll": [
+        "dealerns vända kort och extrakort",
+        "klientens-bord",
+        "tre prov till"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, dealerkorten: vändningen utan sin tid",
+      "foll": [
+        "ges och vänds det dolda kortet i samma plan. Inget prov föll först, så provet lades till"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, handerna: hand 1 först",
+      "foll": [
+        "sju platser där två grannar delar till fyra",
+        "klientens-bord"
+      ]
+    },
+    {
+      "brutet": "bordsvy.ts, nastaAndring: utan hela sekunder",
+      "foll": [
+        "bilden ändras aldrig mellan två tider",
+        "bordet ritas om på varje korts tid"
+      ]
+    },
+    {
+      "brutet": "bordslage.ts, ritaOm: en lyssnares fel kastas vidare",
+      "foll": [
+        "en lyssnare som aldrig svarar, kastar, svarar sent eller två gånger"
+      ]
+    },
+    {
+      "brutet": "bordslage.ts, taEmot: planen släpps när rundan behålls",
+      "foll": [
+        "taEmot behåller rundan och dess plan",
+        "klientens-bord"
+      ]
+    },
+    {
+      "brutet": "bordslage.ts, taEmot: bara en ny klient tar presentationen",
+      "foll": [
+        "klientens-bord",
+        "två prov i bordslage"
+      ]
+    },
+    {
+      "brutet": "bordslage.ts, nyRam: utan borjaOm",
+      "foll": [
+        "det senaste läget ligger kvar när anslutningen bryts"
+      ]
+    },
+    {
+      "brutet": "bordslage.ts, stallTimern: utan ritaOm",
+      "foll": [
+        "fem prov i bordslage, bland dem omritningen"
+      ]
+    },
+    {
+      "brutet": "regler.ts, behallRundan: utan dealer, som det var före leveransen",
+      "foll": [
+        "servern visar en avgjord men obetald runda som dealerns tur",
+        "taEmot behåller rundan och dess plan",
+        "klientens-bord"
+      ]
+    },
+    {
+      "brutet": "regler.ts, behallRundan: också decisions",
+      "foll": [
+        "servern visar en avgjord men obetald runda som dealerns tur",
+        "händerna är kvar när servern tar bort den betalda rundan"
+      ]
+    }
+  ],
+  "rader_i_delade_filer": [
+    "spel/blackjack/package.json, devDependencies, sist: \"@scout/spel-blackjack-klient\": \"0.0.0\"",
+    "package-lock.json, spel/blackjack, devDependencies, sist: samma rad",
+    "package-lock.json, spel/blackjack/klient: nytt devDependencies med \"@scout/visning-utseende\": \"0.0.0\"",
+    "Låsfilens rader är skrivna för hand. npm ci --dry-run --ignore-scripts godtar dem."
+  ],
+  "avvikelser": [
+    "feltext exporteras inte. Den andra delen flyttade felkodernas texter till 4a, som planen tillåter över 1 500 rader.",
+    "Dörren exporterar fem typer utöver planen: Anslutning, Vag, Tidtagare, Knappar och Utfall. Den som ritar behöver dem för att namnge det den får.",
+    "En väntan längre än 60 s delas upp. En webbläsares timer klarar 24 dygn, och en längre paus hade annars ritat om bordet i en slinga.",
+    "En lyssnare som kastar tystas utan logg, för klienten har ingen logg att skriva i.",
+    "Saldot visas som läget säger det. Det kommer i samma läge som avräkningen, och klockan är då redan förbi endAt eftersom lägets egen tid ställer den. Den rena funktionen håller alltså inte tillbaka saldot om någon anropar den med en tidigare tid."
+  ],
+  "till_hopsattningen": [
+    "Planens avsnitt 3 nämner feltext och fel, som inte finns i 3a."
+  ],
+  "till_ledaren": [
+    "avgjord har bara nettot mot den riktiga servern. Den saknar resultat per hand, sidoinsatsernas utfall och dealerns slutliga kort, också för den som ansluter efter avräkningen. Den som satt med ser händerna och dealerns kort, men inget resultat per hand. Klienten räknar aldrig ut det själv. När fälten i me.lastSettlement är inne fylls bara avgjord() på.",
+    "kanAngra: boolean i me i Bordslage, före 4a. Annars syns Ångra när det inte finns något att ångra.",
+    "behallRundan gjorde ingenting mot den riktiga servern före leveransen, för en avgjord men obetald runda har fasen dealer där. Rättat, och provat med en hel runda mot koordinatorn.",
+    "spel/blackjack och dess klient beror nu på varandra, för provets skull: bara som utvecklingsberoende åt det ena hållet. granser.json är inte ändrad."
+  ]
+}

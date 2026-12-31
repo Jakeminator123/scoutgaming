@@ -7,7 +7,7 @@ import { deterministicRandom } from '@scout/prov-fixtur/slump';
 import type { Bordslage, Valor } from '../kontrakt/lage.ts';
 import { RESULT_HOLD_MS } from '../spelbord/koordinator.ts';
 import type { Bordstillstand, Utkorgsinnehall } from '../spelbord/typer.ts';
-import { type Bordet, bordMot, korningen, nekas, SPELARE } from './bordshjalp.ts';
+import { type Bordet, bordMot, korningen, kvittotal, nekas, SPELARE } from './bordshjalp.ts';
 import {
   allt, avrakningar, type Databasbas, lagret, laggInVersion, laggSko, laggUtSpel, nyVersion, pglite, sattSpelet, START, type Utlagt,
 } from './databashjalp.ts';
@@ -370,7 +370,7 @@ test('en version med andra gränser och tider än dagens förval spelas av klock
   bord.tid += 3004;
   await bord.tomKlockan();
   const avgjord = await bord.lage();
-  assert.deepEqual([avgjord.phase, avgjord.configVersion, avgjord.me.lastSettlement], ['settled', 2, { roundId: avgjord.roundId, insats: 4400, ater: 6600 }]);
+  assert.deepEqual([avgjord.phase, avgjord.configVersion, kvittotal(avgjord.me.lastSettlement)], ['settled', 2, { roundId: avgjord.roundId, insats: 4400, ater: 6600 }]);
   assert.deepEqual([await avrakningar(bas, spel.bordId), await rundorna(bas, spel)], [[[ett, 4400, 6600]], [[2, true]]]);
   assert.equal(await saldo(bord, ett), 103_500);
   bord.tid += RESULT_HOLD_MS;

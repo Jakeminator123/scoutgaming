@@ -256,6 +256,8 @@ export type Korningshalsa = Readonly<{
   failed: boolean;
   senastLyckad: number | null;
   senasteFel: number | null;
+  /** När varvet som pågår började. null: inget varv pågår. Ett varv som aldrig blir klart syns bara här. */
+  varvSedan: number | null;
   bord: readonly Bordsfelsvy[];
   utkorg: readonly Bordsfelsvy[];
   trangsel: number;

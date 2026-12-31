@@ -1,0 +1,97 @@
+{
+  "vad": "Tre fynd i webben ur en utomstående granskning den 31 december. Granskaren läste en äldre commit, så varje fynd prövades först mot dagens main",
+  "fynd": 3,
+  "fanns_kvar_pa_main": "Alla tre. Ett tillfälligt prov utanför repot, kört före rättningen, föll på alla tre: två bolag i adressen gav Scouts rad, utan AbortSignal.timeout gjordes 0 anrop, och felsidan i bolagets lobby fick varken bolaget eller ledet",
+  "atgardade": [
+    {
+      "id": "B02",
+      "allvar": "4 av 5",
+      "fynd": "Stod bolag två gånger i registreringens adress, lika eller olika, strök sidans filter båda värdena. Sidan såg då en adress utan bolag och visade formuläret för Scout. Kontots bolag går inte att byta",
+      "hur": "lasRegistreringsbolag och lasTillSidan i app/logga-in/registrera/bolaget.ts tar nu alla värden som adressen har för bolag, och prövar dem med begartBolag ur grund/bolag: inget värde är Scout, exakt ett giltigt är det bolaget, och allt annat är ett nej som aldrig öppnar databasen. Typen är en lista, så ett ensamt värde ur sok.get går inte att skicka in. Sidan får värdena ur det nya fältet alla i Sidindata, som adress.ts bygger med allaFragor före filtret. Fältet sok är oförändrat. Ett nej visar Det går inte att skapa konto här, med knappen Till startsidan. Inga nya ord",
+      "servern": "Rutten nekade redan en dubbel fråga med 400 felformad, i grund/konton, före sitt eget arbete. Den läser nu också alla värden genom samma bolaget.ts, och öppnar databasen först när bolaget gick att läsa. Ett tomt eller felskrivet bolag svarar 404 saknas utan databas. Förut svarade den 503 när databasen saknades, och aldrig med Scout",
+      "prov": [
+        "app/logga-in/registrera/prov/bolaget.test.ts: två lika, två olika, tre, ett tomt bland två och två tomma ger null utan att databasen öppnas, ett ensamt värde ger bolaget och inget värde ger Scout",
+        "app/logga-in/registrera/prov/bolaget.test.ts: allaFragor behåller båda värdena där egnaFragor stryker dem, och sidan, rutten och sida.ts läses så att de ger alla värden",
+        "prov/rutter.test.ts: rutten utan inställningar svarar 400 felformad på fyra dubbla adresser, och 404 saknas på sex bolag som inte går att läsa. Utan bolag svarar den 503: då gäller Scout, och databasen frågas"
+      ]
+    },
+    {
+      "id": "B09",
+      "allvar": "3 av 5",
+      "fynd": "skicka i delar/skicka.ts anropade AbortSignal.timeout inne i sin try. Saknas den i webbläsaren kastades ett fel före anropet: inloggning, utloggning och registrering svarade okänt utan att något gick iväg",
+      "hur": "Tidsgränsen är skriven i skicka.ts med AbortController och setTimeout, samma 20 sekunder, och klockan släpps när svaret kom. En enda väg för alla webbläsare, så den provas alltid",
+      "vagval": "granser.json förbjuder inte lagret, men spel/blackjack släpper inte ut klient/avbryt.ts i sina exports, och webben har inget beroende dit. Reservvägen är därför skriven i webben, utan nytt beroende och utan ny rad i granser.json",
+      "prov": [
+        "delar/prov/skicka.test.ts: med AbortSignal.timeout borttagen går exakt ett anrop per åtgärd, för inloggning, utloggning och registrering, och ett svar som aldrig kommer avbryts",
+        "delar/prov/skicka.test.ts: gränsen avbryter vid 20 000 millisekunder och inte en tidigare, med skälet TimeoutError, och efter ett svar i tid ligger ingen klocka kvar"
+      ]
+    },
+    {
+      "id": "B14",
+      "allvar": "2 av 5",
+      "fynd": "Gick bolagets lobby inte att läsa fick felsidan inget bolag. Märket i huvudet, knappen Till startsidan och Logga ut ledde då till Scouts startsida",
+      "hur": "Felsidan i app/[bolag]/page.tsx ger ledet ur sin egen adress som egen. efterUtloggning i app/lobby/lobbyval.ts tar bolaget som servern läste, annars ledet, och prövar det med arBolagsslug: bara ett led med ett bolags form ger bolagets adress, annars startsidan. Ramen i lobbyskal.tsx räknar hemmet en gång, till märket i huvudet och till Logga ut, och knappen till Scouts startsida visas bara där hemmet är startsidan. Försök igen ledde redan till bolagets adress",
+      "andrad_regel": "Provet krävde förut att ramen räknar målet ur bolaget och aldrig ur sidans adress. Efter fyndet gäller också adressens eget, prövade led, och bara på sidan där bolaget inte gick att läsa",
+      "prov": [
+        "prov/lobbyval.test.ts: ett läsfel ger läget fel, och hemmet är då bolagets adress. Nitton led som inte går att pröva ger startsidan, och det som servern läste går före ledet",
+        "prov/lobbyval.test.ts: ett bolag som inte finns är Sidan finns inte, som leder till startsidan. Felsidan, ramen, knappen och märket läses så att kopplingen står kvar"
+      ]
+    }
+  ],
+  "avvisade": [],
+  "provat_att_proven_kan_falla": {
+    "hur": "Sexton tillfälliga fel, ett i taget. För varje togs en regel bort, provfilen kördes med node --test och koden sattes tillbaka. Alla sexton föll",
+    "B02": [
+      "två värden räknas som inget i bolaget.ts: bolaget.test.ts föll",
+      "sidan läser sok i stället för alla: bolaget.test.ts föll",
+      "sida.ts ger det filtrerade som alla: bolaget.test.ts föll",
+      "allaFragor behåller bara första värdet: bolaget.test.ts föll",
+      "ett bolag som inte går att läsa räknas som Scout: rutter.test.ts föll",
+      "rutten läser bara första värdet: bolaget.test.ts föll"
+    ],
+    "B09": [
+      "AbortSignal.timeout tillbaka i anropet: båda proven av tidsgränsen i skicka.test.ts föll",
+      "klockan släpps inte: skicka.test.ts föll",
+      "ingen tidsgräns alls: båda proven föll. Första gången hängde filen efter det röda provet. Provet prövar nu signalen före väntan, och vid omkörningen föll det utan att hänga",
+      "19 999 millisekunder i stället för 20 000: skicka.test.ts föll"
+    ],
+    "B14": [
+      "ledet räknas inte: lobbyval.test.ts föll",
+      "ledet prövas inte: lobbyval.test.ts föll",
+      "felsidan ger inte ledet: lobbyval.test.ts föll",
+      "ramen räknar hemmet utan ledet: lobbyval.test.ts föll",
+      "knappen till Scouts startsida visas på felsidan: lobbyval.test.ts föll",
+      "märket i huvudet leder till startsidan: lobbyval.test.ts föll"
+    ]
+  },
+  "andrade_filer": [
+    "ytor/webb/adress.ts: allaFragor",
+    "ytor/webb/sida.ts: fältet alla i Sidindata",
+    "ytor/webb/app/logga-in/registrera/bolaget.ts och page.tsx, och ytor/webb/app/api/konto/registrera/route.ts",
+    "ytor/webb/delar/skicka.ts",
+    "ytor/webb/app/lobby/lobbyval.ts och lobbyskal.tsx, ytor/webb/app/[bolag]/page.tsx: en rad, och ytor/webb/delar/spelarhuvud.tsx: märkets länk",
+    "ytor/webb/LAS-MIG.md: fyra stycken",
+    "Prov: bolaget.test.ts, rutter.test.ts, skicka.test.ts i delar och lobbyval.test.ts"
+  ],
+  "inte_rorda": "ytor/webb/miljo.ts, prov/klick och grund/ingress, som andra led ändrar",
+  "kvar_for_ledaren": [
+    "Inget klickprov är skrivet: prov/klick ändras av andra led. Ett fall i startprovet som öppnar /logga-in/registrera med bolag två gånger, och ett som läser felsidan i bolagets lobby, skulle pröva sidorna i en riktig webbläsare. I dag prövas kopplingen i sidorna genom att koden läses",
+    "ytor/studio/delar/utloggning.ts anropar AbortSignal.timeout på samma sätt som webben gjorde. Fyndet gällde ytor/webb, så studion är inte ändrad",
+    "app/[bolag]/page.tsx ändras kanske också av ledet med demospelet: en rad på felsidan är ändrad här, egen={slug}",
+    "På felsidan i bolagets lobby står fortfarande Scouts märke i huvudet, för bolagets namn gick inte att läsa. Länken leder nu till bolagets adress",
+    "app/error.tsx, sidan för ett fel som ingen sida fångar, har kvar startsidan som hem. Den körs i webbläsaren och vet inget som servern har prövat"
+  ],
+  "kontroll": {
+    "hela_kontrollen": "npm run kontroll är inte körd, och inget bygge och inga databasprov, efter ledarens avgörande. Datorn var fullt lastad",
+    "korda": [
+      { "kommando": "npm run typer", "slutkod": 0 },
+      { "kommando": "npm run lint", "slutkod": 0 },
+      { "kommando": "npm run granser", "slutkod": 0 },
+      { "kommando": "npm run form", "slutkod": 0 },
+      { "kommando": "node verktyg/repo.ts", "slutkod": 0 },
+      { "kommando": "node verktyg/prov.ts ytor/webb", "slutkod": 0, "utfall": "230 prov, 230 gröna, 0 röda, 0 överhoppade" }
+    ],
+    "ordning": "Alla sex kördes på den färdiga koden, före kvittot. npm run lint, npm run granser, npm run form och node verktyg/repo.ts kördes en gång till med kvittot på plats, med slutkod 0",
+    "inte_kort": "prov/klick, prov/databas, npm run bygg och proven i övriga mappar. CI provar dem"
+  }
+}
