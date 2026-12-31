@@ -1,6 +1,6 @@
 # Flyttlistan
 
-Var varje fil som bärs över hamnar, och i vilket steg. Skriven av [flyttkoll.mjs](../flyttkoll.mjs) ur listorna i den här mappen; ändra där och kör om. Etapper och steg står i [MALBILD.md](../MALBILD.md) avsnitt 12. Den gamla filen läses med `git show 09a3002b:<sökväg>`.
+Var varje fil som bärs över hamnar, och i vilket steg. Skriven med skript ur listor som finns i historiken. Etapper och steg står i [MALBILD.md](../MALBILD.md) avsnitt 12. Den gamla filen läses med `git show 09a3002b:<sökväg>`.
 
 
 ## Etapp 3
