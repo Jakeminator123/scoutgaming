@@ -919,6 +919,18 @@ export function skapaMinneslager(val: Minneslagerval = {}): Bordslager & { provk
         const rad = db.bord.get(bordId);
         return rad ? bordsrad(rad) : null;
       },
+      async lagesunderlag(bordId, spelarId) {
+        kravId(bordId, 'bordet');
+        if (spelarId !== null) kravId(spelarId, 'spelaren');
+        // Ett enda steg: ingen enhet sparar något förrän svaret är klart.
+        const post = db.bord.get(bordId);
+        if (!post) return null;
+        const rad = bordsrad(post);
+        const medlemmar = rad.tillstand === null ? [] : medlemmarVid(db, bordId);
+        if (spelarId === null) return { rad, medlemmar, konto: null };
+        const { tillgangligt, valuta } = kontot(db, spelarId);
+        return { rad, medlemmar, konto: { available: tillgangligt, currency: valuta, pausedUntil: db.pauser.get(spelarId) ?? null } };
+      },
       version: async (bordId, version) => versionen(bordId, version),
       oppet: async (bordId) => speletVid(bordId).oppet,
       async members(bordId, { activeOnly } = {}) {

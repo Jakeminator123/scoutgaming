@@ -85,6 +85,7 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - **Ett stängt spel** släpper insatser som är lagda men inte dragna och börjar ingen ny runda. En dragen runda spelas klart, och ingen hindras från att lämna. `join` och insatserna nekas inte här: det gör den som släpper in spelaren.
 - **Ett tomt bord i ett stängt spel** håller inte klockan vaken, men prövas varje lugnt varv så att fönstret öppnas när spelet gör det.
 - **Svaret på ett kommando** säger aldrig något om en annan spelares pengar.
+- **Läget bär insatserna, platserna och spelarens pengar ur samma ögonblick.** Allt det kommer ur `read.lagesunderlag`. Versionens regler och närvaron läses för sig efteråt.
 - **Kedjan** får bara de fält som kommandot använder, för dess rader går aldrig att ta bort.
 - **Fel under en runda** kastas ut ur enheten och försöks igen. Bara ett nej från plånboken blir `blocked`, och bara i försäkringen och när fönstret stänger.
 - **Visningen kan inte nå rundan.** Koordinatorn sparar vyn före och efter, och anropar aldrig `presentationEvents`.
