@@ -1,4 +1,5 @@
-import { Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { Lankknapp, Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { Bock } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
 import { lasKalla } from '../../../delar/las.ts';
 import { lobbylank } from '../../../delar/lobbylank.ts';
@@ -8,20 +9,35 @@ import { skyddadSida } from '../../../sida.ts';
 import { start } from '../../../texter/spelbolag/start.ts';
 import { Bolagsskal } from '../bolagsskal.tsx';
 import { Bolagsspel } from '../bolagsspel.tsx';
-import { kortet, lasRundor, lasSpelsidan, type Spelsidan } from './spelen.ts';
+import { bolagetsAdress } from '../bolagsval.ts';
+import { kortet, lasRundor, lasSpelsidan, type Spelsidan, utlagt } from './spelen.ts';
 
 export const metadata: Metadata = { title: start.rubrik };
 
 export default skyddadSida<'/spelbolag/[bolag]', Spelsidan>(
   '/spelbolag/[bolag]',
-  async ({ aktor, delar, data: { bolag, harFlera, spelen } }) => {
+  async ({ aktor, delar, sok, data: { bolag, harFlera, spelen, farSkapa } }) => {
     // Rundorna läses för sig, när sidans egen läsning är stängd. Går det inte står resten av sidan kvar.
     const rundor = spelen.length === 0
       ? null
       : await lasKalla('bolagets rundor', (tx) => medBolag('rapport.lasa', lasRundor(new Date()))(tx, aktor, { delar }));
+    const nytt = utlagt(spelen, bolag, sok.get('utlagt'));
     return (
       <Bolagsskal bolag={bolag} harFlera={harFlera} vag="/spelbolag/[bolag]">
-        <Sida rubrik={start.rubrik} ingress={spelen.some(({ publicerat }) => publicerat !== null) ? start.demo : undefined}>
+        <Sida
+          rubrik={start.rubrik}
+          ingress={spelen.some(({ publicerat }) => publicerat !== null) ? start.demo : undefined}
+          atgarder={farSkapa ? <Lankknapp href={`${bolagetsAdress(bolag.slug)}/nytt`} slag="primar">{start.nytt}</Lankknapp> : undefined}
+        >
+          {nytt ? (
+            <output className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-godkant/40 bg-godkant/10 p-3 text-base sm:px-4">
+              <span className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 wrap-anywhere">
+                <Bock aria-hidden className="mt-0.5 size-5 shrink-0 text-godkant" />
+                {start.utlagt.rad(nytt.namn)}
+              </span>
+              <Lankknapp href={nytt.href}>{start.utlagt.lank}</Lankknapp>
+            </output>
+          ) : null}
           <Sektion {...start.lobbyn}>
             <Lobbyrad adress={lobbylank(bolag)} />
           </Sektion>

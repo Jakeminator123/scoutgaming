@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Bolagetsspel } from '../../../delar/spellage.ts';
 import { start } from '../../../texter/spelbolag/start.ts';
-import { kortet, type Spelkortet } from '../[bolag]/spelen.ts';
+import { kortet, type Spelkortet, utlagt } from '../[bolag]/spelen.ts';
 
 const spel = (andrat: Partial<Bolagetsspel> = {}): Bolagetsspel => ({
   id: 'spel-1', operatorId: 'bolag-1', spel: 'blackjack', namn: 'Kvällsbordet', adress: 'kvallsbordet', valuta: 'SEK',
@@ -35,6 +35,13 @@ test('bara ett öppet spel är en länk, till sitt eget kort i bolagets lobby', 
     assert.equal(href, null, lage);
     assert.notEqual(start.lage[lage], start.lage.oppet);
   }
+});
+
+test('beskedet efter en utläggning gäller bara ett öppet spel som sidan själv har läst', () => {
+  const spelen = [spel({ id: 'spel-2', namn: 'Ett annat', adress: 'ett-annat' }), spel()];
+  assert.deepEqual(utlagt(spelen, BOLAGET, 'kvallsbordet'), { namn: 'Kvällsbordet', href: '/bolag-a?bord=kvallsbordet' });
+  for (const adress of [null, '', 'finns-inte', 'Kvällsbordet']) assert.equal(utlagt(spelen, BOLAGET, adress), null, String(adress));
+  assert.equal(utlagt([spel({ lage: 'paused', pausadAv: 'scout' })], BOLAGET, 'kvallsbordet'), null);
 });
 
 test('gräns, språk och dag kommer ur det som är publicerat, och utan det visas inget påhittat', () => {

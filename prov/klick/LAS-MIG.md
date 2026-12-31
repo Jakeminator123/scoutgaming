@@ -13,7 +13,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 | Flagga | Gör |
 |---|---|
-| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Utan den är lobbyn tom |
+| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Ger också Provbolaget tre scener att välja i *Nytt spel*. Utan den är lobbyn tom |
 | `--utan-bygge` | Startar det som redan är byggt |
 | `--filer <mapp>` | Visar bordets riktiga fil i studion, `bord.glb` i mappen. Utan den visas provbordet |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
@@ -328,6 +328,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar och fält som provet räknar upp. Får en sida en knapp eller ett fält till: lägg till det i listan, och pröva den.
+- **Nytt spel** prövas med `startat/sidan/nytt-spel.ts`, i ett fall under tio sekunder som ligger efter bolagets team: med bara tangentbordet från *Era spel* till *Publicera*, och sedan beskedet, kortet hos bolaget och kortet i lobbyn. Provbolaget har ett spel mer efteråt.
 - **Rutterna som ändrar ett bolag** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
 - **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i fem fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Medspelarens runda går på riktig klocka, omkring 15 sekunder. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer. En åskådare tar plats mitt i rundan med tangentbordet, och pekar efteråt på samma punkt gång på gång (`sammaPunkt`) i 1280 och 390 punkter: markerna får inte flytta sig, och ett tryck för mycket på *Ångra* får inte träffa något.
@@ -378,6 +379,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/portkrock.ts` | Ett annat program som tar spelserverns port mitt i starten. Bara till proven |
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
+| `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -396,6 +398,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/handen.ts` | Hjälpen till provet av en hel hand: tryck och tangenter, nätet som bryts, måtten, när utfallet syns och det som är sparat |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
+| `startat/sidan/nytt-spel.ts` | Stegen i *Nytt spel*: valen som följer dealern, ett tomt namn, frågan om osparat, och beskedet och kortet efteråt |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |

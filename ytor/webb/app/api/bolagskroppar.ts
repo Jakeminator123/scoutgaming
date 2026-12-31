@@ -1,5 +1,7 @@
 // Kropparna till rutterna som ändrar ett bolag. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+import { type Gransniva, ROOM_LIMIT_PRESETS, type Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { arNyAdress } from '../chef/bolag/nytt/adress.ts';
+import type { NyttSpel } from '../spelbolag/publicera.ts';
 
 type Roll = 'admin' | 'member';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -11,6 +13,11 @@ const arJaNej = (varde: unknown): varde is boolean => typeof varde === 'boolean'
 const arSedd = (varde: unknown): varde is number | null => varde === null || (Number.isSafeInteger(varde) && Number(varde) >= 0);
 const arRoll = (varde: unknown): varde is Roll => varde === 'admin' || varde === 'member';
 const arRevision = (varde: unknown): varde is number => Number.isSafeInteger(varde) && Number(varde) > 0;
+/** null är scenens egen. */
+const arVal = (varde: unknown): varde is string | null => varde === null || arId(varde);
+const arSprak = (varde: unknown): varde is Sprak => varde === 'sv' || varde === 'en';
+// Bara egna nycklar räknas, så constructor är ingen nivå.
+const arNiva = (varde: unknown): varde is Gransniva => arText(varde) && Object.hasOwn(ROOM_LIMIT_PRESETS, varde);
 const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
 
 /** Ett prov per fält. Ett fält för mycket är ett nej: annars hade en roll från bolaget försvunnit utan att det syntes. */
@@ -35,4 +42,9 @@ export const lasChefsinbjudan = kropp<{ epost: string; roll: Roll; igen: number 
 /** revision är medlemmens, så som sidan visade den. */
 export const lasMedlemsandring = kropp<{ konto: string; revision: number; lage: 'active' | 'suspended' }>({
   konto: arId, revision: arRevision, lage: arLage,
+});
+
+/** Namnet prövas av grund/publicering. grans är nivåns nyckel: ett belopp eller en valuta har inget fält här. */
+export const lasNyttSpel = kropp<NyttSpel>({
+  nyckel: arId, namn: arText, sprak: arSprak, grans: arNiva, scen: arId, version: arRevision, bakgrund: arVal, bord: arVal,
 });
