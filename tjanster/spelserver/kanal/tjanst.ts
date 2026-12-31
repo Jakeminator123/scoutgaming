@@ -37,6 +37,12 @@ const DELAR: Kanaldelar = {
   tak: {}, tider: {},
 };
 
+/**
+ * Ett varv som har pågått så här länge räknas som hängt. Ett friskt varv tar millisekunder, och väntar det på ett lås ger
+ * databasen upp efter 5 s. Poolen bryter en fråga utan svar först efter 18 s, och till dess har varvet varken lyckats eller fallit.
+ */
+const LANGSTA_VARV_MS = 10_000;
+
 /** Kommandot som koden står i, och om det är sparat. */
 const kommandot = new AsyncLocalStorage<{ sparat: boolean }>();
 
@@ -193,10 +199,12 @@ export function skapaKanaltjanst(
   // Antagningen och hälsan --------------------------------------------------------------------------------------------------
 
   function klar(): boolean {
-    const { lage: korningens, failed } = korning.halsa();
-    return lage === 'igang' && korningens === 'running' && !failed;
+    const { lage: korningens, failed, varvSedan } = korning.halsa();
+    if (lage !== 'igang' || korningens !== 'running' || failed) return false;
+    // Ett varv som väntar på databasen har inte fallit än. Under tiden avräknas ingen runda, så inga insatser tas emot.
+    return varvSedan === null || klocka.nu() - varvSedan < LANGSTA_VARV_MS;
   }
-  /** Stängd före start, under stopp, och när klockan har fallit tills ett varv har lyckats. Då är inget gjort. */
+  /** Stängd före start, under stopp, och när klockan har fallit eller hänger, tills ett varv har lyckats. Då är inget gjort. */
   function kravOppet(): void {
     if (!klar()) throw new BordskorningsFel('inte_igang');
   }

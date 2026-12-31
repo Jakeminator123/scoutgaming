@@ -70,7 +70,7 @@ function ram(slag: number, text = ''): Buffer {
   const langd = inne.length < 126 ? [0x80 | inne.length] : [0x80 | 126, inne.length >> 8, inne.length & 0xff];
   return Buffer.concat([Buffer.from([0x80 | slag, ...langd, 0, 0, 0, 0]), inne]);
 }
-const [TEXT, PING] = [0x1, 0x9];
+const [TEXT, PING, PONG] = [0x1, 0x9, 0xa];
 const pingar = (antal: number): Buffer => Buffer.concat(Array.from({ length: antal }, () => ram(PING)));
 
 type Svar = { status: number; rawHeaders: string[]; ramar: (readonly [slag: string, ...unknown[]])[] };
@@ -411,6 +411,30 @@ test('taken gäller utan egna värden: 2 s, 128 i kö, 128 öppna och 8 per kont
   assert.deepEqual([oppna[1]!.svar.ramar, ny.svar.ramar], [[['ping', '']], [['ping', '']]]);
 });
 
+test('den som inte svarar på serverns ping stängs vid nästa och lämnar sin plats, och den som svarar är kvar', async (t) => {
+  const tid = latsadTid(t);
+  const stangda: WebSocket[] = [];
+  const h = rigg(t, { klocka: tid, koppla: (ws) => ws.on('close', () => stangda.push(ws)) }, { oppna: 2, nadMs: 1_000 });
+  const [tyst, svarar] = [await h.inne(), await h.inne()];
+  tid.stega(25_000);
+  await varv();
+  assert.deepEqual([tyst.svar.ramar, svarar.svar.ramar], [[['ping', '']], [['ping', '']]]);
+  svarar.push(ram(PONG));
+  await varv();
+  tid.stega(25_000);
+  await varv();
+  // Den tysta har inte svarat på en hel period. Förbindelsen kan vara borta utan att ha stängts.
+  assert.deepEqual([tyst.svar.ramar, svarar.svar.ramar], [[['ping', ''], ['stängd', 1011, 'otillganglig']], [['ping', ''], ['ping', '']]]);
+  // Platsen är ledig genast. Bordet får veta det när förbindelsen bryts, och det är där närvaron slutar skrivas.
+  const ny = await h.inne();
+  assert.deepEqual([ny.svar.ramar, tyst.destroyed, stangda.length], [[], false, 0]);
+  tid.stega(1_000);
+  await varv();
+  assert.deepEqual([tyst.destroyed, stangda.length, svarar.destroyed], [true, 1, false]);
+  assert.equal(stangda[0], h.kopplade[0]!.ws);
+  assert.deepEqual(serverns(stangda[0]!), { kod: 1011, skal: 'otillganglig', orsak: 'ping_utan_svar' });
+});
+
 test('bara den som är inne tar en plats: inte en nekad, och inte en som stängs utan att motparten svarar', async (t) => {
   // Den låtsade tiden står still, så ingen förbindelse bryts av nåden.
   latsadTid(t);
@@ -663,7 +687,9 @@ test('272: en riktig anslutning når bordet, falska uppgifter nekas, ett meddela
   const { headers } = en.svar!;
   assert.deepEqual([headers['sec-websocket-extensions'], headers['sec-websocket-protocol']], [undefined, undefined]);
   en.ws.send(Buffer.from('{"op":"bet"}'), { binary: false }, () => {});
-  assert.deepEqual([await en.slut, antal.las, kanal.antal], [[1008, 'nekad'], 1, 0]);
+  assert.deepEqual([await en.slut, antal.las], [[1008, 'nekad'], 1]);
+  // Bordet släpps när serverns egen sida har stängt, och det kan vara efter webbläsarens.
+  await tills(() => kanal.antal === 0, 'bordet släpptes');
 
   await h.slack();
   const [fel] = await once(net.connect(h.port, '127.0.0.1'), 'error').catch((ett: unknown) => [ett]) as [NodeJS.ErrnoException];

@@ -14,6 +14,16 @@ import { provaDatabasadressen, provaDatabasen, provaServern, startorsak } from '
 
 const SIGNALER = ['SIGTERM', 'SIGINT'] as const;
 
+/**
+ * Så länge väntar poolen på svaret till en fråga. Serverns egna gränser är 15 s för en sats och 5 s för ett lås, och de
+ * gäller också i bordens transaktioner och i väntan på det globala låset. Den här är längre, så att en frisk men långsam
+ * fråga aldrig bryts härifrån. Utan den väntar klockans varv för alltid när svaret försvinner på vägen.
+ * En transaktion utan svar tar två väntningar, satsen och dess ROLLBACK. Båda ryms i körningens tid vid stopp.
+ */
+export const LANGSTA_SVAR_MS = 18_000;
+/** Poolen som processen kör med. */
+export const oppnaPool = (adress: string): Databaspool => skapaPool({ adress, namn: 'spelserver', svarMs: LANGSTA_SVAR_MS });
+
 /** Det som ett prov av processen byter ut. */
 export type Processdelar = Readonly<{
   skapaPool: (adress: string) => Databaspool;
@@ -24,7 +34,7 @@ export type Processdelar = Readonly<{
   tider: Partial<Stangningstider>;
 }>;
 const RIKTIGA: Processdelar = {
-  skapaPool: (adress) => skapaPool({ adress, namn: 'spelserver' }), provaDatabasen, raknaKarnsumma, skapaSpelserver, provaServern,
+  skapaPool: oppnaPool, provaDatabasen, raknaKarnsumma, skapaSpelserver, provaServern,
   tider: {},
 };
 

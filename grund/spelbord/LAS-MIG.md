@@ -55,6 +55,8 @@ Körningen skiljer på driftfel, trängsel, bordsfel och utkorgsfel. Ett bord so
 
 - **`vidFel` bär felet i `fel`:** bordets första under varvet. Det kan ha text ur databasen. Den som tar emot larmet loggar kod och bord, och skickar aldrig feltexten till en klient. Hälsan bär aldrig någon feltext.
 - **Ett `PubliceringsFel` med koden `lagring` och utan orsak är ett driftfel.** Drivrutinen hade då ingen kod, och det betyder att anslutningen är borta.
+- **Ett svar som aldrig kommer är ett driftfel.** När poolens `svarMs` går ut kastar drivrutinen `Query read timeout`, utan kod. Det säger inget om bordet, och spärrar det aldrig.
+- **Ett varv som hänger syns i `halsa().varvSedan`:** tiden då varvet som pågår började, annars `null`. `failed` blir sant först när varvet har fallit. Den som frågar avgör hur länge ett varv får pågå.
 
 ## Reglerna
 

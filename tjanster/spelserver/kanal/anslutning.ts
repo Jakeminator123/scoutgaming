@@ -24,7 +24,7 @@ export type Anslutningstak = Readonly<{
   /** 10 ping in på pingfonsterMs, 10 000. Sedan 1008. */
   pingIn: number;
   pingfonsterMs: number;
-  /** 25 000 mellan två ping ut. */
+  /** 25 000 mellan två ping ut. Den som inte har svarat när nästa ska gå stängs med 1011. */
   pingUtMs: number;
   /** 1 000 från en stängning tills förbindelsen bryts. */
   nadMs: number;
@@ -112,8 +112,19 @@ export function skapaAnslutning(
     const varde = namn.get(begaran);
     if (varde !== undefined) rader.push(`${ANSLUTNINGSHUVUD}: ${varde}`);
   });
+  /** De som har fått en ping och inte svarat än. */
+  const utanSvar = new WeakSet<WebSocket>();
   const pingar = setInterval(() => {
-    for (const ws of anslutningar.keys()) if (ws.readyState === WebSocket.OPEN) ws.ping();
+    for (const ws of anslutningar.keys()) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      // Inget svar på en hel period: förbindelsen är borta utan att ha stängts. Den ska varken hålla en plats eller en närvaro.
+      if (utanSvar.has(ws)) {
+        stangMed(ws, avbrott(1011, 'ping_utan_svar'));
+        continue;
+      }
+      utanSvar.add(ws);
+      ws.ping();
+    }
   }, pingUtMs);
   pingar.unref();
 
@@ -151,6 +162,7 @@ export function skapaAnslutning(
     server.handleUpgrade(begaran, uttag, borjan, (ws) => {
       anslutningar.set(ws, null);
       ws.on('close', () => anslutningar.delete(ws));
+      ws.on('pong', () => utanSvar.delete(ws));
       // Utan en lyssnare fäller ett fel hela processen. Vid en trasig ram har ws redan stängt med sin egen kod.
       ws.on('error', () => stangMed(ws, avbrott(1011, 'anslutningsfel')));
       if ('skal' in utfall) {

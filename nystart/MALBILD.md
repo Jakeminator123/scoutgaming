@@ -566,12 +566,12 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 **Jakobs beslut**
 - Scoutgaming är huvudplattformen; casino och games är källor. Allt arbete går till `main`.
 - Inloggningen väljer chef eller utvecklare. Studion bygger en dealer i fem steg. Bolaget har en enklare yta, där det loggar in och publicerar ett spel för sina spelare.
-- UX kommer från scoutgaming och utseendet från casino. TypeScript är standard.
+- Kopplingsschemat kommer från scoutgaming (databaser, mejl och tjänsternas kopplingar) och utseendet från casino. Navigeringen för den som är inloggad ritas nytt och efterliknar inte gamla admin (Jakob 31 december). TypeScript är standard.
 - Tal och AI-dealer är inte med, och scoutgamings gamla filmkedja raderas. Filmklipp kommer tillbaka på casinos sätt, i scenytan (se sista punkten). Solobordet raderas och delat bord är enda flödet. Blackjack byggs först.
-- En speltyp per mapp och ett innehållsslag per mapp, alla med samma inre form.
+- En speltyp per mapp och ett innehållsslag per mapp, alla med samma inre form. Trettonkort och sten, sax, påse tas in som `spel/tretton` och `spel/sten` efter första handen (Jakob 31 december).
 - Nästan alla prov och hela CI görs om. Alla regler skrivs om från grunden.
 - Rörelsestandarden är nivåerna. Den är neutral till namnet, och fler standarder kan komma.
-- Ny, tom databas. Neon och Blob är tömda. Inga arbetskopior i projektmappen.
+- Ny, tom databas. Neon och Blob är tömda. Helt nya resurser för databas, lagring och spelserver får skapas i stället för de gamla, och ledaren säger till före (Jakob 31 december). Inga arbetskopior i projektmappen.
 - Scouts spelare får spela vid andra bolags bord.
 - Bara Jakob ändrar `main` i nuläget.
 - Games tas ur kopian på D:. Det Jakob förbättrar i games efter den läggs in senare. *Ändrat 29 december sen natt: han pekade på games för den bästa logiken om klippen, och koden läses nu ur en ny fryst kopia på `4819a13`. `material/` läses ur kopian på D:.*
