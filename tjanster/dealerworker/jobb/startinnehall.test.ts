@@ -18,6 +18,8 @@ import { STARTSCEN } from '@scout/innehall-scener/startscen';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import sharp from 'sharp';
+import { DEALERN, RIGG } from './startinnehall/dealern.ts';
+import { DOCKSCENER } from './startinnehall/dockscener.ts';
 import { fastId, type Startslag } from './startinnehall/id.ts';
 import { laggInIDatabasen, laggInStartinnehall } from './startinnehall.ts';
 
@@ -41,6 +43,8 @@ const LITET = await provrum('prov-litet', 'Lilla provrummet', 'png', 64, '#99333
 const TREDJE = await provrum('prov-tredje', 'Tredje provrummet', 'webp', 2048, '#339933');
 const ALLA = [STORT, LITET, TREDJE];
 const UTAN = UTAN_BILD.map(({ namn, skal }) => `${namn}: saknas, ${skal}`);
+/** Provet har varken de tre rummen eller dockan, så scenerna med dockan låses aldrig här. */
+const VANTAR = DOCKSCENER.map(({ namn }) => `Scenen ${namn}: väntar, rummet är inte inlagt`);
 
 async function tillfallig(t: TestContext): Promise<string> {
   const mapp = await mkdtemp(join(tmpdir(), 'scout-start-'));
@@ -59,16 +63,16 @@ async function start(t: TestContext, bilderna: readonly Provrum[] = ALLA) {
   const studio = som('studio');
   const kor = (andrat: { bilder?: string | null; rum?: readonly Rum[]; skapadAv?: string } = {}) =>
     laggInStartinnehall({ pool: studio, klient: skapaLokalKlient(filer), bilder, skapadAv: ID.konton.scout, rum: ALLA.map(({ rum }) => rum), ...andrat });
-  /** Raderna om rummen, utan de fasta sakerna först och rummen utan bild sist. */
-  const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 1, -UTAN.length);
+  /** Raderna om rummen, utan de fasta sakerna först, och rummen utan bild och scenerna sist. */
+  const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 2 + 1, -(UTAN.length + VANTAR.length));
   return { pool, mapp, bilder, filer, laggBild, kor, rummen };
 }
 
 /** Varje rad i studion som startinnehållet kan röra, och varje fil med sitt avtryck. */
-async function allt(pool: Databaspool, filer: string): Promise<unknown> {
-  const rader: Record<string, unknown> = {};
-  for (const tabell of ['assets', 'table_designs', 'table_props', 'backgrounds', 'scenes', 'scene_versions']) {
-    rader[tabell] = (await pool.query(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows;
+async function allt(pool: Databaspool, filer: string): Promise<{ rader: Record<string, { rad: unknown }[]>; avtryck: string[][] }> {
+  const rader: Record<string, { rad: unknown }[]> = {};
+  for (const tabell of ['assets', 'table_designs', 'table_props', 'backgrounds', 'rigs', 'dealers', 'scenes', 'scene_versions']) {
+    rader[tabell] = (await pool.query<{ rad: unknown }>(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows;
   }
   const poster = await readdir(filer, { recursive: true, withFileTypes: true }).catch(() => []);
   const sokvagar = poster.filter((post) => post.isFile()).map((post) => join(post.parentPath, post.name)).sort();
@@ -87,7 +91,7 @@ const bakgrunden = async (pool: Databaspool, { rum }: Provrum) => {
 
 test('id:na är fasta uuid som skiljer på slag och namn', () => {
   assert.equal(fastId('bord', 'grafit'), '795050ef-9b47-8baf-8845-5fcdb1302ef4');
-  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild'];
+  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild', 'rigg', 'riggfil', 'dealer', 'scen', 'schema'];
   const alla = [...RUMMEN.map(({ id }) => id), 'gron', 'studio', 'sko', 'slask'].flatMap((namn) => slag.map((ett) => fastId(ett, namn)));
   assert.equal(new Set(alla).size, alla.length);
   for (const id of alla) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -98,8 +102,8 @@ test('allt läggs in en gång, och en körning till ändrar ingenting', async (t
   const forst = await kor();
   assert.deepEqual(forst, [
     ...BORDEN.map(({ namn }) => `Bordet ${namn}: inlagt`), 'Skon: inlagd', 'Slasken: inlagd',
-    ...FASTA.map(({ namn }) => `Bakgrunden ${namn}: inlagd`), `Scenen ${STARTSCEN.namn}: inlagd`,
-    ...ALLA.map(({ rum }) => `${rum.namn}: inlagd`), ...UTAN,
+    ...FASTA.map(({ namn }) => `Bakgrunden ${namn}: inlagd`), 'Riggen: inlagd', 'Standarddealern: inlagd', `Scenen ${STARTSCEN.namn}: inlagd`,
+    ...ALLA.map(({ rum }) => `${rum.namn}: inlagd`), ...UTAN, ...VANTAR,
   ]);
 
   const stort = (await bakgrunden(pool, STORT))!;
@@ -109,10 +113,33 @@ test('allt läggs in en gång, och en körning till ändrar ingenting', async (t
   for (const litet of [LITET, TREDJE]) assert.equal((await bakgrunden(pool, litet))!.telefon, null, 'inte större än telefonens');
 
   const fore = await allt(pool, filer);
-  assert.deepEqual(await kor(), forst.map((rad) => (UTAN.includes(rad) ? rad : rad.replace(/: .*/, ': fanns redan'))));
+  assert.deepEqual(await kor(), forst.map((rad) => ([...UTAN, ...VANTAR].includes(rad) ? rad : rad.replace(/: .*/, ': fanns redan'))));
   // Bilderna behövs inte när allt redan är inne.
   assert.deepEqual(await kor({ bilder: null }), await kor());
   assert.deepEqual(await allt(pool, filer), fore);
+});
+
+test('en databas som redan har allt utom riggen och dealern får exakt tre rader till, scenerna som väntar ger ingen, och de som finns står orörda', async (t) => {
+  const { pool, filer, kor } = await start(t);
+  await kor();
+  // Som databasen såg ut innan riggen och dealern hörde till startinnehållet. Riggens rad är fast, så provet stänger av spärren.
+  await pool.query('ALTER TABLE studio.rigs DISABLE TRIGGER USER');
+  for (const [tabell, id] of [['dealers', DEALERN.id], ['rigs', RIGG.id], ['assets', RIGG.filId]]) {
+    assert.equal((await pool.query(`DELETE FROM studio.${tabell} WHERE id = $1`, [id])).rowCount, 1, tabell);
+  }
+  await pool.query('ALTER TABLE studio.rigs ENABLE TRIGGER USER');
+
+  const fore = await allt(pool, filer);
+  const nya = (await kor()).filter((rad) => rad.endsWith(': inlagd') || rad.endsWith(': inlagt'));
+  assert.deepEqual(nya, ['Riggen: inlagd', 'Standarddealern: inlagd']);
+  const efter = await allt(pool, filer);
+  assert.deepEqual(efter.avtryck, fore.avtryck, 'ingen fil är skriven');
+  for (const [tabell, rader] of Object.entries(efter.rader)) {
+    const gamla = new Set(fore.rader[tabell]!.map(({ rad }) => JSON.stringify(rad)));
+    const till = rader.filter(({ rad }) => !gamla.has(JSON.stringify(rad)));
+    assert.equal(till.length, ['assets', 'rigs', 'dealers'].includes(tabell) ? 1 : 0, tabell);
+    assert.equal(rader.length, gamla.size + till.length, tabell);
+  }
 });
 
 test('utan mapp eller med en mapp som inte finns läggs resten in', async (t) => {
@@ -162,8 +189,8 @@ test('en fil som är borta eller trasig skrivs på nytt, och en fil utan rad anv
   await cp(filer, ny.filer, { recursive: true });
   await writeFile(join(ny.filer, 'public', telefon!), 'halv');
   assert.deepEqual(await ny.rummen(), ALLA.map(({ rum }) => `${rum.namn}: inlagd`));
-  const [gamla, nya] = [await allt(pool, filer), await allt(ny.pool, ny.filer)] as { avtryck: string[][] }[];
-  assert.deepEqual(nya!.avtryck.map(([, summa]) => summa), gamla!.avtryck.map(([, summa]) => summa));
+  const [gamla, nya] = [await allt(pool, filer), await allt(ny.pool, ny.filer)];
+  assert.deepEqual(nya.avtryck.map(([, summa]) => summa), gamla.avtryck.map(([, summa]) => summa));
   assert.notEqual(mapp, ny.mapp);
 });
 
@@ -355,7 +382,7 @@ test('en databas som redan finns: svarar den ett annat namn, en annan inloggning
   assert.deepEqual(await allt(pool, utanFiler), fore);
 });
 
-test('en databas som redan finns får borden, bakgrunderna och startscenen men inga rum, och en körning till ändrar inget', async (t) => {
+test('en databas som redan finns får borden, bakgrunderna, riggen, dealern och startscenen men inga rum, och en körning till ändrar inget', async (t) => {
   const { databas, mapp, miljo } = await riktig(t);
   const { vard, databas: namn } = provaAdress(miljo.SCOUT_STUDIO_ADRESS);
   // Mappen med bilder i miljön läses inte här.
@@ -365,7 +392,8 @@ test('en databas som redan finns får borden, bakgrunderna och startscenen men i
     provaScen(await lasScenunderlag(tx, STARTSCEN.sceneId, STARTSCEN.version, null), {
       handlingar: [], tider: { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 },
     }));
-  const filerna = async () => (await databas.admin.query('SELECT id FROM studio.assets ORDER BY id')).rows;
+  /** Alla filer utom riggens, som ligger i repot. */
+  const filerna = async () => (await databas.admin.query('SELECT id FROM studio.assets WHERE id <> $1 ORDER BY id', [RIGG.filId])).rows;
   const [fore, filerFore] = [await allt(databas.admin, mapp), await filerna()];
 
   const okant = kor('00000000-0000-4000-8000-0000000000ff');
@@ -376,14 +404,22 @@ test('en databas som redan finns får borden, bakgrunderna och startscenen men i
   const rader = (inlagt: string, inlagd: string) => [
     `Mål: värd ${vard}, databas ${namn}, roll studio`,
     ...BORDEN.map((bord) => `Bordet ${bord.namn}: ${inlagt}`), `Skon: ${inlagd}`, `Slasken: ${inlagd}`,
-    ...FASTA.map((bakgrund) => `Bakgrunden ${bakgrund.namn}: ${inlagd}`), `Scenen ${STARTSCEN.namn}: ${inlagd}`,
+    ...FASTA.map((bakgrund) => `Bakgrunden ${bakgrund.namn}: ${inlagd}`), `Riggen: ${inlagd}`, `Standarddealern: ${inlagd}`,
+    `Scenen ${STARTSCEN.namn}: ${inlagd}`, ...VANTAR,
   ];
   const forst = kor(ID.konton.scout);
   assert.deepEqual([forst.kod, forst.ut.trim().split(/\r?\n/)], [0, rader('inlagt', 'inlagd')]);
   const { godkand, brister } = await scenen();
   assert.deepEqual([godkand, brister], [true, []]);
-  assert.deepEqual(await filerna(), filerFore, 'ingen fil är registrerad');
+  assert.deepEqual(await filerna(), filerFore, 'ingen annan fil är registrerad');
+  const { rows: riggfilen } = await databas.admin.query('SELECT kind, store FROM studio.assets WHERE id = $1', [RIGG.filId]);
+  assert.deepEqual(riggfilen, [{ kind: 'rigg', store: 'repo' }]);
   assert.deepEqual(await readdir(mapp), ['ca.crt'], 'ingen fil är skriven');
+  // Scenerna med dockan väntar, så bara startscenen är ny.
+  const nyaScener = (await databas.admin.query('SELECT id FROM studio.scenes WHERE id <> ALL ($1::uuid[])', [Object.values(ID.scener)])).rows;
+  assert.deepEqual(nyaScener, [{ id: STARTSCEN.sceneId }]);
+  const nyaVersioner = (await databas.admin.query('SELECT scene_id FROM studio.scene_versions WHERE scene_id <> ALL ($1::uuid[])', [Object.values(ID.scener)])).rows;
+  assert.deepEqual(nyaVersioner, [{ scene_id: STARTSCEN.sceneId }]);
 
   const efter = await allt(databas.admin, mapp);
   const igen = kor(ID.konton.scout);

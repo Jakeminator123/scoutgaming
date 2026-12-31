@@ -4,7 +4,9 @@
 import type { Scenprov, Tider } from '@scout/grund-publicering';
 import { filadress, provaBakgrundsvisning } from '@scout/innehall-bakgrunder/kontroll';
 import { arPost, id, provaBord, provaPost, provaTillbehor, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
-import type { Dealerslag, Scenunderlag } from './format.ts';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { saknas } from '@scout/innehall-rorelsescheman/kontroll';
+import type { Dealerslag, Dockrorelse, Scenunderlag } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
 const HOGSTA_VERSION = 2_147_483_647;
@@ -64,32 +66,88 @@ export function provaBordsscen(v: unknown): readonly string[] {
   ];
 }
 
-/** En docka och en film går att visa, men täckningen i deras rörelser och klipp prövas inte än. Därför nekas de. */
-const INTE_AN: Readonly<Record<Dealerslag, readonly string[]>> = {
-  docka: ['En scen med en docka går inte att lägga ut än.'],
-  film: ['En scen med en filmad dealer går inte att lägga ut än.'],
-  stillbild: [],
+/** `en` när det är en rörelse, annars `flera`, där % är antalet. Tomt när det inte är någon. */
+const rorelsebrist = (antal: number, en: string, flera: string): readonly string[] =>
+  antal === 0 ? [] : [antal === 1 ? en : flera.replace('%', String(antal))];
+
+/** Dockan ska vara godkänd, och allt som kan spelas ska vara bakat och nå spelaren. Saknas uppgifterna om dockan nekas den. */
+function dockbrister({ docka }: Scenunderlag): readonly string[] {
+  const rorelser = docka?.rorelser ?? [];
+  const antal = (lage: Dockrorelse['lage']): number => rorelser.filter((rorelse) => rorelse.lage === lage).length;
+  return [
+    ...(docka?.godkand === true ? [] : ['Dockan är inte godkänd.']),
+    ...(rorelser.length > 0 ? [] : ['Dockan har inga rörelser.']),
+    ...rorelsebrist(antal('obakad'), 'En rörelse är inte gjord för dockan än.', '% rörelser är inte gjorda för dockan än.'),
+    ...rorelsebrist(antal('borta'), 'Filen till en rörelse är borta.', 'Filerna till % rörelser är borta.'),
+    ...rorelsebrist(
+      antal('privat'), 'Filen till en rörelse ligger inte där spelaren kan hämta den.',
+      'Filerna till % rörelser ligger inte där spelaren kan hämta dem.',
+    ),
+  ];
+}
+
+/** Det som gäller dealerns slag. En film går att visa, men täckningen i klippen prövas inte än, så den nekas alltid. */
+const DEALERBRISTER: Readonly<Record<Dealerslag, (underlag: Scenunderlag) => readonly string[]>> = {
+  docka: dockbrister,
+  film: () => ['En scen med en filmad dealer går inte att lägga ut än.'],
+  stillbild: () => [],
 };
 
-/** Allt som hindrar att scenen läggs ut. En tom lista betyder att den är klar. */
-export function scenbrister({ slag, scen, raderade, privata }: Scenunderlag): readonly string[] {
+/**
+ * Det som är fel i själva versionen. En tom lista betyder att den är hel. Den som låser en scen prövar den så här, också en
+ * version som inte är den senaste.
+ */
+export function scenbrister(underlag: Scenunderlag): readonly string[] {
   return [
-    ...INTE_AN[slag],
-    ...raderade.map((del) => `Filen till ${del} är borta.`),
-    ...privata.map((del) => `Filen till ${del} ligger inte där spelaren kan hämta den.`),
-    ...provaBordsscen(scen),
+    ...DEALERBRISTER[underlag.slag](underlag),
+    ...underlag.raderade.map((del) => `Filen till ${del} är borta.`),
+    ...underlag.privata.map((del) => `Filen till ${del} ligger inte där spelaren kan hämta den.`),
+    ...provaBordsscen(underlag.scen),
   ];
+}
+
+/** Uppgiften i ord, till exempel "ge kort 5 till plats 2". Hand 1 sägs inte: den har varje plats. */
+function iOrd({ handling, mal: { plats, hand = 1, kort, riktning } }: Uppgift): string {
+  const vad = handling.replaceAll('-', ' ');
+  const handen = hand > 1 ? [`hand ${hand}`] : [];
+  if (handling === 'ge-kort' && kort) return [`${vad} ${kort} till ${plats ? `plats ${plats}` : 'dealern'}`, ...handen].join(', ');
+  return [vad, ...(plats ? [`plats ${plats}`] : []), ...handen, ...(kort ? [`kort ${kort}`] : []), ...(riktning ? [riktning] : [])].join(', ');
+}
+
+/**
+ * Luckorna i det som dockan kan spela, en mening per handling. Handlingen prövas mot varje plats och kort som den har i
+ * underlagets uppgifter. Har den inga räcker en rörelse med namnet.
+ */
+function tackningsbrister(docka: Scenunderlag['docka'], handlingar: readonly string[]): readonly string[] {
+  const klara = docka?.rorelser.filter(({ lage }) => lage === 'klar') ?? [];
+  return [...new Set(handlingar)].flatMap((handling) => {
+    const ska = docka?.uppgifter.filter((uppgift) => uppgift.handling === handling) ?? [];
+    if (ska.length === 0) return klara.some((rorelse) => rorelse.handling === handling) ? [] : [`Dockan saknar en rörelse: ${iOrd({ handling, mal: {} })}.`];
+    const [forst, ...fler] = saknas(klara, ska);
+    if (!forst) return [];
+    return [fler.length === 0 ? `Dockan saknar en rörelse: ${iOrd(forst)}.` : `Dockan saknar ${fler.length + 1} rörelser: ${iOrd(forst)}, och ${fler.length} till.`];
+  });
 }
 
 /**
  * Får scenen läggas ut? Svaret är beviset som publiceraVersion tar, och bristerna. Slaget och formerna kommer ur underlaget,
- * aldrig ur en begäran. `krav` gäller dealerns rörelser. En stillbild har inga, så där läses det inte.
+ * aldrig ur en begäran. En version som har fått en nyare nekas, så att den som väntade på dealerns lås väljer om.
+ *
+ * `krav.handlingar` är det som dockan måste kunna, till varje plats och kort. En stillbild har inga rörelser, så där läses det
+ * inte. En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas.
+ *
+ * `krav.tider` läses inte. En yta prövar scenen som rollen webb, och den får inte läsa hur många rutor en rörelse har eller
+ * hur fort de går. Tiderna prövas i stället när schemat låses, av rollen studio.
  */
 export function provaScen(
   underlag: Scenunderlag,
-  _krav: { handlingar: readonly string[]; tider: Tider },
+  krav: { handlingar: readonly string[]; tider: Tider },
 ): Scenprov & { readonly brister: readonly string[] } {
-  const { sceneId, version: sceneVersion, slag: dealer, rattighet, bordsform, valtBordsform } = underlag;
-  const brister = scenbrister(underlag);
+  const { sceneId, version: sceneVersion, slag: dealer, rattighet, bordsform, valtBordsform, docka, nyare } = underlag;
+  const brister = [
+    ...scenbrister(underlag),
+    ...(dealer === 'docka' ? tackningsbrister(docka, krav.handlingar) : []),
+    ...(nyare === null ? [] : ['Scenen har fått en nyare version. Välj den igen.']),
+  ];
   return { sceneId, sceneVersion, godkand: brister.length === 0, rattighet, dealer, bordsform, valtBordsform, brister };
 }

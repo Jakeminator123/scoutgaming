@@ -1,8 +1,9 @@
 // Gör databasens rader till scener och till bolagets val. Ren kod utan SQL: frågorna står i lagring.ts.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
-  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Placering, Rattighet, Scenunderlag, Scenval,
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
 } from './format.ts';
 import { provaBordsscen } from './kontroll.ts';
 
@@ -61,6 +62,8 @@ export type Valrad = Scenrad & {
 
 /** Delarna som har en egen fil, med vyns namn och med ordet i en brist. `valt_bord` är 3D-filen till bordet som bolaget valde. */
 const DELAR = {
+  dealer_desktop: 'dockan',
+  dealer_mobile: 'dockan för telefon',
   background: 'bakgrunden',
   background_mobile: 'telefonens bakgrund',
   table: 'bordet',
@@ -72,8 +75,9 @@ const DELAR = {
 } as const;
 
 /**
- * Raden bakom frågan om en låst scen får läggas ut. `borta` är delarna som raderna pekar på men som vyn inte visar.
- * `privata` är de som vyn visar men som inte ligger i det publika lagret.
+ * Raden bakom frågan om en låst scen får läggas ut. `borta` är delarna som raderna pekar på men som vyn inte visar. En docka
+ * har alltid båda sina filer där: webben ser inte om raden saknar en. `privata` är de som vyn visar men som inte ligger i det
+ * publika lagret.
  */
 export type Underlagsrad = Scenrad & {
   readonly rattighet: Rattighet;
@@ -81,6 +85,8 @@ export type Underlagsrad = Scenrad & {
   readonly vald_form: string | null;
   readonly borta: readonly (keyof typeof DELAR)[];
   readonly privata: readonly (keyof typeof DELAR)[];
+  readonly docka: Omit<Dockunderlag, 'uppgifter'> | null;
+  readonly nyare: number | null;
 };
 
 /** Slaget avgör vilka fält som följer med. En bild eller ett tal som saknas nekas sedan av kontrollen. */
@@ -131,8 +137,11 @@ const publikt: Filadress = ({ store, path }) => (store === 'public' ? `/${path}`
 const orden = (delar: readonly (keyof typeof DELAR)[]): readonly string[] =>
   (Object.keys(DELAR) as (keyof typeof DELAR)[]).filter((del) => delar.includes(del)).map((del) => DELAR[del]);
 
-/** En stol vars fil saknar tillbehör hade försvunnit tyst för spelaren. Här blir den en brist. */
-export function underlagUr(rad: Underlagsrad): Scenunderlag {
+/**
+ * En stol vars fil saknar tillbehör hade försvunnit tyst för spelaren. Här blir den en brist. `uppgifter` är det som varje docka
+ * ska kunna.
+ */
+export function underlagUr(rad: Underlagsrad, uppgifter: readonly Uppgift[]): Scenunderlag {
   const utkast = utkastUr(rad, publikt);
   return {
     sceneId: rad.scene_id,
@@ -144,6 +153,8 @@ export function underlagUr(rad: Underlagsrad): Scenunderlag {
     scen: rad.har_stol && rad.stol === null ? { ...utkast, stol: undefined } : utkast,
     raderade: orden(rad.borta),
     privata: orden(rad.privata),
+    docka: rad.docka && { ...rad.docka, uppgifter },
+    nyare: rad.nyare,
   };
 }
 

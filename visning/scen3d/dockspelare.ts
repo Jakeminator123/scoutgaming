@@ -7,7 +7,7 @@ import { kortHorn, overlappar } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { type Bakning, type Stallning, stallningVid } from '@scout/innehall-rigg/bakfil';
-import type { Bordsbild, Bordskort, Docka, Dockled, Figur, Forlopp, Lostkort } from './typer.ts';
+import type { Bordsbild, Bordskort, Docka, Dockled, Figur, Forlopp, Lostkort, Pose } from './typer.ts';
 
 /** Förloppets rutor per sekund, vad de bakade filerna än har. */
 export const PER_SEKUND = 30;
@@ -161,6 +161,10 @@ export type Dockspelare = Omit<Docka, 'punkt' | 'handhojd'> & {
   /** Körs före varje bild på skärmen, med tiden i ms. */
   tick(nu: number): void;
   gar(): boolean;
+  /** Stannar och visar posen, tills `spela`, `stall` eller `fortsatt` körs. Kastar innan något har ändrats. */
+  visaPose(pose: Pose): void;
+  /** Posen som syns, eller null när förloppet syns. */
+  pose(): Pose | null;
 };
 
 /** Visar vilan genast. Utan `vilan` syns hon först när en rörelse börjar. `glesast` är den kortaste tiden mellan två bilder, i ms. */
@@ -184,6 +188,8 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
   /** Det som ligger på bordet efter den förra bilden. Null när hela bilden ska skickas igen. */
   let lagda: readonly Bordskort[] | null = forlopp.vid(0).lagda;
   let hadeKort = false;
+  /** Posen som syns i stället för förloppets ruta. */
+  let posen: Pose | null = null;
 
   const framme = (): boolean => ruta >= forlopp.rutor - 1;
   const medAlla = (bild: Bordsbild, kort: readonly Bordskort[]): Bordsbild => ({ ...bild, kort: [...bild.kort, ...kort] });
@@ -191,9 +197,12 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
     const nu = forlopp.vid(ruta);
     figur.stall(nu.stallning);
     const nytt = nu.hand !== null || hadeKort || nu.lagda !== lagda;
-    [lagda, hadeKort] = [nu.lagda, nu.hand !== null];
-    bord.visa(nytt ? medAlla(bas, nu.lagda) : null, nu.hand);
+    // Efter en pose vid samma kort gäller det som ligger: i vila kan det ha lagts av någon annan.
+    const bild = posen && nu.lagda === lagda ? bord.ligger() : medAlla(bas, nu.lagda);
+    [lagda, hadeKort, posen] = [nu.lagda, nu.hand !== null, null];
+    bord.visa(nytt ? bild : null, nu.hand);
   };
+  const synlig = (): Stallning => posen?.stallning ?? forlopp.vid(ruta).stallning;
   /** Bordet när allt i förloppet är lagt. Ett avbrutet led lägger också sitt kort. */
   const klartBord = (): Bordsbild => (framme() ? bord.ligger() : medAlla(bas, laggs));
   visa();
@@ -205,7 +214,7 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
       const nyaKort = led.flatMap(({ lagger }) => lagger ?? []);
       const forst = led.find(({ bakning }) => bakning)?.bakning;
       const nyVila = vila ?? (forst ? borjan(forst) : null);
-      const fran = framme() && nyVila ? nyVila : { stallning: forlopp.vid(ruta).stallning, ankare: null };
+      const fran = framme() && nyVila && !posen ? nyVila : { stallning: synlig(), ankare: null };
       let nytt: Forlopp;
       try {
         bord.prova(medAlla(nyBas, nyaKort));
@@ -213,7 +222,7 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
         for (const { bakning } of led) if (bakning) figur.stall(borjan(bakning).stallning);
         nytt = skapaForlopp(led, { fran, vila: nyVila, overgang: figur.overgang });
       } catch (fel) {
-        figur.stall(forlopp.vid(ruta).stallning);
+        figur.stall(synlig());
         throw fel;
       }
       [forlopp, vila, bas, laggs, vidSlutet] = [nytt, nyVila, nyBas, nyaKort, val.klar];
@@ -227,7 +236,9 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
       gar = false;
     },
     fortsatt() {
-      if (slut || gar || klart) return;
+      if (slut || gar) return;
+      if (posen) visa();
+      if (klart) return;
       [gar, forra] = [true, null];
     },
     stall(ny) {
@@ -252,10 +263,18 @@ export function skapaDockspelare(figur: Figur, vilan: Bakning | null, bord: Dock
       if (klart) vidSlutet?.();
     },
     gar: () => gar,
+    visaPose(ny) {
+      if (slut) return;
+      const { kort } = ny.stallning;
+      figur.stall(ny.stallning);
+      [gar, posen, hadeKort] = [false, ny, kort !== null];
+      bord.visa(bord.ligger(), kort && { horn: hornen(kort, 1), motiv: null });
+    },
+    pose: () => posen,
     stang() {
       if (slut) return;
       [slut, gar] = [true, false];
-      if (!framme()) bord.visa(klartBord(), null);
+      if (posen || !framme()) bord.visa(klartBord(), null);
     },
   };
 }

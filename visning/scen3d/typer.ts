@@ -78,6 +78,16 @@ export type Uppspelare = {
   ritning(): { readonly trianglar: number; readonly ritanrop: number };
   /** Skon och slasken. `null` tar bort båda. Utan anrop ritas ingen av dem. */
   bytTillbehor(val: Tillbehorsval | null): void;
+  /**
+   * Visar en färdig pose på dockan som står framme, och stannar det hon gör. Korten på bordet ligger kvar, och posens kort syns i
+   * handen med baksidan. Kastar en mening som går att visa, och då är inget ändrat.
+   */
+  visaPose(pose: Pose): void;
+  /**
+   * Var på ytan hennes hand, armbåge eller blickpunkt syns nu. Null utan docka, utan yta, bakom kameran, och för blicken när ingen
+   * pose med en blick visas. `sida` är hennes egen, och null för blicken.
+   */
+  punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -181,11 +191,12 @@ export const webb = globalThis as unknown as Webblasare;
 export type Filmklipp = {
   readonly adress: string;
   readonly bilderPerSekund: number;
-  /** Filmens egna punkter. */
+  /** Filmens egna punkter, utan masken. */
   readonly bild: { readonly bredd: number; readonly hojd: number };
   /** Var i kamerans bild filmen ligger, i kamerans punkter. */
   readonly utsnitt: { readonly x: number; readonly y: number; readonly bredd: number; readonly hojd: number };
-  readonly genomskinlighet: 'gron';
+  /** Grön bakgrund, eller en dubbelt så hög film med bilden överst och masken under. Vitt i masken syns. */
+  readonly genomskinlighet: 'gron' | 'mask';
 };
 
 /** Rutorna i filmen, båda med. Ett led börjar i den bild där det förra slutade. */
@@ -228,9 +239,9 @@ export type Film = {
 /** Hur grön bakgrunden är: grönt minus det största av rött och blått, 0 till 1. `andel` är hur mycket av bilden som är grönt. */
 export type Gronmatt = { readonly niva: number; readonly spridning: number; readonly andel: number };
 
-/** filmyta.ts. `forbered` laddar upp bilden utan att visa den. `visa` tar huvudets bild som den är nu. */
+/** filmyta.ts. `forbered` laddar upp bilden utan att visa den, och `gront` är null när filmen har mask. `visa` tar huvudets bild som den är nu. */
 export type SkapaFilmyta = (scen: Scene, kamera: Kamera) => Scendel & {
-  forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt): void;
+  forbered(huvud: 0 | 1, bild: unknown, klipp: Filmklipp, gront: Gronmatt | null): void;
   visa(huvud: 0 | 1): void;
 };
 
@@ -294,3 +305,17 @@ export type Forlopp = {
   readonly rutor: number;
   vid(ruta: number): { readonly stallning: Stallning; readonly hand: Lostkort | null; readonly lagda: readonly Bordskort[] };
 };
+
+// Posen. Den räknas av den som visar den: scenen når aldrig figurmodellen.
+
+/** En färdig pose, i samma form som en ruta i en bakad fil. */
+export type Pose = {
+  readonly stallning: Stallning;
+  /** Punkten hon ser på, i meter i bordets koordinater. */
+  readonly blick?: Punkt;
+};
+
+export type Posedel = 'hand' | 'armbage' | 'blick';
+
+/** CSS-punkter från ytans övre vänstra hörn. `meter` är en CSS-punkts längd på det avståndet från kameran. */
+export type Skarmpunkt = { readonly x: number; readonly y: number; readonly meter: number };

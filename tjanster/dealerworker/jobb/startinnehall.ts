@@ -1,9 +1,12 @@
-// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen och en låst stillbildsscen. Går att köra flera gånger.
+// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen och tre
+// låsta scener med en docka, när dockan är klar.
+// Går att köra flera gånger.
 //   node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> [--bilder <mapp>]
 //   node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
 //
 // Den första raden gäller en databas och en filmapp på den egna datorn, aldrig molnet: där skulle rummens rader peka på filer
-// som inte finns. Den andra gäller en databas som redan finns, också i molnet, och lägger bara in det som inte har någon fil.
+// som inte finns. Den andra gäller en databas som redan finns, också i molnet, och lägger bara in
+// det som inte har någon fil i ett lager.
 //
 // Adressen står i SCOUT_STUDIO_ADRESS och skrivs aldrig ut. Certifikatet läser Node själv ur NODE_EXTRA_CA_CERTS, och
 // SCOUT_RUMSBILDER är reserv för --bilder.
@@ -18,6 +21,8 @@ import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { type Rum, RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { laggInFasta, laggInRummen } from './startinnehall/bakgrunder.ts';
 import { laggInBord } from './startinnehall/bord.ts';
+import { laggInDealern } from './startinnehall/dealern.ts';
+import { laggInDockscener } from './startinnehall/dockscener.ts';
 import { Stopp } from './startinnehall/rad.ts';
 import { laggInScen } from './startinnehall/scener.ts';
 
@@ -27,8 +32,9 @@ const EGNA_DATORN = ['localhost', '127.0.0.1'];
 /** Tabellerna, scenytan och raderingens spärr. */
 const SCHEMA = [1, 60, 66];
 
+/** Det som inte skriver någon fil. Riggens fil ligger redan i repot. */
 const laggInUtanFiler = async (tx: Tx, skapadAv: string): Promise<string[]> =>
-  [...(await laggInBord(tx)), ...(await laggInFasta(tx)), ...(await laggInScen(tx, skapadAv))];
+  [...(await laggInBord(tx)), ...(await laggInFasta(tx)), ...(await laggInDealern(tx)), ...(await laggInScen(tx, skapadAv))];
 
 /** Raderna som kommandot skriver ut. Poolen har rollen studio. */
 export async function laggInStartinnehall(val: {
@@ -42,22 +48,26 @@ export async function laggInStartinnehall(val: {
   const { pool, klient, bilder, skapadAv, rum = RUMMEN } = val;
   // Allt utan filer i en transaktion: med ett okänt konto läggs inget in.
   const fasta = await transaktion(pool, (tx) => laggInUtanFiler(tx, skapadAv));
-  return [...fasta, ...(await laggInRummen({ pool, klient, bilder, rum }))];
+  const rummen = await laggInRummen({ pool, klient, bilder, rum });
+  // Sist, för scenerna pekar på rummen.
+  return [...fasta, ...rummen, ...(await transaktion(pool, (tx) => laggInDockscener(tx, skapadAv)))];
 }
 
 /** Det som står efter --vard och --databas. */
 type Mal = { vard: string; databas: string };
 
 /**
- * En databas som redan finns: målet och raderna om det som inte har någon fil. Databasen svarar själv på vilken den är och
- * vem som är inloggad, i samma transaktion som raderna skrivs i.
+ * En databas som redan finns: målet och raderna om det som inte har någon fil i ett lager. Databasen svarar själv på vilken
+ * den är och vem som är inloggad, i samma transaktion som raderna skrivs i.
  */
 export async function laggInIDatabasen({ pool, mal, skapadAv }: { pool: Databaspool; mal: Mal; skapadAv: string }): Promise<readonly string[]> {
   return transaktion(pool, async (tx) => {
     if ((await databasensNamn(tx)) !== mal.databas) throw new Stopp('Databasen svarar att den är en annan än den efter --databas. Inget lades in.');
     await kravRoll(tx, 'studio');
     await kravSchema(tx, SCHEMA);
-    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...(await laggInUtanFiler(tx, skapadAv))];
+    const fasta = await laggInUtanFiler(tx, skapadAv);
+    // Rummen läggs inte in här, så scenerna med dockan väntar. De prövas i samma transaktion som resten.
+    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta, ...(await laggInDockscener(tx, skapadAv))];
   });
 }
 

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
-import type { Bordsscen, Scendealer, Scenunderlag } from '../format.ts';
-import { provaBordsscen, provaScen } from '../kontroll.ts';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
+import type { Bordsscen, Dockrorelse, Scendealer, Scenunderlag } from '../format.ts';
+import { provaBordsscen, provaScen, scenbrister } from '../kontroll.ts';
 
 const FORM = 'halvcirkel-1';
 const DOCKA: Scendealer = { slag: 'docka', docka: 'docka-1', version: 3, riggversion: 'rigg-2', fil: '/filer/docka-1.glb' };
@@ -106,7 +107,7 @@ test('brister i flera delar kommer med samtidigt, och annat än en post kastar i
 
 const UNDERLAG: Scenunderlag = {
   sceneId: 'scen-1', version: 3, slag: 'stillbild', rattighet: 'cleared', bordsform: FORM, valtBordsform: null,
-  scen: { ...SCEN, dealer: { slag: 'stillbild' } }, raderade: [], privata: [],
+  scen: { ...SCEN, dealer: { slag: 'stillbild' } }, raderade: [], privata: [], docka: null, nyare: null,
 };
 const KRAV = { handlingar: [], tider: { insatsMs: 1, beslutMs: 1, ledMs: 0, kortMs: 1 } };
 const prova = (andrat: Partial<Scenunderlag> = {}) => provaScen({ ...UNDERLAG, ...andrat }, KRAV);
@@ -128,11 +129,109 @@ test('en scen med en brist får inte läggas ut', () => {
     ]],
     [{ scen: { ...scen, sko: { ...SCEN.sko, form: 'rak-1' } } }, ['Skon passar inte bordet: de har olika form.']],
     [{ scen: null }, ['Scenen saknas eller har fel form.']],
-    [{ slag: 'docka', scen: SCEN }, ['En scen med en docka går inte att lägga ut än.']],
     [{ slag: 'film', scen: { ...SCEN, dealer: FILM } }, ['En scen med en filmad dealer går inte att lägga ut än.']],
   ];
   for (const [andrat, brister] of fall) {
     const svar = prova(andrat);
     assert.deepEqual([svar.godkand, svar.brister], [false, brister]);
+  }
+});
+
+test('en filmad dealer nekas också när allt annat är helt, och kravet på handlingar läses inte där', () => {
+  const underlag: Scenunderlag = { ...UNDERLAG, slag: 'film', scen: { ...SCEN, dealer: FILM } };
+  const svar = provaScen(underlag, { ...KRAV, handlingar: ['ge-kort'] });
+  assert.deepEqual([svar.dealer, svar.godkand, svar.brister], ['film', false, ['En scen med en filmad dealer går inte att lägga ut än.']]);
+});
+
+const rorelser = (...lagen: readonly Dockrorelse['lage'][]): readonly Dockrorelse[] =>
+  lagen.map((lage, nr) => ({ handling: `handling-${nr}`, mal: {}, lage }));
+/** Allt är klart. */
+const klara = (...uppgifter: readonly Uppgift[]): readonly Dockrorelse[] => uppgifter.map((uppgift) => ({ ...uppgift, lage: 'klar' }));
+const VILA: Uppgift = { handling: 'vila', mal: {} };
+const tillPlats = (plats: number, kort: number, hand = 1): Uppgift => ({ handling: 'ge-kort', mal: { plats, hand, kort } });
+const tillDealern = (kort: number): Uppgift => ({ handling: 'ge-kort', mal: { kort } });
+const HEL_DOCKA: Scenunderlag = {
+  ...UNDERLAG, slag: 'docka', scen: SCEN,
+  docka: { godkand: true, rorelser: klara(VILA, tillPlats(1, 1), tillDealern(1)), uppgifter: [VILA, tillPlats(1, 1), tillDealern(1)] },
+};
+const provaDocka = (andrat: Partial<Scenunderlag>, handlingar: readonly string[] = []) => provaScen({ ...HEL_DOCKA, ...andrat }, { ...KRAV, handlingar });
+
+test('en hel docka får läggas ut, och beviset bär underlagets slag och former', () => {
+  assert.deepEqual(provaDocka({ valtBordsform: 'rak-1' }, ['ge-kort', 'vila']), {
+    sceneId: 'scen-1', sceneVersion: 3, godkand: true, rattighet: 'cleared', dealer: 'docka', bordsform: FORM, valtBordsform: 'rak-1', brister: [],
+  });
+});
+
+test('en docka som inte är hel får inte läggas ut', () => {
+  const uppgifter: readonly Uppgift[] = [];
+  const fall: readonly (readonly [Scenunderlag['docka'], readonly string[]])[] = [
+    [{ godkand: false, rorelser: rorelser('klar'), uppgifter }, ['Dockan är inte godkänd.']],
+    [{ godkand: true, rorelser: [], uppgifter }, ['Dockan har inga rörelser.']],
+    [null, ['Dockan är inte godkänd.', 'Dockan har inga rörelser.']],
+    [{ godkand: true, rorelser: rorelser('klar', 'obakad'), uppgifter }, ['En rörelse är inte gjord för dockan än.']],
+    [{ godkand: true, rorelser: rorelser('borta', 'klar'), uppgifter }, ['Filen till en rörelse är borta.']],
+    [{ godkand: true, rorelser: rorelser('privat'), uppgifter }, ['Filen till en rörelse ligger inte där spelaren kan hämta den.']],
+    [{ godkand: false, rorelser: rorelser('obakad', 'borta', 'privat', 'privat', 'obakad', 'borta', 'borta', 'klar'), uppgifter }, [
+      'Dockan är inte godkänd.', '2 rörelser är inte gjorda för dockan än.', 'Filerna till 3 rörelser är borta.',
+      'Filerna till 2 rörelser ligger inte där spelaren kan hämta dem.',
+    ]],
+  ];
+  for (const [docka, brister] of fall) {
+    const svar = provaDocka({ docka });
+    assert.deepEqual([svar.godkand, svar.brister], [false, brister]);
+    assert.deepEqual(scenbrister({ ...HEL_DOCKA, docka }), brister);
+  }
+  assert.deepEqual(provaDocka({ raderade: ['dockan för telefon'] }).brister, ['Filen till dockan för telefon är borta.']);
+});
+
+test('en krävd handling utan uppgifter prövas på namnet', () => {
+  const medRorelser = (rader: readonly Dockrorelse[]): Partial<Scenunderlag> => ({ docka: { godkand: true, rorelser: rader, uppgifter: [] } });
+  assert.deepEqual(provaDocka({}, ['vila', 'dra-kort', 'ge-kort', 'dra-kort']).brister, ['Dockan saknar en rörelse: dra kort.']);
+  for (const lage of ['obakad', 'borta', 'privat'] as const) {
+    const { godkand, brister } = provaDocka(medRorelser([...klara(VILA), { handling: 'ge-kort', mal: {}, lage }]), ['ge-kort']);
+    assert.deepEqual([godkand, brister.length, brister.at(-1)], [false, 2, 'Dockan saknar en rörelse: ge kort.'], lage);
+  }
+  // En av två rörelser för handlingen räcker för handlingen, men den andra är ändå en brist.
+  const delvis = rorelser('klar', 'obakad').map((rorelse) => ({ ...rorelse, handling: 'ge-kort' }));
+  assert.deepEqual(provaDocka(medRorelser(delvis), ['ge-kort']).brister, ['En rörelse är inte gjord för dockan än.']);
+});
+
+test('dockan ska kunna varje plats och kort i handlingarna som krävs', () => {
+  const uppgifter = [VILA, tillPlats(2, 4), tillPlats(2, 5), tillPlats(3, 1), tillDealern(3)];
+  const brister = (rader: readonly Dockrorelse[], handlingar: readonly string[]) =>
+    provaDocka({ docka: { godkand: true, rorelser: rader, uppgifter } }, handlingar).brister;
+  const utan = (...bort: readonly number[]) => klara(...uppgifter.filter((_, nr) => !bort.includes(nr)));
+  assert.deepEqual(brister(klara(...uppgifter), ['vila', 'ge-kort']), []);
+  assert.deepEqual(brister(utan(2), ['vila', 'ge-kort']), ['Dockan saknar en rörelse: ge kort 5 till plats 2.']);
+  assert.deepEqual(brister(utan(4), ['ge-kort']), ['Dockan saknar en rörelse: ge kort 3 till dealern.']);
+  assert.deepEqual(brister(utan(2, 3, 4), ['ge-kort', 'ge-kort']), ['Dockan saknar 3 rörelser: ge kort 5 till plats 2, och 2 till.']);
+  assert.deepEqual(brister(utan(0, 3), ['ge-kort', 'vila']), ['Dockan saknar en rörelse: ge kort 1 till plats 3.', 'Dockan saknar en rörelse: vila.']);
+  // En lucka i en handling som inte krävs är ingen brist, och inte i själva versionen heller.
+  assert.deepEqual(brister(utan(2), ['vila']), []);
+  assert.deepEqual(scenbrister({ ...HEL_DOCKA, docka: { godkand: true, rorelser: utan(2), uppgifter } }), []);
+  // Samma kort till en annan hand eller en annan plats fyller inte luckan. Det gör bara en rörelse som är klar.
+  assert.deepEqual(brister([...utan(2), ...klara(tillPlats(2, 5, 2), tillPlats(3, 5))], ['ge-kort']), ['Dockan saknar en rörelse: ge kort 5 till plats 2.']);
+  for (const lage of ['obakad', 'borta', 'privat'] as const) {
+    assert.deepEqual(brister([...utan(2), { ...tillPlats(2, 5), lage }], ['ge-kort']).at(-1), 'Dockan saknar en rörelse: ge kort 5 till plats 2.', lage);
+  }
+});
+
+test('luckan sägs i ord för varje slags mål', () => {
+  const fall: readonly (readonly [Uppgift, string])[] = [
+    [tillPlats(2, 3, 2), 'ge kort 3 till plats 2, hand 2'], [{ handling: 'samla-in', mal: { plats: 4 } }, 'samla in, plats 4'], [{ handling: 'samla-in', mal: {} }, 'samla in'],
+    [{ handling: 'hand-hem', mal: { plats: 7, hand: 1, kort: 2 } }, 'hand hem, plats 7, kort 2'], [{ handling: 'marker', mal: { plats: 1, riktning: 'ut' } }, 'marker, plats 1, ut'],
+  ];
+  for (const [uppgift, ord] of fall) {
+    const { brister } = provaDocka({ docka: { godkand: true, rorelser: klara(VILA), uppgifter: [uppgift] } }, [uppgift.handling]);
+    assert.deepEqual(brister, [`Dockan saknar en rörelse: ${ord}.`]);
+  }
+});
+
+test('en version som har fått en nyare nekas, men själva versionen är hel', () => {
+  for (const underlag of [UNDERLAG, HEL_DOCKA]) {
+    const { godkand, brister } = provaScen({ ...underlag, nyare: 4 }, KRAV);
+    assert.deepEqual([godkand, brister], [false, ['Scenen har fått en nyare version. Välj den igen.']], underlag.slag);
+    // Den som låser en scen, eller kör startinnehållet igen, prövar en äldre version utan den bristen.
+    assert.deepEqual(scenbrister({ ...underlag, nyare: 4 }), []);
   }
 });

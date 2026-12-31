@@ -1,7 +1,7 @@
 // Webbens inställningar. Inget läses eller kastas vid import: bygget och startsidan går utan en enda inställning.
 import { isIP } from 'node:net';
 import { type Databaspool, provaAdress, skapaPool } from '@scout/grund-databas';
-import { type App, skapaApp } from '@scout/grund-konton';
+import { type App, type Mejl, skapaApp } from '@scout/grund-konton';
 import { LANKVAG, SIDOR } from './sidor.ts';
 import { ursprung } from './ursprung.ts';
 
@@ -43,11 +43,16 @@ export function app(): App {
   return (appen ??= skapaApp({
     ursprung: publikAdress(),
     pool,
-    mejl: null,
+    mejl: mejl(),
     lankvag: LANKVAG,
     sidor: SIDOR,
     klientadress: ({ headers }) => klientadress(headers),
   }));
+}
+
+/** null: mejlet är inte kopplat än, och inget brev går iväg. */
+export function mejl(): Mejl | null {
+  return null;
 }
 
 /** Samma pool som appens. Kastar om ett krav saknas, och felet har bara variablernas namn. */

@@ -1,34 +1,48 @@
-// Öppnar bordet: kopplar ihop anslutningen med bordsläget och säger till när det första läget dröjer.
+// Öppnar bordet: kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer.
+import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { type Anslutningsval, skapaAnslutning } from './anslutning.ts';
 import { type Bordsvaljare, type Bordsvisning, skapaBordslage } from './bordslage.ts';
+import { skapaKommandoklient } from './kommandon.ts';
+import { type Kommandolage, skapaSpelaren } from './spela.ts';
+import type { Tryck } from './tryck.ts';
+import { skapaVantan } from './vanta.ts';
 
 /** sen: 30 s utan ett enda läge, visa Ladda om. Försöken fortsätter, och ett sent läge öppnar bordet och tar bort sen. */
-export type Oppning = Bordsvisning & { readonly sen: boolean };
-/** las ger samma objekt tills läget eller sen ändras, så att useSyncExternalStore ritar om också när bara sen ändras. */
-export type Bordet = Omit<Bordsvaljare, 'las'> & { las(): Oppning; readonly sen: boolean; ateranslut(): void; stang(): void };
+export type Oppning = Bordsvisning & { readonly sen: boolean; readonly kommando: Kommandolage };
+/** las ger samma objekt tills läget, sen eller kommando ändras, så att useSyncExternalStore ritar om också när bara en av dem ändras. */
+export type Bordet = Omit<Bordsvaljare, 'las' | 'valjRuta'> & {
+  las(): Oppning;
+  readonly sen: boolean;
+  /** Ett tryck som inte går just nu gör ingenting. Då är bordet inte anslutet, ett annat tryck på väg, eller knappen stängd. */
+  tryck(t: Tryck): void;
+  /** Skickar det osäkra trycket igen, med samma nummer och samma byte. Går också utan anslutning. */
+  forsokIgen(): void;
+  ateranslut(): void;
+  stang(): void;
+};
+/** hamta och nyttId är webbläsarens fetch och crypto.randomUUID. */
+export type Oppningsval = Anslutningsval & Pick<Parameters<typeof skapaKommandoklient>[0], 'hamta' | 'nyttId'> & { tidsgransMs?: number };
 
-/** Ansluter direkt. Lyssnarna hör också när sen ändras. stang går att anropa flera gånger. */
-export function oppnaBordet({ tidsgransMs = 30_000, ...val }: Anslutningsval & { tidsgransMs?: number }): Bordet {
-  const { lokalt, tid } = val;
+/** Ansluter direkt. Lyssnarna hör också när sen eller kommando ändras. stang går att anropa flera gånger. */
+export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Oppningsval): Bordet {
+  const { lokalt, tid, bordId } = val;
   const bordslage = skapaBordslage({ lokalt, tid });
   const lyssnare = new Set<{ gor: () => void }>();
   let sen = false;
   let kalla: Bordsvisning | undefined;
   let bild: Oppning | undefined;
 
-  /** Byter objekt bara när bordsläget eller sen har ändrats. */
+  /** Byter objekt bara när bordsläget, sen eller kommando har ändrats. */
   function las(): Oppning {
-    const visning = bordslage.las();
-    if (!bild || kalla !== visning || bild.sen !== sen) {
+    const visning = bordslage.las(), { kommando } = spelaren;
+    if (!bild || kalla !== visning || bild.sen !== sen || bild.kommando !== kommando) {
       kalla = visning;
-      bild = { ...visning, sen };
+      bild = { ...visning, sen, kommando };
     }
     return bild;
   }
 
-  function sattSen(ny: boolean): void {
-    if (sen === ny) return;
-    sen = ny;
+  function saga(): void {
     for (const { gor } of lyssnare) {
       try {
         gor();
@@ -36,6 +50,16 @@ export function oppnaBordet({ tidsgransMs = 30_000, ...val }: Anslutningsval & {
         // En lyssnare som kastar får inte stoppa de andra.
       }
     }
+  }
+  const nyKlient = () => skapaKommandoklient({ bordId, hamta, nyttId, tid, felkoder: FELKODER });
+  const spelaren = skapaSpelaren({ klient: nyKlient(), vidAndring: saga, vidJa: bordslage.harHant });
+  // Kön har en egen klient, så den låser aldrig en knapp. Bordsläget säger till vid varje läge, varje status och när pausen är slut.
+  const kon = skapaVantan({ nyKlient, bord: bordslage.laget, nu: bordslage.nu, tid });
+  bordslage.lyssna(kon.uppdatera);
+  function sattSen(ny: boolean): void {
+    if (sen === ny) return;
+    sen = ny;
+    saga();
   }
   const vakt = tid.satt(() => sattSen(true), tidsgransMs);
   function sluta(): void {
@@ -45,13 +69,18 @@ export function oppnaBordet({ tidsgransMs = 30_000, ...val }: Anslutningsval & {
   const anslutning = skapaAnslutning({
     ...val,
     vidRam(ram) {
+      // Läget först. Knapparna öppnas aldrig över ett läge som är äldre än svaret.
       bordslage.nyRam(ram);
+      spelaren.nyttLage(ram.lage);
       sluta();
     },
     vidStatus(status) {
       bordslage.nyStatus(status);
       // Ett nej har en egen text. Att ladda om hjälper inte.
-      if (status.lage === 'slut') sluta();
+      if (status.lage !== 'slut') return;
+      spelaren.stoppa();
+      kon.stoppa();
+      sluta();
     },
   });
   anslutning.starta();
@@ -59,7 +88,15 @@ export function oppnaBordet({ tidsgransMs = 30_000, ...val }: Anslutningsval & {
   return {
     get sen() { return sen; },
     las,
-    valjRuta: bordslage.valjRuta,
+    tryck(t) {
+      if (spelaren.kommando.lage !== 'ledig') return;
+      const vad = bordslage.tolka(t);
+      if (vad === null) return;
+      if (vad !== 'val') return void spelaren.skicka(t, vad);
+      spelaren.glomNejet();
+      if (t.slag === 'ruta') bordslage.valjRuta(t.ruta);
+    },
+    forsokIgen: spelaren.forsokIgen,
     lyssna(gor) {
       const plats = { gor };
       lyssnare.add(plats);
@@ -73,6 +110,8 @@ export function oppnaBordet({ tidsgransMs = 30_000, ...val }: Anslutningsval & {
     stang() {
       lyssnare.clear();
       anslutning.stoppa();
+      spelaren.stoppa();
+      kon.stoppa();
       bordslage.stoppa();
       tid.rensa(vakt);
     },

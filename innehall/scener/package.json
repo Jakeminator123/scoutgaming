@@ -14,7 +14,9 @@
     "@scout/grund-filer": "0.0.0",
     "@scout/grund-publicering": "0.0.0",
     "@scout/innehall-bakgrunder": "0.0.0",
-    "@scout/innehall-bord": "0.0.0"
+    "@scout/innehall-bord": "0.0.0",
+    "@scout/innehall-personer": "0.0.0",
+    "@scout/innehall-rorelsescheman": "0.0.0"
   },
   "devDependencies": {
     "@scout/grund-bolag": "0.0.0",

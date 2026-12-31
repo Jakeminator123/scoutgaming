@@ -114,8 +114,13 @@ test('filmens rättighet är den sämsta bland klippen i scenens version, utan d
   assert.equal(await ratten(webb, SCEN3), 'cleared');
   await klippetsRatt(pool, KLIPP.iVersionen, 'unclear');
   assert.equal(await ratten(webb, SCEN3), 'unclear');
+  // Version 2 har bara klippet utanför. Är det spärrat visas den förra versionen, och är båda spärrade visas märket.
   await nyScenversion(pool, SCEN3, 2, somFilm(2));
+  assert.equal(await ratten(webb, SCEN3), 'unclear', 'den spärrade versionen hoppas över');
+  await klippetsRatt(pool, KLIPP.iVersionen, 'blocked');
   assert.equal(await ratten(webb, SCEN3), 'blocked');
+  await klippetsRatt(pool, KLIPP.utanfor, 'cleared');
+  assert.equal(await ratten(webb, SCEN3), 'cleared', 'version 2 har sitt eget klipps rätt');
   await nyScenversion(pool, SCEN3, 3, somFilm(3));
   assert.equal(await ratten(webb, SCEN3), 'unclear', 'en version utan klipp');
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Bordslage, Valor } from '@scout/spel-blackjack/kontrakt/lage';
 import {
-  behallRundan, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, vinststapel,
+  behallRundan, forsakringsbelopp, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, vinststapel,
 } from '../regler.ts';
 import { avgjortLage, korten, nyHand, nyttLage, rundlage } from './lage.ts';
 
@@ -127,7 +127,7 @@ test('insatsens knappar syns bara när de gör något', () => {
   assert.deepEqual(oppna(satsat, 20_999), ['satsa', 'angra', 'rensa', 'dubbla', 'redo', ...alltid]);
   assert.deepEqual(oppna(satsat, 21_000), ['rensa', ...alltid], 'efter tiden går insatsen bara att ta tillbaka');
   assert.deepEqual(oppna({ ...satsat, players: [{ ...satsat.players[0]!, ready: true }] }, 1_000), ['rensa', ...alltid]);
-  assert.deepEqual(oppna({ ...satsat, players: [{ ...satsat.players[0]!, leaving: true }] }, 1_000), [], 'den som lämnar');
+  assert.deepEqual(oppna({ ...satsat, players: [{ ...satsat.players[0]!, leaving: true }] }, 1_000), ['paus'], 'den som lämnar kan bara ta en paus');
   const andras = nyttLage({ mina: [3], andras: [4], insatser: { 4: { main: 500 } } });
   assert.deepEqual(oppna(andras, 1_000), ['satsa', 'angra', ...alltid], 'en annans insats är inte min');
   assert.equal(mojligaKnappar(nyttLage({ mina: [3], insatser: { 3: { pp: 500 } } }), 1_000).redo, false, 'redo kräver huvudinsats');
@@ -163,12 +163,28 @@ test('upprepa kräver en egen ruta, inget satsat och en avgjord runda', () => {
   assert.equal(upprepa(nyttLage({ mina: [3], me, insatser: { 3: { main: 500 } } })), false);
 });
 
+test('upprepa kräver att en av förra rundans händer låg på en ruta som är min nu', () => {
+  const upprepa = (mina: number[], hander: number[]): boolean => {
+    const hands = hander.map((box) => nyHand(box, { result: 0 }));
+    return mojligaKnappar(nyttLage({ mina, me: { lastSettlement: { roundId: 'runda-0', insats: 500, ater: 0, hands } } }), 1_000).upprepa;
+  };
+  assert.deepEqual([upprepa([3], [3]), upprepa([3], [5]), upprepa([3, 5], [5]), upprepa([3], [2, 3])], [true, false, true, true]);
+  assert.equal(upprepa([3], []), true, 'ett äldre kvitto utan händer: servern avgör');
+});
+
 test('dragen är serverns, bara i min tur och bara medan turen är öppen', () => {
   const lage = rundlage([nyHand(3), nyHand(4)], { mina: [3], andras: [4], runda: { legalActions: ['hit', 'stand', 'double'] } });
   const drag = (l: Bordslage, nu: number) => mojligaKnappar(l, nu).drag;
   assert.deepEqual([4_999, 5_000, 19_999, 20_000].map((nu) => drag(lage, nu).length), [0, 3, 3, 0]);
   assert.deepEqual(drag({ ...lage, round: { ...lage.round!, active: 1 } }, 6_000), [], 'en annans tur');
   assert.deepEqual(oppna(lage, 6_000), ['hit', 'stand', 'double', 'lamna', 'pafyllning', 'paus'], 'inga insatser under rundan');
+});
+
+test('försäkringens belopp är halva insatsen på varje egen hand, och inget när det inte går jämnt ut', () => {
+  const belopp = (...insatser: number[]) => forsakringsbelopp(rundlage([nyHand(6, { stake: 9_900 }), ...insatser.map((stake, i) => nyHand(i + 1, { stake }))], { mina: [1, 2], andras: [6] }));
+  assert.deepEqual([belopp(2_500), belopp(2_500, 10_000), belopp(500, 100)], [1_250, 6_250, 300]);
+  assert.deepEqual([belopp(501), belopp(2_500, 501), belopp()], [null, null, null], 'aldrig ett avrundat belopp, och aldrig 0 utan hand');
+  assert.equal(forsakringsbelopp(nyttLage({ mina: [1] })), null, 'ingen runda');
 });
 
 test('försäkringen går att svara på en gång, medan tiden går', () => {

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  FILT, HANDLUFT, handmatt, handsteg, KANT, KORTHOJD, KORTSTEG, MINSTA_RUTA, platslage, RADLUFT, RUTMITT, SUMMA_PA, SUMMA_UNDER, TELEFON, TVA_RADER_UNDER, YTA,
+  FILT, HANDLUFT, handmatt, handsteg, INSATSER, KANT, KONSOL, KORTHOJD, KORTSTEG, MARK, MINSTA_RUTA, platslage, PLATSER, RADLUFT, RUTMITT, SUMMA_PA,
+  SUMMA_UNDER, TELEFON, TVA_RADER_UNDER, UTFALL, YTA,
 } from '../matt.ts';
 
 type Yta = { namn: string; x: number; y: number; b: number; h: number };
@@ -15,19 +16,22 @@ const krockar = (ytor: readonly Yta[]): string[] => ytor.flatMap((a, i) => ytor.
 
 /** Summans bricka. Bredden är siffror på 7,8 px och 8 px luft på var sida. */
 const BRICKA = { h: SUMMA_PA + SUMMA_UNDER, b: (tecken: number): number => Math.max(28, tecken * 7.8 + 16) };
+/** Delade händer efter rundan: summan och tecknet på en rad, med 3 px luft på var sida. */
+const delad = (tecken: number): number => tecken * 7.2 + 18;
 type Bordet = Readonly<Record<number, readonly number[]>>;
 
 /** Det som ligger på varandra på dator, i den bredd bordet har. Händerna är antalet kort, hand 1 först. Summan får bara täcka sin egen rutas kort. */
-function krockarna(bredd: number, bord: Bordet, tecken = 2): string[] {
+function krockarna(bredd: number, bord: Bordet, tecken = 2, avgjord = false): string[] {
   const rutor: Yta[] = [], kort: Yta[] = [], summor: Yta[] = [];
   for (const ruta of RUTOR) {
     const { x, y } = platslage(ruta), steg = handsteg(ruta), antal = bord[ruta] ?? [2];
     const mitt = { x: (x / 100) * bredd, y: ((y / 100) * bredd * YTA.h) / YTA.b };
     rutor.push({ namn: `ruta ${ruta}`, ...mitt, b: Math.max(MINSTA_RUTA, bredd * 0.045), h: Math.max(MINSTA_RUTA, bredd * 0.045) });
+    const ensam = antal.length === 1, bricka = !avgjord ? { b: BRICKA.b(tecken), h: BRICKA.h, pa: SUMMA_PA } : ensam ? UTFALL : { b: delad(tecken), h: 16, pa: SUMMA_PA };
     const { kolumner, granser } = handmatt(antal), k = Math.min(...granser.map(({ cqw, px }) => (cqw * bredd) / 100 + px));
     const handbredd = (nr: number): number => k * (1 + KORTSTEG * (nr - 1));
     const kolumnerna = Array.from({ length: kolumner }, (_, kolumn) =>
-      Math.max(BRICKA.b(tecken), ...antal.filter((_antal, i) => i % kolumner === kolumn).map(handbredd)));
+      Math.max(bricka.b, ...antal.filter((_antal, i) => i % kolumner === kolumn).map(handbredd)));
     const rader = Math.ceil(antal.length / kolumner), helaBredden = kolumnerna.reduce((a, c) => a + c, k * HANDLUFT * (kolumner - 1));
     const over = mitt.y + (steg.y / 100) * bredd - (rader * k * KORTHOJD + (rader - 1) * RADLUFT) / 2;
     for (const [i, nr] of antal.entries()) {
@@ -35,7 +39,7 @@ function krockarna(bredd: number, bord: Bordet, tecken = 2): string[] {
       const fore = kolumnerna.slice(0, kolumn).reduce((a, c) => a + c + k * HANDLUFT, 0);
       const handens = { x: mitt.x + (steg.x / 100) * bredd - helaBredden / 2 + fore + kolumnerna[kolumn]! / 2, topp: over + rad * (k * KORTHOJD + RADLUFT) };
       kort.push({ namn: `kort ${namn}`, x: handens.x, y: handens.topp + (k * KORTHOJD) / 2, b: handbredd(nr), h: k * KORTHOJD });
-      summor.push({ namn: `summa ${namn}`, x: handens.x, y: handens.topp + k * KORTHOJD - SUMMA_PA + BRICKA.h / 2, b: BRICKA.b(tecken), h: BRICKA.h });
+      summor.push({ namn: `summa ${namn}`, x: handens.x, y: handens.topp + k * KORTHOJD - bricka.pa + bricka.h / 2, b: bricka.b, h: bricka.h });
     }
   }
   const egen = (krock: string): boolean => /(\d):\d och summa \1:/.test(krock) && krock.startsWith('kort');
@@ -54,6 +58,89 @@ test('på dator ligger rutor, kort och summor fria från varandra, också med l�
     ] as const) assert.deepEqual(krockarna(bredd, bord), [], `${namn}, bordet ${bredd} px`);
     assert.deepEqual(krockarna(bredd, alla([3]), 5), [], `en summa som 10/20, bordet ${bredd} px`);
   }
+});
+
+test('utfallet täcker inget heller, också när spelaren har alla sju rutorna', () => {
+  for (const bredd of BREDDER) {
+    for (const hander of [[2], [3], [5], [8], [2, 2], [3, 2], [2, 2, 2, 2]]) assert.deepEqual(krockarna(bredd, alla(hander), 2, true), [], `${hander} på varje ruta, bordet ${bredd} px`);
+    assert.deepEqual(krockarna(bredd, alla([3]), 5, true), [], `10/20 med utfall, bordet ${bredd} px`);
+  }
+});
+
+test('sex marker ryms på en rad på varje telefon, och ingen är mindre än en ruta', () => {
+  const rad = (mark: number, luft: number): number => 6 * mark + 5 * luft;
+  assert.ok(MARK.smal >= MINSTA_RUTA && MARK.vanlig >= MINSTA_RUTA);
+  assert.ok(rad(MARK.smal, MARK.smalLuft) <= 320 - LUFT, 'på den smalaste telefonen');
+  assert.ok(rad(MARK.vanlig, MARK.luft) <= TVA_RADER_UNDER - LUFT, 'från bredden där de blir större');
+});
+
+const lasFilen = (fil: string): string => readFileSync(new URL(`../${fil}`, import.meta.url), 'utf8');
+
+test('konsolens tre kolumner ryms på den smalaste datorn, och raderna i den lägsta höjden på telefon', () => {
+  assert.ok(TELEFON + 1 - LUFT - KONSOL.marker - KONSOL.knappar - 2 * KONSOL.luft >= 140, 'Fler val och Mer får plats bredvid');
+  assert.equal(2 * KONSOL.knapp + KONSOL.val + 2 * KONSOL.luft, KONSOL.hojd, 'Ta kort, Dubbla och Mer på var sin rad');
+  assert.ok(MARK.vanlig + KONSOL.knapp + KONSOL.val + 2 * KONSOL.luft <= KONSOL.hojd, 'markerna, Redo och Mer på var sin rad');
+  const konsolen = lasFilen('Konsol.tsx'), forsakringen = lasFilen('Forsakring.tsx');
+  assert.ok(konsolen.includes(` min-h-[${KONSOL.hojd}px] `) && konsolen.includes(`:min-h-[${KONSOL.knapp}px] `), 'höjden');
+  assert.ok(konsolen.includes(` gap-${KONSOL.luft / 4}'`) && konsolen.includes(`:grid-cols-[minmax(${KONSOL.marker}px,1fr)_${KONSOL.knappar}px_minmax(0,1fr)]'`), 'kolumnerna');
+  assert.match(forsakringen, new RegExp(`RAD_UNDER = '[^']*:col-start-1 [^']*:max-w-\\[${KONSOL.marker}px\\] `), 'den andra raden ligger i markernas kolumn');
+});
+
+test('knappar som syns samtidigt delar aldrig plats, och Ja och Nej ligger där Ta kort och Stanna ligger', () => {
+  type Knapp = keyof typeof PLATSER;
+  const tackt = (val: Knapp): string[] => Array.from({ length: PLATSER[val].antal }, (_, i) => `${PLATSER[val].rad}:${PLATSER[val].fran + i}`);
+  for (const samtidigt of [['hit', 'stand', 'double', 'split'], ['ja', 'nej'], ['angra', 'upprepa', 'redo'], ['nasta']] as const satisfies readonly (readonly Knapp[])[]) {
+    const platser = samtidigt.flatMap(tackt);
+    assert.equal(new Set(platser).size, platser.length, samtidigt.join(', '));
+    assert.ok(platser.every((plats) => /^[12]:[1-6]$/.test(plats)), samtidigt.join(', '));
+  }
+  assert.deepEqual([PLATSER.ja, PLATSER.nej], [PLATSER.hit, PLATSER.stand]);
+  for (const val of ['double', 'split'] as const) assert.ok(tackt(val).every((plats) => !(['hit', 'stand', 'ja', 'nej', 'nasta'] as const).flatMap(tackt).includes(plats)), val);
+  // Klasserna säger samma platser, och Ta kort och Stanna har sin också när den andra saknas.
+  const konsolen = lasFilen('Konsol.tsx'), forsakringen = lasFilen('Forsakring.tsx');
+  for (const [val, { rad, fran, antal }] of Object.entries(PLATSER)) {
+    const klass = `'col-start-${fran} col-span-${antal}`;
+    if (val === 'ja' || val === 'nej') assert.ok(forsakringen.includes(`knapp(${val === 'ja'}, ${klass}'`), val);
+    else assert.ok(konsolen.includes(` ${val}: ${klass}`), val);
+    if (val === 'double' || val === 'split') assert.equal(rad, 2);
+  }
+  const [, forsta = '', andra = ''] = konsolen.split(/<div className=\{RAD(?:_UNDER)?\}>/);
+  assert.deepEqual([forsta, andra].map((del) => [...del.split('</div>')[0]!.matchAll(/knapp\('(\w+)'/g)].map((traff) => traff[1])), [
+    ['hit', 'stand', 'angra', 'upprepa', 'redo', 'nasta'], ['double', 'split'],
+  ]);
+});
+
+test('insatserna, sidoinsatserna och försäkringen ryms under rutan på dator, fria från grannarna och på bordet', () => {
+  for (const bredd of BREDDER) {
+    const [halva, ytor] = [Math.max(MINSTA_RUTA, bredd * 0.045) / 2, [] as Yta[]];
+    for (const ruta of RUTOR) {
+      const { x, y } = platslage(ruta), mitt = { x: (x / 100) * bredd, y: ((y / 100) * bredd * YTA.h) / YTA.b };
+      ytor.push({ namn: `ruta ${ruta}`, ...mitt, b: 2 * halva, h: 2 * halva }, { namn: `insats ${ruta}`, x: mitt.x, y: mitt.y + halva + INSATSER.h / 2, b: INSATSER.b, h: INSATSER.h });
+      assert.ok(mitt.y + halva + INSATSER.h <= (bredd * YTA.h) / YTA.b + KONSOL.luft, `ruta ${ruta} når inte konsolen, bordet ${bredd} px`);
+    }
+    // Rutan och dess egna insatser ligger kant mot kant.
+    assert.deepEqual(krockar(ytor).filter((krock) => !/^ruta (\d) och insats \1$/.test(krock)), [], `bordet ${bredd} px`);
+  }
+});
+
+test('texten på bordets gröna når 4,5:1, och rutornas och händernas kanter 3:1', () => {
+  const stil = readFileSync(new URL(import.meta.resolve('@scout/visning-utseende/stil.css')), 'utf8');
+  const farger = new Map([...stil.matchAll(/--color-([a-z-]+):\s*#([0-9a-f]{6});/g)].map(([, namn, hex]) => [namn!, [0, 2, 4].map((i) => Number.parseInt(hex!.slice(i, i + 2), 16))]));
+  const gron = farger.get('bordsgron')!;
+  const ljushet = (farg: readonly number[]): number => {
+    const [r = 0, g = 0, b = 0] = farg.map((del) => (del / 255 <= 0.04045 ? del / 255 / 12.92 : ((del / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const kontrast = (namn: string, tackning: number): number => {
+    const farg = farger.get(namn)!.map((del, i) => del * tackning + gron[i]! * (1 - tackning)), [mork = 0, ljus = 0] = [ljushet(farg), ljushet(gron)].sort((a, b) => a - b);
+    return (ljus + 0.05) / (mork + 0.05);
+  };
+  const klasser = `${lasFilen('PlattBord.tsx')}${lasFilen('Delning.tsx')}`.matchAll(/(?<![\w-])(text|border)-([a-z-]+)(?:\/(\d+))?(?![\w-])/g);
+  // pa-accent ligger på en ljus knapp, aldrig på det gröna.
+  const anvanda = [...klasser].filter(([, , namn]) => farger.has(namn!) && namn !== 'pa-accent');
+  assert.ok(anvanda.length >= 10, `hittade bara ${anvanda.length} färger`);
+  assert.deepEqual(anvanda.map(([klass, slag, namn, tackning = '100']) => [klass, kontrast(namn!, Number(tackning) / 100), slag === 'text' ? 4.5 : 3] as const)
+    .filter(([, fick, minst]) => fick < minst).map(([klass, fick, minst]) => `${klass}: ${fick.toFixed(2)}:1, minst ${minst}:1`), []);
 });
 
 test('korten är 4 procent av bordet tills de inte ryms, och två händer ligger bredvid varandra', () => {
@@ -81,13 +168,16 @@ test('sju på rad ryms från 376 px, och fyra och tre på den smalaste telefonen
 });
 
 test('klasserna har samma tal som matt.ts, och inga andra brytpunkter', () => {
-  const [bordet, sidan, kortet] = ['PlattBord.tsx', 'Spelbord.tsx', 'Kortbild.tsx'].map((fil) => readFileSync(new URL(`../${fil}`, import.meta.url), 'utf8')) as [string, string, string];
-  const villkor = new Set(`${bordet}${sidan}`.match(/(?:(?:min|max)-\[\d+px\]|(?<![\w-])(?:sm|md|lg|xl|2xl)|max-(?:sm|md|lg|xl)):/g));
+  const [bordet, sidan, kortet, markerna] = ['PlattBord.tsx', 'Spelbord.tsx', 'Kortbild.tsx', 'Mer.tsx'].map(lasFilen) as [string, string, string, string];
+  const villkor = new Set([bordet, sidan, markerna, ...['Konsol.tsx', 'Forsakring.tsx', 'Delning.tsx'].map(lasFilen)].join('').match(/(?:(?:min|max)-\[\d+px\]|(?<![\w-])(?:sm|md|lg|xl|2xl)|max-(?:sm|md|lg|xl)):/g));
   assert.deepEqual([...villkor].toSorted(), [`max-[${TVA_RADER_UNDER}px]:`, `min-[${TELEFON + 1}px]:`]);
   assert.ok(bordet.includes(`'grid size-[${MINSTA_RUTA}px] `) && bordet.includes(`size-[max(${MINSTA_RUTA}px,`), 'knappens storlek');
   assert.ok(bordet.includes(` w-[${MINSTA_RUTA}px] `) && bordet.includes(` max-w-[${6 * RUTMITT + MINSTA_RUTA}px] `), 'rutans och radens bredd');
   assert.ok(bordet.includes(`gap-x-[calc(var(--kort)*${HANDLUFT})]`) && bordet.includes(`gap-y-[${RADLUFT}px]`), 'luften mellan händerna');
   assert.ok(bordet.includes(`-translate-y-[${SUMMA_PA}px]`), 'summan på kortens nederkant');
   assert.ok(kortet.includes(`var(--kort)*${KORTHOJD})`) && kortet.includes(`var(--kort)*${KORTSTEG})`), 'kortens steg och höjd');
+  assert.ok(bordet.includes(`&& 'min-[${TELEFON + 1}px]:-translate-y-[${UTFALL.pa}px]'`), 'utfallet under en ensam hand');
+  assert.ok(markerna.includes(`size-[${MARK.vanlig}px] `) && markerna.includes(`:size-[${MARK.smal}px]'`), 'markernas storlek');
+  assert.ok(markerna.includes(` gap-[${MARK.luft}px] `) && markerna.includes(`:gap-[${MARK.smalLuft}px]'`), 'luften mellan markerna');
   assert.match(sidan, / px-4 /, 'luften som gränsen räknar med');
 });

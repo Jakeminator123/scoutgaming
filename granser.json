@@ -108,10 +108,11 @@
     "grund/jobb/red-ut.ts"
   ],
   "nar_aldrig": {
-    "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
-    "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts"],
+    "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
+    "ytor/webb": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
     "ytor/studio": ["grund/planbok", "grund/ingress"],
-    "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"]
+    "tjanster/dealerworker": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel"],
+    "visning/scen3d/index.ts": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"]
   },
   "spelservern_laser_aldrig": ["visning", "innehall"],
   "scheman": ["identity", "play", "publish", "studio", "ops"],
@@ -158,7 +159,7 @@
     "studio.persons": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_consents": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
     "studio.person_inputs": { "agare": "innehall/personer", "lasare": ["innehall/dockor"] },
-    "studio.rigs": { "agare": "innehall/rigg", "lasare": ["innehall/dockor"] },
+    "studio.rigs": { "agare": "innehall/rigg", "lasare": ["innehall/dockor", "innehall/scener"] },
     "studio.dealers": { "agare": "innehall/dockor", "lasare": ["innehall/filmklipp", "innehall/scener", "innehall/personer"] },
     "studio.dealer_versions": { "agare": "innehall/dockor", "lasare": ["innehall/scener"] },
     "studio.dealer_version_checks": { "agare": "innehall/dockor", "lasare": [] },
@@ -190,18 +191,8 @@
     "innehallsslag": ["format.ts", "kontroll.ts", "lagring.ts", "prov"]
   },
   "vantar": [
-    "innehall/dockor/format.ts",
-    "innehall/dockor/kontroll.ts",
-    "innehall/dockor/lagring.ts",
-    "innehall/filmklipp/format.ts",
-    "innehall/filmklipp/kontroll.ts",
     "innehall/filmklipp/lagring.ts",
-    "innehall/filmklipp/prov",
-    "innehall/rigg/lagring.ts",
-    "innehall/rorelser/lagring.ts",
-    "innehall/rorelsescheman/kontroll.ts",
-    "innehall/rorelsescheman/lagring.ts",
-    "innehall/rorelsescheman/prov"
+    "innehall/rorelser/lagring.ts"
   ],
   "json_i_innehall": [
     "innehall/*/package.json",

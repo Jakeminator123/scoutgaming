@@ -6,6 +6,23 @@ export const TELEFON = 860;
 /** Under den här bredden ryms inte sju på rad med 16 px luft på var sida. Då blir det fyra och tre. */
 export const TVA_RADER_UNDER = 376;
 
+/** Konsolens marker och luften mellan dem, på den smalaste telefonen och på alla andra skärmar. Sex ryms på en rad. Pixlar. */
+export const MARK = { smal: MINSTA_RUTA, smalLuft: 4, vanlig: 48, luft: 8 } as const;
+/**
+ * Markernas och knapparnas fasta kolumner i konsolen på dator. Sex marker ryms i sin. Resten av raden är Fler val och Mers.
+ * knapp och val är de två höjderna, och hojd är konsolens lägsta på telefon: två rader knappar och raden med Fler val och Mer.
+ */
+export const KONSOL = { marker: 6 * MARK.vanlig + 5 * MARK.luft, knappar: 328, luft: 12, knapp: 52, val: MINSTA_RUTA, hojd: 172 } as const;
+/**
+ * Knapparnas platser, i radens sex kolumner. Rad 1 har samma plats i alla lägen. Rad 2 ligger under den på telefon, och i
+ * markernas kolumn på dator. Det som kan synas samtidigt delar aldrig plats.
+ */
+export const PLATSER = {
+  hit: { rad: 1, fran: 1, antal: 3 }, stand: { rad: 1, fran: 4, antal: 3 }, double: { rad: 2, fran: 1, antal: 3 }, split: { rad: 2, fran: 4, antal: 3 },
+  ja: { rad: 1, fran: 1, antal: 3 }, nej: { rad: 1, fran: 4, antal: 3 }, nasta: { rad: 1, fran: 1, antal: 6 },
+  angra: { rad: 1, fran: 1, antal: 2 }, upprepa: { rad: 1, fran: 3, antal: 2 }, redo: { rad: 1, fran: 5, antal: 2 },
+} as const;
+
 export type Lage = Readonly<{ x: number; y: number }>;
 /** Bordets yta på dator, som filten ritas i. y = KANT är dealerns kant, och filten är en halv ellips under den. */
 export const YTA = { b: 1600, h: 800 } as const, KANT = 70, FILT = { rx: 740, ry: 690 } as const;
@@ -28,6 +45,10 @@ export function handsteg(ruta: number): Lage {
 export const KORTHOJD = 1.41, KORTSTEG = 0.46, HANDLUFT = 0.25;
 /** Luften mellan två rader av händer, och hur mycket av summan som ligger på kortens nederkant och nedanför dem. Pixlar. */
 export const RADLUFT = 14, SUMMA_PA = 8, SUMMA_UNDER = 12;
+/** Brickan med summa och utfall under en ensam hand på dator: två rader, och mer uppe på korten än en summa. Pixlar. */
+export const UTFALL = { b: 66, h: 32, pa: 10 } as const;
+/** Insatserna under rutan på dator, med båda sidoinsatserna och försäkringen: fyra rader. Pixlar. */
+export const INSATSER = { b: 96, h: 67 } as const;
 /** Så stor yta har rutans händer innan de når grannens. Procent av bordets bredd. */
 const HANDYTA = { b: 10.4, h: 7.6 } as const;
 

@@ -1,4 +1,4 @@
-import { Sektion, Sida } from '@scout/visning-utseende';
+import { Lankknapp, Sektion, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { lasKalla } from '../../../../delar/las.ts';
@@ -9,6 +9,7 @@ import { Skal } from '../../../../delar/skal.tsx';
 import { skyddadSida } from '../../../../sida.ts';
 import { bolaget } from '../../../../texter/chef/bolag.ts';
 import { lasBolaget, lasScener, lasVeckan } from '../bolaget.ts';
+import { LaggTill } from './lagg-till.tsx';
 import { Resultat } from './resultat.tsx';
 import { Scener } from './scener.tsx';
 import { Spel } from './spel.tsx';
@@ -27,7 +28,11 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
     const aktivt = bolag.lage === 'active';
     return (
       <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/bolag')}>
-        <Sida rubrik={bolag.namn} ingress={aktivt ? undefined : bolaget.avstangt}>
+        <Sida
+          rubrik={bolag.namn}
+          ingress={aktivt ? undefined : bolaget.avstangt}
+          atgarder={<Lankknapp href={`/chef/bolag/${bolag.slug}/team`}>{bolaget.team}</Lankknapp>}
+        >
           {aktivt ? (
             <Sektion rubrik={bolaget.lobbyn}>
               <Lobbyrad adress={lobbylank(bolag)} />
@@ -35,7 +40,8 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
           ) : null}
           <Spel lage={bolag.lage} spelen={spelen} />
           <Resultat rader={veckan} valuta={bolag.valuta} />
-          <Scener scenerna={scenerna} />
+          <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
+          {aktivt ? <LaggTill aktor={aktor} bolag={bolag} /> : null}
         </Sida>
       </Skal>
     );

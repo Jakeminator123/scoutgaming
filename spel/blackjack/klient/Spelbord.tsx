@@ -4,10 +4,13 @@ import type { Bordsscen } from '@scout/innehall-scener/format';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
-import { type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { type MouseEvent, type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { tarEmot } from './fokus.ts';
+import { Konsol } from './Konsol.tsx';
 import { PlattBord } from './PlattBord.tsx';
-import { kvarTryck, sekunderKvar, skarmen } from './skarm.ts';
+import { kvarTryck, lasUpp, sekunderKvar, skarmen, TYST } from './skarm.ts';
 import { TEXTER } from './texter.ts';
+import type { Tryck } from './tryck.ts';
 import { type Bordet, oppnaBordet } from './uppstart.ts';
 
 export type Spelbordsval = {
@@ -21,15 +24,23 @@ export type Spelbordsval = {
   vagar: { loggaIn: string; lobby: string; historik: string };
 };
 
+/** Resultatets färg på raden. Orden säger samma sak. */
+const RADFARG = { vinst: 'text-godkant', lika: 'text-skrift', forlust: 'text-skrift' } as const;
+
 export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): ReactElement {
   const bord = useRef<Bordet>(null);
+  const sektion = useRef<HTMLElement>(null);
+  const rutfokus = useRef(false);
+  const dialogbyte = useRef(-Infinity);
+  const noteraByte = useCallback(() => { dialogbyte.current = performance.now(); }, []);
   const [tryck, setTryck] = useState(0);
+  const [sagt, setSagt] = useState(TYST);
   // React kör lyssna i en effekt och det den ger tillbaka i städningen. Bordet öppnas alltså aldrig på servern.
   const lyssna = useCallback((ritaOm: () => void) => {
     const nytt = oppnaBordet({
       ursprung: location.origin, bordId, spelareId, WebSocket: window.WebSocket, lokalt: () => performance.now(),
       tid: { satt: (gor, ms) => window.setTimeout(gor, ms), rensa: (id) => window.clearTimeout(id as number) },
-      vackare: { natet: window, sidan: document },
+      vackare: { natet: window, sidan: document }, hamta: (adress, val) => fetch(adress, val), nyttId: () => crypto.randomUUID(),
     });
     bord.current = nytt;
     nytt.lyssna(ritaOm);
@@ -44,26 +55,43 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
 
   const ord = TEXTER[sprak];
   const skarm = skarmen({ oppning, tryck: kvar, ord });
-  const { rad, orsak, larm, knapp } = skarm;
+  const { rad, orsak, larm, knapp, vag, utfall } = skarm;
   const bild = oppning?.bild ?? null;
+  const upplast = lasUpp(sagt, bild, ord);
+  if (upplast !== sagt) setSagt(upplast);
   const sekunder = sekunderKvar(oppning);
+  const ansluten = oppning?.anslutning.lage === 'ansluten';
+  const vidTryck = (t: Tryck): void => bord.current?.tryck(t);
   function tryckt(): void {
     if (knapp?.val === 'laddaOm') return location.reload();
+    // Knappen försvinner av trycket. Fokus väntar i konsolen, annars hade det tappats till sidan.
+    sektion.current?.querySelector<HTMLElement>('[data-konsol]')?.focus({ preventScroll: true });
+    if (knapp?.val === 'forsokIgen') return bord.current?.forsokIgen();
     setTryck(kvar + 1);
     bord.current?.ateranslut();
   }
+  /** Pektrycket som hörde till en dialog som just byttes når varken bordet, konsolen eller Ja, pausa. Dialogernas tryck kommer också hit. */
+  function sparra(handelse: MouseEvent): void {
+    if (!tarEmot({ pekare: handelse.detail > 0, bytt: dialogbyte.current, nu: performance.now() })) handelse.stopPropagation();
+  }
 
   return (
-    <section data-bord={bordId} lang={sprak} className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3">
+    <section
+      ref={sektion} data-bord={bordId} lang={sprak} className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3"
+      onClickCapture={sparra}
+      onFocus={({ target }) => { rutfokus.current = target.closest('[data-ruta]') !== null; }}
+      // Byter webbläsaren fönster är rutan kvar som den aktiva. En ruta som försvinner säger inget, och då ligger svaret kvar.
+      onBlur={({ target }) => { if (document.activeElement !== target) rutfokus.current = false; }}
+    >
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
         <p className="text-md text-svag">
           {ord.saldo} <span className="font-tal text-skrift">{belopp(bild?.saldo, bild?.valuta, sprak)}</span>
         </p>
-        <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>
+        {knapp?.val === 'lobby' || vag?.val === 'lobby' ? null : <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>}
       </div>
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
-        <output className="min-w-0 flex-1">
-          <span className={klassnamn('block text-lg font-medium', larm ? 'text-fel' : 'text-skrift')}>{rad}</span>
+        <output className="min-w-0 flex-1 basis-40">
+          <span className={klassnamn('block text-lg font-medium', larm ? 'text-fel' : RADFARG[utfall ?? 'lika'])}>{rad}</span>
           {orsak ? <span className="block text-sm text-svag">{orsak}</span> : null}
         </output>
         {sekunder === null ? null : <span role="timer" className="font-tal text-lg text-skrift">{sekunder} s</span>}
@@ -72,8 +100,14 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
         ) : (
           <Knapp slag="primar" onClick={tryckt}>{knapp.text}</Knapp>
         )}
+        {vag === null ? null : <Lankknapp slag={knapp ? 'sekundar' : 'primar'} href={vagar[vag.val]}>{vag.text}</Lankknapp>}
       </div>
-      <PlattBord bild={bild} skarm={skarm} ord={ord} />
+      {/* Raden säger vems tur det är. Här får skärmläsaren korten: ett nytt nr ger ett nytt stycke, och det läses upp. */}
+      <div data-upplast aria-live="polite" aria-atomic className="sr-only"><p key={upplast.nr}>{upplast.text}</p></div>
+      <PlattBord
+        bild={bild} skarm={skarm} ord={ord} vantar={oppning?.kommando.lage !== 'ledig'} onRuta={ansluten ? (ruta) => vidTryck({ slag: 'ruta', ruta }) : undefined}
+        konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} /> : null}
+      />
     </section>
   );
 }

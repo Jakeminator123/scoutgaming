@@ -47,6 +47,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
 | `/shared-room/<bord>` | Bordets ramar över en WebSocket, `ws://localhost:<port>`, för en inloggad spelare hos bordets bolag |
 | `/api/shared-room/<bord>/command` | `POST`. Webben signerar och skickar vidare till spelservern, som svarar |
+| `/historik` och `/profil` | Spelarens rundor och saldo, och namn och språk. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 
 | Konto | Är | Når |
 |---|---|---|
@@ -58,12 +59,13 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | Hur | Skriv |
 |---|---|
 | För hand och till skärmbilder | `node prov/klick/start.ts --med-spel --port 4720`, sedan `http://localhost:4720`. Spelserverns hälsa är `http://127.0.0.1:4723/halsa` och ska säga `klar: true` |
-| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i `startat/sidan/start.test.ts`, som redan startar allt: lägg ett fall där |
+| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i `startat/sidan/start.test.ts` och `spelaren.test.ts`, som redan startar allt: lägg ett fall där, se [Provet av hela webben](#provet-av-hela-webben) |
 
 - **Öppna alltid `localhost`,** aldrig `127.0.0.1`: spelservern, kanalen och webben prövar att ursprunget är exakt den utskrivna adressen.
 - **Bordets id och en anslutning i ett prov:** `bordetFor`, `anslut` och `handslag` i `startat/sidan/spelet.ts`. Borden finns bara med `--med-spel` eller efter `laggUtSpelen`.
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
 - **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
+- **Bygget delas** av alla som startar ur samma arbetskopia, i `startprogram/bygget.ts`. En bygger i taget. Den som kommer medan det pågår väntar, och är koden densamma används bygget som det är. Måste det byggas om medan ett annat startprogram kör det gamla säger starten nej: stäng det andra först. Dödas ett startprogram släpper datorn låset. På Mac är låset en fil bland de tillfälliga filerna: blir den kvar säger starten vad filen heter, och tar aldrig bort den själv. Dödas ett startprogram medan det bygger lever byggets egna processer kvar en stund utan lås: vänta tills de är klara innan nästa start. `npm run bygg` går förbi låset, så kör det inte samtidigt.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in en annan spelserver eller studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
@@ -86,14 +88,23 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
-## Se en runda
+## Spela en hand
 
 ```
 node prov/klick/start.ts --med-spel --port 4780
 ```
 
-1. Öppna `http://localhost:4780/provbolaget`. Välj *Kvällsbordet*, *Spela* och *Skapa konto*. Nu är du vid spelbordet och ser sju rutor. Att ta plats kommer i en senare leverans.
-2. I ett annat terminalfönster:
+1. Öppna `http://localhost:4780/provbolaget`. Skriv alltid `localhost`, aldrig `127.0.0.1`: där nekas inloggningen och bordet.
+2. Välj *Kvällsbordet*, *Spela* och *Skapa konto*, eller logga in som en spelare du redan har skapat. Kontot får 1 000 kronor i låtsaspengar.
+3. Tryck på en ruta. Du har 20 sekunder på dig från den första insatsen: tryck på en mark, 50 eller 100 kronor, och sedan på *Redo*.
+4. *Ta kort* eller *Stanna* när raden säger *Din tur*. Du har 15 sekunder.
+5. Raden säger resultatet med belopp, och saldot överst är ändrat. *Nästa runda* börjar om.
+6. *Lämna bordet* och *Till lobbyn*: samma saldo står i huvudet.
+7. *Historik* i huvudet: handen står överst med insats, tillbaka och resultat. *Profil* byter namn och språk.
+
+**Med tangentbordet:** Tab till en ruta, en mark eller en knapp och Enter. H tar kort och S stannar när det är din tur och fokus ligger bland knapparna under bordet.
+
+**Med en medspelare**, i ett annat terminalfönster:
 
 ```
 node prov/klick/medspelaren.ts http://localhost:4780/provbolaget/blackjack/kvallsbordet
@@ -155,7 +166,7 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 - Valen kommer ur `BORDEN` i `@scout/innehall-bord/filtar` och `FASTA` i `@scout/innehall-bakgrunder/fasta`. En ny post där syns på sidan och prövas av sig själv.
 - Ett val med `egenFarg` i `sida/lista.ts` tar också en färg, skriven som `#1a7f4b`. I adressen skrivs `#` som `%23`.
 - En yta som är smalare än 600 punkter ritas på nivån *telefon*, annars *dator*.
-- Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund` och `vidPlatser`.
+- Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund`, `vidPlatser` och `visaPose`. Uppspelarens `punkt` heter `skarmpunkt` här.
 
 ## Scenen Korten
 
@@ -177,6 +188,7 @@ node prov/klick/provsida.ts --paket <mapp med uppackat paket> --filer <mapp med 
 Öppna `http://127.0.0.1:4520/?scen=paketfilmen`. Bakgrunden är Studio tills man väljer en annan.
 
 - **Utan `--paket`** spelas samma runda med ritade bilder, och sidan säger det. Så körs scenen i proven och i CI. Utan `--filer` visas provbordet.
+- **Filmens bakgrund** väljer sättet. *Grön film* är paketets. *Film med mask* visar samma runda med en mask under bilden, och den är alltid ritad, också med `--paket`.
 - **Filmens egna saker:** kortet i handen är vitt tills vårt kort tar över, och skon och slasken har tunna streck i kanten. Sidan säger det.
 - **Insamlingen:** filmerna visar inga kort där, så våra följer handen längs hållpunkterna i `sida/rundan.ts`. De är inställda för ögat för plats 2. Byts filmerna: titta på insamlingen igen.
 - **Rätt paket:** mappen måste ha just det paket som listan i `innehall/rorelser/paket` är gjord ur. Annars startar inte sidan, och felet säger det.
@@ -265,7 +277,7 @@ node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
 | `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och `start.test.ts` som bygger webben och studion och startar allt en gång |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och de två filerna som startar allt: `start.test.ts` och `spelaren.test.ts` |
 | `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
@@ -276,11 +288,20 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 
 ## Provet av hela webben
 
-`startat/sidan/start.test.ts` bygger och startar allt en gång, och har en enda Chrome. **Allt som startar webben ligger i den filen:** två filer som bygger samma yta samtidigt förstör för varandra.
+Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda Chrome. De tål att köras samtidigt: bygget delas, och de har var sina portar, databas och mappar.
+
+| Fil | Prövar | Portar |
+|---|---|---|
+| `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, studion, bolagets och chefens sidor, och samma bygge utan databas eller studion | De vanliga, från 4440 |
+| `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och bordet | 4490–4514, fem i taget |
+
+- **Ett nytt fall** läggs i den fil som det hör till, före det sista, som stänger. Det båda behöver ligger i `allt.ts`: `startaProvet` startar och ger kontona, poolen, `skicka`, `oppna`, `kakaFor` och fönstren.
+- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, och i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom.
+- **Tar en av filerna mer än 3 minuter i CI:** flytta fall till den andra, eller dela en gång till. En tredje fil behöver egna portar, och ett namn som gör att den inte hamnar i samma jobb som de andra. Provet i `verktyg/ci.test.ts` faller annars.
 
 - **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
 - **En skrivande rutt** får en tom kropp. Släpps kontot in blir svaret 422 och ingenting ändras.
-- **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
+- **Ett nytt fönster** öppnas med `fonster()` eller `iChrome()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
 - **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
 - **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan `spelserver` i dess databas startas varken spelservern eller kanalen. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
@@ -289,22 +310,32 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
-- **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar som provet räknar upp, och inget fält. Får en sida en knapp som ändrar något: lägg till den i listan, och pröva den.
+- **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar och fält som provet räknar upp. Får en sida en knapp eller ett fält till: lägg till det i listan, och pröva den.
+- **Rutterna som ändrar ett bolag** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
-- **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i tre fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Provet spelar en enda runda på riktig klocka, omkring 15 sekunder: lägg ett nytt påstående i den, inte en runda till. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer.
+- **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i fem fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Medspelarens runda går på riktig klocka, omkring 15 sekunder. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer. En åskådare tar plats mitt i rundan med tangentbordet, och pekar efteråt på samma punkt gång på gång (`sammaPunkt`) i 1280 och 390 punkter: markerna får inte flytta sig, och ett tryck för mycket på *Ångra* får inte träffa något.
+- **En hel hand** prövas med `startat/sidan/handen.ts`: två spelare i samma runda, från inloggningen till lobbyn, en med tryck i 390 punkter och en med bara tangentbordet. Fallet tar omkring 40 sekunder och ska hållas under 45: lägg ett nytt påstående i det, inte en runda till. Skon är lagd, så varje kort och utfall är känt. `styrNatet` bryter nätet på riktigt: utan nät låter Chrome en öppen anslutning stå kvar och vara tyst, så provet bryter den i båda ändar.
+- **Lämna bordet** ligger under *Mer*: öppna det först, och ta sedan `iMer(sida, 'Lämna bordet')`. Dialogen stängs när ett nytt insatsfönster öppnar, 4 sekunder efter resultatet, så vänta in fönstret före. Mer finns också för den som bara tittar. Vänta därför på raden med `harLamnat`, aldrig på att knapparna försvinner.
+- **Hela spelet** prövas med `startat/sidan/hela-spelet.ts`, i ett fall på 6 till 9 sekunder: sidoinsatserna under *Fler val*, *Rensa*, *Mer* och pausfrågan mot det riktiga bordet, sedan delade händer och försäkring. De två sista är ramar som provet skriver på väg till sidan, för en riktig giv tar minst 14,7 sekunder: de prövar bara hur vyn ser ut och vart fokus går. Reglerna och pengarna prövas i `prov/hand`. Varje vy mäts i 320, 390, 860 och 1280 punkter, med vanlig och dubbel text, och med tvingade färger.
 - **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+- **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
+- **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 
 ## Klickjobben i CI
 
 | Jobb | Kör |
 |---|---|
 | `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
-| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/2` |
-| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/2` |
+| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/4` |
+| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/4` |
+| `klick-sidan-3` | `node verktyg/prov.ts prov/klick/startat/sidan --del 3/4` |
+| `klick-sidan-4` | `node verktyg/prov.ts prov/klick/startat/sidan --del 4/4` |
 | `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla fyra. `--del` väljer varannan fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+Ett klickjobb körs bara när ändringen ligger i något som dess prov når, se *Vad som körs när* i [verktyg](../../verktyg/LAS-MIG.md). Ett överhoppat jobb är alltså inte ett fel, och loggen för jobbet `plan` säger varför ett jobb kördes. Når ett prov kod på ett nytt sätt: skriv hela sökvägen i en sträng, så att planen ser den.
+
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. De två filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb. Lägg ingen ny fil mellan dem. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -320,6 +351,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, spelservern, kanalen, dealerworkern, kontona, spelen och fördelaren framför allt. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `startprogram/bygget.ts` | Ett bygge i taget, och samma bygge när koden är densamma. Här står också låset |
 | `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
 | `startprogram/spelservern.ts`, `startprogram/stoppa.ts` | Spelserverns miljö och process, de fyra gemensamma värdena, och det som stoppar processen i ordning |
 | `startprogram/kanalen.ts` | Realtidskanalen på 127.0.0.1 |
@@ -334,22 +366,25 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `given.ts` | Parar ihop samma giv ur båda mapparna och räknar ut rutan där kortet landar |
 | `dockmappen.ts`, `provbakning.ts` | Dockan och de bakade rörelserna ur mappen i `--docka`, och provdockans egna när mappen saknas |
 | `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
-| `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Se en runda |
+| `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Spela en hand |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och de två proven av hela webben |
+| `startat/sidan/allt.ts` | Det som de två har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/spelet.ts` | Ett handslag, en anslutning och bordets id, till proven av spelservern och kanalen |
 | `startat/sidan/bordet.ts` | Lägger skon, noterar när varje kort och summa kommer på sidan, och mäter rutorna |
+| `startat/sidan/handen.ts` | Hjälpen till provet av en hel hand: tryck och tangenter, nätet som bryts, måtten, när utfallet syns och det som är sparat |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
+| `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
-**Bara en fil får starta allt.** Två starter samtidigt bygger webben två gånger i samma mapp. Ett prov som behöver den startade webben är därför ett fall i `start.test.ts`, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
+**Bara två filer startar allt,** `start.test.ts` och `spelaren.test.ts`. En start tar omkring 20 sekunder i CI, så ett prov som behöver den startade webben är ett fall i en av dem, före det sista som stänger, och dess hjälp ligger i en fil bredvid.
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 

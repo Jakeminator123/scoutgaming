@@ -5,7 +5,7 @@ import { ettITaget, skicka } from './skicka.ts';
 export type Utloggningslage = 'redo' | 'arbetar' | 'fel';
 
 /** Bara exakt { ok: true } är ett ja. */
-const lasJa = (ra: unknown): true | null =>
+export const lasJa = (ra: unknown): true | null =>
   typeof ra === 'object' && ra !== null && 'ok' in ra && ra.ok === true && Object.keys(ra).length === 1 ? true : null;
 
 /**

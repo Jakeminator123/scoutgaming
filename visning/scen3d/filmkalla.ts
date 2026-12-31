@@ -44,7 +44,7 @@ type Matduk = {
 };
 const skapaDel = <Del>(namn: 'video' | 'canvas'): Del => webb.document.createElement(namn as 'canvas') as unknown as Del;
 
-/** Bildens punkter i RGBA, förminskad. För matGront. */
+/** Bildens punkter i RGBA, förminskad till 160 gånger 90. För matGront och matMask. */
 export function lasPunkter(bild: unknown): ArrayLike<number> {
   const { bredd, hojd } = MATBILD;
   const duk = skapaDel<Matduk>('canvas');

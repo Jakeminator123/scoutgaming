@@ -5,28 +5,35 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | Dörr | Ger |
 |---|---|
 | `./spelbord` | `Spelbord`, hela bordet som en React-komponent, och typen `Spelbordsval`. En egen dörr, för rotens typprövning läser `.` och klarar ingen `.tsx` |
-| `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`. `las` bär också `sen` och byter objekt när den ändras |
-| `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `TEXTER` och deras typer |
+| `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`, och `tryck` och `forsokIgen` för spelaren. `las` bär också `sen` och `kommando` och byter objekt när en av dem ändras |
+| `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `forsakringsbelopp`, `TEXTER`, `feltext` och deras typer |
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
+| `./kommandon` | `skapaKommandoklient`, för `prov/hand` som kör den mot den riktiga spelservern. Sidan använder `oppnaBordet` |
 
-`genvagar.ts`, `kommandon.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
+`genvagar.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
 
 | Fil | Gör |
 |---|---|
-| `uppstart.ts` | Kopplar ihop anslutningen och bordsläget, och säger till när det första läget dröjer |
+| `uppstart.ts` | Kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när det första läget dröjer |
 | `anslutning.ts` | WebSocket till bordet. Prövar varje läge, går aldrig bakåt och ansluter igen |
-| `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning |
+| `bordslage.ts` | Senaste läget, vald ruta, klockan och nästa omritning. Minns också *Rensa* och att spelaren har väntat på en ruta |
 | `bordsvy.ts` | Läge, klocka och val in, allt som visas ut. Ren funktion |
+| `tryck.ts` | Vad som går att trycka på (`konsolen`), och kommandot ett tryck blir (`avsiktFor`). Ren kod |
+| `spela.ts` | Ett tryck i taget genom `kommandon.ts`: på väg, osäkert, nej, och vägen ut |
 | `Spelbord.tsx` | Öppnar bordet när sidan visas och stänger det när den lämnas. Ritar saldot, *Till lobbyn*, raden med läget, vägen ut och bordet |
-| `PlattBord.tsx`, `Kortbild.tsx` | Bordet utan 3D: filten, rutorna, korten, summorna och insatsen |
-| `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort på telefon, och vad skärmläsaren säger om en ruta |
+| `PlattBord.tsx`, `Kortbild.tsx` | Bordet utan 3D: filten, rutorna, korten, summorna, insatsen och utfallet |
+| `Konsol.tsx`, `fokus.ts` | Knapparna under bordet, vart fokus går när en knapp försvinner, när en dialog stängs (`dialogEfter`), och spärren mot ett dubbeltryck |
+| `Mer.tsx` | *Fler val* och *Mer* med sina dialoger, pausfrågan och raden med marker |
+| `Forsakring.tsx` | *Ja* och *Nej* till försäkring, med beloppet |
+| `Delning.tsx` | En delad rutas händer på telefon, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
+| `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort på telefon, och vad skärmläsaren säger om en ruta och om korten (`lasUpp`) |
 | `matt.ts` | Rutornas läge på filten, minsta tryckyta, de två brytpunkterna, och hur breda en rutas kort får vara |
-| `texter.ts` | Bordets ord på svenska och engelska, kortens namn, och en text per stängning. Felkodernas texter kommer med kommandona (PR 4a) |
+| `texter.ts` | Bordets ord på svenska och engelska, kortens namn, en text per stängning och en per felkod. Typen fäller en kod som saknas |
 | `avbryt.ts` | Slår ihop avbrottssignaler och lägger på en tidsgräns |
 | `kommandon.ts` | Skickar ett kommando i taget till spelservern, med samma nummer vid omförsök |
-| `vanta.ts` | Förnyar köplatsen vid ett fullt bord |
+| `vanta.ts` | Förnyar köplatsen vid ett fullt bord. `uppstart.ts` startar den |
 | `klocka.ts` | Serverns tid, och när ett kort, en tur och ett utfall får synas |
-| `regler.ts` | Summor som text, markstaplar, utfall per plats, lediga rutor och möjliga knappar |
+| `regler.ts` | Summor som text, markstaplar, utfall per plats, lediga rutor, möjliga knappar och försäkringens belopp |
 | `netto.ts` | Rundans resultat för spelaren, bara ur det servern har sagt |
 | `genvagar.ts` | Tangenterna H, S, D och P till ett drag |
 
@@ -35,23 +42,59 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 1. **Ett tryck är ett nummer.** Ett omförsök skickar samma nummer och samma innehåll, så att en insats aldrig läggs två gånger.
 2. **Inget belopp som servern inte har sagt.** Ett belopp som saknas är inget, aldrig 0. Allt räknas i hela ören.
 3. **Klienten avgör aldrig ett utfall.** Den visar det servern har avgjort, och först när planens tid är slut. Knapparna säger vad som är möjligt, men servern har sista ordet.
+4. **Saldot är lägets.** Ur svaret på ett kommando läses bara versionen, och knapparna väntar tills läget har nått den. Pausens svar har ingen version: då väntar de tills `me.pausedUntil` har nått svarets.
+5. **Ett belopp räknas fram: försäkringens.** Läget bär det inte. `forsakringsbelopp` tar halva insatsen på varje egen hand, som kontraktet säger, och `spel/blackjack/prov/klientens-bord.test.ts` kräver att det är precis det servern drar från saldot. Går det inte jämnt ut är beloppet `null`, och då går bara *Nej*.
+
+## Ett tryck
+
+| `kommando` | Betyder | Går att trycka på |
+|---|---|---|
+| `ledig` | Inget är på väg. `nej` är det senaste nejet | Allt i `konsol`, när bordet är anslutet |
+| `skickar` | Svaret är på väg, eller så har läget inte hunnit ikapp det | Inget |
+| `osakert` | Ingen vet om trycket hände | Bara *Försök igen*, med samma nummer och samma byte, också utan anslutning |
+
+- `konsolen` och `avsiktFor` delar regel: ett tryck som inte syns ger `null`. Fälten i kommandot tas ur läget som visas. Lägg en ny knapp i båda, och en rad i `FALL` i `prov/tryck.test.ts`.
+- `bild.konsol` räknar inte med anslutningen och inte med ett tryck på väg. Det gör den som ritar, och `oppnaBordet` prövar båda en gång till.
+- Ett tryck på en ledig ruta tar plats för den som saknar ruta. Den som sitter väljer bara var nästa mark hamnar, och inget skickas. En mark läggs aldrig åt den som saknar ruta, fast servern hade tagit emot den.
+- *Lämna bordet* är borta så länge den egna handen är i tur, också medan dess kort delas ut. Annars hade knappen dykt upp där *Ta kort* nyss var.
+- 401 ger alltid vägen *Logga in*, och 403 och 404 *Till lobbyn*, också när numret är osäkert. `NOT_YOUR_BOX` är ett vanligt nej. Ett nej låser aldrig knapparna. Ett vanligt nej försvinner vid nästa tryck, eller när fönstret, rundan eller turen byts. Ett nej med en väg ut ligger kvar till nästa tryck.
+- Laddas sidan om med ett osäkert tryck är numret borta. Läget säger då vad som hände, och inget skickas om.
+- **Dubbla och Dela syns bara när de står i serverns `legalActions`.** Saldot prövas inte i klienten: räcker det inte säger servern nej, och raden varför. Detsamma gäller *Dubbla insatsen* och *Ja* till försäkring.
+- **En sidoinsats** kräver en huvudinsats på samma ruta och stannar vid `sideMax`. *Alla mina rutor* prövas mot varje egen ruta, och saldot ska räcka till alla. En tom lista i `konsol.sido` eller `konsol.alla` betyder att valet inte finns.
+- **Ångra** syns när en insats ligger, och efter *Rensa* så länge det var det senaste insatskommandot som servern sa ja till i fönstret (`val.rensat`). Den som laddar om sidan efter *Rensa* ser den inte: läget säger inte att något finns att ångra.
+- **Pausen** går att ta för alla, också den som tittar eller lämnar bordet. Sedan går bara *Stanna*, *Nej*, *Rensa* och *Lämna bordet*.
+
+## Kön vid ett fullt bord
+
+- Den som saknar ruta köar av sig själv när varje ruta har en ägare och, medan insatserna läggs, en insats. `bild.ko` är `vantar`, också mitt i en runda. När en ruta sedan går att trycka på är den `ledig`, tills spelaren har en egen.
+- Servern ger ingen ruta: den ser till att en blir ledig, och spelaren trycker på den.
+- Kön har en egen kommandoklient. Ett svar som försvinner låser därför aldrig en knapp. Den vilar i en paus och utan kontakt, och stoppas när bordet stängs.
 
 ## Bilden stoppar aldrig bordet
 
 - `bordsvy` tar bara läge, klocka och val. Lägg aldrig till en uppspelare, en film eller ett löfte bland argumenten.
 - Ett kort i planen syns från sin tid i `korttider`, ett kort utanför planen direkt. Summan räknas bara på kort som syns. Turen syns från `turnAt` och utfallet från `endAt`.
 - Dealerns vända kort och extrakort läses ur planen, för läget bär dem inte förrän pengarna är bokförda.
-- Allt om en avgjord runda går genom `avgjord()`. Den visar bara det servern har sagt.
+- En bokförd runda ritas ur kvittot, `me.lastSettlement`, med samma kod som en pågående (`medKvittot` i `bordsvy.ts`): mina händer och dealerns kort, från `endAt`. Andras händer ligger kvar utan utfall för den som såg dem. Ett kvitto för en annan runda ritas aldrig.
+- Handens `utfall` och `avgjord()` visar bara det servern har sagt. Saknar kvittot händer, som från en äldre spelserver, visas bara resultatraden.
 - En lyssnare som kastar får inte stoppa de andra. Nästa omritning är ställd innan lyssnarna anropas.
 
 ## Så ritas bordet
 
 - **Ett träd, två ordningar.** Över 860 px ligger rutorna runt filten med sina händer. Från 860 px kommer dealern, sju rutor på rad med summor, den stora handen och konsolen. Under 376 px blir rutorna fyra och tre. Ruta 6 i läget ligger alltid längst till höger, närmast skon, och heter 1 för spelaren: given och turen går från höger till vänster. Numret är samma som scenens plats, 7 minus rutan.
 - **Inget täcker grannens kort eller summa på dator.** `handmatt` gör korten smalare när en ruta har delade eller långa händer. Två händer ligger bredvid varandra, tre och fyra i två rader. Summan sitter på kortens nederkant, så att valörerna alltid syns.
+- Raden följer rundans netto ur `netto.ts`, och sidoinsatserna står under den. En vunnen hand med en större förlorad sidoinsats är ingen vinst.
+- Pausens slut tar raden, men aldrig från en hand som spelas eller ett resultat: då står det under. Dagen och klockslaget är webbläsarens.
 - Texten vid ett stängt spel gäller också den som tittar. *Din hand avgörs ändå* står under den, bara för den som har en hand. *Se Historik* läggs till när sidan finns (PR 5).
 - Tailwind läser klasserna ur texten, så brytpunkterna står utskrivna i `.tsx`. `prov/matt.test.ts` jämför dem med `matt.ts`.
-- Anslutningens text går före fasens, för den senaste bilden ligger kvar när kontakten bryts. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
-- Konsolen skickas in i `PlattBord` som `konsol`, och trycket på en ruta som `onRuta`. Utan `onRuta` är ingen ruta en knapp.
+- Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Medan bordet ansluter igen går den texten före ett vanligt nej, resultatet och fasen, för den senaste bilden ligger kvar. Första trycket på *Återanslut* försöker igen, nästa laddar om sidan: ett nej i handslaget ser ut som ett vanligt avbrott, och bara servern vet om den som tittar är utloggad.
+- Konsolen skickas in i `PlattBord` som `konsol`, och trycket på en ruta som `onRuta`. Bara rutorna i `bild.konsol.rutor` är knappar, och utan `onRuta` ingen.
+- En väntande knapp får `aria-disabled`, aldrig `disabled`, så att fokus stannar. Bokstäverna H och S gäller bara när en knapp i konsolen har fokus.
+- **Varje knapp i konsolen har sin fasta plats.** Markerna, knapparna, och *Fler val* med *Mer* är tre kolumner på dator, och på telefon ligger *Fler val* och *Mer* alltid längst ner. *Dubbla* och *Dela* ligger under *Ta kort* och *Stanna*, på dator i markernas kolumn. *Ångra*, *Upprepa* och *Redo* har var sin plats (`PLATS` i `Konsol.tsx`). Den som trycker en gång till på samma punkt får då samma knapp eller ingen. Spärren på 400 ms räcker inte till det. En ny knapp i insatsfönstret får en egen plats.
+- **En dialog** stängs när fönstret byts, valet försvinner, anslutningen bryts eller svaret är osäkert. I 400 ms efter att en har öppnats, bytts eller stängts tar bordet inget pektryck. *Dubbla*, *Dela*, *Ja*, *Rensa*, *Fler val*, *Mer* och *Lämna bordet* får aldrig fokus av sig själva.
+- **Den stora handen på telefon** är min hand i tur. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist.
+- **Fokus hamnar aldrig på sidan.** En ruta slutar vara en knapp när platsen är tagen mitt i en runda, när insatserna stänger och utan kontakt. Hade den fokus tar konsolen över det (`rutfokus` i `Spelbord.tsx`), och det går vidare till nästa knapp som kommer.
+- **Skärmläsaren får höra summorna** i ett eget område, mina händer och dealerns: när ett kort har ändrat en av dem, och när min tur öppnar. `lasUpp` tar dem ur bilden, så de sägs aldrig före kortet. Raden säger resten. Den som bara tittar hör inget. Delade händer har var sitt namn: *Hand 1 har 12. Hand 2 har 18*, och *Ruta 4, hand 1* när jag har flera rutor.
 - `scen` och `hamtaScen` används inte än: bordet är alltid platt.
 
 Proven i webbläsaren läser det här:
@@ -63,15 +106,21 @@ Proven i webbläsaren läser det här:
 | `data-dealer` | Dealerns kort och summa |
 | `data-kort` | Ett kort, med `aria-label` (*Ruter 7*, *Vänt kort*). Talet är kortets plats i skon. På telefon ligger rutornas kort gömda, och den stora handen utanför rutan |
 | `data-summa` | En summa. Finns inte utan kort |
+| `data-utfall`, `vinst`, `lika` eller `forlust` | Handen, från `endAt`. Bara på mina händer |
+| `data-konsol` | Knapparna under bordet. Fokus ligger på själva gruppen när ingen av knapparna kan ta det |
+| `data-knapp` | Varje knapp i konsolen: `mark-<ören>`, `angra`, `upprepa`, `redo`, `hit`, `stand`, `double`, `split`, `ja`, `nej`, `nasta`, `fler` eller `mer`. I dialogerna: `pp-<ören>`, `tp-<ören>`, `alla-<ören>`, `rensa`, `dubblaInsatsen`, `pafyllning`, `paus` och `lamna` |
+| `data-hand`, 1 till 4 | En hand i rutan, och på telefon också i raden vid den stora handen, som har `data-delning`. Räkna händer med `[data-ruta] [data-hand]` |
+| `data-mark`, i ören | En mark i konsolen eller i *Fler val*. `aria-disabled` när den inte går att välja |
+| `data-upplast` | Det skärmläsaren får höra om korten. Syns inte. Stycket i det är nytt varje gång något ska sägas |
 | `<output>` | Raden med läget, med rollen `status`. Sekunderna ligger utanför, annars läses de upp varje sekund |
 
 ## Att känna till
 
 - Ett nej från servern är `{ kod, begaran }`. Ett 401 eller 403 efter ett försök utan svar behåller numret, för behörigheten prövas innan bordet letar efter numret. Undantaget är koderna i `NEJ_EFTER_KVITTOT` i `kommandon.ts`: en ny 403-kod som bordet ger senare läggs till där.
-- Spelservern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Varje läge går därför genom `taEmot`, som använder `behallRundan(forra, nytt)` och behåller planen. Den behåller en runda i fasen `dealer` eller `settled`, för servern visar en avgjord men obetald runda som dealerns tur. I `decisions` kan kort saknas, så då behålls inget. Den som ansluter när rundan redan är betald ser bara nettot.
-- Läget säger inte om det finns något att ångra. *Ångra* gäller därför för den som har en ruta så länge insatsfönstret är öppet, också efter *Rensa*. Finns inget att ångra ändrar servern ingen insats.
+- Spelservern tar bort rundan ur läget när den är betald, i samma stund som utfallet får synas. Varje läge går därför genom `taEmot`, som använder `behallRundan(forra, nytt)` och behåller planen. Den behåller en runda i fasen `dealer` eller `settled`, för servern visar en avgjord men obetald runda som dealerns tur. I `decisions` kan kort saknas, så då behålls inget. Den som ansluter när rundan redan är betald ser sina egna händer och dealerns kort ur kvittot, men inte andras.
+- Läget säger inte om det finns något att ångra. I `regler.ts` gäller *Ångra* därför för den som har en ruta så länge insatsfönstret är öppet, och `tryck.ts` avgör när knappen syns. Finns inget att ångra ändrar servern ingen insats.
 - Varje tid som skickas in är serverns tid just nu, klockans `nu()`, också till `skapaVantan`. Lägets `serverNow` ställer bara klockan: ett läge som ligger kvar kan vara äldre än en paus som har tagit slut.
 - Paketet läser bara `kontrakt/` av speltypen, aldrig kärnan eller spelbordet.
 - Rotens `tsconfig.json` hoppar över mappen. `npm run typer` prövar den med mappens egen `tsconfig.json`.
-- Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen, presentationer och ramar åt dem. `spel/blackjack/prov/klientens-bord.test.ts` kör en hel runda mot den riktiga koordinatorn.
+- Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen, presentationer och ramar åt dem, och `prov/oppnat.ts` ett öppnat bord med ett påhittat nät. `spel/blackjack/prov/klientens-bord.test.ts` kör en hel runda mot den riktiga koordinatorn.
 - Valet av rörelse kommer i etapp 5.1, PR 6a.

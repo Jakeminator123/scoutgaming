@@ -31,7 +31,7 @@ Förkortningar: `G/` = `services/game/public/`, `L/` = `apps/admin/client/lobby/
 
 1. Öppna `/` och tryck *Spela*. Välj bolag och bord. Inget konto behövs än.
 2. Tryck *Spela* på bordet. Inloggningen kommer. Tryck *Skapa konto*. Du hamnar vid samma bord.
-3. Tryck på en ruta, välj en mark, tryck *Redo*. Spela handen. Saldot ändras först när handen är avgjord.
+3. Tryck på en ruta, välj en mark, tryck *Redo*. Spela handen. Saldot sjunker när insatsen läggs, och vinsten kommer när handen är avgjord.
 4. Öppna samma bord i ett annat fönster mitt i handen. Korten ligger redan rätt.
 5. Stäng av nätet i tio sekunder. Senaste läget ligger kvar, knapparna är borta, och bordet kommer tillbaka av sig självt.
 6. Blockera 3D-filen och ladda om. Spela en hand till, med kort på bordet och en stillbild.
@@ -117,7 +117,7 @@ Valet ligger i adressen, så en länk och bakåtknappen fungerar. *Ditt val* lig
 |---|---|---|
 | Laddar | Bordet platt direkt, *Ansluter* | – |
 | Utan plats | Lediga rutor lyser. *Tryck på en ruta* | Rutor |
-| Fullt bord | *Bordet är fullt. Vi säger till när en ruta blir ledig* | Titta |
+| Fullt bord | *Bordet är fullt. Vi säger till när en ruta blir ledig* | – |
 | Insats | Marker, nedräkning på *Redo* | *Redo* och marker. *Ångra* när något är satsat. *Upprepa* när inget är satsat och det finns en förra insats. Under *Fler val*: *Rensa*, *Dubbla insatsen*, *Alla mina rutor*, *Sidoinsats* |
 | Given | Korten kommer efter klockan | – |
 | Min tur | Ruta och hand markerade, sekunder kvar | *Ta kort*, *Stanna*, och bara när det går *Dubbla*, *Dela* |

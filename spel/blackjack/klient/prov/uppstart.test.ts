@@ -1,50 +1,19 @@
 // Bordet öppnas av det första läget, hur sent det än kommer.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { oppnaBordet } from '../uppstart.ts';
-import { BORD, JAG, nyttLage } from './lage.ts';
+import { FORNYA_MS } from '../vanta.ts';
+import { BORD, nyHand, nyttLage, rundlage } from './lage.ts';
+import { type Anrop, lugn, oppnat, ramtext } from './oppnat.ts';
 
-const LAGET = JSON.stringify({ type: 'shared-room-state', roomId: BORD, snapshot: nyttLage({ mina: [0] }), presentation: null });
-
-function bygg() {
-  const timrar = new Map<number, { gor: () => void; vid: number }>();
-  const kontakter: { hand: Map<string, (handelse: unknown) => void>; readyState: number }[] = [];
-  const natet = new Map<string, unknown>();
-  let nu = 0, nr = 0;
-  class Kontakten {
-    readyState = 1;
-    hand = new Map<string, (handelse: unknown) => void>();
-    constructor() { kontakter.push(this); }
-    addEventListener(slag: string, gor: (handelse: unknown) => void) { this.hand.set(slag, gor); }
-    removeEventListener(slag: string) { this.hand.delete(slag); }
-    close() { this.readyState = 3; }
-  }
-  const bord = oppnaBordet({
-    ursprung: 'https://spel.invalid', bordId: BORD, spelareId: JAG, WebSocket: Kontakten, lokalt: () => nu,
-    tid: {
-      satt(gor, ms) { timrar.set(++nr, { gor, vid: nu + ms }); return nr; },
-      rensa(id) { timrar.delete(id as number); },
-    },
-    vackare: { natet: { addEventListener: (slag, gor) => void natet.set(slag, gor), removeEventListener: (slag) => void natet.delete(slag) } },
-  });
-  function ga(ms: number) {
-    const till = nu + ms;
-    for (;;) {
-      const nasta = [...timrar].filter(([, t]) => t.vid <= till).sort((a, b) => a[1].vid - b[1].vid)[0];
-      if (!nasta) break;
-      timrar.delete(nasta[0]); nu = nasta[1].vid; nasta[1].gor();
-    }
-    nu = till;
-  }
-  const hand = (slag: string, handelse: unknown) => kontakter.at(-1)!.hand.get(slag)!(handelse);
-  return { bord, kontakter, timrar, natet, ga, hand };
-}
+const LAGET = ramtext(nyttLage({ mina: [0] }));
+const LEDIG = { lage: 'ledig', nej: null };
+const bygg = () => oppnat(() => assert.fail('inget kommando ska skickas'));
 
 test('bara ett godkänt läge öppnar bordet, och då finns ingen tidsgräns kvar', () => {
   const h = bygg();
   let hort = 0;
   h.bord.lyssna(() => { hort++; });
-  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' }, sen: false });
+  assert.deepEqual(h.bord.las(), { bild: null, anslutning: { lage: 'ansluter' }, sen: false, kommando: LEDIG });
   h.hand('message', { data: '{"type":"annat"}' });
   assert.equal(h.bord.las().bild, null);
   h.hand('message', { data: LAGET });
@@ -95,7 +64,7 @@ test('ett nej är inget att ladda om', () => {
   const h = bygg();
   h.ga(30_000);
   h.hand('close', { code: 1008, reason: 'spelet_stangt' }); h.ga(250); h.hand('close', { code: 1008, reason: 'spelet_stangt' });
-  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false }]);
+  assert.deepEqual([h.bord.sen, h.bord.las()], [false, { bild: null, anslutning: { lage: 'slut', skal: 'spelet_stangt' }, sen: false, kommando: LEDIG }]);
   assert.equal(h.timrar.size, 0);
 });
 
@@ -118,5 +87,98 @@ test('stang två gånger lämnar ingen timer, ingen lyssnare och ingen anslutnin
     const timrar = h.timrar.size;
     h.ga(120_000);
     assert.deepEqual([timrar, h.natet.size, h.kontakter.length, h.kontakter[0]!.hand.size, h.kontakter[0]!.readyState, hort], [0, 0, 1, 0, 3, fore]);
+  }
+});
+
+const ALLA = [0, 1, 2, 3, 4, 5, 6];
+/** Sju rutor med en annans insats, och ingen till mig. */
+const fullt = (version: number, over: Parameters<typeof nyttLage>[0] = {}) =>
+  nyttLage({ version, andras: ALLA, insatser: Object.fromEntries(ALLA.map((ruta) => [ruta, { main: 500 }])), ...over });
+const opAv = ({ kropp }: Anrop): string => (JSON.parse(kropp) as { op: string }).op;
+const ja = (anrop: Anrop) => Response.json({ result: { op: opAv(anrop), version: 1, waiting: true }, replay: false, snapshot: { roomId: BORD } });
+/** Kön och trycken delar nät. koar är hur många gånger kön har skickat. */
+function medKo(svara: Parameters<typeof oppnat>[0] = (_, anrop) => ja(anrop)) {
+  const h = oppnat(svara);
+  return { ...h, koar: () => h.anrop.filter((ett) => opAv(ett) === 'wait').length, ko: () => h.bord.las().bild!.ko };
+}
+
+test('kön börjar när bordet är fullt, förnyas, och slutar när en ruta är ledig eller min', async () => {
+  const h = medKo();
+  h.lage(nyttLage({ mina: [3] }));
+  await h.gaLugnt(FORNYA_MS);
+  assert.deepEqual([h.koar(), h.ko()], [0, null], 'den som sitter köar inte');
+  h.lage(fullt(2));
+  await h.gaLugnt(0);
+  assert.deepEqual([h.koar(), h.ko()], [1, 'vantar']);
+  await h.gaLugnt(FORNYA_MS * 2);
+  assert.equal(h.koar(), 3);
+  // Också mitt i en runda: ingen vet när den är slut.
+  const runda = (andras: number[], version: number) => rundlage(ALLA.map((ruta) => nyHand(ruta)), { andras, version });
+  h.lage(runda(ALLA, 3));
+  await h.gaLugnt(FORNYA_MS);
+  assert.deepEqual([h.koar(), h.ko()], [4, 'vantar']);
+  h.lage(runda([0, 1, 2, 3, 4, 5], 4));
+  await h.gaLugnt(FORNYA_MS * 3);
+  assert.deepEqual([h.koar(), h.ko(), h.bord.las().bild!.konsol.rutor], [4, 'ledig', [6]]);
+  h.lage(nyttLage({ version: 5, mina: [6], andras: [0, 1, 2, 3, 4, 5] }));
+  await h.gaLugnt(FORNYA_MS * 3);
+  assert.deepEqual([h.koar(), h.ko()], [4, null]);
+  h.lage(nyttLage({ version: 6 }));
+  assert.equal(h.ko(), null, 'den som har fått en ruta och lämnat den står inte i kö längre');
+});
+
+test('kön vilar i en paus och utan kontakt, börjar av sig själv när pausen är slut, och slutar när bordet stängs', async () => {
+  const h = medKo();
+  h.lage(fullt(1, { me: { pausedUntil: 60_000 } }));
+  await h.gaLugnt(58_000);
+  assert.deepEqual([h.koar(), h.ko()], [0, null]);
+  // Läget säger att servern var vid 1 000 när provets klocka stod på 0.
+  await h.gaLugnt(1_000);
+  assert.deepEqual([h.koar(), h.ko()], [1, 'vantar'], 'inget nytt läge kom');
+  h.hand('close', { code: 1006, reason: '' });
+  await h.gaLugnt(FORNYA_MS * 2);
+  assert.equal(h.koar(), 1);
+  h.lage(fullt(2, { serverNow: 80_000 }));
+  await h.gaLugnt(0);
+  assert.equal(h.koar(), 2, 'genast när kontakten är tillbaka');
+  h.bord.stang();
+  await h.gaLugnt(FORNYA_MS * 3);
+  assert.deepEqual([h.koar(), h.timrar.size], [2, 0]);
+  const g = medKo();
+  g.lage(fullt(1));
+  await g.gaLugnt(0);
+  for (let i = 0; i < 2; i++) { g.hand('close', { code: 1008, reason: 'spelet_stangt' }); g.ga(250); }
+  await g.gaLugnt(FORNYA_MS * 3);
+  assert.deepEqual([g.koar(), g.timrar.size], [1, 0], 'servern sa slut');
+});
+
+test('en köplats som är på väg avbryts när bordet stängs, och inget skickas efteråt', async () => {
+  for (const hur of ['stang', 'slut'] as const) {
+    const h = medKo(() => new Promise(() => {}));
+    h.lage(fullt(1));
+    await h.gaLugnt(0);
+    assert.deepEqual([h.koar(), h.anrop[0]!.signal.aborted], [1, false]);
+    if (hur === 'stang') h.bord.stang();
+    else for (let i = 0; i < 2; i++) { h.hand('close', { code: 1008, reason: 'spelet_stangt' }); h.ga(250); }
+    assert.equal(h.anrop[0]!.signal.aborted, true, hur);
+    await h.gaLugnt(FORNYA_MS * 3);
+    assert.deepEqual([h.koar(), h.timrar.size], [1, 0], hur);
+  }
+});
+
+test('kön låser aldrig en knapp, vad den än får för svar', async () => {
+  const svaren: [string, Parameters<typeof oppnat>[0]][] = [
+    ['aldrig', () => new Promise(() => {})], ['tappat', () => { throw new TypeError('Nätet försvann.'); }],
+    ['nekat', () => Response.json({ kod: 'NO_ROOM', begaran: 'begaran-1' }, { status: 409 })], ['utloggad', () => Response.json({ kod: 'ej_inloggad', begaran: 'begaran-1' }, { status: 401 })],
+  ];
+  for (const [namn, svar] of svaren) {
+    const h = medKo((nr, anrop) => (opAv(anrop) === 'wait' ? svar(nr, anrop) : ja(anrop)));
+    h.lage(fullt(1));
+    await h.gaLugnt(600);
+    assert.ok(h.koar() > 0, namn);
+    assert.deepEqual(h.bord.las().kommando, LEDIG, namn);
+    h.bord.tryck({ slag: 'paus' });
+    await lugn();
+    assert.equal(opAv(h.anrop.at(-1)!), 'pause', `${namn}: trycket går ändå`);
   }
 });

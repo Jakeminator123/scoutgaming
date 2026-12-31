@@ -1,4 +1,4 @@
-// Hjälpen till klickproven av registreringen i start.test.ts: läser vad som sparades, som migrator. Filen har inga egna prov.
+// Hjälpen till klickproven av registreringen i spelaren.test.ts: läser vad som sparades, som migrator. Filen har inga egna prov.
 import type { Databaspool } from '@scout/grund-databas';
 
 export type Sparad = {
