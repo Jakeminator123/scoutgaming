@@ -1,7 +1,7 @@
 import { oppen, svar } from '@scout/grund-konton';
 import { app, saknade } from '../../../miljo.ts';
 import paket from '../../../package.json' with { type: 'json' };
-import { lasScoutlobby } from '../../lobby/katalog.ts';
+import { lasLobbylage } from '../../lobby/katalog.ts';
 
 // Svarar 200 när webben lever, också utan inställningar. Vad som saknas står bara i loggen, en gång per ändring.
 // 503 när lobbyn inte går att läsa: /lobby svarar 200 med ett besked också då, för en sida i Next kan inte sätta en felstatus och
@@ -16,7 +16,7 @@ export const GET = oppen(app(), { slag: 'las', varjeVard: true }, async () => {
     if (borta) console.error(`Webben är inte klar. Saknas eller är fel: ${borta}`);
     loggat = borta;
   }
-  const { lage: lobby } = await lasScoutlobby(new URLSearchParams());
+  const lobby = await lasLobbylage();
   return svar(lobby === 'fel' ? 503 : 200, {
     tjanst: 'webb',
     version: paket.version,

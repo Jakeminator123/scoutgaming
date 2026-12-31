@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { type Bolag, type BolagsAktor, lasTeam, type Medlem, type Ratt, type ScoutAktor, valjLosenord } from '@scout/grund-bolag';
 import { type Databaspool, skapaPool, type Tx } from '@scout/grund-databas';
 import { type App, type Brev, type Mejl, oppen, type Rutt, skyddad, type Svar, svar, type Yta } from '@scout/grund-konton';
-import { lasAktuellVersion, lasBolagslobby, skapaSpel, slaUppAdress } from '@scout/grund-publicering';
+import { lasAktuellVersion, lasBolagslista, lasBolagslobby, skapaSpel, slaUppAdress } from '@scout/grund-publicering';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
@@ -600,11 +600,25 @@ test('två inbjudna med samma mask går att skilja åt efter hundra händelser t
   }
 });
 
-test('hälsan säger att lobbyn går att läsa', async () => {
+test('hälsan säger om lobbyn går att läsa, också när bolagen är flera och bara spelborden faller', async (t) => {
   const { GET } = await webbens<{ GET: Rutt }>('app/api/halsa/route.ts');
-  const svaret = await GET(new Request(`${URSPRUNG}/api/halsa`), { params: Promise.resolve({}) });
-  const { klar, lobby } = (await svaret.json()) as Record<string, unknown>;
-  assert.deepEqual([svaret.status, klar, lobby], [200, true, 'klar']);
+  const halsan = async (): Promise<unknown[]> => {
+    const svaret = await GET(new Request(`${URSPRUNG}/api/halsa`), { params: Promise.resolve({}) });
+    const { klar, lobby } = (await svaret.json()) as Record<string, unknown>;
+    return [svaret.status, klar, lobby];
+  };
+  assert.ok((await lasBolagslista(webbpool!)).length > 1);
+  assert.deepEqual(await halsan(), [200, true, 'klar']);
+  // Listan över bolag läser inte stillbilderna, men varje bolags spelbord gör det.
+  t.mock.method(console, 'error', () => {});
+  await admin.query('REVOKE SELECT ON studio.scene_files FROM webb');
+  try {
+    assert.ok((await lasBolagslista(webbpool!)).length > 1);
+    assert.deepEqual(await halsan(), [503, true, 'fel']);
+  } finally {
+    await admin.query('GRANT SELECT ON studio.scene_files TO webb');
+  }
+  assert.deepEqual(await halsan(), [200, true, 'klar']);
 });
 
 // Nytt spel ------------------------------------------------------------------------------------------------------
