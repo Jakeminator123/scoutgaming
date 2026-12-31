@@ -1,12 +1,12 @@
 // Pengarna på chefens översikt, i en valuta åt gången. Webben räknar inget eget: allt är planbokens rader.
-import { type Bolag, kravBehorighet, lasBolagen, type ScoutAktor } from '@scout/grund-bolag';
+import { type Bolag, kravBehorighet, lasBolag, lasBolagen, type ScoutAktor } from '@scout/grund-bolag';
 import type { Tx } from '@scout/grund-databas';
 import { aktivaSpelare, type Chefsrad, chefsrapport, type Ekonomirad, type Oren, type Scoutdel, type Valuta } from '@scout/grund-planbok/rapport';
 import { type Rapport, type Rapportval, scoutsDel, storstForst, summaI, valjValuta, valvag } from '../../delar/rapport.ts';
 import { perioder, perValuta } from '../../delar/veckan.ts';
 import { rapportord } from '../../texter/rapport.ts';
 
-/** namn och slug är null när bolaget är borttaget. Pengarna står kvar. */
+/** Ett borttaget bolag har kvar namnet och pengarna, men slug är null: dess sida finns inte. namn är null när bolaget inte gick att läsa. */
 export type Bolagstal = Ekonomirad & { bolagId: string; aktiva: number; namn: string | null; slug: string | null };
 export type Oversikt = Omit<Rapport, 'perDag' | 'spelen' | 'scout'> & {
   scout: Scoutdel;
@@ -22,10 +22,12 @@ export type Oversikt = Omit<Rapport, 'perDag' | 'spelen' | 'scout'> & {
 export async function lasOversikten(tx: Tx, aktor: ScoutAktor, { val, nu }: { val: Rapportval; nu: Date }): Promise<Oversikt> {
   const bevis = await kravBehorighet(tx, aktor, null, 'rapport.lasa_alla');
   const period = perioder(nu, val.dagar);
+  const rader = await chefsrapport(tx, bevis, { period: period.nu });
   return byggOversikt({
     val,
-    bolagen: await lasBolagen(tx, aktor),
-    rader: await chefsrapport(tx, bevis, { period: period.nu }),
+    // lasBolagen ger inte de borttagna, så bolagen bakom raderna läses för sig. Samma bolag två gånger gör inget.
+    bolagen: [...(await lasBolagen(tx, aktor)), ...(await lasBolag(tx, rader.map(({ bolagId }) => bolagId))).values()],
+    rader,
     fore: await chefsrapport(tx, bevis, { period: period.fore }),
     aktiva: await aktivaSpelare(tx, bevis, { period: period.nu }),
     aktivaFore: await aktivaSpelare(tx, bevis, { period: period.fore }),
@@ -36,7 +38,7 @@ type Aktiva = readonly { valuta: Valuta; aktiva: number }[];
 
 export function byggOversikt({ val, bolagen, rader, fore, aktiva, aktivaFore }: {
   val: Rapportval;
-  /** Alla utom de borttagna. */
+  /** Alla som inte är borttagna, och varje bolag som har en rad. */
   bolagen: readonly Bolag[];
   rader: readonly Chefsrad[];
   fore: readonly Chefsrad[];
@@ -60,7 +62,7 @@ export function byggOversikt({ val, bolagen, rader, fore, aktiva, aktivaFore }: 
     // Högst en rad per bolag och valuta. Bara fälten som sidan visar följer med.
     bolagen: storstForst(rader.filter((rad) => rad.valuta === valuta), ({ bolagId }) => bolagId).map(({ bolagId, aktiva: spelare, ...rad }) => {
       const bolag = perId.get(bolagId);
-      return { ...summaI([rad], valuta), bolagId, aktiva: spelare, namn: bolag?.namn ?? null, slug: bolag?.slug ?? null };
+      return { ...summaI([rad], valuta), bolagId, aktiva: spelare, namn: bolag?.namn ?? null, slug: bolag && bolag.lage !== 'removed' ? bolag.slug : null };
     }),
   };
 }

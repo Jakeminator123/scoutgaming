@@ -3,7 +3,7 @@ import type { Dockmapp } from '../dockmappen.ts';
 import type { Provscenrad, Provval } from '../kontrakt.ts';
 import { SCENER } from './lista.ts';
 
-/** De fasta adresserna. Utöver dem svarar bara filmerna, se FILMADRESS, givarna, se GIVADRESS, och dealerns rörelser, se bakadAdress. */
+/** De fasta adresserna. Utöver dem svarar bara filmerna, se FILMADRESS, givarna, se GIVADRESS, dealerns rörelser, se bakadAdress, och händernas steg, se handAdress. */
 export const ADRESSER = { sida: '/', kod: '/kod.js', docka: '/provdocka.glb', bord: '/provbord.glb', bordsfil: '/bord.glb', dealer: '/dealer/docka.glb' } as const;
 
 /** Före de tolv första tecknen i en films avtryck och .mp4. Svarar bara när servern har ett paket. */
@@ -15,8 +15,16 @@ export const GIVADRESS = '/giv/';
 /** En bakad rörelse, med och utan --docka. `nr` är löpnumret i listan. */
 export const bakadAdress = (nr: number): string => `/dealer/${nr}.bakad`;
 
+/** Ett steg i en hand, räknat från 1. Svarar bara för händerna i listan. */
+export const handAdress = (id: string, steg: number): string => `/hand/${id}/${steg}.json`;
+
+/** En hand i listan i scenen En hand. */
+export type Handval = { readonly id: string; readonly namn: string; readonly antalSteg: number };
+/** Det sidans kod behöver i scenen En hand, i `data-hand` på body. */
+export type Handdata = Pick<Dockmapp, 'klipp' | 'vilor'> & { readonly hander: readonly Handval[] };
+
 /** Det som listan och knapparna i scenen Dealern behöver. `rader` och `vilor` står också i `data-dealer` på body, för sidans kod. */
-export type Dealerlista = Pick<Dockmapp, 'prov' | 'rader' | 'vilor' | 'trasiga'>;
+export type Dealerlista = Pick<Dockmapp, 'prov' | 'rader' | 'klipp' | 'vilor' | 'trasiga'>;
 
 const TECKEN: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const saker = (text: string): string => text.replace(/[&<>"']/g, (tecken) => TECKEN[tecken] ?? '');
@@ -98,6 +106,29 @@ const dealerdel = ({ rader }: Dealerlista): string => `
         <p id="besked" role="status"></p>
       </section>`;
 
+const PROVDOCKANS_HAND = `
+      <p class="dockan">Hon har bara film för ett kort. De andra korten glider själva till sin plats.</p>`;
+
+/** Listan över händer och knapparna. Scenen skriver steget i `#steget`, varje moment i `#momenten` och det som gick fel i `#besked`. */
+const handdel = (hander: readonly Handval[]): string => `
+      <section class="handen">
+        <h2 id="handens-namn">Hand</h2>
+        <select id="hand" aria-labelledby="handens-namn">${hander
+          .map(
+            ({ id, namn }) => `
+          <option value="${saker(id)}">${saker(namn)}</option>`,
+          )
+          .join('')}
+        </select>
+        <div class="knappar">
+          <button id="spela" type="button">Spela</button>
+          <button id="utan-klipp" type="button">Utan klipp</button>
+        </div>
+        <p id="steget"></p>
+        <p id="besked" role="status"></p>
+        <ol id="momenten" tabindex="0" aria-label="Det dealern gör"></ol>
+      </section>`;
+
 const dealerrad = ({ prov, trasiga }: Dealerlista): string => {
   const rader = [
     ...(prov ? ['Det här är en provdocka, eftersom dealerns filer saknas.'] : []),
@@ -109,14 +140,19 @@ const dealerrad = ({ prov, trasiga }: Dealerlista): string => {
 
 /**
  * `provbord` säger att bordets riktiga fil saknas, så att ett enkelt bord visas i dess ställe. `paket` säger att servern har
- * rörelsepaketets filmer, och `gammal` att den dessutom har den äldre mappen. `dealer` är dealerns rörelser.
+ * rörelsepaketets filmer, och `gammal` att den dessutom har den äldre mappen. `dealer` är dealerns rörelser, och `hander` är
+ * händerna i scenen En hand.
  */
 export function sidansHtml(
   sok: URLSearchParams,
-  { provbord, paket, gammal = false, dealer }: { provbord: boolean; paket: boolean; gammal?: boolean; dealer?: Dealerlista },
+  { provbord, paket, gammal = false, dealer, hander = [] }: {
+    provbord: boolean; paket: boolean; gammal?: boolean; dealer?: Dealerlista; hander?: readonly Handval[];
+  },
 ): string {
   const { scen, val, okanda } = lasVal(sok);
   const dealern = scen.id === 'dealern' ? dealer : undefined;
+  const handen = scen.id === 'handen' ? dealer : undefined;
+  const handdata = handen && ({ klipp: handen.klipp, vilor: handen.vilor, hander } satisfies Handdata);
   const scenrad =
     SCENER.length > 1
       ? lankrad('Scen', SCENER.map(({ id, namn }) => ({ till: { scen: id }, namn, vald: id === scen.id })))
@@ -148,7 +184,7 @@ export function sidansHtml(
 </head>
 <body data-lage="laddar" data-scen="${saker(scen.id)}" data-val="${saker(JSON.stringify(val))}"${paket ? ' data-paket="ja"' : ''}${gammal ? ' data-gammal="ja"' : ''}${
     dealern ? ` data-dealer="${saker(JSON.stringify({ rader: dealern.rader, vilor: dealern.vilor }))}"` : ''
-  }>
+  }${handdata ? ` data-hand="${saker(JSON.stringify(handdata))}"` : ''}>
   <main>
     <header>
       <h1>${saker(scen.namn)}</h1>
@@ -166,7 +202,7 @@ export function sidansHtml(
           : `Dealern är en ritad fyrkant, eftersom ${paket ? 'paketets filmer inte har någon mask' : 'filmerna saknas'}.`
       }</p>`
           : ''
-      }${dealern ? dealerrad(dealern) : ''}${
+      }${dealern ? dealerrad(dealern) : ''}${handen ? dealerrad(handen) + (handen.prov ? PROVDOCKANS_HAND : '') : ''}${
         scen.id === 'jamfor'
           ? `
       <p class="filmen">${
@@ -184,7 +220,7 @@ export function sidansHtml(
       <p id="fel" role="alert"></p>
     </div>
     <div class="val">${scen.id === 'jamfor' ? JAMFOR : ''}${okanda.map((rad) => `
-      <p class="okand">${saker(rad)}</p>`).join('')}${dealern ? dealerdel(dealern) : ''}${scenrad}${scen.val.map(valrad).join('')}
+      <p class="okand">${saker(rad)}</p>`).join('')}${dealern ? dealerdel(dealern) : ''}${handen ? handdel(hander) : ''}${scenrad}${scen.val.map(valrad).join('')}
     </div>
   </main>
 </body>
@@ -242,6 +278,8 @@ a[aria-current], label:has([aria-current]) { background: var(--lime); border-col
 select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--kant); border-radius: 6px; background: var(--yta); color: var(--text); font: inherit; }
 .knappar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
 .knappar button { justify-content: center; }
+#momenten { max-height: 40svh; overflow: auto; padding: 0 0 0 2.2em; color: var(--svag); }
+#steget { min-height: 1.5em; }
 #rutan { min-height: 1.5em; color: var(--svag); font-variant-numeric: tabular-nums; }
 @media (min-width: 860px) {
   main { grid-template: auto 1fr / 320px minmax(0, 1fr); gap: 32px; min-height: 100svh; padding: 32px; }

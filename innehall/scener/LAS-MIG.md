@@ -35,6 +35,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - Rättigheten är den sämsta bland rörelserna eller klippen som kan spelas. **En spärrad version (`blocked`) hoppas över,** och listorna visar den senaste som inte är spärrad. Det är samma version som `provaScen` godtar.
 - Är alla versioner spärrade visas den senaste, med märket. En sådan dealer är inget val, men scenens bakgrund och bord är kvar.
 - En dealer, en bakgrund och ett bord visas en gång. Den scen bolaget fick först gäller, och dess bakgrund och bord är dealerns förval.
+- **En dealer kan ha flera scener.** `perScen` har var och en med id, version, form och förval, i den ordning bolaget fick dem. Klarar den första inte `provaScen` kan en senare göra det.
 - Bilden av en dealer och ett bord är stillbilden ur den första scenen som har en. En scen med en spärrad dealer ger ingen bild, för stillbilden visar dealern. Finns ingen annan är bilden tom.
 - **I `lasBolagsval` är bara en dealer med status `ready` ett val.** En som är `draft` eller `retired` utelämnas som en spärrad: scenens bakgrund och bord är kvar, utan bilden. En stillbild har ingen dealer och är alltid ett val. `publiceraVersion` i `grund/publicering` har samma villkor: ändra dem tillsammans. De andra läsningarna prövar inte status.
 - **`lasScenval`, `lasAllaScener` och `lasPublikScen` prövar inte rättigheten.** Listorna ger stillbilden också för en spärrad dealer, med märket `blocked`. Listornas bild visas därför aldrig för en spelare.

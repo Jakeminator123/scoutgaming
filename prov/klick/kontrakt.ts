@@ -1,6 +1,6 @@
 // Typerna mellan provsidan, scenerna och webbläsarproven. Bara inne i paketet.
 import type { Kamera, KortId } from '@scout/innehall-bord/format';
-import type { Docka, Gronmatt, Uppspelare } from '@scout/visning-scen3d';
+import type { Bordskort, Docka, Gronmatt, Uppspelare } from '@scout/visning-scen3d';
 import type { Punkt } from './provdocka/typer.ts';
 
 /** Ett val på sidan. Det första svaret är förvalet. */
@@ -63,6 +63,15 @@ export type Dealersida = Provsida &
   Posesida & {
     /** Spelar en rad i listan, räknat från 0. Klar när rörelsen har startat, eller när sidan har sagt varför den inte gick. */
     spela(rad: number): Promise<void>;
+  };
+
+/** Scenen En hand. `rutor` och `stall` gäller den plan som spelas. */
+export type Handsida = Provsida &
+  Pick<Uppspelare, 'ritning' | 'vidPlatser'> & {
+    /** Spelar en hand ur listan från början. Klar när den är slut, eller när en senare `spela` har tagit över. */
+    spela(id: string, val?: { readonly utanKlipp?: boolean }): Promise<void>;
+    /** Korten som ligger efter de planer som har spelats klart. */
+    ligger(): readonly Bordskort[];
   };
 
 /**
