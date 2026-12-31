@@ -6,7 +6,7 @@ export const andra = {
     oppet: 'Byt det du vill och spara. Spelarna får det från nästa runda.',
     pausat: 'Spelet är pausat. Det öppnas inte när du sparar.',
     pausat_av_scout: 'Scout har pausat spelet. Det öppnas inte när du sparar.',
-    pausat_radering: 'Spelet är pausat medan en person tas bort. Det öppnas inte när du sparar.',
+    pausat_radering: 'Dealern är borttagen. Välj en ny dealer och spara. Sedan kan du öppna spelet igen.',
     inte_oppnat: 'Spelet är inte öppnat än. Det öppnas inte när du sparar.',
   },
   dealer: 'Bakgrund och bord följer med tills du har bytt dem.',

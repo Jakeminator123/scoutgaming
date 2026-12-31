@@ -25,10 +25,17 @@ export type Resultat =
 /** Fillagret som koden får. Det slutar gälla när avbryt bryts. lamnaUt hör till en webbserver, och taBort får bara raderingen. */
 export type Jobblager = Omit<PrivatLager, 'lamnaUt' | 'taBort'>;
 
-/** Fillagret för jobbet radera-person, och inget annat jobb. taBort går inte att ångra, och slutar gälla som resten. */
-export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'>;
+/** Fillagret för jobbet radera-person, och inget annat jobb. Att ta bort går inte att ångra. Allt slutar gälla som resten. */
+export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'> & {
+  readonly publikt: Pick<PubliktLager, 'taBort'>;
+  /** Sant när den publika adressen inte längre ger filen. Lokalt: när filen är borta ur lagret. */
+  adressenNekar(sokvag: string, avbryt?: AbortSignal): Promise<boolean>;
+};
 
-/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. */
+/** Den publika delen av Raderingslager, som programmet öppnar en gång. */
+export type Offentligt = Pick<Raderingslager, 'publikt' | 'adressenNekar'>;
+
+/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantaget är radera-person, se LAS-MIG.md. */
 export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   readonly hamtat: Hamtat;
   readonly db: Databaspool;
@@ -111,7 +118,7 @@ export const HANDELSER = [
   'stadning_klar',
   /** Filer som inte gick att ta bort. kod säger varför och antal hur många. De tas nästa dygn. */
   'stadning_fel',
-  /** Den lokala filklienten mot en databas som inte är på den egna datorn. Då tas inget bort. */
+  /** Den lokala filklienten mot en databas som inte är på den egna datorn. Då tas inget bort, och ingen person raderas. */
   'stadning_avstangd',
   /** Ett fel som ingen fångade i processen. */
   'krasch',

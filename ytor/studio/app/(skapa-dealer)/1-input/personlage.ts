@@ -16,17 +16,19 @@ export type Kortvisning = {
   last: string | null;
   /** Det som står i stället för knapparna. */
   rad: string | null;
+  /** Ta tillbaka samtycket. Ett ja till ett utkast syns inte i läget, så då finns knappen också när samtycket saknas. */
+  taTillbaka: boolean;
 };
 
 const { lagen, taEmot, raderas, raderad } = ord;
 
 const VISNING: Readonly<Record<Kortlage, Kortvisning>> = {
-  'samtycke-saknas': { ton: 'varning', ord: lagen['samtycke-saknas'], lasTexten: true, last: taEmot.utanSamtycke, rad: null },
-  'bevis-saknas': { ton: 'varning', ord: lagen['bevis-saknas'], lasTexten: false, last: taEmot.utanBevis, rad: null },
+  'samtycke-saknas': { ton: 'varning', ord: lagen['samtycke-saknas'], lasTexten: true, last: taEmot.utanSamtycke, rad: null, taTillbaka: arUtkast },
+  'bevis-saknas': { ton: 'varning', ord: lagen['bevis-saknas'], lasTexten: false, last: taEmot.utanBevis, rad: null, taTillbaka: true },
   // 6.3-3 låser upp Ta emot här.
-  klar: { ton: 'godkant', ord: lagen.klar, lasTexten: false, last: taEmot.kommer, rad: null },
-  raderas: { ton: 'neutral', ord: lagen.raderas, lasTexten: false, last: null, rad: raderas },
-  raderad: { ton: 'neutral', ord: lagen.raderad, lasTexten: false, last: null, rad: raderad },
+  klar: { ton: 'godkant', ord: lagen.klar, lasTexten: false, last: taEmot.kommer, rad: null, taTillbaka: true },
+  raderas: { ton: 'neutral', ord: lagen.raderas, lasTexten: false, last: null, rad: raderas, taTillbaka: false },
+  raderad: { ton: 'neutral', ord: lagen.raderad, lasTexten: false, last: null, rad: raderad, taTillbaka: false },
 };
 
 export const kortvisning = (lage: Kortlage): Kortvisning => VISNING[lage];

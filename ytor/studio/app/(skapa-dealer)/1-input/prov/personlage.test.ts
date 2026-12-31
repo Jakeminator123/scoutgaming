@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { KORTLAGEN } from '@scout/innehall-personer/format';
-import { kortvisning } from '../personlage.ts';
+import { arUtkast, kortvisning } from '../personlage.ts';
 
 test('varje läge har sitt eget ord, och ett låst Ta emot säger alltid varför', () => {
   const alla = KORTLAGEN.map((lage) => ({ lage, ...kortvisning(lage) }));
@@ -16,4 +16,6 @@ test('texten går bara att säga ja till medan samtycket saknas, och den som rad
   assert.deepEqual(med(({ lasTexten }) => lasTexten), ['samtycke-saknas']);
   assert.deepEqual(med(({ last }) => last === null), ['raderas', 'raderad']);
   assert.deepEqual(med(({ ton }) => ton === 'godkant'), ['klar']);
+  // Ett ja till ett utkast syns inte i läget. Därför går det att ta tillbaka också när samtycket saknas.
+  assert.deepEqual(med(({ taTillbaka }) => taTillbaka), [...(arUtkast ? ['samtycke-saknas'] : []), 'bevis-saknas', 'klar']);
 });

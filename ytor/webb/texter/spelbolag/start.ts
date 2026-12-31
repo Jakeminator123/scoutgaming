@@ -23,10 +23,12 @@ export const start = {
     oppet: 'Öppet',
     pausat: 'Pausat',
     pausat_av_scout: 'Pausat av Scout',
-    pausat_radering: 'Pausat medan en person tas bort',
+    pausat_radering: 'Pausat: dealern är borttagen',
     inte_oppnat: 'Inte öppnat än',
   },
   andra: 'Ändra',
+  /** Raden och knappen på ett spel vars dealer är borttagen. Öppna kommer tillbaka när en ny dealer är sparad. */
+  nyDealer: { rad: 'Välj en ny dealer.', knapp: 'Välj dealer' },
 } as const;
 
 /** Knappen för läget på varje kort. Den som pausar ska veta vad som händer med dem som spelar. */
