@@ -1,0 +1,29 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. I stället, från repots rot: npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts, alla slutkod 0. Efter den sista ändringen, en mening i LAS-MIG.md, kördes npm run form och node verktyg/repo.ts om: slutkod 0. node verktyg/prov.ts verktyg är inte körd om här, se byggarens kvitto.",
+  "bygg": "npm run bygg är inte kört, enligt ledarens avgörande. Ingen yta läser paketet än.",
+  "prov": {
+    "filer": 1,
+    "fall": 5
+  },
+  "prov_varven": [
+    "node prov/databas/kor.ts innehall/personer, tre varv i följd: 5 av 5 varje gång. Inget svajade.",
+    "node verktyg/prov.ts innehall/personer, ett varv: 5 av 5."
+  ],
+  "rader": 182,
+  "raderna": "180 nya rader i innehall/personer (lagring.ts 30, LAS-MIG.md 27, package.json 16, provet 107) och 2 strukna i granser.json. package-lock.json (15 nya) och kvittona är inte med. Ledaren räknade med omkring 150.",
+  "syns": "Inget syns för ägaren. Dörren är prövad utifrån med en tillfällig provfil utanför repot, som är borttagen: den importerade @scout/innehall-personer/lagring och gick igenom tsc med repots inställningar. En funktion skriven som lasScenunderlag gick att anropa i både en läsande och en skrivande transaktion. Person och sedan dealer ensamt syntes i pg_locks som klass 10 och 11, och samma transaktion kunde sedan ta dealern delat. Paketets rot och ./lagring.ts går inte att importera.",
+  "rattat": [
+    "innehall/personer/LAS-MIG.md: väntetiden stod som normalt fem sekunder. Dealerworkern använder STUDIOGRANSER, som har tre. Båda står där nu."
+  ],
+  "kontrollerat": [
+    "Ledarens lokala namnkoll: 7 filer, 0 hårda och 0 mjuka träffar. Den kördes om med det här kvittot på plats.",
+    "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --offline ändrar inte låsfilen mer.",
+    "Diffen har bara leveransens filer: innehall/personer, granser.json, package-lock.json och kvittomappen.",
+    "Ingen port användes av provservrar, och de tillfälliga filerna är borttagna."
+  ],
+  "kvar": [],
+  "till_ledaren": [
+    "Byggarens rader till ledaren i del-allt.json gäller. Viktigast för 5.1 PR 5a: ta dealerns lås bara när tx.lage är 'skriv', annars faller varje läsande anrop.",
+    "Delade filer: i granser.json är två rader strukna ur vantar (innehall/personer/lagring.ts och innehall/personer/prov). I package-lock.json är 15 rader nya."
+  ]
+}
