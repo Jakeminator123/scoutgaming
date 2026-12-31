@@ -229,6 +229,41 @@ test('ett kort ur en justerad källa får samma rutor som ur samma spår utan ur
   }
 });
 
+/** Spåret med en dold ruta, där kortet är utbytt mot `card`. Allt annat är likadant. */
+function medDold(kalla: Rorelse, dold: number, card: Ruta['card']): Rorelse {
+  const frames = kalla.spar.frames.map((ruta, n) => (n === dold ? { ...ruta, card } : ruta));
+  return fryst({ ...kalla, spar: { ...kalla.spar, frames, synligt: frames.map((_, n) => n !== dold) } });
+}
+
+test('ett dolt kort ändrar aldrig de synliga korten eller handen, och nekar aldrig flytten', () => {
+  const m = mal('P2H1C2');
+  for (const gor of [helGiv, overlapp]) {
+    const kalla = gor(kallkort('P2H1C1'));
+    const landning = kalla.landning!;
+    const { frames } = kalla.spar;
+    const lagt = frames[landning]!.card!;
+    for (const dold of frames.keys()) {
+      if (dold === landning) continue;
+      const facit = flyttaKort(medDold(kalla, dold, frames[dold]!.card), m, MATT).spar.frames;
+      // Nästa kort i skon, ett kort på platsens egen insats, ett kort lite vid sidan av det lagda, och inget alls.
+      const korten = [frames[0]!.card!, { ...lagt, c: [...MATT.ringar.mitt[1]!] }, { ...lagt, c: lagt.c.map((x) => x + 0.01) }, null];
+      for (const [i, card] of korten.entries()) {
+        const vad = `${kalla.namn}, dold ruta ${dold}, kort ${i + 1}`;
+        const andrad = medDold(kalla, dold, card);
+        assert.deepEqual(provaRorelse(andrad), [], vad);
+        const ny = flyttaKort(andrad, m, MATT);
+        assert.deepEqual(provaRorelse(ny), [], vad);
+        for (const [n, ruta] of ny.spar.frames.entries()) {
+          assert.deepEqual(n === dold ? { ...ruta, card: null } : ruta, n === dold ? { ...facit[n]!, card: null } : facit[n], `${vad}, ruta ${n}`);
+        }
+      }
+    }
+    // Syns inte kortet när det landar finns inget kort att flytta.
+    const olandat = medDold(kalla, landning, lagt);
+    assert.throws(() => flyttaKort(olandat, m, MATT), /ger inget kort/);
+  }
+});
+
 test('ett flyttat kort nekas med en mening', () => {
   const giv = helGiv(kallkort('P2H1C1'));
   const m = mal('P2H1C2');
