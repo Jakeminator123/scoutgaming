@@ -19,6 +19,8 @@ export type Hand = {
   insured: number;
   /** Allt som huvudhanden och försäkringen ger tillbaka, insatsen inräknad. null tills rundan är avgjord. */
   result: number | null;
+  /** Den del av result som är försäkringens, insatsen inräknad. Saknas när spelservern är äldre än fältet. */
+  insuranceReturn?: number;
   /** Det sidoinsatserna ger tillbaka. */
   sideReturn: number; sideLabels: string[]; sideResults?: { pp?: Sidoresultat; tp?: Sidoresultat };
 };
@@ -65,6 +67,13 @@ export type Bordslage = {
   me: {
     id: string; seats: readonly number[]; memberGen: number; active: boolean; available: number; currency: string;
     pausedUntil: number | null; insuranceDue: boolean;
+    /** Sant när Ångra har något att ta tillbaka i det öppna insatsfönstret, också efter Rensa. Saknas när spelservern är äldre än fältet. */
+    kanAngra?: boolean;
+    /**
+     * Spelarens eget svar om försäkring: beloppet per egen ruta, och en tom lista för nej. Finns från svaret tills alla har
+     * svarat. Sedan står beloppet i handens insured, som alla ser. Saknas också när spelservern är äldre än fältet.
+     */
+    insurance?: readonly { box: number; insats: number }[];
     /**
      * Rundan som senast bokfördes för spelaren. insats är allt som drogs i den och ater allt som kom tillbaka. hands är
      * spelarens egna händer med utfallet, i rundans ordning, och dealer dealerns alla kort. De två saknas i ett läge som
@@ -154,9 +163,12 @@ function sidoresultatet(varde: unknown): Sidoresultat {
   const { stake, returned, profit, label, draws } = post(varde);
   return { stake: tal(stake), returned: tal(returned), profit: tal(profit, -Infinity), label: text(label), draws: lista(draws, (drag) => tal(drag, 1), 3) };
 }
-function utfallet(varde: Readonly<Record<string, unknown>>): Pick<Hand, 'result' | 'sideReturn' | 'sideLabels' | 'sideResults'> {
-  const { result, sideReturn, sideLabels, sideResults } = varde;
-  const ut = { result: kanske(result, belopp), sideReturn: tal(sideReturn), sideLabels: lista(sideLabels, text, 4) };
+function utfallet(varde: Readonly<Record<string, unknown>>): Pick<Hand, 'result' | 'insuranceReturn' | 'sideReturn' | 'sideLabels' | 'sideResults'> {
+  const { result, insuranceReturn, sideReturn, sideLabels, sideResults } = varde;
+  const ut = {
+    result: kanske(result, belopp), ...(insuranceReturn === undefined ? {} : { insuranceReturn: tal(insuranceReturn) }),
+    sideReturn: tal(sideReturn), sideLabels: lista(sideLabels, text, 4),
+  };
   if (sideResults === undefined) return ut;
   const { pp, tp } = post(sideResults);
   return { ...ut, sideResults: { ...(pp === undefined ? {} : { pp: sidoresultatet(pp) }), ...(tp === undefined ? {} : { tp: sidoresultatet(tp) }) } };
@@ -184,8 +196,12 @@ function rundan(varde: unknown, dolt: boolean): Bordsrunda {
   const avgjord = phase === 'settled';
   if (!avgjord && oppna.length < dealer.length) fel();
   const dolj = dolt && avgjord;
+  const boxes = lista(runda.boxes, (hand) => handen(hand, dolt), 7);
+  const hands = lista(runda.hands, (hand) => handen(hand, dolt), FLEST_HANDER);
+  // Rundan är densamma för alla vid bordet. Ett svar här innan alla har svarat är någons som de andra inte får se.
+  if (phase === 'insurance' && [...boxes, ...hands].some(({ insured }) => insured > 0)) fel();
   return {
-    boxes: lista(runda.boxes, (hand) => handen(hand, dolt), 7), hands: lista(runda.hands, (hand) => handen(hand, dolt), FLEST_HANDER),
+    boxes, hands,
     dealer: dolj ? oppna : dealer, phase: dolj ? 'dealer' : phase, active: tal(runda.active, -1),
     ...(holeDraw === undefined ? {} : { holeDraw }), legalActions: dolj ? [] : legalActions,
   };
@@ -243,12 +259,24 @@ function kvittot(varde: unknown, pagar: string | null): NonNullable<Bordslage['m
     ...(dealer === undefined ? {} : { dealer: lista(dealer, kortet, FLEST_KORT) }),
   };
 }
+/** Spelarens eget svar. En ruta som inte är hans fäller läget, för då är svaret någon annans. */
+function forsakringssvaret(varde: unknown, egna: readonly number[]): NonNullable<Bordslage['me']['insurance']> {
+  const rader = lista(varde, (rad) => {
+    const { box, insats } = post(rad);
+    return { box: plats(box), insats: tal(insats, 1) };
+  }, 7);
+  return platser(rader.map(({ box }) => box), 0).every((box) => egna.includes(box)) ? rader : fel();
+}
 function spelaren(varde: unknown, spelareId: string, pagar: string | null): Bordslage['me'] {
   const jag = post(varde);
   if (jag.id !== spelareId) fel();
+  const { kanAngra, insurance } = jag;
+  const seats = platser(jag.seats, 0);
   return {
-    id: id(jag.id), seats: platser(jag.seats, 0), memberGen: tal(jag.memberGen), active: ja(jag.active), available: tal(jag.available),
+    id: id(jag.id), seats, memberGen: tal(jag.memberGen), active: ja(jag.active), available: tal(jag.available),
     currency: valuta(jag.currency), pausedUntil: kanske(jag.pausedUntil, belopp), insuranceDue: ja(jag.insuranceDue),
+    ...(kanAngra === undefined ? {} : { kanAngra: ja(kanAngra) }),
+    ...(insurance === undefined ? {} : { insurance: forsakringssvaret(insurance, seats) }),
     lastSettlement: kanske(jag.lastSettlement, (kvitto) => kvittot(kvitto, pagar)),
   };
 }
@@ -259,6 +287,8 @@ function spelaren(varde: unknown, spelareId: string, pagar: string | null): Bord
  * Så länge phase är 'round' är pengarna inte bokförda, och då är resultatet dolt: handens utfall och sidoinsatsernas. Är
  * rundan redan avgjord visas den som dealerns tur, utan dealerns kort från det dolda och framåt. Presentationen visar dem.
  * Kvittot i me.lastSettlement gäller då aldrig rundan på bordet. Efter bokföringen bär det spelarens händer och dealerns kort.
+ *
+ * En ny webb möter en gammal spelserver, och tvärtom: ett nytt fält får därför saknas, och ett okänt läses aldrig.
  *
  * Urvalet av ett urval är samma värde, så klienten kör det igen på det som kommer in.
  */
