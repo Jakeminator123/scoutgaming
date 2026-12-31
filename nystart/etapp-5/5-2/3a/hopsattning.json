@@ -1,0 +1,42 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda på den färdiga koden, alla med slutkod 0: npm run typer (alla arbetsytor), npm run lint, npm run granser, npm run form, node verktyg/repo.ts. node --test verktyg/granser.test.ts verktyg/repo.test.ts verktyg/form.test.ts: 75 prov, 74 gröna, 0 röda, 1 hoppades över (provet av PR:ens commits, som får hoppas över utan basgren). npm ci --dry-run --ignore-scripts godtar låsfilen. Övriga prov i spel/blackjack och databasproven är inte körda. CI kör hela sviten.",
+  "bygg": "Inte kört, enligt ledarens avgörande. Ingen sida läser paketet än, så bygget prövas på riktigt först i 3b.",
+  "prov": {
+    "filer": 7,
+    "fall": 54,
+    "forklaring": "Fall som leveransen lägger till: anslutning 23, bordsvy 13, bordslage 7, uppstart 5, texter 4, ett nytt i regler.test.ts och ett i klientens-bord. Byggarnas kvitton räknar också de 17 äldre fallen i regler.test.ts.",
+    "kommandon": [
+      "node verktyg/prov.ts spel/blackjack/klient, tre gånger: 119 av 119 gröna varje gång",
+      "node --test spel/blackjack/prov/klientens-bord.test.ts, tre gånger: 1 av 1 grönt varje gång"
+    ]
+  },
+  "rader": 1635,
+  "rader_not": "Tillagda rader, 7 borttagna. Utan package-lock.json (5 tillagda) och kvittona. 609 rader är ny kod i fem filer, resten är prov, dörren och LAS-MIG.md.",
+  "syns": "Inget på skärmen. Dörren är prövad utifrån med två tillfälliga filer som är borttagna. 1) En React-sida som skickar in webbläsarens WebSocket, window, document, performance.now och setTimeout och läser bordet med useSyncExternalStore: typerna går ihop utan omvandling av något utom timerns id. Den är typprövad, inte ritad i en webbläsare. 2) oppnaBordet genom paketets exports, med Nodes egen WebSocket mot en liten påhittad server på port 4760: ett okänt slag hoppades över, en stängning med 1012 gav en ny anslutning, turen kom först vid turnAt, och 1008 två gånger gav slut med rätt skäl och text. Adressen var /shared-room/<bord>. Den riktiga spelservern och kanalen är inte med i det provet.",
+  "rattat": [
+    "nystart/etapp-5/5-2/3a/plan.md säger nu att felkodernas texter, fel och feltext inte finns i 3a. Ingen kod behövde rättas: feltext var redan borta ur index.ts, och typerna Vag och Anslutning finns i dörren"
+  ],
+  "kvar": [
+    "Felkodernas texter ligger färdiga i del-anslutning.json och går in med 4a",
+    "avgjord() har bara nettot tills läget bär mer om en avräknad runda",
+    "Ingen har kört klienten mot den riktiga kanalen och spelservern. klientens-bord prövar läget mot den riktiga koordinatorn, men inte nätet"
+  ],
+  "for_3b": [
+    "lokalt ska vara () => performance.now() och får inte gå bakåt. Skicka in setTimeout och clearTimeout genom egna funktioner, inte som lösa referenser",
+    "Anropa oppnaBordet i en effekt och stang() när den städas. Före det finns inget bord att läsa: visa texten för ansluter",
+    "las ger ett nytt objekt bara när något har ändrats. sen ligger på bordet och inte i las(): ett sen som ändras ritar inte om sidan genom useSyncExternalStore med las. Läs sen med ett eget anrop, useSyncExternalStore(bord.lyssna, () => bord.sen)",
+    "När anslutningen är slut eller bruten ligger den senaste bilden kvar, också fasen min_tur. Sidan måste därför visa anslutningens text före fasens",
+    "TEXTER har ingen text för ansluten, och texterna för slut står i stangt"
+  ],
+  "till_ledaren": [
+    "Resultat per hand, sidoinsatsernas utfall och dealerns slutliga kort efter avräkningen, också för den som ansluter då. avgjord() i bordsvy.ts är den enda funktion som fylls på när fälten i me.lastSettlement är inne",
+    "kanAngra: boolean i me i Bordslage, före 4a",
+    "Stängningskoderna som en typ i kontrakt/kommandon. Till dess ska den som ändrar en stängningskod i tjanster/spelserver/kanal eller tjanster/realtidskanal köra provet i spel/blackjack/klient",
+    "Ett handslag som nekas med 401 syns bara som 1006 i webbläsaren. 3b behöver ladda om sidan vid andra trycket på Återanslut",
+    "Leveransen är 1 635 rader, över planens gräns på 1 500, också utan felkodernas texter",
+    "behallRundan i regler.ts är rättad: den behåller nu också en runda i fasen dealer. Före leveransen försvann händerna mot den riktiga servern när rundan var betald",
+    "Rader i delade filer: spel/blackjack/package.json fick @scout/spel-blackjack-klient sist i devDependencies, och package-lock.json samma rad och @scout/visning-utseende för klienten. granser.json är inte ändrad",
+    "Inget nytt CI-jobb behövs: proven körs av jobben som finns",
+    "Kontrollen av namn: 0 träffar"
+  ]
+}
