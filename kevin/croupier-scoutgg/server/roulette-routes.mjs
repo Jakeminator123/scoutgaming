@@ -30,6 +30,9 @@ import { createBordchatt } from "./roulette-bordchatt.mjs";
 const ROULETTE_ENDPOINT = "h3f2ss0wdbu7wp";
 
 // A roulette that cannot start (catalogue or page missing) turns itself off and never takes the blackjack server down.
+// SV2-885 part 8: a refusal's key and values beside the English (roulette-rounds.mjs fel(); text.mjs srv on the page)
+const keyed = (e) => ({ error: e.message, ...(e.key ? { key: e.key } : {}), ...(e.values ? { values: e.values } : {}) });
+
 export function createRouletteRoutes(opts) {
   try { return rouletteRoutes(opts); }
   catch (e) { errors.error("roulette", "off", { reason: reasonOf(e), where: whereOf(e) }); return { api: async () => false, http: async () => false, tables: { get: () => null } }; }
@@ -114,7 +117,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       let s;
       // SV2-904 (Ian): 503 + omstart only for a fault of the round store; any other error is a plain 500 (never "your bets are safe")
       try { s = rounds.lage(key, g, opt); }
-      catch (e) { if (storeFault(e)) omstart(res, e); else { errors.error("roulette", "round.read_failed", { reason: reasonOf(e), where: whereOf(e) }); json(res, 500, { error: "The table could not be read." }); } return true; }
+      catch (e) { if (storeFault(e)) omstart(res, e); else { errors.error("roulette", "round.read_failed", { reason: reasonOf(e), where: whereOf(e) }); json(res, 500, { error: "The table could not be read.", key: "table_unreadable" }); } return true; }
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
@@ -137,21 +140,21 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
     const g = guestOf(req, res), now = Date.now();
     const times = (betTimes.get(g) ?? []).filter((t) => now - t < 10000);
-    if (times.length >= 40) { json(res, 429, { error: "Slow down a little" }); return true; }
+    if (times.length >= 40) { json(res, 429, { error: "Slow down a little", key: "slow_down" }); return true; }
     betTimes.set(g, [...times, now]);
     if (betTimes.size > 5000) for (const [k, v] of betTimes) if (now - v.at(-1) > 60000) betTimes.delete(k);
     let input;
-    try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
+    try { input = await body(req); } catch { json(res, 400, { error: "Invalid body", key: "invalid_body" }); return true; }
     const [key, opt] = roomOf(input?.table);
     // a refill (server side, Kevin o1794935250962): only on an empty balance with nothing staked
     if (route === "roulette/refill") {
-      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { if (storeFault(e)) omstart(res, e); else json(res, 409, { error: e.message }); }
+      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { if (storeFault(e)) omstart(res, e); else json(res, 409, keyed(e)); }
       return true;
     }
     // a bet is a player's activity: her talk and a warm worker for 5 min (Emil 2 Nov: never an open page by itself)
     if (Array.isArray(input?.insatser) && input.insatser.length) { prat?.aktiv(key, g, String(input?.namn ?? "").slice(0, 18) || null); lip?.warm(); }
     try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
-    catch (e) { if (storeFault(e)) omstart(res, e); else json(res, e.stangd ? 409 : 400, { error: e.message }); }
+    catch (e) { if (storeFault(e)) omstart(res, e); else json(res, e.stangd ? 409 : 400, keyed(e)); }
     return true;
   }
 

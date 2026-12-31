@@ -1035,7 +1035,7 @@ const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 // the operator's controls (operator-controls.mjs): a blocked player or roulette switched off stops new bets; accepted bets settle
 // errlog (codex2): the roulette's bet at its boundary, rounds.satsa (a plain Error such as 'Betting is closed' or 'Invalid bet'
 // is a rule error = WARNING); the rounds object is wrapped here.
-const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, timing: timingFor, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player })?.message ?? null });
+const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, timing: timingFor, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player }) ?? null });   // SV2-885 part 8: {key, values, message}
   return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
 const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { errors.error("roulette", "tick.failed", { reason: reasonOf(e), where: whereOf(e) }); } }, 1000);
 const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),

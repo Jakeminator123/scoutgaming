@@ -148,6 +148,35 @@ const sv = {
   interrupted: (nr, n, insats, utbetalt, netto) => `Runda ${nr} avbröts och avgjordes efter en omstart: ${n}. Insats ${insats}, utbetalt ${utbetalt}, netto ${netto}.`,
   dismiss: "Stäng",
 };
+// SV2-885 part 8: the roulette server's refusals by key (server/roulette-rounds.mjs fel(), roulette-routes.mjs, the
+// operator's switches), so a refused bet or top-up reads in the table's language; serverText() below
+en.srv = {
+  betting_closed: "Betting is closed", invalid_bet: "Invalid bet", invalid_bets: "Invalid bets",
+  max_per_bet: "Max {n} per bet", max_per_round: "Max {n} per round", not_enough_balance: "Not enough balance",
+  refill_not_empty: "Refill is for an empty balance", round_drawn: "Round already drawn", take_bets_back: "Take your bets back first",
+  break_active: "Your demo break is active for 24 hours", no_guest: "No guest", slow_down: "Slow down a little",
+  invalid_body: "Invalid body", table_unreadable: "The table could not be read.",
+  op_player: "Your account has been suspended by the operator. A hand or round already in play will finish.",
+  op_game: "{game} is closed by the operator. Rounds already in play will finish.",
+  op_all: "All games are closed by the operator. Rounds already in play will finish.",
+};
+sv.srv = {
+  betting_closed: "Insatserna är stängda", invalid_bet: "Ogiltig insats", invalid_bets: "Ogiltiga insatser",
+  max_per_bet: "Högst {n} per insats", max_per_round: "Högst {n} per runda", not_enough_balance: "Saldot räcker inte",
+  refill_not_empty: "Påfyllning går bara när saldot är slut", round_drawn: "Rundan är redan dragen", take_bets_back: "Ta tillbaka dina insatser först",
+  break_active: "Din demopaus gäller i 24 timmar", no_guest: "Ingen gästsession", slow_down: "Ta det lite lugnare",
+  invalid_body: "Ogiltig begäran", table_unreadable: "Bordet kunde inte läsas.",
+  op_player: "Ditt konto har stängts av operatören. En hand eller runda som redan pågår spelas klart.",
+  op_game: "{game} är stängt av operatören. Rundor som redan pågår spelas klart.",
+  op_all: "Alla spel är stängda av operatören. Rundor som redan pågår spelas klart.",
+};
+/** A server answer ({error, key, values}) in the table's language, or the server's English when the key is unknown. */
+export function serverText(j, lang = "en") {
+  if (!j) return "";
+  const tpl = j.key ? (TEXTER[lang] ?? en).srv?.[j.key] ?? null : null;
+  return tpl ? tpl.replace(/\{(\w+)\}/g, (a, n) => (j.values && n in j.values ? String(j.values[n]) : a)) : (j.error ?? j.message ?? "");
+}
+
 export const TEXTER = { en, sv };
 
 export function sprak(lang = "en") {

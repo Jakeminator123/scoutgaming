@@ -23,6 +23,10 @@
 // styck(): ms den här spelaren behöver för att hämta och avkoda en munbit (segt internet), följer med varje fråga: servern
 // räknar försprånget för hennes repliker till bordet ur den långsammaste spelarens
 // vy: "m" för mobilens klient, "d" för desktopens (servern räknar vilka som är vid bordet, läget vid)
+import { serverText } from "./text.mjs";
+// SV2-885 part 8: the server's refusals and the operator's stop in the table's language (text.mjs srv by key)
+const LANG = (() => { try { return new URLSearchParams(globalThis.location?.search ?? "").get("lang") ?? "en"; } catch { return "en"; } })();
+
 export function skapaBordet({ table = "", namn = () => null, vidLage = () => {}, styck = () => 0, vantar = () => false, vy = "d",
   vidStatus = () => {}, vidInsatser = () => {}, vidStopp = () => {} } = {}) {
   const prov = [];                                                   // [rtt, offset] för de senaste svaren
@@ -43,7 +47,7 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     prov.push([t1 - t0, s.nu - (t0 + t1) / 2]); if (prov.length > 10) prov.shift();
     offset = [...prov].sort((a, b) => a[0] - b[0])[0][1];
     lage = s; fel = 0; satt("ok");
-    const nyttStopp = typeof s.stopp === "string" && s.stopp ? s.stopp : null;   // operatören stoppade bordet eller spelaren
+    const nyttStopp = typeof s.stopp === "string" && s.stopp ? serverText({ key: s.stoppKey, values: s.stoppValues, error: s.stopp }, LANG) : null;   // operatören stoppade bordet eller spelaren
     if (nyttStopp !== stopp) { stopp = nyttStopp; try { vidStopp(stopp); } catch {} }
     vidLage(s);
     return s;
@@ -108,7 +112,7 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
           if (min !== gen) return;
           const fick = await lagetNu();
           if (min !== gen) return;                                   // spelaren hann ändra under frågan (Ian N3): den nya listan gäller
-          meddela(r.status === 409 && STANGD.test(j?.error ?? "") ? "stangd" : "fel", stanger, j?.error ?? `HTTP ${r.status}`, fick);
+          meddela(r.status === 409 && (j?.key === "betting_closed" || STANGD.test(j?.error ?? "")) ? "stangd" : "fel", stanger, j?.error ? serverText(j, LANG) : `HTTP ${r.status}`, fick);
           return;
         }
       } catch (e) { harServern = null; osaker = true; }               // inget svar (timeout eller nätet): utfallet är okänt
@@ -152,7 +156,7 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     async fyll() {
       const r = await fetch("/api/roulette/refill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ table }), credentials: "same-origin" });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(j.error ?? `refill ${r.status}`);
+      if (!r.ok) throw Error(j.error ? serverText(j, LANG) : `refill ${r.status}`);
       return j.saldo;
     },
   };

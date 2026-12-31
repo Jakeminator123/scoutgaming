@@ -135,9 +135,17 @@ export const LAST_PAUSE_SQL = "SELECT type, at FROM audit_events WHERE room=? AN
 // when the operator switched roulette (or every game) on again for this table or everywhere, after a pause began: a table
 // evicted from the cache is resumed only when it is next visited, and its resumed event names the real switch-on time
 export const SWITCHED_ON_SQL = "SELECT at FROM audit_events WHERE room='operator' AND round_id IS NULL AND type='operator.game.on' AND at>=? AND json_extract(payload,'$.game') IN ('roulette','*') AND json_extract(payload,'$.scope') IN ('*',?) ORDER BY seq DESC LIMIT 1";
+// SV2-885 part 8: a refusal the player sees carries a fixed key (and values) beside the English; the page looks it up in
+// roulette/js/text.mjs (srv) and shows the English when it does not know the key
+export function fel(key, message, values = null, extra = {}) { const e = Error(message); if (key) e.key = key; if (values) e.values = values; return Object.assign(e, extra); }
+
 export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting = BETTING, lead = LEAD, snurr = SNURR,
   db = null, paused = null, audit = null, gate = () => null, timing = () => rulesFor(null), mono = null } = {}) {
   mono ??= now === Date.now ? monotonic : now;                       // an injected clock (tests, tools) is its own steady clock
+  // SV2-885 part 8: gate() may give the operator's reason as text (as before) or as {key, values, message}; the text goes
+  // where it went (pause, audit, state), the key goes with a refusal so the page can show it in its language
+  const gateFull = gate, why = (s) => (s && typeof s === 'object' ? s.message : s) ?? null;
+  const gateText = (a) => why(gateFull(a));
   const own = !(db instanceof DatabaseSync);
   if (own) { db = new DatabaseSync(db ?? ":memory:"); db.exec("PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=5000"); }
   migrera(db);
@@ -197,7 +205,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   }
   function move(key, player, roundId, kind, delta, t) {
     const w = q.wallet.get(key, player), after = w.balance_cents + delta;
-    if (after < 0) throw Error("Not enough balance");
+    if (after < 0) throw fel("not_enough_balance", "Not enough balance");
     q.setBalance.run(after, key, player);
     q.addTx.run(key, player, roundId, kind, delta, after, t);
     return after;
@@ -231,7 +239,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
       const p = q.lastPause.get(auditRoom(key));
       if (p?.type === "roulette.paused") R.paused = { at: p.at };   // paused before the restart: no second paused event
       const cur = R.rundor.get(R.cur);
-      if (!cur || cur.settled) { const stop = gate({ room: key, player: null }); if (stop) pause(R, t, stop); else resume(R, t, cur); }
+      if (!cur || cur.settled) { const stop = gateText({ room: key, player: null }); if (stop) pause(R, t, stop); else resume(R, t, cur); }
     }
     R.kast = kast; R.limit = limit; R.balance = balance; R.sett = now();
     return R;
@@ -261,7 +269,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   function settle(R, r, t) {
     const done = tx(() => {
       const mal = WHEEL[rnd(0, 37)];
-      if (q.draw.run(mal, t, t, r.id).changes !== 1) throw Error("Round already drawn");
+      if (q.draw.run(mal, t, t, r.id).changes !== 1) throw fel("round_drawn", "Round already drawn");
       const resultEvent = audit.event(auditRoom(R.key), r.id, "roulette.result", { nr: r.nr, result: mal, drawnAt: t, bets: r.insatser.size });
       if (r.insatser.size && t - r.stangerAt > RECOVERED_MS)                 // the server was down at the close: say so, with how late
         audit.event(auditRoom(R.key), r.id, "roulette.round.recovered", { nr: r.nr, closedAt: r.stangerAt, drawnAt: t, lateMs: t - r.stangerAt, players: r.insatser.size }, resultEvent);
@@ -294,7 +302,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     while (!r || due(r, t) >= r.stangerAt) {
       if (r && !r.settled) settle(R, r, t);
       // switched off by the operator (eCOGRA ON-033): the open round is settled above, no new one opens
-      const stop = gate({ room: R.key, player: null });
+      const stop = gateText({ room: R.key, player: null });
       if (stop) { pause(R, t, stop); break; }
       // the spin is done: betting opens again (a cached room catches up round by round, as the wheel kept spinning:
       // test/roulette-rounds.test.mjs, Emil 10 Nov; a room rebuilt from the database after a restart, or a table switched
@@ -348,7 +356,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   const walletView = (key, player, opt, t = now()) => {
     if (!player) return {};
     const w = q.wallet.get(key, player);
-    return { saldo: (w ? w.balance_cents : startBalance(opt)) / 100, paus: paused(player), stopp: gate({ room: key, player }) ?? null,
+    return { saldo: (w ? w.balance_cents : startBalance(opt)) / 100, paus: paused(player), ...(() => { const g = gateFull({ room: key, player }); return { stopp: why(g), ...(g?.key ? { stoppKey: g.key } : {}), ...(g?.values ? { stoppValues: g.values } : {}) }; })(),
       avbruten: receipt(key, player, t) };
   };
   // the receipt for a round the guest bet in and lost sight of: drawn by recovery after a restart, at most RECEIPT_MS ago.
@@ -375,25 +383,25 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
    *  a balance that does not cover them. stanger: when the page believes betting closes; a list that arrives after that is
    *  refused (it never slips into the next round behind the player's back). */
   function satsa(key, gast, { namn, insatser, stanger }, opt) {
-    if (!gast) throw Error("No guest");
-    if (!Array.isArray(insatser) || insatser.length > 160) throw Error("Invalid bets");
+    if (!gast) throw fel("no_guest", "No guest");
+    if (!Array.isArray(insatser) || insatser.length > 160) throw fel("invalid_bets", "Invalid bets");
     const R = rum(key, opt), L = R.limit, t = now(), player = playerKey(gast);
     const per = new Map();
     for (const b of insatser) {
       const id = String(b?.id ?? ""), amount = Math.round(Number(b?.amount) * 100) / 100;
-      if (!Object.hasOwn(BET_BY_ID, id) || !Number.isFinite(amount) || amount < L.min) throw Error("Invalid bet");
+      if (!Object.hasOwn(BET_BY_ID, id) || !Number.isFinite(amount) || amount < L.min) throw fel("invalid_bet", "Invalid bet");
       per.set(id, (per.get(id) ?? 0) + cents(amount));
-      if (per.get(id) > cents(L.maxPerBet)) throw Error(`Max ${L.maxPerBet} per bet`);
+      if (per.get(id) > cents(L.maxPerBet)) throw fel("max_per_bet", `Max ${L.maxPerBet} per bet`, { n: L.maxPerBet });
     }
     const lista = [...per].map(([id, c]) => ({ id, amount: c / 100 }));
     const totCents = [...per.values()].reduce((a, b) => a + b, 0);
-    if (totCents > cents(L.maxTotal)) throw Error(`Max ${L.maxTotal} per round`);
-    if (lista.length && paused(player)) throw Error("Your demo break is active for 24 hours");
+    if (totCents > cents(L.maxTotal)) throw fel("max_per_round", `Max ${L.maxTotal} per round`, { n: L.maxTotal });
+    if (lista.length && paused(player)) throw fel("break_active", "Your demo break is active for 24 hours");
     // under the operator's gate (Ian's review of !50, SV2-901) only a list that raises a stake, or adds a bet, is refused:
     // taking one bet back or lowering one is the player's own money leaving the round and is never blocked
     let stopp = null;
     if (lista.length) {
-      const g = gate({ room: key, player });
+      const g = gateFull({ room: key, player });
       if (g) {
         framat(R, t);
         const open = R.paused ? null : R.rundor.get(R.cur), mine = new Map();
@@ -401,17 +409,17 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
         if ([...per].some(([id, c]) => c > (mine.get(id) ?? 0))) stopp = g;
       }
     }
-    if (stopp) { framat(R, t); refused(R, player, "roulette.bet.refused", stopp, { bets: lista.length, stake: totCents / 100 }); const e = Error(String(stopp)); e.stangd = true; throw e; }
+    if (stopp) { framat(R, t); refused(R, player, "roulette.bet.refused", why(stopp), { bets: lista.length, stake: totCents / 100 }); throw fel(stopp?.key, why(stopp), stopp?.values, { stangd: true }); }
     // checked after the operator's gate (Ian's review, SV2-904): a page on a paused table sends the closed round's time, and
     // the refusal it gets must be the operator's, audited, not a plain 'closed'
-    if (Number.isFinite(stanger) && t > stanger + 250) { const e = Error("Betting is closed"); e.stangd = true; throw e; }
+    if (Number.isFinite(stanger) && t > stanger + 250) throw fel("betting_closed", "Betting is closed", null, { stangd: true });
     const n = String(namn ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18) || "Guest";
     const nr = framat(R, t), r = R.rundor.get(nr);                  // the open round (also while the last one spins)
     // a paused table has no open round: its last round is settled and is never touched. Taking bets back (an empty list) is
     // never blocked: there is nothing to take back, so it answers as an empty list does; a bet is refused as closed.
     if (!r || R.paused || r.settled) {
       if (!lista.length) return { nu: t, nr, stangerAt: r?.stangerAt ?? null, antal: 0, saldo: (q.wallet.get(key, player)?.balance_cents ?? startBalance({ balance: R.balance, ...opt })) / 100 };
-      const e = Error("Betting is closed"); e.stangd = true; throw e;
+      throw fel("betting_closed", "Betting is closed", null, { stangd: true });
     }
     const saldo = tx(() => {
       wallet(key, player, { balance: R.balance, ...opt }, t);
@@ -431,15 +439,15 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   /** A refill of the table's start balance: only when the balance is below the table's minimum, nothing is staked in the
    *  open round and no demo break is on. */
   function fyll(key, gast, opt) {
-    if (!gast) throw Error("No guest");
+    if (!gast) throw fel("no_guest", "No guest");
     const R = rum(key, opt), t = now(), player = playerKey(gast), nr = framat(R, t), r = R.rundor.get(nr);
-    if (paused(player)) throw Error("Your demo break is active for 24 hours");
-    const stopp = gate({ room: key, player });
-    if (stopp) { refused(R, player, "wallet.refill.refused", stopp); throw Error(String(stopp)); }
+    if (paused(player)) throw fel("break_active", "Your demo break is active for 24 hours");
+    const stopp = gateFull({ room: key, player });
+    if (stopp) { refused(R, player, "wallet.refill.refused", why(stopp)); throw fel(stopp?.key, why(stopp), stopp?.values); }
     const saldo = tx(() => {
       const w = wallet(key, player, { balance: R.balance, ...opt }, t);
-      if (r && !r.settled && r.insatser.has(player)) throw Error("Take your bets back first");
-      if (w.balance_cents >= cents(R.limit.min)) throw Error("Refill is for an empty balance");
+      if (r && !r.settled && r.insatser.has(player)) throw fel("take_bets_back", "Take your bets back first");
+      if (w.balance_cents >= cents(R.limit.min)) throw fel("refill_not_empty", "Refill is for an empty balance");
       const c = startBalance({ balance: R.balance, ...opt });
       const after = move(key, player, null, "refill", c, t);
       audit.event(auditRoom(key), null, "wallet.refill", { player, amount: c / 100, balance: after / 100 });
