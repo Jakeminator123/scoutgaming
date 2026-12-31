@@ -30,6 +30,7 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`.
 - Ett bolag tas bort genom `taBortBolagMedSpel` i publiceringen, aldrig ensamt. Annars står spelen kvar som öppna.
 - `bjudIn` ger `null` när kontot redan är klart, annars ett `Brev`. Ytan svarar likadant för båda och skickar brevet efter commit. Annars syns det om adressen redan har ett konto.
 - **`bjudIn` nekar den sjätte inbjudan i timmen,** räknat i journalen per person och bolag. En rutt med `bjudIn` har ändå `tak: 'inbjudan'`, som räknar personen över alla bolag.
+- **`lasTeam` ger medlemmens maskerade adress, `epost`, och dagen hon kom till, `tillagd`,** men bara åt den som får läsa journalen. En läsare får `null`. Adressen läses ur bolagets egna rader om inbjudningar, hur gamla de än är, och aldrig ur ett annat bolags. Två medlemmar kan ha samma mask.
 - `valjLosenord` är den enda vägen att välja lösenord med länk, för alla konton. Lösenordet, medlemskapen och journalen sparas i samma transaktion.
 - **En inbjudan gäller i 72 timmar, räknat för varje bolag.** Kontot har en enda länk, och den kan komma från ett annat bolag. `aktiveraMedlemskap` hoppar därför över en rad vars egen inbjudan har gått ut. Bjuder bolaget in igen blir personen medlem direkt. En öppen inbjudan dras tillbaka med `sattMedlemslage`.
 - En ny sida med ett eget första led i adressen får en rad i `UPPTAGNA`. Se först att inget bolag har adressen. Annars går bolagets lobby inte att nå, och bolaget försvinner ur den publika listan.
