@@ -1,0 +1,93 @@
+'use client';
+
+import type { Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
+import { Segment, Sektion, Tomt } from '@scout/visning-utseende';
+import { useRef, useState } from 'react';
+import { kartan as ord } from '../../../texter/kartan.ts';
+import { Filtren } from './filtren.tsx';
+import { Hogerruta } from './hogerruta.tsx';
+import { handerMedHal, iUrvalet, laget, nivaer, type Ruta, rutnatet, rutorna, type Urval } from './karta.ts';
+import { Rundan } from './rundan.tsx';
+import { Forklaring } from './ruta.tsx';
+import { Rutnat } from './rutnat.tsx';
+import { Rutrad } from './rutrad.tsx';
+import type { Kartunderlag } from './underlag.ts';
+import { UtanRuta } from './utan-ruta.tsx';
+
+/** Samma gräns som lg i klasserna: från den ligger klippkortet bredvid kartan. */
+const liggerBredvid = () => matchMedia('(min-width: 64rem)').matches;
+
+/** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara läsning. */
+export function Kartan({ rutor, utanRuta }: Kartunderlag) {
+  const [stadium, setStadium] = useState<Stadium>('giv');
+  const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
+  const [baraSaknas, setBaraSaknas] = useState(false);
+  const [onskadHand, setHand] = useState(1);
+  const [valdId, setVald] = useState<string | null>(null);
+  const kartan = useRef<HTMLDivElement>(null);
+  const klippkortet = useRef<HTMLDivElement>(null);
+
+  const iStadiet = iUrvalet(rutor, urval).filter((ruta) => ruta.stadium === stadium);
+  // Bara stadier med kort har en hand att välja. I Delning är handen kolumnen.
+  const hander = [...new Set(iStadiet.flatMap(({ mal }) => (mal.kort !== undefined && mal.hand !== undefined ? [mal.hand] : [])))].toSorted((a, b) => a - b);
+  const hand = hander.includes(onskadHand) ? onskadHand : (hander[0] ?? 1);
+
+  // Det som finns döljs först i det färdiga nätet, så att varje ruta står kvar på sin plats.
+  const syns = (ruta: Ruta) => !baraSaknas || laget(ruta, urval) !== 'finns';
+  const { nat: helaNatet, resten: allaOvriga } = rutnatet(iStadiet, stadium, hand);
+  const maskat = helaNatet && { ...helaNatet, rader: helaNatet.rader.map((rad) => ({ ...rad, rutor: rad.rutor.map((ruta) => (ruta && syns(ruta) ? ruta : null)) })) };
+  const nat = rutorna(maskat).length > 0 ? maskat : null;
+  const resten = allaOvriga.filter(syns);
+  const andraMedHal = baraSaknas ? handerMedHal(iStadiet, stadium, hander, urval).filter((nr) => nr !== hand) : [];
+  // Klippkortet visar aldrig en ruta som inte syns på kartan.
+  const vald = [...rutorna(nat), ...resten].find(({ id }) => id === valdId) ?? null;
+
+  const rulla = (till: HTMLElement | null | undefined, block: ScrollLogicalPosition) => {
+    till?.focus({ preventScroll: true });
+    till?.scrollIntoView({ block, inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const valj = (id: string) => {
+    setVald(id);
+    // Nästa bildruta: då har klippkortet sitt nya innehåll.
+    if (!liggerBredvid()) requestAnimationFrame(() => rulla(klippkortet.current, 'start'));
+  };
+  const tillKartan = () => rulla(kartan.current?.querySelector<HTMLElement>('[data-ruta][aria-pressed=true]'), 'center');
+
+  const namn = ord.stadier[stadium];
+  const ingetSaknas = andraMedHal.length > 0 ? ord.ingetSaknasPa(hand) : ord.ingetSaknas;
+  const tomt = iStadiet.length > 0 ? ingetSaknas : urval.bara === 'kravs' ? ord.kravsInte : ord.tomt;
+  return (
+    <>
+      <Rundan rutor={rutor} urval={urval} valt={stadium} onByt={setStadium} />
+      <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={setBaraSaknas} />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
+        <div ref={kartan} className="min-w-0">
+          <Sektion rubrik={namn} atgarder={<Forklaring />}>
+            <div className="flex flex-col gap-6">
+              {hander.length > 1 ? (
+                <Segment etikett={ord.valjHand} val={hander.map((nr) => ({ varde: String(nr), namn: ord.hand(nr) }))} valt={String(hand)} onByt={(nr) => setHand(Number(nr))} />
+              ) : null}
+              {andraMedHal.length > 0 ? <p className="text-sm text-pretty text-svag">{ord.andraSaknar(andraMedHal)}</p> : null}
+              {nat ? <Rutnat key={stadium} namn={ord.rutnat(namn)} nat={nat} kolumn={stadium === 'delning' ? ord.hand : ord.kort} urval={urval} vald={vald?.id ?? null} onVal={valj} /> : null}
+              {resten.length > 0 ? (
+                <div>
+                  {nat ? <h3 className="mb-3 text-lg">{ord.ovrigt}</h3> : null}
+                  <Rutrad namn={nat ? ord.ovrigt : namn} rutor={resten} urval={urval} vald={vald?.id ?? null} onVal={valj} />
+                </div>
+              ) : null}
+              {!nat && resten.length === 0 ? <Tomt rubrik={tomt} /> : null}
+              {stadium === 'giv' ? (
+                <div className="text-sm text-pretty text-svag">
+                  <p>{ord.senareKort}</p>
+                  {urval.bara === 'kravs' ? <p className="mt-1">{ord.andraHander}</p> : null}
+                </div>
+              ) : null}
+            </div>
+          </Sektion>
+        </div>
+        <Hogerruta ref={klippkortet} ruta={vald} urval={urval} onTillKartan={tillKartan} />
+      </div>
+      <UtanRuta filmer={utanRuta} />
+    </>
+  );
+}

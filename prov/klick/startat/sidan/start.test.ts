@@ -27,6 +27,7 @@ import {
 import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
 import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
 import { brister } from './lobbyn.ts';
@@ -286,8 +287,8 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       const bredd = await sida.evaluate<number>('document.documentElement.scrollWidth');
       assert.ok(bredd <= width, `${vag} är ${bredd} bred på en skärm som är ${width}`);
       const knappar = await innehall.locator('button:enabled, input, select, textarea').count();
-      // Den grå studion är byggd, och har ett eget prov av sina knappar.
-      if (vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
+      // Kartan och den grå studion är byggda, och har egna prov av sina knappar.
+      if (vag === KARTSTEGET || vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
       // Uppladdningen av en egen docka har också ett eget prov. Innan en fil är vald finns bara en knapp.
       else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
       // Personerna på steg 1 likaså. Innan den första finns går bara Ny person att trycka på, och den är låst tills sidans kod är igång.
@@ -312,9 +313,9 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
       rubriker.push(await sidrubrik(sida));
-      // Steg 1 är byggt och har ingen bild, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
+      // Steg 1 och 3 är byggda och har ingen bild, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
       const byggt = `${STUDION}/${steg}` === GRA_STUDION;
-      assert.equal(await innehall.getByRole('img').count(), plats === 0 || byggt ? 0 : 1, steg);
+      assert.equal(await innehall.getByRole('img').count(), plats === 0 || plats === 2 || byggt ? 0 : 1, steg);
       assert.equal(await innehall.getByRole('figure', { name: /^Bordet .+ med bakgrunden / }).count(), byggt ? 1 : 0, steg);
       const vidare = innehall.getByRole('link', { name: /^Nästa/ });
       if (plats < STEGEN.length - 1) await vidare.click();
@@ -616,6 +617,16 @@ test('steg 1: Ny person med dubbelklick ger ett kort, texten går att läsa och 
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaPersonerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 3: summan är stadiernas, en ruta väljs med bara tangentbordet, ett hål säger varför, och ett bolag ser inget', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaKartan(sida, adress);
+  await provaKartansGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord));
   assert.deepEqual(riktiga(fel), []);
 });
 
