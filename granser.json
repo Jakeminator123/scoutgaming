@@ -101,7 +101,11 @@
     "pg",
     "sharp",
     "node:*",
-    "grund/filer/pekare.ts"
+    "grund/filer/pekare.ts",
+    "grund/jobb/kop.ts",
+    "grund/jobb/leverantorer.ts",
+    "grund/jobb/skicka.ts",
+    "grund/jobb/red-ut.ts"
   ],
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],

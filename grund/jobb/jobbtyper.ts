@@ -11,8 +11,11 @@ type Gemensamt = {
   /** Vad personens bevis ska gälla när jobbet köas. */
   readonly andamal: Andamal;
 };
-/** Ett betalt jobb startas en gång. Typen gör att det inte går att skriva en rad med fler försök. */
-export type Jobbregel = Gemensamt & ({ readonly betald: false; readonly forsok: number } | { readonly betald: true; readonly forsok: 1 });
+/** Ett betalt jobb startas en gång och kräver personens ja till leverantören. Typen gör att det inte går att skriva en rad som säger något annat. */
+export type Jobbregel = Gemensamt & (
+  | { readonly betald: false; readonly forsok: number }
+  | { readonly betald: true; readonly forsok: 1; readonly andamal: 'leverantor' }
+);
 
 const MINUT = 60;
 const BYGGE = { forsok: 3, leaseS: 300, betald: false, garAttAvbryta: true, andamal: 'bygga' } as const;
@@ -25,6 +28,8 @@ export const REGLER: Readonly<Record<Jobbtyp, Jobbregel>> = {
   'latta-varianter': { ...BYGGE, tidsgransS: 30 * MINUT },
   'baka-rorelser': { ...BYGGE, tidsgransS: 60 * MINUT },
   'filma-docka': { ...BYGGE, tidsgransS: 60 * MINUT },
+  // Hämtar svaret på ett köp som redan är gjort, eller skriver att det aldrig skickades. Köper inget. Avbryts det är köpet oklart än.
+  'red-ut-kop': { ...BYGGE, tidsgransS: 15 * MINUT, garAttAvbryta: false },
 };
 
 /** null för en typ som koden inte känner. En sådan räknas som betald. */

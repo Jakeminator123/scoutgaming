@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Tx } from '@scout/grund-databas';
 import { bestall } from '@scout/grund-jobb';
-import { borjaRadera, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, raderingsfoljd, skapaPerson } from '../lagring.ts';
+import { borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, raderingsfoljd, skapaPerson } from '../lagring.ts';
 import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyttId, radera, rader } from './hjalp.ts';
 
 const FRI = { dealer: nyttId(325), docka: nyttId(335), dator: nyttId(345) };
@@ -46,10 +46,13 @@ test('bara dealerworkern kör raderingen, och studion bara börjar den', async (
 test('dealerworkern får pröva samtycket innan den sparar, men webben når aldrig en person', async (t) => {
   const { som } = await medDealrar(t);
   const krav = (tx: Tx): Promise<unknown> => kravPerson(tx, { personId: A.id, andamal: 'bygga', nu: NU });
+  const genomDealern = (tx: Tx): Promise<unknown> => dealerbevis(tx, { dealerId: A.dealer, andamal: 'bygga', nu: NU });
   await gor(som('dealerworker'), krav);
+  await gor(som('dealerworker'), genomDealern);
   assert.equal((await raderingsfoljd(som('dealerworker'), A.id)).dealrar, 1);
   for (const roll of ['webb', 'spelserver', 'lasning'] as const) {
     await assert.rejects(gor(som(roll), krav), UTAN_RATT, roll);
+    await assert.rejects(gor(som(roll), genomDealern), UTAN_RATT, roll);
     await assert.rejects(raderingsfoljd(som(roll), A.id), UTAN_RATT, roll);
   }
 });

@@ -219,3 +219,23 @@ test('två städningar väntar aldrig på varandra, och ett låst led i kedjan h
   assert.equal(await ta(v.tva), null);
   assert.equal((await radenFor(v.admin, mitten)).last_error, 'avbruten');
 });
+
+test('städningen väntar aldrig på ett köp som någon annan skriver i, och skriver aldrig över ett nummer som sparas', async (t) => {
+  const v = await varld(t);
+  for (const [nr, hur] of HUR.entries()) {
+    const { id } = await nyttHamtat(v, 841 + nr);
+    await laggInKop(v.admin, 881 + nr, id, 'submitted');
+    await v.admin.query("UPDATE studio.jobs SET status = 'failed', finished_at = $2 WHERE id = $1", [id, NU]);
+    const laget = async (): Promise<unknown[]> => {
+      const { rows } = await v.admin.query('SELECT state, provider_task_id FROM studio.purchases WHERE job_id = $1', [id]);
+      return Object.values(rows[0]!);
+    };
+    await medHallen(v.ett, (tx) => tx.query('UPDATE studio.purchases SET provider_task_id = $2 WHERE job_id = $1', [id, `uppgift-${nr}`]), async (_, slut) => {
+      assert.equal(await ta(v.tva), null, 'hämtningen går klart medan raden är låst');
+      await slut(hur);
+    });
+    assert.deepEqual(await laget(), ['submitted', hur === 'spara' ? `uppgift-${nr}` : null]);
+    assert.equal(await ta(v.tva), null);
+    assert.deepEqual(await laget(), hur === 'spara' ? ['submitted', `uppgift-${nr}`] : ['unknown', null]);
+  }
+});

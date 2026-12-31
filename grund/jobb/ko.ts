@@ -10,8 +10,10 @@ import type { Felkod, Framsteg, Hamtat, Jobblage, Jobbtyp, Koder, Utfall } from 
 /** Samma form som databasens spärr på worker_id. */
 const ARBETARE = /^[A-Za-z0-9._:-]{1,128}$/;
 
+/** Jobbet var arbetarens i det försöket, men kan vara slut. Bara för köpet: leverantörens svar gäller också när det kommer sent. */
+export const VARMITT = 'j.id = $1 AND j.worker_id = $2 AND j.attempts = $3 AND j.started_at = $4';
 /** Beviset för att jobbet är arbetarens. Starttiden behövs: vanta räknar ned försöket, så numret kan komma igen. */
-export const MITT = `j.id = $1 AND j.worker_id = $2 AND j.attempts = $3 AND j.started_at = $4 AND j.status = 'running'`;
+export const MITT = `${VARMITT} AND j.status = 'running'`;
 export const mitt = ({ id, arbetare, forsok, startad }: Hamtat): unknown[] => [id, arbetare, forsok, startad];
 
 type Hamtrad = {

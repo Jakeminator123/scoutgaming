@@ -14,6 +14,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
 | `lamnaSamtycke`, `draTillbaka` | Sparar ett ja, eller tar tillbaka `leverantor` | `studio` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
+| `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person | `studio`, `dealerworker` |
 | `raderingsfoljd` | Läser vad en radering tar, med kvittot | `studio` |
 | `borjaRadera` | Trycket på knappen. Köar jobbet `radera-person` | `studio` |
 | `korRadering` | Ett varv av jobbet. Enda anropet av `studio.erase_person` | `dealerworker` |
@@ -30,6 +31,8 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 - `textversion` och `satt` är koder som koden själv har. Skicka aldrig något som någon har skrivit: bara formen prövas.
 - Bara `leverantor` går att ta tillbaka för sig. Att ta tillbaka det första är en radering.
 - **Beviset gäller en person, ett ändamål och en transaktion.** Be om det i samma transaktion som `koa`, och igen i den som sparar resultatet. `kravPerson` ger aldrig ett bevis för att radera.
+- **Ett köp hos en leverantör kräver två bevis i samma transaktion:** `bygga` till `bestall` och `leverantor` till `godkannKop`. Dealerworkern tar `leverantor` igen precis före anropet, så ett ja som återkallas medan jobbet står i kön stoppar köpet.
+- `dealerbevis` håller dealern till transaktionens slut, också när svaret är `null`. Får dealern sin person medan låset väntar blir det `annan_person` med fältet `dealerId`. Gör då om hela transaktionen.
 
 ## En radering
 

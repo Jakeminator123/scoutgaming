@@ -14,6 +14,8 @@ Det finns inga jobbkoder än. Programmet startar, prövar allt och vilar. Det so
 | `logg.ts` | En rad JSON per händelse |
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
+| `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `skicka`, `hamta` och `radera` |
+| `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med personens ja inkopplat |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen och tre låsta scener med en docka |
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na och `rad.ts` raderna som skrivs ut |
@@ -47,6 +49,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 - **När koden har svarat eller fallit är försöket slut.** Då bryts `avbryt`, och `privat` och `mapp.plats` nekar allt nytt. Mappen töms först när de anrop till `privat` som redan pågår har slutat.
 - **Ett svar från databasen får dröja högst 18 s.** Sedan byts anslutningen ut, och slingan gör som efter andra fel i databasen.
 - **Ett stopp lämnar tillbaka jobbet** utan att försöket räknas. En krasch räknas, annars snurrar den för alltid.
+- **Ett stopp bryter aldrig ett anrop som är skickat till en leverantör.** Köpet är kanske betalt, och utan svaret är numret borta. Anropet får 15 s och ryms i de 20 s nedan. Numret sparas, jobbet blir `stoppad` och köpet reds ut av ett eget jobb. Ett stopp innan köpet är sparat som skickat, också medan koden väntar på ett lås, skickar inget.
 - **En kod som inte slutar inom 20 s** gör att processen avslutas utan att svara för mappen. Nästa start tömmer den. Resultatet får ta 40 s att spara, och allt som är kvar efter ett stopp lika länge. Därtill högst 5 s för att stänga databasen. En mapp som någon skriver i räknas aldrig som tom.
 - **Loggen bär bara id:n, tal och koder** ur listorna i `typer.ts`. Den tar aldrig emot ett fel. `last_error` får bara en `Felkod`.
 - Programmet läser aldrig konton, bolag, plånbok, publicering, spelbord eller `spel/`. Rollen `dealerworker` når dem inte heller.
@@ -59,6 +62,15 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
+
+## Köpa hos en leverantör
+
+Ingen riktig leverantör finns, och ingen jobbtyp är betald. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md). `prov/leverantor.test.ts` faller om en fil läggs till i `leverantor/` eller om en betald typ får en kod.
+
+- En jobbkod köper bara med `skickaTillLeverantor(val, leverantorer)`. Den anropar aldrig `skickaKop` eller leverantörens `skicka` själv: då prövas inte personens ja.
+- Svaret är leverantörens nummer. Allt annat är ett `Jobbstopp` utan omtag: `samtycke` när ja:et saknas, och `leverantor` när svaret är nej eller oklart, eller när taket är borttaget eller sänkt. Fånga det inte, och försök aldrig igen i koden.
+- Köpet säger vilken leverantör det gäller. Nyckeln i `leverantorer` är samma namn som i prislistan.
+- Klienten följer signalen och gör inga egna omförsök. Den svarar `{ svar: 'nekad', ingetKvar: true }` bara när det är säkert att inget är köpt och att leverantören inte har kvar något av underlaget, till exempel en bild som nekades efter att den togs emot. Annars kastar den. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
 
 ## Prov
 

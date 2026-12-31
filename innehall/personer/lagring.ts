@@ -1,7 +1,7 @@
 // Personen i databasen: låsen, samtycket, beviset, raderingen och knytningen. Bara för servern.
 //
-// Rollen studio kör allt utom korRadering, som är dealerworkerns. kravPerson kör båda. Ingen funktion prövar kontot: det gör
-// rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär ett namn.
+// Rollen studio kör allt utom korRadering, som är dealerworkerns. kravPerson och dealerbevis kör båda. Ingen funktion prövar
+// kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär ett namn.
 //
 // Det är samma lås som spärrarna i grund/databas/schema/062-person.sql tar, så kod och spärrar väntar på varandra. Den som
 // sparar något om personen eller dealern tar låset delat. Den som ändrar det som de andra räknar med tar det ensamt.
@@ -183,6 +183,28 @@ export async function kravPerson(tx: Tx, val: { personId: string; andamal: 'bygg
   await kravAktiv(tx, personId);
   await kravSamtycke(tx, personId, KRAVS[val.andamal], val.nu);
   return utfardaPersonbevis(tx, { personId, andamal: val.andamal });
+}
+
+const lasDealerperson = async (tx: Tx, dealerId: string): Promise<string | null> => {
+  const [dealer] = await fraga<{ person_id: string | null }>(tx, 'SELECT person_id FROM studio.dealers WHERE id = $1', [dealerId]);
+  if (!dealer) throw new PersonFel('saknas', { falt: 'dealerId' });
+  return dealer.person_id;
+};
+
+/**
+ * Som `kravPerson`, för dealerns person. null när dealern saknar person: då behövs inget ja. Personens lås tas före dealerns,
+ * och båda hålls delat till transaktionens slut, så dealern kan inte få en person innan det som svaret gäller är sparat.
+ * Fick den sin person medan låset väntade blir det annan_person, och ett nytt försök prövar den personens ja.
+ */
+export async function dealerbevis(tx: Tx, val: { dealerId: string; andamal: 'bygga' | 'leverantor'; nu: Date }): Promise<Personbevis | null> {
+  const dealerId = kravId(val.dealerId, 'dealerId');
+  if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
+  const personId = await lasDealerperson(tx, dealerId);
+  const bevis = personId === null ? null : await kravPerson(tx, { personId, andamal: val.andamal, nu: val.nu });
+  await taDealerlas(tx, dealerId, 'delat');
+  // En person byts aldrig, men ett tomt värde går att fylla. Personens lås får inte tas efter dealerns, så då är det nej.
+  if (personId === null && (await lasDealerperson(tx, dealerId)) !== null) throw new PersonFel('annan_person', { falt: 'dealerId' });
+  return bevis;
 }
 
 // Raderingen ------------------------------------------------------------------------------------------------------------

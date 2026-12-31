@@ -7,7 +7,9 @@ import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
 import { JobbFel, type JobbFelKod } from '../fel.ts';
 import { regelFor } from '../jobbtyper.ts';
 import type { Andamal, Personbevis } from '../personbevis.ts';
-import type { Jobblage } from '../typer.ts';
+import type { Jobblage, Koplage } from '../typer.ts';
+
+export type { Koplage } from '../typer.ts';
 
 /** Numren 800 till 899 hör till de här proven. */
 export const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
@@ -75,7 +77,6 @@ export async function begarForbi(admin: Fragare, id: string, nu: Date = NU): Pro
   await admin.query('UPDATE studio.jobs SET cancel_requested_at = $2, cancel_requested_by = $3 WHERE id = $1', [id, nu, SKAPARE]);
 }
 
-export type Koplage = 'approved' | 'submitted' | 'unknown' | 'succeeded' | 'failed';
 
 /** En köprad i det valda läget, till jobbets dealer eller dealern utan person. */
 export async function laggInKop(admin: Fragare, nr: number, jobbId: string, lage: Koplage = 'approved', andrat: Rad = {}): Promise<void> {
