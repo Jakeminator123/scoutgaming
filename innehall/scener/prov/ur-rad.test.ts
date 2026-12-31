@@ -188,25 +188,26 @@ test('en bakgrund utan telefonbild visas med den stora bilden', () => {
 });
 
 test('underlaget bär scenen som spelaren får den, och de borttagna och privata delarna i en fast ordning', () => {
-  const docka: Underlagsrad['docka'] = { godkand: true, rorelser: [{ handling: 'vila', lage: 'klar' }] };
+  const docka: Underlagsrad['docka'] = { godkand: true, rorelser: [{ handling: 'vila', mal: {}, lage: 'klar' }] };
+  const uppgifter = [{ handling: 'ge-kort', mal: { kort: 3 } }];
   const rad: Underlagsrad = { ...RAD, rattighet: 'unclear', har_stol: true, vald_form: 'rund', borta: [], privata: [], docka, nyare: 4 };
   const underlag = {
-    sceneId: 'scen-1', version: 3, slag: 'docka', rattighet: 'unclear', bordsform: FORM, valtBordsform: 'rund', raderade: [], privata: [], docka, nyare: 4,
+    sceneId: 'scen-1', version: 3, slag: 'docka', rattighet: 'unclear', bordsform: FORM, valtBordsform: 'rund', raderade: [], privata: [], docka: { ...docka, uppgifter }, nyare: 4,
   };
-  assert.deepEqual(underlagUr(rad), { ...underlag, scen: scenUr(RAD, adress) });
+  assert.deepEqual(underlagUr(rad, uppgifter), { ...underlag, scen: scenUr(RAD, adress) });
   const borta: Underlagsrad['borta'] = [
     'valt_bord', 'still', 'chair', 'discard', 'shoe', 'table', 'background_mobile', 'background', 'dealer_mobile', 'dealer_desktop',
   ];
   const alla = [
     'dockan', 'dockan för telefon', 'bakgrunden', 'telefonens bakgrund', 'bordet', 'skon', 'slasken', 'stolen', 'stillbilden', 'det valda bordet',
   ];
-  assert.deepEqual(underlagUr({ ...rad, borta }), { ...underlag, raderade: alla, scen: scenUr(RAD, adress) });
-  assert.deepEqual(underlagUr({ ...rad, privata: borta }), { ...underlag, privata: alla, scen: scenUr(RAD, adress) });
+  assert.deepEqual(underlagUr({ ...rad, borta }, uppgifter), { ...underlag, raderade: alla, scen: scenUr(RAD, adress) });
+  assert.deepEqual(underlagUr({ ...rad, privata: borta }, uppgifter), { ...underlag, privata: alla, scen: scenUr(RAD, adress) });
 });
 
 test('en trasig scen följer med i underlaget med sina brister', () => {
   const rad: Underlagsrad = { ...RAD, rattighet: 'cleared', har_stol: true, vald_form: null, borta: [], privata: [], docka: null, nyare: null };
-  const brister = (andrat: Partial<Underlagsrad>) => provaBordsscen(underlagUr({ ...rad, ...andrat }).scen);
+  const brister = (andrat: Partial<Underlagsrad>) => provaBordsscen(underlagUr({ ...rad, ...andrat }, []).scen);
   assert.deepEqual(brister({}), []);
   assert.deepEqual(brister({ har_stol: false, stol: null }), []);
   assert.deepEqual(brister({ stol: null }), ['Stolen saknas eller har fel form.']);

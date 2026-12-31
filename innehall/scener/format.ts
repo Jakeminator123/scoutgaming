@@ -3,6 +3,7 @@
 // Scenen går ut till spelaren. Därför bär den aldrig person, underlag, rättighet, källa eller licens.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
+import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 
 /**
  * Exakt ett slag. `stillbild` har ingen dealer som rör sig.
@@ -88,13 +89,21 @@ export type Bolagsval = {
 };
 
 /**
- * En rörelse som scenens docka kan spela. `obakad` är inte gjord för dockan, `borta` har en raderad fil, och `privat` har en
+ * En rörelse som scenens docka kan spela: schemats handling och mål, och läget. `obakad` är inte gjord för dockan, `borta` har en raderad fil, och `privat` har en
  * fil utanför det publika lagret, så att den aldrig når spelaren. Bara `klar` går att spela.
  */
-export type Dockrorelse = { readonly handling: string; readonly lage: 'klar' | 'obakad' | 'borta' | 'privat' };
+export type Dockrorelse = Uppgift & { readonly lage: 'klar' | 'obakad' | 'borta' | 'privat' };
 
-/** Dockan i scenens version. `rorelser` är schemats rader i ordning. En bortvald rad spelas aldrig och är inte med. */
-export type Dockunderlag = { readonly godkand: boolean; readonly rorelser: readonly Dockrorelse[] };
+/**
+ * Dockan i scenens version. `rorelser` är schemats rader i ordning. En bortvald rad spelas aldrig och är inte med. `uppgifter` är
+ * allt som en docka ska kunna: varje handling med varje mål. De kommer ur standard-1 och aldrig ur scenens eget schema, som
+ * annars hade godkänt sina egna luckor.
+ */
+export type Dockunderlag = {
+  readonly godkand: boolean;
+  readonly rorelser: readonly Dockrorelse[];
+  readonly uppgifter: readonly Uppgift[];
+};
 
 /**
  * Det som avgör om en låst scen får läggas ut, läst ur databasen av `lasScenunderlag`. Bara för servern. `scen` är scenen som

@@ -19,6 +19,7 @@ import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import sharp from 'sharp';
 import { DEALERN, RIGG } from './startinnehall/dealern.ts';
+import { DOCKSCENER } from './startinnehall/dockscener.ts';
 import { fastId, type Startslag } from './startinnehall/id.ts';
 import { laggInIDatabasen, laggInStartinnehall } from './startinnehall.ts';
 
@@ -42,6 +43,8 @@ const LITET = await provrum('prov-litet', 'Lilla provrummet', 'png', 64, '#99333
 const TREDJE = await provrum('prov-tredje', 'Tredje provrummet', 'webp', 2048, '#339933');
 const ALLA = [STORT, LITET, TREDJE];
 const UTAN = UTAN_BILD.map(({ namn, skal }) => `${namn}: saknas, ${skal}`);
+/** Provet har varken de tre rummen eller dockan, så scenerna med dockan låses aldrig här. */
+const VANTAR = DOCKSCENER.map(({ namn }) => `Scenen ${namn}: väntar, rummet är inte inlagt`);
 
 async function tillfallig(t: TestContext): Promise<string> {
   const mapp = await mkdtemp(join(tmpdir(), 'scout-start-'));
@@ -60,8 +63,8 @@ async function start(t: TestContext, bilderna: readonly Provrum[] = ALLA) {
   const studio = som('studio');
   const kor = (andrat: { bilder?: string | null; rum?: readonly Rum[]; skapadAv?: string } = {}) =>
     laggInStartinnehall({ pool: studio, klient: skapaLokalKlient(filer), bilder, skapadAv: ID.konton.scout, rum: ALLA.map(({ rum }) => rum), ...andrat });
-  /** Raderna om rummen, utan de fasta sakerna först och rummen utan bild sist. */
-  const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 2 + 1, -UTAN.length);
+  /** Raderna om rummen, utan de fasta sakerna först, och rummen utan bild och scenerna sist. */
+  const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 2 + 1, -(UTAN.length + VANTAR.length));
   return { pool, mapp, bilder, filer, laggBild, kor, rummen };
 }
 
@@ -88,7 +91,7 @@ const bakgrunden = async (pool: Databaspool, { rum }: Provrum) => {
 
 test('id:na är fasta uuid som skiljer på slag och namn', () => {
   assert.equal(fastId('bord', 'grafit'), '795050ef-9b47-8baf-8845-5fcdb1302ef4');
-  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild', 'rigg', 'riggfil', 'dealer'];
+  const slag: Startslag[] = ['bord', 'tillbehor', 'bakgrund', 'bild', 'telefonbild', 'rigg', 'riggfil', 'dealer', 'scen', 'schema'];
   const alla = [...RUMMEN.map(({ id }) => id), 'gron', 'studio', 'sko', 'slask'].flatMap((namn) => slag.map((ett) => fastId(ett, namn)));
   assert.equal(new Set(alla).size, alla.length);
   for (const id of alla) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -100,7 +103,7 @@ test('allt läggs in en gång, och en körning till ändrar ingenting', async (t
   assert.deepEqual(forst, [
     ...BORDEN.map(({ namn }) => `Bordet ${namn}: inlagt`), 'Skon: inlagd', 'Slasken: inlagd',
     ...FASTA.map(({ namn }) => `Bakgrunden ${namn}: inlagd`), 'Riggen: inlagd', 'Standarddealern: inlagd', `Scenen ${STARTSCEN.namn}: inlagd`,
-    ...ALLA.map(({ rum }) => `${rum.namn}: inlagd`), ...UTAN,
+    ...ALLA.map(({ rum }) => `${rum.namn}: inlagd`), ...UTAN, ...VANTAR,
   ]);
 
   const stort = (await bakgrunden(pool, STORT))!;
@@ -110,13 +113,13 @@ test('allt läggs in en gång, och en körning till ändrar ingenting', async (t
   for (const litet of [LITET, TREDJE]) assert.equal((await bakgrunden(pool, litet))!.telefon, null, 'inte större än telefonens');
 
   const fore = await allt(pool, filer);
-  assert.deepEqual(await kor(), forst.map((rad) => (UTAN.includes(rad) ? rad : rad.replace(/: .*/, ': fanns redan'))));
+  assert.deepEqual(await kor(), forst.map((rad) => ([...UTAN, ...VANTAR].includes(rad) ? rad : rad.replace(/: .*/, ': fanns redan'))));
   // Bilderna behövs inte när allt redan är inne.
   assert.deepEqual(await kor({ bilder: null }), await kor());
   assert.deepEqual(await allt(pool, filer), fore);
 });
 
-test('en databas som redan har allt utom riggen och dealern får exakt tre rader till, och de som finns står orörda', async (t) => {
+test('en databas som redan har allt utom riggen och dealern får exakt tre rader till, scenerna som väntar ger ingen, och de som finns står orörda', async (t) => {
   const { pool, filer, kor } = await start(t);
   await kor();
   // Som databasen såg ut innan riggen och dealern hörde till startinnehållet. Riggens rad är fast, så provet stänger av spärren.
@@ -402,7 +405,7 @@ test('en databas som redan finns får borden, bakgrunderna, riggen, dealern och 
     `Mål: värd ${vard}, databas ${namn}, roll studio`,
     ...BORDEN.map((bord) => `Bordet ${bord.namn}: ${inlagt}`), `Skon: ${inlagd}`, `Slasken: ${inlagd}`,
     ...FASTA.map((bakgrund) => `Bakgrunden ${bakgrund.namn}: ${inlagd}`), `Riggen: ${inlagd}`, `Standarddealern: ${inlagd}`,
-    `Scenen ${STARTSCEN.namn}: ${inlagd}`,
+    `Scenen ${STARTSCEN.namn}: ${inlagd}`, ...VANTAR,
   ];
   const forst = kor(ID.konton.scout);
   assert.deepEqual([forst.kod, forst.ut.trim().split(/\r?\n/)], [0, rader('inlagt', 'inlagd')]);
@@ -412,6 +415,11 @@ test('en databas som redan finns får borden, bakgrunderna, riggen, dealern och 
   const { rows: riggfilen } = await databas.admin.query('SELECT kind, store FROM studio.assets WHERE id = $1', [RIGG.filId]);
   assert.deepEqual(riggfilen, [{ kind: 'rigg', store: 'repo' }]);
   assert.deepEqual(await readdir(mapp), ['ca.crt'], 'ingen fil är skriven');
+  // Scenerna med dockan väntar, så bara startscenen är ny.
+  const nyaScener = (await databas.admin.query('SELECT id FROM studio.scenes WHERE id <> ALL ($1::uuid[])', [Object.values(ID.scener)])).rows;
+  assert.deepEqual(nyaScener, [{ id: STARTSCEN.sceneId }]);
+  const nyaVersioner = (await databas.admin.query('SELECT scene_id FROM studio.scene_versions WHERE scene_id <> ALL ($1::uuid[])', [Object.values(ID.scener)])).rows;
+  assert.deepEqual(nyaVersioner, [{ scene_id: STARTSCEN.sceneId }]);
 
   const efter = await allt(databas.admin, mapp);
   const igen = kor(ID.konton.scout);

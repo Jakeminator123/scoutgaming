@@ -9,6 +9,8 @@ import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import type { Bolagsval, Bordsscen, Placering, Scenunderlag, Scenval } from './format.ts';
 import { scenbrister } from './kontroll.ts';
 import {
@@ -131,6 +133,9 @@ export async function lasBolagsval(db: Las, operatorId: string, adress: Filadres
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STORSTA_VERSION = 2_147_483_647;
 
+/** Det som varje docka ska kunna. Räknas här och följer med underlaget, så att kontrollen aldrig tar listan till webbläsaren. */
+const UPPGIFTER = uppgifter(STANDARD_1);
+
 /** Delarna som scenen har högst en fil av var. Rörelserna och klippen kan vara hundratals och läses för sig. */
 const EGNA_DELAR = "('dealer_desktop', 'dealer_mobile', 'background', 'background_mobile', 'table', 'shoe', 'discard', 'chair', 'still')";
 
@@ -148,7 +153,8 @@ const DOCKAN = `
         SELECT f.motion_id, f.motion_version, f.store FROM studio.scene_files f
         WHERE f.scene_id = s.scene_id AND f.scene_version = s.version AND f.part = 'motion'
       )
-      SELECT jsonb_agg(jsonb_build_object('handling', i.action, 'lage', CASE
+      SELECT jsonb_agg(jsonb_build_object('handling', i.action, 'mal', jsonb_strip_nulls(jsonb_build_object(
+        'plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction)), 'lage', CASE
         WHEN k.motion_id IS NULL THEN 'obakad' WHEN f.store IS NULL THEN 'borta' WHEN f.store <> 'public' THEN 'privat' ELSE 'klar'
       END) ORDER BY i.position)
       FROM studio.motion_schedule_items i
@@ -219,7 +225,7 @@ export async function lasScenunderlag(tx: Tx, sceneId: string, version: number, 
     [sceneId, version, valtBord],
   );
   if (!rad || (valtBord !== null && rad.vald_form === null)) throw new SakertFel('saknas', 404);
-  return underlagUr(rad);
+  return underlagUr(rad, UPPGIFTER);
 }
 
 // Skrivningen, som rollen studio ----------------------------------------------------------------------------------------

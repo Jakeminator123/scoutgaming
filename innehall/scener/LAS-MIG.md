@@ -4,7 +4,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag` och `Dockunderlag` |
+| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse` |
 | `./kontroll` | `provaBordsscen` prövar scenens form. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. En tom lista betyder godkänt |
 | `./lagring` | Läsningarna och skrivningen nedan. Bara för servern |
 | `./startscen` | `STARTSCEN`: den första scenens fasta id, version och namn |
@@ -72,7 +72,13 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - dockans version är godkänd,
 - båda dockans filer, för dator och telefon, finns i det publika lagret. En fil som aldrig har funnits och en som är raderad ger samma brist, för `webb` ser inte skillnaden,
 - varje rörelse i schemat är bakad för dockans version och har sin fil i det publika lagret. En bortvald rörelse räknas inte, och ett schema utan rader nekas,
-- varje handling i `krav.handlingar` har en rörelse som går att spela. `krav.tider` läses inte än. Det kommer med täckningen per plats och hand.
+- varje handling i `krav.handlingar` har en rörelse som går att spela till varje plats och kort som den ska klara. Bristen säger den första luckan i ord, till exempel *Dockan saknar en rörelse: ge kort 5 till plats 2.*, och hur många till det är.
+
+**Täckningen.** `uppgifter` i underlaget är målen i standard-1, för hand 1 och för det som inte har någon hand. Hand 2 till 4 finns bara efter en delning och krävs inte. `lagring.ts` räknar dem ur standard-1, och `kontroll.ts` och `format.ts` läser aldrig den eller paketets lista, för de når webbläsaren. En krävd handling utan uppgifter prövas på namnet.
+
+- En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas, och ligger inte i `scenbrister`: scenen går att låsa ändå.
+- **Täckningen är målen, inte vägarna.** Att handen kommer till skon och hem igen prövar `frysSchema`, för `webb` får inte läsa rörelsernas ankare.
+- **`krav.tider` läses inte.** En yta prövar scenen som rollen `webb`, och den får inte läsa en rörelses antal rutor och takt (`frames` och `fps`). `frysSchema` i `innehall/rorelsescheman` prövar tiderna när schemat låses, som rollen `studio`.
 
 En docka går med alla bord, så ett valt bord med en annan form är ingen brist.
 

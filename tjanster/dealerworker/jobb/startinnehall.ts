@@ -1,4 +1,5 @@
-// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer och en låst stillbildsscen.
+// Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen och tre
+// låsta scener med en docka, när dockan är klar.
 // Går att köra flera gånger.
 //   node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> --konto <Scoutkontots id> [--bilder <mapp>]
 //   node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>
@@ -21,6 +22,7 @@ import { type Rum, RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { laggInFasta, laggInRummen } from './startinnehall/bakgrunder.ts';
 import { laggInBord } from './startinnehall/bord.ts';
 import { laggInDealern } from './startinnehall/dealern.ts';
+import { laggInDockscener } from './startinnehall/dockscener.ts';
 import { Stopp } from './startinnehall/rad.ts';
 import { laggInScen } from './startinnehall/scener.ts';
 
@@ -46,7 +48,9 @@ export async function laggInStartinnehall(val: {
   const { pool, klient, bilder, skapadAv, rum = RUMMEN } = val;
   // Allt utan filer i en transaktion: med ett okänt konto läggs inget in.
   const fasta = await transaktion(pool, (tx) => laggInUtanFiler(tx, skapadAv));
-  return [...fasta, ...(await laggInRummen({ pool, klient, bilder, rum }))];
+  const rummen = await laggInRummen({ pool, klient, bilder, rum });
+  // Sist, för scenerna pekar på rummen.
+  return [...fasta, ...rummen, ...(await transaktion(pool, (tx) => laggInDockscener(tx, skapadAv)))];
 }
 
 /** Det som står efter --vard och --databas. */
@@ -61,7 +65,9 @@ export async function laggInIDatabasen({ pool, mal, skapadAv }: { pool: Databasp
     if ((await databasensNamn(tx)) !== mal.databas) throw new Stopp('Databasen svarar att den är en annan än den efter --databas. Inget lades in.');
     await kravRoll(tx, 'studio');
     await kravSchema(tx, SCHEMA);
-    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...(await laggInUtanFiler(tx, skapadAv))];
+    const fasta = await laggInUtanFiler(tx, skapadAv);
+    // Rummen läggs inte in här, så scenerna med dockan väntar. De prövas i samma transaktion som resten.
+    return [`Mål: värd ${mal.vard}, databas ${mal.databas}, roll studio`, ...fasta, ...(await laggInDockscener(tx, skapadAv))];
   });
 }
 
