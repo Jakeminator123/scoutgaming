@@ -55,6 +55,7 @@ await transaktion(pool, async (tx) => {
 - **Ett bolag vars adress en sida har tagit över** (`UPPTAGNA`) är inte med i den publika listan.
 - **Taken står i `tak.ts`:** 1000 bolag, 128 spel per bolag, 256 KB till lobbyn, 2 MB för chefens lista och tio gamla namn. För mycket är ett fel.
 - **Spelen och lobbyns bolag står i svensk namnordning, med tal som tal:** Bord 2 före Bord 10, och å, ä, ö sist. Ordningen görs i koden, i `lagring/namnordning.ts`, aldrig i frågan. Bolagen i chefens lista står som `lasBolagen` ger dem.
+- **Historiken och rapporten bär bara spelets id.** `lasSpelnamn` ger namnen med samma läsbevis som listan lästes med, i samma transaktion, också för borttagna spel. Ett bolags bevis ger bolagets egna spel, Scouts bevis för alla ger alla, och spelarens eget ger de som har en utlagd version och inte är utkast. Ett id som saknas i svaret visas som *Borttaget spel*: det går inte att se om det är okänt eller någon annans. En ny rätt läggs i `RATTER` i `lagring/spelnamn.ts`.
 - Inga versioner, id:n eller filnamn är till för skärmen. Felen bär bara en kod.
 
 ## Det mappen aldrig gör
