@@ -1112,6 +1112,11 @@ export class IngressFel extends Error { readonly kod: 'ingress_saknas' | 'ingres
 
 /** null när ingen av de tre är satt. Kastar IngressFel när några men inte alla är satta eller när något är fel. */
 export function lasIngress(miljo: Readonly<Record<string, string | undefined>>): Ingress | null;
+/**
+ * Som lasIngress, men båda adresserna ska vara http på den egna datorn, med var sin port. Anropas bara när INGRESS_LAGE är
+ * exakt lokalt. Kastar ingress_ogiltig för INGRESS_LAGE när miljön har ett tecken på molnet. Tillagd i etapp 5 (5.2, förarbetet).
+ */
+export function lasLokalIngress(miljo: Readonly<Record<string, string | undefined>>): Ingress | null;
 
 export function arBordsId(varde: unknown): varde is string;
 /** Bordets id ur exakt /shared-room/<uuid>, annars null: ingen fråga, kodning eller avslutande snedstreck. */

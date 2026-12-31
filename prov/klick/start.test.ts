@@ -20,8 +20,8 @@ test('mapparna och porten läses med sina värden, och ett värde som saknas ell
   assert.throws(() => lasFlaggor(['--port', '']), /--port ska ha ett nummer efter sig/);
   assert.throws(() => lasFlaggor(['--port', '4670', '--port', '4673']), /--port står två gånger/);
   assert.throws(() => lasFlaggor(['bordet']), /bordet finns inte/);
-  for (const port of ['0', '80', '1023', '65534', '4670.5', '4e3', 'fyra']) assert.throws(() => lasFlaggor(['--port', port]), /heltal från 1024 till 65533/, port);
-  for (const port of [1024, 65_533]) assert.equal(lasFlaggor(['--port', String(port)]).port, port);
+  for (const port of ['0', '80', '1023', '65532', '4670.5', '4e3', 'fyra']) assert.throws(() => lasFlaggor(['--port', port]), /heltal från 1024 till 65531/, port);
+  for (const port of [1024, 65_531]) assert.equal(lasFlaggor(['--port', String(port)]).port, port);
 });
 
 test('utskriften säger var båda lobbyerna är, och hur de fylls när de är tomma', () => {
