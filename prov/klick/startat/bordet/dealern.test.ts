@@ -68,6 +68,8 @@ function pa({ sida }: OppenSida) {
   };
 }
 const arPapper = ([r, g, b]: Farg): boolean => Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
+/** Provdockans händer är limegröna: mycket rött och grönt, och lite blått. */
+const arHanden = ([r, g, b]: Farg): boolean => Math.min(r, g) > 100 && Math.min(r, g) - b > 40;
 /** Så många av förloppets rutor en rörelse tar. */
 const langd = ({ huvud: { tider, bilderPerSekund } }: Bakning): number => ((tider.at(-1)! - tider[0]!) * 30) / bilderPerSekund;
 const klart = async ({ sida }: OppenSida): Promise<void> => void (await sida.waitForSelector('body[data-lage="klar"], body[data-lage="fel"]'));
@@ -266,6 +268,37 @@ test('kortet syns i handen på vägen, skuggan följer med, och Dator har skugga
   const iEnkel = await pa(enkel).ritning();
   assert.ok(iEnkel.ritanrop < iDator.ritanrop, `Enkel har ${iEnkel.ritanrop} ritanrop, och Dator ${iDator.ritanrop}.`);
   assert.deepEqual(dator.fel, []);
+});
+
+test('en färdig pose syns, och där punkt säger att handen är syns handens färg', async () => {
+  const { sida, stall } = pa(enkel);
+  await stall(0);
+  const { huvud: { tider, landning } } = GIV;
+  // Mitt på vägen, med vänster hand i luften.
+  const { leder, former } = stallningVid(GIV, (tider[0]! + landning!) / 2);
+  const svar = await sida.evaluate(async (stallning) => {
+    const scen = await (globalThis as unknown as Sidan).provsida.klar;
+    type Gl = Record<'drawingBufferWidth' | 'drawingBufferHeight' | 'RGBA' | 'UNSIGNED_BYTE', number> & { readPixels(...allt: unknown[]): void };
+    type Yta = { clientWidth: number; clientHeight: number; getContext(slag: 'webgl2'): Gl };
+    const yta = (globalThis as unknown as { document: { getElementById(id: string): Yta } }).document.getElementById('yta');
+    const { clientWidth, clientHeight } = yta;
+    const gl = yta.getContext('webgl2');
+    const forut = scen.skarmpunkt('hand', 'L')!;
+    scen.stall(0);
+    scen.visaPose({ stallning });
+    const nu = scen.skarmpunkt('hand', 'L')!;
+    /** Ett par cm ut på handryggen. I själva leden möts handen och ärmen. */
+    const [x, y] = [nu.x / clientWidth, (nu.y + 0.02 / nu.meter) / clientHeight];
+    // Läses direkt ur ytan, eftersom scen.farg ritar om först. Då syns det om visaPose själv ritade.
+    const punkten = new Uint8Array(4);
+    gl.readPixels(Math.floor(x * gl.drawingBufferWidth), Math.floor((1 - y) * gl.drawingBufferHeight), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, punkten);
+    const iPosen = [punkten[0]!, punkten[1]!, punkten[2]!] as const;
+    scen.stall(0);
+    return { iPosen, utan: scen.farg(x, y), flytt: Math.hypot(nu.x - forut.x, nu.y - forut.y) };
+  }, { leder, kort: null, former });
+  assert.ok(svar.flytt > 10, `Handen flyttades bara ${svar.flytt} punkter, så provet visar inget.`);
+  assert.ok(arHanden(svar.iPosen), `Där handen ska vara är färgen ${svar.iPosen}.`);
+  assert.ok(!arHanden(svar.utan), `Utan posen är färgen ${svar.utan}, så provet visar inget.`);
 });
 
 // De tre sista proven håller inne hämtningar på sidan Enkel. En avbruten hämtning syns bland felen, så de går sist.

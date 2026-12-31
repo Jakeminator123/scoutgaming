@@ -155,7 +155,7 @@ Sidan lämnar ut den på den fasta adressen `/bord.glb`. Inget annat i mappen g�
 - Valen kommer ur `BORDEN` i `@scout/innehall-bord/filtar` och `FASTA` i `@scout/innehall-bakgrunder/fasta`. En ny post där syns på sidan och prövas av sig själv.
 - Ett val med `egenFarg` i `sida/lista.ts` tar också en färg, skriven som `#1a7f4b`. I adressen skrivs `#` som `%23`.
 - En yta som är smalare än 600 punkter ritas på nivån *telefon*, annars *dator*.
-- Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund` och `vidPlatser`.
+- Bordet står still: det har en ruta, och `punkt()` ger ett fel. Proven når också `bytBord`, `bytBakgrund`, `vidPlatser` och `visaPose`. Uppspelarens `punkt` heter `skarmpunkt` här.
 
 ## Scenen Korten
 

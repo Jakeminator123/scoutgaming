@@ -1,0 +1,12 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Raderna till ledaren i del-allt.json gäller. Viktigast för 5.1 PR 5a: ta dealerns lås bara när tx.lage är 'skriv', annars faller varje läsande anrop.",
+    "CI kör hela sviten på PR:en. Den är inte körd lokalt.",
+    "Commitens sista rad anger den modell som gjorde slutkontrollen, Claude Opus 5.6, och inte den som stod i uppdraget."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. I stället, från repots rot och alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node prov/databas/kor.ts innehall/personer (5 av 5) och node verktyg/prov.ts innehall/personer (5 av 5).",
+  "bygg": "npm run bygg är inte kört, enligt ledarens avgörande. Ingen yta läser paketet än."
+}
