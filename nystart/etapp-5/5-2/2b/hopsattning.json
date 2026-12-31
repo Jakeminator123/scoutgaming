@@ -1,0 +1,51 @@
+{
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens besked. Körda med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, npm ci --dry-run --offline --ignore-scripts, node --test verktyg/ci.test.ts. Övriga prov i repot och databassviten körs av CI.",
+  "bygg": "Inte kört, enligt ledarens besked. Sidorna visades med Nexts utvecklingsläge i stället för ett bygge.",
+  "prov": { "filer": 3, "fall": 17 },
+  "provkorningar": [
+    "Leveransens tre provfiler tre gånger före rättningen: 17 av 17 varje gång.",
+    "Samma filer och prov/klick/start.test.ts tre gånger efter rättningen: 21 av 21 varje gång. Inget prov hoppades över och inget svajade."
+  ],
+  "rader": 1072,
+  "rader_ar": "Tillagda rader utan package-lock.json och kvitton: 406 prov, 624 kod och 42 i LAS-MIG.md och package.json. Planen sade omkring 800 och förplanen 500.",
+  "syns": "Från repots rot, i ett vanligt PowerShell-fönster: npm ci, sedan node prov/klick/demo.ts. Välj ett lösenord till provspelaren (minst 12 tecken), två gånger. Öppna adressen som skrivs ut, oftast http://localhost:4440: /lobby, /provbolaget och /scout. Logga in som provspelare på /logga-in. Stäng med Ctrl+C.",
+  "sett": {
+    "hur": "demo.ts --utan-bygge --port 4740 i en riktig Windows-terminal styrd av ett skript. Filen på disk var oförändrad, men en laddare utanför repot bytte Nexts produktionsläge mot utvecklingsläget, förlängde två väntetider och släppte igenom utvecklingslägets egen kanal i fördelaren.",
+    "bredder": [1366, 390],
+    "resultat": [
+      "/lobby visar Provbolaget och Scout. Provbolaget har Provbordet och Scout har Demobordet, båda med 5 till 2 000 kr och svenska.",
+      "/provbolaget och /scout visar bara det egna bordet.",
+      "Inloggad som provspelare visar huvudet namnet och 1 000,00 kr, också hos Provbolaget.",
+      "Ingen sida är bredare än fönstret och inga fel i konsolen. Spela är avstängd och märkt Kommer, som planen säger.",
+      "Utseendet är lobbyns från PR 2. Leveransen ändrar ingen sida, så ingen ny jämförelse med casino är gjord."
+    ],
+    "terminalen": [
+      "För kort lösenord frågas om, backsteg fungerar och lösenordet syns aldrig i utskriften.",
+      "Ctrl+C när allt är igång: allt stängt på omkring fyra sekunder, portarna fria, slutkod 0.",
+      "Ctrl+C mitt i lösenordet: Avbrutet, portarna fria, slutkod 1."
+    ]
+  },
+  "rattat": [
+    "prov/klick/demo.ts: utskriften rådde till flaggorna --filer och --bilder, som demo.ts nekar. Raderna visas inte längre. Sett i utskriften efteråt, men inget prov håller fast det.",
+    "prov/klick/LAS-MIG.md: den inaktuella raden Senare om demo.ts är borttagen, och demo.ts och demo/ står i tabellen Var saker ligger."
+  ],
+  "delade_filer": {
+    "prov/klick/LAS-MIG.md": "Avsnittet Demospelet sist, en rad i tabellen Var saker ligger, och raden Senare borttagen",
+    "prov/klick/package.json": "Fyra rader, se del-karna.json",
+    "package-lock.json": "Samma fyra rader"
+  },
+  "kvar": [
+    "Den egna datorns väg med ett riktigt produktionsbygge är inte körd. Inget prov i CI kör den vägen genom demo.ts, men start.ts har sitt eget.",
+    "Inklistring av lösenord med musen är inte provad i ett fönster.",
+    "Vägen med --vard och --databas kördes av byggaren mot en lokal databas och är inte omkörd här."
+  ],
+  "till_ledaren": [
+    "B8 stämmer: ett spel som läggs ut får sitt bord i samma transaktion, lobbyn visar det och regler() godtar versionen. Provat mot databasen, inte genom en startad spelserver.",
+    "Molnet: startscenen måste finnas där först, och startinnehållets kommando nekar varje annan värd än den egna datorn. En sådan väg behövs innan demot kan läggas ut. Utan scenen stannar kommandot och skriver inget.",
+    "Ordningen i molnet, efter ägarens ja: databasfilerna, Scouts första konto, startscenen, demokommandot.",
+    "Kör i PowerShell 7 från repots rot efter npm ci: 1. $env:SCOUT_WEBB_ADRESS = Read-Host -MaskInput och klistra in webbens adress (rollen webb, sslmode=verify-full). 2. node prov/klick/demo.ts --vard <värd> --databas <namn>, exakt som i adressen. 3. Remove-Item Env:SCOUT_WEBB_ADRESS.",
+    "Då skrivs in: Scoutkontots användarnamn och lösenord, ett nytt lösenord till bolagets konto två gånger (8 till 128 tecken) och ett nytt till provspelaren två gånger (12 till 128 tecken). Nästa gång varje lösenord en gång.",
+    "Inget nytt CI-jobb behövs. Leveransens prov körs av jobbet kod.",
+    "Ledet med startprogrammet ändrar start.ts. Demo.ts läser startaAllt och besked därifrån: ändras de behöver demo.ts följa med."
+  ]
+}

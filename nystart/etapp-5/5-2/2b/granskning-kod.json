@@ -1,0 +1,28 @@
+{
+  "fynd": [
+    {
+      "id": "K1",
+      "allvar": 3,
+      "fil": "prov/klick/demo/val.test.ts",
+      "vad": "Rad 35 kräver startprogrammets exakta portgräns, 65533. Ledet med startprogrammet (5.2 PR 1) ändrar gränsen till 65531 i prov/klick/startprogram/flaggor.ts. När båda är inne faller provet. Git ser ingen konflikt, så den som går in sist kan göra main röd om dess CI kördes före den andra.",
+      "bevis": "Leveransens val.test.ts kördes med det andra ledets flaggor.ts inläst i stället för den egna: 3 av 4 gröna. Fallet om porten föll, eftersom texten nu säger 'heltal från 1024 till 65531. De fyra närmast efter används också.'",
+      "forslag": "Pröva att porten nekas med startprogrammets mening utan att skriva talet: /Porten ska vara ett heltal från 1024 till/. Välj portar som nekas med båda gränserna, som 80 och 65534. Ändra också uppräkningen av delar i demo.ts rad 33 och 35 när spelservern är med."
+    },
+    {
+      "id": "K2",
+      "allvar": 3,
+      "fil": "prov/klick/demo.ts",
+      "vad": "Vägen mot en databas som redan finns, den som ledaren ska köra mot molnet, har inget prov. Det enda provet som startar demo.ts stannar vid att terminalen saknas. Rollkravet, listan med databasfiler, frågorna om Scoutkontot, Ctrl+C mellan stegen och felrad, som är det enda som håller drivrutinens text borta från terminalen, kan alltså gå sönder utan att något prov faller.",
+      "bevis": "demo.ts startas bara i demo/inskrivning.test.ts rad 98, utan terminal, och svarar på rad 103 till 106 innan något annat körs. demo.test.ts anropar laggUtDemot direkt. Vägen fungerar i dag: kommandot kördes för hand mot en lokal databas med en terminal gjord i kod. Utan startscen, fel databaslösenord, Ctrl+C i lösenordet, avbrott mellan två steg, första gången och en gång till gav rätt slutkod, och inget lösenord stod i utskriften.",
+      "forslag": "Ett fall som startar demo.ts som egen process mot provets databas, med en terminal gjord i kod som laddas före filen: fel databaslösenord ger slutkod 1 och bara koden, och en hel körning ger slutkod 0 och två spel."
+    },
+    {
+      "id": "K3",
+      "allvar": 3,
+      "fil": "prov/klick/demo.test.ts",
+      "vad": "Inget prov kör om demot när scenen, talen eller tiderna är nya. Det är så förplanen vill att spelen får de riktiga scenerna efter 5.1 PR 5a, och LAS-MIG.md lovar att spelet då får en ny version. Går det sönder syns det först i molnet.",
+      "bevis": "Med scenen och reglerna borttagna ur versionens nyckel i utlaggning.ts rad 207 är demo.test.ts fortfarande grön. En ny tid hade då gett nyckel_anvand och stoppat kommandot. Koden fungerar i dag: en körning för hand med en annan insatstid gav version 2 av båda spelen. Samma körning visade ett kantfall: går talen sedan tillbaka till de första säger kommandot 'fanns redan', men spelen ligger kvar på version 2 med de andra talen.",
+      "forslag": "Ett fall som kör demot en gång till med andra tider eller en annan scenversion och kräver samma spel, version 2, samma bord och att ett pausat spel förblir pausat. Skriv kantfallet i LAS-MIG.md, eller pröva spelets nuvarande version och säg till när den inte är demots."
+    }
+  ]
+}
