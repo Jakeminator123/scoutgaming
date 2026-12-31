@@ -3,6 +3,7 @@
 import { fork } from 'node:child_process';
 import { join } from 'node:path';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 import { provaAdress } from '@scout/grund-databas';
 import type { Databas } from './typer.ts';
 
@@ -33,11 +34,11 @@ export function kravEgenDator(adress: string): string {
 
 /** Meddelandet från databasens process. Varje adress prövas innan något ansluter. */
 export function lasBesked(ra: unknown): Omit<Databas, 'slut' | 'stang'> {
-  const { migrator, webb, studio, dealerworker, ca } = (ra ?? {}) as Record<string, unknown>;
-  if ([migrator, webb, studio, dealerworker, ca].some((varde) => typeof varde !== 'string' || varde === '')) {
+  const { migrator, webb, studio, dealerworker, spelserver, ca } = (ra ?? {}) as Record<string, unknown>;
+  if ([migrator, webb, studio, dealerworker, spelserver, ca].some((varde) => typeof varde !== 'string' || varde === '')) {
     throw new Error('Databasens besked saknar en adress eller certifikatet.');
   }
-  const adresser = { migrator, webb, studio, dealerworker } as Record<'migrator' | 'webb' | 'studio' | 'dealerworker', string>;
+  const adresser = { migrator, webb, studio, dealerworker, spelserver } as Record<'migrator' | 'webb' | 'studio' | 'dealerworker' | 'spelserver', string>;
   for (const [roll, adress] of Object.entries(adresser)) {
     if (provaAdress(kravEgenDator(adress)).roll !== roll) throw new Error(`Databasens adress till ${roll} har en annan roll.`);
   }
@@ -46,15 +47,17 @@ export function lasBesked(ra: unknown): Omit<Databas, 'slut' | 'stang'> {
 
 /**
  * Startar en fil som egen process och väntar på dess enda meddelande. Bryts kanalen ska processen städa efter sig och
- * sluta, och då gör den det också när startprogrammet dödas. Bara felen visas, om inte visa är sant.
+ * sluta, och då gör den det också när startprogrammet dödas. Bara felen visas, om inte visa är sant. forst är en fil som
+ * laddas före fil, i en process som inte själv talar med startprogrammet.
  */
 export async function startaProcess(
   fil: string,
-  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[]; visa?: boolean },
+  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[]; visa?: boolean; forst?: string },
 ): Promise<{ besked: unknown; slut: Promise<void>; stang(): Promise<void> }> {
   const barn = fork(fil, val.argument, {
     env: val.miljo,
-    execArgv: [],
+    // Aldrig startprogrammets egna flaggor.
+    execArgv: val.forst === undefined ? [] : ['--import', pathToFileURL(val.forst).href],
     stdio: ['ignore', val.visa ? 'inherit' : 'ignore', 'inherit', 'ipc'],
     // Annars dödar Windows processen tillsammans med startprogrammet, innan den har städat. Ctrl+C når den inte heller.
     detached: true,

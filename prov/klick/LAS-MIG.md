@@ -2,14 +2,14 @@
 
 Startprogrammet, provsidan, provdockan och de prov som behöver något startat. Paketet ligger utanför lagren, byggs aldrig av Vercel och följer aldrig med till spelaren. Därför är alla beroenden utvecklingsberoenden.
 
-## Starta webben och studion med en databas
+## Starta hela spelet
 
 ```
 npm ci
 node prov/klick/start.ts --med-spel
 ```
 
-Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbyernas adresser och två konton med användarnamn och lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen.
+Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworkern. Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbyernas adresser och två konton med användarnamn och lösenord ut. Stäng med Ctrl+C. Då försvinner allt i databasen.
 
 | Flagga | Gör |
 |---|---|
@@ -17,7 +17,15 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `--utan-bygge` | Startar det som redan är byggt |
 | `--filer <mapp>` | Visar bordets riktiga fil i studion, `bord.glb` i mappen. Utan den visas provbordet |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
-| `--port <nr>` | Adressen får den porten, webben nästa och studion den därefter. Databasen väljer själv. Utan den tas lediga portar från 4440 |
+| `--port <nr>` | Adressen får den porten, och resten de fyra närmast efter, se tabellen nedan. Högst 65531. Databasen väljer själv. Utan den tas lediga portar från 4440 |
+
+| Port | Utan `--port` | Med `--port N` |
+|---|---|---|
+| Adressen för allt | 4440–4444 | N |
+| Webben | 4445–4449 | N+1 |
+| Studion | 4450–4454 | N+2 |
+| Spelservern | 4455–4459 | N+3 |
+| Realtidskanalen | 4460–4464 | N+4 |
 
 | Adress | Då händer |
 |---|---|
@@ -35,21 +43,35 @@ Efter någon minut skrivs adressen, oftast `http://localhost:4440`, båda lobbye
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
-| `/shared-room/halsa` | Säger att bordets anslutning inte är startad |
+| `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
+| `/shared-room/<bord>` | Bordets ramar över en WebSocket, `ws://localhost:<port>`, för en inloggad spelare hos bordets bolag |
+| `/api/shared-room/<bord>/command` | `POST`. Webben signerar och skickar vidare till spelservern, som svarar |
 
 | Konto | Är | Når |
 |---|---|---|
 | `scout-prov` | Scout, med chefens och utvecklarens vy | `/logga-in/roll`, `/chef` och `/studio` |
 | `bolag-prov@provbolaget.test` | Administratör i två bolag: Scouts eget och Provbolaget, med adressen `provbolaget` | `/spelbolag` och båda bolagens sidor |
 
+**Så startar en ny leverans allt:**
+
+| Hur | Skriv |
+|---|---|
+| För hand och till skärmbilder | `node prov/klick/start.ts --med-spel --port 4720`, sedan `http://localhost:4720`. Spelserverns hälsa är `http://127.0.0.1:4723/halsa` och ska säga `klar: true` |
+| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i `startat/sidan/start.test.ts`, som redan startar allt: lägg ett fall där |
+
+- **Öppna alltid `localhost`,** aldrig `127.0.0.1`: spelservern, kanalen och webben prövar att ursprunget är exakt den utskrivna adressen.
+- **Bordets id och en anslutning i ett prov:** `bordetFor`, `anslut` och `handslag` i `startat/sidan/spelet.ts`. Borden finns bara med `--med-spel` eller efter `laggUtSpelen`.
 - **Lösenorden** är nya vid varje start, skrivs ut en gång och sparas ingenstans.
 - **Bolagets konto går genom de vanliga dörrarna,** i `startprogram/konton.ts`: Scouts konto loggar in, skapar bolaget och bjuder in, och lösenordet väljs med länken ur brevet. Breven stannar i minnet, för programmet har ingen mejltjänst. Ett konto eller ett bolag till skapas på samma sätt, aldrig med egen SQL. Undantaget är provet, som lägger in fyra konton och ett bolag i sin egen databas med `startprogram/matris.ts`: *chief* och *developer* går inte att bjuda in än.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
-- **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in spelservern eller en annan studio.
+- **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in en annan spelserver eller studio.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - **Studion har en egen databasadress,** för rollen `studio`, och vet webbens adress men aldrig webbens databas eller hemligheten till spelservern. Webben vet bara var studion ligger. `startprogram/webben.test.ts` prövar det.
+- **Spelservern** är `tjanster/spelserver/start.ts`, oförändrad, som egen process och med rollen `spelserver`. `startprogram/stoppa.ts` laddas före den och gör en bruten kanal till `SIGTERM`, eftersom Windows inte har någon utifrån. Dess logg visas inte, bara varför den inte startade. Den tar porten först när den har prövat databasen och sig själv. Hinner ett annat program före provas nästa port, och med `--port` faller starten. Klar är den bara när den egna processen svarar: hälsan är öppen, så `startaSpelservern` prövar också sin signatur.
+- **Realtidskanalen** går i startprogrammets egen process, genom dörren `skapaRealtidskanal`.
+- **Webben, spelservern och kanalen får samma fyra värden,** ur `ingressmiljo` i `startprogram/spelservern.ts`: läget `lokalt`, de två adresserna och en hemlighet som är ny vid varje start och aldrig skrivs ut. Ge aldrig spelservern eller kanalen `NODE_ENV=production`: då nekas läget.
 - **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten och en egen tillfällig mapp. Den har inga jobbkoder än, så den vilar. Dess logg visas inte, bara ett fel.
-- Webben, studion, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
+- Webben, studion, spelservern, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Undantaget är dealerworkern: dess mapp, med certifikatet, ligger då kvar bland datorns tillfälliga filer. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
 
@@ -241,14 +263,15 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 - **Ett nytt fönster** öppnas med `fonster()`, i samma Chrome men med egna kakor. En Chrome till tar flera sekunder.
 - **Lösenorden** fylls i med `fyllHemligt`. Playwright skriver annars ut det ifyllda när något går fel.
 - **Konsolen ska vara tom.** `utanSidbytet` i `webblasare.ts` räknar bara bort hämtningar som avbryts och Chromes egen fråga efter `/favicon.ico`. Den frågan kan komma när Next byter ikonens länk strax efter adressen, oftast på en långsam dator. Därför kräver provet av varje sida att den har en ikon som svarar.
-- **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
+- **Utan databasens adress,** och utan studion, startas samma bygge en gång till, med `oppnaWebben` ur `start.ts`. Utan `spelserver` i dess databas startas varken spelservern eller kanalen. Utan studion säger *Utvecklare* att den kommer, som i produktionen innan studion finns där.
 - **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
 - **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
 - **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar som provet räknar upp, och inget fält. Får en sida en knapp som ändrar något: lägg till den i listan, och pröva den.
-- **Stängningen** prövas på det egna: fördelaren, webbens och studions process, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
+- **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
+- **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
 
 ## Klickjobben i CI
 
@@ -274,8 +297,12 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | Fil eller mapp | Innehåll |
 |---|---|
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
-| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, dealerworkern, kontona, spelen och fördelaren framför webben. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
+| `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, spelservern, kanalen, dealerworkern, kontona, spelen och fördelaren framför allt. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
+| `startprogram/spelservern.ts`, `startprogram/stoppa.ts` | Spelserverns miljö och process, de fyra gemensamma värdena, och det som stoppar processen i ordning |
+| `startprogram/kanalen.ts` | Realtidskanalen på 127.0.0.1 |
+| `startprogram/klar.ts` | `vantaPaKlar` väntar på en hälsa, och `ledigPort` hittar en port |
+| `startprogram/portkrock.ts` | Ett annat program som tar spelserverns port mitt i starten. Bara till proven |
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
@@ -289,6 +316,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och provet av hela startprogrammet, lobbyn och registreringen |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
+| `startat/sidan/spelet.ts` | Ett handslag, en anslutning och bordets id, till proven av spelservern och kanalen |
 | `startat/sidan/registreringen.ts` | `lasSparad`, `raknaAllt` och bolagets läge, till proven av registreringen |
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
