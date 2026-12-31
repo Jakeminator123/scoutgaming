@@ -1,0 +1,143 @@
+// Hjälp till proven av klippvalens lagring: två dockor och en filmdealer utan person, rörelser ur paketets lista, egna rörelser
+// och filmklipp. Korten kommer ur STANDARD_1. Allt annat är påhittat.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { type Databaspool, type Fragare, Lagringsfel, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
+import { MATT } from '@scout/innehall-bord/matt';
+import { sparaPaketlistan, sparaRorelse } from '@scout/innehall-rorelser/lagring';
+import { LISTA } from '@scout/innehall-rorelser/paket/lista';
+import { nyPglite } from '@scout/prov-databas';
+import { laggInFixtur } from '@scout/prov-fixtur';
+import { STANDARD_1 } from '../blackjack/standard-1.ts';
+import type { Direktivsvar, Klippkort, Klippref, Klippuppgift, Schemarad, Valsvar } from '../format.ts';
+import { type LasFilm, lasKlippval, sparaDirektiv, sparaKlippval } from '../lagring.ts';
+
+export const nyttId = (nr: number): string => `00000000-0000-4000-8000-00000000c${nr}`;
+export const [DOCKA, ANNAN_DOCKA, FILMDEALER] = [nyttId(101), nyttId(102), nyttId(103)] as const;
+const LISTAN = nyttId(111);
+
+/** Den första raden i listan som duger. */
+export const raden = (duger: (rad: Schemarad) => boolean): Schemarad => {
+  const rad = STANDARD_1.find(duger);
+  assert.ok(rad, 'listan har ingen sådan rad');
+  return rad;
+};
+/** Ett förval som är flera filmer i följd, ett som är en hel film, och en rad som listan själv har valt bort. */
+export const KEDJAN = raden(({ val, kedja }) => val === 'forval' && kedja.length > 1);
+export const HEL_FILM = raden(({ val, kedja }) => val === 'forval' && kedja.length === 1);
+export const BORTVALD = raden(({ val }) => val === 'bortvald');
+/** Kortet som ett klipp är gjort för. */
+export const kortet = ({ handling, mal, fran, till }: Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>): Klippkort =>
+  ({ handling, mal, fran: fran.namn, till: till.namn });
+
+export type Varld = { readonly admin: Databaspool; readonly studio: Databaspool; readonly filmer: Map<string, { dealerId: string; uppgift: Klippuppgift; avtryck: string }> };
+
+/** En vanlig transaktion med gott om tid, så att en lastad dator inte ger ett falskt fel. */
+export const gor = <T>(pool: Databaspool, arbete: (tx: Tx) => Promise<T>): Promise<T> => transaktion(pool, arbete, { granser: { satsMs: 60_000, lasMs: 60_000 } });
+
+export async function laggIn(fragare: Fragare, tabell: string, rad: Rad): Promise<void> {
+  const kolumner = Object.keys(rad);
+  await fragare.query(`INSERT INTO ${tabell} (${kolumner.join(', ')}) VALUES (${kolumner.map((_, nr) => `$${nr + 1}`).join(', ')})`, Object.values(rad));
+}
+
+/** Fixturen, de tre dealrarna och paketets lista. Går mot vilken provdatabas som helst. */
+export async function varld(admin: Databaspool, studio: Databaspool): Promise<Varld> {
+  await laggInFixtur(admin);
+  for (const [id, kind] of [[DOCKA, 'docka'], [ANNAN_DOCKA, 'docka'], [FILMDEALER, 'film']] as const) {
+    await laggIn(admin, 'studio.dealers', { id, kind, slug: `prov-${id.slice(-4)}`, label: 'Provdealer' });
+  }
+  await gor(studio, (tx) => sparaPaketlistan(tx, { filId: LISTAN }));
+  return { admin, studio, filmer: new Map() };
+}
+export async function start(t: TestContext): Promise<Varld> {
+  const { pool, som } = await nyPglite(t);
+  return varld(pool, som('studio'));
+}
+
+export const avtrycket = (text: string): string => createHash('sha256').update(text).digest('hex');
+async function nyFil(admin: Databaspool, id: string, kind: 'rorelser' | 'filmklipp'): Promise<string> {
+  const sha256 = avtrycket(id);
+  await laggIn(admin, 'studio.assets', { id, kind, store: 'blob', path: `${kind}/${id}/${sha256}.bin`, sha256, bytes: 4, content_type: 'application/octet-stream' });
+  return sha256;
+}
+const malfalt = ({ plats, hand, kort, riktning }: Schemarad['mal']): Rad => ({ seat: plats ?? null, hand: hand ?? null, card: kort ?? null, direction: riktning ?? null });
+const ankarfalt = ({ fran, till }: Pick<Schemarad, 'fran' | 'till'>): Rad =>
+  ({ start_anchor: fran.namn, start_anchor_version: fran.version, end_anchor: till.namn, end_anchor_version: till.version });
+
+/** Paketets rörelse på en rad i listan, sparad som när dockan läggs in. */
+export async function paketets({ studio }: Varld, nr: number, { handling, mal, fran, till, rutor }: Schemarad): Promise<Klippref> {
+  const id = nyttId(nr);
+  await gor(studio, (tx) => sparaRorelse(tx, {
+    id, slug: `rorelse-${nr}`, namn: 'Provrörelse', version: 1, filId: LISTAN, handling, mal, fran, till, bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte: null,
+    bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
+  }));
+  return { slag: 'rorelse', id, version: 1 };
+}
+
+type Gjord = Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>;
+/** En egen rörelse hos en dealer, gjord för ett kort. Den är en sekund lång om inget annat sägs. */
+export async function egen({ admin }: Varld, nr: number, gjord: Gjord, andrat: { dealerId?: string; rutor?: number; rattighet?: string } = {}): Promise<Klippref> {
+  const [id, fil] = [nyttId(nr), nyttId(nr + 300)];
+  await laggIn(admin, 'studio.motions', { id, slug: `egen-${nr}`, label: 'Egen rörelse', action: gjord.handling, ...malfalt(gjord.mal), dealer_id: andrat.dealerId ?? DOCKA });
+  await nyFil(admin, fil, 'rorelser');
+  await laggIn(admin, 'studio.motion_versions', {
+    motion_id: id, version: 1, asset_id: fil, fps: 30, frames: andrat.rutor ?? 30, ...ankarfalt(gjord), table_shape: MATT.form, source: 'editor',
+    rights: andrat.rattighet ?? 'unclear',
+  });
+  return { slag: 'rorelse', id, version: 1 };
+}
+/** Ett filmklipp hos filmdealern, gjort för ett kort. */
+export async function film(
+  { admin, filmer }: Varld, nr: number, gjord: Gjord, andrat: Partial<Klippuppgift> = {},
+): Promise<Klippref> {
+  const [id, fil] = [nyttId(nr), nyttId(nr + 300)];
+  const uppgift: Klippuppgift = {
+    slag: 'film', handling: gjord.handling, mal: gjord.mal, fran: gjord.fran, till: gjord.till, rutor: 30, bilderPerSekund: 30, bordsform: MATT.form,
+    kamera: 'kamera-1', rattighet: 'unclear', ...andrat,
+  };
+  const avtryck = await nyFil(admin, fil, 'filmklipp');
+  await laggIn(admin, 'studio.film_clips', {
+    id, dealer_id: FILMDEALER, action: uppgift.handling, ...malfalt(uppgift.mal), ...ankarfalt(uppgift), method: 'docka-filmad', frames: uppgift.rutor,
+    fps: uppgift.bilderPerSekund, camera: uppgift.kamera, table_shape: uppgift.bordsform, crop: '{}', transparency: 'mask', generation: 'generation-1',
+    film_asset_id: fil, rights: uppgift.rattighet,
+  });
+  filmer.set(id, { dealerId: FILMDEALER, uppgift, avtryck });
+  return { slag: 'film', id };
+}
+
+/** Det som innehall/filmklipp gör. Schemapaketet får inte läsa det. */
+export const lasFilmen = ({ filmer }: Varld): LasFilm => async (_db, { id, dealerId }) => {
+  const klipp = filmer.get(id);
+  return klipp && klipp.dealerId === dealerId ? { uppgift: klipp.uppgift, avtryck: klipp.avtryck } : null;
+};
+
+export type Klippvalet = Parameters<typeof sparaKlippval>[1];
+/** Sparar ett val. Utan dealer är det dockans för en rörelse och filmdealerns för en film. */
+export const valj = (v: Varld, ny: Omit<Klippvalet, 'dealerId'> & { dealerId?: string }): Promise<Valsvar> =>
+  gor(v.studio, (tx) => sparaKlippval(tx, { dealerId: ny.klipp.slag === 'film' ? FILMDEALER : DOCKA, ...ny }, lasFilmen(v)));
+export const skrivDirektiv = (v: Varld, ny: Partial<Parameters<typeof sparaDirektiv>[1]> & { kort: Klippkort }): Promise<Direktivsvar> =>
+  gor(v.studio, (tx) => sparaDirektiv(tx, { dealerId: DOCKA, revision: null, beskrivning: null, stamning: null, lugn: false, ...ny }));
+
+/** Valet för varje klipp hos en dealer, efter klippets id. */
+export const valen = async ({ studio }: Varld, dealerId: string = DOCKA): Promise<Record<string, string>> =>
+  Object.fromEntries((await lasKlippval(studio, dealerId)).val.map(({ klipp, val, vilande }) => [klipp.id, vilande ? `${val}, vilande` : val]));
+
+/** Varje rad om kort och val, så att ett prov ser att inget är skrivet. */
+export async function rader(admin: Fragare): Promise<string[]> {
+  const alla: string[] = [];
+  for (const tabell of ['clip_cards', 'clip_choices']) {
+    const { rows } = await admin.query<{ rad: string }>(`SELECT to_jsonb(r)::text AS rad FROM studio.${tabell} r ORDER BY 1`);
+    alla.push(...rows.map(({ rad }) => `${tabell} ${rad}`));
+  }
+  return alla;
+}
+
+/** Jämför koden och statusen, aldrig texten. */
+export const medKod = (kod: string, status: number) => (fel: unknown): boolean => {
+  assert.ok(fel instanceof SakertFel, String(fel));
+  assert.deepEqual([fel.kod, fel.status], [kod, status]);
+  return true;
+};
+export const [OGILTIGT, SAKNAS, INAKTUELL] = [medKod('ogiltigt', 422), medKod('saknas', 404), medKod('inaktuell', 409)] as const;
+export const arLagringsfel = (fel: unknown): fel is Lagringsfel => fel instanceof Lagringsfel;

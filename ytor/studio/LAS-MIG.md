@@ -16,6 +16,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de två rutterna. Se *Steg 1, Input* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
+| `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `delar/posta.ts` | `posta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
 | `app/`, `delar/`, `texter/` | Sidorna, det som flera sidor ritar, och alla ord |
@@ -134,6 +135,27 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 ### Lagret
 
 `lagret()` ger studions fillager, eller `null`: då svarar rutterna 503 (`lagring`). I dag godtas bara det på den egna datorn, på `http://localhost`. Molnets lager byts in i `lager.ts`, utan att skärmen ändras. Protokollet står överst i filen, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det.
+
+## Klippvalen
+
+Ägarens val, flytt och direktiv för en dealers klipp. Skärmen, kartan i steg 3, kommer i 6.2-1.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `PUT /api/klippval`, med `Klippvalsbegaran` | `innehall.skriva` | Sparar ett av tre slag: `val`, `flytt` eller `direktiv`. Svaret bär raderna som de var och som de blev |
+
+| Svar | När |
+|---|---|
+| 200 `sparat`, `oforandrat` | Raden är som begärt. `oforandrat` skrev inget |
+| 422 `passar_inte`, med `besked` | Klippet passar inte på kortet. `besked` säger varför, se `passar` i [rörelsescheman](../../innehall/rorelsescheman/LAS-MIG.md) |
+| 409 `inaktuell` | Raden har ändrats sedan den visades |
+| 409 `person_raderas`, `raderad` | Dealerns person är på väg bort eller borta |
+| 404 `saknas` | Dealern, klippet eller kortet finns inte, eller klippet är en annan dealers |
+| 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt. Kroppen är inte ett JSON-objekt |
+
+- **Rutten växlar aldrig ett val.** Den tar emot det färdiga valet, så samma begäran igen är ofarlig. Vad ett klick betyder räknar skärmen med `nyttVal`.
+- **Reglerna står i lagringen,** `sparaKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen och längderna.
+- **Ingen rad i journalen:** valen är utkast tills de läggs ut.
 
 ## Vem som kommer in
 
