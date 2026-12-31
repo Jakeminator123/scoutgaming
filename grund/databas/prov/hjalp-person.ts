@@ -5,7 +5,7 @@
 // varje fält som människor skriver. Slug och sökväg bär aldrig ett namn, som i studion.
 import { createHash } from 'node:crypto';
 import { ID } from '@scout/prov-fixtur';
-import type { Fragare, Rad } from '../typer.ts';
+import type { Databaspool, Fragare, Rad } from '../typer.ts';
 import { bestallning, jobb, KORS, kop, LEVERANTOR } from './hjalp-bestallning.ts';
 import { FILMDEALER, KLIPP, kopiera, laggIn, laggInFilm, scenversion, SOM_STILLBILD, somFilm } from './hjalp-film.ts';
 
@@ -38,6 +38,8 @@ const FILER = {
   bearbetad: [117, 'filmklipp', 'blob', 'mp4'],
   film: [118, 'filmklipp', 'public', 'mp4'],
   spar: [119, 'filmklipp', 'public', 'json'],
+  dockruta: [120, 'filmklipp', 'blob', 'png'],
+  ankarbild: [121, 'filmklipp', 'blob', 'png'],
 } as const;
 export type Filnamn = keyof typeof FILER;
 export const FILNAMN = Object.keys(FILER) as Filnamn[];
@@ -79,6 +81,7 @@ function nyPerson(bokstav: 'a' | 'b') {
     schema: id(305),
     klipp: id(306),
     bestallning: id(307),
+    ankarbild: id(308),
     /** utkast har ingen låst version. Bara dess utkast nämner dealern. */
     scen: alla({ docka: 311, film: 312, stillbild: 313, utkast: 314 }),
     /** Bygget, och jobbet radera-person, som borjaRadera skapar. */
@@ -97,6 +100,21 @@ export const B = nyPerson('b');
 const summa = (text: string): string => createHash('sha256').update(text).digest('hex');
 const TYP = { pdf: 'application/pdf', webm: 'video/webm', mp4: 'video/mp4', webp: 'image/webp', png: 'image/png', glb: 'model/gltf-binary', json: 'application/json' };
 const forr = (minuter: number): string => new Date(Date.now() - minuter * 60_000).toISOString();
+
+/** Flera satser i en transaktion som sparas. */
+export async function iTransaktion(pool: Databaspool, arbete: (tx: Fragare) => Promise<unknown>): Promise<void> {
+  const klient = await pool.connect();
+  try {
+    await klient.query('BEGIN');
+    await arbete(klient);
+    await klient.query('COMMIT');
+  } catch (fel) {
+    await klient.query('ROLLBACK');
+    throw fel;
+  } finally {
+    klient.release();
+  }
+}
 
 /** En ny fil. Personens märke följer lagret om inget annat sägs. */
 export const nyFil = (fragare: Fragare, id: string, slag: string, person_id: string | null, andrat: Rad = {}): Promise<void> => {
@@ -227,6 +245,14 @@ async function laggInStudion(fragare: Fragare, p: Person): Promise<void> {
     dealer_id: p.filmdealer, dealer_version: 1, position: 1, clip_id: p.klipp, choice: 'variant', description: `${p.namn} ger kortet`, mood: p.namn,
     suffix: p.adress,
   });
+  // Dockans ruta ur paketets vila, och bilden av filmdealern som bygget gjorde ur den.
+  await fragare.query(
+    `INSERT INTO studio.film_anchor_images (id, dealer_id, anchor, anchor_version, seat, hand, card, camera, table_shape, light,
+       motion_id, motion_version, motion_frame, dock_asset_id, image_asset_id, job_id)
+     SELECT $1, c.dealer_id, c.start_anchor, c.start_anchor_version, c.seat, c.hand, c.card, c.camera, c.table_shape, 'ljus-1',
+       m.id, 1, 12, $2, $3, $4
+     FROM studio.film_clips c JOIN studio.motions m ON m.slug = 'vila' WHERE c.id = $5`,
+    [p.ankarbild, p.fil.dockruta, p.fil.ankarbild, p.jobb.bygge, p.klipp]);
 }
 
 async function laggInScenerna(fragare: Fragare, p: Person): Promise<void> {

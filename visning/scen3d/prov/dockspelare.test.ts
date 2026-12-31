@@ -5,8 +5,9 @@ import { kortHorn } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { type Bakhuvud, type Bakning, bakningUr, type Stallning } from '@scout/innehall-rigg/bakfil';
-import { OVERGANG, overKorten, skapaDockspelare, skapaForlopp, slutet } from '../dockspelare.ts';
-import type { Bordsbild, Bordskort, Figur, Forlopp, Lostkort, Pose } from '../typer.ts';
+import { KAST_MS, kastbana } from '@scout/visning-klippvaljare';
+import { OVERGANG, overKorten, PER_SEKUND, skapaDockspelare, skapaForlopp, slutet } from '../dockspelare.ts';
+import type { Bordsbild, Bordskort, Dockled, Figur, Forlopp, Lostkort, Pose } from '../typer.ts';
 
 type Tre = [number, number, number];
 type Provkort = { c: Tre; l: Tre; n: Tre };
@@ -400,4 +401,116 @@ test('en pose för en annan docka kastar, och hon fortsätter med det hon gjorde
   spelare.stang();
   spelare.visaPose(posen(5));
   assert.equal(spelare.pose(), null);
+});
+
+const DOLT: Bordskort = { id: 'DC2', motiv: null };
+const VANT: Bordskort = { id: 'DC2', motiv: { r: 'K', s: '♦' } };
+const ms = (rutor: number): number => (rutor * 1000) / PER_SEKUND;
+/** Från vilan och tillbaka, med det dolda kortet i handen hela vägen. Filen säger inte när det ligger, som i dagens bakning. */
+const vand = rorelse(VILA, VILA, { kort: givet('DC2', 0) });
+const till = rorelse(VILA, SKO);
+
+test('ett kort som läggs igen lämnar bordet i ledets första ruta, och ett som bara tas i den sista', () => {
+  const { spelare, kort, bordet } = uppstallning();
+  const led: Dockled[] = [{ bakning: vand, lagger: VANT, tar: ['DC2'] }, { bakning: till, lagger: null, tar: ['DC2', ESS.id] }];
+  spelare.spela(led, { bord: { kort: [ESS, DOLT, SEXA] } });
+  // I handen, och aldrig på bordet samtidigt.
+  for (const ruta of [0, 5, 9.99]) {
+    spelare.stall(ruta);
+    assert.deepEqual([kort(), bordet.hand?.motiv], [[ESS.id, SEXA.id], VANT.motiv], `ruta ${ruta}`);
+  }
+  for (const ruta of [10, 19.99]) {
+    spelare.stall(ruta);
+    assert.deepEqual([bordet.bild.kort, bordet.hand], [[ESS, SEXA, VANT], null], `ruta ${ruta}`);
+  }
+  spelare.stall(20);
+  assert.deepEqual(kort(), [SEXA.id]);
+  // Ensamt ligger kortet i sista rutan, och syns inte i handen också.
+  spelare.spela(led.slice(0, 1), { bord: { kort: [DOLT] } });
+  spelare.stall(1e9);
+  assert.deepEqual([bordet.bild.kort, bordet.hand], [[VANT], null]);
+  // Utan film byts kortet i samma bild.
+  spelare.spela([{ bakning: null, lagger: VANT, tar: ['DC2'] }], { bord: { kort: [DOLT] } });
+  assert.deepEqual(bordet.bild.kort, [VANT]);
+});
+
+test('bordets prövning räknar bort de tagna korten, också mitt i, och ett avbrott både lägger och tar bort', () => {
+  const { spelare, kort, ga } = uppstallning();
+  const bord = { kort: [DOLT, ESS] };
+  assert.throws(() => spelare.spela([{ bakning: vand, lagger: VANT }], { bord }), /samma plats/);
+  // Kortet läggs innan det gamla är borta: bilden på slutet är hel, men inte den på vägen dit.
+  assert.throws(() => spelare.spela([{ bakning: null, lagger: VANT }, { bakning: null, lagger: null, tar: ['DC2'] }], { bord }), /samma plats/);
+  spelare.spela([{ bakning: vand, lagger: VANT, tar: ['DC2'] }, { bakning: till, lagger: null, tar: [ESS.id] }], { bord });
+  ga(100);
+  assert.deepEqual(kort(), [ESS.id]);
+  spelare.spela([{ bakning: null, lagger: SEXA }]);
+  assert.deepEqual(kort(), ['DC2', SEXA.id]);
+});
+
+test('ett led börjar tidigast på sin tid från planens början, hon står still till dess, och ett bortfall skjuter inte upp det', () => {
+  const led: Dockled[] = [{ bakning: till, lagger: null }, { bakning: dra, lagger: null, tidigast: 500 }, { bakning: hem, lagger: ESS, tidigast: ms(40) }];
+  const start = (leden: readonly Dockled[], x: number): number => {
+    const { rutor, vid } = forlopp(leden);
+    return Array.from({ length: rutor * 10 }, (_, i) => i / 10).findLast((ruta) => ruta <= 41 && Math.abs(lasX(vid(ruta).stallning) - x) < 1e-3)!;
+  };
+  const { vid } = forlopp(led);
+  // Framme vid skon i ruta 10, draget från 15 till 25, och given från 40.
+  assert.deepEqual([10, 12, 15, 20, 25, 39].map((ruta) => Math.round(lasX(vid(ruta).stallning) * 10) / 10), [1, 1, 1, 1.5, 2, 2]);
+  assert.equal(start(led, 2), 40);
+  // Utan filen till draget går hon till bordet med en övergång, och given börjar ändå i ruta 40.
+  assert.equal(start([led[0]!, { ...led[1]!, bakning: null }, led[2]!], 2), 40);
+  // Kortet hon redan har dragit stannar i handen medan hon väntar.
+  const draget = rorelse(SKO, BORD, { kort: () => ({ c: [0.4, 0.05, -1.4], l: [0, 0, 1], n: [0, 1, 0] }) });
+  const medKort = forlopp([{ bakning: draget, lagger: null }, { ...led[2]!, lagger: ESS }], slutet(hem));
+  assert.deepEqual([9, 11, 39].map((ruta) => medKort.vid(ruta).hand?.motiv), [ESS.motiv, ESS.motiv, ESS.motiv]);
+});
+
+test('farten gör leden kortare, och kortet landar i samma bild av rörelsen', () => {
+  const led = (fart?: number): Dockled[] => [{ bakning: ge, lagger: ESS, ...(fart ? { fart } : {}) }, { bakning: hem, lagger: null }];
+  const [vanlig, snabb] = [forlopp(led(), slutet(hem)), forlopp(led(1.5), slutet(hem))];
+  assert.equal(vanlig.rutor, 20 + OVERGANG + 1);
+  assert.equal(snabb.rutor, Math.ceil(10 / 1.5 + 10) + OVERGANG + 1);
+  assert.ok(Math.abs(lasX(snabb.vid(4).stallning) - lasX(vanlig.vid(6).stallning)) < 1e-6);
+  assert.deepEqual([snabb.vid(3.99).lagda, snabb.vid(4.01).lagda, snabb.vid(3.99).hand?.motiv, snabb.vid(4.01).hand], [[], [ESS], ESS.motiv, null]);
+});
+
+test('ett kast glider till platsen medan hon står still, och kortet ligger när det är framme', () => {
+  const { spelare, bordet, kort, stallda, ga, klar, klara } = uppstallning();
+  const kast = (lagger: Bordskort, tidigast: number): Dockled => ({ bakning: null, lagger, kast: true, tidigast });
+  spelare.spela([kast(ESS, 100), kast(SEXA, 1000)], { klar });
+  const langd = (KAST_MS * PER_SEKUND) / 1000;
+  assert.deepEqual([kort(), bordet.hand], [[], null]);
+  spelare.stall(3 + langd / 2);
+  assert.deepEqual([kort(), bordet.hand], [[], { horn: kastbana(ESS.id, 0.5), motiv: ESS.motiv }]);
+  spelare.stall(3 + langd);
+  assert.deepEqual([kort(), bordet.hand], [[ESS.id], null]);
+  spelare.fortsatt();
+  ga(3000);
+  assert.deepEqual([kort(), bordet.hand, klara()], [[ESS.id, SEXA.id], null, 1]);
+  assert.ok(stallda.every((x) => Math.abs(x) < 1e-3), 'dealern rörde sig under kastet');
+  // Med en bakning är det rörelsen som gäller.
+  assert.equal(forlopp([{ ...kast(ESS, 0), bakning: ge }]).rutor, forlopp([{ bakning: ge, lagger: ESS }]).rutor);
+});
+
+test('den som kommer sent ställs på rätt ruta och ser sedan samma sak som de andra', () => {
+  const led: Dockled[] = [
+    { bakning: till, lagger: null }, { bakning: ge, lagger: ESS, tidigast: 700, fart: 1.2 }, { bakning: null, lagger: SEXA, kast: true, tidigast: 1500 },
+    { bakning: rorelse(BORD, VILA), lagger: null, tidigast: 2300 }, { bakning: vand, lagger: VANT, tar: ['DC2'], fart: 1.4 },
+  ];
+  const bord = { kort: [DOLT] };
+  const med = uppstallning();
+  med.spelare.spela(led, { bord });
+  let sen = med;
+  for (const ruta of [15, 27, 50, 75, 85]) {
+    while (med.spelare.ruta() < ruta) med.ga(1000 / 60);
+    sen = uppstallning();
+    sen.spelare.spela(led, { bord, klar: sen.klar });
+    sen.spelare.stall(med.spelare.ruta());
+    assert.deepEqual([sen.bordet, sen.stallda.at(-1)], [med.bordet, med.stallda.at(-1)], `ruta ${ruta}`);
+  }
+  sen.spelare.fortsatt();
+  med.ga(3000);
+  sen.ga(3000);
+  assert.deepEqual([sen.kort(), sen.klara(), sen.bordet], [[ESS.id, SEXA.id, 'DC2'], 1, med.bordet]);
+  assert.equal(sen.bordet.hand, null);
 });

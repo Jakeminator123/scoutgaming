@@ -3,7 +3,7 @@ import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
-  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
 } from './format.ts';
 import { provaBordsscen } from './kontroll.ts';
 
@@ -197,19 +197,18 @@ export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolags
     bord.set(scen.bord.id, { bild: bord.get(scen.bord.id)?.bild ?? (utanDealer ? null : bild), bord: scen.bord });
     if (utanDealer) continue;
     const id = rad.dealer_id ?? sceneId;
+    const scenen: Dealerscen = { sceneId, version, form: scen.bord.form, forval: { bakgrund, bord: scen.bord.id } };
     const forst = dealers.get(id) ?? {
       id,
       namn: rad.dealernamn ?? rad.namn,
       slag,
       bild,
       rattighet,
-      sceneId,
-      version,
+      ...scenen,
       scener: [],
-      form: scen.bord.form,
-      forval: { bakgrund, bord: scen.bord.id },
+      perScen: [],
     };
-    dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId] });
+    dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId], perScen: [...forst.perScen, scenen] });
   }
   return { dealers: [...dealers.values()], bakgrunder: [...bakgrunder.values()], bord: [...bord.values()] };
 }

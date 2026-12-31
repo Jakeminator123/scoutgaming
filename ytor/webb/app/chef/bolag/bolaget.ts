@@ -9,6 +9,7 @@ import type { Rapport, Rapportval } from '../../../delar/rapport.ts';
 import { lasRapport } from '../../../delar/rapportlasning.ts';
 import { type Bolagetsspel, spellage } from '../../../delar/spellage.ts';
 import { bolaget, type Spelord } from '../../../texter/chef/bolag.ts';
+import { type Spelknapp, spelknappar } from './atgarder.ts';
 
 /** null: adressen är okänd eller bolaget borttaget. Ett avstängt bolag går att läsa. Sidan har redan prövat bolag.lasa. */
 export async function lasBolaget(
@@ -39,8 +40,8 @@ export async function lasScener(tx: Tx, aktor: ScoutAktor, bolagId: string): Pro
   return har.map(({ sceneId, namn }) => ({ id: sceneId, namn, rattighet: ratten.get(sceneId) ?? null }));
 }
 
-/** rad är språk och gräns, och saknas tills spelet har publicerats. */
-export type Spelrad = { id: string; namn: string; ord: Spelord; rad: string | null };
+/** rad är språk och gräns, och saknas tills spelet har publicerats. revision skickas med varje ändring. */
+export type Spelrad = { id: string; namn: string; ord: Spelord; rad: string | null; revision: number; knappar: readonly Spelknapp[] };
 
 export function spelrader(lage: Bolag['lage'], spelen: readonly Bolagetsspel[]): readonly Spelrad[] {
   return spelen.map((spel) => {
@@ -51,6 +52,8 @@ export function spelrader(lage: Bolag['lage'], spelen: readonly Bolagetsspel[]):
       namn: spel.namn,
       ord: ord === 'oppet' && lage !== 'active' ? 'avstangt' : ord,
       rad: ute && bolaget.spel.rad(bolaget.spel.sprak[ute.sprak], belopp(ute.granser.minMinor, spel.valuta), belopp(ute.granser.maxMinor, spel.valuta)),
+      revision: spel.revision,
+      knappar: spelknappar(lage, spel),
     };
   });
 }
