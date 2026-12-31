@@ -9,6 +9,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Rad } from '../typer.ts';
 import { bestallning, nekas } from './hjalp-bestallning.ts';
 import { kopiera, laggIn } from './hjalp-film.ts';
+import { egetSchema } from './hjalp-klippval.ts';
 import { A, B, bild, borjaRadera, laggInPersoner, nyFil, nyttTillstand, radera, skillnad } from './hjalp-person.ts';
 import { medOppna, utfall, vantarPa } from './hjalp-las.ts';
 
@@ -147,6 +148,9 @@ test('en ny rad om personen och starten av raderingen: raden finns när radering
     ['tillståndet', studio, (f, p, id) => nyttTillstand(f, p, id), 'SELECT id FROM studio.upload_permits WHERE person_id = $1 AND id = $2'],
     ['bakningen', arbetare, (f, p) => kopiera(f, 'studio.motion_bakes', `r.dealer_id = '${A.dealer}' AND r.motion_id = (SELECT id FROM studio.motions WHERE slug = 'vila')`, { dealer_id: p.dealer, asset_id: p.fil.bakadEgen }),
       'SELECT b.dealer_id AS id FROM studio.motion_bakes b JOIN studio.dealers d ON d.id = b.dealer_id WHERE d.person_id = $1 AND $2::uuid IS NOT NULL'],
+    // Schemat når personen genom sitt eget id, som är dealerns (064).
+    ['dealerns eget schema', studio, (f, p) => egetSchema(f, p, 1),
+      'SELECT m.id FROM studio.motion_schedules m JOIN studio.dealers d ON d.id = m.id WHERE d.person_id = $1 AND $2::uuid IS NOT NULL'],
   ];
   let nr = 900;
   for (const [vad, vem, skriv, sql] of RADER) {

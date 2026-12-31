@@ -255,6 +255,17 @@ BEGIN
   -- Allt utom selected: en människa väljer underlaget i studion.
   GRANT INSERT (id, person_id, kind, asset_id, view, created_at) ON studio.person_inputs TO dealerworker;
 
+  -- ==== Etapp 6: klippval (064) ================================================================================
+
+  -- Bara studion når korten och valen. Klippet, avtrycket och dealern är fasta, och en rad tas aldrig bort.
+  -- Platsen går att ändra, eftersom ägaren flyttar klipp mellan kort.
+  GRANT SELECT, INSERT, UPDATE (description, mood, calm, revision) ON studio.clip_cards TO studio;
+  GRANT SELECT, INSERT, UPDATE (action, seat, hand, card, direction, start_anchor, end_anchor, choice, frequency, steerable,
+    suffix, description, mood, resting, withdrawn_at, withdrawn_by, removed_at, removed_by, revision)
+    ON studio.clip_choices TO studio;
+  -- Kör med ägarens rätt, eftersom studion inte når play. Svaret är bara spel och version.
+  GRANT EXECUTE ON FUNCTION publish.older_versions_in_use(uuid[]) TO studio;
+
   -- ==== Etapp 6: raderingens spärr (066) =======================================================================
 
   -- Bara studion låser scener och begär bort filer. Webben behöver aldrig veta om en dold fil används.

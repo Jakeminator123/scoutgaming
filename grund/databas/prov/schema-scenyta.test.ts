@@ -104,7 +104,8 @@ test('filen går in i en databas som har rader sedan tidigare: varje rad är kva
     // dealer_id kom med 062. En gammal rörelse är paketets.
     motions: { ...MAL, dealer_id: null },
     motion_versions: { derived_motion_id: null, derived_motion_version: null, derived_by: null, handover_frame: null },
-    motion_schedule_items: { ...MAL, choice: 'forval', frequency: null, description: null, mood: null, steerable: false, suffix: null },
+    // calm kom med 064.
+    motion_schedule_items: { ...MAL, choice: 'forval', frequency: null, description: null, mood: null, steerable: false, suffix: null, calm: false },
     scene_versions: { dealer_kind: 'docka', film_dealer_id: null, film_dealer_version: null, shoe_id: null, shoe_kind: 'sko', discard_id: null, discard_kind: 'slask' },
   };
   const vantat = Object.fromEntries(ANDRADE.map((tabell) => [tabell, fore[tabell]!.map((rad) => ({ ...rad, ...nytt[tabell] }))]));
