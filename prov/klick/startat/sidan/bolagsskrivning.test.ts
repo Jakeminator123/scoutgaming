@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { type Bolag, type BolagsAktor, lasTeam, type Medlem, type Ratt, type ScoutAktor, valjLosenord } from '@scout/grund-bolag';
 import { type Databaspool, skapaPool, type Tx } from '@scout/grund-databas';
 import { type App, type Brev, type Mejl, oppen, type Rutt, skyddad, type Svar, svar, type Yta } from '@scout/grund-konton';
-import { lasAktuellVersion, lasBolagslobby, skapaSpel, slaUppAdress } from '@scout/grund-publicering';
+import { lasAktuellVersion, lasBolagslista, lasBolagslobby, skapaSpel, slaUppAdress } from '@scout/grund-publicering';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
@@ -67,8 +67,10 @@ type Skyddet = {
 type Inbjudan = { epost: string; roll: 'admin' | 'member'; igen: number | null };
 type Inbjudningen = {
   bjudInEnGang(p: Lage<BolagsAktor | ScoutAktor> & { begaran: string }, u: Inbjudan, brevet?: Mejl | null): Promise<() => Promise<Svar>>;
-  lasTeamet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, farLasaJournalen: boolean): Promise<{ adresser: ReadonlyMap<string, string>; sedd: number }>;
+  lasTeamet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, farLasaJournalen: boolean): Promise<{ team: readonly Medlem[]; sedd: number }>;
 };
+type Teamraden = { konto: string; revision: number; namn: string; kan: string | null };
+type Teamets = { lasTeamsidan(p: Lage<BolagsAktor>): Promise<{ rader: readonly Teamraden[]; sedd: number }> };
 type Personalen = { bjudInPersonal(p: { tx: Tx; aktor: ScoutAktor }, epost: string, brevet?: Mejl | null): Promise<() => Promise<Svar>> };
 const webbens = async <T>(fil: string): Promise<T> =>
   (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
@@ -78,6 +80,8 @@ webbpool = await pool();
 const app = hamtaApp();
 const { medBolag, medBolagHosChefen } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { bjudInEnGang, lasTeamet } = await webbens<Inbjudningen>('delar/inbjudan.ts');
+const { lasTeamsidan } = await webbens<Teamets>('app/spelbolag/[bolag]/team/teamet.ts');
+const { teamrader } = await webbens<{ teamrader(team: readonly Medlem[], jag: string): readonly Teamraden[] }>('delar/team.ts');
 /** Ändra spel som webbläsaren får det, och kroppen som formuläret gör av valen. */
 type Andringssidan = { spel: { revision: number }; valen: object; nu: { bakgrund: string; bord: string; namn: string } };
 const { lasSpeletssida } = await webbens<{ lasSpeletssida(p: Lage<BolagsAktor> & Med): Promise<Andringssidan | null> }>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
@@ -535,14 +539,86 @@ test('sidan får den maskerade adressen till den som är inbjuden, men bara för
     (await las(far)(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor(vem) } }), { params: Promise.resolve({ bolag: 'bolag-a' }) })).status;
   assert.equal(await hamta('aAdmin', true), 200);
   const { konto } = (await medlemmen(BOLAG.a, 'chefens@bolag-a.test'))!;
-  assert.equal(sett[0]?.adresser.get(konto), 'c***@bolag-a.test');
+  assert.equal(sett[0]?.team.find(({ kontoId }) => kontoId === konto)?.epost, 'c***@bolag-a.test');
   assert.equal(sett[0]?.sedd, await seddNu(BOLAG.a));
-  assert.ok(!JSON.stringify([...sett[0]!.adresser]).includes('chefens@'), 'hela adressen står i svaret');
+  assert.ok(!JSON.stringify(sett[0]).includes('chefens@'), 'hela adressen står i svaret');
 
   assert.equal(await hamta('aLasare', false), 200);
-  assert.deepEqual([[...sett[1]!.adresser], sett[1]?.sedd], [[], 0]);
+  assert.deepEqual([sett[1]?.team.filter(({ epost, tillagd }) => epost !== null || tillagd !== null), sett[1]?.sedd], [[], 0]);
   // Skulle sidan fråga ändå säger journalen nej.
   assert.equal(await hamta('aLasare', true), 403);
+});
+
+test('två inbjudna med samma mask går att skilja åt efter hundra händelser till, och rätt person stängs av', async () => {
+  await admin.query('DELETE FROM identity.login_attempts');
+  const slug = 'lika-ab';
+  assert.equal((await tryck('scout', 'nytt', '', { namn: 'Lika AB', adress: slug })).status, 200);
+  const [bolaget] = await rader<{ id: string }>('SELECT id FROM identity.operators WHERE slug = $1', [slug]);
+  const id = bolaget!.id;
+  for (const epost of ['alma@lika.test', 'arne@lika.test']) {
+    assert.equal((await tryck('scout', 'chefensTeam', slug, { epost, roll: 'member', igen: null })).status, 200);
+  }
+  await admin.query(
+    `INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ($1, $2, 'admin', 'active'), ($1, $3, 'member', 'active')`,
+    [id, KONTON.aAdmin, KONTON.aLasare]);
+  await admin.query(
+    `INSERT INTO identity.journal (operator_id, actor_id, action, subject_kind, subject_id) SELECT $1::uuid, $2, 'operator.updated', 'operator', $1::uuid::text FROM generate_series(1, 101)`,
+    [id, KONTON.scout]);
+
+  // Sidans egen läsning, och svaret som webbläsaren hade fått.
+  let raderna: readonly Teamraden[] = [];
+  const bolagets = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+    raderna = (await medBolag('team.lasa', lasTeamsidan)(tx, aktor, { delar })).rader;
+    return svar(200, { ok: true });
+  });
+  const chefens = skyddad(app, { slag: 'las', yta: 'scout', vy: 'chef', ratt: 'team.lasa' }, async ({ tx, aktor, delar }) => {
+    raderna = teamrader((await medBolagHosChefen('team.lasa', ({ bolag }) => lasTeamet(tx, aktor, bolag.id, true))(tx, aktor, { delar })).team, aktor.kontoId);
+    return svar(200, { ok: true });
+  });
+  const oppna = async (vem: Person, rutt: Rutt = bolagets): Promise<number> => {
+    raderna = [];
+    return (await rutt(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor(vem) } }), { params: Promise.resolve({ bolag: slug }) })).status;
+  };
+  const [alma, arne] = [(await medlemmen(id, 'alma@lika.test'))!, (await medlemmen(id, 'arne@lika.test'))!];
+  const namnet = (konto: string): string => raderna.find((rad) => rad.konto === konto)!.namn;
+  for (const [vem, rutt] of [['scout', chefens], ['aAdmin', bolagets]] as const) {
+    assert.equal(await oppna(vem, rutt), 200);
+    for (const { konto } of [alma, arne]) assert.match(namnet(konto), new RegExp(`^a\\*{3}@lika\\.test \\(tillagd .+, nr \\w*${konto.slice(-4)}\\)$`), vem);
+    assert.notEqual(namnet(alma.konto), namnet(arne.konto), vem);
+    assert.doesNotMatch(JSON.stringify(raderna), /alma|arne/, vem);
+  }
+  const vald = raderna.find((rad) => rad.konto === arne.konto)!;
+  assert.deepEqual(svarade(await tryck('aAdmin', 'medlem', slug, { konto: vald.konto, revision: vald.revision, lage: 'suspended' })), [200, { ok: true }]);
+  assert.deepEqual([(await medlemmen(id, 'alma@lika.test'))?.lage, (await medlemmen(id, 'arne@lika.test'))?.lage], ['invited', 'suspended']);
+
+  assert.equal(await oppna('aLasare'), 200);
+  assert.deepEqual([namnet(alma.konto), namnet(arne.konto)], ['Utan namn', 'Utan namn']);
+  assert.doesNotMatch(JSON.stringify(raderna), /@|tillagd/);
+  // Ett annat bolags administratör, en spelare och utvecklarens vy får inget alls.
+  for (const [vem, rutt, nej] of [['bAdmin', bolagets, 404], ['a1', bolagets, 401], ['aAdmin', chefens, 401], ['utvecklare', chefens, 403]] as const) {
+    assert.deepEqual([await oppna(vem, rutt), raderna], [nej, []], vem);
+  }
+});
+
+test('hälsan säger om lobbyn går att läsa, också när bolagen är flera och bara spelborden faller', async (t) => {
+  const { GET } = await webbens<{ GET: Rutt }>('app/api/halsa/route.ts');
+  const halsan = async (): Promise<unknown[]> => {
+    const svaret = await GET(new Request(`${URSPRUNG}/api/halsa`), { params: Promise.resolve({}) });
+    const { klar, lobby } = (await svaret.json()) as Record<string, unknown>;
+    return [svaret.status, klar, lobby];
+  };
+  assert.ok((await lasBolagslista(webbpool!)).length > 1);
+  assert.deepEqual(await halsan(), [200, true, 'klar']);
+  // Listan över bolag läser inte stillbilderna, men varje bolags spelbord gör det.
+  t.mock.method(console, 'error', () => {});
+  await admin.query('REVOKE SELECT ON studio.scene_files FROM webb');
+  try {
+    assert.ok((await lasBolagslista(webbpool!)).length > 1);
+    assert.deepEqual(await halsan(), [503, true, 'fel']);
+  } finally {
+    await admin.query('GRANT SELECT ON studio.scene_files TO webb');
+  }
+  assert.deepEqual(await halsan(), [200, true, 'klar']);
 });
 
 // Nytt spel ------------------------------------------------------------------------------------------------------

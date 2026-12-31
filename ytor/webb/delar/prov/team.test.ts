@@ -19,8 +19,6 @@ const TEAMET: readonly Medlem[] = [
   medlem(4, { lage: 'suspended', far: ['slapp_in'] }),
 ];
 
-const INGA: ReadonlyMap<string, string> = new Map();
-
 type Svaren = ([status: number, kropp: unknown] | null)[];
 /** Ett team i minnet. Svaren tas i tur och ordning, och null är en anslutning som bröts. */
 const nyttTeam = (...svaren: Svaren) => teametMed(true, svaren);
@@ -40,7 +38,7 @@ function teametMed(mejlPa: boolean, svaren: Svaren) {
 }
 
 test('bara det som servern tillåter blir en knapp, och rollbytet syns inte än', () => {
-  const kan = (team: readonly Medlem[]) => teamrader(team, JAG, INGA).map((rad) => rad.kan);
+  const kan = (team: readonly Medlem[]) => teamrader(team, JAG).map((rad) => rad.kan);
   assert.deepEqual(kan(TEAMET), [null, 'avstang', 'dra_tillbaka', 'slapp_in']);
   // Läsaren, och chefen i ett avstängt bolag, får en tom far på varje rad.
   assert.deepEqual(kan(TEAMET.map((en) => ({ ...en, far: [] }))), [null, null, null, null]);
@@ -48,7 +46,7 @@ test('bara det som servern tillåter blir en knapp, och rollbytet syns inte än'
 });
 
 test('raden säger namn, roll och läge med vanliga ord, och Du bara på den egna', () => {
-  const rader = teamrader(TEAMET, JAG, INGA);
+  const rader = teamrader(TEAMET, JAG);
   assert.deepEqual(rader.map(({ namn, roll, lage }) => [namn, roll, lage]), [
     ['Person 1', 'Administratör', 'Aktiv'],
     ['Person 2', 'Läsare', 'Aktiv'],
@@ -61,16 +59,39 @@ test('raden säger namn, roll och läge med vanliga ord, och Du bara på den egn
 });
 
 test('den som saknar ett eget namn visas med sin maskerade adress, och ett eget namn går före', () => {
-  const adresser = new Map([[id(2), 'p***@bolaget.example'], [id(3), 'a***@bolaget.example'], [id(5), 'b***@bolaget.example']]);
-  const team = [...TEAMET, medlem(5, { visningsnamn: 'Inbjuden' }), medlem(6, { lage: 'invited', visningsnamn: 'Inbjuden' })];
-  assert.deepEqual(teamrader(team, JAG, adresser).map(({ namn }) => namn), [
-    'Person 1', 'Person 2', 'a***@bolaget.example', 'Person 4', 'b***@bolaget.example', ord.utanNamn,
+  const med = (nr: number, epost: string | null, visningsnamn = 'Inbjuden') => medlem(nr, { visningsnamn, epost, tillagd: new Date('2026-12-03T12:00:00Z') });
+  const team = [med(1, 'p***@bolaget.example', 'Person 1'), med(2, 'a***@bolaget.example'), med(3, null)];
+  assert.deepEqual(teamrader(team, JAG).map(({ namn }) => namn), ['Person 1', 'a***@bolaget.example', ord.utanNamn]);
+});
+
+test('två som heter likadant går att skilja åt i listan och i frågan, och läsaren får inte veta mer än namnet', () => {
+  const tillagd = new Date('2026-12-03T23:30:00Z');
+  const lika = (kontoId: string, andrat: Partial<Medlem> = {}) => medlem(0, { kontoId, visningsnamn: 'Inbjuden', far: ['avstang'], tillagd, ...andrat });
+  const team = [
+    lika('11111111-1111-4111-8111-11111111a3f2'), lika('22222222-2222-4222-8222-22222222b3f2'),
+    // Samma mask, och samma eget namn.
+    lika(id(3), { epost: 'a***@bolaget.example' }), lika(id(4), { epost: 'a***@bolaget.example', roll: 'admin' }),
+    lika(id(5), { visningsnamn: 'Kim Prov', epost: 'k***@bolaget.example' }), lika(id(6), { visningsnamn: 'Kim Prov' }),
+    // Samma slut på id:t: då visas mer av det.
+    lika('33333333-3333-4333-8333-3333333c5555', { visningsnamn: 'Lo Prov' }), lika('44444444-4444-4444-8444-4444444d5555', { visningsnamn: 'Lo Prov' }),
+    medlem(9, { tillagd }),
+  ];
+  const rader = teamrader(team, JAG);
+  assert.deepEqual(rader.map(({ namn }) => namn), [
+    'Utan namn (tillagd 4 december 2026, nr a3f2)', 'Utan namn (tillagd 4 december 2026, nr b3f2)',
+    'a***@bolaget.example (tillagd 4 december 2026, nr 0003)', 'a***@bolaget.example (tillagd 4 december 2026, nr 0004)',
+    'Kim Prov (k***@bolaget.example, tillagd 4 december 2026, nr 0005)', 'Kim Prov (tillagd 4 december 2026, nr 0006)',
+    'Lo Prov (tillagd 4 december 2026, nr c5555)', 'Lo Prov (tillagd 4 december 2026, nr d5555)',
+    'Person 9',
   ]);
+  // Så som lasTeam ger listan till en läsare.
+  const lasarens = teamrader(team.map((en) => ({ ...en, far: [], epost: null, tillagd: null })), JAG);
+  assert.deepEqual(lasarens.map(({ namn }) => namn), [...Array(4).fill(ord.utanNamn), 'Kim Prov', 'Kim Prov', 'Lo Prov', 'Lo Prov', 'Person 9']);
 });
 
 test('varje ändring skickar revisionen som listan visade, i den form som rutten läser', async () => {
   const team = nyttTeam([200, { ok: true }], [200, { ok: true }], [200, { ok: true }]);
-  const rader = teamrader(TEAMET, JAG, INGA);
+  const rader = teamrader(TEAMET, JAG);
   assert.equal(await team.andraMedlem(rader[0]!), false);
   for (const rad of rader.slice(1)) {
     assert.equal(await team.andraMedlem(rad), true);
@@ -153,7 +174,7 @@ test('ett mejl som faller går att skicka igen, och utan mejltjänst lovas varke
 });
 
 test('ett tydligt nej hämtar listan på nytt, och ett oklart svar låser hela teamet', async () => {
-  const rader = teamrader(TEAMET, JAG, INGA);
+  const rader = teamrader(TEAMET, JAG);
   const kropp = inbjudan('ny@bolaget.example', null)!;
   const tydligt = nyttTeam([409, { kod: 'inaktuell' }], [200, { ok: true }]);
   assert.equal(await tydligt.andraMedlem(rader[1]!), false);
