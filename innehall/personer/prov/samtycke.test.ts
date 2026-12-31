@@ -115,22 +115,25 @@ test('en bevisfil som är någon annans, av fel slag eller borta sparar inget', 
 
 test('dubbelt tryck på samma ja ger en rad, och en ny text ger en till', async (t) => {
   const { admin, studio } = await medPersoner(t);
-  let forsta: string | undefined;
-  let andra: Promise<{ samtyckeId: string }> | undefined;
+  let forsta: Awaited<ReturnType<typeof sagJa>> | undefined;
+  let andra: ReturnType<typeof sagJa> | undefined;
   await medan(studio, async (tx) => {
-    forsta = (await lamnaSamtycke(tx, { ...JA, personId: A.id, bevisFilId: A.bevis })).samtyckeId;
+    forsta = await lamnaSamtycke(tx, { ...JA, personId: A.id, bevisFilId: A.bevis });
   }, async (slapp) => {
     andra = sagJa(studio, A, { nu: efter(1) });
     await iKo(admin);
     slapp();
   });
-  assert.equal((await andra!).samtyckeId, forsta);
-  const alla = new Set([forsta]);
+  assert.equal(forsta?.ny, true);
+  assert.deepEqual(await andra, { ...forsta, ny: false });
+  const alla = new Set([forsta?.samtyckeId]);
   for (const andrat of [{ textversion: 'text-2' }, { satt: 'film' }, { bevisFilId: null }, { samtycke: 'leverantor' as const }]) {
-    alla.add((await sagJa(studio, A, andrat)).samtyckeId);
+    const { samtyckeId, ny } = await sagJa(studio, A, andrat);
+    assert.equal(ny, true);
+    alla.add(samtyckeId);
   }
   assert.equal(alla.size, 5);
-  const { rows } = await admin.query('SELECT scope, text_version, how, document_asset_id, given_at, withdrawn_at, recorded_by FROM studio.person_consents WHERE id = $1', [forsta]);
+  const { rows } = await admin.query('SELECT scope, text_version, how, document_asset_id, given_at, withdrawn_at, recorded_by FROM studio.person_consents WHERE id = $1', [forsta?.samtyckeId]);
   assert.deepEqual(rows, [{
     scope: 'bygga-och-visa', text_version: 'text-1', how: 'papper', document_asset_id: A.bevis, given_at: NU, withdrawn_at: null, recorded_by: KONTO,
   }]);

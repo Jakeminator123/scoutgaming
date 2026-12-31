@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { SAMTYCKESTEXT } from '@scout/innehall-personer/samtyckestext';
 import { hittaForbjudnaOrd } from '@scout/visning-utseende/ordlista';
 import { STEG } from '../steg.ts';
 import { studio } from '../texter/studio.ts';
@@ -26,6 +27,8 @@ const texter = (await Promise.all(filer.map(async (fil) => samlaTexter({ ...(awa
 test('ingen text i studion har ett tekniskt ord', () => {
   assert.ok(texter.length > STEG.length, 'hittade nästan inga texter');
   assert.deepEqual(brott(texter), []);
+  // Personen läser den på steg 1, men den ligger i innehall/personer. Koden för den är inget ord på skärmen.
+  assert.deepEqual(brott(samlaTexter(SAMTYCKESTEXT.stycken, 'samtyckestexten')), []);
 });
 
 test('varje steg säger vad man gör, lämnar in och får ut, och när det byggs', () => {

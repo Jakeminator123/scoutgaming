@@ -53,7 +53,7 @@ const minaMarker = MARKER.map((mark) => `bet 3:${mark}`);
 /** Bordets högsta sidoinsats är 200 kr, så marken på 500 kr går aldrig. */
 const sidan = (['pp', 'tp'] as const).flatMap((falt) => MARKER.slice(0, 5).map((mark) => `bet 3:${falt}:${mark}`));
 const TA_PLATS = (...rutor: number[]) => [rutor.map((nr) => `join ${nr}`), rutor] as const;
-const MER = ['refill', 'pause'], TVA = { mina: [3, 4], andras: [6] }, PAUS = { pausedUntil: 90_000 };
+const MER = ['refill', 'pause'], TVA = { mina: [3, 4], andras: [6] }, PAUS = { pausedUntil: 90_000 }, KAN = { kanAngra: true };
 const essa = (over: Parameters<typeof rundlage>[1] = {}) => rundlage([nyHand(3)], { ...fyra([3]), me: { insuranceDue: true }, runda: { phase: 'insurance', legalActions: [] }, ...over });
 /** Läget, det enda som går att få fram, och rutorna som går att trycka på. */
 const FALL: readonly [string, Bordslage, string[], readonly number[], number?, Val?][] = [
@@ -95,6 +95,14 @@ const FALL: readonly [string, Bordslage, string[], readonly number[], number?, V
   ['avgjord, före utfallet', avgjortLage([nyHand(3)], fyra([3])), ['leave', ...MER], [], 4_999],
   ['avgjord', avgjortLage([nyHand(3)], fyra([3])), ['next', 'leave', ...MER], [], 5_000],
   ['avgjord, för den som lämnar', avgjortLage([nyHand(3)], { ...fyra([3]), jag: { leaving: true } }), ['pause'], []],
+  // Med me.kanAngra avgör servern. Raderna ovan saknar fältet, som från en äldre spelserver.
+  ['servern: kan ångra, utan insats och utan minne', nyttLage({ ...fyra([3]), me: KAN }), [...minaMarker, 'undo', 'leave', ...MER], [0, 1, 2, 3, 4, 5, 6]],
+  ['servern: inget att ångra, trots Rensa i fönstret', nyttLage({ ...fyra([3]), me: { kanAngra: false } }), [...minaMarker, 'leave', ...MER], [0, 1, 2, 3, 4, 5, 6], NU, { ruta: null, rensat: 'fonster-1' }],
+  ['servern: inget att ångra, fast en insats ligger', nyttLage({ ...fyra([3]), ...satsat, me: { kanAngra: false } }), [...minaMarker, 'ready', 'leave', ...sidan, 'clear', 'doubleBets', ...MER], [0, 1, 2, 3, 4, 5, 6]],
+  ['servern: kan ångra, men redo', nyttLage({ ...fyra([3]), ...satsat, me: KAN, jag: { ready: true } }), ['leave', 'clear', ...MER], []],
+  ['servern: kan ångra, men pausad', nyttLage({ ...fyra([3]), ...satsat, me: { ...KAN, ...PAUS } }), ['leave', 'clear'], []],
+  ['servern: kan ångra, men utan ruta', nyttLage({ andras: [6], me: { ...KAN, active: true, memberGen: 4 } }), [...TA_PLATS(0, 1, 2, 3, 4, 5, 6)[0], ...MER], [0, 1, 2, 3, 4, 5, 6]],
+  ['servern: kan ångra, men efter tiden', nyttLage({ ...fyra([3]), ...satsat, me: KAN }), ['leave', 'clear', ...MER], [], 21_000],
 ];
 
 test('i varje fas ger bara det som syns ett kommando, för varje knapp', () => {

@@ -3,9 +3,10 @@
 //
 // vyn: filen, eller vägen till den, läses av studio.dealer_files eller studio.person_files, och filen raderas.
 // töms: studio.erase_person tömmer eller byter det som en människa har skrivit i raden, eller i scenen den visar.
+// följer: utlösaren person_texts_erased tömmer raden, med studio.erase_clip_texts, när erase_person sätter personen till erased.
 // räknas: raden stoppar tömningen så länge den inte är klar.
 // kvar: raden och filen den pekar på ligger kvar.
-export type Satt = 'vyn' | 'töms' | 'räknas' | 'kvar';
+export type Satt = 'vyn' | 'töms' | 'följer' | 'räknas' | 'kvar';
 export interface Raderingspost {
   readonly satt: readonly [Satt, ...Satt[]];
   readonly skal: string;
@@ -28,10 +29,12 @@ export const TILL_PERSON: Readonly<Record<string, Raderingspost>> = {
 };
 
 export const TILL_DEALER: Readonly<Record<string, Raderingspost>> = {
+  'studio.clip_cards.dealer_id': post('klippkortets beskrivning och stämning är fri text', 'följer'),
+  'studio.clip_choices.dealer_id': post('valets beskrivning, stämning och slutord är fri text', 'följer'),
   'studio.dealer_version_checks.dealer_id': post('raden har bara delens kod och vem som godkände', 'kvar'),
   'studio.dealer_versions.dealer_id': post('vägen till dockans filer', 'vyn'),
   'studio.film_clips.dealer_id': post('vägen till filmens filer, och anmärkningen är fri text', 'vyn', 'töms'),
-  'studio.film_dealer_clips.dealer_id': post('beskrivningen är fri text', 'töms'),
+  'studio.film_dealer_clips.dealer_id': post('beskrivningen, stämningen och slutordet är fri text', 'töms', 'följer'),
   'studio.film_dealer_versions.dealer_id': post('raden har bara kamera, bordsform och schema', 'kvar'),
   'studio.motion_bakes.dealer_id': post('vägen till de bakade rörelserna', 'vyn'),
   'studio.motions.dealer_id': post('vägen till dealerns egna rörelser, med ett namn och en anmärkning', 'vyn', 'töms'),

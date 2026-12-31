@@ -154,3 +154,75 @@ test('försäkring och sidoinsats: beloppet i frågan är det servern drar, och 
   assert.deepEqual(avgjord!.sido, [{ box: 2, falt: 'pp', insats: 1000, ater: 0, utfall: 'forlust' }]);
   assert.equal(saldo, efter.saldo + 4500, 'saldot är serverns');
 });
+
+type Post = Record<string, unknown>;
+/** Fälten som spelservern får sakna: den rullas ut för hand, och webben av sig själv. */
+const NYA: ReadonlySet<string> = new Set(['kanAngra', 'insurance', 'insuranceReturn']);
+const utanNya = <T>(varde: T): T => JSON.parse(JSON.stringify(varde, (namn, del: unknown) => (NYA.has(namn) ? undefined : del))) as T;
+/** Varje värde som skiljer två bilder åt, med vägen dit. */
+function skillnader(fran: unknown, till: unknown, vag: readonly string[] = []): string[] {
+  if (typeof fran !== 'object' || typeof till !== 'object' || fran === null || till === null) return fran === till ? [] : [`${vag.join('.')}: ${fran} blir ${till}`];
+  return Object.keys({ ...fran, ...till }).flatMap((namn) => skillnader((fran as Post)[namn], (till as Post)[namn], [...vag, namn]));
+}
+
+test('två versioner samtidigt: utan de nya fälten är bilden som förut, och med dem är varje gammalt fält oförändrat', async () => {
+  const bord = nyttBord();
+  const suttit = new Map<string, { ny: Underlag; gammal: Underlag }>();
+  /** Var i rundan bilden blir en annan med fälten än utan, och för vem. Allt annat ska vara lika, vid varje tid. */
+  const andrat: Record<string, string[]> = {};
+  async function handelse(namn: string): Promise<void> {
+    for (const vem of [ett, tva, tre]) {
+      const ram = await ramen(bord, vem), ratt = JSON.parse(JSON.stringify(await bord.lage(vem))) as Bordslage;
+      const gammal = { ...ram, lage: synligtLage(utanNya(ratt), { bordId: BORD, spelareId: vem }) };
+      // Den gamla fliken: tolken skriver av samma värden som när spelservern var äldre.
+      assert.deepEqual(utanNya(ram.lage), gammal.lage, namn);
+      assert.equal(typeof ram.lage.me.kanAngra, 'boolean', `${namn}: spelservern säger alltid om det går att ångra`);
+      const forra = suttit.get(vem);
+      const satt = { ny: taEmot(forra?.ny ?? null, ram), gammal: taEmot(forra?.gammal ?? null, gammal) };
+      suttit.set(vem, satt);
+      for (const [ny, utan] of [[satt.ny, satt.gammal], [taEmot(null, { ...ram, forsta: true }), taEmot(null, { ...gammal, forsta: true })]] as const) {
+        const skilda = [...new Set(skillnader(genomTiden(utan), genomTiden(ny)).map((rad) => rad.replace(/^\d+\.1\./, '')))];
+        if (skilda.length > 0) andrat[`${namn}, ${vem === ett ? 'ett' : vem === tva ? 'två' : 'tre'}`] = skilda;
+      }
+    }
+  }
+  /** Bilden för den första spelaren mot en äldre spelserver. */
+  const forut = (rensat: string | null = null): Bordsbild => bordsvy(suttit.get(ett)!.gammal, bord.tid, { ruta: null, rensat });
+
+  await handelse('oöppnat');
+  await bord.anslut(ett, [2]);
+  await bord.satsa(ett, 2, 1000);
+  await bord.satsa(ett, 2, 1000, { field: 'pp' });
+  await handelse('insats');
+  const { windowId } = await bord.lage();
+  await bord.skicka(ett, 'clear', { windowId });
+  await handelse('rensa');
+  // Klientens eget minne är kvar som reserv, för den som inte har laddat om.
+  assert.deepEqual([forut().konsol.angra, forut(windowId).konsol.angra], [false, true]);
+  await bord.skicka(ett, 'undo', { windowId });
+  await handelse('ångra');
+  assert.deepEqual(forut().rutor[2]!.insats, { main: 1000, pp: 1000, tp: 0 });
+
+  await bord.anslut(tva, [5]);
+  await bord.satsa(tva, 5, 1000);
+  // Plats 5 och 2, dealerns ess, ett varv till och kungen som ligger vänd.
+  bord.laggSko(['8', '10', 'A', '7', '9', 'K']);
+  for (const vem of [ett, tva]) {
+    await bord.klar(vem);
+    await handelse('redo');
+  }
+  await bord.forsakra(ett, true);
+  await handelse('försäkrat');
+  await bord.forsakra(tva, false);
+  await handelse('alla har svarat');
+  bord.tidigast((await bord.lage()).plan!.endAt);
+  await bord.tomKlockan();
+  await handelse('avräkning');
+  // Reservens regel, tre gånger försäkringen, ger samma delar som serverns belopp.
+  const { platser, forsakring } = forut().avgjord!;
+  assert.deepEqual([platser, forsakring], [[{ box: 2, insats: 1000, ater: 0, utfall: 'forlust' }], [{ box: 2, insats: 500, ater: 1500, utfall: 'vinst' }]]);
+  await bord.nasta(tva);
+  await handelse('nästa fönster');
+
+  assert.deepEqual(andrat, { 'rensa, ett': ['konsol.angra: false blir true'], 'försäkrat, ett': ['rutor.2.hander.0.forsakring: 0 blir 500'] });
+});

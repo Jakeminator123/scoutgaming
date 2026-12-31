@@ -6,11 +6,14 @@ import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage, HandNr, Insats, Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { korttider, nastaTid, turOppen, utfallSyns } from './klocka.ts';
 import { rundansNetto } from './netto.ts';
-import { forsakringsutfall, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
+import { forsakringsutfall, handensForsakring, handtext, insatsruta, type Knappar, ledigRuta, markstapel, mojligaKnappar, platsutfall, sidoutfall, type Utfall } from './regler.ts';
 import { konsolen, type Konsolbild } from './tryck.ts';
 import { vantarPaPlats } from './vanta.ts';
 
-/** rensat är fönstret där Rensa var mitt senaste insatskommando. koat är sant när jag har väntat på en ruta vid ett fullt bord. */
+/**
+ * rensat är fönstret där Rensa var mitt senaste insatskommando, och läses bara när läget saknar me.kanAngra. koat är sant när
+ * jag har väntat på en ruta vid ett fullt bord.
+ */
 export type Val = Readonly<{ ruta: number | null; rensat?: string | null; koat?: boolean }>;
 /** plan är presentationen som rundans kort följer. Den kan vara äldre än läget: taEmot i bordslage.ts väljer den. */
 export type Underlag = Readonly<{ lage: Bordslage; plan: Presentation | null }>;
@@ -125,7 +128,7 @@ function handerna(lage: Bordslage, ruta: number, ligger: Ligger, nu: number, akt
         aktuell: i === aktuell, handNr: hand.handNr, iTur: i === active, kort, summa: summan(kort),
         // Läget säger det redan när kortet är draget. Före kortet hade ordet avslöjat det.
         sprucken: hand.busted === true && kort.length === hand.cards.length,
-        dubblad: hand.doubled, insats: hand.stake, forsakring: hand.insured,
+        dubblad: hand.doubled, insats: hand.stake, forsakring: handensForsakring(lage, hand),
       };
     });
 }
