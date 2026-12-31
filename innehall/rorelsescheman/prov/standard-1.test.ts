@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
+import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, listansRad, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
 import type { Schemarad } from '../format.ts';
 import { forLanga, ospelbara, provaSchema, saknas, uppgifter, vagen } from '../kontroll.ts';
 import { BYTET, film, FILMER, lista } from './hjalp.ts';
@@ -84,6 +84,18 @@ test('paketets lista: varje kort till hand 1 och till dealern har en hel giv, oc
     assert.ok(kedja.every(({ avtryck, start, rutor }) => start + rutor <= (filmer.get(avtryck)?.rutor ?? 0)));
     assert.equal(kravs, KRAVDA.has(handling));
   }
+});
+
+test('listansRad hittar varje rad i paketets lista, och bara den', () => {
+  // Två rader med samma väg, versioner och rutor hade gett den ena den andras avtryck.
+  assert.ok(STANDARD_1.every((rad) => listansRad(rad) === rad), 'en rad går inte att hitta');
+  const [rad] = STANDARD_1 as [Schemarad];
+  assert.equal(listansRad({ ...rad, val: 'variant', niva: 9 } as Schemarad), rad, 'bara rörelsens egna uppgifter räknas');
+  const okanda: readonly Schemarad[] = [
+    { ...rad, handling: 'okand' }, { ...rad, mal: { plats: 8 } }, { ...rad, rutor: rad.rutor + 1 }, { ...rad, fran: { ...rad.fran, namn: 'okand' } },
+    { ...rad, fran: { ...rad.fran, version: 'okand' } }, { ...rad, till: { ...rad.till, version: 'okand' } },
+  ];
+  assert.deepEqual(okanda.map(listansRad), okanda.map(() => null));
 });
 
 test('nollställda krav döljer inte att handen blir stående vid skon', () => {

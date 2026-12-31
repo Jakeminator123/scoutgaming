@@ -5,11 +5,12 @@ import { createHash } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
 import { type Databaspool, type Fragare, Lagringsfel, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
-import { type Fil, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
+import { type Fil, filsokvag, kvarAttRadera, markeraRaderad, registreraFil, type Slag } from '@scout/grund-filer';
+import { type Hamtat, hamta, type Jobbtyp } from '@scout/grund-jobb';
 import { nyProvdatabas, type Provdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
 import { PersonFel, type Personfelkod } from '../fel.ts';
-import { borjaRadera, lamnaSamtycke, raderingsfoljd, skapaPerson } from '../lagring.ts';
+import { borjaRadera, korRadering, lamnaSamtycke, type Raderingslage, raderingsfoljd, skapaPerson } from '../lagring.ts';
 
 export { NU };
 export const KONTO = ID.konton.scout;
@@ -77,7 +78,22 @@ export type Raderingsval = Parameters<typeof borjaRadera>[1];
 /** Trycket på Radera. Utan ett eget kvitto är det kvittot som rutan visar just nu. */
 export async function radera(pool: Databaspool, p: Person, andrat: Partial<Raderingsval> = {}): Promise<{ jobbId: string; ny: boolean }> {
   const kvitto = andrat.kvitto ?? (await raderingsfoljd(pool, p.id)).kvitto;
-  return gor(pool, (tx) => borjaRadera(tx, { personId: p.id, namn: p.namn, spelIds: [], kontoId: KONTO, nu: NU, ...andrat, kvitto }));
+  return gor(pool, (tx) => borjaRadera(tx, { personId: p.id, namn: p.namn, kontoId: KONTO, nu: NU, ...andrat, kvitto }));
+}
+
+/** Dealerworkerns steg: hämta jobbet, köra ett varv och ta filerna ur lagret mellan två varv. Här finns inget fillager. */
+export async function ta(arbetare: Databaspool, typ: Jobbtyp, namn = 'arbetare-1'): Promise<Hamtat> {
+  const hamtat = await hamta(arbetare, { typer: [typ], arbetare: namn, nu: NU });
+  assert.ok(hamtat, `inget jobb av typen ${typ} gick att hämta`);
+  return hamtat;
+}
+export const kor = (arbetare: Databaspool, { id }: Person, jobbId: string): Promise<Raderingslage> =>
+  gor(arbetare, (tx) => korRadering(tx, { personId: id, jobbId }));
+/** Svaret är filerna som togs. */
+export async function taFilerna(arbetare: Databaspool, p: Person): Promise<string[]> {
+  const filer = await kvarAttRadera(arbetare, { personId: p.id });
+  for (const { id } of filer) await gor(arbetare, (tx) => markeraRaderad(tx, id, NU));
+  return filer.map(({ id }) => id).sort();
 }
 
 /** Fixturen, och person A och B utan samtycke men med var sin bevisfil. */

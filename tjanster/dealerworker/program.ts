@@ -4,17 +4,17 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
 import { databasensTid, type Databaspool, kravRoll, kravSchema, Lagringsfel, provaAdress, saktDatabasfel, skapaPool } from '@scout/grund-databas';
-import { type PrivatLager, skapaPrivatLager, skapaPubliktLager } from '@scout/grund-filer';
+import { FilFel, type PrivatLager, skapaPrivatLager, skapaPubliktLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { skapaLogg } from './logg.ts';
 import { oppnaMappar } from './mapp.ts';
 import type { Omvarld } from './forsok.ts';
 import { lasMiljo, Startfel } from './miljo.ts';
 import { skapaSlinga, type Slinga } from './slinga.ts';
-import type { Jobbkoder, Loggkod, Mappar, Stadlager } from './typer.ts';
+import type { Jobbkoder, Loggkod, Mappar, Offentligt, Stadlager } from './typer.ts';
 
-/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen och personen. */
-const SCHEMA = [1, 31, 61, 62];
+/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen, personen och raderingens spel. */
+const SCHEMA = [1, 31, 61, 62, 68];
 /** Databasens värd så som provaAdress ger den, alltså ::1 utan hakar. */
 const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Leasen är 300 s och tiden kommer från datorn. En klocka som går mer fel än så här kan ta ett jobb från en annan. */
@@ -47,7 +47,7 @@ async function provaDatabasen(db: Databaspool): Promise<void> {
 
 /**
  * Sant när databasen ligger på samma dator som den lokala filklienten. Mot en annan databas hade den lokala mappen svarat att
- * filen är borta, och raden hade sagt det för alltid medan filen låg kvar.
+ * filen är borta, och raden hade sagt det för alltid medan filen låg kvar. Därför raderas ingen person då heller.
  */
 export const farStada = (databas: string): boolean => EGEN_DATOR.has(provaAdress(databas).vard);
 
@@ -55,12 +55,23 @@ export const farStada = (databas: string): boolean => EGEN_DATOR.has(provaAdress
  * Fillagren på den egna datorn. Varje försök får sitt eget privata lager, så att det hämtade töms med jobbets mapp. Städningen
  * har ett eget utanför jobb/, och dess cache är alltid tom: den hämtar inget.
  */
-async function oppnaLagren(filmapp: string, mapp: string): Promise<{ privat: Omvarld['privat']; stada: Stadlager }> {
+async function oppnaLagren(filmapp: string, mapp: string): Promise<{ privat: Omvarld['privat']; offentligt: Offentligt; stada: Stadlager }> {
   await mkdir(filmapp, { recursive: true });
   const klient = skapaLokalKlient(filmapp);
   const val = { klient: async () => klient, nyckel: () => 'lokal' };
   const privat = (cacheMapp: string): PrivatLager => skapaPrivatLager({ ...val, cacheMapp });
-  return { privat, stada: { privat: privat(join(mapp, 'stadcache')), publikt: skapaPubliktLager(val) } };
+  const publikt = skapaPubliktLager(val);
+  const offentligt: Offentligt = {
+    publikt,
+    async adressenNekar(sokvag, avbryt = new AbortController().signal) {
+      try {
+        return (await klient.head(sokvag, { nyckel: 'lokal', abortSignal: avbryt })) === null;
+      } catch (orsak) {
+        throw new FilFel('lagring', { orsak });
+      }
+    },
+  };
+  return { privat, offentligt, stada: { privat: privat(join(mapp, 'stadcache')), publikt } };
 }
 
 /** Bara texter som är skrivna här eller i grund/databas visas. Alla andra fel kan bära en sökväg eller en adress. */
@@ -112,8 +123,10 @@ export async function korDealerworker({ jobbkoder, miljo }: { jobbkoder: Jobbkod
       throw fel instanceof Startfel ? fel : new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
     }
     if (skal) return;
-    const stada = farStada(databas) ? lagren.stada : null;
-    slinga = skapaSlinga({ db, jobbkoder, mappar, privat: lagren.privat, stada, logg });
+    const { stada: stadlager, ...forsokens } = lagren;
+    const stada = farStada(databas) ? stadlager : null;
+    const { 'radera-person': _, ...utanRadering } = jobbkoder;
+    slinga = skapaSlinga({ db, jobbkoder: stada ? jobbkoder : utanRadering, mappar, ...forsokens, stada, logg });
     logg('startad');
     if (!stada) logg('stadning_avstangd');
     // Den som startade processen får veta att allt är klart. Har den försvunnit går det inte fram, och då är stoppet på väg.

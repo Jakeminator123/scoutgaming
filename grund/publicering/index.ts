@@ -10,7 +10,9 @@ export type {
   Regelprov,
   ScenBegaran,
   Scenprov,
+  Scenversion,
   Spel,
+  Spelanvandning,
   Spellage,
   SpelMedScen,
   Spelversion,
@@ -20,6 +22,7 @@ export type {
 export { arSpeladress, lasSpeladress, lasSpeltyp, speladress, SPELTYPER } from './adress.ts';
 export { PubliceringsFel } from './fel.ts';
 export { provaBolagslista, provaBolagslobby } from './lobbyform.ts';
+export { lasAnvandning } from './lagring/anvandning.ts';
 export { bytAdress, bytNamn } from './lagring/adressbyte.ts';
 export { provaBolagsborttagning, provaBorttagning, taBortBolagMedSpel, taBortSpel } from './lagring/borttagning.ts';
 export { lasBolagetsSpel, lasChefensSpel } from './lagring/chef.ts';

@@ -76,25 +76,25 @@ Samma granskare lämnade en ny lista på eftermiddagen, läst mot `main` efter #
 |---|---|---|
 | B16 | Efter ett avbrott kunde bordet stå kvar på *Ansluter igen* utan någon knapp | Inne (#1491) |
 | B17 | Efter ett tappat svar och en omladdning rådde registreringen till ett annat namn, vilket kunde ge ett extra konto | Inne (#1494). Felet visar vägen till inloggningen. Att en omladdning återupptar samma försök är inte gjort |
-| B18 | Två medlemmar utan namn ser likadana ut när en av dem ska stängas av | Näst på tur, efter 5.3 PR 5, som ändrar samma filer |
-| B19 | Den egna försäkringen syns vid handen först när alla har svarat | Byggs. Kontraktet är inne (#1501) |
+| B18 | Två medlemmar utan namn ser likadana ut när en av dem ska stängas av | Inne (#1515, #1516). Medlemmen visas med sin maskerade adress, och är två rader ändå lika skiljer dagen och ett kort nummer dem åt |
+| B19 | Den egna försäkringen syns vid handen först när alla har svarat | Inne (#1501 kontraktet, #1504 koden) |
 | B20 | Raden sade *Lika* när försäkringen vägde upp en förlorad hand | Inne (#1493) |
-| B21 | *Ångra* försvinner om sidan laddas om efter *Rensa* | Byggs. Kontraktet är inne (#1501) |
+| B21 | *Ångra* försvinner om sidan laddas om efter *Rensa* | Inne (#1501 kontraktet, #1504 koden). Klickprovet laddar om efter *Rensa* i en webbläsare |
 | B22 | På en smal skärm med stor text skymde knapparna innehållet i *Fler val* | Inne (#1493) |
 | B23 | Det sista kortet i en delad hand hann inte synas på telefon | Inne (#1493) |
 | B24 | Bordet flyttade sig när beskedet om fullt bord tog två rader | Inne (#1493) |
-| B25 | Lobbyn svarar med vanlig status fast spelen inte gick att läsa, så en övervakning kan visa grönt | Näst på tur, efter 5.3 PR 5 |
+| B25 | Lobbyn svarar med vanlig status fast spelen inte gick att läsa, så en övervakning kan visa grönt | Inne (#1516). Webbens hälsa svarar 503 när lobbyn inte går att läsa. Sidan `/lobby` svarar fortfarande 200 med ett besked |
 | B26 | *Spela alla* kunde utelämna klipp som gick att spela i följd | Inne (#1496) |
 | K03 | En ny version av en scen med bara stillbilder kan låsas samtidigt som ett bolag lägger ut den förra | Parkerat till 6.1-2. Det får följd först när *Lägg ut* flyttar spel till en ny version, och det byggs där |
 | K05 | Köpets nummer hos leverantören kan gå förlorat när det inte går att spara | Parkerat. Köp är avstängt med tre lås och ett prov. Tas i 6.4-5, 6.7-6 och 6.7-F7, före den första riktiga leverantören |
 | K06 | Ett sent svar från leverantören kan ge två köp av samma sak | Parkerat, som K05 |
 | K07 | En sänkt köpgräns kan missas av ett köp som just skickas | Parkerat, som K05 |
 | K08 | Köp kan visas som öppet fast taket är noll | Parkerat, som K05 |
-| K09 | Ett jobb som köas under raderingen av en person kan försena den | Parkerat till 6.3-2. Grinden för verkliga personers filer är stängd |
+| K09 | Ett jobb som köas under raderingen av en person kan försena den | Inne med databasfil `068` (#1519). Databasen nekar ett jobb om en person som raderas eller är raderad. Undantagen är själva raderingen och utredningen av ett oklart köp |
 | K10 | En dealer som inte är klar kunde väljas till ett nytt spel | Inne (#1497) |
 | K11 | Den som bara tittar vid ett bord kan se en gammal paus när två spelservrar överlappar | Parkerat tills flera spelservrar körs (steg 8) |
 | K12 | Namnet på ett borttaget utkast går att slå upp som om spelet hade varit öppet | Lämnat. Historiken frågar bara efter spel med avräknade rundor, och ett utkast har inga |
-| K13 | Databasen prövar inte att ett klipp och dess beställning gäller samma dealer | Parkerat till 6.2-F2, när klipp börjar sparas. Det kräver en ny databasfil |
+| K13 | Databasen prövar inte att ett klipp och dess beställning gäller samma dealer | Delvis inne (#1517). Lagringen nekar ett filmklipp med en annan dealers beställning när klippet väljs. Regeln i databasen är kvar och kräver en ny databasfil när köpen öppnas |
 | K14 | Ett dolt kort kunde ändra tiden då kortet lämnar skon | Inne (#1496) |
 | K15 | Två justeringar av samma rörelse kan få samma nyckel | Parkerat. Tas före 6.6-2, som börjar spara varianter |
 | F01 | Bordets rad växer med spelare som har lämnat | Parkerat. Det kräver ett lastprov, före riktiga spelare |

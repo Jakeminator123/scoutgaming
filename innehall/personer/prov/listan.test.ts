@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { KORTLAGEN, type Kortlage, PERSONLAGEN } from '../format.ts';
 import { arTextversion } from '../kontroll.ts';
 import { dealerbevis, kravPerson, lasFilensPersonlage, lasPersoner } from '../lagring.ts';
-import { SAMTYCKESTEXT, UTKAST } from '../samtyckestext.ts';
+import { KONTAKTADRESS, SAMTYCKESTEXT, UTKAST } from '../samtyckestext.ts';
 import {
   A, B, efter, gor, JA, KONTO, laggIn, medDealrar, medPersoner, NU, nyFil, nyttId, type Person, personFel, radera, sagJa, skapa, type Varld,
 } from './hjalp.ts';
@@ -94,18 +94,18 @@ test('ett ja till ett utkast ger aldrig ett bevis, men samma ja till en godkänd
   await krav('leverantor');
 });
 
-test('textens version går att spara med ett ja, och texten har inga tomma stycken', () => {
+test('textens version går att spara med ett ja, varje stycke är hela meningar, och texten säger vart man skriver', () => {
   assert.ok(arTextversion(SAMTYCKESTEXT.version));
   assert.ok(arTextversion(MOT_UTKAST.textversion));
   assert.ok(SAMTYCKESTEXT.stycken.length > 0);
   for (const stycke of SAMTYCKESTEXT.stycken) assert.match(stycke, /^\p{Lu}.+\.$/u);
-});
-
-// erase_person byter namnet på ett annat bolags spel bara när spelet är kryssat. Ändras det ska texten ändras, med en ny version.
-test('texten som lovar att allt raderas säger att namnet kan stå kvar på ett annat bolags spel', () => {
-  const loften = SAMTYCKESTEXT.stycken.filter((stycke) => stycke.includes('allt om dig'));
-  assert.equal(loften.length, 1);
-  assert.match(loften[0]!, /ditt namn kan stå kvar på ett annat bolags spel/);
+  // I samma stycke som rätten att ta tillbaka allt, så att den som vill det vet vad den ska göra.
+  const medAdressen = SAMTYCKESTEXT.stycken.filter((stycke) => stycke.includes(KONTAKTADRESS));
+  assert.equal(medAdressen.length, 1);
+  assert.match(medAdressen[0]!, /ta tillbaka ditt ja.+allt om dig/);
+  // En adress på en reserverad domän når ingen. Den duger bara i ett utkast.
+  const nas = !/\.(?:example|invalid|test)$/.test(KONTAKTADRESS);
+  assert.ok(nas || SAMTYCKESTEXT.version.startsWith(UTKAST), 'en godkänd text har en adress som når Scout');
 });
 
 test('filens personläge följer personen, också för en fil utan eget märke', async (t) => {

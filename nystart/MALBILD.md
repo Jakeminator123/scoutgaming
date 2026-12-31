@@ -68,6 +68,7 @@ scoutgaming/
 │  ├─ filmklipp/               Filmklipp och kortspår, med släppruta, ursprung och rättighet
 │  └─ scener/                  Dealer, bord, bakgrund och rörelseschema i låsta versioner
 ├─ visning/                    Används av både studion och spelet
+│  ├─ klippvaljare/            Vilket klipp dealern spelar, och reservtrappan när det saknas; ren kod
 │  ├─ scen3d/                  Kamera, ljus, uppspelning, kort och marker i three.js
 │  └─ utseende/                Casinos färger, typsnitt och knappar
 ├─ grund/                      Varje mapp äger tabeller eller en yttre tjänst
@@ -162,7 +163,7 @@ Varje del av produkten har en mapp som bär den. Logiken ligger i `grund/`, `spe
 | Utvecklarens app: Skapa dealer och Studion | `ytor/studio/app/1-input` till `5-lagg-ut` | `innehall/*`, `grund/jobb`, `grund/publicering` | Byggs ny ur games och casinos grå studio, som två avdelningar i samma app: *Skapa dealer* (steg 1 och 2) och *Studion* (steg 3 till 5). I steg 5 trycker utvecklaren *Lägg ut* en gång. Hos Scout öppnas ett spel direkt, och hos andra bolag hamnar scenen i deras lista. |
 | Bolagets yta | `ytor/webb/app/spelbolag` | `grund/bolag`, `grund/publicering`, `grund/planbok` (rapport) | Bolaget väljer dealer, bakgrund och bord var för sig, med bild, och trycker *Publicera*. Scenen är förvalet: den som väljer en dealer får scenens bakgrund och bord tills valet ändras. Valen räknas ur de scener som bolaget har tilldelats. Namn, språk och gräns är ifyllda. Kortet visar märket *3D* eller *Film*. Bolagets valuta visas inte som val så länge allt är demokrediter. Bolaget ser sina spel, sin rapport och sitt team. Rollen `admin` publicerar, pausar och sköter teamet, och `member` läser (Bedömning). |
 | Entré och lobby | `ytor/webb/app/(spelare)` | `grund/publicering` (lobbyns lista) | Den gemensamma adressen är Scouts lobby. Den visar alla aktiva bolags öppna spel, och den som registrerar sig där blir Scouts spelare och får spela hos alla bolag (Jakobs beslut). Varje bolag har också en egen lobbyadress. Den som registrerar sig där blir bolagets spelare och ser och spelar bara bolagets spel. Vem som helst får titta, men den som ska spela loggar in. Dagens tre steg, bolag, rum och dealer (`apps/admin/client/lobby/components/header.tsx:22`), blir två i Scouts lobby, bolag och spelbord, och ett på bolagets egen adress (Bedömning). |
-| Spelbordets klient | `spel/blackjack/klient`, visad av `ytor/webb` | `spel/blackjack/kontrakt`, `visning/scen3d` | Anslutning och kommandon flyttas. Vyn skrivs om med casinos utseende. |
+| Spelbordets klient | `spel/blackjack/klient`, visad av `ytor/webb` | `spel/blackjack/kontrakt`, `visning/klippvaljare`, `visning/scen3d` | Anslutning och kommandon flyttas. Vyn skrivs om med casinos utseende. |
 | Spelservern | `tjanster/spelserver` | `spel/blackjack/{karna,spelbord}`, `grund/spelbord` | Dagens startfil är en knut på 1 313 rader (`services/game/server.mjs`). |
 | Plånbok och avräkning | – | `grund/planbok` | Flyttas nästan som den är (`BJ/table/postgres-wallet.mjs`). |
 | Bolag och behörighet | – | `grund/bolag`, `grund/konton` | Policyn finns (`packages/studio-access/server/partner-access-policy.mjs`). |
@@ -622,7 +623,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 | Frysa produktionen till etapp 7? | Nej, allt är tömt. Varje etapp provas på den riktiga adressen. | Protokollet, frysningen |
 | När kommer dockan in? | Lätt docka och bakning i etapp 5, dealerworkern i etapp 6 | Protokollet: allt i etapp 6 |
 
-**Frågor till ägaren.** Ingen av dem stoppar arbetet. Förvalet byggs tills han svarar. Listan står bara här: protokollet länkar hit och har ingen egen kopia. Fråga 1 till 6 är besvarade 30 december och står i tabellen nedan. De öppna frågorna behåller sina nummer, och det är de numren som de andra dokumenten pekar på.
+**Frågor till ägaren.** Ingen av dem stoppar arbetet. Förvalet byggs tills han svarar. Listan står bara här: protokollet länkar hit och har ingen egen kopia. Fråga 1 till 6 är besvarade 30 december och fråga 18 är avgjord 31 december. De står i tabellen nedan. De öppna frågorna behåller sina nummer, och det är de numren som de andra dokumenten pekar på.
 
 7. Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar hans beslut 2 december. Rörelsepaketet som han lämnade 30 december använder båda: ställningar där kortet just har lagts, och tre vägar hem därifrån. *Förval: de står kvar tills han har svarat.*
 8. Bytet till den nyare kopian av games (`4819a13`) är ledarens tolkning av hans ord om var logiken finns. Är den rätt? *Förval: koden läses ur `4819a13`.*
@@ -635,7 +636,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 15. Efter stopp B i etapp 6 (avsnitt 12), stanna eller fortsätta? *Förval: fortsätta med att beställa klipp, varianter och att bygga en dealer.*
 16. Krävs en fil som bevis för en persons samtycke? *Förval: ja, till exempel ett foto av ett undertecknat papper.*
 17. Vem får säga ja till köp i studion? *Förval: bara ägarens eget konto.*
-18. Får bolagens spelnamn bytas om de bär namnet på en person som raderas? *Förval: ja, de spel som kryssas i.*
+18. Får bolagens spelnamn bytas om de bär namnet på en person som raderas? *Avgjord 31 december: ja, alla spel och utan kryssruta, se tabellen nedan.*
 19. Får handmått ur två filmade förlagor användas? Rätten är oklar. *Förval: ja, och måtten byts utan ny kod om svaret är nej.*
 20. Får dealerworkern skapas i molnet, för 25 till 85 USD i månaden (skattat)? Först när den finns och en påhittad person har raderats där tas en verklig persons filer emot. *Förval: frågan ställs när 6.3-2 är inne, och inget skapas innan.*
 
@@ -655,6 +656,7 @@ Jakobs beslut går först, sedan ledarens. Säger Jakob annat ändras målbilden
 | Fråga 4: ska bakningen av rörelser flytta till Studion? | 30 december: ja. Bakningen körs som jobb från Studion, inte i games. |
 | Fråga 5: vad är Sprites 2? | 30 december: den kan komma att ta över, och blir då mycket lik det OpenClaw var: en personlighet för dealern som man chattar med, som minns spelare, ser saldon, ibland väljer variant av ett klipp och väljer repliker. Följd: en dörr för en regissör utifrån. I etapp 5 byggs bara sömmen, och dörren och minnet byggs efter etapp 6 (avsnitt 12). |
 | Fråga 6: ska ett bolag kunna sätta ihop en egen kombination av dealer, bakgrund och bord? | 30 december: ja. I början väljer bolaget dealer, bakgrund och bord, kanske några småval. Inom kort ska bolaget också kunna skapa en egen dealer. Följd: regel 3 och 5 har ny lydelse (avsnitt 5). |
+| Fråga 18: får bolagens spelnamn bytas när en person raderas? | 31 december: ja. Följd: raderingen byter alltid namn och adress på varje spel som visar eller har visat personen, hos alla bolag och utan kryssruta (ledarens avgörande, databasfil `068`). |
 | Ägarens egen lapp: behövs casinos grunddocka? | 30 december: har inte games rörelsefiler som ger de flesta rörelserna billigare? Följd: ingen grunddocka tas från casino (avsnitt 8). |
 
 **Ledarens förval.** Fem frågor fanns bara i underlagen. Ledaren har avgjort dem som förval, och de är inga frågor till ägaren. Han kan ändra dem.

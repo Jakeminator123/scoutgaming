@@ -1,6 +1,6 @@
 # Filmklipp
 
-Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen. Allt går att köra i webbläsaren.
+Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen, och läsningen av dem i databasen. Allt utom `./lagring` går att köra i webbläsaren.
 
 | Dörr | Gör |
 |---|---|
@@ -15,6 +15,8 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./matning` | `hoppMellan` säger hur mycket två rutor skiljer sig, med det gröna för sig. `upprepadeRutor` räknar upp rutorna i ett klipp som står stilla fast källan rör sig |
 | `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
+| `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, som rollen `studio`. Bara för servern |
 
 ## Det här gäller
 
@@ -101,4 +103,8 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 
 `falt.ts` har reglerna som `kontroll.ts` och `tagning.ts` delar, och är ingen dörr.
 
-`lagring.ts` kommer med leverans 5a och står till dess i `vantar` i [granser.json](../../granser.json). Inga filmer ligger i Git: proven bygger sina egna i minnet.
+## Lagringen
+
+`lasFilmuppgift` svarar null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer. Databasen har ingen regel för det sista, så den som sparar ett filmklipp ska också pröva det. Ett klipp utan beställning går igenom. Skrivningen av klippen finns inte än.
+
+Inga filmer ligger i Git: proven bygger sina egna i minnet. Provet av lagringen kräver provdatabasen, så `npm run prov` utan mapp hoppar över paketet. Kör `node verktyg/prov.ts innehall/filmklipp`.

@@ -2,6 +2,7 @@
 import type { Kortlage } from '@scout/innehall-personer/format';
 import type { Satt } from '../app/(skapa-dealer)/1-input/ny-dealer.tsx';
 import type { Personfel } from '../app/(skapa-dealer)/1-input/personforsok.ts';
+import type { Raderingsfel } from '../app/(skapa-dealer)/1-input/raderingen.ts';
 
 const lagen: Readonly<Record<Kortlage, string>> = {
   'samtycke-saknas': 'Samtycke saknas',
@@ -22,6 +23,18 @@ const fel: Readonly<Record<Personfel, string>> = {
   gick_inte: 'Det gick inte att spara. Ladda om sidan och försök igen.',
 };
 
+/** Vad som hände med raderingen, och vad man kan göra. */
+const raderingsfel: Readonly<Record<Raderingsfel, string>> = {
+  namnet: 'Det är inte personens namn. Skriv det så som det står i rubriken.',
+  andrad: 'Något har ändrats sedan rutan öppnades, och inget är raderat. Läs raderna igen och skriv namnet en gång till.',
+  utloggad: 'Du är utloggad, och inget är raderat. Ladda om sidan och logga in igen.',
+  nekad: 'Ditt konto får inte radera en person.',
+  borta: 'Personen finns inte längre. Ladda om sidan.',
+  olast: 'Vi kan inte visa vad som försvinner just nu. Stäng rutan och försök igen.',
+  oklart: 'Vi vet inte om raderingen började. Tryck en gång till. Den görs aldrig två gånger.',
+  gick_inte: 'Det gick inte att radera. Ladda om sidan och försök igen.',
+};
+
 export const personer = {
   rubrik: 'Personer',
   rad: 'En dealer får bara likna en verklig person som har sagt ja.',
@@ -35,7 +48,7 @@ export const personer = {
     rubrik: 'Texten som personen läser är ett utkast',
     rader: [
       'Ett samtycke sparas, men det räknas inte förrän texten är godkänd.',
-      'Skriv bara påhittade namn tills vidare. En person går inte att ta bort här förrän senare i bygget.',
+      'Skriv bara påhittade namn tills vidare.',
     ],
   },
 
@@ -64,8 +77,45 @@ export const personer = {
     utanBevis: 'Låst tills beviset för samtycket finns. Det går att lämna in senare i bygget.',
     kommer: 'Låst än. Att ta emot filer kommer senare i bygget.',
   },
-  raderas: 'Allt om personen tas bort. Det kan ta en stund.',
+  raderas: 'Allt om personen ska bort. Det går inte att ångra.',
   raderad: 'Allt om personen är borttaget.',
+
+  radera: {
+    knapp: 'Radera allt om personen',
+    rubrik: (namn: string): string => `Radera allt om ${namn}?`,
+    samtycket: 'Ta tillbaka samtycket',
+    samtycketRubrik: (namn: string): string => `Ta tillbaka samtycket för ${namn}?`,
+    /** Överst när rutan öppnades med Ta tillbaka samtycket. */
+    samtycketRad: 'Tar du tillbaka samtycket raderas allt om personen.',
+
+    filer: (antal: number): string => (antal === 0 ? 'Personen har inga filer.' : antal === 1 ? '1 fil tas bort.' : `${antal} filer tas bort.`),
+    dealrar: (antal: number): string =>
+      antal === 0 ? 'Personen har ingen dealer.' : antal === 1 ? '1 dealer tas bort.' : `${antal} dealrar tas bort.`,
+    arbeten: (antal: number): string => (antal === 1 ? '1 arbete som pågår avbryts.' : `${antal} arbeten som pågår avbryts.`),
+    pausas: (antal: number): string =>
+      antal === 0 ? 'Inget spel pausas.' : `${antal} spel pausas tills en ny dealer är vald.`,
+    byter: (antal: number): string =>
+      antal === 0 ? 'Inget spel byter namn.' : antal === 1 ? '1 spel får ett nytt namn och en ny adress.' : `${antal} spel får nya namn och nya adresser.`,
+
+    spelen: 'Spel som byter namn',
+    pausasMarke: 'Pausas',
+    slutgiltigt: 'Det går inte att ångra.',
+    falt: 'Skriv personens namn',
+    hjalp: 'Skriv det så som det står i rubriken. Då går knappen att trycka på.',
+    ja: 'Radera för gott',
+
+    forlopp: 'Raderingen',
+    kvar: {
+      filer: (antal: number): string => (antal === 1 ? '1 fil är kvar att ta bort.' : `${antal} filer är kvar att ta bort.`),
+      tillstand: (antal: number): string =>
+        `Väntar på ${antal === 1 ? 'en uppladdning' : `${antal} uppladdningar`} som kan vara på väg. Det kan ta drygt en timme.`,
+      kop: (antal: number): string => `Väntar på att ${antal} köp raderas hos leverantören.`,
+      jobb: (antal: number): string => (antal === 1 ? 'Väntar på 1 arbete som ska sluta.' : `Väntar på ${antal} arbeten som ska sluta.`),
+      mappar: (antal: number): string => `Väntar på att tillfälliga filer tas bort på ${antal === 1 ? '1 ställe' : `${antal} ställen`}.`,
+    },
+    snart: 'Inget är kvar att vänta på. Snart klart.',
+    fel: raderingsfel,
+  },
 
   avbryt: 'Avbryt',
   fel,

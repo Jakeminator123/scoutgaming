@@ -32,13 +32,14 @@ type Portval = { port?: number | readonly number[] | undefined };
 /**
  * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas varken den eller dess fillager,
  * och webben får inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i
- * svaret. Varje steg läggs i attStanga så snart det är igång, så att den som ropar kan stänga allt.
+ * svaret. filmapp är fillagrets mapp, för dealerworkern. Varje steg läggs i attStanga så snart det är igång, så att den som ropar
+ * kan stänga allt.
  */
 export async function oppnaWebben(
   databas: Pick<Databas, 'webb' | 'ca'> & Partial<Pick<Databas, 'studio' | 'spelserver'>>,
   attStanga: (() => Promise<void>)[],
   val: { filer?: LokalaFiler } & Portval = {},
-): Promise<{ adress: string; ytor: readonly Webb[]; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
+): Promise<{ adress: string; ytor: readonly Webb[]; filmapp: string | undefined; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
   const portar = new Map<string, number>();
   const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
   const { port, filer = await oppnaFiler() } = val;
@@ -81,7 +82,7 @@ export async function oppnaWebben(
     adress, databas: databas.webb, ca: databas.ca, studio: studio && `http://localhost:${studio.port}`, koppling, port: efter(1),
   }));
   portar.set('webb', webb.port);
-  return { adress, ytor, ...(spel && { spel }) };
+  return { adress, ytor, filmapp: lager?.mapp, ...(spel && { spel }) };
 }
 
 /**
@@ -114,9 +115,10 @@ export async function startaAllt(
     avbryt?.throwIfAborted();
     const konton = await skapaProvkonton(databas);
 
-    const { adress, ytor, spel } = await oppnaWebben(databas, attStanga, { filer, port });
+    const { adress, ytor, filmapp, spel } = await oppnaWebben(databas, attStanga, { filer, port });
     const { spelserver, kanal } = spel!;
-    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca });
+    // Efter webben i listan, så att den stängs före fillagret som den läser.
+    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp });
     attStanga.push(dealerworker.stang);
 
     const slut = Promise.race([...ytor.map((yta) => yta.slut), spelserver.slut, databas.slut, dealerworker.slut]);

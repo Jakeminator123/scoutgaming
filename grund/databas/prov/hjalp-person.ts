@@ -55,7 +55,7 @@ const SPEL = {
   /** Visade dealern i version 1. Version 2 är fixturens scen. */
   harVisat: 205,
   borttaget: 206,
-  /** Två andra bolags spel. Bara de som kryssas får byta namn. */
+  /** Två andra bolags spel: ett öppet, och ett som bolaget självt har pausat. */
   bolagA: 207,
   bolagB: 208,
 } as const;
@@ -153,19 +153,20 @@ export const spelhandelse = (fragare: Fragare, bolag: string, spel: string, acti
 
 const adressAv = (namn: string): string => namn.toLowerCase().replaceAll(' ', '-');
 
-/** Ett spel med en version per scen i ordning, sin adress och en gammal, och raden i journalen. */
+/** Ett spel med en version per scen i ordning, sin adress och en gammal, och raden i journalen. En scen utan version är dess första. */
 export async function nyttSpel(
-  fragare: Fragare, id: string, bolag: string, namn: string, scener: readonly string[], andrat: Rad = {},
+  fragare: Fragare, id: string, bolag: string, namn: string, scener: readonly (string | readonly [scen: string, version: number])[], andrat: Rad = {},
 ): Promise<void> {
   const lage = { status: 'live', ...andrat };
   await kopiera(fragare, 'publish.games', `r.id = '${ID.spel.oppet}'`, {
     id, operator_id: bolag, name: namn, status: 'draft', current_version: null, create_request_id: id, revision: 1,
   });
-  for (const [nr, scen] of scener.entries()) {
+  for (const [nr, vald] of scener.entries()) {
+    const [scen, version] = typeof vald === 'string' ? [vald, 1] : vald;
     await fragare.query(
       `INSERT INTO publish.operator_scenes (operator_id, scene_id, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [bolag, scen, av]);
     await kopiera(fragare, 'publish.game_versions', `r.game_id = '${ID.spel.oppet}' AND r.version = 1`, {
-      game_id: id, version: nr + 1, operator_id: bolag, scene_id: scen, scene_version: 1, request_id: id.replace('4000', `400${nr + 1}`),
+      game_id: id, version: nr + 1, operator_id: bolag, scene_id: scen, scene_version: version, request_id: id.replace('4000', `400${nr + 1}`),
     });
   }
   const kolumner = Object.entries({ current_version: scener.length, ...lage });
@@ -287,10 +288,10 @@ export async function laggInPersoner(fragare: Fragare): Promise<void> {
   }
 }
 
-/** Som studion börjar en radering, men jobbet är redan hämtat av en arbetare. kryssade är bolagens spel i rutan. */
-export async function borjaRadera(fragare: Fragare, p: Person, kryssade: readonly string[] = [], andrat: Rad = {}): Promise<void> {
+/** Som studion börjar en radering, men jobbet är redan hämtat av en arbetare. Det bär inget: databasen hittar spelen själv. */
+export async function borjaRadera(fragare: Fragare, p: Person, andrat: Rad = {}): Promise<void> {
   await fragare.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [p.person]);
-  await jobb(fragare, 0, { id: p.jobb.radera, kind: 'radera-person', person_id: p.person, payload: JSON.stringify({ spel: kryssade }), ...andrat });
+  await jobb(fragare, 0, { id: p.jobb.radera, kind: 'radera-person', person_id: p.person, ...andrat });
   await fragare.query(`UPDATE studio.jobs SET ${KORS} WHERE id = $1 AND status = 'queued'`, [p.jobb.radera]);
 }
 

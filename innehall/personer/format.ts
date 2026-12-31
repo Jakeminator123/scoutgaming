@@ -31,6 +31,24 @@ export type Raderingsfoljd = {
   readonly kvitto: string;
 };
 
+/**
+ * Spelen på personens scener, hos alla bolag, också de som bara har visat en annan dealer där: spelet kan ha fått scenens namn.
+ * Raderingen byter namn och adress på varje sådant spel. Bara för Scouts utvecklare: svaret bär andra bolags spelnamn, och de kan
+ * bära personens namn.
+ */
+export type Raderingsspel = {
+  /** Spelen som visar personen nu. De pausas. */
+  readonly pausas: number;
+  /** Scouts eget först, sedan bolagen i namnordning. Bara bolag med ett sådant spel. */
+  readonly bolag: readonly {
+    readonly id: string;
+    readonly namn: string;
+    readonly eget: boolean;
+    /** I namnordning. visas är falskt när spelet visar en annan dealer eller är borttaget. */
+    readonly spel: readonly { readonly id: string; readonly namn: string; readonly visas: boolean }[];
+  }[];
+};
+
 /** Vad som är kvar av en radering. Är klar sant är alla tal noll och namnen tömda. */
 export type Raderingslage = {
   readonly klar: boolean;

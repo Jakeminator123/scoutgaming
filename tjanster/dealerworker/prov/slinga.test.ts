@@ -18,7 +18,7 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { skapaSlinga } from '../slinga.ts';
 import type { Jobbkod, Mappar } from '../typer.ts';
-import { jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
+import { INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Rad = { handelse: string; jobb?: string; kod?: string; antal?: number };
 type Val = Partial<Parameters<typeof skapaSlinga>[0]>;
@@ -39,7 +39,7 @@ async function varld(t: TestContext) {
     /** Med korta tider. Slingan stoppas när provet är slut, också när det faller. Slutar den inte väntar ingen på den. */
     slinga(kod: Jobbkod | null, { tider, ...val }: Val = {}) {
       const ny = skapaSlinga({
-        db: worker, mappar, privat, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as Rad)), jobbkoder: kod ? { [PROVTYP]: kod } : {},
+        db: worker, mappar, privat, offentligt: INGET_OFFENTLIGT, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as Rad)), jobbkoder: kod ? { [PROVTYP]: kod } : {},
         tider: { vilaMs: 5, langstaVilaMs: 20, langstaFelMs: 20, livsteckenMs: 1000, ...tider }, ...val,
       });
       t.after(() => inom(ny.stoppa('stopp'), 5_000).catch(() => {}));

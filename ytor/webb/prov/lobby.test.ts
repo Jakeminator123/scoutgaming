@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PubliceringsFel } from '@scout/grund-publicering';
-import { lasEgenlobby, lasScoutlobby, type Lobbykalla, spellank } from '../app/lobby/katalog.ts';
+import { lasEgenlobby, lasLobbylage, lasScoutlobby, type Lobbykalla, spellank } from '../app/lobby/katalog.ts';
 import { egenvag, lobbyvag } from '../app/lobby/lobbyval.ts';
 import { SIDOR } from '../sidor.ts';
 import { entre } from '../texter/spelare/entre.ts';
@@ -86,6 +86,33 @@ test('faller en av läsningarna blir hela svaret fel, och loggen får bara felet
     logg.mock.calls.map(({ arguments: rad }) => rad),
     ['okant', 'okant', 'lagring', 'saknas', 'okant', 'okant'].map((kod) => [`Lobbyn kunde inte läsas: ${kod}`]),
   );
+  // Bolagets egen lobby skriver samma rad.
+  logg.mock.resetCalls();
+  assert.deepEqual(await lasEgenlobby('beta', sokI('/beta'), provkalla(fall[2]).kalla), { lage: 'fel' });
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), [['Lobbyn kunde inte läsas: lagring']]);
+});
+
+test('hälsans läge läser listan och ett bolags spelbord, en gång var, och ett fel i något av dem är fel', async (t) => {
+  const logg = t.mock.method(console, 'error', () => {});
+  const kastar = async () => { throw new PubliceringsFel('lagring'); };
+  const stangt = async () => { throw new PubliceringsFel('saknas'); };
+  const ensamt = async () => [svar('alpha').bolag];
+  const fall: [Partial<Lobbykalla>, string, string[]][] = [
+    [{}, 'klar', ['listan', 'alpha']],
+    [{ bolagslobby: kastar }, 'fel', ['listan', 'alpha']],
+    [{ bolagslista: kastar }, 'fel', ['listan']],
+    [{ bolagslista: ensamt }, 'klar', ['listan', 'alpha']],
+    [{ bolagslista: ensamt, bolagslobby: kastar }, 'fel', ['listan', 'alpha']],
+    // Bolaget stängdes mellan läsningarna, och inget bolag har något öppet.
+    [{ bolagslobby: stangt }, 'klar', ['listan', 'alpha']],
+    [{ bolagslista: async () => [] }, 'klar', ['listan']],
+  ];
+  for (const [nr, [annat, lage, lasta]] of fall.entries()) {
+    const { kalla, fragade } = provkalla(annat);
+    assert.deepEqual([await lasLobbylage(kalla), fragade], [lage, lasta], `fall ${nr}`);
+  }
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), Array(3).fill(['Lobbyn kunde inte läsas: lagring']));
+  assert.equal(await lasLobbylage(null), 'stangd');
 });
 
 test('utan inställning är Scouts lobby stängd och inget bolag finns: inget kastas, och inget står i loggen', async (t) => {

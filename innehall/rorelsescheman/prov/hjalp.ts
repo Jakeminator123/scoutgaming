@@ -1,7 +1,7 @@
 // En rad och en liten påhittad lista som proven delar. Inget här kommer ur paketet.
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
-import type { Schemarad } from '../format.ts';
+import type { Klippuppgift, Schemarad } from '../format.ts';
 
 export const BYTET = 'A2M';
 const ankare = (namn: string): Schemarad['fran'] => ({ namn, version: `version-${namn}` });
@@ -14,6 +14,12 @@ export function schemarad(handling: string, fran: string, till: string, rutor: n
     val: 'forval', hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false, ...mer,
   };
 }
+
+/** Ett filmklipp som ger kort 1 till plats 1, från skon till skon, på precis en sekund. */
+export const klippuppgift = (mer: Partial<Klippuppgift> = {}): Klippuppgift => ({
+  slag: 'film', handling: 'ge-kort', mal: { plats: 1, hand: 1, kort: 1 }, fran: ankare(SKON), till: ankare(SKON), rutor: 25, bilderPerSekund: 25,
+  bordsform: 'provform', kamera: 'kamera-1', rattighet: 'cleared', ...mer,
+});
 
 /** En hel film i listan. */
 export const film = (avtryck: string, handling: string, fran: string, rutor: number, till: string, mer: Partial<Rad> = {}): Rad => ({
