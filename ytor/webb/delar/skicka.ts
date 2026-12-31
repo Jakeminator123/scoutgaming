@@ -4,8 +4,11 @@ import type { KontoFelKod } from '@scout/grund-konton';
 import type { SpelarkontoKod } from '@scout/grund-planbok/konto';
 import type { FelKod as PubliceringsFelKod } from '@scout/grund-publicering';
 
-/** inbjuden är webbens egen, ur inbjudan.ts: personen har en öppen inbjudan. */
-type Kandkod = KontoFelKod | BolagsFelKod | PubliceringsFelKod | SpelarkontoKod | 'inbjuden';
+/**
+ * De tre sista är webbens egna. inbjuden, ur inbjudan.ts: personen har en öppen inbjudan. bolaget_oppet och har_spelare, ur
+ * app/chef/bolag/hinder.ts: bolaget går inte att ta bort.
+ */
+type Kandkod = KontoFelKod | BolagsFelKod | PubliceringsFelKod | SpelarkontoKod | 'inbjuden' | 'bolaget_oppet' | 'har_spelare';
 export type Felkod = Kandkod | 'okant';
 export type Utfall<T> = { ok: true; data: T } | { ok: false; kod: Felkod; vanta?: number };
 
@@ -15,7 +18,7 @@ const KODER: Readonly<Record<Kandkod, true>> = {
   sista_admin: true, stangt: true, for_stor: true, fel_typ: true, ogiltigt: true, for_manga: true, lagring: true,
   finns: true, adress_upptagen: true, borttaget: true, nyckel_anvand: true, scout_paus: true, radering_paus: true, opublicerat: true,
   fel_namn: true, scen_ej_tilldelad: true, scen_ej_godkand: true, for_manga_namn: true, pagaende_spel: true,
-  inbjuden: true,
+  inbjuden: true, bolaget_oppet: true, har_spelare: true,
 };
 const TIDSGRANS = 20_000;
 

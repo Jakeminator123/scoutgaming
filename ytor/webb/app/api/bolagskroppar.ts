@@ -1,6 +1,8 @@
-// Kropparna till rutterna som ändrar ett bolag. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+// Kropparna till rutterna som ändrar ett bolag, en spelare eller personalen. Exakt de fält som rutten läser, annars null, och då svarar rutten ogiltigt.
+import type { Spelarstatus } from '@scout/grund-planbok/konto';
 import { type Gransniva, ROOM_LIMIT_PRESETS, type Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { arNyAdress } from '../chef/bolag/nytt/adress.ts';
+import { lasOrsak } from '../chef/konton/atgarder.ts';
 import type { NyttSpel, Spelandring } from '../spelbolag/publicera.ts';
 
 type Roll = 'admin' | 'member';
@@ -20,6 +22,9 @@ const arSprak = (varde: unknown): varde is Sprak => varde === 'sv' || varde === 
 const arNiva = (varde: unknown): varde is Gransniva => arText(varde) && Object.hasOwn(ROOM_LIMIT_PRESETS, varde);
 const arLage = (varde: unknown): varde is 'active' | 'suspended' => varde === 'active' || varde === 'suspended';
 const arSpellage = (varde: unknown): varde is 'live' | 'paused' => varde === 'live' || varde === 'paused';
+const arSpelarstatus = (varde: unknown): varde is Spelarstatus => varde === 'active' || varde === 'blocked' || varde === 'closed';
+/** Redan städad av sidan. Den sparas som den står. */
+const arOrsak = (varde: unknown): varde is string => arText(varde) && lasOrsak(varde) === varde;
 
 /** Ett prov per fält. Ett fält för mycket är ett nej: annars hade en roll från bolaget försvunnit utan att det syntes. */
 function kropp<T extends object>(falt: { [F in keyof T]-?: (varde: unknown) => varde is T[F] }): (ra: unknown) => T | null {
@@ -57,3 +62,27 @@ export const lasSpelandring = kropp<Spelandring>({
 
 /** Bara öppet eller pausat. Vem som har pausat avgörs av kontot. */
 export const lasSpellage = kropp<{ revision: number; lage: 'live' | 'paused' }>({ revision: arRevision, lage: arSpellage });
+
+/** lage är läget efteråt. skal är orsaken, 1 till 500 tecken. Vem som ändrar står aldrig i kroppen. */
+export const lasSpelarlage = kropp<{ spelare: string; lage: Spelarstatus; skal: string }>({ spelare: arId, lage: arSpelarstatus, skal: arOrsak });
+
+/** Rollen går inte att skicka med. */
+export const lasPersoninbjudan = kropp<{ epost: string }>({ epost: arText });
+
+export const lasPersonborttag = kropp<{ konto: string }>({ konto: arId });
+
+// Chefens kontroll. Namnet är det som chefen skrev för att bekräfta, och kvittot kommer ur prova. grund/publicering jämför dem.
+
+/** revision är spelets, så som sidan visade den. */
+export const lasChefsspellage = kropp<{ spel: string; revision: number; lage: 'live' | 'paused' }>({ spel: arId, revision: arRevision, lage: arSpellage });
+
+export const lasSpelprov = kropp<{ spel: string }>({ spel: arId });
+export const lasSpelborttag = kropp<{ spel: string; namn: string; kvitto: string }>({ spel: arId, namn: arText, kvitto: arText });
+
+/** revision är bolagets. Bolaget själv står i adressen. */
+export const lasBolagslage = kropp<{ revision: number; lage: 'active' | 'suspended' }>({ revision: arRevision, lage: arLage });
+/** Kontrollen före borttagningen tar en tom kropp: bolaget står i adressen. */
+export const lasBolagsprov = kropp<object>({});
+/** Namnet prövas av grund/bolag, som för ett nytt bolag. */
+export const lasBolagsnamn = kropp<{ namn: string; revision: number }>({ namn: arText, revision: arRevision });
+export const lasBolagsborttag = kropp<{ namn: string; kvitto: string }>({ namn: arText, kvitto: arText });

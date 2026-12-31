@@ -7,6 +7,8 @@ import { join, sep } from 'node:path';
 import type { KortId } from '@scout/innehall-bord/format';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { type Bakhuvud, lasBakning } from '@scout/innehall-rigg/bakfil';
+import { HANDLINGAR, type Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
+import type { Klipprad } from '@scout/visning-klippvaljare';
 import { provrorelser } from './provbakning.ts';
 import { provdocka } from './provdocka/index.ts';
 
@@ -16,10 +18,15 @@ export type Dockrad = {
   readonly led: readonly { readonly nr: number; readonly lagger: KortId | null }[];
 };
 
+/** En rörelse som scenen En hand kan välja, i rörelseschemats form. `nr` är löpnumret i adressen. */
+export type Klippfil = Klipprad & { readonly nr: number };
+
 export type Dockmapp = {
   /** Provdockan, gjord i kod. */
   readonly prov: boolean;
   readonly rader: readonly Dockrad[];
+  /** Rörelserna vars handling spelet känner. Den första på en väg är förvalet, och de andra varianter. */
+  readonly klipp: readonly Klippfil[];
   /** Numren på rörelserna som slutar i vilan. Alla slutar i samma ställning, så sidan tar den första som går att läsa. */
   readonly vilor: readonly number[];
   /** Så många bakade filer gick inte att läsa. */
@@ -99,6 +106,36 @@ function gorLista(filer: readonly Bakad[]): readonly Dockrad[] {
   });
 }
 
+/** Ankarna som handlingarna går mellan. Ett annat namn kommer ur filen och lämnas aldrig ut. */
+const ANKARE: ReadonlySet<string> = new Set([VILANS_ANKARE, 'A2.3', KORT_I_HANDEN, 'A3', 'S1']);
+/** Så många rutor per sekund räknar ett rörelseschema med. */
+const SCHEMATS_TAKT = 30;
+
+/** Raderna som väljaren läser. Bara tal, kända ord och ett nummer per ankarversion lämnar filen. */
+function gorKlipp(filer: readonly Bakad[]): readonly Klippfil[] {
+  const versioner = new Map<string, string>();
+  const ankaret = ({ namn, version }: Bakhuvud['fran']): Klipprad['fran'] => {
+    const nyckel = `${namn} ${version}`;
+    if (!versioner.has(nyckel)) versioner.set(nyckel, String(versioner.size + 1));
+    return { namn, version: versioner.get(nyckel)! };
+  };
+  const tagna = new Set<string>();
+  return filer.flatMap(({ nr, huvud }): Klippfil[] => {
+    const { handling, plats, hand, kort, riktning, tider, bilderPerSekund } = huvud;
+    if (!Object.hasOwn(HANDLINGAR, handling) || !ANKARE.has(huvud.fran.namn) || !ANKARE.has(huvud.till.namn)) return [];
+    const mal = { ...(plats !== null && { plats }), ...(hand !== null && { hand }), ...(kort !== null && { kort }), ...(riktning !== null && { riktning }) };
+    const [fran, till] = [ankaret(huvud.fran), ankaret(huvud.till)];
+    const vag = JSON.stringify([handling, mal, fran, till]);
+    const variant = tagna.has(vag);
+    tagna.add(vag);
+    const rutor = Math.round(((tider.at(-1)! - tider[0]!) * SCHEMATS_TAKT) / bilderPerSekund) + 1;
+    return [{
+      nr, handling, mal, kravs: HANDLINGAR[handling as Handling].kravs, fran, till, rutor,
+      val: variant ? 'variant' : 'forval', hurOfta: variant ? 'ibland' : null, slutord: variant ? `nummer-${nr}` : null, stamning: null, styrs: false,
+    }];
+  });
+}
+
 /** Listan och filerna. En bakad fil som är null eller inte går att läsa räknas och får inget nummer. */
 async function dockmappUr(docka: Uint8Array, bakade: readonly (Uint8Array | null)[], prov: boolean): Promise<Dockmapp> {
   const lasta = await Promise.all(
@@ -116,6 +153,7 @@ async function dockmappUr(docka: Uint8Array, bakade: readonly (Uint8Array | null
   return {
     prov,
     rader: gorLista(filer),
+    klipp: gorKlipp(filer),
     vilor: filer.filter(({ huvud }) => huvud.till.namn === VILANS_ANKARE).map(({ nr }) => nr),
     trasiga: bakade.length - filer.length,
     docka: async () => docka,

@@ -1,5 +1,6 @@
 // Provsidan på den egna datorn: node prov/klick/provsida.ts [--telefon] [--filer <mapp>] [--paket <mapp> [--gammal <mapp>]] [--port <nr>] [--docka <mapp>]
-// Bara fasta adresser, filmerna på sina avtryck, givarna i sidans lista och dealerns rörelser på löpnummer. Inget filnamn läses ur en adress, och allt annat ger 404.
+// Bara fasta adresser, filmerna på sina avtryck, givarna i sidans lista, dealerns rörelser på löpnummer och stegen i de fasta händerna.
+// Inget filnamn läses ur en adress, och allt annat ger 404.
 import { readFile } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { lasSpar } from '@scout/innehall-rorelser/paket/spar';
+import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { build } from 'esbuild';
 import { type Dockmapp, oppnaDockmapp, provmapp } from './dockmappen.ts';
 import { oppnaGammalt } from './gammalt.ts';
@@ -71,7 +73,7 @@ export function skapaSvar(filer: string | undefined, paket: Filmpaket | null, ja
   const svar: Readonly<Record<string, (sok: URLSearchParams) => Svar | Promise<Svar>>> = {
     [ADRESSER.sida]: async (sok) => ({
       typ: 'text/html; charset=utf-8',
-      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null, paket: paket !== null, gammal: jamforelse !== null, ...(dealer && { dealer }) }),
+      innehall: sidansHtml(sok, { provbord: (await lasBord(filer)) === null, paket: paket !== null, gammal: jamforelse !== null, ...(dealer && { dealer }), hander: PROVHANDER }),
     }),
     [ADRESSER.kod]: async () => ({ typ: 'text/javascript; charset=utf-8', innehall: await kodEllerFel() }),
     [ADRESSER.docka]: () => ({ typ: 'model/gltf-binary', innehall: docka }),
@@ -96,11 +98,19 @@ export function skapaSvar(filer: string | undefined, paket: Filmpaket | null, ja
     const innehall = nr === undefined ? null : await dealer.bakad(Number(nr));
     return innehall && { typ: 'application/octet-stream', innehall };
   };
+  /** Ett steg i taget, räknat här: sidan får det dolda kortet först i steget där det vänds. */
+  const handen = (adress: string): Svar | null => {
+    const [, id, nr] = /^\/hand\/([a-z-]+)\/([1-9]\d?)\.json$/.exec(adress) ?? [];
+    const steg = Number(nr);
+    const hand = PROVHANDER.find((en) => en.id === id);
+    if (!hand || steg > hand.antalSteg) return null;
+    return { typ: 'application/json; charset=utf-8', innehall: JSON.stringify(provhand({ id: hand.id, steg, startAt: Date.now() })) };
+  };
   return async (fraga, ut) => {
     // Adressen delas för hand. new URL() skulle städa bort ".." och kan kasta.
     const [adress = '', sok = ''] = (fraga.url ?? '').split(/\?(.*)/s);
     try {
-      const hittat = fraga.method === 'GET' ? await (Object.hasOwn(svar, adress) ? svar[adress]!(new URLSearchParams(sok)) : ((await film(adress)) ?? (await giv(adress)) ?? dealern(adress))) : null;
+      const hittat = fraga.method === 'GET' ? await (Object.hasOwn(svar, adress) ? svar[adress]!(new URLSearchParams(sok)) : ((await film(adress)) ?? (await giv(adress)) ?? handen(adress) ?? dealern(adress))) : null;
       if (!hittat) {
         ut.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Sidan finns inte.');
         return;

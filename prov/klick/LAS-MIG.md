@@ -287,6 +287,29 @@ De tre lägena och handens höjd över filten mäts med datorns grafikkort. Slut
 node prov/klick/mat-dealern.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4531
 ```
 
+## Scenen En hand
+
+En hel hand genom de riktiga reglerna, från första kortet till insamlingen. Välj en av de tolv händerna och tryck på *Spela*. *Utan klipp* spelar samma hand där varje kort glider själv till sin plats.
+
+```
+node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb> --port 4840
+```
+
+Öppna `http://127.0.0.1:4840/?scen=handen`. Under bilden står varje moment och hur det löstes:
+
+| Ord | Betyder |
+|---|---|
+| `klipp` | Förvalets rörelse |
+| `variant` | En annan rörelse på samma väg |
+| `kast` | Ingen rörelse finns eller hinner: kortet glider ur skon till sin plats |
+| `direkt` | Inget kort att kasta, eller för lite tid: bordet ändras utan rörelse |
+
+- **Händerna** ligger i `spel/blackjack/spelbord/provhand.ts` och stannar på servern. Sidan hämtar ett steg i taget på `/hand/<id>/<steg>.json`, så det dolda kortet finns inte i webbläsaren före vändningen.
+- **Rörelserna** är de i `--docka` som har en handling ur `kontrakt/handlingar.ts` och går mellan kända ankare. Den första på en väg är förvalet, och de andra kommer ibland. Vilka studion har valt vet sidan inte.
+- **En fil som hänger eller är trasig** stoppar inget. Efter 2 s spelas planen utan den, kortet kastas och raden säger *för rörelsen kom inte fram*. Nästa hand hämtar den igen.
+- **Utan `--docka`** har provdockan bara film för kort 1 till plats 4. Allt annat är kast eller direkt.
+- **Efter avräkningen** ligger korten kvar i 3 s, så att det vända kortet syns före insamlingen.
+
 ## Kör proven
 
 | Kommando | Kör |
@@ -333,7 +356,9 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar och fält som provet räknar upp. Får en sida en knapp eller ett fält till: lägg till det i listan, och pröva den.
 - **Nytt spel** prövas med `startat/sidan/nytt-spel.ts`, i ett fall under tio sekunder som ligger efter bolagets team: med bara tangentbordet från *Era spel* till *Publicera*, och sedan beskedet, kortet hos bolaget och kortet i lobbyn. Provbolaget har ett spel mer efteråt.
 - **Ändra spel, Pausa och Öppna** prövas med `startat/sidan/andra-spel.ts`, i fallet efter *Nytt spel* och på spelet därifrån: nytt namn och ny gräns på samma adress, frågan före pausen, lobbyn och bordet utan konto i varje läge, och *Öppna* med tangentbordet. Spelet heter *Lördagsspelet* och är öppet efteråt. Vad pausen gör med en runda prövas i `prov/hand`.
-- **Rutterna som ändrar ett bolag** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar.
+- **Chefens sida Konton** prövas med `startat/sidan/konton.ts`, i ett kort fall före stängningen: sökningen, startkrediten, *Spärra*, *Öppna* och *Personal*, i 390 och 1280 punkter. Spelaren är `spelare-prov`, som har ett fast id (`SPELAREN` i `startprogram/matris.ts`). Lämna kontot öppet.
+- **Chefens kontroll** prövas med `startat/sidan/kontrollen.ts`: pausa, öppna och ta bort ett spel, stänga och öppna bolaget, byta dess namn, och journalen. Fallet ligger sist av dem som använder Provbolaget, för det tar bort Nattbordet för gott och ger bolaget ett nytt namn. Lägg nya fall som behöver båda spelen före det. Att ta bort ett bolag prövas i `bolagsskrivning.test.ts`.
+- **Rutterna som ändrar ett bolag, en spelare eller personalen** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar, också chefens konton: ett bolag får samma nej för sin egen spelare, en annans och en som inte finns.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
 - **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i fem fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Medspelarens runda går på riktig klocka, omkring 15 sekunder. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer. En åskådare tar plats mitt i rundan med tangentbordet, och pekar efteråt på samma punkt gång på gång (`sammaPunkt`) i 1280 och 390 punkter: markerna får inte flytta sig, och ett tryck för mycket på *Ångra* får inte träffa något.
 - **En hel hand** prövas med `startat/sidan/handen.ts`: två spelare i samma runda, från inloggningen till lobbyn, en med tryck i 390 punkter och en med bara tangentbordet. Fallet tar omkring 40 sekunder och ska hållas under 45: lägg ett nytt påstående i det, inte en runda till. Skon är lagd, så varje kort och utfall är känt. `styrNatet` bryter nätet på riktigt: utan nät låter Chrome en öppen anslutning stå kvar och vara tyst, så provet bryter den i båda ändar.
@@ -394,7 +419,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `mat-dealern.ts` | Mäter scenen Dealern i de tre lägena, och handens höjd i varje rad |
 | `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Spela en hand |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
-| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten och Dealern |
+| `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten, Dealern och En hand |
 | `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och de två proven av hela webben |
 | `startat/sidan/allt.ts` | Det som de två har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
@@ -405,6 +430,8 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/nytt-spel.ts` | Stegen i *Nytt spel*: valen som följer dealern, ett tomt namn, frågan om osparat, och beskedet och kortet efteråt |
 | `startat/sidan/andra-spel.ts` | Stegen i *Ändra spel*, *Pausa* och *Öppna*: beskedet, kortet, lobbyn och bordets adress efter varje steg |
+| `startat/sidan/konton.ts` | Stegen på chefens sida Konton |
+| `startat/sidan/kontrollen.ts` | Stegen för chefens kontroll: ett spel, bolaget och journalen |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/sidan/personerna.ts` | Stegen på studions steg 1: personen, texten och samtycket |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |

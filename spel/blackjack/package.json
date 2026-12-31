@@ -14,7 +14,9 @@
     "./kontrakt/lage": "./kontrakt/lage.ts",
     "./kontrakt/skoredovisning": "./kontrakt/skoredovisning.ts",
     "./kontrakt/tider": "./kontrakt/tider.ts",
-    "./spelbord": "./spelbord/index.ts"
+    "./spelbord": "./spelbord/index.ts",
+    "./kontrakt/onskan": "./kontrakt/onskan.ts",
+    "./spelbord/provhand": "./spelbord/provhand.ts"
   },
   "scripts": {
     "typer": "tsc -p tsconfig.ren.json"

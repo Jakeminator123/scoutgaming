@@ -32,6 +32,7 @@
     "spel/*/prov": { "far_lasa": ["spel/*/kontrakt", "spel/*/karna", "spel/*/spelbord", "spel/*/klient"] },
 
     "visning/*": { "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] },
+    "visning/scen3d": { "far_lasa": ["visning/klippvaljare"] },
 
     "innehall/*": { "laser_aldrig": ["spel", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "innehall/rorelser": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer"] },
@@ -183,6 +184,7 @@
     "studio.job_workdirs": { "agare": "grund/jobb", "lasare": [] },
     "studio.clip_cards": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
     "studio.clip_choices": { "agare": "innehall/rorelsescheman", "lasare": ["innehall/filmklipp", "innehall/scener"] },
+    "studio.film_anchor_images": { "agare": "innehall/filmklipp", "lasare": [] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
   },
