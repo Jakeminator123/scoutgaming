@@ -1,0 +1,14 @@
+{
+  "fynd": 0,
+  "atgardade": [],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Avvikelse från avgörandet, kvar: spelarens bevis ger inte namnet på ett utkast som har en version men aldrig har öppnats. Det är snävare än har eller har haft en utlagd version. Lobbyn visar aldrig ett utkast, och ingen har kunnat spela i det",
+    "Lucka åt andra hållet, kvar: tas ett sådant utkast bort ger spelarens bevis namnet, om någon frågar med spelets id. Databasraden skiljer det inte från ett spel som har varit öppet",
+    "Vägen med egetBevis ur grund/konton har inget incheckat prov. Den prövas av 5.2 PR 5",
+    "Raderna som säger att dörren saknas är inte ändrade: dorrar-5.md rad 75 och 126, PLAN-5.md rad 61, plan-5-3.md rad 312, etapp-4/PLAN.md rad 83, etapp-4/steg-5-publicering/plan.md rad 665 och etapp-6/dorrar-6.md rad 186",
+    "Commitens sista rad namnger modellen som gjorde slutkontrollen, Claude Opus 5.6, och inte den som stod i uppdraget"
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens avgörande. Körda en gång var på den färdiga koden, alla med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts grund/publicering (245 av 245) och node --test tjanster/spelserver/prov/version.test.ts (12 av 12). Övriga databasprov och prov/klick är inte körda. CI kör hela sviten på PR:en.",
+  "bygg": "npm run bygg är inte kört, enligt samma avgörande. Ingen yta använder dörren än. CI bygger på PR:en."
+}
