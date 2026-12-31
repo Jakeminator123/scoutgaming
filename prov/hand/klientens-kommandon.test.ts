@@ -125,8 +125,10 @@ async function sattSpelare(t: TestContext): Promise<{ k: Kedja; en: Spelare; lys
 async function medLastKonto({ bas }: Kedja, { kontoId }: Spelare, arbete: (iKo: () => Promise<void>) => Promise<void>): Promise<void> {
   await transaktion(bas.admin, async (tx) => {
     const { rows: [las] } = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM play.players WHERE id = $1 FOR UPDATE', [kontoId]);
+    // På en egen anslutning: i en transaktion fryser PostgreSQL listan över anslutningar vid den första frågan, och en
+    // anslutning som spelservern öppnar efter det skulle aldrig synas.
     const vantar = async (): Promise<boolean> =>
-      (await tx.query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))', [las!.pid])).rows.length > 0;
+      (await bas.admin.query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))', [las!.pid])).rows.length > 0;
     await arbete(() => tills(vantar, 'Kommandot nådde spelservern'));
   });
 }
