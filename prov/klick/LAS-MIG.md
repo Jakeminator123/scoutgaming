@@ -307,6 +307,7 @@ node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade fi
 - **Händerna** ligger i `spel/blackjack/spelbord/provhand.ts` och stannar på servern. Sidan hämtar ett steg i taget på `/hand/<id>/<steg>.json`, så det dolda kortet finns inte i webbläsaren före vändningen.
 - **Rörelserna** är de i `--docka` som har en handling ur `kontrakt/handlingar.ts` och går mellan kända ankare. Den första på en väg är förvalet, och de andra kommer ibland. Vilka studion har valt vet sidan inte.
 - **En fil som hänger eller är trasig** stoppar inget. Efter 2 s spelas planen utan den, kortet kastas och raden säger *för rörelsen kom inte fram*. Nästa hand hämtar den igen.
+- **På en långsam dator** går rörelsen långsammare än planen, och handen väntar så länge dealern rör sig. Kommer inga bilder alls, som i en dold flik, läggs korten direkt och handen går vidare.
 - **Utan `--docka`** har provdockan bara film för kort 1 till plats 4. Allt annat är kast eller direkt.
 - **Efter avräkningen** ligger korten kvar i 3 s, så att det vända kortet syns före insamlingen.
 

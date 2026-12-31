@@ -16,7 +16,7 @@ import { fonster, type Reglage } from './webbtyper.ts';
 const STEGETS_TID = 10_000;
 /** Så länge väntar en plan på sina rörelser, i ms. Den som inte är framme då räknas som borta i resten av handen. */
 const RORELSENS_TID = 2000;
-/** Har dockan inte sagt till så här långt efter planens och rörelsernas slut går handen vidare ändå, i ms. */
+/** Så långt efter planens och rörelsernas slut frågar vakten om dockan står still, och sedan lika ofta, i ms. */
 const MARGINAL = 3000;
 /** Så länge ligger korten kvar efter avräkningen, i ms, så att det vända kortet hinner synas innan de samlas in. */
 const UTFALLETS_TID = 3000;
@@ -121,7 +121,10 @@ export async function startaHanden(yta: unknown, val: Readonly<Record<string, st
   /** Släpper planen som spelas, så att en hand som någon har lämnat inte ligger kvar och väntar. */
   let slapp = (): void => {};
 
-  /** Klar när dockan är klar, eller strax efter slutet om hon aldrig säger till. Insamlingen har ingen egen tid i planen. */
+  /**
+   * Klar när dockan är klar. En långsam dator visar rörelsen långsammare, och då väntar handen så länge dockan rör sig. Står
+   * hon still ställs hon i slutet, så att korten på bordet är de som handen räknar med. Insamlingen har ingen egen tid i planen.
+   */
   const spelaPlanen = (led: readonly Dockled[], bord: Bordsbild, langd: number): Promise<void> =>
     new Promise((klar) => {
       const kort = efter(bord, led);
@@ -134,7 +137,17 @@ export async function startaHanden(yta: unknown, val: Readonly<Record<string, st
         ligger = kort;
         klar();
       };
-      const vakt = setTimeout(slut, Math.max(langd, rorelserna) + MARGINAL);
+      let sedd = 0;
+      const vakta = (): void => {
+        if (docka && docka.ruta() !== sedd) {
+          sedd = docka.ruta();
+          vakt = setTimeout(vakta, MARGINAL);
+          return;
+        }
+        docka?.stall(docka.rutor() - 1);
+        slut();
+      };
+      let vakt = setTimeout(vakta, Math.max(langd, rorelserna) + MARGINAL);
       slapp = slut;
       if (!docka) {
         bordet.lagg({ kort });
