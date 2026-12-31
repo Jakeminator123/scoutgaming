@@ -3,6 +3,7 @@
 import { text, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Ankare } from '@scout/innehall-rorelser/format';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
+import { KRAVDA } from './blackjack/krav.ts';
 import type { Klippmal, Klipptider, Schemarad, Uppgift } from './format.ts';
 import { SLUTORD } from './lasbar-rad.ts';
 
@@ -15,7 +16,10 @@ const FORBINDELSER: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dr
 
 const malnyckel = ({ plats, hand, kort, riktning }: Klippmal): readonly unknown[] => [plats ?? null, hand ?? null, kort ?? null, riktning ?? null];
 const uppgiftnyckel = ({ handling, mal }: Uppgift): string => JSON.stringify([handling, malnyckel(mal)]);
-/** Vägens nyckel: handling, mål, från och till. En väg har högst ett förval, och varianterna byts inom den. */
+/**
+ * Vägens nyckel: handling, mål, från och till. En väg har högst ett förval, och varianterna byts inom den. Ankarna står med
+ * bara namnet: två förval som skiljer sig i ankarets version är fortfarande ett för mycket. Versionen prövas mot förvalet.
+ */
 export const vagen = ({ handling, mal, fran, till }: Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>): string =>
   JSON.stringify([handling, malnyckel(mal), fran.namn, till.namn]);
 
@@ -45,10 +49,11 @@ function kedjebrister({ kedja, fran, till, rutor }: Schemarad): string[] {
   ];
 }
 
-function valbrister({ val, hurOfta, slutord }: Schemarad, harForval: boolean): string[] {
+/** `forval` är förvalen på radens väg. En variant spelas i förvalets ställe, så båda ankarna ska ha samma version. */
+function valbrister({ val, hurOfta, slutord, fran, till }: Schemarad, forval: readonly Schemarad[]): string[] {
   if (val === 'variant') {
     return [
-      ...(harForval ? [] : ['en variant kräver ett förval på samma väg']),
+      ...(forval.some((en) => sammaAnkare(en.fran, fran) && sammaAnkare(en.till, till)) ? [] : ['en variant kräver ett förval på samma väg']),
       ...(slutord === null || SLUTORD.test(slutord) ? [] : ['slutordet ska vara a till z, siffror och bindestreck, högst 40 tecken']),
     ];
   }
@@ -72,10 +77,11 @@ export function provaSchema(rader: readonly Schemarad[]): readonly string[] {
     return [
       ...(heltal(rad.niva, 1, 4) ? [] : ['nivån ska vara 1 till 4']),
       ...textbrist('handlingen', text(80), rad.handling),
+      ...(rad.kravs === KRAVDA.has(rad.handling) ? [] : ['kravet stämmer inte med handlingen']),
       ...[rad.fran, rad.till].flatMap(({ namn, version }) => [...textbrist('ankaret', text(40), namn), ...textbrist('ankarets version', text(100), version)]),
       ...malbrister(rad.mal),
       ...kedjebrister(rad),
-      ...valbrister(rad, pa.length > 0),
+      ...valbrister(rad, pa),
       ...(rad.val === 'forval' && pa[0] !== rad ? ['vägen har redan ett förval'] : []),
       ...(rad.beskrivning === null ? [] : textbrist('beskrivningen', text(500), rad.beskrivning)),
       ...(rad.stamning === null ? [] : textbrist('stämningen', text(40), rad.stamning)),
@@ -120,7 +126,8 @@ function naddaFran(start: string, rader: readonly Schemarad[], bakat = false): R
 
 /**
  * De krävda uppgifterna som schemat har men som inte går att spela från vilan och tillbaka dit med schemats egna förval. Då
- * blir dealern stående mitt i rundan. En uppgift som schemat inte har alls finns i `saknas`.
+ * blir dealern stående mitt i rundan. En uppgift som schemat inte har alls finns i `saknas`. Vad som krävs avgör `KRAVDA`,
+ * aldrig radens egen `kravs`: annars kunde ett schema stänga av kontrollen.
  *
  * - Vilan spelas medan dealern väntar, så den ska börja och sluta där.
  * - Efter ett kort väntar handen ibland vid skon, så också därifrån ska den komma hem.
@@ -128,7 +135,7 @@ function naddaFran(start: string, rader: readonly Schemarad[], bakat = false): R
  */
 export function ospelbara(rader: readonly Schemarad[]): readonly Uppgift[] {
   const forval = rader.filter(({ val }) => val === 'forval');
-  const kravda = uppgifter(forval.filter(({ kravs }) => kravs));
+  const kravda = uppgifter(forval.filter(({ handling }) => KRAVDA.has(handling)));
   const vilan = forval.find(({ fran }) => fran.namn === VILAN)?.fran;
   const skon = forval.find(({ till }) => till.namn === SKON)?.till;
   if (!vilan) return kravda;

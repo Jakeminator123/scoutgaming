@@ -17,10 +17,10 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 ## standard-1
 
 - **Räknas ur `lista.json`** i [innehall/rorelser](../rorelser/LAS-MIG.md) och skrivs aldrig för hand.
-- **En väg** är handling, mål, från och till. Varje väg har högst ett förval, och varianter byts bara inom vägen.
+- **En väg** är handling, mål, från och till. Varje väg har högst ett förval, och varianter byts bara inom vägen. En variant ska ha samma version av båda ankarna som förvalet.
 - **Först varje korts hela giv, från skon till skon:** draget, kortet och vägen hem. Går filmen förbi skon kapas den där. **Sedan en rad per tolkad film,** också delarna.
 - **Nivån är filmens.** En parkerad film får nivå 4 och är bortvald. Den andra filmen på samma väg är också bortvald. En film utan handling får ingen rad.
-- **`KRAVDA` ägs av kontraktet.** `spel/blackjack/prov/standard-1.test.ts` faller när den skiljer sig från `HANDLINGAR.kravs`. Samma prov spelar hela rundor och skriver ut dem som läsbara rader.
+- **`KRAVDA` ägs av kontraktet.** `spel/blackjack/prov/standard-1.test.ts` faller när den skiljer sig från `HANDLINGAR.kravs`. `provaSchema` nekar en rad vars `kravs` säger något annat, och `ospelbara` läser bara `KRAVDA`. Samma prov spelar hela rundor och skriver ut dem som läsbara rader.
 
 ## Täckning och tider
 

@@ -25,7 +25,7 @@ test('varje brist har sin mening', () => {
   const nyVersion = { ...kort.fran, version: 'en annan' };
   const fall: readonly (readonly [Schemarad, string])[] = [
     [{ ...VILA, niva: 5 as 4 }, 'nivån ska vara 1 till 4'],
-    [{ ...VILA, handling: '' }, 'handlingen saknas'],
+    [{ ...VILA, handling: '', kravs: false }, 'handlingen saknas'],
     [{ ...VILA, mal: { plats: 8 } }, 'platsen ska vara 1 till 7'],
     [{ ...VILA, mal: { plats: 1, hand: 5 } }, 'handen ska vara 1 till 4'],
     [{ ...VILA, mal: { hand: 1 } }, 'en hand kräver en plats'],
@@ -53,6 +53,24 @@ test('en väg har högst ett förval, och en variant kräver ett på samma väg'
   // Samma handling åt ett annat håll är en annan väg.
   assert.deepEqual(provaSchema([variant(), schemarad('vila', VILAN, 'A1.2', 20)]), [`Rad 1: ${UTAN}.`]);
   assert.deepEqual(provaSchema([VILA, variant({ slutord: 'Nickar' })]), ['Rad 2: slutordet ska vara a till z, siffror och bindestreck, högst 40 tecken.']);
+});
+
+test('en variant börjar och slutar i samma version av ställningarna som sitt förval', () => {
+  const ny = { ...VILA.fran, version: 'en annan' };
+  const [bit] = VILA.kedja as [Schemarad['kedja'][number]];
+  const BRIST = ['Rad 2: en variant kräver ett förval på samma väg.'];
+  assert.deepEqual(provaSchema([VILA, variant({ till: ny, kedja: [{ ...bit, till: ny }] })]), BRIST);
+  assert.deepEqual(provaSchema([VILA, variant({ fran: ny, kedja: [{ ...bit, fran: ny }] })]), BRIST);
+  // En annan version ger inte plats för ett förval till: då skulle ett klipp kunna sluta där inget annat börjar.
+  assert.deepEqual(provaSchema([VILA, { ...VILA, till: ny, kedja: [{ ...bit, till: ny }] }]), ['Rad 2: vägen har redan ett förval.']);
+});
+
+test('kravet på en rad är kontraktets, åt båda hållen', () => {
+  const FRAN = schemarad('fran-skon', SKON, VILAN, 9, { kravs: false });
+  const BRIST = ['Rad 1: kravet stämmer inte med handlingen.'];
+  assert.deepEqual(provaSchema([FRAN]), []);
+  assert.deepEqual(provaSchema([{ ...VILA, kravs: false }]), BRIST);
+  assert.deepEqual(provaSchema([{ ...FRAN, kravs: true }]), BRIST);
 });
 
 test('uppgifterna är förvalens mål för hand 1 och för det som inte har någon hand, en gång var', () => {

@@ -5,7 +5,7 @@ import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { KRAVDA, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
 import type { Schemarad } from '../format.ts';
-import { provaSchema, vagen } from '../kontroll.ts';
+import { ospelbara, provaSchema, vagen } from '../kontroll.ts';
 import { BYTET, film, FILMER, lista } from './hjalp.ts';
 
 const KORT = { plats: 1, hand: 1, kort: 1 };
@@ -84,4 +84,12 @@ test('paketets lista: varje kort till hand 1 och till dealern har en hel giv, oc
     assert.ok(kedja.every(({ avtryck, start, rutor }) => start + rutor <= (filmer.get(avtryck)?.rutor ?? 0)));
     assert.equal(kravs, KRAVDA.has(handling));
   }
+});
+
+test('nollställda krav döljer inte att handen blir stående vid skon', () => {
+  const utanHem = STANDARD_1.filter(({ handling }) => handling !== 'fran-skon');
+  const stannar = ospelbara(utanHem);
+  assert.ok(stannar.length > 0);
+  assert.deepEqual(ospelbara(utanHem.map((rad) => ({ ...rad, kravs: false }))), stannar);
+  assert.deepEqual(ospelbara(STANDARD_1), []);
 });

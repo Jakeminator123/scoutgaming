@@ -192,6 +192,7 @@ test('ett klipp som är för långt, eller en rad som inte stämmer med rörelse
   const { pool, gor } = await start(t);
   const fore = await raderna(pool);
   const NY_SKO = { ...SKON, version: 'A2.3-2' };
+  const utanKrav = (en: En): En => ({ ...en, rad: { ...en.rad, kravs: false } });
   const med = (en: Schemarad, rorelse = kortet.rorelse): Partial<Schema> => ({ rader: [vilan, { rad: en, rorelse }, tillSkon, franSkon] });
   const fall: Readonly<Record<string, Partial<Schema>>> = {
     'en ruta för långt': { rader: [...SCHEMA.rader, forLang] },
@@ -201,6 +202,8 @@ test('ett klipp som är för långt, eller en rad som inte stämmer med rörelse
     'en brist i raden': med({ ...KORTET, hurOfta: 'ofta' }),
     'ingen väg hem från skon': { rader: [vilan, kortet, tillSkon] },
     'ingen väg till skon': { rader: [vilan, kortet, franSkon] },
+    'nollställda krav': { rader: SCHEMA.rader.map(utanKrav) },
+    'ingen väg hem från skon, och nollställda krav': { rader: [vilan, kortet, tillSkon].map(utanKrav) },
   };
   for (const [vad, andrat] of Object.entries(fall)) await assert.rejects(gor((tx) => frysSchema(tx, { ...SCHEMA, ...andrat })), OGILTIGT, vad);
   assert.deepEqual(await raderna(pool), fore);

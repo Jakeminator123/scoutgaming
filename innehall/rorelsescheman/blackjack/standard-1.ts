@@ -6,16 +6,13 @@ import { grafUr, kedja, SKON } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Kedjebit, Schemarad } from '../format.ts';
 import { vagen } from '../kontroll.ts';
+import { KRAVDA } from './krav.ts';
+
+export { KRAVDA };
 
 type Film = Rad & { readonly handling: string };
 type Ankaret = (pos: string) => Schemarad['fran'];
 type Utkast = Omit<Schemarad, 'val' | 'kravs' | 'hurOfta' | 'slutord' | 'beskrivning' | 'stamning' | 'styrs'>;
-
-/**
- * Handlingarna som en runda inte går att spela utan. Speltypens kontrakt äger kravet, men innehall läser aldrig spel. Provet
- * i spel/blackjack/prov/standard-1.test.ts faller när de två skiljer sig.
- */
-export const KRAVDA: ReadonlySet<string> = new Set(['vila', 'till-skon', 'dra-kort', 'ge-kort', 'vand-kort', 'samla-in']);
 
 /** Nivå 1 till 3 går att spela. En film utan nivå, eller med en annan, är parkerad. */
 const nivan = ({ niva }: Rad): Schemarad['niva'] => (niva === 1 || niva === 2 || niva === 3 ? niva : 4);
