@@ -1,0 +1,309 @@
+// Bordens kanal: livslängden, kommandona, notiserna efter commit, hälsan och stängningen.
+//
+// Ett kommando sparas av koordinatorns egen enhet, aldrig i en yttre transaktion. Före dess COMMIT är ett fel ett fel. Efter
+// den är kommandot gjort, vad som än händer: varje fel blir då bordet_otillgangligt, 503, och samma commandId ger det
+// sparade svaret. Ett nej hade sagt till klienten att pengarna inte rördes.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { type Databaspool, SakertFel } from '@scout/grund-databas';
+import type { Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
+import type { RandomPort } from '@scout/grund-slump/kvitto';
+import {
+  type Bordskorning, BordskorningsFel, type Bordslager, type Korningsdelar, type Lasplan, lasSkounderlag, skapaBordskorning,
+} from '@scout/grund-spelbord';
+import type { Bordskommando, Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
+import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
+import { felkod } from '../logg.ts';
+import type { Kanaltjanst, Klocka, Logga, Speltyp } from '../typer.ts';
+import { type Anslutningstak, skapaAnslutning } from './anslutning.ts';
+import { type Kanaltider, skapaBordskanal } from './bordskanal.ts';
+import { behorig, gallerFortfarande, type Kommandobevis, provaBindning, TilltradeFel } from './tilltrade.ts';
+
+/** Bara prov: låtsade portar och egna tider. Ingen tjänst får använda det. */
+export type Kanaldelar = Readonly<{
+  skapaKorning: typeof skapaBordskorning;
+  /** Körningens eget andra argument. */
+  korningsdelar: Korningsdelar;
+  skapaAnslutning: typeof skapaAnslutning;
+  skapaBordskanal: typeof skapaBordskanal;
+  provaBindning: typeof provaBindning;
+  gallerFortfarande: typeof gallerFortfarande;
+  lasSkounderlag: typeof lasSkounderlag;
+  tak: Partial<Anslutningstak>;
+  tider: Partial<Kanaltider>;
+}>;
+
+const DELAR: Kanaldelar = {
+  skapaKorning: skapaBordskorning, korningsdelar: {}, skapaAnslutning, skapaBordskanal, provaBindning, gallerFortfarande, lasSkounderlag,
+  tak: {}, tider: {},
+};
+
+/** Kommandot som koden står i, och om det är sparat. */
+const kommandot = new AsyncLocalStorage<{ sparat: boolean }>();
+
+/** Samma lager, som märker kommandot när enheten har gjort COMMIT. Svaret läses efteråt, och bara märket skiljer felen åt. */
+function medMarke(lager: Bordslager): Bordslager {
+  const runLocked = lager.runLocked as (plan: Lasplan, slag: string, gor: (enhet: never) => Promise<unknown>) => Promise<unknown>;
+  const markt: typeof runLocked = async (plan, slag, gor) => {
+    const svar = await runLocked(plan, slag, gor);
+    const steg = kommandot.getStore();
+    if (steg && slag === 'kommando') steg.sparat = true;
+    return svar;
+  };
+  return { ...lager, runLocked: markt as Bordslager['runLocked'] };
+}
+
+/** En paus gäller alla spelarens bord. Listan stannar på servern. */
+function bordenI(resultat: unknown): readonly string[] {
+  const { rooms } = Object(resultat) as { rooms?: unknown };
+  return Array.isArray(rooms) ? rooms.filter((bordId) => typeof bordId === 'string') : [];
+}
+
+/** Öppnar ingen port och stänger aldrig poolen. */
+export function skapaKanaltjanst(
+  val: {
+    kanal: Kanal;
+    pool: Databaspool;
+    typ: Speltyp;
+    slump: RandomPort;
+    klocka: Klocka;
+    logga: Logga;
+    commit: string | null;
+    karnsumma: string | null;
+  },
+  delar: Partial<Kanaldelar> = {},
+): Kanaltjanst {
+  const { kanal, pool, typ, slump, klocka, commit, karnsumma } = val;
+  const del: Kanaldelar = { ...DELAR, ...delar };
+  /** En mätning får aldrig ändra ett sparat kommando. */
+  const logga: Logga = (handelse) => {
+    try {
+      val.logga(handelse);
+    } catch {
+      // Raden är borta. Svaret och klockan påverkas inte.
+    }
+  };
+
+  let lage: 'ny' | 'startar' | 'igang' | 'stangd' = 'ny';
+  let startar: Promise<void> | null = null;
+  let stangs: Promise<void> | null = null;
+  const livet = new AbortController();
+  const pagar = new Set<Promise<void>>();
+
+  /** Stängningen väntar in allt som går mot databasen, också det som anroparen har gett upp: poolen stängs efteråt. */
+  function folj<T>(arbete: () => Promise<T>): Promise<T> {
+    const lofte = arbete();
+    const klart: Promise<void> = lofte.then(() => {}, () => {}).then(() => void pagar.delete(klart));
+    pagar.add(klart);
+    return lofte;
+  }
+  /**
+   * En läsning åt kanalen. Den avbryts när tjänsten stängs, och ett svar som kommer efter det släpps aldrig ut.
+   *
+   * Att klockan har fallit stoppar den inte, till skillnad från kravOppet(). Den som redan är inne ser det sparade, nekas så
+   * fort tillträdet är borta och räknas som närvarande. Annars hade ett kort databasfel stängt anslutningarna. Efter två
+   * minuter hade klockan dessutom sett alla som borta: händerna stannar då av sig själva, och platserna släpps.
+   */
+  function lasning<T>(avbryt: AbortSignal, las: () => Promise<T>): Promise<T> {
+    const prova = (): void => {
+      livet.signal.throwIfAborted();
+      avbryt.throwIfAborted();
+    };
+    return folj(async () => {
+      prova();
+      const svar = await las();
+      prova();
+      return svar;
+    });
+  }
+
+  // Notiserna ------------------------------------------------------------------------------------------------------------
+  // En notis är bara en vink: lyssnaren läser själv det som är sparat, i bakgrunden och med kanalens egen tidsgräns. Klockan
+  // väntar på det som vidCommit och vidFel lämnar tillbaka, så de svarar direkt och lämnar aldrig tillbaka ett löfte.
+
+  function sagTill(vad: () => void): void {
+    if (lage !== 'igang') return;
+    try {
+      vad();
+    } catch (fel) {
+      logga({ slag: 'korning_fel', kod: 'notis_fel', bordId: null, orsak: felkod(fel) });
+    }
+  }
+  /** Efter commit, aldrig vid ett omförsök. En anmäld väntan syns inte i något läge. */
+  function sagTillOm(op: Bordskommando['op'], bordId: string, lasta: readonly string[], resultat: unknown, presentationVer?: number): void {
+    if (op === 'wait') return;
+    sagTill(() => {
+      // Är presentationen ny väntar kanalen på observationen, som kommer i samma varv som leveransen.
+      bordskanal.sparat(bordId, { presentationVer });
+      bordskanal.spelareAndrad(lasta, { utom: bordId });
+      if (op === 'pause') for (const annat of bordenI(resultat)) if (annat !== bordId) bordskanal.sparat(annat);
+    });
+  }
+
+  /** Borden där klockan har ändrat något under varvet. De läses om när varvet har levererat presentationen. */
+  const tickade = new Set<string>();
+  const korning: Bordskorning = del.skapaKorning({
+    pool, klocka, slump, behorig,
+    skapaKoordinator: (beroenden) => typ.skapaKoordinator({ ...beroenden, store: medMarke(beroenden.store) }),
+    oversatt: typ.oversattPresentation,
+    harLyssnare: (bordId) => bordskanal.harLyssnare(bordId),
+    vidCommit({ bordId, spelare }) {
+      tickade.add(bordId);
+      sagTill(() => bordskanal.spelareAndrad(spelare, { utom: bordId }));
+    },
+    // Ser också det som en annan server har sparat. Versionen är från varvets början, före klockans egna händelser.
+    vidObservation({ bordId, version, presentationVer }) {
+      const tickad = tickade.delete(bordId);
+      sagTill(() => {
+        bordskanal.observerat({ bordId, version, presentationVer });
+        if (tickad) bordskanal.sparat(bordId);
+      });
+    },
+    vidFel({ kod, bordId, fel }) {
+      logga({ slag: 'korning_fel', kod, bordId, orsak: felkod(fel) });
+    },
+  }, del.korningsdelar);
+
+  // Kanalen ----------------------------------------------------------------------------------------------------------------
+
+  const bordskanal = del.skapaBordskanal({
+    klocka, logga,
+    galler: (bindning, avbryt) => lasning(avbryt, () => del.gallerFortfarande(pool, bindning, typ.slag)),
+    las: ({ bordId, aktor: { kontoId: spelareId } }, avbryt) => lasning(avbryt, async () => {
+      const [ratt, presentation] = await Promise.all([
+        folj(() => korning.lage(bordId, spelareId)), folj(() => korning.presentation(bordId)),
+      ]);
+      return { lage: typ.synligtLage(ratt, { bordId, spelareId }), presentation: typ.synligPresentation(presentation, bordId) };
+    }),
+    narvarande: ({ bordId, aktor }) => lasning(livet.signal, () => korning.narvarande(bordId, aktor.kontoId)),
+  }, del.tider);
+
+  const anslutning = del.skapaAnslutning({
+    kanal, klocka, logga,
+    prova: (aktor, bordId, avbryt) => lasning(avbryt, async () => {
+      kravOppet();
+      return del.provaBindning(pool, aktor, bordId, typ.slag);
+    }),
+    koppla(ws, bindning, anslutningId) {
+      bordskanal.anslut(ws, bindning, anslutningId);
+      // När alla bord vilar och ingen lyssnar går varven glest.
+      korning.vack();
+    },
+  }, del.tak);
+
+  // Antagningen och hälsan --------------------------------------------------------------------------------------------------
+
+  function klar(): boolean {
+    const { lage: korningens, failed } = korning.halsa();
+    return lage === 'igang' && korningens === 'running' && !failed;
+  }
+  /** Stängd före start, under stopp, och när klockan har fallit tills ett varv har lyckats. Då är inget gjort. */
+  function kravOppet(): void {
+    if (!klar()) throw new BordskorningsFel('inte_igang');
+  }
+
+  async function kommando(aktor: SpelarAktor, bordId: string, kropp: unknown, avbryt: AbortSignal): Promise<Kommandosvar> {
+    kravOppet();
+    const indata = typ.tolkaKommando(bordId, kropp);
+    const { op } = indata;
+    const { kontoId: spelareId } = aktor;
+    const steg = { sparat: false };
+    let bevis: Kommandobevis | null = null;
+    let ratt: Awaited<ReturnType<Bordskorning['kommando']>> | null = null;
+    const borjan = performance.now();
+    try {
+      const bindning = await del.provaBindning(pool, aktor, bordId, typ.slag);
+      avbryt.throwIfAborted();
+      const provad = performance.now();
+      const authority: Kommandobevis = { bindning, slag: typ.slag, avbryt, lasta: [], nekad: null };
+      bevis = authority;
+      ratt = await kommandot.run(steg, () => korning.kommando({ spelareId, authority }, indata));
+      const svar = typ.synligtSvar(ratt, { bordId, spelareId });
+      if (!svar.replay) sagTillOm(op, bordId, bevis.lasta, ratt.result, svar.snapshot.presentationVer);
+      logga({
+        slag: 'kommando', op, provaMs: Math.round(provad - borjan), transaktionMs: Math.round(performance.now() - provad),
+        omforsok: svar.replay,
+      });
+      return svar;
+    } catch (fel) {
+      if (steg.sparat) {
+        // Den som skickade får inget svar, men de andra ska se det som är sparat. Körningen såg bara felet och väcktes inte.
+        if (!ratt?.replay) {
+          korning.vack();
+          sagTillOm(op, bordId, bevis?.lasta ?? [], ratt?.result);
+        }
+        logga({ slag: 'kommando_fel', op, kod: felkod(fel), status: 503, efterCommit: true });
+        throw new SakertFel('bordet_otillgangligt', 503, { orsak: fel });
+      }
+      // Koordinatorn säger bara AUTHORITY_REJECTED. Skälet är detsamma som vid den första prövningen.
+      const nej = bevis?.nekad ?? fel;
+      const kod = felkod(nej);
+      const status = nej instanceof TilltradeFel ? nej.status : Object.hasOwn(typ.felkoder, kod) ? typ.felkoder[kod as Felkod] : 503;
+      // Ett nej till spelaren loggas inte: då hade många nej kunnat tränga undan raderna om serverns egna fel.
+      if (status >= 500 && !avbryt.aborted) logga({ slag: 'kommando_fel', op, kod, status, efterCommit: false });
+      throw nej;
+    }
+  }
+
+  /** Bara utfallet av prövningen och skornas rader. Kedjan, som bär alla bord, lämnar aldrig servern. */
+  async function skobevis(bordId: string, skoId: string | null): Promise<Skobevissvar | null> {
+    if (lage !== 'igang') throw new BordskorningsFel('inte_igang');
+    const underlag = await del.lasSkounderlag(pool, bordId, skoId ?? undefined);
+    if (!underlag) return null;
+    return {
+      skor: underlag.skor.map(({ shoeId, commitment, openedAt, closedAt }) => ({ skoId: shoeId, commitment, oppnad: openedAt, stangd: closedAt })),
+      vald: underlag.vald ? typ.provaSkobevis(underlag, bordId) : null,
+    };
+  }
+
+  // Livslängden ------------------------------------------------------------------------------------------------------------
+
+  /** En gång. Faller starten, eller stängs tjänsten under tiden, är den stängd för gott. */
+  function starta(): Promise<void> {
+    if (startar && lage !== 'stangd') return startar;
+    if (lage !== 'ny') return Promise.reject(new Error('Tjänsten startar bara en gång.'));
+    lage = 'startar';
+    startar = (async () => {
+      try {
+        await korning.starta();
+        if (lage !== 'startar') throw new Error('Tjänsten stängdes under starten.');
+        lage = 'igang';
+      } catch (fel) {
+        // Ett fel i stängningen får inte dölja varför starten föll.
+        await stang().catch(() => {});
+        throw fel;
+      }
+    })();
+    return startar;
+  }
+
+  /**
+   * Antagningen stängs och anslutningarna får 1012 innan anropet är tillbaka. Sedan väntas kommandona och läsningarna in, och
+   * sist stannar klockan. Ett påbörjat kommando går klart. Ett fel i en del hindrar inte de andra.
+   */
+  function stang(): Promise<void> {
+    if (stangs) return stangs;
+    lage = 'stangd';
+    livet.abort(new DOMException('Tjänsten stängs.', 'AbortError'));
+    const delarna = [
+      async () => bordskanal.stang(),
+      async () => anslutning.stang(),
+      async () => {
+        while (pagar.size > 0) await Promise.all(pagar);
+        await korning.stoppa();
+      },
+    ];
+    stangs = Promise.allSettled(delarna.map((stangDelen) => stangDelen())).then((utfall) => {
+      const fel = utfall.flatMap((ett) => (ett.status === 'rejected' ? [ett.reason as unknown] : []));
+      if (fel.length > 0) throw new AggregateError(fel, 'Tjänsten stängdes med fel.');
+    });
+    return stangs;
+  }
+
+  return Object.freeze({
+    kanal, starta, stang,
+    halsa: () => Object.freeze({ lever: lage !== 'stangd', klar: klar(), commit, coreSha: karnsumma }),
+    uppgradera: (...arg: Parameters<Kanaltjanst['uppgradera']>) => anslutning.uppgradera(...arg),
+    kommando: (...arg: Parameters<Kanaltjanst['kommando']>) => folj(() => kommando(...arg)),
+    skobevis: (...arg: Parameters<Kanaltjanst['skobevis']>) => folj(() => skobevis(...arg)),
+  });
+}

@@ -1,0 +1,55 @@
+{
+  "filer": [
+    "spel/blackjack/kontrakt/lage.ts: synligtLage, och läsaren som alla urval delar",
+    "spel/blackjack/kontrakt/handelser.ts: synligPresentation. Dubbletten är borta: summan och blackjack läses ur hand.ts, som är orörd",
+    "spel/blackjack/kontrakt/kommandon.ts: tolkaKommando och synligtSvar, och kravet på omförsök med samma commandId",
+    "spel/blackjack/kontrakt/skoredovisning.ts: tolkaSkoredovisning och tolkaSkobevissvar",
+    "spel/blackjack/prov/lage.test.ts: ny, 20 prov",
+    "spel/blackjack/prov/kommandon.test.ts: ny, 17 prov",
+    "spel/blackjack/LAS-MIG.md: tabellen, avsnittet Det som lämnar servern och kravet på omförsök"
+  ],
+  "prov": {
+    "gamla_fall": 16,
+    "nya_fall": 21,
+    "grona": 37,
+    "roda": [
+      "Inget i delens egna filer",
+      "spel/blackjack/prov/lasning-databas.test.ts, 'den aktuella versionen läses direkt på poolen': läsningen ger ownTableDesignId, som provet inte väntar sig. Inte delens fil. Provet är redan rättat på main i e87958801, som inte finns i den här grenen"
+    ],
+    "kommandon": [
+      "npm run typer, npm run lint, npm run granser, npm run form: kod 0 vid sista körningen",
+      "npm run typer och npm run lint var röda tidigare, medan en annan del skrev i tjanster/spelserver/kanal/bordskanal.ts. En lint till föll under arbetet, och dess utskrift sparades inte. spel/blackjack gav inga fynd för sig",
+      "node verktyg/repo.ts: kod 0, innan kvittot skrevs och med de nya filerna utanför Git",
+      "node verktyg/prov.ts spel/blackjack: kod 1. 616 av 617 gröna, 0 överhoppade, 139 s. Den röda står ovan. Efter den ändrades bara en mening i LAS-MIG.md",
+      "node --test för lage, kommandon och handelser: 57 av 57 gröna",
+      "Inte kört: npm run kontroll och npm run bygg"
+    ],
+    "mutationer": "58 ändringar i en tillfällig kopia, en i taget: 58 fällda av lage.test.ts och kommandon.test.ts, 0 överlevde. De rör det dolda resultatet, dealerns kort, serial, fel bord och spelare, settle och ater, exakta fält, egen kod i ett fält, uuid, marker, svarets fält, felkodernas två listor och skobeviset. Efteråt ändrades en kommentar i handelser.ts, och ett prov med 20 slumpade rundor lades till. Det provet är inte mutationsprövat för sig. Kopian är borttagen",
+    "gamla_fall_var": [
+      "shared-room-command-contract: 12 fall, rad 28, 38, 50, 59, 68, 78, 87, 98, 111, 119, 141 och 150, i kommandon.test.ts",
+      "shared-room-channel: 3 fall, rad 196, 359 och 571, i lage.test.ts",
+      "shared-table-client-snapshot: 1 fall, rad 257, i lage.test.ts"
+    ]
+  },
+  "struket": [
+    { "vad": "Inget helt fall", "varfor": "Alla 16 är flyttade" },
+    { "vad": "Delarna om rått ljud, tal och repliker i shared-room-channel rad 196", "varfor": "De fälten finns inte i det nya läget. Provet att inget utanför listan följer med täcker dem" },
+    { "vad": "Kvittots egen valuta i shared-room-channel rad 571", "varfor": "lastSettlement har ingen valuta längre. En spelare har bara en, och den prövas i me" },
+    { "vad": "Databasvarianten av shared-table-client-snapshot rad 257", "varfor": "Fallet körs mot minneslagret. Läsningen ur databasen prövas i lasning-databas.test.ts" }
+  ],
+  "avvikelser": [
+    "Planen 3.2 säger att klienten läser round.hands[].result när phase är settled. Det går inte: efter round.settle är round null i koordinatorns läge. Spelaren ser då bara me.lastSettlement med insats och ater. Urvalet släpper igenom handens resultat om rundan en dag följer med, och det är prövat",
+    "Belopp är hela ören. Det gamla fallet godtog chip 0,5, och det nekas nu",
+    "commandId och roomId är uuid. Förut var de text på högst 100 och 128 tecken",
+    "handNr krävs på varje hand. Ett spel får ha påfyllningen 0",
+    "Finns dealerns dolda kort i läget innan rundan är avgjord nekas hela läget, i stället för att kortet tas bort. Ett sådant läge är ett fel i servern",
+    "lasare och FLEST_HANDER exporteras ur kontrakt/lage.ts, fast de bara är till för kontraktets egna filer. Delen fick inte skapa en fil till"
+  ],
+  "till_ledaren": [
+    "Före första handen: spelaren får i dag inget utfall per hand, inget utfall för sidoinsatserna och inte dealerns slutliga hand ur läget, bara summan i me.lastSettlement. Presentationen bär dealerns vända kort och extrakort, men inget resultat. settlementLine får alltid null efter avräkningen. Förslag: koordinatorn lägger hander i lastSettlement (de sparas redan i bordets tillstånd) och dealerns kort, och Bordslage och urvalet får samma fält. Det rör spelbord/, som delen inte fick ändra",
+    "Ta in e87958801 från main före hopsättningen. Då försvinner det röda provet i lasning-databas.test.ts",
+    "Flytta lasare och FLEST_HANDER till en egen fil i kontrakt/ som inte står i exports, när någon ändå ändrar i package.json",
+    "shoe.dealt, shoe.remaining och antalet händelser i presentationen säger hur många kort dealern drog innan pengarna är bokförda. Planens tabell döljer det inte, så det syns",
+    "Klienten i steg 8 måste följa kravet i LAS-MIG.md: samma commandId och samma innehåll efter 503 eller uteblivet svar, och nästa kommando väntar"
+  ]
+}

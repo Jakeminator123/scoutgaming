@@ -1,0 +1,37 @@
+{
+  "atgardade": [
+    {
+      "id": "beteende:beteende-1-tak-nekade",
+      "hur": "Stämmer. Taken räknar nu bara de anslutningar som är inkopplade vid ett bord och fortfarande öppna. En nekad tar aldrig en plats, och en som stängs lämnar sin genast, också när motparten inte svarar på stängningen. Ping och stopp gäller som förut allt som har fått 101. Prov: «bara den som är inne tar en plats» med oppna 1, tre nekade som inte svarar, en giltig som kommer in, och en stängd som lämnar plats innan förbindelsen är bruten"
+    },
+    {
+      "id": "granser:nekade-tar-plats",
+      "hur": "Samma fel och samma rättning som beteende-1-tak-nekade"
+    },
+    {
+      "id": "granser:en-spelare-tar-alla-platser",
+      "hur": "Stämmer. Nytt tak perKonto, 8 öppna anslutningar för samma konto. Över taket stängs kontots äldsta med 1013 fullt och orsaken for_manga_fran_kontot, och den nya släpps in. Förslaget var att stänga den nya. Då hade en spelare med dåligt nät kunnat bli utelåst från sin egen hand: en förbindelse som dör utan att stängas tar sin plats tills realtidskanalen bryter den efter högst 590 sekunder. Taket för hela servern prövas efteråt, så ett konto vid sitt eget tak byter bara ut sin egen anslutning, aldrig någon annans. Prov: ett konto ansluter 128 gånger och har de åtta nyaste kvar, och ett annat konto kommer in; en full server; och en riktig anslutning genom bordskanalen som får 1013 och släpper bordet. Provet av de förvalda taken fyller nu de 128 platserna med sexton konton"
+    },
+    {
+      "id": "beteende:beteende-5-fonster-och-version",
+      "hur": "Stämmer. Har läget och presentationen samma version men olika fönster eller spelversion är det ett läsfel med orsaken olika_fonster: ett försök till efter 250 ms och sedan 1011, som varje annat läsfel. Den gamla stängde direkt. Koordinatorn byter fönster på två ställen: när bordet öppnas, då ingen presentation finns, och i nyttFonster, som alltid höjer presentationens version. En riktig runda kan därför inte fällas av prövningen. Har presentationen en äldre version väntas den in som förut. Prov: ett fall för fönstret och ett för spelversionen, med ett nytt försök som går bra, två fel i rad och en äldre presentation med ett annat fönster. I fallet från rad 395 får den låtsade presentationen nu lägets eget fönster"
+    }
+  ],
+  "avvisade": [],
+  "till_slutkontrollen": [
+    "tjanster/spelserver/LAS-MIG.md, under Taken, efter raden om öppna anslutningar: «| Öppna anslutningar för samma konto | 8 | Kontots äldsta stängs med 1013, och den nya kommer in |». Under tabellen: «Bara de som är inne räknas, aldrig en nekad eller en som håller på att stängas.»",
+    "tjanster/spelserver/LAS-MIG.md, stängningskoderna, raden för 1013: «Taket för öppna anslutningar, kontots nionde anslutning (den äldsta stängs) eller för mycket som väntar på att skickas». Raden för 1011: lägg till «eller samma version med olika fönster»",
+    "plan.md avsnitt 3.8, efter raden om öppna anslutningar: «| Öppna anslutningar för samma konto | 8, sedan stängs den äldsta med 1013 |»",
+    "Till ledaren: sexton konton med åtta anslutningar var fyller fortfarande de 128 platserna för hela servern. Det är en fråga om storlek och inte ett fel i den här delen. Taket behöver höjas innan många spelar samtidigt",
+    "Till den som bygger klienten: efter 1013 försöker klienten igen med längre och längre väntan. Har en spelare fler än åtta flikar öppna turas de annars om att stänga varandra"
+  ],
+  "prov": {
+    "kommandon": [
+      "node --test för delens tre filer: gröna. Fem nya prov",
+      "node verktyg/prov.ts tjanster/spelserver: 263 av 263 gröna på 64 sekunder, med databasproven och de andra rättarnas filer som de såg ut då",
+      "npm run typer, npm run lint, npm run granser, npm run form och node verktyg/repo.ts: kod 0",
+      "Inte kört: npm run kontroll, npm run bygg och prov/databas/kor.ts direkt"
+    ],
+    "mutationer": "16 ändringar i en kopia, en i taget. Alla föll: nekade räknas, stängande räknas, inget kontotak, taken ett för högt, den nyaste stängs i stället för den äldsta, alla konton räknas ihop, inget totaltak, kopplingen räknas aldrig, förvalet 8 blir 9, stoppet väntar inte in de nekade, ingen fönsterprövning, fönstret eller spelversionen struken, prövningen också vid olika versioner, och fel orsak i loggen"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "fynd": [
+    {
+      "id": "beteende-1-tak-nekade",
+      "allvar": 2,
+      "fil": "tjanster/spelserver/kanal/anslutning.ts",
+      "rad": 147,
+      "vad": "Nekade anslutningar tar plats i taket för öppna anslutningar. Varje uttag som får 101 läggs i mängden på rad 147, innan den nekade stängs på rad 151-154, och taket på rad 155 räknar hela mängden. En nekad eller redan stängd anslutning ligger kvar tills motparten har svarat på stängningen, högst nadMs = 1 000 ms. Inloggade spelare som saknar rätt till bordet, eller många som ansluter om samtidigt, kan därför stänga ute en giltig spelare med 1013 fullt. I den gamla koden räknades bara de anslutningar som var kopplade till ett bord, och en stängd räknades bort direkt. Skillnaden står varken i planen eller i kvittot.",
+      "bevis": "Kört mot skapaAnslutning med de vanliga taken och provens låtsade uttag: 128 inloggade som nekas med spelet_stangt och inte svarar på stängningen, sedan en giltig. Utskrift: «nekade: 128 första: [8, 1008, 'spelet_stangt'] kopplade: 0 giltig spelare: [8, 1013, 'fullt']». Efter nåden kom nästa giltiga in. Samma sak med oppna: 1 och en enda nekad. Gammalt: services/game/shared-room/shared-room-channel.mjs:240 (connections.size >= maxConnections, där bara kopplade ingår) och cleanup, som tar bort anslutningen direkt.",
+      "forslag": "Räkna bara de kopplade i taket, till exempel med en egen mängd som fylls efter prövningen och töms när servern stänger. Behåll den nuvarande mängden för ping och stopp. Prov i anslutning.test.ts: oppna: 1, en nekad som inte svarar på stängningen, sedan en giltig som ska bli kopplad."
+    },
+    {
+      "id": "beteende-2-coresha-tyst",
+      "allvar": 2,
+      "fil": "tjanster/spelserver/karnsumma.ts",
+      "rad": 32,
+      "vad": "En felväg har blivit tyst. När kärnans filer inte går att läsa lämnar raknaKarnsumma null utan orsak, och start.ts:107 skickar värdet vidare utan loggrad. Den gamla starten skrev core_sha_unavailable med orsaken. Saknas en källmapp i avbilden startar servern med coreSha: null, och ingen rad säger varför. Provet är också försvagat: det gamla krävde loggraden, det nya kräver bara null. Kvittot nämner att mapparna måste finnas i avbilden, men inte att raden är struken.",
+      "bevis": "Nytt: karnsumma.ts:32-34 «catch { return null; }», start.ts:107 «karnsumma: raknaKarnsumma()», prov/version.test.ts:93, 130 och 132 jämför bara med null. Gammalt: ops/cloud/start.mjs:14-17 skriver {event:'core_sha_unavailable', reason}, och ops/cloud/test/version.test.mjs:80 kräver raden.",
+      "forslag": "Låt starten skriva en rad i loggen när summan saknas, med en kod för orsaken och utan sökväg. Prov: en rot där en mapp saknas ger null och exakt en loggrad."
+    },
+    {
+      "id": "beteende-3-coresha-omfang",
+      "allvar": 2,
+      "fil": "tjanster/spelserver/karnsumma.ts",
+      "rad": 7,
+      "vad": "coreSha täcker inte längre transaktionslagret. Den gamla summan tog med filen som öppnar, sparar och rullar tillbaka spelets transaktioner. Den har flyttat till grund/databas, som inte står i KARNMAPPAR. Kärnan importerar också grund/publicering, som läser den frysta spelversionen med gränser och tider, och den saknas också. En ändring i hur pengar och runda sparas ger därför samma coreSha, fast filen säger att summan gäller «filerna som avgör spelet». Provet räknar upp samma sex mappar och låser luckan. Avvikelsen står inte i kvittot.",
+      "bevis": "Kört: karnfiler() ger 57 filer, varav 0 under grund/databas och grund/publicering. grep -rhoE \"from '(@scout/[^']+)'\" över kärnans mappar ger 18 importer av @scout/grund-databas och 4 av @scout/grund-publicering (grund/spelbord/las.ts:4 läser spelversionen). Gammalt: services/game/games/core-boundary.json, shared, har packages/storage/server/postgres-transaction-context.mjs.",
+      "forslag": "Lägg grund/databas och grund/publicering i KARNMAPPAR och i provets lista. Lägg gärna till ett prov som kräver att varje @scout-paket som kärnan importerar också räknas. Ska de inte räknas: skriv varför i LAS-MIG.md."
+    },
+    {
+      "id": "beteende-4-status-under-las",
+      "allvar": 2,
+      "fil": "nystart/etapp-4/steg-7-spelservern/del-tjansten.json",
+      "rad": 48,
+      "vad": "Kvittot stryker tio fall ur postgres-shared-command med skälet «Studions lås och urval». Det stämmer för sex. De fyra andra prövar behörighet: en indragen session som försöker få ut sitt gamla kvitto, och tre fall där rätten dras in medan kommandot väntar på raden (lösenordet, kopplingen till bolaget och spelarens status). Lösenord, session och bolag har nya prov på andra ställen, men inget nytt prov spärrar spelaren medan kommandot väntar på hans rad. Det enda provet med blocked spärrar honom innan kommandot börjar. Koden ser rätt ut vid läsning, för provaKommandot läser om spelaren efter låsen, men tas omläsningen av status bort fäller inget prov det.",
+      "bevis": "Gammalt: test/blackjack/postgres-shared-command.mjs:262 (retired-bo-handoff) och 275-310 (for revoke of credential, link, status: «revocation-while-command-waits-rejects-before-receipt»). Nytt: grep efter blocked i tjanster/spelserver/prov ger bara tilltrade.test.ts:261. Proven som väntar på ett lås gäller bolagets stängning och sessionen (kommando-databas.test.ts och tilltrade.test.ts).",
+      "forslag": "Rätta skälet i kvittot. Lägg till ett fall i kommando-databas.test.ts: en öppen transaktion sätter play.players.status till blocked, kommandot väntar enligt vantarPaLas, transaktionen sparas, och kommandot ska nekas med spelaren_stangd utan kvitto och utan ändrat saldo."
+    },
+    {
+      "id": "beteende-5-fonster-och-version",
+      "allvar": 1,
+      "fil": "tjanster/spelserver/kanal/bordskanal.ts",
+      "rad": 186,
+      "vad": "En kontroll är borta. Den gamla kanalen vägrade ett par där presentationen hade samma nummer som läget men gällde ett annat fönster eller en annan spelversion, och stängde med 1011. Den nya jämför bara numret, så paret skickas till spelaren. Koordinatorn skriver en ny presentation för varje nytt fönster, så felet kan bara uppstå genom ett annat fel. Det är alltså ett tappat skyddsnät och inte ett fel som syns i dag. Utfall och saldo påverkas inte. Strykningen står inte i kvittot.",
+      "bevis": "Kört mot skapaBordskanal: läge med fönster B och spelversion 2, presentation med fönster A och spelversion 1, båda nummer 1. Utskrift: «ramar 1 {s:[fonster-B,2], p:[fonster-A,1]}». Gammalt: services/game/shared-room/shared-room-channel.mjs:138. Varken det gamla eller det nya provet hade fallet med samma nummer.",
+      "forslag": "Jämför också windowId och configVersion när numren är lika, och behandla en skillnad som ett läsfel (1011). Prov i bordskanal.test.ts: samma nummer och ett annat fönster ger ingen ram. Eller skriv i kvittot att kontrollen är struken och varför."
+    },
+    {
+      "id": "beteende-6-klockan-har-fallit",
+      "allvar": 1,
+      "fil": "tjanster/spelserver/kanal/tjanst.ts",
+      "rad": 106,
+      "vad": "När bordens klocka har fallit står öppna anslutningar kvar. lasning() prövar bara stoppet och avbrottet, inte klar(). Nya kommandon och handslag nekas, men den som redan är inne får fortsatt läsa bordet och räknas som närvarande vid ett bord där tiden står still. Den gamla tjänsten prövade detta före och efter varje läsning, och anslutningen stängdes med 1011. Kvittot säger «som i den gamla tjänsten», men det gäller bara kommandon och handslag. Det kan vara ett bättre val vid ett kort databasfel, men det är inte beslutat eller beskrivet.",
+      "bevis": "Kört mot skapaKanaltjanst med korning.halsa().failed = true: «klar false», «handslag nej inte_igang», men portarna galler, las och narvarande svarade som vanligt. Gammalt: services/game/shared-room/shared-room-service.mjs, read(), med requireReady() på rad 210 och 212.",
+      "forslag": "Bestäm vilket som gäller. Ska de stå kvar: skriv det i LAS-MIG.md och i kvittot, och lägg ett prov som visar det. Annars: pröva klar() i lasning() för las, galler och narvarande, med ett prov där failed ger 1011."
+    }
+  ]
+}

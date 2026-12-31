@@ -1,0 +1,40 @@
+{
+  "fynd": [
+    {
+      "id": "en-spelare-tar-alla-platser",
+      "allvar": 3,
+      "fil": "tjanster/spelserver/kanal/anslutning.ts",
+      "rad": 155,
+      "vad": "Taket på 128 öppna anslutningar gäller hela servern, och inget tak gäller per konto. En enda inloggad spelare kan öppna 128 anslutningar till sitt eget bord. Sedan får alla andra spelare, hos alla bolag, 1013 fullt. Realtidskanalen kopplar ner varje anslutning efter 590 sekunder, så också den som sitter mitt i en hand tappar sin plats inom tio minuter och ser inte bordet när handen avgörs på tid. Saldot blir rätt, men spelaren kan inte spela sin hand. Den gamla kanalen hade samma tak och samma lucka.",
+      "bevis": "Ett tillfälligt program körde skapaAnslutning med förvalda tak på en riktig lokal server och två inloggade konton. Utskrift: 'spelare a, 128 försök: öppen x128', sedan 'spelare b: 1013 fullt | kopplade a/b: 128 0'. Rad 155 jämför bara anslutningar.size med taket. Varken provaBindning i kanal/tilltrade.ts, kanal/tjanst.ts eller tjanster/realtidskanal räknar anslutningar per konto. Provet i prov/anslutning.test.ts rad 375-378 fyller själv alla 128 platser med samma session.",
+      "forslag": "Räkna de öppna anslutningarna per bindning.aktor.kontoId i ta101 och stäng den som går över ett litet tak, till exempel 8, med 1013 fullt. Prov: ett konto försöker 128 gånger, och ett annat konto kommer ändå in. Skriv taket i LAS-MIG.md."
+    },
+    {
+      "id": "okant-fel-skrivs-med-sin-text",
+      "allvar": 2,
+      "fil": "tjanster/spelserver/start.ts",
+      "rad": 140,
+      "vad": "Ett fel som ingen fångar skrivs till stderr med startorsak(fel). Saknar felet code skrivs de första 200 tecknen av dess text, och bara adresser med :// maskas. En spelares id, ett belopp eller en kaka i texten når då loggen. LAS-MIG.md rad 46 och kvittot del-processen säger att bara felets kod skrivs. Ingen väg i dagens kod som ger ett sådant fel är hittad, så det är skyddet som brister och inte en känd läcka.",
+      "bevis": "startorsak(new Error('Spelaren <uuid> har 12500 kvar, __Host-spelare=<64 tecken>')) gav hela texten tillbaka, oförändrad. startkontroll.ts rad 115-117: koden används bara när code finns, annars returneras texten. Provet i prov/avstangning.test.ts rad 88-94 kör bara ett fel som har code 23505, så det ser inte skillnaden.",
+      "forslag": "Skriv bara code, kod eller felets name i uncaughtException, som felkod() i kanal/tjanst.ts redan gör, och okant annars. startorsak kan vara kvar för en nekad start. Prov: låt processen falla på ett fel utan code med ett påhittat id i texten, och kräv att id:t inte skrivs."
+    },
+    {
+      "id": "dorren-slapper-in-andra-rutter",
+      "allvar": 1,
+      "fil": "tjanster/spelserver/server.ts",
+      "rad": 43,
+      "vad": "Paketets enda dörr är skapaSpelserver, och dess andra argument byter ut rutterna och hela kanaltjänsten. Den som når dörren kan alltså starta en spelserver där kommandot inte är skyddad(). Bara prov använder argumentet i dag, men inget hindrar en annan användning: provet i kanalens-granser.test.ts läser bara rutter.ts. Signaturen i dorrar.md 2.13 och i planen 3.3 har inget andra argument.",
+      "bevis": "prov/ingress.test.ts rad 40-51 importerar @scout/tjanster-spelserver genom dörren och byter kommandot mot oppen(...). Ett signerat anrop utan session får 200. server.ts rad 47 och 52 använder delar.skapaKanaltjanst och delar.rutter före de riktiga. dorrar.md rad 1144-1147 visar ett argument.",
+      "forslag": "Lägg funktionen med delar i en inre fil som proven importerar relativt, och låt dörren släppa ut en skapaSpelserver med bara beroenden. Regeln om createServer i kanalens-granser.test.ts pekar då på den inre filen. Annars: skriv argumentet i dorrar.md och låt ett prov kräva att bara prov anger det."
+    },
+    {
+      "id": "nekade-tar-plats",
+      "allvar": 1,
+      "fil": "tjanster/spelserver/kanal/anslutning.ts",
+      "rad": 147,
+      "vad": "En inloggad spelare som nekas bordet får 101 och sedan 1008, och räknas under tiden i samma tak som de som är inne. Svarar motparten inte på stängningen håller den platsen i en sekund. Många nekade försök samtidigt ger då 1013 till en spelare som har rätt till bordet, fast ingen är inne. Den gamla kanalen räknade inte de nekade. Realtidskanalen svarar direkt på en stängning, så tiden är normalt mycket kortare än en sekund.",
+      "bevis": "Samma tillfälliga program, med spelare a nekad och tyst efter 101: 128 försök, sedan 'spelare b: 1013 fullt | kopplade a/b: 0 0'. Rad 147 lägger till anslutningen före prövningen av 'skal' på rad 151, och rad 155 räknar alla. I den gamla shared-room-channel.mjs rad 240 räknades bara connections, och nekade låg i en egen mängd i shared-room-upgrade.mjs.",
+      "forslag": "Räkna bara anslutningar med en bindning mot taket oppna, och låt de nekade ligga i en egen mängd som stang() också väntar in. Prov: fyll med nekade som inte svarar, och kräv att en spelare med tillträde kommer in."
+    }
+  ]
+}
