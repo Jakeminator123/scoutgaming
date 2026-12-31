@@ -317,14 +317,14 @@ Molnet, 31 december, efter ägarens ja: en ny databas (PostgreSQL 18, Frankfurt)
 
 Produktkraven ovan kom medan körfilen gick. Tre djupläsare (Opus, hög) startades därför vid sidan av och skriver `krav-*.md` i samma mapp: kedjan för dealrar i games, den grå studion i casino, och roller, publicering och ekonomi i scoutgaming.
 
-Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
+Resultat, räknat med skript mot `09a3002b`:
 
 | | IN | RADERA | OSAKER |
 |---|---:|---:|---:|
 | Läsarnas domar | 556 | 647 | 1 561 |
 | Efter motgranskning | 590 | 978 | 1 196 |
 
-- Alla 2 764 filer har exakt en dom. Domen per fil står i [inventering/domar.json](inventering/domar.json), som är facit.
+- Alla 2 764 filer har exakt en dom. Domen per fil finns i historiken och är facit.
 - Granskarna läste 250 stickprov. 78 av dem (31 %) höll inte, och 160 ändringsposter ändrade domen på 496 filer (18 %). Stickproven var riktade mot det som såg osäkert ut, men domar som ingen granskat ska läsas med det i minnet.
 - IN betyder att beteendet ska överleva, inte att filen flyttas som den är. Av 219 IN-filer med kod och importer, prov borträknade, importerar 102 något som inte är IN.
 - Cirka 700 av de osäkra är redan avgjorda av Jakobs beslut på kvällen den 29 december (skattning). Resten hänger mest på ett val: egna spelversioner i databasen i stället för dagens frysta paket.
@@ -335,9 +335,9 @@ Resultat, räknat av [sammanstall.mjs](sammanstall.mjs) mot `09a3002b`:
 
 **2. Målbild.** Körfilen startar tre arkitekter som ritar var sitt mappträd ur olika utgångspunkter (produkten, driften, gränserna), fem läsare som skriver underlag (datamodell, TypeScript och CI, studions format, skyddsnät, frysning) och tre domare som poängsätter förslagen. Allt skrivs till `nystart/malbild/`. Ledaren väger sedan ihop det till `nystart/MALBILD.md`: trädet, gränsreglerna, kontrakten, datamodellen, kedjan, skyddsnätet, frysningen, flyttordningen och besluten. Därefter får varje osäker fil sin slutdom och varje IN-fil sin nya plats. Jakob får trädet och reglerna att säga ja eller nej till.
 
-Etapp 2b, slutdomarna: [importkoll.mjs](importkoll.mjs) räknar vem som importerar vem och skriver läget per område till `nystart/slutdomar/lage/`. Körfilen startar sedan en agent per område, som ger varje osäker fil domen IN eller RADERA och säger hur varje IN-fil tas om hand (flytta, bind om eller skriv om), och en motläsare per område som försöker fälla domarna. Resultatet skrivs till `nystart/slutdomar/`.
+Etapp 2b, slutdomarna: `importkoll.mjs` räknar vem som importerar vem och skriver läget per område till `nystart/slutdomar/lage/`. Körfilen startar sedan en agent per område, som ger varje osäker fil domen IN eller RADERA och säger hur varje IN-fil tas om hand (flytta, bind om eller skriv om), och en motläsare per område som försöker fälla domarna. Resultatet skrivs till `nystart/slutdomar/`.
 
-Slutdomarna, räknade av [sammanstall.mjs](sammanstall.mjs):
+Slutdomarna, räknade med skript:
 
 | | IN | RADERA | OSAKER |
 |---|---:|---:|---:|
@@ -346,8 +346,8 @@ Slutdomarna, räknade av [sammanstall.mjs](sammanstall.mjs):
 
 - Av de 500 som går in flyttas 84 nästan ordagrant, 263 binds om och 153 skrivs på nytt med den gamla filen som facit. 144 av de 500 är provfiler och 16 är fixturer till proven.
 - 1 179 osäkra filer fick RADERA och 17 fick IN. 112 filer som stod som IN fick RADERA, de flesta för att deras uppgift hör till film, tal, solobordet eller paketkedjan. 5 gick från RADERA till IN.
-- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA ([slutdomar/ledaren.json](slutdomar/ledaren.json)): de signerade kommandona från Admin till motorn ersätts av databasfunktioner. Ledaren bytte också sätt på 1 fil från flytta till bind om: revisionskedjan läser skons regler, som hör till spelet och inte till grunden.
-- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om. De 57 står i [slutdomar/krockar.json](slutdomar/krockar.json) och löses när filen tas in.
+- Motläsarna ändrade domen på 15 filer. Ledaren ändrade 3 till RADERA: de signerade kommandona från Admin till motorn ersätts av databasfunktioner. Ledaren bytte också sätt på 1 fil från flytta till bind om: revisionskedjan läser skons regler, som hör till spelet och inte till grunden.
+- Importkontrollen efter slutdomarna: ingen fil med sättet flytta importerar en fil som raderas. 189 filer som ska in gör det (120 binds om, 69 skrivs om), i 667 importer mot 315 filer som raderas. 274 relativa importer gick inte att följa med maskin: 217 står i filer som raderas, 55 i filer som binds om och 2 i filer som skrivs om. De 57 löses när filen tas in.
 - Lägesfilerna i `slutdomar/lage/` skrivs om varje gång importkontrollen körs. De visar därför läget efter slutdomarna, inte det läge som agenterna läste.
 
 Etapp 2c, målbilden: ett eget arbetsflöde skrev [MALBILD.md](MALBILD.md). En skribent fick förslagen, underlagen, domarna och ledarens avgöranden, en läsare tog fram vad som ändrats i games ([malbild/games-delta.md](malbild/games-delta.md)), och fyra kritiker prövade utkastet mot koden, mot Jakobs beslut, mot byggbarheten och mot underlagen (`malbild/kritik-*.md`). De lämnade 75 fynd, och 126 prövade påståenden höll. Skribenten förde in nästan alla, avvisade sex delar med skäl och lämnade femton punkter till ledaren, bland dem personnamnen, som ledaren rättade. Ledaren förde sedan in Jakobs tre sista besked, de slutliga antalen och svaren på granskarens tre punkter.
@@ -359,10 +359,10 @@ En fristående granskning av etapp 2 (Opus, hög) lämnade 15 fynd: 4 fel, 6 luc
 
 Etapp 2d, raderingskontrollen och flyttlistan, kom ur de fynden:
 
-- [sparkoll.mjs](sparkoll.mjs) räknar hur varje raderingsdom har prövats och skriver [slutdomar/spar.json](slutdomar/spar.json). Före etapp 2d var 780 av 2 264 prövade var för sig, och 1 484 vilade bara på ett gruppbeslut.
-- Körfilen delade de 1 484 i 26 omgångar ([slutdomar/omgangar.json](slutdomar/omgangar.json)), och en agent per omgång öppnade varje fil. 22 raderingar fälldes. Två domare avgjorde dem: ingen fil ska in, 2 raderingar håller som de är, och 20 filer bar ett krav som inte fanns någon annanstans.
-- De 20 kraven står i [slutdomar/KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas. Det som agenterna såg men som inte är krav står i [slutdomar/raderingskoll/IAKTTAGELSER.md](slutdomar/raderingskoll/IAKTTAGELSER.md).
-- Tolv agenter skrev flyttlistan: ny plats, etapp och steg för var och en av de 500 filerna ([flyttlista/LISTA.md](flyttlista/LISTA.md)). [flyttkoll.mjs](flyttkoll.mjs) kontrollerar att varje fil står exakt en gång, att platsen finns i trädet, att läsriktningen följer reglerna och att ingen fil tas in före det den läser.
+- `sparkoll.mjs` räknar hur varje raderingsdom har prövats. Före etapp 2d var 780 av 2 264 prövade var för sig, och 1 484 vilade bara på ett gruppbeslut.
+- Körfilen delade de 1 484 i 26 omgångar, och en agent per omgång öppnade varje fil. 22 raderingar fälldes. Två domare avgjorde dem: ingen fil ska in, 2 raderingar håller som de är, och 20 filer bar ett krav som inte fanns någon annanstans.
+- De 20 kraven står i [slutdomar/KRAV.md](slutdomar/KRAV.md), med platsen där provet ska skrivas. Det som agenterna såg men som inte är krav finns i historiken.
+- Tolv agenter skrev flyttlistan: ny plats, etapp och steg för var och en av de 500 filerna ([flyttlista/LISTA.md](flyttlista/LISTA.md)). `flyttkoll.mjs` kontrollerar att varje fil står exakt en gång, att platsen finns i trädet, att läsriktningen följer reglerna och att ingen fil tas in före det den läser.
 - Kontrollen fann 59 importer som går åt fel håll på de nya platserna och 37 där ordningen är fel. Alla står i filer som binds om eller skrivs om, så importen byts när filen tas in. Ingen fil som flyttas oförändrad berörs.
 - Agenternas 212 noter står i [flyttlista/NOTER.md](flyttlista/NOTER.md) och läses av den som tar in uppdragets filer.
 
@@ -436,6 +436,7 @@ Ledarens avgöranden 29 december, natt (etapp 4 och 5 överlappar):
 | Sak | Avgörande |
 |---|---|
 | Planerna för etapp 4 och 5 | Slutversionerna ligger i [etapp-4/](etapp-4/PLAN.md) och [etapp-5/](etapp-5/PLAN-5.md). Paketens dörrar står i [etapp-4/dorrar.md](etapp-4/dorrar.md) och [etapp-5/dorrar-5.md](etapp-5/dorrar-5.md), och de gäller före förplanerna. Varje stegs och leverans kvitton hamnar i samma mappar. |
+| Kvitton och äldre underlag | Kvitton i JSON för klara leveranser är borttagna ur Git, liksom underlaget från etapp 1 till 3 med dess körfiler och räkneskript. Planerna står kvar, och underlaget finns i historiken. |
 | Etapp 5 väntar inte på etapp 4 | Ytorna byggs i led med `korfiler/etapp-5-led.mjs`: leveranser som bygger på varandra går i samma arbetskopia, en commit per leverans. Ledaren pushar varje commit som egen gren och öppnar en PR per commit. Först går det som inte behöver kärnan: 5.0 (beroenden, utseendet med entrén, visningen) och 5.1 (beroenden, `prov/klick`, gränserna, måtten, sedan bordet, figurmodellen, bakningen, dealern och korten). |
 | Etapp 4, ordningen in i `main` | 1, 2, 3, 4 konton, 5 filer, 4 bolag, 5 publicering, 6, 7, 8. Steg 7 går in i flera delar: del 0a, B och C (skelettet, signeringen i `grund/ingress` och realtidskanalen) direkt efter steg 1, eftersom inloggningen i etapp 5 behöver signeringen. Körningen heter `steg-7-a` i kvittomappen. |
 | Ändringar tillbaka i steg 1 och 2 | Förplanen kräver femton ändringar i steg 1 och fyra i steg 2 ([dorrar.md](etapp-4/dorrar.md), avsnitt 6). De förs in med `korfiler/etapp-4-in.mjs` efter hopsättningen och före granskningen, så att granskarna läser det som går in och steg 3, 4 och 5 kan grenas från det. |
