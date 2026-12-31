@@ -48,7 +48,7 @@ export type Handling =
   | 'scene.released' | 'game.followed' | 'clip.withdrawn' | 'clip.removed'
   | 'person.created' | 'person.consented' | 'person.withdrawn' | 'person.erasure_started'
   | 'dealer.received' | 'dealer.approved' | 'purchase.approved' | 'dealer.person_denied' | 'dealer.person_linked'
-  | 'dealer.retired' | 'dealer.removed' | 'take.removed';
+  | 'dealer.retired' | 'dealer.removed' | 'take.removed' | 'dealer.created';
 
 export type Journalpost = {
   nr: number;

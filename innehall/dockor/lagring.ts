@@ -5,10 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { type Las, SakertFel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { text } from '@scout/innehall-bord/kontroll';
+import { renatNamn } from '@scout/innehall-personer/kontroll';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 // Bara typen: baka.ts drar in three.
 import type { Bakrad } from '@scout/innehall-rigg/baka';
-import type { Dealer, Dealerslag } from './format.ts';
+import type { Dealer, Dealerslag, Filmdealer } from './format.ts';
 import { provaDealer } from './kontroll.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -20,7 +21,8 @@ const slugen = (id: string): string => `dealer-${id.slice(-12)}`;
 
 /**
  * Lägger in dealern som ett utkast. Utan id får den ett nytt. Samma id och slag en gång till ger `fanns`, också när studion
- * har bytt namnet. Ett annat slag på samma id ger felet inaktuell, och en brist ger ogiltigt.
+ * har bytt namnet. Ett annat slag på samma id ger felet inaktuell, och en brist ger ogiltigt. En ny dealer med samma namn som en
+ * person ger personens_namn: raderingen av personen når bara de dealrar som är knutna till personen, och den här är ingens.
  */
 export async function skapaDealer(tx: Tx, ny: Dealer & { id?: string }): Promise<{ id: string; utfall: 'ny' | 'fanns' }> {
   const { id = randomUUID(), ...dealer } = ny;
@@ -30,10 +32,30 @@ export async function skapaDealer(tx: Tx, ny: Dealer & { id?: string }): Promise
     'INSERT INTO studio.dealers (id, slug, label, kind) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id',
     [id, slugen(id), dealer.namn, dealer.slag],
   );
-  if (nya.length > 0) return { id, utfall: 'ny' };
+  if (nya.length > 0) {
+    if (await arPersonsNamn(tx, dealer.namn)) throw new SakertFel('personens_namn', 409);
+    return { id, utfall: 'ny' };
+  }
   const { rows } = await tx.query<{ kind: string }>('SELECT kind FROM studio.dealers WHERE id = $1', [id]);
   if (rows[0]?.kind !== dealer.slag) throw new SakertFel('inaktuell', 409);
   return { id, utfall: 'fanns' };
+}
+
+/** Heter en person som inte är raderad så, med stora eller små bokstäver? Jämförs här, för databasens små bokstäver beror på dess språk. */
+async function arPersonsNamn(db: Las, namn: string): Promise<boolean> {
+  const { rows } = await db.query<{ label: string }>("SELECT label FROM studio.persons WHERE status <> 'erased'");
+  const jamfort = (ett: string): string => (renatNamn(ett) ?? ett).toLowerCase();
+  return rows.some(({ label }) => jamfort(label) === jamfort(namn));
+}
+
+/** Filmdealrarna som går att välja, den nyaste först. En som är tagen ur bruk, eller vars person raderas eller är raderad, är inte med. */
+export async function lasFilmdealrar(db: Las): Promise<readonly Filmdealer[]> {
+  const { rows } = await db.query<Filmdealer>(
+    `SELECT d.id, d.label AS namn FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
+    WHERE d.kind = 'film' AND d.status <> 'retired' AND (d.person_id IS NULL OR p.status = 'active')
+    ORDER BY d.created_at DESC, d.id`,
+  );
+  return rows;
 }
 
 // Dockans version och bakningen ----------------------------------------------------------------------------------------
