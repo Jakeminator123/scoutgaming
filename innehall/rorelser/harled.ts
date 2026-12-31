@@ -47,8 +47,10 @@ function skevt({ l }: Spelkort, vridning: number): number {
 export function flyttaKort(kalla: Rorelse, mal: Kortmal, matt: Bordsmatt): Rorelse {
   const landning = inspelad(kalla, true);
   const spar = structuredClone(kalla.spar);
-  const { frames } = spar;
-  const landat = frames[landning]?.card;
+  const { frames, synligt } = spar;
+  // Ett kort som spåret säger inte syns räknas som borta, som i handgrans.ts.
+  const syns = (n: number): boolean => synligt?.[n] !== false;
+  const landat = syns(landning) ? frames[landning]?.card : null;
   if (kalla.kort === null || !landat) throw Error(`${kalla.namn} ger inget kort.`);
   if (kalla.bordsform !== matt.form) throw Error(`${kalla.namn} är gjord för ett bord med en annan form.`);
   const vridet = skevt(landat, mal.lage.vridning);
@@ -73,7 +75,7 @@ export function flyttaKort(kalla: Rorelse, mal: Kortmal, matt: Bordsmatt): Rorel
   const nya = frames.map((ruta, n) => (vikt(n) ? flyttad(ruta, flytt.map((d) => d * vikt(n)) as Tre) : ruta));
 
   const omvag = sokOmvag(
-    nya.slice(0, landning + 1).map(({ card, R }) => ({ kort: card, handled: R.w })),
+    nya.slice(0, landning + 1).map(({ card, R }, n) => ({ kort: syns(n) ? card : null, handled: R.w })),
     { start, skala: mal.lage.skala, egen: mal.plats === null ? null : mal.plats - 1, matt },
   );
   if (!omvag) throw Error(`${mal.namn} går inte att nå utan att kortet går över en insats.`);
@@ -82,12 +84,14 @@ export function flyttaKort(kalla: Rorelse, mal: Kortmal, matt: Bordsmatt): Rorel
   }
 
   // Kortet ligger kvar medan handen går hem, till slutet eller tills nästa kort ur skon tar över. Det kortet är källans.
+  // Ett dolt kort säger inget om när nästa tar över.
   let bytt = false;
   for (let n = landning; n < frames.length; n++) {
     const kort = frames[n]!.card;
     if (!kort) continue;
-    bytt ||= avstand(kort.c, landat.c) > NASTA_KORT;
-    nya[n] = { ...nya[n]!, card: bytt ? kort : { ...kort, c: [...ligger] } };
+    const annat: boolean = bytt || avstand(kort.c, landat.c) > NASTA_KORT;
+    if (syns(n)) bytt = annat;
+    nya[n] = { ...nya[n]!, card: annat ? kort : { ...kort, c: [...ligger] } };
   }
 
   const { id, version, namn, plats, hand, kort } = mal;
