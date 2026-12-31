@@ -45,7 +45,7 @@ async function nekasAlla(db: Awaited<ReturnType<typeof medPersoner>>, roll: Tjan
 test('bara dealerworkern får köra raderingen, också när personen raderas och studion har ett eget jobb', async (t) => {
   const db = await medPersoner(t);
   // Jobbet är studions: samma konto, rätt typ, rätt person och igång. Bara rätten att köra funktionen saknas.
-  await borjaRadera(db.admin, A, [A.spel.bolagA]);
+  await borjaRadera(db.admin, A);
   const fore = await bild(db.admin);
   const kor = `SELECT * FROM studio.erase_person('${A.person}', '${A.jobb.radera}')`;
   const andra = TJANSTER.filter((roll) => roll !== 'dealerworker');
@@ -124,6 +124,16 @@ test('webben, spelservern och lasning når varken personens filer eller dockans 
     assert.equal((await las(db.som(roll), 'SELECT FROM studio.person_files WHERE person_id = $1', [A.person])).length, Object.keys(A.fil).length, roll);
     assert.ok((await las(db.som(roll), 'SELECT FROM studio.dealer_files WHERE dealer_id = $1', [A.dealer])).length > 0, roll);
   }
+});
+
+test('bara studion läser vilka spel som visar personen, och ingen tjänst läser scenerna bakom dem', async (t) => {
+  const db = await medPersoner(t);
+  // Vyn bär bolagens spelnamn. Webben, där bolagen är inne, når den aldrig.
+  for (const roll of TJANSTER) {
+    await nekasAlla(db, roll, ['SELECT FROM studio.person_scenes', ...(roll === 'studio' ? [] : ['SELECT FROM studio.person_games'])]);
+  }
+  const spelen = await las(db.som('studio'), 'SELECT game_id FROM studio.person_games WHERE person_id = $1', [A.person]);
+  assert.deepEqual(spelen.map(({ game_id }) => game_id).sort(), Object.values(A.spel).sort());
 });
 
 // Två anslutningar ------------------------------------------------------------------------------------------------

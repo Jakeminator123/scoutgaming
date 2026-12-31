@@ -196,7 +196,7 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   const klippen = (): Promise<Rad[]> => las(pool, 'SELECT * FROM studio.film_clips ORDER BY id');
   const lage = (): Promise<Rad[]> => las(pool, `SELECT to_regproc('studio.dealer_file_kind')::text AS slag, to_regproc('studio.package_file_has_no_person')::text AS paket,
     (SELECT count(*)::int FROM pg_trigger WHERE tgname IN ('dealer_file_kind', 'shared_file_has_no_person')) AS triggrar,
-    (SELECT max(version) FROM ops.schema_migrations) AS version`);
+    EXISTS (SELECT FROM ops.schema_migrations WHERE version = 67) AS inne`);
   const fore = await klippen();
   await assert.rejects(kor(), (fel: Error) => {
     assert.match(fel.message, /^067-dealerns-filslag föll \(P0001\): studio\.film_clips har en dealer som pekar på en delad fil/);
@@ -204,7 +204,7 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
     return true;
   });
   assert.deepEqual(await klippen(), fore);
-  assert.deepEqual(await lage(), [{ slag: null, paket: null, triggrar: 0, version: 66 }]);
+  assert.deepEqual(await lage(), [{ slag: null, paket: null, triggrar: 0, inne: false }]);
 
   // Raden är fast. I provet tas den bort med spärren avslagen, och sedan går samma fil in.
   await pool.query('ALTER TABLE studio.film_clips DISABLE TRIGGER append_only');
@@ -213,7 +213,7 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   assert.equal((await kor()).klar, true);
   // Båda spärrarna på varje tabell, och den andra också på dealern.
   assert.deepEqual(await lage(), [
-    { slag: 'studio.dealer_file_kind', paket: 'studio.package_file_has_no_person', triggrar: 2 * Object.keys(TABELLER).length + 1, version: 67 },
+    { slag: 'studio.dealer_file_kind', paket: 'studio.package_file_has_no_person', triggrar: 2 * Object.keys(TABELLER).length + 1, inne: true },
   ]);
 });
 

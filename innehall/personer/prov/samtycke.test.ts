@@ -177,7 +177,7 @@ test('flera får bevis samtidigt, och den som drar tillbaka eller raderar vänta
   await medan(studio, (tx) => krav(tx, A), async () => {
     await gor(studio, (tx) => krav(tx, A));
     await vantar(studio, (tx) => draTillbaka(tx, { personId: A.id, nu: NU }), 'tillbaka');
-    await vantar(studio, (tx) => borjaRadera(tx, { personId: A.id, namn: A.namn, kvitto: '', spelIds: [], kontoId: KONTO, nu: NU }), 'radera');
+    await vantar(studio, (tx) => borjaRadera(tx, { personId: A.id, namn: A.namn, kvitto: '', kontoId: KONTO, nu: NU }), 'radera');
     await gor(studio, (tx) => taPersonlas(tx, B.id, 'ensamt'));
   });
 });
@@ -191,7 +191,7 @@ test('en läsande transaktion nekas av allt som skriver, innan databasen får en
     draTillbaka: (tx) => draTillbaka(tx, val),
     kravPerson: (tx) => krav(tx, A),
     dealerbevis: (tx) => dealerbevis(tx, { dealerId: A.dealer, andamal: 'bygga', nu: NU }),
-    borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto: '', spelIds: [] }),
+    borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto: '' }),
     korRadering: (tx) => korRadering(tx, { ...val, jobbId: nyttId(391) }),
     knytPerson: (tx) => knytPerson(tx, { ...val, dealerIds: [A.dealer] }, async () => {}),
   };

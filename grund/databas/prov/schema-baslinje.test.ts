@@ -24,7 +24,9 @@ const GRANSER = JSON.parse(await readFile(new URL('../../../granser.json', impor
   tabeller: Record<string, { agare: string; lasare: string[] }>;
 };
 /** En vy har en ägare i samma lista som tabellerna men inga egna rader. */
-const VYER = ['studio.dealer_files', 'studio.locked_scene_assets', 'studio.person_files', 'studio.scene_files'];
+const VYER = [
+  'studio.dealer_files', 'studio.locked_scene_assets', 'studio.person_files', 'studio.person_games', 'studio.person_scenes', 'studio.scene_files',
+];
 const TABELLER = Object.keys(GRANSER.tabeller).filter((ett) => !VYER.includes(ett)).sort();
 
 /**
@@ -120,6 +122,8 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   assert.deepEqual(GRANSER.tabeller['studio.locked_scene_assets'], { agare: 'grund/filer', lasare: [] });
   // Allt om en person läses bara av den mapp som raderar.
   assert.deepEqual(GRANSER.tabeller['studio.person_files'], { agare: 'grund/filer', lasare: ['innehall/personer'] });
+  // Bolagens spelnamn kring en person går bara ut genom den mappens dörr.
+  for (const vy of ['studio.person_scenes', 'studio.person_games']) assert.deepEqual(GRANSER.tabeller[vy], { agare: 'innehall/personer', lasare: [] }, vy);
 });
 
 test('Scout är den enda raden som grundschemat lägger in', async (t) => {

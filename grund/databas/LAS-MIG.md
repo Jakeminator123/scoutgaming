@@ -32,6 +32,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, klippval | 064 |
 | Etapp 6, raderingens spärr | 066 |
 | Etapp 6, dealerns filslag | 067 |
+| Etapp 6, raderingens spel | 068 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -53,6 +54,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Får dealern sin person efteråt står köpet och jobbet kvar utan. Den som söker en persons köp går därför också genom `purchases.dealer_id`, och den som söker jobben genom beställningens dealer.
 - **Personen låses före dealern**, båda med `hashtext(id::text)` och id:t i gemener, och bolagen (klass 1) före dem. Den som sparar något om dem tar låsen delat, och spärrarna gör det av sig själva. En ändring av `persons.status` eller `dealers.person_id` tar sitt lås ensamt. Spärren tar dem först när raden skrivs. En transaktion som skriver flera saker tar dem därför själv allra först, annars kan två vänta på varandra (`40P01`).
 - Nya rader gäller bara en aktiv person, radens egen eller dealerns (`only_active_person`). Undantagen är jobbet `radera-person` och en fil som är begärd bort från början.
+- Ett jobb prövas också genom målet (`target_only_active_person`, `068`): varje id mellan `/` och `:` som är en person eller en dealer. Då nekas ett jobb som bara har dealern i målet, med samma regel. Undantagen är `radera-person` och `red-ut-kop`: ett oklart köp måste gå att reda ut under raderingen. Ett mål utan ett sådant id prövas inte.
 - Beställningen har dealerns person (`order_person_follows_dealer`), och det har också en privat fil som en dealers rad pekar på (`file_person_follows_dealer`). En publik fil bär aldrig ett märke, och en fil i paketets rörelser delas av alla.
 - **En fil hör till högst en person** (`file_has_one_person`), också en publik: genom märket, underlaget, samtycket eller dealern, med scenens stillbild. Byter en scen till en annan persons dealer behöver den en ny stillbild. En fil i paketets rörelser hör aldrig till någon.
 - Det som är gjort ur en persons rörelse, alltså en bakning, ett klipp eller en ny rörelse, hör till en dealer med samma person (`motion_copy_follows_dealer`). En kopia av en dealers rörelse och en justerad rörelse har alltid en dealer.
@@ -65,6 +67,10 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - En dealer pekar aldrig på en delad fil (`dealer_file_kind`, `067`): en fil i repot, eller en av slaget rigg, bord eller bakgrunder. Vyn väljer bort dem, så raderingen hade svarat klart med filen kvar. Villkoret är detsamma som i `studio.dealer_files`, så ändras det ena ändras det andra. Scenens stillbild är undantagen med flit: är den en delad fil ligger den kvar.
 - **En persons dealer har aldrig en fil i paketets rörelser** (`file_has_one_person`, `067`), av samma skäl: vyn väljer bort den. Det nekas när raden skrivs, och när dealern får sin person. En dealer utan person får ha en sådan fil, men går då inte att knyta. Spärren litar på låsen ur `062`, så utlösarens namn ska sorteras efter dess.
 - `studio.erase_person` avslutar raderingen av en person, och bara `dealerworker` får köra den. Första anropet pausar spelen. Är en fil, ett tillstånd, ett köp, ett jobb eller en arbetares mapp kvar svarar den med antalen och tömmer inget. Den kastar `40001` när ett nytt bolag har kommit till: ta om hela transaktionen. Jobbet ska pågå, så `klart` i `grund/jobb` anropas efter den i samma transaktion, inte före.
+- **Varje spel på en av personens scener byter namn och adress**, hos alla bolag, också ett pausat och ett borttaget. Det gäller alla versioner av en scen som har visat personen, också en senare med en annan dealer, och en scen vars utkast nämner dealern: ett nytt spel får scenens namn som förslag, och scenen heter ofta som personen. Namnen jämförs aldrig, och det jobbet bär läses inte. Ett spel som läggs ut efter beställningen byts också. Spelets versioner är orörda.
+- De gamla adresserna raderas, också de reserverade. De blir lediga och spärras inte: ett bolag kan skriva in samma adress för hand igen. En spärr hade krävt att adressen, eller ett avtryck som går att gissa, sparades.
+- `erase_person` låser varje bolag som har fått en av scenerna, också utan ett sparat spel. Den som lägger ut en stillbild håller bara bolagets lås, så annars hade spelet missats. Raden i `publish.operator_scenes` får därför aldrig raderas, bara återkallas.
+- `studio.person_scenes` (`068`) är scenversionerna som visar en person, och ingen roll läser den. `studio.person_games` är spelen som byts, och `shown_now` är de som visar personen nu och pausas. Vyn bär alla bolags spelnamn, så bara `studio` läser den. Ett bolag får aldrig se svaret. Raderingen läser samma vy, så rutan och raderingen säger samma sak.
 - Raderna ligger kvar efter en radering, med neutrala namn. En scen vars senaste version visar personen, eller vars utkast nämner dealern, töms och pensioneras. En scen som har bytt till en annan dealer byter bara namn.
 - Det tömda är fast (`erased_is_final`): namnet på personen, dealern, rörelsen och scenen, anmärkningarna och dealerns läge. En tömd scen har `erased_at` och ändras aldrig.
 - Tre fasta tabeller släpper sin fria text till raderingen: `description`, `mood` och `suffix` får bli tomma i `studio.film_dealer_clips` och `studio.motion_schedule_items` (`frozen_texts_are_fixed`, `064`), och `namn` och `adress` får tas bort ur journalens rader om ett spels namn och adress. Ingen roll har rätten.
@@ -85,10 +91,10 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 ## Lägga till en tabell
 
 1. Skriv den i en ny fil med ett nummer ur stegets serie, och filens kontrollsumma i `SUMMOR`.
-2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla.
+2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla. En vy som ingen roll läser får en tom rad i `matris.ts`, som `studio.person_scenes`.
 3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
-5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, och skriv kolumnen i `prov/raderingslista.ts`. Fri text kan också tömmas av en utlösare på `studio.persons`, som i `064`. Då behöver funktionen inte ersättas.
+5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, med texten ur den fil med högst nummer som skriver den, och skriv kolumnen i `prov/raderingslista.ts`. Fri text kan också tömmas av en utlösare på `studio.persons`, som i `064`. Då behöver funktionen inte ersättas.
 6. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
 
 En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `matris.ts`. Det är ett beslut som först står i målbilden.

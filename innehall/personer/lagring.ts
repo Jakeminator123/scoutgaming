@@ -9,14 +9,14 @@
 import { innehallshash, Lagringsfel, type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarPersonensRadering, markeraDealerfiler } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
-import { begarAvbrott, koa, lasJobb } from '@scout/grund-jobb';
+import { begarAvbrott, type Jobb, koa, lasJobb } from '@scout/grund-jobb';
 import { type Personbevis, utfardaPersonbevis } from '@scout/grund-jobb/utfarda';
 import { PersonFel } from './fel.ts';
-import type { Kortlage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Samtycke } from './format.ts';
+import type { Kortlage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Raderingsspel, Samtycke } from './format.ts';
 import { arSamtycke, arSatt, arTextversion, renatNamn } from './kontroll.ts';
 import { UTKAST } from './samtyckestext.ts';
 
-export type { Raderingsfoljd, Raderingslage } from './format.ts';
+export type { Raderingsfoljd, Raderingslage, Raderingsspel } from './format.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -271,22 +271,57 @@ export async function raderingsfoljd(db: Las, personId: string): Promise<Raderin
   return { lage: status, ...(await lasFoljd(db, id, await lasDealrar(db, id))) };
 }
 
+const NAMNORDNING = new Intl.Collator('sv');
+
+/**
+ * Spelen som byter namn och adress om personen raderas nu, hos alla bolag. Raderingen hittar dem genom samma vy, så rutan
+ * nämner aldrig andra spel än de som byts. Bara för Scouts utvecklare med rätten person.radera, och den prövar rutten.
+ * Namnen skrivs aldrig i en logg, ett kvitto eller ett svar till ett bolag.
+ */
+export async function lasRaderingsspel(db: Las, personId: string): Promise<Raderingsspel> {
+  const id = kravId(personId, 'personId');
+  await lasPerson(db, id);
+  const rader = await fraga<{ bolagId: string; bolag: string; eget: boolean; id: string; namn: string; visas: boolean }>(
+    db,
+    `SELECT operator_id AS "bolagId", operator_name AS bolag, is_house AS eget, game_id AS id, name AS namn, shown_now AS visas
+     FROM studio.person_games WHERE person_id = $1 ORDER BY operator_id, game_id`,
+    [id],
+  );
+  const bolag = [...Map.groupBy(rader, ({ bolagId }) => bolagId)].map(([bolagId, spelen]) => ({
+    id: bolagId,
+    namn: spelen[0]!.bolag,
+    eget: spelen[0]!.eget,
+    spel: spelen.map(({ id: spelId, namn, visas }) => ({ id: spelId, namn, visas })).sort((a, b) => NAMNORDNING.compare(a.namn, b.namn)),
+  }));
+  bolag.sort((a, b) => Number(b.eget) - Number(a.eget) || NAMNORDNING.compare(a.namn, b.namn));
+  return { pausas: rader.filter(({ visas }) => visas).length, bolag };
+}
+
+/** Personens alla jobb radera-person, det äldsta först. Målets form står bara här. */
+const raderingsmal = (personId: string): string => `person/${personId}`;
+const lasRaderingar = (db: Las, personId: string): Promise<Jobb[]> =>
+  utanVarden(lasJobb(db, { typ: 'radera-person', mal: raderingsmal(personId) }));
+
+/** Det senaste jobbet radera-person, med läge, framsteg och felkod. null när ingen har tryckt på Radera, och för en okänd person. */
+export async function lasRaderingsjobb(db: Las, personId: string): Promise<Jobb | null> {
+  return (await lasRaderingar(db, kravId(personId, 'personId'))).at(-1) ?? null;
+}
+
 /**
  * Går inte att ångra. Namnet och kvittot prövas under låsen, och ett nej ändrar inget. Sedan får personen inget nytt, alla ja
- * är återkallade, jobben ombeds sluta och raderingen är köad. spelIds är bolagens spel som ska byta namn. De prövas inte här:
- * ett spel som aldrig har visat dealern rörs inte av erase_person.
+ * är återkallade, jobben ombeds sluta och raderingen är köad. Alla spel på personens scener byter namn och adress, hos alla
+ * bolag. Det avgör databasen när jobbet körs, så jobbet bär inga spel, och ett som läggs ut efter trycket byts också.
  *
  * Raderas personen redan prövas bara namnet. Ett öppet jobb ges tillbaka, och är det förra slut köas ett nytt. Varje tryck ber
- * dealrarnas andra jobb att sluta: kön kan inte neka ett som bara har dealern i målet, så ett kan ha köats efter förra trycket.
+ * personens andra jobb att sluta. Databasen nekar nya jobb om personen (068), så ett till finns bara om det köades före spärren.
  */
 export async function borjaRadera(
   tx: Tx,
-  val: { personId: string; namn: string; kvitto: string; spelIds: readonly string[]; kontoId: string; nu: Date },
+  val: { personId: string; namn: string; kvitto: string; kontoId: string; nu: Date },
 ): Promise<{ jobbId: string; ny: boolean }> {
   const { nu } = val;
   const personId = kravId(val.personId, 'personId');
   const kontoId = kravId(val.kontoId, 'kontoId');
-  const spel = kravIdn(val.spelIds, 'spelIds');
 
   await taPersonlas(tx, personId, 'ensamt');
   // Listan är hel: den som ger en dealer personen tar personens lås först.
@@ -305,11 +340,12 @@ export async function borjaRadera(
   }
   // Ett köpt jobb går inte att avbryta. Raderingen väntar då tills det är klart. Kön ber aldrig raderingen själv att sluta.
   for (const { id: jobbId } of await lasJobb(tx, { personId, dealerIds: dealrar })) await begarAvbrott(tx, { jobbId, kontoId, nu });
-  const mal = `person/${personId}`;
-  const oppet = (await lasJobb(tx, { typ: 'radera-person', mal })).find(({ lage }) => lage === 'queued' || lage === 'running');
+  const oppet = (await lasRaderingar(tx, personId)).find(({ lage }) => lage === 'queued' || lage === 'running');
   if (oppet) return { jobbId: oppet.id, ny: false };
   const person = utfardaPersonbevis(tx, { personId, andamal: 'radera' });
-  const { jobb, ny } = await koa(tx, { typ: 'radera-person', payload: { spel }, bestallning: null, mal, person, efter: null, skapadAv: kontoId, nu });
+  const { jobb, ny } = await koa(tx, {
+    typ: 'radera-person', payload: {}, bestallning: null, mal: raderingsmal(personId), person, efter: null, skapadAv: kontoId, nu,
+  });
   return { jobbId: jobb.id, ny };
 }
 

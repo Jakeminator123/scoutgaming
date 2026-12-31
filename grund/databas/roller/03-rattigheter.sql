@@ -271,6 +271,12 @@ BEGIN
   -- Bara studion låser scener och begär bort filer. Webben behöver aldrig veta om en dold fil används.
   GRANT SELECT ON studio.locked_scene_assets TO studio;
 
+  -- ==== Etapp 6: raderingens spel (068) ========================================================================
+
+  -- Vyn har bolagens spelnamn, för rutan som bara Scouts utvecklare ser. Aldrig webben: där är bolagen inne.
+  -- Vyn studio.person_scenes under den får ingen roll läsa.
+  GRANT SELECT ON studio.person_games TO studio;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

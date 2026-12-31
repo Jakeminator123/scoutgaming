@@ -198,7 +198,7 @@ const taTillbaka = ({ id }: { id: string }) => admin.query('UPDATE studio.person
 /** Trycket på Radera. Personen är sedan på väg bort. */
 async function radera({ id, namn }: { id: string; namn: string }): Promise<void> {
   const { kvitto } = await raderingsfoljd(studions, id);
-  await transaktion(studions, (tx) => borjaRadera(tx, { personId: id, namn, kvitto, spelIds: [], kontoId: KONTON.scout, nu: new Date() }));
+  await transaktion(studions, (tx) => borjaRadera(tx, { personId: id, namn, kvitto, kontoId: KONTON.scout, nu: new Date() }));
 }
 
 const NEKAD: Utfall = [403, 'nekad'];

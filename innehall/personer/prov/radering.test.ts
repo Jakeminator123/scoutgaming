@@ -2,38 +2,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import type { Databaspool, Rad } from '@scout/grund-databas';
-import { begarRadering, kvarAttRadera, markeraRaderad } from '@scout/grund-filer';
-import { type Hamtat, hamta, type Jobbtyp, klart, koa, livstecken, oppnaMapp, svaraTom } from '@scout/grund-jobb';
+import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
+import { begarRadering, markeraRaderad } from '@scout/grund-filer';
+import { klart, koa, livstecken, oppnaMapp, type Personbevis, svaraTom } from '@scout/grund-jobb';
 import { ID } from '@scout/prov-fixtur';
-import { borjaRadera, korRadering, kravPerson, type Raderingslage, raderingsfoljd, taDealerlas } from '../lagring.ts';
+import { borjaRadera, korRadering, kravPerson, lasRaderingsjobb, type Raderingslage, raderingsfoljd, taDealerlas } from '../lagring.ts';
 import {
-  A, B, databasNej, efter, felkod, gor, iKo, KONTO, kopiera, laggIn, ledigt, medan, medDealrar, NU, nyDealer, nyFil, nyttId, type Person, personFel, radera, rader,
-  type Raderingsval, skapa, vantar, type Varld,
+  A, B, databasNej, efter, felkod, gor, iKo, KONTO, kopiera, kor, laggIn, ledigt, medan, medDealrar, NU, nyDealer, nyFil, nyttId, type Person, personFel, radera,
+  rader, type Raderingsval, skapa, ta, taFilerna, vantar, type Varld,
 } from './hjalp.ts';
 
 const KLAR: Raderingslage = { klar: true, filer: 0, tillstand: 0, kop: 0, jobb: 0, mappar: 0 };
 const kvar = (antal: Partial<Raderingslage>): Raderingslage => ({ ...KLAR, klar: false, ...antal });
-const kor = (arbetare: Databaspool, { id }: Person, jobbId: string): Promise<Raderingslage> =>
-  gor(arbetare, (tx) => korRadering(tx, { personId: id, jobbId }));
 
 /** Ett jobb på personens dealer, köat som studion gör det. Med utanBevis är dealern i målet det enda som visar vems det är. */
 const nyttJobb = async (studio: Databaspool, p: Person, nr: number, utanBevis = false): Promise<string> =>
-  gor(studio, async (tx) => {
-    const person = utanBevis ? null : await kravPerson(tx, { personId: p.id, andamal: 'bygga', nu: NU });
-    const { jobb } = await koa(tx, { typ: 'baka-rorelser', payload: {}, bestallning: null, mal: `dealer/${p.dealer}/${nr}`, person, efter: null, skapadAv: KONTO, nu: NU });
-    return jobb.id;
-  });
-async function ta(arbetare: Databaspool, typ: Jobbtyp, namn = 'arbetare-1'): Promise<Hamtat> {
-  const hamtat = await hamta(arbetare, { typer: [typ], arbetare: namn, nu: NU });
-  assert.ok(hamtat, `inget jobb av typen ${typ} gick att hämta`);
-  return hamtat;
-}
-/** Det som städningen gör mellan två varv, utan fillagret. Svaret är filerna som togs. */
-async function taFilerna(arbetare: Databaspool, p: Person): Promise<string[]> {
-  const filer = await kvarAttRadera(arbetare, { personId: p.id });
-  for (const { id } of filer) await gor(arbetare, (tx) => markeraRaderad(tx, id, NU));
-  return filer.map(({ id }) => id).sort();
+  gor(studio, async (tx) => koaPaDealern(tx, p, nr, utanBevis ? null : await kravPerson(tx, { personId: p.id, andamal: 'bygga', nu: NU })));
+async function koaPaDealern(tx: Tx, p: Person, nr: number, person: Personbevis | null = null): Promise<string> {
+  const { jobb } = await koa(tx, { typ: 'baka-rorelser', payload: {}, bestallning: null, mal: `dealer/${p.dealer}/${nr}`, person, efter: null, skapadAv: KONTO, nu: NU });
+  return jobb.id;
 }
 const jobbrad = async ({ admin }: Varld, id: string): Promise<Rad> => (await admin.query('SELECT * FROM studio.jobs WHERE id = $1', [id])).rows[0]!;
 /** Raderna som inte nämner personen. De ska vara likadana efteråt. */
@@ -48,9 +35,7 @@ test('fel namn, ett gammalt kvitto, någon annans kvitto och en okänd person ta
   for (const namn of ['', B.namn, A.namn.toLowerCase(), `${A.namn}x`, 'Raderad person']) await nej({ namn }, 'fel_namn');
   for (const kvitto of ['', (await raderingsfoljd(studio, B.id)).kvitto]) await nej({ kvitto }, 'andrad_plan');
   await assert.rejects(raderingsfoljd(studio, nyttId(309)), personFel('saknas'));
-  for (const falt of ['personId', 'kontoId', 'spelIds'] as const) {
-    await assert.rejects(radera(studio, A, { kvitto: 'k', [falt]: falt === 'spelIds' ? ['spel-1'] : 'x' }), personFel('felformad', falt));
-  }
+  for (const falt of ['personId', 'kontoId'] as const) await assert.rejects(radera(studio, A, { kvitto: 'k', [falt]: 'x' }), personFel('felformad', falt));
   assert.deepEqual(await rader(admin), fore);
   // Två personer utan filer, dealrar och jobb har ändå olika kvitton.
   const tomma = [nyttId(303), nyttId(304)] as const;
@@ -108,7 +93,7 @@ test('det som sparas medan raderingen väntar på låset syns, och dealerns lås
   });
   await assert.rejects(svar!, personFel('andrad_plan'));
   const trycket = async (p: Person): Promise<Raderingsval> =>
-    ({ personId: p.id, namn: p.namn, kvitto: (await raderingsfoljd(studio, p.id)).kvitto, spelIds: [], kontoId: KONTO, nu: NU });
+    ({ personId: p.id, namn: p.namn, kvitto: (await raderingsfoljd(studio, p.id)).kvitto, kontoId: KONTO, nu: NU });
   const [a, b] = [await trycket(A), await trycket(B)];
   await medan(arbetare, (tx) => taDealerlas(tx, A.dealer, 'delat'), async () => {
     await vantar(studio, (tx) => borjaRadera(tx, a), 'dealerns lås');
@@ -126,7 +111,7 @@ test('det som sparas medan raderingen väntar på låset syns, och dealerns lås
   await svar;
 });
 
-test('raderingen köas en gång med spelen, alla ja återkallas och varje jobb om personen ombeds sluta', async (t) => {
+test('raderingen köas en gång utan att bära något, alla ja återkallas och varje jobb om personen ombeds sluta', async (t) => {
   const v = await medDealrar(t);
   const { admin, studio } = v;
   // Personens eget jobb, ett som bara har dealern i målet, ett köpt och ett ur en beställning från före knytningen.
@@ -147,12 +132,11 @@ test('raderingen köas en gång med spelen, alla ja återkallas och varje jobb o
   assert.equal((await raderingsfoljd(studio, A.id)).jobb, 4);
 
   const fore = await andras(v, A);
-  const spelIds = [ID.spel.pausat, ID.spel.oppet, ID.spel.pausat.toUpperCase()];
-  const { jobbId, ny } = await radera(studio, A, { spelIds, nu: efter(5) });
+  const { jobbId, ny } = await radera(studio, A, { nu: efter(5) });
   assert.equal(ny, true);
   const { kind, target_key, person_id, payload, created_by, status } = await jobbrad(v, jobbId);
   assert.deepEqual({ kind, target_key, person_id, payload, created_by, status }, {
-    kind: 'radera-person', target_key: `person/${A.id}`, person_id: A.id, payload: { spel: [ID.spel.oppet, ID.spel.pausat] }, created_by: KONTO, status: 'queued',
+    kind: 'radera-person', target_key: `person/${A.id}`, person_id: A.id, payload: {}, created_by: KONTO, status: 'queued',
   });
   for (const id of [eget, iMalet, sen.jobb]) {
     const { cancel_requested_at, cancel_requested_by } = await jobbrad(v, id);
@@ -207,7 +191,8 @@ test('ett jobb som pågår med öppen mapp: raderingen ber det sluta, väntar in
     assert.deepEqual(await korRadering(tx, { personId: A.id, jobbId }), KLAR, 'samma fråga igen');
     await klart(tx, raderingen, { lage: 'klart' }, NU);
   });
-  assert.equal((await jobbrad(v, jobbId)).status, 'succeeded');
+  const efterat = await lasRaderingsjobb(studio, A.id);
+  assert.deepEqual([efterat?.id, efterat?.lage], [jobbId, 'succeeded']);
   assert.deepEqual({ ...(await raderingsfoljd(studio, A.id)), kvitto: '' }, { lage: 'erased', filer: 0, dealrar: 1, jobb: 0, kvitto: '' });
   assert.ok(!(await rader(admin)).some((rad) => rad.includes(A.namn)));
   await assert.rejects(radera(studio, A), personFel('raderad'));
@@ -216,7 +201,13 @@ test('ett jobb som pågår med öppen mapp: raderingen ber det sluta, väntar in
 
 test('dubbelt tryck ger samma jobb, och ett misslyckat ger ett nytt', async (t) => {
   const v = await medDealrar(t);
-  const { studio, arbetare } = v;
+  const { admin, studio, arbetare } = v;
+  const jobbet = async (): Promise<unknown[]> => {
+    const jobb = await lasRaderingsjobb(studio, A.id.toUpperCase());
+    return [jobb?.id, jobb?.lage, jobb?.fel];
+  };
+  for (const id of [A.id, nyttId(309)]) assert.equal(await lasRaderingsjobb(studio, id), null);
+  await assert.rejects(lasRaderingsjobb(studio, 'x'), personFel('felformad', 'personId'));
   const { kvitto } = await raderingsfoljd(studio, A.id);
   const svar = await Promise.all([radera(studio, A, { kvitto }), radera(studio, A, { kvitto })]);
   assert.deepEqual(svar.map(({ ny }) => ny).sort(), [false, true]);
@@ -224,23 +215,52 @@ test('dubbelt tryck ger samma jobb, och ett misslyckat ger ett nytt', async (t) 
   assert.equal(svar[1].jobbId, jobbId);
 
   const raderingen = await ta(arbetare, 'radera-person');
-  const nyaSpel = { kvitto: 'gammalt', spelIds: [ID.spel.oppet] };
-  assert.deepEqual(await radera(studio, A, nyaSpel), { jobbId, ny: false }, 'det som pågår gäller, med sina egna spel');
-  // Ett jobb som bara har dealern i målet kan köas medan raderingen pågår. Nästa tryck ber det sluta, men aldrig raderingen
-  // själv eller grannens jobb. Fel namn ber ingen sluta.
+  assert.deepEqual(await jobbet(), [jobbId, 'running', null]);
+  assert.equal(await lasRaderingsjobb(studio, B.id), null);
+  const gammalt = { kvitto: 'gammalt' };
+  assert.deepEqual(await radera(studio, A, gammalt), { jobbId, ny: false }, 'det som pågår gäller');
+  // Ett jobb från före spärren i 068, med bara dealern i målet. Nästa tryck ber det sluta, men aldrig raderingen själv eller
+  // grannens jobb. Fel namn ber ingen sluta.
   const avbrott = async (id: string): Promise<unknown> => (await jobbrad(v, id)).cancel_requested_at;
+  await admin.query('ALTER TABLE studio.jobs DISABLE TRIGGER target_only_active_person');
   const [sent, grannens] = [await nyttJobb(studio, A, 1, true), await nyttJobb(studio, B, 1, true)];
   await assert.rejects(radera(studio, A, { namn: B.namn }), personFel('fel_namn'));
   assert.equal(await avbrott(sent), null);
-  assert.deepEqual(await radera(studio, A, { ...nyaSpel, nu: efter(5) }), { jobbId, ny: false });
+  assert.deepEqual(await radera(studio, A, { ...gammalt, nu: efter(5) }), { jobbId, ny: false });
   assert.deepEqual([await avbrott(sent), await avbrott(jobbId), await avbrott(grannens)], [efter(5), null, null]);
 
   await gor(arbetare, (tx) => klart(tx, raderingen, { lage: 'misslyckat', kod: 'okant', omtag: false }, NU));
+  assert.deepEqual(await jobbet(), [jobbId, 'failed', 'okant']);
   const senare = await nyttJobb(studio, A, 2, true);
-  const nytt = await radera(studio, A, nyaSpel);
+  const nytt = await radera(studio, A, { ...gammalt, nu: efter(9) });
   assert.deepEqual([nytt.ny, nytt.jobbId === jobbId], [true, false]);
-  assert.deepEqual((await jobbrad(v, nytt.jobbId)).payload, { spel: [ID.spel.oppet] });
-  assert.deepEqual([await avbrott(senare), await avbrott(sent)], [NU, efter(5)], 'den första begäran gäller');
+  assert.deepEqual(await jobbet(), [nytt.jobbId, 'queued', null], 'det senaste');
+  assert.deepEqual([await avbrott(senare), await avbrott(sent)], [efter(9), efter(5)], 'den första begäran gäller');
+});
+
+test('ett jobb med bara dealern i målet nekas medan personen raderas, och syns i planen om det kom först', async (t) => {
+  const { admin, studio } = await medDealrar(t);
+  let svar: Promise<unknown> | undefined;
+  const { kvitto } = await raderingsfoljd(studio, A.id);
+  /** Det första håller sina lås tills det andra väntar på dem. Svaret är det andras. */
+  const samtidigt = async (forst: Parameters<typeof medan>[1], sedan: () => Promise<unknown>): Promise<unknown> => {
+    await medan(studio, forst, async (slapp) => {
+      svar = sedan();
+      svar.catch(() => {});
+      await iKo(admin);
+      slapp();
+    });
+    return svar;
+  };
+  await assert.rejects(samtidigt((tx) => koaPaDealern(tx, A, 1), () => radera(studio, A, { kvitto })), personFel('andrad_plan'));
+  const nu = await raderingsfoljd(studio, A.id);
+  assert.deepEqual([nu.lage, nu.jobb], ['active', 1], 'jobbet kom in och inget raderas');
+
+  const trycket: Raderingsval = { personId: A.id, namn: A.namn, kvitto: nu.kvitto, kontoId: KONTO, nu: NU };
+  await assert.rejects(samtidigt((tx) => borjaRadera(tx, trycket), () => nyttJobb(studio, A, 2, true)), felkod('person_raderas'));
+  await assert.rejects(nyttJobb(studio, A, 3, true), felkod('person_raderas'));
+  assert.equal((await raderingsfoljd(studio, A.id)).jobb, 1, 'inget nytt jobb att vänta in');
+  await nyttJobb(studio, B, 1, true);
 });
 
 test('svaret skiljer på tillstånd som gäller och köp som leverantören inte har raderat', async (t) => {
