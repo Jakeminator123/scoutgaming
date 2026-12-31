@@ -516,7 +516,7 @@ Alla radtal är skattade och räknar prov.
 - **Två spår samtidigt:** kön (6.4-F1, 6.4-F2, 6.4-F3, 6.4-F4) och personen (6.3-F2, 6.3-F1, 6.3-F3, 6.3-1). De möts i 6.3-2.
 - **Granskning:** en granskare per PR. Två på 6.3-F1 (de nya rättigheterna är godkända av ledaren med det villkoret) och 6.3-2 (personuppgifter och ägarens rätt) och på 6.4-F5 (pengar).
 - **Minsta version:** 6.4-F1 till F4, 6.3-F1 till F5, 6.3-1 till 6.3-4 och 6.4-1, 10 750 rader (räknat på skattningarna). Då går det att ta emot, använda och radera en dealer. 6.3-F4 hör dit: utan den blir raderade klipp kvar i lagret.
-- **6.4-2 är nära gränsen 1 500 rader.** Går den över delas den, och *Ladda upp en rörelse* går för sig direkt efter.
+- **6.4-2 är nära gränsen 1 500 rader.** Går den över delas den, och *Ladda upp en rörelse* går för sig direkt efter. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)*
 - **FFmpeg i containern (6.4-F4)** följer ledarens svar på samma fråga som 6.5-F1 ([plan-6-3](plan-6-3.md), avsnitt 7): programmet är inget nytt beroende i `AGENTS.md`:s mening, så det går in med 6.4-F4, med låst version och en rad i PR-texten.
 - **Skärs först:** 6.4-3 och sedan 6.4-5. **6.4-2 och 6.4-4 stryks bara av ägaren**, som har bett om dem. 6.4-5 och 6.4-F5 måste vara inne före det första köpet i 6.7.
 
@@ -538,7 +538,7 @@ Alla radtal är skattade och räknar prov.
 
 | När | Vad | Belopp | Märkning |
 |---|---|---|---|
-| Före 6.3-1 | Samtyckets text. Ägaren läser och godkänner den. Den säger hur länge en kopia kan leva i nätet (en timme, inte mätt) och i databasens historik | 0 | – |
+| Före 6.3-1 | Samtyckets text. Ägaren läser och godkänner den. *(Ändrat 31 december: 6.3-1 byggs med texten som utkast, se [protokollet](../PROTOKOLL.md), Beslut, nummer 14 från den kvällen.)* Den säger hur länge en kopia kan leva i nätet (en timme, inte mätt) och i databasens historik | 0 | – |
 | Före 6.3-1 och 6.3-2 | Databasfilerna *beställning* och *person* i produktionen | 0 | – |
 | Efter 6.3-2 (grinden) | **Dealerworkern skapas på Render**, som en tjänst utan öppen port | 2 GB: omkring 25 USD i månaden. 4 GB: omkring 85 USD | Skattat ur minnet. Priset läses hos Render innan frågan ställs, och minnet mäts i 6.4-F4 |
 | Samma ja | Dealerworkerns miljö: databasadress och nyckel till det privata lagret. Efter provet: värdet i studion som öppnar för personers filer | 0 | – |

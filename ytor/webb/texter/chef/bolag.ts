@@ -26,11 +26,6 @@ export const bolaget = {
     sprak: { sv: 'Svenska', en: 'Engelska' },
     rad: (sprak: string, lagst: string, hogst: string) => `${sprak} · ${lagst} till ${hogst}`,
   },
-  resultat: {
-    rubrik: 'Resultat',
-    rad: 'De senaste 7 dagarna. Allt spel är med demokrediter.',
-    tal: { insats: 'Insats', ater: 'Utbetalning', netto: 'Resultat', rundor: 'Rundor' },
-  },
   scener: {
     rubrik: 'Scener',
     rad: 'De här scenerna kan bolaget använda i sina spel.',

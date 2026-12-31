@@ -377,7 +377,7 @@ Node hittar inte `next/navigation`, `next/headers` eller `next/server` utan fils
 
 ## 6. Leveranser i ordning
 
-I den ordning de går in. Ingen PR får vara större än 1 500 rader med prov.
+I den ordning de går in. Ingen PR får vara större än 1 500 rader med prov. *(Ersatt 31 december: se [protokollet](../PROTOKOLL.md), Beslut, nummer 13 från den kvällen.)*
 
 | PR | Innehåll | Det man ser | Kräver | Rader (skattat) |
 |---:|---|---|---|---:|

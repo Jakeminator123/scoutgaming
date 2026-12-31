@@ -140,6 +140,10 @@ const VALBAR = "t.revoked_at IS NULL AND c.status = 'active'";
 /** Dockan eller filmdealern. En stillbild har ingen, och då står scenen själv för den. Tom bara när scenversionen saknas. */
 const DEALER = 'coalesce(s.dealer_id, s.film_dealer_id, s.scene_id)';
 
+/** Dealern är klar att väljas. En stillbild har ingen dealer och är alltid klar. */
+const KLAR = `(coalesce(s.dealer_id, s.film_dealer_id) IS NULL OR EXISTS (
+  SELECT FROM studio.dealers e WHERE e.id = coalesce(s.dealer_id, s.film_dealer_id) AND e.status = 'ready'))`;
+
 type Nuvarande = Innehall & { sceneId: string; ownTableDesignId: string | null };
 
 /** Det spelets nuvarande version visar. null för ett spel utan version. */
@@ -157,7 +161,7 @@ async function lasNuvarande(tx: Tx, spel: Spel): Promise<Nuvarande | null> {
 /**
  * Dealern, bakgrunden och bordet, var för sig: de ska finnas i en scen som bolaget får välja nu, eller redan visas av
  * spelets nuvarande version. En återkallad scen stoppar alltså bara nya val, men också när valet är null eller en senare
- * version av samma scen. Läses under bolagets lås.
+ * version av samma scen. Dealern ska dessutom vara klar för att vara ett nytt val. Läses under bolagets lås.
  */
 async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, nu: Nuvarande | null): Promise<void> {
   // Som text, för ett val med fel form är inget uuid.
@@ -176,7 +180,7 @@ async function kravTillgang(tx: Tx, spel: Spel, scen: Scenprov, val: Bolagsval, 
 
   // bool_or är tom när bolaget inte har någon scen kvar att välja ur.
   const { rows: [fritt] } = await tx.query<Record<'dealer' | 'bakgrund' | 'bord', boolean | null>>(
-    `SELECT bool_or(${DEALER}::text = $2) AS dealer, bool_or(s.background_id::text = $3) AS bakgrund,
+    `SELECT bool_or(${DEALER}::text = $2 AND ${KLAR}) AS dealer, bool_or(s.background_id::text = $3) AS bakgrund,
        bool_or(s.table_design_id::text = $4) AS bord
      FROM publish.operator_scenes t JOIN studio.scenes c ON c.id = t.scene_id JOIN studio.scene_versions s ON s.scene_id = t.scene_id
      WHERE t.operator_id = $1 AND ${VALBAR}`,

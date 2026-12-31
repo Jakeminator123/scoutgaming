@@ -276,7 +276,7 @@ export async function sparatBord(v: Varld, gameId: string, tableDesignId: string
 async function nyFilmdealer(v: Varld, bordsform: string): Promise<string> {
   const { rows } = await v.admin.query<{ dealer_id: string }>(
     `WITH d AS (
-       INSERT INTO studio.dealers (kind, slug, label) VALUES ('film', 'film-' || gen_random_uuid(), 'Egen filmdealer') RETURNING id
+       INSERT INTO studio.dealers (kind, slug, label, status) VALUES ('film', 'film-' || gen_random_uuid(), 'Egen filmdealer', 'ready') RETURNING id
      )
      INSERT INTO studio.film_dealer_versions (dealer_id, version, table_shape, camera, schedule_id, schedule_version, review, reviewed_by, reviewed_at)
      SELECT d.id, 1, $2, 'kamera-1', s.schedule_id, s.schedule_version, 'approved', $3, now()

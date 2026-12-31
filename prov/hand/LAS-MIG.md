@@ -14,6 +14,8 @@ Prov som spelar en hel hand genom hela kedjan: webbens signering, realtidskanale
 | `klientens-kommandon.test.ts` | Klientens egen kod mot spelservern: åtta fall för kommandona, `@scout/spel-blackjack-klient/kommandon`, och tre som trycker på hela bordet: dubbla och dela, försäkra, sidoinsats |
 | `fullt-bord.test.ts` | Två spelare fyller bordet, en tredje väntar och får en ruta efter rundan. Ett fall |
 | `historiken.test.ts` | En vunnen och en förlorad hand mot det som sidan Historik läser, med webbens egen fil, spelarens kaka och kedjans klocka |
+| `pausen.test.ts` | Bolaget pausar spelet mitt i en runda och öppnar det igen: nekat val, stängd anslutning, en enda avräkning och ingen ny runda under pausen. Ett fall |
+| `rapporten.test.ts` | En vunnen, en förlorad och en lika hand hos Bolag A och en hand hos Bolag B, mot bolagets rapport, chefens rapport och översikten: samma tal som i `play.settlements` och `play.ledger`. En pågående hand räknas inte |
 
 Proven ligger direkt i mappen, som i `prov/databas`. Skapa ingen `prov/` här.
 

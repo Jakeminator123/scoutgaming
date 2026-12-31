@@ -20,6 +20,8 @@ const YTOR = join(import.meta.dirname, '../../../ytor');
 export const ANNAT_BOLAG = 'annat-bolag';
 const ROLLVALET = '/logga-in/roll';
 const REGISTRERINGEN = '/logga-in/registrera';
+/** I matrisen har bolaget inget spel, så sidan finns inte ens för den som är med. */
+const SPELETS_SIDA = '/spelbolag/[bolag]/spel/[spel]';
 export const STUDION = '/studio';
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
 /** Ett riktigt värde för varje platshållare i en adress. */
@@ -57,7 +59,7 @@ export const adressFor = (vag: string): string =>
 
 // Det väntade ---------------------------------------------------------------------------------------------------
 
-/** Som provet skriver ett svar: 200, 403, eller 307 och vart. */
+/** Som provet skriver ett svar: 200, 403, 404, eller 307 och vart. */
 export function vantadSida({ vag, skydd }: Sidrad, { roll, medlem }: Slag, sidor: readonly Sidrad[]): string {
   const yta = ytaFor(roll);
   const forsta = roll && startFor(roll, sidor);
@@ -67,7 +69,7 @@ export function vantadSida({ vag, skydd }: Sidrad, { roll, medlem }: Slag, sidor
   if (vag === REGISTRERINGEN && yta === 'player' && forsta !== '/') return `307 ${forsta}`;
   if (skydd === 'oppen') return '200';
   if (yta !== skydd.yta) return `307 /logga-in?${new URLSearchParams({ till: adressFor(vag) })}`;
-  if (skydd.yta === 'operator') return medlem ? '200' : '403';
+  if (skydd.yta === 'operator') return !medlem ? '403' : vag === SPELETS_SIDA ? '404' : '200';
   if (skydd.yta === 'scout' && !harRatt(roll, skydd)) return '403';
   // Den som bara har en byggd del har inget att välja.
   return vag === ROLLVALET && forsta !== ROLLVALET ? `307 ${forsta}` : '200';

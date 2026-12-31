@@ -115,8 +115,18 @@ Rundan är avgjord innan pengarna är bokförda. Klockhändelsen `round.settle` 
 | Bokförd, `phase` är `settled` | `round` är `null`. Rundan står i `me.lastSettlement`: insatsen, det som kom tillbaka, spelarens egna händer med utfallet och dealerns alla kort |
 
 - **Kvittot `me.lastSettlement`** har händerna i `hands` och dealerns kort i `dealer`, med samma form som i `round`, så att en avräknad hand ritas med samma kod som en pågående. Det står kvar tills spelarens nästa runda är bokförd. Så länge `phase` är `round` fäller urvalet ett kvitto för rundan på bordet, och alltid en hand utan utfall. Ett läge som sparades innan `hands` och `dealer` fanns saknar dem.
+- **Ångra och försäkringen** har tre fält som får saknas. Spelbordet skickar dem inte än, och klienten läser dem inte än.
+
+  | Fält | Säger | Saknas |
+  |---|---|---|
+  | `me.kanAngra` | Om *Ångra* har något att ta tillbaka i fönstret, också efter *Rensa* och en omladdning. Inget om tiden, pausen eller *Redo* | Spelservern är äldre |
+  | `me.insurance` | Spelarens eget svar medan de andra väntar: `insats` per egen ruta, och en tom lista för nej | Inget svar än (`insuranceDue`), alla har svarat (handens `insured` gäller), eller äldre spelserver |
+  | Handens `insuranceReturn` | Den del av `result` som försäkringen gav, i kvittot. Före bokföringen skrivs den aldrig av: den säger att dealern har blackjack | Före bokföringen, eller äldre spelserver |
+
+- **Ett svar om försäkring står aldrig på en hand i `round` medan `round.phase` är `insurance`.** Rundan är densamma för alla vid bordet, så urvalet fäller läget. Det fäller också ett `me.insurance` med en ruta som inte är spelarens.
 - **Presentationen** bär aldrig `settle` eller försäkringens belopp tillbaka. Dealerns vända kort och extrakort följer med, för rörelsen behöver dem.
 - **Ett nytt fält syns inte av sig självt.** Skriv det i typen och i urvalet, och bestäm om det säger något om utfallet före bokföringen. Då döljs det till dess.
+- **Ett nytt fält får saknas i både typen och urvalet.** Webben rullas ut vid varje merge och spelservern för hand, och en gammal flik kan stå öppen. Den nya klienten gör då som förut, och den gamla läser aldrig ett fält den inte känner. Ta aldrig bort ett fält, och byt aldrig vad det betyder, så länge en utlagd klient läser det.
 - **Ett dolt kort som ändå finns i läget fäller det.** Urvalet lagar aldrig ett läge som är fel.
 - **En ny felkod** står i `FELKODER` om spelaren får se den, annars i `INTERNA_KODER`. `prov/kommandon.test.ts` läser koderna ur koordinatorn, kärnan och plånboken och fäller en som saknas.
 

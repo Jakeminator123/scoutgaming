@@ -130,6 +130,7 @@ for (const scen of SCENER) {
 
         for (const hand of [...lage.round!.hands, ...lage.round!.boxes]) {
           assert.deepEqual([hand.result, hand.sideReturn, hand.sideLabels, Object.hasOwn(hand, 'sideResults')], [null, 0, [], false]);
+          assert.equal(Object.hasOwn(hand, 'insuranceReturn'), false);
         }
         const kort = [...objekten(lage)].filter((en) => Object.hasOwn(en, 'r')).map(({ r, s, shoeDraw }) => ({ r, s, shoeDraw }));
         const { hands, dealer, holeCard } = game.round!;
@@ -296,6 +297,102 @@ test('en annan spelares kvitto syns aldrig: varken i listan över spelare eller 
   nekas(() => synligt(medKvitto(ratt, annans), tva), 'läget gäller en annan spelare');
 });
 
+// Ångra och försäkringen ------------------------------------------------------------------------------------------
+
+const VINNER = SCENER.find(({ namn }) => namn === 'försäkring som vinner')!;
+/** Halva insatsen på varje egen ruta, som spelservern reserverar den. */
+const MITT_SVAR = [{ box: 2, insats: 500 }, { box: 3, insats: 500 }];
+/** Fälten som en äldre spelserver inte skickar, tillagda på varje plats där de får stå. gav är det varje försäkring gav tillbaka. */
+function medNya(ratt: Post, me: Post = {}, gav = 0): Post {
+  const med = (hands: Post[]): Post[] => hands.map((hand) => ({ ...hand, insuranceReturn: hand.insured > 0 ? gav : 0 }));
+  const { round, me: jag } = ratt, kvitto = jag.lastSettlement;
+  return {
+    ...ratt, round: round && { ...round, hands: med(round.hands), boxes: med(round.boxes) },
+    me: { ...jag, lastSettlement: kvitto && { ...kvitto, hands: med(kvitto.hands) }, ...me },
+  };
+}
+/** Samma värde utan de fälten, på varje nivå. */
+const utanNya = <T>(varde: T): T =>
+  JSON.parse(JSON.stringify(varde, (namn, del: unknown) => (['kanAngra', 'insurance', 'insuranceReturn'].includes(namn) ? undefined : del))) as T;
+/** Lägena där jag har tackat ja till försäkring och den andra inte har svarat, för oss båda. */
+async function mittIFragan(): Promise<{ mitt: Post; andras: Post }> {
+  let lagen: { mitt: Post; andras: Post } | undefined;
+  await spela(VINNER, async (bord) => {
+    const [mitt, andras] = [await bord.lage(ett), await bord.lage(tva)];
+    if (mitt.round?.phase === 'insurance' && !mitt.me.insuranceDue && andras.me.insuranceDue) lagen = { mitt, andras };
+  });
+  return lagen ?? assert.fail('ingen väntade på den andras svar');
+}
+
+test('läget säger om det finns något att ångra, och bara ja eller nej duger', async () => {
+  const bord = nyttBord();
+  await bord.anslut(ett, [2]);
+  const ratt = await bord.lage() as Post;
+  for (const kanAngra of [true, false]) assert.equal(synligt(medNya(ratt, { kanAngra })).me.kanAngra, kanAngra);
+  for (const kanAngra of [null, 0, 1, 'true', []]) nekas(() => synligt(medNya(ratt, { kanAngra })), String(kanAngra));
+});
+
+test('mitt svar om försäkring står i mitt läge medan de andra väntar: beloppet per ruta, och en tom lista för nej', async () => {
+  const { mitt } = await mittIFragan();
+  assert.ok(mitt.round.hands.every(({ insured }: Post) => insured === 0), 'handen bär det först när alla har svarat');
+  const svaret = (insurance: unknown) => synligt(medNya(mitt, { insurance })).me.insurance;
+  assert.deepEqual(svaret(medHemligt(MITT_SVAR)), MITT_SVAR);
+  assert.deepEqual(svaret([]), []);
+  for (const trasigt of [
+    null, true, 500, {}, [500], [{ box: 2 }], [{ insats: 500 }], [{ box: 7, insats: 500 }], [{ box: 2, insats: 0 }], [{ box: 2, insats: -500 }],
+    [{ box: 2, insats: 0.5 }], [MITT_SVAR[0], MITT_SVAR[0]], Array.from({ length: 8 }, () => MITT_SVAR[0]),
+  ]) nekas(() => svaret(trasigt), JSON.stringify(trasigt));
+});
+
+test('en annan spelares svar når mig aldrig förrän alla har svarat', async () => {
+  const { mitt, andras } = await mittIFragan();
+  nekas(() => synligt(medNya(mitt, { insurance: [...MITT_SVAR, { box: 5, insats: 1250 }] })), 'den andras ruta i mitt svar');
+  nekas(() => synligt(medNya(andras, { insurance: MITT_SVAR }), tva), 'mitt svar i den andras läge');
+  for (const lista of ['hands', 'boxes'] as const) {
+    const round = { ...andras.round, [lista]: andras.round[lista].map((hand: Post) => ({ ...hand, insured: [2, 3].includes(hand.box) ? 500 : 0 })) };
+    nekas(() => synligt({ ...andras, round }, tva), `mitt svar på handen i ${lista}, som alla ser`);
+    // När alla har svarat visar servern beloppen för alla.
+    const visat = synligt({ ...andras, round: { ...round, phase: 'decisions' } }, tva).round![lista];
+    assert.deepEqual(visat.flatMap(({ box, insured }) => (insured > 0 ? [{ box, insats: insured }] : [])), MITT_SVAR);
+  }
+  const overallt = { insurance: { [ett]: true }, players: andras.players.map((en: Post) => ({ ...en, insurance: MITT_SVAR })) };
+  assert.deepEqual(synligt({ ...andras, ...overallt }, tva), synligt(andras, tva), 'ett svar utanför me läses aldrig');
+});
+
+test('kvittot säger vad försäkringen gav för varje hand, och före bokföringen syns det aldrig', async () => {
+  const avgjord = await foreAvrakningen(VINNER);
+  const kvitto = kvittoFor(avgjord);
+  assert.deepEqual(kvitto.hands.map(({ insured, result }: Post) => [insured, result]), [[500, 1500], [500, 1500]], 'handen förlorade och försäkringen vann');
+  const gav = (hands: readonly Post[]): unknown[] => hands.map(({ insuranceReturn }) => insuranceReturn);
+  const lage = synligt(medNya(medKvitto({ ...avgjord, phase: 'settled' }, kvitto), {}, 1500));
+  assert.deepEqual([gav(lage.me.lastSettlement!.hands!), gav(lage.round!.hands)], [[1500, 1500], [1500, 1500, 0]]);
+
+  const fore = synligt(medNya(avgjord, {}, 1500));
+  assert.ok(!JSON.stringify(fore).includes('insuranceReturn'), 'beloppet säger att dealern har blackjack');
+  for (const insuranceReturn of [null, -1, 0.5, '1500']) {
+    nekas(() => synligt(medKvitto(avgjord, { ...kvitto, roundId: spelarnr(7), hands: [{ ...kvitto.hands[0], insuranceReturn }] })), String(insuranceReturn));
+  }
+});
+
+test('webben och spelservern rullas ut var för sig: de nya fälten får saknas, och ändrar inget för den som inte läser dem', async () => {
+  const { mitt } = await mittIFragan();
+  const avgjord = await alltSyns(VINNER);
+  for (const [namn, ratt, me] of [
+    ['insatser', await nyttBord().lage(), { kanAngra: true }], ['frågan', mitt, { kanAngra: false, insurance: MITT_SVAR }],
+    ['avräknad', medKvitto(avgjord, kvittoFor(avgjord)), { kanAngra: false }],
+  ] as const) {
+    // En ny webb mot en gammal spelserver: fälten saknas helt, och inget är påhittat.
+    const gammalt = utanNya(ratt) as Post, utan = synligt(gammalt);
+    assert.deepEqual(utanNya(utan), utan, namn);
+    // En gammal webb mot en ny spelserver: varje fält den läser har samma värde, och ett fält utanför dess lista fäller inget.
+    const nytt = medNya(gammalt, me, 1500), med = synligt(nytt);
+    assert.notDeepEqual(med, utan, namn);
+    assert.deepEqual(utanNya(med), utan, namn);
+    assert.deepEqual(synligt(medHemligt(nytt)), med, namn);
+    assert.deepEqual(synligt(JSON.parse(JSON.stringify(med))), med, `${namn}: klienten kör samma urval en gång till`);
+  }
+});
+
 // Vem läget gäller och vad som står i det ------------------------------------------------------------------------
 
 test('urvalet behåller skons öppna tal, och inget utanför listan följer med på någon nivå', async () => {
@@ -403,8 +500,8 @@ test('listan över spelare är de som har en plats och spelaren själv, genom ö
 });
 
 test('varje fält i läget prövas: fel sort, eller borttaget, fäller läget', async () => {
-  const ratt = await alltSyns();
-  Object.assign(ratt.me, { lastSettlement: kvittoFor(ratt) });
+  const spelad = await alltSyns();
+  const ratt = medNya(medKvitto(spelad, kvittoFor(spelad)), { kanAngra: true, insurance: MITT_SVAR });
   const hela = synligt(ratt);
   assert.deepEqual(synligt(structuredClone(ratt)), hela);
   let fall = 0;
@@ -419,8 +516,9 @@ test('varje fält i läget prövas: fel sort, eller borttaget, fäller läget', 
       nekas(() => synligt(kopia), hit.join('.'));
       if (!Array.isArray(del)) {
         delete over[namn];
-        // De här får saknas. Utan holeDraw i en avräknad runda finns inget att dölja, och ett äldre kvitto har inga händer.
-        const valfritt = ['busted', 'sideResults', 'holeDraw'].includes(namn) || stig.at(-1) === 'sideResults'
+        // De här får saknas. Utan holeDraw i en avräknad runda finns inget att dölja, ett äldre kvitto har inga händer, och en
+        // äldre spelserver skickar inte de tre sista.
+        const valfritt = ['busted', 'sideResults', 'holeDraw', 'kanAngra', 'insurance', 'insuranceReturn'].includes(namn) || stig.at(-1) === 'sideResults'
           || (stig.at(-1) === 'lastSettlement' && ['hands', 'dealer'].includes(namn));
         if (valfritt) assert.doesNotThrow(() => synligt(kopia), hit.join('.'));
         else nekas(() => synligt(kopia), `utan ${hit.join('.')}`);
