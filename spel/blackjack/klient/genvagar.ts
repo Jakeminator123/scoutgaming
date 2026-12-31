@@ -18,9 +18,9 @@ function bokstav({ key, code }: Tangenttryck): string {
 
 /**
  * Draget för ett tryck, eller null. iPanelen är sant när en av dragens knappar har fokus: en bokstav som skrivs någon
- * annanstans får aldrig dubbla eller dela en insats. tillatna är dragen ur mojligaKnappar.
+ * annanstans får aldrig dubbla eller dela en insats. tillatna är dragen ur konsolen.
  */
-export function dragForTangent(tryck: Tangenttryck, { iPanelen, tillatna }: { iPanelen: boolean; tillatna: readonly Atgard[] }): Atgard | null {
+export function dragForTangent<Drag extends Atgard>(tryck: Tangenttryck, { iPanelen, tillatna }: { iPanelen: boolean; tillatna: readonly Drag[] }): Drag | null {
   if (!iPanelen || tryck.defaultPrevented || tryck.repeat || tryck.isComposing) return null;
   if (tryck.ctrlKey || tryck.metaKey || tryck.altKey || tryck.shiftKey) return null;
   const skriven = bokstav(tryck);

@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { provaBygget } from './byggkrav.ts';
 
 const konfiguration: NextConfig = {
   // Annars skriver next dev en egen AGENTS.md här.
@@ -25,4 +27,8 @@ const konfiguration: NextConfig = {
   ],
 };
 
-export default konfiguration;
+/** Spärren gäller bara bygget: utvecklingsservern och en startad webb klarar sig utan spelservern. */
+export default function installningar(fas: string): NextConfig {
+  if (fas === PHASE_PRODUCTION_BUILD) provaBygget(process.env);
+  return konfiguration;
+}

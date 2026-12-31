@@ -1,0 +1,80 @@
+{
+  "filer": [
+    "prov/hand/klientens-kommandon.test.ts (ny)",
+    "prov/hand/kedja.ts",
+    "prov/hand/LAS-MIG.md",
+    "prov/klick/startat/sidan/handen.ts (ny)",
+    "prov/klick/startat/sidan/start.test.ts",
+    "prov/klick/LAS-MIG.md"
+  ],
+  "prov": {
+    "fall": 88,
+    "grona": 88,
+    "roda": [],
+    "forklaring": "17 i prov/hand (8 nya) och 71 i prov/klick/startat/sidan (1 nytt). Klickproven är körda i en tillfällig kopia, inte i arbetskopian: där stannar webbens bygge på typfelet i ytor/webb/prov/proxy.test.ts, rad 275 och 279. Kopian hade samma filer, och den enda skillnaden var den raden, rättad som i del-ritar.json. En jämförelse av filerna efteråt visade ingen annan skillnad.",
+    "kommandon": [
+      "I arbetskopian: node prov/databas/kor.ts prov/hand: 17 av 17, 32 s",
+      "I arbetskopian: npm run typer: slutkod 1. De enda felen är proxy.test.ts rad 275 och 279. I kopian med raden rättad: 0",
+      "I arbetskopian: npm run lint: 0",
+      "I arbetskopian: npm run granser: 0",
+      "I arbetskopian: npm run form: 0",
+      "I arbetskopian: node verktyg/repo.ts: 0",
+      "I kopian: node verktyg/prov.ts prov/klick/startat/sidan --del 1/2: 14 av 14, 107 s. --del 2/2: 57 av 57, 248 s",
+      "I kopian, före det: hela mappen på en gång, 354 s, 69 av 71. De två röda väntade på en gammal text, se avvikelser. De är rättade och gröna sedan dess",
+      "I kopian: node prov/klick/start.ts --med-spel --port 4780, med planens väg i avsnitt 2 i 1280 och 390 px, och medspelaren i två rundor. Stängd efteråt",
+      "Inte körda: npm run kontroll, npm run bygg och resten av prov/klick"
+    ],
+    "tider": {
+      "det nya fallet": "34,8 till 37,2 s av högst 45, sex mätningar på en egen dator",
+      "halvan med start.test.ts": "248 s på en egen dator, där prov.ts har taket 1 500 s. I CI är taket 240 s, och samma halva tog 119 till 131 s i fyra gröna körningar. Med det nya fallet blir det omkring 165 s i CI (skattat, inte mätt)"
+    },
+    "sedda_falla": [
+      { "brutet": "kommandon.ts, skicka: spärren för ett tryck medan svaret är på väg borta", "foll": ["dubbeltrycket"] },
+      { "brutet": "kommandon.ts, kor: nytt nummer vid omförsöket", "foll": ["det tappade svaret"] },
+      { "brutet": "kommandon.ts, fraga: ett 503 räknas som ett säkert nej", "foll": ["503 före och efter sparandet"] },
+      { "brutet": "kommandon.ts, kor: ett osäkert svar släpper numret", "foll": ["det tappade svaret", "tidsgränsen", "avbrottet från sidan"] },
+      { "brutet": "Klickprovet: utfallSyns i klocka.ts släpper fram utfallet från rundans början, och koordinator.ts räknar av en sekund före endAt", "foll": ["två spelare och en hel hand: handen vinst 760 ms före rundans slut"] }
+    ],
+    "sedda_falla_sa": "De fyra första bröts i minnet, det sista i kopian. Ingen fil i arbetskopian ändrades. Bryts bara klienten eller bara servern i det sista håller den andra, och då är provet grönt. Båda är prövade"
+  },
+  "de_nio_andra": {
+    "fil": "spel/blackjack/klient/prov/kommandon.test.ts",
+    "7 och 8, ett svar i fel form": "ett svar som inte går att lita på behåller numret",
+    "9, paus": "pausen kräver ett klockslag och får sakna läge",
+    "10 och 11, svarets storlek": "ett svar strax under taket läses, och ett som är för stort släpps, och raderna för stort och trasig text i fallet ovan",
+    "14, en kropp som hänger, och stopp": "en kropp som hänger tar slut vid tidsgränsen, stoppa är slutgiltigt och ett avbrott från sidan",
+    "15, ett ogiltigt tryck": "ett ogiltigt belopp, ett fält som saknas och alla 15 kommandon har rätt fält",
+    "16, ogiltiga val medan ett anrop pågår": "Närmast två snabba tryck. Den nya klienten har ingen sådan kontroll av valen, så det gamla fallet har ingen exakt motsvarighet",
+    "17, gränserna när klienten skapas": "ett bord eller ett nummer i fel form stoppas innan något skickas"
+  },
+  "klickprovet_visar": [
+    "Tryck i 390 px: plats, 100 kronor, Ångra, ett dubbeltryck på 50 som blir ett kommando, Redo, en omladdning i turen med samma kort, insats och antal kommandon, Ta kort, Stanna, Lämna",
+    "Bara tangentbord i 1280 px: samma hand med Tab, Enter och S, och minst 10 s utan nät medan den andra spelar. En anslutning bröts, 7 nya försök föll, inga knappar fanns under tiden, och kortet från tiden utan nät syntes efteråt",
+    "Fokus: marken behåller det när svaret kommer och när den andras insats ritar om bordet. Ta kort får det när turen kommer och har det kvar efter kortet",
+    "Pengar: databasens saldo, reservationer, rörelser och kvitton är räknade före och efter. 1 050 och 950 kronor vid bordet och i lobbyns huvud",
+    "Mått i 320, 390, 860 och 1280 px, i insatsfönstret och i turen: minst 44 px, inget överlapp, ingen sidrullning. Mätt på telefonens sida",
+    "Webbläsarens konsol är tom. På datorn räknas bara raderna om försöken att ansluta utan nät bort"
+  ],
+  "avvikelser": [
+    "Klickproven och bilderna gjordes i en kopia, se forklaring. proxy.test.ts står inte i någon dels lista, så den är inte ändrad i arbetskopian",
+    "Två äldre fall i start.test.ts väntade på Du tittar på för en spelare utan ruta. Klienten säger nu Tryck på en ruta, enligt planen, och fallen väntar på det i stället. Inget annat i dem är ändrat",
+    "context.setOffline stänger inte en öppen anslutning i Chrome: den står kvar och är tyst. Provet leder den därför genom routeWebSocket och bryter den i båda ändar",
+    "De fyra klickfallen i planen är ett enda prov med två sidor, för tidens skull",
+    "503 efter sparandet görs genom att rollen spelserver tillfälligt inte får skriva i play.table_presence, som skrivs efter kommandot. Felet är alltså spelserverns eget, inte ett påhittat svar",
+    "Klientens fall mot spelservern prövar också 401 för en session från Scout och 403 för ett annat bolags spelare",
+    "Bildernas väg är gången med Skapa konto i båda bredderna. Startprogrammet har inget färdigt spelarkonto, så planens logga in som provspelaren går inte. LAS-MIG säger att man skapar ett konto",
+    "laggSko finns nu på tre ställen: delat-bord.test.ts, klientens-kommandon.test.ts och bordet.ts i klickproven"
+  ],
+  "till_hopsattningen": [
+    "Först: ytor/webb/prov/proxy.test.ts rad 275, konfiguration.headers?.() blir konfiguration('phase-development-server').headers?.(). Prövat i kopian: 18 av 18 i filen, och npm run typer ger 0. Utan den går webben inte att bygga, varken lokalt eller i CI",
+    "Kör sedan node verktyg/prov.ts prov/klick/startat/sidan i arbetskopian. Den har aldrig varit grön där",
+    "Så startas bordet: node prov/klick/start.ts --med-spel --port 4780, sedan http://localhost:4780/provbolaget. Stäng med Ctrl+C",
+    "Bilderna, nio steg i två bredder, ligger utanför repot i mappen bilder/4a"
+  ],
+  "till_ledaren": [
+    "Se tiden för klick-sidan-2 i den här PR:ens CI. Den är bara skattad, och 4b lägger till fler händer",
+    "Inget nytt jobb behövs i CI: prov/hand och klick-sidan kör de nya proven",
+    "Inget fel hittades i klienten",
+    "En riktig telefon är inte prövad: 390 px är ett smalt fönster i datorns Chrome, med mus i stället för finger"
+  ]
+}

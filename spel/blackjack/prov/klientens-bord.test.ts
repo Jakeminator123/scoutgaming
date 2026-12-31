@@ -48,10 +48,17 @@ test('den som ansluter vid vilken händelse som helst ser samma bord som den som
       if (namn === 'split') assert.deepEqual(belopp.map(([, , insats]) => insats), [1000, 1000, 1000], 'delningen la en insats till');
       const [satt, ny] = [genomTiden(kvar), genomTiden(taEmot(null, { ...ram, forsta: true }))];
       if (ram.lage.phase === 'settled') {
-        // Undantaget: servern har tagit bort den betalda rundan, så bara händerna och dealerns kort skiljer.
-        const utanKort = (bild: Bordsbild) => ({ ...bild, dealer: null, rutor: bild.rutor.map((ruta) => ({ ...ruta, hander: null })) });
-        assert.deepEqual(satt.map(([nu, bild]) => [nu, utanKort(bild)]), ny.map(([nu, bild]) => [nu, utanKort(bild)]), namn);
-        assert.ok(ny.every(([, bild]) => bild.dealer.kort.length === 0 && bild.rutor.every(({ hander }) => hander.length === 0)));
+        // Servern har tagit bort den betalda rundan. Den som var med får sina händer och dealerns kort ur kvittot, också när han
+        // ansluter efteråt. Bara andras händer skiljer, och för den som tittar också dealerns kort.
+        const varMed = ram.lage.me.lastSettlement !== null;
+        const utanAndras = (bild: Bordsbild) => ({
+          ...bild, dealer: varMed ? bild.dealer : null, rutor: bild.rutor.map((ruta) => (ruta.agare === 'jag' ? ruta : { ...ruta, hander: null })),
+        });
+        assert.deepEqual(satt.map(([nu, bild]) => [nu, utanAndras(bild)]), ny.map(([nu, bild]) => [nu, utanAndras(bild)]), namn);
+        for (const [, bild] of ny) {
+          assert.deepEqual(bild.rutor.filter(({ hander }) => hander.length > 0).map(({ agare }) => agare), varMed ? ['jag'] : [], namn);
+          assert.equal(bild.dealer.kort.length, varMed ? 4 : 0, namn);
+        }
       } else assert.deepEqual(satt, ny, namn);
       jamforda += satt.length;
     }
@@ -98,7 +105,16 @@ test('den som ansluter vid vilken händelse som helst ser samma bord som den som
     assert.deepEqual(bild.rutor.map(({ hander }) => hander.map(({ handNr, summa }) => `${handNr}:${summa}`)), [[], [], ['1:18'], [], [], ['2:20', '1:18'], []]);
   }
   assert.deepEqual(vilka.map((vem) => mittIBilden(vem).avgjord!.netto?.netto), [1000, 2000, undefined]);
-  assert.deepEqual([mittIBilden(ett).avgjord!.platser, mittIBilden(ett).avgjord!.sido], [[], []], 'läget säger inget om varje hand');
+  // Varje egen hand har sitt utfall ur kvittot, också för den som ansluter nu. Andras händer får aldrig något.
+  for (const [vem, vantat] of [[ett, ['2:1:18 vinst']], [tva, ['5:2:20 vinst', '5:1:18 vinst']], [tre, []]] as const) {
+    const nykommen = se(taEmot(null, { ...(await ramen(bord, vem)), forsta: true }), bord.tid);
+    for (const bild of [mittIBilden(vem), nykommen]) {
+      const med = bild.rutor.flatMap(({ ruta, hander }) => hander.flatMap(({ handNr, summa, utfall }) => (utfall ? `${ruta}:${handNr}:${summa} ${utfall}` : [])));
+      assert.deepEqual(med, vantat);
+    }
+    assert.equal(nykommen.dealer.summa, vantat.length > 0 ? '17' : '');
+  }
+  assert.deepEqual(mittIBilden(ett).avgjord!.platser, [{ box: 2, insats: 1000, ater: 2000, utfall: 'vinst' }]);
 
   await bord.nasta(ett);
   await handelse('nästa fönster');
