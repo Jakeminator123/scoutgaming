@@ -3,7 +3,7 @@ import type { Tx } from '@scout/grund-databas';
 import { laggIn } from './bestall.ts';
 import { JobbFel } from './fel.ts';
 import { regelFor } from './jobbtyper.ts';
-import { provaKoder, provaMal } from './koder.ts';
+import { arUuid, provaKoder, provaMal } from './koder.ts';
 import { JOBBKOLUMNER, kravId } from './las.ts';
 import { kravPersonbevis, type Personbevis } from './personbevis.ts';
 import type { Jobb, Jobbtyp, Koder } from './typer.ts';
@@ -16,8 +16,8 @@ export type Kovarde = {
   readonly payload: Koder;
   readonly bestallning: string | null;
   /**
-   * Det som jobbet ändrar, till exempel dealer/<id>/3. provaMal säger vad som får stå där. Rör jobbet en dealer utan att ha en
-   * beställning ska dealerns id stå i målet: annars hittar raderingen av personen inte jobbet.
+   * Det som jobbet ändrar, till exempel dealer/<id>/3. provaMal säger vad som får stå där. Saknas både beställningen och
+   * beviset ska målet ha dealer eller person följt av ett id: annars hittar raderingen av personen inte jobbet.
    */
   readonly mal: string;
   /** null säger att jobbet inte rör någon person. Utan beställning prövar bara anroparen att det stämmer med dealern. */
@@ -27,6 +27,10 @@ export type Kovarde = {
   readonly skapadAv: string;
   readonly nu: Date;
 };
+
+/** Sant när målet säger vem det gäller, som dealer/<id>/3 eller person:<id>. Bara då hittar raderingen jobbet genom målet. */
+const sagerVem = (mal: string): boolean =>
+  mal.split(/[/:]/).some((del, plats, delar) => (del === 'dealer' || del === 'person') && arUuid(delar[plats + 1]));
 
 /** Ett jobb som redan finns, och om det gör samma sak som det som köas. */
 type Funnet = Jobb & { readonly sammaPayload: boolean };
@@ -51,6 +55,8 @@ export async function koa(tx: Tx, val: Kovarde): Promise<{ jobb: Jobb; ny: boole
   const regel = regelFor(typ);
   if (!regel) throw new JobbFel('felformad', { falt: 'typ' });
   provaMal(mal);
+  // Alla jobbtyper rör en dealer. Databasen prövar inte det här, och erase_person hade svarat klart med jobbet kvar i kön.
+  if (bestallning === null && person === null && !sagerVem(mal)) throw new JobbFel('felformad', { falt: 'mal' });
   if (bestallning !== null) kravId(bestallning, 'bestallning');
   if (efter !== null) kravId(efter, 'efter');
   kravId(skapadAv, 'skapadAv');

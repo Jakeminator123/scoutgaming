@@ -1,0 +1,47 @@
+{
+  "filer": [
+    "innehall/personer/package.json", "innehall/personer/lagring.ts", "innehall/personer/LAS-MIG.md",
+    "innehall/personer/prov/lagring.test.ts", "granser.json", "package-lock.json"
+  ],
+  "prov": { "fall": 5, "grona": 5, "roda": [] },
+  "kommandon": [
+    "node verktyg/prov.ts innehall/personer: grönt, 5 prov",
+    "node prov/databas/kor.ts innehall/personer: grönt, 5 prov i 1 fil",
+    "npm run typer: grönt vid sista körningen. Första körningen var röd för en typ i provfilen, som är rättad",
+    "npm run lint: grönt",
+    "npm run granser: grönt",
+    "npm run form: grönt",
+    "node verktyg/repo.ts: grönt",
+    "node verktyg/prov.ts verktyg: slutkod 0. 197 prov, 196 gröna, 1 överhoppat: 'repot: storlek och filtyper i varje commit i PR:en', eftersom ingen basgren är känd lokalt",
+    "Inte körda: hela npm run kontroll, npm run bygg och de andra mapparnas databasprov. Ingen annan mapp läser paketet än"
+  ],
+  "delade_filer": [
+    "granser.json, vantar: raderna \"innehall/personer/lagring.ts\" och \"innehall/personer/prov\" är strukna, eftersom delarna finns. format.ts och kontroll.ts står kvar till 6.3-F3",
+    "package-lock.json: posten \"innehall/personer\" före \"innehall/rigg\" (11 rader) och länken \"node_modules/@scout/innehall-personer\" (4 rader), som npm install --ignore-scripts --no-audit --no-fund lämnade dem"
+  ],
+  "brutet_med_flit": {
+    "hur": "En ändring i taget i lagring.ts, som sedan återställdes. Minst ett prov föll varje gång.",
+    "delat går ihop med delat, ensamt väntar på alla, och ett annat id är ett annat lås": [
+      "alltid ensamt", "alltid delat", "versaler behålls", "samma lås för alla id", "dealern i personens klass"
+    ],
+    "låset släpps när transaktionen sparas och när den rullas tillbaka": ["ett lås som hör till anslutningen i stället för transaktionen", "alltid delat"],
+    "det är samma lås som spärrarna i 062 tar, åt båda hållen": ["fel klass för personen", "fel klass för dealern"],
+    "fel id och en läsande transaktion nekas före frågan, så transaktionen går att använda efteråt": ["id:t prövas inte", "läget prövas inte"],
+    "ej_brutet": "Provet av rollerna webb, studio och dealerworker. Låset kräver ingen rätt, så ingen ändring i koden gör att en enskild roll nekas."
+  },
+  "avvikelser": [
+    "En läsande transaktion nekas med Lagringsfel ogiltig_transaktion, också för ett delat lås. Den är en ögonblicksbild och hade efter väntan visat det som gällde före. transaktion() nekar de globala låsen där av samma skäl. Den hoppas inte över tyst, så att ingen tror att den har ett lås. Skälet står i LAS-MIG.md.",
+    "Ett id i versaler godtas och görs om till gemener, som i grund/konton. Allt annat som inte är ett uuid ger SakertFel ogiltigt (422), som i innehall/bord.",
+    "Funktionerna prövar inte ordningen, och inte heller den som först tar låset delat och sedan ensamt. grund/bolag nekar det andra med en lista över tagna lås. Här står det bara i LAS-MIG.md: spärrarnas egna lås hade ändå inte synts i en sådan lista, och databasen fäller den ena med 40P01.",
+    "Spärrarna prövas också för personen, inte bara för dealern, och åt båda hållen."
+  ],
+  "till_hopsattningen": [
+    "Paketet släpper bara ut ./lagring. Det finns inga tomma filer för 6.3-F3."
+  ],
+  "till_ledaren": [
+    "Ingen rad för läsare behövdes i granser.json: innehall/rorelser, rigg, dockor, rorelsescheman, filmklipp och scener får redan läsa innehall/personer, och ytor och tjanster får läsa lagret under sig. innehall/*/lagring.ts står redan i aldrig_i_webblasaren.",
+    "Den som börjar läsa paketet lägger \"@scout/innehall-personer\": \"0.0.0\" i sin package.json och checkar in låsfilen. Först är innehall/scener i 5.1 PR 5a. Sedan kommer enligt dorrar-6.md ytor/studio (6.1-2, 6.2-1 och framåt), tjanster/dealerworker (6.3-2, 6.3-3) och innehall/dockor.",
+    "5.1 PR 5a: lasScenunderlag skriver if (tx.lage === 'skriv') await taDealerlas(tx, dealerId, 'delat') före sin första läsning. Utan villkoret faller varje läsande anrop med ogiltig_transaktion. Lägg ut tar låset ensamt innan den anropar lasScenunderlag.",
+    "nystart/etapp-6/dorrar-6.md och nystart/etapp-5/plan-5-1.md säger fortfarande att taDealerlas kommer med 5.1 PR 5a och taPersonlas med 6.3-F3. Båda är inne med den här leveransen. Filerna är inte ändrade här."
+  ]
+}

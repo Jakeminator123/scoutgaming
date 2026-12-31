@@ -30,6 +30,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, personen | 062 |
 | Etapp 6, en justerad rörelse | 063 |
 | Etapp 6, raderingens spärr | 066 |
+| Etapp 6, dealerns filslag | 067 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -60,6 +61,8 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - En tom `person_id` går att fylla på en dealer och en fil, men aldrig att byta eller tömma (`dealer_person_is_final`, `asset_person_is_final`).
 - I en ögonblicksbild nekas allt som prövar en person eller en dealer, med `scene_lock_read_committed`.
 - `studio.dealer_files` har allt som hör till en dealer, och `studio.person_files` allt som ska bort med en person. Där finns också filer som redan är borta: läs `deleted_at` i `studio.assets`. Det delade är aldrig med: repots filer, rigg, bord, tillbehör, bakgrunder och paketets rörelser. En rörelse utan `dealer_id` är paketets.
+- En dealer pekar aldrig på en delad fil (`dealer_file_kind`, `067`): en fil i repot, eller en av slaget rigg, bord eller bakgrunder. Vyn väljer bort dem, så raderingen hade svarat klart med filen kvar. Villkoret är detsamma som i `studio.dealer_files`, så ändras det ena ändras det andra. Scenens stillbild är undantagen med flit: är den en delad fil ligger den kvar.
+- **En persons dealer har aldrig en fil i paketets rörelser** (`file_has_one_person`, `067`), av samma skäl: vyn väljer bort den. Det nekas när raden skrivs, och när dealern får sin person. En dealer utan person får ha en sådan fil, men går då inte att knyta. Spärren litar på låsen ur `062`, så utlösarens namn ska sorteras efter dess.
 - `studio.erase_person` avslutar raderingen av en person, och bara `dealerworker` får köra den. Första anropet pausar spelen. Är en fil, ett tillstånd, ett köp, ett jobb eller en arbetares mapp kvar svarar den med antalen och tömmer inget. Den kastar `40001` när ett nytt bolag har kommit till: ta om hela transaktionen. Jobbet ska pågå, så `klart` i `grund/jobb` anropas efter den i samma transaktion, inte före.
 - Raderna ligger kvar efter en radering, med neutrala namn. En scen vars senaste version visar personen, eller vars utkast nämner dealern, töms och pensioneras. En scen som har bytt till en annan dealer byter bara namn.
 - Det tömda är fast (`erased_is_final`): namnet på personen, dealern, rörelsen och scenen, anmärkningarna och dealerns läge. En tömd scen har `erased_at` och ändras aldrig.
@@ -77,7 +80,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 2. Skriv rättigheterna i `roller/03-rattigheter.sql` och samma sak i `roller/matris.ts`, under stegets rubrik. En tabell utan rad är stängd för alla.
 3. Skriv ägaren och läsarna under `tabeller` i [granser.json](../../granser.json).
 4. Har tabellen en spärr: lägg till den riktiga skrivningen i `prov/roller-nekas.test.ts`, som den roll som ska göra den.
-5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, och skriv kolumnen i `prov/raderingslista.ts`.
+5. Har tabellen en dealer och en fil: ersätt vyn `studio.dealer_files` med tabellen i, och ge den spärrarna `dealer_file_kind` och `shared_file_has_no_person` och en rad i `prov/filslag.test.ts`. Pekar den på en person, en dealer eller en fil, eller bär fri text om en person: ersätt `studio.erase_person` om något ska tömmas, och skriv kolumnen i `prov/raderingslista.ts`.
 6. En främmande nyckel utan index får en rad med ett skäl i `UTAN_INDEX` i `prov/schema-baslinje.test.ts`.
 
 En ny funktion skriver sina roller i `03-rattigheter.sql` och i `FUNKTIONER` i `matris.ts`. Kör den med ägarens rätt får den också en rad i `MED_AGARENS_RATT` i `matris.ts`. Det är ett beslut som först står i målbilden.
