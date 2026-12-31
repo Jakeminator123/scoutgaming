@@ -340,6 +340,38 @@ export const MATRIS: Matris = {
   'studio.person_files': { studio: { SELECT: true }, dealerworker: { SELECT: true } },
   'studio.dealer_version_checks': { studio: { SELECT: true, INSERT: true } },
 
+  // ==== Etapp 6: klippval (064) ====
+
+  'studio.clip_cards': { studio: { SELECT: true, INSERT: true, UPDATE: ['description', 'mood', 'calm', 'revision'] } },
+  'studio.clip_choices': {
+    studio: {
+      SELECT: true,
+      INSERT: true,
+      // Aldrig klippet, avtrycket eller dealern. Platsen är med, eftersom ägaren flyttar klipp mellan kort.
+      UPDATE: [
+        'action',
+        'seat',
+        'hand',
+        'card',
+        'direction',
+        'start_anchor',
+        'end_anchor',
+        'choice',
+        'frequency',
+        'steerable',
+        'suffix',
+        'description',
+        'mood',
+        'resting',
+        'withdrawn_at',
+        'withdrawn_by',
+        'removed_at',
+        'removed_by',
+        'revision',
+      ],
+    },
+  },
+
   // ==== Etapp 6: raderingens spärr (066) ====
 
   // Vyn har också filerna som scene_files döljer. Bara den som låser scener och begär bort filer läser den.
@@ -369,6 +401,10 @@ export const FUNKTIONER: Funktionsratter = {
   // ==== Etapp 6: personen (062) ====
 
   'studio.erase_person': ['dealerworker'],
+
+  // ==== Etapp 6: klippval (064) ====
+
+  'publish.older_versions_in_use': ['studio'],
 };
 
 /**
@@ -384,4 +420,7 @@ export const MED_AGARENS_RATT: readonly string[] = [
 
   // ==== Etapp 6: personen (062) ====
   'studio.erase_person',
+
+  // ==== Etapp 6: klippval (064) ====
+  'publish.older_versions_in_use',
 ];
