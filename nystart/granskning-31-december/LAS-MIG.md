@@ -70,7 +70,7 @@ Samma granskare läste om `main` fem gånger till under dagen. Fynden från för
 
 Samma granskare lämnade en ny lista på eftermiddagen, läst mot `main` efter #1490. Numren fortsätter den första listans. K03, F01 och F02 kommer därifrån och har fått en ny bedömning. Listans övriga punkter är beslut, förbättringar och testluckor, inga fel.
 
-**Byggs** betyder att ett led arbetar med det. **Parkerat** betyder att fyndet tas i leveransen som står i raden.
+**Byggs** betyder att ett led arbetar med det. **Parkerat** betyder att fyndet tas i leveransen som står i raden. De parkerade är granskarens fynd med ledarens skäl: utom K03 är de inte prövade med ett eget prov.
 
 | Nr | Fynd | Bedömning |
 |---|---|---|

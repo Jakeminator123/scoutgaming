@@ -492,7 +492,7 @@ Dockan på dator: 82 302 trianglar, 2,13 MB, 74 bilder/s på en dator med sex g�
 
 Summa omkring 14 700 rader med prov, utöver förarbetena (skattat). Av dem kommer 1 900 ur underlagen 30 december: 1 100 för kartan (5d och 5e) och 800 i leveranser som redan fanns. Rörelsepaketet lägger till omkring 300 rader i leveranserna (4a och 4b i stället för PR 4), alltså omkring 15 000, och omkring 2 150 rader i förarbetena (F14a, F14, F15a, F15, F5b och F16; F14b och F15b kom sedan och är inte med i skattningen). Beställningen från etapp 6 lägger till omkring 430 (320 i 5a, 50 i 5d och 60 i 8), alltså omkring 15 400 (skattat).
 
-**5a ligger över riktmärket på 1 500 rader.** Håller skattningen när leveransen är nästa går de fyra beställda delarna in för sig, före standard-1. Ledaren avgör det då.
+**5a gick in i tre delar** (#1472, #1480 och #1499) och räknas som en rad. Riktmärket på 1 500 rader är ersatt 31 december, se [protokollet](../PROTOKOLL.md), Beslut.
 
 **Ändrat av rörelsepaketet (30 december).** PR 4 är delad i 4a och 4b, och raderna för 5a till 5c är omskrivna. För tre rader till gäller dessutom det här ([rorelsepaketet.md](rorelsepaketet.md), avsnitt 4):
 

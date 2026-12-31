@@ -150,7 +150,7 @@ Skriv ${K}/plan.md, högst två sidor:
 4. Proven: vilka som flyttas ur de gamla repona (med antal fall) och vilka som är nya.
 5. Beroenden och ändringar i granser.json. Ett nytt beroende hör hemma i ledets beroendeleverans; saknas det där, skriv det under "till ledaren".
 6. Delarna: en till fyra delar som kan byggas samtidigt utan att skriva i samma filer. Behövs delade typer eller ett paketskelett först, lägg det i den första delen och säg att de andra läser dörren som den delen skriver först av allt.
-Håll leveransen under 1 500 rader med prov. Blir den större: säg vad som ska flyttas till nästa.
+Riktmärket är 2 500 rader med prov, och det är inget tak (ägaren 31 december): dela inte en leverans bara för radantalets skull. Dela där det finns en naturlig skarv: ett ändrat kontrakt går in före koden som använder det, och det som ändrar pengar, spelutfall eller behörighet hålls för sig och under 1 500 rader, så att granskarna hinner läsa allt. Blir leveransen mycket större än riktmärket: säg vad som kan flyttas till nästa.
 Lämna sedan delarna som strukturerat svar.`,
       { label: `plan:${A.plan}:${L.id}`, phase: 'Plan', model: 'opus', effort: hog, schema: PLAN_SCHEMA },
     )
