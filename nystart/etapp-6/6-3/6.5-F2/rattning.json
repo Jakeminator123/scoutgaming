@@ -1,0 +1,29 @@
+{
+  "fynd": 4,
+  "atgardade": [
+    {
+      "id": "en:EN-1",
+      "hur": "Sökningen skyddar nu bara tecken som är syntax i ett mönster. Provet av själva sökningen går också över smålistornas nycklar, som har bindestreck, och påhittade namn med punkt och med å och ö. Prövat med ett ankare med bindestreck i den riktiga listan, bytt i minnet: alla fall är gröna."
+    },
+    {
+      "id": "en:EN-2",
+      "hur": "Nytt fall: ledet ur film 1 i HELA får annat-ankare när bara ställningen i början eller bara den i slutet har en ny version, och när radens fran eller till ändras. Fallet blir rött när prövningen av ankaret i början tas bort, och när den i slutet tas bort."
+    },
+    {
+      "id": "en:EN-3",
+      "hur": "Provet av KAPADE väntar nu sex passar och sist utan-plats. Provet av den riktiga listans serier kräver utan-plats för varje led utan handling. Båda blir röda när villkoret om handling tas bort."
+    },
+    {
+      "id": "en:EN-4",
+      "hur": "Provet av den riktiga listans serier kräver att varje led med handling får passar och följer hela filmen som det pekar på. KAPADE har fått film 26, som står först, har en handling och visar seriens två första bitar i en film. Ett nytt fall kräver att bitarna ändå får de korta filmernas handling och rörelse. Tre fall blir röda när villkoret om ett enda segment tas bort."
+    }
+  ],
+  "avvisade": [],
+  "kvar_for_ledaren": [
+    "Hela npm run kontroll och npm run bygg är inte körda lokalt, enligt ledarens regel om lasten. CI är provet.",
+    "tagning.ts är oförändrad i rättningen. Alla fyra fynden gällde proven.",
+    "Commiten har raden Co-Authored-By för modellen som gjorde rättningen, Claude Opus 5.6, och inte den modell som uppdraget angav."
+  ],
+  "kontroll": "Hela npm run kontroll är inte körd, enligt ledarens regel om lasten. Körda efter rättningen med slutkod 0: npm run typer, npm run lint, npm run granser, npm run form, node verktyg/repo.ts, node verktyg/prov.ts innehall/filmklipp (51 av 51) och node --test ytor/studio/prov/egna-klipp.test.ts (6 av 6). Fyra fel lades i tagning.ts i minnet, ett i taget, och alla gav minst ett rött fall.",
+  "bygg": "Inte kört, enligt samma regel. Ingen yta läser den nya dörren än."
+}
