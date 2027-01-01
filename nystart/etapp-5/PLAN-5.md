@@ -8,9 +8,9 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**55 av 67 PR:er ligger på `main` (82 %, 1 januari).** Kvar är 12: 5.0 PR 3b, 5.1 F11, F16, PR 5b, 5c, 6b, 7 och 8, 5.2 PR 6, 6b och 7, och 5.3 PR 7. Byggs nu: dockan vid spelarens bord (5.2 PR 6), och klicka ett kort och en hel hand i den grå studion (5.1 PR 5b och 6b). Sist gick kartan över klippen in (5.1 PR 5d och 5e). Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **67 PR:er, varav 40 syns och 27 är förarbeten** (räknat). Nio kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): åtta förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**65 av 67 PR:er ligger på `main` (97 %, 1 januari på kvällen).** Kvar är 2: 5.1 PR 5c (hand 3 och 4, väntar på ditt svar på fråga 13) och 5.1 PR 7 (*Prova egen docka* är öppen som #1596, och eget bord är byggt men inte inne). Sist gick filmen vid spelarens bord in (5.2 PR 7) och rörelsepaketets väg till det privata lagret (5.1 F16). Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **67 PR:er, varav 40 syns och 27 är förarbeten** (räknat). Nio kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): åtta förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
-**Förplanen för etapp 6, studion, finns:** [PLAN-6.md](../etapp-6/PLAN-6.md). Den beställer tolv saker av etapp 4 och 5. Fyra är inskrivna i 5.1 PR 5a, och fyra till i 5.1 PR 5d, PR 8 och F10 och i 5.0 PR 4. Av de fyra till etapp 4 tar etapp 6 två, en fanns redan, och en väntar på hela spelbordet.
+**Förplanen för etapp 6, studion, finns:** [PLAN-6.md](../etapp-6/PLAN-6.md). Den beställer tolv saker av etapp 4 och 5. Fyra är inskrivna i 5.1 PR 5a, och fyra till i 5.1 PR 5d, PR 8 och F10 och i 5.0 PR 4. Av de fyra till etapp 4 tar etapp 6 två, en fanns redan, och en kom med hela spelbordet.
 
 **Antalen klipp är inte låsta.** Nivå 1 till 3 i games är grunden (ditt svar 30 december). Fler nivåer och klipp är öppet, och du ser över vilka de blir och hur de sätts samman. Tal som 183 klipp och 124 kortplatser gäller games vid frysningen och räknas om vid nästa intag. Inga fasta antal står i planer och prov.
 
@@ -25,16 +25,16 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 2 | **5.0 PR 2** → 2b (inne, med bolagets provkonto) | Skyddade sidor. Provkonton för chef, utvecklare och bolag | Etapp 4 steg 4. Signeringen ur steg 7 är inne |
 | 3 | **5.0 PR 3a** → 4 (inne) | Inloggning, rollval, studions fem steg i två avdelningar | Etapp 4 steg 3 och 5, som är inne |
 | 3 | 5.2 PR 2 (inne) | Lobbyn, Scouts och bolagets | 5.0 PR 2b och etapp 4 steg 5, som är inne |
-| 3 | 5.1 PR 3a → 5a (inne) → 5c | Tre färdiga scener att välja på | Etapp 4 steg 5, som är inne |
-| 4 | 5.0 PR 3b, och 5 (inne) | Nytt lösenord. Skapa konto | 5.0 PR 3a |
+| 3 | 5.1 PR 3a → 5a (inne) → 5c (väntar på dig) | Tre färdiga scener att välja på | Etapp 4 steg 5, som är inne |
+| 4 | 5.0 PR 3b och 5 (inne) | Nytt lösenord. Skapa konto | 5.0 PR 3a |
 | 4 | 5.3 PR 1 → 2, 4 och 5 → 6 (inne) | Chefens ekonomi, bolag och konton. Bolagets spel, rapport och team | 5.0 PR 3a, 5.2 PR 2 |
 | 4 | 5.2 PR 5 (inne) | Spelarens profil och historik | 5.0 PR 3a och 6b |
-| 4 | 5.1 PR 3b → 4b (inne) och 5b (byggs) → 7 | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
+| 4 | 5.1 PR 3b → 4b och 5b (inne) → 7 (öppen, #1596) | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
 | 4 | 5.1 PR 5d → 5e (inne) | Kartan över klippen i studions steg 3, först för läsning, sedan med uppspelning | 5.0 PR 4, 5.1 PR 5a |
 | 5 | 5.2 PR 2b. 5.3 PR 3a → 3b (inne) | Två demospel i lobbyn. *Nytt spel* för bolaget, med tre rader med bilder: dealer, bakgrund och bord | Etapp 4 steg 6, som `provaRegler` kommer med. 5.1 PR 3a och 5a, 5.3 PR 1 |
-| 6 | 5.1 PR 6a (inne) → 6b (byggs) och 8 | En hel hand i studion, med docka och med film | Etapp 4 steg 6 |
-| 7 | 5.2 PR 1 → 3 → **4a** → 4b (inne) och 6 (byggs) → 6b och 7 | **Första handen.** Sedan delning och försäkring, docka, byte av bakgrund och bord, film | Etapp 4 steg 7 |
-| 7 | 5.3 PR 7 | Fungerar spelet? Kontrollera kortleken | 5.2 PR 4a, 5.3 PR 3b, 4 och 6 |
+| 6 | 5.1 PR 6a → 6b och 8 (inne) | En hel hand i studion, med docka och med film | Etapp 4 steg 6 |
+| 7 | 5.2 PR 1 → 3 → **4a** → 4b och 6 → 6b och 7 (inne) | **Första handen.** Sedan delning och försäkring, docka, byte av bakgrund och bord, film | Etapp 4 steg 7 |
+| 7 | 5.3 PR 7 (inne) | Fungerar spelet? Kontrollera kortleken | 5.2 PR 4a, 5.3 PR 3b, 4 och 6 |
 
 27 av de 40 går in utan spelbordet och spelservern (räknat). Förarbetena som inte syns står i [dorrar-5.md](dorrar-5.md), del 4, och de åtta som kom med rörelsepaketet i [plan-5-1.md](plan-5-1.md), avsnitt 6. Ett av förarbetena är 5.1 F13, härledningen (`harled.ts`), som är inne: kort 2 till 7 räknas fram ur kort 1, med båda vägarna hem, och marker in är marker ut baklänges. Det är logiken du bad om, som ger fler klipp ur redan filmade. Ditt rörelsepaket har egna rörelser för korten till hand 1 och 2, så härledningen behövs för det paketet saknar, först hand 3 och 4 (5.1 PR 5c). Talen 60 filmade och 87 framräknade av standardens 161 (54 %) gäller games vid frysningen, före paketet.
 
@@ -88,6 +88,8 @@ Sannolikhet (S) och påverkan (P), 1 till 5, skattat.
 | Två fillager i molnet, ett öppet och ett låst | 5.1 PR 3b på webben |
 | Spelservern på Render. Ditt ja täcker tjänsten `spelserver`, dess miljövariabler och den första utrullningen, som en åtgärd. Ledaren säger till innan (etapp 4 steg 7). Senare ändringar kräver ett nytt ja | 5.2 PR 4a på webben |
 | Mejl, troligen genom Resend (ditt ord 30 december, inte läst mot tjänsten). Kontot läses före 5.0 PR 3b. Inget nytt konto | 5.0 PR 3b, 5.3 PR 2 på webben |
+
+**Läget 1 januari:** allt i tabellen är gjort utom mejlet. Koden för det är inne (5.0 PR 3b), men nyckeln och avsändaren saknas. Utrullningar av det som ligger på `main` gör ledaren sedan 1 januari utan ett nytt ja, och säger till efteråt.
 
 **Det här svarade du på 30 december.** Sju frågor som stod öppna är avgjorda.
 
