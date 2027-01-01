@@ -28,6 +28,7 @@ COPY grund/publicering/package.json grund/publicering/
 COPY innehall/bakgrunder/package.json innehall/bakgrunder/
 COPY innehall/bord/package.json innehall/bord/
 COPY innehall/dockor/package.json innehall/dockor/
+COPY innehall/filmklipp/package.json innehall/filmklipp/
 COPY innehall/personer/package.json innehall/personer/
 COPY innehall/rigg/package.json innehall/rigg/
 COPY innehall/rorelser/package.json innehall/rorelser/
@@ -48,6 +49,7 @@ COPY grund/publicering grund/publicering
 COPY innehall/bakgrunder innehall/bakgrunder
 COPY innehall/bord innehall/bord
 COPY innehall/dockor innehall/dockor
+COPY innehall/filmklipp innehall/filmklipp
 COPY innehall/personer innehall/personer
 COPY innehall/rigg innehall/rigg
 COPY innehall/rorelser innehall/rorelser

@@ -13,8 +13,8 @@ import { lasMiljo, Startfel } from './miljo.ts';
 import { skapaSlinga, type Slinga } from './slinga.ts';
 import type { Jobbkoder, Loggkod, Mappar, Offentligt, Stadlager } from './typer.ts';
 
-/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen, personen, raderingens spel och raderingens utkast. */
-const SCHEMA = [1, 31, 61, 62, 68, 71];
+/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen, personen, raderingens spel, tagningarna och raderingens utkast. */
+const SCHEMA = [1, 31, 61, 62, 68, 69, 71];
 /** Databasens värd så som provaAdress ger den, alltså ::1 utan hakar. */
 const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Leasen är 300 s och tiden kommer från datorn. En klocka som går mer fel än så här kan ta ett jobb från en annan. */

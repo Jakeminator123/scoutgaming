@@ -1,13 +1,15 @@
 'use client';
 
+import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type { Niva, Uppspelare } from '@scout/visning-scen3d';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
-import { graStudio as ord, saknadtext } from '../../../texter/gra-studio.ts';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { filmdealernDelar, graStudio as ord, saknadtext } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { harVal, lasValen, type Scenval, skrivValen } from '../../../valen.ts';
 import type { Ruta } from '../3-rorelser/karta.ts';
 import { useDockan } from './dockhallaren.ts';
+import { type Filmunderlag, filmrader } from './filmhanden.ts';
 import { Korten } from './korten.tsx';
 import type { Handrad, Handval, Provhandval } from './handtyper.ts';
 import { Kopiera } from './kopiera.tsx';
@@ -43,6 +45,8 @@ type Sidans = {
   bordsfil: string | null;
   /** Början på adressen till dockan och rörelserna. */
   dockfiler: string | null;
+  /** Filmdealrarnas klipp, och början på filernas adress. Null när filmerna inte går att nå. */
+  filmer: Filmunderlag | null;
   rutor: readonly Ruta[];
   saknas: readonly Saknadgrupp[];
   /** Raderna som valet av rörelser läser. */
@@ -54,8 +58,17 @@ type Sidans = {
 /** Inget av det här sparas eller följer med i länken. */
 const HANDVAL: Handval = { stega: false, halvFart: false, ljud: false, bort: new Set() };
 
+/** Provhanden med kort till alla sju platser. Den visar flest av en filmdealers kort. */
+const FULLT_BORD = 'fullt-bord';
+
+/** Den valda filmdealerns egna klipp. Null utan dem. */
+function dealernsFilm(filmer: Filmunderlag | null, vald: string): Filmunderlag | null {
+  const klipp: readonly Dealerklipp[] = filmer?.klipp.filter(({ dealer }) => dealer === vald) ?? [];
+  return filmer && klipp.length > 0 ? { ...filmer, klipp } : null;
+}
+
 /** Steg 4: scenen och platserna runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
-export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, hander }: Sidans) {
+export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, rader, hander }: Sidans) {
   const fraga = useSearchParams();
   // Adressen läses en gång. Sedan är det valen här som skriver den.
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
@@ -66,8 +79,13 @@ export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, ha
   const dockaVald = val.dealer === 'docka';
   const [handval, setHandval] = useState(HANDVAL);
   const [hand, setHand] = useState(hander[0]!);
-  const dockan = useDockan(uppspelare, dockfiler, dockaVald, rader, handval);
-  const handens = { hallare: dockan.hand, hander, hand };
+  // Ett nytt objekt är en ny dealer för den som håller i handen.
+  const film = useMemo(() => dealernsFilm(filmer, val.dealer), [filmer, val.dealer]);
+  const filmrad = useMemo(() => film && filmrader(film.klipp), [film]);
+  const dockan = useDockan({ uppspelare, dockfiler, vald: dockaVald, film, rader, val: handval });
+  const nagonHarFilm = utbud.filmdealrar.some(({ id }) => dealernsFilm(filmer, id));
+  const utanDealer = dockaVald || film ? null : val.dealer !== 'film' ? ord.handenUtanKlipp : nagonHarFilm ? ord.handenValjFilmdealer : ord.handenFilm;
+  const handens = { hallare: dockan.hand, hander, hand, medFilm: film !== null };
   const bytHandval = (nytt: Partial<Handval>) => setHandval({ ...handval, ...nytt });
   // Utan bordet finns ingen plats att visa dockan på.
   const harDockfiler = dockfiler !== null && bordsfil !== null;
@@ -97,7 +115,7 @@ export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, ha
     return () => clearTimeout(vantar.current);
   }, []);
 
-  const spela = <Spela {...handens} dockaVald={dockaVald} harBord={bordsfil !== null} />;
+  const spela = <Spela {...handens} utanDealer={utanDealer} harBord={bordsfil !== null} />;
   const omScenen = (
     <div className="flex min-w-0 flex-col gap-6">
       {bordsfil === null ? null : <VisaSom niva={niva} onByt={setNiva} />}
@@ -128,14 +146,23 @@ export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, ha
             utbud={utbud}
             andra={andra}
             omDockan={ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), harDockfiler)}
-            provaFilm={<ProvaFilm uppspelare={uppspelare} />}
+            omFilmdealern={filmrad ? filmdealernDelar(filmrad, hander.find(({ id }) => id === FULLT_BORD)?.namn) : ord.filmdealernsKlipp}
+            // En film i taget på scenen: de egna klippen visas inte när dealern har sina.
+            provaFilm={film ? null : <ProvaFilm uppspelare={uppspelare} />}
           />
           <Utfallt namn={ord.visaMer}>
-            {dockaVald ? (
+            {utanDealer === null ? (
               <>
                 <Handvalen {...handens} onHand={setHand} val={handval} onVal={bytHandval} />
                 {/* Samma hand har samma led igen, så den öppna raden gäller ännu. En annan hand börjar med alla stängda. */}
-                <Rundan key={dockan.hand.lage.hand} lage={dockan.hand.lage} rader={rader} bort={handval.bort} onBort={(bort) => bytHandval({ bort })} />
+                <Rundan
+                  key={dockan.hand.lage.hand}
+                  lage={dockan.hand.lage}
+                  medFilm={film !== null}
+                  rader={filmrad ?? rader}
+                  bort={handval.bort}
+                  onBort={(bort) => bytHandval({ bort })}
+                />
               </>
             ) : null}
             <Korten rutor={rutor} dockan={dockan} dockaVald={dockaVald} harDockfiler={harDockfiler} />

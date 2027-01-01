@@ -108,7 +108,8 @@
     "grund/jobb/skicka.ts",
     "grund/jobb/red-ut.ts",
     "grund/filer/blob.ts",
-    "@vercel/blob"
+    "@vercel/blob",
+    "innehall/filmklipp/foljdval.ts"
   ],
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],

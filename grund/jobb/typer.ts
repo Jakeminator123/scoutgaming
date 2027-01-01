@@ -1,7 +1,7 @@
 // Dörren @scout/grund-jobb/typer: ren, och det enda i mappen som skärmen når. Den får inte läsa något annat.
 
 /** De kostnadsfria typerna. En ny är ett ord här och en rad i jobbtyper.ts. */
-export const JOBBTYPER = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop'] as const;
+export const JOBBTYPER = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning'] as const;
 export type Jobbtyp = (typeof JOBBTYPER)[number];
 
 /** Sätten att göra en beställning. */
