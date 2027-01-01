@@ -8,6 +8,7 @@ import { type SyntheticEvent, useId, useRef, useState, useSyncExternalStore } fr
 import type { Jobbuppgift } from '../../../delar/jobblage.ts';
 import { personer as ord } from '../../../texter/personer.ts';
 import { type Personfel, skapaNyPerson } from './personforsok.ts';
+import type { Dealerutanperson } from './knyt.tsx';
 import { Felrad, Personkort } from './personkort.tsx';
 import { arUtkast } from './personlage.ts';
 
@@ -18,7 +19,12 @@ const ingenAndring = () => () => {};
 export type Raderingar = Readonly<Record<string, Jobbuppgift>>;
 
 /** Personerna: ett kort var, Ny person, och en rad som läses upp när något är sparat. Listan läses om efter varje ja. */
-export function Personer({ personer, raderingar }: { personer: readonly Person[]; raderingar: Raderingar }) {
+export function Personer({ personer, raderingar, dealrar }: {
+  personer: readonly Person[];
+  raderingar: Raderingar;
+  /** De som inte har någon person än. */
+  dealrar: readonly Dealerutanperson[];
+}) {
   const levande = useSyncExternalStore(ingenAndring, () => true, () => false);
   const router = useRouter();
   const formular = useId();
@@ -88,7 +94,7 @@ export function Personer({ personer, raderingar }: { personer: readonly Person[]
         <ul aria-label={ord.rubrik} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {personer.map((person) => (
             <li key={person.id} className="min-w-0">
-              <Personkort person={person} jobb={raderingar[person.id] ?? null} levande={levande} onAndrat={() => router.refresh()} />
+              <Personkort person={person} jobb={raderingar[person.id] ?? null} dealrar={dealrar} levande={levande} onAndrat={() => router.refresh()} />
             </li>
           ))}
         </ul>

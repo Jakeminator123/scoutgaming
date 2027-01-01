@@ -174,6 +174,24 @@ export async function varjeRad(sokvag: string, gor: (rad: string) => void, grans
   });
 }
 
+/**
+ * En post i spåret, med bildens nummer, rutan och uppgiften om kortet syns. Paketets spår och ett klipps spårfil i lagret
+ * prövas båda här. `vad` inleder felet. `sedda` samlar fälten som formatet har, och dem som lämnas.
+ */
+export function lasPost(v: unknown, vad: string, sedda?: Sedda): Paketpost & { readonly bild: number } {
+  const { id, f, synlig, ...resten } = post(v, vad);
+  const bild = antalet(id, `${vad}: bildens nummer`);
+  if (typeof synlig !== 'boolean') throw new Paketfel(`${vad}: uppgiften om kortet syns saknas eller har fel form.`);
+  sedda?.med.add('synlig');
+  for (const namn of Object.keys(resten)) sedda?.utan.add(foljerTeckenregeln(namn) ? namn : 'annat');
+  try {
+    return { bild, ruta: rutaUr(f, sedda), synlig };
+  } catch (fel) {
+    // Felet kommer ur rutaUr och nämner bara formatets egna fält.
+    throw new Paketfel(`${vad}: ${fel instanceof TypeError ? fel.message : 'rutan har fel form.'}`);
+  }
+}
+
 async function lasSparet(rot: string, fil: string): Promise<Pick<Paket, 'spar' | 'falt'> & { raknat: number; avtryck: string }> {
   const sokvag = await hittaFil(rot, fil);
   if (sokvag === null) throw new Paketfel(`${fil} saknas i mappen.`);
@@ -194,17 +212,10 @@ async function lasSparet(rot: string, fil: string): Promise<Pick<Paket, 'spar' |
     } catch {
       throw new Paketfel(`${vad} är inte giltig JSON.`);
     }
-    const { id, f, synlig, ...resten } = post(v, vad);
-    const bild = antalet(id, `${vad}: bildens nummer`);
+    const sedda: Sedda = { med: new Set(), utan: new Set() };
+    const { bild, ...lastPost } = lasPost(v, vad, sedda);
     if (spar.has(bild)) throw new Paketfel(`${vad}: bilden har redan en post.`);
-    if (typeof synlig !== 'boolean') throw new Paketfel(`${vad}: uppgiften om kortet syns saknas eller har fel form.`);
-    const sedda: Sedda = { med: new Set(['synlig']), utan: new Set(Object.keys(resten).map((namn) => (foljerTeckenregeln(namn) ? namn : 'annat'))) };
-    try {
-      spar.set(bild, { ruta: rutaUr(f, sedda), synlig });
-    } catch (fel) {
-      // Felet kommer ur rutaUr och nämner bara formatets egna fält.
-      throw new Paketfel(`${vad}: ${fel instanceof TypeError ? fel.message : 'rutan har fel form.'}`);
-    }
+    spar.set(bild, lastPost);
     rakna(med, sedda.med);
     rakna(utan, sedda.utan);
   };
