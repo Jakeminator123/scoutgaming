@@ -271,7 +271,7 @@ I fallande ordning. Risken är min skattning, 1 till 5.
 | Nr | Risk | Poäng | Så prövas den |
 |---|---|---|---|
 | 1 | En 3D-dealer är för tung för en enkel telefon. Jag har inte hittat någon mätning | 5 | Lätt Games-docka med nivå 1 på en riktig telefon före annat studioarbete |
-| 2 | Ursprung och rättighet är inte klarlagda för ca 159 av 215 spår, som är grunden i nivå 1–3 | 5 | Jakob avgör; annars måste ersättningsrörelser göras |
+| 2 | Ursprung och rättighet är inte klarlagda för ca 159 av 215 spår, som är grunden i nivå 1–3 | 5 | Ägaren avgör; annars måste ersättningsrörelser göras |
 | 3 | Kedjan Games-docka → lätt docka → bakade rörelser är oprovad som helhet | 4 | En persondocka genom hela vägen; jämför händer och kort mot den tunga |
 | 4 | Samtycke och full radering saknas, fast materialet är ansikten | 4 | Bygg före den första uppladdningen i nya systemet |
 | 5 | Nya rörelser går inte att göra utan utvecklarskript | 4 | Bestäm att version ett tar uppladdade spår och justeringar |

@@ -1,6 +1,6 @@
 # Tömning av Neon och Blob, 29 december 2026
 
-Jakob sa samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall." Det här är kvittot: vad som fanns, vad som raderades och vad som står kvar. Den gamla produkten går inte att starta igen efter detta. Koden finns kvar i historiken på commit `09a3002b` och i kopian på D:.
+Ägaren sa samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall." Det här är kvittot: vad som fanns, vad som raderades och vad som står kvar. Den gamla produkten går inte att starta igen efter detta. Koden finns kvar i historiken på commit `09a3002b` och i kopian på D:.
 
 ## Före
 

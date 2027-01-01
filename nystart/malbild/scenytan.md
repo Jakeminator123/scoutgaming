@@ -2,7 +2,7 @@
 
 Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgaming `09a3002b`, den nya stommen och de fyra läsarunderlagen i samma mapp (`scenytan-las-*.md`). "Protokollet" och "målbilden" är `nystart/PROTOKOLL.md` och `nystart/MALBILD.md` den 29 december 2026. `BJ/` är `scoutgaming: services/game/games/blackjack/`. **Räknat** betyder att talet är räknat ur casinos eller games egna filer samma dag. Sökvägar utan repo är casinos, utom `granser.json` och `verktyg/`, som är den nya stommens. Inget är byggt eller provat i en webbläsare för det här förslaget. Tre kritiker har läst det. Det som avvisades står sist. Ändrat 30 december efter [studio-och-kort](studio-och-kort.md), [klippmetoden](klippmetoden.md) och [scen-och-bolag](scen-och-bolag.md): panelens val, regel 12, taket för given, filmklippets fält, filmdealerns väg och `kortfoljd.ts`. Ändrat igen samma dag efter ägarens svar och ledarens avgöranden: bolagets val, casinos rörelser till hand 3 och 4, och det låsta.
 
-## 1. Slutsats för Jakob
+## 1. Slutsats för ägaren
 
 - **Scenytan är steg 4 i studion.** Du ställer ihop en scen och spelar en runda i den, med samma kod som spelaren sedan möter.
 - **Riktiga filmklipp spelas från första versionen.** Du väljer klipp från din dator, som med GLB:n, och de spelas efter kortens logik. Inget laddas upp.
@@ -75,7 +75,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 
 ## 3. Två slags dealer i samma scen
 
-**Ledarens tolkning håller**, och Jakob har bekräftat den (protokollet, Jakobs besked sent 29 december). "Klipp" är här det som spelas: en bakad *rörelse* för dockan eller ett *filmklipp*. Fem preciseringar:
+**Ledarens tolkning håller**, och ägaren har bekräftat den (protokollet, ägarens besked sent 29 december). "Klipp" är här det som spelas: en bakad *rörelse* för dockan eller ett *filmklipp*. Fem preciseringar:
 1. **Korten ligger under filmen, inte ovanpå.** Protokollet sa först "ovanpå"; det är rättat. I koden ritas filmen sist, så att handen täcker kortet (`SpelView.tsx:302-359`).
 2. **Dockans rörelser bor inte i filen.** GLB:n är kroppen, och rörelserna kommer ur banken.
 3. **Film låser mer än dockan.** Kameran och formen på bord, sko och slask är låsta till inspelningen. Utseendet är fritt.
@@ -131,7 +131,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | Delning och kort till hand 2, 3 och 4 | 41 i games, 83 i casino | nej | trappan |
 | Försäkring 15, marker 14, peka 7, titta 1 | 37 | nej | ingen gest; korten och markerna visas ändå |
 
-**Fyra händer per plats** (protokollet, Jakobs kvalitetskrav). Motorn är klar: högst fyra händer (`round.mjs:28, 178`). Inget filmklipp till hand 3 eller 4 finns i de fyra registren (räknat).
+**Fyra händer per plats** (protokollet, ägarens kvalitetskrav). Motorn är klar: högst fyra händer (`round.mjs:28, 178`). Inget filmklipp till hand 3 eller 4 finns i de fyra registren (räknat).
 
 | Del | Läge |
 |---|---|
@@ -206,7 +206,8 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | `spel/blackjack` | `kontrakt`: händelser, handlingar, handens nummer, tider. `klient`: händelse till moment, variant, komma ikapp, vilans signal, när valet öppnar. |
 | `innehall/rorelsescheman` | ankare och vägar som TypeScript i `standard-1`. `kontroll.ts` räknar täckningen, med handlingar och klipplista som argument. För film räknas handlingarna, inte schemats rörelser. Studion, publiceringen och provet använder samma funktion. |
 | `innehall/bord`, `bakgrunder`, `scener` | sko och slask för sig, bakgrundens slag, dealerslag |
-| `visning/scen3d` | väljaren, gränssnittet, dockspelaren, filmspelaren, kortlagret, trappan, ljudet. Den får signaler, staplar och moment som färdiga listor och läser aldrig `spel`. |
+| `visning/klippvaljare` | väljaren och trappan, som ett eget paket utan 3D (5.1 PR 6a, inne) |
+| `visning/scen3d` | gränssnittet, dockspelaren, filmspelaren, kortlagret, ljudet. Den får signaler, staplar och moment som färdiga listor och läser aldrig `spel`. |
 | `ytor/studio` (steg 4) | panelen, rutnätet, regivyn, täckningen, *Prova GLB* med sin egen uppspelare, *Prova filmklipp* |
 
 **Ur casino, fil för fil.** Radantalet är källans.
@@ -216,7 +217,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | `dockan/rorelseschema.ts`, `rorelsekatalog.json` | 266 och 79 kB | bind om läsaren (läser JSON i dag, rad 1); skriv trädet i TypeScript, eftersom JSON nekas i `innehall/`, med casinos katalog som facit | `innehall/rorelsescheman`, trädet i `blackjack/standard-1` |
 | 83 rörelsefiler till hand 3 och 4 | – | tas inte in: de är gjorda på casinos grunddocka (ägarens svar 30 december). De 69 givarna är fråga 13 i målbilden, och delningarnas rörelse är inte avgjord | – |
 | `filmen/spel/spelordnare.ts`, `studion/server/spel-routes.ts` | 1 175 | bind om den första, delad i tre och utan gissningar; ur den andra bara ordningen i `planAv` (385-552) | `spel/blackjack/klient` |
-| `filmen/spel/{vagvaljare,serieval,viloschema}.ts`, `dockan/kropp/vilval.ts` | 407 | bind om; namntabellen bort, klippen som argument; den sista flyttas | `visning/scen3d` |
+| `filmen/spel/{vagvaljare,serieval,viloschema}.ts`, `dockan/kropp/vilval.ts` | 407 | bind om; namntabellen bort, klippen som argument; den sista flyttas | `visning/klippvaljare` (`vagvaljare` och `vilval`, inne) |
 | `lagret/filmregister.ts` | 1 200 | hämta bara fälten | `innehall/filmklipp/format.ts` |
 | `studion/sidor/lib/{vilospel,spelet,spelmarker}.ts` | 620 | dela: vilans signal (33-38), netto, fas och `oppnarVid` (115-119, 157-174) och `markerPaBordet` (47-64) läser spelets läge; resten blir neutral, och namnregler blir *lugn* | `spel/blackjack/klient`, `visning/scen3d` |
 | `studion/sidor/lib/spelbild.ts`, `kortvila.ts`, `spelljud.ts` | 221 | flytta; ny regel för kort 8 och senare | `visning/scen3d` |
@@ -279,7 +280,7 @@ Sannolikhet (S) och påverkan (P) är skattningar från 1 till 5. Listan är sor
 | 11 | Hand 3 och 4 saknar rörelse: casinos tas inte in, givarna är fråga 13 i målbilden, och delningen är inte avgjord | 3 | 3 | 9 | Trappan. Givarna kan räknas fram med `harled.ts` om svaret blir det. |
 | 12 | Ny form på bord eller sko, eller klipp av olika generation, gör filmerna felaktiga | 2 | 4 | 8 | `table_shape` på bord, sko, slask och klipp. Kontrollen nekar en blandning. |
 
-## 8. Frågor till Jakob
+## 8. Frågor till ägaren
 
 Ingen av dem stoppar arbetet. Förvalet byggs om du inte svarar.
 1. **Får trädet mappen `innehall/filmklipp` med en egen plats i läsordningen, databasen fyra tabeller till och kontrollen ett förbud till?** *Förval: ja.*
@@ -312,7 +313,7 @@ Ställena anges med avsnitt och radens första ord, eftersom radnumren flyttar s
 | datamodell.md, nya tabeller och undantag per kolumn | De fyra i avsnitt 5. Granskning på `film_dealer_versions` och rättighet på `film_clips` får ändras. |
 | granser.json, `mappar` och `tabeller` | `"innehall/filmklipp": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer", "innehall/rorelser", "innehall/rigg", "innehall/dockor", "innehall/rorelsescheman"] }`, och fyra tabellrader med ägare enligt avsnitt 5 |
 | granser.json, nytt fält | Förbud per klient: `spel/*/klient` och `ytor/webb` når aldrig `innehall/rigg/figur`. Dagens lista gäller alla klientfiler lika (`verktyg/granser.ts:517-530`), så kontrollen byggs ut med ett prov. |
-| PROTOKOLL.md | Infört 29 december: beslutet om 3D direkt är märkt som överspelat av Jakobs senare besked, och "ett eget lager ovanpå" är ändrat till "ett eget lager under filmen". |
+| PROTOKOLL.md | Infört 29 december: beslutet om 3D direkt är märkt som överspelat av ägarens senare besked, och "ett eget lager ovanpå" är ändrat till "ett eget lager under filmen". |
 
 **Osäkert och inte provat**
 - Film på en riktig telefon: genomskinlighet, två videoelement samtidigt och strömsparläge.
@@ -328,11 +329,11 @@ Av 54 fynd är inget avvisat i sin helhet. De här delarna förs inte in:
 | Fynd | Avvisad del | Skäl |
 |---|---|---|
 | kritik-jakob 2 | Meningen "de andra tre täcker 4 till 36 %" | Egen räkning gav ett annat svar: en av dem har klipp i registret för alla 146 grundsteg. Avsnitt 1 har de nya talen. |
-| kritik-jakob 11 | Flytta den nya mappen från avsnitt 1 till avsnitt 6 | Jakob har sagt ja till trädet, så ändringen ska synas först (kritik-jakob 3). Den är kort. |
+| kritik-jakob 11 | Flytta den nya mappen från avsnitt 1 till avsnitt 6 | Ägaren har sagt ja till trädet, så ändringen ska synas först (kritik-jakob 3). Den är kort. |
 | kritik-regler 6 | Alternativet att kärnan lämnar ut en händelselista | Kärnan ändras inte (protokollet, ledarens tolkning 29 december). Översättaren räknar händelserna ur läget före och efter. |
 | kritik-regler 8 | Fem nya tabeller, alltså 50 | `film_dealers` utgår enligt kritik-regler 11, så det blir fyra och 49. |
 | kritik-bygge 2 | Reserv ur en landning högst 5 cm bort | Den kräver ny styrkod och kan vrida kortet upp till 37 grader. Kasten har färdiga banor till 69 av de 83 platserna (`casino: dockan/verktyg/grundkast.ts:18-33`). |
 | kritik-bygge 6 | 720p med mask som enda format | Med utsnittet ryms 1152 × 960 för dealern under samma tak, 8 640 av 8 704 makroblock. |
 | kritik-bygge 12 | Räkna om de fyra personerna mot de 87 handlingarna nu | Registren följer casinos steg. De 146 grundstegen motsvarar en runda utan delning och försäkring. Omräkningen görs när klippen läses i det nya formatet. |
 | kritik-bygge 13 | Tak på 20 s, och ett tredje tal för gester | 20 s kräver 1,6 gånger farten redan med filmens medianer. Gester spelas bara när tiden räcker, så två tal räcker. |
-| kritik-bygge 15 | Filmspelaren först i leverans C | Jakob satte filmklippen främst. Filmspelaren byggs i B, efter telefonprovet i A. |
+| kritik-bygge 15 | Filmspelaren först i leverans C | Ägaren satte filmklippen främst. Filmspelaren byggs i B, efter telefonprovet i A. |

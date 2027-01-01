@@ -343,7 +343,7 @@ kopLage(db, { leverantor, nu }): Promise<{ avstangt: boolean; anvant; kvar }>
 kravPerson(tx, { personId, andamal, nu }): Promise<Personbevis>   // delat lås, aktiv person, giltigt samtycke med bevisfil
 skapaPerson, lamnaSamtycke, draTillbaka, raderingsfoljd(db, personId), borjaRadera(tx, { personId, namn, kvitto, kontoId, nu })
 korRadering(tx, { personId, jobbId }): Promise<Raderingslage>       // enda anropet av studio.erase_person. SQL får bara ligga i lagring.ts
-knytPerson(tx, { dealerId, personId, kontoId, nu })                 // rättar ett fel svar, kräver samtycke
+knytPerson(tx, { dealerIds, personId, nu }, skrivDealer): Promise<void>  // rättar ett fel svar, kräver samtycke. skrivDealer skriver dealerns person
 taPersonlas(tx, personId, 'ensamt' | 'delat')
 
 // @scout/innehall-dockor/lagring (6.3-3 och 6.4-1)
@@ -493,7 +493,7 @@ Alla radtal är skattade och räknar prov.
 | 1 | 6.3-1 | **Personer och samtycke.** Inga filer än | 6.3-F3, 6.1-F1, 5.0 PR 4 | 6.4-F4, 6.3-F2 | 650 |
 | 2 | 6.3-2 | **Radera allt om en person**, förloppet, bolagets text | 6.3-1, 6.2-F3 (`lasAnvandning`), 6.4-F3, 6.3-F2, 5.3 PR 1. Etapp 4 steg 5 är inne | 6.4-F5, 6.3-5 | 1 350 |
 | – | *Grind* | *Dealerworkern står på Render, och en påhittad person är raderad i molnet. Först då sätts värdet som öppnar för personers filer* | 6.3-2, 6.4-F4, 5.1 F11, ägarens ja. Han tillfrågas när 6.3-2 är inne | – | – |
-| 3 | 6.3-5 | **Ny filmdealer utan docka** | 6.3-1, 5.1 PR 4b och 5a | 6.3-2, 6.3-3 | 450 |
+| 3 | 6.3-5 (inne) | **Ny filmdealer utan docka** | 6.3-1, 5.1 PR 4b och 5a | 6.3-2, 6.3-3 | 450 |
 | 4 | 6.3-3 | **Ta emot en färdig docka**, med bevis, tre bilder, handstorlek och *Knyt till en person* | Grinden, 6.3-F5, 5.1 F10 och PR 5a | 6.3-5, 6.4-F5 | 950 |
 | 5 | 6.3-4 | **Rörelseprov och godkänn**, med tre bockar | 6.3-3, 5.1 PR 2 och F16 | 6.4-1 | 950 |
 | 6 | 6.4-1 | **Rörelserna görs klara** från studion, med förlopp och avbryt | 6.3-3, 5.1 F16 och PR 5a | 6.3-4 | 700 |

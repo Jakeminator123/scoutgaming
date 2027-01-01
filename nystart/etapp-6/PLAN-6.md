@@ -1,6 +1,6 @@
 # Etapp 6: studion
 
-**Läget 31 december, sent på kvällen:** 28 av 79 PR:er (35 %). Fyra syns: den klickbara visningen (6.7-0), rörelseprovet (6.8-1), personer och samtycke (6.3-1) och radera allt om en person (6.3-2). Resten är förarbeten: 6.1-F1 till F3, 6.2-F1 till F3, 6.3-F1 till F5, 6.4-F1 till F3 och F5, 6.5-F1, F2, F4 och F5, 6.6-F1 till F3, 6.7-F1 och 6.8-F1. Etapp 4 är klar och etapp 5 är 79 %. Av våg 0 är 6.4-F4 och 6.8-F2 kvar. Studion är en egen app i en egen mapp, så den går att flytta ut.
+**Läget 1 januari, på natten:** 31 av 79 PR:er (39 %). Sex syns: den klickbara visningen (6.7-0), rörelseprovet (6.8-1), personer och samtycke (6.3-1), radera allt om en person (6.3-2), ny filmdealer utan docka (6.3-5) och tagningsplanen med pris (6.8-3). Resten är förarbeten: 6.1-F1 till F3, 6.2-F1 till F3, 6.3-F1 till F5, 6.4-F1 till F3 och F5, 6.5-F1, F2, F4 och F5, 6.6-F1 till F3, 6.7-F1, 6.8-F1 och 6.8-F2. Etapp 4 är klar och etapp 5 är 82 %. Av våg 0 är bara 6.4-F4 kvar. Byggs nu: databasfilen för tagningar (6.5-F3), studions klickjobb (6.1-F5) och spara scenen (6.1-1). Studion är en egen app i en egen mapp, så den går att flytta ut.
 
 **För ägaren, i ordning**
 
@@ -17,13 +17,13 @@
 | Våg | PR | Det som syns | Väntar på |
 |---:|---|---|---|
 | **0** | 6.8-1 (inne) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
-| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
-| 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
-| 2 | 6.1-F5→6.1-1→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
-| 2 | (6.1-F3→6.2-F3 · 6.3-1)→6.3-2 · 6.3-F5 | Personer och samtycke. **Radera allt om en person** | 5.0 PR 4, 5.3 PR 1 |
+| 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2. Alla inne utom 6.4-F4 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
+| 1 | 6.6-F1→F3 · 6.6-F2 (alla inne) | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
+| 2 | 6.1-F5→6.1-1 (byggs)→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
+| 2 | (6.1-F3→6.2-F3 · 6.3-1)→6.3-2 · 6.3-F5 (alla inne) | Personer och samtycke. **Radera allt om en person** | 5.0 PR 4, 5.3 PR 1 |
 | 3 | 6.1-2→(6.1-3 · 6.1-4) | **Lägg ut (stopp A).** Bolaget väljer själv. Riktiga bilder på scenerna | 5.1 PR 5a, 5.3 PR 3a, hela etapp 4 steg 6 |
-| 3 | 6.2-F2 · 6.3-5 · 6.8-3 · 6.5-F2→F3 · 6.5-F4, F5 · 6.7-F2 | Filmdealer utan docka. Lista över tagningar med pris | 5.1 PR 4b, 5a |
-| – | ***Grinden*** | En påhittad person är raderad i molnet. Först då tas en verklig persons filer emot | Ditt ja till dealerworkern. Du får frågan efter 6.3-2 |
+| 3 | 6.2-F2, 6.3-5 och 6.8-3 (inne) · 6.5-F2 (inne)→F3 (byggs) · 6.5-F4, F5 (inne) · 6.7-F2 | Filmdealer utan docka. Lista över tagningar med pris | 5.1 PR 4b, 5a |
+| – | ***Grinden*** | En påhittad person är raderad i molnet. Först då tas en verklig persons filer emot | Ditt ja till dealerworkern. Du har fått frågan |
 | 4 | 6.3-3→(6.3-4 · 6.4-1 · 6.7-10) | Lämna in en docka, godkänn den, gör klar rörelserna. Ta bort en dealer | Grinden, 5.1 F11, F16 |
 | 4 | 6.2-1→(6.2-2 · 6.2-3 · 6.2-4→6.2-5) | **Korten går att ändra. Din andra titt.** Direktiv, dra, radera, nytt paket | 6.1-2, 5.1 PR 5d |
 | 4 | 6.1-5 · 6.5-1→6.5-2. Sist 6.1-F4 | Lägg till bakgrund och bord. Ladda upp och kapa film. **Stopp B** | 5.1 PR 7 |

@@ -2,7 +2,7 @@
 
 **Slutsats.** Två tjänster bygger `main` av sig själva i dag: Vercel (hela webbplatsen) och jobbworkern `scoutgaming-studio-worker` på Render. Båda måste stoppas innan stommen mergas. Spelmotorn och de två OpenClaw-tjänsterna rullas ut för hand enligt repot och påverkas inte av mergen. Produktionen fortsätter att köra det gamla bygget och den gamla databasen tills etapp 7. Den bygger inte från `main` under tiden, så `main` får vara tom.
 
-Underlaget är filer i repot på commit `09a3002b`. Ingen tjänst är läst. Uppgifter om paneler kommer från dokument som är upp till två månader gamla och måste kontrolleras i steg 1. "Ja krävs" betyder Jakobs eget ja.
+Underlaget är filer i repot på commit `09a3002b`. Ingen tjänst är läst. Uppgifter om paneler kommer från dokument som är upp till två månader gamla och måste kontrolleras i steg 1. "Ja krävs" betyder ägarens eget ja.
 
 ## 1. Vad som bygger av sig självt när `main` ändras
 
@@ -59,7 +59,7 @@ Ingen av dessa rullar ut något, men de blir röda eller slutar fungera. Allt ä
 | Steg | Vad | Kontroll som visar att det tog | Ja krävs |
 |---|---|---|---|
 | 1 | **Skriv ett kvitto över dagens läge** utanför repot: `main`-SHA, Vercels produktionsdeploy (`dpl_…` och commit), motorns commit, dagens Ignored Build Step, auto-deploy per Render-tjänst, namnen på miljövariablerna per tjänst och alla RunPod-platser. | `https://croupier-v3.onrender.com/__cloud/version` ger en commit och `/__cloud/health` ger ok. Alla fält i avsnitt 6 är ifyllda. | Nej, bara läsning |
-| 2 | **Se till att motorn och webben kör samma produktkod.** Repot säger att motorn körde `3216f874c` den 11 november (`docs/NEXT-AGENT.md:24`). Sedan dess har #1331 och #1332 ändrat fem filer under `services/game`. Om motorn är äldre: rulla ut `09a3002b` med `tools/render-deploy.mjs` medan verktyget finns på `main`. | `/__cloud/version` visar `09a3002b…`. En hand är spelad på www. | Ledaren avgör inom Jakobs stående ja för motorn |
+| 2 | **Se till att motorn och webben kör samma produktkod.** Repot säger att motorn körde `3216f874c` den 11 november (`docs/NEXT-AGENT.md:24`). Sedan dess har #1331 och #1332 ändrat fem filer under `services/game`. Om motorn är äldre: rulla ut `09a3002b` med `tools/render-deploy.mjs` medan verktyget finns på `main`. | `/__cloud/version` visar `09a3002b…`. En hand är spelad på www. | Ledaren avgör inom ägarens stående ja för motorn |
 | 3 | **Spara en verktygslåda.** Behåll en klon låst på `09a3002b` utanför projektmappen. `render-deploy`, `tal-status`, `saldo`, `backup-render-state` och `check-environments` behövs under frysningen men försvinner från `main`. | `node tools/render-deploy.mjs --service croupier-v3 --commit <fryst SHA> --production --dry-run` går igenom från klonen. Det läser bara, men kräver Renders nyckel i klonens egen `.env.local`. | Nej |
 | 4 | **Kontrollera att inget betalt studiojobb kör:** köade och körande rader i `croupier_studio.studio_jobs`. | Noll rader. Annars väntar steget. | Nej |
 | 5 | **Stäng av workerns Auto-Deploy** i Renders panel. Alternativet är att pausa hela tjänsten, se avsnitt 3. | Tjänsten visar Off. `/healthz` svarar som förut, eller tjänsten står som pausad. | **Ja** |
@@ -92,7 +92,7 @@ Kontroll före merge: båda checkarna är gröna på PR:ens senaste commit. `git
 - Ingen ändrar miljövariabler på `croupier-v3` via MCP. Måste ett värde ändras används REST, som inte startar någon deploy (`ENVIRONMENT-RESTORATION.md:32`), och sedan en utrullning låst till den frysta SHA:n från verktygslådan.
 - Ingen kör SQL från stommen mot `scoutgaming_main`. Motorn och Admin nekar en migrering de inte känner (`ops/neon-game/migrations.mjs:75`), så en enda ny rad kan stoppa nästa omstart.
 - Produktionens nycklar byts inte ut. Bedömning: en Vercel-deploy behåller värdena den byggdes med, så ett byte bryter den utan att den kan byggas om från `main`.
-- **Den gamla produkten går inte att rätta på vanligt sätt.** En rättning kräver återgång enligt avsnitt 4 eller ett manuellt bygge från verktygslådan. Jakob bör veta det innan han säger ja.
+- **Den gamla produkten går inte att rätta på vanligt sätt.** En rättning kräver återgång enligt avsnitt 4 eller ett manuellt bygge från verktygslådan. Ägaren bör veta det innan han säger ja.
 
 ## 3. Vad som kostar under frysningen
 
@@ -100,13 +100,13 @@ Kontroll före merge: båda checkarna är gröna på PR:ens senaste commit. `git
 
 Belopp står bara där repot har dem. Renders planpriser kommer från `services/studio-worker/README.md:188`, som själv säger att listan gäller till och med 2025.
 
-| Kostnad | Belopp i repot | Behövs av den frysta sajten? | Kan stängas när Jakob säger ja |
+| Kostnad | Belopp i repot | Behövs av den frysta sajten? | Kan stängas när ägaren säger ja |
 |---|---|---|---|
 | Vercel-teamet `scoutgaming` | Okänt | Ja | Nej |
 | Render `croupier-v3`, plan `1c-2g` | Okänt | Ja | Nej, först efter etapp 7 |
 | Render `scoutgaming-studio-worker`, Standard | 25 USD i månaden | Nej, `services/game` har ingen hänvisning till den | **Direkt.** Pausa tjänsten. Studions jobb (ny dealer, talbank, repliker) slutar fungera. |
 | Disken `studio-worker-data`, 25 GB | 0,25 USD per GB och månad, alltså 6,25 USD | Nej | När tjänsten raderas. Innehållet försvinner med den. |
-| Render `croupier-lab-director`, Starter, och 1 GB disk | 7 USD och 0,25 USD i månaden | Bara chatt och tal | Direkt om Jakob godtar en dealer utan chattsvar och nytt tal. |
+| Render `croupier-lab-director`, Starter, och 1 GB disk | 7 USD och 0,25 USD i månaden | Bara chatt och tal | Direkt om ägaren godtar en dealer utan chattsvar och nytt tal. |
 | Render `croupier-lab-openclaw`, Standard, och 1 GB disk | 25 USD och 0,25 USD i månaden | Bara chatt och tal | Samtidigt som Director. |
 | Render `scoutgaming-preview-engine` | Okänt | Nej | **Direkt.** Pausa den. |
 | Neon `croupier-production` | Okänt | Ja | Nej. Motorns frågor höll databasen vaken dygnet runt i november (`docs/plans/PRESTANDA-1106.md:66`). #1331 låter tomma bord vila, vilket är ett skäl till steg 2. |
@@ -124,8 +124,8 @@ Workern, Director och Gateway kostar alltså 57 USD i månaden i planer och 6,75
 | Plats | Id | Åtgärd |
 |---|---|---|
 | Dealerplats 1, 2 och 3 | `bo8xu23swg5cmr`, `1pt07624s5iqfg`, `aitw3igocyrcf4` | Stäng av i Admin nu. Radera efter etapp 7. |
-| Dealerplats 4 | `52zzvr5p1nbi6h` | Talet är redan av. Kan raderas när Jakob säger ja. |
-| Dealerplats 5, äldre, på ägarens konto | `7rc53e1qr8cefa` | Jakobs beslut är öppet sedan november. |
+| Dealerplats 4 | `52zzvr5p1nbi6h` | Talet är redan av. Kan raderas när ägaren säger ja. |
+| Dealerplats 5, äldre, på ägarens konto | `7rc53e1qr8cefa` | Ägarens beslut är öppet sedan november. |
 | En plats med samma namn på ett annat konto | står i `docs/operations/images.json` | Inte scoutgamings. Rörs inte. |
 | Ett labbs plats | står i `docs/operations/images.json` | **Får aldrig röras.** |
 
@@ -201,7 +201,7 @@ Kontroll: `git diff 09a3002b origin/main` visar bara undantaget och det som avsi
 | 4. Bygg webben på en provadress (se Invändningar). | Chef, spelbolag och spelare loggar in. En hand är spelad, avräknad och kvar efter omladdning. | Ja |
 | 5. Lägg in de nya värdena i Vercel `scoutgaming` och slå på bygget igen. Häv en eventuell Instant Rollback. | `main` ger en ny deploy med de nya tjänsterna. | **Ja**, publikt byte |
 | 6. Peka www.scoutgaming.tech på den nya deployen. | En hand är spelad på www. Webben och motorn visar samma SHA. | Samma ja |
-| 7. Ha kvar den gamla motorn och databasen under en tid Jakob bestämmer. | Instant Rollback till det frysta bygget är möjlig hela tiden. | – |
+| 7. Ha kvar den gamla motorn och databasen under en tid ägaren bestämmer. | Instant Rollback till det frysta bygget är möjlig hela tiden. | – |
 | 8. Tal av, `workersMin` 0, pausa gamla tjänster, radera sist. | Ingen kostnad hos RunPod. Inga anrop till gamla adresser i loggen. | **Ja, per resurs** |
 
 Domänen `www.scoutgaming.tech` ligger kvar i samma Vercel-projekt, så ingen DNS-ändring behövs för själva bytet.
