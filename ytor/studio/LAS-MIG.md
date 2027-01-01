@@ -234,7 +234,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. Utan inlagd dealer visas listan som alla delar, utan val.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. På varje kort, också på ett hål, skriver man hur dealern ska göra. Utan inlagd dealer visas listan som alla delar, utan val och utan fält.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
@@ -249,7 +249,10 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `leden.ts` | Filens namn, korten som ligger och läggs, och var en följd delas. Ren kod |
 | `spelruta.tsx`, `dockscen.ts` | *Spela* och *Spela med grannarna*. `dockscen.ts` hämtar 3D-koden, bordet, dockan och rörelserna, utan React |
 | `hogerruta.ts` | Regeln för klippkortet, som ren kod: läget, knappen som är fylld, det bredvid och det under *Mer* |
-| `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen` och `tagningen` har var sin fil |
+| `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen`, `direktiv` och `tagningen` har var sin fil |
+| `direktiv.tsx`, `texter/direktiv.ts` | *Direktiv*: fälten på kortet, och fälten på ett klipp som är variant. Det som är skrivet men inte sparat ligger i `delar/klippforsok.ts` |
+| `halets-kort.ts` | Vilket kort ett hål är. Körs på servern av `underlag.ts` |
+| `direktivkort.ts` | Vilka kort som får fält i rutan: det som visas, och det som är skrivet på rutans andra kort |
 | `justera.tsx`, `justerlinje.tsx`, `texter/justera.ts` | Läget *Justera*: knappen, valet *Hand* eller *Blick*, handtagen på bilden och raden med det som blev. Tidslinjen och knapparna under den |
 | `justering.ts` | Reglerna för läget, som ren kod: vilka klipp som får det, dragen, *Ångra* och när ett drag stoppas |
 | `justerscen.ts` | Dockan i läget, utan React: hämtar spåret och figuren, räknar om, mäter och spelar |
@@ -273,8 +276,13 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Ett låst handtag säger varför,** med en knapp till närmaste tid där det är fritt. Ett klipp under omkring en halv sekund är låst hela vägen, och då säger läget att det är för kort.
 - **Under 768 px** finns bara *Spela*, *Jämför med förut* och *Klar*. Det styrs i klasserna, inte i koden.
 - **Klickprovet av läget läser** `data-justera`, som är lägets slag, och `data-handtag`: `R`, `L` eller `blick`.
-- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, och *Andra vägar*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
+- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen förrän *Beställ* finns (6.4-2). Direktivet står sist bredvid, också på ett hål, men inte i *Justera*. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, och *Andra vägar*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
 - **Vägarna heter som i steg 4,** med `vagtext`, aldrig som en kod. Dealerns egna vägar står överst, och bara när det finns något att välja. De hon inte har klipp till ligger under *Mer*.
+- **Direktivet hör till kortet, inte till klippet.** Ett hål har inget klipp, så servern ger rutan ett fast kort: första raden som tagningsplanen räknar med, annars listans. Därför står samma text i *Tagningsplanen*. Ankarna kommer alltid från servern.
+- **Det skrivna försvinner aldrig från rutan.** Fyller ett klipp hålet och börjar på ett annat ställe står texten under, som *Skrivet på rutan*. På *Försäkring* och *Marker* säger listan inte var handen börjar, så där finns inget fält, och rutan säger att det inte går än.
+- **Ingen Spara-knapp.** En text sparas när fältet lämnas eller försvinner, ett val direkt, och *Ångra* tar tillbaka det senaste. Det styr inget som spelas förrän nästa *Lägg ut*, och det står i rutan.
+- **Hur ofta och det under *Fler val* finns bara på en variant.** Tom text och stämning är kortets. Utan eget värde är *Hur ofta* *Ibland*. Blir varianten förval tas dess egen text, stämning och *Får styras* bort, för annars vinner de osynligt över kortets. Blir den variant igen i samma flik kommer fälten tillbaka.
+- **Stämningarna** är spelets, ur `kontrakt/onskan`, och deras ord står bara i `texter/stamningar.ts`. En sparad stämning som spelet inte har visas som den är.
 - **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
 
 ## Tagningsplanen
@@ -624,7 +632,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 ## Klippvalen
 
-Ägarens val, flytt och direktiv för en dealers klipp. Kartan i steg 3 och *Rundan* i steg 4 visar valen med samma del, `delar/klippval.tsx`, så ett val i det ena syns i det andra. Försöket bakom knapparna och *Ångra* står i `delar/klippforsok.ts`, utan React, och orden i `texter/klippval.ts`. *Korten* och *Det som saknas* i steg 4 räknas ur samma karta: ett kort utan förval spelas inte där, och raden säger varför. Flytten och direktivet har ingen skärm än.
+Ägarens val, flytt och direktiv för en dealers klipp. Kartan i steg 3 och *Rundan* i steg 4 visar valen med samma del, `delar/klippval.tsx`, så ett val i det ena syns i det andra. Försöket bakom knapparna och *Ångra* står i `delar/klippforsok.ts`, utan React, och orden i `texter/klippval.ts`. *Korten* och *Det som saknas* i steg 4 räknas ur samma karta: ett kort utan förval spelas inte där, och raden säger varför. Direktivet och en variants egna fält skrivs i steg 3, i `direktiv.tsx`. Flytten har ingen skärm än.
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
@@ -644,6 +652,9 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 - **Servern är facit.** Sidan läser om efter varje svar och visar det som är sparat, aldrig det som begärdes. Kommer inget svar alls läser den inte om: Next hade då bytt sidan mot webbläsarens felsida. En mening säger att raden kan vara gammal.
 - **Ångra finns bara när det finns något att gå tillbaka till.** Ett nytt klipp kan inte bli nytt igen, så efter *Godkänn* och *Underkänn* på det finns ingen *Ångra*. De tre valen och *Godkänn* ändrar det i stället.
 - **Ångra och Godkänn byter aldrig ett förval som någon annan har valt.** De skickar `baraLedigt`, och då är ett nyare förval en krock och står kvar. Ett *Ångra* som prövas igen efter ett tappat svar räknas som gjort när raden redan är som förut.
+- **En text ligger i försöket tills servern har den,** på sitt eget kort. Byter man ruta, dealer eller sida skickas den dit den hör. Försöken går i kö, så ett val väntar på texten före.
+- **Laddas sidan om innan servern har svarat** lägger fliken undan det som är kvar, text och val på kort och varianter, i `sessionStorage`. Nästa sida visar texten direkt och skickar allt igen. Har allt eller en del redan gått fram är det ingen krock.
+- **Krock i en text:** det skrivna ligger kvar och det sparade står bredvid, med *Behåll min text* och *Ta den sparade*. Ett tappat svar prövas en gång till. Sedan säger rutan att det är oklart, med *Spara texten igen*.
 - **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt.
 - **Reglerna står i lagringen,** `sparaKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
 - **Ingen rad i journalen:** valen är utkast tills de läggs ut.
