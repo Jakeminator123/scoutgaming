@@ -30,17 +30,19 @@ export type Dockval = {
   telefon: string | null;
   /** Bilderna av personen som lämnades in med henne. kvar är en som inte är klar, med sin fil. */
   bilder: { olasliga: number; kvar: (Jobbuppgift & { fil: string }) | null };
-  /** Kontrollen som länken gäller. fraga är samma fråga som startade den. */
-  kontroll: { jobb: Jobbuppgift; fraga: Omit<Dockfraga, 'handprofil'> } | null;
+  /** Kontrollen som länken gäller. null när länken bara säger vilken docka det är. */
+  kontroll: Jobbuppgift | null;
+  /** Samma fråga som lämnade in henne, till ett omförsök av kontrollen eller en bild. null när ingen inlämnad fil är känd. */
+  fraga: Omit<Dockfraga, 'handprofil'> | null;
 };
 
 const STORLEKAR = HANDPROFILER.map((varde) => ({ varde, namn: handstorlekar[varde] }));
 
 /** Dockan som är vald: hon står stilla bakom bordet, och under henne hur det gick med kontrollen. */
-export function Dockan({ docka: { namn, telefon, bilder, kontroll }, bordet }: { docka: Dockval; bordet: Bordet }) {
-  const svar = kontroll?.jobb.lage === 'succeeded' ? docksvaret(kontroll.jobb.framsteg) : null;
+export function Dockan({ docka: { namn, telefon, bilder, kontroll, fraga }, bordet }: { docka: Dockval; bordet: Bordet }) {
+  const svar = kontroll?.lage === 'succeeded' ? docksvaret(kontroll.framsteg) : null;
   // Filen som laddades upp går att se direkt. En nekad visas inte.
-  const fil = telefon ?? (svar?.nekad ? null : (kontroll?.fraga.fil ?? null));
+  const fil = telefon ?? (kontroll === null || svar?.nekad ? null : (fraga?.fil ?? null));
   return (
     <Sektion rubrik={<span className="wrap-anywhere">{namn}</span>}>
       <div className="flex min-w-0 flex-col gap-5">
@@ -51,16 +53,17 @@ export function Dockan({ docka: { namn, telefon, bilder, kontroll }, bordet }: {
         ) : (
           <Stilla fil={fil} namn={namn} bordet={bordet} />
         )}
-        {kontroll === null ? null : <Kontrollen {...kontroll} svar={svar} bild={bilder.kvar} />}
+        {kontroll === null && bilder.kvar === null ? null : <Jobben kontroll={kontroll} fraga={fraga} svar={svar} bild={bilder.kvar} />}
         {bilder.olasliga === 0 ? null : <p className="text-base text-svag">{ord.olasligaBilder(bilder.olasliga)}</p>}
       </div>
     </Sektion>
   );
 }
 
-type Kontroll = NonNullable<Dockval['kontroll']>;
+type Jobbval = Pick<Dockval, 'kontroll' | 'fraga'> & { svar: ReturnType<typeof docksvaret>; bild: Dockval['bilder']['kvar'] };
 
-function Kontrollen({ jobb, fraga, svar, bild }: Kontroll & { svar: ReturnType<typeof docksvaret>; bild: Dockval['bilder']['kvar'] }) {
+/** Kontrollen, och bilden som inte är klar. Bilderna görs efter dockan, så en bild står här också när länken inte har någon kontroll. */
+function Jobben({ kontroll, fraga, svar, bild }: Jobbval) {
   const router = useRouter();
   const [fel, setFel] = useState<Dockfel | null>(null);
   const [skickar, setSkickar] = useState(false);
@@ -68,6 +71,7 @@ function Kontrollen({ jobb, fraga, svar, bild }: Kontroll & { svar: ReturnType<t
 
   /** Samma fråga igen, med eller utan storlek och bild. Servern svarar med samma jobb eller ett nytt, och sidan läser det. */
   const fragaIgen = async (handprofil: Handprofil | null, bilder: readonly string[] = []) => {
+    if (fraga === null) return;
     setFel(null);
     setSkickar(true);
     const utfall = await skicka({ ...fraga, bilder, handprofil });
@@ -78,9 +82,14 @@ function Kontrollen({ jobb, fraga, svar, bild }: Kontroll & { svar: ReturnType<t
   };
 
   return (
-    <div data-kontroll={arSlut(jobb.lage) ? 'slut' : 'pagar'} className="flex min-w-0 flex-col gap-4 rounded-lg border border-linje p-4 sm:p-5">
-      <Jobbrad jobb={jobb} rubrik={ord.kontrollen} rader={() => [ord.kontrolleras]} igen={() => void fragaIgen(null)} onKlar={() => router.refresh()} />
-      {jobb.lage === 'succeeded' && svar === null ? (
+    <div
+      data-kontroll={kontroll === null ? undefined : arSlut(kontroll.lage) ? 'slut' : 'pagar'}
+      className="flex min-w-0 flex-col gap-4 rounded-lg border border-linje p-4 sm:p-5"
+    >
+      {kontroll === null ? null : (
+        <Jobbrad jobb={kontroll} rubrik={ord.kontrollen} rader={() => [ord.kontrolleras]} igen={() => void fragaIgen(null)} onKlar={() => router.refresh()} />
+      )}
+      {kontroll?.lage === 'succeeded' && svar === null ? (
         // Jobbet är klart, men svaret kom aldrig fram. Utan det går det inte att säga om dockan duger.
         <div className="flex min-w-0 flex-col items-start gap-3">
           <Felmening>{ord.ingetSvar}</Felmening>
@@ -95,10 +104,16 @@ function Kontrollen({ jobb, fraga, svar, bild }: Kontroll & { svar: ReturnType<t
       )}
       {svar === null || svar.narmast === null ? null : (
         // Ett nytt svar är ett nytt val, med sin egen närmaste storlek.
-        <Storleken key={jobb.id} narmast={svar.narmast} skickar={skickar} onValj={(storlek) => void fragaIgen(storlek)} />
+        <Storleken key={kontroll?.id} narmast={svar.narmast} skickar={skickar} onValj={(storlek) => void fragaIgen(storlek)} />
       )}
       {bild === null ? null : (
-        <Jobbrad jobb={bild} rubrik={ord.bilderna} rader={() => []} igen={() => void fragaIgen(null, [bild.fil])} onKlar={() => router.refresh()} />
+        <Jobbrad
+          jobb={bild}
+          rubrik={ord.bilderna}
+          rader={() => []}
+          igen={fraga === null ? undefined : () => void fragaIgen(null, [bild.fil])}
+          onKlar={() => router.refresh()}
+        />
       )}
       {fel === null ? null : <Felmening>{taEmotDocka.fel[fel]}</Felmening>}
     </div>

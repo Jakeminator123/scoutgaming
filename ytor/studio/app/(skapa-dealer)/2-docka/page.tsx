@@ -1,7 +1,7 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasJobb } from '@scout/grund-jobb';
 import type { Mottagen } from '@scout/innehall-dockor/format';
-import { lasBildjobb, lasDockor } from '@scout/innehall-dockor/lagring';
+import { lasBildjobb, lasDockor, lasInlamnade } from '@scout/innehall-dockor/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { Lankknapp, Marke, Sektion, Sida, Tomt } from '@scout/visning-utseende';
@@ -31,6 +31,18 @@ async function lasBilderna(tx: Tx, dealerId: string): Promise<Dockval['bilder']>
   return bildlaget(alla);
 }
 
+/**
+ * Frågan som lämnade in dockan, när adressen inte säger vilken fil det var. Utan den går en bild inte att skicka om. Helst den senaste
+ * filen vars kontroll har svarat: då gör servern bara om bilden.
+ */
+async function lasFragan(tx: Tx, { id, namn }: Mottagen): Promise<Dockval['fraga']> {
+  const alla = [];
+  for (const { fil, jobb } of await lasInlamnade(tx, id)) alla.push(...(await lasJobb(tx, { id: jobb })).map((ett) => ({ fil, ...ett })));
+  alla.sort((a, b) => a.skapad.getTime() - b.skapad.getTime());
+  const vald = alla.findLast(({ lage, framsteg }) => lage === 'succeeded' && framsteg !== null) ?? alla.at(-1);
+  return vald ? { id, namn, fil: vald.fil, person: vald.personId, bilder: [] } : null;
+}
+
 /** Dockan i adressen, och kontrollen av filen när adressen har den. Ett id som inte finns, eller inte hör ihop, är samma saknas. */
 async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
   const dockor = await lasDockor(tx);
@@ -40,12 +52,13 @@ async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
   if (!docka) return { dockor, vald: 'saknas' };
   const { id, namn, telefon } = docka;
   const bilder = await lasBilderna(tx, id);
-  if (fil === null) return { dockor, vald: { id, namn, telefon, bilder, kontroll: null } };
+  // Så ser länken i listan ut när dockan är klar. Hennes bilder kan vara kvar ändå.
+  if (fil === null) return { dockor, vald: { id, namn, telefon, bilder, kontroll: null, fraga: bilder.kvar && (await lasFragan(tx, docka)) } };
   const jobb = (await lasJobb(tx, { typ: 'ta-emot-docka', mal: `dealer/${id}/fil/${fil}` })).at(-1);
   if (!jobb) return { dockor, vald: 'saknas' };
   // Bilderna skickades med den första frågan och har sina egna jobb.
   const fraga = { id, namn, fil, person: jobb.personId, bilder: [] };
-  return { dockor, vald: { id, namn, telefon, bilder, kontroll: { jobb: jobbuppgift(jobb), fraga } } };
+  return { dockor, vald: { id, namn, telefon, bilder, kontroll: jobbuppgift(jobb), fraga } };
 }
 
 export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald } }) => (

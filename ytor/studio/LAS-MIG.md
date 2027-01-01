@@ -153,17 +153,19 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 
 | Fil i `app/(skapa-dealer)/2-docka/` | Innehåll |
 |---|---|
-| `page.tsx` | Läser dockorna och jobbet för filen i adressen. Ett id som inte finns, och en fil som inte är dockans, ger samma rad |
-| `dockan.tsx` | Scenen, kontrollen och valet av handstorlek |
+| `page.tsx` | Läser dockorna, bildernas jobb och kontrollen av filen i adressen. Ett id som inte finns, och en fil som inte är dockans, ger samma rad |
+| `dockan.tsx` | Scenen, kontrollen, bilden som är kvar och valet av handstorlek |
 | `docksvaret.ts` | Jobbets sista framsteg som meningar, och hur det gick med bilderna. Ren kod |
 | `stilla.ts` | Ställningen utan rörelse: dockans egen hållning, på dealerns plats. Ren kod |
 
 - **Dockan syns direkt,** ur filen som laddades upp, medan jobbet prövar den. När den har en version visas den lätta filen. En nekad fil visas aldrig.
 - **Handstorleken** skickas som samma fråga en gång till, med `handprofil`. Servern gör då ett nytt jobb, och adressen är densamma.
 - **Ett klart jobb utan svar** får en egen mening och *Försök igen*. Servern gör då om kontrollen.
-- **Bilderna av personen** görs efter dockan. Den som pågår, eller inte gick, står under kontrollen som ett eget jobb. En bild som inte går att använda får en rad så länge dockan finns.
+- **Bilderna av personen** görs efter dockan, så en kan pågå eller ha gått fel när dockan är klar. Den står som ett eget jobb, under kontrollen eller ensam när adressen saknar `fil`. En bild som inte går att använda får en rad så länge dockan finns.
+- **En bild som görs om** skickas som samma fråga en gång till, och den kräver dockans fil. Utan `fil` i adressen läser sidan den ur databasen: helst den senaste vars kontroll har svarat, så att servern bara gör om bilden. Finns ingen inlämnad fil kvar saknas knappen.
 - **Kontrollen läses bara när adressen har `fil`.** Länken i listan har den så länge dockan saknar version, så att den som väntar på en handstorlek går att hitta tillbaka till.
-- **Klickprovet läser** `data-docka` (`laddar`, `klar` eller `fel`) och `data-kontroll` (`pagar` eller `slut`).
+- **Klickprovet läser** `data-docka` (`laddar`, `klar` eller `fel`) och `data-kontroll` (`pagar` eller `slut`). Det sista finns bara när adressen har `fil`.
+- **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor.
 
 ## Steg 3, Rörelser
 
