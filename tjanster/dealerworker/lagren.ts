@@ -4,10 +4,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as vanta } from 'node:timers/promises';
-import { type Fil, FilFel, filsokvag, type Lagerval, type PrivatLager, publikAdress, skapaPrivatLager, skapaPubliktLager } from '@scout/grund-filer';
+import { type Las, saktDatabasfel } from '@scout/grund-databas';
+import { type Fil, FilFel, filsokvag, type Lagerval, nyastePrivata, type PrivatLager, publikAdress, skapaPrivatLager, skapaPubliktLager } from '@scout/grund-filer';
 import { skapaPrivatKlient, skapaPublikKlient } from '@scout/grund-filer/blob';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
-import { inom, type Omvarld } from './forsok.ts';
+import { Hanger, inom, type Omvarld } from './forsok.ts';
 import { type Filval, Startfel } from './miljo.ts';
 import type { Offentligt, Stadlager } from './typer.ts';
 
@@ -17,6 +18,10 @@ export type Lagren = { privat: Omvarld['privat']; offentligt: Offentligt; stada:
 export const LANGSTA_PROVNING = 60_000;
 /** Så länge får den publika adressen dröja med sitt svar. */
 const LANGSTA_FRAGA = 15_000;
+/** Så många rader ur registret prövas som mest: allt som nyastePrivata ger. */
+const FLEST_RADER = 20;
+/** Skrivarna sparar raden före filen, så en eller två avbrutna uppladdningar får inte stoppa tjänsten. */
+const MINST_SAKNADE = 3;
 /** En ny fil kan dröja en stund innan den publika adressen ger den. */
 const FLEST_FRAGOR = 5;
 const MELLAN_FRAGOR = 1_000;
@@ -120,4 +125,41 @@ export async function oppnaMolnlagren(val: Extract<Filval, { slag: 'molnet' }>, 
     throw new Startfel('lagring', skal);
   }
   return lagren;
+}
+
+/**
+ * Prövar de nyaste filerna i registret mot det privata lagret. Är både nyckeln och värden hämtade ur fel projekt klarar lagret
+ * prövningen ovan, men där är varje fil borta. Laddar aldrig ned en fil.
+ *
+ * ratt: en av filerna finns. tomt: registret har inga rader. obekraftat: för få rader för att säga något. Saknas alla, eller svarar
+ * lagret inte, blir det Startfel med koden lagring, utan sökväg, id och värd.
+ */
+export async function provaMotRegistret(db: Las, privat: Lagren['privat'], mapp: string, langst = LANGSTA_PROVNING): Promise<'ratt' | 'tomt' | 'obekraftat'> {
+  const svararInte = (): Startfel =>
+    new Startfel('lagring', 'Det privata lagret svarade inte när registrets filer skulle prövas. Se efter att DEALERWORKER_PRIVAT_NYCKEL hör till ett privat lager som svarar.');
+  const lager = privat(join(mapp, 'stadcache'));
+  const slut = new AbortController();
+  const prova = async (): Promise<'ratt' | 'tomt' | 'obekraftat'> => {
+    const filer = await nyastePrivata(db, FLEST_RADER);
+    if (filer.length === 0) return 'tomt';
+    let saknas = 0;
+    for (const fil of filer) {
+      // Kastar bara för en rad vars post är ogiltig. Den säger inget om lagret, så nästa rad prövas.
+      const svar = await lager.provaMetadata({ ...fil, store: 'blob' }, slut.signal).catch(() => 'ogiltig' as const);
+      // 409 är en trasig fil i rätt lager: sökvägen bär filens id och avtryck, och ett annat projekts lager har inget där.
+      if (svar === 200 || svar === 409) return 'ratt';
+      if (svar === 503) throw svararInte();
+      if (svar === 404) saknas += 1;
+    }
+    if (saknas < MINST_SAKNADE) return 'obekraftat';
+    throw new Startfel('lagring', 'Ingen av de senaste filerna i registret finns i det privata lagret. Se efter att DEALERWORKER_PRIVAT_NYCKEL och DEALERWORKER_PRIVAT_VARD hör till lagret som studion laddar upp till, och att DEALERWORKER_DATABAS_URL är studions databas.');
+  };
+  try {
+    return await inom(prova(), langst);
+  } catch (fel) {
+    if (fel instanceof Startfel) throw fel;
+    throw fel instanceof Hanger ? svararInte() : saktDatabasfel(fel);
+  } finally {
+    slut.abort();
+  }
 }
