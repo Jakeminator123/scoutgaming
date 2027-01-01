@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, steg 4, *Grå studio*, och steg 5, *Lägg ut*, är byggda, på steg 1 personerna, deras samtycke, *Ta emot en docka* och *Ny filmdealer*, och på steg 2 dockan som står stilla. Resten säger än bara vad det ska göra och när det byggs. Hur det ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, steg 4, *Grå studio*, och steg 5, *Lägg ut*, är byggda, på steg 1 personerna, deras samtycke, *Ta emot en docka* och *Ny filmdealer*, och på steg 2 rörelseprovet, de tre bockarna och *Godkänn dealern*. Resten säger än bara vad det ska göra och när det byggs. Hur det ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -20,7 +20,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
 | `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer, dess läge och raderingen: kontraktet med webbläsaren och de tre rutterna. Se *Steg 1, Input* och *Dina dealrar* |
-| `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, och en dealer som får sin person: kontraktet med webbläsaren och de två rutterna. Se *Ta emot en docka* |
+| `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, granskningen av den, och en dealer som får sin person: kontraktet med webbläsaren och de tre rutterna. Se *Ta emot en docka* och *Steg 2, Docka* |
 | `gor-klara.ts`, `app/api/dealrar/[id]/gor-klara/` | Köar jobbet som gör dockans rörelser klara, i anroparens transaktion, och rutten som gör det. Bara för servern. Kontraktet står i `dockrutter.ts`. Se *Rörelserna* under *Steg 2, Docka* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
@@ -156,17 +156,19 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 
 ## Steg 2, Docka
 
-Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syns hur kontrollen gick, och handstorleken när händerna inte kändes igen. Sist står kortet *Rörelserna*. Att granska och godkänna dockan kommer senare i etapp 6.
+Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kontrolleras, och sedan i rörelseprovet, där man sätter tre bockar och godkänner. Under står hur kontrollen gick, och handstorleken när händerna inte kändes igen. Sist står kortet *Rörelserna*. Att prova fler miner och jämföra med den förra dockan kommer senare i etapp 6.
 
 `?dealer=<id>&fil=<id>`
 
 | Fil i `app/(skapa-dealer)/2-docka/` | Innehåll |
 |---|---|
-| `page.tsx` | Läser dockorna, bildernas jobb och kontrollen av filen i adressen. Ett id som inte finns, och en fil som inte är dockans, ger samma rad |
+| `page.tsx` | Läser dockorna, granskningen, bildernas jobb och kontrollen av filen i adressen. Ett id som inte finns, och en fil som inte är dockans, ger samma rad |
 | `dockan.tsx` | Scenen, kontrollen, bilden som är kvar och valet av handstorlek |
 | `docksvaret.ts` | Jobbets sista framsteg som meningar, och hur det gick med bilderna. Ren kod |
 | `stilla.ts` | Ställningen utan rörelse: dockans egen hållning, på dealerns plats. Ren kod |
 | `rorelserna.tsx`, `rorelselaget.ts` | Kortet *Rörelserna*. `rorelselaget.ts` säger vad som står och ställer frågan till rutten, utan React. Se *Rörelserna* nedan |
+| `granska.tsx`, `granskaforsok.ts`, `lagesmarke.tsx` | Läget, bockarna, *Godkänn dealern*, *Godkänn inte* och frågan till servern |
+| `rorelseprovet.tsx`, `provscen.ts`, `narbilder.ts` | De tre närbilderna och *Spela igen*, hämtningen och spelningen, och var kamerorna står |
 
 - **Dockan syns direkt,** ur filen som laddades upp, medan jobbet prövar den. När den har en version visas den lätta filen. En nekad fil visas aldrig.
 - **Handstorleken** skickas som samma fråga en gång till, med `handprofil`. Servern gör då ett nytt jobb, och adressen är densamma.
@@ -202,6 +204,33 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 - **Alla tre knapparna ställer samma fråga.** Jobbet räknar bara ut det som saknas eller har ändrats, och *Gör om* säger det.
 - **Försvinner knappen som har fokus** tar kortet fokus, så att den som använder tangentbord är kvar.
 - **Orden** står i `texter/rorelserna.ts`, och `2-docka/prov/rorelserna.test.ts` ritar varje läge. Klickprovet söker på samma ord.
+
+### Rörelseprovet och Godkänn dealern
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/dockor/[id]/granska`, med `Granskafraga` | `innehall.skriva` | En bock, *Godkänn dealern* eller *Godkänn inte* för dockans senaste version. Samma fråga igen skriver inget. En äldre version, en bock för andra filer än provets, en saknad bock och en docka utan prov ger `inaktuell`. För en docka med en person krävs grinden och personens ja, utom för *Godkänn inte*. Ett nytt godkännande ger en rad i journalen och köar jobbet som gör rörelserna klara. Svaret bär bara dealerns id och versionen |
+
+| Läge | Det som syns |
+|---|---|
+| Ingen version än | Den stilla dockan, att provet kommer, och jobbets rad |
+| En version utan prov | Den stilla dockan, varför den inte går att godkänna, jobbets rad och *Godkänn inte* |
+| Väntar, med noll till tre bockar | Provet på hela bredden, en bock under varje närbild, *Godkänn dealern* och *Godkänn inte* |
+| Godkänd | Provet, bockarna som rader, dagen och länken till steg 3 |
+| Inte godkänd | Provet, dagen och länken till steg 1 |
+
+- **Allt kommer ur `lasGranskning`.** Ett tryck ändrar aldrig något på skärmen. Efter varje svar, också ett nej, läser sidan om sig, och bocken visas först då. Två tryck ger en fråga.
+- **Kom inget svar fram läses sidan inte om.** Utan nät byter `router.refresh()` annars hela sidan mot webbläsarens felsida. Provet står kvar, raden säger att det är oklart om det sparades, och samma tryck går att göra igen.
+- **Listan säger läget** för varje dockas senaste version med samma märke som står ovanför provet, `lagesmarke.tsx`.
+- **Bockarna hör till en version.** Kommer en ny, till exempel genom en annan flik, är de tomma igen, och *Godkänn inte* som stod öppen stängs.
+- **En bock gäller filerna som skärmen visade.** Den bär deras id:n, och rutten jämför dem med `lasGranskning` efter `sattBock`, i samma transaktion. Har en rörelse i provet gjorts om emellan blir svaret `inaktuell`, inget sparas och sidan visar det nya provet med tomma bockar. Ett godkännande behöver dem inte: bockar för andra filer räknas aldrig.
+- **En bock är låst tills dockan har synts i provet.** En fil som saknas eller hänger kan alltså aldrig leda till en bock. Den går inte att ta bort.
+- **Saknas provet** läses kontrollerna ur databasen, och utan `fil` i adressen visas den senaste. Säger den som gav versionen att ögonen eller munnen inte rör sig står `dockbesked['ogon-mun']`, en enda gång, och dockan går aldrig att godkänna, inte heller när rörelserna är gjorda. En docka som togs emot innan provet fanns säger bara att det saknas.
+- ***Godkänn dealern* köar samma jobb som *Gör klara rörelserna*,** i samma transaktion. Görs de redan, eller går de inte att göra, gäller godkännandet ändå. Ett omförsök av godkännandet köar inget.
+- ***Godkänn inte* frågar en gång till,** för det går inte att ångra.
+- **En godkänd docka går inte att välja i steg 4 än,** inte heller när alla rörelser är klara: `utbud.ts` läser inte dockorna. Texten `upplastRad` säger det, och ändras när steget gör det.
+- **Inget konto når webbläsaren.** `page.tsx` tar bort dem, och `sidan.test.ts` prövar det.
+- **Klickprovet läser** `data-granskning` (`vantar`, `godkand` eller `underkand`), och `data-docka` och `data-prov` (`vilar`, `spelar` eller `klar`) på provets yta.
 
 ## Steg 3, Rörelser
 
@@ -353,9 +382,31 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `handen.ts`, `ljud.ts` | Handen utan React: hämtar ett steg i taget, väljer, spelar och vaktar. Och ljudet av ett kort |
 | `filmhanden.ts` | Det som handen behöver av en filmdealer, utan React: raderna att välja ur, filmen och kortets spår, och dealern i scenen |
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
-| `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
+| `prova-docka.tsx` | Rutan för en egen docka, under valet *Docka*: knappen, beskedet, det som saknas och *Mer om filen*. Läget kommer utifrån |
+| `egen-docka.ts`, `filprovet.ts`, `arbetaren.ts` | Den egna dockan utan React: storleken, provet i en webbarbetare, scenen, avbrott och ett nytt val |
+| `takt.ts` | Bilder per sekund som scenen ritar, mätt medan något rör sig. På *Enkel* ritar scenen högst 30, och `GLESAST` här ska vara samma tal som i `visning/scen3d/index.ts` |
 
 Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Har dealern klipp delar hon en hel hand med dem. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+
+### Prova egen docka
+
+Utvecklaren väljer en 3D-fil på sin dator och ser dockan vid bordet med ett av fem besked. Filen läses bara i fliken: ingen rutt, inget lager och ingen databas.
+
+| Besked | När | Vid bordet |
+|---|---|---|
+| *Klar att dela kort* | Samma ja som i steg 2 | Delar den valda handen direkt. Passar rörelserna inte står dockan stilla, och raden säger att de görs klara i steg 2 |
+| *Handprofil saknas* | Händerna känns inte igen | Står stilla, också när filen har egna rörelser |
+| *Kan röra sig, men inte dela kort* | Något saknas, men filen har egna rörelser | Spelar dem |
+| *Kan bara stå här* | Något saknas, och filen har inga rörelser | Står stilla |
+| *Filen går inte att öppna* | Trasig, över 96 MB, för långsam eller med en annan adress i sig | Den förra dealern står kvar |
+
+- **Beskedet** kommer ur `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md), som bygger på serverns egen kontroll. Samma fil får därför samma svar här som av kontrollen i steg 2. Två nej kommer först när dealerworkern gör dockan färdig. Orden står i `egenDocka` i `texter/gra-studio.ts`.
+- **Filen räknas bara i arbetaren,** aldrig på sidan. Delar dockan ber arbetaren om vilan och prövar rörelserna mot den. Allt ryms i samma 20 sekunder, och *Avbryt* eller ett nytt val stänger arbetaren mitt i räkningen.
+- **Kan den egna dockan inte dela** är *Spela en hel hand* och *Korten* avstängda, med en mening om varför.
+- **Inget sparas.** Filen står inte i adressen, i flikens minne eller i en sparad scen. *Film*, *Ta bort* och en lämnad sida släpper den. En ny nivå ställer fram samma docka igen, utan att börja handen.
+- **Filnamnet** kan bära ett personnamn. Det visas bara i rutan, aldrig i ett fel, en adress eller konsolen.
+- **Klickprovet läser** `data-egen` (beskedet, tomt utan svar), `data-framme` (`egen` eller `vanlig`) och `data-laser`. De skrivs i samma rendering.
+- **Varje besked** ritas utan webbläsare i `4-gra-studio/prov/prova-docka.test.ts`, med `rita` ur `prov/rita.ts`.
 
 ### Klicka ett kort
 
@@ -539,7 +590,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 - **Resten är frivilligt.** `sort` byter ut orden om filens sort, på en sida som tar emot färre än slaget. `prova(fil)` ger en mening som stoppar filen före uppladdningen, eller `null`. Den kan i stället ge `{ nekad, svar }`: då ritas svaret i rutan, också när filen duger. `person` är id:t på den som filen hör till: då ställs frågan aldrig. `knapp` och `utanPerson` byter ord, `mer` ritas före knappen, och `fore` kan stoppa trycket. `textversion` följer bara med ett bevis.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
-- **Av slaget `rorelser` lämnas bara typerna i `TILLATNA` ut,** så [rörelsepaketets](../../innehall/rorelser/LAS-MIG.md#paketet-i-det-privata-lagret) spår och filmer, som har samma slag, ger samma `saknas` som ett okänt id. Regeln sitter i `lasUtlamnad`, och varje rutt som lämnar ut en fil ska läsa den där.
+- **Av slaget `rorelser` lämnas bara en uppladdad och en bakad rörelse ut,** alltså typerna i `TILLATNA` och `application/gzip`, så [rörelsepaketets](../../innehall/rorelser/LAS-MIG.md#paketet-i-det-privata-lagret) spår och filmer, som har samma slag, ger samma `saknas` som ett okänt id. Regeln sitter i `lasUtlamnad`, och varje rutt som lämnar ut en fil ska läsa den där.
 - **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.
 - **Fel är koder.** Ett filnamn, ett personnamn eller en adress står aldrig i ett svar eller i loggen.
 - **En ny rutt** är `route.ts` med `export const METOD = skyddad(ruttapp(), …)` och `rutt.ts` med samma skydd. `prov/rutter.test.ts` jämför dem.

@@ -46,14 +46,15 @@ export type Dockprov =
 export type Docksvar = 'klar' | 'handstorlek' | 'olaslig' | 'ror-sig-inte' | 'for-tung';
 
 /**
- * En docka i steg 2. `telefon` är den lätta filens id, och null innan det finns en version. `fil` är då filen som senast lämnades in
- * till kontrollen, och null när versionen finns.
+ * En docka i steg 2, med sin senaste version. `lage` är svaret på den, och `telefon` den lätta filens id. De är null innan det finns en
+ * version. `fil` är då filen som senast lämnades in till kontrollen, och null när versionen finns.
  */
 export type Mottagen = {
   readonly id: string;
   readonly namn: string;
   readonly medPerson: boolean;
   readonly version: number | null;
+  readonly lage: Granskning['lage'] | null;
   readonly telefon: string | null;
   readonly fil: string | null;
 };
@@ -121,3 +122,16 @@ export type Granskning = {
   readonly rorelser: readonly (Provrorelse & { readonly fil: string })[] | null;
   readonly bockar: readonly { readonly del: Dockdel; readonly av: string; readonly nar: Date }[];
 };
+
+// Prova egen docka i studions steg 4 --------------------------------------------------------------------------------------
+
+/** Vad en docka som provas i fliken duger till. `delar` är samma ja som i steg 2. */
+export type Egenbesked = 'delar' | 'handprofil' | 'ror-sig' | 'star' | 'oppnas-inte';
+/** Varför filen inte går att öppna. `packad` är en lätt variant: källan ska vara den tunga filen. */
+export type Oppningsskal = 'trasig' | 'packad' | 'annan-adress';
+/** Det som en docka kan sakna, i den ordning det står på skärmen. */
+export type Egenbrist = 'skelett' | 'overkropp' | 'armar' | 'hander' | 'ben' | 'hud' | 'hojd' | 'ogon-mun' | 'handstorlek';
+export type Filmatt = { readonly byte: number; readonly trianglar: number; readonly leder: number; readonly rorelser: number };
+export type Egenprov =
+  | { readonly besked: 'oppnas-inte'; readonly skal: Oppningsskal }
+  | { readonly besked: Exclude<Egenbesked, 'oppnas-inte'>; readonly saknas: readonly Egenbrist[]; readonly matt: Filmatt };

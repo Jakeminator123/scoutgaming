@@ -30,6 +30,8 @@ function databasen({ alla = 74, klara = 0, kanGoras = true, version = 1, jobb }:
   } satisfies Jobb;
   const SVAR: Readonly<Record<string, [RegExp, readonly object[]]>> = {
     dockorna: [/^SELECT d\.id, d\.label AS namn, .* WHERE d\.kind = 'docka'/, [{ id: DOCKA, namn: 'Provdocka A', medPerson: true, version, telefon: version && LATT, fil: null }]],
+    // Granskningen prövas i sidan.test.ts. Här har dockan ingen, så sidan frågar inte mer om den.
+    granskningen: [/^SELECT FROM studio\.dealers d /, []],
     bilderna: [/ WHERE kind = 'tvatta-bild'/, []],
     listan: [/ FROM studio\.motion_schedule_items WHERE schedule_id = \$1 /, rorelser.map((en) => ({ ...en, paketets: false }))],
     laget: [/ AS "kanGoras", j\.id AS jobb, /, [{ kanGoras, jobb: jobbet?.id ?? null, gar: jobbet ? ['queued', 'running'].includes(jobbet.lage) : null }]],
@@ -42,7 +44,7 @@ function databasen({ alla = 74, klara = 0, kanGoras = true, version = 1, jobb }:
       const enkel = sql.replaceAll(/\s+/g, ' ').trim();
       const [namn, svar] = Object.entries(SVAR).find(([, [monster]]) => monster.test(enkel)) ?? [];
       assert.ok(namn && svar, `okänd fråga: ${enkel}`);
-      if (namn !== 'dockorna' && namn !== 'bilderna') fragor.push(namn);
+      if (!['dockorna', 'granskningen', 'bilderna'].includes(namn)) fragor.push(namn);
       return { rows: svar[1] as unknown as R[], rowCount: svar[1].length, command: 'SELECT' };
     },
   } as Tx;
