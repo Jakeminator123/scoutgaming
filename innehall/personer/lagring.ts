@@ -14,7 +14,7 @@ import { begarAvbrott, type Jobb, koa, lasJobb } from '@scout/grund-jobb';
 import { type Personbevis, utfardaPersonbevis } from '@scout/grund-jobb/utfarda';
 import { PersonFel } from './fel.ts';
 import type { Kortlage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Raderingsspel, Samtycke } from './format.ts';
-import { arSamtycke, arSatt, arTextversion, renatNamn } from './kontroll.ts';
+import { arSamtycke, arSatt, arTextversion, RADERAD_DEALER, renatNamn } from './kontroll.ts';
 import { UTKAST } from './samtyckestext.ts';
 
 export type { Raderingsfoljd, Raderingslage, Raderingsspel } from './format.ts';
@@ -238,25 +238,34 @@ export async function kravPerson(tx: Tx, val: { personId: string; andamal: 'bygg
   return utfardaPersonbevis(tx, { personId, andamal: val.andamal });
 }
 
-const lasDealerperson = async (tx: Tx, dealerId: string): Promise<string | null> => {
-  const [dealer] = await fraga<{ person_id: string | null }>(tx, 'SELECT person_id FROM studio.dealers WHERE id = $1', [dealerId]);
+const lasDealerraden = async (tx: Tx, dealerId: string): Promise<{ person: string | null; raderad: boolean }> => {
+  const [dealer] = await fraga<{ person: string | null; raderad: boolean }>(
+    tx,
+    "SELECT person_id AS person, status = 'retired' AND label = $2 AS raderad FROM studio.dealers WHERE id = $1",
+    [dealerId, RADERAD_DEALER],
+  );
   if (!dealer) throw new PersonFel('saknas', { falt: 'dealerId' });
-  return dealer.person_id;
+  return dealer;
 };
 
 /**
  * Som `kravPerson`, för dealerns person. null när dealern saknar person: då behövs inget ja. Personens lås tas före dealerns,
  * och båda hålls delat till transaktionens slut, så dealern kan inte få en person innan det som svaret gäller är sparat.
- * Fick den sin person medan låset väntade blir det annan_person, och ett nytt försök prövar den personens ja.
+ * Fick den sin person medan låset väntade blir det annan_person, och ett nytt försök prövar den personens ja. En raderad dealer
+ * utan person ger saknas, också när den raderades under väntan. En som bara är tagen ur listan svarar som förut.
  */
 export async function dealerbevis(tx: Tx, val: { dealerId: string; andamal: 'bygga' | 'leverantor'; nu: Date }): Promise<Personbevis | null> {
   const dealerId = kravId(val.dealerId, 'dealerId');
   if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
-  const personId = await lasDealerperson(tx, dealerId);
+  const { person: personId } = await lasDealerraden(tx, dealerId);
   const bevis = personId === null ? null : await kravPerson(tx, { personId, andamal: val.andamal, nu: val.nu });
   await taDealerlas(tx, dealerId, 'delat');
-  // En person byts aldrig, men ett tomt värde går att fylla. Personens lås får inte tas efter dealerns, så då är det nej.
-  if (personId === null && (await lasDealerperson(tx, dealerId)) !== null) throw new PersonFel('annan_person', { falt: 'dealerId' });
+  if (personId === null) {
+    const dealer = await lasDealerraden(tx, dealerId);
+    // En person byts aldrig, men ett tomt värde går att fylla. Personens lås får inte tas efter dealerns, så då är det nej.
+    if (dealer.person !== null) throw new PersonFel('annan_person', { falt: 'dealerId' });
+    if (dealer.raderad) throw new PersonFel('saknas', { falt: 'dealerId' });
+  }
   return bevis;
 }
 
