@@ -1,4 +1,4 @@
-// Stegen på att klicka ett kort i den grå studion, till studion.test.ts: tre kort med tangentbordet, och en rörelse som saknas, med
+// Stegen på att klicka ett kort i den grå studion, till gra-studion.test.ts: tre kort med tangentbordet, och en rörelse som saknas, med
 // provdockan. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';

@@ -57,7 +57,8 @@ const LITET: Record<string, string> = {
   'prov/klick/startat/sidan/c.test.ts': '\n',
   'prov/klick/startat/sidan/d.test.ts': '\n',
   'prov/klick/startat/sidan/hjalp.ts': 'export const hjalp = 1;\n',
-  'prov/klick/startat/studion/d.test.ts': '\n',
+  // Studions jobb räknar upp sina filer.
+  ...Object.fromEntries(Object.values(JOBB).flatMap((kommando) => kommando.match(/\S+\.test\.ts/g) ?? []).map((fil) => [fil, '\n'])),
 };
 
 type Filer = Record<string, string>;
@@ -154,14 +155,17 @@ test('filer, mappar och program som bara står som text räknas', (t) => {
 
 test('en fil som läser sin egen mapp utan att namnge den räknar hela mappen', (t) => {
   for (const kod of ['readdirSync(import.meta.dirname)', "readdirSync(new URL('.', import.meta.url))"]) {
-    const plan = planen(t, { 'prov/klick/bilder/alla.ts': `${kod};\n`, 'prov/klick/bilder/ett.ts': '\n', 'prov/klick/startat/studion/d.test.ts': "import '../../bilder/alla.ts';\n" });
-    assert.deepEqual(plan(['prov/klick/bilder/ett.ts']).jobb, ['kod', 'klick-studion'], kod);
+    const plan = planen(t, { 'prov/klick/bilder/alla.ts': `${kod};\n`, 'prov/klick/bilder/ett.ts': '\n', 'prov/klick/startat/studion/studion.test.ts': "import '../../bilder/alla.ts';\n" });
+    assert.deepEqual(plan(['prov/klick/bilder/ett.ts']).jobb, ['kod', 'klick-studion-1'], kod);
   }
 });
 
 test('ett prov räknas bara av jobbet som kör det', (t) => {
   const plan = planen(t);
   assert.deepEqual(plan(['prov/klick/startat/bordet/bord.test.ts']).jobb, ['kod', 'klick-bordet-1']);
+  for (const [namn, jobbet] of [['studion', 'klick-studion-1'], ['gra-studion', 'klick-studion-2'], ['uppladdningen', 'klick-studion-2']] as const) {
+    assert.deepEqual(plan([`prov/klick/startat/studion/${namn}.test.ts`]).jobb, ['kod', jobbet], namn);
+  }
   // Webben och servern läser bokningen, men aldrig dess prov.
   assert.deepEqual(plan(['grund/bokning/prov/b1.test.ts']).jobb, ['kod', ...DATABASEN]);
 });
