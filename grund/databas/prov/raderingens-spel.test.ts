@@ -9,7 +9,7 @@ import type { Fragare, Rad, Schemafil } from '../typer.ts';
 import { jobb, nekas } from './hjalp-bestallning.ts';
 import { laggIn, scenversion } from './hjalp-film.ts';
 import { laggInKlippval } from './hjalp-klippval.ts';
-import { A, B, bild, borjaRadera, laggInPersoner, nyttSpel, type Person, radera, skillnad, taBortFilerna } from './hjalp-person.ts';
+import { A, B, bild, borjaRadera, laggInPersoner, nyttSpel, type Person, radera, skillnad, spelhandelse, taBortFilerna } from './hjalp-person.ts';
 
 const { a: bolagA, b: bolagB, scout } = ID.bolag;
 const las = async (fragare: Fragare, sql: string, varden?: readonly unknown[]): Promise<Rad[]> => (await fragare.query(sql, varden)).rows;
@@ -22,8 +22,9 @@ test('filen går in sist i en databas som används: den ändrar ingen rad, och r
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Som i molnet, där 067 redan är körd. Rättigheterna i dag nämner vyn som filen skapar, så de läggs först i nästa körning.
-  await assert.rejects(kor(filer.filter(({ version }) => version !== 68)), /Rättigheterna/);
+  // Databasen har 067. 071 ersätter samma funktion och hålls också ute, annars körs 068 sist och provet prövar den gamla.
+  // Rättigheterna i dag nämner vyn som 068 skapar, så de läggs först i nästa körning.
+  await assert.rejects(kor(filer.filter(({ version }) => ![68, 71].includes(version))), /Rättigheterna/);
   await laggInFixtur(pool);
   await laggInPersoner(pool);
   for (const p of [A, B]) await laggInKlippval(pool, p);
@@ -31,7 +32,7 @@ test('filen går in sist i en databas som används: den ändrar ingen rad, och r
   await borjaRadera(pool, A, { payload: JSON.stringify({ spel: [A.spel.bolagA] }) });
   const fore = await bild(pool);
   assert.equal((await kor(filer)).klar, true);
-  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 68': 'ny' });
+  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 68': 'ny', 'ops.schema_migrations 71': 'ny' });
 
   await taBortFilerna(pool, A);
   const utlovade = await ivyn(som('studio'), A);
@@ -69,13 +70,30 @@ test('vyn har en rad per person och spel, med bolaget, och säger om spelet visa
     await scenversion(pool, nr + 1, { scene_id: bytt, dealer_id: p.dealer, schedule_id: p.schema, still_asset_id: p.fil.stillbild });
   }
   await nyttSpel(pool, A.id(903), bolagA, 'I samma scen', [[bytt, 2]]);
+  // En scen som bara har visat grannen, med personens dealer i utkastet. Spelet byts när det bär ett ord ur namnet.
+  await pool.query("UPDATE studio.persons SET label = 'Åvia Provsson' WHERE id = $1", [A.person]);
+  const paVag = A.id(905);
+  await laggIn(pool, 'studio.scenes', { id: paVag, label: 'Kväll', draft: JSON.stringify({ dealerId: A.filmdealer }), created_by: ID.konton.scout });
+  await scenversion(pool, 1, { scene_id: paVag, dealer_id: B.dealer, schedule_id: B.schema, still_asset_id: B.fil.stillbild });
+  const ettBord = async (nr: number, namn: string, adress: string, iJournalen: string): Promise<void> => {
+    await nyttSpel(pool, A.id(nr), bolagA, `Neutralt ${nr}`, [paVag]);
+    await pool.query('UPDATE publish.games SET name = $2 WHERE id = $1', [A.id(nr), namn]);
+    await pool.query("UPDATE publish.game_addresses SET address = $2 WHERE game_id = $1 AND state = 'previous'", [A.id(nr), adress]);
+    await spelhandelse(pool, bolagA, A.id(nr), 'game.renamed', { namn: { fran: iJournalen, till: namn } });
+  };
+  await ettBord(911, 'Åvias bord', 'kvall-1', 'Kväll 1');
+  await ettBord(912, 'Kväll 2', 'hos-avia', 'Kväll 2');
+  await ettBord(913, 'Kväll 3', 'kvall-3', 'Kväll med åvia');
+  await ettBord(914, 'Kväll 4', 'kvall-4', 'Naviabordet');
+  const baraNamnet = { [A.id(911)]: false, [A.id(912)]: false, [A.id(913)]: false };
   const studio = som('studio');
   const nu = (p: Person): Record<string, boolean> => ({
     [p.spel.scout]: true, [p.spel.film]: true, [p.spel.stillbild]: true, [p.spel.utkast]: true, [p.spel.harVisat]: false, [p.spel.borttaget]: false,
     [p.spel.bolagA]: true, [p.spel.bolagB]: true,
   });
-  assert.deepEqual(await ivyn(studio, A), { ...nu(A), [A.id(901)]: true, [A.id(902)]: false, [A.id(903)]: false });
-  assert.deepEqual(await ivyn(studio, B), { ...nu(B), [A.id(901)]: false, [A.id(902)]: true, [A.id(903)]: true });
+  assert.deepEqual(await ivyn(studio, A), { ...nu(A), [A.id(901)]: true, [A.id(902)]: false, [A.id(903)]: false, ...baraNamnet });
+  assert.deepEqual(await ivyn(studio, B), { ...nu(B), [A.id(901)]: false, [A.id(902)]: true, [A.id(903)]: true,
+    ...Object.fromEntries([911, 912, 913, 914].map((nr) => [A.id(nr), true])) });
   const raderna = await las(studio, `SELECT operator_id, is_house, name, operator_name = (SELECT o.name FROM identity.operators o WHERE o.id = operator_id) AS ratt
     FROM studio.person_games WHERE person_id = $1 AND game_id = ANY ($2::uuid[]) ORDER BY is_house, name`, [A.person, [A.spel.scout, A.spel.bolagA, A.id(902)]]);
   assert.deepEqual(raderna, [
@@ -83,7 +101,7 @@ test('vyn har en rad per person och spel, med bolaget, och säger om spelet visa
     { operator_id: bolagB, is_house: false, name: 'Till grannen', ratt: true },
     { operator_id: scout, is_house: true, name: 'Person A', ratt: true },
   ]);
-  assert.equal((await las(studio, 'SELECT FROM studio.person_games WHERE person_id = $1', [A.person])).length, 11);
+  assert.equal((await las(studio, 'SELECT FROM studio.person_games WHERE person_id = $1', [A.person])).length, 14);
 });
 
 test('ett jobb med personen eller en av dess dealrar i målet nekas medan personen raderas och efteråt', async (t) => {

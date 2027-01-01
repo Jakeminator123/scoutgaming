@@ -24,6 +24,7 @@ import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBo
 import { FRAN_LOBBYN, provaGlomt } from './glomt.ts';
 import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
+import { provaKortleken, provaNekadKortlek } from './kortleken.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
 import { handslag } from './spelet.ts';
 
@@ -474,6 +475,17 @@ test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen,
   await framme(sida, `/spelbolag/${PROVBOLAG.slug}`);
   await provaAndraSpelet(sida, adress, oppna);
   assert.deepEqual(utanSidbytet(fel), []);
+});
+
+test('chefen ser att spelet svarar och kontrollerar en kortlek, bolaget ser samma lista, och ett annat bolag ger 403', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaKortleken(sida, adress, pool, () => fyllOchSkicka(sida, bolagets.namn, bolagets.losenord));
+  assert.deepEqual(utanSidbytet(fel), []);
+  await provaNekadKortlek(sida, adress);
+  assert.equal(await arKlar(), true);
 });
 
 test('chefen söker upp en spelare, ser startkrediten, spärrar och öppnar kontot, och ser sig själv i personalen', async (t) => {

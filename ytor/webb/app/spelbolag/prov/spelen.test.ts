@@ -74,6 +74,16 @@ test('bara administratören får knappar: Pausa på ett öppet, Öppna på bolag
   assert.equal(knapparna(spel(UTKAST), 'bolag-a', true), null, 'aldrig utlagt');
 });
 
+test('Kontrollera kortleken finns vid varje spel som har lagts ut, också ett pausat och för en läsare, men inte vid ett utkast', () => {
+  for (const andrat of [{}, { lage: 'paused', pausadAv: 'scout' }, { lage: 'paused', pausadAv: 'erasure' }, { lage: 'draft' }] as const) {
+    const ett = spel(andrat);
+    // Länken hör till kortet och inte till knapparna, som en läsare saknar.
+    assert.equal(knapparna(ett, 'bolag-a', false), null);
+    assert.equal(kortet(ett, BOLAGET, null).kortleken, '/spelbolag/bolag-a/spel/kvallsbordet/kortleken');
+  }
+  assert.equal(kortet(spel(UTKAST), BOLAGET, null).kortleken, null);
+});
+
 test('beskedet efter Spara säger om spelet är pausat, och gäller bara ett utlagt spel som sidan själv har läst', () => {
   const [oppet, pausat] = [spel(), spel({ id: 'spel-2', namn: 'Nattbordet', adress: 'nattbordet', lage: 'paused', pausadAv: 'scout' })];
   const spelen = [oppet, pausat, spel({ id: 'spel-3', adress: 'utkastet', ...UTKAST })];
