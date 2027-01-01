@@ -256,7 +256,7 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöe
 - **Avbilden börjar som root, i `som-node.sh`.** Värden monterar disken ägd av root, och där får `node` inte skapa sin mapp. Filen skapar därför mappen i `DEALERWORKER_MAPP`, ger den till `node` och kör sedan kommandot som `node`. Går det inte att byta till `node` körs inget. Startas containern redan som någon annan än root körs bara kommandot.
 - **Bara en mapp under `/data` får ny ägare,** aldrig `/data` självt, det som ligger i mappen eller något som nås genom en länk. Saknas disken, eller går den inte att skriva i, körs kommandot ändå, och tjänsten säger själv nej till starten.
 - **`/data` är platsen för disken.** `DEALERWORKER_MAPP` är en egen mapp där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
-- **Tjänsten är inte startad i molnet än.** Koden är klar, men lagren, nycklarna och tjänsten ska finnas först, se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
+- **Tjänsten körs i molnet sedan 1 januari 2027,** se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 
@@ -320,7 +320,7 @@ Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöv
 python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
 ```
 
-**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja. Talen från CI är ur den första gröna körningen av jobbet `dealerworker` med Blender, den 1 januari 2027. Där hade båda miljöerna Python 3.13.5, med 19 paket i `matning` och 4 i `rigg`.
+**Vad molnet måste klara.** Tjänsten finns sedan 1 januari 2027. Talen från CI är ur den första gröna körningen av jobbet `dealerworker` med Blender, den 1 januari 2027. Där hade båda miljöerna Python 3.13.5, med 19 paket i `matning` och 4 i `rigg`.
 
 | Vad | Tal | Hur vi vet det |
 |---|---|---|
@@ -348,7 +348,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 - **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
 - **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
 
-**På Render. Inget av det här är provat, och tjänsten finns inte: den kräver ägarens ja.**
+**På Render.** Tjänsten finns sedan 1 januari 2027, med de här inställningarna. Ledaren rullar ut det som ligger på `main` och säger till efteråt.
 
 | Inställning | Värde |
 |---|---|
@@ -359,7 +359,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 | Disk | På `/data`, med `DEALERWORKER_MAPP` som en mapp i den, aldrig `/data` självt |
 | Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
 
-**Före den första starten i molnet:**
+**Före den första starten i molnet** (gjort 1 januari 2027, och gäller igen för en ny tjänst):
 
 1. Det privata lagret, det publika lagret som sidorna läser ur och en nyckel till vart och ett finns.
 2. Databasens filer till och med `071` är körda.
@@ -369,7 +369,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 
 I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
-Läs när tjänsten skapas att den startar på den nya disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
+Tjänsten startade på den nya disken, och kommandot före bytet fick samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
 
 ## Lägga till en jobbkod
 
