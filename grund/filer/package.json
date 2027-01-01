@@ -8,10 +8,12 @@
     "./format": "./format.ts",
     "./lokal": "./lokal.ts",
     "./bildform": "./bildform.ts",
-    "./pekare": "./pekare.ts"
+    "./pekare": "./pekare.ts",
+    "./blob": "./blob.ts"
   },
   "dependencies": {
-    "@scout/grund-databas": "0.0.0"
+    "@scout/grund-databas": "0.0.0",
+    "@vercel/blob": "3.0.1"
   },
   "devDependencies": {
     "@scout/prov-databas": "0.0.0",

@@ -414,6 +414,42 @@ export const MATRIS: Matris = {
   'studio.person_scenes': {},
   // Bolagens spelnamn, för rutan som bara Scouts utvecklare ser.
   'studio.person_games': { studio: { SELECT: true } },
+
+  // ==== Etapp 6: tagningar (069) ====
+
+  'studio.film_takes': {
+    studio: { SELECT: true, UPDATE: ['removed_at', 'removed_by'] },
+    dealerworker: {
+      SELECT: true,
+      // Aldrig removed_at eller removed_by: en person tar bort tagningen i studion.
+      INSERT: [
+        'id',
+        'dealer_id',
+        'dealer_kind',
+        'order_id',
+        'camera',
+        'table_shape',
+        'method',
+        'quality',
+        'original_asset_id',
+        'processed_asset_id',
+        'frames',
+        'fps',
+        'width',
+        'height',
+        'cards',
+        'measured',
+        'created_by',
+        'created_at',
+      ],
+    },
+  },
+  // En stillbild kan visa ett ansikte. Webben når den aldrig.
+  'studio.film_take_stills': { studio: { SELECT: true }, dealerworker: { SELECT: true, INSERT: true } },
+  'studio.film_take_cuts': {
+    studio: { SELECT: true, INSERT: true },
+    dealerworker: { SELECT: true, INSERT: true },
+  },
 };
 
 /** Databasens funktioner. EXECUTE är borttaget från PUBLIC, så en funktion utan rad är stängd. En tom lista säger det rent ut. */

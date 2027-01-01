@@ -40,6 +40,8 @@ const FILER = {
   spar: [119, 'filmklipp', 'public', 'json'],
   dockruta: [120, 'filmklipp', 'blob', 'png'],
   ankarbild: [121, 'filmklipp', 'blob', 'png'],
+  /** Stillbilden ur tagningen. Scenens heter stillbild. */
+  tagningsbild: [122, 'filmklipp', 'blob', 'png'],
 } as const;
 export type Filnamn = keyof typeof FILER;
 export const FILNAMN = Object.keys(FILER) as Filnamn[];
@@ -82,6 +84,7 @@ function nyPerson(bokstav: 'a' | 'b') {
     klipp: id(306),
     bestallning: id(307),
     ankarbild: id(308),
+    tagning: id(309),
     /** utkast har ingen låst version. Bara dess utkast nämner dealern. */
     scen: alla({ docka: 311, film: 312, stillbild: 313, utkast: 314 }),
     /** Bygget, och jobbet radera-person, som borjaRadera skapar. */
@@ -180,7 +183,25 @@ export async function nyttSpel(
   await spelhandelse(fragare, bolag, id, 'game.address', { adress: { fran: `${adress}-forr`, till: adress } });
 }
 
-async function laggInStudion(fragare: Fragare, p: Person): Promise<void> {
+export interface Personval {
+  /** false i en databas utan 069: då finns varken tagningen eller klippets pekare till den. */
+  tagningar?: boolean;
+}
+
+/** Filmen som personens klipp är kapat ur, med en stillbild och snitten i version 1. Snittens form prövas i innehall/filmklipp. */
+async function laggInTagningen(fragare: Fragare, p: Person): Promise<void> {
+  await fragare.query(
+    `INSERT INTO studio.film_takes (id, dealer_id, order_id, camera, table_shape, method, original_asset_id, processed_asset_id,
+       frames, fps, width, height, cards, measured, created_by)
+     SELECT $1, v.dealer_id, $2, v.camera, v.table_shape, 'docka-filmad', $3, $4, 240, 24, 1920, 1080, 'syns-inte', '{"andel": 0.5}', $5
+     FROM studio.film_dealer_versions v WHERE v.dealer_id = $6 AND v.version = 1`,
+    [p.tagning, p.bestallning, p.fil.tagning, p.fil.bearbetad, av, p.filmdealer]);
+  const tagningens = { take_id: p.tagning, dealer_id: p.filmdealer };
+  await laggIn(fragare, 'studio.film_take_stills', { ...tagningens, frame: 10, asset_id: p.fil.tagningsbild });
+  await laggIn(fragare, 'studio.film_take_cuts', { ...tagningens, version: 1, cuts: '{"form": 1, "led": []}', created_by: av });
+}
+
+async function laggInStudion(fragare: Fragare, p: Person, { tagningar = true }: Personval): Promise<void> {
   const dockversion = `r.dealer_id = (SELECT s.dealer_id FROM studio.scene_versions s WHERE s.scene_id = '${scen1}' AND s.version = 1)`;
   await laggIn(fragare, 'studio.persons', { id: p.person, slug: `${p.slug}-p`, label: p.namn, created_by: av });
   for (const namn of FILNAMN) {
@@ -237,7 +258,9 @@ async function laggInStudion(fragare: Fragare, p: Person): Promise<void> {
   await kop(fragare, 0, 0, { ...kopet, id: p.kop.utanNummer, step: 'steg-2', state: 'failed' });
 
   await kopiera(fragare, 'studio.film_dealer_versions', `r.dealer_id = '${FILMDEALER}' AND r.version = 1`, { dealer_id: p.filmdealer });
+  if (tagningar) await laggInTagningen(fragare, p);
   await kopiera(fragare, 'studio.film_clips', `r.id = '${KLIPP.forsta}'`, {
+    ...(tagningar ? { take_id: p.tagning, cut_version: 1, cut_position: 1 } : {}),
     id: p.klipp, dealer_id: p.filmdealer, order_id: p.bestallning, remarks: `${p.namn} blinkar`, original_asset_id: p.fil.tagning,
     reference_asset_id: p.fil.referens, processed_asset_id: p.fil.bearbetad, film_asset_id: p.fil.film, track_asset_id: p.fil.spar,
   });
@@ -280,10 +303,10 @@ async function laggInScenerna(fragare: Fragare, p: Person): Promise<void> {
 }
 
 /** Person A och grannen, person B. Kräver fixturen. */
-export async function laggInPersoner(fragare: Fragare): Promise<void> {
+export async function laggInPersoner(fragare: Fragare, val: Personval = {}): Promise<void> {
   await laggInFilm(fragare);
   for (const p of [A, B]) {
-    await laggInStudion(fragare, p);
+    await laggInStudion(fragare, p, val);
     await laggInScenerna(fragare, p);
   }
 }

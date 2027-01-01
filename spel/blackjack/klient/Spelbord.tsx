@@ -1,11 +1,14 @@
 'use client';
 
 import type { Spelscen } from '@scout/innehall-scener/format';
+import type { Platspunkt } from '@scout/visning-scen3d';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { type MouseEvent, type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { tarEmot } from './fokus.ts';
+import type { Scenkalla } from './bordslage.ts';
+import { Dealerbild, garAttRita, type Scenbild } from './Dealerbild.tsx';
+import { bordetTarEmot } from './fokus.ts';
 import { Konsol } from './Konsol.tsx';
 import { PlattBord } from './PlattBord.tsx';
 import { kvarTryck, lasUpp, sekunderKvar, skarmen, TYST } from './skarm.ts';
@@ -17,9 +20,9 @@ export type Spelbordsval = {
   bordId: string;
   spelareId: string;
   sprak: 'sv' | 'en';
-  /** null: platt bord. Än ritas alltid det platta. */
+  /** null: platt bord. Scenen från öppningen gäller hela besöket. */
   scen: Spelscen | null;
-  /** Vid en ny version av spelet, från nästa runda. Används när scenen ritas. */
+  /** Vid en ny version av spelet, från nästa runda. null: scenen från öppningen behålls. Den gäller alltid än, så ingen anropar den. */
   hamtaScen(configVersion: number): Promise<Spelscen | null>;
   vagar: { loggaIn: string; lobby: string; historik: string };
 };
@@ -27,14 +30,26 @@ export type Spelbordsval = {
 /** Resultatets färg på raden. Orden säger samma sak. */
 const RADFARG = { vinst: 'text-godkant', lika: 'text-skrift', forlust: 'text-skrift' } as const;
 
-export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): ReactElement {
+export function Spelbord({ bordId, spelareId, sprak, scen, vagar }: Spelbordsval): ReactElement {
   const bord = useRef<Bordet>(null);
   const sektion = useRef<HTMLElement>(null);
   const rutfokus = useRef(false);
-  const dialogbyte = useRef(-Infinity);
+  const dialogbyte = useRef(-Infinity), scenbyte = useRef(-Infinity);
   const noteraByte = useCallback(() => { dialogbyte.current = performance.now(); }, []);
   const [tryck, setTryck] = useState(0);
   const [sagt, setSagt] = useState(TYST);
+  const [oppnad] = useState(garAttRita(scen) ? scen : null);
+  const [kalla, setKalla] = useState<Scenkalla | null>(null);
+  const [scenbild, setScenbild] = useState<Scenbild>({ lage: oppnad ? 'hamtar' : 'platt', kort: [] });
+  const [ringar, setRingar] = useState<readonly Platspunkt[]>([]);
+  const syntes = useRef(false);
+  /** Rutorna flyttar sig när scenen tar över eller faller. Ett tryck på väg ska inte hamna på en annan ruta. Konsolen ligger still. */
+  const vidBild = useCallback((ny: Scenbild) => {
+    const syns = ny.lage === 'dealer';
+    if (syns !== syntes.current) scenbyte.current = performance.now();
+    syntes.current = syns;
+    setScenbild(ny);
+  }, []);
   // React kör lyssna i en effekt och det den ger tillbaka i städningen. Bordet öppnas alltså aldrig på servern.
   const lyssna = useCallback((ritaOm: () => void) => {
     const nytt = oppnaBordet({
@@ -44,8 +59,10 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
     });
     bord.current = nytt;
     nytt.lyssna(ritaOm);
+    setKalla(nytt.scenen);
     return () => {
       bord.current = null;
+      setKalla(null);
       nytt.stang();
     };
   }, [bordId, spelareId]);
@@ -70,14 +87,19 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
     setTryck(kvar + 1);
     bord.current?.ateranslut();
   }
-  /** Pektrycket som hörde till en dialog som just byttes når varken bordet, konsolen eller Ja, pausa. Dialogernas tryck kommer också hit. */
+  /**
+   * Pektrycket som hörde till en dialog som just byttes når varken bordet, konsolen eller Ja, pausa. Dialogernas tryck kommer också
+   * hit. Ett byte av scenen stoppar bara tryck på rutorna.
+   */
   function sparra(handelse: MouseEvent): void {
-    if (!tarEmot({ pekare: handelse.detail > 0, bytt: dialogbyte.current, nu: performance.now() })) handelse.stopPropagation();
+    const { target, detail } = handelse, iRutan = target instanceof Element && target.closest('[data-ruta]') !== null;
+    if (!bordetTarEmot({ pekare: detail > 0, iRutan, dialogbyte: dialogbyte.current, scenbyte: scenbyte.current, nu: performance.now() })) handelse.stopPropagation();
   }
 
   return (
     <section
-      ref={sektion} data-bord={bordId} lang={sprak} className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3"
+      ref={sektion} data-bord={bordId} data-scen={scenbild.lage} data-scenkort={scenbild.kort.join(' ')} lang={sprak}
+      className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3"
       onClickCapture={sparra}
       onFocus={({ target }) => { rutfokus.current = target.closest('[data-ruta]') !== null; }}
       // Byter webbläsaren fönster är rutan kvar som den aktiva. En ruta som försvinner säger inget, och då ligger svaret kvar.
@@ -108,6 +130,10 @@ export function Spelbord({ bordId, spelareId, sprak, vagar }: Spelbordsval): Rea
       <PlattBord
         bild={bild} skarm={skarm} ord={ord} vantar={oppning?.kommando.lage !== 'ledig'} onRuta={ansluten ? (ruta) => vidTryck({ slag: 'ruta', ruta }) : undefined}
         konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} /> : null}
+        scen={oppnad && {
+          syns: scenbild.lage === 'dealer', ringar,
+          bild: kalla && <Dealerbild kalla={kalla} scen={oppnad} bakgrund={oppnad.bakgrund} bord={oppnad.bord} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
+        }}
       />
     </section>
   );
