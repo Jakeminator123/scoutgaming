@@ -3,12 +3,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bakningUr, packaBakning } from '@scout/innehall-rigg/bakfil';
+import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Kartklipp, Klippval } from '@scout/innehall-rorelsescheman/format';
 import type { Bordsbild, Docka, Dockled, Uppspelare } from '@scout/visning-scen3d';
 import type { Spellage } from '../../3-rorelser/dockscen.ts';
 import type { Vald } from '../../3-rorelser/grannar.ts';
 import { filnamn, VILANS_FIL } from '../../3-rorelser/leden.ts';
-import { kartunderlag } from '../../3-rorelser/underlag.ts';
+import { kartanFor, kartunderlag, somKarta } from '../../3-rorelser/underlag.ts';
 import { lasRorelse, skapaDockan } from '../dockan.ts';
+import { kortrutor, trycket } from '../kortval.ts';
 
 const { rutor } = kartunderlag();
 const giv = (plats: number): Vald => {
@@ -66,6 +69,32 @@ test('inget hämtas före det första trycket, och dockan ställs fram en gång 
   assert.deepEqual(r.hamtat.toSorted(), [VILANS_FIL, filnamn(TREAN), filnamn(FYRAN)].toSorted());
   assert.deepEqual(r.hant, ['dockan ur /filer/docka/docka.glb']);
   assert.deepEqual(r.spelat.map((led) => led.map(({ lagger }) => lagger?.id)), [['P3H1C1'], ['P4H1C1']]);
+});
+
+/** Listans förval för handlingen, som inlagt hos dockan. `till` är handlingen som det är flyttat till. */
+function inlagt(handling: 'titta' | 'vand-kort', val: Klippval, till: string = handling): Kartklipp {
+  const { mal, fran, till: slut, rutor: antal } = STANDARD_1.find((rad) => rad.handling === handling && rad.val === 'forval')!;
+  return {
+    klipp: { slag: 'rorelse', id: handling, version: 1 }, kort: { handling: till, mal, fran: fran.namn, till: slut.namn }, granskning: 'godkand', val,
+    listans: 'forval', rad: null, foljerMed: true,
+    uppgift: { slag: 'rorelse', handling, mal, fran, till: slut, rutor: antal, bilderPerSekund: 30, bordsform: 'provform', kamera: null, rattighet: 'cleared' },
+  };
+}
+
+test('ett klipp som är flyttat till ett annat kort spelas ur sin egen fil, och bordets kort är det nya målets', async () => {
+  const DEALERN = { id: 'dockan', namn: 'Docka', slag: 'docka' } as const;
+  const spela = async (val: Klippval, vandningens: Klippval) => {
+    const ruta = kortrutor(kartanFor(somKarta(DEALERN, [inlagt('titta', val, 'vand-kort'), inlagt('vand-kort', vandningens)])).rutor).find(({ id }) => id === 'vand-kort')!;
+    const r = rigga();
+    // Är allt bortvalt ger trycket ingen väg, men vägens egen knapp spelar den ändå.
+    await r.docka.spela([{ ruta, vag: trycket(ruta).vag ?? ruta.vagar[0]! }]);
+    assert.deepEqual(r.spelat.map((led) => led.map(({ lagger, tar }) => [lagger?.id, tar])), [[['DC2', ['DC2']]]]);
+    return r.hamtat.filter((fil) => fil !== VILANS_FIL);
+  };
+  assert.deepEqual(await spela('forval', 'variant'), ['titta.A1-A1']);
+  // Ligger det flyttade bredvid, utan att vara förvalet, är det kortets eget som spelas.
+  assert.deepEqual(await spela('variant', 'forval'), ['vand-kort.A1-A1']);
+  assert.deepEqual(await spela('bortvald', 'bortvald'), ['titta.A1-A1']);
 });
 
 test('en rörelse som ger 404: kortet läggs ändå, och läget säger vilken', async () => {

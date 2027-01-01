@@ -7,12 +7,16 @@ import type { Bordsbild, Bordskort, Dockled } from '@scout/visning-scen3d';
 import { valoren } from '../../../spelplan.ts';
 import { rutnamn } from '../../../texter/kartan.ts';
 import type { Vald } from './grannar.ts';
+import { type Klipp, vagensKlipp } from './karta.ts';
 
 /** Filen med dockans vila. */
 export const VILANS_FIL: string = 'vila.A1-A1';
 
 /** Namnet på vägens bakade fil, till exempel `ge-kort.p2.h1.k3.A2.3-A2.3`. */
 export const filnamn = ({ ruta, vag }: Vald): string => `${ruta.id}.${vag.fran}-${vag.till}`;
+
+/** Filen som klippet spelas ur: dess egen, som följer med när det flyttas till ett annat kort. Utan en egen är det vägens. */
+export const klippfil = (vald: Vald, klipp: Klipp | null | undefined): string => klipp?.rad?.fil ?? filnamn(vald);
 
 export type Led = { readonly fil: string; readonly namn: string; readonly lagger: Bordskort | null; readonly tar: readonly KortId[] };
 
@@ -79,7 +83,7 @@ export function planera(folj: readonly Vald[]): { readonly led: readonly Led[]; 
     const { lagger, tar } = kortenI(vald, ligger);
     for (const id of tar) ligger.delete(id);
     if (lagger) ligger.set(lagger.id, lagger);
-    return { fil: filnamn(vald), namn: rutnamn(vald.ruta), lagger, tar };
+    return { fil: vald.fil ?? klippfil(vald, vagensKlipp(vald.vag)), namn: rutnamn(vald.ruta), lagger, tar };
   });
   return { led, bord: { kort: [...fore.values()] } };
 }

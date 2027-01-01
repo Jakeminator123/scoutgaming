@@ -21,13 +21,13 @@ const rad = (vag: Studiovag, eget: Eget = {}): Sidrad => ({
 });
 
 /**
- * Det som skiljer ett steg från de andra. Steg 2 visar en docka och kontrollen av dess fil. Steg 3 spelar klippen med dockan.
- * Frågorna i steg 4 är valen i valen.ts. Steg 5 tar bilden av scenen.
+ * Det som skiljer ett steg från de andra. Steg 2 visar en docka och kontrollen av dess fil. Steg 3 spelar klippen med dockan, för en
+ * dealer i taget. Frågorna i steg 4 är valen i valen.ts. Steg 5 tar bilden av scenen.
  */
 const EGET: Partial<Record<Stegid, Eget>> = {
   '2-docka': { sok: ['dealer', 'fil'], tredimension: true },
   '4-gra-studio': { sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
-  '3-rorelser': { tredimension: true },
+  '3-rorelser': { sok: ['dealer'], tredimension: true },
   '5-lagg-ut': { tredimension: true },
 };
 

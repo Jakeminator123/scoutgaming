@@ -24,6 +24,7 @@ import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/for
 import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { laggInProvklipp } from './startprogram/provklipp.ts';
 import { laggInRorelseprovet } from './startprogram/rorelseprovet.ts';
 import { geRumsscener } from './startprogram/rumsscener.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
@@ -98,11 +99,11 @@ export async function oppnaWebben(
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
  * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
- * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
- * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid Filmbordet. Den kräver
- * medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut,
- * och den ligger bara i breven: så hamnar den aldrig i loggen från CI. paket är mappen med rörelsepaketet, och bara dealerworkern
- * får veta den.
+ * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan och två klipp att granska på kartan. Studions karta
+ * visar samma docka, också utan medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid
+ * Filmbordet. Den kräver medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den
+ * skrivs länken aldrig ut, och den ligger bara i breven: så hamnar den aldrig i loggen från CI. paket är mappen med rörelsepaketet,
+ * och bara dealerworkern får veta den.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
@@ -167,6 +168,7 @@ export async function startaAllt(
       if (filmmapp !== undefined) await laggUtFilmbordet(igang, DEN_FILMADE_DOCKAN);
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
       await laggInFilmdealern(igang);
+      await laggInProvklipp(igang);
     }
     avbryt?.throwIfAborted();
     return { ...igang, ytor, dealerworker, spelserver, kanal, breven, slut, stang };

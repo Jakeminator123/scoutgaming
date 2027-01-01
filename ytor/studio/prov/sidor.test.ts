@@ -28,11 +28,11 @@ test('varje sida är skyddad och säger sin egen adress', () => {
   }
 });
 
-test('steg 2 till 5 har regeln för 3D, och bara steg 2, steg 4, tagningsplanen och tagningen har frågor i adressen', () => {
+test('steg 2 till 5 har regeln för 3D, och bara steg 2 till 4, tagningsplanen och tagningen har frågor i adressen', () => {
   const egna = SIDOR.filter(({ sok, tredimension }) => sok.length > 0 || tredimension);
   assert.deepEqual(egna.map(({ vag, sok, tredimension }) => ({ vag, sok, tredimension })), [
     { vag: '/2-docka', sok: ['dealer', 'fil'], tredimension: true },
-    { vag: '/3-rorelser', sok: [], tredimension: true },
+    { vag: '/3-rorelser', sok: ['dealer'], tredimension: true },
     { vag: '/4-gra-studio', sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
     { vag: '/5-lagg-ut', sok: [], tredimension: true },
     { vag: '/3-rorelser/tagningsplan', sok: ['dealer'], tredimension: false },

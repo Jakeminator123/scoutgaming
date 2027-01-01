@@ -74,7 +74,7 @@ test('sidans läsning får bara frågorna i sidans egen rad, en gång var', asyn
   assert.deepEqual(await fragorna('/3-rorelser/tagningsplan', '?utm_source=chatt&dealer=a%26b&bakgrund=venedig&dealer=c'), [['dealer', 'a&b']]);
   assert.deepEqual(await fragorna('/3-rorelser/tagningsplan', '?bakgrund=venedig'), []);
   // En sida utan egna frågor får aldrig någon.
-  assert.deepEqual(await fragorna('/3-rorelser', '?dealer=a'), []);
+  assert.deepEqual(await fragorna('/5-lagg-ut', '?dealer=a'), []);
 });
 
 test('publikaHuvuden byter bara värd och protokoll, i en ny kopia', () => {

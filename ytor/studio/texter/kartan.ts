@@ -20,14 +20,24 @@ const lagen: Readonly<Record<Lage, string>> = { finns: 'finns', saknas: 'saknas'
 const skal: Readonly<Record<Halskal, string>> = {
   kravs: 'Klippet saknas, och utan det går en runda inte att spela.',
   reserv: 'Klippet saknas, men en runda går att spela ändå.',
-  bortvald: 'Det finns klipp här, men alla är bortvalda.',
+  bortvald: 'Alla klipp här är bortvalda, så inget av dem spelas.',
+  'utan-forval': 'Inget av klippen här är förval, så dealern har inget att spela.',
   'hogre-niva': 'Klippet finns först på en högre nivå än den du har valt.',
+};
+
+/** Det korta ordet för skälet. */
+const halet: Readonly<Record<Halskal, string>> = {
+  kravs: 'Saknas', reserv: 'Saknas', bortvald: 'Bortvald', 'utan-forval': 'Inget förval', 'hogre-niva': 'Saknas',
 };
 
 const metoder: Readonly<Record<Metod, string>> = { rorelse: 'Docka', film: 'Film' };
 
+const sekunder = (ms: number): string => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+
 export const kartan = {
-  delas: 'Här ser du rörelserna som alla dealrar delar. En dealers egna klipp syns inte här än.',
+  valjDealer: 'Välj dealer',
+  okandDealer: 'Dealern i länken finns inte. Du ser dockan i stället.',
+  delas: 'Siffrorna och valen gäller bara den dealer du tittar på.',
 
   // Överst: rundan. Under siffrorna står om de gäller det som krävs eller allt.
   rundan: 'Rundan',
@@ -74,16 +84,19 @@ export const kartan = {
   klippkortet: 'Klippkortet',
   valjRuta: 'Välj en ruta på kartan för att se klippet.',
   tillKartan: 'Till kartan',
-  // Visas bara när rutan har flera.
-  vagar: (antal: number) => `${antal} vägar`,
+  // Visas bara när rutan har flera. Vägarnas namn är steg 4:s, vagtext i gra-studio.ts.
+  vagar: (antal: number) => (antal === 1 ? 'Dealerns väg' : `${antal} vägar`),
   vagarRad: 'Dealern kan börja eller sluta på olika ställen.',
+  // Under Mer, när dealern har egna klipp på rutan.
+  andraVagar: 'Andra vägar',
+  andraVagarRad: 'Dealern har inga klipp på de här än, så det går inte att välja något där.',
   klippen: 'Klipp',
   forval: 'Förval',
   variant: (nr: number) => `Variant ${nr}`,
   bortvald: 'Bortvald',
   hurOfta: { sallan: 'Sällan', ibland: 'Ibland', ofta: 'Ofta' },
   langd: 'Längd',
-  sekunder: (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`,
+  sekunder,
   metod: 'Visas med',
   metoder,
   nivan: (niva: number) => `Nivå ${niva}`,
@@ -91,11 +104,23 @@ export const kartan = {
   tagningen: 'Tagningen',
   tagningsfilm: (nr: number) => `Film ${nr}`,
   bilder: (forsta: number, sista: number) => `Bild ${forsta} till ${sista}`,
-  halet: { saknas: 'Saknas', bortvald: 'Bortvald' },
+  halet,
   skal,
+  // Under skälet, när det finns klipp att välja. Den andra meningen står bara när något är nytt eller underkänt, och den tredje när rundan kräver kortet.
+  behovs: { bortvald: 'Gör ett av dem till förval om dealern ska kunna det här.', 'utan-forval': 'Gör ett av dem till förval.' },
+  godkannForst: 'Ett klipp som inte är godkänt måste godkännas först.',
+  utanKortet: 'Utan det går en runda inte att spela.',
+  // Ett klipp hos en dealer.
+  sortOchLangd: (metod: Metod, ms: number) => `${metoder[metod]}, ${sekunder(ms)}`,
+  inteInlagt: 'Klippet går inte att välja än.',
+  spelasInteHar: 'Klippet går inte att spela här än.',
+  filmenSpelas: 'Filmer går inte att spela på kartan än. Dealerns godkända filmer spelas i Grå studio.',
+  tillGraStudio: 'Öppna Grå studio',
+  mer: 'Mer',
 
   // Överst i klippkortet: spela klippet med dockan. Namnen är rutornas, ur rutnamn.
   spela: 'Spela',
+  spelaKlippet: (namn: string) => `Spela ${namn}`,
   spelaMedGrannarna: 'Spela med grannarna',
   scenen: 'Dockan vid bordet',
   hamtar: 'Hämtar dockan',

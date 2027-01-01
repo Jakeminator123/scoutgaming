@@ -99,8 +99,9 @@ export async function provaHelHand(sida: Page, fel: () => readonly string[]): Pr
   }
   await allaRader.click();
   await ledraden('Kort 1 till plats 2').click();
-  await sida.getByRole('button', { name: 'Välj bort: Hel giv', exact: true }).click();
-  await sida.getByRole('button', { name: 'Ta med igen: Hel giv', exact: true }).waitFor();
+  // Här är startinnehållet inte inlagt, så dockan finns inte som dealer än. Då finns inget att spara på, och raden säger det.
+  await sida.getByText('Dealern är inte inlagd än, så det går inte att välja bland klippen.', { exact: true }).waitFor();
+  assert.equal(await sida.getByRole('button', { name: /^(Förval|Variant|Välj bort)/ }).count(), 0, 'ett val går att trycka på fast det inte går att spara');
   for (const width of [390, 320]) {
     await sida.setViewportSize({ width, height: 844 });
     assert.deepEqual(await brister(sida), [], `${width} punkter`);

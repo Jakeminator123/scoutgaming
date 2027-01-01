@@ -1,7 +1,8 @@
-// Studions rutt för klippvalen, mot en riktig databas: node --test prov/klick/startat/studion/klippvalen.test.ts
-// Det är ruttens egen fil som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken webben,
-// studion eller Chrome startas. Reglerna i lagringen provas i innehall/rorelsescheman. Här provas vem som kommer in, det
-// som rutten tar emot och det den svarar.
+// Studions rutter för klippvalen och för granskningen av ett filmklipp, mot en riktig databas:
+// node --test prov/klick/startat/studion/klippvalen.test.ts
+// Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken webben,
+// studion eller Chrome startas. Reglerna i lagringen provas i innehall/rorelsescheman och innehall/filmklipp. Här
+// provas vem som kommer in, det som rutten tar emot och det den svarar.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -57,6 +58,7 @@ const ladda = async <T>(fil: string): Promise<T> => (await import(pathToFileURL(
 const { pool: studionsPool } = await ladda<{ pool(): Databaspool }>(join(import.meta.dirname, '../../../../ytor/studio/miljo.ts'));
 pooler.push(studionsPool());
 const { PUT } = await ladda<{ PUT: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/klippval/route.ts'));
+const { POST: GRANSKA } = await ladda<{ POST: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/klipp/[id]/granska/route.ts'));
 
 // Kontona och anropen --------------------------------------------------------------------------------------------
 
@@ -239,7 +241,7 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   const dealerId = DEALER.replace('8', 'A');
   const trasiga: object[] = [
     {}, { ...val, slag: 'annat' }, { ...val, slag: 'toString' }, { ...val, slag: ['val'] }, utanVal, utanRevision, { ...val, kontoId: ID.konton.scout }, { ...val, vilande: true },
-    { ...val, kort: TITTA }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
+    { ...val, kort: TITTA }, { ...val, baraLedigt: null }, { ...val, baraLedigt: 1 }, { ...flytt, baraLedigt: true }, { ...direktiv, baraLedigt: true }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
     ...[0, 1.5, '1', -1, 2 ** 53].map((revision) => ({ ...val, revision })),
     // Klippet.
     ...[null, {}, { ...klipp, slag: 'film' }, { ...film, version: 1 }, { ...film, slag: 'rorelse' }, { ...klipp, version: 0 }, { ...klipp, version: 2 ** 31 }, { ...klipp, id: 'x' }]
@@ -264,4 +266,258 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   assert.deepEqual(await allt(), fore);
   // Längsta tillåtna texter, räknade i tecken som i databasen.
   await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: 'allvarlig' });
+});
+
+test('ett val som bara tar en ledig plats nekas när ett annat förval spelas på kortet, och då sparas inget', async () => {
+  const [klipp, forval] = [await nyttKlipp(), await nyttKlipp()];
+  await sparat(valet(forval));
+  const ledigt = { ...valet(klipp), baraLedigt: true };
+  const fore = await allt();
+  assert.deepEqual(await spara('scout', ledigt), [409, 'inaktuell']);
+  assert.deepEqual(await allt(), fore);
+  await sparat(valet(forval, 'bortvald', 1));
+  assert.equal((await sparat(ledigt)).length, 1);
+  // Samma begäran igen gäller klippet självt. Falskt och utelämnat byter förval.
+  assert.partialDeepStrictEqual(await spara('scout', ledigt), [200, { utfall: 'oforandrat' }]);
+  assert.equal((await sparat({ ...valet(forval, 'forval', 2), baraLedigt: false })).length, 2);
+
+  // Ett underkänt klipp spelas aldrig, så dess plats är ledig.
+  const dealerId = await nyFilmdealer();
+  const [forsta, andra] = [await nyttFilmklipp(dealerId), await nyttFilmklipp(dealerId)];
+  await sparat({ ...valet({ slag: 'film', id: forsta }), dealerId });
+  const filmen = { ...ledigt, klipp: { slag: 'film', id: andra }, dealerId };
+  assert.deepEqual(await spara('scout', filmen), [409, 'inaktuell']);
+  await granska('scout', forsta, { dealerId, sag: 'ny', svar: 'underkand' });
+  assert.deepEqual((await sparat(filmen)).map(({ efter }) => efter.val), ['forval', 'variant']);
+});
+
+// Två flikar på samma klippkort --------------------------------------------------------------------------------------
+
+type Flik = {
+  valj(rad: object, val: string): Promise<boolean>;
+  granska(rad: object, svar: string, pa: readonly object[]): Promise<boolean>;
+  angra(): Promise<boolean>;
+  lage(): { sist: { hande: object } | null; angras: string | null };
+};
+const { skapaKlippforsok } = await ladda<{ skapaKlippforsok(dealerId: string, val: { hamta: typeof fetch }): Flik }>(
+  join(import.meta.dirname, '../../../../ytor/studio/delar/klippforsok.ts'),
+);
+type Skicka = () => Promise<Response>;
+/** Försöket bakom knapparna i en flik, mot rutten. `natet` får varje begäran, och kan tappa den eller svaret. */
+const nyFlik = (natet: (skicka: Skicka) => Promise<Response> = (skicka) => skicka()): Flik =>
+  skapaKlippforsok(DEALER, {
+    hamta: async (_vag, val) => {
+      const headers = { cookie: await kakaFor('scout'), origin: URSPRUNG, 'content-type': 'application/json' };
+      return natet(() => PUT(new Request(`${URSPRUNG}/api/klippval`, { method: 'PUT', headers, body: val!.body! }), { params: Promise.resolve({}) }));
+    },
+  });
+const tappa = (): never => {
+  throw new TypeError('nätet bröts');
+};
+type Ett = { slag: string; id: string };
+const raden = async ({ id }: Ett): Promise<{ val: string; revision: number } | undefined> =>
+  (await admin.query<{ val: string; revision: number }>('SELECT choice AS val, revision FROM studio.clip_choices WHERE coalesce(motion_id, clip_id) = $1', [id])).rows[0];
+const valen = async (...klippen: Ett[]): Promise<unknown[]> => Promise.all(klippen.map(async (klipp) => (await raden(klipp))?.val ?? null));
+/** Klippet så som kartan visar det just nu. `utanRad` är det som gäller när dealern inte har någon rad. */
+const visat = async (klipp: Ett, utanRad: object = { val: 'variant', listans: 'variant' }): Promise<object> =>
+  ({ klipp, kort: VILA, namn: 'Klipp', granskning: 'godkand', listans: null, valt: true, revision: null, fil: null, ...((await raden(klipp)) ?? utanRad) });
+/** Tre klipp på samma kort: A är förval och B variant, och C har ingen rad. */
+async function kortet(): Promise<[a: Ett, b: Ett, c: Ett]> {
+  const [a, b, c] = [await nyttKlipp(), await nyttKlipp(), await nyttKlipp()];
+  await sparat(valet(a));
+  await sparat(valet(b, 'variant'));
+  return [a, b, c];
+}
+const KROCK = { slag: 'fel', fel: 'krock' };
+const ANGRAT = { slag: 'angrat' };
+
+test('två flikar: Ångra säger krock och skriver inget när ett annat klipp har blivit förval sedan valet', async () => {
+  // Valet som ångras tog platsen från A eller tömde den.
+  for (const [vad, valt, val, blev] of [
+    ['B blev förval', 1, 'forval', ['variant', 'variant', 'forval']], ['A blev variant', 0, 'variant', ['variant', 'variant', 'forval']],
+    ['A blev bortvalt', 0, 'bortvald', ['bortvald', 'variant', 'forval']],
+  ] as const) {
+    const klippen = await kortet();
+    const [flik1, flik2] = [nyFlik(), nyFlik()];
+    await flik1.valj(await visat(klippen[valt]), val);
+    await flik2.valj(await visat(klippen[2]), 'forval');
+    const fore = await allt();
+    assert.equal(await flik1.angra(), true, vad);
+    assert.deepEqual([flik1.lage().sist?.hande, flik1.lage().angras, await valen(...klippen)], [KROCK, null, blev], vad);
+    assert.deepEqual(await allt(), fore, vad);
+  }
+  // Listans förval, som dealern inte har någon rad för.
+  const [, , c] = await kortet();
+  const listans = await nyttKlipp();
+  const flik1 = nyFlik();
+  await flik1.valj(await visat(listans, { val: 'forval', listans: 'forval' }), 'bortvald');
+  await nyFlik().valj(await visat(c), 'forval');
+  await flik1.angra();
+  assert.deepEqual([flik1.lage().sist?.hande, await valen(listans, c)], [KROCK, ['bortvald', 'forval']]);
+});
+
+test('två flikar: blir ett annat klipp förval mitt i Ångra står det kvar, och Ångra säger att bara en del är gjord', async () => {
+  const klippen = await kortet();
+  let nr = 0;
+  // Den tredje begäran är den som ger A platsen tillbaka.
+  const flik1 = nyFlik(async (skicka) => {
+    if (++nr === 3) await nyFlik().valj(await visat(klippen[2]), 'forval');
+    return skicka();
+  });
+  await flik1.valj(await visat(klippen[1]), 'forval');
+  await flik1.angra();
+  assert.deepEqual([nr, flik1.lage().sist?.hande, await valen(...klippen)], [3, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']]);
+});
+
+test('Ångra efter ett tappat svar: samma tryck igen blir klart, men ett nyare förval står kvar', async () => {
+  for (const [vad, tappat, nyare, hande, blev] of [
+    ['begäran kom aldrig fram', 'begaran', false, ANGRAT, ['forval', 'variant', null]],
+    ['svaret kom aldrig fram', 'svaret', false, ANGRAT, ['forval', 'variant', null]],
+    ['begäran kom aldrig fram, och C blev förval', 'begaran', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
+    ['svaret kom aldrig fram, och C blev förval', 'svaret', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
+  ] as const) {
+    const klippen = await kortet();
+    let nr = 0;
+    const flik1 = nyFlik(async (skicka) => {
+      if (++nr !== 2) return skicka();
+      if (tappat === 'svaret') await skicka();
+      return tappa();
+    });
+    await flik1.valj(await visat(klippen[1]), 'forval');
+    assert.equal(await flik1.angra(), false, vad);
+    if (nyare) await nyFlik().valj(await visat(klippen[2]), 'forval');
+    assert.equal(await flik1.angra(), true, vad);
+    assert.deepEqual([flik1.lage().sist?.hande, await valen(...klippen)], [hande, blev], vad);
+  }
+});
+
+test('Ångra går också när listans förval var variant, för att dealern hade ett eget', async () => {
+  const [a, , b] = await kortet();
+  const flik = nyFlik();
+  await flik.valj(await visat(b, { val: 'variant', listans: 'forval' }), 'forval');
+  assert.deepEqual(await valen(a, b), ['variant', 'forval']);
+  await flik.angra();
+  assert.deepEqual([flik.lage().sist?.hande, await valen(a, b)], [ANGRAT, ['forval', 'variant']]);
+});
+
+test('två flikar: Godkänn på en rörelse tar inte platsen från ett förval som skärmen inte visade', async () => {
+  const [a, , c] = await kortet();
+  const d = await nyttKlipp();
+  // Kortet har inget förval, och två nya klipp.
+  await nyFlik().valj(await visat(a), 'bortvald');
+  const nytt = { val: 'bortvald', listans: null, valt: false, granskning: 'ny' };
+  const skarmen = [await visat(c, nytt), await visat(d, nytt)] as const;
+  await nyFlik().granska(skarmen[1], 'godkand', skarmen);
+  const flik = nyFlik();
+  await flik.granska(skarmen[0], 'godkand', skarmen);
+  assert.deepEqual([flik.lage().sist?.hande, await valen(c, d)], [KROCK, [null, 'forval']]);
+  // Sidan läses om, och då syns förvalet.
+  await flik.granska(skarmen[0], 'godkand', [skarmen[0], await visat(d)]);
+  assert.deepEqual([flik.lage().sist, await valen(c, d)], [null, ['variant', 'forval']]);
+});
+
+// Granskningen av ett filmklipp ---------------------------------------------------------------------------------------
+
+async function nyFilmdealer(): Promise<string> {
+  const id = randomUUID();
+  await laggIn('studio.dealers', { id, kind: 'film', slug: `filmdealer-${id.slice(0, 8)}`, label: `Filmdealer ${id.slice(0, 8)}` });
+  return id;
+}
+/** Ett klipp som ingen har granskat. */
+async function nyttFilmklipp(dealer: string): Promise<string> {
+  const [id, film] = [randomUUID(), randomUUID()];
+  await laggIn('studio.assets', {
+    id: film, kind: 'filmklipp', store: 'blob', path: `prov/film/${film}.mp4`, sha256: film.replaceAll('-', '').repeat(2), bytes: 1, content_type: 'video/mp4',
+  });
+  await laggIn('studio.film_clips', {
+    id, dealer_id: dealer, action: 'vila', ...ANKARNA, method: 'docka-filmad', frames: vilan.rutor, fps: LISTA.bilderPerSekund, camera: 'kamera-1',
+    table_shape: MATT.form, crop: '{}', transparency: 'mask', generation: 'generation-1', film_asset_id: film,
+  });
+  return id;
+}
+async function granska(vem: Vem | null, id: string, kropp: unknown): Promise<Utfall> {
+  const svaret = await GRANSKA(new Request(`${URSPRUNG}/api/klipp/${id}/granska`, {
+    method: 'POST',
+    headers: { cookie: vem ? await kakaFor(vem) : '', origin: URSPRUNG, 'content-type': 'application/json' },
+    body: typeof kropp === 'string' ? kropp : JSON.stringify(kropp),
+  }), { params: Promise.resolve({ id }) });
+  const { kod, ...resten } = (await svaret.json()) as Record<string, unknown>;
+  return [svaret.status, kod ?? resten];
+}
+type Granskat = { review: string; reviewed_by: string | null; reviewed_at: Date | null };
+const granskat = async (id: string): Promise<Granskat> =>
+  (await admin.query<Granskat>('SELECT review, reviewed_by, reviewed_at FROM studio.film_clips WHERE id = $1', [id])).rows[0]!;
+const OGRANSKAT: Granskat = { review: 'pending', reviewed_by: null, reviewed_at: null };
+
+test('bara Scouts utvecklare granskar ett klipp, och vem det var kommer ur sessionen', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const ratt = { dealerId, sag: 'ny', svar: 'godkand' };
+  const fore = await allt();
+  // Ett nej säger aldrig om klippet finns eller om kroppen hade rätt form.
+  for (const [vem, nej] of [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', [403, 'nekad']],
+  ] as const) {
+    for (const [id, kropp] of [[klipp, ratt], [klipp, { ...ratt, svar: 'underkand' }], [randomUUID(), ratt], [klipp, {}]] as const) {
+      assert.deepEqual(await granska(vem, id, kropp), nej, `${vem} ${JSON.stringify(kropp)}`);
+    }
+    assert.deepEqual(await granskat(klipp), OGRANSKAT, `${vem}`);
+  }
+  assert.deepEqual(await granska('utvecklare', klipp, ratt), [200, { utfall: 'sparat', granskning: 'godkand' }]);
+  const { rows: [konto] } = await admin.query<{ id: string }>('SELECT account_id AS id FROM identity.account_logins WHERE name_key = $1', [NAMN.utvecklare]);
+  const { review, reviewed_by } = await granskat(klipp);
+  assert.deepEqual([review, reviewed_by], ['approved', konto!.id]);
+  // Varken valen eller journalen rörs.
+  assert.deepEqual(await allt(), fore);
+});
+
+test('godkänt två gånger ändrar en gång, också samtidigt och av någon annan', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const kropp = { dealerId, sag: 'ny', svar: 'godkand' };
+  const svaren = await Promise.all([granska('scout', klipp, kropp), granska('scout', klipp, kropp)]);
+  assert.deepEqual(svaren.map(([status, svaret]) => [status, (svaret as { utfall: string }).utfall]).sort(), [[200, 'oforandrat'], [200, 'sparat']]);
+  const forst = await granskat(klipp);
+  assert.deepEqual([forst.review, forst.reviewed_by], ['approved', ID.konton.scout]);
+  assert.deepEqual(await granska('utvecklare', klipp, kropp), [200, { utfall: 'oforandrat', granskning: 'godkand' }]);
+  assert.deepEqual(await granskat(klipp), forst);
+});
+
+test('har klippet blivit något annat sedan skärmen visade det blir svaret 409, och ett underkänt går att godkänna', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  await granska('scout', klipp, { dealerId, sag: 'ny', svar: 'underkand' });
+  const underkant = await granskat(klipp);
+  assert.equal(underkant.review, 'rejected');
+  for (const sag of ['ny', 'godkand']) {
+    assert.deepEqual(await granska('utvecklare', klipp, { dealerId, sag, svar: 'godkand' }), [409, 'inaktuell'], sag);
+    assert.deepEqual(await granskat(klipp), underkant, sag);
+  }
+  assert.deepEqual(await granska('utvecklare', klipp, { dealerId, sag: 'underkand', svar: 'godkand' }), [200, { utfall: 'sparat', granskning: 'godkand' }]);
+});
+
+test('en annan dealers klipp, ett okänt klipp och ett id med fel form ger samma saknas', async () => {
+  const [dealerId, annan] = [await nyFilmdealer(), await nyFilmdealer()];
+  const klipp = await nyttFilmklipp(annan);
+  const kropp = { dealerId, sag: 'ny', svar: 'godkand' };
+  for (const [id, fraga] of [
+    [klipp, kropp], [klipp, { ...kropp, dealerId: randomUUID() }], [randomUUID(), kropp], ['x', kropp], [klipp.toUpperCase(), kropp],
+  ] as const) assert.deepEqual(await granska('scout', id, fraga), [404, 'saknas'], `${id} ${JSON.stringify(fraga)}`);
+  // En docka har inga filmklipp. Lagringen säger det redan innan den söker klippet.
+  assert.deepEqual(await granska('scout', klipp, { ...kropp, dealerId: DEALER }), [422, 'ogiltigt']);
+  assert.deepEqual(await granskat(klipp), OGRANSKAT);
+});
+
+test('ett okänt fält, ett som saknas och ett okänt ord i granskningen ger 400, och inget sparas', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const ratt = { dealerId, sag: 'ny', svar: 'godkand' };
+  const trasiga: unknown[] = [
+    '', '{', '[]', 'null', {}, { ...ratt, av: ID.konton.scout }, { ...ratt, kontoId: ID.konton.scout }, { ...ratt, aktor: ID.konton.scout }, { ...ratt, klippId: klipp },
+    { dealerId, svar: 'godkand' }, { dealerId, sag: 'ny' }, { sag: 'ny', svar: 'godkand' }, { ...ratt, sag: 'toString' }, { ...ratt, sag: null }, { ...ratt, svar: 'ny' },
+    { ...ratt, svar: 'approved' }, { ...ratt, svar: ['godkand'] }, { ...ratt, dealerId: 'x' }, { ...ratt, dealerId: [dealerId] }, { ...ratt, dealerId: `${dealerId} ` },
+  ];
+  for (const kropp of trasiga) assert.deepEqual(await granska('scout', klipp, kropp), [400, 'felformad'], JSON.stringify(kropp));
+  assert.deepEqual(await granskat(klipp), OGRANSKAT);
+  assert.deepEqual(await granska('scout', klipp, ratt), [200, { utfall: 'sparat', granskning: 'godkand' }]);
 });

@@ -2,6 +2,7 @@
 // filmer, ingen person och ingen bild.
 import { transaktion } from '@scout/grund-databas';
 import { SKON } from '@scout/innehall-rorelser/paket/graf';
+import type { Stamning } from '@scout/spel-blackjack/kontrakt/onskan';
 import { medPool } from './konton.ts';
 import type { Igang } from './spelen.ts';
 
@@ -11,26 +12,29 @@ export const FILMDEALER = { id: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f911', slug: 'p
 const VILAN = 'A1';
 /** Där handen byter grepp om kortet, mitt i varje giv. */
 const BYTET = 'A2M';
-/** Ett direktiv per kort. Korten finns i dagens lista: byts ett ankare syns direktivet inte, och klickprovet faller. */
+/**
+ * Ett direktiv per kort. Korten finns i dagens lista: byts ett ankare syns direktivet inte, och klickprovet faller. Stämningarna är
+ * spelets, annars nekar rutten för klippval direktivet när det sparas igen som det är.
+ */
 export const DIREKTIVEN = [
   {
     handling: 'vila', plats: null, hand: null, kort: null, fran: VILAN, till: VILAN,
-    beskrivning: 'Står rakt med händerna på bordet och andas lugnt.', stamning: 'vänlig', lugn: true,
+    beskrivning: 'Står rakt med händerna på bordet och andas lugnt.', stamning: 'lugn', lugn: true,
   },
   {
     handling: 'ge-kort', plats: 1, hand: 1, kort: 1, fran: SKON, till: SKON,
-    beskrivning: 'Lägger kortet mjukt och tittar upp mot spelaren.', stamning: 'välkomnande', lugn: false,
+    beskrivning: 'Lägger kortet mjukt och tittar upp mot spelaren.', stamning: 'glad', lugn: false,
   },
   {
     handling: 'vand-kort', plats: null, hand: null, kort: null, fran: VILAN, till: VILAN,
-    beskrivning: 'Väntar ett ögonblick och vänder kortet i en enda rörelse.', stamning: 'spänd', lugn: false,
+    beskrivning: 'Väntar ett ögonblick och vänder kortet i en enda rörelse.', stamning: 'allvarlig', lugn: false,
   },
   {
     // Ligger inne i varje giv och filmas aldrig för sig.
     handling: 'dra-kort', plats: null, hand: null, kort: null, fran: SKON, till: BYTET,
     beskrivning: 'Drar kortet rakt ut ur skon utan att lyfta handen.', stamning: null, lugn: false,
   },
-] as const;
+] as const satisfies readonly ({ readonly stamning: Stamning | null } & Readonly<Record<string, unknown>>)[];
 
 /** Går att köra om. Det som redan står på ett kort skrivs aldrig över. */
 export async function laggInFilmdealern({ databas }: Pick<Igang, 'databas'>): Promise<void> {
