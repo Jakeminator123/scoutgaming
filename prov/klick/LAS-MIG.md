@@ -518,6 +518,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 
 - **Starten** är provsteget utan fallen: 22 till 33 sekunder i `klick-studion-1` och 33 till 48 i `klick-studion-2`, där fyra filer till går samtidigt. **Hämtningen** är resten av jobbet, 15 till 22 sekunder.
 - **`klick-studion-3` har inte gått i CI än.** Fallen är mätta i de två filer där de låg. Starten är satt som i `klick-studion-1`, som också kör en enda fil. Kartans fall ligger nu först och öppnar Chrome: på en lastad egen dator tog det 9 sekunder. Rätta raderna i alla tre jobben efter de första körningarna.
+- **En egen docka** är bara mätt på en lastad egen dator: 18,2 sekunder med starten av Chrome, och 21,1 med hela filen. Hälften är handen som delas.
 - **Bara mätt en gång:** *steg 5*, sedan bilden kom till. Utan bilden tog det 4,1 till 6,7 sekunder i de fyra andra.
 - **Ett flöde har gått över 30 sekunder i CI tre gånger den 1 januari:** *från rollvalet genom studions fem steg* tog 32,5, 49,9 (PR 1566) och 30,7 (`main` efter PR 1570). Vid 49,9 var de andra fallen inte långsammare än vanligt. Raden är den längsta i de fem körningarna ovan, 29,5. Flödet ska delas, och det är inte gjort än.
 - **Den grå studion med bara tangentbordet** var ett fall och tog som mest 39,6 sekunder. Det är nu de två första i `klick-studion-2`. Delningen ligger före *Nästa: Lägg ut*.
@@ -529,7 +530,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 |---|---|---:|---:|
 | `klick-studion-1` | `studion.test.ts` | 136,3 | 64 |
 | `klick-studion-2` | `gra-studion.test.ts` | 147,6 | 52 |
-| `klick-studion-3` | `dealern.test.ts` | 146,1 | 54 |
+| `klick-studion-3` | `dealern.test.ts` | 167,2 | 33 |
 
 Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna står efter namnet i jobbets logg. Kör första gången på den egna datorn och rätta raden efter CI.
 
@@ -578,6 +579,7 @@ Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna 
 | tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter | 2,7 |
 | steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt | 7,1 |
 | steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och tagningen raderas först när inget klipp använder den | 12,0 |
+| steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den delar en hel hand, en trasig fil får ett skäl, och inget laddas upp | 21,1 |
 | steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den | 10,8 |
 
 ### Uppmätt tid för sidan
@@ -669,6 +671,7 @@ De långa fallen hos spelaren:
 | `startat/studion/ta-emot.ts` | Stegen när en färdig docka tas emot, från rutan på steg 1 till dockan på steg 2. `gronDocka` är en docka utan brister |
 | `startat/studion/klicka-kort.ts` | Stegen på att klicka ett kort i den grå studion: tre kort med tangentbordet, en rörelse som saknas, och 390 och 320 punkter |
 | `startat/studion/hel-hand.ts` | Stegen på en hel hand i den grå studion, efter `klicka-kort.ts` |
+| `startat/studion/egen-docka.ts` | Stegen när en egen docka provas i den grå studion: beskedet, samma hand som i `hel-hand.ts`, en trasig fil och *Ta bort* |
 | `startat/studion/film-hand.ts` | Stegen på en hel hand med en filmdealer, samma hand som i `hel-hand.ts` |
 | `startat/studion/planen.ts` | Stegen på studions tagningsplan: länken, byte av dealer, direktiven, priset och 390 punkter |
 | `startat/studion/scenerna.ts` | Stegen för att spara en scen: steg 4, *Dina scener* och krocken i två flikar |

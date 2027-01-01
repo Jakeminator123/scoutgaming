@@ -1,0 +1,182 @@
+// En egen docka i fliken: en GLB per rad i planens tabell, alla gjorda i kod, och samma filer genom serverns väg.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Stallning } from '@scout/innehall-rigg/bakfil';
+import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
+import type { Dockdel, Egenbesked } from '../format.ts';
+import { provaEgenDocka, rorelsernaPassar, STORSTA_DOCKFIL } from '../kontroll.ts';
+import { taEmotDocka } from '../ta-emot.ts';
+import { docka, type Dokument, PREFIX } from './hjalp.ts';
+
+const MAN = HANDMATT.profiler.man!;
+const med = (andra: (dok: Dokument) => void): Uint8Array<ArrayBuffer> => docka(MAN, andra);
+const noden = (dok: Dokument, namn: string): Dokument => dok.nodes.find((nod: Dokument) => nod.name === namn);
+const utanRorelser = (dok: Dokument): void => void delete dok.animations;
+const utanSkelett = (dok: Dokument): void => {
+  delete dok.skins;
+  delete dok.nodes.at(-1).skin;
+};
+const utanKake = (dok: Dokument): void => void (dok.meshes[0].extras.targetNames[0] = 'egenForm');
+const bada = (...andringar: ((dok: Dokument) => void)[]) => (dok: Dokument): void => andringar.forEach((andra) => andra(dok));
+const dokumentet = (fil: Uint8Array): Dokument =>
+  JSON.parse(new TextDecoder().decode(fil.subarray(20, 20 + new DataView(fil.buffer, fil.byteOffset).getUint32(12, true))));
+
+/** Beskedet och det som saknas, eller skälet. */
+const svaret = (fil: Uint8Array): unknown => {
+  const prov = provaEgenDocka(fil);
+  return prov.besked === 'oppnas-inte' ? prov.skal : [prov.besked, prov.saknas];
+};
+
+test('varje besked följer det svar som steg 2 ger på samma fil', async () => {
+  const fall: Record<string, readonly [Uint8Array, Egenbesked, readonly Dockdel[]]> = {
+    hel: [docka(), 'delar', []],
+    'med prefix': [med((dok) => { for (const nod of dok.nodes) nod.name = PREFIX[0] + nod.name; noden(dok, `${PREFIX[0]}eye.L`).name = 'eye.L'; noden(dok, `${PREFIX[0]}eye.R`).name = 'eye.R'; }), 'delar', []],
+    'okänd hand': [docka({ handrygg: 92, langd: 157.5 }), 'handprofil', ['handstorlek']],
+    'okänd hand utan käke': [docka({ handrygg: 92, langd: 157.5 }, utanKake), 'handprofil', ['ogon-mun', 'handstorlek']],
+    'utan käke': [med(utanKake), 'ror-sig', ['ogon-mun']],
+    'utan käke och rörelser': [med(bada(utanKake, utanRorelser)), 'star', ['ogon-mun']],
+    'annat skelett': [med((dok) => { for (const nod of dok.nodes) nod.name = `ben-${nod.name}`; }), 'ror-sig', ['overkropp', 'armar', 'hander', 'ben', 'ogon-mun']],
+    'inget skelett': [med(bada(utanSkelett, utanRorelser)), 'star', ['skelett', 'ogon-mun']],
+    trasig: [docka().slice(0, 5000), 'oppnas-inte', []],
+    'yttre adress': [med((dok) => { dok.images = [{ uri: 'https://bilder.example/hud.png' }]; }), 'oppnas-inte', []],
+  };
+  for (const [namn, [fil, besked, saknas]] of Object.entries(fall)) {
+    const prov = provaEgenDocka(fil);
+    assert.deepEqual([prov.besked, prov.besked === 'oppnas-inte' ? [] : prov.saknas], [besked, saknas], namn);
+    const server = await taEmotDocka({ fil, personensNamn: null, handprofil: null });
+    const vantat = server.lage === 'klar' ? (server.ogonMun ? ['ror-sig', 'star'] : ['delar'])
+      : server.lage === 'handstorlek' ? ['handprofil']
+      : server.brist === 'olaslig' ? ['oppnas-inte'] : ['ror-sig', 'star'];
+    assert.ok(vantat.includes(prov.besked), `${namn}: steg 2 svarar ${JSON.stringify([server.lage, 'brist' in server && server.brist])} och fliken ${prov.besked}`);
+  }
+});
+
+test('det som saknas räknas upp för sig', () => {
+  const fall: Record<string, readonly [Uint8Array, readonly Dockdel[]]> = {
+    hals: [med((dok) => { noden(dok, 'neck').name = 'strupe'; }), ['overkropp']],
+    underarm: [med((dok) => { noden(dok, 'LeftForeArm').name = 'Underarm'; }), ['armar']],
+    fingerled: [med((dok) => { noden(dok, 'RightHandRing2').name = 'ring'; }), ['hander']],
+    fot: [med((dok) => { noden(dok, 'RightFoot').name = 'sko'; }), ['ben']],
+    'en yta utan hud': [med((dok) => { dok.nodes.push({ name: 'hatt', mesh: 0 }); dok.scenes[0].nodes.push(dok.nodes.length - 1); }), ['hud']],
+    centimeter: [med((dok) => { noden(dok, 'Hips').scale = [100, 100, 100]; }), ['hojd']],
+    'hud som inte går att mäta': [med((dok) => { dok.accessors[dok.meshes[0].primitives[0].attributes.POSITION].sparse = { count: 1, indices: { bufferView: 0, componentType: 5123 }, values: { bufferView: 0 } }; }), ['hud']],
+    'två leder med samma namn': [med((dok) => { noden(dok, 'LeftForeArmTwist2').name = 'LeftForeArmTwist1'; }), ['skelett']],
+  };
+  for (const [namn, [fil, saknas]] of Object.entries(fall)) assert.deepEqual(svaret(fil), ['ror-sig', saknas], namn);
+  // Vikten i det första hörnet blir 0,9, så summan stämmer inte.
+  const vikter = docka();
+  const dok = dokumentet(vikter);
+  const vy = new DataView(vikter.buffer);
+  const { bufferView } = dok.accessors[dok.meshes[0].primitives[0].attributes.WEIGHTS_0];
+  vy.setFloat32(28 + vy.getUint32(12, true) + dok.bufferViews[bufferView].byteOffset, 0.9, true);
+  assert.deepEqual(svaret(vikter), ['ror-sig', ['hud']]);
+});
+
+test('en fil som inte går att öppna säger varför', () => {
+  const fall: Record<string, readonly [Uint8Array, string]> = {
+    tom: [new Uint8Array(0), 'trasig'],
+    'inte en GLB': [new TextEncoder().encode('{"asset":{"version":"2.0"}}'.padEnd(64)), 'trasig'],
+    packad: [med((dok) => { dok.extensionsRequired = ['KHR_draco_mesh_compression']; }), 'packad'],
+    'tal i en annan fil': [med((dok) => { dok.buffers[0].uri = 'kropp.bin'; }), 'annan-adress'],
+    'bild på en annan adress': [med((dok) => { dok.images = [{ uri: '//bilder.example/hud.png' }]; }), 'annan-adress'],
+    'inget att visa': [med((dok) => { delete dok.nodes.at(-1).mesh; }), 'trasig'],
+    'ingen scen': [med((dok) => { dok.scene = 3; }), 'trasig'],
+  };
+  for (const [namn, [fil, skal]] of Object.entries(fall)) assert.equal(svaret(fil), skal, namn);
+  const stor = { byteLength: STORSTA_DOCKFIL + 1, get buffer(): never { return assert.fail('filen läses'); } } as unknown as Uint8Array;
+  assert.equal(svaret(stor), 'trasig');
+});
+
+test('en fil som skulle låsa sidan nekas innan något ritas', () => {
+  /** Skriver en bild med bara ett PNG-huvud över provspårens tal. */
+  const medPng = (bredd: number, hojd: number): Uint8Array => {
+    const fil = med((dok) => { dok.images = [{ bufferView: dok.bufferViews.length - 1, mimeType: 'image/png' }]; });
+    const vy = new DataView(fil.buffer);
+    const start = 28 + vy.getUint32(12, true) + dokumentet(fil).bufferViews.at(-1).byteOffset;
+    [[0, 0x89504e47], [4, 0x0d0a1a0a], [8, 13], [12, 0x49484452], [16, bredd], [20, hojd]].forEach(([plats, tal]) => vy.setUint32(start + plats!, tal!));
+    return fil;
+  };
+  const utanPlats = (count: number) => (dok: Dokument): void => void dok.accessors.push({ type: 'VEC3', componentType: 5126, count });
+  const kopior = (trianglar: number) => (dok: Dokument): void => {
+    const antal = Math.ceil((3 * trianglar) / dok.accessors[dok.meshes[0].primitives[0].indices].count);
+    for (let i = 0; i < antal; i++) dok.scenes[0].nodes.push(dok.nodes.push({ mesh: 0 }) - 1);
+  };
+  const fall: Record<string, readonly [Uint8Array, boolean]> = {
+    'en ring utan skelett': [med((dok) => { utanSkelett(dok); const nr = dok.nodes.length; dok.nodes.push({ children: [nr + 1] }, { children: [nr] }); dok.scenes[0].nodes.push(nr); }), false],
+    'sin egen förälder': [med((dok) => { utanSkelett(dok); dok.nodes.push({ children: [dok.nodes.length] }); }), false],
+    'en lista utanför filen': [med((dok) => { dok.accessors[dok.meshes[0].primitives[0].indices].count = 1e9; }), false],
+    'en glest skriven lista utanför filen': [med((dok) => {
+      dok.accessors.push({ type: 'VEC3', componentType: 5126, count: 9, sparse: { count: 9, indices: { bufferView: 0, componentType: 5123 }, values: { bufferView: 0, byteOffset: 1e9 } } });
+    }), false],
+    'nollor för flera GB': [med(utanPlats(1e9)), false],
+    'nollor för en vanlig form': [med(utanPlats(20_000)), true],
+    'samma yta om och om igen': [med(kopior(10_000_000)), false],
+    'samma yta några gånger': [med(kopior(100_000)), true],
+    'för bred bild': [medPng(8193, 16), false],
+    'för hög bild': [medPng(16, 8193), false],
+    'den största bilden': [medPng(8192, 8192), true],
+  };
+  for (const [namn, [fil, gar]] of Object.entries(fall)) assert.equal(svaret(fil) !== 'trasig', gar, namn);
+});
+
+test('måtten är filens egna, och en rörelse med en enda ruta räknas inte', () => {
+  const fil = docka();
+  const dok = dokumentet(fil);
+  const trianglar = dok.accessors[dok.meshes[0].primitives[0].indices].count / 3;
+  const matt = (en: Uint8Array): unknown => {
+    const prov = provaEgenDocka(en);
+    return prov.besked === 'oppnas-inte' ? prov.skal : prov.matt;
+  };
+  assert.deepEqual(matt(fil), { byte: fil.byteLength, trianglar, leder: dok.skins[0].joints.length, rorelser: dok.animations.length });
+  const stilla = med((ett) => {
+    utanKake(ett);
+    for (const { samplers } of ett.animations) for (const { input } of samplers) ett.accessors[input].count = 1;
+  });
+  assert.deepEqual(svaret(stilla), ['star', ['ogon-mun']]);
+});
+
+/** Dockans grundläge som en bakad ruta: varje led med sitt läge. */
+const vilaUr = (fil: Uint8Array): Stallning => {
+  const { nodes, skins } = dokumentet(fil);
+  const leder = skins[0].joints.map((nr: number) => [nodes[nr].name, { vridning: [0, 0, 0, 1], lage: nodes[nr].translation ?? [0, 0, 0], skala: [1, 1, 1] }]);
+  return { leder: { '': { lage: [0, 0, 0] }, ...Object.fromEntries(leder) }, kort: null, former: {} };
+};
+
+test('standardens rörelser passar en docka med mindre händer, längre armar eller prefix', () => {
+  const vila = vilaUr(docka());
+  const armar = (skala: number) => (dok: Dokument): void => {
+    for (const sida of ['Left', 'Right']) for (const led of ['ForeArm', 'Hand']) noden(dok, sida + led).translation[0] *= skala;
+  };
+  const vriden = (grader: number) => (dok: Dokument): void => {
+    const hand = noden(dok, 'LeftHand');
+    const [x] = hand.translation;
+    hand.translation = [x * Math.cos((grader * Math.PI) / 180), x * Math.sin((grader * Math.PI) / 180), 0];
+  };
+  const fall: Record<string, readonly [Uint8Array, boolean]> = {
+    'samma docka': [docka(), true],
+    'mindre händer': [docka(HANDMATT.profiler.kvinna!), true],
+    '15 % längre armar': [med(armar(1.15)), true],
+    'dubbelt så långa armar': [med(armar(2)), false],
+    'halva armar': [med(armar(0.5)), false],
+    'underarmen 10 grader': [med(vriden(10)), true],
+    'underarmen 20 grader': [med(vriden(20)), false],
+    'står någon annanstans i filen': [med((dok) => { noden(dok, 'Hips').translation = [3, 1, 0]; }), true],
+    'läget i en matris': [med((dok) => { const led = noden(dok, 'LeftHand'); led.matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...led.translation, 1]; delete led.translation; }), true],
+    centimeter: [med((dok) => { for (const nod of dok.nodes) if (nod.translation) nod.translation = nod.translation.map((x: number) => x * 100); noden(dok, 'Hips').scale = [0.01, 0.01, 0.01]; }), false],
+    prefix: [med((dok) => { for (const nod of dok.nodes) nod.name = PREFIX[3] + nod.name; }), true],
+    'ett annat namn bland de extra uppgifterna': [med((dok) => { noden(dok, 'LeftHand').extras = { name: 'hand' }; }), false],
+  };
+  for (const [namn, [fil, passar]] of Object.entries(fall)) assert.equal(rorelsernaPassar(fil, vila), passar, namn);
+});
+
+test('en led som dockan saknar ger nej, och en vila utan lägen prövas bara på namnen', () => {
+  const vila = vilaUr(docka());
+  const utanOga = med((dok) => { noden(dok, 'eye.L').name = 'hjalp'; });
+  assert.equal(rorelsernaPassar(utanOga, vila), false);
+  const baraNamn: Stallning = { ...vila, leder: Object.fromEntries(Object.keys(vila.leder).map((led) => [led, { vridning: [0, 0, 0, 1] }])) };
+  const langa = med((dok) => { noden(dok, 'LeftHand').translation[0] *= 3; });
+  assert.deepEqual([rorelsernaPassar(langa, vila), rorelsernaPassar(langa, baraNamn), rorelsernaPassar(utanOga, baraNamn)], [false, true, false]);
+  // En nod med rätt namn utanför skelettet rör ingen hud, och en trasig fil passar inget.
+  const utanfor = med((dok) => { const nr = dok.nodes.indexOf(noden(dok, 'eye.L')); dok.skins[0].joints = dok.skins[0].joints.filter((led: number) => led !== nr); });
+  assert.deepEqual([rorelsernaPassar(utanfor, vila), rorelsernaPassar(new Uint8Array(40), vila)], [false, false]);
+});

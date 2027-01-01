@@ -12,6 +12,7 @@ import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
+import { provaEgenDocka } from './egen-docka.ts';
 import { provaFilmhanden } from './film-hand.ts';
 import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
@@ -178,6 +179,14 @@ test('steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och ta
   await framme(sida, '/logga-in/roll');
   await provaStrecken(sida, adress, pool, scout.namn, () => riktiga(fel));
   assert.deepEqual(utanNekadRadering(riktiga(fel)), []);
+});
+
+test('steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den delar en hel hand, en trasig fil får ett skäl, och inget laddas upp', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaEgenDocka(sida, adress, () => riktiga(fel));
 });
 
 test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den', async (t) => {

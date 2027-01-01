@@ -77,6 +77,11 @@ export type Uppspelare = {
   punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
   /** Scenen som den är nu, som JPEG i just det måttet. Null före `klar`, efter stang(), när bilden blev tom och när den inte gick att ta. */
   stillbild(matt: { readonly bredd: number; readonly hojd: number }): Promise<Blob | null>;
+  /**
+   * Ställer en okänd 3D-fil ur minnet bakom bordet, stilla eller med dess egna rörelser. Kör den efter `klar`. Den förra dealern
+   * står kvar tills löftet är klart. Nekas med en mening som går att visa, och scenen är då orörd. En senare `docka` stänger modellen.
+   */
+  modell(val: Modellval): Promise<Modell>;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -261,7 +266,12 @@ export type Dockled = {
 };
 
 /** `fil` är adressen till dockans 3D-fil. Vilan är sista rutan i `vila`. Utan den syns hon först när en rörelse börjar, och vilan är den rörelsens början. */
-export type Dockval = { readonly fil: string; readonly vila: Bakning | null };
+export type Dockval = {
+  readonly fil: string;
+  readonly vila: Bakning | null;
+  /** Avbryts den innan hon står framme nekas löftet, och den förra dealern står kvar. */
+  readonly avbryt?: AbortSignal;
+};
 
 export type Docka = {
   /**
@@ -326,3 +336,24 @@ export type Posedel = 'hand' | 'armbage' | 'blick';
 
 /** CSS-punkter från ytans övre vänstra hörn. `meter` är en CSS-punkts längd på det avståndet från kameran. */
 export type Skarmpunkt = { readonly x: number; readonly y: number; readonly meter: number };
+
+// Den egna modellen. En okänd fil som någon provar, utan krav på skelett.
+
+/** `fil` är en blob-adress. Allt annat nekas, så att en okänd fil aldrig hämtas från nätet. */
+export type Modellval = {
+  readonly fil: string;
+  /** Falskt: modellen står stilla i filens grundläge, också när filen har egna rörelser. */
+  readonly spela: boolean;
+  /** Som i `Dockval`. */
+  readonly avbryt?: AbortSignal;
+};
+
+/** `hojd` är som i filen, i meter, också när modellen visas i en annan storlek. `rorelser` är hur många filen har, spelade eller inte. */
+export type Modell = { readonly hojd: number; readonly rorelser: number; stang(): void };
+
+/** egen-modell.ts. Modellen ligger i scenen, men syns inte förrän `visa`. `tick` för de egna rörelserna framåt, och utan den står modellen i
+ * filens grundläge. */
+export type Modellfigur = Scendel & { readonly hojd: number; readonly rorelser: number; visa(): void; tick(sekunder: number): void };
+
+/** egen-modell.ts. Löftet nekas som i `LaddaDocka`. */
+export type LaddaModell = (scen: Scene, adress: string, avbryt?: AbortSignal) => Promise<Modellfigur>;
