@@ -46,13 +46,13 @@ export function lasBesked(ra: unknown): Omit<Databas, 'slut' | 'stang'> {
 }
 
 /**
- * Startar en fil som egen process och väntar på dess enda meddelande. Bryts kanalen ska processen städa efter sig och
- * sluta, och då gör den det också när startprogrammet dödas. Bara felen visas, om inte visa är sant. forst är en fil som
- * laddas före fil, i en process som inte själv talar med startprogrammet.
+ * Startar en fil som egen process och väntar på dess första meddelande. efterat får dem som kommer sedan. Bryts kanalen ska
+ * processen städa efter sig och sluta, och då gör den det också när startprogrammet dödas. Bara felen visas, om inte visa är
+ * sant. forst är en fil som laddas före fil, i en process som inte själv talar med startprogrammet.
  */
 export async function startaProcess(
   fil: string,
-  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[]; visa?: boolean; forst?: string },
+  val: { namn: string; miljo: Record<string, string>; argument?: readonly string[]; visa?: boolean; forst?: string; efterat?: ((ra: unknown) => void) | undefined },
 ): Promise<{ besked: unknown; slut: Promise<void>; stang(): Promise<void> }> {
   const barn = fork(fil, val.argument, {
     env: val.miljo,
@@ -73,7 +73,10 @@ export async function startaProcess(
   let klocka: NodeJS.Timeout | undefined;
   try {
     const besked = await new Promise<unknown>((klar, avbruten) => {
-      barn.once('message', klar);
+      barn.once('message', (forsta) => {
+        if (val.efterat) barn.on('message', val.efterat);
+        klar(forsta);
+      });
       void slut.then(() => avbruten(new Error(`${val.namn} avslutades innan den var klar.`)));
       klocka = setTimeout(() => avbruten(new Error(`${val.namn} blev inte klar i tid.`)), LANGSTA_START);
     });

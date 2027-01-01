@@ -7,6 +7,7 @@ const sv = {
   namn: 'Användarnamn eller e-post',
   losenord: 'Lösenord',
   loggaIn: 'Logga in',
+  glomt: 'Glömt lösenordet?',
   utanSkript: 'Slå på JavaScript i webbläsaren för att logga in.',
   stangt: {
     rubrik: ['Inloggningen', 'är stängd'] as readonly [string, string],
@@ -26,6 +27,7 @@ export const loggaIn: Tvasprakig<typeof sv> = {
     namn: 'Username or email',
     losenord: 'Password',
     loggaIn: 'Log in',
+    glomt: 'Forgot your password?',
     utanSkript: 'Turn on JavaScript in your browser to log in.',
     stangt: {
       rubrik: ['Login', 'is closed'],
