@@ -19,7 +19,7 @@ const paket = (namn: string, beroenden: string[] = [], mer: object = {}): string
 
 /**
  * Ett litet repo med varje slags jobb. Pengarna läses av bokningen, den av servern, och den av webben. Bilden läses bara
- * av provet av bordet, och ljudet bara av filmprovet.
+ * av provet av bordet, och ljudet bara av filmprovet. Kön läses bara av dealerworkern.
  */
 const LITET: Record<string, string> = {
   'package.json': '{}',
@@ -38,6 +38,11 @@ const LITET: Record<string, string> = {
   'tjanster/server/package.json': paket('server', ['bokning']),
   'tjanster/server/start.ts': "import '@scout/bokning';\n",
   'tjanster/server/Dockerfile': 'FROM node\n',
+  'grund/ko/package.json': paket('ko'),
+  'grund/ko/index.ts': 'export const ko = [];\n',
+  'tjanster/dealerworker/package.json': paket('dealerworker', ['ko']),
+  'tjanster/dealerworker/Dockerfile': 'FROM node\n',
+  'tjanster/dealerworker/prov/avbild.ts': '\n',
   'ytor/webb/package.json': paket('webb', ['bokning'], { scripts: { bygg: 'next build' } }),
   'ytor/webb/sida.tsx': 'export const sida = 1;\n',
   'visning/bild/package.json': paket('bild'),
@@ -94,6 +99,9 @@ test('ett jobb körs när ändringen ligger i något det läser, i alla led', (t
     ['grund/bokning/index.ts', ['kod', 'bygg', ...DATABASEN, 'klick-sidan-1', 'spelserver']],
     ['tjanster/server/start.ts', ['kod', 'spelserver']],
     ['tjanster/server/Dockerfile', ['kod', 'spelserver']],
+    ['grund/ko/index.ts', ['kod', 'dealerworker']],
+    ['tjanster/dealerworker/Dockerfile', ['kod', 'dealerworker']],
+    ['tjanster/dealerworker/prov/avbild.ts', ['kod', 'dealerworker']],
     ['ytor/webb/sida.tsx', ['kod', 'bygg', 'klick-sidan-1']],
     ['visning/bild/index.ts', ['kod', 'klick-bordet-1']],
     ['visning/ljud/index.ts', ['kod', 'klick-film']],
@@ -130,6 +138,22 @@ test('devDependencies räknas bara när en fil som jobbet når namnger paketet',
 test('ett paket utan någon som läser det ger bara kod', (t) => {
   const plan = planen(t, { 'grund/ensam/package.json': paket('ensam'), 'grund/ensam/index.ts': '\n' });
   assert.deepEqual(plan(['grund/ensam/index.ts']).jobb, ['kod']);
+});
+
+test('en dörr i prov/klick räknar dörren och inte hela paketet, och en dörr som inte finns räknar allt', (t) => {
+  const medDorr = (dorr: string): ReturnType<typeof planen> => planen(t, {
+    'prov/klick/package.json': paket('prov-klick', [], { exports: { './docka': './docka/index.ts', './borta': './borta.ts' } }),
+    'prov/klick/docka/index.ts': "import './ben.ts';\n",
+    'prov/klick/docka/ben.ts': '\n',
+    'tjanster/dealerworker/prov/avbild.ts': `import '@scout/prov-klick/${dorr}';\n`,
+  });
+  const plan = medDorr('docka');
+  for (const fil of ['prov/klick/docka/index.ts', 'prov/klick/docka/ben.ts', 'prov/klick/package.json']) assert.ok(plan([fil]).jobb.includes('dealerworker'), fil);
+  // prov/klick/start.ts startar webben. Den nås inte genom dockan.
+  for (const fil of ['prov/klick/start.ts', 'ytor/webb/sida.tsx']) {
+    assert.ok(!plan([fil]).jobb.includes('dealerworker'), fil);
+    for (const dorr of ['borta', 'okand']) assert.ok(medDorr(dorr)([fil]).jobb.includes('dealerworker'), `${dorr}: ${fil}`);
+  }
 });
 
 test('filer, mappar och program som bara står som text räknas', (t) => {
@@ -460,7 +484,9 @@ const GAR_UPP = [
   'tjanster/dealerworker/jobb/latt-bord.ts',
   'tjanster/dealerworker/jobb/startinnehall.ts',
   'tjanster/dealerworker/miljo.ts',
+  'tjanster/dealerworker/prov/avbild.ts',
   'tjanster/dealerworker/prov/miljo.test.ts',
+  'tjanster/dealerworker/prov/tung-docka.ts',
   'tjanster/spelserver/karnsumma.ts',
   'verktyg/avbild.ts',
   'verktyg/repo.ts',

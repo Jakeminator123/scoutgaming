@@ -192,7 +192,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
   // Studions jobb räknar upp sina filer. Att varje fil har ett jobb prövas för sig, nedan.
   const utanStudion = [...perKommando.keys()].filter((grund) => !grund.includes(' prov/klick/startat/studion/'));
   assert.equal(perKommando.size - utanStudion.length, 2);
-  assert.deepEqual(utanStudion.sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
+  assert.deepEqual(utanStudion.sort(), ['node prov/databas/kor.ts', 'node tjanster/dealerworker/prov/avbild.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
@@ -221,6 +221,18 @@ test('jobbet spelserver kör skriptet för avbilden, och skriptets längsta tid 
   assert.doesNotMatch(jobb, /\b(?:docker|apt-get|login|registry)\b/);
   const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
   assert.ok(AVBILDENS_LANGSTA_TID <= (minuter - 1) * 60_000);
+});
+
+test('jobbet dealerworker kör skriptet för avbilden, och skriptets längsta tid är kortare än jobbets tak', () => {
+  const jobb = jobben(CI).find(([namn]) => namn === 'dealerworker')?.[1] ?? assert.fail('Jobbet dealerworker saknas.');
+  const skriptet = 'tjanster/dealerworker/prov/avbild.ts';
+  assert.equal(JOBB['dealerworker'], `node ${skriptet}`);
+  assert.equal(jobb.match(/avbild\.ts/g)?.length, 1);
+  assert.doesNotMatch(jobb, /\b(?:docker|apt-get|login|registry|env)\b/);
+  // Skriptet hör till ett annat paket, så tiden läses ur texten.
+  const tid = Number(/^export const LANGSTA_TID = ([\d_]+);$/m.exec(readFileSync(join(REPOT, skriptet), 'utf8'))?.[1]?.replaceAll('_', ''));
+  const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
+  assert.ok(tid > 0 && tid <= (minuter - 1) * 60_000);
 });
 
 const repot = lasRepot(REPOT);
@@ -374,6 +386,26 @@ test('varje fil i studion startar båda studions klickjobb, varje steg i proven 
   assert.ok(repot.finns.has(handen));
   const { jobb } = valjJobb(repot, [handen]);
   assert.ok(jobb.some((id) => id.startsWith('klick-sidan-')) && !jobb.some((id) => studions.includes(id)), jobb.join());
+});
+
+// Ingen på den egna datorn kör containern. Väljer planen bort jobbet märks en trasig avbild först vid utrullningen.
+test('varje paket i dealerworkerns containerfil ger jobbet som bygger den, och webben gör det inte', () => {
+  const mapp = 'tjanster/dealerworker';
+  const paketen = [...readFileSync(join(REPOT, mapp, 'Dockerfile'), 'utf8').matchAll(/^COPY (\S+) \1$/gm)].map(([, paket = '']) => paket);
+  assert.ok(paketen.length > 10 && paketen.includes(mapp));
+  for (const paket of paketen) {
+    const filer = (repot.filerI.get(paket) ?? []).filter((fil) => !/\.test\.ts$|\/prov\//.test(fil));
+    assert.ok(filer.length > 0, paket);
+    for (const fil of [...filer, `${paket}/ny.ts`]) assert.ok(valjJobb(repot, [fil]).jobb.includes('dealerworker'), fil);
+  }
+  // Skriptet, det som det kör och det som bygget läser.
+  for (const fil of ['Dockerfile', 'Dockerfile.dockerignore', 'prov/avbild.ts', 'prov/filmprov.ts', 'prov/minne.ts', 'prov/tung-docka.ts']) {
+    assert.ok(valjJobb(repot, [`${mapp}/${fil}`]).jobb.includes('dealerworker'), fil);
+  }
+  for (const fil of ['ytor/webb/package.json', 'ytor/studio/package.json', 'visning/scen3d/index.ts', 'grund/planbok/index.ts']) {
+    assert.ok(repot.finns.has(fil), fil);
+    assert.ok(!valjJobb(repot, [fil]).jobb.includes('dealerworker'), fil);
+  }
 });
 
 // Webben står inte här: prov/hand/historiken.test.ts läser dess historik mot en databas, så webben ger databasjobb.
