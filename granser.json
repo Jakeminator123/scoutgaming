@@ -180,7 +180,7 @@
     "studio.table_props": { "agare": "innehall/bord", "lasare": ["innehall/scener"] },
     "studio.backgrounds": { "agare": "innehall/bakgrunder", "lasare": ["innehall/scener"] },
     "studio.scenes": { "agare": "innehall/scener", "lasare": ["grund/publicering"] },
-    "studio.scene_versions": { "agare": "innehall/scener", "lasare": ["grund/publicering"] },
+    "studio.scene_versions": { "agare": "innehall/scener", "lasare": ["grund/publicering", "innehall/dockor"] },
     "studio.jobs": { "agare": "grund/jobb", "lasare": ["innehall/dockor"] },
     "studio.purchases": { "agare": "grund/jobb", "lasare": [] },
     "studio.purchase_limits": { "agare": "grund/jobb", "lasare": [] },

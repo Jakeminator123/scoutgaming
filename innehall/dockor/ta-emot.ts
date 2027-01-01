@@ -1,7 +1,7 @@
 // Gör en mottagen docka färdig: kontrollen, tvätten av namn, måtten och de två lätta filerna. Bara för servern. Filer in, filer
 // ut: här läses och skrivs inget annat.
 import { createHash } from 'node:crypto';
-import { type Bakrad, medDokument, skapaBakare } from '@scout/innehall-rigg/baka';
+import { type Bakare, type Bakrad, medDokument, skapaBakare } from '@scout/innehall-rigg/baka';
 import { forScen, loadFigure } from '@scout/innehall-rigg/figur';
 import { HANDPROFILER, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
@@ -208,13 +208,19 @@ function tvatta(fil: Uint8Array, personensNamn: string, namnen: readonly string[
 
 // Måtten och de lätta filerna ---------------------------------------------------------------------------------------------
 
-/** Bakningens rad. Kastar när figurmodellen inte kan ställa dockan. */
-async function raknaRad(fil: Uint8Array, namn: Handprofil): Promise<Bakrad> {
+/**
+ * Det som bakar rörelser för dockan. Mottagningen tar bara måtten ur den, och jobbet baka-rorelser gör filerna. Kastar när
+ * figurmodellen inte kan ställa dockan.
+ */
+export async function skapaDockbakare(fil: Uint8Array, handprofil: { namn: string; version: number }): Promise<Bakare> {
   // Figurmodellen väljer själv dockans längd: den som filen anger, annars filens egen.
   const { autoCm } = (await loadFigure(forScen(fil, true), { person: true })).about;
   const avtryck = createHash('sha256').update(fil).digest('hex');
-  return (await skapaBakare({ fil, avtryck, lage: 'person', langdCm: Number(autoCm), handprofil: { namn, version: HANDPROFILER.version } })).rad;
+  return skapaBakare({ fil, avtryck, lage: 'person', langdCm: Number(autoCm), handprofil });
 }
+
+/** Bakningens rad. */
+const raknaRad = async (fil: Uint8Array, namn: Handprofil): Promise<Bakrad> => (await skapaDockbakare(fil, { namn, version: HANDPROFILER.version })).rad;
 
 /**
  * De två lätta filerna, för dator och telefon. Är bilderna redan små nog för telefonen är de samma fil. Ett nej om gränserna
