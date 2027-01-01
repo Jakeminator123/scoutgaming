@@ -10,13 +10,16 @@ const ARVT = Object.fromEntries([
   'WEBB_DATABAS_URL', 'STUDIO_DATABAS_URL', 'STUDIO_ADRESS', 'SCOUT_MIGRATOR_ADRESS', 'PUBLIK_ADRESS', 'VERCEL',
   'VERCEL_PROJECT_PRODUCTION_URL', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_OPTIONS', 'NODE_ENV',
   'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER', 'DOCKFILER', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA',
-  'FILVARD', 'FILVAG',
+  'FILVARD', 'FILVAG', 'MEJL_NYCKEL', 'MEJL_AVSANDARE',
 ].map((namn) => [namn, '1']));
 const DATORNS = { Path: 'program', SystemRoot: 'windows', TEMP: 'datorns' };
 const VAL = { adress: 'http://localhost:4440', databas: 'databasens adress', cafil: 'ca.crt' };
 const STUDIONS = { ...VAL, cafil: 'egen mapp/ca.crt', nyckel: 'n'.repeat(43) };
 const EGET = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
-const TOMMA = { INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', FILVARD: '', FILVAG: '', VERCEL: '' };
+const TOMMA = {
+  INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', FILVARD: '', FILVAG: '', VERCEL: '',
+  MEJL_NYCKEL: '', MEJL_AVSANDARE: '',
+};
 
 test('webben ärver bara det som behövs för att starta en process', () => {
   const vantad = {
@@ -32,7 +35,7 @@ test('med spelservern får webben de fyra värdena som den och kanalen har', () 
   assert.deepEqual([INGRESS_LAGE, PUBLIK_ADRESS, SPELSERVER_ADRESS, INGRESS_HEMLIGHET], ['lokalt', VAL.adress, koppling.spelserver, koppling.hemlighet]);
 });
 
-test('bygget och starten har de sju inställningarna som tom text, så att en lokal miljöfil inte fyller i dem', () => {
+test('bygget och starten har de nio inställningarna som tom text, så att en lokal miljöfil varken fyller i dem eller skickar mejl', () => {
   assert.deepEqual(webbmiljo(undefined, ARVT), { ...EGET, ...TOMMA });
   // Starten vet själv var filerna ligger.
   for (const [namn, varde] of Object.entries({ ...TOMMA, FILVAG: PUBLIKT })) assert.equal(webbmiljo(VAL, {})[namn], varde, namn);

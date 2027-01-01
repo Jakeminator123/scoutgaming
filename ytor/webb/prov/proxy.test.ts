@@ -7,6 +7,7 @@ import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.j
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
 import { config, proxy } from '../proxy.ts';
+import { LANKVAG } from '../sidor.ts';
 
 const PUBLIK = 'https://webb.example.test';
 const SPEL = 'https://spel.example.test';
@@ -338,7 +339,8 @@ test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop'
 
 test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i proxyn', async () => {
   const [alla, ...fler] = (await konfiguration('phase-development-server').headers?.()) ?? [];
-  assert.equal(fler.length, 0);
+  // Sidans adress bär koden ur mejlet. Den sista raden gäller, så den egna står efter den allmänna.
+  assert.deepEqual(fler, [{ source: LANKVAG, headers: [{ key: 'Referrer-Policy', value: 'strict-origin' }] }]);
   assert.equal(alla?.source, '/:path*');
   assert.deepEqual(
     alla.headers.map(({ key }) => key),

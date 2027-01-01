@@ -22,3 +22,15 @@ export function lasUtloggning(ra: unknown): { yta: Yta } | null {
   const yta = YTOR.find((en) => en === vald);
   return yta ? { yta } : null;
 }
+
+/** Bara namnet. Vem som frågar och vilken yta det gäller får aldrig komma ur kroppen. */
+export function lasLankbegaran(ra: unknown): { namn: string } | null {
+  const namn = falt(ra, ['namn'])?.namn;
+  return typeof namn === 'string' ? { namn } : null;
+}
+
+/** nyckel är koden ur länken. Upprepningen stannar på sidan. */
+export function lasLosenordsval(ra: unknown): { nyckel: string; losenord: string } | null {
+  const { nyckel, losenord } = falt(ra, ['nyckel', 'losenord']) ?? {};
+  return typeof nyckel === 'string' && typeof losenord === 'string' ? { nyckel, losenord } : null;
+}

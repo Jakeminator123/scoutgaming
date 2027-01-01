@@ -10,6 +10,7 @@ import { laggInStartinnehallet } from './demo/startinnehall.ts';
 import { AVBRUTET, DEMOSPELARE, Demostopp, laggUtDemot } from './demo/utlaggning.ts';
 import { type Demoval, lasDemoval } from './demo/val.ts';
 import { besked, startaAllt } from './start.ts';
+import { brevtext, type LokaltBrev } from './startprogram/brevladan.ts';
 import { medPool } from './startprogram/konton.ts';
 import type { Startat } from './startprogram/typer.ts';
 
@@ -31,7 +32,9 @@ type Under = {
 /** Startar allt, lägger ut spelen och står kvar till Ctrl+C. Allt stängs, också efter ett fel. */
 async function paEgnaDatorn({ bygg, port }: Extract<Demoval, { mal: 'egen' }>, { fraga, rad, avbryt, avbrutet }: Under): Promise<void> {
   rad(bygg ? 'Bygger sidorna och startar allt på den egna datorn. Det tar någon minut …' : 'Startar allt på den egna datorn …');
-  const { slut, stang, ...igang } = await startaAllt({ bygg, port, avbryt }).catch(medEgenMening);
+  // Utskriften säger att länken till ett nytt lösenord hamnar här.
+  const visaBrev = (brev: LokaltBrev): void => rad(brevtext(brev));
+  const { slut, stang, ...igang } = await startaAllt({ bygg, port, avbryt, visaBrev }).catch(medEgenMening);
   const dog = slut.then(() => stoppa('Något av det som startades har avslutats. Allt stängs.'));
   try {
     await Promise.race([fyll(igang, { fraga, rad, avbryt }), dog, avbrutet.then(() => stoppa(AVBRUTET))]);
