@@ -14,7 +14,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { utsnitt, type Ytmatt } from './platser.ts';
-import { type Niva, type Rityta, webb } from './typer.ts';
+import { type Narbild, type Niva, type Rityta, webb } from './typer.ts';
 
 /** `skugga` är skuggbildens sida i punkter, och `tathet` högsta antalet bildpunkter per CSS-punkt. */
 export const NIVAER: Readonly<Record<Niva, { readonly skugga: number; readonly tathet: number }>> = {
@@ -45,6 +45,8 @@ export type Grund = {
   nySkugga(): void;
   /** Ritar en bild och räknar den, skuggan medräknad. Noll medan ytan inte syns. */
   ritning(): { readonly trianglar: number; readonly ritanrop: number };
+  /** Som i dörren: flera rutor med egna kameror i stället för bordets, och null ger den tillbaka. Ritar genast. */
+  narbilder(las: (() => readonly Narbild[]) | null): void;
   minne(): number;
   stang(): void;
 };
@@ -62,6 +64,34 @@ function startaRitare(yta: Rityta): WebGLRenderer {
   } catch (fel) {
     throw new Error('Webbläsaren kan inte visa 3D. Prova en annan webbläsare.', { cause: fel });
   }
+}
+
+/**
+ * Ritar samma scen i varje ruta och lämnar resten av ytan genomskinlig. Ritarens inställningar är efteråt som de var, så att nästa
+ * bild kan vara bordets.
+ */
+function ritaRutor(ritare: WebGLRenderer, scen: Scene, kamera: PerspectiveCamera, yta: Ytmatt, bilder: readonly Narbild[]): void {
+  const tackning = ritare.getClearAlpha();
+  ritare.setClearAlpha(0);
+  ritare.clear();
+  ritare.setClearAlpha(tackning);
+  // Utan gränsen hade varje ruta tömt hela ytan.
+  ritare.setScissorTest(true);
+  for (const { ruta, fran, mot, synfalt } of bilder) {
+    if (!(ruta.bredd > 0 && ruta.hojd > 0)) continue;
+    // three räknar höjden från ytans nederkant.
+    const plats = [ruta.x, yta.hojd - ruta.y - ruta.hojd, ruta.bredd, ruta.hojd] as const;
+    ritare.setViewport(...plats);
+    ritare.setScissor(...plats);
+    kamera.position.set(...fran);
+    kamera.lookAt(...mot);
+    kamera.fov = synfalt;
+    kamera.aspect = ruta.bredd / ruta.hojd;
+    kamera.updateProjectionMatrix();
+    ritare.render(scen, kamera);
+  }
+  ritare.setScissorTest(false);
+  ritare.setViewport(0, 0, yta.bredd, yta.hojd);
 }
 
 /** `vidStorlek` körs efter varje ny storlek på ytan, när bilden är ritad. */
@@ -86,6 +116,8 @@ export function skapaGrund(val: {
 
   const scen = new Scene();
   const kamera = new PerspectiveCamera(30, 1, 0.1, 30);
+  const narkamera = kamera.clone();
+  let lasNarbilder: (() => readonly Narbild[]) | null = null;
   // three håller annars ett eget material för skuggan, och det går inte att lämna tillbaka.
   const skuggmaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   let satt = { bredd: 0, hojd: 0, tathet: 0 };
@@ -110,7 +142,10 @@ export function skapaGrund(val: {
     const nu = matt();
     if (slut || !nu) return;
     const nya = nyaMatt(nu);
-    if (alltid || nya) ritare.render(scen, kamera);
+    if (alltid || nya) {
+      if (lasNarbilder) ritaRutor(ritare, scen, narkamera, nu, lasNarbilder());
+      else ritare.render(scen, kamera);
+    }
     if (nya) val.vidStorlek();
   };
   const vidMatt = (): void => ritaOm(false);
@@ -146,6 +181,10 @@ export function skapaGrund(val: {
       ritaOm(true);
       info.autoReset = true;
       return { trianglar: info.render.triangles, ritanrop: info.render.calls };
+    },
+    narbilder(las) {
+      lasNarbilder = las;
+      ritaOm(true);
     },
     minne: () => ritare.info.memory.geometries + ritare.info.memory.textures + (ritare.info.programs?.length ?? 0),
     stang() {

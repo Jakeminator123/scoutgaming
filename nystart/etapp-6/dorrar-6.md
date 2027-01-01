@@ -168,14 +168,14 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 1 | De tolv beställningarna | Läget står per rad i tabellen ovan. Nummer 1 och 12 tas av 6.1-F3, och nummer 2 fanns redan |
 | 2 | En femte funktion med ägarens rätt, *äldre spelversioner i bruk* (6.2-F1) | Ja. Studion får köra den, och svaret är bara spel och version |
 | 3 | Omfånget | 79 PR:er, 2,8 gånger målbildens tal. De fyra stoppen i avsnitt 5 gäller. Det B saknar byggs direkt efter B och stryks bara av ägaren |
-| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna 1 januari, alla på `main`: `001` till `003`, `010`, `011`, `030` till `033`, `040` och `060` till `068`. Utdelade: `069` till *tagningar* (6.5-F3, byggs), `070` till *dockbyggen* (6.7-F2, startas när `069` är inne) och `071` till 6.1-1, om den behöver en fil |
+| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna 1 januari, alla på `main`: `001` till `003`, `010`, `011`, `030` till `033`, `040` och `060` till `072`. Nästa lediga är `073`, utdelad till dörrarna för 6.1-5 |
 | 5 | Två nya låsklasser, en person och en dealer | Ja. Klass 1 till 9 är upptagna, och numren delas ut vid merge, som för databasfilerna |
 | 6 | Bolagens spelnamn när en person raderas helt | Raderingen byter namn och adress på alla spel som visar eller har visat personen, hos alla bolag och utan kryssruta. Avgjort 31 december (databasfil `068`) |
 | 7 | Bolagets bord byts till scenens när en ny film kräver en annan form | Godkänt, eftersom bolaget ser det och valet sparas (nummer 12, i 6.1-F3) |
 | 8 | Ändringar i `ci.yml` och `ci.test.ts` i fyra PR:er: 6.1-F5, 6.5-F1, 6.1-F4 och 6.7-F4 | Ja, en PR i taget |
 | 9 | Nya rättigheter i databasen (6.3-F1) | Ja, med två granskare |
 | 10 | Livslängden på publika filer för en dealer med person | En timme. Talet skrivs i samtyckets text. Det är inte mätt |
-| 11 | Grinden: dealerworkern i molnet, 25 till 85 USD i månaden (skattat) | 6.3-2 är inne, och ägaren är tillfrågad men har inte svarat. Inget i molnet skapas utan hans ja |
+| 11 | Grinden: dealerworkern i molnet, 25 till 85 USD i månaden (skattat) | Ägaren sa ja 1 januari, och dealerworkern körs i molnet sedan samma dag. 6.3-2 är inne. Grinden är fortfarande stängd: den öppnas först när en påhittad person har raderats där |
 | 12 | Hand 3 och 4 (fråga 13 i [målbildens](../MALBILD.md) avsnitt 14) | Målbildens förval gäller tills ägaren svarar: dealern står kvar och visningen gör resten |
 | 13 | Handmått ur två filmade förlagor | Ägarens fråga. Förval: de används, och byts utan ny kod om svaret är nej |
 | 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 (#1391) och 6.8-1 (#1412) gick först och är inne |
@@ -185,7 +185,7 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 18 | Två granskare på 6.1-F3 | Ja. Den bär en databasfil och bolagets val |
 | 19 | `lasSpelnamn` | Inte byggd i etapp 4 steg 5. Vad beviset tillåter för en spelare, ett bolag och Scout avgörs av ledaren före 5.3 PR 4 |
 | 20 | 5.1 PR 5a, skattad över riktmärket 1 500 rader | Avgörs när leveransen planeras. Delas den går de fyra beställda delarna in först, och etapp 5 räknas då som en PR till: 68 i stället för 67 |
-| 21 | Containern och minnesprovet (6.4-F4) | Är inte med i köns led (6.4-F1 till F3), eftersom datorn som bygger saknar ett containerprogram. Avgörs senare: ett eget jobb i CI, eller ett containerprogram hos ägaren. 6.4-F4 hör till stopp B, och grinden och 6.7-F3 väntar på den, så frågan ska vara avgjord före dem. 79 PR:er står kvar |
+| 21 | Containern och minnesprovet (6.4-F4) | Är inte med i köns led (6.4-F1 till F3), eftersom datorn som bygger saknar ett containerprogram. **Avgjort 1 januari:** ett eget jobb i CI, `dealerworker`, bygger och provar containern. 6.4-F4 är inne (#1547). 79 PR:er står kvar |
 
 ---
 
@@ -276,7 +276,7 @@ Alla rader är införda i planerna.
 | 4 | *ankarbilder*, `065` | 6.8-F1 (inne) | `film_anchor_images` | 1, 2 |
 | 5 | *justerad*, `063` | 6.6-F1 (inne) | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
 | 6 | *bolagets bord*, `033` | 6.1-F3 (inne) | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
-| 7 | *tagningar*, `069` | 6.5-F3 (byggs) | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
+| 7 | *tagningar*, `069` | 6.5-F3 (inne) | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
 | 8 | *dockbyggen*, `070` | 6.7-F2 | `doll_builds`, `doll_build_files` | 2 |
 
 - **3, 4, 7 och 8 är oberoende av varandra**, men alla skriver om `erase_person` eller vyn. Den som går in sist tar med de andras tabeller och får högst nummer. Ordningen ovan är vågornas. Byts den byts numren med.
@@ -348,11 +348,11 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 
 | Våg | Öppnas av | Vad som går samtidigt |
 |---:|---|---|
-| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 och 6.7-0 först, båda inne** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3. 6.4-F4 väntar på avgörande 21. Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1 (inne). Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 (inne) |
+| **0** | **Inget. Får börja nu** (avgörande 14) | **Syns: 6.8-1 och 6.7-0 först, båda inne** (*ägarens första titt*). Kön: 6.4-F1 → F2 → F3. 6.4-F4 är inne (avgörande 21). Personen: 6.3-F2, och 6.3-F1 → F3 efter 6.4-F1 (F3 väntar också på 6.4-F2). Fristående: 6.1-F1, 6.1-F2, 6.5-F1, 6.7-F1 (inne). Sedan 6.2-F1, 6.3-F4, 6.4-F5, 6.8-F1, 6.8-F2 (inne) |
 | 1 | 5.1 F15a, som är inne, så 6.6-F1 och F3 kan också börja. 6.6-F2 väntar på 5.1 PR 2 | 6.6-F1 → F3 · 6.6-F2 |
 | 2 | Etapp 4 steg 5, som är inne: 6.1-F3 och 6.2-F3 väntar bara på våg 0. Resten: 5.0 PR 4, 5.1 PR 3b, 5.3 PR 1. 5.1 PR 3a är inne | 6.1-F5 → 6.1-1 → 6.7-8 · 6.1-F3 → 6.2-F3 · 6.3-1 → 6.3-2 (efter 6.2-F3) · 6.3-F5 |
 | 3 | 5.1 PR 4b och 5a, 5.3 PR 3a, hela etapp 4 steg 6. 5.1 F15 är inne | **6.1-2 (stopp A)** → 6.1-3, 6.1-4 · 6.2-F2 · 6.3-5 (inne) · 6.5-F2 → F3, 6.5-F4, 6.5-F5 · 6.7-F2 · 6.8-3 (inne) |
-| – | ***Grinden:*** ägarens ja till dealerworkern i molnet, och en påhittad person raderad där. 6.3-2 är inne, och han är tillfrågad men har inte svarat | Den neutrala dockan får gå före, för den har ingen person. **Servern nekar varje fil om en verklig person tills grinden är öppnad** (6.3-F5), så ingen merge kan öppna den av misstag. Den gäller 6.3-3 och 6.5-1 |
+| – | ***Grinden:*** ägarens ja till dealerworkern i molnet, som kom 1 januari, och en påhittad person raderad där, som är kvar. 6.3-2 är inne, och tjänsten körs | Den neutrala dockan får gå före, för den har ingen person. **Servern nekar varje fil om en verklig person tills grinden är öppnad** (6.3-F5), så ingen merge kan öppna den av misstag. Den gäller 6.3-3 och 6.5-1 |
 | 4 | Grinden. 5.1 F11, F16, PR 5d och PR 7 | 6.3-3 → 6.3-4, 6.4-1 och 6.7-10 · 6.2-1 (*ägarens andra titt*) → 6.2-2, 6.2-3, 6.2-4 → 6.2-5 · 6.5-1 → 6.5-2 · 6.1-5 · **6.1-F4 (stopp B)** |
 | 5 | 5.1 PR 5e, 6b och 8. Byggkedjan i games står still | **6.4-2 → 6.4-4 först**, och 6.4-3, 6.4-5 · 6.5-3 → 6.5-4 → 6.5-5, och 6.5-6 · 6.6-1 → 6.6-2 → 6.6-3 · 6.7-F3 → F4 → F5 → F6 → 6.7-1 → 6.7-2 → 6.7-3, och 6.7-4 → 6.7-5 · 6.7-9 **(stopp C)** |
 | 6 | Ägarens ja per köp, med skattad kostnad | 6.7-F7 → 6.7-6 → 6.7-7 · 6.8-2 → 6.8-4 **(stopp D)** |
@@ -362,7 +362,7 @@ B är alltså ett stopp att stå på, inte etappens mål: målbildens *från und
 | PR | Mot vad den byggs och provas |
 |---|---|
 | 6.4-F1, F2, F3, F5 och 6.3-F1, F2, F3, F4 | Provdatabasen, den lokala filklienten och en påhittad leverantör. Allt utom `grund/jobb` finns på `main` (läst) |
-| 6.4-F4 | En container. Inget skapas i molnet. Datorn saknar ett containerprogram, så var den provas avgörs senare (avgörande 21) |
+| 6.4-F4 | En container. Inget skapas i molnet. Datorn saknar ett containerprogram, så den provas av jobbet `dealerworker` i CI (avgörande 21). Inne (#1547) |
 | 6.1-F1, 6.1-F2 | `grund/konton` och `grund/bolag` på `main`. Etapp 4 steg 5 är inne. Skriver en annan öppen PR också i `granser.json` tar den som går in sist med båda |
 | 6.2-F1, 6.8-F1 | Tabellerna i databasfil `060`, som är inne. Funktionen i 6.2-F1 läser bord och rundor, så den provas om när bordets rad ur etapp 4 steg 6 är inne |
 | 6.5-F1 | En ritad film |

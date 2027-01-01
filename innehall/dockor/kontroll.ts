@@ -1,9 +1,10 @@
 // Prövar en dealer och en färdig docka som kommer utifrån. Ren kod, så att fliken och servern svarar likadant.
 import { type Falt, provaPost, text } from '@scout/innehall-bord/kontroll';
 import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
-import { HANDPROFILER as HANDMATT, MIMIK } from '@scout/innehall-rigg/format';
+import type { Stallning } from '@scout/innehall-rigg/bakfil';
+import { HANDPROFILER as HANDMATT, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraHud, kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
-import { type Dealer, type Dockprov, type Handprofil, HANDPROFILER } from './format.ts';
+import { type Dealer, type Dockprov, type Egenbrist, type Egenprov, type Filmatt, type Handprofil, HANDPROFILER, type Oppningsskal } from './format.ts';
 
 /** Namnet är märket på en raderad dealer. En levande med samma namn hade räknats som raderad så fort den togs ur listan. */
 const arRaderadesNamn = (v: unknown): boolean => renatNamn(v)?.toLowerCase() === RADERAD_DEALER.toLowerCase();
@@ -251,5 +252,289 @@ export function provaDockfil(fil: Uint8Array): Dockprov {
     };
   } catch {
     return { lage: 'nekad', brist: 'ror-sig-inte' };
+  }
+}
+
+// Egen docka i fliken -----------------------------------------------------------------------------------------------------
+
+/** Som filen kan se ut innan riggen har godkänt den: vad som helst får saknas. */
+type Fritt = Partial<Omit<Dokument, 'accessors' | 'images' | 'nodes' | 'meshes'>> & {
+  accessors?: {
+    type: string; componentType: number; count: number; bufferView?: number; byteOffset?: number;
+    sparse?: { count: number; indices: { bufferView: number; byteOffset?: number; componentType: number }; values: { bufferView: number; byteOffset?: number } };
+  }[];
+  images?: { uri?: string; bufferView?: number }[];
+  nodes?: (Nod & { extras?: { name?: unknown }; extensions?: { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } } })[];
+  meshes?: { primitives: (Yta & { indices?: number; mode?: number })[]; extras?: { targetNames?: string[] } }[];
+  scene?: number;
+  scenes?: unknown[];
+  animations?: { channels: { sampler: number; target: { node?: number } }[]; samplers: { input: number }[] }[];
+};
+
+/** Så många tal har en post i en lista. */
+const POSTER: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+/** En större bild tar över 256 MB uppackad, hur liten den än är i filen. */
+const STORSTA_BILDSIDA = 8192;
+/** En liten fil kan rita samma yta hur många gånger som helst. Den tyngsta källan har omkring en tiondel av det här. */
+const FLEST_TRIANGLAR = 10_000_000;
+/** Samma prefix som riggen stryker. Den gör det bara när skelettet är helt, och här ska också ett halvt gå att läsa. */
+const utanPrefix = (namn = ''): string => namn.replace(/^mixamorig\d*[:_]?/i, '');
+
+const dokumentet = (fil: Uint8Array): Fritt =>
+  JSON.parse(new TextDecoder().decode(fil.subarray(20, 20 + new DataView(fil.buffer, fil.byteOffset, fil.byteLength).getUint32(12, true)))) as Fritt;
+
+/** Varför `provaDockfil` säger att filen är oläslig. */
+function skalet(fil: Uint8Array): Oppningsskal {
+  if (dockfilForStor(fil.byteLength)) return 'trasig';
+  try {
+    const { buffers = [], images = [], extensionsRequired } = dokumentet(fil);
+    if ([...buffers, ...images].some(({ uri }) => typeof uri === 'string' && !/^data:/i.test(uri))) return 'annan-adress';
+    if (extensionsRequired?.some((namn) => PACKAD.has(namn))) return 'packad';
+  } catch {
+    // Går dokumentet inte att läsa är filen trasig.
+  }
+  return 'trasig';
+}
+
+/** Ryms varje lista i filen? En lista utan plats i filen är nollor, och de tar minne först när den läses. */
+function listornaRyms({ accessors = [], bufferViews = [] }: Fritt): boolean {
+  const bytes = (slag: number): number => (slag === 5125 ? 4 : (LASARE[slag]?.[1] ?? NaN));
+  const ryms = (nr: number, start: number, antal: number, post: number, steg: number): boolean =>
+    [start, antal, post, steg].every((tal) => Number.isSafeInteger(tal) && tal >= 0) && steg >= post &&
+    start + (antal - 1) * steg + post <= (bufferViews[nr]?.byteLength ?? NaN);
+  let utanfor = 0;
+  return accessors.every(({ type, componentType, count, bufferView, byteOffset = 0, sparse }) => {
+    const post = POSTER[type]! * bytes(componentType);
+    if (sparse) {
+      const { indices, values } = sparse;
+      const nummer = bytes(indices.componentType);
+      if (!(sparse.count <= count) || !ryms(indices.bufferView, indices.byteOffset ?? 0, sparse.count, nummer, nummer)) return false;
+      if (!ryms(values.bufferView, values.byteOffset ?? 0, sparse.count, post, post)) return false;
+    }
+    if (sparse || bufferView === undefined) utanfor += count * post;
+    if (!(utanfor <= STORSTA_DOCKFIL)) return false;
+    return bufferView === undefined ? Number.isSafeInteger(count) && count >= 0 : ryms(bufferView, byteOffset, count, post, bufferViews[bufferView]?.byteStride || post);
+  });
+}
+
+/** Är noderna träd? En nod som är sin egen förälder får läsaren av 3D-filer att vänta för alltid. */
+function utanRing(noder: NonNullable<Fritt['nodes']>): boolean {
+  const over = noder.map(() => 0);
+  for (const { children = [] } of noder) for (const barn of children) over[barn]! += 1;
+  const klara = noder.flatMap((_, nr) => (over[nr] === 0 ? [nr] : []));
+  // Listan växer medan den gås igenom. Noderna i en ring kommer aldrig med.
+  for (const nr of klara) for (const barn of noder[nr]!.children ?? []) if ((over[barn]! -= 1) === 0) klara.push(barn);
+  return klara.length === noder.length;
+}
+
+/** Är någon PNG i filen för stor att packa upp? Måtten står först i bilden. */
+function forStorBild({ images = [], bufferViews = [] }: Fritt, bin: DataView): boolean {
+  return images.some(({ bufferView }) => {
+    const { byteOffset = 0, byteLength } = bufferViews[bufferView!]!;
+    if (byteLength < 24 || bin.getUint32(byteOffset) !== 0x89504e47) return false;
+    return Math.max(bin.getUint32(byteOffset + 16), bin.getUint32(byteOffset + 20)) > STORSTA_BILDSIDA;
+  });
+}
+
+function raknaTrianglar({ accessors = [], meshes = [], nodes = [] }: Fritt): number {
+  return nodes.reduce((summa, { mesh, extensions }) => {
+    if (mesh === undefined) return summa;
+    const [kopior] = Object.values(extensions?.EXT_mesh_gpu_instancing?.attributes ?? {});
+    const ytans = meshes[mesh]!.primitives.map(({ indices, attributes, mode = 4 }) => {
+      const horn = accessors[indices ?? attributes.POSITION!]!.count;
+      return mode === 4 ? Math.floor(horn / 3) : mode > 4 ? Math.max(0, horn - 2) : 0;
+    });
+    return summa + ytans.reduce((a, b) => a + b, 0) * (kopior === undefined ? 1 : accessors[kopior]!.count);
+  }, 0);
+}
+
+/** Rörelserna som ändrar något över tid. En fil kan bära en ställning som en rörelse med en enda ruta, och den räknas inte. */
+const raknaRorelser = ({ accessors = [], animations = [] }: Fritt): number =>
+  animations.filter(({ channels, samplers }) =>
+    channels.some(({ sampler, target }) => target.node !== undefined && accessors[samplers[sampler]!.input]!.count > 1)).length;
+
+const DELENS_LEDER: readonly (readonly [Egenbrist, RegExp])[] = [
+  ['overkropp', /^(?:Hips|Spine|Head)$/], ['armar', /Arm$/], ['hander', /Hand/], ['ben', /(?:Leg|Foot)$/],
+];
+
+/** Det som saknas i en fil vars skelett eller hud inte duger, i den ordning som `Egenbrist` står. Aldrig tom. */
+function delarSomSaknas(dok: Fritt, fil: Uint8Array): Egenbrist[] {
+  const { meshes = [], skins = [] } = dok;
+  const nodes = (dok.nodes ?? []).map((nod) => ({ ...nod, name: utanPrefix(nod.name) }));
+  const ogonMun: Egenbrist[] = harOgonOchMun({ ...dok, nodes, meshes, skins } as Dokument) ? [] : ['ogon-mun'];
+  const ytor = nodes.filter(({ mesh }) => mesh !== undefined);
+  const anvanda = new Set(ytor.flatMap(({ skin }) => (skin === undefined ? [] : [skin])));
+  const skelett = skins.filter((_, nr) => anvanda.size === 0 || anvanda.has(nr)).map(({ joints }) => new Set(joints.map((nr) => nodes[nr]?.name)));
+  if (!skelett.some(({ size }) => size > 0)) return ['skelett', ...ogonMun];
+
+  const saknas = LEDLISTA.leder.filter((namn) => skelett.some((leder) => !leder.has(namn)));
+  const utanHals = skelett.some((leder) => !LEDLISTA.hals.some((namn) => leder.has(namn)));
+  const delar = DELENS_LEDER.flatMap(([del, ledens]) => ((del === 'overkropp' && utanHals) || saknas.some((namn) => ledens.test(namn)) ? [del] : []));
+  const harHud = ({ mesh, skin }: Nod): boolean =>
+    skin !== undefined && meshes[mesh!]!.primitives.every(({ attributes }) => attributes.WEIGHTS_0 !== undefined && attributes.JOINTS_0 !== undefined);
+  if (!ytor.every(harHud)) delar.push('hud');
+  return [...(delar.length > 0 ? delar : [felet(fil)]), ...ogonMun];
+}
+
+/** Alla leder och all hud finns, och ändå nekar riggen filen. */
+function felet(fil: Uint8Array): Egenbrist {
+  let dok: Dokument;
+  try {
+    dok = kontrolleraLeder(fil).doc as unknown as Dokument;
+  } catch {
+    return 'skelett';
+  }
+  try {
+    kontrolleraHud(fil);
+    const { hojd } = mat(dok, talens(fil));
+    return hojd > 0 && hojd <= HOGSTA_M ? 'skelett' : 'hojd';
+  } catch {
+    // Huden saknar rätta vikter, eller går inte att mäta.
+    return 'hud';
+  }
+}
+
+/**
+ * Prövar en docka som bara ska visas i fliken, och kastar aldrig. Beskedet följer `provaDockfil`, så att samma fil inte kan få ja
+ * här och nej i steg 2. Sedan prövas att filen går att rita utan att sidan stannar: det gör inte servern, som har en egen tid.
+ */
+export function provaEgenDocka(fil: Uint8Array): Egenprov {
+  const svar = provaDockfil(fil);
+  if (svar.lage === 'nekad' && svar.brist === 'olaslig') return { besked: 'oppnas-inte', skal: skalet(fil) };
+  try {
+    const dok = dokumentet(fil);
+    const { nodes = [], skins = [], meshes = [], scene = 0, scenes = [] } = dok;
+    const gar = listornaRyms(dok) && utanRing(nodes) && !forStorBild(dok, talens(fil)) && scenes[scene] !== undefined;
+    const trianglar = gar ? raknaTrianglar(dok) : Infinity;
+    const syns = nodes.some(({ mesh }) => mesh !== undefined && meshes[mesh]!.primitives.length > 0);
+    if (!syns || !(trianglar <= FLEST_TRIANGLAR)) return { besked: 'oppnas-inte', skal: 'trasig' };
+
+    const rorelser = raknaRorelser(dok);
+    const matt: Filmatt = { byte: fil.byteLength, trianglar, leder: new Set(skins.flatMap(({ joints }) => joints)).size, rorelser };
+    const saknas: readonly Egenbrist[] = svar.lage === 'mottagen' ? svar.brister : delarSomSaknas(dok, fil);
+    if (saknas.length === 0) return { besked: 'delar', saknas, matt };
+    if (saknas.includes('handstorlek')) return { besked: 'handprofil', saknas, matt };
+    return { besked: rorelser > 0 ? 'ror-sig' : 'star', saknas, matt };
+  } catch {
+    return { besked: 'oppnas-inte', skal: 'trasig' };
+  }
+}
+
+/** Så mycket får en led peka åt ett annat håll än i standardens skelett, och så mycket längre eller kortare får den vara. */
+const PASSAR = { grader: 15, kortast: 0.75, langst: 1.33 };
+/** Leder som sitter på samma punkt har inget håll att jämföra. I meter. */
+const SAMMA_PUNKT = 0.001;
+/** Leder vars hud ligger längs vägen till nästa led. Runt de andra, som höften och tummens rot, ligger den åt flera håll. */
+const MED_HUD_LANGS = /^(?:Spine|Head|(?:Left|Right)(?:Shoulder|Arm|UpLeg|Leg|Foot|Hand|HandThumb2|Hand(?:Index|Middle|Ring|Pinky)[12]))$/;
+/**
+ * Så långt åt sidan får huden ligga. På standarddockan och dockor ur samma skelett är det högst 28 grader, och ett skelett med andra
+ * axlar skiljer oftast 90 eller 180. Närmare leden än `kortast`, som del av vägen till nästa led, har huden inget håll.
+ */
+const HUDEN = { grader: 45, kortast: 0.25 };
+
+/** Ledens namn som scenen hittar den: ett namn bland de extra uppgifterna går före ledens eget. */
+const scennamn = ({ name, extras }: NonNullable<Fritt['nodes']>[number]): unknown => extras?.name ?? utanPrefix(name);
+
+/**
+ * Ligger huden åt samma håll från leden som nästa led i vilan? Scenen skriver över ledernas vridningar men aldrig bindmatriserna.
+ * Därför avgör hudens plats i ledens eget rum om den följer med, och filens vridning i noden säger inget. Vilans vridning är en
+ * ställning och inte standardens bindrotation, så den går inte att jämföra med.
+ */
+function hudenLangsLederna(fil: Uint8Array, dok: Dokument, vila: Stallning): boolean {
+  const { nodes, skins, meshes } = dok;
+  const bin = talens(fil);
+  /** Per led: punkterna i ledens rum gånger sina vikter, och vikterna, hoplagda. */
+  const hud = new Map<number, number[]>();
+  const sedda = new Set<string>();
+  for (const { mesh, skin } of nodes) {
+    if (mesh === undefined || skin === undefined) continue;
+    const { joints, inverseBindMatrices } = skins[skin]!;
+    const summor = joints.map(() => [0, 0, 0, 0]);
+    for (const { attributes: { POSITION, JOINTS_0, WEIGHTS_0 } } of meshes[mesh]!.primitives) {
+      // En fil kan rita samma yta tusentals gånger, och den säger samma sak varje gång.
+      const ytan = [skin, POSITION, JOINTS_0, WEIGHTS_0].join();
+      if (sedda.has(ytan)) continue;
+      sedda.add(ytan);
+      const [platser, nummer, vikter] = [lista(dok, bin, POSITION!, 3), lista(dok, bin, JOINTS_0!, 4), lista(dok, bin, WEIGHTS_0!, 4)];
+      for (let i = 0; i < platser.antal; i++) {
+        for (let k = 0; k < 4; k++) {
+          const vikt = vikter.tal(i, k);
+          if (vikt === 0) continue;
+          const summa = summor[nummer.tal(i, k)]!;
+          for (let del = 0; del < 3; del++) summa[del]! += vikt * platser.tal(i, del);
+          summa[3]! += vikt;
+        }
+      }
+    }
+    const grund = inverseBindMatrices === undefined ? null : lista(dok, bin, inverseBindMatrices, 16);
+    joints.forEach((nod, led) => {
+      const iLeden = grund ? [0, 1, 2, 3].map((rad) => summor[led]!.reduce((a, tal, k) => a + grund.tal(led, k * 4 + rad) * tal, 0)) : summor[led]!;
+      hud.set(nod, iLeden.map((tal, k) => tal + (hud.get(nod)?.[k] ?? 0)));
+    });
+  }
+  return [...hud].every(([nod, [x, y, z, vikt]]) => {
+    if (vikt === 0 || !MED_HUD_LANGS.test(String(scennamn(nodes[nod]!)))) return true;
+    const nasta = (nodes[nod]!.children ?? []).map((barn) => vila.leder[String(scennamn(nodes[barn]!))]?.lage).filter((lage) => lage !== undefined);
+    const mot = [0, 1, 2].map((del) => nasta.reduce((a, lage) => a + lage[del]! / nasta.length, 0)) as unknown as Punkt;
+    const ligger = skala([x!, y!, z!], 1 / vikt!);
+    const [ut, vagen] = [langden(ligger), langden(mot)];
+    return ut < HUDEN.kortast * vagen || vagen < SAMMA_PUNKT || gange(ligger, mot) >= ut * vagen * Math.cos((HUDEN.grader * Math.PI) / 180);
+  });
+}
+
+/** Så långt från standardens plats får en led hamna, i meter. I provspårets vila är händerna 5 till 8 mm över filten, och mer syns. */
+const HOGST_IFRAN = 0.005;
+/**
+ * Standarddockans fil har en nod ovanför skelettets översta led, `rot`, som flyttar henne så här, i meter. En bakad ruta bär bara
+ * leder, så vilan säger inget om den. Mätt i basdockan i paketets kvitto: byts hon ut ska talen mätas om.
+ */
+const STANDARDENS_NOD = { under: 'rot', lage: [0.0379, 0, -0.2] };
+
+/**
+ * Hamnar lederna på standardens plats när vilan är ställd? Scenen skriver bara över lederna i vilan. En annan nod ovanför eller
+ * mellan dem behåller filens vridning, skala och läge, och jämförs därför med en docka som bara har standardens nod. Nätets egen
+ * nod spelar ingen roll: en yta som följer ett skelett ritas där lederna är.
+ */
+function starSomStandarden({ nodes, skins }: Dokument, { leder }: Stallning): boolean {
+  const iSkelett = new Set(skins.flatMap(({ joints }) => joints));
+  const lagen = nodes.map((nod, nr) => (iSkelett.has(nr) ? leder[String(scennamn(nod))] : undefined));
+  const stallda = (andra: (nod: Nod) => Nod): Matris[] =>
+    varldar(nodes.map((nod, nr): Nod => {
+      const led = lagen[nr];
+      if (!led) return andra(nod);
+      const { children = [], translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] } = nod;
+      return { children, translation: led.lage ?? translation, rotation: led.vridning ?? rotation, scale: led.skala ?? scale };
+    }));
+  const [star, ska] = [stallda((nod) => nod), stallda(({ children = [] }) => ({ children }))];
+  const plats = STANDARDENS_NOD.under in leder ? STANDARDENS_NOD.lage : [0, 0, 0];
+  return lagen.every((led, nr) => !led || Math.hypot(...plats.map((tal, k) => star[nr]![12 + k]! - ska[nr]![12 + k]! - tal)) <= HOGST_IFRAN);
+}
+
+/**
+ * Går standardens bakade rörelser att spela på dockan? `vila` är en ruta ur dem. En bakad ruta bär varje leds läge, så dockan får
+ * standardens längder, och vridningarna stämmer bara när hennes leder pekar åt samma håll och huden ligger längs dem. Höftens läge
+ * räknas inte, för scenen skriver över det. Det som står ovanför skelettet räknas. Kastar aldrig.
+ */
+export function rorelsernaPassar(fil: Uint8Array, vila: Stallning): boolean {
+  try {
+    const dok = dokumentet(fil);
+    const { nodes = [], skins = [] } = dok;
+    // Som scenen hittar dem: bara leder i ett skelett.
+    const leder = new Map(skins.flatMap(({ joints }) => joints).map((nr) => [scennamn(nodes[nr]!), nodes[nr]!]));
+    const ledernaPassar = Object.entries(vila.leder).every(([namn, { lage }]) => {
+      // Leden '' är dockans rot, och den finns alltid.
+      if (namn === '') return true;
+      const led = leder.get(namn);
+      if (!led) return false;
+      if (!lage || namn === 'Hips') return true;
+      const [a, b] = [(led.matrix?.slice(12, 15) ?? led.translation ?? [0, 0, 0]) as unknown as Punkt, lage as unknown as Punkt];
+      const [har, ska] = [langden(a), langden(b)];
+      if (ska < SAMMA_PUNKT) return har < 10 * SAMMA_PUNKT;
+      const rakt = gange(a, b) / (har * ska);
+      return har >= PASSAR.kortast * ska && har <= PASSAR.langst * ska && rakt >= Math.cos((PASSAR.grader * Math.PI) / 180);
+    });
+    return ledernaPassar && starSomStandarden(dok as unknown as Dokument, vila) && hudenLangsLederna(fil, dok as unknown as Dokument, vila);
+  } catch {
+    return false;
   }
 }

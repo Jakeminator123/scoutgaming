@@ -67,25 +67,25 @@ export async function lasFilmdealrar(db: Las): Promise<readonly Filmdealer[]> {
 }
 
 /**
- * Dockorna, den nyaste först, med den senaste versionen och dess lätta fil för telefonen. Båda är null innan det finns en version, och
- * då är fil den som senast lämnades in till ta-emot-docka.
+ * Dockorna, den nyaste först, med den senaste versionen, dess läge och dess lätta fil för telefonen. De är null innan det finns en
+ * version, och då är fil den som senast lämnades in till ta-emot-docka.
  * En som är tagen ur bruk, eller vars person raderas eller är raderad, är inte med.
  */
 export async function lasDockor(db: Las): Promise<readonly Mottagen[]> {
-  const { rows } = await db.query<Mottagen>(
-    `SELECT d.id, d.label AS namn, d.person_id IS NOT NULL AS "medPerson", v.version, v.telefon,
+  const { rows } = await db.query<Omit<Mottagen, 'lage'> & { review: Versionsrad['review'] | null }>(
+    `SELECT d.id, d.label AS namn, d.person_id IS NOT NULL AS "medPerson", v.version, v.review, v.telefon,
       CASE WHEN v.version IS NULL THEN (
         SELECT split_part(j.target_key, '/', 4) FROM studio.jobs j
         WHERE j.kind = 'ta-emot-docka' AND starts_with(j.target_key, 'dealer/' || d.id || '/fil/') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
       ) END AS fil
     FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
     LEFT JOIN LATERAL (
-      SELECT k.version, k.play_mobile_asset_id AS telefon FROM studio.dealer_versions k WHERE k.dealer_id = d.id ORDER BY k.version DESC LIMIT 1
+      SELECT k.version, k.review, k.play_mobile_asset_id AS telefon FROM studio.dealer_versions k WHERE k.dealer_id = d.id ORDER BY k.version DESC LIMIT 1
     ) v ON true
     WHERE d.kind = 'docka' AND d.status <> 'retired' AND (d.person_id IS NULL OR p.status = 'active')
     ORDER BY d.created_at DESC, d.id`,
   );
-  return rows;
+  return rows.map(({ review, ...docka }) => ({ ...docka, lage: review === null ? null : LAGEN[review] }));
 }
 
 /** Dockorna och filmdealrarna som ingen person är knuten till, den nyaste först. En som är tagen ur bruk är inte med. */
