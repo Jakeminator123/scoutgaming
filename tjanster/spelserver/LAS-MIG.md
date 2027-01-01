@@ -6,9 +6,9 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 |---|---|
 | `start.ts` | Processen. Den enda filen som läser miljön och kopplar in slumpen |
 | `server.ts` | Dörren `@scout/tjanster-spelserver`: `skapaSpelserver`, alltid med de riktiga delarna. Den enda filen med `createServer` |
-| `rutter.ts` | De fyra vägarna över HTTP, var och en `skyddad()` eller `oppen()` |
+| `rutter.ts` | De fem vägarna över HTTP, var och en `skyddad()` eller `oppen()` |
 | `spellista.ts` | En post per speltyp. Den enda filen som importerar `@scout/spel-*` som kod |
-| `skobevis.ts` | Chefens rutt för skons bevis |
+| `skobevis.ts` | Chefens och bolagets rutt för skons bevis, med samma fråga och samma svar |
 | `miljo.ts`, `startkontroll.ts` | Prövningen av miljön, databasen och den egna servern före start |
 | `uppgradering.ts` | `kopplaServer`: ingressen före varje anrop och varje uppgradering. Den enda lyssnaren på `request` och `upgrade` |
 | `avstangning.ts` | Ordningen vid stopp |
@@ -16,6 +16,7 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 | `typer.ts` | Typerna som filerna delar |
 | `Dockerfile` | Avbilden som värden bygger och kör, se [Avbilden](#avbilden) |
 | `kanal/tilltrade.ts` | `provaBindning`, den enda prövningen av tillträdet, och `behorig` under låsen |
+| `kanal/bolagsbord.ts` | `arBolagetsBord`: står bordet hos ett bolag där den inloggade är aktiv medlem? |
 | `kanal/kommando.ts`, `kanal/http.ts` | Kommandots kropp och felkoder, och vägen mellan Nodes anrop och `Request` |
 | `kanal/anslutning.ts`, `kanal/bordskanal.ts` | Handslaget med sina tak, och vilka som lyssnar på ett bord |
 | `kanal/ursprung.ts`, `kanal/tjanst.ts` | Den publika adressen som enda ursprung, och det som håller ihop kanalen |
@@ -89,8 +90,19 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 | `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit eller hänger, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
 | `GET` och `HEAD /version` | Alla | `{ schemaVersion: 1, commitSha, coreSha }`. 503 utan commit |
 | `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
-| `GET /api/shared-room/<bord>/skobevis?sko=<sko>` | Scouts chef med `skobevis.lasa` | Skons bevis |
+| `GET /api/shared-room/<bord>/skobevis` | Scouts chef med `skobevis.lasa` | `{ skor, vald }` för alla bord. Utan fråga är `vald` `null`, och med `?sko=<sko>` är det skons redovisning |
+| `GET /api/shared-room/<bord>/bolagsbevis` | Bolagets administratör och läsare | Samma svar och samma fråga, men bara för bolagets egna bord |
 | `GET /shared-room/<bord>` som uppgradering | Spelaren | Kanalen, bara för läsning. Utan ett riktigt handslag 426 |
+
+### Skons bevis
+
+- **En öppen sko** har `skoId`, `commitment`, `oppnad` och `stangd: null`, i listan och som vald. Listan har bordets 50 senaste skor och bär aldrig ett bevis. Beviset kommer bara med en vald sko som är stängd och vars prövning höll.
+- **Två vägar,** för en rutt läser bara sin egen ytas kaka. Bolagets kaka får 401 på chefens väg, och chefens på bolagets.
+- **Bolaget läses ur bordets rad,** aldrig ur adressen, frågan eller ett huvud. Medlemskapet och bolagets läge läses om vid varje anrop, innan någon sko läses. Ett pausat eller borttaget spel går att läsa.
+- **Nejet säger inget om vad som finns.** Ett annat bolags bord, ett okänt bord, en sko från ett annat bord, en avstängd medlem och ett avstängt bolag ger samma 404 `saknas`.
+- En trasig fråga stannar i ingressen med 421. Ett fel i läsningen är 503 `bordet_otillgangligt`.
+- **Ett skobevis läses åt gången** i hela processen, för chefen och bolagen tillsammans, och åtta får vänta. Läsningen bär alla bords kedja, och utan kön kunde ett bolag göra spelet långsamt för de andra. Är kön full är svaret 503 `bordet_otillgangligt`: fråga igen senare, och fråga efter en sko i taget.
+- Bolagets väg kräver att rollen `spelserver` får läsa `identity.operator_memberships`, se [rollerna](../../grund/databas/LAS-MIG.md). Saknas rätten svarar bara den vägen 503.
 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
 
@@ -134,6 +146,7 @@ Saknar en inloggad spelare tillträde till bordet får webbläsaren 101 och seda
 | En läsning | 4 s, och ett försök till efter 250 ms | 1011 |
 | Väntan på samma version av läge och presentation | 10 s | 1011 |
 | Frågor om spelarens saldo, för varje anslutning | En på 2 s | Nästa väntar |
+| Läsningar av skobevis i hela processen | En åt gången, och 8 i kö | 503 |
 
 Bara de som är inne räknas, aldrig en nekad eller en som håller på att stängas.
 

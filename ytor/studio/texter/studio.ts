@@ -76,7 +76,7 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
     lamnar: 'Inget nytt. Du kan lägga till en egen färg.',
     ut: 'En färdig scen med dealer, bord och bakgrund.',
     knapp: 'Sätt ihop scenen',
-    byggs: 'Kommer senare i bygget: att spara scenen (etapp 6).',
+    byggs: 'Kommer senare i bygget: att lägga till en egen bild (etapp 6).',
   },
   '5-lagg-ut': {
     namn: 'Lägg ut',

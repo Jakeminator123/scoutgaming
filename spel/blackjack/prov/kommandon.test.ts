@@ -407,3 +407,10 @@ test('inget utanför listan följer med i skobevisets svar, och raderna i listan
     { skor: Array.from({ length: 51 }, () => rad), vald: null }, { skor: [], vald: { ...vald, status: 'failed' } },
   ]) nekat(() => tolkaSkobevissvar(trasigt), 'svar_ogiltigt', JSON.stringify(trasigt).slice(0, 90));
 });
+
+test('svaret från en äldre spelserver utan listan är ett fel, aldrig en tom lista', () => {
+  // 421 med tom kropp, ett fel med kod, och redovisningen av en enda sko utan listan omkring.
+  for (const aldre of [undefined, '', { kod: 'saknas', begaran: kommandoId(503) }, redovisningen()]) {
+    nekat(() => tolkaSkobevissvar(aldre), 'svar_ogiltigt', JSON.stringify(aldre)?.slice(0, 90));
+  }
+});

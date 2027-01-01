@@ -54,7 +54,7 @@ test('varje rutt är skapad med skyddad() eller oppen(), och bara hälsan och ve
   assert.deepEqual(oskyddade(kalla), []);
   // Varje rad står i filen, så att ingen byggs på ett annat sätt.
   const rader = [...koden(kalla).matchAll(/slag:\s*'(\w+)',\s*verk:\s*(\w+)\(/g)].map(([, slag, dorr]) => [slag, dorr]);
-  assert.deepEqual(rader, [['halsa', 'oppen'], ['version', 'oppen'], ['kommando', 'skyddad'], ['skobevis', 'skyddad']]);
+  assert.deepEqual(rader, [['halsa', 'oppen'], ['version', 'oppen'], ['kommando', 'skyddad'], ['skobevis', 'skyddad'], ['bolagsbevis', 'skyddad']]);
   assert.deepEqual(rutter(latsadKanaltjanst()).map(({ slag }) => slag), rader.map(([slag]) => slag));
 });
 
