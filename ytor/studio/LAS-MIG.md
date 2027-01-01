@@ -53,7 +53,7 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
 - **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
 - **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
-- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad. Bibliotekets sida säger än så länge 4 och ska byta till `'scener'`.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
 - **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
