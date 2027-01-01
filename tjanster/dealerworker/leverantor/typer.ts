@@ -1,7 +1,7 @@
-// Det dealerworkern behöver av en yttre leverantör. Ingen riktig finns än: film.ts är en klient utan väg ut på nätet.
+// Det dealerworkern behöver av en yttre leverantör. Ingen riktig finns än: film.ts och modell.ts är klienter utan väg ut på nätet.
 import type { Koder, Leverantorssvar } from '@scout/grund-jobb';
 
-/** En fil som följer med ett köp, läst ur det privata lagret innan köpet görs. typ är filens innehållstyp. */
+/** En fil som följer med ett köp, läst ur det privata lagret innan köpet görs. En bild är omskriven utan sina uppgifter. typ är filens innehållstyp. */
 export type Underlagsfil = { readonly id: string; readonly typ: string; readonly innehall: Uint8Array };
 
 /**

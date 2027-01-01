@@ -73,14 +73,17 @@ test('rutterna får sidornas app när adressen finns, och poolen är en per proc
   }
 });
 
-test('studion läser bara sina två inställningar, de sex valfria i filer.ts, lagrets två, grinden och bildernas', () => {
+test('studion läser bara sina två inställningar, de sex valfria i filer.ts, lagrets tre, grinden och bildernas', () => {
   const kod = ['miljo.ts', 'sida.ts', 'proxy.ts', 'varden.ts', 'next.config.ts'].map((fil) => readFileSync(join(import.meta.dirname, '..', fil), 'utf8')).join('\n');
   const namn = new Set([...kod.matchAll(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g)].map(([ett]) => ett));
   assert.deepEqual([...namn].sort(), ['NODE_ENV', 'PUBLIK_ADRESS', 'STUDIO_DATABAS_URL']);
   const filer = readFileSync(join(import.meta.dirname, '../filer.ts'), 'utf8');
   assert.deepEqual([...new Set(filer.match(/\b[A-Z]{5,}\b/g))].sort(), ['BORDSFIL', 'DOCKFILER', 'DOCKSPAR', 'FILMFILER', 'FILVARD', 'RUMSBILDER']);
   const las = (fil: string): string => readFileSync(join(import.meta.dirname, '..', fil), 'utf8');
-  assert.deepEqual([...new Set(las('lager.ts').match(/\bFILLAGER\w*/g))].sort(), ['FILLAGER', 'FILLAGER_NYCKEL']);
+  // Webbens adress avgör om molnet får väljas. Lagret läser aldrig miljön själv.
+  const { lasta = '' } = /const \{(?<lasta>[^}]*)\} = miljo;/.exec(las('lagerval.ts'))!.groups!;
+  assert.deepEqual(lasta.trim().split(/,\s*/).sort(), ['FILLAGER', 'FILLAGER_NYCKEL', 'PUBLIK_ADRESS', 'STUDIO_PRIVAT_NYCKEL']);
+  for (const fil of ['lagerval.ts', 'lager.ts']) assert.doesNotMatch(las(fil), /process\.env[.[]|\bmiljo(?:\[|\.[A-Z])/, fil);
   assert.deepEqual([...new Set(las('lagg-ut/bildlager.ts').match(/\b(?:FILLAGER|STUDIO)\w*/g))].sort(), ['FILLAGER', 'FILLAGER_NYCKEL', 'STUDIO_PUBLIK_NYCKEL']);
   assert.deepEqual([...new Set(las('grind.ts').match(/\b[A-Z]+_[A-Z]+\b/g))], ['PERSONFILER_OPPNA']);
 });

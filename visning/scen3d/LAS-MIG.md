@@ -61,13 +61,14 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 
 ## Filmen
 
-`film({ led, huvud, kort, klar })` körs efter `klar`. Vänta på `redo` och kör sedan `spela()`. En ny film stänger den förra.
+`film({ led, huvud, kort, klar })` körs efter `klar`. Vänta på `redo` och kör sedan `spela()`. En ny film stänger den förra, men den förras bild ligger kvar tills den nya har visat sin första, så att dealern inte blinkar mellan två.
 
 - **Ett led** är en bit av en film, med första och sista rutan. Leden möts i samma bild. Den visas en gång: varje led utom det första börjar i sin andra ruta. Bitar som följer på varandra i samma film skickas som ett led.
 - **`huvud`** skapar det som visar filmen, och körs två gånger. `videohuvud()` är det vanliga. Ett huvud laddar i förväg medan det andra visar. Båda delar det som hämtas. Har en hämtning inte svarat på 10 s börjar en till när filmen behövs igen, och den som svarar först gäller. När det sista huvudet släpps bryts det som ännu hämtas.
-- **`kort(led, ruta)`** svarar med korten för rutan, och de ritas i samma bild som filmen. Skicka samma objekt när inget har ändrats, annars räknas skuggan om för varje ruta. Kortet i handen är filmens, så utelämna det medan hon håller i det.
+- **`kort(led, ruta)`** svarar med korten för rutan, och de ritas i samma bild som filmen. Den tredje, `syns`, är falsk när filmen inte kan visa rutan och den förra bilden står kvar. Skicka samma objekt när inget har ändrats, annars räknas skuggan om för varje ruta. Kortet i handen är filmens, så utelämna det medan hon håller i det.
 - **Filmen ligger över korten**, så att handen täcker dem.
 - **Bytet** går efter filmens egen ruta, aldrig efter klockan. Nästa film ställs fram 0,75 s före skarven, och senast vid ledets sista ruta. Tidigare gav hack i mätningen, så ändra inte det utan att mäta igen.
+- **`tidigast`** i ett led är när dess första ruta ska synas, i ms från `spela()` på skärmens klocka, också när fliken har varit dold. Till dess står det förra ledets sista bild kvar, och vakten räknar inte den väntan. Är tiden inne tar ledet över högst 100 ms senare, fast det förra inte är klart. Ett led som är helt förbi hoppas över. Utan `tidigast` går leden i ett svep.
 - **En film som faller bort stoppar aldrig rundan.** Går den inte att läsa, saknar en grön film sitt gröna eller kommer ingen ny ruta på 3 s, står den senaste bilden kvar. Har ingen bild visats än syns ingen film förrän nästa led börjar. Klockan räknar ledets rutor och korten läggs ändå. Inget fel kastas.
 - **Det gröna** mäts en gång per film med `matGront`, i rutan där den ställs fram. Ingen färg står i koden.
 - **Masken** är det andra sättet, `genomskinlighet: 'mask'`. Filmen är dubbelt så hög, med bilden överst, ritad på svart, och masken under. Vitt syns, svart är genomskinligt. `bild` är storleken utan masken. Inget grönt mäts, och filmer av båda slagen får blandas i samma runda.
@@ -97,7 +98,7 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 
 ## Filmdealern
 
-`skapaFilmdealer({ scen, huvud, efter })` tar den öppna scenen och ger en dealer som spelas som dockan: `spela`, `stall`, `ruta`, `rutor` och `stang`. Den som spelar handen behöver därför bara en väg. Den gröna bakgrunden eller masken, skarvarna och hämtningen sköter Filmen.
+`skapaFilmdealer({ scen, huvud, efter, nu })` tar den öppna scenen och ger en dealer som spelas som dockan: `spela`, `stall`, `ruta`, `rutor` och `stang`. `nu` är klockan som `efter` går på, och utan den webbläsarens. Den som spelar handen behöver därför bara en väg. Den gröna bakgrunden eller masken, skarvarna och hämtningen sköter Filmen.
 
 - **Ett led** är dockans, med `film` i stället för `bakning`: klippet, antalet rutor, kortets spår och släpprutan. Med `film: null` läggs kortet direkt på sin tid.
 - **Korten räknas ur leden innan filmen startar.** Filmen avgör bara när de syns. Saknas den, är den trasig eller hänger den ligger samma kort på samma plats.
@@ -106,6 +107,8 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **Farten går inte att ändra.** Filmen går i sin egen, 24 eller 30 rutor i sekunden, och förloppet räknas i 30 som dockans.
 - **Den sista bilden står kvar** när leden är slut, också under ett steg utan film.
 - **Vakten** är 7 s. Har filmen inte kommit vidare då läggs resten av korten på sin tid. Den är längre än filmens egen väntan, så att den bara gäller när filmen verkligen hänger.
+- **På tid**, `spela(led, { bord, paTid: true })`, är för bordet med riktiga pengar. Då lägger klockan varje kort på ledets `tidigast` och vägen till släpprutan, och filmen visar bara handen. Inget som filmen gör ändrar när ett kort ligger, så vakten behövs inte. Ett kort som ligger syns aldrig också i handen. Är filmen före klockan syns kortet där handen släppte det tills klockan lägger det. `spela([], { bord, paTid: true })` lägger korten direkt, och klippet som gick ställs på sin sista bild. `stang` lägger då bara korten vars tid har gått.
+- **`visa(film)`** ställer fram filmens första bild, stilla, och rör inga kort. Löftet nekas när bilden inte går att visa.
 - **`stall`** stannar på en ruta och visar korten för den. `klar` körs bara när handen själv har gått till slutet.
 - **`stang`** tar bort filmen och lägger det som var på väg. Stod hon still rörs inga kort.
 - **`filmlandningar(led)`** säger när varje kort ligger, till ljudet.
@@ -196,4 +199,4 @@ För studions finlir. Spelarens sidor behöver den inte.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Stillbilden prövas med en påhittad ritare och ritade bilder, och på riktigt när studion lägger ut en scen. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. På tid kräver det samma tider för varje kort med en hel, sen, snabb, trasig och hängande film. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Stillbilden prövas med en påhittad ritare och ritade bilder, och på riktigt när studion lägger ut en scen. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

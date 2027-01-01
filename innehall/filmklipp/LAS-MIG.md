@@ -4,8 +4,8 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna `Filmklipp`, `Kortspar` och `Uppgiftsfil`. Fälten är desamma som i databasens `studio.film_clips` |
-| `./kontroll` | `provaKlipp` och `provaUppgiftsfil` svarar med en lista med brister. En tom lista betyder godkänt. `overTaket` säger om filmen är större än en telefon måste klara |
+| `./format` | Typerna `Filmklipp`, `Kortspar`, `Uppgiftsfil` och `Scenklipp`, klippet som spelaren får det. Fälten är desamma som i databasens `studio.film_clips` |
+| `./kontroll` | `provaKlipp` och `provaUppgiftsfil` svarar med en lista med brister. En tom lista betyder godkänt. `provaKortspar` prövar en hämtad kortspårsfil mot sitt klipp. `overTaket` säger om filmen är större än en telefon måste klara |
 | `./kortspar` | `kortsparUr` räknar kortets fyra hörn i varje ruta av filmen ur rörelsen den följer. `kortsparUrKnutar` gör det för ett led i en tagning, genom alla knutar. `kortIRuta` läser dem |
 | `./foljd` | `motas` säger om två klipp går att spela efter varandra. `iFoljd` ordnar klippen som en hand och räknar upp dem som blev utanför |
 | `./paketet` | `klippUrPaketet` känner igen en film ur ägarens rörelsepaket på filens SHA-256. Drar med sig hela paketlistan, så hämta den först när en fil har valts |
@@ -17,13 +17,13 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 | `./maskbild` | `maskbild` gör en ritad ruta utan bakgrund till bilden på svart med masken under |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `sparaFilmdealerversion`, `godkannFilmdealerversion`, `filmdealernKlar` och `lasFilmdealrarnasKlipp` sparar och läser en filmdealers klipp. `lasTagningensKlipp` läser klippen som låser en tagning och `taBortTagning` tar bort den. Se [Lagringen](#lagringen). Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `sparaFilmdealerversion`, `godkannFilmdealerversion`, `filmdealernKlar` och `lasFilmdealrarnasKlipp` sparar och läser en filmdealers klipp. `lasTagningensKlipp` läser klippen som låser en tagning och `taBortTagning` tar bort den. `lasScenklipp` läser klippen i en låst scen åt spelarens bord, som rollen `webb`. Se [Lagringen](#lagringen). Bara för servern |
 | `./filmuppgifter` | `filmuppgifter` säger vad som ska filmas för en dealer, och vad som redan finns, räknas fram eller ingår i något annat |
 | `./tagningsplan` | `planeraTagningar` lägger uppgifterna i så billiga tagningar som den hittar |
 | `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
 | `./tagningsjobb` | Jobbet som läser en uppladdad film: uppgiften (`lasTagningsjobb`), målet i kön (`tagningsmal`) och vad filmen måste klara (`provaTagningsfilm`), med en mening som går att visa |
 | `./stillbilder` | `valjStillbilder` säger vilka rutor i en tagning som blir bilder |
-| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), och det första snittet ur dem (`forstaSnittet`). Bara för servern: listan drar med sig alla avtryck |
+| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), från dem till valen igen (`idFor`), och det första snittet ur dem (`forstaSnittet`). Bara för servern: listan drar med sig alla avtryck |
 | `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
 
 ## Det här gäller
@@ -171,8 +171,12 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 | `godkannFilmdealerversion` | `studio` | Godkänner en version som väntar. Dealerns status ändras inte: den äger `innehall/dockor` |
 | `filmdealernKlar` | `studio` | Säger om versionen är godkänd, och inget om filerna |
 | `lasFilmdealrarnasKlipp` | `studio` | Förvalen i varje filmdealers högsta godkända version, som `Dealerklipp` med filernas platser i lagret. Det som är spärrat, underkänt, raderat eller tillbakadraget är inte med |
+| `lasScenklipp` | `webb` | Klippen i **scenens** låsta version av filmdealern, aldrig i hennes senaste, som `Scenklipp` med filernas adresser. Det som är bortvalt, spärrat, underkänt, raderat eller privat är inte med |
 
 - Filmen och kortspåret är två filer av slaget `filmklipp`, och båda ligger i det **publika** lagret. En privat fil ger `ogiltigt`. Tagningen som klippen är kapade ur är privat.
+- **`lasScenklipp` prövar ingen behörighet.** Den som anropar har prövat spelaren, och tar scenens och dealerns id:n ur `lasPublikScen`, aldrig ur webbläsaren. Filerna läses bara genom vyn `studio.scene_files`, för scenens egen id och version. Ut går aldrig ett id, dealern, personen, rättigheten, metoden eller generationen.
+- Ankarnas versioner i ett `Scenklipp` är små nummer som bara gäller i svaret. Klipp ur två generationer får aldrig samma, så de möts inte. `spar` är null när klippet inte har något kortspår och när spåret är raderat: rollen `webb` ser inte skillnaden.
+- Rollen `webb` når inte klippvalen. Ett klipp som ägaren drar tillbaka spelas därför i scener som redan är låsta tills filen raderas eller klippet spärras.
 - En ändring blir en ny version. Ett klipp ur en tidigare version får vara med igen när det är samma klipp.
 - **Är dockan filmad** pekar ledet i tagningens snitt på den bakade filens SHA-256, eftersom en hel giv följer två av paketets filmer. `lageMotListan` känner inte igen den och svarar aldrig `passar`.
 
