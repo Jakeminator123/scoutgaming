@@ -376,6 +376,51 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     assert.deepEqual((await studio.query('SELECT removed_by FROM studio.film_takes WHERE id = $1', [take_id])).rows, [{ removed_by: ID.konton.scout }]);
   });
 
+  await t.test('dockbygget: studion startar, väljer och stänger, dealerworkern lägger till en fil, aldrig tvärtom', async () => {
+    const [worker, studio] = [db.som('dealerworker'), db.som('studio')];
+    const [person, dealer_id, build_id, jobb, yta, vy, bild] = Array.from({ length: 7 }, () => randomUUID());
+    const av = ID.konton.scout;
+    // Läget är med, så att ett senare delprov inte hämtar det här jobbet.
+    await laggIn(db.admin, 'studio.jobs', {
+      id: jobb, kind: 'dockbygge', payload: '{}', status: 'cancelled', finished_at: '2026-01-01', max_attempts: 1, lease_seconds: 60, created_by: av,
+    });
+    await laggIn(studio, 'studio.persons', { id: person, slug: 'provperson-bygge', label: 'Provperson A', created_by: av });
+    await laggIn(studio, 'studio.dealers', { id: dealer_id, slug: 'dealer-bygge', label: 'Dealer bygge', person_id: person });
+    const nyFil = (pool: Fragare, id: string | undefined, kind: string): Promise<void> => laggIn(pool, 'studio.assets',
+      { id, kind, store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });
+    await nyFil(studio, yta, 'dockor');
+    await nyFil(worker, vy, 'personer');
+    await nyFil(worker, bild, 'personer');
+    const starta = (pool: Fragare): Promise<unknown> => pool.query(
+      `INSERT INTO studio.doll_builds (id, dealer_id, person_id, source, rig_id, hand_profile, created_by)
+       SELECT $1, $2, $3, 'inputs', id, 'hand-1', $4 FROM studio.rigs LIMIT 1`, [build_id, dealer_id, person, av]);
+    const vyrad = { build_id, dealer_id, kind: 'vy', view: 'fram', asset_id: vy, job_id: jobb };
+    const valj = 'UPDATE studio.doll_build_files SET chosen_at = now(), chosen_by = $2 WHERE asset_id = $1';
+    const stang = 'UPDATE studio.doll_builds SET closed_at = now() WHERE id = $1';
+
+    await assert.rejects(starta(worker), { code: NEKAD });
+    await starta(studio);
+    await laggIn(studio, 'studio.doll_build_files', { build_id, dealer_id, kind: 'yta', asset_id: yta });
+    await assert.rejects(laggIn(worker, 'studio.doll_build_files', { ...vyrad, chosen_at: '2026-01-01', chosen_by: av }), { code: NEKAD });
+    await laggIn(worker, 'studio.doll_build_files', vyrad);
+    await assert.rejects(worker.query(valj, [vy, av]), { code: NEKAD });
+    await assert.rejects(worker.query(stang, [build_id]), { code: NEKAD });
+    // Mätningen blir en fil i bygget. Den markerar aldrig personens underlag som valt.
+    const underlag = { person_id: person, kind: 'image', asset_id: bild, view: 'fram' };
+    await assert.rejects(laggIn(worker, 'studio.person_inputs', { ...underlag, selected: true }), { code: NEKAD });
+    await laggIn(worker, 'studio.person_inputs', underlag);
+    await assert.rejects(worker.query('UPDATE studio.person_inputs SET selected = true WHERE asset_id = $1', [bild]), { code: NEKAD });
+    await studio.query('UPDATE studio.person_inputs SET selected = true WHERE asset_id = $1', [bild]);
+
+    await studio.query(valj, [vy, av]);
+    await studio.query(stang, [build_id]);
+    assert.deepEqual(
+      (await worker.query(
+        `SELECT f.kind, f.chosen_by, b.closed_at IS NOT NULL AS stangt FROM studio.doll_builds b JOIN studio.doll_build_files f ON f.build_id = b.id
+         WHERE b.id = $1 ORDER BY f.kind`, [build_id])).rows,
+      [{ kind: 'vy', chosen_by: av, stangt: true }, { kind: 'yta', chosen_by: null, stangt: true }]);
+  });
+
   const person_id = randomUUID();
   const personfil = (id: string, person: string | null): Record<string, unknown> =>
     ({ id, kind: 'personer', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });

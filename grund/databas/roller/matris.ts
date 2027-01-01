@@ -450,6 +450,19 @@ export const MATRIS: Matris = {
     studio: { SELECT: true, INSERT: true },
     dealerworker: { SELECT: true, INSERT: true },
   },
+
+  // ==== Etapp 6: dockbyggen (070) ====
+
+  'studio.doll_builds': { studio: { SELECT: true, INSERT: true, UPDATE: ['closed_at'] }, dealerworker: { SELECT: true } },
+  // En fil kan visa ett ansikte. Webben når den aldrig.
+  'studio.doll_build_files': {
+    studio: { SELECT: true, INSERT: true, UPDATE: ['chosen_at', 'chosen_by'] },
+    dealerworker: {
+      SELECT: true,
+      // Aldrig chosen_at eller chosen_by: en person väljer filen i studion.
+      INSERT: ['id', 'build_id', 'dealer_id', 'kind', 'view', 'asset_id', 'job_id', 'created_at'],
+    },
+  },
 };
 
 /** Databasens funktioner. EXECUTE är borttaget från PUBLIC, så en funktion utan rad är stängd. En tom lista säger det rent ut. */

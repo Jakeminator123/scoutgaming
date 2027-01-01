@@ -1,14 +1,16 @@
-// Dealern, dockans versioner och de bakade rörelserna i databasen. Bara för servern, och bara rollen studio skriver.
+// Dealern, dockans versioner, de bakade rörelserna och dockbyggena i databasen. Bara för servern. Rollen studio skriver allt, och
+// dealerworkern bara byggets filer.
 //
 // Den som anropar äger transaktionen och rullar tillbaka allt vid ett fel. En sparad version och en sparad bakning ändras aldrig.
 import { randomUUID } from 'node:crypto';
-import { type Las, SakertFel, type Tx } from '@scout/grund-databas';
+import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { text } from '@scout/innehall-bord/kontroll';
 import { renatNamn } from '@scout/innehall-personer/kontroll';
-import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import { dealerbevis, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 // Bara typen: baka.ts drar in three.
 import type { Bakrad } from '@scout/innehall-rigg/baka';
+import { BYGGFILER, type Bygge, type Byggfil, type Byggfilslag, type Byggkalla, provaByggfil } from './byggformat.ts';
 import type { Dealer, Dealerslag, Filmdealer } from './format.ts';
 import { provaDealer } from './kontroll.ts';
 
@@ -229,4 +231,210 @@ export async function dockanKlar(db: Las, val: { dealerId: string; version: numb
     [dealerId, version, bakning],
   );
   return rows.length > 0;
+}
+
+// Dockbygget -----------------------------------------------------------------------------------------------------------
+//
+// Låsen tas i ordningen person, dealer, bygge, de två första delat. Den som raderar personen eller byter något hos dealern tar dem
+// ensamt och väntar. Felen är ogiltigt, saknas och inaktuell, och inget av dem bär ett värde.
+
+const KALLAN: Readonly<Record<Byggkalla, 'surface' | 'inputs'>> = { yta: 'surface', underlag: 'inputs' };
+/** Samma form som i databasen. */
+const HANDPROFIL = /^[a-z][a-z0-9-]{0,39}$/;
+const arId = (v: unknown): boolean => typeof v === 'string' && UUID.test(v);
+
+/** Prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen. */
+function krav(duger: boolean): void {
+  if (!duger) throw new SakertFel('ogiltigt', 422);
+}
+
+/** Databasens eget fel kan bära hela raden. Det byts mot ett utan värden. */
+async function fraga<R extends Rad>(db: Las, sql: string, varden: readonly unknown[]): Promise<R[]> {
+  try {
+    return (await db.query<R>(sql, varden)).rows;
+  } catch (fel) {
+    throw saktDatabasfel(fel);
+  }
+}
+
+/**
+ * Startar ett bygge, som rollen studio. Dealerns person måste ha sagt ja, annars kommer personens egna fel ur `dealerbevis`. Samma
+ * källa, rigg och handprofil som det öppna bygget ger `fanns` och dess id, och ett annat öppet bygge inaktuell: stäng det först. En
+ * filmdealer, och underlag hos en dealer utan person, ger ogiltigt. En dealer som är tagen ur bruk ger inaktuell, och en okänd
+ * dealer eller rigg saknas. `av` är kontot ur sessionen.
+ */
+export async function startaBygge(tx: Tx, ny: {
+  dealerId: string; kalla: Byggkalla; riggId: string; handprofil: string; av: string; nu: Date;
+}): Promise<{ readonly id: string; readonly utfall: 'ny' | 'fanns' }> {
+  const { dealerId, kalla, riggId, handprofil, av, nu } = ny;
+  krav([dealerId, riggId, av].every(arId) && Object.hasOwn(KALLAN, kalla) && typeof handprofil === 'string' && HANDPROFIL.test(handprofil));
+  await dealerbevis(tx, { dealerId, andamal: 'bygga', nu });
+  const [dealer] = await fraga<{ slag: Dealerslag; status: Dealerrad['status']; person: string | null }>(
+    tx, 'SELECT kind AS slag, status, person_id AS person FROM studio.dealers WHERE id = $1', [dealerId],
+  );
+  krav(dealer!.slag === 'docka' && (kalla === 'yta' || dealer!.person !== null));
+  if (dealer!.status === 'retired') throw new SakertFel('inaktuell', 409);
+  if ((await fraga(tx, 'SELECT FROM studio.rigs WHERE id = $1', [riggId])).length === 0) throw new SakertFel('saknas', 404);
+  // Två som startar samtidigt har ingen rad att låsa. Den andra väntar i indexet doll_builds_one_open och får sedan ingen rad.
+  const [nytt] = await fraga<{ id: string }>(
+    tx,
+    `INSERT INTO studio.doll_builds (dealer_id, person_id, source, rig_id, hand_profile, created_by) VALUES ($1, $2, $3, $4, $5, $6)
+    ON CONFLICT (dealer_id) WHERE closed_at IS NULL DO NOTHING RETURNING id`,
+    [dealerId, dealer!.person, KALLAN[kalla], riggId, handprofil, av],
+  );
+  if (nytt) return { id: nytt.id, utfall: 'ny' };
+  // Låst, så att svaret aldrig är ett bygge som någon just stänger.
+  const [oppet] = await fraga<{ id: string; samma: boolean }>(
+    tx,
+    `SELECT id, source = $2 AND rig_id = $3 AND hand_profile = $4 AS samma FROM studio.doll_builds
+    WHERE dealer_id = $1 AND closed_at IS NULL FOR UPDATE`,
+    [dealerId, KALLAN[kalla], riggId, handprofil],
+  );
+  if (!oppet?.samma) throw new SakertFel('inaktuell', 409);
+  return { id: oppet.id, utfall: 'fanns' };
+}
+
+type Byggdealer = { dealer: string; person: string | null; aktiv: boolean };
+
+/** Personens lås, om dealern har en, och sedan dealerns. Ger dealerns person, inte byggets: den kan ha kommit senare. */
+async function taByggetsDealer(tx: Tx, byggId: string): Promise<Byggdealer> {
+  const las = async (): Promise<Byggdealer> => {
+    const [rad] = await fraga<Byggdealer>(
+      tx,
+      `SELECT b.dealer_id AS dealer, d.person_id AS person, d.person_id IS NULL OR p.status = 'active' AS aktiv
+      FROM studio.doll_builds b JOIN studio.dealers d ON d.id = b.dealer_id LEFT JOIN studio.persons p ON p.id = d.person_id
+      WHERE b.id = $1`,
+      [byggId],
+    );
+    if (!rad) throw new SakertFel('saknas', 404);
+    return rad;
+  };
+  const { dealer, person } = await las();
+  if (person !== null) await taPersonlas(tx, person, 'delat');
+  await taDealerlas(tx, dealer, 'delat');
+  const nu = await las();
+  // Dealern fick sin person under väntan, och den är inte låst.
+  if (nu.person !== person) throw new SakertFel('inaktuell', 409);
+  return nu;
+}
+
+/** Låser byggets rad och svarar om det är öppet. Läs filerna efteråt, så syns det som den förra hann välja. */
+async function taBygget(tx: Tx, byggId: string): Promise<boolean> {
+  const [rad] = await fraga<{ oppet: boolean }>(tx, 'SELECT closed_at IS NULL AS oppet FROM studio.doll_builds WHERE id = $1 FOR UPDATE', [byggId]);
+  return rad!.oppet;
+}
+
+/**
+ * Sparar en fil till bygget, som rollen studio eller dealerworker. Ett stängt bygge tar också emot den: filen kan vara betald, och
+ * utan rad hittar raderingen den inte. Samma fil en gång till ger `fanns`, och med ett annat slag, en annan vinkel eller ett annat
+ * jobb inaktuell. Filen ska vara privat, ha en filtyp ur `BYGGFILER` och bära dealerns person. En vy och en mätning kräver att det
+ * finns en. Allt annat, och en person som raderas, ger ogiltigt. Ett okänt bygge, och en fil som är borta eller av ett annat slag i
+ * registret, ger saknas.
+ */
+export async function sparaByggfil(tx: Tx, ny: {
+  byggId: string; slag: Byggfilslag; vy: string | null; filId: string; jobbId: string | null;
+}): Promise<{ readonly id: string; readonly utfall: 'ny' | 'fanns' }> {
+  const { byggId, slag, vy, filId, jobbId } = ny;
+  krav([byggId, filId, ...(jobbId === null ? [] : [jobbId])].every(arId) && provaByggfil({ slag, vy }).length === 0);
+  const { filslag, filtyper } = BYGGFILER[slag];
+  // Byggets rad låses inte här: dealerworkern har inte rätt till det, och stängt eller inte gör ingen skillnad.
+  const { dealer, person, aktiv } = await taByggetsDealer(tx, byggId);
+  krav(aktiv && (filslag !== 'personer' || person !== null));
+  const sparad = async (): Promise<{ id: string; utfall: 'fanns' } | null> => {
+    const [rad] = await fraga<{ id: string; samma: boolean }>(
+      tx,
+      `SELECT id, kind = $3 AND view IS NOT DISTINCT FROM $4::text AND job_id IS NOT DISTINCT FROM $5::uuid AS samma
+      FROM studio.doll_build_files WHERE build_id = $1 AND asset_id = $2`,
+      [byggId, filId, slag, vy, jobbId],
+    );
+    if (!rad) return null;
+    if (!rad.samma) throw new SakertFel('inaktuell', 409);
+    return { id: rad.id, utfall: 'fanns' };
+  };
+  const fanns = await sparad();
+  const [fil] = await lasFilerForPekare(tx, [{ id: filId, slag: filslag }]);
+  krav(fil!.store === 'blob' && fil!.personId === person && filtyper.includes(fil!.contentType));
+  if (fanns) return fanns;
+  const [nytt] = await fraga<{ id: string }>(
+    tx,
+    `INSERT INTO studio.doll_build_files (build_id, dealer_id, kind, view, asset_id, job_id) VALUES ($1, $2, $3, $4, $5, $6)
+    ON CONFLICT (build_id, asset_id) DO NOTHING RETURNING id`,
+    [byggId, dealer, slag, vy, filId, jobbId],
+  );
+  if (nytt) return { id: nytt.id, utfall: 'ny' };
+  // Någon sparade samma fil under väntan.
+  const nu = await sparad();
+  if (!nu) throw new SakertFel('inaktuell', 409);
+  return nu;
+}
+
+/**
+ * Väljer filen för sitt slag och sin vinkel, som rollen studio. Det senaste av två val gäller, och samma val en gång till ändrar
+ * varken vem eller när. Ett slag som inte är valbart, och en person som raderas, ger ogiltigt. Ett stängt bygge ger inaktuell. En
+ * fil som hör till ett annat bygge eller är begärd bort ger saknas.
+ */
+export async function valjByggfil(tx: Tx, val: { byggId: string; byggfilId: string; av: string }): Promise<void> {
+  const { byggId, byggfilId, av } = val;
+  krav([byggId, byggfilId, av].every(arId));
+  krav((await taByggetsDealer(tx, byggId)).aktiv);
+  const oppet = await taBygget(tx, byggId);
+  const [fil] = await fraga<{ slag: Byggfilslag; vy: string | null; filId: string; vald: boolean }>(
+    tx,
+    `SELECT kind AS slag, view AS vy, asset_id AS "filId", chosen_at IS NOT NULL AS vald
+    FROM studio.doll_build_files WHERE id = $1 AND build_id = $2`,
+    [byggfilId, byggId],
+  );
+  if (!fil) throw new SakertFel('saknas', 404);
+  const { slag, vy, filId, vald } = fil;
+  krav(BYGGFILER[slag].valbar);
+  if (!oppet) throw new SakertFel('inaktuell', 409);
+  await lasFilerForPekare(tx, [{ id: filId, slag: BYGGFILER[slag].filslag }]);
+  if (vald) return;
+  // Det gamla valet först: indexet doll_build_files_one_chosen tillåter aldrig två, inte ens för ett ögonblick.
+  await fraga(
+    tx,
+    `UPDATE studio.doll_build_files SET chosen_at = NULL, chosen_by = NULL
+    WHERE build_id = $1 AND kind = $2 AND view IS NOT DISTINCT FROM $3::text AND chosen_at IS NOT NULL`,
+    [byggId, slag, vy],
+  );
+  await fraga(tx, 'UPDATE studio.doll_build_files SET chosen_at = now(), chosen_by = $2 WHERE id = $1', [byggfilId, av]);
+}
+
+/** Stänger bygget, som rollen studio. En gång till ändrar inget. Ett okänt bygge ger saknas. */
+export async function stangBygge(tx: Tx, byggId: string): Promise<void> {
+  krav(arId(byggId));
+  await taByggetsDealer(tx, byggId);
+  if (await taBygget(tx, byggId)) await fraga(tx, 'UPDATE studio.doll_builds SET closed_at = now() WHERE id = $1', [byggId]);
+}
+
+/** Det nyaste bygget först, och i det den nyaste filen. En fil som är begärd bort är inte med. */
+async function hamtaByggen(db: Las, kolumn: 'id' | 'dealer_id', id: string): Promise<readonly Bygge[]> {
+  if (!UUID.test(id)) return [];
+  const byggen = await fraga<Omit<Bygge, 'filer'>>(
+    db,
+    `SELECT id, dealer_id AS "dealerId", person_id AS "personId", CASE source WHEN 'surface' THEN 'yta' ELSE 'underlag' END AS kalla,
+      rig_id AS "riggId", hand_profile AS handprofil, created_at AS skapad, closed_at AS stangt
+    FROM studio.doll_builds WHERE ${kolumn} = $1 ORDER BY created_at DESC, id`,
+    [id],
+  );
+  const filer = await fraga<Byggfil & { bygge: string }>(
+    db,
+    `SELECT f.build_id AS bygge, f.id, f.kind AS slag, f.view AS vy, f.asset_id AS "filId", f.job_id AS "jobbId", f.created_at AS skapad,
+      f.chosen_at IS NOT NULL AS vald
+    FROM studio.doll_build_files f JOIN studio.assets a ON a.id = f.asset_id
+    WHERE f.build_id = ANY ($1::uuid[]) AND a.delete_requested_at IS NULL ORDER BY f.created_at DESC, f.id`,
+    [byggen.map((ett) => ett.id)],
+  );
+  const hos = Map.groupBy(filer, ({ bygge }) => bygge);
+  return byggen.map((ett) => ({ ...ett, filer: (hos.get(ett.id) ?? []).map(({ bygge: _bygge, ...fil }) => fil) }));
+}
+
+/** Null när bygget inte finns. Läses som rollen studio eller dealerworker. */
+export async function lasBygge(db: Las, id: string): Promise<Bygge | null> {
+  return (await hamtaByggen(db, 'id', id))[0] ?? null;
+}
+
+/** Det nyaste först, också de stängda. Filer som är begärda bort är inte med, varken här eller i lasBygge. */
+export async function lasByggen(db: Las, dealerId: string): Promise<readonly Bygge[]> {
+  return hamtaByggen(db, 'dealer_id', dealerId);
 }

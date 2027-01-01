@@ -192,6 +192,8 @@
     "studio.film_takes": { "agare": "innehall/filmklipp", "lasare": [] },
     "studio.film_take_stills": { "agare": "innehall/filmklipp", "lasare": [] },
     "studio.film_take_cuts": { "agare": "innehall/filmklipp", "lasare": [] },
+    "studio.doll_builds": { "agare": "innehall/dockor", "lasare": [] },
+    "studio.doll_build_files": { "agare": "innehall/dockor", "lasare": [] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
   },
