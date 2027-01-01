@@ -8,6 +8,7 @@ import { lasNyttSpel, lasSpelandring } from '../../api/bolagskroppar.ts';
 import { nytt as ord } from '../../../texter/spelbolag/nytt.ts';
 import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
+import { type Forsoksminne, skapaForsoksminne } from '../forsoksminne.ts';
 import {
   andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
 } from '../spelval.ts';
@@ -95,12 +96,22 @@ const [JA, BRUTET, LAGRING]: Svara[] = [
 ] as [Svara, Svara, Svara];
 const nej = (kod: string, status: number): Svara => () => json({ kod, text: 'PRIVAT' }, status);
 
-type Forsoksdel = Parameters<typeof skapaSpelforsok>[0];
+type Forsoksdel = Omit<Parameters<typeof skapaSpelforsok>[0], 'minne'>;
 
-/** Formuläret utan React. Svaren tas i ordning. */
-function formular(...svaren: Svara[]) {
-  return formularet(skapaSpelforsok, forst, valen, svaren);
+/** Flikens sessionStorage, som är kvar när sidan laddas om. */
+function flik() {
+  const lager = new Map<string, string>();
+  const lagring = () => ({
+    getItem: (plats: string) => lager.get(plats) ?? null,
+    setItem: (plats: string, text: string) => void lager.set(plats, text),
+    removeItem: (plats: string) => void lager.delete(plats),
+  });
+  return { lager, minnet: (konto = id(70), bolag = 'nord') => skapaForsoksminne({ konto, bolag }, lagring) };
 }
+
+/** Formuläret utan React. Svaren tas i ordning. En ny sida i samma flik har samma minne. */
+const sidan = (minne: Forsoksminne, ...svaren: Svara[]) => formularet((p) => skapaSpelforsok({ ...p, minne }), forst, valen, svaren);
+const formular = (...svaren: Svara[]) => sidan(flik().minnet(), ...svaren);
 
 function formularet(skapa: (p: Forsoksdel) => Spelforsok, fran: Spelval, valbara: Valen, svaren: Svara[]) {
   const lagen: Forsokslage[] = [];
@@ -178,6 +189,80 @@ test('ett säkert nej låser inget, och nästa försök har en ny nyckel och de 
     assert.deepEqual(b, c);
     assert.equal(new Set([a!.nyckel, b!.nyckel, d!.nyckel]).size, 3);
     assert.deepEqual(d, kropp(bytDealer(forst, tva, valen), valen, d!.nyckel));
+  }
+});
+
+test('tappas svaret och sidan laddas om skickar samma val samma nyckel igen, tills ett ja har kommit', async () => {
+  for (const oklart of [BRUTET, LAGRING, () => json({ ok: true })]) {
+    const { lager, minnet } = flik();
+    // Försöket är sparat redan medan svaret väntas.
+    const forsta = sidan(minnet(), () => (assert.equal(lager.size, 1), oklart()));
+    await forsta.tryck();
+    // Ett nej som inte säger något om spelet behåller nyckeln, också på en ny sida, och då är valen låsta.
+    const andra = sidan(minnet(), nej('ej_inloggad', 401));
+    await andra.tryck();
+    assert.deepEqual(andra.lagen.map(({ last, fel }) => [last, fel?.kod]), [[true, undefined], [true, 'ej_inloggad']]);
+    const tredje = sidan(minnet(), JA);
+    await tredje.tryck({ ...forst, namn: ' Rum ett ' });
+    assert.deepEqual([andra.anrop, tredje.anrop, tredje.sidor], [forsta.anrop, forsta.anrop, ['/spelbolag/nord?utlagt=rum-ett']]);
+    // Efter ett ja är samma val ett nytt spel.
+    assert.equal(lager.size, 0);
+    const nasta = sidan(minnet(), JA);
+    await nasta.tryck();
+    assert.notEqual(nasta.anrop[0]!.kropp.nyckel, forsta.anrop[0]!.kropp.nyckel);
+  }
+});
+
+test('andra val, ett annat konto och ett annat bolag får en egen nyckel i samma flik, och det första försöket har kvar sin', async () => {
+  const { minnet } = flik();
+  const forsta = sidan(minnet(), BRUTET);
+  await forsta.tryck();
+  const nycklar = [forsta.anrop[0]!.kropp.nyckel];
+  for (const [minne, val] of [
+    ...[{ namn: 'Ett annat namn' }, { sprak: 'en' }, { grans: 'high' }, { bord: tva.bord }, { bakgrund: tva.bakgrund }].map((byt) => [minnet(), { ...forst, ...byt } as Spelval] as const),
+    [minnet(), bytDealer(forst, tva, valen)], [minnet(id(71)), forst], [minnet(id(70), 'syd'), forst],
+  ] as const) {
+    const annan = sidan(minne, JA);
+    await annan.tryck(val);
+    assert.deepEqual(annan.lagen, [LADDAR]);
+    nycklar.push(annan.anrop[0]!.kropp.nyckel);
+  }
+  assert.equal(new Set(nycklar).size, 9);
+  const igen = sidan(minnet(), JA);
+  await igen.tryck();
+  assert.deepEqual(igen.anrop, forsta.anrop);
+});
+
+test('efter ett säkert nej glömmer fliken försöket, också när spelet har bytt namn eller tagits bort sedan dess', async () => {
+  for (const kod of ['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget', 'nyckel_anvand', 'for_manga']) {
+    const { lager, minnet } = flik();
+    // for_manga är ett säkert nej bara när inget har skickats förut.
+    if (kod !== 'for_manga') await sidan(minnet(), BRUTET).tryck();
+    const { lagen, anrop, tryck } = sidan(minnet(), nej(kod, 422), JA);
+    await tryck();
+    assert.deepEqual([lagen.at(-1)?.last, lager.size], [false, 0], kod);
+    await tryck();
+    assert.notEqual(anrop[0]!.kropp.nyckel, anrop[1]!.kropp.nyckel, kod);
+  }
+});
+
+test('har scenen fått en ny version sedan svaret tappades skickas ändå det gamla försöket, oförändrat', async () => {
+  const { minnet } = flik();
+  const forsta = sidan(minnet(), BRUTET);
+  await forsta.tryck();
+  const nyare: Valen = { ...valen, dealers: [{ ...ett, version: 9 }, tva, tre] };
+  const igen = formularet((p) => skapaSpelforsok({ ...p, minne: minnet() }), forst, nyare, [JA]);
+  await igen.tryck();
+  assert.deepEqual(igen.anrop, forsta.anrop);
+});
+
+test('utan lagring i webbläsaren, eller med en full, fungerar sidan, och Försök igen har kvar sin nyckel', async () => {
+  const full = () => { throw new DOMException('PRIVAT', 'QuotaExceededError'); };
+  for (const lagring of [full, () => ({ getItem: () => null, setItem: full, removeItem: full }), undefined]) {
+    const { sidor, anrop, tryck } = sidan(skapaForsoksminne({ konto: id(70), bolag: 'nord' }, lagring), BRUTET, JA);
+    await tryck();
+    await tryck();
+    assert.deepEqual([anrop[0], sidor], [anrop[1], ['/spelbolag/nord?utlagt=rum-ett']]);
   }
 });
 
