@@ -10,7 +10,7 @@ export { AVBROTTSKODER, skapaAnslutning } from './anslutning.ts';
 export type { Anslutning, Anslutningsstatus, Anslutningsval, Avbrottskod, Kontakt, Lagesram, Vackare } from './anslutning.ts';
 export type { Tidtagare } from './avbryt.ts';
 export { skapaBordslage, taEmot } from './bordslage.ts';
-export type { Bordsvaljare, Bordsvisning } from './bordslage.ts';
+export type { Bordsvaljare, Bordsvisning, Scenkalla, Scenram } from './bordslage.ts';
 export { avgjord, bordsvy, nastaAndring } from './bordsvy.ts';
 export type { Avgjord, Bordsbild, Bordsfas, Handbild, Kortbild, Rutbild, Underlag, Val } from './bordsvy.ts';
 export { forsakringsbelopp } from './regler.ts';

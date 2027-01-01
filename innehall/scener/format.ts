@@ -3,7 +3,7 @@
 // Scenen går ut till spelaren. Därför bär den aldrig person, underlag, rättighet, källa eller licens.
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
-import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
+import type { Schemarad, Uppgift } from '@scout/innehall-rorelsescheman/format';
 
 /**
  * Exakt ett slag. `stillbild` har ingen dealer som rör sig.
@@ -33,6 +33,27 @@ export type Bordsscen = {
   /** Bilden som visas innan scenen är klar, eller när den inte kan ritas. Null tills den är tagen. */
   readonly stillbild: string | null;
 };
+
+/**
+ * En rad i schemat som scenens docka kan spela, med filen som är bakad för just den dockan. Ankarnas versioner är små nummer
+ * som bara gäller inom scenen. Personen, källan, licensen, rättigheten, beskrivningen och rörelsens id följer aldrig med.
+ */
+export type Scenrorelse = Pick<
+  Schemarad, 'handling' | 'mal' | 'kravs' | 'fran' | 'till' | 'rutor' | 'val' | 'hurOfta' | 'slutord' | 'stamning' | 'styrs'
+> & { readonly fil: string };
+
+/**
+ * Scenen som spelarens bord ritar den. `filer.bord` är bordets 3D-fil och `filer.dockaTelefon` dockans lättare fil, båda null
+ * när filen saknas. `rorelser` står i schemats ordning, utan bortvalda och utan dem vars fil inte når spelaren. En film och en
+ * stillbild har inga.
+ */
+export type Spelscen = Bordsscen & {
+  readonly filer: { readonly bord: string | null; readonly dockaTelefon: string | null };
+  readonly rorelser: readonly Scenrorelse[];
+};
+
+/** Bakgrunden och bordet som bolaget valde, ur spelets version. Null är scenens egen. */
+export type Scenbyte = { readonly bakgrund: string | null; readonly bord: string | null };
 
 export type Dealerslag = Scendealer['slag'];
 

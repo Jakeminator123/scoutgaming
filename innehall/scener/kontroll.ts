@@ -1,11 +1,13 @@
 // Prövar en scen som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt.
 //
-// provaBordsscen prövar bara scenens form. Om en låst scen får läggas ut avgör provaScen, ur det som lasScenunderlag har läst.
+// provaBordsscen och provaSpelscen prövar bara scenens form. Om en låst scen får läggas ut avgör provaScen, ur det som
+// lasScenunderlag har läst. Får läsas av webbläsaren, så här läses aldrig lagring.ts.
 import type { Scenprov, Tider } from '@scout/grund-publicering';
 import { filadress, provaBakgrundsvisning } from '@scout/innehall-bakgrunder/kontroll';
-import { arPost, id, provaBord, provaPost, provaTillbehor, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
+import { arPost, id, provaBord, provaPost, provaTillbehor, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import { saknas } from '@scout/innehall-rorelsescheman/kontroll';
+import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import type { Dealerslag, Dockrorelse, Scenunderlag } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
@@ -13,13 +15,14 @@ const HOGSTA_VERSION = 2_147_483_647;
 
 const version: Prov = (v) =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) <= HOGSTA_VERSION ? null : 'ska vara ett heltal från 1';
+const ellerNull = (prov: Prov): Prov => (v) => (v === null ? null : prov(v));
 
 const SCEN: Falt = {
   sceneId: ['id', id],
   version: ['versionen', version],
   mattversion: ['versionen av måtten', id],
   platsversion: ['versionen av kortens platser', id],
-  stillbild: ['stillbilden', (v) => (v === null ? null : filadress(v))],
+  stillbild: ['stillbilden', ellerNull(filadress)],
 };
 
 // Slaget är redan prövat när fälten väljs.
@@ -63,6 +66,59 @@ export function provaBordsscen(v: unknown): readonly string[] {
     ...provaPlats(sko, 'sko', 'Skon', form),
     ...provaPlats(slask, 'slask', 'Slasken', form),
     ...(stol === null ? [] : provaPlats(stol, 'stol', 'Stolen', undefined)),
+  ];
+}
+
+const FILER: Falt = { bord: ['bordets 3D-fil', ellerNull(filadress)], dockaTelefon: ['dockan för telefon', ellerNull(filadress)] };
+
+const nagotAv = (...ord: readonly string[]): Prov => (v) => (ord.includes(v as string) ? null : `ska vara ${ord.join(' eller ')}`);
+const jaEllerNej: Prov = (v) => (typeof v === 'boolean' ? null : 'ska vara ja eller nej');
+/** Bortvald är inget svar här: en sådan rad spelas aldrig och ska inte nå spelaren. */
+const RORELSE: Falt = {
+  handling: ['handlingen', text(80)],
+  kravs: ['kravet', jaEllerNej],
+  rutor: ['antalet rutor', version],
+  val: ['valet', nagotAv('forval', 'variant')],
+  hurOfta: ['hur ofta', ellerNull(nagotAv('sallan', 'ibland', 'ofta'))],
+  slutord: ['slutordet', ellerNull((v) => (typeof v === 'string' && SLUTORD.test(v) ? null : 'ska vara 1 till 40 små bokstäver a till z, siffror och bindestreck'))],
+  stamning: ['stämningen', ellerNull(text(40))],
+  styrs: ['styrningen', jaEllerNej],
+  fil: ['filen', filadress],
+};
+/** Versionen är ett nummer inom scenen. Rörelsens egen, som räknas ur innehållet, ska aldrig nå spelaren. */
+const ANKARE: Falt = {
+  namn: ['namnet', text(40)],
+  version: ['versionen', (v) => (typeof v === 'string' && /^[1-9]\d{0,3}$/.test(v) ? null : 'ska vara ett nummer från 1 till 9999')],
+};
+/** Ett mål har bara de fält som gäller handlingen. */
+const valfritt = (prov: Prov): Prov => (v) => (v === undefined ? null : prov(v));
+const hogst = (tal: number): Prov => (v) => (version(v) === null && (v as number) <= tal ? null : `ska vara ett heltal från 1 till ${tal}`);
+const MAL: Falt = {
+  plats: ['platsen', valfritt(hogst(7))],
+  hand: ['handen', valfritt(hogst(4))],
+  kort: ['kortets nummer', valfritt(version)],
+  riktning: ['riktningen', valfritt(nagotAv('ut', 'in'))],
+};
+
+function provaRorelse(v: unknown, vad: string): readonly string[] {
+  if (!arPost(v)) return provaPost(v, vad, {});
+  const { mal, fran, till, ...resten } = v;
+  return [
+    ...provaPost(resten, vad, RORELSE), ...provaPost(mal, `${vad}, målet`, MAL),
+    ...provaPost(fran, `${vad}, början`, ANKARE), ...provaPost(till, `${vad}, slutet`, ANKARE),
+  ];
+}
+
+/** Scenen som spelarens bord ritar den: scenens form, filerna och rörelserna. Nekar okända fält på varje nivå. */
+export function provaSpelscen(v: unknown): readonly string[] {
+  if (!arPost(v)) return provaPost(v, 'Scenen', {});
+  const { filer, rorelser, ...scen } = v;
+  const harDocka = arPost(scen.dealer) && scen.dealer.slag === 'docka';
+  return [
+    ...provaBordsscen(scen),
+    ...provaPost(filer, 'Filerna', FILER),
+    ...(Array.isArray(rorelser) ? rorelser.flatMap((en, nr) => provaRorelse(en, `Rörelse ${nr + 1}`)) : ['Rörelserna saknas eller har fel form.']),
+    ...(harDocka || !Array.isArray(rorelser) || rorelser.length === 0 ? [] : ['Scenen: bara en docka har rörelser.']),
   ];
 }
 
@@ -136,8 +192,8 @@ function tackningsbrister(docka: Scenunderlag['docka'], handlingar: readonly str
  * `krav.handlingar` är det som dockan måste kunna, till varje plats och kort. En stillbild har inga rörelser, så där läses det
  * inte. En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas.
  *
- * `krav.tider` läses inte. En yta prövar scenen som rollen webb, och den får inte läsa hur många rutor en rörelse har eller
- * hur fort de går. Tiderna prövas i stället när schemat låses, av rollen studio.
+ * `krav.tider` läses inte. En yta prövar scenen som rollen webb, och den får inte läsa hur fort en rörelses rutor går. Tiderna
+ * prövas i stället när schemat låses, av rollen studio.
  */
 export function provaScen(
   underlag: Scenunderlag,

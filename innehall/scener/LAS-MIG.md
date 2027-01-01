@@ -4,8 +4,8 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse` |
-| `./kontroll` | `provaBordsscen` prövar scenens form. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. En tom lista betyder godkänt |
+| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val |
+| `./kontroll` | `provaBordsscen` prövar scenens form, och `provaSpelscen` också filerna och rörelserna. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. En tom lista betyder godkänt |
 | `./lagring` | Läsningarna och skrivningen nedan. Bara för servern |
 | `./startscen` | `STARTSCEN`: den första scenens fasta id, version och namn |
 
@@ -21,7 +21,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Läsning | Svar |
 |---|---|
-| `lasPublikScen` | En scenversion, färdig för spelaren |
+| `lasPublikScen` | En scenversion, färdig för spelarens bord: scenen, filerna, rörelserna och bolagets val. Se [nedan](#scenen-till-spelarens-bord) |
 | `lasScenval` | Scenerna med de id:n du ger, också pensionerade |
 | `lasAllaScener` | Alla aktiva scener. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
 | `lasBolagsval` | Dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig |
@@ -41,9 +41,23 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - **`lasScenval`, `lasAllaScener` och `lasPublikScen` prövar inte rättigheten.** Listorna ger stillbilden också för en spärrad dealer, med märket `blocked`. Listornas bild visas därför aldrig för en spelare.
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar en sådan docka, och tills vidare alla filmer.
 - **I `lasStudioval`** är bakgrundens bild telefonens om den finns, annars den stora. En bakgrund vars stora bild är borta eller saknar adress är inte med, och ett bord utan 3D-fil har `fil: null`. Ordningen är namnet och sedan id:t. Källa, licens och person följer aldrig med.
-- Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar.
+- Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar, utom i `lasPublikScen`, som svarar null.
 - SQL står bara i `lagring.ts`. `ur-rad.ts` gör raderna till svar och är ingen dörr.
 - Scenversionens kolumn `placement` bär `mattversion`, `platsversion` och för en docka `riggversion`. Inget annat därur följer med ut. Stolen behöver en rad i `studio.table_props` med samma fil som scenens.
+
+## Scenen till spelarens bord
+
+`lasPublikScen(db, sceneId, version, adress, val?)` svarar med `Spelscen`, eller null när scenen inte går att visa. Då visas bordet utan scen.
+
+- **Bolagets gräns:** läsningen prövar ingen spelare och inget bolag. `sceneId`, `version` och `val` kommer alltid ur `lasSpelstart` i `grund/publicering`, för spelets eget bolag, och aldrig ur webbläsaren.
+- **Bolagets val** är `{ bakgrund: backgroundId, bord: tableDesignId }`, där null är scenens egen. Går valet inte att visa är hela svaret null. Scenens egen bakgrund eller eget bord visas aldrig i stället. Det gäller ett okänt id, ett id med fel form, ett bord med en annan form och en bild som är borta.
+- Filen till ett val hittas bara när en låst scen har den, för `webb` ser filer bara genom vyn. Den som bolaget får välja har alltid det.
+- **Stillbilden är null när bakgrunden eller bordet är utbytt.** Den visar scenens eget rum och bord.
+- `filer.bord` är bordets 3D-fil och `filer.dockaTelefon` dockans lättare fil. Saknas en av dem är den null, och resten av scenen är kvar.
+- `rorelser` är schemats rader i ordning. En bortvald rad är inte med, och inte heller en rad vars rörelse inte är bakad eller vars fil är borta eller privat. En film och en stillbild har inga.
+- Ankarets version är ett litet nummer som bara gäller i det svaret. Två rörelser möts när både namnet och numret är lika.
+- Ut går aldrig person, källa, licens, rättighet, beskrivning, etikett eller en rörelses id.
+- `webb` läser ankarna och antalet rutor bara här (`RORELSERNA` i `lagring.ts`). Lägg dem aldrig i de andra läsningarna: de ska fungera också innan rättigheten är körd. Utan den nekas `lasPublikScen` (`42501`), och en nekad fråga avbryter hela transaktionen. Läs därför scenen i en egen.
 
 ## Får scenen läggas ut?
 
@@ -80,8 +94,8 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 **Täckningen.** `uppgifter` i underlaget är målen i standard-1, för hand 1 och för det som inte har någon hand. Hand 2 till 4 finns bara efter en delning och krävs inte. `lagring.ts` räknar dem ur standard-1, och `kontroll.ts` och `format.ts` läser aldrig den eller paketets lista, för de når webbläsaren. En krävd handling utan uppgifter prövas på namnet.
 
 - En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas, och ligger inte i `scenbrister`: scenen går att låsa ändå.
-- **Täckningen är målen, inte vägarna.** Att handen kommer till skon och hem igen prövar `frysSchema`, för `webb` får inte läsa rörelsernas ankare.
-- **`krav.tider` läses inte.** En yta prövar scenen som rollen `webb`, och den får inte läsa en rörelses antal rutor och takt (`frames` och `fps`). `frysSchema` i `innehall/rorelsescheman` prövar tiderna när schemat låses, som rollen `studio`.
+- **Täckningen är målen, inte vägarna.** Att handen kommer till skon och hem igen prövar `frysSchema`, när schemat låses.
+- **`krav.tider` läses inte.** En yta prövar scenen som rollen `webb`, och den får inte läsa en rörelses takt (`fps`). `frysSchema` i `innehall/rorelsescheman` prövar tiderna när schemat låses, som rollen `studio`.
 
 En docka går med alla bord, så ett valt bord med en annan form är ingen brist.
 

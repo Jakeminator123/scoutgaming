@@ -1,6 +1,6 @@
 'use client';
 
-import type { Bordsscen } from '@scout/innehall-scener/format';
+import type { Spelscen } from '@scout/innehall-scener/format';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
@@ -18,9 +18,9 @@ export type Spelbordsval = {
   spelareId: string;
   sprak: 'sv' | 'en';
   /** null: platt bord. Än ritas alltid det platta. */
-  scen: Bordsscen | null;
+  scen: Spelscen | null;
   /** Vid en ny version av spelet, från nästa runda. Används när scenen ritas. */
-  hamtaScen(configVersion: number): Promise<Bordsscen | null>;
+  hamtaScen(configVersion: number): Promise<Spelscen | null>;
   vagar: { loggaIn: string; lobby: string; historik: string };
 };
 
