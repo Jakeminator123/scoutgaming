@@ -45,7 +45,7 @@ En mapp skapas först när dess första riktiga fil finns. Hela trädet står i 
 
 ```text
 ytor/        Det man ser: webb (spelare, spelbolag, chef) och studio (utvecklare)
-tjanster/    Det som kör utan sida: spelserver, realtidskanal, dealerworker
+tjanster/    Det som kör utan sida: spelserver, realtidskanal, dealerworker, sprites
 spel/        En mapp per speltyp, först blackjack
 innehall/    Personer, dockor, rigg, rörelser, rörelsescheman, bord, bakgrunder och scener
 visning/     3D-scenen och utseendet, som studion och spelet delar
