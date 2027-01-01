@@ -7,7 +7,7 @@ Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-
 | Fil | Gör |
 |---|---|
 | `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
-| `miljo.ts` | Läser de tre variablerna ur processens miljö |
+| `miljo.ts` | Läser de tre variablerna ur processens miljö, och grinden för filer med en verklig person |
 | `slinga.ts` | Hämtar jobb, städar när kön är tom, vilar och stannar |
 | `stadning.ts` | Tar bort filer en gång per dygn, se [Städningen](#städningen) |
 | `forsok.ts`, `felkod.ts` | Ett försök från hämtat jobb till tom mapp, och vilken kod ett fel får |
@@ -16,8 +16,10 @@ Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
-| `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `skicka`, `hamta` och `radera` |
-| `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med personens ja inkopplat |
+| `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
+| `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med grinden, personens ja och filernas person inkopplade |
+| `leverantor/underlag.ts` | `lasUnderlag`: läser filerna till ett köp ur det privata lagret, innan köpet görs |
+| `leverantor/film.ts` | Filmtjänstens klient. Den har ingen väg ut på nätet, och bara proven använder den |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/gor-docka.ts` | Gör dockmappen till `--docka` ur basdockans 3D-fil och det uppackade rörelsepaketet: den lätta dockan, en bakad fil för varje av dockans första rader och `docka.json`. Körs för hand på den egna datorn, rör ingen databas och godkänner inget |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen, dockan med sina rörelser och tre låsta scener med henne |
@@ -38,6 +40,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler
 | `DEALERWORKER_FILMAPP` | Mappen för den lokala filklienten, samma som studion laddar upp till. Ingen av de två mapparna får ligga i den andra |
 
 - Värdena läses bara ur processens miljö, aldrig ur en fil. Saknas en variabel säger felet vilken, aldrig ett värde.
+- `PERSONFILER_OPPNA` är grinden för filer med en verklig person, samma variabel som i studion. Bara exakt `ja` öppnar, och utan den är den stängd. Den sätts aldrig i en fil i repot, och `prov/klick/start.ts` skickar den inte vidare hit.
 - Starten nekas med en annan roll, ett schema utan de versioner som behövs, en klocka som skiljer mer än 60 s från databasens, en annan process på samma mapp och okända poster i mappen `jobb/`.
 - Före det första jobbet töms det som en tidigare process lämnade, och varje rad som blev öppen får sitt svar.
 - Slutkod 0 är ett snällt stopp. 1 är en nekad start eller ett avbrott som nästa start får städa efter.
@@ -102,16 +105,37 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 
 ## Köpa hos en leverantör
 
-Ingen riktig leverantör finns, och ingen jobbtyp är betald. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md). `prov/leverantor.test.ts` faller om en fil läggs till i `leverantor/` eller om en betald typ får en kod.
+Ingen riktig leverantör finns, och ingen jobbtyp är betald. `leverantor/film.ts` är en klient utan ledning: den som skickar frågorna vidare till tjänsten finns bara i proven, som en påhittad tjänst i minnet. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md). `prov/leverantor.test.ts` faller om en fil läggs till i `leverantor/`, om något där når nätet, om programmet läser klienten eller om en betald typ får en kod.
 
-- En jobbkod köper bara med `skickaTillLeverantor(val, leverantorer)`. Den anropar aldrig `skickaKop` eller leverantörens `skicka` själv: då prövas inte personens ja.
-- Svaret är leverantörens nummer. Allt annat är ett `Jobbstopp` utan omtag: `samtycke` när ja:et saknas, och `leverantor` när svaret är nej eller oklart, eller när taket är borttaget eller sänkt. Fånga det inte, och försök aldrig igen i koden.
+**Jobbkoden**
+
+- Den läser filerna med `lasUnderlag(val, filer)` och köper sedan med `skickaTillLeverantor(val, leverantorer)`. Den anropar aldrig `skickaKop` eller leverantörens `skicka` själv: då prövas varken personens ja eller filerna. Grinden läses ur processens miljö, och ingen kan skicka med ett eget svar.
+- Svaret är leverantörens nummer. Allt annat är ett `Jobbstopp` utan omtag, se tabellen. Fånga det inte, och försök aldrig igen i koden.
 - Köpet säger vilken leverantör det gäller. Nyckeln i `leverantorer` är samma namn som i prislistan.
-- Klienten följer signalen och gör inga egna omförsök. Den svarar `{ svar: 'nekad', ingetKvar: true }` bara när det är säkert att inget är köpt och att leverantören inte har kvar något av underlaget, till exempel en bild som nekades efter att den togs emot. Annars kastar den. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
+
+| Kod | När |
+|---|---|
+| `samtycke` | Personens ja saknas, eller en fil hör till någon annan än köpets person. En fil utan märke som ändå hör till någon nekas alltid, och likaså varje fil av slaget `personer` |
+| `underlag` | En fil saknas, är på väg bort, är trasig eller ligger inte i det privata lagret. Bara PNG, JPEG, WebP och MP4, högst 50 MB tillsammans |
+| `leverantor` | Köpet har en person och grinden är stängd, svaret är nej eller oklart, eller taket är borttaget eller sänkt |
+
+Grinden, personens ja och filernas person prövas i samma transaktion som sparar köpet. Ett nej där skickar inget.
+
+**Beviset för personens ja skickas aldrig.** Det bär namn och underskrift eller röst, och ja:et gäller bara bilder, filmer och dockan. Beviset är alltid av slaget `personer`, men det är personens egna bilder också, och ingen dörr skiljer dem åt. Därför nekas hela slaget. Ska personens bilder skickas behövs först en dörr i `innehall/personer` som svarar på om filen är ett bevis. Byt då raden i `kravFiler` mot den, och ta aldrig bara bort den.
+
+**Klienten**
+
+- **Referensen är köpets id** och följer med beställningen. En leverantör som inte går att fråga på vår referens duger inte: då går ett tappat svar inte att reda ut.
+- **Beställ en gång, leta sedan.** Är svaret borta, sent eller oläsligt frågar klienten med `leta`, inom samma signal. Den beställer aldrig igen. Hittas inget kastar den, och köpet blir oklart.
+- **`saknas` är inte ett bevis** för att inget köptes. Beställningen kan komma fram senare.
+- **Också ett nej prövas med `leta`.** Leverantören kan ha tagit emot beställningen och ändå svarat med ett fel. Finns den där är köpet skickat med sitt nummer. Går det inte att fråga blir köpet oklart.
+- **Ett nej till en beställning med filer blir aldrig säkert.** `{ svar: 'nekad', ingetKvar: true }` svaras bara när leverantören har sagt nej, har svarat att den inte har vår referens och inte kan ha kvar något av underlaget. Har den fått en fil går det sista inte att veta. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
+- **Ett belopp som inte går att läsa är ett fel,** aldrig 0. Krediter är hela tal, och klienten räknar inga belopp.
+- **Ett fel bär bara koden,** aldrig leverantörens text, numret eller referensen.
 
 ## Prov
 
-`node prov/databas/kor.ts tjanster/dealerworker` kör allt. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin.
+`node prov/databas/kor.ts tjanster/dealerworker` kör allt. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin. `prov/hjalp-leverantor.ts` lägger in köp, personer och filer, och `prov/pahittad-filmtjanst.ts` är filmtjänsten som proven styr. Den slår aldrig ihop två beställningar med samma referens, så ett dubbelt köp syns.
 
 ## Bordets fil
 
