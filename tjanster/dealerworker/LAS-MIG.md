@@ -43,6 +43,8 @@ Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
 | `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
+| `python/matning.txt`, `python/rigg.txt` | Låsfilerna för de två Pythonmiljöerna i avbilden, se [Blender och Python](#blender-och-python) |
+| `python/prov/` | `lasfiler.test.ts` prövar låsfilerna utan docker. `blenderprov.py` och `miljoprov.py` körs i containern. Inget av det följer med i avbilden |
 
 ## Starta
 
@@ -192,7 +194,7 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 docker build --file tjanster/dealerworker/Dockerfile .
 ```
 
-Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. Blender och Python finns inte i den än.
+Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöer, koden och dess beroenden. Se [Blender och Python](#blender-och-python).
 
 - **Basen är `node:24.22.3-trixie-slim`, låst med avtryck.** Spelserverns `bookworm` duger inte: där är FFmpeg 5.1, och flaggorna i `film/ffmpeg.ts` är provade i 6.1 och 9.0. Trixie har 7.1. Node ska vara samma version som `engines` i rotens `package.json`.
 - **FFmpeg är låst två gånger:** versionen `7:7.1.5-0+deb13u1`, och datumet 2026-12-25 i Debians arkiv `snapshot.debian.org`. Den vanliga källan tar bort en version när nästa kommer, och då hade samma commit inte gått att bygga igen.
@@ -221,6 +223,61 @@ Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
 node tjanster/dealerworker/prov/tung-docka.ts <fil.glb utanför repot>
 node tjanster/dealerworker/prov/minne.ts <samma fil>
 ```
+
+## Blender och Python
+
+De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
+
+| Vad | Plats i avbilden | Version | Källa | Lås | Licens |
+|---|---|---|---|---|---|
+| Blender | `/opt/blender/blender` | 5.3.0, Linux x64 | `download.blender.org`, annars en av tre speglar | sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` | GPL 3 eller senare |
+| Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
+| Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
+| Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
+
+- **Blender har flera källor,** för den officiella nekar byggmaskiner i molnet: den svarade 403 i CI:s första körning. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
+- **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
+- **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
+- **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
+- **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Proven visar det inte: de startar aldrig en mätning.
+- **Inget som körs i miljön `matning` får nå nätet, och det är inte stängt än.** Det gäller också stegen för kropp och mun som läser mediapipe. Dealerworkern har nät, för databasen, så ett program som den startar har det också. 6.7-F4, som skriver hur ett Pythonsteg startas, bestämmer hur nätet stängs. Det ska vara prövat innan en bild på en person mäts.
+- **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
+- **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
+- **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
+
+**Kör dem alltid så här,** genom `steg.ts`:
+
+| Program | Flaggor | Varför |
+|---|---|---|
+| Blender | `--background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1` | Ingen skärm, inga egna inställningar, inga skript ur filen som öppnas och inget nät. Utan den sista ger ett fel i skriptet slutkod 0 |
+| Python | `-I -B` | Inget läses ur miljön eller mappen där det startas, och inga filer skrivs bredvid koden. Flaggorna stänger inte nätet |
+| Python i miljön `matning` | `-I -B`, och utan nät. Sättet saknas än | mediapipe skickar annars mätvärden till Google, se ovan |
+
+Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöver därför en egen början på raden, som `SVAR `.
+
+**Byta Blender:** ta adressen till den nya versionen och avtrycket ur källans lista `blender-<version>.sha256` i samma mapp. Byt avtrycket och sökvägen i alla källor tillsammans, i samma `RUN`, och se att speglarna har filen. Kedjan kräver 5.3, och en annan serie ska också ändras i `prov/avbild.test.ts`.
+
+**Byta ett Pythonpaket:**
+
+1. Ändra raden i låsfilen. Avtrycket står på paketets sida på PyPI, vid filen för `cp313` (eller `abi3`, eller `py3-none-any`) och `manylinux` `x86_64`. Välj `manylinux_2_28` där den finns.
+2. Läs vad den nya versionen kräver, och byt eller lägg till raderna för det den drar in.
+3. Är det ett av kedjans egna paket, eller ändras antalet: ändra i `python/prov/lasfiler.test.ts` också.
+4. Pröva listan från repots rot, mot en tom mapp utanför repot. Den laddar ner allt för Linux, också på en annan dator:
+
+```
+python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
+```
+
+**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja.
+
+| Vad | Tal | Hur vi vet det |
+|---|---|---|
+| Blender, uppackad | 1,3 GB | Mätt, ur arkivet |
+| Avbilden, uppackad | 3 GB. Jobbet i CI blir rött vid 4 GB | Skattat. CI:s tal skrivs in efter första körningen |
+| Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
+| Minnet när Blender läser den tunga dockan | 972 MB | Mätt på Windows, utan minnesgräns. CI:s tal, raden `Blenderminne:`, skrivs in efter första körningen |
+| Minnet för hela bygget av en dealer | Okänt | Inte mätt. 2 GB är inte visat räcka |
+| mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
 ## Utrullningen
 
@@ -304,7 +361,7 @@ Grinden, personens ja och filernas person prövas i samma transaktion som sparar
 - **`saknas` är inte ett bevis** för att inget köptes. Beställningen kan komma fram senare.
 - **Också ett nej prövas med `leta`.** Leverantören kan ha tagit emot beställningen och ändå svarat med ett fel. Finns den där är köpet skickat med sitt nummer. Går det inte att fråga blir köpet oklart.
 - **Ett nej till en beställning med filer blir aldrig säkert.** `{ svar: 'nekad', ingetKvar: true }` svaras bara när leverantören har sagt nej, har svarat att den inte har vår referens och inte kan ha kvar något av underlaget. Har den fått en fil går det sista inte att veta. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
-- **Ett belopp som inte går att läsa är ett fel,** aldrig 0. Krediter är hela tal, och klienten räknar inga belopp.
+- **Ett belopp som inte går att läsa blir aldrig 0.** På ett lyckat köp är det ett fel. På ett misslyckat är det `krediter: null`. Bara tjänstens eget ord för misslyckat räknas, i ett svar 200 med köpets nummer: ett uteblivet svar, 408, 425, 429 och 5xx är en ny fråga, vad som än står i svaret. Krediter är hela tal, och klienten räknar inga belopp.
 - **Ett fel bär bara koden,** aldrig leverantörens text, numret eller referensen.
 
 ## Köpet av vyer och yta
@@ -329,18 +386,19 @@ Krediterna är lästa i games och står inte i koden. De läses om hos tjänsten
 - **Inget köps om.** Tar tiden slut (30 och 60 minuter), stoppas jobbet eller faller något efter köpet, står köpet kvar som skickat med sitt nummer. `hamtaKopet` hämtar det då från ett `red-ut-kop`, med köpets egen payload. Den avslutar köpet i `las`, för ett `red-ut-kop` måste göra det före `klart`.
 - **En bild duger** när den går att läsa till slutet som PNG, JPEG eller WebP, inte rör sig, har minst 32 punkter på varje sida, högst 40 megapixel och högst 20 MB. Två lika bilder duger inte.
 - **En yta duger** när filen är en hel GLB med bara trianglar och minst en färgbild, utan skelett och klipp, och högst 250 MB.
-- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Skärmen gör meningen:
+- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Är beloppet okänt sparas null på köpet, det räknas med högsta priset i 24 timmar, och `tal` är tomt. Skärmen gör meningen:
 
 | Steg | Betyder |
 |---|---|
 | `misslyckades` | Tjänsten kunde inte göra det |
+| `misslyckades-okant-belopp` | Tjänsten kunde inte göra det och sa inte vad det kostade. Visa aldrig 0 |
 | `duger-inte` | Det som kom hem var trasigt, för stort eller för få. Inget är sparat |
 | `sparas-inte` | Personen raderas. Inget är sparat i bygget. Köpet är avslutat, men raderingen väntar tills tjänsten har raderat sitt och beviset står på köpet. Den koden finns inte än (6.8-2) |
 | `over-priset` | Filerna är sparade, men tjänsten drog mer än det högsta priset som godkändes |
 
 - **Drogs mer än det högsta priset** står skillnaden i `tal.over`, vilket av stegen det än är. Det verkliga beloppet sparas på köpet och räknas mot dygnets tak. Köpet är redan gjort, så det går inte att neka.
 - **Annars är steget** `vantar`, `hamtar` eller `sparar`, utan tal.
-- **Koderna:** `leverantor` är också ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
+- **Koderna:** `leverantor` är också ett lyckat köp med ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
 - **Stängs grinden medan tjänsten arbetar** hämtas inget hem om en person. Jobbet slutar med `leverantor`, och köpet står kvar med sitt nummer tills grinden är öppen igen. Raderas personen avslutas köpet ändå.
 - **Ett återkallat ja till leverantören** stoppar nya köp, men det som redan är köpt hämtas hem. Det som ligger kvar hos tjänsten tas bort med klientens `radera`.
 - **Filernas rader skrivs före `las`, i en egen kort transaktion,** av samma skäl som i `las-tagning`. Skriv aldrig något annat där.

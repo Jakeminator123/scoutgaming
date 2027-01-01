@@ -130,6 +130,7 @@ export type Kop = {
   readonly leverantor: string;
   /** Krediter. */
   readonly hogst: number;
+  /** null tills köpet är slut. På ett misslyckat köp med nummer betyder null att beloppet är okänt, aldrig 0. */
   readonly debiterat: number | null;
   readonly lage: Koplage;
   /** Leverantörens nummer på köpet. null tills svaret är sparat. */
@@ -139,8 +140,11 @@ export type Kop = {
   readonly slut: Date | null;
 };
 
-/** Så slutade köpet. aldrig_skickat gäller bara ett köp utan nummer. */
-export type Koputfall = { readonly lage: 'lyckat' | 'misslyckat'; readonly krediter: number } | { readonly lage: 'aldrig_skickat' };
+/** Så slutade köpet. krediter är null bara när leverantören säger misslyckat utan ett belopp som går att läsa. aldrig_skickat gäller bara ett köp utan nummer. */
+export type Koputfall =
+  | { readonly lage: 'lyckat'; readonly krediter: number }
+  | { readonly lage: 'misslyckat'; readonly krediter: number | null }
+  | { readonly lage: 'aldrig_skickat' };
 
 /**
  * nekad är ett säkert nej: inget är köpt, och ingetKvar säger att leverantören inte har kvar något av det som skickades.
