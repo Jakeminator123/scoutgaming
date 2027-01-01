@@ -25,6 +25,7 @@ import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
 import { laggInProvklipp } from './startprogram/provklipp.ts';
+import { laggInRorelseprovet } from './startprogram/rorelseprovet.ts';
 import { geRumsscener } from './startprogram/rumsscener.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
 import { startaSpelservern } from './startprogram/spelservern.ts';
@@ -140,6 +141,8 @@ export async function startaAllt(
     const { breven, taEmot } = skapaBrevlada(visaBrev);
     const { adress, ytor, filmapp, spel } = await oppnaWebben(databas, attStanga, { filer, port, taEmot });
     const { spelserver, kanal } = spel!;
+    // Före dealerworkern: den som tar emot en docka bakar rörelseprovet. Med spelen kommer raderna med Dealerbordet.
+    await laggInRorelseprovet(databas, { filmapp: filmapp!, medRader: !medSpel });
     // Efter webben i listan, så att den stängs före fillagret som den läser.
     const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp, paket: paketmapp });
     attStanga.push(dealerworker.stang);

@@ -4,11 +4,11 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 
 | Fil | Gör |
 |---|---|
-| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
-| `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, och `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
+| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `RORELSEPROVET` och `DOCKDELAR`, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
+| `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar, och `bakaRorelser` gör rörelseprovets filer med den. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
 | `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. Får läsas av webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
-| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), [en rörelse i taget](#en-rörelse-i-taget), och sist bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera). Når aldrig webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), [en rörelse i taget](#en-rörelse-i-taget), bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera), och sist granskningens, se [Granska och godkänn](#granska-och-godkänn). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem. Dörren `./prova-docka` är samma sak för ett annat urval: `provaDocka(val, kalla)`, och `delUr`, `franSkon` och `medNyckel` som gör rörelserna |
@@ -32,7 +32,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | `taEmotDockversion` | Samma sak för en mottagen docka, som väljer riggen och numret själv. Samma källa, filer och mått ger samma nummer, annars det högsta plus ett. `lasDocknummer` säger vilket det blir just nu |
 | `lasDockkalla` | Den tunga filen och måtten som en version har, till att göra om de lätta filerna |
 | `sparaBakning` | En hel bakning av versionen, med alla rörelser i ett steg |
-| `godkannDockversion` | Godkänner en version som väntar, och gör dealern klar (`ready`) |
+| `godkannDockversion` | Godkänner en version som väntar, och gör dealern klar (`ready`). Bara för startinnehållet: den kräver varken bockar eller personens ja |
 | `dockanKlar` | Är versionen godkänd, och finns bakningen? Säger inget om filerna eller täckningen. Det prövar `provaScen` |
 
 - **Den som anropar äger transaktionen** och rullar tillbaka allt vid ett fel.
@@ -86,6 +86,30 @@ Jobbet `baka-rorelser` sparar en ny rörelse när den är klar, och alla som gö
 - **`lasBildjobb` hittar bilderna som följde med dockan,** ur fältet `dealer` i jobbet `tvatta-bild`.
 - Dockan i proven görs av `prov/hjalp.ts`, som också är dörren `./prov/docka`. Bara prov får läsa den.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/mottagningen.test.ts`.
+
+## Granska och godkänn
+
+En människa ser rörelseprovet, sätter en bock för ansiktet, en för ögonen och en för händerna, och godkänner sedan dockan. Först då går dealern att använda i studion.
+
+| Anrop | Roll | Gör |
+|---|---|---|
+| `lasGranskning` | `studio` | Den senaste versionen, dess läge, vem som svarade och när, provets rörelser med sina filer, och bockarna. Konton står som id |
+| `sattBock` | `studio` | En bock för en del av versionen. Den går aldrig att ta bort |
+| `godkannGranskad` | `studio` | *Godkänn dealern*. Kräver alla tre bockarna för just den versionen |
+| `underkannDockversion` | `studio` | *Godkänn inte*. Går inte att ångra: en ny fil ger en ny version |
+
+- **`RORELSEPROVET` är fem rörelser som hänger ihop:** till den avslappnade vilan och tillbaka, till skon, kort 1 till plats 4, och hem. De läses ur versionens högsta bakning. Mottagningen sparar dem med `laggTillBakad`, alla i ett anrop, så de rörelser som redan är gjorda följer med. Saknas en av provets, eller är en fil begärd bort, är `rorelser` `null`, och då går dockan varken att bocka eller godkänna.
+- **En docka med bristen `ogon-mun` går aldrig att bocka eller godkänna,** inte heller när rörelserna är bakade: `inaktuell`, och `rorelser` är `null`. Bristen läses ur mottagningens svar i `studio.jobs` och gäller varje version ur samma tunga fil. `lasRorelselage` svarar då också att rörelserna inte går att göra.
+- **En bock gäller filerna som provet spelade.** Gör `baka-rorelser` om en av de fem räknas de gamla bockarna inte mer, och dockan ska ses en gång till. En ny bakning med samma fem filer rör dem inte. I databasen heter bocken därför delen och ett avtryck av filernas id:n, till exempel `ogon-` och 16 tecken. Läs den bara genom `lasGranskning`.
+- **Ett godkännande gäller versionen** och står kvar när rörelserna görs om efteråt, både provets fem och alla andra.
+- **Bara dealerns senaste version går att svara på.** Bockarna hör till ett nummer, så en ny version börjar utan. En äldre eller underkänd version, en saknad bock, ett prov som saknas och en dealer ur bruk ger `inaktuell` (409).
+- **Godkännandet ändrar fyra fält:** versionens `review`, `reviewed_by` och `reviewed_at`, och dealerns `status` från `draft` till `ready`. Ingen scen ändras.
+- **Ett nej rör inte dealerns läge.** Har den en äldre godkänd version gäller den vidare. En godkänd version går inte att underkänna, men en utan prov går bra.
+- **Samma svar en gång till ger `fanns`** och ändrar varken vem eller när.
+- **En dealer med en person** kräver grinden och personens ja för en bock och ett godkännande. En stängd grind ger `nekad` (403) och inget ja `samtycke_saknas` (409). Anroparen skickar alltid med grindens läge, `personfilerOppna`. Ett nej kräver inget av dem, för det öppnar inget.
+- **Låsen är personens delat och sedan dealerns ensamt,** som i mottagningen. `dealerbevis` tar dealerns delat först, så den får inte användas här: två som godkänner samtidigt hade väntat på varandra.
+- Ingen av dem prövar kontot eller skriver i journalen. Det gör rutten.
+- Proven ligger i `tjanster/dealerworker/jobb/granskningen.test.ts`.
 
 ## Dockbygget
 

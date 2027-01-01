@@ -396,6 +396,15 @@ test('en rörelse som inte går att göra räknas och står kvar som saknad, de 
   assert.deepEqual(await v.bakade(UTAN), [1, RORELSER.slice(1)]);
 });
 
+test('en docka vars mun inte rör sig får inga rörelser: jobbet nekar i första försöket, före den första filen', async (t) => {
+  const v = await varld(t);
+  const stel = docka(undefined, (dok) => void (dok.meshes[0].extras.targetNames[0] = 'egenForm'));
+  const kalla = await v.laggUpp(725, 'dockor', stel, 'model/gltf-binary', null);
+  await v.iStudion((tx) => sparaDockversion(tx, { dealerId: UTAN, version: 3, riggId: RIGG.id, kalla, dator: nyttId(724), telefon: nyttId(724), kallhojdMm: 1_720, rad: MATTEN }));
+  assert.deepEqual(await v.varv(await v.koa(UTAN, [], 3)), ['failed', 'underlag', null]);
+  assert.deepEqual([await v.allaRader(), await v.nyaFiler()], [[], []]);
+});
+
 test('spåren läses ur lagret utan mapp, och utan spår eller tung fil blir det underlag', async (t) => {
   const v = await varld(t);
   const fore = process.env.DEALERWORKER_RORELSEPAKET;

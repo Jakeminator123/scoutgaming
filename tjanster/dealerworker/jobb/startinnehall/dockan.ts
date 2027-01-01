@@ -16,21 +16,20 @@ import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { BORDETS_TIDER, FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
-import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
 import { frysSchema, schematFinns } from '@scout/innehall-rorelsescheman/lagring';
+import { LISTANS_FIL, rorelseId } from '../provets-rorelser.ts';
 import { RIGG } from './dealern.ts';
 import { DOCKAN, SCHEMAT } from './dockscener.ts';
-import { fastId } from './id.ts';
 import { avtryck, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad, Stopp } from './rad.ts';
+
+export { LISTANS_FIL, PROVETS_RADER } from '../provets-rorelser.ts';
 
 /** En rad i schemat med sin bakade fil. `handbyte` står bara i filens huvud. */
 type Bakad = { readonly rad: Schemarad; readonly id: string; readonly handbyte: number | null; readonly fil: Lagerfil };
 export type Dockfiler = { readonly docka: Lagerfil; readonly uppgifter: Dockmapp; readonly bakade: readonly Bakad[] };
 
 const KLAR = { dealerId: DOCKAN.id, version: DOCKAN.version, bakning: DOCKAN.bakning } as const;
-/** Räknas ur vägen och filmernas avtryck. En annan film på samma väg är en annan rörelse. */
-const rorelseId = (rad: Schemarad): string => fastId('rorelse', [vagen(rad), ...rad.kedja.map((bit) => bit.avtryck)].join(' '));
 
 // Mappen ---------------------------------------------------------------------------------------------------------------
 
@@ -132,23 +131,28 @@ export async function laggInDockan(val: {
   }
 }
 
-/** Rörelserna hör till paketet och har ingen dealer. Deras fil är listan i repot, så inget spår ur paketet lämnar datorn. */
+/**
+ * Rörelserna hör till paketet och har ingen dealer. Deras fil är listan i repot, så inget spår ur paketet lämnar datorn. `handbyte`
+ * är rutan där kortet byter hand i den hela given, och samma rad med ett annat handbyte ger inaktuell.
+ */
+export async function laggInRader(tx: Tx, rader: readonly Pick<Bakad, 'rad' | 'handbyte'>[]): Promise<'ny' | 'fanns'> {
+  await sparaPaketlistan(tx, { filId: LISTANS_FIL });
+  let utfall: 'ny' | 'fanns' = 'fanns';
+  for (const { rad, handbyte } of rader) {
+    const id = rorelseId(rad);
+    const { handling, mal, fran, till, rutor } = rad;
+    const sparad = await sparaRorelse(tx, {
+      id, slug: `rorelse-${id.slice(-12)}`, namn: namnet(rad), version: 1, filId: LISTANS_FIL, handling, mal, fran, till,
+      bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte, bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
+    });
+    if (sparad === 'ny') utfall = 'ny';
+  }
+  return utfall;
+}
+
 async function laggInRorelserna(tx: Tx, { bakade }: Dockfiler): Promise<string[]> {
-  const listan = fastId('rorelselista', avtryck(JSON.stringify(LISTA)));
   return [
-    await sparaMedRad('Rörelserna', async () => {
-      await sparaPaketlistan(tx, { filId: listan });
-      let utfall: 'ny' | 'fanns' = 'fanns';
-      for (const { rad, id, handbyte } of bakade) {
-        const { handling, mal, fran, till, rutor } = rad;
-        const sparad = await sparaRorelse(tx, {
-          id, slug: `rorelse-${id.slice(-12)}`, namn: namnet(rad), version: 1, filId: listan, handling, mal, fran, till,
-          bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte, bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
-        });
-        if (sparad === 'ny') utfall = 'ny';
-      }
-      return utfall;
-    }, 'inlagda'),
+    await sparaMedRad('Rörelserna', () => laggInRader(tx, bakade), 'inlagda'),
     await sparaMedRad('Rörelseschemat', () => frysSchema(tx, {
       ...SCHEMAT, namn: 'Standard 1', bordsform: MATT.form, tider: BORDETS_TIDER,
       rader: bakade.map(({ rad, id }) => ({ rad, rorelse: { id, version: 1 } })),

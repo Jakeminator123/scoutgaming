@@ -1,10 +1,13 @@
 // Gör en mottagen docka färdig: kontrollen, tvätten av namn, måtten och de två lätta filerna. Bara för servern. Filer in, filer
 // ut: här läses och skrivs inget annat.
 import { createHash } from 'node:crypto';
+import { setImmediate as andas } from 'node:timers/promises';
 import { type Bakare, type Bakrad, medDokument, skapaBakare } from '@scout/innehall-rigg/baka';
+import { packaBakning } from '@scout/innehall-rigg/bakfil';
 import { forScen, loadFigure } from '@scout/innehall-rigg/figur';
 import { HANDPROFILER, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
+import type { Rorelse } from '@scout/innehall-rorelser/format';
 import type { Handprofil } from './format.ts';
 import { provaDockfil } from './kontroll.ts';
 import { arForTung, lattaDocka, utanPrefix } from './latt.ts';
@@ -20,6 +23,8 @@ export type Mottaget =
       readonly telefon: Uint8Array;
       readonly kallhojdMm: number;
       readonly rad: Bakrad;
+      /** Bakar rörelser för källan, den tvättade när det finns en. Måtten är `rad`. */
+      readonly bakare: Bakare;
       /** Sant när ögonen eller munnen inte rör sig. Då går dockan inte att godkänna. */
       readonly ogonMun: boolean;
       readonly namnBort: boolean;
@@ -209,8 +214,8 @@ function tvatta(fil: Uint8Array, personensNamn: string, namnen: readonly string[
 // Måtten och de lätta filerna ---------------------------------------------------------------------------------------------
 
 /**
- * Det som bakar rörelser för dockan. Mottagningen tar bara måtten ur den, och jobbet baka-rorelser gör filerna. Kastar när
- * figurmodellen inte kan ställa dockan.
+ * Det som bakar rörelser för dockan, och dess mått. Mottagningen bakar rörelseprovet med den, och jobbet baka-rorelser resten.
+ * Kastar när figurmodellen inte kan ställa dockan.
  */
 export async function skapaDockbakare(fil: Uint8Array, handprofil: { namn: string; version: number }): Promise<Bakare> {
   // Figurmodellen väljer själv dockans längd: den som filen anger, annars filens egen.
@@ -218,9 +223,6 @@ export async function skapaDockbakare(fil: Uint8Array, handprofil: { namn: strin
   const avtryck = createHash('sha256').update(fil).digest('hex');
   return skapaBakare({ fil, avtryck, lage: 'person', langdCm: Number(autoCm), handprofil });
 }
-
-/** Bakningens rad. */
-const raknaRad = async (fil: Uint8Array, namn: Handprofil): Promise<Bakrad> => (await skapaDockbakare(fil, { namn, version: HANDPROFILER.version })).rad;
 
 /**
  * De två lätta filerna, för dator och telefon. Är bilderna redan små nog för telefonen är de samma fil. Ett nej om gränserna
@@ -247,17 +249,43 @@ export async function taEmotDocka(
 
   const namngiven = namngeLeder(fil);
   const { fil: kalla, namnBort } = personensNamn === null ? { ...namngiven, namnBort: false } : tvatta(namngiven.fil, personensNamn, namngiven.borta);
-  let rad: Bakrad;
+  let bakare: Bakare;
   try {
-    rad = await raknaRad(kalla, vald);
+    bakare = await skapaDockbakare(kalla, { namn: vald, version: HANDPROFILER.version });
   } catch {
     return { lage: 'nekad', brist: 'ror-sig-inte' };
   }
   try {
     const latta = await lattaVarianter(kalla);
-    return { lage: 'klar', tvattad: kalla === fil ? null : kalla, ...latta, kallhojdMm: prov.kallhojdMm, rad, ogonMun, namnBort };
+    return { lage: 'klar', tvattad: kalla === fil ? null : kalla, ...latta, kallhojdMm: prov.kallhojdMm, rad: bakare.rad, bakare, ogonMun, namnBort };
   } catch (fel) {
     // Skelettet och huden är redan prövade. Det som är kvar att falla på är det som ligger i filen, till exempel en trasig bild.
     return { lage: 'nekad', brist: arForTung(fel) ? 'for-tung' : 'olaslig' };
   }
+}
+
+/** Så börjar riggens två fel om dockans händer, i baka.ts och kontakt.ts. De har ingen egen klass, så de känns igen på orden. */
+const UNDER_FILTEN = /^Handen (?:går|är) under filten /;
+
+/**
+ * Bakar rörelserna i ordning och packar dem som filer. Ingen av dem bär ett namn: ledernas kommer ur källan, och resten är talen ur
+ * spåret. Mellan två rörelser får annat sin tur, så att ett avbrott märks.
+ *
+ * null när dockan inte klarar en av dem: en hand går under filten och går inte att lyfta fri. Allt annat kastas, för ett fel i ett
+ * spår eller i koden säger inget om dockan.
+ */
+export async function bakaRorelser(bakare: Bakare, rorelser: readonly Rorelse[], avbryt: AbortSignal): Promise<readonly { fil: Uint8Array; rad: Bakrad }[] | null> {
+  const bakade: { fil: Uint8Array; rad: Bakrad }[] = [];
+  try {
+    for (const rorelse of rorelser) {
+      await andas();
+      avbryt.throwIfAborted();
+      const { bakning, rad } = await bakare.bakad(rorelse);
+      bakade.push({ fil: await packaBakning(bakning), rad });
+    }
+  } catch (fel) {
+    if (fel instanceof Error && UNDER_FILTEN.test(fel.message)) return null;
+    throw fel;
+  }
+  return bakade;
 }
