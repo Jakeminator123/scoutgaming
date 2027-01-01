@@ -9,6 +9,7 @@ import { config, proxy } from '../proxy.ts';
 import { SIDOR } from '../sidor.ts';
 import { studioadress } from '../steg.ts';
 import { PUBLIK, tomMiljo } from './miljohjalp.ts';
+import { MOLNMILJO } from './pahittat-moln.ts';
 
 tomMiljo();
 
@@ -32,19 +33,19 @@ test('varje svar har en ny nonce, samma på begäran och svaret', () => {
   assert.match(regel!, /(?:^|; )frame-ancestors 'self'(?:;|$)/);
 });
 
-test('bara steg 3 och 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
+test('bara steg 2, 3 och 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
   const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
-  for (const vag of ['/studio/3-rorelser', '/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
+  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
     assert.match(regel(vag), /'wasm-unsafe-eval'/, vag);
     assert.match(regel(vag), /(?:^|; )img-src [^;]*blob:/, vag);
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
-  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
-  assert.equal(andra.length, 10);
+  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
+  assert.equal(andra.length, 9);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
 });
 
-test('lagrets värd släpps fram bara på steg 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
+test('lagrets värd släpps fram bara på steg 2, 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
   const fore = process.env.FILVARD;
   t.after(() => {
     if (fore === undefined) delete process.env.FILVARD;
@@ -52,7 +53,7 @@ test('lagrets värd släpps fram bara på steg 3 och 4, och en trasig värd stop
   });
   const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
   process.env.FILVARD = 'lagret.example.test';
-  for (const vag of ['/studio/3-rorelser', '/studio/4-gra-studio']) {
+  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio']) {
     for (const del of ['img-src', 'media-src', 'connect-src']) {
       assert.match(regel(vag), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), `${vag} ${del}`);
     }
@@ -72,7 +73,7 @@ test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop'
     for (const [, nasta] of readFileSync(join(import.meta.dirname, '..', fil), 'utf8').matchAll(/^import (?!type ).* from '\.\/([^']+)';$/gm)) folj(nasta!);
   };
   folj('proxy.ts');
-  assert.deepEqual([...lasta].sort(), ['filer.ts', 'proxy.ts', 'sidor.ts', 'steg.ts', 'varden.ts']);
+  assert.deepEqual([...lasta].sort(), ['filer.ts', 'lagerval.ts', 'proxy.ts', 'sidor.ts', 'steg.ts', 'varden.ts']);
 });
 
 test('sidan får hela den publika vägen, med /studio och frågan', () => {
@@ -142,4 +143,48 @@ test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i 
     alla.headers.map(({ key }) => key),
     ['X-Content-Type-Options', 'Referrer-Policy', 'Strict-Transport-Security', 'Permissions-Policy'],
   );
+});
+
+// Molnets lager --------------------------------------------------------------------------------------------------
+
+/** Varje direktiv för sig, utan svarets egen nonce. */
+const direktiv = (vag: string): Record<string, string[]> => {
+  const regel = kor(vag).get('content-security-policy')!.replace(/'nonce-[^']+'/, "'nonce'");
+  return Object.fromEntries(regel.split('; ').map((del) => del.split(' ')).map(([namn, ...kallor]) => [namn!, kallor]));
+};
+const SIDORNA = SIDOR.map(({ vag }) => studioadress(vag));
+
+test('med molnets lager får varje sida skicka filer till leverantörens adress, och inget annat i regeln ändras', (t) => {
+  t.after(tomMiljo);
+  t.after(() => delete process.env.FILVARD);
+  const andra = ['/studio/finns-inte', '/studio/2-docka/x', '/studio/api', '/studio/api/filer/tillstand', '/studio/api/fil/x', '/studio/api/finns-inte'];
+  for (const egen of [{}, { FILVARD: 'lagret.example.test' }]) {
+    tomMiljo();
+    Object.assign(process.env, egen);
+    const lokalt = Object.fromEntries([...SIDORNA, ...andra].map((vag) => [vag, direktiv(vag)]));
+    Object.assign(process.env, MOLNMILJO);
+    for (const vag of SIDORNA) {
+      const vantat = { ...lokalt[vag], 'connect-src': [...lokalt[vag]!['connect-src']!, 'https://vercel.com/api/blob/'] };
+      assert.deepEqual(direktiv(vag), vantat, vag);
+      assert.doesNotMatch(JSON.stringify(vantat), /\*/, vag);
+    }
+    for (const vag of andra) assert.deepEqual(direktiv(vag), lokalt[vag], vag);
+  }
+});
+
+test('lokalt, och när inställningarna inte går ihop, får ingen sida skicka något utanför webben', (t) => {
+  t.after(tomMiljo);
+  const lokalt = { FILLAGER: 'http://localhost:4870/lokala-filer/lager', FILLAGER_NYCKEL: 'prov_'.repeat(8) };
+  const miljoer: Record<string, Record<string, string>> = {
+    'det lokala lagret': { PUBLIK_ADRESS: 'http://localhost:4870', ...lokalt },
+    'båda lägena': { ...MOLNMILJO, ...lokalt },
+    'fel nyckel': { ...MOLNMILJO, STUDIO_PRIVAT_NYCKEL: 'https://ond.example.test; script-src *' },
+    'webben på http': { ...MOLNMILJO, PUBLIK_ADRESS: 'http://localhost:4870' },
+    'ett av paketets namn': { ...MOLNMILJO, BLOB_STORE_ID: 'prov' },
+  };
+  for (const [vad, miljo] of Object.entries(miljoer)) {
+    tomMiljo();
+    Object.assign(process.env, miljo);
+    for (const vag of SIDORNA) assert.doesNotMatch(kor(vag).get('content-security-policy')!, /https?:|\*/, `${vad} ${vag}`);
+  }
 });

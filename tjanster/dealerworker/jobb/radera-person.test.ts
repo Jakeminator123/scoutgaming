@@ -19,9 +19,11 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import { markDatabasen } from '../felkod.ts';
 import { korForsok, type Omvarld, TIDER } from '../forsok.ts';
+import { oppnaMolnlagren } from '../lagren.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { borjaRaderingen, type Jobbfacit, jobbraden, koaJobb, laggInUnderlag, nyPerson, PROVTYP } from '../prov/hjalp.ts';
+import { MOLNMILJO, pahittatMoln } from '../prov/pahittat-moln.ts';
 import { Jobbstopp } from '../typer.ts';
 import { JOBBKODER } from './index.ts';
 import { LANGSTA_VANTAN, SENASTE_SANDNINGEN } from './radera-person.ts';
@@ -36,7 +38,8 @@ const kvar = (tal: Partial<Record<'filer' | 'tillstand' | 'kop' | 'jobb' | 'mapp
   ({ steg: 'vantar', tal: { filer: 0, tillstand: 0, kop: 0, jobb: 0, mappar: 0, ...tal } });
 const post = (innehall: string) => ({ sha256: createHash('sha256').update(innehall).digest('hex'), bytes: Buffer.byteLength(innehall) });
 
-async function varld(t: TestContext) {
+/** Med molnet är lagren de som programmet öppnar i produktionen, och bara nätet är påhittat. Krokarna gäller då bara databasen. */
+async function varld(t: TestContext, { iMolnet = false } = {}) {
   const rot = await mkdtemp(join(tmpdir(), 'scout-radera-'));
   t.after(() => rm(rot, { recursive: true, force: true, maxRetries: 5 }));
   const { pool: admin, som } = await nyPglite(t);
@@ -74,14 +77,25 @@ async function varld(t: TestContext) {
   const logg: string[] = [];
   const adresser: string[] = [];
   const sokvagar: string[] = [];
+  const molnet = pahittatMoln(join(rot, 'moln'));
+  if (iMolnet) t.mock.method(globalThis, 'fetch', molnet.hamta);
+  const lagren = iMolnet
+    ? await oppnaMolnlagren({
+        slag: 'molnet', privatNyckel: MOLNMILJO.DEALERWORKER_PRIVAT_NYCKEL, publikNyckel: MOLNMILJO.DEALERWORKER_PUBLIK_NYCKEL,
+        publikVard: MOLNMILJO.DEALERWORKER_PUBLIK_VARD,
+      }, join(rot, 'arbete'))
+    : {
+        privat: (cacheMapp: string) => skapaPrivatLager({ ...val, cacheMapp }),
+        offentligt: { publikt: skapaPubliktLager(val), adressenNekar: async (path: string) => (adresser.push(path), krokar.nekar(path)) },
+      };
   const omvarld: Omvarld = {
     db, mappar, logg: skapaLogg((rad) => void logg.push(rad)), nu: () => new Date(), tider: TIDER,
-    privat: (cacheMapp) => skapaPrivatLager({ ...val, cacheMapp }),
-    offentligt: { publikt: skapaPubliktLager(val), adressenNekar: async (path) => (adresser.push(path), krokar.nekar(path)) },
+    privat: lagren.privat, offentligt: lagren.offentligt,
   };
 
   const laggPa = async (path: string, innehall: string, contentType: string, access: 'private' | 'public'): Promise<void> => {
     sokvagar.push(path);
+    if (iMolnet) return molnet.laggUpp(access === 'public' ? 'publikt' : 'privat', path, Buffer.from(innehall));
     await lokal.put(path, Buffer.from(innehall), { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(30_000) });
   };
   /** En fil som en arbetare har gjort, utan tillstånd. */
@@ -92,7 +106,7 @@ async function varld(t: TestContext) {
     return transaktion(admin, (tx) => registreraFil(tx, fil));
   };
   return {
-    admin, studio, db, krokar, adresser, nyFil,
+    admin, studio, db, krokar, adresser, molnet, offentligt: lagren.offentligt, nyFil,
     /** En dealer till personen, med ett privat original och en publik fil för visningen. */
     async nyDealer(p: typeof A): Promise<{ original: Fil; visning: Fil }> {
       const dealer = nyttId(p.original);
@@ -151,6 +165,23 @@ test('personens privata och publika filer försvinner ur var sitt lager, och rad
   assert.deepEqual(await v.personen(A), RADERAD);
   for (const fil of Object.values(grannens)) assert.deepEqual([v.pa(fil), await v.borta(fil)], [true, false], 'grannens');
   assert.deepEqual(await v.personen(B), { namn: B.namn, lage: 'active' });
+});
+
+test('med molnets lager försvinner filerna ur var sitt lager med rätt nyckel, den publika adressen nekar och grannens filer är kvar', async (t) => {
+  const v = await varld(t, { iMolnet: true });
+  const [mina, grannens] = [await v.nyDealer(A), await v.nyDealer(B)];
+  const jobbId = await borjaRaderingen(v.studio, A.id, A.namn);
+  assert.deepEqual(utfall(await v.varv(jobbId)), ['succeeded', 1, null]);
+  const ligger = ({ original, visning }: typeof mina): boolean[] => [v.molnet.finns('privat', original.path), v.molnet.finns('publikt', visning.path)];
+  assert.deepEqual([ligger(mina), await v.borta(mina.original), await v.borta(mina.visning)], [[false, false], true, true]);
+  assert.deepEqual([ligger(grannens), await v.borta(grannens.original), await v.borta(grannens.visning)], [[true, true], false, false]);
+  assert.deepEqual(await v.personen(A), RADERAD);
+
+  const nycklar = ({ path }: Fil): unknown => new Set(v.molnet.anrop().filter((ett) => ett.path === path).map(({ nyckel }) => nyckel));
+  assert.deepEqual(nycklar(mina.original), new Set(['privat']), 'den privata filen nås bara med det privata lagrets nyckel');
+  assert.deepEqual(nycklar(mina.visning), new Set(['publikt', null]), 'den publika adressen frågas utan nyckel');
+  for (const fil of Object.values(grannens)) assert.deepEqual(nycklar(fil), new Set(), 'grannens filer rörs aldrig');
+  assert.deepEqual([await v.offentligt.adressenNekar(mina.visning.path), await v.offentligt.adressenNekar(grannens.visning.path)], [true, false]);
 });
 
 test('ett tillstånd väntas in tills ingen uppladdning kan komma efter, och ett utan rad får sedan en gravsten och tas', async (t) => {

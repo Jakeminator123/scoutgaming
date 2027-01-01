@@ -33,7 +33,7 @@ export const kopiera = (fragare: Fragare, tabell: string, urval: string, andrat:
   fragare.query(`INSERT INTO ${tabell} SELECT (jsonb_populate_record(r, $1::jsonb)).* FROM ${tabell} r WHERE ${urval}`, [JSON.stringify(andrat)]);
 
 const TYP: Partial<Record<Slag, string>> = {
-  personer: 'application/pdf', dockor: 'model/gltf-binary', rorelser: 'application/json', scener: 'image/webp',
+  personer: 'application/pdf', dockor: 'model/gltf-binary', rorelser: 'application/json', scener: 'image/webp', filmklipp: 'video/mp4',
 };
 /** En fil i registret. Med person är den privat och bär märket. Svaret är dess id. */
 export async function nyFil(pool: Databaspool, id: string, slag: Slag, personId: string | null, store: Fil['store'] = 'blob'): Promise<string> {
@@ -169,10 +169,10 @@ export const vantar = (pool: Databaspool, arbete: (tx: Tx) => Promise<unknown>, 
 /** Arbetet får sina lås nästan direkt. */
 export const ledigt = (pool: Databaspool, arbete: (tx: Tx) => Promise<unknown>): Promise<unknown> =>
   transaktion(pool, arbete, { granser: { satsMs: 60_000, lasMs: 1_000 } });
-/** Tills någon i den här databasen står i kö på ett lås. */
-export async function iKo(admin: Fragare): Promise<void> {
-  const sql = 'SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE NOT l.granted AND a.datname = current_database()';
-  for (const slut = Date.now() + 30_000; (await admin.query(sql)).rows.length === 0; await vila(20)) {
+/** Tills någon, eller så många, i den här databasen står i kö på ett lås. */
+export async function iKo(admin: Fragare, antal = 1): Promise<void> {
+  const sql = 'SELECT DISTINCT l.pid FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE NOT l.granted AND a.datname = current_database()';
+  for (const slut = Date.now() + 30_000; (await admin.query(sql)).rows.length < antal; await vila(20)) {
     assert.ok(Date.now() < slut, 'ingen väntade på låset');
   }
 }

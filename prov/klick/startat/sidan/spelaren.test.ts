@@ -1,5 +1,5 @@
 // Spelarens väg genom den startade webben: lobbyn, registreringen och bordet: node verktyg/prov.ts prov/klick/startat/sidan/spelaren.test.ts
-// Rundorna som spelas på riktigt, historiken och rapporten står i spelarens-rundor.test.ts, och resten av startprogrammet i
+// Rundorna vid Kvällsbordet, historiken och rapporten står i spelarens-rundor.test.ts, och resten av startprogrammet i
 // start.test.ts och ../studion. Var och en startar sitt eget. De tre i den här mappen ligger bredvid varandra i bokstavsordning, så
 // att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import {
 } from './allt.ts';
 import { provaAngra } from './angra.ts';
 import { provaDealern } from './dealern.ts';
+import { provaFilmbordet } from './filmen.ts';
 import { provaHelaSpelet } from './hela-spelet.ts';
 import { brister, loggaInSpelaren } from './lobbyn.ts';
 import {
@@ -503,6 +504,9 @@ test('en omladdning efter Rensa: Ångra finns kvar och lägger tillbaka insatsen
 test('utan dealerns fil är bordet platt och går att spela vid, och med den har hon bordets egna kort mitt i en giv', async (t) => provaDealern(await iChrome(t), igang));
 
 test('bakgrunden och bordet byts under Mer mitt i en giv och ligger kvar, och ett annat bolags val ger förvalet', async (t) => provaUtseendet(await iChrome(t), igang, pool));
+
+test('Filmbordet: en hel hand på film med ett kort vars film är borta och en omladdning mitt i given, och bolagets nya dealer kommer först nästa runda', async (t) =>
+  provaFilmbordet(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

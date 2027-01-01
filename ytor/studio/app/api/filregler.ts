@@ -2,8 +2,9 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { type Fil, FilFel, type Filpost, lasFil, type Slag } from '@scout/grund-filer';
 import { KontoFel } from '@scout/grund-konton';
-import { kravPerson, lasFilensPersonlage } from '@scout/innehall-personer/lagring';
-import type { Klarsvar } from '../../filrutter.ts';
+import { PersonFel } from '@scout/innehall-personer/fel';
+import { kravPerson, lasFilensPersonlage, raderingsfoljd, taPersonlas } from '@scout/innehall-personer/lagring';
+import { type Klarsvar, TILLATNA } from '../../filrutter.ts';
 import { personfilerOppna } from '../../grind.ts';
 import { lagret, type Studiolager } from '../../lager.ts';
 
@@ -25,14 +26,23 @@ export async function kravPersonfil(tx: Tx, personId: string | null, nu: Date): 
   if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu });
 }
 
+/** Som kravPersonfil, för beviset: den enda filen som tas emot före personens ja. Personen ska finnas och vara aktiv. */
+export async function kravBevisperson(tx: Tx, personId: string | null): Promise<void> {
+  if (personId === null) throw new FilFel('felformad');
+  kravGrind(personId);
+  await taPersonlas(tx, personId, 'delat');
+  const { lage } = await raderingsfoljd(tx, personId);
+  if (lage !== 'active') throw new PersonFel(lage === 'erasing' ? 'person_raderas' : 'raderad');
+}
+
 /** Det enda som en uppladdning får veta om sin fil. */
 export const klarsvar = ({ id, sha256, bytes, contentType: typ }: Fil): Klarsvar => ({ fil: { id, sha256, bytes, typ } });
 
 const SLAPPS_UT: readonly Slag[] = ['dockor', 'personer', 'filmklipp', 'rorelser'];
 
 /**
- * Filen, när den får lämnas ut. Allt annat ger samma saknas: ett okänt id, fel form, ett annat slag, en fil utanför det privata
- * lagret, en som är begärd bort och en vars person inte är aktiv.
+ * Filen, när den får lämnas ut. Allt annat ger samma saknas: ett okänt id, fel form, ett annat slag, en rörelse av en typ som inte
+ * går att ladda upp, en fil utanför det privata lagret, en som är begärd bort och en vars person inte är aktiv.
  */
 export async function lasUtlamnad(db: Las, id: string): Promise<Filpost> {
   const fil = await lasFil(db, id).catch((fel: unknown) => {
@@ -40,6 +50,8 @@ export async function lasUtlamnad(db: Las, id: string): Promise<Filpost> {
   });
   const { store } = fil;
   if (store !== 'blob' || !SLAPPS_UT.includes(fil.slag)) throw new FilFel('saknas');
+  // Rörelsepaketets spår och filmer har samma slag som en uppladdad rörelse, och deras id:n går att räkna ut. De når aldrig en webbläsare.
+  if (fil.slag === 'rorelser' && !TILLATNA.rorelser.typer.includes(fil.contentType)) throw new FilFel('saknas');
   await kravFilensPerson(db, fil.id);
   return { ...fil, store };
 }

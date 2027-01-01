@@ -8,14 +8,18 @@ import { ID, NU } from '@scout/prov-fixtur';
 import { JobbFel } from '../fel.ts';
 import { hamta, klart } from '../ko.ts';
 import { begarAvbrott } from '../koa.ts';
-import { lasJobb } from '../las.ts';
+import { kopLage } from '../kop.ts';
+import { lasJobb, lasKop } from '../las.ts';
 import { avslutaKop, redUt } from '../red-ut.ts';
 import { skickaKop } from '../skicka.ts';
 import type { Hamtat, Jobb, Jobbtyp, Kop, Koplage, Koputfall, Leverantorssvar } from '../typer.ts';
 import {
   ARBETARE, begarForbi, DEALER, efter, flyttaJobb, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, medKod, nyttId, PERSON, SKAPARE,
 } from './hjalp.ts';
-import { klickaKop, kopmal, KOPT, kopraden, laggInTak, nyLeverantor } from './hjalp-kop.ts';
+import { HOGST, klickaKop, kopmal, KOPT, kopraden, laggInTak, LEVERANTOR, nyLeverantor } from './hjalp-kop.ts';
+
+/** Leverantören säger att köpet misslyckades, men inte vad det kostade. */
+const OKANT: Koputfall = { lage: 'misslyckat', krediter: null };
 
 type Varld = { admin: Databaspool; studio: Databaspool; worker: Databaspool };
 async function varld(t: TestContext): Promise<Varld> {
@@ -32,8 +36,8 @@ async function ta(v: Varld, typ: Jobbtyp, id?: string): Promise<Hamtat> {
 type Hur = Parameters<typeof redUt>[1]['hur'];
 const be = (v: Varld, kopId: string, hur: Hur, kontoId: string = SKAPARE): Promise<{ jobb: Jobb; ny: boolean }> =>
   transaktion(v.studio, (tx) => redUt(tx, { kopId, hur, kontoId, nu: NU }));
-const avsluta = (v: Varld, hamtat: Hamtat, kopId: string, utfall: Koputfall): Promise<void> =>
-  transaktion(v.worker, (tx) => avslutaKop(tx, hamtat, { kopId, utfall, nu: efter(NU, 9) }));
+const avsluta = (v: Varld, hamtat: Hamtat, kopId: string, utfall: Koputfall, nu = efter(NU, 9)): Promise<void> =>
+  transaktion(v.worker, (tx) => avslutaKop(tx, hamtat, { kopId, utfall, nu }));
 /** Det som jobbkoden för red-ut-kop gör: köpets slut och jobbets i samma transaktion. */
 const redOchKlart = (v: Varld, hamtat: Hamtat, kopId: string, utfall: Koputfall): Promise<unknown> =>
   transaktion(v.worker, async (tx) => {
@@ -59,6 +63,7 @@ test('ett oklart köp spärrar en ny nyckel tills det är utrett, åt vart håll
     ['aldrig-skickat', inget, 'unknown', { lage: 'aldrig_skickat' }, ['failed', 0]],
     ['hamta', mottagen('uppgift-1'), 'submitted', { lage: 'lyckat', krediter: 20 }, ['succeeded', 20]],
     ['hamta', mottagen('uppgift-2'), 'submitted', { lage: 'misslyckat', krediter: 5 }, ['failed', 5]],
+    ['hamta', mottagen('uppgift-3'), 'submitted', { lage: 'misslyckat', krediter: null }, ['failed', null]],
   ] as const;
   for (const [nr, [hur, svara, oppet, utfall, slut]] of fall.entries()) {
     const [gammal, ny] = [820 + nr * 2, 821 + nr * 2];
@@ -168,9 +173,15 @@ test('avslutaKop nekar fel jobb, fel köp och ett utfall som inte går ihop med 
   await nekas(await ta(v, 'baka-rorelser', bakar), medNummer.kopId, LYCKAT, 'saknas');
 
   for (const krediter of [-1, 1.5, Number.NaN, 2 ** 31]) await nekas(hamtar, medNummer.kopId, { lage: 'misslyckat', krediter }, 'felformad', 'krediter');
+  // Bara ett misslyckat köp får ha ett okänt belopp, och då är det null. Ett som saknas är ett fel i jobbets kod.
+  for (const utfall of [{ lage: 'lyckat', krediter: null }, { lage: 'lyckat' }, { lage: 'misslyckat' }]) {
+    await nekas(hamtar, medNummer.kopId, utfall as Koputfall, 'felformad', 'krediter');
+  }
   await nekas(hamtar, medNummer.kopId, ALDRIG, 'felformad', 'utfall');
   const aldrig = await ta(v, 'red-ut-kop', (await be(v, utan.kopId, 'aldrig-skickat')).jobb.id);
-  for (const lage of ['lyckat', 'misslyckat'] as const) await nekas(aldrig, utan.kopId, { lage, krediter: 0 }, 'felformad', 'uppgift');
+  for (const utfall of [{ lage: 'lyckat', krediter: 0 }, { lage: 'misslyckat', krediter: 0 }, OKANT] as const) {
+    await nekas(aldrig, utan.kopId, utfall, 'felformad', 'uppgift');
+  }
   // Numret kom efter att människan sa att köpet aldrig skickades.
   await v.admin.query("UPDATE studio.purchases SET provider_task_id = 'uppgift-303' WHERE id = $1", [utan.kopId]);
   await nekas(aldrig, utan.kopId, ALDRIG, 'felformad', 'utfall');
@@ -191,6 +202,8 @@ test('avslutaKop nekar fel jobb, fel köp och ett utfall som inte går ihop med 
   for (const [lage, slut] of [['approved', null], ['succeeded', NU], ['failed', NU]] as const) {
     await v.admin.query("UPDATE studio.purchases SET state = $2, finished_at = $3, credits_charged = 1, provider_task_id = 'uppgift-421' WHERE id = $1", [nyttId(421), lage, slut]);
     await nekas(eget, nyttId(421), LYCKAT, 'saknas');
+    // Också samma lyckade avslut en gång till: filernas rader sparas ihop med det.
+    await nekas(eget, nyttId(421), { lage: 'lyckat', krediter: 1 }, 'saknas');
   }
 });
 
@@ -209,6 +222,10 @@ test('köpets eget jobb avslutar det före eller efter klart, och bara tillsamma
   const fore = await nytt(301);
   await avsluta(v, fore, nyttId(401), { lage: 'misslyckat', krediter: 0 });
   assert.deepEqual(await laget(fore), ['failed', 0, efter(NU, 9)]);
+  // Samma avslut igen skriver inget. Gratis och ett okänt belopp är två olika utfall.
+  await avsluta(v, fore, nyttId(401), { lage: 'misslyckat', krediter: 0 }, efter(NU, 99));
+  await assert.rejects(avsluta(v, fore, nyttId(401), OKANT, efter(NU, 99)), medKod('saknas'));
+  assert.deepEqual(await laget(fore), ['failed', 0, efter(NU, 9)]);
 
   const sedan = await nytt(302);
   const medKlart = (fel?: Error): Promise<void> => transaktion(v.worker, async (tx) => {
@@ -226,4 +243,59 @@ test('köpets eget jobb avslutar det före eller efter klart, och bara tillsamma
     transaktion(v.studio, (tx) => avslutaKop(tx, studions, { kopId: nyttId(403), utfall: { lage: 'lyckat', krediter: 1 }, nu: NU })),
     (fel) => (fel as { code?: unknown }).code === '42501',
   );
+});
+
+test('ett misslyckat köp med okänt belopp räknas med högsta priset i 24 timmar från slutet och sedan inte alls', async (t) => {
+  const v = await varld(t);
+  const DYGN = 86_400;
+  const anvant = async (nu: Date): Promise<number> => (await kopLage(v.studio, { leverantor: LEVERANTOR, nu })).anvant;
+  const hamtat = await ta(v, 'baka-rorelser', await laggInJobb(v.admin, 301));
+  const kopId = nyttId(401);
+  await laggInKop(v.admin, 401, hamtat.id, 'submitted', { provider_task_id: 'uppgift-401' });
+  const slut = efter(NU, 40 * DYGN);
+  for (const nu of [NU, slut]) assert.equal(await anvant(nu), HOGST, 'ett öppet köp räknas hur gammalt det än är');
+
+  await avsluta(v, hamtat, kopId, OKANT, slut);
+  const rad = await kopraden(v.admin, hamtat.id);
+  // Det här ser ägaren: misslyckat hos leverantören, och beloppet är okänt.
+  const [kop] = await lasKop(v.studio, { id: kopId });
+  assert.deepEqual([kop?.lage, kop?.uppgift, kop?.debiterat, kop?.slut], ['failed', 'uppgift-401', null, slut]);
+
+  // Svaret på avslutet försvann, och jobbet tog slut. Samma avslut igen skriver inget, så dygnet börjar inte om.
+  await flyttaJobb(v.admin, hamtat.id, 'failed');
+  await avsluta(v, hamtat, kopId, OKANT, efter(slut, 3_600));
+  const andra: Koputfall[] = [{ lage: 'misslyckat', krediter: 0 }, { lage: 'misslyckat', krediter: HOGST }, { lage: 'lyckat', krediter: HOGST }, { lage: 'aldrig_skickat' }];
+  for (const utfall of andra) await assert.rejects(avsluta(v, hamtat, kopId, utfall), medKod('saknas'), JSON.stringify(utfall));
+  assert.deepEqual(await kopraden(v.admin, hamtat.id), rad);
+
+  for (const [sekunder, vantat] of [[0, HOGST], [DYGN - 1, HOGST], [DYGN, 0]] as const) assert.equal(await anvant(efter(slut, sekunder)), vantat, `${sekunder} s efter slutet`);
+  const klick = (): Promise<{ ny: boolean }> => transaktion(v.studio, klickaKop(830, kopmal(1), { nu: efter(slut, DYGN - 1) }));
+  const sattTak = (perDygn: number): Promise<unknown> => v.admin.query('UPDATE studio.purchase_limits SET per_day = $1, revision = revision + 1', [perDygn]);
+  await sattTak(2 * HOGST - 1);
+  await assert.rejects(klick(), (fel) => medKod('over_taket')(fel) && (fel as JobbFel).falt === 'perDygn');
+  await sattTak(2 * HOGST);
+  assert.equal((await klick()).ny, true);
+});
+
+test('raderingen av personen väntar på leverantörens bevis också för ett köp som misslyckades med okänt belopp', async (t) => {
+  const v = await varld(t);
+  const bestallning = await laggInBestallning(v.admin, 390, { dealer_id: DEALER.medPersonA, person_id: PERSON.a });
+  const jobbId = await laggInJobb(v.admin, 301, { order_id: bestallning, person_id: PERSON.a });
+  await flyttaJobb(v.admin, jobbId, 'running');
+  await flyttaJobb(v.admin, jobbId, 'failed');
+  await laggInKop(v.admin, 401, jobbId, 'submitted', { provider_task_id: 'uppgift-401' });
+  await v.admin.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [PERSON.a]);
+  const raderar = await laggInJobb(v.admin, 302, { kind: 'radera-person', person_id: PERSON.a });
+  await flyttaJobb(v.admin, raderar, 'running');
+  const kvar = async (): Promise<unknown> =>
+    (await v.worker.query('SELECT done, purchases_left FROM studio.erase_person($1, $2)', [PERSON.a, raderar])).rows;
+  const sparaBeviset = (): Promise<unknown> =>
+    v.worker.query(`UPDATE studio.purchases SET provider_erased_at = $2, provider_erasure = '{"svar": 204}' WHERE id = $1`, [nyttId(401), efter(NU, 60)]);
+
+  assert.deepEqual(await kvar(), [{ done: false, purchases_left: 1 }]);
+  await assert.rejects(sparaBeviset(), { code: '23514', constraint: 'purchases_erasure_after_finish' }, 'köpet är öppet');
+  await redOchKlart(v, await ta(v, 'red-ut-kop', (await be(v, nyttId(401), 'hamta')).jobb.id), nyttId(401), OKANT);
+  assert.deepEqual(await kvar(), [{ done: false, purchases_left: 1 }], 'leverantören kan ha kvar det som skickades');
+  await sparaBeviset();
+  assert.deepEqual(await kvar(), [{ done: true, purchases_left: 0 }]);
 });

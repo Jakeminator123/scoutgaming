@@ -53,10 +53,16 @@ function lasSvaret(ra: unknown): Tagningssvar | null {
   return typeof ra.tagning === 'string' ? { tagning: ra.tagning } : null;
 }
 
+/** Filmen och bilderna lämnas ut av studions egen rutt, bara till den som är inloggad. */
+export const filadress = (id: string): string => studioadress(`/api/fil/${encodeURIComponent(id)}`);
+
 /** Bara id:n står i adressen, aldrig ett namn. */
 export const tagningsadress = (sok: { dealer?: string; jobb?: string; tagning?: string } = {}): `/${string}` => {
   const fragor = new URLSearchParams(sok);
   return `/3-rorelser/tagning${fragor.size > 0 ? `?${fragor}` : ''}`;
 };
+/** Dit sidan går när filmen är köad eller redan läst. */
+export const lasningsadress = (dealer: string, { jobb, tagning }: Extract<Inlasningsutfall, { lage: 'klar' }>): `/${string}` =>
+  tagningsadress({ dealer, ...(jobb !== null && { jobb }), ...(tagning !== null && { tagning }) });
 /** Till en vanlig länk. Nexts egen navigering lägger själv till /studio. */
 export const tagningslank = (sok?: Parameters<typeof tagningsadress>[0]): string => studioadress(tagningsadress(sok));

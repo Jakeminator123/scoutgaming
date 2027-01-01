@@ -1,12 +1,12 @@
 // Registret: en persons fil blir aldrig publik, en fil är en rad, och en borttagen fil kommer aldrig tillbaka.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { type Databaspool, transaktion } from '@scout/grund-databas';
+import { type Databaspool, type Las, transaktion } from '@scout/grund-databas';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import type { FilFelKod } from '../fel.ts';
 import { filsokvag, STORSTA_FIL } from '../format.ts';
-import { lasFil, registreraFil } from '../register.ts';
+import { lasFil, nyastePrivata, registreraFil } from '../register.ts';
 import type { Fil } from '../typer.ts';
 import { antalFiler, avtryck, laggInUnderlag, medKod, nyFil, nyttId, PERSON } from './hjalp-register.ts';
 
@@ -133,6 +133,67 @@ test('en fil med egen sökväg går att läsa: riggen i repot och en äldre rad'
     personId: null,
   });
   assert.deepEqual([bild?.store, bild?.path], ['public', 'prov/scen-1.webp']);
+});
+
+test('de nyaste privata filerna: nyast först, lägst id av dem med samma tid, och bara det privata lagret', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  const [studio, worker] = [som('studio'), som('dealerworker')];
+  assert.deepEqual(await nyastePrivata(worker, 20), []);
+
+  // Minuten då filen registrerades. Raderna läggs in i en annan ordning än den som väntas.
+  const laggIn = async (nr: number, minut: number, andrat: Partial<Fil> = {}): Promise<Fil> => {
+    const fil = await registrera(studio, nyFil({ id: nyttId(nr), ...andrat }));
+    await pool.query('UPDATE studio.assets SET created_at = $2 WHERE id = $1', [fil.id, new Date(Date.UTC(2026, 0, 1, 0, minut))]);
+    return fil;
+  };
+  const sist = await laggIn(911, 1);
+  await laggIn(914, 2);
+  const lagst = await laggIn(913, 2);
+  await laggIn(915, 2);
+  const nyast = await laggIn(912, 3);
+  // Nyare än alla andra, så de hade kommit först.
+  await laggIn(921, 9, { store: 'repo', path: 'prov/egen.webp' });
+  await laggIn(922, 9, { store: 'public' });
+  const begard = await laggIn(923, 9);
+  const borta = await laggIn(924, 9);
+  await studio.query('UPDATE studio.assets SET delete_requested_at = now() WHERE id = ANY($1::uuid[])', [[begard.id, borta.id]]);
+  await studio.query('UPDATE studio.assets SET deleted_at = now() WHERE id = $1', [borta.id]);
+
+  for (const db of [studio, worker]) {
+    assert.deepEqual(await nyastePrivata(db, 20), [nyast, lagst, sist]);
+    assert.deepEqual(await nyastePrivata(db, 2), [nyast, lagst]);
+    assert.deepEqual(await nyastePrivata(db, 1), [nyast]);
+  }
+});
+
+test('en omgång som registrerades i en transaktion skymmer inte de äldre filerna', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  const [studio, worker] = [som('studio'), som('dealerworker')];
+  const aldre = await registrera(studio, nyFil({ id: nyttId(950) }));
+  await pool.query('UPDATE studio.assets SET created_at = $2 WHERE id = $1', [aldre.id, new Date(Date.UTC(2026, 0, 1))]);
+  // Fler än taket, som när ett jobb sparar raderna för en omgång bilder och dör innan den första filen är uppe.
+  const omgang = Array.from({ length: 25 }, (_, nr) => nyFil({ id: nyttId(951 + nr) }));
+  await transaktion(worker, async (tx) => {
+    for (const fil of omgang) await registreraFil(tx, fil);
+  });
+
+  assert.deepEqual(await nyastePrivata(worker, 20), [omgang[0], aldre]);
+});
+
+test('ett felaktigt antal nyaste filer nekas utan en fråga till databasen', async () => {
+  let fragor = 0;
+  const db: Las = {
+    async query() {
+      fragor += 1;
+      return { rows: [], rowCount: 0, command: 'SELECT' };
+    },
+  };
+  for (const antal of [0, -1, 1.5, 21, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await assert.rejects(nyastePrivata(db, antal), medKod('felformad'), String(antal));
+  }
+  assert.equal(fragor, 0);
+  await nyastePrivata(db, 20);
+  assert.equal(fragor, 1);
 });
 
 test('samma bakgrund visas i scener hos två bolag utan en ny fil', async (t) => {

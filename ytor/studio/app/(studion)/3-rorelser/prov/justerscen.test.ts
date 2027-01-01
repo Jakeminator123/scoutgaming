@@ -74,6 +74,9 @@ function rigga({ svar = {}, foljd = FOLJDEN, ladda, bakas = () => true }: {
   let laddningar = 0;
 
   const bakare: Bakare = {
+    get rad(): never {
+      throw new Error('Justera läser aldrig dockans rad.');
+    },
     async bakad(rorelse) {
       assert.equal(rorelse.id, baknyckel(rorelse.id, rorelse), 'den riktiga bakaren nekar en annan nyckel');
       bakade.push(rorelse);

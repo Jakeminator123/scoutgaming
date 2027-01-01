@@ -1,91 +1,15 @@
-// Tagningarna, stillbilderna och snitten i databasen, med rollernas riktiga rättigheter. Det som inte hör till dörrarna läggs in
-// med superanvändaren. De två sista proven kör två anslutningar mot en riktig PostgreSQL.
+// Tagningarna, stillbilderna och snitten i databasen, med rollernas riktiga rättigheter. De två sista proven kör två anslutningar mot
+// en riktig PostgreSQL.
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
-import { setTimeout as vanta } from 'node:timers/promises';
-import { type Databaspool, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
-import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
-import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import { lasSnitt, lasStillbilder, lasTagning, lasTagningar, sparaSnitt, sparaStillbilder, sparaTagning } from '../lagring.ts';
+import { test } from 'node:test';
+import type { Tx } from '@scout/grund-databas';
+import { nyProvdatabas } from '@scout/prov-databas';
+import { lasSnitt, lasStillbilder, lasTagning, lasTagningar, sparaSnitt, sparaTagning } from '../lagring.ts';
 import type { Snitt, Tagningsuppgift } from '../tagning.ts';
-
-/** Bokstaven gör att inget id är fixturens. */
-const nyttId = (nr: number): string => `00000000-0000-4000-8000-00000000a${nr}`;
-const [DEALER, ANNAN, DOCKA] = [nyttId(701), nyttId(702), nyttId(703)];
-const [FILM, FILM_2, DOCKFILM, BILD_1, BILD_2, PUBLIK, BORTA, FEL_SLAG] = [711, 712, 713, 714, 715, 716, 717, 718].map(nyttId) as [
-  string, string, string, string, string, string, string, string];
-const BESTALLNING = { egen: nyttId(721), annans: nyttId(722) };
-const OKAND = nyttId(799);
-const av = ID.konton.scout;
-
-const UPPGIFT: Tagningsuppgift = {
-  metod: 'filmad-person', kvalitet: null, kamera: 'kamera-1', bordsform: 'halvcirkel', rutor: 200, bilderPerSekund: 24,
-  bild: { bredd: 1920, hojd: 1080 }, kort: 'syns-inte', gront: { form: 1, kolumner: 2, rader: 1, farger: [0, 177, 64, 3, 180, 66] },
-};
-const KOPT: Tagningsuppgift = { ...UPPGIFT, metod: 'genererad-dockfilm', kvalitet: 'prov', kort: 'syns', gront: null };
-const NY: Parameters<typeof sparaTagning>[1] = { dealerId: DEALER, bestallningId: null, original: FILM, bearbetad: null, uppgift: UPPGIFT, av };
-
-const snittet = (sista: number): Snitt => ({
-  form: 1,
-  led: [{
-    handling: 'ge-kort', plats: 4, hand: 1, kort: 1, riktning: null, forsta: 0, sista, fran: { namn: 'A1', version: 'v1' },
-    till: { namn: 'A1', version: 'v1' }, rorelse: null, knutar: [],
-  }],
-});
-
-async function laggIn(pool: Databaspool, tabell: string, rad: Rad): Promise<void> {
-  const kolumner = Object.keys(rad);
-  const platser = kolumner.map((_, nr) => `$${nr + 1}`);
-  await pool.query(`INSERT INTO ${tabell} (${kolumner.join(', ')}) VALUES (${platser.join(', ')})`, Object.values(rad));
-}
-const nyFil = (pool: Databaspool, id: string, andrat: Rad = {}): Promise<void> =>
-  laggIn(pool, 'studio.assets', {
-    id, kind: 'filmklipp', store: 'blob', path: `prov/film/${id}.mp4`, sha256: 'ab'.repeat(32), bytes: 1, content_type: 'video/mp4', ...andrat,
-  });
-
-/** Två filmdealrar med var sin beställning, en docka och filerna. */
-async function laggInVarld(admin: Databaspool): Promise<void> {
-  await laggInFixtur(admin);
-  for (const [id, kind] of [[DEALER, 'film'], [ANNAN, 'film'], [DOCKA, 'docka']] as const) {
-    await laggIn(admin, 'studio.dealers', { id, kind, slug: `provdealer-${id.slice(-3)}`, label: 'Provdealer' });
-  }
-  for (const [id, dealer] of [[BESTALLNING.egen, DEALER], [BESTALLNING.annans, ANNAN]] as const) {
-    await laggIn(admin, 'studio.orders', {
-      id, request_key: id, dealer_id: dealer, method: 'filma-docka', recipe: '{}', plan_hash: 'ab'.repeat(32), created_by: av,
-    });
-  }
-  for (const id of [FILM, FILM_2, DOCKFILM, BILD_1, BILD_2]) await nyFil(admin, id);
-  await nyFil(admin, PUBLIK, { store: 'public' });
-  await nyFil(admin, BORTA, { delete_requested_at: new Date() });
-  await nyFil(admin, FEL_SLAG, { kind: 'scener' });
-}
-
-/** En vanlig transaktion med gott om tid, så att en lastad dator inte ger ett falskt fel. */
-const gor = <T>(pool: Databaspool, arbete: (tx: Tx) => Promise<T>): Promise<T> =>
-  transaktion(pool, arbete, { granser: { satsMs: 60_000, lasMs: 60_000 } });
-
-async function varld(t: TestContext) {
-  const { pool: admin, som } = await nyPglite(t);
-  await laggInVarld(admin);
-  const [studio, arbetare] = [som('studio'), som('dealerworker')];
-  return {
-    admin, studio,
-    tagning: (andrat: Partial<typeof NY> = {}) => gor(arbetare, (tx) => sparaTagning(tx, { ...NY, ...andrat })),
-    bilder: (tagningId: string, ...bilder: readonly (readonly [ruta: number, filId: string])[]) =>
-      gor(arbetare, (tx) => sparaStillbilder(tx, { tagningId, bilder: bilder.map(([ruta, filId]) => ({ ruta, filId })) })),
-    snitt: (tagningId: string, version: number, snitt = snittet(20), pool = studio) => gor(pool, (tx) => sparaSnitt(tx, { tagningId, version, snitt, av })),
-    arbetare,
-  };
-}
-
-/** Koden, och att felet inte bär något värde. */
-const nekas = (arbete: Promise<unknown>, kod: string, vad?: string): Promise<void> =>
-  assert.rejects(arbete, (fel: unknown) => {
-    assert.ok(fel instanceof SakertFel, `${vad ?? ''} ${String(fel)}`);
-    assert.equal(fel.kod, kod, vad);
-    assert.equal(fel.message, kod, vad);
-    return true;
-  }, vad);
+import {
+  ANNAN, av, BESTALLNING, BILD_1, BILD_2, BORTA, DEALER, DOCKA, DOCKFILM, FEL_SLAG, FILM, FILM_2, gor, KOPT, laggIn, laggInVarld, nekas, NY, nyFil,
+  nyttId, OKAND, PUBLIK, samtidigt, snittet, UPPGIFT, varld,
+} from './tagningsvarld.ts';
 
 test('dealerworkern sparar tagningen, bilderna och det första snittet, och studion läser dem', async (t) => {
   const { studio, arbetare, tagning, bilder, snitt } = await varld(t);
@@ -212,26 +136,6 @@ test('filerna har dealerns person, och inget sparas om en person som raderas', a
   await nekas(bilder(id, [0, egna.bild]), 'ogiltig_data');
   await nekas(snitt(id, 1), 'ogiltig_data');
 });
-
-/** Den första är gjord men inte sparad när den andra börjar. Att den andra väntar läses i databasens låskö, aldrig med en paus. */
-async function samtidigt<T>(admin: Databaspool, pool: Databaspool, forst: (tx: Tx) => Promise<T>, sedan: (tx: Tx) => Promise<T>) {
-  const [gjort, grind] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const forsta = gor(pool, async (tx) => {
-    const svar = await forst(tx);
-    gjort.resolve();
-    await grind.promise;
-    return svar;
-  });
-  await Promise.race([gjort.promise, forsta]);
-  const andra = gor(pool, sedan);
-  andra.catch(() => undefined);
-  const sql = "SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
-  for (const slut = Date.now() + 30_000; (await admin.query(sql)).rows.length !== 1; await vanta(10)) {
-    assert.ok(Date.now() < slut, 'den andra skulle vänta på den första');
-  }
-  grind.resolve();
-  return Promise.allSettled([forsta, andra]);
-}
 
 test('två som sparar samma version samtidigt: den ena vinner, och den andra får inaktuell', async (t) => {
   const { admin, som } = await nyProvdatabas(t);

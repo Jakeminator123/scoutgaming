@@ -148,8 +148,9 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   for (const tabell of ['studio.scenes', 'studio.scene_versions', 'identity.operators']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering'], tabell);
   }
-  // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn.
-  assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener']);
+  // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn. Filmklippen läser en låst scens filmer och
+  // kortspår där, åt spelarens bord: vyn döljer det som är spärrat, och klippens egna tabeller äger filmklippen själva.
+  assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener', 'innehall/filmklipp']);
   // Spärrens vy visar också det som scene_files döljer, så ingen annan mapp läser den.
   assert.deepEqual(GRANSER.tabeller['studio.locked_scene_assets'], { agare: 'grund/filer', lasare: [] });
   // Allt om en person läses bara av den mapp som raderar.

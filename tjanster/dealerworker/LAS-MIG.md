@@ -2,12 +2,13 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
 
-Det finns två jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), och `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
 | `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
-| `miljo.ts` | Läser de tre variablerna ur processens miljö, och grinden för filer med en verklig person |
+| `miljo.ts` | Läser variablerna ur processens miljö och väljer läge, grinden för filer med en verklig person, och modelltjänstens adress och nyckel |
+| `lagren.ts` | Öppnar fillagren: en mapp på den egna datorn, eller [molnets två lager](#molnets-lager) |
 | `slinga.ts` | Hämtar jobb, städar när kön är tom, vilar och stannar |
 | `stadning.ts` | Tar bort filer en gång per dygn, se [Städningen](#städningen) |
 | `forsok.ts`, `felkod.ts` | Ett försök från hämtat jobb till tom mapp, och vilken kod ett fel får |
@@ -17,10 +18,18 @@ Det finns två jobbkoder: `radera-person`, se [Raderingen av en person](#raderin
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
 | `jobb/las-tagning.ts` | Gör en uppladdad film till en tagning med stillbilder och det första snittet |
+| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
+| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
+| `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
+| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/modellkop.ts` | Ett köps väg hos modelltjänsten: pröva, köp en gång, vänta, hämta hem, pröva filerna, spara och avsluta. `hamtaKopet` är slutet av vägen och köper aldrig |
+| `jobb/vyer.ts`, `jobb/yta.ts` | Jobben `kopa-vyer` och `kopa-yta`: vilka filer som går, vad som kommer tillbaka och vad som duger |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
 | `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med grinden, personens ja och filernas person inkopplade |
 | `leverantor/underlag.ts` | `lasUnderlag`: läser filerna till ett köp ur det privata lagret, innan köpet görs |
+| `leverantor/klient.ts` | Det som klienterna delar: beställ en gång, leta efter ett tappat svar, läs läget och radera |
 | `leverantor/film.ts` | Filmtjänstens klient. Den har ingen väg ut på nätet, och bara proven använder den |
+| `leverantor/modell.ts` | Modelltjänstens klient, för vyerna och ytan. Den har ingen väg ut på nätet |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/gor-docka.ts` | Gör dockmappen till `--docka` ur basdockans 3D-fil och det uppackade rörelsepaketet: den lätta dockan, en bakad fil för varje av dockans första rader och `docka.json`. Körs för hand på den egna datorn, rör ingen databas och godkänner inget |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen, dockan med sina rörelser, tre låsta scener med henne, och samma docka som filmdealer med en låst scen |
@@ -34,24 +43,60 @@ Det finns två jobbkoder: `radera-person`, se [Raderingen av en person](#raderin
 | `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
 | `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
+| `python/matning.txt`, `python/rigg.txt` | Låsfilerna för de två Pythonmiljöerna i avbilden, se [Blender och Python](#blender-och-python) |
+| `python/prov/` | `lasfiler.test.ts` prövar låsfilerna utan docker. `blenderprov.py` och `miljoprov.py` körs i containern. Inget av det följer med i avbilden |
 
 ## Starta
 
 `node prov/klick/start.ts` startar dealerworkern tillsammans med provdatabasen och webben. Ett påhittat jobb, utan webben, visas av `node prov/klick/startprogram/dealerworker.ts`.
 
-För sig startas den med `node tjanster/dealerworker/start.ts` och tre variabler:
+För sig startas den med `node tjanster/dealerworker/start.ts`. `NODE_ENV=production` väljer molnets lager, och allt annat en mapp på den egna datorn:
 
-| Variabel | Bär |
-|---|---|
-| `DEALERWORKER_DATABAS_URL` | Adressen för rollen `dealerworker` |
-| `DEALERWORKER_MAPP` | Mappen för jobbens filer. Full sökväg, utanför repot |
-| `DEALERWORKER_FILMAPP` | Mappen för den lokala filklienten, samma som studion laddar upp till. Ingen av de två mapparna får ligga i den andra |
+| Variabel | När | Bär |
+|---|---|---|
+| `DEALERWORKER_DATABAS_URL` | Alltid | Adressen för rollen `dealerworker` |
+| `DEALERWORKER_MAPP` | Alltid | Mappen för jobbens filer. Full sökväg, utanför repot |
+| `DEALERWORKER_FILMAPP` | Bara lokalt | Mappen för den lokala filklienten, samma som studion laddar upp till. Ingen av de två mapparna får ligga i den andra |
+| `DEALERWORKER_PRIVAT_NYCKEL` | Bara i produktionen | Nyckeln till det privata lagret |
+| `DEALERWORKER_PRIVAT_VARD` | Bara i produktionen | Värden till studions privata lager, utan `https://`. Skrivs av hos studions lager, aldrig ur nyckeln |
+| `DEALERWORKER_PUBLIK_NYCKEL` | Bara i produktionen | Nyckeln till det publika lagret |
+| `DEALERWORKER_PUBLIK_VARD` | Bara i produktionen | Det publika lagrets värd, utan `https://`. Samma värde som sidornas `FILVARD` |
 
 - Värdena läses bara ur processens miljö, aldrig ur en fil. Saknas en variabel säger felet vilken, aldrig ett värde.
 - `PERSONFILER_OPPNA` är grinden för filer med en verklig person, samma variabel som i studion. Bara exakt `ja` öppnar, och utan den är den stängd. Den sätts aldrig i en fil i repot, och `prov/klick/start.ts` skickar den inte vidare hit.
-- Starten nekas med en annan roll, ett schema utan de versioner som behövs, en klocka som skiljer mer än 60 s från databasens, en annan process på samma mapp och okända poster i mappen `jobb/`.
+- `DEALERWORKER_MODELLTJANST_ADRESS` och `DEALERWORKER_MODELLTJANST_NYCKEL` hör till modelltjänsten. De är valfria, har inget förval och läses först när ett köp ska göras. Saknas någon av dem går inget att köpa, och allt annat går som vanligt. Inget av dem är satt någonstans, och de räcker inte ensamma: koden har ingen koppling till tjänsten.
+- Starten nekas med en annan roll, ett schema utan de versioner som behövs, en klocka som skiljer mer än 60 s från databasens, en annan process på samma mapp och okända poster i mappen `jobb/`. I produktionen nekas den också av det som står under [Molnets lager](#molnets-lager).
 - Före det första jobbet töms det som en tidigare process lämnade, och varje rad som blev öppen får sitt svar.
 - Slutkod 0 är ett snällt stopp. 1 är en nekad start eller ett avbrott som nästa start får städa efter.
+
+## Molnets lager
+
+I produktionen öppnar `lagren.ts` det privata och det publika lagret hos leverantören, med en nyckel per lager. Det privata bär personers filer.
+
+- **Bara nyckeln avgör vilket lager en fil tas ur.** Med fel nyckel svarar leverantören att filen är borta fast den ligger kvar, och raden hade sagt det för alltid. Därför prövas båda lagren vid varje start, före det första jobbet: en påhittad fil sparas, läses och tas bort. I det publika lagret läses den på sin publika adress, högst fem gånger med en sekund emellan.
+- **Starten nekas med `miljo`** när en av de fyra variablerna saknas eller har fel form, när nycklarna hör till samma lager, när en värd inte är den som nyckelns lager har, när `DEALERWORKER_FILMAPP` är satt och när ett namn som leverantörens paket läser på egen hand är satt: allt som börjar på `BLOB_`, `VERCEL_BLOB_` eller `NEXT_PUBLIC_VERCEL_BLOB_`, samt `DEBUG` och `NEXT_PUBLIC_DEBUG`.
+- **Starten nekas med `lagring`** när prövningen av ett lager faller eller tar mer än 60 s. Ett avbrott mitt i kan lämna en påhittad fil på några byte i lagret, utan rad.
+- **`adressenNekar` frågar den publika adressen på nätet,** utan nyckel, utan att följa en omdirigering och högst 15 s. 404 och 410 är ja, 200 är nej. Allt annat blir `lagring`: ett lager som inte svarar bevisar inte att filen är borta. Lokalt svarar den att filen är borta ur mappen.
+- **Inget fel och ingen rad i loggen** bär en nyckel, en adress eller leverantörens text.
+- **Värden säger vilket lager som menas.** En nyckel till ett annat projekts lager är av rätt sort och klarar prövningen, men där är varje fil borta. Därför jämförs den med värden vid varje start, också när bara nyckeln har bytts.
+- **Hör både nyckeln och värden till fel projekt frågar starten registret,** se [Lagret mot registret](#lagret-mot-registret). Den ser det inte alltid. Jämför därför `DEALERWORKER_PRIVAT_VARD` med studions privata lager före den första starten och före varje byte av värden. Städningen går från den första starten, så efteråt är det för sent.
+
+### Lagret mot registret
+
+När båda lagren är prövade läser `provaMotRegistret` de senaste filerna i registret, högst 20 och högst en per transaktion, och frågar det privata lagret om de finns. Ingen fil laddas ned, och prövningen slutar vid den första som finns. Den får ta 60 s och görs aldrig mot filer på den egna datorn.
+
+| Lagret svarar | Starten |
+|---|---|
+| En fil finns | Går vidare |
+| En fil finns med annan storlek eller typ | Går vidare. Sökvägen bär filens id och avtryck, så lagret är rätt och filen trasig |
+| Registret är tomt | Går vidare |
+| Minst tre filer, och alla saknas | Nekas med `lagring` |
+| En eller två filer, och alla saknas | Går vidare, med `lagret_obekraftat` i loggen |
+| Inget, eller ett fel, innan en fil är funnen | Nekas med `lagring`. Ett fel är inte ett nej |
+
+- **Tre, för att raden sparas före filen.** En eller två avbrutna uppladdningar får inte stoppa tjänsten. En rad med ogiltig post hoppas över och räknas inte. Finns bara sådana står också `lagret_obekraftat` i loggen.
+- **Nekas starten fast lagret är rätt** har de senaste uppladdningarna avbrutits. Ladda upp en fil i studion och starta igen.
+- **Det här ser den inte:** fel lager medan registret är tomt eller har en eller två filer, ett lager som är en kopia av det rätta, och fel publikt lager. Då går städningen ändå. Den säger inte heller om alla filer finns, eller om innehållet är rätt.
 
 ## Reglerna
 
@@ -79,8 +124,9 @@ En gång per dygn, när kön är tom, tar dealerworkern bort filer ur lagret. De
 - **En fil per varv i slingan.** Ett jobb som köas under städningen väntar högst på en fil.
 - **Tidpunkten står i filen `stadad` i `DEALERWORKER_MAPP`** och skrivs före den första filen, så en omstart städar inte igen. Går den inte att skriva städas inget det dygnet. Är den trasig städas det.
 - **Ett fel på en fil räknas,** och nästa fil tas. Den som föll tas nästa dygn, liksom resten efter ett stopp.
-- **Bara mot en databas på den egna datorn.** Den lokala filklienten ser inte molnets filer: den hade svarat att de är borta, och raden hade sagt det för alltid. Mot en annan värd loggas `stadning_avstangd` en gång. Jobben går som vanligt, utom `radera-person`, som inte hämtas då.
-- **Den når bara `taBort`,** i typen `Stadlager`, i det privata och det publika lagret. Dess cachemapp är `stadcache` i `DEALERWORKER_MAPP` och är alltid tom.
+- **Lagret och databasen ska höra ihop:** lokala filer städas bara mot en databas på den egna datorn, och molnets lager bara mot en som inte ligger där. Annars hade lagret svarat att filer är borta som det aldrig har haft, och raden hade sagt det för alltid. Då loggas `stadning_avstangd` en gång. Jobben går som vanligt, utom `radera-person`, som inte hämtas.
+- **En publik fil markeras som borta först när dess adress nekar.** I molnet kan en delad cache ha den kvar en stund efter att den togs. Då står raden kvar utan att räknas, och filen tas igen nästa dygn.
+- **Den når bara `taBort` och `adressenNekar`,** i typen `Stadlager`, i det privata och det publika lagret. Dess cachemapp är `stadcache` i `DEALERWORKER_MAPP` och är alltid tom.
 - **Loggen bär bara antal och kod:** `stadning_klar` med filerna som togs, och `stadning_fel` en gång per kod.
 
 ## Raderingen av en person
@@ -99,9 +145,7 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 - **Tiderna för tillstånden är databasens,** och kön jämför med datorns. Därför räknas väntan om till en stund från nu.
 - **En fil som faller stoppar inte de andra.** Felet kommer efter den sista, och nästa försök tar resten.
 - **Inget namn och ingen sökväg** får stå i loggen eller i ett fel. `jobb/radera-person.test.ts` prövar det efter varje varv.
-- **Hämtas bara mot en databas på den egna datorn,** av samma skäl som städningen. `adressenNekar` svarar därför bara att filen är borta ur den lokala mappen.
-
-**När lagret i molnet kopplas in** ska `adressenNekar` fråga den publika adressen på nätet, och städningen ska göra detsamma. Annars kan den markera en persons publika fil som borta medan adressen ännu ger den.
+- **Hämtas bara när lagret och databasen hör ihop,** av samma skäl som städningen. Vad `adressenNekar` frågar står under [Molnets lager](#molnets-lager).
 
 ## Läsningen av en tagning
 
@@ -119,7 +163,30 @@ Studion köar `las-tagning` för en film som är uppladdad. Uppgiften är `Tagni
 - **Koderna:** `underlag` är en film som inte duger, är borta eller redan är någon annans tagning. `samtycke` är en stängd grind, ett ja som saknas och en film som inte är dealerns persons. Skärmen gör meningen.
 - **Framsteget är** `{ steg, tal }` med stegen `hamtar`, `laser` och `sparar`. Bara `sparar` har tal: `klara` och `alla`, i bilder.
 - **Går följden inte ihop sparas tagningen utan snitt.** Det är inget fel: snittet görs då för hand.
-- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film av en person ger `samtycke` där.
+- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film, en docka eller en bild av en person ger `samtycke` där.
+
+## Ta emot en docka
+
+Studion köar jobben när en fil är uppladdad. Kontrollen i webbläsaren räknas inte: allt räknas om ur filen i lagret, med koden i [innehall/dockor](../../innehall/dockor/LAS-MIG.md#ta-emot-en-färdig-docka).
+
+| Jobb | Payload | Mål |
+|---|---|---|
+| `ta-emot-docka` | `dealer`, `fil` och `handprofil` (`man`, `prov70`, `kvinna` eller `null`) | `dealer/<id>/fil/<id>` |
+| `latta-varianter` | `dealer` och `version` | `dealer/<id>/<version>` |
+| `tvatta-bild` | `fil`, och `dealer` när bilden följde med en docka | `person/<id>/fil/<id>` |
+
+Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bild är bara för steg 2 i studion, som säger hur det gick.
+
+- **Ett nej om filen är ett svar, aldrig ett fel.** Jobbet blir klart, och svaret är steget i dess sista framsteg (`Docksvar`). Kastar koden skickas framsteget aldrig, och skärmen hade inte fått veta varför. `Jobbstopp` är bara för lagret, personens ja och ett underlag som är borta.
+- **Talen i framsteget:** `ogonMun` och `namnBort` är 1 när det gäller. `version` är numret. `narmast` är platsen i `HANDPROFILER` och kommer bara med svaret `handstorlek`.
+- **Versionens nummer räknas ut före avslutet,** för framsteget skickas innan raden skrivs. Tar någon annan numret emellan sparas inget, och jobbet görs om.
+- **Grinden för filer med en person prövas igen,** innan jobbet läser en fil av en person och före varje ny fil. Studion prövade den när jobbet köades. Är den stängd blir det `samtycke`, som för en film.
+- **Personens ja prövas när jobbet börjar, före varje fil och i transaktionen som sparar.** Låsen tas i ordningen person, dealer, filer.
+- **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
+- **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
+- **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
+- **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
+- Rörelserna bakas inte för en mottagen docka än. Numret på nästa bakning väljs av den leverans som bygger bakningen som jobb.
 
 ## Containern
 
@@ -127,7 +194,7 @@ Studion köar `las-tagning` för en film som är uppladdad. Uppgiften är `Tagni
 docker build --file tjanster/dealerworker/Dockerfile .
 ```
 
-Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. Blender och Python finns inte i den än.
+Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöer, koden och dess beroenden. Se [Blender och Python](#blender-och-python).
 
 - **Basen är `node:24.22.3-trixie-slim`, låst med avtryck.** Spelserverns `bookworm` duger inte: där är FFmpeg 5.1, och flaggorna i `film/ffmpeg.ts` är provade i 6.1 och 9.0. Trixie har 7.1. Node ska vara samma version som `engines` i rotens `package.json`.
 - **FFmpeg är låst två gånger:** versionen `7:7.1.5-0+deb13u1`, och datumet 2026-12-25 i Debians arkiv `snapshot.debian.org`. Den vanliga källan tar bort en version när nästa kommer, och då hade samma commit inte gått att bygga igen.
@@ -137,8 +204,8 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. B
 - **Inget `ARG`.** En värd kan ge sina miljövariabler som byggargument, och då hade en hemlighet kunnat fastna i avbilden.
 - **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
 - **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
-- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` och `DEALERWORKER_FILMAPP` väljs där, till exempel `/data/arbete` och `/data/filer`. De har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
-- **Tjänsten startar inte i molnet än.** Avbilden säger `NODE_ENV=production`, och där nekar den lokala filklienten: starten slutar med `start_nekad` och koden `lagring`. Arbetaren behöver först en klient mot samma lager som studion laddar upp till. Jobbet i CI startar därför tjänsten med `NODE_ENV=development`. Kommandot före bytet rör inga filer och går som det är.
+- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` väljs där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+- **Tjänsten är inte startad i molnet än.** Koden är klar, men lagren, nycklarna och tjänsten ska finnas först, se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 
@@ -157,9 +224,64 @@ node tjanster/dealerworker/prov/tung-docka.ts <fil.glb utanför repot>
 node tjanster/dealerworker/prov/minne.ts <samma fil>
 ```
 
+## Blender och Python
+
+De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
+
+| Vad | Plats i avbilden | Version | Källa | Lås | Licens |
+|---|---|---|---|---|---|
+| Blender | `/opt/blender/blender` | 5.3.0, Linux x64 | `download.blender.org`, annars en av tre speglar | sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` | GPL 3 eller senare |
+| Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
+| Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
+| Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
+
+- **Blender har flera källor,** för den officiella nekar byggmaskiner i molnet: den svarade 403 i CI:s första körning. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
+- **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
+- **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
+- **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
+- **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Proven visar det inte: de startar aldrig en mätning.
+- **Inget som körs i miljön `matning` får nå nätet, och det är inte stängt än.** Det gäller också stegen för kropp och mun som läser mediapipe. Dealerworkern har nät, för databasen, så ett program som den startar har det också. 6.7-F4, som skriver hur ett Pythonsteg startas, bestämmer hur nätet stängs. Det ska vara prövat innan en bild på en person mäts.
+- **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
+- **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
+- **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
+
+**Kör dem alltid så här,** genom `steg.ts`:
+
+| Program | Flaggor | Varför |
+|---|---|---|
+| Blender | `--background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1` | Ingen skärm, inga egna inställningar, inga skript ur filen som öppnas och inget nät. Utan den sista ger ett fel i skriptet slutkod 0 |
+| Python | `-I -B` | Inget läses ur miljön eller mappen där det startas, och inga filer skrivs bredvid koden. Flaggorna stänger inte nätet |
+| Python i miljön `matning` | `-I -B`, och utan nät. Sättet saknas än | mediapipe skickar annars mätvärden till Google, se ovan |
+
+Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöver därför en egen början på raden, som `SVAR `.
+
+**Byta Blender:** ta adressen till den nya versionen och avtrycket ur källans lista `blender-<version>.sha256` i samma mapp. Byt avtrycket och sökvägen i alla källor tillsammans, i samma `RUN`, och se att speglarna har filen. Kedjan kräver 5.3, och en annan serie ska också ändras i `prov/avbild.test.ts`.
+
+**Byta ett Pythonpaket:**
+
+1. Ändra raden i låsfilen. Avtrycket står på paketets sida på PyPI, vid filen för `cp313` (eller `abi3`, eller `py3-none-any`) och `manylinux` `x86_64`. Välj `manylinux_2_28` där den finns.
+2. Läs vad den nya versionen kräver, och byt eller lägg till raderna för det den drar in.
+3. Är det ett av kedjans egna paket, eller ändras antalet: ändra i `python/prov/lasfiler.test.ts` också.
+4. Pröva listan från repots rot, mot en tom mapp utanför repot. Den laddar ner allt för Linux, också på en annan dator:
+
+```
+python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
+```
+
+**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja.
+
+| Vad | Tal | Hur vi vet det |
+|---|---|---|
+| Blender, uppackad | 1,3 GB | Mätt, ur arkivet |
+| Avbilden, uppackad | 3 GB. Jobbet i CI blir rött vid 4 GB | Skattat. CI:s tal skrivs in efter första körningen |
+| Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
+| Minnet när Blender läser den tunga dockan | 972 MB | Mätt på Windows, utan minnesgräns. CI:s tal, raden `Blenderminne:`, skrivs in efter första körningen |
+| Minnet för hela bygget av en dealer | Okänt | Inte mätt. 2 GB är inte visat räcka |
+| mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
+
 ## Utrullningen
 
-Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens tre variabler. Det frågar kön om bytet får ske, skriver inget i databasen och behöver ingen disk. Svaret är en rad utan id:n och adresser.
+Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens variabler. Det frågar kön om bytet får ske, skriver inget i databasen och behöver ingen disk. Svaret är en rad utan id:n och adresser.
 
 | Slutkod | Betyder |
 |---|---|
@@ -167,7 +289,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 | 2 | Nej. Ett betalt jobb pågår eller väntar, och raden säger vilket. Försök igen senare, eller avbryt det som väntar |
 | 1 | Det gick inte att fråga: en variabel saknas, rollen, schemat eller klockan är fel, eller databasen svarar inte |
 
-- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja.
+- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja, utom i ett fall: lagren öppnas inte här. En nyckel som inte gäller, eller som hör till fel lager, märks först när tjänsten startar.
 - **Ett kostnadsfritt jobb hindrar inte.** Den gamla arbetaren lämnar tillbaka det när den stoppas, och den nya kör om det.
 - **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
 - **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
@@ -179,8 +301,18 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 | Typ | Bakgrundstjänst, en instans, med `tjanster/dealerworker/Dockerfile` och repots rot som kontext |
 | Utrullning | För hand, aldrig av sig själv vid en merge |
 | Kommando före bytet | `node far-rullas-ut.ts` |
-| Disk | På `/data`, med de två mapparna i den |
+| Disk | På `/data`, med `DEALERWORKER_MAPP` i den |
 | Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
+
+**Före den första starten i molnet:**
+
+1. Det privata lagret, det publika lagret som sidorna läser ur och en nyckel till vart och ett finns.
+2. Databasens filer till och med `071` är körda.
+3. Tjänsten har `DEALERWORKER_DATABAS_URL`, `DEALERWORKER_MAPP`, `DEALERWORKER_PRIVAT_NYCKEL`, `DEALERWORKER_PRIVAT_VARD`, `DEALERWORKER_PUBLIK_NYCKEL` och `DEALERWORKER_PUBLIK_VARD`. `NODE_ENV` står i avbilden och sätts inte.
+4. `DEALERWORKER_PRIVAT_VARD` är jämförd med det privata lager som studion laddar upp till.
+5. Tjänsten har varken `DEALERWORKER_FILMAPP` eller något av paketets egna namn, se [Molnets lager](#molnets-lager). Koppla därför inte lagren till den med leverantörens färdiga variabler.
+
+I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
 Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
 
@@ -188,14 +320,21 @@ Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot 
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person` och bildernas rader i `las-tagning`.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
 
 ## Köpa hos en leverantör
 
-Ingen riktig leverantör finns, och ingen jobbtyp är betald. `leverantor/film.ts` är en klient utan ledning: den som skickar frågorna vidare till tjänsten finns bara i proven, som en påhittad tjänst i minnet. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md). `prov/leverantor.test.ts` faller om en fil läggs till i `leverantor/`, om något där når nätet, om programmet läser klienten eller om en betald typ får en kod.
+Ingen riktig leverantör finns. `leverantor/film.ts` och `leverantor/modell.ts` är klienter utan ledning: den som skickar frågorna vidare till tjänsten finns bara i proven, som en påhittad tjänst i minnet. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md#öppna-spärren).
+
+| Lås | Var |
+|---|---|
+| Ingen prislista, inget tak, och bara två betalda typer | `grund/jobb`, prövat i dess `prov/kop-avstangd.test.ts` |
+| Ingen koppling till en tjänst, och inget svar på vad som är beviset för en persons ja. `jobb/index.ts` lägger in de två jobbkoderna utan dem. Saknas något av dem slutar jobbet med `leverantor` innan något läses | Här, prövat i `prov/leverantor.test.ts` |
+
+`prov/leverantor.test.ts` faller också om en fil läggs till i `leverantor/`, om något i den eller i köpens jobbkoder når nätet, om programmet läser filmklienten eller om en betald typ till får en kod.
 
 **Jobbkoden**
 
@@ -205,13 +344,15 @@ Ingen riktig leverantör finns, och ingen jobbtyp är betald. `leverantor/film.t
 
 | Kod | När |
 |---|---|
-| `samtycke` | Personens ja saknas, eller en fil hör till någon annan än köpets person. En fil utan märke som ändå hör till någon nekas alltid, och likaså varje fil av slaget `personer` |
-| `underlag` | En fil saknas, är på väg bort, är trasig eller ligger inte i det privata lagret. Bara PNG, JPEG, WebP och MP4, högst 50 MB tillsammans |
+| `samtycke` | Personens ja saknas, eller en fil hör till någon annan än köpets person. En fil utan märke som ändå hör till någon nekas alltid. En fil av slaget `personer` nekas om den inte är en vald vy i köpets eget öppna bygge, om den är beviset för ett ja, och om ingen kan svara på det |
+| `underlag` | En fil saknas, är på väg bort, är trasig eller ligger inte i det privata lagret. Bara PNG, JPEG, WebP och MP4, högst 50 MB tillsammans. En bild ska gå att läsa till slutet och ha högst 100 megapixel |
 | `leverantor` | Köpet har en person och grinden är stängd, svaret är nej eller oklart, eller taket är borttaget eller sänkt |
 
 Grinden, personens ja och filernas person prövas i samma transaktion som sparar köpet. Ett nej där skickar inget.
 
-**Beviset för personens ja skickas aldrig.** Det bär namn och underskrift eller röst, och ja:et gäller bara bilder, filmer och dockan. Beviset är alltid av slaget `personer`, men det är personens egna bilder också, och ingen dörr skiljer dem åt. Därför nekas hela slaget. Ska personens bilder skickas behövs först en dörr i `innehall/personer` som svarar på om filen är ett bevis. Byt då raden i `kravFiler` mot den, och ta aldrig bara bort den.
+**En bild går iväg utan sina uppgifter.** `lasUnderlag` vrider den rätt och skriver om den, för en kamera eller ett bildprogram kan ha lagt namnet, platsen och en text i filen. Originalet i lagret är orört. **En film skickas som den är,** med sina uppgifter. Ingen jobbkod skickar någon än, och innan filmköpen öppnas ska också filmen tvättas.
+
+**Beviset för personens ja skickas aldrig.** Det bär namn och underskrift eller röst, och ja:et gäller bara bilder, filmer och dockan. Beviset är alltid av slaget `personer`, men det är personens egna bilder också, och ingen dörr skiljer dem åt. Därför nekas hela slaget, med ett enda undantag: en vy som en människa har valt, i det öppna bygge som payloaden pekar ut och som hör till köpets dealer. Det läses i samma transaktion som sparar köpet. Någon kan ha valt beviset som en vy. Därför frågar `kravFiler` också `arBevis`, och utan den går ingen fil av slaget. Bara proven har en: den riktiga ska vara dörren `arSamtyckesbevis` i `innehall/personer`, som inte finns än. Den som kopplar in tjänsten ger båda i `Kopval`.
 
 **Klienten**
 
@@ -220,12 +361,51 @@ Grinden, personens ja och filernas person prövas i samma transaktion som sparar
 - **`saknas` är inte ett bevis** för att inget köptes. Beställningen kan komma fram senare.
 - **Också ett nej prövas med `leta`.** Leverantören kan ha tagit emot beställningen och ändå svarat med ett fel. Finns den där är köpet skickat med sitt nummer. Går det inte att fråga blir köpet oklart.
 - **Ett nej till en beställning med filer blir aldrig säkert.** `{ svar: 'nekad', ingetKvar: true }` svaras bara när leverantören har sagt nej, har svarat att den inte har vår referens och inte kan ha kvar något av underlaget. Har den fått en fil går det sista inte att veta. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
-- **Ett belopp som inte går att läsa är ett fel,** aldrig 0. Krediter är hela tal, och klienten räknar inga belopp.
+- **Ett belopp som inte går att läsa blir aldrig 0.** På ett lyckat köp är det ett fel. På ett misslyckat är det `krediter: null`. Bara tjänstens eget ord för misslyckat räknas, i ett svar 200 med köpets nummer: ett uteblivet svar, 408, 425, 429 och 5xx är en ny fråga, vad som än står i svaret. Krediter är hela tal, och klienten räknar inga belopp.
 - **Ett fel bär bara koden,** aldrig leverantörens text, numret eller referensen.
+
+## Köpet av vyer och yta
+
+Dockans yta görs av tre köp, ett per jobb. Mellan dem väljer en människa. Payloaden är `{ bygge, steg, filer }`, och ytan får också ha `detalj`.
+
+| Jobb | Steg | Skickas, i ordning | Kommer tillbaka | Krediter |
+|---|---|---|---|---:|
+| `kopa-vyer` | `front` | `rakt-fram`, `hoger-25`, `hoger-45`, `vanster-25`, `vanster-45` | En bild, vinkeln `front` | 12 |
+| `kopa-vyer` | `vyer` | `front`, `hoger-45`, `vanster-45` | Tre bilder, `vy-1` till `vy-3` | 12 |
+| `kopa-yta` | `yta` | `front`, sidan och ryggen. De två sista är valda bland `vy-1` till `vy-3` | En GLB av slaget `yta` | 30, med `detalj` 40 |
+
+Krediterna är lästa i games och står inte i koden. De läses om hos tjänsten innan prislistan skrivs. Taken ska vara 100 krediter per köp och 400 per dygn.
+
+1. Saknas kopplingen, `arBevis`, adressen eller nyckeln blir det `leverantor`, innan något läses. Har köpet en person och grinden är stängd blir det samma kod, innan någon bild läses.
+2. Payloadens filer ska vara exakt byggets valda vyer i tabellens ordning, i ett öppet bygge med köpets dealer och person. Annars `underlag`. Har någon valt om sedan köpet godkändes skickas alltså inget.
+3. `lasUnderlag` läser filerna, och `skickaTillLeverantor` köper. Där prövas grinden, personens ja, valet och taket en gång till.
+4. `hamtaKopet` frågar tjänsten var femte sekund, hämtar filerna och prövar dem: alla eller ingen. Kommer inget svar, eller är tjänsten upptagen eller nere (408, 425, 429 och 5xx), frågar den så länge jobbet har tid. Efter fem svar i rad som inte går att läsa ger den upp.
+5. Filernas rader skrivs före filerna, med personens märke. Id:t räknas ur köpet och innehållet, så en hämtning till ger samma filer.
+6. `las` tar låsen på person och dealer, sparar filerna i bygget och avslutar köpet, allt i en transaktion. Ingen fil blir vald av sig själv.
+
+- **Inget köps om.** Tar tiden slut (30 och 60 minuter), stoppas jobbet eller faller något efter köpet, står köpet kvar som skickat med sitt nummer. `hamtaKopet` hämtar det då från ett `red-ut-kop`, med köpets egen payload. Den avslutar köpet i `las`, för ett `red-ut-kop` måste göra det före `klart`.
+- **En bild duger** när den går att läsa till slutet som PNG, JPEG eller WebP, inte rör sig, har minst 32 punkter på varje sida, högst 40 megapixel och högst 20 MB. Två lika bilder duger inte.
+- **En yta duger** när filen är en hel GLB med bara trianglar och minst en färgbild, utan skelett och klipp, och högst 250 MB.
+- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Är beloppet okänt sparas null på köpet, det räknas med högsta priset i 24 timmar, och `tal` är tomt. Skärmen gör meningen:
+
+| Steg | Betyder |
+|---|---|
+| `misslyckades` | Tjänsten kunde inte göra det |
+| `misslyckades-okant-belopp` | Tjänsten kunde inte göra det och sa inte vad det kostade. Visa aldrig 0 |
+| `duger-inte` | Det som kom hem var trasigt, för stort eller för få. Inget är sparat |
+| `sparas-inte` | Personen raderas. Inget är sparat i bygget. Köpet är avslutat, men raderingen väntar tills tjänsten har raderat sitt och beviset står på köpet. Den koden finns inte än (6.8-2) |
+| `over-priset` | Filerna är sparade, men tjänsten drog mer än det högsta priset som godkändes |
+
+- **Drogs mer än det högsta priset** står skillnaden i `tal.over`, vilket av stegen det än är. Det verkliga beloppet sparas på köpet och räknas mot dygnets tak. Köpet är redan gjort, så det går inte att neka.
+- **Annars är steget** `vantar`, `hamtar` eller `sparar`, utan tal.
+- **Koderna:** `leverantor` är också ett lyckat köp med ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
+- **Stängs grinden medan tjänsten arbetar** hämtas inget hem om en person. Jobbet slutar med `leverantor`, och köpet står kvar med sitt nummer tills grinden är öppen igen. Raderas personen avslutas köpet ändå.
+- **Ett återkallat ja till leverantören** stoppar nya köp, men det som redan är köpt hämtas hem. Det som ligger kvar hos tjänsten tas bort med klientens `radera`.
+- **Filernas rader skrivs före `las`, i en egen kort transaktion,** av samma skäl som i `las-tagning`. Skriv aldrig något annat där.
 
 ## Prov
 
-`node prov/databas/kor.ts tjanster/dealerworker` kör allt. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin. `prov/hjalp-leverantor.ts` lägger in köp, personer och filer, och `prov/pahittad-filmtjanst.ts` är filmtjänsten som proven styr. Den slår aldrig ihop två beställningar med samma referens, så ett dubbelt köp syns.
+`node prov/databas/kor.ts tjanster/dealerworker` kör allt. Molnets lager prövas mot `prov/pahittat-moln.ts`: leverantörens riktiga paket med ett utbytt nät och påhittade nycklar, så inget prov når leverantören. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin. `prov/hjalp-leverantor.ts` lägger in köp, personer och filer, och `prov/pahittad-filmtjanst.ts` och `prov/pahittad-modelltjanst.ts` är tjänsterna som proven styr. De slår aldrig ihop två beställningar med samma referens, så ett dubbelt köp syns.
 
 ## Bordets fil
 
@@ -257,6 +437,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 | `--godkann-dockan` | Godkänner dockan i kontots namn. **Skriv den först när någon har tittat på henne** |
 | `--film` | Filmens mapp, som `prov/klick/filma-dockan.ts` har gjort av samma docka. Utan den läggs varken filmdealern eller hennes scen in, och svaret säger inget om dem |
 | `--godkann-filmen` | Godkänner filmerna i kontots namn. **Skriv den först när någon har sett dem** |
+| `--bord` | Bordets 3D-fil, eller mappen som `latt-bord.ts` skrev `bord.glb` i. Utan den läggs bara borden utan fil in, och svaret säger inget om filen |
 | `SCOUT_STUDIO_ADRESS` | Databasens adress med rollen `studio`. Skrivs aldrig ut |
 | `NODE_EXTRA_CA_CERTS` | Databasens certifikat. Node läser den själv |
 | `SCOUT_RUMSBILDER` | Reserv för `--bilder`. Läses inte med `--vard` |
@@ -266,7 +447,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
 - **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
 - **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast tills dockan är godkänd, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
-- **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer.
+- **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer. Version 2 är upptagen: den är samma scen med bordets 3D-fil.
 - **En scen väntar** tills rummet är inlagt, dockan är godkänd och bakad och schemat finns. Raden säger vad som fattas, och inget låses. Resten av startinnehållet läggs in ändå.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
@@ -293,6 +474,16 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Allt väntar** tills dockans rörelser och schemat finns, och scenen väntar tills filmerna är godkända.
 - **Scenen går inte att lägga ut än.** `provaScen` nekar varje film, och den går bara att se i studion. Dealern blir kvar som utkast, för statusen ägs av `innehall/dockor`.
 
+### Bordet med 3D-fil
+
+`bordsfilen.ts` läser filen efter `--bord`. Utan en sådan fil ser spelaren ett platt bord.
+
+- **Filen prövas innan något skrivs,** med samma kontroll som `latt-bord.ts`: måtten, materialen och högst 1,5 MB. En fil som inte duger stoppar kommandot med en mening.
+- **Ett bord som är sparat ändras aldrig.** De fyra borden utan fil står kvar, och filen ger fyra nya rader med samma namn och färger. Radens id räknas ur bordet och filens id. En ny fil ger alltså fyra rader till.
+- **De tre scenerna med dockan får version 2,** lika med version 1 utom bordet. Ett nytt spel får den senaste versionen. Ett spel som redan visar version 1 fortsätter med den.
+- **Har scenen redan en annan version 2,** från studion eller med en annan fil, står den kvar och raden säger det. Lägg då ut scenen från studion.
+- **Startbordet och Filmscenen får inte filen.** Demokommandot lägger ut Startbordets version 1, och det nekas när det finns en nyare. Filmscenen går inte att lägga ut än.
+
 ### En databas som redan finns
 
 Mot molnet kör bara ledaren det, efter ägarens ja.
@@ -301,8 +492,8 @@ Mot molnet kör bara ledaren det, efter ägarens ja.
 node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id> --lager <det publika lagrets värd> --bilder <mapp> --docka <mapp> --film <mapp>
 ```
 
-- **Utan `--lager`** läggs bara det in som inte har någon fil i ett lager: borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in. Så läggs startscenen in där demokommandot ska köras. `--bilder`, `--docka` och `--film` nekas, och dockan och de tre scenerna väntar.
-- **Med `--lager`** läggs också rummen, dockan, de tre scenerna och filmdealern in. Varje fil läses på sin publika adress och jämförs med den i mappen innan raden skrivs. Saknas den, eller är den en annan, säger raden att den inte finns i lagret än, och ingen rad i databasen pekar på den.
+- **Utan `--lager`** läggs bara det in som inte har någon fil i ett lager: borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in. Så läggs startscenen in där demokommandot ska köras. `--bilder`, `--docka`, `--film` och `--bord` nekas, och dockan och de tre scenerna väntar.
+- **Med `--lager`** läggs också rummen, borden med 3D-fil, dockan, de tre scenerna och filmdealern in. Varje fil läses på sin publika adress och jämförs med den på datorn innan raden skrivs. Saknas den, eller är den en annan, säger raden att den inte finns i lagret än, och ingen rad i databasen pekar på den.
 - **Kommandot laddar aldrig upp något** och behöver ingen nyckel till lagret.
 - **Målet anges två gånger.** `--vard` och `--databas` ska vara exakt de i adressen, och databasen ska själv svara samma namn och rollen `studio`. Annars blir det nej innan något skrivs. Målet är den första raden i svaret.
 - `--filer` nekas. En värd som inte är den egna datorn kräver `sslmode=verify-full`.
@@ -316,6 +507,8 @@ node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn>
 5. Kör mot databasen som redan finns, med `--lager`, samma två mappar och `--godkann-dockan`. Stanna på samma dator: telefonens bild blir inte alltid likadan med en annan version av bildverktyget.
 
 Ska filmdealern med görs hennes mapp mellan steg 2 och 3, se [Filma dockan](#filma-dockan). Steg 3 och 5 får då också `--film` och `--godkann-filmen`, med samma mapp. Filma inte om däremellan.
+
+Ska bordets 3D-fil med görs den före steg 3, se [Bordets fil](#bordets-fil). Steg 3 och 5 får då också `--bord`, med samma fil. Det går också att göra efteråt, i en databas som redan har allt annat: kör steg 3 till 5 igen, med `--bord` som enda val efter `--filer` och `--lager`. I steg 4 är det då bara filen under `bord/` som laddas upp, som `model/gltf-binary`.
 
 ## Filma dockan
 

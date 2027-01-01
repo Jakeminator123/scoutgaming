@@ -12,6 +12,7 @@ export {
   SLAG,
   type Slag,
   STORSTA_FIL,
+  UPPLADDNINGSADRESS,
 } from './format.ts';
 export { skapaPrivatLager } from './lager.ts';
 export { skapaPubliktLager } from './publikt.ts';
@@ -27,7 +28,7 @@ export {
   sistaTillstandForPerson,
   skrivGravsten,
 } from './radering.ts';
-export { lasFil, registreraFil } from './register.ts';
+export { lasFil, nyastePrivata, registreraFil } from './register.ts';
 export {
   bestallTillstand,
   hamtaNyckel,

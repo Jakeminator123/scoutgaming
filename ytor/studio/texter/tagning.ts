@@ -2,16 +2,19 @@
 import type { Framsteg } from '@scout/grund-jobb/typer';
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 import type { Filmval } from '@scout/innehall-filmklipp/foljdval';
+import { HOPPGRANSER, type hoppfarg } from '@scout/innehall-filmklipp/strecken';
 import type { Tagningsuppgift } from '@scout/innehall-filmklipp/tagning';
 import { FLEST_SEKUNDER, LANGSTA_FOLJD, SNABBAST } from '@scout/innehall-filmklipp/tagningsjobb';
 import type { Del } from '../app/(studion)/3-rorelser/tagning/foljden.ts';
 import type { Inlasningsfel } from '../app/(studion)/3-rorelser/tagning/inlasning.ts';
+import type { Streckfel } from '../app/(studion)/3-rorelser/tagning/strecksvar.ts';
 import { film } from './film.ts';
 import { vagtext } from './gra-studio.ts';
 import { kartan } from './kartan.ts';
 
 const tal = (decimaler: number) => new Intl.NumberFormat('sv-SE', { minimumFractionDigits: decimaler, maximumFractionDigits: decimaler });
 const [hela, tiondelar, hundradelar] = [tal(0), tal(1), tal(2)];
+const minst = new Intl.NumberFormat('sv-SE');
 const nar = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Stockholm' });
 const sekunder = (rutor: number, takt: number): string => `${tiondelar.format(rutor / takt)} sekunder`;
 
@@ -45,6 +48,23 @@ const fel: Readonly<Record<Inlasningsfel, string>> = {
   oklart: 'Vi vet inte om filmen började läsas. Försök igen. Filmen blir aldrig två tagningar.',
   gick_inte: 'Filmen är uppladdad men började inte läsas. Försök igen. Hjälper det inte, vänta en stund.',
 };
+
+const streckfel: Readonly<Record<Streckfel, string>> = {
+  inaktuell: 'Någon hann före. Läs om.',
+  borta: 'Tagningen finns inte längre. Ladda om sidan och välj en annan.',
+  ryms_inte: 'Filmen gick inte att dela så. Den kan vara för kort för allt i listan. Ta bort en rörelse och försök igen.',
+  utloggad: 'Du är utloggad. Ladda om sidan, logga in och gör om det.',
+  nekad: 'Det gick inte. Filmer där en verklig person syns går inte att ändra än. Annars saknar ditt konto rätten.',
+  samtycke: 'Personens ja saknas eller gäller inte längre. Ordna det först.',
+  oklart: 'Vi vet inte om det gick. Försök igen. Inget görs två gånger.',
+  gick_inte: 'Det gick inte. Försök igen. Hjälper det inte, ladda om sidan.',
+};
+const HOPPEN: Readonly<Record<ReturnType<typeof hoppfarg>, string>> = { gront: 'Litet hopp', gult: 'Märkbart hopp', rott: 'Stort hopp' };
+const ledet = (led: { readonly handling: string | null; readonly plats?: number | null; readonly hand?: number | null; readonly kort?: number | null }): string =>
+  led.handling === null ? 'Okänd rörelse' : vad({
+    handling: led.handling,
+    mal: { ...(led.plats != null && { plats: led.plats }), ...(led.hand != null && { hand: led.hand }), ...(led.kort != null && { kort: led.kort }) },
+  });
 
 /** Hur filmen är gjord, i samma ord som i frågan. */
 const METODER: Readonly<Record<Tagningsuppgift['metod'], string>> = {
@@ -108,7 +128,7 @@ export const tagning = {
   steget: ({ steg, tal: { klara = 0, alla = 0 } }: Framsteg): readonly string[] =>
     steg === 'hamtar' ? ['Hämtar filmen.'] : steg === 'laser' ? ['Läser bilderna i filmen.'] : steg === 'sparar' ? [`Sparar bilder ur filmen: ${klara} av ${alla}.`] : [],
   vantar: 'Filmen är uppladdad och läses av sig själv. Du kan stänga sidan och komma tillbaka.',
-  gickInte: 'Välj en annan film här nedanför, eller ladda upp samma film igen.',
+  gickInte: 'Försök igen, så läses samma film med samma svar. Du kan också välja en annan här nedanför.',
   dugerInte: 'Välj en annan film här nedanför, eller spara filmen på nytt och ladda upp den igen.',
 
   // Tagningen.
@@ -128,17 +148,84 @@ export const tagning = {
   metoder: METODER,
   remsan: { rubrik: 'Bilder ur filmen', rad: 'Rulla i sidled för att se hela filmen.' },
   tiden: (ruta: number, takt: number): string => `${hundradelar.format(ruta / takt)} s`,
-  bilden: (ruta: number, takt: number, snitt: boolean): string => `Bilden vid ${hundradelar.format(ruta / takt)} sekunder${snitt ? ', ett snitt' : ''}`,
-  snitt: 'Snitt',
+  bilden: (ruta: number, takt: number): string => `Bilden vid ${hundradelar.format(ruta / takt)} sekunder`,
   ingaBilder: 'Det finns inga bilder ur filmen.',
-  delad: { rubrik: 'Så är filmen delad', rad: 'Det här är ett första förslag.' },
-  ledet: (led: { readonly handling: string | null; readonly plats: number | null; readonly hand: number | null; readonly kort: number | null }): string =>
-    led.handling === null ? 'Okänd rörelse' : vad({
-      handling: led.handling,
-      mal: { ...(led.plats !== null && { plats: led.plats }), ...(led.hand !== null && { hand: led.hand }), ...(led.kort !== null && { kort: led.kort }) },
-    }),
+  delad: { rubrik: 'Så är filmen delad', rad: 'Tiderna följer strecken när du har sparat dem.' },
+  ledet,
   franTill: (forsta: number, sista: number, takt: number): string => `${hundradelar.format(forsta / takt)} till ${hundradelar.format(sista / takt)} sekunder`,
-  odelad: 'Filmen är inte delad. Ingen har sagt vad dealern gör, eller så stämde det inte med filmen.',
+
+  // Strecken på remsan.
+  strecken: {
+    rubrik: 'Strecken',
+    rad: 'Filmen delas vid varje streck. Välj ett streck och flytta det, en ruta eller en sekund i taget.',
+    omHoppet: `Hoppet säger hur olika bilderna före och efter strecket är. Upp till ${minst.format(HOPPGRANSER.gront)} är litet, och över ${minst.format(HOPPGRANSER.gult)} är stort. Ett litet hopp betyder att bilderna är lika, inte att strecket står rätt. Spela skarven för att se det.`,
+    namnet: (nr: number): string => `Streck ${nr}`,
+    /** Panelens rubrik, som läses upp när strecket flyttas. */
+    valt: (nr: number, antal: number, ruta: number, takt: number): string => `Streck ${nr} av ${antal}, vid ${hundradelar.format(ruta / takt)} sekunder`,
+    fore: 'Före',
+    efter: 'Efter',
+    bilden: (sida: 'fore' | 'efter', ruta: number, takt: number): string => `Rutan ${sida === 'fore' ? 'före' : 'efter'}, vid ${hundradelar.format(ruta / takt)} sekunder`,
+    ingenBild: 'Ingen bild',
+    hopp: (farg: ReturnType<typeof hoppfarg>, hopp: number): string => `${HOPPEN[farg]} ${hundradelar.format(hopp)}`,
+    mater: 'Mäter',
+    inteMatt: 'Inte mätt',
+    inteMattRad: 'Bilderna vid strecket gick inte att läsa ur filmen här. Strecket går ändå att flytta och spara.',
+    borjar: 'Filmen börjar här',
+    slutar: 'Filmen slutar här',
+    forsta: 'Första delen börjar här',
+    sista: 'Sista delen slutar här',
+    mellan: (fore: string | null, efter: string | null): string =>
+      fore !== null && efter !== null ? `Mellan ”${fore}” och ”${efter}”.` : fore === null ? `Före ”${efter}”.` : `Efter ”${fore}”.`,
+    bakat: 'En ruta bakåt',
+    framat: 'En ruta framåt',
+    sekundBakat: 'En sekund bakåt',
+    sekundFramat: 'En sekund framåt',
+    langstBak: 'Strecket kan inte flyttas längre bakåt.',
+    langstFram: 'Strecket kan inte flyttas längre framåt.',
+    spara: 'Spara strecken',
+    angra: 'Ångra',
+    osparat: (antal: number): string => `${antal === 1 ? '1 streck är flyttat' : `${antal} streck är flyttade`}. Det är inte sparat än.`,
+    sparat: 'Strecken är sparade.',
+    lasOm: 'Läs om',
+    fel: streckfel,
+  },
+
+  // En tagning utan streck.
+  utan: {
+    rubrik: 'Filmen är inte delad än',
+    rad: 'Ingen har sagt vad dealern gör, eller så stämde det inte med filmen.',
+    foljden: 'Säg det i ordning. Du får ett förslag på var strecken ska stå, och sedan flyttar du dem rätt.',
+    motsInte: 'Börjar inte där raden före slutar. Det går bra ändå: filmen får ett glapp där.',
+    sist: 'Kontrollera listan först. Den går inte att ändra när strecken är utlagda.',
+    knapp: 'Lägg ut strecken',
+  },
+
+  // Skarven: en sekund före strecket och en efter.
+  skarven: {
+    spela: 'Spela skarven',
+    filmen: 'Skarven vid strecket',
+    hamtar: 'Hämtar filmen.',
+    fore: 'Före strecket',
+    efter: 'Efter strecket',
+    klar: 'Klart. Tryck igen för att se skarven en gång till.',
+    flyttat: 'Tryck igen för att se skarven där strecket står nu.',
+    gickInte: 'Filmen gick inte att spela här. Tryck igen för ett nytt försök.',
+  },
+
+  // Raderingen.
+  mer: 'Mer',
+  radera: {
+    knapp: 'Radera tagningen',
+    rubrik: 'Radera tagningen?',
+    foljder: ['Filmen försvinner, och dockans film om den finns.', 'Bilderna ur filmen och alla streck försvinner.', 'Det går inte att ångra.'],
+    ja: 'Radera',
+    gickInte: 'Tagningen går inte att radera',
+    anvands: (antal: number): string => `${antal === 1 ? 'Ett klipp är gjort' : `${antal} klipp är gjorda`} ur tagningen. Den går att radera först när ${antal === 1 ? 'klippet' : 'klippen'} är borta.`,
+    klippen: 'Klipp ur tagningen',
+    klippet: (led: number | null): string => (led === null ? 'Hela filmen' : `Del ${led} i filmen`),
+    stang: 'Stäng',
+    klar: 'Tagningen är raderad.',
+  },
 
   // Listan med dealerns tagningar.
   alla: 'Dealerns tagningar',
