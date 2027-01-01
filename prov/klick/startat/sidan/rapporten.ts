@@ -1,4 +1,4 @@
-// Hjälpen till klickprovet av bolagets rapport och chefens översikt i spelaren.test.ts. Filen har inga egna prov. Kräver laggUtSpelen
+// Hjälpen till klickprovet av bolagets rapport och chefens översikt i spelarens-rundor.test.ts. Filen har inga egna prov. Kräver laggUtSpelen
 // och händerna som filen redan har spelat vid Provbolagets bord: de väntade talen räknas ur databasen.
 import assert from 'node:assert/strict';
 import type { Databaspool } from '@scout/grund-databas';
