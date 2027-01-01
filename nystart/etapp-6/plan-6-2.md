@@ -8,7 +8,7 @@
 - **Ingen leverans här köper något.** Lätta varianter, bakning, film av dockan och beställning av ett klipp kostar 0 hos yttre tjänster. Köpspärren byggs och provas mot en påhittad leverantör och står avstängd tills 6.7 och 6.8.
 - **En ny rörelse till en docka kommer ur en fil, ur ett annat kort eller ur finliret.** Studion kan inte hitta på den ur en text. Därför visar ett hål bara de vägar som ger något, och har aldrig en knapp som inte leder någonstans.
 - **Två klick ger ett jobb** genom två spärrar i databasen: en nyckel per beställning och högst ett öppet jobb per mål. Den gamla kön hade ingen av dem för sin allmänna väg (läst).
-- **Det enda som kostar är dealerworkern på Render:** omkring 25 till 85 USD i månaden (skattat). Ägaren är tillfrågad men har inte svarat, och inget skapas i molnet utan hans ja.
+- **Det enda som kostar är dealerworkern på Render:** omkring 25 till 85 USD i månaden (skattat). Ägaren sa ja 1 januari, och tjänsten körs sedan samma dag. Grinden är stängd tills en påhittad person är raderad i molnet.
 - **Omfånget är 15 750 rader med prov i 20 PR:er** (skattat), tio som syns och tio förarbeten. Målbildens tal är 3 900 för 6.3 och 6.4 tillsammans. Mest syns i kön, köpspärren och raderingens prov. Minsta version står sist i avsnitt 7.
 
 **Så läses talen:** *mätt* är räknat i filerna, *räknat* är uträknat ur andra tal i planen och *skattat* är en bedömning. *Läst* betyder att jag har öppnat filen. *Antaget* är inte prövat. Inget är kört. "Gamla koden" är commit 09a3002b, "main" är 7aa5d8329.
@@ -478,7 +478,7 @@ Alla radtal är skattade och räknar prov.
 | 6.4-F1 | **Ändrat kontrakt:** databasfilen *beställning* med rättigheter, också köp per dealer och `job_workdirs` | Inget. Nummer vid merge | 6.3-F2 | 600 |
 | 6.4-F2 | `grund/jobb`: kön, köandet, beställningen, avbryt | 6.4-F1 | 6.3-F1, 6.3-F2 | 1 000 |
 | 6.4-F3 | Dealerworkerns skal: start, miljö, slinga, stopp, logg, och en mapp per jobb som töms. Kör på egen dator, och läggs in i startprogrammet med den lokala filklienten | 6.4-F2 | 6.3-F1 till 6.3-F3 | 950 |
-| 6.4-F4 | Container med Node och FFmpeg, `farRullasUt` i utrullningen, minnesprov. Inget skapas i molnet. **Inte med i köns led:** datorn saknar ett containerprogram (ledarens avgörande 21 i [dorrar-6.md](dorrar-6.md)) | 6.4-F3 | 6.3-F3, 6.3-1 | 350 |
+| 6.4-F4 | Container med Node och FFmpeg, `farRullasUt` i utrullningen, minnesprov. Inget skapas i molnet. **Inte med i köns led:** datorn saknar ett containerprogram, så jobbet `dealerworker` i CI provar den (ledarens avgörande 21 i [dorrar-6.md](dorrar-6.md)). Inne (#1547) | 6.4-F3 | 6.3-F3, 6.3-1 | 350 |
 | 6.3-F1 | **Ändrat kontrakt:** databasfilen *person* med `erase_person`, spärrarna, vyerna, `motions.dealer_id`, spelens namn, `dealer_version_checks` och raderingens lista | 6.4-F1 | 6.4-F2, 6.3-F2 | 1 100 |
 | 6.3-F2 | Radering i `grund/filer`: ta bort, begär, lista per person och dealer, föräldralösa, livslängden på publika filer | inget | 6.4-F1, 6.4-F2 | 600 |
 | 6.3-F3 | `innehall/personer`: format, kontroll, lagring, beviset, `korRadering` och `knytPerson` | 6.3-F1, 6.4-F2 (typen för beviset) | 6.4-F3, 6.4-F4 | 650 |
@@ -492,7 +492,7 @@ Alla radtal är skattade och räknar prov.
 |---:|---|---|---|---|---:|
 | 1 | 6.3-1 | **Personer och samtycke.** Inga filer än | 6.3-F3, 6.1-F1, 5.0 PR 4 | 6.4-F4, 6.3-F2 | 650 |
 | 2 | 6.3-2 | **Radera allt om en person**, förloppet, bolagets text | 6.3-1, 6.2-F3 (`lasAnvandning`), 6.4-F3, 6.3-F2, 5.3 PR 1. Etapp 4 steg 5 är inne | 6.4-F5, 6.3-5 | 1 350 |
-| – | *Grind* | *Dealerworkern står på Render, och en påhittad person är raderad i molnet. Först då sätts värdet som öppnar för personers filer* | 6.3-2, 6.4-F4, 5.1 F11, ägarens ja. 6.3-2 är inne, och han är tillfrågad men har inte svarat | – | – |
+| – | *Grind* | *Dealerworkern står på Render, och en påhittad person är raderad i molnet. Först då sätts värdet som öppnar för personers filer* | 6.3-2, 6.4-F4, 5.1 F11, ägarens ja. Allt är inne, hans ja kom 1 januari och tjänsten körs. Kvar: raderingen av en påhittad person | – | – |
 | 3 | 6.3-5 (inne) | **Ny filmdealer utan docka** | 6.3-1, 5.1 PR 4b och 5a | 6.3-2, 6.3-3 | 450 |
 | 4 | 6.3-3 | **Ta emot en färdig docka**, med bevis, tre bilder, handstorlek och *Knyt till en person* | Grinden, 6.3-F5, 5.1 F10 och PR 5a | 6.3-5, 6.4-F5 | 950 |
 | 5 | 6.3-4 | **Rörelseprov och godkänn**, med tre bockar | 6.3-3, 5.1 PR 2 och F16 | 6.4-1 | 950 |

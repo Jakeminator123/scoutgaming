@@ -12,7 +12,6 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { KortId, Plats } from '@scout/innehall-bord/format';
-import { skomynning } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { baknyckel, skapaBakare, type Bakrad, type Matt } from '@scout/innehall-rigg/baka';
@@ -25,11 +24,14 @@ import { ankarversion, namnlisttext, type Lista, type Mal, type Rad } from '@sco
 import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { lasSpar, type Paketspar } from '@scout/innehall-rorelser/paket/spar';
+import { delUr, franSkon, Nekat, type Prov } from '@scout/innehall-rorelser/rakna-fram';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { Group, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GRANSER, lattaDocka, type Lattmatt } from './latt.ts';
 import { type Dockmapp, MAPPFIL } from './mapp.ts';
+
+export { delUr, franSkon, Nekat, type Prov };
 
 /** Högst så långt från figurmodellen, i mm. Gäller också mellan två klipp som möts i samma ankare. */
 export const HOGST_IFRAN = 0.1;
@@ -37,8 +39,6 @@ export const HOGST_IFRAN = 0.1;
 const PA_FILTEN = 0.01;
 /** Högst så långt får bakningen lyfta en hand i en av källans rutor, i mm. Bakningen har samma tak i de extra rutorna, men inget i källans. */
 const HOGST_LYFT = 5;
-/** Kortet i skon får ligga så här långt från mynningen, i meter, och vara vridet så här lite (cosinus). */
-const I_SKON = { ifran: 0.001, vridet: 0.999 } as const;
 /** Så många lägen per ruta mäts mellan rutorna. Där det kan gå fort mäts det sedan `TATT` gånger tätare. */
 const STEG = 8;
 const TATT = 16;
@@ -48,9 +48,6 @@ const PLATSER: readonly Plats[] = [1, 4, 7];
 const DEALERNS_DRAG = [3, 4, 5, 6, 7] as const;
 
 export type Svar = { readonly rader: string[]; readonly kod: 0 | 1 | 2 };
-
-/** Kommandot nekas. Meningen går att visa som den är. */
-export class Nekat extends Error {}
 
 // ---- Mapparna och namnlistan ----
 
@@ -123,42 +120,7 @@ export function valjFilm({ rader, poser }: Lista, { handling, fran, till, mal = 
   throw new Nekat(`Listan har ${svar.length} filmer för ${handling}${vart && `, ${vart}`}, från ${fran} till ${till}. Det ska vara en.`);
 }
 
-/** Kortet ska ligga i skons mynning i första och sista rutan. `helGiv` prövar bara att kedjan slutar där den börjar. */
-export function franSkon(rorelse: Rorelse): Rorelse {
-  const { mitt, lang, ut } = skomynning(MATT);
-  const langs = (a: readonly number[], b: readonly number[]): number => Math.abs(a.reduce((summa, x, i) => summa + x * b[i]!, 0));
-  for (const [n, vad] of [[0, 'börjar'], [-1, 'slutar']] as const) {
-    const kort = rorelse.spar.frames.at(n)?.card;
-    if (!kort || Math.hypot(...kort.c.map((x, i) => x - mitt[i]!)) > I_SKON.ifran || langs(kort.l, lang) < I_SKON.vridet || langs(kort.n, ut) < I_SKON.vridet) {
-      throw new Nekat(`Given ${vad} inte med kortet i skon.`);
-    }
-  }
-  return rorelse;
-}
-
-/** En rörelse att baka, vad den kallas i tabellen, och avtrycket av filmen som lägger kortet. */
-export type Prov = { readonly vad: string; readonly avtryck: string; readonly rorelse: Rorelse };
-
 const kortnamn = (plats: Plats | null, kort: number): KortId => (plats ? `P${plats}H1C${kort}` : `DC${kort}`);
-
-/**
- * En film i listan som en egen rörelse. Landningen gäller bara ett kort med nummer. Filmen som vänder dealerns kort lägger det
- * också, men dess mål har inget nummer, och då nekar kontrollen både landningen och spårets `rests`.
- */
-export function delUr(lista: Lista, { rests, ...spar }: Spar, rad: Rad, vad: string): Prov {
-  const { plats = null, hand = null, kort = null } = rad.mal ?? {};
-  const landning = kort === null ? null : (rests ?? null);
-  const ankare = (pos: string): Ankare => ({ namn: lista.poser[pos]!.ankare, version: lista.poser[pos]!.version });
-  return {
-    vad,
-    avtryck: rad.avtryck,
-    rorelse: {
-      id: 'del', version: 1, namn: vad, handling: rad.handling!, plats, hand, kort, riktning: null, bordsform: MATT.form,
-      fran: ankare(rad.fran), till: ankare(rad.till), bilderPerSekund: lista.bilderPerSekund,
-      landning, handbyte: null, gjordUr: null, spar: { ...spar, ...(landning === null ? {} : { rests: landning }) },
-    },
-  };
-}
 
 /** Allt som bakas: hela givar till tre platser och till dealern, ett framräknat kort 2 per plats, delarna var för sig och dealerns egna drag. */
 export function valjProv(lista: Lista, paket: Paketspar): Prov[] {

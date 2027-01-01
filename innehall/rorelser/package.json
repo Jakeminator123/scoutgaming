@@ -8,6 +8,8 @@
     "./kontroll": "./kontroll.ts",
     "./lagring": "./lagring.ts",
     "./harled": "./harled.ts",
+    "./vagar": "./vagar.ts",
+    "./rakna-fram": "./rakna-fram.ts",
     "./paket/format": "./paket/format.ts",
     "./paket/lista": "./paket/lista.ts",
     "./paket/kvitto": "./paket/kvitto.ts",
@@ -20,9 +22,11 @@
   "dependencies": {
     "@scout/grund-databas": "0.0.0",
     "@scout/grund-filer": "0.0.0",
-    "@scout/innehall-bord": "0.0.0"
+    "@scout/innehall-bord": "0.0.0",
+    "@scout/innehall-personer": "0.0.0"
   },
   "devDependencies": {
-    "@scout/prov-databas": "0.0.0"
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
   }
 }
