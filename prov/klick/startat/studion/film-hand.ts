@@ -1,4 +1,5 @@
-// Stegen på en hel hand med en filmdealer i den grå studion, till dealern.test.ts. Handen är densamma som i hel-hand.ts.
+// Stegen på en hel hand med en filmdealer i den grå studion, till dealern.test.ts. Handen är densamma som i hel-hand.ts. Dealern lånas av
+// fallet om Dina dealrar i gra-studion.test.ts.
 // Filmen går inte att spela, så ingen FFmpeg behövs, och handen ska ändå gå klart. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -21,7 +22,7 @@ const NAMN = 'Provdealer med klipp';
 const RUTOR = 31;
 
 /** En dealer med ett enda klipp, kort 1 till plats 2. Svaret är adresserna till klippets två filer. */
-async function laggInDealern({ databas, filer }: Pick<Startat, 'databas' | 'filer'>): Promise<readonly string[]> {
+export async function laggInDealern({ databas, filer }: Pick<Startat, 'databas' | 'filer'>): Promise<readonly string[]> {
   const horn = [[0, 0.9, 0], [0.06, 0.9, 0], [0.06, 0.9, 0.09], [0, 0.9, 0.09]] as const;
   const spar: Kortspar = { form: 1, bilderPerSekund: 30, drag: [{ nr: 1, rutor: Array.from({ length: RUTOR }, () => horn) }] };
   const fil = (innehall: Buffer, contentType: string): { fil: Fil; innehall: Buffer } => {

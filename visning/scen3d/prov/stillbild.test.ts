@@ -1,4 +1,4 @@
-// Stillbilden med en påhittad ritare. Att bilden föreställer scenen prövas i Chrome, i det sista fallet av prov/klick/startat/studion/gra-studion.test.ts.
+// Stillbilden med en påhittad ritare. Att bilden föreställer scenen prövas i Chrome, i fallet om steg 5 i prov/klick/startat/studion/gra-studion.test.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MATT } from '@scout/innehall-bord/matt';

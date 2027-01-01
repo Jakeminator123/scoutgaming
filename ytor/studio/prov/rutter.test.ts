@@ -9,7 +9,7 @@ import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
-import { lasKnytning, lasNyDealer } from '../app/api/dealrar/indata.ts';
+import { lasDealerlage, lasKnytning, lasNyDealer, lasTomKropp } from '../app/api/dealrar/indata.ts';
 import { lasDockfraga } from '../app/api/dockor/indata.ts';
 import { lasKlarfraga } from '../app/api/filer/[tillstand]/klar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
@@ -224,4 +224,13 @@ test('kroppen till provrundan har exakt en hand som finns och ett steg som hande
     { ...ratt, hand: [ratt.hand] }, { ...ratt, hand: 'constructor' }, { ...ratt, hand: PROVHANDER[0]!.namn }, { ...ratt, hand: `${ratt.hand} ` },
   ];
   for (const ra of trasiga) assert.equal(provrundan(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen till en dealers läge har bara urListan, och den till raderingen är tom', () => {
+  for (const urListan of [true, false]) assert.deepEqual(lasDealerlage({ urListan }), { urListan });
+  for (const ra of [null, [], {}, true, { urListan: 'true' }, { urListan: null }, { urListan: [true] }, { urListan: true, id: PERSON }, { undanlagd: true }]) {
+    assert.equal(lasDealerlage(ra), null, JSON.stringify(ra));
+  }
+  assert.equal(lasTomKropp({}), true);
+  for (const ra of [null, [], 'x', { id: PERSON }, { filer: 0 }]) assert.equal(lasTomKropp(ra), null, JSON.stringify(ra));
 });
