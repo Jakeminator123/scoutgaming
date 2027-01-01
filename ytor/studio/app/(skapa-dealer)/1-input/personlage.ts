@@ -38,7 +38,12 @@ const VISNING: Readonly<Record<Kortlage, Kortvisning>> = {
   raderad: { ...inget, ton: 'neutral', ord: lagen.raderad, rad: raderad },
 };
 
-export const kortvisning = (lage: Kortlage): Kortvisning => VISNING[lage];
+/** okand: ingen vet om raderingen började. Då går det bara att öppna raderingen igen, tills servern har svarat. */
+export function kortvisning(lage: Kortlage, okand = false): Kortvisning {
+  const visning = VISNING[lage];
+  if (!okand || lage === 'raderas' || lage === 'raderad') return visning;
+  return { ...inget, ton: 'varning', ord: ord.okand.laget, rad: ord.okand.rad, taTillbaka: visning.taTillbaka };
+}
 
 /** Två personer får heta lika. Det här skiljer dem åt, och går att läsa och jämföra: slutet av personens id. */
 export const beteckning = (personId: string): string => personId.slice(-6).toUpperCase();

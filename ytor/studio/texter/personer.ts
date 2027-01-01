@@ -28,11 +28,12 @@ const fel: Readonly<Record<Personfel, string>> = {
 const raderingsfel: Readonly<Record<Raderingsfel, string>> = {
   namnet: 'Det är inte personens namn. Skriv det så som det står i rubriken.',
   andrad: 'Något har ändrats sedan rutan öppnades, och inget är raderat. Läs raderna igen och skriv namnet en gång till.',
-  utloggad: 'Du är utloggad, och inget är raderat. Ladda om sidan och logga in igen.',
+  utloggad: 'Du är utloggad, och det här trycket raderade inget. Ladda om sidan och logga in igen.',
   nekad: 'Ditt konto får inte radera en person.',
   borta: 'Personen finns inte längre. Ladda om sidan.',
   olast: 'Vi kan inte visa vad som försvinner just nu. Stäng rutan och försök igen.',
   oklart: 'Vi vet inte om raderingen började. Tryck en gång till. Den görs aldrig två gånger.',
+  okand: 'Vi vet inte om raderingen började. Ladda om sidan, och logga in om den ber om det. Då syns det på personens kort.',
   gick_inte: 'Det gick inte att radera. Ladda om sidan och försök igen.',
 };
 
@@ -122,6 +123,8 @@ export const personer = {
   },
   raderas: 'Allt om personen ska bort. Det går inte att ångra.',
   raderad: 'Allt om personen är borttaget.',
+  /** Svaret om raderingen tappades. Står på kortet tills sidan är omläst. */
+  okand: { laget: 'Oklart', rad: 'Vi vet inte om raderingen började. Ladda om sidan, så syns det här.' },
 
   radera: {
     knapp: 'Radera allt om personen',

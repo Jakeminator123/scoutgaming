@@ -23,6 +23,19 @@ test('varje knapp finns bara i sitt läge, och den som raderas eller är raderad
   assert.deepEqual(med(({ taTillbaka }) => taTillbaka), [...(arUtkast ? ['samtycke-saknas'] : []), 'bevis-saknas', 'klar']);
 });
 
+test('vet ingen om raderingen började visas personen aldrig som orörd, men servern har sista ordet', () => {
+  for (const lage of KORTLAGEN) {
+    const okand = kortvisning(lage, true);
+    if (lage === 'raderas' || lage === 'raderad') {
+      assert.deepEqual(okand, kortvisning(lage));
+      continue;
+    }
+    const { ord, lasTexten, lamnaBevis, knytDealer, last, rad } = okand;
+    assert.deepEqual({ ord, lasTexten, lamnaBevis, knytDealer, last }, { ord: 'Oklart', lasTexten: false, lamnaBevis: false, knytDealer: false, last: null }, lage);
+    assert.match(rad ?? '', /^Vi vet inte om raderingen började\./);
+  }
+});
+
 test('i valet står beteckningen efter namnet bara när någon annan i listan heter likadant, också en som inte är klar', () => {
   const person = (slut: string, namn: string | null, lage: Kortlage = 'klar') => ({ id: `00000000-0000-4000-8000-000000${slut}`, namn, lage });
   const personer = [

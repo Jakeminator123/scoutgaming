@@ -80,6 +80,37 @@ test('två tryck ger en fråga, ett tappat svar ger samma fråga igen, och en so
   assert.deepEqual(await riggad(svara({ ...TOMT, foljd: { ...TOMT.foljd, lage: 'erased' } })).las(), { lage: 'raderad' });
 });
 
+test('efter ett tappat svar säger bara ett svar som avgör saken något om raderingen, också vid nästa tryck', async () => {
+  const utloggad = nej(401, 'ej_inloggad');
+  const fel = (vilket: Raderingsfel) => ({ lage: 'fel', fel: vilket });
+  // Servern kan ha börjat innan svaret tappades.
+  for (const oavgjort of [utloggad, nej(403, 'nekad'), nej(429, 'okant'), nej(400, 'constructor')]) {
+    const rigg = riggad(bruten, oavgjort, oavgjort);
+    assert.deepEqual(await rigg.radera(NAMN, KVITTO), fel('okand'));
+    assert.deepEqual(await rigg.radera(NAMN, KVITTO), fel('okand'), 'nästa tryck glömde det tappade svaret');
+  }
+  const tvaTappade = riggad(bruten, bruten, utloggad);
+  assert.deepEqual(await tvaTappade.radera(NAMN, KVITTO), fel('oklart'));
+  assert.deepEqual(await tvaTappade.radera(NAMN, KVITTO), fel('okand'));
+
+  // De här svaren ger servern först när den har läst personen under låset.
+  for (const [avgor, vilket] of [[nej(422, 'fel_namn'), 'namnet'], [nej(409, 'andrad_plan'), 'andrad'], [nej(404, 'saknas'), 'borta']] as const) {
+    const rigg = riggad(bruten, avgor, utloggad);
+    assert.deepEqual(await rigg.radera(NAMN, KVITTO), fel(vilket));
+    assert.deepEqual(await rigg.radera(NAMN, KVITTO), fel('utloggad'));
+  }
+  assert.deepEqual(await riggad(bruten, nej(409, 'raderad')).radera(NAMN, KVITTO), { lage: 'raderad' });
+
+  // Följden säger om den har börjat.
+  for (const [lage, vilket] of [['active', 'utloggad'], ['erasing', 'okand']] as const) {
+    const rigg = riggad(bruten, bruten, svara({ ...TOMT, foljd: { ...TOMT.foljd, lage } }), utloggad);
+    await rigg.radera(NAMN, KVITTO);
+    await rigg.las();
+    assert.deepEqual(await rigg.radera(NAMN, KVITTO), fel(vilket), lage);
+  }
+  for (const vilket of ['utloggad', 'okand', 'oklart', 'nekad', 'gick_inte'] as const) assert.doesNotMatch(ord.fel[vilket], /inget är raderat/, vilket);
+});
+
 test('följden visas hel eller inte alls, varje nej har sin mening, och namnet står varken i en adress, ett fel eller loggen', async (t) => {
   const loggar = (['log', 'info', 'warn', 'error', 'debug'] as const).map((namn) => t.mock.method(console, namn, () => {}));
   const hel = riggad(svara(FULLT));

@@ -7,7 +7,7 @@ import type { Jobbuppgift } from '../../../delar/jobblage.ts';
 import { Jobbrad } from '../../../delar/jobbrad.tsx';
 import type { Foljdsvar } from '../../../personrutter.ts';
 import { personer } from '../../../texter/personer.ts';
-import { arRattNamn, foljdrader, forloppsrader, type Raderingsfel, type Raderingsvag, skapaRadering } from './raderingen.ts';
+import { arRattNamn, foljdrader, forloppsrader, kanHaBorjat, type Raderingsfel, type Raderingsvag, skapaRadering } from './raderingen.ts';
 
 const ord = personer.radera;
 
@@ -17,15 +17,18 @@ type Forst = { vag: Raderingsvag; svar: Foljdsvar | null; fel: Raderingsfel | nu
 
 /**
  * Raderingen på personens kort: knapparna och rutan, och sedan förloppet. jobb är det senaste försöket, null innan någon har
- * tryckt. onBorjat får jobbet när servern har sagt ja, och onAndrat läser om sidan.
+ * tryckt. onBorjat får jobbet när servern har sagt ja, och onAndrat läser om sidan. onOkand ropas när ingen vet om raderingen
+ * började. Så länge okand är sant läses sidan om när rutan stängs.
  */
-export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, onBorjat, onAndrat }: {
+export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, okand, onOkand, onBorjat, onAndrat }: {
   person: Person;
   lage: Exclude<Kortlage, 'raderad'>;
   jobb: Jobbuppgift | null;
   taTillbaka: boolean;
   beskrivs: string;
   levande: boolean;
+  okand: boolean;
+  onOkand(): void;
   onBorjat(jobb: Jobbuppgift): void;
   onAndrat(): void;
 }) {
@@ -69,7 +72,8 @@ export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, on
           person={person}
           radering={radering}
           forst={forst}
-          onStang={() => setForst(null)}
+          onStang={stangMed(() => okand && onAndrat())}
+          onOkand={onOkand}
           onBorjat={(nytt) => stangMed(() => onBorjat(nytt))()}
           onLasOm={stangMed(onAndrat)}
         />
@@ -79,13 +83,14 @@ export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, on
 }
 
 /** Vad som försvinner, och fältet där personens namn skrivs. Finns bara medan den är öppen. */
-function Raderingsruta({ person, radering, forst, onStang, onBorjat, onLasOm }: {
+function Raderingsruta({ person, radering, forst, onStang, onOkand, onBorjat, onLasOm }: {
   person: Person;
   radering: Radering;
   forst: Forst;
   onStang(): void;
+  onOkand(): void;
   onBorjat(jobb: Jobbuppgift): void;
-  /** Stänger rutan och läser om sidan: personen är redan raderad, eller så vet ingen om raderingen började. */
+  /** Stänger rutan och läser om sidan: personen är redan raderad. */
   onLasOm(): void;
 }) {
   const namn = person.namn ?? '';
@@ -122,6 +127,7 @@ function Raderingsruta({ person, radering, forst, onStang, onBorjat, onLasOm }: 
       if (nytt.lage === 'last') setSvar(nytt.svar);
       else felet = nytt.fel;
     }
+    if (kanHaBorjat(felet)) onOkand();
     setFel(felet);
     setArbetar(false);
   };
@@ -141,7 +147,7 @@ function Raderingsruta({ person, radering, forst, onStang, onBorjat, onLasOm }: 
       stoppad={!ratt && !arbetar}
       fel={fel === null ? undefined : ord.fel[fel]}
       onJa={() => void radera()}
-      onAvbryt={fel === 'oklart' ? onLasOm : onStang}
+      onAvbryt={onStang}
     >
       {svar === null ? null : (
         <>

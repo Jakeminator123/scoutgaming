@@ -125,7 +125,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Två personer får heta lika.** Därför står *Beteckning*, slutet av personens id, under namnet på kortet och alltid i rutan. I valet av person till en docka står den efter namnet när någon annan i listan heter likadant.
 - **Rutan öppnas när följden är läst,** och säger varje tal, också noll. Alla spel byter namn, så det finns inget att kryssa i. Saknas något i svaret visas bara ett fel, och inget går att radera.
 - **Kvittot skickas tillbaka oläst.** Svarar servern `andrad_plan` läses rutan om, namnet töms och rutan säger varför.
-- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. `raderad` är klart, inte ett fel.
+- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. Detsamma gäller när omförsöket får ett nej som inte avgör saken, till exempel att kontot är utloggat. Kortet säger då *Oklart* tills listan är omläst. `raderad` är klart, inte ett fel.
 - **Förloppet hör till personen.** `page.tsx` läser det senaste jobbet för den som raderas, så det finns kvar efter en omladdning. *Försök igen* öppnar rutan, för namnet krävs igen.
 - **Ett nytt slag att vänta in** är ett tal i jobbets framsteg, en rad i `KVAR` i `raderingen.ts` och en mening i `radera.kvar` i `texter/personer.ts`.
 

@@ -16,8 +16,13 @@ const ord = personer.radera;
 /** Så öppnades rutan. Följden är densamma: att ta tillbaka samtycket är en radering. */
 export type Raderingsvag = 'radera' | 'samtycket';
 
-/** andrad: något har kommit till eller försvunnit sedan rutan lästes. olast: följden gick inte att läsa. */
-export type Raderingsfel = 'namnet' | 'andrad' | 'utloggad' | 'nekad' | 'borta' | 'olast' | 'oklart' | 'gick_inte';
+/**
+ * andrad: något har kommit till eller försvunnit sedan rutan lästes. olast: följden gick inte att läsa. oklart: svaret tappades.
+ * okand: svaret tappades, och servern svarade sedan något som inte säger om raderingen började.
+ */
+export type Raderingsfel = 'namnet' | 'andrad' | 'utloggad' | 'nekad' | 'borta' | 'olast' | 'oklart' | 'okand' | 'gick_inte';
+/** Raderingen kan ha börjat. Då får kortet inte visa personen som orörd. */
+export const kanHaBorjat = (fel: Raderingsfel): boolean => fel === 'oklart' || fel === 'okand';
 
 /** raderad är klart, också när någon annan hann före. */
 export type Foljdutfall = { lage: 'last'; svar: Foljdsvar } | { lage: 'raderad' } | { lage: 'fel'; fel: Raderingsfel };
@@ -79,13 +84,19 @@ const FEL_FOR_KOD: Readonly<Record<string, Raderingsfel>> = {
   andrad_plan: 'andrad',
 };
 
-/** Behåll svaret mellan ritningarna: ett tryck till medan raderingen skickas gör ingenting. */
+/** Nejen som servern ger först när den har läst personen. De gäller också en fråga vars svar tappades. Inloggningen prövas före. */
+const AVGOR: readonly (string | null)[] = ['raderad', 'fel_namn', 'andrad_plan', 'saknas'];
+
+/** Behåll svaret mellan ritningarna: ett tryck till medan raderingen skickas gör ingenting, och ett tappat svar glöms inte. */
 export function skapaRadering(personId: string, { hamta = fetch, vanta = vantaMs }: { hamta?: typeof fetch; vanta?(ms: number): Promise<void> } = {}) {
   const vag = `/api/personer/${encodeURIComponent(personId)}` as const;
+  /** Ett svar har tappats, och servern har inte sagt hur det gick. */
+  let tappad = false;
   return {
     las: async (): Promise<Foljdutfall> => {
       const svar = await hamtaSvar(`${vag}/foljd`, lasFoljdsvar, { tid: TID_MS, hamta });
       if (!svar.ok) return svar.tappat ? { lage: 'fel', fel: 'olast' } : nejet(svar.kod, 'olast');
+      if (svar.data.foljd.lage === 'active') tappad = false;
       return svar.data.foljd.lage === 'erased' ? { lage: 'raderad' } : { lage: 'last', svar: svar.data };
     },
     /** kvitto är det som följde med svaret från las, oläst. */
@@ -94,11 +105,14 @@ export function skapaRadering(personId: string, { hamta = fetch, vanta = vantaMs
       const skicka = (): Promise<Postsvar<string>> => posta(`${vag}/radera`, fraga, lasJobbId, { tid: TID_MS, hamta });
       let svar = await skicka();
       if (!svar.ok && svar.tappat) {
+        tappad = true;
         await vanta(OMFRAGA_MS);
         svar = await skicka();
       }
-      if (svar.ok) return { lage: 'borjad', jobb: nyss(svar.data) };
-      return svar.tappat ? { lage: 'fel', fel: 'oklart' } : nejet(svar.kod, 'gick_inte');
+      if (!svar.ok && svar.tappat) return { lage: 'fel', fel: 'oklart' };
+      if (!svar.ok && tappad && !AVGOR.includes(svar.kod)) return { lage: 'fel', fel: 'okand' };
+      tappad = false;
+      return svar.ok ? { lage: 'borjad', jobb: nyss(svar.data) } : nejet(svar.kod, 'gick_inte');
     }),
   };
 }

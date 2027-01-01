@@ -29,13 +29,16 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
   /** Det som just blev sparat, tills nästa ruta öppnas. */
   const [sparat, setSparat] = useState<string | null>(null);
   const [borjat, setBorjat] = useState<Jobbuppgift | null>(null);
+  /** Personen som den var när svaret om raderingen tappades. En omläst lista har ett nytt objekt, och då har servern svarat. */
+  const [okandVid, setOkandVid] = useState<Person | null>(null);
+  const okand = okandVid === person;
   const besked = useRef<HTMLOutputElement>(null);
   // Servern har sagt ja till raderingen, men listan är inte omläst än.
   const lage = borjat !== null && person.lage !== 'raderad' ? 'raderas' : person.lage;
-  const { ton, ord: laget, lasTexten, lamnaBevis, knytDealer, last, rad, taTillbaka } = kortvisning(lage);
+  const { ton, ord: laget, lasTexten, lamnaBevis, knytDealer, last, rad, taTillbaka } = kortvisning(lage, okand);
 
-  // En person på väg bort har bara sin egen rad.
-  const nytt = lage === 'raderas' || lage === 'raderad' ? null : sparat;
+  // En person på väg bort, eller kanske på väg bort, har bara sin egen rad.
+  const nytt = okand || lage === 'raderas' || lage === 'raderad' ? null : sparat;
 
   // Knappen som hade fokus försvinner när kortet byter läge, och fokus med den.
   useEffect(() => {
@@ -95,6 +98,8 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
           taTillbaka={taTillbaka}
           beskrivs={beskrivs}
           levande={levande}
+          okand={okand}
+          onOkand={() => setOkandVid(person)}
           onBorjat={(nytt) => {
             setBorjat(nytt);
             onAndrat();
