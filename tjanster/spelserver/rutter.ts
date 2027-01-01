@@ -1,7 +1,7 @@
-// De fyra vägarna över HTTP. Varje rad är skapad med skyddad() eller oppen(). Uppgraderingen går genom kanal/anslutning.ts.
+// De fem vägarna över HTTP. Varje rad är skapad med skyddad() eller oppen(). Uppgraderingen går genom kanal/anslutning.ts.
 import { oppen, skyddad } from '@scout/grund-konton/kanal';
 import { kommandokanal, svaraKommando } from './kanal/kommando.ts';
-import { svaraSkobevis } from './skobevis.ts';
+import { svaraBolagsbevis, svaraSkobevis } from './skobevis.ts';
 import { speltyp } from './spellista.ts';
 import type { Kanaltjanst, Rutt } from './typer.ts';
 
@@ -27,5 +27,7 @@ export function rutter(tjanst: Kanaltjanst): readonly Rutt[] {
     // Varje svar till spelaren har en kod ur kontraktet, också när sessionen inte gick att läsa.
     { slag: 'kommando', verk: skyddad(kommandokanal(kanal), { yta: 'player' }, svaraKommando(tjanst, felkoder)) },
     { slag: 'skobevis', verk: skyddad(kanal, { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }, svaraSkobevis(tjanst)) },
+    // Bolaget prövas av tjänsten mot bordets rad, för kravet bär bara ytan.
+    { slag: 'bolagsbevis', verk: skyddad(kanal, { yta: 'operator' }, svaraBolagsbevis(tjanst)) },
   ];
 }

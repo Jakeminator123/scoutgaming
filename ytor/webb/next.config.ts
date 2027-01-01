@@ -24,6 +24,9 @@ const konfiguration: NextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
+    // Sidans adress bär koden ur mejlet. Den vanliga regeln skickar hela adressen till vår egen server, och den sista raden gäller.
+    // no-referrer går inte: då kan webbläsaren dölja ursprunget, och rutten nekar valet.
+    { source: '/logga-in/valj-losenord', headers: [{ key: 'Referrer-Policy', value: 'strict-origin' }] },
   ],
 };
 

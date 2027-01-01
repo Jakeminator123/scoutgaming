@@ -166,7 +166,8 @@ export type Journalrad = {
 // Spelserverns kanal ---------------------------------------------------------------------------------------------
 
 export type Kanal = { pool: Databaspool; ursprung: string; klocka?: () => Date; logg?: (rad: string) => void };
-export type Kanalkrav = { yta: 'player' } | { yta: 'scout'; vy: Vy; ratt: Ratt };
+/** operator bär varken rätt eller bolag: rutten prövar bolaget själv, som i Krav. */
+export type Kanalkrav = { yta: 'player' } | { yta: 'operator' } | { yta: 'scout'; vy: Vy; ratt: Ratt };
 export type Verk = (begaran: Request) => Promise<Response>;
 
 // Inre: bara mellan paketets filer -------------------------------------------------------------------------------
