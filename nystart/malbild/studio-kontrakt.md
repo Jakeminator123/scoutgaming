@@ -3,7 +3,7 @@
 **Slutsats.** Delarna finns, men jag har inte hittat något prov där hela kedjan har körts. Games kan göra en riggad docka och ge den hela rörelsebanken. Casino kan visa en lätt docka i webbläsaren. Jag har inte hittat något prov av dagens Games-export i Casinos lätta väg, och ingen mätning av en 3D-dealer på en telefon. Målbilden bör därför bygga på en enda regel: **tunga original i studion, frysta lätta filer till spelaren, och ett bakjobb i TypeScript emellan.**
 
 Så läses texten:
-- `games/`, `casino/` och `jakobo-nystart/` är repona under `<dev>/`. Läst vid commit `ef1210e` (games), `27cce132d` (casino) och `852af92` (jakobo-nystart).
+- `games/`, `casino/` och det fjärde repot är repona under `<dev>/`. Läst vid commit `ef1210e` (games), `27cce132d` (casino) och `852af92` (det fjärde repot).
 - Games arbetskopia hade 32 ändrade eller nya filer som inte var committade. Radnummer där kan flytta sig.
 - "Mätt" betyder att jag har läst talet ur filen eller kört en läsande mätning på den här datorn.
 - Ordet *bakning* betyder att rörelsen räknas om till färdiga ledvridningar för en viss docka.
@@ -122,7 +122,7 @@ Blackjack med nivå 1 till 4. Klipp och rutor är räknade ur Games manifest `ma
 | 4. Mänsklig granskning av ansikte och händer | `bygg.py` markerar bygget som "granska" | Finns som status, inte som flöde med ansvarig |
 | 5. Bakning av rörelser | `games/produktion/dealerglb.ts:16-95` | Fungerar. Tar med nivå 1–3, men inte nivå 4 eller korten |
 | 6. Lätt docka | `casino/studion/entre/verktyg/dealer.mjs` | Fungerar för casinos tre lätta modeller. Oprovad med dagens Games-export |
-| 7. Packade rörelser | `casino/studion/entre/verktyg/rorelser.mjs` | Fungerar för 27 klipp. Kräver jakobo-nystart |
+| 7. Packade rörelser | `casino/studion/entre/verktyg/rorelser.mjs` | Fungerar för 27 klipp. Kräver det fjärde repot |
 | 8. Grå studion: bord, bakgrund, spara | `casino/dockan/editor/`, `casino/studion/sidor/` | Finns för en lokal användare, inte med konton och databas |
 | 9. Spel vid delat bord | `casino/studion/entre/scen.mjs`, `bord.mjs` | Ett smakprov med en spelare. Delat bord måste skrivas |
 
@@ -190,7 +190,7 @@ Storleken avgör hur mycket som laddas. Talen är skattningar, räknade på Casi
 
 ## 3. Två kopior av rigg, figurmodell och bordsmått
 
-**Slutsats.** Games kopia av rigg och figurmodell blir den enda. Casinos bordsmått blir de enda. En tredje kopia i jakobo-nystart försvinner när bakningen flyttar in.
+**Slutsats.** Games kopia av rigg och figurmodell blir den enda. Casinos bordsmått blir de enda. En tredje kopia i det fjärde repot försvinner när bakningen flyttar in.
 
 | Del | Games | Casino | Skillnad | Behåll |
 |---|---|---|---|---|
@@ -200,7 +200,7 @@ Storleken avgör hur mycket som laddas. Talen är skattningar, räknade på Casi
 | Ledlista (`standarden/rigg.ts`) | läser JSON | listan i kod | samma innehåll | Games JSON |
 | Bordsmått (`standarden/table-live.ts`) | ett extra fält, `bakatM` | – | alla mått lika | Casino plus fältet |
 | `space.ts`, `doll.ts`, `fingertopp.ts`, `hand-rule.ts`, `korttumboj.ts` och grunddockan (4,25 MB) | – | – | byte för byte lika | en kopia |
-| Figurmodellen i `jakobo-nystart/beroenden/casino-rigg` | – | – | skiljer +337/−53 rader mot Casinos | ingen |
+| Figurmodellen i det fjärde repots `beroenden/casino-rigg` | – | – | skiljer +337/−53 rader mot Casinos | ingen |
 
 **Rörelserna finns också i två versioner, och de är inte lika.** Jag jämförde rutorna i Games bank med `casino/dockan/rorelser/lyft-grund-<id>.json`:
 - 15 av 215 spår är lika, 109 skiljer sig och 91 finns inte under det namnet i Casino.
@@ -210,7 +210,7 @@ Storleken avgör hur mycket som laddas. Talen är skattningar, räknade på Casi
 
 Följder av valet:
 - Med Games regel ändras aldrig handens storlek. Casinos dockor kan därför få en annan handställning än i dag.
-- Jakobo-nystart dämpar blick och sned mimik (`pipeline/roller/dealer/las-modell.mjs` med `blick.mjs`). Det försvinner med bytet. Ögonen bör därför granskas på varje docka, och dämpningen skrivas in om det behövs.
+- Det fjärde repot dämpar blick och sned mimik (`pipeline/roller/dealer/las-modell.mjs` med `blick.mjs`). Det försvinner med bytet. Ögonen bör därför granskas på varje docka, och dämpningen skrivas in om det behövs.
 - Bedömning: placera figurmodell, ledlista och bakning i ett paket och bordsmåtten i ett annat. Bordsmåtten får inte känna till figuren, eftersom spelet behöver måtten men inte figurmodellen.
 
 ## 4. Extra klipp längs vägen
@@ -271,7 +271,7 @@ I fallande ordning. Risken är min skattning, 1 till 5.
 | Nr | Risk | Poäng | Så prövas den |
 |---|---|---|---|
 | 1 | En 3D-dealer är för tung för en enkel telefon. Jag har inte hittat någon mätning | 5 | Lätt Games-docka med nivå 1 på en riktig telefon före annat studioarbete |
-| 2 | Ursprung och rättighet är inte klarlagda för ca 159 av 215 spår, som är grunden i nivå 1–3 | 5 | Jakob avgör; annars måste ersättningsrörelser göras |
+| 2 | Ursprung och rättighet är inte klarlagda för ca 159 av 215 spår, som är grunden i nivå 1–3 | 5 | Ägaren avgör; annars måste ersättningsrörelser göras |
 | 3 | Kedjan Games-docka → lätt docka → bakade rörelser är oprovad som helhet | 4 | En persondocka genom hela vägen; jämför händer och kort mot den tunga |
 | 4 | Samtycke och full radering saknas, fast materialet är ansikten | 4 | Bygg före den första uppladdningen i nya systemet |
 | 5 | Nya rörelser går inte att göra utan utvecklarskript | 4 | Bestäm att version ett tar uppladdade spår och justeringar |
