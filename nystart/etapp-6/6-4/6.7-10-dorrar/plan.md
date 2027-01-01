@@ -101,7 +101,7 @@ raderaDealer(tx: Tx, val: { dealerId: string }): Promise<Dealerradering>;
 2. `har_person` ska på skärmen bli en mening som pekar på *Radera allt om personen*.
 3. Standarddealern är den enda som går att lägga ut i dag. Tas den ur listan går inget nytt spel att lägga ut med den, så skärmen bör säga det först.
 4. En mildare regel för gamla scener kräver vyn `studio.files_in_use` ur 6.3-F2. Att radera en dealer med en person här kräver ett eget fält, till exempel `studio.dealers.removed_at`. Båda är databasfiler.
-5. Innan köp öppnas (6.7-6) ska `raderaDealer` också neka vid ett öppet köp, genom en dörr i `grund/jobb`.
+5. **Villkor för 6.7-6:** `raderaDealer` ska neka vid ett köp i `submitted` eller `unknown`, också när köpets jobb är slut, till exempel med `kop_oppet` 409. Den frågar en läsande dörr i `grund/jobb` under dealerns lås. Annars går ett köp som lyckades aldrig att hämta hem eller avsluta, och det räknas i dygnets tak för alltid. Villkoret står som punkt 11 under *Öppna spärren* i `grund/jobb/LAS-MIG.md`.
 6. En fil som ett avbrutet jobb registrerade men aldrig hann knyta till dealern hittas inte. Felet finns redan i dag.
 7. 6.7-8 önskade fältet `andrad`. Tabellen har bara när dealern skapades, så fältet heter `skapad`.
 8. `frysDocka` och `frysFilm` i `innehall/scener/lagring.ts` bör läsa märket (`retired` och `RADERAD_DEALER`) efter låset och ge `saknas`. Filen hör inte till den här leveransen.
