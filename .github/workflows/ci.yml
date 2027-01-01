@@ -202,8 +202,9 @@ jobs:
       - run: npm ci
       - run: node verktyg/prov.ts prov/klick/startat/bordet --del 2/2
 
-  # Resten av webbläsarproven, och startprovet som bygger webben och startar sin egen databas. Fyra jobb med var fjärde fil:
-  # startprovet är längst, och med två jobb låg det som mest elva sekunder från körarens tak.
+  # Resten av webbläsarproven, och de tre filerna som bygger webben och startar sin egen databas: start, studion och spelaren.
+  # Fyra jobb med var fjärde fil. De tre är längst och hamnar i var sitt jobb. I en enda fil tog starten och studion 229 av
+  # körarens 240 sekunder.
   klick-sidan-1:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-1')

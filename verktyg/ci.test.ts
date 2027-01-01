@@ -271,8 +271,8 @@ test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
   for (const { id, startar } of STARTAR_ALLT) {
     assert.equal(startar.length, 1, `${id} kör ${startar.join(' och ')}. Byt namn på en av dem, så att de står bredvid varandra i bokstavsordning.`);
   }
-  // Hittas inte de två som finns i dag prövar provet ingenting.
-  assert.ok(STARTAR_ALLT.length >= 2);
+  // Hittas inte de tre som finns i dag prövar provet ingenting.
+  assert.ok(STARTAR_ALLT.length >= 3);
 });
 
 // Skydden: varje fil för sig, i det riktiga repot. Jobben som startar allt letas upp utan planens hjälp.

@@ -1,5 +1,5 @@
-// Det som start.test.ts och spelaren.test.ts har gemensamt: starten av allt, kontona, anropen genom fördelaren, fönstren i en
-// enda Chrome, och det som ska vara borta efter stängningen. Var och en startar sitt eget. Filen har inga egna prov.
+// Det som start.test.ts, studion.test.ts och spelaren.test.ts har gemensamt: starten av allt, kontona, anropen genom
+// fördelaren, fönstren i en enda Chrome, och det som ska vara borta efter stängningen. Var och en startar sitt eget. Filen har inga egna prov.
 // Lösenorden finns bara i minnet. Inget fel får visa dem, inte heller ett fel från Playwright.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { type Fonsterval, type OppenSida, oppnaSida, utanSidbytet } from '../../
 
 /**
  * Startar allt en gång för hela provfilen, med provets egna konton, och stänger det efter sista provet. Utan port tas
- * startprogrammets vanliga. Två filer som kör samtidigt ska ha var sina portar.
+ * startprogrammets vanliga. Filer som kör samtidigt ska ha var sina portar.
  */
 export async function startaProvet(val: { port?: readonly number[] } = {}) {
   const igang = await startaAllt(val);
@@ -145,7 +145,7 @@ export const svarar = (port: number): Promise<boolean> =>
   });
 
 /**
- * Vad som är igång av det som den här starten själv har startat. Bara det egna: den andra provfilen, eller ett annat
+ * Vad som är igång av det som den här starten själv har startat. Bara det egna: en annan provfil, eller ett annat
  * startprogram på samma dator, kör samtidigt och kan ta en port direkt när den blir ledig.
  */
 export async function igangNu({ ytor, dealerworker, spelserver, kanal, databas }: Startat) {

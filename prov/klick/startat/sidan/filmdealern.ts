@@ -1,4 +1,4 @@
-// Stegen för en ny filmdealer, till start.test.ts: från studions steg 1 till listan i steg 4, med bara tangentbordet. Inga egna
+// Stegen för en ny filmdealer, till studion.test.ts: från studions steg 1 till listan i steg 4, med bara tangentbordet. Inga egna
 // prov. Stegen väntar på text och val, aldrig på scenen i steg 4.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';

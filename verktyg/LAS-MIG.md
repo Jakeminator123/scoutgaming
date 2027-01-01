@@ -26,7 +26,7 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 | `bygg` | `npm run bygg`, och startar realtidskanalen | Nej |
 | `databas-1` till `databas-4` | `node prov/databas/kor.ts --del 1/4` och så vidare: var fjärde provfil i varje jobb | Ja, som en hel körning utan `--del` |
 | `klick-bordet-1` och `klick-bordet-2` | Webbläsarproven av bordet och korten, i maskinens egen Chrome, varannan fil i varje jobb | Nej, det kräver Chrome på datorn |
-| `klick-sidan-1` till `klick-sidan-4` | Resten av webbläsarproven och startprovet, var fjärde fil i varje jobb | Nej, det kräver Chrome på datorn |
+| `klick-sidan-1` till `klick-sidan-4` | Resten av webbläsarproven och de tre filerna som startar allt, var fjärde fil i varje jobb | Nej, det kräver Chrome på datorn |
 | `klick-film` | Filmproven. Installerar först FFmpeg i låst version | Nej, det kräver FFmpeg på datorn |
 | `spelserver` | `node verktyg/avbild.ts`: bygger spelserverns avbild och startar den, i maskinens egen docker | Nej, det kräver docker på datorn |
 

@@ -1,4 +1,4 @@
-// Stegen på studions steg 3, till start.test.ts: kartan över klippen, med tangentbord och på en smal skärm. Filen har inga egna prov.
+// Stegen på studions steg 3, till studion.test.ts: kartan över klippen, med tangentbord och på en smal skärm. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { STUDION } from '../../startprogram/matris.ts';
