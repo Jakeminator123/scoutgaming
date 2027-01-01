@@ -6,6 +6,7 @@ import { type Databaspool, skapaPool } from '@scout/grund-databas';
 import { skapaForstaScoutkonto } from '@scout/grund-databas/installera';
 import { type App, type Brev, loggaIn, type Mejl, oppen, type Rutt, skapaApp, skyddad, svar } from '@scout/grund-konton';
 import { kravEgenDator } from './databasen.ts';
+import { laggInRiggen } from './riggen.ts';
 import type { Adresser, Provkonto } from './typer.ts';
 
 /** Bolaget som startprogrammet lägger till. */
@@ -17,7 +18,10 @@ const LANKVAG = '/logga-in/valj-losenord';
 
 const nyttKonto = (namn: string, vad: string): Provkonto => ({ namn, losenord: randomBytes(18).toString('base64url'), vad });
 
-/** Ett konto för Scout, och en administratör som är medlem i både Scouts eget bolag och provbolaget. Nya lösenord varje gång. */
+/**
+ * Ett konto för Scout, och en administratör som är medlem i både Scouts eget bolag och provbolaget. Nya lösenord varje gång. Riggens
+ * rad läggs in i samma steg, så att studion kan ta emot en docka också utan --med-spel.
+ */
 export async function skapaProvkonton(db: Adresser): Promise<readonly Provkonto[]> {
   const scout = nyttKonto('scout-prov', 'Scout, chef och utvecklare');
   const bolagets = nyttKonto('bolag-prov@provbolaget.test', `Spelbolag, administratör i Scout och ${PROVBOLAG.namn}`);
@@ -30,6 +34,7 @@ export async function skapaProvkonton(db: Adresser): Promise<readonly Provkonto[
     if (!skapat) throw new Error('Databasen hade redan ett konto för Scout.');
   });
   await medPool(db.webb, db.ca, (pool) => skapaBolagskontot(pool, scout, bolagets));
+  await medPool(db.studio, db.ca, laggInRiggen);
   return [scout, bolagets];
 }
 

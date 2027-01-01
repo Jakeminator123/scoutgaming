@@ -1,4 +1,4 @@
-// Studions rutter för filer, personer, dealrar, jobb, provrundan och tagningar, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer, personer, dealrar, jobb, provrundan, tagningar och dockor, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/studion/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
@@ -29,6 +29,9 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import {
+  provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
+} from './mottagningen.ts';
 
 const { konton: KONTON } = ID;
 
@@ -87,6 +90,8 @@ const FILEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/fil/[id]/rou
 const { POST: PERSONER } = await studionsFil<{ POST: Rutt }>('app/api/personer/route.ts');
 const { POST: SAMTYCKET } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/samtycke/route.ts');
 const { POST: DEALRAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/route.ts');
+const { POST: DOCKOR } = await studionsFil<{ POST: Rutt }>('app/api/dockor/route.ts');
+const { POST: KNYT } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/person/route.ts');
 const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[id]/foljd/route.ts');
 const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
 const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/route.ts');
@@ -146,7 +151,7 @@ const svarade = async (svaret: Response): Promise<Utfall> => {
 const heltSvar = async (svaret: Response) =>
   ({ status: svaret.status, huvuden: [...svaret.headers], kropp: (await svaret.text()).replace(/"begaran":"[^"]+"/, '') });
 
-const TYP: Partial<Record<Slag, string>> = { personer: 'application/pdf', filmklipp: 'video/mp4', scener: 'image/webp' };
+const TYP: Partial<Record<Slag | 'bevis', string>> = { personer: 'application/pdf', bevis: 'application/pdf', filmklipp: 'video/mp4', scener: 'image/webp' };
 let antal = 0;
 /** Några påhittade byte, nya varje gång. */
 const nyttInnehall = (): Buffer => Buffer.from(`påhittad fil nummer ${++antal}`);
@@ -227,7 +232,7 @@ test('med stängd grind nekas varje fil med en person, också beviset, och bara 
   const fore = await sparat();
   for (const varde of [undefined, '', '1', 'true', 'Ja', 'ja ', 'nej']) {
     grinden(varde);
-    for (const slag of ['dockor', 'rorelser', 'filmklipp', 'personer']) {
+    for (const slag of ['dockor', 'rorelser', 'filmklipp', 'personer', 'bevis']) {
       // En okänd person får samma nej, så svaret säger inte vilka som finns.
       for (const vems of [person, randomUUID()]) assert.deepEqual(await begar('scout', fragan(slag, vems)), NEKAD, `${varde} ${slag}`);
     }
@@ -976,7 +981,7 @@ test('dubbla tryck och en kollegas tryck ger ett jobb, och ett sent tryck ger ta
 });
 
 type Sidan = {
-  dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string } | null;
+  dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string; fraga: Tagningskropp | null } | null;
   tagningar: readonly { id: string; skapad: Date }[]; oppnad: unknown; filmer: readonly unknown[];
 };
 const { lasTagningssidan, personlaget } = await studionsFil<{
@@ -1063,6 +1068,62 @@ test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rör
   const efter = await sidan({ dealer, tagning: fore });
   assert.deepEqual([efter.oppnad, efter.tagningar.map(({ id }) => id)], ['saknas', [tagning]]);
 });
+
+test('en film vars läsning avbröts står kvar på dealerns sida, och först när samma film är läst går dealern att knyta', () => medOppenGrind(async () => {
+  const [{ id: person }, dealer] = [await nyPerson(), await nyFilmdealer()];
+  const [avbruten, trasig, ny] = [await registrera('filmklipp', null), await registrera('filmklipp', null), await registrera('filmklipp', null)];
+  /** Sidan utan jobb i adressen, som när man har gått därifrån och kommer tillbaka. */
+  const sidans = async () => (await lasTagningssidan(studions, new URLSearchParams({ dealer }))).jobb;
+  const knytning = async (): Promise<Utfall> => svarade(await anropa(KNYT, 'POST', `dealrar/${dealer}/person`, { id: dealer }, 'scout', { person }));
+  const koad = async (kropp: Tagningskropp): Promise<string> => (await last(await las('scout', kropp))).jobb!;
+  const sluta = (id: string, lage: 'cancelled' | 'failed', fel: string) =>
+    admin.query('UPDATE studio.jobs SET status = $2, last_error = $3, finished_at = now() WHERE id = $1', [id, lage, fel]);
+
+  const val = valbaraFilmer()[0]!.id;
+  const fragan = kroppen(dealer, avbruten, { kort: false, genererad: true, foljd: [val, val] });
+  const forsta = await koad(fragan);
+  assert.equal(await sidans(), null, 'en film som läses står bara i sin egen adress');
+  await sluta(forsta, 'cancelled', 'avbruten');
+  // En ny film som läses klart, och en som inte duger, ändrar inte att den första är oläst.
+  const andra = await koad(kroppen(dealer, ny));
+  await sparad(dealer, ny);
+  await gorKlart(andra);
+  await sluta(await koad(kroppen(dealer, trasig)), 'failed', 'underlag');
+  assert.deepEqual(await knytning(), [409, 'inaktuell']);
+  const kvar = await sidans();
+  assert.deepEqual([kvar?.id, kvar?.lage, kvar?.fraga], [forsta, 'cancelled', fragan]);
+
+  const igen = await koad(kvar!.fraga!);
+  assert.notEqual(igen, forsta);
+  await sluta(igen, 'failed', 'lagring');
+  assert.deepEqual([(await sidans())?.id, await knytning()], [igen, [409, 'inaktuell']]);
+  const sist = await koad(fragan);
+  await sparad(dealer, avbruten);
+  await gorKlart(sist);
+  assert.equal(await sidans(), null);
+  assert.deepEqual(await knytning(), [200, { dealer: { id: dealer } }]);
+  const { rows } = await admin.query('SELECT DISTINCT asset_id AS fil FROM studio.person_files WHERE person_id = $1 AND asset_id = ANY ($2::uuid[])', [person, [avbruten, trasig, ny]]);
+  assert.equal(rows.length, 3, 'raderingen av personen når alla tre');
+}));
+
+// En egen docka --------------------------------------------------------------------------------------------------
+
+const studion: Studion = {
+  rutter: { DOCKOR, KNYT, TILLSTAND, KLAR, TAGNINGAR }, admin, studions, kontoId: KONTON.scout,
+  anropa, svarade, heltSvar, sparat, medOppenGrind, nyPerson, radera, registrera, skicka: (tillstand, innehall) => skicka(tillstand as Tillstand, innehall), journalen,
+};
+
+test('bara Scouts utvecklare lämnar in en docka och knyter en dealer, och ett nej säger aldrig vad som finns', () => provaKontona(studion));
+test('en annan dealers fil, fel slag och fel person ger exakt samma svar som ett okänt id, också när två lämnar in samma fil på samma gång', async () => {
+  await provaFilerna(studion);
+  await provaSammaFil(studion);
+});
+test('dubbla tryck ger en dealer och ett jobb, och ett nytt jobb görs bara när det förra inte gick, inget svar kom fram eller en storlek är vald', () => provaTrycken(studion));
+test('med stängd grind nekas dockan med en person, bilderna, beviset och knytningen', () => provaStangdGrind(studion));
+test('beviset sparar filen och personens ja i samma steg, och utan det nekas filen', () => provaBeviset(studion));
+test('med öppen grind går en påhittad person hela vägen: bevis, tre bilder, docka och jobb', () => provaHelaVagen(studion));
+test('knytningen når en klar docka, en nekad och en filmdealer, och aldrig en docka vars fil inte är prövad', () => provaKnytningen(studion));
+test('en filmdealer knyts först när filmen är läst, och en film som nekades blir personens ändå', () => provaFilmensKnytning(studion));
 
 // Strecken och raderingen av en tagning --------------------------------------------------------------------------
 

@@ -64,6 +64,9 @@ async function varld(t: TestContext) {
   /** Varje anrop om att ta bort, i ordning. */
   const anrop: string[] = [];
   let sist: (path: string) => void = () => {};
+  /** Varje fråga till den publika adressen. Ett prov kan låta den ge filen än, eller falla. */
+  const fragade: string[] = [];
+  let nekar: (path: string) => boolean = () => true;
   const bevakat = (lager: Stadlager['privat']): Stadlager['privat'] => ({
     async taBort(fil, avbryt) {
       assert.equal(pagar(db), false, 'lagret anropas aldrig inne i en transaktion');
@@ -72,7 +75,15 @@ async function varld(t: TestContext) {
       sist(fil.path);
     },
   });
-  const lager: Stadlager = { privat: bevakat(privat), publikt: bevakat(publikt) };
+  const lager: Stadlager = {
+    privat: bevakat(privat), publikt: bevakat(publikt),
+    async adressenNekar(path) {
+      assert.equal(pagar(db), false, 'adressen frågas aldrig inne i en transaktion');
+      assert.ok(anrop.includes(path), 'adressen frågas först när filen är tagen');
+      fragade.push(path);
+      return nekar(path);
+    },
+  };
 
   const arbetsmapp = join(rot, 'arbete');
   let mappar: Mappar = await oppnaMappar(arbetsmapp);
@@ -107,12 +118,13 @@ async function varld(t: TestContext) {
   const begarNu = (...lista: Fil[]): Promise<void> => transaktion(studio, (tx) => begarRadering(tx, { ids: lista.map(({ id }) => id) }));
 
   return {
-    admin, studio, klocka, logg, anrop, arbetsmapp, laggUpp, slutfor, uppladdad, bakad, begar, begarNu,
+    admin, studio, klocka, logg, anrop, fragade, arbetsmapp, laggUpp, slutfor, uppladdad, bakad, begar, begarNu,
     vidFraga: (gor: typeof vidFraga) => void (vidFraga = gor),
     /** Vid filen: före och efter att den försvinner ur mappen, och när hela borttagningen är klar. */
     vidFil(gor: { fore?: typeof fore; efter?: typeof efter; sist?: typeof sist }) {
       [fore, efter, sist] = [gor.fore ?? (() => {}), gor.efter ?? (() => {}), gor.sist ?? (() => {})];
     },
+    adressen: (gor: typeof nekar) => void (nekar = gor),
     /** Som en ny process: tidpunkten finns bara på disken. */
     stadning: (andrat: Partial<Parameters<typeof skapaStadning>[0]> = {}): Stadning =>
       skapaStadning({ db, mappar, lager, logg: skapaLogg((rad) => void logg.push(rad)), nu: () => klocka.nu, ...andrat }),
@@ -264,6 +276,30 @@ test('ett fel på en fil stoppar inte resten, loggen säger bara kod och antal, 
   const slut = await v.rader();
   assert.ok(alla.every(({ id }) => slut.get(id)?.deleted_at));
   assert.deepEqual(v.loggen(), [{ handelse: 'stadning_klar', antal: 3 }]);
+});
+
+test('en publik fil markeras först när adressen nekar: ger den filen än, eller svarar den inte, står raden kvar till nästa dygn', async (t) => {
+  const v = await varld(t);
+  const [envis, tyst, granne] = [await v.bakad('envis', 'public'), await v.bakad('tyst', 'public'), await v.bakad('granne', 'public')];
+  const privat = await v.bakad('privat');
+  await v.begar(envis, tyst, granne, privat);
+  const rader = await v.rader();
+  v.adressen((path) => {
+    if (path === tyst.path) throw new FilFel('lagring');
+    return path !== envis.path;
+  });
+  await helaVagen(v.stadning());
+  assert.deepEqual(await v.disken(), [], 'alla fyra är borta ur lagren');
+  assert.deepEqual(andrade(rader, await v.rader()).sort(), [granne.id, privat.id].sort());
+  const publika = [envis, tyst, granne].map(({ path }) => path).sort();
+  assert.deepEqual([...v.fragade].sort(), publika, 'en privat fil har ingen adress att fråga');
+  assert.deepEqual(v.loggen(), [{ handelse: 'stadning_klar', antal: 2 }, { handelse: 'stadning_fel', kod: 'lagring', antal: 1 }]);
+
+  v.adressen(() => true);
+  v.klocka.nu = new Date(v.klocka.nu.getTime() + DYGN_MS);
+  await helaVagen(v.stadning());
+  assert.ok([...(await v.rader()).values()].filter(({ id }) => rader.get(id as string)?.delete_requested_at).every((rad) => rad.deleted_at));
+  assert.deepEqual(v.loggen(), [{ handelse: 'stadning_klar', antal: 2 }]);
 });
 
 test('det städas en gång per dygn, också efter en omstart', async (t) => {

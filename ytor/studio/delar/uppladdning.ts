@@ -3,10 +3,10 @@
 //
 // Ett filnamn kan bära ett personnamn. Det läses för filslutet och lämnar aldrig den här filen: inte i ett anrop, ett fel eller en logg.
 import { FILTYPER } from '@scout/grund-filer/format';
-import { type Klarsvar, TILLATNA, type Tillstandsfraga, type Tillstandssvar, type Uppladdningsslag } from '../filrutter.ts';
+import { type Klarfraga, type Klarsvar, TILLATNA, type Tillstandsfraga, type Tillstandssvar, type Uppladdningsslag } from '../filrutter.ts';
 import { arObjekt, posta } from './posta.ts';
 
-export type Uppladdningsfel = 'fel_typ' | 'for_stor' | 'tom' | 'nekad' | 'samtycke' | 'utloggad' | 'natet' | 'gick_inte';
+export type Uppladdningsfel = 'fel_typ' | 'for_stor' | 'tom' | 'nekad' | 'samtycke' | 'utloggad' | 'inaktuell' | 'natet' | 'gick_inte';
 /** andel går från 0 till 1 och gäller bara sändningen. */
 export type Uppladdningssteg = { steg: 'laser' | 'skickar' | 'sparar'; andel: number };
 /** pagar: ett annat tryck håller redan på, och det är det som får svaret. */
@@ -72,21 +72,25 @@ export function provaFil(fil: Blob, slag: Uppladdningsslag): Uppladdningsfel | n
 /** Det som filväljaren får visa för slaget: typerna och deras filslut. */
 export const valbara = (slag: Uppladdningsslag): string => TILLATNA[slag].typer.flatMap((typ) => [`.${FILTYPER[typ]}`, typ]).join(',');
 
+/** Det som laddas upp, och för vem. textversion följer bara med ett bevis: versionen av texten som personen sa ja till. */
+export type Uppladdningsval = { slag: Uppladdningsslag; person: string | null; textversion?: string | undefined };
+
 /**
  * En uppladdning i taget: ett andra tryck gör ingenting. avbryt() stoppar i varje steg, och efter den görs inget mer anrop och
  * visas inget mer steg.
  */
 export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, avtryck = raknaAvtryck, vanta = vantaMs }: Verktyg): {
-  starta(fil: Blob, val: { slag: Uppladdningsslag; person: string | null }): Promise<Utfall>;
+  starta(fil: Blob, val: Uppladdningsval): Promise<Utfall>;
   avbryt(): void;
 } {
   let pagar: AbortController | null = null;
 
-  async function ladda(fil: Blob, { slag, person }: { slag: Uppladdningsslag; person: string | null }, avbrott: AbortSignal): Promise<Klarsvar['fil']> {
+  async function ladda(fil: Blob, { slag, person, textversion }: Uppladdningsval, avbrott: AbortSignal): Promise<Klarsvar['fil']> {
     const brist = provaFil(fil, slag);
     if (brist) throw new Stopp(brist);
 
-    const koder = person === null ? FEL_FOR_KOD : FEL_MED_PERSON;
+    // Med ett bevis betyder inaktuell att texten har ändrats. Utan ett är det tillståndet som inte stämmer med filen, och då gick det inte.
+    const koder = { ...(person === null ? FEL_FOR_KOD : FEL_MED_PERSON), ...(textversion !== undefined && { inaktuell: 'inaktuell' as const }) };
     visa({ steg: 'laser', andel: 0 });
     const sha256 = await avtryck(fil);
     avbrott.throwIfAborted();
@@ -111,9 +115,10 @@ export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, a
     if (status < 200 || status > 299) throw new Stopp(status === 413 ? 'for_stor' : 'gick_inte');
 
     visa({ steg: 'sparar', andel: 1 });
+    const slutet: Klarfraga = textversion === undefined ? {} : { bevis: { textversion } };
     for (let forsok = 0; ; forsok++) {
       try {
-        return await fragaServern(`/api/filer/${encodeURIComponent(tillstand.id)}/klar`, {}, (ra) => lasKlarsvar(ra, sha256), { avbrott, tid: SLUTET_MS, koder, hamta });
+        return await fragaServern(`/api/filer/${encodeURIComponent(tillstand.id)}/klar`, slutet, (ra) => lasKlarsvar(ra, sha256), { avbrott, tid: SLUTET_MS, koder, hamta });
       } catch (fel) {
         const paus = OMFRAGOR_MS[forsok];
         if (!(fel instanceof Stopp) || !fel.tappat || paus === undefined) throw fel;
