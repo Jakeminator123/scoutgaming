@@ -43,6 +43,8 @@ Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
 | `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
+| `python/matning.txt`, `python/rigg.txt` | Låsfilerna för de två Pythonmiljöerna i avbilden, se [Blender och Python](#blender-och-python) |
+| `python/prov/` | `lasfiler.test.ts` prövar låsfilerna utan docker. `blenderprov.py` och `miljoprov.py` körs i containern. Inget av det följer med i avbilden |
 
 ## Starta
 
@@ -175,7 +177,7 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 docker build --file tjanster/dealerworker/Dockerfile .
 ```
 
-Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. Blender och Python finns inte i den än.
+Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöer, koden och dess beroenden. Se [Blender och Python](#blender-och-python).
 
 - **Basen är `node:24.22.3-trixie-slim`, låst med avtryck.** Spelserverns `bookworm` duger inte: där är FFmpeg 5.1, och flaggorna i `film/ffmpeg.ts` är provade i 6.1 och 9.0. Trixie har 7.1. Node ska vara samma version som `engines` i rotens `package.json`.
 - **FFmpeg är låst två gånger:** versionen `7:7.1.5-0+deb13u1`, och datumet 2026-12-25 i Debians arkiv `snapshot.debian.org`. Den vanliga källan tar bort en version när nästa kommer, och då hade samma commit inte gått att bygga igen.
@@ -204,6 +206,61 @@ Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
 node tjanster/dealerworker/prov/tung-docka.ts <fil.glb utanför repot>
 node tjanster/dealerworker/prov/minne.ts <samma fil>
 ```
+
+## Blender och Python
+
+De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
+
+| Vad | Plats i avbilden | Version | Källa | Lås | Licens |
+|---|---|---|---|---|---|
+| Blender | `/opt/blender/blender` | 5.3.0, Linux x64 | `download.blender.org`, annars en av tre speglar | sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` | GPL 3 eller senare |
+| Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
+| Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
+| Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
+
+- **Blender har flera källor,** för den officiella nekar byggmaskiner i molnet: den svarade 403 i CI:s första körning. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
+- **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
+- **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
+- **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
+- **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Proven visar det inte: de startar aldrig en mätning.
+- **Inget som körs i miljön `matning` får nå nätet, och det är inte stängt än.** Det gäller också stegen för kropp och mun som läser mediapipe. Dealerworkern har nät, för databasen, så ett program som den startar har det också. 6.7-F4, som skriver hur ett Pythonsteg startas, bestämmer hur nätet stängs. Det ska vara prövat innan en bild på en person mäts.
+- **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
+- **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
+- **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
+
+**Kör dem alltid så här,** genom `steg.ts`:
+
+| Program | Flaggor | Varför |
+|---|---|---|
+| Blender | `--background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1` | Ingen skärm, inga egna inställningar, inga skript ur filen som öppnas och inget nät. Utan den sista ger ett fel i skriptet slutkod 0 |
+| Python | `-I -B` | Inget läses ur miljön eller mappen där det startas, och inga filer skrivs bredvid koden. Flaggorna stänger inte nätet |
+| Python i miljön `matning` | `-I -B`, och utan nät. Sättet saknas än | mediapipe skickar annars mätvärden till Google, se ovan |
+
+Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöver därför en egen början på raden, som `SVAR `.
+
+**Byta Blender:** ta adressen till den nya versionen och avtrycket ur källans lista `blender-<version>.sha256` i samma mapp. Byt avtrycket och sökvägen i alla källor tillsammans, i samma `RUN`, och se att speglarna har filen. Kedjan kräver 5.3, och en annan serie ska också ändras i `prov/avbild.test.ts`.
+
+**Byta ett Pythonpaket:**
+
+1. Ändra raden i låsfilen. Avtrycket står på paketets sida på PyPI, vid filen för `cp313` (eller `abi3`, eller `py3-none-any`) och `manylinux` `x86_64`. Välj `manylinux_2_28` där den finns.
+2. Läs vad den nya versionen kräver, och byt eller lägg till raderna för det den drar in.
+3. Är det ett av kedjans egna paket, eller ändras antalet: ändra i `python/prov/lasfiler.test.ts` också.
+4. Pröva listan från repots rot, mot en tom mapp utanför repot. Den laddar ner allt för Linux, också på en annan dator:
+
+```
+python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
+```
+
+**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja.
+
+| Vad | Tal | Hur vi vet det |
+|---|---|---|
+| Blender, uppackad | 1,3 GB | Mätt, ur arkivet |
+| Avbilden, uppackad | 3 GB. Jobbet i CI blir rött vid 4 GB | Skattat. CI:s tal skrivs in efter första körningen |
+| Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
+| Minnet när Blender läser den tunga dockan | 972 MB | Mätt på Windows, utan minnesgräns. CI:s tal, raden `Blenderminne:`, skrivs in efter första körningen |
+| Minnet för hela bygget av en dealer | Okänt | Inte mätt. 2 GB är inte visat räcka |
+| mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
 ## Utrullningen
 
