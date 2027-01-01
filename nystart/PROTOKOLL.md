@@ -2,7 +2,7 @@
 
 Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi är, vad som körs härnäst och vilka reglage ägaren ställer. [Körfilerna](korfiler/) kör agenterna, en fil per etapp eller delsteg. Protokollet och körfilerna uppdateras när en etapp blir klar, och hela mappen `nystart/` raderas i sista etappen.
 
-**Läge 1 januari 2027, på kvällen, efter PR #1597: 81 % totalt på `main` (skattning). Etapp 0 till 4 är klara. Av ytorna ligger 65 av 67 PR:er på `main` (97 %) och av studion 50 av 79 (63 %). Stopp A i studion, *Lägg ut*, är nått, och av stopp B är 28 av 32 inne. Sist kom klippvalen på kartan (6.2-1, #1580) och rörelseprovet med *Godkänn dealern* (6.3-4, #1597). Alla 23 databasfiler på `main` är körda i molnets databas. Köp är avstängt. Näst på tur står *Prova egen docka* (5.1 PR 7, öppen som #1596) och resten av kartan (6.2-2 till 6.2-5).**
+**Läge 1 januari 2027, på kvällen, efter PR #1597: 81 % totalt på `main` (skattning). Etapp 0 till 4 är klara. Av ytorna ligger 65 av 67 PR:er på `main` (97 %) och av studion 50 av 79 (63 %). Stopp A i studion, *Lägg ut*, är nått, och av stopp B är 28 av 32 inne. Sist kom klippvalen på kartan (6.2-1, #1580) och rörelseprovet med *Godkänn dealern* (6.3-4, #1597). Alla 23 databasfiler på `main` är körda i molnets databas. Köp är avstängt. I etapp 7 är det gamla molnet raderat utom två pausade labbtjänster, och etappen räknas som 0 % tills de är borta. Näst på tur står *Prova egen docka* (5.1 PR 7, öppen som #1596) och resten av kartan (6.2-2 till 6.2-5).**
 
 ## Läge
 
@@ -15,7 +15,7 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 | 4 | Kärnan in | 21 % | 100 % | Spelmotor, konton, plånbok och bolagsgränser ligger i nya strukturen i TypeScript med gröna beteendeprov |
 | 5 | Ytorna in | 21 % | 97 % | Inloggning med rollval, entré, lobby, spelbord, spelbolagets yta och chefens översikt fungerar, med casinos utseende |
 | 6 | Studion | 25 % | 63 % | En dealer kan skapas från input till publicerat spel i den nya studion |
-| 7 | Drift | 6 % | 0 % | Vercel och Render bygger från de nya sökvägarna och en hand är spelad online |
+| 7 | Drift | 6 % | 0 % | Vercel och Render bygger från de nya sökvägarna, en hand är spelad online och de gamla tjänsterna är raderade. Gjort 1 januari utom två pausade labbtjänster, som raderas sist |
 | 8 | Slutstädning | 3 % | 0 % | `nystart/` är raderad och inga undantag finns kvar |
 
 Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger klart, och klart räknar bara det som ligger på `main`: 24 + 21 × 1,00 + 21 × 65/67 + 25 × 50/79 = 81 % (skattning). Vikterna ändrades 30 december (se Beslut).
@@ -25,7 +25,7 @@ Vikterna är en skattning av arbetsmängd. Totalen är summan av vikt gånger kl
 - **Etapp 6 räknas i PR:er.** 50 av 79 är inne, 63 %: 6.1-F1 till F3, F5 och 6.1-1 till 6.1-4, 6.2-F1 till F3 och 6.2-1, 6.3-F1 till F5 och 6.3-1 till 6.3-5, 6.4-F1 till F5 och 6.4-1, 6.5-F1 till F5, 6.5-1 och 6.5-2, 6.6-F1 till F3 och 6.6-1, 6.7-0, 6.7-F1 till F3, F7, 6.7-8 och 6.7-10, 6.8-1, 6.8-3, 6.8-F1 och 6.8-F2. Sedan sist: 6.5-F3 (databasfilen för tagningar, #1535), 6.7-F2 (databasfilen för dockbyggen, #1539), 6.1-F5 (studions klickjobb, #1540), 6.1-1 (spara scenen, #1544), 6.4-F4 (dealerworkerns container, #1547), 6.5-1 (ladda upp en tagning, #1548), 6.7-8 (studions första sida, #1549), 6.6-1 (finlir, titta och prova, #1557), 6.5-2 (kapa vid ankarna, #1558), 6.1-2 (*Lägg ut*, #1560), 6.7-F7 (köp av vyer och yta mot en påhittad tjänst, #1561), 6.3-3 (ta emot en färdig docka, #1562 och #1566), 6.7-F3 (Blender och Python i containern, #1569), 6.1-3 och 6.1-4 (*Lägg till* borta hos chefen och riktiga bilder på scenerna, #1574), 6.4-1 (rörelserna görs klara från studion, #1583), 6.7-10 (dealrarna i biblioteket, #1592), 6.2-1 (klippvalen på kartan, #1580) och 6.3-4 (rörelseprovet och *Godkänn dealern*, #1597). Dörrar, kontrakt, databasfilerna `071` och `072`, molnets lager och rättningar har ingen egen rad och räknas inte. Före det: 6.3-5 (ny filmdealer utan docka, #1523), 6.8-F2 (filmtjänstens klient mot en påhittad tjänst, #1527) och 6.8-3 (tagningsplanen med pris, utan köp, #1529). Före det: 6.3-1 (personer och samtycke, #1506), 6.2-F1 (klippvalens databasfil, #1507), 6.8-F1 (ankarbildernas databasfil, #1513), 6.2-F3 (`lasAnvandning`, #1514), 6.2-F2 (klippvalens lagring och rutt, #1517) och 6.3-2 (radera allt om en person, #1521). Dörrarna före 6.3-1 (#1505) och före 6.3-2 (#1519, med databasfil `068`) har ingen egen rad i planernas tabeller och räknas inte. Före det: 6.3-F4 (städningen i dealerworkerns slinga, #1492) och 6.3-F5 (uppladdningen i studion, #1495). Före det: 6.4-F5 (#1488), 6.5-F5 (#1485), 6.5-F2 (#1473), 6.5-F4 (#1479) och 6.3-F3 (#1481, med låsen i #1465).
 - **Byggt men inte inne räknas inte.** Öppen: *Prova egen docka* (#1596). Byggt utan PR: eget bord, till samma rad. Byggs nu i egna arbetskopior: 6.2-2 (direktivet på varje kort), dörrarna till 6.2-3 och 6.2-4, 6.5-3 (spelarens film) med sina dörrar, dörrarna till 6.5-4 och 6.5-6, och dörrarna till 6.4-2. En dörr räknas inte heller när den är inne.
 - **Öppet hos ägaren:** svar om hand 3 och 4 (5.1 PR 5c, fråga 13 i [målbilden](MALBILD.md), avsnitt 14), att byggkedjan i games står still (6.7-F4 till F6; casino och games får en tagg som scoutgaming läser), ett ja per köp, nyckeln till mejltjänsten, vilka bord och rumsbilder som får laddas upp, en brevlåda hos Scout för samtyckets kontakt och ett ja till samtyckets text (se Beslut, nummer 14 och 18 från 31 december på kvällen). Dealerworkern i molnet har hans ja sedan 1 januari.
-- **Etapp 7 står på 0 %**, fast en hand är spelad online och molnet bygger från de nya sökvägarna: de gamla tjänsterna, lagren och hemligheterna är inte raderade, och etappen räknas när det är gjort.
+- **Etapp 7 är inte klar och räknas som 0 %.** Gjort 1 januari: de gamla projekten, lagren, databaserna och två av de fyra gamla tjänsterna är raderade, en återställning av databasen är provad och en hand är spelad online efteråt. Kvar: `croupier-lab-director` och `croupier-lab-openclaw`, pausade och med diskar som inte är lästa. De raderas sist, och etappen räknas tidigast då. Listan över det som är kvar står under Etapper, 7.
 
 ## Reglage
 
@@ -320,7 +320,14 @@ Ledaren, 31 december, efter en utomstående granskning av hela repot (21 fynd oc
 | 20 | **Den gamla speladressen spärras inte efter en radering.** Den raderas och blir ledig, och ett bolag kan skriva in den igen. | En spärr hade krävt att adressen, eller ett avtryck som går att gissa, sparades. |
 | 21 | **En PR som ändrar en dörr mergas ensam.** De andra öppna får `main` inslagen och en ny CI innan de mergas. | #1517 och #1519 var gröna var för sig men gav tillsammans ett typfel på `main`, rättat i #1520. |
 
+Ägaren, 1 januari 2027:
+
+- **Ledaren gör det självklara i molnet utan att fråga, och säger till efteråt:** inställningar, utrullningar av det som ligger på `main` och prov mot det som är utrullat. Regeln står i [AGENTS.md](../AGENTS.md) (#1586).
+- **Ledaren har befogenhet att göra all radering i etapp 7,** utan ja per resurs. Det ersätter orden *med hans ja per radering* längre upp och längre ned i det här dokumentet. GPU-kedjan är undantagen som förut.
+
 Molnet, 31 december, efter ägarens ja: en ny databas (PostgreSQL 18, Frankfurt) med 19 databasfiler (`067`, `064`, `065` och `068` kördes på kvällen), spelservern som en egen tjänst hos Render, och fyra inställningar i webbens projekt. Lösenorden finns bara hos tjänsterna och krypterade hos ledaren. Kostnaden är omkring 26 USD i månaden (skattning). Spelservern rullades ut på nytt 31 december efter ägarens ja, på commiten efter #1450, och en gång till på kvällen på commiten för #1504. Samma dag städades molnet på ägarens uppdrag: 17 gamla inställningar togs bort ur webbens projekt, den gamla databasens koppling till projektet kopplades bort och tre oanvända hemligheter togs bort ur GitHub (se [driftregistret](drift.md)). Scouts första konto skapades 31 december med ägarens uppgifter, startscenen lades in efter hans ja och demospelet lades ut med samma steg som demokommandot. De tre kontona prövades mot produktionens inloggning, och lobbyn visar båda bolagen och borden. 1 januari kl. 01:02 kördes rättigheterna ur #1524: rollen `webb` får läsa fem kolumner till i `studio.motion_versions`.
+
+Molnet, 1 januari på kvällen: Vercel har projekten `scoutgaming` (webben och realtidskanalen) och `scoutgaming-studio` (studion), som båda bygger `main`, och två nya fillager, ett privat och ett publikt. Render har `spelserver` och `dealerworker`, som båda rullades ut samma dag. Neon har projektet `scoutgaming-nystart`, där 23 databasfiler är körda. Det gamla är raderat, utom två pausade labbtjänster och GPU-kedjan. Rad för rad står det i [driftregistret](drift.md).
 
 Öppna frågor till ägaren står i [målbilden](MALBILD.md), avsnitt 14, som äger listan. Ingen av dem stoppar arbetet, och förvalet byggs tills han svarar.
 
@@ -426,7 +433,18 @@ Ledarens avgöranden efter flyttlistan:
 - **B saknar tre saker som ägaren har bett om:** beställa ett klipp, varianter och bygga en dealer. De byggs direkt efter B och stryks bara av ägaren. En dealer på film kommer i stopp C.
 - **Vågen 0 är inne, alla 18 PR:er, och stopp A är nått** (#1560). Av stopp B är 28 av 32 inne. Kvar är 6.2-2, 6.2-4, 6.2-5 och sist 6.1-F4, klickprovet av hela vägen.
 
-**7. Drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter ägarens ja (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en hand spelas online.
+**7. Drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), en återställning av databasen provas och en hand spelas online. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad. Läge 1 januari: det gamla är raderat utom de två första raderna här.
+
+Kvar i etapp 7:
+
+| Vad | Läge |
+|---|---|
+| `croupier-lab-director` och `croupier-lab-openclaw` hos Render raderas, som sista steg | Pausade. Diskarna är inte lästa och går inte att få tillbaka. Ägaren vet det |
+| Mejlets två gamla namn tas bort ur Vercel | Väntar på att `MEJL_NYCKEL` och `MEJL_AVSANDARE` sätts. Nyckeln är ägarens |
+| Driftkontrollen: `kontrolleraBocker` körs mot den riktiga databasen, som en del av raden *Drift* ([plan-5-3](etapp-5/plan-5-3.md)) | Inte gjord. I dag körs den bara i prov |
+| Baslinjen, `001-baslinje.sql`, fryses ([LAS-MIG](../grund/databas/LAS-MIG.md)) | Inte gjort |
+| Tre fynd om webben ur #1388: lobbyn loggar inte en saknad inställning, bolagens adresser frågar databasen utan mellanlagring, och `/lobby` svarar 200 när den inte går att läsa | Inte gjorda. Webbens hälsa svarar 503 i det sista fallet sedan #1516 |
+| Verktyget för ögonblicksbilder av databasen och avsnittet om återställning ([flyttlistan](flyttlista/LISTA.md), etapp 7) | Inte gjorda |
 
 **8. Slutstädning.** `nystart/` raderas. Reglerna och dokumenten får sin slutliga form.
 
@@ -663,3 +681,8 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
   - **Databasfilerna `069` till `072` är på `main` och körda i molnet,** enligt ledaren. Nästa lediga nummer är `073`.
   - **Inte gjort:** mejlet skickar inget förrän nyckeln och avsändaren är satta, och ingen påhittad person är raderad i molnet, så grinden för verkliga personers filer är stängd.
 - 1 jan 2027: Läget efter #1597: 65 av 67 PR:er i etapp 5 (97 %) och 50 av 79 i etapp 6 (63 %), 81 % totalt (skattning).
+- 1 jan 2027: **Det gamla molnet är raderat, utom två pausade labbtjänster.** Uppgifterna är ledarens, lästa mot tjänsterna samma kväll, och går inte att läsa ur koden.
+  - **Raderat:** Vercel-projektet `scoutgaming-preview` med sin domän, adressen `croupier-lab-ui.vercel.app`, de tre gamla fillagren (0 filer, lästa samma minut) med sina tre inställningar, Neon-projekten `scoutgaming-preview` och `croupier-production` (lästa tomma), Render-tjänsterna `scoutgaming-preview-engine` och `croupier-v3`, och hos GitHub grenen `preview` med sin regelsamling och det äldre grenskyddet på `main`. Inställningarna i tjänsterna sparades först krypterade hos ledaren.
+  - **Provat efteråt:** en hand på den publika adressen som provspelaren. Insats 5,00 kr, saldot 980,00 → 975,00 kr, utfallet stod kvar efter en omladdning, och inga fel i webbläsarens konsol.
+  - **En återställning av databasen är provad:** en gren 13 minuter bakåt i tiden hade 65 tabeller, 23 databasfiler och 16 avräkningar mot 17 i nuet. Handen ovan spelades emellan. Historiken räcker 24 timmar.
+  - **Kvar:** `croupier-lab-director` och `croupier-lab-openclaw`, med olästa diskar. Etapp 7 räknas som 0 % tills de är borta, så totalen står kvar på 81 % (skattning). GPU-kedjan är orörd, men minst en mall hos RunPod pekade på `croupier-v3`, så den adressen måste bytas innan talet kan gå igen.

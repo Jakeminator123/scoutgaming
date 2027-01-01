@@ -338,10 +338,10 @@ Kedjan är liten: npm med en låsfil, TypeScript som Node kör direkt, och två 
 | Del som kör | Var | Hur den byggs | Hur den rullas ut |
 |---|---|---|---|
 | `ytor/webb` | Vercel, projektet `scoutgaming` | `next build` | Av sig själv från `main` |
-| `ytor/studio` | Vercel, ett eget projekt som skapas när 5.0 PR 4 behöver det. Adressen är fortfarande `/studio`: webben skickar allt under den vidare. | `next build` | Av sig själv från `main` |
+| `ytor/studio` | Vercel, det egna projektet `scoutgaming-studio`. Adressen är `/studio`: webben skickar allt under den vidare. | `next build` | Av sig själv från `main` |
 | `tjanster/realtidskanal` | Vercel, webbens projekt, under `/shared-room/*` | Vercel läser `start.ts` och gör själv JavaScript av den och av paketen den importerar. Ingången måste finnas före bygget, så en buntad fil går inte att peka ut. Bunten med esbuild är CI:s prov och reservväg. Provat med ett förhandsbygge 29 december. | Av sig själv från `main` |
-| `tjanster/spelserver` | Render. Tjänsten heter `spelserver`, är en web service och skapas när etapp 4 steg 7 rullas ut | Container med en enda process; Node kör `start.ts` direkt | För hand, låst till en commit på `main` |
-| `tjanster/dealerworker` | Render, ny tjänst i etapp 6 | Container med Node, två Python-miljöer och Blender | För hand, låst till en commit |
+| `tjanster/spelserver` | Render. Tjänsten heter `spelserver`, är en web service och körs sedan 31 december | Container med en enda process; Node kör `start.ts` direkt | För hand, låst till en commit på `main` |
+| `tjanster/dealerworker` | Render, tjänsten `dealerworker`, som körs sedan 1 januari | Container med Node, två Python-miljöer och Blender | För hand, låst till en commit |
 | Databasen | Neon, PostgreSQL 18 | `grund/databas/installera.ts` visar planen och kör efter bekräftelse | För hand |
 
 **CI på varje PR.** Målet är under fem minuter (skattning). Inget jobb läser några hemligheter, eftersom repot är publikt.
@@ -414,28 +414,29 @@ Varje prov av pengar, samtidighet och bolagsgränser ska ses falla en gång, gen
 
 Den gamla produkten är avstängd och går inte att starta igen, så det finns ingen sajt att skydda. Varje etapp rullas därför ut och provas på den riktiga adressen. Kvittot på tömningen står i [tomning.md](tomning.md). Den ersätter [frysning.md](malbild/frysning.md) där de säger olika.
 
-**Ägaren den 1 januari 2027:** ledaren frågar inte om det som är självklart. Inställningar, utrullningar av det som ligger på `main` och prov mot det som är utrullat gör ledaren själv och säger till efteråt. Ja krävs för radering, köp, riktiga utgående mejl, filer med en verklig person och en ny resurs som kostar pengar. Där tabellen nedan säger att en senare ändring kräver nytt ja gäller det här i stället.
+**Ägaren den 1 januari 2027:** ledaren frågar inte om det som är självklart. Inställningar, utrullningar av det som ligger på `main` och prov mot det som är utrullat gör ledaren själv och säger till efteråt. Ja krävs för radering, köp, riktiga utgående mejl, filer med en verklig person och en ny resurs som kostar pengar. Där tabellen nedan säger att en senare ändring kräver nytt ja gäller det här i stället. **Samma kväll gav han ledaren befogenhet att göra all radering i etapp 7,** utan ja per resurs. GPU-kedjan är undantagen.
 
 | Resurs | Läge nu | Vad som händer | Kräver ägarens ja |
 |---|---|---|---|
-| Vercel, projektet `scoutgaming` | Sidan svarar, men inloggning och spel fungerar inte | Bygger stommen från etapp 3 och varje etapp efter den | Nej för bygget från `main`; ja för ändrade nycklar och för förhandsbygget av stommens gren före merge |
+| Vercel, projektet `scoutgaming` | Webben och realtidskanalen. Inloggning och spel fungerar: en hand är spelad på den publika adressen efter raderingen 1 januari | Bygger `main` vid varje merge. Den gamla adressen `croupier-lab-ui.vercel.app` är borta | Nej |
 | Vercel, ett eget projekt för studion | Skapat 1 januari och byggs från `main`. Webben skickar `/studio` dit | Studion kan aldrig läsa webbens nycklar till pengar och konton. | Har ägarens ja (29 december och 1 januari) |
-| Vercel, projektet `scoutgaming-preview` med egen domän, och Git-grenen `preview` med egen regelsamling | Används inte av den nya produkten | Raderas i etapp 7 | Ja |
-| Neon `croupier-production` | Databasen `scoutgaming_main` är tom, rollerna finns kvar | Får grundschema och nya roller i etapp 4 och döps om i etapp 7. Roller skapas med SQL, aldrig i Neons konsol, som gör dem till höga användare. | Ja för roller och nycklar |
-| Neon `scoutgaming-preview` | En databas kvar, innehållet är inte läst | Raderas i etapp 7 | Ja |
-| Blob | Två nya lager skapade 1 januari, ett privat och ett publikt, i Frankfurt. De tre gamla är tomma | Studion och dealerworkern använder de två nya. De gamla raderas i etapp 7. | De två lagren har ägarens ja (29 december och 1 januari). Ja för raderingen |
-| Ny spelserver på Render | Finns inte | Skapas när etapp 4 steg 7 rullas ut. Tjänsten heter `spelserver` och är en web service. | Har ägarens ja (30 december). Senare utrullningar och inställningar gör ledaren själv och säger till efteråt (1 januari). |
-| Ny dealerworker på Render | Skapad 1 januari: en bakgrundsarbetare med disk. Inte startad än | Startas när avbilden klarar diskens ägare. Omkring 26 USD i månaden (skattat ur listpriset) | Har ägarens ja (1 januari) |
-| Resend, som skickar mejl | Mejl går troligen genom Resend, enligt ägaren. Inte läst mot tjänsten | Mejl från `grund/konton` skickas därifrån. Inget nytt konto skapas. Kontot läses mot tjänsten före 5.0 PR 3b. | Ja för ändrade nycklar |
-| Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Pausade; workerns automatiska bygge är av. Workerns disk står i plan för 6,25 USD i månaden; om den kostar under pausen är okänt. Ägaren har sagt att han själv har stängt några gamla tjänster (30 december); vilka är inte läst mot Render. | Raderas i etapp 7 | Ja |
-| Render `croupier-lab-director` och `croupier-lab-openclaw` | Pausade av ägaren 29 december (se [driftregistret](drift.md)). I plan 32 USD i månaden och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, för raderingen |
-| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Platserna vilar utan kostnad. Paketets kostnad är inte kontrollerad | Behålls tills ägaren säger annat: han vill hålla `moving-gpu-worker` uppe (29 december). Hela GPU-kedjan står kvar: platserna, mallarna, imagen och nycklarna, och provplatsen för munrörelser. Tre av imagens sex versioner används också av ett labb eller ett annat konto och rörs inte förrän de andra har slutat använda dem | Ja, för varje radering |
+| Vercel, projektet `scoutgaming-preview` med egen domän, och Git-grenen `preview` med egen regelsamling | Raderade 1 januari | Inget kvar att göra | – |
+| Neon `scoutgaming-nystart` | Produktens databas, `scoutgaming`, sedan 31 december. 23 databasfiler är körda | Nya databasfiler på `main` kör ledaren och säger till efteråt. Databasen döps inte om. Roller skapas med SQL, aldrig i Neons konsol, som gör dem till höga användare. | Ja för en fil som tar bort data |
+| Neon `croupier-production` | Raderat 1 januari, läst tomt först. Rollerna försvann med projektet | Inget kvar att göra | – |
+| Neon `scoutgaming-preview` | Raderat 1 januari, läst tomt först | Inget kvar att göra | – |
+| Blob | Två lager sedan 1 januari, `scoutgaming-privat` och `scoutgaming-publikt`, i Frankfurt. De tre gamla är raderade samma dag, lästa tomma först | Studion och dealerworkern använder de två | Har ägarens ja (29 december och 1 januari) |
+| Spelservern på Render | Körs sedan 31 december, som en web service med namnet `spelserver`. Senast utrullad 1 januari | Rullas ut för hand från `main` | Har ägarens ja (30 december). Utrullningar och inställningar gör ledaren själv och säger till efteråt (1 januari). |
+| Dealerworkern på Render | Körs sedan 1 januari, som en bakgrundstjänst med disk på 5 GB. Omkring 26 USD i månaden (skattat ur listpriset) | Rullas ut för hand från `main` | Har ägarens ja (1 januari) |
+| Resend, som skickar mejl | Koden är inne (5.0 PR 3b) och läser `MEJL_NYCKEL` och `MEJL_AVSANDARE`. Inget av dem är satt, så inget mejl går iväg | Mejl från `grund/konton` skickas därifrån. Inget nytt konto skapas. De två gamla namnen i Vercel tas bort när de nya är satta. | Nyckeln är ägarens. Ja för riktiga utgående mejl |
+| Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Raderade: workern 31 december, de två andra 1 januari. Inställningarna är sparade krypterade hos ledaren | Inget kvar att göra | – |
+| Render `croupier-lab-director` och `croupier-lab-openclaw` | Pausade av ägaren 29 december (se [driftregistret](drift.md)). Diskarna, 1 GB var, är inte lästa och går inte att få tillbaka efter en radering. De kan kosta 0,50 USD i månaden | Raderas som sista steg i etapp 7 | Nej, har hans befogenhet (1 januari). Han vet att diskarna är olästa |
+| GPU-platserna hos RunPod, och deras image på GitHub (40,8 GB) | Platserna vilar utan kostnad. Paketets kostnad är inte kontrollerad | Behålls tills ägaren säger annat: han vill hålla `moving-gpu-worker` uppe (29 december). Hela GPU-kedjan står kvar: platserna, mallarna, imagen och nycklarna, och provplatsen för munrörelser. Minst en mall pekade på den raderade `croupier-v3`, så adressen måste bytas innan talet kan gå igen. Tre av imagens sex versioner används också av ett labb eller ett annat konto och rörs inte förrän de andra har slutat använda dem | Ja, för varje radering |
 | Meshy, som gör kroppen i studions steg 2 | Används av games | Egen nyckel i dealerworkern i etapp 6, med köptak. Ett köp har kostat 64 krediter. | Ja, för nyckeln och för köp upp till taket |
-| Hemligheter i GitHub, Vercel och Render | Finns kvar | Nya inställningar får namn utan dagens prefix `CROUPIER_` (Bedömning), och listan skrivs i etapp 4. De gamla tas bort i etapp 7, utom nycklarna till RunPod. | Ja |
+| Hemligheter i GitHub, Vercel och Render | GitHub har inga. I Vercel `scoutgaming` står mejlets två gamla namn och GPU-kedjans två kvar. I Render står labbtjänsternas kvar | De försvinner med mejlets nya namn och med labbtjänsterna. GPU-kedjans står kvar. Nycklarna hos OpenAI, ElevenLabs, Cartesia och Runway är inte återkallade: om andra projekt använder dem är inte prövat. | Nej |
 
 - **Driftregistret skrivs i stommens PR,** före raderingen. Det tar med scoutgamings egna tjänster, projekt, lager, GPU-platser och databasgrenar. Allt annat på samma konton tillhör andra projekt och får aldrig röras. Det räknas inte upp, eftersom repot är publikt. Listan i [frysning.md](malbild/frysning.md) avsnitt 3 är inte komplett: motläsarna fann en GPU-plats och flera Neon-uppgifter till.
 - **Stommens PR** ska komma från en gren `jakob/*`, eftersom den gamla grenvakten prövar den. Den mergas med `gh pr merge --merge --match-head-commit <sha>`, eftersom dagens merge-verktyg kräver den gamla CI:n.
-- **Säkerhetskopior** finns inte för den nya databasen än. Innan riktiga spelare släpps in ska en återställning vara provad.
+- **Säkerhetskopior:** en återställning av databasen är provad 1 januari, före riktiga spelare som planerat. En gren ur databasen, 13 minuter bakåt i tiden, hade allt utom den hand som spelades emellan. Neon sparar 24 timmars historik för projektet, så en återställning når ett dygn bakåt. Längre historik är en inställning som kan kosta, och den är inte ändrad.
 
 ## 12. Etapperna 3 till 8
 
@@ -540,7 +541,8 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 - **Regissören utifrån (ledarens avgörande 30 december).** Det är en dörr, vare sig Sprites 2 eller OpenClaw sitter bakom den. Den som sitter där är dealerns personlighet i chatten: den minns spelare, ser det dörren visar (spelarens visningsnamn, saldo och bordets läge så som spelarna ser det), väljer ibland variant av ett klipp och väljer repliker. Den väljer bara bland varianterna och replikerna i den låsta scenversionen. Den påverkar aldrig utfall eller saldo och ser aldrig skon. En regissör som saknas eller är långsam försenar aldrig rundan: förvalet är en slumpad variant. I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval. Dörren och minnet byggs efter etapp 6, och då avgörs vilken tjänst som sitter bakom.
 - Klart när: en utvecklare går från underlag till ett utlagt spel utan att ändra kod, ett bolag kan publicera ett eget spel med samma scen, och en person har raderats helt på prov.
 
-**Etapp 7, drift.** Databasen döps om, de gamla tjänsterna, lagren och hemligheterna raderas efter ägarens ja (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en återställning av databasen provas.
+**Etapp 7, drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en återställning av databasen provas. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad.
+- **Läget 1 januari:** det gamla är raderat utom `croupier-lab-director`, `croupier-lab-openclaw` och mejlets två gamla namn. Återställningen är provad och en hand är spelad online efter raderingen. Etappen är inte klar förrän de två tjänsterna är borta. Det som är kvar står i [protokollet](PROTOKOLL.md), under Etapper, 7.
 - Klart när: en hand är spelad online efter raderingen och ingen gammal tjänst kostar något, utom GPU-workern, som ägaren behåller.
 
 **Etapp 8, slutstädning.** Driftregistret flyttas till `tjanster/DRIFT.md`, `nystart/` raderas och undantagen i kontrollerna tas bort.
@@ -625,7 +627,7 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 | Frysa produktionen till etapp 7? | Nej, allt är tömt. Varje etapp provas på den riktiga adressen. | Protokollet, frysningen |
 | När kommer dockan in? | Lätt docka och bakning i etapp 5, dealerworkern i etapp 6 | Protokollet: allt i etapp 6 |
 
-**Frågor till ägaren.** Ingen av dem stoppar arbetet. Förvalet byggs tills han svarar. Listan står bara här: protokollet länkar hit och har ingen egen kopia. Fråga 1 till 6 är besvarade 30 december och fråga 18 är avgjord 31 december. De står i tabellen nedan. De öppna frågorna behåller sina nummer, och det är de numren som de andra dokumenten pekar på.
+**Frågor till ägaren.** Ingen av dem stoppar arbetet. Förvalet byggs tills han svarar. Listan står bara här: protokollet länkar hit och har ingen egen kopia. Fråga 1 till 6 är besvarade 30 december, fråga 18 är avgjord 31 december och fråga 20 är besvarad 1 januari. De står i tabellen nedan. De öppna frågorna behåller sina nummer, och det är de numren som de andra dokumenten pekar på.
 
 7. Får stadiet TILLBAKA och klipp som slutar vid kortet strykas? Det ändrar hans beslut 2 december. Rörelsepaketet som han lämnade 30 december använder båda: ställningar där kortet just har lagts, och tre vägar hem därifrån. *Förval: de står kvar tills han har svarat.*
 8. Bytet till den nyare kopian av games (`4819a13`) är ledarens tolkning av hans ord om var logiken finns. Är den rätt? *Förval: koden läses ur `4819a13`.*
@@ -640,7 +642,7 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 17. Vem får säga ja till köp i studion? *Förval: bara ägarens eget konto.*
 18. Får bolagens spelnamn bytas om de bär namnet på en person som raderas? *Avgjord 31 december: ja, alla spel och utan kryssruta, se tabellen nedan.*
 19. Får handmått ur två filmade förlagor användas? Rätten är oklar. *Förval: ja, och måtten byts utan ny kod om svaret är nej.*
-20. Får dealerworkern skapas i molnet, för 25 till 85 USD i månaden (skattat)? Först när den finns och en påhittad person har raderats där tas en verklig persons filer emot. *Förval: frågan ställs när 6.3-2 är inne, och inget skapas innan.*
+20. Får dealerworkern skapas i molnet, för 25 till 85 USD i månaden (skattat)? Först när den finns och en påhittad person har raderats där tas en verklig persons filer emot. *Besvarad 1 januari: ja, se tabellen nedan.*
 
 **Besvarade frågor**
 
@@ -659,6 +661,8 @@ Den största risken är telefonen, och den prövas först. Sannolikhet och följ
 | Fråga 5: vad är Sprites 2? | 30 december: den kan komma att ta över, och blir då mycket lik det OpenClaw var: en personlighet för dealern som man chattar med, som minns spelare, ser saldon, ibland väljer variant av ett klipp och väljer repliker. Följd: en dörr för en regissör utifrån. I etapp 5 byggs bara sömmen, och dörren och minnet byggs efter etapp 6 (avsnitt 12). |
 | Fråga 6: ska ett bolag kunna sätta ihop en egen kombination av dealer, bakgrund och bord? | 30 december: ja. I början väljer bolaget dealer, bakgrund och bord, kanske några småval. Inom kort ska bolaget också kunna skapa en egen dealer. Följd: regel 3 och 5 har ny lydelse (avsnitt 5). |
 | Fråga 18: får bolagens spelnamn bytas när en person raderas? | 31 december: ja. Följd: raderingen byter alltid namn och adress på varje spel som visar eller har visat personen, hos alla bolag och utan kryssruta (ledarens avgörande, databasfil `068`). |
+| Fråga 20: får dealerworkern skapas i molnet? | 1 januari: ja. Den körs sedan samma dag, för omkring 26 USD i månaden (skattat ur listpriset). En verklig persons filer tas emot först när en påhittad person har raderats där. |
+| Får de gamla resurserna raderas i etapp 7 utan ett ja per resurs? | 1 januari: ja, all radering i etappen. GPU-kedjan är undantagen. |
 | Ägarens egen lapp: behövs casinos grunddocka? | 30 december: har inte games rörelsefiler som ger de flesta rörelserna billigare? Följd: ingen grunddocka tas från casino (avsnitt 8). |
 
 **Ledarens förval.** Fem frågor fanns bara i underlagen. Ledaren har avgjort dem som förval, och de är inga frågor till ägaren. Han kan ändra dem.
