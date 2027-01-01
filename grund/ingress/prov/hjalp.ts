@@ -17,9 +17,10 @@ export const SKO = '1a2b3c4d-4444-4555-9666-0123456789ab';
 export const VAG = {
   kommando: `/api/shared-room/${BORD}/command`,
   skobevis: `/api/shared-room/${BORD}/skobevis?sko=${SKO}`,
+  bolagsbevis: `/api/shared-room/${BORD}/bolagsbevis?sko=${SKO}`,
   anslutning: `/shared-room/${BORD}`,
 };
-export const SLAGEN: readonly Signerad[] = ['kommando', 'skobevis', 'anslutning'];
+export const SLAGEN: readonly Signerad[] = ['kommando', 'skobevis', 'bolagsbevis', 'anslutning'];
 
 export type Anrop = { method: string; url: string; headers: IncomingHttpHeaders; rawHeaders: string[] };
 type Rad = readonly [namn: string, varde: string];

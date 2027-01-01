@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import type { TestContext } from 'node:test';
 import type { Databaspool } from '@scout/grund-databas';
 import { type Ingress, lasIngress, signera } from '@scout/grund-ingress';
-import type { Kanal, ScoutAktor, SpelarAktor } from '@scout/grund-konton/kanal';
+import type { BolagsAktor, Kanal, ScoutAktor, SpelarAktor } from '@scout/grund-konton/kanal';
 import { WebSocket } from 'ws';
 import type { Bindning, Huvuden, Kanaltjanst, Klocka } from '../typer.ts';
 
@@ -49,6 +49,7 @@ const AKTOR = {
 };
 export const spelaren = (val: Partial<SpelarAktor> = {}): SpelarAktor => ({ ...AKTOR, slag: 'player', ...val });
 export const chefen = (val: Partial<ScoutAktor> = {}): ScoutAktor => ({ ...AKTOR, slag: 'scout', roll: 'admin', vy: 'chef', ...val });
+export const bolaget = (val: Partial<BolagsAktor> = {}): BolagsAktor => ({ ...AKTOR, slag: 'operator', ...val });
 export const bindningen = (val: Partial<Bindning> = {}): Bindning => ({
   aktor: spelaren(), bolagId: '1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9', bordId: BORD, spelId: '2c3d4e5f-6071-4829-93a4-b5c6d7e8f901', ...val,
 });
@@ -156,7 +157,7 @@ export function sparradPool(): Databaspool & { readonly fragor: readonly string[
 export const NYCKEL = 'c'.repeat(64);
 
 /** Svarar bara på kontonas fråga om sessionen. En annan nyckel, eller nyckeln i fel sorts kaka, är ingen session. */
-export function sessionspool({ slag = 'player', roll = 'player', nu = () => START }: { slag?: 'player' | 'scout'; roll?: string; nu?: () => number } = {}) {
+export function sessionspool({ slag = 'player', roll = 'player', nu = () => START }: { slag?: 'player' | 'operator' | 'scout'; roll?: string; nu?: () => number } = {}) {
   const avtryck = createHash('sha256').update(`${slag}:${NYCKEL}`).digest('hex');
   const sokta: unknown[] = [];
   return {
@@ -190,6 +191,7 @@ export function latsadKanaltjanst(val: Partial<Kanaltjanst> = {}): Kanaltjanst {
     uppgradera: vantas('uppgradera'),
     kommando: vantas('kommando'),
     skobevis: vantas('skobevis'),
+    bolagsbevis: vantas('bolagsbevis'),
     ...val,
   };
 }

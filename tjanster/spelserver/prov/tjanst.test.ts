@@ -10,7 +10,7 @@ import type { Bordskanal } from '../kanal/bordskanal.ts';
 import { type Kanaldelar, skapaKanaltjanst } from '../kanal/tjanst.ts';
 import { speltyp } from '../spellista.ts';
 import type { Speltyp } from '../typer.ts';
-import { bindningen, BORD, latsadKanal, SKO, sparradPool, spelaren, START, varv } from './hjalp.ts';
+import { bindningen, bolaget, BORD, latsadKanal, SKO, sparradPool, spelaren, START, varv } from './hjalp.ts';
 
 const ANNAT_BORD = 'b8a79685-7463-4251-90af-9e8d7c6b5a49';
 const KOMMANDO = { op: 'refill', commandId: '00000000-0000-4000-9000-000000000001' };
@@ -434,6 +434,115 @@ test('skobeviset lämnar bara skornas rader och utfallet av prövningen, aldrig 
   assert.deepEqual(fragat, [[BORD, undefined], [BORD, SKO], [ANNAT_BORD, undefined]]);
   await h.tjanst.stang();
   await assert.rejects(h.tjanst.skobevis(BORD, null), STANGT);
+});
+
+test('bolagets gräns prövas före läsningen: vid ett nej läses ingen sko, och svaret är detsamma som för ett okänt bord', async (t) => {
+  const sko: Skorad = { shoeId: SKO, room: BORD, commitment: 'e'.repeat(64), openedAt: START, closedAt: null, proof: null };
+  const gjort: unknown[] = [];
+  let svaret: () => Promise<boolean> = async () => false;
+  const h = rigg(t, {
+    delar: {
+      async arBolagetsBord(db, aktor, bordId) {
+        assert.equal(db, h.pool);
+        gjort.push(['gränsen', aktor, bordId]);
+        return svaret();
+      },
+      async lasSkounderlag(_db, bordId, skoId) {
+        gjort.push(['läsningen', bordId, skoId]);
+        return bordId === BORD ? { skor: [sko], vald: null, kedja: [], rader: 0 } : null;
+      },
+    },
+  });
+  await assert.rejects(h.tjanst.bolagsbevis(bolaget(), BORD, null), STANGT);
+  await h.tjanst.starta();
+  for (const skoId of [null, SKO]) assert.equal(await h.tjanst.bolagsbevis(bolaget(), BORD, skoId), null);
+  const fel = new Error('databasen');
+  svaret = () => Promise.reject(fel);
+  await assert.rejects(h.tjanst.bolagsbevis(bolaget(), BORD, null), (kastat) => kastat === fel);
+  assert.deepEqual(gjort, Array(3).fill(['gränsen', bolaget(), BORD]), 'ett nej eller ett fel läste skorna');
+
+  gjort.length = 0;
+  svaret = async () => true;
+  assert.deepEqual(await h.tjanst.bolagsbevis(bolaget(), BORD, null), await h.tjanst.skobevis(BORD, null));
+  assert.equal(await h.tjanst.bolagsbevis(bolaget(), ANNAT_BORD, SKO), null);
+  assert.deepEqual(gjort, [
+    ['gränsen', bolaget(), BORD], ['läsningen', BORD, undefined], ['läsningen', BORD, undefined], ['gränsen', bolaget(), ANNAT_BORD], ['läsningen', ANNAT_BORD, SKO],
+  ]);
+
+  // Stoppet väntar in prövningen, och ett sent ja läser ingen sko.
+  gjort.length = 0;
+  const provning = Promise.withResolvers<boolean>();
+  svaret = () => provning.promise;
+  const sent = assert.rejects(h.tjanst.bolagsbevis(bolaget(), BORD, null), STANGT);
+  const stoppet = h.tjanst.stang();
+  const klart = foljs(stoppet);
+  await varv();
+  assert.equal(klart.klart, false, 'poolen får inte stängas under prövningen');
+  provning.resolve(true);
+  await Promise.all([sent, stoppet]);
+  await assert.rejects(h.tjanst.bolagsbevis(bolaget(), BORD, null), STANGT);
+  assert.deepEqual(gjort, [['gränsen', bolaget(), BORD]]);
+});
+
+test('ett skobevis läses åt gången, för chefen och bolagen tillsammans, och en full kö är 503 utan läsning', async (t) => {
+  const gjort: string[] = [];
+  let oppna = 0;
+  let flest = 0;
+  let slapp = Promise.withResolvers<void>();
+  // Före riggens egen krok: faller provet väntar stoppet annars på en läsning som aldrig blir klar.
+  t.after(() => slapp.resolve());
+  const h = rigg(t, {
+    delar: {
+      arBolagetsBord: async (_db, _aktor, bordId) => bordId === BORD,
+      async lasSkounderlag(_db, bordId, skoId) {
+        gjort.push(skoId ?? 'listan');
+        flest = Math.max(flest, (oppna += 1));
+        await slapp.promise.finally(() => void (oppna -= 1));
+        return { skor: [], vald: null, kedja: [], rader: 0 };
+      },
+    },
+  });
+  await h.tjanst.starta();
+  const chefens = () => h.tjanst.skobevis(BORD, null);
+  const bolagets = () => h.tjanst.bolagsbevis(bolaget(), BORD, SKO);
+  const FULLT = { kod: 'bordet_otillgangligt', status: 503 };
+
+  // En läser och åtta väntar. Den tionde nekas, vem den än är. Ett annat bolags bord får sitt nej utan en plats.
+  const inne = Array.from({ length: 9 }, (_, nr) => (nr % 2 === 0 ? chefens() : bolagets()));
+  await varv();
+  assert.deepEqual(gjort, ['listan'], 'två läste samtidigt');
+  const nej = [chefens(), bolagets()].map((ett) => assert.rejects(ett, FULLT));
+  const svarade = nej.map((ett) => foljs(ett));
+  await varv();
+  assert.deepEqual(svarade, [{ klart: true }, { klart: true }], 'en full kö svarar genast');
+  await Promise.all(nej);
+  assert.equal(await h.tjanst.bolagsbevis(bolaget(), ANNAT_BORD, null), null);
+  await h.kommando();
+  assert.equal(gjort.length, 1);
+
+  // Ett fel stoppar bara sin egen läsning. Resten får sin tur, och kön är tom igen.
+  const fel = new Error('databasen');
+  const fallen = assert.rejects(inne[0]!, (kastat) => kastat === fel);
+  slapp.reject(fel);
+  slapp = Promise.withResolvers<void>();
+  slapp.resolve();
+  await fallen;
+  await Promise.all(inne.slice(1));
+  await chefens();
+  assert.deepEqual([gjort.length, flest], [10, 1]);
+
+  // Stoppet väntar in den som läser. De som väntar på sin tur läser aldrig.
+  slapp = Promise.withResolvers<void>();
+  const [laser, ...vantar] = [chefens(), bolagets(), chefens()];
+  await varv();
+  const stoppet = h.tjanst.stang();
+  const klart = foljs(stoppet);
+  const nekade = Promise.all(vantar.map((ett) => assert.rejects(ett, STANGT)));
+  await varv();
+  assert.equal(klart.klart, false, 'poolen får inte stängas under läsningen');
+  slapp.resolve();
+  await Promise.all([laser, nekade, stoppet]);
+  assert.deepEqual([gjort.length, flest], [11, 1]);
 });
 
 test('speltypen slås upp på sitt slag, och ett okänt slag kastar', () => {

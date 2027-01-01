@@ -1,5 +1,5 @@
 // Rollen spelserver har precis de rätter som tjänsten använder. Provet spelar en hel hand med en öppen anslutning, hämtar
-// skons bevis och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
+// skons bevis som chefen och som bolaget, och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
 // Det gamla provet är tools/database-roles.mjs, rad 766. Körs av node prov/databas/kor.ts.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -99,7 +99,7 @@ test('varje rätt som rollen spelserver har används av en hel hand, eller står
   const nu = (): number => gang.nu() + hopp;
   const server = await startaSpelserver(t, bas, { pool, slump: deterministicRandom('matrisen'), klocka: { nu } });
   const kakan = async (vem: Provperson): Promise<{ cookie: string }> => ({ cookie: (await provaktor(bas, vem)).huvuden.get('cookie')! });
-  const [spelaren, chefen] = [await kakan('a1'), await kakan('scout')];
+  const [spelaren, chefen, bolaget] = [await kakan('a1'), await kakan('scout'), await kakan('aAdmin')];
   const bord = ID.bord.oppet;
 
   const anslutning = server.anslut(bord, spelaren);
@@ -151,6 +151,9 @@ test('varje rätt som rollen spelserver har används av en hel hand, eller står
   const { rows: [sko] } = await bas.admin.query<{ id: string }>('SELECT id FROM play.shoes WHERE table_id = $1', [bord]);
   const bevis = await server.fraga(`/api/shared-room/${bord}/skobevis?sko=${sko!.id}`, { huvuden: chefen });
   assert.equal(bevis.status, 200, bevis.text);
+  // Bara bolagets väg läser medlemskapen.
+  const bolagets = await server.fraga(`/api/shared-room/${bord}/bolagsbevis?sko=${sko!.id}`, { huvuden: bolaget });
+  assert.deepEqual([bolagets.status, bolagets.text], [200, bevis.text]);
   await server.stang();
 
   assert.ok(satser.size > 40, `bara ${satser.size} satser sparades`);

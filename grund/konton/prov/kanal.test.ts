@@ -16,7 +16,7 @@ const sqlfel = new Error('hemlig adress');
 const db = await nyPglite({ after } as unknown as TestContext);
 await laggInFixtur(db.pool);
 
-const kaka = (kontoId: string, yta: 'scout' | 'player'): Promise<string> => sessionskaka(db.som('webb'), kontoId, yta);
+const kaka = (kontoId: string, yta: 'scout' | 'operator' | 'player'): Promise<string> => sessionskaka(db.som('webb'), kontoId, yta);
 const spelarkaka = (): Promise<string> => kaka(ID.spelare.a1, 'player');
 const lasSpelare = (las: Las, cookie: string) => lasSession<'player'>(las, new Headers({ cookie }), { yta: 'player', nu: NU });
 async function spelare(): Promise<Aktor> {
@@ -193,6 +193,35 @@ test('Scouts kommando kräver ytan, vyn och rätten', async () => {
   assert.equal((await kommando(chef, { cookie: utvecklare })).status, 403, 'vyn saknas');
   assert.equal(await lasSession<'scout'>(db.som('webb'), new Headers({ cookie: utvecklare }), { yta: 'scout', vy: 'chef', nu: NU }).catch((fel: { kod?: string }) => fel.kod), 'nekad');
   await db.pool.query("UPDATE identity.accounts SET role = 'admin' WHERE id = $1", [ID.konton.scout]);
+});
+
+test('bolagets kommando släpper bara in bolagets egen kaka, och prövar inte medlemskapet', async () => {
+  const krav = { yta: 'operator' } as const;
+  const cookie = await kaka(ID.konton.aLasare, 'operator');
+  for (const huvuden of [{}, EGET]) {
+    const ja = await kommando(krav, { ...huvuden, cookie });
+    assert.deepEqual([ja.status, ja.slapptes.map(({ slag, kontoId }) => [slag, kontoId])], [200, [['operator', ID.konton.aLasare]]], 'en läsning behöver inget origin');
+  }
+  const [spelarens, scouts] = [await spelarkaka(), await kaka(ID.konton.scout, 'scout')];
+  // Samma nyckel under bolagets namn: sessionen hör till en annan yta.
+  const omdopt = [spelarens, scouts].map((ett) => `__Host-bolag=${ett.slice(ett.indexOf('=') + 1)}`);
+  for (const inne of [{}, ...[spelarens, scouts, ...omdopt].map((ett) => ({ cookie: ett }))]) {
+    const nej = await kommando(krav, { ...EGET, ...inne });
+    assert.deepEqual([nej.status, nej.kod, nej.slapptes], [401, 'ej_inloggad', []]);
+  }
+  for (const annan of [{ yta: 'player' }, { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' }] as const) {
+    assert.equal((await kommando(annan, { ...EGET, cookie })).status, 401, `bolagets kaka på ytan ${annan.yta}`);
+  }
+  const frammande: readonly Record<string, string>[] = [{ origin: 'https://annan.example' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site' }];
+  for (const huvuden of frammande) {
+    const nej = await kommando(krav, { ...huvuden, cookie });
+    assert.deepEqual([nej.status, nej.kod, nej.slapptes, nej.satser], [403, 'nekad', [], []], JSON.stringify(huvuden));
+  }
+  assert.equal((await kommando(krav, { cookie }, { method: 'POST' })).status, 403, 'en skrivning utan origin');
+
+  await stang((await lasSession<'operator'>(db.som('spelserver'), new Headers({ cookie }), { yta: 'operator', nu: NU }))!);
+  const aterkallad = await kommando(krav, { ...EGET, cookie });
+  assert.deepEqual([aterkallad.status, aterkallad.kod, aterkallad.slapptes], [401, 'ej_inloggad', []]);
 });
 
 test('ett fel i kanalen blir ett säkert svar, och bara våra egna fel loggas', async () => {
