@@ -18,9 +18,10 @@ export const VAG = {
   kommando: `/api/shared-room/${BORD}/command`,
   skobevis: `/api/shared-room/${BORD}/skobevis?sko=${SKO}`,
   bolagsbevis: `/api/shared-room/${BORD}/bolagsbevis?sko=${SKO}`,
+  bocker: '/api/drift/bocker',
   anslutning: `/shared-room/${BORD}`,
 };
-export const SLAGEN: readonly Signerad[] = ['kommando', 'skobevis', 'bolagsbevis', 'anslutning'];
+export const SLAGEN: readonly Signerad[] = ['kommando', 'skobevis', 'bolagsbevis', 'bocker', 'anslutning'];
 
 export type Anrop = { method: string; url: string; headers: IncomingHttpHeaders; rawHeaders: string[] };
 type Rad = readonly [namn: string, varde: string];
