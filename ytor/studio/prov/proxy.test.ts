@@ -120,28 +120,17 @@ test('den som frågar kan inte skicka egen nonce, säkerhetsregel eller interna 
   assert.doesNotMatch([...svar.values()].join('\n'), /egen/);
 });
 
-test('kakan, värden och det som webbläsaren säger om avsändaren går orört till sidan', () => {
-  const huvuden = { cookie: '__Host-scout=a', host: 'studion.example.test', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site' };
-  const svar = kor('/studio', huvuden);
-  for (const [namn, varde] of Object.entries(huvuden)) assert.equal(vidare(svar, namn), varde);
-});
-
-test('bara rutterna får webbens adress som värd, och avsändaren skrivs aldrig om', (t) => {
+test('kakan, värden och det som webbläsaren säger om avsändaren går orört till varje sida och rutt', (t) => {
   t.after(tomMiljo);
-  const fraga = { host: 'studion.example.test', 'x-forwarded-host': 'studion.example.test', 'x-forwarded-proto': 'http' };
-  const avsandaren = { cookie: '__Host-scout=a', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' };
-  const fick = (vag: string) => {
-    const svar = kor(vag, { ...fraga, ...avsandaren });
-    for (const [namn, varde] of Object.entries(avsandaren)) assert.equal(vidare(svar, namn), varde, `${vag} ${namn}`);
-    return Object.fromEntries(Object.keys(fraga).map((namn) => [namn, vidare(svar, namn)]));
-  };
-  // Utan webbens adress ändras inget, och då nekar rutten.
-  assert.deepEqual(fick('/studio/api/filer/tillstand'), fraga);
   process.env.PUBLIK_ADRESS = PUBLIK;
-  for (const vag of ['/studio/api/filer/tillstand', '/studio/api/fil/x']) {
-    assert.deepEqual(fick(vag), { host: 'webb.example.test', 'x-forwarded-host': 'webb.example.test', 'x-forwarded-proto': 'https' }, vag);
+  const huvuden = {
+    cookie: '__Host-scout=a', host: 'studion.example.test', 'x-forwarded-host': 'studion.example.test', 'x-forwarded-proto': 'http',
+    origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors',
+  };
+  for (const vag of ['/studio', '/studio/2-docka', '/studio/api/filer/tillstand', '/studio/api/fil/x']) {
+    const svar = kor(vag, huvuden);
+    for (const [namn, varde] of Object.entries(huvuden)) assert.equal(vidare(svar, namn), varde, `${vag} ${namn}`);
   }
-  for (const vag of ['/studio', '/studio/2-docka', '/studio/apiet', '/studio/x/api/fil']) assert.deepEqual(fick(vag), fraga, vag);
 });
 
 test('ett svar från en rutt kan aldrig köras som en sida', () => {

@@ -1,4 +1,4 @@
-// Ren kod: webbens adress, och huvudena som säger den. Både proxyn och sidorna läser den, och proxyn får inte läsa miljo.ts.
+// Ren kod: webbens adress, och huvudena som säger den till sidorna. Proxyn läser den genom lagerval.ts, och får inte läsa miljo.ts.
 
 /** Adressens origin, eller null när värdet inte går att använda. http går bara för den egna datorn. */
 export function ursprung(varde: string | undefined): string | null {
@@ -8,9 +8,9 @@ export function ursprung(varde: string | undefined): string | null {
 }
 
 /**
- * En ny kopia som säger besökarens adress. Bakom webbens vidareskick är värden studions egen, och den nekar grund/konton.
- * Därför skyddar värdprövningen inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och
- * origin och sec-fetch-*, som aldrig skrivs om.
+ * En ny kopia som säger besökarens adress, för en sida. Bakom webbens vidareskick är värden studions egen, och den nekar
+ * grund/konton. Rutterna har i stället valet annanVard, i miljo.ts. Därför skyddar värdprövningen inte här. Kvar är
+ * sessionen, kakan som bara följer med till webbens adress, och origin och sec-fetch-*, som aldrig skrivs om.
  */
 export function publikaHuvuden(huvuden: Headers, publik: string): Headers {
   const { host, protocol } = new URL(publik);

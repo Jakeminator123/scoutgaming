@@ -10,7 +10,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, om den ritar i 3D och om den visar scenernas bilder ur det publika lagret |
 | `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
-| `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
+| `varden.ts` | Webbens adress. `publikaHuvuden` sätter den som värd för sidorna i `sida.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver. En sida med `bilder` får bara hämta bilder från `FILVARD`. En rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
@@ -594,7 +594,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 *Något gick fel* har också *Logga ut*. Den som bara har vyn *Utvecklare* skickas hit av både inloggningen och rollvalet, och hittar annars ingen utloggning när studion är trasig.
 
-**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför skriver `publikaHuvuden` om värd och protokoll före prövningen. Värdprövningen skyddar alltså inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. En sida får värden i `sida.ts`. En rutt får den i proxyn, bara för `/api/`, eftersom `skyddad()` prövar begäran direkt. I molnet är rutternas värd inte provad än: gör det innan de används där.
+**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför prövas värden inte här. En sida skriver om värd och protokoll med `publikaHuvuden` i `sida.ts`. Appen i `miljo.ts` har valet `annanVard`, så en rutt hoppar över begärans egen adress, `host` och `x-forwarded-*`: plattformen sätter dem, och i molnet räcker det inte att proxyn skriver om huvudena. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. Bygg aldrig en adress ur begäran i en rutt, för den är studions. Webbens adress ger `publikAdress()`.
 
 ## Inställningar
 

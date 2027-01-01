@@ -311,6 +311,43 @@ test('en docka utan person går hela vägen med stängd grind, och slaget person
   assert.deepEqual(await sparat(), fore);
 });
 
+// Molnet ---------------------------------------------------------------------------------------------------------
+
+test('när begäran bär studions egen värd, som bakom webben i molnet, svarar rutten ändå rätt konto och nekar resten', async () => {
+  const STUDIONS = 'https://studion-hos-varden.example';
+  const vard = (adress: string) => ({ host: new URL(adress).host, 'x-forwarded-host': new URL(adress).host, 'x-forwarded-proto': new URL(adress).protocol.slice(0, -1) });
+  const fore = await sparat();
+  const nekade: [string, Vem | null, Utfall, { huvuden?: Record<string, string | null>; sok?: string }][] = [
+    ['utloggad', null, [401, 'ej_inloggad'], {}],
+    ['bolagets kaka', 'a1', [401, 'ej_inloggad'], {}],
+    ['utan vyn', 'chef', NEKAD, {}],
+    ['en annan sajts origin', 'scout', NEKAD, { huvuden: { origin: 'https://annan.example' } }],
+    ['studions egen värd som origin', 'scout', NEKAD, { huvuden: { origin: STUDIONS } }],
+    ['utan origin', 'scout', NEKAD, { huvuden: { origin: null } }],
+    ['cross-site', 'scout', NEKAD, { huvuden: { 'sec-fetch-site': 'cross-site' } }],
+    ['same-site', 'scout', NEKAD, { huvuden: { 'sec-fetch-site': 'same-site' } }],
+    ['next-action', 'scout', NEKAD, { huvuden: { 'next-action': 'prov' } }],
+    ['en okänd fråga', 'scout', [400, 'felformad'], { sok: '?annat=1' }],
+  ];
+  // Adressen och huvudena var för sig: det går inte att veta vilket av dem som värden bygger ur sin egen.
+  for (const [adress, huvudenas] of [[STUDIONS, STUDIONS], [STUDIONS, URSPRUNG], [URSPRUNG, STUDIONS]] as const) {
+    const begarFran = async (vem: Vem | null, { huvuden = {}, sok = '' }: (typeof nekade)[number][3] = {}): Promise<Utfall> => {
+      const alla = { origin: URSPRUNG, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: vem ? await kakaFor(vem) : '', ...vard(huvudenas), ...huvuden };
+      return svarade(await TILLSTAND(new Request(`${adress}/studio/api/filer/tillstand${sok}`, {
+        method: 'POST', body: JSON.stringify(fragan('dockor', null)),
+        headers: Object.entries(alla).filter((rad): rad is [string, string] => rad[1] !== null),
+      }), { params: Promise.resolve({}) }));
+    };
+    const innan = await sparat();
+    for (const [vad, vem, nej, val] of nekade) assert.deepEqual(await begarFran(vem, val), nej, `${vad}: ${adress} ${huvudenas}`);
+    assert.deepEqual(await sparat(), innan);
+    const [status, svaret] = await begarFran('utvecklare');
+    assert.equal(status, 200, `${adress} ${huvudenas}: ${JSON.stringify(svaret)}`);
+    assert.ok((svaret as Tillstand).adress.startsWith(`${URSPRUNG}/`) && !JSON.stringify(svaret).includes('studion-hos-varden'));
+  }
+  assert.notDeepEqual(await sparat(), fore);
+});
+
 // Slutanropet ----------------------------------------------------------------------------------------------------
 
 test('två samtidiga slutanrop ger en fil, och ett till ger samma svar', async () => {
