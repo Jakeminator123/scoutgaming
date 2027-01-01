@@ -11,7 +11,8 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
 | `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. `scenplanen.ts` använder den |
 | `./scenspelaren` | `skapaScenspelare`: dealern i 3D vid bordet, med typerna `Scenlage`, `Scenyta` och `Scenspelarval`. För proven utanför mappen. Sidan använder `Spelbord` |
-| `./utseendeval` | Spelarens val av bakgrund och bord. Sidan gör en `Utseendelista` på servern och skickar den som `utseende` till `Spelbord` |
+| `./utseendeval` | Spelarens val av bakgrund och bord. Sidan gör en `Utseendelista` på servern och skickar den i `Scenpaket` |
+| `./scenpaket` | Typen `Scenpaket`: scenen, filmdealerns klipp och listan för en version av spelet. `Spelbord` får det som `paket`, och `hamtaScen` svarar med ett nytt |
 | `./kommandon` | `skapaKommandoklient`, för `prov/hand` som kör den mot den riktiga spelservern. Sidan använder `oppnaBordet` |
 
 `genvagar.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
@@ -27,8 +28,10 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `Spelbord.tsx` | Öppnar bordet när sidan visas och stänger det när den lämnas. Ritar saldot, *Till lobbyn*, raden med läget, vägen ut och bordet |
 | `PlattBord.tsx`, `Kortbild.tsx` | Rutorna, summorna, insatsen och utfallet. Utan scen också filten och korten |
 | `Dealerbild.tsx` | Ritytan med dealern, och den enda inläsningen av 3D-koden |
-| `scenspelaren.ts` | Hämtar dealerns filer, låter henne dela ut i takt med planen, och stänger scenen när något går sönder |
+| `scenspelaren.ts` | Hämtar dealerns filer, låter henne dela ut i takt med planen, och stänger scenen när något går sönder. Samma för en docka och en dealer på film |
 | `scenplanen.ts` | Korten som ska ligga i scenen vid en tid, dealerns led och rutan för nu. Ren kod |
+| `filmplanen.ts` | Filmklippen som rader för valet, kortspåret till ett klipp, och filmens led från och med nu. Ren kod |
+| `scenbytet.ts` | När den nya scenen hämtas och visas efter en ny version av spelet. Ren kod |
 | `Konsol.tsx`, `fokus.ts` | Knapparna under bordet, vart fokus går när en knapp försvinner, när en dialog stängs (`dialogEfter`), och spärren mot ett dubbeltryck |
 | `Mer.tsx` | *Fler val* och *Mer* med sina dialoger, pausfrågan och raden med marker |
 | `Utseende.tsx` | Raderna *Bakgrund* och *Bord* sist i *Mer* |
@@ -117,23 +120,29 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - **Den stora handen** är min hand i tur. Den visas på telefon, och på dator medan dealern syns. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist. Den byts i samma stund som en hands sista kort syns, så raden med delade händer visar varje hands valörer och summa.
 - **Fokus hamnar aldrig på sidan.** En ruta slutar vara en knapp när platsen är tagen mitt i en runda, när insatserna stänger och utan kontakt. Hade den fokus tar konsolen över det (`rutfokus` i `Spelbord.tsx`), och det går vidare till nästa knapp som kommer.
 - **Skärmläsaren får höra summorna** i ett eget område, mina händer och dealerns: när ett kort har ändrat en av dem, och när min tur öppnar. `lasUpp` tar dem ur bilden, så de sägs aldrig före kortet. Raden säger resten. Den som bara tittar hör inget. Delade händer har var sitt namn: *Hand 1 har 12. Hand 2 har 18*, och *Ruta 4, hand 1* när jag har flera rutor.
-- **Med en scen** ligger ritytan bakom rutorna. Är `scen` null, saknar den docka eller saknas bordets fil är bordet platt, och då hämtas ingenting.
+- **Med en scen** ligger ritytan bakom rutorna. Saknas scenen, bordets fil, eller både docka och filmklipp är bordet platt, och då hämtas ingenting (`garAttRita`).
 
 ## Dealern vid bordet
 
-- **Bordet väntar aldrig på dealern.** Det platta bordet syns från början, och scenen öppnas först när bordet är öppnat. Läget är `hamtar`, `dealer` eller `platt`, och `platt` gäller resten av besöket. Dit leder ett fel i 3D-koden, en fil för bordet eller dealern som saknas eller är trasig, tappad grafik, 30 sekunder utan bild, eller att ingen vila går att läsa: utan vila syns hon inte.
+- **Bordet väntar aldrig på dealern.** Det platta bordet syns från början, och scenen öppnas först när bordet är öppnat. Läget är `hamtar`, `dealer` eller `platt`, och `platt` gäller tills bolaget byter scen. Dit leder ett fel i 3D-koden, en fil för bordet eller dealern som saknas eller är trasig, tappad grafik, 30 sekunder utan bild, eller att dockan inte har någon vila som går att läsa: utan den syns hon inte.
 - **Inget når tillbaka.** `scenspelaren.ts` läser `Bordet.scenen`, kastar aldrig och ropar bara `vidLage`, när läget eller korten i scenen har ändrats. Summor, utfall och knappar är samma HTML i alla lägen.
 - **Korten ligger i tid.** Allt drivs av timrar på serverns tid, aldrig av bildens egen takt. Vid varje korts tid ställs hon på rutan för nu om hon är mer än 10 rutor efter. I en dold flik och med mindre rörelse läggs korten direkt.
 - **Ett kort landar när bordets summa ändras.** Bara filen vet när handen släpper kortet, så `dockleden` räknar ledens början baklänges från det. Aldrig senare. Tidigare bara när hon inte hinner: ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före summan. Vid planens slut ligger alla kort, men handen får gå klart tillbaka.
 - **Rörelser som byter ett kort väljs inte:** `vand-kort`, `titta` och `dela` (`BYTER_KORT` i `scenplanen.ts`). Filen säger inte när kortet byts, och då hade det varit borta hela rörelsen. Kortet ligger kvar och byts på sin tid, utan hennes hand. Ta bort undantaget när filen bär rutan.
 - **En rörelse som saknas fäller inget.** Kortet glider dit utan henne. En plan väntar högst 1,5 sekunder på filer som är på väg, och aldrig förbi sitt första kort. Valet görs ur scenens alla rader, aldrig ur dem som har kommit fram.
 - **Vilan spelas utan `bord`.** Med det hade ett kort som just lades kunnat försvinna. Medan hon spelar en plan äger dockan korten: kör aldrig `lagg` då.
+- **På film** lägger klockan korten på exakt samma tider som bordet, och filmen visar bara handen. `filmleden` börjar varje klipp så att släpprutan infaller när kortet ska synas. Saknas klippet, är det trasigt eller hinner det inte läggs kortet utan hand på sin tid, aldrig före.
+  - Film och kortspår hämtas med samma gränser som dockans rörelser och spelas ur minnet, med högst 24 filmer kvar. En plan väntar på sina filmer tills det är 3 sekunder kvar till första kortet.
+  - Första bilden är vilan om hon har en, annars början på det första klipp som går att läsa. Sedan står hon på den sista bilden mellan planerna: ingen vila rör sig.
+  - Kommer någon mitt i en giv, eller visas fliken igen, ligger korten vars tid har gått, och nästa hela klipp spelas. Medan fliken är dold ställs klippet som gick på sin sista bild, så att hon inte står mitt i en rörelse när den visas.
 - **3D-koden läses som typ överallt**, utom i `Dealerbild.tsx` som har den enda `import()`. `prov/lat-inlasning.test.ts` fäller allt annat.
 - **Korten går alltid att läsa.** I scenen är de små, och dealerns händer kan täcka hennes egna. Därför ligger dealerns kort och summa också i scenens övre vänstra hörn, och på dator den stora handen i det högra.
 - **Skärmläsaren har alltid bordets kort.** Rutornas göms bara för ögat, och bara i läget `dealer`. På dator följer rutorna scenens ringar, och summorna ligger på kortens bortre kant (`summalagen` i `matt.ts`): två som hade mötts flyttas isär, mot dealern. I rutan som den stora handen visar syns bara den handens summa, och de andra händernas står i raden vid den.
 - På telefon har scenen en ruta med fast höjd där dealerns kort annars ligger. Höjden beror på om bordet har en scen, aldrig på läget, så konsolen ligger still.
 - När scenen kommer eller faller flyttar sig rutorna. Då tar de inget pektryck i 400 ms. Knapparna under bordet ligger still och tar emot direkt (`bordetTarEmot` i `fokus.ts`).
-- `hamtaScen` anropas inte än: scenen från öppningen gäller hela besöket. `bakgrund` och `bord` är egna värden till `Dealerbild`, så att de går att byta medan scenen syns.
+- **En ny scen** hämtas med `hamtaScen` när lägets `configVersion` är högre än paketets, en fråga åt gången och högst 10 sekunder. Den visas bara när insatserna är öppna, aldrig mitt i en runda. Ett nej, ett fel eller ett sent svar behåller den förra, och nästa fönster frågar igen. Är scenen och klippen lika startar bilden inte om.
+  - Öppnas sidan mitt i en runda efter bolagets byte har den redan den nya scenen. Då är bordet platt medan rundans egen hämtas, och den visas genast. Går den inte att få inom 10 sekunder visas den nya.
+- `bakgrund` och `bord` är egna värden till `Dealerbild`, så att de går att byta medan scenen syns.
 
 ## Bakgrund och bord
 

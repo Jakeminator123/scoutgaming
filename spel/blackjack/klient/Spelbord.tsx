@@ -1,39 +1,42 @@
 'use client';
 
-import type { Spelscen } from '@scout/innehall-scener/format';
 import type { Platspunkt } from '@scout/visning-scen3d';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
-import { type MouseEvent, type ReactElement, useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { type MouseEvent, type ReactElement, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Scenkalla } from './bordslage.ts';
 import { Dealerbild, garAttRita, type Scenbild } from './Dealerbild.tsx';
 import { bordetTarEmot } from './fokus.ts';
 import { Konsol } from './Konsol.tsx';
 import { PlattBord } from './PlattBord.tsx';
+import { skapaScenbyte } from './scenbytet.ts';
+import type { Scenpaket } from './scenpaket.ts';
 import { kvarTryck, lasUpp, sekunderKvar, skarmen, TYST } from './skarm.ts';
 import { TEXTER } from './texter.ts';
 import type { Tryck } from './tryck.ts';
 import { type Bordet, oppnaBordet } from './uppstart.ts';
-import { attValja, FORVALET, skapaUtseendeval, type Utseendelista, valtUtseende, visasNu } from './utseendeval.ts';
+import { attValja, FORVALET, skapaUtseendeval, valtUtseende, visasNu } from './utseendeval.ts';
 
 export type Spelbordsval = {
   bordId: string;
   spelareId: string;
   sprak: 'sv' | 'en';
-  /** null: platt bord. Scenen från öppningen gäller hela besöket. */
-  scen: Spelscen | null;
-  /** Vid en ny version av spelet, från nästa runda. null: scenen från öppningen behålls. Den gäller alltid än, så ingen anropar den. */
-  hamtaScen(configVersion: number): Promise<Spelscen | null>;
-  /** Bakgrunderna och borden som spelaren får välja mellan. Saknas den, eller är den null, finns inget menyval. */
-  utseende?: Utseendelista | null;
+  /** Scenen, klippen och det som går att välja, i versionen som gällde när sidan öppnades. */
+  paket: Scenpaket;
+  /**
+   * Paketet för en annan version av spelet: en ny, som visas från nästa insatsfönster, eller rundans egen när sidan öppnades mitt i
+   * den med en nyare. null: det förra behålls, och nästa fönster frågar igen.
+   */
+  hamtaScen(configVersion: number, avbryt: AbortSignal): Promise<Scenpaket | null>;
   vagar: { loggaIn: string; lobby: string; historik: string };
 };
 
 /** Resultatets färg på raden. Orden säger samma sak. */
 const RADFARG = { vinst: 'text-godkant', lika: 'text-skrift', forlust: 'text-skrift' } as const;
+const UTAN_SCEN: Scenbild = { lage: 'platt', kort: [] };
 
-export function Spelbord({ bordId, spelareId, sprak, scen, vagar, utseende }: Spelbordsval): ReactElement {
+export function Spelbord({ bordId, spelareId, sprak, paket, hamtaScen, vagar }: Spelbordsval): ReactElement {
   const bord = useRef<Bordet>(null);
   const sektion = useRef<HTMLElement>(null);
   const rutfokus = useRef(false);
@@ -41,15 +44,20 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar, utseende }: Sp
   const noteraByte = useCallback(() => { dialogbyte.current = performance.now(); }, []);
   const [tryck, setTryck] = useState(0);
   const [sagt, setSagt] = useState(TYST);
-  const [oppnad] = useState(garAttRita(scen) ? scen : null);
-  /** Listan från öppningen gäller hela besöket, som scenen. */
-  const [utbud] = useState(oppnad && attValja(utseende));
+  /** Paketet från öppningen gäller tills servern har en ny version av spelet. */
+  const [gallande, setGallande] = useState(paket);
+  const senaste = useRef(gallande);
+  /** Sidan öppnades mitt i en runda med en annan scen, och den hämtas. */
+  const [haller, setHaller] = useState(false);
+  const oppnad = garAttRita(gallande) ? gallande.scen : null;
+  const utbud = oppnad && attValja(gallande.utseende);
   const [utseendeval] = useState(() => skapaUtseendeval(() => window.localStorage));
   // Servern och den första ritningen ger förvalet.
   const sparat = useSyncExternalStore(utseendeval.lyssna, utseendeval.las, () => FORVALET);
   const visas = oppnad && visasNu(oppnad, utbud, sparat);
   const [kalla, setKalla] = useState<Scenkalla | null>(null);
-  const [scenbild, setScenbild] = useState<Scenbild>({ lage: oppnad ? 'hamtar' : 'platt', kort: [] });
+  const [senasteBild, setScenbild] = useState<Scenbild>({ lage: 'hamtar', kort: [] });
+  const scenbild = oppnad ? senasteBild : UTAN_SCEN;
   const [ringar, setRingar] = useState<readonly Platspunkt[]>([]);
   const syntes = useRef(false);
   /** Rutorna flyttar sig när scenen tar över eller faller. Ett tryck på väg ska inte hamna på en annan ruta. Konsolen ligger still. */
@@ -59,6 +67,29 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar, utseende }: Sp
     syntes.current = syns;
     setScenbild(ny);
   }, []);
+  useEffect(() => {
+    if (!kalla) return;
+    const byte = skapaScenbyte({
+      paket: senaste.current, hamta: hamtaScen, hall: setHaller, tid: { satt: (gor, ms) => window.setTimeout(gor, ms), rensa: (id) => window.clearTimeout(id as number) },
+      visa(nytt, omstart) {
+        senaste.current = nytt;
+        setGallande(nytt);
+        // En scen som har fallit får försöka igen när den är en annan.
+        if (omstart) vidBild({ lage: 'hamtar', kort: [] });
+      },
+    });
+    const sag = (): void => {
+      const ram = kalla.las();
+      if (ram) byte.lage(ram.lage);
+    };
+    const slapp = kalla.lyssna(sag);
+    sag();
+    return () => {
+      slapp();
+      byte.stang();
+      setHaller(false);
+    };
+  }, [kalla, hamtaScen, vidBild]);
   // React kör lyssna i en effekt och det den ger tillbaka i städningen. Bordet öppnas alltså aldrig på servern.
   const lyssna = useCallback((ritaOm: () => void) => {
     const nytt = oppnaBordet({
@@ -142,7 +173,7 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar, utseende }: Sp
         konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} utseende={utseendet} /> : null}
         scen={oppnad && visas && {
           syns: scenbild.lage === 'dealer', ringar, filt: visas.bord.filt,
-          bild: kalla && <Dealerbild kalla={kalla} scen={oppnad} {...visas} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
+          bild: kalla && !haller && <Dealerbild kalla={kalla} scen={oppnad} klipp={gallande.klipp} {...visas} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
         }}
       />
     </section>

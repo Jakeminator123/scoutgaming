@@ -2,12 +2,14 @@
 
 import type { Speltyp } from '@scout/grund-publicering/adress';
 import type { Spelbordsval } from '@scout/spel-blackjack-klient/spelbord';
+import { useMemo } from 'react';
 import { SPELKLIENTER } from '../../../../spelklienter.ts';
+import { skapaHamtaScen } from './hamta-scen.ts';
 
-/** Ingen ny scen mitt i besöket än: scenen från öppningen gäller. En funktion kan inte skickas från servern, så den står här. */
-const utanScen: Spelbordsval['hamtaScen'] = async () => null;
-
+/** En funktion kan inte skickas från servern, så hamtaScen skapas här. Den är densamma så länge bordet är det. */
 export function Bordet({ spel, ...val }: Omit<Spelbordsval, 'hamtaScen'> & { spel: Speltyp }) {
   const Klient = SPELKLIENTER[spel];
-  return <Klient {...val} hamtaScen={utanScen} />;
+  const { bordId } = val;
+  const hamtaScen = useMemo(() => skapaHamtaScen(bordId), [bordId]);
+  return <Klient {...val} hamtaScen={hamtaScen} />;
 }

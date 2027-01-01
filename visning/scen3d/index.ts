@@ -241,6 +241,19 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   };
 
   let filmen: Film | null = null;
+  /** Stoppar filmen som går. Bilden ligger kvar tills nästa film har visat sin första, så att dealern inte blinkar mellan två. */
+  let lamnaFilmen = (): void => {};
+  /** Ytan med filmbilden som syns. */
+  let filmbild: ReturnType<typeof skapaFilmyta> | null = null;
+  const slappFilmbilden = (): void => {
+    filmbild?.slapp();
+    filmbild = null;
+  };
+  const stangFilmen = (): void => {
+    lamnaFilmen();
+    slappFilmbilden();
+    grund.rita();
+  };
   const startaFilm = ({ led, huvud, kort, klar: vidSlutet }: Filmval): Film => {
     kravLed(led);
     const filmyta = skapaFilmyta(grund.scen, MATT.kamera);
@@ -259,14 +272,18 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
         return true;
       },
       visa(nr, ledet, ruta) {
-        if (nr !== null) filmyta.visa(nr);
+        if (nr !== null) {
+          filmyta.visa(nr);
+          if (filmbild !== filmyta) slappFilmbilden();
+          filmbild = filmyta;
+        }
         const forst = lagda === null;
         if (forst) {
           visaKort(PROVKORT);
           grund.nySkugga();
           grund.rita();
         }
-        const bild = kort(ledet, ruta);
+        const bild = kort(ledet, ruta, nr !== null);
         const nya = bild !== lagda;
         if (nya) {
           lagda = bild;
@@ -283,30 +300,24 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       nasta = spelare.gar() ? webb.requestAnimationFrame(slinga) : null;
       spelare.tick(nu);
     };
-    const slapp = (): void => {
+    lamnaFilmen = () => {
       if (nasta !== null) webb.cancelAnimationFrame(nasta);
       spelare.stang();
-      filmyta.slapp();
-      grund.rita();
+      if (filmbild !== filmyta) filmyta.slapp();
     };
-    let redo: Promise<void>;
-    try {
-      redo = Promise.resolve(spelare.forbered());
-    } catch (fel) {
-      slapp();
-      throw fel;
-    }
+    const redo = Promise.resolve(spelare.forbered());
     const film: Film = {
       redo,
       spela() {
-        spelare.spela();
+        // Samma klocka som bildernas.
+        spelare.spela(performance.now());
         if (nasta === null && spelare.gar()) nasta = webb.requestAnimationFrame(slinga);
       },
       stall: spelare.stall,
       stang() {
         if (filmen !== film) return;
         filmen = null;
-        slapp();
+        stangFilmen();
       },
     };
     filmen = film;
@@ -350,8 +361,14 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     minne: grund.minne,
     film(filmval) {
       if (stangd || !bordet) throw new Error('Filmen kan inte starta förrän bordet är klart.');
-      filmen?.stang();
-      return startaFilm(filmval);
+      if (filmen) lamnaFilmen();
+      filmen = null;
+      try {
+        return startaFilm(filmval);
+      } catch (fel) {
+        stangFilmen();
+        throw fel;
+      }
     },
     async docka(dockval) {
       if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');

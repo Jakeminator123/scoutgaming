@@ -1,4 +1,4 @@
-// Dealerworkerns miljö. Värdena kommer in som argument, och bara grinden läser processens egen miljö som förval. Här läses
+// Dealerworkerns miljö. Värdena kommer in som argument, och bara grinden och modelltjänsten läser processens egen miljö som förval. Här läses
 // aldrig en fil, och ett fel bär aldrig ett värde.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { provaAdress } from '@scout/grund-databas';
@@ -30,6 +30,16 @@ function liggerI(mapp: string, yttre: string): boolean {
  * i en fil i repot.
  */
 export const personfilerOppna = (miljo: NodeJS.ProcessEnv = process.env): boolean => miljo.PERSONFILER_OPPNA === 'ja';
+
+/** Modelltjänstens adress och nyckel. De ges bara till kopplingen, och skrivs aldrig i ett fel eller en logg. */
+export type Modellatkomst = { readonly adress: string; readonly nyckel: string };
+
+/** Båda värdena, eller null när något saknas. Läses när ett köp ska göras, aldrig i starten: utan dem går allt utom köpen. */
+export function modellatkomst(miljo: NodeJS.ProcessEnv = process.env): Modellatkomst | null {
+  const adress = miljo.DEALERWORKER_MODELLTJANST_ADRESS?.trim();
+  const nyckel = miljo.DEALERWORKER_MODELLTJANST_NYCKEL?.trim();
+  return adress && nyckel ? { adress, nyckel } : null;
+}
 
 export function lasMiljo(miljo: NodeJS.ProcessEnv): { databas: string; mapp: string; filmapp: string } {
   const las = (namn: string): string => {

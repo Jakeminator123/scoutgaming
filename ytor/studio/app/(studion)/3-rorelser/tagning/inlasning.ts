@@ -53,6 +53,9 @@ function lasSvaret(ra: unknown): Tagningssvar | null {
   return typeof ra.tagning === 'string' ? { tagning: ra.tagning } : null;
 }
 
+/** Filmen och bilderna lämnas ut av studions egen rutt, bara till den som är inloggad. */
+export const filadress = (id: string): string => studioadress(`/api/fil/${encodeURIComponent(id)}`);
+
 /** Bara id:n står i adressen, aldrig ett namn. */
 export const tagningsadress = (sok: { dealer?: string; jobb?: string; tagning?: string } = {}): `/${string}` => {
   const fragor = new URLSearchParams(sok);
