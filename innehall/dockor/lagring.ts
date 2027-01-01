@@ -275,28 +275,6 @@ export async function lasDockkalla(
 }
 
 /**
- * Numret som nästa bakning av versionen ska sparas på, under dealerns lås: den högsta bakningen som ingen scen pekar på, annars en
- * ny. En scens bakning är låst och går inte att fylla på. En okänd version ger saknas.
- */
-export async function oppenBakning(tx: Tx, val: { dealerId: string; version: number }): Promise<number> {
-  const { dealerId, version } = val;
-  krav(arId(dealerId) && heltal(version, 1));
-  await taDockansLas(tx, dealerId);
-  const [nummer] = await fraga<{ oppen: number | null; hogst: number | null }>(
-    tx,
-    `SELECT max(k.bake_version) AS hogst, max(k.bake_version) FILTER (WHERE NOT EXISTS (
-      SELECT FROM studio.scene_versions s
-      WHERE s.dealer_id = k.dealer_id AND s.dealer_version = k.dealer_version AND s.bake_version = k.bake_version
-    )) AS oppen
-    FROM studio.dealer_versions v LEFT JOIN studio.motion_bakes k ON k.dealer_id = v.dealer_id AND k.dealer_version = v.version
-    WHERE v.dealer_id = $1 AND v.version = $2 GROUP BY v.version`,
-    [dealerId, version],
-  );
-  if (!nummer) throw new SakertFel('saknas', 404);
-  return nummer.oppen ?? (nummer.hogst ?? 0) + 1;
-}
-
-/**
  * Sparar en hel bakning: alla rörelser som är gjorda för dockans version, i ett steg. Samma innehåll en gång till ger `fanns`,
  * i vilken ordning det än kommer. Annat innehåll på samma nummer ger inaktuell, också en rörelse till: den får ett nytt nummer.
  * Fel form, ingen rörelse och samma rörelse två gånger ger ogiltigt. Det som inte finns ger saknas.
