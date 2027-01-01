@@ -256,13 +256,14 @@ test('utloggad, Scouts konto, bolagets konton och en spelare som har stängts av
 
 // Bordets scen ---------------------------------------------------------------------------------------------------
 
-async function scenen(vem: Person | null, bord: string, version: number): Promise<Svaret> {
-  const svaret = await hamtaScen(new Request(`${URSPRUNG}/api/spelare/scen?${new URLSearchParams({ bord, version: String(version) })}`, {
+async function fragaScenen(vem: Person | null, sok: Record<string, string>): Promise<Svaret> {
+  const svaret = await hamtaScen(new Request(`${URSPRUNG}/api/spelare/scen?${new URLSearchParams(sok)}`, {
     headers: { cookie: await kakaFor(vem) },
   }), { params: Promise.resolve({}) });
   const { begaran: _, ...resten } = (await svaret.json()) as Record<string, unknown>;
   return [svaret.status, resten];
 }
+const scenen = (vem: Person | null, bord: string, version: number): Promise<Svaret> => fragaScenen(vem, { bord, version: String(version) });
 
 test('bordets scen går bara till den som får spela där, och varje nej är samma svar som för ett bord som inte finns', async (t) => {
   // Fixturens filer ligger i det privata lagret, och då är varje bord platt. Här får spelaren se dem.
@@ -294,7 +295,11 @@ test('bordets scen går bara till den som får spela där, och varje nej är sam
     ['en version som inte gäller än', 'a1', BORD.oppet, 3], ['version 0', 'a1', BORD.oppet, 0],
   ];
   for (const [vad, vem, bord, version] of nej) assert.deepEqual(await scenen(vem, bord, version), finnsInte, vad);
+  // En fråga som saknar något är samma svar för varje bord. Den som inte är inloggad får 401 först.
+  const halva: readonly Record<string, string>[] = [{}, { bord: BORD.oppet }, { bord: BORD.bOppet }, { version: '2' }];
+  for (const sok of halva) assert.deepEqual(await fragaScenen('a1', sok), [422, { kod: 'ogiltigt' }], JSON.stringify(sok));
   for (const vem of UTANFOR) {
     for (const bord of [BORD.oppet, randomUUID()]) assert.deepEqual(await scenen(vem, bord, 2), [401, { kod: 'ej_inloggad' }], String(vem));
+    assert.deepEqual(await fragaScenen(vem, {}), [401, { kod: 'ej_inloggad' }], String(vem));
   }
 });

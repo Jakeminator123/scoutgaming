@@ -75,7 +75,7 @@ export type Filmdealer = { /* som förut */
 
 **`GET /api/spelare/scen?bord=<id>&version=<nr>`** är `skyddad()` för `player` och svarar `200` med ett `Scenpaket`.
 - **Prövningen är bordssidans:** `lasBord`, `lasAktuellVersion`, `lasBolag`, spelarens eget konto och `provaSpelartilltrade`. Sist läses `lasSpelversion`.
-- **Samma `404`** för ett okänt bord, ett annat bolags bord, ett pausat eller borttaget spel, ett stängt konto och en version högre än den aktuella. Svaret säger alltså aldrig att bordet finns. Utloggad får `401`.
+- **Samma `404`** för ett okänt bord, ett annat bolags bord, ett pausat eller borttaget spel, ett stängt konto och en version högre än den aktuella. Svaret säger alltså aldrig att bordet finns. Utloggad får `401`. En fråga utan `bord` eller `version` är `422`, innan något bord läses.
 - **Scenen läses sedan för sig.** Ett fel där, också i listan under *Mer*, ger `200` med `null` och aldrig ett fel i svaret: bordet behåller det som det visar och frågar igen i nästa fönster. `scen: null` är ett platt bord.
 
 ## 4. Prov

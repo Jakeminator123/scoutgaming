@@ -358,7 +358,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 
 - Bordet frågar när spelservern säger en annan version av spelet än den som paketet har. Klienten avgör när den nya scenen visas: aldrig mitt i en runda.
 - **Spelaren prövas som på sidan,** i samma funktion, mot spelet som det är nu. Bolaget, spelet och scenen läses ur bordet. Sist läses den version som frågan gäller. En äldre version än den aktuella går bra: den som öppnar sidan mitt i en runda får den nyaste scenen av sidan, och hämtar här den som rundan spelas i.
-- **Varje nej är samma 404:** ett okänt bord, ett annat bolags bord, ett spel som är pausat eller borttaget, ett stängt konto och en version som är högre än den aktuella. Svaret säger alltså aldrig att bordet finns. Utloggad får 401. Ett lagringsfel är 503, aldrig 404.
+- **Varje nej är samma 404:** ett okänt bord, ett annat bolags bord, ett spel som är pausat eller borttaget, ett stängt konto och en version som är högre än den aktuella. Svaret säger alltså aldrig att bordet finns. Utloggad får 401. En fråga utan `bord` eller `version` är 422, innan något bord läses. Ett lagringsfel är 503, aldrig 404.
 - Svaret är 200 med ett `Scenpaket`, eller med `null` när scenen eller listan inte gick att läsa just nu. Nästa insatsfönster frågar igen.
 - `hamta-scen.ts` frågar från webbläsaren och ger `null` vid varje nej, fel och svar för en annan version. Då behåller bordet sin scen.
 

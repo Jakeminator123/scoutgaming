@@ -576,7 +576,7 @@ De långa fallen hos spelaren:
 
 | Fall | Fil | Sekunder |
 |---|---|---:|
-| en hel hand på film vid Filmbordet | `spelaren` | 43,9 * |
+| en hel hand på film vid Filmbordet | `spelaren` | 44,7 * |
 | två spelare och en hel hand | `spelarens-rundor` | 39,9 |
 | en runda som en annan spelare spelar | `spelarens-rundor` | 34,4 |
 | bakgrunden och bordet byts under Mer | `spelaren` | 14,7 |
@@ -585,9 +585,9 @@ De långa fallen hos spelaren:
 | filmens fyra fall i `masken`, som går samtidigt | `masken` | 18,2, 15,1, 9,5 och 4,9 |
 
 - **Mätt i CI:** provsteget i de fem jobben, en gång, i den första körningen efter delningen den 1 januari 2027. Hela jobben tog 49, 143, 85, 124 och 167 sekunder. Fallens tider är de längsta av den körningen och den förra.
-- **Med stjärna:** fallet vid Filmbordet har inte gått i CI än. Det tog 43,9 och 44,7 sekunder på den egna datorn, och det mesta är given, som går på riktig klocka. Talen för `klick-sidan-3` med Filmbordet är den förra mätningen och 44 sekunder till. Slå ihop de två raderna med de riktiga talen efter den första körningen i CI.
+- **Med stjärna:** fallet vid Filmbordet har inte gått i CI än. Det tog 41,4 till 44,7 sekunder i tre körningar på den egna datorn. Det mesta är given, som går på riktig klocka, så fallet blir inte kortare av att delas. Talen för `klick-sidan-3` med Filmbordet är den förra mätningen och 44 sekunder till. Slå ihop de två raderna med de riktiga talen efter den första körningen i CI.
 - **`klick-sidan-5` ligger vid siktet.** Nästa fall i `start.test.ts` ska räknas först, och filen delas som spelarens när den går över.
-- **På den egna datorn,** med mycket annat igång, tog `spelaren` 171 sekunder (162 och 220 med Filmbordet) och `spelarens-rundor` 124, med allt.
+- **På den egna datorn,** med mycket annat igång, tog `spelaren` 171 sekunder (162 till 220 med Filmbordet) och `spelarens-rundor` 124, med allt.
 
 ## Var saker ligger
 
