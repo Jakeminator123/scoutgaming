@@ -1,8 +1,8 @@
 // Hopsättningen av Lägg ut. Det enda stället som når både scenens versioner och bolagens spel.
 //
 // Allt sker i ruttens transaktion, i den här ordningen: bolagens lås, personens och dealerns, scenens rad och versionen, provet,
-// tilldelningen, spelen, Scouts spel och journalen. Kontots lås kommer efter dealerns, så spelen läses inte förrän då. Ett nej
-// från rutten rullar tillbaka allt.
+// spelen som följer med, tilldelningen, Scouts spel och journalen. Kontots lås kommer efter dealerns, så spelen läses inte förrän
+// då. Ett nej från rutten rullar tillbaka allt.
 import { skrivJournal } from '@scout/grund-bolag';
 import { transaktion, type Tx } from '@scout/grund-databas';
 import type { ScoutAktor } from '@scout/grund-konton';
@@ -45,9 +45,9 @@ export async function forkontrollera(
 }
 
 /**
- * Ett tryck på Lägg ut. Samma tryck en gång till ger samma kvitto och skriver inget. Vid en krock och vid brister ska rutten svara
- * nej, så att allt rullas tillbaka. Kvittots bolag är alla som har scenen efteråt: de övrigas lås är inte tagna, så de kommer ur
- * `underlag`.
+ * Ett tryck på Lägg ut. Samma tryck en gång till ger samma kvitto och skriver inget, med undantaget i laggPaSpelen. Vid en krock och
+ * vid brister ska rutten svara nej, så att allt rullas tillbaka. Kvittots bolag är alla som har scenen efter trycket: de övrigas lås är
+ * inte tagna, så de kommer ur `underlag`.
  */
 export async function laggUt(
   tx: Tx, aktor: ScoutAktor, { sceneId, fraga, underlag, nu }: { sceneId: string; fraga: Laggutfraga; underlag: Underlag; nu: Date },

@@ -62,10 +62,12 @@ const versionsnyckel = (requestId: string, gameId: string): string =>
 export type Utlagt = { readonly spel: Spelrad[]; readonly scoutspel: string | null; readonly nytt: boolean; readonly upprepad: boolean };
 
 /**
- * Ger de valda bolagen scenen, låter varje spel som visar den följa med, och öppnar ett spel hos Scout när Scout är valt och
+ * Låter varje spel som visar scenen följa med, ger de valda bolagen den, och öppnar ett spel hos Scout när Scout är valt och
  * saknar ett. Har ett bolag fått ett spel med scenen sedan låsen togs nekar foljScenen med inaktuell.
  *
- * Anropas efter dealerns lås, för här låses kontot. Samma nyckel en gång till ger samma svar och skriver inget.
+ * Anropas efter dealerns lås, för här låses kontot. Samma nyckel en gång till ger samma svar och skriver inget, också när scenen
+ * har återkallats eller Scouts spel tagits bort sedan dess. Nyckeln står bara på spelens versioner: gav trycket bara bolag scenen
+ * prövas det som nytt, och ett bolag som har blivit av med den får den igen.
  */
 export async function laggPaSpelen(tx: Tx, aktor: ScoutAktor, val: {
   scenprov: Scenprov; namn: string; valda: readonly Bolag[]; nyckel: string;
@@ -73,12 +75,15 @@ export async function laggPaSpelen(tx: Tx, aktor: ScoutAktor, val: {
   const { scenprov, namn, valda, nyckel: requestId } = val;
   const { sceneId } = scenprov;
   const spelen = await lasSpelMedScen(tx, aktor, sceneId);
+  // Först, för här syns det om trycket redan har gått igenom. Då är tilldelningen och Scouts spel också gjorda.
+  const { foljda, upprepad } = await foljScenen(tx, aktor, { sceneId, scenprov, bordsformer: await lasFormerna(tx, spelen), requestId });
+  const attGora = upprepad ? [] : valda;
+
   const operatorIds: string[] = [];
-  for (const { id } of valda) if (!(await harScenen(tx, aktor, id, sceneId))) operatorIds.push(id);
+  for (const { id } of attGora) if (!(await harScenen(tx, aktor, id, sceneId))) operatorIds.push(id);
   if (operatorIds.length > 0) await tilldelaScen(tx, aktor, { operatorIds, sceneId, requestId });
 
-  const { foljda, upprepad } = await foljScenen(tx, aktor, { sceneId, scenprov, bordsformer: await lasFormerna(tx, spelen), requestId });
-  const scout = valda.find(({ hus }) => hus);
+  const scout = attGora.find(({ hus }) => hus);
   const nyttSpel = scout && !spelen.some(({ bolag }) => bolag.id === scout.id) ? await oppnaScoutspelet(tx, aktor, { scout, namn, scenprov, requestId }) : null;
 
   const bolagen = await lasBolag(tx, foljda.map(({ spel }) => spel.operatorId));
