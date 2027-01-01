@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
-import { lasFiler } from '../filer.ts';
+import { lasFiler, lasSparen } from '../filer.ts';
 import { byggUtbud } from '../utbud.ts';
 
 const STUDION = join(import.meta.dirname, '..');
@@ -37,7 +37,7 @@ test('källa, licens, filnamn och avtryck når aldrig webbläsaren', () => {
   const mappar = ['app', 'delar'].flatMap((mapp) => readdirSync(join(STUDION, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => join(mapp, fil)));
   const laser = [...mappar.filter((fil) => /\.tsx?$/.test(fil) && !/[\\/]prov[\\/]/.test(fil)), 'valen.ts']
     .filter((fil) => /^import (?!type )[^;]*(?:\/utbud\.ts|bakgrunder\/rummen)'/m.test(readFileSync(join(STUDION, fil), 'utf8')));
-  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx', 'app/page.tsx', 'scener/page.tsx']);
+  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx', '5-lagg-ut/page.tsx', 'app/page.tsx', 'scener/page.tsx']);
 });
 
 test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummens och dockans början bara på den egna adressen. Filmerna har båda', () => {
@@ -63,4 +63,9 @@ test('utan lagrets värd hämtas filerna bara från den egna adressen, och en to
   for (const varde of ['', '/', '//ond.exempel.invalid/a', '/\\ond.exempel.invalid', 'https://ond.exempel.invalid/a', 'bord.glb', '/a b', '/a?b', '/a#b', '/a\n']) {
     assert.deepEqual(lasFiler({ BORDSFIL: varde, RUMSBILDER: varde, DOCKFILER: varde, FILMFILER: varde }), inga, JSON.stringify(varde));
   }
+});
+
+test('bara rörelserna i inställningen har ett spår, och utan den har ingen det', () => {
+  assert.deepEqual(lasSparen({ DOCKSPAR: 'vila.A1-A1 ge-kort.p2.h1.k3.A2.3-A2.3' }), ['vila.A1-A1', 'ge-kort.p2.h1.k3.A2.3-A2.3']);
+  for (const miljo of [{}, { DOCKSPAR: '' }, { DOCKSPAR: ' ../hemligt /rot https://ond.exempel.invalid/a ' }]) assert.deepEqual(lasSparen(miljo), [], JSON.stringify(miljo));
 });

@@ -74,17 +74,17 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
   '5-lagg-ut': {
     namn: 'Lägg ut',
-    ingress: 'Här ska den färdiga scenen ut till bolagen.',
+    ingress: 'Välj vilka bolag som ska få scenen. Innan du trycker ser du vilka spel som byter.',
     delar: [
       { namn: 'Scout', rad: 'Är förvalt. Spelet öppnas direkt.' },
       { namn: 'Andra bolag', rad: 'De får scenens dealer, bakgrund och bord bland sina val.' },
-      { namn: 'Ifyllt åt dig', rad: 'Spelets namn, språk och gräns för insatsen.' },
+      { namn: 'Spelen som redan visar scenen', rad: 'De byter vid nästa runda. Bolagets egna val är kvar.' },
     ],
     gor: 'Du väljer ett eller flera bolag och trycker en gång.',
     lamnar: 'Scenen från steg 4.',
     ut: 'Ett spel hos Scout, och fler val för de andra bolagen.',
     knapp: 'Lägg ut',
-    byggs: 'Kommer senare i bygget: att lägga ut till bolagen (etapp 6).',
+    byggs: 'Kommer senare i bygget: en riktig bild av scenen (etapp 6).',
   },
 };
 
@@ -95,6 +95,10 @@ const avdelningar: Readonly<Record<Avdelning, { namn: string; rad: string }>> = 
 };
 
 const lista = new Intl.ListFormat('sv-SE', { type: 'conjunction' });
+const DATUM = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeZone: 'Europe/Stockholm' });
+const DAG = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Europe/Stockholm' });
+/** Dagens nummer i Sverige. Räknat på dagen och inte på timmar, så att ett dygn med 23 eller 25 timmar inte flyttar den. */
+const dagnummer = (tid: Date): number => Date.parse(DAG.format(tid)) / 86_400_000;
 
 export const studio = {
   titel: 'Studion',
@@ -105,11 +109,16 @@ export const studio = {
   /** Stegen i en avdelning: Steg 1 och 2: Input och Docka. */
   stegen: (stegen: readonly { id: Stegid; nr: number }[]): string =>
     `Steg ${stegen[0]!.nr} ${stegen.length > 2 ? 'till' : 'och'} ${stegen.at(-1)!.nr}: ${lista.format(stegen.map(({ id }) => steg[id].namn))}`,
-  /** Scenerna står i den ordning de skapades. Databasen vet inte när de sparades, så orden får aldrig lova det. */
+  /** Scenerna står i dörrens ordning, den senast sparade först. Alla hos Scout delar dem, så orden säger inte vem som sparade. */
   senaste: {
-    rubrik: 'Nyaste scenerna',
-    rad: 'De som du skapade sist. En äldre scen som du har ändrat finns i Dina scener.',
+    rubrik: 'Senaste arbetet',
+    rad: 'Scenerna som sparades senast.',
     tomt: 'Inga scener att visa. När du sparar en i Grå studio står den här.',
+    /** I dag, i går eller datumet, efter svensk tid. Går databasens klocka före är det ändå i dag. */
+    sparad: (tid: Date, nu: Date): string => {
+      const dagar = dagnummer(nu) - dagnummer(tid);
+      return `Sparad ${dagar <= 0 ? 'i dag' : dagar === 1 ? 'i går' : `den ${DATUM.format(tid)}`}.`;
+    },
     fortsatt: 'Fortsätt',
     alla: 'Visa alla i Dina scener',
   },

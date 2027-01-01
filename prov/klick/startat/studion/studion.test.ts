@@ -11,10 +11,12 @@ import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from 
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
+import { provaJustera } from './justera.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
+import { provaStrecken, utanNekadRadering } from './strecken.ts';
 import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
@@ -201,6 +203,15 @@ test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämta
   await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
 });
 
+test('steg 3: Justera med bara tangentbordet: handen flyttas, talet säger vad som blev, Ångra och Klar, och inget sparas', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaJustera(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
 test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {
   await laggInFilmdealern(igang);
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -220,6 +231,16 @@ test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en
   const vag = await provaTagningen(sida, adress, pool, scout.namn);
   await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
   assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och tagningen raderas först när inget klipp använder den', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaStrecken(sida, adress, pool, scout.namn, () => riktiga(fel));
+  assert.deepEqual(utanNekadRadering(riktiga(fel)), []);
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

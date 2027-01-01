@@ -20,7 +20,8 @@ import { koa } from '@scout/grund-jobb';
 import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
-import type { Snitt, Tagningsuppgift } from '@scout/innehall-filmklipp/tagning';
+import { ledkanter } from '@scout/innehall-filmklipp/strecken';
+import type { Snitt, Snittled, Tagningsuppgift } from '@scout/innehall-filmklipp/tagning';
 import { borjaRadera, lamnaSamtycke, lasPersoner, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
 import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
@@ -92,6 +93,8 @@ const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/r
 const { POST: AVBRYT } = await studionsFil<{ POST: Rutt }>('app/api/jobb/[id]/avbryt/route.ts');
 const { POST: PROVRUNDA } = await studionsFil<{ POST: Rutt }>('app/api/provrunda/route.ts');
 const { POST: TAGNINGAR } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/route.ts');
+const { PUT: SNITTET } = await studionsFil<{ PUT: Rutt }>('app/api/tagningar/[id]/snitt/route.ts');
+const { POST: TAGNINGEN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/[id]/radera/route.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -123,11 +126,12 @@ const kakaFor = (vem: Vem): Promise<string> => {
   kakor.set(vem, inne);
   return inne;
 };
+const SKRIVER: ReadonlySet<string> = new Set(['POST', 'PUT']);
 const anropa = async (rutt: Rutt, metod: string, vag: string, delar: Record<string, string>, vem: Vem | null, kropp?: unknown): Promise<Response> =>
   rutt(new Request(`${URSPRUNG}/api/${vag}`, {
     method: metod,
-    headers: { cookie: vem ? await kakaFor(vem) : '', ...(metod === 'POST' && { origin: URSPRUNG, 'content-type': 'application/json' }) },
-    ...(metod === 'POST' && { body: JSON.stringify(kropp) }),
+    headers: { cookie: vem ? await kakaFor(vem) : '', ...(SKRIVER.has(metod) && { origin: URSPRUNG, 'content-type': 'application/json' }) },
+    ...(SKRIVER.has(metod) && { body: JSON.stringify(kropp) }),
   }), { params: Promise.resolve(delar) });
 
 type Fil = { id: string; sha256: string; bytes: number; typ: string };
@@ -179,7 +183,7 @@ async function uppladdad(slag: Slag, person: string | null): Promise<Tillstand &
 
 // Det som är sparat, och personerna ------------------------------------------------------------------------------
 
-const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers', 'studio.film_takes'];
+const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers', 'studio.film_takes', 'studio.film_take_cuts'];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna och raderingen skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -422,7 +426,7 @@ const TEXTEN = { textversion: SAMTYCKESTEXT.version };
 const provperson = () => ({ id: randomUUID(), namn: `Provperson ${++antal}` });
 const laggTill = (vem: Vem | null, kropp: object): Promise<Response> => anropa(PERSONER, 'POST', 'personer', {}, vem, kropp);
 const sagJa = (vem: Vem | null, id: string, kropp: object = TEXTEN): Promise<Response> => anropa(SAMTYCKET, 'POST', `personer/${id}/samtycke`, { id }, vem, kropp);
-const journalen = async (id: string, slag: 'person' | 'dealer' = 'person'): Promise<unknown[]> => (await admin.query(
+const journalen = async (id: string, slag: 'person' | 'dealer' | 'take' = 'person'): Promise<unknown[]> => (await admin.query(
   "SELECT action, operator_id AS bolag, actor_id AS vem, detail - 'av' AS detalj FROM identity.journal WHERE subject_kind = $2 AND subject_id = $1 ORDER BY id", [id, slag])).rows;
 const OGILTIGT: Utfall = [422, 'ogiltigt'];
 
@@ -849,8 +853,8 @@ const UPPGIFT: Tagningsuppgift = {
   kort: 'syns', gront: { form: 1, kolumner: 1, rader: 1, farger: [0, 177, 64] },
 };
 /** Det som jobbet sparar när filmen är läst, utan jobbet. */
-const sparad = (dealerId: string, original: string): Promise<string> => transaktion(arbetarens, async (tx) =>
-  (await sparaTagning(tx, { dealerId, bestallningId: null, original, bearbetad: null, uppgift: UPPGIFT, av: KONTON.scout })).id);
+const sparad = (dealerId: string, original: string, uppgift = UPPGIFT): Promise<string> => transaktion(arbetarens, async (tx) =>
+  (await sparaTagning(tx, { dealerId, bestallningId: null, original, bearbetad: null, uppgift, av: KONTON.scout })).id);
 const gorKlart = (id: string) => admin.query("UPDATE studio.jobs SET status = 'succeeded', finished_at = now() WHERE id = $1", [id]);
 
 test('bara Scouts utvecklare låter läsa en film, och ett nej säger aldrig om dealern eller filmen finns', async () => {
@@ -1048,11 +1052,238 @@ test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rör
   assert.deepEqual(klar.oppnad, {
     ...rad, film: fil, stillbilder: bilder,
     snitt: [{ forsta: 0, sista: 40, handling: 'peka', plats: 3, hand: null, kort: null, riktning: null, fran: 'PROV', till: 'PROV' }],
+    version: 1, kanter: ledkanter(snitt), klipp: [],
   });
   assert.ok(!JSON.stringify(klar).includes(hemligt));
-  assert.deepEqual((await sidan({ dealer, tagning: fore })).oppnad, { ...klar.tagningar[1], film: tidigare, stillbilder: [], snitt: null });
+  assert.deepEqual((await sidan({ dealer, tagning: fore })).oppnad, {
+    ...klar.tagningar[1], film: tidigare, stillbilder: [], snitt: null, version: 0, kanter: null, klipp: [],
+  });
 
   await admin.query('UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1', [fore, KONTON.scout]);
   const efter = await sidan({ dealer, tagning: fore });
   assert.deepEqual([efter.oppnad, efter.tagningar.map(({ id }) => id)], ['saknas', [tagning]]);
+});
+
+// Strecken och raderingen av en tagning --------------------------------------------------------------------------
+
+const prov = { namn: 'PROV', version: 'v1' };
+const ledet = (forsta: number, sista: number): Snittled => ({
+  handling: 'peka', plats: 3, hand: null, kort: null, riktning: null, forsta, sista, fran: prov, till: prov,
+  rorelse: { avtryck: 'ab'.repeat(32), forsta: 0, sista: 40 }, knutar: [{ filmruta: forsta, rorelseruta: 0 }, { filmruta: sista, rorelseruta: 40 }],
+});
+/** Två led som delar ruta 40, så strecken står på 0, 40 och 89. */
+const TVA_LED: Snitt = { form: 1, led: [ledet(0, 40), ledet(40, 89)] };
+
+/** En läst tagning med två led i snittet, hos en ny dealer om ingen anges. */
+async function kapad(person: string | null = null, dealerId?: string): Promise<{ id: string; dealer: string; film: string }> {
+  const [dealer, film] = [dealerId ?? await nyFilmdealer(person), await registrera('filmklipp', person)];
+  const id = await sparad(dealer, film);
+  await transaktion(arbetarens, (tx) => sparaSnitt(tx, { tagningId: id, version: 1, snitt: TVA_LED, av: KONTON.scout }));
+  return { id, dealer, film };
+}
+const flytta = (vem: Vem | null, id: string, kropp: unknown): Promise<Response> => anropa(SNITTET, 'PUT', `tagningar/${id}/snitt`, { id }, vem, kropp);
+const taBort = (vem: Vem | null, id: string, kropp: unknown): Promise<Response> => anropa(TAGNINGEN_BORT, 'POST', `tagningar/${id}/radera`, { id }, vem, kropp);
+const TILL_45 = { sedd: 1, strecken: [0, 45, 89] };
+/** Varje sparad version: dess nummer, kontot, och rutorna i leden. */
+const versionerna = async (id: string): Promise<unknown[]> => (await admin.query<{ version: number; av: string; cuts: Snitt }>(
+  'SELECT version, created_by AS av, cuts FROM studio.film_take_cuts WHERE take_id = $1 ORDER BY version', [id])).rows
+  .map(({ version, av, cuts }) => [version, av, ...cuts.led.map(({ forsta, sista }) => [forsta, sista])]);
+const V1 = [1, KONTON.scout, [0, 40], [40, 89]];
+const JA: Utfall = [200, { borttagen: true }];
+const version = (nr: number): Utfall => [200, { version: nr }];
+
+test('bara Scouts utvecklare flyttar streck och raderar en tagning, och ett nej säger aldrig om tagningen finns', async () => {
+  const { id, dealer } = await kapad();
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const fore = await sparat();
+  for (const [vem, nej] of fall) {
+    for (const [rutt, kropp] of [[flytta, { dealer, ...TILL_45 }], [taBort, { dealer }]] as const) {
+      const svaret = await rutt(vem, id, kropp);
+      assert.deepEqual(await svarade(svaret.clone()), nej, `${vem}`);
+      const nejet = await heltSvar(svaret);
+      for (const [annat, hos] of [[randomUUID(), kropp], ['x', kropp], [id, { ...kropp, dealer: randomUUID() }], [id, {}]] as const) {
+        assert.deepEqual(await heltSvar(await rutt(vem, annat, hos)), nejet, `${vem}`);
+      }
+    }
+  }
+  assert.deepEqual(await sparat(), fore);
+  // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
+  assert.deepEqual(await svarade(await flytta('utvecklare', id, { dealer, ...TILL_45 })), version(2));
+  assert.deepEqual(await svarade(await taBort('utvecklare', id, { dealer })), JA);
+});
+
+test('en annan dealers tagning svarar exakt som en okänd, både när strecken flyttas och när den raderas', async () => {
+  const [egen, grannens, pensionerad, bort] = [await kapad(), await kapad(), await kapad(), await kapad()];
+  await admin.query("UPDATE studio.dealers SET status = 'retired' WHERE id = $1", [pensionerad.dealer]);
+  assert.deepEqual(await svarade(await taBort('scout', bort.id, { dealer: bort.dealer })), JA);
+  const fore = await sparat();
+  const okant = await heltSvar(await flytta('scout', randomUUID(), { dealer: egen.dealer, ...TILL_45 }));
+  assert.equal(okant.status, 404);
+  const fall: [string, string, string][] = [
+    ['grannens tagning', grannens.id, egen.dealer], ['min tagning hos grannen', egen.id, grannens.dealer], ['en okänd dealer', egen.id, randomUUID()],
+    ['fel form', 'x', egen.dealer], ['stora bokstäver', egen.id.toUpperCase().replace(/^./, 'A'), egen.dealer],
+  ];
+  for (const [vad, id, dealer] of fall) {
+    assert.deepEqual(await heltSvar(await flytta('scout', id, { dealer, ...TILL_45 })), okant, vad);
+    assert.deepEqual(await heltSvar(await taBort('scout', id, { dealer })), okant, `${vad}, radera`);
+  }
+  for (const [vad, { id, dealer }] of [['en dealer ur bruk', pensionerad], ['en borttagen tagning', bort]] as const) {
+    assert.deepEqual(await heltSvar(await flytta('scout', id, { dealer, ...TILL_45 })), okant, vad);
+  }
+  assert.deepEqual(await sparat(), fore);
+  // Att ta bort går också när dealern är tagen ur bruk.
+  assert.deepEqual(await svarade(await taBort('scout', pensionerad.id, { dealer: pensionerad.dealer })), JA);
+});
+
+test('en trasig fråga och streck som inte ryms ändrar inget', async () => {
+  const { id, dealer } = await kapad();
+  const val = valbaraFilmer()[0]!.id;
+  const [ratt, forHand] = [{ dealer, ...TILL_45 }, { dealer, sedd: 0, foljd: [val] }];
+  const trasiga: unknown[] = [
+    {}, { dealer, sedd: 1 }, { ...ratt, snitt: TVA_LED }, { ...ratt, foljd: [val] }, { ...ratt, dealer: dealer.toUpperCase().replace(/^./, 'A') }, { ...ratt, dealer: [dealer] },
+    { ...ratt, sedd: 0 }, { ...ratt, sedd: '1' }, { ...ratt, sedd: 1.5 }, { ...ratt, sedd: null }, { ...ratt, strecken: '0,45,89' }, { ...ratt, strecken: [0, '45', 89] },
+    { ...ratt, strecken: [0, null, 89] }, { ...ratt, strecken: [0, 45.5, 89] }, { ...ratt, strecken: [-1, 45, 89] }, { ...ratt, strecken: Array.from({ length: 152 }, (_, i) => i) },
+    // Hela tal, men de ryms inte i filmen eller i snittet.
+    { ...ratt, strecken: [] }, { ...ratt, strecken: [0, 89] }, { ...ratt, strecken: [0, 45, 90] }, { ...ratt, strecken: [0, 0, 89] }, { ...ratt, strecken: [45, 0, 89] },
+    { ...forHand, sedd: 1 }, { ...forHand, foljd: [] }, { ...forHand, foljd: val }, { ...forHand, foljd: ['inget-id'] }, { ...forHand, foljd: [val, null] },
+    { ...forHand, foljd: [avtryck(nyttInnehall())] }, { ...forHand, foljd: Array(41).fill(val) },
+  ];
+  const fore = await sparat();
+  for (const [nr, fel] of trasiga.entries()) assert.deepEqual(await svarade(await flytta('scout', id, fel)), OGILTIGT, `strecken ${nr}`);
+  for (const [nr, fel] of [{}, { dealer: null }, { dealer: [dealer] }, { dealer, id }, { dealer, klipp: [] }].entries()) {
+    assert.deepEqual(await svarade(await taBort('scout', id, fel)), OGILTIGT, `radera ${nr}`);
+  }
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('dubbla tryck och ett tappat svar ger en version, och den andra av två flikar får inaktuell', async () => {
+  const { id, dealer, film } = await kapad();
+  const kropp = { dealer, ...TILL_45 };
+  const [forsta, andra] = await Promise.all([flytta('scout', id, kropp), flytta('scout', id, kropp)].map(async (svaret) => svarade(await svaret)));
+  assert.deepEqual([forsta, andra], [version(2), version(2)]);
+  const tva = [V1, [2, KONTON.scout, [0, 45], [45, 89]]];
+  assert.deepEqual(await versionerna(id), tva);
+  const fore = await sparat();
+  assert.deepEqual(await svarade(await flytta('scout', id, kropp)), version(2));
+  // Den andra fliken visar version 1 och har flyttat strecket till ett annat ställe. En version som ingen har sparat går inte att bygga på.
+  for (const sedd of [1, 7]) assert.deepEqual(await svarade(await flytta('utvecklare', id, { ...kropp, sedd, strecken: [0, 50, 89] })), [409, 'inaktuell']);
+  assert.deepEqual([await versionerna(id), await sparat()], [tva, fore]);
+
+  // Två flikar på en gång: en vinner.
+  const samtidigt = await Promise.all([50, 51].map(async (ruta) => svarade(await flytta('scout', id, { dealer, sedd: 2, strecken: [0, ruta, 89] }))));
+  assert.deepEqual(samtidigt.map(([status]) => status).sort(), [200, 409]);
+  const vinnare = samtidigt[0]![0] === 200 ? 50 : 51;
+  assert.deepEqual(await versionerna(id), [...tva, [3, KONTON.scout, [0, vinnare], [vinnare, 89]]]);
+  // Filmen är orörd.
+  assert.deepEqual(await raden(film), { person: null, slag: 'filmklipp', begard: false });
+});
+
+test('en tagning utan snitt får sin första version av följden, och en för kort film säger det', async () => {
+  const dealer = await nyFilmdealer();
+  const [id, kort] = [await sparad(dealer, await registrera('filmklipp', null)), await sparad(dealer, await registrera('filmklipp', null), { ...UPPGIFT, rutor: 3 })];
+  const [val, annat] = valbaraFilmer().map((en) => en.id) as [string, string];
+  const kropp = { dealer, sedd: 0, foljd: [val, annat] };
+  const svaren = await Promise.all([flytta('scout', id, kropp), flytta('scout', id, kropp)].map(async (svaret) => svarade(await svaret)));
+  assert.deepEqual([...svaren, await svarade(await flytta('scout', id, kropp))], [version(1), version(1), version(1)]);
+  const [[, , forst, sist], ...fler] = (await versionerna(id)) as [[number, string, [number, number], [number, number]]];
+  assert.deepEqual([fler.length, forst[0], sist[1]], [0, 0, 89]);
+  // Strecken ur det nya snittet går att flytta direkt.
+  const delat = sist[0];
+  assert.deepEqual(await svarade(await flytta('scout', id, { dealer, sedd: 1, strecken: [0, delat + 1, 89] })), version(2));
+
+  const fore = await sparat();
+  assert.deepEqual(await svarade(await flytta('scout', id, { ...kropp, foljd: [annat] })), [409, 'inaktuell']);
+  assert.deepEqual(await svarade(await flytta('scout', kort, { ...kropp, foljd: Array(5).fill(val) })), [422, 'ogiltig_data']);
+  assert.deepEqual(await sparat(), fore);
+});
+
+test('dubbla tryck på radera ger en rad i journalen, och sedan finns varken tagningen på sidan eller filen att hämta', async () => {
+  const { fil: { id: film } } = await uppladdad('filmklipp', null);
+  const { fil: { id: bild } } = await uppladdad('filmklipp', null);
+  const dealer = await nyFilmdealer();
+  const [id, granne] = [await sparad(dealer, film), await kapad(null, dealer)];
+  await transaktion(arbetarens, async (tx) => {
+    await sparaStillbilder(tx, { tagningId: id, bilder: [{ ruta: 0, filId: bild }] });
+    await sparaSnitt(tx, { tagningId: id, version: 1, snitt: TVA_LED, av: KONTON.scout });
+  });
+  for (const fil of [film, bild]) assert.equal((await hamta('scout', fil)).status, 200);
+
+  const svaren = await Promise.all([taBort('scout', id, { dealer }), taBort('utvecklare', id, { dealer })].map(async (svaret) => svarade(await svaret)));
+  assert.deepEqual([...svaren, await svarade(await taBort('scout', id, { dealer }))], [JA, JA, JA]);
+  const [rad, ...fler] = (await journalen(id, 'take')) as { action: string; bolag: unknown; detalj: unknown }[];
+  assert.deepEqual([fler.length, rad!.action, rad!.bolag, rad!.detalj], [0, 'take.removed', null, { dealerId: dealer }]);
+
+  const sidan = await lasTagningssidan(studions, new URLSearchParams({ dealer, tagning: id }));
+  assert.deepEqual([sidan.oppnad, sidan.tagningar.map((en) => en.id)], ['saknas', [granne.id]]);
+  const okand = await heltSvar(await hamta('scout', randomUUID()));
+  for (const fil of [film, bild]) assert.deepEqual([await heltSvar(await hamta('scout', fil)), (await raden(fil))?.begard], [okand, true]);
+  assert.equal((await raden(granne.film))?.begard, false);
+  // Filmen ger aldrig en ny tagning.
+  assert.deepEqual(await svarade(await las('scout', kroppen(dealer, film))), SAKNAS);
+  assert.deepEqual(await svarade(await flytta('scout', id, { dealer, ...TILL_45 })), SAKNAS);
+});
+
+test('raderas tagningen i en flik medan den andra flyttar ett streck blir den alltid borta', async () => {
+  for (let varv = 0; varv < 3; varv++) {
+    const { id, dealer, film } = await kapad();
+    const fragor = [flytta('scout', id, { dealer, ...TILL_45 }), taBort('scout', id, { dealer })];
+    const [flytten, raderingen] = await Promise.all((varv % 2 ? fragor.reverse() : fragor).map(async (svaret) => svarade(await svaret)))
+      .then((svaren) => (varv % 2 ? svaren.reverse() : svaren));
+    assert.deepEqual(raderingen, JA);
+    // Flytten hann före, eller så fanns tagningen inte längre. Aldrig något annat.
+    const hann = flytten![0] === 200;
+    assert.deepEqual(flytten, hann ? version(2) : SAKNAS);
+    assert.equal((await versionerna(id)).length, hann ? 2 : 1);
+    assert.deepEqual([(await raden(film))?.begard, (await journalen(id, 'take')).length], [true, 1]);
+  }
+});
+
+test('stängd grind och ett återkallat ja stoppar flytten men inte raderingen', async () => {
+  const person = await nyPerson();
+  const { id, dealer, film } = await kapad(person.id);
+  const kropp = { dealer, ...TILL_45 };
+  const fore = await sparat();
+  for (const varde of [undefined, '', 'Ja', 'nej']) {
+    grinden(varde);
+    for (const vilken of [id, randomUUID()]) assert.deepEqual(await svarade(await flytta('scout', vilken, kropp)), NEKAD, `${varde}`);
+  }
+  grinden();
+  assert.deepEqual(await sparat(), fore);
+  await medOppenGrind(async () => {
+    assert.deepEqual(await svarade(await flytta('scout', id, kropp)), version(2));
+    await taTillbaka(person);
+    const innan = await sparat();
+    assert.deepEqual(await svarade(await flytta('scout', id, { ...kropp, sedd: 2, strecken: [0, 50, 89] })), [409, 'samtycke_saknas']);
+    assert.deepEqual(await sparat(), innan);
+  });
+  // Grinden är stängd igen, och jaet är tillbakataget.
+  assert.deepEqual(await svarade(await taBort('scout', id, { dealer })), JA);
+  assert.deepEqual(await raden(film), { person: person.id, slag: 'filmklipp', begard: true });
+});
+
+test('klipp som visar tagningen nekar raderingen och står i svaret, och när klippet är raderat går den', async () => {
+  const { id, dealer, film } = await kapad();
+  const klipp = randomUUID();
+  await admin.query(
+    `INSERT INTO studio.film_clips (id, dealer_id, action, seat, start_anchor, start_anchor_version, end_anchor, end_anchor_version, original_asset_id,
+       first_frame, last_frame, method, frames, fps, camera, table_shape, crop, transparency, generation, film_asset_id, take_id, cut_version, cut_position)
+     VALUES ($1, $2, 'peka', 3, 'PROV', 'v1', 'PROV', 'v1', $3, 40, 89, 'docka-filmad', 50, 30, 'kamera-1', 'halvcirkel', '{}', 'mask', 'prov-1', $4, $5, 1, 2)`,
+    [klipp, dealer, film, await registrera('filmklipp', null), id]);
+  const fore = await sparat();
+  const nejet = await taBort('scout', id, { dealer });
+  const { begaran, ...kropp } = (await nejet.json()) as Record<string, unknown>;
+  const namnen = [{ id: klipp, handling: 'peka', plats: 3, led: 2 }];
+  assert.deepEqual([nejet.status, kropp, typeof begaran], [409, { kod: 'anvands', klipp: namnen }, 'string']);
+  const { oppnad } = await lasTagningssidan(studions, new URLSearchParams({ dealer, tagning: id }));
+  assert.deepEqual((oppnad as { klipp: unknown }).klipp, namnen);
+  assert.deepEqual([await sparat(), await raden(film), await journalen(id, 'take')], [fore, { person: null, slag: 'filmklipp', begard: false }, []]);
+  // Strecken går att flytta ändå: klippet pekar på sin egen version.
+  assert.deepEqual(await svarade(await flytta('scout', id, { dealer, ...TILL_45 })), version(2));
+
+  await admin.query(
+    `INSERT INTO studio.clip_choices (dealer_id, clip_id, sha256, choice, removed_at, removed_by) VALUES ($1, $2, $3, 'bortvald', now(), $4)`,
+    [dealer, klipp, avtryck(nyttInnehall()), KONTON.scout]);
+  assert.deepEqual(await svarade(await taBort('scout', id, { dealer })), JA);
 });

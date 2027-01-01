@@ -1,22 +1,26 @@
-// Läsningen av scenerna, studions utkast, och skrivningen av en scen med en stillbild, en docka eller en film. Bara för servern.
-// Läsningarna håller sig till de kolumner som rollen webb får läsa, utom studions val och utkast. Skrivningen görs av rollen studio.
+// Läsningen av scenerna, studions utkast, skrivningen av en scen med en stillbild, en docka eller en film, och det som Lägg ut
+// låser. Bara för servern. Läsningarna håller sig till de kolumner som rollen webb får läsa, utom studions val och utkast.
+// Skrivningen görs av rollen studio.
 //
 // Varje svar kommer ur en enda fråga, så att det aldrig blandar två lägen. Filer läses bara genom vyn studio.scene_files: den
 // visar bara det som en låst scenversion får visa, och aldrig ett underlag eller en fil på väg bort. Studions val visar också
 // det som ingen scen har än, och läser därför filerna direkt.
 import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare, lasScenensFiler } from '@scout/grund-filer/pekare';
+import type { Bordsformer } from '@scout/grund-publicering';
 import type { Bakgrundsvisning, UtanFiler } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { renatNamn } from '@scout/innehall-personer/kontroll';
+import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import type { Bakgrundsval, Bolagsval, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
-import { provaUtkast, scenbrister } from './kontroll.ts';
+import { FILMBRIST, provaUtkast, scenbrister } from './kontroll.ts';
+import { fastId, sparaVal, valbrister } from './rader.ts';
 import {
   bolagsvalUr, sammaUtkast, scenpostUr, scenvalUr, sparadUr, spelscenUr, underlagUr, type Filadress, type Listrad, type Postrad, type Spelrad,
   type Underlagsrad, type Utkastrad, type Valrad,
@@ -192,8 +196,9 @@ export function lasAllaScener(db: Las, adress: Filadress): Promise<readonly Scen
 }
 
 /**
- * Dealers, bakgrunder och bord ur bolagets tilldelade scener. Bara en dealer med status ready är med, som i publiceringens
- * dörr. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur sessionen eller spelets version, aldrig ur webbläsaren.
+ * Dealers, bakgrunder och bord ur bolagets tilldelade scener, den senast tilldelade först. Bara en dealer med status ready är med,
+ * som i publiceringens dörr. Ett okänt bolag ger tre tomma listor. `operatorId` kommer ur sessionen eller spelets version, aldrig
+ * ur webbläsaren.
  */
 export async function lasBolagsval(db: Las, operatorId: string, adress: Filadress): Promise<Bolagsval> {
   const { rows } = await db.query<Valrad>(
@@ -206,7 +211,7 @@ export async function lasBolagsval(db: Las, operatorId: string, adress: Filadres
     JOIN studio.backgrounds b ON b.id = s.background_id
     LEFT JOIN studio.dealers e ON e.id = coalesce(s.dealer_id, s.film_dealer_id)
     WHERE o.operator_id = $1 AND o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}
-    ORDER BY o.granted_at, o.scene_id`,
+    ORDER BY o.granted_at DESC, o.scene_id`,
     [operatorId],
   );
   return bolagsvalUr(rows, adress);
@@ -376,47 +381,68 @@ type Filmval = { filmdealer: { id: string; version: number }; schema: { id: stri
 /** Scenversionens innehåll. Vem som skapade den räknas inte dit. */
 const INNEHALL = `dealer_kind, dealer_id, dealer_version, bake_version, schedule_id, schedule_version, table_design_id, background_id,
   shoe_id, discard_id, chair_asset_id, still_asset_id, placement, film_dealer_id, film_dealer_version`;
+type Docka = Dockval & { riggversion: string };
+
+/** Värdena i INNEHALL, i samma ordning. `val` är null för en stillbild. */
+function innehallet(delar: Omit<Scendelar, 'sceneId' | 'version' | 'skapadAv'>, val: Docka | Filmval | null): readonly unknown[] {
+  const { bord, bakgrund, sko, slask, stol, stillbild } = delar;
+  const docka = val && 'dealer' in val ? val : null;
+  const filmdealer = val && 'filmdealer' in val ? val.filmdealer : null;
+  const placering: Placering = { mattversion: MATT.version, platsversion: PLATSVERSION, ...(docka && { riggversion: docka.riggversion }) };
+  const [dealer, schema] = [docka?.dealer, val?.schema];
+  return [
+    docka ? 'docka' : filmdealer ? 'film' : 'stillbild', dealer?.id ?? null, dealer?.version ?? null, dealer?.bakning ?? null,
+    schema?.id ?? null, schema?.version ?? null, bord, bakgrund, sko, slask, stol, stillbild, JSON.stringify(placering),
+    filmdealer?.id ?? null, filmdealer?.version ?? null,
+  ];
+}
+
+/** Skriver raden. Falskt när versionen redan finns. */
+async function laggInVersion(tx: Tx, sceneId: string, version: number, innehall: readonly unknown[], skapadAv: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `INSERT INTO studio.scene_versions (scene_id, version, ${INNEHALL}, created_by)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
+    ON CONFLICT (scene_id, version) DO NOTHING RETURNING version`,
+    [sceneId, version, ...innehall, skapadAv],
+  );
+  return rows.length > 0;
+}
+
+/** Har den låsta versionen samma innehåll? */
+async function harInnehallet(tx: Tx, sceneId: string, version: number, innehall: readonly unknown[]): Promise<boolean> {
+  const { rows: [finns] } = await tx.query<{ lika: boolean }>(
+    `SELECT (${INNEHALL}) IS NOT DISTINCT FROM ($3::text, $4::uuid, $5::integer, $6::integer, $7::uuid, $8::integer, $9::uuid,
+      $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::jsonb, $16::uuid, $17::integer) AS lika
+    FROM studio.scene_versions WHERE scene_id = $1 AND version = $2`,
+    [sceneId, version, ...innehall],
+  );
+  return finns?.lika ?? false;
+}
+
+/**
+ * Underlaget för den låsta versionen. Dockans, rörelsernas, bakgrundens, bordets, skons och slaskens filer registrerades tidigare,
+ * så de låses först. Annars kan en av dem begäras bort just nu.
+ */
+async function lasLast(tx: Tx, sceneId: string, version: number): Promise<Scenunderlag> {
+  await lasScenensFiler(tx, { sceneId, version });
+  return lasScenunderlag(tx, sceneId, version, null);
+}
 
 /**
  * Skriver en låst version och prövar den i samma transaktion. Den som anropar rullar tillbaka allt vid ett fel. Samma innehåll
  * en gång till ger `fanns` och prövas också. Annat innehåll på samma version ger inaktuell, och en scen med brister ogiltigt.
  * Det gör också en ny version som är spärrad. Spärras den efteråt ger samma innehåll fortfarande `fanns`.
  */
-async function frys(tx: Tx, delar: Scendelar, val: (Dockval & { riggversion: string }) | Filmval | null): Promise<'ny' | 'fanns'> {
-  const { sceneId, version, bord, bakgrund, sko, slask, stol, stillbild, skapadAv } = delar;
+async function frys(tx: Tx, delar: Scendelar, val: Docka | Filmval | null): Promise<'ny' | 'fanns'> {
+  const { sceneId, version, stol, stillbild, skapadAv } = delar;
   await lasFilerForPekare(tx, [
     ...(stol === null ? [] : [{ id: stol, slag: 'bord' as const }]),
     ...(stillbild === null ? [] : [{ id: stillbild, slag: 'scener' as const }]),
   ]);
-  const docka = val && 'dealer' in val ? val : null;
-  const filmdealer = val && 'filmdealer' in val ? val.filmdealer : null;
-  const placering: Placering = { mattversion: MATT.version, platsversion: PLATSVERSION, ...(docka && { riggversion: docka.riggversion }) };
-  const [dealer, schema] = [docka?.dealer, val?.schema];
-  const innehall = [
-    sceneId, version, docka ? 'docka' : filmdealer ? 'film' : 'stillbild', dealer?.id ?? null, dealer?.version ?? null, dealer?.bakning ?? null,
-    schema?.id ?? null, schema?.version ?? null, bord, bakgrund, sko, slask, stol, stillbild, JSON.stringify(placering),
-    filmdealer?.id ?? null, filmdealer?.version ?? null,
-  ];
-  const { rows: nya } = await tx.query(
-    `INSERT INTO studio.scene_versions (scene_id, version, ${INNEHALL}, created_by)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
-    ON CONFLICT (scene_id, version) DO NOTHING RETURNING version`,
-    [...innehall, skapadAv],
-  );
-  if (nya.length === 0) {
-    const { rows: [finns] } = await tx.query<{ lika: boolean }>(
-      `SELECT (${INNEHALL}) IS NOT DISTINCT FROM ($3::text, $4::uuid, $5::integer, $6::integer, $7::uuid, $8::integer, $9::uuid,
-        $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::jsonb, $16::uuid, $17::integer) AS lika
-      FROM studio.scene_versions WHERE scene_id = $1 AND version = $2`,
-      innehall,
-    );
-    if (!finns?.lika) throw new SakertFel('inaktuell', 409);
-  }
-  // Dockans, rörelsernas, bakgrundens, bordets, skons och slaskens filer registrerades tidigare. Utan låset kan en av dem
-  // begäras bort just nu.
-  await lasScenensFiler(tx, { sceneId, version });
-  const underlag = await lasScenunderlag(tx, sceneId, version, null);
-  const ny = nya.length > 0;
+  const innehall = innehallet(delar, val);
+  const ny = await laggInVersion(tx, sceneId, version, innehall, skapadAv);
+  if (!ny && !(await harInnehallet(tx, sceneId, version, innehall))) throw new SakertFel('inaktuell', 409);
+  const underlag = await lasLast(tx, sceneId, version);
   if (scenbrister(underlag).length > 0 || (ny && underlag.rattighet === 'blocked')) throw new SakertFel('ogiltigt', 422);
   return ny ? 'ny' : 'fanns';
 }
@@ -521,6 +547,19 @@ const fraga = async <R extends Rad>(tx: Tx, sql: string, varden: readonly unknow
 
 const UTKASTET = 'id, label AS namn, draft, revision';
 
+/** Går personen att visa? En dealer utan person har ingen som kan raderas. */
+const gallerPersonen = (personer: readonly Personkort[], person: string | null): boolean =>
+  person === null || personer.some(({ id, lage }) => id === person && lage !== 'raderas' && lage !== 'raderad');
+
+/**
+ * Heter någon i listan så? Raderingen når bara scener som har visat personen eller vars utkast nämner dealern, och scenens namn
+ * följer med till bolagens spel.
+ */
+function namnhinder(personer: readonly Personkort[], namn: string): SakertFel | null {
+  const jamfort = (ett: string): string => (renatNamn(ett) ?? ett).toLowerCase();
+  return personer.some((en) => en.namn !== null && jamfort(en.namn) === jamfort(namn)) ? new SakertFel('personens_namn', 409) : null;
+}
+
 /**
  * Går dealern i utkastet att välja? Docka och film är inga rader och går alltid. En filmdealer får personens lås delat och sedan
  * sitt eget delat, och allt läses efter väntan: då hinner ingen radering emellan. Fick dealern en person under väntan är den
@@ -542,17 +581,11 @@ async function taUtkastetsDealer(tx: Tx, dealer: string): Promise<{ finns: boole
 /**
  * Tar låsen för det som ska sparas och säger vad som hindrar det, eller null. Felet kastas inte här: samma innehåll som det
  * sparade är aldrig fel, och en krock visas före det.
- *
- * En scen får inte heta som en person i listan. Raderingen når bara scener som har visat personen eller vars utkast nämner
- * dealern, och namnet följer med till bolagens spel.
  */
 async function provaInnehallet(tx: Tx, namn: string, { dealer }: Scenutkast, nu: Date): Promise<SakertFel | null> {
   const { finns, person } = await taUtkastetsDealer(tx, dealer);
   const personer = await lasPersoner(tx, nu);
-  const aktiv = person === null || personer.some(({ id, lage }) => id === person && lage !== 'raderas' && lage !== 'raderad');
-  if (!finns || !aktiv) return new SakertFel('ogiltigt', 422);
-  const jamfort = (ett: string): string => (renatNamn(ett) ?? ett).toLowerCase();
-  return personer.some((en) => en.namn !== null && jamfort(en.namn) === jamfort(namn)) ? new SakertFel('personens_namn', 409) : null;
+  return finns && gallerPersonen(personer, person) ? namnhinder(personer, namn) : new SakertFel('ogiltigt', 422);
 }
 
 /** Namnet som det sparas. Prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen. */
@@ -582,7 +615,7 @@ export async function skapaUtkast(
   // Skapar någon annan samma scen just nu väntar satsen på den, och läsningen nedan ser hela raden.
   const [nya] = hinder ? [] : await fraga<Utkastrad>(
     tx,
-    `INSERT INTO studio.scenes (id, label, draft, created_by, created_at) VALUES ($1, $2, $3::jsonb, $4, $5)
+    `INSERT INTO studio.scenes (id, label, draft, created_by, created_at, saved_at) VALUES ($1, $2, $3::jsonb, $4, $5, now())
     ON CONFLICT (id) DO NOTHING RETURNING ${UTKASTET}`,
     [sceneId, namn, JSON.stringify(utkast), skapadAv, nu],
   );
@@ -600,6 +633,8 @@ export async function skapaUtkast(
  *
  * Samma innehåll som det sparade ger `oforandrat`, också med en gammal revision: då är det samma tryck en gång till. Annat innehåll
  * med fel revision ger `krock` med det sparade. I båda fallen skrivs inget. En okänd eller raderad scen ger saknas.
+ *
+ * `saved_at` är alltid databasens klocka, som i kolumnens förval, så att alla scener ordnas efter samma.
  */
 export async function sparaUtkast(
   tx: Tx, val: { sceneId: string; namn: string; utkast: Scenutkast; expectedRevision: number; nu: Date },
@@ -616,7 +651,7 @@ export async function sparaUtkast(
   if (hinder) throw hinder;
   const [rad] = await fraga<Utkastrad>(
     tx,
-    `UPDATE studio.scenes SET label = CASE WHEN v.last THEN label ELSE $2::text END, revision = revision + 1,
+    `UPDATE studio.scenes SET label = CASE WHEN v.last THEN label ELSE $2::text END, revision = revision + 1, saved_at = now(),
       draft = $3::jsonb || CASE WHEN draft ? 'utlagt' THEN jsonb_build_object('utlagt', draft -> 'utlagt') ELSE '{}' END
         || CASE WHEN v.last AND label <> $2::text THEN jsonb_build_object('namn', $2::text) ELSE '{}' END
     FROM (SELECT EXISTS (SELECT FROM studio.scene_versions s WHERE s.scene_id = $1) AS last) v
@@ -627,12 +662,12 @@ export async function sparaUtkast(
 }
 
 /**
- * Studions scener, den nyaste först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. Namnen är bara för Scouts
+ * Studions scener, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. Namnen är bara för Scouts
  * egna sidor. Rollen webb nekas.
  */
 export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Promise<readonly Scenpost[]> {
   const { rows } = await db.query<Postrad>(
-    `SELECT ${UTKASTET}, status = 'retired' AS undanlagd,
+    `SELECT ${UTKASTET}, status = 'retired' AS undanlagd, saved_at AS sparad,
       EXISTS (SELECT FROM publish.operator_scenes o WHERE o.scene_id = n.id AND o.revoked_at IS NULL) AS tilldelad,
       (SELECT jsonb_build_object('slag', s.dealer_kind, 'dealer', s.film_dealer_id, 'bord', t.label, 'bakgrund', b.label)
         FROM studio.scene_versions s
@@ -640,7 +675,7 @@ export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Prom
         JOIN studio.backgrounds b ON b.id = s.background_id
         WHERE s.scene_id = n.id ORDER BY s.version DESC LIMIT 1) AS last
     FROM studio.scenes n WHERE n.erased_at IS NULL AND ($1::uuid[] IS NULL OR n.id = ANY ($1::uuid[]))
-    ORDER BY n.created_at DESC, n.id`,
+    ORDER BY n.saved_at DESC, n.id`,
     [sceneIds ?? null],
   );
   return rows.map(scenpostUr);
@@ -648,7 +683,7 @@ export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Prom
 
 /**
  * Lägger undan scenen eller tar tillbaka den. En undanlagd scen går inte att välja för ett bolag i ett nytt spel, och ett spel som
- * visar den fortsätter. Revisionen ändras inte, så den som har scenen öppen får ingen krock.
+ * visar den fortsätter. Revisionen ändras inte, så den som har scenen öppen får ingen krock. `saved_at` ändras inte heller: det är ingen sparning.
  */
 export async function sattScenlage(tx: Tx, { sceneId, undanlagd }: { sceneId: string; undanlagd: boolean }): Promise<'sparat' | 'oforandrat'> {
   if (!UUID.test(sceneId)) throw new SakertFel('saknas', 404);
@@ -658,4 +693,170 @@ export async function sattScenlage(tx: Tx, { sceneId, undanlagd }: { sceneId: st
   if (rad.status === status) return 'oforandrat';
   await fraga(tx, 'UPDATE studio.scenes SET status = $2 WHERE id = $1', [sceneId, status]);
   return 'sparat';
+}
+
+// Lägg ut, som rollen studio --------------------------------------------------------------------------------------------
+
+/** Docka i utkastet är Standarddealern med standardlistan, båda ur startinnehållet. */
+const STANDARDDEALERN = fastId('dealer', 'standard');
+const STANDARDLISTAN = fastId('schema', 'standard-1');
+
+/**
+ * `scen` är det sparade. Vid `krock` är det någon annans, och inget är skrivet. Vid `brister` säger listan i ord vad som hindrar att
+ * scenen läggs ut, och anroparen rullar tillbaka. `oforandrad` är den senaste versionen, när innehållet är detsamma. `dealerId` är
+ * null för en stillbild, och `underlag` är det som `provaScen` tar. Utan `harBordsfil` ser spelaren ett platt bord utan dealer.
+ * `nyttNamn` är sant när ett namn som väntade nu blev scenens, också när versionen är densamma.
+ */
+export type Versionssvar =
+  | { readonly utfall: 'krock'; readonly scen: Sparadscen }
+  | { readonly utfall: 'brister'; readonly scen: Sparadscen; readonly brister: readonly string[] }
+  | {
+    readonly utfall: 'ny' | 'oforandrad'; readonly scen: Sparadscen; readonly version: number; readonly dealerId: string | null;
+    readonly underlag: Scenunderlag; readonly harBordsfil: boolean; readonly nyttNamn: boolean;
+  };
+
+/** Går dealern att lägga ut nu? Kräver dealerns lås. En stillbild har ingen dealer. */
+async function dealerbrister(tx: Tx, dealerId: string | null, personer: readonly Personkort[]): Promise<readonly string[]> {
+  if (dealerId === null) return [];
+  const [dealer] = await fraga<{ slag: 'docka' | 'film'; status: 'draft' | 'ready' | 'retired'; person: string | null }>(
+    tx, 'SELECT kind AS slag, status, person_id AS person FROM studio.dealers WHERE id = $1', [dealerId],
+  );
+  if (!dealer) return ['Dealern är inte inlagd än.'];
+  if (dealer.slag === 'film') return [FILMBRIST];
+  if (dealer.status === 'retired' || !gallerPersonen(personer, dealer.person)) return ['Dealern går inte att välja längre.'];
+  return dealer.status === 'ready' ? [] : ['Dealern är inte godkänd än.'];
+}
+
+/** Standarddealerns senast godkända version, dess högsta bakning och den senaste standardlistan. Annars det som saknas, i ord. */
+async function senasteDockan(tx: Tx): Promise<Docka | string> {
+  const [docka] = await fraga<{ version: number; riggversion: string; bakning: number | null; lista: number | null }>(
+    tx,
+    `SELECT v.version, r.name AS riggversion,
+      (SELECT max(k.bake_version) FROM studio.motion_bakes k WHERE k.dealer_id = v.dealer_id AND k.dealer_version = v.version) AS bakning,
+      (SELECT max(m.version) FROM studio.motion_schedules m WHERE m.id = $2) AS lista
+    FROM studio.dealer_versions v JOIN studio.rigs r ON r.id = v.rig_id
+    WHERE v.dealer_id = $1 AND v.review = 'approved' ORDER BY v.version DESC LIMIT 1`,
+    [STANDARDDEALERN, STANDARDLISTAN],
+  );
+  if (!docka) return 'Dockan är inte godkänd.';
+  const { version, riggversion, bakning, lista } = docka;
+  if (bakning === null || lista === null) return 'Dockan har inga rörelser.';
+  return { dealer: { id: STANDARDDEALERN, version, bakning }, schema: { id: STANDARDLISTAN, version: lista }, riggversion };
+}
+
+type Senaste = { version: number; dealerId: string | null };
+
+/** Det som hindrar att det sparade läggs ut, allt på en gång, och dockan när utkastet har en. Skriver inget. */
+async function provaSparat(
+  tx: Tx, utkast: Scenutkast | null, senaste: Senaste | undefined, personer: readonly Personkort[],
+): Promise<{ brister: readonly string[]; docka: Docka | null }> {
+  if (!utkast) {
+    return { docka: null, brister: senaste ? await dealerbrister(tx, senaste.dealerId, personer) : ['Scenen är tom. Välj dealer, bakgrund och bord, och spara.'] };
+  }
+  const avDealern = utkast.dealer === 'docka' ? await dealerbrister(tx, STANDARDDEALERN, personer) : [FILMBRIST];
+  const docka = avDealern.length === 0 ? await senasteDockan(tx) : null;
+  const avValen = await valbrister(tx, utkast);
+  return typeof docka === 'string' ? { docka: null, brister: [docka, ...avValen] } : { docka, brister: [...avDealern, ...avValen] };
+}
+
+/**
+ * 3D-filen ur det senast sparade bordet med samma form, om spelaren kan hämta den. Borden i listan har ingen egen, och alla har
+ * formen i MATT.
+ */
+async function senasteBordsfil(tx: Tx): Promise<string | null> {
+  const [fil] = await fraga<{ id: string }>(
+    tx,
+    `SELECT a.id FROM studio.table_designs t JOIN studio.assets a ON a.id = t.asset_id
+    WHERE t.table_shape = $1 AND a.kind = 'bord' AND a.store = 'public' AND a.delete_requested_at IS NULL
+    ORDER BY t.created_at DESC, t.id LIMIT 1`,
+    [MATT.form],
+  );
+  return fil?.id ?? null;
+}
+
+/** Utkastet med dockan som en låst version: den senaste när innehållet är detsamma, annars nästa nummer. */
+async function lasUtkastet(
+  tx: Tx, scen: { sceneId: string; utkast: Scenutkast; senaste: number; skapadAv: string }, docka: Docka,
+): Promise<{ utfall: 'ny' | 'oforandrad'; version: number }> {
+  const { sceneId, utkast, senaste, skapadAv } = scen;
+  const delar = await sparaVal(tx, utkast, await senasteBordsfil(tx));
+  const innehall = innehallet({ ...delar, stol: null, stillbild: null }, docka);
+  if (await harInnehallet(tx, sceneId, senaste, innehall)) return { utfall: 'oforandrad', version: senaste };
+  // En stillbild tar inga lås. Låser någon annan en just nu är numret redan taget.
+  if (!(await laggInVersion(tx, sceneId, senaste + 1, innehall, skapadAv))) throw new SakertFel('inaktuell', 409);
+  return { utfall: 'ny', version: senaste + 1 };
+}
+
+/**
+ * Låser det sparade utkastet som en ny version, och skriver scenens namn och `utlagt`. Är innehållet lika med den senaste versionens
+ * blir det ingen ny. En scen utan utkast lämnar sin senaste version. Revisionen höjs inte, så den som har scenen öppen i steg 4
+ * får ingen krock. Att lägga ut är ingen sparning, så `saved_at` står också kvar.
+ *
+ * Anroparen har redan tagit bolagens lås. Här tas personernas delat, dealrarnas ensamt och sist scenens rad, och allt läses efter
+ * väntan. Sedan kör anroparen `provaScen` på underlaget: först då är scenen prövad.
+ *
+ * En okänd och en raderad scen ger saknas, och en scen som heter som en person ger personens_namn. Inaktuell betyder att något
+ * ändrades i samma stund: gör om hela transaktionen.
+ */
+export async function sparaScenversion(
+  tx: Tx, { sceneId, expectedRevision, skapadAv, nu }: { sceneId: string; expectedRevision: number; skapadAv: string; nu: Date },
+): Promise<Versionssvar> {
+  if (!UUID.test(sceneId)) throw new SakertFel('saknas', 404);
+  await taScenensLas(tx, sceneId, STANDARDDEALERN);
+  const [rad] = await fraga<Utkastrad & { undanlagd: boolean }>(
+    tx, `SELECT ${UTKASTET}, status = 'retired' AS undanlagd FROM studio.scenes WHERE id = $1 AND erased_at IS NULL FOR UPDATE`, [sceneId],
+  );
+  if (!rad) throw new SakertFel('saknas', 404);
+  const scen = sparadUr(rad);
+  if (scen.revision !== expectedRevision) return { utfall: 'krock', scen };
+  const personer = await lasPersoner(tx, nu);
+  const hinder = namnhinder(personer, scen.namn);
+  if (hinder) throw hinder;
+
+  const [senaste] = await fraga<Senaste>(
+    tx,
+    `SELECT version, coalesce(dealer_id, film_dealer_id) AS "dealerId" FROM studio.scene_versions WHERE scene_id = $1
+    ORDER BY version DESC LIMIT 1`,
+    [sceneId],
+  );
+  const { docka, brister } = await provaSparat(tx, scen.utkast, senaste, personer);
+  if (rad.undanlagd || brister.length > 0) {
+    return { utfall: 'brister', scen, brister: [...(rad.undanlagd ? ['Scenen är undanlagd. Ta tillbaka den först.'] : []), ...brister] };
+  }
+  try {
+    const { utfall, version } = scen.utkast && docka
+      ? await lasUtkastet(tx, { sceneId, utkast: scen.utkast, senaste: senaste?.version ?? 0, skapadAv }, docka)
+      : { utfall: 'oforandrad' as const, version: senaste!.version };
+    const underlag = await lasLast(tx, sceneId, version);
+    if (underlag.rattighet === 'blocked') return { utfall: 'brister', scen, brister: [...scenbrister(underlag), 'En av dealerns rörelser får inte visas.'] };
+    await skrivUtlagt(tx, scen);
+    const dealerId = docka?.dealer.id ?? senaste?.dealerId ?? null;
+    return { utfall, scen, version, dealerId, underlag, harBordsfil: await harBordsfil(tx, sceneId, version), nyttNamn: scen.namn !== rad.namn };
+  } catch (fel) {
+    // En fil togs bort mellan frågan och låset. Nästa försök ser det, och då är det en brist i ord.
+    throw fel instanceof SakertFel && fel.kod === 'saknas' ? new SakertFel('inaktuell', 409) : fel;
+  }
+}
+
+/** Härifrån läser chefen och bolagen det nya namnet. Står allt redan så skrivs inget. */
+async function skrivUtlagt(tx: Tx, { id, namn, utkast }: Sparadscen): Promise<void> {
+  await fraga(
+    tx,
+    `UPDATE studio.scenes SET label = $2, draft = (draft - 'namn') || $3::jsonb
+    WHERE id = $1 AND (label, draft) IS DISTINCT FROM ($2::text, (draft - 'namn') || $3::jsonb)`,
+    [id, namn, JSON.stringify(utkast ? { utlagt: utkast } : {})],
+  );
+}
+
+async function harBordsfil(tx: Tx, sceneId: string, version: number): Promise<boolean> {
+  const rader = await fraga(
+    tx, "SELECT FROM studio.scene_files WHERE scene_id = $1 AND scene_version = $2 AND part = 'table' AND store = 'public'", [sceneId, version],
+  );
+  return rader.length > 0;
+}
+
+/** Formen på vart och ett av borden, på id i gemener, som `foljScenen` i grund/publicering tar dem. Ett okänt bord är inte med. */
+export async function lasBordsformer(db: Las, bord: readonly string[]): Promise<Bordsformer> {
+  const { rows } = await db.query<{ id: string; form: string }>('SELECT id, table_shape AS form FROM studio.table_designs WHERE id = ANY ($1::uuid[])', [bord]);
+  return Object.fromEntries(rows.map(({ id, form }) => [id, form]));
 }

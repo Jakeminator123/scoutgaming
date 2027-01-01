@@ -8,7 +8,7 @@
 // Överallt annars nekas scenen som förut. När provaScen och innehall/dockor klarar en filmdealer tas båda bort.
 import { transaktion, type Tx } from '@scout/grund-databas';
 import type { Scenprov } from '@scout/grund-publicering';
-import { provaScen } from '@scout/innehall-scener/kontroll';
+import { FILMBRIST, provaScen } from '@scout/innehall-scener/kontroll';
 import { frysFilm, lasScenunderlag, skapaScen } from '@scout/innehall-scener/lagring';
 import { ID } from '@scout/prov-fixtur';
 import { BORD_ID, KRAV, laggUtMedScenen, lasDelarna } from './dealerbordet.ts';
@@ -20,8 +20,6 @@ export const FILMBORDET = { namn: 'Filmbordet', adress: 'filmbordet' } as const;
 export const DEN_FILMADE_DOCKAN = 'Standarddealern på film';
 
 const SCEN = { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f915', version: 1, namn: 'Filmbordet' } as const;
-/** Ordagrant som i provaScen. Ändras meningen stannar starten, och då ska det här läsas om. */
-const GAR_INTE_AN = 'En scen med en filmad dealer går inte att lägga ut än.';
 
 /**
  * `dealern` är namnet på vilken filmdealer som helst med en godkänd version. Scenen får den senaste, och schemat som den är gjord
@@ -51,7 +49,7 @@ async function lasFilmscenen(tx: Tx, dealern: string): Promise<void> {
 
 async function scenprovet(tx: Tx): Promise<Scenprov> {
   const { brister, ...prov } = provaScen(await lasScenunderlag(tx, SCEN.sceneId, SCEN.version, null), KRAV);
-  const andra = brister.filter((brist) => brist !== GAR_INTE_AN);
+  const andra = brister.filter((brist) => brist !== FILMBRIST);
   if (andra.length > 0) throw new Error(`Filmbordet gick inte att lägga ut. ${andra.join(' ')}`);
   return { ...prov, godkand: true };
 }

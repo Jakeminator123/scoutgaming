@@ -22,3 +22,22 @@ export function Rubrik({ children }: { children: ReactNode }) {
     </h2>
   );
 }
+
+/** Det som ska sägas på sidan som kommer, när det som raden handlade om är borta. */
+let sagt: string | null = null;
+export const lamnaBesked = (text: string): void => {
+  sagt = text;
+};
+
+/** Visar beskedet och tar fokus. Ge den en key som byts när sidan visar något annat, så försvinner det gamla. Utan besked syns inget. */
+export function Besked() {
+  const rad = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (sagt !== null && rad.current) {
+      rad.current.textContent = sagt;
+      rad.current.focus();
+    }
+    sagt = null;
+  }, []);
+  return <p ref={rad} tabIndex={-1} className="text-md font-medium empty:hidden" />;
+}

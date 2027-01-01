@@ -37,6 +37,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, tagningar | 069 |
 | Etapp 6, dockbyggen | 070 |
 | Etapp 6, raderingens utkast | 071 |
+| Etapp 6, scenens senaste sparning | 072 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -81,6 +82,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - **Så jämförs ett namn:** utan hänsyn till stora bokstäver och skiljetecken. Ett ord på minst tre tecken får inleda ett annat ord, så förnamnet hittas i *Förnamnets bord*. Ett på två tecken ska stå ensamt, med eller utan `s`. Ett vanligt ord i en dealers namn kan träffa fel, och kostar då bara ett namn.
 - En scen som inte längre nämner personen kan ha gjort det förut. Den söks genom hela namnet, i `label` och i `namn` i utkastet. Står bara förnamnet där går den inte att skilja från andras scener och ligger kvar. En annan person med exakt samma namn får också sin scen omdöpt, men den är orörd i övrigt.
 - En scen som har visat personen i en äldre version byter namn, och `namn` tas bort ur utkastet. Resten av utkastet är kvar om det inte nämner dealern.
+- `studio.scenes.saved_at` (`072`) är när scenen senast sparades. En ny scen får tiden då den skrivs, och scenerna som fanns före filen har `created_at`. Databasen flyttar aldrig tiden själv: den som sparar skriver den, och bara `studio` får. Raderingen rör den inte.
 - Det tömda är fast (`erased_is_final`): namnet på personen, dealern, rörelsen och scenen, anmärkningarna och dealerns läge. En tömd scen har `erased_at` och ändras aldrig.
 - Tre fasta tabeller släpper sin fria text till raderingen: `description`, `mood` och `suffix` får bli tomma i `studio.film_dealer_clips` och `studio.motion_schedule_items` (`frozen_texts_are_fixed`, `064`), och `namn` och `adress` får tas bort ur journalens rader om ett spels namn och adress. Ingen roll har rätten.
 - `studio.clip_cards` (`064`) är ägarens direktiv till ett klippkort, och `studio.clip_choices` är valet för ett klipp: en rörelses version eller ett filmklipp. Ett tomt mål är lika med ett annat tomt mål.
