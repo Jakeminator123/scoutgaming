@@ -32,7 +32,7 @@ function bakad(fil: string): Promise<Uint8Array> {
 }
 
 /** `saknas` är filerna som ger 404. Dockan blir klar när `framme` är det. */
-function rigga({ saknas = [], framme = Promise.resolve() }: { saknas?: string[]; framme?: Promise<void> } = {}) {
+function rigga({ saknas = [], framme = Promise.resolve(), egen }: { saknas?: string[]; framme?: Promise<void>; egen?: Docka } = {}) {
   const hamtat: string[] = [];
   const lagen: Spellage[] = [];
   const spelat: (readonly Dockled[])[] = [];
@@ -50,6 +50,7 @@ function rigga({ saknas = [], framme = Promise.resolve() }: { saknas?: string[];
     stang: () => void hant.push('scenen stängd'),
   } as Partial<Uppspelare> as Uppspelare;
   const docka = skapaDockan(uppspelare, '/filer/docka/', (lage) => void lagen.push(lage), {
+    egen,
     async hamta(adress) {
       const fil = String(adress).slice('/filer/docka/'.length);
       hamtat.push(fil);
@@ -138,6 +139,18 @@ test('kort och hand delar en docka: den som tog henne sist ritar, och den andra 
   assert.deepEqual(r.hant, ['dockan ur /filer/docka/docka.glb']);
   r.docka.stang();
   assert.deepEqual(r.hant.slice(1), ['dockan bort', '0 kort']);
+});
+
+test('en egen docka delar både korten och handen: docka.glb hämtas aldrig, och hon stängs inte av stang', async () => {
+  const gjort: string[] = [];
+  const egen = { spela: () => void gjort.push('spelar'), stang: () => void gjort.push('bort') } as Partial<Docka> as Docka;
+  const r = rigga({ egen });
+  await r.docka.spela([TREAN]);
+  (await r.docka.tillHanden())!.spela([]);
+  r.docka.stang();
+  assert.deepEqual([gjort, r.spelat], [['spelar', 'spelar'], []]);
+  // Bara korten tas bort. Scenen har aldrig fått en annan docka.
+  assert.deepEqual(r.hant, ['0 kort']);
 });
 
 test('ett kort som hämtas när handen börjar ritar inte över den, och säger inget mer', async () => {

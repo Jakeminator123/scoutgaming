@@ -1,12 +1,14 @@
 # Rörelser
 
-En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur dem som finns. De är ren räkning och går att köra i webbläsaren. I `paket/` ligger listan över ägarens filmade rörelser och koden som tar in dem.
+En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en marker, vila. Paketet har formatet, kontrollen och härledningen, som räknar fram nya rörelser ur dem som finns. De är ren räkning och går att köra i webbläsaren. I `paket/` ligger listan över ägarens filmade rörelser och koden som tar in dem. Här sparas också en dealers egna rörelser, och här står regeln för vilka vägar som fyller ett hål på kartan.
 
 | Dörr | Gör |
 |---|---|
 | `./format` | Typerna `Rorelse` och `Spar`, och `Andring`, en ändring i ett recept |
 | `./kontroll` | `provaRorelse` svarar med en lista med brister. En tom lista betyder godkänt |
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
+| `./vagar` | `vagarna` svarar med vägarna som ger något när ett klipp saknas, och med skälet för de andra, som koder. Ren räkning |
+| `./rakna-fram` | `rorelsenUr` gör en rad ur listan till en rörelse, och `provaFramrakning` räknar fram ett kort som saknas ur den närmaste raden som når dit. Bara servern |
 | `./justera` | `justera` lägger ett recept på en rörelse och svarar med en ny. `toning` säger hur stor del av en ändring som gäller vid en tid, `frihet` hur mycket varje arm och blicken får röra sig i varje ruta, och `strackt` om armen är sträckt så långt den får |
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
@@ -14,15 +16,16 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
 | `./paket/lagret` | `lasSparUrLagret` svarar som `lasSpar`, men läser klippens spår ur det privata lagret. Bara servern, som rollen `studio` eller `dealerworker` |
-| `./lagring` | `sparaPaketlistan` och `sparaRorelse` skriver paketets rörelser i databasen, som rollen `studio`. Når aldrig webbläsaren |
+| `./lagring` | `sparaPaketlistan` och `sparaRorelse` skriver paketets rörelser i databasen, och `laggEgenfil` och `sparaEgen` en dealers egen, som rollen `studio`. `lasEgna` och `lasEgenfil` läser en dealers egna, också som `dealerworker`. Når aldrig webbläsaren |
 | `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |
 
-**I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler. `./paket/lagret` når aldrig webbläsaren.
+**I webbläsaren:** `./vagar`, `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler. `./paket/lagret` och `./rakna-fram` når aldrig webbläsaren.
 
 De här filerna är interna:
 
 | Fil | Gör | Används av |
 |---|---|---|
+| `egna.ts` | Den egna rörelsens fil: id:n ur nyckeln, formen och läsningen | `lagring.ts` |
 | `omvag.ts` | Söker vägen runt insatsringarna. Har också kortets skugga och den mjuka kurvan | `harled.ts` och justeringen |
 | `hemvag.ts` | Söker hur fort flytten måste vara borta när handen går hem. Har också avstånden till skon och mellan händerna | `harled.ts` och `handgrans.ts` |
 | `flytt.ts` | Flyttar en hand i en ruta, med eller utan kortet | `harled.ts` och justeringen |
@@ -49,12 +52,55 @@ De här filerna är interna:
 - **Namnet, rättigheten och anmärkningen jämförs inte.** Dem får studion ändra i efterhand, och en ny körning ändrar dem aldrig tillbaka.
 - Spara rörelserna före schemat och bakningen, som pekar på dem. Provet mot databasen är `tjanster/dealerworker/jobb/rorelser.test.ts`.
 
+## En dealers egna rörelser
+
+En egen rörelse är framräknad eller justerad och hör till en enda dealer. Den sparas i tre steg, och ett avbrott mellan dem går att köra om med samma nyckel:
+
+| Steg | Gör | Kod |
+|---|---|---|
+| 1 | Filens rad i registret, i en egen transaktion. Databasen prövar också rörelsens rader här, men de tas tillbaka | `laggEgenfil` |
+| 2 | Filen till det privata lagret, och sedan prövas radens läge en gång till | `laggEgenfil` |
+| 3 | Rörelsens två rader, i anroparens transaktion tillsammans med beställningen och jobbet | `sparaEgen` |
+
+```ts
+const egen = await laggEgenfil({ pool, lager: privat }, { nyckel, dealerId, personId, rorelse, nu }, avbryt);
+await transaktion(pool, async (tx) => { await sparaEgen(tx, egen, nu); /* beställningen och jobbet */ });
+```
+
+- **Utan steg 3 går inget att välja.** En fil utan rörelse syns ingenstans. Personens radering tar den. Hos en dealer utan person ligger den kvar.
+- **Raderingen av personen väntar inte på uppladdningen.** Har den hunnit begära bort raden tar `laggEgenfil` själv filen ur lagret och svarar `saknas`. Det gäller också när den som anropar har gett upp. **En lucka är kvar:** dör processen mellan filen och den prövningen, eller går filen inte att ta bort just då, ligger filen kvar efter en radering som redan är klar. Den stängs av ett uppladdningstillstånd i samma transaktion som raden, för det väntar raderingen på.
+- **Nyckeln är beställningens, och id:t räknas bara ur den.** Samma nyckel och innehåll ger `fanns`. Annat innehåll, en annan dealer eller en annan person ger `inaktuell`. En fil skrivs aldrig över. Är den halv blir det `inaktuell`, och en ny nyckel ger en ny fil.
+- **Källan ska vara paketets eller dealerns egen,** annars `saknas`. Databasen stoppar inte två dealrar utan person, så regeln finns bara i `lasKallan`. Källans `source` och `rights` ärvs.
+- **Anroparen säger dealerns person i `personId`.** Mappen får inte läsa dealern. Fel person ger `annan_person`, och då är ingen fil sparad. Anroparen prövar också att dealern är en docka i bruk och att grinden för personers filer är öppen.
+- **Låsen tas i ordningen person, dealer, fil, rader,** de två första delade. Ska samma transaktion sedan ha dealerns lås ensamt (`laggTillBakad`, `sparaKlippval`) tar anroparen personens lås och sedan dealerns ensamt före `sparaEgen`. Går två från delat till ensamt låser de fast varandra.
+- **Filen är `{ form: 1, rorelse }`** med hela rörelsen, för databasen har ingen kolumn för landningen, spåret eller receptet. Den är `application/json`, ligger bara i det privata lagret, bär personens märke och är högst 16 MiB (`STORSTA_EGENFIL`). Pröva storleken i registret innan filen läses.
+- **`lasEgenfil` prövar filen mot raden** och kastar `Paketfel`, aldrig med text ur filen.
+- **Namnet är alltid *Egen rörelse*** och slug görs av id:t. Direktivet och en persons namn skrivs aldrig.
+- **Sätten är `flyttat kort`, `baklänges` och `justerad`.** Ett recept ligger i `gjordUr` och följer med i filen.
+
+## Vägarna till ett klipp som saknas
+
+`vagarna` får kortets hand, dealerns slag, om dockan går att göra rörelser för, om rörelsen finns och är bakad, och svaret från `provaFramrakning`. Den svarar med öppna vägar och vad de utgår från, och med stängda vägar och skälet.
+
+| Hålet | Öppen | Stängd |
+|---|---|---|
+| En filmdealer | `ladda-upp-film` | |
+| Rörelsen är redan bakad | Ingen: det är inget hål | |
+| Dockan går inte att göra rörelser för | | Alla dockans, `gar-inte-att-gora` |
+| Hand 3 eller 4 | | Alla dockans, `star-kvar` |
+| Rörelsen finns men är inte bakad | `gor-klar` | |
+| Rörelsen saknas | `rakna-fram`, när framräkningen går | `ladda-upp-rorelse` med `kommer-senare`, och `rakna-fram` med sitt skäl |
+
+- **Räkna fram är öppen bara när servern har räknat klart den.** Källorna är rader med samma handling, plats och ankare, den med kortast flytt först. Den första som når dit gäller.
+- **Går ett klipps spår inte att läsa blir skälet `sparen-saknas`,** aldrig ett ja på chans. Ett fel i databasen går ut som ett fel.
+- **En filmad rad blir en rörelse bara genom `rorelsenUr`.** Bakningen, mätningen av dockan och framräkningen använder den. Den kastar `Nekat`, med en mening som går att visa, eller `Paketfel`.
+
 ## Paketet i det privata lagret
 
 Spåren ligger i paketets mapp på den egna datorn och, när kommandot nedan har körts, i det privata lagret. I molnet finns ingen paketmapp, så där läses de ur lagret.
 
 - **Spåren och originalen ligger bara i det privata lagret.** Aldrig i det publika och aldrig i Git. Läsningen går bara på servern, och varken dess svar eller ett fel bär en sökväg, ett id eller en adress.
-- **De når aldrig en webbläsare.** Studions rutt `api/fil/[id]` lämnar bara ut en uppladdad rörelse av slaget `rorelser`, alltså en GLB. Spåren och originalen ger samma `saknas` som ett okänt id, också till ett inloggat Scoutkonto. Regeln sitter i `lasUtlamnad` i `ytor/studio/app/api/filregler.ts`.
+- **De når aldrig en webbläsare.** Studions rutt `api/fil/[id]` lämnar av slaget `rorelser` bara ut en uppladdad rörelse, alltså en GLB, och en som dealerworkern har bakat för en docka, alltså `application/gzip`, för den spelas i rörelseprovet. Spåren (JSON) och originalen (film) ger samma `saknas` som ett okänt id, också till ett inloggat Scoutkonto. Spara därför aldrig ett spår som `application/gzip`. Regeln sitter i `lasUtlamnad` i `ytor/studio/app/api/filregler.ts`.
 - **Id:t räknas ut, så inget pekar på filen.** Spårets id kommer ur paketets och underlagets avtryck (båda i `KVITTO`), filmens avtryck och formatets nummer. Originalets kommer bara ur filmens avtryck. Id:na går att räkna ut ur repot, så de skyddar inget. En rutt som lämnar ut filer efter id ska neka de här.
 - **Ett nytt paket ger nya spårfiler,** också för en film som är oförändrad. Det gamla paketets ligger kvar.
 - **Spårfilen är JSON:** formatets nummer, filmens avtryck, höftens punkt, numret på bilden vid skon och en rad per ruta. Bara formatets fält följer med. Bildnumren är paketets, och står aldrig i det som `lasSparUrLagret` svarar.

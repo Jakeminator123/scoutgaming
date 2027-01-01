@@ -11,7 +11,7 @@ import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { MATT } from '@scout/innehall-bord/matt';
 import { DOCKDELAR, type Dockdel, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import {
-  godkannDockversion, godkannGranskad, laggTillBakad, lasGranskning, sattBock, skapaDealer, sparaBakning, taEmotDockversion, underkannDockversion,
+  godkannDockversion, godkannGranskad, laggTillBakad, lasDockor, lasGranskning, sattBock, skapaDealer, sparaBakning, taEmotDockversion, underkannDockversion,
 } from '@scout/innehall-dockor/lagring';
 import { borjaRadera, lamnaSamtycke, raderingsfoljd } from '@scout/innehall-personer/lagring';
 import { sparaRorelse } from '@scout/innehall-rorelser/lagring';
@@ -117,7 +117,13 @@ async function varldUr({ admin, som }: { admin: Databaspool; som: (roll: 'studio
     godkann: (version: number, andrat: Partial<Bock> = {}, pool = studio) => gor(pool, (tx) => godkannGranskad(tx, medgrind(version, andrat))),
     underkann: (version: number, andrat: Partial<Bock> = {}, pool = studio) =>
       gor(pool, (tx) => underkannDockversion(tx, { dealerId: DOCKA, version, av, ...andrat })),
-    las: (dealerId = DOCKA) => lasGranskning(studio, dealerId),
+    /** Granskningen. Listan på steg 2 säger alltid samma version och samma läge. */
+    las: async (dealerId = DOCKA) => {
+      const granskningen = await lasGranskning(studio, dealerId);
+      const iListan = (await lasDockor(studio)).find(({ id }) => id === dealerId);
+      assert.deepEqual([iListan?.version ?? null, iListan?.lage ?? null], [granskningen?.version ?? null, granskningen?.lage ?? null], 'listan');
+      return granskningen;
+    },
     /** Versionens svar och dealerns läge. */
     laget: async (version: number, dealerId = DOCKA): Promise<unknown[]> => {
       const { rows: [rad] } = await admin.query<{ review: string; av: string | null; status: string }>(

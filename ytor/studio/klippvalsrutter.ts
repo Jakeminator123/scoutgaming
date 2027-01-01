@@ -39,6 +39,9 @@ export type Klippvalssvar = Exclude<Valsvar, { utfall: 'passar_inte' }> | Direkt
 /** 422 när klippet inte passar på kortet. Då är inget sparat. Varje annat nej bär bara `kod` och `begaran`, begärans id. */
 export type Passarinte = { readonly kod: 'passar_inte'; readonly besked: readonly Besked[]; readonly begaran: string };
 
+/** Det ägaren har skrivit på ett kort, så som skärmen visar det. Revisionen är null när inget är sparat på kortet än. */
+export type Kortdirektiv = Omit<Kortrad, 'revision'> & { readonly revision: number | null };
+
 /** Ett klipp hos en dealer, så som servern har det. Aldrig avtryck, sökväg eller underlag. */
 export type Klipprad = {
   readonly klipp: Klippref;
@@ -58,6 +61,8 @@ export type Klipprad = {
   readonly revision: number | null;
   /** Namnet på dockans bakade fil. Null går inte att spela här än. */
   readonly fil: string | null;
+  /** Bara på en variant. Null i text och stämning betyder kortets. */
+  readonly variant?: Valfalt;
 };
 export type Kartdealer = { readonly id: string; readonly namn: string; readonly slag: 'docka' | 'film' };
 /** Raderna går till webbläsaren, ett kort i taget. */

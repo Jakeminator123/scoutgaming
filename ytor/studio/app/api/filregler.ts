@@ -39,10 +39,12 @@ export async function kravBevisperson(tx: Tx, personId: string | null): Promise<
 export const klarsvar = ({ id, sha256, bytes, contentType: typ }: Fil): Klarsvar => ({ fil: { id, sha256, bytes, typ } });
 
 const SLAPPS_UT: readonly Slag[] = ['dockor', 'personer', 'filmklipp', 'rorelser'];
+/** Av slaget rorelser: en uppladdad, och en bakad, som rörelseprovet spelar. Den bakade gör dealerworkern, så den går inte att ladda upp. */
+const RORELSETYPER: readonly string[] = [...TILLATNA.rorelser.typer, 'application/gzip'];
 
 /**
- * Filen, när den får lämnas ut. Allt annat ger samma saknas: ett okänt id, fel form, ett annat slag, en rörelse av en typ som inte
- * går att ladda upp, en fil utanför det privata lagret, en som är begärd bort och en vars person inte är aktiv.
+ * Filen, när den får lämnas ut. Allt annat ger samma saknas: ett okänt id, fel form, ett annat slag, en rörelse som varken är uppladdad
+ * eller bakad, en fil utanför det privata lagret, en som är begärd bort och en vars person inte är aktiv.
  */
 export async function lasUtlamnad(db: Las, id: string): Promise<Filpost> {
   const fil = await lasFil(db, id).catch((fel: unknown) => {
@@ -50,8 +52,8 @@ export async function lasUtlamnad(db: Las, id: string): Promise<Filpost> {
   });
   const { store } = fil;
   if (store !== 'blob' || !SLAPPS_UT.includes(fil.slag)) throw new FilFel('saknas');
-  // Rörelsepaketets spår och filmer har samma slag som en uppladdad rörelse, och deras id:n går att räkna ut. De når aldrig en webbläsare.
-  if (fil.slag === 'rorelser' && !TILLATNA.rorelser.typer.includes(fil.contentType)) throw new FilFel('saknas');
+  // Rörelsepaketets spår (JSON) och filmer har samma slag, och deras id:n går att räkna ut. De når aldrig en webbläsare.
+  if (fil.slag === 'rorelser' && !RORELSETYPER.includes(fil.contentType)) throw new FilFel('saknas');
   await kravFilensPerson(db, fil.id);
   return { ...fil, store };
 }
