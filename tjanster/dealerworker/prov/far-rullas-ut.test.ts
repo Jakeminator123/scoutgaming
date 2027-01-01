@@ -13,6 +13,7 @@ import { nyProvdatabas, provadress } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import { provaBytet } from '../far-rullas-ut.ts';
 import { jobbraden, koaJobb, laggInUnderlag, PROVTYP } from './hjalp.ts';
+import { MOLNMILJO } from './pahittat-moln.ts';
 
 const JA = { slutkod: 0, rad: 'Inget betalt jobb pågår eller väntar. Den nya versionen får ta över.' };
 const PAGAR = { slutkod: 2, rad: 'Ett betalt jobb pågår. Försök igen när det är klart.' };
@@ -20,6 +21,8 @@ const VANTAR = { slutkod: 2, rad: 'Ett betalt jobb väntar i kön. Försök igen
 const fel = (text: string): { slutkod: number; rad: string } => ({ slutkod: 1, rad: `Det gick inte att pröva bytet: ${text}` });
 /** Längre än jobbets lease på 300 s. */
 const LANGE_SEDAN = 10 * 60_000;
+/** Det som skiljer tjänstens miljö i produktionen från den på den egna datorn. */
+const I_MOLNET = { ...MOLNMILJO, DEALERWORKER_FILMAPP: undefined };
 
 async function varld(t: TestContext) {
   const databas = await nyProvdatabas(t);
@@ -79,6 +82,7 @@ const hamtaNu = async (worker: Databaspool, nu: Date): Promise<string | undefine
 test('en tom kö ger ja, och det gör också ett kostnadsfritt jobb som väntar eller pågår', async (t) => {
   const v = await varld(t);
   assert.deepEqual(await v.kor(), JA);
+  assert.deepEqual(await v.kor(I_MOLNET), JA);
   const id = await v.jobb(101);
   assert.deepEqual(await v.kor(), JA);
   assert.equal(await hamtaNu(v.worker, new Date()), id);
@@ -126,7 +130,8 @@ test('en databas som inte svarar ger 1', async (t) => {
   assert.deepEqual(await v.kor({ DEALERWORKER_DATABAS_URL: stangd.href }), fel('Databasen svarade otillganglig.'));
 });
 
-test('var och en av de tre variablerna krävs, och felet nämner bara namnet', async () => {
+test('var och en av de tre variablerna krävs, och nycklarna i produktionen, och felet nämner bara namnet', async () => {
   const hel = { DEALERWORKER_DATABAS_URL: provadress(undefined, 'dealerworker'), DEALERWORKER_MAPP: join(tmpdir(), 'a'), DEALERWORKER_FILMAPP: join(tmpdir(), 'b') };
   for (const namn of Object.keys(hel)) assert.deepEqual(await provaBytet({ ...hel, [namn]: undefined }), fel(`${namn} saknas.`));
+  assert.deepEqual(await provaBytet({ ...hel, ...I_MOLNET, DEALERWORKER_PUBLIK_NYCKEL: undefined }), fel('DEALERWORKER_PUBLIK_NYCKEL saknas.'));
 });

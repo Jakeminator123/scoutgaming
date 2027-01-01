@@ -6,7 +6,7 @@
 //
 // Det är samma lås som spärrarna i grund/databas/schema/062-person.sql tar, så kod och spärrar väntar på varandra. Den som
 // sparar något om personen eller dealern tar låset delat. Den som ändrar det som de andra räknar med tar det ensamt.
-// Ordningen är bolag, person, dealer. Den håller anroparen själv, annars kan två vänta på varandra.
+// Ordningen är bolag, person, dealer, fil och sist raderna. Den håller anroparen själv, annars kan två vänta på varandra.
 import { innehallshash, Lagringsfel, type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarPersonensRadering, markeraDealerfiler } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
@@ -21,8 +21,8 @@ export type { Raderingsfoljd, Raderingslage, Raderingsspel } from './format.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Klass 10 är en person och klass 11 en dealer. */
-async function taLas(tx: Tx, klass: 10 | 11, id: string, lage: 'ensamt' | 'delat'): Promise<void> {
+/** Klass 9 är en fil, klass 10 en person och klass 11 en dealer. */
+async function taLas(tx: Tx, klass: 9 | 10 | 11, id: string, lage: 'ensamt' | 'delat'): Promise<void> {
   // En läsande transaktion är en ögonblicksbild. Efter väntan hade den ändå visat det som gällde före.
   if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
   if (!UUID.test(id)) throw new SakertFel('ogiltigt', 422);
@@ -38,9 +38,21 @@ export async function taPersonlas(tx: Tx, personId: string, lage: 'ensamt' | 'de
   await taLas(tx, 10, personId, lage);
 }
 
-/** Dealerns lås. Som `taPersonlas`, men tas sist: efter bolagets och personens. */
+/** Dealerns lås. Som `taPersonlas`, men efter bolagets och personens. */
 export async function taDealerlas(tx: Tx, dealerId: string, lage: 'ensamt' | 'delat'): Promise<void> {
   await taLas(tx, 11, dealerId, lage);
+}
+
+/**
+ * Filens lås, för den som först läser vem filen hör till och sedan lämnar in den till en dealer. Alltid ensamt, som i spärrarna.
+ *
+ * Tas efter personens och dealerns, och före filens rad (`lasFilerForPekare`). Knytningen tar det i samma ordning: spärren på
+ * dealern tar låset, och sedan låser `markeraDealerfiler` raden ensamt. Med raden först hade de två väntat på varandra. De som
+ * sparar en version eller ett underlag håller raden delat när spärren tar låset. Det går ihop med att läsa raden delat här.
+ * Ta bara en fil per transaktion: spärrarna tar flera i nummerordning, och den håller inte den här.
+ */
+export async function taFillas(tx: Tx, filId: string): Promise<void> {
+  await taLas(tx, 9, filId, 'ensamt');
 }
 
 // Det som alla funktioner delar -----------------------------------------------------------------------------------------

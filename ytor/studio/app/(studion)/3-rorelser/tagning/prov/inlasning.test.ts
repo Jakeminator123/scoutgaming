@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { begarInlasning, provaFilmen, tagningsadress } from '../inlasning.ts';
+import { begarInlasning, lasningsadress, provaFilmen, tagningsadress } from '../inlasning.ts';
 
 const FRAGA = { dealer: 'dealer-1', fil: 'fil-1', kort: true, genererad: false, foljd: [] };
 
@@ -44,4 +44,6 @@ test('en fil som inte är en film, och en som inte går att läsa, ger en mening
 test('adressen bär bara de id:n som skickas med', () => {
   assert.equal(tagningsadress(), '/3-rorelser/tagning');
   assert.equal(tagningsadress({ dealer: 'a', jobb: 'b' }), '/3-rorelser/tagning?dealer=a&jobb=b');
+  assert.equal(lasningsadress('a', { lage: 'klar', jobb: 'b', tagning: null }), '/3-rorelser/tagning?dealer=a&jobb=b');
+  assert.equal(lasningsadress('a', { lage: 'klar', jobb: null, tagning: 'c' }), '/3-rorelser/tagning?dealer=a&tagning=c');
 });

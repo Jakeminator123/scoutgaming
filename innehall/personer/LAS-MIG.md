@@ -28,6 +28,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `korRadering` | Ett varv av jobbet. Enda anropet av `studio.erase_person` | `dealerworker` |
 | `knytPerson` | Ger en dealer och dess filer en person i efterhand | `studio` |
 | `taPersonlas`, `taDealerlas` | Låsen. `lage` är `'ensamt'` eller `'delat'` | alla som sparar något om dem |
+| `taFillas` | Filens lås, alltid ensamt | den som läser vem en fil hör till och sedan lämnar in den till en dealer |
 
 Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De läser [filerna](../../grund/filer/LAS-MIG.md) och [kön](../../grund/jobb/LAS-MIG.md).
 
@@ -92,15 +93,16 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 
 ## Låsen
 
-- Det är samma lås som spärrarna i [databasen](../../grund/databas/LAS-MIG.md) tar (`062`): klass 10 är en person och klass 11 en dealer. Kod och spärrar väntar därför på varandra.
+- Det är samma lås som spärrarna i [databasen](../../grund/databas/LAS-MIG.md) tar (`062`): klass 9 är en fil, klass 10 en person och klass 11 en dealer. Kod och spärrar väntar därför på varandra.
 - **Delat** tar den som sparar något om personen eller dealern. Flera kan ha det samtidigt.
 - **Ensamt** tar den som ändrar det som de andra räknar med: personens status eller ja, dealerns person, nästa nummer på en version, eller det som läggs ut.
-- **Ordningen är bolag, person, dealer.** Den som anropar håller den, för låsen prövar den inte. Gäller det flera personer eller flera dealrar tas de i id-ordning. I en annan ordning kan två transaktioner vänta på varandra, och databasen fäller då den ena med `40P01`.
+- **Ordningen är bolag, person, dealer, fil och sist filens rad.** Den som anropar håller den, för låsen prövar den inte. Gäller det flera personer eller flera dealrar tas de i id-ordning. I en annan ordning kan två transaktioner vänta på varandra, och databasen fäller då den ena med `40P01`.
+- **Filens lås tas före filens rad** (`lasFilerForPekare`), för knytningen tar dem så: spärren på dealern tar låset, och sedan låses raden ensamt. Med raden först väntar de två på varandra. Den som sparar en version eller ett underlag håller raden delat när spärren tar låset, och det går ihop med att den som har låset läser raden delat. Ta bara en fil per transaktion.
 - Ta låsen först i transaktionen, före första skrivningen. Spärrarna tar dem annars när raden skrivs, och då kan ordningen bli fel.
 - Behövs låset ensamt någon gång i transaktionen: ta det ensamt från början. Två som har det delat och båda vill ha det ensamt väntar på varandra. `kravPerson` tar det delat, så den får komma efter `'ensamt'` men aldrig före.
 - Läs personen eller dealern i en egen fråga efter låset. En fråga som både låser och läser ser det som gällde före väntan.
 - Låset släpps när transaktionen tar slut, också när den rullas tillbaka. Ta det före en sparpunkt: rullas den tillbaka släpps ett lås som togs efter den.
-- Låset kräver ingen rätt på en tabell. Därför kan `webb` och `dealerworker` ta det, fast de inte får låsa raderna.
+- Låset kräver ingen rätt på en tabell. Därför kan `webb` och `dealerworker` ta alla tre, fast de inte får låsa raderna.
 
 ## Fel
 

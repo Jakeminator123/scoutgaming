@@ -8,32 +8,45 @@ import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Jobbuppgift } from '../../../delar/jobblage.ts';
 import { personer as ord } from '../../../texter/personer.ts';
+import { Bevis } from './bevis.tsx';
+import { type Dealerutanperson, Knyt } from './knyt.tsx';
 import { type Personfel, skapaSamtycke } from './personforsok.ts';
 import { arUtkast, kortvisning } from './personlage.ts';
 import { Radering } from './radera.tsx';
 
 /**
- * Ett kort per person, i ett enda läge. jobb är det senaste försöket att radera personen. levande är falskt tills sidans kod är
- * igång, och då är knapparna låsta. onAndrat läser om listan när något är sparat.
+ * Ett kort per person, i ett enda läge. jobb är det senaste försöket att radera personen, och dealrar de som går att knyta.
+ * levande är falskt tills sidans kod är igång, och då är knapparna låsta. onAndrat läser om listan när något är sparat.
  */
-export function Personkort({ person, jobb, levande, onAndrat }: {
+export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
   person: Person;
   jobb: Jobbuppgift | null;
+  dealrar: readonly Dealerutanperson[];
   levande: boolean;
   onAndrat(): void;
 }) {
   const id = useId();
-  const [sparat, setSparat] = useState(false);
+  /** Det som just blev sparat, tills nästa ruta öppnas. */
+  const [sparat, setSparat] = useState<string | null>(null);
   const [borjat, setBorjat] = useState<Jobbuppgift | null>(null);
   const besked = useRef<HTMLOutputElement>(null);
   // Servern har sagt ja till raderingen, men listan är inte omläst än.
   const lage = borjat !== null && person.lage !== 'raderad' ? 'raderas' : person.lage;
-  const { ton, ord: laget, lasTexten, last, rad, taTillbaka } = kortvisning(lage);
+  const { ton, ord: laget, lasTexten, lamnaBevis, knytDealer, last, rad, taTillbaka } = kortvisning(lage);
+
+  // En person på väg bort har bara sin egen rad.
+  const nytt = lage === 'raderas' || lage === 'raderad' ? null : sparat;
 
   // Knappen som hade fokus försvinner när kortet byter läge, och fokus med den.
   useEffect(() => {
-    if ((sparat || borjat !== null) && document.activeElement === document.body) besked.current?.focus();
+    if ((sparat !== null || borjat !== null) && document.activeElement === document.body) besked.current?.focus();
   }, [sparat, borjat, lage]);
+
+  const sparade = (vad: string) => () => {
+    setSparat(vad);
+    onAndrat();
+  };
+  const gemensamt = { person: person.id, beskrivs: `${id}-namn`, levande, onOppna: () => setSparat(null) };
 
   return (
     <Kort className="flex h-full flex-col gap-4">
@@ -44,31 +57,26 @@ export function Personkort({ person, jobb, levande, onAndrat }: {
         <Marke ton={ton}>{laget}</Marke>
       </div>
       {/* Ovanför knapparna, så att det syns där man tryckte. Finns från början, så att skärmläsaren läser det som kommer. */}
-      <output ref={besked} tabIndex={-1} className={klassnamn('text-base text-pretty empty:absolute', rad === null ? 'text-godkant' : 'text-svag')}>
-        {rad ?? (sparat ? (arUtkast ? ord.texten.sparatUtkast : ord.texten.sparat) : null)}
+      <output ref={besked} tabIndex={-1} className={klassnamn('text-base text-pretty empty:absolute', nytt === null ? 'text-svag' : 'text-godkant')}>
+        {nytt ?? rad}
       </output>
-      {last === null ? null : (
+      {last === null && !knytDealer ? null : (
         <div className="mt-auto flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            {lasTexten ? (
-              <Lastext
-                person={person.id}
-                beskrivs={`${id}-namn`}
-                levande={levande}
-                onOppna={() => setSparat(false)}
-                onLamnat={() => {
-                  setSparat(true);
-                  onAndrat();
-                }}
-              />
-            ) : null}
-            <Knapp disabled aria-describedby={`${id}-namn ${id}-last`}>
-              {ord.taEmot.knapp}
-            </Knapp>
+            {lasTexten ? <Lastext {...gemensamt} onLamnat={sparade(arUtkast ? ord.texten.sparatUtkast : ord.texten.sparat)} /> : null}
+            {lamnaBevis ? <Bevis {...gemensamt} onLamnat={sparade(ord.bevis.sparat)} /> : null}
+            {knytDealer ? <Knyt {...gemensamt} dealrar={dealrar} onKnuten={sparade(ord.knyt.knuten)} /> : null}
+            {last === null ? null : (
+              <Knapp disabled aria-describedby={`${id}-namn ${id}-last`}>
+                {ord.taEmot.knapp}
+              </Knapp>
+            )}
           </div>
-          <p id={`${id}-last`} className="text-sm text-pretty text-svag">
-            {last}
-          </p>
+          {last === null ? null : (
+            <p id={`${id}-last`} className="text-sm text-pretty text-svag">
+              {last}
+            </p>
+          )}
         </div>
       )}
       {lage === 'raderad' ? null : (

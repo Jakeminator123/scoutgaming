@@ -140,6 +140,7 @@ test('ett jobb som köas medan den första av tre filer tas körs före den andr
         },
       },
       publikt: { taBort: async () => assert.fail('ingen av filerna är publik') },
+      adressenNekar: async () => assert.fail('bara en publik fil har en adress'),
     },
   });
   const kor = slinga.kor();
@@ -177,7 +178,7 @@ test('ett stopp medan en tom kö läses förbrukar inte dygnets städning', { ti
     db: medFore(v.worker, async (sql) => {
       if (sql === null) stoppat ??= slinga.stoppa('stopp');
     }),
-    stada: { privat: { taBort: nej }, publikt: { taBort: nej } },
+    stada: { privat: { taBort: nej }, publikt: { taBort: nej }, adressenNekar: () => assert.fail('frågade adressen efter stoppet') },
   });
   await slinga.kor();
   await stoppat;

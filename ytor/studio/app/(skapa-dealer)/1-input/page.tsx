@@ -1,4 +1,5 @@
 import type { Tx } from '@scout/grund-databas';
+import { lasDealrarUtanPerson } from '@scout/innehall-dockor/lagring';
 import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, lasRaderingsjobb } from '@scout/innehall-personer/lagring';
 import { Sida } from '@scout/visning-utseende';
@@ -8,6 +9,7 @@ import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
 import { skyddadSida } from '../../../sida.ts';
 import { studio } from '../../../texter/studio.ts';
+import type { Dealerutanperson } from './knyt.tsx';
 import { NyDealer } from './ny-dealer.tsx';
 import { Personer, type Raderingar } from './personer.tsx';
 
@@ -15,7 +17,7 @@ const text = studio.steg['1-input'];
 
 export const metadata: Metadata = { title: text.namn };
 
-type Uppgifter = { personer: readonly Personkort[]; raderingar: Raderingar };
+type Uppgifter = { personer: readonly Personkort[]; raderingar: Raderingar; dealrar: readonly Dealerutanperson[] };
 
 /** Förloppet hör till personen, så det finns kvar när sidan laddas om. */
 async function las(tx: Tx): Promise<Uppgifter> {
@@ -25,7 +27,9 @@ async function las(tx: Tx): Promise<Uppgifter> {
     const jobb = lage === 'raderas' ? await lasRaderingsjobb(tx, id) : null;
     if (jobb) raderingar[id] = jobbuppgift(jobb);
   }
-  return { personer, raderingar };
+  // Listan behövs bara på kortet för en person som är klar.
+  const dealrar = personer.some(({ lage }) => lage === 'klar') ? await lasDealrarUtanPerson(tx) : [];
+  return { personer, raderingar, dealrar };
 }
 
 export default skyddadSida<Uppgifter>(

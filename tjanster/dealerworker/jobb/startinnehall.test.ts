@@ -291,7 +291,7 @@ test('kommandot nekar allt utom den egna datorn och en mapp utanför repot', asy
     [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('127.0.0.1', 'migrator') }],
     [/ska ha rollen studio/, ratt, { SCOUT_STUDIO_ADRESS: adress('localhost', 'webb') }],
     // Alla spärrar är passerade, men ingen databas svarar på port 1.
-    [/^Det gick inte: otillganglig/, [...ratt, '--docka', mapp, '--godkann-dockan'], miljo],
+    [/^Det gick inte: otillganglig/, [...ratt, '--docka', mapp, '--godkann-dockan', '--bord', mapp], miljo],
   ];
   for (const [svar, argument, varden] of fall) {
     const { kod, ut } = kommando(argument, varden);
@@ -356,6 +356,7 @@ test('en databas som redan finns: varje fel i flaggorna eller adressen nekas inn
     [/^--filer gäller bara den egna datorn/, [...MALET, ...KONTOT, '--filer', join(tmpdir(), 'filer'), '--lager', LAGRET], miljo],
     [/^--bilder och --docka kräver --lager/, [...MALET, ...KONTOT, '--bilder', tmpdir()], miljo],
     [/^--bilder och --docka kräver --lager/, [...MALET, ...KONTOT, '--docka', tmpdir()], miljo],
+    [/^--bord kräver --lager/, [...MALET, ...KONTOT, '--bord', tmpdir()], miljo],
     [/^--godkann-dockan gäller dockan i mappen efter --docka/, [...MALET, ...KONTOT, '--lager', LAGRET, '--godkann-dockan'], miljo],
     [/^Värden efter --lager är inte ett publikt lager/, [...MALET, ...KONTOT, '--lager', 'lager.example'], miljo],
     [/^Skriv: node /, MALET, miljo],
@@ -371,6 +372,8 @@ test('en databas som redan finns: varje fel i flaggorna eller adressen nekas inn
     [/^Det gick inte: otillganglig/, annan, { SCOUT_STUDIO_ADRESS: adress('127.0.0.2') }],
     [/^Det gick inte: otillganglig/, [...MALET, ...KONTOT], require('127.0.0.1')],
     [/^Det gick inte: otillganglig/, [...MALET, ...KONTOT, '--lager', LAGRET, '--bilder', tmpdir()], miljo],
+    // Filen prövas innan något ansluts.
+    [/^Bordets 3D-fil finns inte/, [...MALET, ...KONTOT, '--lager', LAGRET, '--bord', join(tmpdir(), 'scout-finns-inte')], miljo],
   ];
   for (const [svar, argument, varden] of fall) {
     const { kod, ut } = kommando(argument, varden);
