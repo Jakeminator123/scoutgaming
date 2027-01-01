@@ -428,7 +428,8 @@ test('Nytt spel visar bara bolagets egna val med den senaste scenen förvald, oc
     await admin.query("UPDATE studio.assets SET store = 'public' WHERE store = 'blob' AND (path LIKE 'prov/dealer-1/%' OR path LIKE 'prov/bakgrund-%')");
   });
   const { valen, forval, harFlera } = data(await las(a, 'bolag-a'));
-  assert.deepEqual(valen.dealers.map(({ scen, slag, spelnamn, bild }) => [scen, slag, spelnamn, bild]), [[start, 'stillbild', 'Startbordet', null], [salong, 'stillbild', 'Kvällssalongen', null]]);
+  // Den som bolaget fick senast står först.
+  assert.deepEqual(valen.dealers.map(({ scen, slag, spelnamn, bild }) => [scen, slag, spelnamn, bild]), [[salong, 'stillbild', 'Kvällssalongen', null], [start, 'stillbild', 'Startbordet', null]]);
   assert.deepEqual(valen.ejKlara, ['Dealer 1']);
   for (const { bakgrund, bord } of valen.dealers) {
     assert.ok(valen.bakgrunder.some(({ id }) => id === bakgrund) && valen.bord.some((ett) => ett.bord.id === bord));

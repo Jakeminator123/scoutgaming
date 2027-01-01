@@ -29,7 +29,7 @@ const fel: Readonly<Record<Lagesfel, string>> = {
 
 export const scener = {
   rubrik: 'Dina scener',
-  ingress: 'Scenerna som är sparade i Grå studio. Den nyaste ligger först.',
+  ingress: 'Scenerna som är sparade i Grå studio. Den som sparades senast ligger först.',
   ny: 'Ny scen',
   oppna: 'Öppna',
   framme: 'Scener',

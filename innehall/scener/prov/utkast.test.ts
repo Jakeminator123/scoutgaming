@@ -198,27 +198,29 @@ test('en scen får inte heta som en person i listan, men som en som är raderad'
   assert.equal((await spara(studio, { namn: 'Provperson Å', expectedRevision: 2 })).utfall, 'sparat');
 });
 
-test('listan har den nyaste först, med undanlagda och utan raderade, och säger vad den låsta versionen visar', async (t) => {
+test('listan har den senast sparade först, med undanlagda och utan raderade, och säger vad den låsta versionen visar', async (t) => {
   const { pool, studio } = await medScener(t);
   await laggInFilm(pool, 1);
   const [film, raderad] = [nyttId(1931), nyttId(1932)];
   await nyScen(pool, film, 'Filmscen', somFilm(1));
-  await skapa(studio, { nu: new Date(NU.getTime() + 1_000) });
+  await skapa(studio);
   await skapa(studio, { sceneId: raderad });
   await radera(pool, raderad);
-  // De andra lades in före provets klocka.
-  await pool.query('UPDATE studio.scenes SET created_at = $2 WHERE id = $1', [film, NU]);
+  const tid = (sekund: number): Date => new Date(NU.getTime() + sekund * 1_000);
+  for (const [id, sekund] of [[SCEN, 3], [film, 2], [scen1, 1], [scen2, 0]] as const) {
+    await pool.query('UPDATE studio.scenes SET saved_at = $2 WHERE id = $1', [id, tid(sekund)]);
+  }
   await lagg(studio, scen2, true);
 
   const docka = { slag: 'docka', dealer: null, bord: 'Bord 1', bakgrund: 'Bakgrund 2' } as const;
   const bas = { utkast: null, revision: 1, undanlagd: false };
-  const egen: Scenpost = { ...bas, id: SCEN, namn: 'Provscen', utkast: VALEN, lage: 'utkast', last: null };
+  const egen: Scenpost = { ...bas, id: SCEN, namn: 'Provscen', utkast: VALEN, lage: 'utkast', sparad: tid(3), last: null };
   const facit: readonly Scenpost[] = [
     egen,
     // Filmscenen har en låst version, men inget bolag har den.
-    { ...bas, id: film, namn: 'Filmscen', lage: 'utkast', last: { slag: 'film', dealer: FILMDEALER, bord: 'Bord 1', bakgrund: 'Bakgrund 1' } },
-    { ...bas, id: scen1, namn: 'scen-1', lage: 'utlagd', last: docka },
-    { ...bas, id: scen2, namn: 'scen-2', lage: 'utlagd', undanlagd: true, last: docka },
+    { ...bas, id: film, namn: 'Filmscen', lage: 'utkast', sparad: tid(2), last: { slag: 'film', dealer: FILMDEALER, bord: 'Bord 1', bakgrund: 'Bakgrund 1' } },
+    { ...bas, id: scen1, namn: 'scen-1', lage: 'utlagd', sparad: tid(1), last: docka },
+    { ...bas, id: scen2, namn: 'scen-2', lage: 'utlagd', undanlagd: true, sparad: tid(0), last: docka },
   ];
   assert.deepEqual(await lasScenposter(studio), facit);
   assert.deepEqual(await lasScenposter(studio, [raderad, SCEN]), [egen]);
@@ -227,6 +229,35 @@ test('listan har den nyaste först, med undanlagda och utan raderade, och säger
   await aterkalla(pool, ID.bolag.b, scen2);
   await pool.query(`UPDATE studio.scenes SET draft = '{"dealer": "docka"}' WHERE id = $1`, [scen2]);
   assert.deepEqual(await posten(studio, scen2), { ...facit[3], lage: 'utkast' });
+});
+
+test('bara en sparning flyttar scenen överst: inte samma innehåll igen, en krock eller Lägg undan', async (t) => {
+  const { pool, studio } = await medScener(t);
+  const [forst, sist] = [nyttId(1941), nyttId(1942)];
+  // Skapade och sparade i samma transaktion har de samma tid, och då avgör id:t. Den sista skrivs först.
+  const tiden = await transaktion(studio, async (tx) => {
+    for (const sceneId of [sist, forst]) await skapaUtkast(tx, { sceneId, namn: 'Provscen', utkast: VALEN, skapadAv, nu: NU });
+    return (await tx.query<{ nu: Date }>('SELECT now() AS nu')).rows[0]!.nu;
+  });
+  const listan = async () => (await lasScenposter(studio, [forst, sist])).map(({ id, sparad }) => [id, sparad]);
+  assert.deepEqual(await listan(), [[forst, tiden], [sist, tiden]]);
+
+  // Långt tillbaka, så att en tid som flyttas alltid syns.
+  const gammal = new Date('2020-01-01T12:00:00Z');
+  await pool.query('UPDATE studio.scenes SET saved_at = $2 WHERE id = ANY ($1)', [[forst, sist], gammal]);
+  const orort = [[forst, gammal], [sist, gammal]];
+  const sparSist = (val: Partial<Sparning>) => spara(studio, { sceneId: sist, ...val });
+  assert.equal((await skapa(studio, { sceneId: sist })).utfall, 'oforandrat');
+  assert.equal((await skapa(studio, { sceneId: sist, utkast: ANDRA })).utfall, 'krock');
+  assert.equal((await sparSist({})).utfall, 'oforandrat');
+  assert.equal((await sparSist({ utkast: ANDRA, expectedRevision: 2 })).utfall, 'krock');
+  for (const undanlagd of [true, false]) assert.equal(await lagg(studio, sist, undanlagd), 'sparat');
+  assert.deepEqual(await listan(), orort);
+
+  assert.equal((await sparSist({ utkast: ANDRA })).utfall, 'sparat');
+  const [overst, under] = await listan();
+  assert.deepEqual([overst?.[0], under], [sist, orort[0]]);
+  assert.ok((overst?.[1] as Date) >= tiden, 'sparningen har databasens tid');
 });
 
 test('en undanlagd scen går inte att välja för bolaget förrän den tas tillbaka, och webben kommer inte åt något av det', async (t) => {

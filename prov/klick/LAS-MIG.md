@@ -43,7 +43,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/logga-in/glomt` | *Glömt lösenordet?* på inloggningen leder hit, se [Glömt lösenordet](#glömt-lösenordet) |
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
-| `/studio` | Studions första sida, bara för den som är utvecklare: *Skapa dealer*, *Studion* och de tre nyaste scenerna med *Fortsätt*. Webben skickar vidare till studions egen process |
+| `/studio` | Studions första sida, bara för den som är utvecklare: *Skapa dealer*, *Studion* och de tre senast sparade scenerna med *Fortsätt*. Webben skickar vidare till studions egen process |
 | `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas*. *Radera allt om personen* tar bort personen, inom omkring 15 sekunder. *Ny filmdealer* längst ned sparar en dealer utan klipp, och *Visa i Grå studio* visar den i listan |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja, och under *Film* de filmdealrar som är skapade på steg 1. Valen står i adressen. *Spela en hel hand* låter dockan dela en hand till slutet. Under *Visa mer* väljer du hand, stegar, läser vad dockan gjorde, trycker på ett kort och läser vad som saknas |
 | `/studio/5-lagg-ut` | *Lägg ut* för scenen som du sparade i steg 4: välj bolag, läs vad som händer och tryck. Kvittot leder till Scouts lobby. Kräver `--med-spel`, annars säger sidan att dealern inte är inlagd. Ett rum som inte är inlagt är också en brist |
