@@ -13,7 +13,7 @@ import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
-import { renatNamn } from '@scout/innehall-personer/kontroll';
+import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
 import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
@@ -479,6 +479,15 @@ export async function frysStillbild(tx: Tx, scen: Scendelar): Promise<'ny' | 'fa
 }
 
 /**
+ * En raderad dealer ger saknas, vare sig den raderades själv eller med sin person. Prövas sist, under dealerns lås: är filerna borta
+ * har scenen redan nekats, men har en annan dealer exakt samma filer ligger de kvar. En dealer som bara är tagen ur listan går.
+ */
+async function nekaRaderad(tx: Tx, dealerId: string): Promise<void> {
+  const { rows } = await tx.query("SELECT FROM studio.dealers WHERE id = $1 AND status = 'retired' AND label = $2", [dealerId, RADERAD_DEALER]);
+  if (rows.length > 0) throw new SakertFel('saknas', 404);
+}
+
+/**
  * En låst version med en docka. Anroparen har redan tagit bolagens lås, om den tar några. Dealerns version, bakningen och
  * schemat är rader som redan finns, och riggens version läses ur dealerns rigg. En okänd dealer eller version ger saknas.
  */
@@ -496,7 +505,9 @@ export async function frysDocka(tx: Tx, scen: Scendelar & Dockval): Promise<'ny'
   if (!docka) throw new SakertFel('saknas', 404);
   // Databasens spärr nekar också en bakning utan rader, men med ett rått fel.
   if (!docka.bakad) throw new SakertFel('ogiltigt', 422);
-  return frys(tx, scen, { dealer, schema: scen.schema, riggversion: docka.riggversion });
+  const utfall = await frys(tx, scen, { dealer, schema: scen.schema, riggversion: docka.riggversion });
+  await nekaRaderad(tx, dealer.id);
+  return utfall;
 }
 
 /**
@@ -531,6 +542,7 @@ export async function frysFilm(tx: Tx, scen: Scendelar & Filmval): Promise<'ny' 
     [sceneId, version, filmdealer.id, filmdealer.version],
   );
   if (filerna!.borta) throw new SakertFel('ogiltigt', 422);
+  await nekaRaderad(tx, filmdealer.id);
   return utfall;
 }
 
