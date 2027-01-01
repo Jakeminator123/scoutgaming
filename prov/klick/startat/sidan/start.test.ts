@@ -21,6 +21,7 @@ import {
 } from './allt.ts';
 import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
+import { FRAN_LOBBYN, provaGlomt } from './glomt.ts';
 import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
@@ -492,6 +493,13 @@ test('chefen pausar, öppnar och tar bort ett spel, stänger och öppnar bolaget
   await framme(sida, '/chef');
   await provaKontrollen(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
+});
+
+// Sist av dem som loggar in: det byter lösenordet på bolagets konto.
+test('den som har glömt väljer ett nytt lösenord med länken, med bara tangentbordet, och länken gäller en gång', async (t) => {
+  const oppen = await fonster(FRAN_LOBBYN);
+  t.after(oppen.stang);
+  await provaGlomt(oppen, { igang, scout, bolagets, skicka, loggaInMed, kakaFor, oppna, framme });
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {
