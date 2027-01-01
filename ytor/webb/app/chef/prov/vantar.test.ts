@@ -30,8 +30,8 @@ test('varje sak står en gång, i fast ordning, med vem som pausade och bolaget 
     ['pausat', 'Spel 4', 'Bolag a · Pausat, dealern tas bort', 'a'],
     ['pausat', 'Spel 6', 'Bolag e · Pausat av Scout', 'e'],
     ['inte_oppnat', 'Spel 1', 'Bolag a · Inte öppnat', 'a'],
-    ['utan_scen', 'Bolag d', 'Har ingen scen. Lägg till en, så kan bolaget publicera ett spel.', 'd'],
-    ['utan_scen', 'Bolag e', 'Har ingen scen. Lägg till en, så kan bolaget publicera ett spel.', 'e'],
+    ['utan_scen', 'Bolag d', 'Har ingen scen. Den läggs ut i studion, och sedan kan bolaget publicera ett spel.', 'd'],
+    ['utan_scen', 'Bolag e', 'Har ingen scen. Den läggs ut i studion, och sedan kan bolaget publicera ett spel.', 'e'],
     ['utan_spel', 'Bolag b', 'Har inget spel än.', 'b'],
   ]);
   assert.equal(new Set(rader.map(({ nyckel }) => nyckel)).size, rader.length);

@@ -1,13 +1,15 @@
 // Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, och webben när studion
 // saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
-// Ett nytt fall för studion läggs här, men ett för den grå studion i gra-studion.test.ts. Chefen och bolaget står i start.test.ts
-// och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// Ett nytt fall för studion läggs här, men ett för den grå studion i gra-studion.test.ts. Handen med film på steg 4 står här, för
+// jobbet med den andra filen har inte plats för den. Chefen och bolaget står i start.test.ts och spelaren i spelaren.test.ts, i ../sidan.
+// Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { oppnaWebben } from '../../start.ts';
 import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from '../sidan/allt.ts';
+import { provaFilmhanden } from './film-hand.ts';
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
@@ -248,6 +250,14 @@ test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken v
   await framme(sida, '/logga-in/roll');
   await provaHandstorlek(sida, adress, databas);
   assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den', async (t) => {
+  const { sida, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaFilmhanden(sida, igang);
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

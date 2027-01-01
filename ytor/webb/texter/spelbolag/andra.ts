@@ -10,6 +10,8 @@ export const andra = {
     inte_oppnat: 'Spelet är inte öppnat än. Det öppnas inte när du sparar.',
   },
   dealer: 'Bakgrund och bord följer med tills du har bytt dem.',
+  /** Under rubriken Bord, när dealerns bord visas i stället för bolagets. */
+  bordBytt: 'Ert bord passar inte den nya dealern, så dealerns eget används tills ert passar igen. Vill ni byta för gott väljer ni ett av de andra borden. Det får vara samma som dealerns.',
   /** Det som spelet har men som inte går att välja till ett nytt spel. */
   kvar: {
     nu: 'Samma som nu',

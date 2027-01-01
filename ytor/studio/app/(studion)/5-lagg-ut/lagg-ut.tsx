@@ -13,9 +13,11 @@ import { laggUt as ord } from '../../../texter/lagg-ut.ts';
 import { spara } from '../../../texter/spara.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { senasteScenen } from '../4-gra-studio/scenminnet.ts';
+import { type Scenfiler, type Scenlage, skapaTrycket } from './bild.ts';
 import { Brister, Foljder } from './foljder.tsx';
 import { Kvitto } from './kvitto.tsx';
-import { forvalda, hindret, kolla, type Kollutfall, type Laggutfall, skapaLaggforsok } from './laggforsok.ts';
+import { forvalda, hindret, kolla, type Kollutfall, type Laggutfall } from './laggforsok.ts';
+import { Scenyta } from './scenyta.tsx';
 
 type Felet<T> = T extends { lage: 'fel'; fel: infer F } ? F : never;
 /** okand: servern ritar sidan, och vet inte vilken scen fliken minns. */
@@ -32,14 +34,19 @@ const SPALTER = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr
 const STEG_4 = studioadress('/4-gra-studio');
 const DINA_SCENER = studioadress('/bibliotek/scener');
 
-/** Steg 5: scenen som är sparad, vilka bolag som får den, vad som händer och kvittot. `exempel` visas när ingen scen är vald. */
-export function LaggUt({ utbud, exempel }: { utbud: Utbud; exempel: ReactNode }) {
+/**
+ * Steg 5: scenen som är sparad, vilka bolag som får den, vad som händer och kvittot. `exempel` visas när ingen scen är vald.
+ * `bildGarAttSpara` är falskt när servern inte har någonstans att lägga scenens bild.
+ */
+export function LaggUt({ utbud, filer, bildGarAttSpara, exempel }: { utbud: Utbud; filer: Scenfiler; bildGarAttSpara: boolean; exempel: ReactNode }) {
   const fraga = useSearchParams();
   const [vy, setVy] = useState<Vy>(() => ({ lage: lasPekaren(fraga) ? 'hamtar' : 'okand' }));
   /** Det sparade som man valde i krocken. Det går före adressen och fliken. */
   const [nyare, setNyare] = useState<Scenpekare | null>(null);
   /** Efter ett tryck är knappen borta, och då tar scenens namn fokus. */
   const [omgang, setOmgang] = useState(0);
+  /** Scenen i 3D, som bilden tas ur. Null medan ingen scen visas. */
+  const [scenlage, setScenlage] = useState<Scenlage | null>(null);
 
   const hamta = useEffectEvent(async (avbrott: AbortSignal) => {
     const pekare = nyare ?? lasPekaren(fraga) ?? senasteScenen();
@@ -117,15 +124,29 @@ export function LaggUt({ utbud, exempel }: { utbud: Utbud; exempel: ReactNode })
   const scen = vy.lage === 'val' ? vy.svar.scen : vy.scen;
   return (
     <div className={SPALTER}>
-      <Scenkortet scen={scen} utbud={utbud} utlagd={vy.lage === 'klar'} fokus={vy.lage === 'val' && omgang > 0} tillSteg4={tillSteg4(scen)} />
-      {vy.lage === 'klar' ? <Kvitto kvitto={vy.kvitto} iLobbyn={vy.iLobbyn} onFler={igen} /> : <Valen svar={vy.svar} onVy={setVy} />}
+      <Scenkortet
+        scen={scen}
+        utbud={utbud}
+        filer={filer}
+        vidLage={setScenlage}
+        utlagd={vy.lage === 'klar'}
+        fokus={vy.lage === 'val' && omgang > 0}
+        tillSteg4={tillSteg4(scen)}
+      />
+      {vy.lage === 'klar' ? (
+        <Kvitto kvitto={vy.kvitto} iLobbyn={vy.iLobbyn} onFler={igen} />
+      ) : (
+        <Valen svar={vy.svar} scenlage={scenlage} bildGarAttSpara={bildGarAttSpara} onVy={setVy} />
+      )}
     </div>
   );
 }
 
 /** Scenens bild och namn. En scen som låstes utanför studion har inga val, och då finns ingen bild att rita. */
 function Scenkortet(
-  { scen: { namn, utkast }, utbud, utlagd, fokus, tillSteg4 }: { scen: Sparadscen; utbud: Utbud; utlagd: boolean; fokus: boolean; tillSteg4: string },
+  { scen: { namn, utkast }, utbud, filer, vidLage, utlagd, fokus, tillSteg4 }: {
+    scen: Sparadscen; utbud: Utbud; filer: Scenfiler; vidLage: (lage: Scenlage | null) => void; utlagd: boolean; fokus: boolean; tillSteg4: string;
+  },
 ) {
   const rubrik = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -133,7 +154,7 @@ function Scenkortet(
   }, [fokus]);
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border border-linje bg-yta">
-      {utkast ? <Utkastbild utkast={utkast} utbud={utbud} /> : null}
+      {utkast ? <Scenyta utkast={utkast} utbud={utbud} filer={filer} vidLage={vidLage} /> : null}
       <div className="flex flex-col items-start p-4 sm:p-5">
         <p className="text-sm text-svag">{ord.scen}</p>
         <h2 ref={rubrik} tabIndex={-1} className="max-w-full text-2xl wrap-anywhere">
@@ -176,21 +197,26 @@ function Krocken({ scen: { namn, utkast }, utbud, tillSteg4, onFortsatt }: { sce
 }
 
 /** Bolagen, vad som händer och knappen. */
-function Valen({ svar, onVy }: { svar: Forkontrollsvar; onVy: (vy: Vy) => void }) {
+function Valen(
+  { svar, scenlage, bildGarAttSpara, onVy }: { svar: Forkontrollsvar; scenlage: Scenlage | null; bildGarAttSpara: boolean; onVy: (vy: Vy) => void },
+) {
   const id = useId();
   const [valda, setValda] = useState(() => forvalda(svar.bolag));
   /** Bristerna som servern sade efter trycket. Något ändrades sedan sidan öppnades. */
   const [sena, setSena] = useState<readonly string[] | null>(null);
   const [fel, setFel] = useState<Felet<Laggutfall> | null>(null);
   const [skickar, setSkickar] = useState(false);
-  const [forsok] = useState(() => skapaLaggforsok());
+  const [forsok] = useState(() => skapaTrycket());
   const nu = sena ? { ...svar, brister: [...sena] } : svar;
   const hinder = hindret(nu, valda);
+  // Är valen redan utlagda blir det ingen ny utläggning, och den som finns behåller sin bild.
+  const ta = svar.andrad && bildGarAttSpara && scenlage && scenlage.slag !== 'ingen' ? scenlage.ta : null;
+  const utanBild = svar.andrad && nu.brister.length === 0 && (!bildGarAttSpara || scenlage?.slag === 'ingen');
 
   const laggUt = async () => {
     setFel(null);
     setSkickar(true);
-    const utfall = await forsok(svar.scen, valda);
+    const utfall = await forsok(svar.scen, valda, ta);
     if (utfall.lage === 'pagar') return;
     setSkickar(false);
     if (utfall.lage === 'fel') return setFel(utfall.fel);
@@ -229,7 +255,8 @@ function Valen({ svar, onVy }: { svar: Forkontrollsvar; onVy: (vy: Vy) => void }
         </Knapp>
         {/* Finns från början, så att skärmläsaren läser det som kommer. */}
         <output id={id} className="block text-md text-pretty text-svag empty:hidden">
-          {hinder && ord.hinder[hinder]}
+          {hinder && <span className="block">{ord.hinder[hinder]}</span>}
+          {utanBild ? <span className="block">{ord.utanBild}</span> : null}
         </output>
         {fel === null ? null : (
           <p role="alert" className="flex items-start gap-2 text-md text-pretty text-fel">

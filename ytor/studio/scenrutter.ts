@@ -1,4 +1,4 @@
-// Kontraktet mellan rutterna för scener och webbläsaren. Bara typer. Scenens namn står i kroppen och i ett svar till den som får
+// Kontraktet mellan rutterna för scener och webbläsaren. Typer och bildens mått. Scenens namn står i kroppen och i ett svar till den som får
 // se scenen, aldrig i en adress eller ett fel.
 import type { Scenutkast, Sparadscen } from '@scout/innehall-scener/format';
 
@@ -39,3 +39,16 @@ export type Forkontrollsvar = {
 export type Kvittosvar = { namn: string; utlaggning: number; ny: boolean; bolag: string[]; spel: Spelrad[]; scoutspel: string | null };
 /** 422 när scenen inte går att lägga ut. Varje brist är en mening. */
 export type Bristsvar = { kod: 'ofullstandig'; brister: string[]; begaran: string };
+
+/**
+ * Scenens bild i punkter, och det mesta den får väga i byte: 1 MB med de 20 som servern lägger till, se lagg-ut/stillbild.ts. Servern
+ * läser måtten ur innehållet.
+ */
+export const STILLBILD = { bredd: 1280, hojd: 720, storst: 999_980 } as const;
+/**
+ * Kroppen till POST /studio/api/scener/[scen]/stillbild, före Lägg ut. `bild` är en JPEG i STILLBILD:s mått som base64, utan
+ * `data:` före. `revision` är sparningen som bilden visar.
+ */
+export type Stillbildsfraga = { revision: number; bild: string };
+/** 200 också när sparningen redan har en bild. Då gäller den första. Varje nej betyder bara att scenen läggs ut utan egen bild. */
+export type Stillbildssvar = { sparad: true };

@@ -4,15 +4,26 @@ import { bildadress, lageradress, lasLager } from '../lager.ts';
 
 const PATH = `scener/00000000-0000-4000-8000-000000000301/${'a'.repeat(64)}.webp`;
 
-test('bara en fil i det publika lagret får en adress, i den form som scenen kräver, och bara https blir en bild', () => {
+test('bolagets val får en adress i den form som scenen kräver, också utan lager, och bara för en fil i det publika lagret', () => {
   const adress = lageradress({ store: 'public', path: PATH });
   assert.equal(adress, `/${PATH}`);
   for (const store of ['blob', 'repo'] as const) assert.equal(lageradress({ store, path: PATH }), null, store);
+});
 
-  const hel = `https://lager.example/${PATH}`;
-  assert.equal(bildadress(hel), hel);
-  // Till dess värden finns har adressen ingen. Då ritas filten i stället för en trasig bild.
-  for (const annan of [adress, null, `//lager.example/${PATH}`, `http://lager.example/${PATH}`, 'data:image/webp;base64,AA', '']) assert.equal(bildadress(annan), null, String(annan));
+test('bilden får lagrets adress, ur sökvägen och ur bolagets val, och null utan lager och för en trasig sökväg', () => {
+  const molnet = lasLager({ FILVARD: 'lager.example.test' });
+  const datorn = lasLager({ FILVAG: '/lokala-filer/publikt', INGRESS_LAGE: 'lokalt' });
+  for (const vag of [PATH, lageradress({ store: 'public', path: PATH })]) {
+    assert.equal(bildadress(vag, molnet), `https://lager.example.test/${PATH}`);
+    assert.equal(bildadress(vag, datorn), `/lokala-filer/publikt/${PATH}`);
+    assert.equal(bildadress(vag, null), null);
+  }
+  for (const trasig of [
+    null, '', '/', `//ond.example.test/${PATH}`, `https://ond.example.test/${PATH}`, 'data:image/webp;base64,AA', `../${PATH}`, `scener/../${PATH}`, `${PATH}?a=1`, `${PATH}#a`,
+    `\\${PATH}`, `${PATH}/`, `${PATH}\n`, 'scener//a.jpg', PATH.replace('scener', 'personer'), PATH.replace('.webp', '.svg'), 'prov/scen-1.webp',
+  ]) {
+    for (const lager of [molnet, datorn]) assert.equal(bildadress(trasig, lager), null, String(trasig));
+  }
 });
 
 test('lagret är värden, eller en väg på den egna adressen i det lokala läget, och bara publika filer får en adress', () => {

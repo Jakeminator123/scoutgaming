@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   lasBolagsborttag, lasBolagslage, lasBolagsnamn, lasBolagsprov, lasChefsinbjudan, lasChefsspellage, lasInbjudan, lasMedlemsandring, lasNyttBolag,
-  lasNyttSpel, lasPersonborttag, lasPersoninbjudan, lasScenandring, lasSpelandring, lasSpelarlage, lasSpelborttag, lasSpellage, lasSpelprov,
+  lasNyttSpel, lasPersonborttag, lasPersoninbjudan, lasScenborttag, lasSpelandring, lasSpelarlage, lasSpelborttag, lasSpellage, lasSpelprov,
 } from '../app/api/bolagskroppar.ts';
 
 const ID = '00000000-0000-4000-8000-000000000301';
@@ -15,7 +15,7 @@ const FALL: readonly { las(ra: unknown): object | null; ratt: Record<string, unk
     // nytt är en egen sida, chef och lobby är webbens, och resten har fel form.
     fel: [{ namn: 1 }, ...['nytt', 'chef', 'lobby', '[bolag]', 'Norra', 'norra kasinot', '-norra', '', 'a'.repeat(64), null].map((adress) => ({ adress }))],
   },
-  { las: lasScenandring, ratt: { scen: ID, far: true }, fel: [{ scen: 'scen-1' }, { scen: null }, { far: 1 }, { far: 'false' }] },
+  { las: lasScenborttag, ratt: { scen: ID }, fel: [{ scen: 'scen-1' }, { scen: null }, { scen: [ID] }, { far: true }, { far: false }] },
   { las: lasInbjudan, ratt: INBJUDAN, fel: [{ epost: ['ny@prov.test'] }, { igen: true }, { igen: false }, { igen: '7' }, { igen: -1 }, { igen: 1.5 }] },
   { las: lasInbjudan, ratt: { ...INBJUDAN, igen: 7 }, fel: [] },
   { las: lasChefsinbjudan, ratt: { ...INBJUDAN, roll: 'admin' }, fel: [{ roll: 'operator' }, { roll: 'toString' }, { roll: null }] },
