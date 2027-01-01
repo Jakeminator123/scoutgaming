@@ -6,8 +6,8 @@ import { laggUt as ord } from '../../../../texter/lagg-ut.ts';
 import { forvalda, hindret, kolla, type Laggfel, perBolag, skapaLaggforsok } from '../laggforsok.ts';
 
 const SCEN: Sparadscen = { id: 'scen', namn: 'Provscen A', utkast: { dealer: 'docka', bakgrund: 'studio', bord: 'gron', sko: 'klar', slask: 'klar' }, revision: 3 };
-const SCOUT: Bolagsrad = { id: 'scout', namn: 'Scout', scout: true, lage: 'valbart' };
-const PROV: Bolagsrad = { id: 'prov', namn: 'Provbolaget', scout: false, lage: 'valbart' };
+const SCOUT: Bolagsrad = { id: 'scout', namn: 'Scout', scout: true, lage: 'valbart', aterkallad: null };
+const PROV: Bolagsrad = { id: 'prov', namn: 'Provbolaget', scout: false, lage: 'valbart', aterkallad: null };
 const KOLLEN: Forkontrollsvar = { scen: SCEN, brister: [], anmarkningar: [], andrad: true, nyttNamn: false, bolag: [SCOUT, PROV], spel: [] };
 const spel = (bolag: string, namn: string, bordetByts = false): Spelrad => ({ bolag, namn, bordetByts });
 
@@ -40,12 +40,21 @@ const OKLART = { lage: 'fel', fel: 'oklart' } as const;
 
 test('två tryck ger en fråga och en utläggning, och nästa tryck får en egen nyckel', async () => {
   const { laggUt, utlagt, anrop, nycklar } = riggad();
-  const [forst, andra] = await Promise.all([laggUt(SCEN, ['scout', 'prov']), laggUt(SCEN, ['scout', 'prov'])]);
+  const [forst, andra] = await Promise.all([laggUt(KOLLEN, ['scout', 'prov']), laggUt(KOLLEN, ['scout', 'prov'])]);
   assert.deepEqual(forst, { lage: 'klar', kvitto: utlagt.get('nyckel-1') });
   assert.deepEqual(andra, { lage: 'pagar' });
-  assert.deepEqual(anrop, [{ vag: '/studio/api/scener/scen/lagg-ut', kropp: { nyckel: 'nyckel-1', revision: 3, bolag: ['prov', 'scout'] } }]);
-  await laggUt(SCEN, ['scout', 'prov']);
+  assert.deepEqual(anrop, [{ vag: '/studio/api/scener/scen/lagg-ut', kropp: { nyckel: 'nyckel-1', revision: 3, bolag: ['prov', 'scout'], aterkallade: {} } }]);
+  await laggUt(KOLLEN, ['scout', 'prov']);
   assert.deepEqual(nycklar(), ['nyckel-1', 'nyckel-2']);
+});
+
+test('trycket bär när scenen togs bort från de valda bolagen, så som sidan visade det', async () => {
+  const [forr, nu] = ['2027-01-01T10:00:00.000Z', '2027-01-01T11:00:00.000Z'];
+  const sett = (tid: string) => ({ scen: SCEN, bolag: [{ ...SCOUT, aterkallad: forr }, { ...PROV, aterkallad: tid }] });
+  const { laggUt, anrop } = riggad('osett', 'osett');
+  for (const [tid, valda] of [[forr, ['prov']], [forr, ['prov']], [nu, ['prov']]] as const) await laggUt(sett(tid), valda);
+  // Har sidan läst om sedan det tappade svaret är det ett nytt tryck.
+  assert.deepEqual(anrop.map(({ kropp }) => [kropp.nyckel, kropp.aterkallade]), [['nyckel-1', { prov: forr }], ['nyckel-1', { prov: forr }], ['nyckel-2', { prov: nu }]]);
 });
 
 test('ett sent svar räknas inte: trycket blir oklart efter en minut, och nästa försök ger samma utläggning', async (t) => {
@@ -61,13 +70,13 @@ test('ett sent svar räknas inte: trycket blir oklart efter en minut, och nästa
   };
   let nr = 0;
   const laggUt = skapaLaggforsok({ hamta, nyNyckel: () => `nyckel-${++nr}` });
-  const vantar = laggUt(SCEN, ['scout']);
+  const vantar = laggUt(KOLLEN, ['scout']);
   await new Promise(setImmediate);
   t.mock.timers.tick(59_999);
-  assert.deepEqual(await laggUt(SCEN, ['scout']), { lage: 'pagar' });
+  assert.deepEqual(await laggUt(KOLLEN, ['scout']), { lage: 'pagar' });
   t.mock.timers.tick(1);
   assert.deepEqual(await vantar, OKLART);
-  assert.deepEqual(await laggUt(SCEN, ['scout']), { lage: 'klar', kvitto: utlagt.get('nyckel-1') });
+  assert.deepEqual(await laggUt(KOLLEN, ['scout']), { lage: 'klar', kvitto: utlagt.get('nyckel-1') });
   assert.deepEqual([utlagt.size, nycklar()], [1, ['nyckel-1', 'nyckel-1']]);
 });
 
@@ -75,33 +84,33 @@ test('ett svar som inte går att läsa är aldrig klart, och samma nyckel gälle
   const { utlaggning: _, ...utanNummer } = { namn: SCEN.namn, utlaggning: 1, ny: true, bolag: [], spel: [], scoutspel: null };
   const tappade: Svar[] = ['borta', 'osett', nej(503, 'okant'), () => new Response('<html>', { status: 200 }), () => Response.json(utanNummer)];
   const { laggUt, utlagt, nycklar } = riggad(...tappade);
-  for (const _svar of tappade) assert.deepEqual(await laggUt(SCEN, ['scout']), OKLART);
-  assert.equal((await laggUt(SCEN, ['scout'])).lage, 'klar');
+  for (const _svar of tappade) assert.deepEqual(await laggUt(KOLLEN, ['scout']), OKLART);
+  assert.equal((await laggUt(KOLLEN, ['scout'])).lage, 'klar');
   assert.deepEqual([utlagt.size, new Set(nycklar()).size], [1, 1]);
 
   // Ett nej är ett svar. Nästa tryck är då ett nytt.
   const nekad = riggad(nej(422, 'ogiltigt'));
-  await nekad.laggUt(SCEN, ['scout']);
-  await nekad.laggUt(SCEN, ['scout']);
+  await nekad.laggUt(KOLLEN, ['scout']);
+  await nekad.laggUt(KOLLEN, ['scout']);
   assert.deepEqual(nekad.nycklar(), ['nyckel-1', 'nyckel-2']);
 });
 
 test('ändras valen eller scenen efter ett tappat svar är det ett nytt tryck, men ordningen på bolagen spelar ingen roll', async () => {
   const { laggUt, nycklar } = riggad('osett', 'osett', 'osett', 'osett');
-  await laggUt(SCEN, ['scout', 'prov']);
-  await laggUt(SCEN, ['prov', 'scout', 'prov']);
-  await laggUt(SCEN, ['scout']);
-  await laggUt({ ...SCEN, revision: 4 }, ['scout']);
+  await laggUt(KOLLEN, ['scout', 'prov']);
+  await laggUt(KOLLEN, ['prov', 'scout', 'prov']);
+  await laggUt(KOLLEN, ['scout']);
+  await laggUt({ ...KOLLEN, scen: { ...SCEN, revision: 4 } }, ['scout']);
   assert.deepEqual(nycklar(), ['nyckel-1', 'nyckel-1', 'nyckel-2', 'nyckel-3']);
 });
 
 test('ändrades ett bolag samtidigt försöker den en gång till med samma nyckel, och aldrig fler', async () => {
   const enGang = riggad(nej(409, 'inaktuell'));
-  assert.equal((await enGang.laggUt(SCEN, ['scout'])).lage, 'klar');
+  assert.equal((await enGang.laggUt(KOLLEN, ['scout'])).lage, 'klar');
   assert.deepEqual(enGang.nycklar(), ['nyckel-1', 'nyckel-1']);
 
   const tvaGanger = riggad(nej(409, 'inaktuell'), nej(409, 'inaktuell'));
-  assert.deepEqual(await tvaGanger.laggUt(SCEN, ['scout']), { lage: 'fel', fel: 'samtidigt' });
+  assert.deepEqual(await tvaGanger.laggUt(KOLLEN, ['scout']), { lage: 'fel', fel: 'samtidigt' });
   assert.deepEqual([tvaGanger.anrop.length, tvaGanger.utlagt.size], [2, 0]);
 
   const kollen = riggad(nej(409, 'inaktuell'), () => Response.json(KOLLEN));
@@ -113,15 +122,15 @@ test('ändrades ett bolag samtidigt försöker den en gång till med samma nycke
 test('en krock visar det sparade, och bristerna kommer i ord. Bara för den här scenen, och bara med rätt svar', async () => {
   const annans = { ...SCEN, namn: 'Provscen B', revision: 4 };
   const brister = ['Rummet är inte inlagt än.', 'Dockan har inga rörelser.'];
-  assert.deepEqual(await riggad(nej(409, 'krock', { scen: annans })).laggUt(SCEN, ['scout']), { lage: 'krock', scen: annans });
+  assert.deepEqual(await riggad(nej(409, 'krock', { scen: annans })).laggUt(KOLLEN, ['scout']), { lage: 'krock', scen: annans });
   assert.deepEqual(await kolla(SCEN, { hamta: riggad(nej(409, 'krock', { scen: annans })).hamta }), { lage: 'krock', scen: annans });
-  assert.deepEqual(await riggad(nej(422, 'ofullstandig', { brister })).laggUt(SCEN, ['scout']), { lage: 'brister', brister });
+  assert.deepEqual(await riggad(nej(422, 'ofullstandig', { brister })).laggUt(KOLLEN, ['scout']), { lage: 'brister', brister });
 
   const inte = [
     nej(409, 'krock', { scen: { ...annans, id: 'en-annan' } }), nej(409, 'krock'), nej(422, 'krock', { scen: annans }),
     nej(422, 'ofullstandig', { brister: [] }), nej(422, 'ofullstandig', { brister: [7] }), nej(409, 'ofullstandig', { brister }),
   ];
-  for (const svar of inte) assert.deepEqual(await riggad(svar).laggUt(SCEN, ['scout']), { lage: 'fel', fel: 'gick_inte' });
+  for (const svar of inte) assert.deepEqual(await riggad(svar).laggUt(KOLLEN, ['scout']), { lage: 'fel', fel: 'gick_inte' });
 });
 
 test('varje nej har sin mening, och scenens namn står varken i ett fel, i en adress eller i loggen', async (t) => {
@@ -132,7 +141,7 @@ test('varje nej har sin mening, och scenens namn står varken i ett fel, i en ad
   ];
   for (const [svar, fel] of fallen) {
     const { laggUt, anrop } = riggad(svar);
-    const utfall = await laggUt(SCEN, ['scout']);
+    const utfall = await laggUt(KOLLEN, ['scout']);
     assert.deepEqual(utfall, { lage: 'fel', fel });
     assert.doesNotMatch(JSON.stringify([utfall, anrop]), /Provscen/);
   }

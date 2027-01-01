@@ -457,7 +457,7 @@ Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scene
 |---|---|---|
 | `POST /api/scener/[scen]/forkontroll`, med `{ revision }` | `scen.tilldela` | Det som syns före trycket: scenen, bristerna, anmärkningarna, bolagen och spelen som byter. Skriver inget |
 | `POST /api/scener/[scen]/stillbild`, med `{ revision, bild }` | `scen.tilldela` | Sparar scenens bild före *Lägg ut*. Har sparningen redan en bild är svaret ja, och den första gäller |
-| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
+| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag, aterkallade }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
 
 | Fil | Innehåll |
 |---|---|
@@ -473,6 +473,7 @@ Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scene
 
 - **Bara det som är sparat läggs ut.** Är `revision` inte den senaste sparningen blir svaret 409 `krock` med det sparade, som i steg 4. Inget är då utlagt.
 - **Ett tryck har en nyckel,** som webbläsaren gör. Den är kvar tills svaret går att läsa. Ett tappat svar heter aldrig klart: sidan säger att den inte vet, och samma tryck igen lägger aldrig ut två gånger. Ändras valen är det ett nytt tryck.
+- **Samma tryck ger inte tillbaka en scen** som har tagits bort från bolaget emellan. Bytte trycket ett spel eller öppnade Scouts står nyckeln på spelens versioner, och svaret är samma kvitto. Annars avgör `aterkallade`: tiden då scenen senast togs bort från varje valt bolag, så som sidan visade den. Är den en annan nu blir svaret 422 `ogiltigt`, och man får ladda om sidan och välja igen.
 - **409 `inaktuell`** betyder att ett bolag ändrades i samma stund. Inget är skrivet, och frågan ställs en gång till av sig själv.
 - **Bristerna** låser knappen. Kommer de först efter trycket är svaret 422 `ofullstandig`, och listan tar fokus. Anmärkningarna stoppar inte.
 - **Scout är förvalt** tills Scout har ett spel med scenen. Spelet får scenens namn och öppnas direkt. Ett annat bolag får scenen bland sina val i *Nytt spel*, och ett avstängt bolag går inte att välja.
