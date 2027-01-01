@@ -517,7 +517,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 |---|---|
 | 200 `sparat`, `oforandrat` | Raden är som begärt. `oforandrat` skrev inget |
 | 422 `passar_inte`, med `besked` | Klippet passar inte på kortet. `besked` säger varför, se `passar` i [rörelsescheman](../../innehall/rorelsescheman/LAS-MIG.md) |
-| 409 `inaktuell` | Raden har ändrats sedan den visades |
+| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så har begäran `baraLedigt` och ett annat förval spelas på kortet |
 | 409 `person_raderas`, `raderad` | Dealerns person är på väg bort eller borta |
 | 404 `saknas` | Dealern, klippet eller kortet finns inte, eller klippet är en annan dealers |
 | 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt. Kroppen är inte ett JSON-objekt |

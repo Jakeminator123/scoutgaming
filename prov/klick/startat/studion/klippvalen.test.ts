@@ -241,7 +241,7 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   const dealerId = DEALER.replace('8', 'A');
   const trasiga: object[] = [
     {}, { ...val, slag: 'annat' }, { ...val, slag: 'toString' }, { ...val, slag: ['val'] }, utanVal, utanRevision, { ...val, kontoId: ID.konton.scout }, { ...val, vilande: true },
-    { ...val, kort: TITTA }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
+    { ...val, kort: TITTA }, { ...val, baraLedigt: null }, { ...val, baraLedigt: 1 }, { ...flytt, baraLedigt: true }, { ...direktiv, baraLedigt: true }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
     ...[0, 1.5, '1', -1, 2 ** 53].map((revision) => ({ ...val, revision })),
     // Klippet.
     ...[null, {}, { ...klipp, slag: 'film' }, { ...film, version: 1 }, { ...film, slag: 'rorelse' }, { ...klipp, version: 0 }, { ...klipp, version: 2 ** 31 }, { ...klipp, id: 'x' }]
@@ -266,6 +266,29 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   assert.deepEqual(await allt(), fore);
   // Längsta tillåtna texter, räknade i tecken som i databasen.
   await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: 'allvarlig' });
+});
+
+test('ett val som bara tar en ledig plats nekas när ett annat förval spelas på kortet, och då sparas inget', async () => {
+  const [klipp, forval] = [await nyttKlipp(), await nyttKlipp()];
+  await sparat(valet(forval));
+  const ledigt = { ...valet(klipp), baraLedigt: true };
+  const fore = await allt();
+  assert.deepEqual(await spara('scout', ledigt), [409, 'inaktuell']);
+  assert.deepEqual(await allt(), fore);
+  await sparat(valet(forval, 'bortvald', 1));
+  assert.equal((await sparat(ledigt)).length, 1);
+  // Samma begäran igen gäller klippet självt. Falskt och utelämnat byter förval.
+  assert.partialDeepStrictEqual(await spara('scout', ledigt), [200, { utfall: 'oforandrat' }]);
+  assert.equal((await sparat({ ...valet(forval, 'forval', 2), baraLedigt: false })).length, 2);
+
+  // Ett underkänt klipp spelas aldrig, så dess plats är ledig.
+  const dealerId = await nyFilmdealer();
+  const [forsta, andra] = [await nyttFilmklipp(dealerId), await nyttFilmklipp(dealerId)];
+  await sparat({ ...valet({ slag: 'film', id: forsta }), dealerId });
+  const filmen = { ...ledigt, klipp: { slag: 'film', id: andra }, dealerId };
+  assert.deepEqual(await spara('scout', filmen), [409, 'inaktuell']);
+  await granska('scout', forsta, { dealerId, sag: 'ny', svar: 'underkand' });
+  assert.deepEqual((await sparat(filmen)).map(({ efter }) => efter.val), ['forval', 'variant']);
 });
 
 // Granskningen av ett filmklipp ---------------------------------------------------------------------------------------

@@ -11,7 +11,11 @@ import type {
  */
 export type Klippvalsbegaran = { readonly dealerId: string; readonly revision: number | null } & (
   /** Null tar bort valet. Ett utelämnat fält ändras inte. `hurOfta` och `slutord` kan bara fyllas i på en variant. */
-  | ({ readonly slag: 'val'; readonly klipp: Klippref; readonly val: Klippval | null } & Partial<Valfalt>)
+  | ({
+      readonly slag: 'val'; readonly klipp: Klippref; readonly val: Klippval | null;
+      /** Sant: valet får inte ta platsen från ett annat förval som spelas. Då sparas inget, och svaret är `inaktuell`. Annars blir det gamla förvalet variant. */
+      readonly baraLedigt?: boolean;
+    } & Partial<Valfalt>)
   /** Klippet läggs på kortet med det valet. Fälten är som i ett val, så att en flytt går att ångra med en begäran per rad i svaret. */
   | ({ readonly slag: 'flytt'; readonly klipp: Klippref; readonly kort: Klippkort; readonly val: Klippval } & Partial<Valfalt>)
   /** Hela direktivet för ett kort. Null tömmer texten. */
