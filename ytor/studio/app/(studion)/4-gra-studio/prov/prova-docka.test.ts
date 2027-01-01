@@ -1,5 +1,5 @@
 // Rutan Prova egen docka som servern ritar den, med läget som egenskap. Det som händer i webbläsaren prövas i egen-docka.test.ts och i
-// prov/klick/startat/studion/dealern.test.ts.
+// prov/klick/startat/studion/egna-filer.test.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Docka } from '@scout/visning-scen3d';
