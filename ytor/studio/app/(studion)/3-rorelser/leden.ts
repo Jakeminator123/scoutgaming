@@ -79,7 +79,7 @@ export function planera(folj: readonly Vald[]): { readonly led: readonly Led[]; 
     const { lagger, tar } = kortenI(vald, ligger);
     for (const id of tar) ligger.delete(id);
     if (lagger) ligger.set(lagger.id, lagger);
-    return { fil: filnamn(vald), namn: rutnamn(vald.ruta), lagger, tar };
+    return { fil: vald.fil ?? filnamn(vald), namn: rutnamn(vald.ruta), lagger, tar };
   });
   return { led, bord: { kort: [...fore.values()] } };
 }

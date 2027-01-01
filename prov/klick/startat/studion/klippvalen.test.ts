@@ -1,7 +1,8 @@
-// Studions rutt för klippvalen, mot en riktig databas: node --test prov/klick/startat/studion/klippvalen.test.ts
-// Det är ruttens egen fil som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken webben,
-// studion eller Chrome startas. Reglerna i lagringen provas i innehall/rorelsescheman. Här provas vem som kommer in, det
-// som rutten tar emot och det den svarar.
+// Studions rutter för klippvalen och för granskningen av ett filmklipp, mot en riktig databas:
+// node --test prov/klick/startat/studion/klippvalen.test.ts
+// Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken webben,
+// studion eller Chrome startas. Reglerna i lagringen provas i innehall/rorelsescheman och innehall/filmklipp. Här
+// provas vem som kommer in, det som rutten tar emot och det den svarar.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -57,6 +58,7 @@ const ladda = async <T>(fil: string): Promise<T> => (await import(pathToFileURL(
 const { pool: studionsPool } = await ladda<{ pool(): Databaspool }>(join(import.meta.dirname, '../../../../ytor/studio/miljo.ts'));
 pooler.push(studionsPool());
 const { PUT } = await ladda<{ PUT: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/klippval/route.ts'));
+const { POST: GRANSKA } = await ladda<{ POST: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/klipp/[id]/granska/route.ts'));
 
 // Kontona och anropen --------------------------------------------------------------------------------------------
 
@@ -264,4 +266,110 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   assert.deepEqual(await allt(), fore);
   // Längsta tillåtna texter, räknade i tecken som i databasen.
   await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: 'allvarlig' });
+});
+
+// Granskningen av ett filmklipp ---------------------------------------------------------------------------------------
+
+async function nyFilmdealer(): Promise<string> {
+  const id = randomUUID();
+  await laggIn('studio.dealers', { id, kind: 'film', slug: `filmdealer-${id.slice(0, 8)}`, label: `Filmdealer ${id.slice(0, 8)}` });
+  return id;
+}
+/** Ett klipp som ingen har granskat. */
+async function nyttFilmklipp(dealer: string): Promise<string> {
+  const [id, film] = [randomUUID(), randomUUID()];
+  await laggIn('studio.assets', {
+    id: film, kind: 'filmklipp', store: 'blob', path: `prov/film/${film}.mp4`, sha256: film.replaceAll('-', '').repeat(2), bytes: 1, content_type: 'video/mp4',
+  });
+  await laggIn('studio.film_clips', {
+    id, dealer_id: dealer, action: 'vila', ...ANKARNA, method: 'docka-filmad', frames: vilan.rutor, fps: LISTA.bilderPerSekund, camera: 'kamera-1',
+    table_shape: MATT.form, crop: '{}', transparency: 'mask', generation: 'generation-1', film_asset_id: film,
+  });
+  return id;
+}
+async function granska(vem: Vem | null, id: string, kropp: unknown): Promise<Utfall> {
+  const svaret = await GRANSKA(new Request(`${URSPRUNG}/api/klipp/${id}/granska`, {
+    method: 'POST',
+    headers: { cookie: vem ? await kakaFor(vem) : '', origin: URSPRUNG, 'content-type': 'application/json' },
+    body: typeof kropp === 'string' ? kropp : JSON.stringify(kropp),
+  }), { params: Promise.resolve({ id }) });
+  const { kod, ...resten } = (await svaret.json()) as Record<string, unknown>;
+  return [svaret.status, kod ?? resten];
+}
+type Granskat = { review: string; reviewed_by: string | null; reviewed_at: Date | null };
+const granskat = async (id: string): Promise<Granskat> =>
+  (await admin.query<Granskat>('SELECT review, reviewed_by, reviewed_at FROM studio.film_clips WHERE id = $1', [id])).rows[0]!;
+const OGRANSKAT: Granskat = { review: 'pending', reviewed_by: null, reviewed_at: null };
+
+test('bara Scouts utvecklare granskar ett klipp, och vem det var kommer ur sessionen', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const ratt = { dealerId, sag: 'ny', svar: 'godkand' };
+  const fore = await allt();
+  // Ett nej säger aldrig om klippet finns eller om kroppen hade rätt form.
+  for (const [vem, nej] of [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', [403, 'nekad']],
+  ] as const) {
+    for (const [id, kropp] of [[klipp, ratt], [klipp, { ...ratt, svar: 'underkand' }], [randomUUID(), ratt], [klipp, {}]] as const) {
+      assert.deepEqual(await granska(vem, id, kropp), nej, `${vem} ${JSON.stringify(kropp)}`);
+    }
+    assert.deepEqual(await granskat(klipp), OGRANSKAT, `${vem}`);
+  }
+  assert.deepEqual(await granska('utvecklare', klipp, ratt), [200, { utfall: 'sparat', granskning: 'godkand' }]);
+  const { rows: [konto] } = await admin.query<{ id: string }>('SELECT account_id AS id FROM identity.account_logins WHERE name_key = $1', [NAMN.utvecklare]);
+  const { review, reviewed_by } = await granskat(klipp);
+  assert.deepEqual([review, reviewed_by], ['approved', konto!.id]);
+  // Varken valen eller journalen rörs.
+  assert.deepEqual(await allt(), fore);
+});
+
+test('godkänt två gånger ändrar en gång, också samtidigt och av någon annan', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const kropp = { dealerId, sag: 'ny', svar: 'godkand' };
+  const svaren = await Promise.all([granska('scout', klipp, kropp), granska('scout', klipp, kropp)]);
+  assert.deepEqual(svaren.map(([status, svaret]) => [status, (svaret as { utfall: string }).utfall]).sort(), [[200, 'oforandrat'], [200, 'sparat']]);
+  const forst = await granskat(klipp);
+  assert.deepEqual([forst.review, forst.reviewed_by], ['approved', ID.konton.scout]);
+  assert.deepEqual(await granska('utvecklare', klipp, kropp), [200, { utfall: 'oforandrat', granskning: 'godkand' }]);
+  assert.deepEqual(await granskat(klipp), forst);
+});
+
+test('har klippet blivit något annat sedan skärmen visade det blir svaret 409, och ett underkänt går att godkänna', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  await granska('scout', klipp, { dealerId, sag: 'ny', svar: 'underkand' });
+  const underkant = await granskat(klipp);
+  assert.equal(underkant.review, 'rejected');
+  for (const sag of ['ny', 'godkand']) {
+    assert.deepEqual(await granska('utvecklare', klipp, { dealerId, sag, svar: 'godkand' }), [409, 'inaktuell'], sag);
+    assert.deepEqual(await granskat(klipp), underkant, sag);
+  }
+  assert.deepEqual(await granska('utvecklare', klipp, { dealerId, sag: 'underkand', svar: 'godkand' }), [200, { utfall: 'sparat', granskning: 'godkand' }]);
+});
+
+test('en annan dealers klipp, ett okänt klipp och ett id med fel form ger samma saknas', async () => {
+  const [dealerId, annan] = [await nyFilmdealer(), await nyFilmdealer()];
+  const klipp = await nyttFilmklipp(annan);
+  const kropp = { dealerId, sag: 'ny', svar: 'godkand' };
+  for (const [id, fraga] of [
+    [klipp, kropp], [klipp, { ...kropp, dealerId: randomUUID() }], [randomUUID(), kropp], ['x', kropp], [klipp.toUpperCase(), kropp],
+  ] as const) assert.deepEqual(await granska('scout', id, fraga), [404, 'saknas'], `${id} ${JSON.stringify(fraga)}`);
+  // En docka har inga filmklipp. Lagringen säger det redan innan den söker klippet.
+  assert.deepEqual(await granska('scout', klipp, { ...kropp, dealerId: DEALER }), [422, 'ogiltigt']);
+  assert.deepEqual(await granskat(klipp), OGRANSKAT);
+});
+
+test('ett okänt fält, ett som saknas och ett okänt ord i granskningen ger 400, och inget sparas', async () => {
+  const dealerId = await nyFilmdealer();
+  const klipp = await nyttFilmklipp(dealerId);
+  const ratt = { dealerId, sag: 'ny', svar: 'godkand' };
+  const trasiga: unknown[] = [
+    '', '{', '[]', 'null', {}, { ...ratt, av: ID.konton.scout }, { ...ratt, kontoId: ID.konton.scout }, { ...ratt, aktor: ID.konton.scout }, { ...ratt, klippId: klipp },
+    { dealerId, svar: 'godkand' }, { dealerId, sag: 'ny' }, { sag: 'ny', svar: 'godkand' }, { ...ratt, sag: 'toString' }, { ...ratt, sag: null }, { ...ratt, svar: 'ny' },
+    { ...ratt, svar: 'approved' }, { ...ratt, svar: ['godkand'] }, { ...ratt, dealerId: 'x' }, { ...ratt, dealerId: [dealerId] }, { ...ratt, dealerId: `${dealerId} ` },
+  ];
+  for (const kropp of trasiga) assert.deepEqual(await granska('scout', klipp, kropp), [400, 'felformad'], JSON.stringify(kropp));
+  assert.deepEqual(await granskat(klipp), OGRANSKAT);
+  assert.deepEqual(await granska('scout', klipp, ratt), [200, { utfall: 'sparat', granskning: 'godkand' }]);
 });

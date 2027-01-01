@@ -1,10 +1,13 @@
 // Rutorna i steg 4 mot kartans eget underlag. Inget prov nämner ett antal ur listan.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rorelseSaknas, vagtext } from '../../../../texter/gra-studio.ts';
-import type { Ruta } from '../../3-rorelser/karta.ts';
+import type { Klippval } from '@scout/innehall-rorelsescheman/format';
+import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import { rorelseSaknas, spelasInte, vagtext } from '../../../../texter/gra-studio.ts';
+import { type Klipp, laget, type Ruta, type Vag } from '../../3-rorelser/karta.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { forvaldVag, kortrutor, vagnamn } from '../kortval.ts';
+import { forvaldVag, kortrutor, trycket, URVALET, vagnamn } from '../kortval.ts';
+import { detSomSaknas } from '../saknas.ts';
 
 const { rutor } = kartunderlag();
 const valda = kortrutor(rutor);
@@ -57,6 +60,41 @@ test('ett tryck ger den hela given när den finns, annars den första vägen, oc
   const bortvald = { ...hel, klipp: hel.klipp.map((klipp) => ({ ...klipp, val: 'bortvald' as const })) };
   assert.equal(forvaldVag({ ...kortet, vagar: [bortvald, ...utanHel] }), utanHel[0]);
   assert.equal(forvaldVag({ ...kortet, vagar: [] }), null);
+});
+
+/** Dealerns klipp på vägen. `listans` har vägens fil, och ett eget har ingen. */
+function klippet(vag: Vag, val: Klippval, slag: 'listans' | 'eget'): Klipp {
+  const rad: Klipprad = {
+    klipp: { slag: 'rorelse', id: `${vag.id} ${slag}`, version: 1 }, kort: { handling: 'ge-kort', mal: {}, fran: vag.fran, till: vag.till }, namn: slag,
+    granskning: 'godkand', val, listans: slag === 'listans' ? 'forval' : null, valt: true, revision: 1, fil: slag === 'listans' ? 'vagens-fil' : null,
+  };
+  return { ...vag.klipp[0]!, val, rad };
+}
+
+test('ett tryck följer dealerns sparade val: samma läge som på kartan, inget bortvalt spelas, och raden säger varför', () => {
+  const kortet = hitta('ge-kort.p4.h1.k1');
+  const [hel, hennes] = [kortet.vagar.find((vag) => vagnamn(kortet, vag).slag === 'hel-giv')!, kortet.vagar.find((vag) => vagnamn(kortet, vag).slag === 'overlapp')!];
+  const med = (...klippen: readonly Klipp[]): Ruta => ({ ...kortet, vagar: kortet.vagar.map((vag) => (vag === hennes ? { ...vag, klipp: klippen } : vag)) });
+  const [listans, eget] = [(val: Klippval) => klippet(hennes, val, 'listans'), (val: Klippval) => klippet(hennes, val, 'eget')];
+  // Utan egna klipp är det listans hela giv. Med dem är det hennes väg, fast listan har fler.
+  assert.deepEqual([trycket(kortet).vag, trycket(med(listans('forval'))).vag?.id], [hel, hennes.id]);
+  // Ett eget förval utan rörelse: listans spelas så länge, men aldrig när den är bortvald.
+  assert.equal(trycket(med(eget('forval'), listans('variant'))).vag?.id, hennes.id);
+  const meningar = ([
+    ['bortvald', [listans('bortvald'), eget('bortvald')]], ['utan-forval', [listans('variant')]], ['ofardig', [eget('forval'), listans('bortvald')]],
+  ] as const).map(([skal, klippen]) => {
+    const ruta = med(...klippen);
+    assert.deepEqual(trycket(ruta), { vag: null, skal });
+    // Det som inte är ett förval är ett hål också i rutnätet och i listan över det som saknas.
+    const hal = laget(ruta, URVALET) !== 'finns';
+    assert.deepEqual([hal, detSomSaknas([ruta]).length], [skal !== 'ofardig', skal === 'ofardig' ? 0 : 1], skal);
+    return spelasInte(ruta, skal);
+  });
+  const utan = { ...kortet, vagar: [] };
+  assert.deepEqual(trycket(utan), { vag: null, skal: 'kravs' });
+  assert.equal(new Set([...meningar, spelasInte(utan, 'kravs')]).size, 4);
+  assert.equal(spelasInte(utan, 'kravs'), spelasInte(utan, 'reserv'));
+  assert.equal(meningar[0], 'Inget spelas, för alla klipp är bortvalda: Kort 1 till plats 4');
 });
 
 test('hand 1 och 2 och dealerns kort är med, aldrig hand 3 eller 4, och ingen tagning skickas', () => {

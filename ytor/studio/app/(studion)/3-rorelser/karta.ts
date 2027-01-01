@@ -4,6 +4,7 @@ import type { Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelseschem
 import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { HANDLINGAR, type Handling, type Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
+import type { Klipprad } from '../../../klippvalsrutter.ts';
 
 export type Metod = 'rorelse' | 'film';
 /** Bilderna `forsta` till `sista` i filmen, räknade från 1. `film` är filmens nummer i just det här klippet, också från 1. */
@@ -11,7 +12,11 @@ export type Tagningsbit = { readonly film: number; readonly fran: string; readon
 export type Klipp = {
   readonly id: string; readonly val: Klippval; readonly hurOfta: Schemarad['hurOfta']; readonly slutord: string | null;
   readonly niva: Schemarad['niva']; readonly ms: number; readonly metod: Metod; readonly tagning: readonly Tagningsbit[];
+  /** Klippet hos dealern, med hennes val. Utan den är klippet inte inlagt, och då går det inte att välja. */
+  readonly rad?: Klipprad;
 };
+/** Det som kartan byggs av. Ett klipp som är inlagt hos en dealer bär hennes rad, och har sin egen takt. */
+export type Kartrad = Schemarad & { readonly rad?: Klipprad; readonly bilderPerSekund?: number };
 /** En väg är ett klippkort. Förvalet först, sedan varianterna, sist de bortvalda. */
 export type Vag = { readonly id: string; readonly fran: string; readonly till: string; readonly klipp: readonly Klipp[] };
 /** En ruta är ett mål. */
@@ -22,7 +27,7 @@ export type Ruta = {
 /** `hogstaNiva` betyder upp till och med. Null är alla, också det som är parkerat. */
 export type Urval = { readonly bara: 'kravs' | 'allt'; readonly hogstaNiva: number | null };
 export type Lage = 'finns' | 'bortvald' | 'saknas';
-export type Halskal = 'kravs' | 'reserv' | 'bortvald' | 'hogre-niva';
+export type Halskal = 'kravs' | 'reserv' | 'bortvald' | 'utan-forval' | 'hogre-niva';
 export type Stadiesumma = { readonly stadium: Stadium; readonly finns: number; readonly av: number };
 export type Rutnat = {
   readonly kolumner: readonly number[];
@@ -76,7 +81,7 @@ const rutans = (handling: string, { plats, hand, kort, riktning }: Klippmal): st
 const ordna = (a: Klippmal, b: Klippmal): number =>
   (a.plats ?? 0) - (b.plats ?? 0) || (a.hand ?? 0) - (b.hand ?? 0) || (a.kort ?? 0) - (b.kort ?? 0);
 
-const arHandling = (namn: string): namn is Handling => Object.hasOwn(HANDLINGAR, namn);
+export const arHandling = (namn: string): namn is Handling => Object.hasOwn(HANDLINGAR, namn);
 const ORDNING: Readonly<Record<Klippval, number>> = { forval: 0, variant: 1, bortvald: 2 };
 
 function tagningen({ kedja }: Schemarad): Tagningsbit[] {
@@ -89,7 +94,7 @@ function tagningen({ kedja }: Schemarad): Tagningsbit[] {
  * Varje ruta som spelet kan behöva, och en egen ruta för varje mål i listan som inte står i tabellen, så att inget klipp
  * försvinner. En handling som kontraktet inte har nekas: den har inget stadium att stå i.
  */
-export function byggKarta(rader: readonly Schemarad[], { bilderPerSekund, metod }: { bilderPerSekund: number; metod: Metod }): readonly Ruta[] {
+export function byggKarta(rader: readonly Kartrad[], { bilderPerSekund, metod }: { bilderPerSekund: number; metod: Metod }): readonly Ruta[] {
   const okand = rader.find(({ handling }) => !arHandling(handling));
   if (okand) throw new RangeError('En rad i listan har en handling som spelet inte har.');
   const perRuta = Map.groupBy(rader, ({ handling, mal }) => rutans(handling, mal));
@@ -100,7 +105,8 @@ export function byggKarta(rader: readonly Schemarad[], { bilderPerSekund, metod 
     till: pa[0]!.till.namn,
     klipp: pa.map((rad, nr): Klipp => ({
       id: `${vag}#${nr + 1}`, val: rad.val, hurOfta: rad.hurOfta, slutord: rad.slutord, niva: rad.niva,
-      ms: Math.round(rad.rutor * 1000 / bilderPerSekund), metod, tagning: tagningen(rad),
+      ms: Math.round(rad.rutor * 1000 / (rad.bilderPerSekund ?? bilderPerSekund)), metod, tagning: tagningen(rad),
+      ...(rad.rad && { rad: rad.rad }),
     })).toSorted((a, b) => ORDNING[a.val] - ORDNING[b.val]),
   }));
 
@@ -120,14 +126,33 @@ export function byggKarta(rader: readonly Schemarad[], { bilderPerSekund, metod 
 /** Nivån stryker aldrig en ruta. Den gör den till ett hål. */
 export const iUrvalet = (rutor: readonly Ruta[], { bara }: Urval): readonly Ruta[] => (bara === 'allt' ? rutor : rutor.filter(({ kravs }) => kravs));
 
-/** Null när rutan finns: då har den ett förval inom nivån. */
+/** Har ingen tagit ställning till klippet? */
+export const arNytt = ({ rad }: Klipp): boolean => rad?.granskning === 'ny';
+/** Går klippet att spela och justera som det är? Listans klipp spelas ur vägens fil, och ett eget måste ha en egen. */
+export const harFil = ({ rad }: Klipp): boolean => !rad || rad.fil !== null;
+/** Dealerns egna vägar till rutan, om hon har några. Annars alla. */
+export function dealernsVagar(vagar: readonly Vag[]): readonly Vag[] {
+  const hennes = vagar.filter(({ klipp }) => klipp.some(({ rad }) => rad));
+  return hennes.length > 0 ? hennes : vagar;
+}
+/** Någon har sagt nej till klippet. Ett som väntar på granskning, eller på ett val, är inte bortvalt fast det inte spelas. */
+const arBortvalt = ({ val, rad }: Klipp): boolean => val === 'bortvald' && (!rad || rad.valt || rad.granskning === 'underkand');
+
+/**
+ * Null när rutan finns: då har den ett förval inom nivån. `bortvald` är när varje klipp är bortvalt, och `utan-forval` när rutan har
+ * en variant eller något att ta ställning till. Har dealern klipp på rutan räknas bara de: de andra i listan är inte inlagda hos henne
+ * och fyller aldrig kortet.
+ */
 export function halskal({ kravs, vagar }: Ruta, { hogstaNiva }: Urval): Halskal | null {
-  const klipp = vagar.flatMap((vag) => vag.klipp);
+  const alla = vagar.flatMap((vag) => vag.klipp);
+  const inlagda = alla.filter(({ rad }) => rad);
+  const klipp = inlagda.length > 0 ? inlagda : alla;
   const inom = ({ niva }: Klipp): boolean => hogstaNiva === null || niva <= hogstaNiva;
   const forval = klipp.filter(({ val }) => val === 'forval');
   if (forval.some(inom)) return null;
   if (forval.length > 0) return 'hogre-niva';
-  if (klipp.some(inom)) return 'bortvald';
+  const kvar = klipp.filter(inom);
+  if (kvar.length > 0) return kvar.every(arBortvalt) ? 'bortvald' : 'utan-forval';
   if (klipp.length > 0) return 'hogre-niva';
   return kravs ? 'kravs' : 'reserv';
 }

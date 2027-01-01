@@ -37,6 +37,11 @@ export async function provaJustera(sida: Page, adress: string): Promise<void> {
   await tryckTills(sida, 'ArrowDown', () => harFokus(rutan), 'Pilen ner kom aldrig till plats 4.');
   await tryckTills(sida, 'Enter', async () => (await klippkortet.count()) > 0, 'Kartan svarar inte på Enter.');
 
+  // Knappen ligger under Mer, som är hopfällt.
+  const mer = klippkortet.locator('details > summary');
+  assert.equal(await knappen('Justera').isVisible(), false);
+  await tabbaTill(sida, mer, 'Mer');
+  await sida.keyboard.press('Enter');
   await tabbaTill(sida, knappen('Justera'), 'Justera');
   await sida.keyboard.press('Enter');
   await klippkortet.locator('[data-justera="klar"], [data-justera="saknas"], [data-justera="fel"]').waitFor({ timeout: LANGST });
@@ -78,10 +83,13 @@ export async function provaJustera(sida: Page, adress: string): Promise<void> {
   await tabbaTill(sida, knappen('Klar'), 'Klar');
   await sida.keyboard.press('Enter');
   await laget.waitFor({ state: 'detached' });
+  // Mer är öppen, annars hade fokus inte kunnat stå där.
   assert.ok(await harFokus(knappen('Justera')), 'Fokus kom inte tillbaka till Justera.');
   // Utan spår finns inget att räkna ur. Då går läget inte att öppna.
   await sida.locator(`[data-ruta="${UTAN_SPAR}"]`).click();
-  assert.ok(await sida.locator(`[data-vald="${UTAN_SPAR}"]`).getByRole('button', { name: 'Justera Kommer', exact: true }).isDisabled());
+  const utanSpar = sida.locator(`[data-vald="${UTAN_SPAR}"]`);
+  await utanSpar.locator('details > summary').click();
+  assert.ok(await utanSpar.getByRole('button', { name: 'Justera Kommer', exact: true }).isDisabled());
 
   // Bara sidan och dess filer: inget sparas, och läget har ingen egen rutt.
   assert.deepEqual(fragor.filter((fraga) => !fraga.startsWith('GET ') || fraga.includes('/api/')), []);

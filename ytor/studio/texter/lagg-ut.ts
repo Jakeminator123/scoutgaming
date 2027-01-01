@@ -28,7 +28,7 @@ export const laggUt = {
   igen: 'Försök igen',
 
   scen: 'Scenen',
-  sparat: 'Det du har sparat läggs ut. Ändringar som inte är sparade kommer inte med.',
+  sparat: 'Det du har sparat läggs ut. Ändringar som inte är sparade kommer inte med. Valen av klipp i steg 3 och 4 följer med, och gäller i varje scen med samma dealer när den läggs ut nästa gång.',
   andra: 'Ändra scenen',
 
   bolag: 'Vilka bolag får scenen?',

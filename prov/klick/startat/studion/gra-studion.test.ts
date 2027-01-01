@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan och med film, att spara en scen och lägga ut den, och valen på klippen. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
 // person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -11,15 +11,17 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { STUDION } from '../../startprogram/matris.ts';
+import { laggInProvklipp } from '../../startprogram/provklipp.ts';
 import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
-import { provaFilmhanden } from './film-hand.ts';
+import { FILMDEALERN, provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
 import { provaScenerna } from './scenerna.ts';
+import { provaFilmklippet, provaValen } from './valen-pa-kartan.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
@@ -267,6 +269,7 @@ test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaFilmhanden(sida, igang);
+  await provaFilmklippet(sida, adress, FILMDEALERN);
 });
 
 test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
@@ -278,7 +281,7 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
   assert.deepEqual(riktiga(fel), []);
 });
 
-// Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
+// Näst sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout. De ovan har ingen dockdealer inlagd.
 test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
   const loggaIn = async () => {
     const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -291,4 +294,14 @@ test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag t
   const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
   await provaLaggUt(sida, adress);
   assert.deepEqual(riktiga(fel), []);
+});
+
+// Sist, för dockans dealer finns först när fallet ovan har lagt in startinnehållet.
+test('steg 3 och 4: klippen godkänns, väljs och ångras med bara tangentbordet, Rundan har samma val, och ett val där börjar inte om handen', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await laggInProvklipp(igang);
+  await provaValen(sida, adress, () => riktiga(fel));
 });
