@@ -40,6 +40,13 @@ test('steg 2 till 5 har regeln för 3D, och bara steg 2, steg 4, tagningsplanen 
   ]);
 });
 
+test('första sidan och Dina scener visar scenernas bilder, och ingen annan sida utan 3D läser var filerna ligger', () => {
+  assert.deepEqual(SIDOR.filter(({ bilder }) => bilder).map(({ vag }) => vag), ['/', '/bibliotek/scener']);
+  // Adressen till lagrets bilder kommer bara ur lasFiler. En ny sida som läser den utan fältet hade fått sina bilder stoppade.
+  const laser = sidfiler.filter(({ kod }) => /\blasFiler\(/.test(kod)).map(({ vag }) => vag);
+  assert.deepEqual(laser.sort(), SIDOR.filter(({ bilder, tredimension }) => bilder || tredimension).map(({ vag }) => vag).sort());
+});
+
 test('bara en Scoutroll med vyn utvecklare når studion', () => {
   for (const { vag, skydd } of SIDOR) {
     assert.deepEqual(skydd, { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' }, vag);
