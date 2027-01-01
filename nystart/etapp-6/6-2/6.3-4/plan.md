@@ -30,8 +30,14 @@
 6. **En bock går inte att ta bort,** för servern tar bara emot. Det står vid bockarna.
 7. ***Godkänn inte* frågar en gång till:** det går inte att ångra, en äldre godkänd version gäller vidare, och en ny fil lämnas på steg 1. Knappen finns så länge versionen väntar, också utan bakade rörelser.
 8. **Inte bakat:** sidan säger det och visar jobbets rad. Saknar adressen `fil` läses dockans senaste jobb. När jobbet är klart men ögonen eller munnen inte rör sig säger sidan att dockan inte går att godkänna.
-9. **Godkänd:** *Dealern är godkänd och upplåst*, med länk till steg 3. Raden under säger att den går att välja i steg 4 när resten av rörelserna är gjorda. Listan *Dockorna* visar läget för varje docka, så `lasDockor` ger det (`lage`).
+9. **Godkänd:** *Dealern är godkänd och upplåst*, med länk till steg 3. Raden under säger att resten av rörelserna står under *Rörelserna*, och att dealern inte går att välja i steg 4 än. Listan *Dockorna* visar läget för varje docka, så `lasDockor` ger det (`lage`).
 10. **Inget konto och ingen person** nämns i svaret eller skickas till webbläsaren, bara tiden.
+
+**Ändrat när `main` slogs in**
+
+- Dörrarna har sin nyare form: bocken gäller provets filer, och ögon eller mun som inte rör sig ger inget prov. Frågan om en bock bär därför filernas id:n (`filer`), och rutten nekar den när de inte är provets.
+- *Godkänn dealern* köar jobbet från 6.4-1, `baka-rorelser`, i samma transaktion.
+- Klickfallet ligger i `dealern.test.ts`, i jobbet `klick-studion-3`.
 
 **Lämnas:** mimiken, jämförelse med förra bygget, *bygg om ett steg* och ny handstorlek (6.7-2, 6.7-3). Resten av rörelserna (6.4-1). Pausknapp och ljud.
 
@@ -49,7 +55,7 @@
 ```ts
 // ytor/studio/dockrutter.ts   POST /studio/api/dockor/[id]/granska, [id] är dealerns
 export type Granskafraga =
-  | { version: number; gor: 'bocka'; del: Dockdel }
+  | { version: number; gor: 'bocka'; del: Dockdel; filer: readonly string[] }
   | { version: number; gor: 'godkann' } | { version: number; gor: 'godkann-inte' };
 export type Granskasvar = { dealer: { id: string }; version: number };
 // indata.ts: precis de fälten, annars null och 422
@@ -88,9 +94,9 @@ Ytan bär `data-docka` (`laddar`, `klar`, `fel`) och `data-prov` (`vilar`, `spel
 | `visning/scen3d/prov/narbilder.test.ts` (ny) | Varje ruta ritas med sin kamera, `null` ger bordets kamera tillbaka, och inget ritas efter `stang()` | 2 | B |
 | `2-docka/prov/narbilder.test.ts`, `provscen.test.ts` (nya) | Kamerorna med påhittade leder, också utan ögonleder. De fem i rätt följd, *Spela igen*, en fil som saknas eller hänger, och stängning mitt i hämtningen | 6 | B |
 | `2-docka/prov/sidan.test.ts`, `granska.test.ts` (ny) | Genom `rita.ts`: inte bakat, inga bockar, två, tre, godkänd, inte godkänd. Dubbelt tryck ger en fråga, ett tappat svar läser om utan att något står som sparat, och utan nät läses inget om. Läget i listan | 10 | C |
-| `prov/klick/startat/studion/gra-studion.test.ts`, stegen i `rorelseprovet.ts` (ny) | **Ett klickfall:** med tangentbordet till de tre bockarna, dubbelt Enter på *Godkänn dealern* ger en fråga, omladdning, 390 punkter utan rullning i sidled | 1 | C |
+| `prov/klick/startat/studion/dealern.test.ts`, stegen i `rorelseprovet.ts` (ny) | **Ett klickfall:** med tangentbordet till de tre bockarna, dubbelt Enter på *Godkänn dealern* ger en fråga, omladdning, 390 punkter utan rullning i sidled | 1 | C |
 
-**Klickfallets plats:** jobbet `klick-studion-2`, på *Provdocka B* som ett tidigare fall i samma fil redan har tagit emot, före fallet för steg 5. Summan är 187,5 s av 200, räknad på grenens start. Fallet får ta högst 12 s, mål 10. Det går med minskad rörelse och trycker *Spela provet* själv, för spelningen utan grafikkort tog halva tiden. Den uppmätta tiden skrivs i tabellen i `prov/klick/LAS-MIG.md`. Tar det mer kortas fallet, aldrig taket.
+**Klickfallets plats:** jobbet `klick-studion-3`, på *Provdocka B* som ett tidigare fall i samma fil redan har tagit emot, efter fallet för kortet *Rörelserna*. Fallet får ta högst 12 s, mål 10. Det går med minskad rörelse och trycker *Spela provet* själv, för spelningen utan grafikkort tog halva tiden. Den uppmätta tiden skrivs i tabellen i `prov/klick/LAS-MIG.md`. Tar det mer kortas fallet, aldrig taket.
 
 Skärmbilder i 1280 och 390: provet, två bockar, godkänd och läget före bakningen. De läggs inte i Git.
 
@@ -109,9 +115,9 @@ Inget nytt beroende. `granser.json`, `package.json`, låsfilen och `sidor.ts` ä
 ## 7. Till ledaren
 
 1. **Journalen saknar ett ord för *Godkänn inte*.** I `grund/bolag/typer.ts`: `| 'dealer.rejected'`. I `grund/bolag/journal.ts`: `'dealer.rejected': scouts('version'),`. Och dess text i `ytor/webb/texter/chef/journal.ts`. Tills dess står beslutet bara på versionens rad, med konto och tid.
-2. **Båda studions klickjobb är fulla efter det här fallet.** Nästa fall kräver en tredje studiofil och ett jobb i `.github`. Har `main` fått fler fall i `klick-studion-2` ska summan räknas om före merge.
+2. **Studions tre klickjobb** har den luft som står i `prov/klick/LAS-MIG.md`. Har `main` fått fler fall i `klick-studion-3` ska summan räknas om före merge.
 3. **Delade filer:** i `innehall/dockor/lagring.ts` är bara `lasDockor` ändrad, och `Mottagen` i `format.ts` har fått fältet `lage`. `visning/scen3d/index.ts` och `typer.ts` får bara tillägg. I `dockrutter.ts` och `texter/studio.ts` är ändringen så liten som möjligt.
 4. **De bakade filerna hämtas genom studions filrutt** med slaget `rorelser`. En regel i `filregler.ts` som nekar rörelsepaketets egna filer får inte träffa dem, för då går provet inte att se.
 5. **Dockor mottagna före dörrarna får inget prov,** för `POST /api/dockor` svarar med det gamla jobbet. Det löses i den rutten eller i 6.4-1.
-6. **En godkänd docka syns inte i steg 4** förrän 6.4-1 har gjort resten av rörelserna och `utbud.ts` läser dem.
+6. **En godkänd docka syns inte i steg 4** förrän `utbud.ts` läser dockorna.
 7. **Före utrullning** gäller punkt 3 i dörrarnas plan: utan rörelsepaketets spår i molnets lager får ingen docka något prov.

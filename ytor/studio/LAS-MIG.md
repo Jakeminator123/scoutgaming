@@ -228,7 +228,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 - **Saknas provet** läses kontrollerna ur databasen, och utan `fil` i adressen visas den senaste. Säger den som gav versionen att ögonen eller munnen inte rör sig står `dockbesked['ogon-mun']`, en enda gång, och dockan går aldrig att godkänna, inte heller när rörelserna är gjorda. En docka som togs emot innan provet fanns säger bara att det saknas.
 - ***Godkänn dealern* köar samma jobb som *Gör klara rörelserna*,** i samma transaktion. Görs de redan, eller går de inte att göra, gäller godkännandet ändå. Ett omförsök av godkännandet köar inget.
 - ***Godkänn inte* frågar en gång till,** för det går inte att ångra.
-- **En godkänd docka går inte att välja i steg 4** förrän resten av rörelserna är gjorda. Texten säger det, så den får inte lova mer.
+- **En godkänd docka går inte att välja i steg 4 än,** inte heller när alla rörelser är klara: `utbud.ts` läser inte dockorna. Texten `upplastRad` säger det, och ändras när steget gör det.
 - **Inget konto når webbläsaren.** `page.tsx` tar bort dem, och `sidan.test.ts` prövar det.
 - **Klickprovet läser** `data-granskning` (`vantar`, `godkand` eller `underkand`), och `data-docka` och `data-prov` (`vilar`, `spelar` eller `klar`) på provets yta.
 

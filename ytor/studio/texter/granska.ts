@@ -66,8 +66,8 @@ export const granska = {
   ],
 
   upplast: 'Dealern är godkänd och upplåst.',
-  /** Resten av rörelserna är en egen leverans. Säg aldrig att dealern redan går att välja. */
-  upplastRad: 'Den går att välja i Grå studio när resten av rörelserna är gjorda.',
+  /** Steg 4 läser inte de egna dockorna än. Säg aldrig att dealern redan går att välja. */
+  upplastRad: 'Hur det går med resten av rörelserna står under Rörelserna. Än går dealern inte att välja i Grå studio.',
   tillRorelser: 'Till steg 3, Rörelser',
   nekad: 'Dockan är inte godkänd och går inte att använda.',
   nekadRad: 'Ta emot en ny fil på steg 1.',
