@@ -15,21 +15,22 @@ type Scout = AktorFor<'scout'>;
 export type Nextsida = () => Promise<ReactNode>;
 
 /**
- * En sida för den som är inloggad hos Scout och har vyn utvecklare. las hämtar sidans data i samma ögonblicksbild som prövningen.
+ * En sida för den som är inloggad hos Scout och har vyn utvecklare. las hämtar sidans data i samma ögonblicksbild som prövningen,
+ * och får bara frågorna som står i sidans rad i sidor.ts.
  * Utan inloggning går besökaren till webbens /logga-in, utan rätt visas forbidden.tsx och efter ett fel error.tsx.
  */
 export function skyddadSida<T = undefined>(
   vag: Studiovag,
   rita: (p: { aktor: Scout; data: T }) => ReactNode | Promise<ReactNode>,
-  las?: (tx: Tx, aktor: Scout) => Promise<T>,
+  las?: (tx: Tx, aktor: Scout, sok: URLSearchParams) => Promise<T>,
 ): Nextsida {
   const rad = SIDOR.find((en) => en.vag === vag);
   if (!rad) throw new Error(`Sidan ${vag} saknas i sidor.ts.`);
   return async () => {
     const inkomna = await headers();
     const publik = publikAdress();
-    const beslut = await avgor<T>(vag, inkomna, publik, (adress) =>
-      provaSida<'scout', T>(app(), rad.skydd, { huvuden: publikaHuvuden(inkomna, publik), vag: adress }, las));
+    const beslut = await avgor<T>(vag, inkomna, publik, (adress, sok) =>
+      provaSida<'scout', T>(app(), rad.skydd, { huvuden: publikaHuvuden(inkomna, publik), vag: adress }, las && ((tx, aktor) => las(tx, aktor, sok))));
     if ('till' in beslut) redirect(beslut.till);
     if ('visa' in beslut) return rita(beslut.visa);
     if (beslut.nej === 'nekad') forbidden();
@@ -44,7 +45,9 @@ type Sidutfall<T> = Awaited<ReturnType<typeof provaSida<'scout', T>>>;
  * Beslutet utan Next, så att det går att pröva. Utan Scouts kaka frågas aldrig prova, och därmed inte heller databasen.
  * till är en hel adress: inloggningen är webbens, och redirect() hade annars lagt till /studio.
  */
-export async function avgor<T>(vag: Studiovag, huvuden: Headers, publik: string, prova: (adress: string) => Promise<Sidutfall<T>>): Promise<Beslut<T>> {
+export async function avgor<T>(
+  vag: Studiovag, huvuden: Headers, publik: string, prova: (adress: string, sok: URLSearchParams) => Promise<Sidutfall<T>>,
+): Promise<Beslut<T>> {
   // Bara proxyn sätter huvudet, och den kastar ett som kommer utifrån.
   const adress = huvuden.get('x-scout-vag');
   if (adress === null) return { nej: 'fel' };
@@ -52,7 +55,8 @@ export async function avgor<T>(vag: Studiovag, huvuden: Headers, publik: string,
   if (adress.split('?')[0] !== egen) return { nej: 'nekad' };
   const till = `${publik}/logga-in?${new URLSearchParams({ till: egen })}`;
   if (!harScoutkaka(huvuden)) return { till };
-  const utfall = await prova(rensad(adress, SIDOR.find((en) => en.vag === vag)?.sok ?? []));
+  const sok = egnaFragor(adress, SIDOR.find((en) => en.vag === vag)?.sok ?? []);
+  const utfall = await prova(sok.size > 0 ? `${egen}?${sok}` : egen, sok);
   if (!('nej' in utfall)) return { visa: utfall };
   return utfall.nej === 'logga_in' ? { till } : { nej: utfall.nej };
 }
@@ -61,11 +65,9 @@ export async function avgor<T>(vag: Studiovag, huvuden: Headers, publik: string,
  * Bara sidans egna frågor, en gång var. grund/konton nekar annars hela sidan, och då får den som har rätten veta att den saknas
  * för att ett program har lagt till en egen fråga i länken. Sidan läser själv adressen och säger till om ett val.
  */
-function rensad(adress: string, sok: readonly string[]): string {
-  const [vag = '', ...resten] = adress.split('?');
-  const alla = new URLSearchParams(resten.join('?'));
-  const kvar = new URLSearchParams(sok.flatMap((namn) => (alla.has(namn) ? [[namn, alla.get(namn)!]] : [])));
-  return kvar.size > 0 ? `${vag}?${kvar}` : vag;
+function egnaFragor(adress: string, sok: readonly string[]): URLSearchParams {
+  const alla = new URLSearchParams(adress.split('?').slice(1).join('?'));
+  return new URLSearchParams(sok.flatMap((namn) => (alla.has(namn) ? [[namn, alla.get(namn)!]] : [])));
 }
 
 /** Samma namn som i grund/konton/kaka.ts, och prov/sida.test.ts håller ihop dem. */

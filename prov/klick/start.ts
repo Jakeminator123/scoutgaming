@@ -12,6 +12,7 @@ import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
+import { laggInFilmdealern } from './startprogram/filmdealern.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
 import { startaKanalen } from './startprogram/kanalen.ts';
@@ -87,7 +88,8 @@ export async function oppnaWebben(
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord, och ger Provbolaget scener till Nytt spel. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, ger Provbolaget scener till Nytt spel och lägger in en filmdealer i studions
+ * tagningsplan. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
@@ -138,6 +140,7 @@ export async function startaAllt(
     if (medSpel) {
       await laggUtSpelen(igang);
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
+      await laggInFilmdealern(igang);
     }
     avbryt?.throwIfAborted();
     return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };

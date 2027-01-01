@@ -12,6 +12,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
+| `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
@@ -89,6 +90,26 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Sidan läser jobbet först,** med `jobbuppgift()` i `delar/jobblage.ts`. Sedan frågar raden själv var tredje sekund, glesare när svaret uteblir, och slutar när jobbet är slut, när servern säger nej eller när sidan stängs.
 - **`avbryt` och `igen` ritas bara när de skickas med,** och när de gör något. `avbryt` är ett löfte som är klart när rutten har svarat.
 - **`onKlar` ropas en gång,** när jobbet blir klart medan raden syns.
+
+## Tagningsplanen
+
+`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står på studions första sida.
+
+**Inget går att köpa här.** Sidan har ingen knapp, inget fält och ingen rutt, och når varken köpen eller en leverantör. `prov/tagningsplansidan.test.ts` fäller den annars.
+
+| Fil | Innehåll |
+|---|---|
+| `tagningsplanen.ts` | `lasUnderlaget` läser dealrarna, klippen och direktiven. `planenFor` räknar hela svaret, utan databas |
+| `filmpris.ts` | Priset per sekund film, och dagen då det lästes |
+| `app/(studion)/3-rorelser/tagningsplan/page.tsx` | Ritar svaret på servern. Räknar inget |
+| `texter/tagningsplan.ts` | Orden. Vad dealern gör heter detsamma som i steg 4 |
+
+- **Dealern väljs med en länk,** `?dealer=<id>`. Utan den visas *En ny dealer*, där inget är filmat.
+- **Alla direktiv syns.** En rörelse som ligger inne i en annan filmas inte för sig. Har den ett direktiv står den under *Ingår i andra rörelser*.
+- **Två lägen utan tagningar:** *Alla tagningar är filmade* när korten som räknas fram är kvar, och *Allt är klart* först när de också finns.
+- **Ett okänt pris heter *Okänt*,** aldrig 0. Går en uppgift inte att planera är hela summan okänd.
+- **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
+- **Bilder och omtagningar är inte med i priset,** och sidan säger det.
 
 ## Steg 4, Grå studio
 

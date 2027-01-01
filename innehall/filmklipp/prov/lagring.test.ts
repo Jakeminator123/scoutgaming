@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test';
 import type { Databaspool, Rad } from '@scout/grund-databas';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import { lasFilmuppgift } from '../lagring.ts';
+import { lasDealernsFilmer, lasFilmdealers, lasFilmuppgift } from '../lagring.ts';
 import { somUppgift } from '../uppgift.ts';
 import { KLIPP } from './provklipp.ts';
 
@@ -69,4 +69,48 @@ test('ett klipp hos en annan dealer, eller med en annan dealers beställning, ge
   assert.equal(await lasFilmuppgift(studio, { id: nyttId(733), dealerId: ANNAN }), null, 'beställningens dealer');
   assert.equal(await lasFilmuppgift(studio, { id: nyttId(739), dealerId: DEALER }), null, 'ett okänt klipp');
   assert.equal(await lasFilmuppgift(studio, { id: 'x', dealerId: DEALER }), null, 'ett id som inte är ett uuid');
+});
+
+test('listan har bara filmdealrar i bruk, efter namn', async (t) => {
+  const { pool, studio } = await medDealrar(t);
+  // Fixturen har två dockor, och de är aldrig med.
+  await pool.query("UPDATE studio.dealers SET label = 'B', status = 'ready' WHERE id = $1", [DEALER]);
+  await pool.query("UPDATE studio.dealers SET label = 'A' WHERE id = $1", [ANNAN]);
+  await laggIn(pool, 'studio.dealers', { id: nyttId(703), kind: 'film', slug: 'filmdealer-703', label: 'C', status: 'retired' });
+  assert.deepEqual(await lasFilmdealers(studio), [{ id: ANNAN, namn: 'A' }, { id: DEALER, namn: 'B' }]);
+});
+
+test('en dealers filmer är bara dess egna, också när beställningen gäller någon annan', async (t) => {
+  const { pool, studio } = await medDealrar(t);
+  await nyttKlipp(pool, 731);
+  await nyttKlipp(pool, 732, { order_id: BESTALLNING.egen, seat: null, hand: null, card: null });
+  await nyttKlipp(pool, 733, { order_id: BESTALLNING.annans });
+  await nyttKlipp(pool, 734, { dealer_id: ANNAN, frames: KLIPP.rutor + 1 });
+  const egna = [somUppgift(KLIPP), somUppgift({ ...KLIPP, plats: null, hand: null, kort: null })];
+  assert.deepEqual(await lasDealernsFilmer(studio, DEALER), egna);
+  assert.deepEqual(await lasDealernsFilmer(studio, ANNAN), [somUppgift({ ...KLIPP, rutor: KLIPP.rutor + 1 })]);
+  assert.deepEqual(await lasDealernsFilmer(studio, 'x'), [], 'ett id som inte är ett uuid');
+});
+
+test('ett klipp som är underkänt, spärrat, raderat eller tillbakadraget räknas inte som filmat', async (t) => {
+  const { pool, studio } = await medDealrar(t);
+  const granskat = { reviewed_by: ID.konton.scout, reviewed_at: new Date() };
+  // Varje klipp har sitt eget antal rutor, så att svaret säger vilka som är med.
+  const rutor = (nr: number) => ({ frames: KLIPP.rutor + nr - 730 });
+  await nyttKlipp(pool, 731, rutor(731));
+  await nyttKlipp(pool, 732, { ...rutor(732), review: 'approved', ...granskat });
+  await nyttKlipp(pool, 733, { ...rutor(733), review: 'rejected', ...granskat });
+  await nyttKlipp(pool, 734, { ...rutor(734), rights: 'blocked' });
+  for (const nr of [735, 736, 737, 738]) await nyttKlipp(pool, nr, rutor(nr));
+  const valet = (nr: number, andrat: Rad): Promise<void> => laggIn(pool, 'studio.clip_choices', {
+    dealer_id: DEALER, clip_id: nyttId(nr), sha256: AVTRYCK, action: KLIPP.handling, start_anchor: KLIPP.fran.namn, end_anchor: KLIPP.till.namn,
+    choice: 'bortvald', ...andrat,
+  });
+  await valet(735, { removed_at: new Date(), removed_by: ID.konton.scout });
+  await valet(736, { withdrawn_at: new Date(), withdrawn_by: ID.konton.scout });
+  // Ett bortvalt eller vilande klipp är ändå filmat.
+  await valet(737, {});
+  await valet(738, { choice: 'forval', resting: true });
+  const filmer = await lasDealernsFilmer(studio, DEALER);
+  assert.deepEqual(filmer.map((film) => film.rutor - KLIPP.rutor + 730), [731, 732, 737, 738]);
 });

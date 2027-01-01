@@ -14,6 +14,7 @@ import { taPort } from '../../provsida.ts';
 import { oppnaWebben } from '../../start.ts';
 import { geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
+import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { ledigPort } from '../../startprogram/klar.ts';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import { adressFor, ANNAT_BOLAG, byggdaSidor, rutterna, sattMedlemskap, STUDION, vantadRutt, vantadSida } from '../../startprogram/matris.ts';
@@ -32,6 +33,7 @@ import { provaKontrollen } from './kontrollen.ts';
 import { brister } from './lobbyn.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
+import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { handslag } from './spelet.ts';
 
@@ -125,7 +127,7 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
   const studions = sidor.filter(({ vag }) => vag === STUDION || vag.startsWith(`${STUDION}/`)).map(({ vag }) => vag);
-  assert.equal(studions.length, 6);
+  assert.equal(studions.length, 7);
   for (const vag of studions) {
     for (const slag of ['admin', 'developer']) assert.equal(fick[slag]?.[vag], '200', `${slag} ${vag}`);
     assert.equal(fick.chief?.[vag], '403', `en chef når ${vag}`);
@@ -626,6 +628,16 @@ test('steg 1: rutan säger vad som försvinner, fel namn låser knappen, och eft
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   t.diagnostic(`raderingen tog ${Math.round(await provaRaderingen(sida, adress))} ms`);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaTagningsplanen(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 

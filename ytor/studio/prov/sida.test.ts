@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { type AktorFor, provaSida } from '@scout/grund-konton';
 import { app } from '../miljo.ts';
 import { avgor, publikaHuvuden, SCOUTKAKA } from '../sida.ts';
-import { SIDOR } from '../sidor.ts';
+import { SIDOR, type Studiovag } from '../sidor.ts';
 import { studioadress } from '../steg.ts';
 import { PUBLIK, tomMiljo } from './miljohjalp.ts';
 
@@ -63,6 +63,18 @@ test('den som är inloggad får sidan med sin data, och en fråga för mycket i 
     assert.deepEqual(beslut, { visa: { aktor, data: 7 } });
   }
   assert.deepEqual(provade, ['', '', '', '?bakgrund=venedig', '?bakgrund=venedig&bord=vinrod', '?bord=a%26sko%3Db%3Fc']);
+});
+
+test('sidans läsning får bara frågorna i sidans egen rad, en gång var', async () => {
+  const aktor = { slag: 'scout', namn: 'Prov' } as AktorFor<'scout'>;
+  const fragorna = async (vag: Studiovag, fraga: string) => {
+    const beslut = await avgor(vag, huvuden(studioadress(vag) + fraga), PUBLIK, async (_adress, sok) => ({ aktor, data: [...sok] }));
+    return 'visa' in beslut ? beslut.visa.data : beslut;
+  };
+  assert.deepEqual(await fragorna('/3-rorelser/tagningsplan', '?utm_source=chatt&dealer=a%26b&bakgrund=venedig&dealer=c'), [['dealer', 'a&b']]);
+  assert.deepEqual(await fragorna('/3-rorelser/tagningsplan', '?bakgrund=venedig'), []);
+  // En sida utan egna frågor får aldrig någon.
+  assert.deepEqual(await fragorna('/3-rorelser', '?dealer=a'), []);
 });
 
 test('publikaHuvuden byter bara värd och protokoll, i en ny kopia', () => {

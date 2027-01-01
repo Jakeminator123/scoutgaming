@@ -17,7 +17,7 @@ const sidfiler = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   });
 
 test('varje sida har en rad, och varje rad har en sida', () => {
-  assert.equal(SIDOR.length, 6);
+  assert.equal(SIDOR.length, 7);
   assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), SIDOR.map(({ vag }) => vag).sort());
 });
 
@@ -28,10 +28,11 @@ test('varje sida är skyddad och säger sin egen adress', () => {
   }
 });
 
-test('bara steg 4 har frågor i adressen och regeln för 3D', () => {
+test('bara steg 4 och tagningsplanen har frågor i adressen, och bara steg 4 har regeln för 3D', () => {
   const egna = SIDOR.filter(({ sok, tredimension }) => sok.length > 0 || tredimension);
   assert.deepEqual(egna.map(({ vag, sok, tredimension }) => ({ vag, sok, tredimension })), [
     { vag: '/4-gra-studio', sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
+    { vag: '/3-rorelser/tagningsplan', sok: ['dealer'], tredimension: false },
   ]);
 });
 
