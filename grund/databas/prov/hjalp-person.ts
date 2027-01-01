@@ -1,4 +1,4 @@
-// En påhittad person med allt som kan höra till en: samtycke, underlag, docka, egen rörelse, film, beställning, jobb, köp,
+// En påhittad person med allt som kan höra till en: samtycke, underlag, docka, dockbygge, egen rörelse, film, beställning, jobb, köp,
 // låsta scener och spel. Person B är grannen, med samma saker. Fixturens rörelser, bord och bakgrunder delas av båda.
 //
 // Allt är klart från början utom filerna, så ett prov lägger till det enda som ska stoppa raderingen. Personens namn står i
@@ -42,6 +42,10 @@ const FILER = {
   ankarbild: [121, 'filmklipp', 'blob', 'png'],
   /** Stillbilden ur tagningen. Scenens heter stillbild. */
   tagningsbild: [122, 'filmklipp', 'blob', 'png'],
+  /** Dockbyggets tre: en färdig yta, en köpt vy och mätningen. */
+  byggyta: [123, 'dockor', 'blob', 'glb'],
+  byggvy: [124, 'personer', 'blob', 'png'],
+  matning: [125, 'personer', 'blob', 'json'],
 } as const;
 export type Filnamn = keyof typeof FILER;
 export const FILNAMN = Object.keys(FILER) as Filnamn[];
@@ -92,6 +96,9 @@ function nyPerson(bokstav: 'a' | 'b') {
     kop: alla({ klart: 331, utanNummer: 332 }),
     samtycke: id(341),
     underlag: alla({ skanning: 342, bild: 343 }),
+    /** Dockans bygge, som är stängt, och raderna om dess filer. */
+    dockbygge: id(351),
+    byggrad: alla({ yta: 352, vy: 353, matning: 354 }),
     fil: Object.fromEntries(FILNAMN.map((namn) => [namn, id(FILER[namn][0])])) as Record<Filnamn, string>,
     spel: alla(SPEL),
   };
@@ -186,6 +193,8 @@ export async function nyttSpel(
 export interface Personval {
   /** false i en databas utan 069: då finns varken tagningen eller klippets pekare till den. */
   tagningar?: boolean;
+  /** false i en databas utan 070: då finns inget dockbygge. Följer annars tagningar. */
+  byggen?: boolean;
 }
 
 /** Filmen som personens klipp är kapat ur, med en stillbild och snitten i version 1. Snittens form prövas i innehall/filmklipp. */
@@ -201,7 +210,17 @@ async function laggInTagningen(fragare: Fragare, p: Person): Promise<void> {
   await laggIn(fragare, 'studio.film_take_cuts', { ...tagningens, version: 1, cuts: '{"form": 1, "led": []}', created_by: av });
 }
 
-async function laggInStudion(fragare: Fragare, p: Person, { tagningar = true }: Personval): Promise<void> {
+/** Bygget som personens docka kom ur, med en rad per fil. Det är stängt, så ett prov kan öppna ett nytt hos samma dealer. */
+async function laggInBygget(fragare: Fragare, p: Person): Promise<void> {
+  await fragare.query(
+    `INSERT INTO studio.doll_builds (id, dealer_id, person_id, source, rig_id, hand_profile, created_by, closed_at)
+     SELECT $1, v.dealer_id, $2, 'inputs', v.rig_id, v.hand_profile, $3, now() FROM studio.dealer_versions v WHERE v.dealer_id = $4 AND v.version = 1`,
+    [p.dockbygge, p.person, av, p.dealer]);
+  const rader = [[p.byggrad.yta, 'yta', null, p.fil.byggyta], [p.byggrad.vy, 'vy', 'fram', p.fil.byggvy], [p.byggrad.matning, 'matning', null, p.fil.matning]] as const;
+  for (const [id, kind, view, asset_id] of rader) await laggIn(fragare, 'studio.doll_build_files', { id, build_id: p.dockbygge, dealer_id: p.dealer, kind, view, asset_id });
+}
+
+async function laggInStudion(fragare: Fragare, p: Person, { tagningar = true, byggen = tagningar }: Personval): Promise<void> {
   const dockversion = `r.dealer_id = (SELECT s.dealer_id FROM studio.scene_versions s WHERE s.scene_id = '${scen1}' AND s.version = 1)`;
   await laggIn(fragare, 'studio.persons', { id: p.person, slug: `${p.slug}-p`, label: p.namn, created_by: av });
   for (const namn of FILNAMN) {
@@ -222,6 +241,7 @@ async function laggInStudion(fragare: Fragare, p: Person, { tagningar = true }: 
   await kopiera(fragare, 'studio.dealer_versions', `${dockversion} AND r.version = 1`, {
     dealer_id: p.dealer, source_asset_id: p.fil.docka, play_desktop_asset_id: p.fil.dator, play_mobile_asset_id: p.fil.telefon,
   });
+  if (byggen) await laggInBygget(fragare, p);
   // Den egna rörelsen, och ett schema med den och paketets två.
   await laggIn(fragare, 'studio.motions', { id: p.rorelse, slug: `${p.slug}-r`, label: `${p.namn} vinkar`, action: 'vinka', dealer_id: p.dealer });
   await kopiera(fragare, 'studio.motion_versions', "r.motion_id = (SELECT m.id FROM studio.motions m WHERE m.slug = 'vila')", {
