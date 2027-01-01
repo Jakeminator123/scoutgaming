@@ -526,7 +526,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 
 - **Starten** är provsteget utan fallen: 22 till 33 sekunder i `klick-studion-1` och 33 till 48 i `klick-studion-2`, där fyra filer till går samtidigt. **Hämtningen** är resten av jobbet, 15 till 22 sekunder.
 - **`klick-studion-3` har inte gått i CI än.** Fallen är mätta i de två filer där de låg. Starten är satt som i `klick-studion-1`, som också kör en enda fil. Kartans fall ligger nu först och öppnar Chrome: på en lastad egen dator tog det 9 sekunder. Rätta raderna i alla tre jobben efter de första körningarna.
-- **Bara mätt på den egna datorn:** *rörelserna görs klara* och *dockan får sina tre bockar* i `klick-studion-3`. Den andra tog 7,5 och 8,7 sekunder. Rätta raderna efter den första körningen i CI.
+- **Bara mätt på den egna datorn:** *rörelserna görs klara* och *dockan får sina tre bockar* i `klick-studion-3`. Den andra tog 7,5 till 9,7 sekunder. Rätta raderna efter den första körningen i CI.
 - **Bara mätt en gång:** *steg 5*, sedan bilden kom till. Utan bilden tog det 4,1 till 6,7 sekunder i de fyra andra.
 - **Ett flöde har gått över 30 sekunder i CI tre gånger den 1 januari:** *från rollvalet genom studions fem steg* tog 32,5, 49,9 (PR 1566) och 30,7 (`main` efter PR 1570). Vid 49,9 var de andra fallen inte långsammare än vanligt. Raden är den längsta i de fem körningarna ovan, 29,5. Flödet ska delas, och det är inte gjort än.
 - **Den grå studion med bara tangentbordet** var ett fall och tog som mest 39,6 sekunder. Det är nu de två första i `klick-studion-2`. Delningen ligger före *Nästa: Lägg ut*.
@@ -540,7 +540,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 |---|---|---:|---:|
 | `klick-studion-1` | `studion.test.ts` | 162,2 | 38 |
 | `klick-studion-2` | `gra-studion.test.ts` | 159,3 | 41 |
-| `klick-studion-3` | `dealern.test.ts` | 170,8 | 29 |
+| `klick-studion-3` | `dealern.test.ts` | 171,8 | 28 |
 
 Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna står efter namnet i jobbets logg. Kör första gången på den egna datorn och rätta raden efter CI.
 
@@ -589,7 +589,7 @@ Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna 
 | steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning | 15,0 |
 | steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern | 9,1 |
 | steg 2: rörelserna görs klara med förlopp, Avbryt säger hur många som blev klara, och två tryck på Försök igen ger ett jobb | 9,8 |
-| steg 2: dockan får sina tre bockar med bara tangentbordet, två tryck på Godkänn dealern ger ett godkännande, och det står kvar efter en omladdning | 8,7 |
+| steg 2: dockan får sina tre bockar med bara tangentbordet, två tryck på Godkänn dealern ger ett godkännande, och det står kvar efter en omladdning | 9,7 |
 | egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den | 6,5 |
 | tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter | 2,7 |
 | steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt | 7,1 |
