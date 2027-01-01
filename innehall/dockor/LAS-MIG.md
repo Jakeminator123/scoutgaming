@@ -21,7 +21,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - **En ny dealer får aldrig samma namn som en person** som inte är raderad: då kommer `personens_namn`, vare sig bokstäverna är stora eller små. Raderingen når bara de dealrar som är knutna till personen, så namnet hade annars blivit kvar. Bara hela namnet jämförs, och bara när dealern skapas.
 - **Två anropar `skapaDealer`:** startinnehållet i dealerworkern, med standarddealern, och studions rutt `POST dealrar`, med en filmdealer. Vid `fanns` skriver rutten ingen rad i journalen.
 - **`lasFilmdealrar` är listan att välja en filmdealer ur,** den nyaste först, med bara id och namn. En dealer som är tagen ur bruk är inte med, och inte heller en vars person raderas eller är raderad. Listan är bara för Scouts utvecklare.
-- **`lasDockor` är samma lista för dockorna,** med den senaste versionens nummer och dess lätta fil för telefonen. Båda är `null` innan det finns en version, och då är `fil` den som senast lämnades in, ur jobbets mål. `lasDealrarUtanPerson` ger dockorna och filmdealrarna som går att knyta till en person.
+- **`lasDockor` är samma lista för dockorna,** med den senaste versionens nummer, svaret på den (`lage`, som i `lasGranskning`) och dess lätta fil för telefonen. De är `null` innan det finns en version, och då är `fil` den som senast lämnades in, ur jobbets mål. `lasDealrarUtanPerson` ger dockorna och filmdealrarna som går att knyta till en person.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, och ruttens i `prov/klick/startat/studion/uppladdningen.test.ts`. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
 
 ## Dockans version och bakningen
