@@ -1,5 +1,6 @@
 // Vilka jobb dealerworkern kan göra. En typ som saknas här hämtas aldrig ur kön.
 import type { Jobbkoder } from '../typer.ts';
+import { skapaBakaRorelser } from './baka-rorelser.ts';
 import { skapaLasTagning } from './las-tagning.ts';
 import { lattaVarianter } from './latta-varianter.ts';
 import { raderaPerson } from './radera-person.ts';
@@ -17,4 +18,5 @@ export const JOBBKODER: Jobbkoder = {
   // Utan koppling: ett sådant jobb tar slut med leverantor, och inget skickas.
   'kopa-vyer': skapaKopaVyer(),
   'kopa-yta': skapaKopaYta(),
+  'baka-rorelser': skapaBakaRorelser(),
 };
