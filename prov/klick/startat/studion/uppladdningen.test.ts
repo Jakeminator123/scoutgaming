@@ -29,6 +29,7 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import { type Granskningen, provaBockarna, provaGranskarna, provaGranskningensGrind } from './granskningen.ts';
 import {
   provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
@@ -91,6 +92,7 @@ const { POST: PERSONER } = await studionsFil<{ POST: Rutt }>('app/api/personer/r
 const { POST: SAMTYCKET } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/samtycke/route.ts');
 const { POST: DEALRAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/route.ts');
 const { POST: DOCKOR } = await studionsFil<{ POST: Rutt }>('app/api/dockor/route.ts');
+const { POST: GRANSKA } = await studionsFil<{ POST: Rutt }>('app/api/dockor/[id]/granska/route.ts');
 const { POST: KNYT } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/person/route.ts');
 const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[id]/foljd/route.ts');
 const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
@@ -188,7 +190,8 @@ async function uppladdad(slag: Slag, person: string | null): Promise<Tillstand &
 
 // Det som är sparat, och personerna ------------------------------------------------------------------------------
 
-const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers', 'studio.film_takes', 'studio.film_take_cuts'];
+const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers', 'studio.film_takes', 'studio.film_take_cuts',
+  'studio.dealer_versions', 'studio.dealer_version_checks'];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna och raderingen skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -1124,6 +1127,14 @@ test('beviset sparar filen och personens ja i samma steg, och utan det nekas fil
 test('med öppen grind går en påhittad person hela vägen: bevis, tre bilder, docka och jobb', () => provaHelaVagen(studion));
 test('knytningen når en klar docka, en nekad och en filmdealer, och aldrig en docka vars fil inte är prövad', () => provaKnytningen(studion));
 test('en filmdealer knyts först när filmen är läst, och en film som nekades blir personens ändå', () => provaFilmensKnytning(studion));
+
+// Bockarna och godkännandet av en docka -------------------------------------------------------------------------
+
+const granskningen: Granskningen = { ...studion, granska: GRANSKA };
+
+test('bara Scouts utvecklare bockar och godkänner en docka, och ett nej säger aldrig vad som finns', () => provaGranskarna(granskningen));
+test('dubbla tryck ger en rad per bock och ett godkännande i journalen, två bockar räcker inte och en äldre version är inaktuell', () => provaBockarna(granskningen));
+test('med stängd grind eller ett återkallat ja går en persons docka varken att bocka eller godkänna', () => provaGranskningensGrind(granskningen));
 
 // Strecken och raderingen av en tagning --------------------------------------------------------------------------
 

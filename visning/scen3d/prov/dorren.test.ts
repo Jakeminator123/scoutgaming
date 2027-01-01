@@ -7,32 +7,7 @@ import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { provbord, provdocka, PROVSPAR } from '@scout/prov-klick/provdocka';
 import { type Pose, skapaUppspelare, type Uppspelare, type Uppspelarval } from '@scout/visning-scen3d';
 import { tillSkarm } from '../platser.ts';
-
-/** Svarar på allt som three och trycket frågar grafiken om när en scen startar. */
-const grafik: unknown = new Proxy({}, {
-  get(_, namn: string) {
-    if (namn === 'getParameter') return (vad: string) => (vad === 'VERSION' ? 'WebGL 2.0' : /BOX/.test(vad) ? [0, 0, 0, 0] : 16);
-    if (namn === 'getShaderPrecisionFormat') return () => ({ precision: 23 });
-    if (/^[A-Z]/.test(namn)) return namn;
-    if (/^create|Attributes$|^measureText$/.test(namn)) return () => ({ width: 1 });
-    return () => (/Info/.test(namn) ? '' : 0);
-  },
-  set: () => true,
-});
-const yta = { clientWidth: 0, clientHeight: 0, addEventListener() {}, removeEventListener() {}, getContext: () => grafik };
-Object.assign(globalThis, {
-  self: globalThis,
-  devicePixelRatio: 1,
-  document: { createElement: () => yta },
-  ResizeObserver: class {
-    observe() {}
-    disconnect() {}
-  },
-  addEventListener() {},
-  removeEventListener() {},
-  requestAnimationFrame: () => 1,
-  cancelAnimationFrame() {},
-});
+import { medYta, yta } from './grafik.ts';
 
 const BORDSFIL = URL.createObjectURL(new Blob([provbord()]));
 
@@ -115,16 +90,6 @@ function posen(nr: number): { pose: Pose; platser: Record<string, readonly [numb
   };
 }
 const DELAR = [['hand', 'R'], ['hand', 'L'], ['armbage', 'R'], ['armbage', 'L'], ['blick', null]] as const;
-
-/** Ytan har mått medan `gor` körs. Den påhittade grafiken kan inte rita, så resten av tiden syns den inte. */
-function medYta<T>(bredd: number, hojd: number, gor: () => T): T {
-  Object.assign(yta, { clientWidth: bredd, clientHeight: hojd });
-  try {
-    return gor();
-  } finally {
-    Object.assign(yta, { clientWidth: 0, clientHeight: 0 });
-  }
-}
 
 test('punkt säger var handen, armbågen och blicken syns, på dator och telefon, och annars null', async () => {
   const { klar, docka, visaPose, punkt, stang } = starta(BORDSFIL);

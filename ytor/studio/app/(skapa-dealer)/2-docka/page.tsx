@@ -1,7 +1,8 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasJobb } from '@scout/grund-jobb';
-import type { Mottagen } from '@scout/innehall-dockor/format';
-import { lasBildjobb, lasDockor, lasInlamnade } from '@scout/innehall-dockor/lagring';
+import type { Jobb } from '@scout/grund-jobb/typer';
+import type { Granskning, Mottagen } from '@scout/innehall-dockor/format';
+import { lasBildjobb, lasDockor, lasGranskning, lasInlamnade } from '@scout/innehall-dockor/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { Lankknapp, Marke, Sektion, Sida, Tomt } from '@scout/visning-utseende';
@@ -17,12 +18,14 @@ import { dockan as ord } from '../../../texter/docka.ts';
 import { studio } from '../../../texter/studio.ts';
 import { Dockan, type Dockval } from './dockan.tsx';
 import { bildlaget } from './docksvaret.ts';
+import type { Granskad } from './granska.tsx';
+import { Lagesmarke } from './lagesmarke.tsx';
 
 const text = studio.steg['2-docka'];
 
 export const metadata: Metadata = { title: text.namn };
 
-type Uppgifter = { dockor: readonly Mottagen[]; vald: (Dockval & { id: string }) | 'saknas' | null };
+type Uppgifter = { dockor: readonly Mottagen[]; vald: Dockval | 'saknas' | null };
 
 /** Bildernas jobb. De görs efter dockans, så de kan vara kvar när hon är klar. */
 async function lasBilderna(tx: Tx, dealerId: string): Promise<Dockval['bilder']> {
@@ -31,17 +34,21 @@ async function lasBilderna(tx: Tx, dealerId: string): Promise<Dockval['bilder']>
   return bildlaget(alla);
 }
 
-/**
- * Frågan som lämnade in dockan, när adressen inte säger vilken fil det var. Utan den går en bild inte att skicka om. Helst den senaste
- * filen vars kontroll har svarat: då gör servern bara om bilden.
- */
-async function lasFragan(tx: Tx, { id, namn }: Mottagen): Promise<Dockval['fraga']> {
+type Inlamnad = Jobb & { fil: string };
+/** Frågan som lämnade in filen. Bilderna skickades med den första gången och har sina egna jobb. */
+const fragan = ({ id, namn }: Mottagen, { fil, personId }: Inlamnad): Dockval['fraga'] => ({ id, namn, fil, person: personId, bilder: [] });
+
+/** Kontrollerna av filerna som är inlämnade till dockan, den äldsta först. */
+async function lasKontrollerna(tx: Tx, dealerId: string): Promise<readonly Inlamnad[]> {
   const alla = [];
-  for (const { fil, jobb } of await lasInlamnade(tx, id)) alla.push(...(await lasJobb(tx, { id: jobb })).map((ett) => ({ fil, ...ett })));
-  alla.sort((a, b) => a.skapad.getTime() - b.skapad.getTime());
-  const vald = alla.findLast(({ lage, framsteg }) => lage === 'succeeded' && framsteg !== null) ?? alla.at(-1);
-  return vald ? { id, namn, fil: vald.fil, person: vald.personId, bilder: [] } : null;
+  for (const { fil, jobb } of await lasInlamnade(tx, dealerId)) alla.push(...(await lasJobb(tx, { id: jobb })).map((ett) => ({ fil, ...ett })));
+  return alla.sort((a, b) => a.skapad.getTime() - b.skapad.getTime());
 }
+
+/** Till webbläsaren: kontona stannar här. */
+const utanKonton = ({ version, lage, granskad, rorelser, bockar }: Granskning): Granskad => ({
+  version, lage, nar: granskad?.nar.toISOString() ?? null, rorelser, bockar: bockar.map(({ del }) => del),
+});
 
 /** Dockan i adressen, och kontrollen av filen när adressen har den. Ett id som inte finns, eller inte hör ihop, är samma saknas. */
 async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
@@ -51,20 +58,32 @@ async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
   const docka = dockor.find(({ id }) => id === dealer);
   if (!docka) return { dockor, vald: 'saknas' };
   const { id, namn, telefon } = docka;
+  const granskning = await lasGranskning(tx, id);
   const bilder = await lasBilderna(tx, id);
-  // Så ser länken i listan ut när dockan är klar. Hennes bilder kan vara kvar ändå.
-  if (fil === null) return { dockor, vald: { id, namn, telefon, bilder, kontroll: null, fraga: bilder.kvar && (await lasFragan(tx, docka)) } };
+  const gemensamt = { id, namn, telefon, granskning: granskning && utanKonton(granskning), bilder };
+  if (fil === null) {
+    // Så ser länken i listan ut när dockan är klar. Saknar hon sitt prov säger den senaste kontrollen varför.
+    const utanProv = granskning !== null && granskning.rorelser === null;
+    const inlamnade = utanProv || bilder.kvar ? await lasKontrollerna(tx, id) : [];
+    const senaste = inlamnade.at(-1);
+    if (utanProv && senaste) return { dockor, vald: { ...gemensamt, kontroll: jobbuppgift(senaste), fraga: fragan(docka, senaste) } };
+    // Utan frågan går en bild inte att skicka om. Helst den senaste filen vars kontroll har svarat: då gör servern bara om bilden.
+    const svarat = inlamnade.findLast(({ lage, framsteg }) => lage === 'succeeded' && framsteg !== null) ?? senaste;
+    return { dockor, vald: { ...gemensamt, kontroll: null, fraga: svarat ? fragan(docka, svarat) : null } };
+  }
   const jobb = (await lasJobb(tx, { typ: 'ta-emot-docka', mal: `dealer/${id}/fil/${fil}` })).at(-1);
   if (!jobb) return { dockor, vald: 'saknas' };
-  // Bilderna skickades med den första frågan och har sina egna jobb.
-  const fraga = { id, namn, fil, person: jobb.personId, bilder: [] };
-  return { dockor, vald: { id, namn, telefon, bilder, kontroll: jobbuppgift(jobb), fraga } };
+  return { dockor, vald: { ...gemensamt, kontroll: jobbuppgift(jobb), fraga: fragan(docka, { fil, ...jobb }) } };
 }
+
+/** Bredvid listan ryms en stilla docka, men inte tre närbilder. Provet får hela bredden, och listan står under. */
+const harProv = (vald: Uppgifter['vald']): boolean => vald !== null && vald !== 'saknas' && vald.granskning !== null && vald.granskning.rorelser !== null;
+const BREDVID = 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10';
 
 export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald } }) => (
   <Skal aktor={aktor} aktuellt={2}>
     <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-8 ${harProv(vald) ? '' : BREDVID}`}>
         <div className="min-w-0">
           {vald === null || vald === 'saknas' ? (
             <figure>
@@ -100,7 +119,7 @@ export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald
 ), (tx, _aktor, sok) => las(tx, sok));
 
 /** Hela rutan är länken. Bara id:n står i adressen: dockans, och filens så länge kontrollen inte har gett någon version. */
-const Lanken = ({ docka: { id, namn, version, medPerson, fil }, visas }: { docka: Mottagen; visas: boolean }) => (
+const Lanken = ({ docka: { id, namn, version, lage, medPerson, fil }, visas }: { docka: Mottagen; visas: boolean }) => (
   <a
     href={studioadress(`/2-docka?${new URLSearchParams(fil === null ? { dealer: id } : { dealer: id, fil })}`)}
     aria-current={visas ? 'page' : undefined}
@@ -111,7 +130,8 @@ const Lanken = ({ docka: { id, namn, version, medPerson, fil }, visas }: { docka
   >
     <span className="min-w-0 wrap-anywhere">
       <span className="block text-md font-medium">{namn}</span>
-      <span className="mt-0.5 block text-sm text-svag">
+      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-svag">
+        {lage === null ? null : <Lagesmarke lage={lage} />}
         {[version === null ? ord.ejKlar : ord.nummer(version), ...(medPerson ? [ord.person] : [])].join(' · ')}
       </span>
     </span>

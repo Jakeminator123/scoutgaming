@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rad, Tx } from '@scout/grund-databas';
 import type { Jobb, Jobblage } from '@scout/grund-jobb/typer';
+import { type Dockdel, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import { oppnaSida } from '../../../../prov/rita.ts';
 import { lasDockfraga } from '../../../api/dockor/indata.ts';
 import { dockan as ord } from '../../../../texter/docka.ts';
+import { granska } from '../../../../texter/granska.ts';
 import { jobb as jobbord } from '../../../../texter/jobb.ts';
 import type { Dockval } from '../dockan.tsx';
 
@@ -15,7 +17,16 @@ const [DOCKA, ANNAN, FIL, LATT, PERSON, BILD] = [1, 2, 3, 4, 5, 6].map(id) as [s
 /** En docka som har en version. Databasen ger då ingen fil, och länken i listan bär bara dealern. */
 const KLAR = { id: DOCKA, namn: 'Provdocka A', medPerson: true, version: 1, telefon: LATT, fil: null };
 
-const KLAR_VALD = { id: DOCKA, namn: KLAR.namn, telefon: LATT, kontroll: null };
+/** Kontot bakom bockarna och besluten. Det får aldrig nå webbläsaren. */
+const KONTO = id(8);
+const NAR = new Date('2027-01-01T12:00:00Z');
+/** Det som står i databasen om dockans version. bakad är falskt när provets rörelser saknas, och version när ingen docka finns än. */
+type Granskat = { version?: boolean; bakad?: boolean; review?: 'pending' | 'approved' | 'rejected'; bockar?: readonly Dockdel[] };
+const PROVET = RORELSEPROVET.map((rorelse, nr) => ({ ...rorelse, fil: `00000000-0000-4000-a000-00000000000${nr}` }));
+
+const KLAR_VALD = {
+  id: DOCKA, namn: KLAR.namn, telefon: LATT, kontroll: null, granskning: { version: 1, lage: 'vantar', nar: null, rorelser: PROVET, bockar: [] },
+};
 
 let skapade = 0;
 const jobb = (typ: string, mal: string, lage: Jobblage, steg: string | null = null): Jobb => ({
@@ -27,10 +38,19 @@ const kontrollen = (fil = FIL, lage: Jobblage = 'succeeded', steg: string | null
 const bilden = (lage: Jobblage, steg: string | null = null): Jobb => jobb('tvatta-bild', `person/${PERSON}/fil/${BILD}`, lage, steg);
 const filen = ({ mal }: Jobb): string => mal!.split('/')[3]!;
 
+type Lagrat = { kvar?: boolean; granskat?: Granskat };
+
 /** kvar är falskt när varje inlämnad fil är begärd bort. */
-function databasen(jobben: readonly Jobb[], { kvar = true } = {}): Tx {
+function databasen(jobben: readonly Jobb[], { kvar = true, granskat = {} }: Lagrat = {}): Tx {
+  const { version = true, bakad = true, review = 'pending', bockar = [] } = granskat;
+  const svarat = review === 'pending' ? { av: null, nar: null } : { av: KONTO, nar: NAR };
   const SVAR: [RegExp, (varden: readonly unknown[]) => readonly object[]][] = [
-    [/^SELECT d\.id, d\.label AS namn, .* WHERE d\.kind = 'docka'/, () => [KLAR]],
+    [/^SELECT d\.id, d\.label AS namn, .* WHERE d\.kind = 'docka'/, () => [version ? { ...KLAR, review } : { ...KLAR, version: null, review: null, telefon: null, fil: FIL }]],
+    // lasGranskning: att dockan får visas, den senaste versionen, provets rörelser och bockarna.
+    [/^SELECT FROM studio\.dealers d /, ([dealer]) => (dealer === DOCKA ? [{}] : [])],
+    [/^SELECT version, review, .* FROM studio\.dealer_versions /, () => (version ? [{ version: 1, review, ...svarat }] : [])],
+    [/^SELECT DISTINCT ON \(p\.nr\) p\.nr, k\.asset_id AS fil /, () => (bakad ? PROVET.map(({ fil }, nr) => ({ nr, fil })) : [])],
+    [/^SELECT part AS del, .* FROM studio\.dealer_version_checks /, () => bockar.map((del) => ({ del, av: KONTO, nar: NAR }))],
     [/^SELECT DISTINCT ON \(target_key\) .* WHERE kind = 'tvatta-bild'/, ([dealer]) =>
       (dealer === DOCKA ? jobben.filter(({ typ }) => typ === 'tvatta-bild').map((ett) => ({ fil: filen(ett), jobb: ett.id })) : [])],
     // Det senaste jobbet för varje fil, i filernas ordning och inte i tidens.
@@ -52,7 +72,7 @@ function databasen(jobben: readonly Jobb[], { kvar = true } = {}): Tx {
   } as Tx;
 }
 type Data = { vald: Dockval | 'saknas' | null };
-const sidan = (jobben: readonly Jobb[], val?: { kvar: boolean }) => oppnaSida<Data>(new URL('../page.tsx', import.meta.url), databasen(jobben, val));
+const sidan = (jobben: readonly Jobb[], val?: Lagrat) => oppnaSida<Data>(new URL('../page.tsx', import.meta.url), databasen(jobben, val));
 const antal = (html: string, vad: string): number => html.split(vad).length - 1;
 const IGEN = `>${jobbord.igen}</button>`;
 
@@ -98,4 +118,86 @@ test('omförsöket bär filen vars kontroll har svarat, så att bara bilden gör
 
   const { html } = await (await sidan([kontrollen(), bilden('failed')], { kvar: false }))(`dealer=${DOCKA}`);
   assert.deepEqual([antal(html, ord.bilderna), antal(html, IGEN)], [1, 0]);
+});
+
+// Granskningen -----------------------------------------------------------------------------------------------------------
+
+/** Dockan i länken, så som servern ritar den: dess kryssrutor, och knapparna med sina attribut. Inget konto får följa med. */
+async function granskad(granskat: Granskat, { jobben = [kontrollen()], sok = `dealer=${DOCKA}` } = {}) {
+  const { html, data } = await (await sidan(jobben, { granskat }))(sok);
+  assert.ok(!`${html}${JSON.stringify(data)}`.includes(KONTO), 'kontots id når webbläsaren');
+  const knapp = (namn: string): string | undefined => html.split('<button').slice(1).map((en) => en.slice(0, en.indexOf('</button>'))).find((en) => en.endsWith(`>${namn}`));
+  const har = (...ord: string[]): boolean[] => ord.map((ett) => html.includes(ett));
+  return {
+    html, har,
+    rutor: (html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? []).map((ruta) => ({ satt: ruta.includes(' checked=""'), last: ruta.includes(' aria-disabled="true"') })),
+    godkann: knapp(granska.godkann)?.includes(' disabled=""') === false ? 'gar' : knapp(granska.godkann) === undefined ? 'saknas' : 'last',
+    inte: knapp(granska.inte) !== undefined,
+  };
+}
+const [LEDIG, SATT] = [{ satt: false, last: true }, { satt: true, last: true }];
+const UTAN_RUTOR = { rutor: [], godkann: 'saknas' };
+const valen = ({ rutor, godkann }: Awaited<ReturnType<typeof granskad>>) => ({ rutor, godkann });
+
+test('inte bakat: sidan säger det med jobbets rad, och att en docka vars ögon eller mun inte rör sig aldrig går att godkänna', async () => {
+  const iLanken = `dealer=${DOCKA}&fil=${FIL}`;
+  // Ingen version än: kontrollen pågår, och det finns inget att svara om.
+  const fore = await granskad({ version: false }, { jobben: [kontrollen(FIL, 'running', null)], sok: iLanken });
+  assert.deepEqual({ ...valen(fore), inte: fore.inte }, { ...UTAN_RUTOR, inte: false });
+  assert.deepEqual(fore.har(granska.provetSen, ord.kontrollen, `>${jobbord.lagen.running}<`), [true, true, true]);
+
+  // En version utan prov. Länken i listan saknar filen, så den senaste kontrollen säger varför. Godkänn inte finns ändå.
+  const ogonMun = { ...kontrollen(), framsteg: { steg: 'klar', tal: { version: 1, ogonMun: 1 } } };
+  for (const sok of [`dealer=${DOCKA}`, iLanken]) {
+    const utan = await granskad({ bakad: false }, { jobben: [ogonMun], sok });
+    assert.deepEqual({ ...valen(utan), inte: utan.inte }, { ...UTAN_RUTOR, inte: true }, sok);
+    assert.deepEqual(utan.har(granska.ingetProv, granska.ogonMun, granska.provetSaknas, granska.inteRad, ord.kontrollen), [true, true, false, true, true], sok);
+  }
+  const igen = await granskad({ bakad: false }, { jobben: [kontrollen(ANNAN), kontrollen(FIL, 'running', null)] });
+  assert.deepEqual(igen.har(granska.provetSen, granska.provetSaknas), [true, false], 'den senaste kontrollen gäller');
+  assert.deepEqual((await granskad({ bakad: false }, { jobben: [] })).har(granska.ingetProv, granska.provetSaknas, ord.kontrollen), [true, true, false]);
+});
+
+test('inga bockar: provet ersätter den stilla bilden, bockarna är låsta tills dockan syns, och Godkänn dealern är låst', async () => {
+  const sida = await granskad({});
+  assert.deepEqual({ ...valen(sida), inte: sida.inte }, { rutor: [LEDIG, LEDIG, LEDIG], godkann: 'last', inte: true });
+  assert.equal(antal(sida.html, granska.vantaPaDockan), 3);
+  assert.deepEqual(sida.har(granska.lagen.vantar, granska.bockarna(0, 3), granska.sparasDirekt, granska.kraver, ord.bilden(KLAR.namn)), [true, true, true, true, false]);
+});
+
+test('två bockar: de två är satta och går inte att ta bort, och Godkänn dealern är fortfarande låst', async () => {
+  const sida = await granskad({ bockar: ['ansikte', 'hander'] });
+  assert.deepEqual(valen(sida), { rutor: [SATT, LEDIG, SATT], godkann: 'last' });
+  assert.deepEqual([antal(sida.html, `>${granska.satt}<`), ...sida.har(granska.bockarna(2, 3), granska.kraver)], [2, true, true]);
+});
+
+test('tre bockar: Godkänn dealern går att trycka', async () => {
+  const sida = await granskad({ bockar: ['ansikte', 'ogon', 'hander'] });
+  assert.deepEqual({ ...valen(sida), inte: sida.inte }, { rutor: [SATT, SATT, SATT], godkann: 'gar', inte: true });
+  assert.deepEqual(sida.har(granska.bockarna(3, 3), granska.kraver, granska.upplast), [true, false, false]);
+});
+
+test('godkänd: dealern är upplåst med en länk till steg 3, dagen står där, och inget går att trycka en gång till', async () => {
+  const sida = await granskad({ review: 'approved', bockar: ['ansikte', 'ogon', 'hander'] });
+  assert.deepEqual({ ...valen(sida), inte: sida.inte }, { ...UTAN_RUTOR, inte: false });
+  assert.deepEqual(sida.har(granska.lagen.godkand, granska.upplast, granska.upplastRad, 'Svaret gavs den 1 januari 2027.', 'href="/studio/3-rorelser"'), [true, true, true, true, true]);
+  // Provet och bockarna står kvar att titta på.
+  for (const text of Object.values(granska.bocka)) assert.equal(antal(sida.html, text), 1, text);
+});
+
+test('listan säger läget för den senaste versionen, utan att dockan öppnas', async () => {
+  const fall: [Granskat, string | null][] = [
+    [{ version: false }, null], [{}, granska.lagen.vantar], [{ review: 'approved' }, granska.lagen.godkand], [{ review: 'rejected' }, granska.lagen.underkand],
+  ];
+  for (const [granskat, laget] of fall) {
+    const { html } = await granskad(granskat, { sok: '' });
+    assert.deepEqual(Object.values(granska.lagen).filter((ett) => html.includes(`>${ett}</span>`)), laget === null ? [] : [laget], JSON.stringify(granskat));
+    assert.equal(html.includes(ord.ejKlar), laget === null);
+  }
+});
+
+test('inte godkänd: dockan går inte att använda, och steg 1 tar emot en ny fil', async () => {
+  const sida = await granskad({ review: 'rejected', bockar: ['ogon'] });
+  assert.deepEqual({ ...valen(sida), inte: sida.inte }, { ...UTAN_RUTOR, inte: false });
+  assert.deepEqual(sida.har(granska.lagen.underkand, granska.nekad, granska.nekadRad, granska.upplast, 'href="/studio/1-input"'), [true, true, true, false, true]);
 });

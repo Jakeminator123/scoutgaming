@@ -54,6 +54,7 @@ export type {
   Pose,
   Posedel,
   Skarmpunkt,
+  Narbild,
 } from './typer.ts';
 export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
@@ -397,6 +398,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       const punkt = del === 'blick' ? dockans?.pose()?.blick : sida && dockan.punkt(POSELEDER[del][sida]);
       return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
+    narbilder: grund.narbilder,
     stang() {
       if (stangd) return;
       filmen?.stang();

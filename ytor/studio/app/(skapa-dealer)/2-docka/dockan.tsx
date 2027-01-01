@@ -16,21 +16,26 @@ import type { Dockfraga } from '../../../dockrutter.ts';
 import { studioadress } from '../../../steg.ts';
 import { dockan as ord, taEmotDocka } from '../../../texter/docka.ts';
 import { handstorlekar, namnBort } from '../../../texter/dockbesked.ts';
+import { granska } from '../../../texter/granska.ts';
 import { type Dockfel, fragaOmDocka } from '../1-input/dockforsok.ts';
 import { ettITaget } from '../1-input/personforsok.ts';
 import { docksvaret } from './docksvaret.ts';
+import { Granska, type Granskad } from './granska.tsx';
 import { stillaStallning } from './stilla.ts';
 
 /** Det som står på bordet medan hon visas. bordsfil är null när bordets 3D-fil inte finns här. */
 export type Bordet = { bordsfil: string | null; bord: Bord; sko: Tillbehor; slask: Tillbehor };
 
 export type Dockval = {
+  id: string;
   namn: string;
   /** Den lätta filen ur dockans version, och null innan den finns. */
   telefon: string | null;
+  /** Den senaste versionen: provet, bockarna och beslutet. null innan den finns. */
+  granskning: Granskad | null;
   /** Bilderna av personen som lämnades in med henne. kvar är en som inte är klar, med sin fil. */
   bilder: { olasliga: number; kvar: (Jobbuppgift & { fil: string }) | null };
-  /** Kontrollen som länken gäller. null när länken bara säger vilken docka det är. */
+  /** Kontrollen som länken gäller, eller den senaste när dockan är klar utan prov. null när länken bara säger vilken docka det är. */
   kontroll: Jobbuppgift | null;
   /** Samma fråga som lämnade in henne, till ett omförsök av kontrollen eller en bild. null när ingen inlämnad fil är känd. */
   fraga: Omit<Dockfraga, 'handprofil'> | null;
@@ -38,20 +43,32 @@ export type Dockval = {
 
 const STORLEKAR = HANDPROFILER.map((varde) => ({ varde, namn: handstorlekar[varde] }));
 
-/** Dockan som är vald: hon står stilla bakom bordet, och under henne hur det gick med kontrollen. */
-export function Dockan({ docka: { namn, telefon, bilder, kontroll, fraga }, bordet }: { docka: Dockval; bordet: Bordet }) {
+/** Varför en docka med en version saknar sitt prov. */
+function utanProv(kontroll: Jobbuppgift | null): string {
+  if (kontroll !== null && !arSlut(kontroll.lage)) return granska.provetSen;
+  return kontroll?.framsteg?.tal.ogonMun === 1 ? granska.ogonMun : granska.provetSaknas;
+}
+
+/** Dockan som är vald: rörelseprovet, eller hon stilla bakom bordet innan det finns. Under står hur det gick med kontrollen. */
+export function Dockan({ docka: { id, namn, telefon, granskning, bilder, kontroll, fraga }, bordet }: { docka: Dockval; bordet: Bordet }) {
   const svar = kontroll?.lage === 'succeeded' ? docksvaret(kontroll.framsteg) : null;
   // Filen som laddades upp går att se direkt. En nekad visas inte.
   const fil = telefon ?? (kontroll === null || svar?.nekad ? null : (fraga?.fil ?? null));
   return (
     <Sektion rubrik={<span className="wrap-anywhere">{namn}</span>}>
       <div className="flex min-w-0 flex-col gap-5">
-        {fil === null ? (
+        {/* Provet ersätter den stilla bilden, så att sidan aldrig har två 3D-scener. */}
+        {granskning !== null && granskning.rorelser !== null ? null : fil === null ? (
           <div className="rounded-xl border border-linje bg-yta">
             {svar?.nekad ? <Tomt rubrik={ord.nekadFil} /> : <Tomt rubrik={ord.ingenFil}>{ord.ingenFilRad}</Tomt>}
           </div>
         ) : (
           <Stilla fil={fil} namn={namn} bordet={bordet} />
+        )}
+        {telefon !== null && granskning !== null ? (
+          <Granska id={id} docka={telefon} granskning={granskning} utanProv={utanProv(kontroll)} bordet={bordet} />
+        ) : kontroll === null || svar?.nekad ? null : (
+          <p className="text-base text-pretty text-svag">{granska.provetSen}</p>
         )}
         {kontroll === null && bilder.kvar === null ? null : <Jobben kontroll={kontroll} fraga={fraga} svar={svar} bild={bilder.kvar} />}
         {bilder.olasliga === 0 ? null : <p className="text-base text-svag">{ord.olasligaBilder(bilder.olasliga)}</p>}

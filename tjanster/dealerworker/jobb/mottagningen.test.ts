@@ -208,8 +208,8 @@ test('en docka av en person ger en version som väntar med rörelseprovet bakat,
   const granskningen = await lasGranskning(v.studio, MED);
   assert.deepEqual([granskningen?.version, granskningen?.lage, granskningen?.rorelser?.map((en) => en.fil)], [1, 'vantar', provet.map((en) => en.fil)]);
   const listan = await lasDockor(v.studio);
-  assert.deepEqual(listan.find(({ id }) => id === MED), { id: MED, namn: 'Provdocka 1', medPerson: true, version: 1, telefon: version!.telefon, fil: null });
-  assert.deepEqual(listan.find(({ id }) => id === UTAN), { id: UTAN, namn: 'Provdocka 2', medPerson: false, version: null, telefon: null, fil: null });
+  assert.deepEqual(listan.find(({ id }) => id === MED), { id: MED, namn: 'Provdocka 1', medPerson: true, version: 1, lage: 'vantar', telefon: version!.telefon, fil: null });
+  assert.deepEqual(listan.find(({ id }) => id === UTAN), { id: UTAN, namn: 'Provdocka 2', medPerson: false, version: null, lage: null, telefon: null, fil: null });
 });
 
 test('utan handprofil sparas inget, och samma jobb med storleken ger versionen', async (t) => {

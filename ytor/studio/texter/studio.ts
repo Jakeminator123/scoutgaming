@@ -41,7 +41,7 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
     lamnar: 'Inget nytt. Dockan kommer från steg 1.',
     ut: 'En godkänd docka, redo för rörelser.',
     knapp: 'Godkänn dockan',
-    byggs: 'Kommer senare i bygget: att se dockan från alla håll och godkänna den (etapp 6).',
+    byggs: 'Kommer senare i bygget: att prova fler miner och jämföra med den förra dockan (etapp 6).',
   },
   '3-rorelser': {
     namn: 'Rörelser',

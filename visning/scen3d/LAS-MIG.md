@@ -16,6 +16,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`docka`** ställer dealern vid bordet. Se Dockan.
 - **`skapaFilmdealer`** spelar en hand med film i stället för dockan. Se Filmdealern.
 - **`visaPose`** och **`punkt`** visar en färdig pose på dealern och säger var handen syns på ytan. Se Posen.
+- **`narbilder`** ritar scenen i flera rutor med egna kameror. Se Närbilderna.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
@@ -133,13 +134,24 @@ För studions finlir. Spelarens sidor behöver den inte.
 - **`punkt(del, sida)`** ger handleden, armbågen eller blickpunkten i CSS-punkter. `sida` är hennes egen. Den gäller också utan pose, utom för blicken, som bara finns i en pose. Fråga igen när ytan ändrar storlek.
 - **`meter`** räknar om ett drag: så många punkter gånger `meter` är flytten längs bilden, på det avståndet från kameran.
 
+## Närbilderna
+
+För studions rörelseprov. Utan anropet ritas allt som vanligt.
+
+- **`narbilder(las)`** ritar samma scen en gång per ruta på samma yta, var och en med sin kamera. En docka i minnet räcker till alla.
+- **`las`** körs före varje bild, så rutorna får flytta sig med sidan och kamerorna följa dockan. Den ska vara snabb. En ruta utan storlek hoppas över, och en tom lista ger en tom yta.
+- **Ytan mellan rutorna är genomskinlig.** Lägg ytan bakom sidans egna rubriker och knappar.
+- **Kameran står alltid upprätt.** Ingenting närmare den än 0,1 m syns.
+- **`null`** ger bordets kamera och hela ytan tillbaka. Flyttas en ruta utan att ytan ändrar storlek: kör `rita()`.
+- **`vidPlatser` och `punkt`** räknar alltid med bordets kamera, aldrig med närbildernas.
+
 ## Filerna
 
 | Fil | Gör |
 |---|---|
 | `index.ts` | Sätter ihop delarna |
 | `typer.ts` | Dörrens typer, delarnas signaturer och de få av webbläsarens typer som koden behöver |
-| `scen.ts` | Ritaren, kameran, nivåerna, tappad grafik och städningen |
+| `scen.ts` | Ritaren, kameran, närbildernas rutor, nivåerna, tappad grafik och städningen |
 | `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, var en punkt på bordet syns, och hur lång en CSS-punkt är där |
 | `modell.ts` | Hämtar en fil med en tidsgräns, och läser en 3D-fil, bordets eller dockans |
 | `bord.ts`, `tryck.ts` | Färgar bordets 3D-fil och lägger trycket på filten |
@@ -189,4 +201,4 @@ För studions finlir. Spelarens sidor behöver den inte.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. På tid kräver det samma tider för varje kort med en hel, sen, snabb, trasig och hängande film. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. Den står i `prov/grafik.ts`, och `narbilder.test.ts` prövar med den vilken ruta, gräns och kamera varje bild får. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. På tid kräver det samma tider för varje kort med en hel, sen, snabb, trasig och hängande film. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
