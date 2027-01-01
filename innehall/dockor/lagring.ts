@@ -2,7 +2,7 @@
 // dealerworkern dockans versioner och byggets filer.
 //
 // Den som anropar äger transaktionen och rullar tillbaka allt vid ett fel. En sparad version och en sparad bakning ändras aldrig.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarRadering } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
@@ -890,6 +890,7 @@ type Granskat = { dealerId: string; version: number; av: string };
 type Medgrind = Granskat & { personfilerOppna: boolean; nu: Date };
 
 const LAGEN = { pending: 'vantar', approved: 'godkand', rejected: 'underkand' } as const;
+type Provet = NonNullable<Granskning['rorelser']>;
 type Versionsrad = { version: number; review: keyof typeof LAGEN; av: string | null; nar: Date | null };
 
 async function lasSenaste(db: Las, dealerId: string): Promise<Versionsrad | null> {
@@ -906,7 +907,7 @@ async function lasSenaste(db: Las, dealerId: string): Promise<Versionsrad | null
  * Provets rörelser ur versionens högsta bakning, i spelordning. null när någon saknas eller är begärd bort. Har en väg flera
  * rörelser tas paketets före dealerns egna, så att svaret alltid är detsamma.
  */
-async function lasProvet(db: Las, dealerId: string, version: number): Promise<Granskning['rorelser']> {
+async function lasProvet(db: Las, dealerId: string, version: number): Promise<Provet | null> {
   const rader = await fraga<{ nr: number; fil: string }>(
     db,
     `SELECT DISTINCT ON (p.nr) p.nr, k.asset_id AS fil
@@ -924,13 +925,21 @@ async function lasProvet(db: Las, dealerId: string, version: number): Promise<Gr
   return rader.length === RORELSEPROVET.length ? rader.map(({ nr, fil }) => ({ ...RORELSEPROVET[nr]!, fil })) : null;
 }
 
-/** Bockarna för just den versionen, i delarnas ordning. */
-async function lasBockar(db: Las, dealerId: string, version: number): Promise<Granskning['bockar']> {
+/**
+ * Bockens namn i databasen: delen, och ett avtryck av filerna som provet spelar. Görs en av dem om gäller de gamla bockarna inte mer.
+ * En bock går aldrig att ta bort, men de nya har andra namn. En ny bakning med samma fem filer rör dem inte.
+ */
+const bocknamn = (del: Dockdel, provet: Provet): string =>
+  `${del}-${createHash('sha256').update(provet.map(({ fil }) => fil).join()).digest('hex').slice(0, 16)}`;
+
+/** Bockarna för just den versionen och de filer som provet spelar nu, i delarnas ordning. Utan ett helt prov gäller ingen. */
+async function lasBockar(db: Las, dealerId: string, version: number, provet: Provet | null): Promise<Granskning['bockar']> {
+  if (provet === null) return [];
   return fraga<{ del: Dockdel; av: string; nar: Date }>(
     db,
-    `SELECT part AS del, checked_by AS av, checked_at AS nar FROM studio.dealer_version_checks
-    WHERE dealer_id = $1 AND version = $2 AND part = ANY ($3::text[]) ORDER BY array_position($3::text[], part)`,
-    [dealerId, version, DOCKDELAR],
+    `SELECT d.del, c.checked_by AS av, c.checked_at AS nar FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS d (del, part, nr)
+    JOIN studio.dealer_version_checks c ON c.dealer_id = $1 AND c.version = $2 AND c.part = d.part ORDER BY d.nr`,
+    [dealerId, version, DOCKDELAR, DOCKDELAR.map((del) => bocknamn(del, provet))],
   );
 }
 
@@ -949,12 +958,13 @@ export async function lasGranskning(db: Las, dealerId: string): Promise<Granskni
   const senaste = docka.length > 0 ? await lasSenaste(db, dealerId) : null;
   if (!senaste) return null;
   const { version, review, av, nar } = senaste;
+  const rorelser = await lasProvet(db, dealerId, version);
   return {
     version,
     lage: LAGEN[review],
     granskad: av === null || nar === null ? null : { av, nar },
-    rorelser: await lasProvet(db, dealerId, version),
-    bockar: await lasBockar(db, dealerId, version),
+    rorelser,
+    bockar: await lasBockar(db, dealerId, version, rorelser),
   };
 }
 
@@ -967,7 +977,7 @@ async function kravSenaste(tx: Tx, { dealerId, version }: Granskat, status: Deal
 }
 
 /** Det som en bock och ett godkännande har gemensamt: låsen, grinden, personens ja, den senaste versionen och ett prov som går att spela. */
-async function kravGranskbar(tx: Tx, val: Medgrind): Promise<'pending' | 'approved'> {
+async function kravGranskbar(tx: Tx, val: Medgrind): Promise<{ review: 'pending' | 'approved'; provet: Provet }> {
   const { dealerId, version, av, personfilerOppna, nu } = val;
   krav([dealerId, av].every(arId) && heltal(version, 1));
   const { person, status } = await taDockansLas(tx, dealerId);
@@ -976,35 +986,37 @@ async function kravGranskbar(tx: Tx, val: Medgrind): Promise<'pending' | 'approv
     await kravPerson(tx, { personId: person, andamal: 'bygga', nu });
   }
   const review = await kravSenaste(tx, val, status);
-  if (review === 'rejected' || (await lasProvet(tx, dealerId, version)) === null) throw new SakertFel('inaktuell', 409);
-  return review;
+  const provet = await lasProvet(tx, dealerId, version);
+  if (review === 'rejected' || provet === null) throw new SakertFel('inaktuell', 409);
+  return { review, provet };
 }
 
 /**
- * Sätter en bock för en del av dealerns senaste version. Den går aldrig att ta bort. Samma bock en gång till ger `fanns`, och den
- * förstas konto och tid står kvar. En underkänd eller äldre version, och en utan hela provet bakat, ger inaktuell. Hos en dealer med
- * en person ger en stängd grind nekad, och utan personens ja blir det samtycke_saknas.
+ * Sätter en bock för en del av dealerns senaste version, som den ser ut med provets filer just nu. Den går aldrig att ta bort. Samma
+ * bock en gång till ger `fanns`, och den förstas konto och tid står kvar. En underkänd eller äldre version, och en utan hela provet
+ * bakat, ger inaktuell. Hos en dealer med en person ger en stängd grind nekad, och utan personens ja blir det samtycke_saknas.
  */
 export async function sattBock(tx: Tx, val: Medgrind & { del: Dockdel }): Promise<'ny' | 'fanns'> {
   const { dealerId, version, av, del } = val;
   krav(DOCKDELAR.includes(del));
-  await kravGranskbar(tx, val);
+  const { provet } = await kravGranskbar(tx, val);
   const nya = await fraga(
     tx,
     'INSERT INTO studio.dealer_version_checks (dealer_id, version, part, checked_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING part',
-    [dealerId, version, del, av],
+    [dealerId, version, bocknamn(del, provet), av],
   );
   return nya.length > 0 ? 'ny' : 'fanns';
 }
 
 /**
- * Godkänner dealerns senaste version och gör dealern klar, när alla delar har en bock för just den. En gång till ger `fanns` och
- * ändrar varken vem eller när. En saknad bock ger inaktuell, och de andra felen är som i `sattBock`. Ingen scen ändras.
+ * Godkänner dealerns senaste version och gör dealern klar, när alla delar har en bock för just den och för provets filer. En gång
+ * till ger `fanns` och ändrar varken vem eller när. En saknad bock ger inaktuell, och de andra felen är som i `sattBock`. Ingen
+ * scen ändras. Godkännandet gäller versionen och står kvar när rörelserna görs om efteråt.
  */
 export async function godkannGranskad(tx: Tx, val: Medgrind): Promise<'ny' | 'fanns'> {
   const { dealerId, version, av } = val;
-  const review = await kravGranskbar(tx, val);
-  if ((await lasBockar(tx, dealerId, version)).length < DOCKDELAR.length) throw new SakertFel('inaktuell', 409);
+  const { review, provet } = await kravGranskbar(tx, val);
+  if ((await lasBockar(tx, dealerId, version, provet)).length < DOCKDELAR.length) throw new SakertFel('inaktuell', 409);
   await godkannDockversion(tx, { dealerId, version, av });
   return review === 'approved' ? 'fanns' : 'ny';
 }

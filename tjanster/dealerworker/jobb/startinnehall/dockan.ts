@@ -23,7 +23,7 @@ import { DOCKAN, SCHEMAT } from './dockscener.ts';
 import { avtryck, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad, Stopp } from './rad.ts';
 
-export { PROVETS_RADER } from '../provets-rorelser.ts';
+export { LISTANS_FIL, PROVETS_RADER } from '../provets-rorelser.ts';
 
 /** En rad i schemat med sin bakade fil. `handbyte` står bara i filens huvud. */
 type Bakad = { readonly rad: Schemarad; readonly id: string; readonly handbyte: number | null; readonly fil: Lagerfil };

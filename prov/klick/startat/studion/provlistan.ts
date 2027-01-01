@@ -14,13 +14,13 @@ import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { BORDETS_TIDER, FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { frysSchema } from '@scout/innehall-rorelsescheman/lagring';
 import { fastId } from '@scout/innehall-scener/rader';
+import { LISTANS_FIL } from '@scout/tjanster-dealerworker/jobb/dockan';
 
 /** Rollen studio gör allt. */
 type Studio = Databaspool;
 type Listrorelse = { readonly id: string; readonly version: number };
 
 const provId = (nr: number): string => `5d1c7a52-90f3-4b6e-8a27-3e64c0b1${nr}`;
-const LISTFIL = provId(9410);
 const PROVRIGG = { id: provId(9421), filId: provId(9422) };
 /** Tre korta rader i listans ordning, som går ihop: vilan, till skon och hem igen. */
 const RADER = (['vila', 'till-skon', 'fran-skon'] as const).map((handling) => FORSTA_RADERNA.find((rad) =>
@@ -32,10 +32,11 @@ const MATTEN = { hand_profile: 'man', hand_profile_version: 1, scene_height_mm: 
 
 /** Lägger in listan, låst. Svaret är dess rörelser i ordning. En gång till ändrar inget. */
 export const laggInProvlistan = (studio: Studio): Promise<readonly Listrorelse[]> => transaktion(studio, async (tx) => {
-  await sparaPaketlistan(tx, { filId: LISTFIL });
+  // Startprogrammet har redan lagt in samma lista med rörelseprovets rader, och ett annat id på den nekas.
+  await sparaPaketlistan(tx, { filId: LISTANS_FIL });
   for (const [nr, { handling, mal, fran, till, rutor }] of RADER.entries()) {
     await sparaRorelse(tx, {
-      ...RORELSER[nr]!, slug: `provlistan-${nr + 1}`, namn: 'Provrörelse', filId: LISTFIL, handling, mal, fran, till,
+      ...RORELSER[nr]!, slug: `provlistan-${nr + 1}`, namn: 'Provrörelse', filId: LISTANS_FIL, handling, mal, fran, till,
       bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte: null, bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
     });
   }

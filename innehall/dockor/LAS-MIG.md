@@ -99,6 +99,8 @@ En människa ser rörelseprovet, sätter en bock för ansiktet, en för ögonen 
 | `underkannDockversion` | `studio` | *Godkänn inte*. Går inte att ångra: en ny fil ger en ny version |
 
 - **`RORELSEPROVET` är fem rörelser som hänger ihop:** till den avslappnade vilan och tillbaka, till skon, kort 1 till plats 4, och hem. De läses ur versionens högsta bakning. Mottagningen sparar dem med `laggTillBakad`, alla i ett anrop, så de rörelser som redan är gjorda följer med. Saknas en av provets, eller är en fil begärd bort, är `rorelser` `null`, och då går dockan varken att bocka eller godkänna.
+- **En bock gäller filerna som provet spelade.** Gör `baka-rorelser` om en av de fem räknas de gamla bockarna inte mer, och dockan ska ses en gång till. En ny bakning med samma fem filer rör dem inte. I databasen heter bocken därför delen och ett avtryck av filernas id:n, till exempel `ogon-` och 16 tecken. Läs den bara genom `lasGranskning`.
+- **Ett godkännande gäller versionen** och står kvar när rörelserna görs om efteråt, både provets fem och alla andra.
 - **Bara dealerns senaste version går att svara på.** Bockarna hör till ett nummer, så en ny version börjar utan. En äldre eller underkänd version, en saknad bock, ett prov som saknas och en dealer ur bruk ger `inaktuell` (409).
 - **Godkännandet ändrar fyra fält:** versionens `review`, `reviewed_by` och `reviewed_at`, och dealerns `status` från `draft` till `ready`. Ingen scen ändras.
 - **Ett nej rör inte dealerns läge.** Har den en äldre godkänd version gäller den vidare. En godkänd version går inte att underkänna, men en utan prov går bra.

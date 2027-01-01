@@ -218,6 +218,39 @@ test('två bockar räcker inte, och bockar på en äldre version räknas aldrig'
   assert.deepEqual([await laget(forsta), await laget(andra)], [['pending', null, 'ready'], ['approved', av, 'ready']]);
 });
 
+test('en bock gäller filerna som provet spelade: görs de om räknas bara nya, men andra rörelser rör dem inte', async (t) => {
+  const { arbetare, nyVersion, bakade, baka, bocka, bockaAlla, godkann, las, laget } = await varld(t);
+  const version = await nyVersion();
+  await baka(version);
+  await bockaAlla(version);
+  /** Som jobbet baka-rorelser efter en ny version av koden: nya filer och nya mått, i ett steg. */
+  const gorOm = async (kod: string, urval = RORELSER) => {
+    const rorelser = (await bakade(DOCKA, urval)).map((rorelse) => ({ ...rorelse, rad: { ...MATTEN, code_version: kod } }));
+    return (await gor(arbetare, (tx) => laggTillBakad(tx, { dealerId: DOCKA, version, rorelser }))).bakning;
+  };
+  const utanforProvet = RORELSER.slice(5);
+  assert.deepEqual([await gorOm('prov-1', utanforProvet), await gorOm('prov-2', utanforProvet)], [1, 2]);
+  assert.equal((await las())!.bockar.length, 3, 'kopiorna i den nya bakningen har samma filer');
+
+  // En enda av de fem räcker.
+  assert.equal(await gorOm('prov-2', RORELSER.slice(3, 4)), 3);
+  const omgjord = (await las())!;
+  assert.deepEqual([omgjord.lage, omgjord.rorelser?.length, omgjord.bockar], ['vantar', 5, []]);
+  await nekas(godkann(version), 'inaktuell', 'bockarna gäller de gamla filerna');
+  assert.equal(await bocka(version, 'ansikte', { av: annan }), 'ny');
+  await bocka(version, 'ogon');
+  await nekas(godkann(version), 'inaktuell', 'två nya bockar');
+  assert.deepEqual(await laget(version), ['pending', null, 'draft']);
+  await bocka(version, 'hander');
+  assert.deepEqual((await las())!.bockar.map((bock) => [bock.del, bock.av]), [['ansikte', annan], ['ogon', av], ['hander', av]]);
+  assert.equal(await godkann(version), 'ny');
+
+  // Godkännandet gäller versionen, men ingen bock är satt för de nya filerna.
+  assert.equal(await gorOm('prov-3'), 4);
+  const efter = (await las())!;
+  assert.deepEqual([efter.lage, efter.bockar, await laget(version)], ['godkand', [], ['approved', av, 'ready']]);
+});
+
 /** En låst scen med den första versionen, ur startinnehållets egna dörrar. Schemat har provets rörelser och vilan. */
 async function lasScenen({ admin, studio }: Awaited<ReturnType<typeof varld>>): Promise<void> {
   const rummet = RUMMEN.find(({ id }) => id === 'takvaning')!;

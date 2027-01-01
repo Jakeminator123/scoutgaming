@@ -17,6 +17,7 @@ import { lasSparUrLagret } from '@scout/innehall-rorelser/paket/lagret';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { PROVETS_RADER } from '@scout/tjanster-dealerworker/jobb/dockan';
+import { laggInProvlistan } from './startat/studion/provlistan.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { skrivDockmapp } from './startprogram/dockmapp.ts';
 import { laggInRorelseprovet } from './startprogram/rorelseprovet.ts';
@@ -86,7 +87,7 @@ test('spåren läses ur lagret som rollen dealerworker, och blir provets fem rö
   }
 });
 
-test('inläggningen går att köra om utan nya rader eller filer, och provdockans rörelser går att lägga in efteråt', async () => {
+test('inläggningen går att köra om utan nya rader eller filer, och provdockans rörelser och provlistan går att lägga in efteråt', async () => {
   const lagg = async () => {
     await laggInRorelseprovet(databas, { filmapp: filmapp(), medRader: true });
     return sparat();
@@ -104,4 +105,8 @@ test('inläggningen går att köra om utan nya rader eller filer, och provdockan
     assert.equal(huvud.handling, rad.handling);
     for (const { handbyte } of forsta.rorelser.filter(({ handling }) => handling === rad.handling)) assert.equal(handbyte, huvud.handbyte, rad.handling);
   }
+
+  // Och provlistan, två gånger: den pekar på samma fil som startprogrammets rader.
+  for (const _gang of [1, 2]) assert.equal((await laggInProvlistan(admin)).length, 3);
+  assert.deepEqual((await sparat()).rader, forsta.rader);
 });
