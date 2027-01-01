@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
 import { kvarAttRadera, markeraRaderad } from '@scout/grund-filer';
 import { bestall, hamta, type Hamtat, klart, koa, type Leverantorssvar, type Personbevis, skickaKop } from '@scout/grund-jobb';
+import { RADERAD_DEALER } from '../kontroll.ts';
 import { dealerbevis, draTillbaka, knytPerson, korRadering, raderingsfoljd, type SkrivDealerperson } from '../lagring.ts';
 import {
   A, B, efter, felkod, gor, iKo, KONTO, laggIn, ledigt, medan, medDealrar, NU, nyDealer, nyttId, type Person, personFel, radera, sagJa, vantar, type Varld,
@@ -93,6 +94,33 @@ test('utan ja till leverantören, eller utan bevisfil, blir det inget köp', asy
   await admin.query('UPDATE studio.assets SET delete_requested_at = now() WHERE id = $1', [A.bevis]);
   await assert.rejects(kop(studio, A.dealer, 363), personFel('samtycke_saknas'), 'bevisfilen är på väg bort');
   assert.equal((await kopen(v)).length, 2);
+});
+
+test('en raderad dealer utan person ger saknas och inget köp, men en som bara är tagen ur listan svarar som förut', async (t) => {
+  const v = await medTak(t);
+  const { admin, studio } = v;
+  await nyDealer(admin, FRI, null);
+  const satt = (dealerId: string, status: string, namn: string): Promise<unknown> =>
+    admin.query('UPDATE studio.dealers SET status = $2, label = $3 WHERE id = $1', [dealerId, status, namn]);
+
+  // Märket är båda delarna. En av dem räcker inte.
+  await satt(FRI.dealer, 'retired', 'Provdealer');
+  assert.equal(await gor(studio, (tx) => bevisFor(tx, FRI.dealer)), null, 'tagen ur listan');
+  await satt(FRI.dealer, 'draft', RADERAD_DEALER);
+  assert.equal(await gor(studio, (tx) => bevisFor(tx, FRI.dealer)), null, 'bara namnet');
+
+  await satt(FRI.dealer, 'retired', RADERAD_DEALER);
+  for (const andamal of ['bygga', 'leverantor'] as const) {
+    await assert.rejects(gor(studio, (tx) => bevisFor(tx, FRI.dealer, andamal)), personFel('saknas', 'dealerId'), andamal);
+  }
+  await assert.rejects(kop(studio, FRI.dealer, 361), personFel('saknas', 'dealerId'));
+  assert.deepEqual(await kopen(v), []);
+  assert.equal((await admin.query('SELECT FROM studio.jobs')).rows.length, 0);
+
+  // Har dealern en person är det personens ja som avgör, också med märket.
+  await satt(A.dealer, 'retired', RADERAD_DEALER);
+  assert.notEqual(await gor(studio, (tx) => bevisFor(tx, A.dealer, 'bygga')), null);
+  await assert.rejects(gor(studio, (tx) => bevisFor(tx, A.dealer)), personFel('samtycke_saknas'));
 });
 
 test('ett ja som återkallas medan jobbet står i kön ger inget anrop, och grannens köp skickas', async (t) => {

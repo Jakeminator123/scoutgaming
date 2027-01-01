@@ -1,11 +1,15 @@
 // Prövar en dealer och en färdig docka som kommer utifrån. Ren kod, så att fliken och servern svarar likadant.
 import { type Falt, provaPost, text } from '@scout/innehall-bord/kontroll';
+import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
 import { HANDPROFILER as HANDMATT, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraHud, kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
 import { type Dealer, type Dockprov, type Handprofil, HANDPROFILER } from './format.ts';
 
+/** Namnet är märket på en raderad dealer. En levande med samma namn hade räknats som raderad så fort den togs ur listan. */
+const arRaderadesNamn = (v: unknown): boolean => renatNamn(v)?.toLowerCase() === RADERAD_DEALER.toLowerCase();
+
 const DEALER: Falt = {
-  namn: ['namnet', text(120)],
+  namn: ['namnet', (v) => text(120)(v) ?? (arRaderadesNamn(v) ? 'är det som en raderad dealer får' : null)],
   slag: ['slaget', (v) => (v === 'docka' || v === 'film' ? null : 'ska vara docka eller film')],
   person: ['personen', (v) => (v === null ? null : 'går inte att välja än')],
   agare: ['ägaren', (v) => (v === 'scout' ? null : 'ska vara Scout')],
