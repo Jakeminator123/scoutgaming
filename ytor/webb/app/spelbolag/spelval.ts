@@ -41,14 +41,35 @@ export function forvalt(valen: Valen, { scen, sprak, grans }: Forval): Spelval {
 export function bytDealer(val: Spelval, till: Dealerrad, valen: Valen): Spelval {
   const fran = dealern(valen, val.scen);
   const folj = (falt: 'bakgrund' | 'bord') => (val[falt] === egetHos(fran, falt, valen) ? egetHos(till, falt, valen) : val[falt]);
+  const bord = folj('bord');
+  // Ett bord som inte visas för den nya dealern får inte vara valt utan att det syns.
+  const doljs = valen.bord.some((ett) => ett.bord.id === bord) && !borden({ ...val, scen: till.scen }, valen).some((ett) => ett.bord.id === bord);
   return {
     ...val,
     scen: till.scen,
     bakgrund: folj('bakgrund'),
-    bord: folj('bord'),
+    bord: doljs ? egetHos(till, 'bord', valen) : bord,
     namn: ['', fran.spelnamn].includes(val.namn.trim()) ? till.spelnamn : val.namn,
   };
 }
+
+/** Borden att välja bland. Är bordet bytt visas bara de som passar spelets dealer, medan den är vald. */
+export function borden({ scen }: Spelval, { bord, bytt }: Valen): Valen['bord'] {
+  return bytt?.scen === scen ? bord.filter((ett) => ett.bord.form === bytt.form) : bord;
+}
+
+/**
+ * Om raden om det sparade bordet stämmer: med en annan dealer släpps det när spelet sparas, och en dealer som måste bytas går inte
+ * att behålla.
+ */
+export const egetBordSparat = ({ scen }: Spelval, valen: Valen): boolean =>
+  valen.bytt?.scen === scen && dealern(valen, scen).kvar !== 'maste_bytas';
+
+/** Bordet bakom Dealerns egen, när sidan vet vilket det är. Rutan visar det, så att det syns vilket av borden med namn som är samma. */
+export const dealernsBord = ({ scen }: Spelval, valen: Valen): Valen['bord'][number] | undefined => {
+  const { bord } = dealern(valen, scen);
+  return valen.bord.find((ett) => ett.bord.id === bord);
+};
 
 /** Om något skulle gå förlorat. */
 export const andrat = (val: Spelval, forst: Spelval): boolean =>

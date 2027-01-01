@@ -30,6 +30,10 @@ export async function lasSpeletssida(p: Bolagslage): Promise<Speletssida | null>
   const { valen, dealern } = await lasDealrarna(p, publicerat);
   const { backgroundId, tableDesignId } = publicerat;
   const eget = dealern.bakgrund === EGET;
+  // Bolagets bord är sparat, och dealerns visas. Formen är den hos versionen som sparas.
+  const bytt = publicerat.ownTableDesignId === null
+    ? null
+    : { scen: dealern.scen, form: (await scenprovet(tx, dealern.scen, dealern.version, null)).bordsform };
   return {
     bolag,
     harFlera: (await minaBolag(tx, aktor)).length > 1,
@@ -42,12 +46,13 @@ export async function lasSpeletssida(p: Bolagslage): Promise<Speletssida | null>
         bakgrunder: kvarvalen(eget, backgroundId, valen.bakgrunder.some(({ id }) => id === backgroundId)),
         bord: kvarvalen(eget, tableDesignId, valen.bord.some(({ bord }) => bord.id === tableDesignId)),
       },
-      sparat: { bakgrund: backgroundId, bord: tableDesignId },
+      sparat: { bakgrund: backgroundId, bord: bytt && dealern.bord !== EGET ? dealern.bord : tableDesignId },
+      ...(bytt && { bytt }),
     },
     nu: {
       scen: dealern.scen,
       bakgrund: backgroundId ?? dealern.bakgrund,
-      bord: tableDesignId ?? dealern.bord,
+      bord: bytt ? EGET : tableDesignId ?? dealern.bord,
       namn: spel.namn,
       sprak: publicerat.sprak,
       // Skrivs bara av provaRegler. En nivå som inte finns längre är inte vald i formuläret, och rutten nekar den.

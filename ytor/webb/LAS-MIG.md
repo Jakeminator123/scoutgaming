@@ -166,7 +166,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | Rutt, alla `POST` | Gör | Rätt |
 |---|---|---|
 | `/api/chef/bolag` | Skapar ett bolag, med Scouts valuta | `bolag.skapa` |
-| `/api/chef/bolag/[bolag]/scener` | Lägger till en scen, eller tar bort den | `scen.tilldela` |
+| `/api/chef/bolag/[bolag]/scener` | Tar bort en scen ur bolagets lista. Spel som redan använder den fortsätter | `scen.tilldela` |
 | `/api/chef/bolag/[bolag]/team` | Bjuder in, med den roll som chefen valde | `team.administrator` |
 | `/api/chef/bolag/[bolag]/team/medlem` | Stänger av, släpper in, eller drar tillbaka en inbjudan | `team.lage` |
 | `/api/chef/bolag/[bolag]/spel/lage` | Pausar eller öppnar ett spel | `spel.lage` |
@@ -183,6 +183,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `/api/spelbolag/[bolag]/spel/[spel]/lage` | Pausar eller öppnar spelet, se nedan | `spel.lage` |
 
 - **Chefens rutter under `[bolag]` går genom `medBolagHosChefen`,** bolagets genom `medBolag`. Båda låser bolaget tills allt är sparat.
+- **Ett bolag får en scen bara genom studions *Lägg ut*.** Ingen rutt i webben lägger till en, och `prov/scen-bara-ur-studion.test.ts` fäller den som gör det.
 - **Kroppen under `[bolag]` går genom `formSist`,** och `las()` anropas inne i `medBolag`. `skyddad()` prövar annars kroppen före bolaget, och då syns det på svaret vilka bolag som finns. Kropparna står i `app/api/bolagskroppar.ts`: exakt sina fält, annars nej.
 - **Adressen till ett nytt bolag** prövas av `arNyAdress` i `app/chef/bolag/nytt/adress.ts`, i formuläret och i rutten. Den nekar också namnet på en egen sida under `/chef/bolag`, räknat ur `sidor.ts`. Adressen går aldrig att ändra efteråt.
 - **En inbjudan** går genom `bjudInEnGang` i `delar/inbjudan.ts`. Brevet skickas efter commit, och länken står aldrig i ett svar eller i loggen. Samma adress en gång till är ett nej, och den första länken gäller:
@@ -231,6 +232,8 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `app/spelbolag/lagesknapp.tsx` | *Pausa* med en fråga, *Öppna* med ett tryck |
 
 - **Adressen är densamma** vad spelet än heter, så en delad länk fungerar. Bordet visar det nya från nästa runda.
+- **När bordet är bytt** för att passa en ny dealer står *Bordet är bytt för att passa den nya dealern.* på kortet i *Era spel*, och för administratören också länken *Välj bord.* Kortet får bara ja eller nej (`bordBytt`), aldrig det sparade bordets id. Är dealern borttagen visas bara *Välj en ny dealer.* Bolagets eget val ligger i versionens `ownTableDesignId` och kommer tillbaka när det passar.
+- **I *Ändra spel* är *Dealerns egen* då förvald,** och bord med en annan form än dealerns visas inte. Sparas något annat än bordet ligger det egna kvar. Väljs ett bord med namn släpps det, också när det är samma som dealerns, och meningen försvinner. Rutan *Dealerns egen* visar dealerns bord med bild och namn när sidan vet vilket det är (`dealernsBord`).
 - **Bara namnet ändrat** ger ingen ny version, och det orörda skickas som det är sparat. Är en sparad bakgrund eller ett sparat bord dealerns eget nu, släpps det bara med *Dealerns egen*. *Spara* öppnar aldrig ett pausat spel.
 - **`revision`** är spelets, så som sidan läste det. Har någon annan hunnit före blir svaret `inaktuell`, och inget sparas.
 - **Efter ett oklart svar skickas inget igen.** Formuläret låses också efter `inaktuell`, och knappen blir *Läs in igen*. På kortet låses bara ett oklart svar: ett nej som visar att kortet är gammalt läser om listan.

@@ -30,8 +30,8 @@ export const bolaget = {
     rubrik: 'Scener',
     rad: 'De här scenerna kan bolaget använda i sina spel.',
     tomt: 'Inga scener än',
-    tomtRad: 'Bolaget behöver en scen för att kunna publicera ett spel.',
-    /** Under scenens namn, här och i Lägg till. Bolaget ser i stället märket Demo. */
+    tomtRad: 'Bolaget behöver en scen för att kunna publicera ett spel. Den läggs ut i studion.',
+    /** Under scenens namn. Bolaget ser i stället märket Demo. */
     rattighet: {
       cleared: null,
       unclear: 'Rättigheterna till rörelserna är inte klara. Får bara användas med demokrediter.',
@@ -45,12 +45,11 @@ export const bolaget = {
   },
 } as const;
 
-/** När en scen läggs till eller tas bort. Resten av meningarna är kontots. */
+/** När en scen tas bort. Resten av meningarna är kontots. */
 export const scenfel = {
   nekad: 'Bolagets scener går inte att ändra just nu. Läs in sidan igen.',
   saknas: 'Scenen eller bolaget finns inte längre. Läs in sidan igen.',
   borttaget: 'Bolaget är borttaget och går inte att ändra.',
-  scen_ej_godkand: 'Scenen får inte användas. Läs in sidan igen.',
 } as const;
 
 /** Svaret kom inte fram. Då är knappen låst tills sidan är läst igen. */

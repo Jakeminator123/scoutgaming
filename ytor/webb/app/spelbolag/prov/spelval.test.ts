@@ -8,7 +8,7 @@ import { lasNyttSpel, lasSpelandring } from '../../api/bolagskroppar.ts';
 import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
 import {
-  andrat, andringsfel, andringskropp, bytDealer, type Forsokslage, forvalt, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
 } from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
@@ -235,6 +235,46 @@ test('Ändra spel: ett sparat val följer inte med dealern, men Dealerns egen g�
   const { bakgrund, bord } = andringskropp(bytt, sparade, 7);
   assert.deepEqual([bakgrund, bord], [ett.bakgrund, null]);
   assert.deepEqual(bytDealer(bytt, forsta, sparade), { ...forst, bord: EGET });
+});
+
+/** Dealern har bytt till en annan bordsform. Den tredje dealerns bord har kvar den gamla, som bolagets sparade bord hade. */
+const byttBord: Valen = {
+  ...medSparat(null, ett.bord),
+  bord: valen.bord.map(({ bild, bord }) => ({ bild, bord: { ...bord, form: bord.id === tre.bord ? 'halvcirkel' : 'ny-form' } })),
+  bytt: { scen: ett.scen, form: 'ny-form' },
+};
+const efterBytet: Spelval = { ...forst, bord: EGET };
+const idna = (val: Spelval, valbara = byttBord) => borden(val, valbara).map(({ bord }) => bord.id);
+
+test('Ändra spel med bytt bord: ett nytt namn eller en ny gräns behåller det sparade, och bara ett bord med namn är ett nytt val', () => {
+  const skickat = (andring: Partial<Spelval>) => andringskropp({ ...efterBytet, ...andring }, byttBord, 7).bord;
+  assert.deepEqual([skickat({ namn: 'Fredagsbordet' }), skickat({ grans: 'high' }), skickat({ bakgrund: tva.bakgrund })], [null, null, null]);
+  // Också dealerns eget bord, när det väljs med sitt namn.
+  assert.deepEqual([skickat({ bord: ett.bord }), skickat({ bord: tva.bord })], [ett.bord, tva.bord]);
+  assert.deepEqual(kvarvalen(efterBytet, byttBord).bord, [EGETVAL]);
+});
+
+test('Ändra spel med bytt bord: Dealerns egen visar dealerns bord, och inget när sidan inte vet vilket det är', () => {
+  assert.deepEqual(kvarvalen(efterBytet, byttBord).bord.map(({ slag }) => slag), ['eget']);
+  assert.equal(dealernsBord(efterBytet, byttBord)?.bord.id, ett.bord);
+  assert.equal(dealernsBord({ ...efterBytet, scen: tva.scen }, byttBord)?.bord.id, tva.bord);
+  assert.equal(dealernsBord(nu, andringsvalen), undefined);
+});
+
+test('Ändra spel med bytt bord: bord med fel form och raden om det egna bordet följer dealern', () => {
+  const [forsta, andra] = byttBord.dealers as [Dealerrad, Dealerrad];
+  assert.deepEqual(idna(efterBytet), [ett.bord, tva.bord]);
+  const hosAndra = bytDealer(efterBytet, andra, byttBord);
+  assert.deepEqual([hosAndra.bord, idna(hosAndra)], [tva.bord, [ett.bord, tva.bord, tre.bord]]);
+  assert.deepEqual([egetBordSparat(efterBytet, byttBord), egetBordSparat(hosAndra, byttBord)], [true, false]);
+  assert.deepEqual(bytDealer(hosAndra, forsta, byttBord), efterBytet);
+  // Ett bord som inte visas för spelets dealer är inte valt i smyg när man byter tillbaka.
+  assert.equal(bytDealer({ ...hosAndra, bord: tre.bord }, forsta, byttBord).bord, EGET);
+  // En dealer som måste bytas kan inte ha kvar bordet.
+  const masteBytas: Valen = { ...byttBord, dealers: [{ ...forsta, kvar: 'maste_bytas' }, andra] };
+  assert.equal(egetBordSparat(efterBytet, masteBytas), false);
+  // Utan ett bytt bord visas alla, som i Nytt spel.
+  assert.deepEqual([idna(forst, valen), egetBordSparat(forst, valen)], [[ett.bord, tva.bord, tre.bord], false]);
 });
 
 test('Ändra spel: två tryck sparar en gång, och ett oklart svar låser utan att något skickas igen', async () => {

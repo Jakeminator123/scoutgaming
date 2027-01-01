@@ -10,7 +10,6 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const arText = (varde: unknown): varde is string => typeof varde === 'string';
 const arId = (varde: unknown): varde is string => arText(varde) && UUID.test(varde);
-const arJaNej = (varde: unknown): varde is boolean => typeof varde === 'boolean';
 /** null, eller numret som sidan fick när den lästes. */
 const arSedd = (varde: unknown): varde is number | null => varde === null || (Number.isSafeInteger(varde) && Number(varde) >= 0);
 const arRoll = (varde: unknown): varde is Roll => varde === 'admin' || varde === 'member';
@@ -38,8 +37,8 @@ function kropp<T extends object>(falt: { [F in keyof T]-?: (varde: unknown) => v
 /** Namnet prövas av grund/bolag. */
 export const lasNyttBolag = kropp<{ namn: string; adress: string }>({ namn: arText, adress: arNyAdress });
 
-/** far är läget efteråt: true lägger till scenen och false tar bort den. */
-export const lasScenandring = kropp<{ scen: string; far: boolean }>({ scen: arId, far: arJaNej });
+/** Bara scenen. En kropp med far, från tiden då chefen också lade till, är ett nej. */
+export const lasScenborttag = kropp<{ scen: string }>({ scen: arId });
 
 /** Bolagets inbjudan har ingen roll. igen är null för en ny inbjudan, och annars det sidan såg när den inbjudna ska få en ny länk. */
 export const lasInbjudan = kropp<{ epost: string; igen: number | null }>({ epost: arText, igen: arSedd });

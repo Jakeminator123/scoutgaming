@@ -10,13 +10,15 @@ import { andra as andraord } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
 import type { Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
 import {
-  andrat, andringsfel, bytDealer, type Forsokslage, forvalt, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
+  andrat, andringsfel, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
   type Spelforsok, type Spelval,
 } from './spelval.ts';
 import { Valbild } from './valbild.tsx';
 
 /** Servern ritar sidan som inte levande, och webbläsaren ritar om den när skripten är igång. */
 const ingenAndring = () => () => {};
+/** Platsen som länken på spelets kort går till. */
+const BORDEN = 'bord';
 const { spraknamn } = lobby.sv.kort;
 const SPRAK = (['sv', 'en'] as const).map((varde) => ({ varde, namn: spraknamn[varde] }));
 
@@ -136,9 +138,9 @@ function Formular({ bolag, valuta, valen, forst, adress, orden, skapa }: Gemensa
               />
             ))}
           </Valrad>
-          <Valrad rubrik={ord.bord}>
-            <Kvarrad rader={kvar.bord} grupp="bord" vald={val.bord} onVal={(bord) => andra({ bord })} />
-            {valen.bord.map(({ bild, bord }) => (
+          <Valrad id={BORDEN} rubrik={ord.bord} rad={egetBordSparat(val, valen) ? andraord.bordBytt : undefined}>
+            <Kvarrad rader={kvar.bord} grupp="bord" vald={val.bord} eget={dealernsBord(val, valen)} onVal={(bord) => andra({ bord })} />
+            {borden(val, valen).map(({ bild, bord }) => (
               <Bildval
                 key={bord.id}
                 grupp="bord"
@@ -210,15 +212,17 @@ function Formular({ bolag, valuta, valen, forst, adress, orden, skapa }: Gemensa
   );
 }
 
-/** Det som bara spelet har kvar. Bilden och namnet är okända för sidan, så orden säger vad det är. */
-function Kvarrad({ rader, grupp, vald, onVal }: { rader: readonly Kvarval[]; grupp: string; vald: string; onVal(id: string): void }) {
+/** Det som bara spelet har kvar. Orden säger vad det är, för bilden och namnet är okända för sidan. eget är dealerns bord när det är känt. */
+function Kvarrad({ rader, grupp, vald, eget, onVal }: {
+  rader: readonly Kvarval[]; grupp: string; vald: string; eget?: Valen['bord'][number]; onVal(id: string): void;
+}) {
   return rader.map(({ id, slag }) => (
     <Bildval
       key={id}
       grupp={grupp}
-      bild={<Valbild bild={null} />}
+      bild={slag === 'eget' && eget ? <Valbild bild={eget.bild} bord={eget.bord} /> : <Valbild bild={null} />}
       rubrik={andraord.kvar[slag]}
-      rad={slag === 'nu' ? andraord.kvar.gar : undefined}
+      rad={slag === 'nu' ? andraord.kvar.gar : eget?.bord.namn}
       vald={id === vald}
       onVal={() => onVal(id)}
     />
@@ -226,9 +230,9 @@ function Kvarrad({ rader, grupp, vald, onVal }: { rader: readonly Kvarval[]; gru
 }
 
 /** En rad att välja ur, med rubrik och högst en rad text på varje sida om bilderna. */
-function Valrad({ rubrik, rad, under, children }: { rubrik: string; rad?: string; under?: string; children: ReactNode }) {
+function Valrad({ id, rubrik, rad, under, children }: { id?: string; rubrik: string; rad?: string; under?: string; children: ReactNode }) {
   return (
-    <fieldset className="min-w-0">
+    <fieldset id={id} className="min-w-0 scroll-mt-6">
       <legend className="font-rubrik text-xl font-medium">{rubrik}</legend>
       {rad ? <p className="mt-1 text-base text-svag">{rad}</p> : null}
       <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] sm:gap-4">

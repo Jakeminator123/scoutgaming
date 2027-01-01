@@ -25,11 +25,15 @@ export type Kvarval = { id: string; slag: 'eget' | 'nu' };
 /**
  * ejKlara är namnen på de dealers som inte går att lägga ut än. kvar finns bara i Ändra spel, och står först i raderna. sparat är
  * också bara där: bakgrunden och bordet som bolaget en gång valde, och null när spelet följer scenen.
+ *
+ * bytt finns bara i Ändra spel, och bara när dealerns bord visas för att bolagets eget har en annan form. scen är spelets, och form
+ * är formen på scenens bord. Då är sparat.bord dealerns bord: så betyder det med sitt namn ett nytt val, och Dealerns egen inget.
  */
 export type Valen = {
   dealers: readonly Dealerrad[]; ejKlara: readonly string[]; bakgrunder: readonly Bakgrundsval[]; bord: readonly Bordsval[];
   kvar?: { bakgrunder: readonly Kvarval[]; bord: readonly Kvarval[] };
   sparat?: { bakgrund: string | null; bord: string | null };
+  bytt?: { scen: string; form: string };
 };
 export type Forval = { scen: string; sprak: Sprak; grans: Gransniva };
 /** forval är null när det inte finns någon dealer att välja. */
