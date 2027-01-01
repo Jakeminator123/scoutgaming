@@ -377,7 +377,8 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 
 | Jobb | Kör |
 |---|---|
-| `klick-bordet` | `node verktyg/prov.ts prov/klick/startat/bordet` |
+| `klick-bordet-1` | `node verktyg/prov.ts prov/klick/startat/bordet --del 1/2` |
+| `klick-bordet-2` | `node verktyg/prov.ts prov/klick/startat/bordet --del 2/2` |
 | `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/4` |
 | `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/4` |
 | `klick-sidan-3` | `node verktyg/prov.ts prov/klick/startat/sidan --del 3/4` |
@@ -386,13 +387,13 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 
 Ett klickjobb körs bara när ändringen ligger i något som dess prov når, se *Vad som körs när* i [verktyg](../../verktyg/LAS-MIG.md). Ett överhoppat jobb är alltså inte ett fel, och loggen för jobbet `plan` säger varför ett jobb kördes. Når ett prov kod på ett nytt sätt: skriv hela sökvägen i en sträng, så att planen ser den.
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `sidan/` hamnar i ett av jobben av sig själv. De två filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb. Lägg ingen ny fil mellan dem. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `bordet/` eller `sidan/` hamnar i ett av jobben av sig själv. De två filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb. Lägg ingen ny fil mellan dem. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
 1. Sist i loggen står varje rött prov med fil och namn, om körningen hann klart. Kör samma kommando på den egna datorn.
 2. Är det grönt där: läs raden med Chromes version i loggen för klickjobbet. Maskinen kan ha en annan Chrome än du, och den har andra teckensnitt och färre processorer. En bild kan då dröja längre än en väntan i ett prov: vänta på bilden, inte på tiden.
-3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
+3. Tar proven mer än 4 minuter avbryter köraren sig själv och skriver ut filen som hängde och varje rött prov. En fil som inte hann starta står också som röd. Avbröts jobbet ändå av GitHub efter 5 minuter säger loggen varken vilken fil som var långsam eller vilka prov som var röda i filerna efter den: kör då mappen på den egna datorn. Gör sedan proven lättare, eller dela mappen och jobbet. Höj inte taket. Fler filer i samma jobb hjälper inte: maskinen har fyra trådar och kör tre filer åt gången, så den fjärde väntar, och varje start av bordet eller korten tar omkring 12 sekunder av en tråd.
 
 En gräns i ett prov ändras bara med ett uppmätt skäl.
 

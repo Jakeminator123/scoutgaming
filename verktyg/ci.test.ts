@@ -234,6 +234,20 @@ test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
   }
 });
 
+// Node kör en fil mindre åt gången än maskinen har trådar, och GitHubs maskin har fyra. Varje fil i mappen tar upp till 175 s på
+// en långsam maskin, så en fil som väntar på en annan når körarens tak på 240 s fast inget prov är rött.
+test('ingen provfil av bordet väntar på en annan i sitt jobb', () => {
+  const mapp = 'prov/klick/startat/bordet';
+  const { filer } = hittaProv(REPOT, mapp);
+  const delar = Object.entries(JOBB).filter(([, kommando]) => kommando.startsWith(`node verktyg/prov.ts ${mapp}`));
+  assert.ok(delar.length > 0);
+  for (const [id, kommando] of delar) {
+    const del = / --del (\S+)$/.exec(kommando)?.[1];
+    const kors = del === undefined ? filer : (valjDel(filer, del) ?? []);
+    assert.ok(kors.length > 0 && kors.length <= 3, `${id} kör ${kors.length} filer, och högst tre går samtidigt. Dela mappen på fler jobb.`);
+  }
+});
+
 /** Sant när filen, själv eller genom sina hjälpfiler, hämtar programmet som bygger webben och studion och startar allt. */
 function startarAllt(fil: string, sedda = new Set<string>()): boolean {
   if (fil === 'prov/klick/start.ts') return true;
