@@ -27,6 +27,17 @@ test('dubbelt tryck ger en person, och slug görs av id:t', async (t) => {
   await assert.rejects(skapa(studio, { ...ny, namn: B.namn }), personFel('annan_person'));
 });
 
+test('tre samtidiga tryck på en ny person ger alltid en person och aldrig ett fel, varv efter varv', async (t) => {
+  const { admin, studio } = await medPersoner(t);
+  for (let varv = 0; varv < 40; varv += 1) {
+    const ny = { id: nyttId(400 + varv), namn: 'Provfigur Varv' };
+    const svar = await Promise.all([skapa(studio, ny), skapa(studio, ny), skapa(studio, ny)]);
+    assert.deepEqual(svar.map((ett) => ett.ny).sort(), [false, false, true], `varv ${varv}`);
+  }
+  const { rows } = await admin.query("SELECT count(*)::int AS antal FROM studio.persons WHERE label = 'Provfigur Varv'");
+  assert.deepEqual(rows, [{ antal: 40 }]);
+});
+
 test('namnet rensas, och ett namn eller en kod med fel form nekas utan att värdet syns', async (t) => {
   // Samma bokstav skriven på två sätt blir samma namn.
   assert.equal(renatNamn('Provfigur A\u030alfa\n'), A.namn);

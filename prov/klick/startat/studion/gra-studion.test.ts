@@ -1,5 +1,5 @@
-// Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto och ett kort
-// som klickas. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
+// som klickas och en hel hand. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns varken
 // personer eller filmdealrar. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
+import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
@@ -236,10 +237,11 @@ test('den grå studion nekar ett konto utan utvecklarens vy, också med val i ad
   }
 });
 
-test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, och en rörelse som saknas stör inte sidan', async (t) => {
+test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, en rörelse som saknas stör inte sidan, och en hel hand går klart', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaKlickaKort(sida, adress, () => riktiga(fel));
+  await provaHelHand(sida, () => riktiga(fel));
 });
