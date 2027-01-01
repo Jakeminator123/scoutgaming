@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, och steg 4, *Grå studio*, är byggda, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, steg 4, *Grå studio*, och steg 5, *Lägg ut*, är byggda, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. Resten säger än bara vad det ska göra och när det byggs. Hur det ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -15,7 +15,8 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
-| `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de fyra rutterna. Se *Spara scenen* |
+| `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de sex rutterna. Se *Spara scenen* och *Steg 5, Lägg ut* |
+| `lagg-ut/` | Det som Lägg ut gör på servern, i ruttens transaktion. Se *Steg 5, Lägg ut* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
 | `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
@@ -25,7 +26,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
 | `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
-| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
+| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener*, i krocken och i steg 5 |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
@@ -330,7 +331,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **Scenen i adressen** är `scen=<id>.<revision>`, efter valen. Revisionen är sparningen som valen bygger på, så att en omladdad gammal flik får krocken och inte skriver över det nya. Val utan `scen` är en ny scen. Namnet står aldrig i adressen.
 - **`scen` läses bara i webbläsaren** och står därför inte i sidans rad i `sidor.ts`.
 - **Samma innehåll är aldrig en krock.** Då skrivs inget, och revisionen står still.
-- **Bara utkastet ändras här.** Det som är låst eller utlagt rörs inte. Ett nytt namn på en låst scen syns bara i studion tills scenen läggs ut. Att lägga ut en scen kommer med steg 5.
+- **Bara utkastet ändras här.** Det som är låst eller utlagt rörs inte. Ett nytt namn på en låst scen syns bara i studion tills scenen läggs ut. Det gör steg 5.
 
 ### Dina scener
 
@@ -353,6 +354,34 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **En scen som låstes utanför studion** har inget utkast. Bilden och länken räknas ur den låsta versionen, på namnet, och det som inte hittas blir förvalet. Den är aldrig *Ofullständig*.
 - **En utlagd scen frågar före *Lägg undan*.** Bolagen kan inte välja den i nya spel, och spel som visar den fortsätter.
 - **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och en rad i `sidor.ts`.
+
+## Steg 5, Lägg ut
+
+Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scenen är den som `scen=` i adressen pekar på, annars den som fliken hade öppen i steg 4. Utan scen visar sidan en ritad bild och vägen till steg 4.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/scener/[scen]/forkontroll`, med `{ revision }` | `scen.tilldela` | Det som syns före trycket: scenen, bristerna, anmärkningarna, bolagen och spelen som byter. Skriver inget |
+| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
+
+| Fil | Innehåll |
+|---|---|
+| `lagg-ut/lagg-ut.ts` | Ordningen för förkontrollen och trycket, och journalen |
+| `lagg-ut/frys.ts` | Låser scenen som en ny version när något är ändrat, och prövar den |
+| `lagg-ut/spelen.ts` | Bolagens lås, tilldelningen, spelen som följer med och Scouts nya spel |
+| `app/(studion)/5-lagg-ut/lagg-ut.tsx` | Sidan: bilden, bolagen, knappen och krocken |
+| `app/(studion)/5-lagg-ut/foljder.tsx`, `kvitto.tsx` | *Det här händer* eller *Det här saknas* före trycket, och kvittot efter |
+| `app/(studion)/5-lagg-ut/laggforsok.ts` | De två frågorna, nyckeln, och när knappen är låst. Utan React |
+| `texter/lagg-ut.ts` | Orden. Bristerna och anmärkningarna är serverns egna meningar |
+
+- **Bara det som är sparat läggs ut.** Är `revision` inte den senaste sparningen blir svaret 409 `krock` med det sparade, som i steg 4. Inget är då utlagt.
+- **Ett tryck har en nyckel,** som webbläsaren gör. Den är kvar tills svaret går att läsa. Ett tappat svar heter aldrig klart: sidan säger att den inte vet, och samma tryck igen lägger aldrig ut två gånger. Ändras valen är det ett nytt tryck.
+- **409 `inaktuell`** betyder att ett bolag ändrades i samma stund. Inget är skrivet, och frågan ställs en gång till av sig själv.
+- **Bristerna** låser knappen. Kommer de först efter trycket är svaret 422 `ofullstandig`, och listan tar fokus. Anmärkningarna stoppar inte.
+- **Scout är förvalt** tills Scout har ett spel med scenen. Spelet får scenens namn och öppnas direkt. Ett annat bolag får scenen bland sina val i *Nytt spel*, och ett avstängt bolag går inte att välja.
+- **Spelen som redan visar scenen** byter vid nästa runda, också hos bolag som inte är valda. Går inget att ändra är knappen låst.
+- **Är bara namnet nytt** går det också att lägga ut. Bolagen ser då det nya namnet, versionen är densamma, och spel som redan finns behåller sina namn.
+- **Kvittot säger *Utläggning 3*.** Ordet version och id:n syns aldrig på sidan, och scenens namn står aldrig i en adress.
 
 ## Ladda upp en fil
 
