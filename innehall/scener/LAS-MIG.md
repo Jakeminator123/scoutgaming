@@ -23,10 +23,10 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 |---|---|
 | `lasPublikScen` | En scenversion, färdig för spelarens bord: scenen, filerna, rörelserna och bolagets val. Se [nedan](#scenen-till-spelarens-bord) |
 | `lasScenval` | Scenerna med de id:n du ger, också pensionerade |
-| `lasAllaScener` | Alla aktiva scener. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
+| `lasAllaScener` | Alla aktiva scener, utom dem med en filmdealer så länge `provaScen` nekar varje film. Ta bort undantaget när en film går att lägga ut. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
 | `lasBolagsval` | Dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig |
 | `lasStudioval` | Alla bakgrunder, bord, skor och slaskar, också de som ingen scen har än. **Bara rollen `studio`**: `webb` nekas av databasen (`42501`) |
-| `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den nyaste först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
+| `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
 
 - **`null` från `lasPublikScen`** betyder att versionen inte finns eller inte går att visa: något som krävs saknas eller har fel form. Visa bordets reservbild, aldrig ett fel med tekniska ord. Saknas bara stillbilden, telefonbilden eller stolen är det fältet tomt och scenen kvar.
 - **`lasPublikScen` prövar inte behörighet**, tilldelning, granskning eller status. Ett spel som redan använder scenen fortsätter, också när scenen är återkallad. Den som anropar har redan prövat spelaren.
@@ -43,6 +43,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar en sådan docka, och tills vidare alla filmer.
 - **I `lasStudioval`** är bakgrundens bild telefonens om den finns, annars den stora. En bakgrund vars stora bild är borta eller saknar adress är inte med, och ett bord utan 3D-fil har `fil: null`. Ordningen är namnet och sedan id:t. Källa, licens och person följer aldrig med.
 - **Läget i `lasScenposter`** räknas ur raderna: `utlagd` när scenen har en låst version och minst ett bolag har den, och `andrad` när den dessutom har ett utkast som inte är lika med `utlagt`, eller ett namn som väntar. Om valen går att välja längre avgör studion, som har utbudet.
+- **Ordningen i `lasScenposter`** är `sparad`, den senaste först, och sedan id:t. Tiden är kolumnen `saved_at` ur databasfil `072`.
 - Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar, utom i `lasPublikScen`, som svarar null.
 - SQL står bara i `lagring.ts`. `ur-rad.ts` gör raderna till svar och är ingen dörr.
 - Scenversionens kolumn `placement` bär `mattversion`, `platsversion` och för en docka `riggversion`. Inget annat därur följer med ut. Stolen behöver en rad i `studio.table_props` med samma fil som scenens.
@@ -75,13 +76,13 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - En del vars fil ligger utanför det publika lagret är en brist: den når aldrig spelaren, och en låst version går inte att rätta. Det gäller alla delar, också stillbilden och det valda bordets 3D-fil.
 - En stol vars fil inte hör till något tillbehör är en brist.
 - Ett valt bord med en annan form är ingen brist här. Formen står i beviset, och publiceringen avgör.
-- En film nekas alltid med en brist, tills täckningen i klippen prövas. `krav` läses inte för en stillbild.
+- En film nekas alltid med en brist, tills täckningen i klippen prövas. Bristen står i `provaScen` och inte i `scenbrister`: scenen går att låsa och visa i studion, men aldrig att lägga ut. `krav` läses inte för en stillbild.
 - Underlaget bär inte bakgrunden som bolaget valde. Är dess fil raderad märks det inte här.
 
 ### Dealerns lås
 
 - **I en skrivande transaktion tar `lasScenunderlag` dealerns lås delat,** för en docka och en film, och läser allt efter väntan. Ingen väg till publicering kan alltså glömma det. Två bolag som lägger ut samma scen väntar inte på varandra.
-- Den som låser en ny version (`frysDocka` eller `frysStillbild`) har låset ensamt, för den nya dealern och alla som scenen har haft. Kommer bolaget först får det den gamla versionen hel, och den som låser den nya ser sedan spelet. Kommer den nya versionen först väntar bolaget och får nej på den gamla.
+- Den som låser en ny version (`frysDocka`, `frysFilm` eller `frysStillbild`) har låset ensamt, för den nya dealern och alla som scenen har haft. Kommer bolaget först får det den gamla versionen hel, och den som låser den nya ser sedan spelet. Kommer den nya versionen först väntar bolaget och får nej på den gamla.
 - I en läsande transaktion tas inget lås, för den är en ögonblicksbild. Pröva därför alltid scenen igen i transaktionen som publicerar.
 - `nyare` är scenens högsta senare version med en godkänd dealer. En spärrad version räknas inte, så spärras en rörelse efteråt går den förra versionen att lägga ut igen. Är `nyare` satt nekar `provaScen` med *Scenen har fått en nyare version. Välj den igen.* Bristen ligger inte i `scenbrister`, så den som kör startinnehållet igen kan pröva en äldre version.
 - **En stillbild har ingen dealer, så den som lägger ut en tar inget lås.** Låses en ny version i samma stund kan bolaget bli kvar på stillbilden. Byter scenen från en docka eller en film till en stillbild väntar de två på varandra som vanligt.
@@ -110,17 +111,18 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `skapaScen` | En scen utan version. Samma namn en gång till ger `fanns`, ett annat ger `inaktuell` (409) |
 | `frysStillbild` | En låst version av slaget stillbild. Samma innehåll en gång till ger `fanns`, annat innehåll ger `inaktuell` |
 | `frysDocka` | Samma sak för en docka: dealerns version, numret på bakningen och schemats version |
+| `frysFilm` | Samma sak för en filmdealer: dealerns version och schemats version |
 | `skapaUtkast` | En ny scen med namn och utkast, till studion. Finns id:t svarar den `oforandrat` eller `krock` |
 | `sparaUtkast` | Scenens namn och utkast, om `expectedRevision` stämmer. Annars `krock` med det sparade |
 | `sattScenlage` | Lägger undan scenen eller tar tillbaka den. Revisionen ändras inte |
 
-För `frysStillbild` och `frysDocka`:
+För `frysStillbild`, `frysDocka` och `frysFilm`:
 
-- Båda låser stolens och stillbildens filer, skriver raden, låser scenens alla filer och prövar den sedan, i samma transaktion. En raderad fil ger `saknas` (404), och en scen med en brist ger `ogiltigt` (422). Det gör också en ny version som är spärrad. Scenen prövas också när den fanns, men en rörelse som har spärrats efteråt ger ändå `fanns`. Låset läser databasfil `066`, så en tjänst som anropar dem har `66` i sitt `kravSchema()`.
-- **Båda tar först personernas lås delat och sedan dealrarnas ensamt,** i id-ordning: den nya dealern och alla som scenens versioner har. Så väntar de också in ett bolag som lägger ut en äldre version med en annan dealer. En scen som bara har haft stillbilder har inget lås att ta. Tar den som anropar bolagens lås ska det ske före.
+- Alla tre låser stolens och stillbildens filer, skriver raden, låser scenens alla filer och prövar den sedan, i samma transaktion. En raderad fil ger `saknas` (404), och en scen med en brist ger `ogiltigt` (422). Det gör också en ny version som är spärrad. Scenen prövas också när den fanns, men en rörelse som har spärrats efteråt ger ändå `fanns`. Låset läser databasfil `066`, så en tjänst som anropar dem har `66` i sitt `kravSchema()`.
+- **Alla tre tar först personernas lås delat och sedan dealrarnas ensamt,** i id-ordning: den nya dealern och alla som scenens versioner har. Så väntar de också in ett bolag som lägger ut en äldre version med en annan dealer. En scen som bara har haft stillbilder har inget lås att ta. Tar den som anropar bolagens lås ska det ske före.
 - Har scenen fått en dealer till, eller en av dem en person, under väntan blir svaret `inaktuell`. Gör om hela transaktionen.
 - Riggens version i `placement` läser `frysDocka` ur `studio.rigs`. En okänd dealer eller version ger `saknas`, och en bakning utan rader ger `ogiltigt`.
-- En film går inte att låsa härifrån än.
+- **`frysFilm` kräver** att filmdealerns version är godkänd, är gjord för samma schema och har minst ett klipp som inte är bortvalt, och att varje film och kortspår ligger i det publika lagret. Annars blir svaret `ogiltigt`. En okänd dealer eller version ger `saknas`.
 - En scen och en begäran att radera en av dess filer går aldrig igenom båda. Den som kommer sist väntar och nekas: begäran med `anvands`, scenen med `saknas`. Fastnar de i varandra avbryter databasen en av dem (`40P01`), och anropet går att göra om. Låset är `lasScenensFiler` i `grund/filer`, och varje ny väg som låser en scen tar det.
 - `mattversion` och `platsversion` tas ur `innehall/bord`. Höjs någon av dem är startscenen inte längre samma innehåll: höj då versionen i `startscen.ts`.
 - Vem som skapade scenen räknas inte som innehåll.
@@ -134,6 +136,7 @@ För `frysStillbild` och `frysDocka`:
 - **`skapaScen` jämför med `label`.** Startinnehållet går därför att köra igen efter ett nytt namn i studion, men inte efter att scenen har lagts ut med det.
 - **Raderas en person töms scenen** när den senaste låsta versionen visar personen, eller när den saknar låst version och utkastet nämner dealern. Visar den låsta versionen någon annan töms bara utkastet, och bolagen kan fortfarande välja scenen. Ett `namn` som väntar tas bort. Regeln står i databasfil `071`.
 - **Samma innehåll är aldrig en krock.** Det ger `oforandrat` utan skrivning, också med en gammal revision. Annat innehåll med fel revision ger `krock`, och `scen` i svaret är det sparade.
+- **`skapaUtkast` och `sparaUtkast` skriver `saved_at`** med databasens `now()`, i samma sats som innehållet. `oforandrat`, `krock`, `sattScenlage` och låsningen av en version rör den inte.
 - Namnet sparas rensat, med `renatNamn`. Heter en person i listan så blir svaret `personens_namn` (409): raderingen når bara scener som har visat personen eller vars utkast nämner dealern.
 - En filmdealer står i utkastet som sitt id, så att raderingen hittar det. En som är okänd, pensionerad eller vars person raderas ger `ogiltigt` (422). Fick dealern en person under väntan blir svaret `inaktuell` (409): gör om.
 - Låsen tas i ordningen personen och dealern delat, sedan scenens rad. Den som anropar tar kontots sist.

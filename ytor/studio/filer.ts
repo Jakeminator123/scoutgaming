@@ -1,10 +1,12 @@
-// De fyra valfria inställningarna: lagrets värd, och var bordets 3D-fil, rummens bilder och dockan ligger. Utan dem säger sidan
-// att de inte går att visa.
+// De sex valfria inställningarna: lagrets värd, var bordets 3D-fil, rummens bilder, dockan och filmerna ligger, och vilka rörelser
+// som har ett spår. Utan dem säger sidan att de inte går att visa eller justera.
 // Ren kod: proxy.ts läser den före varje sida.
 import type { Miljo } from './miljo.ts';
 
 /** En väg på en adress. Två snedstreck, eller ett omvänt, hade lett till en annan värd. */
 const VAG = /^\/(?!\/)[\w./-]+$/;
+/** Namnet på en rörelses fil, till exempel `ge-kort.p2.h1.k3.A2.3-A2.3`. */
+const NAMN = /^[a-z][\w.-]*$/;
 const VARD = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 const vag = (varde: string | undefined): string | null => (varde !== undefined && VAG.test(varde) ? varde : null);
@@ -21,10 +23,18 @@ function filadress(varde: string | undefined, lagret: string | null): string | n
 /**
  * `bord` är hela adressen till bordets fil. `rum` är början på adressen till rummens bilder, och rummets id läggs till. Den går
  * bara på den egna adressen: i lagret har varje bild en egen adress, och den kommer med listan ur databasen. `docka` är början på
- * adressen till dockan och rörelserna, också den bara på den egna adressen. Filens namn läggs till.
+ * adressen till dockan och rörelserna, också den bara på den egna adressen. Filens namn läggs till. `film` är adressen till
+ * filmdealrarnas filer, utan snedstreck sist: en egen väg, annars lagrets värd. Ett snedstreck och filens väg i lagret läggs till.
  */
-export const lasFiler = (miljo: Miljo = process.env): { bord: string | null; rum: string | null; docka: string | null } => ({
-  bord: filadress(miljo.BORDSFIL, lasLagret(miljo)),
-  rum: vag(miljo.RUMSBILDER),
-  docka: vag(miljo.DOCKFILER),
-});
+export function lasFiler(miljo: Miljo = process.env): { bord: string | null; rum: string | null; docka: string | null; film: string | null } {
+  const lagret = lasLagret(miljo);
+  return {
+    bord: filadress(miljo.BORDSFIL, lagret),
+    rum: vag(miljo.RUMSBILDER),
+    docka: vag(miljo.DOCKFILER),
+    film: vag(miljo.FILMFILER)?.replace(/\/$/, '') ?? (lagret && `https://${lagret}`),
+  };
+}
+
+/** Namnen på rörelserna som har ett spår bredvid sin fil under `docka`, med blanksteg emellan. Bara de går att justera. */
+export const lasSparen = ({ DOCKSPAR = '' }: Miljo = process.env): readonly string[] => DOCKSPAR.split(' ').filter((namn) => NAMN.test(namn));

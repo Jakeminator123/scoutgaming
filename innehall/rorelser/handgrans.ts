@@ -12,7 +12,7 @@ import { MARGINAL, OVER_INSATSEN, franForm, skugga } from './omvag.ts';
 /** Handens punkter går inte närmare filten än så här, i meter. Punkterna ligger mitt i fingrarna. Skattat. */
 const FRAN_FILTEN = 0.006;
 /** Axlarna följer med högst så här långt, i meter. Skattat. */
-const AXELN = 0.08;
+export const AXELN = 0.08;
 /** Armbågen böjs högst så här, i grader från rak arm. Samma tal som i casinos editor. */
 const BOJD = 150;
 /** Armbågen går aldrig närmare linjen från axeln till handleden än så här stor del av källans avstånd. Samma del som i casinos editor. */

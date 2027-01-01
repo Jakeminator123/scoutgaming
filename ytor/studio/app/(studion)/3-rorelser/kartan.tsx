@@ -19,7 +19,7 @@ import { UtanRuta } from './utan-ruta.tsx';
 const liggerBredvid = () => matchMedia('(min-width: 64rem)').matches;
 
 /** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara läsning. */
-export function Kartan({ rutor, utanRuta, spelas }: Kartunderlag & { spelas: Spelunderlag | null }) {
+export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { spelas: Spelunderlag | null; medSpar: readonly string[] }) {
   const [stadium, setStadium] = useState<Stadium>('giv');
   const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
   const [baraSaknas, setBaraSaknas] = useState(false);
@@ -61,7 +61,8 @@ export function Kartan({ rutor, utanRuta, spelas }: Kartunderlag & { spelas: Spe
     <>
       <Rundan rutor={rutor} urval={urval} valt={stadium} onByt={setStadium} />
       <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={setBaraSaknas} />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
+      {/* Klippkortet blir bredare medan Justera är öppet, så att det går att sikta. */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10 lg:has-data-justera:grid-cols-[minmax(0,1fr)_34rem]">
         <div ref={kartan} className="min-w-0">
           <Sektion rubrik={namn} atgarder={<Forklaring />}>
             <div className="flex flex-col gap-6">
@@ -86,7 +87,7 @@ export function Kartan({ rutor, utanRuta, spelas }: Kartunderlag & { spelas: Spe
             </div>
           </Sektion>
         </div>
-        <Hogerruta ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} onTillKartan={tillKartan} />
+        <Hogerruta ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} onTillKartan={tillKartan} />
       </div>
       <UtanRuta filmer={utanRuta} />
     </>

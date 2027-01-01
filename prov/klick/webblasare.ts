@@ -15,6 +15,8 @@ export type Fonsterval = {
 export type Sidval = Fonsterval & {
   /** Ritar med datorns grafikkort i stället för med processorn. */
   grafikkort?: boolean;
+  /** Den som öppnar tar själv emot Ctrl+C och stänger Chrome. Annars avslutar Playwright hela processen, innan något annat har städats. */
+  egetAvbrott?: boolean;
 };
 export type OppenSida = {
   sida: Page;
@@ -29,11 +31,14 @@ const MJUKVARUGRAFIK = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-u
 /** Datorns eget grafikkort. Bara för mätningar: proven ska ge samma bild på alla datorer. */
 const GRAFIKKORT = ['--enable-gpu', '--ignore-gpu-blocklist'];
 
-async function startaChrome(grafikkort: boolean): Promise<Browser> {
+async function startaChrome({ grafikkort = false, egetAvbrott = false }: Sidval): Promise<Browser> {
   try {
     // Utan sandlåda, som redan är förvalet i playwright-core. Ubuntu 24.04 kan neka den, och då startar inte Chrome.
     // Det går bra här, eftersom proven bara öppnar våra egna sidor på 127.0.0.1.
-    return await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: false, args: grafikkort ? GRAFIKKORT : MJUKVARUGRAFIK });
+    return await chromium.launch({
+      channel: 'chrome', headless: true, chromiumSandbox: false, args: grafikkort ? GRAFIKKORT : MJUKVARUGRAFIK,
+      handleSIGINT: !egetAvbrott, handleSIGTERM: !egetAvbrott, handleSIGHUP: !egetAvbrott,
+    });
   } catch (fel) {
     if (!/distribution 'chrome' is not found/.test(String(fel))) throw fel;
     throw new Error('Webbläsarproven behöver Google Chrome, och den finns inte på den här datorn. Installera Chrome och kör igen.', { cause: fel });
@@ -60,7 +65,7 @@ export const utanSidbytet = (fel: readonly string[]): string[] =>
  * misslyckas. Öppna `about:blank` först när ett svar ska bytas ut innan sidan hämtas.
  */
 export async function oppnaSida(adress: string, val: Sidval = {}): Promise<OppenSida> {
-  const chrome = await startaChrome(val.grafikkort ?? false);
+  const chrome = await startaChrome(val);
   try {
     return { ...(await oppnaFonster(chrome, adress, val)), stang: () => chrome.close() };
   } catch (handelse) {

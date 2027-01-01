@@ -45,14 +45,11 @@ async function spelatKlart(sida: Page, varv: number): Promise<Spelat> {
   return (await klart.jsonValue())!;
 }
 
-/** Kräver en inloggad utvecklare. `fel` är det som har stått i konsolen. */
-export async function provaKlickaKort(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
-  const hamtade: string[] = [];
-  sida.on('request', (fraga) => {
-    const { pathname } = new URL(fraga.url());
-    if (pathname.startsWith(DOCKFILER)) hamtade.push(pathname.slice(DOCKFILER.length));
-  });
-  await sparaBilden(sida);
+/**
+ * Öppnar steg 4 på en smal skärm och nivån Enkel, och väntar på scenen. Kräver en inloggad utvecklare. Bildernas klocka går fyra
+ * gånger fortare, och *Visa som* har fokus efteråt.
+ */
+export async function oppnaEnkel(sida: Page, adress: string): Promise<void> {
   await spolaFram(sida);
   await sida.setViewportSize({ width: 390, height: 844 });
   const sidan = `${adress}${GRA_STUDION}`;
@@ -70,6 +67,17 @@ export async function provaKlickaKort(sida: Page, adress: string, fel: () => rea
   await visaSom.getByRole('radio', { name: 'Enkel', exact: true }).check();
   slapp3d();
   await vantaPaScenen(sida, FASTA[0].id);
+}
+
+/** Kräver en inloggad utvecklare. `fel` är det som har stått i konsolen. */
+export async function provaKlickaKort(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
+  const hamtade: string[] = [];
+  sida.on('request', (fraga) => {
+    const { pathname } = new URL(fraga.url());
+    if (pathname.startsWith(DOCKFILER)) hamtade.push(pathname.slice(DOCKFILER.length));
+  });
+  await sparaBilden(sida);
+  await oppnaEnkel(sida, adress);
   const tomt = await bilden(sida);
 
   // Bara tangentbordet: ett steg bakåt till Visa mer, in i rutnätet, och nedåt mellan platserna.

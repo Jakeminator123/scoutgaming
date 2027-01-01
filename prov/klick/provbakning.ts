@@ -1,9 +1,12 @@
-// Provdockans bakade rörelser, gjorda i kod. De används när --docka saknas: `provrorelser` på provsidan, med Ge ett kort delad i
-// dra, ge och hem, och `provfiler` på studions karta, med hela givar från skon till skon.
+// Provdockans rörelser, gjorda i kod. De används när --docka saknas: `provrorelser` på provsidan, med Ge ett kort delad i dra, ge
+// och hem, och `provfiler` på studions karta, med hela givar från skon till skon. `provsparen` är kartans rörelser som spår, för
+// Justera: där räknas rörelsen om, och det går inte ur en bakad fil.
 import type { HandNr, KortId, Plats } from '@scout/innehall-bord/format';
+import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
 import { bakningUr, type Bakhuvud, packaBakning, type Stallning } from '@scout/innehall-rigg/bakfil';
-import { PROVSPAR, type Provspar, type Punkt } from './provdocka/index.ts';
+import type { Arm, Rorelse, Ruta } from '@scout/innehall-rorelser/format';
+import { PROVSPAR, type Provhand, type Provspar, type Punkt } from './provdocka/index.ts';
 import { rorelsenamn } from './rorelsenamn.ts';
 
 const GIV = PROVSPAR['ge-kort'];
@@ -64,25 +67,59 @@ const FRAM_OCH_TER = [...GIV.rutor.slice(VID_SKON, HEMAT + 1), ...GIV.rutor.slic
 const TILL_SKON = GIV.rutor.slice(0, VID_SKON + 1);
 const SJU = [1, 2, 3, 4, 5, 6, 7] as const;
 
+/** `kort` säger var kortet är i en ruta, räknat i `rutor`. */
+type Provrorelse = { readonly del: Del; readonly rutor: Provspar['rutor']; readonly hoft: Punkt; readonly kort?: (ruta: number) => Stallning['kort'] };
+
 /**
- * Filerna till studions karta, efter sina namn: vila, till och från skon, och kort 1 till 7 till hand 1 på varje plats och till
- * dealern. Handen går alltid till samma ställe, men kortet landar på sin plats. En fil görs först när någon hämtar den, för en
- * packning tar omkring 60 ms, och sedan är den kvar.
+ * Rörelserna på studions karta: vila, till och från skon, och kort 1 till 7 till hand 1 på varje plats och till dealern. Handen
+ * går alltid till samma ställe, men kortet landar på sin plats.
  */
+function kartans(): readonly Provrorelse[] {
+  const { hoft } = GIV;
+  const ge = (id: KortId, mal: { plats?: Plats; hand?: HandNr; kort: number }): Provrorelse => ({
+    del: { handling: 'ge-kort', fran: SKON, till: SKON, ...mal, landning: LAGT - VID_SKON },
+    rutor: FRAM_OCH_TER, hoft, kort: (ruta) => kortet(Math.min(VID_SKON + ruta, LAGT), id),
+  });
+  return [
+    { del: { handling: 'vila', fran: VILAN, till: VILAN }, rutor: PROVSPAR.vila.rutor, hoft: PROVSPAR.vila.hoft },
+    { del: { handling: 'till-skon', fran: VILAN, till: SKON }, rutor: TILL_SKON, hoft },
+    { del: { handling: 'fran-skon', fran: SKON, till: VILAN }, rutor: TILL_SKON.toReversed(), hoft },
+    ...SJU.flatMap((kort) => [...SJU.map((plats) => ge(`P${plats}H1C${kort}`, { plats, hand: 1, kort })), ge(`DC${kort}`, { kort })]),
+  ];
+}
+
+/** Kartans bakade filer, efter sina namn. En fil görs först när någon hämtar den, för en packning tar omkring 60 ms, och sedan är den kvar. */
 export function provfiler(): ReadonlyMap<string, () => Promise<Uint8Array>> {
-  const filer = new Map<string, () => Promise<Uint8Array>>();
-  const lagg = (del: Del, rutor: Provspar['rutor'], kort?: (ruta: number) => Stallning['kort']): void => {
+  return new Map(kartans().map(({ del, rutor, kort }) => {
     let fil: Promise<Uint8Array> | undefined;
-    filer.set(rorelsenamn(del), () => (fil ??= baka(del, { ...GIV, rutor }, [0, rutor.length - 1], kort)));
-  };
-  lagg({ handling: 'vila', fran: VILAN, till: VILAN }, PROVSPAR.vila.rutor);
-  lagg({ handling: 'till-skon', fran: VILAN, till: SKON }, TILL_SKON);
-  lagg({ handling: 'fran-skon', fran: SKON, till: VILAN }, TILL_SKON.toReversed());
-  const ge = (id: KortId, mal: { plats?: Plats; hand?: HandNr; kort: number }): void =>
-    lagg({ handling: 'ge-kort', fran: SKON, till: SKON, ...mal, landning: LAGT - VID_SKON }, FRAM_OCH_TER, (ruta) => kortet(Math.min(VID_SKON + ruta, LAGT), id));
-  for (const kort of SJU) {
-    for (const plats of SJU) ge(`P${plats}H1C${kort}`, { plats, hand: 1, kort });
-    ge(`DC${kort}`, { kort });
-  }
-  return filer;
+    return [rorelsenamn(del), () => (fil ??= baka(del, { ...GIV, rutor }, [0, rutor.length - 1], kort))];
+  }));
+}
+
+/** Vänster hand tar kortet ur skon, och lämnar över det till höger hand en ruta före landningen. Räknat från skon. */
+const [UR_SKON, BYTET] = [I_HANDEN - VID_SKON, LAGT - VID_SKON - 1];
+
+/** På väg till sin plats blandas två riktningar, och då blir långsidan lite kort. Bakfilen rättar det själv. */
+const enhet = (v: readonly number[]): number[] => v.map((x) => x / Math.hypot(...v));
+const armen = ({ axel, armbage, handled, punkter }: Provhand): Arm => ({ s: [...axel], e: [...armbage], w: [...handled], p: punkter.map((p) => [...p]) });
+
+/**
+ * Samma rörelser som i `provfiler`, med samma namn, som spår. Varje anrop ger en ny rörelse. Dealerns kort läggs av vänster hand
+ * och har inget handbyte. Ett kort till en plats måste ha det, annars nekar `provaRorelse` spåret.
+ */
+export function provsparen(): ReadonlyMap<string, () => Rorelse> {
+  return new Map(kartans().map(({ del, rutor, hoft, kort }) => {
+    const namn = rorelsenamn(del);
+    const { handling, fran, till, plats = null, hand = null, kort: nummer = null, landning = null } = del;
+    const rutan = ({ hoger, vanster, huvud, blick }: Provspar['rutor'][number], nr: number): Ruta => {
+      const lage = kort?.(nr);
+      return { R: armen(hoger), L: armen(vanster), h: [...huvud], g: [...blick], card: lage ? { c: [...lage.c], l: enhet(lage.l), n: [...lage.n] } : null };
+    };
+    return [namn, (): Rorelse => ({
+      // Ett id har bara små bokstäver, siffror och bindestreck.
+      id: `prov-${namn.toLowerCase().replaceAll('.', '-')}`, version: 1, namn: `Provdockan: ${namn}`, handling, plats, hand, kort: nummer, riktning: null,
+      bordsform: MATT.form, fran, till, bilderPerSekund: GIV.bilderPerSekund, landning, handbyte: landning !== null && plats !== null ? BYTET : null, gjordUr: null,
+      spar: { hip: [...hoft], frames: rutor.map(rutan), ...(landning === null ? {} : { rests: landning, leavesShoe: UR_SKON }) },
+    })];
+  }));
 }

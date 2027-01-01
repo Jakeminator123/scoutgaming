@@ -2,7 +2,7 @@ import { Lankknapp, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
-import { lasFiler } from '../../../filer.ts';
+import { lasFiler, lasSparen } from '../../../filer.ts';
 import { skyddadSida } from '../../../sida.ts';
 import { studioadress } from '../../../steg.ts';
 import { studio } from '../../../texter/studio.ts';
@@ -27,7 +27,7 @@ export default skyddadSida('/3-rorelser', ({ aktor }) => (
   <Skal aktor={aktor} aktuellt={3}>
     <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
       <Lankknapp href={studioadress('/3-rorelser/tagning')} className="self-start">{tagning.rubrik}</Lankknapp>
-      <Kartan {...kartunderlag()} spelas={spelunderlag()} />
+      <Kartan {...kartunderlag()} spelas={spelunderlag()} medSpar={lasSparen()} />
       <p className="text-base text-svag">{text.byggs}</p>
       <Stegnav id="3-rorelser" />
     </Sida>

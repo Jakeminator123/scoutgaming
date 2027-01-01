@@ -10,6 +10,13 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
+import type { KortId } from '@scout/innehall-bord/format';
+import { kortplats } from '@scout/innehall-bord/platser';
+import { skapaBakare } from '@scout/innehall-rigg/baka';
+import { lasBakning, stallningVid } from '@scout/innehall-rigg/bakfil';
+import type { Rorelse } from '@scout/innehall-rorelser/format';
+import { provaRorelse } from '@scout/innehall-rorelser/kontroll';
+import { provfiler, provsparen } from '../provbakning.ts';
 import { BORDSFIL, DOCKFILER, laggTillPublika, type LokalaFiler, medFiler, oppnaFiler, PUBLIKT, RUMSBILDER } from './filerna.ts';
 
 type Svar = { status: number; typ: string | undefined; kropp: Buffer };
@@ -133,12 +140,12 @@ test('dockan och hennes rörelser lämnas ut på sina namn: provdockans utan map
   await writeFile(join(mapp, 'hemlig-ett.bakad'), given.kropp);
   await writeFile(join(mapp, 'hemlig-trasig.bakad'), 'skräp');
   const filer = await oppnaFiler({ docka: mapp });
-  assert.equal(filer.provdocka, false);
+  assert.deepEqual([filer.provdocka, filer.spar], [false, []]);
   const hamta = await oppna(t, filer);
   assert.deepEqual(await hamta(`${DOCKFILER}docka.glb`), { status: 200, typ: 'model/gltf-binary', kropp: Buffer.from('mappens docka') });
   assert.deepEqual((await hamta(DOCKFILER + namn)).kropp, given.kropp);
   // Provdockans andra rörelser följer inte med, och varken filnamnet eller löpnumret är en adress.
-  for (const annat of ['vila.A1-A1', 'hemlig-ett.bakad', 'hemlig-docka.glb', '1', `${namn}.bakad`]) {
+  for (const annat of ['vila.A1-A1', 'hemlig-ett.bakad', 'hemlig-docka.glb', '1', `${namn}.bakad`, `${namn}.spar`, 'vila.A1-A1.spar', 'figur.glb']) {
     const { status, kropp } = await hamta(DOCKFILER + annat);
     assert.deepEqual([status, String(kropp)], [404, 'Filen finns inte.'], annat);
   }
@@ -146,6 +153,49 @@ test('dockan och hennes rörelser lämnas ut på sina namn: provdockans utan map
   // En rörelse som inte går att göra är en fil som saknas, aldrig ett svar som hänger.
   const trasig = await oppna(t, { ...filer, rorelser: new Map([[DOCKFILER + namn, () => Promise.reject(new Error(mapp))]]) });
   assert.deepEqual(await trasig(DOCKFILER + namn), { status: 404, typ: 'text/plain; charset=utf-8', kropp: Buffer.from('Filen finns inte.') });
+});
+
+test('provdockans spår håller kontrollen, heter som de bakade filerna och lägger kortet på dess plats', () => {
+  const sparen = [...provsparen()].map(([namn, gor]) => [namn, gor()] as const);
+  assert.deepEqual(sparen.map(([namn]) => namn), [...provfiler().keys()]);
+  assert.equal(new Set(sparen.map(([, { id }]) => id)).size, sparen.length, 'två spår har samma id');
+  for (const [namn, rorelse] of sparen) {
+    assert.deepEqual(provaRorelse(rorelse), [], namn);
+    const { plats, hand, kort, landning, spar } = rorelse;
+    if (kort === null) continue;
+    const { c } = spar.frames[landning!]!.card!;
+    kortplats((plats ? `P${plats}H${hand}C${kort}` : `DC${kort}`) as KortId).mitt.forEach((x, i) => assert.ok(Math.abs(x - c[i]!) < 1e-9, namn));
+  }
+});
+
+test('provdockans spår hämtas bredvid den bakade filen, med samma rutor, landning och kort, och hör till figur.glb', async (t) => {
+  const filer = await oppnaFiler();
+  // Studion öppnar Justera bara på namnen i listan.
+  assert.deepEqual(filer.spar, [...provsparen().keys()]);
+  const hamta = await oppna(t, filer);
+  const figur = await hamta(`${DOCKFILER}figur.glb`);
+  assert.deepEqual(figur, await hamta(`${DOCKFILER}docka.glb`));
+  const avtryck = createHash('sha256').update(figur.kropp).digest('hex');
+  const bakare = await skapaBakare({ fil: figur.kropp, avtryck, lage: 'docka' });
+  for (const namn of ['vila.A1-A1', 'till-skon.A1-A2.3', 'fran-skon.A2.3-A1', 'ge-kort.p4.h1.k1.A2.3-A2.3', 'ge-kort.k2.A2.3-A2.3']) {
+    const { status, typ, kropp } = await hamta(`${DOCKFILER}${namn}.spar`);
+    assert.deepEqual([status, typ], [200, 'application/json; charset=utf-8'], namn);
+    const { docka, rorelse } = JSON.parse(String(kropp)) as { docka: string; rorelse: Rorelse };
+    assert.equal(docka, avtryck);
+    const bakning = await lasBakning((await hamta(DOCKFILER + namn)).kropp);
+    const { handling, plats, hand, kort, fran, till, bilderPerSekund, landning, tider } = bakning.huvud;
+    assert.deepEqual(
+      [rorelse.handling, rorelse.plats, rorelse.hand, rorelse.kort, rorelse.fran, rorelse.till, rorelse.bilderPerSekund, rorelse.landning, rorelse.spar.frames.length],
+      [handling, plats, hand, kort, fran, till, bilderPerSekund, landning, tider.length], namn,
+    );
+    for (const [n, { card }] of rorelse.spar.frames.entries()) {
+      const syns = stallningVid(bakning, n).kort;
+      assert.equal(!!card, !!syns, `${namn}, ruta ${n}`);
+      if (card && syns) [...card.c, ...card.l, ...card.n].forEach((x, i) => assert.ok(Math.abs(x - [...syns.c, ...syns.l, ...syns.n][i]!) < 1e-4, `${namn}, ruta ${n}, tal ${i}`));
+    }
+    // Figurmodellen kan ställa varje spår som det är.
+    assert.ok(Object.keys(bakare.ruta(rorelse, rorelse.spar.frames.length - 1).leder).length > 20, namn);
+  }
 });
 
 test('en mapp eller en fil som saknas ger en mening om flaggan, aldrig sökvägen', async (t) => {

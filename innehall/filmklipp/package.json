@@ -23,6 +23,7 @@
     "./tagningsjobb": "./tagningsjobb.ts",
     "./stillbilder": "./stillbilder.ts",
     "./foljdval": "./foljdval.ts",
+    "./maskbild": "./maskbild.ts",
     "./strecken": "./strecken.ts"
   },
   "dependencies": {

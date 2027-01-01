@@ -1,10 +1,11 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>] [--film <mapp>]
 // Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
 // bakom en adress. Rör aldrig molnet.
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
+import { lasFilmmapp } from '@scout/tjanster-dealerworker/filma';
 import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
 import { brevtext, type LokaltBrev, skapaBrevlada } from './startprogram/brevladan.ts';
@@ -67,7 +68,7 @@ export async function oppnaWebben(
     return yta;
   };
   const studio = databas.studio === undefined || !lager ? undefined : igang(await startaStudion({
-    adress, databas: databas.studio, nyckel: lager.nyckel, ca: databas.ca, port: efter(2),
+    adress, databas: databas.studio, nyckel: lager.nyckel, spar: filer.spar, ca: databas.ca, port: efter(2),
   }));
   let koppling: Koppling | undefined;
   let spel: { spelserver: Spelserver; kanal: Kanal } | undefined;
@@ -95,18 +96,22 @@ export async function oppnaWebben(
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
  * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
  * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
- * medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut,
- * och den ligger bara i breven: så hamnar den aldrig i loggen från CI.
+ * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen. Den kräver medSpel. avbryt stoppar
+ * starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut, och den ligger bara i
+ * breven: så hamnar den aldrig i loggen från CI.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
-  const { bygg = true, medSpel = false, avbryt, visaBrev, port, ...mappar } = val;
+  const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, ...mappar } = val;
+  if (film !== undefined && !medSpel) throw new Error(FILM_UTAN_SPEL);
   // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
   const dockmapp = mappar.docka === undefined ? undefined : await oppnaMapp(mappar.docka, '--docka');
   // Kartan nöjer sig med de rörelser som finns. Dealerbordet kräver hela mappen, med samma prövning som när dockan läggs in.
   if (medSpel && dockmapp !== undefined) await lasDockfiler(dockmapp);
+  const filmmapp = film === undefined ? undefined : await oppnaMapp(film, '--film');
+  if (filmmapp !== undefined) await lasFilmmapp(filmmapp);
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -151,7 +156,7 @@ export async function startaAllt(
     if (medSpel) {
       await laggUtSpelen(igang);
       // Före de egna scenerna: den som bolaget får sist är förvald i Nytt spel.
-      await laggUtDealerbordet(igang, { docka: dockmapp });
+      await laggUtDealerbordet(igang, { docka: dockmapp, film: filmmapp });
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
       await laggInFilmdealern(igang);
     }
@@ -163,13 +168,17 @@ export async function startaAllt(
   }
 }
 
+/** Filmdealern läggs in ihop med Dealerbordets docka. */
+const FILM_UTAN_SPEL = 'Flaggan --film går bara ihop med --med-spel.';
+
 export type Flaggor = { bygg: boolean; medSpel: boolean } & Startval;
 
 /** Kastar vid en flagga som inte finns eller saknar sitt värde. */
 export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
   const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
-  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --med-spel och --utan-bygge.`);
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --film, --med-spel och --utan-bygge.`);
+  if (val.film !== undefined && !flaggor.includes('--med-spel')) throw new Error(FILM_UTAN_SPEL);
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
@@ -223,6 +232,7 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
       throw fel;
     }
     console.log(besked(igang, medSpel));
+    if (val.film !== undefined) console.log('Standarddealern på film finns i studions scen, under Film.');
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);

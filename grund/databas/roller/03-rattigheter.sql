@@ -310,6 +310,11 @@ BEGIN
   GRANT SELECT, INSERT (id, build_id, dealer_id, kind, view, asset_id, job_id, created_at)
     ON studio.doll_build_files TO dealerworker;
 
+  -- ==== Etapp 6: scenens senaste sparning (072) ================================================================
+
+  -- Studion sparar scenen. Kolumnen läses med resten av raden, som bara studion gör.
+  GRANT UPDATE (saved_at) ON studio.scenes TO studio;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;
