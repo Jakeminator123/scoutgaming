@@ -195,8 +195,8 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
     assert.equal(await besked.innerText(), 'Fel användarnamn eller lösenord. Försök igen.', namn);
     const falt = sida.getByLabel('Lösenord');
     assert.equal(await falt.inputValue(), '');
-    // Fokus ligger i fältet, och felet är fältets beskrivning. Annars hör den som använder skärmläsare bara Lösenord.
-    const ruta = await besked.getAttribute('id');
+    // Fokus ligger i fältet, och felets mening är fältets beskrivning. Annars hör den som använder skärmläsare bara Lösenord.
+    const ruta = await besked.locator('p[id]').getAttribute('id');
     assert.ok(ruta);
     assert.equal(await falt.and(sida.locator(':focus')).getAttribute('aria-describedby', { timeout: 5_000 }), ruta);
   }
