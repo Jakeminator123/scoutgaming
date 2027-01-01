@@ -2,6 +2,7 @@
 //
 // Dockan läggs in av dealerworkerns eget kommando, ur mappen i --docka eller provdockan. Dess filer lämnas ut av
 // startprogrammet på webbens FILVAG, och försvinner när allt stängs. Resten går genom samma dörrar som sidorna.
+// Mappen i --film läggs in på samma gång, som en filmdealer i studion. Hon syns inte vid bordet.
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,18 +35,20 @@ const BORDSFILENS_ID = '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f913';
 /** Namnen som startinnehållet ger dockan och en av bakgrunderna utan bild. */
 const [DEALERN, BAKGRUNDEN] = ['Standarddealern', 'Studio'];
 
+type Dockmappar = { docka?: string | undefined; film?: string | undefined };
+
 /** Samma krav som Nytt spel ställer på en scen. */
 const KRAV = {
   handlingar: Object.entries(HANDLINGAR).filter(([, { kravs }]) => kravs).map(([handling]) => handling),
   tider: speltider(),
 };
 
-/** Körs en gång per databas, efter laggUtSpelen. docka är mappen med den riktiga dockan. */
+/** Körs en gång per databas, efter laggUtSpelen. docka är mappen med den riktiga dockan, och film den som är filmad av samma docka. */
 export async function laggUtDealerbordet(
-  { adress, databas, konton: [scout, bolagets], filer }: Pick<Startat, 'adress' | 'konton' | 'databas' | 'filer'>, { docka }: { docka?: string | undefined } = {},
+  { adress, databas, konton: [scout, bolagets], filer }: Pick<Startat, 'adress' | 'konton' | 'databas' | 'filer'>, { docka, film }: Dockmappar = {},
 ): Promise<void> {
   if (!scout || !bolagets) throw new Error('Startprogrammet gav inte två konton.');
-  const dockans = await laggInDockan(databas, docka);
+  const dockans = await laggInDockan(databas, { docka, film });
   const bordet = filer.svar.get(BORDSFIL)!.innehall;
   const fil = filraden(bordet);
   laggTillPublika(filer, [...dockans, [fil.path, bordet]]);
@@ -71,8 +74,8 @@ export async function laggUtDealerbordet(
 }
 
 /** Startinnehållet med dockan. Provdockans mapp görs här och finns bara så länge kommandot går. */
-async function laggInDockan(databas: Startat['databas'], docka: string | undefined): Promise<Publika> {
-  const val = { databas, kontoId: ID.konton.scout };
+async function laggInDockan(databas: Startat['databas'], { docka, film }: Dockmappar): Promise<Publika> {
+  const val = { databas, kontoId: ID.konton.scout, film };
   if (docka !== undefined) return laggInStartinnehallet({ ...val, docka });
   const mapp = await mkdtemp(join(tmpdir(), 'scout-provdocka-'));
   try {

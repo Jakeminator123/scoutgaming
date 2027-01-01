@@ -14,6 +14,7 @@ import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from './allt.ts';
+import { provaFilmhanden } from './film-hand.ts';
 import { provaFilmdealern } from './filmdealern.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
 import { provaHelHand } from './hel-hand.ts';
@@ -441,6 +442,7 @@ test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämt
   await framme(sida, '/logga-in/roll');
   await provaKlickaKort(sida, adress, () => riktiga(fel));
   await provaHelHand(sida, () => riktiga(fel));
+  await provaFilmhanden(sida, igang);
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

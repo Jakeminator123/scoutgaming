@@ -65,7 +65,7 @@ test('en ny version av dockan syns först när den är godkänd', async (t) => {
   assert.deepEqual(await lasAllaScener(webb, adress), [val2]);
 });
 
-test('en ny version av filmdealern syns först när den är godkänd', async (t) => {
+test('en ny version av filmdealern syns först när den är godkänd, och aldrig i chefens lista', async (t) => {
   const { pool, webb } = await medScener(t);
   await laggInFilm(pool, 1);
   await nyFilmversion(pool, 2, [{ clip_id: KLIPP.iVersionen }], 'pending');
@@ -75,6 +75,7 @@ test('en ny version av filmdealern syns först när den är godkänd', async (t)
   assert.deepEqual(await lasScenval(webb, [SCEN3], adress), [film]);
   await granska(pool, 'film_dealer_versions', FILMDEALER, 2, 'approved');
   assert.deepEqual(await lasScenval(webb, [SCEN3], adress), [{ ...film, version: 2 }]);
+  assert.deepEqual(await lasAllaScener(webb, adress), [val1, val2], 'chefen kan ge ett bolag en scen som inte går att lägga ut');
   for (const version of [1, 2]) await granska(pool, 'film_dealer_versions', FILMDEALER, version, 'rejected');
   assert.deepEqual(await lasScenval(webb, [SCEN3], adress), []);
 });

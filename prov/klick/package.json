@@ -34,6 +34,7 @@
     "@scout/spel-blackjack-klient": "0.0.0",
     "@scout/visning-klippvaljare": "0.0.0",
     "@scout/innehall-dockor": "0.0.0",
-    "@scout/innehall-rorelsescheman": "0.0.0"
+    "@scout/innehall-rorelsescheman": "0.0.0",
+    "@scout/innehall-filmklipp": "0.0.0"
   }
 }

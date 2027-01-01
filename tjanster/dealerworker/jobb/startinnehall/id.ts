@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 export type Startslag = 'bord' | 'tillbehor' | 'bakgrund' | 'bild' | 'telefonbild' | 'rigg' | 'riggfil' | 'dealer' | 'scen' | 'schema'
-  | 'rorelse' | 'rorelselista' | 'docka' | 'bakning';
+  | 'rorelse' | 'rorelselista' | 'docka' | 'bakning' | 'film' | 'kortspar' | 'klipp';
 
 /** Ett uuid av version 8, den som är till för egna sätt att räkna. Byts texten nedan får allt nya id:n och läggs in en gång till. */
 export function fastId(slag: Startslag, namn: string): string {

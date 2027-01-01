@@ -1,5 +1,5 @@
-// Läsningen av scenerna, och skrivningen av en scen med en stillbild eller en docka. Bara för servern. Läsningarna håller sig
-// till de kolumner som rollen webb får läsa, utom studions val. Skrivningen görs av rollen studio.
+// Läsningen av scenerna, och skrivningen av en scen med en stillbild, en docka eller en film. Bara för servern. Läsningarna
+// håller sig till de kolumner som rollen webb får läsa, utom studions val. Skrivningen görs av rollen studio.
 //
 // Varje svar kommer ur en enda fråga, så att det aldrig blandar två lägen. Filer läses bara genom vyn studio.scene_files: den
 // visar bara det som en låst scenversion får visa, och aldrig ett underlag eller en fil på väg bort. Studions val visar också
@@ -162,7 +162,7 @@ export async function lasPublikScen(
   return rows[0] ? spelscenUr(rows[0], adress) : null;
 }
 
-/** Utan id:n: alla aktiva scener. Med id:n: just de scenerna, också pensionerade. */
+/** Utan id:n: alla aktiva scener utom filmerna. Med id:n: just de scenerna, också pensionerade. */
 async function lasLista(db: Las, sceneIds: readonly string[] | null, adress: Filadress): Promise<readonly Scenval[]> {
   const { rows } = await db.query<Listrad>(
     `SELECT s.scene_id, s.version, n.label AS namn, s.dealer_kind AS slag, ${rattigheten('s')} AS rattighet,
@@ -170,7 +170,7 @@ async function lasLista(db: Las, sceneIds: readonly string[] | null, adress: Fil
         WHERE f.scene_id = s.scene_id AND f.scene_version = s.version AND f.part = 'still') AS stillbild
     FROM studio.scene_versions s
     JOIN studio.scenes n ON n.id = s.scene_id
-    WHERE CASE WHEN $1::uuid[] IS NULL THEN n.status = 'active' ELSE n.id = ANY ($1::uuid[]) END AND ${SENASTE_GODKANDA}`,
+    WHERE CASE WHEN $1::uuid[] IS NULL THEN n.status = 'active' AND s.dealer_kind <> 'film' ELSE n.id = ANY ($1::uuid[]) END AND ${SENASTE_GODKANDA}`,
     [sceneIds],
   );
   return scenvalUr(rows, adress);
@@ -181,7 +181,10 @@ export async function lasScenval(db: Las, sceneIds: readonly string[], adress: F
   return sceneIds.length === 0 ? [] : lasLista(db, sceneIds, adress);
 }
 
-/** Alla aktiva scener. Bara för chefens sidor. */
+/**
+ * Alla aktiva scener som går att lägga ut. Bara för chefens sidor. En scen med en filmdealer är inte med så länge `provaScen` nekar
+ * varje film: annars hade chefen gett ett bolag en scen som det aldrig kan använda.
+ */
 export function lasAllaScener(db: Las, adress: Filadress): Promise<readonly Scenval[]> {
   return lasLista(db, null, adress);
 }
@@ -366,38 +369,42 @@ type Scendelar = {
 };
 /** `bakning` är numret på bakningen av dealerns version. */
 type Dockval = { dealer: { id: string; version: number; bakning: number }; schema: { id: string; version: number } };
+type Filmval = { filmdealer: { id: string; version: number }; schema: { id: string; version: number } };
 
 /** Scenversionens innehåll. Vem som skapade den räknas inte dit. */
 const INNEHALL = `dealer_kind, dealer_id, dealer_version, bake_version, schedule_id, schedule_version, table_design_id, background_id,
-  shoe_id, discard_id, chair_asset_id, still_asset_id, placement`;
+  shoe_id, discard_id, chair_asset_id, still_asset_id, placement, film_dealer_id, film_dealer_version`;
 
 /**
  * Skriver en låst version och prövar den i samma transaktion. Den som anropar rullar tillbaka allt vid ett fel. Samma innehåll
  * en gång till ger `fanns` och prövas också. Annat innehåll på samma version ger inaktuell, och en scen med brister ogiltigt.
  * Det gör också en ny version som är spärrad. Spärras den efteråt ger samma innehåll fortfarande `fanns`.
  */
-async function frys(tx: Tx, delar: Scendelar, docka: (Dockval & { riggversion: string }) | null): Promise<'ny' | 'fanns'> {
+async function frys(tx: Tx, delar: Scendelar, val: (Dockval & { riggversion: string }) | Filmval | null): Promise<'ny' | 'fanns'> {
   const { sceneId, version, bord, bakgrund, sko, slask, stol, stillbild, skapadAv } = delar;
   await lasFilerForPekare(tx, [
     ...(stol === null ? [] : [{ id: stol, slag: 'bord' as const }]),
     ...(stillbild === null ? [] : [{ id: stillbild, slag: 'scener' as const }]),
   ]);
+  const docka = val && 'dealer' in val ? val : null;
+  const filmdealer = val && 'filmdealer' in val ? val.filmdealer : null;
   const placering: Placering = { mattversion: MATT.version, platsversion: PLATSVERSION, ...(docka && { riggversion: docka.riggversion }) };
-  const { dealer, schema } = docka ?? {};
+  const [dealer, schema] = [docka?.dealer, val?.schema];
   const innehall = [
-    sceneId, version, docka ? 'docka' : 'stillbild', dealer?.id ?? null, dealer?.version ?? null, dealer?.bakning ?? null,
+    sceneId, version, docka ? 'docka' : filmdealer ? 'film' : 'stillbild', dealer?.id ?? null, dealer?.version ?? null, dealer?.bakning ?? null,
     schema?.id ?? null, schema?.version ?? null, bord, bakgrund, sko, slask, stol, stillbild, JSON.stringify(placering),
+    filmdealer?.id ?? null, filmdealer?.version ?? null,
   ];
   const { rows: nya } = await tx.query(
     `INSERT INTO studio.scene_versions (scene_id, version, ${INNEHALL}, created_by)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
     ON CONFLICT (scene_id, version) DO NOTHING RETURNING version`,
     [...innehall, skapadAv],
   );
   if (nya.length === 0) {
     const { rows: [finns] } = await tx.query<{ lika: boolean }>(
       `SELECT (${INNEHALL}) IS NOT DISTINCT FROM ($3::text, $4::uuid, $5::integer, $6::integer, $7::uuid, $8::integer, $9::uuid,
-        $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::jsonb) AS lika
+        $10::uuid, $11::uuid, $12::uuid, $13::uuid, $14::uuid, $15::jsonb, $16::uuid, $17::integer) AS lika
       FROM studio.scene_versions WHERE scene_id = $1 AND version = $2`,
       innehall,
     );
@@ -461,4 +468,39 @@ export async function frysDocka(tx: Tx, scen: Scendelar & Dockval): Promise<'ny'
   // Databasens spärr nekar också en bakning utan rader, men med ett rått fel.
   if (!docka.bakad) throw new SakertFel('ogiltigt', 422);
   return frys(tx, scen, { dealer, schema: scen.schema, riggversion: docka.riggversion });
+}
+
+/**
+ * En låst version med en filmdealer. Som `frysDocka`, men schemat är det som filmdealerns version är gjord för. Kräver en
+ * godkänd version med minst ett klipp, och att varje film och kortspår når spelaren, annars blir det ogiltigt. En okänd dealer
+ * eller version ger saknas. Scenen går inte att lägga ut än: det nekar `provaScen`.
+ */
+export async function frysFilm(tx: Tx, scen: Scendelar & Filmval): Promise<'ny' | 'fanns'> {
+  const { sceneId, version, filmdealer, schema } = scen;
+  if (!UUID.test(sceneId) || !UUID.test(filmdealer.id)) throw new SakertFel('saknas', 404);
+  await taScenensLas(tx, sceneId, filmdealer.id);
+  const { rows: [film] } = await tx.query<{ duger: boolean }>(
+    `SELECT v.review = 'approved' AND v.schedule_id = $3 AND v.schedule_version = $4 AND EXISTS (
+      SELECT FROM studio.film_dealer_clips k WHERE k.dealer_id = v.dealer_id AND k.dealer_version = v.version AND k.choice <> 'bortvald'
+    ) AS duger FROM studio.film_dealer_versions v WHERE v.dealer_id = $1 AND v.version = $2`,
+    [filmdealer.id, filmdealer.version, schema.id, schema.version],
+  );
+  if (!film) throw new SakertFel('saknas', 404);
+  if (!film.duger) throw new SakertFel('ogiltigt', 422);
+  const utfall = await frys(tx, scen, { filmdealer, schema });
+  // Efter låset på scenens filer. Vyn visar varken en fil som är på väg bort eller ett underlag.
+  const { rows: [filerna] } = await tx.query<{ borta: boolean }>(
+    `SELECT EXISTS (
+      SELECT FROM studio.film_dealer_clips k
+      JOIN studio.film_clips c ON c.id = k.clip_id
+      CROSS JOIN LATERAL (VALUES ('film', c.film_asset_id), ('card_track', c.track_asset_id)) AS d (part, asset_id)
+      WHERE k.dealer_id = $3 AND k.dealer_version = $4 AND k.choice <> 'bortvald' AND d.asset_id IS NOT NULL AND NOT EXISTS (
+        SELECT FROM studio.scene_files f
+        WHERE f.scene_id = $1 AND f.scene_version = $2 AND f.film_clip_id = c.id AND f.part = d.part AND f.store = 'public'
+      )
+    ) AS borta`,
+    [sceneId, version, filmdealer.id, filmdealer.version],
+  );
+  if (filerna!.borta) throw new SakertFel('ogiltigt', 422);
+  return utfall;
 }

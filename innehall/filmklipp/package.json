@@ -19,7 +19,8 @@
     "./lagring": "./lagring.ts",
     "./tagningsplan": "./tagningsplan.ts",
     "./filmuppgifter": "./filmuppgifter.ts",
-    "./tagningspris": "./tagningspris.ts"
+    "./tagningspris": "./tagningspris.ts",
+    "./maskbild": "./maskbild.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",

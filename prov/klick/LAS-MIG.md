@@ -18,6 +18,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `--filer <mapp>` | Visar bordets riktiga fil i studion och vid *Dealerbordet*, `bord.glb` i mappen. Utan den visas provbordet |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
 | `--docka <mapp>` | Visar den riktiga dockan och hennes bakade rörelser på studions karta, och med `--med-spel` också vid *Dealerbordet*. Samma mapp som provsidan tar. Kartan nöjer sig med 3D-filen och de rörelser som finns, men med `--med-spel` ska mappen vara hel, med `docka.json` och en bakad fil per rörelse. Annars stannar starten före bygget. Utan flaggan visas provdockan |
+| `--film <mapp>` | Lägger in den filmade dockan som *Standarddealern på film*, och hon finns i studions scen under *Film*. Mappen gör du själv, se [Filma dockan](#filma-dockan). Går bara ihop med `--med-spel`. En mapp som inte är hel stannar starten före bygget |
 | `--port <nr>` | Adressen får den porten, och resten de fyra närmast efter, se tabellen nedan. Högst 65531. Databasen väljer själv. Utan den tas lediga portar från 4440 |
 
 | Port | Utan `--port` | Med `--port N` |
@@ -49,7 +50,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/studio/3-rorelser` | Kartan över klippen: rundan, given som plats gånger kort, och hålen. Tryck på en ruta och läs klippkortet. *Spela* och *Spela med grannarna* visar rörelserna med dockan |
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
 | `/lokala-filer/docka/docka.glb` och `/lokala-filer/docka/<rörelsens namn>` | Dockan och hennes rörelser till kartan, till exempel `ge-kort.p2.h1.k3.A2.3-A2.3`. Ett namn som inte finns ger 404 |
-| `/lokala-filer/publikt/…` | Dealerns, rörelsernas och bordets filer till *Dealerbordet*, med samma sökväg som i det publika lagret. Webben får vägen i `FILVAG` |
+| `/lokala-filer/publikt/…` | Dealerns, rörelsernas och bordets filer till *Dealerbordet*, med samma sökväg som i det publika lagret, och filmdealerns filmer. Webben får vägen i `FILVAG` och studion i `FILMFILER` |
 | `/lokala-filer/lager/…` | Studions fillager. Bara för en signerad adress eller nyckeln, annars 403 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
@@ -157,6 +158,23 @@ node prov/klick/start.ts --med-spel --docka <mapp med den lätta dockan och de b
 - **Mappen prövas före bygget,** med samma `lasDockfiler` som dealerworkerns kommando `startinnehall.ts` sedan använder: en fil som saknas eller hör till en annan docka stoppar starten med en mening. Dockan godkänns av den som startar, och allt försvinner vid Ctrl+C.
 - **Kortet landar när summan ändras.** Ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före.
 - **Provdockan** ger korten till rätt plats, men hennes hand går samma väg varje gång. Hennes händer vilar över hennes egna kort: läs dem i scenens övre vänstra hörn. Det vända kortet byts utan hennes hand, också med den riktiga dealern.
+
+## Filma dockan
+
+```
+node prov/klick/filma-dockan.ts --ut <ny mapp utanför repot> [--docka <mapp>] [--filer <mapp med bord.glb>] [--grafikkort]
+node prov/klick/start.ts --med-spel --film <samma mapp> [--docka <samma mapp>] [--filer <samma mapp>]
+```
+
+1. Den första raden filmar dockan i en enda tagning och kapar den till fyra klipp: kort 1 till plats 1 till 4. Den skriver ut hur långt den har kommit, och till sist tiden och storleken. Ingen port används, och inget hämtas från nätet.
+2. Den andra raden startar allt med filmen inlagd och godkänd.
+3. Logga in som utvecklare, öppna `/studio/4-gra-studio` och välj *Standarddealern på film* under *Film*.
+
+- **Samma docka i båda raderna.** Utan `--docka` gäller provdockan i båda. Filmen visar den docka som filmades, och Dealerbordet den i `--docka`. Följer filmen rörelser som inte finns längre stannar starten med en mening: filma om.
+- **`--grafikkort`** ritar med datorns grafikkort. Utan den räknar processorn bilden, och då blir den lika varje gång.
+- **Mappen skrivs hel eller inte alls.** Ctrl+C avbryter och städar, och en film som redan låg där är orörd. Vad mappen innehåller står i `tjanster/dealerworker/LAS-MIG.md`.
+- **Scenen med filmen går inte att lägga ut i ett spel än.** Chefens *Lägg till en scen* visar den inte. I studion väljer man filmdealern, inte scenen.
+- *Provdealer på film* är något annat: en påhittad filmdealer utan klipp, till tagningsplanen.
 
 ## Se ett påhittat jobb
 
@@ -345,11 +363,11 @@ node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade fi
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
 | `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
 | `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och de tre filerna som startar allt: `start.test.ts`, `studion.test.ts` och `spelaren.test.ts` |
-| `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
+| `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg och Chrome på datorn |
 
 Saknas Chrome faller webbläsarproven. De hoppas aldrig över.
 
-Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*, och kommandot slutar ändå med ett fel. I CI hoppas de aldrig över.
+Saknas FFmpeg eller Chrome hoppas proven som behöver det över, med skälet *FFmpeg finns inte på datorn* eller *Chrome finns inte på datorn*, och kommandot slutar ändå med ett fel. I CI hoppas de aldrig över.
 
 `npm run kontroll` kör inte `startat/`. Har du ändrat något som syns på provsidan eller i startprogrammet: kör också `node verktyg/prov.ts prov/klick`.
 
@@ -380,6 +398,7 @@ Tre filer i `startat/sidan/` startar allt, var och en en gång och med en enda C
 - **Den grå studion** prövas för sig, med hjälpen i `gra-studio.ts`. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
 - **Att klicka ett kort i den grå studion** prövas med `startat/sidan/klicka-kort.ts`, i ett fall på omkring tio sekunder efter kartans: kort 1 till plats 1, 4 och 7 med bara tangentbordet, inget av dockan hämtat före trycket, en rörelse på hand 2 som ger 404, och 390 och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` och bilden i samma anrop, aldrig på en tid. Nivån är *Enkel*, och 3D-koden hålls tills den är vald, så att scenen bara byggs en gång. Bildernas klocka går fyra gånger fortare, så fallet säger inget om dockans fart. Konsolen läses före steget med 404.
 - **En hel hand i den grå studion** prövas med `startat/sidan/hel-hand.ts`, i samma öppna sida direkt efter stegen ovan, på omkring fem sekunder: den kortaste handen med *Stega* och *Nästa steg* till slutet, korten i bilden och ett tomt bord efteråt, utfallet, att fokus och den öppna raden under *Rundan* är kvar, *Välj bort*, och 390 och 320 punkter. Det väntar på `data-hand`, `data-steg` och `data-kort` och läser dem och bilden i samma anrop, aldrig på en tid. Provdockan har bara en del av rörelserna, så konsolen har 404 för resten och inget annat. Vad som händer utan rörelser, docka eller server prövas i `ytor/studio`, och vem som får fråga rutten i `uppladdningen.test.ts`.
+- **En hel hand med en filmdealer** prövas med `startat/sidan/film-hand.ts`, i samma öppna sida direkt efter stegen ovan, på omkring sju sekunder och i 390 punkter: en dealer med ett enda klipp som inte går att spela, handen ändå klar med rätt kort och utfall, varje fil hämtad en gång, och ett byte av dealer mitt i handen. Det väntar på `data-hand` och `data-steg`, aldrig på en tid. Fallet lämnar en filmdealer efter sig.
 - **Uppladdningen av en egen docka** prövas genom Chrome, webben och studion i ett fall: filen, frågan, slutanropet, och hämtningen med och utan rätten. Det bevisar att värden skrivs om rätt på vägen.
 - **Personerna på steg 1** prövas med `startat/sidan/personerna.ts`, i ett fall på omkring 4 sekunder: dubbelklick, texten, samtycket, omladdning och 320 punkter. Fallet ska ligga efter det som går igenom stegen, för det kräver att ingen person finns.
 - **Raderingen av en person** prövas med `startat/sidan/raderingen.ts`, i fallet efter: rutan och dubbelklick på *Radera för gott*, fel namn på ett annat kort medan det väntar, omladdning, 320 punkter och *Raderad*. Personerna gör den själv. Fallet tar omkring 4 sekunder, och upp till 20 när dealerworkern hinner vila. Vad som raderas, och vem som får, prövas i `uppladdningen.test.ts` och i dealerworkern.
@@ -424,7 +443,7 @@ Tre filer i `startat/sidan/` startar allt, var och en en gång och med en enda C
 
 Ett klickjobb körs bara när ändringen ligger i något som dess prov når, se *Vad som körs när* i [verktyg](../../verktyg/LAS-MIG.md). Ett överhoppat jobb är alltså inte ett fel, och loggen för jobbet `plan` säger varför ett jobb kördes. Når ett prov kod på ett nytt sätt: skriv hela sökvägen i en sträng, så att planen ser den.
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `bordet/` eller `sidan/` hamnar i ett av jobben av sig själv. De tre filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb: `spelaren` i `klick-sidan-1`, `start` i `klick-sidan-2` och `studion` i `klick-sidan-3`. Lägg ingen ny fil mellan dem. En ny fil före dem i listan flyttar alla tre: se då efter att ingen hamnar hos `scenlistan.test.ts`, som också är lång. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `bordet/` eller `sidan/` hamnar i ett av jobben av sig själv. De tre filerna som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb: `spelaren` i `klick-sidan-1`, `start` i `klick-sidan-2` och `studion` i `klick-sidan-3`. Lägg ingen ny fil mellan dem. En ny fil före dem i listan flyttar alla tre: se då efter att ingen hamnar hos `scenlistan.test.ts`, som också är lång. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -450,9 +469,10 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
-| `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Körs efter `laggUtSpelen` och en gång per databas |
+| `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, den filmade dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Körs efter `laggUtSpelen` och en gång per databas |
 | `startprogram/dockmapp.ts` | Provdockan som en dockmapp, gjord i kod i en tillfällig mapp: en bakad fil per rad i dockans första rader |
 | `startprogram/filmdealern.ts` | `laggInFilmdealern` lägger in en påhittad filmdealer med fyra direktiv, till studions tagningsplan. Går att köra om. Klickprovet och `--med-spel` använder den |
+| `filma-dockan.ts`, `sida/filma.ts` | Kommandot som filmar dockan, och sidan i Chrome som ritar rutorna åt det |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -478,6 +498,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/kontrollen.ts` | Stegen för chefens kontroll: ett spel, bolaget och journalen |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
 | `startat/sidan/hel-hand.ts` | Stegen på en hel hand i den grå studion, efter `klicka-kort.ts` |
+| `startat/sidan/film-hand.ts` | Stegen på en hel hand med en filmdealer, efter `hel-hand.ts` |
 | `startat/sidan/kartan.ts` | Stegen på studions steg 3: summan, en ruta med tangentbordet, ett hål, 320 punkter, och nejet till ett bolag |
 | `startat/sidan/personerna.ts` | Stegen på studions steg 1: personen, texten och samtycket |
 | `startat/sidan/raderingen.ts` | Stegen på samma sida när en person raderas |
@@ -486,7 +507,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/sidan/dealern.ts` | Stegen till provet av dealern vid bordet, och given som provet skriver |
-| `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
+| `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp. Och av kommandot som filmar dockan, med påhittade rutor och till sist provdockan i Chrome |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.

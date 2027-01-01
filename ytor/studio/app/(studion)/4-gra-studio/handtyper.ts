@@ -34,7 +34,7 @@ export type Handlage = {
 
 export type Handhallare = {
   readonly lage: Handlage;
-  /** Null utan scen och under Film. */
+  /** Null utan scen, och under Film utan en filmdealer som har klipp. */
   readonly spela: ((hand: Provhandval) => void) | null;
   readonly nasta: () => void;
   readonly stoppa: () => void;
