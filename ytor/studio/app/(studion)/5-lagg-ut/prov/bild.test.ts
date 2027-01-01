@@ -12,6 +12,7 @@ import { BILDTID, garAttVisa, oppnaScenen, type Scenlage, skapaTrycket, type TaB
 const UTBUD = byggUtbud('/filer/rum/');
 const RUMMET: Scenutkast = { dealer: 'docka', bakgrund: 'venedig', bord: UTBUD.bord[1]!.id, sko: UTBUD.skor[0]!.id, slask: UTBUD.slaskar[0]!.id };
 const SCEN = { id: 'scen', revision: 3 };
+const SETT = { scen: SCEN, bolag: [] };
 const BILDEN = new Blob([Uint8Array.from({ length: 70_000 }, (_, i) => i % 251)], { type: 'image/jpeg' });
 
 const VILA = await (() => {
@@ -128,7 +129,7 @@ const hanger = (): Promise<never> => new Promise(() => {});
 test('bilden skickas före utläggningen, hel och med sparningen den visar, och två tryck ger en av varje', async () => {
   const { trycket, fragor, vad } = server(sparad);
   const ta = async (): Promise<Blob> => BILDEN;
-  const [forst, andra] = await Promise.all([trycket(SCEN, ['scout'], ta), trycket(SCEN, ['scout'], ta)]);
+  const [forst, andra] = await Promise.all([trycket(SETT, ['scout'], ta), trycket(SETT, ['scout'], ta)]);
   assert.deepEqual([forst.lage, andra.lage, vad()], ['klar', 'pagar', ['stillbild', 'lagg-ut']]);
   const { bild, ...resten } = fragor[0]!.kropp;
   assert.deepEqual(resten, { revision: 3 });
@@ -145,7 +146,7 @@ test('ett tryck lägger ut en gång när bilden saknas, är tom, är för stor, 
   ];
   for (const [namn, ta, svar, bilder] of fallen) {
     const { trycket, vad } = server(svar);
-    assert.equal((await trycket(SCEN, ['scout'], ta)).lage, 'klar', namn);
+    assert.equal((await trycket(SETT, ['scout'], ta)).lage, 'klar', namn);
     assert.deepEqual(vad(), [...Array<string>(bilder).fill('stillbild'), 'lagg-ut'], namn);
   }
 });
@@ -155,7 +156,7 @@ test('bilden och utläggningen går fram i en äldre webbläsare, som saknar Pro
   t.after(() => Object.assign(Promise, { withResolvers }));
   Reflect.deleteProperty(Promise, 'withResolvers');
   const { trycket, vad } = server(sparad);
-  assert.equal((await trycket(SCEN, ['scout'], async () => BILDEN)).lage, 'klar');
+  assert.equal((await trycket(SETT, ['scout'], async () => BILDEN)).lage, 'klar');
   assert.deepEqual(vad(), ['stillbild', 'lagg-ut']);
 });
 
@@ -163,11 +164,11 @@ test('hänger bilden eller svaret läggs scenen ut efter åtta sekunder, en gån
   for (const [ta, bilder] of [[hanger, 0], [async () => BILDEN, 1]] as const) {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { trycket, vad } = server(hanger);
-    const vantar = trycket(SCEN, ['scout'], ta);
+    const vantar = trycket(SETT, ['scout'], ta);
     while (vad().length < bilder) await nasta();
     t.mock.timers.tick(BILDTID - 1);
     await nasta();
-    assert.deepEqual([(await trycket(SCEN, ['scout'], ta)).lage, vad().length], ['pagar', bilder]);
+    assert.deepEqual([(await trycket(SETT, ['scout'], ta)).lage, vad().length], ['pagar', bilder]);
     t.mock.timers.tick(1);
     assert.equal((await vantar).lage, 'klar');
     assert.equal(vad().filter((en) => en === 'lagg-ut').length, 1);
