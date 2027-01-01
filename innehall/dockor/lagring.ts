@@ -698,8 +698,7 @@ async function taDealernsFiler(tx: Tx, dealerId: string): Promise<readonly strin
  *
  * Har en låst scenversion dealern blir svaret `anvands` med scenerna, också när scenen är gammal eller undanlagd: en låst version är
  * fast, och utan dealern går den inte att visa. Ett utkast nekar inte. Den som låser en scen har dealerns lås, så den som kommer sist
- * väntar. `sparaScenversion` nekar sedan en raderad dealer. `frysDocka` och `frysFilm` nekar den bara när filerna är begärda bort, så den
- * som anropar dem prövar listan själv.
+ * väntar. `sparaScenversion`, `frysDocka` och `frysFilm` nekar sedan en raderad dealer.
  *
  * Felen: `har_person` (raderas bara med allt annat om personen, av `borjaRadera`), `jobb_pagar` när ett jobb väntar eller går, för det
  * kan spara en ny fil, och saknas för en okänd dealer. Ger `begarRadering` anvands pekar en låst scen på en av filerna på ett annat sätt.

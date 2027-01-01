@@ -73,7 +73,7 @@ raderaDealer(tx: Tx, val: { dealerId: string }): Promise<Dealerradering>;
 
 **Ändrad:** `dealerbevis` i `@scout/innehall-personer/lagring` läser märket efter låset och ger `saknas` för en raderad dealer utan person. Inlämningen av en film, köpen och jobben går genom den. I dag prövar filmens rutt listan före låset, så ett jobb kan köas för en dealer som raderas i samma stund. Inlämningen av en docka prövar redan listan efter låset. Signaturen är densamma.
 
-**Låsordningen:** `frysDocka`, `frysFilm` och `sparaScenversion` tar dealerns lås ensamt, och ett utkast tar det delat. Den som kommer sist väntar. Raderingen och `sparaScenversion` nekas då alltid. `frysDocka` och `frysFilm`, som bara startinnehållet och klickprovens startprogram anropar, nekas av att filerna är begärda bort. De prövar inte läget, så när en annan dealer har exakt samma filer går låsningen igenom (till ledaren, punkt 8). Ett spel kan bara läggas ut med en låst version, så en utlagd scen står aldrig utan dealer.
+**Låsordningen:** `frysDocka`, `frysFilm` och `sparaScenversion` tar dealerns lås ensamt, och ett utkast tar det delat. Den som kommer sist väntar. Raderingen och de tre nekas då alltid. `frysDocka` och `frysFilm`, som bara startinnehållet och klickprovens startprogram anropar, nekas av att filerna är begärda bort, och annars av märket på dealern. Ett spel kan bara läggas ut med en låst version, så en utlagd scen står aldrig utan dealer.
 
 ## 4. Prov
 
@@ -104,7 +104,7 @@ raderaDealer(tx: Tx, val: { dealerId: string }): Promise<Dealerradering>;
 5. **Villkor för 6.7-6:** `raderaDealer` ska neka vid ett köp i `submitted` eller `unknown`, också när köpets jobb är slut, till exempel med `kop_oppet` 409. Den frågar en läsande dörr i `grund/jobb` under dealerns lås. Annars går ett köp som lyckades aldrig att hämta hem eller avsluta, och det räknas i dygnets tak för alltid. Villkoret står som punkt 11 under *Öppna spärren* i `grund/jobb/LAS-MIG.md`.
 6. En fil som ett avbrutet jobb registrerade men aldrig hann knyta till dealern hittas inte. Felet finns redan i dag.
 7. 6.7-8 önskade fältet `andrad`. Tabellen har bara när dealern skapades, så fältet heter `skapad`.
-8. `frysDocka` och `frysFilm` i `innehall/scener/lagring.ts` bör läsa märket (`retired` och `RADERAD_DEALER`) efter låset och ge `saknas`. Filen hör inte till den här leveransen.
+8. Löst i samma PR: `frysDocka` och `frysFilm` i `innehall/scener/lagring.ts` läser märket (`retired` och `RADERAD_DEALER`) under dealerns lås och ger `saknas`.
 
 ## 6. Delar
 
