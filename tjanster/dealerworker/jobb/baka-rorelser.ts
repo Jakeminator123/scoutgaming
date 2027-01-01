@@ -8,6 +8,7 @@ import { setImmediate as andas } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { SakertFel } from '@scout/grund-databas';
 import { type Baksteg, lasBakjobb } from '@scout/innehall-dockor/bakjobb';
+import { provaDockfil } from '@scout/innehall-dockor/kontroll';
 import { type Bakad, laggTillBakad, lasBakade, lasDockkalla, type Listrorelse } from '@scout/innehall-dockor/lagring';
 import { skapaDockbakare } from '@scout/innehall-dockor/ta-emot';
 import { kravPerson } from '@scout/innehall-personer/lagring';
@@ -83,7 +84,11 @@ export const skapaBakaRorelser = (oppna: (val: Val) => Promise<Sparkalla> = oppn
   if (new Set(alla.map(({ id }) => id)).size < valda.size) throw new Jobbstopp('okant');
 
   const { hand_profile: namn, hand_profile_version: version } = kallan.rad;
-  const bakare = await skapaDockbakare(await lasInnehall(val, await lasPost(val, kallan.kalla, 'dockor')), { namn, version });
+  const innehall = await lasInnehall(val, await lasPost(val, kallan.kalla, 'dockor'));
+  // Som i mottagningen: rör sig inte ögonen eller munnen går dockan bara att titta på, och den får inga rörelser.
+  const prov = provaDockfil(innehall);
+  if (prov.lage === 'mottagen' && prov.brister.includes('ogon-mun')) throw new Jobbstopp('underlag');
+  const bakare = await skapaDockbakare(innehall, { namn, version });
   const { rader } = await lasBakade(db, docka);
   /** En rad med andra mått, eller från en äldre kod, görs om. */
   const arKlar = (en: Listrorelse): boolean =>

@@ -1,4 +1,4 @@
-// Var jobbet baka-rorelser hämtar spåren: ur mappen med det uppackade paketet på den egna datorn, annars ur det privata lagret.
+// Var jobben som bakar rörelser hämtar spåren: ur mappen med det uppackade paketet på den egna datorn, annars ur det privata lagret.
 import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { lasSparUrLagret } from '@scout/innehall-rorelser/paket/lagret';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';

@@ -1,15 +1,17 @@
 // Vägen från en mottagen fil till källan, de två lätta filerna och måtten. Dockorna görs i kod, och namnen är påhittade.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { baknyckel } from '@scout/innehall-rigg/baka';
 import { avlasare, forScen, loadFigure } from '@scout/innehall-rigg/figur';
 import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
+import { helGiv, kallkort } from '@scout/innehall-rorelser/prov/provspar';
 import { PROVLEDER } from '@scout/prov-klick/provdocka';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import sharp from 'sharp';
 import { Bone, PropertyBinding } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { provaDockfil } from '../kontroll.ts';
-import { taEmotDocka } from '../ta-emot.ts';
+import { bakaRorelser, taEmotDocka } from '../ta-emot.ts';
 import { docka, type Dokument, PREFIX } from './hjalp.ts';
 
 type Klar = Extract<Awaited<ReturnType<typeof taEmotDocka>>, { lage: 'klar' }>;
@@ -30,8 +32,9 @@ test('en docka som är rätt ger två lätta filer och måtten, och källan är 
   assert.equal(tvattad, null);
   assert.equal(telefon, dator, 'utan bilder är de två samma fil');
   assert.ok(dator.length < docka().length / 2);
-  const { rad } = resten;
-  assert.deepEqual(resten, { lage: 'klar', kallhojdMm: 1720, ogonMun: false, namnBort: false, rad });
+  const { rad, bakare } = resten;
+  assert.deepEqual(resten, { lage: 'klar', kallhojdMm: 1720, ogonMun: false, namnBort: false, rad, bakare });
+  assert.equal(bakare.rad, rad, 'rörelserna bakas med samma mått');
   assert.deepEqual([rad.hand_profile, rad.hand_profile_version, rad.scene_height_mm], ['man', HANDMATT.version, 1720]);
   assert.match(rad.code_version, /^[0-9a-f]{7,40}-\d+$/);
 });
@@ -145,7 +148,7 @@ test('en docka med prefix framför lederna blir samma filer som en utan, och sce
   const utan = await klar({ ...val, fil: medPrefix('') });
   for (const prefix of PREFIX) {
     const fil = medPrefix(prefix);
-    const { tvattad, dator, telefon, ...resten } = await klar({ ...val, fil });
+    const { tvattad, dator, telefon, bakare: _bakare, ...resten } = await klar({ ...val, fil });
     const kalla = tvattad ?? fil;
     const bakade = await bakadeLeder(kalla);
     for (const [namn, en] of Object.entries({ dator, telefon })) {
@@ -158,7 +161,7 @@ test('en docka med prefix framför lederna blir samma filer som en utan, och sce
     for (const [namn, a, b] of [['källan', kalla, utan.tvattad!], ['dator', dator, utan.dator], ['telefon', telefon, utan.telefon]] as const) {
       assert.ok(Buffer.from(a).equals(b), `${prefix} ${namn} är en annan fil`);
     }
-    const { tvattad: _, dator: _dator, telefon: _telefon, ...utans } = utan;
+    const { tvattad: _, dator: _dator, telefon: _telefon, bakare: _utans, ...utans } = utan;
     assert.deepEqual(resten, utans, prefix);
     assert.equal((await klar({ ...val, fil: kalla })).tvattad, null, 'den färdiga källan tas emot en gång till som den är');
   }
@@ -280,4 +283,23 @@ test('bilderna blir mindre på telefonen, och en trasig bild eller en för tung 
   assert.deepEqual(await taEmotDocka({ ...val, fil: medBild(await bild(2048, true)) }), { lage: 'nekad', brist: 'for-tung' });
   // Ett nej från kontrollen går rakt ut.
   assert.deepEqual(await taEmotDocka({ ...val, fil: docka().subarray(0, 100) }), { lage: 'nekad', brist: 'olaslig' });
+});
+
+test('ett avbrott mitt i bakningen släpps fram före nästa rörelse', async () => {
+  const stopp = new AbortController();
+  const bakade: unknown[] = [];
+  const { bakare } = await klar({ fil: docka(), personensNamn: null, handprofil: null });
+  const rorelse = { ...helGiv(kallkort('P4H1C1')), handling: 'ge-kort' };
+  const en = { ...rorelse, id: baknyckel('ab'.repeat(32), rorelse) };
+  const raknar: typeof bakare = {
+    ...bakare,
+    bakad(nasta) {
+      bakade.push(nasta);
+      // Som livstecknet i dealerworkern: en klocka, som bara får sin tur när räkningen släpper fram den.
+      setImmediate(() => stopp.abort(new Error('avbrutet')));
+      return bakare.bakad(nasta);
+    },
+  };
+  await assert.rejects(bakaRorelser(raknar, [en, en, en], stopp.signal), { message: 'avbrutet' });
+  assert.equal(bakade.length, 1);
 });
