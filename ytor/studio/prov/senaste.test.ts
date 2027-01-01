@@ -20,7 +20,7 @@ const utbud: Utbud = {
 const id = (nr: number): string => `00000000-0000-4000-8000-00000000000${nr}`;
 const post = (nr: number, undanlagd = false): Scenpost => ({
   id: id(nr), namn: `Provscen ${nr}`, utkast: { dealer: 'docka', bakgrund: 'gron', bord: 'vinrod', sko: 'klar', slask: 'klar' },
-  revision: nr + 1, lage: 'utkast', undanlagd, last: null,
+  revision: nr + 1, lage: 'utkast', undanlagd, sparad: new Date('2027-01-01T12:00:00Z'), last: null,
 });
 const visade = (poster: readonly Scenpost[]): string[] => senasteArbetet(poster, utbud).map((kort) => kort.id);
 
