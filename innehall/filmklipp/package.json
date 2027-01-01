@@ -24,7 +24,10 @@
     "./stillbilder": "./stillbilder.ts",
     "./foljdval": "./foljdval.ts",
     "./maskbild": "./maskbild.ts",
-    "./strecken": "./strecken.ts"
+    "./strecken": "./strecken.ts",
+    "./kapjobb": "./kapjobb.ts",
+    "./klippid": "./klippid.ts",
+    "./ledrorelse": "./ledrorelse.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",
