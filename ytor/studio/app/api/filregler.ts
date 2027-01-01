@@ -2,7 +2,8 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { type Fil, FilFel, type Filpost, lasFil, type Slag } from '@scout/grund-filer';
 import { KontoFel } from '@scout/grund-konton';
-import { kravPerson, lasFilensPersonlage } from '@scout/innehall-personer/lagring';
+import { PersonFel } from '@scout/innehall-personer/fel';
+import { kravPerson, lasFilensPersonlage, raderingsfoljd, taPersonlas } from '@scout/innehall-personer/lagring';
 import type { Klarsvar } from '../../filrutter.ts';
 import { personfilerOppna } from '../../grind.ts';
 import { lagret, type Studiolager } from '../../lager.ts';
@@ -23,6 +24,15 @@ export function kravGrind(personId: string | null): void {
 export async function kravPersonfil(tx: Tx, personId: string | null, nu: Date): Promise<void> {
   kravGrind(personId);
   if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu });
+}
+
+/** Som kravPersonfil, för beviset: den enda filen som tas emot före personens ja. Personen ska finnas och vara aktiv. */
+export async function kravBevisperson(tx: Tx, personId: string | null): Promise<void> {
+  if (personId === null) throw new FilFel('felformad');
+  kravGrind(personId);
+  await taPersonlas(tx, personId, 'delat');
+  const { lage } = await raderingsfoljd(tx, personId);
+  if (lage !== 'active') throw new PersonFel(lage === 'erasing' ? 'person_raderas' : 'raderad');
 }
 
 /** Det enda som en uppladdning får veta om sin fil. */

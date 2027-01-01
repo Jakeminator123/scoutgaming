@@ -16,8 +16,12 @@ const rad = (vag: Studiovag, eget: Partial<Pick<Sidrad, 'sok' | 'tredimension'>>
   vag, sok: [], tredimension: false, skydd: { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' }, ...eget,
 });
 
-/** Det som skiljer ett steg från de andra. Frågorna i steg 4 är valen i valen.ts. Steg 3 spelar klippen med dockan, och steg 5 tar bilden av scenen. */
+/**
+ * Det som skiljer ett steg från de andra. Steg 2 visar en docka och kontrollen av dess fil. Steg 3 spelar klippen med dockan.
+ * Frågorna i steg 4 är valen i valen.ts. Steg 5 tar bilden av scenen.
+ */
 const EGET: Partial<Record<Stegid, Partial<Pick<Sidrad, 'sok' | 'tredimension'>>>> = {
+  '2-docka': { sok: ['dealer', 'fil'], tredimension: true },
   '4-gra-studio': { sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
   '3-rorelser': { tredimension: true },
   '5-lagg-ut': { tredimension: true },

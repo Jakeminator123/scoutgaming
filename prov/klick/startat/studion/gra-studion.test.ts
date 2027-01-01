@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
 // person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -19,12 +19,13 @@ import { provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
+import { INPUTSTEGET } from './personerna.ts';
 import { provaScenerna } from './scenerna.ts';
+import { DOCKSTEGET, gronDocka, provaTaEmot } from './ta-emot.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
 const { igang, adress, scout, skicka, kakaFor, oppna, fonster, framme, pool } = await startaProvet({ port: PORTAR });
-const DOCKSTEGET = `${STUDION}/2-docka`;
 
 /** Fönstret med valen som det första fallet gjorde. Fallet efter fortsätter i det, för fliken minns valen, och stänger det. */
 let gjort: { fonstret: OppenSida; bakgrund: string; valda: Record<string, string>; bild: readonly number[] } | undefined;
@@ -201,20 +202,25 @@ test('en egen docka laddas upp genom webben och studion, går att hämta i delar
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
-  await sida.goto(`${adress}${DOCKSTEGET}`);
-  const innehall = Buffer.from('glTF en påhittad docka');
-  await sida.locator('input[type="file"]').setInputFiles({ name: 'pahittad.glb', mimeType: '', buffer: innehall });
-  const laddaUpp = sida.getByRole('button', { name: 'Ladda upp' });
+  await sida.goto(`${adress}${INPUTSTEGET}`);
+  await sida.getByRole('button', { name: 'Ta emot en docka' }).click();
+  const rutan = sida.getByRole('dialog');
+  await rutan.getByLabel('Namn').fill('Provdocka B');
+  const innehall = gronDocka();
+  await rutan.locator('input[type="file"]').setInputFiles({ name: 'pahittad.glb', mimeType: '', buffer: innehall });
+  await rutan.getByText('Filen klarade kontrollen.').waitFor();
+  const taEmot = rutan.getByRole('button', { name: 'Ta emot', exact: true });
   // Ja är förvalt, och ingen person finns att välja.
-  assert.ok(await laddaUpp.isDisabled());
-  await sida.getByRole('radio', { name: 'Nej', exact: true }).check();
-  const slutet = sida.waitForResponse((svaret) => svaret.url().endsWith('/klar'));
-  await laddaUpp.click();
-  const { fil } = (await (await slutet).json()) as { fil: { id: string; bytes: number } };
-  await sida.getByText('Filen är mottagen.').waitFor();
+  assert.ok(await taEmot.isDisabled());
+  await rutan.getByRole('radio', { name: 'Nej', exact: true }).check();
+  await taEmot.click();
+  // Servern har sagt ja till filen och till dockan, och filens id står i adressen.
+  await sida.waitForURL((nu) => nu.pathname === DOCKSTEGET);
+  const fil = new URL(sida.url()).searchParams.get('fil');
+  await sida.getByRole('heading', { name: 'Provdocka B' }).waitFor();
   assert.deepEqual(riktiga(fel), []);
 
-  const filen = `${adress}${STUDION}/api/fil/${fil.id}`;
+  const filen = `${adress}${STUDION}/api/fil/${fil}`;
   const cookie = await kakaFor(extra('developer'), scout.losenord);
   const del = await fetch(filen, { headers: { cookie, range: 'bytes=0-3' } });
   assert.deepEqual([del.status, del.headers.get('content-range'), await del.text()], [206, `bytes 0-3/${innehall.length}`, 'glTF']);
@@ -275,6 +281,15 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaScenerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaTaEmot(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 
