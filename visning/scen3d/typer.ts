@@ -186,8 +186,12 @@ export type Filmklipp = {
   readonly genomskinlighet: 'gron' | 'mask';
 };
 
-/** Rutorna i filmen, båda med. Ett led börjar i den bild där det förra slutade. */
-export type Filmled = { readonly klipp: Filmklipp; readonly forsta: number; readonly sista: number };
+/**
+ * Rutorna i filmen, båda med. Ett led börjar i den bild där det förra slutade. `tidigast` är när ledets första ruta ska synas, i ms
+ * från `spela` på skärmens klocka. Till dess står det förra ledets sista bild kvar. Är tiden inne tar ledet över, och är den förbi
+ * hoppas det över. Utan `tidigast` går leden i ett svep.
+ */
+export type Filmled = { readonly klipp: Filmklipp; readonly forsta: number; readonly sista: number; readonly tidigast?: number };
 
 export type Filmhuvud = {
   /** Det som ritas: ett videoelement eller ett canvas. */
@@ -207,8 +211,8 @@ export type Filmval = {
   readonly led: readonly Filmled[];
   /** Körs två gånger: huvudena turas om. */
   readonly huvud: () => Filmhuvud;
-  /** Korten i rutan. Samma objekt när inget har ändrats. */
-  kort(led: number, ruta: number): Bordsbild;
+  /** Korten i rutan. Samma objekt när inget har ändrats. `syns` är falskt när filmen inte kan visa rutan: då står den förra bilden kvar. */
+  kort(led: number, ruta: number, syns?: boolean): Bordsbild;
   /** Sista rutan i sista ledet har visats. */
   klar?(): void;
 };

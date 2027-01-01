@@ -11,7 +11,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
-| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
+| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
@@ -23,6 +23,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, och en dealer som får sin person: kontraktet med webbläsaren och de två rutterna. Se *Ta emot en docka* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
+| `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
@@ -433,7 +434,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `POST /api/filer/tillstand` | `innehall.skriva` | Prövar slag, typ, storlek och person. Svarar med en adress som gäller den filen i 15 minuter |
-| `PUT` till adressen | Signaturen i adressen | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
+| `PUT` till adressen | Signaturen i adressen, eller nyckeln i huvudena | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
 | `POST /api/filer/[tillstand]/klar`, med `{}` eller `Klarfraga` | `innehall.skriva` | Läser hela filen, räknar avtrycket och registrerar den. Först då är den klar. Samma fråga igen ger samma fil. Med ett bevis sparas också personens ja, i samma transaktion |
 | `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
 
@@ -459,7 +460,18 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 ### Lagret
 
-`lagret()` ger studions fillager, eller `null`: då svarar rutterna 503 (`lagring`). I dag godtas bara det på den egna datorn, på `http://localhost`. Molnets lager byts in i `lager.ts`, utan att skärmen ändras. Protokollet står överst i filen, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det.
+`lasLagerval` i `lagerval.ts` läser miljön, och `lagret()` i `lager.ts` ger fillagret, eller `null`. Skärmen och rutterna vet inte vilket lager som gäller.
+
+| Miljön | Lager |
+|---|---|
+| `FILLAGER` och `FILLAGER_NYCKEL` duger, och `STUDIO_PRIVAT_NYCKEL` är tom | Det lokala, på `http://localhost`. Protokollet står överst i `lager.ts`, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det |
+| `STUDIO_PRIVAT_NYCKEL` duger, `PUBLIK_ADRESS` är https, båda `FILLAGER`-namnen är tomma och inget av namnen under *Inställningar* som inte får finnas finns | Molnets privata lager |
+| Allt annat, också när båda är ifyllda | Inget: rutterna svarar 503 (`lagring`) |
+
+- **Nyckeln till molnets lager stannar på servern.** Webbläsaren får en egen nyckel för en enda fil, i `huvuden` i `Tillstandssvar`. En fil hämtas bara genom `GET /api/fil/[id]`, aldrig från leverantörens adress.
+- **Före den första nyckeln prövas lagret:** en fil på några byte sparas, läses och tas bort, en gång per process. Går det inte blir svaret `lagring`, och nästa försök prövar igen. Annars hade en förväxlad nyckel kunnat lägga en persons fil i det publika lagret.
+- **Säkerhetsregeln** släpper fram `UPPLADDNINGSADRESS` ur `@scout/grund-filer/format` i `connect-src`, på varje sida i `SIDOR` och bara med molnets lager. Rutter och okända adresser får den aldrig.
+- **Grinden är densamma i båda lägena.** Ett tillstånd nekas innan lagret tillfrågas.
 
 ## Klippvalen
 
@@ -512,13 +524,16 @@ Sex till är valfria och gäller bara steg 2, 3 och 4. De läses i `filer.ts`, o
 | `FILMFILER` | Bara steg 4: början på adressen till filmdealerns filmer och kortens spår, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan |
 | `DOCKSPAR` | Bara steg 3: namnen på rörelserna som har ett spår bredvid sin fil, med blanksteg emellan | *Justera* säger *Kommer* på varje klipp |
 
-Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:
+Fyra gäller filerna. De har inget förval. Ett trasigt värde ger inget lager, se *Lagret*:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILLAGER` | Fillagrets adress, bara `http://localhost:<port>/…` | Rutterna för filer svarar 503 |
+| `FILLAGER` | Det lokala fillagrets adress, bara `http://localhost:<port>/…` | Rutterna för filer svarar 503, om inte molnets lager är valt |
 | `FILLAGER_NYCKEL` | Nyckeln till det: 32 till 200 bokstäver, siffror, `_` och `-`. Startprogrammet gör en ny varje gång | Som ovan |
+| `STUDIO_PRIVAT_NYCKEL` | Nyckeln till det privata lagret i molnet. Bara i produktionen, aldrig tillsammans med de två ovan | Rutterna för filer svarar 503, om inte det lokala lagret är valt |
 | `PERSONFILER_OPPNA` | Grinden, se ovan | Varje fil med en verklig person nekas |
+
+**De här får inte finnas i studions miljö, inte ens tomma,** för leverantörens paket läser dem på egen hand: allt som börjar på `BLOB_`, `VERCEL_BLOB_` eller `NEXT_PUBLIC_VERCEL_BLOB_`, samt `DEBUG` och `NEXT_PUBLIC_DEBUG`. Finns ett av dem räknas molnets lager som saknat. Koppla därför aldrig lagret till projektet med leverantörens färdiga variabler.
 
 **Rummen ur lagret återstår.** Där har varje bild en egen adress, med filens id och avtryck, så en gemensam början räcker inte. Den leverans som lägger dörren `lasStudioval` i `innehall/scener` byter ut `RUMSBILDER` mot adresserna därifrån.
 
