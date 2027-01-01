@@ -30,7 +30,7 @@ import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 import {
-  provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaStangdGrind, provaTrycken, type Studion,
+  provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
 
 const { konton: KONTON } = ID;
@@ -1114,7 +1114,10 @@ const studion: Studion = {
 };
 
 test('bara Scouts utvecklare lämnar in en docka och knyter en dealer, och ett nej säger aldrig vad som finns', () => provaKontona(studion));
-test('en annan dealers fil, fel slag och fel person ger exakt samma svar som ett okänt id', () => provaFilerna(studion));
+test('en annan dealers fil, fel slag och fel person ger exakt samma svar som ett okänt id, också när två lämnar in samma fil på samma gång', async () => {
+  await provaFilerna(studion);
+  await provaSammaFil(studion);
+});
 test('dubbla tryck ger en dealer och ett jobb, och ett nytt jobb görs bara när det förra inte gick, inget svar kom fram eller en storlek är vald', () => provaTrycken(studion));
 test('med stängd grind nekas dockan med en person, bilderna, beviset och knytningen', () => provaStangdGrind(studion));
 test('beviset sparar filen och personens ja i samma steg, och utan det nekas filen', () => provaBeviset(studion));

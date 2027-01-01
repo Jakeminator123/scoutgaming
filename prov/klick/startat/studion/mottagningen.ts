@@ -2,6 +2,8 @@
 // databas, fillager och inloggningar. Inga egna prov. Personerna är påhittade, och bilderna är färgfält som görs här.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { mock } from 'node:test';
+import { setTimeout as vila } from 'node:timers/promises';
 import { crc32, deflateSync } from 'node:zlib';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
 import { begarRadering, type Slag } from '@scout/grund-filer';
@@ -174,6 +176,108 @@ export async function provaFilerna(s: Studion): Promise<void> {
   // Den neutrala filen går. Annars hade nejen ovan kunnat bero på något annat.
   const ny = fragan(neutral);
   await jobbet(s, await taEmot(s, 'scout', ny), ny.id);
+}
+
+/** Anslutningarna som står i kö på ett lås. Filens lås är klass 9, och den som har ett och väntar på raden är den första av två. */
+const IKO = 'SELECT DISTINCT l.pid FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE NOT l.granted AND a.datname = current_database()';
+const FORST = `SELECT DISTINCT l.pid FROM pg_locks l WHERE l.locktype = 'advisory' AND l.classid = 9 AND l.granted AND l.pid IN (${IKO})`;
+
+/**
+ * Håller filens rad medan trycken görs, tills så många står i kö. Då har vart och ett läst det som det läser utan att vänta, och
+ * de möts alltid på samma ställe. Trycken ges tillbaka i en lista: en sådan väntar ingen in medan raden hålls.
+ */
+async function medRaden<T>(s: Studion, fil: string, las: 'SHARE' | 'UPDATE', under: (iKo: (antal: number) => Promise<void>) => Promise<T>): Promise<T> {
+  const haller = await s.admin.connect();
+  try {
+    await haller.query('BEGIN');
+    await haller.query(`SELECT FROM studio.assets WHERE id = $1 FOR ${las}`, [fil]);
+    return await under(async (antal) => {
+      for (const slut = Date.now() + 2_500; ; await vila(10)) {
+        const { length } = (await s.admin.query(IKO)).rows;
+        if (length === antal) return;
+        assert.ok(Date.now() < slut, `${length} i kö, inte ${antal}`);
+      }
+    });
+  } finally {
+    await haller.query('ROLLBACK');
+    haller.release();
+  }
+}
+
+/** Samma fil till två dealrar på samma gång: bara den ena tas emot, hur trycken än möts. Filens lås stänger aldrig in någon annan. */
+export async function provaSammaFil(s: Studion): Promise<void> {
+  const person = await s.nyPerson();
+  const okant = await s.heltSvar(await taEmot(s, 'scout', fragan(randomUUID())));
+  const filens = async (fil: string): Promise<unknown[]> => (await s.admin.query(
+    "SELECT target_key AS mal FROM studio.jobs WHERE kind = 'ta-emot-docka' AND split_part(target_key, '/', 4) = $1", [fil])).rows;
+  const inne = async (...alla: { id: string }[]): Promise<unknown[]> =>
+    (await s.admin.query('SELECT id FROM studio.dealers WHERE id = ANY ($1::uuid[])', [alla.map(({ id }) => id)])).rows;
+  /** Trycken är gjorda, och alla väntar på raden eller på varandra. */
+  const samtidigt = async (fil: string, tryck: readonly object[], under = async (_pa: readonly Promise<Response>[]): Promise<void> => {}): Promise<Response[]> => {
+    const [pa] = await medRaden(s, fil, 'UPDATE', async (iKo) => {
+      const gjorda = tryck.map((en) => taEmot(s, 'scout', en));
+      await iKo(tryck.length);
+      await under(gjorda);
+      return [gjorda];
+    });
+    return Promise.all(pa!);
+  };
+  const baraEn = async (fil: string, tryck: readonly { id: string }[], svaren: readonly Response[]): Promise<void> => {
+    const vann = tryck[svaren.findIndex(({ status }) => status === 200)]!;
+    assert.deepEqual(await filens(fil), [{ mal: `dealer/${vann.id}/fil/${fil}` }]);
+    assert.deepEqual(await inne(...tryck), [{ id: vann.id }]);
+  };
+  const tva = (fil: string, vems: string | null = null) => [fragan(fil, { person: vems }), fragan(fil, { person: vems })] as const;
+
+  await s.medOppenGrind(async () => {
+    for (const vems of [null, person.id]) {
+      const fil = await s.registrera('dockor', vems);
+      const tryck = tva(fil, vems);
+      const svaren = await samtidigt(fil, tryck);
+      assert.deepEqual(svaren.map(({ status }) => status).sort(), [200, 404], 'bara det ena tas emot');
+      assert.deepEqual(await s.heltSvar(svaren.find(({ status }) => status === 404)!.clone()), okant);
+      await baraEn(fil, tryck, svaren);
+    }
+  });
+
+  // Samma dealer och samma fil: ett jobb och samma svar. En annan fil går igenom medan de väntar.
+  const [fil, annan] = [await s.registrera('dockor', null), await s.registrera('dockor', null)];
+  const ny = fragan(fil);
+  const lika = await samtidigt(fil, [ny, ny], async () => {
+    const bredvid = fragan(annan);
+    await jobbet(s, await taEmot(s, 'scout', bredvid), bredvid.id);
+    assert.deepEqual(await filens(fil), [], 'de två väntar än');
+  });
+  const [forsta, andra] = [await jobbet(s, lika[0]!, ny.id), await jobbet(s, lika[1]!, ny.id)];
+  assert.equal(andra, forsta);
+  await baraEn(fil, [ny], lika);
+
+  // Den första avbryts medan den har filens lås. Då går den andra igenom.
+  const avbruten = await s.registrera('dockor', null);
+  const tryck = tva(avbruten);
+  // Felet loggas med databasens kod. Här är det med flit.
+  const loggen = mock.method(console, 'error', () => {});
+  const svaren = await samtidigt(avbruten, tryck, async (pa) => {
+    const { rows } = await s.admin.query<{ pid: number }>(FORST);
+    assert.equal(rows.length, 1);
+    await s.studions.query('SELECT pg_cancel_backend($1)', [rows[0]!.pid]);
+    assert.ok((await Promise.race(pa)).status >= 500);
+  });
+  loggen.mock.restore();
+  assert.equal(svaren.filter(({ status }) => status === 200).length, 1);
+  await baraEn(avbruten, tryck, svaren);
+
+  // Knytningen av dealern som har filen tar filens lås och sedan raden. Togs de här i en annan ordning hade de två stängt in varandra.
+  const { id, kalla } = await nyDealer(s, 'docka');
+  const [[knuten, nekad]] = await s.medOppenGrind(() => medRaden(s, kalla, 'SHARE', async (iKo) => {
+    const knytning = knyt(s, 'scout', id, { person: person.id });
+    await iKo(1);
+    const pa = [knytning, taEmot(s, 'scout', fragan(kalla))] as const;
+    await iKo(2);
+    return [pa];
+  }));
+  assert.deepEqual(await s.svarade(await knuten), [200, { dealer: { id } }]);
+  assert.deepEqual(await s.heltSvar(await nekad), okant);
 }
 
 /** Dubbla tryck och omförsök ger en dealer och ett jobb. Ett nytt jobb görs bara när det förra inte gick, eller när en storlek är vald. */

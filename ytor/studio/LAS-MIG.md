@@ -108,6 +108,8 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Filen prövas i fliken** så snart den är vald, med `provaDockfil` ur [dockor](../../innehall/dockor/LAS-MIG.md). Koden hämtas först då. En fil som inte går att använda får sin mening, och ingen knapp att skicka den med. Andra brister syns men stoppar inte. Jobbet `ta-emot-docka` prövar filen igen, och dess svar är det som gäller.
 - ***Ja* är förvalt** på frågan om en verklig person syns. Är ingen person klar, eller är grinden stängd, säger rutan varför det inte går. Med *Ja* går det att lägga till högst tre bilder av personen.
 - **Ordningen:** dockans fil, bilderna och sist `POST /api/dockor`. Två tryck ger en fråga, och ett omförsök behåller dealerns id och filerna som redan är uppe.
+- **En fil tas emot till en dealer.** Två frågor om samma fil men var sin dealer står i kö på filens lås, och den andra får `saknas`. Det som avgör vems filen är läses först under låset, i `app/api/dockor/filer.ts`.
+- **Låsen tas i ordningen** person, dealer, dockans fil (`taFillas`), filernas rader och konto. Varför filens lås går före raden står i [personer](../../innehall/personer/LAS-MIG.md#låsen).
 - **Efter serverns ja** laddas `/2-docka?dealer=<id>&fil=<id>` som en hel sida, för steg 2 har en egen säkerhetsregel. Adressen bär bara id:n.
 - **En ny brist** är en kod i `Dockbrist` och en mening i `texter/dockbesked.ts`. Typkontrollen fäller den som saknas.
 

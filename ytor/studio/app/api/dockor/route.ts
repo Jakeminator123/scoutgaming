@@ -31,17 +31,14 @@ export const POST = skyddad(
   async ({ tx, aktor, indata: { id, namn, fil: filId, person: personId, bilder, handprofil }, nu, begaran }) => {
     // Grinden före allt som läser: nejet är detsamma vare sig personen finns eller inte.
     kravGrind(personId);
-    // Låsen tas i ordningen person, dealer, filer och konto.
+    // Låsen tas i ordningen person, dealer, dockans fil, filernas rader och konto.
     const person = personId === null ? null : await kravPerson(tx, { personId, andamal: 'bygga', nu });
     const { utfall } = await skapaDealer(tx, { id, namn, slag: 'docka', person: null, agare: 'scout' });
     await taDealerlas(tx, id, 'ensamt');
-    const dockor = await lasDockor(tx);
     // En docka som redan finns byter aldrig svar på frågan om en person syns. Det gör bara rutten som knyter.
-    if (utfall === 'fanns' && dockor.find((docka) => docka.id === id)?.medPerson !== (personId !== null)) throw new KontoFel('inaktuell');
+    if (utfall === 'fanns' && (await lasDockor(tx)).find((docka) => docka.id === id)?.medPerson !== (personId !== null)) throw new KontoFel('inaktuell');
     if (personId !== null) await knytPerson(tx, { dealerIds: [id], personId, nu }, sattDealerperson);
-    const { sha256: avtryck } = await kravDockfiler(tx, {
-      dealerId: id, filId, personId, bilder, andraDealrar: dockor.map((docka) => docka.id).filter((annan) => annan !== id),
-    });
+    const { sha256: avtryck } = await kravDockfiler(tx, { dealerId: id, filId, personId, bilder });
     await lasOmAktor(tx, aktor);
 
     const gemensamt = { bestallning: null, person, efter: null, skapadAv: aktor.kontoId, nu };
