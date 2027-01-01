@@ -113,7 +113,7 @@ En människa ser rörelseprovet, sätter en bock för ansiktet, en för ögonen 
 
 ## Prova egen docka
 
-`provaEgenDocka(fil)` är för studions steg 4, där filen aldrig lämnar fliken. Den kör `provaDockfil` och följer svaret, så att samma fil inte får ja där och nej i steg 2. Den kastar aldrig.
+`provaEgenDocka(fil)` är för studions steg 4, där filen aldrig lämnar fliken. Den kör `provaDockfil` och följer svaret, så att samma fil inte får ja där och nej i steg 2. Den kastar aldrig. Steg 4 provar också ett eget bord med den, och använder då bara `oppnas-inte`.
 
 | `provaDockfil` svarar | Besked |
 |---|---|
