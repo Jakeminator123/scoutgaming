@@ -273,8 +273,8 @@ test('filen går in i en databas med rader, och ändrar ingen av dem utom tre to
   const { mal } = await planera(migrator);
   const filer = await lasSchemafiler();
   const kor = (dessa: typeof filer) => installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Filerna till och med 068 sparas var för sig. Rättigheterna i dag nämner tagningarna och det som kom efter, och läggs när alla är inne.
-  await assert.rejects(kor(filer.filter(({ version }) => version < 69)), /Rättigheterna föll \(42P01\): relation "studio\.film_take/);
+  // Alla filer utom 069, och 070 som bygger på den, sparas var för sig. Rättigheterna i dag nämner tagningarna och läggs när alla är inne.
+  await assert.rejects(kor(filer.filter(({ version }) => ![69, 70].includes(version))), /Rättigheterna föll \(42P01\): relation "studio\.film_take/);
   await laggInFixtur(pool);
   await laggInPersoner(pool, { tagningar: false });
   const fore = await bild(pool);
@@ -284,8 +284,8 @@ test('filen går in i en databas med rader, och ändrar ingen av dem utom tre to
   const klippen = await las(pool, 'SELECT id, take_id, cut_version, cut_position FROM studio.film_clips ORDER BY id');
   assert.ok(klippen.length >= 4);
   for (const { id, ...pekaren } of klippen) assert.deepEqual(pekaren, UTAN_PEKARE, String(id));
-  const nya = filer.filter(({ version }) => version >= 69).map(({ version }) => [`ops.schema_migrations ${version}`, 'ny']);
   assert.deepEqual(skillnad(fore, await bild(pool)), {
-    ...Object.fromEntries(nya), ...Object.fromEntries(klippen.map(({ id }) => [`studio.film_clips ${String(id)}`, 'cut_position cut_version take_id'])),
+    'ops.schema_migrations 69': 'ny', 'ops.schema_migrations 70': 'ny',
+    ...Object.fromEntries(klippen.map(({ id }) => [`studio.film_clips ${String(id)}`, 'cut_position cut_version take_id'])),
   });
 });
