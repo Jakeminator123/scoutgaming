@@ -261,7 +261,7 @@ export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolags
  * utkastet som senast lades ut, och `namn`, ett nytt namn som väntar på att scenen läggs ut.
  */
 export type Utkastrad = { readonly id: string; readonly namn: string; readonly draft: Readonly<Record<string, unknown>>; readonly revision: number };
-export type Postrad = Utkastrad & Pick<Scenpost, 'undanlagd' | 'last'> & { readonly tilldelad: boolean };
+export type Postrad = Utkastrad & Pick<Scenpost, 'undanlagd' | 'sparad' | 'last'> & { readonly tilldelad: boolean };
 
 /** Ett utkast med fel form är inget utkast: steg 4 kan inte öppna det. */
 const somUtkast = (v: unknown): Scenutkast | null => (provaUtkast(v).length === 0 ? (v as Scenutkast) : null);
@@ -276,8 +276,8 @@ export function sparadUr({ id, namn, draft, revision }: Utkastrad): Sparadscen {
 
 /** Ett namn som väntar är en ändring. En scen som låstes utanför studion har inget utkast som skiljer sig, tills någon sparar ett. */
 export function scenpostUr(rad: Postrad): Scenpost {
-  const { undanlagd, last, tilldelad, draft } = rad;
-  const sparad = sparadUr(rad);
-  const ororda = sparad.namn === rad.namn && (sparad.utkast === null || sammaUtkast(sparad.utkast, somUtkast(draft.utlagt)));
-  return { ...sparad, lage: last === null || !tilldelad ? 'utkast' : ororda ? 'utlagd' : 'andrad', undanlagd, last };
+  const { undanlagd, sparad, last, tilldelad, draft } = rad;
+  const scen = sparadUr(rad);
+  const ororda = scen.namn === rad.namn && (scen.utkast === null || sammaUtkast(scen.utkast, somUtkast(draft.utlagt)));
+  return { ...scen, lage: last === null || !tilldelad ? 'utkast' : ororda ? 'utlagd' : 'andrad', undanlagd, sparad, last };
 }

@@ -29,7 +29,9 @@ const utbud = medRum(true);
 const utanRum = medRum(false);
 const UTKAST = { dealer: 'docka', bakgrund: 'venedig', bord: 'vinrod', sko: 'klar', slask: 'klar' };
 const LAST = { slag: 'docka', dealer: null, bord: BORDEN[1]!.namn, bakgrund: 'Venedig' } as const;
-const POST: Scenpost = { id: SCEN, namn: 'Provscen', utkast: UTKAST, revision: 3, lage: 'utkast', undanlagd: false, last: null };
+const POST: Scenpost = {
+  id: SCEN, namn: 'Provscen', utkast: UTKAST, revision: 3, lage: 'utkast', undanlagd: false, sparad: new Date('2027-01-01T12:00:00Z'), last: null,
+};
 const kort = (andrat: Partial<Scenpost>, ur = utbud) => scenkort({ ...POST, ...andrat }, ur);
 
 test('ett helt utkast har postens läge, och bara en scen som ett bolag har frågar före Lägg undan', () => {
