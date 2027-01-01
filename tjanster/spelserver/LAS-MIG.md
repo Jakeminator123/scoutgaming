@@ -101,7 +101,7 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 - **Bolaget läses ur bordets rad,** aldrig ur adressen, frågan eller ett huvud. Medlemskapet och bolagets läge läses om vid varje anrop, innan någon sko läses. Ett pausat eller borttaget spel går att läsa.
 - **Nejet säger inget om vad som finns.** Ett annat bolags bord, ett okänt bord, en sko från ett annat bord, en avstängd medlem och ett avstängt bolag ger samma 404 `saknas`.
 - En trasig fråga stannar i ingressen med 421. Ett fel i läsningen är 503 `bordet_otillgangligt`.
-- **Ett skobevis läses åt gången** i hela processen, för chefen och bolagen tillsammans, och åtta får vänta. Läsningen bär alla bords kedja, och utan kön kunde ett bolag göra spelet långsamt för de andra. Är kön full är svaret 503 `bordet_otillgangligt`: fråga igen senare, och fråga efter en sko i taget.
+- **Ett skobevis läses åt gången** i hela processen, för chefen och bolagen tillsammans, och åtta får vänta. Läsningen av en vald sko bär alla bords rader under skons tid, högst 10 000, och utan kön kunde ett bolag göra spelet långsamt för de andra. Är kön full är svaret 503 `bordet_otillgangligt`: fråga igen senare, och fråga efter en sko i taget.
 - Bolagets väg kräver att rollen `spelserver` får läsa `identity.operator_memberships`, se [rollerna](../../grund/databas/LAS-MIG.md). Saknas rätten svarar bara den vägen 503.
 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
