@@ -3,9 +3,10 @@ import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
-  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenunderlag, Scenval,
+  Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenrorelse, Scenunderlag,
+  Scenval, Spelscen,
 } from './format.ts';
-import { provaBordsscen } from './kontroll.ts';
+import { provaBordsscen, provaSpelscen } from './kontroll.ts';
 
 type Fil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
 
@@ -39,6 +40,15 @@ export type Scenrad = {
   readonly slask: Tillbehor | null;
   readonly stol: Tillbehor | null;
   readonly filer: { readonly [del in 'dealer_desktop' | 'background' | 'background_mobile' | 'still']?: Fil } | null;
+};
+
+/** En rad i schemat. `fil` är null när rörelsen inte är bakad för dockan eller filen är borta. */
+type Rorelserad = Omit<Scenrorelse, 'fil'> & { readonly fil: Fil | null };
+
+/** Scenen som spelaren ritar den. Bakgrunden, bordet och deras filer kan vara bolagets val. `rorelser` är null utan docka. */
+export type Spelrad = Omit<Scenrad, 'filer'> & {
+  readonly filer: (NonNullable<Scenrad['filer']> & { readonly [del in 'dealer_mobile' | 'table']?: Fil }) | null;
+  readonly rorelser: readonly Rorelserad[] | null;
 };
 
 /** En scen i en lista. */
@@ -130,6 +140,37 @@ function utkastUr(rad: Scenrad, adress: Filadress) {
 export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
   const scen: unknown = utkastUr(rad, adress);
   return provaBordsscen(scen).length === 0 ? (scen as Bordsscen) : null;
+}
+
+/**
+ * Raderna som går att spela, i samma ordning. En rad utan fil, eller vars fil inte når spelaren, lämnas ute. Ankarets version är
+ * räknad ur rörelsens innehåll och stannar här: ut går ett litet nummer, lika för samma namn och version.
+ */
+function rorelserUr(rader: readonly Rorelserad[], adress: Filadress): readonly Scenrorelse[] {
+  const nummer = new Map<string, string>();
+  const ankaret = ({ namn, version }: Rorelserad['fran']): Scenrorelse['fran'] => {
+    const nyckel = JSON.stringify([namn, version]);
+    const nr = nummer.get(nyckel) ?? String(nummer.size + 1);
+    nummer.set(nyckel, nr);
+    return { namn, version: nr };
+  };
+  return rader.flatMap((rad): Scenrorelse[] => {
+    const fil = rad.fil && adress(rad.fil);
+    return fil === null ? [] : [{ ...rad, fran: ankaret(rad.fran), till: ankaret(rad.till), fil }];
+  });
+}
+
+/** Scenen med filerna och rörelserna, eller null när scenen inte går att visa. */
+export function spelscenUr(rad: Spelrad, adress: Filadress): Spelscen | null {
+  const scen = scenUr(rad, adress);
+  if (!scen) return null;
+  const { table, dealer_mobile } = rad.filer ?? {};
+  const spelscen: Spelscen = {
+    ...scen,
+    filer: { bord: table ? adress(table) : null, dockaTelefon: dealer_mobile ? adress(dealer_mobile) : null },
+    rorelser: rorelserUr(rad.rorelser ?? [], adress),
+  };
+  return provaSpelscen(spelscen).length === 0 ? spelscen : null;
 }
 
 /** Bara det publika lagret når spelaren. Värden spelar ingen roll här: adressen prövas, den visas aldrig. */

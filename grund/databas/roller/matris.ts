@@ -142,7 +142,7 @@ export const MATRIS: Matris = {
     dealerworker: { SELECT: true },
   },
   'studio.motion_versions': {
-    webb: { SELECT: ['motion_id', 'version', 'rights'] },
+    webb: { SELECT: ['motion_id', 'version', 'rights', 'start_anchor', 'start_anchor_version', 'end_anchor', 'end_anchor_version', 'frames'] },
     studio: { SELECT: true, INSERT: true, UPDATE: ['rights', 'remarks'] },
     dealerworker: { SELECT: true },
   },
