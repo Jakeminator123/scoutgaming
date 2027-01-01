@@ -13,7 +13,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
-| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och rutten. Se *Ladda upp en tagning* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de sex rutterna. Se *Spara scenen* och *Steg 5, Lägg ut* |
 | `lagg-ut/` | Det som Lägg ut gör på servern, i ruttens transaktion. Se *Steg 5, Lägg ut* |
@@ -184,11 +184,13 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Ladda upp en tagning
 
-`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och bilder ur den med snitten märkta. Länken dit står överst i steg 3. Här går det inte att flytta ett snitt, kapa eller radera.
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och en remsa med bilder ur den. På remsan står ett streck där filmen delas, och strecken går att flytta. Under *Mer* raderas tagningen. Länken till sidan står överst i steg 3. Att kapa filmen till klipp kommer senare.
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
+| `PUT /api/tagningar/[id]/snitt`, med `Snittfraga` | `innehall.skriva` | Sparar strecken som en ny version, eller lägger ut dem ur följden när tagningen saknar snitt. Samma fråga igen ger samma svar. Hann någon före blir det 409 `inaktuell` |
+| `POST /api/tagningar/[id]/radera`, med `{ dealer }` | `innehall.skriva` | Tar bort tagningen. 409 `anvands` bär klippen som är gjorda ur den. Samma fråga igen ger samma svar |
 
 | Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
 |---|---|
@@ -196,12 +198,38 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
 | `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
 | `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
-| `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
+| `oppnad.tsx` | Tagningen: uppgifterna, filmen, remsan, hur filmen är delad och *Mer* |
+| `snitt.tsx` | Remsan med strecken: välj, flytta, spara och ångra. Utan snitt: följden och *Lägg ut strecken*. Remsan rullar i sin egen ram, också med piltangenterna |
+| `rutorna.ts` | Bilden för en ruta och hoppet vid ett streck, utan React |
+| `skarv.tsx` | *Spela skarven*: en sekund före strecket och en efter, med två filmer i varandra |
+| `radera.tsx` | *Mer* med *Radera tagningen*, frågan, och klippen som hindrar den |
+| `strecksvar.ts` | De två frågorna till servern och vad ett nej betyder, utan React |
+| `fokus.tsx` | Fokus efter ett sidbyte, och raden om att tagningen är raderad |
 
 - **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
 - **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
 - **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
 - **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
+
+### Flytta strecken
+
+- **Filmen ändras aldrig.** Det som sparas är en ny lista med tider, och den gamla finns kvar. Reglerna för hur långt ett streck får gå står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md#så-flyttas-ett-streck).
+- **Räkna alltid med `strecken()` ur de sparade kanterna,** aldrig ur det som står på skärmen. Annars växer en avrundning för varje steg. Flytten är osparad tills *Spara strecken*, och raden ovanför knappen säger det. Lämnas sidan innan dess frågar webbläsaren först.
+- **Strecket flyttas en ruta eller en sekund i taget.** Ett steg som är längre än strecket får gå stannar vid gränsen.
+- **Följden går inte att ändra när strecken är utlagda,** och det står vid knappen. Blev den fel raderas tagningen och filmen laddas upp igen.
+- **Hoppet säger hur olika rutan före och rutan efter strecket är.** Grönt betyder att bilderna är lika, inte att strecket står rätt: det avgör ögat, med *Spela skarven*. Det första och det sista strecket har inget hopp, för där börjar och slutar filmen.
+- **De två bilderna i ett hopp har alltid samma källa.** Är båda sparade som stillbilder används de, annars läses båda ur filmen. Blandas de mäter talet komprimeringen.
+- **Går en ruta inte att läsa säkert står det *Inte mätt*,** aldrig ett gissat tal. Webbläsaren säger vid vilken tid bilden hör hemma, och `rutorna.ts` prövar det mot filmens första, sista och mittersta ruta. En film med ojämn takt, eller ett rutantal som är fel med en, blir därför *Inte mätt*. Strecken går att flytta ändå.
+- **Kommer filmen inte fram är det ett tillfälligt fel.** Hämtningen görs om en gång av sig själv, och sedan vid nästa flytt eller nästa tryck på *Spela skarven*. Ett nytt tryck avbryter det förra men aldrig mätningen av filmen. Bara en film som är framme och ändå inte går att mäta får sitt nej för gott.
+- **Remsan visar jämnt fördelade bilder,** och rutorna intill ett streck på själva strecket. Det valda strecket rullas fram av sig självt, och bara remsan rullar.
+- **Knappar som inte går att använda just nu har `aria-disabled`,** inte `disabled`. Annars tappar knappen fokus mitt i en rad tryck.
+
+### Radera en tagning
+
+- **Filmen, dockans film, bilderna ur den och strecken försvinner,** och det går inte att ångra.
+- **Den går inte att radera så länge ett klipp är gjort ur den,** också ett som är tillbakadraget. Då finns inget ja att trycka på, och rutan säger vilka klipp det är. Kom klippet till efter att sidan ritades säger servern nej, och rutan byts mot samma lista.
+- **Ett tappat svar frågas om en gång.** Tappas det också säger sidan att ingen vet, och ett nytt tryck är ofarligt.
+- **Klickprovet läser** `data-remsan`, `data-ruta`, `data-snitt`, `data-hopp` (`gront`, `gult` eller `rott`) och `data-skarv`.
 
 ## Steg 4, Grå studio
 
