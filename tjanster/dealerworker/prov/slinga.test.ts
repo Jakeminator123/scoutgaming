@@ -305,8 +305,9 @@ test('vilan och väntan efter fel dubblas till sitt tak, och slingan hämtar job
   trasig = false;
   const fel = v.rader.filter(({ handelse }) => handelse === 'ko_fel');
   assert.deepEqual(fel.map(({ kod, antal }) => [kod, antal]), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((antal) => ['otillganglig', antal]));
-  // Den undre gränsen mäts med en millisekunds marginal för klockan. En lastad dator väntar längre.
-  const avstand = (fran: number): number => (tider[fran + 1] ?? 0) - (tider[fran] ?? 0) + 1;
+  // Den undre gränsen mäts med fem millisekunders marginal: en väntan på 100 mättes till 98,7 i CI, för klockan som väcker
+  // och klockan som mäter går inte i takt. Dubblingen syns ändå: stegen är 50, 100 och 200. En lastad dator väntar längre.
+  const avstand = (fran: number): number => (tider[fran + 1] ?? 0) - (tider[fran] ?? 0) + 5;
   assert.ok(avstand(0) >= 50 && avstand(1) >= 100 && avstand(2) >= 200 && avstand(3) >= 200, tider.join(' '));
   assert.ok(avstand(8) < 12_000, 'utan tak hade den nionde väntan varit 12,8 sekunder');
 
