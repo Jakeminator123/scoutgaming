@@ -107,7 +107,7 @@ test('brister i flera delar kommer med samtidigt, och annat än en post kastar i
 
 const KORTET: Scenrorelse = {
   handling: 'ge-kort', mal: { plats: 2, hand: 1, kort: 3 }, kravs: true, fran: { namn: 'A2.3', version: '1' }, till: { namn: 'A2M', version: '2' },
-  rutor: 31, val: 'variant', hurOfta: 'ofta', slutord: 'tappa-kort', stamning: 'glad', styrs: false, fil: '/filer/kort-3.bakad',
+  rutor: 31, val: 'variant', hurOfta: 'ofta', slutord: '1', stamning: 'glad', styrs: false, fil: '/filer/kort-3.bakad',
 };
 const SPELSCEN: Spelscen = { ...SCEN, filer: { bord: '/filer/bord-1.glb', dockaTelefon: null }, rorelser: [KORTET] };
 
@@ -126,6 +126,9 @@ test('scenen till bordet är scenen med filer och rörelser, och ett okänt fäl
     [med({ fil: null }), ['Rörelse 2: filen saknar en adress som går att använda.']],
     // Rörelsens egen version av ankaret räknas ur innehållet och får inte nå spelaren.
     [med({ till: { namn: 'A2M', version: 'a1b2c3' } }), ['Rörelse 2, slutet: versionen ska vara ett nummer från 1 till 9999.']],
+    // Det som utvecklaren skriver fritt får inte heller nå spelaren.
+    [med({ slutord: 'tappa-kort' }), ['Rörelse 2: slutordet ska vara ett nummer från 1 till 9999.']],
+    [med({ stamning: 'som Provperson A' }), ['Rörelse 2: stämningen ska vara en av spelets stämningar.']],
     [med({ till: { version: '1' } }), ['Rörelse 2, slutet: namnet saknas.']],
     [med({ mal: { plats: 8 } }), ['Rörelse 2, målet: platsen ska vara ett heltal från 1 till 7.']],
     [med({ val: 'bortvald' }), ['Rörelse 2: valet ska vara forval eller variant.']],

@@ -18,8 +18,9 @@ import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
+import { frysDealernsSchema } from '@scout/innehall-rorelsescheman/lagring';
 import type { Bakgrundsval, Bolagsval, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
-import { FILMBRIST, provaUtkast, scenbrister } from './kontroll.ts';
+import { FILMBRIST, kortbrister, provaUtkast, scenbrister, tommaKort } from './kontroll.ts';
 import { fastId, sparaVal, STANDARDDEALERN, valbrister } from './rader.ts';
 import { type Sparning, taStillbilden } from './stillbild.ts';
 import {
@@ -701,21 +702,31 @@ export async function sattScenlage(tx: Tx, { sceneId, undanlagd }: { sceneId: st
 
 // Lägg ut, som rollen studio --------------------------------------------------------------------------------------------
 
-/** Standarddealerns rörelser: den senaste standardlistan ur startinnehållet. */
+/** Dealerns egna val läggs över standardlistan. Både den och Standarddealern kommer ur startinnehållet. */
 const STANDARDLISTAN = fastId('schema', 'standard-1');
+
+/**
+ * Dockans dealer och den senaste standardlistan, som `lasDealernsRorelser` tar dem. *Lägg ut* lägger valen över samma lista. Null
+ * när ingen lista är inlagd.
+ */
+export async function lasDockansLista(db: Las): Promise<{ dealerId: string; lista: { id: string; version: number } } | null> {
+  const { rows: [rad] } = await db.query<{ version: number | null }>('SELECT max(version) AS version FROM studio.motion_schedules WHERE id = $1', [STANDARDLISTAN]);
+  return rad && rad.version !== null ? { dealerId: STANDARDDEALERN, lista: { id: STANDARDLISTAN, version: rad.version } } : null;
+}
 
 /**
  * `scen` är det sparade. Vid `krock` är det någon annans, och inget är skrivet. Vid `brister` säger listan i ord vad som hindrar att
  * scenen läggs ut, och anroparen rullar tillbaka. `oforandrad` är den senaste versionen, när innehållet är detsamma. `dealerId` är
  * null för en stillbild, och `underlag` är det som `provaScen` tar. Utan `harBordsfil` ser spelaren ett platt bord utan dealer.
- * `nyttNamn` är sant när ett namn som väntade nu blev scenens, också när versionen är densamma.
+ * `nyttNamn` är sant när ett namn som väntade nu blev scenens, också när versionen är densamma. `anmarkningar` säger i ord vad som
+ * saknas utan att stoppa: frivilliga kort där inget klipp är valt.
  */
 export type Versionssvar =
   | { readonly utfall: 'krock'; readonly scen: Sparadscen }
   | { readonly utfall: 'brister'; readonly scen: Sparadscen; readonly brister: readonly string[] }
   | {
     readonly utfall: 'ny' | 'oforandrad'; readonly scen: Sparadscen; readonly version: number; readonly dealerId: string | null;
-    readonly underlag: Scenunderlag; readonly harBordsfil: boolean; readonly nyttNamn: boolean;
+    readonly underlag: Scenunderlag; readonly harBordsfil: boolean; readonly nyttNamn: boolean; readonly anmarkningar: readonly string[];
   };
 
 /** Går dealern att lägga ut nu? Kräver dealerns lås. En stillbild har ingen dealer. */
@@ -730,36 +741,46 @@ async function dealerbrister(tx: Tx, dealerId: string | null, personer: readonly
   return dealer.status === 'ready' ? [] : ['Dealern är inte godkänd än.'];
 }
 
-/** Standarddealerns senast godkända version, dess högsta bakning och den senaste standardlistan. Annars det som saknas, i ord. */
-async function senasteDockan(tx: Tx): Promise<Docka | string> {
-  const [docka] = await fraga<{ version: number; riggversion: string; bakning: number | null; lista: number | null }>(
+/** `docka` är null när utkastet inte har någon, och när en brist hindrar den. */
+type Dockprov = { readonly docka: Docka | null; readonly brister: readonly string[]; readonly anmarkningar: readonly string[] };
+const utanDocka = (...brister: readonly string[]): Dockprov => ({ docka: null, brister, anmarkningar: [] });
+
+/**
+ * Standarddealerns senast godkända version, dess högsta bakning och schemat med dealerns egna val över den senaste standardlistan.
+ * Annars det som hindrar, i ord. Har dealern nya val skrivs deras schema här. Kräver dealerns lås ensamt.
+ */
+async function senasteDockan(tx: Tx): Promise<Dockprov> {
+  const [docka] = await fraga<{ version: number; riggversion: string; bakning: number | null }>(
     tx,
     `SELECT v.version, r.name AS riggversion,
-      (SELECT max(k.bake_version) FROM studio.motion_bakes k WHERE k.dealer_id = v.dealer_id AND k.dealer_version = v.version) AS bakning,
-      (SELECT max(m.version) FROM studio.motion_schedules m WHERE m.id = $2) AS lista
+      (SELECT max(k.bake_version) FROM studio.motion_bakes k WHERE k.dealer_id = v.dealer_id AND k.dealer_version = v.version) AS bakning
     FROM studio.dealer_versions v JOIN studio.rigs r ON r.id = v.rig_id
     WHERE v.dealer_id = $1 AND v.review = 'approved' ORDER BY v.version DESC LIMIT 1`,
-    [STANDARDDEALERN, STANDARDLISTAN],
+    [STANDARDDEALERN],
   );
-  if (!docka) return 'Dockan är inte godkänd.';
-  const { version, riggversion, bakning, lista } = docka;
-  if (bakning === null || lista === null) return 'Dockan har inga rörelser.';
-  return { dealer: { id: STANDARDDEALERN, version, bakning }, schema: { id: STANDARDLISTAN, version: lista }, riggversion };
+  if (!docka) return utanDocka('Dockan är inte godkänd.');
+  const { version, riggversion, bakning } = docka;
+  const lista = await lasDockansLista(tx);
+  if (bakning === null || !lista) return utanDocka('Dockan har inga rörelser.');
+  const valen = await frysDealernsSchema(tx, lista);
+  if (valen.utfall === 'brister') return utanDocka(...kortbrister(valen.brister));
+  return {
+    docka: { dealer: { id: STANDARDDEALERN, version, bakning }, schema: valen.schema, riggversion }, brister: [], anmarkningar: tommaKort(valen.tomma),
+  };
 }
 
 type Senaste = { version: number; dealerId: string | null; stillbild: string | null };
 
-/** Det som hindrar att det sparade läggs ut, allt på en gång, och dockan när utkastet har en. Skriver inget. */
+/** Det som hindrar att det sparade läggs ut, allt på en gång, och dockan när utkastet har en. Bara `senasteDockan` kan skriva. */
 async function provaSparat(
   tx: Tx, utkast: Scenutkast | null, senaste: Senaste | undefined, personer: readonly Personkort[],
-): Promise<{ brister: readonly string[]; docka: Docka | null }> {
+): Promise<Dockprov> {
   if (!utkast) {
-    return { docka: null, brister: senaste ? await dealerbrister(tx, senaste.dealerId, personer) : ['Scenen är tom. Välj dealer, bakgrund och bord, och spara.'] };
+    return utanDocka(...(senaste ? await dealerbrister(tx, senaste.dealerId, personer) : ['Scenen är tom. Välj dealer, bakgrund och bord, och spara.']));
   }
   const avDealern = utkast.dealer === 'docka' ? await dealerbrister(tx, STANDARDDEALERN, personer) : [FILMBRIST];
-  const docka = avDealern.length === 0 ? await senasteDockan(tx) : null;
-  const avValen = await valbrister(tx, utkast);
-  return typeof docka === 'string' ? { docka: null, brister: [docka, ...avValen] } : { docka, brister: [...avDealern, ...avValen] };
+  const provad = avDealern.length === 0 ? await senasteDockan(tx) : utanDocka(...avDealern);
+  return { ...provad, brister: [...provad.brister, ...(await valbrister(tx, utkast))] };
 }
 
 /**
@@ -818,8 +839,8 @@ async function lasUtkastet(
 
 /**
  * Låser det sparade utkastet som en ny version, och skriver scenens namn och `utlagt`. Är innehållet lika med den senaste versionens
- * blir det ingen ny. En scen utan utkast lämnar sin senaste version. Revisionen höjs inte, så den som har scenen öppen i steg 4
- * får ingen krock. Att lägga ut är ingen sparning, så `saved_at` står också kvar.
+ * blir det ingen ny. En scen utan utkast lämnar sin senaste version, och dealerns val når den inte. Revisionen höjs inte, så den som
+ * har scenen öppen i steg 4 får ingen krock. Att lägga ut är ingen sparning, så `saved_at` står också kvar.
  *
  * Anroparen har redan tagit bolagens lås. Här tas personernas delat, dealrarnas ensamt och sist scenens rad, och allt läses efter
  * väntan. Sedan kör anroparen `provaScen` på underlaget: först då är scenen prövad.
@@ -848,7 +869,7 @@ export async function sparaScenversion(
     ORDER BY version DESC LIMIT 1`,
     [sceneId],
   );
-  const { docka, brister } = await provaSparat(tx, scen.utkast, senaste, personer);
+  const { docka, brister, anmarkningar } = await provaSparat(tx, scen.utkast, senaste, personer);
   if (rad.undanlagd || brister.length > 0) {
     return { utfall: 'brister', scen, brister: [...(rad.undanlagd ? ['Scenen är undanlagd. Ta tillbaka den först.'] : []), ...brister] };
   }
@@ -860,7 +881,7 @@ export async function sparaScenversion(
     if (underlag.rattighet === 'blocked') return { utfall: 'brister', scen, brister: [...scenbrister(underlag), 'En av dealerns rörelser får inte visas.'] };
     await skrivUtlagt(tx, scen);
     const dealerId = docka?.dealer.id ?? senaste?.dealerId ?? null;
-    return { utfall, scen, version, dealerId, underlag, harBordsfil: await harBordsfil(tx, sceneId, version), nyttNamn: scen.namn !== rad.namn };
+    return { utfall, scen, version, dealerId, underlag, harBordsfil: await harBordsfil(tx, sceneId, version), nyttNamn: scen.namn !== rad.namn, anmarkningar };
   } catch (fel) {
     // En fil togs bort mellan frågan och låset. Nästa försök ser det, och då är det en brist i ord.
     throw fel instanceof SakertFel && fel.kod === 'saknas' ? new SakertFel('inaktuell', 409) : fel;

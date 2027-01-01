@@ -60,7 +60,7 @@ test('utkastet låses med dockans senaste godkända version, och samma innehåll
 
   const { underlag, ...svar } = await utlagd(studio);
   const scen = { id: SCEN, namn: 'Provscen', utkast: VALEN, revision: 1 };
-  assert.deepEqual(svar, { utfall: 'ny', scen, version: 1, dealerId: DEALERN, harBordsfil: false, nyttNamn: false });
+  assert.deepEqual(svar, { utfall: 'ny', scen, version: 1, dealerId: DEALERN, harBordsfil: false, nyttNamn: false, anmarkningar: [] });
   assert.deepEqual([underlag.sceneId, underlag.version, underlag.slag, underlag.nyare], [SCEN, 1, 'docka', null]);
   const [rad] = await versionerna(pool);
   const { created_at: _, ...resten } = rad!;
@@ -272,7 +272,7 @@ test('en scen utan utkast lämnar sin senaste version, om dealern går att välj
   const svar = async (scen: string) => transaktion(studio, (tx) => sparaScenversion(tx, { sceneId: scen, expectedRevision: 1, skapadAv: ID.konton.scout, nu: NU }));
   assert.deepEqual(await svar(scen1), {
     utfall: 'oforandrad', scen: { id: scen1, namn: 'scen-1', utkast: null, revision: 1 }, version: 2, dealerId: dealer, harBordsfil: false, nyttNamn: false,
-    underlag: await transaktion(studio, (tx) => lasScenunderlag(tx, scen1, 2, null), { lage: 'las' }),
+    anmarkningar: [], underlag: await transaktion(studio, (tx) => lasScenunderlag(tx, scen1, 2, null), { lage: 'las' }),
   });
   assert.deepEqual(await allt(pool), fore);
 

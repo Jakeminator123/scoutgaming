@@ -35,6 +35,7 @@ export async function frysScenen(tx: Tx, val: { sceneId: string; revision: numbe
 
   // En spärrad scen står inte i provaScens brister. Den har redan blivit en brist i sparaScenversion.
   const { brister, ...scenprov } = provaScen(svaret.underlag, KRAV);
-  const delat = { scen, andrad: utfall === 'ny', nyttNamn: svaret.nyttNamn, anmarkningar: svaret.harBordsfil ? [] : [UTAN_BORDSFIL], scenprov };
+  const anmarkningar = [...svaret.anmarkningar, ...(svaret.harBordsfil ? [] : [UTAN_BORDSFIL])];
+  const delat = { scen, andrad: utfall === 'ny', nyttNamn: svaret.nyttNamn, anmarkningar, scenprov };
   return brister.length > 0 ? { utfall: 'brister', ...delat, brister } : { utfall: 'klar', ...delat, dealerId: svaret.dealerId };
 }

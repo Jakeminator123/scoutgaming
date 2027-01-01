@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
+import { type Fil, filsokvag, registreraFil } from '@scout/grund-filer';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
-import { skapaUtkast, sparaUtkast } from '../lagring.ts';
+import { skapaUtkast, sparaUtkast, stillbildsId } from '../lagring.ts';
 import { fastId } from '../rader.ts';
 import { fixturdocka, kopiera, laggIn, medScener, publikDocka, raden } from './hjalp.ts';
 
@@ -34,3 +35,12 @@ export const sparaUtkastet = async (studio: Databaspool, expectedRevision: numbe
   const { utfall } = await transaktion(studio, (tx) => sparaUtkast(tx, { sceneId: SCEN, namn, utkast, expectedRevision, nu: NU }));
   assert.equal(utfall, 'sparat');
 };
+
+/** Bilden som rutten hade sparat den för sparningen. */
+export async function nyBild(studio: Databaspool, revision: number, tecken: string, andrat: Partial<Fil> = {}, scen = SCEN): Promise<Fil> {
+  const [id, sha256] = [stillbildsId(scen, revision), tecken.repeat(64)];
+  const fil: Fil = {
+    id, slag: 'scener', store: 'public', path: filsokvag(andrat.slag ?? 'scener', id, sha256, 'image/jpeg'), sha256, bytes: 1, contentType: 'image/jpeg', personId: null, ...andrat,
+  };
+  return transaktion(studio, (tx) => registreraFil(tx, fil));
+}

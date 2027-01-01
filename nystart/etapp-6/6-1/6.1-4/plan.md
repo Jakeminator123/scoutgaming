@@ -56,7 +56,7 @@ bild: string | null;
 // ytor/studio/scenrutter.ts: POST /api/scener/[scen]/stillbild
 export type Stillbildsfraga = { revision: number; bild: string };   // base64
 export type Stillbildssvar = { sparad: true };
-export const STILLBILD = { bredd: 1280, hojd: 720, storst: 1_000_000 } as const;   // storst i byte
+export const STILLBILD = { bredd: 1280, hojd: 720, storst: 999_980 } as const;   // storst i byte: 1 MB med de 20 som servern lägger till
 
 // ytor/studio/lagg-ut/bildlager.ts. null: bilder går inte att spara här
 export type Bildlager = { spara(fil: Fil, innehall: Uint8Array): Promise<void>; taBort(fil: Fil): Promise<void> };
@@ -70,7 +70,7 @@ stillbild(matt: { bredd: number; hojd: number }): Promise<Blob | null>;   // ny 
 export function bildadress(vag: string | null, lager?: Lager | null): string | null;
 ```
 
-Rutten är `skyddad()` med `redan` (bilden för sparningen finns: svara ja), `forarbete` (formen, `kravStillbildsplats` på ytans pool, sedan lagret) och `gor` (`kravStillbildsplats`, `registreraFil`, `lasOmAktor`). Utan lager: 503 `lagring`. `stada` tar bara bort en fil som ingen rad i registret har, för två lika bilder har samma sökväg.
+Rutten är `skyddad()` med `redan` (bilden för sparningen finns: svara ja), `forarbete` (formen, `kravStillbildsplats` på ytans pool, sedan lagret) och `gor` (`kravStillbildsplats`, `registreraFil`, `lasOmAktor`). Utan lager: 503 `lagring`. Varje anrop har en egen sökväg: servern lägger 16 slumpade byte i en kommentar i bilden, och avtrycket står i sökvägen. `stada` tar därför bara anropets egen fil, utan att läsa registret. Två bilder samtidigt, också två lika, ger en: den andra får 409 `inaktuell`.
 
 ## 4. Prov
 

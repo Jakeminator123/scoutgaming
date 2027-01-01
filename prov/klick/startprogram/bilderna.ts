@@ -11,7 +11,7 @@ import { lasFilsokvag } from '@scout/grund-filer/format';
 import { laggTillPublika, type LokalaFiler, PUBLIKT } from './filerna.ts';
 
 const HUVUDEN = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } as const;
-/** Byte. Samma tal som STILLBILD i ytor/studio/scenrutter.ts. */
+/** Byte. 20 mer än STILLBILD.storst i ytor/studio/scenrutter.ts, för servern lägger till en kommentar innan bilden kommer hit. */
 const STORST = 1_000_000;
 
 /** Jämför avtrycken, så att varken längden eller innehållet syns på tiden. */
