@@ -8,7 +8,7 @@ import { greppen } from '../grepp.ts';
 import { handgrans } from '../handgrans.ts';
 import { baklanges, flyttaKort } from '../harled.ts';
 import { franSkon as benTillSkon, mellanHanderna, utanforSkon } from '../hemvag.ts';
-import { justera, toning } from '../justera.ts';
+import { frihet, justera, strackt, toning } from '../justera.ts';
 import { provaRorelse } from '../kontroll.ts';
 import { franForm, mjuk, skugga } from '../omvag.ts';
 import { helGiv, kallkort, markerUt, overlapp } from './provspar.ts';
@@ -126,6 +126,27 @@ test('varje slag av rörelse går att spara, källan är orörd, och rutor utanf
     // Det nya delar inget med källan, så att ingen av dem kan ändras genom den andra.
     assert.notEqual(rutor(ny)[0], rutor(kalla)[0]);
   }
+});
+
+test('friheten är noll i ändarna, handbytet och landningen, och en ändring rör precis de rutor där den inte är noll', () => {
+  for (const kalla of ALLA) {
+    const fri = frihet(kalla, MATT);
+    for (const n of [0, rutor(kalla).length - 1, kalla.handbyte]) if (n !== null) assert.deepEqual([fri.R[n], fri.L[n], fri.blick[n]], [0, 0, 0], `${kalla.namn}, ruta ${n}`);
+    assert.equal(fri[kalla === TVA ? 'L' : 'R'][kalla.landning!], 0, kalla.namn);
+    // I markerns rörelser ligger vänster hand så nära höger att den inte går att flytta alls, fast den är fri.
+    for (const vad of kalla.riktning ? (['R', 'blick'] as const) : (['R', 'L', 'blick'] as const)) {
+      const mest = fri[vad].indexOf(Math.max(...fri[vad]));
+      const andring = vad === 'blick' ? blick(mest, [0.05, 0, 0], true) : vid(mest, [0, 0.005, 0], { sida: vad });
+      // Så lång toning att den räcker över hela rörelsen: då är det bara friheten som håller en ruta stilla.
+      const ny = gor(kalla, { ...andring, varar: 100 });
+      assert.deepEqual(rutor(ny).map((ruta, n) => JSON.stringify(ruta) !== JSON.stringify(rutor(kalla)[n])), fri[vad].map((del) => del > 0), `${kalla.namn}, ${vad}`);
+    }
+  }
+});
+
+test('armen är sträckt när den tog slut, men inte när filten tog emot eller när draget gick', () => {
+  const svar = (n: number, flytt: Tre) => strackt(GIV, gor(GIV, vid(n, flytt)), 'R');
+  assert.deepEqual([svar(33, [0, 0.9, 0]), svar(59, [0, 0.9, 0]), svar(59, [0, -0.3, 0]), svar(33, [0, 0.03, 0]), strackt(GIV, GIV, 'R')], [true, true, false, false, false]);
 });
 
 // Där armen ligger fast: ändarna, handbytet, skon, och så länge handen är vid ett kort eller en marker som den inte bär.

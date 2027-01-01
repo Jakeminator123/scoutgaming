@@ -67,7 +67,7 @@ export async function oppnaWebben(
     return yta;
   };
   const studio = databas.studio === undefined || !lager ? undefined : igang(await startaStudion({
-    adress, databas: databas.studio, nyckel: lager.nyckel, ca: databas.ca, port: efter(2),
+    adress, databas: databas.studio, nyckel: lager.nyckel, spar: filer.spar, ca: databas.ca, port: efter(2),
   }));
   let koppling: Koppling | undefined;
   let spel: { spelserver: Spelserver; kanal: Kanal } | undefined;

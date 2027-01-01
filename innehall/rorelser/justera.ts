@@ -6,7 +6,7 @@ import type { Bordsmatt } from '@scout/innehall-bord/format';
 import { avstand, flyttad, plus, type Tre } from './flytt.ts';
 import type { Andring, Rorelse, Ruta } from './format.ts';
 import { greppen } from './grepp.ts';
-import { handgrans } from './handgrans.ts';
+import { AXELN, handgrans } from './handgrans.ts';
 import type { NyRorelse } from './harled.ts';
 import { provaRorelse } from './kontroll.ts';
 import { mjuk } from './omvag.ts';
@@ -25,6 +25,16 @@ type Lagd = { readonly andring: Andring; readonly vikt: readonly number[]; reado
 /** Hur stor del av ändringen receptet ber om vid en tid i sekunder, 0 till 1. */
 export function toning({ tid: mitt, varar }: Andring, tid: number): number {
   return 1 - mjuk(Math.abs(tid - mitt), 0, Math.max(varar, KORTAST));
+}
+
+/** Hur mycket av en ändring som får verka i varje ruta, 0 till 1. Samma tal som `justera` räknar med. */
+export function frihet(kalla: Rorelse, matt: Bordsmatt): Readonly<Record<'R' | 'L' | 'blick', readonly number[]>> {
+  return greppen(kalla, matt).fri;
+}
+
+/** Sant när armen är sträckt så långt den får: axeln har följt med hela vägen i någon ruta. Annars är det något annat som tog emot. */
+export function strackt(kalla: Rorelse, ny: Rorelse, sida: 'R' | 'L'): boolean {
+  return ny.spar.frames.some((ruta, n) => avstand(ruta[sida].s, kalla.spar.frames[n]![sida].s) > AXELN - 0.001);
 }
 
 const finns = (d: Tre): boolean => d.some((x) => x !== 0);

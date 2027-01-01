@@ -10,6 +10,7 @@ import { dealerlage, forScen, fotstod, loadFigure, lyftkurva, planeraSarg, poseO
 import { KVITTO } from './figur/kvitto.ts';
 import { kontrolleraLeder } from './glb.ts';
 import { handmatare, type Hander } from './kontakt.ts';
+import { matJustering, type Utfall } from './matjustering.ts';
 
 /** `avtryck` är SHA-256 av den basdocka som rörelserna hör till. Den som anropar har det ur paketets kvitto. */
 export type Docka = { readonly fil: Uint8Array; readonly avtryck: string } & (
@@ -39,7 +40,13 @@ export type Matt = {
   readonly lagstMellanMm: number;
 };
 
-export type Bakare = { bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }> };
+export type Bakare = {
+  bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }>;
+  /** En ruta, ställd precis som `bakad` ställer den: med personens tillägg och lyftet över filten. */
+  ruta(rorelse: Rorelse, nr: number): Stallning;
+  /** `matJustering` på samma docka, med samma tillägg. */
+  mat(fore: Rorelse, efter: Rorelse): Utfall[];
+};
 
 /** Höj siffran när samma rörelse och docka ger en annan fil. Första delen är den commit i games som figurmodellen kommer ur. */
 const KODVERSION = `${KVITTO.fran}-3`;
@@ -70,14 +77,22 @@ export function baknyckel(avtryck: string, { handling, fran, till, gjordUr }: Pi
   return [film, handling, ...ankare, ...(gjordUr ? [TILLAGG[gjordUr.satt]] : [])].join('-');
 }
 
-function prova(rorelse: Rorelse): void {
-  const { id, spar } = rorelse;
-  if (id !== baknyckel(id, rorelse)) throw Error('Rörelsens id är inte en nyckel ur filmens avtryck, handlingen och ankarna. Gör det med baknyckel.');
+function provaNyckeln(rorelse: Rorelse): void {
+  if (rorelse.id !== baknyckel(rorelse.id, rorelse)) throw Error('Rörelsens id är inte en nyckel ur filmens avtryck, handlingen och ankarna. Gör det med baknyckel.');
+}
+
+function provaSparet({ spar }: Rorelse): void {
   if (spar.frames.length < 2) throw Error('Rörelsen har för få rutor för att bakas.');
   // Kortbunten i handen är också en sak: filen har plats för ett kort.
   if (spar.frames.some(({ bord, card }) => bord?.length || (card?.stack ?? 1) > 1)) {
     throw Error('Rörelsen har saker på bordet, och de går inte att visa än. Bara kort går att baka.');
   }
+}
+
+/** Kortet som ska synas i en ruta. */
+function kortetI({ frames, synligt }: Rorelse['spar'], nr: number): Stallning['kort'] {
+  const card = frames[nr]!.card;
+  return card && synligt?.[nr] !== false ? { c: card.c, l: card.l, n: card.n, ...(card.b ? { b: card.b } : {}) } : null;
 }
 
 /** Mitt emellan två rutor. Det som bara finns i den ena, och ett ord, är den förra rutans. */
@@ -173,6 +188,13 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
     figur.pose({ ...p, anpassning: 'individuell', roll: 'neutral' });
   };
 
+  /** Ställer dockan, lyfter en hand som är lägre än `minst` och läser av. `langst` är det största lyftet, i meter. */
+  const stalld = (pose: FigurePose, kort: Stallning['kort'], minst: Hander): { stallning: Stallning; langst: number } => {
+    figur.pose(pose);
+    const langst = Math.max(...hander.lyft(minst));
+    return { stallning: avlast(kort), langst };
+  };
+
   /** Rutan vid en tid i spåret, och kortet som ska synas. En extra ruta ligger mitt emellan två rutor som redan är bakade. */
   type Bild = {
     readonly tid: number;
@@ -196,10 +218,9 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
       const pose = { ...poseOfFrame(ruta, rorelse.spar.hip), ...vid(tid) };
       // Den sista rutan ska inte minnas rutorna före: nästa klipp börjar i samma ankare utan dem.
       if (nr === 0 || nr === bilder.length - 1) nollstall(pose);
-      figur.pose(pose);
-      const langst = Math.max(...hander.lyft(minst));
+      const { stallning, langst } = stalld(pose, kort, minst);
       if (langst) lyft[extra({ tid }) ? 'extra' : 'kallan'].push(langst * 1000);
-      return avlast(kort);
+      return stallning;
     });
     const { handling, plats, hand, kort, riktning, fran, till, bilderPerSekund, landning, handbyte } = rorelse;
     const bakning = bakningUr(
@@ -218,15 +239,30 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
     return hander.lagst();
   };
 
+  /** Tillägget räknas ur hela spåret. Det sparas per rörelse, så att en ruta i taget går fort. */
+  const tillaggen = new WeakMap<Rorelse, (tid: number) => Partial<FigurePose>>();
+  const tillaggetFor = (rorelse: Rorelse): ((tid: number) => Partial<FigurePose>) => {
+    const vid = tillaggen.get(rorelse) ?? tillagget(docka, figur, rorelse);
+    tillaggen.set(rorelse, vid);
+    return vid;
+  };
+
   return {
+    ruta(rorelse, nr) {
+      provaSparet(rorelse);
+      const { spar } = rorelse;
+      const ruta = spar.frames[nr];
+      if (!ruta) throw Error(`Rörelsen har ingen ruta ${nr}.`);
+      const pose = { ...poseOfFrame(ruta, spar.hip), ...tillaggetFor(rorelse)(nr) };
+      nollstall(pose);
+      return stalld(pose, kortetI(spar, nr), [0, 0]).stallning;
+    },
+    mat: (fore, efter) => matJustering(figur, fore, efter, (rorelse, nr) => tillaggetFor(rorelse)(nr)),
     async bakad(rorelse) {
-      prova(rorelse);
-      const { frames, synligt } = rorelse.spar;
-      let bilder = frames.map((ruta, tid): Bild => {
-        const { card } = ruta;
-        const syns = card && synligt?.[tid] !== false;
-        return { tid, ruta, kort: syns ? { c: card.c, l: card.l, n: card.n, ...(card.b ? { b: card.b } : {}) } : null, minst: [0, 0] };
-      });
+      provaNyckeln(rorelse);
+      provaSparet(rorelse);
+      const { frames } = rorelse.spar;
+      let bilder = frames.map((ruta, tid): Bild => ({ tid, ruta, kort: kortetI(rorelse.spar, tid), minst: [0, 0] }));
       const vid = tillagget(docka, figur, rorelse);
       for (let forsok = 0; ; ) {
         const { bakning, lyft } = rakna(rorelse, bilder, vid);

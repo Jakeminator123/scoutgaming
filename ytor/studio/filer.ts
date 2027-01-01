@@ -1,10 +1,12 @@
-// De fyra valfria inställningarna: lagrets värd, och var bordets 3D-fil, rummens bilder och dockan ligger. Utan dem säger sidan
-// att de inte går att visa.
+// De fem valfria inställningarna: lagrets värd, var bordets 3D-fil, rummens bilder och dockan ligger, och vilka rörelser som har ett
+// spår. Utan dem säger sidan att det inte går att visa eller justera.
 // Ren kod: proxy.ts läser den före varje sida.
 import type { Miljo } from './miljo.ts';
 
 /** En väg på en adress. Två snedstreck, eller ett omvänt, hade lett till en annan värd. */
 const VAG = /^\/(?!\/)[\w./-]+$/;
+/** Namnet på en rörelses fil, till exempel `ge-kort.p2.h1.k3.A2.3-A2.3`. */
+const NAMN = /^[a-z][\w.-]*$/;
 const VARD = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 const vag = (varde: string | undefined): string | null => (varde !== undefined && VAG.test(varde) ? varde : null);
@@ -28,3 +30,6 @@ export const lasFiler = (miljo: Miljo = process.env): { bord: string | null; rum
   rum: vag(miljo.RUMSBILDER),
   docka: vag(miljo.DOCKFILER),
 });
+
+/** Namnen på rörelserna som har ett spår bredvid sin fil under `docka`, med blanksteg emellan. Bara de går att justera. */
+export const lasSparen = ({ DOCKSPAR = '' }: Miljo = process.env): readonly string[] => DOCKSPAR.split(' ').filter((namn) => NAMN.test(namn));
