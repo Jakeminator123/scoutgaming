@@ -55,6 +55,7 @@ export type {
   Pose,
   Posedel,
   Skarmpunkt,
+  Narbild,
 } from './typer.ts';
 export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
@@ -400,6 +401,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
     stillbild: async (matt) => (stangd || !bordet ? null : taStillbild(grund, MATT.kamera, matt)),
+    narbilder: grund.narbilder,
     stang() {
       if (stangd) return;
       filmen?.stang();

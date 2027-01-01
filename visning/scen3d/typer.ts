@@ -77,6 +77,19 @@ export type Uppspelare = {
   punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
   /** Scenen som den är nu, som JPEG i just det måttet. Null före `klar`, efter stang(), när bilden blev tom och när den inte gick att ta. */
   stillbild(matt: { readonly bredd: number; readonly hojd: number }): Promise<Blob | null>;
+  /**
+   * Ritar scenen i flera rutor på ytan, var och en med egen kamera. Ytan mellan dem är genomskinlig. `las` körs före varje bild, så
+   * kamerorna får följa dockan. En tom lista ger en tom yta, och null ger bordets kamera och hela ytan tillbaka.
+   */
+  narbilder(las: (() => readonly Narbild[]) | null): void;
+};
+
+/** `ruta` i CSS-punkter från ytans övre vänstra hörn. `fran` och `mot` i bordets koordinater, `synfalt` i grader på höjden. */
+export type Narbild = {
+  readonly ruta: { readonly x: number; readonly y: number; readonly bredd: number; readonly hojd: number };
+  readonly fran: Punkt;
+  readonly mot: Punkt;
+  readonly synfalt: number;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
