@@ -64,8 +64,8 @@ export type Uppgiftsfil = { readonly klipp: Filmklipp; readonly spar: Kortspar |
 
 /**
  * Klippet som spelaren får det, ur en låst scen. Det säger aldrig vilken dealer eller person det är, och bär inget id, ingen
- * rättighet och ingen metod. Ankarnas versioner är små nummer som bara gäller i scenen. `film` och `spar` är adresser i det
- * publika lagret, och `spar` är en fil med ett `Kortspar`.
+ * rättighet och ingen metod. Ankarnas versioner och slutordet är små nummer som bara gäller i scenen, och stämningen är en av
+ * spelets. `film` och `spar` är adresser i det publika lagret, och `spar` är en fil med ett `Kortspar`.
  */
 export type Scenklipp = Pick<
   Filmklipp,

@@ -21,15 +21,16 @@ const ankare = (start: string, startversion: string, slut: string, slutversion: 
 const KORTET: Rad = { action: 'ge-kort', seat: 2, hand: 1, card: 3 };
 const VAGEN: Rad = { ...ankare('A2.3', 'skon-a', 'A2M', 'byte'), frames: 31 };
 const RORELSERNA: readonly Provrorelse[] = [
-  { rad: { action: 'vila', required: true, description: 'privat-beskrivning' }, rorelse: { ...ankare('A1', 'vila', 'A1', 'vila'), frames: 61 }, lager: 'public' },
+  { rad: { action: 'vila', required: true, description: 'privat-beskrivning', mood: 'privat-stamning' }, rorelse: { ...ankare('A1', 'vila', 'A1', 'vila'), frames: 61 }, lager: 'public' },
   { rad: { ...KORTET, required: true }, rorelse: VAGEN, lager: 'public' },
-  { rad: { ...KORTET, choice: 'variant', frequency: 'ofta', suffix: 'tappa-kort', mood: 'glad', steerable: true }, rorelse: VAGEN, lager: 'public' },
+  { rad: { ...KORTET, choice: 'variant', frequency: 'ofta', suffix: 'privat-slutord', mood: 'glad', steerable: true }, rorelse: VAGEN, lager: 'public' },
   // Samma ställning som ovan i namnet, men en annan version. Där får de två rörelserna inte mötas.
   { rad: { action: 'samla-in', seat: 2, direction: 'in' }, rorelse: { ...ankare('A2.3', 'skon-b', 'A1', 'vila'), frames: 20 }, lager: 'public' },
   { rad: { action: 'bortvald', choice: 'bortvald' }, lager: 'public' },
   { rad: { action: 'privat-fil' }, lager: 'blob' },
   { rad: { action: 'raderad-fil' }, lager: 'public' },
   { rad: { action: 'obakad' } },
+  ...['privat-slutord', 'privat-annat'].map((suffix): Provrorelse => ({ rad: { action: 'titta', choice: 'variant', suffix }, rorelse: VAGEN, lager: 'public' })),
 ];
 
 /** En scen med en publik docka, ett bord med 3D-fil och rörelserna ovan. Rörelsernas id:n är nyttId(5000) och uppåt. */
@@ -71,11 +72,13 @@ test('rörelserna står i schemats ordning med sin adress, och en bortvald, priv
   assert.deepEqual(scen.rorelser, [
     { ...vanlig, handling: 'vila', mal: {}, kravs: true, fran: vilan, till: vilan, rutor: 61, fil: '/public/prov/bakad-0.glb' },
     { ...vanlig, ...kortet, kravs: true, fil: '/public/prov/bakad-1.glb' },
-    { ...kortet, kravs: false, val: 'variant', hurOfta: 'ofta', slutord: 'tappa-kort', stamning: 'glad', styrs: true, fil: '/public/prov/bakad-2.glb' },
+    { ...kortet, kravs: false, val: 'variant', hurOfta: 'ofta', slutord: '1', stamning: 'glad', styrs: true, fil: '/public/prov/bakad-2.glb' },
     { ...vanlig, handling: 'samla-in', mal: { plats: 2, riktning: 'in' }, fran: skonB, till: vilan, rutor: 20, fil: '/public/prov/bakad-3.glb' },
+    // Slutordet är fri text. Ut går ett nummer, samma för samma ord, så att bordet inte spelar två likadana i rad.
+    ...['1', '2'].map((slutord, nr) => ({ ...vanlig, handling: 'titta', mal: {}, fran: skonA, till: bytet, rutor: 31, val: 'variant', slutord, fil: `/public/prov/bakad-${8 + nr}.glb` })),
   ]);
   // Med en adress till det privata lagret är den raden med, så det är lagret som stoppar den ovan.
-  assert.deepEqual((await lasPublikScen(webb, SCEN, 1, adress))?.rorelser.map(({ handling }) => handling), ['vila', 'ge-kort', 'ge-kort', 'samla-in', 'privat-fil']);
+  assert.deepEqual((await lasPublikScen(webb, SCEN, 1, adress))?.rorelser.map(({ handling }) => handling), ['vila', 'ge-kort', 'ge-kort', 'samla-in', 'privat-fil', 'titta', 'titta']);
 });
 
 test('svaret bär inget privat om rörelserna eller om bakgrunden som bolaget valde', async (t) => {

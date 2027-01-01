@@ -18,6 +18,9 @@ export const HANDLINGARNAS_MAL: Readonly<Record<string, { readonly ska?: Malfalt
   forsakring: { ska: ['plats', 'riktning'] }, marker: { ska: ['plats', 'riktning'] }, 'samla-in': { kan: ['plats'] },
 });
 
+/** Stämningarna i spel/blackjack/kontrakt/onskan.ts, som äger dem. Samma prov faller när de skiljer sig. */
+export const STAMNINGAR: ReadonlySet<string> = new Set(['lugn', 'glad', 'lekfull', 'allvarlig']);
+
 /**
  * Så länge bordet väntar. Samma tal som RORELSETIDER i spel/blackjack/kontrakt/tider.ts, som äger dem. Den som låser ett schema
  * utanför spel tar dem härifrån, och samma prov faller när de skiljer sig.
