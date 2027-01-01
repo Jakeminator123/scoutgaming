@@ -134,6 +134,40 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 - Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.
 - Kör från en ren utcheckning. `--kor` säger nej om något i mappen inte är committat.
 
+## Ögonblicksbilden
+
+Säger vad som finns i databasen, så att den går att jämföra med en annan eller med sig själv senare. Adressen är `SCOUT_MIGRATOR_ADRESS`, som för installationen.
+
+| Kommando | Gör |
+|---|---|
+| `node grund/databas/ogonblicksbild.ts` | Visar bilden |
+| `... --ut <fil>` | Sparar den också som JSON, i en ny fil. En fil som finns skrivs aldrig över |
+| `... --jamfor <bilden före> <bilden efter>` | Skriver en rad per skillnad mellan två sparade bilder. Ansluter inte till någon databas |
+
+- Bilden har de körda databasfilerna med summor, vilka av de sex rollerna som finns och får logga in, antalet rader och ett avtryck per tabell, och nummerserierna. Den har aldrig en rad ur en tabell.
+- Avtrycket är sha256 över tabellens innehåll. Det visar att något är ändrat när antalet är detsamma, men aldrig vad.
+- Allt läses i en skrivskyddad transaktion. En skrivning nekas av databasen (`25006`). Bara nummerserierna kan hinna vidare medan bilden tas.
+- Alla tabeller i de fem schemana är med, också en ny. Kör som `migrator`: en roll som inte får läsa allt får ett nej.
+- Slutkod 0 är klart eller lika, 1 är att bilderna skiljer sig och 2 är ett nej.
+- Spara filen utanför repot. Den säger hur många konton och spelare som finns.
+
+## Säkerhetskopia och återställning
+
+- Leverantören sparar 24 timmars historik, så en återställning når ett dygn bakåt. Driftregistret har ingen annan säkerhetskopia.
+- En återställning görs som en gren ur databasen vid en tidpunkt. Databasen själv är orörd tills någon byter.
+- Den provades 1 januari 2027. En gren vid en tidpunkt 13 minuter tidigare hade 65 tabeller, 23 körda databasfiler, fem roller och 16 avräkningar. Nuet hade 17, för en hand spelades emellan. Mer står i [driftregistret](../../nystart/drift.md), Neon.
+- Längre historik är en inställning som kan kosta. Den är inte ändrad, och ägaren avgör den före riktiga spelare.
+
+Så används ögonblicksbilden:
+
+1. **Före:** ta en bild av databasen som den är, `--ut fore.json`.
+2. Gör grenen vid den valda tidpunkten, sätt `SCOUT_MIGRATOR_ADRESS` till grenens direkta adress och ta en bild av den, `--ut gren.json`. Första raden på skärmen säger vilken värd det var. Filen säger det inte.
+3. `--jamfor fore.json gren.json` säger vad som skiljer: det som har hänt efter tidpunkten och som återställningen tar bort. Tabeller som inte borde ha ändrats sedan dess ska inte stå där. Filerna och rollerna ska vara lika, om ingen databasfil kördes emellan.
+4. Kör `node grund/databas/installera.ts` mot grenen. Den ska svara `Klar: ja`, annars stämmer inte filerna, spärrarna eller rättigheterna.
+5. **Efter** bytet, innan tjänsterna skriver igen: ta en bild till och jämför med `gren.json`. Den ska svara `Bilderna är lika.`
+
+Togs en bild vid själva tidpunkten ska grenen vara lik den. Annars finns inget att jämföra exakt med, så ta en bild före varje större ingrepp.
+
 ## Ny databas
 
 1. Skapa en tom databas.
