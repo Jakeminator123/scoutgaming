@@ -106,8 +106,8 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
-- Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Krockar två PR:er på en rad räknas summan om, provet säger vilken den är.
-- Baslinjen, version 1, får skrivas om tills den fryses i etapp 7. Därefter ändras en körd fil aldrig.
+- Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Provet faller om en fil ändras, och säger vilken summa en ny fil ska ha.
+- En körd fil ändras aldrig. Baslinjen, version 1, är fryst sedan etapp 7 och följer samma regel. En ändring blir en ny fil, och den som ändå skriver om en körd fil stoppas av installationen (`Ändrad fil`) och av tjänsterna (`kravSchema`).
 
 ## Lägga till en tabell
 
